@@ -19,6 +19,8 @@ SR_EXPORT void SRClockAfter(double seconds, dispatch_block_t block);
 // On a manual clock calls `block` on the main queue once the app is launched and at rest: a script that looked at it
 // earlier, or a screenshot taken, would find it in a different state each time. Else calls it at once.
 SR_EXPORT void SRClockWhenAtRest(dispatch_block_t block);
+// On a manual clock waits, without letting time pass, until the app's other threads are at rest; for the main thread.
+SR_EXPORT void SRClockSettle(void);
 // The app's timers that are due within `seconds`, soonest first: { in, repeats, owner }.
 SR_EXPORT NSArray<NSDictionary *> *SRClockTimers(double seconds);
 // Asked before each step of a manual clock: while it says how much is on its way, the clock waits.

@@ -11,6 +11,7 @@ typedef struct {
   void (*jump)(double);
   void (*after)(double, dispatch_block_t);
   void (*whenAtRest)(dispatch_block_t);
+  void (*settle)(void);
   NSArray *(*timers)(double);
 } SRClock;
 
@@ -28,6 +29,7 @@ static const SRClock *Clock(void) {   // NULL: the app runs on the Mac's
     clock.jump = dlsym(RTLD_DEFAULT, "SRClockJump");
     clock.after = dlsym(RTLD_DEFAULT, "SRClockAfter");
     clock.whenAtRest = dlsym(RTLD_DEFAULT, "SRClockWhenAtRest");
+    clock.settle = dlsym(RTLD_DEFAULT, "SRClockSettle");
     clock.timers = dlsym(RTLD_DEFAULT, "SRClockTimers");
   });
   return clock.now ? &clock : NULL;
@@ -46,6 +48,12 @@ void SRScriptWhenAtRest(dispatch_block_t block) {
     Clock()->whenAtRest(block);
   } else {
     block();
+  }
+}
+
+void SRScriptSettle(void) {
+  if (Clock()) {
+    Clock()->settle();
   }
 }
 

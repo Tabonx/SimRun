@@ -126,7 +126,9 @@ SR_INTERPOSERS interposers[] = {
   SR_INTERPOSE(SendWithReplySync, xpc_connection_send_message_with_reply_sync),
 };
 
-// The GPU's work, from -commit until its completion handlers have run.
+// The GPU's work. On a manual clock -commit returns once it is done: else what its completion handlers do would race with
+// what the thread does next. It may be waiting for work not committed yet, so not for longer than this (s).
+static const double kGPUPatience = 0.05;
 static void WatchGPU(void) {
   id<MTLCommandQueue> queue = [MTLCreateSystemDefaultDevice() newCommandQueue];
   Class class;
@@ -142,11 +144,27 @@ static void WatchGPU(void) {
   void (*commit)(id, SEL) = (void *)method_getImplementation(m);
   method_setImplementation(m, imp_implementationWithBlock(^(id<MTLCommandBuffer> buffer) {
     uint64_t ident = Begin("the GPU", 2);
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
     [buffer addCompletedHandler:^(id<MTLCommandBuffer> b) {
       End(ident);
+      dispatch_semaphore_signal(done);
     }];
     commit(buffer, @selector(commit));
+    if (SRClockRate() == 0) {
+      dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kGPUPatience * NSEC_PER_SEC)));
+    }
   }));
+  // CoreAnimation plans its next frames by how long the last ones took. On a manual clock they take no time.
+  for (NSString *name in @[ @"GPUStartTime", @"GPUEndTime", @"kernelStartTime", @"kernelEndTime" ]) {
+    Method time = class_getInstanceMethod(class, NSSelectorFromString(name));
+    if (!time) {
+      continue;
+    }
+    double (*real)(id, SEL) = (void *)method_getImplementation(time);
+    method_setImplementation(time, imp_implementationWithBlock(^double(id<MTLCommandBuffer> buffer) {
+      return SRClockRate() == 0 ? SRNanoseconds(SRVirtualNow()) / 1e9 : real(buffer, method_getName(time));
+    }));
+  }
 }
 
 // ---------------------------------------------------------------- threads
@@ -270,6 +288,12 @@ bool SRWaitForRest(void) {
   }
   rested = last;
   return moved;
+}
+
+void SRClockSettle(void) {
+  if (SRClockRate() == 0) {
+    SRWaitForRest();
+  }
 }
 
 void SRRestStart(void) {

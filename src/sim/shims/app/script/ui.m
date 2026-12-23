@@ -75,6 +75,7 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"touch"] = ^JSValue *(int finger, int phase, double x, double y) {
     gFingersDown[@(finger)] = phase < 3 ? @(CGPointMake(x, y)) : nil;
     SRHIDTouchFinger(finger, phase, (float)x, (float)y);
+    SRScriptSettle();
     return [V valueWithUndefinedInContext:SRCurrentContext()];
   };
   // crown(dy): on a watch, the Digital Crown turned as a scroll of dy points would (hid.h, content-follows direction:
@@ -89,6 +90,7 @@ void SRInstallUIBindings(JSValue *native) {
   // key(usage, down): a key by its HID usage (page 7), e.g. 0x28 Return, 0xE3 left Command
   ui[@"key"] = ^JSValue *(uint32_t usage, BOOL down) {
     SRHIDKeyUsage(usage, down);
+    SRScriptSettle();
     return [V valueWithUndefinedInContext:SRCurrentContext()];
   };
   // afterKeys(fn): fn called once UIKit has handled the keys sent with key() (hid.h); text sent after keys waits for it

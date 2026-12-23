@@ -55,8 +55,8 @@ static int gScripts, gMainSleeps;
 static BOOL gLaunching;
 static NSMutableArray<dispatch_block_t> *gLaunchWaiters;
 
-// Run loops of several threads set their timers in any order, so among those the older timer goes first.
-static NSMutableDictionary<NSNumber *, NSNumber *> *gPorts;   // mk_timer -> how many there were before it
+// Run loops of several threads set their timers in any order, so among those the main thread's go first, then the older.
+static NSMutableDictionary<NSNumber *, NSNumber *> *gPorts;   // mk_timer -> its place among them
 static uint64_t gPortCount;
 static BOOL Before(SRTimer *a, SRTimer *b) {
   if (a->due != b->due) {
@@ -68,7 +68,7 @@ static BOOL Before(SRTimer *a, SRTimer *b) {
 // All of these with gLock held.
 static void Insert(SRTimer *t) {
   if (t->kind == SRTimerPort) {
-    NSNumber *known = gPorts[@(t->port)] ?: @(++gPortCount);
+    NSNumber *known = gPorts[@(t->port)] ?: @((pthread_main_np() ? 0 : 1ull << 63) + ++gPortCount);
     gPorts[@(t->port)] = known;
     t->order = known.unsignedLongLongValue;
   } else {
@@ -546,7 +546,7 @@ static void Step(void) {   // a manual clock; gLock held, released while waiting
   if (gDTVerbose > 1) {
     Dl_info d = { 0 };
     dladdr(next->caller, &d);
-    VLOG("%.4f: kind %d, for %s", SRNanoseconds(SRVirtualNow()) / 1e9, next->kind, d.dli_sname ?: "?");
+    VLOG("%.7f: kind %d, for %s", SRNanoseconds(SRVirtualNow()) / 1e9, next->kind, d.dli_sname ?: "?");
   }
   Fire(TakeFirst());
 }

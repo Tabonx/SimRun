@@ -61,3 +61,6 @@ void SRInstallNetworkBindings(JSValue *native);   // network.m: the app's HTTP r
 // clock (else at once).
 void SRScriptAfter(double ms, dispatch_block_t block);
 void SRScriptWhenAtRest(dispatch_block_t block);
+// On a manual clock: lets the app's other threads finish what a touch or a key has set off, UIKit's event thread first
+// of all, before the main thread goes on. Which of them is faster differs from run to run.
+void SRScriptSettle(void);
