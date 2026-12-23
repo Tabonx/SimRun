@@ -41,6 +41,7 @@ static const char kUsageText[] =
   "        --camera <source>      what the app's camera sees: mac (the Mac's camera, the default; or mac:<device>)\n"
   "                               or an image or video file (CAMERA_INPUT=<source>)\n"
   "        --camera-loop          play the --camera video file over and over (CAMERA_INPUT_LOOP=1)\n"
+  "        --reload               let simrun reload also replace views' bodies with views of other types (RELOAD=1)\n"
   "        --detach               return as soon as the app is usable (it has drawn its first frame and takes\n"
   "                               scripts) and leave it running, its output in a log (simrun logs). If it can't\n"
   "                               start or crashes, say why, with the end of its log\n"
@@ -66,6 +67,11 @@ static const char kUsageText[] =
   "                             1 if it throws. The script is the argument, the file (- for stdin), or stdin.\n"
   "                             --snapshot: then print the screen as text (app.snapshot()) once the UI has settled.\n"
   "                             It is ended after --timeout (default 60 s, 0: never), or when simrun is\n"
+  "  reload <pid | app> [-p <profile>] [--watch] [--command <swiftc command>] [<file.swift>...]\n"
+  "                             compile the Swift files that changed since the app was built (or these) the way its\n"
+  "                             last Xcode build did, and put them into the running app, which keeps its state and\n"
+  "                             draws again; --watch: again on every change; --command: how an app that Xcode didn't\n"
+  "                             build is compiled\n"
   "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
   "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
@@ -100,7 +106,8 @@ static const char kUsageText[] =
   "\n"
   "Every command but mcp takes --json (run: with --detach): one JSON object on stdout, errors included.\n"
   "Exit status: 0 done, 1 failed (a script threw, say), 2 wrong arguments, 3 SimRun isn't running, 4 no such app,\n"
-  "5 timed out, 6 the app exited or crashed, 7 it couldn't be started. run without --detach: the app's own.\n";
+  "5 timed out, 6 the app exited or crashed, 7 it couldn't be started, 8 reload: the change needs a rebuild and a\n"
+  "relaunch. run without --detach: the app's own.\n";
 
 int Usage(void) {
   if (gJSON) {
@@ -591,7 +598,7 @@ int main(int argc, char **argv) {
       int (*run)(NSArray<NSString *> *args);
     } commands[] = {
       { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot },
-      { "eval", Eval }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
+      { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {

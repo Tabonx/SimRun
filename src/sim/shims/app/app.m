@@ -31,6 +31,7 @@ static const SRModule kModules[SRModuleCount] = {
   [SRModuleAudio]      = { APP | EXTENSION, NULL, SRAudioStart },
   [SRModuleCamera]     = { APP | EXTENSION, "CAMERA_DISABLE", SRCameraStart },
   [SRModuleMotion]     = { APP, "MOTION_DISABLE", SRMotionStart },
+  [SRModuleReload]     = { APP, "RELOAD_DISABLE", SRReloadStart },
 };
 
 BOOL SRModuleOn(SRModuleID module) {

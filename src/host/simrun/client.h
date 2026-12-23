@@ -5,7 +5,7 @@
 #include "simrund_proto.h"
 
 // simrun's exit statuses (docs/cli.md); `run` without --detach exits with the app's.
-enum { kOK = 0, kFailed = 1, kUsage = 2, kNotRunning = 3, kNoSuchApp = 4, kTimedOut = 5, kAppExited = 6, kNotLaunched = 7 };
+enum { kOK = 0, kFailed = 1, kUsage = 2, kNotRunning = 3, kNoSuchApp = 4, kTimedOut = 5, kAppExited = 6, kNotLaunched = 7, kNeedsRelaunch = 8 };
 
 // ---- talking to SimRun
 NSDictionary *Error(NSString *code, NSString *fmt, ...) NS_FORMAT_FUNCTION(2, 3);   // as SimRun's error replies
@@ -49,5 +49,6 @@ int Crash(NSArray<NSString *> *args);      // crash.m
 int Eval(NSArray<NSString *> *args);       // eval.m
 NSString *Target(NSString *target);        // eval.m: a locator as an agent writes it, as JavaScript
 NSString *Quoted(NSString *s);             // eval.m: a JavaScript string literal
+int Reload(NSArray<NSString *> *args);     // reload/
 int MCP(NSArray<NSString *> *args);        // mcp.m
 int Skill(NSArray<NSString *> *args);      // skill.m

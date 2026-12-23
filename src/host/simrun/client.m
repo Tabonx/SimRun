@@ -76,7 +76,8 @@ int FailWith(NSDictionary *error, NSDictionary *more) {
     fprintf(stderr, "simrun: %s\n", ErrorText(error).UTF8String);
   }
   NSDictionary *statuses = @{ @"usage": @(kUsage), @"not_running": @(kNotRunning), @"no_such_app": @(kNoSuchApp), @"ambiguous_app": @(kNoSuchApp),
-                              @"timeout": @(kTimedOut), @"app_exited": @(kAppExited), @"launch_failed": @(kNotLaunched), @"already_running": @(kNotLaunched) };
+                              @"timeout": @(kTimedOut), @"app_exited": @(kAppExited), @"launch_failed": @(kNotLaunched), @"already_running": @(kNotLaunched),
+                              @"needs_relaunch": @(kNeedsRelaunch) };
   return [statuses[code] ?: @(kFailed) intValue];
 }
 

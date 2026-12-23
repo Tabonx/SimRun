@@ -21,6 +21,7 @@ typedef enum {
   SRModuleAudio,        // audio/: muting and the microphone
   SRModuleCamera,       // camera/: AVFoundation capture and UIImagePickerController(.camera)
   SRModuleMotion,       // motion/: CMMotionManager from the Mac's accelerometer and gyroscope
+  SRModuleReload,       // reload/: new code into the running app
   SRModuleCount
 } SRModuleID;
 
@@ -47,3 +48,4 @@ SR_HIDDEN void SRTCCStart(void);
 SR_HIDDEN void SRAudioStart(void);
 SR_HIDDEN void SRCameraStart(void);
 SR_HIDDEN void SRMotionStart(void);
+SR_HIDDEN void SRReloadStart(void);

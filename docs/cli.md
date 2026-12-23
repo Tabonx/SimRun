@@ -47,6 +47,7 @@ The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's 
 | 5 | `timeout` | out of time |
 | 6 | `app_exited` | the app exited or crashed, or had already |
 | 7 | `launch_failed`, `already_running` | it couldn't be started |
+| 8 | `needs_relaunch` | `reload`: the change needs a build and a relaunch |
 
 `simrun run` without `--detach` exits with the app's status.
 

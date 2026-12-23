@@ -1,6 +1,6 @@
 ---
 name: simrun
-description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, and call into Objective-C inside the app. Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
+description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, reload edited Swift code without a relaunch (`simrun reload`), and call into Objective-C inside the app. Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
 ---
 
 # Driving iOS apps with SimRun
@@ -33,7 +33,7 @@ simrun quit MyApp           # when you are done
   `os_log`, launch it with `OS_ACTIVITY_DT_MODE=1` in the environment.
 - **`simrun crash MyApp`** says again why it crashed last, with the backtrace.
 - **`--json`** works with every command. Exit statuses: 0 done, 1 script failed, 2 wrong arguments, 3 SimRun isn't running,
-  4 no such app, 5 timed out, 6 the app exited or crashed, 7 it couldn't be started.
+  4 no such app, 5 timed out, 6 the app exited or crashed, 7 it couldn't be started, 8 the change needs a relaunch.
 
 Launch options:
 
@@ -42,6 +42,21 @@ Launch options:
   profiles, so pick a name of your own when other agents may run the same app, and pass `-p` to the other commands too.
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
 - `--sandbox` keeps the app out of the Mac's files, `/tmp` too. Use it for code you don't trust.
+
+## Edited Swift code
+
+```bash
+simrun run --detach --headless --mute --reload path/to/MyApp.app
+simrun reload MyApp         # after each edit
+```
+
+`reload` compiles the Swift files that changed and puts them into the running app in a second or two. The app stays on its
+screen with its state. It needs a Debug build whose build directory is still there.
+
+- **Status 1:** the files don't compile. **Status 8:** the change needs a build and `simrun relaunch`, for example a new
+  stored property in a model or a new enum case. The output says why, and the app goes on as it was.
+- **It doesn't replace the build.** Assets, strings and Objective-C need one. Build and test before you call the change done.
+- **A new file in a new folder** has to be named once: `simrun reload MyApp Sources/New/View.swift Sources/Edited.swift`.
 
 ## Snapshots
 

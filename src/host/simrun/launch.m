@@ -14,9 +14,9 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
                                         @"--headless": @"headless", @"--sandbox": @"sandbox", @"--mute": @"mute", @"--pick": @"pick",
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
-                                        @"--with-watch-app": @"withWatchApp", @"--detach": @"detach",
+                                        @"--with-watch-app": @"withWatchApp", @"--reload": @"reload", @"--detach": @"detach",
                                         @"--wait-for": @"waitFor", @"--timeout": @"timeout" },
-                               [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
+                               [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
                                [NSSet setWithObject:@"--pick"],
                                YES, o, rest);
   if (err || !rest.count) {
@@ -71,6 +71,9 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   if ([o[@"sandbox"] isEqual:@YES]) {
     [env addObject:@"SANDBOX=1"];
   }
+  if (o[@"reload"]) {
+    [env addObject:@"RELOAD=1"];
+  }
   if (mute) {
     [env addObject:@"AUDIO_MUTE=1"];
   }
@@ -86,7 +89,7 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   if (camLoop) {
     [env addObject:@"CAMERA_INPUT_LOOP=1"];
   }
-  [o removeObjectsForKeys:@[ @"sandbox", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
+  [o removeObjectsForKeys:@[ @"sandbox", @"reload", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
   req[@"owner"] = SROwnerOf(getppid());
