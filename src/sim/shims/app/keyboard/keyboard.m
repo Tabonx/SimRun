@@ -14,10 +14,17 @@
 - (uint32_t)_contextId;
 - (BOOL)_isRemoteKeyboardWindow;
 @end
+@interface UIWindowScene (SRKeyboard)
+- (UIWindowScene *)_settingsScene;
+- (UIEdgeInsets)_safeAreaInsetsForInterfaceOrientation:(UIInterfaceOrientation)orientation statusBarHidden:(BOOL)hidden;
+@end
 @interface NSObject (SRKeyboard)
 + (id)identityForEmbeddedApplicationIdentifier:(NSString *)identifier;
 + (id)identifierWithPid:(int)pid;
 + (id)instanceWithIdentifier:(id)identifier identity:(id)identity;
++ (id)traitsWithScreen:(UIScreen *)screen orientation:(UIInterfaceOrientation)orientation ignoreRemoteKeyboard:(BOOL)ignore;
+- (NSInteger)defaultLayoutClassForScreenTraits;
++ (UIEdgeInsets)deviceSpecificPaddingForInterfaceOrientation:(UIInterfaceOrientation)orientation layoutClass:(NSInteger)layoutClass inputMode:(id)mode;
 + (id)tokenFromAuditToken:(audit_token_t)token;
 - (id)initWithInstance:(id)instance auditToken:(id)token bundleData:(id)data manageFlags:(unsigned char)flags
     beforeTranslocationBundlePath:(NSString *)path executablePath:(NSString *)executable cache:(id)cache;
@@ -65,6 +72,19 @@ static BOOL sr_automaticMinimizationEnabled(id self, SEL _cmd) {
   return YES;
 }
 
+// In landscape the keyboard would stand a point or two off. The window's scene has no settings from SpringBoard, so it takes
+// the display's insets instead of the app's, and only with the arbiter's scenes does UIKit look the padding up per device.
+static UIEdgeInsets sr_safeAreaInsets(UIWindowScene *self, SEL _cmd, UIInterfaceOrientation orientation, BOOL hidden) {
+  return [[self _settingsScene] _safeAreaInsetsForInterfaceOrientation:orientation statusBarHidden:hidden];
+}
+static UIEdgeInsets (*orig_padding)(Class, SEL, UIInterfaceOrientation, id);
+static UIEdgeInsets sr_padding(Class self, SEL _cmd, UIInterfaceOrientation orientation, id mode) {
+  id traits = [NSClassFromString(@"UIKBScreenTraits") traitsWithScreen:UIScreen.mainScreen orientation:orientation ignoreRemoteKeyboard:YES];
+  NSInteger layoutClass = [traits defaultLayoutClassForScreenTraits];
+  return layoutClass ? [self deviceSpecificPaddingForInterfaceOrientation:orientation layoutClass:layoutClass inputMode:mode]
+                     : orig_padding(self, _cmd, orientation, mode);
+}
+
 void SRKeyboardStart(void) {
   if (SRIsWatch()) {
     return;
@@ -76,6 +96,17 @@ void SRKeyboardStart(void) {
   }
   class_replaceMethod(NSClassFromString(@"UIKeyboardPreferencesController"), NSSelectorFromString(@"automaticMinimizationEnabled"),
       (IMP)sr_automaticMinimizationEnabled, "B@:");
+  Class scene = NSClassFromString(@"_UIKeyboardWindowScene");
+  SEL safeArea = @selector(_safeAreaInsetsForInterfaceOrientation:statusBarHidden:);
+  if ([scene instancesRespondToSelector:safeArea] && [scene instancesRespondToSelector:@selector(_settingsScene)]) {
+    class_replaceMethod(scene, safeArea, (IMP)sr_safeAreaInsets, method_getTypeEncoding(class_getInstanceMethod(scene, safeArea)));
+  }
+  Class impl = NSClassFromString(@"UIKeyboardImpl");
+  Method padding = class_getClassMethod(impl, NSSelectorFromString(@"deviceSpecificPaddingForInterfaceOrientation:inputMode:"));
+  if (padding && [impl respondsToSelector:@selector(deviceSpecificPaddingForInterfaceOrientation:layoutClass:inputMode:)]
+      && [NSClassFromString(@"UIKBScreenTraits") instancesRespondToSelector:@selector(defaultLayoutClassForScreenTraits)]) {
+    orig_padding = (void *)method_setImplementation(padding, (IMP)sr_padding);
+  }
   [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
     UIWindow *window = note.object;
     if ([window respondsToSelector:@selector(_isRemoteKeyboardWindow)] && [window _isRemoteKeyboardWindow]) {
