@@ -104,7 +104,8 @@ $(APPS)/Showcase.app: $(SHOWCASE_OBJ)/phone/Showcase $(SHOWCASE_OBJ)/phone/icon/
 TEST_APPS := $(patsubst %,$(APPS)/%.app,$(TEST_APP_NAMES) Showcase)
 
 # ---------------------------------------------------------------- tests for `simrun test` (tests/scripts/xctest.sh)
-# UnitTests.xctest on its own and in SUI's PlugIns, and SUIUITests in a copy of Xcode's runner, as Xcode embeds them.
+# UnitTests.xctest on its own and in SUI's PlugIns, SUIUITests in a copy of Xcode's runner, as Xcode embeds them, and an
+# .xctestrun file of both, which xcodebuild test-without-building takes too.
 XCTESTS        := $(BUILD)/xctest
 XCTEST_PLATFORM = $(shell xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer
 XCTEST_MACROS   = $(shell dirname $$(xcrun -f swiftc))/../lib/swift/host/plugins/testing
@@ -132,7 +133,9 @@ $(XCTESTS)/SUIUITests-Runner.app: $(XCTESTS)/SUIUITests.xctest tests/xctest/Runn
 	@cp tests/xctest/Runner.plist $@/Info.plist
 	@$(SIGN) $@ 2>/dev/null
 	@touch $@
-XCTEST_FIXTURES := $(XCTESTS)/SUI.app $(XCTESTS)/SUIUITests-Runner.app
+$(XCTESTS)/SUI.xctestrun: tests/xctest/SUI.xctestrun $(XCTESTS)/SUI.app $(XCTESTS)/SUIUITests-Runner.app
+	@cp $< $@
+XCTEST_FIXTURES := $(XCTESTS)/SUI.xctestrun
 
 # ---------------------------------------------------------------- test programs
 # A test program <name>: build/tests/<name> from <name>_SRC, linked with <name>_FLAGS; signed.

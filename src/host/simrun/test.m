@@ -579,7 +579,10 @@ static BOOL Select(TestTarget *target, NSArray<NSString *> *only, NSArray<NSStri
     if ([s isEqualToString:target.name]) {
       return NO;
     }
-    [skipped addObject:[s hasPrefix:prefix] ? [s substringFromIndex:prefix.length] : s];
+    [skipped addObject:s];   // a suite may be called what its target is
+    if ([s hasPrefix:prefix]) {
+      [skipped addObject:[s substringFromIndex:prefix.length]];
+    }
   }
   target.skip = skipped;
   if (!only) {
@@ -591,7 +594,7 @@ static BOOL Select(TestTarget *target, NSArray<NSString *> *only, NSArray<NSStri
       return YES;
     }
     if ([o hasPrefix:prefix]) {
-      [wanted addObject:[o substringFromIndex:prefix.length]];
+      [wanted addObjectsFromArray:@[ o, [o substringFromIndex:prefix.length] ]];
     } else if (![names containsObject:first]) {
       [wanted addObject:o];
     }

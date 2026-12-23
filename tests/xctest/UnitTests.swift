@@ -35,6 +35,14 @@ final class LegacyTests: XCTestCase {
     }
 }
 
+final class XCTestRunTests: XCTestCase {
+    func testTakesItsArgumentsAndEnvironment() throws {
+        let fruit = try XCTUnwrap(ProcessInfo.processInfo.environment["FRUIT"])
+        XCTAssertEqual(fruit, "pear")
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "Fruit"), "apple")
+    }
+}
+
 final class DeadlyTests: XCTestCase {
     func test1Crashes() {
         print("about to crash")
