@@ -1,4 +1,4 @@
-// FailTest — an app that fails as its first argument says, for tests/scripts/cli.sh:
+// FailTest — an app that fails as its first argument says, for tests/cli:
 //   exit <n> | abort | exception   before it has drawn anything
 //   blank                          runs, but never draws
 //   later                          draws, and aborts a second after launch

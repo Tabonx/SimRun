@@ -9,3 +9,4 @@ out/
 *.dSYM/
 # downloaded dependencies (make fetches them)
 /vendor/
+__pycache__/

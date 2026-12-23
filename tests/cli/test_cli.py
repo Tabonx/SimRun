@@ -1,0 +1,172 @@
+"""simrun's commands as an agent uses them: launching, time limits, exit statuses and --json (docs/cli.md).
+
+make -j4 core test-apps && python3 -m unittest discover -s tests/cli
+"""
+import subprocess
+import time
+import unittest
+
+from simrun import FAIL_TEST, SANDBOX, SUI, running, simrun, simrun_json
+
+
+def launch(*args):
+    return simrun_json("run", "--detach", "--headless", "--mute", *args)
+
+
+def tearDownModule():
+    simrun("stop")
+
+
+class Launching(unittest.TestCase):
+    def tearDown(self):
+        simrun("quit", "FailTest")
+
+    def failure(self, code, status, *args):
+        got, reply = launch(*args)
+        self.assertEqual((reply["error"]["code"], got), (code, status), reply)
+        self.assertNotIn("FailTest", running())
+        return reply["error"]
+
+    def test_usable_and_outlives_the_client(self):
+        status, app = launch(FAIL_TEST)
+        self.assertEqual(status, 0, app)
+        self.assertEqual(simrun("eval", str(app["pid"]), "app.getByText('Still here').isVisible()").stdout, "true\n")
+        self.assertEqual(simrun_json("list")[1]["apps"][0]["profile"], "default")
+
+    def test_exits(self):
+        error = self.failure("app_exited", 6, FAIL_TEST, "exit", "3")
+        self.assertEqual(error["exit"]["status"], 3)
+        self.assertIn("FailTest: exit", error["logTail"])
+
+    def test_crashes(self):
+        error = self.failure("app_exited", 6, FAIL_TEST, "abort")
+        self.assertEqual(error["exit"]["signal"], "SIGABRT")
+        self.assertIn("FailTest  main", error["exit"]["backtrace"])
+
+    def test_throws(self):
+        error = self.failure("app_exited", 6, FAIL_TEST, "exception")
+        self.assertIn("uncaught exception", "\n".join(error["logTail"]))
+
+    def test_crashes_while_waited_for(self):
+        self.failure("app_exited", 6, "--wait-for", "never", FAIL_TEST, "later")
+
+    def test_never_draws(self):
+        self.failure("timeout", 5, "--timeout", "2", FAIL_TEST, "blank")
+
+    def test_no_such_app(self):
+        self.failure("launch_failed", 7, "nowhere.app")
+
+    def test_waited_for_in_vain(self):
+        status, reply = launch("--wait-for", "never", "--timeout", "8", FAIL_TEST)
+        self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
+        self.assertEqual(reply["error"]["app"]["name"], "FailTest")
+        self.assertIn("FailTest", running())
+
+    def test_already_running_and_relaunch(self):
+        pid = launch(FAIL_TEST)[1]["pid"]
+        status, reply = launch(FAIL_TEST)
+        self.assertEqual((status, reply["error"]["code"]), (7, "already_running"))
+        status, app = simrun_json("relaunch", "FailTest", "--wait-for", "Still here")
+        self.assertEqual(status, 0, app)
+        self.assertNotEqual(app["pid"], pid)
+
+    def test_client_goes_away(self):
+        client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
+        while "FailTest" not in running():
+            time.sleep(0.1)
+        client.kill()
+        client.wait()
+        for _ in range(50):
+            if "FailTest" not in running():
+                return
+            time.sleep(0.1)
+        self.fail("it is still running")
+
+    def test_in_the_foreground(self):
+        self.assertEqual(simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "3").returncode, 3)
+
+
+class Scripts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        status, reply = launch(FAIL_TEST)
+        assert status == 0, reply
+        simrun("eval", "FailTest", "app.snapshot()")   # loads the accessibility support
+
+    @classmethod
+    def tearDownClass(cls):
+        simrun("quit", "FailTest")
+
+    def tearDown(self):
+        self.assertEqual(simrun("eval", "FailTest", "1 + 1").stdout, "2\n", "the app is still there and takes scripts")
+
+    def test_stops_scripts_that_never_end(self):
+        for source in ("while (true) {}", "while (true) { try { while (true) {} } catch {} }",
+                       "const f = async () => { while (true) { await null } }; await f()", "await sleep(1e6)"):
+            with self.subTest(source):
+                start = time.time()
+                status, reply = simrun_json("eval", "FailTest", "--timeout", "1", source)
+                self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
+                self.assertLess(time.time() - start, 6)
+
+    def test_stops_with_its_client(self):
+        client = subprocess.Popen([SANDBOX, "eval", "FailTest", "globalThis.n = 0; while (true) { n++; await sleep(10) }"])
+        time.sleep(1)
+        client.kill()
+        client.wait()
+        time.sleep(1)
+        n = simrun("eval", "FailTest", "n").stdout
+        self.assertGreater(int(n), 0)
+        time.sleep(0.5)
+        self.assertEqual(simrun("eval", "FailTest", "n").stdout, n)
+
+    def test_result(self):
+        status, reply = simrun_json("eval", "FailTest", "console.log('a', 1); return { list: [1, null], text: 'x' }")
+        self.assertEqual((status, reply), (0, {"console": ["a 1"], "value": {"list": [1, None], "text": "x"}, "warnings": []}))
+
+    def test_throws(self):
+        status, reply = simrun_json("eval", "FailTest", "\nthrow new Error('no')")
+        self.assertEqual((status, reply["error"]["code"]), (1, "script_failed"))
+        self.assertIn("script.js:2", reply["error"]["message"])
+
+    def test_reports_what_was_not_awaited(self):
+        done = simrun("eval", "FailTest", "app.getByText('Still here').tap(); return 'end'")
+        self.assertEqual((done.returncode, done.stdout), (0, "end\n"))
+        self.assertIn("tap at script.js:1", done.stderr)
+        self.assertIn("was not awaited", done.stderr)
+
+    def test_fails_when_what_was_not_awaited_does(self):
+        self.assertEqual(simrun("eval", "FailTest", "expect(app.getByText('x')).toBeVisible({ timeout: 100 }); return 1").returncode, 1)
+
+    def test_awaited_together(self):
+        done = simrun("eval", "FailTest", "await Promise.all([app.snapshot(), app.getByText('Still here').text()]); return 1")
+        self.assertEqual((done.stdout, done.stderr), ("1\n", ""))
+
+
+class Exits(unittest.TestCase):
+    def test_crash_in_a_script(self):
+        launch(FAIL_TEST)
+        crash = "objc.send('NSException', 'raise:format:', 'Boom', 'from a script')"
+        status, reply = simrun_json("eval", "FailTest", crash)
+        self.assertEqual((status, reply["error"]["code"]), (6, "app_exited"), reply)
+        self.assertIn("SRSend", "\n".join(reply["error"]["exit"]["backtrace"]))
+        for command in ("eval", "screenshot"):   # says why it is no longer there
+            args = [command, "FailTest"] + (["1"] if command == "eval" else [])
+            self.assertEqual(simrun_json(*args)[0], 6)
+        status, reply = simrun_json("logs", "FailTest", "-n", "5")
+        self.assertEqual((status, len(reply["lines"]), reply["exit"]["signal"]), (0, 5, "SIGABRT"))
+
+    def test_statuses(self):
+        launch(SUI)
+        self.assertEqual(simrun_json("eval", "NoSuchApp", "1")[0], 4)
+        self.assertEqual(simrun_json("eval")[0], 2)
+        self.assertEqual(simrun_json("list", "--bogus")[1]["error"]["code"], "usage")
+        self.assertEqual(simrun("nonsense").returncode, 2)
+        self.assertEqual(simrun_json("quit", "SUI"), (0, {"quit": True}))
+        simrun("stop")
+        self.assertEqual(simrun_json("eval", "SUI", "1")[0], 3)
+        self.assertEqual(simrun_json("list"), (0, {"apps": []}))
+
+
+if __name__ == "__main__":
+    unittest.main()

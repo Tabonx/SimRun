@@ -1,0 +1,112 @@
+"""`simrun mcp` over its own protocol (docs/cli.md)."""
+import base64
+import signal
+import struct
+import time
+import unittest
+
+from simrun import FAIL_TEST, MCP, SUI, running, simrun
+
+
+def tearDownModule():
+    simrun("stop")
+
+
+class Protocol(unittest.TestCase):
+    def setUp(self):
+        self.mcp = MCP()
+
+    def tearDown(self):
+        self.assertEqual(self.mcp.close(), 0)
+
+    def test_handshake(self):
+        for asked, answered in (("2025-06-18", "2025-06-18"), ("1999-01-01", "2025-11-25")):
+            result = self.mcp.request("initialize", {"protocolVersion": asked, "capabilities": {}})["result"]
+            self.assertEqual(result["protocolVersion"], answered)
+        self.mcp.notify("notifications/initialized", {})
+        for tool in self.mcp.request("tools/list")["result"]["tools"]:
+            self.assertLessEqual(set(tool["inputSchema"]["required"]), set(tool["inputSchema"]["properties"]))
+
+    def test_mistakes(self):
+        self.mcp.write("nonsense")
+        self.assertEqual(self.mcp.receive()["error"]["code"], -32700)
+        self.mcp.write("[]")
+        self.assertEqual(self.mcp.receive()["error"]["code"], -32600)
+        self.assertEqual(self.mcp.request("no/such")["error"]["code"], -32601)
+        self.assertEqual(self.mcp.request("tools/call", {"name": "x"})["error"]["code"], -32602)
+        for tool, arguments, message in (("tap", {}, "No app has been launched"), ("launch", {}, "needs `app`"),
+                                         ("launch", {"app": 1}, "of type string"), ("launch", {"app": "x", "arguments": [1]}, "of type array"),
+                                         ("tap", {"where": "x"}, "no argument `where`"), ("swipe", {"direction": "north"}, "up, down, left, right")):
+            worked, text, _ = self.mcp.call(tool, **arguments)
+            self.assertFalse(worked)
+            self.assertIn(message, text)
+
+
+class Driving(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mcp = MCP()
+        worked, text, _ = cls.mcp.call("launch", app=SUI, environment={"GREETING": "hello"}, waitFor="Row 0")
+        assert worked and 'button "Row 0"' in text, text
+
+    @classmethod
+    def tearDownClass(cls):
+        assert cls.mcp.close() == 0
+        assert not running(), "the session's app quits with it"
+
+    def test_acts_and_shows_the_result(self):
+        worked, text, _ = self.mcp.call("type", text='"Ahoj"', target='getByRole("textbox")', submit=True)
+        self.assertTrue(worked, text)
+        self.assertIn(r'value="\"Ahoj\""', text)
+        ref = next(line for line in text.splitlines() if "Increment" in line).split("ref=")[1].split("]")[0]
+        self.assertIn("Count: 1", self.mcp.call("tap", target=ref)[1])
+        worked, text, _ = self.mcp.call("tap", target="Nothing like it")
+        self.assertFalse(worked)
+        self.assertIn("no element matches", text)
+        self.assertTrue(self.mcp.call("swipe", direction="up")[0])
+
+    def test_screenshot_is_in_points(self):
+        sizes = []
+        for arguments in ({}, {"scale": 3}):
+            image = self.mcp.call("screenshot", **arguments)[2][0]
+            sizes.append(struct.unpack(">II", base64.b64decode(image["data"])[16:24]))
+        self.assertEqual(sizes, [(402, 874), (1206, 2622)])
+
+    def test_eval(self):
+        script = 'objc.send(objc.send(objc.send("NSProcessInfo", "processInfo"), "environment"), "objectForKey:", "GREETING")'
+        self.assertEqual(self.mcp.call("eval", script=script)[:2], (True, "hello"))
+        self.assertEqual(self.mcp.call("eval", script="while (true) {}", timeout=1)[0], False)
+
+    def test_cancelled_call(self):
+        slow = self.mcp.send_call("eval", script="await sleep(60000)")
+        dropped = self.mcp.send_call("eval", script="globalThis.dropped = true")
+        after = self.mcp.send_call("eval", script="typeof dropped")
+        self.mcp.notify("notifications/cancelled", {"requestId": dropped})
+        ping = self.mcp.send("ping")
+        self.assertEqual(self.mcp.receive()["id"], ping, "answered while a call runs")
+        self.mcp.notify("notifications/cancelled", {"requestId": slow})
+        reply = self.mcp.receive()
+        self.assertEqual((reply["id"], reply["result"]["content"][0]["text"]), (after, "undefined"))
+
+
+class Ending(unittest.TestCase):
+    def test_crash(self):
+        mcp = MCP()
+        worked, text, _ = mcp.call("launch", app=FAIL_TEST, arguments=["abort"])
+        self.assertFalse(worked)
+        for part in ("crashed (SIGABRT)", "FailTest  main", "FailTest: abort"):
+            self.assertIn(part, text)
+        self.assertEqual(mcp.close(), 0)
+
+    def test_killed_or_closed_in_the_middle(self):
+        for end in (MCP.close, lambda mcp: mcp.process.send_signal(signal.SIGTERM) or mcp.close()):
+            mcp = MCP()
+            self.assertTrue(mcp.call("launch", app=FAIL_TEST)[0])
+            mcp.send_call("eval", script="await sleep(60000)")
+            time.sleep(0.5)
+            self.assertEqual(end(mcp), 0)
+            self.assertEqual(running(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
