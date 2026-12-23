@@ -96,10 +96,21 @@ internal.poll = async (probe, timeout, interval = 60) => {
   }
 };
 
-// Resolves once no frame has been presented for `quiet` ms (true), or after `timeout` ms of an ever-changing screen,
-// such as a spinner (false). Time the main thread spends blocked doesn't count as quiet: a tap that pushes a page can
-// stall it for half a second building the page before the first frame of the transition.
-internal.waitForIdle = async ({ quiet = 100, timeout = 2000 } = {}) => {
+// Resolves once no frame has been presented and no request been under way for `quiet` ms (true), or after `timeout` ms of
+// an ever-changing screen, such as a spinner (false). Time the main thread spends blocked doesn't count as quiet: a tap
+// that pushes a page can stall it for half a second building the page before the first frame of the transition.
+// Requests are seen in an app launched with a network option, or once a script has routed one.
+internal.waitForIdle = async options => {
+  const idle = await quietened(options);
+  if (native.clock.own && native.clock.rate() === 0) {
+    // What comes from outside the app, a web view's processes for one, comes when it likes and may hold up the last
+    // frame. On to a round time, so that what the script does next still falls on the same frame in each run.
+    await sleep(ROUND - native.clock.uptime() % ROUND);
+  }
+  return idle;
+};
+const ROUND = 500;
+const quietened = async ({ quiet = 100, timeout = 2000 } = {}) => {
   let last = native.ui.frameCount();
   if (last < 0) {   // no frame count to go by
     await sleep(quiet);
@@ -110,7 +121,7 @@ internal.waitForIdle = async ({ quiet = 100, timeout = 2000 } = {}) => {
   while (native.clock.uptime() - start < timeout) {
     await sleep(16);
     const now = native.clock.uptime(), n = native.ui.frameCount();
-    if (n !== last || now - tick > 50) {   // drawing, or the main thread was busy
+    if (n !== last || now - tick > 50 || native.network.inFlight()) {   // drawing, or the main thread was busy
       last = n;
       since = now;
     } else if (now - since >= quiet) {
