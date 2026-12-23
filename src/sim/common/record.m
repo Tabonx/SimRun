@@ -45,13 +45,8 @@ static id RecordLocalizedName(id self, SEL _cmd) {
   return [b objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [b objectForInfoDictionaryKey:@"CFBundleName"];
 }
 
-static Class RecordClass(void) {
-  Class base = objc_getClass("LSApplicationRecord");
-  if (!base) {
-    return nil;
-  }
-  Class fake = objc_allocateClassPair(base, "SRApplicationRecord", 0);
-  // every public zero-argument getter of the record classes: nil or 0
+Class SRStubRecordClass(Class base, const char *name) {
+  Class fake = objc_allocateClassPair(base, name, 0);
   for (Class c = base; c && c != NSObject.class; c = class_getSuperclass(c)) {
     unsigned n;
     Method *ms = class_copyMethodList(c, &n);
@@ -70,7 +65,16 @@ static Class RecordClass(void) {
     }
     free(ms);
   }
-  // then what is read of it, from the Info.plist
+  return fake;
+}
+
+static Class RecordClass(void) {
+  Class base = objc_getClass("LSApplicationRecord");
+  if (!base) {
+    return nil;
+  }
+  Class fake = SRStubRecordClass(base, "SRApplicationRecord");
+  // what is read of it, from the Info.plist
   class_replaceMethod(fake, sel_registerName("watchKitApplicationType"), (IMP)RecordWatchKitApplicationType, "I@:");
   class_replaceMethod(fake, sel_registerName("URL"), (IMP)RecordURL, "@@:");
   class_replaceMethod(fake, sel_registerName("executableURL"), (IMP)RecordExecutableURL, "@@:");

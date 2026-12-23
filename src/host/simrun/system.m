@@ -1,5 +1,6 @@
 // system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, push,
-// notifications, privacy, location, widgets, intents, background-tasks, store (docs/system.md).
+// notifications, privacy, location, widgets, intents, background-tasks, store,
+// addmedia (docs/system.md).
 #import "client.h"
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
@@ -367,4 +368,17 @@ int Store(NSArray<NSString *> *args) {
     PrintTable(rows);
   }
   return kOK;
+}
+
+int AddMedia(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, Options(nil), nil, 2, NSUIntegerMax, o, rest)) {
+    return kUsage;
+  }
+  NSMutableArray *paths = [NSMutableArray array];
+  for (NSString *path in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
+    [paths addObject:AbsolutePath(path)];
+  }
+  return Done(System(@"addmedia", rest[0], @{ @"paths": paths }, o), @"added");
 }

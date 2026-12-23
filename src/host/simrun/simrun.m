@@ -76,7 +76,7 @@ static const char kUsageText[] =
   "                             choose an action of it, have a scheduled one arrive now, or forget them all\n"
   "  privacy <pid | app> [-p <profile>] [grant | revoke | reset <service | all>]\n"
   "                             an app's permissions, or change one: notifications, camera, microphone, location,\n"
-  "                             location-always. An app that asks is allowed, unless it was revoked\n"
+  "                             location-always, contacts, photos, photos-add. An app that asks is allowed, unless revoked\n"
   "  location <pid | app> [-p <profile>] set <lat,lon> | start [--speed <m/s>] <lat,lon> <lat,lon>... | clear\n"
   "                             where the device is, for every app that runs: at a place, or moving along a route\n"
   "                             (at 20 m/s), as an app that may know it is told\n"
@@ -95,6 +95,9 @@ static const char kUsageText[] =
   "  store <pid | app> [-p <profile>] buy | expire | renew | refund | approve | decline <product | transaction>\n"
   "                             test purchases: use has the app sell what a StoreKit file of Xcode says, until off;\n"
   "                             the others do what a customer or the App Store would. Alone: products and transactions\n"
+  "  addmedia <pid | app> [-p <profile>] <file>...\n"
+  "                             put images, videos and contacts (.vcf) in the photo library and the contacts, which all\n"
+  "                             apps share\n"
   "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
   "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
@@ -550,6 +553,7 @@ int main(int argc, char **argv) {
       { "location", Location }, { "widgets", Widgets }, { "intents", Intents }, { "intent", Intent },
       { "background-tasks", BackgroundTasks },
       { "store", Store },
+      { "addmedia", AddMedia },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {

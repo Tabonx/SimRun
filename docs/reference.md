@@ -26,6 +26,7 @@ over its socket; `run`, `profiles`, `runtimes` and `devices` start SimRun headle
 | `simrun intent <pid \| app> [-p <profile>] <name> [<parameter>=<value>...]` | Perform one as Shortcuts would, and print what it returns and says |
 | `simrun background-tasks <pid \| app> [-p <profile>] [run <id> [--expire-after <s>]]` | An app's `BGTaskScheduler` requests, or run one now ([system.md](system.md#background-tasks)) |
 | `simrun store <pid \| app> [-p <profile>] [<action> [<value>]]` | Test purchases from a `.storekit` file ([system.md](system.md#purchases)) |
+| `simrun addmedia <pid \| app> [-p <profile>] <file>...` | Images, videos and vCards into the photo library and the contacts ([system.md](system.md#photos-and-contacts)) |
 | `simrun mcp` | Serve these commands as tools to a coding agent, over stdio ([cli.md](cli.md#simrun-mcp)) |
 | `simrun pick <pid \| app> [-p <profile>] [--timeout <s>] [--cancel \| <path>…]` | Answer the app's document picker as if these were chosen (a save picker: the file to write, or a folder to write into), or cancel it: the picker open now (its panel goes away), else the next one it opens within `--timeout` (default 10 s). Prints what the app got; fails, saying why, if the picker can't take them. Without paths: what the open picker takes ([docpicker.md](docpicker.md#choosing-without-a-panel)) |
 | `simrun inspect <pid \| app> [-p <profile>] [--watch] [--png <file> [--3d]] [--check] [--set <id> <key>=<json>]` | Print the app's layer tree as SimRun copies it, contents included ([inspect.md](inspect.md)); App ▸ Show Layers draws the copy. `--watch`: then a line per update until Ctrl-C; `--png`: save the copy as the Mac draws it (2x; `--3d`: spread out in 3D); `--check`: compare the live copy with a fresh one from the app (exits 1, with a diff, if they differ); `--set`: change a layer's `hidden`, `opacity`, `masksToBounds`, `backgroundColor`, `borderWidth`, `borderColor`, `cornerRadius`, `position` or `size` (JSON values: `true`, `0.5`, `[r,g,b,a]`, `[x,y]`) |
@@ -118,7 +119,7 @@ select all) go to the app while one of its windows is key.
 - watchOS apps: no text input (Quickboard), no clock in the status bar, no side button ([watchos.md](watchos.md#not-supported)).
   WatchConnectivity: one iPhone–watch pair, messages only to running apps ([pairing.md](pairing.md#not-supported)).
 - No secure paste (`UIPasteControl`) or pasteboard pattern detection ([pasteboard.md](pasteboard.md)).
-- No LaunchServices: UTType knows only the built-in core types.
+- No LaunchServices: UTType knows the types that the runtime and the app declare, not other apps' ([system.md](system.md#the-app-as-launchservices-knows-it)).
 - Drag & drop only within an app ([dragdrop.md](dragdrop.md)).
 - Document pickers show the Mac's file system, not file providers; `UIDocumentBrowserViewController` isn't covered
   ([docpicker.md](docpicker.md)).

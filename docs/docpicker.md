@@ -60,9 +60,7 @@ app process                                                         simrund (mac
   dismisses the picker while the panel is up, the docpicker module sends `cancel` and the panel goes away (the delegate
   hears nothing, as on a device); if the app quits, its connection's end does the same.
 - No simrund (an app run outside SimRun)? Pickers cancel as soon as they appear.
-- Folder types are recognized by name as well (`public.folder`, `public.directory`): with no Launch Services type
-  database in the app (no lsd), `UTType` there knows no supertypes, so `public.folder` doesn't conform to
-  `public.directory` and a folder picker would otherwise ask for files.
+- Types that conform to `public.directory` but not to `com.apple.package` pick folders, the others files.
 
 ## Choosing without a panel
 

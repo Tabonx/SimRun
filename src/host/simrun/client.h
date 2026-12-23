@@ -65,5 +65,6 @@ int Intents(NSArray<NSString *> *args);
 int Intent(NSArray<NSString *> *args);
 int BackgroundTasks(NSArray<NSString *> *args);
 int Store(NSArray<NSString *> *args);
+int AddMedia(NSArray<NSString *> *args);
 int MCP(NSArray<NSString *> *args);        // mcp.m
 int Skill(NSArray<NSString *> *args);      // skill.m

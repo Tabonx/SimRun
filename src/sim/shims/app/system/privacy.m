@@ -7,6 +7,10 @@
 
 static NSString *const kGrant = @"grant", *const kRevoke = @"revoke", *const kReset = @"reset";
 
+static const SRTCCService kContacts = { "kTCCServiceAddressBook", "NSContactsUsageDescription", NULL, NULL };
+static const SRTCCService kPhotos = { "kTCCServicePhotos", "NSPhotoLibraryUsageDescription", NULL, NULL };
+static const SRTCCService kPhotosAdd = { "kTCCServicePhotosAdd", "NSPhotoLibraryAddUsageDescription", NULL, NULL };
+
 typedef NSString *(^SRPrivacyService)(NSString *action);   // carries it out, if there is one, and says how things are
 
 static SRPrivacyService SRTCCPrivacy(const char *id) {
@@ -29,10 +33,16 @@ static SRPrivacyService SRLocationPrivacy(int granted) {
 }
 
 void SRPrivacyStart(void) {
+  SRTCCRegister(&kContacts);
+  SRTCCRegister(&kPhotos);
+  SRTCCRegister(&kPhotosAdd);
   NSDictionary<NSString *, SRPrivacyService> *services = @{   // named as simctl names them, where it knows them
     @"notifications": SRTCCPrivacy(SR_NOTIFICATIONS_SERVICE),
     @"microphone": SRTCCPrivacy("kTCCServiceMicrophone"),
     @"camera": SRTCCPrivacy("kTCCServiceCamera"),
+    @"contacts": SRTCCPrivacy(kContacts.service),
+    @"photos": SRTCCPrivacy(kPhotos.service),
+    @"photos-add": SRTCCPrivacy(kPhotosAdd.service),
     @"location": SRLocationPrivacy(4),
     @"location-always": SRLocationPrivacy(3),
   };

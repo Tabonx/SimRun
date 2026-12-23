@@ -22,4 +22,15 @@
   <string>To test it</string>
 <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
   <string>To test it</string>
+<key>NSContactsUsageDescription</key>
+  <string>To test it</string>
+<key>NSPhotoLibraryUsageDescription</key>
+  <string>To test it</string>
+<key>NSPhotoLibraryAddUsageDescription</key>
+  <string>To test it</string>
+<key>UTExportedTypeDeclarations</key><array><dict>
+  <key>UTTypeIdentifier</key><string>dev.simrun.cake</string>
+  <key>UTTypeConformsTo</key><string>public.json</string>
+  <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><string>cake</string></dict>
+</dict></array>
 </dict></plist>

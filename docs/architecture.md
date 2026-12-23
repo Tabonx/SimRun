@@ -54,7 +54,7 @@ simrun (CLI) ───unix socket──▶ build/bin/simrund   macOS AppKit serv
                                                 script       runs JavaScript from `simrun eval` on the app's main thread;
                                                              loads JavaScriptCore on the first script (scripting.md);
                                                              streams the layer tree while it is watched (inspect.md)
-                                                tcc          answers libTCC for the resources SimRun fakes, under SimRun's
+                                                tcc          answers for tccd whether the app may use a resource, under SimRun's
                                                              own permissions on the Mac (microphone.md)
                                                 audio        muting, and the microphone's source (microphone.md)
                                                 motion       CMMotionManager's accelerometer, gyro and device motion

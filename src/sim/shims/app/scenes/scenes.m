@@ -18,7 +18,7 @@
 // Also (each independent, see SCENES.md):
 //  * BKSDisplayServicesStart stub + GSSetMainScreenInfo (no backboardd), and the backlight's notify state set to on.
 //  * BackBoard HID BSService endpoint ("com.apple.backboard.hid-services.xpc") -> in-process anonymous XPC sink.
-//  * No LaunchServices: -[UTType conformsToType:nil] (unresolvable type) is NO instead of an assertion (drag & drop).
+//  * No LaunchServices: UTType answers from the types' declarations (common/types.m).
 // Exported API (scenes.h): SRScenesUpdate, SRScenesSend, SRScenesTerminate, SRScenesSetLayersCallback, SRScenesGetMainContextID.
 // Env: SCENES_W/SCENES_H/SCENES_SCALE (default: the display, SIMULATOR_MAINSCREEN_*), SCENES_VERBOSE, SCENES_NO_SINK.
 #import <Foundation/Foundation.h>
@@ -588,24 +588,11 @@ static id sr_endpointForMachName(id self, SEL _cmd, NSString *mach, NSString *se
   return e;
 }
 
-// No LaunchServices (lsd and its containermanagerd chain don't run): UTType resolves only the built-in core types, so
-// +[UTType typeWithIdentifier:] (even _typeWithIdentifier:allowUndeclared:YES) returns nil for anything else, e.g.
-// UIKit's own com.apple.uikit.useractivity. Callers that assume a type, like the drag statistics logged when a drag
-// begins, then hit -conformsToType:'s "type != nil" assertion and crash the app. A type that can't be resolved
-// conforms to nothing.
-static IMP gOrigConformsToType;
-static BOOL sr_conformsToType(id self, SEL _cmd, id type) {
-  return type ? ((BOOL (*)(id, SEL, id))gOrigConformsToType)(self, _cmd, type) : NO;
-}
-
 void SRScenesStart(void) {
   {
     Method m = class_getClassMethod(NSClassFromString(@"BSServiceConnectionEndpoint"), NSSelectorFromString(@"endpointForMachName:service:instance:"));
     gOrigEndpointForMachName = method_setImplementation(m, (IMP)sr_endpointForMachName);
-    Method c = class_getInstanceMethod(NSClassFromString(@"UTType"), @selector(conformsToType:));
-    if (c) {
-      gOrigConformsToType = method_setImplementation(c, (IMP)sr_conformsToType);
-    }
+    SRTypesStart();
   }
   const char *e;
   // the display's size (the device type's screen, in pixels), unless SCENES_* say otherwise

@@ -15,6 +15,7 @@ simrun widgets MyApp -o widgets --family small  # draws them into widgets/<kind>
 simrun intent MyApp OrderCake size=large         # performs an App Intent; simrun intents lists them
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request; without run lists them
 simrun store MyApp use Products.storekit        # tests purchases; then buy, refund, expire, fail on…
+simrun addmedia MyApp cat.heic clip.mov ann.vcf # into the photo library and the contacts
 ```
 
 Each is an operation with a name and a dictionary of arguments. A file registers its own with `SRSystemOn`. The command
@@ -29,13 +30,14 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 |---|---|---|
 | locationd | the runtime's | needs few answers of others, which `locationd.dylib` gives |
 | storekitd | the runtime's | tests purchases by itself, given an app's record (`storekitd.dylib`) and its XPC service (`xpcservices.dylib`) |
+| contactsd, assetsd (photos) | the runtime's | need only tccd's consent (`tccd.dylib`) and the types of files; iCloud, analysis and search stay away |
 | usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run |
 | runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes |
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
 | chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard |
 | siriactionsd and linkd (Shortcuts) | stand-in | index the App Intents of installed apps through LaunchServices |
 | dasd | stand-in | decides by the user's habits and the device's power when a task runs; the Simulator has no part of it |
-| tccd | stand-in (`tcc`) | identifies apps by LaunchServices and asks through SpringBoard |
+| tccd | stand-in (`tcc`, `shims/tccd`) | identifies apps by LaunchServices and asks through SpringBoard |
 
 A stand-in speaks the daemon's XPC protocol: `SRStandInFor(name, accept)` in `services.m` takes the connections the
 app makes to the service, so the frameworks above it are Apple's.
@@ -76,7 +78,8 @@ No banner is drawn. `simrun notifications` lists what has arrived, `tap` opens o
 ## Permissions
 
 An app that asks is allowed at once, as if the user tapped Allow. `simrun privacy MyApp revoke <service>` makes it
-denied, `reset` lets it ask again. Services: `notifications`, `camera`, `microphone`, `location`, `location-always`.
+denied, `reset` lets it ask again. Services: `notifications`, `camera`, `microphone`, `location`, `location-always`,
+`contacts`, `photos`, `photos-add`.
 The camera and the microphone also need SimRun's own permission on the Mac: until macOS has asked for it, they are
 `not asked` even when granted.
 
@@ -174,6 +177,15 @@ The runtime's lsd doesn't run. The app leaves its path, its data container and i
 `Library/SimRun/Apps/<bundle id>`, where the daemons' libraries find it. `UIDevice.identifierForVendor` is that
 identifier: the same for apps whose bundle identifiers differ in the last component only.
 
+Without it `UTType` knows only the names of the system's types. SimRun reads their declarations from the runtime's
+MobileCoreTypes.bundle and the app's Info.plist (`src/sim/common/types.m`). A file's type is told by its extension.
+
+## Photos and contacts
+
+All apps of a device share one photo library and one address book, empty at first. An app that asks for them is allowed,
+unless `simrun privacy` revoked `contacts`, `photos` or `photos-add`. `simrun addmedia` adds images, videos and vCards
+through a running app, whether or not that app has the permission.
+
 ## Tests
 
 `python3 -m unittest discover -s tests/system`, after `make core test-apps`. SystemTest (SwiftUI) and SystemUIKit print
@@ -193,4 +205,6 @@ measured with the same app.
 - Background tasks: continued processing (`BGContinuedProcessingTask`) and health research, refused as in the Simulator.
 - Purchases: the App Store's own sheets (offer codes, managing subscriptions, refund requests) are untested, as is
   a promoted purchase.
+- Photos and contacts: the system's pickers (`PHPickerViewController`, `PhotosPicker`, `CNContactPickerViewController`),
+  limited access, removing photos (iOS asks the user), albums the analysis makes.
 - Opening an https callback of `ASWebAuthenticationSession` is untested.

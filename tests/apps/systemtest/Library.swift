@@ -1,0 +1,75 @@
+// The photo library and the contacts, for `simrun addmedia` and `simrun privacy`, and the types of files.
+import Contacts
+import Photos
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum Library {
+  static func contacts() async {
+    let store = CNContactStore()
+    event("contacts status \(CNContactStore.authorizationStatus(for: .contacts).rawValue)")
+    do {
+      _ = try await store.requestAccess(for: .contacts)
+      let request = CNContactFetchRequest(keysToFetch: [CNContactGivenNameKey as CNKeyDescriptor])
+      var names: Set<String> = []
+      try store.enumerateContacts(with: request) { contact, _ in names.insert(contact.givenName) }
+      event("contacts: \(names.sorted())")
+    } catch {
+      event("no contacts: \((error as NSError).domain) \((error as NSError).code)")
+    }
+  }
+
+  static func photos() async {
+    event("photos status \(PHPhotoLibrary.authorizationStatus(for: .readWrite).rawValue)")
+    event("photos allowed \(await PHPhotoLibrary.requestAuthorization(for: .readWrite).rawValue)")
+    let options = PHFetchOptions()
+    options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+    let assets = PHAsset.fetchAssets(with: options)
+    event("photos: \(assets.countOfAssets(with: .image)), videos: \(assets.countOfAssets(with: .video))")
+    guard let last = assets.lastObject else {
+      return
+    }
+    event("last: \(last.pixelWidth) x \(last.pixelHeight)")
+    let how = PHImageRequestOptions()
+    how.isSynchronous = true
+    how.deliveryMode = .highQualityFormat
+    PHImageManager.default().requestImage(for: last, targetSize: CGSize(width: 8, height: 8), contentMode: .aspectFill, options: how) { image, _ in
+      event("image: \(image == nil ? "none" : "loaded")")
+    }
+  }
+
+  static func save() async {
+    let image = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 10)).image { context in
+      UIColor.red.setFill()
+      context.fill(CGRect(x: 0, y: 0, width: 20, height: 10))
+    }
+    do {
+      try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.creationRequestForAsset(from: image) }
+      event("saved")
+    } catch {
+      event("not saved: \((error as NSError).domain) \((error as NSError).code)")
+    }
+  }
+
+  static func types() {
+    let jpg = UTType(filenameExtension: "jpg")
+    let own = UTType("dev.simrun.cake")
+    let file = URL.temporaryDirectory.appending(path: "a.PDF")
+    try? Data().write(to: file)
+    let read = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType
+    event("types: \(jpg?.identifier ?? "-") \(jpg?.preferredMIMEType ?? "-") image \(jpg?.conforms(to: .image) ?? false) audio \(jpg?.conforms(to: .audio) ?? false)")
+    event("types: \(read?.identifier ?? "-") \(UTType(mimeType: "text/html")?.identifier ?? "-") \(UTType.mpeg4Movie.isSubtype(of: .audiovisualContent))")
+    event("types: \(own?.identifier ?? "-") \(UTType(filenameExtension: "nothing-has-this")?.identifier ?? "-")")
+  }
+}
+
+struct LibraryButtons: View {
+  var body: some View {
+    Section {
+      Button("Contacts") { Task.detached { await Library.contacts() } }
+      Button("Photos") { Task.detached { await Library.photos() } }
+      Button("Save a photo") { Task { await Library.save() } }
+      Button("Types", action: Library.types)
+    }
+  }
+}

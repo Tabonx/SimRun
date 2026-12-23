@@ -123,6 +123,7 @@ struct ContentView: View {
         switch UserDefaults.standard.string(forKey: "show") {   // each part fits on the screen
         case "location": LocationButtons()
         case "store": PurchaseButtons()
+        case "library": LibraryButtons()
         default: Buttons()
         }
         Section("Events") {

@@ -147,6 +147,7 @@ error shows what was expected and what was found.
 | `system.intents()`, `system.performIntent(name, parameters)` | The app's App Intents; perform one as Shortcuts would, for `{ value, dialog }`. An entity is given by its id or as returned. |
 | `system.backgroundTasks()`, `system.runBackgroundTask(id, { expireAfter })` | The requests the app has submitted to `BGTaskScheduler`; run one now, for `{ success, expired, seconds }`. |
 | `system.store(action, value)` | Test purchases: `'use', '/path/Products.storekit'` once, then `'buy', product`, `refund`, `expire`, `renew`, `approve`, `decline`, `clear`, `'fail', 'on'`, `'ask-to-buy', 'on'`, `off`. Returns `{ products, transactions }`. |
+| `system.addMedia(path, …)` | Images, videos and vCards (absolute paths) into the photo library and the contacts. |
 
 `web` drives the page in the web view in front. A selector is CSS, or `text=Sign in`.
 

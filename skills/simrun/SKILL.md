@@ -108,6 +108,7 @@ simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines 
 simrun intent MyApp OrderCake size=large    # performs an App Intent, prints its result; simrun intents lists them
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
 simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on
+simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```
 
 A web page (a `WKWebView`, Safari's screen or a web sign-in) isn't in the snapshot. `web.snapshot()` reads it,
