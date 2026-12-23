@@ -65,7 +65,7 @@ simrun eval MyApp --video push.mp4 --sheet push.png 'await app.getByText("Detail
 ```
 
 `eval --video` films the app while the script runs, `--sheet` puts up to 24 frames of that in one image, each with its
-time. Both start with the first change on screen and end with the last.
+time, more where more changes. Both start with the first change on screen and end with the last.
 
 A frame has the time at which the app presented it by its own clock. So on a manual clock a film has every frame, 16.7 ms
 apart, however busy the Mac is. On the Mac's clock it also shows the app's stutter, and what the load on the Mac adds.

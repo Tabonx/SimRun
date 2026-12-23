@@ -20,6 +20,33 @@ static const CGFloat kStillWidth = 240, kGap = 8, kLabel = 18;
   AVAssetWriterInputPixelBufferAdaptor *_adaptor;
   double _start;                  // the film's beginning, by the app's clock; before there is a second frame, NAN
   NSMutableArray<NSValue *> *_times;
+  NSMutableArray<NSNumber *> *_changed;   // how much the picture had changed by each frame, since the first
+  NSData *_look;                  // of the last frame
+}
+
+// A few of its pixels.
+static NSData *Look(CVPixelBufferRef frame) {
+  enum { kAcross = 64, kDown = 128 };
+  NSMutableData *look = [NSMutableData dataWithLength:kAcross * kDown * 4];
+  uint32_t *p = look.mutableBytes;
+  CVPixelBufferLockBaseAddress(frame, kCVPixelBufferLock_ReadOnly);
+  const uint8_t *pixels = CVPixelBufferGetBaseAddress(frame);
+  size_t w = CVPixelBufferGetWidth(frame), h = CVPixelBufferGetHeight(frame), row = CVPixelBufferGetBytesPerRow(frame);
+  for (size_t y = 0; y < kDown; y++) {
+    for (size_t x = 0; x < kAcross; x++) {
+      *p++ = ((const uint32_t *)(pixels + (y * h / kDown) * row))[x * w / kAcross];
+    }
+  }
+  CVPixelBufferUnlockBaseAddress(frame, kCVPixelBufferLock_ReadOnly);
+  return look;
+}
+static double Difference(NSData *a, NSData *b) {
+  const uint8_t *p = a.bytes, *q = b.bytes;
+  double sum = 0;
+  for (size_t i = 0; i < MIN(a.length, b.length); i++) {
+    sum += abs(p[i] - q[i]);
+  }
+  return sum;
 }
 
 static NSString *Unwritable(NSString *path) {
@@ -54,6 +81,7 @@ static NSString *Unwritable(NSString *path) {
   _queue = dispatch_queue_create("dev.simrun.recorder", DISPATCH_QUEUE_SERIAL);
   _copier = [SRFrameCopier new];
   _times = [NSMutableArray array];
+  _changed = [NSMutableArray array];
   _start = NAN;
   _lastTime = -INFINITY;
   __weak SRRecorder *weakSelf = self;
@@ -99,7 +127,10 @@ static NSString *Unwritable(NSString *path) {
     usleep(1000);
   }
   if ([_adaptor appendPixelBuffer:frame withPresentationTime:at]) {
+    NSData *look = Look(frame);
     [_times addObject:[NSValue valueWithCMTime:at]];
+    [_changed addObject:@(_changed.lastObject.doubleValue + Difference(_look, look))];
+    _look = look;
   }
 }
 
@@ -130,15 +161,28 @@ static NSString *Unwritable(NSString *path) {
   });
 }
 
-// Stills evenly spread over the frames, not over the time: where nothing moves there are none.
+// The frames between which the picture changed about equally much: an animation's long, still end has few.
+- (NSIndexSet *)stills {
+  NSMutableIndexSet *stills = [NSMutableIndexSet indexSetWithIndex:_times.count - 1];
+  NSUInteger frame = 0;
+  for (NSUInteger i = 0; i < kStills - 1; i++) {
+    while (_changed[frame].doubleValue < _changed.lastObject.doubleValue * i / (kStills - 1)) {
+      frame++;
+    }
+    [stills addIndex:frame];
+  }
+  return stills;
+}
+
 - (NSString *)drawSheet {
-  NSUInteger n = MIN(_times.count, kStills), columns = MIN(n, kColumns), rows = (n + columns - 1) / columns;
+  NSIndexSet *stills = [self stills];
+  NSUInteger n = stills.count, frame = stills.firstIndex, columns = MIN(n, kColumns), rows = (n + columns - 1) / columns;
   AVAssetImageGenerator *film = [AVAssetImageGenerator assetImageGeneratorWithAsset:[AVURLAsset assetWithURL:[NSURL fileURLWithPath:_file]]];
   film.requestedTimeToleranceBefore = film.requestedTimeToleranceAfter = kCMTimeZero;
   NSBitmapImageRep *sheet = nil;
   CGSize cell = CGSizeZero;
-  for (NSUInteger i = 0; i < n; i++) {
-    CMTime at = _times[n > 1 ? i * (_times.count - 1) / (n - 1) : 0].CMTimeValue;
+  for (NSUInteger i = 0; i < n; i++, frame = [stills indexGreaterThanIndex:frame]) {
+    CMTime at = _times[frame].CMTimeValue;
     NSError *e = nil;
     CGImageRef still = [film copyCGImageAtTime:at actualTime:NULL error:&e];
     if (!still) {
