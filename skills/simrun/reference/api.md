@@ -17,19 +17,24 @@ simrun eval <pid | app> [-p <profile>] [--snapshot] [<script> | -f <file>]
 
 ## Snapshots
 
-`await app.snapshot({ all = false })` returns the screen as text. It lists the accessibility elements on screen, in
-reading order, nested under their containers: `navigationBar`, `tabBar`, `toolbar`, `list`, `table`, `landmark` and
-labelled groups. With `all: true`, it also lists the elements that are off screen.
+`await app.snapshot({ all = false, diff = false })` returns the screen as text. It lists the accessibility elements on screen, in
+reading order, nested under their containers: `navigationBar`, `tabBar`, `toolbar`, `list`, `table`, `landmark`,
+`webView` and labelled groups. With `all: true`, it also lists the elements that are off screen. What an alert, sheet or
+menu makes unreachable is left out.
 
-Each line reads `role "name" [ref=eN] value="…" id="…" states`.
+Each line reads `eN role "name" value="…" #id states`. An id with spaces is in quotes: `#"Trending Shows"`.
 
 - **Roles:**
   - `button`, `link`, `image`, `heading`, `text`, `textbox`, `searchbox`, `slider`, `tab`, `key`.
   - `switch`, whose value is `on` or `off`.
   - `element`, for anything else.
 - **States:** `selected`, `disabled`, `focused`, and `offscreen` (only with `all`).
-- **Refs:** a ref names the same element in later snapshots for as long as the element exists. If SwiftUI replaces
-  the element, the ref moves to the replacement, found by matching role, name and id.
+- **Refs:** a ref names the same element in later snapshots for as long as the element exists. When the element is
+  gone, one that looks the same (role, name and id, or role and id) takes the ref over.
+- **Parts:** the lines indented under an element are other things to tap within it, which the app merged into one
+  element: a card and the button on it. A part without a label is named after its accessibility action.
+- **Diff:** with `diff: true`, only the elements that are new (`+`) or different (`~`) since the last snapshot, then
+  `no longer on screen: e4 e7-e9`, or `(no change)`. The whole screen, without marks, if that is shorter.
 
 ## Locators
 
@@ -56,15 +61,17 @@ Before acting, an action waits until its element:
 - is the only match (otherwise it fails at once and lists the matches),
 - is on screen (it scrolls the element into view, up to 3 times),
 - is enabled,
-- and has stopped moving.
+- has stopped moving, with no page or sheet still coming in or going out,
+- and, for a tap, isn't covered at the point to tap. If it is, the tap goes to another point of the element, or the
+  action scrolls.
 
 It then acts through real touches and keys, and returns once the UI has settled. Every action takes `{ timeout }`
 in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 
 | Action | Effect |
 |---|---|
-| `tap()` | Taps the element's activation point, where VoiceOver taps. |
-| `longPress({ duration = 800 })` | A long press at the activation point. |
+| `tap()` | Taps the element: its activation point (where VoiceOver taps), or the button in it that it is named after. |
+| `longPress({ duration = 800 })` | A long press at the same point. |
 | `fill(text)` | Focuses the text field and replaces its text, as one edit. `fill("")` clears it. |
 | `type(text)` | Focuses the text field and types at the cursor, one character at a time. `\n` and `\t` press Enter and Tab. |
 | `press(key)` | Presses a key, into the element if it's a text field. |
@@ -91,8 +98,9 @@ in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
   selected, disabled, focused,    // booleans
   frame, visibleFrame,            // { x, y, width, height } in screen points; visibleFrame is the part on screen
   visible,                        // on screen at all
-  tapPoint,                       // { x, y }: where tap() taps
-  groups }                        // the containers it is in, outermost first: [{ kind, name }]
+  tapPoint,                       // { x, y }: the activation point; tap() may choose a better one
+  groups,                         // the containers it is in, outermost first: [{ kind, name }]
+  parts }                         // records of the other things to tap within it, if any
 ```
 
 ## Assertions

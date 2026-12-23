@@ -95,29 +95,37 @@ Work in a loop:
 simrun eval MyApp 'app.snapshot()'
 simrun eval MyApp --snapshot 'await app.getByRole("button", { name: "Sign In" }).tap()'
 simrun eval MyApp 'await expect(app.getByText("Welcome")).toBeVisible()'
+simrun eval MyApp 'await app.ref("e28").tap(); return app.snapshot({ diff: true })'   # only what changed
 ```
 
 A snapshot shows the accessibility elements on screen in reading order. It nests them under the containers they are
-in (navigation bar, tab bar, toolbar, list, table, labelled group):
+in (navigation bar, tab bar, toolbar, list, table, labelled group, web view):
 
 ```
-- navigationBar:
-  - button "Showcase" [ref=e34] id="BackButton"
-  - heading "Keyboard" [ref=e35]
-- textbox [ref=e22] value="Type something…"
-- button "Jump" [ref=e28]
-- switch "Wi-Fi" [ref=e40] value="on"
+navigationBar:
+  e34 button "Showcase" #BackButton
+  e35 heading "Keyboard"
+e22 textbox value="Type something…"
+e28 button "Jump"
+e40 switch "Wi-Fi" value="on"
+e41 button "Mark as watched, Episode 3" #watch.3
+  e42 element "Show Episode Details"
 (2 more off screen: app.snapshot({ all: true }) lists them)
 ```
 
-Each line reads `role "name" [ref] value="…" id="…" states`:
+Each line reads `ref role "name" value="…" #id states`:
 
+- **ref:** for `app.ref("e28")`. An element keeps its ref in later snapshots.
 - **name:** the accessibility label, which is what VoiceOver reads.
-- **id:** the accessibility identifier.
+- **id:** the accessibility identifier, for `app.getByTestId("BackButton")`.
 - **states:** `selected`, `disabled`, `focused`, and `offscreen` (only with `{ all: true }`).
+- **A line indented under an element** is something else to tap within it. Here `e41` marks the episode and `e42`
+  opens it. Only `app.ref()` finds these.
 
-**The first snapshot or locator in each launch takes several seconds** (4–8 s) while the app's accessibility support
-loads. Later ones take milliseconds. Don't retry or assume the app is stuck.
+An alert, sheet or menu hides what is behind it, in the snapshot as for the user.
+
+`app.snapshot({ diff: true })` prints what changed since the last snapshot: `+` new, `~` different, and the refs that
+are no longer on screen. When most of the screen changed, it prints the whole screen, without marks.
 
 ## Writing scripts
 
@@ -173,8 +181,8 @@ Prefer them in this order:
 - It's `app` instead of `page`. There are no CSS or XPath selectors, frames, `goto` or `evaluate`, since the script
   already runs inside the app.
 - **Tapping:** `tap()`, not `click()`. There's no hover or `check()`: tap a switch, then
-  `expect(sw).toHaveValue("on")`. `tap()` taps the element's activation point, where VoiceOver would tap, so on a
-  Toggle row it hits the switch.
+  `expect(sw).toHaveValue("on")`. `tap()` goes to the part of the element that does what its name says: the switch of
+  a Toggle row, the button a card is named after. It avoids what covers the element, such as a floating tab bar.
 - **Text fields** have the role `textbox` or `searchbox`. They usually have no name: a SwiftUI
   `TextField("Email", …)` shows "Email" only as its value, and only while it's empty. To target one:
   - `getByTestId(…)`, if it has an identifier.
@@ -199,7 +207,8 @@ The error message usually says what to do next.
 |---|---|
 | `matches N elements` | Strict mode. The list shows them; narrow the locator. |
 | `no element matches. Similar: …` | Nothing has that name. Use one of the suggestions, or take a snapshot. |
-| `… is off screen (scrolling didn't bring it on screen)` | Scroll with `app.swipe(…)`, or use `locator.activate()`, which needs no tap. |
+| `… is covered by …` | Something is on top of it. Close that, or use `locator.activate()`. |
+| `… is off screen (scrolling didn't help)` | Scroll with `app.swipe(…)`, or use `locator.activate()`, which needs no tap. |
 | `… is disabled` / `… keeps moving` | The element isn't enabled, or its frame keeps changing (an animation that never ends). |
 | `No running app matches` / `is still launching` | Not started yet, or it has quit. Check `simrun list` and the app's log. |
 | `the app went away before the script finished` | The app crashed or was quit. Read its log. |
@@ -285,8 +294,8 @@ with `SIMRUND_MOTION=none` (`simrun stop` first).
 ## Limits
 
 - **Portrait only,** and no on-screen keyboard.
-- **Alerts, sheets and menus** may not show up correctly in a snapshot (not tested yet). If a snapshot looks wrong,
-  take a screenshot.
+- **Web pages:** the snapshot leaves out frames from another site. If a snapshot looks wrong, take a screenshot.
+- **Long lists** only have the rows near the screen. Swipe to reach the others.
 - **Scripts can block the app.** A script runs on the main thread, so the app only runs while the script awaits. A
   loop with no `await` in it freezes the app, and there's no time limit yet. If that happens, quit the app.
 - **Two copies of one app** need separate profiles: `-p` on `run`, and the same `-p` on `eval`, `quit` and

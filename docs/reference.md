@@ -64,6 +64,8 @@ them in Launch With….
 | `WEBKIT_DISABLE=1` | WebKit's helper processes aren't launched (web views stay blank) |
 | `MPS_DISABLE=1` | MPSGraph's simulator bugs aren't worked around (on iOS 26 and later runtimes, graphs abort as in Simulator.app) |
 | `SCRIPT_DISABLE=1` | `simrun eval` can't run scripts in the app |
+| `SCRIPT_AX_FULL=1` | Load all of UIKit's accessibility support at the first snapshot, as UIKit does, instead of what the screen needs ([scripting.md](scripting.md#the-accessibility-tree)) |
+| `SCRIPT_PRELOAD=1` | Load accessibility support after the app's first frame instead of at the first script. `--headless` sets it |
 | `MOTION_DISABLE=1` | CMMotionManager doesn't get the Mac's accelerometer and gyroscope (nothing is available, as in Simulator.app) |
 | `CAMERA_DISABLE=1` | `AVCaptureSession` and `UIImagePickerController(.camera)` aren't provided by SimRun (no cameras are available, as in Simulator.app) |
 | `MOTION_POSE=screen \| upright \| flat` | Where the phone is on the MacBook ([motion.md](motion.md)): its screen, leaning as the lid does (default); the screen held at 90° whatever the lid; or lying on the desk as the base does |
