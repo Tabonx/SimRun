@@ -193,15 +193,15 @@ static int RunningThreads(uint64_t *cpu) {
   for (mach_msg_type_number_t i = 0; i < n; i++) {
     thread_extended_info_data_t info;
     mach_msg_type_number_t count = THREAD_EXTENDED_INFO_COUNT;
-    if (threads[i] != me && thread_info(threads[i], THREAD_EXTENDED_INFO, (thread_info_t)&info, &count) == KERN_SUCCESS &&
-        !(idle && IsHelper(info.pth_name))) {
-      if (info.pth_run_state != TH_STATE_WAITING && info.pth_run_state != TH_STATE_STOPPED) {
+    if (threads[i] != me && thread_info(threads[i], THREAD_EXTENDED_INFO, (thread_info_t)&info, &count) == KERN_SUCCESS) {
+      bool helper = IsHelper(info.pth_name);
+      if (!(helper && idle) && info.pth_run_state != TH_STATE_WAITING && info.pth_run_state != TH_STATE_STOPPED) {
         running++;
         if (gDTVerbose) {
           snprintf(gRunner, sizeof gRunner, "\"%s\", priority %d, state %d", info.pth_name, info.pth_curpri, info.pth_run_state);
         }
       }
-      *cpu += info.pth_user_time + info.pth_system_time;
+      *cpu += helper ? 0 : info.pth_user_time + info.pth_system_time;
     }
     mach_port_deallocate(mach_task_self(), threads[i]);
   }
@@ -230,7 +230,7 @@ static void PassQueues(void) {
 
 // An app that computes or polls without end doesn't come to rest: it is given this much CPU time (s) until then, and less
 // if it didn't the last time. By the Mac's clock that can take long when others use it. Whatever happens, the wait ends.
-static const double kMostWork = 5, kLeastWork = 0.1, kMostPatience = 30;
+static const double kMostWork = 15, kLeastWork = 1, kMostPatience = 60;
 bool SRWaitForRest(void) {
   static uint64_t rested;   // the CPU time used when it last was
   static bool restless;
