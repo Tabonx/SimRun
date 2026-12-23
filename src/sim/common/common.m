@@ -1,5 +1,6 @@
 // common.m — see common.h.
 #import "common.h"
+#include "approle.h"
 #include "spi.h"
 #include "protocol.h"
 #include <dlfcn.h>
@@ -135,6 +136,7 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
   posix_spawnattr_setspecialport_np(&at, h->inNamespace ? bootstrap_port : hs, TASK_BOOTSTRAP_PORT);
   // the helper keeps the app's stdio and nothing else of its descriptors
   posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
+  posix_spawnattr_set_darwin_role_np(&at, SR_ROLE_UI_NON_FOCAL);
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
   for (int i = 0; i < 3; i++) {

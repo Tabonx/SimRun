@@ -220,7 +220,6 @@ There are many more settings for troubleshooting and debugging. See [Configurati
   apps built only around an app delegate won't show a window.
 - **You type with your Mac's keyboard.** `simrun set MyApp keyboard=software` shows the on-screen one. Keys are read by position as a US layout, so some
   characters may come out differently on other keyboard layouts.
-- **The first time you tap into a text field, the app may freeze for 2–3 seconds.** It's fine after that.
 - **Tilting a MacBook doesn't turn an app.** It reaches CoreMotion, not UIKit's orientation or shake. Turn an app with
   `simrun set MyApp orientation=landscape-left`.
 - **Background apps keep running.** Apps never get suspended the way they would on a phone.

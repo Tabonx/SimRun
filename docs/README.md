@@ -15,6 +15,8 @@ Write-ups of each part:
 
 - [simns.md](simns.md) — how sim libxpc finds launchd, the XPC-pipe routines, service inventory, on-demand daemons (and
   how they come back when they die)
+- [launch.md](launch.md) — launch templates: apps as forks of a process dyld has already loaded, when one may be used,
+  priorities, launch times and how to measure them
 - [render.md](render.md) — in-process render server, the SimFramebuffer API, sim2host GPU/IOSurface services
 - [scenes.md](scenes.md) — how UIKit obtains a UIWindowScene and the in-process FrontBoard host
 - [fidelity.md](fidelity.md) — looking like the Simulator: settings switched while an app runs, the status bar, orientation,

@@ -9,6 +9,9 @@ hello=$APPS/Hello.app program=$TESTS/crashtest
 processes() { ps -axEww -o pid=,command= | grep -F " SIMRUN_DATA=$SIMRUN_DATA " | awk '{print $1, $2}' | grep -E "/(SimRun|simns|Hello|crashtest|RuntimeRoot.*|iOS)$"; }
 pid_of() { processes | awk -v n="/$1" 'substr($2, length($2) - length(n) + 1) == n {print $1; exit}'; }
 gone() { local i; for i in {1..100}; do [[ -z $(processes | grep -E "$1") ]] && return; sleep 0.1; done; processes; fail "$2"; }
+# Hello but its launch template, a child of SimRun (an app it forked has the template's variables, but is its child)
+apps() { ps -axEww -o ppid=,pid=,command= | grep -F " SIMRUN_DATA=$SIMRUN_DATA " | awk -v server="$(pid_of SimRun)" '$3 ~ /\/Hello$/ && !($1 == server && / SIMRUN_TEMPLATE=1 /)'; }
+no_apps() { local i; for i in {1..100}; do [[ -z $(apps) ]] && return; sleep 0.1; done; apps | cut -c1-200; fail "$1"; }
 launch() { simrun run -p ${1:-one} $hello > $TMP/hello.log 2>&1 & client=$!; ready ${1:-one}; }
 ready() { local i; for i in {1..300}; do simrun eval Hello -p $1 true > /dev/null 2>&1 && return; sleep 0.2; done; fail "Hello ($1) never took a script"; }
 program() { simrun run $program exit > $TMP/program.log 2>&1; (( $? == 3 )) || { cat $TMP/program.log; fail "$1"; }; }
@@ -51,8 +54,9 @@ launch
 (( $(processes | grep -c "/simns$") == 1 )) || fail "more than one simns"
 echo "ok   simns killed"
 
+[[ -n $(apps) ]] || fail "no app to outlive its client"
 kill -9 $client
-gone "/Hello$" "an app outlived its client"
+no_apps "an app outlived its client"
 simrun stop
 gone . "processes outlived SimRun"
 for delay in 0.02 0.1 0.3 0.8; do
@@ -60,7 +64,7 @@ for delay in 0.02 0.1 0.3 0.8; do
   sleep $delay
   kill -9 $client
   sleep 1.5
-  gone "/Hello$" "an app outlived a client that left $delay s after starting it"
+  no_apps "an app outlived a client that left $delay s after starting it"
   simrun stop 2> /dev/null
   gone . "processes outlived SimRun"
 done

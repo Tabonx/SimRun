@@ -5,7 +5,7 @@
 #include <mach/mach.h>
 #include "protocol.h"
 
-@class SRSession, SRLayerMirror, SRScriptRun;
+@class SRSession, SRLayerMirror, SRScriptRun, SRTemplate;
 typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 
 @interface SRSession : NSObject <NSWindowDelegate>
@@ -27,9 +27,10 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 // `screenSize` (points) and `cornerRadius` are the simulated device's screen; the window follows the size of the frames
 // the app presents.
 - (instancetype)initWithTitle:(NSString *)title screenSize:(NSSize)screenSize cornerRadius:(CGFloat)cornerRadius;
-// Spawns `argv[0]` with `env`, bootstrap port `bootstrap` (a simns namespace), stdio `fds` (-1 = inherit), working dir `cwd`.
+// Starts `argv[0]` with `env`, bootstrap port `bootstrap` (a simns namespace), stdio `fds` (-1 = inherit), working dir `cwd`:
+// as a fork of `launchTemplate` if that is given and can.
 - (BOOL)spawnArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env cwd:(NSString *)cwd
-        bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds error:(NSString **)error;
+        bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds from:(SRTemplate *)launchTemplate error:(NSString **)error;
 @property (readonly) BOOL inUse;          // a script is running in it, or someone watches its layers or its screen (remote control)
 @property (readonly) BOOL terminated;     // -terminate was called: the app's end is no crash
 @property (readonly) NSString *output;   // what -captureOutputFrom: collected (its tail); nil if it doesn't

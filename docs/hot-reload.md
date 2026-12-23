@@ -70,8 +70,9 @@ and each static. `src/sim/shims/app/reload/` links the object file itself:
 - `patch.m` writes a jump at the start of each old function. The page is copied, changed and mapped over the original
   with `vm_remap`, which SIP allows in the process itself. A function shorter than the jump gets a branch to one in the
   memory of the image's code signature, which the kernel reads from the file.
-- `redraw.m` invalidates every AttributeGraph (`AG::Graph::value_mark_all`), lays out all windows, and reloads tables
-  and collections whose data source class changed.
+- `redraw.m` invalidates every AttributeGraph (`AG::Graph::value_mark_all`), lays out the app's own views again, and
+  reloads tables and collections whose data source class changed. UIKit's views are left alone: told to lay out, the
+  iPhone Duo's vertical bar grows over the screen.
 
 Views and view controllers with an `injected` method get it called, and `INJECTION_BUNDLE_NOTIFICATION` is
 posted, as InjectionIII does.

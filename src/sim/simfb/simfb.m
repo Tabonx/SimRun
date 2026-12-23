@@ -174,7 +174,8 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
     }
     SRDisplayBuffer *b = &gDB[i];
     BOOL free = !b->surf || b->seq < onScreen || now - b->sentAt > 250;   // 250 ms: a lost ack must not stall us
-    if (free && (pick < 0 || b->seq < gDB[pick].seq)) {
+    // one that exists first: a screen that changes now and then needs only two (12 MB each on an iPhone)
+    if (free && (pick < 0 || (b->surf && (!gDB[pick].surf || b->seq < gDB[pick].seq)))) {
       pick = i;
     }
   }

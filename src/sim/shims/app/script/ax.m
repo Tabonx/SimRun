@@ -18,8 +18,8 @@
 // ---------------------------------------------------------------- turning on UIKit's accessibility support
 // axload.m loads what the screen needs. Where it can't, all of it, as UIKit does at launch: turn
 // ApplicationAccessibilityEnabled on for a moment and have UIApplication re-read it. The setting is shared
-// (com.apple.Accessibility preferences, every app reads it at launch), so it's turned back off right away; what was
-// loaded stays, and the tree keeps following the UI.
+// (com.apple.Accessibility preferences, every app reads it at launch), so UIKit's bundle, which takes long to load, is
+// loaded before, and the setting is turned off even if it was on: an app that quit in between left it so.
 static BOOL SREnsureAX(void) {   // YES if UIKit has only begun to load it
   static BOOL done;
   if (done) {
@@ -29,24 +29,19 @@ static BOOL SREnsureAX(void) {   // YES if UIKit has only begun to load it
   if (SRAXStart()) {
     return NO;
   }
-  int (*get)(void) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilityEnabled");
   void (*set)(int) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilitySetEnabled");
-  if (!get || !set) {
-    LOG("no _AXSApplicationAccessibility* functions: accessibility elements may be missing");
+  if (!set) {
+    LOG("no _AXSApplicationAccessibilitySetEnabled: accessibility elements may be missing");
     return NO;
   }
   double t = SRNowMS();
-  BOOL was = get() != 0;
-  if (!was) {
-    set(1);
-  }
   #pragma clang diagnostic push
   #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+  [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"_accessibilityBundlePrincipalClass")];
+  set(1);
   [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"_updateApplicationAccessibility")];
+  set(0);
   #pragma clang diagnostic pop
-  if (!was) {
-    set(0);
-  }
   VLOG("accessibility loaded in %.1f ms", SRNowMS() - t);
   return YES;
 }
@@ -118,7 +113,8 @@ static NSDictionary *SRGroupOf(id e) {
   NSString *kind = nil;
   if ([e isKindOfClass:UINavigationBar.class]) {
     kind = @"navigationBar";
-  } else if ([e isKindOfClass:UITabBar.class] || ([e accessibilityTraits] & UIAccessibilityTraitTabBar)) {
+  } else if ([e isKindOfClass:UITabBar.class] || ([e accessibilityTraits] & UIAccessibilityTraitTabBar) ||
+             [e isKindOfClass:NSClassFromString(@"UIKit._UITabBarItemPlatterView")]) {   // the iPhone Duo's vertical bar has the tabs only
     kind = @"tabBar";
   } else if ([e isKindOfClass:UIToolbar.class]) {
     kind = @"toolbar";
@@ -180,7 +176,7 @@ static NSString *SRRoleOf(id e, UIAccessibilityTraits t, NSArray *groups) {
   if (t & UIAccessibilityTraitLink) {
     return @"link";
   }
-  if (t & UIAccessibilityTraitButton) {
+  if (t & (UIAccessibilityTraitButton | kSRTraitBackButton)) {
     return @"button";
   }
   if (t & UIAccessibilityTraitImage) {
@@ -219,8 +215,28 @@ static NSDictionary *SRRect(CGRect r) {
   return @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
 }
 
+// What a back button outside a navigation bar goes back to: UIKit only names those in one, not the iPhone Duo's.
+static NSString *SRBackTitle(UIViewController *vc) {
+  for (UIViewController *child in vc.childViewControllers.reverseObjectEnumerator) {
+    NSString *title = child.viewIfLoaded.window ? SRBackTitle(child) : nil;
+    if (title) {
+      return title;
+    }
+  }
+  UINavigationItem *back = [vc isKindOfClass:UINavigationController.class] ? [(UINavigationController *)vc navigationBar].backItem : nil;
+  return back ? back.backButtonTitle ?: back.title ?: @"Back" : nil;
+}
+
 static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   UIAccessibilityTraits t = [e accessibilityTraits];
+  NSString *name = [e accessibilityLabel] ?: @"";
+  if (!name.length && (t & kSRTraitBackButton) && [e isKindOfClass:UIView.class]) {
+    UIViewController *top = [(UIView *)e window].rootViewController;
+    while (top.presentedViewController) {
+      top = top.presentedViewController;
+    }
+    name = SRBackTitle(top) ?: @"";
+  }
   NSString *role = SRRoleOf(e, t, groups);
   NSString *value = [e accessibilityValue] ?: @"";
   if ([role isEqual:@"switch"]) {
@@ -236,7 +252,7 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   if (!visible || !CGRectContainsPoint(vis, p)) {
     p = CGPointMake(CGRectGetMidX(vis), CGRectGetMidY(vis));
   }
-  return @{ @"ref": SRRefFor(e), @"role": role, @"name": [e accessibilityLabel] ?: @"", @"value": value, @"id": ident ?: @"",
+  return @{ @"ref": SRRefFor(e), @"role": role, @"name": name, @"value": value, @"id": ident ?: @"",
             @"traits": SRTraitNames(t), @"selected": @((BOOL)((t & UIAccessibilityTraitSelected) != 0)),
             @"disabled": @((BOOL)((t & UIAccessibilityTraitNotEnabled) != 0)), @"focused": @(focused),
             @"frame": SRRect(f), @"visible": @(visible), @"visibleFrame": SRRect(visible ? vis : CGRectZero),
@@ -306,7 +322,7 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
   BOOL geometric;
   NSArray *kids = SRChildren(e, &geometric);
   NSDictionary *g = SRGroupOf(e);
-  if (g) {
+  if (g && !([g[@"kind"] isEqual:@"tabBar"] && [groups.lastObject[@"kind"] isEqual:@"tabBar"])) {
     groups = [groups arrayByAddingObject:g];
   }
   for (id k in kids) {

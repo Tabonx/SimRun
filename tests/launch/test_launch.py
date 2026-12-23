@@ -1,0 +1,150 @@
+"""Launches from a template (docs/launch.md): the fork is the app that was asked for, as it is on disk now.
+
+make -j4 core test-apps && python3 -m unittest discover -s tests/launch
+"""
+import concurrent.futures
+import json
+import os
+import pathlib
+import plistlib
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "cli"))
+from simrun import FAIL_TEST, SANDBOX, simrun, simrun_json  # noqa: E402
+
+
+def processes():
+    """{pid: (parent, command)}"""
+    lines = subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, text=True).stdout.splitlines()
+    return {int(pid): (int(parent), command) for pid, parent, command in (line.split(None, 2) for line in lines)}
+
+
+def until(condition, seconds=10):
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        time.sleep(0.05)
+    return condition()
+
+
+class Templates(unittest.TestCase):
+    def setUp(self):
+        self.folder = pathlib.Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.app = self.folder / "Launched.app"
+        shutil.copytree(FAIL_TEST, self.app)
+        self.binary = plistlib.loads((self.app / "Info.plist").read_bytes())["CFBundleExecutable"]
+        self.executable = str(self.app / self.binary).removeprefix("/private")
+        self.library = self.folder / "report.dylib"
+        self.build_library(1)
+        self.addCleanup(simrun, "stop")
+
+    def build_library(self, build):
+        subprocess.run(["xcrun", "-sdk", "iphonesimulator", "clang", "-target", "arm64-apple-ios15.0-simulator", "-dynamiclib", "-framework", "CoreFoundation",
+                        f"-DBUILD={build}", str(HERE / "report.c"), "-o", str(self.library)], check=True)
+
+    def launch(self, *args, profile="default", **environment):
+        """(the reply, what report.dylib said)"""
+        done = subprocess.run([SANDBOX, "run", "--json", "--detach", "--headless", "--mute", "-p", profile, "--insert", str(self.library),
+                               str(self.app), *args], capture_output=True, text=True, timeout=120, env={**os.environ, **environment})
+        reply = json.loads(done.stdout)
+        self.assertEqual(done.returncode, 0, reply)
+        lines = pathlib.Path(reply["log"]).read_text(errors="replace").splitlines()
+        report = [json.loads(line[7:]) for line in lines if line.startswith("REPORT ")][-1]
+        self.assertEqual(report["pid"], reply["pid"])
+        return reply, report
+
+    def templates(self):
+        apps = {app["pid"] for app in simrun_json("list")[1]["apps"]}
+        return {pid for pid, (_, command) in processes().items() if command == self.executable and pid not in apps}
+
+    def assertForked(self, pid):
+        self.assertIn(processes()[pid][0], self.templates())
+
+    def text(self, pid):
+        return simrun("eval", str(pid), "app.snapshot()").stdout
+
+    def test_each_app_gets_its_own(self):
+        first = self.launch("one", profile="a", LAUNCH_WORD="alpha")[1]
+        second = self.launch("two", profile="b", LAUNCH_WORD="beta")[1]
+        self.assertForked(first["pid"])
+        self.assertForked(second["pid"])
+        self.assertEqual(len(self.templates()), 1)
+        self.assertEqual([(r["last"], r["word"]) for r in (first, second)], [("one", "alpha"), ("two", "beta")])
+        self.assertNotEqual(first["home"], second["home"])
+
+    def test_same_as_a_spawned_app(self):
+        forked = self.launch("same", profile="a")[1]
+        self.assertForked(forked["pid"])
+        spawned = self.launch("same", profile="b", SIMRUN_TEMPLATES="0")[1]
+        self.assertNotIn(processes()[spawned["pid"]][0], self.templates())
+        for differs in ("pid", "home"):
+            del forked[differs], spawned[differs]
+        spawned["variables"] -= 1   # SIMRUN_TEMPLATES
+        self.assertEqual(forked, spawned)
+        self.assertEqual(forked["priority"], 46)   # approle.h: less, and it waits behind everything on a busy Mac
+
+    def test_rebuilt_app(self):
+        old, _ = self.launch()
+        self.assertIn("Still here", self.text(old["pid"]))
+        binary = self.app / self.binary
+        code = binary.read_bytes()
+        self.assertIn(b"Still here", code)
+        for text in (b"Now patched", b"Written over"):
+            replacement = code.replace(b"Still here", text[:10])
+            if text.startswith(b"Now"):   # as a linker does it, and as cp does
+                binary.unlink()
+            binary.write_bytes(replacement)
+            binary.chmod(0o755)
+            subprocess.run(["codesign", "-fs", "-", str(self.app)], check=True, capture_output=True)
+            simrun("quit", str(old["pid"]))
+            old, _ = self.launch()
+            self.assertIn(text[:10].decode(), self.text(old["pid"]))
+            self.assertForked(old["pid"])
+
+    def test_rebuilt_library(self):
+        self.assertEqual(self.launch()[1]["build"], 1)
+        self.build_library(2)
+        self.assertEqual(self.launch(profile="b")[1]["build"], 2)
+
+    def test_many_at_once(self):
+        with concurrent.futures.ThreadPoolExecutor(6) as pool:
+            reports = [r for _, r in pool.map(lambda n: self.launch(f"n{n}", profile=f"p{n}"), range(6))]
+        self.assertEqual([r["last"] for r in reports], [f"n{n}" for n in range(6)])
+        self.assertEqual(len({r["home"] for r in reports}), 6)
+        self.assertEqual(len(self.templates()), 1)
+
+    def test_few_are_kept(self):
+        for n in range(7):
+            pid = self.launch(*["x"] * n)[0]["pid"]
+            simrun("quit", str(pid))
+        self.assertTrue(until(lambda: len(self.templates()) <= 4), self.templates())
+        simrun("stop")
+        self.assertTrue(until(lambda: not [c for _, c in processes().values() if c == self.executable]))
+
+    def test_template_dies(self):
+        app = self.launch()[0]["pid"]
+        for pid in self.templates():
+            os.kill(pid, signal.SIGKILL)
+        self.assertIn("Still here", self.text(app))
+        self.assertForked(self.launch(profile="b")[0]["pid"])
+        self.assertEqual(simrun("quit", str(app)).returncode, 0)
+        self.assertTrue(until(lambda: app not in processes()))
+
+    def test_app_killed_while_it_loads_accessibility(self):
+        app = self.launch(SIMRUN_TEMPLATES="0")[0]["pid"]
+        look = subprocess.Popen([SANDBOX, "eval", str(app), "app.snapshot()"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.4)
+        os.kill(app, signal.SIGKILL)
+        look.wait(30)
+        self.assertFalse(self.launch()[1]["accessibility"])   # else each launch from now on loads it
+
+
+if __name__ == "__main__":
+    unittest.main()

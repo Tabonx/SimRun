@@ -13,7 +13,7 @@ extern int gSRVerbose;
   } while (0)
 
 // Accessibility traits UIKit doesn't name publicly.
-enum { kSRTraitTextEntry = 1ull << 18, kSRTraitIsEditing = 1ull << 21 };
+enum { kSRTraitTextEntry = 1ull << 18, kSRTraitIsEditing = 1ull << 21, kSRTraitBackButton = 1ull << 27 };
 
 double SRNowMS(void);
 

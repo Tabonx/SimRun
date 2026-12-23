@@ -220,7 +220,7 @@
     for (SRRequest *r in [_pending copy]) {
       if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
         [_pending removeObject:r];
-        [self launch:r];
+        [self launchFromTemplate:r];
       }
     }
     [self pairDevices];

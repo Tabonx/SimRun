@@ -1,5 +1,6 @@
 #include "reload.h"
 #include <mach-o/dyld.h>
+#include <objc/runtime.h>
 #import <UIKit/UIKit.h>
 #include <os/lock.h>
 
@@ -60,10 +61,36 @@ static NSUInteger InvalidateGraphs(void) {
   return count;
 }
 
-static void Visit(UIView *view, NSSet<Class> *changed, void (^injected)(id)) {
+// Whether the object is of a class of the app's, or of a subclass. UIKit's own views aren't told to lay out again: the
+// iPhone Duo's vertical bar comes out of that as big as the screen, and takes the touches meant for the app.
+static BOOL IsOfTheApp(id object) {
+  static NSMutableSet<NSString *> *images;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    images = [NSMutableSet set];
+    SRAppImages(^(const struct mach_header_64 *header, intptr_t slide, const char *path) {
+      [images addObject:@(path)];
+    });
+  });
+  for (Class c = [object class]; c; c = class_getSuperclass(c)) {
+    const char *image = class_getImageName(c);
+    if (image && [images containsObject:@(image)]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
+static void LayOutAgain(UIView *view) {
   [view setNeedsLayout];
   [view setNeedsDisplay];
   [view setNeedsUpdateConstraints];
+}
+
+static void Visit(UIView *view, NSSet<Class> *changed, void (^injected)(id)) {
+  if (IsOfTheApp(view)) {
+    LayOutAgain(view);
+  }
   if ([view isKindOfClass:UITableView.class] && [changed containsObject:[(UITableView *)view dataSource].class]) {
     [(UITableView *)view reloadData];
   } else if ([view isKindOfClass:UICollectionView.class] && [changed containsObject:[(UICollectionView *)view dataSource].class]) {
@@ -81,6 +108,9 @@ static void VisitController(UIViewController *controller, NSSet<Class> *changed,
   }
   [seen addObject:controller];
   if (controller.viewIfLoaded) {
+    if (IsOfTheApp(controller)) {
+      LayOutAgain(controller.view);
+    }
     injected(controller);
     if (!controller.view.window) {
       Visit(controller.view, changed, injected);

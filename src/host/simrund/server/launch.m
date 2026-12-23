@@ -67,12 +67,36 @@
   [_idleTimer invalidate];
   _idleTimer = nil;
   SRSimns *ns = [SRRuntime runtimeAtRoot:r.runtimeRoot] ? [self simnsForRoot:r.runtimeRoot] : nil;
-  if (!ns || ns.control) {
-    [self launch:r];   // no simns: launch: reports the failure
+  if (!ns) {
+    [self launch:r];   // it reports the failure
+  } else if (ns.control) {
+    [self launchFromTemplate:r];
   } else {
     [_pending addObject:r];
     [_launcher reloadState];
   }
+}
+
+// Launches `r` as a fork of the app's template (template.h), which its first launch waits for. Not a sandboxed app: the
+// sandbox is there before dyld, and a template has none.
+- (void)launchFromTemplate:(SRRequest *)r {
+  if (r.problem || !r.argv.firstObject.absolutePath || [r.env containsObject:@"SIMRUN_TEMPLATES=0"] || [self runtimeProblemFor:r runtime:[SRRuntime runtimeAtRoot:r.runtimeRoot]]) {
+    [self launch:r];
+    return;
+  }
+  NSArray *env = [self appEnvironmentFrom:r.env executable:r.argv.firstObject profile:r.profile];
+  if ([SRIsolation wantedBy:env]) {
+    [self launch:r];
+    return;
+  }
+  [_preparing addObject:r];
+  [_templates templateForArgv:r.argv env:env bootstrap:^mach_port_t {
+    return [self newNamespaceIn:self->_simns[r.runtimeRoot.stringByStandardizingPath]];
+  } then:^(SRTemplate *t) {
+    [self->_preparing removeObject:r];
+    r.launchTemplate = t;
+    [self launch:r];
+  }];
 }
 
 // The app's environment: the client's (or the launcher's), aimed at this server's simns and at the app's own data
@@ -230,7 +254,8 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
                           files:r.pickPresets env:confined];
     env = confined;
   }
-  BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.cwd bootstrap:ns fds:fds error:&err];
+  BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.cwd bootstrap:ns fds:fds from:r.launchTemplate error:&err];
+  r.launchTemplate = nil;
   if (ns) {
     mach_port_deallocate(mach_task_self(), ns);   // the app holds its own send right; simns frees the namespace after it
   }

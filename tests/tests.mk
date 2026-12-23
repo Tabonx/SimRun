@@ -97,12 +97,12 @@ $(SHOWCASE_OBJ)/watch/ShowcaseWatch: $(SHOWCASE_WATCH_SRC)
 	$(call WATCH_SWIFT,10.0) -O $^ -o $@
 $(SHOWCASE_OBJ)/phone/icon/Assets.car: $(SHOWCASE_ICON)
 	@rm -rf $(@D) && mkdir -p $(@D)
-	xcrun actool $(SHOWCASE)/AppIcon.icon --compile $(@D) --platform iphonesimulator --minimum-deployment-target 26.0 \
-	  --app-icon AppIcon --output-partial-info-plist $(SHOWCASE_OBJ)/phone/icon.plist >/dev/null
+	xcrun actool $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform iphonesimulator --minimum-deployment-target 26.0 \
+	  --app-icon AppIcon --output-partial-info-plist $(CURDIR)/$(SHOWCASE_OBJ)/phone/icon.plist >/dev/null
 $(SHOWCASE_OBJ)/watch/icon/Assets.car: $(SHOWCASE_ICON)
 	@rm -rf $(@D) && mkdir -p $(@D)
-	xcrun actool $(SHOWCASE)/AppIcon.icon --compile $(@D) --platform watchsimulator --minimum-deployment-target 10.0 \
-	  --app-icon AppIcon --output-partial-info-plist $(SHOWCASE_OBJ)/watch/icon.plist >/dev/null
+	xcrun actool $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform watchsimulator --minimum-deployment-target 10.0 \
+	  --app-icon AppIcon --output-partial-info-plist $(CURDIR)/$(SHOWCASE_OBJ)/watch/icon.plist >/dev/null
 $(SHOWCASE_WATCH): $(SHOWCASE_OBJ)/watch/ShowcaseWatch $(SHOWCASE_OBJ)/watch/icon/Assets.car $(SHOWCASE)/Watch/Info.plist
 	@rm -rf $@ && mkdir -p $@
 	@cp $(SHOWCASE)/Watch/Info.plist $(SHOWCASE_OBJ)/watch/ShowcaseWatch $@/ && cp $(SHOWCASE_OBJ)/watch/icon/* $@/
@@ -160,11 +160,16 @@ $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 $(TBIN)/remotetest: tests/remote/remotetest.m $(WEBRTC_STAMP) | $(TBIN)
 	$(MACCC) -Wall -Fvendor $< -framework Foundation -framework WebRTC -Wl,-rpath,$(abspath vendor) -o $@
 
+# tests/launch/bench.py's timeline, inserted into the app it measures
+$(TBIN)/probe.dylib: tests/launch/probe.m | $(TBIN)
+	$(SIMCC) -dynamiclib $< -framework UIKit -framework QuartzCore -o $@
+	@$(SIGN) $@ 2>/dev/null
+
 # compares two screenshots (tests/fidelity)
 $(TBIN)/imagediff: tests/fidelity/imagediff.m | $(TBIN)
 	$(MACCC) -Wall $< -framework Foundation -framework CoreGraphics -framework ImageIO -o $@
 
-TEST_PROGS := $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest) $(TBIN)/imagediff
+TEST_PROGS := $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest) $(TBIN)/imagediff
 
 # ---------------------------------------------------------------- checks
 # A test program that is a check of its own (docs/checks.md): build/checks/<name> from tests/checks/<name>.m; -fmodules

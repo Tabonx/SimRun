@@ -6,7 +6,7 @@
 # (common.h), compiled once and linked into each one that uses it.
 SIM   := src/sim
 SHIMS := $(SIM)/shims
-SIMLIBS := $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/wcd.dylib \
+SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/wcd.dylib \
            $(LIB)/containermanagerd.dylib
 IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/simshell
 WATCHLIB  := $(LIB)/watchos
@@ -41,6 +41,14 @@ SIMFB_OBJ := $(call sim_objs,$(SIM)/simfb/simfb.m)
 $(LIB)/SimFramebuffer: $(SIMFB_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework IOSurface -framework CoreFoundation -framework CoreGraphics -framework Metal \
 	  -install_name @rpath/SimFramebuffer.framework/SimFramebuffer -o $@
+	@$(SIGN) $@ 2>/dev/null
+
+# shims/template: template.dylib, first in a launch template (docs/launch.md). Only libSystem: its constructor must run
+# before any framework's
+TEMPLATE_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/template/*.c))
+$(OBJ)/sim/$(SHIMS)/template/%.o: CFLAGS += -Wall
+$(LIB)/template.dylib: $(TEMPLATE_OBJ) | $(LIB)
+	$(SIM_CLANG) -dynamiclib $^ -o $@
 	@$(SIGN) $@ 2>/dev/null
 
 # shims/xpcservices: xpcservices.dylib, in the app and every helper it spawns, so Foundation only
@@ -94,7 +102,7 @@ $(LIB)/containermanagerd.dylib: $(CONTAINERMANAGERD_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
 	@$(SIGN) $@ 2>/dev/null
 
-OBJS += $(COMMON_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
+OBJS += $(COMMON_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(TEMPLATE_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
         $(CONTAINERMANAGERD_OBJ)
 
 # watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
