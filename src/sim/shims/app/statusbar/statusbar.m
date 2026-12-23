@@ -55,6 +55,7 @@ static UIView *gBar;
 static id gClientSettings;
 static UIInterfaceOrientation gOrientation;
 static dispatch_source_t gClock;
+static BOOL gSettling;
 
 NSDictionary<NSString *, NSArray<NSString *> *> *SRStatusBarValues(void) {
   return @{
@@ -158,10 +159,39 @@ static void Update(void) {
   }];
 }
 
+// How bright it is behind it, a new bar learns with the frame after its first. On a screen that stands still already
+// there is none, so a dot nobody sees changes in each of the next two. The render server tells up to 100 ms later.
+static void DrawAfter(uint64_t frame, int more) {
+  static CALayer *dot;
+  uint64_t (*count)(void) = SRFrameCountFunction();
+  if (!more || !count) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      gSettling = NO;
+    });
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 16 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    uint64_t now = count();
+    if (now == frame) {
+      DrawAfter(frame, more);
+      return;
+    }
+    dot = dot ?: [CALayer layer];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    dot.frame = CGRectMake(0, 0, 1 / UIScreen.mainScreen.scale, 1 / UIScreen.mainScreen.scale);
+    dot.backgroundColor = [UIColor colorWithWhite:0 alpha:0.001 * more].CGColor;
+    [gWindow.layer addSublayer:dot];
+    [CATransaction commit];
+    DrawAfter(now, more - 1);
+  });
+}
+
 static void Build(void) {
   Class c = NSClassFromString(@"STUIStatusBar");
   if (!c) {
     LOG("no STUIStatusBar in this runtime: no status bar");
+    gSettling = NO;
     return;
   }
   // Traits reach views only in a window: the bar's text turns white through its dark style. This one belongs to no scene
@@ -177,6 +207,8 @@ static void Build(void) {
   gContext = [CAContext remoteContextWithOptions:@{}];
   gContext.layer = gWindow.layer;
   Update();
+  uint64_t (*count)(void) = SRFrameCountFunction();
+  DrawAfter(count ? count() : 0, 2);
   SRRenderSetOverlay(gContext.contextId);
   gClock = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
   double now = NSDate.date.timeIntervalSince1970;
@@ -185,6 +217,10 @@ static void Build(void) {
     Update();
   });
   dispatch_activate(gClock);
+}
+
+BOOL SRStatusBarSettling(void) {
+  return gSettling;
 }
 
 void SRStatusBarUpdate(void) {
@@ -203,7 +239,7 @@ void SRStatusBarStart(void) {
       Update();
       return;
     }
-    built = YES;
+    built = gSettling = YES;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
       dlopen("/System/Library/PrivateFrameworks/SystemStatusUI.framework/SystemStatusUI", RTLD_NOW);

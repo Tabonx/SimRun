@@ -62,3 +62,6 @@ SR_HIDDEN void SRAudioStart(void);
 SR_HIDDEN void SRCameraStart(void);
 SR_HIDDEN void SRMotionStart(void);
 SR_HIDDEN void SRReloadStart(void);
+
+// script/ui.m: SimFramebuffer's count of the frames presented so far, or NULL.
+SR_HIDDEN uint64_t (*SRFrameCountFunction(void))(void);

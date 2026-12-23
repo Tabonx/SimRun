@@ -1,25 +1,9 @@
 """simrun widgets: SystemTest's widget extension, SystemWidgets, drawn into images (docs/system.md)."""
 import os
-import struct
-import subprocess
 import tempfile
 import unittest
 
-from system import AppTest, simrun_json
-
-
-def pixel(path, x, y):
-    """the image's size, and the color at a fraction of it"""
-    with tempfile.TemporaryDirectory() as tmp:
-        bmp = os.path.join(tmp, "image.bmp")
-        subprocess.run(["sips", "-s", "format", "bmp", path, "--out", bmp], check=True, capture_output=True)
-        with open(bmp, "rb") as f:
-            data = f.read()
-    start, (width, height), bits = struct.unpack_from("<I", data, 10)[0], struct.unpack_from("<ii", data, 18), struct.unpack_from("<H", data, 28)[0]
-    row = int(abs(height) * y) if height < 0 else int(height * (1 - y))
-    at = start + row * ((width * bits + 31) // 32 * 4) + int(width * x) * bits // 8
-    blue, green, red = data[at:at + 3]
-    return (width, abs(height)), (red, green, blue)
+from system import AppTest, pixel, simrun_json
 
 
 class Widgets(AppTest):

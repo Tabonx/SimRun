@@ -6,7 +6,10 @@ make -j4 core test-apps && python3 -m unittest discover -s tests/system   (SIMRU
 import atexit
 import json
 import os
+import struct
+import subprocess
 import sys
+import tempfile
 import time
 import unittest
 
@@ -17,6 +20,20 @@ RUNTIME = os.environ.get("SIMRUN_TEST_RUNTIME", "24B8117")
 
 simrun("stop")   # one of an older build
 atexit.register(simrun, "stop")
+
+
+def pixel(path, x, y):
+    """the image's size, and the color at a fraction of it"""
+    with tempfile.TemporaryDirectory() as tmp:
+        bmp = os.path.join(tmp, "image.bmp")
+        subprocess.run(["sips", "-s", "format", "bmp", path, "--out", bmp], check=True, capture_output=True)
+        with open(bmp, "rb") as f:
+            data = f.read()
+    start, (width, height), bits = struct.unpack_from("<I", data, 10)[0], struct.unpack_from("<ii", data, 18), struct.unpack_from("<H", data, 28)[0]
+    row = int(abs(height) * y) if height < 0 else int(height * (1 - y))
+    at = start + row * ((width * bits + 31) // 32 * 4) + int(width * x) * bits // 8
+    blue, green, red = data[at:at + 3]
+    return (width, abs(height)), (red, green, blue)
 
 
 class AppTest(unittest.TestCase):

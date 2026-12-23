@@ -7,6 +7,8 @@
 SR_HIDDEN NSDictionary<NSString *, NSArray<NSString *> *> *SRStatusBarValues(void);
 // Shows the settings' values. Main thread.
 SR_HIDDEN void SRStatusBarUpdate(void);
+// Whether a new bar still has to find out how bright it is behind it. Main thread.
+SR_HIDDEN BOOL SRStatusBarSettling(void);
 // Today at a time given as H:MM, 24 hours, which the bar shows as the region writes it (as simctl status_bar does); nil if
 // it is no time.
 NSDate *SRStatusBarTime(NSString *text);

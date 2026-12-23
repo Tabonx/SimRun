@@ -1,6 +1,7 @@
 // script.h — what the script module's parts share (see script.m for the whole picture).
 #pragma once
 #import <Foundation/Foundation.h>
+#import "app.h"
 #import <JavaScriptCore/JavaScriptCore.h>   // classes are looked up at runtime: JavaScriptCore isn't linked
 
 #define LOG(fmt, ...) fprintf(stderr, "[script] " fmt "\n", ##__VA_ARGS__)
@@ -50,8 +51,6 @@ void SRInspectEdit(NSDictionary *edit);
 @class UIWindowScene, UIWindow;
 UIWindowScene *SRActiveScene(void);
 NSArray<UIWindow *> *SRWindows(void);
-// SimFramebuffer's count of the frames presented so far, or NULL.
-uint64_t (*SRFrameCountFunction(void))(void);
 
 // axtap.m: what else can be tapped in an element merged from several: the other buttons, and what is in its middle; where
 // a tap on an element goes, { x, y } or { covered: what is in the way }; whether a presentation, push or dismissal is

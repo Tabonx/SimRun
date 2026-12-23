@@ -7,6 +7,7 @@
 #include "script.h"
 #include "hid/hid.h"
 #include "keyboard/keyboard.h"
+#include "statusbar/statusbar.h"
 #include "textinput/textinput.h"
 #import "common.h"
 
@@ -121,9 +122,9 @@ void SRInstallUIBindings(JSValue *native) {
     uint64_t (*f)(void) = SRFrameCountFunction();
     return f ? (double)f() : -1;
   };
-  // transitioning(): a presentation, push or dismissal is running (axtap.m)
+  // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet
   ui[@"transitioning"] = ^BOOL(void) {
-    return SRTransitioning();
+    return SRTransitioning() || SRStatusBarSettling();
   };
   ui[@"screen"] = ^NSDictionary *(void) {
     UIWindowScene *scene = SRActiveScene();

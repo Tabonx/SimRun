@@ -106,9 +106,13 @@ func describe(_ n: UNNotification) -> String {
 
   var body: some Scene {
     WindowGroup {
-      ContentView()
-        .onOpenURL { event("url \($0.absoluteString)") }
-        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { event("link \($0.webpageURL?.absoluteString ?? "-")") }
+      if UserDefaults.standard.string(forKey: "show") == "dark" {
+        Color.black.ignoresSafeArea()
+      } else {
+        ContentView()
+          .onOpenURL { event("url \($0.absoluteString)") }
+          .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { event("link \($0.webpageURL?.absoluteString ?? "-")") }
+      }
     }
     .onChange(of: phase) { _, now in event("phase \(now)") }
   }
