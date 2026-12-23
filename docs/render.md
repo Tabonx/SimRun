@@ -285,7 +285,8 @@ xpcservices.dylib can go.
    is called immediately (presentTime = endTime = now).
 5. **Tearing for the host viewer.** The viewer displays CA's live framebuffer. CA only rotates among 3, so it is
    mostly fine, but a viewer that wants strict correctness should copy in the sync handler or wait for SR_MSG_FRAME.
-6. **Display changes and rotation:** not exercised. The updated-handler block is stored but never fired.
+6. **Display changes:** not exercised. The updated-handler block is stored but never fired. In landscape the display
+   stays portrait and simfb turns each frame as it copies it ([fidelity.md](fidelity.md#orientation)).
    `SetCurrentUIOrientation`, `SetCanvasSize` and `SetBacklightState` are accept-and-ignore. Single display only; no
    external displays or HDR.
 7. Not tested with UIScene apps, `CA_FORCE_LOCAL_SERVER`, or the SimFramebufferServer route. Rejected alternative:

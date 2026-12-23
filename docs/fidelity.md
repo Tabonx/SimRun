@@ -1,0 +1,85 @@
+# Looking like the Simulator
+
+A SimRun screenshot is the Simulator's (`simctl io screenshot`), pixel for pixel, and what a developer switches in the
+Simulator can be switched here, while the app runs. This is about how, and how it is checked.
+
+## Settings
+
+`simrun set <app> <key>=<value>…` switches them in a running app, `simrun run --set <key>=<value>` starts it with them,
+and a script calls `app.set({ … })` ([scripting.md](scripting.md)). They are the app's alone and nothing is stored: the
+next launch starts with the defaults. `=default` undoes one. A wrong key or value changes nothing and prints what there is.
+
+| Key | Values |
+|---|---|
+| `appearance` | `light`, `dark` |
+| `text-size` | `extra-small` … `extra-extra-extra-large`, `accessibility-medium` … (simctl's names), or `accessibility1`–`accessibility5` |
+| `increase-contrast`, `reduce-motion`, `reduce-transparency`, `bold-text`, `button-shapes`, `on-off-labels`, `differentiate-without-color` | `on`, `off` |
+| `orientation` | how the device is held: `portrait`, `portrait-upside-down`, `landscape-left`, `landscape-right` |
+| `locale` | the app's language and region: `cs`, `ar_EG`, `pt-BR` |
+| `layout-direction` | `ltr`, `rtl` |
+| `status-bar` | `on`, `off`: leaves the status bar out |
+| `time` | `H:MM`, 24 hours; shown as the region writes it |
+| `data-network`, `wifi-mode`, `wifi-bars`, `cellular-mode`, `cellular-bars`, `operator-name`, `battery-state`, `battery-level` | those of `simctl status_bar override` |
+
+- Appearance, contrast and orientation are scene settings. Text size is UIKit's own override of the system preference. The
+  other switches are libAccessibility's per-process overrides, which Xcode's Environment Overrides use.
+- `locale` and `layout-direction` are read once by an app, so they start it again, as iOS does when the language changes.
+  The process, its window and its log stay (`execve`), its state doesn't. `simrun set` returns when the new UI has settled.
+  Both go into `NSArgumentDomain`, where Xcode's App Language option puts them.
+- Watch apps have no settings.
+
+## The status bar
+
+SpringBoard draws it over every app with SystemStatusUI's `STUIStatusBar`. The statusbar module puts the same view in a
+CAContext of its own, which the render module shows above the scene. The app can't find it: it is in none of its
+windows. Style and visibility come from the scene's client settings, as in SpringBoard.
+
+- By default it shows what a booted Simulator does: the time, Wi-Fi, a full battery, no cellular service.
+- The overrides mean what they do for simctl. A battery level alone is a charged battery. Any cellular setting but the
+  operator's name turns the service on.
+- With a fixed `time` in Arabic, simctl writes Latin digits. SimRun writes Arabic ones, as the clock does without one.
+- The Dynamic Island and the home indicator aren't drawn, because they aren't in the Simulator's screenshots either (the
+  indicator fades out).
+
+## Orientation
+
+The display stays portrait, as a device's does. The render module turns the scene on it, and simfb turns each frame back
+while it copies it, so the window, screenshots and input see an upright picture in the scene's points.
+
+- `orientation` is the device's. The interface follows if the app supports it, by SpringBoard's resolver
+  (`BSCanonicalOrientationMapResolver`) and the view controllers' `supportedInterfaceOrientations`, or Info.plist until
+  they have said. An iPhone app without upside down stays upright.
+- `requestGeometryUpdate(.iOS(interfaceOrientations:))` turns it too, until the device is turned again.
+
+## The device's metrics
+
+Safe areas, corner radius and where bars go are in SpringBoard's code. Guesses put the floating tab bar 13 pt too high.
+`simshell` loads the runtime's own SpringBoard, asks it, and writes the answers, UIKit's own resolver objects, to
+`<data>/Library/Caches/dev.simrun.shell/`. The scenes module runs it once per runtime and device. The first launch on a
+device waits for it, which takes seconds.
+
+If it fails, the log says so and the metrics are UIKit's defaults.
+
+## Comparing
+
+```sh
+make core test-apps test-programs
+tests/fidelity/compare.sh -d "iPhone 17e" -s appearance=dark build/apps/SUI.app   # one screen
+tests/fidelity/all.sh                                                             # apps × devices × settings, 20 minutes
+tests/fidelity/settings.sh                                                        # what simrun set switches and refuses
+```
+
+`compare.sh` runs an app in both with the same settings, waits until each stands still and lists the rectangles that
+differ. It makes a Simulator of its own and touches no other. `simrun.png`, `simulator.png` and `diff.png` are in
+`build/fidelity/`.
+
+- An animation that never ends can't be compared (Glass). Leave a rectangle that differs by itself out with `-i`.
+- The Simulator leaves a few dark pixels in a corner of the picture. They don't count.
+- iPhone Duo can't be turned from outside in the Simulator. Turn it from inside the app.
+
+## Not the same
+
+- No on-screen keyboard.
+- An iPhone app on an iPad fills the screen. The Simulator shows it in a frame.
+- An iPad app is always full screen, without the window controls of Windowed Apps.
+- The device's motion doesn't turn it ([motion.md](motion.md)).

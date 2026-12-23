@@ -218,8 +218,8 @@ There are many more settings for troubleshooting and debugging. See [Configurati
 - **No on-screen keyboard.** Type with your Mac's keyboard. Keys are read by position as a US layout, so some
   characters may come out differently on other keyboard layouts.
 - **The first time you tap into a text field, the app may freeze for 2–3 seconds.** It's fine after that.
-- **Portrait only.** There's no way to turn an app sideways yet, and apps aren't told about device orientation
-  (tilting a MacBook reaches CoreMotion, not UIKit's orientation or shake).
+- **Tilting a MacBook doesn't turn an app.** It reaches CoreMotion, not UIKit's orientation or shake. Turn an app with
+  `simrun set MyApp orientation=landscape-left`.
 - **Background apps keep running.** Apps never get suspended the way they would on a phone.
 - **Drag and drop only works within one app**, not between apps or between an app and the Mac.
 - **The keychain isn't secure.** Everything is stored unencrypted, and nothing ever asks for Face ID or a passcode.

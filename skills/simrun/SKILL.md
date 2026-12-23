@@ -231,6 +231,25 @@ The error message usually says what to do next.
   clipped?", "what color is that card?"). `simrun inspect MyApp --set <id> 'backgroundColor=[1,0,0,1]'` changes a
   layer live (hidden, opacity, colors, border, corner radius, position, size), to try a fix before editing code.
 
+## Appearance, text size, orientation, language
+
+`simrun set` switches in a running app what the Simulator's menus and `simctl ui` / `simctl status_bar` do:
+
+```bash
+simrun set MyApp appearance=dark text-size=accessibility3
+simrun set MyApp orientation=landscape-left
+simrun set MyApp locale=ar_EG                    # starts the app again in the same process: its state is gone
+simrun set MyApp time=9:41 battery-level=100     # a status bar that is the same in every screenshot
+simrun set MyApp appearance=default              # back; without pairs it prints what is set
+```
+
+- The other keys are `increase-contrast`, `reduce-motion`, `reduce-transparency`, `bold-text`, `button-shapes`,
+  `on-off-labels`, `differentiate-without-color`, `layout-direction` (`rtl`), `status-bar` (`off`) and the rest of
+  `simctl status_bar`. A wrong key prints them all.
+- `simrun run --set <key>=<value>` starts the app with one. The next launch has the defaults again.
+- The app turns only if it supports the orientation. After turning, points are those of the turned screen.
+- Screenshots match the Simulator's pixel for pixel, except for the on-screen keyboard, which isn't there.
+
 ## File pickers
 
 A document picker (`UIDocumentPickerViewController`, SwiftUI's `fileImporter` / `fileExporter`) shows as a blank sheet
@@ -284,7 +303,7 @@ with `SIMRUND_MOTION=none` (`simrun stop` first).
 
 ## Limits
 
-- **Portrait only,** and no on-screen keyboard.
+- **No on-screen keyboard.**
 - **Alerts, sheets and menus** may not show up correctly in a snapshot (not tested yet). If a snapshot looks wrong,
   take a screenshot.
 - **Scripts can block the app.** A script runs on the main thread, so the app only runs while the script awaits. A

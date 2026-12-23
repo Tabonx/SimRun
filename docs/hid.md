@@ -78,7 +78,7 @@ One IOHIDEvent per change, shaped like backboardd's:
 | sender ID | a fixed fake (UIKit migrates touch maps per sender) |
 | BKS | `BKSHIDEventSetDigitizerInfo(e, contextID, systemGesturesPossible = NO, stateChange = NO, display = NULL, 0, 0)` |
 | contextID | `-[UIWindow _contextId]` of the topmost visible window in the active UIWindowScene whose `-hitTest:` hits at touch-down. This replaces backboardd's `contextIdAtPosition`. It is fixed for the whole touch, and all fingers share it |
-| coordinates | **scene points** (UIWindowScene coordinate space, top left). Verified in portrait and in a landscape scene rotated by `SRScenesUpdate(…, orientation 3)`: (600,300) lands at view (600,300) |
+| coordinates | **scene points** (UIWindowScene coordinate space, top left). Verified in portrait and in landscape: (600,300) lands at view (600,300) |
 | timestamp | `mach_absolute_time()`. Velocity and deceleration work |
 
 ### Keyboard events (`SRHIDKeyUsage`)
@@ -159,7 +159,7 @@ void SRHIDAfterKeys(dispatch_block_t block);                     // block on mai
   - `SR_IN_TEXT` → `SRTextInsert` (textinput.md)
   - `SR_MSG_TEXT` (the window's input methods, `sr_text_msg_t`) → `SRTextFromWindow` (textinput.md), from
     `SRHIDAfterKeys`
-  - `SR_IN_RESIZE` → `SRScenesUpdate(x, y, YES, portrait)` (the scenes module)
+  - `SR_IN_RESIZE` → `SRScenesUpdate(x, y, YES)` (the scenes module)
   - `SR_IN_SCROLL` (`sr_scroll_payload_t`: deltas, NSEvent phase/momentumPhase, timestamp) → `SRHIDTrackpadScroll`
   - `SR_IN_GESTURE` (`sr_gesture_payload_t`: magnify or rotate delta + phase) → `SRHIDTrackpadGesture`
   - `SR_IN_SMART_MAGNIFY` → `SRHIDDoubleTap`
@@ -274,8 +274,6 @@ finger on the glass, not just those that opt into scroll events.
 - **Touch routing across windows:** the window is picked with UIKit's own hit-test, not CA's
   `contextIdAtPosition`. That is equivalent for normal UIWindows. A render-server-based lookup is possible now
   (`[CAWindowServer server].displays[0]`) but is not needed.
-- **Rotation:** input uses scene coordinates and works in landscape. The viewer must send rotated-space points when the
-  scene is rotated (currently its view stays 402x874).
 - **Physical keyboard device properties / layout** (`BKSHIDKeyboardGetDeviceProperties`,
   `BKSHIDServicesGetHardwareKeyboardLanguage`) fail softly. They could be answered by the same future hid-services
   service.

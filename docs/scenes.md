@@ -97,12 +97,13 @@ The scenes module (it was `shim.m`), interposing `FBSWorkspaceInitialize`:
    | Change | Result |
    |---|---|
    | Size changed to 600x800 | `windowScene:didUpdateEffectiveGeometry:` → 600x800 |
-   | Frame 402x874 with `interfaceOrientation` 3 (landscapeRight) | Scene bounds 874x402; screen bounds 874x402 |
+   | Frame 402x874, device turned to landscape | Scene bounds 874x402; screen bounds 874x402 |
    | foreground = NO | `sceneWillResignActive` → `sceneDidEnterBackground`; the scene's layers are removed from client settings |
    | foreground = YES | `sceneWillEnterForeground` → `sceneDidBecomeActive` |
 
    **The frame is in the display's native (portrait) space.** Rotation is expressed only through
-   `interfaceOrientation`. Passing 874x402 together with landscape produces the wrong result.
+   `interfaceOrientation` and its resolver ([fidelity.md](fidelity.md#orientation)). Passing 874x402 together with
+   landscape produces the wrong result.
 5. Client settings from the app reach `SRFakeHost sceneID:didUpdateClientSettingsWithDiff:`. Its `layers` set holds
    `_FBSCapturedSceneLayer {type: context, contextID, renderID, level}`, i.e. **the CAContext id(s) a host must display**
    (CALayerHost.contextId). They are exported through `SRScenesSetLayersCallback` / `SRScenesGetMainContextID`.
@@ -163,8 +164,8 @@ passes the real `[UIScreen mainScreen].displayConfiguration`, which UIKit builds
   and `FBSWorkspaceInitialize`, and they answer only where the module runs (`SRModuleOn`). If another module needed
   these too, the code would have to be merged (dyld uses one interposer per symbol).
 - The main scene is created right after `FBSWorkspaceInitialize`.
-- `void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground, long orientation)` handles resize, rotation and
-  foreground/background (host window resize, minimise, and so on).
+- `void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground)` handles resize and foreground/background, and applies the
+  settings and the orientation as they are now (host window resize, minimise, and so on).
 - `SRScenesSetLayersCallback(cb, ctx)` / `SRScenesGetMainContextID()` report the scene's CAContext id(s) to put in a
   CALayerHost or render server display.
 - The key private API, if the code is re-implemented elsewhere: the interposed `FBSWorkspaceInitialize`; ivars of
@@ -203,14 +204,6 @@ identifier, and CarouselUIServices' metrics for the display instead of the safe-
 - **Foreground/active details.** Only `foreground` and `deactivationReasons=0` are set. Other values (occlusion,
   underLock, idle/backlight `bls_*`, jetsam) are defaults. `UIApplication.applicationState` is Active (0).
   With no RunningBoard there is no suspension, so a backgrounded app keeps running.
-- **Orientation.** Rotation works through settings. `deviceOrientation` and the accelerometer (BKSAccelerometer
-  needs notifyd + backboard.hid.services) are not wired. `supportedInterfaceOrientations` from the app arrives only
-  in client settings (`SRFakeHost`). Nothing acts on it.
-- **Status bar / safe area.** Portrait insets come from `+[UISApplicationSupportDisplayEdgeInfo defaultDisplayEdgeInfo]`,
-  which UIKit computes for the device MobileGestalt describes (62/34 for a 6.3-inch Pro, 68/34 for the Air, 47/34
-  for the 16e). Landscape uses the portrait top on both sides and the home-affordance allowance (21) at the bottom.
-  When UIKit has no edge info: a home-button iPhone gets 20/0 (nothing in landscape), an iPad 24/20 (24/0 with a
-  home button), and anything else 62/34. The status bar height is the portrait top inset.
 - **Input.** The HID sink only keeps BKS from asserting or exiting. Real touch/key delivery and event deferring
   belong to the HID workstream, which should replace the sink with a real `BKHIDEventDeliveryManager` service.
 - **lldb caveat.** Under lldb (debugserver), the inferior inherits the *host* bootstrap port, so lookups fail
