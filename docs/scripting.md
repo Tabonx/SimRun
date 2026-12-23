@@ -39,7 +39,7 @@ await expect(app.getByRole("text", { name: "2", exact: true })).toBeVisible();
 
 `simrun eval` prints the script's console output as it happens, then its value (strings as they are, anything else
 as JSON), then with `--snapshot` the screen once the UI has settled. A thrown exception, a failed assertion included,
-goes to stderr with where it was thrown, and the exit status is 1:
+goes to stderr with where it was thrown, and the exit status is 1 ([cli.md](cli.md) has the others, and `--json`):
 
 ```
 $ simrun eval Showcase 'await app.getByRole("button", { name: "Jmp" }).tap({ timeout: 1000 })'
@@ -60,7 +60,12 @@ anywhere else; `--claude` also links Claude Code's `~/.claude/skills` to it), an
 - The body of an async function: `await` works at top level. A script that is one expression has that value; a longer
   one returns its value with `return` (`const x = 5; return x * 2`).
 - It runs on the app's main thread, so it can touch UIKit directly. While it awaits, the app runs normally (taps get
-  handled, animations play); a script that never awaits blocks the app until it ends.
+  handled, animations play); a script that doesn't await blocks the app, for 10 s at most, then it is stopped.
+- It ends with its client: when `simrun eval` is interrupted, or after `--timeout` (60 s). The error then says what the
+  script was waiting for. Nothing of it runs any more, and the app goes on. Only a call into Objective-C that doesn't
+  return can't be stopped.
+- An action or assertion without `await` is reported on stderr with its line. The script ends once it has finished, and
+  fails if it does.
 - All scripts of an app share one JavaScript context: `globalThis.x = …` in one script is there in the next. Each
   script gets its own `console`; output after a script has finished goes to the app's stderr.
 - Several scripts can run at once (they interleave at their awaits).
@@ -161,13 +166,14 @@ simrun eval ──unix socket──▶ SimRun ──Mach──▶ the script mod
   client gets `{ error: "the app went away before the script finished" }` instead of waiting forever.
 - The reply port's queue limit is raised to the maximum, and SimRun drains it on a queue of its own, so a script
   printing thousands of lines doesn't stall (3000 lines arrive in order).
-- If the client goes away (Ctrl-C), the script still runs to the end; its output is dropped.
+- SimRun cancels a script with SR_MSG_SCRIPT_CANCEL, sent with the same reply port, which is what names the script. The
+  port has to stay until the app has answered: a right in a message to the app arrives dead if its port is gone.
 
 The library is split by concern (`src/sim/shims/app/script/`): `script.m` (the channel to SimRun), `context.m` (the JSContext,
 timers, running a script), `ui.m` (touches and keys through the hid module, the frame count, the view dump), `ax.m` (the
 elements: roles, states, visibility, refs, reading order, scrolling into view) and `objcbridge.m`; on top of them the
-API in JS, `js/core.js` (formatting, waiting), `keyboard.js`, `snapshot.js`, `locator.js`, `expect.js` and `app.js`
-(the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
+API in JS, `js/core.js` (formatting, waiting), `keyboard.js`, `snapshot.js`, `locator.js`, `expect.js`, `run.js`
+(what a script has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
 so the native functions and the modules' shared internals never become globals, and each has its own source URL
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.
 
@@ -188,6 +194,14 @@ before the first frame of the transition, and a wall-clock rule took that for th
   script's (columns on line 1 are corrected for the wrapper).
 - Promises work without an event loop of our own: JSC drains microtasks when the outermost call into JS returns, so
   `setTimeout` (a `dispatch_after` on the main queue) is all that's needed.
+
+- `JSContextGroupSetExecutionTimeLimit` (private) stops `while (true)`. JSC asks a callback after that much CPU time and
+  ends the script with an exception JS can't catch if it says so. It asks once: when the answer is to go on, the limit
+  has to be set again in the callback, or JSC never asks any more.
+- A script is cancelled by abandoning it. Its timers don't fire, and as nothing settles the promises it awaits, it never
+  goes on. Which script runs is noted around each call into JS (`SRInScript`, context.m): promise reactions drain before
+  the outermost call returns, so they count to the same script.
+- A call without `await` is one whose promise nobody called `then` on (`run.js`): `await`, `Promise.all` and `return` all do.
 
 ## The accessibility tree
 
@@ -269,9 +283,6 @@ How the elements become what scripts see (ax.m):
 
 ## Next steps
 
-- An execution time limit (`JSContextGroupSetExecutionTimeLimit`): today `while (true)` hangs the app.
-- Unawaited-promise detection (an action without `await` is a silent race), cancelling a script when its client goes
-  away.
 - Alerts, sheets and the software keyboard: check what the snapshot shows for them (modal views hide their siblings).
 - Perhaps a cheaper accessibility load: only UIKit.axbundle and SwiftUI.axbundle instead of one per loaded framework,
   which would also shorten the first snapshot.

@@ -71,6 +71,7 @@ make
 
 This builds `build/SimRun.app`. You can rebuild while SimRun is open; quit and reopen SimRun to pick up the new
 version. Until you do, apps in the old SimRun can't open the Mac's file panels (document pickers).
+`make REMOTE=0` leaves out remote control, and with it the download of WebRTC.
 
 To also build the sample apps into `build/apps/`, including Showcase, a tour of what SimRun can do, and its Watch app:
 
@@ -189,6 +190,7 @@ with no apps running.
   UI checks, and for coding agents driving your app:
 
   ```bash
+  simrun run --detach --headless MyApp.app
   simrun eval MyApp --snapshot 'await app.getByRole("button", { name: "Sign In" }).tap()'
   ```
 
@@ -199,6 +201,8 @@ with no apps running.
   ```bash
   simrun skill install
   ```
+
+  `simrun mcp` serves the same as tools over the Model Context Protocol ([cli.md](docs/cli.md#simrun-mcp)).
 - **See how your app is built, live**: App ▸ Show Layers (⌥⌘I) is a view debugger like Xcode's that doesn't pause the
   app. It shows the tree of views or layers, a copy of the screen made of real layers (flat, or spread out in 3D), and
   an inspector for the selected layer. `simrun inspect MyApp` prints the tree as text. See

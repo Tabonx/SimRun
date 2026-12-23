@@ -42,7 +42,8 @@ POST /api/connect?app=<pid> { offer } ──────▶  SRRemotePeer: answe
   binary, 3.8 → 6.4 ms). Its threads (the peer connection factory) start only when remote control is first turned
   on. It is the prebuilt framework from [stasel/WebRTC](https://github.com/stasel/WebRTC), built from the official
   source without changes. `make` downloads release `154.0.0` into `vendor/`, checks its SHA-256, and copies the macOS
-  slice, thinned to arm64. To update it, change `WEBRTC_VERSION`, `WEBRTC_ZIP` and `WEBRTC_SHA256` in the Makefile (the
+  slice, thinned to arm64. `make REMOTE=0` leaves remote control out: nothing is downloaded, and SimRun.app takes 6 MB
+  instead of 17. To update it, change `WEBRTC_VERSION`, `WEBRTC_ZIP` and `WEBRTC_SHA256` in `src/host/host.mk` (the
   checksum is the one in that release's `Package.swift`).
 - **http.m** is a small HTTP/1.1 server on Network.framework. It takes one request per connection, listens on every
   interface, and handles bodies up to 1 MB.

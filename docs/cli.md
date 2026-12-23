@@ -1,0 +1,102 @@
+# The command line for agents
+
+`simrun` is what coding agents drive SimRun with: from a shell, or as MCP tools (`simrun mcp`). No command waits
+without a limit, and each says why it failed. [reference.md](reference.md#command-line) lists every command,
+[scripting.md](scripting.md) describes scripts, and the skill (`skills/simrun`) teaches agents the flow.
+
+```bash
+simrun run --detach --headless --mute --wait-for "Sign In" MyApp.app
+simrun eval MyApp --snapshot 'await app.getByText("Sign In").tap()'
+simrun logs MyApp
+simrun relaunch MyApp       # after a rebuild
+simrun quit MyApp
+```
+
+## Launching
+
+`simrun run` belongs to its terminal: the app's output goes there and the app ends with it. With `--detach` the app
+belongs to SimRun.
+
+- It returns once the app has drawn its first frame and takes scripts, and with `--wait-for` once that element is on
+  screen.
+- An element is a text, or a locator as in a script (`getByRole("button", { name: "Save" })`).
+- `--timeout` (60 s) covers all of it. An app that has drawn nothing by then is quit. One that runs but doesn't show
+  the element stays, to be looked at.
+- If the app exits first, the error has the reason, the end of its log and, after a crash, where it crashed. That
+  comes from the report macOS writes to `~/Library/Logs/DiagnosticReports` a second or two later.
+- If the client goes away before the app is usable, the app is quit.
+- The same app doesn't run twice in one profile. `relaunch` takes the place of a running copy, or starts one that has
+  exited, with its arguments, environment and options.
+
+The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's own log, from the start at each launch.
+`simrun logs` prints its end, also after the app has exited, and then why it did.
+
+## Exit statuses
+
+| Status | `error.code` | |
+|---|---|---|
+| 0 | | done |
+| 1 | `script_failed`, `no_log`, `failed` | a script threw, or something else went wrong |
+| 2 | `usage` | wrong arguments |
+| 3 | `not_running` | SimRun isn't running |
+| 4 | `no_such_app`, `ambiguous_app` | no running app matches, or several do |
+| 5 | `timeout` | out of time |
+| 6 | `app_exited` | the app exited or crashed, or had already |
+| 7 | `launch_failed`, `already_running` | it couldn't be started |
+
+`simrun run` without `--detach` exits with the app's status.
+
+## --json
+
+Every command but `mcp` takes `--json` (`run` only with `--detach`) and prints one object on stdout. `inspect --watch`
+and `logs -f` go on until they are ended, so they don't.
+
+| Command | Fields |
+|---|---|
+| `run --detach`, `relaunch` | an app, with `launchMs` |
+| `list` | `apps`: apps |
+| `eval` | `value`, `console`: lines, `warnings`, `snapshot` with `--snapshot` |
+| `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |
+| `quit` | `quit` |
+| `screenshot` | `path` |
+| `pick` | `chosen`: paths, `cancelled`; without paths `picker`: what the open one takes, or null |
+| `inspect` | `layers` |
+| `profiles` | `apps`: `id`, `profiles` |
+| `runtimes` | `runtimes`: `name`, `platform`, `version`, `build`, `root`, `current` |
+| `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
+| `status` | `running`, `pid`, `runtime`, `appCount` |
+| `remote` | `enabled`, `port`, `link`, `localLink`, `viewers` |
+
+- **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `device`, `runtime`, `headless`, `ready` and,
+  if it was detached, `log`.
+- **A failure** has `error`: `code`, `message`, and where they apply `app` (it is still running), `log`, `logTail` and
+  `exit`. What a script printed before it failed is there too.
+- **An exit** has `reason`, `pid`, `process`, `status` or `signal` and, after a crash, `backtrace` and `report`.
+
+## simrun mcp
+
+A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout, in the same binary. A client
+starts it as the command `simrun` with the argument `mcp`; for Claude Code: `claude mcp add simrun -- simrun mcp`.
+
+The tools are `launch`, `relaunch`, `snapshot`, `tap`, `type`, `press_key`, `swipe`, `screenshot`, `eval`, `logs`,
+`pick_files`, `list_apps` and `quit`.
+
+- Actions return the screen after them as text, so an agent needs no second call to see what happened.
+- `app` defaults to the app launched last in the session.
+- Apps launch without a window and muted, unless `visible` is set.
+- Screenshots have one pixel per point, so a position in the image is where `tap` taps. `scale: 3` shows detail.
+- Calls run one after another, in the order they came. `notifications/cancelled` stops a call, and with it its script
+  or launch.
+- When the client closes stdin or ends the server with a signal, the apps it launched without a window are quit. After
+  SIGKILL they stay.
+
+## Tests
+
+`python3 -m unittest discover -s tests/cli`, after `make core test-apps`. They run in the sandbox. FailTest
+(`tests/apps/failtest`) is an app that exits, crashes or never draws, as its argument says.
+
+The official inspector is a second MCP client to try:
+
+```bash
+npx @modelcontextprotocol/inspector --cli $PWD/tools/sandbox mcp --method tools/list
+```
