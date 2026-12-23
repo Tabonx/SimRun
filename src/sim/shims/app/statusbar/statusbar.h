@@ -9,4 +9,4 @@ SR_HIDDEN NSDictionary<NSString *, NSArray<NSString *> *> *SRStatusBarValues(voi
 SR_HIDDEN void SRStatusBarUpdate(void);
 // Today at a time given as H:MM, 24 hours, which the bar shows as the region writes it (as simctl status_bar does); nil if
 // it is no time.
-NSDate *SRStatusBarTime(NSString *time);
+NSDate *SRStatusBarTime(NSString *text);

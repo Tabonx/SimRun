@@ -71,12 +71,17 @@ NSDictionary<NSString *, NSArray<NSString *> *> *SRStatusBarValues(void) {
   };
 }
 
-NSDate *SRStatusBarTime(NSString *time) {
+NSDate *SRStatusBarTime(NSString *text) {
   int hour, minute, end = 0;
-  if (sscanf(time.UTF8String ?: "", "%2d:%2d%n", &hour, &minute, &end) != 2 || (NSUInteger)end != time.length || hour > 23 || minute > 59) {
+  if (sscanf(text.UTF8String ?: "", "%2d:%2d%n", &hour, &minute, &end) != 2 || (NSUInteger)end != text.length || hour > 23 || minute > 59) {
     return nil;
   }
-  return [NSCalendar.currentCalendar dateBySettingHour:hour minute:minute second:0 ofDate:NSDate.date options:0];
+  struct tm day;
+  localtime_r(&(time_t){ time(NULL) }, &day);
+  day.tm_hour = hour;
+  day.tm_min = minute;
+  day.tm_sec = 0;
+  return [NSDate dateWithTimeIntervalSince1970:mktime(&day)];
 }
 static id DateEntry(NSDate *date) {
   NSDateFormatter *format = [NSDateFormatter new];
@@ -165,6 +170,9 @@ static void Build(void) {
   gWindow.layer.hidden = NO;
   gBar = [[c alloc] initWithStyle:0];
   [gBar setTargetScreen:UIScreen.mainScreen];
+  if ([NSLocale characterDirectionForLanguage:NSLocale.preferredLanguages.firstObject] == NSLocaleLanguageDirectionRightToLeft) {
+    gBar.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;   // the device's, whatever the app is in
+  }
   [gWindow addSubview:gBar];
   gContext = [CAContext remoteContextWithOptions:@{}];
   gContext.layer = gWindow.layer;

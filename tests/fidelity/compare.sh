@@ -36,6 +36,7 @@ print(*(wanted[-1]["identifier"], wanted[-1]["buildversion"]) if wanted else "")
 read -r runtime build <<<$runtime
 [[ -n $build ]] || fail "no such iOS runtime"
 name="simrun-fidelity $device $build"
+[[ " $settings " == *\ (locale|layout-direction)=* ]] && { name+=" language"; keep=; }   # one to spoil: it is for the whole device
 sim=$(xcrun simctl list devices | grep -F "    $name (" | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -1)
 [[ -n $sim ]] || sim=$(xcrun simctl create "$name" "$device" "$runtime") || fail "can't make a Simulator"
 bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
@@ -79,6 +80,14 @@ set_simulator() {
     button-shapes) accessibility=ButtonShapesEnabled ;;
     on-off-labels) accessibility=IncreaseButtonLegibilityEnabled ;;
     differentiate-without-color) accessibility=DifferentiateWithoutColor ;;
+    locale)
+      xcrun simctl spawn $sim defaults write -g AppleLanguages -array "${value//_/-}"
+      xcrun simctl spawn $sim defaults write -g AppleLocale "${value//-/_}"
+      restart=1 ;;
+    layout-direction)
+      xcrun simctl spawn $sim defaults write -g AppleTextDirection -bool ${${value/rtl/true}/ltr/false}
+      xcrun simctl spawn $sim defaults write -g NSForceRightToLeftWritingDirection -bool ${${value/rtl/true}/ltr/false}
+      restart=1 ;;
     time) bar=--time ;;
     data-network) bar=--dataNetwork ;;
     wifi-mode) bar=--wifiMode ;;
@@ -101,10 +110,11 @@ for key in SBMedusaMultitaskingEnabled SBChamoisWindowingEnabled; do
   xcrun simctl spawn $sim defaults write com.apple.springboard $key -bool false
 done
 xcrun simctl status_bar $sim clear
-status_bar=()
+status_bar=() restart=
 for setting in {appearance,text-size,increase-contrast,orientation,reduce-motion,reduce-transparency,bold-text,button-shapes}=default "${settings[@]}"; do
   set_simulator "${setting%%=*}" "${setting#*=}" || fail "the Simulator doesn't take $setting"
 done
+[[ -z $restart ]] || { xcrun simctl shutdown $sim; xcrun simctl boot $sim; xcrun simctl bootstatus $sim >/dev/null; }
 xcrun simctl status_bar $sim override "${status_bar[@]}" || fail "the Simulator doesn't take $settings"   # one alone resets others
 xcrun simctl install $sim "$app" || fail "can't install $app in the Simulator"
 xcrun simctl launch --terminate-running-process $sim $bundle "$@" >/dev/null || fail "$app doesn't start in the Simulator"

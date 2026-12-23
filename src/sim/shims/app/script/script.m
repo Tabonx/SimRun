@@ -53,6 +53,7 @@ JSValue *SRThrow(NSString *msg) {
 
 // ---------------------------------------------------------------- the channel to SimRun (protocol.h, SR_MSG_SCRIPT_*)
 static mach_port_t gScriptPort;
+static mach_port_t gReply;   // the last script's, while it runs; main thread
 
 static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
   NSData *d = [text dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
@@ -73,6 +74,17 @@ static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
   if (kr != KERN_SUCCESS) {
     LOG("couldn't send script output (kind %u): 0x%x", kind, kr);
   }
+}
+
+static void SRAnswer(NSString *script, uint32_t flags, mach_port_t reply) {
+  gReply = reply;
+  SRRunScript(script, flags, ^(uint32_t kind, NSString *text) {
+    SRSendOutput(reply, kind, text);
+    if (kind == SR_SCRIPT_RESULT || kind == SR_SCRIPT_EXCEPTION) {
+      gReply = gReply == reply ? MACH_PORT_NULL : gReply;
+      mach_port_deallocate(mach_task_self(), reply);
+    }
+  });
 }
 
 static void SRReceive(void) {
@@ -123,14 +135,28 @@ static void SRReceive(void) {
     mach_port_t reply = h->msgh_remote_port;   // our send right for this script's output
     uint32_t flags = u.m.flags;
     dispatch_async(dispatch_get_main_queue(), ^{
-      SRRunScript(src, flags, ^(uint32_t kind, NSString *text) {
-        SRSendOutput(reply, kind, text);
-        if (kind == SR_SCRIPT_RESULT || kind == SR_SCRIPT_EXCEPTION) {
-          mach_port_deallocate(mach_task_self(), reply);
-        }
-      });
+      SRAnswer(src, flags, reply);
     });
   }
+}
+
+// An app started again (settings/language.h) keeps its registered ports: SimRun's, and the reply port of the script that
+// did it, which gets its answer once the new screen has settled.
+void SRScriptWillRestart(void) {
+  mach_port_t ports[] = { SRSessionPort(), gReply };
+  mach_ports_register(mach_task_self(), ports, 2);
+}
+static void SRAnswerRestart(void) {
+  mach_port_array_t ports = NULL;
+  mach_msg_type_number_t count = 0;
+  if (mach_ports_lookup(mach_task_self(), &ports, &count) != KERN_SUCCESS || count <= SR_PORT_SLOT_REPLY || !MACH_PORT_VALID(ports[SR_PORT_SLOT_REPLY])) {
+    return;
+  }
+  mach_port_t reply = ports[SR_PORT_SLOT_REPLY];
+  mach_ports_register(mach_task_self(), &ports[SR_PORT_SLOT_HOST], 1);
+  dispatch_async(dispatch_get_main_queue(), ^{
+    SRAnswer(@"await app.waitForIdle();", 0, reply);
+  });
 }
 
 // Says hello to SimRun with our script port, as the hid module does with its input port. Only the app does: the helper
@@ -160,4 +186,5 @@ void SRScriptStart(void) {
   m.port.type = MACH_MSG_PORT_DESCRIPTOR;
   kern_return_t kr = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL);
   VLOG("script port 0x%x, SR_MSG_SCRIPT_HELLO kr=0x%x", gScriptPort, kr);
+  SRAnswerRestart();
 }

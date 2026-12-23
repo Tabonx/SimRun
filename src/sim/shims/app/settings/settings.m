@@ -2,6 +2,7 @@
 // app.set() in a script (simrun set) changes them later. Nothing is stored: each launch starts with the defaults.
 #import "settings.h"
 #import "app.h"
+#import "language.h"
 #include "scenes/scenes.h"
 #include "statusbar/statusbar.h"
 #import <UIKit/UIKit.h>
@@ -17,6 +18,7 @@
 @end
 
 static NSMutableDictionary<NSString *, NSString *> *gSettings;
+static BOOL gStarted;
 
 NSString *SRSetting(NSString *key) {
   return gSettings[key];
@@ -68,6 +70,8 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     NSMutableDictionary *v = [SRStatusBarValues() mutableCopy];
     v[@"appearance"] = @[ @"light", @"dark" ];
     v[@"text-size"] = [TextSizes().allKeys sortedArrayUsingSelector:@selector(compare:)];
+    v[@"locale"] = @[ @"a locale (ar_EG)" ];
+    v[@"layout-direction"] = @[ @"ltr", @"rtl" ];
     v[@"orientation"] = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
     for (NSString *key in Switches()) {
       v[key] = @[ @"on", @"off" ];
@@ -86,7 +90,7 @@ static NSString *Problem(NSString *key, NSString *value) {
   if ([value isEqualToString:@"default"] || !allowed.count || [allowed containsObject:value]) {
     return nil;
   }
-  if ([key isEqualToString:@"time"] && SRStatusBarTime(value)) {
+  if (([key isEqualToString:@"time"] && SRStatusBarTime(value)) || ([key isEqualToString:@"locale"] && SRLocaleExists(value))) {
     return nil;
   }
   int low, high;
@@ -139,15 +143,18 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
   if (scene) {
     SRScenesSettingsChanged();
   }
+  if (gStarted && (changes[@"locale"] || changes[@"layout-direction"])) {
+    SRLanguageRestart();
+  }
   return nil;
 }
 
 void SRSettingsStart(void) {
   gSettings = [NSMutableDictionary dictionary];
-  NSString *start = NSProcessInfo.processInfo.environment[@"SIMRUN_SETTINGS"];
-  if (!start.length || SRIsWatch()) {
+  if (SRIsWatch()) {
     return;
   }
+  NSString *start = @(getenv("SIMRUN_SETTINGS") ?: "");
   NSMutableDictionary *changes = [NSMutableDictionary dictionary];
   for (NSString *line in [start componentsSeparatedByString:@"\n"]) {
     NSRange eq = [line rangeOfString:@"="];
@@ -160,4 +167,6 @@ void SRSettingsStart(void) {
     LOG("%s", problem.UTF8String);
     exit(2);
   }
+  SRLanguageApply();
+  gStarted = YES;
 }
