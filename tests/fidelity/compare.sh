@@ -70,10 +70,13 @@ set_simulator() {
   local key=$1 value=$2 bar= accessibility= on=false
   [[ $value == on ]] && on=true
   case $key in
-    appearance) xcrun simctl ui $sim appearance ${value/default/light} ;;
-    text-size) xcrun simctl ui $sim content_size ${value/default/large} ;;
+    appearance) xcrun simctl ui $sim appearance ${value/default/light} || return 1 ;;
+    text-size)
+      local sizes=(medium large extra-large extra-extra-large extra-extra-extra-large)
+      [[ $value == accessibility[1-5] ]] && value=accessibility-${sizes[${value#accessibility}]}
+      xcrun simctl ui $sim content_size ${value/default/large} || return 1 ;;
     increase-contrast) xcrun simctl ui $sim increase_contrast ${${on/true/enabled}/false/disabled} ;;
-    orientation) xcrun simctl spawn $sim $PWD/build/tests/turn ${value/default/portrait} ;;
+    orientation) xcrun simctl spawn $sim $PWD/build/tests/turn ${value/default/portrait} || return 1 ;;
     reduce-motion) accessibility=ReduceMotionEnabled ;;
     reduce-transparency) accessibility=EnhancedBackgroundContrastEnabled ;;
     bold-text) accessibility=EnhancedTextLegibilityEnabled ;;
