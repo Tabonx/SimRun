@@ -21,6 +21,7 @@ int State(NSArray<NSString *> *args) {
   NSString *what = args.firstObject;
   BOOL list = [what isEqualToString:@"list"], restore = [what isEqualToString:@"restore"];
   if (!list && !restore && ![@[ @"save", @"delete" ] containsObject:what ?: @""]) {
+    gJSON = [args containsObject:@"--json"];
     return Usage();
   }
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
