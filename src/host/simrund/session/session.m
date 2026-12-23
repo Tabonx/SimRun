@@ -805,6 +805,12 @@ static NSString *SRPlainString(id s) {
 }
 
 - (NSData *)screenshotPNG {
+  return [self screenshotOfHeight:0 type:@"public.png"];
+}
+- (NSData *)previewOfHeight:(size_t)height {
+  return [self screenshotOfHeight:height type:@"public.jpeg"];
+}
+- (NSData *)screenshotOfHeight:(size_t)height type:(NSString *)type {
   if (!_sawFrame || !_surface) {
     return nil;
   }
@@ -819,10 +825,17 @@ static NSString *SRPlainString(id s) {
     CGContextRef bm = CGBitmapContextCreate(IOSurfaceGetBaseAddress(s), w, h, 8, IOSurfaceGetBytesPerRow(s), cs,
                                             kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
     CGImageRef img = bm ? CGBitmapContextCreateImage(bm) : NULL;   // copies the pixels
+    if (img && height && height < h) {
+      CGContextRef small = CGBitmapContextCreate(NULL, MAX(w * height / h, 1), height, 8, 0, cs, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
+      CGContextDrawImage(small, CGRectMake(0, 0, CGBitmapContextGetWidth(small), height), img);
+      CGImageRelease(img);
+      img = CGBitmapContextCreateImage(small);
+      CGContextRelease(small);
+    }
     IOSurfaceUnlock(s, kIOSurfaceLockReadOnly, NULL);
     if (img) {
       png = [NSMutableData data];
-      CGImageDestinationRef dst = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
+      CGImageDestinationRef dst = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, (__bridge CFStringRef)type, 1, NULL);
       CGImageDestinationAddImage(dst, img, NULL);
       if (!CGImageDestinationFinalize(dst)) {
         png = nil;

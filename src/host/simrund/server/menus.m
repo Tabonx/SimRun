@@ -59,6 +59,7 @@
 
   NSMenu *win = [[NSMenu alloc] initWithTitle:@"Window"];
   [win addItemWithTitle:@"Launcher" action:@selector(showLauncher:) keyEquivalent:@"0"].target = self;
+  [win addItemWithTitle:@"Hub" action:@selector(showHub:) keyEquivalent:@"1"].target = self;
   [win addItemWithTitle:@"Keychain" action:@selector(showKeychain:) keyEquivalent:@"K"].target = self;   // ⇧⌘K
   [win addItem:NSMenuItem.separatorItem];
   [win addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
@@ -135,6 +136,10 @@
 - (void)showLauncher:(id)s {
   _interactive = YES;
   [_launcher show];
+}
+- (void)showHub:(id)s {
+  _interactive = YES;
+  [SRHub.shared show];
 }
 - (void)quitFrontApp:(id)s {
   [[self frontRequest].session terminate];

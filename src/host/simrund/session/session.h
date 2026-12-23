@@ -42,6 +42,7 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 - (void)showLog;
 // The app's screen as it last presented it, as PNG at its pixel size; nil before its first frame.
 - (NSData *)screenshotPNG;
+- (NSData *)previewOfHeight:(size_t)height;   // the same as a small JPEG, `height` pixels high
 // Runs a JavaScript `source` in the app (scriptrun.h); nil if the app can't run scripts: it isn't running, it hasn't
 // started its script channel yet, or it was launched with SCRIPT_DISABLE.
 - (SRScriptRun *)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *key, NSString *text))output;

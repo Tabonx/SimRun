@@ -7,6 +7,7 @@
 // app's, and Ctrl-C (or killing simrun) terminates the app.
 #import <Foundation/Foundation.h>
 #import "client.h"
+#import "running/running.h"
 
 static const char kUsageText[] =
   "usage: simrun <command> [options]\n"
@@ -51,7 +52,11 @@ static const char kUsageText[] =
   "  logs [<pid | app>] [-p <profile>] [-n <lines>] [-f]\n"
   "                             the end (100 lines) of the log of a detached app, also after it has exited, and then\n"
   "                             why it did; without an app, of SimRun's own log. -f: follow it until Ctrl-C\n"
-  "  list                       the running apps\n"
+  "  list [--all]               the running apps; --all: those of every SimRun on this Mac, and the booted simulators,\n"
+  "                             with who started them, from where, how long they run and their memory\n"
+  "  hub                        open a window with all of that, live\n"
+  "  show <pid | app> [-p <profile>]\n"
+  "                             bring a running app's window to the front; a headless one gets a window\n"
   "  quit <pid | app> [-p <profile>]\n"
   "                             quit a running app (app: its name, bundle ID or executable)\n"
   "  screenshot <pid | app> [-p <profile>] [-o <file.png>]\n"
@@ -106,9 +111,55 @@ int Usage(void) {
 }
 
 // ---------------------------------------------------------------- commands
+static NSString *Since(NSDate *date) {
+  return date ? SRDescribeDuration(-date.timeIntervalSinceNow) : @"-";
+}
+// `list --all`: the apps of every SimRun on this Mac, and the booted simulators.
+static int ListAll(void) {
+  NSMutableArray *servers = [NSMutableArray array], *simulators = [NSMutableArray array];
+  NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ @"PID", @"APP", @"DEVICE", @"RUNTIME", @"RUNS", @"UNUSED", @"MEMORY", @"OWNER", @"FOLDER" ]];
+  for (NSDictionary *s in SRRunningServers()) {
+    NSMutableArray *apps = [NSMutableArray array];
+    [rows addObject:@[ [s[@"pid"] description], s[@"error"] ? @"SimRun (doesn't answer)" : @"SimRun", @"-", @"-", @"-", @"-",
+                       SRDescribeMemory([s[@"memory"] unsignedLongLongValue]), @"-", SRDescribeFolder(s[@"place"]) ]];
+    for (NSDictionary *i in s[@"apps"]) {
+      [apps addObject:AppJSON(i)];
+      [rows addObject:@[ [i[@"pid"] description], [NSString stringWithFormat:@"  %@%@", i[@"title"], i[@"headless"] ? @" (headless)" : @""],
+                         i[@"device"] ?: @"-", i[@"runtime"], Since(i[@"started"]), Since(i[@"lastUsed"]),
+                         SRDescribeMemory([i[@"memory"] unsignedLongLongValue]), i[@"owner"] ?: @"-", i[@"cwd"] ? SRDescribeFolder(i[@"cwd"]) : @"-" ]];
+    }
+    NSMutableDictionary *server = [@{ @"pid": s[@"pid"], @"socket": s[@"socket"], @"folder": s[@"place"], @"memory": s[@"memory"], @"apps": apps } mutableCopy];
+    server[@"error"] = s[@"error"];
+    [servers addObject:server];
+  }
+  if (rows.count > 1 && !gJSON) {
+    PrintTable(rows);
+  }
+  rows = [NSMutableArray arrayWithObject:@[ @"SIMULATOR", @"NAME", @"RUNTIME", @"APPS", @"RUNS", @"MEMORY", @"OWNER", @"FOLDER" ]];
+  for (NSDictionary *s in SRBootedSimulators()) {
+    NSMutableDictionary *simulator = [@{ @"udid": s[@"udid"], @"name": s[@"name"], @"runtime": s[@"runtime"], @"apps": s[@"apps"], @"memory": s[@"memory"],
+                                         @"deviceSet": s[@"set"], @"runningSeconds": @(lround(-[s[@"started"] timeIntervalSinceNow])) } mutableCopy];
+    simulator[@"owner"] = s[@"owner"];
+    simulator[@"folder"] = s[@"cwd"];
+    [simulators addObject:simulator];
+    [rows addObject:@[ s[@"udid"], s[@"name"], s[@"runtime"], [s[@"apps"] count] ? [s[@"apps"] componentsJoinedByString:@", "] : @"-", Since(s[@"started"]),
+                       SRDescribeMemory([s[@"memory"] unsignedLongLongValue]), s[@"owner"] ?: @"-", s[@"cwd"] ? SRDescribeFolder(s[@"cwd"]) : @"-" ]];
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"servers": servers, @"simulators": simulators });
+  } else if (rows.count > 1) {
+    PrintTable(rows);
+  }
+  return kOK;
+}
+
 static int List(NSArray<NSString *> *args) {
-  if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  if (!Parse(args, @{ @"--all": @"all" }, @[ @"--all" ], 0, 0, o, nil)) {
     return kUsage;
+  }
+  if (o[@"all"]) {
+    return ListAll();
   }
   NSDictionary *reply = Request(@{ @"action": @"list" }, NO);
   if (reply[@"error"] && ![reply[@"code"] isEqual:@"not_running"]) {   // not running: no apps
@@ -149,6 +200,36 @@ static int Quit(NSArray<NSString *> *args) {
   }
   if (gJSON) {
     PrintJSON(@{ @"quit": @YES });
+  }
+  return kOK;
+}
+
+static int Show(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray *rest = [NSMutableArray array];
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile" }, nil, 1, 1, o, rest)) {
+    return kUsage;
+  }
+  NSDictionary *reply = Request(About(@"front", rest[0], o), NO);
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"shown": @YES });
+  }
+  return kOK;
+}
+
+static int Hub(NSArray<NSString *> *args) {
+  if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
+    return kUsage;
+  }
+  NSDictionary *reply = Request(@{ @"action": @"hub" }, YES);
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"shown": @YES });
   }
   return kOK;
 }
@@ -509,7 +590,7 @@ int main(int argc, char **argv) {
       const char *name;
       int (*run)(NSArray<NSString *> *args);
     } commands[] = {
-      { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "screenshot", Screenshot },
+      { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot },
       { "eval", Eval }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
     };

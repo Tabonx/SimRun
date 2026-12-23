@@ -471,6 +471,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (r.profile) {
     m[@"profile"] = r.profile;
   }
+  m[@"cwd"] = r.clientRequest ? r.cwd : nil;
+  m[@"owner"] = SRString(r.clientRequest, @"owner") ?: @"SimRun";
+  m[@"started"] = r.started;
+  m[@"lastUsed"] = r.session.inUse ? [NSDate date] : r.lastUsed;
   if (r.device.name) {
     m[@"device"] = r.device.name;
   }
@@ -569,6 +573,25 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       [list addObject:[self describeInstance:r]];
     }
     return @{ @"instances": list };
+  }
+  if ([action isEqual:@"preview"]) {   // a look from outside: it doesn't count as using the app
+    NSDictionary *none = nil;
+    SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:nil among:[self runningInstances] error:&none];
+    NSData *jpeg = [r.session previewOfHeight:(size_t)SRSeconds(d, @"height", 600)];
+    return !r ? none : jpeg ? @{ @"jpeg": jpeg } : @{};
+  }
+  if ([action isEqual:@"front"]) {
+    NSDictionary *none = nil;
+    SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
+    if (r && !r.session.isReady) {
+      return SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
+    }
+    [r.session bringToFront];
+    return r ? @{ @"ok": @YES } : none;
+  }
+  if ([action isEqual:@"hub"]) {
+    [self showHub:nil];
+    return @{ @"ok": @YES };
   }
   if ([action isEqual:@"screenshot"]) {
     NSDictionary *none = nil;

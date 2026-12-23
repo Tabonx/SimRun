@@ -58,7 +58,7 @@ and `logs -f` go on until they are ended, so they don't.
 | Command | Fields |
 |---|---|
 | `run --detach`, `relaunch` | an app, with `launchMs` |
-| `list` | `apps`: apps |
+| `list` | `apps`: apps; with `--all` ([hub.md](hub.md)) `servers`: `pid`, `socket`, `folder`, `memory`, `apps`, `error`, and `simulators`: `udid`, `name`, `runtime`, `deviceSet`, `apps`, `runningSeconds`, `memory`, `owner`, `folder` |
 | `eval` | `value`, `console`: lines, `warnings`, `snapshot` with `--snapshot` |
 | `crash` | `crash`: `time`, `summary`, `text`, `path`; with `--list` `crashes`, those of every one kept |
 | `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |
@@ -72,7 +72,8 @@ and `logs -f` go on until they are ended, so they don't.
 | `status` | `running`, `pid`, `runtime`, `appCount` |
 | `remote` | `enabled`, `port`, `link`, `localLink`, `viewers` |
 
-- **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `device`, `runtime`, `headless`, `ready` and,
+- **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `device`, `runtime`, `headless`, `ready`,
+  `owner` (the program that ran simrun), `folder`, `runningSeconds`, `unusedSeconds`, with `list --all` `memory` (bytes) and,
   if it was detached, `log`.
 - **A failure** has `error`: `code`, `message`, and where they apply `app` (it is still running), `log`, `logTail` and
   `exit`. What a script printed before it failed is there too.

@@ -25,7 +25,7 @@ $(BUILD)/WebRTC.framework: $(WEBRTC_STAMP)
 # simrund, one folder per part: server/ (the process: SRServer, its menus and clients), device/ (the simulated iPhone and
 # Apple Watch: runtimes, device types, data containers, pairing), sim2host/ (the Mac-side services each simns publishes
 # to the apps), apps/ (the app library and launch options), session/ (a running app), launcher/, keychain/ (the
-# Keychain window), inspector/ (the layer debugger) and remote/ (remote control); imports across folders name the
+# Keychain window), hub/ (the window with everything that runs), inspector/ (the layer debugger) and remote/ (remote control); imports across folders name the
 # folder. It finds WebRTC.framework in the app's Frameworks, or in vendor/ when run as build/bin/simrund.
 SIMRUND_SRC := $(wildcard src/host/simrund/*/*.m)
 ifeq ($(REMOTE),0)
@@ -36,8 +36,10 @@ REMOTE_NEEDS := $(WEBRTC_STAMP)
 REMOTE_LINK  := -Fvendor -framework WebRTC
 REMOTE_PARTS := Contents/Resources/=resources/remote.html Contents/Frameworks/=$(BUILD)/WebRTC.framework
 endif
-SIMRUND_OBJ := $(call mac_objs,$(SIMRUND_SRC))
-$(OBJ)/mac/src/host/simrund/%.o: CPPFLAGS += -Isrc/host/simrund -Fvendor
+# running/ (what runs on this Mac: running.h) is shared with simrun
+RUNNING_OBJ := $(call mac_objs,src/host/running/running.m)
+SIMRUND_OBJ := $(call mac_objs,$(SIMRUND_SRC)) $(RUNNING_OBJ)
+$(OBJ)/mac/src/host/simrund/%.o: CPPFLAGS += -Isrc/host/simrund -Isrc/host -Fvendor
 $(filter $(OBJ)/mac/src/host/simrund/remote/%,$(SIMRUND_OBJ)): | $(REMOTE_NEEDS)
 $(BIN)/simrund: $(SIMRUND_OBJ) $(REMOTE_STAMP) $(REMOTE_NEEDS) | $(BIN)
 	$(MAC_LINK) $(SIMRUND_OBJ) $(REMOTE_LINK) -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
@@ -93,8 +95,9 @@ $(BIN)/simbox: $(SIMBOX_OBJ) | $(BIN)
 	$(MAC_LINK) $^ -o $@
 
 # simrun: the command line, a client of the server's socket (include/simrund_proto.h)
-SIMRUN_OBJ := $(call mac_objs,$(wildcard src/host/simrun/*.m))
+SIMRUN_OBJ := $(call mac_objs,$(wildcard src/host/simrun/*.m)) $(RUNNING_OBJ)
 $(OBJ)/mac/src/host/simrun/%.o: CFLAGS += -Wall
+$(OBJ)/mac/src/host/simrun/%.o: CPPFLAGS += -Isrc/host
 $(BIN)/simrun: $(SIMRUN_OBJ) | $(BIN)
 	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework ImageIO -o $@
 

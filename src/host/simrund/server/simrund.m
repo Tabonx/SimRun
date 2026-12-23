@@ -53,7 +53,7 @@ void SRLog(NSString *fmt, ...) {
 - (instancetype)init {
   if ((self = [super init])) {
     _sock = _fd0 = _fd1 = _fd2 = _captureFD = -1;
-    _lastUsed = [NSDate date];
+    _started = _lastUsed = [NSDate date];
   }
   return self;
 }

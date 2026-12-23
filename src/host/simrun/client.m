@@ -87,6 +87,11 @@ NSDictionary *AppJSON(NSDictionary *i) {
   a[@"bundleID"] = i[@"bundleID"];
   a[@"device"] = i[@"device"];
   a[@"log"] = i[@"log"];
+  a[@"owner"] = i[@"owner"];
+  a[@"folder"] = i[@"cwd"];
+  a[@"runningSeconds"] = i[@"started"] ? @(lround(-[i[@"started"] timeIntervalSinceNow])) : nil;
+  a[@"unusedSeconds"] = i[@"lastUsed"] ? @(lround(-[i[@"lastUsed"] timeIntervalSinceNow])) : nil;
+  a[@"memory"] = i[@"memory"];
   a[@"launchMs"] = i[@"seconds"] ? @(lround([i[@"seconds"] doubleValue] * 1000)) : nil;
   return a;
 }

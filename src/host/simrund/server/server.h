@@ -30,6 +30,7 @@
 #include "sim2host/motionhost.h"
 #include "sim2host/camerahost.h"
 #include "keychain/keychainwindow.h"
+#include "hub/hub.h"
 #include "clitool.h"
 #include "remote/remote.h"
 #include "inspector/layerwindow.h"
@@ -77,6 +78,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 - (void)didExit:(int)status;                       // frees the session
 @property (readonly) NSNumber *exitStatus;
 @property SRCrash *crash;                          // set when it has exited, if it crashed
+@property (readonly) NSDate *started;
 @property NSDate *lastUsed;                         // when a client last asked for it (launched, if none has)
 @property NSString *endedBecause;                  // why SimRun ended it, if nobody asked for that
 @end
@@ -135,6 +137,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 
 @interface SRServer (Menus)
 - (void)buildMenus;
+- (void)showHub:(id)sender;
 @end
 
 @interface SRServer (Simns)

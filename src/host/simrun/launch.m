@@ -1,5 +1,6 @@
 // launch.m — `simrun run`, `relaunch` and `logs`.
 #import "client.h"
+#import "running/running.h"
 #include <sys/wait.h>
 
 extern char **environ;
@@ -88,6 +89,7 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   [o removeObjectsForKeys:@[ @"sandbox", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
+  req[@"owner"] = SROwnerOf(getppid());
 
   if (o[@"waitFor"]) {
     req[@"waitFor"] = Target(o[@"waitFor"]);

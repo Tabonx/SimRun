@@ -4,7 +4,7 @@
 // Every message is a uint32 length (host byte order) followed by a binary property list (a dictionary). A client sends
 // one request per connection; `action` says what it is:
 //   run         { argv: [string], env: [string], cwd: string, profile?, runtime?, device?, insert?, headless?: bool,
-//                 pick?: [string] }
+//                 pick?: [string], owner?: string }
 //               argv[0] is an .app bundle or a sim executable (absolute, or relative to cwd); the rest are the app's
 //               arguments. env is the client's environment, which the app inherits: the server adds the simulator
 //               environment itself (runtime, device, data container, injected libraries). profile: the app's data
@@ -27,12 +27,17 @@
 //               running, then repeats the request it came from.
 //   logs        { instance: string, profile? } -> the app as `list` describes it; exit as in an error reply if it isn't
 //               running any more (SimRun remembers the last 20)
-//   list        -> { instances: [ { pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log? } ] }
+//   list        -> { instances: [ { pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log?,
+//               cwd?, owner, started, lastUsed } ] }   cwd and owner: the client's folder and the program behind it (run's owner)
 //               log: the file the app's output goes to, unless that is a client's terminal
 //   quit        { instance: string, profile? } -> { ok: true }
 //   screenshot  { instance: string, profile? } -> { png: data, scale: number } (the app's screen, at its pixel size)
 //               instance: a pid, or an app (name, bundle ID or executable name), among the instances in `profile`
 //               when given; an app running in several profiles needs one.
+//   preview     { instance: string (a pid), height?: number } -> { jpeg?: data }   a small screenshot, `height` pixels high,
+//               that doesn't count as using the app (none before its first frame)
+//   front       { instance: string, profile? } -> { ok: true }   its window comes to the front; a headless app gets one
+//   hub         -> { ok: true }   opens the hub window (docs/hub.md)
 //   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number }
 //               run JavaScript in the app (the script module, scripting.md), waiting for the app first if it is still
 //               launching. replies: { log: string } for each console line, { warning: string } for a probable mistake in

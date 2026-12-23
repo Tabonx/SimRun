@@ -9,6 +9,7 @@ Start here:
 - [checks.md](checks.md) — `make check`: the regression checks, and how to add one
 - [reference.md](reference.md) — scripts, environment variables, keyboard shortcuts and known gaps
 - [cli.md](cli.md) — `simrun` for coding agents: detached launches, exit statuses, `--json`, the MCP server
+- [hub.md](hub.md) — the window with everything that runs on this Mac: every SimRun's apps and the booted simulators
 
 Write-ups of each part:
 
