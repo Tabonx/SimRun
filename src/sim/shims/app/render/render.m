@@ -34,7 +34,11 @@ static void LOGF(NSString *fmt, ...) {
   fprintf(stderr, "[render] %s\n", s.UTF8String);
 }
 
-static void host_layers(NSArray<NSNumber *> *ids) {
+static NSArray<NSNumber *> *gScene = @[];
+static uint32_t gOverlay;
+
+static void host_layers(void) {
+  NSArray<NSNumber *> *ids = gOverlay ? [gScene arrayByAddingObject:@(gOverlay)] : gScene;
   if ([ids isEqual:gHosted]) {
     return;
   }
@@ -74,8 +78,14 @@ static void layers_cb(const uint32_t *ids, const double *levels, size_t n, void 
     [a addObject:@(ids[i])];
   }
   dispatch_async(dispatch_get_main_queue(), ^{
-    host_layers(a);
+    gScene = a;
+    host_layers();
   });
+}
+
+void SRRenderSetOverlay(uint32_t contextID) {
+  gOverlay = contextID;
+  host_layers();
 }
 
 void SRRenderStart(void) {
@@ -93,7 +103,8 @@ void SRRenderStart(void) {
   dispatch_async(dispatch_get_main_queue(), ^{
     uint32_t cid = SRScenesGetMainContextID();
     if (cid) {
-      host_layers(@[@(cid)]);
+      gScene = @[ @(cid) ];
+      host_layers();
     }
   });
 }

@@ -18,6 +18,7 @@ static const SRModule kModules[SRModuleCount] = {
   [SRModuleWatch]      = { APP, NULL, SRWatchStart },
   [SRModuleRender]     = { APP, NULL, SRRenderStart },
   [SRModuleScenes]     = { APP, NULL, SRScenesStart },
+  [SRModuleStatusBar]  = { APP, "STATUSBAR_DISABLE", SRStatusBarStart },
   [SRModuleHID]        = { APP, NULL, SRHIDStart },
   [SRModuleTextInput]  = { APP, NULL, SRTextInputStart },
   [SRModulePasteboard] = { APP, "PBOARD_DISABLE", SRPasteboardStart },

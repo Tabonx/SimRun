@@ -15,3 +15,8 @@ void SRScenesUpdate(CGFloat width, CGFloat height, BOOL foreground, long orienta
 typedef void (*SRScenesLayersCallback)(const uint32_t *contextIDs, const double *levels, size_t count, void *ctx);
 void SRScenesSetLayersCallback(SRScenesLayersCallback cb, void *ctx);
 uint32_t SRScenesGetMainContextID(void);
+// Called on the main queue with the scene's client settings (UIApplicationSceneClientSettings), now and whenever they
+// change: what SpringBoard learns about the app's status bar, home indicator and orientation. One handler.
+void SRScenesSetClientSettingsHandler(void (^handler)(id clientSettings));
+// render/: shows this CAContext above the scene's layers.
+void SRRenderSetOverlay(uint32_t contextID);

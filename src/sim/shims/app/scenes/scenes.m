@@ -107,9 +107,19 @@ __attribute__((visibility("default"))) uint32_t SRScenesGetMainContextID(void) {
   return gMainContextID;
 }
 
+static void (^gClientSettingsHandler)(id);
+void SRScenesSetClientSettingsHandler(void (^handler)(id)) {
+  gClientSettingsHandler = [handler copy];
+}
+
 static void SRReportLayers(void) {
   id scene = [gScenesClient sceneWithIdentity:gIdentity];
   id cs = [scene clientSettings];
+  if (cs && gClientSettingsHandler) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      gClientSettingsHandler(cs);
+    });
+  }
   id layers = [cs respondsToSelector:@selector(layers)] ? ((id (*)(id, SEL))objc_msgSend)(cs, @selector(layers)) : nil; // NSOrderedSet<FBSSceneLayer *>
   uint32_t ids[16];
   double lv[16];
