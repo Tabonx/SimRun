@@ -67,7 +67,7 @@ and `logs -f` go on until they are ended, so they don't.
 | `screenshot` | `path` |
 | `pick` | `chosen`: paths, `cancelled`; without paths `picker`: what the open one takes, or null |
 | `inspect` | `layers` |
-| `state save`, `restore`, `delete` | `id` (the bundle ID), `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
+| `state save`, `restore`, `import`, `delete` | `id` (the bundle ID), `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
 | `state list` | `states`: the same |
 | `profiles` | `apps`: `id`, `profiles` |
 | `runtimes` | `runtimes`: `name`, `platform`, `version`, `build`, `root`, `current` |

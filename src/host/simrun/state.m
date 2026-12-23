@@ -19,8 +19,8 @@ NSDictionary *StateRequest(NSString *what, NSString *app, NSString *name, NSStri
 
 int State(NSArray<NSString *> *args) {
   NSString *what = args.firstObject;
-  BOOL list = [what isEqualToString:@"list"], restore = [what isEqualToString:@"restore"];
-  if (!list && !restore && ![@[ @"save", @"delete" ] containsObject:what ?: @""]) {
+  BOOL list = [what isEqualToString:@"list"], restore = [what isEqualToString:@"restore"], import = [what isEqualToString:@"import"];
+  if (!list && !restore && !import && ![@[ @"save", @"delete" ] containsObject:what ?: @""]) {
     gJSON = [args containsObject:@"--json"];
     return Usage();
   }
@@ -33,11 +33,13 @@ int State(NSArray<NSString *> *args) {
   if (restore) {
     names[@"--relaunch"] = @"relaunch";
   }
-  if (!Parse([args subarrayWithRange:NSMakeRange(1, args.count - 1)], names, @[ @"--relaunch" ], list ? 0 : 2, list ? 1 : 2, o, rest)) {
+  if (!Parse([args subarrayWithRange:NSMakeRange(1, args.count - 1)], names, @[ @"--relaunch" ], list ? 0 : import ? 3 : 2, list ? 1 : import ? 3 : 2, o, rest)) {
     return kUsage;
   }
   NSString *app = rest.firstObject, *name = list ? nil : rest[1];
-  NSDictionary *reply = Request(StateRequest(what, app, name, o[@"profile"]), YES);
+  NSMutableDictionary *req = [StateRequest(what, app, name, o[@"profile"]) mutableCopy];
+  req[@"simulator"] = import ? rest[2] : nil;
+  NSDictionary *reply = Request(req, YES);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }
@@ -61,6 +63,10 @@ int State(NSArray<NSString *> *args) {
   }
   if (gJSON) {
     PrintJSON(StateJSON(reply));
+    return kOK;
+  }
+  if (import) {
+    Print([NSString stringWithFormat:@"saved %@'s data in the simulator as %@", reply[@"id"], reply[@"name"]]);
     return kOK;
   }
   NSDictionary *done = @{ @"save": @"saved %@'s data (profile %@) as %@", @"restore": @"%@'s data (profile %@) is as in %@ again",

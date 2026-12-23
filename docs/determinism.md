@@ -146,6 +146,7 @@ app.network.requests("**/v1/**");     // { method, url, status | error, from, ms
 ```bash
 simrun state save MyApp signed-in           # also while it runs
 simrun state restore MyApp signed-in --relaunch
+simrun state import com.example.MyApp seeded booted   # the data it has in a simulator: a UDID, or booted
 simrun state list MyApp
 simrun state delete MyApp signed-in
 ```
@@ -158,6 +159,7 @@ launch sees exactly that. It can be restored into another profile (`-p`).
 - A running app is stopped for the moment of saving, and quit before restoring.
 - cfprefsd keeps preferences in memory and would write them back over the restored files, so it is stopped. It starts
   again when an app needs it.
+- An imported state has no keychain items: the simulator's keychain is encrypted. Restoring it removes those the app has.
 - Keychain items belong to an app, not to a profile. Restoring replaces them for all of the app's profiles.
 
 ## Why not a checkpoint of the process

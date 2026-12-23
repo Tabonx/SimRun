@@ -8,6 +8,7 @@
 #import "server.h"
 #include <sys/clonefile.h>
 #include "keychain.h"
+#import "running/running.h"
 
 static NSString *const kGroups = @"Containers/Shared/AppGroup", *const kMetadata = @".com.apple.mobile_container_manager.metadata.plist";
 
@@ -32,6 +33,13 @@ static BOOL Clone(NSString *from, NSString *to) {
   Discard(to);
   [NSFileManager.defaultManager createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
   return clonefile(from.fileSystemRepresentation, to.fileSystemRepresentation, CLONE_NOFOLLOW) == 0 || errno == ENOENT;
+}
+
+// An empty directory for a state to be put together in.
+static NSString *NewState(void) {
+  NSString *new = [StatesOf(@".new") stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+  [NSFileManager.defaultManager createDirectoryAtPath:new withIntermediateDirectories:YES attributes:nil error:nil];
+  return new;
 }
 
 // The app group containers `ident` made in a directory of them: group identifier -> its directory's name.
@@ -76,6 +84,31 @@ static NSString *Save(NSString *ident, NSString *profile, NSString *to) {
     if (![d writeToFile:file atomically:NO] || chmod(file.fileSystemRepresentation, 0600)) {
       return @"Can't save the app's keychain items";
     }
+  }
+  return nil;
+}
+
+// The same from a simulator, whose keychain can't be read.
+static NSString *Import(NSString *ident, NSString *simulator, NSString *to) {
+  NSDictionary<NSString *, NSString *> *groups = nil;
+  NSError *e = nil;
+  NSString *data = SRSimulatorContainer(simulator, ident, &groups, &e), *container = [to stringByAppendingPathComponent:@"Container"];
+  if (!data) {
+    return [NSString stringWithFormat:@"Can't find %@ in simulator %@: %@", ident, simulator, e.localizedDescription];
+  }
+  if (!Clone(data, container)) {
+    return [NSString stringWithFormat:@"Can't clone the app's container: %s", strerror(errno)];
+  }
+  [NSFileManager.defaultManager removeItemAtPath:[container stringByAppendingPathComponent:kMetadata] error:nil];
+  for (NSString *path in groups.allValues) {
+    NSString *copy = [[[to stringByAppendingPathComponent:SRPlatformIOS] stringByAppendingPathComponent:@"Groups"] stringByAppendingPathComponent:path.lastPathComponent];
+    NSString *file = [copy stringByAppendingPathComponent:kMetadata];
+    if (!Clone(path, copy)) {
+      return [NSString stringWithFormat:@"Can't clone an app group's container: %s", strerror(errno)];
+    }
+    NSMutableDictionary *metadata = [NSMutableDictionary dictionaryWithContentsOfFile:file];
+    metadata[@"MCMMetadataCreator"] = ident;   // there it is installd
+    [metadata writeToFile:file atomically:NO];
   }
   return nil;
 }
@@ -180,6 +213,9 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSMutableArray *states = [NSMutableArray array];
   for (NSString *ident in only ? @[ only ] : [[fm contentsOfDirectoryAtPath:StatesOf(@"") error:nil] sortedArrayUsingSelector:@selector(compare:)]) {
+    if ([ident hasPrefix:@"."]) {   // .new, .trash
+      continue;
+    }
     for (NSString *name in [[fm contentsOfDirectoryAtPath:StatesOf(ident) error:nil] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
       NSDictionary *state = [self describeState:name of:ident];
       if (state) {
@@ -203,18 +239,25 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
     }
   }
   [self stopSimDaemonsNamed:@"cfprefsd"];
-  NSString *new = [StatesOf(ident) stringByAppendingPathComponent:@".new"], *path = [StatesOf(ident) stringByAppendingPathComponent:name];
-  Discard(new);
-  NSString *problem = Save(ident, profile, new);
+  NSString *new = NewState(), *problem = Save(ident, profile, new);
   for (SRRequest *r in running) {
     if (r.session.pid > 0) {
       kill(r.session.pid, SIGCONT);
     }
   }
+  return [self keep:new problem:problem as:name of:ident profile:profile];
+}
+
+- (NSDictionary *)keep:(NSString *)new problem:(NSString *)problem as:(NSString *)name of:(NSString *)ident profile:(NSString *)profile {
   if (!problem) {
+    NSString *path = [StatesOf(ident) stringByAppendingPathComponent:name];
     [@{ @"savedAt": NSDate.date, @"profile": profile ?: @"default" } writeToFile:[new stringByAppendingPathComponent:@"Info.plist"] atomically:NO];
+    [NSFileManager.defaultManager createDirectoryAtPath:StatesOf(ident) withIntermediateDirectories:YES attributes:nil error:nil];
     Discard(path);
     problem = rename(new.fileSystemRepresentation, path.fileSystemRepresentation) ? @(strerror(errno)) : nil;
+  }
+  if (problem) {
+    Discard(new);
   }
   return problem ? SRError(@"failed", @"%@", problem) : [self describeState:name of:ident];
 }
@@ -231,7 +274,11 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
     [client finish:SRError(@"usage", @"%@", problem)];
     return;
   }
+  NSString *simulator = [what isEqual:@"import"] ? SRString(d, @"simulator") : nil;
   NSString *ident = [self identifierFor:d profile:&profile error:&err];
+  if (!ident && simulator && ![SRString(d, @"app") containsString:@"/"] && ![SRString(d, @"app") hasPrefix:@"."]) {
+    ident = SRString(d, @"app");   // a bundle ID the simulator knows
+  }
   if (!ident) {
     [client finish:err];
     return;
@@ -242,6 +289,15 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
   }
   if (!name || [SREnvironment problemWithProfileName:name]) {   // as with a profile, it names a directory
     [client finish:SRError(@"usage", @"Invalid name for a state: use up to 64 letters, digits, spaces, '.', '_' and '-', not starting with '.' or a space")];
+    return;
+  }
+  if (simulator) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSString *new = NewState(), *problem = Import(ident, simulator, new);
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [client finish:[self keep:new problem:problem as:name of:ident profile:nil]];
+      });
+    });
     return;
   }
   if ([what isEqual:@"save"]) {

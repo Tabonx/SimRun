@@ -235,20 +235,48 @@ NSArray<NSDictionary *> *SRBootedSimulators(void) {
   return simulators;
 }
 
-static NSError *Simctl(NSDictionary *simulator, NSArray<NSString *> *args) {
+// What simctl prints, a few lines at most; nil if it fails.
+static NSString *RunSimctl(NSArray<NSString *> *args, NSError **error) {
   NSTask *t = [NSTask new];
   t.executableURL = [NSURL fileURLWithPath:@"/usr/bin/xcrun"];
-  t.arguments = [@[ @"simctl", @"--set", simulator[@"set"] ] arrayByAddingObjectsFromArray:args];
-  NSPipe *errors = [NSPipe pipe];
-  t.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+  t.arguments = [@[ @"simctl" ] arrayByAddingObjectsFromArray:args];
+  NSPipe *output = [NSPipe pipe], *errors = [NSPipe pipe];
+  t.standardOutput = output;
   t.standardError = errors;
-  NSError *e = nil;
-  if (![t launchAndReturnError:&e]) {
-    return e;
+  if (![t launchAndReturnError:error]) {
+    return nil;
   }
-  NSString *text = [[NSString alloc] initWithData:[errors.fileHandleForReading readDataToEndOfFile] encoding:NSUTF8StringEncoding];
+  NSString *problem = [[NSString alloc] initWithData:[errors.fileHandleForReading readDataToEndOfFile] encoding:NSUTF8StringEncoding];
+  NSString *text = [[NSString alloc] initWithData:[output.fileHandleForReading readDataToEndOfFile] encoding:NSUTF8StringEncoding];
   [t waitUntilExit];
-  return t.terminationStatus ? [NSError errorWithDomain:@"simctl" code:t.terminationStatus userInfo:@{ NSLocalizedDescriptionKey: text ?: @"" }] : nil;
+  if (!t.terminationStatus) {
+    return text ?: @"";
+  }
+  if (error) {
+    *error = [NSError errorWithDomain:@"simctl" code:t.terminationStatus userInfo:@{ NSLocalizedDescriptionKey: problem ?: @"" }];
+  }
+  return nil;
+}
+static NSError *Simctl(NSDictionary *simulator, NSArray<NSString *> *args) {
+  NSError *e = nil;
+  RunSimctl([@[ @"--set", simulator[@"set"] ] arrayByAddingObjectsFromArray:args], &e);
+  return e;
+}
+NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionary<NSString *, NSString *> **groups, NSError **error) {
+  NSString *data = RunSimctl(@[ @"get_app_container", simulator, ident, @"data" ], error);
+  NSString *lines = data ? RunSimctl(@[ @"get_app_container", simulator, ident, @"groups" ], error) : nil;
+  if (!lines) {
+    return nil;
+  }
+  NSMutableDictionary *found = [NSMutableDictionary dictionary];
+  for (NSString *line in [lines componentsSeparatedByString:@"\n"]) {
+    NSArray *parts = [line componentsSeparatedByString:@"\t"];
+    if (parts.count == 2) {
+      found[parts[0]] = parts[1];
+    }
+  }
+  *groups = found;
+  return [data stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
 }
 NSError *SRShutDownSimulator(NSDictionary *simulator) {
   return Simctl(simulator, @[ @"shutdown", simulator[@"udid"] ]);

@@ -17,6 +17,8 @@ NSDictionary *SRAskServer(NSString *socket, NSDictionary *request);
 NSArray<NSDictionary *> *SRBootedSimulators(void);
 NSError *SRShutDownSimulator(NSDictionary *simulator);
 NSData *SRSimulatorScreenshot(NSDictionary *simulator);   // JPEG
+// The data container of app `ident` in a booted simulator (its UDID or name, or "booted"), and its app groups' by group.
+NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionary<NSString *, NSString *> **groups, NSError **error);
 
 // The program behind process `pid`: its closest ancestor (or itself) that isn't a shell or the like, e.g. "claude".
 NSString *SROwnerOf(pid_t pid);

@@ -244,7 +244,9 @@ class State(RepeatTest):
 
     def test_failures(self):
         for status, code, *args in [(1, "no_such_state", "restore", APP, "nowhere"), (4, "no_such_app", "save", "dev.cyan.nothing", "x"),
-                                    (2, "usage", "save", APP, "../x"), (2, "usage", "rename", APP, "x")]:
+                                    (2, "usage", "save", APP, "../x"), (2, "usage", "rename", APP, "x"),
+                                    (2, "usage", "import", APP, "x"), (1, "failed", "import", APP, "x", "no-such-simulator"),
+                                    (4, "no_such_app", "import", "../dev.cyan.nothing", "x", "booted")]:
             got, reply = simrun_json("state", *args)
             self.assertEqual((got, reply["error"]["code"]), (status, code), reply)
 

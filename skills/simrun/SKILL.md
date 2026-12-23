@@ -79,6 +79,7 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
   `app.route("**/v1/**", route => route.abort())`. `--network offline` or `slow` sets the conditions.
 - **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It
   replaces the profile's data.
+- **`simrun state import com.example.MyApp start booted`** takes over the data the app has in a simulator (or its UDID).
 - Something still differs? A web view keeps real time.
 
 ## Snapshots
