@@ -87,8 +87,13 @@ static double Number(id v, double fallback) {
   d->_modelIdentifier = [profile[@"modelIdentifier"] isKindOfClass:NSString.class] ? profile[@"modelIdentifier"] : nil;
   d->_productClass = [profile[@"productClass"] isKindOfClass:NSString.class] ? profile[@"productClass"] : nil;
   d->_minRuntimeVersion = [profile[@"minRuntimeVersion"] isKindOfClass:NSString.class] ? profile[@"minRuntimeVersion"] : @"0";
-  d->_screenWidth = (NSUInteger)Number(screen[@"main-screen-width"], 0);
-  d->_screenHeight = (NSUInteger)Number(screen[@"main-screen-height"], 0);
+  // A mini draws a larger picture than its display has pixels, and is laid out for that.
+  NSDictionary *display = [caps[@"displays"] isKindOfClass:NSArray.class] ? [caps[@"displays"] firstObject] : nil;
+  display = [display isKindOfClass:NSDictionary.class] ? display : nil;
+  d->_nativeWidth = (NSUInteger)Number(screen[@"main-screen-width"], 0);
+  d->_nativeHeight = (NSUInteger)Number(screen[@"main-screen-height"], 0);
+  d->_screenWidth = (NSUInteger)Number(display[@"canvasWidth"], d->_nativeWidth);
+  d->_screenHeight = (NSUInteger)Number(display[@"canvasHeight"], d->_nativeHeight);
   d->_screenScale = Number(screen[@"main-screen-scale"], 0);
   d->_screenPitch = Number(screen[@"main-screen-pitch"], 0);
   d->_cornerRadius = Number(caps[@"DeviceCornerRadius"], 0);
@@ -116,6 +121,8 @@ static double Number(id v, double fallback) {
   }
   v[@"SIMULATOR_MAINSCREEN_WIDTH"] = [NSString stringWithFormat:@"%lu", (unsigned long)_screenWidth];
   v[@"SIMULATOR_MAINSCREEN_HEIGHT"] = [NSString stringWithFormat:@"%lu", (unsigned long)_screenHeight];
+  v[@"SIMRUN_NATIVE_WIDTH"] = [NSString stringWithFormat:@"%lu", (unsigned long)_nativeWidth];
+  v[@"SIMRUN_NATIVE_HEIGHT"] = [NSString stringWithFormat:@"%lu", (unsigned long)_nativeHeight];
   v[@"SIMULATOR_MAINSCREEN_SCALE"] = [NSString stringWithFormat:@"%f", _screenScale];
   v[@"SIMULATOR_MAINSCREEN_PITCH"] = [NSString stringWithFormat:@"%f", _screenPitch > 0 ? _screenPitch : 460];
   return v;

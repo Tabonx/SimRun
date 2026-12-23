@@ -173,6 +173,13 @@ class Exits(unittest.TestCase):
         status, reply = simrun_json("logs", "FailTest", "-n", "5")
         self.assertEqual((status, len(reply["lines"]), reply["exit"]["signal"]), (0, 5, "SIGABRT"))
 
+    def test_mini_draws_more_than_its_display_has(self):
+        launch("-d", "iPhone 13 mini", SUI)
+        screen = simrun("eval", "SUI", "const s = app.screen(); await app.getByRole('button', { name: 'Increment' }).tap(); "
+                                       "return [s.width, s.height, await app.getByText('Count: 1').first().isVisible()].join()")
+        self.assertEqual(screen.stdout.strip(), "375,812,true", screen.stderr)
+        simrun("quit", "SUI")
+
     def test_statuses(self):
         launch(SUI)
         self.assertEqual(simrun_json("eval", "NoSuchApp", "1")[0], 4)

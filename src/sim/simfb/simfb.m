@@ -490,7 +490,8 @@ static SFBDisp *main_display(void) {
     d->flags = 1 /* power on */;
     d->dot_pitch = envu("SIMULATOR_MAINSCREEN_PITCH", 460);
     uint32_t w = envu("SIMULATOR_MAINSCREEN_WIDTH", 1206), h = envu("SIMULATOR_MAINSCREEN_HEIGHT", 2622);
-    d->device = d->canvas = (SimSize){ w, h };
+    d->canvas = (SimSize){ w, h };
+    d->device = (SimSize){ envu("SIMRUN_NATIVE_WIDTH", w), envu("SIMRUN_NATIVE_HEIGHT", h) };
     d->mode = (SimDisplayMode){ .mode_id = 0, .size = { w, h }, .scale = envu("SIMULATOR_MAINSCREEN_SCALE", 3),
       .pixel_format = 'BGRA', .colorspace = 1, .refresh_centihz = envu("SIMFB_REFRESH_CENTIHZ", 6000), .preferred = 1, .current = 1 };
     gMain = d;

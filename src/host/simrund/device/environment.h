@@ -23,7 +23,8 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 @property (readonly) NSString *identifier, *name, *family;   // "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", "iPhone 17 Pro", "iPhone" (or "iPad", "Apple Watch")
 @property (readonly) NSString *bundlePath, *capabilitiesPath;
 @property (readonly) NSString *modelIdentifier, *productClass, *minRuntimeVersion;   // "iPhone18,1", "V53", "26.0"
-@property (readonly) NSUInteger screenWidth, screenHeight;   // main screen, pixels (portrait)
+// The main screen in pixels (portrait): what apps draw, and what the display has.
+@property (readonly) NSUInteger screenWidth, screenHeight, nativeWidth, nativeHeight;
 @property (readonly) double screenScale, screenPitch, cornerRadius;
 + (instancetype)deviceTypeAtPath:(NSString *)bundlePath;   // nil if it isn't a device type SimRun can use
 // SIMULATOR_CAPABILITIES, SIMULATOR_MODEL_IDENTIFIER, SIMULATOR_PRODUCT_CLASS, SIMULATOR_MAINSCREEN_* and the device
