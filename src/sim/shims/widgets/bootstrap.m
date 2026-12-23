@@ -1,5 +1,6 @@
 // bootstrap — where a widget extension would wait for chronod, ours waits for the app that spawned it (widgets.swift).
 #import <Foundation/Foundation.h>
+#include <objc/runtime.h>
 #include <xpc/xpc.h>
 #include "common.h"
 
@@ -31,6 +32,32 @@ void SRWidgetsRegisterDecoders(void) {
     } else if (modifier) {
       RegisterModifier(type, modifier);
     }
+  }
+}
+
+// The action of an App Intent that configures a widget, which the daemon of Shortcuts looks up in what it has indexed of
+// the installed apps: it is in the extension's metadata. With no values for its parameters, for their defaults.
+@interface NSObject (SRIntents)
+- (id)initWithType:(NSInteger)type bundleIdentifier:(NSString *)identifier url:(NSURL *)url;
+- (id)initWithMetadataFileURL:(NSURL *)file bundleURL:(NSURL *)bundle effectiveBundleIdentifier:(id)identifier error:(NSError **)error;
+- (id)initWithMetadata:(id)metadata bundleIdentifier:(NSString *)identifier parameters:(NSArray *)parameters;
+- (NSDictionary<NSString *, id> *)actions;
+@end
+
+static id my_linkAction(id self, SEL _cmd, NSString *app, NSString *intent, NSDictionary *parameters, NSError **error) {
+  NSBundle *bundle = NSBundle.mainBundle;
+  NSURL *file = [bundle.bundleURL URLByAppendingPathComponent:@"Metadata.appintents/extract.actionsdata"];
+  id identifier = [[NSClassFromString(@"LNEffectiveBundleIdentifier") alloc] initWithType:0 bundleIdentifier:bundle.bundleIdentifier url:bundle.bundleURL];
+  id metadata = [[NSClassFromString(@"LNBundleMetadata") alloc] initWithMetadataFileURL:file bundleURL:bundle.bundleURL effectiveBundleIdentifier:identifier error:error];
+  id action = [metadata actions][intent];
+  return action ? [[NSClassFromString(@"LNAction") alloc] initWithMetadata:action bundleIdentifier:bundle.bundleIdentifier parameters:@[]] : nil;
+}
+
+static void HookShortcuts(void) {
+  SEL lookup = NSSelectorFromString(@"linkActionWithAppBundleIdentifier:appIntentIdentifier:serializedParameterStates:error:");
+  Method m = class_getInstanceMethod(NSClassFromString(@"VCVoiceShortcutClient"), lookup);
+  if (m) {
+    method_setImplementation(m, (IMP)my_linkAction);
   }
 }
 
@@ -69,6 +96,7 @@ static void my_Bootstrap(id server) {
     Bootstrap(server);
     return;
   }
+  HookShortcuts();
   static xpc_connection_t listener;   // kept: it ends when it is released
   listener = xpc_connection_create(NULL, dispatch_get_main_queue());
   xpc_connection_set_event_handler(listener, ^(xpc_object_t peer) {

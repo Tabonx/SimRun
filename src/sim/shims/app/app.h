@@ -34,6 +34,7 @@ SR_HIDDEN BOOL SRModuleOn(SRModuleID module);
 SR_HIDDEN void SRLocaleStart(void);
 SR_HIDDEN void SRContainerStart(void);
 SR_HIDDEN void SRWatchStart(void);
+SR_HIDDEN BOOL SRInstallApplicationRecord(void);   // record.m: NO on an iOS without such records
 SR_HIDDEN void SRRenderStart(void);
 SR_HIDDEN void SRSystemStart(void);
 SR_HIDDEN void SRScenesStart(void);

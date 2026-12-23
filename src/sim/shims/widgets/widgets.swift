@@ -27,7 +27,7 @@ struct Failure: LocalizedError {
 struct Request: Decodable {
   struct Family: Decodable {
     let name: String
-    let width, height, radius: Double
+    let width, height, radius, margin: Double
   }
   var kind: String?
   var families: [Family]?      // to draw; none: only say what there is
@@ -91,11 +91,11 @@ let kFamilies = [1: "small", 2: "medium", 3: "large", 4: "extraLarge", 10: "circ
       return nil
     }
     let prefix = "appintent:"
-    if type.hasPrefix(prefix) {
-      return INAppIntent(appBundleIdentifier: Bundle.main.bundleIdentifier!, appIntentIdentifier: String(type.dropFirst(prefix.count)),
-                         serializedParameters: [:])
+    guard type.hasPrefix(prefix) else {
+      return (NSClassFromString(type) as? INIntent.Type)?.init()
     }
-    return (NSClassFromString(type) as? INIntent.Type)?.init()
+    return INAppIntent(appBundleIdentifier: Bundle.main.bundleIdentifier!, appIntentIdentifier: String(type.dropFirst(prefix.count)),
+                       serializedParameters: [:])
   }
 
   func timeline(of d: CHSWidgetDescriptor, _ family: Request.Family, _ request: Request) async throws -> Widget.Timeline {
@@ -105,7 +105,10 @@ let kFamilies = [1: "small", 2: "medium", 3: "large", 4: "extraLarge", 10: "circ
     values.displayScale = request.scale ?? 3
     values.locale = .current
     values._widgetFamily = InternalWidgetFamily(id)
-    values._widgetMetrics = CHSWidgetMetrics(size: CGSize(width: family.width, height: family.height), cornerRadius: family.radius)
+    let margins = UIEdgeInsets(top: family.margin, left: family.margin, bottom: family.margin, right: family.margin)
+    values._widgetMetrics = CHSWidgetMetrics(size: CGSize(width: family.width, height: family.height), cornerRadius: family.radius,
+                                             scaleFactor: 1, fontStyle: 0, safeAreaInsets: .zero, layoutInsets: .zero,
+                                             contentMargins: margins, supportsDynamicText: true)
     values._showsWidgetBackground = true
 
     let archive = FileManager.default.temporaryDirectory.appendingPathComponent("timeline.simrun")

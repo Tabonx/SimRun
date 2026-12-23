@@ -1,16 +1,21 @@
 // ChronoServices.h — what widgets.dylib uses of ChronoServices.framework, which has no headers.
 #pragma once
 #import <Foundation/Foundation.h>
-#import <CoreGraphics/CoreGraphics.h>
 #import <Intents/Intents.h>
+#import <UIKit/UIKit.h>
 
 typedef enum CHSWidgetFamily : NSInteger { CHSWidgetFamilySmall = 1 } CHSWidgetFamily;
 
 NS_ASSUME_NONNULL_BEGIN
 @interface CHSWidgetMetrics : NSObject
-- (instancetype)initWithSize:(CGSize)size cornerRadius:(CGFloat)radius;
-@property (readonly) CGSize size;
-@property (readonly) CGFloat cornerRadius;
+- (instancetype)initWithSize:(CGSize)size
+                cornerRadius:(CGFloat)radius
+                 scaleFactor:(CGFloat)scale
+                   fontStyle:(NSInteger)style
+              safeAreaInsets:(UIEdgeInsets)safeArea
+                layoutInsets:(UIEdgeInsets)layout
+              contentMargins:(UIEdgeInsets)margins
+         supportsDynamicText:(BOOL)dynamic;
 @end
 
 @interface CHSWidget : NSObject

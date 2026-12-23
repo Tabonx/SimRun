@@ -17,6 +17,7 @@ BOOL SRExtensionProgram(int argc, char *argv[]) {
   if (!entry || size < sizeof(int32_t)) {
     return NO;
   }
+  SRInstallApplicationRecord();   // for AppIntents
   ((int (*)(int, char *[]))(entry + *(int32_t *)entry))(argc, argv);
   return YES;
 }
@@ -43,7 +44,7 @@ static NSArray<NSString *> *SRExtensionEnvironment(NSBundle *extension) {
             [@"XPC_SERVICE_NAME=" stringByAppendingString:extension.bundleIdentifier] ];
 }
 
-// name: { width, height, radius } in points on a screen this wide (Human Interface Guidelines, Widgets)
+// each family's size, corners and content margins in points on a screen this wide (Human Interface Guidelines, Widgets)
 static NSArray<NSDictionary *> *SRWidgetFamilies(CGFloat width) {
   static const struct {
     CGFloat screen, small, medium, large;
@@ -54,12 +55,12 @@ static NSArray<NSDictionary *> *SRWidgetFamilies(CGFloat width) {
   }
   CGFloat small = kSizes[i].small, medium = kSizes[i].medium, large = kSizes[i].large;
   return @[
-    @{ @"name": @"small", @"width": @(small), @"height": @(small), @"radius": @22 },
-    @{ @"name": @"medium", @"width": @(medium), @"height": @(small), @"radius": @22 },
-    @{ @"name": @"large", @"width": @(medium), @"height": @(large), @"radius": @22 },
-    @{ @"name": @"circular", @"width": @72, @"height": @72, @"radius": @36 },
-    @{ @"name": @"rectangular", @"width": @160, @"height": @72, @"radius": @0 },
-    @{ @"name": @"inline", @"width": @234, @"height": @26, @"radius": @0 },
+    @{ @"name": @"small", @"width": @(small), @"height": @(small), @"radius": @22, @"margin": @16 },
+    @{ @"name": @"medium", @"width": @(medium), @"height": @(small), @"radius": @22, @"margin": @16 },
+    @{ @"name": @"large", @"width": @(medium), @"height": @(large), @"radius": @22, @"margin": @16 },
+    @{ @"name": @"circular", @"width": @72, @"height": @72, @"radius": @36, @"margin": @0 },
+    @{ @"name": @"rectangular", @"width": @160, @"height": @72, @"radius": @0, @"margin": @0 },
+    @{ @"name": @"inline", @"width": @234, @"height": @26, @"radius": @0, @"margin": @0 },
   ];
 }
 
