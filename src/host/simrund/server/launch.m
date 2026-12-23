@@ -37,17 +37,7 @@
     NSString *err, *made = [SRDeviceBuild simulatorCopyOfApp:app error:&err];
     dispatch_async(dispatch_get_main_queue(), ^{
       [self->_preparing removeObject:r];
-      if (r.eofSource && dispatch_source_testcancel(r.eofSource)) {   // its client went away meanwhile (Ctrl-C)
-        int fds[] = { r.fd0, r.fd1, r.fd2 };
-        for (int i = 0; i < 3; i++) {
-          if (fds[i] >= 0) {
-            close(fds[i]);
-          }
-        }
-        r.fd0 = r.fd1 = r.fd2 = -1;
-        [self closeClient:r];
-        [self->_launcher reloadState];
-        [self scheduleIdleCheck];
+      if ([self dropIfAbandoned:r]) {
         return;
       }
       if (!made) {
@@ -58,6 +48,23 @@
       [self enqueue:r inCopy:made];
     });
   });
+}
+// Its client went away before it was launched (Ctrl-C).
+- (BOOL)dropIfAbandoned:(SRRequest *)r {
+  if (!r.eofSource || !dispatch_source_testcancel(r.eofSource)) {
+    return NO;
+  }
+  int fds[] = { r.fd0, r.fd1, r.fd2 };
+  for (int i = 0; i < 3; i++) {
+    if (fds[i] >= 0) {
+      close(fds[i]);
+    }
+  }
+  r.fd0 = r.fd1 = r.fd2 = -1;
+  [self closeClient:r];
+  [_launcher reloadState];
+  [self scheduleIdleCheck];
+  return YES;
 }
 // `r` with a device build's executable and working directory moved into its simulator copy `copy`
 - (void)enqueue:(SRRequest *)r inCopy:(NSString *)copy {
@@ -77,12 +84,33 @@
   [_idleTimer invalidate];
   _idleTimer = nil;
   SRSimns *ns = [SRRuntime runtimeAtRoot:r.runtimeRoot] ? [self simnsForRoot:r.runtimeRoot] : nil;
-  if (!ns || ns.control) {
-    [self launch:r];   // no simns: launch: reports the failure
+  if (!ns) {
+    [self launch:r];   // it reports the failure
+  } else if (ns.control) {
+    [self launchFromTemplate:r];
   } else {
     [_pending addObject:r];
     [_launcher reloadState];
   }
+}
+
+// Launches `r` as a fork of the app's template (template.h), which its first launch waits for.
+- (void)launchFromTemplate:(SRRequest *)r {
+  if (r.problem || [self runtimeProblemFor:r runtime:[SRRuntime runtimeAtRoot:r.runtimeRoot]]) {
+    [self launch:r];
+    return;
+  }
+  [_preparing addObject:r];
+  NSArray *env = [self appEnvironmentFrom:r.env executable:r.argv.firstObject profile:r.profile];
+  [_templates templateForArgv:r.argv env:env bootstrap:^mach_port_t {
+    return [self newNamespaceIn:self->_simns[r.runtimeRoot.stringByStandardizingPath]];
+  } then:^(SRTemplate *t) {
+    [self->_preparing removeObject:r];
+    if (![self dropIfAbandoned:r]) {
+      r.launchTemplate = t;
+      [self launch:r];
+    }
+  }];
 }
 
 // The app's environment: the client's (or the launcher's), aimed at this server's simns and at the app's own data
@@ -218,7 +246,9 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     ns = [self newNamespaceIn:_simns[r.runtimeRoot.stringByStandardizingPath]];
   }
   int fds[3] = { r.fd0, r.fd1, r.fd2 };
-  BOOL ok = ns && [s spawnArgv:r.argv env:[self appEnvironmentFrom:r.env executable:r.argv.firstObject profile:r.profile] cwd:r.cwd bootstrap:ns fds:fds error:&err];
+  BOOL ok = ns && [s spawnArgv:r.argv env:[self appEnvironmentFrom:r.env executable:r.argv.firstObject profile:r.profile] cwd:r.cwd bootstrap:ns fds:fds
+                          from:r.launchTemplate error:&err];
+  r.launchTemplate = nil;
   if (ns) {
     mach_port_deallocate(mach_task_self(), ns);   // the app holds its own send right; simns frees the namespace after it
   }

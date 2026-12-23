@@ -1,10 +1,11 @@
 // session.m — window + framebuffer + input for one sim app (see session.h).
 #import "session.h"
 #import "scriptrun.h"
+#import "spawn.h"
+#import "template.h"
 #import <QuartzCore/QuartzCore.h>
 #import <IOSurface/IOSurface.h>
 #import <ImageIO/ImageIO.h>
-#include <spawn.h>
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <mach/mach_time.h>
@@ -13,9 +14,6 @@
 #include "protocol.h"
 #import "mirrorwindow.h"
 #import "inspector/layermirror.h"
-
-extern int posix_spawnattr_setspecialport_np(posix_spawnattr_t *, mach_port_t, int);
-extern int posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *, const char *);
 
 // ---------------------------------------------------------------- content view: forwards mouse/keyboard to the app
 // Keys go to the app as keys (SR_IN_KEY_*, the hid module), except while a text input in the app has focus
@@ -435,49 +433,27 @@ static NSString *SRPlainString(id s) {
 }
 
 - (BOOL)spawnArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env cwd:(NSString *)cwd
-        bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds error:(NSString **)error {
-  char **cargv = calloc(argv.count + 1, sizeof(char *)), **cenv = calloc(env.count + 1, sizeof(char *));
-  for (NSUInteger i = 0; i < argv.count; i++) {
-    cargv[i] = (char *)argv[i].UTF8String;
-  }
-  for (NSUInteger i = 0; i < env.count; i++) {
-    cenv[i] = (char *)env[i].UTF8String;
-  }
-  // the app gets its stdio and nothing else of ours (sockets, the log, clients' connections)
-  posix_spawnattr_t attr;
-  posix_spawnattr_init(&attr);
-  posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
-  if (bootstrap) {
-    posix_spawnattr_setspecialport_np(&attr, bootstrap, TASK_BOOTSTRAP_PORT);
-  }
-  posix_spawn_file_actions_t fa;
-  posix_spawn_file_actions_init(&fa);
-  for (int i = 0; i < 3; i++) {
-    if (fds[i] >= 0) {
-      posix_spawn_file_actions_adddup2(&fa, fds[i], i);
-    } else {
-      posix_spawn_file_actions_addinherit_np(&fa, i);
+        bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds from:(SRTemplate *)launchTemplate error:(NSString **)error {
+  __weak SRSession *weakSelf = self;
+  pid_t pid = [launchTemplate launchArgv:argv env:env cwd:cwd session:_port bootstrap:bootstrap fds:fds onExit:^(int status) {
+    [weakSelf exited:status];
+  }];
+  if (!pid) {
+    // The app's components find this session's port in mach_ports_lookup()[0].
+    int r = SRSpawn(argv, env, cwd, _port, bootstrap, fds, &pid);
+    if (r) {
+      if (error) {
+        *error = [NSString stringWithFormat:@"spawn %@: %s", argv.firstObject, strerror(r)];
+      }
+      return NO;
     }
-  }
-  if (cwd.length) {
-    posix_spawn_file_actions_addchdir_np(&fa, cwd.UTF8String);
-  }
-  // The app's components find this session's port in mach_ports_lookup()[0]; registered ports are inherited by
-  // posix_spawn children. Process-wide, so spawns are serialized on the main thread.
-  mach_port_t reg[1] = { _port };
-  mach_ports_register(mach_task_self(), reg, 1);
-  pid_t pid = 0;
-  int r = posix_spawn(&pid, cargv[0], &fa, &attr, cargv, cenv);
-  mach_ports_register(mach_task_self(), NULL, 0);
-  posix_spawn_file_actions_destroy(&fa);
-  posix_spawnattr_destroy(&attr);
-  free(cargv);
-  free(cenv);
-  if (r) {
-    if (error) {
-      *error = [NSString stringWithFormat:@"spawn %@: %s", argv.firstObject, strerror(r)];
-    }
-    return NO;
+    _procSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(_procSource, ^{
+      int status = 0;
+      waitpid(pid, &status, 0);
+      [weakSelf exited:status];
+    });
+    dispatch_resume(_procSource);
   }
   _pid = pid;
   _takesScripts = [env indexOfObjectPassingTest:^BOOL(NSString *kv, NSUInteger i, BOOL *stop) {
@@ -489,25 +465,17 @@ static NSString *SRPlainString(id s) {
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
     [weakSelfReady becomeReady];
   });
-  _procSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
-  __weak SRSession *weakSelf = self;
-  dispatch_source_set_event_handler(_procSource, ^{
-    [weakSelf reap];
-  });
-  dispatch_resume(_procSource);
   return YES;
 }
 
-- (void)reap {
+- (void)exited:(int)st {
   if (_exited) {
     return;
   }
-  int st = 0;
-  if (waitpid(_pid, &st, 0) < 0) {
-    st = 0;
-  }
   _exited = YES;
-  dispatch_source_cancel(_procSource);
+  if (_procSource) {
+    dispatch_source_cancel(_procSource);
+  }
   dispatch_source_cancel(_portSource);
   mach_port_mod_refs(mach_task_self(), _port, MACH_PORT_RIGHT_RECEIVE, -1);
   mach_port_deallocate(mach_task_self(), _port);

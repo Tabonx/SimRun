@@ -17,6 +17,7 @@
 #include <servers/bootstrap.h>
 #include "session/session.h"
 #include "session/mirrorwindow.h"
+#include "session/template.h"
 #include "device/environment.h"
 #include "device/pairing.h"
 #include "apps/library.h"
@@ -64,6 +65,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property int sock;
 @property int fd0, fd1, fd2;   // client connection (-1 if none) and the app's stdio (-1 = inherit)
 @property int captureFD;                           // read end of the app's output pipe (launcher launches), or -1
+@property SRTemplate *launchTemplate;              // what to fork it from (nil: spawn it)
 @property SRSession *session;
 @property dispatch_source_t eofSource;
 @property NSDictionary *clientRequest;             // the `run` request it came from (nil: the launcher's); relaunch repeats it
@@ -97,9 +99,10 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
   dispatch_source_t _listenSource, _sigSource;
   int _listenFd;
   NSString *_socketPath;
-  NSMutableArray<SRRequest *> *_preparing, *_pending, *_active;   // device builds being converted, waiting for simns, running
+  NSMutableArray<SRRequest *> *_preparing, *_pending, *_active;   // not ready to launch yet (device builds being converted, templates loading), waiting for simns, running
   NSMutableArray<SRRequest *> *_ended;   // the last apps that exited: their logs and why (`simrun logs`, `relaunch`)
   NSMutableArray<NSString *> *_openAtLaunch;
+  SRTemplates *_templates;
   NSTimer *_idleTimer;
   SRLauncher *_launcher;
   SRPairing *_pairing;   // SimRun's iPhone and Apple Watch
@@ -140,7 +143,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 - (NSArray<NSString *> *)environmentFrom:(NSArray<NSString *> *)base for:(SRRequest *)r extraLibrary:(NSString *)extra
                                overrides:(NSDictionary<NSString *, NSString *> *)overrides;
 - (void)prepare:(SRRequest *)r;
-- (void)launch:(SRRequest *)r;
+- (void)launchFromTemplate:(SRRequest *)r;   // its simns is up
 @end
 
 // An error reply (simrund_proto.h): `code` is one of its stable names.

@@ -67,6 +67,7 @@ void SRLog(NSString *fmt, ...) {
     _ended = [NSMutableArray array];
     _openAtLaunch = [NSMutableArray array];
     _simns = [NSMutableDictionary dictionary];
+    _templates = [SRTemplates new];
     if (mode == SRModeGUI) {
       [_openAtLaunch addObjectsFromArray:args];
     }
@@ -185,6 +186,7 @@ void SRLog(NSString *fmt, ...) {
       kill(r.session.pid, SIGKILL);   // no time for the SIGTERM grace period
     }
   }
+  [_templates removeAll];
   for (SRSimns *ns in _simns.allValues) {
     if (ns.pid > 0) {
       kill(ns.pid, SIGTERM);

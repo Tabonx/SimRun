@@ -141,4 +141,9 @@ $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 $(TBIN)/remotetest: tests/remote/remotetest.m $(WEBRTC_STAMP) | $(TBIN)
 	$(MACCC) -Wall -Fvendor $< -framework Foundation -framework WebRTC -Wl,-rpath,$(abspath vendor) -o $@
 
-TEST_PROGS := $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
+# tests/launch/bench.py's timeline, inserted into the app it measures
+$(TBIN)/probe.dylib: tests/launch/probe.m | $(TBIN)
+	$(SIMCC) -dynamiclib $< -framework UIKit -framework QuartzCore -o $@
+	@$(SIGN) $@ 2>/dev/null
+
+TEST_PROGS := $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
