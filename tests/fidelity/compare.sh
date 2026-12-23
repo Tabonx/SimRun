@@ -101,6 +101,7 @@ set_simulator() {
     operator-name) bar=--operatorName ;;
     battery-state) bar=--batteryState ;;
     battery-level) bar=--batteryLevel ;;
+    keyboard) [[ $value == software ]] || return 1 ;;   # booted without a window it has no hardware keyboard
     *) fail "the Simulator has no $key" ;;
   esac
   [[ -z $bar ]] || status_bar+=($bar "$value")
@@ -113,6 +114,7 @@ xcrun simctl bootstatus $sim >/dev/null || fail "the Simulator didn't boot"
 for key in SBMedusaMultitaskingEnabled SBChamoisWindowingEnabled; do
   xcrun simctl spawn $sim defaults write com.apple.springboard $key -bool false
 done
+xcrun simctl spawn $sim defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true   # its tip
 xcrun simctl status_bar $sim clear
 status_bar=() restart=
 for setting in {appearance,text-size,increase-contrast,orientation,reduce-motion,reduce-transparency,bold-text,button-shapes,on-off-labels,differentiate-without-color}=default "${settings[@]}"; do
