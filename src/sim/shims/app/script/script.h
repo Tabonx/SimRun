@@ -57,7 +57,7 @@ void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objectiv
 void SRInstallClockBindings(JSValue *native);  // clock.m: the app's clock
 void SRInstallNetworkBindings(JSValue *native);   // network.m: the app's HTTP requests
 
-// clock.m: `block` on the main queue in `ms` of the app's time; and once the app has come to rest after its launch, on
-// a manual clock (else at once).
+// clock.m: `block` on the main queue in `ms` of the app's time; and once the app is launched and at rest, on a manual
+// clock (else at once).
 void SRScriptAfter(double ms, dispatch_block_t block);
-void SRScriptWhenLaunched(dispatch_block_t block);
+void SRScriptWhenAtRest(dispatch_block_t block);

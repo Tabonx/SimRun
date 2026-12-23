@@ -132,17 +132,21 @@ static void SRReceive(void) {
         continue;
       }
       SRScript *script = [[SRScript alloc] initWithSource:src flags:u.m.flags emit:^(uint32_t kind, NSString *text) {
-        SRSendOutput(reply, kind, text);
-        if (kind == SR_SCRIPT_RESULT || kind == SR_SCRIPT_EXCEPTION) {
+        if (kind != SR_SCRIPT_RESULT && kind != SR_SCRIPT_EXCEPTION) {
+          SRSendOutput(reply, kind, text);
+          return;
+        }
+        SRScriptWhenAtRest(^{
+          SRSendOutput(reply, kind, text);
           @synchronized (scripts) {
             [scripts removeObjectForKey:@(reply)];
             mach_port_deallocate(mach_task_self(), reply);
           }
-        }
+        });
       }];
       scripts[@(reply)] = script;
       dispatch_async(dispatch_get_main_queue(), ^{
-        SRScriptWhenLaunched(^{
+        SRScriptWhenAtRest(^{
           [script start];
         });
       });

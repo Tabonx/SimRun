@@ -33,7 +33,7 @@ typedef NS_ENUM(int, SRTimerKind) {
   SRTimerKind kind;
   uint64_t due;                  // virtual
   int64_t wall;                  // due then by the wall clock, whatever is done to that; 0: not
-  uint64_t order;                // of those due at the same time, the first made fires first
+  uint64_t order;                // of those due at the same time, the first made fires first (see Before)
   uint64_t interval;             // ticks; 0: once
   mach_port_t port;
   __weak dispatch_source_t source;
@@ -55,12 +55,25 @@ static int gScripts, gMainSleeps;
 static BOOL gLaunching;
 static NSMutableArray<dispatch_block_t> *gLaunchWaiters;
 
+// Run loops of several threads set their timers in any order, so among those the older timer goes first.
+static NSMutableDictionary<NSNumber *, NSNumber *> *gPorts;   // mk_timer -> how many there were before it
+static uint64_t gPortCount;
 static BOOL Before(SRTimer *a, SRTimer *b) {
-  return a->due != b->due ? a->due < b->due : a->order < b->order;
+  if (a->due != b->due) {
+    return a->due < b->due;
+  }
+  BOOL port = a->kind == SRTimerPort;
+  return port != (b->kind == SRTimerPort) ? port : a->order < b->order;
 }
 // All of these with gLock held.
 static void Insert(SRTimer *t) {
-  t->order = ++gOrder;
+  if (t->kind == SRTimerPort) {
+    NSNumber *known = gPorts[@(t->port)] ?: @(++gPortCount);
+    gPorts[@(t->port)] = known;
+    t->order = known.unsignedLongLongValue;
+  } else {
+    t->order = ++gOrder;
+  }
   NSUInteger at = gTimers.count;
   while (at > 0 && Before(t, gTimers[at - 1])) {
     at--;
@@ -143,6 +156,7 @@ static kern_return_t MKTimerDestroy(mach_port_t port) {
     @autoreleasepool {
       pthread_mutex_lock(&gLock);
       TakePort(port);
+      [gPorts removeObjectForKey:@(port)];
       pthread_mutex_unlock(&gLock);
     }
   }
@@ -449,8 +463,9 @@ static SRTimer *TakeFirst(void) {
 }
 
 // ---------------------------------------------------------------- the launch on a manual clock
-// The clock passes by itself until the app has drawn something and then nothing new for a while.
-static const double kLaunchQuiet = 0.5e9, kLaunchMost = 20e9;   // ns
+// The clock passes by itself until the app has drawn something and then nothing new for a while. How far it got by then
+// depends on how long the app waited for daemons, so it goes on to a round time, the same in every run.
+static const double kLaunchQuiet = 0.5e9, kLaunchRound = 5e9, kLaunchMost = 20e9;   // ns
 static uint64_t gLaunchStart, gLastFrameAt, gLastFrame;
 static uint64_t FrameCount(void) {
   static uint64_t (*count)(void);
@@ -469,7 +484,8 @@ static uint64_t LaunchEnd(void) {
     gLastFrameAt = now;
   }
   uint64_t most = gLaunchStart + SRTicks(kLaunchMost);
-  return frames ? MIN(gLastFrameAt + SRTicks(kLaunchQuiet), most) : most;
+  double quiet = SRNanoseconds(gLastFrameAt - gLaunchStart) + kLaunchQuiet;
+  return frames ? MIN(gLaunchStart + SRTicks(ceil(quiet / kLaunchRound) * kLaunchRound), most) : most;
 }
 static void EndLaunch(void) {
   gLaunching = NO;
@@ -496,16 +512,16 @@ static void Step(void) {   // a manual clock; gLock held, released while waiting
     return;
   }
   pthread_mutex_unlock(&gLock);
-  SRWaitForRest();
+  bool moved = SRWaitForRest();
   pthread_mutex_lock(&gLock);
   SRTimer *next = gTimers.firstObject;
   if (gLaunching) {
     uint64_t end = LaunchEnd();
     // Until its first frame an app may be waiting for something we don't see (a daemon starting), so what is due later
-    // than now also has to be due in real time.
+    // than now also has to be due in real time, counted while it does nothing else.
     static uint64_t since;
     static SRTimer *waited;
-    if (next != waited) {
+    if (moved || next != waited) {
       waited = next;
       since = SRRealNow();
     }
@@ -597,7 +613,7 @@ void SRClockAfter(double seconds, dispatch_block_t block) {
   pthread_cond_signal(&gChanged);
   pthread_mutex_unlock(&gLock);
 }
-void SRClockWhenLaunched(dispatch_block_t block) {
+void SRClockWhenAtRest(dispatch_block_t block) {
   pthread_mutex_lock(&gLock);
   BOOL wait = gLaunching;
   if (wait) {
@@ -605,7 +621,9 @@ void SRClockWhenLaunched(dispatch_block_t block) {
     [gLaunchWaiters addObject:[block copy]];
   }
   pthread_mutex_unlock(&gLock);
-  if (!wait) {
+  if (!wait && SRClockRate() == 0) {
+    SRClockAfter(0, block);
+  } else if (!wait) {
     block();
   }
 }
@@ -631,6 +649,7 @@ NSArray<NSDictionary *> *SRClockTimers(double seconds) {
 
 void SRTimersStart(void) {
   gTimers = [NSMutableArray array];
+  gPorts = [NSMutableDictionary dictionary];
   gLaunching = SRClockRate() == 0;
   gLaunchStart = gLastFrameAt = SRVirtualNow();
   pthread_t thread;

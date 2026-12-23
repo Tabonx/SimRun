@@ -45,7 +45,7 @@ SR_HIDDEN void SRTimersClockChanged(void);
 
 // rest.m: whether the app is at rest: nothing in it runs, and nothing it asked for is on its way.
 SR_HIDDEN void SRRestStart(void);
-SR_HIDDEN void SRWaitForRest(void);
+SR_HIDDEN bool SRWaitForRest(void);   // whether it did anything since the last time
 // Something is on its way until the block is called, or for `patience` seconds.
 SR_HIDDEN dispatch_block_t SRClockHold(const char *what, double patience);
 

@@ -173,28 +173,65 @@ static int RunningThreads(uint64_t *cpu) {
   return running;
 }
 
-// At most this long (s): an app that computes or polls without end doesn't come to rest.
-static const double kMostPatience = 10;
-void SRWaitForRest(void) {
-  uint64_t start = SRRealNow(), give = start + SRTicks(kMostPatience * 1e9), last = 0;
+// Work that waits in a queue for a thread the kernel has yet to make shows in no thread. Each of dispatch's own queues
+// starts its work in turn, so once a block has gone through all of them, whatever was there before it has started too.
+static void PassQueues(void) {
+  static const qos_class_t classes[] = { QOS_CLASS_USER_INTERACTIVE, QOS_CLASS_USER_INITIATED, QOS_CLASS_DEFAULT, QOS_CLASS_UTILITY,
+                                         QOS_CLASS_BACKGROUND };
+  static const uintptr_t kinds[] = { 0, 2 /* overcommit */, 4 /* cooperative: Swift's */ };
+  dispatch_group_t group = dispatch_group_create();
+  for (size_t i = 0; i < sizeof classes / sizeof *classes; i++) {
+    for (size_t k = 0; k < sizeof kinds / sizeof *kinds; k++) {
+      dispatch_queue_t queue = dispatch_get_global_queue(classes[i], kinds[k]);
+      if (queue) {
+        dispatch_group_async(group, queue, ^{});
+      }
+    }
+  }
+  dispatch_group_wait(group, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC));
+}
+
+// At most this long (s): an app that computes or polls without end doesn't come to rest. One that didn't the last time
+// gets less.
+static const double kMostPatience = 10, kLeastPatience = 0.2;
+bool SRWaitForRest(void) {
+  static uint64_t rested;   // the CPU time used when it last was
+  static bool restless;
+  double patience = restless ? kLeastPatience : kMostPatience;
+  uint64_t give = SRRealNow() + SRTicks(patience * 1e9), last = 0;
   int quiet = 0;
+  bool moved = false, passed = false;
   while (quiet < 3) {
     uint64_t cpu;
     const char *pending = Pending();
     int running = pending ? 1 : RunningThreads(&cpu);
+    if (!moved && (running || cpu != rested)) {
+      moved = true;
+    }
     if (running || (quiet && cpu != last)) {
       quiet = 0;
+      passed = passed && !running;   // the threads that let the block pass may still be settling
     }
     if (!running) {
       quiet++;
       last = cpu;
     }
-    if (SRRealNow() > give) {
-      VLOG("not at rest after %g s (%s): going on", kMostPatience, pending ?: "busy threads");
-      return;
+    if (quiet == 3 && moved && !passed) {
+      PassQueues();
+      passed = true;
+      quiet = 0;
     }
-    usleep(quiet ? 60 : 100);
+    restless = quiet < 3 && SRRealNow() > give;
+    if (restless) {
+      VLOG("not at rest after %g s (%s): going on", patience, pending ?: "busy threads");
+      break;
+    }
+    if (quiet < 3) {
+      usleep(quiet ? 60 : 100);
+    }
   }
+  rested = last;
+  return moved;
 }
 
 void SRRestStart(void) {
