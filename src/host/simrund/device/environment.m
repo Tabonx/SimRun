@@ -378,6 +378,30 @@ static NSArray<NSString *> *ScannedDeviceTypePaths(NSString *version) {
   return nil;
 }
 
+// The newest iPhone with a 6.3-inch Pro's screen; nil if none of `types` has it.
+static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
+  SRDeviceType *best = nil;
+  for (SRDeviceType *t in types) {
+    if (![t.family isEqualToString:@"iPhone"] || t.screenWidth != 1206 || t.screenHeight != 2622) {
+      continue;
+    }
+    NSComparisonResult c = best ? [t.minRuntimeVersion compare:best.minRuntimeVersion options:NSNumericSearch] : NSOrderedDescending;
+    if (c == NSOrderedDescending || (c == NSOrderedSame && [t.name hasSuffix:@" Pro"] && ![best.name hasSuffix:@" Pro"])) {
+      best = t;
+    }
+  }
+  return best;
+}
+
++ (SRRuntime *)newestRuntime {
+  for (SRRuntime *r in [self installedRuntimes]) {
+    if (UsualPhone([self deviceTypesForRuntime:r])) {
+      return r;
+    }
+  }
+  return [self installedRuntimes].firstObject;
+}
+
 + (SRDeviceType *)defaultDeviceTypeForRuntime:(SRRuntime *)runtime {
   SRDeviceType *d = [self deviceTypeWithIdentifier:NSProcessInfo.processInfo.environment[@"SIMRUN_DEVICE"] runtime:runtime];
   if (d) {
@@ -392,16 +416,7 @@ static NSArray<NSString *> *ScannedDeviceTypePaths(NSString *version) {
     }
     return types.firstObject;
   }
-  SRDeviceType *best = nil;
-  for (SRDeviceType *t in types) {
-    if (![t.family isEqualToString:@"iPhone"] || t.screenWidth != 1206 || t.screenHeight != 2622) {
-      continue;
-    }
-    NSComparisonResult c = best ? [t.minRuntimeVersion compare:best.minRuntimeVersion options:NSNumericSearch] : NSOrderedDescending;
-    if (c == NSOrderedDescending || (c == NSOrderedSame && [t.name hasSuffix:@" Pro"] && ![best.name hasSuffix:@" Pro"])) {
-      best = t;
-    }
-  }
+  SRDeviceType *best = UsualPhone(types);
   if (best) {
     return best;
   }
@@ -439,7 +454,7 @@ static NSArray<NSString *> *ScannedDeviceTypePaths(NSString *version) {
       return;
     }
     NSString *pref = [self preferredRuntimeBuild];
-    root = (pref ? [self installedRuntimeWithBuild:pref] : nil).root ?: [self installedRuntimes].firstObject.root;
+    root = (pref ? [self installedRuntimeWithBuild:pref] : nil).root ?: [self newestRuntime].root;
   });
   return root;
 }

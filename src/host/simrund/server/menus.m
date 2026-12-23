@@ -219,7 +219,7 @@
   [SREnvironment reloadInstalledRuntimes];   // a runtime may have been installed or removed since
   NSArray<SRRuntime *> *installed = SREnvironment.installedRuntimes;
   NSString *pref = SREnvironment.preferredRuntimeBuild;
-  NSMenuItem *newest = [menu addItemWithTitle:installed.count ? [NSString stringWithFormat:@"Newest Installed — %@", installed[0].name] : @"Newest Installed"
+  NSMenuItem *newest = [menu addItemWithTitle:installed.count ? [NSString stringWithFormat:@"Newest Installed — %@", SREnvironment.newestRuntime.name] : @"Newest Installed"
                                        action:@selector(chooseRuntime:) keyEquivalent:@""];
   newest.target = self;
   newest.state = pref ? NSControlStateValueOff : NSControlStateValueOn;
@@ -240,7 +240,7 @@
   }
   // a choice other than the running one waits for the next start; SIMRUN_RUNTIME_ROOT overrides it for this one
   SRRuntime *running = [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot];
-  SRRuntime *chosen = pref ? [SREnvironment installedRuntimeWithBuild:pref] : installed.firstObject;
+  SRRuntime *chosen = pref ? [SREnvironment installedRuntimeWithBuild:pref] : SREnvironment.newestRuntime;
   NSString *note = nil;
   if (SREnvironment.runtimeRootFromEnvironment) {
     note = [NSString stringWithFormat:@"Using %@ (set by SIMRUN_RUNTIME_ROOT)", running.name ?: SREnvironment.runtimeRoot];

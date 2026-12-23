@@ -38,6 +38,9 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 + (NSArray<SRRuntime *> *)installedRuntimes;
 + (NSArray<SRRuntime *> *)installedRuntimesForPlatform:(SRPlatform)platform;
 + (void)reloadInstalledRuntimes;
+// The iOS runtime used unless one is chosen: the newest installed, but one that only runs a special device (a build for
+// the iPhone Duo alone) only if there is no other.
++ (SRRuntime *)newestRuntime;
 + (SRRuntime *)installedRuntimeWithBuild:(NSString *)build;
 // The runtime of `platform` that `spec` names: a RuntimeRoot, or an installed runtime's build ("23A343"), name
 // ("iOS 26.0 (23A343)") or version ("26.0"; the newest such build), or the platform ("watchOS": its default
