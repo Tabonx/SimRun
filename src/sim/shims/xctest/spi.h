@@ -93,14 +93,29 @@
 - (id)initWithConnection:(id)connection pid:(int)pid remoteInterfaceCapabilities:(id)capabilities;
 + (id)capabilitiesBuilder;
 - (id)capabilities;
+// UIKit's
+- (instancetype)_initWithSourceApplication:(NSString *)app processHandle:(id)process annotation:(id)annotation openInPlace:(BOOL)inPlace;
+- (instancetype)initWithURL:(NSURL *)url openURLOptions:(id)options workspaceOriginatingProcess:(id)process responder:(id)responder;
+- (id)_FBSScene;
+- (void)_respondToActions:(NSSet *)actions forFBSScene:(id)fbsScene inUIScene:(id)scene fromTransitionContext:(id)context;
+
+// XCTImage and what it is made of
+- (instancetype)initWithUniformTypeIdentifier:(NSString *)uti compressionQuality:(double)quality;
+- (instancetype)initWithScale:(double)scale;
+- (instancetype)initWithData:(NSData *)data encodedIn:(id)encoding metadata:(id)metadata;
+
 // XCAccessibilityElement, XCSynthesizedEventRecord, XCPointerEventPath, XCPointerEvent
++ (instancetype)elementWithProcessIdentifier:(int)pid;
 - (int)processIdentifier;
+- (const void *)AXUIElement;
 - (NSArray *)eventPaths;
 - (NSArray *)pointerEvents;
-- (NSUInteger)pathType;
 - (NSUInteger)eventType;
 - (CGPoint)coordinate;
-- (CGPoint)destination;
+- (NSString *)string;
+- (NSString *)key;
+- (NSUInteger)keyModifierFlags;
+- (NSInteger)interfaceOrientation;
 - (double)offset;
 - (double)duration;
 - (NSString *)string;

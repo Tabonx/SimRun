@@ -27,6 +27,7 @@ SR_HIDDEN void SRIDESessionStarted(id session);
 SR_HIDDEN id SRDaemonConnection(void);
 // UI tests: launches the app afresh, `done` once it is on screen or couldn't be launched.
 SR_HIDDEN void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *));
+SR_HIDDEN void SRTerminateApp(NSString *bundleID, void (^done)(NSError *));
 // UI tests: the runner's session with the app under test (XCTRunnerAutomationSession).
 SR_HIDDEN id SRAutomationSessionForPID(int pid);
 

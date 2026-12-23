@@ -95,6 +95,8 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
                   ^(id self, NSUUID *identifier, id daemon, id delegate, void (^completion)(id, NSError *)) {
     completion(MakeIDESession(delegate), nil);
   });
+  // A test that can't go on ends the process, once Xcode has what it reported: simrun test has it already.
+  SRReplaceMethod(ideSession, @selector(flushOutgoingMessagesWithIDEConfirmationTimeout:), ^(id self, double timeout) {});
   if (SRTestPlan()[@"app"]) {
     SRReplaceMethod(daemonSession, @selector(requestAutomationSessionForTestTargetWithPID:preferredBackendPath:reply:),
                     ^(id self, int pid, NSString *path, void (^reply)(id, NSError *)) {

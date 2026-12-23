@@ -118,7 +118,8 @@ static NSArray *Selected(NSArray *all) {
 
 @implementation SRIDE {
   id _session;
-  NSMutableDictionary<NSNumber *, id> *_launches;
+  NSMutableDictionary<NSNumber *, id> *_launches;   // their progress, by token
+  NSMutableDictionary<NSNumber *, NSString *> *_launched;
 }
 
 - (void)setSession:(id)session {
@@ -259,11 +260,24 @@ static NSArray *Selected(NSArray *all) {
     _launches = _launches ?: [NSMutableDictionary dictionary];
     token = @(_launches.count + 1);
     _launches[token] = launched;
+    _launched = _launched ?: [NSMutableDictionary dictionary];
+    _launched[token] = bundleID;
   }
   SRLaunchApp(bundleID, path, arguments, environment, ^(NSError *error) {
     [launched invokeCompletionWithReturnValue:error ? nil : @1 error:error];
   });
   return Receipt(token);
+}
+- (id)_XCT_terminateProcess:(NSNumber *)token {
+  DTXRemoteInvocationReceipt *terminated = [NSClassFromString(@"DTXRemoteInvocationReceipt") new];
+  NSString *bundleID;
+  @synchronized(self) {
+    bundleID = _launched[token];
+  }
+  SRTerminateApp(bundleID, ^(NSError *error) {
+    [terminated invokeCompletionWithReturnValue:nil error:error];
+  });
+  return terminated;
 }
 - (id)_XCT_getProgressForLaunch:(NSNumber *)token {
   @synchronized(self) {

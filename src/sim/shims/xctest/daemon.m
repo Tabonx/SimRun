@@ -49,6 +49,21 @@ static SRTarget *TargetFor(NSString *bundleID, NSString *path) {
     return t;
   }
 }
+// The app of the test run that opens `url`.
+static SRTarget *TargetForURL(NSURL *url) {
+  NSDictionary *plan = SRTestPlan();
+  for (NSString *path in [@[ plan[@"app"] ] arrayByAddingObjectsFromArray:plan[@"products"] ?: @[]]) {
+    NSBundle *app = [NSBundle bundleWithPath:path];
+    for (NSDictionary *type in app.infoDictionary[@"CFBundleURLTypes"]) {
+      for (NSString *scheme in type[@"CFBundleURLSchemes"]) {
+        if ([scheme caseInsensitiveCompare:url.scheme ?: @""] == NSOrderedSame) {
+          return TargetFor(app.bundleIdentifier, path);
+        }
+      }
+    }
+  }
+  return nil;
+}
 static SRTarget *TargetWithPID(int pid) {
   @synchronized(Targets()) {
     for (SRTarget *t in Targets().allValues) {
@@ -172,24 +187,98 @@ void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDicti
   });
 }
 
+void SRTerminateApp(NSString *bundleID, void (^done)(NSError *)) {
+  Terminate(TargetFor(bundleID, nil), done);
+}
+
+// Brings `t` to the foreground, launching it if it isn't running.
+static void Activate(SRTarget *t, void (^done)(NSError *)) {
+  if (t.state == SRNotRunning) {
+    SRLaunchApp(t.bundleID, nil, nil, nil, done);
+    return;
+  }
+  [t.peer send:@{ @"op": @"scene", @"foreground": @YES } reply:^(NSDictionary *answer) {
+    t.state = SRForeground;
+    Report(t);
+    done(answer[@"error"]);
+  }];
+}
+
+// What SimRun answers a request like the simrun command's.
+static NSDictionary *AskSimRun(NSDictionary *request) {
+  struct sockaddr_un address;
+  int server = socket(AF_UNIX, SOCK_STREAM, 0);
+  NSDictionary *answer;
+  if (!simrund_socket_addr([SRTestPlan()[@"server"] fileSystemRepresentation], &address) && !connect(server, (struct sockaddr *)&address, sizeof address) &&
+      !simrund_send(server, (__bridge CFDictionaryRef)request, NULL, 0)) {
+    answer = CFBridgingRelease(simrund_recv(server, NULL, NULL));
+  }
+  close(server);
+  return answer ?: @{ @"error": @"can't reach SimRun" };
+}
+
 // ---------------------------------------------------------------- events
+// XCPointerEvent's eventType
+enum { SRPressDown = 1, SRMove = 2, SRLiftUp = 3, SRModifiers = 8, SRKey = 9, SRText = 10 };
+
+// The moves from one point to the next, one per frame of the screen, as testmanagerd makes them.
+static void AddMoves(NSMutableArray *events, int finger, CGPoint from, double start, CGPoint to, double end) {
+  int steps = MAX(1, (int)ceil((end - start) * 60));
+  for (int i = 1; i <= steps; i++) {
+    double part = (double)i / steps;
+    [events addObject:@{ @"offset": @(start + (end - start) * part), @"finger": @(finger), @"phase": @(SRMove),
+                         @"x": @(from.x + (to.x - from.x) * part), @"y": @(from.y + (to.y - from.y) * part) }];
+  }
+}
+
 // What the event record says, as target.m plays it.
-static NSArray *EventsOf(id record) {
+static NSArray *EventsOf(id record, NSError **error) {
   NSMutableArray *events = [NSMutableArray array];
   int finger = 0;
   for (id path in [record eventPaths]) {
-    LOG("path %s", [path description].UTF8String);
+    CGPoint at = CGPointZero;
+    double offset = 0;
     for (id e in [path pointerEvents]) {
-      LOG("event type %lu %s", (unsigned long)[e eventType], [e description].UTF8String);
+      switch ([e eventType]) {
+        case SRPressDown:
+        case SRLiftUp: {
+          at = [e coordinate];
+          [events addObject:@{ @"offset": @([e offset]), @"finger": @(finger), @"phase": @([e eventType]), @"x": @(at.x), @"y": @(at.y) }];
+          break;
+        }
+        case SRMove:
+          AddMoves(events, finger, at, offset, [e coordinate], [e offset]);
+          at = [e coordinate];
+          break;
+        case SRModifiers:
+          [events addObject:@{ @"offset": @([e offset]), @"modifiers": @([e keyModifierFlags]) }];
+          break;
+        case SRKey:
+          [events addObject:@{ @"offset": @([e offset]), @"key": [e key], @"modifiers": @([e keyModifierFlags]) }];
+          break;
+        case SRText:
+          [events addObject:@{ @"offset": @([e offset]), @"text": [e string] }];
+          break;
+        default:
+          *error = Error([NSString stringWithFormat:@"simrun test can't play the event %@", e]);
+          return nil;
+      }
+      offset = [e offset];
     }
     finger++;
   }
+  [events sortWithOptions:NSSortStable usingComparator:^(NSDictionary *a, NSDictionary *b) {
+    return [a[@"offset"] compare:b[@"offset"]];
+  }];
+  LOG("%s: %lu events, orientation %ld", [record description].UTF8String, (unsigned long)events.count, (long)[record interfaceOrientation]);
   return events;
 }
 
 // ---------------------------------------------------------------- the requests
 @interface SRDaemon : NSObject
 @end
+
+static NSInteger gDeviceOrientation = 1;   // UIDeviceOrientationPortrait
 
 @implementation SRDaemon
 - (void)_XCT_exchangeCapabilities:(id)capabilities reply:(void (^)(id))reply {
@@ -256,9 +345,23 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
   }];
 }
 - (void)_XCT_fetchAttributes:(NSArray *)attributes forElement:(id)element reply:(void (^)(NSDictionary *, NSError *))reply {
+  // Instead of SpringBoard, which would know the apps in front, the app in front.
+  id front = [NSClassFromString(@"XCAccessibilityElement") elementWithProcessIdentifier:Foreground() ? Foreground().pid : getpid()];
+  if ([attributes isEqual:@[ @"XC_kAXXCAttributeSystemAppApplication" ]]) {
+    reply(@{ attributes[0]: front }, nil);
+    return;
+  }
+  if ([attributes isEqual:@[ @"XC_kAXXCAttributeFocusedApplications" ]]) {
+    reply(@{ attributes[0]: @[ front ] }, nil);
+    return;
+  }
   Ask([element processIdentifier], @{ @"op": @"attributes", @"element": element, @"attributes": attributes }, reply);
 }
 - (void)_XCT_fetchParameterizedAttribute:(NSString *)attribute forElement:(id)element parameter:(id)parameter reply:(void (^)(id, NSError *))reply {
+  if ([attribute hasPrefix:@"XC_kAXXCParameterizedAttributeConvertHostedView"]) {   // to the screen's coordinates: the app fills it
+    reply([parameter firstObject], nil);
+    return;
+  }
   Ask([element processIdentifier], @{ @"op": @"parameterized", @"element": element, @"attribute": attribute, @"parameter": parameter }, reply);
 }
 
@@ -266,10 +369,11 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
   [self _XCT_synthesizeEvent:record implicitConfirmationInterval:0 completion:completion];
 }
 - (void)_XCT_synthesizeEvent:(id)record implicitConfirmationInterval:(double)interval completion:(void (^)(NSError *))completion {
-  NSArray *events = EventsOf(record);
+  NSError *error = nil;
+  NSArray *events = EventsOf(record, &error);
   SRTarget *t = Foreground();
-  if (!t) {
-    completion(Error(@"no app under test is in the foreground"));
+  if (!events || !t) {
+    completion(error ?: Error(@"no app under test is in the foreground"));
     return;
   }
   [t.peer send:@{ @"op": @"play", @"events": events } reply:^(NSDictionary *answer) {
@@ -293,6 +397,53 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     completion(answer[@"error"]);
   }];
 }
+- (void)_XCT_openDefaultApplicationForURL:(NSURL *)url completion:(void (^)(BOOL, NSError *))completion {
+  [self open:url with:TargetForURL(url) completion:completion];
+}
+- (void)_XCT_openURL:(NSURL *)url usingApplication:(NSString *)bundleID completion:(void (^)(BOOL, NSError *))completion {
+  [self open:url with:TargetFor(bundleID, nil) completion:completion];
+}
+- (void)open:(NSURL *)url with:(SRTarget *)t completion:(void (^)(BOOL, NSError *))completion {
+  if (!t.path) {
+    completion(NO, Error([NSString stringWithFormat:@"no app of the test run opens %@", url]));
+    return;
+  }
+  Activate(t, ^(NSError *error) {
+    if (error) {
+      completion(NO, error);
+      return;
+    }
+    [t.peer send:@{ @"op": @"open", @"url": url } reply:^(NSDictionary *answer) {
+      completion(!answer[@"error"], answer[@"error"]);
+    }];
+  });
+}
+- (void)_XCT_performAccessibilityAction:(int)action onElement:(id)element withValue:(id)value reply:(void (^)(NSError *))reply {
+  NSMutableDictionary *request = [@{ @"op": @"action", @"element": element, @"action": @(action) } mutableCopy];
+  request[@"value"] = value;
+  Ask([element processIdentifier], request, ^(id done, NSError *error) {
+    reply(error);
+  });
+}
+- (void)_XCT_setAttribute:(NSNumber *)attribute value:(id)value element:(id)element reply:(void (^)(BOOL, NSError *))reply {
+  Ask([element processIdentifier], @{ @"op": @"set", @"element": element, @"attribute": attribute, @"value": value }, ^(id done, NSError *error) {
+    reply(!error, error);
+  });
+}
+// The picture of the app in front, else of the runner: what the screen would show.
+- (void)_XCT_requestScreenshot:(id)request withReply:(void (^)(id, NSError *))reply {
+  SRTarget *t = Foreground();
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSDictionary *answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue });
+    if (!answer[@"png"]) {
+      reply(nil, Error(answer[@"error"]));
+      return;
+    }
+    id encoding = [[NSClassFromString(@"XCTImageEncoding") alloc] initWithUniformTypeIdentifier:@"public.png" compressionQuality:1];
+    id metadata = [[NSClassFromString(@"XCTImageMetadata") alloc] initWithScale:[[NSClassFromString(@"UIScreen") valueForKeyPath:@"mainScreen.scale"] doubleValue]];
+    reply([[NSClassFromString(@"XCTImage") alloc] initWithData:answer[@"png"] encodedIn:encoding metadata:metadata], nil);
+  });
+}
 // What the app posts for user interface testing: the runner waits for none of it.
 - (void)_XCT_registerForAccessibilityNotification:(int)notification reply:(void (^)(NSNumber *, NSError *))reply {
   reply(@(notification), nil);
@@ -310,10 +461,22 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
   reply(nil);
 }
 - (void)_XCT_getInterfaceOrientationWithCompletion:(void (^)(NSNumber *, NSError *))completion {
-  completion(@1, nil);
+  Ask(Foreground().pid, @{ @"op": @"orientation" }, ^(NSNumber *orientation, NSError *error) {
+    completion(orientation ?: @1, nil);
+  });
 }
 - (void)_XCT_getDeviceOrientationWithCompletion:(void (^)(NSNumber *, NSError *))completion {
-  completion(@1, nil);
+  completion(@(gDeviceOrientation), nil);
+}
+- (void)_XCT_updateDeviceOrientation:(NSInteger)orientation completion:(void (^)(NSError *))completion {
+  gDeviceOrientation = orientation;
+  if (!Foreground()) {
+    completion(nil);
+    return;
+  }
+  Ask(Foreground().pid, @{ @"op": @"rotate", @"orientation": @(orientation) }, ^(id done, NSError *error) {
+    completion(error);
+  });
 }
 - (void)_XCT_requestPressureEventsSupported:(void (^)(BOOL, NSError *))reply {
   reply(NO, nil);

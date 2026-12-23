@@ -14,18 +14,29 @@ static void (*KeyUsage)(uint32_t usage, bool down);
 static void (*AfterKeys)(dispatch_block_t);
 static bool (*TextInsert)(NSString *);
 
+// AXRuntime's
+static int (*PerformAction)(const void *element, int action, CFTypeRef value);
+static void (*SetRequestingClient)(int client);
+static int (*SetAttribute)(const void *element, CFIndex attribute, CFTypeRef value);
+
 static id gSession;       // XCTAutomationSession
 static id gFramework;     // its XCTAccessibilityFramework
 static SRPeer *gRunner;
 
-// UIKit's accessibility support, as ax.m's SREnsureAX loads it: without it SwiftUI has no elements.
-static void LoadAccessibility(void) {
-  int (*get)(void) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilityEnabled");
-  void (*set)(int) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilitySetEnabled");
-  BOOL was = get();
-  set(1);
-  ((void (*)(id, SEL))[UIApplication.sharedApplication methodForSelector:@selector(_updateApplicationAccessibility)])(UIApplication.sharedApplication, @selector(_updateApplicationAccessibility));
-  set(was);
+// What testmanagerd has switched on in the system while UI tests run: UIKit and SwiftUI look as the app starts.
+// The settings are the profile's, so they go back once the app has started.
+static void SetAccessibility(BOOL on) {
+  static int application, automation;
+  int (*applicationEnabled)(void) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilityEnabled");
+  int (*automationEnabled)(void) = dlsym(RTLD_DEFAULT, "_AXSAutomationEnabled");
+  void (*setApplication)(int) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilitySetEnabled");
+  void (*setAutomation)(int) = dlsym(RTLD_DEFAULT, "_AXSSetAutomationEnabled");
+  if (on) {
+    application = applicationEnabled();
+    automation = automationEnabled();
+  }
+  setApplication(on || application);
+  setAutomation(on || automation);
 }
 
 static NSDictionary *Answer(id value, NSError *error) {
@@ -36,9 +47,19 @@ static NSDictionary *Answer(id value, NSError *error) {
 }
 
 // ---------------------------------------------------------------- input
-// The key that types `c`, 0 if it is text.
+// The key that types `c`, 0 if there is none.
 static uint32_t UsageForCharacter(unichar c) {
+  if (c >= 'a' && c <= 'z') {
+    return 0x04 + c - 'a';
+  }
+  if (c >= '1' && c <= '9') {
+    return 0x1E + c - '1';
+  }
   switch (c) {
+    case '0':
+      return 0x27;
+    case ' ':
+      return 0x2C;
     case '\b':
       return 0x2A;
     case '\r':
@@ -63,7 +84,39 @@ static uint32_t UsageForCharacter(unichar c) {
   return 0;
 }
 
-// Plays { offset, finger, phase, x, y }, { offset, text } and { offset, key, modifiers } events at their times.
+// XCUIElement.KeyModifierFlags: caps lock, shift, control, option, command
+static void SetModifiers(NSUInteger flags) {
+  static const uint32_t usages[] = { 0x39, 0xE1, 0xE0, 0xE2, 0xE3 };
+  static NSUInteger current;
+  for (int i = 0; i < 5; i++) {
+    if ((flags ^ current) & 1u << i) {
+      KeyUsage(usages[i], flags & 1u << i);
+    }
+  }
+  current = flags;
+}
+static void TypeKey(uint32_t usage) {
+  KeyUsage(usage, true);
+  KeyUsage(usage, false);
+}
+// Characters go in as text; Return, Delete and the like are keys.
+static void Type(NSString *text) {
+  [text enumerateSubstringsInRange:NSMakeRange(0, text.length) options:NSStringEnumerationByComposedCharacterSequences
+                        usingBlock:^(NSString *c, NSRange r, NSRange enclosing, BOOL *stop) {
+                          unichar first = [c characterAtIndex:0];
+                          BOOL key = c.length == 1 && (first < ' ' || first == 0x7F || first >= 0xF700);
+                          if (key && UsageForCharacter(first)) {
+                            TypeKey(UsageForCharacter(first));
+                          } else {
+                            AfterKeys(^{
+                              TextInsert(c);
+                            });
+                          }
+                        }];
+}
+
+// Plays { offset, finger, phase, x, y }, { offset, text }, { offset, modifiers }
+// and { offset, key, modifiers } events at their times.
 static void Play(NSArray<NSDictionary *> *events, NSUInteger i, dispatch_time_t start, dispatch_block_t done) {
   if (i == events.count) {
     AfterKeys(done);
@@ -74,20 +127,53 @@ static void Play(NSArray<NSDictionary *> *events, NSUInteger i, dispatch_time_t 
     if (e[@"phase"]) {
       TouchFinger([e[@"finger"] intValue], [e[@"phase"] intValue], [e[@"x"] floatValue], [e[@"y"] floatValue]);
     }
-    [e[@"text"] enumerateSubstringsInRange:NSMakeRange(0, [e[@"text"] length]) options:NSStringEnumerationByComposedCharacterSequences
-                                usingBlock:^(NSString *c, NSRange r, NSRange enclosing, BOOL *stop) {
-                                  uint32_t usage = c.length == 1 ? UsageForCharacter([c characterAtIndex:0]) : 0;
-                                  if (usage) {
-                                    KeyUsage(usage, true);
-                                    KeyUsage(usage, false);
-                                  } else {
-                                    AfterKeys(^{
-                                      TextInsert(c);
-                                    });
-                                  }
-                                }];
+    if (e[@"modifiers"] && !e[@"key"]) {
+      SetModifiers([e[@"modifiers"] unsignedIntegerValue]);
+    }
+    if ([e[@"key"] length]) {
+      SetModifiers([e[@"modifiers"] unsignedIntegerValue]);
+      TypeKey(UsageForCharacter([[e[@"key"] lowercaseString] characterAtIndex:0]));
+      SetModifiers(0);
+    }
+    if (e[@"text"]) {
+      Type(e[@"text"]);
+    }
     Play(events, i + 1, start, done);
   });
+}
+
+// ---------------------------------------------------------------- the app and its scene
+static UIWindowScene *MainScene(void) {
+  for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+    if ([s isKindOfClass:UIWindowScene.class]) {
+      return (UIWindowScene *)s;
+    }
+  }
+  return nil;
+}
+static BOOL CanRotateTo(long orientation) {
+  UIWindow *w = MainScene().keyWindow ?: MainScene().windows.firstObject;
+  UIInterfaceOrientationMask mask = [UIApplication.sharedApplication supportedInterfaceOrientationsForWindow:w];
+  UIViewController *root = w.rootViewController;
+  return orientation >= 1 && orientation <= 4 && (mask & (root ? root.supportedInterfaceOrientations : mask) & 1u << orientation);
+}
+// UIKit takes a scene's new settings on the main thread, after FrontBoard's queue has passed them on.
+static void WhenSettled(SRReply reply, NSDictionary *answer) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    reply(answer);
+  });
+}
+// As FrontBoard's action would arrive: scene:openURLContexts: or application:openURL:options:.
+static void OpenURL(NSURL *url) {
+  id options = [[NSClassFromString(@"UISceneOpenURLOptions") alloc] _initWithSourceApplication:nil processHandle:nil annotation:nil openInPlace:NO];
+  id action = [[NSClassFromString(@"UIOpenURLAction") alloc] initWithURL:url openURLOptions:options workspaceOriginatingProcess:nil responder:nil];
+  UIWindowScene *scene = MainScene();
+  [(id)[NSClassFromString(@"_UISceneOpenURLBSActionsHandler") new] _respondToActions:[NSSet setWithObject:action] forFBSScene:[(id)scene _FBSScene]
+                                                                          inUIScene:scene fromTransitionContext:nil];
+}
+
+static NSDictionary *AXAnswer(int e) {
+  return Answer(e ? nil : @YES, [NSError errorWithDomain:@"SimRun" code:e userInfo:@{ NSLocalizedDescriptionKey: [NSString stringWithFormat:@"accessibility error %d", e] }]);
 }
 
 // ---------------------------------------------------------------- the runner's requests
@@ -116,16 +202,30 @@ static void Serve(NSDictionary *q, SRReply reply) {
     Play(q[@"events"], 0, DISPATCH_TIME_NOW, ^{
       reply(@{});
     });
+  } else if ([op isEqual:@"action"]) {
+    reply(AXAnswer(PerformAction([q[@"element"] AXUIElement], [q[@"action"] intValue], (__bridge CFTypeRef)q[@"value"])));
+  } else if ([op isEqual:@"set"]) {
+    reply(AXAnswer(SetAttribute([q[@"element"] AXUIElement], [q[@"attribute"] integerValue], (__bridge CFTypeRef)q[@"value"])));
   } else if ([op isEqual:@"scene"]) {
-    SRSetScene([q[@"foreground"] boolValue], [q[@"orientation"] longValue]);
-    reply(@{});
+    SRSetScene([q[@"foreground"] boolValue], 0);
+    WhenSettled(reply, @{});
+  } else if ([op isEqual:@"orientation"]) {
+    reply(Answer(@(MainScene().interfaceOrientation), nil));
+  } else if ([op isEqual:@"rotate"]) {
+    if (CanRotateTo([q[@"orientation"] longValue])) {
+      SRSetScene(YES, [q[@"orientation"] longValue]);
+    }
+    WhenSettled(reply, @{ @"value": @YES });
+  } else if ([op isEqual:@"open"]) {
+    OpenURL(q[@"url"]);
+    WhenSettled(reply, @{});
   } else {
     reply(Answer(nil, [NSError errorWithDomain:@"SimRun" code:3 userInfo:@{ NSLocalizedDescriptionKey: [@"unknown request " stringByAppendingString:op] }]));
   }
 }
 
 static void Start(int fd, NSString *support) {
-  LoadAccessibility();
+  SetAccessibility(NO);
   if (!dlopen(support.fileSystemRepresentation, RTLD_NOW)) {
     LOG("%s", dlerror());
     return;
@@ -134,10 +234,16 @@ static void Start(int fd, NSString *support) {
   KeyUsage = dlsym(RTLD_DEFAULT, "SRHIDKeyUsage");
   AfterKeys = dlsym(RTLD_DEFAULT, "SRHIDAfterKeys");
   TextInsert = dlsym(RTLD_DEFAULT, "SRTextInsert");
+  SetRequestingClient = dlsym(RTLD_DEFAULT, "_AXSetRequestingClient");
+  PerformAction = dlsym(RTLD_DEFAULT, "AXUIElementPerformActionWithValue");
+  SetAttribute = dlsym(RTLD_DEFAULT, "AXUIElementSetAttributeValue");
   gFramework = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForLocalAccess];
   gSession = [[NSClassFromString(@"XCTAutomationSession") alloc] initWithAccessibilityFramework:gFramework];
   gRunner = [[SRPeer alloc] initWithSocket:fd handler:^(NSDictionary *request, SRReply reply) {
-    Serve(request, reply);
+    dispatch_async(dispatch_get_main_queue(), ^{   // UIKit's thread, and XCTAutomationSupport's
+      SetRequestingClient(2);   // XCTest: others aren't told every accessibility identifier
+      Serve(request, reply);
+    });
   } closed:^{
     exit(0);
   }];
@@ -166,6 +272,7 @@ __attribute__((constructor)) static void SRXCTestTargetStart(void) {
   int fd = fcntl(0, F_DUPFD_CLOEXEC, 3), null = open("/dev/null", O_RDONLY);
   dup2(null, 0);
   close(null);
+  SetAccessibility(YES);
   __block id token = [NSNotificationCenter.defaultCenter addObserverForName:@"UIApplicationDidBecomeActiveNotification" object:nil queue:nil usingBlock:^(NSNotification *n) {
     if (token) {
       [NSNotificationCenter.defaultCenter removeObserver:token];

@@ -59,6 +59,11 @@ static const char kTestUsage[] =
   int st = self.status;
   return WIFSIGNALED(st) ? [NSString stringWithFormat:@"crashed (%s)", strsignal(WTERMSIG(st))] : [NSString stringWithFormat:@"exited with status %d", WEXITSTATUS(st)];
 }
+// XCTest ends the process to stop a test that failed with continueAfterFailure = NO; the others are for the next one.
+- (BOOL)interrupted {
+  int st = self.status;
+  return WIFEXITED(st) && WEXITSTATUS(st) == 75;
+}
 // What the process printed from `offset` on, without XCTest's and Swift Testing's own progress and libobjc's warnings.
 - (NSString *)outputFrom:(NSUInteger)offset {
   NSData *data = [self.output subdataWithRange:NSMakeRange(offset, self.output.length - offset)];
@@ -418,6 +423,9 @@ static void Drain(int fd, NSMutableData *data) {
     if (l.order.count > 1) {
       suspects = l.order.copy;
       unexplained = l.death;
+      continue;
+    }
+    if (!l.order.count && l.finished.count && l.interrupted) {
       continue;
     }
     if (!l.order.count) {   // between two tests
