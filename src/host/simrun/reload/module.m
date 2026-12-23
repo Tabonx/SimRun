@@ -135,13 +135,17 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
     if (compiles) {
       _sources = [NSMutableArray array];
       for (NSString *argument in Without(job, flags, options)) {
-        if ([argument.pathExtension isEqualToString:@"swift"] && [argument hasPrefix:@"/"] && ![_sources containsObject:argument]) {
-          [_sources addObject:argument];
+        if ([argument.pathExtension isEqualToString:@"swift"] && ![_sources containsObject:AbsolutePath(argument)]) {
+          [_sources addObject:AbsolutePath(argument)];
         }
       }
     }
-    NSMutableArray<NSString *> *rest = [Without(job, flags, options) mutableCopy];
-    [rest removeObjectsInArray:_sources ?: @[]];
+    NSMutableArray<NSString *> *rest = [NSMutableArray array];
+    for (NSString *argument in Without(job, flags, options)) {
+      if (![argument.pathExtension isEqualToString:@"swift"]) {
+        [rest addObject:argument];
+      }
+    }
     if (compiles) {
       _compile = rest;
     } else {
@@ -151,7 +155,6 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
   if (!_compile || !_sources.count) {
     return @"the Swift driver printed no command that compiles a file";
   }
-  _emit = Without(_emit, [NSSet setWithArray:_sources], [NSSet set]);
   NSUInteger name = [_compile indexOfObject:@"-module-name"], map = [_compile indexOfObject:@"-explicit-swift-module-map-file"];
   _name = name == NSNotFound ? @"main" : _compile[name + 1];
   if (map != NSNotFound) {

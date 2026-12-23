@@ -509,7 +509,7 @@ static NSSet<NSString *> *RenewedVariables(NSArray<SRObject *> *objects) {
 static NSDictionary *Load(NSDictionary *request) {
   double started = Now();
   if (!SRSymbolsLoad()) {
-    return @{ @"error" : @"the app has no debug symbols: build it for debugging" };
+    return @{ @"error" : @"the app has no symbols: build it for debugging" };
   }
   double symbols = Now();
   gLoaded = gLoaded ?: [NSMutableDictionary dictionary];
@@ -622,7 +622,7 @@ static NSDictionary *Load(NSDictionary *request) {
 // The files the app was built from, and what has been loaded for them since.
 + (NSString *)info {
   if (!SRSymbolsLoad()) {
-    return [self json:@{ @"error" : @"the app has no debug symbols: build it for debugging" }];
+    return [self json:@{ @"error" : @"the app has no symbols: build it for debugging" }];
   }
   NSMutableArray *files = [NSMutableArray array];
   size_t count;
@@ -643,7 +643,8 @@ static NSDictionary *Load(NSDictionary *request) {
   return [self json:@{
     @"files" : files,
     @"erasing" : @(gErasing),
-    @"bundle" : NSBundle.mainBundle.bundlePath,
+    @"pid" : @(getpid()),
+    @"executable" : NSBundle.mainBundle.executablePath,
     @"started" : @(NSDate.date.timeIntervalSince1970 - NSProcessInfo.processInfo.systemUptime + gStarted),
   }];
 }

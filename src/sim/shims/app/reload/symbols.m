@@ -149,7 +149,7 @@ BOOL SRSymbolsLoad(void) {
       LoadObjects(symbols, table->nsyms, strings, slide);
     });
   });
-  return gObjectCount > 0;
+  return gCount > 0;
 }
 
 const SRSymbol *SRSymbolFind(const char *name) {

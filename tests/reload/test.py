@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Checks simrun reload on two Xcode projects: Solo (one module) and Duo (an app and a Swift package).
+"""Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package), and on SUI, which
+swiftc builds.
 
-Usage: tests/reload/test.py [solo] [duo]     builds them into build/reload, runs them in tools/sandbox, headless
+Usage: tests/reload/test.py [solo] [duo] [sui] [watch]     builds them into build/reload, runs them in tools/sandbox, headless
 """
 import re
 import shutil
@@ -132,6 +133,13 @@ def solo():
     app.edit(theme, ("enum Theme {", 'struct Fancy: View {\n    @State private var on = true\n    var body: some View {\n        Toggle("fancy", isOn: $on)\n    }\n}\n\nenum Theme {'))
     app.reload("new view type in another file", says="Fancy.body")
     app.shows("new view type in another file", "fancy", "launches 2")
+    app.edit(theme, ('Toggle("fancy", isOn: $on)', 'Toggle("very fancy", isOn: $on).padding()'))
+    app.reload("body of a view that came with a reload", says="Fancy.body")
+    app.shows("body of a view that came with a reload", "very fancy")
+    app.edit(counter, ("var own = 100", "var own = 100\n    @State private var extra = 7"), ('own \\(own)', 'own \\(own) extra \\(extra)'))
+    app.reload("@State added to a view", says="starts over: Solo.Badge")
+    app.tap("BADGE 1 own 100 extra 7")
+    app.shows("@State added to a view: the state around it stays", "BADGE 1 own 101 extra 7", "launches 2")
     app.edit(store, ("    func increment", "    func reset() {\n        count = 0\n    }\n\n    func increment"))
     app.edit(counter, ('Button("Tap") {', 'Button("Reset") { store.reset() }\n            Button("Tap") {'))
     app.reload("method added to a class", says="Store.reset")
@@ -181,8 +189,51 @@ def duo():
     app.quit()
 
 
+def sui():
+    """An app that swiftc built, without Xcode and without -g."""
+    source = WORK / "sui" / "SUI.swift"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / "tests/apps/swiftui/SUI.swift", source)
+    app = App.__new__(App)
+    app.name, app.project, app.path = "SUI", source.parent, source.parent / "SUI.app"
+    shutil.rmtree(app.path, ignore_errors=True)
+    app.path.mkdir()
+    shutil.copy(ROOT / "tests/apps/swiftui/Info.plist", app.path)
+    command = ["xcrun", "-sdk", "iphonesimulator", "swiftc", "-target", "arm64-apple-ios17.0-simulator", "-parse-as-library", str(source)]
+    subprocess.run([*command, "-o", app.path / "SUI"], check=True)
+    subprocess.run(["codesign", "-f", "-s", "-", app.path], check=True, capture_output=True)
+    app.start("--reload")
+    app.tap("Row 1")
+    app.edit("SUI.swift", ('Text("Detail \\(i)")', 'Text("DETAIL \\(i)").bold()'))
+    app.reload("no build to take the command from", FAILED, "--command")
+    app.command = ["--command", " ".join(command)]
+    app.reload("built by swiftc", says="Reloaded SUI.swift")
+    app.shows("built by swiftc: the screen it was on", "DETAIL 1")
+    app.quit()
+
+
+def watch():
+    app = App("Solo")
+    app.start("--reload")
+    app.tap("Counter")
+    watcher = subprocess.Popen([ROOT / "tools/sandbox", "reload", "Solo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    while "Watching" not in watcher.stdout.readline():
+        pass
+    app.edit("Sources/CounterView.swift", ("Title one", "Title two"))
+    app.shows("--watch: an edit", "Title two")
+    app.edit("Sources/CounterView.swift", ('Text("Title two")', "Text(1)"))
+    app.edit("Sources/CounterView.swift", ("Text(1)", 'Text("Title three").bold()'))
+    app.shows("--watch: after an error", "Title three")
+    app.quit()
+    try:
+        check("--watch: ends with the app", watcher.wait(timeout=10) == FAILED)
+    except subprocess.TimeoutExpired:
+        watcher.kill()
+        check("--watch: ends with the app", False)
+
+
 def main():
-    tests = {"solo": solo, "duo": duo}
+    tests = {"solo": solo, "duo": duo, "sui": sui, "watch": watch}
     WORK.mkdir(parents=True, exist_ok=True)
     try:
         for name in sys.argv[1:] or tests:

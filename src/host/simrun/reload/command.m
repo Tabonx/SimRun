@@ -20,6 +20,8 @@ enum { RELOADED = 0, FAILED = 1, NEEDS_RELAUNCH = 3 };
   NSMutableArray<NSDictionary *> *_built;   // files of the app: source, object, loaded
   NSString *_directory;                     // what this process of the app has loaded
   NSUInteger _count;
+  pid_t _pid;
+  BOOL _erasing;                            // the app was started with --reload
 }
 
 - (NSDictionary *)call:(NSString *)method with:(NSDictionary *)argument error:(NSString **)error {
@@ -166,12 +168,12 @@ enum { RELOADED = 0, FAILED = 1, NEEDS_RELAUNCH = 3 };
   return entries;
 }
 
-static NSString *Reason(NSDictionary *difference) {
+static NSString *Reason(NSDictionary *difference, BOOL erasing) {
   NSString *symbol = SRDemangle(difference[@"symbol"]);
   NSString *subject = SRTypeName(difference[@"symbol"]);
   NSString *kind = difference[@"kind"], *detail = difference[@"detail"] ?: @"";
   if ([kind isEqual:@"layout"]) {
-    return [NSString stringWithFormat:@"the stored properties or cases of %@ changed%@", subject, detail.length ? [@": " stringByAppendingString:detail] : @""];
+    return [NSString stringWithFormat:@"the layout of %@ changed%@", subject, detail.length ? [@": " stringByAppendingString:detail] : @""];
   }
   if ([kind isEqual:@"methods"]) {
     return [NSString stringWithFormat:@"methods of class %@ that can be overridden were removed, added or moved", subject];
@@ -180,7 +182,10 @@ static NSString *Reason(NSDictionary *difference) {
     return [NSString stringWithFormat:@"the requirements of protocol %@ changed", subject];
   }
   if ([kind isEqual:@"body"]) {
-    return [NSString stringWithFormat:@"%@ now returns a view of another type, which takes an app started with `simrun run --reload`", subject];
+    NSString *type = [subject componentsSeparatedByString:@" : "].firstObject;
+    return [subject containsString:@" : SwiftUI.View"] && !erasing
+               ? [NSString stringWithFormat:@"the body of %@ is a view of another type, which takes an app started with `simrun run --reload`", type]
+               : [NSString stringWithFormat:@"what is in the body of %@ has another type", type];
   }
   if ([kind isEqual:@"renewal"]) {
     return [NSString stringWithFormat:@"%@ takes a view whose stored properties changed", symbol];
@@ -191,7 +196,7 @@ static NSString *Reason(NSDictionary *difference) {
 - (int)refuse:(NSArray<NSDictionary *> *)differences because:(NSString *)reason {
   NSMutableOrderedSet<NSString *> *reasons = [NSMutableOrderedSet orderedSet];
   for (NSDictionary *difference in differences) {
-    [reasons addObject:Reason(difference)];
+    [reasons addObject:Reason(difference, _erasing)];
   }
   fprintf(stderr, "simrun: this change needs a relaunch, the app goes on as it was:\n");
   for (NSString *reason in reasons) {
@@ -243,6 +248,14 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
   return YES;
 }
 
+- (NSArray<NSString *> *)changedIn:(SRModule *)module since:(NSDate *)linked {
+  NSDictionary<NSString *, NSString *> *loaded = [NSDictionary dictionaryWithObjects:[_built valueForKey:@"loaded"] forKeys:[_built valueForKey:@"source"]];
+  return [module.sources filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *source, id bindings) {
+    NSString *object = loaded[source];
+    return [SRModified(source) compare:[object isKindOfClass:NSString.class] ? SRModified(object) : linked] == NSOrderedDescending;
+  }]];
+}
+
 - (NSArray<NSString *> *)changedSince:(NSDate *)started rebuilt:(NSMutableArray<NSDictionary *> *)rebuilt {
   NSMutableArray<NSString *> *sources = [NSMutableArray array];
   for (NSDictionary *file in _built) {
@@ -281,8 +294,10 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
     return Fail(@"%@", error);
   }
   _built = info[@"files"];
+  _pid = [info[@"pid"] intValue];
+  _erasing = [info[@"erasing"] boolValue];
   NSDate *started = [NSDate dateWithTimeIntervalSince1970:[info[@"started"] doubleValue]];
-  _directory = SRCacheDirectory([NSString stringWithFormat:@"%@ %@", info[@"bundle"], info[@"started"]]);
+  _directory = SRCacheDirectory([NSString stringWithFormat:@"%@ %@", info[@"executable"], info[@"started"]]);
   NSString *names = [_directory stringByAppendingPathComponent:@"final.plist"];
   _count = [NSFileManager.defaultManager contentsOfDirectoryAtPath:_directory error:nil].count;
   if (!_final) {
@@ -298,11 +313,17 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
   for (NSString *file in _files) {
     [sources addObject:[self sourceFor:file]];
   }
-  if (!_files) {
+  if (!_files && _command) {
+    SRModule *module = [self moduleFor:nil error:&error];
+    if (!module) {
+      return Fail(@"%@", error);
+    }
+    [sources setArray:[self changedIn:module since:SRModified(info[@"executable"])]];
+  } else if (!_files) {
     [sources setArray:[self changedSince:started rebuilt:entries]];
   }
   if (!sources.count && !entries.count) {
-    if (!_built.count) {
+    if (!_built.count && !_command) {
       return Fail(@"the app has no list of the files it was built from: pass the changed files, and the command that compiles it with --command");
     }
     Print(@"Nothing changed since the app was built.");
@@ -407,6 +428,11 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
                                                 kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer);
   FSEventStreamSetDispatchQueue(stream, queue);
   FSEventStreamStart(stream);
+  dispatch_source_t end = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, _pid, DISPATCH_PROC_EXIT, queue);
+  dispatch_source_set_event_handler(end, ^{
+    exit(Fail(@"the app quit"));
+  });
+  dispatch_resume(end);
   Print(@"Watching for changes; Ctrl-C ends it.");
   fflush(stdout);
   dispatch_main();
@@ -419,10 +445,6 @@ static void OnFiles(ConstFSEventStreamRef stream, void *info, size_t count, void
     swift = swift || [path.pathExtension isEqualToString:@"swift"];
   }
   if (swift) {
-    NSString *error = nil;
-    if (![self call:@"info" with:nil error:&error]) {
-      exit(Fail(@"%@", error));
-    }
     [self reload];
     fflush(stdout);
   }
