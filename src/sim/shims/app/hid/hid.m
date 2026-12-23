@@ -753,6 +753,18 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
   { (void *)my_GSEventIsHardwareKeyboardAttached, (void *)GSEventIsHardwareKeyboardAttached },
 };
 
+// An attached keyboard alone doesn't put the software keyboard away. UIKit does that once a hardware keyboard has been
+// connected while an app runs, or one of its keys pressed: -[UIKeyboardImpl hardwareKeyboardAvailabilityChanged] and
+// handleKeyEvent: turn on the preference AutomaticMinimizationEnabled. Here the keyboard is there from the start.
+static void SRHIDMinimizeKeyboard(void) {
+  Method m = class_getInstanceMethod(NSClassFromString(@"UIKeyboardImpl"), NSSelectorFromString(@"automaticMinimizationEnabled"));
+  if (m) {
+    method_setImplementation(m, imp_implementationWithBlock(^BOOL(id kb) {
+      return gHWKeyboard;
+    }));
+  }
+}
+
 // ---------------------------------------------------------------- keyboard focus (event-deferring chain)
 // UIKit only attaches the keyboard (UIKeyboardImpl delegate = first responder) once the scene "has keyboard focus":
 // _UIKeyboardFocusAssistant asks a BKSHIDEventDeliveryPolicyObserver whether the scene's deferring token
@@ -991,6 +1003,7 @@ void SRHIDStart(void) {
   if (!getenv("HID_KEEP_REMOTE_KEYBOARDS")) {
     SRHIDNeutralizeRemoteKeyboards();
   }
+  SRHIDMinimizeKeyboard();
   SRHIDTrackKeys();
   SRHIDStartReceiver();
   if (!getenv("HID_NO_FOCUS")) {
