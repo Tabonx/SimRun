@@ -4,13 +4,12 @@
 // has loaded and bound everything (over a second for a big app on a Simulator runtime, which has no prebuilt loaders),
 // and the process still has one thread. A fork of it goes on from here as if it had just been started, once it has the
 // ports, descriptors, arguments and environment of its own.
+#include "dyld.h"
 #include "template_proto.h"
 #include <crt_externs.h>
 #include <errno.h>
 #include <mach-o/dyld.h>
 #include <mach-o/dyld_images.h>
-#include <mach-o/loader.h>
-#include <mach-o/nlist.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,47 +37,16 @@ static mach_port_t *gDyldPorts[3];   // what the two dylds (the Mac's and dyld_s
 // ---------------------------------------------------------------- dyld's own idea of the task
 // Each dyld has a private copy of mach_task_self(), and the Mac's one of the reply port. A fork gets a new port space, in
 // which those names are something else; libSystem's fork handlers fix only its own.
-static mach_port_t *PortVariable(const struct mach_header_64 *h, const char *symbol) {
-  const struct load_command *c = (const void *)(h + 1);
-  const struct segment_command_64 *text = NULL, *linkedit = NULL;
-  const struct symtab_command *symtab = NULL;
-  for (uint32_t i = 0; i < h->ncmds; i++, c = (const void *)((const char *)c + c->cmdsize)) {
-    const struct segment_command_64 *s = (const void *)c;
-    if (c->cmd == LC_SEGMENT_64 && !strcmp(s->segname, SEG_TEXT)) {
-      text = s;
-    } else if (c->cmd == LC_SEGMENT_64 && !strcmp(s->segname, SEG_LINKEDIT)) {
-      linkedit = s;
-    } else if (c->cmd == LC_SYMTAB) {
-      symtab = (const void *)c;
-    }
-  }
-  if (!text || !linkedit || !symtab) {
-    return NULL;
-  }
-  intptr_t slide = (intptr_t)h - (intptr_t)text->vmaddr;
-  const char *file = (const char *)(slide + linkedit->vmaddr - linkedit->fileoff);
-  const struct nlist_64 *symbols = (const void *)(file + symtab->symoff);
-  for (uint32_t i = 0; i < symtab->nsyms; i++) {
-    if (!strcmp(file + symtab->stroff + symbols[i].n_un.n_strx, symbol)) {
-      return (mach_port_t *)(slide + symbols[i].n_value);
-    }
-  }
-  return NULL;
-}
-static int FindDyldPorts(const void *caller) {
-  const struct mach_header_64 *sim = (const void *)((uintptr_t)caller & ~(uintptr_t)0xfff);
-  while (sim->magic != MH_MAGIC_64 || sim->filetype != MH_DYLINKER) {
-    sim = (const void *)((const char *)sim - 0x1000);
-  }
+static int FindDyldPorts(const struct mach_header_64 *sim) {
   struct task_dyld_info info;
   mach_msg_type_number_t n = TASK_DYLD_INFO_COUNT;
   if (task_info(mach_task_self(), TASK_DYLD_INFO, (task_info_t)&info, &n)) {
     return 0;
   }
   const struct mach_header_64 *mac = (const void *)((const struct dyld_all_image_infos *)info.all_image_info_addr)->dyldImageLoadAddress;
-  gDyldPorts[0] = PortVariable(sim, "_mach_task_self_");
-  gDyldPorts[1] = PortVariable(mac, "_mach_task_self_");
-  gDyldPorts[2] = PortVariable(mac, "__task_reply_port");
+  gDyldPorts[0] = DyldSymbol(sim, "_mach_task_self_");
+  gDyldPorts[1] = DyldSymbol(mac, "_mach_task_self_");
+  gDyldPorts[2] = DyldSymbol(mac, "__task_reply_port");
   return sim != mac && gDyldPorts[0] && gDyldPorts[1] && gDyldPorts[2] && *gDyldPorts[0] == mach_task_self() &&
          *gDyldPorts[1] == mach_task_self();
 }
@@ -266,9 +234,11 @@ __attribute__((constructor)) static void TemplateStart(int argc, char **argv, ch
   mach_port_array_t ports = NULL;
   task_threads(mach_task_self(), &threads, &threadCount);
   mach_ports_lookup(mach_task_self(), &ports, &portCount);
-  if (threadCount != 1 || !portCount || !ports[0] || !FindDyldPorts(__builtin_return_address(0))) {
+  const struct mach_header_64 *dyld = SimDyld(__builtin_return_address(0));
+  if (threadCount != 1 || !portCount || !ports[0] || !FindDyldPorts(dyld)) {
     _exit(1);   // a fork would have only this thread, or a dyld that can't go on: SimRun spawns the app instead
   }
+  SpeedUpPathSearch(dyld);
   gSimRun = ports[0];
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &gCommands);
   struct kevent changes[2];

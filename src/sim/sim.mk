@@ -38,7 +38,7 @@ $(LIB)/SimFramebuffer: $(SIMFB_OBJ) | $(LIB)
 
 # shims/template: template.dylib, first in a launch template (docs/launch.md). Only libSystem: its constructor must run
 # before any framework's
-TEMPLATE_OBJ := $(call sim_objs,$(SHIMS)/template/template.c)
+TEMPLATE_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/template/*.c))
 $(OBJ)/sim/$(SHIMS)/template/%.o: CFLAGS += -Wall
 $(LIB)/template.dylib: $(TEMPLATE_OBJ) | $(LIB)
 	$(SIM_CLANG) -dynamiclib $^ -o $@
