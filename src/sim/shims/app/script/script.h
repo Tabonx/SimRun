@@ -37,8 +37,19 @@ void SRInspectEdit(NSDictionary *edit);
 @class UIWindowScene, UIWindow;
 UIWindowScene *SRActiveScene(void);
 NSArray<UIWindow *> *SRWindows(void);
+// SimFramebuffer's count of the frames presented so far, or NULL.
+uint64_t (*SRFrameCountFunction(void))(void);
 
 // The native functions the JS modules (js/*.js) are given, each part adding its own to `native`.
 void SRInstallUIBindings(JSValue *native);     // ui.m: touches, keys, text, frame count, screen, view dump
 void SRInstallAXBindings(JSValue *native);     // ax.m: accessibility elements, refs, scrolling into view
 void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objective-C messages, runtime lookups
+
+// axload.m: UIKit's accessibility support. SRAXPreload loads its libraries in the background; SRAXStart turns it on (NO:
+// it can't in this runtime, or SCRIPT_AX_FULL is set). SRAXNeed loads the bundles of the frameworks an object's classes
+// come from (YES if there were any), and SRAXUpdateInformation applies what was loaded to the views there are.
+void SRAXPreload(void);
+void SRAXPreloadAfterFirstFrame(void);
+BOOL SRAXStart(void);
+BOOL SRAXNeed(id object);
+void SRAXUpdateInformation(void);

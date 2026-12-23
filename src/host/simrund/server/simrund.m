@@ -730,6 +730,9 @@ static BOOL ProcessGone(pid_t pid) {
   NSMutableDictionary *vars = [[SREnvironment simulatorVariablesForRoot:r.runtimeRoot deviceType:r.device] mutableCopy];
   vars[@"SIMNS_INSERT"] = [SREnvironment injectedLibrariesForPlatform:platform extra:extra];
   vars[@"SIMULATOR_FRAMEBUFFER_FRAMEWORK"] = [SREnvironment framebufferFrameworkForPlatform:platform];
+  if (r.headless) {
+    vars[@"SCRIPT_PRELOAD"] = @"1";   // it is there to be scripted: accessibility loads after its first frame (docs/scripting.md)
+  }
   if (overrides) {
     [vars addEntriesFromDictionary:overrides];
   }

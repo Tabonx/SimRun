@@ -160,4 +160,7 @@ void SRScriptStart(void) {
   m.port.type = MACH_MSG_PORT_DESCRIPTOR;
   kern_return_t kr = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL);
   VLOG("script port 0x%x, SR_MSG_SCRIPT_HELLO kr=0x%x", gScriptPort, kr);
+  if (getenv("SCRIPT_PRELOAD")) {
+    SRAXPreloadAfterFirstFrame();
+  }
 }

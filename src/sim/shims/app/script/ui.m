@@ -45,7 +45,7 @@ static void SRDumpView(UIView *v, int depth, NSMutableString *out) {
   }
 }
 
-static uint64_t (*SRFrameCountFunction(void))(void) {
+uint64_t (*SRFrameCountFunction(void))(void) {
   static uint64_t (*f)(void);
   static dispatch_once_t once;
   dispatch_once(&once, ^{

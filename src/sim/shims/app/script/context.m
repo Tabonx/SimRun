@@ -96,6 +96,7 @@ static JSContext *SRContext(void) {
 }
 
 void SRRunScript(NSString *src, uint32_t flags, void (^emit)(uint32_t kind, NSString *text)) {
+  SRAXPreload();   // most scripts look at the screen
   JSContext *ctx = SRContext();
   if (!ctx) {
     emit(SR_SCRIPT_EXCEPTION, @"Scripts can't run in this app: JavaScriptCore or SimRun's script library didn't load (see the app's stderr)");

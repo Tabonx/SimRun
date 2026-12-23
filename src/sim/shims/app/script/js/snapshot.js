@@ -17,28 +17,27 @@ const signature = e => `${e.role}\0${e.name}\0${e.id}`;
 internal.signatureOf = ref => signatures.get(ref);
 internal.signature = signature;
 
-// Before the first look at the elements: load UIKit's accessibility support. When that happens (once per app), UIKit
-// goes on loading accessibility bundles in the background for a second or two, and some elements appear only after
-// that, later still (UIStepper's buttons, ~0.6 s after the last bundle). So the first look waits until what a script
-// would see has stopped changing: the loaded bundles and the elements, unchanged for a second (at most 8 s).
-internal.ready = async () => {
-  if (!native.ax.ensure()) {
-    return;
-  }
-  const start = Date.now();
-  let seen = '', since = start;
+// Before the first look at the elements: turn on UIKit's accessibility support (axload.m). SwiftUI finishes its elements
+// in a turn of the run loop after it is first asked for them, so the first look is over once two looks in a row, a frame
+// apart, see the same elements (an app that has just launched gets a second to have any). A runtime where UIKit has to
+// load all of it by itself (ensure() is true) shows no sign of being done, and some elements come a second after the
+// last bundle: then what is seen has to stay the same for 1.2 s.
+const turnOn = async () => {
+  const quiet = native.ax.ensure() ? 1200 : 0, start = Date.now();
+  let seen, since = start;
   while (Date.now() - start < 8000) {
-    const now = `${native.ax.bundleCount()}|${native.ax.collect().map(signature).join('|')}`;
+    const elements = native.ax.collect(), now = JSON.stringify([native.ax.bundleCount(), elements.map(signature)]);
     if (now !== seen) {
       seen = now;
       since = Date.now();
-    } else if (Date.now() - since >= 1000) {
+    } else if (Date.now() - since >= quiet && (elements.length || Date.now() - start >= 1000)) {
       break;
     }
-    await internal.sleep(100);
+    await internal.sleep(quiet ? 100 : 20);
   }
-  await internal.waitForIdle();
 };
+let on;
+internal.ready = () => on ??= turnOn();
 
 // Every element, on screen or not (records as ax.m describes them). Call internal.ready() first.
 internal.collect = () => {
