@@ -195,7 +195,7 @@ static void Serve(NSDictionary *q, SRReply reply) {
       reply(@{});
     }];
   } else if ([op isEqual:@"play"]) {
-    Play(q[@"events"], 0, DISPATCH_TIME_NOW, ^{
+    Play(q[@"events"], 0, dispatch_time(DISPATCH_TIME_NOW, 0), ^{
       reply(@{});
     });
   } else if ([op isEqual:@"scene"]) {
