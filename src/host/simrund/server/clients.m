@@ -1,0 +1,623 @@
+// clients.m — `simrun`'s requests, over the socket (server.h, simrund_proto.h).
+#import "server.h"
+
+@implementation SRServer (Clients)
+- (BOOL)startListening {
+  char path[1024];
+  simrund_socket_path(path, sizeof path);
+  _socketPath = @(path);
+  [NSFileManager.defaultManager createDirectoryAtPath:_socketPath.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+  struct sockaddr_un a;
+  if (simrund_socket_addr(path, &a)) {
+    exit(2);
+  }
+  // a live server already listening? then we're redundant
+  int probe = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (connect(probe, (struct sockaddr *)&a, sizeof a) == 0) {
+    close(probe);
+    LOG(@"another instance is serving %s", path);
+    return NO;
+  }
+  close(probe);
+  unlink(path);
+  _listenFd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (bind(_listenFd, (struct sockaddr *)&a, sizeof a) || listen(_listenFd, 16)) {
+    LOG(@"bind %s: %s", path, strerror(errno));
+    return NO;
+  }
+  chmod(path, 0600);
+  _listenSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, _listenFd, 0, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(_listenSource, ^{
+    int c = accept(self->_listenFd, NULL, NULL);
+    if (c >= 0) {
+      [self readRequestFrom:c];
+    }
+  });
+  dispatch_resume(_listenSource);
+  LOG(@"serving %s", path);
+  return YES;
+}
+
+// GUI instance started while another one serves the socket: ask it to show its launcher and open our apps.
+- (void)forwardToRunningInstance {
+  char path[1024];
+  simrund_socket_path(path, sizeof path);
+  struct sockaddr_un a;
+  if (simrund_socket_addr(path, &a)) {
+    return;
+  }
+  int s = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (connect(s, (struct sockaddr *)&a, sizeof a) == 0) {
+    NSDictionary *msg = @{ @"action": @"show", @"open": _openAtLaunch };
+    simrund_send(s, (__bridge CFDictionaryRef)msg, NULL, 0);
+  }
+  close(s);
+}
+
+static NSString *Str(NSDictionary *d, NSString *key) {
+  id v = d[key];
+  return [v isKindOfClass:NSString.class] && [v length] ? v : nil;
+}
+
+// Sends `reply` to client `c` and closes the connection, off the main thread (a screenshot can be megabytes); then
+// runs `then` on the main thread.
+static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    simrund_send(c, (__bridge CFDictionaryRef)reply, NULL, 0);
+    close(c);
+    if (then) {
+      dispatch_async(dispatch_get_main_queue(), then);
+    }
+  });
+}
+
+- (void)readRequestFrom:(int)c {
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    int fds[3] = { -1, -1, -1 }, nfds = 0;
+    CFDictionaryRef req = simrund_recv(c, fds, &nfds);
+    int f0 = fds[0], f1 = fds[1], f2 = fds[2];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      int got[3] = { f0, f1, f2 };
+      NSDictionary *d = CFBridgingRelease(req);
+      NSString *action = [d[@"action"] isKindOfClass:NSString.class] ? d[@"action"] : nil;
+      if ([action isEqual:@"run"] && nfds == 3) {
+        [self runRequest:d client:c fds:got];
+        return;
+      }
+      for (int i = 0; i < nfds; i++) {
+        close(got[i]);
+      }
+      if ([action isEqual:@"show"]) {   // another SimRun instance handed over
+        close(c);
+        self->_interactive = YES;
+        [self->_idleTimer invalidate];
+        self->_idleTimer = nil;
+        [self->_launcher show];
+        NSArray *open = d[@"open"];
+        if ([open isKindOfClass:NSArray.class] && open.count) {
+          [self->_launcher openPaths:open];
+        }
+        return;
+      }
+      if ([action isEqual:@"quit"]) {   // replies once the app has exited
+        NSString *err = nil;
+        SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
+        if (!r) {
+          SendReply(c, @{ @"error": err }, nil);
+          return;
+        }
+        SRSessionExitHandler old = r.session.onExit;
+        r.session.onExit = ^(SRSession *session, int status) {
+          if (old) {
+            old(session, status);
+          }
+          SendReply(c, @{ @"ok": @YES }, nil);
+        };
+        [r.session terminate];
+        return;
+      }
+      if ([action isEqual:@"eval"]) {
+        [self evalRequest:d client:c];
+        return;
+      }
+      if ([action isEqual:@"pick"]) {
+        [self pickRequest:d client:c];
+        return;
+      }
+      if ([action isEqual:@"inspect"]) {
+        [self inspectRequest:d client:c];
+        return;
+      }
+      if ([action isEqual:@"stop"]) {
+        SendReply(c, @{ @"ok": @YES }, ^{
+          LOG(@"stopped by a client");
+          [NSApp terminate:nil];
+        });
+        return;
+      }
+      if (d) {
+        SendReply(c, [self answer:action request:d], nil);
+      } else {
+        close(c);
+      }
+    });
+  });
+}
+
+// `run`: launch an app for a client, its output going to the client's terminal (`fds`).
+- (void)runRequest:(NSDictionary *)d client:(int)c fds:(const int[3])fds {
+  SRRequest *r = [SRRequest new];
+  r.sock = c;
+  r.fd0 = fds[0];
+  r.fd1 = fds[1];
+  r.fd2 = fds[2];
+  NSString *err = [self prepareClientRun:r request:d];
+  if (err) {
+    LOG(@"launch failed: %@", err);
+    [self reply:r dict:@{ @"error": err }];
+    for (int i = 0; i < 3; i++) {
+      close(fds[i]);
+    }
+    [self closeClient:r];
+    return;
+  }
+  // client gone (e.g. Ctrl-C) before the app exited -> terminate the app
+  dispatch_source_t eof = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, c, 0, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(eof, ^{
+    char b;
+    if (recv(c, &b, 1, MSG_PEEK | MSG_DONTWAIT) == 0) {
+      dispatch_source_cancel(eof);
+      [r.session terminate];
+    }
+  });
+  dispatch_resume(eof);
+  r.eofSource = eof;
+  [self prepare:r];
+}
+
+// `eval`: run a script in an app, streaming its console output and then its outcome to the client.
+- (void)evalRequest:(NSDictionary *)d client:(int)c {
+  NSString *err = nil;
+  SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
+  NSString *source = [d[@"source"] isKindOfClass:NSString.class] ? d[@"source"] : nil;
+  if (r && !source) {
+    err = @"No script";
+  }
+  if (!r || !source) {
+    SendReply(c, @{ @"error": err }, nil);
+    return;
+  }
+  BOOL started = [r.session runScript:source snapshot:[d[@"snapshot"] isEqual:@YES] output:^(NSString *key, NSString *text) {
+    simrund_send(c, (__bridge CFDictionaryRef)@{ key: text }, NULL, 0);
+    if (![key isEqual:@"log"] && ![key isEqual:@"snapshot"]) {
+      close(c);
+    }
+  }];
+  if (!started) {
+    SendReply(c, @{ @"error": r.session.ready ? [NSString stringWithFormat:@"%@ can't run scripts (launched with SCRIPT_DISABLE)", r.session.title]
+                                              : [NSString stringWithFormat:@"%@ is still launching", r.session.title] }, nil);
+  }
+}
+
+// `pick`: answer the app's file picker (the one open, or the next within `timeout` s), or say what it asks for.
+- (void)pickRequest:(NSDictionary *)d client:(int)c {
+  NSString *err = nil;
+  SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
+  if (!r) {
+    SendReply(c, @{ @"error": err }, nil);
+    return;
+  }
+  pid_t pid = r.session.pid;
+  NSArray *paths = [d[@"paths"] isKindOfClass:NSArray.class] ? d[@"paths"] : nil;
+  for (id p in paths) {
+    if (![p isKindOfClass:NSString.class] || ![p isAbsolutePath]) {
+      SendReply(c, @{ @"error": @"Bad request" }, nil);
+      return;
+    }
+  }
+  if (!paths.count && ![d[@"cancel"] isEqual:@YES]) {   // what is open?
+    NSDictionary *picker = [_docPicker pickerOfPid:pid];
+    SendReply(c, picker ? @{ @"picker": picker } : @{}, nil);
+    return;
+  }
+  NSTimeInterval timeout = [d[@"timeout"] isKindOfClass:NSNumber.class] ? [d[@"timeout"] doubleValue] : 10;
+  __block dispatch_source_t eof = nil;
+  id token = [_docPicker pickForPid:pid paths:paths.count ? paths : nil timeout:timeout done:^(NSArray<NSString *> *chosen, NSString *why) {
+    if (eof) {
+      dispatch_source_cancel(eof);
+      eof = nil;
+    }
+    SendReply(c, chosen ? @{ @"chosen": chosen } : @{ @"error": why ?: @"Not picked" }, nil);
+  }];
+  if (!token) {
+    return;   // answered at once
+  }
+  // the client going away (Ctrl-C) withdraws its answer
+  __weak SRDocumentPickerHost *picker = _docPicker;
+  eof = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, c, 0, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(eof, ^{
+    char b;
+    if (recv(c, &b, 1, MSG_PEEK | MSG_DONTWAIT) != 0) {
+      return;
+    }
+    dispatch_source_cancel(eof);
+    eof = nil;
+    [picker withdrawPick:token];
+    close(c);
+  });
+  dispatch_resume(eof);
+}
+
+// `inspect`: the app's layer tree as text (and, with `png`, the Mac copy drawn as PNG, `3d` spread out in depth), then with `watch` a line per
+// update until the client goes away. With `check`, the live copy's text and a fresh copy's, to compare: the app is
+// asked for its whole tree again.
+- (void)inspectRequest:(NSDictionary *)d client:(int)c {
+  NSString *err = nil;
+  SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
+  if (!r) {
+    SendReply(c, @{ @"error": err }, nil);
+    return;
+  }
+  __weak SRSession *s = r.session;   // it holds the observer, which holds finish
+  NSDictionary *set = [d[@"set"] isKindOfClass:NSDictionary.class] ? d[@"set"] : nil;
+  if (set) {   // --set: change one layer's property (it comes back to watchers as a batch)
+    BOOL ok = [r.session editLayer:set[@"id"] key:set[@"key"] value:set[@"value"]];
+    SendReply(c, ok ? @{ @"ok": @YES } : @{ @"error": [NSString stringWithFormat:@"%@ can't be changed (launched with SCRIPT_DISABLE?)", r.session.title] }, nil);
+    return;
+  }
+  BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
+  dispatch_queue_t q = dispatch_queue_create("dev.simrun.inspect-client", DISPATCH_QUEUE_SERIAL);   // writes off the main thread
+  __block id token = nil;
+  __block dispatch_source_t eof = nil;
+  __block BOOL closed = NO;
+  __block int stage = 0;   // 0: waiting for the tree; 1 (check): waiting for the fresh tree; 2: watching
+  __block NSString *before = nil;
+  void (^finish)(NSDictionary *) = ^(NSDictionary *last) {
+    if (closed) {
+      return;
+    }
+    closed = YES;
+    [s removeLayerObserver:token];
+    token = nil;
+    if (eof) {
+      dispatch_source_cancel(eof);
+      eof = nil;
+    }
+    dispatch_async(q, ^{
+      if (last) {
+        simrund_send(c, (__bridge CFDictionaryRef)last, NULL, 0);
+      }
+      close(c);
+    });
+  };
+  token = [s addLayerObserver:^(SRLayerMirror *m, NSDictionary *changes) {
+    if (closed) {
+      return;
+    }
+    if (!changes) {
+      finish(@{ @"error": @"the app went away" });
+      return;
+    }
+    if (stage == 0 && check) {
+      before = m.treeDescription;
+      stage = 1;
+      [s resyncLayers];
+      return;
+    }
+    if (stage == 1) {
+      if ([changes[@"full"] isEqual:@YES]) {
+        finish(@{ @"tree": m.treeDescription, @"before": before });
+      }
+      return;
+    }
+    if (stage == 0) {
+      NSMutableDictionary *reply = [NSMutableDictionary dictionaryWithObject:m.treeDescription forKey:@"tree"];
+      if (png) {
+        // 3D: turned a little to the left and tilted back, as the layer window's 3D view starts
+        NSData *data = explode ? [SRLayerScene PNGOfMirror:m size:CGSizeMake(1400, 1400) yaw:-0.55 pitch:0.3 spacing:0] : [m PNGWithScale:2];
+        if (data) {
+          reply[@"png"] = data;
+        }
+      }
+      if (!watch) {
+        finish(reply);
+        return;
+      }
+      stage = 2;
+      dispatch_async(q, ^{
+        simrund_send(c, (__bridge CFDictionaryRef)reply, NULL, 0);
+      });
+      return;
+    }
+    if (changes.count) {
+      NSString *line = [m describeChanges:changes];
+      dispatch_async(q, ^{
+        simrund_send(c, (__bridge CFDictionaryRef)@{ @"changes": line }, NULL, 0);
+      });
+    }
+  }];
+  if (!token) {
+    SendReply(c, @{ @"error": r.session.ready ? [NSString stringWithFormat:@"%@ can't be inspected (launched with SCRIPT_DISABLE)", r.session.title]
+                                     : [NSString stringWithFormat:@"%@ is still launching", r.session.title] }, nil);
+    return;
+  }
+  // the client going away (Ctrl-C on --watch) stops it
+  eof = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, c, 0, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(eof, ^{
+    char b;
+    if (recv(c, &b, 1, MSG_PEEK | MSG_DONTWAIT) == 0) {
+      finish(nil);
+    }
+  });
+  dispatch_resume(eof);
+}
+
+// Fills in `r` from a client's `run` request: the app, its profile, runtime and device, and its environment (the
+// client's, with the simulator environment for those). Returns why it can't run, or nil.
+- (NSString *)prepareClientRun:(SRRequest *)r request:(NSDictionary *)d {
+  NSArray *argv = d[@"argv"];
+  if (![argv isKindOfClass:NSArray.class] || !argv.count) {
+    return @"Nothing to run";
+  }
+  for (id a in argv) {
+    if (![a isKindOfClass:NSString.class]) {
+      return @"Bad request";
+    }
+  }
+  r.cwd = Str(d, @"cwd") ?: @"/";
+  NSString *target = argv.firstObject;
+  if (!target.absolutePath) {
+    target = [r.cwd stringByAppendingPathComponent:target];
+  }
+  target = target.stringByStandardizingPath;
+  BOOL dir = NO;
+  if (![NSFileManager.defaultManager fileExistsAtPath:target isDirectory:&dir]) {
+    return [NSString stringWithFormat:@"No such file: %@", target];
+  }
+  NSString *exe = target;
+  if (dir) {
+    if (![target.pathExtension isEqualToString:@"app"]) {
+      return [NSString stringWithFormat:@"Not an app or an executable: %@", target];
+    }
+    NSString *problem = [SRAppInfo problemWithAppAtPath:target];
+    if (problem) {
+      return problem;
+    }
+    r.appPath = target;
+    SRAppInfo *info = [SRAppInfo infoWithPath:target];
+    exe = info.executablePath;
+    if (info.deviceBuild) {
+      r.deviceBuild = target;
+    }
+  } else if ([target.stringByDeletingLastPathComponent.pathExtension isEqualToString:@"app"]) {
+    r.appPath = target.stringByDeletingLastPathComponent;   // lets the launcher show it as running
+  }
+  if (r.appPath) {
+    SRAppInfo *info = [SRAppInfo infoWithPath:r.appPath];
+    r.title = info.name;
+    r.bundleID = info.bundleIdentifier.length ? info.bundleIdentifier : nil;
+  }
+  else {
+    r.title = exe.lastPathComponent;
+  }
+  r.argv = [@[ exe ] arrayByAddingObjectsFromArray:[argv subarrayWithRange:NSMakeRange(1, argv.count - 1)]];
+
+  NSString *err = [SREnvironment problemWithProfileName:Str(d, @"profile")];
+  if (err) {
+    return err;
+  }
+  r.profile = [SREnvironment normalizedProfile:Str(d, @"profile")];
+  r.headless = [d[@"headless"] isEqual:@YES];
+  r.withWatchApp = [d[@"withWatchApp"] isEqual:@YES];
+  if ([d[@"pick"] isKindOfClass:NSArray.class]) {
+    NSMutableArray *presets = [NSMutableArray array];
+    for (NSString *p in d[@"pick"]) {
+      if (![p isKindOfClass:NSString.class]) {
+        return @"Bad request";
+      }
+      NSString *path = (p.absolutePath ? p : [r.cwd stringByAppendingPathComponent:p]).stringByStandardizingPath;
+      if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
+        return [NSString stringWithFormat:@"No such file (--pick): %@", path];
+      }
+      [presets addObject:path];
+    }
+    r.pickPresets = presets;
+  }
+  NSString *rtSpec = Str(d, @"runtime"), *devSpec = Str(d, @"device");
+  SRPlatform platform = [SRAppInfo platformOfExecutable:exe];
+  SRRuntime *rt = rtSpec ? [SREnvironment runtimeMatching:rtSpec platform:platform] : [SREnvironment defaultRuntimeForPlatform:platform];
+  if (!rt && rtSpec) {
+    return [NSString stringWithFormat:@"No installed %@ runtime matches \"%@\" (simrun runtimes lists them)", platform, rtSpec];
+  }
+  if (!rt) {
+    return [NSString stringWithFormat:@"%@ is a %@ app, and no %@ Simulator runtime is installed", r.title, platform, platform];
+  }
+  r.runtimeRoot = rt.root;
+  r.device = devSpec ? [SREnvironment deviceTypeWithIdentifier:devSpec runtime:rt] : [SREnvironment defaultDeviceTypeForRuntime:rt];
+  if (devSpec && !r.device) {
+    return [NSString stringWithFormat:@"%@ has no device type \"%@\" (simrun devices --runtime %@ lists them)", rt.name, devSpec, rt.build];
+  }
+  NSMutableArray *env = [NSMutableArray array];
+  if ([d[@"env"] isKindOfClass:NSArray.class]) {
+    for (id kv in d[@"env"]) {
+      if ([kv isKindOfClass:NSString.class]) {
+        [env addObject:kv];
+      }
+    }
+  }
+  r.env = [self environmentFrom:env for:r extraLibrary:Str(d, @"insert") overrides:nil];
+  return nil;
+}
+
+// ---------------------------------------------------------------- client queries
+- (NSDictionary *)describeInstance:(SRRequest *)r {
+  NSMutableDictionary *m = [@{ @"pid": @(r.session.pid), @"title": r.title ?: @"", @"executable": r.argv.firstObject ?: @"",
+                               @"runtime": [SRRuntime runtimeAtRoot:r.runtimeRoot].name ?: r.runtimeRoot ?: @"",
+                               @"ready": @(r.session.isReady) } mutableCopy];
+  if (r.appPath) {
+    m[@"app"] = r.appPath;
+  }
+  if (r.bundleID) {
+    m[@"bundleID"] = r.bundleID;
+  }
+  if (r.profile) {
+    m[@"profile"] = r.profile;
+  }
+  if (r.device.name) {
+    m[@"device"] = r.device.name;
+  }
+  if (r.session.headless) {
+    m[@"headless"] = @YES;
+  }
+  return m;
+}
+- (NSArray<SRRequest *> *)runningInstances {
+  NSMutableArray *a = [NSMutableArray array];
+  for (SRRequest *r in _active) {
+    if (r.session.pid > 0) {
+      [a addObject:r];
+    }
+  }
+  return a;
+}
+
+// The running instance `spec` names: a pid, or an app (its name, bundle ID, executable name or path); among those in
+// `profile` if one is given ("default" too). Several matching instances are an error.
+- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSString **)err {
+  if (!spec) {
+    *err = @"Which app? Give a pid or an app (simrun list shows them)";
+    return nil;
+  }
+  BOOL byPid = [spec rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound;
+  NSString *want = [SREnvironment normalizedProfile:profile];
+  NSMutableArray<SRRequest *> *found = [NSMutableArray array];
+  for (SRRequest *r in [self runningInstances]) {
+    if (profile && !SameProfile(r.profile, want)) {
+      continue;
+    }
+    NSString *exe = r.argv.firstObject;
+    BOOL match = byPid ? r.session.pid == spec.intValue
+                       : [r.title caseInsensitiveCompare:spec] == NSOrderedSame || [r.bundleID caseInsensitiveCompare:spec] == NSOrderedSame ||
+                         [exe.lastPathComponent isEqualToString:spec] || [exe isEqualToString:spec] || [r.appPath isEqualToString:spec.stringByStandardizingPath];
+    if (match) {
+      [found addObject:r];
+    }
+  }
+  if (found.count == 1) {
+    return found[0];
+  }
+  NSString *where = profile ? [NSString stringWithFormat:@" in profile %@", want ?: @"default"] : @"";
+  if (!found.count) {
+    *err = [NSString stringWithFormat:@"No running app matches \"%@\"%@ (simrun list shows them)", spec, where];
+  } else {
+    *err = [NSString stringWithFormat:@"%@ is running %lu times%@ (pids %@): give a pid%@", spec, (unsigned long)found.count, where,
+               [[found valueForKeyPath:@"session.pid"] componentsJoinedByString:@", "], profile ? @"" : @" or --profile"];
+  }
+  return nil;
+}
+
+// The reply to a request other than run, show, quit and stop.
+- (NSDictionary *)answer:(NSString *)action request:(NSDictionary *)d {
+  NSString *err = nil;
+  if ([action isEqual:@"remote"]) {
+    id enable = d[@"enable"];
+    if ([enable isKindOfClass:NSNumber.class] && ![_remote setEnabled:[enable boolValue] error:&err]) {
+      return @{ @"error": err ?: @"failed" };
+    }
+    if ([d[@"reset"] boolValue] && _remote.enabled) {
+      [_remote resetAccessKey];
+    }
+    if (!_remote.enabled) {
+      return @{ @"enabled": @NO, @"port": @(_remote.port) };
+    }
+    return @{ @"enabled": @YES, @"port": @(_remote.port), @"link": _remote.link, @"localLink": _remote.localLink,
+              @"viewers": @(_remote.viewerCount) };
+  }
+  if ([action isEqual:@"list"]) {
+    NSMutableArray *list = [NSMutableArray array];
+    for (SRRequest *r in [self runningInstances]) {
+      [list addObject:[self describeInstance:r]];
+    }
+    return @{ @"instances": list };
+  }
+  if ([action isEqual:@"screenshot"]) {
+    SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
+    if (!r) {
+      return @{ @"error": err };
+    }
+    NSData *png = [r.session screenshotPNG];
+    return png ? @{ @"png": png } : @{ @"error": [NSString stringWithFormat:@"%@ hasn't shown anything yet", r.session.title] };
+  }
+  if ([action isEqual:@"profiles"]) {
+    NSString *app = Str(d, @"app");
+    NSArray *ids = [SREnvironment containerIdentifiers];
+    if (app) {
+      BOOL dir = NO;
+      NSString *path = app.absolutePath ? app.stringByStandardizingPath : nil;
+      if (path && [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&dir]) {
+        app = [SREnvironment containerIdentifierForExecutable:dir ? [SRAppInfo infoWithPath:path].executablePath : path];
+      }
+      ids = @[ app ];
+    }
+    NSMutableArray *apps = [NSMutableArray array];
+    for (NSString *ident in ids) {
+      [apps addObject:@{ @"id": ident, @"profiles": [SREnvironment profilesForIdentifier:ident] }];
+    }
+    return @{ @"apps": apps };
+  }
+  if ([action isEqual:@"runtimes"]) {
+    SRRuntime *current = [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot];
+    NSMutableArray *list = [NSMutableArray array];
+    BOOL listed = NO;
+    NSArray<SRRuntime *> *all = [SREnvironment.installedRuntimes
+        arrayByAddingObjectsFromArray:[SREnvironment installedRuntimesForPlatform:SRPlatformWatchOS]];
+    NSString *watch = [SREnvironment defaultRuntimeForPlatform:SRPlatformWatchOS].build;
+    for (SRRuntime *rt in all) {
+      BOOL ios = [rt.platform isEqualToString:SRPlatformIOS], cur = [rt.build isEqualToString:ios ? current.build : watch];
+      listed |= cur && ios;
+      [list addObject:@{ @"name": rt.name, @"version": rt.version, @"build": rt.build, @"root": rt.root, @"current": @(cur),
+                         @"platform": rt.platform }];
+    }
+    if (current && !listed) {   // SIMRUN_RUNTIME_ROOT outside the installed ones
+      [list addObject:@{ @"name": current.name, @"version": current.version, @"build": current.build, @"root": current.root, @"current": @YES }];
+    }
+    return @{ @"runtimes": list };
+  }
+  if ([action isEqual:@"devices"]) {
+    NSString *spec = Str(d, @"runtime");
+    SRRuntime *rt = !spec ? [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot]
+                          : [SREnvironment runtimeMatching:spec] ?: [SREnvironment runtimeMatching:spec platform:SRPlatformWatchOS];
+    if (!rt) {
+      return @{ @"error": [NSString stringWithFormat:@"No installed runtime matches \"%@\" (simrun runtimes lists them)", spec] };
+    }
+    SRDeviceType *def = [SREnvironment defaultDeviceTypeForRuntime:rt];
+    NSMutableArray *list = [NSMutableArray array];
+    for (SRDeviceType *t in [SREnvironment deviceTypesForRuntime:rt]) {
+      [list addObject:@{ @"identifier": t.identifier, @"name": t.name, @"width": @(t.screenWidth), @"height": @(t.screenHeight),
+                         @"scale": @(t.screenScale), @"default": @([t.identifier isEqualToString:def.identifier]) }];
+    }
+    return @{ @"runtime": rt.name, @"devices": list };
+  }
+  if ([action isEqual:@"status"]) {
+    return @{ @"pid": @(getpid()), @"runtime": [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot ?: @"",
+              @"instances": @([self runningInstances].count) };
+  }
+  return @{ @"error": [NSString stringWithFormat:@"Unknown request \"%@\" (is SimRun older than this simrun?)", action ?: @""] };
+}
+
+- (void)reply:(SRRequest *)r dict:(NSDictionary *)d {
+  if (r.sock >= 0) {
+    simrund_send(r.sock, (__bridge CFDictionaryRef)d, NULL, 0);
+  }
+}
+- (void)closeClient:(SRRequest *)r {
+  if (r.eofSource) {
+    dispatch_source_cancel(r.eofSource);
+    r.eofSource = nil;
+  }
+  if (r.sock >= 0) {
+    close(r.sock);
+    r.sock = -1;
+  }
+}
+@end
