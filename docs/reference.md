@@ -21,7 +21,8 @@ over its socket; `run`, `profiles`, `runtimes` and `devices` start SimRun headle
 | `simrun remote [on \| off \| new-link]` | Remote control ([remote.md](remote.md)): the running apps in a web browser. Prints whether it's on and the link; `on`/`off` turn it on or off (kept for later launches; `on` starts SimRun); `new-link` changes the access key, so earlier links stop working |
 | `simrun status \| stop \| log` | Whether SimRun is running; quit it and its apps; follow its log (`~/Library/Logs/SimRun/simrund.log`) |
 | `tools/sandbox <simrun arguments>` | This checkout's `simrun` with a server, socket, data directory and log of its own, so checkouts don't disturb each other or an installed SimRun |
-| `tools/crash.py <procname> [n]` | Print the latest crash report backtrace for that process |
+| `simrun crash [<pid \| app>]` | Why an app crashed last ([crashes.md](crashes.md)) |
+| `tools/crash.py <procname> [n]` | The latest crash report backtrace of any process, e.g. a daemon |
 
 ## Environment variables
 

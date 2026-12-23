@@ -624,6 +624,9 @@ static NSString *SRPlainString(id s) {
     }
   }
 }
+- (NSString *)output {
+  return [_log copy];
+}
 - (void)showLog {
   if (!_logWindow) {
     _logWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 720, 420)
@@ -652,6 +655,7 @@ static NSString *SRPlainString(id s) {
   if (_pid <= 0 || _exited) {
     return;
   }
+  _terminated = YES;
   kill(_pid, SIGTERM);
   pid_t pid = _pid;
   __weak SRSession *weakSelf = self;

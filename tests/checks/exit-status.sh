@@ -15,3 +15,12 @@ until simrun eval Hello -p $PROFILE true 2>/dev/null; do kill -0 $run || fail "H
 simrun quit Hello -p $PROFILE || fail "quit"
 wait $run
 (( $? == 143 )) || fail "a quit app's exit status isn't SIGTERM's"
+
+# a program without a bundle ID doesn't answer to every name
+simrun run -p $PROFILE $TESTS/crashtest sleep > $TMP/log 2>&1 &
+run=$!
+until simrun list | grep -q "crashtest.*$PROFILE"; do kill -0 $run || fail "crashtest didn't start"; sleep 0.2; done
+simrun quit no-such-app -p $PROFILE 2> /dev/null && fail "quitting an app that isn't running quit another one"
+simrun quit crashtest -p $PROFILE || fail "quit crashtest"
+wait $run
+echo ok

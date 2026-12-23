@@ -14,7 +14,8 @@
 //               pasteboards of its own and no file panels (SRSession headless); pick: files and folders its document
 //               pickers choose from, with no panel (docpickerhost.h). The message carries the client's
 //               stdin/stdout/stderr as SCM_RIGHTS, so the app writes straight to the client's terminal.
-//               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status); or
+//               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status), before that
+//               { crash: string } if it crashed: why, as text (docs/crashes.md); or
 //               { error: string } launch failed. Closing the connection before { exit } terminates the app (this is how
 //               Ctrl-C on the client propagates).
 //   list        -> { instances: [ { pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless? } ] }
@@ -89,6 +90,14 @@ static inline void simrund_log_path(char *buf, size_t n) {
   snprintf(dir, sizeof dir, "%s/Library/Logs/SimRun", simrund_home());
   mkdir(dir, 0755);
   snprintf(buf, n, "%s/simrund.log", dir);
+}
+
+// Where SimRun keeps what it found out about apps that crashed (docs/crashes.md): crashes/ next to its log.
+static inline void simrund_crash_dir(char *buf, size_t n) {
+  simrund_log_path(buf, n);
+  char *slash = strrchr(buf, '/');
+  size_t dir = slash ? (size_t)(slash + 1 - buf) : 0;
+  snprintf(buf + dir, n - dir, "crashes");
 }
 
 static inline int simrund_write_all(int fd, const void *p, size_t n) {

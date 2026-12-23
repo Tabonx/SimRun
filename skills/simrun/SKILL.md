@@ -81,7 +81,9 @@ for i in $(seq 60); do simrun eval MyApp 'true' >/dev/null 2>&1 && break; sleep 
 - **Quitting:** `simrun quit MyApp`. The `simrun run` that launched the app then exits with status 143 (SIGTERM).
   That's normal, not a crash.
 - **After rebuilding,** quit and run again. A running app doesn't pick up a new build.
-- **When the app crashes or never shows a window,** read its output file first, then `simrun log`, SimRun's own log.
+- **When the app crashes,** `simrun run` ends its output with the exception and the backtrace. `simrun crash MyApp` prints
+  them again. `Logger` messages are only in the output with `OS_ACTIVITY_DT_MODE=1`.
+- **When it never shows a window,** read its output file first, then `simrun log`, SimRun's own log.
 
 ## 3. Look, act, check
 
@@ -202,7 +204,8 @@ The error message usually says what to do next.
 | `… is off screen (scrolling didn't bring it on screen)` | Scroll with `app.swipe(…)`, or use `locator.activate()`, which needs no tap. |
 | `… is disabled` / `… keeps moving` | The element isn't enabled, or its frame keeps changing (an animation that never ends). |
 | `No running app matches` / `is still launching` | Not started yet, or it has quit. Check `simrun list` and the app's log. |
-| `the app went away before the script finished` | The app crashed or was quit. Read its log. |
+| `… isn't running: it crashed` | Run the `simrun crash` command it names. |
+| `the app went away before the script finished` | The app crashed or was quit. `simrun crash` says which. |
 | `SimRun isn't running` | Only `run` starts SimRun. Launch the app first. |
 
 ## Beyond the accessibility tree

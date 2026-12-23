@@ -133,7 +133,10 @@ cameratest_FLAGS := -framework UIKit -framework CoreGraphics -framework AVFounda
 containertest_SRC := tests/containers/containertest.m
 containertest_FLAGS := -framework Foundation -Wl,-sectcreate,__TEXT,__entitlements,tests/containers/Entitlements.plist
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest
+crashtest_SRC  := tests/crash/crashtest.m
+crashtest_FLAGS := -framework Foundation
+
+TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest
 $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 
 # a viewer without a browser (tests/remote): the same WebRTC, from vendor/

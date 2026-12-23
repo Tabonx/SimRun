@@ -25,6 +25,7 @@
 #include "session/mirrorwindow.h"
 #include "device/environment.h"
 #include "device/pairing.h"
+#include "crash/crashreport.h"
 #include "apps/library.h"
 #include "apps/devicebuild.h"
 #include "launcher/launcher.h"
@@ -114,6 +115,7 @@ static BOOL SameProfile(NSString *a, NSString *b) {
   int _listenFd;
   NSString *_socketPath;
   NSMutableArray<SRRequest *> *_preparing, *_pending, *_active;   // device builds being converted, waiting for simns, running
+  NSMutableArray<SRRequest *> *_crashed;   // the latest that crashed, for the error when one is asked for
   NSMutableArray<NSString *> *_openAtLaunch;
   NSTimer *_idleTimer;
   SRLauncher *_launcher;
@@ -146,6 +148,7 @@ static BOOL SameProfile(NSString *a, NSString *b) {
     _preparing = [NSMutableArray array];
     _pending = [NSMutableArray array];
     _active = [NSMutableArray array];
+    _crashed = [NSMutableArray array];
     _openAtLaunch = [NSMutableArray array];
     _simns = [NSMutableDictionary dictionary];
     if (mode == SRModeGUI) {
@@ -1326,11 +1329,30 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   if (r.headless) {
     [_pasteboard endIsolationOfPid:r.session.pid];
   }
-  [self reply:r dict:@{ @"exit": @(status) }];
-  [self closeClient:r];
   [_active removeObject:r];
   [_launcher reloadState];
   [self scheduleIdleCheck];
+  if (![SRCrash isCrash:status asked:r.session.terminated]) {
+    [self reply:r dict:@{ @"exit": @(status) }];
+    [self closeClient:r];
+    return;
+  }
+  [_crashed addObject:r];
+  if (_crashed.count > 50) {
+    [_crashed removeObjectAtIndex:0];
+  }
+  SRCrash *crash = [SRCrash new];
+  crash.title = r.session.title;
+  crash.bundleID = r.bundleID;
+  crash.output = r.session.output;
+  crash.pid = r.session.pid;
+  crash.status = status;
+  [crash explain:^(NSString *text) {
+    LOG(@"%@", text);
+    [self reply:r dict:@{ @"crash": text }];
+    [self reply:r dict:@{ @"exit": @(status) }];
+    [self closeClient:r];
+  }];
 }
 
 // ---------------------------------------------------------------- client connections
@@ -1813,6 +1835,26 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   return a;
 }
 
+- (NSArray<SRRequest *> *)requestsIn:(NSArray<SRRequest *> *)requests matching:(NSString *)spec profile:(NSString *)profile {
+  BOOL byPid = [spec rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound;
+  NSString *want = [SREnvironment normalizedProfile:profile];
+  NSMutableArray<SRRequest *> *found = [NSMutableArray array];
+  for (SRRequest *r in requests) {
+    if (profile && !SameProfile(r.profile, want)) {
+      continue;
+    }
+    NSString *exe = r.argv.firstObject;
+    BOOL match = byPid ? r.session.pid == spec.intValue
+                       : [r.title caseInsensitiveCompare:spec] == NSOrderedSame ||
+                         (r.bundleID && [r.bundleID caseInsensitiveCompare:spec] == NSOrderedSame) ||
+                         [exe.lastPathComponent isEqualToString:spec] || [exe isEqualToString:spec] || [r.appPath isEqualToString:spec.stringByStandardizingPath];
+    if (match) {
+      [found addObject:r];
+    }
+  }
+  return found;
+}
+
 // The running instance `spec` names: a pid, or an app (its name, bundle ID, executable name or path); among those in
 // `profile` if one is given ("default" too). Several matching instances are an error.
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSString **)err {
@@ -1820,26 +1862,16 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     *err = @"Which app? Give a pid or an app (simrun list shows them)";
     return nil;
   }
-  BOOL byPid = [spec rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound;
   NSString *want = [SREnvironment normalizedProfile:profile];
-  NSMutableArray<SRRequest *> *found = [NSMutableArray array];
-  for (SRRequest *r in [self runningInstances]) {
-    if (profile && !SameProfile(r.profile, want)) {
-      continue;
-    }
-    NSString *exe = r.argv.firstObject;
-    BOOL match = byPid ? r.session.pid == spec.intValue
-                       : [r.title caseInsensitiveCompare:spec] == NSOrderedSame || [r.bundleID caseInsensitiveCompare:spec] == NSOrderedSame ||
-                         [exe.lastPathComponent isEqualToString:spec] || [exe isEqualToString:spec] || [r.appPath isEqualToString:spec.stringByStandardizingPath];
-    if (match) {
-      [found addObject:r];
-    }
-  }
+  NSArray<SRRequest *> *found = [self requestsIn:[self runningInstances] matching:spec profile:profile];
   if (found.count == 1) {
     return found[0];
   }
   NSString *where = profile ? [NSString stringWithFormat:@" in profile %@", want ?: @"default"] : @"";
-  if (!found.count) {
+  SRRequest *crashed = [self requestsIn:_crashed matching:spec profile:profile].lastObject;
+  if (!found.count && crashed) {
+    *err = [NSString stringWithFormat:@"%@%@ isn't running: it crashed (simrun crash %d says why)", spec, where, crashed.session.pid];
+  } else if (!found.count) {
     *err = [NSString stringWithFormat:@"No running app matches \"%@\"%@ (simrun list shows them)", spec, where];
   } else {
     *err = [NSString stringWithFormat:@"%@ is running %lu times%@ (pids %@): give a pid%@", spec, (unsigned long)found.count, where,

@@ -5,6 +5,7 @@
 // app's, and Ctrl-C (or killing simrun) terminates the app.
 #import <Foundation/Foundation.h>
 #include "simrund_proto.h"
+#import "crash.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <libgen.h>
@@ -76,6 +77,8 @@ static const char kUsage[] =
   "                             link (anyone who has it can use the apps); new-link makes the old ones stop working\n"
   "  status                     whether SimRun is running\n"
   "  stop                       quit SimRun and every app in it\n"
+  "  crash [<pid | app>] | --list\n"
+  "                             why an app crashed last: the exception and the backtrace\n"
   "  log                        follow SimRun's log (~/Library/Logs/SimRun/simrund.log)\n"
   "  skill [path | install [--project] [--claude] | install --dir <dir>]\n"
   "                             the skill that teaches coding agents to drive apps with simrun eval: print it,\n"
@@ -439,6 +442,9 @@ static int Run(NSArray<NSString *> *args) {
     NSDictionary *msg = CFBridgingRelease(simrund_recv(s, NULL, NULL));
     if (!msg) {
       return Fail(@"lost connection to SimRun");
+    }
+    if ([msg[@"crash"] isKindOfClass:NSString.class]) {
+      fprintf(stderr, "\nsimrun: %s", [msg[@"crash"] UTF8String]);
     }
     if ([msg[@"exit"] isKindOfClass:NSNumber.class]) {
       int st = [msg[@"exit"] intValue];
@@ -1076,6 +1082,9 @@ int main(int argc, char **argv) {
     }
     if ([cmd isEqualToString:@"stop"]) {
       return Stop(args);
+    }
+    if ([cmd isEqualToString:@"crash"]) {
+      return CrashCommand(args);
     }
     if ([cmd isEqualToString:@"log"]) {
       return Log(args);
