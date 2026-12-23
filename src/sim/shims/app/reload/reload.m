@@ -335,20 +335,36 @@ static NSArray<NSDictionary *> *Blocking(NSArray<NSDictionary *> *differences) {
   return [differences filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"kind != 'opaque'"]];
 }
 
+// The function that returns the `some View` of this descriptor: "…FQOMQ" is of "…F", a property's "…vpQOMQ" of "…vg".
+static NSString *FunctionOf(NSString *opaque) {
+  NSString *name = [opaque substringToIndex:opaque.length - 4];
+  return [name hasSuffix:@"vp"] ? [[name substringToIndex:name.length - 1] stringByAppendingString:@"g"] : name;
+}
+
 static BOOL IsBody(NSString *opaque) {
   return [opaque containsString:@"4bodyQrvp"] || [opaque containsString:@"4body7contentQr"] || [opaque containsString:@"8makeBody13configurationQr"];
 }
 
-static NSUInteger Commit(SRLink *link, NSSet<NSString *> *closures, NSMutableSet<Class> *classes, NSMutableArray<NSString *> *missed, NSError **error) {
+// `opaque`: descriptors of the `some View` types that are other types now, which only new code knows how to take.
+static NSUInteger Commit(SRLink *link, NSSet<NSString *> *closures, NSArray<NSString *> *opaque, NSMutableSet<Class> *classes, NSMutableArray<NSString *> *missed, NSError **error) {
   static NSMutableDictionary<NSString *, NSArray<NSNumber *> *> *sameContext;   // the versions of a closure that can be the newest
   sameContext = sameContext ?: [NSMutableDictionary dictionary];
   SRPatch *patch = [[SRPatch alloc] init];
   NSUInteger redirected = 0;
   BOOL renews = SRRenewed().count > 0;
+  NSMutableSet<NSString *> *retyped = [NSMutableSet set];
+  for (NSString *descriptor in opaque) {
+    [retyped addObject:FunctionOf(descriptor)];
+    [retyped addObject:[FunctionOf(descriptor) stringByAppendingString:@"Tu"]];
+  }
   for (SRObject *object in link.objects) {
     EachDefined(object, ^(const struct nlist_64 *symbol, const char *name, BOOL text) {
-      if (renews && !object.support && SRInvolvesRenewed(name) && ![link bindsToApp:symbol of:object]) {
-        SRSymbolRetire(name);   // what is there belongs to the old type, and is for values of it
+      if (object.support || (!text && [link bindsToApp:symbol of:object])) {
+        return;
+      }
+      // what is there takes or gives values of the old type, and goes on with those
+      if ((renews && SRInvolvesRenewed(name)) || [retyped containsObject:@(name)] || SRInvolvesOpaque(name, opaque)) {
+        SRSymbolRetire(name);
       }
     });
   }
@@ -374,7 +390,7 @@ static NSUInteger Commit(SRLink *link, NSSet<NSString *> *closures, NSMutableSet
         if (old && !external && SRSymbolNext(old)) {
           return;   // a C function private to its file, of which there are several
         }
-        NSArray<NSNumber *> *reachable = CanRedirect(name) ? nil : sameContext[function] ?: old ? @[ @(old->addr) ] : @[];
+        NSArray<NSNumber *> *reachable = CanRedirect(name) ? nil : !old ? @[] : sameContext[function] ?: @[ @(old->addr) ];
         for (; old; old = SRSymbolNext(old)) {
           if (reachable && ![reachable containsObject:@(old->addr)]) {
             continue;   // a closure from before a change that its context doesn't fit
@@ -573,7 +589,7 @@ static NSDictionary *Load(NSDictionary *request) {
   NSMutableSet<Class> *classes = [NSMutableSet set];
   NSMutableArray<NSString *> *missed = [NSMutableArray array];
   NSError *error = nil;
-  NSUInteger redirected = Commit(link, renewed.count ? [NSSet set] : changes.closures, classes, missed, &error);
+  NSUInteger redirected = Commit(link, renewed.count ? [NSSet set] : changes.closures, [differences valueForKey:@"symbol"], classes, missed, &error);
   if (error) {
     return @{ @"error" : @"cannot change the app's code in memory; relaunch it" };
   }

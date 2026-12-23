@@ -79,6 +79,19 @@ BOOL SRInvolvesRenewed(const char *symbol) {
   return involved;
 }
 
+BOOL SRInvolvesOpaque(const char *symbol, NSArray<NSString *> *descriptors) {
+  if (!descriptors.count || strncmp(symbol, "_$s", 3) || !strstr(symbol, "QO")) {
+    return NO;
+  }
+  NSString *text = Demangled(symbol);
+  for (NSString *descriptor in descriptors) {
+    if ([text containsString:[Demangled(descriptor.UTF8String) stringByReplacingOccurrencesOfString:@"opaque type descriptor for " withString:@""]]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 static BOOL Mentions(uintptr_t name) {
   for (const uint8_t *p = (const uint8_t *)name; p && *p;) {
     uint8_t c = *p++;

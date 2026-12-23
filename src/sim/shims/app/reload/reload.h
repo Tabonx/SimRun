@@ -106,6 +106,7 @@ NSString *SRRenew(NSSet<NSString *> *descriptors);   // by symbol, and what hold
 NSArray<NSString *> *SRRenewed(void);                // symbols of their descriptors
 BOOL SRIsRenewed(uintptr_t descriptor);
 BOOL SRInvolvesRenewed(const char *symbol);
+BOOL SRInvolvesOpaque(const char *symbol, NSArray<NSString *> *descriptors);   // the `some View` of one of these
 
 // ---- redraw.m
 NSUInteger SRRedraw(NSSet<Class> *changed);
