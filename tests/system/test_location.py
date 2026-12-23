@@ -2,8 +2,7 @@
 import re
 import unittest
 
-from simrun import simrun_json
-from system import AppTest
+from system import AppTest, simrun_json
 
 PRAGUE = "50.0875, 14.4213 ±5 at 0.0 m/s, course -1, altitude 0, simulated yes"
 

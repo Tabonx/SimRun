@@ -2,8 +2,7 @@
 import unittest
 
 import oauth
-from simrun import simrun
-from system import AppTest
+from system import AppTest, simrun
 
 CANCELLED = "signed in: no, com.apple.AuthenticationServices.WebAuthenticationSession 1"
 

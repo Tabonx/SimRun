@@ -5,8 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from simrun import simrun_json
-from system import AppTest
+from system import AppTest, simrun_json
 
 
 def pixel(path, x, y):

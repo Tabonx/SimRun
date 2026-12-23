@@ -6,8 +6,7 @@ import tempfile
 import time
 import unittest
 
-from simrun import simrun, simrun_json
-from system import AppTest
+from system import AppTest, simrun, simrun_json
 
 ALERT = {"aps": {"alert": {"title": "Hello", "body": "there"}, "badge": 5, "category": "message"}, "id": "alert"}
 SILENT = {"aps": {"content-available": 1}, "id": "silent"}
