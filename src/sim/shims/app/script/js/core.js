@@ -86,10 +86,10 @@ internal.poll = async (probe, timeout, interval = 60) => {
   if (internal.ready) {
     await internal.ready();
   }
-  const deadline = Date.now() + timeout;
+  const deadline = native.clock.uptime() + timeout;
   for (;;) {
     const r = await probe();
-    if (r.done || Date.now() >= deadline) {
+    if (r.done || native.clock.uptime() >= deadline) {
       return r;
     }
     await sleep(interval);
@@ -105,11 +105,11 @@ internal.waitForIdle = async ({ quiet = 100, timeout = 2000 } = {}) => {
     await sleep(quiet);
     return true;
   }
-  const start = Date.now();
+  const start = native.clock.uptime();
   let since = start, tick = start;
-  while (Date.now() - start < timeout) {
+  while (native.clock.uptime() - start < timeout) {
     await sleep(16);
-    const now = Date.now(), n = native.ui.frameCount();
+    const now = native.clock.uptime(), n = native.ui.frameCount();
     if (n !== last || now - tick > 50) {   // drawing, or the main thread was busy
       last = n;
       since = now;

@@ -54,3 +54,9 @@ void SRCancelTouches(void);
 void SRInstallUIBindings(JSValue *native);     // ui.m: touches, keys, text, frame count, screen, view dump
 void SRInstallAXBindings(JSValue *native);     // ax.m: accessibility elements, refs, scrolling into view
 void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objective-C messages, runtime lookups
+void SRInstallClockBindings(JSValue *native);  // clock.m: the app's clock
+
+// clock.m: `block` on the main queue in `ms` of the app's time; and once the app has come to rest after its launch, on
+// a manual clock (else at once).
+void SRScriptAfter(double ms, dispatch_block_t block);
+void SRScriptWhenLaunched(dispatch_block_t block);

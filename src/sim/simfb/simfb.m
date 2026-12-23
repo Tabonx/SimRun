@@ -13,6 +13,7 @@
 #import <Metal/Metal.h>
 #include <mach/mach_time.h>
 #include <stdatomic.h>
+#include <unistd.h>
 #include "simfb.h"
 #include "protocol.h"
 
@@ -267,6 +268,15 @@ static void viewer_present(IOSurfaceRef surf, uint64_t seq, SFBDisp *d) {
     return;
   }
   int i = take_display_buffer(surf);
+  static int manual = -1;   // on a manual clock (docs/determinism.md) frames come faster than they are shown, and each counts
+  if (manual < 0) {
+    const char *rate = getenv("CLOCK_RATE");
+    manual = rate && !strcmp(rate, "manual");
+  }
+  for (int tries = 0; manual && i < 0 && tries < 2000; tries++) {
+    usleep(500);
+    i = take_display_buffer(surf);
+  }
   if (i < 0) {
     if (++gDropped % 30 == 1) {
       LOG("viewer: host behind, dropped %llu frames\n", gDropped);

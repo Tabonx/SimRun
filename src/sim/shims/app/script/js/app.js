@@ -60,6 +60,8 @@ const app = Object.freeze(internal.trackAll({
     },
   }, 'app.ax')),
   views: () => native.ui.views(),
+  // the app's clock (clock.js)
+  clock: Object.freeze(internal.trackAll(internal.clock, 'app.clock')),
 }, 'app'));
 
 const objc = Object.freeze({

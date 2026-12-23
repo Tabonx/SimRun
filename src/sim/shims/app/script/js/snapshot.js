@@ -25,14 +25,14 @@ internal.ready = async () => {
   if (!native.ax.ensure()) {
     return;
   }
-  const start = Date.now();
+  const start = native.clock.uptime();
   let seen = '', since = start;
-  while (Date.now() - start < 8000) {
+  while (native.clock.uptime() - start < 8000) {
     const now = `${native.ax.bundleCount()}|${native.ax.collect().map(signature).join('|')}`;
     if (now !== seen) {
       seen = now;
-      since = Date.now();
-    } else if (Date.now() - since >= 1000) {
+      since = native.clock.uptime();
+    } else if (native.clock.uptime() - since >= 1000) {
       break;
     }
     await internal.sleep(100);

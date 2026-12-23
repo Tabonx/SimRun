@@ -7,7 +7,7 @@
 SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/wcd.dylib \
-           $(LIB)/containermanagerd.dylib
+           $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib
 IOS_ONLY_LIBS := $(LIB)/camera.dylib
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
@@ -62,6 +62,12 @@ $(LIB)/app.dylib: $(APP_OBJ) $(COMMON_OBJ) $(APP_DIR)/tcc/tcc.tbd | $(LIB)
 	  -Wl,-undefined,dynamic_lookup -Wl,-w -o $@
 	@$(SIGN) $@ 2>/dev/null
 
+# shims/determinism: determinism.dylib, in apps launched with a clock or a random seed of their own (docs/determinism.md)
+DETERMINISM_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/determinism/*.m))
+$(LIB)/determinism.dylib: $(DETERMINISM_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework Metal -framework Security -o $@
+	@$(SIGN) $@ 2>/dev/null
+
 # shims/camera: camera.dylib, AVFoundation capture and UIImagePickerController(.camera), which app.dylib's camera module
 # loads into the app and its WebKit extensions once AVFCapture is loaded (app/camera/cameraapi.h). iOS only: no watchOS
 # copy. Vision is looked up when a metadata output first scans, not linked.
@@ -88,7 +94,7 @@ $(LIB)/containermanagerd.dylib: $(CONTAINERMANAGERD_OBJ) | $(LIB)
 	@$(SIGN) $@ 2>/dev/null
 
 OBJS += $(COMMON_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
-        $(CONTAINERMANAGERD_OBJ)
+        $(CONTAINERMANAGERD_OBJ) $(DETERMINISM_OBJ)
 
 # watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
 # them apart. dyld_sim skips an inserted library of another platform without a word, and the watchOS SDK can't build

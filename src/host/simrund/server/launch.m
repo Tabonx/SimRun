@@ -143,6 +143,10 @@
   }
   [out addObject:@"XPC_SIMULATOR_LAUNCHD_NAME=dev.simrun.simns"];   // value unused; makes sim libxpc use our bootstrap port
   [out addObject:@"XPC_FLAGS=0x0"];
+  NSString *determinism = [SREnvironment determinismLibraryForPlatform:[SRAppInfo platformOfExecutable:exe] environment:out];
+  if (insert.length && determinism) {   // first: the others start on the app's clock
+    insert = [NSString stringWithFormat:@"%@:%@", determinism, insert];
+  }
   if (insert.length) {
     [out addObject:[@"DYLD_INSERT_LIBRARIES=" stringByAppendingString:insert]];
   }

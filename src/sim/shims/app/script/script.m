@@ -142,7 +142,9 @@ static void SRReceive(void) {
       }];
       scripts[@(reply)] = script;
       dispatch_async(dispatch_get_main_queue(), ^{
-        [script start];
+        SRScriptWhenLaunched(^{
+          [script start];
+        });
       });
     }
   }
