@@ -44,7 +44,7 @@ class Templates(unittest.TestCase):
         self.addCleanup(simrun, "stop")
 
     def build_library(self, build):
-        subprocess.run(["xcrun", "-sdk", "iphonesimulator", "clang", "-target", "arm64-apple-ios15.0-simulator", "-dynamiclib",
+        subprocess.run(["xcrun", "-sdk", "iphonesimulator", "clang", "-target", "arm64-apple-ios15.0-simulator", "-dynamiclib", "-framework", "CoreFoundation",
                         f"-DBUILD={build}", str(HERE / "report.c"), "-o", str(self.library)], check=True)
 
     def launch(self, *args, profile="default", **environment):
@@ -134,6 +134,14 @@ class Templates(unittest.TestCase):
         self.assertForked(self.launch(profile="b")[0]["pid"])
         self.assertEqual(simrun("quit", str(app)).returncode, 0)
         self.assertTrue(until(lambda: app not in processes()))
+
+    def test_app_killed_while_it_loads_accessibility(self):
+        app = self.launch(SIMRUN_TEMPLATES="0")[0]["pid"]
+        look = subprocess.Popen([SANDBOX, "eval", str(app), "app.snapshot()"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.4)
+        os.kill(app, signal.SIGKILL)
+        look.wait(30)
+        self.assertFalse(self.launch()[1]["accessibility"])   # else each launch from now on loads it
 
 
 if __name__ == "__main__":

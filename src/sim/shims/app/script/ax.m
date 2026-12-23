@@ -20,32 +20,27 @@ static const UIAccessibilityTraits kSRTraitTextEntry = 1ull << 18, kSRTraitIsEdi
 
 // ---------------------------------------------------------------- loading UIKit's accessibility support
 // Turn ApplicationAccessibilityEnabled on for a moment and have UIApplication re-read it. The setting is shared
-// (com.apple.Accessibility preferences, every app reads it at launch), so it's turned back off right away; what was
-// loaded stays, and the tree keeps following the UI.
+// (com.apple.Accessibility preferences, every app reads it at launch), so UIKit's bundle, which takes long to load, is
+// loaded before, and the setting is turned off even if it was on: an app that quit in between left it so.
 static BOOL SREnsureAX(void) {   // YES if it was loaded just now
   static BOOL done;
   if (done) {
     return NO;
   }
   done = YES;
-  int (*get)(void) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilityEnabled");
   void (*set)(int) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilitySetEnabled");
-  if (!get || !set) {
-    LOG("no _AXSApplicationAccessibility* functions: accessibility elements may be missing");
+  if (!set) {
+    LOG("no _AXSApplicationAccessibilitySetEnabled: accessibility elements may be missing");
     return NO;
   }
   double t = SRNowMS();
-  BOOL was = get() != 0;
-  if (!was) {
-    set(1);
-  }
   #pragma clang diagnostic push
   #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+  [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"_accessibilityBundlePrincipalClass")];
+  set(1);
   [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"_updateApplicationAccessibility")];
+  set(0);
   #pragma clang diagnostic pop
-  if (!was) {
-    set(0);
-  }
   VLOG("accessibility loaded in %.1f ms", SRNowMS() - t);
   return YES;
 }

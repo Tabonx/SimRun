@@ -1,4 +1,5 @@
 // Inserted into an app (simrun run --insert) by tests/launch/test_launch.py: says what the process it runs in was given.
+#include <CoreFoundation/CoreFoundation.h>
 #include <mach/mach.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -26,9 +27,11 @@ __attribute__((constructor)) static void Report(int argc, char **argv, char **en
   thread_extended_info_data_t thread;
   mach_msg_type_number_t n = THREAD_EXTENDED_INFO_COUNT;
   thread_info(pthread_mach_thread_np(pthread_self()), THREAD_EXTENDED_INFO, (thread_info_t)&thread, &n);
+  Boolean accessibility = CFPreferencesGetAppBooleanValue(CFSTR("ApplicationAccessibilityEnabled"), CFSTR("com.apple.Accessibility"), NULL);
   dprintf(2, "REPORT {\"build\": %d, \"pid\": %d, \"argc\": %d, \"last\": \"%s\", \"home\": \"%s\", \"cwd\": \"%s\", \"word\": \"%s\", "
              "\"files\": %d, \"variables\": %d, \"spare\": %s, \"bootstrap\": %s, \"priority\": %d, "
-             "\"qos\": %d}\n",
+             "\"qos\": %d, \"accessibility\": %s}\n",
           BUILD, getpid(), argc, argv[argc - 1], getenv("HOME"), cwd, getenv("LAUNCH_WORD") ?: "", files, variables,
-          getenv("SIMRUN_SPARE_0") || getenv("SIMRUN_TEMPLATE") ? "true" : "false", bootstrap ? "true" : "false", thread.pth_priority, qos_class_self());
+          getenv("SIMRUN_SPARE_0") || getenv("SIMRUN_TEMPLATE") ? "true" : "false", bootstrap ? "true" : "false", thread.pth_priority, qos_class_self(),
+          accessibility ? "true" : "false");
 }
