@@ -77,6 +77,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 - (void)didExit:(int)status;                       // frees the session
 @property (readonly) NSNumber *exitStatus;
 @property SRCrash *crash;                          // set when it has exited, if it crashed
+@property NSDate *lastUsed;                         // when a client last asked for it (launched, if none has)
 @property NSString *endedBecause;                  // why SimRun ended it, if nobody asked for that
 @end
 

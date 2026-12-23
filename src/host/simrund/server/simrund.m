@@ -53,6 +53,7 @@ void SRLog(NSString *fmt, ...) {
 - (instancetype)init {
   if ((self = [super init])) {
     _sock = _fd0 = _fd1 = _fd2 = _captureFD = -1;
+    _lastUsed = [NSDate date];
   }
   return self;
 }
@@ -172,6 +173,7 @@ void SRLog(NSString *fmt, ...) {
     [_openAtLaunch removeAllObjects];
   }
   [self scheduleIdleCheck];
+  [self quitUnusedApps];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {   // Dock icon click
@@ -402,6 +404,30 @@ static BOOL ProcessGone(pid_t pid) {
   r.fd2 = dup(p[1]);
   r.captureFD = p[0];
   [self prepare:r];
+}
+
+// ---------------------------------------------------------------- apps left behind
+// Quits headless apps nobody has used for SIMRUN_APP_IDLE seconds (default 1800, 0 = never): an agent that is done, or
+// gone, often forgets to. An app whose `simrun run` still waits for it ends with that.
+- (void)quitUnusedApps {
+  const char *e = getenv("SIMRUN_APP_IDLE");
+  double limit = e ? atof(e) : 1800;
+  if (limit <= 0) {
+    return;
+  }
+  [NSTimer scheduledTimerWithTimeInterval:MIN(limit / 4, 60) repeats:YES block:^(NSTimer *t) {
+    for (SRRequest *r in [self runningInstances]) {
+      if (r.session.inUse) {
+        r.lastUsed = [NSDate date];
+      }
+      double unused = -r.lastUsed.timeIntervalSinceNow;
+      if (r.session.headless && r.sock < 0 && !r.endedBecause && unused >= limit) {
+        r.endedBecause = [NSString stringWithFormat:@"nobody had used it for %@", unused < 120 ? [NSString stringWithFormat:@"%.0f s", unused] : [NSString stringWithFormat:@"%.0f min", unused / 60]];
+        LOG(@"quitting %@ (pid %d): %@", r.title, r.pid, r.endedBecause);
+        [r.session terminate];
+      }
+    }
+  }];
 }
 
 // ---------------------------------------------------------------- idle exit (headless --serve only)

@@ -356,6 +356,7 @@ static NSString *SRPlainString(id s) {
   dispatch_source_t _inspectSource;        // the layer tree stream, while watched
   SRLayerMirror *_mirror;
   NSMutableArray *_layerObservers;
+  NSHashTable<SRScriptRun *> *_scripts;    // those still running
   NSMutableArray *_frameObservers, *_textObservers;                    // other viewers (remote control)
   dispatch_group_t _readers;                                           // frame observers still reading a surface
   BOOL _textFocused;
@@ -368,6 +369,7 @@ static NSString *SRPlainString(id s) {
   }
   _title = [title copy];
   _surfaces = [NSMutableDictionary dictionary];
+  _scripts = [NSHashTable weakObjectsHashTable];
   _frameObservers = [NSMutableArray array];
   _textObservers = [NSMutableArray array];
   _readers = dispatch_group_create();
@@ -839,7 +841,15 @@ static NSString *SRPlainString(id s) {
 
 // ---------------------------------------------------------------- scripts (scriptrun.h)
 - (SRScriptRun *)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *key, NSString *text))output {
-  return _exited || !_scriptPort ? nil : [[SRScriptRun alloc] initWithSource:source flags:flags scriptPort:_scriptPort output:output];
+  if (_exited || !_scriptPort) {
+    return nil;
+  }
+  SRScriptRun *run = [[SRScriptRun alloc] initWithSource:source flags:flags scriptPort:_scriptPort output:output];
+  [_scripts addObject:run];
+  return run;
+}
+- (BOOL)inUse {
+  return _scripts.allObjects.count || _layerObservers.count || _frameObservers.count;
 }
 
 - (BOOL)isUsable {

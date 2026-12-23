@@ -101,8 +101,10 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
     int sig = WTERMSIG(st);
     NSString *name = sig < NSIG ? [@"SIG" stringByAppendingString:@(sys_signame[sig]).uppercaseString] : @(sig).stringValue;
     exit[@"signal"] = name;
-    exit[@"reason"] = r.endedBecause ? [@"was ended: " stringByAppendingString:r.endedBecause]
-        : [NSString stringWithFormat:r.crash ? @"crashed (%@)" : @"was quit (%@)", name];
+    exit[@"reason"] = [NSString stringWithFormat:r.crash ? @"crashed (%@)" : @"was quit (%@)", name];
+  }
+  if (r.endedBecause) {
+    exit[@"reason"] = [@"was ended: " stringByAppendingString:r.endedBecause];
   }
   [exit addEntriesFromDictionary:r.crash.details ?: @{}];
   NSMutableDictionary *d = [@{ @"exit": exit } mutableCopy];

@@ -504,6 +504,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (err) {
     *err = why;
   }
+  r.lastUsed = [NSDate date];
   return r;
 }
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err {

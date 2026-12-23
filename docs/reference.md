@@ -55,6 +55,7 @@ them in Launch With….
 | `SIMRUND_CAMERA=none` | SimRun is a Mac without cameras: apps' `AVCaptureDevice` video discovery, MobileGestalt camera keys and `UIImagePickerController(.camera)` report unavailable ([camera.md](camera.md)) |
 | `SIMRUND_PERMISSIONS=microphone:denied,camera:denied,audio-capture:authorized` | SimRun pretends macOS has given it these permissions (`denied`, `authorized`, `restricted` or `undetermined`), never asking macOS: to test what apps do without the microphone or camera ([microphone.md](microphone.md#permission), [camera.md](camera.md#permission)) |
 | `SIMRUND_IDLE=secs` | SimRun, started headless by `simrun`, quits after this long without apps (default 600, 0 = never) |
+| `SIMRUN_APP_IDLE=secs` | SimRun quits headless apps nobody has used for this long (default 1800, 0 = never) ([cli.md](cli.md#launching)) |
 | `SIMRUN_REMOTE_PORT=port` | Remote control's port (default 7810) ([remote.md](remote.md)) |
 | `SIMRUN_REMOTE_ICE=json` | Remote control's STUN/TURN servers, a JSON array of `{urls, username?, credential?}` (default Google's public STUN; `[]` none) |
 | `SIMRUN_REMOTE_LOG=1` | WebRTC's own log (info level) in SimRun's log |
