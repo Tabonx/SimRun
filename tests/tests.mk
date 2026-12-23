@@ -10,7 +10,7 @@ define test_app
 $(APPS)/$(1).app: $$($(1)_SRC) $$($(1)_DIR)/Info.plist $$($(1)_DEPS) $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) | $(APPS)
 	@rm -rf $$@ && mkdir -p $$@ && cp $$($(1)_DIR)/Info.plist $$@/
 	$$(if $$($(1)_WATCH),@mkdir -p $$@/Watch && cp -R $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) $$@/Watch/)
-	$$($(1)_CC) $$($(1)_SRC) $$($(1)_FLAGS) -o $$@/$(1)
+	$$($(1)_CC) $$($(1)_SRC) $$($(1)_FLAGS) -o $$@/$(1) || { rm -rf $$@; exit 1; }
 	@$$(SIGN) $$@ 2>/dev/null
 endef
 
