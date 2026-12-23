@@ -1,5 +1,5 @@
 // system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, push,
-// notifications, privacy, location, widgets, intents (docs/system.md).
+// notifications, privacy, location, widgets, intents, background-tasks (docs/system.md).
 #import "client.h"
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
@@ -295,4 +295,39 @@ int Intent(NSArray<NSString *> *args) {
     return kOK;
   }
   return Done(reply, @"performed");
+}
+
+int BackgroundTasks(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, Options(@{ @"--expire-after": @"expireAfter" }), nil, 1, 3, o, rest)) {
+    return kUsage;
+  }
+  if (rest.count == 3 && [rest[1] isEqualToString:@"run"]) {
+    if (o[@"expireAfter"] && [o[@"expireAfter"] doubleValue] <= 0) {
+      return Fail(@"background-tasks: --expire-after has to be above 0");
+    }
+    NSMutableDictionary *a = [@{ @"id": rest[2] } mutableCopy];
+    a[@"expireAfter"] = o[@"expireAfter"] ? @([o[@"expireAfter"] doubleValue]) : nil;
+    NSDictionary *reply = System(@"background-tasks-run", rest[0], a, o);
+    if (!reply[@"error"] && !gJSON) {
+      Print([NSString stringWithFormat:@"%@ after %.1f s%@", [reply[@"success"] boolValue] ? @"completed" : @"failed", [reply[@"seconds"] doubleValue],
+                                       [reply[@"expired"] boolValue] ? @", expired" : @""]);
+      return kOK;
+    }
+    return Done(reply, @"run");
+  }
+  if (rest.count != 1 || o[@"expireAfter"]) {
+    return Fail(@"background-tasks: run takes the id of a task");
+  }
+  NSDictionary *reply = System(@"background-tasks", rest[0], @{}, o);
+  if (reply[@"error"] || gJSON) {
+    return Done(reply, @"listed");
+  }
+  NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ @"ID", @"KIND", @"NOT BEFORE" ]];
+  for (NSDictionary *task in reply[@"tasks"]) {
+    [rows addObject:@[ task[@"id"], task[@"kind"], task[@"earliest"] ?: @"-" ]];
+  }
+  PrintTable(rows);
+  return kOK;
 }

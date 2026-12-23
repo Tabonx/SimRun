@@ -23,6 +23,7 @@ nonisolated func event(_ line: String) {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
   func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
     event("launched")
+    Tasks.register()
     UNUserNotificationCenter.current().delegate = self
     let center = NotificationCenter.default
     center.addObserver(forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: nil) { _ in
@@ -138,6 +139,7 @@ struct Buttons: View {
       Button("Background task") { backgroundTask(ends: true) }
       Button("Background task that never ends") { backgroundTask(ends: false) }
       Button("Heartbeat", action: heartbeat)
+      Button("Submit tasks") { Task { await Tasks.submit() } }
     }
     Section {
       Button("Allow notifications") { Task { await Notifications.ask() } }

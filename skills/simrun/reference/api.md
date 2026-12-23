@@ -145,6 +145,7 @@ error shows what was expected and what was found.
 | `system.setLocation({ latitude, longitude })` | Also `{ route: [places], speed }`, in m/s. Without a place, the location is unknown. |
 | `system.widgets({ kind, directory, family, limit, dark })` | The app's widgets; with a `directory` (absolute), each entry of their timelines drawn into a PNG there. |
 | `system.intents()`, `system.performIntent(name, parameters)` | The app's App Intents; perform one as Shortcuts would, for `{ value, dialog }`. An entity is given by its id or as returned. |
+| `system.backgroundTasks()`, `system.runBackgroundTask(id, { expireAfter })` | The requests the app has submitted to `BGTaskScheduler`; run one now, for `{ success, expired, seconds }`. |
 
 `web` drives the page in the web view in front. A selector is CSS, or `text=Sign in`.
 

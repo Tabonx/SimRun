@@ -13,6 +13,7 @@ simrun privacy MyApp revoke notifications
 simrun location MyApp set 50.0875,14.4213
 simrun widgets MyApp -o widgets --family small  # draws them into widgets/<kind>-small-<entry>.png
 simrun intent MyApp OrderCake size=large         # performs an App Intent; simrun intents lists them
+simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request; without run lists them
 ```
 
 Each is an operation with a name and a dictionary of arguments. A file registers its own with `SRSystemOn`. The command
@@ -31,6 +32,7 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
 | chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard |
 | siriactionsd and linkd (Shortcuts) | stand-in | index the App Intents of installed apps through LaunchServices |
+| dasd | stand-in | decides by the user's habits and the device's power when a task runs; the Simulator has no part of it |
 | tccd | stand-in (`tcc`) | identifies apps by LaunchServices and asks through SpringBoard |
 
 A stand-in speaks the daemon's XPC protocol: `SRStandInFor(name, accept)` in `services.m` takes the connections the
@@ -134,6 +136,15 @@ The intents come from the app's `Metadata.appintents`. LinkServices, which Short
 connection within a process. AppIntents would ask linkd which types the app has. With `isAppMetadataViaXPCEnabled` off it
 reads them from the app.
 
+## Background tasks
+
+The Simulator refuses every request to `BGTaskScheduler`. In SimRun a refresh or processing request is kept until the app
+cancels it or `simrun background-tasks MyApp run <id>` runs it, whatever its earliest date. The command waits for the
+app to complete the task and says how it did. After 30 s, or `--expire-after`, the expiration handler is called.
+
+A request for an identifier that isn't in `BGTaskSchedulerPermittedIdentifiers` fails as on a device. Requests don't
+outlive the app.
+
 ## Tests
 
 `python3 -m unittest discover -s tests/system`, after `make core test-apps`. SystemTest (SwiftUI) and SystemUIKit print
@@ -150,4 +161,5 @@ measured with the same app.
 - Widgets: tapping them, reloads when a timeline ends or `WidgetCenter` asks, tinted and clear appearances, Live
   Activities and controls. Their sizes are those of the Human Interface Guidelines for the screen's width.
 - App Intents: snippets, a choice between values, App Shortcuts' phrases, and intents of an extension.
+- Background tasks: continued processing (`BGContinuedProcessingTask`) and health research, refused as in the Simulator.
 - Opening an https callback of `ASWebAuthenticationSession` is untested.

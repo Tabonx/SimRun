@@ -15,6 +15,8 @@
   <key>CFBundleURLSchemes</key><array><string>systemtest</string></array>
 </dict></array>
 <key>UIBackgroundModes</key><array><string>remote-notification</string><string>fetch</string><string>processing</string></array>
+<key>BGTaskSchedulerPermittedIdentifiers</key>
+  <array><string>refresh</string><string>cleanup</string><string>slow</string><string>stuck</string></array>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
 <key>NSLocationWhenInUseUsageDescription</key>
   <string>To test it</string>

@@ -5,6 +5,10 @@
 //   lifecycle.m   foreground, background, lock, memory warning, termination; RunningBoard's assertions and suspension
 //   notifications.m  local notifications and pushes: usernotificationsd's part and SpringBoard's
 //   privacy.m     the app's permissions, as the user would change them in Settings
+//   location.m    locationd, and where the device is
+//   widgets.m     the app's widget extension, run to draw its timelines
+//   intents.m     the app's App Intents, performed
+//   tasks.m       background tasks, run on demand
 //   viewservices.m  Safari's screens (SFSafariViewController, ASWebAuthenticationSession), run in the app
 //   services.m    the daemons' XPC services the others stand in for
 //
@@ -131,6 +135,7 @@ void SRSystemStart(void) {
   SRLocationStart();
   SRWidgetsStart();
   SRIntentsStart();
+  SRTasksStart();
   SRViewServicesStart();
   SRSystemOn(@"launched", ^(NSDictionary *args, SRSystemReply reply) {   // what the app was launched for has failed, or not
     reply(nil, gLaunchProblem);

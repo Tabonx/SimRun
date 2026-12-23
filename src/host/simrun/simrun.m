@@ -88,6 +88,9 @@ static const char kUsageText[] =
   "  intent <pid | app> [-p <profile>] <name> [<parameter>=<value>...]\n"
   "                             perform one as Shortcuts would, and print what it returns and says. A date is ISO 8601,\n"
   "                             an entity its id, a list JSON\n"
+  "  background-tasks <pid | app> [-p <profile>] [run <id> [--expire-after <s>]]\n"
+  "                             the requests an app has submitted to BGTaskScheduler, or run one now and wait for it to\n"
+  "                             end. It expires after 30 s\n"
   "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
   "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
@@ -541,6 +544,7 @@ int main(int argc, char **argv) {
       { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
       { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },
       { "location", Location }, { "widgets", Widgets }, { "intents", Intents }, { "intent", Intent },
+      { "background-tasks", BackgroundTasks },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {

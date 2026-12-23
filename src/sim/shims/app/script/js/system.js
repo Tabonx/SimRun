@@ -27,6 +27,8 @@ const system = Object.freeze(internal.trackAll({
   widgets: (options = {}) => perform('widgets', options),
   intents: async () => (await perform('intents')).intents,
   performIntent: (name, parameters = {}) => settled('intent', { name, parameters }),
+  backgroundTasks: async () => (await perform('background-tasks')).tasks,
+  runBackgroundTask: (id, { expireAfter } = {}) => settled('background-tasks-run', { id, expireAfter }),
   state: () => perform('state'),
 }, 'system'));
 
