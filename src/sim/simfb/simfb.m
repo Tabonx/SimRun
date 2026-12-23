@@ -263,17 +263,21 @@ static void copy_surface(IOSurfaceRef dst, IOSurfaceRef src, void (^done)(void))
   IOSurfaceUnlock(src, kIOSurfaceLockReadOnly, NULL);
   done();
 }
+static BOOL manual_clock(void) {   // docs/determinism.md
+  static int manual = -1;
+  if (manual < 0) {
+    const char *rate = getenv("CLOCK_RATE");
+    manual = rate && !strcmp(rate, "manual");
+  }
+  return manual;
+}
 static void viewer_present(IOSurfaceRef surf, uint64_t seq, SFBDisp *d) {
   if (!gViewer) {
     return;
   }
   int i = take_display_buffer(surf);
-  static int manual = -1;   // on a manual clock (docs/determinism.md) frames come faster than they are shown, and each counts
-  if (manual < 0) {
-    const char *rate = getenv("CLOCK_RATE");
-    manual = rate && !strcmp(rate, "manual");
-  }
-  for (int tries = 0; manual && i < 0 && tries < 2000; tries++) {
+  // on a manual clock frames come faster than they are shown, and each counts
+  for (int tries = 0; manual_clock() && i < 0 && tries < 2000; tries++) {
     usleep(500);
     i = take_display_buffer(surf);
   }
@@ -693,10 +697,16 @@ EXPORT bool SFBSwapchainSwapSubmit(CFTypeRef s, CFErrorRef *err) {
     sc->cb = nil;
     CFRetain(s);
     uint64_t t = mach_absolute_time();
+    dispatch_semaphore_t called = dispatch_semaphore_create(0);
     dispatch_async(sc->cb_q ?: dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
       cb(NULL, (__bridge id)s, t, t, ctx);
       CFRelease(s);
+      dispatch_semaphore_signal(called);
     });
+    // CA plans its next frame by whether this one has been shown: on a manual clock it always has
+    if (manual_clock() && dispatch_semaphore_wait(called, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC))) {
+      LOG("swap %llu: its callback takes long\n", seq);
+    }
   }
   return true;
 }
