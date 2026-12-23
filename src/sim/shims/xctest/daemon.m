@@ -179,32 +179,28 @@ static void Terminate(SRTarget *t, void (^done)(NSError *)) {
   });
 }
 
-void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
-  SRTarget *t = TargetFor(bundleID, path.length ? path : nil);
-  if (!t.path) {
-    done(Error([NSString stringWithFormat:@"simrun test doesn't know where the app %@ is", bundleID]));
-    return;
-  }
-  Terminate(t, ^(NSError *error) {
-    Launch(t, arguments, environment, done);
-  });
-}
-
-void SRTerminateApp(NSString *bundleID, void (^done)(NSError *)) {
-  Terminate(TargetFor(bundleID, nil), done);
-}
-
-// Brings `t` to the foreground, launching it if it isn't running.
-static void Activate(SRTarget *t, void (^done)(NSError *)) {
-  if (t.state == SRNotRunning) {
-    SRLaunchApp(t.bundleID, nil, nil, nil, done);
-    return;
-  }
+static void BringForward(SRTarget *t, void (^done)(NSError *)) {
   [t.peer send:@{ @"op": @"scene", @"foreground": @YES } reply:^(NSDictionary *answer) {
     t.state = SRForeground;
     Report(t);
     done(answer[@"error"]);
   }];
+}
+
+// Launching an app that runs brings it back: XCUIApplication's launch() terminates it first, activate() doesn't.
+void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
+  SRTarget *t = TargetFor(bundleID, path.length ? path : nil);
+  if (!t.path) {
+    done(Error([NSString stringWithFormat:@"simrun test doesn't know where the app %@ is", bundleID]));
+  } else if (t.state == SRNotRunning) {
+    Launch(t, arguments, environment, done);
+  } else {
+    BringForward(t, done);
+  }
+}
+
+void SRTerminateApp(NSString *bundleID, void (^done)(NSError *)) {
+  Terminate(TargetFor(bundleID, nil), done);
 }
 
 // What SimRun answers a request like the simrun command's.
@@ -463,7 +459,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     completion(NO, Error([NSString stringWithFormat:@"no app of the test run opens %@", url]));
     return;
   }
-  Activate(t, ^(NSError *error) {
+  SRLaunchApp(t.bundleID, nil, nil, nil, ^(NSError *error) {
     if (error) {
       completion(NO, error);
       return;
