@@ -14,6 +14,7 @@ simrun location MyApp set 50.0875,14.4213
 simrun widgets MyApp -o widgets --family small  # draws them into widgets/<kind>-small-<entry>.png
 simrun intent MyApp OrderCake size=large         # performs an App Intent; simrun intents lists them
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request; without run lists them
+simrun store MyApp use Products.storekit        # tests purchases; then buy, refund, expire, fail on…
 ```
 
 Each is an operation with a name and a dictionary of arguments. A file registers its own with `SRSystemOn`. The command
@@ -27,6 +28,7 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | | | Why |
 |---|---|---|
 | locationd | the runtime's | needs few answers of others, which `locationd.dylib` gives |
+| storekitd | the runtime's | tests purchases by itself, given an app's record (`storekitd.dylib`) and its XPC service (`xpcservices.dylib`) |
 | usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run |
 | runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes |
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
@@ -145,6 +147,33 @@ app to complete the task and says how it did. After 30 s, or `--expire-after`, t
 A request for an identifier that isn't in `BGTaskSchedulerPermittedIdentifiers` fails as on a device. Requests don't
 outlive the app.
 
+## Purchases
+
+`simrun store MyApp use Products.storekit` has the app sell what a StoreKit configuration file of Xcode says. Products,
+purchases, entitlements and the signed transactions are then those of StoreKit testing in Xcode. storekitd keeps the
+file and the transactions, also when the app exits, until `clear` and `off`. Running `use` again reads a changed file.
+
+```bash
+simrun store MyApp                              # its products and transactions
+simrun store MyApp buy com.me.pro               # outside the app, which gets it in Transaction.updates
+simrun store MyApp refund com.me.pro            # its last transaction, or one by its id
+simrun store MyApp expire com.me.monthly        # a subscription; renew renews it before its time
+simrun store MyApp ask-to-buy on                # purchases wait for approve or decline
+simrun store MyApp fail on                      # purchases fail
+```
+
+`use` and `off` restart storekitd, so an app that already runs finds the change when it next asks for its products. It
+notices an expired subscription within half a minute.
+
+No dialog asks to confirm a purchase in the app: it is bought at once. SimRun drives storekitd through the
+`SKTestSession` of the runtime's StoreKitTest.framework. Without a file, the App Store has no account and sells nothing.
+
+## The app as LaunchServices knows it
+
+The runtime's lsd doesn't run. The app leaves its path, its data container and its vendor's identifier in
+`Library/SimRun/Apps/<bundle id>`, where the daemons' libraries find it. `UIDevice.identifierForVendor` is that
+identifier: the same for apps whose bundle identifiers differ in the last component only.
+
 ## Tests
 
 `python3 -m unittest discover -s tests/system`, after `make core test-apps`. SystemTest (SwiftUI) and SystemUIKit print
@@ -162,4 +191,6 @@ measured with the same app.
   Activities and controls. Their sizes are those of the Human Interface Guidelines for the screen's width.
 - App Intents: snippets, a choice between values, App Shortcuts' phrases, and intents of an extension.
 - Background tasks: continued processing (`BGContinuedProcessingTask`) and health research, refused as in the Simulator.
+- Purchases: the App Store's own sheets (offer codes, managing subscriptions, refund requests) are untested, as is
+  a promoted purchase.
 - Opening an https callback of `ASWebAuthenticationSession` is untested.

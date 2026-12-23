@@ -6,18 +6,6 @@
 #import "app.h"
 #import "system/system.h"
 
-// LaunchServices knows no apps here: locationd.dylib finds an app's bundle by its identifier in this directory.
-static void SRRegisterApp(void) {
-  NSBundle *app = NSBundle.mainBundle;
-  NSString *shared = NSProcessInfo.processInfo.environment[@"SIMULATOR_SHARED_RESOURCES_DIRECTORY"];
-  if (!app.bundleIdentifier || !shared) {
-    return;
-  }
-  NSString *dir = [shared stringByAppendingPathComponent:@"Library/SimRun/Apps"];
-  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
-  [app.bundlePath writeToFile:[dir stringByAppendingPathComponent:app.bundleIdentifier] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-}
-
 void SRLocationTellState(BOOL foreground) {
   static int token = NOTIFY_TOKEN_INVALID;
   const char *name = [@"dev.simrun.app." stringByAppendingString:NSBundle.mainBundle.bundleIdentifier ?: @""].UTF8String;
@@ -124,7 +112,6 @@ void SRAuthorizeLocation(int status) {
 }
 
 void SRLocationStart(void) {
-  SRRegisterApp();
   SRSystemOn(@"location", ^(NSDictionary *args, SRSystemReply reply) {
     SRSimulateLocation(args, reply);
   });

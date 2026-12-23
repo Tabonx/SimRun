@@ -2,7 +2,7 @@
 // locationd would ask the parts of iOS that SimRun doesn't run (docs/system.md):
 //
 //   * LaunchServices: the record of an app, from its bundle, whose path the app leaves in Library/SimRun/Apps
-//     (app/system/location.m).
+//     (app/system/installed.m).
 //   * runningboardd: whether an app runs and is in front, from the notifyd state that the app posts.
 //   * SpringBoard: the question whether an app may use the location is answered as if the user agreed. The status bar's
 //     arrow is nobody's business: without its server, publishing it calls itself until the stack ends.
@@ -171,7 +171,7 @@ static void Watch(NSString *identifier) {
 // ---------------------------------------------------------------- the apps
 static NSBundle *App(NSString *identifier) {
   NSString *file = [@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SimRun/Apps" stringByAppendingPathComponent:identifier]];
-  NSString *path = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:NULL];
+  NSString *path = [NSDictionary dictionaryWithContentsOfFile:file][@"path"];
   NSBundle *bundle = path ? [NSBundle bundleWithPath:path] : nil;
   if (bundle) {
     dispatch_async(gQueue, ^{

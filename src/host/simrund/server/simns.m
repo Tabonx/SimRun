@@ -31,12 +31,14 @@
   NSMutableDictionary *vars = [[SREnvironment simulatorVariablesForRoot:root] mutableCopy];
   vars[@"SIMNS_HOST_SLOT"] = @"0";
   // wcd, the WatchConnectivity daemon, gets SimRun's answers to what it asks LaunchServices and Carousel (pairing.h);
+  // storekitd finds the XPC service it needs (src/sim/shims/xpcservices), and the apps (src/sim/shims/storekitd);
   // containermanagerd doesn't delete apps' data containers, which it has no record of, as orphans (src/sim/shims/containermanagerd)
   SRPlatform platform = [SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS;
   NSString *lib = [SREnvironment libraryDirectoryForPlatform:platform];
-  vars[@"SIMNS_DAEMON_INSERT"] = [NSString stringWithFormat:@"com.apple.wcd=%@,com.apple.containermanagerd=%@,com.apple.locationd=%@",
+  vars[@"SIMNS_DAEMON_INSERT"] = [NSString stringWithFormat:@"com.apple.wcd=%@,com.apple.containermanagerd=%@,com.apple.locationd=%@,com.apple.storekitd=%@:%@",
                                   [lib stringByAppendingPathComponent:@"wcd.dylib"], [lib stringByAppendingPathComponent:@"containermanagerd.dylib"],
-                                  [lib stringByAppendingPathComponent:@"locationd.dylib"]];
+                                  [lib stringByAppendingPathComponent:@"locationd.dylib"], [lib stringByAppendingPathComponent:@"xpcservices.dylib"],
+                                  [lib stringByAppendingPathComponent:@"storekitd.dylib"]];
   NSMutableArray *env = [NSMutableArray array];
   for (NSString *kv in [SREnvironment environment:[SREnvironment processEnvironment] withOverrides:vars]) {
     if (![kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {

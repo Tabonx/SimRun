@@ -1,5 +1,5 @@
 // system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, push,
-// notifications, privacy, location, widgets, intents, background-tasks (docs/system.md).
+// notifications, privacy, location, widgets, intents, background-tasks, store (docs/system.md).
 #import "client.h"
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
@@ -329,5 +329,42 @@ int BackgroundTasks(NSArray<NSString *> *args) {
     [rows addObject:@[ task[@"id"], task[@"kind"], task[@"earliest"] ?: @"-" ]];
   }
   PrintTable(rows);
+  return kOK;
+}
+
+int Store(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, Options(nil), nil, 1, 3, o, rest)) {
+    return kUsage;
+  }
+  NSString *action = rest.count > 1 ? rest[1] : nil;
+  if (action && rest.count != ([@[ @"off", @"clear" ] containsObject:action] ? 2 : 3)) {
+    return Fail(@"store: %@ %@", action, rest.count == 2 ? @"what?" : @"takes nothing");
+  }
+  NSMutableDictionary *a = [NSMutableDictionary dictionary];
+  a[@"action"] = action;
+  if (rest.count == 3) {
+    a[@"value"] = [action isEqualToString:@"use"] ? AbsolutePath(rest[2]) : rest[2];
+  }
+  NSDictionary *reply = System(@"store", rest[0], a, o);
+  if (reply[@"error"] || gJSON || !reply[@"products"]) {
+    return Done(reply, @"off");
+  }
+  NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ @"PRODUCT", @"TYPE", @"PRICE", @"NAME" ]];
+  for (NSDictionary *p in reply[@"products"]) {
+    [rows addObject:@[ p[@"id"], p[@"type"], p[@"price"], p[@"name"] ]];
+  }
+  PrintTable(rows);
+  if ([reply[@"transactions"] count]) {
+    Print(@"");
+    rows = [NSMutableArray arrayWithObject:@[ @"TRANSACTION", @"PRODUCT", @"PURCHASED", @"STATE" ]];
+    for (NSDictionary *t in reply[@"transactions"]) {
+      NSString *state = t[@"refunded"] ? [@"refunded " stringByAppendingString:t[@"refunded"]] : t[@"pending"] ? @"waits for approval"
+                      : t[@"expires"] ? [@"expires " stringByAppendingString:t[@"expires"]] : @"-";
+      [rows addObject:@[ [t[@"id"] stringValue], t[@"product"], t[@"purchased"] ?: @"-", state ]];
+    }
+    PrintTable(rows);
+  }
   return kOK;
 }

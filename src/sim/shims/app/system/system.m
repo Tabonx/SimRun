@@ -132,10 +132,12 @@ void SRSystemStart(void) {
   SRLinksStart();
   SRNotificationsStart();
   SRPrivacyStart();
+  SRInstalledStart();
   SRLocationStart();
   SRWidgetsStart();
   SRIntentsStart();
   SRTasksStart();
+  SRStoreStart();
   SRViewServicesStart();
   SRSystemOn(@"launched", ^(NSDictionary *args, SRSystemReply reply) {   // what the app was launched for has failed, or not
     reply(nil, gLaunchProblem);

@@ -1,0 +1,68 @@
+// Purchases, for `simrun store`: what StoreKit tells the app about its products and transactions.
+import StoreKit
+import SwiftUI
+import UIKit
+
+@MainActor enum Purchases {
+  static func watch() {
+    Task {
+      for await update in Transaction.updates {
+        if case .verified(let transaction) = update {
+          event("update \(transaction.productID)\(transaction.revocationDate == nil ? "" : " revoked")")
+          await transaction.finish()
+        }
+      }
+    }
+  }
+
+  static func list() async {
+    do {
+      let products = try await Product.products(for: ["coffee", "pro", "monthly", "unknown"])
+      event("products: \(products.map { "\($0.id) \($0.displayPrice)" }.sorted())")
+    } catch {
+      event("no products: \(error)")
+    }
+    var owned: [String] = []
+    for await case .verified(let transaction) in Transaction.currentEntitlements {
+      owned.append(transaction.productID)
+    }
+    event("owned: \(owned.sorted())")
+  }
+
+  static func buy(_ id: String) async {
+    do {
+      guard let product = try await Product.products(for: [id]).first else {
+        event("no product \(id)")
+        return
+      }
+      switch try await product.purchase() {
+      case .success(.verified(let transaction)):
+        await transaction.finish()
+        event("bought \(transaction.productID) in \(transaction.environment.rawValue)")
+      case .success(.unverified): event("bought \(id), unverified")
+      case .pending: event("\(id) is pending")
+      case .userCancelled: event("\(id) cancelled")
+      @unknown default: event("\(id): unknown")
+      }
+    } catch {
+      event("\(id) failed")
+    }
+  }
+
+  static func vendor() {
+    event("vendor \(UIDevice.current.identifierForVendor?.uuidString ?? "-")")
+  }
+}
+
+struct PurchaseButtons: View {
+  var body: some View {
+    Section {
+      Button("List purchases") { Task { await Purchases.list() } }
+      ForEach(["coffee", "pro", "monthly"], id: \.self) { id in
+        Button("Buy \(id)") { Task { await Purchases.buy(id) } }
+      }
+      Button("Vendor", action: Purchases.vendor)
+    }
+    .task { Purchases.watch() }
+  }
+}

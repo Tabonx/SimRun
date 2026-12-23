@@ -39,10 +39,12 @@ SR_HIDDEN BOOL SRIsAssociated(NSString *service, NSString *host);   // links.m: 
 #define SR_NOTIFICATIONS_SERVICE "SimRunNotifications"
 SR_HIDDEN void SRNotificationsStart(void);
 SR_HIDDEN void SRPrivacyStart(void);
+SR_HIDDEN void SRInstalledStart(void);
 SR_HIDDEN void SRLocationStart(void);
 SR_HIDDEN void SRWidgetsStart(void);
 SR_HIDDEN void SRIntentsStart(void);
 SR_HIDDEN void SRTasksStart(void);
+SR_HIDDEN void SRStoreStart(void);
 SR_HIDDEN BOOL SRExtensionProgram(int argc, char *argv[]);   // widgets.m: runs the extension this process is; NO if it can't
 SR_HIDDEN int SRLocationAuthorization(void);   // location.m: CLAuthorizationStatus
 SR_HIDDEN void SRAuthorizeLocation(int status);

@@ -140,7 +140,7 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 `tapNotification(id, { action, text })`, `deliverNotification(id)`, `privacy(action, service)`,
 `setLocation({ latitude, longitude })` or `({ route: […], speed })`, `widgets({ directory })`,
 `intents()`, `performIntent(name, parameters)`, `backgroundTasks()`,
-`runBackgroundTask(id, { expireAfter })` and `state()`.
+`runBackgroundTask(id, { expireAfter })`, `store(action, value)` and `state()`.
 
 **Web pages:** `web` drives the page in front, in a `WKWebView`, a `SFSafariViewController` or a web sign-in:
 `snapshot()` (the page as text, with a selector for each control), `click(selector)`, `fill(selector, text)`,

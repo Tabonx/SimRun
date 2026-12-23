@@ -1,0 +1,113 @@
+"""simrun store: SystemTest's purchases, tested with Products.storekit (docs/system.md)."""
+import os
+import unittest
+
+from system import AppTest, simrun_json
+
+PRODUCTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Products.storekit")
+
+
+class Purchases(AppTest):
+    def setUp(self):
+        self.launch(arguments=("-show", "store"))
+        self.store("use", PRODUCTS)
+        self.store("clear")   # the next transaction is 0
+
+    def store(self, *args):
+        status, value = simrun_json("store", self.app, *args)
+        self.assertEqual(status, 0, value)
+        return value
+
+    def bought(self):
+        return [t["product"] for t in self.store()["transactions"]]
+
+    def owned(self):
+        self.events()
+        self.tap("List purchases")
+        self.wait_until(lambda: any(line.startswith("owned:") for line in self.peek()))
+        return self.events()[-1]
+
+    def peek(self):
+        return [line[7:] for line in self.log().splitlines() if line.startswith("event: ")][self.seen:]
+
+    def test_products(self):
+        self.assertEqual([(p["id"], p["type"], p["price"]) for p in self.store()["products"]],
+                         [("coffee", "Consumable", "0.99"), ("pro", "NonConsumable", "7.99"), ("monthly", "RecurringSubscription", "1.99")])
+        self.tap("List purchases")
+        self.assertIn('products: ["coffee $0.99", "monthly $1.99", "pro $7.99"]', self.wait("owned: []"))
+
+    def test_buying_in_the_app(self):
+        self.tap("Buy pro")
+        self.wait("bought pro in Xcode")
+        self.assertEqual(self.bought(), ["pro"])
+        self.assertIn("pro is bought already", self.do("store", "buy", "pro", status=1))
+        self.assertIn("pro", self.do("store"))
+        self.store("refund", "pro")
+        self.wait("update pro revoked")
+        self.assertEqual(self.owned(), "owned: []")
+        self.assertIn("refunded", self.store()["transactions"][0])
+
+    def test_buying_outside(self):
+        self.store("buy", "monthly")
+        self.wait("update monthly")
+        self.assertEqual(self.owned(), 'owned: ["monthly"]')
+        self.store("renew", "monthly")
+        self.assertEqual(self.bought(), ["monthly", "monthly"])
+        self.store("expire", "monthly")
+        self.wait_until(lambda: self.owned() == "owned: []", 30)   # storekitd asks again after a while
+
+    def test_asking_to_buy(self):
+        self.store("ask-to-buy", "on")
+        self.tap("Buy pro")
+        self.wait("pro is pending")
+        self.assertTrue(self.store()["transactions"][0]["pending"])
+        self.store("approve", "pro")
+        self.wait("update pro")
+        self.tap("Buy coffee")
+        self.wait("coffee is pending")
+        self.store("decline", "coffee")
+        self.assertIn("no transaction coffee that waits", self.do("store", "approve", "coffee", status=1))
+
+    def test_failing(self):
+        self.store("fail", "on")
+        self.tap("Buy pro")
+        self.wait("pro failed")
+        self.store("fail", "off")
+        self.tap("Buy pro")
+        self.wait("bought pro in Xcode")
+
+    def test_a_new_launch(self):
+        self.store("buy", "pro")
+        self.launch(arguments=("-show", "store"))
+        self.assertEqual(self.owned(), 'owned: ["pro"]')
+
+    def test_off(self):
+        self.store("off")
+        self.assertIn("has no .storekit file", self.do("store", status=1))
+        self.assertIn("has no .storekit file", self.do("store", "buy", "pro", status=1))
+        self.tap("List purchases")
+        self.assertIn("products: []", self.wait("owned: []"))
+        self.store("use", PRODUCTS)
+        self.tap("Buy pro")
+        self.wait("bought pro in Xcode")
+
+    def test_mistakes(self):
+        self.assertIn("no product tea, only coffee, pro, monthly", self.do("store", "buy", "tea", status=1))
+        self.assertIn("no transaction pro", self.do("store", "refund", "pro", status=1))
+        self.assertIn("isn't a .storekit file", self.do("store", "use", __file__, status=1))
+        self.assertIn("store can't sell", self.do("store", "sell", "pro", status=1))
+        self.assertIn("is on or off", self.do("store", "fail", "maybe", status=1))
+        self.assertIn("buy what?", self.do("store", "buy", status=1))
+
+    def test_vendor(self):
+        self.tap("Vendor")
+        self.wait_until(self.peek)
+        vendor = self.events()[-1]
+        self.assertRegex(vendor, r"^vendor [0-9A-F-]{36}$")
+        self.launch(arguments=("-show", "store"))
+        self.tap("Vendor")
+        self.wait(vendor)
+
+
+if __name__ == "__main__":
+    unittest.main()

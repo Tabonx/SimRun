@@ -10,6 +10,8 @@
 //  * com.apple.MapKit.SnapshotService (MKMapSnapshotter): MapKit.framework/XPCServices/com.apple.MapKit.SnapshotService.xpc,
 //    spawned in the app's simns namespace so VectorKit and GeoServices inside it reach geod, metal.simulator and
 //    IOSurface.Remote.
+//  * com.apple.ASOctaneSupportXPCService: the App Store that storekitd, which gets this library too, tests purchases
+//    against (docs/system.md).
 // Env: XPCSERVICES_VERBOSE=1, XPCSERVICES_DISABLE=1 (no compiler service: Metal compiles nothing, CA aborts).
 #import <Foundation/Foundation.h>
 #include <mach/mach.h>
@@ -56,6 +58,8 @@ static SRService gServices[] = {
     "/System/Library/Frameworks/Metal.framework/XPCServices/MTLCompilerService.xpc/MTLCompilerService", NO },
   { "com.apple.MapKit.SnapshotService",
     "/System/Library/Frameworks/MapKit.framework/XPCServices/com.apple.MapKit.SnapshotService.xpc/com.apple.MapKit.SnapshotService", YES },
+  { "com.apple.ASOctaneSupportXPCService",
+    "/System/Library/PrivateFrameworks/ASOctaneSupport.framework/XPCServices/ASOctaneSupportXPCService.xpc/ASOctaneSupportXPCService", YES },
 };
 
 static dispatch_queue_t service_queue(void) {

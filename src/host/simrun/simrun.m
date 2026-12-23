@@ -91,6 +91,10 @@ static const char kUsageText[] =
   "  background-tasks <pid | app> [-p <profile>] [run <id> [--expire-after <s>]]\n"
   "                             the requests an app has submitted to BGTaskScheduler, or run one now and wait for it to\n"
   "                             end. It expires after 30 s\n"
+  "  store <pid | app> [-p <profile>] [use <file.storekit> | off | clear | ask-to-buy <on | off> | fail <on | off>]\n"
+  "  store <pid | app> [-p <profile>] buy | expire | renew | refund | approve | decline <product | transaction>\n"
+  "                             test purchases: use has the app sell what a StoreKit file of Xcode says, until off;\n"
+  "                             the others do what a customer or the App Store would. Alone: products and transactions\n"
   "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
   "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
@@ -545,6 +549,7 @@ int main(int argc, char **argv) {
       { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },
       { "location", Location }, { "widgets", Widgets }, { "intents", Intents }, { "intent", Intent },
       { "background-tasks", BackgroundTasks },
+      { "store", Store },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {

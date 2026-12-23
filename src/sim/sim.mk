@@ -7,12 +7,13 @@
 SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/wcd.dylib \
-           $(LIB)/containermanagerd.dylib $(LIB)/locationd.dylib $(LIB)/widgets.dylib
+           $(LIB)/containermanagerd.dylib $(LIB)/locationd.dylib $(LIB)/storekitd.dylib \
+           $(LIB)/widgets.dylib
 IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/widgets.dylib
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
 
-COMMON_OBJ := $(call sim_objs,$(SIM)/common/common.m)
+COMMON_OBJ := $(call sim_objs,$(wildcard $(SIM)/common/*.m))
 $(OBJ)/sim/$(SIM)/common/%.o $(OBJ)/sim/$(SHIMS)/xpcservices/%.o: CPPFLAGS += -I$(SIM)/common
 
 # simns: the launchd_sim stand-in (docs/simns.md), run by SimRun as `simns --serve`
@@ -109,8 +110,15 @@ $(LIB)/locationd.dylib: $(LOCATIOND_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
 	@$(SIGN) $@ 2>/dev/null
 
+# shims/storekitd: storekitd.dylib, in storekitd (SIMNS_DAEMON_INSERT), the apps' records in LaunchServices
+STOREKITD_OBJ := $(call sim_objs,$(SHIMS)/storekitd/storekitd.m)
+$(OBJ)/sim/$(SHIMS)/storekitd/%.o: CPPFLAGS += -I$(SIM)/common
+$(LIB)/storekitd.dylib: $(STOREKITD_OBJ) $(COMMON_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
+	@$(SIGN) $@ 2>/dev/null
+
 OBJS += $(COMMON_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
-        $(CONTAINERMANAGERD_OBJ) $(LOCATIOND_OBJ) $(WIDGETS_OBJ)
+        $(CONTAINERMANAGERD_OBJ) $(LOCATIOND_OBJ) $(STOREKITD_OBJ) $(WIDGETS_OBJ)
 
 # watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
 # them apart. dyld_sim skips an inserted library of another platform without a word, and the watchOS SDK can't build
