@@ -48,12 +48,13 @@ typedef enum { SRBatteryDraining, SRBatteryCharging, SRBatteryCharged } SRBatter
 - (long long)statusBarModernStyle;
 - (NSDictionary *)statusBarPartStyles;
 - (double)statusBarAlpha;
-- (long long)interfaceOrientation;
 @end
 
 static CAContext *gContext;
-static UIView *gScreen, *gBar;   // the screen in the app's orientation, and the bar across its top
+static UIWindow *gWindow;
+static UIView *gBar;
 static id gClientSettings;
+static UIInterfaceOrientation gOrientation;
 static dispatch_source_t gClock;
 
 NSDictionary<NSString *, NSArray<NSString *> *> *SRStatusBarValues(void) {
@@ -113,21 +114,15 @@ static void Update(void) {
     return;
   }
   CGSize portrait = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
-  UIInterfaceOrientation orientation = [gClientSettings interfaceOrientation] ?: UIInterfaceOrientationPortrait;
-  BOOL landscape = UIInterfaceOrientationIsLandscape(orientation);
-  CGFloat angle = orientation == UIInterfaceOrientationPortraitUpsideDown ? M_PI
-      : orientation == UIInterfaceOrientationLandscapeRight ? M_PI_2 : orientation == UIInterfaceOrientationLandscapeLeft ? -M_PI_2 : 0;
-  CGSize size = landscape ? CGSizeMake(portrait.height, portrait.width) : portrait;
-  CGFloat height = [gBar.class intrinsicContentSizeForTargetScreen:UIScreen.mainScreen orientation:orientation onLockScreen:NO].height;
+  CGSize size = UIInterfaceOrientationIsLandscape(gOrientation) ? CGSizeMake(portrait.height, portrait.width) : portrait;
+  CGFloat height = [gBar.class intrinsicContentSizeForTargetScreen:UIScreen.mainScreen orientation:gOrientation onLockScreen:NO].height;
   BOOL hidden = [gClientSettings statusBarHidden] || height == 0 || [SRSetting(@"status-bar") isEqualToString:@"off"];
   [UIView performWithoutAnimation:^{
-    gScreen.bounds = CGRectMake(0, 0, size.width, size.height);
-    gScreen.center = CGPointMake(portrait.width / 2, portrait.height / 2);
-    gScreen.transform = CGAffineTransformMakeRotation(angle);
+    gWindow.frame = CGRectMake(0, 0, size.width, size.height);
     gBar.frame = CGRectMake(0, 0, size.width, height);
-    gScreen.hidden = hidden;
+    gBar.hidden = hidden;
     gBar.alpha = [gClientSettings respondsToSelector:@selector(statusBarAlpha)] ? [gClientSettings statusBarAlpha] : 1;
-    [gBar setOrientation:orientation];
+    [gBar setOrientation:gOrientation];
     [gBar setStyle:[gClientSettings statusBarModernStyle]];
     NSDictionary *parts = [gClientSettings respondsToSelector:@selector(statusBarPartStyles)] ? [gClientSettings statusBarPartStyles] : nil;
     [parts enumerateKeysAndObjectsUsingBlock:^(NSString *part, NSNumber *style, BOOL *stop) {
@@ -144,19 +139,15 @@ static void Build(void) {
     LOG("no STUIStatusBar in this runtime: no status bar");
     return;
   }
-  CGSize portrait = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
   // Traits reach views only in a window: the bar's text turns white through its dark style. This one belongs to no scene
   // and UIKit never shows it, so nothing in the app lists it.
-  static UIWindow *root;
-  root = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, portrait.width, portrait.height)];
-  root.layer.hidden = NO;
-  gScreen = [[UIView alloc] initWithFrame:root.bounds];
+  gWindow = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+  gWindow.layer.hidden = NO;
   gBar = [[c alloc] initWithStyle:0];
   [gBar setTargetScreen:UIScreen.mainScreen];
-  [root addSubview:gScreen];
-  [gScreen addSubview:gBar];
+  [gWindow addSubview:gBar];
   gContext = [CAContext remoteContextWithOptions:@{}];
-  gContext.layer = root.layer;
+  gContext.layer = gWindow.layer;
   Update();
   SRRenderSetOverlay(gContext.contextId);
   gClock = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
@@ -176,9 +167,10 @@ void SRStatusBarStart(void) {
   if (SRIsWatch()) {
     return;
   }
-  SRScenesSetClientSettingsHandler(^(id settings) {
+  SRScenesSetClientSettingsHandler(^(id settings, long orientation) {
     static BOOL built;
     gClientSettings = settings;
+    gOrientation = orientation;
     if (built) {
       Update();
       return;

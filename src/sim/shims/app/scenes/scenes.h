@@ -8,17 +8,21 @@
 #include <stddef.h>
 #include <objc/objc.h>
 
-// Resize / rotate / foreground<->background the scene (UIInterfaceOrientation: 1 portrait, 3 landscapeRight, 4 landscapeLeft).
-void SRScenesUpdate(CGFloat width, CGFloat height, BOOL foreground, long orientation);
+// Resize / foreground<->background the scene.
+void SRScenesUpdate(CGFloat width, CGFloat height, BOOL foreground);
 // Called (on the FBS workspace queue) whenever the app's scene client settings change; contextIDs are the CAContext
 // ids of the scene's layers (FBSSceneClientSettings.layers), what a host renders via CALayerHost.contextId.
 typedef void (*SRScenesLayersCallback)(const uint32_t *contextIDs, const double *levels, size_t count, void *ctx);
 void SRScenesSetLayersCallback(SRScenesLayersCallback cb, void *ctx);
 uint32_t SRScenesGetMainContextID(void);
 // Called on the main queue with the scene's client settings (UIApplicationSceneClientSettings), now and whenever they
-// change: what SpringBoard learns about the app's status bar, home indicator and orientation. One handler.
-void SRScenesSetClientSettingsHandler(void (^handler)(id clientSettings));
+// change: what SpringBoard learns about the app's status bar and home indicator, and the scene's interface orientation
+// (UIInterfaceOrientation). One handler.
+void SRScenesSetClientSettingsHandler(void (^handler)(id clientSettings, long orientation));
 // Applies the settings a scene has: appearance, contrast and orientation (settings/settings.h).
 void SRScenesSettingsChanged(void);
-// render/: shows this CAContext above the scene's layers.
+// render/: shows this CAContext above the scene's layers. It is in points and in the scene's orientation, as they are.
 void SRRenderSetOverlay(uint32_t contextID);
+// render/, main queue: the orientation of the app's interface, which turns the scene on the portrait display and the
+// frames of the display back upright.
+void SRRenderSetOrientation(long interfaceOrientation);

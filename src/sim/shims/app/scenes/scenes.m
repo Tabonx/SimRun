@@ -63,6 +63,10 @@
 - (id)clientSettings;
 - (id)layers;
 - (uint32_t)contextID;
+- (UIInterfaceOrientation)interfaceOrientation;
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations;
+- (id)initWithTargetOrientation:(UIInterfaceOrientation)target currentOrientation:(UIInterfaceOrientation)current;
+- (UIInterfaceOrientation)interfaceOrientationForSupportedOrientations:(UIInterfaceOrientationMask)mask preferredOrientation:(UIInterfaceOrientation)preferred;
 @end
 // UIMutableApplicationSceneSettings / FBSMutableSceneSettings setters
 @protocol SRMutableSceneSettings
@@ -72,6 +76,8 @@
 - (void)setForeground:(BOOL)f;
 - (void)setDeactivationReasons:(unsigned long long)r;
 - (void)setDeviceOrientation:(long long)o;
+- (void)setInterfaceOrientationMode:(long long)m;
+- (void)setInterfaceOrientationMapResolver:(id)r;
 - (void)setUserInterfaceStyle:(long long)s;
 - (void)setAccessibilityContrast:(long long)c;
 - (void)setCanShowAlerts:(BOOL)b;
@@ -82,12 +88,14 @@ static void SRSetIvar(id obj, const char *name, id value);
 static BOOL SRSetIvarIfPresent(id obj, const char *name, id value);
 static void SRWorkspaceAsync(dispatch_block_t block);
 
+#define SR_ORIENTATION_MODE_DYNAMIC 1   // the app says which orientations its view controllers support
+
 // ---------------------------------------------------------------- config
 static CGFloat gW = 402, gH = 874, gScale = 3;
 static NSString *gSceneID;
 static id gWorkspace, gScenesClient, gHost, gConn, gIdentity;
 static id gCurrentSettings; // last settings we sent (immutable FBSSceneSettings subclass)
-static UIInterfaceOrientation gOrientation = UIInterfaceOrientationPortrait;
+static UIInterfaceOrientation gOrientation = UIInterfaceOrientationPortrait;   // the scene's; workspace queue
 
 // ---------------------------------------------------------------- fake host (<FBSWorkspaceServiceClientInterface>)
 static void SRCallBlockWithNils(id blk) {
@@ -110,19 +118,71 @@ __attribute__((visibility("default"))) uint32_t SRScenesGetMainContextID(void) {
   return gMainContextID;
 }
 
-static void (^gClientSettingsHandler)(id);
-void SRScenesSetClientSettingsHandler(void (^handler)(id)) {
+static void (^gClientSettingsHandler)(id, long);
+void SRScenesSetClientSettingsHandler(void (^handler)(id, long)) {
   gClientSettingsHandler = [handler copy];
 }
 
-static void SRReportLayers(void) {
-  id scene = [gScenesClient sceneWithIdentity:gIdentity];
-  id cs = [scene clientSettings];
-  if (cs && gClientSettingsHandler) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-      gClientSettingsHandler(cs);
-    });
+// ---------------------------------------------------------------- orientation
+static id SRClientSettings(void) {
+  return [[gScenesClient sceneWithIdentity:gIdentity] clientSettings];
+}
+
+static UIInterfaceOrientation SRDeviceOrientation(void) {
+  // A device turned to the left has its home indicator on the right: the interface is "landscape right".
+  NSDictionary *orientations = @{ @"portrait-upside-down": @(UIInterfaceOrientationPortraitUpsideDown),
+                                  @"landscape-left": @(UIInterfaceOrientationLandscapeRight),
+                                  @"landscape-right": @(UIInterfaceOrientationLandscapeLeft) };
+  return [orientations[SRSetting(@"orientation") ?: @""] integerValue] ?: UIInterfaceOrientationPortrait;
+}
+
+static UIInterfaceOrientationMask SRInfoPlistOrientations(void) {
+  NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+  BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+  NSArray *names = info[pad ? @"UISupportedInterfaceOrientations~ipad" : @"UISupportedInterfaceOrientations~iphone"]
+      ?: info[@"UISupportedInterfaceOrientations"];
+  NSDictionary *orientations = @{ @"UIInterfaceOrientationPortrait": @(UIInterfaceOrientationPortrait),
+                                  @"UIInterfaceOrientationPortraitUpsideDown": @(UIInterfaceOrientationPortraitUpsideDown),
+                                  @"UIInterfaceOrientationLandscapeLeft": @(UIInterfaceOrientationLandscapeLeft),
+                                  @"UIInterfaceOrientationLandscapeRight": @(UIInterfaceOrientationLandscapeRight) };
+  UIInterfaceOrientationMask mask = 0;
+  for (NSString *name in names) {
+    mask |= orientations[name] ? 1 << [orientations[name] integerValue] : 0;
   }
+  return mask;
+}
+
+// The device's orientation if the app supports it, else what SpringBoard's own resolver picks. Until the app's view
+// controllers have said what they support, its Info.plist counts.
+static UIInterfaceOrientation SRResolveOrientation(void) {
+  Class c = NSClassFromString(@"BSCanonicalOrientationMapResolver");
+  id client = SRClientSettings();
+  BOOL known = [client respondsToSelector:@selector(supportedInterfaceOrientations)] && [client supportedInterfaceOrientations];
+  UIInterfaceOrientationMask mask = known ? [client supportedInterfaceOrientations] : SRInfoPlistOrientations();
+  if (!c || !mask || SRIsWatch()) {
+    return SRDeviceOrientation();
+  }
+  return [[[c alloc] initWithTargetOrientation:SRDeviceOrientation() currentOrientation:gOrientation]
+      interfaceOrientationForSupportedOrientations:mask
+                              preferredOrientation:known ? [client interfaceOrientation] : UIInterfaceOrientationUnknown];
+}
+
+static void SRReportClientSettings(id clientSettings) {
+  UIInterfaceOrientation orientation = gOrientation;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    SRRenderSetOrientation(orientation);
+    if (clientSettings && gClientSettingsHandler) {
+      gClientSettingsHandler(clientSettings, orientation);
+    }
+  });
+}
+
+static void SRReportLayers(void) {
+  id cs = SRClientSettings();
+  if (SRResolveOrientation() != gOrientation) {
+    SRScenesUpdate(gW, gH, YES);
+  }
+  SRReportClientSettings(cs);
   id layers = [cs respondsToSelector:@selector(layers)] ? ((id (*)(id, SEL))objc_msgSend)(cs, @selector(layers)) : nil; // NSOrderedSet<FBSSceneLayer *>
   uint32_t ids[16];
   double lv[16];
@@ -260,7 +320,8 @@ static SRConfigureWatchSceneSettings SRWatchSceneMetrics(void) {
   return f;
 }
 
-static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, BOOL foreground, UIInterfaceOrientation orient) {
+static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, BOOL foreground) {
+  UIInterfaceOrientation orient = gOrientation = SRResolveOrientation();
   [s setFrame:CGRectMake(0, 0, w, h)];
   [s setLevel:1];
   [s setInterfaceOrientation:orient];
@@ -272,7 +333,12 @@ static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, 
     [s setPersistenceIdentifier:gSceneID];
   } else if ([(id)s respondsToSelector:@selector(setDeactivationReasons:)]) {
     [s setDeactivationReasons:0];
-    [s setDeviceOrientation:orient];
+    [s setDeviceOrientation:SRDeviceOrientation()];
+    Class resolver = NSClassFromString(@"BSCanonicalOrientationMapResolver");
+    if (resolver && [(id)s respondsToSelector:@selector(setInterfaceOrientationMapResolver:)]) {
+      [s setInterfaceOrientationMode:SR_ORIENTATION_MODE_DYNAMIC];
+      [s setInterfaceOrientationMapResolver:[[resolver alloc] initWithTargetOrientation:SRDeviceOrientation() currentOrientation:orient]];
+    }
     [s setUserInterfaceStyle:[SRSetting(@"appearance") isEqualToString:@"dark"] ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight];
     [s setAccessibilityContrast:[SRSetting(@"increase-contrast") isEqualToString:@"on"] ? UIAccessibilityContrastHigh : UIAccessibilityContrastNormal];
     [s setCanShowAlerts:YES];
@@ -293,18 +359,9 @@ static id SRNewTransitionContext(void) {
   return [c ?: NSClassFromString(@"UIApplicationSceneTransitionContext") new];
 }
 
-static UIInterfaceOrientation SROrientationSetting(void) {
-  // A device turned to the left has its home indicator on the right: the interface is "landscape right".
-  NSDictionary *orientations = @{ @"portrait-upside-down": @(UIInterfaceOrientationPortraitUpsideDown),
-                                  @"landscape-left": @(UIInterfaceOrientationLandscapeRight),
-                                  @"landscape-right": @(UIInterfaceOrientationLandscapeLeft) };
-  return [orientations[SRSetting(@"orientation") ?: @""] integerValue] ?: UIInterfaceOrientationPortrait;
-}
-
 void SRScenesSettingsChanged(void) {
   if (gCurrentSettings) {
-    gOrientation = SROrientationSetting();
-    SRScenesUpdate(gW, gH, YES, gOrientation);
+    SRScenesUpdate(gW, gH, YES);
   }
 }
 
@@ -320,8 +377,7 @@ static void SRCreateScene(void) {
     [params setDisplay:dc];
   }
   [params updateSettingsWithBlock:^(id s) {
-    gOrientation = SROrientationSetting();
-    SRApplySettings(s, gW, gH, YES, gOrientation);
+    SRApplySettings(s, gW, gH, YES);
   }];
   gCurrentSettings = [[params settings] copy];
   id identity = gIdentity = [IdentityC identityForIdentifier:gSceneID workspaceIdentifier:@"com.apple.frontboard.systemappservices"];
@@ -332,18 +388,18 @@ static void SRCreateScene(void) {
   }];
 }
 
-// Public helper for the integrator: change the scene's size / foreground / orientation (call on any thread).
+// Public helper for the integrator: change the scene's size / foreground and apply the settings (call on any thread).
 __attribute__((visibility("default")))
-void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground, long orient) {
+void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground) {
   SRWorkspaceAsync(^{
     gW = w;
     gH = h;
     id m = [gCurrentSettings mutableCopy];
-    SRApplySettings(m, w, h, foreground, orient);
+    SRApplySettings(m, w, h, foreground);
     id newSettings = [m copy];
     id diff = [NSClassFromString(@"FBSSceneSettingsDiff") diffFromSettings:gCurrentSettings toSettings:newSettings];
     gCurrentSettings = newSettings;
-    LOG("updateScene %gx%g fg=%d orient=%ld", w, h, foreground, (long)orient);
+    LOG("updateScene %gx%g fg=%d orient=%ld", w, h, foreground, (long)gOrientation);
     [gScenesClient sceneID:gIdentity updateWithSettingsDiff:diff
          transitionContext:SRNewTransitionContext()
                 completion:^(id err) {
@@ -351,6 +407,7 @@ void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground, long orient) {
         LOG("updateScene err=%s", [[err description] UTF8String]);
       }
     }];
+    SRReportClientSettings(SRClientSettings());
   });
 }
 

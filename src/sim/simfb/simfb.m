@@ -86,6 +86,10 @@ static SFBDisp *gMain;
 EXPORT uint64_t SimRunFBFrameCount(void) {
   return atomic_load(&gSeq);
 }
+static _Atomic long gOrientation = 1;
+EXPORT void SimRunFBSetOrientation(long orientation) {
+  atomic_store(&gOrientation, orientation);
+}
 
 // ---- the viewer sink (protocol.h): every presented frame is shown in the host's window.
 //
@@ -149,9 +153,11 @@ static uint64_t now_ms(void) {
   return mach_absolute_time() * tb.numer / tb.denom / 1000000;
 }
 // A display buffer the host can no longer be showing, (re)allocated to match `src`; -1 if none is free.
-static int take_display_buffer(IOSurfaceRef src) {
+static int take_display_buffer(IOSurfaceRef src, long orientation) {
   uint64_t onScreen = atomic_load(&gOnScreenSeq), now = now_ms();
-  size_t w = IOSurfaceGetWidth(src), h = IOSurfaceGetHeight(src);
+  BOOL sideways = orientation == 3 || orientation == 4;
+  size_t w = sideways ? IOSurfaceGetHeight(src) : IOSurfaceGetWidth(src);
+  size_t h = sideways ? IOSurfaceGetWidth(src) : IOSurfaceGetHeight(src);
   int pick = -1;
   for (int i = 0; i < kDisplayBuffers; i++) {
     if (i == gLastSent) {
@@ -178,7 +184,7 @@ static int take_display_buffer(IOSurfaceRef src) {
   if (!b->surf) {
     b->surf = IOSurfaceCreate((__bridge CFDictionaryRef)@{
       (id)kIOSurfaceWidth: @(w), (id)kIOSurfaceHeight: @(h), (id)kIOSurfaceBytesPerElement: @4,
-      (id)kIOSurfaceBytesPerRow: @(IOSurfaceGetBytesPerRow(src)), (id)kIOSurfacePixelFormat: @(IOSurfaceGetPixelFormat(src)) });
+      (id)kIOSurfaceBytesPerRow: @(IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, w * 4)), (id)kIOSurfacePixelFormat: @(IOSurfaceGetPixelFormat(src)) });
     if (!b->surf) {
       return -1;
     }
@@ -212,7 +218,27 @@ static id<MTLTexture> surface_texture(id<MTLDevice> dev, IOSurfaceRef s) {
   }
   return t;
 }
-static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, void (^done)(void)) {
+static id<MTLComputePipelineState> turn_pipeline(id<MTLDevice> dev) {
+  static id<MTLComputePipelineState> pipeline;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSString *source = @"#include <metal_stdlib>\nusing namespace metal;\n"
+        "kernel void turn(texture2d<half, access::read> src [[texture(0)]], texture2d<half, access::write> dst [[texture(1)]],\n"
+        "                 constant uint &orientation [[buffer(0)]], uint2 p [[thread_position_in_grid]]) {\n"
+        "  uint w = src.get_width(), h = src.get_height();\n"
+        "  uint2 q = orientation == 2 ? uint2(w - 1 - p.x, h - 1 - p.y) : orientation == 3 ? uint2(w - 1 - p.y, p.x) : uint2(p.y, h - 1 - p.x);\n"
+        "  dst.write(src.read(q), p);\n"
+        "}\n";
+    NSError *error;
+    id<MTLFunction> f = [[dev newLibraryWithSource:source options:nil error:&error] newFunctionWithName:@"turn"];
+    pipeline = f ? [dev newComputePipelineStateWithFunction:f error:&error] : nil;
+    if (!pipeline) {
+      fprintf(stderr, "[simfb] can't turn frames: %s\n", error.description.UTF8String);
+    }
+  });
+  return pipeline;
+}
+static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, long orientation, void (^done)(void)) {
   static id<MTLDevice> dev;
   static id<MTLCommandQueue> queue;
   static dispatch_once_t once;
@@ -230,9 +256,23 @@ static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, void (^done)(vo
     return NO;
   }
   id<MTLCommandBuffer> cb = [queue commandBuffer];
-  id<MTLBlitCommandEncoder> enc = [cb blitCommandEncoder];
-  [enc copyFromTexture:s toTexture:d];
-  [enc endEncoding];
+  id<MTLComputePipelineState> turn = orientation == 1 ? nil : turn_pipeline(dev);
+  if (turn) {
+    id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+    uint32_t o = (uint32_t)orientation;
+    [enc setComputePipelineState:turn];
+    [enc setTexture:s atIndex:0];
+    [enc setTexture:d atIndex:1];
+    [enc setBytes:&o length:sizeof o atIndex:0];
+    [enc dispatchThreadgroups:MTLSizeMake((d.width + 15) / 16, (d.height + 15) / 16, 1) threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
+    [enc endEncoding];
+  } else if (orientation != 1) {
+    return NO;
+  } else {
+    id<MTLBlitCommandEncoder> enc = [cb blitCommandEncoder];
+    [enc copyFromTexture:s toTexture:d];
+    [enc endEncoding];
+  }
   // Asynchronous: CA's display thread isn't held up (a synchronous wait costs up to ~13 ms through the simulator's
   // Metal forwarding). The blit reads `src` long before CA can reuse it (≥ 3 frames), and `done` — which tells the
   // host about the frame — runs only once `dst` is complete. Completion handlers of one queue run in commit order.
@@ -242,16 +282,25 @@ static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, void (^done)(vo
   [cb commit];
   return YES;
 }
-static void copy_surface(IOSurfaceRef dst, IOSurfaceRef src, void (^done)(void)) {
-  if (copy_surface_gpu(dst, src, done)) {
+static void copy_surface(IOSurfaceRef dst, IOSurfaceRef src, long orientation, void (^done)(void)) {
+  if (copy_surface_gpu(dst, src, orientation, done)) {
     return;
   }
   IOSurfaceLock(src, kIOSurfaceLockReadOnly, NULL);
   IOSurfaceLock(dst, 0, NULL);
-  size_t sb = IOSurfaceGetBytesPerRow(src), db = IOSurfaceGetBytesPerRow(dst), h = IOSurfaceGetHeight(src);
+  size_t sb = IOSurfaceGetBytesPerRow(src), db = IOSurfaceGetBytesPerRow(dst), h = IOSurfaceGetHeight(src), w = IOSurfaceGetWidth(src);
   const uint8_t *s = IOSurfaceGetBaseAddress(src);
   uint8_t *d = IOSurfaceGetBaseAddress(dst);
-  if (sb == db) {
+  if (orientation != 1) {
+    size_t dw = IOSurfaceGetWidth(dst), dh = IOSurfaceGetHeight(dst);
+    for (size_t y = 0; y < dh; y++) {
+      for (size_t x = 0; x < dw; x++) {
+        size_t sx = orientation == 2 ? w - 1 - x : orientation == 3 ? w - 1 - y : y;
+        size_t sy = orientation == 2 ? h - 1 - y : orientation == 3 ? x : h - 1 - x;
+        ((uint32_t *)(d + y * db))[x] = ((const uint32_t *)(s + sy * sb))[sx];
+      }
+    }
+  } else if (sb == db) {
     memcpy(d, s, sb * h);
   } else {
     for (size_t y = 0; y < h; y++) {
@@ -266,7 +315,8 @@ static void viewer_present(IOSurfaceRef surf, uint64_t seq, SFBDisp *d) {
   if (!gViewer) {
     return;
   }
-  int i = take_display_buffer(surf);
+  long orientation = atomic_load(&gOrientation);
+  int i = take_display_buffer(surf, orientation);
   if (i < 0) {
     if (++gDropped % 30 == 1) {
       LOG("viewer: host behind, dropped %llu frames\n", gDropped);
@@ -281,7 +331,7 @@ static void viewer_present(IOSurfaceRef surf, uint64_t seq, SFBDisp *d) {
   mach_port_t dstPort = b->port;
   float scale = d->mode.scale;
   uint64_t c0 = mach_absolute_time();
-  copy_surface(dst, surf, ^{   // runs once `dst` holds the frame (GPU completion, or right away for the CPU path)
+  copy_surface(dst, surf, orientation, ^{   // runs once `dst` holds the frame (GPU completion, or right away for the CPU path)
     if (gLog) {
       static mach_timebase_info_data_t tb;
       if (!tb.denom) {
