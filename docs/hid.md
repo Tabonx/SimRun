@@ -100,8 +100,8 @@ Each item below was found by tracing why typed keys arrived as `pressesBegan` bu
 
 Notes:
 - The **first** text focus loads `UIKBAutofillController` → `AFUITargetDetectionController` (a soft-linked dlopen of
-  a large framework tree), which blocks the main thread for about 2–3 s. Keys typed during that time are lost, so the
-  demo waits 3 s. Later focuses are instant.
+  a large framework tree), which blocks the main thread for about 0.1 s, or 0.3 s without a launch template
+  ([launch.md](launch.md#dylds-search)). Keys typed during that time are lost. Later focuses are instant.
 - "failed to fetch device property for senderID" (`getKeyboardDevicePropertiesForSenderID`, a BKSHIDKeyboard call to
   backboardd) is logged per key and is harmless. UIKit falls back to the default US layout.
 

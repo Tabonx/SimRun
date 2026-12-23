@@ -53,7 +53,7 @@ Launch options:
 ```
 
 These are the accessibility elements on screen, in reading order: role, name (what VoiceOver reads), value, identifier
-and states. The first look in each launch takes 4–8 s while accessibility loads, later ones milliseconds.
+and states. The first look in each launch takes 2–3 s while accessibility loads, later ones milliseconds.
 
 ## Scripts
 

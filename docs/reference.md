@@ -50,6 +50,7 @@ them in Launch With….
 | `CAMERA_INPUT=mac \| mac:<id-or-name> \| <file>` | What the app's camera sees ([camera.md](camera.md)): the Mac's default camera (default), a specific Mac camera by uniqueID or name, or a static image / video file (`simrun run --camera`, Launch Options ▸ Camera). A Mac camera needs SimRun's camera permission on the Mac; a file needs none ([camera.md](camera.md#permission)) |
 | `CAMERA_INPUT_LOOP=1` | With `CAMERA_INPUT=<video-file>`: play the video file over and over (`simrun run --camera-loop`) |
 | `SIMRUN_HEADLESS=1` | `simrun run` runs every app headless, as with `--headless` (read by `simrun`, not SimRun) |
+| `SIMRUN_TEMPLATES=0` | `simrun run` launches the app without a launch template ([launch.md](launch.md)) |
 | `SIMRUND_MOTION=none` | SimRun is a Mac without motion sensors: apps' accelerometer, gyro and device motion are unavailable ([motion.md](motion.md)) |
 | `SIMRUND_CAMERA=none` | SimRun is a Mac without cameras: apps' `AVCaptureDevice` video discovery, MobileGestalt camera keys and `UIImagePickerController(.camera)` report unavailable ([camera.md](camera.md)) |
 | `SIMRUND_PERMISSIONS=microphone:denied,camera:denied,audio-capture:authorized` | SimRun pretends macOS has given it these permissions (`denied`, `authorized`, `restricted` or `undetermined`), never asking macOS: to test what apps do without the microphone or camera ([microphone.md](microphone.md#permission), [camera.md](camera.md#permission)) |
@@ -88,7 +89,6 @@ select all) go to the app while one of its windows is key.
 - No on-screen keyboard (needs SpringBoard hosting). Text fields type through the Mac's input methods
   ([textinput.md](textinput.md)), but keys sent as keys (shortcuts, and keys while no text field has focus) are
   US-positional ([hid.md](hid.md)).
-- First text-field focus stalls ~2–3 s.
 - Rotation: scenes can be rotated ([scenes.md](scenes.md)), but the viewer has no way to rotate and doesn't map
   input into rotated space; `deviceOrientation` isn't wired. CoreMotion's accelerometer, gyro and device motion are
   the MacBook's ([motion.md](motion.md)); no magnetometer, and nothing in UIKit (orientation, shake) follows them.

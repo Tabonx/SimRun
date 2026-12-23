@@ -219,18 +219,19 @@ on at launch:
 | Both settings on, then launch | full tree; ~70 AX bundles loaded at launch |
 | **Setting on, `-[UIApplication _updateApplicationAccessibility]`, setting off again** | **full tree** |
 
-The last one is what `SREnsureAX` (ax.m) does, on a script's first look at the screen. Turning the setting off right away
-matters: it is stored in the shared `com.apple.Accessibility` preferences, so every app launched while it's on would
-load accessibility at launch. Once loaded, the support stays, and the tree keeps following the UI after the setting is
-turned off (verified across navigation pushes and pops).
+The last one is what `SREnsureAX` (ax.m) does, on a script's first look at the screen. The setting is stored in the
+shared `com.apple.Accessibility` preferences, and every app launched while it's on loads accessibility at launch,
+which takes up to a second. So `SREnsureAX` loads UIKit's bundle before it turns the setting on, and always turns it
+off: an app that quit while the bundle loaded used to leave it on for good. Once loaded, the support stays, and the
+tree keeps following the UI after the setting is turned off (verified across navigation pushes and pops).
 
-`_updateApplicationAccessibility` takes 1.4 s warm, 1.6–4.2 s with another app launching at the same time. That is not
-the end of it: UIKit goes on loading AX bundles in the background (one per framework the app has loaded: 75 for the
+Loading UIKit's bundle takes 0.14 s, or 1.0–1.4 s without a launch template ([launch.md](launch.md)). That is not the
+end of it: UIKit goes on loading AX bundles in the background (one per framework the app has loaded: 75 for the
 SwiftUI test app, 1 for the UIKit-only Hello app) for another 1–1.5 s, and some elements appear only ~0.6 s after the
 last one, later than any counter shows (UIStepper's increment and decrement buttons; neither the bundle count nor the
 number of installed safe-category classes, `__…_super`, tells when). So the first look at the screen
 (`internal.ready`, snapshot.js) waits until the loaded bundles and the elements have both stayed the same for a second,
-at most 8 s: a script's first snapshot takes 4–7 s, once per app. Walking the tree afterwards takes 7–70 ms.
+at most 8 s: a script's first snapshot takes 2–2.5 s, once per app. Walking the tree afterwards takes 7–70 ms.
 
 What it looks like (Showcase's Keyboard page, trimmed):
 
