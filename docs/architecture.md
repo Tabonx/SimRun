@@ -70,7 +70,8 @@ app's argv, the terminal's environment and stdio file descriptors; SimRun adds t
 runtime, device type, data container and injected libraries), as for launcher launches. If SimRun.app isn't open, it
 is started headless and exits after 10 idle minutes (`SIMRUND_IDLE`), responsible for itself (macOS asks for and keeps
 privacy permissions, such as the microphone's, for SimRun, not for the terminal). Each app gets its own window; `simrun run`
-exits with the app's status, and Ctrl-C (or closing the window) ends the app. Launching into a running server takes
+exits with the app's status, and Ctrl-C (or closing the window) ends the app. An app never outlives its client, nor
+SimRun; when simns dies, its daemons and apps are ended and the next launch starts a new one (the `stress` check). Launching into a running server takes
 ~0.6 s to first frame.
 
 The launcher (`launcher.m`, `appdetail.m`) is a split view: the library of apps in the sidebar (an outline view, in sections: iPhone apps,

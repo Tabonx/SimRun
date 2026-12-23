@@ -78,6 +78,7 @@ static void LOG(NSString *fmt, ...) {
 @property int fd0, fd1, fd2;   // client connection (-1 if none) and the app's stdio (-1 = inherit)
 @property int captureFD;                           // read end of the app's output pipe (launcher launches), or -1
 @property SRSession *session;
+@property pid_t crashedPid;                        // set once it has crashed; its session is gone then
 @property dispatch_source_t eofSource;
 @end
 @implementation SRRequest
@@ -99,7 +100,7 @@ static BOOL SameProfile(NSString *a, NSString *b) {
 @property mach_port_t ctlPort;   // our receive port: simns sends SIMNS_MSG_HELLO here
 @property mach_port_t control;   // simns's control port (send right); set once it said hello
 @property pid_t pid;
-@property dispatch_source_t ctlSource;
+@property dispatch_source_t ctlSource, exitSource;
 @end
 @implementation SRSimns
 @end
@@ -237,7 +238,9 @@ static BOOL SameProfile(NSString *a, NSString *b) {
     NSUInteger n = me->_remote.enabled ? me->_remote.viewerCount : 0;
     me->_remoteItem.title = n ? [NSString stringWithFormat:@"Remote Control (%lu viewer%s)", (unsigned long)n, n == 1 ? "" : "s"] : @"Remote Control";
   };
-  [_remote startIfEnabled];
+  if (!getenv("SIMRUND_SOCKET")) {   // a SimRun beside the user's, whose settings it shares, leaves the port to that one
+    [_remote startIfEnabled];
+  }
 
   if (_mode == SRModeGUI) {
     _interactive = YES;
@@ -791,7 +794,7 @@ static BOOL ProcessGone(pid_t pid) {
   // simns (and the daemons it starts) get our stdio and none of our other descriptors
   posix_spawnattr_t at;
   posix_spawnattr_init(&at);
-  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF);
+  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETPGROUP);   // -simnsDied:
   sigset_t signals;   // not the ones we ignore: SIGTERM ends it
   sigfillset(&signals);
   posix_spawnattr_setsigdefault(&at, &signals);
@@ -815,8 +818,46 @@ static BOOL ProcessGone(pid_t pid) {
   }
   ns.pid = pid;
   _simns[root] = ns;
+  ns.exitSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(ns.exitSource, ^{
+    [weakSelf simnsDied:weakNS];
+  });
+  dispatch_resume(ns.exitSource);
   LOG(@"simns pid %d (%@)", pid, [SRRuntime runtimeAtRoot:root].name ?: root);
   return ns;
+}
+
+// Without its simns a runtime has no services: its daemons, in simns's process group, and its apps are ended, and the next
+// app launched on it starts afresh.
+- (void)simnsDied:(SRSimns *)ns {
+  if (!ns) {
+    return;
+  }
+  int status = 0;
+  waitpid(ns.pid, &status, 0);
+  killpg(ns.pid, SIGKILL);
+  LOG(@"simns (pid %d) died, status %d", ns.pid, status);
+  [_simns removeObjectForKey:ns.root];
+  dispatch_source_cancel(ns.exitSource);
+  dispatch_source_cancel(ns.ctlSource);
+  mach_port_mod_refs(mach_task_self(), ns.ctlPort, MACH_PORT_RIGHT_RECEIVE, -1);
+  mach_port_deallocate(mach_task_self(), ns.ctlPort);
+  if (ns.control) {
+    mach_port_deallocate(mach_task_self(), ns.control);
+  }
+  for (SRRequest *r in [_active copy]) {
+    if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
+      [self reply:r dict:@{ @"crash": @"SimRun's helper simns died, which ends the apps that used it\n" }];
+      [r.session terminate];
+    }
+  }
+  for (SRRequest *r in [_pending copy]) {
+    if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
+      [_pending removeObject:r];
+      r.problem = @"SimRun's helper simns died while starting";
+      [self launch:r];
+    }
+  }
 }
 
 - (void)drainControlOf:(SRSimns *)ns {
@@ -1055,19 +1096,6 @@ static BOOL ProcessGone(pid_t pid) {
     NSString *err, *made = [SRDeviceBuild simulatorCopyOfApp:app error:&err];
     dispatch_async(dispatch_get_main_queue(), ^{
       [self->_preparing removeObject:r];
-      if (r.eofSource && dispatch_source_testcancel(r.eofSource)) {   // its client went away meanwhile (Ctrl-C)
-        int fds[] = { r.fd0, r.fd1, r.fd2 };
-        for (int i = 0; i < 3; i++) {
-          if (fds[i] >= 0) {
-            close(fds[i]);
-          }
-        }
-        r.fd0 = r.fd1 = r.fd2 = -1;
-        [self closeClient:r];
-        [self->_launcher reloadState];
-        [self scheduleIdleCheck];
-        return;
-      }
       if (!made) {
         r.problem = err;
         [self launch:r];
@@ -1199,6 +1227,19 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
 }
 
 - (void)launch:(SRRequest *)r {
+  if (r.eofSource && dispatch_source_testcancel(r.eofSource)) {   // its client went away while it waited (Ctrl-C)
+    int fds[] = { r.fd0, r.fd1, r.fd2 };
+    for (int i = 0; i < 3; i++) {
+      if (fds[i] >= 0) {
+        close(fds[i]);
+      }
+    }
+    r.fd0 = r.fd1 = r.fd2 = -1;
+    [self closeClient:r];
+    [_launcher reloadState];
+    [self scheduleIdleCheck];
+    return;
+  }
   NSMutableDictionary<NSString *, NSString *> *vars = [NSMutableDictionary dictionary];
   for (NSString *kv in [SREnvironment environment:r.env withOverrides:[self displayVariablesForScene:r.env]]) {
     NSRange eq = [kv rangeOfString:@"="];
@@ -1271,8 +1312,9 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     [self reply:r dict:@{ @"error": err ?: @"simns did not create a namespace" }];
     [s terminate];
     [_active removeObject:r];
+    BOOL fromLauncher = r.sock < 0 && !r.headless;
     [self closeClient:r];
-    if (r.sock < 0) {
+    if (fromLauncher) {
       NSAlert *al = [NSAlert new];
       al.messageText = [NSString stringWithFormat:@"Couldn't launch %@", r.title];
       al.informativeText = err ?: @"The SimRun helper (simns) did not respond.";
@@ -1354,9 +1396,12 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   SRCrash *crash = [SRCrash new];
   crash.title = r.session.title;
   crash.bundleID = r.bundleID;
+  crash.executable = r.argv.firstObject;
   crash.output = r.session.output;
   crash.pid = r.session.pid;
   crash.status = status;
+  r.crashedPid = crash.pid;
+  r.session = nil;
   [crash explain:^(NSString *text) {
     LOG(@"%@", text);
     [self reply:r dict:@{ @"crash": text }];
@@ -1854,7 +1899,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       continue;
     }
     NSString *exe = r.argv.firstObject;
-    BOOL match = byPid ? r.session.pid == spec.intValue
+    BOOL match = byPid ? (r.crashedPid ?: r.session.pid) == spec.intValue
                        : [r.title caseInsensitiveCompare:spec] == NSOrderedSame ||
                          (r.bundleID && [r.bundleID caseInsensitiveCompare:spec] == NSOrderedSame) ||
                          [exe.lastPathComponent isEqualToString:spec] || [exe isEqualToString:spec] || [r.appPath isEqualToString:spec.stringByStandardizingPath];
@@ -1880,7 +1925,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   NSString *where = profile ? [NSString stringWithFormat:@" in profile %@", want ?: @"default"] : @"";
   SRRequest *crashed = [self requestsIn:_crashed matching:spec profile:profile].lastObject;
   if (!found.count && crashed) {
-    *err = [NSString stringWithFormat:@"%@%@ isn't running: it crashed (simrun crash %d says why)", spec, where, crashed.session.pid];
+    *err = [NSString stringWithFormat:@"%@%@ isn't running: it crashed (simrun crash %d says why)", spec, where, crashed.crashedPid];
   } else if (!found.count) {
     *err = [NSString stringWithFormat:@"No running app matches \"%@\"%@ (simrun list shows them)", spec, where];
   } else {
