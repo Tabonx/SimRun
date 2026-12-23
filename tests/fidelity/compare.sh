@@ -31,10 +31,11 @@ fail() { echo "compare: $*" >&2; exit 2; }
 runtime=$(xcrun simctl list runtimes -j | /usr/bin/python3 -Ic '
 import json, sys
 runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and ".iOS-" in r["identifier"]]
-wanted = [r for r in runtimes if sys.argv[1] in ("", r["buildversion"], r["version"])]
-print(*(wanted[-1]["identifier"], wanted[-1]["buildversion"]) if wanted else "")' "$build")
+wanted = [r for r in runtimes if sys.argv[1] in ("", r["buildversion"], r["version"])
+          and any(d["name"] == sys.argv[2] for d in r["supportedDeviceTypes"])]
+print(*(wanted[-1]["identifier"], wanted[-1]["buildversion"]) if wanted else "")' "$build" "$device")
 read -r runtime build <<<$runtime
-[[ -n $build ]] || fail "no such iOS runtime"
+[[ -n $build ]] || fail "no such iOS runtime for $device"
 name="simrun-fidelity $device $build"
 [[ " $settings " == *\ (locale|layout-direction)=* ]] && { name+=" language"; keep=; }   # one to spoil: it is for the whole device
 sim=$(xcrun simctl list devices | grep -F "    $name (" | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -1)
