@@ -1,6 +1,7 @@
 // RepeatTest: what differs from run to run in an app: the time, timers, random numbers, the network and saved data.
 // Its launch argument is the URL that Fetch asks for. See tests/determinism.
 import Security
+import Network
 import UIKit
 
 let group = "group.dev.cyan.repeattest"
@@ -12,6 +13,7 @@ final class Controller: UIViewController {
     var race: [String] = []
     var started = Date.distantPast
     var frames = 0
+    var connections: [NWConnection] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -26,10 +28,10 @@ final class Controller: UIViewController {
         word.borderStyle = .roundedRect
         word.accessibilityIdentifier = "word"
         stack.addArrangedSubview(word)
-        for (title, action) in [("Tell the time", tellTime), ("Race", startRace), ("Draw lots", drawLots), ("Fetch", fetch), ("Remember", remember)] {
+        for (title, action) in [("Tell the time", tellTime), ("Race", startRace), ("Draw lots", drawLots), ("Fetch", fetch), ("Connect", connect), ("Remember", remember)] {
             stack.addArrangedSubview(UIButton(configuration: .gray(), primaryAction: UIAction(title: title) { _ in action() }))
         }
-        for name in ["time", "race", "lots", "response", "memory"] {
+        for name in ["time", "race", "lots", "response", "connections", "memory"] {
             let label = UILabel()
             label.numberOfLines = 0
             label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
@@ -103,6 +105,21 @@ final class Controller: UIViewController {
             } catch {
                 show("response", "error \((error as NSError).code)")
             }
+        }
+    }
+
+    // To this Mac, and to an address where nobody answers (RFC 5737).
+    func connect() {
+        let port = NWEndpoint.Port(rawValue: UInt16(URL(string: CommandLine.arguments[1])!.port!))!
+        var states: [String: String] = [:]
+        connections = ["127.0.0.1", "192.0.2.1"].map { host in
+            let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
+            connection.stateUpdateHandler = { state in
+                states[host] = "\(state)"
+                self.show("connections", states.sorted { $0.key < $1.key }.map { "\($0): \($1)" }.joined(separator: "\n"))
+            }
+            connection.start(queue: .main)
+            return connection
         }
     }
 

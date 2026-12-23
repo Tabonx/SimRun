@@ -186,6 +186,13 @@ class Network(RepeatTest):
         self.assertRegex(self.fetch(), r"^200 answer")
         self.assertGreater(time.monotonic() - started, 1.5)
 
+    def test_offline_without_urlsession(self):
+        self.launch("--network", "offline")
+        states = self.press("Connect", "connections", "await expect(app.getByTestId('connections')).toContainText('unreachable')")
+        self.assertRegex(states, r"127.0.0.1: ready\s+192.0.2.1: waiting\(.*unreachable")
+        self.eval("app.network.setConditions(null)")
+        self.assertRegex(self.press("Connect", "connections", "await new Promise(done => setTimeout(done, 500))"), "192.0.2.1: preparing")
+
 
 class State(RepeatTest):
     def remember(self, word):
