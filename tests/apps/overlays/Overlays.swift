@@ -212,10 +212,12 @@ struct TapsPage: View {
     VStack(spacing: 20) {
       Text("Last: \(log)").accessibilityIdentifier("last")
       // a small button on a tappable card, merged into one element: the card without a name (the button names the
-      // element), with one, and as a gesture
+      // element), with one, as a gesture, and with a name that leaves the button out
       card("merged") { Button { log = "card" } label: { Color.blue.frame(width: 240, height: 70) } }
       card("named") { Button { log = "card" } label: { Text("Open").frame(width: 240, height: 70).background(.blue) } }
       card("tappable") { Text("Title").frame(width: 240, height: 70).background(.blue).onTapGesture { log = "card" } }
+      card("poster") { Text("Title").frame(width: 240, height: 70).background(.blue).onTapGesture { log = "card" } }
+        .accessibilityLabel("Poster")
       Button("Plain") { log = "plain" }.accessibilityIdentifier("plain")
       Text("Gesture").onTapGesture { log = "gesture" }.accessibilityIdentifier("gesture")
       Button("Half covered") { log = "half" }

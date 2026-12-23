@@ -23,29 +23,41 @@ static NSString *SRIdentifier(id e) {
   return [e respondsToSelector:@selector(accessibilityIdentifier)] ? [e accessibilityIdentifier] : nil;
 }
 
-// The part that does e's action: the one that gave e its identifier, else the first, as SwiftUI chooses.
+static BOOL SRTakesTapAt(id part, CGPoint p) {
+  return (SRActs(part) || [part accessibilityRespondsToUserInteraction]) && CGRectContainsPoint([part accessibilityFrame], p);
+}
+
+// The part a tap on e is meant for: the button e has its identifier from or is named after, or the only thing there is
+// to tap when e's middle takes no taps. nil: e's middle, as for a poster with a small button that isn't in its name.
 static id SRActingPart(id e) {
   id first = nil;
+  BOOL middle = NO;
   for (id part in SRParts(e)) {
+    middle = middle || SRTakesTapAt(part, [e accessibilityActivationPoint]);
     if (!SRActs(part)) {
       continue;
     }
     if (SRIdentifier(e).length && [SRIdentifier(part) isEqual:SRIdentifier(e)]) {
       return part;
     }
-    first = first ?: part;
+    first = first ?: [part accessibilityLabel].length && [[e accessibilityLabel] containsString:[part accessibilityLabel]] ? part : nil;
   }
-  return first ?: e;
+  if (!first && !middle) {
+    for (id part in SRParts(e)) {
+      first = first ?: SRActs(part) ? part : nil;
+    }
+  }
+  return first;
 }
 
 NSArray *SROtherParts(id e) {
   NSMutableArray *others = [NSMutableArray array];
   id acting = SRActingPart(e);
-  for (id part in acting == e ? nil : SRParts(e)) {
-    CGPoint middle = [e accessibilityActivationPoint];
-    BOOL inTheMiddle = [part accessibilityRespondsToUserInteraction] && CGRectContainsPoint([part accessibilityFrame], middle) &&
-                       !CGRectContainsPoint([acting accessibilityFrame], middle);
-    if (part != acting && (SRActs(part) || inTheMiddle)) {
+  CGPoint middle = [e accessibilityActivationPoint];
+  BOOL actsInTheMiddle = !acting || SRTakesTapAt(acting, middle);
+  for (id part in SRParts(e)) {
+    BOOL inTheMiddle = SRTakesTapAt(part, middle);
+    if (part != acting && (actsInTheMiddle ? SRActs(part) && !inTheMiddle : SRActs(part) || inTheMiddle)) {
       [others addObject:part];
     }
   }
@@ -77,7 +89,7 @@ static NSString *SRCoverName(UIView *v) {
 }
 
 NSDictionary *SRTapPoint(id e) {
-  id target = SRActingPart(e);
+  id target = SRActingPart(e) ?: e;
   UIView *own = SRViewOf(e);
   CGRect f = CGRectIntersection([target accessibilityFrame], SRActiveScene().coordinateSpace.bounds);
   if (CGRectIsEmpty(f)) {

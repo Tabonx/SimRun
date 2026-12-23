@@ -106,7 +106,7 @@ await step('context menu', async () => {
 await step('taps go to the part of an element that acts', async () => {
   const last = text => expect(app.getByTestId('last')).toHaveText(`Last: ${text}`);
   await button('Taps').tap();
-  for (const [id, what] of [['merged', 'card'], ['named', 'card'], ['tappable', 'mark'], ['plain', 'plain'], ['gesture', 'gesture']]) {
+  for (const [id, what] of [['merged', 'card'], ['named', 'card'], ['tappable', 'mark'], ['poster', 'card'], ['plain', 'plain'], ['gesture', 'gesture']]) {
     await app.getByTestId(id).tap();
     await last(what);
   }
@@ -115,6 +115,8 @@ await step('taps go to the part of an element that acts', async () => {
   await last('mark');
   await app.ref((await app.getByTestId('tappable').info()).parts[0].ref).tap();
   await last('card');
+  await app.ref((await app.getByTestId('poster').info()).parts[0].ref).tap();
+  await last('mark');
   await app.getByTestId('BackButton').tap();
 });
 
