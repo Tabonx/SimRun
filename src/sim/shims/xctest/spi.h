@@ -118,14 +118,13 @@
 - (NSInteger)interfaceOrientation;
 - (double)offset;
 - (double)duration;
-- (NSString *)string;
-- (NSString *)key;
-- (NSUInteger)keyModifierFlags;
 // XCDeviceEvent
 - (uint32_t)eventPage;
 - (uint32_t)usage;
 // XCTAccessibilityFramework, XCTAutomationSession
 - (id)initForLocalAccess;
+- (id)initForRemoteAccess;
+- (void)performWithAXTimeout:(double)timeout block:(void (^)(void))block;
 - (id)initWithAccessibilityFramework:(id)framework;
 - (id)snapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters timeoutControls:(id)timeout error:(NSError **)error;
 - (NSDictionary *)attributesForElement:(id)element attributes:(NSArray *)attributes error:(NSError **)error;

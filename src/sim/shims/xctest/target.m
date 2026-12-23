@@ -1,6 +1,6 @@
-// target.m — in the app a UI test tests (daemon.m starts it): answers the runner with what testmanagerd would get from
-// the app over accessibility. XCTAutomationSupport, XCTest's own library, makes the snapshots and evaluates the queries
-// on them here, in the app; touches and text go in through app.dylib's input modules.
+// target.m — in the app a UI test tests (daemon.m starts it): what XCTest's own library, XCTAutomationSupport, does in the
+// app (it evaluates the queries, and knows when the app is idle), and what SpringBoard and backboardd would do to it:
+// touches and keys, through app.dylib's input modules, its scene, and URLs.
 #import "xctest.h"
 #import "spi.h"
 #import "peer.h"
@@ -14,30 +14,10 @@ static void (*KeyUsage)(uint32_t usage, bool down);
 static void (*AfterKeys)(dispatch_block_t);
 static bool (*TextInsert)(NSString *);
 
-// AXRuntime's
-static int (*PerformAction)(const void *element, int action, CFTypeRef value);
-static void (*SetRequestingClient)(int client);
-static int (*SetAttribute)(const void *element, CFIndex attribute, CFTypeRef value);
+static void (*SetRequestingClient)(int client);   // AXRuntime's
 
 static id gSession;       // XCTAutomationSession
-static id gFramework;     // its XCTAccessibilityFramework
 static SRPeer *gRunner;
-
-// What testmanagerd has switched on in the system while UI tests run: UIKit and SwiftUI look as the app starts.
-// The settings are the profile's, so they go back once the app has started.
-static void SetAccessibility(BOOL on) {
-  static int application, automation;
-  int (*applicationEnabled)(void) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilityEnabled");
-  int (*automationEnabled)(void) = dlsym(RTLD_DEFAULT, "_AXSAutomationEnabled");
-  void (*setApplication)(int) = dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilitySetEnabled");
-  void (*setAutomation)(int) = dlsym(RTLD_DEFAULT, "_AXSSetAutomationEnabled");
-  if (on) {
-    application = applicationEnabled();
-    automation = automationEnabled();
-  }
-  setApplication(on || application);
-  setAutomation(on || automation);
-}
 
 static NSDictionary *Answer(id value, NSError *error) {
   NSMutableDictionary *d = [NSMutableDictionary dictionary];
@@ -172,21 +152,10 @@ static void OpenURL(NSURL *url) {
                                                                           inUIScene:scene fromTransitionContext:nil];
 }
 
-static NSDictionary *AXAnswer(int e) {
-  return Answer(e ? nil : @YES, [NSError errorWithDomain:@"SimRun" code:e userInfo:@{ NSLocalizedDescriptionKey: [NSString stringWithFormat:@"accessibility error %d", e] }]);
-}
-
 // ---------------------------------------------------------------- the runner's requests
 static void Serve(NSDictionary *q, SRReply reply) {
   NSString *op = q[@"op"];
-  __block NSError *error = nil;
-  if ([op isEqual:@"snapshot"]) {
-    reply(Answer([gSession snapshotForElement:q[@"element"] attributes:q[@"attributes"] parameters:q[@"parameters"] timeoutControls:nil error:&error], error));
-  } else if ([op isEqual:@"attributes"]) {
-    reply(Answer([gSession attributesForElement:q[@"element"] attributes:q[@"attributes"] error:&error], error));
-  } else if ([op isEqual:@"parameterized"]) {
-    reply(Answer([gSession parameterizedAttribute:q[@"attribute"] forElement:q[@"element"] parameter:q[@"parameter"] error:&error], error));
-  } else if ([op isEqual:@"matches"]) {
+  if ([op isEqual:@"matches"]) {
     [gSession fetchMatchesForQuery:q[@"query"] reply:^(id results, NSError *e) {
       reply(Answer(results, e));
     }];
@@ -202,10 +171,6 @@ static void Serve(NSDictionary *q, SRReply reply) {
     Play(q[@"events"], 0, DISPATCH_TIME_NOW, ^{
       reply(@{});
     });
-  } else if ([op isEqual:@"action"]) {
-    reply(AXAnswer(PerformAction([q[@"element"] AXUIElement], [q[@"action"] intValue], (__bridge CFTypeRef)q[@"value"])));
-  } else if ([op isEqual:@"set"]) {
-    reply(AXAnswer(SetAttribute([q[@"element"] AXUIElement], [q[@"attribute"] integerValue], (__bridge CFTypeRef)q[@"value"])));
   } else if ([op isEqual:@"scene"]) {
     SRSetScene([q[@"foreground"] boolValue], 0);
     WhenSettled(reply, @{});
@@ -225,7 +190,6 @@ static void Serve(NSDictionary *q, SRReply reply) {
 }
 
 static void Start(int fd, NSString *support) {
-  SetAccessibility(NO);
   if (!dlopen(support.fileSystemRepresentation, RTLD_NOW)) {
     LOG("%s", dlerror());
     return;
@@ -235,10 +199,8 @@ static void Start(int fd, NSString *support) {
   AfterKeys = dlsym(RTLD_DEFAULT, "SRHIDAfterKeys");
   TextInsert = dlsym(RTLD_DEFAULT, "SRTextInsert");
   SetRequestingClient = dlsym(RTLD_DEFAULT, "_AXSetRequestingClient");
-  PerformAction = dlsym(RTLD_DEFAULT, "AXUIElementPerformActionWithValue");
-  SetAttribute = dlsym(RTLD_DEFAULT, "AXUIElementSetAttributeValue");
-  gFramework = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForLocalAccess];
-  gSession = [[NSClassFromString(@"XCTAutomationSession") alloc] initWithAccessibilityFramework:gFramework];
+  id local = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForLocalAccess];
+  gSession = [[NSClassFromString(@"XCTAutomationSession") alloc] initWithAccessibilityFramework:local];
   gRunner = [[SRPeer alloc] initWithSocket:fd handler:^(NSDictionary *request, SRReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{   // UIKit's thread, and XCTAutomationSupport's
       SetRequestingClient(2);   // XCTest: others aren't told every accessibility identifier
@@ -272,7 +234,6 @@ __attribute__((constructor)) static void SRXCTestTargetStart(void) {
   int fd = fcntl(0, F_DUPFD_CLOEXEC, 3), null = open("/dev/null", O_RDONLY);
   dup2(null, 0);
   close(null);
-  SetAccessibility(YES);
   __block id token = [NSNotificationCenter.defaultCenter addObserverForName:@"UIApplicationDidBecomeActiveNotification" object:nil queue:nil usingBlock:^(NSNotification *n) {
     if (token) {
       [NSNotificationCenter.defaultCenter removeObserver:token];

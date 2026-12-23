@@ -1,11 +1,13 @@
 // daemon.m — testmanagerd's end of the test session, as the NSXPCConnection XCTRunnerDaemonSession talks to it through.
 // For UI tests it does what testmanagerd does for the runner: launches the app and follows its state (through SimRun's
-// socket, as the simrun command does), and passes snapshots, queries and events to target.m in the app.
+// socket, as the simrun command does), asks its accessibility server for snapshots and attributes, and has target.m in
+// the app play touches and keys.
 #import "xctest.h"
 #import "spi.h"
 #import "peer.h"
 #import "simrund_proto.h"
 #import <objc/runtime.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 
 // XCUIApplicationState
@@ -105,6 +107,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   NSMutableDictionary *request = [plan[@"launch"] mutableCopy];
   NSMutableDictionary *env = [NSMutableDictionary dictionaryWithDictionary:request[@"env"]];
   [env addEntriesFromDictionary:environment];
+  env[@"SIMRUN_ACCESSIBILITY"] = @"1";
   env[@"SIMRUN_AUTOMATION_SUPPORT"] = plan[@"automationSupport"];
   NSMutableArray *list = [NSMutableArray array];
   for (NSString *k in env) {
@@ -274,6 +277,36 @@ static NSArray *EventsOf(id record, NSError **error) {
   return events;
 }
 
+// ---------------------------------------------------------------- accessibility
+// The app and its web content processes answer accessibility requests over Mach (simns gives each its port). Off the
+// main thread: an app can take a while.
+static double gTimeout = 60;
+static void WithAccessibility(void (^use)(id session)) {
+  static id framework, session;
+  static dispatch_queue_t queue;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    queue = dispatch_queue_create("simrun.accessibility", DISPATCH_QUEUE_SERIAL);
+    framework = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForRemoteAccess];
+    session = [[NSClassFromString(@"XCTAutomationSession") alloc] initWithAccessibilityFramework:framework];
+  });
+  dispatch_async(queue, ^{
+    [framework performWithAXTimeout:gTimeout block:^{
+      use(session);
+    }];
+  });
+}
+static void Attributes(id element, NSArray *attributes, void (^reply)(id, NSError *)) {
+  WithAccessibility(^(id session) {
+    NSError *error = nil;
+    NSDictionary *values = [session attributesForElement:element attributes:attributes error:&error];
+    reply(values, error);
+  });
+}
+static NSError *AXError(int e) {
+  return e ? Error([NSString stringWithFormat:@"accessibility error %d", e]) : nil;
+}
+
 // ---------------------------------------------------------------- the requests
 @interface SRDaemon : NSObject
 @end
@@ -292,6 +325,7 @@ static NSInteger gDeviceOrientation = 1;   // UIDeviceOrientationPortrait
   reply(YES, nil);
 }
 - (void)_XCT_setAXTimeout:(double)timeout reply:(void (^)(int))reply {
+  gTimeout = timeout;
   reply(0);
 }
 - (void)_XCT_requestBackgroundAssertionForPID:(int)pid reply:(void (^)(BOOL))reply {
@@ -335,7 +369,11 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 
 - (void)_XCT_requestSnapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters
                                  reply:(void (^)(id, NSError *))reply {
-  Ask([element processIdentifier], @{ @"op": @"snapshot", @"element": element, @"attributes": attributes ?: @[], @"parameters": parameters ?: @{} }, reply);
+  WithAccessibility(^(id session) {
+    NSError *error = nil;
+    id snapshot = [session snapshotForElement:element attributes:attributes parameters:parameters timeoutControls:nil error:&error];
+    reply(snapshot, error);
+  });
 }
 - (void)_XCT_fetchSnapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters
                                reply:(void (^)(id, NSError *))reply {
@@ -355,14 +393,31 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     reply(@{ attributes[0]: @[ front ] }, nil);
     return;
   }
-  Ask([element processIdentifier], @{ @"op": @"attributes", @"element": element, @"attributes": attributes }, reply);
+  Attributes(element, attributes, reply);
 }
 - (void)_XCT_fetchParameterizedAttribute:(NSString *)attribute forElement:(id)element parameter:(id)parameter reply:(void (^)(id, NSError *))reply {
   if ([attribute hasPrefix:@"XC_kAXXCParameterizedAttributeConvertHostedView"]) {   // to the screen's coordinates: the app fills it
     reply([parameter firstObject], nil);
     return;
   }
-  Ask([element processIdentifier], @{ @"op": @"parameterized", @"element": element, @"attribute": attribute, @"parameter": parameter }, reply);
+  WithAccessibility(^(id session) {
+    NSError *error = nil;
+    id value = [session parameterizedAttribute:attribute forElement:element parameter:parameter error:&error];
+    reply(value, error);
+  });
+}
+- (void)_XCT_performAccessibilityAction:(int)action onElement:(id)element withValue:(id)value reply:(void (^)(NSError *))reply {
+  WithAccessibility(^(id session) {
+    int (*perform)(const void *element, int action, CFTypeRef value) = dlsym(RTLD_DEFAULT, "AXUIElementPerformActionWithValue");
+    reply(AXError(perform([element AXUIElement], action, (__bridge CFTypeRef)value)));
+  });
+}
+- (void)_XCT_setAttribute:(NSNumber *)attribute value:(id)value element:(id)element reply:(void (^)(BOOL, NSError *))reply {
+  WithAccessibility(^(id session) {
+    int (*set)(const void *element, CFIndex attribute, CFTypeRef value) = dlsym(RTLD_DEFAULT, "AXUIElementSetAttributeValue");
+    NSError *error = AXError(set([element AXUIElement], attribute.integerValue, (__bridge CFTypeRef)value));
+    reply(!error, error);
+  });
 }
 
 - (void)_XCT_synthesizeEvent:(id)record completion:(void (^)(NSError *))completion {
@@ -416,18 +471,6 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     [t.peer send:@{ @"op": @"open", @"url": url } reply:^(NSDictionary *answer) {
       completion(!answer[@"error"], answer[@"error"]);
     }];
-  });
-}
-- (void)_XCT_performAccessibilityAction:(int)action onElement:(id)element withValue:(id)value reply:(void (^)(NSError *))reply {
-  NSMutableDictionary *request = [@{ @"op": @"action", @"element": element, @"action": @(action) } mutableCopy];
-  request[@"value"] = value;
-  Ask([element processIdentifier], request, ^(id done, NSError *error) {
-    reply(error);
-  });
-}
-- (void)_XCT_setAttribute:(NSNumber *)attribute value:(id)value element:(id)element reply:(void (^)(BOOL, NSError *))reply {
-  Ask([element processIdentifier], @{ @"op": @"set", @"element": element, @"attribute": attribute, @"value": value }, ^(id done, NSError *error) {
-    reply(!error, error);
   });
 }
 // The picture of the app in front, else of the runner: what the screen would show.
@@ -525,15 +568,15 @@ extern const char *_Block_signature(void *block);
 @property BOOL waits;   // a synchronous proxy: replies before it returns
 @end
 @implementation SRAutomationSession
-- (void)ask:(NSDictionary *)request reply:(void (^)(id, NSError *))reply {
+- (void)wait:(void (^)(void (^done)(id, NSError *)))work reply:(void (^)(id, NSError *))reply {
   if (!self.waits) {
-    Ask(self.pid, request, reply);
+    work(reply);
     return;
   }
   __block id value;
   __block NSError *error;
   dispatch_semaphore_t answered = dispatch_semaphore_create(0);
-  Ask(self.pid, request, ^(id v, NSError *e) {
+  work(^(id v, NSError *e) {
     value = v;
     error = e;
     dispatch_semaphore_signal(answered);
@@ -541,11 +584,18 @@ extern const char *_Block_signature(void *block);
   dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
   reply(value, error);
 }
+- (void)ask:(NSDictionary *)request reply:(void (^)(id, NSError *))reply {
+  [self wait:^(void (^done)(id, NSError *)) {
+    Ask(self.pid, request, done);
+  } reply:reply];
+}
 - (void)fetchMatchesForQuery:(id)query reply:(void (^)(id, NSError *))reply {
   [self ask:@{ @"op": @"matches", @"query": query } reply:reply];
 }
 - (void)attributesForElement:(id)element attributes:(NSArray *)attributes reply:(void (^)(NSDictionary *, NSError *))reply {
-  [self ask:@{ @"op": @"attributes", @"element": element, @"attributes": attributes } reply:reply];
+  [self wait:^(void (^done)(id, NSError *)) {
+    Attributes(element, attributes, done);
+  } reply:reply];
 }
 - (void)notifyWhenMainRunLoopIsIdle:(void (^)(id, NSError *))reply {
   [self ask:@{ @"op": @"idle" } reply:reply];
