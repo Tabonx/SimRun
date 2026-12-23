@@ -6,6 +6,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <IOSurface/IOSurface.h>
 #import <ImageIO/ImageIO.h>
+#include <sys/sysctl.h>
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <mach/mach_time.h>
@@ -505,7 +506,6 @@ static NSString *SRPlainString(id s) {
   }
 }
 
-// UIKit apps ignore SIGTERM (termination normally comes through FrontBoard/RunningBoard), so escalate to SIGKILL.
 - (NSWindow *)window {
   return _window;
 }
@@ -620,8 +620,19 @@ static NSString *SRPlainString(id s) {
   [_logView scrollToEndOfDocument:nil];
 }
 
+// UIKit ignores SIGTERM: a wait would only let the app run on.
+static BOOL IgnoresTermination(pid_t pid) {
+  int name[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, pid };
+  struct kinfo_proc info = { 0 };
+  size_t size = sizeof info;
+  return !sysctl(name, 4, &info, &size, NULL, 0) && (info.kp_proc.p_sigignore & sigmask(SIGTERM));
+}
 - (void)terminate {
   if (_pid <= 0 || _exited) {
+    return;
+  }
+  if (IgnoresTermination(_pid)) {
+    kill(_pid, SIGKILL);
     return;
   }
   kill(_pid, SIGTERM);
