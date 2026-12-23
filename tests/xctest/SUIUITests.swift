@@ -37,8 +37,10 @@ final class SUIUITests: XCTestCase {
 
     @MainActor
     func testRowOpensAndGoesBack() {
+        XCTAssertTrue(app.staticTexts["Row 3"].isHittable)
         app.buttons["Row 3"].tap()
         XCTAssertTrue(app.staticTexts["Detail 3"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Row 3"].isHittable)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.buttons["Row 3"].waitForExistence(timeout: 5))
     }

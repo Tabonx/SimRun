@@ -68,8 +68,9 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
   Each process checks in its accessibility port with launchd as a per-process service, which simns keeps by process
   ID ([simns.md](simns.md)). The app starts with accessibility on (`SIMRUN_ACCESSIBILITY`, app.dylib's
   `accessibility` module). No setting shared with other apps changes.
-- **Identifiers.** An app leaves some out unless the client that asks is XCTest, so `target.m` says it is
-  (`_AXSetRequestingClient(2)`).
+- **The client.** UIKit gives XCTest more than others: every identifier, and elements inside other elements as
+  hittable. AXRuntime tells it who asks by the name of the process, testmanagerd, so the runner and the app say so
+  themselves (`AXOverrideRequestingClientType(2)`, `_AXSetRequestingClient(2)`).
 - **Coordinates.** XCTest works in the upright screen's coordinates. SpringBoard converts them for a rotated scene, so
   `target.m` does.
 - **Screen recordings** of UI tests are off (`systemAttachmentLifetime`: never).

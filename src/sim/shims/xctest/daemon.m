@@ -283,6 +283,9 @@ static void WithAccessibility(void (^use)(id session)) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     queue = dispatch_queue_create("simrun.accessibility", DISPATCH_QUEUE_SERIAL);
+    // what AXRuntime tells the apps testmanagerd is, by its name: they show XCTest more than others
+    void (*setClientType)(int client) = dlsym(RTLD_DEFAULT, "AXOverrideRequestingClientType");
+    setClientType(2);
     framework = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForRemoteAccess];
     session = [[NSClassFromString(@"XCTAutomationSession") alloc] initWithAccessibilityFramework:framework];
   });
