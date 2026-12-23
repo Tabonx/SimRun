@@ -77,6 +77,12 @@ class Driving(unittest.TestCase):
         self.assertEqual(self.mcp.call("eval", script=script)[:2], (True, "hello"))
         self.assertEqual(self.mcp.call("eval", script="while (true) {}", timeout=1)[0], False)
 
+    def test_eval_films(self):
+        worked, _, images = self.mcp.call("eval", film=True, script="await app.getByRole('button', { name: 'Row 3' }).tap()")
+        self.assertTrue(worked)
+        self.assertGreater(struct.unpack(">II", base64.b64decode(images[0]["data"])[16:24])[0], 1900, "eight stills in a row")
+        self.assertFalse(self.mcp.call("eval", film=True, script="await app.getByTestId('BackButton').tap(); throw 1")[0])
+
     def test_system(self):
         worked, text, _ = self.mcp.call("system", operation="privacy", arguments={"action": "revoke", "service": "camera"})
         self.assertEqual((worked, text), (True, '{"camera":"denied"}'))

@@ -58,12 +58,20 @@ typedef NSArray<NSDictionary *> Content;   // what a tool returns: text and imag
 static NSDictionary *Text(NSString *s) {
   return @{ @"type": @"text", @"text": s };
 }
+static NSDictionary *Image(NSData *png) {
+  return @{ @"type": @"image", @"data": [png base64EncodedStringWithOptions:0], @"mimeType": @"image/png" };
+}
 
 // Runs a script in `app`: its console lines, warnings and value, then with `look` the screen after it.
 - (Content *)script:(NSString *)source in:(NSString *)app timeout:(double)timeout look:(BOOL)look error:(NSString **)error {
+  return [self script:source in:app timeout:timeout look:look film:NO error:error];
+}
+- (Content *)script:(NSString *)source in:(NSString *)app timeout:(double)timeout look:(BOOL)look film:(BOOL)film error:(NSString **)error {
   NSMutableArray *lines = [NSMutableArray array];
   __block NSString *screen = nil;
-  NSDictionary *req = @{ @"action": @"eval", @"instance": app, @"source": source, @"timeout": @(timeout), @"snapshot": @(look) };
+  NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": app, @"source": source, @"timeout": @(timeout), @"snapshot": @(look) } mutableCopy];
+  NSString *sheet = film ? [NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingString:@".png"]] : nil;
+  req[@"sheet"] = sheet;
   NSDictionary *last = [self ask:req timeout:timeout > 0 ? timeout + 30 : 0 progress:^(NSDictionary *msg) {
     screen = msg[@"snapshot"] ?: screen;
     if (msg[@"log"]) {
@@ -85,6 +93,14 @@ static NSDictionary *Text(NSString *s) {
   }
   if (screen) {
     [content addObject:Text([@"The screen now:\n" stringByAppendingString:screen])];
+  }
+  if (last[@"recording"][@"error"]) {
+    [content addObject:Text([@"Can't film it: " stringByAppendingString:last[@"recording"][@"error"]])];
+  }
+  NSData *png = sheet ? [NSData dataWithContentsOfFile:sheet] : nil;
+  if (png) {
+    [NSFileManager.defaultManager removeItemAtPath:sheet error:nil];
+    [content addObject:Image(png)];
   }
   return content;
 }
@@ -210,11 +226,12 @@ static NSDictionary *Text(NSString *s) {
     CGImageRelease(image);
     png = small;
   }
-  return @[ @{ @"type": @"image", @"data": [png base64EncodedStringWithOptions:0], @"mimeType": @"image/png" } ];
+  return @[ Image(png) ];
 }
 
 - (Content *)eval:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
-  Content *content = [self script:a[@"script"] in:app timeout:a[@"timeout"] ? [a[@"timeout"] doubleValue] : 60 look:[a[@"snapshot"] boolValue] error:error];
+  Content *content = [self script:a[@"script"] in:app timeout:a[@"timeout"] ? [a[@"timeout"] doubleValue] : 60 look:[a[@"snapshot"] boolValue]
+                             film:[a[@"film"] boolValue] error:error];
   return content.count || *error ? content : @[ Text(@"(the script returned nothing)") ];
 }
 
@@ -442,6 +459,7 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"app": app, @"script": Property(@"string", @"The JavaScript."),
       @"timeout": Property(@"number", @"Seconds after which the script is stopped. Default 60."),
       @"snapshot": Property(@"boolean", @"Also return a snapshot after the script."),
+      @"film": Property(@"boolean", @"Also return what moved meanwhile: up to 24 frames in one image, each with its time. To judge an animation."),
     }, @[ @"script" ]);
     tool(@"logs", @"The end of an app's stdout and stderr, and for one that has exited, why. Launch with environment { OS_ACTIVITY_DT_MODE: 1 } to have NSLog and os_log in it.", YES,
          @{ @"app": app, @"lines": Property(@"integer", @"How many lines. Default 100.") }, @[]);

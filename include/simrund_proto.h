@@ -43,13 +43,16 @@
 //               that doesn't count as using the app (none before its first frame)
 //   front       { instance: string, profile? } -> { ok: true }   its window comes to the front; a headless app gets one
 //   hub         -> { ok: true }   opens the hub window (docs/hub.md)
-//   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number }
+//   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number,
+//               video?: string, sheet?: string }
 //               run JavaScript in the app (the script module, scripting.md), waiting for the app first if it is still
 //               launching. replies: { log: string } for each console line, { warning: string } for a probable mistake in
 //               the script; with snapshot, { snapshot: string } (the screen as text once the script has ended and the
 //               UI has settled); then { result: string } (the script's value, "" if none; with json, as JSON),
 //               { exception: string, code } (it threw, or ran out of time: message and where) or an error. timeout:
 //               seconds for all of it (default 60, 0: none). Closing the connection ends the script.
+//               video, sheet: absolute paths of a film of the app meanwhile and of a sheet of its frames; the last reply
+//               then has recording: { video?, sheet?, frames, seconds } or { error }
 //   pick        { instance: string, profile?, paths?: [string], cancel?: bool, timeout?: number }   answer the app's
 //               document picker as if `paths` (absolute) were chosen, or cancel it: the one open now, else the next
 //               one within timeout s (default 10). -> { chosen: [string] } what the app got. Neither paths nor cancel:

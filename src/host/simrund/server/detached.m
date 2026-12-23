@@ -1,6 +1,7 @@
 // detached.m — the requests that take a while, and whose client may give up or go away meanwhile: `run --detach`,
 // `relaunch` and `eval`; and what is left of an app once it has exited: its log, and why (server.h, simrund_proto.h).
 #import "server.h"
+#import "session/recorder.h"
 #import "session/scriptrun.h"
 #include "protocol.h"
 
@@ -339,10 +340,24 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
   uint32_t flags = ([d[@"snapshot"] isEqual:@YES] ? SR_SCRIPT_FLAG_SNAPSHOT : 0) | ([d[@"json"] isEqual:@YES] ? SR_SCRIPT_FLAG_JSON : 0);
   __block SRScriptRun *run = nil;
   __block BOOL over = NO, timedOut = NO;
+  __block SRRecorder *recorder = nil;
   __weak SRServer *weakSelf = self;
+  void (^finish)(NSDictionary *) = ^(NSDictionary *reply) {   // with the film, once it is written
+    if (!recorder) {
+      [client finish:reply];
+      return;
+    }
+    [recorder stop:^(NSDictionary *recording) {
+      NSMutableDictionary *all = [reply mutableCopy];
+      all[@"recording"] = recording;
+      [client finish:all];
+    }];
+    recorder = nil;
+  };
   client.onGone = ^{
     over = YES;
     [run cancel:nil];
+    finish(@{});
   };
   if (timeout > 0) {
     After(timeout, ^{
@@ -370,6 +385,15 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
     if (over) {
       return;
     }
+    NSString *video = SRString(d, @"video"), *sheet = SRString(d, @"sheet"), *problem = nil;
+    if (video || sheet) {
+      recorder = [[SRRecorder alloc] initWithSession:r.session video:video sheet:sheet error:&problem];
+      if (!recorder) {
+        over = YES;
+        [client finish:SRError(@"failed", @"%@", problem)];
+        return;
+      }
+    }
     run = [r.session runScript:source flags:flags output:^(NSString *key, NSString *text) {
       if ([@[ @"log", @"warning", @"snapshot" ] containsObject:key]) {
         [client send:@{ key: text }];
@@ -379,20 +403,21 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
         over = YES;
         run = nil;
         if ([key isEqual:@"gone"]) {
+          [recorder stop:^(NSDictionary *recording) {}];
           [weakSelf tell:client goneApp:r when:@"before the script finished"];
         } else if ([key isEqual:@"stuck"]) {
-          [client finish:SRError(@"timeout", @"%@, and can't be stopped: %@'s main thread is busy with something else. If it stays so, "
-                                              "quit the app", text, r.title)];
+          finish(SRError(@"timeout", @"%@, and can't be stopped: %@'s main thread is busy with something else. If it stays so, "
+                                              "quit the app", text, r.title));
         } else if (timedOut && [key isEqual:@"exception"]) {
-          [client finish:@{ key: text, @"code": @"timeout" }];
+          finish(@{ key: text, @"code": @"timeout" });
         } else {
-          [client finish:[key isEqual:@"exception"] ? @{ key: text, @"code": @"script_failed" } : @{ key: text }];
+          finish([key isEqual:@"exception"] ? @{ key: text, @"code": @"script_failed" } : @{ key: text });
         }
       });
     }];
     if (!run) {
       over = YES;
-      [client finish:SRError(@"script_failed", @"%@ can't run scripts (launched with SCRIPT_DISABLE)", r.title)];
+      finish(SRError(@"script_failed", @"%@ can't run scripts (launched with SCRIPT_DISABLE)", r.title));
     }
   }];
 }

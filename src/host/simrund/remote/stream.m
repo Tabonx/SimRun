@@ -5,8 +5,8 @@
 // its buffer back at once (protocol.h, frame ownership): WebRTC may hold a frame on its encoder queue for a while,
 // and the last frame is sent again while the app presents nothing (below).
 #import "stream.h"
+#import "session/framecopy.h"
 #import "session/session.h"
-#import <CoreVideo/CoreVideo.h>
 #include <stdatomic.h>
 #include <time.h>
 
@@ -24,8 +24,7 @@ static uint64_t NowNs(void) {   // mach_absolute_time, as WebRTC's clock
   id _observer;
   dispatch_queue_t _queue;                 // copies and sends frames; owns what follows
   dispatch_source_t _repeat;
-  CVPixelBufferPoolRef _pool;
-  size_t _poolW, _poolH;
+  SRFrameCopier *_copier;
   CVPixelBufferRef _last;
   uint64_t _lastSentNs;
   _Atomic uint64_t _latest;                // the newest frame handed to the queue (a newer one makes it skip older ones)
@@ -41,6 +40,7 @@ static uint64_t NowNs(void) {   // mach_absolute_time, as WebRTC's clock
   _capturer = [[RTCVideoCapturer alloc] initWithDelegate:_source];
   _track = [factory videoTrackWithSource:_source trackId:[NSString stringWithFormat:@"app-%d", session.pid]];
   _queue = dispatch_queue_create("dev.simrun.remote.frames", DISPATCH_QUEUE_SERIAL);
+  _copier = [SRFrameCopier new];
   __weak SRRemoteStream *weakSelf = self;
   _observer = [session addFrameObserver:^(IOSurfaceRef surface, CGSize pixelSize, dispatch_block_t done) {
     SRRemoteStream *me = weakSelf;
@@ -75,10 +75,7 @@ static uint64_t NowNs(void) {   // mach_absolute_time, as WebRTC's clock
       CVPixelBufferRelease(self->_last);
     }
     self->_last = NULL;
-    if (self->_pool) {
-      CVPixelBufferPoolRelease(self->_pool);
-    }
-    self->_pool = NULL;
+    self->_copier = nil;
   });
 }
 
@@ -89,7 +86,7 @@ static uint64_t NowNs(void) {   // mach_absolute_time, as WebRTC's clock
       done();
       return;
     }
-    CVPixelBufferRef copy = [self copySurface:surface size:size];
+    CVPixelBufferRef copy = [self->_copier copySurface:surface size:size];
     done();
     if (!copy) {
       return;
@@ -100,55 +97,6 @@ static uint64_t NowNs(void) {   // mach_absolute_time, as WebRTC's clock
     self->_last = copy;
     [self send:copy];
   });
-}
-
-// The content (its top-left `size`) in a buffer of our own; NULL if it isn't BGRA.
-- (CVPixelBufferRef)copySurface:(IOSurfaceRef)s size:(CGSize)size CF_RETURNS_RETAINED {
-  if (IOSurfaceGetPixelFormat(s) != 'BGRA') {
-    return NULL;
-  }
-  size_t w = (size_t)size.width & ~(size_t)1, h = (size_t)size.height & ~(size_t)1;   // even, for the encoder's 4:2:0
-  if (!w || !h) {
-    return NULL;
-  }
-  if (!_pool || w != _poolW || h != _poolH) {
-    if (_pool) {
-      CVPixelBufferPoolRelease(_pool);
-    }
-    _pool = NULL;
-    NSDictionary *attrs = @{ (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferWidthKey: @(w),
-                             (id)kCVPixelBufferHeightKey: @(h), (id)kCVPixelBufferIOSurfacePropertiesKey: @{} };
-    if (CVPixelBufferPoolCreate(NULL, NULL, (__bridge CFDictionaryRef)attrs, &_pool) != kCVReturnSuccess) {
-      return NULL;
-    }
-    _poolW = w;
-    _poolH = h;
-  }
-  CVPixelBufferRef pb = NULL;
-  if (CVPixelBufferPoolCreatePixelBuffer(NULL, _pool, &pb) != kCVReturnSuccess) {
-    return NULL;
-  }
-  if (IOSurfaceLock(s, kIOSurfaceLockReadOnly, NULL) != kIOReturnSuccess) {
-    CVPixelBufferRelease(pb);
-    return NULL;
-  }
-  CVPixelBufferLockBaseAddress(pb, 0);
-  const uint8_t *src = IOSurfaceGetBaseAddress(s);
-  size_t srcRow = IOSurfaceGetBytesPerRow(s);
-  uint8_t *dst = CVPixelBufferGetBaseAddress(pb);
-  size_t dstRow = CVPixelBufferGetBytesPerRow(pb);
-  h = MIN(h, IOSurfaceGetHeight(s));
-  size_t row = MIN(w, IOSurfaceGetWidth(s)) * 4;
-  if (srcRow == dstRow && row == srcRow) {
-    memcpy(dst, src, srcRow * h);
-  } else {
-    for (size_t y = 0; y < h; y++) {
-      memcpy(dst + y * dstRow, src + y * srcRow, row);
-    }
-  }
-  CVPixelBufferUnlockBaseAddress(pb, 0);
-  IOSurfaceUnlock(s, kIOSurfaceLockReadOnly, NULL);
-  return pb;
 }
 
 - (void)send:(CVPixelBufferRef)pb {

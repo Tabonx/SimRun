@@ -82,6 +82,7 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 // ownership). One added after the first frame is called at once with the frame on screen.
 - (id)addFrameObserver:(void (^)(IOSurfaceRef surface, CGSize pixelSize, dispatch_block_t done))observer;
 - (void)removeFrameObserver:(id)token;
+@property (readonly) double frameTime;   // when the app presented the newest frame: seconds on its own clock (docs/determinism.md)
 // Observers of the app's focused text input (SR_MSG_TEXT_STATE): whether one has keyboard focus, and where its
 // marked text or caret is in points (empty: not known). Main thread; called at once with the current state.
 - (id)addTextStateObserver:(void (^)(BOOL focused, NSRect caret))observer;

@@ -2,7 +2,9 @@
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
+import os
 import subprocess
+import tempfile
 import time
 import unittest
 
@@ -119,6 +121,20 @@ class Scripts(unittest.TestCase):
         self.assertGreater(int(n), 0)
         time.sleep(0.5)
         self.assertEqual(simrun("eval", "FailTest", "n").stdout, n)
+
+    def test_films_nothing_where_it_cannot_write(self):
+        for path, why in (("/nowhere/a.mp4", "Can't write"), ("/tmp", "is a folder")):
+            status, reply = simrun_json("eval", "FailTest", "--video", path, "globalThis.ran = true")
+            self.assertEqual((status, reply["error"]["code"]), (1, "failed"))
+            self.assertIn(why, reply["error"]["message"])
+        self.assertEqual(simrun("eval", "FailTest", "typeof ran").stdout, "undefined\n")
+
+    def test_films_a_still_screen_and_a_script_that_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            video = os.path.join(folder, "still.mp4")
+            status, reply = simrun_json("eval", "FailTest", "--video", video, "throw 1")
+            self.assertEqual((status, reply["recording"]["frames"]), (1, 1), reply)
+            self.assertGreater(os.path.getsize(video), 0)
 
     def test_result(self):
         status, reply = simrun_json("eval", "FailTest", "console.log('a', 1); return { list: [1, null], text: 'x' }")

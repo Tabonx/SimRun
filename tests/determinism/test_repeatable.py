@@ -105,6 +105,18 @@ class Clock(RepeatTest):
         self.eval("await app.clock.setFixedTime('2040-01-02T03:04:05Z')")
         self.assertEqual(self.press("Tell the time", "time", "await app.clock.runFor(5000)"), "2040-01-02 03:04:05 Z")
 
+    def test_films_every_frame(self):
+        self.launch(*MANUAL)
+        video, sheet = self.path("race.mp4"), self.path("race.png")
+        status, reply = simrun_json("eval", "RepeatTest", "--video", video, "--sheet", sheet,
+                                    "await app.getByRole('button', { name: 'Race' }).tap(); await app.clock.runFor('00:02')")
+        self.assertEqual(status, 0, reply)
+        film = reply["recording"]
+        self.assertGreaterEqual(film["seconds"], 1.4)
+        self.assertGreaterEqual(film["frames"], 1.4 * 60)
+        self.assertLessEqual(film["frames"], film["seconds"] * 60 + 2)
+        self.assertGreater(min(os.path.getsize(video), os.path.getsize(sheet)), 0)
+
     def test_faster(self):
         self.launch("--clock", "10", "--date", "2020-02-29", "--time-zone", "America/New_York")
         started = time.monotonic()

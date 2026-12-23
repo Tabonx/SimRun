@@ -22,7 +22,7 @@ int Eval(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
   if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-f": @"file", @"--file": @"file", @"--timeout": @"timeout",
-                      @"--snapshot": @"snapshot" }, @[ @"--snapshot" ], 1, 2, o, rest)) {
+                      @"--snapshot": @"snapshot", @"--video": @"video", @"--sheet": @"sheet" }, @[ @"--snapshot" ], 1, 2, o, rest)) {
     return kUsage;
   }
   if (rest.count == 2 && o[@"file"]) {
@@ -47,6 +47,8 @@ int Eval(NSArray<NSString *> *args) {
   NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": rest[0], @"source": source, @"timeout": @(timeout), @"json": @(gJSON) } mutableCopy];
   req[@"profile"] = o[@"profile"];
   req[@"snapshot"] = o[@"snapshot"];
+  req[@"video"] = o[@"video"] ? AbsolutePath(o[@"video"]) : nil;
+  req[@"sheet"] = o[@"sheet"] ? AbsolutePath(o[@"sheet"]) : nil;
 
   NSMutableArray *console = [NSMutableArray array], *warnings = [NSMutableArray array];
   __block NSString *screen = nil;   // printed after the outcome
@@ -65,16 +67,18 @@ int Eval(NSArray<NSString *> *args) {
   }, nil);
 
   NSString *value = last[@"result"];
-  int status = kOK;
+  NSDictionary *recording = last[@"recording"];
+  int status = value && recording[@"error"] ? kFailed : kOK;
   if (gJSON) {
     NSMutableDictionary *out = [@{ @"console": console, @"warnings": warnings } mutableCopy];
     out[@"snapshot"] = screen;
+    out[@"recording"] = recording;
     if (!value) {
       return FailWith(last[@"exception"] ? Error(last[@"code"], @"%@", last[@"exception"]) : last, out);
     }
     out[@"value"] = [NSJSONSerialization JSONObjectWithData:[value dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil];
     PrintJSON(out);
-    return kOK;
+    return status;
   }
   BOOL printed = console.count > 0;
   if (value.length) {
@@ -91,6 +95,13 @@ int Eval(NSArray<NSString *> *args) {
     printed = YES;
   } else if (!value) {
     status = FailWith(last, nil);
+  }
+  if (recording[@"error"]) {
+    fprintf(stderr, "can't record: %s\n", [recording[@"error"] UTF8String]);
+  } else if (recording) {
+    fprintf(stderr, "recorded %d frames in %.2f s: %s\n", [recording[@"frames"] intValue], [recording[@"seconds"] doubleValue],
+            [[[NSArray arrayWithObjects:recording[@"video"] ?: recording[@"sheet"], recording[@"video"] ? recording[@"sheet"] : nil, nil]
+                componentsJoinedByString:@", "] UTF8String]);
   }
   fflush(stderr);
   if (screen) {

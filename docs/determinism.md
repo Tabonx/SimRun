@@ -58,6 +58,18 @@ An hour of an idle app passes in less than a minute with `runFor("01:00:00")`.
 - The caret doesn't blink.
 - SwiftUI draws on the main thread only.
 
+### Motion
+
+```bash
+simrun eval MyApp --video push.mp4 --sheet push.png 'await app.getByText("Details").tap()'
+```
+
+`eval --video` films the app while the script runs, `--sheet` puts up to 24 frames of that in one image, each with its
+time. Both start with the first change on screen and end with the last.
+
+A frame has the time at which the app presented it by its own clock. So on a manual clock a film has every frame, 16.7 ms
+apart, however busy the Mac is. On the Mac's clock it also shows the app's stutter, and what the load on the Mac adds.
+
 ### How it works
 
 `determinism.dylib` (`src/sim/shims/determinism`) is inserted only into apps launched with a clock, a date or a seed. It

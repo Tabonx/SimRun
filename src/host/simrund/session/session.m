@@ -5,6 +5,7 @@
 #import "template.h"
 #import <QuartzCore/QuartzCore.h>
 #import <IOSurface/IOSurface.h>
+#import <CoreMedia/CoreMedia.h>
 #import <ImageIO/ImageIO.h>
 #include <sys/wait.h>
 #include <fcntl.h>
@@ -1112,6 +1113,7 @@ static NSString *SRPlainString(id s) {
           id named = m.h.msgh_size >= sizeof(sr_frame_msg_t) ? _surfaces[@(m.f.surface_id)] : nil;
           if (named) {
             _surface = (__bridge IOSurfaceRef)named;
+            _frameTime = CMTimeGetSeconds(CMClockMakeHostTimeFromSystemUnits(m.f.present_time));
           }
           // Re-setting the same IOSurface makes CA pick up the new pixels (actions are disabled on this layer).
           if (!_headless) {
