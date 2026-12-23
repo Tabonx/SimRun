@@ -80,6 +80,7 @@ static uint32_t kKeyboardSource = 1;
 
 @interface NSObject (SRHIDPrivate)
 - (void)_enqueueHIDEvent:(IOHIDEventRef)e;
+- (UIEvent *)_touchesEvent;
 - (uint32_t)_contextId;
 @end
 
@@ -107,7 +108,11 @@ static UIWindowScene *SRHIDScene(void) {
   }
   return best;
 }
-static UIWindow *SRHIDWindowAt(CGPoint p) {
+// With the touches event, as UIKit asks: a window that lets touches through may answer otherwise without one.
+UIView *SRHIDHitTest(UIWindow *w, CGPoint p) {
+  return [w hitTest:p withEvent:[UIApplication.sharedApplication _touchesEvent]];
+}
+UIWindow *SRHIDWindowAt(CGPoint p) {
   UIWindowScene *ws = SRHIDScene();
   NSArray<UIWindow *> *wins = [ws.windows sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
     return a.windowLevel < b.windowLevel ? NSOrderedDescending : a.windowLevel > b.windowLevel ? NSOrderedAscending : NSOrderedSame;
@@ -124,7 +129,7 @@ static UIWindow *SRHIDWindowAt(CGPoint p) {
       continue;
     }
     CGPoint lp = [w convertPoint:p fromCoordinateSpace:ws.coordinateSpace];
-    if ([w hitTest:lp withEvent:nil]) {
+    if (SRHIDHitTest(w, lp)) {
       hit = w;
       have = YES;
       level = w.windowLevel;

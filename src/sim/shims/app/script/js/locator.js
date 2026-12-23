@@ -20,7 +20,7 @@ const showOptions = o => {
   const parts = Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${show(v)}`);
   return parts.length ? `, { ${parts.join(', ')} }` : '';
 };
-const tapPoint = e => [e.tapPoint.x, e.tapPoint.y];   // ax.m: the activation point, on screen
+const tapPoint = e => [e.tapPoint.x, e.tapPoint.y];
 const isTextbox = e => e.role === 'textbox' || e.role === 'searchbox';
 
 const roles = ['button', 'link', 'image', 'heading', 'text', 'textbox', 'searchbox', 'switch', 'slider', 'tab', 'key', 'element'];
@@ -50,7 +50,7 @@ class Locator {
   }
   async _find() {
     await internal.ready();
-    const elements = internal.collect();
+    const elements = await internal.collect();
     return { elements, found: this._select(elements) };
   }
   _narrow(suffix, f) {
@@ -125,12 +125,12 @@ class Locator {
 
   // ---- acting
   async tap(opts = {}) {
-    const e = await this._one('tap', opts);
+    const e = await this._one('tap', { ...opts, reach: true });
     await internal.tapAt(...tapPoint(e));
     await waitForIdle();
   }
   async longPress({ duration = 800, ...opts } = {}) {
-    const e = await this._one('longPress', opts);
+    const e = await this._one('longPress', { ...opts, reach: true });
     await internal.tapAt(...tapPoint(e), duration);
     await waitForIdle();
   }
@@ -167,9 +167,17 @@ class Locator {
     await waitForIdle();
   }
 
-  // ---- waiting for the one element this locator names, until it is ready for `action`
-  async _one(action, { timeout = defaults.timeout, visible = true, enabled = true, stable = true } = {}) {
+  // ---- waiting for the one element this locator names, until it is ready for `action`; with reach, its tapPoint is then
+  // where a touch gets to it (axtap.m)
+  async _one(action, { timeout = defaults.timeout, visible = true, enabled = true, stable = true, reach = false } = {}) {
     let scrolls = 0, lastFrame;
+    const scroll = async e => {
+      if (scrolls < 3 && native.ax.scrollIntoView(e.ref)) {
+        scrolls++;
+        await waitForIdle({ timeout: 1000 });
+      }
+      return scrolls ? ' (scrolling didn\'t help)' : '';
+    };
     const r = await poll(async () => {
       const { elements, found } = await this._find();
       if (!found.length) {
@@ -180,11 +188,7 @@ class Locator {
       }
       const e = found[0];
       if (visible && !e.visible) {
-        if (scrolls < 3 && native.ax.scrollIntoView(e.ref)) {
-          scrolls++;
-          await waitForIdle({ timeout: 1000 });
-        }
-        return { done: false, why: `${internal.describe(e)} is off screen` + (scrolls ? ' (scrolling didn\'t bring it on screen)' : '') };
+        return { done: false, why: `${internal.describe(e)} is off screen` + await scroll(e) };
       }
       if (enabled && e.disabled) {
         return { done: false, why: `${internal.describe(e)} is disabled` };
@@ -195,6 +199,16 @@ class Locator {
           lastFrame = f;
           return { done: false, why: `${internal.describe(e)} keeps moving` };
         }
+        if (native.ui.transitioning()) {
+          return { done: false, why: 'the screen is in the middle of a transition' };
+        }
+      }
+      if (reach) {
+        const p = native.ax.tapPoint(e.ref);
+        if (!p || p.covered) {
+          return { done: false, why: `${internal.describe(e)} is covered by ${p?.covered}${await scroll(e)}; activate() does its action all the same` };
+        }
+        e.tapPoint = p;
       }
       return { done: true, element: e };
     }, timeout);
@@ -208,7 +222,7 @@ class Locator {
   }
 
   async _focus(action, opts) {
-    const e = await this._one(action, opts);
+    const e = await this._one(action, { ...opts, reach: true });
     if (!isTextbox(e)) {
       throw new Error(`${action}: ${this} is ${internal.describe(e)}, not a text field`);
     }
@@ -286,7 +300,8 @@ internal.locators = {
     if (!internal.signatureOf(ref)) {
       throw new Error(`ref: no element has had ref ${show(ref)}; refs come from app.snapshot()`);
     }
-    return new Locator(`ref(${show(ref)})`, els => {
+    return new Locator(`ref(${show(ref)})`, elements => {
+      const els = internal.withParts(elements);
       const same = els.filter(e => e.ref === ref);
       if (same.length) {
         return same;

@@ -46,16 +46,25 @@ Launch options:
 ## Snapshots
 
 ```
-- navigationBar:
-  - button "Showcase" [ref=e34] id="BackButton"
-  - heading "Keyboard" [ref=e35]
-- textbox [ref=e22] value="Type something…"
-- switch "Wi-Fi" [ref=e40] value="on"
+navigationBar:
+  e34 button "Showcase" #BackButton
+  e35 heading "Keyboard"
+e22 textbox value="Type something…"
+e40 switch "Wi-Fi" value="on"
+e41 button "Mark as watched, Episode 3" #watch.3
+  e42 element "Show Episode Details"
 (2 more off screen: app.snapshot({ all: true }) lists them)
 ```
 
-These are the accessibility elements on screen, in reading order: role, name (what VoiceOver reads), value, identifier
-and states. The first look in each launch takes 4–8 s while accessibility loads, later ones milliseconds.
+These are the accessibility elements on screen, in reading order: ref, role, name (what VoiceOver reads), value,
+`#identifier` and states. An element keeps its ref in later snapshots.
+
+- **A line indented under an element** is something else to tap within it: `e41` marks the episode, `e42` opens it. Only
+  `app.ref()` finds these.
+- **An alert, sheet or menu** hides what is behind it, in the snapshot as for the user.
+- **`app.snapshot({ diff: true })`** prints only what changed since the last snapshot: `+` new, `~` different, and the refs
+  that are gone.
+- **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen (swipe to them).
 
 ## Scripts
 
@@ -81,7 +90,8 @@ and `app.ref("e12")` for exploring.
 
 What differs from Playwright:
 
-- `tap()` instead of `click()`. To check a switch, tap it and `expect(sw).toHaveValue("on")`.
+- `tap()` instead of `click()`. It goes to the part of the element that does what its name says, around what covers it.
+  To check a switch, tap it and `expect(sw).toHaveValue("on")`.
 - Text fields are `textbox` or `searchbox` and usually have no name. An empty one has its placeholder as value:
   `getByRole("textbox").filter({ hasText: "Email" })`. Else use an identifier or `.nth(i)`.
 - `fill()` replaces the text, `type()` types at the cursor. There is no on-screen keyboard.

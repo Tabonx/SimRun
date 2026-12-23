@@ -52,7 +52,7 @@ const app = Object.freeze(internal.trackAll({
   ax: Object.freeze(internal.trackAll({
     elements: async ({ all = false } = {}) => {
       await internal.ready();
-      return internal.collect().filter(e => all || e.visible);
+      return (await internal.collect()).filter(e => all || e.visible);
     },
     tree: async ({ all = false } = {}) => {
       await internal.ready();

@@ -1,0 +1,192 @@
+// check: app=Overlays timeout=300
+// overlays.js — snapshots and taps with something on top of the page, in the Overlays app; exits 1 at the first step
+// that fails. What it expects is what XCUITest sees in the Simulator (tests/reference). Freshly launched:
+//
+//   simrun run build/apps/Overlays.app &
+//   simrun eval Overlays -f tests/checks/overlays.js   (or: make check CHECK=overlays)
+
+const step = async (name, f) => {
+  const t = Date.now();
+  await f();
+  console.log(`ok  ${name} (${Date.now() - t} ms)`);
+};
+const button = name => app.getByRole('button', { name, exact: true });
+const status = text => expect(app.getByTestId('status')).toHaveText(text);
+// The screen has to be these elements and nothing else.
+const screen = async (...expected) => {
+  const seen = (await app.ax.elements()).map(e => `${e.role} ${e.name}`);
+  if (JSON.stringify(seen) !== JSON.stringify(expected)) {
+    throw new Error(`expected ${JSON.stringify(expected)}\nreceived ${JSON.stringify(seen)}`);
+  }
+};
+
+await step('alert: only the alert is there', async () => {
+  await button('Alert').tap();
+  await screen('text Remove it?', "text This can't be undone.", 'button Cancel', 'button Remove');
+  await button('Cancel').tap();
+  await status('alert: cancel');
+});
+
+await step('confirmation dialog', async () => {
+  await button('Dialog').tap();
+  await screen('text Sort by', 'button Name', 'button Date');
+  await button('Date').tap();
+  await status('dialog: date');
+});
+
+for (const style of ['UIKit alert', 'UIKit action sheet']) {
+  await step(style, async () => {
+    await button(style).tap();
+    await screen('text UIKit title', 'text UIKit message', 'button Cancel', 'button Go');
+    await button('Go').tap();
+    await status('uikit: go');
+  });
+}
+
+for (const detent of ['Large', 'Medium']) {
+  await step(`${detent.toLowerCase()} sheet`, async () => {
+    await button(`${detent} sheet`).tap();
+    await screen(`heading ${detent} sheet`, 'text Sheet text', 'button Close sheet');
+    await button('Close sheet').tap();
+    await status('closed: sheet');
+  });
+}
+
+await step('sheet that leaves the page usable', async () => {
+  await button('Interactive sheet').tap();
+  await expect(button('Close sheet')).toBeVisible();
+  await expect(button('Alert')).toBeVisible();
+  await button('Close sheet').tap();
+  await expect(button('Close sheet')).toHaveCount(0);
+});
+
+await step('an alert on a sheet on a sheet', async () => {
+  await button('Stacked sheets').tap();
+  await button('Second sheet').tap();
+  await screen('text Second sheet text', 'button Alert on top', 'button Close second');
+  await button('Alert on top').tap();
+  await screen('text On top', 'button OK');
+  await button('OK').tap();
+  await button('Close second').tap();
+  await screen('text First sheet', 'button Second sheet', 'button Close first');
+  await button('Close first').tap();
+  await expect(button('Alert')).toBeVisible();
+});
+
+await step('full screen cover', async () => {
+  await button('Full screen cover').tap();
+  await screen('text Cover text', 'button Close cover');
+  await button('Close cover').tap();
+  await status('closed: cover');
+});
+
+await step('popover', async () => {
+  await button('Popover').tap();
+  await screen('text Popover text', 'button Popover button');
+  await button('Popover button').tap();
+  await status('closed: popover');
+});
+
+await step('menu, opened by its label in a wide row, and the menu in it', async () => {
+  await button('Menu').tap();
+  await screen('button Copy', 'button Delete', 'button More');
+  await button('More').tap();
+  await screen('button More', 'button Nested');
+  await button('Nested').tap();
+  await status('menu: nested');
+});
+
+await step('context menu', async () => {
+  await app.getByText('Hold me').longPress();
+  await expect(button('Mute')).toBeVisible();
+  await expect(button('Alert')).toHaveCount(0);
+  await button('Pin').tap();
+  await status('context: pin');
+});
+
+await step('taps go to the part of an element that acts', async () => {
+  const last = text => expect(app.getByTestId('last')).toHaveText(`Last: ${text}`);
+  await button('Taps').tap();
+  for (const [id, what] of [['merged', 'card'], ['named', 'card'], ['tappable', 'mark'], ['poster', 'card'], ['plain', 'plain'], ['gesture', 'gesture']]) {
+    await app.getByTestId(id).tap();
+    await last(what);
+  }
+  const card = await app.getByTestId('merged').info();
+  await app.ref(card.parts.find(p => p.name === 'Mark as watched').ref).tap();
+  await last('mark');
+  await app.ref((await app.getByTestId('tappable').info()).parts[0].ref).tap();
+  await last('card');
+  await app.ref((await app.getByTestId('poster').info()).parts[0].ref).tap();
+  await last('mark');
+  await app.getByTestId('BackButton').tap();
+});
+
+await step('diff: only what changed, and refs that last', async () => {
+  await app.snapshot();
+  const none = await app.snapshot({ diff: true });
+  expect(none).toBe('(no change)');
+  const { ref } = await button('Taps').info();
+  await button('Taps').tap();
+  await app.snapshot();
+  const { ref: plain } = await button('Plain').info();
+  await button('Plain').tap();
+  expect(await app.snapshot({ diff: true })).toMatch(/^~ e\d+ text "Last: plain" #last$/);
+  await app.getByTestId('BackButton').tap();
+  expect((await button('Taps').info()).ref).toBe(ref);
+  await button('Taps').tap();
+  expect((await button('Plain').info()).ref).toBe(plain);   // the page is a new one
+  await app.getByTestId('BackButton').tap();
+});
+
+await step('nested pages', async () => {
+  await app.swipe(200, 700, 200, 200);
+  await button('Nested').tap();
+  await button('Deeper').tap();
+  await button('Deeper').tap();
+  await screen('button Level 2', 'heading Level 3', 'text Level 3');
+  for (const level of [2, 1]) {
+    await app.getByTestId('BackButton').tap();
+    await expect(app.getByRole('heading', { name: `Level ${level}` })).toBeVisible();
+  }
+  await app.getByTestId('BackButton').tap();
+});
+
+await step('web view', async () => {
+  await button('Web').tap();
+  await expect(app.getByRole('heading', { name: 'Web heading' })).toBeVisible();
+  await expect(app.getByRole('link', { name: 'web link' })).toBeVisible();
+  await button('Press me').tap();
+  await expect(button('Pressed')).toBeVisible();
+  await app.getByRole('textbox', { name: 'Web field' }).fill('typed');
+  await expect(app.getByRole('textbox')).toHaveValue('typed');
+  await app.getByTestId('BackButton').tap();
+});
+
+await step('search', async () => {
+  await button('Search').tap();
+  await app.getByRole('searchbox').fill('an');
+  await expect(app.getByText('Banana')).toBeVisible();
+  await expect(app.getByText('Apple')).toHaveCount(0);
+  await button('Close').tap();
+  await expect(app.getByText('Apple')).toBeVisible();
+  await app.getByTestId('BackButton').tap();
+});
+
+await step('rows below a floating tab bar', async () => {
+  await app.swipe(200, 700, 200, 200);
+  await button('Bar').tap();
+  await expect(app.getByRole('tab', { name: 'Other' })).toBeVisible();
+  const { frame: bar } = await app.getByRole('tab', { name: 'Rows' }).info();
+  const rows = (await app.ax.elements({ all: true })).filter(e => /^Row \d/.test(e.name));
+  const covered = rows.filter(e => e.tapPoint && e.tapPoint.y > bar.y && e.tapPoint.y < bar.y + bar.height);
+  if (!covered.length) {
+    throw new Error('no row is below the tab bar');
+  }
+  for (const { name } of [...covered, rows[rows.length - 1]]) {
+    await button(name).tap();
+    await expect(app.getByRole('heading', { name: name.toLowerCase(), exact: true })).toBeVisible();
+  }
+  await expect(app.getByText('Other tab')).toHaveCount(0);
+});
+
+console.log('all steps passed');

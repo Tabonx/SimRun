@@ -12,6 +12,14 @@ extern "C" {
 
 enum { SRHID_TOUCH_BEGAN = 1, SRHID_TOUCH_MOVED = 2, SRHID_TOUCH_ENDED = 3, SRHID_TOUCH_CANCELLED = 4 };
 
+#ifdef __OBJC__
+#import <CoreGraphics/CGGeometry.h>
+@class UIView, UIWindow;
+// The window a touch beginning at p goes to, and the view of a window that takes one at p, in its coordinates (main thread).
+UIWindow *SRHIDWindowAt(CGPoint p);
+UIView *SRHIDHitTest(UIWindow *window, CGPoint p);
+#endif
+
 // Single-finger touch (finger 0). began -> moved* -> ended/cancelled.
 void SRHIDTouch(int phase, float x, float y);
 // Multi-touch: finger in [0, 10). Each call emits one digitizer (hand) event containing every finger currently down,

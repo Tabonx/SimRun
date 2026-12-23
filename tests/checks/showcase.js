@@ -27,7 +27,7 @@ const back = () => app.getByTestId('BackButton').tap();
 await step('home page snapshot', async () => {
   await expect(app.getByRole('heading', { name: 'Showcase' })).toBeVisible();
   const s = await app.snapshot();
-  if (!/^- navigationBar:/.test(s) || !s.includes('button "Keyboard')) {
+  if (!/^navigationBar:/.test(s) || !s.includes('button "Keyboard')) {
     throw new Error(`unexpected snapshot:\n${s}`);
   }
 });
@@ -55,7 +55,7 @@ await step('tap a button, then its keyboard shortcut', async () => {
 
 await step('errors: strict, near matches, timeouts', async () => {
   await throwsMatching(() => app.getByRole('image').tap({ timeout: 500 }), /matches \d+ elements/);
-  await throwsMatching(() => app.getByRole('button', { name: 'Jmp' }).tap({ timeout: 500 }), /Similar: button "Jump"/);
+  await throwsMatching(() => app.getByRole('button', { name: 'Jmp' }).tap({ timeout: 500 }), /Similar: e\d+ button "Jump"/);
   await throwsMatching(() => expect(app.getByText('Nope')).toBeVisible({ timeout: 300 }), /received: no element/);
   await throwsMatching(() => app.getByRole('nope'), /there is no role/);
 });
@@ -72,7 +72,7 @@ await step('tap a button that is off screen (scrolls it into view)', async () =>
 });
 
 await step('refs from a snapshot', async () => {
-  const ref = (await app.snapshot({ all: true })).match(/button "Keyboard[^\n]*\[ref=(e\d+)\]/)[1];
+  const ref = (await app.snapshot({ all: true })).match(/(e\d+) button "Keyboard/)[1];
   await app.ref(ref).tap();
   await expect(app.getByRole('textbox')).toBeVisible();
   await back();

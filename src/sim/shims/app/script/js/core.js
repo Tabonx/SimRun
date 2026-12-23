@@ -97,7 +97,7 @@ internal.poll = async (probe, timeout, interval = 60) => {
 };
 
 // Resolves once no frame has been presented for `quiet` ms (true), or after `timeout` ms of an ever-changing screen,
-// such as a spinner (false). Time the main thread spends blocked doesn't count as quiet: a tap that pushes a page can
+// such as a spinner (false). A presentation or push that is still running isn't quiet either: UIKit drops the touches. Time the main thread spends blocked doesn't count as quiet: a tap that pushes a page can
 // stall it for half a second building the page before the first frame of the transition.
 internal.waitForIdle = async ({ quiet = 100, timeout = 2000 } = {}) => {
   let last = native.ui.frameCount();
@@ -110,7 +110,7 @@ internal.waitForIdle = async ({ quiet = 100, timeout = 2000 } = {}) => {
   while (Date.now() - start < timeout) {
     await sleep(16);
     const now = Date.now(), n = native.ui.frameCount();
-    if (n !== last || now - tick > 50) {   // drawing, or the main thread was busy
+    if (n !== last || now - tick > 50 || native.ui.transitioning()) {   // drawing, or the main thread was busy
       last = n;
       since = now;
     } else if (now - since >= quiet) {

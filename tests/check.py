@@ -207,7 +207,7 @@ class Runner:
             source = os.path.join(env['TMP'], 'script.js')
             with open(check.path, encoding='utf-8') as f, open(source, 'w', encoding='utf-8') as g:
                 g.write('app.setDefaultTimeout(20000); ' + f.read())   # a loaded Mac; on line 1, so errors keep their lines
-            eval_ = self.spawn([SIMRUN, 'eval', *target, '-f', source], env, out)
+            eval_ = self.spawn([SIMRUN, 'eval', *target, '--timeout', str(check.timeout), '-f', source], env, out)
             status = self.wait(eval_, deadline, 'the script')
             if status:
                 raise Failed(f'the script failed (exit status {status})')

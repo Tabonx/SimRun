@@ -58,7 +58,7 @@ class Driving(unittest.TestCase):
         worked, text, _ = self.mcp.call("type", text='"Ahoj"', target='getByRole("textbox")', submit=True)
         self.assertTrue(worked, text)
         self.assertIn(r'value="\"Ahoj\""', text)
-        ref = next(line for line in text.splitlines() if "Increment" in line).split("ref=")[1].split("]")[0]
+        ref = next(line for line in text.splitlines() if "Increment" in line).split()[0]
         self.assertIn("Count: 1", self.mcp.call("tap", target=ref)[1])
         worked, text, _ = self.mcp.call("tap", target="Nothing like it")
         self.assertFalse(worked)

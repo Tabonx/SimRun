@@ -17,6 +17,7 @@ static const struct {
 } kModules[] = {
   { "core.js", core_js, &core_js_len },
   { "keyboard.js", keyboard_js, &keyboard_js_len },
+  { "webpage.js", webpage_js, &webpage_js_len },
   { "snapshot.js", snapshot_js, &snapshot_js_len },
   { "locator.js", locator_js, &locator_js_len },
   { "expect.js", expect_js, &expect_js_len },
@@ -92,12 +93,16 @@ static void SRInstallTimers(JSContext *ctx) {
   };
 }
 
+BOOL SRLoadJavaScriptCore(void) {   // asking dyld for a library that is there already waits for whatever it is loading
+  return NSClassFromString(@"JSContext") || dlopen("/System/Library/Frameworks/JavaScriptCore.framework/JavaScriptCore", RTLD_NOW);
+}
+
 static JSContext *SRContext(void) {
   if (gContext) {
     return gContext;
   }
   double t0 = SRNowMS();
-  if (!dlopen("/System/Library/Frameworks/JavaScriptCore.framework/JavaScriptCore", RTLD_NOW)) {
+  if (!SRLoadJavaScriptCore()) {
     LOG("dlopen JavaScriptCore: %s", dlerror());
     return nil;
   }
@@ -214,6 +219,7 @@ static JSContext *SRContext(void) {
 
 - (void)start {
   JSContext *ctx = SRContext();
+  SRAXPreloadAfterFirstFrame();   // most scripts look at the screen
   if (!ctx) {
     _emit(SR_SCRIPT_EXCEPTION, @"Scripts can't run in this app: JavaScriptCore or SimRun's script library didn't load (see the app's stderr)");
     return;

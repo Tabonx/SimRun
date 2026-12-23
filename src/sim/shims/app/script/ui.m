@@ -45,7 +45,7 @@ static void SRDumpView(UIView *v, int depth, NSMutableString *out) {
   }
 }
 
-static uint64_t (*SRFrameCountFunction(void))(void) {
+uint64_t (*SRFrameCountFunction(void))(void) {
   static uint64_t (*f)(void);
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -115,6 +115,10 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"frameCount"] = ^double(void) {
     uint64_t (*f)(void) = SRFrameCountFunction();
     return f ? (double)f() : -1;
+  };
+  // transitioning(): a presentation, push or dismissal is running (axtap.m)
+  ui[@"transitioning"] = ^BOOL(void) {
+    return SRTransitioning();
   };
   ui[@"screen"] = ^NSDictionary *(void) {
     UIWindowScene *scene = SRActiveScene();

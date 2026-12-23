@@ -16,15 +16,15 @@ simrun eval Showcase -f flow.js       # or a script on stdin: simrun eval Showca
 ```
 $ simrun eval Showcase --snapshot 'await app.getByRole("button", { name: "Keyboard" }).tap()'
 Snapshot after the script:
-- navigationBar:
-  - button "Showcase" [ref=e34] id="BackButton"
-  - heading "Keyboard" [ref=e35]
-- image "Keyboard, Filled" [ref=e17] id="keyboard.fill"
-- text "Keyboard" [ref=e18]
-- textbox [ref=e22] value="Type something…"
-- button "Jump" [ref=e28]
-- button "Clear" [ref=e29]
-- text "0" [ref=e30]
+navigationBar:
+  e34 button "Showcase" #BackButton
+  e35 heading "Keyboard"
+e17 image "Keyboard, Filled" #keyboard.fill
+e18 text "Keyboard"
+e22 textbox value="Type something…"
+e28 button "Jump"
+e29 button "Clear"
+e30 text "0"
 (2 more off screen: app.snapshot({ all: true }) lists them)
 ```
 
@@ -43,12 +43,13 @@ goes to stderr with where it was thrown, and the exit status is 1 ([cli.md](cli.
 
 ```
 $ simrun eval Showcase 'await app.getByRole("button", { name: "Jmp" }).tap({ timeout: 1000 })'
-Error: tap: timed out after 1000 ms waiting for getByRole('button', { name: 'Jmp' }): no element matches. Similar: button "Jump" [ref=e28]
+Error: tap: timed out after 1000 ms waiting for getByRole('button', { name: 'Jmp' }): no element matches. Similar: e28 button "Jump"
     at script.js:1:51
 ```
 
 `tests/checks/showcase.js` and `tests/checks/swiftui.js` drive the Showcase and SwiftUI test apps through most of the
-API, and are part of `make check` ([checks.md](checks.md)).
+API, and are part of `make check` ([checks.md](checks.md)). `overlays.js` does the same for the Overlays app: alerts, dialogs, sheets,
+covers, popovers, menus, search, nested pages, a web view, and taps on merged and covered elements.
 
 For coding agents there is a skill, `skills/simrun`: how to launch an app and wait for it, the snapshot → act →
 `expect` loop, which locators to prefer, how this differs from Playwright, and what each error means. SimRun.app
@@ -75,15 +76,18 @@ anywhere else; `--claude` also links Claude Code's `~/.claude/skills` to it), an
 Globals: `app`, `expect`, `objc`, `sleep(ms)`, `setTimeout`, `clearTimeout`, `console`. They can't be reassigned, so
 a script can't break the next one by accident.
 
-**The screen.** `await app.snapshot({ all })` is the screen as text, as above: the accessibility elements on screen in
+**The screen.** `await app.snapshot({ all, diff })` is the screen as text, as above: the accessibility elements on screen in
 reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list, table, landmark,
-labelled group). Each line is `role "name" [ref] value= id= states`:
+labelled group, web view). Each line is `ref role "name" value= #id states`:
 
 - roles: `button`, `link`, `image`, `heading`, `text`, `textbox`, `searchbox`, `switch` (value `on`/`off`),
   `slider`, `tab`, `key`, `element` (anything else)
 - states: `selected`, `disabled`, `focused`, and with `all`, `offscreen`
-- a ref names the same element in later snapshots for as long as it exists (and, if SwiftUI replaces it, the element
-  that looks the same: same role, name and id)
+- a ref names the same element in later snapshots for as long as it exists; when it is gone, an element that looks the
+  same (role, name and id, or role and id) takes the ref over
+- a line indented under an element is something else to tap within it (see [taps](#where-a-tap-goes))
+- with `diff`, only what is new (`+`) or different (`~`) since the last snapshot and the refs that are gone, or the whole
+  screen if that is shorter
 
 **Locators** find elements again each time they are used, so they keep working while the UI re-renders:
 
@@ -99,13 +103,14 @@ labelled group). Each line is `role "name" [ref] value= id= states`:
 Names match case-insensitively by substring, exactly with `exact: true`, or by a RegExp.
 
 Actions on a locator wait for the element to exist, be the only match (else they fail at once, listing the matches),
-be on screen (scrolling it into view if needed), be enabled and stop moving; then they act and wait for the UI to
-settle. They take `{ timeout }` (ms; default 5000, `app.setDefaultTimeout(ms)`). When nothing matches before the
-timeout, the error lists elements with similar names.
+be on screen (scrolling it into view if needed), be enabled and stop moving, with no page or sheet coming in or going
+out, and for a tap not be covered; then they act and wait for the UI to settle.
+They take `{ timeout }` (ms; default 5000, `app.setDefaultTimeout(ms)`). When nothing matches before the timeout, the
+error lists elements with similar names.
 
 | | |
 |---|---|
-| `tap()`, `longPress({ duration })` | at the element's activation point (where VoiceOver taps: the switch of a Toggle row, say) |
+| `tap()`, `longPress({ duration })` | the element: its activation point, or the button in it that it is named after ([below](#where-a-tap-goes)) |
 | `fill(text)` | focus the text field, replace its text in one edit |
 | `type(text)` | focus the text field, type at the cursor one character at a time (`\n`, `\t`: the Enter and Tab keys) |
 | `press(key)` | a key, Playwright's names: `"Enter"`, `"Meta+A"`, `"Shift+Tab"`, `"ArrowDown"` |
@@ -131,7 +136,7 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 | `app.press(key)` | a key, into whatever has keyboard focus |
 | `app.waitForIdle({ quiet, timeout })` | until no frame has been drawn for `quiet` ms (100), at most `timeout` ms (2000) |
 | `app.screen()` | `{ width, height, scale }`, in points |
-| `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups }` |
+| `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }` |
 | `await app.ax.tree({ all })` | the raw accessibility tree with class names (`all`: with containers) |
 | `app.views()` | the view hierarchy |
 
@@ -146,8 +151,8 @@ timings to its stderr.
 ## How it works
 
 The script module (`src/sim/shims/app/script/`, in app.dylib) runs in every app. It links only what apps load anyway; JavaScriptCore is loaded on the first
-script and UIKit's accessibility support on the first look at the screen, so an app that is never scripted pays for
-neither.
+script and UIKit's accessibility support after it, so an app that is never scripted pays for neither. An app launched
+with `--headless` is there to be scripted: it loads both in the background after its first frame.
 
 ```
 simrun eval ──unix socket──▶ SimRun ──Mach──▶ the script module (in the app)
@@ -171,16 +176,19 @@ simrun eval ──unix socket──▶ SimRun ──Mach──▶ the script mod
 
 The library is split by concern (`src/sim/shims/app/script/`): `script.m` (the channel to SimRun), `context.m` (the JSContext,
 timers, running a script), `ui.m` (touches and keys through the hid module, the frame count, the view dump), `ax.m` (the
-elements: roles, states, visibility, refs, reading order, scrolling into view) and `objcbridge.m`; on top of them the
-API in JS, `js/core.js` (formatting, waiting), `keyboard.js`, `snapshot.js`, `locator.js`, `expect.js`, `run.js`
-(what a script has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
+elements: roles, states, visibility, refs, reading order, scrolling into view), `axload.m` (loading UIKit's accessibility
+support), `axtap.m` (where a tap goes, running transitions), `axweb.m` (web views' elements) and `objcbridge.m`; on top of them the
+API in JS, `js/core.js` (formatting, waiting), `keyboard.js`, `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
+has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
 so the native functions and the modules' shared internals never become globals, and each has its own source URL
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.
 
 **Waiting for the UI to settle** (`app.waitForIdle`, after every action) watches SimFramebuffer's count of presented
 frames (`SimRunFBFrameCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
 doesn't count as quiet: a tap that pushes a page stalls it for about half a second while SwiftUI builds the page,
-before the first frame of the transition, and a wall-clock rule took that for the end of it.
+before the first frame of the transition, and a wall-clock rule took that for the end of it. Nor is the UI settled while
+a view controller has a `transitionCoordinator`: for about 400 ms after an alert is in the tree at its final place, with
+its buttons answering `hitTest:`, UIKit drops the touches on them.
 
 ## JavaScriptCore
 
@@ -219,20 +227,48 @@ on at launch:
 | Both settings on, then launch | full tree; ~70 AX bundles loaded at launch |
 | **Setting on, `-[UIApplication _updateApplicationAccessibility]`, setting off again** | **full tree** |
 
-The last one is what `SREnsureAX` (ax.m) does, on a script's first look at the screen. Turning the setting off right away
+The last one is what UIKit does at launch, and what `SREnsureAX` (ax.m) falls back to. Turning the setting off right away
 matters: it is stored in the shared `com.apple.Accessibility` preferences, so every app launched while it's on would
 load accessibility at launch. Once loaded, the support stays, and the tree keeps following the UI after the setting is
 turned off (verified across navigation pushes and pops).
 
-`_updateApplicationAccessibility` takes 1.4 s warm, 1.6–4.2 s with another app launching at the same time. That is not
-the end of it: UIKit goes on loading AX bundles in the background (one per framework the app has loaded: 75 for the
-SwiftUI test app, 1 for the UIKit-only Hello app) for another 1–1.5 s, and some elements appear only ~0.6 s after the
-last one, later than any counter shows (UIStepper's increment and decrement buttons; neither the bundle count nor the
-number of installed safe-category classes, `__…_super`, tells when). So the first look at the screen
-(`internal.ready`, snapshot.js) waits until the loaded bundles and the elements have both stayed the same for a second,
-at most 8 s: a script's first snapshot takes 4–7 s, once per app. Walking the tree afterwards takes 7–70 ms.
+### Loading only what the screen needs
 
-What it looks like (Showcase's Keyboard page, trimmed):
+UIKit's own way takes seconds and doesn't say when it is done. It loads UIKit.axbundle (about 0.8 s, nearly all of it dyld
+loading 446 libraries), then in the background the bundle of every framework in the process, some 75, most of them there
+only because UIKit.axbundle brought them. A timer applies them to existing views 0.5 s after the last one, and
+UIKit.axbundle installs 189 of its 410 categories another second later (UIStepper's buttons among them). A first
+snapshot had to wait until nothing had changed for 1.2 s.
+
+`axload.m` does this instead:
+
+- UIKit.axbundle is loaded on a background queue after the app's first frame. A script that needs it waits for it and
+  lends it the main thread's priority. JavaScriptCore is loaded first: asking dyld for it would wait for the bundle.
+- `AXCodeLoader` is told that it is loading bundles already, so that it doesn't.
+- As the walk meets a class, the bundle of the framework it comes from is loaded, by the runtime's own table
+  (`mainbundles.axbundlemap`), and the walk starts over. Most apps need SwiftUI.axbundle and little else.
+- The delayed categories are installed at once, and the views updated without the timer.
+- SwiftUI puts a lazy grid's off-screen elements in order a turn of the run loop after it is first asked, so the first
+  snapshot is done once two looks 20 ms apart are the same.
+
+First `app.snapshot({ all: true })` 4 s after launch with `--headless`, `simrun eval` included, on an M1 MacBook Air (median
+of 9 alternating launches, load average 2 to 11):
+
+| | UIKit's way | axload.m |
+|---|---|---|
+| Showcase | 3130 ms | 270 ms |
+| SUI | 3855 ms | 250 ms |
+| a large SwiftUI app | 2850 ms | 339 ms |
+
+Launching takes as long as before. `tests/scripts/ax-same.sh <App.app>` checks that nothing is lost: it opens every page
+the first screen leads to, once with `SCRIPT_AX_FULL=1` (UIKit's way), and compares the snapshots.
+
+`tests/reference/axref.sh <simulator udid> <App.app> <steps file>` prints the tree XCUITest sees in the real Simulator, to
+compare with.
+
+### Elements
+
+What the tree looks like (Showcase's Keyboard page, trimmed):
 
 ```
 SwiftUI.AccessibilityNode [image] "Keyboard, Filled" id=keyboard.fill (27,140 30x19)
@@ -259,14 +295,35 @@ How the elements become what scripts see (ax.m):
   navigation bar (after the page in the layout container) came last.
 - **Ask a container for its children before anything else**: asked for its label or traits first (to find out
   whether it's a semantic group), UIStepper answers `accessibilityElements` without its buttons.
-- **Taps go to `accessibilityActivationPoint`**, where VoiceOver activates an element: the center of its frame unless it
-  says otherwise. A SwiftUI Toggle row is one element the width of the row, and a tap in its middle does nothing; its
-  activation point is on the switch.
+- **A modal view hides its siblings** (`accessibilityViewIsModal`), as for VoiceOver. XCUITest lists what is behind an
+  alert or a sheet too. UIDimmingView is modal as well, next to the sheet it belongs to, and is passed over.
 - **Scrolling into view** uses `-[NSObject _accessibilityScrollToVisible]`, what VoiceOver does for its cursor; SwiftUI's
   AX bundle implements it for lazy stacks, whose off-screen cells report stale frames (several at the same y below the
   screen), so scrolling by frame wouldn't find them. The nearest scroll view's `scrollRectToVisible:` is the fallback.
 - **Refs** are kept in a weak map from element object to "eN", so an element keeps its ref for as long as it lives;
-  snapshot.js remembers each ref's role, name and id, to find a replaced element's successor.
+  snapshot.js remembers each ref's role, name and id, and gives the ref of an element that is gone to a new one that
+  looks the same.
+- **Web pages**: a web view has one child, an AXRemoteElement whose tree is in WebKit's process, where only the
+  system's accessibility clients can reach it. `webpage.js` runs in the page instead, in a content world of its own, and
+  lists what a screen reader would stop at. Frames from another site are left out.
+
+### Where a tap goes
+
+SwiftUI merges a card and the button on it into one element (`accessibilityElement(children: .combine)`). A finger, and
+XCUITest, tap the middle of it, the card; VoiceOver does what the button does, whose name the element has. `tap()` goes
+by the name (axtap.m). The parts an element was merged from are its `automationElements`:
+
+- the button the element has its identifier from, or whose label is in its label, is what gets tapped
+- if nothing in the element's middle takes taps, its first button (a `Menu` in a list row opens only from its label)
+- otherwise the middle: a poster named after the show opens it, whatever small button is on it
+
+The other parts that can be tapped are in the snapshot below the element. Checked against XCUITest in the Simulator with
+the Overlays app: raw touches at the same points do the same there.
+
+The point is then hit-tested with UIKit's touches event, as UIKit does (a window that lets touches through may claim them
+when there is no event). If a view that isn't the element's takes the touch, four other points of the element are
+tried, then scrolling. What SwiftUI draws over an element in the same hosting view can't be told this way, nor could
+XCUITest: it calls such elements hittable.
 
 ## Gotchas found
 
@@ -283,7 +340,5 @@ How the elements become what scripts see (ax.m):
 
 ## Next steps
 
-- Alerts, sheets and the software keyboard: check what the snapshot shows for them (modal views hide their siblings).
-- Perhaps a cheaper accessibility load: only UIKit.axbundle and SwiftUI.axbundle instead of one per loaded framework,
-  which would also shorten the first snapshot.
-- Try the iOS 26.5 and 18.6 runtimes. Everything above was measured on iOS 27.1.
+- Try the iOS 26.5 and 18.6 runtimes, and watchOS. The loading was worked out on iOS 27.3 and falls back to UIKit's own
+  where a class or method it needs is missing.
