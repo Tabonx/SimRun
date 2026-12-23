@@ -104,7 +104,8 @@ static void DropSource(const void *key) {
 }
 
 static bool IsVirtual(const void *caller) {
-  return gClockOn && SRImageOf(caller) != SRImageOutside;
+  SRImageKind kind = gClockOn ? SRImageOf(caller) : SRImageOutside;
+  return kind == SRImageOther || kind == SRImageApp;
 }
 
 // ---------------------------------------------------------------- mk_timer

@@ -2,8 +2,10 @@
 // the network, the GPU, a daemon. Then what it does next depends on the clock alone, and a manual clock may go on.
 #import "internal.h"
 #import <Metal/Metal.h>
+#include <dlfcn.h>
 #include <objc/runtime.h>
 #include <os/lock.h>
+#include <pthread.h>
 #include <unistd.h>
 #include <xpc/xpc.h>
 
@@ -72,7 +74,7 @@ dispatch_block_t SRClockHold(const char *what, double patience) {
 }
 
 // A daemon's answer. One that takes longer than this is no answer but an event the app waits for.
-static const double kReplyPatience = 1;
+static const double kReplyPatience = 2;
 static void SendWithReply(xpc_connection_t c, xpc_object_t message, dispatch_queue_t queue, xpc_handler_t handler) {
   if (!gClockOn) {
     xpc_connection_send_message_with_reply(c, message, queue, handler);
@@ -150,6 +152,34 @@ static void WatchGPU(void) {
 // ---------------------------------------------------------------- threads
 // How many threads run or could, but for this one; and the CPU time they have all used, which tells of one that ran in
 // between two looks.
+// JavaScriptCore compiles and collects garbage behind the back of the script it runs, for as long as it likes. That
+// matters only while the main thread waits for it, and not for a message as when it is idle.
+extern pthread_t pthread_main_thread_np(void);
+static bool MainThreadIdles(void) {
+  static uintptr_t trap;
+  static thread_t main;
+  if (!trap) {
+    main = pthread_mach_thread_np(pthread_main_thread_np());
+    trap = (uintptr_t)dlsym(RTLD_DEFAULT, "mach_msg2_trap");
+  }
+  arm_thread_state64_t state;
+  mach_msg_type_number_t count = ARM_THREAD_STATE64_COUNT;
+  if (thread_get_state(main, ARM_THREAD_STATE64, (thread_state_t)&state, &count) != KERN_SUCCESS) {
+    return false;
+  }
+  uintptr_t pc = (uintptr_t)arm_thread_state64_get_pc(state);
+  return pc >= trap && pc < trap + 16;
+}
+static bool IsHelper(const char *name) {
+  static const char *const names[] = { "JavaScriptCore libpas scavenger", "Heap Helper Thread", "JIT Worklist Helper Thread", "JSC " };
+  for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+    if (!strncmp(name, names[i], strlen(names[i]))) {
+      return true;
+    }
+  }
+  return false;
+}
+static char gRunner[128];   // the last thread found running, for the log
 static int RunningThreads(uint64_t *cpu) {
   thread_act_array_t threads;
   mach_msg_type_number_t n;
@@ -158,12 +188,19 @@ static int RunningThreads(uint64_t *cpu) {
   }
   thread_t me = mach_thread_self();
   int running = 0;
+  bool idle = MainThreadIdles();
   *cpu = n;
   for (mach_msg_type_number_t i = 0; i < n; i++) {
     thread_extended_info_data_t info;
     mach_msg_type_number_t count = THREAD_EXTENDED_INFO_COUNT;
-    if (threads[i] != me && thread_info(threads[i], THREAD_EXTENDED_INFO, (thread_info_t)&info, &count) == KERN_SUCCESS) {
-      running += info.pth_run_state != TH_STATE_WAITING && info.pth_run_state != TH_STATE_STOPPED;
+    if (threads[i] != me && thread_info(threads[i], THREAD_EXTENDED_INFO, (thread_info_t)&info, &count) == KERN_SUCCESS &&
+        !(idle && IsHelper(info.pth_name))) {
+      if (info.pth_run_state != TH_STATE_WAITING && info.pth_run_state != TH_STATE_STOPPED) {
+        running++;
+        if (gDTVerbose) {
+          snprintf(gRunner, sizeof gRunner, "\"%s\", priority %d, state %d", info.pth_name, info.pth_curpri, info.pth_run_state);
+        }
+      }
       *cpu += info.pth_user_time + info.pth_system_time;
     }
     mach_port_deallocate(mach_task_self(), threads[i]);
@@ -174,10 +211,10 @@ static int RunningThreads(uint64_t *cpu) {
 }
 
 // Work that waits in a queue for a thread the kernel has yet to make shows in no thread. Each of dispatch's own queues
-// starts its work in turn, so once a block has gone through all of them, whatever was there before it has started too.
+// starts its work in turn, so once a block has gone through them, whatever was there before it has started too. Not
+// those of the lowest classes: on a busy Mac they have to wait for all else.
 static void PassQueues(void) {
-  static const qos_class_t classes[] = { QOS_CLASS_USER_INTERACTIVE, QOS_CLASS_USER_INITIATED, QOS_CLASS_DEFAULT, QOS_CLASS_UTILITY,
-                                         QOS_CLASS_BACKGROUND };
+  static const qos_class_t classes[] = { QOS_CLASS_USER_INTERACTIVE, QOS_CLASS_USER_INITIATED, QOS_CLASS_DEFAULT };
   static const uintptr_t kinds[] = { 0, 2 /* overcommit */, 4 /* cooperative: Swift's */ };
   dispatch_group_t group = dispatch_group_create();
   for (size_t i = 0; i < sizeof classes / sizeof *classes; i++) {
@@ -191,20 +228,21 @@ static void PassQueues(void) {
   dispatch_group_wait(group, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC));
 }
 
-// At most this long (s): an app that computes or polls without end doesn't come to rest. One that didn't the last time
-// gets less.
-static const double kMostPatience = 10, kLeastPatience = 0.2;
+// An app that computes or polls without end doesn't come to rest: it is given this much CPU time (s) until then, and less
+// if it didn't the last time. By the Mac's clock that can take long when others use it. Whatever happens, the wait ends.
+static const double kMostWork = 5, kLeastWork = 0.1, kMostPatience = 30;
 bool SRWaitForRest(void) {
   static uint64_t rested;   // the CPU time used when it last was
   static bool restless;
-  double patience = restless ? kLeastPatience : kMostPatience;
-  uint64_t give = SRRealNow() + SRTicks(patience * 1e9), last = 0;
+  double work = restless ? kLeastWork : kMostWork;
+  uint64_t give = SRRealNow() + SRTicks(kMostPatience * 1e9), first = 0, last = 0;
   int quiet = 0;
   bool moved = false, passed = false;
   while (quiet < 3) {
-    uint64_t cpu;
+    uint64_t cpu = 0;
     const char *pending = Pending();
     int running = pending ? 1 : RunningThreads(&cpu);
+    first = first ?: cpu;
     if (!moved && (running || cpu != rested)) {
       moved = true;
     }
@@ -221,9 +259,9 @@ bool SRWaitForRest(void) {
       passed = true;
       quiet = 0;
     }
-    restless = quiet < 3 && SRRealNow() > give;
+    restless = quiet < 3 && (SRRealNow() > give || (cpu > first && cpu - first > work * 1e9));
     if (restless) {
-      VLOG("not at rest after %g s (%s): going on", patience, pending ?: "busy threads");
+      VLOG("not at rest (%s): going on", pending ?: gRunner);
       break;
     }
     if (quiet < 3) {

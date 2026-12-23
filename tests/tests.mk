@@ -48,6 +48,12 @@ BGDownload_FLAGS := -framework UIKit -Wl,-sectcreate,__TEXT,__entitlements,$(BGD
 SUI_DIR        := tests/apps/swiftui
 SUI_SRC        := $(SUI_DIR)/SUI.swift
 SUI_CC         := $(call IOS_SWIFT,17.0)
+# RepeatTest: what tests/determinism drives; it needs an app group and keychain, so entitlements as BGDownload's.
+RepeatTest_DIR   := tests/apps/repeattest
+RepeatTest_SRC   := $(RepeatTest_DIR)/RepeatTest.swift
+RepeatTest_CC    := $(call IOS_SWIFT,17.0)
+RepeatTest_DEPS  := $(RepeatTest_DIR)/Entitlements.plist
+RepeatTest_FLAGS := -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker $(RepeatTest_DEPS)
 Glass_DIR      := tests/apps/glass
 Glass_SRC      := $(Glass_DIR)/Glass.swift
 Glass_CC       := $(call IOS_SWIFT,26.0)
@@ -68,7 +74,7 @@ WCPhone_SRC    := $(WCPhone_DIR)/WCPhone.swift $(WCPhone_DIR)/Session.swift
 WCPhone_CC     := $(call IOS_SWIFT,17.0)
 WCPhone_WATCH  := WCWatch
 
-TEST_APP_NAMES := Hello FailTest SUI HIDTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone
+TEST_APP_NAMES := Hello FailTest RepeatTest SUI HIDTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share

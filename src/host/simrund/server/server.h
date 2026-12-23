@@ -7,6 +7,7 @@
 //   launch.m    launching an app: its environment, its namespace, its session
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
 //   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
+//   state.m     saving and restoring an app's data: `simrun state`
 #pragma once
 #import <Cocoa/Cocoa.h>
 #include <spawn.h>
@@ -125,6 +126,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 - (instancetype)initWithMode:(SRMode)mode args:(NSArray<NSString *> *)args;
 - (SRRequest *)requestForApp:(SRAppInfo *)app profile:(NSString *)profile;
 - (void)scheduleIdleCheck;
+- (void)stopSimDaemonsNamed:(NSString *)name;   // they write what they hold; simns starts them again when needed
 @end
 
 @interface SRServer (Menus)
@@ -164,6 +166,10 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 - (NSDictionary *)describeExit:(SRRequest *)r;   // { exit, log? } (simrund_proto.h)
 // The app that exited last among those `spec` names, unless one is running.
 - (SRRequest *)endedInstanceMatching:(NSString *)spec profile:(NSString *)profile;
+@end
+
+@interface SRServer (State)
+- (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 @end
 
 @interface SRServer (Clients)

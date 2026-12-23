@@ -1,7 +1,7 @@
 // simrun — SimRun's command line: run iOS-Simulator apps in SimRun and manage them. A client of SimRun.app over its Unix
 // socket (simrund_proto.h); `run` starts SimRun, headless, when it isn't running. `simrun help` lists the commands.
 //
-// The commands with more to them have files of their own: launch.m, eval.m, mcp.m, skill.m.
+// The commands with more to them have files of their own: launch.m, determinism.m, eval.m, state.m, mcp.m, skill.m.
 //
 // `simrun run` behaves like running the app directly: its stdout/stderr go to this terminal, the exit status is the
 // app's, and Ctrl-C (or killing simrun) terminates the app.
@@ -38,6 +38,15 @@ static const char kUsageText[] =
   "        --camera <source>      what the app's camera sees: mac (the Mac's camera, the default; or mac:<device>)\n"
   "                               or an image or video file (CAMERA_INPUT=<source>)\n"
   "        --camera-loop          play the --camera video file over and over (CAMERA_INPUT_LOOP=1)\n"
+  "        --clock <speed>        the app's time: manual, which passes only while a script waits, or how many times\n"
+  "                               faster than real time it passes\n"
+  "        --date <date>          the date the app starts at: 2026-01-31, 2026-01-31T09:30 (in its time zone) or\n"
+  "                               2026-01-31T09:30:00Z\n"
+  "        --time-zone <name>     the app's time zone, e.g. Europe/Prague\n"
+  "        --seed <number>        random numbers and UUIDs that are the same in every run\n"
+  "        --record <file.har>    record the app's HTTP requests and their responses, without credentials\n"
+  "        --replay <file.har>    answer its HTTP requests from a recording, offline\n"
+  "        --network <condition>  offline, slow or latency=<ms>,rate=<kB/s>\n"
   "        --detach               return as soon as the app is usable (it has drawn its first frame and takes\n"
   "                               scripts) and leave it running, its output in a log (simrun logs). If it can't\n"
   "                               start or crashes, say why, with the end of its log\n"
@@ -74,6 +83,14 @@ static const char kUsageText[] =
   "                             position, size), e.g. --set 21 'backgroundColor=[1,0,0,1]'\n"
   "  profiles [<bundle ID | App.app>]\n"
   "                             apps' data containers: their default one and their profiles\n"
+  "  state save <app> <name> [-p <profile>]\n"
+  "                             keep the app's data as it is now under this name: files, preferences, keychain, app\n"
+  "                             groups. It takes no time and no space. App: a running one, a bundle ID or an .app\n"
+  "  state restore <app> <name> [-p <profile>] [--relaunch]\n"
+  "                             make the app's data exactly that again, quitting the app if it runs. --relaunch:\n"
+  "                             then run it again as it was\n"
+  "  state list [<app>] | delete <app> <name>\n"
+  "                             the saved states; or delete one\n"
   "  runtimes                   the installed iOS and watchOS runtimes (* = what apps run on by default)\n"
   "  devices [-r <runtime>]     a runtime's device types (* = the default)\n"
   "  remote [on | off | new-link]\n"
@@ -506,7 +523,7 @@ int main(int argc, char **argv) {
       int (*run)(NSArray<NSString *> *args);
     } commands[] = {
       { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "screenshot", Screenshot },
-      { "eval", Eval }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
+      { "eval", Eval }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "state", State }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {

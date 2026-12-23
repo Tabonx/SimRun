@@ -43,8 +43,14 @@ NSString *AbsolutePath(NSString *p);
 
 // ---- commands with a file of their own
 NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request);   // launch.m: `run`'s arguments; the error
+void SetVariables(NSMutableArray<NSString *> *env, NSDictionary<NSString *, NSString *> *vars);
+NSDictionary *DeterminismOptions(void);    // determinism.m: `run`'s options for that, and the variables they stand for
+NSString *DeterminismVariables(NSMutableDictionary *options, NSMutableDictionary<NSString *, NSString *> *vars);   // the error
 int Run(NSArray<NSString *> *args);        // launch.m
 int Relaunch(NSArray<NSString *> *args);
+int RelaunchApp(NSString *app, NSString *profile);
+int State(NSArray<NSString *> *args);      // state.m
+NSDictionary *StateRequest(NSString *what, NSString *app, NSString *name, NSString *profile);
 int Logs(NSArray<NSString *> *args);
 NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines);
 int Eval(NSArray<NSString *> *args);       // eval.m
