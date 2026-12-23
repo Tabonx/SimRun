@@ -90,9 +90,9 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 
 @implementation SRServer (Detached)
 
-// What is known of an app that has exited: { exit: { reason, status | signal }, log? }.
+// What is known of an app that has exited: { exit: { pid, process, reason, status | signal }, log? }.
 - (NSDictionary *)describeExit:(SRRequest *)r {
-  NSMutableDictionary *exit = [NSMutableDictionary dictionary];
+  NSMutableDictionary *exit = [@{ @"pid": @(r.session.pid), @"process": r.argv.firstObject.lastPathComponent } mutableCopy];
   int st = r.exitStatus.intValue;
   if (WIFEXITED(st)) {
     exit[@"status"] = @(WEXITSTATUS(st));
@@ -243,10 +243,16 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
       return;
     }
     answered = YES;
-    giveUp(@"It took too long to start");
     NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't drawn anything within %g s, so it was quit", r.title, timeout) mutableCopy];
     reply[@"log"] = r.logPath;
-    [client finish:reply];
+    giveUp(@"It took too long to start");
+    if (!r.session) {
+      [client finish:reply];
+      return;
+    }
+    [r afterExit:^{   // then it can be run again
+      [client finish:reply];
+    }];
   });
   [self prepare:r];
 }

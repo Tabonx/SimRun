@@ -209,7 +209,7 @@ int Logs(NSArray<NSString *> *args) {
   if (gJSON) {
     NSMutableDictionary *out = [@{ @"log": path, @"lines": tail } mutableCopy];
     out[@"app"] = app ? AppJSON(app) : nil;
-    out[@"exit"] = app[@"exit"];
+    out[@"exit"] = app[@"exit"] ? WithCrash(app[@"exit"], 0) : nil;
     PrintJSON(out);
     return kOK;
   }
@@ -218,7 +218,8 @@ int Logs(NSArray<NSString *> *args) {
   }
   if (app[@"exit"]) {
     fflush(stdout);
-    fprintf(stderr, "simrun: %s (pid %d) %s\n", [app[@"title"] UTF8String], [app[@"pid"] intValue], [app[@"exit"][@"reason"] UTF8String]);
+    fprintf(stderr, "simrun: %s (pid %d) %s%s\n", [app[@"title"] UTF8String], [app[@"pid"] intValue], [app[@"exit"][@"reason"] UTF8String],
+            CrashText(WithCrash(app[@"exit"], 0)).UTF8String);
   }
   return kOK;
 }

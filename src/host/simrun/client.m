@@ -44,18 +44,24 @@ static NSArray<NSString *> *LastWords(NSDictionary *error) {
   return error[@"log"] && !error[@"pid"] ? LogTail(error[@"log"], 40) : nil;
 }
 NSString *ErrorText(NSDictionary *error) {
-  NSArray *tail = LastWords(error);
-  if (!error[@"log"]) {
-    return error[@"error"];
+  NSMutableString *s = [error[@"error"] mutableCopy];
+  if (error[@"exit"]) {
+    [s appendString:CrashText(WithCrash(error[@"exit"], 4))];
   }
-  return tail.count ? [NSString stringWithFormat:@"%@\nThe end of its log (%@):\n%@", error[@"error"], error[@"log"], [tail componentsJoinedByString:@"\n"]]
-                    : [NSString stringWithFormat:@"%@\nIts log: %@", error[@"error"], error[@"log"]];
+  NSArray *tail = LastWords(error);
+  if (tail.count) {
+    [s appendFormat:@"\nThe end of its log (%@):\n%@", error[@"log"], [tail componentsJoinedByString:@"\n"]];
+  } else if (error[@"log"]) {
+    [s appendFormat:@"\nIts log: %@", error[@"log"]];
+  }
+  return s;
 }
+
 int FailWith(NSDictionary *error, NSDictionary *more) {
   NSString *code = error[@"code"] ?: @"failed";
   if (gJSON) {
     NSMutableDictionary *e = [@{ @"code": code, @"message": error[@"error"] } mutableCopy];
-    e[@"exit"] = error[@"exit"];
+    e[@"exit"] = error[@"exit"] ? WithCrash(error[@"exit"], 4) : nil;
     e[@"log"] = error[@"log"];
     e[@"logTail"] = LastWords(error);
     if (error[@"pid"]) {

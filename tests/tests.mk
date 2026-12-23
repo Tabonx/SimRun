@@ -18,6 +18,10 @@ Hello_DIR      := tests/apps/hello
 Hello_SRC      := $(Hello_DIR)/main.m
 Hello_CC       := $(SIMCC)
 Hello_FLAGS    := -framework UIKit
+FailTest_DIR   := tests/apps/failtest
+FailTest_SRC   := $(FailTest_DIR)/main.m
+FailTest_CC    := $(SIMCC)
+FailTest_FLAGS := -framework UIKit
 HIDTest_DIR    := tests/apps/hidtest
 HIDTest_SRC    := $(HIDTest_DIR)/main.m
 HIDTest_CC     := $(SIMCC)
@@ -64,7 +68,7 @@ WCPhone_SRC    := $(WCPhone_DIR)/WCPhone.swift $(WCPhone_DIR)/Session.swift
 WCPhone_CC     := $(call IOS_SWIFT,17.0)
 WCPhone_WATCH  := WCWatch
 
-TEST_APP_NAMES := Hello SUI HIDTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone
+TEST_APP_NAMES := Hello FailTest SUI HIDTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share
