@@ -1,0 +1,123 @@
+# Hot reload
+
+`simrun reload <app>` puts changed Swift code into a running app. The app keeps its process, its navigation and its
+state, and draws again. It needs no build settings, no package in the app and no Xcode, only the products of the last
+Debug build. SIP can stay on.
+
+```bash
+simrun run --reload path/to/MyApp.app      # a plain Debug build
+# edit files
+simrun reload MyApp                        # or: simrun reload MyApp --watch
+```
+
+It prints the functions that changed and exits with 0, with 1 when the files don't compile (the compiler's messages,
+with file and line) and with 3 when the change needs a relaunch. In the last two cases the app goes on as it was.
+
+## What can change
+
+| Change | Result |
+|---|---|
+| The code of functions, methods, accessors, closures, async functions; Swift subclasses of UIKit classes; `@Observable` models; private types | reloaded |
+| New functions, methods, types and files | reloaded; a new method of a class that isn't final is compiled as `final` until the relaunch |
+| A `body` whose value has another type (a view added, a modifier removed) | reloaded, needs `run --reload` |
+| Another stored property in a view, view modifier or style | reloaded, needs `run --reload`; that view's own `@State` starts over |
+| The initial value of a global or static variable | reloaded, the variable starts from the new value; the others keep theirs |
+| Another stored property in any other struct or class, another case in an enum | relaunch |
+| Another superclass, protocol requirement or overridable method removed | relaunch |
+| The type of an `App`'s, `Scene`'s or `ToolbarContent`'s body | relaunch |
+
+State that is lost although the reload works:
+
+- When a body's structure changes, views inside it that got another identity start with new `@State`. The edited view
+  keeps its own.
+- When a view that is the destination of a `NavigationLink(destination:)` gets other stored properties, SwiftUI sees
+  another link and pops back.
+
+Code that keeps running in its old version:
+
+- Function calls that are on the stack or suspended, until they return.
+- Closures the app stored before the reload, when the function that makes them now has other closures or captures.
+
+## Which files, which commands
+
+`info` from the app lists the object files its images were linked from (the `OSO` entries of the symbol tables) and
+when the app started. A source is changed when it is newer than what the app runs. A new file is found when it is in a
+folder with other sources of the app, otherwise pass it by name. Xcode's build description
+(`Build/Intermediates.noindex/XCBuildData/*.xcbuilddata/task-store.msgpack`) has the `swiftc` command of each module.
+`-driver-print-jobs` turns it into a frontend command, and only the changed files are primary files in it. The command
+is cached in `$TMPDIR/simrun-reload`.
+
+When an object file is newer than the app's start, somebody has built since. It is loaded as it is and nothing is
+compiled.
+
+When a module and one that imports it change together, the first one's interface is written again to a temporary
+directory and the second one compiles against that. The build's own products are never written.
+
+An app that Xcode didn't build needs `--command "swiftc …"`, the command that built it. Without debug info there is no
+old object file to compare with, so the names of the changed functions are missing.
+
+## Linking in the process
+
+`dlopen` can't do this job. A dylib can't see the app's private symbols, and it would bring a second copy of each type
+and each static. `src/sim/shims/app/reload/` links the object file itself:
+
+- `symbols.m` reads the symbol tables of the app's images, private symbols included.
+- `link.m` places the sections in an arena within 2 GB of the app. Whatever has an identity (type metadata, statics,
+  Objective-C classes, protocol and type descriptors) is bound to the one the app has. Caches that depend on the code
+  are not (`MD`, `MK`, `ML`, `WL`): an old witness table in one of them made Epoch crash.
+- `compat.m` compares types and signatures of the old and the new object first. It refuses before anything is touched.
+- `patch.m` writes a jump at the start of each old function. The page is copied, changed and mapped over the original
+  with `vm_remap`, which SIP allows in the process itself. A function shorter than the jump gets a branch to one in the
+  memory of the image's code signature, which the kernel reads from the file.
+- `redraw.m` invalidates every AttributeGraph (`AG::Graph::value_mark_all`), lays out all windows, and reloads tables
+  and collections whose data source class changed.
+
+Views and view controllers with an `injected` method get it called, and `INJECTION_BUNDLE_NOTIFICATION` is
+posted, as InjectionIII does.
+
+A function is left alone when old callers couldn't deal with the new one: one whose `some View` result now has another
+type. New code calls the new one, and files that use it are compiled again.
+
+## `run --reload`
+
+SwiftUI fixes the type of a view's body when it first shows the view. With `--reload` (`RELOAD=1`), `erase.m` changes
+the conformances of the app's own views, modifiers and styles at launch, so that their body is an `AnyView`. A body of
+any type then fits.
+
+This costs launch time, 80–210 ms in small apps and 110–490 ms in Epoch. `AnyView` also hides the structure from
+SwiftUI, so don't measure drawing performance with it. Without the flag everything else works, and a changed body type
+is refused with a hint.
+
+`renew.m` uses the same mechanism for changed stored properties: the view becomes a new type, and the views that hold
+it and the files that use it follow.
+
+## Time
+
+Median of 5 on an M1 MacBook Air that other builds were using too, reload and rebuild alternating, from saving the file
+to the new pixels:
+
+| App | `simrun reload` | incremental `xcodebuild` and relaunch | Load average |
+|---|---|---|---|
+@@BENCH@@
+
+Nearly all of a reload is the Swift compiler. The app is blocked for the linking and patching only.
+
+`RELOAD_VERBOSE=1` before `simrun run` logs each phase.
+
+## Not supported
+
+- Optimized builds: the compiler inlines and specializes across functions. Untested.
+- Objective-C and C sources: a change in them needs a build and a relaunch.
+- Resources: asset catalogs, strings, storyboards.
+- Macros and build phases that generate sources run only in a build.
+- A file with thread-local variables is refused.
+- App extensions and watchOS apps are untested.
+
+## Checking it
+
+```bash
+tests/reload/test.py            # solo duo sui watch
+```
+
+It builds Solo (one module), Duo (an app and a Swift package) and SUI (`swiftc`), runs them in `tools/sandbox`, edits
+their copies and checks the screen, the kept state, the refusals and the exit codes.

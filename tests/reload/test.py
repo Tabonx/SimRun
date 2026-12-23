@@ -92,7 +92,7 @@ class App:
 
     def reload(self, what, status=RELOADED, says="", files=()):
         code, said = simrun("reload", self.name, *self.command, *files)
-        check(what, code == status and re.search(says, said) is not None, f"exit {code}, wanted {status} and /{says}/\n{said}")
+        check(what, code == status and re.search(says, said) is not None and "could not be replaced" not in said, f"exit {code}, wanted {status} and /{says}/\n{said}")
 
 
 def solo():

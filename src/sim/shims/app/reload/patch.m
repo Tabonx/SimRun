@@ -88,7 +88,7 @@ static BOOL IsShort(uintptr_t function) {
   return NO;
 }
 
-// Room for this function's branch to a far target, between its image's header and first section.
+// Room for this function's branch to a far target: the image's code signature, which the kernel reads from the file.
 static uintptr_t IslandOf(uintptr_t from) {
   static NSMutableDictionary<NSNumber *, NSNumber *> *used, *islands;
   used = used ?: [NSMutableDictionary dictionary];
@@ -102,22 +102,26 @@ static uintptr_t IslandOf(uintptr_t from) {
   }
   const struct mach_header_64 *header = (const void *)start;
   const struct load_command *command = (const void *)(header + 1);
+  uintptr_t first = 0, slide = 0;
   for (uint32_t i = 0; i < header->ncmds; i++, command = (const void *)((const char *)command + command->cmdsize)) {
     const struct segment_command_64 *segment = (const void *)command;
     if (command->cmd == LC_SEGMENT_64 && !strcmp(segment->segname, SEG_TEXT)) {
-      const struct section_64 *section = (const void *)(segment + 1);
-      for (uint32_t s = 0; s < segment->nsects; s++) {
-        end = MIN(end, start + section[s].addr - segment->vmaddr);
+      slide = start - segment->vmaddr;
+    } else if (command->cmd == LC_SEGMENT_64 && !strcmp(segment->segname, SEG_LINKEDIT)) {
+      first = segment->vmaddr + slide - segment->fileoff;
+      end = segment->vmaddr + slide + segment->vmsize;
+    } else if (command->cmd == LC_CODE_SIGNATURE && first) {
+      first += (((const struct linkedit_data_command *)command)->dataoff + 15) & ~15u;
+      uintptr_t island = used[@(start)].unsignedLongValue ?: first;
+      if (island + 16 > end || !Reaches(from, island)) {
+        return 0;
       }
+      used[@(start)] = @(island + 16);
+      islands[@(from)] = @(island);
+      return island;
     }
   }
-  uintptr_t island = [used[@(start)] unsignedLongValue] ?: ((uintptr_t)(header + 1) + header->sizeofcmds + 15) & ~15ull;
-  if (island + 16 > end) {
-    return 0;
-  }
-  used[@(start)] = @(island + 16);
-  islands[@(from)] = @(island);
-  return island;
+  return 0;
 }
 
 typedef struct {
@@ -217,7 +221,7 @@ static vm_prot_t ProtectionOf(uintptr_t page) {
     }
     memcpy(copy, copies[page].bytes, vm_page_size);
     vm_prot_t current, maximum;
-    kern_return_t result = mprotect(copy, vm_page_size, protections[page].intValue);
+    kern_return_t result = mprotect(copy, vm_page_size, protections[page].intValue | PROT_EXEC);
     if (!result) {
       sys_icache_invalidate(copy, vm_page_size);
       result = vm_remap(mach_task_self(), &address, vm_page_size, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, mach_task_self(),

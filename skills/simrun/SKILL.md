@@ -1,6 +1,6 @@
 ---
 name: simrun
-description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, and call into Objective-C inside the app. Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
+description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, reload edited Swift code without a relaunch (`simrun reload`), and call into Objective-C inside the app. Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
 ---
 
 # Driving iOS apps with SimRun
@@ -80,7 +80,8 @@ for i in $(seq 60); do simrun eval MyApp 'true' >/dev/null 2>&1 && break; sleep 
   - `OS_ACTIVITY_DT_MODE=1 simrun run …` also sends `NSLog` and `os_log` output to the log.
 - **Quitting:** `simrun quit MyApp`. The `simrun run` that launched the app then exits with status 137 (SIGKILL).
   That's normal, not a crash.
-- **After rebuilding,** quit and run again. A running app doesn't pick up a new build.
+- **After editing Swift code,** use `simrun reload` ([Change the code while it runs](#4-change-the-code-while-it-runs)).
+  For everything else, build, quit and run again. A running app doesn't pick up a new build by itself.
 - **When the app crashes or never shows a window,** read its output file first, then `simrun log`, SimRun's own log.
 
 ## 3. Look, act, check
@@ -118,6 +119,28 @@ Each line reads `role "name" [ref] value="…" id="…" states`:
 
 **The first snapshot or locator in each launch takes several seconds** (4–8 s) while the app's accessibility support
 loads. Later ones take milliseconds. Don't retry or assume the app is stuck.
+
+## 4. Change the code while it runs
+
+`simrun reload` compiles the Swift files you edited and puts them into the running app within a second or two. The app
+stays on its screen with its state. Launch it with `--reload`, so that views can also change their structure:
+
+```bash
+nohup simrun run --headless --mute --reload path/to/MyApp.app > /tmp/myapp.log 2>&1 &
+# edit Swift files, then:
+simrun reload MyApp && simrun screenshot MyApp -o /tmp/screen.png
+```
+
+- **It needs a Debug build whose build directory is still there.** Any `xcodebuild` Debug build is fine.
+- **Exit status 1:** the files don't compile. The compiler's errors are printed, and the app goes on as it was.
+- **Exit status 3:** the change needs a relaunch, and the reason is printed. Build, quit and run again. Typical cases
+  are a new stored property in a model struct or class, a new enum case, and the body of the `App` or a `Scene`.
+- **Some state can start over:** `@State` of a view that got a new stored property, and of views whose place in the
+  edited body changed.
+- **A reload doesn't replace the build.** Assets, strings and Objective-C files need one. Build and run the tests before
+  you call the change done.
+- **A new file in a new folder** has to be named once: `simrun reload MyApp Sources/New/View.swift Sources/Edited.swift`.
+- With a profile, pass the same `-p` as to `run`.
 
 ## Writing scripts
 
