@@ -41,11 +41,12 @@ Code that keeps running in its old version:
 ## Which files, which commands
 
 `info` from the app lists the object files its images were linked from (the `OSO` entries of the symbol tables) and
-when the app started. A source is changed when it is newer than what the app runs. A new file is found when it is in a
+when the app started. A source is changed when it is newer than what the app runs
+or what the last build compiled. A new file is found when it is in a
 folder with other sources of the app, otherwise pass it by name. Xcode's build description
 (`Build/Intermediates.noindex/XCBuildData/*.xcbuilddata/task-store.msgpack`) has the `swiftc` command of each module.
 `-driver-print-jobs` turns it into a frontend command, and only the changed files are primary files in it. The command
-is cached in `$TMPDIR/simrun-reload`.
+is cached in `$TMPDIR/simrun-reload`, next to what each running app has loaded.
 
 When an object file is newer than the app's start, somebody has built since. It is loaded as it is and nothing is
 compiled.
@@ -93,12 +94,18 @@ it and the files that use it follow.
 
 ## Time
 
-Median of 5 on an M1 MacBook Air that other builds were using too, reload and rebuild alternating, from saving the file
-to the new pixels:
+Medians on an M1 MacBook Air, reload and rebuild alternating, for a changed text in a view. A reload is timed from saving
+the file until the accessibility tree on the screen has the new text, a rebuild until the new process takes scripts,
+without the way back to the screen:
 
 | App | `simrun reload` | incremental `xcodebuild` and relaunch | Load average |
 |---|---|---|---|
-@@BENCH@@
+| Solo, 6 files (7 rounds) | 0.43 s, the compiler 0.31 s | 4.3 s, the build 2.2 s | 4.6 |
+| Epoch, 271 files in the module and 1,400 in all (5 rounds) | 1.4 s, the compiler 1.0 s | 23 s, the build 19 s | 4.5 |
+
+Of 80 commits from Epoch's history (up to 8 Swift files each), undone and done again in the running app, 70 were reloaded
+and 10 refused, and the app never crashed. One took 2.7 s in the median, on a busier Mac: a view with other stored
+properties takes the files that use it along.
 
 Nearly all of a reload is the Swift compiler. The app is blocked for the linking and patching only.
 
