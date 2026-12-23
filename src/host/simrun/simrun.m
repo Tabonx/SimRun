@@ -713,7 +713,8 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {
         gCommand = cmd;
-        if ([args isEqual:@[ @"--help" ]] || [args isEqual:@[ @"-h" ]]) {
+        BOOL help = [args isEqual:@[ @"--help" ]] || [args isEqual:@[ @"-h" ]];
+        if (help && commands[i].run != Test) {   // which has a page of its own
           return Help(@[ cmd ]);
         }
         return commands[i].run(args);
