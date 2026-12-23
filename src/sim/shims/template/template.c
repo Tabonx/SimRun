@@ -11,7 +11,7 @@
 #include <errno.h>
 #include <mach-o/dyld.h>
 #include <mach-o/dyld_images.h>
-#include <pthread/qos.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +54,14 @@ static int FindDyldPorts(const struct mach_header_64 *sim) {
 }
 
 // ---------------------------------------------------------------- a launch
+// The QoS class libpthread keeps for this thread, in its reserved slot 4: what libdispatch gives the work the thread hands
+// to others. Setting a policy clears it.
+static uintptr_t *QoSClass(void) {
+  uintptr_t slots;
+  __asm__("mrs %0, TPIDRRO_EL0" : "=r"(slots));
+  return (uintptr_t *)(slots & ~(uintptr_t)7) + 4;
+}
+
 static void Die(void) {
   kill(getpid(), SIGKILL);
 }
@@ -64,7 +72,12 @@ static void BecomeApp(const sr_template_launch_msg_t *m, char *strings, const in
   *gDyldPorts[0] = *gDyldPorts[1] = mach_task_self();
   *gDyldPorts[2] = mach_reply_port();
   setpriority(SR_PRIO_DARWIN_ROLE, 0, SR_ROLE_UI_NON_FOCAL);
-  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);   // a spawned process has it from the role
+  // The role raises only threads with a QoS class, which the kernel gives the main thread in exec and nobody can in a
+  // fork (EPERM): from the 31 of a thread without one to the 46 it would have.
+  thread_precedence_policy_data_t above = { 46 - 31 };
+  uintptr_t qos = *QoSClass();
+  thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_PRECEDENCE_POLICY, (thread_policy_t)&above, THREAD_PRECEDENCE_POLICY_COUNT);
+  *QoSClass() = qos;
   mach_port_t reply = mach_reply_port();
   struct {
     ports_msg_t m;
