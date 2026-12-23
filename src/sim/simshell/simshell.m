@@ -19,6 +19,8 @@ typedef struct {   // SpringBoard's SBWindowControlsLayout; all zero: a full-scr
 extern void *xpc_make_serialization(xpc_object_t object, size_t *size);
 
 @interface NSObject (SRShell)
++ (id)mainDisplay;
+- (CGRect)bounds;
 + (id)coder;
 - (void)encodeObject:(id)object forKey:(NSString *)key;
 - (xpc_object_t)createMessage;
@@ -126,6 +128,12 @@ int main(int argc, char **argv) {
     Ask(SR_SHELL_BAR_ALIGNMENTS, ^{
       return [bars barAlignmentsResolverForWindowControlsLayout:none supportsSolariumSafeAreas:NO screenType:type];
     });
+    // The app shows the display. If it has quit, SpringBoard answered for a screen that isn't there, and the file would keep that.
+    CGSize display = [(id)[NSClassFromString(@"CADisplay") mainDisplay] bounds].size;
+    if (display.width != screen.size.width * scale || display.height != screen.size.height * scale) {
+      fprintf(stderr, "[simshell] the display is %gx%g: the app has quit\n", display.width, display.height);
+      return 1;
+    }
     size_t size = 0;
     void *bytes = xpc_make_serialization([Coder createMessage], &size);
     NSData *data = [NSData dataWithBytesNoCopy:bytes length:size];
