@@ -146,6 +146,13 @@ class Scripts(unittest.TestCase):
         self.assertEqual((status, reply["error"]["code"]), (1, "script_failed"))
         self.assertIn("script.js:2", reply["error"]["message"])
 
+    def test_names_the_methods_there_are_for_one_there_is_not(self):
+        for source, there_is in (("app.waitForTimeout(5)", "waitForIdle"), ("app.getByText('Still here').click()", "longPress")):
+            with self.subTest(source):
+                done = simrun("eval", "FailTest", source)
+                self.assertEqual(done.returncode, 1)
+                self.assertRegex(done.stderr, f"has no .* It has: .*{there_is}")
+
     def test_reports_what_was_not_awaited(self):
         done = simrun("eval", "FailTest", "app.getByText('Still here').tap(); return 'end'")
         self.assertEqual((done.returncode, done.stdout), (0, "end\n"))

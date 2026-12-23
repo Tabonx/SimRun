@@ -3,7 +3,7 @@
 
 const { locators, waitForIdle, defaults } = internal;
 
-const app = Object.freeze(internal.trackAll({
+const app = Object.freeze(internal.named(internal.trackAll({
   // finding elements (locator.js)
   getByRole: (role, options) => locators.getByRole(role, options),
   getByText: (text, options) => locators.getByText(text, options),
@@ -73,7 +73,7 @@ const app = Object.freeze(internal.trackAll({
   network: Object.freeze(internal.trackAll(internal.network.api, 'app.network')),
   // the app's clock (clock.js)
   clock: Object.freeze(internal.trackAll(internal.clock, 'app.clock')),
-}, 'app'));
+}, 'app'), 'app'));
 
 const objc = Object.freeze({
   // send(target, "selector:with:", ...args): target is an object from an earlier call, or a class name

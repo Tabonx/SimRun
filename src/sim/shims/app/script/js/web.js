@@ -39,7 +39,7 @@ const on = async (what, selector, body, { timeout = defaults.timeout, ...args } 
   return r.value;
 };
 
-const web = Object.freeze(internal.trackAll({
+const web = Object.freeze(internal.named(internal.trackAll({
   // evaluate(source or function, ...arguments): runs in the page, which may return a promise
   evaluate: (code, ...args) => typeof code === 'function'
     ? run(`return await (${code})(...args)`, { args })
@@ -107,6 +107,6 @@ const web = Object.freeze(internal.trackAll({
       return true;`, { ...options, text: String(text) });
     await waitForIdle();
   },
-}, 'web'));
+}, 'web'), 'web'));
 
 Object.defineProperty(globalThis, 'web', { value: web, writable: false, enumerable: false, configurable: false });

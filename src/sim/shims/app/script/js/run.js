@@ -47,7 +47,20 @@ internal.trackAll = (object, name) => {
   return object;
 };
 
-internal.trackAll(internal.Locator.prototype, String);
+// Tells who guesses at a name, say Playwright's, which there are, where `undefined` would only tell that it's none.
+internal.named = (object, name) => {
+  const names = Object.getOwnPropertyNames(object).filter(key => !key.startsWith('_') && !(key in Object.prototype));
+  return Object.setPrototypeOf(object, new Proxy(Object.prototype, {
+    get: (target, key, receiver) => {
+      if (typeof key === 'string' && !key.startsWith('_') && !(key in target) && key !== 'then' && key !== 'toJSON') {
+        throw new TypeError(`${name} has no ${key}. It has: ${names.join(', ')}`);
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  }));
+};
+
+internal.named(internal.trackAll(internal.Locator.prototype, String), 'A locator');
 const expectAnything = internal.expect;
 internal.expect = target => {
   const m = expectAnything(target);

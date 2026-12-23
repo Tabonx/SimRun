@@ -10,7 +10,7 @@ const settled = async (name, args) => {
   return value;
 };
 
-const system = Object.freeze(internal.trackAll({
+const system = Object.freeze(internal.named(internal.trackAll({
   perform: settled,
   openURL: url => settled('openurl', { url: String(url) }),
   background: () => settled('background'),
@@ -32,6 +32,6 @@ const system = Object.freeze(internal.trackAll({
   store: (action, value) => settled('store', { action, value }),
   addMedia: (...paths) => perform('addmedia', { paths: paths.flat() }),
   state: () => perform('state'),
-}, 'system'));
+}, 'system'), 'system'));
 
 Object.defineProperty(globalThis, 'system', { value: system, writable: false, enumerable: false, configurable: false });
