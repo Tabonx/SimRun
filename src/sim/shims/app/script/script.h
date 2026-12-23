@@ -12,6 +12,9 @@ extern int gSRVerbose;
     } \
   } while (0)
 
+// Accessibility traits UIKit doesn't name publicly.
+enum { kSRTraitTextEntry = 1ull << 18, kSRTraitIsEditing = 1ull << 21 };
+
 double SRNowMS(void);
 
 // JavaScriptCore without linking it.
@@ -39,6 +42,18 @@ UIWindowScene *SRActiveScene(void);
 NSArray<UIWindow *> *SRWindows(void);
 // SimFramebuffer's count of the frames presented so far, or NULL.
 uint64_t (*SRFrameCountFunction(void))(void);
+
+// axtap.m: the parts merged into an element that do something themselves (automationElements); where a tap on it goes,
+// { x, y } or { covered: what is in the way }; whether a presentation, push or dismissal is running (UIKit drops touches).
+NSArray *SRActingParts(id element);
+NSDictionary *SRTapPoint(id element);
+BOOL SRTransitioning(void);
+
+// axweb.m: the elements found in a web view (nil if its page was never asked), and asking the pages of web views with
+// js/webpage.js.
+@class UIView;
+NSArray *SRWebElements(UIView *webView);
+void SRWebRefresh(NSArray<UIView *> *webViews, NSString *source, void (^done)(void));
 
 // The native functions the JS modules (js/*.js) are given, each part adding its own to `native`.
 void SRInstallUIBindings(JSValue *native);     // ui.m: touches, keys, text, frame count, screen, view dump

@@ -52,7 +52,7 @@ const app = Object.freeze({
   ax: Object.freeze({
     elements: async ({ all = false } = {}) => {
       await internal.ready();
-      return internal.collect().filter(e => all || e.visible);
+      return (await internal.collect()).filter(e => all || e.visible);
     },
     tree: async ({ all = false } = {}) => {
       await internal.ready();

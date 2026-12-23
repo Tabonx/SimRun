@@ -17,6 +17,7 @@ static const struct {
 } kModules[] = {
   { "core.js", core_js, &core_js_len },
   { "keyboard.js", keyboard_js, &keyboard_js_len },
+  { "webpage.js", webpage_js, &webpage_js_len },
   { "snapshot.js", snapshot_js, &snapshot_js_len },
   { "locator.js", locator_js, &locator_js_len },
   { "expect.js", expect_js, &expect_js_len },

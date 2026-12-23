@@ -6,16 +6,13 @@
 // collect() walks the windows the way an AX client does: an element (isAccessibilityElement) is a leaf; containers
 // give their children through accessibilityElements / accessibilityElementAtIndex:, else their subviews; a modal view
 // (accessibilityViewIsModal) hides its siblings. Each element becomes a record:
-//   { ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups }
+//   { ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }
 // ref ("e12") names the element object for as long as it lives, so refs stay the same across snapshots; groups are
 // the semantic containers it is in (navigation bar, tab bar, toolbar, list, table, landmark, labelled group). Frames
 // are in screen points, which are the scene points touches take.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include "script.h"
-
-// Traits UIKit doesn't name publicly.
-static const UIAccessibilityTraits kSRTraitTextEntry = 1ull << 18, kSRTraitIsEditing = 1ull << 21;
 
 // ---------------------------------------------------------------- turning on UIKit's accessibility support
 // axload.m loads what the screen needs. Where it can't, all of it, as UIKit does at launch: turn
@@ -245,7 +242,24 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
             @"tapPoint": visible ? @{ @"x": @(p.x), @"y": @(p.y) } : NSNull.null, @"groups": groups };
 }
 
+// e's record, with those of the parts a tap can go to when there are several (a card and the button on it, merged).
+static NSDictionary *SRRecordWithParts(id e, NSArray *groups, CGRect screen) {
+  NSDictionary *record = SRRecord(e, groups, screen);
+  NSArray *acting = SRActingParts(e);
+  if (acting.count < 2) {
+    return record;
+  }
+  NSMutableArray *parts = [NSMutableArray array];
+  for (id part in acting) {
+    [parts addObject:SRRecord(part, groups, screen)];
+  }
+  NSMutableDictionary *r = [record mutableCopy];
+  r[@"parts"] = parts;
+  return r;
+}
+
 static BOOL gNewBundles;   // SRCollect came across classes whose accessibility wasn't loaded yet
+static NSHashTable<UIView *> *gWebViews;   // and across these web views
 
 static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
   if (SRHidden(e)) {
@@ -255,8 +269,19 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
     gNewBundles = YES;
   }
   if ([e isAccessibilityElement]) {   // AX clients stop here
-    [out addObject:SRRecord(e, groups, screen)];
+    [out addObject:SRRecordWithParts(e, groups, screen)];
     return;
+  }
+  Class webView = NSClassFromString(@"WKWebView");
+  if (webView && [e isKindOfClass:webView]) {
+    [gWebViews addObject:e];
+    NSArray *elements = SRWebElements(e);
+    for (id k in elements) {
+      SRCollect(k, [groups arrayByAddingObject:@{ @"kind": @"webView" }], screen, out);
+    }
+    if (elements) {
+      return;
+    }
   }
   // children before anything else: asked for its label or traits first, UIStepper answers without its buttons
   BOOL geometric;
@@ -315,6 +340,7 @@ static NSArray *SRCollectAll(void) {
   do {   // again with the accessibility of what was found, until all of it is loaded
     gNewBundles = NO;
     [out removeAllObjects];
+    gWebViews = [NSHashTable weakObjectsHashTable];
     SRAXUpdateInformation();
     for (UIWindow *w in SRWindows()) {
       SRCollect(w, @[], screen, out);
@@ -408,6 +434,17 @@ void SRInstallAXBindings(JSValue *native) {
     SREnsureAX();
     return SRCollectAll();
   };
+  // refreshWeb(source, done): ask the pages of the web views the last collect() came across (js/webpage.js) for their
+  // elements, for the next one; done() once they have answered. false if there are none.
+  ax[@"refreshWeb"] = ^BOOL(NSString *source, JSValue *done) {
+    NSArray *webs = gWebViews.allObjects;
+    if (webs.count) {
+      SRWebRefresh(webs, source, ^{
+        [done callWithArguments:@[]];
+      });
+    }
+    return webs.count > 0;
+  };
   ax[@"tree"] = ^NSString *(BOOL all) {
     SREnsureAX();
     NSMutableString *out = [NSMutableString string];
@@ -415,6 +452,22 @@ void SRInstallAXBindings(JSValue *native) {
       SRDumpTree(w, 0, all, out);
     }
     return out;
+  };
+  // adopt(ref, old): the element with `ref` goes by `old` from now on, if old's element is gone
+  ax[@"adopt"] = ^BOOL(NSString *ref, NSString *old) {
+    id e = [gElementOf objectForKey:ref];
+    if (!e || [gElementOf objectForKey:old]) {
+      return NO;
+    }
+    [gElementOf removeObjectForKey:ref];
+    [gElementOf setObject:e forKey:old];
+    [gRefOf setObject:old forKey:e];
+    return YES;
+  };
+  // tapPoint(ref): where a tap on it goes, { x, y } or { covered: "what is in the way" } (axtap.m)
+  ax[@"tapPoint"] = ^NSDictionary *(NSString *ref) {
+    id e = [gElementOf objectForKey:ref];
+    return e ? SRTapPoint(e) : nil;
   };
   // scrollIntoView(ref): false if the element is gone or nothing could scroll it
   ax[@"scrollIntoView"] = ^BOOL(NSString *ref) {

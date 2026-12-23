@@ -1,0 +1,256 @@
+import SwiftUI
+import UIKit
+import WebKit
+
+// Everything that can be on top of a page, each opened by a button (tests/scripts/overlays.js), and elements whose tap
+// isn't where it seems: merged into a card, covered by another view.
+@main
+struct OverlaysApp: App {
+  var body: some Scene {
+    WindowGroup { HomePage() }
+  }
+}
+
+struct HomePage: View {
+  @State private var status = "Nothing chosen"
+  @State private var alert = false
+  @State private var dialog = false
+  @State private var sheet: Detent?
+  @State private var cover = false
+  @State private var popover = false
+  @State private var stacked = false
+
+  enum Detent: String, Identifiable {
+    case large = "Large sheet", medium = "Medium sheet", interactive = "Interactive sheet"
+    var id: String { rawValue }
+  }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Text(status).accessibilityIdentifier("status")
+        Button("Alert") { alert = true }
+        Button("Dialog") { dialog = true }
+        Button("UIKit alert") { present(.alert) }
+        Button("UIKit action sheet") { present(.actionSheet) }
+        Button("Large sheet") { sheet = .large }
+        Button("Medium sheet") { sheet = .medium }
+        Button("Interactive sheet") { sheet = .interactive }
+        Button("Stacked sheets") { stacked = true }
+        Button("Full screen cover") { cover = true }
+        Button("Popover") { popover = true }
+          .popover(isPresented: $popover) {
+            VStack {
+              Text("Popover text")
+              Button("Popover button") { choose("popover") }
+            }
+            .padding()
+            .presentationCompactAdaptation(.popover)
+          }
+        Menu("Menu") {
+          Button("Copy", systemImage: "doc.on.doc") { status = "menu: copy" }
+          Button("Delete", systemImage: "trash", role: .destructive) { status = "menu: delete" }
+          Menu("More") {
+            Button("Nested") { status = "menu: nested" }
+          }
+        }
+        Text("Hold me")
+          .contextMenu {
+            Button("Pin") { status = "context: pin" }
+            Button("Mute") { status = "context: mute" }
+          }
+        NavigationLink("Taps") { TapsPage() }
+        NavigationLink("Search") { SearchPage() }
+        NavigationLink("Nested") { NestedPage(level: 1) }
+        NavigationLink("Web") { WebPage() }
+        NavigationLink("Bar") { BarPage() }
+      }
+      .navigationTitle("Overlays")
+    }
+    .alert("Remove it?", isPresented: $alert) {
+      Button("Remove", role: .destructive) { status = "alert: remove" }
+      Button("Cancel", role: .cancel) { status = "alert: cancel" }
+    } message: {
+      Text("This can't be undone.")
+    }
+    .confirmationDialog("Sort by", isPresented: $dialog, titleVisibility: .visible) {
+      Button("Name") { status = "dialog: name" }
+      Button("Date") { status = "dialog: date" }
+    }
+    .sheet(item: $sheet) { SheetPage(detent: $0) { choose($0) } }
+    .sheet(isPresented: $stacked) { StackedPage() }
+    .fullScreenCover(isPresented: $cover) {
+      VStack {
+        Text("Cover text")
+        Button("Close cover") { choose("cover") }
+      }
+    }
+  }
+
+  private func choose(_ what: String) {
+    status = "closed: \(what)"
+    sheet = nil
+    cover = false
+    popover = false
+  }
+
+  private func present(_ style: UIAlertController.Style) {
+    let a = UIAlertController(title: "UIKit title", message: "UIKit message", preferredStyle: style)
+    a.addAction(UIAlertAction(title: "Go", style: .default) { _ in status = "uikit: go" })
+    a.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in status = "uikit: cancel" })
+    let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+    scene?.keyWindow?.rootViewController?.present(a, animated: true)
+  }
+}
+
+struct SheetPage: View {
+  let detent: HomePage.Detent
+  let close: (String) -> Void
+
+  var body: some View {
+    NavigationStack {
+      VStack {
+        Text("Sheet text")
+        Button("Close sheet") { close("sheet") }
+      }
+      .navigationTitle(detent.rawValue)
+      .navigationBarTitleDisplayMode(.inline)
+    }
+    .presentationDetents(detent == .large ? [.large] : [.medium])
+    .presentationBackgroundInteraction(detent == .interactive ? .enabled : .automatic)
+  }
+}
+
+struct StackedPage: View {
+  @State private var second = false
+  @State private var alert = false
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    VStack {
+      Text("First sheet")
+      Button("Second sheet") { second = true }
+      Button("Close first") { dismiss() }
+    }
+    .sheet(isPresented: $second) {
+      VStack {
+        Text("Second sheet text")
+        Button("Alert on top") { alert = true }
+        Button("Close second") { second = false }
+      }
+      .alert("On top", isPresented: $alert) { Button("OK") {} }
+    }
+  }
+}
+
+struct NestedPage: View {
+  let level: Int
+  var body: some View {
+    List {
+      Text("Level \(level)")
+      if level < 3 {
+        NavigationLink("Deeper") { NestedPage(level: level + 1) }
+      }
+    }
+    .navigationTitle("Level \(level)")
+  }
+}
+
+// Rows of buttons, some of them below the floating tab bar.
+struct BarPage: View {
+  @State private var last = "none"
+  var body: some View {
+    TabView {
+      ScrollView {
+        VStack(spacing: 0) {
+          ForEach(1..<41) { n in
+            Button { last = "row \(n)" } label: { Text("Row \(n)").frame(width: 60, height: 30).contentShape(Rectangle()) }
+          }
+        }
+        .frame(maxWidth: .infinity)
+      }
+      .tabItem { Label("Rows", systemImage: "list.bullet") }
+      Text("Other tab").tabItem { Label("Other", systemImage: "circle") }
+    }
+    .navigationTitle(last)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+struct SearchPage: View {
+  @State private var query = ""
+  private let fruit = ["Apple", "Banana", "Cherry"]
+  var body: some View {
+    List(fruit.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }, id: \.self) { Text($0) }
+      .navigationTitle("Search")
+      .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Fruit")
+  }
+}
+
+struct WebPage: View {
+  var body: some View {
+    WebView().navigationTitle("Web").navigationBarTitleDisplayMode(.inline)
+  }
+
+  struct WebView: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView {
+      let v = WKWebView()
+      v.loadHTMLString("""
+        <meta name="viewport" content="width=device-width"><h1>Web heading</h1><p>Some <a href="#there">web link</a></p>
+        <button onclick="this.textContent = 'Pressed'">Press me</button><input placeholder="Web field">
+        """, baseURL: nil)
+      return v
+    }
+    func updateUIView(_ v: WKWebView, context: Context) {}
+  }
+}
+
+// Taps that land somewhere else than the element says.
+struct TapsPage: View {
+  @State private var log = "none"
+  var body: some View {
+    VStack(spacing: 20) {
+      Text("Last: \(log)").accessibilityIdentifier("last")
+      // a small button on a tappable card, merged into one element: the card without a name (the button names the
+      // element), with one, and as a gesture
+      card("merged") { Button { log = "card" } label: { Color.blue.frame(width: 240, height: 70) } }
+      card("named") { Button { log = "card" } label: { Text("Open").frame(width: 240, height: 70).background(.blue) } }
+      card("tappable") { Text("Title").frame(width: 240, height: 70).background(.blue).onTapGesture { log = "card" } }
+      Button("Plain") { log = "plain" }.accessibilityIdentifier("plain")
+      Text("Gesture").onTapGesture { log = "gesture" }.accessibilityIdentifier("gesture")
+      Button("Half covered") { log = "half" }
+        .frame(width: 240, height: 60)
+        .contentShape(Rectangle())
+        .accessibilityIdentifier("half")
+        .overlay(alignment: .center) { Color.orange.frame(width: 100, height: 60).onTapGesture { log = "cover" } }
+      Button("Covered") { log = "covered" }
+        .frame(width: 240, height: 60)
+        .accessibilityIdentifier("covered")
+        .overlay { CoverView { log = "uiview" } }
+      Spacer()
+    }
+    .padding()
+    .navigationTitle("Taps")
+  }
+
+  private func card(_ id: String, @ViewBuilder _ card: () -> some View) -> some View {
+    ZStack(alignment: .bottomTrailing) {
+      card()
+      Button { log = "mark" } label: { Image(systemName: "circle").padding(8) }.accessibilityLabel("Mark as watched")
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier(id)
+  }
+
+  // an opaque UIView without accessibility, over the button below it
+  struct CoverView: UIViewRepresentable {
+    let tapped: () -> Void
+    func makeUIView(context: Context) -> UIControl {
+      let c = UIControl()
+      c.backgroundColor = .green
+      c.addAction(UIAction { _ in tapped() }, for: .touchUpInside)
+      return c
+    }
+    func updateUIView(_ v: UIControl, context: Context) {}
+  }
+}

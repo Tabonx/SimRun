@@ -107,7 +107,7 @@ static UIWindowScene *SRHIDScene(void) {
   }
   return best;
 }
-static UIWindow *SRHIDWindowAt(CGPoint p) {
+UIWindow *SRHIDWindowAt(CGPoint p) {
   UIWindowScene *ws = SRHIDScene();
   NSArray<UIWindow *> *wins = [ws.windows sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
     return a.windowLevel < b.windowLevel ? NSOrderedDescending : a.windowLevel > b.windowLevel ? NSOrderedAscending : NSOrderedSame;

@@ -1,49 +1,85 @@
 // snapshot.js — the accessibility elements, and the screen as text for agents (app.snapshot()):
 //
-//   - navigationBar:
-//     - button "Showcase" [ref=e1]
-//     - heading "Keyboard" [ref=e2]
-//   - textbox [ref=e3] value="Type something…" focused
-//   - button "Jump" [ref=e4]
+//   navigationBar:
+//     e1 button "Showcase"
+//     e2 heading "Keyboard"
+//   e3 textbox value="Type something…" focused
+//   e4 button "Mark as watched, Episode 3" #episode.3
+//     e5 button "Episode 3"
+//     e6 button "Mark as watched" #episode.3
 //   (6 more off screen: app.snapshot({ all: true }) lists them)
 //
 // Elements come in reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list,
-// table, landmark, labelled group). A ref names the same element in later snapshots for as long as it exists.
+// table, landmark, labelled group). Below an element merged from several that can be tapped are those. A ref names the
+// same element in later snapshots; an element that replaces one that is gone and looks the same (SwiftUI rebuilding a
+// view, a page opened again) takes over its ref.
 
-// What a ref was last seen as, so that a ref whose element has been replaced (SwiftUI rebuilding a node) still finds
-// its successor: ref -> "role\0name\0id".
-const signatures = new Map();
+// What a ref was last seen as: ref -> { role, name, id }.
+const seen = new Map();
 const signature = e => `${e.role}\0${e.name}\0${e.id}`;
-internal.signatureOf = ref => signatures.get(ref);
+const kin = e => e.id && `${e.role}\0${e.id}`;   // looks different but has the same identifier: "Mark as (not) watched"
+internal.signatureOf = ref => seen.has(ref) ? signature(seen.get(ref)) : undefined;
 internal.signature = signature;
 
 // Before the first look at the elements: turn on UIKit's accessibility support (axload.m). SwiftUI finishes its elements
 // in a turn of the run loop after it is first asked for them, so the first look is over once two looks in a row, a frame
-// apart, see the same elements (an app that has just launched gets a second to have any). A runtime where UIKit has to
-// load all of it by itself (ensure() is true) shows no sign of being done, and some elements come a second after the
-// last bundle: then what is seen has to stay the same for 1.2 s.
+// apart, see the same elements (an app that has just launched gets a second to have any). Two looks don't count while
+// the main thread is too busy to take the second one in time, for a second and a half at most. A runtime where UIKit
+// has to load all of it by itself (ensure() is true) shows no sign of being done, and some elements come a second after
+// the last bundle: then what is seen has to stay the same for 1.2 s.
 const turnOn = async () => {
-  const quiet = native.ax.ensure() ? 1200 : 0, start = Date.now();
-  let seen, since = start;
+  const quiet = native.ax.ensure() ? 1200 : 0, start = Date.now(), pause = quiet ? 100 : 20;
+  let last, since = start, looked = start;
   while (Date.now() - start < 8000) {
     const elements = native.ax.collect(), now = JSON.stringify([native.ax.bundleCount(), elements.map(signature)]);
-    if (now !== seen) {
-      seen = now;
+    const busy = Date.now() - looked > pause + 60 && Date.now() - start < 1500;
+    if (now !== last || busy) {
+      last = now;
       since = Date.now();
     } else if (Date.now() - since >= quiet && (elements.length || Date.now() - start >= 1000)) {
       break;
     }
-    await internal.sleep(quiet ? 100 : 20);
+    looked = Date.now();
+    await internal.sleep(pause);
   }
 };
 let on;
 internal.ready = () => on ??= turnOn();
 
+// The elements and, after each, the tappable parts it was merged from.
+internal.withParts = elements => elements.flatMap(e => [e, ...(e.parts ?? [])]);
+
+const takeOverRefs = fresh => {
+  const old = new Map();
+  for (const [ref, e] of seen) {
+    for (const key of [signature(e), kin(e)]) {
+      if (key) {
+        old.set(key, [...(old.get(key) ?? []), ref]);
+      }
+    }
+  }
+  for (const key of [signature, kin]) {
+    for (const e of fresh) {
+      const ref = !seen.has(e.ref) && (e.name || e.id) && old.get(key(e))?.find(ref => native.ax.adopt(e.ref, ref));
+      if (ref) {
+        e.ref = ref;
+      }
+    }
+  }
+};
+
 // Every element, on screen or not (records as ax.m describes them). Call internal.ready() first.
-internal.collect = () => {
-  const elements = native.ax.collect();
-  for (const e of elements) {
-    signatures.set(e.ref, signature(e));
+internal.collect = async () => {
+  let elements = native.ax.collect();
+  if (await new Promise(resolve => native.ax.refreshWeb(internal.webpageSource, () => resolve(true)) || resolve(false))) {
+    elements = native.ax.collect();
+  }
+  const all = internal.withParts(elements), fresh = all.filter(e => !seen.has(e.ref));
+  if (fresh.length && seen.size) {
+    takeOverRefs(fresh);
+  }
+  for (const { ref, role, name, id } of all) {
+    seen.set(ref, { role, name, id });
   }
   return elements;
 };
@@ -51,18 +87,17 @@ internal.collect = () => {
 const truncate = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 const quote = s => JSON.stringify(truncate(s.replace(/\s+/g, ' ').trim(), 160));
 
-// One element as a snapshot line (without indentation): role "name" [ref] value id states.
+// One element as a snapshot line (without indentation): ref role "name" value #id states.
 internal.describe = e => {
-  let s = e.role;
+  let s = `${e.ref} ${e.role}`;
   if (e.name) {
     s += ` ${quote(e.name)}`;
   }
-  s += ` [ref=${e.ref}]`;
   if (e.value) {
     s += ` value=${quote(e.value)}`;
   }
   if (e.id) {
-    s += ` id=${quote(e.id)}`;
+    s += ` #${/\s/.test(e.id) ? JSON.stringify(e.id) : e.id}`;
   }
   for (const state of ['selected', 'disabled', 'focused']) {
     if (e[state]) {
@@ -78,24 +113,54 @@ internal.describe = e => {
 const groupLine = g => g.name ? `${g.kind} ${quote(g.name)}:` : `${g.kind}:`;
 const sameGroup = (a, b) => a.kind === b.kind && a.name === b.name;
 
-internal.snapshot = async ({ all = false } = {}) => {
-  await internal.ready();
-  const elements = internal.collect();
-  const shown = all ? elements : elements.filter(e => e.visible);
+// Elements as lines, below the headers of the groups they are in. line(e) is an element's text, or null to leave it out.
+const layOut = (elements, line) => {
   const lines = [];
   let open = [];   // the groups whose header lines have been written, outermost first
-  for (const e of shown) {
+  for (const e of elements) {
+    const own = [e, ...(e.parts ?? [])].map((x, i) => [line(x), i ? 1 : 0]).filter(([text]) => text !== null);
+    if (!own.length) {
+      continue;
+    }
     let common = 0;
     while (common < open.length && common < e.groups.length && sameGroup(open[common], e.groups[common])) {
       common++;
     }
     open = open.slice(0, common);
     for (const g of e.groups.slice(common)) {
-      lines.push(`${'  '.repeat(open.length)}- ${groupLine(g)}`);
+      lines.push('  '.repeat(open.length) + groupLine(g));
       open.push(g);
     }
-    lines.push(`${'  '.repeat(open.length)}- ${internal.describe(e)}`);
+    lines.push(...own.map(([text, deeper]) => '  '.repeat(open.length + deeper) + text));
   }
+  return lines;
+};
+
+// ["e1", "e2", "e3", "e7"] -> "e1-e3 e7"
+const refRanges = refs => {
+  const runs = [];
+  for (const n of refs.map(ref => +ref.slice(1)).sort((a, b) => a - b)) {
+    const run = runs[runs.length - 1];
+    if (run && run[1] === n - 1) {
+      run[1] = n;
+    } else {
+      runs.push([n, n]);
+    }
+  }
+  return runs.map(([a, b]) => a === b ? `e${a}` : `e${a}-e${b}`).join(' ');
+};
+
+let printed;   // the last snapshot: ref -> line
+
+// diff: only what is new (+) or different (~) since the last snapshot and which refs are gone, unless the whole screen is
+// shorter. While a page is being pushed or presented its elements are half there: that is waited for.
+internal.snapshot = async ({ all = false, diff = false } = {}) => {
+  await internal.poll(async () => ({ done: !native.ui.transitioning() }), 2000, 16);
+  const elements = await internal.collect();
+  const shown = all ? elements : elements.filter(e => e.visible);
+  const before = printed;
+  printed = new Map(internal.withParts(shown).map(e => [e.ref, internal.describe(e)]));
+  const lines = layOut(shown, internal.describe);
   if (!lines.length) {
     lines.push(elements.length ? '(nothing accessible on screen)' : '(no accessibility elements)');
   }
@@ -103,7 +168,20 @@ internal.snapshot = async ({ all = false } = {}) => {
   if (hidden) {
     lines.push(`(${hidden} more off screen: app.snapshot({ all: true }) lists them)`);
   }
-  return lines.join('\n');
+  const full = lines.join('\n');
+  if (!diff || !before) {
+    return full;
+  }
+  const changes = layOut(shown, e => {
+    const line = printed.get(e.ref), old = before.get(e.ref);
+    return line === old ? null : `${old === undefined ? '+' : '~'} ${line}`;
+  });
+  const gone = [...before.keys()].filter(ref => !printed.has(ref));
+  if (gone.length) {
+    changes.push(`no longer on screen: ${refRanges(gone)}`);
+  }
+  const text = changes.join('\n') || '(no change)';
+  return text.length < full.length ? text : full;
 };
 
 // --snapshot: the screen once the UI has settled after a script.
