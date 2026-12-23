@@ -5,6 +5,7 @@
 //   lifecycle.m   foreground, background, lock, memory warning, termination; RunningBoard's assertions and suspension
 //   notifications.m  local notifications and pushes: usernotificationsd's part and SpringBoard's
 //   privacy.m     the app's permissions, as the user would change them in Settings
+//   viewservices.m  Safari's screens (SFSafariViewController, ASWebAuthenticationSession), run in the app
 //   services.m    the daemons' XPC services the others stand in for
 //
 // An operation runs in the app, on its main thread, and hands UIKit what SpringBoard would send. SimRun reaches it with a
@@ -127,6 +128,7 @@ void SRSystemStart(void) {
   SRLinksStart();
   SRNotificationsStart();
   SRPrivacyStart();
+  SRViewServicesStart();
   SRSystemOn(@"launched", ^(NSDictionary *args, SRSystemReply reply) {   // what the app was launched for has failed, or not
     reply(nil, gLaunchProblem);
   });

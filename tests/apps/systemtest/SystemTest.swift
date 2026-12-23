@@ -1,7 +1,9 @@
 // SystemTest — what iOS does to an app (docs/system.md), as a SwiftUI app sees it: each event is a line on stdout and
 // on the screen (and in the unified log, to compare with the Simulator: log stream --predicate 'subsystem == "event"').
 // Buttons start what a test needs the app itself to do.
+import AuthenticationServices
 import OSLog
+import SafariServices
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -130,6 +132,11 @@ struct ContentView: View {
           Button("List notifications") { Task { await Notifications.list() } }
           Button("Register for remote notifications") { UIApplication.shared.registerForRemoteNotifications() }
         }
+        Section {
+          Button("Sign in on the web") { Web.shared.signIn() }
+          Button("Sign in privately") { Web.shared.signIn(privately: true) }
+          Button("Show a web page") { Web.shared.show() }
+        }
         Section("Events") {
           ForEach(Array(events.lines.enumerated()), id: \.offset) { Text($1) }
         }
@@ -159,4 +166,31 @@ struct ContentView: View {
 
 @MainActor func heartbeat() {
   Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in event("beat") }
+}
+
+// Safari's screens, for the page given with -url.
+@MainActor final class Web: NSObject, ASWebAuthenticationPresentationContextProviding, @preconcurrency SFSafariViewControllerDelegate {
+  static let shared = Web()
+  let url = URL(string: UserDefaults.standard.string(forKey: "url") ?? "https://example.com")!
+  var session: ASWebAuthenticationSession?
+  var window: UIWindow { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first! }
+
+  func signIn(privately: Bool = false) {
+    let s = ASWebAuthenticationSession(url: url, callbackURLScheme: "systemtest-auth") { callback, error in
+      event("signed in: \(callback?.absoluteString ?? "no, \((error as NSError?)?.domain ?? "") \((error as NSError?)?.code ?? 0)")")
+    }
+    s.prefersEphemeralWebBrowserSession = privately
+    s.presentationContextProvider = self
+    session = s
+    event("signing in: \(s.start())")
+  }
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
+
+  func show() {
+    let c = SFSafariViewController(url: url)
+    c.delegate = self
+    window.rootViewController!.present(c, animated: true)
+  }
+  func safariViewController(_ controller: SFSafariViewController, didCompleteInitialLoad ok: Bool) { event("page loaded: \(ok)") }
+  func safariViewControllerDidFinish(_ controller: SFSafariViewController) { event("page closed") }
 }

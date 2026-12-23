@@ -33,11 +33,13 @@ SR_HIDDEN void SRDeliverAction(id action, BOOL foreground, dispatch_block_t done
 
 SR_HIDDEN void SRLifecycleStart(void);
 SR_HIDDEN void SRLinksStart(void);
+SR_HIDDEN BOOL SRIsAssociated(NSString *service, NSString *host);   // links.m: com.apple.developer.associated-domains
 
 // notifications.m: as the tcc module knows the permission for them
 #define SR_NOTIFICATIONS_SERVICE "SimRunNotifications"
 SR_HIDDEN void SRNotificationsStart(void);
 SR_HIDDEN void SRPrivacyStart(void);
+SR_HIDDEN void SRViewServicesStart(void);
 
 // services.m: connects the app's XPC connections to a Mach service to an object `accept` sets on them (the exported
 // object and the interfaces). Call as the module starts.

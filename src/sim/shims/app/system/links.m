@@ -22,12 +22,13 @@ static BOOL SRDeclaresScheme(NSString *scheme) {
 }
 
 // applinks:example.com, applinks:*.example.com, applinks:example.com?mode=developer
-static BOOL SRIsAssociated(NSString *host) {
+BOOL SRIsAssociated(NSString *service, NSString *host) {
+  NSString *prefix = [service stringByAppendingString:@":"];
   for (NSString *entry in SRAppEntitlements()[@"com.apple.developer.associated-domains"]) {
-    if (![entry hasPrefix:@"applinks:"]) {
+    if (![entry hasPrefix:prefix]) {
       continue;
     }
-    NSString *domain = [[entry substringFromIndex:9] componentsSeparatedByString:@"?"].firstObject.lowercaseString;
+    NSString *domain = [[entry substringFromIndex:prefix.length] componentsSeparatedByString:@"?"].firstObject.lowercaseString;
     if ([domain isEqualToString:host.lowercaseString] ||
         ([domain hasPrefix:@"*."] && [host.lowercaseString hasSuffix:[domain substringFromIndex:1]])) {
       return YES;
@@ -45,7 +46,7 @@ static void SRLinkAction(NSString *text, SRSystemMade made) {
   }
   NSString *app = NSBundle.mainBundle.bundleIdentifier;
   if ([@[ @"http", @"https" ] containsObject:url.scheme.lowercaseString]) {
-    if (!SRIsAssociated(url.host)) {
+    if (!SRIsAssociated(@"applinks", url.host)) {
       made(nil, [NSString stringWithFormat:@"%@ would open in Safari: %@ has no associated domain applinks:%@", url.absoluteString, app, url.host]);
       return;
     }

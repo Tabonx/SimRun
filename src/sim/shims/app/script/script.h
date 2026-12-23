@@ -54,3 +54,4 @@ void SRCancelTouches(void);
 void SRInstallUIBindings(JSValue *native);     // ui.m: touches, keys, text, frame count, screen, view dump
 void SRInstallAXBindings(JSValue *native);     // ax.m: accessibility elements, refs, scrolling into view
 void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objective-C messages, runtime lookups
+void SRInstallWebBindings(JSValue *native);    // web.m: JavaScript in the app's web views
