@@ -73,6 +73,7 @@ BOOL SRSameSymbol(SRObject *a, const struct nlist_64 *x, SRObject *b, const stru
 - (BOOL)contains:(uintptr_t)addr;
 - (BOOL)bindsToApp:(const struct nlist_64 *)symbol of:(SRObject *)object;
 - (void)registerTypes;
+- (void)retainMemory;   // unmap does nothing
 - (void)unmap;
 @end
 
@@ -88,7 +89,6 @@ void SRDeallocate(void *memory, size_t size);
 // ---- compat.m: what new code expects of the types in memory
 NSArray<NSDictionary *> *SRIncompatibilities(SRLink *link);
 void SRUpdateClasses(SRLink *link, SRPatch *patch);
-BOOL SRSameTypeName(const uint8_t *a, const uint8_t *b);
 
 // ---- erase.m: gives every view of the app the body type AnyView, so that a body can become any other view
 void SREraseBodies(void);

@@ -44,13 +44,10 @@ static NSString *NameAt(uintptr_t addr) {
 static BOOL SameOpaqueType(uintptr_t a, uintptr_t b);
 
 // Mangled type names in memory: text with references to descriptors in it.
-BOOL SRSameTypeName(const uint8_t *a, const uint8_t *b) {
-  if (!a || !b) {
-    return a == b;
-  }
-  while (*a == *b) {
-    uint8_t c = *a++;
-    b++;
+static BOOL SameText(const uint8_t *a, const uint8_t *b) {
+  // a descriptor is referred to directly (1) by a file compiled together with the one that defines it, else indirectly (2)
+  while (*a == *b || ((*a == 1 || *a == 2) && (*b == 1 || *b == 2))) {
+    uint8_t c = *a++, d = *b++;
     if (!c) {
       return YES;
     }
@@ -69,6 +66,8 @@ BOOL SRSameTypeName(const uint8_t *a, const uint8_t *b) {
       b += 4;
       if (c == 2) {
         targetA = *(const uintptr_t *)targetA;
+      }
+      if (d == 2) {
         targetB = *(const uintptr_t *)targetB;
       }
       if (c > 2 || targetA == targetB) {
@@ -84,6 +83,31 @@ BOOL SRSameTypeName(const uint8_t *a, const uint8_t *b) {
     }
   }
   return NO;
+}
+
+static const void *TypeNamed(const uint8_t *name) {
+  static __attribute__((swiftcall)) const void *(*find)(const uint8_t *, size_t, const void *, const void *);
+  if (!find) {
+    *(void **)&find = dlsym(RTLD_DEFAULT, "swift_getTypeByMangledNameInContext");
+  }
+  size_t length = 0;
+  while (name[length]) {
+    length += name[length] >= 0x18 && name[length] <= 0x1f ? 9 : name[length] < 0x18 ? 5 : 1;
+  }
+  return find ? find(name, length, NULL, NULL) : NULL;
+}
+
+// Another file's `some View` is spelled as that or, if both files were compiled together, as the type it stands for.
+static BOOL SameTypeName(const uint8_t *a, const uint8_t *b) {
+  if (!a || !b) {
+    return a == b;
+  }
+  if (SameText(a, b)) {
+    return YES;
+  }
+  [gLink retainMemory];   // the runtime keeps what it finds there
+  const void *type = TypeNamed(a);
+  return type && type == TypeNamed(b);
 }
 
 static uintptr_t UnderlyingTypes(uintptr_t descriptor, uint32_t *count) {
@@ -104,7 +128,7 @@ static BOOL SameOpaqueType(uintptr_t a, uintptr_t b) {
     return NO;
   }
   for (uint32_t i = 0; i < countA; i++) {
-    if (!SRSameTypeName((const uint8_t *)Relative(typesA + 4 * i), (const uint8_t *)Relative(typesB + 4 * i))) {
+    if (!SameTypeName((const uint8_t *)Relative(typesA + 4 * i), (const uint8_t *)Relative(typesB + 4 * i))) {
       return NO;
     }
   }
@@ -144,7 +168,7 @@ static NSString *FieldDifference(uintptr_t a, uintptr_t b) {
   }
   for (NSUInteger i = 0; i < after.count && !notes.count; i++) {
     uintptr_t x = a + 16 + i * size, y = b + 16 + i * size;
-    if ((*(const uint32_t *)x ^ *(const uint32_t *)y) & 1 || !SRSameTypeName((const uint8_t *)Relative(x + 4), (const uint8_t *)Relative(y + 4))) {
+    if ((*(const uint32_t *)x ^ *(const uint32_t *)y) & 1 || !SameTypeName((const uint8_t *)Relative(x + 4), (const uint8_t *)Relative(y + 4))) {
       [notes addObject:[NSString stringWithFormat:@"%@ '%@' has another type", cases ? @"case" : @"stored property", after[i]]];
     }
   }
@@ -212,7 +236,7 @@ static BOOL SameAssociatedTypes(uintptr_t a, uintptr_t b) {
     uintptr_t x = a + offset + 4 + i * 8, y = b + offset + 4 + i * 8;
     uintptr_t requirement = RelativeIndirectable(y);
     BOOL associatedType = requirement && (*(const uint32_t *)requirement & 0xf) == 7;
-    if (associatedType && !SRSameTypeName((const uint8_t *)(Relative(x + 4) & ~(uintptr_t)1), (const uint8_t *)(Relative(y + 4) & ~(uintptr_t)1))) {
+    if (associatedType && !SameTypeName((const uint8_t *)(Relative(x + 4) & ~(uintptr_t)1), (const uint8_t *)(Relative(y + 4) & ~(uintptr_t)1))) {
       return NO;
     }
   }

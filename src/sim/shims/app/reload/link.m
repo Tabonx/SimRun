@@ -24,6 +24,7 @@ typedef struct {
   uint8_t *_nextStub;
   uintptr_t *_nextSlot;
   NSString *_error;
+  BOOL _retained;
 }
 
 - (instancetype)initWithObjects:(NSArray<SRObject *> *)objects {
@@ -48,8 +49,12 @@ typedef struct {
   return addr >= (uintptr_t)_text && addr < (uintptr_t)_data + _dataSize;
 }
 
+- (void)retainMemory {
+  _retained = YES;
+}
+
 - (void)unmap {
-  if (_text) {
+  if (_text && !_retained) {
     SRDeallocate(_text, _textSize + _dataSize);
     _text = _data = NULL;
   }
@@ -71,7 +76,7 @@ static BOOL HasIdentity(const char *name) {
     return YES;
   }
   if (!strncmp(name, "_$s", 3)) {
-    static const char *const constants[] = {"Md", "MR", "MD", "MF", "MA", "MQ", "MK", "Tu", "Twc"};
+    static const char *const constants[] = {"Md", "MR", "MD", "MF", "MA", "MQ", "MK", "ML", "WL", "Tu", "Twc"};
     for (size_t i = 0; i < sizeof constants / sizeof *constants; i++) {
       if (SRSymbolIs(name, constants[i])) {
         return NO;
@@ -178,6 +183,25 @@ static BOOL HasIdentity(const char *name) {
   return nil;
 }
 
+// The image an object file belongs to, for its resources and logs: that of the code it replaces.
+- (uintptr_t)imageOf:(SRObject *)object {
+  uintptr_t start = 0, end;
+  for (uint32_t i = 0; i < object->_symbolCount && !start; i++) {
+    const struct nlist_64 *symbol = &object->_symbols[i];
+    if (!(symbol->n_type & N_STAB) && (symbol->n_type & N_TYPE) == N_SECT && [object isText:symbol]) {
+      for (const SRSymbol *old = SRSymbolFind([object nameOf:symbol]); old && !start; old = SRSymbolNext(old)) {
+        SRImageTextRange(old->addr, &start, &end);
+      }
+    }
+  }
+  size_t count;
+  const SRLinkedObject *linked = SRLinkedObjects(&count);
+  if (!start && count) {
+    SRImageTextRange(linked[0].textStart, &start, &end);
+  }
+  return start;
+}
+
 - (uintptr_t)addressOfUndefined:(const char *)name weak:(BOOL)weak {
   NSArray *defined = _defined[@(name)];
   if (defined) {
@@ -232,6 +256,9 @@ static BOOL HasIdentity(const char *name) {
       return *known = (uintptr_t)[object loaded:symbol];
     }
     default:
+      if (!strcmp(name, "___dso_handle")) {
+        return *known = [self imageOf:object];
+      }
       return *known = [self addressOfUndefined:name weak:(symbol->n_desc & N_WEAK_REF) != 0];
   }
 }
