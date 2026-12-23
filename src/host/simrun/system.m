@@ -1,5 +1,5 @@
 // system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, push,
-// notifications, privacy, location (docs/system.md).
+// notifications, privacy, location, widgets (docs/system.md).
 #import "client.h"
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
@@ -202,4 +202,53 @@ int Location(NSArray<NSString *> *args) {
                      : Fail(@"location: --speed has to be above 0");
   }
   return Fail(@"location: set takes a place, start two or more, clear none");
+}
+
+int Widgets(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, Options(@{ @"--kind": @"kind", @"--family": @"family", @"--limit": @"limit", @"--dark": @"dark", @"-o": @"output", @"--output": @"output" }),
+             @[ @"--dark" ], 1, 1, o, rest)) {
+    return kUsage;
+  }
+  NSMutableDictionary *a = [NSMutableDictionary dictionary];
+  a[@"kind"] = o[@"kind"];
+  NSError *error = nil;
+  if (o[@"output"]) {
+    a[@"directory"] = AbsolutePath(o[@"output"]);
+    if (![NSFileManager.defaultManager createDirectoryAtPath:a[@"directory"] withIntermediateDirectories:YES attributes:nil error:&error]) {
+      return Fail(@"cannot make %@: %@", o[@"output"], error.localizedDescription);
+    }
+  } else if (o[@"family"] || o[@"limit"] || o[@"dark"]) {
+    return Fail(@"widgets: -o <directory> says where to draw them");
+  }
+  if (o[@"limit"] && [o[@"limit"] integerValue] < 1) {
+    return Fail(@"widgets: --limit has to be above 0");
+  }
+  a[@"family"] = o[@"family"];
+  a[@"limit"] = o[@"limit"] ? @([o[@"limit"] integerValue]) : nil;
+  a[@"dark"] = o[@"dark"] ? @YES : nil;
+  NSDictionary *reply = System(@"widgets", rest[0], a, o);
+  if (reply[@"error"] || gJSON) {
+    return Done(reply, @"drawn");
+  }
+  int status = kOK;
+  NSMutableArray *rows = [NSMutableArray array];
+  for (NSDictionary *widget in reply[@"widgets"]) {
+    if (!o[@"output"]) {
+      [rows addObject:@[ widget[@"kind"], widget[@"name"] ?: @"-", [widget[@"families"] componentsJoinedByString:@", "] ]];
+    }
+    for (NSDictionary *timeline in widget[@"timelines"]) {
+      for (NSDictionary *entry in timeline[@"entries"]) {
+        [rows addObject:@[ widget[@"kind"], timeline[@"family"], entry[@"date"], entry[@"path"] ]];
+      }
+      if (timeline[@"error"]) {
+        [rows addObject:@[ widget[@"kind"], timeline[@"family"], @"-", timeline[@"error"] ]];
+        status = kFailed;
+      }
+    }
+  }
+  [rows insertObject:o[@"output"] ? @[ @"KIND", @"FAMILY", @"FROM", @"IMAGE" ] : @[ @"KIND", @"NAME", @"FAMILIES" ] atIndex:0];
+  PrintTable(rows);
+  return status;
 }

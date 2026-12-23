@@ -60,5 +60,6 @@ int Push(NSArray<NSString *> *args);
 int Notifications(NSArray<NSString *> *args);
 int Privacy(NSArray<NSString *> *args);
 int Location(NSArray<NSString *> *args);
+int Widgets(NSArray<NSString *> *args);
 int MCP(NSArray<NSString *> *args);        // mcp.m
 int Skill(NSArray<NSString *> *args);      // skill.m

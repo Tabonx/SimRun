@@ -82,6 +82,12 @@ let kFamilies = [1: "small", 2: "medium", 3: "large", 4: "extraLarge", 10: "circ
       widgets.append(Widget(kind: d.kind, name: d.displayName, description: d.widgetDescription, families: supported,
                             timelines: request.families == nil ? nil : timelines))
     }
+    guard !widgets.isEmpty else {
+      throw Failure(request.kind == nil ? "The extension has no widgets" : "The extension has no widget \(request.kind!)")
+    }
+    guard request.families == nil || widgets.contains(where: { !$0.timelines!.isEmpty }) else {
+      throw Failure("No widget comes in the family \(request.families!.map(\.name).joined(separator: ", "))")
+    }
     return widgets
   }
 
@@ -131,9 +137,10 @@ let kFamilies = [1: "small", 2: "medium", 3: "large", 4: "extraLarge", 10: "circ
         throw Failure("entry \(i) of the timeline has no view")
       }
       let renderer = ImageRenderer(content: entry.view
-        .environment(\.self, values)
         .frame(width: family.width, height: family.height)
-        .clipShape(RoundedRectangle(cornerRadius: family.radius, style: .continuous)))
+        .background(family.margin > 0 ? Color(uiColor: .systemBackground) : .clear)   // the Lock Screen's have none
+        .clipShape(RoundedRectangle(cornerRadius: family.radius, style: .continuous))
+        .environment(\.self, values))
       renderer.scale = request.scale ?? 3
       guard let png = renderer.uiImage?.pngData() else {
         throw Failure("entry \(i) of the timeline can't be drawn")

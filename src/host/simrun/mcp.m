@@ -423,10 +423,12 @@ static NSArray<NSDictionary *> *Tools(void) {
                      "notifications-tap { id, action, text }, notifications-deliver { id }, notifications-clear.\n"
                      "privacy { action: grant | revoke | reset, service }: its permissions; without arguments, how they are. "
                      "location { latitude, longitude } or { route: [places], speed }: where the device is; without arguments, nowhere.\n"
+                     "widgets { kind, directory, family: small | medium | large | circular | rectangular | inline, limit, dark }: its widgets; with a "
+                     "directory (absolute), each entry of their timelines drawn into a PNG there.\n"
                      "openurl, push and notifications-tap launch an app that has exited.", NO, @{
       @"app": app,
       @"operation": @{ @"type": @"string", @"description": @"What to do.", @"enum": @[ @"openurl", @"background", @"foreground", @"lock", @"memory-warning", @"push",
-                       @"notifications", @"notifications-tap", @"notifications-deliver", @"notifications-clear", @"privacy", @"location" ] },
+                       @"notifications", @"notifications-tap", @"notifications-deliver", @"notifications-clear", @"privacy", @"location", @"widgets" ] },
       @"arguments": Property(@"object", @"Its arguments."),
     }, @[ @"operation" ]);
     tool(@"list_apps", @"The apps running in SimRun, with pid, profile and device. They may be the user's or another agent's.", YES, @{}, @[]);

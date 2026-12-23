@@ -80,6 +80,9 @@ static const char kUsageText[] =
   "  location <pid | app> [-p <profile>] set <lat,lon> | start [--speed <m/s>] <lat,lon> <lat,lon>... | clear\n"
   "                             where the device is, for every app that runs: at a place, or moving along a route\n"
   "                             (at 20 m/s), as an app that may know it is told\n"
+  "  widgets <pid | app> [-p <profile>] [--kind <kind>] [-o <directory> [--family <family>] [--limit <n>] [--dark]]\n"
+  "                             the widgets of an app; -o: draw their timelines, each entry (or the first <n>) into\n"
+  "                             a PNG. Families: small, medium, large, circular, rectangular, inline\n"
   "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
   "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
@@ -532,7 +535,7 @@ int main(int argc, char **argv) {
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
       { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
       { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },
-      { "location", Location },
+      { "location", Location }, { "widgets", Widgets },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {
