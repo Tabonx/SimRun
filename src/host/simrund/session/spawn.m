@@ -1,5 +1,6 @@
 // spawn.m: see spawn.h.
 #import "spawn.h"
+#include "approle.h"
 
 extern int posix_spawnattr_setspecialport_np(posix_spawnattr_t *, mach_port_t, int);
 extern int posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *, const char *);
@@ -17,6 +18,7 @@ int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, 
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
   posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
+  posix_spawnattr_set_darwin_role_np(&attr, SR_ROLE_UI_NON_FOCAL);
   if (bootstrap) {
     posix_spawnattr_setspecialport_np(&attr, bootstrap, TASK_BOOTSTRAP_PORT);
   }

@@ -4,12 +4,14 @@
 // has loaded and bound everything (over a second for a big app on a Simulator runtime, which has no prebuilt loaders),
 // and the process still has one thread. A fork of it goes on from here as if it had just been started, once it has the
 // ports, descriptors, arguments and environment of its own.
+#include "approle.h"
 #include "dyld.h"
 #include "template_proto.h"
 #include <crt_externs.h>
 #include <errno.h>
 #include <mach-o/dyld.h>
 #include <mach-o/dyld_images.h>
+#include <pthread/qos.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,6 +63,8 @@ static void Die(void) {
 static void BecomeApp(const sr_template_launch_msg_t *m, char *strings, const int fds[3], mach_port_t handover) {
   *gDyldPorts[0] = *gDyldPorts[1] = mach_task_self();
   *gDyldPorts[2] = mach_reply_port();
+  setpriority(SR_PRIO_DARWIN_ROLE, 0, SR_ROLE_UI_NON_FOCAL);
+  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);   // a spawned process has it from the role
   mach_port_t reply = mach_reply_port();
   struct {
     ports_msg_t m;

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Where a launch's time goes, in SimRun and in a booted Simulator, run alternately.
+"""Where a launch's time goes, in SimRun and, run alternately, in SimRun without launch templates and a Simulator.
 
     make build/tests/probe.dylib
     tests/launch/bench.py build/apps/SUI.app                          SimRun only
-    tests/launch/bench.py --simulator <udid> --runs 9 App.app -- -Arg value
+    tests/launch/bench.py --spawned --simulator <udid> --runs 9 App.app -- -Arg value
     tests/launch/bench.py --load 32 App.app                           with that many busy processes beside it
 
 Times are the medians, in ms since the command was entered. "content" is when the app's windows first had 90 % of the
@@ -56,9 +56,9 @@ def timeline(path, start, settle):
     return steps
 
 
-def simrun_launch(app, args, options, settle):
+def simrun_launch(app, args, options, settle, templates="1"):
     out = tempfile.mktemp(prefix="probe-", dir="/tmp")
-    env = dict(os.environ, LAUNCH_PROBE=out)
+    env = dict(os.environ, LAUNCH_PROBE=out, SIMRUN_TEMPLATES=templates)
     start = time.time()
     done = subprocess.run([SANDBOX, "run", "--detach", "--json", "--headless", "--mute", "--insert", PROBE, *options, app, *args],
                           env=env, capture_output=True, text=True)
@@ -97,6 +97,7 @@ def main():
     p.add_argument("app")
     p.add_argument("--runs", type=int, default=5)
     p.add_argument("--simulator", metavar="UDID", help="a booted Simulator device of your own to compare with")
+    p.add_argument("--spawned", action="store_true", help="compare with SimRun without launch templates")
     p.add_argument("--option", action="append", default=[], help="an option for `simrun run`, e.g. --option=-p --option=x")
     p.add_argument("--load", type=int, default=0, help="busy processes to run beside it")
     p.add_argument("--settle", type=float, default=2.5)
@@ -104,6 +105,8 @@ def main():
     a = p.parse_args(argv)
     app = os.path.abspath(a.app)
     variants = {"SimRun": lambda: simrun_launch(app, app_args, a.option, a.settle)}
+    if a.spawned:
+        variants["spawned"] = lambda: simrun_launch(app, app_args, a.option, a.settle, templates="0")
     if a.simulator:
         subprocess.run(["xcrun", "simctl", "install", a.simulator, app], check=True)
         variants["Simulator"] = lambda: simulator_launch(a.simulator, app, app_args, a.settle)
