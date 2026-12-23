@@ -14,10 +14,13 @@ typedef struct {
 
 static const SRModule kModules[SRModuleCount] = {
   [SRModuleLocale]     = { APP, "LOCALE_DISABLE", SRLocaleStart },
+  [SRModuleSettings]   = { APP, NULL, SRSettingsStart },
   [SRModuleContainer]  = { APP | EXTENSION, NULL, SRContainerStart },
   [SRModuleWatch]      = { APP, NULL, SRWatchStart },
   [SRModuleRender]     = { APP, NULL, SRRenderStart },
   [SRModuleScenes]     = { APP, NULL, SRScenesStart },
+  [SRModuleStatusBar]  = { APP, "STATUSBAR_DISABLE", SRStatusBarStart },
+  [SRModuleKeyboard]   = { APP, "KEYBOARD_DISABLE", SRKeyboardStart },
   [SRModuleHID]        = { APP, NULL, SRHIDStart },
   [SRModuleTextInput]  = { APP, NULL, SRTextInputStart },
   [SRModulePasteboard] = { APP, "PBOARD_DISABLE", SRPasteboardStart },

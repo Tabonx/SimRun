@@ -14,10 +14,10 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
                                         @"--headless": @"headless", @"--sandbox": @"sandbox", @"--mute": @"mute", @"--pick": @"pick",
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
-                                        @"--with-watch-app": @"withWatchApp", @"--reload": @"reload", @"--detach": @"detach",
+                                        @"--with-watch-app": @"withWatchApp", @"--reload": @"reload", @"--set": @"set", @"--detach": @"detach",
                                         @"--wait-for": @"waitFor", @"--timeout": @"timeout" },
                                [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
-                               [NSSet setWithObject:@"--pick"],
+                               [NSSet setWithObjects:@"--pick", @"--set", nil],
                                YES, o, rest);
   if (err || !rest.count) {
     return err ?: @"which app? Give an .app";
@@ -58,6 +58,10 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   } else if (camLoop) {
     return @"--camera-loop goes with --camera <video file>";
   }
+  NSString *problem = nil, *settings = SettingsVariable(o[@"set"], &problem);
+  if (problem) {
+    return [@"--set: " stringByAppendingString:problem];
+  }
   NSMutableArray *env = [NSMutableArray array];
   BOOL mute = [o[@"mute"] isEqual:@YES];
   // the app's own variables (app.dylib's audio and camera modules), replacing the terminal's
@@ -70,6 +74,9 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   }
   if ([o[@"sandbox"] isEqual:@YES]) {
     [env addObject:@"SANDBOX=1"];
+  }
+  if (settings) {
+    [env addObject:settings];
   }
   if (o[@"reload"]) {
     [env addObject:@"RELOAD=1"];
@@ -89,7 +96,7 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   if (camLoop) {
     [env addObject:@"CAMERA_INPUT_LOOP=1"];
   }
-  [o removeObjectsForKeys:@[ @"sandbox", @"reload", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
+  [o removeObjectsForKeys:@[ @"sandbox", @"reload", @"set", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
   req[@"owner"] = SROwnerOf(getppid());

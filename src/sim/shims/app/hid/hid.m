@@ -18,7 +18,7 @@
 //   * dictation availability forced off (AssistantServices livelock without assistantd)
 // and a receiver for the viewer protocol (viewer/protocol.h SR_MSG_INPUT).
 //
-// Exports: hid.h. Env: HID_VERBOSE, HID_SOFTWARE_KEYBOARD, HID_NO_FOCUS, HID_KEEP_DICTATION, HID_KEEP_REMOTE_KEYBOARDS,
+// Exports: hid.h. Env: HID_VERBOSE, HID_NO_FOCUS, HID_KEEP_DICTATION, HID_KEEP_REMOTE_KEYBOARDS,
 // HID_KB_SOURCE.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -28,6 +28,8 @@
 #include <mach/mach_time.h>
 #include <pthread.h>
 #include "hid.h"
+#include "keyboard/keyboard.h"
+#include "settings/settings.h"
 #include "textinput/textinput.h"
 #include "protocol.h"
 #include "scenes/scenes.h"
@@ -114,6 +116,10 @@ UIView *SRHIDHitTest(UIWindow *w, CGPoint p) {
 }
 UIWindow *SRHIDWindowAt(CGPoint p) {
   UIWindowScene *ws = SRHIDScene();
+  UIWindow *keyboard = SRKeyboardWindow();
+  if (!keyboard.hidden && [keyboard hitTest:p withEvent:nil]) {
+    return keyboard;
+  }
   NSArray<UIWindow *> *wins = [ws.windows sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
     return a.windowLevel < b.windowLevel ? NSOrderedDescending : a.windowLevel > b.windowLevel ? NSOrderedAscending : NSOrderedSame;
   }];
@@ -136,6 +142,12 @@ UIWindow *SRHIDWindowAt(CGPoint p) {
     }
   }
   return hit ?: ws.keyWindow ?: ws.windows.firstObject;
+}
+
+// The keyboard's context is in the display's orientation, the others are in the scene's.
+static CGPoint SRHIDPointInContext(CGPoint p, uint32_t ctx) {
+  UIScreen *screen = UIScreen.mainScreen;
+  return ctx == [SRKeyboardWindow() _contextId] ? [screen.coordinateSpace convertPoint:p toCoordinateSpace:screen.fixedCoordinateSpace] : p;
 }
 
 // ---------------------------------------------------------------- touches
@@ -218,7 +230,8 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
       anyTouching = true;
     }
   }
-  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, x, y, 0, 0, 0,
+  CGPoint p = SRHIDPointInContext(CGPointMake(x, y), f->ctx);
+  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, p.x, p.y, 0, 0, 0,
                                                       anyTouching, anyTouching, 0);
   IOHIDEventSetIntegerValue(hand, kFieldDigitizerIsDisplayIntegrated, 1);
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
@@ -228,8 +241,9 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     }
     bool changed = i == finger;
     bool touching = !(changed && ending);
+    CGPoint at = SRHIDPointInContext(CGPointMake(g->x, g->y), f->ctx);
     IOHIDEventRef child = IOHIDEventCreateDigitizerFingerEvent(kCFAllocatorDefault, ts, (uint32_t)i + 1, g->identity, changed ? changedMask : 0,
-                                                               g->x, g->y, 0, touching ? 1 : 0, 0, touching, touching, 0);
+                                                               at.x, at.y, 0, touching ? 1 : 0, 0, touching, touching, 0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMajorRadius, 5.0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMinorRadius, 5.0);
     IOHIDEventAppendEvent(hand, child, 0);
@@ -746,11 +760,10 @@ void SRHIDKeyMac(uint16_t keyCode, bool down, uint32_t flags) {
 // UIKit decides "hardware keyboard attached" (=> no software keyboard, UIKeyboardImpl in hardware-keyboard mode) from
 // GSEventIsHardwareKeyboardAttached(), which reads notifyd state that backboardd sets (GSEventSetHardwareKeyboardAttached).
 // There is no notifyd/backboardd here, so interpose it (cross-image call from UIKitCore). Default: attached, since the
-// host Mac keyboard is the input device. HID_SOFTWARE_KEYBOARD=1 -> report detached (software keyboard shows).
+// host Mac keyboard is the input device; not with keyboard=software (settings/), when the on-screen one shows.
 extern Boolean GSEventIsHardwareKeyboardAttached(void);
-static Boolean gHWKeyboard = 1;
 static Boolean my_GSEventIsHardwareKeyboardAttached(void) {
-  return SRModuleOn(SRModuleHID) ? gHWKeyboard : GSEventIsHardwareKeyboardAttached();
+  return SRModuleOn(SRModuleHID) ? ![SRSetting(@"keyboard") isEqualToString:@"software"] : GSEventIsHardwareKeyboardAttached();
 }
 __attribute__((used, section("__DATA,__interpose"))) static struct {
   void *n, *o;
@@ -915,7 +928,7 @@ static void SRHIDHandleInput(const sr_input_msg_t *m) {
     case SR_IN_RESIZE: {
       // resize the scene to the host view size in points
       if (m->x > 0 && m->y > 0) {
-        SRScenesUpdate(m->x, m->y, YES, 1);
+        SRScenesUpdate(m->x, m->y, YES);
       }
       break;
     }
@@ -980,9 +993,6 @@ static void SRHIDStartReceiver(void) {
 
 void SRHIDStart(void) {
   gVerbose = getenv("HID_VERBOSE") != NULL;
-  if (getenv("HID_SOFTWARE_KEYBOARD")) {
-    gHWKeyboard = 0;
-  }
   if (getenv("HID_KB_SOURCE")) {
     kKeyboardSource = atoi(getenv("HID_KB_SOURCE"));
   }

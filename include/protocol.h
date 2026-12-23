@@ -11,6 +11,7 @@
 #pragma once
 #include <mach/mach.h>
 #define SR_PORT_SLOT_HOST 0
+#define SR_PORT_SLOT_REPLY 1   // while the app starts itself again: the script's reply port (the script module)
 enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_MSG_FRAME_ACK,
        SR_MSG_SCRIPT_HELLO, SR_MSG_SCRIPT_EVAL, SR_MSG_SCRIPT_OUTPUT, SR_MSG_INSPECT_START, SR_MSG_INSPECT_BATCH,
        SR_MSG_INSPECT_EDIT, SR_MSG_TEXT, SR_MSG_TEXT_STATE, SR_MSG_SCRIPT_CANCEL };

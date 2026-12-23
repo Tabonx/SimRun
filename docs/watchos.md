@@ -75,7 +75,7 @@ locators.
 
 - Text input: a text field doesn't take focus. watchOS types in Quickboard, a separate view service
   (`QuickboardViewService.app`) that SimRun doesn't host, so `app.type` finds no focused input.
-- The status bar's clock (`com.apple.UIKit.statusbarserver`); an iPhone app's status bar is empty too.
+- The status bar's clock (`com.apple.UIKit.statusbarserver`).
 - The side button, Always On (the backlight's dimmed states), complications, notifications.
 - What [pairing.md](pairing.md#not-supported) lists for the paired iPhone and WatchConnectivity.
 - Builds for Apple Watch devices (platform `WATCHOS`): only Simulator builds.

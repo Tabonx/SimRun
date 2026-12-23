@@ -125,6 +125,7 @@ static JSContext *SRContext(void) {
   SRInstallUIBindings(native);
   SRInstallAXBindings(native);
   SRInstallObjCBindings(native);
+  SRInstallSettingsBindings(native);
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
     NSString *body = [[NSString alloc] initWithBytes:kModules[i].source length:*kModules[i].length encoding:NSUTF8StringEncoding];
     NSURL *url = [NSURL URLWithString:[@"simrun/" stringByAppendingString:@(kModules[i].name)]];

@@ -134,6 +134,7 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 | `app.crown(delta, { duration })` | watchOS: the Digital Crown turned as a scroll of `delta` points would turn it (positive: down), through hid like the Mac's scroll wheel ([watchos.md](watchos.md#the-digital-crown)); throws in an iPhone app |
 | `app.type(text)` | text, into whatever text input has keyboard focus |
 | `app.press(key)` | a key, into whatever has keyboard focus |
+| `await app.set({ appearance: "dark", … })`, `app.settings()` | switch what `simrun set` does ([fidelity.md](fidelity.md#settings)); what is set. `locale` and `layout-direction` start the app again, which ends the script |
 | `app.waitForIdle({ quiet, timeout })` | until no frame has been drawn for `quiet` ms (100), at most `timeout` ms (2000) |
 | `app.screen()` | `{ width, height, scale }`, in points |
 | `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }` |

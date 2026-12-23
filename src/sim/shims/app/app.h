@@ -4,10 +4,13 @@
 
 typedef enum {
   SRModuleLocale,       // locale/: the Mac's language & region; first, before the others read preferences
+  SRModuleSettings,     // settings/: appearance, text size, orientation, ...; before scenes, which starts with them
   SRModuleContainer,    // container/
   SRModuleWatch,        // watch/: WatchKit's launch without LaunchServices (watchOS apps only)
   SRModuleRender,       // render/: the in-process render server; before scenes, which UIKit asks for the display
   SRModuleScenes,       // scenes/
+  SRModuleStatusBar,    // statusbar/: SpringBoard's status bar, above the scene
+  SRModuleKeyboard,     // keyboard/: the on-screen keyboard's window, above the scene
   SRModuleHID,          // hid/
   SRModuleTextInput,    // textinput/: the input method, text into the focused text input
   SRModulePasteboard,   // pboard/
@@ -31,10 +34,13 @@ typedef enum {
 SR_HIDDEN BOOL SRModuleOn(SRModuleID module);
 
 SR_HIDDEN void SRLocaleStart(void);
+SR_HIDDEN void SRSettingsStart(void);
 SR_HIDDEN void SRContainerStart(void);
 SR_HIDDEN void SRWatchStart(void);
 SR_HIDDEN void SRRenderStart(void);
 SR_HIDDEN void SRScenesStart(void);
+SR_HIDDEN void SRStatusBarStart(void);
+SR_HIDDEN void SRKeyboardStart(void);
 SR_HIDDEN void SRHIDStart(void);
 SR_HIDDEN void SRTextInputStart(void);
 SR_HIDDEN void SRPasteboardStart(void);
@@ -44,6 +50,7 @@ SR_HIDDEN void SRKeychainStart(void);
 SR_HIDDEN void SRWebKitStart(void);
 SR_HIDDEN void SRMPSStart(void);
 SR_HIDDEN void SRScriptStart(void);
+SR_HIDDEN void SRScriptWillRestart(void);   // before the app starts itself again (settings/language.m)
 SR_HIDDEN void SRTCCStart(void);
 SR_HIDDEN void SRAudioStart(void);
 SR_HIDDEN void SRCameraStart(void);

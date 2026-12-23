@@ -6,9 +6,9 @@
 # (common.h), compiled once and linked into each one that uses it.
 SIM   := src/sim
 SHIMS := $(SIM)/shims
-SIMLIBS := $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/wcd.dylib \
+SIMLIBS := $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/wcd.dylib \
            $(LIB)/containermanagerd.dylib
-IOS_ONLY_LIBS := $(LIB)/camera.dylib
+IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/simshell
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
 
@@ -29,6 +29,13 @@ $(LIB)/simpair: $(SIMPAIR_OBJ) $(SIM)/simpair/Entitlements.plist | $(LIB)
 	$(SIM_LINK) $(SIMPAIR_OBJ) -framework Foundation -Wl,-sectcreate,__TEXT,__entitlements,$(SIM)/simpair/Entitlements.plist -o $@
 	@$(SIGN) $@ 2>/dev/null
 
+# simshell: SpringBoard's numbers for the device's display (docs/scenes.md); SpringBoardUI loads only with its entitlement
+SIMSHELL_OBJ := $(call sim_objs,$(SIM)/simshell/simshell.m)
+$(LIB)/simshell: $(SIMSHELL_OBJ) $(SIM)/simshell/Entitlements.plist | $(LIB)
+	$(SIM_LINK) $(SIMSHELL_OBJ) -framework Foundation -framework CoreGraphics \
+	  -Wl,-sectcreate,__TEXT,__entitlements,$(SIM)/simshell/Entitlements.plist -o $@
+	@$(SIGN) $@ 2>/dev/null
+
 # SimFramebuffer: the fake SimFramebuffer.framework (SIMULATOR_FRAMEBUFFER_FRAMEWORK)
 SIMFB_OBJ := $(call sim_objs,$(SIM)/simfb/simfb.m)
 $(LIB)/SimFramebuffer: $(SIMFB_OBJ) | $(LIB)
@@ -47,7 +54,7 @@ $(LIB)/xpcservices.dylib: $(XPCSERVICES_OBJ) $(COMMON_OBJ) | $(LIB)
 # TCC.framework is linked through a stub (tcc/tcc.tbd; not in the SDK); the other private frameworks' symbols
 # (FrontBoardServices, GraphicsServices, BackBoardServices...) are looked up at load.
 APP_DIR := $(SHIMS)/app
-APP_MODULES := locale container watch render scenes hid textinput pboard drag docpicker keychain webkit mps script tcc audio camera motion reload
+APP_MODULES := locale settings container watch render scenes statusbar keyboard hid textinput pboard drag docpicker keychain webkit mps script tcc audio camera motion reload
 APP_OBJ := $(call sim_objs,$(APP_DIR)/app.m $(foreach m,$(APP_MODULES),$(wildcard $(APP_DIR)/$(m)/*.m)))
 $(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(SIM)/common -I$(APP_DIR) -I$(GEN)
 $(GEN)/script_js.h: $(wildcard $(APP_DIR)/script/js/*.js)

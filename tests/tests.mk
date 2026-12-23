@@ -135,6 +135,9 @@ audiotest_SRC  := tests/audio/audiotest.m
 audiotest_FLAGS := -framework Foundation -framework AVFoundation -framework AudioToolbox -framework CoreMedia
 motiontest_SRC := tests/motion/motiontest.m
 motiontest_FLAGS := -framework Foundation -framework CoreMotion
+# turns a Simulator (tests/fidelity/compare.sh)
+turn_SRC       := tests/fidelity/turn.m
+turn_FLAGS     := -framework Foundation
 cameratest_SRC := tests/camera/cameratest.m
 cameratest_FLAGS := -framework UIKit -framework CoreGraphics -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreImage -framework AudioToolbox -lMobileGestalt
 
@@ -146,14 +149,18 @@ crashtest_FLAGS := -framework Foundation
 filetest_SRC   := tests/isolation/filetest.m
 filetest_FLAGS := -framework Foundation
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest
+TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest turn
 $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 
 # a viewer without a browser (tests/remote): the same WebRTC, from vendor/
 $(TBIN)/remotetest: tests/remote/remotetest.m $(WEBRTC_STAMP) | $(TBIN)
 	$(MACCC) -Wall -Fvendor $< -framework Foundation -framework WebRTC -Wl,-rpath,$(abspath vendor) -o $@
 
-TEST_PROGS := $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
+# compares two screenshots (tests/fidelity)
+$(TBIN)/imagediff: tests/fidelity/imagediff.m | $(TBIN)
+	$(MACCC) -Wall $< -framework Foundation -framework CoreGraphics -framework ImageIO -o $@
+
+TEST_PROGS := $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest) $(TBIN)/imagediff
 
 # ---------------------------------------------------------------- checks
 # A test program that is a check of its own (docs/checks.md): build/checks/<name> from tests/checks/<name>.m; -fmodules

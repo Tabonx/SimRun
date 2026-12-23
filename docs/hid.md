@@ -78,7 +78,7 @@ One IOHIDEvent per change, shaped like backboardd's:
 | sender ID | a fixed fake (UIKit migrates touch maps per sender) |
 | BKS | `BKSHIDEventSetDigitizerInfo(e, contextID, systemGesturesPossible = NO, stateChange = NO, display = NULL, 0, 0)` |
 | contextID | `-[UIWindow _contextId]` of the topmost visible window in the active UIWindowScene whose `-hitTest:` hits at touch-down. This replaces backboardd's `contextIdAtPosition`. It is fixed for the whole touch, and all fingers share it |
-| coordinates | **scene points** (UIWindowScene coordinate space, top left). Verified in portrait and in a landscape scene rotated by `SRScenesUpdate(…, orientation 3)`: (600,300) lands at view (600,300) |
+| coordinates | **scene points** (UIWindowScene coordinate space, top left). Verified in portrait and in landscape: (600,300) lands at view (600,300) |
 | timestamp | `mach_absolute_time()`. Velocity and deceleration work |
 
 ### Keyboard events (`SRHIDKeyUsage`)
@@ -93,7 +93,7 @@ Each item below was found by tracing why typed keys arrived as `pressesBegan` bu
 
 | # | Missing piece | Symptom | Fix in the hid module |
 |---|---|---|---|
-| 1 | `GSEventIsHardwareKeyboardAttached()` reads notifyd state that backboardd sets | software-keyboard mode. On first focus, the keyboard dock runs the dictation livelock (#4) | `__interpose` → YES. `HID_SOFTWARE_KEYBOARD=1` reports detached: typing still works, but no on-screen keyboard is drawn, see §6 |
+| 1 | `GSEventIsHardwareKeyboardAttached()` reads notifyd state that backboardd sets | software-keyboard mode. On first focus, the keyboard dock runs the dictation livelock (#4) | `__interpose` → YES, unless `simrun set keyboard=software` asks for the on-screen keyboard ([fidelity.md](fidelity.md#the-on-screen-keyboard)) |
 | 2 | **Keyboard focus.** `_UIKeyboardFocusAssistant` attaches the keyboard (`UIKeyboardImpl` delegate = first responder) only if a `BKSHIDEventDeliveryPolicyObserver` reports that the scene's `FBSScene.ui_eventDeferringToken` is the final target of the keyboardFocus deferring chain. backboardd pushes the chains over the hid-services BSService by calling the client method `-[BKSHIDEventObserver didUpdateDeferringChains:withReply:]` | `keyInputDelegate == nil`. Keys reach `_UIKeyboardStateManager handleKeyEvent:executionContext:` and are dropped | On scene activation or key-window change we call that method in-process on `+[BKSHIDEventObserver sharedInstance]`. There is one `BKSHIDEventDeliveryChain` per environment (keyboardFocus, system), with identity `BKSEventDeferringChainIdentity(builtinDisplay, env)` and path `[BKSHIDEventDeferringTarget(getpid(), sceneToken)]`, `containsEndOfChain` YES and `finalStringTargetIndex` 0. Disable with `HID_NO_FOCUS=1`, which stops typing |
 | 3 | `_UIRemoteKeyboards` (SpringBoard's keyboard arbiter `com.apple.UIKit.KeyboardManagement.hosted`) connection fails → `-queue_failedConnection:` posts a "keyboard down" change | the focused text field resigns first responder about 100 ms after focus | Swizzle `-queue_failedConnection:` to a no-op. Setting `+[_UIRemoteKeyboards enabled]` = NO was tried and makes UIKit host the keyboard in a local FrontBoard scene, which asserts in `FBWorkspaceEventDispatcher` (invalid pid). `HID_KEEP_REMOTE_KEYBOARDS=1` turns the fix off |
 | 4 | AssistantServices dictation without assistantd: every `dictationIsAvailableForLanguage:` query triggers `_tellSpeechDelegateAvailabilityChanged`, and `UISystemKeyboardDockController` queries again | **main-thread livelock** on first text focus (thousands of "AFPreferences _languageCodeWithFallback" lines per second) | `-[UIDictationConnection dictationIsAvailableForLanguage:]`, `+[UIDictationController dictationIsFunctional]` and `-[UIDictationConnection dictationConnnectionDidChangeAvailability:]` → NO / no-op. `HID_KEEP_DICTATION=1` turns this off |
@@ -159,7 +159,7 @@ void SRHIDAfterKeys(dispatch_block_t block);                     // block on mai
   - `SR_IN_TEXT` → `SRTextInsert` (textinput.md)
   - `SR_MSG_TEXT` (the window's input methods, `sr_text_msg_t`) → `SRTextFromWindow` (textinput.md), from
     `SRHIDAfterKeys`
-  - `SR_IN_RESIZE` → `SRScenesUpdate(x, y, YES, portrait)` (the scenes module)
+  - `SR_IN_RESIZE` → `SRScenesUpdate(x, y, YES)` (the scenes module)
   - `SR_IN_SCROLL` (`sr_scroll_payload_t`: deltas, NSEvent phase/momentumPhase, timestamp) → `SRHIDTrackpadScroll`
   - `SR_IN_GESTURE` (`sr_gesture_payload_t`: magnify or rotate delta + phase) → `SRHIDTrackpadGesture`
   - `SR_IN_SMART_MAGNIFY` → `SRHIDDoubleTap`
@@ -263,9 +263,6 @@ finger on the glass, not just those that opt into scroll events.
   - Caps lock is not mirrored.
   - Key repeat: we send one down/up per host event. Host autorepeat arrives as repeated keyDowns without keyUp, which
     UIKit accepts as repeats.
-- **Software keyboard:** with `HID_SOFTWARE_KEYBOARD=1` typing works (`software_keyboard_mode.png`), but no on-screen
-  keyboard is drawn. The keyboard window or scene is never hosted, because remote keyboard hosting needs SpringBoard.
-  Touch typing on an on-screen keyboard would need that UI.
 - **Event deferring:** UIKit's own deferring rules (sent to BKSHIDEventDeliveryManager) are swallowed by the sink. With
   one app scene, the chains we push are what backboardd would compute. Multiple scenes, remote view controllers, or
   focus moving between windows would need a real rule evaluator (an in-process BKHIDEventDeliveryManager BSService
@@ -274,8 +271,6 @@ finger on the glass, not just those that opt into scroll events.
 - **Touch routing across windows:** the window is picked with UIKit's own hit-test, not CA's
   `contextIdAtPosition`. That is equivalent for normal UIWindows. A render-server-based lookup is possible now
   (`[CAWindowServer server].displays[0]`) but is not needed.
-- **Rotation:** input uses scene coordinates and works in landscape. The viewer must send rotated-space points when the
-  scene is rotated (currently its view stays 402x874).
 - **Physical keyboard device properties / layout** (`BKSHIDKeyboardGetDeviceProperties`,
   `BKSHIDServicesGetHardwareKeyboardLanguage`) fail softly. They could be answered by the same future hid-services
   service.

@@ -42,6 +42,7 @@ static const char kUsageText[] =
   "                               or an image or video file (CAMERA_INPUT=<source>)\n"
   "        --camera-loop          play the --camera video file over and over (CAMERA_INPUT_LOOP=1)\n"
   "        --reload               let simrun reload also replace views' bodies with views of other types (RELOAD=1)\n"
+  "        --set <key>=<value>    start it with this setting (repeatable), as simrun set changes it later\n"
   "        --detach               return as soon as the app is usable (it has drawn its first frame and takes\n"
   "                               scripts) and leave it running, its output in a log (simrun logs). If it can't\n"
   "                               start or crashes, say why, with the end of its log\n"
@@ -62,6 +63,10 @@ static const char kUsageText[] =
   "                             quit a running app (app: its name, bundle ID or executable)\n"
   "  screenshot <pid | app> [-p <profile>] [-o <file.png>]\n"
   "                             save a running app's screen (default: ./<app>.png)\n"
+  "  set <pid | app> [-p <profile>] [<key>=<value>...]\n"
+  "                             switch what the Simulator's menus and simctl ui do while the app runs, e.g.\n"
+  "                             appearance=dark text-size=accessibility3 orientation=landscape-left time=9:41;\n"
+  "                             =default undoes one, a wrong key prints them all. Without pairs: what is set\n"
   "  eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [<script> | -f <file>]\n"
   "                             run JavaScript in a running app: prints its console output, then its value; exits\n"
   "                             1 if it throws. The script is the argument, the file (- for stdin), or stdin.\n"
@@ -598,7 +603,7 @@ int main(int argc, char **argv) {
       int (*run)(NSArray<NSString *> *args);
     } commands[] = {
       { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot },
-      { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
+      { "set", Set }, { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {

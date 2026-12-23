@@ -50,5 +50,7 @@ int Eval(NSArray<NSString *> *args);       // eval.m
 NSString *Target(NSString *target);        // eval.m: a locator as an agent writes it, as JavaScript
 NSString *Quoted(NSString *s);             // eval.m: a JavaScript string literal
 int Reload(NSArray<NSString *> *args);     // reload/
+int Set(NSArray<NSString *> *args);        // set.m
+NSString *SettingsVariable(NSArray<NSString *> *pairs, NSString **problem);   // set.m: what `run --set` adds to the environment
 int MCP(NSArray<NSString *> *args);        // mcp.m
 int Skill(NSArray<NSString *> *args);      // skill.m

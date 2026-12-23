@@ -12,7 +12,7 @@ app's window sends them. This was verified end to end:
   - Taps open screens.
   - Text typed into a text field arrives.
   - IME composition shows as marked text, then commits.
-- With the page in iOS WebKit (WebTest's WKWebView, run by SimRun with `HID_SOFTWARE_KEYBOARD=1`): the Keyboard button
+- With the page in iOS WebKit (WebTest's WKWebView, run by SimRun with `--set keyboard=software`): the Keyboard button
   starts WebKit's keyboard input session (the soft keyboard), and typing reaches the app
   ([below](#the-soft-keyboard)).
 
@@ -172,7 +172,7 @@ build/bin/simrun run --headless build/apps/Showcase.app &
 build/tests/remotetest http://localhost:7899 <key> --drag 233,600,233,120   # [--full] [--app <pid>] [--seconds <n>]
 ```
 
-The keyboard was checked (and the table above measured) in iOS WebKit with WebTest showing the page: `HID_SOFTWARE_KEYBOARD=1 simrun run --headless
+The keyboard was checked (and the table above measured) in iOS WebKit with WebTest showing the page: `simrun run --headless --set keyboard=software
 build/apps/WebTest.app 'http://localhost:7899/#<key>'`, taps with `simrun eval WebTest 'await app.tap(x, y)'`, and
 `objc.send(objc.send(web, "_currentContentView"), "_hasFocusedElement")` for whether WebKit started an input session.
 WebKit in SimRun draws the stream's video black (the data channel works), so the page's screen box locates the app.

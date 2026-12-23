@@ -7,6 +7,7 @@
 //                                   zoom view (id "zoom")      same frame: a pannable/pinch-zoomable 1200x1200 tile map
 //                                                              (scale 0.33-4, double tap toggles zoom), for trying
 //                                                              trackpad scroll and pinch
+// Launched with -focus YES it starts in the text field, without a caret that blinks (tests/fidelity).
 #import <UIKit/UIKit.h>
 
 @interface LogView : UIView @end
@@ -238,6 +239,13 @@ static UIImage *TileMap(CGFloat side) {
     NSLog(@"[app] ZOOM didEndDecelerating offset=%@", NSStringFromCGPoint(sv.contentOffset));
   } else {
     NSLog(@"[app] SCROLL didEndDecelerating offset.y=%.1f", sv.contentOffset.y);
+  }
+}
+- (void)viewDidAppear:(BOOL)animated {
+  [super viewDidAppear:animated];
+  if ([NSUserDefaults.standardUserDefaults boolForKey:@"focus"]) {
+    self.field.tintColor = UIColor.clearColor;
+    [self.field becomeFirstResponder];
   }
 }
 - (void)textFieldDidBeginEditing:(UITextField *)tf {

@@ -31,6 +31,8 @@
 #include <notify.h>
 #import "app.h"
 #include "scenes.h"
+#include "shell.h"
+#include "settings/settings.h"
 
 #define LOG(fmt, ...) fprintf(stderr, "[scenes] " fmt "\n", ##__VA_ARGS__)
 
@@ -60,7 +62,16 @@
 - (id)sceneWithIdentity:(id)identity;
 - (id)clientSettings;
 - (id)layers;
+- (NSSet *)actions;
+- (UIInterfaceOrientationMask)requestedInterfaceOrientationMask;
+- (BOOL)canSendResponse;
+- (void)sendResponse:(id)response;
++ (id)response;
 - (uint32_t)contextID;
+- (UIInterfaceOrientation)interfaceOrientation;
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations;
+- (id)initWithTargetOrientation:(UIInterfaceOrientation)target currentOrientation:(UIInterfaceOrientation)current;
+- (UIInterfaceOrientation)interfaceOrientationForSupportedOrientations:(UIInterfaceOrientationMask)mask preferredOrientation:(UIInterfaceOrientation)preferred;
 @end
 // UIMutableApplicationSceneSettings / FBSMutableSceneSettings setters
 @protocol SRMutableSceneSettings
@@ -70,37 +81,26 @@
 - (void)setForeground:(BOOL)f;
 - (void)setDeactivationReasons:(unsigned long long)r;
 - (void)setDeviceOrientation:(long long)o;
+- (void)setInterfaceOrientationMode:(long long)m;
+- (void)setInterfaceOrientationMapResolver:(id)r;
 - (void)setUserInterfaceStyle:(long long)s;
+- (void)setAccessibilityContrast:(long long)c;
 - (void)setCanShowAlerts:(BOOL)b;
-- (void)setStatusBarHeight:(double)h;
-- (void)setDefaultStatusBarHeight:(double)h forOrientation:(long long)o;
-- (void)setSafeAreaInsetsPortrait:(UIEdgeInsets)i;
-- (void)setSafeAreaInsetsPortraitUpsideDown:(UIEdgeInsets)i;
-- (void)setSafeAreaInsetsLandscapeLeft:(UIEdgeInsets)i;
-- (void)setSafeAreaInsetsLandscapeRight:(UIEdgeInsets)i;
 - (void)setPersistenceIdentifier:(NSString *)p;
-@end
-// UISApplicationSupportDisplayEdgeInfo (what SpringBoard tells apps about the display's edges) and its insets
-@interface NSObject (SRDisplayEdgeInfo)
-+ (id)defaultDisplayEdgeInfo;
-- (id)safeAreaInsetsPortrait;
-- (id)homeAffordanceOverlayAllowance;
-- (double)topInset;
-- (double)leftInset;
-- (double)bottomInset;
-- (double)rightInset;
-+ (BOOL)_hasHomeButton;
 @end
 
 static void SRSetIvar(id obj, const char *name, id value);
 static BOOL SRSetIvarIfPresent(id obj, const char *name, id value);
 static void SRWorkspaceAsync(dispatch_block_t block);
 
+#define SR_ORIENTATION_MODE_DYNAMIC 1   // the app says which orientations its view controllers support
+
 // ---------------------------------------------------------------- config
 static CGFloat gW = 402, gH = 874, gScale = 3;
 static NSString *gSceneID;
 static id gWorkspace, gScenesClient, gHost, gConn, gIdentity;
 static id gCurrentSettings; // last settings we sent (immutable FBSSceneSettings subclass)
+static UIInterfaceOrientation gOrientation = UIInterfaceOrientationPortrait;   // the scene's; workspace queue
 
 // ---------------------------------------------------------------- fake host (<FBSWorkspaceServiceClientInterface>)
 static void SRCallBlockWithNils(id blk) {
@@ -123,9 +123,94 @@ __attribute__((visibility("default"))) uint32_t SRScenesGetMainContextID(void) {
   return gMainContextID;
 }
 
+static void (^gClientSettingsHandler)(id, long);
+void SRScenesSetClientSettingsHandler(void (^handler)(id, long)) {
+  gClientSettingsHandler = [handler copy];
+}
+
+// ---------------------------------------------------------------- orientation
+static id SRClientSettings(void) {
+  return [[gScenesClient sceneWithIdentity:gIdentity] clientSettings];
+}
+
+static UIInterfaceOrientation gRequested;   // by the app, until the device is turned; workspace queue
+
+static UIInterfaceOrientation SRDeviceOrientation(void) {
+  if (gRequested) {
+    return gRequested;
+  }
+  // A device turned to the left has its home indicator on the right: the interface is "landscape right".
+  NSDictionary *orientations = @{ @"portrait-upside-down": @(UIInterfaceOrientationPortraitUpsideDown),
+                                  @"landscape-left": @(UIInterfaceOrientationLandscapeRight),
+                                  @"landscape-right": @(UIInterfaceOrientationLandscapeLeft) };
+  return [orientations[SRSetting(@"orientation") ?: @""] integerValue] ?: UIInterfaceOrientationPortrait;
+}
+
+static UIInterfaceOrientationMask SRInfoPlistOrientations(void) {
+  NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+  BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+  NSArray *names = info[pad ? @"UISupportedInterfaceOrientations~ipad" : @"UISupportedInterfaceOrientations~iphone"]
+      ?: info[@"UISupportedInterfaceOrientations"];
+  NSDictionary *orientations = @{ @"UIInterfaceOrientationPortrait": @(UIInterfaceOrientationPortrait),
+                                  @"UIInterfaceOrientationPortraitUpsideDown": @(UIInterfaceOrientationPortraitUpsideDown),
+                                  @"UIInterfaceOrientationLandscapeLeft": @(UIInterfaceOrientationLandscapeLeft),
+                                  @"UIInterfaceOrientationLandscapeRight": @(UIInterfaceOrientationLandscapeRight) };
+  UIInterfaceOrientationMask mask = 0;
+  for (NSString *name in names) {
+    mask |= orientations[name] ? 1 << [orientations[name] integerValue] : 0;
+  }
+  return mask;
+}
+
+static UIInterfaceOrientation SRResolve(UIInterfaceOrientationMask mask, UIInterfaceOrientation preferred) {
+  return [[[NSClassFromString(@"BSCanonicalOrientationMapResolver") alloc] initWithTargetOrientation:SRDeviceOrientation() currentOrientation:gOrientation]
+      interfaceOrientationForSupportedOrientations:mask preferredOrientation:preferred];
+}
+
+// The device's orientation if the app supports it, else what SpringBoard's own resolver picks. Until the app's view
+// controllers have said what they support, its Info.plist counts.
+static UIInterfaceOrientation SRResolveOrientation(void) {
+  id client = SRClientSettings();
+  BOOL known = [client respondsToSelector:@selector(supportedInterfaceOrientations)] && [client supportedInterfaceOrientations];
+  UIInterfaceOrientationMask mask = known ? [client supportedInterfaceOrientations] : SRInfoPlistOrientations();
+  if (!NSClassFromString(@"BSCanonicalOrientationMapResolver") || !mask || SRIsWatch()) {
+    return SRDeviceOrientation();
+  }
+  return SRResolve(mask, known ? [client interfaceOrientation] : UIInterfaceOrientationUnknown);
+}
+
+// -[UIWindowScene requestGeometryUpdateWithPreferences:errorHandler:], which has checked that the app supports them.
+static void SRAnswerOrientationRequests(id transitionContext) {
+  Class request = NSClassFromString(@"_UIOrientationRequestAction");
+  for (id action in [transitionContext actions]) {
+    if (![action isKindOfClass:request]) {
+      continue;
+    }
+    UIInterfaceOrientation orientation = SRResolve([action requestedInterfaceOrientationMask], UIInterfaceOrientationUnknown);
+    gRequested = orientation;
+    SRScenesUpdate(gW, gH, YES);
+    if ([action canSendResponse]) {
+      [action sendResponse:[NSClassFromString(@"BSActionResponse") response]];
+    }
+  }
+}
+
+static void SRReportClientSettings(id clientSettings) {
+  UIInterfaceOrientation orientation = gOrientation;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    SRRenderSetOrientation(orientation);
+    if (clientSettings && gClientSettingsHandler) {
+      gClientSettingsHandler(clientSettings, orientation);
+    }
+  });
+}
+
 static void SRReportLayers(void) {
-  id scene = [gScenesClient sceneWithIdentity:gIdentity];
-  id cs = [scene clientSettings];
+  id cs = SRClientSettings();
+  if (SRResolveOrientation() != gOrientation) {
+    SRScenesUpdate(gW, gH, YES);
+  }
+  SRReportClientSettings(cs);
   id layers = [cs respondsToSelector:@selector(layers)] ? ((id (*)(id, SEL))objc_msgSend)(cs, @selector(layers)) : nil; // NSOrderedSet<FBSSceneLayer *>
   uint32_t ids[16];
   double lv[16];
@@ -158,9 +243,11 @@ static void SRReportLayers(void) {
 }
 - (void)sceneID:(id)sid didUpdateClientSettingsWithDiff:(id)diff transitionContext:(id)tc completion:(void (^)(id))c {
   if (getenv("SCENES_VERBOSE")) {
-    LOG("host <- sceneID:%s didUpdateClientSettingsWithDiff: %s", [[sid description] UTF8String], [[diff description] UTF8String]);
+    LOG("host <- sceneID:%s didUpdateClientSettingsWithDiff: %s context: %s", [[sid description] UTF8String],
+        [[diff description] UTF8String], [[tc description] UTF8String]);
   }
   SRReportLayers();
+  SRAnswerOrientationRequests(tc);
   if (c) {
     c(nil);
   }
@@ -246,41 +333,8 @@ static void SRReportLayers(void) {
 @end
 
 // ---------------------------------------------------------------- scene settings
-// The safe area in each orientation, as SpringBoard would give it: UIKit's default display edge info for this device
-// (from MobileGestalt, i.e. the device type's capabilities.plist: status bar under the sensor housing, home indicator).
-// Without it (a home-button iPhone or an iPad, or a device this UIKit has no data for), from the kind of device.
-static UIEdgeInsets gInsetsPortrait, gInsetsUpsideDown, gInsetsLandscape;
-static void SRLoadSafeArea(void) {
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    Class E = NSClassFromString(@"UISApplicationSupportDisplayEdgeInfo");
-    id info = [E respondsToSelector:@selector(defaultDisplayEdgeInfo)] ? [E defaultDisplayEdgeInfo] : nil;
-    id p = [info respondsToSelector:@selector(safeAreaInsetsPortrait)] ? [info safeAreaInsetsPortrait] : nil;
-    id home = [info respondsToSelector:@selector(homeAffordanceOverlayAllowance)] ? [info homeAffordanceOverlayAllowance] : nil;
-    BOOL homeButton = [UIDevice respondsToSelector:@selector(_hasHomeButton)] && [UIDevice _hasHomeButton];
-    BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
-    if ([p respondsToSelector:@selector(topInset)]) {
-      gInsetsPortrait = UIEdgeInsetsMake([p topInset], [p leftInset], [p bottomInset], [p rightInset]);
-      CGFloat bottom = [home isKindOfClass:NSNumber.class] ? [home doubleValue] : 21;
-      gInsetsLandscape = UIEdgeInsetsMake(0, gInsetsPortrait.top, bottom, gInsetsPortrait.top);
-    } else if (pad) {
-      gInsetsPortrait = gInsetsLandscape = UIEdgeInsetsMake(24, 0, homeButton ? 0 : 20, 0);
-    } else if (homeButton) {
-      gInsetsPortrait = UIEdgeInsetsMake(20, 0, 0, 0);   // in landscape an iPhone hides the status bar: none
-    } else {
-      gInsetsPortrait = UIEdgeInsetsMake(62, 0, 34, 0);
-      gInsetsLandscape = UIEdgeInsetsMake(0, 62, 21, 62);
-    }
-    gInsetsUpsideDown = pad ? gInsetsPortrait : UIEdgeInsetsMake(gInsetsPortrait.bottom, 0, gInsetsPortrait.top, 0);
-    if (getenv("SCENES_VERBOSE")) {
-      LOG("safe area: portrait %s, landscape %s (%s)", NSStringFromUIEdgeInsets(gInsetsPortrait).UTF8String,
-          NSStringFromUIEdgeInsets(gInsetsLandscape).UTF8String, p ? "display edge info" : pad ? "iPad" : homeButton ? "home button" : "default");
-    }
-  });
-}
-
 // watchOS: Carousel's own metrics for the display (safe area, system minimum margin, artwork subtype), which it sets on
-// every app scene; nil off watchOS
+// every app scene; NULL off watchOS
 typedef void (*SRConfigureWatchSceneSettings)(id settings);
 static SRConfigureWatchSceneSettings SRWatchSceneMetrics(void) {
   static SRConfigureWatchSceneSettings f;
@@ -296,7 +350,8 @@ static SRConfigureWatchSceneSettings SRWatchSceneMetrics(void) {
   return f;
 }
 
-static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, BOOL foreground, UIInterfaceOrientation orient) {
+static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, BOOL foreground) {
+  UIInterfaceOrientation orient = gOrientation = SRResolveOrientation();
   [s setFrame:CGRectMake(0, 0, w, h)];
   [s setLevel:1];
   [s setInterfaceOrientation:orient];
@@ -308,17 +363,17 @@ static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, 
     [s setPersistenceIdentifier:gSceneID];
   } else if ([(id)s respondsToSelector:@selector(setDeactivationReasons:)]) {
     [s setDeactivationReasons:0];
-    [s setDeviceOrientation:orient];
-    [s setUserInterfaceStyle:UIUserInterfaceStyleLight];
+    [s setDeviceOrientation:SRDeviceOrientation()];
+    Class resolver = NSClassFromString(@"BSCanonicalOrientationMapResolver");
+    if (resolver && [(id)s respondsToSelector:@selector(setInterfaceOrientationMapResolver:)]) {
+      [s setInterfaceOrientationMode:SR_ORIENTATION_MODE_DYNAMIC];
+      [s setInterfaceOrientationMapResolver:[[resolver alloc] initWithTargetOrientation:SRDeviceOrientation() currentOrientation:orient]];
+    }
+    [s setUserInterfaceStyle:[SRSetting(@"appearance") isEqualToString:@"dark"] ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight];
+    [s setAccessibilityContrast:[SRSetting(@"increase-contrast") isEqualToString:@"on"] ? UIAccessibilityContrastHigh : UIAccessibilityContrastNormal];
     [s setCanShowAlerts:YES];
-    SRLoadSafeArea();
-    [s setStatusBarHeight:gInsetsPortrait.top];
-    [s setDefaultStatusBarHeight:gInsetsPortrait.top forOrientation:UIInterfaceOrientationPortrait];
-    [s setSafeAreaInsetsPortrait:gInsetsPortrait];
-    [s setSafeAreaInsetsPortraitUpsideDown:gInsetsUpsideDown];
-    [s setSafeAreaInsetsLandscapeLeft:gInsetsLandscape];
-    [s setSafeAreaInsetsLandscapeRight:gInsetsLandscape];
     [s setPersistenceIdentifier:gSceneID];
+    SRShellApplySettings(s, CGSizeMake(w, h), orient);
   }
 }
 
@@ -334,6 +389,19 @@ static id SRNewTransitionContext(void) {
   return [c ?: NSClassFromString(@"UIApplicationSceneTransitionContext") new];
 }
 
+void SRScenesSettingsChanged(void) {
+  if (gCurrentSettings) {
+    static NSString *orientation;
+    if (orientation != SRSetting(@"orientation")) {
+      orientation = SRSetting(@"orientation");
+      SRWorkspaceAsync(^{
+        gRequested = UIInterfaceOrientationUnknown;
+      });
+    }
+    SRScenesUpdate(gW, gH, YES);
+  }
+}
+
 static void SRCreateScene(void) {
   Class ParamsC = NSClassFromString(@"FBSMutableSceneParameters");
   Class IdentityC = NSClassFromString(@"FBSSceneIdentity");
@@ -346,7 +414,7 @@ static void SRCreateScene(void) {
     [params setDisplay:dc];
   }
   [params updateSettingsWithBlock:^(id s) {
-    SRApplySettings(s, gW, gH, YES, UIInterfaceOrientationPortrait);
+    SRApplySettings(s, gW, gH, YES);
   }];
   gCurrentSettings = [[params settings] copy];
   id identity = gIdentity = [IdentityC identityForIdentifier:gSceneID workspaceIdentifier:@"com.apple.frontboard.systemappservices"];
@@ -357,16 +425,18 @@ static void SRCreateScene(void) {
   }];
 }
 
-// Public helper for the integrator: change the scene's size / foreground / orientation (call on any thread).
+// Public helper for the integrator: change the scene's size / foreground and apply the settings (call on any thread).
 __attribute__((visibility("default")))
-void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground, long orient) {
+void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground) {
   SRWorkspaceAsync(^{
+    gW = w;
+    gH = h;
     id m = [gCurrentSettings mutableCopy];
-    SRApplySettings(m, w, h, foreground, orient);
+    SRApplySettings(m, w, h, foreground);
     id newSettings = [m copy];
     id diff = [NSClassFromString(@"FBSSceneSettingsDiff") diffFromSettings:gCurrentSettings toSettings:newSettings];
     gCurrentSettings = newSettings;
-    LOG("updateScene %gx%g fg=%d orient=%ld", w, h, foreground, (long)orient);
+    LOG("updateScene %gx%g fg=%d orient=%ld", w, h, foreground, (long)gOrientation);
     [gScenesClient sceneID:gIdentity updateWithSettingsDiff:diff
          transitionContext:SRNewTransitionContext()
                 completion:^(id err) {
@@ -374,6 +444,7 @@ void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground, long orient) {
         LOG("updateScene err=%s", [[err description] UTF8String]);
       }
     }];
+    SRReportClientSettings(SRClientSettings());
   });
 }
 
@@ -592,6 +663,7 @@ static BOOL sr_conformsToType(id self, SEL _cmd, id type) {
 }
 
 void SRScenesStart(void) {
+  SRShellStart();
   {
     Method m = class_getClassMethod(NSClassFromString(@"BSServiceConnectionEndpoint"), NSSelectorFromString(@"endpointForMachName:service:instance:"));
     gOrigEndpointForMachName = method_setImplementation(m, (IMP)sr_endpointForMachName);

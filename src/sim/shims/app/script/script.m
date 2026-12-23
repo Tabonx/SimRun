@@ -53,6 +53,8 @@ JSValue *SRThrow(NSString *msg) {
 
 // ---------------------------------------------------------------- the channel to SimRun (protocol.h, SR_MSG_SCRIPT_*)
 static mach_port_t gScriptPort;
+static mach_port_t gReply;   // the last script's, while it runs; main thread
+static NSMutableDictionary<NSNumber *, SRScript *> *gScripts;   // the running ones, by the port their output goes to
 
 static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
   NSData *d = [text dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
@@ -75,11 +77,28 @@ static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
   }
 }
 
-static void SRReceive(void) {
-  static NSMutableDictionary<NSNumber *, SRScript *> *scripts;   // the running ones, by the port their output goes to
-  if (!scripts) {
-    scripts = [NSMutableDictionary dictionary];
+// Runs a script whose output goes to `reply`, a send right that this uses up.
+static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
+  SRScript *script = [[SRScript alloc] initWithSource:source flags:flags emit:^(uint32_t kind, NSString *text) {
+    SRSendOutput(reply, kind, text);
+    if (kind == SR_SCRIPT_RESULT || kind == SR_SCRIPT_EXCEPTION) {
+      gReply = gReply == reply ? MACH_PORT_NULL : gReply;
+      @synchronized (gScripts) {
+        [gScripts removeObjectForKey:@(reply)];
+        mach_port_deallocate(mach_task_self(), reply);
+      }
+    }
+  }];
+  @synchronized (gScripts) {
+    gScripts[@(reply)] = script;
   }
+  dispatch_async(dispatch_get_main_queue(), ^{
+    gReply = reply;
+    [script start];
+  });
+}
+
+static void SRReceive(void) {
   union {
     sr_script_msg_t m;
     mach_dead_name_notification_t dead;
@@ -125,27 +144,32 @@ static void SRReceive(void) {
       vm_deallocate(mach_task_self(), (vm_address_t)u.m.data.address, u.m.data.size);
     }
     mach_port_t reply = h->msgh_remote_port;   // our send right for this script's output; its name says which script
-    @synchronized (scripts) {
-      if (h->msgh_id == SR_MSG_SCRIPT_CANCEL) {
-        [scripts[@(reply)] cancel:src.length ? src : nil];
-        mach_port_deallocate(mach_task_self(), reply);
-        continue;
+    if (h->msgh_id == SR_MSG_SCRIPT_CANCEL) {
+      @synchronized (gScripts) {
+        [gScripts[@(reply)] cancel:src.length ? src : nil];
       }
-      SRScript *script = [[SRScript alloc] initWithSource:src flags:u.m.flags emit:^(uint32_t kind, NSString *text) {
-        SRSendOutput(reply, kind, text);
-        if (kind == SR_SCRIPT_RESULT || kind == SR_SCRIPT_EXCEPTION) {
-          @synchronized (scripts) {
-            [scripts removeObjectForKey:@(reply)];
-            mach_port_deallocate(mach_task_self(), reply);
-          }
-        }
-      }];
-      scripts[@(reply)] = script;
-      dispatch_async(dispatch_get_main_queue(), ^{
-        [script start];
-      });
+      mach_port_deallocate(mach_task_self(), reply);
+      continue;
     }
+    SRAnswer(src, u.m.flags, reply);
   }
+}
+
+// An app started again (settings/language.h) keeps its registered ports: SimRun's, and the reply port of the script that
+// did it, which gets its answer once the new screen has settled.
+void SRScriptWillRestart(void) {
+  mach_port_t ports[] = { SRSessionPort(), gReply };
+  mach_ports_register(mach_task_self(), ports, 2);
+}
+static void SRAnswerRestart(void) {
+  mach_port_array_t ports = NULL;
+  mach_msg_type_number_t count = 0;
+  if (mach_ports_lookup(mach_task_self(), &ports, &count) != KERN_SUCCESS || count <= SR_PORT_SLOT_REPLY || !MACH_PORT_VALID(ports[SR_PORT_SLOT_REPLY])) {
+    return;
+  }
+  mach_port_t reply = ports[SR_PORT_SLOT_REPLY];
+  mach_ports_register(mach_task_self(), &ports[SR_PORT_SLOT_HOST], 1);
+  SRAnswer(@"await app.waitForIdle();", 0, reply);
 }
 
 // Says hello to SimRun with our script port, as the hid module does with its input port. Only the app does: the helper
@@ -157,6 +181,7 @@ void SRScriptStart(void) {
     VLOG("no host port: scripts can't be run");
     return;
   }
+  gScripts = [NSMutableDictionary dictionary];
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &gScriptPort);
   dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, gScriptPort, 0, dispatch_queue_create("dev.simrun.script", DISPATCH_QUEUE_SERIAL));
   dispatch_source_set_event_handler(src, ^{
@@ -178,4 +203,5 @@ void SRScriptStart(void) {
   if (getenv("SCRIPT_PRELOAD")) {
     SRAXPreloadAfterFirstFrame();
   }
+  SRAnswerRestart();
 }

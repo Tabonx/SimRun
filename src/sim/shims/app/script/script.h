@@ -73,6 +73,7 @@ void SRCancelTouches(void);
 void SRInstallUIBindings(JSValue *native);     // ui.m: touches, keys, text, frame count, screen, view dump
 void SRInstallAXBindings(JSValue *native);     // ax.m: accessibility elements, refs, scrolling into view
 void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objective-C messages, runtime lookups
+void SRInstallSettingsBindings(JSValue *native);   // settings.m: app.set()
 
 // axload.m: UIKit's accessibility support. SRAXPreloadAfterFirstFrame loads its libraries (and
 // JavaScriptCore) in the background; SRAXStart turns it on (NO: it can't in this runtime, or SCRIPT_AX_FULL is set).

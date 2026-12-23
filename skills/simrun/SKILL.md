@@ -109,7 +109,7 @@ What differs from Playwright:
   To check a switch, tap it and `expect(sw).toHaveValue("on")`.
 - Text fields are `textbox` or `searchbox` and usually have no name. An empty one has its placeholder as value:
   `getByRole("textbox").filter({ hasText: "Email" })`. Else use an identifier or `.nth(i)`.
-- `fill()` replaces the text, `type()` types at the cursor. There is no on-screen keyboard.
+- `fill()` replaces the text, `type()` types at the cursor. The on-screen keyboard stays away, as with a hardware one.
 - A stepper is two buttons ("Count: 3, Increment") that carry the value. Values are strings.
 
 ## When the snapshot isn't enough
@@ -130,10 +130,26 @@ What differs from Playwright:
 - **Microphone and camera:** launch with `--mic speech.m4a` or `--camera qr.png`. With files, macOS asks the user for no
   permission. The audio plays from its start each time the app starts recording.
 
+## Appearance, text size, orientation, language
+
+`simrun set` switches in a running app what the Simulator's menus and `simctl ui` / `simctl status_bar` do:
+
+```bash
+simrun set MyApp appearance=dark text-size=accessibility3
+simrun set MyApp orientation=landscape-left
+simrun set MyApp locale=ar_EG                    # starts the app again in the same process: its state is gone
+simrun set MyApp time=9:41 battery-level=100     # a status bar that is the same in every screenshot
+simrun set MyApp keyboard=software               # the on-screen keyboard; tap its keys with getByRole("key", …)
+simrun set MyApp appearance=default              # back; without pairs it prints what is set
+```
+
+- A wrong key prints them all: contrast, motion, bold text, `layout-direction=rtl` and more.
+- `run --set <key>=<value>` starts the app with one. The next launch has the defaults again.
+- The app turns only if it supports the orientation. After turning, points are those of the turned screen.
+
 ## Limits
 
 - The app must use scenes: a SwiftUI `App`, or a UIKit app with a `UIScene` configuration.
-- Portrait only.
 - A watchOS app built for `generic/platform=watchOS Simulator` runs too. `app.crown(delta)` turns its Digital Crown. Its
   text fields can't be typed into. `run --with-watch-app` runs an iPhone app together with its Watch app.
 

@@ -417,7 +417,7 @@ static BOOL ProcessGone(pid_t pid) {
   }
   [NSTimer scheduledTimerWithTimeInterval:MIN(limit / 4, 60) repeats:YES block:^(NSTimer *t) {
     for (SRRequest *r in [self runningInstances]) {
-      if (r.session.inUse) {
+      if (r.session.inUse || !r.session.usable) {
         r.lastUsed = [NSDate date];
       }
       double unused = -r.lastUsed.timeIntervalSinceNow;

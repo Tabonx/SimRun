@@ -18,7 +18,9 @@ for lib in lib lib/watchos; do
     done
     "${SIGN[@]}" --entitlements "$ROOT/resources/release-simns.entitlements" "$APP/Contents/Resources/$lib/simns"
 done
-"${SIGN[@]}" "$APP/Contents/Resources/lib/camera.dylib" # iOS only: no lib/watchos copy
+for file in camera.dylib simshell; do # iOS only: no lib/watchos copy
+    "${SIGN[@]}" "$APP/Contents/Resources/lib/$file"
+done
 "${SIGN[@]}" "$APP/Contents/Helpers/simrun"
 if [[ -d $APP/Contents/Frameworks/WebRTC.framework ]]; then # not in a build with REMOTE=0
     "${SIGN[@]}" "$APP/Contents/Frameworks/WebRTC.framework"

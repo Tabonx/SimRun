@@ -17,6 +17,8 @@ Write-ups of each part:
   how they come back when they die)
 - [render.md](render.md) — in-process render server, the SimFramebuffer API, sim2host GPU/IOSurface services
 - [scenes.md](scenes.md) — how UIKit obtains a UIWindowScene and the in-process FrontBoard host
+- [fidelity.md](fidelity.md) — looking like the Simulator: settings switched while an app runs, the status bar, orientation,
+  the device's metrics from SpringBoard, comparing screenshots
 - [hid.md](hid.md) — input injection, keyboard focus/deferring, event fields
 - [textinput.md](textinput.md) — the app's input method: text into the focused text input through UITextInput, as
   the keyboard puts it there; in order with keys; the window's Mac input methods (marked text, candidate window)

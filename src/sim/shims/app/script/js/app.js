@@ -39,6 +39,13 @@ const app = Object.freeze(internal.trackAll({
     await waitForIdle();
   },
 
+  // what the Simulator's menus switch, e.g. set({ appearance: 'dark', 'text-size': 'accessibility3' }); 'default' undoes one
+  set: async changes => {
+    native.settings.set(changes);
+    await waitForIdle();
+  },
+  settings: () => native.settings.get(),
+
   // waitForIdle({ quiet, timeout }): until no frame has been drawn for `quiet` ms (true), or `timeout` ms (false)
   waitForIdle: options => waitForIdle(options),
   // the screen in points: { width, height, scale }
