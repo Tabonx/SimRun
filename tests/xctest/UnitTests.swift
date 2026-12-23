@@ -1,0 +1,91 @@
+import Testing
+import UIKit
+import XCTest
+
+final class LegacyTests: XCTestCase {
+    func testPasses() {}
+
+    func testFails() {
+        XCTAssertEqual(1 + 1, 3, "sum")
+    }
+
+    func testThrows() throws {
+        throw CocoaError(.fileNoSuchFile)
+    }
+
+    func testSkips() throws {
+        throw XCTSkip("not today")
+    }
+
+    func testExpectedFailure() {
+        XCTExpectFailure("known") {
+            XCTFail("known failure")
+        }
+    }
+
+    func testAwaits() async throws {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+
+    @MainActor
+    func testWindowOfTheHost() throws {
+        try XCTSkipIf(Bundle.main.bundleIdentifier != "dev.cyan.sui", "no host")
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        XCTAssertFalse(windows.isEmpty)
+    }
+}
+
+final class DeadlyTests: XCTestCase {
+    func test1Crashes() {
+        print("about to crash")
+        fatalError("crash on purpose")
+    }
+
+    func test2Hangs() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["HANG"] == nil, "HANG is not set")
+        while true {
+            sleep(1)
+        }
+    }
+
+    func test3RunsAfterACrash() {}
+}
+
+final class StoppedTests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func test1StopsAtItsFirstFailure() {
+        XCTFail("first")
+        XCTFail("second")
+    }
+
+    func test2RunsAfterwards() {}
+}
+
+@Suite struct ModernTests {
+    @Test func passes() {
+        #expect(1 + 1 == 2)
+    }
+
+    @Test func fails() {
+        #expect(1 + 1 == 3)
+    }
+
+    @Test(.disabled("not today")) func skips() {}
+
+    @Test("Takes a number", arguments: [1, 2, 3]) func takes(number: Int) {
+        #expect(number != 2)
+    }
+
+    @Test func knownIssue() {
+        withKnownIssue {
+            Issue.record("known")
+        }
+    }
+}
+
+@Test func outsideOfASuite() async {
+    await Task.yield()
+}

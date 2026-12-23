@@ -1,4 +1,4 @@
-# tests/tests.mk — test apps (build/apps) and test programs (build/tests).
+# tests/tests.mk — test apps (build/apps), test bundles (build/xctest) and test programs (build/tests).
 
 # ---------------------------------------------------------------- test apps
 # A test app <Name>: build/apps/<Name>.app with the executable <Name>, built from <Name>_SRC by <Name>_CC with
@@ -102,6 +102,37 @@ $(APPS)/Showcase.app: $(SHOWCASE_OBJ)/phone/Showcase $(SHOWCASE_OBJ)/phone/icon/
 	@$(SIGN) $@ 2>/dev/null
 
 TEST_APPS := $(patsubst %,$(APPS)/%.app,$(TEST_APP_NAMES) Showcase)
+
+# ---------------------------------------------------------------- tests for `simrun test` (tests/scripts/xctest.sh)
+# UnitTests.xctest on its own and in SUI's PlugIns, and SUIUITests in a copy of Xcode's runner, as Xcode embeds them.
+XCTESTS        := $(BUILD)/xctest
+XCTEST_PLATFORM = $(shell xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer
+XCTEST_MACROS   = $(shell dirname $$(xcrun -f swiftc))/../lib/swift/host/plugins/testing
+XCTEST_SWIFT    = $(call IOS_SWIFT,17.0) -emit-library -Xlinker -bundle -Onone -F $(XCTEST_PLATFORM)/Library/Frameworks \
+  -I $(XCTEST_PLATFORM)/usr/lib -L $(XCTEST_PLATFORM)/usr/lib -plugin-path $(XCTEST_MACROS)
+define test_bundle
+	@mkdir -p $@
+	$(XCTEST_SWIFT) -module-name $(basename $(@F)) $< -o $@/$(basename $(@F))
+	@cp tests/xctest/$(basename $(@F)).plist $@/Info.plist
+	@$(SIGN) $@ 2>/dev/null
+	@touch $@
+endef
+$(XCTESTS)/UnitTests.xctest: tests/xctest/UnitTests.swift tests/xctest/UnitTests.plist
+	$(test_bundle)
+$(XCTESTS)/SUIUITests.xctest: tests/xctest/SUIUITests.swift tests/xctest/SUIUITests.plist
+	$(test_bundle)
+$(XCTESTS)/SUI.app: $(APPS)/SUI.app $(XCTESTS)/UnitTests.xctest
+	@ditto $< $@
+	@ditto $(XCTESTS)/UnitTests.xctest $@/PlugIns/UnitTests.xctest
+	@$(SIGN) $@ 2>/dev/null
+	@touch $@
+$(XCTESTS)/SUIUITests-Runner.app: $(XCTESTS)/SUIUITests.xctest tests/xctest/Runner.plist
+	@ditto $< $@/PlugIns/SUIUITests.xctest
+	@cp $(XCTEST_PLATFORM)/Library/Xcode/Agents/XCTRunner.app/XCTRunner $@/SUIUITests-Runner
+	@cp tests/xctest/Runner.plist $@/Info.plist
+	@$(SIGN) $@ 2>/dev/null
+	@touch $@
+XCTEST_FIXTURES := $(XCTESTS)/SUI.app $(XCTESTS)/SUIUITests-Runner.app
 
 # ---------------------------------------------------------------- test programs
 # A test program <name>: build/tests/<name> from <name>_SRC, linked with <name>_FLAGS; signed.
