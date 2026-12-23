@@ -93,10 +93,12 @@ Each item below was found by tracing why typed keys arrived as `pressesBegan` bu
 
 | # | Missing piece | Symptom | Fix in the hid module |
 |---|---|---|---|
-| 1 | `GSEventIsHardwareKeyboardAttached()` reads notifyd state that backboardd sets | software-keyboard mode. On first focus, the keyboard dock runs the dictation livelock (#4) | `__interpose` → YES. `HID_SOFTWARE_KEYBOARD=1` reports detached: typing still works, but no on-screen keyboard is drawn, see §6 |
+| 1 | `GSEventIsHardwareKeyboardAttached()` reads notifyd state that backboardd sets | software-keyboard mode. On first focus, the keyboard dock runs the dictation livelock (#4) | `__interpose` → YES. `HID_SOFTWARE_KEYBOARD=1` reports detached: the on-screen keyboard shows, see §6 |
 | 2 | **Keyboard focus.** `_UIKeyboardFocusAssistant` attaches the keyboard (`UIKeyboardImpl` delegate = first responder) only if a `BKSHIDEventDeliveryPolicyObserver` reports that the scene's `FBSScene.ui_eventDeferringToken` is the final target of the keyboardFocus deferring chain. backboardd pushes the chains over the hid-services BSService by calling the client method `-[BKSHIDEventObserver didUpdateDeferringChains:withReply:]` | `keyInputDelegate == nil`. Keys reach `_UIKeyboardStateManager handleKeyEvent:executionContext:` and are dropped | On scene activation or key-window change we call that method in-process on `+[BKSHIDEventObserver sharedInstance]`. There is one `BKSHIDEventDeliveryChain` per environment (keyboardFocus, system), with identity `BKSEventDeferringChainIdentity(builtinDisplay, env)` and path `[BKSHIDEventDeferringTarget(getpid(), sceneToken)]`, `containsEndOfChain` YES and `finalStringTargetIndex` 0. Disable with `HID_NO_FOCUS=1`, which stops typing |
 | 3 | `_UIRemoteKeyboards` (SpringBoard's keyboard arbiter `com.apple.UIKit.KeyboardManagement.hosted`) connection fails → `-queue_failedConnection:` posts a "keyboard down" change | the focused text field resigns first responder about 100 ms after focus | Swizzle `-queue_failedConnection:` to a no-op. Setting `+[_UIRemoteKeyboards enabled]` = NO was tried and makes UIKit host the keyboard in a local FrontBoard scene, which asserts in `FBWorkspaceEventDispatcher` (invalid pid). `HID_KEEP_REMOTE_KEYBOARDS=1` turns the fix off |
 | 4 | AssistantServices dictation without assistantd: every `dictationIsAvailableForLanguage:` query triggers `_tellSpeechDelegateAvailabilityChanged`, and `UISystemKeyboardDockController` queries again | **main-thread livelock** on first text focus (thousands of "AFPreferences _languageCodeWithFallback" lines per second) | `-[UIDictationConnection dictationIsAvailableForLanguage:]`, `+[UIDictationController dictationIsFunctional]` and `-[UIDictationConnection dictationConnnectionDidChangeAvailability:]` → NO / no-op. `HID_KEEP_DICTATION=1` turns this off |
+| 5 | A hardware keyboard that is attached before the app starts doesn't put the software keyboard away. UIKit does that when one is connected while the app runs or one of its keys is pressed, by setting the preference `AutomaticMinimizationEnabled` | the keyboard comes up on focus: an inset of 335 pt (iPhone 17 Pro, iOS 26.5), and taps there type letters. A new Simulator with its hardware keyboard connected does the same until the first key | `-[UIKeyboardImpl automaticMinimizationEnabled]` → YES, NO with `HID_SOFTWARE_KEYBOARD=1` |
+| 6 | Since iOS 27 the keyboard window is in a scene that SpringBoard makes for the app (`_UIKeyboardInputScene`) | no keyboard window, so an app's `inputView` never shows | feature flag `UIKit/keyboard_frontboard_scenes` → off: UIKit makes the window in the app, as iOS 26.5 does. Then `-[UIPredictionViewController _lazilyCreateHostedView]` → no-op, it asserts without FrontBoard |
 
 Notes:
 - The **first** text focus loads `UIKBAutofillController` → `AFUITargetDetectionController` (a soft-linked dlopen of
@@ -104,6 +106,17 @@ Notes:
   demo waits 3 s. Later focuses are instant.
 - "failed to fetch device property for senderID" (`getKeyboardDevicePropertiesForSenderID`, a BKSHIDKeyboard call to
   backboardd) is logged per key and is harmless. UIKit falls back to the default US layout.
+
+### The app's own input views
+
+An `inputView` or `inputAccessoryView` is in UIKit's `UIRemoteKeyboardWindow`. That window is in a scene of its own, so it
+isn't in `UIWindowScene.windows`. `SRHIDWindows` adds it for touches, snapshots and `inspect`. The app scene reports it as
+a layer with context 0, and render puts the window's context there.
+
+`tests/checks/keyboard.js` checks the insets, with KeyboardTest. They match the Simulator with its hardware keyboard
+connected, on iOS 26.5 and 27.2: 34 pt for a plain field (the safe area), 50 for an accessory view of 50, 240 for an input
+view of 240, 290 for both. On iOS 27.2 the frame in `UIKeyboardDidChangeFrameNotification` leaves the accessory view out:
+240 for both, the Simulator says 290. The layout guide is right.
 
 ### Key mapping
 - `SRHIDKeyMac(keyCode, down, NSEventModifierFlags)` maps kVK_* to HID usages with a full ANSI/ISO/JIS table: letters,
@@ -233,10 +246,12 @@ finger on the glass, not just those that opt into scroll events.
 - It is a module of app.dylib (`src/sim/shims/app/app.h`), started after render and scenes. It calls the scenes module's
   `SRScenesUpdate` directly, and the drag module calls `SRHIDDetachTouches`/`SRHIDDragEvent`; it includes
   `include/protocol.h`. The API stays exported (test apps look up `SRHIDTouch` with `dlsym`).
-- **Interposers:** only one, `GSEventIsHardwareKeyboardAttached`; no other module interposes it. It answers only where
-  the module runs (`SRModuleOn`). Everything else is ObjC swizzling with `method_setImplementation`:
+- **Interposers:** `GSEventIsHardwareKeyboardAttached` and `_os_feature_enabled_impl` (for one flag, §3); no other module
+  interposes them. They answer only where the module runs (`SRModuleOn`). Everything else is ObjC swizzling with
+  `method_setImplementation`:
   - `UIDictationConnection` ×2, `UIDictationController` ×1
   - `_UIRemoteKeyboards -queue_failedConnection:`
+  - `UIKeyboardImpl -automaticMinimizationEnabled`, `UIPredictionViewController -_lazilyCreateHostedView`
 
   None of these overlap with the scenes module, which swizzles BSServiceConnectionEndpoint, RBSConnection and UTType.
 - **The scenes module's** hid-services "sink" endpoint must stay: BKSHIDEventDeliveryManager and BKSHIDEventObserver
@@ -263,9 +278,8 @@ finger on the glass, not just those that opt into scroll events.
   - Caps lock is not mirrored.
   - Key repeat: we send one down/up per host event. Host autorepeat arrives as repeated keyDowns without keyUp, which
     UIKit accepts as repeats.
-- **Software keyboard:** with `HID_SOFTWARE_KEYBOARD=1` typing works (`software_keyboard_mode.png`), but no on-screen
-  keyboard is drawn. The keyboard window or scene is never hosted, because remote keyboard hosting needs SpringBoard.
-  Touch typing on an on-screen keyboard would need that UI.
+- **Software keyboard:** with `HID_SOFTWARE_KEYBOARD=1` the keyboard is drawn and tapping its keys types, on iOS 26.5 and 27.2.
+  Only that was tried. The bar of suggestions stays empty.
 - **Event deferring:** UIKit's own deferring rules (sent to BKSHIDEventDeliveryManager) are swallowed by the sink. With
   one app scene, the chains we push are what backboardd would compute. Multiple scenes, remote view controllers, or
   focus moving between windows would need a real rule evaluator (an in-process BKHIDEventDeliveryManager BSService

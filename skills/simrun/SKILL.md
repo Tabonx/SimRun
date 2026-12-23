@@ -84,7 +84,8 @@ What differs from Playwright:
 - `tap()` instead of `click()`. To check a switch, tap it and `expect(sw).toHaveValue("on")`.
 - Text fields are `textbox` or `searchbox` and usually have no name. An empty one has its placeholder as value:
   `getByRole("textbox").filter({ hasText: "Email" })`. Else use an identifier or `.nth(i)`.
-- `fill()` replaces the text, `type()` types at the cursor. There is no on-screen keyboard.
+- `fill()` replaces the text, `type()` types at the cursor. There is no on-screen keyboard, but an
+  app's own input view or accessory view is in the snapshot and takes taps.
 - A stepper is two buttons ("Count: 3, Increment") that carry the value. Values are strings.
 
 ## When the snapshot isn't enough

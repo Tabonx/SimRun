@@ -87,7 +87,8 @@ select all) go to the app while one of its windows is key.
 ## Known gaps
 
 - No RunningBoard: backgrounded apps keep running.
-- No on-screen keyboard (needs SpringBoard hosting). Text fields type through the Mac's input methods
+- No on-screen keyboard, as on an iPhone with a hardware keyboard ([hid.md](hid.md)). An app's own input views show.
+  `HID_SOFTWARE_KEYBOARD=1` brings the keyboard up. Text fields type through the Mac's input methods
   ([textinput.md](textinput.md)), but keys sent as keys (shortcuts, and keys while no text field has focus) are
   US-positional ([hid.md](hid.md)).
 - First text-field focus stalls ~2–3 s.

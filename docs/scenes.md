@@ -106,6 +106,7 @@ The scenes module (it was `shim.m`), interposing `FBSWorkspaceInitialize`:
 5. Client settings from the app reach `SRFakeHost sceneID:didUpdateClientSettingsWithDiff:`. Its `layers` set holds
    `_FBSCapturedSceneLayer {type: context, contextID, renderID, level}`, i.e. **the CAContext id(s) a host must display**
    (CALayerHost.contextId). They are exported through `SRScenesSetLayersCallback` / `SRScenesGetMainContextID`.
+   A layer with context 0 stands for the keyboard window ([hid.md](hid.md#the-apps-own-input-views)).
 
 Why this approach:
 - It uses the exact client-side code path that SpringBoard's XPC messages drive, so all of UIKit's scene machinery
