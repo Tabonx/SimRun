@@ -62,6 +62,11 @@
 - (id)sceneWithIdentity:(id)identity;
 - (id)clientSettings;
 - (id)layers;
+- (NSSet *)actions;
+- (UIInterfaceOrientationMask)requestedInterfaceOrientationMask;
+- (BOOL)canSendResponse;
+- (void)sendResponse:(id)response;
++ (id)response;
 - (uint32_t)contextID;
 - (UIInterfaceOrientation)interfaceOrientation;
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations;
@@ -128,7 +133,12 @@ static id SRClientSettings(void) {
   return [[gScenesClient sceneWithIdentity:gIdentity] clientSettings];
 }
 
+static UIInterfaceOrientation gRequested;   // by the app, until the device is turned; workspace queue
+
 static UIInterfaceOrientation SRDeviceOrientation(void) {
+  if (gRequested) {
+    return gRequested;
+  }
   // A device turned to the left has its home indicator on the right: the interface is "landscape right".
   NSDictionary *orientations = @{ @"portrait-upside-down": @(UIInterfaceOrientationPortraitUpsideDown),
                                   @"landscape-left": @(UIInterfaceOrientationLandscapeRight),
@@ -152,19 +162,37 @@ static UIInterfaceOrientationMask SRInfoPlistOrientations(void) {
   return mask;
 }
 
+static UIInterfaceOrientation SRResolve(UIInterfaceOrientationMask mask, UIInterfaceOrientation preferred) {
+  return [[[NSClassFromString(@"BSCanonicalOrientationMapResolver") alloc] initWithTargetOrientation:SRDeviceOrientation() currentOrientation:gOrientation]
+      interfaceOrientationForSupportedOrientations:mask preferredOrientation:preferred];
+}
+
 // The device's orientation if the app supports it, else what SpringBoard's own resolver picks. Until the app's view
 // controllers have said what they support, its Info.plist counts.
 static UIInterfaceOrientation SRResolveOrientation(void) {
-  Class c = NSClassFromString(@"BSCanonicalOrientationMapResolver");
   id client = SRClientSettings();
   BOOL known = [client respondsToSelector:@selector(supportedInterfaceOrientations)] && [client supportedInterfaceOrientations];
   UIInterfaceOrientationMask mask = known ? [client supportedInterfaceOrientations] : SRInfoPlistOrientations();
-  if (!c || !mask || SRIsWatch()) {
+  if (!NSClassFromString(@"BSCanonicalOrientationMapResolver") || !mask || SRIsWatch()) {
     return SRDeviceOrientation();
   }
-  return [[[c alloc] initWithTargetOrientation:SRDeviceOrientation() currentOrientation:gOrientation]
-      interfaceOrientationForSupportedOrientations:mask
-                              preferredOrientation:known ? [client interfaceOrientation] : UIInterfaceOrientationUnknown];
+  return SRResolve(mask, known ? [client interfaceOrientation] : UIInterfaceOrientationUnknown);
+}
+
+// -[UIWindowScene requestGeometryUpdateWithPreferences:errorHandler:], which has checked that the app supports them.
+static void SRAnswerOrientationRequests(id transitionContext) {
+  Class request = NSClassFromString(@"_UIOrientationRequestAction");
+  for (id action in [transitionContext actions]) {
+    if (![action isKindOfClass:request]) {
+      continue;
+    }
+    UIInterfaceOrientation orientation = SRResolve([action requestedInterfaceOrientationMask], UIInterfaceOrientationUnknown);
+    gRequested = orientation;
+    SRScenesUpdate(gW, gH, YES);
+    if ([action canSendResponse]) {
+      [action sendResponse:[NSClassFromString(@"BSActionResponse") response]];
+    }
+  }
 }
 
 static void SRReportClientSettings(id clientSettings) {
@@ -215,9 +243,11 @@ static void SRReportLayers(void) {
 }
 - (void)sceneID:(id)sid didUpdateClientSettingsWithDiff:(id)diff transitionContext:(id)tc completion:(void (^)(id))c {
   if (getenv("SCENES_VERBOSE")) {
-    LOG("host <- sceneID:%s didUpdateClientSettingsWithDiff: %s", [[sid description] UTF8String], [[diff description] UTF8String]);
+    LOG("host <- sceneID:%s didUpdateClientSettingsWithDiff: %s context: %s", [[sid description] UTF8String],
+        [[diff description] UTF8String], [[tc description] UTF8String]);
   }
   SRReportLayers();
+  SRAnswerOrientationRequests(tc);
   if (c) {
     c(nil);
   }
@@ -361,6 +391,13 @@ static id SRNewTransitionContext(void) {
 
 void SRScenesSettingsChanged(void) {
   if (gCurrentSettings) {
+    static NSString *orientation;
+    if (orientation != SRSetting(@"orientation")) {
+      orientation = SRSetting(@"orientation");
+      SRWorkspaceAsync(^{
+        gRequested = UIInterfaceOrientationUnknown;
+      });
+    }
     SRScenesUpdate(gW, gH, YES);
   }
 }
