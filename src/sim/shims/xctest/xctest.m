@@ -38,13 +38,30 @@ void SREmit(NSDictionary *event) {
   }
 }
 
-void SRReplaceClassMethod(NSString *cls, SEL sel, id block) {
-  Method m = class_getClassMethod(NSClassFromString(cls), sel);
+void SRReplaceMethod(Class cls, SEL sel, id block) {
+  Method m = class_getInstanceMethod(cls, sel);
   if (!m) {
-    SREmit(@{ @"event": @"error", @"message": [NSString stringWithFormat:@"this Xcode's XCTest has no +[%@ %s]", cls, sel_getName(sel)] });
+    SREmit(@{ @"event": @"error", @"message": [NSString stringWithFormat:@"this Xcode's XCTest has no [%s %s]", class_getName(cls), sel_getName(sel)] });
     _exit(70);
   }
   method_setImplementation(m, imp_implementationWithBlock(block));
+}
+
+id SRCapabilities(void) {
+  static id capabilities;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Class c = objc_allocateClassPair(NSClassFromString(@"XCTCapabilities"), "SRCapabilities", 0);
+    class_addMethod(c, @selector(hasCapability:), imp_implementationWithBlock(^BOOL(id self, NSString *name) {
+                      return YES;
+                    }), "B@:@");
+    class_addMethod(c, @selector(versionForCapability:), imp_implementationWithBlock(^NSUInteger(id self, NSString *name) {
+                      return 100;
+                    }), "Q@:@");
+    objc_registerClassPair(c);
+    capabilities = [[c alloc] initWithDictionary:@{}];
+  });
+  return capabilities;
 }
 
 // The session XCTestCore reports to: its own class, on a socket nobody reads, with our object as the IDE's proxy.
@@ -70,11 +87,18 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
   SREmit(@{ @"event": @"process", @"pid": @(getpid()) });
   setenv("XCTestSessionIdentifier", NSUUID.UUID.UUIDString.UTF8String, 1);
   setenv("XCTestBundlePath", [SRTestPlan()[@"bundle"] UTF8String], 1);
-  SRReplaceClassMethod(@"XCTRunnerDaemonSession", @selector(connectionForInitiatingSharedSession), ^id(id self) {
+  Class daemonSession = NSClassFromString(@"XCTRunnerDaemonSession"), ideSession = NSClassFromString(@"XCTRunnerIDESession");
+  SRReplaceMethod(object_getClass(daemonSession), @selector(connectionForInitiatingSharedSession), ^id(id self) {
     return SRDaemonConnection();
   });
-  SRReplaceClassMethod(@"XCTRunnerIDESession", @selector(daemonMediatedSessionForSessionIdentifier:daemonSession:delegate:completion:),
-                       ^(id self, NSUUID *identifier, id daemonSession, id delegate, void (^completion)(id, NSError *)) {
+  SRReplaceMethod(object_getClass(ideSession), @selector(daemonMediatedSessionForSessionIdentifier:daemonSession:delegate:completion:),
+                  ^(id self, NSUUID *identifier, id daemon, id delegate, void (^completion)(id, NSError *)) {
     completion(MakeIDESession(delegate), nil);
   });
+  if (SRTestPlan()[@"app"]) {
+    SRReplaceMethod(daemonSession, @selector(requestAutomationSessionForTestTargetWithPID:preferredBackendPath:reply:),
+                    ^(id self, int pid, NSString *path, void (^reply)(id, NSError *)) {
+      reply(SRAutomationSessionForPID(pid), nil);
+    });
+  }
 }

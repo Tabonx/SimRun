@@ -33,18 +33,6 @@ static id IdentifierSet(NSArray<NSString *> *names) {
   return set;
 }
 
-// This end takes everything XCTest offers to report.
-static id IDECapabilities(void) {
-  Class c = objc_allocateClassPair(NSClassFromString(@"XCTCapabilities"), "SRIDECapabilities", 0);
-  SEL sel = @selector(hasCapability:);
-  IMP yes = imp_implementationWithBlock(^BOOL(id self, NSString *name) {
-    return YES;
-  });
-  class_addMethod(c, sel, yes, "B@:@");
-  objc_registerClassPair(c);
-  return [[c alloc] initWithDictionary:@{}];
-}
-
 // `simrun test --list` and --jobs need to know the tests first; then XCTest runs what this end tells it to.
 static BOOL DrivesTests(void) {
   return [SRTestPlan()[@"list"] boolValue] || SRTestPlan()[@"shards"];
@@ -60,7 +48,21 @@ static id MakeConfiguration(void) {
   [c setReportActivities:YES];
   [c setTestsMustRunOnMainThread:YES];
   [c setInProcessParallelizationEnabled:![plan[@"serial"] boolValue]];
-  [c setIDECapabilities:IDECapabilities()];
+  [c setIDECapabilities:SRCapabilities()];
+  if (plan[@"app"]) {
+    NSMutableDictionary *products = [NSMutableDictionary dictionary];
+    for (NSString *path in [plan[@"products"] ?: @[] arrayByAddingObject:plan[@"app"]]) {
+      products[[NSBundle bundleWithPath:path].bundleIdentifier ?: @""] = path;
+    }
+    [c setInitializeForUITesting:YES];
+    [c setTargetApplicationPath:plan[@"app"]];
+    [c setTargetApplicationBundleID:[NSBundle bundleWithPath:plan[@"app"]].bundleIdentifier];
+    [c setTargetApplicationArguments:plan[@"appArguments"] ?: @[]];
+    [c setTargetApplicationEnvironment:plan[@"appEnvironment"] ?: @{}];
+    [c setTestApplicationDependencies:products];
+    [c setSystemAttachmentLifetime:2];   // never: no recording of every test
+    [c setAutomationFrameworkPath:[plan[@"automationSupport"] stringByDeletingLastPathComponent]];
+  }
   if (plan[@"only"]) {
     [c setTestsToRun:IdentifierSet(plan[@"only"])];
   }
@@ -116,6 +118,7 @@ static NSArray *Selected(NSArray *all) {
 
 @implementation SRIDE {
   id _session;
+  NSMutableDictionary<NSNumber *, id> *_launches;
 }
 
 - (void)setSession:(id)session {
@@ -154,6 +157,9 @@ static NSArray *Selected(NSArray *all) {
 - (id)_XCT_didFailToBootstrapWithError:(NSError *)error {
   SREmit(@{ @"event": @"error", @"message": error.localizedDescription ?: @"the tests couldn't start" });
   return Receipt(nil);
+}
+- (id)_XCT_initializationForUITestingDidFailWithError:(NSError *)error {
+  return [self _XCT_didFailToBootstrapWithError:error];
 }
 - (id)_XCT_didBeginExecutingTestPlan {
   SREmit(@{ @"event": @"begin" });
@@ -243,6 +249,26 @@ static NSArray *Selected(NSArray *all) {
 }
 - (id)_XCT_testCaseWithIdentifier:(id)identifier didFinishActivity:(id)activity {
   return Receipt(nil);
+}
+
+// Launching the app under test, which XCUITest leaves to Xcode: the launch's progress ends with 1.
+- (id)_XCT_launchProcessWithPath:(NSString *)path bundleID:(NSString *)bundleID arguments:(NSArray *)arguments environmentVariables:(NSDictionary *)environment {
+  DTXRemoteInvocationReceipt *launched = [NSClassFromString(@"DTXRemoteInvocationReceipt") new];
+  NSNumber *token;
+  @synchronized(self) {
+    _launches = _launches ?: [NSMutableDictionary dictionary];
+    token = @(_launches.count + 1);
+    _launches[token] = launched;
+  }
+  SRLaunchApp(bundleID, path, arguments, environment, ^(NSError *error) {
+    [launched invokeCompletionWithReturnValue:error ? nil : @1 error:error];
+  });
+  return Receipt(token);
+}
+- (id)_XCT_getProgressForLaunch:(NSNumber *)token {
+  @synchronized(self) {
+    return _launches[token];
+  }
 }
 
 // Whatever else XCTest tells Xcode (performance measurements, stalls, crash reports) is acknowledged.

@@ -1,67 +1,467 @@
 // daemon.m — testmanagerd's end of the test session, as the NSXPCConnection XCTRunnerDaemonSession talks to it through.
+// For UI tests it does what testmanagerd does for the runner: launches the app and follows its state (through SimRun's
+// socket, as the simrun command does), and passes snapshots, queries and events to target.m in the app.
 #import "xctest.h"
 #import "spi.h"
+#import "peer.h"
+#import "simrund_proto.h"
 #import <objc/runtime.h>
+#include <fcntl.h>
 
+// XCUIApplicationState
+enum { SRNotRunning = 1, SRBackground = 3, SRForeground = 4 };
+
+static NSError *Error(NSString *message) {
+  return [NSError errorWithDomain:@"SimRun" code:1 userInfo:@{ NSLocalizedDescriptionKey: message }];
+}
+@class SRConnection;
+static SRConnection *Connection(void);
+
+// ---------------------------------------------------------------- the apps under test
+@interface SRTarget : NSObject
+@property(copy) NSString *bundleID, *path;
+@property int pid;
+@property NSUInteger state;
+@property SRPeer *peer;
+@property int server;   // the connection to SimRun that keeps it running
+@end
+@implementation SRTarget
+@end
+
+static NSMutableDictionary<NSString *, SRTarget *> *Targets(void) {
+  static NSMutableDictionary *targets;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    targets = [NSMutableDictionary dictionary];
+  });
+  return targets;
+}
+static SRTarget *TargetFor(NSString *bundleID, NSString *path) {
+  @synchronized(Targets()) {
+    SRTarget *t = Targets()[bundleID];
+    if (!t) {
+      t = [SRTarget new];
+      t.bundleID = bundleID;
+      t.state = SRNotRunning;
+      Targets()[bundleID] = t;
+    }
+    t.path = path ?: t.path;
+    return t;
+  }
+}
+static SRTarget *TargetWithPID(int pid) {
+  @synchronized(Targets()) {
+    for (SRTarget *t in Targets().allValues) {
+      if (t.pid == pid && t.state != SRNotRunning) {
+        return t;
+      }
+    }
+    return nil;
+  }
+}
+static SRTarget *Foreground(void) {
+  @synchronized(Targets()) {
+    for (SRTarget *t in Targets().allValues) {
+      if (t.state == SRForeground) {
+        return t;
+      }
+    }
+    return nil;
+  }
+}
+
+static void Report(SRTarget *t) {
+  static NSUInteger event;
+  id snapshot = [[NSClassFromString(@"XCTApplicationStateSnapshot") alloc] initWithBundleID:t.bundleID path:t.path runState:t.state
+                                                                                  processID:t.state == SRNotRunning ? 0 : t.pid
+                                                                           activationPolicy:0 eventID:++event
+                                                                                processName:t.path.lastPathComponent.stringByDeletingPathExtension];
+  [[(id)Connection() exportedObject] _XCT_applicationDidUpdateState:snapshot];
+  if (t.state != SRNotRunning) {   // kAXPidStatusChangedNotification: accessibility answers
+    NSDictionary *status = @{ @"pid": @(t.pid), @"suspended": @(t.state != SRForeground) };
+    [[(id)Connection() exportedObject] _XCT_receivedAccessibilityNotification:1021 fromElement:nil
+                                                                      payload:[NSKeyedArchiver archivedDataWithRootObject:status requiringSecureCoding:YES error:nil]];
+  }
+}
+
+// Launches the app through SimRun; `done` when it is on screen and answers, or couldn't be launched.
+static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
+  NSDictionary *plan = SRTestPlan();
+  NSMutableDictionary *request = [plan[@"launch"] mutableCopy];
+  NSMutableDictionary *env = [NSMutableDictionary dictionaryWithDictionary:request[@"env"]];
+  [env addEntriesFromDictionary:environment];
+  env[@"SIMRUN_AUTOMATION_SUPPORT"] = plan[@"automationSupport"];
+  NSMutableArray *list = [NSMutableArray array];
+  for (NSString *k in env) {
+    [list addObject:[NSString stringWithFormat:@"%@=%@", k, env[k]]];
+  }
+  request[@"action"] = @"run";
+  request[@"env"] = list;
+  request[@"argv"] = [@[ t.path ] arrayByAddingObjectsFromArray:arguments ?: @[]];
+  request[@"cwd"] = @"/";
+
+  struct sockaddr_un address;
+  int server = socket(AF_UNIX, SOCK_STREAM, 0), pair[2];
+  if (simrund_socket_addr([plan[@"server"] fileSystemRepresentation], &address) || connect(server, (struct sockaddr *)&address, sizeof address) ||
+      socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
+    done(Error(@"can't reach SimRun"));
+    return;
+  }
+  fcntl(server, F_SETFD, FD_CLOEXEC);
+  fcntl(pair[0], F_SETFD, FD_CLOEXEC);
+  int fds[3] = { pair[1], 1, 2 };
+  simrund_send(server, (__bridge CFDictionaryRef)request, fds, 3);
+  close(pair[1]);
+  t.server = server;
+  __block void (^finish)(NSError *) = done;
+  void (^once)(NSError *) = ^(NSError *error) {
+    void (^f)(NSError *);
+    @synchronized(t) {
+      f = finish;
+      finish = nil;
+    }
+    if (f) {
+      f(error);
+    }
+  };
+  t.peer = [[SRPeer alloc] initWithSocket:pair[0] handler:^(NSDictionary *message, SRReply reply) {   // { op: ready }
+    t.state = SRForeground;
+    Report(t);
+    once(nil);
+    reply(nil);
+  } closed:^{}];
+  [NSThread detachNewThreadWithBlock:^{
+    NSString *failure = @"the app quit as it launched";
+    for (NSDictionary *m; (m = CFBridgingRelease(simrund_recv(server, NULL, NULL)));) {
+      if (m[@"pid"]) {
+        t.pid = [m[@"pid"] intValue];
+        continue;
+      }
+      failure = m[@"error"] ?: failure;
+      break;
+    }
+    close(server);
+    t.state = SRNotRunning;
+    Report(t);
+    once(Error(failure));
+  }];
+}
+
+static void Terminate(SRTarget *t, void (^done)(NSError *)) {
+  if (t.state == SRNotRunning) {
+    done(nil);
+    return;
+  }
+  kill(t.pid, SIGKILL);
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    while (t.state != SRNotRunning) {
+      usleep(5000);
+    }
+    done(nil);
+  });
+}
+
+void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
+  SRTarget *t = TargetFor(bundleID, path.length ? path : nil);
+  if (!t.path) {
+    done(Error([NSString stringWithFormat:@"simrun test doesn't know where the app %@ is", bundleID]));
+    return;
+  }
+  Terminate(t, ^(NSError *error) {
+    Launch(t, arguments, environment, done);
+  });
+}
+
+// ---------------------------------------------------------------- events
+// What the event record says, as target.m plays it.
+static NSArray *EventsOf(id record) {
+  NSMutableArray *events = [NSMutableArray array];
+  int finger = 0;
+  for (id path in [record eventPaths]) {
+    LOG("path %s", [path description].UTF8String);
+    for (id e in [path pointerEvents]) {
+      LOG("event type %lu %s", (unsigned long)[e eventType], [e description].UTF8String);
+    }
+    finger++;
+  }
+  return events;
+}
+
+// ---------------------------------------------------------------- the requests
 @interface SRDaemon : NSObject
 @end
 
 @implementation SRDaemon
 - (void)_XCT_exchangeCapabilities:(id)capabilities reply:(void (^)(id))reply {
-  reply([[NSClassFromString(@"XCTCapabilities") alloc] initWithDictionary:@{}]);
+  reply(SRCapabilities());
 }
 
+- (void)_XCT_enableAutomationModeWithReply:(void (^)(NSError *))reply {
+  reply(nil);
+}
+- (void)_XCT_loadAccessibilityWithTimeout:(double)timeout reply:(void (^)(BOOL, NSError *))reply {
+  reply(YES, nil);
+}
+- (void)_XCT_setAXTimeout:(double)timeout reply:(void (^)(int))reply {
+  reply(0);
+}
+- (void)_XCT_requestBackgroundAssertionForPID:(int)pid reply:(void (^)(BOOL))reply {
+  reply(YES);
+}
+- (void)_XCT_requestUnsupportedBundleIdentifiersForAutomationSessions:(void (^)(NSSet *, NSError *))reply {
+  reply([NSSet set], nil);
+}
+- (void)_XCT_startMonitoringApplicationWithBundleID:(NSString *)bundleID path:(NSString *)path {
+  Report(TargetFor(bundleID, path));
+}
+- (void)_XCT_startMonitoringApplicationWithBundleID:(NSString *)bundleID {
+  Report(TargetFor(bundleID, nil));
+}
+- (void)_XCT_launchApplicationWithBundleID:(NSString *)bundleID path:(NSString *)path arguments:(NSArray *)arguments
+                               environment:(NSDictionary *)environment completion:(void (^)(NSError *))completion {
+  SRLaunchApp(bundleID, path, arguments, environment, completion);
+}
+- (void)_XCT_launchApplicationWithBundleID:(NSString *)bundleID arguments:(NSArray *)arguments environment:(NSDictionary *)environment
+                                completion:(void (^)(NSError *))completion {
+  SRLaunchApp(bundleID, nil, arguments, environment, completion);
+}
+- (void)_XCT_terminateApplicationWithBundleID:(NSString *)bundleID pid:(int)pid completion:(void (^)(NSError *))completion {
+  Terminate(TargetFor(bundleID, nil), completion);
+}
+- (void)_XCT_terminateApplicationWithBundleID:(NSString *)bundleID completion:(void (^)(NSError *))completion {
+  Terminate(TargetFor(bundleID, nil), completion);
+}
+
+// Asks the app `pid` is; `reply` gets its value or an error.
+static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
+  SRTarget *t = TargetWithPID(pid);
+  if (!t) {
+    reply(nil, Error([NSString stringWithFormat:@"no app under test has process ID %d", pid]));
+    return;
+  }
+  [t.peer send:request reply:^(NSDictionary *answer) {
+    reply(answer[@"value"], answer[@"error"]);
+  }];
+}
+
+- (void)_XCT_requestSnapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters
+                                 reply:(void (^)(id, NSError *))reply {
+  Ask([element processIdentifier], @{ @"op": @"snapshot", @"element": element, @"attributes": attributes ?: @[], @"parameters": parameters ?: @{} }, reply);
+}
+- (void)_XCT_fetchSnapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters
+                               reply:(void (^)(id, NSError *))reply {
+  [self _XCT_requestSnapshotForElement:element attributes:attributes parameters:parameters reply:^(id snapshot, NSError *error) {
+    id result = snapshot ? [[NSClassFromString(@"XCUIElementSnapshotRequestResult") alloc] initWithRootElementSnapshot:snapshot runtimeIssues:nil] : nil;
+    reply(result, error);
+  }];
+}
+- (void)_XCT_fetchAttributes:(NSArray *)attributes forElement:(id)element reply:(void (^)(NSDictionary *, NSError *))reply {
+  Ask([element processIdentifier], @{ @"op": @"attributes", @"element": element, @"attributes": attributes }, reply);
+}
+- (void)_XCT_fetchParameterizedAttribute:(NSString *)attribute forElement:(id)element parameter:(id)parameter reply:(void (^)(id, NSError *))reply {
+  Ask([element processIdentifier], @{ @"op": @"parameterized", @"element": element, @"attribute": attribute, @"parameter": parameter }, reply);
+}
+
+- (void)_XCT_synthesizeEvent:(id)record completion:(void (^)(NSError *))completion {
+  [self _XCT_synthesizeEvent:record implicitConfirmationInterval:0 completion:completion];
+}
+- (void)_XCT_synthesizeEvent:(id)record implicitConfirmationInterval:(double)interval completion:(void (^)(NSError *))completion {
+  NSArray *events = EventsOf(record);
+  SRTarget *t = Foreground();
+  if (!t) {
+    completion(Error(@"no app under test is in the foreground"));
+    return;
+  }
+  [t.peer send:@{ @"op": @"play", @"events": events } reply:^(NSDictionary *answer) {
+    completion(answer[@"error"]);
+  }];
+}
+- (void)_XCT_performDeviceEvent:(id)event completion:(void (^)(NSError *))completion {
+  if ([event eventPage] != 0x0C || [event usage] != 0x40) {
+    completion(Error([NSString stringWithFormat:@"simrun test has no such button: %@", event]));
+    return;
+  }
+  SRTarget *t = Foreground();   // Home
+  if (!t) {
+    SRSetScene(NO, 0);   // the runner's own, on screen until the first app is launched
+    completion(nil);
+    return;
+  }
+  [t.peer send:@{ @"op": @"scene", @"foreground": @NO } reply:^(NSDictionary *answer) {
+    t.state = SRBackground;
+    Report(t);
+    completion(answer[@"error"]);
+  }];
+}
+// What the app posts for user interface testing: the runner waits for none of it.
+- (void)_XCT_registerForAccessibilityNotification:(int)notification reply:(void (^)(NSNumber *, NSError *))reply {
+  reply(@(notification), nil);
+}
+- (void)_XCT_unregisterForAccessibilityNotification:(int)notification withRegistrationToken:(NSNumber *)token reply:(void (^)(NSError *))reply {
+  reply(nil);
+}
+- (void)_XCT_setLocalizableStringsDataGatheringEnabled:(BOOL)enabled reply:(void (^)(BOOL, NSError *))reply {
+  reply(YES, nil);
+}
+- (void)_XCT_syncCrashReporterWithReply:(void (^)(NSError *))reply {
+  reply(nil);
+}
+- (void)_XCT_postTelemetryData:(NSData *)data reply:(void (^)(NSError *))reply {
+  reply(nil);
+}
+- (void)_XCT_getInterfaceOrientationWithCompletion:(void (^)(NSNumber *, NSError *))completion {
+  completion(@1, nil);
+}
+- (void)_XCT_getDeviceOrientationWithCompletion:(void (^)(NSNumber *, NSError *))completion {
+  completion(@1, nil);
+}
+- (void)_XCT_requestPressureEventsSupported:(void (^)(BOOL, NSError *))reply {
+  reply(NO, nil);
+}
+- (void)_XCT_checkForContinuityWithReply:(void (^)(NSNumber *, NSError *))reply {
+  reply(@NO, nil);
+}
+
+// Everything else fails with an error that says so, instead of leaving the test waiting.
 - (NSMethodSignature *)methodSignatureForSelector:(SEL)sel {
   Protocol *channel = objc_getProtocol("XCTMessagingChannel_RunnerToDaemon");
   struct objc_method_description d = protocol_getMethodDescription(channel, sel, YES, YES);
   return d.types ? [NSMethodSignature signatureWithObjCTypes:d.types] : [super methodSignatureForSelector:sel];
 }
+- (BOOL)respondsToSelector:(SEL)sel {
+  return [super respondsToSelector:sel] || protocol_getMethodDescription(objc_getProtocol("XCTMessagingChannel_RunnerToDaemon"), sel, YES, YES).name;
+}
+extern const char *_Block_signature(void *block);
 - (void)forwardInvocation:(NSInvocation *)inv {
-  LOG("testmanagerd's %s isn't there", sel_getName(inv.selector));
+  NSString *message = [NSString stringWithFormat:@"simrun test doesn't support %s", sel_getName(inv.selector)];
+  LOG("%s", message.UTF8String);
+  NSUInteger last = inv.methodSignature.numberOfArguments - 1;
+  if (strcmp([inv.methodSignature getArgumentTypeAtIndex:last], "@?")) {
+    return;
+  }
+  __unsafe_unretained id block;
+  [inv getArgument:&block atIndex:last];
+  if (!block) {
+    return;
+  }
+  NSMethodSignature *types = [NSMethodSignature signatureWithObjCTypes:_Block_signature((__bridge void *)block)];
+  NSInvocation *reply = [NSInvocation invocationWithMethodSignature:types];
+  NSError *error = Error(message);
+  [reply retainArguments];
+  if (types.numberOfArguments > 1 && [types getArgumentTypeAtIndex:types.numberOfArguments - 1][0] == '@') {
+    [reply setArgument:&error atIndex:types.numberOfArguments - 1];
+  }
+  [reply invokeWithTarget:block];
 }
 @end
 
-@interface SRDaemonConnectionStub : NSObject
+// ---------------------------------------------------------------- the app's automation session
+// What XCTRunnerAutomationSession sends to the XCTAutomationSession in the app over XPC; here it goes to target.m.
+@interface SRAutomationSession : NSObject
+@property int pid;
+@property BOOL waits;   // a synchronous proxy: replies before it returns
+@end
+@implementation SRAutomationSession
+- (void)ask:(NSDictionary *)request reply:(void (^)(id, NSError *))reply {
+  if (!self.waits) {
+    Ask(self.pid, request, reply);
+    return;
+  }
+  __block id value;
+  __block NSError *error;
+  dispatch_semaphore_t answered = dispatch_semaphore_create(0);
+  Ask(self.pid, request, ^(id v, NSError *e) {
+    value = v;
+    error = e;
+    dispatch_semaphore_signal(answered);
+  });
+  dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
+  reply(value, error);
+}
+- (void)fetchMatchesForQuery:(id)query reply:(void (^)(id, NSError *))reply {
+  [self ask:@{ @"op": @"matches", @"query": query } reply:reply];
+}
+- (void)attributesForElement:(id)element attributes:(NSArray *)attributes reply:(void (^)(NSDictionary *, NSError *))reply {
+  [self ask:@{ @"op": @"attributes", @"element": element, @"attributes": attributes } reply:reply];
+}
+- (void)notifyWhenMainRunLoopIsIdle:(void (^)(id, NSError *))reply {
+  [self ask:@{ @"op": @"idle" } reply:reply];
+}
+- (void)notifyWhenAnimationsAreIdle:(void (^)(id, NSError *))reply {
+  [self ask:@{ @"op": @"animationsIdle" } reply:reply];
+}
+- (void)detectRuntimeIssuesForOSLogFaultIssues:(BOOL)faults mainThreadCheckerIssues:(BOOL)checker {
+}
+@end
+
+// ---------------------------------------------------------------- connections
+// XCTEST_VERBOSE=1: every request to testmanagerd and the app's automation session in the runner's output.
+@interface SRLoggingProxy : NSProxy
+@property(strong) id object;
+@end
+@implementation SRLoggingProxy
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel {
+  return [self.object methodSignatureForSelector:sel];
+}
+- (void)forwardInvocation:(NSInvocation *)inv {
+  LOG("%s", sel_getName(inv.selector));
+  [inv invokeWithTarget:self.object];
+}
+- (BOOL)respondsToSelector:(SEL)sel {
+  return [self.object respondsToSelector:sel];
+}
+@end
+static id Logged(id object) {
+  if (!getenv("XCTEST_VERBOSE")) {
+    return object;
+  }
+  SRLoggingProxy *p = [SRLoggingProxy alloc];
+  p.object = object;
+  return p;
+}
+
+// As much of NSXPCConnection as XCTest uses.
+@interface SRConnection : NSObject
 @property(strong) id remoteObjectInterface, exportedInterface, exportedObject;
 @property(copy) dispatch_block_t interruptionHandler, invalidationHandler;
+@property(strong) id remoteObjectProxy, synchronousProxy;
 @end
-
-@implementation SRDaemonConnectionStub {
-  SRDaemon *_daemon;
-}
-- (instancetype)init {
-  if ((self = [super init])) {
-    _daemon = [SRDaemon new];
-  }
-  return self;
-}
-- (id)remoteObjectProxy {
-  return _daemon;
-}
+@implementation SRConnection
 - (id)remoteObjectProxyWithErrorHandler:(void (^)(NSError *))handler {
-  return _daemon;
+  return self.remoteObjectProxy;
 }
 - (id)synchronousRemoteObjectProxyWithErrorHandler:(void (^)(NSError *))handler {
-  return _daemon;
+  return self.synchronousProxy ?: self.remoteObjectProxy;
 }
 - (void)resume {
 }
 - (void)suspend {
 }
-- (void)activate {
-}
 - (void)invalidate {
-}
-- (void)scheduleSendBarrierBlock:(dispatch_block_t)block {
-  block();
 }
 @end
 
-id SRDaemonConnection(void) {
-  static id connection;
+static SRConnection *Connection(void) {
+  static SRConnection *connection;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    connection = [SRDaemonConnectionStub new];
+    connection = [SRConnection new];
+    connection.remoteObjectProxy = Logged([SRDaemon new]);
   });
   return connection;
+}
+id SRDaemonConnection(void) {
+  return Connection();
+}
+
+id SRAutomationSessionForPID(int pid) {
+  SRConnection *connection = [SRConnection new];
+  SRAutomationSession *session = [SRAutomationSession new], *waiting = [SRAutomationSession new];
+  session.pid = waiting.pid = pid;
+  waiting.waits = YES;
+  connection.remoteObjectProxy = Logged(session);
+  connection.synchronousProxy = Logged(waiting);
+  // the app loads the same XCTAutomationSupport, so it can do what this one says
+  id capabilities = [[NSClassFromString(@"XCTAutomationSession") capabilitiesBuilder] capabilities];
+  return [[NSClassFromString(@"XCTRunnerAutomationSession") alloc] initWithConnection:connection pid:pid remoteInterfaceCapabilities:capabilities];
 }

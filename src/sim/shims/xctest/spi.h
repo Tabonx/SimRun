@@ -25,6 +25,7 @@
 - (void)setTargetApplicationEnvironment:(NSDictionary *)environment;
 - (void)setTestApplicationDependencies:(NSDictionary *)pathsByBundleID;
 - (void)setAutomationFrameworkPath:(NSString *)path;
+- (void)setSystemAttachmentLifetime:(NSInteger)lifetime;
 - (void)setIDECapabilities:(id)capabilities;
 - (void)setTestExecutionOrdering:(NSInteger)ordering;
 - (void)setRepetitionPolicy:(id)policy;
@@ -79,5 +80,42 @@
 - (BOOL)containsTestIdentifier:(id)identifier includingParents:(BOOL)parents;
 // XCTCapabilities
 - (BOOL)hasCapability:(NSString *)name;
+- (NSUInteger)versionForCapability:(NSString *)name;
 - (id)initWithDictionary:(NSDictionary *)dictionary;
+// XCTRunnerDaemonSession, as testmanagerd's client
+- (id)exportedObject;
+- (void)_XCT_receivedAccessibilityNotification:(int)notification fromElement:(id)element payload:(NSData *)payload;
+- (void)_XCT_applicationDidUpdateState:(id)snapshot;
+// XCTApplicationStateSnapshot, XCUIElementSnapshotRequestResult, XCTRunnerAutomationSession
+- (id)initWithBundleID:(NSString *)identifier path:(NSString *)path runState:(NSUInteger)state processID:(int)pid activationPolicy:(NSUInteger)policy
+               eventID:(NSUInteger)event processName:(NSString *)name;
+- (id)initWithRootElementSnapshot:(id)snapshot runtimeIssues:(id)issues;
+- (id)initWithConnection:(id)connection pid:(int)pid remoteInterfaceCapabilities:(id)capabilities;
++ (id)capabilitiesBuilder;
+- (id)capabilities;
+// XCAccessibilityElement, XCSynthesizedEventRecord, XCPointerEventPath, XCPointerEvent
+- (int)processIdentifier;
+- (NSArray *)eventPaths;
+- (NSArray *)pointerEvents;
+- (NSUInteger)pathType;
+- (NSUInteger)eventType;
+- (CGPoint)coordinate;
+- (CGPoint)destination;
+- (double)offset;
+- (double)duration;
+- (NSString *)string;
+- (NSString *)key;
+- (NSUInteger)keyModifierFlags;
+// XCDeviceEvent
+- (uint32_t)eventPage;
+- (uint32_t)usage;
+// XCTAccessibilityFramework, XCTAutomationSession
+- (id)initForLocalAccess;
+- (id)initWithAccessibilityFramework:(id)framework;
+- (id)snapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters timeoutControls:(id)timeout error:(NSError **)error;
+- (NSDictionary *)attributesForElement:(id)element attributes:(NSArray *)attributes error:(NSError **)error;
+- (id)parameterizedAttribute:(NSString *)attribute forElement:(id)element parameter:(id)parameter error:(NSError **)error;
+- (void)fetchMatchesForQuery:(id)query reply:(void (^)(id results, NSError *error))reply;
+- (void)notifyWhenMainRunLoopIsIdle:(void (^)(id value, NSError *error))reply;
+- (void)notifyWhenAnimationsAreIdle:(void (^)(id value, NSError *error))reply;
 @end

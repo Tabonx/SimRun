@@ -210,7 +210,26 @@ static void PrintJSON(NSDictionary *object) {
 
 - (NSDictionary *)planFor:(TestTarget *)target {
   NSMutableDictionary *plan = [@{ @"bundle": target.bundle, @"module": target.module } mutableCopy];
-  plan[@"app"] = target.app;
+  return plan;
+}
+
+// UI tests: how the runner has SimRun launch the app they test.
+- (NSDictionary *)automationFor:(TestTarget *)target profile:(NSString *)profile {
+  NSString *insert;
+  NSMutableDictionary *env = [NSMutableDictionary dictionary];
+  for (NSString *kv in [self environmentFor:target plan:@"" insert:&insert]) {
+    NSRange eq = [kv rangeOfString:@"="];
+    env[[kv substringToIndex:eq.location]] = [kv substringFromIndex:NSMaxRange(eq)];
+  }
+  [env removeObjectForKey:@"SIMRUN_TEST"];
+  NSMutableDictionary *launch = [@{ @"env": env, @"insert": insert, @"profile": profile } mutableCopy];
+  launch[@"device"] = self.options[@"device"];
+  launch[@"runtime"] = self.options[@"runtime"];
+  launch[@"headless"] = self.options[@"window"] ? nil : @YES;
+  char server[1024];
+  simrund_socket_path(server, sizeof server);
+  NSMutableDictionary *plan = [@{ @"app": target.app, @"launch": launch, @"server": @(server),
+                                  @"automationSupport": [TestTarget.platform stringByAppendingPathComponent:@"Library/PrivateFrameworks/XCTAutomationSupport.framework/XCTAutomationSupport"] } mutableCopy];
   plan[@"appArguments"] = target.appArguments;
   plan[@"appEnvironment"] = target.appEnvironment;
   plan[@"products"] = target.products;
@@ -225,6 +244,9 @@ static void PrintJSON(NSDictionary *object) {
   NSMutableDictionary *plan = [[self planFor:target] mutableCopy];
   [plan addEntriesFromDictionary:overrides];
   plan[@"events"] = events;
+  if (target.isUITest) {
+    [plan addEntriesFromDictionary:[self automationFor:target profile:profile]];
+  }
   [[NSJSONSerialization dataWithJSONObject:plan options:0 error:nil] writeToFile:planFile atomically:YES];
   mkfifo(events.fileSystemRepresentation, 0600);
   int fifo = open(events.fileSystemRepresentation, O_RDWR | O_NONBLOCK | O_CLOEXEC);   // open for writing too: it never ends
