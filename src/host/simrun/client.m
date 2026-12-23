@@ -274,7 +274,7 @@ NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSStr
       gJSON = YES;
       continue;
     }
-    if (![a hasPrefix:@"-"] || a.length == 1) {
+    if (![a hasPrefix:@"-"] || a.length == 1 || isdigit([a characterAtIndex:1])) {   // -33.86,151.21 is a place
       if (stopAtPositional) {
         [positional addObjectsFromArray:[args subarrayWithRange:NSMakeRange(i, args.count - i)]];
         break;

@@ -75,8 +75,11 @@ static const char kUsageText[] =
   "                             the notifications an app has scheduled and got; or tap one (default: the latest),\n"
   "                             choose an action of it, have a scheduled one arrive now, or forget them all\n"
   "  privacy <pid | app> [-p <profile>] [grant | revoke | reset <service | all>]\n"
-  "                             an app's permissions, or change one: notifications, camera, microphone. An app\n"
-  "                             that asks is allowed, unless it was revoked\n"
+  "                             an app's permissions, or change one: notifications, camera, microphone, location,\n"
+  "                             location-always. An app that asks is allowed, unless it was revoked\n"
+  "  location <pid | app> [-p <profile>] set <lat,lon> | start [--speed <m/s>] <lat,lon> <lat,lon>... | clear\n"
+  "                             where the device is, for every app that runs: at a place, or moving along a route\n"
+  "                             (at 20 m/s), as an app that may know it is told\n"
   "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
   "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
@@ -529,6 +532,7 @@ int main(int argc, char **argv) {
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
       { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
       { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },
+      { "location", Location },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {

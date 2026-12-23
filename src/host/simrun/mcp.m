@@ -278,6 +278,16 @@ static NSDictionary *Text(NSString *s) {
   return @[ Text(@"It has quit.") ];
 }
 
+- (Content *)system:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
+  NSDictionary *reply = System(a[@"operation"], app, a[@"arguments"] ?: @{}, @{});
+  if (reply[@"error"]) {
+    *error = ErrorText(reply);
+    return @[];
+  }
+  NSData *json = [NSJSONSerialization dataWithJSONObject:reply options:NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes error:nil];
+  return @[ Text(reply.count ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : @"Done.") ];
+}
+
 - (Content *)call:(NSString *)tool with:(NSDictionary *)a error:(NSString **)error {
   if ([tool isEqualToString:@"launch"]) {
     return [self launch:a error:error];
@@ -319,6 +329,9 @@ static NSDictionary *Text(NSString *s) {
   }
   if ([tool isEqualToString:@"pick_files"]) {
     return [self pickFiles:a app:app error:error];
+  }
+  if ([tool isEqualToString:@"system"]) {
+    return [self system:a app:app error:error];
   }
   return [self quit:app error:error];
 }
@@ -404,6 +417,18 @@ static NSArray<NSDictionary *> *Tools(void) {
          @{ @"app": app, @"lines": Property(@"integer", @"How many lines. Default 100.") }, @[]);
     tool(@"pick_files", @"Answer the file picker an app has open, or opens within 10 s. Pickers show nothing in a snapshot. Returns a snapshot of the result.", NO,
          @{ @"app": app, @"paths": @{ @"type": @"array", @"items": strings, @"description": @"The files to choose, or the folder to save to. None: cancel the picker." } }, @[]);
+    tool(@"system", @"Have iOS do something to an app. Take a snapshot afterwards to see what came of it. Operations and their arguments:\n"
+                     "openurl { url }: open a URL in it, its own scheme or a universal link. background, foreground, lock, memory-warning: no arguments.\n"
+                     "push { payload: { aps: … }, tap, action, text }: push a notification; tap: true also taps it. notifications: those scheduled and delivered; "
+                     "notifications-tap { id, action, text }, notifications-deliver { id }, notifications-clear.\n"
+                     "privacy { action: grant | revoke | reset, service }: its permissions; without arguments, how they are. "
+                     "location { latitude, longitude } or { route: [places], speed }: where the device is; without arguments, nowhere.\n"
+                     "openurl, push and notifications-tap launch an app that has exited.", NO, @{
+      @"app": app,
+      @"operation": @{ @"type": @"string", @"description": @"What to do.", @"enum": @[ @"openurl", @"background", @"foreground", @"lock", @"memory-warning", @"push",
+                       @"notifications", @"notifications-tap", @"notifications-deliver", @"notifications-clear", @"privacy", @"location" ] },
+      @"arguments": Property(@"object", @"Its arguments."),
+    }, @[ @"operation" ]);
     tool(@"list_apps", @"The apps running in SimRun, with pid, profile and device. They may be the user's or another agent's.", YES, @{}, @[]);
     tool(@"quit", @"Quit an app.", NO, @{ @"app": app }, @[]);
     tools = all;
@@ -433,7 +458,8 @@ static BOOL Fits(id v, NSDictionary *schema) {
     return NO;
   }
   for (id item in list ? v : [v allValues]) {
-    if (!Fits(item, schema[list ? @"items" : @"additionalProperties"])) {
+    NSDictionary *inside = schema[list ? @"items" : @"additionalProperties"];
+    if (inside && !Fits(item, inside)) {
       return NO;
     }
   }

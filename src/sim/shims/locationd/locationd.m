@@ -1,3 +1,13 @@
+// locationd.dylib — loaded into the runtime's own locationd (simns inserts it: SIMNS_DAEMON_INSERT). It answers what
+// locationd would ask the parts of iOS that SimRun doesn't run (docs/system.md):
+//
+//   * LaunchServices: the record of an app, from its bundle, whose path the app leaves in Library/SimRun/Apps
+//     (app/system/location.m).
+//   * runningboardd: whether an app runs and is in front, from the notifyd state that the app posts.
+//   * SpringBoard: the question whether an app may use the location is answered as if the user agreed. The status bar's
+//     arrow is nobody's business: without its server, publishing it calls itself until the stack ends.
+//   * the home directory, which would be /var/root's.
+//   * the entitlements of Settings, which `simrun privacy` needs in the app's own process.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #include <notify.h>
@@ -34,14 +44,13 @@ extern SInt32 UserNotificationCancel(CFTypeRef question) __asm__("_CFUserNotific
 @end
 @implementation SRQuestion
 - (void)answer {
-  LOG("asked \"%s\": %s", [self.text[@"AlertHeader"] UTF8String], self.text.description.UTF8String);
+  LOG("allowed: %s", [self.text[@"AlertHeader"] UTF8String]);
   self.callback((__bridge CFTypeRef)self, 2);
 }
 @end
 static void nothing(void *question) {
 }
 static void scheduled(void *question, CFRunLoopRef loop, CFRunLoopMode mode) {
-  LOG("scheduled in %s", ((__bridge NSString *)mode).UTF8String);
   CFRunLoopPerformBlock(loop, mode, ^{
     [(__bridge SRQuestion *)question answer];
   });
@@ -57,7 +66,6 @@ static CFTypeRef create(CFAllocatorRef a, CFTimeInterval timeout, CFOptionFlags 
   return CFBridgingRetain(question);
 }
 static CFRunLoopSourceRef createSource(CFAllocatorRef a, CFTypeRef question, Callback callback, CFIndex order) {
-  LOG("source");
   ((__bridge SRQuestion *)question).callback = callback;
   CFRunLoopSourceContext context = { .info = (void *)question, .retain = CFRetain, .release = CFRelease, .schedule = scheduled, .perform = nothing };
   return CFRunLoopSourceCreate(a, order, &context);
@@ -99,7 +107,7 @@ static NSBundle *App(NSString *identifier);
 - (NSString *)path {
   return App(self.identifier).bundlePath;
 }
-- (id)forwardingTargetForSelector:(SEL)sel {
+- (id)forwardingTargetForSelector:(SEL)sel {   // logged before it throws: a gap
   LOG("process: asked for %s", sel_getName(sel));
   return nil;
 }
@@ -201,13 +209,6 @@ static NSBundle *App(NSString *identifier) {
 - (id)forwardingTargetForSelector:(SEL)sel {
   LOG("asked for %s", sel_getName(sel));
   return nil;
-}
-- (BOOL)respondsToSelector:(SEL)sel {
-  BOOL r = [super respondsToSelector:sel];
-  if (!r) {
-    LOG("responds to %s?", sel_getName(sel));
-  }
-  return r;
 }
 @end
 

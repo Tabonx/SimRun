@@ -24,7 +24,7 @@ static SRPrivacyService SRLocationPrivacy(int granted) {
       SRAuthorizeLocation(action == kGrant ? granted : action == kRevoke ? 2 : 0);
     }
     int status = action == kGrant ? granted : action == kRevoke ? 2 : action ? 0 : SRLocationAuthorization();
-    return status == 0 ? @"not asked" : status == 3 || status == granted ? @"allowed" : @"denied";
+    return status == 0 ? @"not asked" : status == 3 || status == granted ? @"allowed" : status == 4 ? @"only while in use" : @"denied";
   };
 }
 

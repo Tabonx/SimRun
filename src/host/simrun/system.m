@@ -1,5 +1,5 @@
 // system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, push,
-// notifications, privacy (docs/system.md).
+// notifications, privacy, location (docs/system.md).
 #import "client.h"
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
@@ -166,4 +166,40 @@ int Privacy(NSArray<NSString *> *args) {
   }
   PrintTable(rows);
   return kOK;
+}
+
+static NSDictionary *Place(NSString *text) {
+  NSScanner *s = [NSScanner scannerWithString:text];
+  double latitude, longitude;
+  return [s scanDouble:&latitude] && [s scanString:@"," intoString:NULL] && [s scanDouble:&longitude] && s.atEnd
+      ? @{ @"latitude": @(latitude), @"longitude": @(longitude) } : nil;
+}
+
+int Location(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, Options(@{ @"--speed": @"speed" }), nil, 2, NSUIntegerMax, o, rest)) {
+    return kUsage;
+  }
+  NSString *verb = rest[1];
+  NSMutableArray *places = [NSMutableArray array];
+  for (NSString *text in [rest subarrayWithRange:NSMakeRange(2, rest.count - 2)]) {
+    NSDictionary *place = Place(text);
+    if (!place) {
+      return Fail(@"location: %@ isn't a latitude and longitude, as in 50.0875,14.4213", text);
+    }
+    [places addObject:place];
+  }
+  if ([verb isEqual:@"clear"] && !places.count) {
+    return Done(System(@"location", rest[0], @{}, o), @"cleared");
+  }
+  if ([verb isEqual:@"set"] && places.count == 1) {
+    return Done(System(@"location", rest[0], places[0], o), @"set");
+  }
+  if ([verb isEqual:@"start"] && places.count > 1) {
+    double speed = o[@"speed"] ? [o[@"speed"] doubleValue] : 20;
+    return speed > 0 ? Done(System(@"location", rest[0], @{ @"route": places, @"speed": @(speed) }, o), @"started")
+                     : Fail(@"location: --speed has to be above 0");
+  }
+  return Fail(@"location: set takes a place, start two or more, clear none");
 }
