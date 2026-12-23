@@ -473,7 +473,18 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
 // The running instance `spec` names: a pid, or an app (its name, bundle ID, executable name or path); among those in
 // `profile` if one is given ("default" too). Several matching instances are an error.
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
-  return [self instanceMatching:spec profile:profile among:[self runningInstances] error:err];
+  NSDictionary *why = nil;
+  SRRequest *r = [self instanceMatching:spec profile:profile among:[self runningInstances] error:&why];
+  SRRequest *ended = r || ![why[@"code"] isEqual:@"no_such_app"] ? nil : [self endedInstanceMatching:spec profile:profile];
+  if (ended) {
+    NSMutableDictionary *d = [[self describeExit:ended] mutableCopy];
+    [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ isn't running: it %@", ended.title, d[@"exit"][@"reason"])];
+    why = d;
+  }
+  if (err) {
+    *err = why;
+  }
+  return r;
 }
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err {
   NSDictionary *__autoreleasing ignored;
@@ -544,7 +555,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       return none;
     }
     NSData *png = [r.session screenshotPNG];
-    return png ? @{ @"png": png } : SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
+    return png ? @{ @"png": png, @"scale": @(r.session.screenScale ?: 1) } : SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
   }
   if ([action isEqual:@"profiles"]) {
     NSString *app = SRString(d, @"app");

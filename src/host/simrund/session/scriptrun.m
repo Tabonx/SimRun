@@ -77,11 +77,11 @@ static const double kGrace = 3, kSnapshotGrace = 15;
       return;
     }
     [self send:SR_MSG_SCRIPT_CANCEL text:reason ?: @""];
-    if (!reason) {
-      [self end];
-      return;
+    if (!reason) {   // nobody listens any more, but the reply port names the script: it stays until the app has answered
+      self->_output = ^(NSString *key, NSString *text) {
+      };
     }
-    double grace = self->_flags & SR_SCRIPT_FLAG_SNAPSHOT ? kSnapshotGrace : kGrace;
+    double grace = reason && self->_flags & SR_SCRIPT_FLAG_SNAPSHOT ? kSnapshotGrace : kGrace;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(grace * NSEC_PER_SEC)), self->_queue, ^{
       [self end:@"stuck" text:reason];
     });

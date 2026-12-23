@@ -29,7 +29,7 @@
 //   list        -> { instances: [ { pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log? } ] }
 //               log: the file the app's output goes to, unless that is a client's terminal
 //   quit        { instance: string, profile? } -> { ok: true }
-//   screenshot  { instance: string, profile? } -> { png: data } (the app's screen, at its pixel size)
+//   screenshot  { instance: string, profile? } -> { png: data, scale: number } (the app's screen, at its pixel size)
 //               instance: a pid, or an app (name, bundle ID or executable name), among the instances in `profile`
 //               when given; an app running in several profiles needs one.
 //   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number }

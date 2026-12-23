@@ -260,7 +260,7 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 - (void)relaunch:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
   SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err]
-      ?: [self endedInstanceMatching:d];
+      ?: [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")];
   if (!r) {
     [client finish:err];
     return;
@@ -279,10 +279,9 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 }
 
 // ---------------------------------------------------------------- logs
-// The app that exited last among those `d` names, unless one is running.
-- (SRRequest *)endedInstanceMatching:(NSDictionary *)d {
+- (SRRequest *)endedInstanceMatching:(NSString *)spec profile:(NSString *)profile {
   for (SRRequest *r in _ended.reverseObjectEnumerator) {
-    if ([self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") among:@[ r ] error:nil]) {
+    if ([self instanceMatching:spec profile:profile among:@[ r ] error:nil]) {
       return r;
     }
   }
@@ -294,7 +293,7 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
   SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
   NSMutableDictionary *reply = [NSMutableDictionary dictionary];
   if (!r) {
-    r = [self endedInstanceMatching:d];
+    r = [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")];
     if (!r) {
       return err;
     }

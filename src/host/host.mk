@@ -75,7 +75,7 @@ $(APP): resources/Info.plist resources/remote.html $(ICON)/Assets.car $(BIN)/sim
 SIMRUN_OBJ := $(call mac_objs,$(wildcard src/host/simrun/*.m))
 $(OBJ)/mac/src/host/simrun/%.o: CFLAGS += -Wall
 $(BIN)/simrun: $(SIMRUN_OBJ) | $(BIN)
-	$(MAC_LINK) $^ -framework Foundation -o $@
+	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework ImageIO -o $@
 
 OBJS += $(SIMRUND_OBJ) $(SIMRUN_OBJ)
 
