@@ -17,8 +17,6 @@
 - (void)setInProcessParallelizationEnabled:(BOOL)on;
 - (void)setProductModuleName:(NSString *)name;
 - (void)setSessionIdentifier:(NSUUID *)identifier;
-- (void)setTestsToRun:(id)set;
-- (void)setTestsToSkip:(id)set;
 - (void)setTargetApplicationPath:(NSString *)path;
 - (void)setTargetApplicationBundleID:(NSString *)identifier;
 - (void)setTargetApplicationArguments:(NSArray *)arguments;
@@ -30,8 +28,6 @@
 - (void)setTestExecutionOrdering:(NSInteger)ordering;
 - (void)setRepetitionPolicy:(id)policy;
 - (id)initWithRepetitionMode:(NSInteger)mode maximumIterations:(NSInteger)n repeatInNewRunnerProcess:(BOOL)newProcess;
-// XCTestConfigurationLoader
-+ (id)testIdentifierSetForIdentifiers:(NSArray<NSString *> *)identifiers outError:(NSError **)error;
 // XCTTestIdentifier
 - (NSString *)identifierString;
 - (NSArray<NSString *> *)components;
@@ -77,7 +73,6 @@
 - (id)initWithIncludeAllTestIdentifiers:(BOOL)all includeParallelizableTestIdentifierGroups:(BOOL)groups;
 - (id)allTestIdentifiers;
 - (NSArray *)sortedIdentifiers;
-- (BOOL)containsTestIdentifier:(id)identifier includingParents:(BOOL)parents;
 // XCTCapabilities
 - (BOOL)hasCapability:(NSString *)name;
 - (NSUInteger)versionForCapability:(NSString *)name;

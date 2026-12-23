@@ -31,7 +31,8 @@ final class SUIUITests: XCTestCase {
         let toggle = app.switches["A toggle"]
         XCTAssertEqual(toggle.value as? String, "1")
         toggle.switches.firstMatch.tap()
-        XCTAssertEqual(toggle.value as? String, "0")
+        expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: toggle)
+        waitForExpectations(timeout: 5)
     }
 
     @MainActor
@@ -46,9 +47,12 @@ final class SUIUITests: XCTestCase {
     func testSwipes() {
         let title = app.navigationBars.staticTexts["SwiftUI (sim build)"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let top = title.frame.minY
         app.swipeUp()
+        XCTAssertLessThan(title.exists ? title.frame.minY : 0, top)
         app.swipeDown()
-        XCTAssertTrue(app.staticTexts["Count: 0"].isHittable)
+        app.steppers.buttons["Increment"].tap()
+        XCTAssertTrue(app.staticTexts["Count: 1"].waitForExistence(timeout: 5))
     }
 
     @MainActor

@@ -129,34 +129,11 @@ static void Type(NSString *text) {
                         }];
 }
 
-// UIKit hands touches to the app as it draws a frame, not as they come in: `done` is called a few frames later, or the
-// app would look idle with the last ones still waiting.
-@interface SRFrames : NSObject
-@property int left;
-@property(copy) dispatch_block_t done;
-@end
-@implementation SRFrames
-- (void)frame:(CADisplayLink *)link {
-  if (--self.left == 0) {
-    [link invalidate];
-    self.done();
-  }
-}
-@end
-static void AfterTouches(dispatch_block_t done) {
-  SRFrames *frames = [SRFrames new];
-  frames.left = 3;
-  frames.done = done;
-  [[CADisplayLink displayLinkWithTarget:frames selector:@selector(frame:)] addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-}
-
 // Plays { offset, finger, phase, x, y }, { offset, text }, { offset, modifiers }
 // and { offset, key, modifiers } events at their times.
 static void Play(NSArray<NSDictionary *> *events, NSUInteger i, dispatch_time_t start, dispatch_block_t done) {
   if (i == events.count) {
-    AfterKeys(^{
-      AfterTouches(done);
-    });
+    AfterKeys(done);
     return;
   }
   NSDictionary *e = events[i];

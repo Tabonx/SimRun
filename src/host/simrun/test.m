@@ -93,6 +93,7 @@ static const char kTestUsage[] =
 
 @implementation TestRun {
   NSMutableArray<NSDictionary *> *_results;   // { target, test, name, status, duration, issues, output, profile }
+  NSMutableDictionary<NSString *, NSMutableDictionary *> *_resultOf;   // by target/test
   NSMutableArray<NSDictionary *> *_work;      // { target, shard, shards }
   NSString *_directory;
 }
@@ -100,6 +101,7 @@ static const char kTestUsage[] =
 - (instancetype)init {
   if ((self = [super init])) {
     _results = [NSMutableArray array];
+    _resultOf = [NSMutableDictionary dictionary];
     _work = [NSMutableArray array];
     char dir[PATH_MAX];
     snprintf(dir, sizeof dir, "%ssimrun-test.XXXXXX", NSTemporaryDirectory().fileSystemRepresentation);
@@ -129,6 +131,13 @@ static NSString *Indented(NSString *s, NSString *indent) {
 static void Drain(int fd, NSMutableData *data);
 static BOOL Failed(NSDictionary *result) {
   return ![@[ @"passed", @"skipped", @"expected failure" ] containsObject:result[@"status"]];
+}
+// A test with arguments fails when it does with one of them.
+static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *duration) {
+  if (!result[@"status"] || !Failed(result)) {
+    result[@"status"] = status;
+  }
+  result[@"duration"] = @(MAX([result[@"duration"] doubleValue], duration.doubleValue));
 }
 static void PrintJSON(NSDictionary *object) {
   NSData *d = [NSJSONSerialization dataWithJSONObject:object options:NSJSONWritingWithoutEscapingSlashes | NSJSONWritingSortedKeys error:nil];
@@ -164,9 +173,17 @@ static void PrintJSON(NSDictionary *object) {
 
 - (void)add:(NSDictionary *)result {
   @synchronized(self) {
-    [_results addObject:result];
     [self printResult:result];
     fflush(stdout);
+    NSString *key = [NSString stringWithFormat:@"%@/%@", result[@"target"], result[@"test"]];
+    NSMutableDictionary *before = _resultOf[key];
+    if (before && result[@"duration"]) {   // Swift Testing: a test's cases, run one after another
+      AddCase(before, result[@"status"], result[@"duration"]);
+      before[@"issues"] = [before[@"issues"] arrayByAddingObjectsFromArray:result[@"issues"]];
+    } else {
+      _resultOf[key] = [result mutableCopy];
+      [_results addObject:_resultOf[key]];
+    }
   }
 }
 // A failure that isn't one test's.
@@ -357,6 +374,9 @@ static void Drain(int fd, NSMutableData *data) {
     for (NSString *t in e[@"tests"]) {
       self.json ? PrintJSON(@{ @"target": target.name, @"test": t }) : (void)printf("%s/%s\n", target.name.UTF8String, t.UTF8String);
     }
+  } else if ([event isEqual:@"start"] && r) {   // with other arguments, at the same time
+    r[@"cases"] = @([r[@"cases"] intValue] + 1);
+    return YES;
   } else if ([event isEqual:@"start"]) {
     r = [@{ @"target": target.name, @"test": test, @"profile": profile, @"issues": [NSMutableArray array], @"offset": @(launch.output.length) } mutableCopy];
     r[@"name"] = e[@"name"];
@@ -376,9 +396,12 @@ static void Drain(int fd, NSMutableData *data) {
   } else if ([event isEqual:@"skip"] && r) {
     [r[@"issues"] addObject:@{ @"message": e[@"message"] }];
   } else if ([event isEqual:@"finish"] && r) {
-    r[@"status"] = e[@"status"];
-    r[@"duration"] = e[@"duration"];
-    [r removeObjectForKey:@"offset"];
+    AddCase(r, e[@"status"], e[@"duration"]);
+    if ([r[@"cases"] intValue] > 0) {
+      r[@"cases"] = @([r[@"cases"] intValue] - 1);
+      return YES;
+    }
+    [r removeObjectsForKeys:@[ @"offset", @"cases" ]];
     [launch.running removeObjectForKey:test];
     [launch.order removeObject:test];
     [launch.finished addObject:test];
@@ -440,7 +463,7 @@ static void Drain(int fd, NSMutableData *data) {
     r[@"status"] = l.timedOut ? @"timed out" : @"crashed";
     [r[@"issues"] addObject:@{ @"message": l.timedOut ? [NSString stringWithFormat:@"still running after %g s", self.timeout] : [NSString stringWithFormat:@"%@ %@", target.host.lastPathComponent, l.death] }];
     r[@"output"] = [l outputFrom:[r[@"offset"] unsignedIntegerValue]];
-    [r removeObjectForKey:@"offset"];
+    [r removeObjectsForKeys:@[ @"offset", @"cases" ]];
     [done addObject:l.order[0]];
     unexplained = nil;
     [self add:r];

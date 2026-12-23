@@ -87,6 +87,10 @@ final class StoppedTests: XCTestCase {
         #expect(number != 2)
     }
 
+    @Test(.serialized, arguments: [1, 2, 3]) func takesInOrder(number: Int) {
+        #expect(number != 2)
+    }
+
     @Test func knownIssue() {
         withKnownIssue {
             Issue.record("known")

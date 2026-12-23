@@ -20,31 +20,13 @@ static NSString *Identifier(id identifier) {
 }
 
 // ---------------------------------------------------------------- the configuration
-static id IdentifierSet(NSArray<NSString *> *names) {
-  if (!names.count) {
-    return nil;
-  }
-  NSError *error = nil;
-  id set = [NSClassFromString(@"XCTestConfigurationLoader") testIdentifierSetForIdentifiers:names outError:&error];
-  if (!set) {
-    SREmit(@{ @"event": @"error", @"message": error.localizedDescription ?: @"bad test identifier" });
-    _exit(70);
-  }
-  return set;
-}
-
-// `simrun test --list` and --jobs need to know the tests first; then XCTest runs what this end tells it to.
-static BOOL DrivesTests(void) {
-  return [SRTestPlan()[@"list"] boolValue] || SRTestPlan()[@"shards"];
-}
-
 static id MakeConfiguration(void) {
   NSDictionary *plan = SRTestPlan();
   id c = [NSClassFromString(@"XCTestConfiguration") new];
   [c setTestBundleURL:[NSURL fileURLWithPath:plan[@"bundle"]]];
   [c setProductModuleName:plan[@"module"]];
   [c setReportResultsToIDE:YES];
-  [c setTestsDrivenByIDE:DrivesTests()];
+  [c setTestsDrivenByIDE:YES];
   [c setReportActivities:YES];
   [c setTestsMustRunOnMainThread:YES];
   [c setInProcessParallelizationEnabled:![plan[@"serial"] boolValue]];
@@ -63,24 +45,28 @@ static id MakeConfiguration(void) {
     [c setSystemAttachmentLifetime:2];   // never: no recording of every test
     [c setAutomationFrameworkPath:[plan[@"automationSupport"] stringByDeletingLastPathComponent]];
   }
-  if (plan[@"only"]) {
-    [c setTestsToRun:IdentifierSet(plan[@"only"])];
-  }
-  if (plan[@"skip"]) {
-    [c setTestsToSkip:IdentifierSet(plan[@"skip"])];
-  }
   return c;
+}
+
+// Whether `names` has the test or a suite it is in. Swift's tests are called Suite/test(), which people type without ().
+static BOOL Names(NSArray<NSString *> *names, NSString *test) {
+  for (NSString *name in names) {
+    if ([test isEqualToString:name] || [test isEqualToString:[name stringByAppendingString:@"()"]] || [test hasPrefix:[name stringByAppendingString:@"/"]]) {
+      return YES;
+    }
+  }
+  return NO;
 }
 
 // Of all tests, the ones this process runs: its share of the suites, the largest given out first, each to the process
 // with the fewest tests so far. Every process of the target comes to the same division.
 static NSArray *Selected(NSArray *all) {
   NSDictionary *plan = SRTestPlan();
-  id only = IdentifierSet(plan[@"only"]), skip = IdentifierSet(plan[@"skip"]);
+  NSArray *only = plan[@"only"], *skip = plan[@"skip"];
   NSUInteger shard = [plan[@"shard"] unsignedIntegerValue], shards = [plan[@"shards"] unsignedIntegerValue] ?: 1;
   NSMutableDictionary<NSString *, NSMutableArray *> *suites = [NSMutableDictionary dictionary];
   for (id test in all) {
-    if ([test isContainer] || (only && ![only containsTestIdentifier:test includingParents:YES])) {
+    if ([test isContainer] || (only && !Names(only, Identifier(test)))) {
       continue;
     }
     NSString *suite = ((NSArray *)[test components]).firstObject;
@@ -105,7 +91,7 @@ static NSArray *Selected(NSArray *all) {
   }
   NSMutableArray *mine = [NSMutableArray array];
   for (id test in shares[shard]) {
-    if (![skip containsTestIdentifier:test includingParents:YES]) {
+    if (!Names(skip, Identifier(test))) {
       [mine addObject:test];
     }
   }
@@ -130,9 +116,7 @@ static NSArray *Selected(NSArray *all) {
   DTXRemoteInvocationReceipt *r = Receipt(MakeConfiguration());
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     [self->_session _IDE_startExecutingTestPlanWithProtocolVersion:@36];
-    if (DrivesTests()) {
-      [self driveTests];
-    }
+    [self driveTests];
   });
   return r;
 }
