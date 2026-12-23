@@ -31,6 +31,11 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 - (BOOL)spawnArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env cwd:(NSString *)cwd
         bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds error:(NSString **)error;
 - (void)terminate;   // end the app (window closed / client went away / Quit App)
+// Stopped in the background, as iOS suspends apps: every script and command that needs it running wakes it first.
+@property (readonly, getter=isSuspended) BOOL suspended;
+@property (readonly) BOOL expired;   // ended because its background time was up
+@property (readonly) BOOL quitting;  // -terminate was called
+- (void)wake;
 - (void)bringToFront;   // shows the window (once ready), and SimRun with it
 // Collect the app's stdout/stderr from `fd` (read end of a pipe; the session owns it) into the log window and
 // ~/Library/Logs/SimRun/<title>.log. Used for apps launched from the launcher (no terminal).

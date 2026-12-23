@@ -21,6 +21,8 @@
 #include "script.h"
 #include "protocol.h"
 #import "app.h"
+#include "scenes/scenes.h"
+#import "system/system.h"
 
 int gSRVerbose;
 
@@ -108,6 +110,10 @@ static void SRReceive(void) {
       }
       continue;
     }
+    if (h->msgh_id == SR_MSG_APP_TERMINATE) {   // system/
+      SRScenesTerminate();
+      continue;
+    }
     if (h->msgh_id == MACH_NOTIFY_DEAD_NAME) {   // the port of an inspect watcher that has gone
       mach_port_t name = u.dead.not_port;
       dispatch_async(dispatch_get_main_queue(), ^{
@@ -134,6 +140,7 @@ static void SRReceive(void) {
       SRScript *script = [[SRScript alloc] initWithSource:src flags:u.m.flags emit:^(uint32_t kind, NSString *text) {
         SRSendOutput(reply, kind, text);
         if (kind == SR_SCRIPT_RESULT || kind == SR_SCRIPT_EXCEPTION) {
+          SRLifecycleScriptEnded();
           @synchronized (scripts) {
             [scripts removeObjectForKey:@(reply)];
             mach_port_deallocate(mach_task_self(), reply);
@@ -141,6 +148,7 @@ static void SRReceive(void) {
         }
       }];
       scripts[@(reply)] = script;
+      SRLifecycleScriptStarted();
       dispatch_async(dispatch_get_main_queue(), ^{
         [script start];
       });

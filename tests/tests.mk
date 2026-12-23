@@ -68,7 +68,19 @@ WCPhone_SRC    := $(WCPhone_DIR)/WCPhone.swift $(WCPhone_DIR)/Session.swift
 WCPhone_CC     := $(call IOS_SWIFT,17.0)
 WCPhone_WATCH  := WCWatch
 
-TEST_APP_NAMES := Hello FailTest SUI HIDTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone
+# SystemTest and SystemUIKit: what iOS does to an app (docs/system.md), as SwiftUI and as a UIKit scene delegate see it.
+SystemTest_DIR   := tests/apps/systemtest
+SystemTest_SRC   := $(wildcard $(SystemTest_DIR)/*.swift)
+SystemTest_CC    := $(call IOS_SWIFT,17.0)
+SystemTest_DEPS  := $(SystemTest_DIR)/Entitlements.plist
+SystemTest_FLAGS := -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker $(SystemTest_DEPS)
+SystemUIKit_DIR   := tests/apps/systemuikit
+SystemUIKit_SRC   := $(SystemUIKit_DIR)/main.m
+SystemUIKit_CC    := $(SIMCC)
+SystemUIKit_DEPS  := $(SystemTest_DIR)/Entitlements.plist
+SystemUIKit_FLAGS := -framework UIKit -Wl,-sectcreate,__TEXT,__entitlements,$(SystemUIKit_DEPS)
+
+TEST_APP_NAMES := SystemTest SystemUIKit Hello FailTest SUI HIDTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share
@@ -89,12 +101,12 @@ $(SHOWCASE_OBJ)/watch/ShowcaseWatch: $(SHOWCASE_WATCH_SRC)
 	$(call WATCH_SWIFT,10.0) -O $^ -o $@
 $(SHOWCASE_OBJ)/phone/icon/Assets.car: $(SHOWCASE_ICON)
 	@rm -rf $(@D) && mkdir -p $(@D)
-	xcrun actool $(SHOWCASE)/AppIcon.icon --compile $(@D) --platform iphonesimulator --minimum-deployment-target 26.0 \
-	  --app-icon AppIcon --output-partial-info-plist $(SHOWCASE_OBJ)/phone/icon.plist >/dev/null
+	xcrun actool $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform iphonesimulator --minimum-deployment-target 26.0 \
+	  --app-icon AppIcon --output-partial-info-plist $(abspath $(SHOWCASE_OBJ))/phone/icon.plist >/dev/null
 $(SHOWCASE_OBJ)/watch/icon/Assets.car: $(SHOWCASE_ICON)
 	@rm -rf $(@D) && mkdir -p $(@D)
-	xcrun actool $(SHOWCASE)/AppIcon.icon --compile $(@D) --platform watchsimulator --minimum-deployment-target 10.0 \
-	  --app-icon AppIcon --output-partial-info-plist $(SHOWCASE_OBJ)/watch/icon.plist >/dev/null
+	xcrun actool $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform watchsimulator --minimum-deployment-target 10.0 \
+	  --app-icon AppIcon --output-partial-info-plist $(abspath $(SHOWCASE_OBJ))/watch/icon.plist >/dev/null
 $(SHOWCASE_WATCH): $(SHOWCASE_OBJ)/watch/ShowcaseWatch $(SHOWCASE_OBJ)/watch/icon/Assets.car $(SHOWCASE)/Watch/Info.plist
 	@rm -rf $@ && mkdir -p $@
 	@cp $(SHOWCASE)/Watch/Info.plist $(SHOWCASE_OBJ)/watch/ShowcaseWatch $@/ && cp $(SHOWCASE_OBJ)/watch/icon/* $@/

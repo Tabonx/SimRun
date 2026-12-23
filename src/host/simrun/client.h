@@ -50,5 +50,11 @@ NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines);
 int Eval(NSArray<NSString *> *args);       // eval.m
 NSString *Target(NSString *target);        // eval.m: a locator as an agent writes it, as JavaScript
 NSString *Quoted(NSString *s);             // eval.m: a JavaScript string literal
+NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictionary *options);   // system.m: a system operation
+int OpenURL(NSArray<NSString *> *args);    // system.m
+int Background(NSArray<NSString *> *args);
+int Foreground(NSArray<NSString *> *args);
+int Lock(NSArray<NSString *> *args);
+int MemoryWarning(NSArray<NSString *> *args);
 int MCP(NSArray<NSString *> *args);        // mcp.m
 int Skill(NSArray<NSString *> *args);      // skill.m

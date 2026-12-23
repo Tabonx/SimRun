@@ -94,7 +94,13 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 - (NSDictionary *)describeExit:(SRRequest *)r {
   NSMutableDictionary *exit = [@{ @"pid": @(r.session.pid), @"process": r.argv.firstObject.lastPathComponent } mutableCopy];
   int st = r.exitStatus.intValue;
-  if (WIFEXITED(st)) {
+  if (r.session.expired) {
+    exit[@"signal"] = @"SIGKILL";
+    exit[@"reason"] = @"was ended: its background time was up and it still held a background task";
+  } else if (r.session.quitting && WIFEXITED(st) && !WEXITSTATUS(st)) {
+    exit[@"status"] = @0;
+    exit[@"reason"] = @"was quit";
+  } else if (WIFEXITED(st)) {
     exit[@"status"] = @(WEXITSTATUS(st));
     exit[@"reason"] = [NSString stringWithFormat:@"exited with status %d", WEXITSTATUS(st)];
   } else {
@@ -131,7 +137,8 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
   double timeout = SRSeconds(d, @"timeout", 60);
-  NSString *waitFor = SRString(d, @"waitFor");
+  // what it is launched for (`launch`) has to have worked, then `waitFor` has to be on screen
+  NSString *waitFor = SRString(d, @"waitFor"), *launch = d[@"launch"] ? @"await system.perform('launched');" : nil;
   SRRequest *r = [SRRequest new];
   NSString *err = [self prepareClientRun:r request:d];
   if (err) {
@@ -195,7 +202,7 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
         app[@"seconds"] = @(round((CFAbsoluteTimeGetCurrent() - start) * 1000) / 1000);
         [client finish:app];
       };
-      if (!waitFor) {
+      if (!waitFor && !launch) {
         answered = YES;
         succeed();
         return;
@@ -204,7 +211,8 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
       answered = YES;
       __block SRScriptRun *run = nil;
       double left = MAX(timeout - (CFAbsoluteTimeGetCurrent() - start), 1);
-      NSString *script = [NSString stringWithFormat:@"await (%@).first().waitFor({ timeout: %.0f })", waitFor, left * 1000];
+      NSString *script = [NSString stringWithFormat:@"%@ %@", launch ?: @"",
+                                                    waitFor ? [NSString stringWithFormat:@"await (%@).first().waitFor({ timeout: %.0f })", waitFor, left * 1000] : @""];
       run = [r.session runScript:script flags:0 output:^(NSString *key, NSString *text) {
         if ([key isEqual:@"log"] || [key isEqual:@"warning"]) {
           return;
@@ -272,6 +280,7 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
   NSMutableDictionary *again = [r.clientRequest mutableCopy];
   again[@"waitFor"] = d[@"waitFor"];
   again[@"timeout"] = d[@"timeout"];
+  again[@"launch"] = d[@"launch"];
   [r afterExit:^{
     [self runDetached:again client:client];
   }];

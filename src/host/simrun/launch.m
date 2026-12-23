@@ -14,7 +14,7 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
                                         @"--with-watch-app": @"withWatchApp", @"--detach": @"detach",
-                                        @"--wait-for": @"waitFor", @"--timeout": @"timeout" },
+                                        @"--wait-for": @"waitFor", @"--timeout": @"timeout", @"--open-url": @"openURL" },
                                [NSSet setWithObjects:@"--headless", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
                                [NSSet setWithObject:@"--pick"],
                                YES, o, rest);
@@ -82,12 +82,16 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   if (camLoop) {
     [env addObject:@"CAMERA_INPUT_LOOP=1"];
   }
-  [o removeObjectsForKeys:@[ @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
+  NSString *openURL = o[@"openURL"];
+  [o removeObjectsForKeys:@[ @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop", @"openURL" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
 
   if (o[@"waitFor"]) {
     req[@"waitFor"] = Target(o[@"waitFor"]);
+  }
+  if (openURL) {
+    req[@"launch"] = @{ @"name": @"openurl", @"args": @{ @"url": openURL } };
   }
   if (o[@"timeout"]) {
     req[@"timeout"] = @([o[@"timeout"] doubleValue]);

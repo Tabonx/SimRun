@@ -7,6 +7,8 @@ typedef enum {
   SRModuleContainer,    // container/
   SRModuleWatch,        // watch/: WatchKit's launch without LaunchServices (watchOS apps only)
   SRModuleRender,       // render/: the in-process render server; before scenes, which UIKit asks for the display
+  SRModuleSystem,       // system/: what iOS does to an app (simrun openurl, background, push…); before scenes, which asks it
+                        // what the app is launched with
   SRModuleScenes,       // scenes/
   SRModuleHID,          // hid/
   SRModuleTextInput,    // textinput/: the input method, text into the focused text input
@@ -33,6 +35,7 @@ SR_HIDDEN void SRLocaleStart(void);
 SR_HIDDEN void SRContainerStart(void);
 SR_HIDDEN void SRWatchStart(void);
 SR_HIDDEN void SRRenderStart(void);
+SR_HIDDEN void SRSystemStart(void);
 SR_HIDDEN void SRScenesStart(void);
 SR_HIDDEN void SRHIDStart(void);
 SR_HIDDEN void SRTextInputStart(void);

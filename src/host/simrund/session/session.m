@@ -343,6 +343,7 @@ static NSString *SRPlainString(id s) {
   NSSize _contentSize;
   CGFloat _contentScale;
   BOOL _exited, _sawFrame, _takesScripts;
+  NSHashTable<SRScriptRun *> *_scripts;   // the latest ones, weak
   NSMutableArray<dispatch_block_t> *_whenUsable;
   dispatch_source_t _outSource;
   NSMutableString *_log;
@@ -656,15 +657,50 @@ static NSString *SRPlainString(id s) {
   if (_pid <= 0 || _exited) {
     return;
   }
-  kill(_pid, SIGTERM);
+  _quitting = YES;
+  if (_suspended) {   // as on iOS: a suspended app isn't told
+    kill(_pid, SIGKILL);
+    return;
+  }
+  mach_msg_header_t h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0), .msgh_size = sizeof h, .msgh_remote_port = _scriptPort,
+                          .msgh_id = SR_MSG_APP_TERMINATE };
+  BOOL told = _sawFrame && _scriptPort && mach_msg(&h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof h, 0, MACH_PORT_NULL, 100, MACH_PORT_NULL) == KERN_SUCCESS;
+  if (!told) {
+    kill(_pid, SIGTERM);
+  }
   pid_t pid = _pid;
   __weak SRSession *weakSelf = self;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((told ? 5 : 1.5) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     SRSession *s = weakSelf;
     if (s && !s->_exited && s->_pid == pid) {
       kill(pid, SIGKILL);
     }
   });
+}
+
+// ---- suspension (protocol.h SR_MSG_APP_STATE, docs/system.md)
+- (BOOL)runsScript {
+  for (SRScriptRun *run in _scripts) {
+    if (run.running) {
+      return YES;
+    }
+  }
+  return NO;
+}
+- (void)appWants:(uint32_t)what {
+  if (what == SR_APP_EXPIRED) {
+    _expired = YES;
+    kill(_pid, SIGKILL);
+  } else if (what == SR_APP_SUSPEND && !_quitting && !self.runsScript) {
+    _suspended = YES;
+    kill(_pid, SIGSTOP);
+  }
+}
+- (void)wake {
+  if (_suspended && !_exited) {
+    _suspended = NO;
+    kill(_pid, SIGCONT);
+  }
 }
 - (void)windowWillClose:(NSNotification *)n {
   [self terminate];
@@ -831,7 +867,16 @@ static NSString *SRPlainString(id s) {
 
 // ---------------------------------------------------------------- scripts (scriptrun.h)
 - (SRScriptRun *)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *key, NSString *text))output {
-  return _exited || !_scriptPort ? nil : [[SRScriptRun alloc] initWithSource:source flags:flags scriptPort:_scriptPort output:output];
+  if (_exited || !_scriptPort) {
+    return nil;
+  }
+  [self wake];
+  SRScriptRun *run = [[SRScriptRun alloc] initWithSource:source flags:flags scriptPort:_scriptPort output:output];
+  if (run) {
+    _scripts = _scripts ?: [NSHashTable weakObjectsHashTable];
+    [_scripts addObject:run];
+  }
+  return run;
 }
 
 - (BOOL)isUsable {
@@ -1005,6 +1050,7 @@ static NSString *SRPlainString(id s) {
     sr_port_msg_t p;
     sr_frame_msg_t f;
     sr_text_state_msg_t t;
+    sr_app_state_msg_t a;
     char buf[1024];
   } m;
   while (mach_msg(&m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof m, _port, 0, 0) == KERN_SUCCESS) {
@@ -1024,6 +1070,9 @@ static NSString *SRPlainString(id s) {
             o(_textFocused, _caret);
           }
         }
+        break;
+      case SR_MSG_APP_STATE:
+        [self appWants:m.a.state];
         break;
       case SR_MSG_SCRIPT_HELLO:
         if (_scriptPort) {

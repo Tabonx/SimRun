@@ -1,0 +1,90 @@
+// system — app.dylib module: what iOS does to an app or for it, when `simrun` or a script asks (docs/system.md).
+//
+//   system.m      this overview, the operations' registry, the app's launch actions
+//   links.m       URLs and universal links into the app
+//   lifecycle.m   foreground, background, lock, memory warning, termination; RunningBoard's assertions and suspension
+//
+// An operation runs in the app, on its main thread, and hands UIKit what SpringBoard would send. SimRun reaches it with a
+// script (script/js/system.js), so a command and a script do the same thing.
+//
+// Env: SYSTEM_VERBOSE, SYSTEM_LAUNCH ({ name, args }: the operation the app is launched for).
+#import <UIKit/UIKit.h>
+#include <mach-o/dyld.h>
+#include <mach-o/getsect.h>
+#import "app.h"
+#import "script/script.h"
+#import "system/system.h"
+
+int gSRSystemVerbose;
+
+static NSMutableDictionary<NSString *, SRSystemOperation> *gOperations;
+
+void SRSystemOn(NSString *name, SRSystemOperation operation) {
+  if (!gOperations) {
+    gOperations = [NSMutableDictionary dictionary];
+  }
+  gOperations[name] = operation;
+}
+
+void SRSystemPerform(NSString *name, NSDictionary *args, SRSystemReply reply) {
+  SRSystemOperation operation = gOperations[name];
+  if (!operation) {
+    reply(nil, [NSString stringWithFormat:@"There is no system operation %@", name]);
+    return;
+  }
+  dispatch_async(dispatch_get_main_queue(), ^{
+    operation(args, reply);
+  });
+}
+
+void SRInstallSystemBindings(JSValue *native) {
+  native[@"system"] = ^(NSString *name, JSValue *args, JSValue *reply) {
+    NSDictionary *a = [args toDictionary];
+    // the reply comes from any thread; SRInScript is made here, while the script that calls is known
+    __block id value = nil;
+    __block NSString *error = nil;
+    dispatch_block_t call = SRInScript(^{
+      [reply callWithArguments:@[ value ?: NSNull.null, error ?: NSNull.null ]];
+    });
+    SRSystemPerform(name, [a isKindOfClass:NSDictionary.class] ? a : @{}, ^(id v, NSString *e) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        value = v;
+        error = e;
+        call();
+      });
+    });
+  };
+}
+
+// ---------------------------------------------------------------- the app
+// Simulator builds carry their entitlements in this section, for the linker's sake: their signature has none.
+NSDictionary *SRAppEntitlements(void) {
+  static NSDictionary *entitlements;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    unsigned long size = 0;
+    const struct mach_header_64 *executable = NULL;
+    for (uint32_t i = 0; i < _dyld_image_count() && !executable; i++) {
+      if (_dyld_get_image_header(i)->filetype == MH_EXECUTE) {
+        executable = (const struct mach_header_64 *)_dyld_get_image_header(i);
+      }
+    }
+    uint8_t *p = executable ? getsectiondata(executable, "__TEXT", "__entitlements", &size) : NULL;
+    NSData *data = p ? [NSData dataWithBytes:p length:size] : nil;
+    id plist = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:NULL] : nil;
+    entitlements = [plist isKindOfClass:NSDictionary.class] ? plist : @{};
+  });
+  return entitlements;
+}
+
+NSString *SRStateFile(NSString *name) {
+  NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/SimRun"];
+  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  return [dir stringByAppendingPathComponent:name];
+}
+
+void SRSystemStart(void) {
+  gSRSystemVerbose = getenv("SYSTEM_VERBOSE") != NULL;
+  SRLifecycleStart();
+  SRLinksStart();
+}

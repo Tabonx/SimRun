@@ -22,6 +22,11 @@
 //               frame and takes scripts) and, with waitFor (a locator, as JavaScript), once that is visible; or an
 //               error after which no app is left running, unless the reply has its pid. timeout: seconds (default 60).
 //               Closing the connection before the reply quits the app.
+//               launch: { name, args }: the system operation the app is launched for (system.md): openurl. With detach
+//               the reply waits for it, and is an error, the app running, if the app didn't get it.
+//   system      { instance, profile?, name: string, args?: dictionary, timeout?: number } what iOS does to an app
+//               (system.md): openurl, background, push… replies as eval's, the result as JSON; a suspended app is woken
+//               for it. openurl of an app that has exited launches it again as it was, and replies as relaunch does.
 //   relaunch    { instance: string, profile?, waitFor?, timeout? } -> as run with detach. Quits the app if it is still
 //               running, then repeats the request it came from.
 //   logs        { instance: string, profile? } -> the app as `list` describes it; exit as in an error reply if it isn't

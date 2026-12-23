@@ -6,6 +6,7 @@
 //   simns.m     a simns per runtime, and the Mac-side services published in each
 //   launch.m    launching an app: its environment, its namespace, its session
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
+//   system.m    what iOS does to an app: openurl, background, push… (docs/system.md)
 //   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
 #pragma once
 #import <Cocoa/Cocoa.h>
@@ -165,6 +166,11 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 // The app that exited last among those `spec` names, unless one is running.
 - (SRRequest *)endedInstanceMatching:(NSString *)spec profile:(NSString *)profile;
 @end
+
+@interface SRServer (System)
+- (void)systemRequest:(NSDictionary *)d client:(SRClient *)client;
+@end
+NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run);   // for a `run` request with `launch`
 
 @interface SRServer (Clients)
 - (BOOL)startListening;

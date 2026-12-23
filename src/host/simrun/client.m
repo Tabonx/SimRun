@@ -83,6 +83,7 @@ int FailWith(NSDictionary *error, NSDictionary *more) {
 NSDictionary *AppJSON(NSDictionary *i) {
   NSMutableDictionary *a = [@{ @"pid": i[@"pid"], @"name": i[@"title"], @"executable": i[@"executable"], @"profile": i[@"profile"] ?: @"default",
                                @"runtime": i[@"runtime"], @"ready": @([i[@"ready"] boolValue]), @"headless": @([i[@"headless"] boolValue]) } mutableCopy];
+  a[@"suspended"] = i[@"suspended"];
   a[@"path"] = i[@"app"];
   a[@"bundleID"] = i[@"bundleID"];
   a[@"device"] = i[@"device"];

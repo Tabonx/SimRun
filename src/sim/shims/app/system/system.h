@@ -1,0 +1,41 @@
+// system.h — what iOS does to an app or for it, on demand (docs/system.md): the operations behind `simrun openurl`,
+// `background`, `push`… and the `system` object in scripts. Each file here adds its own with SRSystemOn.
+#pragma once
+#import "common.h"
+
+@class JSValue;
+
+// An operation's outcome, once, on any thread: its value (a property list, or nil) or what went wrong.
+typedef void (^SRSystemReply)(id value, NSString *error);
+typedef void (^SRSystemOperation)(NSDictionary *args, SRSystemReply reply);
+
+SR_HIDDEN void SRSystemOn(NSString *name, SRSystemOperation operation);   // runs on the main thread
+SR_HIDDEN void SRSystemPerform(NSString *name, NSDictionary *args, SRSystemReply reply);
+SR_HIDDEN void SRInstallSystemBindings(JSValue *native);   // native.system(name, args, reply), for script/js/system.js
+
+// The BSActions the app is launched with (`simrun openurl` of an app that isn't running); waits for them to be made.
+SR_HIDDEN NSSet *SRSystemLaunchActions(void);
+
+// The app's own files and declarations.
+SR_HIDDEN NSDictionary *SRAppEntitlements(void);
+SR_HIDDEN NSString *SRStateFile(NSString *name);   // a file of SimRun's in the app's container (Library/SimRun)
+
+// lifecycle.m: a script runs in the app, or no longer does. The app isn't suspended meanwhile.
+SR_HIDDEN void SRLifecycleScriptStarted(void);
+SR_HIDDEN void SRLifecycleScriptEnded(void);
+SR_HIDDEN BOOL SRIsForeground(void);
+// Moves the app to the foreground (or leaves it where it is) and has UIKit handle `action`.
+SR_HIDDEN void SRDeliverAction(id action, BOOL foreground, dispatch_block_t done);
+
+SR_HIDDEN void SRLifecycleStart(void);
+SR_HIDDEN void SRLinksStart(void);
+
+
+extern int gSRSystemVerbose;
+#define SYSLOG(fmt, ...) fprintf(stderr, "[system] " fmt "\n", ##__VA_ARGS__)
+#define SYSVLOG(fmt, ...) \
+  do { \
+    if (gSRSystemVerbose) { \
+      SYSLOG(fmt, ##__VA_ARGS__); \
+    } \
+  } while (0)

@@ -18,9 +18,8 @@
 // Also (each independent, see SCENES.md):
 //  * BKSDisplayServicesStart stub + GSSetMainScreenInfo (no backboardd), and the backlight's notify state set to on.
 //  * BackBoard HID BSService endpoint ("com.apple.backboard.hid-services.xpc") -> in-process anonymous XPC sink.
-//  * No com.apple.runningboard: RBS assertions are granted in-process (background tasks, Core Data's store opening).
 //  * No LaunchServices: -[UTType conformsToType:nil] (unresolvable type) is NO instead of an assertion (drag & drop).
-// Exported API (scenes.h): SRScenesUpdate, SRScenesSetLayersCallback, SRScenesGetMainContextID.
+// Exported API (scenes.h): SRScenesUpdate, SRScenesSend, SRScenesTerminate, SRScenesSetLayersCallback, SRScenesGetMainContextID.
 // Env: SCENES_W/SCENES_H/SCENES_SCALE (default: the display, SIMULATOR_MAINSCREEN_*), SCENES_VERBOSE, SCENES_NO_SINK.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -31,6 +30,7 @@
 #include <notify.h>
 #import "app.h"
 #include "scenes.h"
+#import "system/system.h"
 
 #define LOG(fmt, ...) fprintf(stderr, "[scenes] " fmt "\n", ##__VA_ARGS__)
 
@@ -47,6 +47,10 @@
 - (void)handshakeWithRemnants:(id)r;
 - (void)createSceneWithIdentity:(id)identity parameters:(id)params transitionContext:(id)tc completion:(void (^)(id))c;
 - (void)sceneID:(id)sceneIdentity updateWithSettingsDiff:(id)diff transitionContext:(id)tc completion:(void (^)(id))c;
+- (void)willTerminateWithTransitionContext:(id)tc;
+// FBSSceneTransitionContext, UIApplicationSceneTransitionContext
+- (void)setActions:(NSSet *)actions;
+- (void)setPayload:(NSDictionary *)payload;
 // FBSSceneIdentity / parameters / settings
 + (id)identityForIdentifier:(NSString *)i workspaceIdentifier:(NSString *)w;
 + (id)parametersForSpecification:(id)spec;
@@ -334,6 +338,7 @@ static id SRNewTransitionContext(void) {
   return [c ?: NSClassFromString(@"UIApplicationSceneTransitionContext") new];
 }
 
+static void SRScenesFill(id transitionContext, NSSet *actions);
 static void SRCreateScene(void) {
   Class ParamsC = NSClassFromString(@"FBSMutableSceneParameters");
   Class IdentityC = NSClassFromString(@"FBSSceneIdentity");
@@ -351,9 +356,36 @@ static void SRCreateScene(void) {
   gCurrentSettings = [[params settings] copy];
   id identity = gIdentity = [IdentityC identityForIdentifier:gSceneID workspaceIdentifier:@"com.apple.frontboard.systemappservices"];
   id tc = SRNewTransitionContext();
+  SRScenesFill(tc, SRSystemLaunchActions());
   LOG("createScene %s %gx%g@%g display=%s", gSceneID.UTF8String, gW, gH, gScale, dc ? "main" : "nil");
   [gScenesClient createSceneWithIdentity:identity parameters:params transitionContext:tc completion:^(id err) {
     LOG("createScene completion err=%s", [[err description] UTF8String]);
+  }];
+}
+
+// What SpringBoard sends along with a scene's transition: URLs, activities and notifications to handle.
+static void SRScenesFill(id transitionContext, NSSet *actions) {
+  if (actions.count) {
+    [transitionContext setActions:actions];
+  }
+}
+
+// On the workspace queue: the scene's settings as `change` makes them, and `actions` for the app to handle with them.
+static void SRSendSettings(void (^change)(id settings), NSSet *actions, dispatch_block_t done) {
+  id m = [gCurrentSettings mutableCopy];
+  change(m);
+  id newSettings = [m copy];
+  id diff = [NSClassFromString(@"FBSSceneSettingsDiff") diffFromSettings:gCurrentSettings toSettings:newSettings];
+  gCurrentSettings = newSettings;
+  id tc = SRNewTransitionContext();
+  SRScenesFill(tc, actions);
+  [gScenesClient sceneID:gIdentity updateWithSettingsDiff:diff transitionContext:tc completion:^(id err) {
+    if (err) {
+      LOG("updateScene err=%s", [[err description] UTF8String]);
+    }
+    if (done) {
+      done();
+    }
   }];
 }
 
@@ -361,19 +393,26 @@ static void SRCreateScene(void) {
 __attribute__((visibility("default")))
 void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground, long orient) {
   SRWorkspaceAsync(^{
-    id m = [gCurrentSettings mutableCopy];
-    SRApplySettings(m, w, h, foreground, orient);
-    id newSettings = [m copy];
-    id diff = [NSClassFromString(@"FBSSceneSettingsDiff") diffFromSettings:gCurrentSettings toSettings:newSettings];
-    gCurrentSettings = newSettings;
     LOG("updateScene %gx%g fg=%d orient=%ld", w, h, foreground, (long)orient);
-    [gScenesClient sceneID:gIdentity updateWithSettingsDiff:diff
-         transitionContext:SRNewTransitionContext()
-                completion:^(id err) {
-      if (err) {
-        LOG("updateScene err=%s", [[err description] UTF8String]);
-      }
-    }];
+    SRSendSettings(^(id s) {
+      SRApplySettings(s, w, h, foreground, orient);
+    }, nil, nil);
+  });
+}
+
+void SRScenesSend(BOOL foreground, NSSet *actions, dispatch_block_t done) {
+  SRWorkspaceAsync(^{
+    LOG("sendActions fg=%d %s", foreground, [[actions valueForKey:@"class"] description].UTF8String ?: "");
+    SRSendSettings(^(id<SRMutableSceneSettings> s) {
+      [s setForeground:foreground];
+    }, actions, done);
+  });
+}
+
+void SRScenesTerminate(void) {
+  SRWorkspaceAsync(^{
+    LOG("willTerminate");
+    [gScenesClient willTerminateWithTransitionContext:SRNewTransitionContext()];
   });
 }
 
@@ -549,38 +588,6 @@ static id sr_endpointForMachName(id self, SEL _cmd, NSString *mach, NSString *se
   return e;
 }
 
-// No runningboardd: nothing here ever suspends the app, so every assertion that would keep it running is granted at
-// once. Refusing them made -beginBackgroundTaskWithName: return UIBackgroundTaskInvalid, which Core Data retries forever
-// before it opens a store in an app group, and left alone RBSConnection sleeps between its own retries during launch.
-extern kern_return_t bootstrap_look_up(mach_port_t bp, const char *name, mach_port_t *out);
-static BOOL SRRunningBoardMissing(void) {
-  static BOOL missing;
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    mach_port_t p = MACH_PORT_NULL;
-    missing = bootstrap_look_up(bootstrap_port, "com.apple.runningboard", &p) != KERN_SUCCESS;
-    if (p) {
-      mach_port_deallocate(mach_task_self(), p);
-    }
-  });
-  return missing;
-}
-static IMP gOrigAcquireAssertion;
-static id sr_acquireAssertion(id self, SEL _cmd, id assertion, NSError **error) {
-  if (!SRRunningBoardMissing()) {
-    return ((id (*)(id, SEL, id, NSError **))gOrigAcquireAssertion)(self, _cmd, assertion, error);
-  }
-  return ((id (*)(id, SEL, int))objc_msgSend)(NSClassFromString(@"RBSAssertionIdentifier"),
-                                              NSSelectorFromString(@"identifierWithClientPid:"), getpid());
-}
-static IMP gOrigInvalidateAssertion;
-static BOOL sr_invalidateAssertion(id self, SEL _cmd, id identifier, NSError **error) {
-  if (!SRRunningBoardMissing()) {
-    return ((BOOL (*)(id, SEL, id, NSError **))gOrigInvalidateAssertion)(self, _cmd, identifier, error);
-  }
-  return YES;
-}
-
 // No LaunchServices (lsd and its containermanagerd chain don't run): UTType resolves only the built-in core types, so
 // +[UTType typeWithIdentifier:] (even _typeWithIdentifier:allowUndeclared:YES) returns nil for anything else, e.g.
 // UIKit's own com.apple.uikit.useractivity. Callers that assume a type, like the drag statistics logged when a drag
@@ -595,14 +602,6 @@ void SRScenesStart(void) {
   {
     Method m = class_getClassMethod(NSClassFromString(@"BSServiceConnectionEndpoint"), NSSelectorFromString(@"endpointForMachName:service:instance:"));
     gOrigEndpointForMachName = method_setImplementation(m, (IMP)sr_endpointForMachName);
-    Method a = class_getInstanceMethod(NSClassFromString(@"RBSConnection"), NSSelectorFromString(@"acquireAssertion:error:"));
-    if (a) {
-      gOrigAcquireAssertion = method_setImplementation(a, (IMP)sr_acquireAssertion);
-    }
-    Method i = class_getInstanceMethod(NSClassFromString(@"RBSConnection"), NSSelectorFromString(@"invalidateAssertionWithIdentifier:error:"));
-    if (i) {
-      gOrigInvalidateAssertion = method_setImplementation(i, (IMP)sr_invalidateAssertion);
-    }
     Method c = class_getInstanceMethod(NSClassFromString(@"UTType"), @selector(conformsToType:));
     if (c) {
       gOrigConformsToType = method_setImplementation(c, (IMP)sr_conformsToType);

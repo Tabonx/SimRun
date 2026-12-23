@@ -43,6 +43,7 @@ static const char kUsageText[] =
   "                               start or crashes, say why, with the end of its log\n"
   "        --wait-for <element>   with --detach: return only once this is on screen: a text, or a locator such\n"
   "                               as 'getByRole(\"button\", { name: \"Save\" })'\n"
+  "        --open-url <url>       launch it with this URL, as openurl opens one\n"
   "        --timeout <s>          with --detach: how long to wait for all that (default 60)\n"
   "  relaunch <pid | app> [-p <profile>] [--wait-for <element>] [--timeout <s>]\n"
   "                             quit an app (if it still runs) and run it again as it was, detached: after a rebuild\n"
@@ -59,6 +60,14 @@ static const char kUsageText[] =
   "                             1 if it throws. The script is the argument, the file (- for stdin), or stdin.\n"
   "                             --snapshot: then print the screen as text (app.snapshot()) once the UI has settled.\n"
   "                             It is ended after --timeout (default 60 s, 0: never), or when simrun is\n"
+  "  openurl <pid | app> [-p <profile>] <url>\n"
+  "                             open a URL in an app: a scheme it declares, or a universal link of an associated\n"
+  "                             domain. An app that has exited is launched for it, as it was run before\n"
+  "  background | foreground | lock | unlock <pid | app> [-p <profile>]\n"
+  "                             move an app to the background, where iOS suspends it once it has nothing left to\n"
+  "                             do, or back; lock: also as if the device were locked (protected data)\n"
+  "  memory-warning <pid | app> [-p <profile>]\n"
+  "                             have it get a memory warning\n"
   "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
   "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
@@ -115,7 +124,8 @@ static int List(NSArray<NSString *> *args) {
   for (NSDictionary *i in reply[@"instances"]) {
     NSDictionary *a = AppJSON(i);
     [apps addObject:a];
-    NSString *title = [NSString stringWithFormat:@"%@%@%@", a[@"name"], [a[@"headless"] boolValue] ? @" (headless)" : @"", [a[@"ready"] boolValue] ? @"" : @" (launching)"];
+    NSString *title = [NSString stringWithFormat:@"%@%@%@", a[@"name"], [a[@"headless"] boolValue] ? @" (headless)" : @"",
+                                                 [a[@"suspended"] boolValue] ? @" (suspended)" : [a[@"ready"] boolValue] ? @"" : @" (launching)"];
     [rows addObject:@[ [a[@"pid"] description], title, a[@"profile"], a[@"device"] ?: @"-", a[@"runtime"] ?: @"-" ]];
   }
   if (gJSON) {
@@ -508,6 +518,8 @@ int main(int argc, char **argv) {
       { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "screenshot", Screenshot },
       { "eval", Eval }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
+      { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
+      { "memory-warning", MemoryWarning },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {

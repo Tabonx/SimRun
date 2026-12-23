@@ -17,6 +17,7 @@ static const SRModule kModules[SRModuleCount] = {
   [SRModuleContainer]  = { APP | EXTENSION, NULL, SRContainerStart },
   [SRModuleWatch]      = { APP, NULL, SRWatchStart },
   [SRModuleRender]     = { APP, NULL, SRRenderStart },
+  [SRModuleSystem]     = { APP, NULL, SRSystemStart },
   [SRModuleScenes]     = { APP, NULL, SRScenesStart },
   [SRModuleHID]        = { APP, NULL, SRHIDStart },
   [SRModuleTextInput]  = { APP, NULL, SRTextInputStart },
