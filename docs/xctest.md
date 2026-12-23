@@ -80,10 +80,12 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
 ## Known gaps
 
 - There is no SpringBoard: its icons, system alerts, Control Center and the share sheet can't be tested, and
-  `addUIInterruptionMonitor` is never called.
+  `addUIInterruptionMonitor` handlers for system alerts have nothing to handle.
 - There is no on-screen keyboard, so `app.keyboards` finds none. `typeText` works.
 - The only device button is Home.
-- `performAccessibilityAudit()`, `XCUISiriService`, pressure and key code events fail with an error that says
-  so.
+- `performAccessibilityAudit()`, `XCUIDevice.appearance`, simulated locations, Siri, pressure and key code events fail
+  with an error that says so.
 - Code coverage and performance baselines aren't reported.
-- Tests for watchOS and for frameworks that need a physical device don't run.
+- watchOS tests don't run.
+- A failed `@MainActor` async test with `continueAfterFailure = false` hangs in XCTest until its timeout, in the
+  Simulator too.
