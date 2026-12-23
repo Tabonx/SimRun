@@ -69,6 +69,7 @@ final class SUIUITests: XCTestCase {
         let window = app.windows.firstMatch
         expectation(for: NSPredicate { _, _ in window.frame.width > window.frame.height }, evaluatedWith: nil)
         waitForExpectations(timeout: 10)
+        XCTAssertEqual(window.frame.origin, .zero)
         app.steppers.buttons["Increment"].tap()
         XCTAssertTrue(app.staticTexts["Count: 1"].waitForExistence(timeout: 5))
         XCUIDevice.shared.orientation = .portrait

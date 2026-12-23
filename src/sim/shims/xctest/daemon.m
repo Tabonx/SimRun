@@ -396,8 +396,8 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
   Attributes(element, attributes, reply);
 }
 - (void)_XCT_fetchParameterizedAttribute:(NSString *)attribute forElement:(id)element parameter:(id)parameter reply:(void (^)(id, NSError *))reply {
-  if ([attribute hasPrefix:@"XC_kAXXCParameterizedAttributeConvertHostedView"]) {   // to the screen's coordinates: the app fills it
-    reply([parameter firstObject], nil);
+  if ([attribute hasPrefix:@"XC_kAXXCParameterizedAttributeConvertHostedView"]) {   // SpringBoard's, as it hosts the app's scene
+    Ask(Foreground().pid, @{ @"op": @"upright", @"place": [parameter firstObject] }, reply);
     return;
   }
   WithAccessibility(^(id session) {

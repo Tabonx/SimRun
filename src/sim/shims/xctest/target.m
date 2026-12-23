@@ -26,6 +26,40 @@ static NSDictionary *Answer(id value, NSError *error) {
   return d;
 }
 
+// ---------------------------------------------------------------- the app and its scene
+static UIWindowScene *MainScene(void) {
+  for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+    if ([s isKindOfClass:UIWindowScene.class]) {
+      return (UIWindowScene *)s;
+    }
+  }
+  return nil;
+}
+// From the scene's coordinates to the upright screen's.
+static CGAffineTransform SceneOnScreen(void) {
+  CGSize screen = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
+  switch (MainScene().interfaceOrientation) {
+    case UIInterfaceOrientationPortraitUpsideDown:
+      return CGAffineTransformMake(-1, 0, 0, -1, screen.width, screen.height);
+    case UIInterfaceOrientationLandscapeRight:
+      return CGAffineTransformMake(0, 1, -1, 0, screen.width, 0);
+    case UIInterfaceOrientationLandscapeLeft:
+      return CGAffineTransformMake(0, -1, 1, 0, 0, screen.height);
+    default:
+      return CGAffineTransformIdentity;
+  }
+}
+// { X, Y } or { X, Y, Width, Height }
+static NSDictionary *Upright(NSDictionary *place) {
+  CGPoint point;
+  if (!place[@"Width"] && CGPointMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)place, &point)) {
+    return CFBridgingRelease(CGPointCreateDictionaryRepresentation(CGPointApplyAffineTransform(point, SceneOnScreen())));
+  }
+  CGRect rect = CGRectNull;
+  CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)place, &rect);
+  return CFBridgingRelease(CGRectCreateDictionaryRepresentation(CGRectApplyAffineTransform(rect, SceneOnScreen())));
+}
+
 // ---------------------------------------------------------------- input
 // The key that types `c`, 0 if there is none.
 static uint32_t UsageForCharacter(unichar c) {
@@ -105,7 +139,8 @@ static void Play(NSArray<NSDictionary *> *events, NSUInteger i, dispatch_time_t 
   NSDictionary *e = events[i];
   dispatch_after(dispatch_time(start, (int64_t)([e[@"offset"] doubleValue] * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     if (e[@"phase"]) {
-      TouchFinger([e[@"finger"] intValue], [e[@"phase"] intValue], [e[@"x"] floatValue], [e[@"y"] floatValue]);
+      CGPoint at = CGPointApplyAffineTransform(CGPointMake([e[@"x"] doubleValue], [e[@"y"] doubleValue]), CGAffineTransformInvert(SceneOnScreen()));
+      TouchFinger([e[@"finger"] intValue], [e[@"phase"] intValue], at.x, at.y);
     }
     if (e[@"modifiers"] && !e[@"key"]) {
       SetModifiers([e[@"modifiers"] unsignedIntegerValue]);
@@ -122,15 +157,7 @@ static void Play(NSArray<NSDictionary *> *events, NSUInteger i, dispatch_time_t 
   });
 }
 
-// ---------------------------------------------------------------- the app and its scene
-static UIWindowScene *MainScene(void) {
-  for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-    if ([s isKindOfClass:UIWindowScene.class]) {
-      return (UIWindowScene *)s;
-    }
-  }
-  return nil;
-}
+// ---------------------------------------------------------------- what SpringBoard does to it
 static BOOL CanRotateTo(long orientation) {
   UIWindow *w = MainScene().keyWindow ?: MainScene().windows.firstObject;
   UIInterfaceOrientationMask mask = [UIApplication.sharedApplication supportedInterfaceOrientationsForWindow:w];
@@ -176,6 +203,8 @@ static void Serve(NSDictionary *q, SRReply reply) {
     WhenSettled(reply, @{});
   } else if ([op isEqual:@"orientation"]) {
     reply(Answer(@(MainScene().interfaceOrientation), nil));
+  } else if ([op isEqual:@"upright"]) {
+    reply(Answer(Upright(q[@"place"]), nil));
   } else if ([op isEqual:@"rotate"]) {
     if (CanRotateTo([q[@"orientation"] longValue])) {
       SRSetScene(YES, [q[@"orientation"] longValue]);
