@@ -60,7 +60,8 @@ Before acting, an action waits until its element:
 - is the only match (otherwise it fails at once and lists the matches),
 - is on screen (it scrolls the element into view, up to 3 times),
 - is enabled,
-- and has stopped moving.
+- has stopped moving,
+- and no alert, sheet or other view controller is still being presented or dismissed.
 
 It then acts through real touches and keys, and returns once the UI has settled. Every action takes `{ timeout }`
 in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.

@@ -189,6 +189,9 @@ class Locator {
       if (enabled && e.disabled) {
         return { done: false, why: `${internal.describe(e)} is disabled` };
       }
+      if (stable && native.ui.presenting()) {
+        return { done: false, why: `${internal.describe(e)} is there, but a view controller is still being presented or dismissed` };
+      }
       if (stable) {   // the same frame twice in a row
         const f = JSON.stringify(e.visibleFrame);
         if (f !== lastFrame) {

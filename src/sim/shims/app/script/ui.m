@@ -116,6 +116,17 @@ void SRInstallUIBindings(JSValue *native) {
     uint64_t (*f)(void) = SRFrameCountFunction();
     return f ? (double)f() : -1;
   };
+  // presenting(): whether a view controller is on its way in or out. UIKit drops the touches of an alert that is.
+  ui[@"presenting"] = ^BOOL(void) {
+    for (UIWindow *w in SRWindows()) {
+      for (UIViewController *c = w.rootViewController; c; c = c.presentedViewController) {
+        if (c.isBeingPresented || c.isBeingDismissed) {
+          return YES;
+        }
+      }
+    }
+    return NO;
+  };
   ui[@"screen"] = ^NSDictionary *(void) {
     UIWindowScene *scene = SRActiveScene();
     CGRect b = scene.coordinateSpace.bounds;

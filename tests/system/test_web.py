@@ -47,6 +47,12 @@ class Web(AppTest):
         self.tap("Cancel")
         self.wait(CANCELLED)
 
+    def test_a_tap_waits_for_the_alert(self):
+        # UIKit drops the touches of an alert that is still coming, whose buttons don't move
+        self.eval("""const first = app.getByRole('button', { name: 'Sign in on the web' }).tap();
+                     await app.getByRole('button', { name: 'Cancel' }).tap(); await first""")
+        self.wait(CANCELLED)
+
     def test_safari(self):
         self.tap("Show a web page")
         self.wait("page loaded: true")
