@@ -8,6 +8,8 @@
 //   * MPSGraph's memref bufferizer allocates intermediates from a shared-storage placement heap, and MTLSimDevice only
 //     makes private heaps ("MTLStorageModePrivate is required for heaps"). The GPU alone touches those buffers: the
 //     heaps MPS asks for, and what is placed in them, are made private.
+//   * From iOS 27.3, compiling a graph asserts on the platform it is for ("unhandled platform (7)"): iOS, macOS, tvOS and
+//     visionOS are known, the simulators aren't. MPSGraph is told it is iOS.
 // Nothing changes on runtimes without MPSGraphDeviceDescriptor (iOS 18).
 // Env: MPS_VERBOSE=1, MPS_DISABLE=1.
 #import <Foundation/Foundation.h>
@@ -16,6 +18,7 @@
 #import <objc/message.h>
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
+#include <mach-o/loader.h>
 #include <os/lock.h>
 #import "app.h"
 
@@ -140,6 +143,18 @@ static void patch_heaps(void) {
   }
   os_unfair_lock_unlock(&lock);
 }
+
+// ---------------------------------------------------------------- platform
+extern uint32_t dyld_get_active_platform(void);
+static uint32_t active_platform(void) {
+  uint32_t platform = dyld_get_active_platform();
+  return platform == PLATFORM_IOSSIMULATOR && called_from_mps(__builtin_return_address(0)) && !getenv("MPS_DISABLE") ? PLATFORM_IOS : platform;
+}
+__attribute__((used, section("__DATA,__interpose"))) static struct {
+  const void *n, *o;
+} interposers[] = {
+  { (const void *)active_platform, (const void *)dyld_get_active_platform },
+};
 
 // ---------------------------------------------------------------- setup
 // MetalPerformanceShadersGraph and MTLSimDriver are often loaded after us (CoreML loads MPSGraph lazily, Metal
