@@ -129,8 +129,8 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   fcntl(pair[0], F_SETFD, FD_CLOEXEC);
   int fds[3] = { pair[1], 1, 2 };
   simrund_send(server, (__bridge CFDictionaryRef)request, fds, 3);
-  close(pair[1]);
   t.server = server;
+  int appEnd = pair[1];   // open until the app has it: macOS shuts down a socket whose only reference is a message
   __block void (^finish)(NSError *) = done;
   void (^once)(NSError *) = ^(NSError *error) {
     void (^f)(NSError *);
@@ -139,6 +139,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
       finish = nil;
     }
     if (f) {
+      close(appEnd);
       f(error);
     }
   };
