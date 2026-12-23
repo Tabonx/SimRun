@@ -15,26 +15,41 @@ static BOOL SRActs(id e) {
                                      UIAccessibilityTraitAdjustable | UIAccessibilityTraitSearchField)) != 0;
 }
 
-NSArray *SRActingParts(id e) {
-  NSMutableArray *acting = [NSMutableArray array];
-  for (id part in [e respondsToSelector:@selector(automationElements)] ? [e automationElements] : nil) {
-    if (SRActs(part)) {
-      [acting addObject:part];
-    }
-  }
-  return acting;
+static NSArray *SRParts(id e) {
+  return [e respondsToSelector:@selector(automationElements)] ? [e automationElements] : nil;
+}
+
+static NSString *SRIdentifier(id e) {
+  return [e respondsToSelector:@selector(accessibilityIdentifier)] ? [e accessibilityIdentifier] : nil;
 }
 
 // The part that does e's action: the one that gave e its identifier, else the first, as SwiftUI chooses.
 static id SRActingPart(id e) {
-  NSArray *parts = SRActingParts(e);
-  NSString *ident = [e respondsToSelector:@selector(accessibilityIdentifier)] ? [e accessibilityIdentifier] : nil;
-  for (id part in parts) {
-    if (ident.length && [part respondsToSelector:@selector(accessibilityIdentifier)] && [[part accessibilityIdentifier] isEqual:ident]) {
+  id first = nil;
+  for (id part in SRParts(e)) {
+    if (!SRActs(part)) {
+      continue;
+    }
+    if (SRIdentifier(e).length && [SRIdentifier(part) isEqual:SRIdentifier(e)]) {
       return part;
     }
+    first = first ?: part;
   }
-  return parts.firstObject ?: e;
+  return first ?: e;
+}
+
+NSArray *SROtherParts(id e) {
+  NSMutableArray *others = [NSMutableArray array];
+  id acting = SRActingPart(e);
+  for (id part in acting == e ? nil : SRParts(e)) {
+    CGPoint middle = [e accessibilityActivationPoint];
+    BOOL inTheMiddle = [part accessibilityRespondsToUserInteraction] && CGRectContainsPoint([part accessibilityFrame], middle) &&
+                       !CGRectContainsPoint([acting accessibilityFrame], middle);
+    if (part != acting && (SRActs(part) || inTheMiddle)) {
+      [others addObject:part];
+    }
+  }
+  return others;
 }
 
 static UIView *SRViewOf(id e) {
@@ -46,7 +61,7 @@ static UIView *SRViewOf(id e) {
 
 static UIView *SRViewTouchedAt(CGPoint p) {
   UIWindow *w = SRHIDWindowAt(p);
-  return [w hitTest:[w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace] withEvent:nil];
+  return SRHIDHitTest(w, [w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace]);
 }
 
 static NSString *SRCoverName(UIView *v) {
@@ -58,7 +73,7 @@ static NSString *SRCoverName(UIView *v) {
       return [NSString stringWithFormat:@"\"%@\"", u.accessibilityLabel];
     }
   }
-  return v ? NSStringFromClass(v.class) : @"nothing that takes touches";
+  return v ? [@"a " stringByAppendingString:[NSStringFromClass(v.class) componentsSeparatedByString:@"GVS_"][0]] : @"nothing that takes touches";
 }
 
 NSDictionary *SRTapPoint(id e) {

@@ -242,15 +242,15 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
             @"tapPoint": visible ? @{ @"x": @(p.x), @"y": @(p.y) } : NSNull.null, @"groups": groups };
 }
 
-// e's record, with those of the parts a tap can go to when there are several (a card and the button on it, merged).
+// e's record, with those of the other parts that can be tapped (a card and the button on it, merged).
 static NSDictionary *SRRecordWithParts(id e, NSArray *groups, CGRect screen) {
   NSDictionary *record = SRRecord(e, groups, screen);
-  NSArray *acting = SRActingParts(e);
-  if (acting.count < 2) {
+  NSArray *others = SROtherParts(e);
+  if (!others.count) {
     return record;
   }
   NSMutableArray *parts = [NSMutableArray array];
-  for (id part in acting) {
+  for (id part in others) {
     [parts addObject:SRRecord(part, groups, screen)];
   }
   NSMutableDictionary *r = [record mutableCopy];

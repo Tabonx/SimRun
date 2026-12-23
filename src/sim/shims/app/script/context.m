@@ -56,12 +56,16 @@ static void SRInstallTimers(JSContext *ctx) {
   };
 }
 
+BOOL SRLoadJavaScriptCore(void) {   // asking dyld for a library that is there already waits for whatever it is loading
+  return NSClassFromString(@"JSContext") || dlopen("/System/Library/Frameworks/JavaScriptCore.framework/JavaScriptCore", RTLD_NOW);
+}
+
 static JSContext *SRContext(void) {
   if (gContext) {
     return gContext;
   }
   double t0 = SRNowMS();
-  if (!dlopen("/System/Library/Frameworks/JavaScriptCore.framework/JavaScriptCore", RTLD_NOW)) {
+  if (!SRLoadJavaScriptCore()) {
     LOG("dlopen JavaScriptCore: %s", dlerror());
     return nil;
   }
@@ -97,8 +101,8 @@ static JSContext *SRContext(void) {
 }
 
 void SRRunScript(NSString *src, uint32_t flags, void (^emit)(uint32_t kind, NSString *text)) {
-  SRAXPreload();   // most scripts look at the screen
   JSContext *ctx = SRContext();
+  SRAXPreloadAfterFirstFrame();   // most scripts look at the screen
   if (!ctx) {
     emit(SR_SCRIPT_EXCEPTION, @"Scripts can't run in this app: JavaScriptCore or SimRun's script library didn't load (see the app's stderr)");
     return;

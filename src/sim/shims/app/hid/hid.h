@@ -14,9 +14,10 @@ enum { SRHID_TOUCH_BEGAN = 1, SRHID_TOUCH_MOVED = 2, SRHID_TOUCH_ENDED = 3, SRHI
 
 #ifdef __OBJC__
 #import <CoreGraphics/CGGeometry.h>
-@class UIWindow;
-// The window a touch beginning at p goes to (main thread).
+@class UIView, UIWindow;
+// The window a touch beginning at p goes to, and the view of a window that takes one at p, in its coordinates (main thread).
 UIWindow *SRHIDWindowAt(CGPoint p);
+UIView *SRHIDHitTest(UIWindow *window, CGPoint p);
 #endif
 
 // Single-finger touch (finger 0). began -> moved* -> ended/cancelled.

@@ -113,6 +113,8 @@ await step('taps go to the part of an element that acts', async () => {
   const card = await app.getByTestId('merged').info();
   await app.ref(card.parts.find(p => p.name === 'Mark as watched').ref).tap();
   await last('mark');
+  await app.ref((await app.getByTestId('tappable').info()).parts[0].ref).tap();
+  await last('card');
   await app.getByTestId('BackButton').tap();
 });
 

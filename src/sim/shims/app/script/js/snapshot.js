@@ -6,13 +6,12 @@
 //   e3 textbox value="Type something…" focused
 //   e4 button "Mark as watched, Episode 3" #episode.3
 //     e5 button "Episode 3"
-//     e6 button "Mark as watched" #episode.3
 //   (6 more off screen: app.snapshot({ all: true }) lists them)
 //
 // Elements come in reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list,
-// table, landmark, labelled group). Below an element merged from several that can be tapped are those. A ref names the
-// same element in later snapshots; an element that replaces one that is gone and looks the same (SwiftUI rebuilding a
-// view, a page opened again) takes over its ref.
+// table, landmark, labelled group, web view). Below an element merged from several are the others of them that can be
+// tapped (here e4 marks the episode, e5 opens it). A ref names the same element in later snapshots; an element that
+// replaces one that is gone and looks the same (SwiftUI rebuilding a view, a page opened again) takes over its ref.
 
 // What a ref was last seen as: ref -> { role, name, id }.
 const seen = new Map();
@@ -29,24 +28,24 @@ internal.signature = signature;
 // the last bundle: then what is seen has to stay the same for 1.2 s.
 const turnOn = async () => {
   const quiet = native.ax.ensure() ? 1200 : 0, start = Date.now(), pause = quiet ? 100 : 20;
-  let last, since = start, looked = start;
+  let last, since = start, busy = false;
   while (Date.now() - start < 8000) {
     const elements = native.ax.collect(), now = JSON.stringify([native.ax.bundleCount(), elements.map(signature)]);
-    const busy = Date.now() - looked > pause + 60 && Date.now() - start < 1500;
     if (now !== last || busy) {
       last = now;
       since = Date.now();
     } else if (Date.now() - since >= quiet && (elements.length || Date.now() - start >= 1000)) {
       break;
     }
-    looked = Date.now();
+    const asleep = Date.now();
     await internal.sleep(pause);
+    busy = Date.now() - asleep > pause + 60 && Date.now() - start < 1500;
   }
 };
 let on;
 internal.ready = () => on ??= turnOn();
 
-// The elements and, after each, the tappable parts it was merged from.
+// The elements and, after each, the other tappable parts it was merged from.
 internal.withParts = elements => elements.flatMap(e => [e, ...(e.parts ?? [])]);
 
 const takeOverRefs = fresh => {
@@ -157,7 +156,8 @@ let printed;   // the last snapshot: ref -> line
 internal.snapshot = async ({ all = false, diff = false } = {}) => {
   await internal.poll(async () => ({ done: !native.ui.transitioning() }), 2000, 16);
   const elements = await internal.collect();
-  const shown = all ? elements : elements.filter(e => e.visible);
+  const onScreen = e => e.visible && { ...e, parts: e.parts?.filter(part => part.visible) };
+  const shown = all ? elements : elements.map(onScreen).filter(Boolean);
   const before = printed;
   printed = new Map(internal.withParts(shown).map(e => [e.ref, internal.describe(e)]));
   const lines = layOut(shown, internal.describe);

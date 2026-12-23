@@ -39,6 +39,8 @@ static uint64_t SRFrames(void) {
   return count ? count() : 1;
 }
 
+static void SRAXPreload(void);
+
 void SRAXPreloadAfterFirstFrame(void) {
   if (SRFrames()) {
     SRAXPreload();
@@ -49,16 +51,19 @@ void SRAXPreloadAfterFirstFrame(void) {
   });
 }
 
-void SRAXPreload(void) {
+static dispatch_block_t gPreload;
+
+static void SRAXPreload(void) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    // an app launched to be scripted: after its first frame, and out of the way of the rest of its launch; a script that
-    // comes for it before it is done waits in dlopen, which lends the main thread's priority
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    // out of the way of the rest of the app's launch, until SRAXStart waits for it and lends it the main thread's priority
+    gPreload = dispatch_block_create(0, ^{
       double t = SRNowMS();
+      SRLoadJavaScriptCore();   // first: a script that only asks something needs no more
       void *h = dlopen([SRBundlePath(@"UIKit") stringByAppendingString:@"/UIKit"].fileSystemRepresentation, RTLD_NOW);
       VLOG("accessibility preloaded in %.1f ms%s", SRNowMS() - t, h ? "" : " (failed)");
     });
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), gPreload);
   });
 }
 
@@ -174,6 +179,8 @@ BOOL SRAXStart(void) {
   if (!map.count || !SRResponds(@"UIApplication", NO, @"_accessibilityBundlePrincipalClass")) {
     return NO;
   }
+  SRAXPreload();
+  dispatch_block_wait(gPreload, DISPATCH_TIME_FOREVER);
   gLoader = SRSend(app, @"_accessibilityBundlePrincipalClass");
   Method delayed = class_getInstanceMethod(NSClassFromString(@"AXValidationManager"),
                                            NSSelectorFromString(@"installSafeCategories:afterDelay:validationTargetName:overrideProcessName:"));

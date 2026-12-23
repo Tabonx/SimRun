@@ -18,6 +18,7 @@ enum { kSRTraitTextEntry = 1ull << 18, kSRTraitIsEditing = 1ull << 21 };
 double SRNowMS(void);
 
 // JavaScriptCore without linking it.
+BOOL SRLoadJavaScriptCore(void);
 Class SRJSValueClass(void);
 JSContext *SRCurrentContext(void);
 NSArray<JSValue *> *SRCurrentArguments(void);
@@ -43,9 +44,10 @@ NSArray<UIWindow *> *SRWindows(void);
 // SimFramebuffer's count of the frames presented so far, or NULL.
 uint64_t (*SRFrameCountFunction(void))(void);
 
-// axtap.m: the parts merged into an element that do something themselves (automationElements); where a tap on it goes,
-// { x, y } or { covered: what is in the way }; whether a presentation, push or dismissal is running (UIKit drops touches).
-NSArray *SRActingParts(id element);
+// axtap.m: what else can be tapped in an element merged from several: the other buttons, and what is in its middle; where
+// a tap on an element goes, { x, y } or { covered: what is in the way }; whether a presentation, push or dismissal is
+// running (UIKit drops touches).
+NSArray *SROtherParts(id element);
 NSDictionary *SRTapPoint(id element);
 BOOL SRTransitioning(void);
 
@@ -60,10 +62,10 @@ void SRInstallUIBindings(JSValue *native);     // ui.m: touches, keys, text, fra
 void SRInstallAXBindings(JSValue *native);     // ax.m: accessibility elements, refs, scrolling into view
 void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objective-C messages, runtime lookups
 
-// axload.m: UIKit's accessibility support. SRAXPreload loads its libraries in the background; SRAXStart turns it on (NO:
-// it can't in this runtime, or SCRIPT_AX_FULL is set). SRAXNeed loads the bundles of the frameworks an object's classes
-// come from (YES if there were any), and SRAXUpdateInformation applies what was loaded to the views there are.
-void SRAXPreload(void);
+// axload.m: UIKit's accessibility support. SRAXPreloadAfterFirstFrame loads its libraries (and
+// JavaScriptCore) in the background; SRAXStart turns it on (NO: it can't in this runtime, or SCRIPT_AX_FULL is set).
+// SRAXNeed loads the bundles of the frameworks an object's classes come from (YES if there were any), and
+// SRAXUpdateInformation applies what was loaded to the views there are.
 void SRAXPreloadAfterFirstFrame(void);
 BOOL SRAXStart(void);
 BOOL SRAXNeed(id object);
