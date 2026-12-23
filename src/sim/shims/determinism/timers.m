@@ -546,7 +546,7 @@ static void Step(void) {   // a manual clock; gLock held, released while waiting
   if (gDTVerbose > 1) {
     Dl_info d = { 0 };
     dladdr(next->caller, &d);
-    VLOG("%.7f: kind %d, for %s", SRNanoseconds(SRVirtualNow()) / 1e9, next->kind, d.dli_sname ?: "?");
+    VLOG("%.7f: kind %d, for %s, %llu frames", SRNanoseconds(SRVirtualNow()) / 1e9, next->kind, d.dli_sname ?: "?", FrameCount());
   }
   Fire(TakeFirst());
 }
