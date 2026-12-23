@@ -74,10 +74,19 @@ class Library(AppTest):
         self.tell("Save a photo", "saved")
         self.assertEqual(self.photos(), before + 2)
 
+    def camera_roll(self):
+        listing = ('objc.send(objc.send("NSFileManager", "defaultManager"), "subpathsAtPath:",'
+                   ' objc.send(objc.send(objc.send("NSProcessInfo", "processInfo"), "environment"), "objectForKey:",'
+                   ' "SIMULATOR_SHARED_RESOURCES_DIRECTORY") + "/Media/DCIM")')
+        return self.eval(listing)
+
     def test_mistakes(self):
+        before = self.camera_roll()
         self.assertIn("can't be read", self.do("addmedia", "/nowhere.jpg", status=1))
         self.assertIn("is no image, video or vCard", self.do("addmedia", self.file("a.txt", b"a"), status=1))
         self.assertIn("a.png wasn't added", self.do("addmedia", self.file("a.png", b"a"), status=1))
+        self.assertIn("a.mov wasn't added", self.do("addmedia", self.file("a.mov", b"a"), status=1))
+        self.assertEqual(self.camera_roll(), before, "the library would import it from there later")
         self.assertIn("a.vcf wasn't added", self.do("addmedia", self.file("a.vcf", b"a"), status=1))
 
     def test_types(self):

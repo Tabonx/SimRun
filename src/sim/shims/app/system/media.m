@@ -2,6 +2,7 @@
 // runtime's own assetsd and contactsd keep them (docs/system.md); the app adds them, whether or not it may itself.
 #import <Contacts/Contacts.h>
 #import <Photos/Photos.h>
+#import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <dlfcn.h>
 #import "app.h"
@@ -24,6 +25,10 @@ static NSUInteger SRAddContacts(NSString *path, NSError **error) {
 }
 
 static BOOL SRAddPhoto(NSString *path, BOOL video, NSError **error) {
+  // assetsd refuses a broken file but leaves it in DCIM, and imports it from there later, 0 pixels wide
+  if (video ? !UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path) : ![UIImage imageWithContentsOfFile:path]) {
+    return NO;
+  }
   dlopen("/System/Library/Frameworks/Photos.framework/Photos", RTLD_NOW);
   return [[NSClassFromString(@"PHPhotoLibrary") sharedPhotoLibrary] performChangesAndWait:^{
     PHAssetCreationRequest *request = [NSClassFromString(@"PHAssetCreationRequest") creationRequestForAsset];
@@ -52,7 +57,7 @@ static void SRAddMedia(NSArray *paths, SRSystemReply reply) {
       return;
     }
     if (!added) {
-      reply(nil, [NSString stringWithFormat:@"%@ wasn't added: %@", path, error ?: @"there is nothing in it"]);
+      reply(nil, [NSString stringWithFormat:@"%@ wasn't added: %@", path, error ?: @"there is nothing in it that iOS can read"]);
       return;
     }
   }
