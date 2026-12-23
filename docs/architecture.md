@@ -63,16 +63,16 @@ simrun (CLI) ───unix socket──▶ build/bin/simrund   macOS AppKit serv
                                                              IOSurfaces go to the app's window (include/protocol.h)
 ```
 
-All apps run inside one SimRun process. The `simrun` command line (`src/host/simrun/`, a Foundation-only client)
-talks to it over a unix socket (`include/simrund_proto.h`): one request per connection, to run an app or to list,
-quit, screenshot or run a script in running ones, list profiles, runtimes and device types, or stop SimRun. `simrun run` passes the
-app's argv, the terminal's environment and stdio file descriptors; SimRun adds the simulator environment itself (the
-runtime, device type, data container and injected libraries), as for launcher launches. If SimRun.app isn't open, it
-is started headless and exits after 10 idle minutes (`SIMRUND_IDLE`), responsible for itself (macOS asks for and keeps
-privacy permissions, such as the microphone's, for SimRun, not for the terminal). Each app gets its own window; `simrun run`
-exits with the app's status, and Ctrl-C (or closing the window) ends the app. An app that has run
-before is launched as a fork of a process that dyld has already loaded ([launch.md](launch.md)): a small app has its
-content in ~0.2 s, one with 1000 libraries its first layers in ~0.3 s.
+All apps run inside one SimRun process. The `simrun` command line (`src/host/simrun/`, a Foundation-only client) talks
+to it over a unix socket (`include/simrund_proto.h`): one request per connection, to run an app or to list, quit,
+screenshot or run a script in running ones, list profiles, runtimes and device types, or stop SimRun. `simrun run`
+passes the app's argv, the terminal's environment and stdio file descriptors; SimRun adds the simulator environment
+itself (the runtime, device type, data container and injected libraries), as for launcher launches. If SimRun.app
+isn't open, it is started headless and exits after 10 idle minutes (`SIMRUND_IDLE`), responsible for itself (macOS
+asks for and keeps privacy permissions, such as the microphone's, for SimRun, not for the terminal). Each app gets its
+own window; `simrun run` exits with the app's status, and Ctrl-C (or closing the window) ends the app. An app that has
+run before is launched as a fork of a process that dyld has already loaded ([launch.md](launch.md)): a small app has
+its content in ~0.2 s, one with 1000 libraries its first layers in ~0.3 s.
 
 The launcher (`launcher.m`, `appdetail.m`) is a split view: the library of apps in the sidebar (an outline view, in sections: iPhone apps,
 each expandable to a row for each Watch app it contains, then watch apps that aren't in an iPhone app in the library), the selected app's
