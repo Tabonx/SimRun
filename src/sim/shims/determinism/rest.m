@@ -253,13 +253,19 @@ static int RunningThreads(uint64_t *cpu) {   // for the clock's thread or the ma
 }
 
 // Work that waits in a queue for a thread the kernel has yet to make shows in no thread. Each of dispatch's own queues
-// starts its work in turn, so once a block has gone through them, whatever was there before it has started too. Not
-// those of the lowest classes: on a busy Mac they have to wait for all else.
+// starts its work in turn, so once a block has gone through them, whatever was there before it has started too. A serial
+// queue asks the kernel for a thread by itself, so one of ours goes along. Not those of the lowest classes: on a busy Mac
+// they have to wait for all else.
 static void PassQueues(void) {
   static const qos_class_t classes[] = { QOS_CLASS_USER_INTERACTIVE, QOS_CLASS_USER_INITIATED, QOS_CLASS_DEFAULT };
   static const uintptr_t kinds[] = { 0, 2 /* overcommit */, 4 /* cooperative: Swift's */ };
+  static dispatch_queue_t serial[sizeof classes / sizeof *classes];
   dispatch_group_t group = dispatch_group_create();
   for (size_t i = 0; i < sizeof classes / sizeof *classes; i++) {
+    if (!serial[i]) {
+      serial[i] = dispatch_queue_create("dev.simrun.clock", dispatch_queue_attr_make_with_qos_class(NULL, classes[i], 0));
+    }
+    dispatch_group_async(group, serial[i], ^{});
     for (size_t k = 0; k < sizeof kinds / sizeof *kinds; k++) {
       dispatch_queue_t queue = dispatch_get_global_queue(classes[i], kinds[k]);
       if (queue) {
