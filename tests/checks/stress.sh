@@ -1,0 +1,76 @@
+#!/bin/zsh -f
+# check: own-server alone timeout=600
+# Many launches, many apps at once, and every part of SimRun dying in the middle (docs/checks.md). LAUNCHES=200 for the long
+# version.
+setopt null_glob
+fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }
+hello=$APPS/Hello.app program=$TESTS/crashtest
+# this SimRun's processes: "<pid> <path>"
+processes() { ps -axEww -o pid=,command= | grep -F " SIMRUN_DATA=$SIMRUN_DATA " | awk '{print $1, $2}' | grep -E "/(SimRun|simns|Hello|crashtest|RuntimeRoot.*|iOS)$"; }
+pid_of() { processes | awk -v n="/$1" 'substr($2, length($2) - length(n) + 1) == n {print $1; exit}'; }
+gone() { local i; for i in {1..100}; do [[ -z $(processes | grep -E "$1") ]] && return; sleep 0.1; done; processes; fail "$2"; }
+launch() { simrun run -p ${1:-one} $hello > $TMP/hello.log 2>&1 & client=$!; ready ${1:-one}; }
+ready() { local i; for i in {1..300}; do simrun eval Hello -p $1 true > /dev/null 2>&1 && return; sleep 0.2; done; fail "Hello ($1) never took a script"; }
+program() { simrun run $program exit > $TMP/program.log 2>&1; (( $? == 3 )) || { cat $TMP/program.log; fail "$1"; }; }
+memory() { top -l1 -pid $(pid_of SimRun) -stats mem | tail -1 | tr -dc 0-9; }
+files() { lsof -p $(pid_of SimRun) 2> /dev/null | wc -l; }
+
+n=${LAUNCHES:-20}
+for i in {1..5}; do program "first launches"; done
+before=$(memory) open=$(files)
+for i in {1..$n}; do program "launch $i"; done
+after=$(memory)
+echo "$n launches: SimRun's memory $before -> $after MB, open files $((open)) -> $(($(files)))"
+(( after - before < 15 )) || fail "SimRun grows with every launch"
+(( $(files) - open < 10 )) || fail "SimRun leaves files open"
+
+simrun run $CHECKS/../../README.md > $TMP/program.log 2>&1 && fail "a text file ran"
+program "SimRun after a launch that failed"
+
+for i in {1..16}; do simrun run -p many-$i $hello > /dev/null 2>&1 & done
+for i in {1..16}; do ready many-$i; done
+(( $(simrun list | grep -c Hello) == 16 )) || fail "16 apps at once"
+for i in {1..16}; do simrun quit Hello -p many-$i || fail "quit"; done
+[[ -z $(simrun list) ]] || fail "apps left after quitting them"
+echo "ok   16 apps at once"
+
+launch
+daemons=($(processes | awk '$2 ~ /\/iOS$|RuntimeRoot/ {print $1}'))
+(( $#daemons )) || fail "no daemons to kill"
+kill -9 $daemons
+simrun eval Hello -p one true > /dev/null || fail "an app after its daemons were killed"
+program "a launch after the daemons were killed"
+simrun quit Hello -p one; wait $client
+echo "ok   daemons killed"
+
+launch
+kill -9 $(pid_of simns)
+wait $client
+grep -q "simns died" $TMP/hello.log || fail "the client isn't told that simns died"
+launch
+(( $(processes | grep -c "/simns$") == 1 )) || fail "more than one simns"
+echo "ok   simns killed"
+
+kill -9 $client
+gone "/Hello$" "an app outlived its client"
+simrun stop
+gone . "processes outlived SimRun"
+for delay in 0.02 0.1 0.3 0.8; do
+  simrun run $hello > /dev/null 2>&1 & client=$!
+  sleep $delay
+  kill -9 $client
+  sleep 1.5
+  gone "/Hello$" "an app outlived a client that left $delay s after starting it"
+  simrun stop 2> /dev/null
+  gone . "processes outlived SimRun"
+done
+echo "ok   clients killed"
+
+launch
+kill -9 $(pid_of SimRun)
+wait $client
+(( $? == 1 )) || fail "the client's exit status when SimRun was killed"
+gone . "processes outlived SimRun, which was killed"
+launch
+simrun quit Hello -p one || fail "quit"
+echo "ok   SimRun killed"

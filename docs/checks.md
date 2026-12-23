@@ -16,6 +16,13 @@ The checks run in a SimRun of their own, with its own socket, data directory and
 muted. So they don't touch a SimRun you use, nor this checkout's `tools/sandbox`. When they are done, nothing of that SimRun may
 still be running: a process that outlives it fails the run.
 
+Two variables make a longer or a stricter run:
+
+```bash
+LAUNCHES=200 make check CHECK=stress        # 200 launches in a row instead of 20
+SANDBOX=1 make check                        # every app confined (isolation.md, which says what fails then)
+```
+
 ## Adding a check
 
 Drop one file in `tests/checks/`. Its name is the check's name, its kind is what the extension says:
