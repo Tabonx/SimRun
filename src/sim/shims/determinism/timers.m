@@ -498,9 +498,9 @@ static void EndLaunch(void) {
 }
 
 // ---------------------------------------------------------------- the thread
-// Timers in the kernel are never on time to the tick, and CoreAnimation, which keeps its deadlines as doubles, isn't done
-// with one it is told of a rounding error too early.
-static const double kLateness = 10e3;   // ns
+// CoreAnimation, which keeps its deadlines as doubles, isn't done with one it is told of a rounding error too early. More
+// than a tick would add up where it counts its next frame from now.
+static const uint64_t kLateness = 1;   // ticks
 
 static void Step(void) {   // a manual clock; gLock held, released while waiting
   if (!gScripts && !gLaunching && !gMainSleeps) {
@@ -541,7 +541,7 @@ static void Step(void) {   // a manual clock; gLock held, released while waiting
     return;
   }
   if (next->due > SRVirtualNow()) {
-    SRVirtualSet(next->due + SRTicks(kLateness));
+    SRVirtualSet(next->due + kLateness);
   }
   if (gDTVerbose > 1) {
     Dl_info d = { 0 };
