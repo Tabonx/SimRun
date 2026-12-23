@@ -222,16 +222,12 @@ There are many more settings for troubleshooting and debugging. See [Configurati
   characters may come out differently on other keyboard layouts.
 - **Tilting a MacBook doesn't turn an app.** It reaches CoreMotion, not UIKit's orientation or shake. Turn an app with
   `simrun set MyApp orientation=landscape-left`.
-- **Background apps keep running.** Apps never get suspended the way they would on a phone.
 - **Drag and drop only works within one app**, not between apps or between an app and the Mac.
 - **The keychain isn't secure.** Everything is stored unencrypted, and nothing ever asks for Face ID or a passcode.
-- **Some web features are missing.** Web views work, but `SFSafariViewController` and
-  `ASWebAuthenticationSession` (used for "Sign in with…" flows) don't.
 - **Apps aren't sandboxed** unless you ask for it. They run with your user account's full access to your files;
   `simrun run --sandbox`, or Launch With… ▸ Files, keeps one out of them.
-- **Quitting is abrupt.** Apps are stopped without running their termination code.
-- **Untested:** app extensions (widgets, share extensions and so on), apps that bundle their own frameworks, and
-  recording from the microphone.
+- **Of app extensions only widgets run,** to be drawn into images.
+- **Untested:** apps that bundle their own frameworks, and recording from the microphone.
 
 The [technical notes](docs/reference.md#known-gaps) have the details.
 

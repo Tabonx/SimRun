@@ -1,0 +1,70 @@
+// privacy — `simrun privacy`: the app's permissions, as the user would change them in Settings. The tcc module keeps
+// them, but for the location's, which are locationd's; services nobody here answers for can't be changed.
+#import <Foundation/Foundation.h>
+#import "app.h"
+#import "system/system.h"
+#import "tcc/tcc.h"
+
+static NSString *const kGrant = @"grant", *const kRevoke = @"revoke", *const kReset = @"reset";
+
+static const SRTCCService kContacts = { "kTCCServiceAddressBook", "NSContactsUsageDescription", NULL, NULL };
+static const SRTCCService kPhotos = { "kTCCServicePhotos", "NSPhotoLibraryUsageDescription", NULL, NULL };
+static const SRTCCService kPhotosAdd = { "kTCCServicePhotosAdd", "NSPhotoLibraryAddUsageDescription", NULL, NULL };
+
+typedef NSString *(^SRPrivacyService)(NSString *action);   // carries it out, if there is one, and says how things are
+
+static SRPrivacyService SRTCCPrivacy(const char *id) {
+  return ^NSString *(NSString *action) {
+    if (action) {
+      SRTCCDecide(id, action == kGrant ? SRTCCAllowed : action == kRevoke ? SRTCCDenied : SRTCCUndetermined);
+    }
+    return @[ @"denied", @"not asked", @"allowed" ][SRTCCCurrentRight(id)];
+  };
+}
+// `granted`: 4 while the app is in use, 3 always
+static SRPrivacyService SRLocationPrivacy(int granted) {
+  return ^NSString *(NSString *action) {
+    if (action) {
+      SRAuthorizeLocation(action == kGrant ? granted : action == kRevoke ? 2 : 0);
+    }
+    int status = action == kGrant ? granted : action == kRevoke ? 2 : action ? 0 : SRLocationAuthorization();
+    return status == 0 ? @"not asked" : status == 3 || status == granted ? @"allowed" : status == 4 ? @"only while in use" : @"denied";
+  };
+}
+
+void SRPrivacyStart(void) {
+  SRTCCRegister(&kContacts);
+  SRTCCRegister(&kPhotos);
+  SRTCCRegister(&kPhotosAdd);
+  NSDictionary<NSString *, SRPrivacyService> *services = @{   // named as simctl names them, where it knows them
+    @"notifications": SRTCCPrivacy(SR_NOTIFICATIONS_SERVICE),
+    @"microphone": SRTCCPrivacy("kTCCServiceMicrophone"),
+    @"camera": SRTCCPrivacy("kTCCServiceCamera"),
+    @"contacts": SRTCCPrivacy(kContacts.service),
+    @"photos": SRTCCPrivacy(kPhotos.service),
+    @"photos-add": SRTCCPrivacy(kPhotosAdd.service),
+    @"location": SRLocationPrivacy(4),
+    @"location-always": SRLocationPrivacy(3),
+  };
+  SRSystemOn(@"privacy", ^(NSDictionary *args, SRSystemReply reply) {
+    NSString *service = args[@"service"], *asked = args[@"action"], *action = nil;
+    if (service && ![service isEqual:@"all"] && !services[service]) {
+      reply(nil, [NSString stringWithFormat:@"There is no service %@ (all, %@)", service, [[services.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]]);
+      return;
+    }
+    for (NSString *known in @[ kGrant, kRevoke, kReset ]) {
+      action = [known isEqual:asked] ? known : action;
+    }
+    if (asked && !action) {
+      reply(nil, [NSString stringWithFormat:@"%@ isn't grant, revoke or reset", asked]);
+      return;
+    }
+    NSMutableDictionary *now = [NSMutableDictionary dictionary];
+    for (NSString *name in [services.allKeys sortedArrayUsingSelector:@selector(compare:)]) {   // location-always last of the two
+      if (!service || [service isEqual:@"all"] || [service isEqual:name]) {
+        now[name] = services[name](action);
+      }
+    }
+    reply(now, nil);
+  });
+}

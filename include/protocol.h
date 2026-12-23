@@ -14,7 +14,8 @@
 #define SR_PORT_SLOT_REPLY 1   // while the app starts itself again: the script's reply port (the script module)
 enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_MSG_FRAME_ACK,
        SR_MSG_SCRIPT_HELLO, SR_MSG_SCRIPT_EVAL, SR_MSG_SCRIPT_OUTPUT, SR_MSG_INSPECT_START, SR_MSG_INSPECT_BATCH,
-       SR_MSG_INSPECT_EDIT, SR_MSG_TEXT, SR_MSG_TEXT_STATE, SR_MSG_SCRIPT_CANCEL };
+       SR_MSG_INSPECT_EDIT, SR_MSG_TEXT, SR_MSG_TEXT_STATE, SR_MSG_SCRIPT_CANCEL,
+       SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE };
 typedef struct {
   mach_msg_header_t h;
   mach_msg_body_t b;
@@ -103,6 +104,16 @@ typedef struct {
   uint32_t focused;
   float x, y, width, height;
 } sr_text_state_msg_t;
+
+// The app's state (the system module, system.md). SR_MSG_APP_STATE (app -> host, to the host port) asks for what
+// runningboardd would do to an app in the background: stop it until something wakes it (the host refuses while a script
+// runs in it: the app asks again afterwards), or end it because its background time is up. SR_MSG_APP_TERMINATE (host ->
+// app, to the script port; a bare header) ends the app the orderly way, with applicationWillTerminate.
+enum { SR_APP_SUSPEND = 1, SR_APP_EXPIRED };
+typedef struct {
+  mach_msg_header_t h;
+  uint32_t state;
+} sr_app_state_msg_t;
 
 // Scripts (the script module, scripting.md). The app sends SR_MSG_SCRIPT_HELLO (an sr_port_msg_t; w, h_px, scale unused)
 // with its script port when it starts. The host runs a script with SR_MSG_SCRIPT_EVAL to that port: the source as

@@ -57,6 +57,7 @@ static const char kUsageText[] =
   "                               start or crashes, say why, with the end of its log\n"
   "        --wait-for <element>   with --detach: return only once this is on screen: a text, or a locator such\n"
   "                               as 'getByRole(\"button\", { name: \"Save\" })'\n"
+  "        --open-url <url>       launch it with this URL, as openurl opens one\n"
   "        --timeout <s>          with --detach: how long to wait for all that (default 60)\n"
   "  relaunch <pid | app> [-p <profile>] [--wait-for <element>] [--timeout <s>]\n"
   "                             quit an app (if it still runs) and run it again as it was, detached: after a rebuild\n"
@@ -86,6 +87,44 @@ static const char kUsageText[] =
   "                             last Xcode build did, and put them into the running app, which keeps its state and\n"
   "                             draws again; --watch: again on every change; --command: how an app that Xcode didn't\n"
   "                             build is compiled\n"
+  "  openurl <pid | app> [-p <profile>] <url>\n"
+  "                             open a URL in an app: a scheme it declares, or a universal link of an associated\n"
+  "                             domain. An app that has exited is launched for it, as it was run before\n"
+  "  background | foreground | lock | unlock <pid | app> [-p <profile>]\n"
+  "                             move an app to the background, where iOS suspends it once it has nothing left to\n"
+  "                             do, or back; lock: also as if the device were locked (protected data)\n"
+  "  memory-warning <pid | app> [-p <profile>]\n"
+  "                             have it get a memory warning\n"
+  "  push <pid | app> [-p <profile>] [--tap [--action <id>] [--text <reply>]] <payload.json | ->\n"
+  "                             push a notification to an app, the payload an { \"aps\": … } as a server sends it;\n"
+  "                             --tap: and tap it, which launches an app that has exited\n"
+  "  notifications <pid | app> [-p <profile>] [tap [<id>] [--action <id>] [--text <reply>] | deliver <id> | clear]\n"
+  "                             the notifications an app has scheduled and got; or tap one (default: the latest),\n"
+  "                             choose an action of it, have a scheduled one arrive now, or forget them all\n"
+  "  privacy <pid | app> [-p <profile>] [grant | revoke | reset <service | all>]\n"
+  "                             an app's permissions, or change one: notifications, camera, microphone, location,\n"
+  "                             location-always, contacts, photos, photos-add. An app that asks is allowed, unless revoked\n"
+  "  location <pid | app> [-p <profile>] set <lat,lon> | start [--speed <m/s>] <lat,lon> <lat,lon>... | clear\n"
+  "                             where the device is, for every app that runs: at a place, or moving along a route\n"
+  "                             (at 20 m/s), as an app that may know it is told\n"
+  "  widgets <pid | app> [-p <profile>] [--kind <kind>] [-o <directory> [--family <family>] [--limit <n>] [--dark]]\n"
+  "                             the widgets of an app; -o: draw their timelines, each entry (or the first <n>) into\n"
+  "                             a PNG. Families: small, medium, large, circular, rectangular, inline\n"
+  "  intents <pid | app> [-p <profile>]\n"
+  "                             the App Intents of an app, with their parameters\n"
+  "  intent <pid | app> [-p <profile>] <name> [<parameter>=<value>...]\n"
+  "                             perform one as Shortcuts would, and print what it returns and says. A date is ISO 8601,\n"
+  "                             an entity its id, a list JSON\n"
+  "  background-tasks <pid | app> [-p <profile>] [run <id> [--expire-after <s>]]\n"
+  "                             the requests an app has submitted to BGTaskScheduler, or run one now and wait for it to\n"
+  "                             end. It expires after 30 s\n"
+  "  store <pid | app> [-p <profile>] [use <file.storekit> | off | clear | ask-to-buy <on | off> | fail <on | off>]\n"
+  "  store <pid | app> [-p <profile>] buy | expire | renew | refund | approve | decline <product | transaction>\n"
+  "                             test purchases: use has the app sell what a StoreKit file of Xcode says, until off;\n"
+  "                             the others do what a customer or the App Store would. Alone: products and transactions\n"
+  "  addmedia <pid | app> [-p <profile>] <file>...\n"
+  "                             put images, videos and contacts (.vcf) in the photo library and the contacts, which all\n"
+  "                             apps share\n"
   "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
   "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
@@ -199,7 +238,8 @@ static int List(NSArray<NSString *> *args) {
   for (NSDictionary *i in reply[@"instances"]) {
     NSDictionary *a = AppJSON(i);
     [apps addObject:a];
-    NSString *title = [NSString stringWithFormat:@"%@%@%@", a[@"name"], [a[@"headless"] boolValue] ? @" (headless)" : @"", [a[@"ready"] boolValue] ? @"" : @" (launching)"];
+    NSString *title = [NSString stringWithFormat:@"%@%@%@", a[@"name"], [a[@"headless"] boolValue] ? @" (headless)" : @"",
+                                                 [a[@"suspended"] boolValue] ? @" (suspended)" : [a[@"ready"] boolValue] ? @"" : @" (launching)"];
     [rows addObject:@[ [a[@"pid"] description], title, a[@"profile"], a[@"device"] ?: @"-", a[@"runtime"] ?: @"-" ]];
   }
   if (gJSON) {
@@ -622,6 +662,12 @@ int main(int argc, char **argv) {
       { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot },
       { "set", Set }, { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "state", State }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
+      { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
+      { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },
+      { "location", Location }, { "widgets", Widgets }, { "intents", Intents }, { "intent", Intent },
+      { "background-tasks", BackgroundTasks },
+      { "store", Store },
+      { "addmedia", AddMedia },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {

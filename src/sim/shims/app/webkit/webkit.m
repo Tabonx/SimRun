@@ -23,6 +23,7 @@
 #include <signal.h>
 #include <sys/wait.h>
 #import "app.h"
+#import "system/system.h"
 #include "spi.h"
 
 static int gVerbose;
@@ -252,11 +253,15 @@ static void extension_main(void) {
   }
 }
 
-// The appex is linked with NSExtensionMain as its entry point; in an extension we spawned, never enter it.
+// The appex is linked with NSExtensionMain as its entry point; in an extension we spawned for WebKit, never enter it.
 extern int NSExtensionMain(int argc, char *argv[]);
 static int my_NSExtensionMain(int argc, char *argv[]) {
-  if (SRProcessRole() == SRRoleExtension) {
+  NSString *point = [NSBundle.mainBundle objectForInfoDictionaryKey:@"EXAppExtensionAttributes"][@"EXExtensionPointIdentifier"];
+  if (SRProcessRole() == SRRoleExtension && [point hasPrefix:@"com.apple.web-browser-engine."]) {
     extension_main();
+  }
+  if (SRProcessRole() == SRRoleExtension && SRExtensionProgram(argc, argv)) {
+    return 0;
   }
   return NSExtensionMain(argc, argv);
 }

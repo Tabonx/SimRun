@@ -46,7 +46,8 @@ simns reads $SIMULATOR_ROOT/System/Library/{LaunchDaemons,LaunchAgents}/*.plist.
 (env SIMNS_DAEMONS, comma-separated; default com.apple.notifyd,com.apple.trustd,com.apple.securityd,com.apple.cfprefsd.xpc.daemon,
 com.apple.cfprefsd.xpc.agent,com.apple.containermanagerd,com.apple.nsurlsessiond,com.apple.geod,com.apple.audio.systemsoundserver-simd,
 com.apple.ids_simd,com.apple.nanoregistryd,com.apple.wcd,com.apple.FileCoordination (the last four for the paired watch,
-[pairing.md](pairing.md)); "none" disables) the first lookup of any of the daemon's
+[pairing.md](pairing.md)), com.apple.locationd, com.apple.storekitd, com.apple.contactsd and com.apple.assetsd ([system.md](system.md#which-daemons-run)); "none"
+disables) the first lookup of any of the daemon's
 MachServices pre-creates its ports (lookups succeed immediately, messages queue), then spawns the daemon
 (ProgramArguments rebased into the runtime root, plist EnvironmentVariables, XPC_SERVICE_NAME=label, simns as
 bootstrap; SIMNS_DAEMON_INSERT "label=lib[:lib],…" gives a daemon DYLD_INSERT_LIBRARIES). The daemon list is read before

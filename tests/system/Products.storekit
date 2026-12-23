@@ -1,0 +1,50 @@
+{
+  "identifier" : "51A7E001",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "51A7E002",
+      "localizations" : [{ "description" : "A cup of it", "displayName" : "Coffee", "locale" : "en_US" }],
+      "productID" : "coffee",
+      "referenceName" : "Coffee",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "7.99",
+      "familyShareable" : false,
+      "internalID" : "51A7E003",
+      "localizations" : [{ "description" : "Everything", "displayName" : "Pro", "locale" : "en_US" }],
+      "productID" : "pro",
+      "referenceName" : "Pro",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : { "_locale" : "en_US", "_storefront" : "USA" },
+  "subscriptionGroups" : [
+    {
+      "id" : "51A7E004",
+      "localizations" : [],
+      "name" : "Membership",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "1.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "51A7E005",
+          "introductoryOffer" : null,
+          "localizations" : [{ "description" : "Every month", "displayName" : "Monthly", "locale" : "en_US" }],
+          "productID" : "monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Monthly",
+          "subscriptionGroupID" : "51A7E004",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : { "major" : 4, "minor" : 0 }
+}

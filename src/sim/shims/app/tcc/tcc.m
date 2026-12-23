@@ -3,20 +3,20 @@
 // SpringBoard to show its prompt), so for the services other modules register we answer instead, as iOS would: not
 // determined until the app asks, then allowed (as if the user tapped Allow) and remembered in its data container. The
 // app's permission rests on SimRun's own on the Mac (include/privacy.h): without that one the app is denied.
+// Frameworks ask through TCC.framework, whose messages to tccd are answered in this process (shims/tccd/server.h).
 // Env: TCC_VERBOSE=1.
-//
-// libTCC (TCC.framework; not in the SDK: app.dylib links a stub, tcc.tbd). Frameworks call
-//   tcc_server_message_request_authorization(server, options, credential, service, NULL, ^(record, error) { ... })
-// and read the answer with tcc_authorization_record_get_authorization_right(record): 0 denied, 1 not determined,
-// 2 allowed. The options say what is asked: a status check never prompts (request prompt policy 2) and wants the reply
-// before the call returns (reply handler policy 1); a request may prompt (0) and is answered later (0).
 #import <Foundation/Foundation.h>
-#import <objc/runtime.h>
 #include <os/lock.h>
+#include <stdatomic.h>
 #include <xpc/xpc.h>
 #include "privacy.h"
 #import "app.h"
 #include "tcc.h"
+
+@interface NSObject (SRContacts)
++ (instancetype)sharedInstance;
+- (void)resetCachedStatus;
+@end
 
 static int gVerbose;
 #define LOG(...) \
@@ -25,13 +25,6 @@ static int gVerbose;
       fprintf(stderr, "[tcc] " __VA_ARGS__); \
     } \
   } while (0)
-
-typedef void (^SRTCCReply)(id record, id error);
-extern void tcc_server_message_request_authorization(id server, id options, id credential, id service, id unused, SRTCCReply reply);
-extern long tcc_authorization_record_get_authorization_right(id record);
-extern const char *tcc_service_get_name(id service);
-extern void tcc_message_options_set_request_prompt_policy(id options, int policy);
-extern void tcc_message_options_set_reply_handler_policy(id options, int policy);
 
 // ---------- the services we answer
 #define MAX_SERVICES 16
@@ -94,23 +87,27 @@ static xpc_object_t host_message(const char *op, const char *permission) {
 
 // ---------- the app's own answers
 // Remembered as iOS remembers them: in its data container, so they go with the container (a reset container is a
-// reinstalled app). { service: "allowed" }
+// reinstalled app). { service: "allowed" or "denied" }
 static NSString *decisions_path(void) {
   const char *home = getenv("HOME");
   return home ? [@(home) stringByAppendingPathComponent:@"Library/SimRun/Permissions.plist"] : nil;
 }
-static BOOL app_allowed(const SRTCCService *s) {
+static NSDictionary *decisions(void) {
   NSString *p = decisions_path();
   NSDictionary *d = p ? [NSDictionary dictionaryWithContentsOfFile:p] : nil;
-  return [d isKindOfClass:NSDictionary.class] && [d[@(s->service)] isEqual:@"allowed"];
+  return [d isKindOfClass:NSDictionary.class] ? d : @{};
 }
-static void remember_allowed(const SRTCCService *s) {
+static SRTCCRight app_right(const SRTCCService *s) {
+  id decision = decisions()[@(s->service)];
+  return [decision isEqual:@"allowed"] ? SRTCCAllowed : [decision isEqual:@"denied"] ? SRTCCDenied : SRTCCUndetermined;
+}
+static void remember(const SRTCCService *s, SRTCCRight right) {
   NSString *p = decisions_path();
-  if (!p || app_allowed(s)) {
+  if (!p || app_right(s) == right) {
     return;
   }
-  NSMutableDictionary *d = [[NSDictionary dictionaryWithContentsOfFile:p] mutableCopy] ?: [NSMutableDictionary dictionary];
-  d[@(s->service)] = @"allowed";
+  NSMutableDictionary *d = [decisions() mutableCopy];
+  d[@(s->service)] = right == SRTCCAllowed ? @"allowed" : right == SRTCCDenied ? @"denied" : nil;
   [NSFileManager.defaultManager createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
   [d writeToFile:p atomically:YES];
 }
@@ -119,7 +116,7 @@ static void remember_allowed(const SRTCCService *s) {
 // has no Info.plist, and WebKit's extensions ask for their app.
 static BOOL usage_missing(const SRTCCService *s) {
   NSBundle *b = NSBundle.mainBundle;
-  if (![b.bundlePath.pathExtension isEqualToString:@"app"] || [b objectForInfoDictionaryKey:@(s->usageKey)]) {
+  if (!s->usageKey || ![b.bundlePath.pathExtension isEqualToString:@"app"] || [b objectForInfoDictionaryKey:@(s->usageKey)]) {
     return NO;
   }
   static NSMutableSet<NSString *> *warned;
@@ -135,6 +132,11 @@ static BOOL usage_missing(const SRTCCService *s) {
   return YES;
 }
 
+// Contacts asks once, since iOS ends an app whose permission changes.
+static void forget_answers(void) {
+  [[NSClassFromString(@"CNAuthorizationContext") sharedInstance] resetCachedStatus];
+}
+
 static void settled(const SRTCCService *s, SRTCCRight right) {
   if (s->changed) {
     s->changed(right);
@@ -148,7 +150,8 @@ static SRTCCRight current_right(const SRTCCService *s) {
     xpc_connection_t c = privacy_host();
     mac = c ? host_status(xpc_connection_send_message_with_reply_sync(c, host_message("status", permission))) : SRPV_DENIED;
   }
-  SRTCCRight right = !strcmp(mac, SRPV_AUTHORIZED) ? (app_allowed(s) ? SRTCCAllowed : SRTCCUndetermined)
+  SRTCCRight own = app_right(s);
+  SRTCCRight right = !strcmp(mac, SRPV_AUTHORIZED) || own == SRTCCDenied ? own
                    : !strcmp(mac, SRPV_UNDETERMINED) ? SRTCCUndetermined : SRTCCDenied;
   settled(s, right);
   return right;
@@ -158,11 +161,20 @@ SRTCCRight SRTCCCurrentRight(const char *service) {
   return s ? current_right(s) : SRTCCDenied;
 }
 
+void SRTCCDecide(const char *service, SRTCCRight right) {
+  const SRTCCService *s = service_named(service);
+  if (s) {
+    remember(s, right);
+    forget_answers();
+    current_right(s);   // tells the module
+  }
+}
+
 static void request_right(const SRTCCService *s, BOOL sync, void (^done)(SRTCCRight right)) {
   void (^finish)(const char *) = ^(const char *mac) {
     SRTCCRight right = SRTCCDenied;
-    if (!strcmp(mac, SRPV_AUTHORIZED) && !usage_missing(s)) {
-      remember_allowed(s);
+    if (!strcmp(mac, SRPV_AUTHORIZED) && app_right(s) != SRTCCDenied && !usage_missing(s)) {
+      remember(s, SRTCCAllowed);
       right = SRTCCAllowed;
     }
     LOG("%s: SimRun's permission %s; the app is %s\n", s->service, mac, right == SRTCCAllowed ? "allowed" : "denied");
@@ -171,8 +183,8 @@ static void request_right(const SRTCCService *s, BOOL sync, void (^done)(SRTCCRi
   };
   const char *permission = s->macPermission ? s->macPermission() : NULL;
   xpc_connection_t c = permission ? privacy_host() : NULL;
-  if (!permission) {
-    finish(SRPV_AUTHORIZED);   // nothing of the Mac's
+  if (!permission || app_right(s) == SRTCCDenied) {
+    finish(SRPV_AUTHORIZED);   // nothing of the Mac's, or nothing to ask it for
   } else if (!c) {
     finish(SRPV_DENIED);
   } else if (sync) {
@@ -193,65 +205,27 @@ void SRTCCRequest(const char *service, BOOL sync, void (^done)(SRTCCRight right)
   }
 }
 
-// ---------- libTCC
-static id gRecords[3];   // the records we answer with, one per right
-static char kPromptPolicy, kReplyPolicy;   // associated-object keys on the options
-
-static void my_tcc_message_options_set_request_prompt_policy(id options, int policy) {
-  if (options) {
-    objc_setAssociatedObject(options, &kPromptPolicy, @(policy), OBJC_ASSOCIATION_RETAIN);
-  }
-  tcc_message_options_set_request_prompt_policy(options, policy);
+// ---------- tccd
+static atomic_bool gAllowAll;
+void SRTCCAllowAll(BOOL allow) {
+  gAllowAll = allow;
+  forget_answers();
 }
-static void my_tcc_message_options_set_reply_handler_policy(id options, int policy) {
-  if (options) {
-    objc_setAssociatedObject(options, &kReplyPolicy, @(policy), OBJC_ASSOCIATION_RETAIN);
-  }
-  tcc_message_options_set_reply_handler_policy(options, policy);
-}
-
-static void my_tcc_server_message_request_authorization(id server, id options, id credential, id service, id unused, SRTCCReply reply) {
-  const char *name = service && SRModuleOn(SRModuleTCC) ? tcc_service_get_name(service) : NULL;
-  const SRTCCService *s = name && reply ? service_named(name) : NULL;
-  if (!s) {
-    tcc_server_message_request_authorization(server, options, credential, service, unused, reply);
-    return;
-  }
-  NSNumber *prompt = options ? objc_getAssociatedObject(options, &kPromptPolicy) : nil;
-  NSNumber *replyPolicy = options ? objc_getAssociatedObject(options, &kReplyPolicy) : nil;
-  BOOL ask = prompt && prompt.intValue != 2;                 // 2: never prompt (a status check)
-  BOOL sync = !replyPolicy || replyPolicy.intValue == 1;     // 1: the caller waits for the reply
-  SRTCCRight right = current_right(s);
-  if (!ask || right != SRTCCUndetermined) {
-    LOG("%s: %s\n", s->service, right == SRTCCAllowed ? "allowed" : right == SRTCCDenied ? "denied" : "not determined");
-    reply(gRecords[right], nil);
-    return;
-  }
-  request_right(s, sync, ^(SRTCCRight r) {
-    reply(gRecords[r], nil);
-  });
-}
-static long my_tcc_authorization_record_get_authorization_right(id record) {
-  for (long r = 0; r < 3; r++) {
-    if (record && record == gRecords[r]) {
-      return r;
-    }
-  }
-  return tcc_authorization_record_get_authorization_right(record);
-}
-
-__attribute__((used, section("__DATA,__interpose"))) static struct {
-  const void *n, *o;
-} interposers[] = {
-  { (const void *)my_tcc_server_message_request_authorization, (const void *)tcc_server_message_request_authorization },
-  { (const void *)my_tcc_authorization_record_get_authorization_right, (const void *)tcc_authorization_record_get_authorization_right },
-  { (const void *)my_tcc_message_options_set_request_prompt_policy, (const void *)tcc_message_options_set_request_prompt_policy },
-  { (const void *)my_tcc_message_options_set_reply_handler_policy, (const void *)tcc_message_options_set_reply_handler_policy },
-};
 
 void SRTCCStart(void) {
   gVerbose = getenv("TCC_VERBOSE") != NULL;
-  for (int r = 0; r < 3; r++) {
-    gRecords[r] = [NSObject new];
-  }
+  SRTCCServe(^(NSString *name, BOOL ask, void (^done)(SRTCCRight right)) {
+    if (gAllowAll) {
+      done(SRTCCAllowed);
+      return;
+    }
+    const SRTCCService *s = service_named(name.UTF8String);
+    SRTCCRight right = s ? current_right(s) : SRTCCDenied;
+    LOG("%s: %s, %d\n", name.UTF8String, ask ? "asked" : "looked up", right);
+    if (s && ask && right == SRTCCUndetermined) {
+      request_right(s, NO, done);
+    } else {
+      done(right);
+    }
+  });
 }

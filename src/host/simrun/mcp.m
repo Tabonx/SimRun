@@ -294,6 +294,16 @@ static NSDictionary *Text(NSString *s) {
   return @[ Text(@"It has quit.") ];
 }
 
+- (Content *)system:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
+  NSDictionary *reply = System(a[@"operation"], app, a[@"arguments"] ?: @{}, @{});
+  if (reply[@"error"]) {
+    *error = ErrorText(reply);
+    return @[];
+  }
+  NSData *json = [NSJSONSerialization dataWithJSONObject:reply options:NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes error:nil];
+  return @[ Text(reply.count ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : @"Done.") ];
+}
+
 - (Content *)call:(NSString *)tool with:(NSDictionary *)a error:(NSString **)error {
   if ([tool isEqualToString:@"launch"]) {
     return [self launch:a error:error];
@@ -341,6 +351,9 @@ static NSDictionary *Text(NSString *s) {
   }
   if ([tool isEqualToString:@"restore_state"]) {
     return [self restoreState:a app:app error:error];
+  }
+  if ([tool isEqualToString:@"system"]) {
+    return [self system:a app:app error:error];
   }
   return [self quit:app error:error];
 }
@@ -438,6 +451,25 @@ static NSArray<NSDictionary *> *Tools(void) {
                          "once signed in.", NO, @{ @"app": app, @"name": Property(@"string", @"The state's name; one that exists is replaced.") }, @[ @"name" ]);
     tool(@"restore_state", @"Quit the app, make its data exactly what save_state kept, and launch it again as before. Returns what launch does.", NO,
          @{ @"app": app, @"name": Property(@"string", @"The state's name."), @"waitFor": waitFor, @"timeout": patience }, @[ @"name" ]);
+    tool(@"system", @"Have iOS do something to an app. Take a snapshot afterwards to see what came of it. Operations and their arguments:\n"
+                     "openurl { url }: open a URL in it, its own scheme or a universal link. background, foreground, lock, memory-warning: no arguments.\n"
+                     "push { payload: { aps: … }, tap, action, text }: push a notification; tap: true also taps it. notifications: those scheduled and delivered; "
+                     "notifications-tap { id, action, text }, notifications-deliver { id }, notifications-clear.\n"
+                     "privacy { action: grant | revoke | reset, service }: its permissions; without arguments, how they are. "
+                     "location { latitude, longitude } or { route: [places], speed }: where the device is; without arguments, nowhere.\n"
+                     "widgets { kind, directory, family: small | medium | large | circular | rectangular | inline, limit, dark }: its widgets; with a "
+                     "directory (absolute), each entry of their timelines drawn into a PNG there.\n"
+                     "intents: its App Intents and their parameters. intent { name, parameters }: perform one as Shortcuts would; an entity is given by its id.\n"
+                     "background-tasks: the requests it has submitted to BGTaskScheduler. background-tasks-run { id, expireAfter }: run one now.\n"
+                     "store: its products and purchases as a .storekit file has them. store { action: use, value: file (absolute) } chooses the file, "
+                     "off, clear, buy, expire and renew { value: product }, refund, approve and decline { value: product or transaction }, ask-to-buy and fail { value: on | off }.\n"
+                     "addmedia { paths }: puts images, videos and vCards (absolute) in the photo library and the contacts.\n"
+                     "openurl, push and notifications-tap launch an app that has exited.", NO, @{
+      @"app": app,
+      @"operation": @{ @"type": @"string", @"description": @"What to do.", @"enum": @[ @"openurl", @"background", @"foreground", @"lock", @"memory-warning", @"push",
+                       @"notifications", @"notifications-tap", @"notifications-deliver", @"notifications-clear", @"privacy", @"location", @"widgets", @"intents", @"intent", @"background-tasks", @"background-tasks-run", @"store", @"addmedia" ] },
+      @"arguments": Property(@"object", @"Its arguments."),
+    }, @[ @"operation" ]);
     tool(@"list_apps", @"The apps running in SimRun, with pid, profile and device. They may be the user's or another agent's.", YES, @{}, @[]);
     tool(@"quit", @"Quit an app.", NO, @{ @"app": app }, @[]);
     tools = all;
@@ -467,7 +499,8 @@ static BOOL Fits(id v, NSDictionary *schema) {
     return NO;
   }
   for (id item in list ? v : [v allValues]) {
-    if (!Fits(item, schema[list ? @"items" : @"additionalProperties"])) {
+    NSDictionary *inside = schema[list ? @"items" : @"additionalProperties"];
+    if (inside && !Fits(item, inside)) {
       return NO;
     }
   }

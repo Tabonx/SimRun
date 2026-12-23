@@ -8,6 +8,8 @@ typedef enum {
   SRModuleContainer,    // container/
   SRModuleWatch,        // watch/: WatchKit's launch without LaunchServices (watchOS apps only)
   SRModuleRender,       // render/: the in-process render server; before scenes, which UIKit asks for the display
+  SRModuleSystem,       // system/: what iOS does to an app (simrun openurl, background, push…); before scenes, which asks it
+                        // what the app is launched with
   SRModuleScenes,       // scenes/
   SRModuleStatusBar,    // statusbar/: SpringBoard's status bar, above the scene
   SRModuleKeyboard,     // keyboard/: the on-screen keyboard's window, above the scene
@@ -38,7 +40,9 @@ SR_HIDDEN void SRLocaleStart(void);
 SR_HIDDEN void SRSettingsStart(void);
 SR_HIDDEN void SRContainerStart(void);
 SR_HIDDEN void SRWatchStart(void);
+SR_HIDDEN BOOL SRInstallApplicationRecord(void);   // record.m: NO on an iOS without such records
 SR_HIDDEN void SRRenderStart(void);
+SR_HIDDEN void SRSystemStart(void);
 SR_HIDDEN void SRScenesStart(void);
 SR_HIDDEN void SRStatusBarStart(void);
 SR_HIDDEN void SRKeyboardStart(void);

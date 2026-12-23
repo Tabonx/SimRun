@@ -3,13 +3,16 @@
 # ---------------------------------------------------------------- test apps
 # A test app <Name>: build/apps/<Name>.app with the executable <Name>, built from <Name>_SRC by <Name>_CC with
 # <Name>_FLAGS (and <Name>_DEPS, if those name files), <Name>_DIR/Info.plist, and the test apps named in <Name>_WATCH in
-# its Watch/ folder, as Xcode embeds an iPhone app's Watch apps; signed.
+# its Watch/ folder, as Xcode embeds an iPhone app's Watch apps, and the extensions <Name>_PLUGINS in PlugIns/, and
+# <Name>_RESOURCES; signed.
 IOS_SWIFT   = xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios$(1)-simulator -parse-as-library
 WATCH_SWIFT = xcrun -sdk watchsimulator swiftc -target arm64-apple-watchos$(1)-simulator -parse-as-library
 define test_app
-$(APPS)/$(1).app: $$($(1)_SRC) $$($(1)_DIR)/Info.plist $$($(1)_DEPS) $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) | $(APPS)
+$(APPS)/$(1).app: $$($(1)_SRC) $$($(1)_DIR)/Info.plist $$($(1)_DEPS) $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) $$($(1)_PLUGINS) $$($(1)_RESOURCES) | $(APPS)
 	@rm -rf $$@ && mkdir -p $$@ && cp $$($(1)_DIR)/Info.plist $$@/
 	$$(if $$($(1)_WATCH),@mkdir -p $$@/Watch && cp -R $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) $$@/Watch/)
+	$$(if $$($(1)_PLUGINS),@mkdir -p $$@/PlugIns && cp -R $$($(1)_PLUGINS) $$@/PlugIns/)
+	$$(if $$($(1)_RESOURCES),@cp -R $$($(1)_RESOURCES) $$@/)
 	$$($(1)_CC) $$($(1)_SRC) $$($(1)_FLAGS) -o $$@/$(1) || { rm -rf $$@; exit 1; }
 	@$$(SIGN) $$@ 2>/dev/null
 endef
@@ -82,7 +85,35 @@ WCPhone_SRC    := $(WCPhone_DIR)/WCPhone.swift $(WCPhone_DIR)/Session.swift
 WCPhone_CC     := $(call IOS_SWIFT,17.0)
 WCPhone_WATCH  := WCWatch
 
-TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone
+# SystemTest and SystemUIKit: what iOS does to an app (docs/system.md), as SwiftUI and as a UIKit scene delegate see it.
+SystemTest_DIR   := tests/apps/systemtest
+SystemTest_SRC   := $(wildcard $(SystemTest_DIR)/*.swift)
+SystemTest_CC    := $(call IOS_SWIFT,17.0)
+SystemTest_DEPS  := $(SystemTest_DIR)/Entitlements.plist
+SystemTest_FLAGS := -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker $(SystemTest_DEPS)
+SystemTest_PLUGINS := $(BUILD)/plugins/SystemWidgets.appex
+$(SystemTest_PLUGINS): $(wildcard $(SystemTest_DIR)/Widgets/*)
+	@mkdir -p $@ && cp $(SystemTest_DIR)/Widgets/Info.plist $@/
+	$(SystemTest_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/SystemWidgets
+	@$(SIGN) $@ 2>/dev/null
+# What Xcode extracts of an app's App Intents: the constant values of its types, as the compiler knows them.
+SystemTest_RESOURCES := $(BUILD)/intents/Metadata.appintents
+$(SystemTest_RESOURCES): $(SystemTest_SRC) $(SystemTest_DIR)/IntentProtocols.json
+	@mkdir -p $(@D) && printf '%s\n' $(abspath $(SystemTest_SRC)) > $(@D)/sources && echo $(abspath $(@D))/values > $(@D)/list
+	$(SystemTest_CC) -wmo -module-name SystemTest -emit-module -o $(@D)/SystemTest.swiftmodule -emit-const-values-path $(@D)/values \
+	  -Xfrontend -const-gather-protocols-file -Xfrontend $(SystemTest_DIR)/IntentProtocols.json $(SystemTest_SRC)
+	xcrun appintentsmetadataprocessor --force --quiet-warnings --output $(@D) --module-name SystemTest --platform-family iOS \
+	  --deployment-target 17.0 --target-triple arm64-apple-ios17.0-simulator --sdk-root $$(xcrun -sdk iphonesimulator --show-sdk-path) \
+	  --toolchain-dir $$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain --xcode-version $$(xcodebuild -version | sed -n 's/Build version //p') \
+	  --source-file-list $(@D)/sources --swift-const-vals-list $(@D)/list
+	@touch $@
+SystemUIKit_DIR   := tests/apps/systemuikit
+SystemUIKit_SRC   := $(SystemUIKit_DIR)/main.m
+SystemUIKit_CC    := $(SIMCC)
+SystemUIKit_DEPS  := $(SystemTest_DIR)/Entitlements.plist
+SystemUIKit_FLAGS := -framework UIKit -Wl,-sectcreate,__TEXT,__entitlements,$(SystemUIKit_DEPS)
+
+TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share

@@ -134,7 +134,7 @@ Alternatives considered:
 |---|---|---|---|
 | `BKSDisplayServicesStart()` (BackBoardServices, called cross-image) | "unable to communicate with backboardd" → exit | `__interpose`: `GSSetMainScreenInfo(W*S, H*S, S, 0)`, return true. `GSSetMainScreenInfo(double pixelW, double pixelH, float scale, float orientation)`. Also sets the notify state `com.apple.backboardd.backlight.changed` to 100 (backlight on, as in a booted Simulator): with notifyd running it otherwise reads 0, backlight off, and on iOS 26.5 almost no animation is drawn (they still run, but their frames aren't rendered, so views jump to their end state) | backboard/display layer |
 | `com.apple.backboard.hid-services.xpc` BSService endpoint (`BKSHIDEventDeliveryManager`, `BKSHIDEventObserver`; first used by `-makeKeyAndVisible` → `_UIEventDeferringManager`) | nil endpoint → `_initWithConnectionFactory:` hard assert. A null endpoint invalidates → BKSHIDEventObserver logs "backboardd must have unloaded, exiting…" and **exits** | Swizzle `+[BSServiceConnectionEndpoint endpointForMachName:service:instance:]`: if nil for that mach name, return an endpoint for an **in-process anonymous XPC listener** that accepts and swallows everything. The endpoint is built by hand: BSXPCServiceConnectionEndpoint `_xpcEndpoint` = `xpc_endpoint_create(listener)` | HID/input workstream (a real in-process BKHIDEventDeliveryManager service) |
-| No LaunchServices (`com.apple.lsd.mapdb`; real lsd needs containermanagerd and more): UTType resolves only built-in core types, `+typeWithIdentifier:` is nil for e.g. `com.apple.uikit.useractivity` | starting a drag crashes the app: `_UIDragStatisticLogItemsInDragByType` → `-[UTType conformsToType:nil]` → "type != nil" assertion | Swizzle `-[UTType conformsToType:]`: nil → NO (an unresolvable type conforms to nothing) | a LaunchServices type database |
+| No LaunchServices (`com.apple.lsd.mapdb`; real lsd needs containermanagerd and more): UTType knows its core types by name only, `+typeWithIdentifier:` is nil for e.g. `com.apple.uikit.useractivity` | starting a drag crashes the app: `_UIDragStatisticLogItemsInDragByType` → `-[UTType conformsToType:nil]` → "type != nil" assertion; a JPEG is no image | UTType answers from the runtime's and the app's declarations (`src/sim/common/types.m`); nothing conforms to nil | a LaunchServices type database |
 
 It used to handle running without a render server too (CADisplay's 5 s query cut short, a synthesized main display
 configuration, local CAContexts) and libxpc's null-bootstrap mode (which turns os_log off). The render module always
@@ -194,16 +194,14 @@ identifier, and CarouselUIServices' metrics for the display instead of the safe-
 ([watchos.md](watchos.md#launch-what-carousel-and-launchservices-give-a-watch-app)).
 
 ## 6. Open problems / next steps
-- **Scene destruction / app termination.** `sceneID:destroyWithTransitionContext:completion:` and
-  `willTerminateWithTransitionContext:` are not exercised yet.
 - **Multiple scenes.** `requestSceneWithOptions:` from the app (e.g. `UIApplication requestSceneSessionActivation`)
   reaches SRFakeHost and is answered with nil. To support it, create another identity and call createScene from
   there. Hello has `UIApplicationSupportsMultipleScenes = NO`.
-- **Launch options.** URL / shortcut / user activity at launch: put the right `UIApplicationSceneSpecification`
-  actions in `transitionContext.actions` (not done).
+- **Launch options.** URLs and user activities are given to the first scene ([system.md](system.md#urls)), home screen
+  shortcuts aren't.
 - **Foreground/active details.** Only `foreground` and `deactivationReasons=0` are set. Other values (occlusion,
   underLock, idle/backlight `bls_*`, jetsam) are defaults. `UIApplication.applicationState` is Active (0).
-  With no RunningBoard there is no suspension, so a backgrounded app keeps running.
+  Suspension is the system module's ([system.md](system.md#the-life-of-an-app)).
 - **Input.** The HID sink only keeps BKS from asserting or exiting. Real touch/key delivery and event deferring
   belong to the HID workstream, which should replace the sink with a real `BKHIDEventDeliveryManager` service.
 - **lldb caveat.** Under lldb (debugserver), the inferior inherits the *host* bootstrap port, so lookups fail

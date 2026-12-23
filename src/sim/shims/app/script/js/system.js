@@ -1,0 +1,37 @@
+// system.js — what iOS does to the app or for it (docs/system.md): the `system` global. An operation resolves once
+// the app has handled it, and `simrun openurl`, `background`, `push`… run the same ones.
+
+const perform = (name, args = {}) => new Promise((resolve, reject) => {
+  native.system(name, args, (value, error) => error === null ? resolve(value ?? undefined) : reject(new Error(error)));
+});
+const settled = async (name, args) => {
+  const value = await perform(name, args);
+  await internal.waitForIdle();
+  return value;
+};
+
+const system = Object.freeze(internal.trackAll({
+  perform: settled,
+  openURL: url => settled('openurl', { url: String(url) }),
+  background: () => settled('background'),
+  foreground: () => settled('foreground'),
+  lock: () => settled('lock'),
+  unlock: () => settled('foreground'),
+  memoryWarning: () => settled('memory-warning'),
+  push: (payload, options = {}) => settled('push', { ...options, payload }),
+  notifications: () => perform('notifications'),
+  tapNotification: (id, options = {}) => settled('notifications-tap', { ...options, id }),
+  deliverNotification: id => settled('notifications-deliver', { id }),
+  privacy: (action, service) => perform('privacy', { action, service }),
+  setLocation: location => perform('location', location),
+  widgets: (options = {}) => perform('widgets', options),
+  intents: async () => (await perform('intents')).intents,
+  performIntent: (name, parameters = {}) => settled('intent', { name, parameters }),
+  backgroundTasks: async () => (await perform('background-tasks')).tasks,
+  runBackgroundTask: (id, { expireAfter } = {}) => settled('background-tasks-run', { id, expireAfter }),
+  store: (action, value) => settled('store', { action, value }),
+  addMedia: (...paths) => perform('addmedia', { paths: paths.flat() }),
+  state: () => perform('state'),
+}, 'system'));
+
+Object.defineProperty(globalThis, 'system', { value: system, writable: false, enumerable: false, configurable: false });

@@ -21,6 +21,8 @@
 #include "script.h"
 #include "protocol.h"
 #import "app.h"
+#include "scenes/scenes.h"
+#import "system/system.h"
 
 int gSRVerbose;
 
@@ -86,6 +88,7 @@ static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
     }
     SRScriptWhenAtRest(^{
       SRSendOutput(reply, kind, text);
+      SRLifecycleScriptEnded();
       gReply = gReply == reply ? MACH_PORT_NULL : gReply;
       @synchronized (gScripts) {
         [gScripts removeObjectForKey:@(reply)];
@@ -96,6 +99,7 @@ static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
   @synchronized (gScripts) {
     gScripts[@(reply)] = script;
   }
+  SRLifecycleScriptStarted();
   dispatch_async(dispatch_get_main_queue(), ^{
     SRScriptWhenAtRest(^{
       gReply = reply;
@@ -131,6 +135,10 @@ static void SRReceive(void) {
           SRInspectEdit(edit);
         });
       }
+      continue;
+    }
+    if (h->msgh_id == SR_MSG_APP_TERMINATE) {   // system/
+      SRScenesTerminate();
       continue;
     }
     if (h->msgh_id == MACH_NOTIFY_DEAD_NAME) {   // the port of an inspect watcher that has gone

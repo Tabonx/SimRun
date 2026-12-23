@@ -365,7 +365,11 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   if (r.headless) {
     [_pasteboard endIsolationOfPid:r.pid];
   }
-  if (!r.endedBecause && [SRCrash isCrash:status asked:r.session.terminated]) {
+  r.wasQuit = r.session.terminated;
+  if (r.session.expired) {
+    r.endedBecause = @"its background time was up and it still held a background task";
+  }
+  if (!r.endedBecause && [SRCrash isCrash:status asked:r.wasQuit]) {
     r.crash = [SRCrash new];
     r.crash.title = r.session.title;
     r.crash.bundleID = r.bundleID;

@@ -1,0 +1,76 @@
+"""What iOS does to an app, from the command line and in the app: SystemTest (SwiftUI) and SystemUIKit print an
+"event: …" line for each thing that happens to them (docs/system.md).
+
+make -j4 core test-apps && python3 -m unittest discover -s tests/system   (SIMRUN_TEST_RUNTIME: another runtime)
+"""
+import atexit
+import json
+import os
+import sys
+import time
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cli"))
+from simrun import ROOT, simrun, simrun_json  # noqa: E402
+
+RUNTIME = os.environ.get("SIMRUN_TEST_RUNTIME", "24B8117")
+
+simrun("stop")   # one of an older build
+atexit.register(simrun, "stop")
+
+
+class AppTest(unittest.TestCase):
+    app = "SystemTest"
+
+    def launch(self, *options, arguments=(), **env):
+        simrun("quit", self.app)
+        path = os.path.join(ROOT, "build", "apps", f"{self.app}.app")
+        done = simrun("run", "--json", "--detach", "--headless", "--mute", "-r", RUNTIME, *options, path, *arguments,
+                      env={**os.environ, **env})
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.addCleanup(simrun, "quit", self.app)
+        self.log_path = json.loads(done.stdout)["log"]
+        self.seen = 0
+
+    def do(self, command, *args, status=0):
+        done = simrun(command, self.app, *args)
+        self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+        return done.stdout + done.stderr
+
+    def eval(self, script):
+        return self.do("eval", script).rstrip("\n")
+
+    def tap(self, button):
+        self.eval(f"app.getByRole('button', {{ name: {button!r}, exact: true }}).tap()")
+
+    def log(self):
+        with open(self.log_path, errors="replace") as f:
+            return f.read()
+
+    def events(self):
+        """those since the last call"""
+        lines = [line[7:] for line in self.log().splitlines() if line.startswith("event: ")]
+        new, self.seen = lines[self.seen:], len(lines)
+        return new
+
+    def wait(self, event, seconds=10):
+        """the events up to and with `event`"""
+        got, start = [], time.time()
+        while event not in got:
+            if time.time() - start > seconds:
+                self.fail(f"no {event!r} in {got}, on the screen:\n" + simrun("eval", self.app, "app.snapshot()").stdout)
+            got += self.events()
+            time.sleep(0.05)
+        return got
+
+    def described(self):
+        return next((app for app in simrun_json("list")[1]["apps"] if app["name"] == self.app), None)
+
+    def suspended(self):
+        return self.described().get("suspended", False)
+
+    def wait_until(self, what, seconds=10):
+        start = time.time()
+        while not what():
+            self.assertLess(time.time() - start, seconds)
+            time.sleep(0.05)

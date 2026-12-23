@@ -84,6 +84,7 @@ int FailWith(NSDictionary *error, NSDictionary *more) {
 NSDictionary *AppJSON(NSDictionary *i) {
   NSMutableDictionary *a = [@{ @"pid": i[@"pid"], @"name": i[@"title"], @"executable": i[@"executable"], @"profile": i[@"profile"] ?: @"default",
                                @"runtime": i[@"runtime"], @"ready": @([i[@"ready"] boolValue]), @"headless": @([i[@"headless"] boolValue]) } mutableCopy];
+  a[@"suspended"] = i[@"suspended"];
   a[@"path"] = i[@"app"];
   a[@"bundleID"] = i[@"bundleID"];
   a[@"device"] = i[@"device"];
@@ -279,7 +280,7 @@ NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSStr
       gJSON = YES;
       continue;
     }
-    if (![a hasPrefix:@"-"] || a.length == 1) {
+    if (![a hasPrefix:@"-"] || a.length == 1 || isdigit([a characterAtIndex:1])) {   // -33.86,151.21 is a place
       if (stopAtPositional) {
         [positional addObjectsFromArray:[args subarrayWithRange:NSMakeRange(i, args.count - i)]];
         break;

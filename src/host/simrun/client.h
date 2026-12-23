@@ -58,5 +58,21 @@ NSString *Quoted(NSString *s);             // eval.m: a JavaScript string litera
 int Reload(NSArray<NSString *> *args);     // reload/
 int Set(NSArray<NSString *> *args);        // set.m
 NSString *SettingsVariable(NSArray<NSString *> *pairs, NSString **problem);   // set.m: the SIMRUN_SETTINGS of `run --set`
+NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictionary *options);   // system.m: a system operation
+int OpenURL(NSArray<NSString *> *args);    // system.m
+int Background(NSArray<NSString *> *args);
+int Foreground(NSArray<NSString *> *args);
+int Lock(NSArray<NSString *> *args);
+int MemoryWarning(NSArray<NSString *> *args);
+int Push(NSArray<NSString *> *args);
+int Notifications(NSArray<NSString *> *args);
+int Privacy(NSArray<NSString *> *args);
+int Location(NSArray<NSString *> *args);
+int Widgets(NSArray<NSString *> *args);
+int Intents(NSArray<NSString *> *args);
+int Intent(NSArray<NSString *> *args);
+int BackgroundTasks(NSArray<NSString *> *args);
+int Store(NSArray<NSString *> *args);
+int AddMedia(NSArray<NSString *> *args);
 int MCP(NSArray<NSString *> *args);        // mcp.m
 int Skill(NSArray<NSString *> *args);      // skill.m

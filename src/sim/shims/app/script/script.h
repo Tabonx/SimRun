@@ -76,6 +76,7 @@ void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objectiv
 void SRInstallSettingsBindings(JSValue *native);   // settings.m: app.set()
 void SRInstallClockBindings(JSValue *native);  // clock.m: the app's clock
 void SRInstallNetworkBindings(JSValue *native);   // network.m: the app's HTTP requests
+void SRInstallWebBindings(JSValue *native);    // web.m: JavaScript in the app's web views
 
 // axload.m: UIKit's accessibility support. SRAXPreloadAfterFirstFrame loads its libraries (and
 // JavaScriptCore) in the background; SRAXStart turns it on (NO: it can't in this runtime, or SCRIPT_AX_FULL is set).

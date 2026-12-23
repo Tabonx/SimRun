@@ -1,4 +1,5 @@
-// common.h — what the sim libraries share: which process this is, SimRun's services, and spawning helper processes.
+// common.h — what the sim libraries share: which process this is, SimRun's services, spawning helper processes,
+// and an app's LaunchServices record.
 // Compiled into each library that uses it, hidden: every image has its own copy.
 #pragma once
 #import <Foundation/Foundation.h>
@@ -45,3 +46,12 @@ typedef struct {
 SR_HIDDEN pid_t SRSpawnHelper(const SRHelper *helper, mach_port_t *listener);
 // In the helper: send `listener`'s port to the app that spawned us, and exit when it does. Exits at once if it is gone.
 SR_HIDDEN kern_return_t SRHelperCheckIn(xpc_connection_t listener);
+
+// ---------- LaunchServices
+// A subclass of one of its record classes, not registered yet, whose getters answer nil or 0 (record.m).
+SR_HIDDEN Class SRStubRecordClass(Class base, const char *name);
+// A stand-in for the LSApplicationRecord of an app (record.m); nil on an iOS without such records. `container`, its data
+// container, and `vendor`, its identifierForVendor, may be nil.
+SR_HIDDEN id SRApplicationRecord(NSBundle *bundle, NSURL *container, NSUUID *vendor);
+// Has UTType answer from the declarations of the runtime and the app (types.m).
+SR_HIDDEN void SRTypesStart(void);

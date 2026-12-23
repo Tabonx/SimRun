@@ -25,7 +25,7 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
                                         @"--with-watch-app": @"withWatchApp", @"--reload": @"reload", @"--set": @"set", @"--detach": @"detach",
-                                        @"--wait-for": @"waitFor", @"--timeout": @"timeout" } mutableCopy];
+                                        @"--wait-for": @"waitFor", @"--timeout": @"timeout", @"--open-url": @"openURL" } mutableCopy];
   [names addEntriesFromDictionary:DeterminismOptions()];
   NSString *err = ParseOptions(args, names,
                                [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
@@ -91,13 +91,17 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
     [env addObject:@(*e)];
   }
   SetVariables(env, vars);
-  [o removeObjectsForKeys:@[ @"sandbox", @"reload", @"set", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
+  NSString *openURL = o[@"openURL"];
+  [o removeObjectsForKeys:@[ @"sandbox", @"reload", @"set", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop", @"openURL" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
   req[@"owner"] = SROwnerOf(getppid());
 
   if (o[@"waitFor"]) {
     req[@"waitFor"] = Target(o[@"waitFor"]);
+  }
+  if (openURL) {
+    req[@"launch"] = @{ @"name": @"openurl", @"args": @{ @"url": openURL } };
   }
   if (o[@"timeout"]) {
     req[@"timeout"] = @([o[@"timeout"] doubleValue]);

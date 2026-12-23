@@ -7,6 +7,7 @@
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include "script.h"
+#import "system/system.h"
 #include "protocol.h"
 #include "script_js.h"   // generated: xxd -i of each js/*.js
 
@@ -25,6 +26,8 @@ static const struct {
   { "clock.js", clock_js, &clock_js_len },
   { "network.js", network_js, &network_js_len },
   { "app.js", app_js, &app_js_len },
+  { "system.js", system_js, &system_js_len },
+  { "web.js", web_js, &web_js_len },
 };
 
 static JSContext *gContext;
@@ -130,6 +133,8 @@ static JSContext *SRContext(void) {
   SRInstallSettingsBindings(native);
   SRInstallClockBindings(native);
   SRInstallNetworkBindings(native);
+  SRInstallSystemBindings(native);
+  SRInstallWebBindings(native);
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
     NSString *body = [[NSString alloc] initWithBytes:kModules[i].source length:*kModules[i].length encoding:NSUTF8StringEncoding];
     NSURL *url = [NSURL URLWithString:[@"simrun/" stringByAppendingString:@(kModules[i].name)]];

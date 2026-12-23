@@ -146,6 +146,25 @@ What differs from Playwright:
 - `objc.send(target, "selector:", …args)` calls into the app, for example
   `objc.send(objc.send("NSUserDefaults", "standardUserDefaults"), "setBool:forKey:", true, "hasSeenOnboarding")`.
 
+## What iOS does to an app
+
+```bash
+simrun openurl MyApp 'myapp://item/42'      # also universal links; launches an app that has exited
+simrun background MyApp                     # suspends it; foreground, lock, unlock, memory-warning
+echo '{"aps":{"alert":"Hi"}}' | simrun push MyApp - --tap
+simrun notifications MyApp                  # what is scheduled and has arrived; no banner is drawn
+simrun privacy MyApp revoke camera          # apps that ask are allowed, unless revoked
+simrun location MyApp set 50.0875,14.4213   # for all apps; start <place> <place>… moves along a route
+simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines into PNGs; without -o lists them
+simrun intent MyApp OrderCake size=large    # performs an App Intent, prints its result; simrun intents lists them
+simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
+simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on
+simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
+```
+
+A web page (a `WKWebView`, Safari's screen or a web sign-in) isn't in the snapshot. `web.snapshot()` reads it,
+`web.fill("#email", "me@example.com")` and `web.click("text=Sign in")` act on it.
+
 ## Files, microphone, camera
 
 - **File pickers** show as a blank sheet. After the tap that opens one, `simrun pick MyApp` says what it takes,

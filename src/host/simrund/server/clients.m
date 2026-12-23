@@ -124,6 +124,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         [r.session terminate];
         return;
       }
+      if ([action isEqual:@"system"]) {
+        [self systemRequest:d client:[[SRClient alloc] initWithSocket:c]];
+        return;
+      }
       if ([action isEqual:@"eval"]) {
         [self evalRequest:d client:[[SRClient alloc] initWithSocket:c]];
         return;
@@ -457,7 +461,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       }
     }
   }
-  r.env = [self environmentFrom:env for:r extraLibrary:SRString(d, @"insert") overrides:nil];
+  r.env = [self environmentFrom:env for:r extraLibrary:SRString(d, @"insert") overrides:SRLaunchVariables(d)];
   return nil;
 }
 
@@ -484,6 +488,9 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   }
   if (r.session ? r.session.headless : r.headless) {
     m[@"headless"] = @YES;
+  }
+  if (r.session.suspended) {
+    m[@"suspended"] = @YES;
   }
   m[@"log"] = r.logPath ?: r.session.logPath;
   return m;

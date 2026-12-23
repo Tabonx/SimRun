@@ -1,0 +1,68 @@
+"""Signing in on the web (ASWebAuthenticationSession) against a server here, SFSafariViewController, and scripts' `web`."""
+import unittest
+
+import oauth
+from system import AppTest, simrun
+
+CANCELLED = "signed in: no, com.apple.AuthenticationServices.WebAuthenticationSession 1"
+
+
+class Web(AppTest):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = oauth.serve()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        self.launch(arguments=["-url", f"http://localhost:{self.server.server_port}/authorize?state=xyz"])
+
+    def sign_in(self, name):
+        self.eval(f"await web.fill('text=Name', {name!r}); await web.click('text=Allow')")
+        self.wait(f"signed in: systemtest-auth://callback?code=code-for-{name}&state=xyz")
+
+    def test_sign_in(self):
+        self.tap("Sign in on the web")
+        alert = self.eval("await app.getByRole('button', { name: 'Continue' }).waitFor(); return app.snapshot()")
+        self.assertIn("“SystemTest” Wants to Use “localhost” to Sign In", alert)
+        self.tap("Continue")
+        page = self.eval("await web.waitFor('h1'); return web.snapshot()")
+        self.assertIn('- textbox "Name" value="" [input[name="user"]]', page)
+        self.sign_in("joe")
+        # Safari's cookies: another session knows the user, a private one doesn't
+        self.tap("Sign in on the web")
+        self.tap("Continue")
+        self.assertEqual(self.eval("web.text('h1')"), "Welcome back, joe")
+        self.tap("Cancel")
+        self.wait(CANCELLED)
+        self.tap("Sign in privately")
+        self.assertEqual(self.eval("web.text('h1')"), "Who are you?")
+        self.sign_in("ann")
+
+    def test_declined(self):
+        self.tap("Sign in on the web")
+        self.tap("Cancel")
+        self.wait(CANCELLED)
+
+    def test_a_tap_waits_for_the_alert(self):
+        # UIKit drops the touches of an alert that is still coming, whose buttons don't move
+        self.eval("""const first = app.getByRole('button', { name: 'Sign in on the web' }).tap();
+                     await app.getByRole('button', { name: 'Cancel' }).tap(); await first""")
+        self.wait(CANCELLED)
+
+    def test_safari(self):
+        self.tap("Show a web page")
+        self.wait("page loaded: true")
+        self.assertEqual(self.eval("web.title()"), "Sign in")
+        self.assertEqual(self.eval("web.evaluate(n => document.querySelectorAll('input').length + n, 40)"), "42")
+        self.tap("Close")
+        self.wait("page closed")
+        done = simrun("eval", self.app, "web.click('text=Allow', { timeout: 300 })")
+        self.assertEqual((done.returncode, "no web view is on the screen" in done.stderr), (1, True), done.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

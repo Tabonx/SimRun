@@ -175,6 +175,34 @@ These see the app's `URLSession` requests, not web views, WebSockets or backgrou
 - **`abort` reasons:** `failed`, `timedout`, `internetdisconnected`, `namenotresolved`, `connectionrefused`,
   `connectionreset`, `certificate`, `aborted`, or an `NSURLError` code.
 
+## `system` and `web`
+
+`system` does what iOS does to an app. Each resolves once the app has handled it.
+
+| | |
+|---|---|
+| `system.openURL(url)` | A URL of the app's own scheme, or a universal link. |
+| `system.background()`, `foreground()`, `lock()`, `unlock()`, `memoryWarning()` | From a script the app isn't suspended until the script ends. |
+| `system.push(payload, { tap, action, text })` | A push. `tap` opens it, `action` chooses one of its buttons, `text` replies. |
+| `system.notifications()` | `{ permission, badge, pending, delivered }` |
+| `system.tapNotification(id, { action, text })`, `deliverNotification(id)` | Opens one (default: the latest), or has a scheduled one arrive now. |
+| `system.privacy(action, service)` | `grant`, `revoke` or `reset`. Without arguments, how the permissions are. |
+| `system.setLocation({ latitude, longitude })` | Also `{ route: [places], speed }`, in m/s. Without a place, the location is unknown. |
+| `system.widgets({ kind, directory, family, limit, dark })` | The app's widgets; with a `directory` (absolute), each entry of their timelines drawn into a PNG there. |
+| `system.intents()`, `system.performIntent(name, parameters)` | The app's App Intents; perform one as Shortcuts would, for `{ value, dialog }`. An entity is given by its id or as returned. |
+| `system.backgroundTasks()`, `system.runBackgroundTask(id, { expireAfter })` | The requests the app has submitted to `BGTaskScheduler`; run one now, for `{ success, expired, seconds }`. |
+| `system.store(action, value)` | Test purchases: `'use', '/path/Products.storekit'` once, then `'buy', product`, `refund`, `expire`, `renew`, `approve`, `decline`, `clear`, `'fail', 'on'`, `'ask-to-buy', 'on'`, `off`. Returns `{ products, transactions }`. |
+| `system.addMedia(path, …)` | Images, videos and vCards (absolute paths) into the photo library and the contacts. |
+
+`web` drives the page in the web view in front. A selector is CSS, or `text=Sign in`.
+
+| | |
+|---|---|
+| `web.snapshot()` | The page as text, with a selector for each control. |
+| `web.click(selector)`, `web.fill(selector, text)`, `web.waitFor(selector)` | They wait for the element. |
+| `web.evaluate(code or function, ...args)` | Runs in the page. |
+| `web.url()`, `web.title()` | |
+
 ## Keys
 
 `press()` takes Playwright's key names, optionally with modifiers joined by `+`, for example `"Meta+a"` or

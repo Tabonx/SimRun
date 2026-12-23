@@ -6,6 +6,7 @@
 //   simns.m     a simns per runtime, and the Mac-side services published in each
 //   launch.m    launching an app: its environment, its namespace, its session
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
+//   system.m    what iOS does to an app: openurl, background, push… (docs/system.md)
 //   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
 //   state.m     saving and restoring an app's data: `simrun state`
 #pragma once
@@ -84,6 +85,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property (readonly) NSDate *started;
 @property NSDate *lastUsed;                         // when a client last asked for it (launched, if none has)
 @property NSString *endedBecause;                  // why SimRun ended it, if nobody asked for that
+@property BOOL wasQuit;                      // SimRun ended it, asked to
 @end
 
 static inline BOOL SameProfile(NSString *a, NSString *b) {
@@ -184,6 +186,11 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 @interface SRServer (State)
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 @end
+
+@interface SRServer (System)
+- (void)systemRequest:(NSDictionary *)d client:(SRClient *)client;
+@end
+NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run);   // for a `run` request with `launch`
 
 @interface SRServer (Clients)
 - (BOOL)startListening;

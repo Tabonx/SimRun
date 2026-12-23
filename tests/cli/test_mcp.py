@@ -77,6 +77,13 @@ class Driving(unittest.TestCase):
         self.assertEqual(self.mcp.call("eval", script=script)[:2], (True, "hello"))
         self.assertEqual(self.mcp.call("eval", script="while (true) {}", timeout=1)[0], False)
 
+    def test_system(self):
+        worked, text, _ = self.mcp.call("system", operation="privacy", arguments={"action": "revoke", "service": "camera"})
+        self.assertEqual((worked, text), (True, '{"camera":"denied"}'))
+        worked, text, _ = self.mcp.call("system", operation="openurl", arguments={"url": "undeclared://x"})
+        self.assertFalse(worked)
+        self.assertIn("undeclared", text)
+
     def test_cancelled_call(self):
         slow = self.mcp.send_call("eval", script="await sleep(60000)")
         dropped = self.mcp.send_call("eval", script="globalThis.dropped = true")

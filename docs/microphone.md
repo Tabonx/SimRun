@@ -36,13 +36,10 @@ process everything that records ends in AudioToolbox, which runs the device with
 when the app's audio session becomes active with a category that records, not when the app starts recording, and it
 runs until the session is deactivated (or the app exits).
 
-The permission is libTCC's: AudioSession.framework asks for it with
-`tcc_server_message_request_authorization(server, options, credential, service, NULL, reply)` and reads the answer with
-`tcc_authorization_record_get_authorization_right` (0 denied, 1 not determined, 2 allowed). The options say what is
-asked: `recordPermission` never prompts (request prompt policy 2) and waits for the reply before it returns (reply
-handler policy 1); `requestRecordPermission`, made only while it is not determined, may prompt (0) and is answered
-later (0). CMCapture (`AVCaptureDevice`'s `authorizationStatusForMediaType:` / `requestAccessForMediaType:`) asks the
-same way. The device's tccd isn't there in SimRun (and there is no SpringBoard for its prompt), so the request failed
+The permission is tccd's: AudioSession.framework and CMCapture (`AVCaptureDevice`) ask for it through TCC.framework,
+whose functions all send tccd the same XPC message: `service`, and whether this is a status check (`preflight`, or a
+request prompt policy of 2) or a request that may prompt. The reply's `auth_value` is 0 denied, 1 not determined, 2
+allowed. The device's tccd isn't there in SimRun (and there is no SpringBoard for its prompt), so the request failed
 and apps were told "denied".
 
 ## SimRun's version (app.dylib's audio module, `src/sim/shims/app/audio/mic.m`)
@@ -102,9 +99,8 @@ that macOS hasn't decided, it asks macOS (its prompt, once however many apps ask
 the user has.
 
 **The app's**, from app.dylib's tcc module (`src/sim/shims/app/tcc/`), with which the audio module registers
-`kTCCServiceMicrophone`: it answers `tcc_server_message_request_authorization` for the services registered with it (the
-options' policies, recorded by interposing `tcc_message_options_set_request_prompt_policy` and
-`…_set_reply_handler_policy`, say whether it is a status check or a request, and whether the reply is awaited):
+`kTCCServiceMicrophone`: it answers for the services registered with it. The app's connection to `com.apple.tccd` leads to a
+listener in the app itself (`src/sim/shims/tccd/server.m`):
 
 | SimRun's permission for the source | The app's status | When the app asks |
 |---|---|---|

@@ -10,6 +10,14 @@
 
 // Resize / foreground<->background the scene.
 void SRScenesUpdate(CGFloat width, CGFloat height, BOOL foreground);
+#ifdef __OBJC__
+#import <Foundation/Foundation.h>
+// Moves the scene to the foreground or background, with BSActions for the app to handle (UISOpenURLAction, …); `done`
+// runs once UIKit has handled them.
+void SRScenesSend(BOOL foreground, NSSet *actions, dispatch_block_t done);
+// Ends the app as SpringBoard does: applicationWillTerminate, then exit.
+void SRScenesTerminate(void);
+#endif
 // Called (on the FBS workspace queue) whenever the app's scene client settings change; contextIDs are the CAContext
 // ids of the scene's layers (FBSSceneClientSettings.layers), what a host renders via CALayerHost.contextId.
 typedef void (*SRScenesLayersCallback)(const uint32_t *contextIDs, const double *levels, size_t count, void *ctx);

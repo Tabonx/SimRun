@@ -20,6 +20,7 @@ static const double kGrace = 3, kSnapshotGrace = 15;
   }
   _flags = flags;
   _output = [output copy];
+  _running = YES;
   _app = scriptPort;
   mach_port_t task = mach_task_self(), reply = MACH_PORT_NULL, prev = MACH_PORT_NULL;
   mach_port_mod_refs(task, _app, MACH_PORT_RIGHT_SEND, 1);
@@ -91,6 +92,7 @@ static const double kGrace = 3, kSnapshotGrace = 15;
 // On _queue, as the rest.
 - (void)end {
   _output = nil;
+  _running = NO;
   if (_source) {
     dispatch_source_cancel(_source);
     _source = nil;

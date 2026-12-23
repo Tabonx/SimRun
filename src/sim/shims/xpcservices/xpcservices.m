@@ -10,6 +10,8 @@
 //  * com.apple.MapKit.SnapshotService (MKMapSnapshotter): MapKit.framework/XPCServices/com.apple.MapKit.SnapshotService.xpc,
 //    spawned in the app's simns namespace so VectorKit and GeoServices inside it reach geod, metal.simulator and
 //    IOSurface.Remote.
+//  * com.apple.ASOctaneSupportXPCService: the App Store that storekitd, which gets this library too, tests purchases
+//    against (docs/system.md).
 // Env: XPCSERVICES_VERBOSE=1, XPCSERVICES_DISABLE=1 (no compiler service: Metal compiles nothing, CA aborts).
 #import <Foundation/Foundation.h>
 #include <mach/mach.h>
@@ -27,6 +29,7 @@ static int gVerbose;
   } while (0)
 
 extern xpc_connection_t sr_xpc_connection_create(const char *, dispatch_queue_t) __asm("_xpc_connection_create");
+extern char *container_system_path_for_identifier(const char *identifier, uint64_t *error);
 extern void sr_xpc_main(void (*)(xpc_connection_t)) __asm("_xpc_main");
 
 // The service's XPCService.EnvironmentVariables (MTLCompilerService: MallocNanoZone=1), as launchd_sim sets them.
@@ -56,6 +59,8 @@ static SRService gServices[] = {
     "/System/Library/Frameworks/Metal.framework/XPCServices/MTLCompilerService.xpc/MTLCompilerService", NO },
   { "com.apple.MapKit.SnapshotService",
     "/System/Library/Frameworks/MapKit.framework/XPCServices/com.apple.MapKit.SnapshotService.xpc/com.apple.MapKit.SnapshotService", YES },
+  { "com.apple.ASOctaneSupportXPCService",
+    "/System/Library/PrivateFrameworks/ASOctaneSupport.framework/XPCServices/ASOctaneSupportXPCService.xpc/ASOctaneSupportXPCService", YES },
 };
 
 static dispatch_queue_t service_queue(void) {
@@ -152,9 +157,21 @@ static void my_xpc_main(void (*handler)(xpc_connection_t)) {
   dispatch_main();
 }
 
+// A service's system container is containermanagerd_system's to give, which doesn't run: a folder does. Without one, iOS
+// 26.5's ASOctaneSupportXPCService quits.
+static char *my_container_system_path(const char *identifier, uint64_t *error) {
+  if (SRProcessRole() != SRRoleXPCService) {
+    return container_system_path_for_identifier(identifier, error);
+  }
+  NSString *path = [@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SimRun/Services" stringByAppendingPathComponent:@(getprogname())]];
+  [NSFileManager.defaultManager createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:NULL];
+  return strdup(path.fileSystemRepresentation);
+}
+
 __attribute__((used, section("__DATA,__interpose"))) static struct {
   const void *n, *o;
 } interposers[] = {
+  { (const void *)my_container_system_path, (const void *)container_system_path_for_identifier },
   { (const void *)my_xpc_connection_create, (const void *)sr_xpc_connection_create },
   { (const void *)my_xpc_main, (const void *)sr_xpc_main },
 };
