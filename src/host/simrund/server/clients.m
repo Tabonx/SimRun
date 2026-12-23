@@ -156,6 +156,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         [self inspectRequest:d client:c];
         return;
       }
+      if ([action isEqual:@"screenshot"] || [action isEqual:@"preview"]) {
+        [self screenshotRequest:d preview:[action isEqual:@"preview"] client:c];
+        return;
+      }
       if ([action isEqual:@"stop"]) {
         SendReply(c, @{ @"ok": @YES }, ^{
           LOG(@"stopped by a client");
@@ -170,6 +174,22 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       }
     });
   });
+}
+
+// A preview is a look from outside: it doesn't count as using the app.
+- (void)screenshotRequest:(NSDictionary *)d preview:(BOOL)preview client:(int)c {
+  NSDictionary *none = nil;
+  SRRequest *r = preview ? [self instanceMatching:SRString(d, @"instance") profile:nil among:[self runningInstances] error:&none]
+                         : [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
+  if (!r) {
+    SendReply(c, none, nil);
+    return;
+  }
+  NSNumber *scale = @(r.session.screenScale ?: 1);
+  [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" height:preview ? (size_t)SRSeconds(d, @"height", 600) : 0 then:^(NSData *image) {
+    SendReply(c, preview ? (image ? @{ @"jpeg": image } : @{}) : image ? @{ @"png": image, @"scale": scale }
+                         : SRError(@"failed", @"%@ hasn't shown anything yet", r.title), nil);
+  }];
 }
 
 // `run`: launch an app for a client, its output going to the client's terminal (`fds`).
@@ -585,12 +605,6 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     }
     return @{ @"instances": list };
   }
-  if ([action isEqual:@"preview"]) {   // a look from outside: it doesn't count as using the app
-    NSDictionary *none = nil;
-    SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:nil among:[self runningInstances] error:&none];
-    NSData *jpeg = [r.session previewOfHeight:(size_t)SRSeconds(d, @"height", 600)];
-    return !r ? none : jpeg ? @{ @"jpeg": jpeg } : @{};
-  }
   if ([action isEqual:@"front"]) {
     NSDictionary *none = nil;
     SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
@@ -603,15 +617,6 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if ([action isEqual:@"hub"]) {
     [self showHub:nil];
     return @{ @"ok": @YES };
-  }
-  if ([action isEqual:@"screenshot"]) {
-    NSDictionary *none = nil;
-    SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
-    if (!r) {
-      return none;
-    }
-    NSData *png = [r.session screenshotPNG];
-    return png ? @{ @"png": png, @"scale": @(r.session.screenScale ?: 1) } : SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
   }
   if ([action isEqual:@"profiles"]) {
     NSString *app = SRString(d, @"app");

@@ -805,52 +805,44 @@ static NSString *SRPlainString(id s) {
   _shownSince = mach_absolute_time();
 }
 
-- (NSData *)screenshotPNG {
-  return [self screenshotOfHeight:0 type:@"public.png"];
-}
-- (NSData *)previewOfHeight:(size_t)height {
-  return [self screenshotOfHeight:height type:@"public.jpeg"];
-}
-- (NSData *)screenshotOfHeight:(size_t)height type:(NSString *)type {
+- (void)takeScreenshot:(NSString *)type height:(size_t)height then:(void (^)(NSData *))done {
   if (!_sawFrame || !_surface) {
-    return nil;
+    done(nil);
+    return;
   }
-  IOSurfaceRef s = (IOSurfaceRef)CFRetain(_surface);
-  // the presented content can be smaller than the display buffer
-  CGFloat sc = _contentScale ?: 1;
-  size_t w = MIN(IOSurfaceGetWidth(s), (size_t)lround(_contentSize.width * sc) ?: IOSurfaceGetWidth(s));
-  size_t h = MIN(IOSurfaceGetHeight(s), (size_t)lround(_contentSize.height * sc) ?: IOSurfaceGetHeight(s));
-  NSMutableData *png = nil;
-  if (IOSurfaceGetPixelFormat(s) == 'BGRA' && IOSurfaceLock(s, kIOSurfaceLockReadOnly, NULL) == kIOReturnSuccess) {
-    CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    CGContextRef bm = CGBitmapContextCreate(IOSurfaceGetBaseAddress(s), w, h, 8, IOSurfaceGetBytesPerRow(s), cs,
-                                            kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
-    CGImageRef img = bm ? CGBitmapContextCreateImage(bm) : NULL;   // copies the pixels
-    if (img && height && height < h) {
-      CGContextRef small = CGBitmapContextCreate(NULL, MAX(w * height / h, 1), height, 8, 0, cs, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
-      CGContextDrawImage(small, CGRectMake(0, 0, CGBitmapContextGetWidth(small), height), img);
-      CGImageRelease(img);
-      img = CGBitmapContextCreateImage(small);
-      CGContextRelease(small);
-    }
-    IOSurfaceUnlock(s, kIOSurfaceLockReadOnly, NULL);
-    if (img) {
-      png = [NSMutableData data];
-      CGImageDestinationRef dst = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, (__bridge CFStringRef)type, 1, NULL);
-      CGImageDestinationAddImage(dst, img, NULL);
-      if (!CGImageDestinationFinalize(dst)) {
-        png = nil;
+  [self notifyFrameObserver:^(IOSurfaceRef surface, CGSize size, dispatch_block_t release) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+      CGImageRef img = NULL;
+      if (IOSurfaceGetPixelFormat(surface) == 'BGRA' && IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL) == kIOReturnSuccess) {
+        CGContextRef bm = CGBitmapContextCreate(IOSurfaceGetBaseAddress(surface), (size_t)size.width, (size_t)size.height, 8, IOSurfaceGetBytesPerRow(surface), cs,
+                                                kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
+        img = bm ? CGBitmapContextCreateImage(bm) : NULL;   // copies the pixels
+        CGContextRelease(bm);
+        IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
       }
-      CFRelease(dst);
-      CGImageRelease(img);
-    }
-    if (bm) {
-      CGContextRelease(bm);
-    }
-    CGColorSpaceRelease(cs);
-  }
-  CFRelease(s);
-  return png;
+      release();
+      if (img && height && height < size.height) {
+        CGContextRef small = CGBitmapContextCreate(NULL, MAX((size_t)(size.width * height / size.height), 1), height, 8, 0, cs, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
+        CGContextDrawImage(small, CGRectMake(0, 0, CGBitmapContextGetWidth(small), height), img);
+        CGImageRelease(img);
+        img = CGBitmapContextCreateImage(small);
+        CGContextRelease(small);
+      }
+      CGColorSpaceRelease(cs);
+      NSMutableData *data = img ? [NSMutableData data] : nil;
+      if (img) {
+        CGImageDestinationRef dst = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, (__bridge CFStringRef)type, 1, NULL);
+        CGImageDestinationAddImage(dst, img, NULL);
+        if (!CGImageDestinationFinalize(dst)) {
+          data = nil;
+        }
+        CFRelease(dst);
+        CGImageRelease(img);
+      }
+      done(data);
+    });
+  }];
 }
 
 // ---------------------------------------------------------------- scripts (scriptrun.h)

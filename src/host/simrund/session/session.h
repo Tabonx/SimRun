@@ -45,9 +45,9 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 - (void)captureOutputFrom:(int)fd;
 @property (readonly) NSString *logPath;   // that file; nil if the output isn't collected
 - (void)showLog;
-// The app's screen as it last presented it, as PNG at its pixel size; nil before its first frame.
-- (NSData *)screenshotPNG;
-- (NSData *)previewOfHeight:(size_t)height;   // the same as a small JPEG, `height` pixels high
+// The app's screen as it last presented it, as an image of this type (a UTI), `height` pixels high (0: at its own size).
+// `done` is called on any thread, with nil before the first frame: encoding takes long enough to hold up other apps.
+- (void)takeScreenshot:(NSString *)type height:(size_t)height then:(void (^)(NSData *image))done;
 // Runs a JavaScript `source` in the app (scriptrun.h); nil if the app can't run scripts: it isn't running, it hasn't
 // started its script channel yet, or it was launched with SCRIPT_DISABLE.
 - (SRScriptRun *)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *key, NSString *text))output;

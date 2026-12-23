@@ -100,7 +100,8 @@ EXPORT void SimRunFBSetOrientation(long orientation) {
 // flicker). Like CoreSimulator's SimFramebufferServer, each presented frame is therefore copied, synchronously in
 // SwapSubmit, into one of a few display buffers owned here. The host acknowledges each frame once it is on screen
 // (SR_MSG_FRAME_ACK: "frames older than N are off screen"), and a display buffer is only rewritten when it is older
-// than the newest acknowledged frame. With none free (window far behind) the frame is dropped rather than torn.
+// than the newest acknowledged frame. With none free (window far behind) the frame is dropped rather than torn, and
+// unless a newer one comes first, shown a little later: it may be the last for a long time.
 //
 // Outside the rect it presents, CA's buffer can hold an older frame. gScreen is what the display shows: each present
 // updates its rect there, dropped or not, and the display buffers are copies of it.
@@ -117,6 +118,9 @@ static _Atomic uint64_t gOnScreenSeq;          // newest frame the host confirme
 static mach_port_t gViewer, gAckPort;
 static uint32_t gViewerSurfaceID;
 static uint64_t gDropped;
+static NSLock *gPresenting;                    // held while a frame is shown: by CA's display thread, or later by gLate
+static dispatch_queue_t gLate;
+static atomic_bool gOwed;                      // the host hasn't got what gScreen shows
 
 static dispatch_source_t gAckSource;   // strong: under ARC a local source would be released (and cancelled) on return
 static void ack_init(void) {
@@ -146,6 +150,8 @@ static void viewer_init(void) {
     gViewer = ports[SR_PORT_SLOT_HOST];
   }
   if (gViewer) {
+    gPresenting = [NSLock new];
+    gLate = dispatch_queue_create("simfb.late", DISPATCH_QUEUE_SERIAL);
     ack_init();
     LOG("viewer sink: port %#x\n", gViewer);
   }
@@ -247,7 +253,7 @@ static id<MTLComputePipelineState> turn_pipeline(id<MTLDevice> dev) {
   });
   return pipeline;
 }
-// `rect` of src to gScreen, then gScreen to dst (NULL: dropped, only gScreen is kept up to date).
+// `rect` of src (NULL: nothing) to gScreen, then gScreen to dst (NULL: dropped, only gScreen is kept up to date).
 static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect, long orientation, void (^done)(void)) {
   static id<MTLDevice> dev;
   static id<MTLCommandQueue> queue;
@@ -258,19 +264,21 @@ static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect,
       queue = [dev newCommandQueue];
     }
   });
-  if (!queue || IOSurfaceGetPixelFormat(src) != 'BGRA') {
+  if (!queue || IOSurfaceGetPixelFormat(gScreen) != 'BGRA') {
     return NO;
   }
-  id<MTLTexture> from = surface_texture(dev, src), s = surface_texture(dev, gScreen), d = dst ? surface_texture(dev, dst) : nil;
+  id<MTLTexture> from = src ? surface_texture(dev, src) : nil, s = surface_texture(dev, gScreen), d = dst ? surface_texture(dev, dst) : nil;
   id<MTLComputePipelineState> turn = orientation == 1 ? nil : turn_pipeline(dev);
-  if (!from || !s || (dst && !d) || (orientation != 1 && !turn)) {
+  if ((src && !from) || !s || (dst && !d) || (orientation != 1 && !turn)) {
     return NO;
   }
   id<MTLCommandBuffer> cb = [queue commandBuffer];
-  id<MTLBlitCommandEncoder> update = [cb blitCommandEncoder];
-  [update copyFromTexture:from sourceSlice:0 sourceLevel:0 sourceOrigin:rect.origin sourceSize:rect.size
-                toTexture:s destinationSlice:0 destinationLevel:0 destinationOrigin:rect.origin];
-  [update endEncoding];
+  if (from) {
+    id<MTLBlitCommandEncoder> update = [cb blitCommandEncoder];
+    [update copyFromTexture:from sourceSlice:0 sourceLevel:0 sourceOrigin:rect.origin sourceSize:rect.size
+                  toTexture:s destinationSlice:0 destinationLevel:0 destinationOrigin:rect.origin];
+    [update endEncoding];
+  }
   if (!d) {
     [cb commit];
     return YES;
@@ -302,14 +310,16 @@ static void copy_surface(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect, lon
   if (copy_surface_gpu(dst, src, rect, orientation, done)) {
     return;
   }
-  IOSurfaceLock(src, kIOSurfaceLockReadOnly, NULL);
-  IOSurfaceLock(gScreen, 0, NULL);
-  for (size_t y = rect.origin.y; y < rect.origin.y + rect.size.height; y++) {
-    memcpy((uint8_t *)IOSurfaceGetBaseAddress(gScreen) + y * IOSurfaceGetBytesPerRow(gScreen) + rect.origin.x * 4,
-           (const uint8_t *)IOSurfaceGetBaseAddress(src) + y * IOSurfaceGetBytesPerRow(src) + rect.origin.x * 4, rect.size.width * 4);
+  if (src) {
+    IOSurfaceLock(src, kIOSurfaceLockReadOnly, NULL);
+    IOSurfaceLock(gScreen, 0, NULL);
+    for (size_t y = rect.origin.y; y < rect.origin.y + rect.size.height; y++) {
+      memcpy((uint8_t *)IOSurfaceGetBaseAddress(gScreen) + y * IOSurfaceGetBytesPerRow(gScreen) + rect.origin.x * 4,
+             (const uint8_t *)IOSurfaceGetBaseAddress(src) + y * IOSurfaceGetBytesPerRow(src) + rect.origin.x * 4, rect.size.width * 4);
+    }
+    IOSurfaceUnlock(gScreen, 0, NULL);
+    IOSurfaceUnlock(src, kIOSurfaceLockReadOnly, NULL);
   }
-  IOSurfaceUnlock(gScreen, 0, NULL);
-  IOSurfaceUnlock(src, kIOSurfaceLockReadOnly, NULL);
   if (!dst) {
     return;
   }
@@ -347,10 +357,22 @@ static BOOL manual_clock(void) {   // docs/determinism.md
   }
   return manual;
 }
+static void show(IOSurfaceRef surf, MTLRegion region, uint64_t seq, float scale);
+static void show_later(uint64_t seq, float scale) {
+  atomic_store(&gOwed, true);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 16 * NSEC_PER_MSEC), gLate, ^{
+    [gPresenting lock];
+    if (atomic_load(&gOwed)) {
+      show(NULL, (MTLRegion){ 0 }, seq, scale);
+    }
+    [gPresenting unlock];
+  });
+}
 static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBDisp *d) {
   if (!gViewer) {
     return;
   }
+  [gPresenting lock];
   size_t w = IOSurfaceGetWidth(surf), h = IOSurfaceGetHeight(surf);
   CGRect all = CGRectMake(0, 0, w, h);
   if (!gScreen || IOSurfaceGetWidth(gScreen) != w || IOSurfaceGetHeight(gScreen) != h) {
@@ -361,19 +383,25 @@ static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBDisp
     rect = all;
   }
   rect = CGRectIntersection(CGRectIntegral(rect), all);
-  if (!gScreen || CGRectIsEmpty(rect)) {
-    return;
+  if (gScreen && !CGRectIsEmpty(rect)) {
+    show(surf, MTLRegionMake2D(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height), seq, d->mode.scale);
   }
-  MTLRegion region = MTLRegionMake2D(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height);
+  [gPresenting unlock];
+}
+// Puts `region` of `surf` (NULL: nothing) on the screen, and sends the host the whole of it. gPresenting is held.
+static void show(IOSurfaceRef surf, MTLRegion region, uint64_t seq, float scale) {
   long orientation = atomic_load(&gOrientation);
-  int i = take_display_buffer(surf, orientation);
+  int i = take_display_buffer(gScreen, orientation);
   // on a manual clock frames come faster than they are shown, and each counts
   for (int tries = 0; manual_clock() && i < 0 && tries < 2000; tries++) {
     usleep(500);
-    i = take_display_buffer(surf, orientation);
+    i = take_display_buffer(gScreen, orientation);
   }
   if (i < 0) {
-    copy_surface(NULL, surf, region, orientation, ^{});
+    if (surf) {
+      copy_surface(NULL, surf, region, orientation, ^{});
+    }
+    show_later(seq, scale);
     if (++gDropped % 30 == 1) {
       LOG("viewer: host behind, dropped %llu frames\n", gDropped);
     }
@@ -385,7 +413,7 @@ static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBDisp
   gLastSent = i;   // reserved until the host acknowledges a newer frame
   IOSurfaceRef dst = (IOSurfaceRef)CFRetain(b->surf);
   mach_port_t dstPort = b->port;
-  float scale = d->mode.scale;
+  atomic_store(&gOwed, false);
   uint64_t c0 = mach_absolute_time();
   copy_surface(dst, surf, region, orientation, ^{   // runs once `dst` holds the frame (GPU completion, or right away for the CPU path)
     if (gLog) {
@@ -432,11 +460,12 @@ static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBDisp
                            .checksum = check ? sr_surface_checksum(dst) : 0, .present_time = mach_absolute_time() };
       sent = mach_msg(&f.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof f, 0, 0, 0, 0) == KERN_SUCCESS;
       if (!sent) {
-        mach_msg_destroy(&f.h);   // host queue full: this frame isn't shown
+        mach_msg_destroy(&f.h);   // the host's queue is full
       }
     }
     if (!sent) {
       b->seq = 0;                 // never reached the host: free again
+      show_later(seq, scale);
     }
     CFRelease(dst);
   });
