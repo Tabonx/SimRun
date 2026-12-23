@@ -13,6 +13,7 @@
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include "script.h"
+#include "keyboard/keyboard.h"
 
 // ---------------------------------------------------------------- turning on UIKit's accessibility support
 // axload.m loads what the screen needs. Where it can't, all of it, as UIKit does at launch: turn
@@ -148,7 +149,7 @@ static NSDictionary *SRGroupOf(id e) {
   return name.length ? @{ @"kind": kind, @"name": name } : @{ @"kind": kind };
 }
 
-static NSString *SRRole(id e, UIAccessibilityTraits t, NSArray *groups) {
+static NSString *SRRoleOf(id e, UIAccessibilityTraits t, NSArray *groups) {
   if (t & kSRTraitTextEntry) {
     return t & UIAccessibilityTraitSearchField ? @"searchbox" : @"textbox";
   }
@@ -220,7 +221,7 @@ static NSDictionary *SRRect(CGRect r) {
 
 static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   UIAccessibilityTraits t = [e accessibilityTraits];
-  NSString *role = SRRole(e, t, groups);
+  NSString *role = SRRoleOf(e, t, groups);
   NSString *value = [e accessibilityValue] ?: @"";
   if ([role isEqual:@"switch"]) {
     value = [value isEqual:@"1"] ? @"on" : [value isEqual:@"0"] ? @"off" : value;
@@ -347,7 +348,12 @@ static NSArray *SRCollectAll(void) {
     gWebViews = [NSHashTable weakObjectsHashTable];
     SRAXUpdateInformation();
     for (UIWindow *w in SRWindows()) {
-      SRCollect(w, @[], screen, out);
+      NSMutableArray *records = [NSMutableArray array];
+      SRCollect(w, @[], screen, records);
+      if (w == SRKeyboardWindow()) {   // it keeps the keys of the keyboard it put away below the screen
+        [records filterUsingPredicate:[NSPredicate predicateWithFormat:@"visible == YES"]];
+      }
+      [out addObjectsFromArray:records];
     }
   } while (gNewBundles);
   return out;

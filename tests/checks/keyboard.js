@@ -1,0 +1,43 @@
+// check: app=KeyboardTest timeout=180
+// An iPhone with a hardware keyboard: focusing a text field brings up no keyboard, no inset and nothing that takes the
+// touches below it, while the app's own inputView and inputAccessoryView show and work. The numbers are the Simulator's,
+// iPhone 17 Pro on iOS 26.5 and iPhone 18 Pro on iOS 27.2 with the hardware keyboard connected.
+const field = name => app.getByTestId(name);
+const button = name => app.getByRole('button', { name });
+const focus = async (name, guide) => {
+  await field(name).tap();
+  await expect(field(name)).toBeFocused();
+  await expect(app.getByTestId('status')).toHaveText(new RegExp(`^guide ${guide},`));
+};
+
+// before any key is pressed: the first hardware key makes UIKit put the keyboard away by itself
+await focus('plain', 34);
+await button('Bottom').tap();
+await expect(app.getByTestId('taps')).toHaveText('1 taps');
+await field('plain').fill('typed');
+await button('Bottom').tap();
+await expect(app.getByTestId('taps')).toHaveText('2 taps');
+await expect(field('plain')).toHaveValue('typed');
+
+await expect(app.getByRole('key')).toHaveCount(0);
+
+await focus('inputView', 240);
+await button('Insert 7').tap();
+await expect(field('inputView')).toHaveValue('7');
+
+await focus('both', 290);
+await button('Insert 7').tap();
+await expect(field('both')).toHaveValue('7');
+
+// last: right after a plain field, iOS 27.2's layout guide leaves the accessory out, in the Simulator too
+await focus('accessory', 50);
+await button('Done').tap();
+await expect(field('accessory')).not.toBeFocused();
+await expect(button('Done')).toHaveCount(0);
+
+await focus('plain', 34);
+await app.press('x');
+await expect(field('plain')).toHaveValue('typedx');
+await button('Bottom').tap();
+await expect(app.getByTestId('taps')).toHaveText('3 taps');
+return 'no keyboard, and the app\'s own input views work';

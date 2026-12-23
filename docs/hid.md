@@ -105,6 +105,17 @@ Notes:
 - "failed to fetch device property for senderID" (`getKeyboardDevicePropertiesForSenderID`, a BKSHIDKeyboard call to
   backboardd) is logged per key and is harmless. UIKit falls back to the default US layout.
 
+### The app's own input views
+
+An `inputView` or `inputAccessoryView` is in UIKit's `UIRemoteKeyboardWindow`. That window is in a scene of its own, so it
+isn't in `UIWindowScene.windows`. The keyboard module finds it, and touches, snapshots and `inspect` include it
+([fidelity.md](fidelity.md#the-on-screen-keyboard)).
+
+`tests/checks/keyboard.js` checks the insets, with KeyboardTest. They match the Simulator with its hardware keyboard
+connected, on iOS 26.5 and 27.2: 34 pt for a plain field (the safe area), 50 for an accessory view of 50, 240 for an input
+view of 240, 290 for both. On iOS 27.2 the frame in `UIKeyboardDidChangeFrameNotification` leaves the accessory view out:
+240 for both, the Simulator says 290. The layout guide is right.
+
 ### Key mapping
 - `SRHIDKeyMac(keyCode, down, NSEventModifierFlags)` maps kVK_* to HID usages with a full ANSI/ISO/JIS table: letters,
   digits, punctuation, Return/Tab/Space/Delete/Escape, F1–F20, the keypad, Home/End/PgUp/PgDn/ForwardDelete, arrows,
