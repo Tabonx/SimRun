@@ -11,6 +11,7 @@ simrun push MyApp payload.json --tap            # - reads stdin
 simrun notifications MyApp                      # scheduled and delivered; tap, deliver, clear
 simrun privacy MyApp revoke notifications
 simrun location MyApp set 50.0875,14.4213
+simrun widgets MyApp -o widgets --family small  # draws them into widgets/<kind>-small-<entry>.png
 ```
 
 Each is an operation with a name and a dictionary of arguments. A file registers its own with `SRSystemOn`. The command
@@ -27,6 +28,8 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run |
 | runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes |
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
+| chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard |
+| siriactionsd (Shortcuts) | stand-in, for widgets | indexes the App Intents of installed apps through LaunchServices |
 | tccd | stand-in (`tcc`) | identifies apps by LaunchServices and asks through SpringBoard |
 
 A stand-in speaks the daemon's XPC protocol: `SRStandInFor(name, accept)` in `services.m` takes the connections the
@@ -94,6 +97,25 @@ The runtime's own locationd runs, and simulates the location as for `simctl loca
 ([webkit.md](webkit.md)). The question whether the app may use a site to sign in is answered with yes. Private sessions
 keep their cookies to themselves. Scripts drive the page with `web` ([scripting.md](scripting.md#the-api)).
 
+## Widgets
+
+`simrun widgets` lists the app's widgets. With `-o` it draws their timelines into images, a PNG for each entry, and says
+from when each is shown. `--dark` draws them for the dark appearance; else they look as the app does.
+
+The app starts its widget extension as a child process, with `widgets.dylib` (`src/sim/shims/widgets`) in it, and ends
+it after each command. A crash of the extension is reported and doesn't touch the app.
+
+1. The executable starts at `NSExtensionMain`, which `app.dylib` takes to the program's own `@main` type instead.
+2. `WidgetBundle.main()` registers the widgets and waits for a host in ExtensionFoundation's `bootstrap(with:)`.
+   `widgets.dylib` takes its place, and asks the object WidgetKit would export to chronod.
+3. WidgetKit writes each timeline as an archive of views. The dylib reads it back with `WidgetArchiver`, as SpringBoard
+   does, and draws the entries with `ImageRenderer`.
+
+A widget that the user configures gets the defaults of its intent. An App Intent is looked up in the extension's
+`Metadata.appintents`. The extension has a data container of its own (`Library/SimRun/Extensions/<bundle ID>` in the
+app's) and shares the app's groups. The private Swift API is declared in `WidgetKit.swiftinterface`, which the build adds
+to the SDK's.
+
 ## Tests
 
 `python3 -m unittest discover -s tests/system`, after `make core test-apps`. SystemTest (SwiftUI) and SystemUIKit print
@@ -107,4 +129,6 @@ measured with the same app.
 - `CLLocationManager.startMonitoring(for:)` fails with `kCLErrorRegionMonitoringFailure`, for a reason not found yet.
 - An app with the `location` background mode is suspended in the background like any other.
 - Resetting an app's data leaves its location permission: `simrun privacy MyApp reset location`.
+- Widgets: tapping them, reloads when a timeline ends or `WidgetCenter` asks, tinted and clear appearances, Live
+  Activities and controls. Their sizes are those of the Human Interface Guidelines for the screen's width.
 - Opening an https callback of `ASWebAuthenticationSession` is untested.

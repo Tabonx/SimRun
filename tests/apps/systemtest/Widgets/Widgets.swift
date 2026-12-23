@@ -31,10 +31,26 @@ struct Colors: Widget {
     StaticConfiguration(kind: "colors", provider: Provider()) { ColorView(entry: $0) }
       .configurationDisplayName("Colors")
       .description("Red, then blue")
-      .supportedFamilies([.systemSmall, .systemMedium])
+      .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular])
+  }
+}
+
+struct BrokenProvider: TimelineProvider {
+  func placeholder(in context: Context) -> Entry { Entry(date: .now, color: .gray) }
+  func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(placeholder(in: context)) }
+  func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) { fatalError("no timeline") }
+}
+
+struct Broken: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "broken", provider: BrokenProvider()) { ColorView(entry: $0) }
+      .supportedFamilies([.systemLarge])
   }
 }
 
 @main struct SystemWidgets: WidgetBundle {
-  var body: some Widget { Colors() }
+  var body: some Widget {
+    Colors()
+    Broken()
+  }
 }

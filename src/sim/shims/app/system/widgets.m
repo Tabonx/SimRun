@@ -88,6 +88,8 @@ static NSDictionary *SRWidgetRequest(NSDictionary *args, NSString **error) {
   return request;
 }
 
+enum { kTimelineSeconds = 50 };   // less than `simrun widgets` waits
+
 static void SRAskWidgets(NSDictionary *args, SRSystemReply reply) {
   NSBundle *extension = SRWidgetExtension();
   if (!extension) {
@@ -115,7 +117,19 @@ static void SRAskWidgets(NSDictionary *args, SRSystemReply reply) {
     xpc_connection_activate(c);
     xpc_object_t message = xpc_dictionary_create(NULL, NULL, 0);
     xpc_dictionary_set_data(message, "request", json.bytes, json.length);
-    xpc_object_t answer = xpc_connection_send_message_with_reply_sync(c, message);
+    __block xpc_object_t answer = nil;
+    dispatch_semaphore_t answered = dispatch_semaphore_create(0);
+    xpc_connection_send_message_with_reply(c, message, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(xpc_object_t got) {
+      answer = got;
+      dispatch_semaphore_signal(answered);
+    });
+    if (dispatch_semaphore_wait(answered, dispatch_time(DISPATCH_TIME_NOW, kTimelineSeconds * NSEC_PER_SEC))) {
+      kill(pid, SIGKILL);   // our child; the handler then gets an error
+      waitpid(pid, NULL, 0);
+      xpc_connection_cancel(c);
+      reply(nil, [NSString stringWithFormat:@"The widget extension gave no timeline in %d s", kTimelineSeconds]);
+      return;
+    }
     size_t size = 0;
     const void *bytes = xpc_get_type(answer) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_data(answer, "answer", &size) : NULL;
     const char *problem = xpc_get_type(answer) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(answer, "error") : NULL;

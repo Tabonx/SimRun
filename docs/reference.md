@@ -21,6 +21,7 @@ over its socket; `run`, `profiles`, `runtimes` and `devices` start SimRun headle
 | `simrun notifications <pid \| app> [-p <profile>] [tap [<id>] [--action <id>] [--text <reply>] \| deliver <id> \| clear]` | An app's scheduled and delivered notifications |
 | `simrun privacy <pid \| app> [-p <profile>] [grant \| revoke \| reset <service \| all>]` | An app's permissions ([system.md](system.md#permissions)) |
 | `simrun location <pid \| app> [-p <profile>] set <lat,lon> \| start [--speed <m/s>] <lat,lon> <lat,lon>… \| clear` | Where the device is, for all apps ([system.md](system.md#location)) |
+| `simrun widgets <pid \| app> [-p <profile>] [--kind <kind>] [-o <directory> [--family <family>] [--limit <n>] [--dark]]` | An app's widgets, or their timelines as images ([system.md](system.md#widgets)) |
 | `simrun mcp` | Serve these commands as tools to a coding agent, over stdio ([cli.md](cli.md#simrun-mcp)) |
 | `simrun pick <pid \| app> [-p <profile>] [--timeout <s>] [--cancel \| <path>…]` | Answer the app's document picker as if these were chosen (a save picker: the file to write, or a folder to write into), or cancel it: the picker open now (its panel goes away), else the next one it opens within `--timeout` (default 10 s). Prints what the app got; fails, saying why, if the picker can't take them. Without paths: what the open picker takes ([docpicker.md](docpicker.md#choosing-without-a-panel)) |
 | `simrun inspect <pid \| app> [-p <profile>] [--watch] [--png <file> [--3d]] [--check] [--set <id> <key>=<json>]` | Print the app's layer tree as SimRun copies it, contents included ([inspect.md](inspect.md)); App ▸ Show Layers draws the copy. `--watch`: then a line per update until Ctrl-C; `--png`: save the copy as the Mac draws it (2x; `--3d`: spread out in 3D); `--check`: compare the live copy with a fresh one from the app (exits 1, with a diff, if they differ); `--set`: change a layer's `hidden`, `opacity`, `masksToBounds`, `backgroundColor`, `borderWidth`, `borderColor`, `cornerRadius`, `position` or `size` (JSON values: `true`, `0.5`, `[r,g,b,a]`, `[x,y]`) |
@@ -109,7 +110,7 @@ select all) go to the app while one of its windows is key.
 - Background URLSession transfers continue while the app isn't running (nsurlsessiond does them), but the app isn't
   relaunched when they finish: it gets their events the next time it starts and makes the session. Two profiles of
   one app running at once share its background sessions (nsurlsessiond knows apps by bundle ID).
-- App extensions and embedded frameworks are untested.
+- Of app extensions only widgets run, to be drawn ([system.md](system.md#widgets)). Embedded frameworks are untested.
 - watchOS apps: no text input (Quickboard), no clock in the status bar, no side button ([watchos.md](watchos.md#not-supported)).
   WatchConnectivity: one iPhone–watch pair, messages only to running apps ([pairing.md](pairing.md#not-supported)).
 - No secure paste (`UIPasteControl`) or pasteboard pattern detection ([pasteboard.md](pasteboard.md)).

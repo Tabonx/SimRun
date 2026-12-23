@@ -14,7 +14,7 @@ Write-ups of each part:
 - [render.md](render.md) — in-process render server, the SimFramebuffer API, sim2host GPU/IOSurface services
 - [scenes.md](scenes.md) — how UIKit obtains a UIWindowScene and the in-process FrontBoard host
 - [system.md](system.md) — what iOS does to an app: URLs, background and suspension, notifications and pushes,
-  permissions, location, web sign-in; which daemons run and which are stood in for
+  permissions, location, widgets, web sign-in; which daemons run and which are stood in for
 - [hid.md](hid.md) — input injection, keyboard focus/deferring, event fields
 - [textinput.md](textinput.md) — the app's input method: text into the focused text input through UITextInput, as
   the keyboard puts it there; in order with keys; the window's Mac input methods (marked text, candidate window)
