@@ -139,6 +139,12 @@ static UIWindow *SRHIDWindowAt(CGPoint p) {
   return hit ?: ws.keyWindow ?: ws.windows.firstObject;
 }
 
+// The keyboard's context is in the display's orientation, the others are in the scene's.
+static CGPoint SRHIDPointInContext(CGPoint p, uint32_t ctx) {
+  UIScreen *screen = UIScreen.mainScreen;
+  return ctx == [SRKeyboardWindow() _contextId] ? [screen.coordinateSpace convertPoint:p toCoordinateSpace:screen.fixedCoordinateSpace] : p;
+}
+
 // ---------------------------------------------------------------- touches
 #define SRHID_MAX_FINGERS 10
 typedef struct {
@@ -219,7 +225,8 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
       anyTouching = true;
     }
   }
-  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, x, y, 0, 0, 0,
+  CGPoint p = SRHIDPointInContext(CGPointMake(x, y), f->ctx);
+  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, p.x, p.y, 0, 0, 0,
                                                       anyTouching, anyTouching, 0);
   IOHIDEventSetIntegerValue(hand, kFieldDigitizerIsDisplayIntegrated, 1);
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
@@ -229,8 +236,9 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     }
     bool changed = i == finger;
     bool touching = !(changed && ending);
+    CGPoint at = SRHIDPointInContext(CGPointMake(g->x, g->y), f->ctx);
     IOHIDEventRef child = IOHIDEventCreateDigitizerFingerEvent(kCFAllocatorDefault, ts, (uint32_t)i + 1, g->identity, changed ? changedMask : 0,
-                                                               g->x, g->y, 0, touching ? 1 : 0, 0, touching, touching, 0);
+                                                               at.x, at.y, 0, touching ? 1 : 0, 0, touching, touching, 0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMajorRadius, 5.0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMinorRadius, 5.0);
     IOHIDEventAppendEvent(hand, child, 0);

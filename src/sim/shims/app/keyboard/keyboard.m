@@ -59,7 +59,8 @@ static id sr_currentProcess(Class self, SEL _cmd) {
   return handle;
 }
 
-// Whether a hardware keyboard keeps the on-screen one away. UIKit turns it on when one is attached to a running app.
+// Whether a hardware keyboard keeps the on-screen one away. UIKit forwards it to TextInput's preferences, where it is off until
+// a keyboard is attached to a running app.
 static BOOL sr_automaticMinimizationEnabled(id self, SEL _cmd) {
   return YES;
 }
@@ -73,10 +74,8 @@ void SRKeyboardStart(void) {
   if (current && [handle instancesRespondToSelector:@selector(initWithInstance:auditToken:bundleData:manageFlags:beforeTranslocationBundlePath:executablePath:cache:)]) {
     method_setImplementation(current, (IMP)sr_currentProcess);
   }
-  Method minimize = class_getInstanceMethod(NSClassFromString(@"UIKeyboardPreferencesController"), NSSelectorFromString(@"automaticMinimizationEnabled"));
-  if (minimize) {
-    method_setImplementation(minimize, (IMP)sr_automaticMinimizationEnabled);
-  }
+  class_replaceMethod(NSClassFromString(@"UIKeyboardPreferencesController"), NSSelectorFromString(@"automaticMinimizationEnabled"),
+      (IMP)sr_automaticMinimizationEnabled, "B@:");
   [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
     UIWindow *window = note.object;
     if ([window respondsToSelector:@selector(_isRemoteKeyboardWindow)] && [window _isRemoteKeyboardWindow]) {
