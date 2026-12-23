@@ -64,7 +64,7 @@ settled() {
   [[ -f $shot ]]
 }
 simrun_shot() { tools/sandbox screenshot $pid -o "$1"; }
-simulator_shot() { xcrun simctl io $sim screenshot --type=png "$1"; }
+simulator_shot() { xcrun simctl io $sim screenshot --type=png --display=1 "$1"; }
 
 set_simulator() {
   local key=$1 value=$2 bar= accessibility= on=false
@@ -114,7 +114,7 @@ for key in SBMedusaMultitaskingEnabled SBChamoisWindowingEnabled; do
 done
 xcrun simctl status_bar $sim clear
 status_bar=() restart=
-for setting in {appearance,text-size,increase-contrast,orientation,reduce-motion,reduce-transparency,bold-text,button-shapes}=default "${settings[@]}"; do
+for setting in {appearance,text-size,increase-contrast,orientation,reduce-motion,reduce-transparency,bold-text,button-shapes,on-off-labels,differentiate-without-color}=default "${settings[@]}"; do
   set_simulator "${setting%%=*}" "${setting#*=}" || fail "the Simulator doesn't take $setting"
 done
 [[ -z $restart ]] || { xcrun simctl shutdown $sim; xcrun simctl boot $sim; xcrun simctl bootstatus $sim >/dev/null; }

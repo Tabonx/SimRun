@@ -28,6 +28,16 @@ extern void *xpc_make_serialization(xpc_object_t object, size_t *size);
 - (id)safeAreaEdgeInsetResolverForApplicationFrame:(CGRect)frame screenBounds:(CGRect)bounds activationSettings:(id)settings
     isNonFullScreenWindowInFullScreenAppsMode:(BOOL)window displayEdgeInfo:(id)info screenType:(NSUInteger)type
     supportsSolariumSafeAreas:(BOOL)solarium isFlexibleWindowingEnabled:(BOOL)windowing windowControlsLayout:(SRWindowControls)controls;
+// where iPhones have bars at the side (iPhone Duo)
+- (id)safeAreaEdgeInsetResolverForApplicationFrame:(CGRect)frame screenBounds:(CGRect)bounds activationSettings:(id)settings
+    isNonFullScreenWindowInFullScreenAppsMode:(BOOL)window displayEdgeInfo:(id)info screenType:(NSUInteger)type isClassic:(BOOL)classic
+    supportsSolariumSafeAreas:(BOOL)solarium isFlexibleWindowingEnabled:(BOOL)windowing windowControlsLayout:(SRWindowControls)controls
+    isInSplitPIP:(BOOL)pip suppressesStatusBarSafeArea:(BOOL)suppresses supportsVerticalBar:(BOOL)vertical;
+- (id)safeAreaCornerInsetResolverWithBucketedAvoidanceDetentsForScreenType:(NSUInteger)type windowScene:(id)scene
+    suppressesStatusBarSafeArea:(BOOL)suppresses suppressVerticalAxisWhereDisfavored:(BOOL)disfavored supportsVerticalBar:(BOOL)vertical;
++ (BOOL)systemProvidesVerticalBarsForApplication:(id)application screenType:(NSUInteger)type;
++ (id)barPositionResolverForScreenType:(NSUInteger)type preferredLandscapeBarPosition:(long long)position isPhone:(BOOL)phone
+    isVerticallyCompact:(BOOL)compact isContinuityDisplay:(BOOL)continuity;
 + (id)barSizeClassResolverForScreenType:(NSUInteger)type isPhone:(BOOL)phone;
 + (id)barAlignmentsResolverForWindowControlsLayout:(SRWindowControls)controls supportsSolariumSafeAreas:(BOOL)solarium
                                         screenType:(NSUInteger)type;
@@ -84,12 +94,32 @@ int main(int argc, char **argv) {
     Ask(SR_SHELL_DEVICE, ^{
       return [NSClassFromString(@"UISDeviceContext") sb_defaultContext];
     });
+    Class bars = NSClassFromString(@"SBSceneBarPositionResolverUtility");
+    id safeArea = [NSClassFromString(@"SBSafeAreaResolverUtility") new];
+    BOOL vertical = [bars respondsToSelector:@selector(systemProvidesVerticalBarsForApplication:screenType:)]
+        && [bars systemProvidesVerticalBarsForApplication:nil screenType:type];
     Ask(SR_SHELL_SAFE_AREA, ^{
-      return [[NSClassFromString(@"SBSafeAreaResolverUtility") new] safeAreaEdgeInsetResolverForApplicationFrame:screen screenBounds:screen
+      if (vertical) {
+        return [safeArea safeAreaEdgeInsetResolverForApplicationFrame:screen screenBounds:screen activationSettings:nil
+            isNonFullScreenWindowInFullScreenAppsMode:NO displayEdgeInfo:edges screenType:type isClassic:NO supportsSolariumSafeAreas:NO
+            isFlexibleWindowingEnabled:NO windowControlsLayout:none isInSplitPIP:NO suppressesStatusBarSafeArea:NO supportsVerticalBar:YES];
+      }
+      return [safeArea safeAreaEdgeInsetResolverForApplicationFrame:screen screenBounds:screen
           activationSettings:nil isNonFullScreenWindowInFullScreenAppsMode:NO displayEdgeInfo:edges screenType:type
           supportsSolariumSafeAreas:NO isFlexibleWindowingEnabled:NO windowControlsLayout:none];
     });
-    Class bars = NSClassFromString(@"SBSceneBarPositionResolverUtility");
+    if (vertical) {
+      Ask(SR_SHELL_VERTICAL_BARS, ^{
+        return @YES;
+      });
+      Ask(SR_SHELL_SAFE_CORNERS, ^{
+        return [safeArea safeAreaCornerInsetResolverWithBucketedAvoidanceDetentsForScreenType:type windowScene:nil
+            suppressesStatusBarSafeArea:NO suppressVerticalAxisWhereDisfavored:NO supportsVerticalBar:YES];
+      });
+      Ask(SR_SHELL_BAR_POSITIONS, ^{
+        return [bars barPositionResolverForScreenType:type preferredLandscapeBarPosition:0 isPhone:phone isVerticallyCompact:NO isContinuityDisplay:NO];
+      });
+    }
     Ask(SR_SHELL_BAR_SIZES, ^{
       return [bars barSizeClassResolverForScreenType:type isPhone:phone];
     });

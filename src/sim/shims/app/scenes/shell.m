@@ -57,6 +57,9 @@ extern CFTypeRef MGCopyAnswer(CFStringRef question);
 - (void)setHomeAffordanceOverlayAllowance:(double)allowance;
 - (void)setCornerRadiusConfiguration:(id)configuration;
 - (void)setSafeAreaEdgeInsetResolver:(id)resolver;
+- (void)setSafeAreaCornerInsetResolver:(id)resolver;
+- (void)setBarPositionResolver:(id)resolver;
+- (void)setSystemProvidesVerticalBars:(BOOL)vertical;
 - (void)setBarAlignmentResolver:(id)resolver;
 - (void)setBarSizeClassResolver:(id)resolver;
 @end
@@ -200,6 +203,11 @@ void SRShellApplySettings(id settings, CGSize size, long orientation) {
   }
   if ((resolver = Answer(SR_SHELL_BAR_SIZES, @"_UISceneBarSizeClassResolver")) && [settings respondsToSelector:@selector(setBarSizeClassResolver:)]) {
     [s setBarSizeClassResolver:resolver];
+  }
+  if (Answer(SR_SHELL_VERTICAL_BARS, @"NSNumber") && [settings respondsToSelector:@selector(setSystemProvidesVerticalBars:)]) {
+    [s setSystemProvidesVerticalBars:YES];
+    [s setSafeAreaCornerInsetResolver:Answer(SR_SHELL_SAFE_CORNERS, @"_UISceneSafeAreaCornerInsetResolver")];
+    [s setBarPositionResolver:Answer(SR_SHELL_BAR_POSITIONS, @"_UISceneBarPositionResolver")];
   }
   if ((resolver = Answer(SR_SHELL_BAR_ALIGNMENTS, @"_UISceneBarAlignmentsResolver")) && [settings respondsToSelector:@selector(setBarAlignmentResolver:)]) {
     [s setBarAlignmentResolver:resolver];
