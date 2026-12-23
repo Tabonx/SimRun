@@ -15,8 +15,15 @@ static BOOL SRActs(id e) {
                                      UIAccessibilityTraitAdjustable | UIAccessibilityTraitSearchField)) != 0;
 }
 
+// What e was merged from; nil if none of it is a button or the like, as in most rows.
 static NSArray *SRParts(id e) {
-  return [e respondsToSelector:@selector(automationElements)] ? [e automationElements] : nil;
+  NSArray *parts = [e respondsToSelector:@selector(automationElements)] ? [e automationElements] : nil;
+  for (id part in parts) {
+    if (SRActs(part)) {
+      return parts;
+    }
+  }
+  return nil;
 }
 
 static NSString *SRIdentifier(id e) {
@@ -51,6 +58,9 @@ static id SRActingPart(id e) {
 }
 
 NSArray *SROtherParts(id e) {
+  if (!SRParts(e)) {
+    return nil;
+  }
   NSMutableArray *others = [NSMutableArray array];
   id acting = SRActingPart(e);
   CGPoint middle = [e accessibilityActivationPoint];
