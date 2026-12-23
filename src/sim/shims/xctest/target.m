@@ -25,6 +25,9 @@ static NSDictionary *Answer(id value, NSError *error) {
   d[@"error"] = value ? nil : error ?: [NSError errorWithDomain:@"SimRun" code:2 userInfo:@{ NSLocalizedDescriptionKey: @"the app gave no answer" }];
   return d;
 }
+static NSDictionary *Done(NSString *problem) {
+  return problem ? Answer(nil, [NSError errorWithDomain:@"SimRun" code:4 userInfo:@{ NSLocalizedDescriptionKey: problem }]) : @{};
+}
 
 // ---------------------------------------------------------------- the app and its scene
 static UIWindowScene *MainScene(void) {
@@ -167,19 +170,17 @@ void SRSystem(NSString *name, NSDictionary *args, SRReply reply) {
   });
   void (*perform)(NSString *, NSDictionary *, void (^)(id, NSString *)) = dlsym(RTLD_DEFAULT, "SRSystemPerform");
   perform(name, args, ^(id value, NSString *problem) {
-    reply(problem ? Answer(nil, [NSError errorWithDomain:@"SimRun" code:4 userInfo:@{ NSLocalizedDescriptionKey: problem }]) : @{});
+    reply(Done(problem));
   });
 }
-// An app that doesn't support the orientation stays as it is. UIKit takes a scene's new settings on the main thread,
-// after FrontBoard's queue has passed them on.
-static void Rotate(UIDeviceOrientation orientation, dispatch_block_t done) {
-  NSDictionary *names = @{ @(UIDeviceOrientationPortrait): @"portrait", @(UIDeviceOrientationPortraitUpsideDown): @"portrait-upside-down",
-                           @(UIDeviceOrientationLandscapeLeft): @"landscape-left", @(UIDeviceOrientationLandscapeRight): @"landscape-right" };
+// The device's settings (settings/). UIKit takes a scene's new ones on the main thread, after FrontBoard's queue has
+// passed them on.
+static void Set(NSDictionary *settings, SRReply reply) {
   NSString *(*change)(NSDictionary *) = dlsym(RTLD_DEFAULT, "SRSettingsChange");
-  if (names[@(orientation)]) {
-    change(@{ @"orientation": names[@(orientation)] });
-  }
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), done);
+  NSString *problem = change(settings);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    reply(Done(problem));
+  });
 }
 
 // ---------------------------------------------------------------- the runner's requests
@@ -207,10 +208,8 @@ static void Serve(NSDictionary *q, SRReply reply) {
     reply(Answer(@(MainScene().interfaceOrientation), nil));
   } else if ([op isEqual:@"upright"]) {
     reply(Answer(Upright(q[@"place"]), nil));
-  } else if ([op isEqual:@"rotate"]) {
-    Rotate([q[@"orientation"] integerValue], ^{
-      reply(@{ @"value": @YES });
-    });
+  } else if ([op isEqual:@"set"]) {
+    Set(q[@"settings"], reply);
   } else {
     reply(Answer(nil, [NSError errorWithDomain:@"SimRun" code:3 userInfo:@{ NSLocalizedDescriptionKey: [@"unknown request " stringByAppendingString:op] }]));
   }

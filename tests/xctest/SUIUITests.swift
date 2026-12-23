@@ -1,4 +1,12 @@
+import CoreLocation
 import XCTest
+
+final class ScreenshotTests: XCTestCase {
+    @MainActor
+    func testScreenOfTheRunnerAsItStarts() {
+        XCTAssertGreaterThan(XCUIScreen.main.screenshot().image.size.height, 0)
+    }
+}
 
 final class SUIUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -76,6 +84,75 @@ final class SUIUITests: XCTestCase {
         app.steppers.buttons["Increment"].tap()
         XCTAssertTrue(app.staticTexts["Count: 1"].waitForExistence(timeout: 5))
         XCUIDevice.shared.orientation = .portrait
+    }
+
+    @MainActor
+    func testAppearance() {
+        XCUIDevice.shared.appearance = .dark
+        XCTAssertEqual(XCUIDevice.shared.appearance, .dark)
+        wait { self.brightness() < 0.5 }
+        app.launch()
+        wait { self.brightness() < 0.5 }
+        XCUIDevice.shared.appearance = .light
+        wait { self.brightness() > 0.5 }
+    }
+
+    @MainActor
+    private func wait(for condition: @escaping @MainActor () -> Bool) {
+        expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }, evaluatedWith: nil)
+        waitForExpectations(timeout: 10)
+    }
+
+    @MainActor
+    private func brightness() -> CGFloat {
+        let picture = app.screenshot().image
+        let average = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in
+            picture.draw(in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(average.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return CGFloat(pixel[1]) / 255
+    }
+
+    @MainActor
+    func testKeyboard() {
+        XCTAssertFalse(app.keyboards.element.exists)
+        let field = app.textFields["Type here"]
+        field.tap()
+        XCTAssertTrue(app.keyboards.element.waitForExistence(timeout: 10))
+        for letter in ["h", "i"] {
+            app.keys.matching(NSPredicate(format: "label ==[c] %@", letter)).firstMatch.tap()
+        }
+        XCTAssertEqual((field.value as? String)?.lowercased(), "hi")
+        app.keyboards.buttons["Return"].tap()
+        XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testLocation() {
+        let systemTest = XCUIApplication(bundleIdentifier: "dev.simrun.systemtest")
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 50.0875, longitude: 14.4213))
+        XCTAssertEqual(XCUIDevice.shared.location?.location.coordinate.latitude, 50.0875)
+        systemTest.launchArguments = ["-show", "location"]
+        systemTest.launch()
+        systemTest.buttons["Allow location"].tap()
+        systemTest.buttons["Update location"].tap()
+        systemTest.swipeUp()
+        let place = systemTest.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'location 50.0875, 14.4213'"))
+        XCTAssertTrue(place.firstMatch.waitForExistence(timeout: 20))
+    }
+
+    @MainActor
+    func testWebContent() {
+        let web = XCUIApplication(bundleIdentifier: "dev.cyan.webtest")
+        web.launch()
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        XCTAssertTrue(web.webViews.staticTexts["WKWebView"].waitForExistence(timeout: 20))
+        let field = web.webViews.textFields.firstMatch
+        field.tap()
+        field.typeText("hello")
+        XCTAssertEqual(field.value as? String, "hello")
     }
 
     @MainActor

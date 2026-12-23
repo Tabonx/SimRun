@@ -61,7 +61,8 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
 | snapshots, attributes, actions | the app's accessibility server, over Mach, as in testmanagerd |
 | queries, waiting for idle | XCTAutomationSupport in the app |
 | taps, drags, typing | app.dylib's `hid` and `textinput`, at the times the event record says |
-| Home, opening a URL, rotation | app.dylib's `system` and `settings` |
+| Home, opening a URL, locations | app.dylib's `system` |
+| rotation, appearance | app.dylib's `settings` |
 | screenshots | simrund |
 
 - **Accessibility across processes.** A web view's content is in another process, and its elements come from there.
@@ -73,6 +74,13 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
   themselves (`AXOverrideRequestingClientType(2)`, `_AXSetRequestingClient(2)`).
 - **Coordinates.** XCTest works in the upright screen's coordinates. SpringBoard converts them for a rotated scene, so
   `target.m` does.
+- **The device.** `XCUIDevice`'s orientation and appearance are settings of the app ([fidelity.md](fidelity.md)). An app
+  launched later starts with them. No hardware keyboard is attached, so the on-screen one comes up.
+- **One app in front.** Launching or activating an app sends the one before to the background.
+- **The location** is locationd's, so it is the same in all processes of a run with `-j`. It is cleared when the runner
+  exits, as testmanagerd does.
+- **The app's end of the socket pair** stays open in the runner until the app answers. macOS shuts down a Unix socket
+  whose only reference is a message on its way, as soon as any process closes another Unix socket.
 - **Screen recordings** of UI tests are off (`systemAttachmentLifetime`: never).
 
 `XCTEST_VERBOSE=1 simrun test -v …` prints every request, and XCTest's own debug log.
@@ -81,10 +89,10 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
 
 - There is no SpringBoard: its icons, system alerts, Control Center and the share sheet can't be tested, and
   `addUIInterruptionMonitor` handlers for system alerts have nothing to handle.
-- There is no on-screen keyboard, so `app.keyboards` finds none. `typeText` works.
+- The keyboard daemon (kbd) doesn't run: a sentence starts without a capital, and nothing is corrected or suggested.
+  `app.keys["h"]` is `app.keys["H"]` in the Simulator.
 - The only device button is Home.
-- `performAccessibilityAudit()`, `XCUIDevice.appearance`, simulated locations, Siri, pressure and key code events fail
-  with an error that says so.
+- `performAccessibilityAudit()`, Siri, pressure and key code events fail with an error that says so.
 - Code coverage and performance baselines aren't reported.
 - watchOS tests don't run.
 - A failed `@MainActor` async test with `continueAfterFailure = false` hangs in XCTest until its timeout, in the

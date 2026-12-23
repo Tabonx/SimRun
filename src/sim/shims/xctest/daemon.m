@@ -6,6 +6,7 @@
 #import "spi.h"
 #import "peer.h"
 #import "simrund_proto.h"
+#import <CoreLocation/CoreLocation.h>
 #import <objc/runtime.h>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -101,6 +102,45 @@ static void Report(SRTarget *t) {
   }
 }
 
+static void Background(SRTarget *t, void (^done)(NSError *)) {
+  t.state = SRBackground;
+  [t.peer send:@{ @"op": @"system", @"name": @"background" } reply:^(NSDictionary *answer) {
+    Report(t);
+    done(answer[@"error"]);
+  }];
+}
+// `t` is on screen now, so the app that was is in the background.
+static void CameForward(SRTarget *t) {
+  SRTarget *before = Foreground();
+  t.state = SRForeground;
+  Report(t);
+  if (before && before != t) {
+    Background(before, ^(NSError *error) {});
+  }
+}
+
+// ---------------------------------------------------------------- the device's settings
+// What the tests set on the device (docs/fidelity.md). It has no hardware keyboard, so the on-screen one comes up.
+static NSMutableDictionary<NSString *, NSString *> *DeviceSettings(void) {
+  static NSMutableDictionary *settings;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    settings = [@{ @"keyboard": @"software" } mutableCopy];
+  });
+  return settings;
+}
+static void Set(NSString *key, NSString *value, void (^done)(NSError *)) {
+  DeviceSettings()[key] = value;
+  SRTarget *t = Foreground();
+  if (!t) {
+    done(nil);
+    return;
+  }
+  [t.peer send:@{ @"op": @"set", @"settings": @{ key: value } } reply:^(NSDictionary *answer) {
+    done(answer[@"error"]);
+  }];
+}
+
 // Launches the app through SimRun; `done` when it is on screen and answers, or couldn't be launched.
 static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
   NSDictionary *plan = SRTestPlan();
@@ -109,6 +149,11 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   [env addEntriesFromDictionary:environment];
   env[@"SIMRUN_ACCESSIBILITY"] = @"1";
   env[@"SIMRUN_AUTOMATION_SUPPORT"] = plan[@"automationSupport"];
+  NSMutableArray *settings = [NSMutableArray array];
+  for (NSString *k in DeviceSettings()) {
+    [settings addObject:[NSString stringWithFormat:@"%@=%@", k, DeviceSettings()[k]]];
+  }
+  env[@"SIMRUN_SETTINGS"] = [settings componentsJoinedByString:@"\n"];
   NSMutableArray *list = [NSMutableArray array];
   for (NSString *k in env) {
     [list addObject:[NSString stringWithFormat:@"%@=%@", k, env[k]]];
@@ -129,8 +174,8 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   fcntl(pair[0], F_SETFD, FD_CLOEXEC);
   int fds[3] = { pair[1], 1, 2 };
   simrund_send(server, (__bridge CFDictionaryRef)request, fds, 3);
-  close(pair[1]);
   t.server = server;
+  int appEnd = pair[1];   // open until the app has it: macOS shuts down a socket whose only reference is a message
   __block void (^finish)(NSError *) = done;
   void (^once)(NSError *) = ^(NSError *error) {
     void (^f)(NSError *);
@@ -139,12 +184,12 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
       finish = nil;
     }
     if (f) {
+      close(appEnd);
       f(error);
     }
   };
   t.peer = [[SRPeer alloc] initWithSocket:pair[0] handler:^(NSDictionary *message, SRReply reply) {   // { op: ready }
-    t.state = SRForeground;
-    Report(t);
+    CameForward(t);
     once(nil);
     reply(nil);
   } closed:^{}];
@@ -180,9 +225,9 @@ static void Terminate(SRTarget *t, void (^done)(NSError *)) {
 }
 
 static void BringForward(SRTarget *t, void (^done)(NSError *)) {
+  [t.peer send:@{ @"op": @"set", @"settings": DeviceSettings() } reply:^(NSDictionary *answer) {}];
   [t.peer send:@{ @"op": @"system", @"name": @"foreground" } reply:^(NSDictionary *answer) {
-    t.state = SRForeground;
-    Report(t);
+    CameForward(t);
     done(answer[@"error"]);
   }];
 }
@@ -311,6 +356,38 @@ static NSError *AXError(int e) {
 @end
 
 static NSInteger gDeviceOrientation = 1;   // UIDeviceOrientationPortrait
+static NSInteger gAppearance = 1;          // XCUIDeviceAppearanceLight
+static CLLocation *gLocation;
+
+// locationd simulates it for every app until it is told to stop.
+static void Locate(CLLocation *location, void (^done)(NSError *)) {
+  gLocation = location;
+  NSMutableDictionary *args = [NSMutableDictionary dictionary];
+  if (location) {
+    CLLocationCoordinate2D place = location.coordinate;
+    [args addEntriesFromDictionary:@{ @"latitude": @(place.latitude), @"longitude": @(place.longitude), @"altitude": @(location.altitude),
+                                      @"accuracy": @(location.horizontalAccuracy), @"course": @(location.course), @"speed": @(location.speed) }];
+  }
+  SRSystem(@"location", args, ^(NSDictionary *answer) {
+    done(answer[@"error"]);
+  });
+}
+static void ForgetLocation(void) {
+  if (!gLocation) {
+    return;
+  }
+  __block _Atomic BOOL done = NO;
+  Locate(nil, ^(NSError *error) {
+    done = YES;
+  });
+  for (NSDate *end = [NSDate dateWithTimeIntervalSinceNow:3]; !done && end.timeIntervalSinceNow > 0;) {
+    if (NSThread.isMainThread) {
+      CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
+    } else {
+      usleep(10000);
+    }
+  }
+}
 
 @implementation SRDaemon
 - (void)_XCT_exchangeCapabilities:(id)capabilities reply:(void (^)(id))reply {
@@ -446,11 +523,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     });
     return;
   }
-  [t.peer send:@{ @"op": @"system", @"name": @"background" } reply:^(NSDictionary *answer) {
-    t.state = SRBackground;
-    Report(t);
-    completion(answer[@"error"]);
-  }];
+  Background(t, completion);
 }
 - (void)_XCT_openDefaultApplicationForURL:(NSURL *)url completion:(void (^)(BOOL, NSError *))completion {
   [self open:url with:TargetForURL(url) completion:completion];
@@ -473,11 +546,17 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     }];
   });
 }
-// The picture of the app in front, else of the runner: what the screen would show.
+// The picture of the app in front, else of the runner: what the screen would show. One that just started is given time to
+// draw.
 - (void)_XCT_requestScreenshot:(id)request withReply:(void (^)(id, NSError *))reply {
   SRTarget *t = Foreground();
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSDictionary *answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue });
+    NSDictionary *answer;
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
+    while (!(answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
+           t.state != SRNotRunning && end.timeIntervalSinceNow > 0) {
+      usleep(50000);
+    }
     if (!answer[@"png"]) {
       reply(nil, Error(answer[@"error"]));
       return;
@@ -513,13 +592,32 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 }
 - (void)_XCT_updateDeviceOrientation:(NSInteger)orientation completion:(void (^)(NSError *))completion {
   gDeviceOrientation = orientation;
-  if (!Foreground()) {
-    completion(nil);
+  NSArray *names = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];   // UIDeviceOrientation from 1
+  if (orientation < 1 || orientation > (NSInteger)names.count) {
+    completion(nil);   // unknown or lying flat: the interface stays
     return;
   }
-  Ask(Foreground().pid, @{ @"op": @"rotate", @"orientation": @(orientation) }, ^(id done, NSError *error) {
-    completion(error);
+  Set(@"orientation", names[orientation - 1], completion);
+}
+- (void)_XCT_getAppearanceModeWithReply:(void (^)(NSInteger, NSError *))reply {
+  reply(gAppearance, nil);
+}
+- (void)_XCT_updateAppearanceMode:(NSInteger)appearance completion:(void (^)(NSError *))completion {
+  gAppearance = appearance == 2 ? 2 : 1;
+  Set(@"appearance", gAppearance == 2 ? @"dark" : @"light", completion);
+}
+- (void)_XCT_getSimulatedLocationWithReply:(void (^)(id, NSError *))reply {
+  reply(gLocation, nil);
+}
+- (void)_XCT_setSimulatedLocation:(CLLocation *)location reply:(void (^)(NSError *))reply {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    atexit(ForgetLocation);
   });
+  Locate(location, reply);
+}
+- (void)_XCT_clearSimulatedLocationWithReply:(void (^)(NSError *))reply {
+  Locate(nil, reply);
 }
 - (void)_XCT_requestPressureEventsSupported:(void (^)(BOOL, NSError *))reply {
   reply(NO, nil);

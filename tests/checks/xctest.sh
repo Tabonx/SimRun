@@ -1,6 +1,6 @@
 #!/bin/zsh
 # `simrun test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: timeout=400
+# check: timeout=600
 cd $ROOT
 work=$TMP
 failures=0
@@ -85,7 +85,14 @@ passed SUIUITests/testSwipeFromTheEdgeGoesBack()
 passed SUIUITests/testBackgroundAndBack()
 passed SUIUITests/testRotation()
 passed SUIUITests/testScreenshot()
-failed SUIUITests/testFails()" --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app
+passed SUIUITests/testAppearance()
+passed SUIUITests/testKeyboard()
+passed SUIUITests/testLocation()
+passed SUIUITests/testWebContent()
+passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()
+failed SUIUITests/testFails()" --only SUIUITests build/xctest/SUI.xctestrun
+check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \
+  --only SUIUITests/testScreenshot --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app
 
 (( failures )) && { print "$failures failed"; exit 1; }
 print "all passed"
