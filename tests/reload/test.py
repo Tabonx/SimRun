@@ -37,6 +37,10 @@ class App:
         self.project = folder / name
         shutil.rmtree(self.project, ignore_errors=True)
         shutil.copytree(ROOT / "tests/reload" / name, self.project)
+        self.build()
+
+    def build(self):
+        name = self.name
         slot = ["build-slot"] if shutil.which("build-slot") else []
         log = WORK / f"{name}.log"
         with open(log, "w") as output:
@@ -98,6 +102,8 @@ class App:
 def solo():
     app = App("Solo")
     counter, theme, store, legacy = (f"Sources/{name}.swift" for name in ("CounterView", "Theme", "Store", "Legacy"))
+    app.edit(counter)
+    app.build()   # leaves CounterView.o, older than the file: it would be the same
     app.start()
     app.tap("Counter")
     app.tap("Tap")

@@ -4,6 +4,7 @@
 #include <CoreServices/CoreServices.h>
 #include <signal.h>
 
+enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
 enum { RELOADED = 0, FAILED = 1, NEEDS_RELAUNCH = 3 };
 
 @interface SRReloader : NSObject {
@@ -265,11 +266,20 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
   }]];
 }
 
+// When a source was last compiled without a diagnostic. The compiler leaves an object file that would come out the same as
+// it is, but always writes the diagnostics' file next to it.
+static NSDate *CompiledAt(NSString *object) {
+  NSString *diagnostics = [object.stringByDeletingPathExtension stringByAppendingPathExtension:@"dia"];
+  NSDate *built = object ? SRModified(object) : nil, *said = object ? SRModified(diagnostics) : nil;
+  BOOL silent = [NSFileManager.defaultManager attributesOfItemAtPath:diagnostics error:nil].fileSize <= EMPTY_DIAGNOSTICS;
+  return said && silent && [said compare:built] == NSOrderedDescending ? said : built;
+}
+
 - (NSArray<NSString *> *)changedSince:(NSDate *)started rebuilt:(NSMutableArray<NSDictionary *> *)rebuilt {
   NSMutableArray<NSString *> *sources = [NSMutableArray array];
   for (NSDictionary *file in _built) {
     NSString *source = file[@"source"], *object = file[@"object"], *loaded = file[@"loaded"];
-    NSDate *edited = SRModified(source), *built = object ? SRModified(object) : nil, *current = loaded ? SRModified(loaded) : built;
+    NSDate *edited = SRModified(source), *built = object ? SRModified(object) : nil, *current = loaded ? SRModified(loaded) : CompiledAt(object);
     if (!edited || ![source.pathExtension isEqualToString:@"swift"]) {
       continue;
     }
