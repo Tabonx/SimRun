@@ -13,18 +13,18 @@ const app = Object.freeze(internal.trackAll({
   // the screen as text, with refs (snapshot.js); await it
   snapshot: options => internal.snapshot(options),
 
-  // input at scene points, and keys; each resolves once the UI has settled
-  tap: async (x, y) => {
+  // input at scene points, and keys; each resolves once the UI has settled, touches with `settle: false` when the finger is up
+  tap: async (x, y, { settle = true } = {}) => {
     await internal.tapAt(x, y);
-    await waitForIdle();
+    await (settle && waitForIdle());
   },
-  longPress: async (x, y, { duration = 800 } = {}) => {
+  longPress: async (x, y, { duration = 800, settle = true } = {}) => {
     await internal.tapAt(x, y, duration);
-    await waitForIdle();
+    await (settle && waitForIdle());
   },
-  swipe: async (x0, y0, x1, y1, { duration = 300 } = {}) => {
+  swipe: async (x0, y0, x1, y1, { duration = 300, settle = true } = {}) => {
     await internal.swipe(x0, y0, x1, y1, duration);
-    await waitForIdle();
+    await (settle && waitForIdle());
   },
   crown: async (delta, { duration = 300 } = {}) => {
     await internal.crown(delta, duration);

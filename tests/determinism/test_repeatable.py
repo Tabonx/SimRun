@@ -251,6 +251,25 @@ class State(RepeatTest):
             self.assertEqual((got, reply["error"]["code"]), (status, code), reply)
 
 
+class Touches(unittest.TestCase):
+    APP = os.path.join(ROOT, "build", "apps", "Overlays.app")
+
+    def tearDown(self):
+        simrun("quit", "Overlays")
+
+    def test_tap_stops_a_moving_list(self):
+        def scrolled(after):
+            simrun("run", "--detach", "--headless", "--mute", *MANUAL, self.APP)
+            done = simrun("eval", "Overlays", f"await app.swipe(200, 500, 200, 350, {{ duration: 100, settle: false }}); {after}; await app.waitForIdle(); "
+                                              "return (await app.ax.elements({ all: true })).find(e => e.name === 'Popover').frame.y")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            simrun("quit", "Overlays")
+            return float(done.stdout)
+        caught = "await sleep(50); await app.tap(200, 400)"
+        self.assertGreater(scrolled(caught), scrolled("") + 5)
+        self.assertEqual(scrolled(caught), scrolled(caught))
+
+
 class Options(unittest.TestCase):
     def test_wrong_values(self):
         for option, value in [("--clock", "0"), ("--clock", "fast"), ("--date", "tomorrow"), ("--time-zone", "Mars/Base"), ("--seed", "-1"),
