@@ -6,6 +6,7 @@
 #include <objc/runtime.h>
 #include <os/lock.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <unistd.h>
 #include <xpc/xpc.h>
 
@@ -50,7 +51,12 @@ void SRClockAddProbe(const char *what, int (*pending)(void)) {   // from app.dyl
     gProbes[gProbeCount++].pending = pending;
   }
 }
+static atomic_bool gSettling;   // the main thread waits for the others: SRClockSettle
+static thread_t gClockThread;
 static const char *Pending(void) {
+  if (atomic_load(&gSettling) && !pthread_main_np()) {
+    return "the main thread";
+  }
   for (int i = 0; i < gProbeCount; i++) {
     if (gProbes[i].pending()) {
       return gProbes[i].what;
@@ -100,6 +106,22 @@ extern mach_msg_return_t mach_msg2_internal(void *data, uint64_t options, uint64
 static bool IsCall(uint64_t options) {
   return gClockOn && (options & (MACH_SEND_MSG | MACH_RCV_MSG)) == (MACH_SEND_MSG | MACH_RCV_MSG);
 }
+// What the main thread commits to CoreAnimation goes to its render server, a thread of ours, which draws several commits as
+// one frame or as two, depending on how fast they follow. So each is let sink in.
+static void AfterSend(uint64_t options, const void *caller) {
+  static const void *quartz;
+  if (SRClockRate() != 0 || !gClockOn || !(options & MACH_SEND_MSG) || !pthread_main_np()) {
+    return;
+  }
+  Dl_info i;
+  if (!quartz) {
+    const void *f = dlsym(RTLD_DEFAULT, "CACurrentMediaTime");
+    quartz = f && dladdr(f, &i) ? i.dli_fbase : NULL;
+  }
+  if (quartz && dladdr(caller, &i) && i.dli_fbase == quartz) {
+    SRClockSettle();
+  }
+}
 static mach_msg_return_t MachMsg(mach_msg_header_t *m, mach_msg_option_t options, mach_msg_size_t size, mach_msg_size_t limit,
                                  mach_port_name_t port, mach_msg_timeout_t timeout, mach_port_name_t notify) {
   uint64_t ident = IsCall(options) ? Begin("a Mach call", kReplyPatience) : 0;
@@ -107,6 +129,7 @@ static mach_msg_return_t MachMsg(mach_msg_header_t *m, mach_msg_option_t options
   if (ident) {
     End(ident);
   }
+  AfterSend(options, SR_CALLER);
   return r;
 }
 static mach_msg_return_t MachMsg2(void *data, uint64_t options, uint64_t bitsAndSize, uint64_t ports, uint64_t voucherAndID,
@@ -116,6 +139,7 @@ static mach_msg_return_t MachMsg2(void *data, uint64_t options, uint64_t bitsAnd
   if (ident) {
     End(ident);
   }
+  AfterSend(options, SR_CALLER);
   return r;
 }
 
@@ -198,7 +222,7 @@ bool SRIsScriptHelper(const char *name) {
   return false;
 }
 static char gRunner[128];   // the last thread found running, for the log
-static int RunningThreads(uint64_t *cpu) {
+static int RunningThreads(uint64_t *cpu) {   // for the clock's thread or the main one, which don't wait for each other
   thread_act_array_t threads;
   mach_msg_type_number_t n;
   if (task_threads(mach_task_self(), &threads, &n) != KERN_SUCCESS) {
@@ -211,7 +235,7 @@ static int RunningThreads(uint64_t *cpu) {
   for (mach_msg_type_number_t i = 0; i < n; i++) {
     thread_extended_info_data_t info;
     mach_msg_type_number_t count = THREAD_EXTENDED_INFO_COUNT;
-    if (threads[i] != me && thread_info(threads[i], THREAD_EXTENDED_INFO, (thread_info_t)&info, &count) == KERN_SUCCESS) {
+    if (threads[i] != me && threads[i] != gClockThread && thread_info(threads[i], THREAD_EXTENDED_INFO, (thread_info_t)&info, &count) == KERN_SUCCESS) {
       bool helper = SRIsScriptHelper(info.pth_name);
       if (!(helper && idle) && info.pth_run_state != TH_STATE_WAITING && info.pth_run_state != TH_STATE_STOPPED) {
         running++;
@@ -250,6 +274,7 @@ static void PassQueues(void) {
 // if it didn't the last time. By the Mac's clock that can take long when others use it. Whatever happens, the wait ends.
 static const double kMostWork = 15, kLeastWork = 1, kMostPatience = 60;
 bool SRWaitForRest(void) {
+  gClockThread = gClockThread ?: pthread_mach_thread_np(pthread_self());
   static uint64_t rested;   // the CPU time used when it last was
   static bool restless;
   double work = restless ? kLeastWork : kMostWork;
@@ -291,9 +316,18 @@ bool SRWaitForRest(void) {
 }
 
 void SRClockSettle(void) {
-  if (SRClockRate() == 0) {
-    SRWaitForRest();
+  if (SRClockRate() != 0) {
+    return;
   }
+  atomic_store(&gSettling, true);
+  uint64_t give = SRRealNow() + SRTicks(1e9), last = 0;
+  for (int quiet = 0; quiet < 3 && SRRealNow() < give; usleep(60)) {
+    uint64_t cpu = 0;
+    bool still = !Pending() && !RunningThreads(&cpu) && (!quiet || cpu == last);
+    quiet = still ? quiet + 1 : 0;
+    last = cpu;
+  }
+  atomic_store(&gSettling, false);
 }
 
 void SRRestStart(void) {
