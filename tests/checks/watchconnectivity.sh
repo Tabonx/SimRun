@@ -1,4 +1,5 @@
-#!/bin/zsh
+#!/bin/zsh -f
+# check: needs=watchos own-server timeout=600
 # watchconnectivity.sh — WatchConnectivity between SimRun's iPhone and Apple Watch (docs/pairing.md): runs WCPhone with
 # its Watch app WCWatch on the paired watch (--with-watch-app), waits until each side sees the other, checks the
 # session's state, then sends each way a message and message data (and their replies), the application context, user
@@ -6,7 +7,7 @@
 # it when it starts. Exits 1 at the first step that fails. Needs `make test-apps` and a watchOS runtime; uses the
 # simrun next to this checkout's build unless SIMRUN is set.
 #
-#   tests/scripts/watchconnectivity.sh
+#   make check CHECK=watchconnectivity
 #
 # Every payload is new ("<what> <n> #<tag>", the tag new each launch; tests/apps/wcphone/Session.swift): a run checks
 # for exactly what it sent, so nothing from an earlier run or step counts, and WatchConnectivity, which drops an

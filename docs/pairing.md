@@ -9,7 +9,7 @@ and files, both ways.
 
 ```bash
 simrun run --with-watch-app build/apps/WCPhone.app   # and WCWatch, its Watch app, on the paired watch
-tests/scripts/watchconnectivity.sh                   # WCPhone ⇄ WCWatch: each of those, both ways
+make check CHECK=watchconnectivity                   # WCPhone ⇄ WCWatch: each of those, both ways
 ```
 
 ## Two devices

@@ -4,6 +4,7 @@ Start here:
 
 - [architecture.md](architecture.md) — how SimRun runs a Simulator app without the Simulator: the server, the
   launchd_sim stand-in, the injected libraries, data containers, source layout and building
+- [checks.md](checks.md) — `make check`: the regression checks, and how to add one
 - [reference.md](reference.md) — scripts, environment variables, keyboard shortcuts and known gaps
 
 Write-ups of each part:

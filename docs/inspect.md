@@ -185,7 +185,7 @@ If SimRun ever falls behind (its port's queue is full), the app drops that batch
 later: sends never wait on the app's main thread.
 
 `simrun inspect --check` tests all of this: it asks the app for its whole tree again and compares it with the live
-copy. Both regression scripts (`tests/scripts`), run twice under a live copy, plus visits to other Showcase pages
+copy. Both regression scripts (`tests/checks/showcase.js`, `swiftui.js`), run twice under a live copy, plus visits to other Showcase pages
 (about 2,000 updates), end with the copies matching.
 
 ### On the Mac: the copy

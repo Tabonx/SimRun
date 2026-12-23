@@ -110,6 +110,6 @@ select all) go to the app while one of its windows is key.
   ([keychain.md](keychain.md)).
 - Web views run their helper processes unsandboxed; no `SFSafariViewController` / `ASWebAuthenticationSession`
   ([webkit.md](webkit.md)).
-- UIKit apps ignore SIGTERM, so ending an app is SIGTERM followed by SIGKILL after 1.5 s (no
-  `applicationWillTerminate`).
+- Ending an app is SIGTERM, which ends a UIKit app at once (no `applicationWillTerminate`), and SIGKILL after 1.5 s for one
+  that ignores it.
 - Apps must adopt the UIScene lifecycle.
