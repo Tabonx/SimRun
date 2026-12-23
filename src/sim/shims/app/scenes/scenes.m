@@ -31,6 +31,7 @@
 #include <notify.h>
 #import "app.h"
 #include "scenes.h"
+#include "shell.h"
 
 #define LOG(fmt, ...) fprintf(stderr, "[scenes] " fmt "\n", ##__VA_ARGS__)
 
@@ -72,24 +73,7 @@
 - (void)setDeviceOrientation:(long long)o;
 - (void)setUserInterfaceStyle:(long long)s;
 - (void)setCanShowAlerts:(BOOL)b;
-- (void)setStatusBarHeight:(double)h;
-- (void)setDefaultStatusBarHeight:(double)h forOrientation:(long long)o;
-- (void)setSafeAreaInsetsPortrait:(UIEdgeInsets)i;
-- (void)setSafeAreaInsetsPortraitUpsideDown:(UIEdgeInsets)i;
-- (void)setSafeAreaInsetsLandscapeLeft:(UIEdgeInsets)i;
-- (void)setSafeAreaInsetsLandscapeRight:(UIEdgeInsets)i;
 - (void)setPersistenceIdentifier:(NSString *)p;
-@end
-// UISApplicationSupportDisplayEdgeInfo (what SpringBoard tells apps about the display's edges) and its insets
-@interface NSObject (SRDisplayEdgeInfo)
-+ (id)defaultDisplayEdgeInfo;
-- (id)safeAreaInsetsPortrait;
-- (id)homeAffordanceOverlayAllowance;
-- (double)topInset;
-- (double)leftInset;
-- (double)bottomInset;
-- (double)rightInset;
-+ (BOOL)_hasHomeButton;
 @end
 
 static void SRSetIvar(id obj, const char *name, id value);
@@ -246,41 +230,8 @@ static void SRReportLayers(void) {
 @end
 
 // ---------------------------------------------------------------- scene settings
-// The safe area in each orientation, as SpringBoard would give it: UIKit's default display edge info for this device
-// (from MobileGestalt, i.e. the device type's capabilities.plist: status bar under the sensor housing, home indicator).
-// Without it (a home-button iPhone or an iPad, or a device this UIKit has no data for), from the kind of device.
-static UIEdgeInsets gInsetsPortrait, gInsetsUpsideDown, gInsetsLandscape;
-static void SRLoadSafeArea(void) {
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    Class E = NSClassFromString(@"UISApplicationSupportDisplayEdgeInfo");
-    id info = [E respondsToSelector:@selector(defaultDisplayEdgeInfo)] ? [E defaultDisplayEdgeInfo] : nil;
-    id p = [info respondsToSelector:@selector(safeAreaInsetsPortrait)] ? [info safeAreaInsetsPortrait] : nil;
-    id home = [info respondsToSelector:@selector(homeAffordanceOverlayAllowance)] ? [info homeAffordanceOverlayAllowance] : nil;
-    BOOL homeButton = [UIDevice respondsToSelector:@selector(_hasHomeButton)] && [UIDevice _hasHomeButton];
-    BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
-    if ([p respondsToSelector:@selector(topInset)]) {
-      gInsetsPortrait = UIEdgeInsetsMake([p topInset], [p leftInset], [p bottomInset], [p rightInset]);
-      CGFloat bottom = [home isKindOfClass:NSNumber.class] ? [home doubleValue] : 21;
-      gInsetsLandscape = UIEdgeInsetsMake(0, gInsetsPortrait.top, bottom, gInsetsPortrait.top);
-    } else if (pad) {
-      gInsetsPortrait = gInsetsLandscape = UIEdgeInsetsMake(24, 0, homeButton ? 0 : 20, 0);
-    } else if (homeButton) {
-      gInsetsPortrait = UIEdgeInsetsMake(20, 0, 0, 0);   // in landscape an iPhone hides the status bar: none
-    } else {
-      gInsetsPortrait = UIEdgeInsetsMake(62, 0, 34, 0);
-      gInsetsLandscape = UIEdgeInsetsMake(0, 62, 21, 62);
-    }
-    gInsetsUpsideDown = pad ? gInsetsPortrait : UIEdgeInsetsMake(gInsetsPortrait.bottom, 0, gInsetsPortrait.top, 0);
-    if (getenv("SCENES_VERBOSE")) {
-      LOG("safe area: portrait %s, landscape %s (%s)", NSStringFromUIEdgeInsets(gInsetsPortrait).UTF8String,
-          NSStringFromUIEdgeInsets(gInsetsLandscape).UTF8String, p ? "display edge info" : pad ? "iPad" : homeButton ? "home button" : "default");
-    }
-  });
-}
-
 // watchOS: Carousel's own metrics for the display (safe area, system minimum margin, artwork subtype), which it sets on
-// every app scene; nil off watchOS
+// every app scene; NULL off watchOS
 typedef void (*SRConfigureWatchSceneSettings)(id settings);
 static SRConfigureWatchSceneSettings SRWatchSceneMetrics(void) {
   static SRConfigureWatchSceneSettings f;
@@ -311,14 +262,8 @@ static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, 
     [s setDeviceOrientation:orient];
     [s setUserInterfaceStyle:UIUserInterfaceStyleLight];
     [s setCanShowAlerts:YES];
-    SRLoadSafeArea();
-    [s setStatusBarHeight:gInsetsPortrait.top];
-    [s setDefaultStatusBarHeight:gInsetsPortrait.top forOrientation:UIInterfaceOrientationPortrait];
-    [s setSafeAreaInsetsPortrait:gInsetsPortrait];
-    [s setSafeAreaInsetsPortraitUpsideDown:gInsetsUpsideDown];
-    [s setSafeAreaInsetsLandscapeLeft:gInsetsLandscape];
-    [s setSafeAreaInsetsLandscapeRight:gInsetsLandscape];
     [s setPersistenceIdentifier:gSceneID];
+    SRShellApplySettings(s, CGSizeMake(w, h), orient);
   }
 }
 
@@ -592,6 +537,7 @@ static BOOL sr_conformsToType(id self, SEL _cmd, id type) {
 }
 
 void SRScenesStart(void) {
+  SRShellStart();
   {
     Method m = class_getClassMethod(NSClassFromString(@"BSServiceConnectionEndpoint"), NSSelectorFromString(@"endpointForMachName:service:instance:"));
     gOrigEndpointForMachName = method_setImplementation(m, (IMP)sr_endpointForMachName);
