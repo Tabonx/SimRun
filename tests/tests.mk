@@ -89,12 +89,12 @@ $(SHOWCASE_OBJ)/watch/ShowcaseWatch: $(SHOWCASE_WATCH_SRC)
 	$(call WATCH_SWIFT,10.0) -O $^ -o $@
 $(SHOWCASE_OBJ)/phone/icon/Assets.car: $(SHOWCASE_ICON)
 	@rm -rf $(@D) && mkdir -p $(@D)
-	xcrun actool $(SHOWCASE)/AppIcon.icon --compile $(@D) --platform iphonesimulator --minimum-deployment-target 26.0 \
-	  --app-icon AppIcon --output-partial-info-plist $(SHOWCASE_OBJ)/phone/icon.plist >/dev/null
+	xcrun actool $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform iphonesimulator --minimum-deployment-target 26.0 \
+	  --app-icon AppIcon --output-partial-info-plist $(abspath $(SHOWCASE_OBJ))/phone/icon.plist >/dev/null
 $(SHOWCASE_OBJ)/watch/icon/Assets.car: $(SHOWCASE_ICON)
 	@rm -rf $(@D) && mkdir -p $(@D)
-	xcrun actool $(SHOWCASE)/AppIcon.icon --compile $(@D) --platform watchsimulator --minimum-deployment-target 10.0 \
-	  --app-icon AppIcon --output-partial-info-plist $(SHOWCASE_OBJ)/watch/icon.plist >/dev/null
+	xcrun actool $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform watchsimulator --minimum-deployment-target 10.0 \
+	  --app-icon AppIcon --output-partial-info-plist $(abspath $(SHOWCASE_OBJ))/watch/icon.plist >/dev/null
 $(SHOWCASE_WATCH): $(SHOWCASE_OBJ)/watch/ShowcaseWatch $(SHOWCASE_OBJ)/watch/icon/Assets.car $(SHOWCASE)/Watch/Info.plist
 	@rm -rf $@ && mkdir -p $@
 	@cp $(SHOWCASE)/Watch/Info.plist $(SHOWCASE_OBJ)/watch/ShowcaseWatch $@/ && cp $(SHOWCASE_OBJ)/watch/icon/* $@/
