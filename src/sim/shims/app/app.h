@@ -10,6 +10,7 @@ typedef enum {
   SRModuleRender,       // render/: the in-process render server; before scenes, which UIKit asks for the display
   SRModuleScenes,       // scenes/
   SRModuleStatusBar,    // statusbar/: SpringBoard's status bar, above the scene
+  SRModuleKeyboard,     // keyboard/: the on-screen keyboard's window, above the scene
   SRModuleHID,          // hid/
   SRModuleTextInput,    // textinput/: the input method, text into the focused text input
   SRModulePasteboard,   // pboard/
@@ -38,6 +39,7 @@ SR_HIDDEN void SRWatchStart(void);
 SR_HIDDEN void SRRenderStart(void);
 SR_HIDDEN void SRScenesStart(void);
 SR_HIDDEN void SRStatusBarStart(void);
+SR_HIDDEN void SRKeyboardStart(void);
 SR_HIDDEN void SRHIDStart(void);
 SR_HIDDEN void SRTextInputStart(void);
 SR_HIDDEN void SRPasteboardStart(void);

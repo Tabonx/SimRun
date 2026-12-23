@@ -105,6 +105,18 @@ void SRRenderSetOverlay(uint32_t contextID) {
   host_layers();
 }
 
+void SRRenderSetKeyboard(uint32_t contextID) {
+  static CALayerHost *keyboard;
+  if (!keyboard) {
+    keyboard = [CALayerHost layer];
+    keyboard.anchorPoint = CGPointZero;
+    keyboard.bounds = CGRectMake(0, 0, gPixels.width / gScale, gPixels.height / gScale);
+    keyboard.transform = CATransform3DMakeScale(gScale, gScale, 1);
+    [gHostRoot addSublayer:keyboard];
+  }
+  keyboard.contextId = contextID;
+}
+
 void SRRenderSetOrientation(long orientation) {
   if (orientation < 1 || orientation > 4 || orientation == gOrientation) {
     return;

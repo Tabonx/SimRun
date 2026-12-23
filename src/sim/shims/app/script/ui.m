@@ -6,6 +6,7 @@
 #include <dlfcn.h>
 #include "script.h"
 #include "hid/hid.h"
+#include "keyboard/keyboard.h"
 #include "textinput/textinput.h"
 #import "common.h"
 
@@ -23,9 +24,11 @@ UIWindowScene *SRActiveScene(void) {
   return any;
 }
 NSArray<UIWindow *> *SRWindows(void) {   // back to front
-  return [SRActiveScene().windows sortedArrayUsingComparator:^NSComparisonResult(UIWindow *x, UIWindow *y) {
+  NSArray<UIWindow *> *windows = [SRActiveScene().windows sortedArrayUsingComparator:^NSComparisonResult(UIWindow *x, UIWindow *y) {
     return x.windowLevel < y.windowLevel ? NSOrderedAscending : x.windowLevel > y.windowLevel ? NSOrderedDescending : NSOrderedSame;
   }];
+  UIWindow *keyboard = SRKeyboardWindow();
+  return keyboard ? [windows arrayByAddingObject:keyboard] : windows;
 }
 
 static NSString *SRRect(CGRect r) {

@@ -15,6 +15,7 @@
 - (id)initWithContentSizeCategory:(NSString *)category;
 + (void)overrideSystemWithPreference:(id)preference;
 + (void)resetSystemPreferenceOverride;
+- (void)_hardwareKeyboardAvailabilityChanged;
 @end
 
 static NSMutableDictionary<NSString *, NSString *> *gSettings;
@@ -72,6 +73,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     v[@"text-size"] = [TextSizes().allKeys sortedArrayUsingSelector:@selector(compare:)];
     v[@"locale"] = @[ @"a locale (ar_EG)" ];
     v[@"layout-direction"] = @[ @"ltr", @"rtl" ];
+    v[@"keyboard"] = @[ @"hardware", @"software" ];
     v[@"orientation"] = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
     for (NSString *key in Switches()) {
       v[key] = @[ @"on", @"off" ];
@@ -135,6 +137,8 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
       ApplyTextSize(value);
     } else if (Switches()[key]) {
       ApplySwitch(key, value);
+    } else if ([key isEqualToString:@"keyboard"] && gStarted) {
+      [(id)UIDevice.currentDevice _hardwareKeyboardAvailabilityChanged];
     } else if (SRStatusBarValues()[key]) {
       SRStatusBarUpdate();
     }
