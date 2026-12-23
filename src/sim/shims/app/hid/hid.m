@@ -110,7 +110,7 @@ static UIWindowScene *SRHIDScene(void) {
 }
 // The window with the on-screen keyboard and the app's input views, once a text input had focus. It belongs to a scene of
 // UIKit's own, so it isn't among the app scene's windows.
-static UIWindow *SRHIDKeyboardWindow(void) {
+UIWindow *SRHIDKeyboardWindow(void) {
   Class cls = NSClassFromString(@"UIRemoteKeyboardWindow");
   for (UIWindow *w in [UIWindow allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES]) {
     if ([w isKindOfClass:cls]) {

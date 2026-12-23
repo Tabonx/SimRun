@@ -14,6 +14,7 @@
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include "script.h"
+#include "hid/hid.h"
 
 // Traits UIKit doesn't name publicly.
 static const UIAccessibilityTraits kSRTraitTextEntry = 1ull << 18, kSRTraitIsEditing = 1ull << 21;
@@ -389,7 +390,12 @@ void SRInstallAXBindings(JSValue *native) {
     CGRect screen = SRActiveScene().coordinateSpace.bounds;
     NSMutableArray *out = [NSMutableArray array];
     for (UIWindow *w in SRWindows()) {
-      SRCollect(w, @[], screen, out);
+      NSMutableArray *records = [NSMutableArray array];
+      SRCollect(w, @[], screen, records);
+      if (w == SRHIDKeyboardWindow()) {   // it keeps the keys of the keyboard it put away below the screen
+        [records filterUsingPredicate:[NSPredicate predicateWithFormat:@"visible == YES"]];
+      }
+      [out addObjectsFromArray:records];
     }
     return out;
   };
