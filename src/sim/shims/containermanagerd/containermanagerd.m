@@ -11,6 +11,9 @@
 //     deletes it.
 // Every app's data was deleted whenever containermanagerd started, which an app group, an NSFileCoordinator
 // (filecoordinationd) or WatchConnectivity's wcd brings about. Both are skipped.
+//
+// Each runtime's containermanagerd also gets a database of its own (Library/MobileContainerManager/references.sqlite3, what
+// it knows of code signatures): it opens it for itself alone, and with apps on two runtimes the second crashed at every start.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 
@@ -37,4 +40,18 @@ __attribute__((constructor)) static void Init(void) {
     LOG("not deleting %s, which has no container metadata: a SimRun app container", [[path description] UTF8String]);
     return nil;
   });
+
+  Method open = class_getInstanceMethod(objc_getClass("MCMSQLiteDB"), sel_registerName("initWithURL:queue:error:"));
+  const char *build = getenv("SIMULATOR_RUNTIME_BUILD_VERSION");
+  if (!open || !build) {
+    LOG("no database for this runtime alone: containermanagerd doesn't run on two runtimes at once");
+    return;
+  }
+  id (*original)(id, SEL, NSURL *, id, NSError **) = (void *)method_getImplementation(open);
+  NSString *suffix = [@"-" stringByAppendingString:@(build)];
+  method_setImplementation(open, imp_implementationWithBlock(^id(id db, NSURL *url, id queue, NSError **error) {
+    NSString *name = [url.lastPathComponent.stringByDeletingPathExtension stringByAppendingString:suffix];
+    NSURL *own = [[url.URLByDeletingLastPathComponent URLByAppendingPathComponent:name] URLByAppendingPathExtension:url.pathExtension];
+    return original(db, sel_registerName("initWithURL:queue:error:"), own, queue, error);
+  }));
 }

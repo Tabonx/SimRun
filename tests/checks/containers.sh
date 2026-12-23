@@ -30,3 +30,8 @@ intact "containermanagerd restarted (pid $new)"
 simrun stop
 simrun run $TESTS/containertest read $text || fail "read after SimRun was restarted"
 intact "SimRun restarted"
+
+# each runtime runs its own containermanagerd over the same data, at once
+for build in $(simrun runtimes | sed -nE 's/.* iOS [0-9.]+ \(([^)]+)\).*/\1/p'); do
+  simrun run -r $build $TESTS/containertest read $text || fail "read on $build, with containermanagerd of other runtimes running"
+done

@@ -78,6 +78,8 @@ _handleUnrecoverableCorruptContainerPath:]`). Every app's data was gone whenever
 group, an `NSFileCoordinator` (filecoordinationd) or WatchConnectivity's wcd starts it. So `containermanagerd.dylib`
 (src/sim/shims/containermanagerd), which SimRun inserts (SIMNS_DAEMON_INSERT), skips both; it logs each one to SimRun's log.
 On a runtime where one of the two methods is missing, it ends containermanagerd instead: no app groups rather than no data.
+It also gives each runtime a database of its own (`Library/MobileContainerManager/references-<build>.sqlite3`): containermanagerd
+opens it for itself alone, so with apps on two runtimes the second one crashed at every start.
 The `containers` check ([checks.md](checks.md)) covers all of it.
 nsurlsessiond does background URLSession transfers (`backgroundSessionConfigurationWithIdentifier:`); without it,
 creating a task fails with NSURLErrorDomain -1 ("remote session is unavailable"). It accepts a client only if it

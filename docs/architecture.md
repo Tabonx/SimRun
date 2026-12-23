@@ -152,7 +152,7 @@ another runtime's daemons. Either way the server sets the runtime variables (`DY
 `SIMULATOR_RUNTIME_VERSION`, …) itself. Extra simns stay
 until SimRun quits. An app whose executable needs a newer iOS than its runtime (the arm64 slice's minimum OS, which
 dyld enforces) isn't started: the launcher shows why, `simrun run` prints it. All runtimes share the data directory (app containers, keychain, app groups, preferences); apps on
-two runtimes at once means two cfprefsd and containermanagerd instances over the same files.
+two runtimes at once means two cfprefsd instances over the same files. containermanagerd has a database per runtime ([simns.md](simns.md)).
 
 A watchOS app runs on a watchOS runtime: its own (Launch With…, `simrun run --runtime`), else
 `SIMRUN_WATCH_RUNTIME_ROOT`, else the newest installed. Its platform's `simns` and libraries are SimRun's `lib/watchos/`

@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import json,sys,os,glob
 f=sorted(glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReports/%s-*.ips'%sys.argv[1])),key=os.path.getmtime)[-1]
 print(f)
