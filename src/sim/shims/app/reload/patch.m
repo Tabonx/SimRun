@@ -3,7 +3,7 @@
 #include <mach/mach.h>
 #include <sys/mman.h>
 
-enum { ARENA_SIZE = 64 << 20 };   // a branch reaches 128 MB, so new code can call and replace earlier new code
+enum { ARENA_SIZE = 512 << 20 };   // only what is used takes memory: 50 KB for a file, 14 MB for 119 of Epoch's
 
 static uint8_t *gArena;
 static size_t gArenaSize, gArenaUsed;

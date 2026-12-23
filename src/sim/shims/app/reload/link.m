@@ -143,7 +143,7 @@ static BOOL HasIdentity(const char *name) {
     dataSize = _dataSize = round_page(data + symbols * 2 * sizeof(uintptr_t));
     _text = SRAllocate(textSize + dataSize);
     if (!_text) {
-      return @"no memory near the app's code";
+      return @"no memory left near the app's code; relaunch it";
     }
     _data = _text + textSize;
   }
