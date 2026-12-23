@@ -787,7 +787,10 @@ static BOOL ProcessGone(pid_t pid) {
   // simns (and the daemons it starts) get our stdio and none of our other descriptors
   posix_spawnattr_t at;
   posix_spawnattr_init(&at);
-  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
+  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF);
+  sigset_t signals;   // not the ones we ignore: SIGTERM ends it
+  sigfillset(&signals);
+  posix_spawnattr_setsigdefault(&at, &signals);
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
   for (int i = 0; i < 3; i++) {
