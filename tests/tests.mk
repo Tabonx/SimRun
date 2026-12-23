@@ -135,8 +135,10 @@ containertest_FLAGS := -framework Foundation -Wl,-sectcreate,__TEXT,__entitlemen
 
 crashtest_SRC  := tests/crash/crashtest.m
 crashtest_FLAGS := -framework Foundation
+filetest_SRC   := tests/isolation/filetest.m
+filetest_FLAGS := -framework Foundation
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest
+TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest
 $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 
 # a viewer without a browser (tests/remote): the same WebRTC, from vendor/

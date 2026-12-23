@@ -3,7 +3,8 @@
 //
 // simrund serves SRDP_SERVICE: a sim2host XPC listener registered in simns' global namespace. Messages are xpc
 // dictionaries with an "op":
-//   "choose" {panel, ...}  -> {paths: [path, ...]}     what the user chose; empty if they cancelled
+//   "choose" {panel, ...}  -> {paths: [path, ...],     what the user chose; empty if they cancelled
+//                              tokens: [token, ...]}   sandbox extensions for them, for an app run with --sandbox
 //       panel "open":  files, directories (bool: what can be chosen), multiple (bool), types ([UTI]: files of these
 //                      types or conforming to them; none = any file), extensions ([string]: also files with these
 //                      extensions, for the app's own types the Mac doesn't know), prompt? (button title)

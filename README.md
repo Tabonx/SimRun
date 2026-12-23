@@ -224,7 +224,8 @@ There are many more settings for troubleshooting and debugging. See [Configurati
 - **The keychain isn't secure.** Everything is stored unencrypted, and nothing ever asks for Face ID or a passcode.
 - **Some web features are missing.** Web views work, but `SFSafariViewController` and
   `ASWebAuthenticationSession` (used for "Sign in with…" flows) don't.
-- **Apps aren't sandboxed.** They run with your user account's full access to your files.
+- **Apps aren't sandboxed** unless you ask for it. They run with your user account's full access to your files;
+  `simrun run --sandbox`, or Launch With… ▸ Files, keeps one out of them.
 - **Quitting is abrupt.** Apps are stopped without running their termination code.
 - **Untested:** app extensions (widgets, share extensions and so on), apps that bundle their own frameworks, and
   recording from the microphone.

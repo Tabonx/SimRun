@@ -71,6 +71,7 @@ them in Launch With….
 | `LOCALE_DISABLE=1` | Don't copy the Mac's language & region settings into the device's global preferences (keep what is there, e.g. to test another locale) |
 | `SIMFB_CHECK=1` | Frame diagnostics: stale pixels outside partial presents (app side), and buffers overwritten while on screen (server log) |
 | `SIMRUN_DEBUG_STALL=ms`, `SIMRUN_CHROME_DEMO=secs` | Testing: block SimRun's main thread for *ms* every 100 ms; toggle the window chrome on a timer (no mouse needed) |
+| `SANDBOX=1` | Keep the app out of the Mac's files, as `--sandbox` does ([isolation.md](isolation.md)) |
 | `OS_ACTIVITY_DT_MODE=1` | Mirror os_log/NSLog to stderr |
 
 ## Keyboard shortcuts
@@ -109,7 +110,7 @@ select all) go to the app while one of its windows is key.
   ([docpicker.md](docpicker.md)).
 - Keychain items have no access control: stored in plaintext, never prompt for Face ID or a passcode
   ([keychain.md](keychain.md)).
-- Web views run their helper processes unsandboxed; no `SFSafariViewController` / `ASWebAuthenticationSession`
+- Web views run their helper processes with the app's rights, unsandboxed unless it is (`--sandbox`); no `SFSafariViewController` / `ASWebAuthenticationSession`
   ([webkit.md](webkit.md)).
 - Ending an app is SIGTERM, which ends a UIKit app at once (no `applicationWillTerminate`), and SIGKILL after 1.5 s for one
   that ignores it.

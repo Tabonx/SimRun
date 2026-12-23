@@ -50,6 +50,9 @@ $(OBJ)/sim/%.o: %.c
 $(OBJ)/mac/%.o: %.m
 	@mkdir -p $(@D)
 	$(MAC_CLANG) $(OBJCFLAGS) $(CFLAGS) $(CPPFLAGS) $(DEPFLAGS) -c $< -o $@
+$(OBJ)/mac/%.o: %.c
+	@mkdir -p $(@D)
+	$(MAC_CLANG) $(CFLAGS) $(CPPFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(BIN) $(LIB) $(APPS) $(TBIN):
 	@mkdir -p $@

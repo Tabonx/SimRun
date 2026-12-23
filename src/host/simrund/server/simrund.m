@@ -26,6 +26,7 @@
 #include "device/environment.h"
 #include "device/pairing.h"
 #include "crash/crashreport.h"
+#include "isolation/isolation.h"
 #include "apps/library.h"
 #include "apps/devicebuild.h"
 #include "launcher/launcher.h"
@@ -1235,7 +1236,16 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     ns = [self newNamespaceIn:_simns[r.runtimeRoot.stringByStandardizingPath]];
   }
   int fds[3] = { r.fd0, r.fd1, r.fd2 };
-  BOOL ok = ns && [s spawnArgv:r.argv env:[self appEnvironmentFrom:r.env executable:r.argv.firstObject profile:r.profile] cwd:r.cwd bootstrap:ns fds:fds error:&err];
+  NSString *exe = r.argv.firstObject;
+  NSArray<NSString *> *argv = r.argv, *env = [self appEnvironmentFrom:r.env executable:exe profile:r.profile];
+  if ([SRIsolation wantedBy:env]) {
+    NSMutableArray *confined = [env mutableCopy];
+    argv = [SRIsolation isolate:argv home:[SREnvironment containerPathForIdentifier:[SREnvironment containerIdentifierForExecutable:exe] profile:r.profile]
+                         shared:[SREnvironment deviceDataDirectoryForPlatform:[SRAppInfo platformOfExecutable:exe]]
+                          files:r.pickPresets env:confined];
+    env = confined;
+  }
+  BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.cwd bootstrap:ns fds:fds error:&err];
   if (ns) {
     mach_port_deallocate(mach_task_self(), ns);   // the app holds its own send right; simns frees the namespace after it
   }

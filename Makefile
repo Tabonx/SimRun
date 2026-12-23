@@ -26,7 +26,7 @@ include tests/tests.mk
 .PHONY: all core host sim tools test-apps showcase test-programs tests check install clean
 all: core
 core: $(APP) $(BIN)/simrun
-host: $(BIN)/simrund $(BIN)/simrun
+host: $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox
 sim: $(BIN)/simns $(SIMLIBS) $(WATCHLIBS)
 tools: $(TOOLS)
 test-apps: $(TEST_APPS)

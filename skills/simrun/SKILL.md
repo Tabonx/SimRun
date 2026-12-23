@@ -78,6 +78,7 @@ for i in $(seq 60); do simrun eval MyApp 'true' >/dev/null 2>&1 && break; sleep 
   - `-p <profile>` gives it a separate data container. A new profile name means an empty container, so it's the way
     to start from a clean state. The app's data otherwise persists between launches, as on a phone.
   - `OS_ACTIVITY_DT_MODE=1 simrun run …` also sends `NSLog` and `os_log` output to the log.
+  - `--sandbox` keeps it out of the Mac's files: use it for code you don't trust. It then can't write to `/tmp` either.
 - **Quitting:** `simrun quit MyApp`. The `simrun run` that launched the app then exits with status 143 (SIGTERM).
   That's normal, not a crash.
 - **After rebuilding,** quit and run again. A running app doesn't pick up a new build.

@@ -276,6 +276,7 @@ static NSView *Page(NSView *content) {
   NSMutableArray *rows = [NSMutableArray arrayWithArray:@[
     @[ Label(@"Language & Region"), _locale ],
     @[ NSGridCell.emptyContentView, Note(@"Keep the device's settings to test a language or region other than the Mac's.") ],
+    @[ Label(@"Files"), [self switchBox:@[ @"SANDBOX", @"Keep the app out of the Mac's files", @NO ]] ],
     @[ Label(@"Sound"), [self switchBox:@[ @"AUDIO_MUTE", @"Mute", @NO ]] ],
     @[ Label(@"Microphone"), [self microphoneMenu] ],
     @[ NSGridCell.emptyContentView, _micLoop = [self switchBox:@[ @"AUDIO_INPUT_LOOP", @"Play the audio file over and over", @NO ]] ],
@@ -289,7 +290,7 @@ static NSView *Page(NSView *content) {
   [rows addObject:@[ NSGridCell.emptyContentView, Note(@"Turn a service off to see how the app behaves without what SimRun provides.") ]];
   NSGridView *g = Form(rows, 2);
   [g rowAtIndex:1].topPadding = -4;
-  [g rowAtIndex:2].topPadding = [g rowAtIndex:7].topPadding = 12;
+  [g rowAtIndex:2].topPadding = [g rowAtIndex:3].topPadding = [g rowAtIndex:8].topPadding = 12;
   [g rowAtIndex:rows.count - 1].topPadding = -2;
   return Page(g);
 }

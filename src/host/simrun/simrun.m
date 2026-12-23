@@ -38,6 +38,8 @@ static const char kUsage[] =
   "        --pick <path>          answer its file pickers with this file or folder's files (repeatable): an open\n"
   "                               picker gets the first that fits (all, if it takes several), a save picker\n"
   "                               writes into the folder. No panel comes up\n"
+  "        --sandbox              keep the app out of the Mac's files: it can use its own data and what apps share,\n"
+  "                               the files you name or pick, and nothing else of yours (SANDBOX=1 does the same)\n"
   "        --mute                 silence the app: everything it plays, web views' media and its system sounds\n"
   "                               (AUDIO_MUTE=1 does the same)\n"
   "        --mic <source>         what the app records: mac (the Mac's microphone, the default), system (what\n"
@@ -354,11 +356,11 @@ static int Run(NSArray<NSString *> *args) {
   NSMutableArray *rest = [NSMutableArray array];
   NSString *err = ParseOptions(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-r": @"runtime", @"--runtime": @"runtime",
                                         @"-d": @"device", @"--device": @"device", @"--insert": @"insert",
-                                        @"--headless": @"headless", @"--mute": @"mute", @"--pick": @"pick",
+                                        @"--headless": @"headless", @"--sandbox": @"sandbox", @"--mute": @"mute", @"--pick": @"pick",
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
                                         @"--with-watch-app": @"withWatchApp" },
-                               [NSSet setWithObjects:@"--headless", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", nil], [NSSet setWithObject:@"--pick"],
+                               [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", nil], [NSSet setWithObject:@"--pick"],
                                YES, o, rest);
   if (err) {
     Fail(@"%@", err);
@@ -410,6 +412,9 @@ static int Run(NSArray<NSString *> *args) {
       [env addObject:@(*e)];
     }
   }
+  if ([o[@"sandbox"] isEqual:@YES]) {
+    [env addObject:@"SANDBOX=1"];
+  }
   if (mute) {
     [env addObject:@"AUDIO_MUTE=1"];
   }
@@ -425,7 +430,7 @@ static int Run(NSArray<NSString *> *args) {
   if (camLoop) {
     [env addObject:@"CAMERA_INPUT_LOOP=1"];
   }
-  [o removeObjectsForKeys:@[ @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
+  [o removeObjectsForKeys:@[ @"sandbox", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
 

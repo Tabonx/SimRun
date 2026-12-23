@@ -1,5 +1,6 @@
 // docpickerhost.m — host side of the document picker bridge (see include/docpicker.h, docs/docpicker.md).
 #import "docpickerhost.h"
+#import "isolation/isolation.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <xpc/xpc.h>
 #include <sys/stat.h>
@@ -296,11 +297,16 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
   if (_requests[@(pid)] == r) {
     [_requests removeObjectForKey:@(pid)];
   }
-  xpc_object_t a = xpc_array_create(NULL, 0);
+  xpc_object_t a = xpc_array_create(NULL, 0), tokens = xpc_array_create(NULL, 0);
   for (NSString *p in paths) {
     xpc_array_set_string(a, XPC_ARRAY_APPEND, p.fileSystemRepresentation);
+    NSString *token = [SRIsolation tokenForPath:p];
+    if (token) {
+      xpc_array_set_string(tokens, XPC_ARRAY_APPEND, token.UTF8String);
+    }
   }
   xpc_dictionary_set_value(r.reply, "paths", a);
+  xpc_dictionary_set_value(r.reply, "tokens", tokens);
   xpc_connection_send_message(r.peer, r.reply);
   [r.panel cancel:nil];   // its completion then finds the picker answered
 }
