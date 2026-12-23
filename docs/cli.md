@@ -64,6 +64,9 @@ and `logs -f` go on until they are ended, so they don't.
 | `profiles` | `apps`: `id`, `profiles` |
 | `runtimes` | `runtimes`: `name`, `platform`, `version`, `build`, `root`, `current` |
 | `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
+| `openurl`, `push`, `notifications tap` | an app, if it was launched for it |
+| `notifications` | `permission`, `badge`, `pending` and `delivered`: `id`, `title`, `body`, `next` or `date` |
+| `privacy` | each service: `allowed`, `denied`, `not asked` or `only while in use` |
 | `status` | `running`, `pid`, `runtime`, `appCount` |
 | `remote` | `enabled`, `port`, `link`, `localLink`, `viewers` |
 
@@ -79,7 +82,7 @@ A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and 
 starts it as the command `simrun` with the argument `mcp`; for Claude Code: `claude mcp add simrun -- simrun mcp`.
 
 The tools are `launch`, `relaunch`, `snapshot`, `tap`, `type`, `press_key`, `swipe`, `screenshot`, `eval`, `logs`,
-`pick_files`, `list_apps` and `quit`.
+`pick_files`, `system`, `list_apps` and `quit`. `system` has iOS do something to an app ([system.md](system.md)).
 
 - Actions return the screen after them as text, so an agent needs no second call to see what happened.
 - `app` defaults to the app launched last in the session.

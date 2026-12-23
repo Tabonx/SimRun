@@ -135,6 +135,15 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 | `await app.ax.tree({ all })` | the raw accessibility tree with class names (`all`: with containers) |
 | `app.views()` | the view hierarchy |
 
+**What iOS does:** `system` performs what the commands do ([system.md](system.md)): `openURL(url)`, `background()`,
+`foreground()`, `lock()`, `unlock()`, `memoryWarning()`, `push(payload, { tap, action, text })`, `notifications()`,
+`tapNotification(id, { action, text })`, `deliverNotification(id)`, `privacy(action, service)`,
+`setLocation({ latitude, longitude })` or `({ route: […], speed })` and `state()`.
+
+**Web pages:** `web` drives the page in front, in a `WKWebView`, a `SFSafariViewController` or a web sign-in:
+`snapshot()` (the page as text, with a selector for each control), `click(selector)`, `fill(selector, text)`,
+`waitFor(selector)`, `evaluate(function, …args)`, `url()` and `title()`. A selector is CSS or `text=Sign in`.
+
 **Objective-C:** `objc.send(target, "selector:with:", …args)` sends a message; `target` is an object from an earlier
 call or a class name. Objects (NSString, NSNumber, NSArray, NSDictionary become JS values), classes, selectors (as
 strings), booleans, numbers and CGPoint, CGSize and CGRect convert both ways. `objc.class(name)`, `objc.describe(obj)`,

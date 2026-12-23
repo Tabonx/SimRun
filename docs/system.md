@@ -1,0 +1,110 @@
+# system — what iOS does to an app
+
+SpringBoard opens URLs in an app, moves it to the background, shows its notifications and asks for permissions. In
+SimRun, app.dylib's system module (`src/sim/shims/app/system`) does it, on command:
+
+```bash
+simrun openurl MyApp 'myapp://item/42'          # or a universal link; launches an app that has exited
+simrun background MyApp; simrun foreground MyApp; simrun lock MyApp; simrun unlock MyApp
+simrun memory-warning MyApp
+simrun push MyApp payload.json --tap            # - reads stdin
+simrun notifications MyApp                      # scheduled and delivered; tap, deliver, clear
+simrun privacy MyApp revoke notifications
+simrun location MyApp set 50.0875,14.4213
+```
+
+Each is an operation with a name and a dictionary of arguments. A file registers its own with `SRSystemOn`. The command
+line, `simrun mcp` (its `system` tool) and scripts (`system.openURL(…)`, [scripting.md](scripting.md#the-api)) perform
+the same ones. `SYSTEM_VERBOSE=1` logs them.
+
+## Which daemons run
+
+A daemon of the runtime runs under simns when it works alone. Where it needs half of iOS, SimRun stands in for it.
+
+| | | Why |
+|---|---|---|
+| locationd | the runtime's | needs few answers of others, which `locationd.dylib` gives |
+| usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run |
+| runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes |
+| SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
+| tccd | stand-in (`tcc`) | identifies apps by LaunchServices and asks through SpringBoard |
+
+A stand-in speaks the daemon's XPC protocol: `SRStandInFor(name, accept)` in `services.m` takes the connections the
+app makes to the service, so the frameworks above it are Apple's.
+
+## URLs
+
+`openurl` opens a scheme the app declares in `CFBundleURLTypes`, or an http(s) link to a domain of its
+`com.apple.developer.associated-domains` entitlement. The `apple-app-site-association` file isn't read, so a link that a
+device would leave to Safari opens too. The app gets the URL as SpringBoard sends it, in a scene action. Opened from the
+background, the URL comes first, then the foreground, as on iOS 27.2. `sourceApplication` is nil.
+
+An app that has exited is launched with the arguments, profile and device it last had, and finds the URL in its scene's
+connection options.
+
+## The life of an app
+
+- **Background.** The scene goes to the background. When the app has no background task left, it is suspended:
+  its process and its web views' are stopped with SIGSTOP, and `simrun list` says so. Background tasks end after 30 s
+  (`SYSTEM_BACKGROUND_SECONDS`); an app that doesn't end its task when told is killed, as on a device.
+- **Coming back.** Whatever needs the app (a script, a URL, a push, its window) resumes it first.
+- **Lock.** Background, and `isProtectedDataAvailable` turns false with its notifications. Files stay readable.
+- **Quitting.** SimRun asks the app to terminate, and `applicationWillTerminate` runs. A suspended app is killed without
+  being told, as on a device.
+
+## Notifications
+
+`UNUserNotificationCenter` works with its own framework: permission, categories, settings, scheduled requests with time
+and calendar triggers, badges, `willPresent` and `didReceive`. The stand-in keeps requests in the app's container, and
+delivers one whose time comes while the app is suspended or not running at the next launch.
+
+`simrun push` delivers a payload as APNs would: an alert is a notification, `content-available` calls
+`didReceiveRemoteNotification`. The Simulator's `simctl push` refuses a payload that is only that. The top-level key
+`Simulator Target Bundle` isn't needed.
+
+No banner is drawn. `simrun notifications` lists what has arrived, `tap` opens one as a user would, with `--action` and
+`--text` for its buttons, and `deliver` has a scheduled one arrive now.
+
+## Permissions
+
+An app that asks is allowed at once, as if the user tapped Allow. `simrun privacy MyApp revoke <service>` makes it
+denied, `reset` lets it ask again. Services: `notifications`, `camera`, `microphone`, `location`, `location-always`.
+The camera and the microphone also need SimRun's own permission on the Mac: until macOS has asked for it, they are
+`not asked` even when granted.
+
+They are kept in the app's container, but for the location's, which is locationd's and so the same in all profiles.
+
+## Location
+
+The runtime's own locationd runs, and simulates the location as for `simctl location`, with `CLSimulationManager`.
+
+- `set` is a place, `start` a route that locationd fills in with a fix each second at `--speed`. It does so only for an
+  app that already listens: one that starts later gets the end of the route.
+- It is one location for all apps, and lasts until SimRun quits. Before there is one, an app gets
+  `kCLErrorLocationUnknown`.
+- `locationd.dylib` (`src/sim/shims/locationd`), inserted into it, answers what LaunchServices, runningboardd and
+  SpringBoard would. An app leaves its bundle's path in `Library/SimRun/Apps/<bundle ID>` of the device's data, and
+  posts whether it is in front as the state of the notifyd name `dev.simrun.app.<bundle ID>`.
+- locationd's startup looks up nanoregistryd and ids_simd, and hangs without them (`SIMNS_DAEMONS`).
+
+## Signing in on the web
+
+`ASWebAuthenticationSession` and `SFSafariViewController` show their page in the app: the view service's class
+`SFBrowserServiceViewController` is loaded into the app's process in place of the remote one, and WebKit does the rest
+([webkit.md](webkit.md)). The question whether the app may use a site to sign in is answered with yes. Private sessions
+keep their cookies to themselves. Scripts drive the page with `web` ([scripting.md](scripting.md#the-api)).
+
+## Tests
+
+`python3 -m unittest discover -s tests/system`, after `make core test-apps`. SystemTest (SwiftUI) and SystemUIKit print
+a line for each thing that happens to them. The expected order of events and values are the Simulator's on iOS 27.2,
+measured with the same app.
+
+## Not supported
+
+- Banners, the lock screen, notification service and content extensions, VoIP pushes, location triggers. The device
+  token is made up.
+- `CLLocationManager.startMonitoring(for:)` fails with `kCLErrorRegionMonitoringFailure`, for a reason not found yet.
+- An app with the `location` background mode is suspended in the background like any other.
+- Resetting an app's data leaves its location permission: `simrun privacy MyApp reset location`.
+- Opening an https callback of `ASWebAuthenticationSession` is untested.

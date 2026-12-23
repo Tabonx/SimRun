@@ -193,16 +193,14 @@ identifier, and CarouselUIServices' metrics for the display instead of the safe-
 ([watchos.md](watchos.md#launch-what-carousel-and-launchservices-give-a-watch-app)).
 
 ## 6. Open problems / next steps
-- **Scene destruction / app termination.** `sceneID:destroyWithTransitionContext:completion:` and
-  `willTerminateWithTransitionContext:` are not exercised yet.
 - **Multiple scenes.** `requestSceneWithOptions:` from the app (e.g. `UIApplication requestSceneSessionActivation`)
   reaches SRFakeHost and is answered with nil. To support it, create another identity and call createScene from
   there. Hello has `UIApplicationSupportsMultipleScenes = NO`.
-- **Launch options.** URL / shortcut / user activity at launch: put the right `UIApplicationSceneSpecification`
-  actions in `transitionContext.actions` (not done).
+- **Launch options.** URLs and user activities are given to the first scene ([system.md](system.md#urls)), home screen
+  shortcuts aren't.
 - **Foreground/active details.** Only `foreground` and `deactivationReasons=0` are set. Other values (occlusion,
   underLock, idle/backlight `bls_*`, jetsam) are defaults. `UIApplication.applicationState` is Active (0).
-  With no RunningBoard there is no suspension, so a backgrounded app keeps running.
+  Suspension is the system module's ([system.md](system.md#the-life-of-an-app)).
 - **Orientation.** Rotation works through settings. `deviceOrientation` and the accelerometer (BKSAccelerometer
   needs notifyd + backboard.hid.services) are not wired. `supportedInterfaceOrientations` from the app arrives only
   in client settings (`SRFakeHost`). Nothing acts on it.

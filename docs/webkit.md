@@ -87,7 +87,6 @@ containermanagerd and webprivacyd.
 
 ## Not supported
 
-- Out-of-process web UIs that need SpringBoard/other apps: `SFSafariViewController`, `ASWebAuthenticationSession`.
 - Process sandboxing and memory limits. The helpers run with the app's rights, and capability grants (foreground,
   media playback/capture) are not enforced.
 - Untested, and likely broken because they need daemons SimRun doesn't run: media capture (TCC, camera), Web Push
