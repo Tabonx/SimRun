@@ -86,6 +86,9 @@ static NSString *Problem(NSString *key, NSString *value) {
   if ([value isEqualToString:@"default"] || !allowed.count || [allowed containsObject:value]) {
     return nil;
   }
+  if ([key isEqualToString:@"time"] && SRStatusBarTime(value)) {
+    return nil;
+  }
   int low, high;
   if (allowed.count == 1 && sscanf(allowed[0].UTF8String, "%d-%d", &low, &high) == 2) {
     NSScanner *scanner = [NSScanner scannerWithString:value];

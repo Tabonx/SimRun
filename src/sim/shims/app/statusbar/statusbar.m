@@ -29,12 +29,11 @@ typedef enum { SRBatteryDraining, SRBatteryCharging, SRBatteryCharged } SRBatter
 - (void)setAvoidanceFrame:(CGRect)frame;
 - (void)updateWithData:(id)data;
 - (id)initWithDate:(NSDate *)date;
-- (void)setTimeEntry:(id)entry;
-- (void)setShortTimeEntry:(id)entry;
+- (void)setDateEntry:(id)entry;
++ (id)entryWithStringValue:(NSString *)value;
 - (void)setWifiEntry:(id)entry;
 - (void)setCellularEntry:(id)entry;
 - (void)setMainBatteryEntry:(id)entry;
-+ (id)entryWithStringValue:(NSString *)value;
 + (id)entryWithType:(long long)type status:(long long)status lowDataMode:(BOOL)low rawValue:(long long)raw
        displayValue:(long long)bars displayRawValue:(BOOL)displayRaw;
 + (id)entryWithType:(long long)type stringValue:(NSString *)name crossfadeStringValue:(NSString *)crossfade
@@ -60,7 +59,7 @@ static dispatch_source_t gClock;
 NSDictionary<NSString *, NSArray<NSString *> *> *SRStatusBarValues(void) {
   return @{
     @"status-bar": @[ @"on", @"off" ],
-    @"time": @[],
+    @"time": @[ @"H:MM" ],
     @"data-network": @[ @"hide", @"wifi", @"3g", @"4g", @"lte", @"lte-a", @"lte+", @"5g", @"5g+", @"5g-uwb", @"5g-uc" ],
     @"wifi-mode": @[ @"searching", @"failed", @"active" ],
     @"wifi-bars": @[ @"0-3" ],
@@ -70,6 +69,19 @@ NSDictionary<NSString *, NSArray<NSString *> *> *SRStatusBarValues(void) {
     @"battery-state": @[ @"charging", @"charged", @"discharging" ],
     @"battery-level": @[ @"0-100" ],
   };
+}
+
+NSDate *SRStatusBarTime(NSString *time) {
+  int hour, minute, end = 0;
+  if (sscanf(time.UTF8String ?: "", "%2d:%2d%n", &hour, &minute, &end) != 2 || (NSUInteger)end != time.length || hour > 23 || minute > 59) {
+    return nil;
+  }
+  return [NSCalendar.currentCalendar dateBySettingHour:hour minute:minute second:0 ofDate:NSDate.date options:0];
+}
+static id DateEntry(NSDate *date) {
+  NSDateFormatter *format = [NSDateFormatter new];
+  [format setLocalizedDateFormatFromTemplate:@"EEEMMMd"];
+  return [NSClassFromString(@"STStatusBarDataStringEntry") entryWithStringValue:[format stringFromDate:date]];
 }
 
 // ---------- what the bar shows
@@ -82,29 +94,33 @@ static SRNetworkStatus Status(NSString *key, SRNetworkStatus fallback) {
   return SRSetting(key) ? [statuses[SRSetting(key)] intValue] : fallback;
 }
 
-// A device without cellular service on Wi-Fi with a full battery: what a booted Simulator shows.
+// A device without cellular service on Wi-Fi with a full battery: what a booted Simulator shows. An iPad has the date,
+// and the battery's level in numbers.
 static id Data(void) {
-  id data = [[NSClassFromString(@"STMutableStatusBarData") alloc] initWithDate:NSDate.date];
-  if (SRSetting(@"time")) {
-    id time = [NSClassFromString(@"STStatusBarDataStringEntry") entryWithStringValue:SRSetting(@"time")];
-    [data setTimeEntry:time];
-    [data setShortTimeEntry:time];
-  }
+  NSDate *date = SRStatusBarTime(SRSetting(@"time")) ?: NSDate.date;
+  BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+  id data = [[NSClassFromString(@"STMutableStatusBarData") alloc] initWithDate:date];
+  [data setDateEntry:DateEntry(date)];
   NSString *network = SRSetting(@"data-network") ?: @"wifi";
   if ([network isEqualToString:@"wifi"]) {
     [data setWifiEntry:[NSClassFromString(@"STStatusBarDataWifiEntry") entryWithType:0 status:Status(@"wifi-mode", SRNetworkConnected)
         lowDataMode:NO rawValue:0 displayValue:Number(@"wifi-bars", 3) displayRawValue:NO]];
   }
   NSDictionary *types = @{ @"3g": @4, @"4g": @5, @"lte": @6, @"lte-a": @8, @"lte+": @9, @"5g": @10, @"5g+": @11, @"5g-uwb": @12, @"5g-uc": @13 };
-  if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone || SRSetting(@"cellular-mode")) {
+  if (!pad || SRSetting(@"cellular-mode")) {
     [data setCellularEntry:[NSClassFromString(@"STStatusBarDataCellularEntry") entryWithType:[types[network] longLongValue]
         stringValue:SRSetting(@"operator-name") crossfadeStringValue:nil badgeStringValue:nil wifiCalling:NO callForwarding:NO
         showsSOSWhenDisabled:NO sosAvailable:NO isBootstrapCellular:NO status:Status(@"cellular-mode", SRNetworkDisconnected)
         lowDataMode:NO rawValue:0 displayValue:Number(@"cellular-bars", 4) displayRawValue:NO]];
   }
   NSDictionary *states = @{ @"discharging": @(SRBatteryDraining), @"charging": @(SRBatteryCharging), @"charged": @(SRBatteryCharged) };
+  // As simctl does it: a level alone is a charged battery's, and an overridden battery has no numbers.
+  BOOL overridden = SRSetting(@"battery-state") || SRSetting(@"battery-level");
+  NSString *state = SRSetting(@"battery-state") ?: overridden ? @"charged" : @"discharging";
+  NSString *percent = [NSNumberFormatter localizedStringFromNumber:@1 numberStyle:NSNumberFormatterPercentStyle];
+  BOOL numbers = pad && !overridden;
   [data setMainBatteryEntry:[NSClassFromString(@"STStatusBarDataBatteryEntry") entryWithCapacity:Number(@"battery-level", 100)
-      state:[states[SRSetting(@"battery-state") ?: @"discharging"] longLongValue] saverMode:NO prominentlyShowsDetailString:NO detailString:nil]];
+      state:[states[state] longLongValue] saverMode:NO prominentlyShowsDetailString:numbers detailString:numbers ? percent : nil]];
   return data;
 }
 
