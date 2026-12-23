@@ -20,8 +20,8 @@ simrun test Package.xctest                                                  # a 
   a new process goes on with the tests after it.
 - When several Swift Testing tests ran at once as the process crashed, they run again one by one to find which did it.
 - `--timeout` ends a test that takes longer (120 s by default).
-- `-j 4` divides a target's suites among four processes, each with a profile of its own. `-p a -p b` names the
-  profiles.
+- `-j 4` divides a target's tests among four processes, each with a profile of its own. `-p a -p b` names the
+  profiles. A suite stays in one process unless it is larger than a process's share.
 - The profile is `test` unless `-p` says otherwise, so tests don't touch the app's usual data.
 - The exit status is 0 when all tests passed, 1 when one failed or none ran, and 2 for wrong arguments.
 - `--json` prints one object per finished test, and a `summary` last. `--junit` writes a JUnit report.

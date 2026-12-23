@@ -59,12 +59,14 @@ static BOOL Names(NSArray<NSString *> *names, NSString *test) {
 }
 
 // Of all tests, the ones this process runs: its share of the suites, the largest given out first, each to the process
-// with the fewest tests so far. Every process of the target comes to the same division.
+// with the fewest tests so far. A suite with more tests than a process's share is divided. Every process of the target
+// comes to the same division.
 static NSArray *Selected(NSArray *all) {
   NSDictionary *plan = SRTestPlan();
   NSArray *only = plan[@"only"], *skip = plan[@"skip"];
   NSUInteger shard = [plan[@"shard"] unsignedIntegerValue], shards = [plan[@"shards"] unsignedIntegerValue] ?: 1;
   NSMutableDictionary<NSString *, NSMutableArray *> *suites = [NSMutableDictionary dictionary];
+  NSUInteger count = 0;
   for (id test in all) {
     if ([test isContainer] || (only && !Names(only, Identifier(test)))) {
       continue;
@@ -72,22 +74,31 @@ static NSArray *Selected(NSArray *all) {
     NSString *suite = ((NSArray *)[test components]).firstObject;
     suites[suite] = suites[suite] ?: [NSMutableArray array];
     [suites[suite] addObject:test];
+    count++;
   }
-  NSArray *names = [suites.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-    return suites[a].count == suites[b].count ? [a compare:b] : suites[a].count > suites[b].count ? NSOrderedAscending : NSOrderedDescending;
+  NSUInteger most = (count + shards - 1) / shards;
+  NSMutableArray<NSArray *> *parts = [NSMutableArray array];
+  for (NSString *name in [suites.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+    NSArray *tests = suites[name];
+    for (NSUInteger at = 0; at < tests.count; at += most) {
+      [parts addObject:[tests subarrayWithRange:NSMakeRange(at, MIN(most, tests.count - at))]];
+    }
+  }
+  [parts sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
+    return [@(b.count) compare:@(a.count)];
   }];
   NSMutableArray<NSMutableArray *> *shares = [NSMutableArray array];
   for (NSUInteger i = 0; i < shards; i++) {
     [shares addObject:[NSMutableArray array]];
   }
-  for (NSString *name in names) {
+  for (NSArray *part in parts) {
     NSMutableArray *least = shares[0];
     for (NSMutableArray *share in shares) {
       if (share.count < least.count) {
         least = share;
       }
     }
-    [least addObjectsFromArray:suites[name]];
+    [least addObjectsFromArray:part];
   }
   NSMutableArray *mine = [NSMutableArray array];
   for (id test in shares[shard]) {
