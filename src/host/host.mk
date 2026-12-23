@@ -65,8 +65,8 @@ $(ICON_DOC)/icon.json: $(ICON_SRC)/icon.json $(ICON_ASSETS) mk/downgrade-icon.py
 endif
 $(ICON)/Assets.car: $(ICON_INPUTS)
 	@mkdir -p $(ICON)
-	xcrun actool $(ICON_DOC) --compile $(ICON) --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
-	  --output-partial-info-plist $(ICON)/partial.plist >/dev/null
+	xcrun actool $(abspath $(ICON_DOC)) --compile $(abspath $(ICON)) --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
+	  --output-partial-info-plist $(abspath $(ICON))/partial.plist >/dev/null
 
 # SimRun.app: the server/launcher executable, the simrun helper, simns, the sim-side libraries, the agent skill, the
 # remote-control page and WebRTC.framework (mk/bundle.sh assembles and signs it). Made again only when one of those
