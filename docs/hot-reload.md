@@ -65,7 +65,7 @@ and each static. `src/sim/shims/app/reload/` links the object file itself:
 - `symbols.m` reads the symbol tables of the app's images, private symbols included.
 - `link.m` places the sections in an arena within 2 GB of the app. Whatever has an identity (type metadata, statics,
   Objective-C classes, protocol and type descriptors) is bound to the one the app has. Caches that depend on the code
-  are not (`MD`, `MK`, `ML`, `WL`): an old witness table in one of them made Epoch crash.
+  are not (`MD`, `MK`, `ML`, `WL`): an old witness table in one of them made an app crash.
 - `compat.m` compares types and signatures of the old and the new object first. It refuses before anything is touched.
 - `patch.m` writes a jump at the start of each old function. The page is copied, changed and mapped over the original
   with `vm_remap`, which SIP allows in the process itself. A function shorter than the jump gets a branch to one in the
@@ -85,7 +85,7 @@ SwiftUI fixes the type of a view's body when it first shows the view. With `--re
 the conformances of the app's own views, modifiers and styles at launch, so that their body is an `AnyView`. A body of
 any type then fits.
 
-This costs launch time, 80–210 ms in small apps and 110–490 ms in Epoch. `AnyView` also hides the structure from
+This costs launch time, 80–210 ms in small apps and 110–490 ms in one of 1,400 files. `AnyView` also hides the structure from
 SwiftUI, so don't measure drawing performance with it. Without the flag everything else works, and a changed body type
 is refused with a hint.
 
@@ -101,9 +101,9 @@ without the way back to the screen:
 | App | `simrun reload` | incremental `xcodebuild` and relaunch | Load average |
 |---|---|---|---|
 | Solo, 6 files (7 rounds) | 0.43 s, the compiler 0.31 s | 4.3 s, the build 2.2 s | 4.6 |
-| Epoch, 271 files in the module and 1,400 in all (5 rounds) | 1.4 s, the compiler 1.0 s | 23 s, the build 19 s | 4.5 |
+| A large app, 271 files in the module and 1,400 in all (5 rounds) | 1.4 s, the compiler 1.0 s | 23 s, the build 19 s | 4.5 |
 
-Of 80 commits from Epoch's history (up to 8 Swift files each), undone and done again in the running app, 70 were reloaded
+Of 80 commits from the large app's history (up to 8 Swift files each), undone and done again in the running app, 70 were reloaded
 and 10 refused, and the app never crashed. One took 2.7 s in the median, on a busier Mac: a view with other stored
 properties takes the files that use it along.
 
