@@ -45,6 +45,9 @@ __attribute__((constructor)) static void Init(void) {
     ^id(id class, NSString *identifier, BOOL placeholder, NSError **error) {
       return Record(identifier);
     });
+  Swizzle(NSXPCConnection.class, "sk_getTaskAllowed", ^BOOL(id connection) {   // iOS 26 tests no app that isn't signed so
+    return YES;
+  });
   // inits: they take the caller's reference to self, and give one to what they return
   const void *(^replace)(const void *, id) = ^const void *(const void *unused, id record) {
     CFBridgingRelease(unused);

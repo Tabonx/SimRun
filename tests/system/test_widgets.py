@@ -24,7 +24,7 @@ def pixel(path, x, y):
 
 class Widgets(AppTest):
     def setUp(self):
-        self.launch("-d", "iPhone 18 Pro")
+        self.launch("-d", "iPhone 17 Pro")
         self.images = tempfile.TemporaryDirectory()
         self.addCleanup(self.images.cleanup)
 

@@ -93,6 +93,10 @@ static void SRSimulateLocation(NSDictionary *args, SRSystemReply reply) {
     }
     [manager startLocationSimulation];
   }
+  if (![manager respondsToSelector:@selector(isSimulationRunningWithReply:)]) {   // iOS 26
+    reply(nil, nil);
+    return;
+  }
   [manager isSimulationRunningWithReply:^(BOOL running) {
     reply(nil, running == (locations.count > 0) ? nil : @"locationd doesn't take the location");
   }];

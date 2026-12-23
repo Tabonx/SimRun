@@ -29,6 +29,7 @@ static int gVerbose;
   } while (0)
 
 extern xpc_connection_t sr_xpc_connection_create(const char *, dispatch_queue_t) __asm("_xpc_connection_create");
+extern char *container_system_path_for_identifier(const char *identifier, uint64_t *error);
 extern void sr_xpc_main(void (*)(xpc_connection_t)) __asm("_xpc_main");
 
 // The service's XPCService.EnvironmentVariables (MTLCompilerService: MallocNanoZone=1), as launchd_sim sets them.
@@ -156,9 +157,21 @@ static void my_xpc_main(void (*handler)(xpc_connection_t)) {
   dispatch_main();
 }
 
+// A service's system container is containermanagerd_system's to give, which doesn't run: a folder does. Without one, iOS
+// 26.5's ASOctaneSupportXPCService quits.
+static char *my_container_system_path(const char *identifier, uint64_t *error) {
+  if (SRProcessRole() != SRRoleXPCService) {
+    return container_system_path_for_identifier(identifier, error);
+  }
+  NSString *path = [@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SimRun/Services" stringByAppendingPathComponent:@(getprogname())]];
+  [NSFileManager.defaultManager createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:NULL];
+  return strdup(path.fileSystemRepresentation);
+}
+
 __attribute__((used, section("__DATA,__interpose"))) static struct {
   const void *n, *o;
 } interposers[] = {
+  { (const void *)my_container_system_path, (const void *)container_system_path_for_identifier },
   { (const void *)my_xpc_connection_create, (const void *)sr_xpc_connection_create },
   { (const void *)my_xpc_main, (const void *)sr_xpc_main },
 };
