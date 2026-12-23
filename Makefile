@@ -11,6 +11,8 @@
 #   make showcase       just the Showcase app and its Watch app (build/apps/Showcase.app)
 #   make test-programs  test programs (build/tests)
 #   make tests          test apps and test programs
+#   make check          build all of that and run the checks (tests/checks, docs/checks.md); RUNTIME=26.5, JOBS=2 and
+#                       CHECK="name ..." choose the runtime, how many at a time and which
 #   make install        install build/SimRun.app into /Applications
 #   make clean
 #   make REMOTE=0 …     without remote control: nothing downloads or carries WebRTC
@@ -22,16 +24,18 @@ include tools/tools.mk
 include tests/tests.mk
 
 .DEFAULT_GOAL := all
-.PHONY: all core host sim tools test-apps showcase test-programs tests install clean
+.PHONY: all core host sim tools test-apps showcase test-programs tests check install clean
 all: core
 core: $(APP) $(BIN)/simrun
-host: $(BIN)/simrund $(BIN)/simrun
+host: $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox
 sim: $(BIN)/simns $(SIMLIBS) $(WATCHLIBS)
 tools: $(TOOLS)
 test-apps: $(TEST_APPS)
 showcase: $(APPS)/Showcase.app
 test-programs: $(TEST_PROGS)
 tests: test-apps test-programs
+check: core tests $(CHECK_PROGS)
+	@tests/check.py $(if $(RUNTIME),--runtime "$(RUNTIME)") $(if $(JOBS),--jobs $(JOBS)) $(CHECK)
 
 # the headers each object read (mk/common.mk)
 -include $(OBJS:.o=.d)

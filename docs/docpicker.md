@@ -53,7 +53,8 @@ app process                                                         simrund (mac
   to the picker's own `-documentBrowser:didPickDocumentURLs:`, so UIKit tells the delegate and dismisses the picker as
   on a device. A cancelled panel (or a choice none of whose files could be copied) is
   `-documentManagerWasCancelled:`.
-- The URLs are plain Mac paths. Apps run unsandboxed, so they can read and write them, and
+- The URLs are plain Mac paths. An app can read and write them, one run with `--sandbox` through the sandbox extensions
+  that simrund sends along ([isolation.md](isolation.md)), and
   `startAccessingSecurityScopedResource` returns YES for any file URL in a sim process.
 - **SRDocumentPickerHost** (simrund) shows one panel per app at a time, as a sheet on the window of the app whose pid
   made the request (a free-standing panel if the window isn't shown yet), and brings SimRun forward. If the app

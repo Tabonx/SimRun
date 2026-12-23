@@ -30,6 +30,8 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 // Spawns `argv[0]` with `env`, bootstrap port `bootstrap` (a simns namespace), stdio `fds` (-1 = inherit), working dir `cwd`.
 - (BOOL)spawnArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env cwd:(NSString *)cwd
         bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds error:(NSString **)error;
+@property (readonly) BOOL terminated;     // -terminate was called: the app's end is no crash
+@property (readonly) NSString *output;   // what -captureOutputFrom: collected (its tail); nil if it doesn't
 - (void)terminate;   // end the app (window closed / client went away / Quit App)
 - (void)bringToFront;   // shows the window (once ready), and SimRun with it
 // Collect the app's stdout/stderr from `fd` (read end of a pipe; the session owns it) into the log window and

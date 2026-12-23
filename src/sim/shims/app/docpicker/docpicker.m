@@ -8,7 +8,7 @@
 // imports into the app's tmp/<bundle id>-Inbox, copies or moves exports) and hands the URLs to the picker's own
 // completion (-documentBrowser:didPickDocumentURLs:, -documentManagerWasCancelled:), which tells the delegate and
 // dismisses the picker as on a device.
-// The URLs are plain Mac paths: apps run unsandboxed, and -startAccessingSecurityScopedResource returns YES for them.
+// The URLs are plain Mac paths: an app reaches them, with --sandbox through the tokens that come with them, and -startAccessingSecurityScopedResource returns YES for them.
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
@@ -78,6 +78,8 @@ static NSArray<NSString *> *declared_extensions(NSArray<NSString *> *types) {
 }
 
 // `name` in `dir`, numbered ("name 2.ext", …) if something is there already.
+extern int64_t sandbox_extension_consume(const char *token);
+
 static NSURL *unique_url(NSURL *dir, NSString *name) {
   NSURL *u = [dir URLByAppendingPathComponent:name];
   for (int n = 2; [NSFileManager.defaultManager fileExistsAtPath:u.path]; n++) {
@@ -235,6 +237,10 @@ static void choose(UIDocumentPickerViewController *p) {
     } else {
       fprintf(stderr, "[docpicker] no Mac panel: %s\n", xpc_get_type(r) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(r, "error") ?: "?"
                                                          : xpc_dictionary_get_string(r, XPC_ERROR_KEY_DESCRIPTION) ?: "?");
+    }
+    xpc_object_t tokens = xpc_get_type(r) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_value(r, "tokens") : NULL;
+    for (size_t i = 0; tokens && i < xpc_array_get_count(tokens); i++) {
+      sandbox_extension_consume(xpc_array_get_string(tokens, i));
     }
     finish(p, paths);
   });

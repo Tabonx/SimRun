@@ -1,8 +1,9 @@
-// sui.js — drives the SwiftUI test app (a List with a stepper, a text field, a toggle and navigation links) through
+// check: app=SUI timeout=180
+// swiftui.js — drives the SwiftUI test app (a List with a stepper, a text field, a toggle and navigation links) through
 // `simrun eval`; exits 1 at the first step that fails. Start from a fresh launch:
 //
 //   simrun run build/apps/SUI.app &
-//   simrun eval SUI -f tests/scripts/sui.js
+//   simrun eval SUI -f tests/checks/swiftui.js   (or: make check CHECK=swiftui)
 
 const step = async (name, f) => {
   const t = Date.now();
@@ -35,8 +36,8 @@ await step('toggle (taps its switch, not the middle of its row)', async () => {
 });
 
 await step('text field', async () => {
-  await app.getByRole('textbox').fill('typed by sui.js');
-  await expect(app.getByRole('textbox')).toHaveValue('typed by sui.js');
+  await app.getByRole('textbox').fill('typed by swiftui.js');
+  await expect(app.getByRole('textbox')).toHaveValue('typed by swiftui.js');
   await expect(app.getByRole('textbox')).toBeFocused();
 });
 

@@ -1,73 +1,66 @@
-// crash.m — why an app crashed, from the report macOS writes to ~/Library/Logs/DiagnosticReports.
+// crash.m — `simrun crash`: what SimRun kept about apps that crashed (docs/crashes.md). It reads the files SimRun writes,
+// so it works when SimRun has quit.
 #import "client.h"
 
-// The report on the crash of process `pid`, the newest first: a header line of JSON, then the report as JSON.
-static NSDictionary *Report(NSString *process, NSNumber *pid, NSString **path) {
-  NSString *dir = [@(simrund_home()) stringByAppendingPathComponent:@"Library/Logs/DiagnosticReports"];
-  NSString *prefix = [process stringByAppendingString:@"-"];
-  NSArray *names = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil] sortedArrayUsingSelector:@selector(compare:)];
-  int looked = 0;
-  for (NSString *name in names.reverseObjectEnumerator) {
-    if (![name hasPrefix:prefix] || ![name.pathExtension isEqualToString:@"ips"]) {
-      continue;
-    }
-    if (++looked > 20) {
-      return nil;
-    }
-    *path = [dir stringByAppendingPathComponent:name];
-    NSString *text = [NSString stringWithContentsOfFile:*path encoding:NSUTF8StringEncoding error:nil];
-    NSRange header = [text rangeOfString:@"\n"];
-    if (header.location == NSNotFound) {
-      continue;
-    }
-    NSData *body = [[text substringFromIndex:NSMaxRange(header)] dataUsingEncoding:NSUTF8StringEncoding];
-    NSDictionary *report = [NSJSONSerialization JSONObjectWithData:body options:0 error:nil];
-    if ([report isKindOfClass:NSDictionary.class] && [report[@"pid"] isEqual:pid]) {
-      return report;
-    }
-  }
-  return nil;
+static NSDictionary *Kept(NSString *name) {
+  char dir[1024];
+  simrund_crash_dir(dir, sizeof dir);
+  NSString *path = [@(dir) stringByAppendingPathComponent:name];
+  NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+  return text.length && name.length > 17 ? @{ @"time": [name substringToIndex:17], @"summary": [text componentsSeparatedByString:@"\n"].firstObject, @"text": text, @"path": path } : nil;
 }
 
-NSDictionary *WithCrash(NSDictionary *exit, double wait) {
-  if (![exit[@"reason"] hasPrefix:@"crashed"]) {
-    return exit;
+static BOOL IsOf(NSString *app, NSDictionary *crash) {
+  NSString *summary = crash[@"summary"];
+  return [summary rangeOfString:[NSString stringWithFormat:@"[%@]", app] options:NSCaseInsensitiveSearch].length ||
+      [summary rangeOfString:[NSString stringWithFormat:@"(pid %@)", app]].length ||
+      [summary rangeOfString:app options:NSCaseInsensitiveSearch | NSAnchoredSearch].length;
+}
+
+int Crash(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, @{ @"--list": @"list" }, @[ @"--list" ], 0, 1, o, rest)) {
+    return kUsage;
   }
-  NSString *path = nil;
-  NSDictionary *report = Report(exit[@"process"], exit[@"pid"], &path);
-  for (; !report && wait > 0; wait -= 0.25) {
-    usleep(250000);
-    report = Report(exit[@"process"], exit[@"pid"], &path);
-  }
-  if (!report) {
-    return exit;
-  }
-  NSMutableArray *trace = [NSMutableArray array];
-  NSArray *images = report[@"usedImages"];
-  for (NSDictionary *thread in report[@"threads"]) {
-    if (![thread[@"triggered"] boolValue]) {
-      continue;
-    }
-    for (NSDictionary *frame in thread[@"frames"]) {
-      NSUInteger image = [frame[@"imageIndex"] unsignedIntegerValue];
-      NSString *where = image < images.count ? images[image][@"name"] ?: @"?" : @"?";
-      NSString *line = [NSString stringWithFormat:@"%@  %@", where, frame[@"symbol"] ?: [NSString stringWithFormat:@"+%@", frame[@"imageOffset"]]];
-      if (frame[@"sourceFile"]) {
-        line = [line stringByAppendingFormat:@"  (%@:%@)", frame[@"sourceFile"], frame[@"sourceLine"]];
-      }
-      [trace addObject:line];
-      if (trace.count == 20) {
-        break;
-      }
+  char dir[1024];
+  simrund_crash_dir(dir, sizeof dir);
+  NSString *app = rest.firstObject;
+  NSMutableArray<NSDictionary *> *found = [NSMutableArray array];
+  NSArray *names = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:@(dir) error:nil] sortedArrayUsingSelector:@selector(compare:)];
+  for (NSString *name in names.reverseObjectEnumerator) {
+    NSDictionary *crash = Kept(name);
+    if (crash && (!app || IsOf(app, crash))) {
+      [found addObject:crash];
     }
   }
-  NSMutableDictionary *all = [exit mutableCopy];
-  all[@"report"] = path;
-  all[@"backtrace"] = trace;
-  return all;
+  if (o[@"list"]) {
+    if (gJSON) {
+      PrintJSON(@{ @"crashes": found });
+      return kOK;
+    }
+    for (NSDictionary *crash in found) {
+      Print([NSString stringWithFormat:@"%@  %@", crash[@"time"], crash[@"summary"]]);
+    }
+    return kOK;
+  }
+  if (!found.count) {
+    return FailWith(Error(@"no_crash", @"no crash%@%@", app ? @" of " : @"", app ?: @""), nil);
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"crash": found[0] });
+  } else {
+    Print([NSString stringWithFormat:@"%@\n%@", found[0][@"time"], found[0][@"text"]]);
+  }
+  return kOK;
 }
 
 NSString *CrashText(NSDictionary *exit) {
-  NSArray *trace = exit[@"backtrace"];
-  return !trace.count ? @"" : [NSString stringWithFormat:@"\nIt crashed in (%@):\n    %@", exit[@"report"], [trace componentsJoinedByString:@"\n    "]];
+  return exit[@"explanation"] ? [@"\n" stringByAppendingString:exit[@"explanation"]] : @"";
+}
+
+NSDictionary *ExitJSON(NSDictionary *exit) {
+  NSMutableDictionary *e = [exit mutableCopy];
+  [e removeObjectForKey:@"explanation"];
+  return e;
 }

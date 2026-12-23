@@ -94,7 +94,7 @@ class Ending(unittest.TestCase):
         mcp = MCP()
         worked, text, _ = mcp.call("launch", app=FAIL_TEST, arguments=["abort"])
         self.assertFalse(worked)
-        for part in ("crashed (SIGABRT)", "FailTest  main", "FailTest: abort"):
+        for part in ("crashed (SIGABRT)", " main + ", "FailTest: abort"):
             self.assertIn(part, text)
         self.assertEqual(mcp.close(), 0)
 

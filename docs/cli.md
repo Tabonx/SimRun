@@ -22,8 +22,8 @@ belongs to SimRun.
 - An element is a text, or a locator as in a script (`getByRole("button", { name: "Save" })`).
 - `--timeout` (60 s) covers all of it. An app that has drawn nothing by then is quit. One that runs but doesn't show
   the element stays, to be looked at.
-- If the app exits first, the error has the reason, the end of its log and, after a crash, where it crashed. That
-  comes from the report macOS writes to `~/Library/Logs/DiagnosticReports` up to a few seconds later.
+- If the app exits first, the error has the reason, the end of its log and, after a crash, where it crashed
+  ([crashes.md](crashes.md)).
 - If the client goes away before the app is usable, the app is quit.
 - The same app doesn't run twice in one profile. `relaunch` takes the place of a running copy, or starts one that has
   exited, with its arguments, environment and options.
@@ -36,7 +36,7 @@ The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's 
 | Status | `error.code` | |
 |---|---|---|
 | 0 | | done |
-| 1 | `script_failed`, `no_log`, `failed` | a script threw, or something else went wrong |
+| 1 | `script_failed`, `no_log`, `no_crash`, `failed` | a script threw, or something else went wrong |
 | 2 | `usage` | wrong arguments |
 | 3 | `not_running` | SimRun isn't running |
 | 4 | `no_such_app`, `ambiguous_app` | no running app matches, or several do |
@@ -56,6 +56,7 @@ and `logs -f` go on until they are ended, so they don't.
 | `run --detach`, `relaunch` | an app, with `launchMs` |
 | `list` | `apps`: apps |
 | `eval` | `value`, `console`: lines, `warnings`, `snapshot` with `--snapshot` |
+| `crash` | `crash`: `time`, `summary`, `text`, `path`; with `--list` `crashes`, those of every one kept |
 | `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |
 | `quit` | `quit` |
 | `screenshot` | `path` |
@@ -92,7 +93,7 @@ The tools are `launch`, `relaunch`, `snapshot`, `tap`, `type`, `press_key`, `swi
 
 ## Tests
 
-`python3 -m unittest discover -s tests/cli`, after `make core test-apps`. They run in the sandbox. FailTest
+`make check CHECK=cli` ([checks.md](checks.md)) runs `tests/cli`, in this checkout's sandbox. FailTest
 (`tests/apps/failtest`) is an app that exits, crashes or never draws, as its argument says.
 
 The official inspector is a second MCP client to try:

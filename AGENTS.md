@@ -9,6 +9,7 @@
 - Build with `build-slot make -j4 core`. A new worktree starts faster with `cp -Rc ~/Developer/simrun/vendor .`.
 - Run everything through `tools/sandbox` (same arguments as `simrun`). It gives this checkout its own server, data and log. Never stop, quit or script a SimRun outside it: that one is in use.
 - Always run apps with `--headless --mute`. Stop the sandbox when you are done.
+- Run `build-slot make check` before you commit. A new behavior brings a check: one file in `tests/checks/` (docs/checks.md).
 - The Simulator is the reference. Compare against a device you created yourself, name it `simrun-<topic>`, and delete it afterwards.
 - A claim about UIKit's or a daemon's behavior needs evidence: a disassembly, a trace, or a value read from the real Simulator.
 - Update the matching file in `docs/` and `skills/simrun/` when behavior or a command changes.

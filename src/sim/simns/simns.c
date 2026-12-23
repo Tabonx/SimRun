@@ -879,6 +879,10 @@ int main(int argc, char **argv) {
     fprintf(stderr, "usage: simns --serve (run by SimRun)\n");
     return 2;
   }
+  pid_t parent = getppid();
+  signal(SIGTERM, on_term);
+  signal(SIGINT, on_term);
+  signal(SIGHUP, on_term);
   gQuiet = getenv("SIMNS_QUIET") != NULL;
   if (getenv("SIMNS_LOG")) {
     gLog = fopen(getenv("SIMNS_LOG"), "w");
@@ -952,11 +956,7 @@ int main(int argc, char **argv) {
     }
   }
 
-  signal(SIGTERM, on_term);
-  signal(SIGINT, on_term);
-  signal(SIGHUP, on_term);
   L("serving (shared)");
-  pid_t parent = getppid();
   while (getppid() == parent) {
     sleep(1);   // the host server went away
   }

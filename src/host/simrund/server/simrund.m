@@ -26,6 +26,10 @@ void SRLog(NSString *fmt, ...) {
 
 @implementation SRRequest {
   NSMutableArray<dispatch_block_t> *_afterExit;
+  pid_t _pid;
+}
+- (pid_t)pid {
+  return _session ? _session.pid : _pid;
 }
 - (void)afterExit:(dispatch_block_t)block {
   if (_exitStatus) {
@@ -37,6 +41,9 @@ void SRLog(NSString *fmt, ...) {
 }
 - (void)didExit:(int)status {
   _exitStatus = @(status);
+  _pid = _session.pid;
+  _logPath = _logPath ?: _session.logPath;
+  _session = nil;
   NSArray *blocks = _afterExit;
   _afterExit = nil;
   for (dispatch_block_t b in blocks) {
@@ -152,7 +159,9 @@ void SRLog(NSString *fmt, ...) {
     NSUInteger n = me->_remote.enabled ? me->_remote.viewerCount : 0;
     me->_remoteItem.title = n ? [NSString stringWithFormat:@"Remote Control (%lu viewer%s)", (unsigned long)n, n == 1 ? "" : "s"] : @"Remote Control";
   };
-  [_remote startIfEnabled];
+  if (!getenv("SIMRUND_SOCKET")) {   // a SimRun beside the user's, whose settings it shares, leaves the port to that one
+    [_remote startIfEnabled];
+  }
 
   if (_mode == SRModeGUI) {
     _interactive = YES;

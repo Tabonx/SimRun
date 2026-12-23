@@ -1,6 +1,6 @@
 # MPSGraph — graphs on the simulator's GPU
 
-**Status: working** on the iOS 26.5, 27.0 and 27.1 runtimes. Apps that run MetalPerformanceShadersGraph graphs on
+**Status: working** on the iOS 26.5, 27.0, 27.1 and 27.3 runtimes. Apps that run MetalPerformanceShadersGraph graphs on
 the GPU work: FFTs, element-wise ops, and the MPSGraph stages of an audio-separation pipeline next to Core ML. Before
 this, they aborted on the first graph. **This isn't a SimRun gap:** the same app aborts the same way in Simulator.app,
 because MPSGraph in these simulator runtimes can't run on the simulator's Metal device (`MTLSimDevice`). On iOS 18.5,
@@ -80,6 +80,18 @@ heaps, `MTLSimHeap`'s `newBufferWithLength:options:[offset:]` and `newTextureWit
 place private too. Only the GPU touches these intermediates, and the graph's inputs and outputs are the app's own
 buffers, so nothing reads their contents on the CPU. Heaps other code asks for are left alone: an app that makes a
 shared heap still gets the simulator's assertion, as in Simulator.app.
+
+## Bug 3: the platform (iOS 27.3)
+
+From the iOS 27.3 runtime, `-[MPSGraphCompilationDescriptor init]` asks `getCurrentDeploymentPlatform()` which platform the
+graph is for. That maps `dyld_get_active_platform()` for macOS, iOS, tvOS and visionOS, and asserts on any other:
+
+```
+MPSGraphExecutable.mm:327: failed assertion `Error: unhandled platform (7) for MPSGraph serialization'
+```
+
+7 is `PLATFORM_IOSSIMULATOR`. The mps module interposes `dyld_get_active_platform` and answers iOS when a
+MetalPerformanceShaders framework asks.
 
 ## Loading
 

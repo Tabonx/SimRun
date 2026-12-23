@@ -25,7 +25,8 @@ over its socket; `run`, `profiles`, `runtimes` and `devices` start SimRun headle
 | `simrun remote [on \| off \| new-link]` | Remote control ([remote.md](remote.md)): the running apps in a web browser. Prints whether it's on and the link; `on`/`off` turn it on or off (kept for later launches; `on` starts SimRun); `new-link` changes the access key, so earlier links stop working |
 | `simrun status \| stop \| log` | Whether SimRun is running; quit it and its apps; follow its log, as `logs -f` (`~/Library/Logs/SimRun/simrund.log`) |
 | `tools/sandbox <simrun arguments>` | This checkout's `simrun` with a server, socket, data directory and log of its own, so checkouts don't disturb each other or an installed SimRun |
-| `tools/crash.py <procname> [n]` | Print the latest crash report backtrace for that process |
+| `simrun crash [<pid \| app>]` | Why an app crashed last ([crashes.md](crashes.md)) |
+| `tools/crash.py <procname> [n]` | The latest crash report backtrace of any process, e.g. a daemon |
 
 ## Environment variables
 
@@ -74,6 +75,7 @@ them in Launch With….
 | `LOCALE_DISABLE=1` | Don't copy the Mac's language & region settings into the device's global preferences (keep what is there, e.g. to test another locale) |
 | `SIMFB_CHECK=1` | Frame diagnostics: stale pixels outside partial presents (app side), and buffers overwritten while on screen (server log) |
 | `SIMRUN_DEBUG_STALL=ms`, `SIMRUN_CHROME_DEMO=secs` | Testing: block SimRun's main thread for *ms* every 100 ms; toggle the window chrome on a timer (no mouse needed) |
+| `SANDBOX=1` | Keep the app out of the Mac's files, as `--sandbox` does ([isolation.md](isolation.md)) |
 | `OS_ACTIVITY_DT_MODE=1` | Mirror os_log/NSLog to stderr |
 
 ## Keyboard shortcuts
@@ -112,8 +114,8 @@ select all) go to the app while one of its windows is key.
   ([docpicker.md](docpicker.md)).
 - Keychain items have no access control: stored in plaintext, never prompt for Face ID or a passcode
   ([keychain.md](keychain.md)).
-- Web views run their helper processes unsandboxed; no `SFSafariViewController` / `ASWebAuthenticationSession`
+- Web views run their helper processes with the app's rights, unsandboxed unless it is (`--sandbox`); no `SFSafariViewController` / `ASWebAuthenticationSession`
   ([webkit.md](webkit.md)).
-- UIKit apps ignore SIGTERM, so ending an app is SIGTERM followed by SIGKILL after 1.5 s (no
-  `applicationWillTerminate`).
+- Ending an app is SIGTERM, which ends a UIKit app at once (no `applicationWillTerminate`), and SIGKILL after 1.5 s for one
+  that ignores it.
 - Apps must adopt the UIScene lifecycle.

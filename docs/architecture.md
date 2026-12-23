@@ -70,7 +70,8 @@ app's argv, the terminal's environment and stdio file descriptors; SimRun adds t
 runtime, device type, data container and injected libraries), as for launcher launches. If SimRun.app isn't open, it
 is started headless and exits after 10 idle minutes (`SIMRUND_IDLE`), responsible for itself (macOS asks for and keeps
 privacy permissions, such as the microphone's, for SimRun, not for the terminal). Each app gets its own window; `simrun run`
-exits with the app's status, and Ctrl-C (or closing the window) ends the app. Launching into a running server takes
+exits with the app's status, and Ctrl-C (or closing the window) ends the app. An app never outlives its client, nor
+SimRun; when simns dies, its daemons and apps are ended and the next launch starts a new one (the `stress` check). Launching into a running server takes
 ~0.6 s to first frame.
 
 The launcher (`launcher.m`, `appdetail.m`) is a split view: the library of apps in the sidebar (an outline view, in sections: iPhone apps,
@@ -184,7 +185,7 @@ caches, cookies, WebKit data — and tmp) is `~/Library/Developer/SimRun/data/Co
 (`SIMULATOR_SHARED_RESOURCES_DIRECTORY`): the keychain, app group containers (`Containers/Shared/AppGroup/`, served by
 the runtime's containermanagerd to apps entitled to the group) and the shared daemons' state. In the launcher, an
 app's menu (and the toolbar's ⋯ menu) has App Container ▸ Show in Finder / Reset… (deletes the container; keychain items and app group
-containers are kept). Containers are a convention, not a sandbox: apps run unsandboxed as you.
+containers are kept). Containers are a convention, not a sandbox: apps run as you, unless run with `--sandbox` ([isolation.md](isolation.md)).
 
 An app can have more containers than its default one: **profiles**. `simrun run --profile <name>` runs the app with
 the container of that profile,
@@ -202,11 +203,11 @@ and `simrun screenshot` take `--profile` to pick one of an app's instances.
 | Path | Contents |
 |---|---|
 | `include/` | Shared headers, the contracts between processes: the viewer wire protocol (`protocol.h`), the simns control protocol, the `simrun` client protocol, the sim2host services' (pasteboard, document picker, privacy, motion) and the keychain store |
-| `src/host/` | macOS side: `simrund/` (SimRun.app; one folder per part, imports across folders name the folder: `server/` the process: `simrund.m` (its life), `menus.m`, `simns.m` (its simns processes), `launch.m`, `clients.m` (requests from `simrun`), `detached.m` (what outlives or outwaits a client: detached apps, scripts) and Install Command Line Tool; `device/` the simulated iPhone and Apple Watch: runtimes, device types, data containers, where SimRun's pieces live, the pair; `sim2host/` the Mac-side services each simns publishes to the apps: IOSurface + Metal (`gpuhost`), pasteboard, file panels for document pickers, privacy permissions, motion sensors; `apps/` the app library, device builds' simulator copies, per-app launch options; `session/` a running app: its session and window; `launcher/` the launcher window and Launch With… sheet; `keychain/` the Keychain window; `inspector/` the layer debugger; `remote/` remote control over WebRTC, [remote.md](remote.md)), `simrun/` (the `simrun` command line and its MCP server, [cli.md](cli.md)) |
+| `src/host/` | macOS side: `simrund/` (SimRun.app; one folder per part, imports across folders name the folder: `server/` the process: `simrund.m` (its life), `menus.m`, `simns.m` (its simns processes), `launch.m`, `clients.m` (requests from `simrun`), `detached.m` (what outlives or outwaits a client: detached apps, scripts) and Install Command Line Tool; `device/` the simulated iPhone and Apple Watch: runtimes, device types, data containers, where SimRun's pieces live, the pair; `sim2host/` the Mac-side services each simns publishes to the apps: IOSurface + Metal (`gpuhost`), pasteboard, file panels for document pickers, privacy permissions, motion sensors; `apps/` the app library, device builds' simulator copies, per-app launch options; `session/` a running app: its session and window; `crash/` why an app died; `isolation/` the sandbox profile; `launcher/` the launcher window and Launch With… sheet; `keychain/` the Keychain window; `inspector/` the layer debugger; `remote/` remote control over WebRTC, [remote.md](remote.md)), `simrun/` (the `simrun` command line and its MCP server, [cli.md](cli.md)) |
 | `resources/` | SimRun.app's Info.plist and app icon (`AppIcon.icon`, an Icon Composer document) |
 | `src/sim/` | Simulator side, one folder per build target: `simns/` (launchd_sim stand-in), `simpair/` (pairs the iPhone and the watch), `simfb/` (SimFramebuffer), and `shims/`, the dylibs inserted into sim processes, again one folder each: `xpcservices/` (xpcservices.dylib), `app/` (app.dylib: its start and module list, and a folder per module: `locale/`, `container/`, `watch/`, `render/`, `scenes/`, `hid/`, `textinput/`, `pboard/`, `drag/`, `docpicker/`, `keychain/`, `webkit/`, `mps/`, `script/`, `tcc/`, `audio/`, `camera/`, `motion/`), `camera/` (camera.dylib, AVFoundation capture, which app.dylib's camera module loads into iOS processes; no watchOS copy), `wcd/` (wcd.dylib, in the WatchConnectivity daemon), `containermanagerd/` (containermanagerd.dylib, which keeps containermanagerd from deleting apps' data containers); `common/` is no target: what the libraries share (the process's role, SimRun's services, spawning helpers), compiled into each; built into `lib/`, and again marked for the watchOS Simulator into `lib/watchos/` |
 | `tools/` | `hostinput.swift` (synthesize Mac clicks/typing into the viewer), `crash.py` (crash-report backtrace) |
-| `tests/` | Test apps (`hello` UIKit, `swiftui`, `hidtest`, `dragtest`, `webtest` WKWebView, `bgdownload` background URLSession, `pickertest` document pickers, `glass` Liquid Glass, `showcase` a SwiftUI tour of everything that works, with its Watch app, `audioplayer` a music player for trying sound, `watchtest` a watchOS app, `wcphone` and `wcwatch` WatchConnectivity between them) and programs (`net/nettest`, `net/nwtest`, `pboard/pbtest`, `keychain/kctest`, `locale/loctest`, `mps/mpstest`, `audio/audiotest` playing and recording, `motion/motiontest` CoreMotion's streams), scripts for `simrun eval` (`scripts/`), and the command line's tests with `failtest`, an app that fails (`cli/`) |
+| `tests/` | Test apps (`hello` UIKit, `swiftui`, `hidtest`, `dragtest`, `webtest` WKWebView, `bgdownload` background URLSession, `pickertest` document pickers, `glass` Liquid Glass, `showcase` a SwiftUI tour of everything that works, with its Watch app, `audioplayer` a music player for trying sound, `watchtest` a watchOS app, `wcphone` and `wcwatch` WatchConnectivity between them) and programs (`net/nettest`, `net/nwtest`, `pboard/pbtest`, `keychain/kctest`, `locale/loctest`, `mps/mpstest`, `audio/audiotest` playing and recording, `motion/motiontest` CoreMotion's streams, `containers/containertest` data and app group containers), and the checks that run them (`check.py`, `checks/`, [checks.md](checks.md)) |
 | `skills/` | The agent skill (`simrun/`: SKILL.md and an API reference) that SimRun.app carries in `Contents/Resources/skills/` and `simrun skill` prints or installs |
 | `docs/` | These write-ups |
 
@@ -216,7 +217,7 @@ Everything builds into `build/` (`SimRun.app`, `bin/`, `lib/`, `apps/`, `tests/`
 builds SimRun.app, the `simrun` command line (`build/bin/simrun`), the tools and the test programs; `make core` only
 SimRun.app and `simrun`, `make host` simrund and `simrun`, `make sim` the sim side, `make tools` the tools,
 `make test-apps` the test apps (`build/apps/`; `make showcase` only Showcase), `make test-programs` the test programs
-(`build/tests/`), and `make tests` both. The Makefile has the goals; each part's rules are in a fragment next to it
+(`build/tests/`), `make tests` both, and `make check` builds and checks all of it ([checks.md](checks.md)). The Makefile has the goals; each part's rules are in a fragment next to it
 (`src/sim/sim.mk`, `src/host/host.mk`, `tools/tools.mk`, `tests/tests.mk`) sharing `mk/common.mk`, with the build's
 scripts beside it in `mk/`. They make one dependency graph: each source of SimRun's own products is compiled to its own object, with the
 headers it read noted, so a change rebuilds only what it touches, and `-j` works across all of it. Rebuilding while SimRun
@@ -224,6 +225,6 @@ is open is safe (the bundle is assembled in a staging directory and swapped in w
 (or `simrun stop`) to pick up the new build. Until then the old SimRun gets no open or save panels
 ([docpicker.md](docpicker.md#not-supported)).
 
-Requirements: Apple Silicon, SIP disabled, Xcode with an iOS Simulator runtime installed (see [Runtimes](#runtimes)).
+Requirements: Apple Silicon, Xcode with an iOS Simulator runtime installed (see [Runtimes](#runtimes)).
 Apps must adopt the UIScene lifecycle. Developed against macOS 27.2, Xcode 27.1, iOS 27.1 runtime; iOS 27.0 and 18.6 also work (the Showcase and Glass test
 apps need iOS 26).

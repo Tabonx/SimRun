@@ -41,7 +41,7 @@ class Launching(unittest.TestCase):
     def test_crashes(self):
         error = self.failure("app_exited", 6, FAIL_TEST, "abort")
         self.assertEqual(error["exit"]["signal"], "SIGABRT")
-        self.assertIn("FailTest  main", error["exit"]["backtrace"])
+        self.assertIn(" main + ", "\n".join(error["exit"]["backtrace"]))
 
     def test_throws(self):
         error = self.failure("app_exited", 6, FAIL_TEST, "exception")

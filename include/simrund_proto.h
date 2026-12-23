@@ -14,7 +14,8 @@
 //               pasteboards of its own and no file panels (SRSession headless); pick: files and folders its document
 //               pickers choose from, with no panel (docpickerhost.h). The message carries the client's
 //               stdin/stdout/stderr as SCM_RIGHTS, so the app writes straight to the client's terminal.
-//               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status); or
+//               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status), before that
+//               { crash: string } if it crashed: why, as text (docs/crashes.md); or
 //               { error: string } launch failed. Closing the connection before { exit } terminates the app (this is how
 //               Ctrl-C on the client propagates).
 //               With detach: true and no descriptors, the app outlives the connection and its output goes to a log file.
@@ -56,7 +57,8 @@
 //   show        { open: [string] } (no reply) a second SimRun instance handing over: show the launcher, open these apps
 // Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
 // timeout, app_exited, launch_failed, already_running, script_failed, no_log or failed. An app that is gone also has log
-// and exit: { pid: int, process: string, reason: string, status: int | signal: string }.
+// and exit: { pid: int, process: string, reason: string, status: int | signal: string }, and after a crash
+// explanation: string, backtrace?: [string], report?: string.
 #pragma once
 #include <CoreFoundation/CoreFoundation.h>
 #include <pwd.h>
@@ -103,6 +105,14 @@ static inline void simrund_log_path(char *buf, size_t n) {
   snprintf(dir, sizeof dir, "%s/Library/Logs/SimRun", simrund_home());
   mkdir(dir, 0755);
   snprintf(buf, n, "%s/simrund.log", dir);
+}
+
+// Where SimRun keeps what it found out about apps that crashed (docs/crashes.md): crashes/ next to its log.
+static inline void simrund_crash_dir(char *buf, size_t n) {
+  simrund_log_path(buf, n);
+  char *slash = strrchr(buf, '/');
+  size_t dir = slash ? (size_t)(slash + 1 - buf) : 0;
+  snprintf(buf + dir, n - dir, "crashes");
 }
 
 static inline int simrund_write_all(int fd, const void *p, size_t n) {

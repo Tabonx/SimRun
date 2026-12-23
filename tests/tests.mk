@@ -134,7 +134,15 @@ motiontest_FLAGS := -framework Foundation -framework CoreMotion
 cameratest_SRC := tests/camera/cameratest.m
 cameratest_FLAGS := -framework UIKit -framework CoreGraphics -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreImage -framework AudioToolbox -lMobileGestalt
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest
+containertest_SRC := tests/containers/containertest.m
+containertest_FLAGS := -framework Foundation -Wl,-sectcreate,__TEXT,__entitlements,tests/containers/Entitlements.plist
+
+crashtest_SRC  := tests/crash/crashtest.m
+crashtest_FLAGS := -framework Foundation
+filetest_SRC   := tests/isolation/filetest.m
+filetest_FLAGS := -framework Foundation
+
+TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest
 $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 
 # a viewer without a browser (tests/remote): the same WebRTC, from vendor/
@@ -142,3 +150,12 @@ $(TBIN)/remotetest: tests/remote/remotetest.m $(WEBRTC_STAMP) | $(TBIN)
 	$(MACCC) -Wall -Fvendor $< -framework Foundation -framework WebRTC -Wl,-rpath,$(abspath vendor) -o $@
 
 TEST_PROGS := $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
+
+# ---------------------------------------------------------------- checks
+# A test program that is a check of its own (docs/checks.md): build/checks/<name> from tests/checks/<name>.m; -fmodules
+# links the frameworks it imports.
+CHECK_PROGS := $(patsubst tests/checks/%.m,$(BUILD)/checks/%,$(wildcard tests/checks/*.m))
+$(BUILD)/checks/%: tests/checks/%.m
+	@mkdir -p $(@D)
+	$(SIMCC) -fmodules $< -o $@
+	@$(SIGN) $@ 2>/dev/null

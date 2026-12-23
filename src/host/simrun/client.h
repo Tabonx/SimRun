@@ -28,10 +28,8 @@ void PrintJSON(id object);
 void PrintTable(NSArray<NSArray<NSString *> *> *rows);
 NSDictionary *AppJSON(NSDictionary *instance);   // a running app, as --json describes it everywhere
 NSString *ErrorText(NSDictionary *error);        // its message, and for an app that is gone the end of its log and where it crashed
-// `exit` (of an app that is gone) with the crash report macOS wrote: report, backtrace. It takes macOS a second or two;
-// `wait` is how long to wait for it.
-NSDictionary *WithCrash(NSDictionary *exit, double wait);
-NSString *CrashText(NSDictionary *exit);         // that backtrace as text; "" if there is none
+NSString *CrashText(NSDictionary *exit);         // why an app that is gone crashed; "" if it didn't
+NSDictionary *ExitJSON(NSDictionary *exit);
 
 // ---- options
 NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
@@ -47,6 +45,7 @@ int Run(NSArray<NSString *> *args);        // launch.m
 int Relaunch(NSArray<NSString *> *args);
 int Logs(NSArray<NSString *> *args);
 NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines);
+int Crash(NSArray<NSString *> *args);      // crash.m
 int Eval(NSArray<NSString *> *args);       // eval.m
 NSString *Target(NSString *target);        // eval.m: a locator as an agent writes it, as JavaScript
 NSString *Quoted(NSString *s);             // eval.m: a JavaScript string literal

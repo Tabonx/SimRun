@@ -4,6 +4,9 @@ Start here:
 
 - [architecture.md](architecture.md) — how SimRun runs a Simulator app without the Simulator: the server, the
   launchd_sim stand-in, the injected libraries, data containers, source layout and building
+- [crashes.md](crashes.md) — why an app crashed: `simrun run` says, `simrun crash` tells later
+- [isolation.md](isolation.md) — `--sandbox`: an app kept out of the Mac's files
+- [checks.md](checks.md) — `make check`: the regression checks, and how to add one
 - [reference.md](reference.md) — scripts, environment variables, keyboard shortcuts and known gaps
 - [cli.md](cli.md) — `simrun` for coding agents: detached launches, exit statuses, `--json`, the MCP server
 

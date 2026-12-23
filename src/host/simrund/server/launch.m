@@ -37,19 +37,6 @@
     NSString *err, *made = [SRDeviceBuild simulatorCopyOfApp:app error:&err];
     dispatch_async(dispatch_get_main_queue(), ^{
       [self->_preparing removeObject:r];
-      if (r.eofSource && dispatch_source_testcancel(r.eofSource)) {   // its client went away meanwhile (Ctrl-C)
-        int fds[] = { r.fd0, r.fd1, r.fd2 };
-        for (int i = 0; i < 3; i++) {
-          if (fds[i] >= 0) {
-            close(fds[i]);
-          }
-        }
-        r.fd0 = r.fd1 = r.fd2 = -1;
-        [self closeClient:r];
-        [self->_launcher reloadState];
-        [self scheduleIdleCheck];
-        return;
-      }
       if (!made) {
         r.problem = err;
         [self launch:r];
@@ -181,6 +168,19 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
 }
 
 - (void)launch:(SRRequest *)r {
+  if (r.eofSource && dispatch_source_testcancel(r.eofSource)) {   // its client went away while it waited (Ctrl-C)
+    int fds[] = { r.fd0, r.fd1, r.fd2 };
+    for (int i = 0; i < 3; i++) {
+      if (fds[i] >= 0) {
+        close(fds[i]);
+      }
+    }
+    r.fd0 = r.fd1 = r.fd2 = -1;
+    [self closeClient:r];
+    [_launcher reloadState];
+    [self scheduleIdleCheck];
+    return;
+  }
   NSMutableDictionary<NSString *, NSString *> *vars = [NSMutableDictionary dictionary];
   for (NSString *kv in [SREnvironment environment:r.env withOverrides:[self displayVariablesForScene:r.env]]) {
     NSRange eq = [kv rangeOfString:@"="];
@@ -218,7 +218,16 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     ns = [self newNamespaceIn:_simns[r.runtimeRoot.stringByStandardizingPath]];
   }
   int fds[3] = { r.fd0, r.fd1, r.fd2 };
-  BOOL ok = ns && [s spawnArgv:r.argv env:[self appEnvironmentFrom:r.env executable:r.argv.firstObject profile:r.profile] cwd:r.cwd bootstrap:ns fds:fds error:&err];
+  NSString *exe = r.argv.firstObject;
+  NSArray<NSString *> *argv = r.argv, *env = [self appEnvironmentFrom:r.env executable:exe profile:r.profile];
+  if ([SRIsolation wantedBy:env]) {
+    NSMutableArray *confined = [env mutableCopy];
+    argv = [SRIsolation isolate:argv home:[SREnvironment containerPathForIdentifier:[SREnvironment containerIdentifierForExecutable:exe] profile:r.profile]
+                         shared:[SREnvironment deviceDataDirectoryForPlatform:[SRAppInfo platformOfExecutable:exe]]
+                          files:r.pickPresets env:confined];
+    env = confined;
+  }
+  BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.cwd bootstrap:ns fds:fds error:&err];
   if (ns) {
     mach_port_deallocate(mach_task_self(), ns);   // the app holds its own send right; simns frees the namespace after it
   }
@@ -320,16 +329,38 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
 }
 
 - (void)finish:(SRRequest *)r status:(int)status {
-  LOG(@"%@ (pid %d) exited, status %d", r.title, r.session.pid, status);
+  LOG(@"%@ (pid %d) exited, status %d", r.title, r.pid, status);
   if (r.headless) {
-    [_pasteboard endIsolationOfPid:r.session.pid];
+    [_pasteboard endIsolationOfPid:r.pid];
   }
-  [self reply:r dict:@{ @"exit": @(status) }];
-  [self closeClient:r];
+  if (!r.endedBecause && [SRCrash isCrash:status asked:r.session.terminated]) {
+    r.crash = [SRCrash new];
+    r.crash.title = r.session.title;
+    r.crash.bundleID = r.bundleID;
+    r.crash.executable = r.argv.firstObject;
+    r.crash.output = r.session.output;
+    r.crash.logPath = r.logPath;
+    r.crash.pid = r.pid;
+    r.crash.status = status;
+    [r.crash explain];
+  }
   [_active removeObject:r];
   [_ended addObject:r];
-  if (_ended.count > 20) {
+  if (_ended.count > 100) {
     [_ended removeObjectAtIndex:0];
+  }
+  void (^answer)(void) = ^{
+    if (r.crash) {
+      LOG(@"%@", r.crash.text);
+      [self reply:r dict:@{ @"crash": r.crash.text }];
+    }
+    [self reply:r dict:@{ @"exit": @(status) }];
+    [self closeClient:r];
+  };
+  if (r.crash) {
+    [r.crash whenExplained:answer];
+  } else {
+    answer();
   }
   [r didExit:status];
   [_launcher reloadState];

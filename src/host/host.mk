@@ -73,12 +73,13 @@ $(ICON)/Assets.car: $(ICON_INPUTS)
 # changed: the bundle's time is when it was last made.
 APP := $(BUILD)/SimRun.app
 SKILL_FILES := $(shell find skills -type f ! -name .DS_Store)
-$(APP): resources/Info.plist $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simns $(SIMLIBS) \
+$(APP): resources/Info.plist $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
         $(WATCHLIBS) $(SKILL_FILES) $(foreach p,$(REMOTE_PARTS),$(lastword $(subst =, ,$(p)))) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
 	  Contents/Info.plist=resources/Info.plist \
 	  Contents/MacOS/SimRun=$(BIN)/simrund \
 	  Contents/Helpers/=$(BIN)/simrun \
+	  Contents/Helpers/=$(BIN)/simbox \
 	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns skills,Contents/Resources/=$(f)) \
 	  $(foreach f,$(BIN)/simns $(SIMLIBS),Contents/Resources/lib/=$(f)) \
 	  $(foreach f,$(WATCHLIBS),Contents/Resources/lib/watchos/=$(f)) \
@@ -86,11 +87,16 @@ $(APP): resources/Info.plist $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(B
 	@touch $@
 	@echo "built $@"
 
+# simbox: starts an app confined by a sandbox profile (docs/isolation.md)
+SIMBOX_OBJ := $(call mac_objs,src/host/simbox/simbox.c)
+$(BIN)/simbox: $(SIMBOX_OBJ) | $(BIN)
+	$(MAC_LINK) $^ -o $@
+
 # simrun: the command line, a client of the server's socket (include/simrund_proto.h)
 SIMRUN_OBJ := $(call mac_objs,$(wildcard src/host/simrun/*.m))
 $(OBJ)/mac/src/host/simrun/%.o: CFLAGS += -Wall
 $(BIN)/simrun: $(SIMRUN_OBJ) | $(BIN)
 	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework ImageIO -o $@
 
-OBJS += $(SIMRUND_OBJ) $(SIMRUN_OBJ)
+OBJS += $(SIMRUND_OBJ) $(SIMRUN_OBJ) $(SIMBOX_OBJ)
 

@@ -19,6 +19,8 @@
 #include "session/mirrorwindow.h"
 #include "device/environment.h"
 #include "device/pairing.h"
+#include "crash/crashreport.h"
+#include "isolation/isolation.h"
 #include "apps/library.h"
 #include "apps/devicebuild.h"
 #include "launcher/launcher.h"
@@ -65,14 +67,17 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property int fd0, fd1, fd2;   // client connection (-1 if none) and the app's stdio (-1 = inherit)
 @property int captureFD;                           // read end of the app's output pipe (launcher launches), or -1
 @property SRSession *session;
+@property (readonly) pid_t pid;                     // the app's, also after it has exited
 @property dispatch_source_t eofSource;
 @property NSDictionary *clientRequest;             // the `run` request it came from (nil: the launcher's); relaunch repeats it
 @property NSString *logPath;                       // the file its output goes to (simrun run --detach)
 @property (copy) void (^onLaunch)(NSString *error);   // the process has been started (nil) or can't be; called once
 // Runs `block` on the main thread once the app has exited (exitStatus: raw wait(2) status) and is off the running list.
 - (void)afterExit:(dispatch_block_t)block;
-- (void)didExit:(int)status;
+- (void)didExit:(int)status;                       // frees the session
 @property (readonly) NSNumber *exitStatus;
+@property SRCrash *crash;                          // set when it has exited, if it crashed
+@property NSString *endedBecause;                  // why SimRun ended it, if nobody asked for that
 @end
 
 static inline BOOL SameProfile(NSString *a, NSString *b) {
@@ -85,7 +90,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 @property mach_port_t ctlPort;   // our receive port: simns sends SIMNS_MSG_HELLO here
 @property mach_port_t control;   // simns's control port (send right); set once it said hello
 @property pid_t pid;
-@property dispatch_source_t ctlSource;
+@property dispatch_source_t ctlSource, exitSource;
 @end
 
 @interface SRServer : NSObject <NSApplicationDelegate, SRLauncherDelegate, NSMenuDelegate> {

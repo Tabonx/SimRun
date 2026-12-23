@@ -29,6 +29,8 @@ static const char kUsageText[] =
   "        --pick <path>          answer its file pickers with this file or folder's files (repeatable): an open\n"
   "                               picker gets the first that fits (all, if it takes several), a save picker\n"
   "                               writes into the folder. No panel comes up\n"
+  "        --sandbox              keep the app out of the Mac's files: it can use its own data and what apps share,\n"
+  "                               the files you name or pick, and nothing else of yours (SANDBOX=1 does the same)\n"
   "        --mute                 silence the app: everything it plays, web views' media and its system sounds\n"
   "                               (AUDIO_MUTE=1 does the same)\n"
   "        --mic <source>         what the app records: mac (the Mac's microphone, the default), system (what\n"
@@ -82,6 +84,8 @@ static const char kUsageText[] =
   "                             link (anyone who has it can use the apps); new-link makes the old ones stop working\n"
   "  status                     whether SimRun is running\n"
   "  stop                       quit SimRun and every app in it\n"
+  "  crash [<pid | app>] [--list]\n"
+  "                             why an app crashed last, also when SimRun has quit; --list: all that are kept\n"
   "  log                        logs -f\n"
   "  skill [path | install [--project] [--claude] | install --dir <dir>]\n"
   "                             the skill that teaches coding agents to drive apps with simrun eval: print it,\n"
@@ -507,7 +511,7 @@ int main(int argc, char **argv) {
     } commands[] = {
       { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "screenshot", Screenshot },
       { "eval", Eval }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
-      { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
+      { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {

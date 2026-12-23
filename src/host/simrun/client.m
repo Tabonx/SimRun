@@ -47,7 +47,7 @@ static NSArray<NSString *> *LastWords(NSDictionary *error) {
 NSString *ErrorText(NSDictionary *error) {
   NSMutableString *s = [error[@"error"] mutableCopy];
   if (error[@"exit"]) {
-    [s appendString:CrashText(WithCrash(error[@"exit"], 10))];
+    [s appendString:CrashText(error[@"exit"])];
   }
   NSArray *tail = LastWords(error);
   if (tail.count) {
@@ -62,7 +62,7 @@ int FailWith(NSDictionary *error, NSDictionary *more) {
   NSString *code = error[@"code"] ?: @"failed";
   if (gJSON) {
     NSMutableDictionary *e = [@{ @"code": code, @"message": error[@"error"] } mutableCopy];
-    e[@"exit"] = error[@"exit"] ? WithCrash(error[@"exit"], 10) : nil;
+    e[@"exit"] = error[@"exit"] ? ExitJSON(error[@"exit"]) : nil;
     e[@"log"] = error[@"log"];
     e[@"logTail"] = LastWords(error);
     if (error[@"pid"]) {

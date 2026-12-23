@@ -31,6 +31,7 @@ simrun quit MyApp           # when you are done
   another agent's.
 - **`simrun logs MyApp`** shows the app's stdout and stderr, also after it has exited, and then why it did. For `NSLog` and
   `os_log`, launch it with `OS_ACTIVITY_DT_MODE=1` in the environment.
+- **`simrun crash MyApp`** says again why it crashed last, with the backtrace.
 - **`--json`** works with every command. Exit statuses: 0 done, 1 script failed, 2 wrong arguments, 3 SimRun isn't running,
   4 no such app, 5 timed out, 6 the app exited or crashed, 7 it couldn't be started.
 
@@ -40,6 +41,7 @@ Launch options:
 - `-p <profile>` gives it a separate data container. A new name starts with no data. Two copies of one app need two
   profiles, so pick a name of your own when other agents may run the same app, and pass `-p` to the other commands too.
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
+- `--sandbox` keeps the app out of the Mac's files, `/tmp` too. Use it for code you don't trust.
 
 ## Snapshots
 

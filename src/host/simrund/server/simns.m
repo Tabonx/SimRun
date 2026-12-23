@@ -52,7 +52,10 @@
   // simns (and the daemons it starts) get our stdio and none of our other descriptors
   posix_spawnattr_t at;
   posix_spawnattr_init(&at);
-  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
+  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETPGROUP);   // -simnsDied:
+  sigset_t signals;   // not the ones we ignore: SIGTERM ends it
+  sigfillset(&signals);
+  posix_spawnattr_setsigdefault(&at, &signals);
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
   for (int i = 0; i < 3; i++) {
@@ -73,8 +76,47 @@
   }
   ns.pid = pid;
   _simns[root] = ns;
+  ns.exitSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(ns.exitSource, ^{
+    [weakSelf simnsDied:weakNS];
+  });
+  dispatch_resume(ns.exitSource);
   LOG(@"simns pid %d (%@)", pid, [SRRuntime runtimeAtRoot:root].name ?: root);
   return ns;
+}
+
+// Without its simns a runtime has no services: its daemons, in simns's process group, and its apps are ended, and the next
+// app launched on it starts afresh.
+- (void)simnsDied:(SRSimns *)ns {
+  if (!ns) {
+    return;
+  }
+  int status = 0;
+  waitpid(ns.pid, &status, 0);
+  killpg(ns.pid, SIGKILL);
+  LOG(@"simns (pid %d) died, status %d", ns.pid, status);
+  [_simns removeObjectForKey:ns.root];
+  dispatch_source_cancel(ns.exitSource);
+  dispatch_source_cancel(ns.ctlSource);
+  mach_port_mod_refs(mach_task_self(), ns.ctlPort, MACH_PORT_RIGHT_RECEIVE, -1);
+  mach_port_deallocate(mach_task_self(), ns.ctlPort);
+  if (ns.control) {
+    mach_port_deallocate(mach_task_self(), ns.control);
+  }
+  for (SRRequest *r in [_active copy]) {
+    if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
+      r.endedBecause = @"SimRun's helper simns died";
+      [self reply:r dict:@{ @"crash": @"SimRun's helper simns died, which ends the apps that used it\n" }];
+      [r.session terminate];
+    }
+  }
+  for (SRRequest *r in [_pending copy]) {
+    if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
+      [_pending removeObject:r];
+      r.problem = @"SimRun's helper simns died while starting";
+      [self launch:r];
+    }
+  }
 }
 
 - (void)drainControlOf:(SRSimns *)ns {

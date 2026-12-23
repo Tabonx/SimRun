@@ -446,7 +446,10 @@ static NSString *SRPlainString(id s) {
   // the app gets its stdio and nothing else of ours (sockets, the log, clients' connections)
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
-  posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF);
+  sigset_t signals;   // not the ones we ignore: SIGTERM ends it
+  sigfillset(&signals);
+  posix_spawnattr_setsigdefault(&attr, &signals);
   if (bootstrap) {
     posix_spawnattr_setspecialport_np(&attr, bootstrap, TASK_BOOTSTRAP_PORT);
   }
@@ -535,9 +538,10 @@ static NSString *SRPlainString(id s) {
   if (self.onExit) {
     self.onExit(self, st);
   }
+  self.onExit = nil;   // they keep what keeps this session
+  self.onReady = nil;
 }
 
-// UIKit apps ignore SIGTERM (termination normally comes through FrontBoard/RunningBoard), so escalate to SIGKILL.
 - (NSWindow *)window {
   return _window;
 }
@@ -628,6 +632,9 @@ static NSString *SRPlainString(id s) {
     }
   }
 }
+- (NSString *)output {
+  return [_log copy];
+}
 - (void)showLog {
   if (!_logWindow) {
     _logWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 720, 420)
@@ -656,6 +663,7 @@ static NSString *SRPlainString(id s) {
   if (_pid <= 0 || _exited) {
     return;
   }
+  _terminated = YES;
   kill(_pid, SIGTERM);
   pid_t pid = _pid;
   __weak SRSession *weakSelf = self;

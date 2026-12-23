@@ -1,14 +1,31 @@
 """What the tests here share: this checkout's simrun (tools/sandbox), and a minimal MCP client."""
+import atexit
 import json
 import os
 import queue
+import shutil
 import subprocess
+import tempfile
 import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SANDBOX = os.path.join(ROOT, "tools", "sandbox")
-FAIL_TEST = os.path.join(ROOT, "build", "apps", "FailTest.app")
 SUI = os.path.join(ROOT, "build", "apps", "SUI.app")
+
+
+def fail_test():
+    """FailTest with an executable name of its own: macOS stops writing crash reports at 25 for one name."""
+    directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+    app, name = os.path.join(directory, "FailTest.app"), f"FailTest{os.getpid()}"
+    shutil.copytree(os.path.join(ROOT, "build", "apps", "FailTest.app"), app)
+    os.rename(os.path.join(app, "FailTest"), os.path.join(app, name))
+    subprocess.run(["plutil", "-replace", "CFBundleExecutable", "-string", name, os.path.join(app, "Info.plist")], check=True)
+    subprocess.run(["codesign", "-s", "-", "-f", app], check=True, capture_output=True)
+    return app
+
+
+FAIL_TEST = fail_test()
 
 
 def simrun(*args, **options):

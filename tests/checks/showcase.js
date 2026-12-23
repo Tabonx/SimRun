@@ -1,8 +1,9 @@
+// check: app=Showcase min=26.0 timeout=180
 // showcase.js — drives Showcase through `simrun eval`, checking the scripting API on the way; exits 1 at the first
 // step that fails. Start from Showcase's home page, freshly launched:
 //
 //   simrun run build/apps/Showcase.app &
-//   simrun eval Showcase -f tests/scripts/showcase.js
+//   simrun eval Showcase -f tests/checks/showcase.js   (or: make check CHECK=showcase)
 
 const step = async (name, f) => {
   const t = Date.now();

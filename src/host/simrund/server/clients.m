@@ -128,6 +128,18 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         [self evalRequest:d client:[[SRClient alloc] initWithSocket:c]];
         return;
       }
+      if ([action isEqual:@"logs"]) {
+        SRCrash *crash = [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")].crash;
+        void (^answer)(void) = ^{
+          SendReply(c, [self logsRequest:d], nil);
+        };
+        if (crash) {
+          [crash whenExplained:answer];
+        } else {
+          answer();
+        }
+        return;
+      }
       if ([action isEqual:@"pick"]) {
         [self pickRequest:d client:c];
         return;
@@ -447,7 +459,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
 
 // ---------------------------------------------------------------- client queries
 - (NSDictionary *)describeInstance:(SRRequest *)r {
-  NSMutableDictionary *m = [@{ @"pid": @(r.session.pid), @"title": r.title ?: @"", @"executable": r.argv.firstObject ?: @"",
+  NSMutableDictionary *m = [@{ @"pid": @(r.pid), @"title": r.title ?: @"", @"executable": r.argv.firstObject ?: @"",
                                @"runtime": [SRRuntime runtimeAtRoot:r.runtimeRoot].name ?: r.runtimeRoot ?: @"",
                                @"ready": @(r.session.isReady) } mutableCopy];
   if (r.appPath) {
@@ -462,7 +474,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (r.device.name) {
     m[@"device"] = r.device.name;
   }
-  if (r.session.headless) {
+  if (r.session ? r.session.headless : r.headless) {
     m[@"headless"] = @YES;
   }
   m[@"log"] = r.logPath ?: r.session.logPath;
@@ -509,8 +521,9 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       continue;
     }
     NSString *exe = r.argv.firstObject;
-    BOOL match = byPid ? r.session.pid == spec.intValue
-                       : [r.title caseInsensitiveCompare:spec] == NSOrderedSame || [r.bundleID caseInsensitiveCompare:spec] == NSOrderedSame ||
+    BOOL match = byPid ? r.pid == spec.intValue
+                       : [r.title caseInsensitiveCompare:spec] == NSOrderedSame ||
+                         (r.bundleID && [r.bundleID caseInsensitiveCompare:spec] == NSOrderedSame) ||
                          [exe.lastPathComponent isEqualToString:spec] || [exe isEqualToString:spec] || [r.appPath isEqualToString:spec.stringByStandardizingPath];
     if (match) {
       [found addObject:r];
@@ -524,7 +537,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     *err = SRError(@"no_such_app", @"No running app matches \"%@\"%@ (simrun list shows them)", spec, where);
   } else {
     *err = SRError(@"ambiguous_app", @"%@ is running %lu times%@ (pids %@): give a pid%@", spec, (unsigned long)found.count, where,
-                   [[found valueForKeyPath:@"session.pid"] componentsJoinedByString:@", "], profile ? @"" : @" or --profile");
+                   [[found valueForKey:@"pid"] componentsJoinedByString:@", "], profile ? @"" : @" or --profile");
   }
   return nil;
 }
@@ -555,9 +568,6 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       [list addObject:[self describeInstance:r]];
     }
     return @{ @"instances": list };
-  }
-  if ([action isEqual:@"logs"]) {
-    return [self logsRequest:d];
   }
   if ([action isEqual:@"screenshot"]) {
     NSDictionary *none = nil;

@@ -10,12 +10,12 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   NSMutableArray *rest = [NSMutableArray array];
   NSString *err = ParseOptions(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-r": @"runtime", @"--runtime": @"runtime",
                                         @"-d": @"device", @"--device": @"device", @"--insert": @"insert",
-                                        @"--headless": @"headless", @"--mute": @"mute", @"--pick": @"pick",
+                                        @"--headless": @"headless", @"--sandbox": @"sandbox", @"--mute": @"mute", @"--pick": @"pick",
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
                                         @"--with-watch-app": @"withWatchApp", @"--detach": @"detach",
                                         @"--wait-for": @"waitFor", @"--timeout": @"timeout" },
-                               [NSSet setWithObjects:@"--headless", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
+                               [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
                                [NSSet setWithObject:@"--pick"],
                                YES, o, rest);
   if (err || !rest.count) {
@@ -67,6 +67,9 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
       [env addObject:@(*e)];
     }
   }
+  if ([o[@"sandbox"] isEqual:@YES]) {
+    [env addObject:@"SANDBOX=1"];
+  }
   if (mute) {
     [env addObject:@"AUDIO_MUTE=1"];
   }
@@ -82,7 +85,7 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   if (camLoop) {
     [env addObject:@"CAMERA_INPUT_LOOP=1"];
   }
-  [o removeObjectsForKeys:@[ @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
+  [o removeObjectsForKeys:@[ @"sandbox", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
 
@@ -112,6 +115,9 @@ static int RunHere(NSDictionary *req) {
     NSDictionary *msg = CFBridgingRelease(simrund_recv(s, NULL, NULL));
     if (!msg) {
       return Fail(@"lost connection to SimRun");
+    }
+    if ([msg[@"crash"] isKindOfClass:NSString.class]) {
+      fprintf(stderr, "\nsimrun: %s", [msg[@"crash"] UTF8String]);
     }
     if ([msg[@"exit"] isKindOfClass:NSNumber.class]) {
       int st = [msg[@"exit"] intValue];
@@ -209,7 +215,7 @@ int Logs(NSArray<NSString *> *args) {
   if (gJSON) {
     NSMutableDictionary *out = [@{ @"log": path, @"lines": tail } mutableCopy];
     out[@"app"] = app ? AppJSON(app) : nil;
-    out[@"exit"] = app[@"exit"] ? WithCrash(app[@"exit"], 0) : nil;
+    out[@"exit"] = app[@"exit"] ? ExitJSON(app[@"exit"]) : nil;
     PrintJSON(out);
     return kOK;
   }
@@ -219,7 +225,7 @@ int Logs(NSArray<NSString *> *args) {
   if (app[@"exit"]) {
     fflush(stdout);
     fprintf(stderr, "simrun: %s (pid %d) %s%s\n", [app[@"title"] UTF8String], [app[@"pid"] intValue], [app[@"exit"][@"reason"] UTF8String],
-            CrashText(WithCrash(app[@"exit"], 0)).UTF8String);
+            CrashText(app[@"exit"]).UTF8String);
   }
   return kOK;
 }

@@ -1,0 +1,32 @@
+#!/bin/zsh -f
+# check: own-server
+# Apps' data outlives containermanagerd, which deletes containers it has no record of whenever it starts unless
+# containermanagerd.dylib is loaded into it (docs/simns.md): the data of an app that never ran here, and that of the app
+# that starts containermanagerd, also after containermanagerd was killed.
+fail() { echo "FAIL $1"; exit 1; }
+apps=$SIMRUN_DATA/Containers/Data/Application
+bystander=$apps/com.example.bystander/Documents/precious.txt
+mkdir -p ${bystander:h} && echo precious > $bystander
+
+daemon() { ps -axEww -o pid=,command= | grep "SIMRUN_DATA=$SIMRUN_DATA " | awk '$2 ~ /\/containermanagerd$/ || /RuntimeRoot\/usr\/libexec\/containermanagerd / {print $1; exit}'; }
+intact() {
+  [[ $(cat $bystander) == precious ]] || fail "$1: another app's data is gone"
+  [[ $(cat $apps/containertest/Documents/containertest.txt) == $text ]] || fail "$1: the app's own data is gone"
+  echo "ok   $1: data intact"
+}
+text=first-$$
+simrun run $TESTS/containertest write $text || fail "write"
+old=$(daemon)
+[[ -n $old ]] || fail "containermanagerd didn't run, so this checked nothing"
+intact "containermanagerd started (pid $old)"
+simrun run $TESTS/containertest read $text || fail "read"
+
+kill -9 $old
+simrun run $TESTS/containertest read $text || fail "read after containermanagerd was killed"
+new=$(daemon)
+[[ -n $new && $new != $old ]] || fail "containermanagerd didn't come back"
+intact "containermanagerd restarted (pid $new)"
+
+simrun stop
+simrun run $TESTS/containertest read $text || fail "read after SimRun was restarted"
+intact "SimRun restarted"

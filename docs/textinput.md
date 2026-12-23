@@ -115,7 +115,7 @@ void SRTextFromWindow(uint32_t kind, NSString *text, NSRange selected);   // an 
   - `type("…\n")` presses Return (`textFieldShouldReturn`).
 - SwiftUI vertical `TextField` (Showcase's Keyboard demo): `fill` with a newline keeps it.
 - WKWebView `<input>` (WebTest): `app.type` with CJK, accents and emoji, after `ArrowLeft` too.
-- `tests/scripts/sui.js` and `tests/scripts/showcase.js` pass.
+- `make check CHECK="swiftui showcase"` passes.
 - Marked text, through the module's calls:
   - UIKit `UITextField`: `n` → `ni` → `你` marked, then `你好` committed, gives `ab你好`, not `ab你你好`.
   - The delegate is asked about the commit only.

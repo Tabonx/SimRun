@@ -47,8 +47,8 @@ Error: tap: timed out after 1000 ms waiting for getByRole('button', { name: 'Jmp
     at script.js:1:51
 ```
 
-`tests/scripts/showcase.js` and `tests/scripts/sui.js` drive the Showcase and SwiftUI test apps through most of the
-API (`simrun eval Showcase -f tests/scripts/showcase.js`; exit status 1 at the first failing step).
+`tests/checks/showcase.js` and `tests/checks/swiftui.js` drive the Showcase and SwiftUI test apps through most of the
+API, and are part of `make check` ([checks.md](checks.md)).
 
 For coding agents there is a skill, `skills/simrun`: how to launch an app and wait for it, the snapshot → act →
 `expect` loop, which locators to prefer, how this differs from Playwright, and what each error means. SimRun.app

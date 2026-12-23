@@ -92,7 +92,7 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 
 // What is known of an app that has exited: { exit: { pid, process, reason, status | signal }, log? }.
 - (NSDictionary *)describeExit:(SRRequest *)r {
-  NSMutableDictionary *exit = [@{ @"pid": @(r.session.pid), @"process": r.argv.firstObject.lastPathComponent } mutableCopy];
+  NSMutableDictionary *exit = [@{ @"pid": @(r.pid), @"process": r.argv.firstObject.lastPathComponent } mutableCopy];
   int st = r.exitStatus.intValue;
   if (WIFEXITED(st)) {
     exit[@"status"] = @(WEXITSTATUS(st));
@@ -101,10 +101,12 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
     int sig = WTERMSIG(st);
     NSString *name = sig < NSIG ? [@"SIG" stringByAppendingString:@(sys_signame[sig]).uppercaseString] : @(sig).stringValue;
     exit[@"signal"] = name;
-    exit[@"reason"] = sig == SIGKILL || sig == SIGTERM ? [NSString stringWithFormat:@"was quit (%@)", name] : [NSString stringWithFormat:@"crashed (%@)", name];
+    exit[@"reason"] = r.endedBecause ? [@"was ended: " stringByAppendingString:r.endedBecause]
+        : [NSString stringWithFormat:r.crash ? @"crashed (%@)" : @"was quit (%@)", name];
   }
+  [exit addEntriesFromDictionary:r.crash.details ?: @{}];
   NSMutableDictionary *d = [@{ @"exit": exit } mutableCopy];
-  d[@"log"] = r.logPath ?: r.session.logPath;
+  d[@"log"] = r.logPath;
   return d;
 }
 
@@ -123,8 +125,18 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
     [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ %@ %@", r.title, d[@"exit"][@"reason"] ?: @"went away", when)];
     [client finish:d];
   };
-  [r afterExit:tell];
-  After(3, tell);
+  [r afterExit:^{
+    if (r.crash) {
+      [r.crash whenExplained:tell];
+    } else {
+      tell();
+    }
+  }];
+  After(3, ^{
+    if (!r.exitStatus) {
+      tell();
+    }
+  });
 }
 
 // ---------------------------------------------------------------- run --detach, relaunch

@@ -16,15 +16,15 @@
 
 #define LOG(fmt, ...) fprintf(stderr, "[containermanagerd.dylib] " fmt "\n", ##__VA_ARGS__)
 
-// Replaces `sel` of `cls` with `block` (which takes self first); NO if there is no such method.
-static BOOL Swizzle(const char *cls, const char *sel, id block) {
+// Replaces `sel` of `cls` with `block` (which takes self first). Without that method nothing would keep containermanagerd from
+// deleting apps' data: it doesn't run then, and app groups don't work.
+static void Swizzle(const char *cls, const char *sel, id block) {
   Method m = class_getInstanceMethod(objc_getClass(cls), sel_registerName(sel));
   if (!m) {
-    LOG("no -[%s %s]: SimRun's app containers may be deleted", cls, sel);
-    return NO;
+    LOG("no -[%s %s] in this runtime: containermanagerd would delete apps' data, so it is not run", cls, sel);
+    _exit(1);
   }
   method_setImplementation(m, imp_implementationWithBlock(block));
-  return YES;
 }
 
 __attribute__((constructor)) static void Init(void) {

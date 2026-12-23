@@ -1,0 +1,13 @@
+// isolation.h — keeps an app out of the Mac's files (`simrun run --sandbox`, SANDBOX=1), as a phone would: docs/isolation.md.
+#pragma once
+#import <Foundation/Foundation.h>
+
+@interface SRIsolation : NSObject
++ (BOOL)wantedBy:(NSArray<NSString *> *)env;
+// `argv` and `env` changed so that the app starts confined to `home`, its data container, what apps share in the
+// simulated device's data directory `shared`, and `files`, which it may also change.
++ (NSArray<NSString *> *)isolate:(NSArray<NSString *> *)argv home:(NSString *)home shared:(NSString *)shared
+                           files:(NSArray<NSString *> *)files env:(NSMutableArray<NSString *> *)env;
+// Lets a confined app use `path`, which the user chose in a file picker: a token it exchanges for access.
++ (NSString *)tokenForPath:(NSString *)path;
+@end

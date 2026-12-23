@@ -118,6 +118,9 @@ static NSDictionary *Text(NSString *s) {
   if (!visible) {
     [args addObjectsFromArray:@[ @"--headless", @"--mute" ]];
   }
+  if ([a[@"sandbox"] boolValue]) {
+    [args addObject:@"--sandbox"];
+  }
   for (NSArray *option in @[ @[ @"profile", @"-p" ], @[ @"device", @"-d" ], @[ @"waitFor", @"--wait-for" ] ]) {
     if (a[option[0]]) {
       [args addObjectsFromArray:@[ option[1], a[option[0]] ]];
@@ -229,7 +232,7 @@ static NSDictionary *Text(NSString *s) {
   NSUInteger lines = a[@"lines"] ? MAX([a[@"lines"] integerValue], 0) : 100;
   NSMutableString *s = [NSMutableString stringWithFormat:@"%@\n%@", reply[@"log"], [LogTail(reply[@"log"], lines) componentsJoinedByString:@"\n"]];
   if (reply[@"exit"]) {
-    [s appendFormat:@"\n%@ %@%@", reply[@"title"], reply[@"exit"][@"reason"], CrashText(WithCrash(reply[@"exit"], 10))];
+    [s appendFormat:@"\n%@ %@%@", reply[@"title"], reply[@"exit"][@"reason"], CrashText(reply[@"exit"])];
   }
   return @[ Text(s) ];
 }
@@ -361,6 +364,7 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"device": Property(@"string", @"Device type, such as iPhone SE (3rd generation)."),
       @"waitFor": waitFor,
       @"timeout": patience,
+      @"sandbox": Property(@"boolean", @"Keep the app out of the Mac's files: for code you don't trust."),
       @"visible": Property(@"boolean", @"Show the app in a window on the user's screen, with sound, and leave it running afterwards. Only if the user wants to watch it."),
     }, @[ @"app" ]);
     tool(@"relaunch", @"Quit an app, or take one that has exited, and launch it again as before, say after a rebuild. Returns what launch does.", NO,
