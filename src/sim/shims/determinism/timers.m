@@ -6,8 +6,8 @@
 // app's time (images.m) go on to libSystem as they are.
 //
 // One thread serves them. While the clock runs it waits for the next one. On a manual clock it moves the clock itself,
-// from timer to timer, and only while something wants time to pass: a script (SRClockAfter), the launch, or a sleeping
-// main thread. Before each step it waits until the app is at rest (rest.m), so what a timer sets off always happens
+// from timer to timer, and only while something wants time to pass: a script (SRClockAfter), the launch, or a main
+// thread that sleeps. Before each step it waits until the app is at rest (rest.m), so what a timer sets off always happens
 // before the next one is due: that is what makes two runs the same.
 #import "internal.h"
 #include <dlfcn.h>
@@ -24,7 +24,7 @@ typedef NS_ENUM(int, SRTimerKind) {
   SRTimerPort,      // mk_timer
   SRTimerSource,    // dispatch_source_set_timer
   SRTimerAfter,     // dispatch_after
-  SRTimerSleep,     // a sleeping thread
+  SRTimerWait,      // a thread that sleeps, or waits with a timeout
   SRTimerScript,    // SRClockAfter
 };
 
@@ -51,7 +51,7 @@ static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t gChanged = PTHREAD_COND_INITIALIZER;
 static NSMutableArray<SRTimer *> *gTimers;   // soonest first
 static uint64_t gOrder;
-static int gScripts, gMainSleeps;
+static int gScripts, gMainWaits;
 static BOOL gLaunching;
 static NSMutableArray<dispatch_block_t> *gLaunchWaiters;
 
@@ -274,23 +274,72 @@ static void DispatchAfterF(dispatch_time_t when, dispatch_queue_t queue, void *c
   }, SR_CALLER);
 }
 
-// Waits with a timeout: dispatch measures those in real time, from now.
-static dispatch_time_t RealTimeout(dispatch_time_t when) {
-  if (when == DISPATCH_TIME_NOW || when == DISPATCH_TIME_FOREVER) {
-    return when;
+// Waits until someone signals `wake`, or until the app's time is `due`: false. That signals it as well, so if both happen
+// one signal is left for whoever waits next, as after a timeout.
+static bool WaitUntilDue(dispatch_semaphore_t wake, uint64_t due, const void *caller) {
+  @autoreleasepool {
+    SRTimer *t = [SRTimer new];
+    t->kind = SRTimerWait;
+    t->due = due;
+    t->wake = wake;
+    t->caller = caller;
+    int main = pthread_main_np();
+    pthread_mutex_lock(&gLock);
+    gMainWaits += main;
+    Insert(t);
+    pthread_cond_signal(&gChanged);
+    pthread_mutex_unlock(&gLock);
+    dispatch_semaphore_wait(wake, DISPATCH_TIME_FOREVER);
+    pthread_mutex_lock(&gLock);
+    gMainWaits -= main;
+    NSUInteger at = [gTimers indexOfObjectIdenticalTo:t];
+    if (at != NSNotFound) {
+      [gTimers removeObjectAtIndex:at];
+    }
+    pthread_mutex_unlock(&gLock);
+    return at != NSNotFound;
+  }
+}
+// Waits with a timeout. dispatch measures those in real time, from now, which will do while the clock runs. On a manual
+// one they are up when the app's time says so.
+static bool TimesOutByHand(dispatch_time_t *when, const void *caller) {
+  if (*when == DISPATCH_TIME_NOW || *when == DISPATCH_TIME_FOREVER || !IsVirtual(caller)) {
+    return false;
   }
   int64_t wall;
-  uint64_t due = Decode(when, &wall), now = SRVirtualNow();
-  return due <= now ? DISPATCH_TIME_NOW : dispatch_time(DISPATCH_TIME_NOW, (int64_t)SRNanoseconds(due - now));
+  uint64_t due = Decode(*when, &wall), now = SRVirtualNow();
+  if (due > now && SRClockRate() == 0) {
+    *when = due;
+    return true;
+  }
+  *when = due <= now ? DISPATCH_TIME_NOW : dispatch_time(DISPATCH_TIME_NOW, (int64_t)SRNanoseconds(due - now));
+  return false;
 }
 static intptr_t SemaphoreWait(dispatch_semaphore_t semaphore, dispatch_time_t timeout) {
-  return dispatch_semaphore_wait(semaphore, IsVirtual(SR_CALLER) ? RealTimeout(timeout) : timeout);
+  if (!TimesOutByHand(&timeout, SR_CALLER)) {
+    return dispatch_semaphore_wait(semaphore, timeout);
+  }
+  return WaitUntilDue(semaphore, timeout, SR_CALLER) ? 0 : KERN_OPERATION_TIMED_OUT;
 }
 static intptr_t GroupWait(dispatch_group_t group, dispatch_time_t timeout) {
-  return dispatch_group_wait(group, IsVirtual(SR_CALLER) ? RealTimeout(timeout) : timeout);
+  if (!TimesOutByHand(&timeout, SR_CALLER)) {
+    return dispatch_group_wait(group, timeout);
+  }
+  dispatch_semaphore_t done = dispatch_semaphore_create(0);
+  dispatch_group_notify(group, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+    dispatch_semaphore_signal(done);
+  });
+  return WaitUntilDue(done, timeout, SR_CALLER) ? 0 : KERN_OPERATION_TIMED_OUT;
 }
 static intptr_t BlockWait(dispatch_block_t block, dispatch_time_t timeout) {
-  return dispatch_block_wait(block, IsVirtual(SR_CALLER) ? RealTimeout(timeout) : timeout);
+  if (!TimesOutByHand(&timeout, SR_CALLER)) {
+    return dispatch_block_wait(block, timeout);
+  }
+  dispatch_semaphore_t done = dispatch_semaphore_create(0);
+  dispatch_block_notify(block, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+    dispatch_semaphore_signal(done);
+  });
+  return WaitUntilDue(done, timeout, SR_CALLER) ? 0 : KERN_OPERATION_TIMED_OUT;
 }
 
 // ---------------------------------------------------------------- threads
@@ -321,23 +370,7 @@ static bool SleepsVirtually(const void *caller) {
   return dladdr(caller, &a) && dladdr(foundation, &b) && a.dli_fbase == b.dli_fbase;
 }
 static void Sleep(uint64_t due, const void *caller) {
-  @autoreleasepool {
-    SRTimer *t = [SRTimer new];
-    t->kind = SRTimerSleep;
-    t->due = due;
-    t->wake = dispatch_semaphore_create(0);
-    t->caller = caller;
-    int main = pthread_main_np();
-    pthread_mutex_lock(&gLock);
-    gMainSleeps += main;
-    Insert(t);
-    pthread_cond_signal(&gChanged);
-    pthread_mutex_unlock(&gLock);
-    dispatch_semaphore_wait(t->wake, DISPATCH_TIME_FOREVER);
-    pthread_mutex_lock(&gLock);
-    gMainSleeps -= main;
-    pthread_mutex_unlock(&gLock);
-  }
+  WaitUntilDue(dispatch_semaphore_create(0), due, caller);
 }
 static int NanoSleep(const struct timespec *time, struct timespec *left) {
   if (time && SleepsVirtually(SR_CALLER)) {
@@ -446,7 +479,7 @@ static void Fire(SRTimer *t) {   // with gLock held
       // whatever the block holds may go with it, so the last reference goes where dispatch would let go of it
       dispatch_async_f(t->queue, (void *)CFBridgingRetain(t->block), (dispatch_function_t)CFRelease);
       break;
-    case SRTimerSleep:
+    case SRTimerWait:
       dispatch_semaphore_signal(t->wake);
       break;
     case SRTimerScript:
@@ -503,7 +536,7 @@ static void EndLaunch(void) {
 static const uint64_t kLateness = 1;   // ticks
 
 static void Step(void) {   // a manual clock; gLock held, released while waiting
-  if (!gScripts && !gLaunching && !gMainSleeps) {
+  if (!gScripts && !gLaunching && !gMainWaits) {
     SRTimer *first = gTimers.firstObject;
     if (first && first->due <= SRVirtualNow()) {
       Fire(TakeFirst());
@@ -537,7 +570,7 @@ static void Step(void) {   // a manual clock; gLock held, released while waiting
       return;
     }
   }
-  if (!next || (!gScripts && !gLaunching && !gMainSleeps)) {
+  if (!next || (!gScripts && !gLaunching && !gMainWaits)) {
     return;
   }
   if (next->due > SRVirtualNow()) {
