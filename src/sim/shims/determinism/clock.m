@@ -320,6 +320,9 @@ __attribute__((constructor)) static void Start(void) {
   SRImagesStart();
   SRClockStart();
   if (gClockOn) {
+    if (SRClockRate() == 0) {   // else SwiftUI animates on a thread of its own, racing with the main thread to the next frame
+      [NSUserDefaults.standardUserDefaults registerDefaults:@{ @"com.apple.SwiftUI.DisableAsyncRendering": @YES }];
+    }
     SRRestStart();
     SRTimersStart();
   }
