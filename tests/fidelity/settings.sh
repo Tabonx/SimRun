@@ -17,13 +17,24 @@ start() {
 }
 side='const s = app.screen(); return s.width > s.height ? "landscape" : "portrait"'
 trait() { js "return objc.send(objc.send(objc.send('UIScreen', 'mainScreen'), 'traitCollection'), '$1')"; }
+key="app.getByRole('key', { name: 'q', exact: true })"
+type_qp="for (const name of ['q', 'p']) { await app.getByRole('key', { name, exact: true }).tap(); }
+  return await app.getByRole('textbox').first().value()"
 
 start --set appearance=dark --set orientation=landscape-left
 is "starts dark" 2 "$(js "return objc.send(objc.send(objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'windows'), 'firstObject'), 'traitCollection'), 'userInterfaceStyle')")"
 is "starts turned" landscape "$(js "$side")"
 js "await app.getByText('Keyboard').tap()" >/dev/null
 is "a tap lands in landscape" true "$(js "return (await app.snapshot()).includes('Type something')")"
+js "await app.getByRole('textbox').first().tap()" >/dev/null
+is "has no on-screen keyboard: the Mac's is attached" false "$(js "await app.waitForIdle(); return await $key.isVisible()")"
+change keyboard=software
+is "brings it up" up "$(js "await $key.waitFor(); return 'up'")"
+is "types on it in landscape" qp "$(js "$type_qp")"
 change orientation=portrait
+is "types on it in portrait" qpqp "$(js "$type_qp")"
+change keyboard=hardware
+is "puts it away" away "$(js "await $key.waitFor({ state: 'hidden' }); return 'away'")"
 is "turns back" portrait "$(js "$side")"
 change orientation=portrait-upside-down
 is "stays upright: an iPhone app doesn't support upside down" portrait "$(js "$side")"
