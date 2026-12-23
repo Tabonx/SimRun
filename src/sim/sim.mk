@@ -7,8 +7,8 @@
 SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/wcd.dylib \
-           $(LIB)/containermanagerd.dylib $(LIB)/locationd.dylib
-IOS_ONLY_LIBS := $(LIB)/camera.dylib
+           $(LIB)/containermanagerd.dylib $(LIB)/locationd.dylib $(LIB)/widgets.dylib
+IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/widgets.dylib
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
 
@@ -73,6 +73,22 @@ $(LIB)/camera.dylib: $(CAMERA_OBJ) | $(LIB)
 	  -framework AudioToolbox -framework Accelerate -o $@
 	@$(SIGN) $@ 2>/dev/null
 
+# shims/widgets: widgets.dylib, in the widget extensions that app.dylib spawns to draw their widgets (docs/system.md). Its
+# Swift is compiled against the SDK's interface of WidgetKit with what it lacks added (WidgetKit.swiftinterface). iOS only.
+WIDGETS_DIR := $(SHIMS)/widgets
+WIDGETS_OBJ := $(call sim_objs,$(WIDGETS_DIR)/bootstrap.m)
+WIDGETS_KIT := $(GEN)/widgets/WidgetKit.swiftmodule/arm64-apple-ios-simulator.swiftinterface
+WIDGETS_SDK_KIT = $(shell xcrun -sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/WidgetKit.framework/Modules/WidgetKit.swiftmodule
+$(OBJ)/sim/$(WIDGETS_DIR)/%.o: CPPFLAGS += -I$(SIM)/common
+$(WIDGETS_KIT): $(WIDGETS_DIR)/WidgetKit.swiftinterface
+	@mkdir -p $(@D)
+	@cat $(WIDGETS_SDK_KIT)/$(@F) $< > $@
+$(LIB)/widgets.dylib: $(WIDGETS_DIR)/widgets.swift $(WIDGETS_KIT) $(wildcard $(WIDGETS_DIR)/include/*) $(WIDGETS_OBJ) $(COMMON_OBJ) | $(LIB)
+	$(SIMSWIFT) -swift-version 5 -O -parse-as-library -emit-library -module-name SimRunWidgets -I $(GEN)/widgets -I $(WIDGETS_DIR)/include \
+	  $< $(WIDGETS_OBJ) $(COMMON_OBJ) -framework ExtensionFoundation \
+	  -Xlinker -U -Xlinker '_OBJC_CLASS_$$_CHSWidgetMetrics' -o $@
+	@$(SIGN) $@ 2>/dev/null
+
 # shims/wcd: wcd.dylib, in wcd, the WatchConnectivity daemon (SIMNS_DAEMON_INSERT), what it would ask LaunchServices,
 # AppConduit and Carousel
 WCD_OBJ := $(call sim_objs,$(SHIMS)/wcd/wcd.m)
@@ -94,7 +110,7 @@ $(LIB)/locationd.dylib: $(LOCATIOND_OBJ) | $(LIB)
 	@$(SIGN) $@ 2>/dev/null
 
 OBJS += $(COMMON_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
-        $(CONTAINERMANAGERD_OBJ) $(LOCATIOND_OBJ)
+        $(CONTAINERMANAGERD_OBJ) $(LOCATIOND_OBJ) $(WIDGETS_OBJ)
 
 # watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
 # them apart. dyld_sim skips an inserted library of another platform without a word, and the watchOS SDK can't build

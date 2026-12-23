@@ -1,0 +1,138 @@
+// widgets — the app's widgets as images: starts its widget extension, with widgets.dylib in it, which draws the entries
+// of their timelines (shims/widgets), and ends it again.
+#import <UIKit/UIKit.h>
+#include <dlfcn.h>
+#include <mach-o/getsect.h>
+#include <signal.h>
+#include <sys/wait.h>
+#import "app.h"
+#include "spi.h"
+#import "system/system.h"
+
+// In the extension: its own entry point, that of the type marked @main (a relative reference in the executable). The
+// executable starts at NSExtensionMain, which would check in with launchd first.
+BOOL SRExtensionProgram(int argc, char *argv[]) {
+  unsigned long size = 0;
+  uint8_t *entry = getsectiondata(dlsym(RTLD_MAIN_ONLY, "_mh_execute_header"), "__TEXT", "__swift5_entry", &size);
+  if (!entry || size < sizeof(int32_t)) {
+    return NO;
+  }
+  ((int (*)(int, char *[]))(entry + *(int32_t *)entry))(argc, argv);
+  return YES;
+}
+
+static NSBundle *SRWidgetExtension(void) {
+  NSURL *plugIns = NSBundle.mainBundle.builtInPlugInsURL;
+  for (NSURL *url in plugIns ? [NSFileManager.defaultManager contentsOfDirectoryAtURL:plugIns includingPropertiesForKeys:nil options:0 error:NULL] : @[]) {
+    NSBundle *bundle = [NSBundle bundleWithURL:url];
+    if ([[bundle objectForInfoDictionaryKey:@"NSExtension"][@"NSExtensionPointIdentifier"] isEqual:@"com.apple.widgetkit-extension"]) {
+      return bundle;
+    }
+  }
+  return nil;
+}
+
+// An extension has a data container of its own, next to the app's; what it shares with the app is in an app group.
+static NSArray<NSString *> *SRExtensionEnvironment(NSBundle *extension) {
+  NSString *home = [NSHomeDirectory() stringByAppendingPathComponent:[@"Library/SimRun/Extensions" stringByAppendingPathComponent:extension.bundleIdentifier]];
+  NSString *tmp = [home stringByAppendingPathComponent:@"tmp"];
+  for (NSString *dir in @[ tmp, [home stringByAppendingPathComponent:@"Documents"], [home stringByAppendingPathComponent:@"Library/Caches"] ]) {
+    [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
+  }
+  return @[ [@"HOME=" stringByAppendingString:home], [@"CFFIXED_USER_HOME=" stringByAppendingString:home], [NSString stringWithFormat:@"TMPDIR=%@/", tmp],
+            [@"XPC_SERVICE_NAME=" stringByAppendingString:extension.bundleIdentifier] ];
+}
+
+// name: { width, height, radius } in points on a screen this wide (Human Interface Guidelines, Widgets)
+static NSArray<NSDictionary *> *SRWidgetFamilies(CGFloat width) {
+  static const struct {
+    CGFloat screen, small, medium, large;
+  } kSizes[] = { { 430, 170, 364, 382 }, { 414, 169, 360, 379 }, { 390, 158, 338, 354 }, { 375, 155, 329, 345 }, { 0, 141, 292, 311 } };
+  size_t i = 0;
+  while (width < kSizes[i].screen) {
+    i++;
+  }
+  CGFloat small = kSizes[i].small, medium = kSizes[i].medium, large = kSizes[i].large;
+  return @[
+    @{ @"name": @"small", @"width": @(small), @"height": @(small), @"radius": @22 },
+    @{ @"name": @"medium", @"width": @(medium), @"height": @(small), @"radius": @22 },
+    @{ @"name": @"large", @"width": @(medium), @"height": @(large), @"radius": @22 },
+    @{ @"name": @"circular", @"width": @72, @"height": @72, @"radius": @36 },
+    @{ @"name": @"rectangular", @"width": @160, @"height": @72, @"radius": @0 },
+    @{ @"name": @"inline", @"width": @234, @"height": @26, @"radius": @0 },
+  ];
+}
+
+// The request for the extension, or nil and what is wrong with the arguments.
+static NSDictionary *SRWidgetRequest(NSDictionary *args, NSString **error) {
+  NSMutableDictionary *request = [NSMutableDictionary dictionary];
+  request[@"kind"] = args[@"kind"];
+  NSString *directory = args[@"directory"];
+  if (!directory) {
+    return request;
+  }
+  NSArray *families = SRWidgetFamilies(MIN(UIScreen.mainScreen.bounds.size.width, UIScreen.mainScreen.bounds.size.height));
+  if (args[@"family"]) {
+    NSArray *chosen = [families filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"name == %@", args[@"family"]]];
+    if (!chosen.count) {
+      *error = [NSString stringWithFormat:@"There is no family %@ (%@)", args[@"family"], [[families valueForKey:@"name"] componentsJoinedByString:@", "]];
+      return nil;
+    }
+    families = chosen;
+  }
+  [request addEntriesFromDictionary:@{ @"families": families, @"directory": directory, @"scale": @(UIScreen.mainScreen.scale),
+                                       @"dark": UIScreen.mainScreen.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @YES : @NO }];
+  request[@"dark"] = args[@"dark"] ?: request[@"dark"];
+  request[@"limit"] = args[@"limit"];
+  return request;
+}
+
+static void SRAskWidgets(NSDictionary *args, SRSystemReply reply) {
+  NSBundle *extension = SRWidgetExtension();
+  if (!extension) {
+    reply(nil, @"The app has no widget extension");
+    return;
+  }
+  NSString *error = nil;
+  NSDictionary *request = SRWidgetRequest(args, &error);
+  if (!request) {
+    reply(nil, error);
+    return;
+  }
+  NSData *json = [NSJSONSerialization dataWithJSONObject:request options:0 error:NULL];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    SRHelper h = { .path = extension.executablePath.fileSystemRepresentation, .role = SRRoleExtension, .insert = "xpcservices.dylib:app.dylib:widgets.dylib",
+                   .environment = SRExtensionEnvironment(extension), .inNamespace = YES, .timeoutSeconds = 30, .tag = "widgets" };
+    mach_port_t listener = MACH_PORT_NULL;
+    pid_t pid = SRSpawnHelper(&h, &listener);
+    if (pid < 0) {
+      reply(nil, [NSString stringWithFormat:@"%@ didn't start, the app's log may say why", extension.bundlePath.lastPathComponent]);
+      return;
+    }
+    xpc_connection_t c = sr_xpc_create_from_endpoint(xpc_endpoint_create_mach_port_4sim(listener));
+    xpc_connection_set_event_handler(c, ^(xpc_object_t event) {});
+    xpc_connection_activate(c);
+    xpc_object_t message = xpc_dictionary_create(NULL, NULL, 0);
+    xpc_dictionary_set_data(message, "request", json.bytes, json.length);
+    xpc_object_t answer = xpc_connection_send_message_with_reply_sync(c, message);
+    size_t size = 0;
+    const void *bytes = xpc_get_type(answer) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_data(answer, "answer", &size) : NULL;
+    const char *problem = xpc_get_type(answer) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(answer, "error") : NULL;
+    id value = bytes ? [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:bytes length:size] options:0 error:NULL] : nil;
+    xpc_connection_cancel(c);
+    if (!bytes && !problem) {
+      sleep(1);   // it is crashing: for its own status
+    }
+    kill(pid, SIGKILL);   // our child, done
+    int status = 0;
+    waitpid(pid, &status, 0);
+    NSString *how = WIFSIGNALED(status) ? [NSString stringWithFormat:@"(%s)", strsignal(WTERMSIG(status))] : [NSString stringWithFormat:@"with %d", WEXITSTATUS(status)];
+    reply(value, value ? nil : problem ? @(problem) : [@"The widget extension exited " stringByAppendingString:how]);
+  });
+}
+
+void SRWidgetsStart(void) {
+  SRSystemOn(@"widgets", ^(NSDictionary *args, SRSystemReply reply) {
+    SRAskWidgets(args, reply);
+  });
+}

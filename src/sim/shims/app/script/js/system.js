@@ -24,6 +24,7 @@ const system = Object.freeze(internal.trackAll({
   deliverNotification: id => settled('notifications-deliver', { id }),
   privacy: (action, service) => perform('privacy', { action, service }),
   setLocation: location => perform('location', location),
+  widgets: (options = {}) => perform('widgets', options),
   state: () => perform('state'),
 }, 'system'));
 

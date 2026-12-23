@@ -1,0 +1,32 @@
+
+// what widgets.dylib uses of WidgetKit that isn't in the SDK's interface, but is in its .tbd
+public import ChronoServices
+@available(iOS 17.0, *) @_hasMissingDesignatedInitializers @objc public class DescriptorFetchResult : ObjectiveC.NSObject {
+  final public var widgetDescriptors: [ChronoServices.CHSWidgetDescriptor] { get }
+}
+@available(iOS 17.0, *) @objc public class TimelineRequest : ObjectiveC.NSObject {
+  public init(widget: ChronoServices.CHSWidget, environment: WidgetKit.WidgetEnvironment, fileHandle: Foundation.FileHandle)
+}
+@available(iOS 17.0, *) public struct WidgetEnvironment {
+  public init(from values: SwiftUICore.EnvironmentValues)
+}
+@available(iOS 17.0, *) public enum InternalWidgetFamily {
+  case systemSmall   // an enum without cases would have no values
+  public init(_ family: ChronoServices.CHSWidgetFamily)
+}
+@available(iOS 17.0, *) public struct ViewableTimelineEntry {
+  public var date: Foundation.Date { get }
+  public var view: SwiftUICore.AnyView { get }
+}
+@available(iOS 17.0, *) @_hasMissingDesignatedInitializers public class _TimelineArchivedViewCollection {
+  public var entries: [any WidgetKit.TimelineEntry] { get }
+  public func viewableEntry(for index: Swift.Int, in values: SwiftUICore.EnvironmentValues, ignoringEnvironmentKeys: [Swift.AnyKeyPath]) throws -> WidgetKit.ViewableTimelineEntry?
+}
+@available(iOS 17.0, *) @_hasMissingDesignatedInitializers public class WidgetArchiver {
+  public static func unarchive(from data: Foundation.Data) throws -> WidgetKit._TimelineArchivedViewCollection
+}
+@available(iOS 17.0, *) extension SwiftUICore.EnvironmentValues {
+  public var _widgetMetrics: ChronoServices.CHSWidgetMetrics { get set }
+  public var _widgetFamily: WidgetKit.InternalWidgetFamily { get set }
+  public var _showsWidgetBackground: Swift.Bool { get set }
+}

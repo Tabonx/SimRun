@@ -3,13 +3,14 @@
 # ---------------------------------------------------------------- test apps
 # A test app <Name>: build/apps/<Name>.app with the executable <Name>, built from <Name>_SRC by <Name>_CC with
 # <Name>_FLAGS (and <Name>_DEPS, if those name files), <Name>_DIR/Info.plist, and the test apps named in <Name>_WATCH in
-# its Watch/ folder, as Xcode embeds an iPhone app's Watch apps; signed.
+# its Watch/ folder, as Xcode embeds an iPhone app's Watch apps, and the extensions <Name>_PLUGINS in PlugIns/; signed.
 IOS_SWIFT   = xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios$(1)-simulator -parse-as-library
 WATCH_SWIFT = xcrun -sdk watchsimulator swiftc -target arm64-apple-watchos$(1)-simulator -parse-as-library
 define test_app
-$(APPS)/$(1).app: $$($(1)_SRC) $$($(1)_DIR)/Info.plist $$($(1)_DEPS) $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) | $(APPS)
+$(APPS)/$(1).app: $$($(1)_SRC) $$($(1)_DIR)/Info.plist $$($(1)_DEPS) $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) $$($(1)_PLUGINS) | $(APPS)
 	@rm -rf $$@ && mkdir -p $$@ && cp $$($(1)_DIR)/Info.plist $$@/
 	$$(if $$($(1)_WATCH),@mkdir -p $$@/Watch && cp -R $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) $$@/Watch/)
+	$$(if $$($(1)_PLUGINS),@mkdir -p $$@/PlugIns && cp -R $$($(1)_PLUGINS) $$@/PlugIns/)
 	$$($(1)_CC) $$($(1)_SRC) $$($(1)_FLAGS) -o $$@/$(1)
 	@$$(SIGN) $$@ 2>/dev/null
 endef
@@ -74,6 +75,11 @@ SystemTest_SRC   := $(wildcard $(SystemTest_DIR)/*.swift)
 SystemTest_CC    := $(call IOS_SWIFT,17.0)
 SystemTest_DEPS  := $(SystemTest_DIR)/Entitlements.plist
 SystemTest_FLAGS := -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker $(SystemTest_DEPS)
+SystemTest_PLUGINS := $(BUILD)/plugins/SystemWidgets.appex
+$(SystemTest_PLUGINS): $(wildcard $(SystemTest_DIR)/Widgets/*)
+	@mkdir -p $@ && cp $(SystemTest_DIR)/Widgets/Info.plist $@/
+	$(SystemTest_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/SystemWidgets
+	@$(SIGN) $@ 2>/dev/null
 SystemUIKit_DIR   := tests/apps/systemuikit
 SystemUIKit_SRC   := $(SystemUIKit_DIR)/main.m
 SystemUIKit_CC    := $(SIMCC)

@@ -40,6 +40,8 @@ SR_HIDDEN BOOL SRIsAssociated(NSString *service, NSString *host);   // links.m: 
 SR_HIDDEN void SRNotificationsStart(void);
 SR_HIDDEN void SRPrivacyStart(void);
 SR_HIDDEN void SRLocationStart(void);
+SR_HIDDEN void SRWidgetsStart(void);
+SR_HIDDEN BOOL SRExtensionProgram(int argc, char *argv[]);   // widgets.m: runs the extension this process is; NO if it can't
 SR_HIDDEN int SRLocationAuthorization(void);   // location.m: CLAuthorizationStatus
 SR_HIDDEN void SRAuthorizeLocation(int status);
 SR_HIDDEN void SRLocationTellState(BOOL foreground);   // location.m: for locationd, which asks whether the app is in use
