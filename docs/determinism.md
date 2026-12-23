@@ -1,0 +1,172 @@
+# Repeatable runs: clock, seeds, network and saved states
+
+**Status: working.** An app can run at a chosen date on a clock that stands still until a script lets time pass, with
+random numbers from a seed and its HTTP requests answered from a recording. Two such runs draw the same pixels. Its
+data can be saved and put back in an instant.
+
+```bash
+simrun state save MyApp signed-in
+simrun run --detach --headless --mute --record flow.har MyApp.app        # once, online
+simrun quit MyApp
+simrun state restore MyApp signed-in
+simrun run --detach --headless --mute --clock manual --date 2026-01-01T12:00:00Z --time-zone UTC \
+  --seed 7 --replay flow.har MyApp.app
+simrun eval MyApp -f flow.js
+```
+
+`tests/determinism/epoch.py` does this with Epoch, a large SwiftUI app: 11 screens in each run, offline. In 36 runs (four
+batches, load average 4 to 37) 395 of 396 screenshots were the same bytes as in the batch's other runs. In the last one,
+185 pixels of glass were off by 1 of 255.
+
+The script takes no longer than on the Mac's clock: 17.9 s against 20.9 s (median of 3, load 20 to 54). The launch takes
+3.7 s instead of 2.0 s.
+
+## The clock
+
+| Option | |
+|---|---|
+| `--clock manual` | Time passes only while a script waits. |
+| `--clock 10` | Time passes ten times faster than it does (up to 100). |
+| `--date <date>` | The app starts at this date. Without `--clock` time then passes as usual. |
+| `--time-zone <name>` | The app's time zone. |
+
+Everything in the app follows: `Date`, `Timer`, `Task.sleep`, dispatch timers and waits with a timeout, `Thread.sleep`,
+`CADisplayLink`, UIKit's, SwiftUI's and Core Animation's animations. The network and TLS keep the real time, so
+certificates stay valid in any year.
+
+Scripts have `app.clock`, after Playwright's `page.clock`:
+
+| | |
+|---|---|
+| `now()`, `rate()` | the app's date; its speed, 0 for a manual clock |
+| `await runFor(ms \| "mm:ss" \| "hh:mm:ss")` | let that much time pass; every timer fires on its way |
+| `await fastForward(span)` | jump ahead, as after the Mac slept: timers that came due fire once |
+| `await setFixedTime(date)` | `Date` stands still at that date, timers go on |
+| `await setSystemTime(date)` | change the date, as the user can in Settings |
+| `pause()`, `resume(rate)` | stop the clock, let it run |
+| `timers(within)` | what is due next, and whose it is |
+
+An hour of an idle app passes in less than a minute with `runFor("01:00:00")`.
+
+### On a manual clock
+
+- `sleep`, `expect`, actions and `waitForIdle` let the app's time pass, not yours. There are no motions to wait for, so
+  there is no option to skip animations.
+- An action ends once the app has come to rest, at the next half second of the app's time. So the next one starts on the
+  same frame in each run.
+- The launch ends 5, 10, 15 or 20 s into the app's time: half a second after its last frame, rounded up.
+- The caret doesn't blink.
+- SwiftUI draws on the main thread only.
+
+### How it works
+
+`determinism.dylib` (`src/sim/shims/determinism`) is inserted only into apps launched with a clock, a date or a seed. It
+interposes the functions that tell the time or wait for it.
+
+On a manual clock, time goes from one timer to the next. Before each step the library waits until the app is **at
+rest** (`rest.m`): no thread runs, and no answer is awaited from the GPU, a daemon or the network. So all that one timer
+sets off happens before the next one is due. The frameworks needed more than that:
+
+- `-[MTLCommandBuffer commit]` returns when the GPU is done, and the GPU's timestamps are the app's time. Core Animation
+  plans its frames by them.
+- Work handed to a dispatch queue shows in no thread until the kernel provides one. An empty block sent through the global
+  queues, and through a serial queue of each class, shows when it has started.
+- UIKit's animation thread waits for the main thread with a timeout of a few milliseconds. Timeouts are up by the app's
+  time.
+- A timer fires 0.5 us late. Run loops keep dates in doubles, and Core Animation ignores an animation's end that comes a
+  rounding error too early.
+
+`DETERMINISM_VERBOSE=1` logs why the app isn't at rest, `2` each step with the number of frames so far. Two such logs
+show where two runs part.
+
+### What still differs
+
+- **Web views.** WebKit's processes keep real time.
+- **An app that never rests.** One that polls or computes without end gets 15 s of CPU time, then 1 s per step. The log
+  says so.
+- **`pthread_cond_timedwait`** and a library's own `usleep` take real time.
+
+## Randomness
+
+With `--seed <number>`, `arc4random`, `SystemRandomNumberGenerator`, `UUID()` and `SecRandomCopyBytes` give the same
+numbers in every run, and Swift's `Set` and `Dictionary` keep their order. TLS keeps real randomness.
+
+Each place in the app's code that asks has a sequence of its own. So the order in which threads ask doesn't matter.
+
+## The network
+
+| Option | |
+|---|---|
+| `--record <file.har>` | Write each HTTP request with its response to a HAR 1.2 file, one entry per line. |
+| `--replay <file.har>` | Answer from the file. A request that isn't in it fails. |
+| `--network offline` | No network. |
+| `--network slow` | 400 ms before each response, 50 kB/s. |
+| `--network latency=<ms>,rate=<kB/s>` | Other conditions. |
+
+- There is no proxy and no certificate to install. A `URLProtocol` in each `URLSession` sees requests before they are
+  encrypted.
+- Credentials are recorded as `REDACTED`: headers such as `Authorization`, `Cookie` and API keys, and the usual names in
+  queries, forms and JSON (`access_token`, `password`). **Other personal data stays.** Look at a recording before you
+  share it. `NETWORK_RECORD_SECRETS=1` keeps everything.
+- The nth request with the same method, URL and body gets the nth recorded response, later ones the last. If no body
+  matches, method and URL are enough.
+- While replaying or offline, nothing else gets out either: WebSockets, Network.framework, sockets and web views can only
+  connect to this Mac. Names are still looked up.
+- WebSockets, Network.framework, background sessions and web views are not recorded, routed or slowed down.
+  `NWPathMonitor` always reports the Mac's network.
+
+Scripts can answer requests, as in Playwright:
+
+```js
+app.route("**/v1/profile", { json: { name: "Ada" } });
+app.route(/\/images\//, route => route.abort("timedout"));
+app.route("**/v1/list*", async route => { await sleep(500); await route.continue(); });
+app.unroute();
+app.network.setOffline(true);
+app.network.setConditions({ latency: 2000, bytesPerSecond: 10000 });
+app.network.requests("**/v1/**");     // { method, url, status | error, from, ms }
+```
+
+`waitForIdle` waits for requests too, once the app was launched with one of these options or a script has routed one.
+
+## Saved states
+
+```bash
+simrun state save MyApp signed-in           # also while it runs
+simrun state restore MyApp signed-in --relaunch
+simrun state list MyApp
+simrun state delete MyApp signed-in
+```
+
+A state is all of a profile's data: its container with the preferences, its app groups and its keychain items. The next
+launch sees exactly that. It can be restored into another profile (`-p`).
+
+- States are APFS clones, in `States/<bundle ID>/<name>` of the data directory. They take no space until something
+  changes. Saving and restoring take 13 ms each (median of 3, load 7).
+- A running app is stopped for the moment of saving, and quit before restoring.
+- cfprefsd keeps preferences in memory and would write them back over the restored files, so it is stopped. It starts
+  again when an app needs it.
+- Keychain items belong to an app, not to a profile. Restoring replaces them for all of the app's profiles.
+
+## Why not a checkpoint of the process
+
+`fork` is the only way to copy a running process that macOS offers without root. Tried on Epoch from inside:
+
+| | Epoch | its copy, 7.5 ms later |
+|---|---|---|
+| threads | 16 | 1 |
+| Mach receive rights | 101 | 3 |
+| Mach send rights | 255 | 6 |
+| GPU | works | a command buffer never completes |
+
+UIKit, Core Animation and Metal live in what is lost: their threads, ports and connections to the window server, the GPU
+and daemons. Nothing in user space can recreate those under the same names in another process.
+
+The closest useful thing is `state restore --relaunch` with an argument or URL that opens the right screen. Epoch is
+usable again after 3.0 s, and a script has found an element of its show page after 6.0 s (median of 5, load 4). About
+half of that is UIKit loading its accessibility support, once per launch.
+
+## Tests
+
+- `python3 -m unittest discover -s tests/determinism`, after `make core build/apps/RepeatTest.app`.
+- `python3 tests/determinism/epoch.py <Epoch.app> --runs 4` compares its screenshots. It exits 1 if any two runs differ.

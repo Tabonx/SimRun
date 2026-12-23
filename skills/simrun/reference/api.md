@@ -123,12 +123,47 @@ error shows what was expected and what was found.
 | `app.crown(delta, { duration = 300 })` | watchOS: turns the Digital Crown as a scroll of `delta` points would. Positive scrolls down; watchOS decides how far. It scrolls what the Crown scrolls (the focused list or scroll view) and turns `.digitalCrownRotation` values. Throws in an iPhone app. |
 | `app.type(text)` | Types into whatever text input has keyboard focus. |
 | `app.press(key)` | Presses a key on whatever has keyboard focus. |
-| `app.waitForIdle({ quiet = 100, timeout = 2000 })` | Waits until no frame has been drawn for `quiet` ms. Returns false if that didn't happen within `timeout`. |
+| `app.waitForIdle({ quiet = 100, timeout = 2000 })` | Waits until no frame has been drawn, and no request it can see been under way, for `quiet` ms. Returns false if that didn't happen within `timeout`. |
 | `app.screen()` | `{ width, height, scale }`, in points. |
 | `app.setDefaultTimeout(ms)` | Sets the timeout for actions, `waitFor` and `expect`. |
 | `await app.ax.elements({ all })` | The elements as records, on screen only unless `all` is set. |
 | `await app.ax.tree({ all })` | The raw accessibility tree with class names. `all` includes containers. |
 | `app.views()` | The view hierarchy as indented text, with class names and frames. |
+
+## Time
+
+`app.clock` needs an app launched with `--clock` or `--date`. A span is ms, `"mm:ss"` or `"hh:mm:ss"`; a date is a `Date`,
+ms since 1970 or a string.
+
+| | |
+|---|---|
+| `app.clock.now()`, `app.clock.rate()` | The app's date, and how fast its time passes: 0 on a manual clock. |
+| `await app.clock.runFor(span)` | Lets that much time pass. Every timer fires on its way. |
+| `await app.clock.fastForward(span)` | Jumps ahead. Timers that came due fire once. |
+| `await app.clock.setFixedTime(date)` | `Date` stands still there; timers go on. |
+| `await app.clock.setSystemTime(date)` | Changes the date. Time goes on from it. |
+| `app.clock.pause()`, `app.clock.resume(rate = 1)` | Makes the clock manual, or lets it run. |
+| `app.clock.timers(within = 60000)` | What is due within that span: `{ in, repeats, owner, function }`. |
+
+On a manual clock `sleep`, timeouts and every wait count the app's time.
+
+## Network
+
+These see the app's `URLSession` requests, not web views, WebSockets or background sessions.
+
+| | |
+|---|---|
+| `app.route(pattern, response)` | Answers matching requests with `{ status, headers, contentType, body, json, base64 }`. |
+| `app.route(pattern, (route, request) => …)` | Decides about each: `route.fulfill(response)`, `route.abort(reason)`, `route.continue()`, `route.fallback()` (the next route that matches). |
+| `app.unroute(pattern?)` | Removes the pattern's routes, or all. |
+| `app.network.requests(pattern?)` | The requests so far: `{ method, url, status, error, from, ms }`. `from` is `network`, `recording`, `route` or `none`. |
+| `app.network.setOffline(offline)` | Cuts the app off, or connects it again. |
+| `app.network.setConditions({ latency, bytesPerSecond })` | Delays each response by `latency` ms and slows it down. `null`: neither. |
+
+- **Pattern:** a glob (`**/v1/*`), a RegExp or a function of the URL. The newest route that matches is asked.
+- **`request`:** `{ method, url, headers, body }`.
+- **`abort` reasons:** `failed`, `timedout`, `internetdisconnected`, `namenotresolved`, `connectionrefused`,
+  `connectionreset`, `certificate`, `aborted`, or an `NSURLError` code.
 
 ## Keys
 

@@ -41,6 +41,29 @@ Launch options:
   profiles, so pick a name of your own when other agents may run the same app, and pass `-p` to the other commands too.
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
 
+## Runs that repeat
+
+For screenshots to compare, a flaky test, or a screen that depends on the date:
+
+```bash
+simrun state save MyApp start                                         # its data, to begin each run with
+simrun run --detach --headless --mute --record flow.har MyApp.app     # once, online; drive it through the flow
+simrun quit MyApp
+simrun state restore MyApp start
+simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --time-zone UTC \
+  --seed 1 --replay flow.har MyApp.app
+```
+
+- **`--clock manual`** stops the app's time while no script waits. Animations take no time of yours, and equal steps give
+  equal pixels. `await app.clock.runFor("05:00")` lets five minutes pass. `--date` alone only sets the date.
+- **`--replay`** answers HTTP requests from the recording and keeps the app offline. A recording has no credentials, but
+  it has the response bodies: don't commit one with personal data.
+- **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
+  `app.route("**/v1/**", route => route.abort())`. `--network offline` or `slow` sets the conditions.
+- **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It
+  replaces the profile's data.
+- Something still differs? A web view keeps real time.
+
 ## Snapshots
 
 ```

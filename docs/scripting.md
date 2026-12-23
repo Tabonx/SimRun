@@ -130,6 +130,7 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 | `app.type(text)` | text, into whatever text input has keyboard focus |
 | `app.press(key)` | a key, into whatever has keyboard focus |
 | `app.waitForIdle({ quiet, timeout })` | until no frame has been drawn for `quiet` ms (100), at most `timeout` ms (2000) |
+| `app.clock`, `app.route(…)`, `app.unroute(…)`, `app.network` | the app's time, and its HTTP requests ([determinism.md](determinism.md)) |
 | `app.screen()` | `{ width, height, scale }`, in points |
 | `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups }` |
 | `await app.ax.tree({ all })` | the raw accessibility tree with class names (`all`: with containers) |
@@ -180,7 +181,8 @@ so the native functions and the modules' shared internals never become globals, 
 **Waiting for the UI to settle** (`app.waitForIdle`, after every action) watches SimFramebuffer's count of presented
 frames (`SimRunFBFrameCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
 doesn't count as quiet: a tap that pushes a page stalls it for about half a second while SwiftUI builds the page,
-before the first frame of the transition, and a wall-clock rule took that for the end of it.
+before the first frame of the transition, and a wall-clock rule took that for the end of it. Requests under way count
+as busy where they are seen, and on a manual clock it is exact ([determinism.md](determinism.md#on-a-manual-clock)).
 
 ## JavaScriptCore
 
