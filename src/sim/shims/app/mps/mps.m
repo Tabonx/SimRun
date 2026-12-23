@@ -61,9 +61,10 @@ static void patch_descriptor(Class c) {
 static const void *kPrivateHeap = &kPrivateHeap;
 static IMP gNewHeap, gHeapBuffer, gHeapBufferAt, gHeapTexture, gHeapTextureAt;
 
+extern const char *dyld_image_path_containing_address(const void *address);
 static BOOL called_from_mps(const void *ret) {
-  Dl_info di;
-  return dladdr(ret, &di) && di.dli_fname && strstr(di.dli_fname, "/MetalPerformanceShaders");
+  const char *path = dyld_image_path_containing_address(ret);
+  return path && strstr(path, "/MetalPerformanceShaders");
 }
 static BOOL made_private(id heap) {
   return objc_getAssociatedObject(heap, kPrivateHeap) != nil;
