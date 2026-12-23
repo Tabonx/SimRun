@@ -79,6 +79,9 @@ class App:
             time.sleep(0.1)
         check(what, not missing, f"missing: {missing}\n{screen}")
 
+    def write(self, file, text):
+        (self.project / file).write_text(text)
+
     def edit(self, file, *replacements):
         path = self.project / file
         text = path.read_text()
@@ -133,6 +136,12 @@ def solo():
     app.edit(theme, ("enum Theme {", 'struct Fancy: View {\n    @State private var on = true\n    var body: some View {\n        Toggle("fancy", isOn: $on)\n    }\n}\n\nenum Theme {'))
     app.reload("new view type in another file", says="Fancy.body")
     app.shows("new view type in another file", "fancy", "launches 2")
+    app.write("Sources/Fresh.swift", 'import SwiftUI\n\nstruct Fresh: View {\n    var body: some View {\n        Text("fresh")\n    }\n}\n')
+    app.edit(theme, ('Toggle("fancy", isOn: $on)', 'VStack {\n            Toggle("fancy", isOn: $on)\n            Fresh()\n        }'))
+    app.reload("new file", says="Fresh.swift")
+    app.shows("new file", "fancy", "fresh")
+    app.edit(theme, ("            Fresh()", "            Fresh().bold()"))
+    app.reload("file that uses the new one", says="Reloaded Theme.swift")
     app.edit(theme, ('Toggle("fancy", isOn: $on)', 'Toggle("very fancy", isOn: $on).padding()'))
     app.reload("body of a view that came with a reload", says="Fancy.body")
     app.shows("body of a view that came with a reload", "very fancy")
@@ -224,6 +233,10 @@ def watch():
     app.edit("Sources/CounterView.swift", ('Text("Title two")', "Text(1)"))
     app.edit("Sources/CounterView.swift", ("Text(1)", 'Text("Title three").bold()'))
     app.shows("--watch: after an error", "Title three")
+    app.edit("Sources/CounterView.swift", ("Title three", "Title four"))
+    time.sleep(0.4)
+    app.edit("Sources/CounterView.swift", ("Title four", "Title five"))
+    app.shows("--watch: an edit while the one before it compiles", "Title five")
     app.quit()
     try:
         check("--watch: ends with the app", watcher.wait(timeout=10) == FAILED)

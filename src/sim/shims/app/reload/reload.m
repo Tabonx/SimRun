@@ -593,6 +593,9 @@ static NSDictionary *Load(NSDictionary *request) {
   if (error) {
     return @{ @"error" : @"cannot change the app's code in memory; relaunch it" };
   }
+  if (compared) {
+    [missed filterUsingPredicate:[NSPredicate predicateWithFormat:@"self IN %@", changes.changed]];
+  }
   double patched = Now();
   for (NSDictionary *entry in request[@"objects"]) {
     if (entry[@"source"]) {

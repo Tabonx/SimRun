@@ -110,6 +110,12 @@ enum { RELOADED = 0, FAILED = 1, NEEDS_RELAUNCH = 3 };
   NSMutableArray<SRModule *> *order = [NSMutableArray array];
   NSMapTable<SRModule *, NSMutableDictionary *> *objects = [NSMapTable strongToStrongObjectsMapTable];
   NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
+  NSDate *now = NSDate.date;
+  for (NSDictionary *file in _built) {
+    if (!file[@"object"] && !_command) {
+      [[self moduleFor:[self objectNear:file[@"source"]] error:error] addSource:file[@"source"]];
+    }
+  }
   for (NSString *source in sources) {
     NSString *object = nil;
     for (NSDictionary *file in _built) {
@@ -164,6 +170,9 @@ enum { RELOADED = 0, FAILED = 1, NEEDS_RELAUNCH = 3 };
         [other useInterfaceOf:module in:directory];
       }
     }
+  }
+  for (NSDictionary *entry in entries) {   // an edit made while it compiled is newer than what it compiled
+    [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate : now } ofItemAtPath:entry[@"object"] error:nil];
   }
   return entries;
 }
@@ -272,7 +281,22 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
       [sources addObject:source];
     }
   }
-  return sources;
+  return [sources arrayByAddingObjectsFromArray:[self addedSince:started]];
+}
+
+// Files that appeared next to the app's since it started.
+- (NSArray<NSString *> *)addedSince:(NSDate *)started {
+  NSSet<NSString *> *known = [NSSet setWithArray:[_built valueForKey:@"source"]];
+  NSMutableArray<NSString *> *added = [NSMutableArray array];
+  for (NSString *directory in [NSSet setWithArray:[known.allObjects valueForKey:@"stringByDeletingLastPathComponent"]]) {
+    for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil]) {
+      NSString *path = [directory stringByAppendingPathComponent:name];
+      if ([name.pathExtension isEqualToString:@"swift"] && ![known containsObject:path] && [SRModified(path) compare:started] == NSOrderedDescending) {
+        [added addObject:path];
+      }
+    }
+  }
+  return added;
 }
 
 // A file as the build spells its path: it may be there through a symbolic link.

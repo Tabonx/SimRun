@@ -88,10 +88,14 @@ static BOOL IsShort(uintptr_t function) {
   return NO;
 }
 
-// Unused room for one more branch to a far target, between an image's header and its first section.
-static uintptr_t NextIsland(uintptr_t from) {
-  static NSMutableDictionary<NSNumber *, NSNumber *> *used;
+// Room for this function's branch to a far target, between its image's header and first section.
+static uintptr_t IslandOf(uintptr_t from) {
+  static NSMutableDictionary<NSNumber *, NSNumber *> *used, *islands;
   used = used ?: [NSMutableDictionary dictionary];
+  islands = islands ?: [NSMutableDictionary dictionary];
+  if (islands[@(from)]) {
+    return islands[@(from)].unsignedLongValue;
+  }
   uintptr_t start, end;
   if (!SRImageTextRange(from, &start, &end)) {
     return 0;
@@ -112,6 +116,7 @@ static uintptr_t NextIsland(uintptr_t from) {
     return 0;
   }
   used[@(start)] = @(island + 16);
+  islands[@(from)] = @(island);
   return island;
 }
 
@@ -155,7 +160,7 @@ typedef struct {
     return YES;
   }
   if (!Reaches(from, to)) {
-    target = NextIsland(from);
+    target = IslandOf(from);
     if (!target) {
       return NO;
     }

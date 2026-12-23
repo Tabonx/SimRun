@@ -233,6 +233,9 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
 }
 
 - (BOOL)compile:(NSDictionary<NSString *, NSString *> *)objects inputs:(NSDictionary<NSString *, NSString *> *)inputs errors:(NSString **)errors {
+  [_sources filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *source, id bindings) {
+    return !access(source.fileSystemRepresentation, F_OK);
+  }]];
   NSArray<NSString *> *changed = [_sources filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *source, id bindings) {
     return objects[source] != nil;
   }]];
