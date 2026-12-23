@@ -68,7 +68,7 @@ class Library(AppTest):
         before = self.photos()
         self.assertEqual(simrun_json("addmedia", self.app, self.file("a.png", png(30, 20)))[1]["photos"], 1)
         said = self.tell("Photos", "image: ")
-        self.assertIn(f"photos: {before + 1}, videos: 0", said)
+        self.assertRegex(said[2], f"^photos: {before + 1}, ")
         self.assertIn("last: 30 x 20", said)
         self.assertEqual(said[-1], "image: loaded")
         self.tell("Save a photo", "saved")

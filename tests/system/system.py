@@ -57,7 +57,8 @@ class AppTest(unittest.TestCase):
         """the events up to and with `event`"""
         got, start = [], time.time()
         while event not in got:
-            self.assertLess(time.time() - start, seconds, f"no {event!r} in {got}")
+            if time.time() - start > seconds:
+                self.fail(f"no {event!r} in {got}, on the screen:\n" + simrun("eval", self.app, "app.snapshot()").stdout)
             got += self.events()
             time.sleep(0.05)
         return got
