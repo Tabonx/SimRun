@@ -24,21 +24,24 @@ static uint32_t Hash(const char *s) {
 }
 
 void SRAppImages(void (^visit)(const struct mach_header_64 *, intptr_t, const char *)) {
-  char bundle[PATH_MAX], real[PATH_MAX];
-  if (!realpath(NSBundle.mainBundle.bundlePath.fileSystemRepresentation, bundle)) {
+  static NSMutableIndexSet *indexes;
+  static uint32_t seen;
+  static char bundle[PATH_MAX];
+  if (!indexes && !realpath(NSBundle.mainBundle.bundlePath.fileSystemRepresentation, bundle)) {
     return;
   }
+  indexes = indexes ?: [NSMutableIndexSet indexSet];
   size_t n = strlen(bundle);
-  for (uint32_t i = 0; i < _dyld_image_count(); i++) {
-    const char *path = _dyld_get_image_name(i);
-    const char *name = strrchr(path, '/');
-    if (name && !strcmp(name, "/__preview.dylib")) {
-      continue;
-    }
-    if (realpath(path, real) && !strncmp(real, bundle, n) && real[n] == '/') {
-      visit((const struct mach_header_64 *)_dyld_get_image_header(i), _dyld_get_image_vmaddr_slide(i), path);
+  for (; seen < _dyld_image_count(); seen++) {
+    char real[PATH_MAX];
+    const char *path = _dyld_get_image_name(seen), *name = strrchr(path, '/');
+    if (name && strcmp(name, "/__preview.dylib") && realpath(path, real) && !strncmp(real, bundle, n) && real[n] == '/') {
+      [indexes addIndex:seen];
     }
   }
+  [indexes enumerateIndexesUsingBlock:^(NSUInteger i, BOOL *stop) {
+    visit((const struct mach_header_64 *)_dyld_get_image_header((uint32_t)i), _dyld_get_image_vmaddr_slide((uint32_t)i), _dyld_get_image_name((uint32_t)i));
+  }];
 }
 
 static void EachCommand(const struct mach_header_64 *header, void (^visit)(const struct load_command *)) {
