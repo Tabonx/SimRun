@@ -1,6 +1,6 @@
 # SimRun — running iOS-Simulator UIKit apps as plain host processes (Approach B)
 
-Goal: launch an arm64 iOS-Simulator app binary (platform IOSSIMULATOR) directly on macOS 27.2 (Apple Silicon, SIP disabled),
+Goal: launch an arm64 iOS-Simulator app binary (platform IOSSIMULATOR) directly on macOS 27.2 (Apple Silicon; SIP was disabled then, and turned out not to matter, [simns.md](simns.md#system-integrity-protection)),
 WITHOUT launchd_sim / backboardd_sim / SpringBoard, reimplementing the needed services in-process, and show its UI in a Mac window.
 
 ## Shared tooling (in this dir: b/)

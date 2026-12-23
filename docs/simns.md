@@ -77,6 +77,8 @@ it scans the folder (a container without metadata is corrupt, `-[MCMContainerCla
 _handleUnrecoverableCorruptContainerPath:]`). Every app's data was gone whenever containermanagerd started: an app
 group, an `NSFileCoordinator` (filecoordinationd) or WatchConnectivity's wcd starts it. So `containermanagerd.dylib`
 (src/sim/shims/containermanagerd), which SimRun inserts (SIMNS_DAEMON_INSERT), skips both; it logs each one to SimRun's log.
+On a runtime where one of the two methods is missing, it ends containermanagerd instead: no app groups rather than no data.
+The `containers` check ([checks.md](checks.md)) covers all of it.
 nsurlsessiond does background URLSession transfers (`backgroundSessionConfigurationWithIdentifier:`); without it,
 creating a task fails with NSURLErrorDomain -1 ("remote session is unavailable"). It accepts a client only if it
 can tell its bundle ID: from iOS 27 the code signature's identifier (an Xcode build's ad-hoc signature has it),
@@ -94,6 +96,25 @@ without it they are silent, but their completion is still called. Sim CoreAudio 
 from its first sound until it exits, and coreaudiod holds an assertion against idle sleep for it (Simulator.app is
 the same). An app ends that when it quits; the shared sound server would only when SimRun quits, so simns stops it
 when the last app namespace goes away, and the next system sound launches it again.
+
+## System Integrity Protection
+SimRun works with SIP on. macOS drops `DYLD_INSERT_LIBRARIES` for a program that is restricted (SIP's file flag), has the
+hardened runtime or `restrict` in its signature, or has a `__RESTRICT` segment. The runtime's programs are signed by Apple but
+have none of these: `codesign -dvv` shows `flags=0x0(none)`, `ls -lO` no `restricted`. Verified with SIP on (macOS 27.3, iOS
+27.3 runtime), by the images mapped into each process:
+
+| Process | SimRun's libraries in it |
+|---|---|
+| the app | SimFramebuffer, xpcservices.dylib, app.dylib, camera.dylib |
+| MTLCompilerService (the app's and WebKit's GPU process's) | xpcservices.dylib |
+| WebKit's WebContent, GPU and Networking | xpcservices.dylib, app.dylib, camera.dylib |
+| containermanagerd | containermanagerd.dylib |
+| wcd | wcd.dylib |
+| notifyd, cfprefsd, trustd, ids_simd, nanoregistryd | none, and they need none |
+
+An app that is itself signed with the hardened runtime or `restrict` can't start: dyld drops all of its variables and ends it with
+`DYLD_ROOT_PATH not set for simulator program`. One with library validation is killed when SimRun's libraries load. Xcode signs
+Simulator builds with none of these.
 
 ## Shared server mode (simns --serve)
 Used by simrund. simns spawns no app; the host sends SIMNS_MSG_NEW_NS (reply port in msgh_local_port) and gets back
