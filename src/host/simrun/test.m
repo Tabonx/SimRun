@@ -1,0 +1,643 @@
+// test.m — `simrun test` (docs/xctest.md): runs the tests of an app, a test bundle or an .xctestrun file in SimRun, with
+// xctest.dylib in the process they run in, which reports each test over a FIFO as it starts and ends.
+#import "simrun.h"
+#import "testtarget.h"
+#include "simrund_proto.h"
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+
+extern char **environ;
+
+static const char kTestUsage[] =
+  "usage: simrun test [options] <App.app | Tests.xctest | file.xctestrun> [-- args...]\n"
+  "\n"
+  "  Runs XCTest and Swift Testing tests, in the app that hosts them or on their own, without a booted simulator.\n"
+  "  xcodebuild build-for-testing makes what it takes. Arguments after -- are the app's.\n"
+  "\n"
+  "  -o, --only <test>       only these: Target, Suite, Suite/test or Target/Suite/test (repeatable)\n"
+  "  --skip <test>           all but these (repeatable)\n"
+  "  --list                  print the tests instead of running them\n"
+  "  -j, --jobs <n>          divide each target's tests among n processes, each with a profile of its own\n"
+  "  -p, --profile <name>    run in this data container (default: test). Repeated: one process for each\n"
+  "  --timeout <s>           stop a test that takes longer (default: 120, 0: never)\n"
+  "  --serial                Swift Testing: one test at a time\n"
+  "  --app <App.app>         the app that UI tests test, when given their runner app\n"
+  "  -d, --device <name>, -r, --runtime <spec>\n"
+  "                          as in simrun run\n"
+  "  --window                show the app, with sound\n"
+  "  --json                  print a line of JSON for each test, and one for the whole run\n"
+  "  --junit <file.xml>      write a JUnit report too\n"
+  "  -v, --verbose           print what the tests print\n";
+
+// One launch of a test process.
+@interface TestLaunch : NSObject
+@property int status;          // wait(2)'s
+@property BOOL began, ended;   // the test plan did
+@property(copy) NSString *error;
+@property BOOL timedOut;
+@property(readonly) NSMutableDictionary<NSString *, NSMutableDictionary *> *running;   // started, not finished
+@property(readonly) NSMutableArray<NSString *> *order;                                 // running's keys, oldest first
+@property(readonly) NSMutableArray<NSString *> *finished;
+@property(readonly) NSMutableData *output;
+@end
+@implementation TestLaunch
+- (instancetype)init {
+  if ((self = [super init])) {
+    _running = [NSMutableDictionary dictionary];
+    _order = [NSMutableArray array];
+    _finished = [NSMutableArray array];
+    _output = [NSMutableData data];
+  }
+  return self;
+}
+- (NSString *)death {
+  if (self.timedOut) {
+    return @"timed out";
+  }
+  int st = self.status;
+  return WIFSIGNALED(st) ? [NSString stringWithFormat:@"crashed (%s)", strsignal(WTERMSIG(st))] : [NSString stringWithFormat:@"exited with status %d", WEXITSTATUS(st)];
+}
+// What the process printed from `offset` on, without XCTest's and Swift Testing's own progress and libobjc's warnings.
+- (NSString *)outputFrom:(NSUInteger)offset {
+  NSData *data = [self.output subdataWithRange:NSMakeRange(offset, self.output.length - offset)];
+  NSString *all = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: [[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding];
+  NSMutableArray *lines = [NSMutableArray array];
+  static NSRegularExpression *noise;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    noise = [NSRegularExpression regularExpressionWithPattern:@"^(objc\\[\\d+\\]: Class |[◇✔✘➜↳] |Test (Case|Suite) '|\\t Executed \\d)" options:0 error:nil];
+  });
+  for (NSString *l in [all componentsSeparatedByString:@"\n"]) {
+    NSString *line = [l stringByReplacingOccurrencesOfString:@"XCTestOutputBarrier" withString:@""];
+    if (line.length && ![noise firstMatchInString:line options:0 range:NSMakeRange(0, line.length)]) {
+      [lines addObject:line];
+    }
+  }
+  return [lines componentsJoinedByString:@"\n"];
+}
+@end
+
+@interface TestRun : NSObject
+@property NSDictionary *options;
+@property NSArray<NSString *> *appArguments;
+@property NSTimeInterval timeout;
+@property BOOL json, verbose, list;
+@end
+
+@implementation TestRun {
+  NSMutableArray<NSDictionary *> *_results;   // { target, test, name, status, duration, issues, output, profile }
+  NSMutableArray<NSDictionary *> *_work;      // { target, shard, shards }
+  NSString *_directory;
+}
+
+- (instancetype)init {
+  if ((self = [super init])) {
+    _results = [NSMutableArray array];
+    _work = [NSMutableArray array];
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof dir, "%ssimrun-test.XXXXXX", NSTemporaryDirectory().fileSystemRepresentation);
+    _directory = @(mkdtemp(dir));
+  }
+  return self;
+}
+- (void)cleanUp {
+  [NSFileManager.defaultManager removeItemAtPath:_directory error:nil];
+}
+
+// ---------------------------------------------------------------- what it prints
+static NSString *Colored(NSString *s, int color) {
+  return isatty(1) ? [NSString stringWithFormat:@"\033[%dm%@\033[0m", color, s] : s;
+}
+static NSString *Place(NSDictionary *issue) {
+  if (!issue[@"file"]) {
+    return @"";
+  }
+  NSString *here = [NSFileManager.defaultManager.currentDirectoryPath stringByAppendingString:@"/"];
+  NSString *file = [issue[@"file"] hasPrefix:here] ? [issue[@"file"] substringFromIndex:here.length] : issue[@"file"];
+  return [NSString stringWithFormat:@"%@:%@: ", file, issue[@"line"]];
+}
+static NSString *Indented(NSString *s, NSString *indent) {
+  return [indent stringByAppendingString:[s stringByReplacingOccurrencesOfString:@"\n" withString:[@"\n" stringByAppendingString:indent]]];
+}
+static void Drain(int fd, NSMutableData *data);
+static BOOL Failed(NSDictionary *result) {
+  return ![@[ @"passed", @"skipped", @"expected failure" ] containsObject:result[@"status"]];
+}
+static void PrintJSON(NSDictionary *object) {
+  NSData *d = [NSJSONSerialization dataWithJSONObject:object options:NSJSONWritingWithoutEscapingSlashes | NSJSONWritingSortedKeys error:nil];
+  printf("%.*s\n", (int)d.length, (const char *)d.bytes);
+}
+
+- (void)printResult:(NSDictionary *)r {
+  if (self.json) {
+    PrintJSON(r);
+    return;
+  }
+  BOOL failed = Failed(r);
+  NSString *mark = failed ? Colored(@"✗", 31) : [r[@"status"] isEqual:@"skipped"] ? Colored(@"-", 33) : Colored(@"✓", 32);
+  NSMutableString *s = [NSMutableString stringWithFormat:@"%@ %@", mark, r[@"test"]];
+  if (r[@"name"]) {
+    [s appendFormat:@" \"%@\"", r[@"name"]];
+  }
+  if (![r[@"status"] isEqual:@"passed"]) {
+    [s appendFormat:@" %@", r[@"status"]];
+  }
+  if (r[@"duration"]) {
+    [s appendFormat:@" (%.3f s)", [r[@"duration"] doubleValue]];
+  }
+  for (NSDictionary *i in r[@"issues"]) {
+    NSString *text = [Place(i) stringByAppendingString:i[@"message"]];
+    [s appendFormat:@"\n%@", Indented(i[@"detail"] ? [text stringByAppendingFormat:@"\n%@", i[@"detail"]] : text, @"    ")];
+  }
+  if ([r[@"output"] length]) {
+    [s appendFormat:@"\n    It printed:\n%@", Indented(r[@"output"], @"      ")];
+  }
+  puts(s.UTF8String);
+}
+
+- (void)add:(NSDictionary *)result {
+  @synchronized(self) {
+    [_results addObject:result];
+    [self printResult:result];
+    fflush(stdout);
+  }
+}
+// A failure that isn't one test's.
+- (void)failTarget:(TestTarget *)target message:(NSString *)message output:(NSString *)output {
+  [self add:@{ @"target": target.name, @"test": target.name, @"status": @"failed", @"issues": @[ @{ @"message": message } ], @"output": output ?: @"" }];
+}
+
+// ---------------------------------------------------------------- one process
+- (NSArray<NSString *> *)environmentFor:(TestTarget *)target plan:(NSString *)plan insert:(NSString **)insert {
+  NSMutableDictionary<NSString *, NSString *> *env = [NSMutableDictionary dictionary];
+  for (char **e = environ; *e; e++) {
+    char *eq = strchr(*e, '=');
+    if (eq) {
+      env[[[NSString alloc] initWithBytes:*e length:eq - *e encoding:NSUTF8StringEncoding]] = @(eq + 1);
+    }
+  }
+  [env addEntriesFromDictionary:target.environment];
+  NSString *platform = TestTarget.platform;
+  NSString *(^join)(NSString *, NSArray *) = ^(NSString *first, NSArray *more) {
+    return [first.length ? [@[ first ] arrayByAddingObjectsFromArray:more] : more componentsJoinedByString:@":"];
+  };
+  env[@"DYLD_FRAMEWORK_PATH"] = join(env[@"DYLD_FRAMEWORK_PATH"], @[ [platform stringByAppendingPathComponent:@"Library/Frameworks"],
+                                                                     [platform stringByAppendingPathComponent:@"Library/PrivateFrameworks"] ]);
+  env[@"DYLD_LIBRARY_PATH"] = join(env[@"DYLD_LIBRARY_PATH"], @[ [platform stringByAppendingPathComponent:@"usr/lib"] ]);
+  NSMutableArray *libraries = [NSMutableArray arrayWithObject:[OwnApp() stringByAppendingPathComponent:@"Contents/Resources/lib/xctest.dylib"]];
+  if ([target.host hasSuffix:@".app"] && !target.isUITest) {
+    [libraries addObject:[platform stringByAppendingPathComponent:@"usr/lib/libXCTestBundleInject.dylib"]];
+  }
+  for (NSString *l in [env[@"DYLD_INSERT_LIBRARIES"] componentsSeparatedByString:@":"]) {
+    if (l.length && ![l.lastPathComponent isEqualToString:@"libXCTestBundleInject.dylib"]) {
+      [libraries addObject:l];
+    }
+  }
+  *insert = [libraries componentsJoinedByString:@":"];
+  [env removeObjectForKey:@"DYLD_INSERT_LIBRARIES"];
+  env[@"SIMRUN_TEST"] = plan;
+  if (!self.options[@"window"]) {
+    env[@"AUDIO_MUTE"] = @"1";
+  }
+  NSMutableArray *list = [NSMutableArray array];
+  for (NSString *k in env) {
+    [list addObject:[NSString stringWithFormat:@"%@=%@", k, env[k]]];
+  }
+  return list;
+}
+
+- (NSDictionary *)planFor:(TestTarget *)target {
+  NSMutableDictionary *plan = [@{ @"bundle": target.bundle, @"module": target.module } mutableCopy];
+  plan[@"app"] = target.app;
+  plan[@"appArguments"] = target.appArguments;
+  plan[@"appEnvironment"] = target.appEnvironment;
+  plan[@"products"] = target.products;
+  return plan;
+}
+
+// Launches the target's host with `plan` and follows it to its end.
+- (TestLaunch *)launch:(TestTarget *)target plan:(NSDictionary *)overrides profile:(NSString *)profile {
+  TestLaunch *launch = [TestLaunch new];
+  NSString *base = [_directory stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+  NSString *events = [base stringByAppendingString:@".events"], *planFile = [base stringByAppendingString:@".json"];
+  NSMutableDictionary *plan = [[self planFor:target] mutableCopy];
+  [plan addEntriesFromDictionary:overrides];
+  plan[@"events"] = events;
+  [[NSJSONSerialization dataWithJSONObject:plan options:0 error:nil] writeToFile:planFile atomically:YES];
+  mkfifo(events.fileSystemRepresentation, 0600);
+  int fifo = open(events.fileSystemRepresentation, O_RDWR | O_NONBLOCK | O_CLOEXEC);   // open for writing too: it never ends
+  int out[2];
+  pipe(out);
+  fcntl(out[0], F_SETFL, O_NONBLOCK);
+  fcntl(out[0], F_SETFD, FD_CLOEXEC);
+
+  NSString *insert;
+  NSArray *env = [self environmentFor:target plan:planFile insert:&insert];
+  NSMutableDictionary *req = [@{ @"action": @"run", @"env": env, @"insert": insert, @"profile": profile,
+                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath,
+                                 @"argv": [[@[ target.host ] arrayByAddingObjectsFromArray:target.arguments ?: @[]] arrayByAddingObjectsFromArray:self.appArguments] } mutableCopy];
+  req[@"device"] = self.options[@"device"];
+  req[@"runtime"] = self.options[@"runtime"];
+  if (!self.options[@"window"]) {
+    req[@"headless"] = @YES;
+  }
+  int server = Connect(YES), null = open("/dev/null", O_RDONLY | O_CLOEXEC);
+  int fds[3] = { null, out[1], out[1] };
+  if (server < 0 || simrund_send(server, (__bridge CFDictionaryRef)req, fds, 3)) {
+    launch.error = @"cannot reach SimRun";
+  }
+  close(null);
+  close(out[1]);
+
+  NSMutableData *pending = [NSMutableData data];
+  NSDate *progress = NSDate.date;
+  pid_t pid = 0;
+  BOOL alive = !launch.error;
+  while (alive) {
+    struct pollfd p[3] = { { server, POLLIN }, { out[0], POLLIN }, { fifo, POLLIN } };
+    poll(p, 3, 500);
+    if (p[0].revents) {
+      NSDictionary *msg = CFBridgingRelease(simrund_recv(server, NULL, NULL));
+      pid = [msg[@"pid"] intValue] ?: pid;
+      if (msg[@"exit"]) {
+        launch.status = [msg[@"exit"] intValue];
+        alive = NO;
+      } else if (!msg || msg[@"error"]) {
+        launch.error = msg[@"error"] ?: @"lost connection to SimRun";
+        alive = NO;
+      }
+    }
+    NSUInteger printed = launch.output.length;
+    Drain(out[0], launch.output);
+    if (self.verbose) {
+      write(self.json ? 2 : 1, launch.output.bytes + printed, launch.output.length - printed);
+    }
+    Drain(fifo, pending);
+    if ([self handle:pending launch:launch target:target profile:profile]) {
+      progress = NSDate.date;
+    }
+    NSTimeInterval limit = launch.ended ? 10 : self.timeout;   // an app may keep running after its tests
+    if (pid && limit > 0 && !launch.timedOut && -progress.timeIntervalSinceNow > limit) {
+      launch.timedOut = YES;
+      kill(pid, SIGKILL);
+    }
+  }
+  if (server >= 0) {
+    close(server);
+  }
+  close(out[0]);
+  close(fifo);
+  return launch;
+}
+
+static void Drain(int fd, NSMutableData *data) {
+  char buf[65536];
+  ssize_t n;
+  while ((n = read(fd, buf, sizeof buf)) > 0) {
+    [data appendBytes:buf length:n];
+  }
+}
+
+// Takes the whole events out of `pending`; whether a test (or the run) started or ended.
+- (BOOL)handle:(NSMutableData *)pending launch:(TestLaunch *)launch target:(TestTarget *)target profile:(NSString *)profile {
+  BOOL progress = NO;
+  const char *end;
+  while ((end = memchr(pending.bytes, '\n', pending.length))) {
+    NSRange line = NSMakeRange(0, end - (const char *)pending.bytes);
+    NSDictionary *e = [NSJSONSerialization JSONObjectWithData:[pending subdataWithRange:line] options:0 error:nil];
+    [pending replaceBytesInRange:NSMakeRange(0, line.length + 1) withBytes:NULL length:0];
+    progress |= [self handleEvent:e launch:launch target:target profile:profile];
+  }
+  return progress;
+}
+
+- (BOOL)handleEvent:(NSDictionary *)e launch:(TestLaunch *)launch target:(TestTarget *)target profile:(NSString *)profile {
+  NSString *event = e[@"event"], *test = e[@"test"];
+  NSMutableDictionary *r = test ? launch.running[test] : nil;
+  if ([event isEqual:@"begin"]) {
+    launch.began = YES;
+    return YES;
+  }
+  if ([event isEqual:@"end"]) {
+    launch.ended = YES;
+    return YES;
+  }
+  if ([event isEqual:@"error"]) {
+    launch.error = e[@"message"];
+  } else if ([event isEqual:@"list"]) {
+    for (NSString *t in e[@"tests"]) {
+      self.json ? PrintJSON(@{ @"target": target.name, @"test": t }) : (void)printf("%s/%s\n", target.name.UTF8String, t.UTF8String);
+    }
+  } else if ([event isEqual:@"start"]) {
+    r = [@{ @"target": target.name, @"test": test, @"profile": profile, @"issues": [NSMutableArray array], @"offset": @(launch.output.length) } mutableCopy];
+    r[@"name"] = e[@"name"];
+    launch.running[test] = r;
+    [launch.order addObject:test];
+    return YES;
+  } else if ([event isEqual:@"issue"]) {
+    NSMutableDictionary *issue = [@{ @"message": e[@"message"] } mutableCopy];
+    issue[@"detail"] = e[@"detail"];
+    issue[@"file"] = e[@"file"];
+    issue[@"line"] = e[@"line"];
+    if (r) {
+      [r[@"issues"] addObject:issue];
+    } else {   // a suite's: its setup
+      [self add:@{ @"target": target.name, @"test": test, @"profile": profile, @"status": @"failed", @"issues": @[ issue ] }];
+    }
+  } else if ([event isEqual:@"skip"] && r) {
+    [r[@"issues"] addObject:@{ @"message": e[@"message"] }];
+  } else if ([event isEqual:@"finish"] && r) {
+    r[@"status"] = e[@"status"];
+    r[@"duration"] = e[@"duration"];
+    [r removeObjectForKey:@"offset"];
+    [launch.running removeObjectForKey:test];
+    [launch.order removeObject:test];
+    [launch.finished addObject:test];
+    [self add:r];
+    return YES;
+  }
+  return NO;
+}
+
+// ---------------------------------------------------------------- a target's tests, past crashes
+// Runs the target's tests, or its shard of them. A process that crashes or hangs is followed by another for the tests
+// that hadn't run. When several were running, which one did it takes running those again, one at a time.
+- (void)runWork:(NSDictionary *)work profile:(NSString *)profile {
+  TestTarget *target = work[@"target"];
+  NSMutableArray *done = [NSMutableArray arrayWithArray:target.skip ?: @[]];
+  NSArray *suspects = nil;
+  NSString *unexplained = nil;   // how the process with the suspects died, until one of them does it again
+  for (;;) {
+    NSMutableDictionary *plan = [@{ @"skip": done, @"serial": @(suspects || self.options[@"serial"]) } mutableCopy];
+    plan[@"only"] = suspects ?: target.only;
+    plan[@"shard"] = work[@"shard"];
+    plan[@"shards"] = work[@"shards"];
+    plan[@"list"] = @(self.list);
+    TestLaunch *l = [self launch:target plan:plan profile:profile];
+    [done addObjectsFromArray:l.finished];
+    if (l.error || (!l.began && !l.ended)) {
+      NSString *why = l.error ?: [NSString stringWithFormat:@"the tests didn't start: %@ %@", target.host.lastPathComponent, l.death];
+      [self failTarget:target message:why output:[l outputFrom:0]];
+      return;
+    }
+    if (l.ended) {
+      if (!suspects) {
+        return;
+      }
+      if (unexplained) {
+        [self failTarget:target message:[NSString stringWithFormat:@"%@ %@ while these ran at once, but not when they ran one by one: %@",
+                                                                   target.host.lastPathComponent, unexplained, [suspects componentsJoinedByString:@", "]] output:nil];
+      }
+      suspects = nil;
+      continue;
+    }
+    if (l.order.count > 1) {
+      suspects = l.order.copy;
+      unexplained = l.death;
+      continue;
+    }
+    if (!l.order.count) {   // between two tests
+      [self failTarget:target message:[NSString stringWithFormat:@"%@ %@ after %@", target.host.lastPathComponent, l.death, l.finished.lastObject ?: @"it started"]
+                output:[l outputFrom:0]];
+      if (!l.finished.count) {
+        return;
+      }
+      continue;
+    }
+    NSMutableDictionary *r = l.running[l.order[0]];
+    r[@"status"] = l.timedOut ? @"timed out" : @"crashed";
+    [r[@"issues"] addObject:@{ @"message": l.timedOut ? [NSString stringWithFormat:@"still running after %g s", self.timeout] : [NSString stringWithFormat:@"%@ %@", target.host.lastPathComponent, l.death] }];
+    r[@"output"] = [l outputFrom:[r[@"offset"] unsignedIntegerValue]];
+    [r removeObjectForKey:@"offset"];
+    [done addObject:l.order[0]];
+    unexplained = nil;
+    [self add:r];
+  }
+}
+
+- (int)run:(NSArray<TestTarget *> *)targets profiles:(NSArray<NSString *> *)profiles {
+  NSDate *start = NSDate.date;
+  for (TestTarget *t in targets) {
+    for (NSUInteger i = 0; i < profiles.count; i++) {
+      [_work addObject:profiles.count > 1 ? @{ @"target": t, @"shard": @(i), @"shards": @(profiles.count) } : @{ @"target": t }];
+    }
+  }
+  dispatch_group_t group = dispatch_group_create();
+  for (NSString *profile in profiles) {
+    dispatch_group_enter(group);
+    [NSThread detachNewThreadWithBlock:^{
+      for (NSDictionary *work; (work = [self nextWork]);) {
+        @autoreleasepool {
+          [self runWork:work profile:profile];
+        }
+      }
+      dispatch_group_leave(group);
+    }];
+  }
+  dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+  return [self summarize:-start.timeIntervalSinceNow];
+}
+- (NSDictionary *)nextWork {
+  @synchronized(self) {
+    NSDictionary *w = _work.firstObject;
+    if (w) {
+      [_work removeObjectAtIndex:0];
+    }
+    return w;
+  }
+}
+
+- (int)summarize:(NSTimeInterval)seconds {
+  NSArray *failed = [_results filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, id b) {
+    return Failed(r);
+  }]];
+  NSUInteger skipped = [_results filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"status == 'skipped'"]].count;
+  if (self.list) {
+    return failed.count ? 1 : 0;
+  }
+  NSUInteger passed = _results.count - failed.count - skipped;
+  if (self.json) {
+    PrintJSON(@{ @"summary": @{ @"tests": @(_results.count), @"passed": @(passed), @"failed": @(failed.count), @"skipped": @(skipped), @"duration": @(seconds) } });
+  } else {
+    if (failed.count) {
+      puts("\nFailed:");
+      for (NSDictionary *r in failed) {
+        printf("  %s/%s\n", [r[@"target"] UTF8String], [r[@"test"] UTF8String]);
+      }
+    }
+    printf("\n%lu tests: %lu passed, %lu failed, %lu skipped (%.1f s)\n", _results.count, passed, failed.count, skipped, seconds);
+  }
+  NSString *junit = self.options[@"junit"];
+  if (junit && ![[self junit:seconds] writeToFile:junit atomically:YES]) {
+    return Fail(@"cannot write %@", junit);
+  }
+  if (!_results.count) {
+    return Fail(@"no tests ran");
+  }
+  return failed.count ? 1 : 0;
+}
+
+// ---------------------------------------------------------------- JUnit
+static NSXMLElement *Element(NSString *name, NSDictionary *attributes, NSString *text) {
+  // what XML 1.0 can't hold, e.g. a terminal's escape codes in what a test printed
+  static NSCharacterSet *bad;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSMutableCharacterSet *c = [NSMutableCharacterSet characterSetWithRange:NSMakeRange(0, 32)];
+    [c removeCharactersInString:@"\t\n\r"];
+    [c addCharactersInString:@"\uFFFE\uFFFF"];
+    bad = c;
+  });
+  NSXMLElement *e = [NSXMLElement elementWithName:name];
+  for (NSString *k in attributes) {
+    NSString *v = [[attributes[k] description] stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+    [e addAttribute:[NSXMLNode attributeWithName:k stringValue:[[v componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@""]]];
+  }
+  if (text) {
+    e.stringValue = [[text componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@""];
+  }
+  return e;
+}
+
+- (NSData *)junit:(NSTimeInterval)seconds {
+  NSXMLElement *root = Element(@"testsuites", @{ @"time": @(seconds) }, nil);
+  NSArray *targets = [[NSOrderedSet orderedSetWithArray:[_results valueForKey:@"target"]] array];
+  for (NSString *target in targets) {
+    NSArray *results = [_results filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"target == %@", target]];
+    NSUInteger failed = 0, skipped = 0;
+    NSMutableArray *cases = [NSMutableArray array];
+    for (NSDictionary *r in results) {
+      NSRange slash = [r[@"test"] rangeOfString:@"/" options:NSBackwardsSearch];
+      BOOL suite = slash.location != NSNotFound;
+      NSXMLElement *c = Element(@"testcase", @{ @"name": suite ? [r[@"test"] substringFromIndex:NSMaxRange(slash)] : r[@"test"],
+                                                @"classname": suite ? [NSString stringWithFormat:@"%@.%@", target, [r[@"test"] substringToIndex:slash.location]] : target,
+                                                @"time": r[@"duration"] ?: @0 }, nil);
+      NSArray *issues = r[@"issues"];
+      if (Failed(r)) {
+        failed++;
+        for (NSDictionary *i in issues) {
+          [c addChild:Element(@"failure", @{ @"message": i[@"message"], @"type": r[@"status"] }, [Place(i) stringByAppendingString:i[@"detail"] ?: i[@"message"]])];
+        }
+      } else if ([r[@"status"] isEqual:@"skipped"]) {
+        skipped++;
+        [c addChild:Element(@"skipped", @{ @"message": [issues.firstObject objectForKey:@"message"] ?: @"" }, nil)];
+      }
+      if ([r[@"output"] length]) {
+        [c addChild:Element(@"system-out", @{}, r[@"output"])];
+      }
+      [cases addObject:c];
+    }
+    NSXMLElement *s = Element(@"testsuite", @{ @"name": target, @"tests": @(results.count), @"failures": @(failed), @"errors": @0, @"skipped": @(skipped),
+                                               @"time": [results valueForKeyPath:@"@sum.duration"] }, nil);
+    s.children = cases;
+    [root addChild:s];
+  }
+  NSXMLDocument *doc = [NSXMLDocument documentWithRootElement:root];
+  doc.version = @"1.0";
+  doc.characterEncoding = @"UTF-8";
+  return [doc XMLDataWithOptions:NSXMLNodePrettyPrint];
+}
+@end
+
+// The tests of `target` that --only and --skip leave, as it calls them (Suite/test): NO if --only leaves none.
+static BOOL Select(TestTarget *target, NSArray<NSString *> *only, NSArray<NSString *> *skip, NSArray<NSString *> *names) {
+  NSString *prefix = [target.name stringByAppendingString:@"/"];
+  NSMutableArray *skipped = [NSMutableArray arrayWithArray:target.skip ?: @[]], *wanted = [NSMutableArray array];
+  for (NSString *s in skip) {
+    if ([s isEqualToString:target.name]) {
+      return NO;
+    }
+    [skipped addObject:[s hasPrefix:prefix] ? [s substringFromIndex:prefix.length] : s];
+  }
+  target.skip = skipped;
+  if (!only) {
+    return YES;
+  }
+  for (NSString *o in only) {
+    NSString *first = o.pathComponents.firstObject;
+    if ([o isEqualToString:target.name]) {
+      return YES;
+    }
+    if ([o hasPrefix:prefix]) {
+      [wanted addObject:[o substringFromIndex:prefix.length]];
+    } else if (![names containsObject:first]) {
+      [wanted addObject:o];
+    }
+  }
+  target.only = wanted;
+  return wanted.count > 0;
+}
+
+int Test(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray *rest = [NSMutableArray array];
+  NSArray *appArguments = @[];
+  NSUInteger dashes = [args indexOfObject:@"--"];
+  if (dashes != NSNotFound) {
+    appArguments = [args subarrayWithRange:NSMakeRange(dashes + 1, args.count - dashes - 1)];
+    args = [args subarrayWithRange:NSMakeRange(0, dashes)];
+  }
+  NSString *err = ParseOptions(args, @{ @"-o": @"only", @"--only": @"only", @"--skip": @"skip", @"--list": @"list", @"-j": @"jobs", @"--jobs": @"jobs",
+                                        @"-p": @"profile", @"--profile": @"profile", @"--timeout": @"timeout", @"--serial": @"serial", @"--app": @"app",
+                                        @"-d": @"device", @"--device": @"device", @"-r": @"runtime", @"--runtime": @"runtime",
+                                        @"--window": @"window", @"--json": @"json", @"--junit": @"junit", @"-v": @"verbose", @"--verbose": @"verbose",
+                                        @"-h": @"help", @"--help": @"help" },
+                               [NSSet setWithObjects:@"--list", @"--serial", @"--window", @"--json", @"-v", @"--verbose", @"-h", @"--help", nil],
+                               [NSSet setWithObjects:@"-o", @"--only", @"--skip", @"-p", @"--profile", nil], NO, o, rest);
+  if (o[@"help"]) {
+    fputs(kTestUsage, stdout);
+    return 0;
+  }
+  NSInteger jobs = o[@"jobs"] ? [o[@"jobs"] integerValue] : 1;
+  if (err || rest.count != 1 || jobs < 1) {
+    if (err) {
+      Fail(@"%@", err);
+    }
+    fputs(kTestUsage, stderr);
+    return 2;
+  }
+  NSArray<TestTarget *> *all = [TestTarget targetsAtPath:AbsolutePath(rest[0]) app:o[@"app"] ? AbsolutePath(o[@"app"]) : nil error:&err];
+  if (!all) {
+    return Fail(@"%@", err);
+  }
+  NSArray *names = [all valueForKey:@"name"];
+  NSMutableArray *targets = [NSMutableArray array];
+  for (TestTarget *t in all) {
+    if (Select(t, o[@"only"], o[@"skip"], names)) {
+      [targets addObject:t];
+    }
+  }
+  TestRun *run = [TestRun new];
+  run.options = o;
+  run.appArguments = appArguments;
+  run.timeout = o[@"timeout"] ? [o[@"timeout"] doubleValue] : 120;
+  run.json = o[@"json"] != nil;
+  run.verbose = o[@"verbose"] != nil;
+  run.list = o[@"list"] != nil;
+  NSMutableArray *profiles = o[@"profile"] ?: [NSMutableArray arrayWithObject:@"test"];
+  if (run.list) {
+    jobs = 1;
+    profiles = [NSMutableArray arrayWithObject:profiles[0]];
+  }
+  for (NSInteger i = profiles.count; i < jobs; i++) {
+    [profiles addObject:[NSString stringWithFormat:@"%@-%ld", profiles[0], (long)i + 1]];
+  }
+  // Ctrl-C: SimRun ends the tests' processes when we're gone
+  signal(SIGINT, SIG_IGN);
+  signal(SIGTERM, SIG_IGN);
+  NSMutableArray *sources = [NSMutableArray array];
+  for (NSNumber *sig in @[ @(SIGINT), @(SIGTERM) ]) {
+    dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, sig.intValue, 0, dispatch_get_global_queue(0, 0));
+    dispatch_source_set_event_handler(source, ^{
+      [run cleanUp];
+      _exit(128 + sig.intValue);
+    });
+    dispatch_resume(source);
+    [sources addObject:source];
+  }
+  int status = [run run:targets profiles:profiles];
+  [run cleanUp];
+  return status;
+}

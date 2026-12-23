@@ -7,8 +7,8 @@
 SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/wcd.dylib \
-           $(LIB)/containermanagerd.dylib
-IOS_ONLY_LIBS := $(LIB)/camera.dylib
+           $(LIB)/containermanagerd.dylib $(LIB)/xctest.dylib
+IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/xctest.dylib
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
 
@@ -80,6 +80,12 @@ $(LIB)/wcd.dylib: $(WCD_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
 	@$(SIGN) $@ 2>/dev/null
 
+# shims/xctest: xctest.dylib, in the processes `simrun test` runs tests in (docs/xctest.md)
+XCTEST_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/xctest/*.m))
+$(LIB)/xctest.dylib: $(XCTEST_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework CoreGraphics -o $@
+	@$(SIGN) $@
+
 # shims/containermanagerd: containermanagerd.dylib, in containermanagerd (SIMNS_DAEMON_INSERT), which would delete
 # apps' data containers as orphans when it starts
 CONTAINERMANAGERD_OBJ := $(call sim_objs,$(SHIMS)/containermanagerd/containermanagerd.m)
@@ -88,7 +94,7 @@ $(LIB)/containermanagerd.dylib: $(CONTAINERMANAGERD_OBJ) | $(LIB)
 	@$(SIGN) $@ 2>/dev/null
 
 OBJS += $(COMMON_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
-        $(CONTAINERMANAGERD_OBJ)
+        $(CONTAINERMANAGERD_OBJ) $(XCTEST_OBJ)
 
 # watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
 # them apart. dyld_sim skips an inserted library of another platform without a word, and the watchOS SDK can't build
