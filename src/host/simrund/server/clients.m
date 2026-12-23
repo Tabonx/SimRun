@@ -420,8 +420,16 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (!rt) {
     return [NSString stringWithFormat:@"%@ is a %@ app, and no %@ Simulator runtime is installed", r.title, platform, platform];
   }
-  r.runtimeRoot = rt.root;
   r.device = devSpec ? [SREnvironment deviceTypeWithIdentifier:devSpec runtime:rt] : [SREnvironment defaultDeviceTypeForRuntime:rt];
+  if (devSpec && !r.device && !rtSpec) {
+    for (SRRuntime *other in [SREnvironment installedRuntimesForPlatform:platform]) {
+      if ((r.device = [SREnvironment deviceTypeWithIdentifier:devSpec runtime:other])) {
+        rt = other;
+        break;
+      }
+    }
+  }
+  r.runtimeRoot = rt.root;
   if (devSpec && !r.device) {
     return [NSString stringWithFormat:@"%@ has no device type \"%@\" (simrun devices --runtime %@ lists them)", rt.name, devSpec, rt.build];
   }

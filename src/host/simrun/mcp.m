@@ -229,7 +229,7 @@ static NSDictionary *Text(NSString *s) {
   NSUInteger lines = a[@"lines"] ? MAX([a[@"lines"] integerValue], 0) : 100;
   NSMutableString *s = [NSMutableString stringWithFormat:@"%@\n%@", reply[@"log"], [LogTail(reply[@"log"], lines) componentsJoinedByString:@"\n"]];
   if (reply[@"exit"]) {
-    [s appendFormat:@"\n%@ %@%@", reply[@"title"], reply[@"exit"][@"reason"], CrashText(WithCrash(reply[@"exit"], 4))];
+    [s appendFormat:@"\n%@ %@%@", reply[@"title"], reply[@"exit"][@"reason"], CrashText(WithCrash(reply[@"exit"], 10))];
   }
   return @[ Text(s) ];
 }

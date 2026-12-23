@@ -46,7 +46,7 @@ class Driving(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.mcp = MCP()
-        worked, text, _ = cls.mcp.call("launch", app=SUI, environment={"GREETING": "hello"}, waitFor="Row 0")
+        worked, text, _ = cls.mcp.call("launch", app=SUI, device="iPhone 18 Pro", environment={"GREETING": "hello"}, waitFor="Row 0")
         assert worked and 'button "Row 0"' in text, text
 
     @classmethod
