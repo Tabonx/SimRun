@@ -657,14 +657,15 @@ static BOOL IgnoresTermination(pid_t pid) {
 
 // Frame ownership (protocol.h): once this frame has been on screen for two refresh intervals — WindowServer
 // composites a committed layer change at the next refresh — every older display buffer is off screen; tell the
-// sim side so it can reuse them. Frame observers may still be reading one of them: then it waits for them too.
+// sim side so it can reuse them. Without a window that is at once. Frame observers may still be reading one of them: then
+// it waits for them too.
 - (void)acknowledgeFrame:(uint32_t)seq replyPort:(mach_port_t)reply bits:(mach_msg_bits_t)bits {
   if (!reply || MACH_MSGH_BITS_REMOTE(bits) != MACH_MSG_TYPE_PORT_SEND_ONCE) {
     return;
   }
-  NSInteger fps = _window.screen.maximumFramesPerSecond ?: 60;
+  double refresh = _headless ? 0 : 1.0 / (_window.screen.maximumFramesPerSecond ?: 60);
   dispatch_group_t readers = _readers;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 / fps * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * refresh * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     dispatch_group_notify(readers, dispatch_get_main_queue(), ^{
       sr_frame_ack_msg_t a = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0), .msgh_size = sizeof a,
                                       .msgh_remote_port = reply, .msgh_id = SR_MSG_FRAME_ACK }, .on_screen_seq = seq };
