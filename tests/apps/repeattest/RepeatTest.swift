@@ -36,6 +36,7 @@ final class Controller: UIViewController {
             label.accessibilityIdentifier = name
             stack.addArrangedSubview(label)
         }
+        stack.addArrangedSubview(UIView())   // takes what height is left
         recall()
     }
 
@@ -131,14 +132,22 @@ final class Controller: UIViewController {
     }
 }
 
-@main
-final class AppDelegate: UIResponder, UIApplicationDelegate {
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        window = UIWindow(frame: UIScreen.main.bounds)
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        window = UIWindow(windowScene: scene as! UIWindowScene)
         window?.rootViewController = Controller()
         window?.makeKeyAndVisible()
-        return true
+    }
+}
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
     }
 }

@@ -144,16 +144,25 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
   if (app.absolutePath && [NSFileManager.defaultManager fileExistsAtPath:app isDirectory:&dir]) {
     return [SREnvironment containerIdentifierForExecutable:dir ? [SRAppInfo infoWithPath:app].executablePath : app];
   }
-  NSDictionary *none = nil;
-  SRRequest *r = [self instanceMatching:app profile:given among:[self runningInstances] error:&none];
-  if (!r && [none[@"code"] isEqual:@"ambiguous_app"]) {
-    *err = none;
-    return nil;
+  if (given) {   // then any instance tells which app is meant
+    for (SRRequest *r in [[self runningInstances] arrayByAddingObjectsFromArray:_ended]) {
+      if ([self instanceMatching:app profile:nil among:@[ r ] error:nil]) {
+        return [SREnvironment containerIdentifierForExecutable:r.argv.firstObject];
+      }
+    }
   }
-  r = r ?: [self endedInstanceMatching:app profile:given];
-  if (r) {
-    *profile = r.profile;
-    return [SREnvironment containerIdentifierForExecutable:r.argv.firstObject];
+  else {
+    NSDictionary *none = nil;
+    SRRequest *r = [self instanceMatching:app profile:nil among:[self runningInstances] error:&none];
+    if (!r && [none[@"code"] isEqual:@"ambiguous_app"]) {
+      *err = none;
+      return nil;
+    }
+    r = r ?: [self endedInstanceMatching:app profile:nil];
+    if (r) {
+      *profile = r.profile;
+      return [SREnvironment containerIdentifierForExecutable:r.argv.firstObject];
+    }
   }
   if ([[SREnvironment containerIdentifiers] containsObject:app] || [NSFileManager.defaultManager fileExistsAtPath:StatesOf(app)]) {
     return app;
