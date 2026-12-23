@@ -525,6 +525,9 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
 - (NSDictionary *)answer:(NSString *)action request:(NSDictionary *)d {
   NSString *err = nil;
   if ([action isEqual:@"remote"]) {
+    if (!_remote) {
+      return SRError(@"failed", @"This SimRun was built without remote control (make REMOTE=0)");
+    }
     id enable = d[@"enable"];
     if ([enable isKindOfClass:NSNumber.class] && ![_remote setEnabled:[enable boolValue] error:&err]) {
       return SRError(@"failed", @"%@", err ?: @"failed");

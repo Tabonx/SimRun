@@ -1,6 +1,12 @@
 # src/host/host.mk — the Mac side: SimRun.app (simrund, the server and launcher, with everything it carries) and the
 # simrun command line.
 
+# make REMOTE=0 leaves out remote control, and so the download of WebRTC. The stamp relinks simrund after a switch.
+REMOTE       ?= 1
+REMOTE_STAMP := $(OBJ)/remote-$(REMOTE)
+$(REMOTE_STAMP):
+	@mkdir -p $(@D) && rm -f $(OBJ)/remote-* && touch $@
+
 # Google's WebRTC, for remote control (remote.md): prebuilt for macOS by github.com/stasel/WebRTC, downloaded into
 # vendor/ and checked against its checksum (mk/fetch-webrtc.sh). SimRun links it, and carries it, without its headers,
 # in Contents/Frameworks.
@@ -21,14 +27,23 @@ $(BUILD)/WebRTC.framework: $(WEBRTC_STAMP)
 # to the apps), apps/ (the app library and launch options), session/ (a running app), launcher/, keychain/ (the
 # Keychain window), inspector/ (the layer debugger) and remote/ (remote control); imports across folders name the
 # folder. It finds WebRTC.framework in the app's Frameworks, or in vendor/ when run as build/bin/simrund.
-SIMRUND_OBJ := $(call mac_objs,$(wildcard src/host/simrund/*/*.m))
+SIMRUND_SRC := $(wildcard src/host/simrund/*/*.m)
+ifeq ($(REMOTE),0)
+SIMRUND_SRC := $(filter-out src/host/simrund/remote/%,$(SIMRUND_SRC)) src/host/simrund/remote/none.m
+else
+SIMRUND_SRC := $(filter-out %/remote/none.m,$(SIMRUND_SRC))
+REMOTE_NEEDS := $(WEBRTC_STAMP)
+REMOTE_LINK  := -Fvendor -framework WebRTC
+REMOTE_PARTS := Contents/Resources/=resources/remote.html Contents/Frameworks/=$(BUILD)/WebRTC.framework
+endif
+SIMRUND_OBJ := $(call mac_objs,$(SIMRUND_SRC))
 $(OBJ)/mac/src/host/simrund/%.o: CPPFLAGS += -Isrc/host/simrund -Fvendor
-$(SIMRUND_OBJ): | $(WEBRTC_STAMP)
-$(BIN)/simrund: $(SIMRUND_OBJ) $(WEBRTC_STAMP) | $(BIN)
-	$(MAC_LINK) -Fvendor $(SIMRUND_OBJ) -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
+$(filter $(OBJ)/mac/src/host/simrund/remote/%,$(SIMRUND_OBJ)): | $(REMOTE_NEEDS)
+$(BIN)/simrund: $(SIMRUND_OBJ) $(REMOTE_STAMP) $(REMOTE_NEEDS) | $(BIN)
+	$(MAC_LINK) $(SIMRUND_OBJ) $(REMOTE_LINK) -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
 	  -framework UniformTypeIdentifiers -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreImage \
 	  -framework VideoToolbox -framework IOKit -framework Security \
-	  -framework SystemConfiguration -framework Network -framework CoreVideo -framework WebRTC \
+	  -framework SystemConfiguration -framework Network -framework CoreVideo \
 	  -Wl,-rpath,@executable_path/../Frameworks -Wl,-rpath,@executable_path/../../vendor -o $@
 
 # App icon: the Icon Composer document compiled into Assets.car (Liquid Glass icon) and AppIcon.icns (fallback). Xcode
@@ -58,16 +73,16 @@ $(ICON)/Assets.car: $(ICON_INPUTS)
 # changed: the bundle's time is when it was last made.
 APP := $(BUILD)/SimRun.app
 SKILL_FILES := $(shell find skills -type f ! -name .DS_Store)
-$(APP): resources/Info.plist resources/remote.html $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simns $(SIMLIBS) \
-        $(WATCHLIBS) $(SKILL_FILES) $(BUILD)/WebRTC.framework mk/bundle.sh
+$(APP): resources/Info.plist $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simns $(SIMLIBS) \
+        $(WATCHLIBS) $(SKILL_FILES) $(foreach p,$(REMOTE_PARTS),$(lastword $(subst =, ,$(p)))) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
 	  Contents/Info.plist=resources/Info.plist \
 	  Contents/MacOS/SimRun=$(BIN)/simrund \
 	  Contents/Helpers/=$(BIN)/simrun \
-	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns resources/remote.html skills,Contents/Resources/=$(f)) \
+	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns skills,Contents/Resources/=$(f)) \
 	  $(foreach f,$(BIN)/simns $(SIMLIBS),Contents/Resources/lib/=$(f)) \
 	  $(foreach f,$(WATCHLIBS),Contents/Resources/lib/watchos/=$(f)) \
-	  Contents/Frameworks/=$(BUILD)/WebRTC.framework
+	  $(REMOTE_PARTS)
 	@touch $@
 	@echo "built $@"
 

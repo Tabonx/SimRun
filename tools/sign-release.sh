@@ -20,7 +20,9 @@ for lib in lib lib/watchos; do
 done
 "${SIGN[@]}" "$APP/Contents/Resources/lib/camera.dylib" # iOS only: no lib/watchos copy
 "${SIGN[@]}" "$APP/Contents/Helpers/simrun"
-"${SIGN[@]}" "$APP/Contents/Frameworks/WebRTC.framework"
+if [[ -d $APP/Contents/Frameworks/WebRTC.framework ]]; then # not in a build with REMOTE=0
+    "${SIGN[@]}" "$APP/Contents/Frameworks/WebRTC.framework"
+fi
 "${SIGN[@]}" --entitlements "$ROOT/resources/release-host.entitlements" "$APP"
 
 # Verify every Mach-O, including code outside standard nested-code locations.

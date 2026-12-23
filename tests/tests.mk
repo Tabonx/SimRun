@@ -141,4 +141,4 @@ $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 $(TBIN)/remotetest: tests/remote/remotetest.m $(WEBRTC_STAMP) | $(TBIN)
 	$(MACCC) -Wall -Fvendor $< -framework Foundation -framework WebRTC -Wl,-rpath,$(abspath vendor) -o $@
 
-TEST_PROGS := $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(TBIN)/remotetest
+TEST_PROGS := $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)

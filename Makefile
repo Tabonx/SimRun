@@ -13,6 +13,7 @@
 #   make tests          test apps and test programs
 #   make install        install build/SimRun.app into /Applications
 #   make clean
+#   make REMOTE=0 …     without remote control: nothing downloads or carries WebRTC
 
 include mk/common.mk
 include src/sim/sim.mk

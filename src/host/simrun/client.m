@@ -309,8 +309,7 @@ NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSStr
         options[key] = [NSMutableArray array];
       }
       [options[key] addObject:value];
-    }
-    else {
+    } else {
       options[key] = value;
     }
   }
@@ -320,6 +319,7 @@ NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSStr
 BOOL Parse(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSArray<NSString *> *flags, NSUInteger least,
            NSUInteger most, NSMutableDictionary *options, NSMutableArray *positional) {
   NSMutableArray *rest = positional ?: [NSMutableArray array];
+  gJSON = [args containsObject:@"--json"];   // also for what is wrong with an option before it
   NSString *err = ParseOptions(args, names, [NSSet setWithArray:flags ?: @[]], nil, NO, options ?: [NSMutableDictionary dictionary], rest);
   if (err) {
     FailWith(Error(@"usage", @"%@", err), nil);
