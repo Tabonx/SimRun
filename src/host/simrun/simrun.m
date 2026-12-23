@@ -3,7 +3,7 @@
 //
 // `simrun run` behaves like running the app directly: its stdout/stderr go to this terminal, the exit status is the
 // app's, and Ctrl-C (or killing simrun) terminates the app.
-#import <Foundation/Foundation.h>
+#import "simrun.h"
 #include "simrund_proto.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -46,6 +46,7 @@ static const char kUsage[] =
   "        --camera <source>      what the app's camera sees: mac (the Mac's camera, the default; or mac:<device>)\n"
   "                               or an image or video file (CAMERA_INPUT=<source>)\n"
   "        --camera-loop          play the --camera video file over and over (CAMERA_INPUT_LOOP=1)\n"
+  "        --reload               let simrun reload also replace views' bodies with views of other types (RELOAD=1)\n"
   "  list                       the running apps\n"
   "  quit <pid | app> [-p <profile>]\n"
   "                             quit a running app (app: its name, bundle ID or executable)\n"
@@ -55,6 +56,11 @@ static const char kUsage[] =
   "                             run JavaScript in a running app: prints its console output, then its value; exits\n"
   "                             1 if it throws. The script is the argument, the file (- for stdin), or stdin.\n"
   "                             --snapshot: then print the screen as text (app.snapshot()) once the UI has settled\n"
+  "  reload <pid | app> [-p <profile>] [--watch] [--command <swiftc command>] [<file.swift>...]\n"
+  "                             compile the Swift files that changed since the app was built (or these) the way its\n"
+  "                             last Xcode build did, and put them into the running app, which keeps its state and\n"
+  "                             draws again; --watch: again on every change; --command: how an app that Xcode didn't\n"
+  "                             build is compiled. Exits 1 if they don't compile, 3 if the change needs a relaunch\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
   "                             answer the app's file picker as if these were chosen (a save picker: the file to\n"
   "                             write, or a folder to write into), or cancel it: the picker open now, else the\n"
@@ -83,8 +89,7 @@ static const char kUsage[] =
   "                             (--project: ./.agents/skills/simrun; --dir: <dir>/simrun); --claude also links\n"
   "                             Claude Code's ~/.claude/skills/simrun (./.claude/skills/simrun) to it\n";
 
-static int Fail(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
-static int Fail(NSString *fmt, ...) {
+int Fail(NSString *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
   NSString *s = [[NSString alloc] initWithFormat:fmt arguments:ap];
@@ -92,11 +97,11 @@ static int Fail(NSString *fmt, ...) {
   fprintf(stderr, "simrun: %s\n", s.UTF8String);
   return 1;
 }
-static int Usage(void) {
+int Usage(void) {
   fputs(kUsage, stderr);
   return 2;
 }
-static void Print(NSString *s) {
+void Print(NSString *s) {
   fputs(s.UTF8String, stdout);
   fputc('\n', stdout);
 }
@@ -198,7 +203,7 @@ static int StartServer(void) {
 }
 
 // A connection to SimRun; if `start`, starts it when it isn't running. -1 if it can't be reached.
-static int Connect(BOOL start) {
+int Connect(BOOL start) {
   char path[1024];
   simrund_socket_path(path, sizeof path);
   int s = TryConnect(path);
@@ -258,8 +263,8 @@ static NSDictionary *Request(NSDictionary *req, BOOL start) {
 // Splits `args` into options (taking a value each, but for the `flags` among `names`' keys, which are set to @YES; the
 // `lists` ones may be repeated, their values collected in an array) and positional arguments. Stops at the first
 // positional argument when `stopAtPositional` (run: the rest are the app's). Returns an error message or nil.
-static NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
-                              NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional) {
+NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
+                       NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional) {
   for (NSUInteger i = 0; i < args.count; i++) {
     NSString *a = args[i];
     if ([a isEqualToString:@"--"]) {
@@ -310,7 +315,7 @@ static NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *
   return nil;
 }
 
-static NSString *AbsolutePath(NSString *p) {
+NSString *AbsolutePath(NSString *p) {
   char real[PATH_MAX];
   if (realpath(p.fileSystemRepresentation, real)) {
     return @(real);
@@ -354,8 +359,8 @@ static int Run(NSArray<NSString *> *args) {
                                         @"--headless": @"headless", @"--mute": @"mute", @"--pick": @"pick",
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
-                                        @"--with-watch-app": @"withWatchApp" },
-                               [NSSet setWithObjects:@"--headless", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", nil], [NSSet setWithObject:@"--pick"],
+                                        @"--with-watch-app": @"withWatchApp", @"--reload": @"reload" },
+                               [NSSet setWithObjects:@"--headless", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--with-watch-app", nil], [NSSet setWithObject:@"--pick"],
                                YES, o, rest);
   if (err) {
     Fail(@"%@", err);
@@ -421,6 +426,9 @@ static int Run(NSArray<NSString *> *args) {
   }
   if (camLoop) {
     [env addObject:@"CAMERA_INPUT_LOOP=1"];
+  }
+  if (o[@"reload"]) {
+    [env addObject:@"RELOAD=1"];
   }
   [o removeObjectsForKeys:@[ @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
@@ -1052,6 +1060,9 @@ int main(int argc, char **argv) {
     }
     if ([cmd isEqualToString:@"eval"]) {
       return Eval(args);
+    }
+    if ([cmd isEqualToString:@"reload"]) {
+      return Reload(args);
     }
     if ([cmd isEqualToString:@"inspect"]) {
       return Inspect(args);

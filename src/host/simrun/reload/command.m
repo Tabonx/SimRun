@@ -1,0 +1,447 @@
+// simrun reload <app>: which files changed, compiling them, loading them and saying what came of it.
+#import "reload.h"
+#include "simrund_proto.h"
+#include <CoreServices/CoreServices.h>
+#include <signal.h>
+
+enum { RELOADED = 0, FAILED = 1, NEEDS_RELAUNCH = 3 };
+
+@interface SRReloader : NSObject {
+@public
+  NSString *_app, *_profile, *_command;
+  NSArray<NSString *> *_files;
+}
+- (int)reload;
+@end
+
+@implementation SRReloader {
+  NSMutableDictionary<NSString *, SRModule *> *_modules;   // by the directory of its object files
+  NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *_final;
+  NSMutableArray<NSDictionary *> *_built;   // files of the app: source, object, loaded
+  NSString *_directory;                     // what this process of the app has loaded
+  NSUInteger _count;
+}
+
+- (NSDictionary *)call:(NSString *)method with:(NSDictionary *)argument error:(NSString **)error {
+  NSString * (^quoted)(id) = ^(id value) {
+    return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed error:nil] encoding:NSUTF8StringEncoding];
+  };
+  NSString *source = [NSString stringWithFormat:@"objc.send('SRReload', '%@'%@)", method, argument ? [@", " stringByAppendingString:quoted(quoted(argument))] : @""];
+  NSMutableDictionary *request = [@{ @"action" : @"eval", @"instance" : _app, @"source" : source } mutableCopy];
+  request[@"profile"] = _profile;
+  int s = Connect(NO);
+  if (s < 0) {
+    *error = @"SimRun isn't running";
+    return nil;
+  }
+  if (simrund_send(s, (__bridge CFDictionaryRef)request, NULL, 0)) {
+    close(s);
+    *error = @"send failed";
+    return nil;
+  }
+  NSDictionary *message, *result = nil;
+  while ((message = CFBridgingRelease(simrund_recv(s, NULL, NULL)))) {
+    if ([message[@"result"] isKindOfClass:NSString.class]) {
+      result = [NSJSONSerialization JSONObjectWithData:[message[@"result"] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+      *error = result ? result[@"error"] : @"unexpected answer from the app";
+      break;
+    }
+    if (message[@"exception"] || message[@"error"]) {
+      *error = message[@"exception"] ?: message[@"error"];
+      break;
+    }
+  }
+  close(s);
+  if (!message) {
+    *error = @"the app quit";
+  }
+  return *error ? nil : result;
+}
+
+- (NSSet<NSString *> *)moduleNames {
+  return [NSSet setWithArray:[_modules.allValues valueForKey:@"name"]];
+}
+
+- (SRModule *)moduleFor:(NSString *)object error:(NSString **)error {
+  NSString *key = _command ?: object.stringByDeletingLastPathComponent ?: @"";
+  _modules = _modules ?: [NSMutableDictionary dictionary];
+  if (!_modules[key]) {
+    _modules[key] = _command ? [SRModule moduleWithCommand:_command error:error] : [SRModule moduleWithObjects:key error:error];
+  }
+  return _modules[key];
+}
+
+// A source the app wasn't built from belongs to the module whose files are nearest to it.
+- (NSString *)objectNear:(NSString *)source {
+  NSString *best = nil;
+  NSUInteger longest = 0;
+  for (NSDictionary *file in _built) {
+    NSUInteger common = [[file[@"source"] stringByDeletingLastPathComponent] commonPrefixWithString:source options:NSLiteralSearch].length;
+    if (common > longest && file[@"object"]) {
+      longest = common;
+      best = file[@"object"];
+    }
+  }
+  return best;
+}
+
+- (NSString *)newObjectFor:(NSString *)source {
+  return [_directory stringByAppendingFormat:@"/%lu-%@.o", (unsigned long)_count++, source.lastPathComponent.stringByDeletingPathExtension];
+}
+
+- (NSDictionary *)entryFor:(NSString *)source object:(NSString *)object started:(NSDate *)started {
+  NSDictionary *known = nil;
+  for (NSDictionary *file in _built) {
+    known = [file[@"source"] isEqual:source] ? file : known;
+  }
+  NSMutableDictionary *entry = [@{ @"source" : source, @"object" : object } mutableCopy];
+  NSDate *built = known[@"object"] ? SRModified(known[@"object"]) : nil;
+  entry[@"baseline"] = known[@"loaded"] ?: (built && [built compare:started] != NSOrderedDescending ? known[@"object"] : nil);
+  if (!known) {
+    entry[@"new"] = @(_built.count > 0);
+  }
+  return entry;
+}
+
+// Compiles `sources`, by module; the modules that others of these import first, for what they changed in their interfaces.
+- (NSArray<NSDictionary *> *)compile:(NSArray<NSString *> *)sources started:(NSDate *)started error:(NSString **)error {
+  NSMutableArray<SRModule *> *order = [NSMutableArray array];
+  NSMapTable<SRModule *, NSMutableDictionary *> *objects = [NSMapTable strongToStrongObjectsMapTable];
+  NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
+  for (NSString *source in sources) {
+    NSString *object = nil;
+    for (NSDictionary *file in _built) {
+      object = [file[@"source"] isEqual:source] ? file[@"object"] : object;
+    }
+    object = object ?: [self objectNear:source];
+    if (!object && !_command) {
+      *error = @"the app has no list of the files it was built from: pass the command that compiles it with --command";
+      return nil;
+    }
+    SRModule *module = [self moduleFor:object error:error];
+    if (!module) {
+      return nil;
+    }
+    [module addSource:source];
+    if (![objects objectForKey:module]) {
+      [objects setObject:[NSMutableDictionary dictionary] forKey:module];
+      [order addObject:module];
+    }
+    NSString *output = [self newObjectFor:source];
+    [objects objectForKey:module][source] = output;
+    [entries addObject:[self entryFor:source object:output started:started]];
+  }
+  NSArray<SRModule *> *all = _modules.allValues;
+  [order sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(SRModule *a, SRModule *b) {
+    return [b imports:a] ? NSOrderedAscending : [a imports:b] ? NSOrderedDescending : NSOrderedSame;
+  }];
+  for (SRModule *module in order) {
+    NSDictionary<NSString *, NSString *> *mine = [objects objectForKey:module];
+    NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
+    for (NSString *source in _final) {
+      NSData *text = SRMakeFinal(source, _final[source]);
+      NSString *copy = [[_directory stringByAppendingPathComponent:@"final"] stringByAppendingPathComponent:source.lastPathComponent];
+      [NSFileManager.defaultManager createDirectoryAtPath:copy.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+      if (mine[source] && [text writeToFile:copy atomically:YES]) {
+        inputs[source] = copy;
+      }
+    }
+    NSString *said = nil;
+    if (![module compile:mine inputs:inputs errors:&said]) {
+      *error = said;
+      return nil;
+    }
+    for (SRModule *other in all) {
+      if ([order containsObject:other] && [other imports:module]) {
+        NSString *directory = [_directory stringByAppendingFormat:@"/%lu", (unsigned long)_count++];
+        [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:nil];
+        if (![module emitInterfaceTo:directory errors:&said]) {
+          *error = said;
+          return nil;
+        }
+        [other useInterfaceOf:module in:directory];
+      }
+    }
+  }
+  return entries;
+}
+
+static NSString *Reason(NSDictionary *difference) {
+  NSString *symbol = SRDemangle(difference[@"symbol"]);
+  NSString *subject = [symbol componentsSeparatedByString:@" for "].lastObject;
+  NSString *kind = difference[@"kind"], *detail = difference[@"detail"] ?: @"";
+  if ([kind isEqual:@"layout"]) {
+    return [NSString stringWithFormat:@"the stored properties or cases of %@ changed%@", subject, detail.length ? [@": " stringByAppendingString:detail] : @""];
+  }
+  if ([kind isEqual:@"methods"]) {
+    return [NSString stringWithFormat:@"methods of class %@ that can be overridden were removed, added or moved", subject];
+  }
+  if ([kind isEqual:@"protocol"]) {
+    return [NSString stringWithFormat:@"the requirements of protocol %@ changed", subject];
+  }
+  if ([kind isEqual:@"body"]) {
+    return [NSString stringWithFormat:@"%@ now returns a view of another type, which takes an app started with `simrun run --reload`", subject];
+  }
+  return [NSString stringWithFormat:@"%@: %@ %@", kind, subject, detail];
+}
+
+- (int)refuse:(NSArray<NSDictionary *> *)differences {
+  NSMutableOrderedSet<NSString *> *reasons = [NSMutableOrderedSet orderedSet];
+  for (NSDictionary *difference in differences) {
+    [reasons addObject:Reason(difference)];
+  }
+  fprintf(stderr, "simrun: this change needs a relaunch, the app goes on as it was:\n");
+  for (NSString *reason in reasons) {
+    fprintf(stderr, "  %s\n", reason.UTF8String);
+  }
+  fprintf(stderr, "Build the app and run it again.\n");
+  return NEEDS_RELAUNCH;
+}
+
+// "Type.member" for a class's method descriptor, as in the source.
+static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
+  NSString *name = SRDeclarations(@[ [symbol substringToIndex:symbol.length - 2] ], modules).firstObject;
+  NSRange end = [name rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"(<"]];
+  return end.location == NSNotFound ? name : [name substringToIndex:end.location];
+}
+
+// Whether what doesn't fit is only methods added to classes, which can be compiled as final.
+- (BOOL)finalize:(NSArray<NSDictionary *> *)differences in:(NSArray<NSDictionary *> *)objects {
+  if (!differences.count) {
+    return NO;
+  }
+  NSMutableDictionary<NSString *, NSMutableSet *> *added = [NSMutableDictionary dictionary];
+  for (NSDictionary *difference in differences) {
+    NSUInteger i = [[objects valueForKey:@"object"] indexOfObject:difference[@"object"]];
+    if (![difference[@"kind"] isEqual:@"methods"] || [difference[@"removed"] count] || i == NSNotFound) {
+      return NO;
+    }
+    NSString *source = objects[i][@"source"];
+    added[source] = added[source] ?: [NSMutableSet set];
+    for (NSString *symbol in difference[@"added"]) {
+      [added[source] addObject:Member(symbol, self.moduleNames) ?: @""];
+    }
+  }
+  _final = _final ?: [NSMutableDictionary dictionary];
+  for (NSString *source in added) {
+    if ([added[source] isSubsetOfSet:_final[source] ?: [NSSet set]]) {
+      return NO;
+    }
+    NSMutableSet *names = [_final[source] mutableCopy] ?: [NSMutableSet set];
+    [names unionSet:added[source]];
+    if (!SRMakeFinal(source, names)) {
+      return NO;
+    }
+    _final[source] = names;
+  }
+  return YES;
+}
+
+- (NSArray<NSString *> *)changedSince:(NSDate *)started rebuilt:(NSMutableArray<NSDictionary *> *)rebuilt {
+  NSMutableArray<NSString *> *sources = [NSMutableArray array];
+  for (NSDictionary *file in _built) {
+    NSString *source = file[@"source"], *object = file[@"object"], *loaded = file[@"loaded"];
+    NSDate *edited = SRModified(source), *built = object ? SRModified(object) : nil, *current = loaded ? SRModified(loaded) : built;
+    if (!edited || ![source.pathExtension isEqualToString:@"swift"]) {
+      continue;
+    }
+    if (built && [built compare:loaded ? current : started] == NSOrderedDescending && [built compare:edited] != NSOrderedAscending) {
+      NSString *copy = [self newObjectFor:source];
+      [NSFileManager.defaultManager copyItemAtPath:object toPath:copy error:nil];
+      [rebuilt addObject:[self entryFor:source object:copy started:started]];
+    } else if (current && [edited compare:current] == NSOrderedDescending) {
+      [sources addObject:source];
+    }
+  }
+  return sources;
+}
+
+// A file as the build spells its path: it may be there through a symbolic link.
+- (NSString *)sourceFor:(NSString *)path {
+  for (NSDictionary *file in _built) {
+    NSString *source = file[@"source"];
+    if ([source.lastPathComponent isEqualToString:path.lastPathComponent] && [AbsolutePath(source) isEqualToString:path]) {
+      return source;
+    }
+  }
+  return path;
+}
+
+- (int)reload {
+  NSDate *began = NSDate.date;
+  NSString *error = nil;
+  NSDictionary *info = [self call:@"info" with:nil error:&error];
+  if (!info) {
+    return Fail(@"%@", error);
+  }
+  _built = info[@"files"];
+  NSDate *started = [NSDate dateWithTimeIntervalSince1970:[info[@"started"] doubleValue]];
+  _directory = SRCacheDirectory([NSString stringWithFormat:@"%@ %@", info[@"bundle"], info[@"started"]]);
+  NSString *names = [_directory stringByAppendingPathComponent:@"final.plist"];
+  _count = [NSFileManager.defaultManager contentsOfDirectoryAtPath:_directory error:nil].count;
+  if (!_final) {
+    NSDictionary<NSString *, NSArray *> *saved = [NSDictionary dictionaryWithContentsOfFile:names];
+    _final = [NSMutableDictionary dictionary];
+    for (NSString *source in saved) {
+      _final[source] = [NSMutableSet setWithArray:saved[source]];
+    }
+  }
+
+  NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
+  NSMutableArray<NSString *> *sources = [NSMutableArray array];
+  for (NSString *file in _files) {
+    [sources addObject:[self sourceFor:file]];
+  }
+  if (!_files) {
+    [sources setArray:[self changedSince:started rebuilt:entries]];
+  }
+  if (!sources.count && !entries.count) {
+    if (!_built.count) {
+      return Fail(@"the app has no list of the files it was built from: pass the changed files, and the command that compiles it with --command");
+    }
+    Print(@"Nothing changed since the app was built.");
+    return RELOADED;
+  }
+  NSMutableOrderedSet<NSString *> *compiled = [NSMutableOrderedSet orderedSetWithArray:sources];
+  NSArray<NSDictionary *> *rebuilt = entries;
+  NSMutableArray<NSDictionary *> *again = [NSMutableArray array];
+  NSDictionary *answer = nil;
+  BOOL complete = NO;
+  NSDate *compiling = NSDate.date;
+  NSTimeInterval spent = 0;
+  for (;;) {
+    NSArray<NSDictionary *> *objects = [self compile:compiled.array started:started error:&error];
+    spent = -compiling.timeIntervalSinceNow;
+    if (!objects) {
+      fputs(error.UTF8String, stderr);
+      if (![error hasSuffix:@"\n"]) {
+        fputc('\n', stderr);
+      }
+      return Fail(@"not reloaded, the app goes on as it was");
+    }
+    for (;;) {
+      NSArray *all = [[rebuilt arrayByAddingObjectsFromArray:objects] arrayByAddingObjectsFromArray:again];
+      answer = [self call:@"load:" with:@{ @"objects" : all, @"complete" : @(complete) } error:&error];
+      if (!answer) {
+        return Fail(@"%@", error);
+      }
+      if (![answer[@"again"] count]) {
+        break;
+      }
+      for (NSString *object in answer[@"again"]) {
+        [again addObject:@{ @"object" : object }];
+      }
+      complete = YES;
+    }
+    NSMutableOrderedSet<NSString *> *dependents = [NSMutableOrderedSet orderedSetWithArray:answer[@"dependents"] ?: @[]];
+    [dependents minusOrderedSet:compiled];
+    if (dependents.count) {
+      [compiled unionOrderedSet:dependents];
+    } else if (![self finalize:answer[@"incompatible"] in:objects]) {
+      break;
+    }
+  }
+  if (answer[@"incompatible"]) {
+    return [self refuse:answer[@"incompatible"]];
+  }
+  if (answer[@"unresolved"]) {
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSString *symbol in answer[@"unresolved"]) {
+      [names addObject:SRDemangle(symbol)];
+    }
+    return Fail(@"not reloaded, the app goes on as it was: it doesn't have %@", [names componentsJoinedByString:@", "]);
+  }
+  NSMutableDictionary *saved = [NSMutableDictionary dictionary];
+  for (NSString *source in _final) {
+    saved[source] = _final[source].allObjects;
+  }
+  [saved writeToFile:names atomically:YES];
+  [self report:answer files:[[rebuilt valueForKey:@"source"] arrayByAddingObjectsFromArray:compiled.array] took:-began.timeIntervalSinceNow compiling:spent];
+  return RELOADED;
+}
+
+- (void)report:(NSDictionary *)answer files:(NSArray<NSString *> *)files took:(NSTimeInterval)took compiling:(NSTimeInterval)compiling {
+  NSString *what = files.count > 5 ? [NSString stringWithFormat:@"%lu files", (unsigned long)files.count]
+                                   : [[files valueForKey:@"lastPathComponent"] componentsJoinedByString:@", "];
+  NSArray<NSString *> *changed = SRDeclarations([answer[@"changed"] arrayByAddingObjectsFromArray:answer[@"added"]], self.moduleNames);
+  Print([NSString stringWithFormat:@"Reloaded %@ in %.2f s (compiler: %.2f s)", what, took, compiling]);
+  if ([answer[@"compared"] boolValue]) {
+    NSUInteger shown = MIN(changed.count, 12);
+    NSString *more = changed.count > shown ? [NSString stringWithFormat:@" and %lu more", (unsigned long)(changed.count - shown)] : @"";
+    Print(changed.count ? [NSString stringWithFormat:@"  changed: %@%@", [[changed subarrayWithRange:NSMakeRange(0, shown)] componentsJoinedByString:@", "], more]
+                        : @"  no function changed");
+  }
+  if ([answer[@"missed"] count]) {
+    Print([NSString stringWithFormat:@"  could not be replaced, relaunch to see them: %@", [SRDeclarations(answer[@"missed"], self.moduleNames) componentsJoinedByString:@", "]]);
+  }
+  NSArray<NSString *> *fresh = SRDeclarations(answer[@"fresh"], self.moduleNames);
+  if (fresh.count) {
+    Print([NSString stringWithFormat:@"  starts over with a new initial value: %@", [fresh componentsJoinedByString:@", "]]);
+  }
+}
+
+// ---------------------------------------------------------------- --watch
+- (int)watch {
+  int status = [self reload];
+  NSMutableSet<NSString *> *roots = [NSMutableSet set];
+  for (NSString *source in _files ?: [_built valueForKey:@"source"]) {
+    [roots addObject:source.stringByDeletingLastPathComponent];
+  }
+  if (!roots.count) {
+    return status;
+  }
+  dispatch_queue_t queue = dispatch_queue_create("simrun.reload", NULL);
+  FSEventStreamContext context = {.info = (__bridge void *)self};
+  FSEventStreamRef stream = FSEventStreamCreate(NULL, OnFiles, &context, (__bridge CFArrayRef)roots.allObjects, kFSEventStreamEventIdSinceNow, 0.05,
+                                                kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer);
+  FSEventStreamSetDispatchQueue(stream, queue);
+  FSEventStreamStart(stream);
+  Print(@"Watching for changes; Ctrl-C ends it.");
+  fflush(stdout);
+  dispatch_main();
+}
+
+static void OnFiles(ConstFSEventStreamRef stream, void *info, size_t count, void *paths, const FSEventStreamEventFlags flags[], const FSEventStreamEventId ids[]) {
+  SRReloader *self = (__bridge SRReloader *)info;
+  BOOL swift = NO;
+  for (NSString *path in (__bridge NSArray *)paths) {
+    swift = swift || [path.pathExtension isEqualToString:@"swift"];
+  }
+  if (swift) {
+    NSString *error = nil;
+    if (![self call:@"info" with:nil error:&error]) {
+      exit(Fail(@"%@", error));
+    }
+    [self reload];
+    fflush(stdout);
+  }
+}
+@end
+
+int Reload(NSArray<NSString *> *args) {
+  NSMutableDictionary *options = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  NSString *error = ParseOptions(args, @{ @"-p" : @"profile", @"--profile" : @"profile", @"--watch" : @"watch", @"--command" : @"command" },
+                                 [NSSet setWithObject:@"--watch"], nil, NO, options, rest);
+  if (error) {
+    Fail(@"%@", error);
+    return Usage();
+  }
+  if (!rest.count) {
+    return Usage();
+  }
+  SRReloader *reloader = [[SRReloader alloc] init];
+  reloader->_app = rest[0];
+  reloader->_profile = options[@"profile"];
+  reloader->_command = options[@"command"];
+  NSMutableArray<NSString *> *files = [NSMutableArray array];
+  for (NSString *file in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
+    NSString *path = AbsolutePath(file);
+    if (access(path.fileSystemRepresentation, R_OK)) {
+      return Fail(@"cannot read %@", file);
+    }
+    [files addObject:path];
+  }
+  reloader->_files = files.count ? files : nil;
+  return options[@"watch"] ? [reloader watch] : [reloader reload];
+}

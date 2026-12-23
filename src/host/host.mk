@@ -72,10 +72,10 @@ $(APP): resources/Info.plist resources/remote.html $(ICON)/Assets.car $(BIN)/sim
 	@echo "built $@"
 
 # simrun: the command line, a client of the server's socket (include/simrund_proto.h)
-SIMRUN_OBJ := $(call mac_objs,src/host/simrun/simrun.m)
+SIMRUN_OBJ := $(call mac_objs,$(wildcard src/host/simrun/*.m src/host/simrun/*/*.m))
 $(OBJ)/mac/src/host/simrun/%.o: CFLAGS += -Wall
 $(BIN)/simrun: $(SIMRUN_OBJ) | $(BIN)
-	$(MAC_LINK) $^ -framework Foundation -o $@
+	$(MAC_LINK) $^ -framework Foundation -framework CoreServices -o $@
 
 OBJS += $(SIMRUND_OBJ) $(SIMRUN_OBJ)
 

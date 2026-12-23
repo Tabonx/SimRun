@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Checks simrun reload on two Xcode projects: Solo (one module) and Duo (an app and a Swift package).
+
+Usage: tests/reload/test.py [solo] [duo]     builds them into build/reload, runs them in tools/sandbox, headless
+"""
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+WORK = ROOT / "build/reload"
+RELOADED, FAILED, NEEDS_RELAUNCH = 0, 1, 3
+failures = []
+
+
+def simrun(*arguments):
+    result = subprocess.run([ROOT / "tools/sandbox", *arguments], capture_output=True, text=True, timeout=120)
+    return result.returncode, result.stdout + result.stderr
+
+
+def check(what, ok, detail=""):
+    print(("ok    " if ok else "FAIL  ") + what, flush=True)
+    if not ok:
+        failures.append(what)
+        print("      " + detail.replace("\n", "\n      "), flush=True)
+
+
+class App:
+    command = []
+
+    def __init__(self, name):
+        self.name = name
+        self.project = WORK / name
+        shutil.rmtree(self.project, ignore_errors=True)
+        shutil.copytree(ROOT / "tests/reload" / name, self.project)
+        slot = ["build-slot"] if shutil.which("build-slot") else []
+        log = WORK / f"{name}.log"
+        with open(log, "w") as output:
+            status = subprocess.run(
+                [*slot, "xcodebuild", "build", "-project", f"{name}.xcodeproj", "-scheme", name, "-configuration", "Debug",
+                 "-derivedDataPath", "dd", "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"],
+                cwd=self.project, stdout=output, stderr=output).returncode
+        if status:
+            sys.exit(f"{name} doesn't build, see {log}")
+        self.path = self.project / f"dd/Build/Products/Debug-iphonesimulator/{name}.app"
+
+    def start(self, *options):
+        simrun("quit", self.name)
+        self.process = subprocess.Popen([ROOT / "tools/sandbox", "run", "--headless", "--mute", *options, self.path],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(120):
+            if simrun("eval", self.name, "1")[0] == 0:
+                return
+            time.sleep(0.25)
+        sys.exit(f"{self.name} doesn't start")
+
+    def quit(self):
+        simrun("quit", self.name)
+        self.process.wait()
+
+    def tap(self, name, role="button"):
+        status, said = simrun("eval", self.name, f"await app.getByRole('{role}', {{ name: '{name}' }}).tap()")
+        if status:
+            check(f"tap {name}", False, said)
+
+    def screen(self):
+        return simrun("eval", self.name, "--snapshot", "1")[1]
+
+    def shows(self, what, *wanted, gone=()):
+        for _ in range(20):
+            screen = self.screen()
+            missing = [text for text in wanted if text not in screen] + [f"not {text}" for text in gone if text in screen]
+            if not missing:
+                break
+            time.sleep(0.1)
+        check(what, not missing, f"missing: {missing}\n{screen}")
+
+    def edit(self, file, *replacements):
+        path = self.project / file
+        text = path.read_text()
+        for old, new in replacements:
+            assert old in text, f"{old} isn't in {file}"
+            text = text.replace(old, new)
+        path.write_text(text)
+
+    def reload(self, what, status=RELOADED, says="", files=()):
+        code, said = simrun("reload", self.name, *self.command, *files)
+        check(what, code == status and re.search(says, said) is not None, f"exit {code}, wanted {status} and /{says}/\n{said}")
+
+
+def solo():
+    app = App("Solo")
+    counter, theme, store, legacy = (f"Sources/{name}.swift" for name in ("CounterView", "Theme", "Store", "Legacy"))
+    app.start()
+    app.tap("Counter")
+    app.tap("Tap")
+    app.tap("badge 1 own 100")
+    kept = ["count is 1", "launches 2", "badge 1 own 101"]
+    app.shows("state to keep", *kept)
+    app.reload("nothing to do", says="Nothing changed")
+
+    app.edit(counter, ("Title one", "Title two"))
+    app.reload("text in a body", says="CounterView.body")
+    app.shows("text in a body: the screen, with its state", "Title two", *kept)
+    app.edit(counter, ('"badge \\(', '"BADGE \\('))
+    app.reload("private view", says="Badge.body")
+    app.shows("private view: its own state", "BADGE 1 own 101")
+    app.edit(theme, ('"count is', '"total is'), ('"hello"', '"bye"'))
+    app.reload("function and constant", says=r"(?s)describe.*initial value: static Theme.greeting")
+    app.shows("function and constant: a variable next to them keeps its value", "total is 1", "bye", "launches 2")
+    app.edit(store, ("count += 1", "count += 10"))
+    app.reload("method of an @Observable class", says=r"Store.increment")
+    app.tap("Tap")
+    app.shows("method of an @Observable class: called by a button made before", "total is 11")
+
+    app.edit(counter, ('Text("Title two")', 'Text("Title two" + 1)'))
+    app.reload("compile error", FAILED, r"CounterView.swift:9:\d+: error: ")
+    app.shows("compile error: the app goes on", "Title two", "total is 11")
+    app.edit(counter, ('Text("Title two" + 1)', 'Text("Title two").bold().padding()'))
+    app.reload("body of another type, not started with --reload", NEEDS_RELAUNCH, "simrun run --reload")
+    app.shows("body of another type, not started with --reload: the app goes on", "Title two", "total is 11")
+    app.quit()
+
+    app.start("--reload")
+    app.tap("Counter")
+    app.tap("Tap")
+    app.reload("edits older than the app", says="CounterView.body")
+    app.edit(counter, ("            Badge(taps: taps)", "            HStack {\n                Badge(taps: taps)\n                Fancy()\n            }"))
+    app.edit(theme, ("enum Theme {", 'struct Fancy: View {\n    @State private var on = true\n    var body: some View {\n        Toggle("fancy", isOn: $on)\n    }\n}\n\nenum Theme {'))
+    app.reload("new view type in another file", says="Fancy.body")
+    app.shows("new view type in another file", "fancy", "launches 2")
+    app.edit(store, ("    func increment", "    func reset() {\n        count = 0\n    }\n\n    func increment"))
+    app.edit(counter, ('Button("Tap") {', 'Button("Reset") { store.reset() }\n            Button("Tap") {'))
+    app.reload("method added to a class", says="Store.reset")
+    app.tap("Reset")
+    app.shows("method added to a class: called", "total is 0", "launches 2")
+    app.edit(store, ("var count = 0", "var count = 0\n    var other = 1"))
+    app.reload("stored property added to a class", NEEDS_RELAUNCH, "Store changed.*other")
+    app.shows("stored property added to a class: the app goes on", "total is 0", "launches 2")
+    app.edit(store, ("\n    var other = 1", ""))
+
+    app.tap("Solo")
+    app.tap("UIKit")
+    app.shows("UIKit screen", "legacy caption", "row 1")
+    app.edit(legacy, ('"legacy caption"', '"new caption"'), ('"row \\(', '"ROW \\('), ("        2\n", "        3\n"))
+    app.reload("view controller and table", says="LegacyController.caption")
+    app.shows("view controller and table: drawn again", "new caption", "ROW 2")
+    app.edit(legacy, ("    func caption()", '    @objc func added() -> String {\n        "added \\(layouts > 0)"\n    }\n\n    func caption()'), ('"new caption"', "added()"))
+    app.reload("method added to a view controller", says="LegacyController.added")
+    app.shows("method added to a view controller: called, reads a stored property", "added true")
+    app.quit()
+
+
+def duo():
+    app = App("Duo")
+    books, parts, card, library = "Sources/BooksView.swift", "Sources/Parts.swift", "Kit/Sources/Kit/Card.swift", "Kit/Sources/Kit/Library.swift"
+    app.start("--reload")
+    app.tap("Add")
+    app.shows("state to keep", "3 books", "card book 2")
+    app.edit(card, ('"card \\(', '"CARD \\('), ("content.padding(4)", "content.padding(4).border(.red)"))
+    app.reload("view and modifier of a package", says="Card.body")
+    app.shows("view and modifier of a package", "CARD book 2")
+    app.edit(parts, ('Text("\\(count) books")', 'Text("\\(count) volumes").bold().padding()'), ("configuration.label", "configuration.label.padding().background(.yellow)"))
+    app.reload("function that returns some View, style", says="Reloaded Parts.swift")
+    app.shows("function that returns some View: in a file that wasn't edited", "3 volumes")
+    app.edit(library, ("books.append(title(books.count))", 'await Task.yield()\n        books.append("async " + title(books.count))'))
+    app.reload("async method", says="Library.add")
+    app.tap("Add")
+    app.shows("async method", "CARD async book 3")
+    app.edit(parts, ("_ version: Int = 1", '_ version: Int = 2, _ more: String = "x"'), ('"version \\(version)"', '"version \\(version) \\(more)"'))
+    app.reload("new default argument: its callers are compiled too", says="DuoApp.swift")
+    app.edit(library, ("public func title", 'public func stars(_ count: Int) -> String {\n    String(repeating: "*", count: count)\n}\n\npublic func title'))
+    app.edit(books, ("Card(book)", "Card(book + stars(3))"))
+    app.reload("new public function of a package", says="stars")
+    app.shows("new public function of a package", "CARD Dune***", "4 volumes")
+    app.tap("About", role="tab")
+    app.shows("another tab", "version 2 x")
+    app.quit()
+
+
+def main():
+    tests = {"solo": solo, "duo": duo}
+    WORK.mkdir(parents=True, exist_ok=True)
+    try:
+        for name in sys.argv[1:] or tests:
+            print(f"-- {name}")
+            tests[name]()
+    finally:
+        simrun("stop")
+    print(f"{len(failures)} failed" if failures else "all passed")
+    return bool(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
