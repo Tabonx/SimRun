@@ -266,6 +266,20 @@ static NSDictionary *SRRecordWithParts(id e, NSArray *groups, CGRect screen) {
 static BOOL gNewBundles;   // SRCollect came across classes whose accessibility wasn't loaded yet
 static NSHashTable<UIView *> *gWebViews;   // and across these web views
 
+// A modal view hides its siblings. A sheet's dimming view, modal too, doesn't hide the sheet next to it but what is behind
+// both: iOS 27 says so of the view they are in, iOS 26 doesn't.
+static BOOL SRHidesSiblings(UIView *v) {
+  Class dimming = NSClassFromString(@"UIDimmingView");
+  if (SRHidden(v) || [v isKindOfClass:dimming]) {
+    return NO;
+  }
+  BOOL hides = v.accessibilityViewIsModal;
+  for (UIView *k in v.subviews) {
+    hides = hides || ([k isKindOfClass:dimming] && k.accessibilityViewIsModal && !SRHidden(k));
+  }
+  return hides;
+}
+
 static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
   if (SRHidden(e)) {
     return;
@@ -295,8 +309,8 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
   if (g) {
     groups = [groups arrayByAddingObject:g];
   }
-  for (id k in kids) {   // a modal view hides its siblings, but a sheet's dimming view, modal too, not the sheet next to it
-    if ([k isKindOfClass:UIView.class] && ![k isKindOfClass:NSClassFromString(@"UIDimmingView")] && ((UIView *)k).accessibilityViewIsModal && !SRHidden(k)) {
+  for (id k in kids) {
+    if ([k isKindOfClass:UIView.class] && SRHidesSiblings(k)) {
       kids = @[ k ];
     }
   }
