@@ -546,11 +546,17 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     }];
   });
 }
-// The picture of the app in front, else of the runner: what the screen would show.
+// The picture of the app in front, else of the runner: what the screen would show. One that just started is given time to
+// draw.
 - (void)_XCT_requestScreenshot:(id)request withReply:(void (^)(id, NSError *))reply {
   SRTarget *t = Foreground();
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSDictionary *answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue });
+    NSDictionary *answer;
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
+    while (!(answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
+           t.state != SRNotRunning && end.timeIntervalSinceNow > 0) {
+      usleep(50000);
+    }
     if (!answer[@"png"]) {
       reply(nil, Error(answer[@"error"]));
       return;

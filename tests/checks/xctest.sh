@@ -89,6 +89,7 @@ passed SUIUITests/testAppearance()
 passed SUIUITests/testKeyboard()
 passed SUIUITests/testLocation()
 passed SUIUITests/testWebContent()
+passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()
 failed SUIUITests/testFails()" --only SUIUITests build/xctest/SUI.xctestrun
 check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \
   --only SUIUITests/testScreenshot --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app

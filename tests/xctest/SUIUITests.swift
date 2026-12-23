@@ -1,6 +1,13 @@
 import CoreLocation
 import XCTest
 
+final class ScreenshotTests: XCTestCase {
+    @MainActor
+    func testScreenOfTheRunnerAsItStarts() {
+        XCTAssertGreaterThan(XCUIScreen.main.screenshot().image.size.height, 0)
+    }
+}
+
 final class SUIUITests: XCTestCase {
     private var app: XCUIApplication!
 
