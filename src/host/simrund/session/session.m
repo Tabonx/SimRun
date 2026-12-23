@@ -533,6 +533,8 @@ static NSString *SRPlainString(id s) {
   if (self.onExit) {
     self.onExit(self, st);
   }
+  self.onExit = nil;   // they keep what keeps this session
+  self.onReady = nil;
 }
 
 - (NSWindow *)window {
