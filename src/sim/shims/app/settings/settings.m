@@ -1,0 +1,160 @@
+// settings — see settings.h. SIMRUN_SETTINGS (simrun run --set) has the ones to start with, one key=value per line;
+// app.set() in a script (simrun set) changes them later. Nothing is stored: each launch starts with the defaults.
+#import "settings.h"
+#import "app.h"
+#include "scenes/scenes.h"
+#include "statusbar/statusbar.h"
+#import <UIKit/UIKit.h>
+#import <objc/message.h>
+
+#define LOG(fmt, ...) fprintf(stderr, "[settings] " fmt "\n", ##__VA_ARGS__)
+
+@interface NSObject (SRSettings)
++ (id)shared;
+- (id)initWithContentSizeCategory:(NSString *)category;
++ (void)overrideSystemWithPreference:(id)preference;
++ (void)resetSystemPreferenceOverride;
+@end
+
+static NSMutableDictionary<NSString *, NSString *> *gSettings;
+
+NSString *SRSetting(NSString *key) {
+  return gSettings[key];
+}
+NSDictionary<NSString *, NSString *> *SRSettings(void) {
+  return [gSettings copy];
+}
+
+// ---------- the keys and their values
+static NSDictionary<NSString *, NSString *> *TextSizes(void) {   // simctl's names, and SwiftUI's for the accessibility sizes
+  return @{
+    @"extra-small": UIContentSizeCategoryExtraSmall,
+    @"small": UIContentSizeCategorySmall,
+    @"medium": UIContentSizeCategoryMedium,
+    @"large": UIContentSizeCategoryLarge,
+    @"extra-large": UIContentSizeCategoryExtraLarge,
+    @"extra-extra-large": UIContentSizeCategoryExtraExtraLarge,
+    @"extra-extra-extra-large": UIContentSizeCategoryExtraExtraExtraLarge,
+    @"accessibility-medium": UIContentSizeCategoryAccessibilityMedium,
+    @"accessibility-large": UIContentSizeCategoryAccessibilityLarge,
+    @"accessibility-extra-large": UIContentSizeCategoryAccessibilityExtraLarge,
+    @"accessibility-extra-extra-large": UIContentSizeCategoryAccessibilityExtraExtraLarge,
+    @"accessibility-extra-extra-extra-large": UIContentSizeCategoryAccessibilityExtraExtraExtraLarge,
+    @"accessibility1": UIContentSizeCategoryAccessibilityMedium,
+    @"accessibility2": UIContentSizeCategoryAccessibilityLarge,
+    @"accessibility3": UIContentSizeCategoryAccessibilityExtraLarge,
+    @"accessibility4": UIContentSizeCategoryAccessibilityExtraExtraLarge,
+    @"accessibility5": UIContentSizeCategoryAccessibilityExtraExtraExtraLarge,
+  };
+}
+
+// The switches libAccessibility has a per-process override for (Xcode's Environment Overrides), and its setters.
+static NSDictionary<NSString *, NSString *> *Switches(void) {
+  return @{
+    @"increase-contrast": @"setIncreaseContrast:",
+    @"reduce-motion": @"setReduceMotion:",
+    @"reduce-transparency": @"setReduceTransparency:",
+    @"bold-text": @"setBoldText:",
+    @"button-shapes": @"setButtonShapes:",
+    @"on-off-labels": @"setOnOffLabels:",
+    @"differentiate-without-color": @"setDifferentiateWithoutColor:",
+  };
+}
+
+static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
+  static NSDictionary *values;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSMutableDictionary *v = [SRStatusBarValues() mutableCopy];
+    v[@"appearance"] = @[ @"light", @"dark" ];
+    v[@"text-size"] = [TextSizes().allKeys sortedArrayUsingSelector:@selector(compare:)];
+    v[@"orientation"] = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
+    for (NSString *key in Switches()) {
+      v[key] = @[ @"on", @"off" ];
+    }
+    values = v;
+  });
+  return values;
+}
+
+static NSString *Problem(NSString *key, NSString *value) {
+  NSArray<NSString *> *allowed = Values()[key];
+  if (!allowed) {
+    return [NSString stringWithFormat:@"no setting %@; there are %@", key,
+            [[Values().allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]];
+  }
+  if ([value isEqualToString:@"default"] || !allowed.count || [allowed containsObject:value]) {
+    return nil;
+  }
+  int low, high;
+  if (allowed.count == 1 && sscanf(allowed[0].UTF8String, "%d-%d", &low, &high) == 2) {
+    NSScanner *scanner = [NSScanner scannerWithString:value];
+    int n;
+    if ([scanner scanInt:&n] && scanner.atEnd && n >= low && n <= high) {
+      return nil;
+    }
+  }
+  return [NSString stringWithFormat:@"%@ can't be %@; it is %@ or default", key, value, [allowed componentsJoinedByString:@", "]];
+}
+
+// ---------- applying them
+static void ApplyTextSize(NSString *value) {
+  Class c = NSClassFromString(@"UIContentSizeCategoryPreference");
+  if (value) {
+    [c overrideSystemWithPreference:[[c alloc] initWithContentSizeCategory:TextSizes()[value]]];
+  } else {
+    [c resetSystemPreferenceOverride];
+  }
+}
+
+static void ApplySwitch(NSString *key, NSString *value) {
+  id overrides = [NSClassFromString(@"AccessibilitySupportOverrides") shared];
+  NSNumber *on = value ? @([value isEqualToString:@"on"]) : nil;
+  ((void (*)(id, SEL, id))objc_msgSend)(overrides, NSSelectorFromString(Switches()[key]), on);
+}
+
+NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
+  for (NSString *key in changes) {
+    NSString *problem = Problem(key, changes[key]);
+    if (problem) {
+      return problem;
+    }
+  }
+  BOOL scene = NO;
+  for (NSString *key in changes) {
+    NSString *value = [changes[key] isEqualToString:@"default"] ? nil : changes[key];
+    gSettings[key] = value;
+    if ([key isEqualToString:@"text-size"]) {
+      ApplyTextSize(value);
+    } else if (Switches()[key]) {
+      ApplySwitch(key, value);
+    } else if (SRStatusBarValues()[key]) {
+      SRStatusBarUpdate();
+    }
+    scene = scene || [@[ @"appearance", @"increase-contrast", @"orientation" ] containsObject:key];
+  }
+  if (scene) {
+    SRScenesSettingsChanged();
+  }
+  return nil;
+}
+
+void SRSettingsStart(void) {
+  gSettings = [NSMutableDictionary dictionary];
+  NSString *start = NSProcessInfo.processInfo.environment[@"SIMRUN_SETTINGS"];
+  if (!start.length || SRIsWatch()) {
+    return;
+  }
+  NSMutableDictionary *changes = [NSMutableDictionary dictionary];
+  for (NSString *line in [start componentsSeparatedByString:@"\n"]) {
+    NSRange eq = [line rangeOfString:@"="];
+    if (eq.location != NSNotFound) {
+      changes[[line substringToIndex:eq.location]] = [line substringFromIndex:NSMaxRange(eq)];
+    }
+  }
+  NSString *problem = SRSettingsChange(changes);
+  if (problem) {
+    LOG("%s", problem.UTF8String);
+    exit(2);
+  }
+}

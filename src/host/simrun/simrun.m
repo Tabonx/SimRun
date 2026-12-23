@@ -4,6 +4,7 @@
 // `simrun run` behaves like running the app directly: its stdout/stderr go to this terminal, the exit status is the
 // app's, and Ctrl-C (or killing simrun) terminates the app.
 #import <Foundation/Foundation.h>
+#include "set.h"
 #include "simrund_proto.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -46,11 +47,16 @@ static const char kUsage[] =
   "        --camera <source>      what the app's camera sees: mac (the Mac's camera, the default; or mac:<device>)\n"
   "                               or an image or video file (CAMERA_INPUT=<source>)\n"
   "        --camera-loop          play the --camera video file over and over (CAMERA_INPUT_LOOP=1)\n"
+  "        --set <key>=<value>    start it with this setting (repeatable), as simrun set changes it later\n"
   "  list                       the running apps\n"
   "  quit <pid | app> [-p <profile>]\n"
   "                             quit a running app (app: its name, bundle ID or executable)\n"
   "  screenshot <pid | app> [-p <profile>] [-o <file.png>]\n"
   "                             save a running app's screen (default: ./<app>.png)\n"
+  "  set <pid | app> [-p <profile>] [<key>=<value>...]\n"
+  "                             switch what the Simulator's menus and simctl ui do while the app runs, e.g.\n"
+  "                             appearance=dark text-size=accessibility3 orientation=landscape-left time=9:41;\n"
+  "                             =default undoes one, a wrong key prints them all. Without pairs: what is set\n"
   "  eval <pid | app> [-p <profile>] [--snapshot] [<script> | -f <file>]\n"
   "                             run JavaScript in a running app: prints its console output, then its value; exits\n"
   "                             1 if it throws. The script is the argument, the file (- for stdin), or stdin.\n"
@@ -354,8 +360,8 @@ static int Run(NSArray<NSString *> *args) {
                                         @"--headless": @"headless", @"--mute": @"mute", @"--pick": @"pick",
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
-                                        @"--with-watch-app": @"withWatchApp" },
-                               [NSSet setWithObjects:@"--headless", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", nil], [NSSet setWithObject:@"--pick"],
+                                        @"--with-watch-app": @"withWatchApp", @"--set": @"set" },
+                               [NSSet setWithObjects:@"--headless", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", nil], [NSSet setWithObjects:@"--pick", @"--set", nil],
                                YES, o, rest);
   if (err) {
     Fail(@"%@", err);
@@ -397,6 +403,10 @@ static int Run(NSArray<NSString *> *args) {
   } else if (camLoop) {
     return Fail(@"--camera-loop goes with --camera <video file>");
   }
+  NSString *settings = SetVariable(o[@"set"], &err);
+  if (!settings) {
+    return Fail(@"--set: %@", err);
+  }
   NSMutableArray *env = [NSMutableArray array];
   BOOL mute = [o[@"mute"] isEqual:@YES];
   // the app's own variables (app.dylib's audio and camera modules), replacing the terminal's
@@ -422,7 +432,10 @@ static int Run(NSArray<NSString *> *args) {
   if (camLoop) {
     [env addObject:@"CAMERA_INPUT_LOOP=1"];
   }
-  [o removeObjectsForKeys:@[ @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
+  if (o[@"set"]) {
+    [env addObject:[@"SIMRUN_SETTINGS=" stringByAppendingString:settings]];
+  }
+  [o removeObjectsForKeys:@[ @"set", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
 
@@ -1049,6 +1062,11 @@ int main(int argc, char **argv) {
     }
     if ([cmd isEqualToString:@"quit"] || [cmd isEqualToString:@"screenshot"]) {
       return Instance(cmd, args);
+    }
+    if ([cmd isEqualToString:@"set"]) {
+      NSString *problem = nil;
+      NSArray *eval = SetArguments(args, &problem);
+      return eval ? Eval(eval) : Fail(@"%@", problem);
     }
     if ([cmd isEqualToString:@"eval"]) {
       return Eval(args);

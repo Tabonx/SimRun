@@ -32,6 +32,7 @@
 #import "app.h"
 #include "scenes.h"
 #include "shell.h"
+#include "settings/settings.h"
 
 #define LOG(fmt, ...) fprintf(stderr, "[scenes] " fmt "\n", ##__VA_ARGS__)
 
@@ -72,6 +73,7 @@
 - (void)setDeactivationReasons:(unsigned long long)r;
 - (void)setDeviceOrientation:(long long)o;
 - (void)setUserInterfaceStyle:(long long)s;
+- (void)setAccessibilityContrast:(long long)c;
 - (void)setCanShowAlerts:(BOOL)b;
 - (void)setPersistenceIdentifier:(NSString *)p;
 @end
@@ -85,6 +87,7 @@ static CGFloat gW = 402, gH = 874, gScale = 3;
 static NSString *gSceneID;
 static id gWorkspace, gScenesClient, gHost, gConn, gIdentity;
 static id gCurrentSettings; // last settings we sent (immutable FBSSceneSettings subclass)
+static UIInterfaceOrientation gOrientation = UIInterfaceOrientationPortrait;
 
 // ---------------------------------------------------------------- fake host (<FBSWorkspaceServiceClientInterface>)
 static void SRCallBlockWithNils(id blk) {
@@ -270,7 +273,8 @@ static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, 
   } else if ([(id)s respondsToSelector:@selector(setDeactivationReasons:)]) {
     [s setDeactivationReasons:0];
     [s setDeviceOrientation:orient];
-    [s setUserInterfaceStyle:UIUserInterfaceStyleLight];
+    [s setUserInterfaceStyle:[SRSetting(@"appearance") isEqualToString:@"dark"] ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight];
+    [s setAccessibilityContrast:[SRSetting(@"increase-contrast") isEqualToString:@"on"] ? UIAccessibilityContrastHigh : UIAccessibilityContrastNormal];
     [s setCanShowAlerts:YES];
     [s setPersistenceIdentifier:gSceneID];
     SRShellApplySettings(s, CGSizeMake(w, h), orient);
@@ -289,6 +293,21 @@ static id SRNewTransitionContext(void) {
   return [c ?: NSClassFromString(@"UIApplicationSceneTransitionContext") new];
 }
 
+static UIInterfaceOrientation SROrientationSetting(void) {
+  // A device turned to the left has its home indicator on the right: the interface is "landscape right".
+  NSDictionary *orientations = @{ @"portrait-upside-down": @(UIInterfaceOrientationPortraitUpsideDown),
+                                  @"landscape-left": @(UIInterfaceOrientationLandscapeRight),
+                                  @"landscape-right": @(UIInterfaceOrientationLandscapeLeft) };
+  return [orientations[SRSetting(@"orientation") ?: @""] integerValue] ?: UIInterfaceOrientationPortrait;
+}
+
+void SRScenesSettingsChanged(void) {
+  if (gCurrentSettings) {
+    gOrientation = SROrientationSetting();
+    SRScenesUpdate(gW, gH, YES, gOrientation);
+  }
+}
+
 static void SRCreateScene(void) {
   Class ParamsC = NSClassFromString(@"FBSMutableSceneParameters");
   Class IdentityC = NSClassFromString(@"FBSSceneIdentity");
@@ -301,7 +320,8 @@ static void SRCreateScene(void) {
     [params setDisplay:dc];
   }
   [params updateSettingsWithBlock:^(id s) {
-    SRApplySettings(s, gW, gH, YES, UIInterfaceOrientationPortrait);
+    gOrientation = SROrientationSetting();
+    SRApplySettings(s, gW, gH, YES, gOrientation);
   }];
   gCurrentSettings = [[params settings] copy];
   id identity = gIdentity = [IdentityC identityForIdentifier:gSceneID workspaceIdentifier:@"com.apple.frontboard.systemappservices"];
@@ -316,6 +336,8 @@ static void SRCreateScene(void) {
 __attribute__((visibility("default")))
 void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground, long orient) {
   SRWorkspaceAsync(^{
+    gW = w;
+    gH = h;
     id m = [gCurrentSettings mutableCopy];
     SRApplySettings(m, w, h, foreground, orient);
     id newSettings = [m copy];

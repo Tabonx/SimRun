@@ -18,5 +18,7 @@ uint32_t SRScenesGetMainContextID(void);
 // Called on the main queue with the scene's client settings (UIApplicationSceneClientSettings), now and whenever they
 // change: what SpringBoard learns about the app's status bar, home indicator and orientation. One handler.
 void SRScenesSetClientSettingsHandler(void (^handler)(id clientSettings));
+// Applies the settings a scene has: appearance, contrast and orientation (settings/settings.h).
+void SRScenesSettingsChanged(void);
 // render/: shows this CAContext above the scene's layers.
 void SRRenderSetOverlay(uint32_t contextID);

@@ -4,6 +4,7 @@
 
 typedef enum {
   SRModuleLocale,       // locale/: the Mac's language & region; first, before the others read preferences
+  SRModuleSettings,     // settings/: appearance, text size, orientation, ...; before scenes, which starts with them
   SRModuleContainer,    // container/
   SRModuleWatch,        // watch/: WatchKit's launch without LaunchServices (watchOS apps only)
   SRModuleRender,       // render/: the in-process render server; before scenes, which UIKit asks for the display
@@ -31,6 +32,7 @@ typedef enum {
 SR_HIDDEN BOOL SRModuleOn(SRModuleID module);
 
 SR_HIDDEN void SRLocaleStart(void);
+SR_HIDDEN void SRSettingsStart(void);
 SR_HIDDEN void SRContainerStart(void);
 SR_HIDDEN void SRWatchStart(void);
 SR_HIDDEN void SRRenderStart(void);

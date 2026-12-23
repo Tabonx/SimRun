@@ -4,6 +4,7 @@
 #import "statusbar.h"
 #import "app.h"
 #include "scenes/scenes.h"
+#include "settings/settings.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #include <dlfcn.h>
@@ -50,7 +51,6 @@ typedef enum { SRBatteryDraining, SRBatteryCharging, SRBatteryCharged } SRBatter
 - (long long)interfaceOrientation;
 @end
 
-static NSMutableDictionary<NSString *, NSString *> *gValues;
 static CAContext *gContext;
 static UIView *gScreen, *gBar;   // the screen in the app's orientation, and the bar across its top
 static id gClientSettings;
@@ -73,37 +73,37 @@ NSDictionary<NSString *, NSArray<NSString *> *> *SRStatusBarValues(void) {
 
 // ---------- what the bar shows
 static long long Number(NSString *key, long long fallback) {
-  return gValues[key] ? gValues[key].longLongValue : fallback;
+  return SRSetting(key) ? SRSetting(key).longLongValue : fallback;
 }
 static SRNetworkStatus Status(NSString *key, SRNetworkStatus fallback) {
   NSDictionary *statuses = @{ @"notSupported": @(SRNetworkUnavailable), @"failed": @(SRNetworkDisconnected),
                               @"searching": @(SRNetworkSearching), @"active": @(SRNetworkConnected) };
-  return gValues[key] ? [statuses[gValues[key]] intValue] : fallback;
+  return SRSetting(key) ? [statuses[SRSetting(key)] intValue] : fallback;
 }
 
 // A device without cellular service on Wi-Fi with a full battery: what a booted Simulator shows.
 static id Data(void) {
   id data = [[NSClassFromString(@"STMutableStatusBarData") alloc] initWithDate:NSDate.date];
-  if (gValues[@"time"]) {
-    id time = [NSClassFromString(@"STStatusBarDataStringEntry") entryWithStringValue:gValues[@"time"]];
+  if (SRSetting(@"time")) {
+    id time = [NSClassFromString(@"STStatusBarDataStringEntry") entryWithStringValue:SRSetting(@"time")];
     [data setTimeEntry:time];
     [data setShortTimeEntry:time];
   }
-  NSString *network = gValues[@"data-network"] ?: @"wifi";
+  NSString *network = SRSetting(@"data-network") ?: @"wifi";
   if ([network isEqualToString:@"wifi"]) {
     [data setWifiEntry:[NSClassFromString(@"STStatusBarDataWifiEntry") entryWithType:0 status:Status(@"wifi-mode", SRNetworkConnected)
         lowDataMode:NO rawValue:0 displayValue:Number(@"wifi-bars", 3) displayRawValue:NO]];
   }
   NSDictionary *types = @{ @"3g": @4, @"4g": @5, @"lte": @6, @"lte-a": @8, @"lte+": @9, @"5g": @10, @"5g+": @11, @"5g-uwb": @12, @"5g-uc": @13 };
-  if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone || gValues[@"cellular-mode"]) {
+  if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone || SRSetting(@"cellular-mode")) {
     [data setCellularEntry:[NSClassFromString(@"STStatusBarDataCellularEntry") entryWithType:[types[network] longLongValue]
-        stringValue:gValues[@"operator-name"] crossfadeStringValue:nil badgeStringValue:nil wifiCalling:NO callForwarding:NO
-        showsSOSWhenDisabled:NO sosAvailable:NO isBootstrapCellular:NO status:Status(@"cellular-mode", SRNetworkSearching)
+        stringValue:SRSetting(@"operator-name") crossfadeStringValue:nil badgeStringValue:nil wifiCalling:NO callForwarding:NO
+        showsSOSWhenDisabled:NO sosAvailable:NO isBootstrapCellular:NO status:Status(@"cellular-mode", SRNetworkDisconnected)
         lowDataMode:NO rawValue:0 displayValue:Number(@"cellular-bars", 4) displayRawValue:NO]];
   }
   NSDictionary *states = @{ @"discharging": @(SRBatteryDraining), @"charging": @(SRBatteryCharging), @"charged": @(SRBatteryCharged) };
   [data setMainBatteryEntry:[NSClassFromString(@"STStatusBarDataBatteryEntry") entryWithCapacity:Number(@"battery-level", 100)
-      state:[states[gValues[@"battery-state"] ?: @"discharging"] longLongValue] saverMode:NO prominentlyShowsDetailString:NO detailString:nil]];
+      state:[states[SRSetting(@"battery-state") ?: @"discharging"] longLongValue] saverMode:NO prominentlyShowsDetailString:NO detailString:nil]];
   return data;
 }
 
@@ -119,7 +119,7 @@ static void Update(void) {
       : orientation == UIInterfaceOrientationLandscapeRight ? M_PI_2 : orientation == UIInterfaceOrientationLandscapeLeft ? -M_PI_2 : 0;
   CGSize size = landscape ? CGSizeMake(portrait.height, portrait.width) : portrait;
   CGFloat height = [gBar.class intrinsicContentSizeForTargetScreen:UIScreen.mainScreen orientation:orientation onLockScreen:NO].height;
-  BOOL hidden = [gClientSettings statusBarHidden] || height == 0 || [gValues[@"status-bar"] isEqualToString:@"off"];
+  BOOL hidden = [gClientSettings statusBarHidden] || height == 0 || [SRSetting(@"status-bar") isEqualToString:@"off"];
   [UIView performWithoutAnimation:^{
     gScreen.bounds = CGRectMake(0, 0, size.width, size.height);
     gScreen.center = CGPointMake(portrait.width / 2, portrait.height / 2);
@@ -145,14 +145,16 @@ static void Build(void) {
     return;
   }
   CGSize portrait = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
-  UIView *root = [[UIView alloc] initWithFrame:CGRectMake(0, 0, portrait.width, portrait.height)];
+  // Traits reach views only in a window: the bar's text turns white through its dark style. This one belongs to no scene
+  // and UIKit never shows it, so nothing in the app lists it.
+  static UIWindow *root;
+  root = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, portrait.width, portrait.height)];
+  root.layer.hidden = NO;
   gScreen = [[UIView alloc] initWithFrame:root.bounds];
   gBar = [[c alloc] initWithStyle:0];
   [gBar setTargetScreen:UIScreen.mainScreen];
   [root addSubview:gScreen];
   [gScreen addSubview:gBar];
-  static UIView *keep;
-  keep = root;
   gContext = [CAContext remoteContextWithOptions:@{}];
   gContext.layer = root.layer;
   Update();
@@ -166,9 +168,7 @@ static void Build(void) {
   dispatch_activate(gClock);
 }
 
-void SRStatusBarSet(NSString *key, NSString *value) {
-  gValues = gValues ?: [NSMutableDictionary dictionary];
-  gValues[key] = value;
+void SRStatusBarUpdate(void) {
   Update();
 }
 
