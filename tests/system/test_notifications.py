@@ -1,0 +1,129 @@
+"""Local notifications, simrun push, notifications and privacy. What the app is told, and the settings and errors it
+sees, are what the Simulator gave the same app on iOS 27.2."""
+import json
+import os
+import tempfile
+import time
+import unittest
+
+from simrun import simrun, simrun_json
+from system import AppTest
+
+ALERT = {"aps": {"alert": {"title": "Hello", "body": "there"}, "badge": 5, "category": "message"}, "id": "alert"}
+SILENT = {"aps": {"content-available": 1}, "id": "silent"}
+
+
+class Notifications(AppTest):
+    def setUp(self):
+        self.launch()
+        self.eval("system.privacy('reset', 'notifications')")
+        self.do("notifications", "clear")
+
+    def allow(self):
+        self.tap("Allow notifications")
+        self.wait("notifications allowed: true")
+
+    def push(self, payload, *args, status=0):
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+            json.dump(payload, f)
+            f.flush()
+            return self.do("push", f.name, *args, status=status)
+
+    def listed(self):
+        return simrun_json("notifications", self.app)[1]
+
+    def test_not_allowed(self):
+        self.tap("List notifications")
+        self.wait("settings: authorization 0, alert 0, badge 0, sound 0, style 0, list 0, lock 0, previews 0, critical 0, "
+                  "time sensitive 0, scheduled 0, car 0, announcement 0, direct 0")
+        self.tap("Notify now")
+        events = self.wait('will present now "Title of now" (no trigger)')
+        time.sleep(0.3)
+        self.assertIn("Code=2003", "\n".join(events + self.events()))
+        self.assertEqual(self.listed()["delivered"], [])
+        self.assertIn("not allowed yet", self.push(ALERT))
+
+    def test_revoked(self):
+        self.do("privacy", "revoke", "notifications")
+        self.tap("Allow notifications")
+        self.wait("notifications allowed: false")
+        self.assertEqual(simrun_json("privacy", self.app)[1]["notifications"], "denied")
+
+    def test_scheduled(self):
+        self.allow()
+        self.tap("Notify in 2 seconds")
+        self.assertEqual([n["id"] for n in self.listed()["pending"]], ["soon"])
+        self.wait('will present soon "Title of soon" (UNTimeIntervalNotificationTrigger)')
+        now = self.listed()
+        self.assertEqual(([n["id"] for n in now["delivered"]], now["pending"]), (["soon"], []))
+        self.tap("List notifications")
+        events = self.wait('categories: ["message"]')
+        self.assertIn("settings: authorization 2, alert 2, badge 2, sound 2, style 1, list 2, lock 2, previews 0, critical 0, "
+                      "time sensitive 0, scheduled 1, car 0, announcement 1, direct 0", events)
+
+    def test_delivered_early(self):
+        self.allow()
+        self.tap("Notify at noon")
+        self.wait("scheduled noon")
+        self.do("notifications", "deliver", "noon")
+        self.wait('will present noon "Title of noon" (UNCalendarNotificationTrigger)')
+        self.assertEqual([n["id"] for n in self.listed()["pending"]], ["noon"])   # it repeats
+        self.assertIn("No pending notification nope", self.do("notifications", "deliver", "nope", status=1))
+
+    def test_due_while_suspended(self):
+        self.allow()
+        self.tap("Notify in 2 seconds")
+        self.do("background")
+        self.wait_until(self.suspended)
+        time.sleep(1.5)
+        self.assertEqual([n["id"] for n in self.listed()["delivered"]], ["soon"])
+        self.do("notifications", "tap")
+        events = self.wait("phase active")
+        self.assertIn('response com.apple.UNNotificationDefaultActionIdentifier to soon "Title of soon" (UNTimeIntervalNotificationTrigger)', events)
+        self.assertFalse([e for e in events if e.startswith("will present")])
+        self.assertEqual(self.listed()["delivered"], [])
+
+    def test_actions(self):
+        self.allow()
+        self.push(ALERT)
+        self.do("background")
+        self.push(ALERT)
+        self.assertEqual(self.listed()["badge"], 5)
+        self.do("notifications", "tap", "--text", "on my way")
+        self.wait('response reply "on my way" to a UUID "Hello" (UNPushNotificationTrigger)')
+        self.assertEqual(self.eval("(await system.state()).state"), "background")
+        self.assertIn("no action nope (category message: later, reply)", self.do("notifications", "tap", "--action", "nope", status=1))
+        self.do("notifications", "tap", "--action", "later")
+        self.wait('response later to a UUID "Hello" (UNPushNotificationTrigger)')
+        self.assertIn("No notification has been delivered", self.do("notifications", "tap", status=1))
+
+    def test_push(self):
+        self.allow()
+        self.assertIn("banner", self.push(ALERT))
+        self.wait('will present a UUID "Hello" (UNPushNotificationTrigger)')
+        self.push(SILENT)
+        self.wait("remote notification silent")
+        self.do("background")
+        self.wait_until(self.suspended)
+        self.push(SILENT)
+        self.wait("remote notification silent")
+        self.assertIn('an \"aps\" object', self.push({"alert": "x"}, status=1))
+        self.assertIn("iOS would drop it", self.push({"aps": {}}, status=1))
+        self.assertIn("can't be read", self.do("push", "nowhere.json", status=1))
+
+    def test_launched_by_a_tap(self):
+        self.allow()
+        self.do("quit")
+        self.push(ALERT, status=6)
+        self.push(ALERT, "--tap")
+        self.seen = 0
+        events = self.wait("phase active")
+        self.assertIn('response com.apple.UNNotificationDefaultActionIdentifier to a UUID "Hello" (UNPushNotificationTrigger)', events)
+
+    def test_device_token(self):
+        self.tap("Register for remote notifications")
+        self.wait("device token of 32 bytes")
+
+
+if __name__ == "__main__":
+    unittest.main()

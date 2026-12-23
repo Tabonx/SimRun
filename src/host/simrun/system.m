@@ -1,5 +1,5 @@
-// system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, app-state
-// (docs/system.md).
+// system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, push,
+// notifications, privacy (docs/system.md).
 #import "client.h"
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
@@ -25,13 +25,13 @@ static NSDictionary *Options(NSDictionary *more) {
   return names;
 }
 
-// Prints what an operation without a value did.
+// Prints what an operation did: with --json its value, or that it did.
 static int Done(NSDictionary *reply, NSString *what) {
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }
   if (gJSON) {
-    PrintJSON(reply[@"pid"] ? AppJSON(reply) : @{ what: @YES });
+    PrintJSON(reply[@"pid"] ? AppJSON(reply) : reply.count ? reply : @{ what: @YES });
   } else if (reply[@"pid"]) {
     Print([NSString stringWithFormat:@"%@ was launched for it: pid %@", reply[@"title"], reply[@"pid"]]);
   }
@@ -66,4 +66,104 @@ int Lock(NSArray<NSString *> *args) {
 }
 int MemoryWarning(NSArray<NSString *> *args) {
   return Move(args, @"memory-warning", @"warned");
+}
+
+// ---- notifications
+static NSString *Titled(NSDictionary *n) {
+  NSMutableArray *parts = [NSMutableArray array];
+  for (NSString *key in @[ @"title", @"subtitle", @"body" ]) {
+    if (n[key]) {
+      [parts addObject:n[key]];
+    }
+  }
+  return [parts componentsJoinedByString:@" | "];
+}
+
+int Push(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray *rest = [NSMutableArray array];
+  if (!Parse(args, Options(@{ @"--action": @"action", @"--text": @"text", @"--tap": @"tap" }), @[ @"--tap" ], 2, 2, o, rest)) {
+    return kUsage;
+  }
+  NSData *data = [rest[1] isEqual:@"-"] ? [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile] : [NSData dataWithContentsOfFile:rest[1]];
+  NSError *error = nil;
+  id payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&error] : nil;
+  if (![payload isKindOfClass:NSDictionary.class]) {
+    return Fail(@"%@: %@", rest[1], !data ? @"can't be read" : error ? error.userInfo[NSDebugDescriptionErrorKey] ?: error.localizedDescription : @"not a JSON object");
+  }
+  NSMutableDictionary *a = [@{ @"payload": payload } mutableCopy];
+  a[@"tap"] = o[@"tap"] || o[@"action"] || o[@"text"] ? @YES : nil;
+  a[@"action"] = o[@"action"];
+  a[@"text"] = o[@"text"];
+  NSDictionary *reply = System(@"push", rest[0], a, o);
+  if (reply[@"error"] || gJSON || reply[@"pid"]) {
+    return Done(reply, @"pushed");
+  }
+  Print(reply[@"id"]);
+  if (reply[@"presented"]) {
+    Print([NSString stringWithFormat:@"the app, in front, shows it as: %@", [reply[@"presented"] count] ? [reply[@"presented"] componentsJoinedByString:@", "] : @"nothing"]);
+  }
+  if (reply[@"fetch"]) {
+    Print([NSString stringWithFormat:@"fetching for it: %@", reply[@"fetch"]]);
+  }
+  if (reply[@"note"]) {
+    Print(reply[@"note"]);
+  }
+  return kOK;
+}
+
+int Notifications(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray *rest = [NSMutableArray array];
+  if (!Parse(args, Options(@{ @"--action": @"action", @"--text": @"text" }), nil, 1, 3, o, rest)) {
+    return kUsage;
+  }
+  NSString *verb = rest.count > 1 ? rest[1] : nil;
+  if (verb && ![@[ @"tap", @"deliver", @"clear" ] containsObject:verb]) {
+    return Fail(@"notifications: %@ isn't tap, deliver or clear", verb);
+  }
+  NSMutableDictionary *a = [NSMutableDictionary dictionary];
+  a[@"id"] = rest.count > 2 ? rest[2] : nil;
+  a[@"action"] = o[@"action"];
+  a[@"text"] = o[@"text"];
+  NSDictionary *reply = System(verb ? [@"notifications-" stringByAppendingString:verb] : @"notifications", rest[0], a, o);
+  if (reply[@"error"] || gJSON || verb) {
+    return Done(reply, verb);
+  }
+  Print([NSString stringWithFormat:@"notifications are %@, badge %@", [reply[@"permission"] isEqual:@"not asked"] ? @"not asked for yet" : reply[@"permission"], reply[@"badge"]]);
+  NSMutableArray *rows = [NSMutableArray array];
+  for (NSString *kind in @[ @"pending", @"delivered" ]) {
+    for (NSDictionary *n in reply[kind]) {
+      [rows addObject:@[ kind, n[@"next"] ?: n[@"date"] ?: @"-", n[@"id"], Titled(n) ]];
+    }
+  }
+  if (rows.count) {
+    [rows insertObject:@[ @"STATE", @"TIME", @"ID", @"CONTENT" ] atIndex:0];
+    PrintTable(rows);
+  }
+  return kOK;
+}
+
+int Privacy(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray *rest = [NSMutableArray array];
+  if (!Parse(args, Options(nil), nil, 1, 3, o, rest)) {
+    return kUsage;
+  }
+  NSMutableDictionary *a = [NSMutableDictionary dictionary];
+  a[@"action"] = rest.count > 1 ? rest[1] : nil;
+  a[@"service"] = rest.count > 2 ? rest[2] : nil;
+  if (rest.count == 2) {
+    return Fail(@"privacy: %@ what? A service, or all", rest[1]);
+  }
+  NSDictionary *reply = System(@"privacy", rest[0], a, o);
+  if (reply[@"error"] || gJSON) {
+    return Done(reply, @"changed");
+  }
+  NSMutableArray *rows = [NSMutableArray array];
+  for (NSString *service in [reply.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+    [rows addObject:@[ service, reply[service] ]];
+  }
+  PrintTable(rows);
+  return kOK;
 }

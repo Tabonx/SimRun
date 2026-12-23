@@ -13,6 +13,9 @@ SR_HIDDEN void SRSystemOn(NSString *name, SRSystemOperation operation);   // run
 SR_HIDDEN void SRSystemPerform(NSString *name, NSDictionary *args, SRSystemReply reply);
 SR_HIDDEN void SRInstallSystemBindings(JSValue *native);   // native.system(name, args, reply), for script/js/system.js
 
+// What launches an app that isn't running, too: makes the BSAction its first scene gets, or says why there is none.
+typedef void (^SRSystemMade)(id action, NSString *error);
+SR_HIDDEN void SRSystemOnLaunch(NSString *name, void (^make)(NSDictionary *args, SRSystemMade made));
 // The BSActions the app is launched with (`simrun openurl` of an app that isn't running); waits for them to be made.
 SR_HIDDEN NSSet *SRSystemLaunchActions(void);
 
@@ -23,6 +26,7 @@ SR_HIDDEN NSString *SRStateFile(NSString *name);   // a file of SimRun's in the 
 // lifecycle.m: a script runs in the app, or no longer does. The app isn't suspended meanwhile.
 SR_HIDDEN void SRLifecycleScriptStarted(void);
 SR_HIDDEN void SRLifecycleScriptEnded(void);
+SR_HIDDEN void SRLifecycleSceneMade(void);   // the app's first scene is being made, in front
 SR_HIDDEN BOOL SRIsForeground(void);
 // Moves the app to the foreground (or leaves it where it is) and has UIKit handle `action`.
 SR_HIDDEN void SRDeliverAction(id action, BOOL foreground, dispatch_block_t done);
@@ -30,6 +34,14 @@ SR_HIDDEN void SRDeliverAction(id action, BOOL foreground, dispatch_block_t done
 SR_HIDDEN void SRLifecycleStart(void);
 SR_HIDDEN void SRLinksStart(void);
 
+// notifications.m: as the tcc module knows the permission for them
+#define SR_NOTIFICATIONS_SERVICE "SimRunNotifications"
+SR_HIDDEN void SRNotificationsStart(void);
+SR_HIDDEN void SRPrivacyStart(void);
+
+// services.m: connects the app's XPC connections to a Mach service to an object `accept` sets on them (the exported
+// object and the interfaces). Call as the module starts.
+SR_HIDDEN void SRStandInFor(NSString *service, void (^accept)(NSXPCConnection *connection));
 
 extern int gSRSystemVerbose;
 #define SYSLOG(fmt, ...) fprintf(stderr, "[system] " fmt "\n", ##__VA_ARGS__)

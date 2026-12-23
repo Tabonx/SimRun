@@ -40,7 +40,7 @@ static dispatch_source_t gTimer;
 static os_unfair_lock gLock = OS_UNFAIR_LOCK_INIT;
 static NSMapTable *gAssertions;      // RBSAssertionIdentifier -> RBSAssertion (weak)
 static _Atomic double gTimeLeft = DBL_MAX;
-static _Atomic BOOL gForeground = YES;
+static _Atomic BOOL gForeground;     // from its first scene on
 static _Atomic BOOL gLocked;
 
 BOOL SRIsForeground(void) {
@@ -221,6 +221,10 @@ void SRLifecycleScriptEnded(void) {
 }
 
 // ---------------------------------------------------------------- moving between the states
+void SRLifecycleSceneMade(void) {
+  gForeground = YES;
+}
+
 static void SRMoveTo(BOOL foreground, NSSet *actions, dispatch_block_t done) {
   gForeground = foreground;
   if (foreground) {

@@ -22,7 +22,8 @@ NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run) {
   }
   NSDictionary *err = nil;
   SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
-  if (!r && [name isEqual:@"openurl"] && [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")]) {
+  BOOL launches = [name isEqual:@"openurl"] || [name isEqual:@"notifications-tap"] || ([name isEqual:@"push"] && [args[@"tap"] isEqual:@YES]);
+  if (!r && launches && [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")]) {
     NSMutableDictionary *again = [d mutableCopy];
     again[@"launch"] = @{ @"name": name, @"args": args };
     [self relaunch:again client:client];

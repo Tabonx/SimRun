@@ -56,5 +56,8 @@ int Background(NSArray<NSString *> *args);
 int Foreground(NSArray<NSString *> *args);
 int Lock(NSArray<NSString *> *args);
 int MemoryWarning(NSArray<NSString *> *args);
+int Push(NSArray<NSString *> *args);
+int Notifications(NSArray<NSString *> *args);
+int Privacy(NSArray<NSString *> *args);
 int MCP(NSArray<NSString *> *args);        // mcp.m
 int Skill(NSArray<NSString *> *args);      // skill.m

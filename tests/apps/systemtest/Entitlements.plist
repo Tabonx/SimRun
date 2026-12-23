@@ -5,4 +5,5 @@
   <string>applinks:example.com</string>
   <string>applinks:*.example.org?mode=developer</string>
 </array>
+<key>aps-environment</key><string>development</string>
 </dict></plist>

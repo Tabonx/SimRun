@@ -68,6 +68,15 @@ static const char kUsageText[] =
   "                             do, or back; lock: also as if the device were locked (protected data)\n"
   "  memory-warning <pid | app> [-p <profile>]\n"
   "                             have it get a memory warning\n"
+  "  push <pid | app> [-p <profile>] [--tap [--action <id>] [--text <reply>]] <payload.json | ->\n"
+  "                             push a notification to an app, the payload an { \"aps\": … } as a server sends it;\n"
+  "                             --tap: and tap it, which launches an app that has exited\n"
+  "  notifications <pid | app> [-p <profile>] [tap [<id>] [--action <id>] [--text <reply>] | deliver <id> | clear]\n"
+  "                             the notifications an app has scheduled and got; or tap one (default: the latest),\n"
+  "                             choose an action of it, have a scheduled one arrive now, or forget them all\n"
+  "  privacy <pid | app> [-p <profile>] [grant | revoke | reset <service | all>]\n"
+  "                             an app's permissions, or change one: notifications, camera, microphone. An app\n"
+  "                             that asks is allowed, unless it was revoked\n"
   "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
   "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
@@ -519,7 +528,7 @@ int main(int argc, char **argv) {
       { "eval", Eval }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
       { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
-      { "memory-warning", MemoryWarning },
+      { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {

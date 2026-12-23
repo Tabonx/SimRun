@@ -3,6 +3,7 @@
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/system   (SIMRUN_TEST_RUNTIME: another runtime)
 """
+import atexit
 import json
 import os
 import sys
@@ -14,11 +15,15 @@ from simrun import ROOT, simrun, simrun_json  # noqa: E402
 
 RUNTIME = os.environ.get("SIMRUN_TEST_RUNTIME", "24B8117")
 
+simrun("stop")   # one of an older build
+atexit.register(simrun, "stop")
+
 
 class AppTest(unittest.TestCase):
     app = "SystemTest"
 
     def launch(self, *options, arguments=(), **env):
+        simrun("quit", self.app)
         path = os.path.join(ROOT, "build", "apps", f"{self.app}.app")
         done = simrun("run", "--json", "--detach", "--headless", "--mute", "-r", RUNTIME, *options, path, *arguments,
                       env={**os.environ, **env})

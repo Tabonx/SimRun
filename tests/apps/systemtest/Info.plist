@@ -14,5 +14,6 @@
   <key>CFBundleURLName</key><string>dev.simrun.systemtest</string>
   <key>CFBundleURLSchemes</key><array><string>systemtest</string></array>
 </dict></array>
+<key>UIBackgroundModes</key><array><string>remote-notification</string><string>fetch</string><string>processing</string></array>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
 </dict></plist>

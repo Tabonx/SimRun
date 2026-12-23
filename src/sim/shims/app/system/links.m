@@ -37,7 +37,7 @@ static BOOL SRIsAssociated(NSString *host) {
 }
 
 // The BSAction that opens `text`, or why the app wouldn't get it. `made` may be called on another thread.
-static void SRLinkAction(NSString *text, void (^made)(id action, NSString *error)) {
+static void SRLinkAction(NSString *text, SRSystemMade made) {
   NSURL *url = [NSURL URLWithString:text ?: @""];
   if (!url.scheme) {
     made(nil, [NSString stringWithFormat:@"%@ isn't a URL", text]);
@@ -64,34 +64,9 @@ static void SRLinkAction(NSString *text, void (^made)(id action, NSString *error
   made([[NSClassFromString(@"UISOpenURLAction") alloc] initWithURL:url], nil);
 }
 
-static NSString *gLaunchProblem;
-
-NSSet *SRSystemLaunchActions(void) {
-  const char *json = getenv("SYSTEM_LAUNCH");
-  if (!json) {
-    return nil;
-  }
-  NSDictionary *launch = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:strlen(json)] options:0 error:NULL];
-  unsetenv("SYSTEM_LAUNCH");
-  __block id action = nil;
-  dispatch_semaphore_t done = dispatch_semaphore_create(0);
-  void (^made)(id, NSString *) = ^(id a, NSString *error) {
-    gLaunchProblem = error;
-    action = a;
-    dispatch_semaphore_signal(done);
-  };
-  if ([launch[@"name"] isEqual:@"openurl"]) {
-    SRLinkAction(launch[@"args"][@"url"], made);
-  } else {
-    made(nil, [NSString stringWithFormat:@"nothing launches an app for %@", launch[@"name"]]);
-  }
-  dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
-  return action ? [NSSet setWithObject:action] : nil;
-}
-
 void SRLinksStart(void) {
-  SRSystemOn(@"launched", ^(NSDictionary *args, SRSystemReply reply) {
-    reply(nil, gLaunchProblem);
+  SRSystemOnLaunch(@"openurl", ^(NSDictionary *args, SRSystemMade made) {
+    SRLinkAction(args[@"url"], made);
   });
   SRSystemOn(@"openurl", ^(NSDictionary *args, SRSystemReply reply) {
     SRLinkAction(args[@"url"], ^(id action, NSString *error) {

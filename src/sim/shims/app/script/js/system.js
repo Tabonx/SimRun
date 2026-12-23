@@ -18,6 +18,11 @@ const system = Object.freeze(internal.trackAll({
   lock: () => settled('lock'),
   unlock: () => settled('foreground'),
   memoryWarning: () => settled('memory-warning'),
+  push: (payload, options = {}) => settled('push', { ...options, payload }),
+  notifications: () => perform('notifications'),
+  tapNotification: (id, options = {}) => settled('notifications-tap', { ...options, id }),
+  deliverNotification: id => settled('notifications-deliver', { id }),
+  privacy: (action, service) => perform('privacy', { action, service }),
   state: () => perform('state'),
 }, 'system'));
 

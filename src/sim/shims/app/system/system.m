@@ -3,6 +3,9 @@
 //   system.m      this overview, the operations' registry, the app's launch actions
 //   links.m       URLs and universal links into the app
 //   lifecycle.m   foreground, background, lock, memory warning, termination; RunningBoard's assertions and suspension
+//   notifications.m  local notifications and pushes: usernotificationsd's part and SpringBoard's
+//   privacy.m     the app's permissions, as the user would change them in Settings
+//   services.m    the daemons' XPC services the others stand in for
 //
 // An operation runs in the app, on its main thread, and hands UIKit what SpringBoard would send. SimRun reaches it with a
 // script (script/js/system.js), so a command and a script do the same thing.
@@ -35,6 +38,41 @@ void SRSystemPerform(NSString *name, NSDictionary *args, SRSystemReply reply) {
   dispatch_async(dispatch_get_main_queue(), ^{
     operation(args, reply);
   });
+}
+
+// ---------------------------------------------------------------- launched for something
+static NSMutableDictionary<NSString *, void (^)(NSDictionary *, SRSystemMade)> *gLaunches;
+static NSString *gLaunchProblem;
+
+void SRSystemOnLaunch(NSString *name, void (^make)(NSDictionary *args, SRSystemMade made)) {
+  if (!gLaunches) {
+    gLaunches = [NSMutableDictionary dictionary];
+  }
+  gLaunches[name] = make;
+}
+
+NSSet *SRSystemLaunchActions(void) {
+  SRLifecycleSceneMade();
+  const char *json = getenv("SYSTEM_LAUNCH");
+  if (!json) {
+    return nil;
+  }
+  NSDictionary *launch = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:strlen(json)] options:0 error:NULL];
+  unsetenv("SYSTEM_LAUNCH");
+  void (^make)(NSDictionary *, SRSystemMade) = launch[@"name"] ? gLaunches[launch[@"name"]] : nil;
+  if (!make) {
+    gLaunchProblem = [NSString stringWithFormat:@"nothing launches an app for %@", launch[@"name"]];
+    return nil;
+  }
+  __block id action = nil;
+  dispatch_semaphore_t done = dispatch_semaphore_create(0);
+  make(launch[@"args"] ?: @{}, ^(id a, NSString *error) {
+    gLaunchProblem = error;
+    action = a;
+    dispatch_semaphore_signal(done);
+  });
+  dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+  return action ? [NSSet setWithObject:action] : nil;
 }
 
 void SRInstallSystemBindings(JSValue *native) {
@@ -87,4 +125,9 @@ void SRSystemStart(void) {
   gSRSystemVerbose = getenv("SYSTEM_VERBOSE") != NULL;
   SRLifecycleStart();
   SRLinksStart();
+  SRNotificationsStart();
+  SRPrivacyStart();
+  SRSystemOn(@"launched", ^(NSDictionary *args, SRSystemReply reply) {   // what the app was launched for has failed, or not
+    reply(nil, gLaunchProblem);
+  });
 }

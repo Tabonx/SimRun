@@ -18,9 +18,10 @@ nonisolated func event(_ line: String) {
   Task { @MainActor in Events.shared.lines.append(line) }
 }
 
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
   func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
     event("launched")
+    UNUserNotificationCenter.current().delegate = self
     let center = NotificationCenter.default
     center.addObserver(forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: nil) { _ in
       event("protected data goes")
@@ -35,6 +36,64 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
   }
   func applicationWillTerminate(_ app: UIApplication) {
     event("will terminate")
+  }
+  func application(_ app: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any], fetchCompletionHandler done: @escaping (UIBackgroundFetchResult) -> Void) {
+    event("remote notification \(info["id"] ?? "-")")
+    done(.newData)
+  }
+  func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+    event("device token of \(token.count) bytes")
+  }
+  func application(_ app: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    event("no device token: \(error)")
+  }
+  func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+    event("will present \(describe(n))")
+    done([.banner, .list, .sound])
+  }
+  func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+    let text = (r as? UNTextInputNotificationResponse).map { " \"\($0.userText)\"" } ?? ""
+    event("response \(r.actionIdentifier)\(text) to \(describe(r.notification))")
+    done()
+  }
+}
+
+func describe(_ n: UNNotification) -> String {
+  let kind = n.request.trigger.map { String(describing: type(of: $0)) } ?? "no trigger"
+  return "\(n.request.identifier.count == 36 ? "a UUID" : n.request.identifier) \"\(n.request.content.title)\" (\(kind))"
+}
+
+@MainActor enum Notifications {
+  static let center = UNUserNotificationCenter.current()
+
+  static func ask() async {
+    let actions = [UNNotificationAction(identifier: "later", title: "Later"),
+                   UNTextInputNotificationAction(identifier: "reply", title: "Reply")]
+    center.setNotificationCategories([UNNotificationCategory(identifier: "message", actions: actions, intentIdentifiers: [])])
+    do {
+      event("notifications allowed: \(try await center.requestAuthorization(options: [.alert, .sound, .badge]))")
+    } catch {
+      event("notifications failed: \(error)")
+    }
+  }
+  static func schedule(_ id: String, _ trigger: UNNotificationTrigger?) async {
+    let content = UNMutableNotificationContent()
+    content.title = "Title of \(id)"
+    content.categoryIdentifier = "message"
+    content.badge = 3
+    do {
+      try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+      event("scheduled \(id)")
+    } catch {
+      event("not scheduled: \(error)")
+    }
+  }
+  static func list() async {
+    let s = await center.notificationSettings()
+    event("settings: authorization \(s.authorizationStatus.rawValue), alert \(s.alertSetting.rawValue), badge \(s.badgeSetting.rawValue), sound \(s.soundSetting.rawValue), style \(s.alertStyle.rawValue), list \(s.notificationCenterSetting.rawValue), lock \(s.lockScreenSetting.rawValue), previews \(s.showPreviewsSetting.rawValue), critical \(s.criticalAlertSetting.rawValue), time sensitive \(s.timeSensitiveSetting.rawValue), scheduled \(s.scheduledDeliverySetting.rawValue), car \(s.carPlaySetting.rawValue), announcement \(s.announcementSetting.rawValue), direct \(s.directMessagesSetting.rawValue)")
+    event("pending: \(await center.pendingNotificationRequests().map(\.identifier).sorted())")
+    event("delivered: \(await center.deliveredNotifications().map(describe).sorted())")
+    event("categories: \(await center.notificationCategories().map(\.identifier))")
   }
 }
 
@@ -62,6 +121,14 @@ struct ContentView: View {
           Button("Background task") { backgroundTask(ends: true) }
           Button("Background task that never ends") { backgroundTask(ends: false) }
           Button("Heartbeat", action: heartbeat)
+        }
+        Section {
+          Button("Allow notifications") { Task { await Notifications.ask() } }
+          Button("Notify now") { Task { await Notifications.schedule("now", nil) } }
+          Button("Notify in 2 seconds") { Task { await Notifications.schedule("soon", UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)) } }
+          Button("Notify at noon") { Task { await Notifications.schedule("noon", UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 12), repeats: true)) } }
+          Button("List notifications") { Task { await Notifications.list() } }
+          Button("Register for remote notifications") { UIApplication.shared.registerForRemoteNotifications() }
         }
         Section("Events") {
           ForEach(Array(events.lines.enumerated()), id: \.offset) { Text($1) }

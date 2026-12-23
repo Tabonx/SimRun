@@ -94,23 +94,27 @@ static xpc_object_t host_message(const char *op, const char *permission) {
 
 // ---------- the app's own answers
 // Remembered as iOS remembers them: in its data container, so they go with the container (a reset container is a
-// reinstalled app). { service: "allowed" }
+// reinstalled app). { service: "allowed" or "denied" }
 static NSString *decisions_path(void) {
   const char *home = getenv("HOME");
   return home ? [@(home) stringByAppendingPathComponent:@"Library/SimRun/Permissions.plist"] : nil;
 }
-static BOOL app_allowed(const SRTCCService *s) {
+static NSDictionary *decisions(void) {
   NSString *p = decisions_path();
   NSDictionary *d = p ? [NSDictionary dictionaryWithContentsOfFile:p] : nil;
-  return [d isKindOfClass:NSDictionary.class] && [d[@(s->service)] isEqual:@"allowed"];
+  return [d isKindOfClass:NSDictionary.class] ? d : @{};
 }
-static void remember_allowed(const SRTCCService *s) {
+static SRTCCRight app_right(const SRTCCService *s) {
+  id decision = decisions()[@(s->service)];
+  return [decision isEqual:@"allowed"] ? SRTCCAllowed : [decision isEqual:@"denied"] ? SRTCCDenied : SRTCCUndetermined;
+}
+static void remember(const SRTCCService *s, SRTCCRight right) {
   NSString *p = decisions_path();
-  if (!p || app_allowed(s)) {
+  if (!p || app_right(s) == right) {
     return;
   }
-  NSMutableDictionary *d = [[NSDictionary dictionaryWithContentsOfFile:p] mutableCopy] ?: [NSMutableDictionary dictionary];
-  d[@(s->service)] = @"allowed";
+  NSMutableDictionary *d = [decisions() mutableCopy];
+  d[@(s->service)] = right == SRTCCAllowed ? @"allowed" : right == SRTCCDenied ? @"denied" : nil;
   [NSFileManager.defaultManager createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
   [d writeToFile:p atomically:YES];
 }
@@ -119,7 +123,7 @@ static void remember_allowed(const SRTCCService *s) {
 // has no Info.plist, and WebKit's extensions ask for their app.
 static BOOL usage_missing(const SRTCCService *s) {
   NSBundle *b = NSBundle.mainBundle;
-  if (![b.bundlePath.pathExtension isEqualToString:@"app"] || [b objectForInfoDictionaryKey:@(s->usageKey)]) {
+  if (!s->usageKey || ![b.bundlePath.pathExtension isEqualToString:@"app"] || [b objectForInfoDictionaryKey:@(s->usageKey)]) {
     return NO;
   }
   static NSMutableSet<NSString *> *warned;
@@ -148,7 +152,7 @@ static SRTCCRight current_right(const SRTCCService *s) {
     xpc_connection_t c = privacy_host();
     mac = c ? host_status(xpc_connection_send_message_with_reply_sync(c, host_message("status", permission))) : SRPV_DENIED;
   }
-  SRTCCRight right = !strcmp(mac, SRPV_AUTHORIZED) ? (app_allowed(s) ? SRTCCAllowed : SRTCCUndetermined)
+  SRTCCRight right = !strcmp(mac, SRPV_AUTHORIZED) ? app_right(s)
                    : !strcmp(mac, SRPV_UNDETERMINED) ? SRTCCUndetermined : SRTCCDenied;
   settled(s, right);
   return right;
@@ -158,11 +162,19 @@ SRTCCRight SRTCCCurrentRight(const char *service) {
   return s ? current_right(s) : SRTCCDenied;
 }
 
+void SRTCCDecide(const char *service, SRTCCRight right) {
+  const SRTCCService *s = service_named(service);
+  if (s) {
+    remember(s, right);
+    current_right(s);   // tells the module
+  }
+}
+
 static void request_right(const SRTCCService *s, BOOL sync, void (^done)(SRTCCRight right)) {
   void (^finish)(const char *) = ^(const char *mac) {
     SRTCCRight right = SRTCCDenied;
-    if (!strcmp(mac, SRPV_AUTHORIZED) && !usage_missing(s)) {
-      remember_allowed(s);
+    if (!strcmp(mac, SRPV_AUTHORIZED) && app_right(s) != SRTCCDenied && !usage_missing(s)) {
+      remember(s, SRTCCAllowed);
       right = SRTCCAllowed;
     }
     LOG("%s: SimRun's permission %s; the app is %s\n", s->service, mac, right == SRTCCAllowed ? "allowed" : "denied");
