@@ -116,4 +116,6 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 + (NSString *)injectedLibrariesForPlatform:(SRPlatform)platform extra:(NSString *)extra;
 + (NSString *)framebufferFramework;      // SIMULATOR_FRAMEBUFFER_FRAMEWORK value
 + (NSString *)framebufferFrameworkForPlatform:(SRPlatform)platform;
+// determinism.dylib, if `env` asks for a clock or a random seed of the app's own (docs/determinism.md); else nil
++ (NSString *)determinismLibraryForPlatform:(SRPlatform)platform environment:(NSArray<NSString *> *)env;
 @end

@@ -52,6 +52,10 @@
 //               the open one asks for. instance and profile as for screenshot.
 //   profiles    { app? } -> { apps: [ { id, profiles: [string] } ] }   the data containers each app has ("default" first)
 //               app: a bundle ID, or the path of an .app or executable
+//   state       { do: save | restore | delete, app: string, name: string, profile? } -> { id, name, profile, savedAt: date }
+//               { do: list, app?: string } -> { states: [ those ] }
+//               an app's data under a name (state.m). app: a running app, one that ran, a bundle ID or a path; profile:
+//               default the running app's. restore quits the app if it runs.
 //   runtimes    -> { runtimes: [ { name, version, build, root, current: bool } ] }   current: what SimRun runs on
 //   devices     { runtime? } -> { runtime: string, devices: [ { identifier, name, width, height, scale, default: bool } ] }
 //   status      -> { pid, runtime, instances: int }
@@ -61,7 +65,7 @@
 //   stop        -> { ok: true }, then SimRun quits (ending every app)
 //   show        { open: [string] } (no reply) a second SimRun instance handing over: show the launcher, open these apps
 // Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
-// timeout, app_exited, launch_failed, already_running, script_failed, no_log or failed. An app that is gone also has log
+// timeout, app_exited, launch_failed, already_running, script_failed, no_log, no_such_state or failed. An app that is gone also has log
 // and exit: { pid: int, process: string, reason: string, status: int | signal: string }, and after a crash
 // explanation: string, backtrace?: [string], report?: string.
 #pragma once

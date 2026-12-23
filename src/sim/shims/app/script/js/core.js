@@ -86,31 +86,43 @@ internal.poll = async (probe, timeout, interval = 60) => {
   if (internal.ready) {
     await internal.ready();
   }
-  const deadline = Date.now() + timeout;
+  const deadline = native.clock.uptime() + timeout;
   for (;;) {
     const r = await probe();
-    if (r.done || Date.now() >= deadline) {
+    if (r.done || native.clock.uptime() >= deadline) {
       return r;
     }
     await sleep(interval);
   }
 };
 
-// Resolves once no frame has been presented for `quiet` ms (true), or after `timeout` ms of an ever-changing screen,
-// such as a spinner (false). A presentation or push that is still running isn't quiet either: UIKit drops the touches. Time the main thread spends blocked doesn't count as quiet: a tap that pushes a page can
-// stall it for half a second building the page before the first frame of the transition.
-internal.waitForIdle = async ({ quiet = 100, timeout = 2000 } = {}) => {
+// Resolves once no frame has been presented and no request been under way for `quiet` ms (true), or after `timeout` ms of
+// an ever-changing screen, such as a spinner (false). Time the main thread spends blocked doesn't count as quiet: a tap
+// that pushes a page can stall it for half a second building the page before the first frame of the transition.
+// A presentation or push that is still running isn't quiet either: UIKit drops the touches.
+// Requests are seen in an app launched with a network option, or once a script has routed one.
+internal.waitForIdle = async options => {
+  const idle = await quietened(options);
+  if (native.clock.own && native.clock.rate() === 0) {
+    // What comes from outside the app, a web view's processes for one, comes when it likes and may hold up the last
+    // frame. On to a round time, so that what the script does next still falls on the same frame in each run.
+    await sleep(ROUND - native.clock.uptime() % ROUND);
+  }
+  return idle;
+};
+const ROUND = 500;
+const quietened = async ({ quiet = 100, timeout = 2000 } = {}) => {
   let last = native.ui.frameCount();
   if (last < 0) {   // no frame count to go by
     await sleep(quiet);
     return true;
   }
-  const start = Date.now();
+  const start = native.clock.uptime();
   let since = start, tick = start;
-  while (Date.now() - start < timeout) {
+  while (native.clock.uptime() - start < timeout) {
     await sleep(16);
-    const now = Date.now(), n = native.ui.frameCount();
-    if (n !== last || now - tick > 50 || native.ui.transitioning()) {   // drawing, or the main thread was busy
+    const now = native.clock.uptime(), n = native.ui.frameCount();
+    if (n !== last || now - tick > 50 || native.ui.transitioning() || native.network.inFlight()) {   // drawing, or the main thread was busy
       last = n;
       since = now;
     } else if (now - since >= quiet) {

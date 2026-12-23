@@ -675,6 +675,14 @@ static NSArray<NSString *> *ScannedDeviceTypePaths(NSString *version) {
   }
   return [libs componentsJoinedByString:@":"];
 }
++ (NSString *)determinismLibraryForPlatform:(SRPlatform)platform environment:(NSArray<NSString *> *)env {
+  for (NSString *kv in env) {
+    if ([kv hasPrefix:@"CLOCK_RATE="] || [kv hasPrefix:@"CLOCK_DATE="] || [kv hasPrefix:@"RANDOM_SEED="]) {
+      return [[self libraryDirectoryForPlatform:platform] stringByAppendingPathComponent:@"determinism.dylib"];
+    }
+  }
+  return nil;
+}
 + (NSString *)framebufferFramework {
   return [self framebufferFrameworkForPlatform:SRPlatformIOS];
 }

@@ -104,7 +104,7 @@ static xpc_connection_t my_xpc_connection_create(const char *name, dispatch_queu
         dispatch_source_t ds = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, service_queue());
         dispatch_source_set_event_handler(ds, ^{
           int st = 0;
-          waitpid(pid, &st, WNOHANG);
+          waitpid(pid, &st, 0);
           LOG("%s pid %d exited (status %#x); relaunching on the next connection\n", svc->name, pid, st);
           if (svc->pid == pid && svc->port) {
             mach_port_deallocate(mach_task_self(), svc->port);

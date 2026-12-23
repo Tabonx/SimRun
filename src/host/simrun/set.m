@@ -15,7 +15,7 @@ static NSDictionary<NSString *, NSString *> *Changes(NSArray<NSString *> *pairs,
 }
 
 NSString *SettingsVariable(NSArray<NSString *> *pairs, NSString **problem) {
-  return pairs && Changes(pairs, problem) ? [@"SIMRUN_SETTINGS=" stringByAppendingString:[pairs componentsJoinedByString:@"\n"]] : nil;
+  return pairs && Changes(pairs, problem) ? [pairs componentsJoinedByString:@"\n"] : nil;
 }
 
 int Set(NSArray<NSString *> *args) {

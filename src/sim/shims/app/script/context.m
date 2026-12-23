@@ -22,6 +22,8 @@ static const struct {
   { "locator.js", locator_js, &locator_js_len },
   { "expect.js", expect_js, &expect_js_len },
   { "run.js", run_js, &run_js_len },
+  { "clock.js", clock_js, &clock_js_len },
+  { "network.js", network_js, &network_js_len },
   { "app.js", app_js, &app_js_len },
 };
 
@@ -77,7 +79,7 @@ static void SRInstallTimers(JSContext *ctx) {
         LOG("uncaught in a setTimeout callback: %s", [gLastException toString].UTF8String);
       }
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(ms, 0) * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+    SRScriptAfter(ms, ^{
       if (![pending containsObject:ident]) {
         return;   // cleared
       }
@@ -126,6 +128,8 @@ static JSContext *SRContext(void) {
   SRInstallAXBindings(native);
   SRInstallObjCBindings(native);
   SRInstallSettingsBindings(native);
+  SRInstallClockBindings(native);
+  SRInstallNetworkBindings(native);
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
     NSString *body = [[NSString alloc] initWithBytes:kModules[i].source length:*kModules[i].length encoding:NSUTF8StringEncoding];
     NSURL *url = [NSURL URLWithString:[@"simrun/" stringByAppendingString:@(kModules[i].name)]];

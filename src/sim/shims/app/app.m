@@ -27,6 +27,7 @@ static const SRModule kModules[SRModuleCount] = {
   [SRModuleDrag]       = { APP, "DRAG_DISABLE", SRDragStart },
   [SRModuleDocPicker]  = { APP, "DOCPICKER_DISABLE", SRDocPickerStart },
   [SRModuleKeychain]   = { APP, "KEYCHAIN_DISABLE", SRKeychainStart },
+  [SRModuleNetwork]    = { APP, "NETWORK_DISABLE", SRNetworkStart },
   [SRModuleWebKit]     = { APP, "WEBKIT_DISABLE", SRWebKitStart },
   [SRModuleMPS]        = { APP, "MPS_DISABLE", SRMPSStart },
   [SRModuleScript]     = { APP, "SCRIPT_DISABLE", SRScriptStart },

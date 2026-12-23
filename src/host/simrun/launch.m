@@ -5,17 +5,29 @@
 
 extern char **environ;
 
+// Puts `vars` into an environment (NAME=value), in the place of those it has.
+void SetVariables(NSMutableArray<NSString *> *env, NSDictionary<NSString *, NSString *> *vars) {
+  [env filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *e, NSDictionary *b) {
+    return !vars[[e componentsSeparatedByString:@"="][0]];
+  }]];
+  [vars enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
+    [env addObject:[NSString stringWithFormat:@"%@=%@", name, value]];
+  }];
+}
+
 // The request `run`'s arguments make, or what is wrong with them.
 NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
-  NSString *err = ParseOptions(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-r": @"runtime", @"--runtime": @"runtime",
+  NSMutableDictionary *names = [@{ @"-p": @"profile", @"--profile": @"profile", @"-r": @"runtime", @"--runtime": @"runtime",
                                         @"-d": @"device", @"--device": @"device", @"--insert": @"insert",
                                         @"--headless": @"headless", @"--sandbox": @"sandbox", @"--mute": @"mute", @"--pick": @"pick",
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
                                         @"--with-watch-app": @"withWatchApp", @"--reload": @"reload", @"--set": @"set", @"--detach": @"detach",
-                                        @"--wait-for": @"waitFor", @"--timeout": @"timeout" },
+                                        @"--wait-for": @"waitFor", @"--timeout": @"timeout" } mutableCopy];
+  [names addEntriesFromDictionary:DeterminismOptions()];
+  NSString *err = ParseOptions(args, names,
                                [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
                                [NSSet setWithObjects:@"--pick", @"--set", nil],
                                YES, o, rest);
@@ -62,40 +74,23 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   if (problem) {
     return [@"--set: " stringByAppendingString:problem];
   }
+  NSMutableDictionary<NSString *, NSString *> *vars = [NSMutableDictionary dictionary];   // the app's own variables
+  if ((err = DeterminismVariables(o, vars))) {
+    return err;
+  }
+  vars[@"SANDBOX"] = [o[@"sandbox"] isEqual:@YES] ? @"1" : nil;
+  vars[@"RELOAD"] = o[@"reload"] ? @"1" : nil;
+  vars[@"SIMRUN_SETTINGS"] = settings;
+  vars[@"AUDIO_MUTE"] = [o[@"mute"] isEqual:@YES] ? @"1" : nil;
+  vars[@"AUDIO_INPUT"] = mic;
+  vars[@"AUDIO_INPUT_LOOP"] = micLoop ? @"1" : nil;
+  vars[@"CAMERA_INPUT"] = cam;
+  vars[@"CAMERA_INPUT_LOOP"] = camLoop ? @"1" : nil;
   NSMutableArray *env = [NSMutableArray array];
-  BOOL mute = [o[@"mute"] isEqual:@YES];
-  // the app's own variables (app.dylib's audio and camera modules), replacing the terminal's
   for (char **e = environ; *e; e++) {
-    if (!(mute && !strncmp(*e, "AUDIO_MUTE=", 11)) && !(mic && !strncmp(*e, "AUDIO_INPUT=", 12)) &&
-        !(micLoop && !strncmp(*e, "AUDIO_INPUT_LOOP=", 17)) && !(cam && !strncmp(*e, "CAMERA_INPUT=", 13)) &&
-        !(camLoop && !strncmp(*e, "CAMERA_INPUT_LOOP=", 18))) {
-      [env addObject:@(*e)];
-    }
+    [env addObject:@(*e)];
   }
-  if ([o[@"sandbox"] isEqual:@YES]) {
-    [env addObject:@"SANDBOX=1"];
-  }
-  if (settings) {
-    [env addObject:settings];
-  }
-  if (o[@"reload"]) {
-    [env addObject:@"RELOAD=1"];
-  }
-  if (mute) {
-    [env addObject:@"AUDIO_MUTE=1"];
-  }
-  if (mic) {
-    [env addObject:[@"AUDIO_INPUT=" stringByAppendingString:mic]];
-  }
-  if (micLoop) {
-    [env addObject:@"AUDIO_INPUT_LOOP=1"];
-  }
-  if (cam) {
-    [env addObject:[@"CAMERA_INPUT=" stringByAppendingString:cam]];
-  }
-  if (camLoop) {
-    [env addObject:@"CAMERA_INPUT_LOOP=1"];
-  }
+  SetVariables(env, vars);
   [o removeObjectsForKeys:@[ @"sandbox", @"reload", @"set", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
@@ -164,6 +159,12 @@ int Run(NSArray<NSString *> *args) {
     return FailWith(Error(@"usage", @"%@", err), nil);
   }
   return req[@"detach"] ? Launched(Ask(req, YES, Patience(req), nil, nil)) : RunHere(req);
+}
+
+int RelaunchApp(NSString *app, NSString *profile) {
+  NSMutableDictionary *req = [@{ @"action": @"relaunch", @"instance": app } mutableCopy];
+  req[@"profile"] = profile;
+  return Launched(Ask(req, NO, Patience(req), nil, nil));
 }
 
 int Relaunch(NSArray<NSString *> *args) {

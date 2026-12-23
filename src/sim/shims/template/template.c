@@ -143,6 +143,14 @@ static void HandOver(mach_port_t handover, const sr_template_launch_msg_t *launc
   mach_msg(&p.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof p, 0, 0, 5000, 0);
 }
 
+// Tells how an app ended. The kernel says that it has (NOTE_EXIT) a moment before waitpid() knows, so this waits.
+static void Reap(pid_t pid) {
+  int status;
+  if (waitpid(pid, &status, 0) == pid) {
+    Tell(gSimRun, MACH_MSG_TYPE_COPY_SEND, SR_MSG_TEMPLATE_EXIT, pid, status);
+  }
+}
+
 // Returns 1 in the fork.
 static int Launch(sr_template_launch_msg_t *m) {
   int fds[3], error = 0;
@@ -176,8 +184,11 @@ static int Launch(sr_template_launch_msg_t *m) {
   if (pid > 0) {
     struct kevent e;
     EV_SET(&e, pid, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, NULL);
-    kevent(gEvents, &e, 1, NULL, 0, NULL);   // it fails if the app has exited already: Reap() is called anyway
-    HandOver(handover, m);
+    if (kevent(gEvents, &e, 1, NULL, 0, NULL)) {   // it has exited already
+      Reap(pid);
+    } else {
+      HandOver(handover, m);
+    }
   }
   if (handover) {
     mach_port_destruct(me, handover, -1, 0);
@@ -191,13 +202,6 @@ static int Launch(sr_template_launch_msg_t *m) {
   return 0;
 }
 
-static void Reap(void) {
-  pid_t pid;
-  int status;
-  while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
-    Tell(gSimRun, MACH_MSG_TYPE_COPY_SEND, SR_MSG_TEMPLATE_EXIT, pid, status);
-  }
-}
 
 // ---------------------------------------------------------------- the template
 static int SayReady(void) {
@@ -274,7 +278,9 @@ __attribute__((constructor)) static void TemplateStart(int argc, char **argv, ch
     if (e.filter == EVFILT_PROC && e.ident == (uintptr_t)simrun) {
       _exit(0);
     }
-    if (e.filter == EVFILT_MACHPORT) {
+    if (e.filter == EVFILT_PROC) {
+      Reap((pid_t)e.ident);
+    } else if (e.filter == EVFILT_MACHPORT) {
       struct {
         sr_template_launch_msg_t m;
         mach_msg_max_trailer_t t;
@@ -287,6 +293,5 @@ __attribute__((constructor)) static void TemplateStart(int argc, char **argv, ch
         }
       }
     }
-    Reap();
   }
 }

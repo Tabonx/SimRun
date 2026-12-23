@@ -40,7 +40,7 @@ The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's 
 | Status | `error.code` | |
 |---|---|---|
 | 0 | | done |
-| 1 | `script_failed`, `no_log`, `no_crash`, `failed` | a script threw, or something else went wrong |
+| 1 | `script_failed`, `no_log`, `no_crash`, `no_such_state`, `failed` | a script threw, or something else went wrong |
 | 2 | `usage` | wrong arguments |
 | 3 | `not_running` | SimRun isn't running |
 | 4 | `no_such_app`, `ambiguous_app` | no running app matches, or several do |
@@ -67,6 +67,8 @@ and `logs -f` go on until they are ended, so they don't.
 | `screenshot` | `path` |
 | `pick` | `chosen`: paths, `cancelled`; without paths `picker`: what the open one takes, or null |
 | `inspect` | `layers` |
+| `state save`, `restore`, `delete` | `id` (the bundle ID), `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
+| `state list` | `states`: the same |
 | `profiles` | `apps`: `id`, `profiles` |
 | `runtimes` | `runtimes`: `name`, `platform`, `version`, `build`, `root`, `current` |
 | `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
@@ -86,12 +88,14 @@ A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and 
 starts it as the command `simrun` with the argument `mcp`; for Claude Code: `claude mcp add simrun -- simrun mcp`.
 
 The tools are `launch`, `relaunch`, `snapshot`, `tap`, `type`, `press_key`, `swipe`, `screenshot`, `eval`, `logs`,
-`pick_files`, `list_apps` and `quit`.
+`pick_files`, `save_state`, `restore_state`, `list_apps` and `quit`.
 
 - Actions return the screen after them as text, so an agent needs no second call to see what happened.
 - `app` defaults to the app launched last in the session.
 - Apps launch without a window and muted, unless `visible` is set.
 - Screenshots have one pixel per point, so a position in the image is where `tap` taps. `scale: 3` shows detail.
+- `launch` takes the options that make runs repeat, and `save_state` and `restore_state` keep an app's data
+  ([determinism.md](determinism.md)).
 - Calls run one after another, in the order they came. `notifications/cancelled` stops a call, and with it its script
   or launch.
 - When the client closes stdin or ends the server with a signal, the apps it launched without a window are quit. After

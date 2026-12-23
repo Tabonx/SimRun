@@ -121,9 +121,11 @@ static NSDictionary *Text(NSString *s) {
   if ([a[@"sandbox"] boolValue]) {
     [args addObject:@"--sandbox"];
   }
-  for (NSArray *option in @[ @[ @"profile", @"-p" ], @[ @"device", @"-d" ], @[ @"waitFor", @"--wait-for" ] ]) {
+  for (NSArray *option in @[ @[ @"profile", @"-p" ], @[ @"device", @"-d" ], @[ @"waitFor", @"--wait-for" ],
+                             @[ @"clock", @"--clock" ], @[ @"date", @"--date" ], @[ @"timeZone", @"--time-zone" ], @[ @"seed", @"--seed" ],
+                             @[ @"record", @"--record" ], @[ @"replay", @"--replay" ], @[ @"network", @"--network" ] ]) {
     if (a[option[0]]) {
-      [args addObjectsFromArray:@[ option[1], a[option[0]] ]];
+      [args addObjectsFromArray:@[ option[1], [a[option[0]] description] ]];
     }
   }
   [args addObject:a[@"app"]];
@@ -132,14 +134,7 @@ static NSDictionary *Text(NSString *s) {
   if ((*error = RunRequest(args, &req))) {
     return @[];
   }
-  NSMutableArray *env = req[@"env"];
-  [a[@"environment"] enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *value, BOOL *stop) {
-    NSString *start = [key stringByAppendingString:@"="];
-    [env filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *e, NSDictionary *b) {
-      return ![e hasPrefix:start];
-    }]];
-    [env addObject:[start stringByAppendingString:value]];
-  }];
+  SetVariables(req[@"env"], a[@"environment"] ?: @{});
   return [self launched:[self ask:req timeout:timeout + 60 progress:nil] ours:!visible error:error];
 }
 
@@ -271,6 +266,24 @@ static NSDictionary *Text(NSString *s) {
   return @[ Text(s.length ? s : @"No apps are running.") ];
 }
 
+- (Content *)saveState:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
+  NSDictionary *reply = [self ask:StateRequest(@"save", app, a[@"name"], nil) timeout:60 progress:nil];
+  if (reply[@"error"]) {
+    *error = ErrorText(reply);
+    return @[];
+  }
+  return @[ Text([NSString stringWithFormat:@"Saved the data of %@ as %@.", reply[@"id"], reply[@"name"]]) ];
+}
+
+- (Content *)restoreState:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
+  NSDictionary *reply = [self ask:StateRequest(@"restore", app, a[@"name"], nil) timeout:60 progress:nil];
+  if (reply[@"error"]) {
+    *error = ErrorText(reply);
+    return @[];
+  }
+  return [self relaunch:a app:app error:error];
+}
+
 - (Content *)quit:(NSString *)app error:(NSString **)error {
   NSDictionary *reply = [self ask:@{ @"action": @"quit", @"instance": app } timeout:30 progress:nil];
   if (reply[@"error"]) {
@@ -323,6 +336,12 @@ static NSDictionary *Text(NSString *s) {
   if ([tool isEqualToString:@"pick_files"]) {
     return [self pickFiles:a app:app error:error];
   }
+  if ([tool isEqualToString:@"save_state"]) {
+    return [self saveState:a app:app error:error];
+  }
+  if ([tool isEqualToString:@"restore_state"]) {
+    return [self restoreState:a app:app error:error];
+  }
   return [self quit:app error:error];
 }
 
@@ -362,6 +381,13 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"environment": @{ @"type": @"object", @"additionalProperties": strings, @"description": @"Environment variables for the app." },
       @"profile": Property(@"string", @"Name of a data container of its own, made on first use: a new name starts the app with no data. Default: the app's usual one, whose data persists."),
       @"device": Property(@"string", @"Device type, such as iPhone SE (3rd generation)."),
+      @"clock": Property(@"string", @"manual: the app's time stands still but while a script or an action waits, so animations and timers never race with you; with seed, date and replay two runs give the same pixels. Or a number: how many times faster than real time."),
+      @"date": Property(@"string", @"The date the app starts at: 2026-01-31, 2026-01-31T09:30 or with a zone. HTTPS keeps working."),
+      @"timeZone": Property(@"string", @"The app's time zone, such as America/New_York."),
+      @"seed": Property(@"integer", @"Makes the app's random numbers and UUIDs the same in every run."),
+      @"record": Property(@"string", @"Record the app's HTTP traffic into this .har file, without credentials."),
+      @"replay": Property(@"string", @"Answer the app's HTTP requests from this recording, offline."),
+      @"network": Property(@"string", @"offline, slow, or latency=<ms>,rate=<kB/s>."),
       @"waitFor": waitFor,
       @"timeout": patience,
       @"sandbox": Property(@"boolean", @"Keep the app out of the Mac's files: for code you don't trust."),
@@ -408,6 +434,10 @@ static NSArray<NSDictionary *> *Tools(void) {
          @{ @"app": app, @"lines": Property(@"integer", @"How many lines. Default 100.") }, @[]);
     tool(@"pick_files", @"Answer the file picker an app has open, or opens within 10 s. Pickers show nothing in a snapshot. Returns a snapshot of the result.", NO,
          @{ @"app": app, @"paths": @{ @"type": @"array", @"items": strings, @"description": @"The files to choose, or the folder to save to. None: cancel the picker." } }, @[]);
+    tool(@"save_state", @"Keep the app's data as it is now (files, preferences, keychain, app groups) under a name, to return to with restore_state: say, "
+                         "once signed in.", NO, @{ @"app": app, @"name": Property(@"string", @"The state's name; one that exists is replaced.") }, @[ @"name" ]);
+    tool(@"restore_state", @"Quit the app, make its data exactly what save_state kept, and launch it again as before. Returns what launch does.", NO,
+         @{ @"app": app, @"name": Property(@"string", @"The state's name."), @"waitFor": waitFor, @"timeout": patience }, @[ @"name" ]);
     tool(@"list_apps", @"The apps running in SimRun, with pid, profile and device. They may be the user's or another agent's.", YES, @{}, @[]);
     tool(@"quit", @"Quit an app.", NO, @{ @"app": app }, @[]);
     tools = all;

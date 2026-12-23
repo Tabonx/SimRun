@@ -13,6 +13,7 @@
 #import <Metal/Metal.h>
 #include <mach/mach_time.h>
 #include <stdatomic.h>
+#include <unistd.h>
 #include "simfb.h"
 #include "protocol.h"
 
@@ -338,6 +339,14 @@ static void copy_surface(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect, lon
   IOSurfaceUnlock(src, kIOSurfaceLockReadOnly, NULL);
   done();
 }
+static BOOL manual_clock(void) {   // docs/determinism.md
+  static int manual = -1;
+  if (manual < 0) {
+    const char *rate = getenv("CLOCK_RATE");
+    manual = rate && !strcmp(rate, "manual");
+  }
+  return manual;
+}
 static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBDisp *d) {
   if (!gViewer) {
     return;
@@ -358,6 +367,11 @@ static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBDisp
   MTLRegion region = MTLRegionMake2D(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height);
   long orientation = atomic_load(&gOrientation);
   int i = take_display_buffer(surf, orientation);
+  // on a manual clock frames come faster than they are shown, and each counts
+  for (int tries = 0; manual_clock() && i < 0 && tries < 2000; tries++) {
+    usleep(500);
+    i = take_display_buffer(surf, orientation);
+  }
   if (i < 0) {
     copy_surface(NULL, surf, region, orientation, ^{});
     if (++gDropped % 30 == 1) {
@@ -775,10 +789,16 @@ EXPORT bool SFBSwapchainSwapSubmit(CFTypeRef s, CFErrorRef *err) {
     sc->cb = nil;
     CFRetain(s);
     uint64_t t = mach_absolute_time();
+    dispatch_semaphore_t called = dispatch_semaphore_create(0);
     dispatch_async(sc->cb_q ?: dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
       cb(NULL, (__bridge id)s, t, t, ctx);
       CFRelease(s);
+      dispatch_semaphore_signal(called);
     });
+    // CA plans its next frame by whether this one has been shown: on a manual clock it always has
+    if (manual_clock() && dispatch_semaphore_wait(called, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC))) {
+      LOG("swap %llu: its callback takes long\n", seq);
+    }
   }
   return true;
 }

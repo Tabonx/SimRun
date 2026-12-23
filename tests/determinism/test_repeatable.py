@@ -1,0 +1,270 @@
+"""An app that does the same each time: its clock, random numbers, network and saved data (docs/determinism.md).
+
+make -j4 core build/apps/RepeatTest.app && python3 -m unittest discover -s tests/determinism
+"""
+import hashlib
+import http.server
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cli"))
+from simrun import MCP, ROOT, simrun, simrun_json  # noqa: E402
+
+APP = os.path.join(ROOT, "build", "apps", "RepeatTest.app")
+MANUAL = ["--clock", "manual", "--date", "2031-05-06T07:08:00Z", "--time-zone", "UTC", "--seed", "5"]
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    """/count: how many requests there were; /moved: a redirect to it; anything else: 404."""
+    count = 0
+
+    def do_GET(self):
+        Server.count += 1
+        self.send_response({"/count": 200, "/moved": 302}.get(self.path, 404))
+        if self.path == "/moved":
+            self.send_header("Location", "/count")
+        self.send_header("Set-Cookie", "session=secret-cookie")
+        body = f"answer {Server.count}".encode()
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class RepeatTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+        cls.url = f"http://127.0.0.1:{cls.server.server_port}"
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.files = tempfile.TemporaryDirectory()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.files.cleanup()
+
+    def tearDown(self):
+        simrun("quit", "RepeatTest")
+
+    def path(self, name):
+        return os.path.join(self.files.name, name)
+
+    def launch(self, *options, path="/count"):
+        status, app = simrun_json("run", "--detach", "--headless", "--mute", *options, APP, self.url + path)
+        self.assertEqual(status, 0, app)
+
+    def eval(self, script):
+        done = simrun("eval", "RepeatTest", script)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.rstrip("\n")
+
+    def press(self, button, label, wait=""):
+        return self.eval(f"await app.getByRole('button', {{ name: '{button}' }}).tap(); {wait}; return app.getByTestId('{label}').text()")
+
+    def screen(self):
+        file = self.path("screen.png")
+        self.assertEqual(simrun("screenshot", "RepeatTest", "-o", file).returncode, 0)
+        with open(file, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+
+
+class Clock(RepeatTest):
+    def race(self, wait):
+        """The times at which everything that waits was done, in ms."""
+        lines = self.press("Race", "race", wait).split()
+        return dict(zip(lines[::2], [float(x) * 1000 for x in lines[1:10:2]])), lines[-2]
+
+    def test_manual(self):
+        self.launch(*MANUAL)
+        before = float(self.eval("return app.clock.now().getTime()"))
+        time.sleep(1)
+        self.assertEqual(float(self.eval("return app.clock.now().getTime()")), before)
+        self.assertRegex(self.press("Tell the time", "time"), r"^2031-05-06 07:08:0\d Z$")
+        started = time.monotonic()
+        times, _ = self.race("await app.clock.runFor('00:02')")
+        self.assertEqual(list(times), ["Timer", "asyncAfter", "Task.sleep", "Thread.sleep", "animate"])
+        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1400]):
+            self.assertTrue(due - 1 <= at < due + 20, (name, at))
+        started = time.monotonic()
+        self.eval("await app.clock.runFor('01:00:00')")
+        self.assertLess(time.monotonic() - started, 60)
+
+    def test_jump_and_dates(self):
+        self.launch(*MANUAL)
+        jumped = self.eval("const before = app.clock.now(); await app.clock.fastForward(3600000); return app.clock.now() - before")
+        self.assertTrue(3600000 <= float(jumped) < 3601000, jumped)
+        self.eval("await app.clock.setFixedTime('2040-01-02T03:04:05Z')")
+        self.assertEqual(self.press("Tell the time", "time", "await app.clock.runFor(5000)"), "2040-01-02 03:04:05 Z")
+
+    def test_faster(self):
+        self.launch("--clock", "10", "--date", "2020-02-29", "--time-zone", "America/New_York")
+        started = time.monotonic()
+        times, _ = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
+        self.assertLess(time.monotonic() - started, 1.4 + 1)
+        self.assertGreaterEqual(times["animate"], 1399)
+        self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
+
+    def test_needs_a_clock_of_its_own(self):
+        self.launch()
+        done = simrun("eval", "RepeatTest", "app.clock.now()")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("--clock manual", done.stderr)
+
+
+class Repeats(RepeatTest):
+    def run_once(self, *options):
+        self.launch(*MANUAL, "-p", "repeats", *options)
+        seen = [self.screen()]
+        for button, label, wait in [("Draw lots", "lots", ""), ("Fetch", "response", "await app.waitForIdle()"),
+                                    ("Race", "race", "await app.clock.runFor(700)"), ("Tell the time", "time", "await app.clock.runFor(1000)")]:
+            seen += [self.press(button, label, wait), self.screen()]
+        simrun("quit", "RepeatTest")
+        return seen
+
+    def test_same_pixels(self):
+        file = self.path("repeats.har")
+        self.run_once("--record", file)
+        first = self.run_once("--replay", file)
+        for _ in range(3):
+            self.assertEqual(self.run_once("--replay", file), first)
+
+    def test_seeds_differ(self):
+        self.launch("--seed", "1")
+        one = self.press("Draw lots", "lots")
+        simrun("quit", "RepeatTest")
+        self.launch("--seed", "2")
+        self.assertNotEqual(self.press("Draw lots", "lots"), one)
+
+
+class Network(RepeatTest):
+    def fetch(self):
+        return self.press("Fetch", "response", "await expect(app.getByTestId('response')).not.toContainText('…')")
+
+    def test_record_and_replay(self):
+        file = self.path("moved.har")
+        self.launch("--record", file, path="/moved")
+        answers = [self.fetch(), self.fetch()]
+        simrun("quit", "RepeatTest")
+        with open(file) as f:
+            text = f.read()
+        self.assertNotIn("secret", text)
+        self.assertEqual([e["response"]["status"] for e in json.loads(text)["log"]["entries"]], [302, 200] * 2)
+        asked = Server.count
+        self.launch("--replay", file, path="/moved")
+        self.assertEqual([self.fetch(), self.fetch()], answers)
+        self.assertEqual(Server.count, asked)
+        simrun("quit", "RepeatTest")
+        self.launch("--replay", file, path="/other")
+        self.assertIn("error", self.fetch())
+        self.assertEqual(Server.count, asked)
+
+    def test_routes(self):
+        self.launch()
+        self.eval("app.route('**/count', { status: 418, json: { tea: true } })")
+        self.assertEqual(self.fetch(), '418 {"tea":true}')
+        self.eval("app.route(/count/, route => route.abort('timedout'))")
+        self.assertEqual(self.fetch(), "error -1001")
+        self.eval("app.route('**', route => { throw new Error('oops') })")
+        self.assertEqual(self.fetch(), "error -1")
+        self.eval("app.unroute()")
+        self.assertRegex(self.fetch(), r"^200 answer \d+$")
+
+    def test_conditions(self):
+        self.launch("--network", "offline")
+        self.assertEqual(self.fetch(), "error -1009")
+        self.eval("app.network.setConditions({ latency: 1500 })")
+        started = time.monotonic()
+        self.assertRegex(self.fetch(), r"^200 answer")
+        self.assertGreater(time.monotonic() - started, 1.5)
+
+    def test_waiting_in_the_app_s_time(self):
+        self.launch(*MANUAL)
+        self.eval("app.route('**/count', async route => { await sleep(3000); await route.continue(); })")
+        self.assertRegex(self.fetch(), r"^200 answer")
+        self.eval("app.unroute(); app.network.setConditions({ latency: 3000 }); globalThis.before = app.clock.now()")
+        self.assertRegex(self.fetch(), r"^200 answer")
+        self.assertGreaterEqual(float(self.eval("return app.clock.now() - before")), 3000)
+
+    def test_offline_without_urlsession(self):
+        self.launch("--network", "offline")
+        states = self.press("Connect", "connections", "await expect(app.getByTestId('connections')).toContainText('unreachable')")
+        self.assertRegex(states, r"127.0.0.1: ready\s+192.0.2.1: waiting\(.*unreachable")
+        self.eval("app.network.setConditions(null)")
+        self.assertRegex(self.press("Connect", "connections", "await new Promise(done => setTimeout(done, 500))"), "192.0.2.1: preparing")
+
+
+class State(RepeatTest):
+    def remember(self, word):
+        self.eval(f"await app.getByTestId('word').fill('{word}'); await app.getByRole('button', {{ name: 'Remember' }}).tap(); "
+                  f"await expect(app.getByTestId('memory')).toHaveText('{self.memory(word)}')")
+
+    @staticmethod
+    def memory(word):
+        return f"file {word}, group {word}, defaults {word}, group defaults {word}, keychain {word}"
+
+    def tearDown(self):
+        super().tearDown()
+        for name in ["one", "two"]:
+            simrun("state", "delete", APP, name)
+
+    def test_save_and_restore(self):
+        self.launch("-p", "state")
+        self.remember("one")
+        self.assertEqual(simrun_json("state", "save", "RepeatTest", "one")[0], 0)   # while it runs
+        self.remember("two")
+        simrun("quit", "RepeatTest")
+        self.assertEqual(simrun_json("state", "save", "RepeatTest", "two")[1]["profile"], "state")
+        for word in ["one", "two", "one"]:
+            done = simrun("state", "restore", "RepeatTest", word, "--relaunch")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(self.eval("return app.getByTestId('memory').text()"), self.memory(word))
+        names = [s["name"] for s in simrun_json("state", "list", "dev.cyan.repeattest")[1]["states"]]
+        self.assertLessEqual({"one", "two"}, set(names))
+
+    def test_failures(self):
+        for status, code, *args in [(1, "no_such_state", "restore", APP, "nowhere"), (4, "no_such_app", "save", "dev.cyan.nothing", "x"),
+                                    (2, "usage", "save", APP, "../x"), (2, "usage", "rename", APP, "x")]:
+            got, reply = simrun_json("state", *args)
+            self.assertEqual((got, reply["error"]["code"]), (status, code), reply)
+
+
+class Options(unittest.TestCase):
+    def test_wrong_values(self):
+        for option, value in [("--clock", "0"), ("--clock", "fast"), ("--date", "tomorrow"), ("--time-zone", "Mars/Base"), ("--seed", "-1"),
+                              ("--replay", "/nowhere.har"), ("--record", "/nowhere/x.har"), ("--network", "latency=x")]:
+            status, reply = simrun_json("run", "--detach", "--headless", option, value, APP)
+            self.assertEqual((status, reply["error"]["code"]), (2, "usage"), reply)
+            self.assertIn(option, reply["error"]["message"])
+
+
+class Tools(unittest.TestCase):
+    def test_launch_and_states(self):
+        client = MCP()
+        self.addCleanup(client.close)
+        client.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}})
+        client.notify("notifications/initialized", {})
+        worked, text, _ = client.call("launch", app=APP, profile="tools", clock="manual", date="2031-05-06", timeZone="UTC", seed=5)
+        self.assertTrue(worked, text)
+        self.assertTrue(client.call("save_state", name="tools")[0])
+        self.assertIn("2031-05-06", client.call("tap", target="Tell the time")[1])
+        worked, text, _ = client.call("restore_state", name="tools")
+        self.assertTrue(worked, text)
+        self.assertNotIn("2031-05-06", text)
+        simrun("state", "delete", APP, "tools")
+
+
+def tearDownModule():
+    simrun("stop")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -47,6 +47,8 @@ Write-ups of each part:
   scripts
 - [hot-reload.md](hot-reload.md): `simrun reload`, changed Swift code in the running app: what can change, how the files
   are compiled and linked into the process, `run --reload`
+- [determinism.md](determinism.md) — runs that repeat: the app's own clock, seeds, HTTP recorded, replayed and answered
+  by scripts, saved states of its data
 - [remote.md](remote.md) — remote control: apps in a web browser over WebRTC (Google's prebuilt WebRTC,
   H.264 levels, the access key, the data channel's input messages, the soft keyboard)
 - [inspect.md](inspect.md) — the layer tree, live: Core Animation's commit hook, change batches, the Mac copy drawn by

@@ -74,6 +74,8 @@ void SRInstallUIBindings(JSValue *native);     // ui.m: touches, keys, text, fra
 void SRInstallAXBindings(JSValue *native);     // ax.m: accessibility elements, refs, scrolling into view
 void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objective-C messages, runtime lookups
 void SRInstallSettingsBindings(JSValue *native);   // settings.m: app.set()
+void SRInstallClockBindings(JSValue *native);  // clock.m: the app's clock
+void SRInstallNetworkBindings(JSValue *native);   // network.m: the app's HTTP requests
 
 // axload.m: UIKit's accessibility support. SRAXPreloadAfterFirstFrame loads its libraries (and
 // JavaScriptCore) in the background; SRAXStart turns it on (NO: it can't in this runtime, or SCRIPT_AX_FULL is set).
@@ -83,3 +85,11 @@ void SRAXPreloadAfterFirstFrame(void);
 BOOL SRAXStart(void);
 BOOL SRAXNeed(id object);
 void SRAXUpdateInformation(void);
+
+// clock.m: `block` on the main queue in `ms` of the app's time; and once the app is launched and at rest, on a manual
+// clock (else at once).
+void SRScriptAfter(double ms, dispatch_block_t block);
+void SRScriptWhenAtRest(dispatch_block_t block);
+// On a manual clock: lets the app's other threads finish what a touch or a key has set off, UIKit's event thread first
+// of all, before the main thread goes on. Which of them is faster differs from run to run.
+void SRScriptSettle(void);

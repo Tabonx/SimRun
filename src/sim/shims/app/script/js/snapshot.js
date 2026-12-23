@@ -27,19 +27,19 @@ internal.signature = signature;
 // has to load all of it by itself (ensure() is true) shows no sign of being done, and some elements come a second after
 // the last bundle: then what is seen has to stay the same for 1.2 s.
 const turnOn = async () => {
-  const quiet = native.ax.ensure() ? 1200 : 0, start = Date.now(), pause = quiet ? 100 : 20;
+  const quiet = native.ax.ensure() ? 1200 : 0, start = native.clock.uptime(), pause = quiet ? 100 : 20;
   let last, since = start, busy = false;
-  while (Date.now() - start < 8000) {
+  while (native.clock.uptime() - start < 8000) {
     const elements = native.ax.collect(), now = JSON.stringify([native.ax.bundleCount(), elements.map(signature)]);
     if (now !== last || busy) {
       last = now;
-      since = Date.now();
-    } else if (Date.now() - since >= quiet && (elements.length || Date.now() - start >= 1000)) {
+      since = native.clock.uptime();
+    } else if (native.clock.uptime() - since >= quiet && (elements.length || native.clock.uptime() - start >= 1000)) {
       break;
     }
-    const asleep = Date.now();
+    const asleep = native.clock.uptime();
     await internal.sleep(pause);
-    busy = Date.now() - asleep > pause + 60 && Date.now() - start < 1500;
+    busy = native.clock.uptime() - asleep > pause + 60 && native.clock.uptime() - start < 1500;
   }
 };
 let on;

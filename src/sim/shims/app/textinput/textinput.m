@@ -227,8 +227,23 @@ static void SRTextReportState(void) {
   VLOG("state: %s (%.0f,%.0f %.0fx%.0f) kr=0x%x", focused ? "focused" : "no focus", r.origin.x, r.origin.y, r.size.width, r.size.height, kr);
 }
 
+// On a manual clock (docs/determinism.md) the caret doesn't blink: whether a screenshot shows it would hang on when it was
+// taken.
+static void StopBlinking(void) {
+  const char *rate = getenv("CLOCK_RATE");
+  Method m = class_getInstanceMethod(NSClassFromString(@"_UITextCursorBlinkAnimation"), NSSelectorFromString(@"setEnabled:"));
+  if (!rate || strcmp(rate, "manual") || !m) {
+    return;
+  }
+  void (*setEnabled)(id, SEL, BOOL) = (void *)method_getImplementation(m);
+  method_setImplementation(m, imp_implementationWithBlock(^(id animation, BOOL enabled) {
+    setEnabled(animation, method_getName(m), NO);
+  }));
+}
+
 void SRTextInputStart(void) {
   gVerbose = getenv("TEXTINPUT_VERBOSE") != NULL;
+  StopBlinking();
   if (!SRSessionPort()) {
     return;
   }

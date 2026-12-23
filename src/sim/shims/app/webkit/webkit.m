@@ -109,7 +109,7 @@ static pid_t spawn_extension(NSString *exe, NSString *bundleID, mach_port_t *lis
   void (^handler)(void) = self.interruptionHandler;
   dispatch_source_set_event_handler(src, ^{
     int st = 0;
-    waitpid(pid, &st, WNOHANG);
+    waitpid(pid, &st, 0);
     SRWebKitProcess *p = weakSelf;
     LOG("pid %d exited (%s %d)%s", pid, WIFSIGNALED(st) ? "signal" : "status", WIFSIGNALED(st) ? WTERMSIG(st) : WEXITSTATUS(st),
         p && !p.invalidated ? ", interrupted" : "");

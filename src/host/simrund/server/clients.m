@@ -140,6 +140,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         }
         return;
       }
+      if ([action isEqual:@"state"]) {
+        [self stateRequest:d client:[[SRClient alloc] initWithSocket:c]];
+        return;
+      }
       if ([action isEqual:@"pick"]) {
         [self pickRequest:d client:c];
         return;

@@ -136,6 +136,7 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 | `app.press(key)` | a key, into whatever has keyboard focus |
 | `await app.set({ appearance: "dark", … })`, `app.settings()` | switch what `simrun set` does ([fidelity.md](fidelity.md#settings)); what is set. `locale` and `layout-direction` start the app again, which ends the script |
 | `app.waitForIdle({ quiet, timeout })` | until no frame has been drawn for `quiet` ms (100), at most `timeout` ms (2000) |
+| `app.clock`, `app.route(…)`, `app.unroute(…)`, `app.network` | the app's time, and its HTTP requests ([determinism.md](determinism.md)) |
 | `app.screen()` | `{ width, height, scale }`, in points |
 | `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }` |
 | `await app.ax.tree({ all })` | the raw accessibility tree with class names (`all`: with containers) |
@@ -190,6 +191,8 @@ doesn't count as quiet: a tap that pushes a page stalls it for about half a seco
 before the first frame of the transition, and a wall-clock rule took that for the end of it. Nor is the UI settled while
 a view controller has a `transitionCoordinator`: for about 400 ms after an alert is in the tree at its final place, with
 its buttons answering `hitTest:`, UIKit drops the touches on them.
+Requests under way count as busy where they are seen, and on a manual clock it is exact
+([determinism.md](determinism.md#on-a-manual-clock)).
 
 ## JavaScriptCore
 

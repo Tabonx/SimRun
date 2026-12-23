@@ -156,7 +156,7 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   }
   [self drain];
   int status;
-  waitpid(_pid, &status, WNOHANG);
+  waitpid(_pid, &status, 0);
   _gone = YES;
   _ready = NO;
   dispatch_source_cancel(_exit);

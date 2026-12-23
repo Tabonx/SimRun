@@ -80,21 +80,27 @@ static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
 // Runs a script whose output goes to `reply`, a send right that this uses up.
 static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
   SRScript *script = [[SRScript alloc] initWithSource:source flags:flags emit:^(uint32_t kind, NSString *text) {
-    SRSendOutput(reply, kind, text);
-    if (kind == SR_SCRIPT_RESULT || kind == SR_SCRIPT_EXCEPTION) {
+    if (kind != SR_SCRIPT_RESULT && kind != SR_SCRIPT_EXCEPTION) {
+      SRSendOutput(reply, kind, text);
+      return;
+    }
+    SRScriptWhenAtRest(^{
+      SRSendOutput(reply, kind, text);
       gReply = gReply == reply ? MACH_PORT_NULL : gReply;
       @synchronized (gScripts) {
         [gScripts removeObjectForKey:@(reply)];
         mach_port_deallocate(mach_task_self(), reply);
       }
-    }
+    });
   }];
   @synchronized (gScripts) {
     gScripts[@(reply)] = script;
   }
   dispatch_async(dispatch_get_main_queue(), ^{
-    gReply = reply;
-    [script start];
+    SRScriptWhenAtRest(^{
+      gReply = reply;
+      [script start];
+    });
   });
 }
 

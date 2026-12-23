@@ -7,7 +7,7 @@
 SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/wcd.dylib \
-           $(LIB)/containermanagerd.dylib
+           $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib
 IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/simshell
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
@@ -62,7 +62,7 @@ $(LIB)/xpcservices.dylib: $(XPCSERVICES_OBJ) $(COMMON_OBJ) | $(LIB)
 # TCC.framework is linked through a stub (tcc/tcc.tbd; not in the SDK); the other private frameworks' symbols
 # (FrontBoardServices, GraphicsServices, BackBoardServices...) are looked up at load.
 APP_DIR := $(SHIMS)/app
-APP_MODULES := locale settings container watch render scenes statusbar keyboard hid textinput pboard drag docpicker keychain webkit mps script tcc audio camera motion reload
+APP_MODULES := locale settings container watch render scenes statusbar keyboard hid textinput pboard drag docpicker keychain http webkit mps script tcc audio camera motion reload
 APP_OBJ := $(call sim_objs,$(APP_DIR)/app.m $(foreach m,$(APP_MODULES),$(wildcard $(APP_DIR)/$(m)/*.m)))
 $(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(SIM)/common -I$(APP_DIR) -I$(GEN)
 $(GEN)/script_js.h: $(wildcard $(APP_DIR)/script/js/*.js)
@@ -75,6 +75,12 @@ $(LIB)/app.dylib: $(APP_OBJ) $(COMMON_OBJ) $(APP_DIR)/tcc/tcc.tbd | $(LIB)
 	  -framework Security -framework Metal -framework AudioToolbox -framework CoreAudio \
 	  -framework IOSurface -framework CoreMedia -framework CoreVideo -framework ImageIO -lMobileGestalt \
 	  -Wl,-undefined,dynamic_lookup -Wl,-w -o $@
+	@$(SIGN) $@ 2>/dev/null
+
+# shims/determinism: determinism.dylib, in apps launched with a clock or a random seed of their own (docs/determinism.md)
+DETERMINISM_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/determinism/*.m))
+$(LIB)/determinism.dylib: $(DETERMINISM_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework Metal -framework Security -o $@
 	@$(SIGN) $@ 2>/dev/null
 
 # shims/camera: camera.dylib, AVFoundation capture and UIImagePickerController(.camera), which app.dylib's camera module
@@ -103,7 +109,7 @@ $(LIB)/containermanagerd.dylib: $(CONTAINERMANAGERD_OBJ) | $(LIB)
 	@$(SIGN) $@ 2>/dev/null
 
 OBJS += $(COMMON_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(TEMPLATE_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
-        $(CONTAINERMANAGERD_OBJ)
+        $(CONTAINERMANAGERD_OBJ) $(DETERMINISM_OBJ)
 
 # watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
 # them apart. dyld_sim skips an inserted library of another platform without a word, and the watchOS SDK can't build
