@@ -10,17 +10,78 @@
 
 extern char **environ;
 
+// ---------------------------------------------------------------- printing
+BOOL gJSON;
+
+void Print(NSString *s) {
+  fputs(s.UTF8String, stdout);
+  fputc('\n', stdout);
+}
+void PrintJSON(id object) {
+  NSJSONWritingOptions o = NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes | NSJSONWritingFragmentsAllowed;
+  NSData *d = [NSJSONSerialization dataWithJSONObject:object options:o error:nil];
+  Print([[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]);
+  fflush(stdout);
+}
+
+NSDictionary *Error(NSString *code, NSString *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  NSString *s = [[NSString alloc] initWithFormat:fmt arguments:ap];
+  va_end(ap);
+  return @{ @"error": s, @"code": code };
+}
 int Fail(NSString *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
   NSString *s = [[NSString alloc] initWithFormat:fmt arguments:ap];
   va_end(ap);
-  fprintf(stderr, "simrun: %s\n", s.UTF8String);
-  return 1;
+  return FailWith(Error(@"failed", @"%@", s), nil);
 }
-void Print(NSString *s) {
-  fputs(s.UTF8String, stdout);
-  fputc('\n', stdout);
+
+// The log of an app that is gone; one that is still running has a pid, and its log can be read any time.
+static NSArray<NSString *> *LastWords(NSDictionary *error) {
+  return error[@"log"] && !error[@"pid"] ? LogTail(error[@"log"], 40) : nil;
+}
+NSString *ErrorText(NSDictionary *error) {
+  NSArray *tail = LastWords(error);
+  if (!error[@"log"]) {
+    return error[@"error"];
+  }
+  return tail.count ? [NSString stringWithFormat:@"%@\nThe end of its log (%@):\n%@", error[@"error"], error[@"log"], [tail componentsJoinedByString:@"\n"]]
+                    : [NSString stringWithFormat:@"%@\nIts log: %@", error[@"error"], error[@"log"]];
+}
+int FailWith(NSDictionary *error, NSDictionary *more) {
+  NSString *code = error[@"code"] ?: @"failed";
+  if (gJSON) {
+    NSMutableDictionary *e = [@{ @"code": code, @"message": error[@"error"] } mutableCopy];
+    e[@"exit"] = error[@"exit"];
+    e[@"log"] = error[@"log"];
+    e[@"logTail"] = LastWords(error);
+    if (error[@"pid"]) {
+      e[@"app"] = AppJSON(error);
+    }
+    NSMutableDictionary *all = [NSMutableDictionary dictionaryWithDictionary:more ?: @{}];
+    all[@"error"] = e;
+    PrintJSON(all);
+  } else {
+    fflush(stdout);
+    fprintf(stderr, "simrun: %s\n", ErrorText(error).UTF8String);
+  }
+  NSDictionary *statuses = @{ @"usage": @(kUsage), @"not_running": @(kNotRunning), @"no_such_app": @(kNoSuchApp), @"ambiguous_app": @(kNoSuchApp),
+                              @"timeout": @(kTimedOut), @"app_exited": @(kAppExited), @"launch_failed": @(kNotLaunched), @"already_running": @(kNotLaunched) };
+  return [statuses[code] ?: @(kFailed) intValue];
+}
+
+NSDictionary *AppJSON(NSDictionary *i) {
+  NSMutableDictionary *a = [@{ @"pid": i[@"pid"], @"name": i[@"title"], @"executable": i[@"executable"], @"profile": i[@"profile"] ?: @"default",
+                               @"runtime": i[@"runtime"], @"ready": @([i[@"ready"] boolValue]), @"headless": @([i[@"headless"] boolValue]) } mutableCopy];
+  a[@"path"] = i[@"app"];
+  a[@"bundleID"] = i[@"bundleID"];
+  a[@"device"] = i[@"device"];
+  a[@"log"] = i[@"log"];
+  a[@"launchMs"] = i[@"seconds"] ? @(lround([i[@"seconds"] doubleValue] * 1000)) : nil;
+  return a;
 }
 
 // ---------------------------------------------------------------- reaching SimRun
@@ -78,11 +139,10 @@ extern int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t *attrs, int d
 // environment (SIMRUN_RUNTIME_ROOT, SIMRUN_DATA, SIMRUND_IDLE... apply to it). It is responsible for itself, as when
 // it is opened from Finder: macOS asks for (and keeps) privacy permissions, the microphone's and others, for SimRun
 // and its apps, not for the terminal that ran simrun.
-static int StartServer(void) {
+static NSDictionary *StartServer(void) {
   char server[PATH_MAX];
   if (FindServer(server, sizeof server)) {
-    Fail(@"SimRun.app not found (set SIMRUN_SERVER)");
-    return -1;
+    return Error(@"not_running", @"SimRun.app not found (set SIMRUN_SERVER)");
   }
   char log[1024];
   simrund_log_path(log, sizeof log);
@@ -112,20 +172,19 @@ static int StartServer(void) {
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&at);
   free(env);
-  if (r) {
-    Fail(@"cannot start %s: %s", server, strerror(r));
-    return -1;
-  }
-  return 0;
+  return r ? Error(@"not_running", @"cannot start %s: %s", server, strerror(r)) : nil;
 }
 
-// A connection to SimRun; if `start`, starts it when it isn't running. -1 if it can't be reached.
-int Connect(BOOL start) {
+int Connect(BOOL start, NSDictionary **err) {
   char path[1024];
   simrund_socket_path(path, sizeof path);
   int s = TryConnect(path);
-  if (s >= 0 || !start) {
+  if (s >= 0) {
     return s;
+  }
+  if (!start) {
+    *err = Error(@"not_running", @"SimRun isn't running");
+    return -1;
   }
   // serialize server start-up between concurrent clients
   char lockp[1100];
@@ -135,8 +194,9 @@ int Connect(BOOL start) {
     flock(lk, LOCK_EX);
   }
   s = TryConnect(path);
-  if (s < 0 && StartServer() == 0) {
-    for (int i = 0; i < 200 && (s = TryConnect(path)) < 0; i++) {
+  *err = s < 0 ? StartServer() : nil;
+  if (s < 0 && !*err) {
+    for (int i = 0; i < 800 && (s = TryConnect(path)) < 0; i++) {   // 20 s: a loaded Mac takes a few
       usleep(25000);
     }
   }
@@ -144,36 +204,50 @@ int Connect(BOOL start) {
     flock(lk, LOCK_UN);
     close(lk);
   }
-  if (s < 0) {
-    Fail(@"cannot reach SimRun at %s (see ~/Library/Logs/SimRun/simrund.log)", path);
+  if (s < 0 && !*err) {
+    char log[1024];
+    simrund_log_path(log, sizeof log);
+    *err = Error(@"not_running", @"cannot reach SimRun at %s (see %s)", path, log);
   }
   return s;
 }
 
-// Sends one request and returns the reply; nil (after saying why) if SimRun isn't running (and `start` is NO), the
-// connection failed, or the reply is an error.
-NSDictionary *Request(NSDictionary *req, BOOL start) {
-  int s = Connect(start);
+NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message), void (^opened)(int sock)) {
+  NSDictionary *err = nil;
+  int s = Connect(start, &err);
   if (s < 0) {
-    if (!start) {
-      Fail(@"SimRun isn't running");
-    }
-    return nil;
+    return err;
   }
-  NSDictionary *reply = nil;
-  if (simrund_send(s, (__bridge CFDictionaryRef)req, NULL, 0) == 0) {
-    reply = CFBridgingRelease(simrund_recv(s, NULL, NULL));
+  if (timeout > 0) {
+    struct timeval tv = { .tv_sec = (time_t)ceil(timeout) };
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+  }
+  if (opened) {
+    opened(s);
+  }
+  NSDictionary *last = nil;
+  if (simrund_send(s, (__bridge CFDictionaryRef)req, NULL, 0)) {
+    last = Error(@"not_running", @"lost connection to SimRun");
+  }
+  while (!last) {
+    errno = 0;
+    NSDictionary *msg = CFBridgingRelease(simrund_recv(s, NULL, NULL));
+    if (!msg) {
+      last = errno == EAGAIN ? Error(@"timeout", @"SimRun hasn't answered for %.0f s", ceil(timeout)) : Error(@"not_running", @"lost connection to SimRun");
+    } else if (progress && (msg[@"log"] || msg[@"warning"] || msg[@"snapshot"]) && msg.count == 1) {
+      progress(msg);
+    } else {
+      last = msg;
+    }
+  }
+  if (opened) {
+    opened(-1);
   }
   close(s);
-  if (!reply) {
-    Fail(@"lost connection to SimRun");
-    return nil;
-  }
-  if ([reply[@"error"] isKindOfClass:NSString.class]) {
-    Fail(@"%@", reply[@"error"]);
-    return nil;
-  }
-  return reply;
+  return last;
+}
+NSDictionary *Request(NSDictionary *req, BOOL start) {
+  return Ask(req, start, 60, nil, nil);
 }
 
 // ---------------------------------------------------------------- arguments
@@ -181,12 +255,16 @@ NSDictionary *Request(NSDictionary *req, BOOL start) {
 // `lists` ones may be repeated, their values collected in an array) and positional arguments. Stops at the first
 // positional argument when `stopAtPositional` (run: the rest are the app's). Returns an error message or nil.
 NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
-                              NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional) {
+                       NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional) {
   for (NSUInteger i = 0; i < args.count; i++) {
     NSString *a = args[i];
     if ([a isEqualToString:@"--"]) {
       [positional addObjectsFromArray:[args subarrayWithRange:NSMakeRange(i + 1, args.count - i - 1)]];
       break;
+    }
+    if ([a isEqualToString:@"--json"]) {   // every command takes it
+      gJSON = YES;
+      continue;
     }
     if (![a hasPrefix:@"-"] || a.length == 1) {
       if (stopAtPositional) {
@@ -230,6 +308,21 @@ NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSStr
     }
   }
   return nil;
+}
+
+BOOL Parse(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSArray<NSString *> *flags, NSUInteger least,
+           NSUInteger most, NSMutableDictionary *options, NSMutableArray *positional) {
+  NSMutableArray *rest = positional ?: [NSMutableArray array];
+  NSString *err = ParseOptions(args, names, [NSSet setWithArray:flags ?: @[]], nil, NO, options ?: [NSMutableDictionary dictionary], rest);
+  if (err) {
+    FailWith(Error(@"usage", @"%@", err), nil);
+    return NO;
+  }
+  if (rest.count < least || rest.count > most) {
+    Usage();
+    return NO;
+  }
+  return YES;
 }
 
 NSString *AbsolutePath(NSString *p) {

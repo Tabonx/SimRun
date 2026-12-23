@@ -6,6 +6,7 @@
 //   simns.m     a simns per runtime, and the Mac-side services published in each
 //   launch.m    launching an app: its environment, its namespace, its session
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
+//   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
 #pragma once
 #import <Cocoa/Cocoa.h>
 #include <spawn.h>
@@ -65,6 +66,13 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property int captureFD;                           // read end of the app's output pipe (launcher launches), or -1
 @property SRSession *session;
 @property dispatch_source_t eofSource;
+@property NSDictionary *clientRequest;             // the `run` request it came from (nil: the launcher's); relaunch repeats it
+@property NSString *logPath;                       // the file its output goes to (simrun run --detach)
+@property (copy) void (^onLaunch)(NSString *error);   // the process has been started (nil) or can't be; called once
+// Runs `block` on the main thread once the app has exited (exitStatus: raw wait(2) status) and is off the running list.
+- (void)afterExit:(dispatch_block_t)block;
+- (void)didExit:(int)status;
+@property (readonly) NSNumber *exitStatus;
 @end
 
 static inline BOOL SameProfile(NSString *a, NSString *b) {
@@ -90,6 +98,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
   int _listenFd;
   NSString *_socketPath;
   NSMutableArray<SRRequest *> *_preparing, *_pending, *_active;   // device builds being converted, waiting for simns, running
+  NSMutableArray<SRRequest *> *_ended;   // the last apps that exited: their logs and why (`simrun logs`, `relaunch`)
   NSMutableArray<NSString *> *_openAtLaunch;
   NSTimer *_idleTimer;
   SRLauncher *_launcher;
@@ -134,10 +143,34 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 - (void)launch:(SRRequest *)r;
 @end
 
+// An error reply (simrund_proto.h): `code` is one of its stable names.
+NSDictionary *SRError(NSString *code, NSString *fmt, ...) NS_FORMAT_FUNCTION(2, 3);
+NSString *SRString(NSDictionary *d, NSString *key);     // a non-empty string, or nil
+double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
+
+// A client waiting for an answer that takes a while. Main thread, but for -send: and -finish:, which any may call.
+@interface SRClient : NSObject
+- (instancetype)initWithSocket:(int)sock;
+@property (copy) dispatch_block_t onGone;   // it hung up before -finish: (Ctrl-C, or it was killed)
+- (void)send:(NSDictionary *)message;
+- (void)finish:(NSDictionary *)message;     // the last one: later calls do nothing
+@end
+
+@interface SRServer (Detached)
+- (void)runDetached:(NSDictionary *)d client:(SRClient *)client;
+- (void)relaunch:(NSDictionary *)d client:(SRClient *)client;
+- (void)evalRequest:(NSDictionary *)d client:(SRClient *)client;
+- (NSDictionary *)logsRequest:(NSDictionary *)d;
+@end
+
 @interface SRServer (Clients)
 - (BOOL)startListening;
 - (void)forwardToRunningInstance;
 - (NSArray<SRRequest *> *)runningInstances;
+- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;
+- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err;
+- (NSDictionary *)describeInstance:(SRRequest *)r;
+- (NSString *)prepareClientRun:(SRRequest *)r request:(NSDictionary *)d;
 - (void)reply:(SRRequest *)r dict:(NSDictionary *)d;
 - (void)closeClient:(SRRequest *)r;
 @end

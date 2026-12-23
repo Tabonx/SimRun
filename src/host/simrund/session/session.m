@@ -1,5 +1,6 @@
 // session.m — window + framebuffer + input for one sim app (see session.h).
 #import "session.h"
+#import "scriptrun.h"
 #import <QuartzCore/QuartzCore.h>
 #import <IOSurface/IOSurface.h>
 #import <ImageIO/ImageIO.h>
@@ -341,7 +342,8 @@ static NSString *SRPlainString(id s) {
   NSMutableDictionary<NSNumber *, id> *_surfaces;
   NSSize _contentSize;
   CGFloat _contentScale;
-  BOOL _exited, _sawFrame;
+  BOOL _exited, _sawFrame, _takesScripts;
+  NSMutableArray<dispatch_block_t> *_whenUsable;
   dispatch_source_t _outSource;
   NSMutableString *_log;
   NSFileHandle *_logFile;
@@ -478,6 +480,9 @@ static NSString *SRPlainString(id s) {
     return NO;
   }
   _pid = pid;
+  _takesScripts = [env indexOfObjectPassingTest:^BOOL(NSString *kv, NSUInteger i, BOOL *stop) {
+    return [kv hasPrefix:@"SCRIPT_DISABLE="];
+  }] == NSNotFound;
   _spawnTime = CFAbsoluteTimeGetCurrent();
   // an app that never draws still gets its window eventually, so it can be seen and closed
   __weak SRSession *weakSelfReady = self;
@@ -583,6 +588,7 @@ static NSString *SRPlainString(id s) {
   [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   NSString *path = [dir stringByAppendingPathComponent:[_title stringByAppendingPathExtension:@"log"]];
   [NSFileManager.defaultManager createFileAtPath:path contents:nil attributes:nil];
+  _logPath = path;
   _logFile = [NSFileHandle fileHandleForWritingAtPath:path];
   fcntl(fd, F_SETFL, O_NONBLOCK);
   dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, fd, 0, dispatch_get_main_queue());
@@ -823,81 +829,28 @@ static NSString *SRPlainString(id s) {
   return png;
 }
 
-// ---------------------------------------------------------------- scripts (protocol.h SR_MSG_SCRIPT_*)
-- (BOOL)runScript:(NSString *)source snapshot:(BOOL)snapshot output:(void (^)(NSString *key, NSString *text))output {
-  if (_exited || !_scriptPort) {
-    return NO;
-  }
-  mach_port_t task = mach_task_self(), reply = MACH_PORT_NULL, prev = MACH_PORT_NULL;
-  mach_port_allocate(task, MACH_PORT_RIGHT_RECEIVE, &reply);
-  // a script can print faster than one message at a time is drained
-  mach_port_limits_t limits = { .mpl_qlimit = MACH_PORT_QLIMIT_MAX };
-  mach_port_set_attributes(task, reply, MACH_PORT_LIMITS_INFO, (mach_port_info_t)&limits, MACH_PORT_LIMITS_INFO_COUNT);
-  // the app's send right goes away without a result if it exits (or crashes) mid-script
-  mach_port_request_notification(task, reply, MACH_NOTIFY_NO_SENDERS, 1, reply, MACH_MSG_TYPE_MAKE_SEND_ONCE, &prev);
-  dispatch_queue_t q = dispatch_queue_create("dev.simrun.script-output", DISPATCH_QUEUE_SERIAL);
-  __block dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, reply, 0, q);
-  __block BOOL done = NO;
-  dispatch_source_set_event_handler(src, ^{
-    union {
-      mach_msg_header_t h;
-      sr_script_msg_t m;
-      char buf[sizeof(sr_script_msg_t) + MAX_TRAILER_SIZE];
-    } u;
-    while (!done && mach_msg(&u.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof u, reply, 0, 0) == KERN_SUCCESS) {
-      if (u.h.msgh_id == MACH_NOTIFY_NO_SENDERS) {
-        done = YES;
-        output(@"error", @"the app went away before the script finished");
-        break;
-      }
-      if (u.h.msgh_id != SR_MSG_SCRIPT_OUTPUT || !(u.h.msgh_bits & MACH_MSGH_BITS_COMPLEX) || u.h.msgh_size < sizeof u.m ||
-          u.m.b.msgh_descriptor_count != 1 || u.m.data.type != MACH_MSG_OOL_DESCRIPTOR) {
-        mach_msg_destroy(&u.h);
-        continue;
-      }
-      NSString *text = [[NSString alloc] initWithBytes:u.m.data.address length:u.m.data.size encoding:NSUTF8StringEncoding] ?: @"";
-      if (u.m.data.size) {
-        vm_deallocate(task, (vm_address_t)u.m.data.address, u.m.data.size);
-      }
-      uint32_t kind = u.m.kind;
-      if (kind == SR_SCRIPT_RESULT || kind == SR_SCRIPT_EXCEPTION) {
-        done = YES;
-      }
-      output(kind == SR_SCRIPT_LOG ? @"log" : kind == SR_SCRIPT_SNAPSHOT ? @"snapshot" : kind == SR_SCRIPT_RESULT ? @"result" : @"exception", text);
-    }
-    if (done) {
-      dispatch_source_cancel(src);
-    }
-  });
-  dispatch_source_set_cancel_handler(src, ^{
-    mach_port_mod_refs(task, reply, MACH_PORT_RIGHT_RECEIVE, -1);
-    src = nil;
-  });
-  dispatch_resume(src);
+// ---------------------------------------------------------------- scripts (scriptrun.h)
+- (SRScriptRun *)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *key, NSString *text))output {
+  return _exited || !_scriptPort ? nil : [[SRScriptRun alloc] initWithSource:source flags:flags scriptPort:_scriptPort output:output];
+}
 
-  NSData *d = [source dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
-  sr_script_msg_t m = {0};
-  m.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, MACH_MSG_TYPE_MAKE_SEND) | MACH_MSGH_BITS_COMPLEX;
-  m.h.msgh_size = sizeof m;
-  m.h.msgh_remote_port = _scriptPort;
-  m.h.msgh_local_port = reply;
-  m.h.msgh_id = SR_MSG_SCRIPT_EVAL;
-  m.b.msgh_descriptor_count = 1;
-  m.data.address = (void *)d.bytes;
-  m.data.size = (mach_msg_size_t)d.length;
-  m.data.deallocate = FALSE;
-  m.data.copy = MACH_MSG_VIRTUAL_COPY;
-  m.data.type = MACH_MSG_OOL_DESCRIPTOR;
-  m.kind = SR_SCRIPT_SOURCE;
-  m.flags = snapshot ? SR_SCRIPT_FLAG_SNAPSHOT : 0;
-  if (mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL) != KERN_SUCCESS) {
-    dispatch_sync(q, ^{
-      done = YES;
-    });
-    dispatch_source_cancel(src);
-    return NO;
+- (BOOL)isUsable {
+  return _sawFrame && !_exited && (_scriptPort || !_takesScripts);
+}
+- (void)whenUsable:(dispatch_block_t)block {
+  _whenUsable = _whenUsable ?: [NSMutableArray array];
+  [_whenUsable addObject:[block copy]];
+  [self noteUsable];
+}
+- (void)noteUsable {
+  if (!self.usable) {
+    return;
   }
-  return YES;
+  NSArray *blocks = _whenUsable;
+  _whenUsable = nil;
+  for (dispatch_block_t b in blocks) {
+    b();
+  }
 }
 
 // ---------------------------------------------------------------- the layer tree (protocol.h SR_MSG_INSPECT_*)
@@ -1077,6 +1030,7 @@ static NSString *SRPlainString(id s) {
           mach_port_deallocate(mach_task_self(), _scriptPort);
         }
         _scriptPort = m.p.port.name;
+        [self noteUsable];
         break;
       case SR_MSG_SURFACE: {
         // CA rotates between up to 3 framebuffers, so this arrives on most frames: cache surfaces by id.
@@ -1112,6 +1066,7 @@ static NSString *SRPlainString(id s) {
           // let CA commit this frame's contents before the window appears, so it never shows black
           dispatch_async(dispatch_get_main_queue(), ^{
             [self becomeReady];
+            [self noteUsable];
           });
           fprintf(stderr, "[simrund] %s (pid %d) first frame %.3f s after spawn (t=%.3f)\n", _title.UTF8String, _pid,
                   CFAbsoluteTimeGetCurrent() - _spawnTime, CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970);

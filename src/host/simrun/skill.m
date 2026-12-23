@@ -28,7 +28,15 @@ int Skill(NSArray<NSString *> *args) {
     Print([NSString stringWithFormat:@"\n(The files linked above are in %@.)", src]);
     return 0;
   }
+  if ([rest containsObject:@"--json"]) {
+    gJSON = YES;
+    [rest removeObject:@"--json"];
+  }
   if ([sub isEqualToString:@"path"] && !rest.count) {
+    if (gJSON) {
+      PrintJSON(@{ @"path": src });
+      return 0;
+    }
     Print(src);
     return 0;
   }
@@ -105,6 +113,10 @@ int Skill(NSArray<NSString *> *args) {
       return Fail(@"%@; cannot link %@ to it: %@", done, linkShown, e.localizedDescription);
     }
     done = [done stringByAppendingFormat:@", linked from %@ for Claude Code", linkShown];
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"path": dest, @"updated": @(attrs != nil) });
+    return 0;
   }
   Print([done stringByAppendingString:@". Run this again after updating SimRun to keep it in step."]);
   return 0;

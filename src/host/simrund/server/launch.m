@@ -29,7 +29,7 @@
   _idleTimer = nil;
   [_preparing addObject:r];
   [_launcher reloadState];
-  if (r.sock >= 0 && r.fd2 >= 0) {
+  if (r.clientRequest && r.fd2 >= 0) {
     dprintf(r.fd2, "simrun: %s is built for devices; converting a copy for the Simulator\n", r.deviceBuild.lastPathComponent.UTF8String);
   }
   NSString *app = r.deviceBuild;
@@ -165,7 +165,7 @@
   if (!min || [min compare:rt.version options:NSNumericSearch] != NSOrderedDescending) {
     return nil;
   }
-  NSString *how = r.sock >= 0
+  NSString *how = r.clientRequest
       ? @"Run it on a newer runtime with simrun run --runtime (simrun runtimes lists them)."
       : [platform isEqualToString:SRPlatformIOS]
       ? @"Choose a newer runtime for it in its Launch Options (in the launcher), or for SimRun in SimRun ▸ iOS Runtime."
@@ -241,11 +241,14 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
       close(r.captureFD);
       r.captureFD = -1;
     }
-    [self reply:r dict:@{ @"error": err ?: @"simns did not create a namespace" }];
+    BOOL client = r.sock >= 0;
+    [self reply:r dict:SRError(@"launch_failed", @"%@", err ?: @"simns did not create a namespace")];
     [s terminate];
     [_active removeObject:r];
     [self closeClient:r];
-    if (r.sock < 0) {
+    if (r.onLaunch) {
+      [self launched:r error:err ?: @"simns did not create a namespace"];
+    } else if (!client && !r.headless) {
       NSAlert *al = [NSAlert new];
       al.messageText = [NSString stringWithFormat:@"Couldn't launch %@", r.title];
       al.informativeText = err ?: @"The SimRun helper (simns) did not respond.";
@@ -262,7 +265,16 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   LOG(@"launched %@ pid %d%@%@", r.argv.firstObject.lastPathComponent, s.pid, r.profile ? [@" in profile " stringByAppendingString:r.profile] : @"",
       r.headless ? @", headless" : @"");
   [self reply:r dict:@{ @"pid": @(s.pid) }];
+  [self launched:r error:nil];
   [_launcher reloadState];
+}
+
+- (void)launched:(SRRequest *)r error:(NSString *)err {
+  void (^tell)(NSString *) = r.onLaunch;
+  r.onLaunch = nil;
+  if (tell) {
+    tell(err);
+  }
 }
 
 // An iPhone app's Watch apps (its Watch/ folder, as Xcode embeds them), run on the paired Apple Watch as installing the
@@ -315,6 +327,11 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   [self reply:r dict:@{ @"exit": @(status) }];
   [self closeClient:r];
   [_active removeObject:r];
+  [_ended addObject:r];
+  if (_ended.count > 20) {
+    [_ended removeObjectAtIndex:0];
+  }
+  [r didExit:status];
   [_launcher reloadState];
   [self scheduleIdleCheck];
 }

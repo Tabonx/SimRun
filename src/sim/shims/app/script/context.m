@@ -2,7 +2,7 @@
 //
 // The JS modules (js/*.js, embedded by the Makefile as script_js.h) are loaded in order, each as the body of
 // `function (native, internal)`: `native` has the native functions (ui.m, ax.m, objcbridge.m), `internal` is what the
-// modules share with each other and with this file (formatValue, formatError, afterScript). Neither is a global:
+// modules share with each other and with this file (formatValue, formatError, afterScript, run). Neither is a global:
 // scripts see only what js/app.js installs (app, expect, objc) and the timers and console set up here.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
@@ -20,12 +20,48 @@ static const struct {
   { "snapshot.js", snapshot_js, &snapshot_js_len },
   { "locator.js", locator_js, &locator_js_len },
   { "expect.js", expect_js, &expect_js_len },
+  { "run.js", run_js, &run_js_len },
   { "app.js", app_js, &app_js_len },
 };
 
 static JSContext *gContext;
 static JSValue *gInternal;
 static JSValue *gLastException;   // set by the context's exception handler; checked right after each call into JS
+static SRScript *gScript;         // the script whose code is running now
+
+// How much CPU time a script may take between two awaits, while the app stands still.
+static const double kMaxSliceMS = 10000;
+
+@interface SRScript ()
+// Runs `body`, a call into JS on behalf of this script. JSC drains the promises before the call returns, so what
+// awaits what `body` settles runs in here too. Nothing happens once the script has been cancelled.
+- (void)perform:(void (^)(void))body;
+- (BOOL)shouldStop;
+@end
+
+dispatch_block_t SRInScript(dispatch_block_t body) {
+  SRScript *script = gScript;
+  return ^{
+    [script perform:body];
+  };
+}
+
+static double SRThreadCPUMS(void) {
+  return (double)clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e6;
+}
+
+// JSC asks after this much CPU time in JS (JSContextRefPrivate.h): true ends it with an exception JS can't catch. It asks
+// only once unless the limit is set again.
+typedef bool (*SRShouldTerminate)(JSContextRef ctx, void *info);
+static void (*gSetTimeLimit)(JSContextGroupRef group, double seconds, SRShouldTerminate ask, void *info);
+static JSContextGroupRef gGroup;
+static bool SRScriptShouldStop(JSContextRef ctx, void *info) {
+  if ([gScript shouldStop]) {
+    return true;
+  }
+  gSetTimeLimit(gGroup, 0.1, SRScriptShouldStop, NULL);
+  return false;
+}
 
 static void SRInstallTimers(JSContext *ctx) {
   static NSMutableSet<NSNumber *> *pending;
@@ -34,17 +70,18 @@ static void SRInstallTimers(JSContext *ctx) {
   ctx[@"setTimeout"] = ^double(JSValue *fn, double ms) {
     NSNumber *ident = @(++lastID);
     [pending addObject:ident];
+    dispatch_block_t call = SRInScript(^{
+      [fn callWithArguments:@[]];
+      if (gLastException) {
+        LOG("uncaught in a setTimeout callback: %s", [gLastException toString].UTF8String);
+      }
+    });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(ms, 0) * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
       if (![pending containsObject:ident]) {
         return;   // cleared
       }
       [pending removeObject:ident];
-      gLastException = nil;
-      [fn callWithArguments:@[]];
-      if (gLastException) {
-        LOG("uncaught in a setTimeout callback: %s", [gLastException toString].UTF8String);
-        gLastException = nil;
-      }
+      call();
     });
     return ident.doubleValue;
   };
@@ -72,6 +109,13 @@ static JSContext *SRContext(void) {
     gLastException = e;
   };
   SRInstallTimers(ctx);
+  gSetTimeLimit = dlsym(RTLD_DEFAULT, "JSContextGroupSetExecutionTimeLimit");
+  JSContextGroupRef (*group)(JSContextRef) = dlsym(RTLD_DEFAULT, "JSContextGetGroup");
+  if (gSetTimeLimit && group) {
+    gGroup = group(ctx.JSGlobalContextRef);
+  } else {
+    LOG("no JSContextGroupSetExecutionTimeLimit: a script that never awaits can't be stopped");
+  }
   JSValue *native = [V valueWithNewObjectInContext:ctx], *internal = [V valueWithNewObjectInContext:ctx];
   SRInstallUIBindings(native);
   SRInstallAXBindings(native);
@@ -95,14 +139,96 @@ static JSContext *SRContext(void) {
   return gContext = ctx;
 }
 
-void SRRunScript(NSString *src, uint32_t flags, void (^emit)(uint32_t kind, NSString *text)) {
-  JSContext *ctx = SRContext();
-  if (!ctx) {
-    emit(SR_SCRIPT_EXCEPTION, @"Scripts can't run in this app: JavaScriptCore or SimRun's script library didn't load (see the app's stderr)");
+@implementation SRScript {
+  NSString *_source;
+  uint32_t _flags;
+  void (^_emit)(uint32_t, NSString *);
+  JSValue *_state;             // internal.run while this script's code runs (js/run.js)
+  double _sliceStart;
+  BOOL _ended;                 // its outcome is known: what it still prints goes to the app's stderr
+  BOOL _cancelled;             // nothing of it runs any more
+  NSString *_cancelReason;     // under @synchronized
+  BOOL _cancelRequested;
+}
+
+- (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags emit:(void (^)(uint32_t kind, NSString *text))emit {
+  if ((self = [super init])) {
+    _source = [source copy];
+    _flags = flags;
+    _emit = [emit copy];
+  }
+  return self;
+}
+
+- (void)cancel:(NSString *)reason {
+  @synchronized (self) {
+    if (_cancelRequested) {
+      return;
+    }
+    _cancelRequested = YES;
+    _cancelReason = [reason copy];
+  }
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self endCancelled];
+  });
+}
+- (BOOL)cancelRequested {
+  @synchronized (self) {
+    return _cancelRequested;
+  }
+}
+- (BOOL)shouldStop {
+  if (SRThreadCPUMS() - _sliceStart > kMaxSliceMS) {
+    [self cancel:[NSString stringWithFormat:@"The script ran for %.0f s without an await, and the app stands still meanwhile. "
+                                             "Is there a loop with no await in it?", kMaxSliceMS / 1000]];
+  }
+  return self.cancelRequested;
+}
+
+- (void)perform:(void (^)(void))body {
+  if (_cancelled) {
     return;
   }
+  SRScript *outer = gScript;
+  gScript = self;
+  gInternal[@"run"] = _state;
+  gLastException = nil;
+  _sliceStart = SRThreadCPUMS();
+  if (gGroup) {
+    gSetTimeLimit(gGroup, 0.1, SRScriptShouldStop, NULL);
+  }
+  body();
+  gLastException = nil;
+  gScript = outer;
+  gInternal[@"run"] = outer ? outer->_state : nil;
+}
+
+// A promise's outcome, on behalf of this script.
+- (void)when:(JSValue *)promise then:(void (^)(JSValue *value))ok else:(void (^)(JSValue *error))failed {
+  [promise invokeMethod:@"then" withArguments:@[ ok, failed ]];
+}
+
+- (NSString *)describeError:(JSValue *)e {
+  return [[gInternal invokeMethod:@"formatError" withArguments:@[ e ]] toString];
+}
+
+- (void)start {
+  JSContext *ctx = SRContext();
+  if (!ctx) {
+    _emit(SR_SCRIPT_EXCEPTION, @"Scripts can't run in this app: JavaScriptCore or SimRun's script library didn't load (see the app's stderr)");
+    return;
+  }
+  _state = [gInternal invokeMethod:@"newRun" withArguments:@[]];
+  if (self.cancelRequested) {
+    return;   // endCancelled is on its way
+  }
+  [self perform:^{
+    [self runIn:ctx];
+  }];
+}
+
+- (void)runIn:(JSContext *)ctx {
   JSValue *internal = gInternal;
-  __block BOOL settled = NO;
   JSValue *console = [SRJSValueClass() valueWithNewObjectInContext:ctx];
   void (^log)(void) = ^{
     NSMutableArray *parts = [NSMutableArray array];
@@ -110,10 +236,10 @@ void SRRunScript(NSString *src, uint32_t flags, void (^emit)(uint32_t kind, NSSt
       [parts addObject:[[internal invokeMethod:@"formatValue" withArguments:@[ v ]] toString]];
     }
     NSString *line = [parts componentsJoinedByString:@" "];
-    if (settled) {
+    if (self->_ended) {
       LOG("console (after its script finished): %s", line.UTF8String);
     } else {
-      emit(SR_SCRIPT_LOG, line);
+      self->_emit(SR_SCRIPT_LOG, line);
     }
   };
   console[@"log"] = log;
@@ -127,51 +253,89 @@ void SRRunScript(NSString *src, uint32_t flags, void (^emit)(uint32_t kind, NSSt
   // corrected by the wrapper's length.
   NSURL *url = [NSURL URLWithString:@"script.js"];
   NSString *head = @"(async function (console) { return (";
-  gLastException = nil;
-  JSValue *fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n) })", head, src] withSourceURL:url];
+  JSValue *fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n) })", head, _source] withSourceURL:url];
   if (gLastException) {
     gLastException = nil;
     head = @"(async function (console) { ";
-    fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n})", head, src] withSourceURL:url];
+    fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n})", head, _source] withSourceURL:url];
   }
-  NSNumber *prefix = @(head.length);
-  double t0 = SRNowMS();
-  void (^finish)(uint32_t, NSString *) = ^(uint32_t kind, NSString *text) {
-    if (settled) {
-      return;
-    }
-    settled = YES;
-    VLOG("script took %.1f ms", SRNowMS() - t0);
-    if (!(flags & SR_SCRIPT_FLAG_SNAPSHOT)) {
-      emit(kind, text);
-      return;
-    }
-    // what the screen looks like once the UI has settled after the script, before its outcome
-    JSValue *p = [internal invokeMethod:@"afterScript" withArguments:@[]];
-    [p invokeMethod:@"then" withArguments:@[
-      ^(JSValue *snapshot) {
-        emit(SR_SCRIPT_SNAPSHOT, [snapshot toString]);
-        emit(kind, text);
-      },
-      ^(JSValue *e) {
-        emit(SR_SCRIPT_SNAPSHOT, [@"(no snapshot: " stringByAppendingFormat:@"%@)", [e toString]]);
-        emit(kind, text);
-      },
-    ]];
-  };
-  JSValue *p = gLastException ? nil : [fn callWithArguments:@[ console ]];
+  _state[@"prefix"] = @(head.length);
   if (gLastException) {   // a syntax error (an async function never throws when called)
-    JSValue *e = gLastException;
-    gLastException = nil;
-    finish(SR_SCRIPT_EXCEPTION, [[internal invokeMethod:@"formatError" withArguments:@[ e, prefix ]] toString]);
+    [self end:SR_SCRIPT_EXCEPTION text:[self describeError:gLastException]];
     return;
   }
-  [p invokeMethod:@"then" withArguments:@[
-    ^(JSValue *v) {
-      finish(SR_SCRIPT_RESULT, [[internal invokeMethod:@"formatValue" withArguments:@[ v ]] toString]);
-    },
-    ^(JSValue *e) {
-      finish(SR_SCRIPT_EXCEPTION, [[internal invokeMethod:@"formatError" withArguments:@[ e, prefix ]] toString]);
-    },
-  ]];
+  JSValue *p = [fn callWithArguments:@[ console ]];
+  if (self.cancelRequested) {
+    return;
+  }
+  [self when:p then:^(JSValue *v) {
+    NSString *format = self->_flags & SR_SCRIPT_FLAG_JSON ? @"formatJSON" : @"formatValue";
+    [self settleCallsThen:SR_SCRIPT_RESULT text:[[internal invokeMethod:format withArguments:@[ v ]] toString]];
+  } else:^(JSValue *e) {
+    [self settleCallsThen:SR_SCRIPT_EXCEPTION text:[self describeError:e]];
+  }];
 }
+
+// The script has ended; the calls it didn't await may not have.
+- (void)settleCallsThen:(uint32_t)kind text:(NSString *)text {
+  JSValue *p = [gInternal invokeMethod:@"looseCalls" withArguments:@[ @(kind == SR_SCRIPT_RESULT) ]];
+  [self when:p then:^(JSValue *loose) {
+    for (NSString *warning in [loose[@"warnings"] toArray]) {
+      self->_emit(SR_SCRIPT_WARNING, warning);
+    }
+    if ([loose[@"error"] isUndefined]) {
+      [self end:kind text:text];
+    } else {
+      [self end:SR_SCRIPT_EXCEPTION text:[self describeError:loose[@"error"]]];
+    }
+  } else:^(JSValue *e) {
+    [self end:kind text:text];
+  }];
+}
+
+// Main thread, outside JS: drops what the script still waits for, so none of it runs again.
+- (void)endCancelled {
+  if (_cancelled) {
+    return;
+  }
+  NSString *text = _cancelReason;
+  if (_state && text) {
+    gInternal[@"run"] = _state;
+    NSString *doing = [[gInternal invokeMethod:@"pendingCall" withArguments:@[]] toString];
+    gInternal[@"run"] = nil;
+    if (doing.length) {
+      text = [text stringByAppendingFormat:@"\n    waiting for %@", doing];
+    }
+  }
+  _cancelled = YES;
+  SRCancelTouches();
+  if (!_ended) {
+    [self end:SR_SCRIPT_EXCEPTION text:text ?: @"cancelled"];
+  }
+}
+
+// The script's outcome, after what the screen looks like once the UI has settled if that was asked for. The snapshot is
+// a script of its own: this one may have been cancelled.
+- (void)end:(uint32_t)kind text:(NSString *)text {
+  _ended = YES;
+  void (^emit)(uint32_t, NSString *) = _emit;
+  if (!(_flags & SR_SCRIPT_FLAG_SNAPSHOT) || (_cancelled && !_cancelReason)) {
+    emit(kind, text);
+    return;
+  }
+  SRScript *look = [[SRScript alloc] initWithSource:@"" flags:0 emit:^(uint32_t k, NSString *t) {}];
+  look->_state = [gInternal invokeMethod:@"newRun" withArguments:@[]];
+  look->_ended = YES;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [look perform:^{
+      [look when:[gInternal invokeMethod:@"afterScript" withArguments:@[]] then:^(JSValue *snapshot) {
+        emit(SR_SCRIPT_SNAPSHOT, [snapshot toString]);
+        emit(kind, text);
+      } else:^(JSValue *e) {
+        emit(SR_SCRIPT_SNAPSHOT, [NSString stringWithFormat:@"(no snapshot: %@)", [e toString]]);
+        emit(kind, text);
+      }];
+    }];
+  });
+}
+@end

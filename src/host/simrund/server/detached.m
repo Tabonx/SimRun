@@ -1,0 +1,374 @@
+// detached.m — the requests that take a while, and whose client may give up or go away meanwhile: `run --detach`,
+// `relaunch` and `eval`; and what is left of an app once it has exited: its log, and why (server.h, simrund_proto.h).
+#import "server.h"
+#import "session/scriptrun.h"
+#include "protocol.h"
+
+NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  NSString *s = [[NSString alloc] initWithFormat:fmt arguments:ap];
+  va_end(ap);
+  return @{ @"error": s, @"code": code };
+}
+
+@implementation SRClient {
+  int _sock;
+  dispatch_queue_t _queue;      // writes, off the main thread: the client may read slowly
+  dispatch_source_t _hangup;
+  BOOL _finished;               // on _queue
+}
+- (instancetype)initWithSocket:(int)sock {
+  if ((self = [super init])) {
+    _sock = sock;
+    _queue = dispatch_queue_create("dev.simrun.client", DISPATCH_QUEUE_SERIAL);
+    _hangup = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, sock, 0, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(_hangup, ^{   // keeps us until the answer has been sent
+      char b;
+      if (recv(sock, &b, 1, MSG_PEEK | MSG_DONTWAIT) != 0) {
+        return;
+      }
+      dispatch_block_t gone = self.onGone;
+      [self finish:nil];
+      if (gone) {
+        gone();
+      }
+    });
+    dispatch_source_set_cancel_handler(_hangup, ^{
+      close(sock);
+    });
+    dispatch_resume(_hangup);
+  }
+  return self;
+}
+- (void)send:(NSDictionary *)message {
+  dispatch_async(_queue, ^{
+    if (!self->_finished) {
+      simrund_send(self->_sock, (__bridge CFDictionaryRef)message, NULL, 0);
+    }
+  });
+}
+- (void)finish:(NSDictionary *)message {
+  dispatch_async(_queue, ^{
+    if (self->_finished) {
+      return;
+    }
+    if (message) {
+      simrund_send(self->_sock, (__bridge CFDictionaryRef)message, NULL, 0);
+    }
+    self->_finished = YES;
+    dispatch_source_cancel(self->_hangup);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      self.onGone = nil;
+    });
+  });
+}
+@end
+
+static void After(NSTimeInterval seconds, dispatch_block_t block) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(seconds, 0) * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
+}
+
+// Where an app's output goes: next to SimRun's own log, by the app's name and profile, in a file no running app has.
+static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
+  char own[1024];
+  simrund_log_path(own, sizeof own);
+  NSString *name = r.profile ? [NSString stringWithFormat:@"%@-%@", r.title, r.profile] : r.title;
+  NSMutableCharacterSet *plain = [NSCharacterSet.alphanumericCharacterSet mutableCopy];
+  [plain addCharactersInString:@"._-"];
+  name = [[name componentsSeparatedByCharactersInSet:plain.invertedSet] componentsJoinedByString:@"-"];
+  NSString *dir = [@(own).stringByDeletingLastPathComponent stringByAppendingPathComponent:@"apps"];
+  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  NSSet *taken = [NSSet setWithArray:[running valueForKey:@"logPath"]];
+  for (int i = 1;; i++) {
+    NSString *path = [dir stringByAppendingPathComponent:i == 1 ? [name stringByAppendingString:@".log"] : [NSString stringWithFormat:@"%@-%d.log", name, i]];
+    if (![taken containsObject:path]) {
+      return path;
+    }
+  }
+}
+
+@implementation SRServer (Detached)
+
+// What is known of an app that has exited: { exit: { reason, status | signal }, log? }.
+- (NSDictionary *)describeExit:(SRRequest *)r {
+  NSMutableDictionary *exit = [NSMutableDictionary dictionary];
+  int st = r.exitStatus.intValue;
+  if (WIFEXITED(st)) {
+    exit[@"status"] = @(WEXITSTATUS(st));
+    exit[@"reason"] = [NSString stringWithFormat:@"exited with status %d", WEXITSTATUS(st)];
+  } else {
+    int sig = WTERMSIG(st);
+    NSString *name = sig < NSIG ? [@"SIG" stringByAppendingString:@(sys_signame[sig]).uppercaseString] : @(sig).stringValue;
+    exit[@"signal"] = name;
+    exit[@"reason"] = sig == SIGKILL || sig == SIGTERM ? [NSString stringWithFormat:@"was quit (%@)", name] : [NSString stringWithFormat:@"crashed (%@)", name];
+  }
+  NSMutableDictionary *d = [@{ @"exit": exit } mutableCopy];
+  d[@"log"] = r.logPath ?: r.session.logPath;
+  return d;
+}
+
+// Answers that `r`'s app has gone, once it is known why.
+- (void)tell:(SRClient *)client goneApp:(SRRequest *)r when:(NSString *)when {
+  __block BOOL told = NO;
+  void (^tell)(void) = ^{
+    if (told) {
+      return;
+    }
+    told = YES;
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    if (r.exitStatus) {
+      [d addEntriesFromDictionary:[self describeExit:r]];
+    }
+    [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ %@ %@", r.title, d[@"exit"][@"reason"] ?: @"went away", when)];
+    [client finish:d];
+  };
+  [r afterExit:tell];
+  After(3, tell);
+}
+
+// ---------------------------------------------------------------- run --detach, relaunch
+- (void)runDetached:(NSDictionary *)d client:(SRClient *)client {
+  CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+  double timeout = SRSeconds(d, @"timeout", 60);
+  NSString *waitFor = SRString(d, @"waitFor");
+  SRRequest *r = [SRRequest new];
+  NSString *err = [self prepareClientRun:r request:d];
+  if (err) {
+    LOG(@"launch failed: %@", err);
+    [client finish:SRError(@"launch_failed", @"%@", err)];
+    return;
+  }
+  NSArray<SRRequest *> *running = [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing];
+  for (SRRequest *other in running) {
+    if (r.appPath && [other.appPath isEqualToString:r.appPath] && SameProfile(other.profile, r.profile)) {
+      NSString *who = other.session.pid > 0 ? [NSString stringWithFormat:@"%d", other.session.pid] : other.title;
+      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %@). `simrun relaunch %@` starts it again; "
+                                                  "another profile (-p) runs a second copy", r.title, r.profile ?: @"default", who, who)];
+      return;
+    }
+  }
+  r.logPath = NewLogPath(r, running);
+  int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
+  if (log < 0) {
+    [client finish:SRError(@"launch_failed", @"Can't write %@: %s", r.logPath, strerror(errno))];
+    return;
+  }
+  r.fd0 = open("/dev/null", O_RDONLY | O_CLOEXEC);
+  r.fd1 = log;
+  r.fd2 = fcntl(log, F_DUPFD_CLOEXEC, 0);
+
+  __block BOOL answered = NO;
+  __weak SRServer *weakSelf = self;
+  void (^giveUp)(NSString *) = ^(NSString *why) {
+    if (r.session) {
+      [r.session terminate];
+    } else {
+      r.problem = why;   // still being converted, or waiting for its simns
+    }
+  };
+  client.onGone = ^{
+    answered = YES;
+    giveUp(@"Its simrun went away");
+  };
+  void (^onLaunch)(NSString *) = ^(NSString *error) {
+    if (answered) {
+      return;
+    }
+    if (error) {
+      answered = YES;
+      [client finish:SRError(@"launch_failed", @"%@", error)];
+      return;
+    }
+    [r afterExit:^{
+      if (!answered) {
+        answered = YES;
+        [weakSelf tell:client goneApp:r when:@"before it was usable"];
+      }
+    }];
+    [r.session whenUsable:^{
+      if (answered) {
+        return;
+      }
+      NSMutableDictionary *app = [[weakSelf describeInstance:r] mutableCopy];
+      void (^succeed)(void) = ^{
+        app[@"seconds"] = @(round((CFAbsoluteTimeGetCurrent() - start) * 1000) / 1000);
+        [client finish:app];
+      };
+      if (!waitFor) {
+        answered = YES;
+        succeed();
+        return;
+      }
+      // from here on the app is there to look at, whatever becomes of the wait
+      answered = YES;
+      __block SRScriptRun *run = nil;
+      double left = MAX(timeout - (CFAbsoluteTimeGetCurrent() - start), 1);
+      NSString *script = [NSString stringWithFormat:@"await (%@).first().waitFor({ timeout: %.0f })", waitFor, left * 1000];
+      run = [r.session runScript:script flags:0 output:^(NSString *key, NSString *text) {
+        if ([key isEqual:@"log"] || [key isEqual:@"warning"]) {
+          return;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+          run = nil;
+          if ([key isEqual:@"result"]) {
+            succeed();
+          } else if ([key isEqual:@"gone"]) {
+            [weakSelf tell:client goneApp:r when:@"while waiting for its UI"];
+          } else {
+            NSString *first = [text componentsSeparatedByString:@"\n"].firstObject;
+            [app addEntriesFromDictionary:SRError([text containsString:@"timed out"] ? @"timeout" : @"script_failed",
+                                                  @"%@ is running (pid %d), but %@", r.title, r.session.pid, first)];
+            [client finish:app];
+          }
+        });
+      }];
+      if (!run) {
+        [app addEntriesFromDictionary:SRError(@"script_failed", @"%@ is running (pid %d), but can't take scripts to wait for its UI", r.title, r.session.pid)];
+        [client finish:app];
+        return;
+      }
+      client.onGone = ^{
+        [run cancel:nil];
+        [r.session terminate];
+      };
+      After(left + 15, ^{   // the wait's own clock starts once the accessibility support has loaded
+        [run cancel:[NSString stringWithFormat:@"timed out after %g s", timeout]];
+      });
+    }];
+  };
+  r.onLaunch = onLaunch;
+  After(timeout, ^{
+    if (answered) {
+      return;
+    }
+    answered = YES;
+    giveUp(@"It took too long to start");
+    NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't drawn anything within %g s, so it was quit", r.title, timeout) mutableCopy];
+    reply[@"log"] = r.logPath;
+    [client finish:reply];
+  });
+  [self prepare:r];
+}
+
+- (void)relaunch:(NSDictionary *)d client:(SRClient *)client {
+  NSDictionary *err = nil;
+  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err]
+      ?: [self endedInstanceMatching:d];
+  if (!r) {
+    [client finish:err];
+    return;
+  }
+  if (!r.clientRequest) {
+    [client finish:SRError(@"launch_failed", @"%@ was started from SimRun's launcher: relaunch it there (⌘R in its window)", r.title)];
+    return;
+  }
+  NSMutableDictionary *again = [r.clientRequest mutableCopy];
+  again[@"waitFor"] = d[@"waitFor"];
+  again[@"timeout"] = d[@"timeout"];
+  [r afterExit:^{
+    [self runDetached:again client:client];
+  }];
+  [r.session terminate];
+}
+
+// ---------------------------------------------------------------- logs
+// The app that exited last among those `d` names, unless one is running.
+- (SRRequest *)endedInstanceMatching:(NSDictionary *)d {
+  for (SRRequest *r in _ended.reverseObjectEnumerator) {
+    if ([self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") among:@[ r ] error:nil]) {
+      return r;
+    }
+  }
+  return nil;
+}
+
+- (NSDictionary *)logsRequest:(NSDictionary *)d {
+  NSDictionary *err = nil;
+  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
+  NSMutableDictionary *reply = [NSMutableDictionary dictionary];
+  if (!r) {
+    r = [self endedInstanceMatching:d];
+    if (!r) {
+      return err;
+    }
+    [reply addEntriesFromDictionary:[self describeExit:r]];
+  }
+  [reply addEntriesFromDictionary:[self describeInstance:r]];
+  if (!reply[@"log"]) {
+    return SRError(@"no_log", @"%@'s output goes to the terminal that ran it; `simrun run --detach` keeps it in a log", r.title);
+  }
+  return reply;
+}
+
+// ---------------------------------------------------------------- eval
+- (void)evalRequest:(NSDictionary *)d client:(SRClient *)client {
+  NSDictionary *err = nil;
+  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
+  NSString *source = [d[@"source"] isKindOfClass:NSString.class] ? d[@"source"] : nil;
+  if (!r || !source) {
+    [client finish:r ? SRError(@"usage", @"No script") : err];
+    return;
+  }
+  double timeout = SRSeconds(d, @"timeout", 60);
+  uint32_t flags = ([d[@"snapshot"] isEqual:@YES] ? SR_SCRIPT_FLAG_SNAPSHOT : 0) | ([d[@"json"] isEqual:@YES] ? SR_SCRIPT_FLAG_JSON : 0);
+  __block SRScriptRun *run = nil;
+  __block BOOL over = NO, timedOut = NO;
+  __weak SRServer *weakSelf = self;
+  client.onGone = ^{
+    over = YES;
+    [run cancel:nil];
+  };
+  if (timeout > 0) {
+    After(timeout, ^{
+      if (over) {
+        return;
+      }
+      timedOut = YES;
+      if (run) {
+        [run cancel:[NSString stringWithFormat:@"The script timed out after %g s", timeout]];
+        return;
+      }
+      over = YES;
+      [client finish:SRError(@"timeout", @"%@ is still launching after %g s (it hasn't drawn anything yet)", r.title, timeout)];
+    });
+  }
+  if (!r.session.usable) {
+    [r afterExit:^{   // while the script waits for it to launch; a running script says so itself
+      if (!over && !run) {
+        over = YES;
+        [weakSelf tell:client goneApp:r when:@"before it was usable"];
+      }
+    }];
+  }
+  [r.session whenUsable:^{
+    if (over) {
+      return;
+    }
+    run = [r.session runScript:source flags:flags output:^(NSString *key, NSString *text) {
+      if ([@[ @"log", @"warning", @"snapshot" ] containsObject:key]) {
+        [client send:@{ key: text }];
+        return;
+      }
+      dispatch_async(dispatch_get_main_queue(), ^{
+        over = YES;
+        run = nil;
+        if ([key isEqual:@"gone"]) {
+          [weakSelf tell:client goneApp:r when:@"before the script finished"];
+        } else if ([key isEqual:@"stuck"]) {
+          [client finish:SRError(@"timeout", @"%@, and can't be stopped: %@'s main thread is busy with something else. If it stays so, "
+                                              "quit the app", text, r.title)];
+        } else if (timedOut && [key isEqual:@"exception"]) {
+          [client finish:@{ key: text, @"code": @"timeout" }];
+        } else {
+          [client finish:[key isEqual:@"exception"] ? @{ key: text, @"code": @"script_failed" } : @{ key: text }];
+        }
+      });
+    }];
+    if (!run) {
+      over = YES;
+      [client finish:SRError(@"script_failed", @"%@ can't run scripts (launched with SCRIPT_DISABLE)", r.title)];
+    }
+  }];
+}
+@end

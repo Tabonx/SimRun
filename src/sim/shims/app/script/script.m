@@ -76,6 +76,10 @@ static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
 }
 
 static void SRReceive(void) {
+  static NSMutableDictionary<NSNumber *, SRScript *> *scripts;   // the running ones, by the port their output goes to
+  if (!scripts) {
+    scripts = [NSMutableDictionary dictionary];
+  }
   union {
     sr_script_msg_t m;
     mach_dead_name_notification_t dead;
@@ -111,7 +115,7 @@ static void SRReceive(void) {
       });
       continue;
     }
-    if (h->msgh_id != SR_MSG_SCRIPT_EVAL || !(h->msgh_bits & MACH_MSGH_BITS_COMPLEX) || h->msgh_size < sizeof u.m ||
+    if ((h->msgh_id != SR_MSG_SCRIPT_EVAL && h->msgh_id != SR_MSG_SCRIPT_CANCEL) || !(h->msgh_bits & MACH_MSGH_BITS_COMPLEX) || h->msgh_size < sizeof u.m ||
         u.m.b.msgh_descriptor_count != 1 || u.m.data.type != MACH_MSG_OOL_DESCRIPTOR || !MACH_PORT_VALID(h->msgh_remote_port)) {
       mach_msg_destroy(h);
       continue;
@@ -120,16 +124,27 @@ static void SRReceive(void) {
     if (u.m.data.size) {
       vm_deallocate(mach_task_self(), (vm_address_t)u.m.data.address, u.m.data.size);
     }
-    mach_port_t reply = h->msgh_remote_port;   // our send right for this script's output
-    uint32_t flags = u.m.flags;
-    dispatch_async(dispatch_get_main_queue(), ^{
-      SRRunScript(src, flags, ^(uint32_t kind, NSString *text) {
+    mach_port_t reply = h->msgh_remote_port;   // our send right for this script's output; its name says which script
+    @synchronized (scripts) {
+      if (h->msgh_id == SR_MSG_SCRIPT_CANCEL) {
+        [scripts[@(reply)] cancel:src.length ? src : nil];
+        mach_port_deallocate(mach_task_self(), reply);
+        continue;
+      }
+      SRScript *script = [[SRScript alloc] initWithSource:src flags:u.m.flags emit:^(uint32_t kind, NSString *text) {
         SRSendOutput(reply, kind, text);
         if (kind == SR_SCRIPT_RESULT || kind == SR_SCRIPT_EXCEPTION) {
-          mach_port_deallocate(mach_task_self(), reply);
+          @synchronized (scripts) {
+            [scripts removeObjectForKey:@(reply)];
+            mach_port_deallocate(mach_task_self(), reply);
+          }
         }
+      }];
+      scripts[@(reply)] = script;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [script start];
       });
-    });
+    }
   }
 }
 

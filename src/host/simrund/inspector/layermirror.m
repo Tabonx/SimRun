@@ -767,6 +767,43 @@ static NSString *Hex(id v) {
   [self describe:@1 depth:0 prefix:@"" into:out];
   return out;
 }
+static BOOL IsPlain(id v) {   // what JSON can hold too
+  if ([v isKindOfClass:NSArray.class]) {
+    for (id x in v) {
+      if (!IsPlain(x)) {
+        return NO;
+      }
+    }
+    return YES;
+  }
+  return [v isKindOfClass:NSString.class] || ([v isKindOfClass:NSNumber.class] && isfinite([v doubleValue]));
+}
+- (void)list:(NSNumber *)nid parent:(NSNumber *)parent into:(NSMutableArray *)out {
+  SRMirrorNode *n = _nodes[nid];
+  if (!n) {
+    return;
+  }
+  NSMutableDictionary *layer = [NSMutableDictionary dictionary];
+  [n.props enumerateKeysAndObjectsUsingBlock:^(NSString *key, id v, BOOL *stop) {
+    if (IsPlain(v)) {
+      layer[key] = v;
+    }
+  }];
+  layer[@"id"] = nid;
+  layer[@"parent"] = parent;
+  for (NSString *key in @[ @"class", @"view", @"viewController" ]) {
+    layer[key] = layer[key] ? SRReadableClassName(layer[key]) : nil;
+  }
+  [out addObject:layer];
+  for (NSNumber *c in n.props[@"sublayers"]) {
+    [self list:c parent:nid into:out];
+  }
+}
+- (NSArray<NSDictionary *> *)layerList {
+  NSMutableArray *out = [NSMutableArray array];
+  [self list:@1 parent:nil into:out];
+  return out;
+}
 - (NSString *)describeChanges:(NSDictionary *)c {
   if ([c[@"full"] isEqual:@YES]) {
     return [NSString stringWithFormat:@"whole tree: %lu layers", (unsigned long)_nodes.count];

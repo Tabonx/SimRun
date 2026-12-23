@@ -17,16 +17,28 @@
 //               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status); or
 //               { error: string } launch failed. Closing the connection before { exit } terminates the app (this is how
 //               Ctrl-C on the client propagates).
-//   list        -> { instances: [ { pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless? } ] }
+//               With detach: true and no descriptors, the app outlives the connection and its output goes to a log file.
+//               One reply: the app as `list` describes it, plus seconds, once it is usable (it has drawn its first
+//               frame and takes scripts) and, with waitFor (a locator, as JavaScript), once that is visible; or an
+//               error after which no app is left running, unless the reply has its pid. timeout: seconds (default 60).
+//               Closing the connection before the reply quits the app.
+//   relaunch    { instance: string, profile?, waitFor?, timeout? } -> as run with detach. Quits the app if it is still
+//               running, then repeats the request it came from.
+//   logs        { instance: string, profile? } -> the app as `list` describes it; exit as in an error reply if it isn't
+//               running any more (SimRun remembers the last 20)
+//   list        -> { instances: [ { pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log? } ] }
+//               log: the file the app's output goes to, unless that is a client's terminal
 //   quit        { instance: string, profile? } -> { ok: true }
 //   screenshot  { instance: string, profile? } -> { png: data } (the app's screen, at its pixel size)
 //               instance: a pid, or an app (name, bundle ID or executable name), among the instances in `profile`
 //               when given; an app running in several profiles needs one.
-//   eval        { instance: string, profile?, source: string, snapshot?: bool }   run JavaScript in the app (the script module,
-//               scripting.md). replies: { log: string } for each console line; with snapshot, { snapshot: string } (the
-//               screen as text once the script has ended and the UI has settled); then { result: string } (the
-//               script's value, "" if none) or { exception: string } (it threw: message and where); { error: string }
-//               if it can't run. instance and profile as for screenshot.
+//   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number }
+//               run JavaScript in the app (the script module, scripting.md), waiting for the app first if it is still
+//               launching. replies: { log: string } for each console line, { warning: string } for a probable mistake in
+//               the script; with snapshot, { snapshot: string } (the screen as text once the script has ended and the
+//               UI has settled); then { result: string } (the script's value, "" if none; with json, as JSON),
+//               { exception: string, code } (it threw, or ran out of time: message and where) or an error. timeout:
+//               seconds for all of it (default 60, 0: none). Closing the connection ends the script.
 //   pick        { instance: string, profile?, paths?: [string], cancel?: bool, timeout?: number }   answer the app's
 //               document picker as if `paths` (absolute) were chosen, or cancel it: the one open now, else the next
 //               one within timeout s (default 10). -> { chosen: [string] } what the app got. Neither paths nor cancel:
@@ -42,7 +54,9 @@
 //               key changes, so links given out before stop working)
 //   stop        -> { ok: true }, then SimRun quits (ending every app)
 //   show        { open: [string] } (no reply) a second SimRun instance handing over: show the launcher, open these apps
-// Any request can be answered with { error: string } instead.
+// Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
+// timeout, app_exited, launch_failed, already_running, script_failed, no_log or failed. An app that is gone also has log
+// and exit: { reason: string, status: int | signal: string }.
 #pragma once
 #include <CoreFoundation/CoreFoundation.h>
 #include <pwd.h>

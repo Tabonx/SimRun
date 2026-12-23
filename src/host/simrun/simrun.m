@@ -1,16 +1,14 @@
 // simrun — SimRun's command line: run iOS-Simulator apps in SimRun and manage them. A client of SimRun.app over its Unix
 // socket (simrund_proto.h); `run` starts SimRun, headless, when it isn't running. `simrun help` lists the commands.
 //
+// The commands with more to them have files of their own: launch.m, eval.m, mcp.m, skill.m.
+//
 // `simrun run` behaves like running the app directly: its stdout/stderr go to this terminal, the exit status is the
 // app's, and Ctrl-C (or killing simrun) terminates the app.
 #import <Foundation/Foundation.h>
 #import "client.h"
-#include <errno.h>
-#include <sys/wait.h>
 
-extern char **environ;
-
-static const char kUsage[] =
+static const char kUsageText[] =
   "usage: simrun <command> [options]\n"
   "\n"
   "  run [options] <App.app | sim-binary> [args...]\n"
@@ -40,15 +38,29 @@ static const char kUsage[] =
   "        --camera <source>      what the app's camera sees: mac (the Mac's camera, the default; or mac:<device>)\n"
   "                               or an image or video file (CAMERA_INPUT=<source>)\n"
   "        --camera-loop          play the --camera video file over and over (CAMERA_INPUT_LOOP=1)\n"
+  "        --detach               return as soon as the app is usable (it has drawn its first frame and takes\n"
+  "                               scripts) and leave it running, its output in a log (simrun logs). If it can't\n"
+  "                               start or crashes, say why, with the end of its log\n"
+  "        --wait-for <element>   with --detach: return only once this is on screen: a text, or a locator such\n"
+  "                               as 'getByRole(\"button\", { name: \"Save\" })'\n"
+  "        --timeout <s>          with --detach: how long to wait for all that (default 60)\n"
+  "  relaunch <pid | app> [-p <profile>] [--wait-for <element>] [--timeout <s>]\n"
+  "                             quit an app (if it still runs) and run it again as it was, detached: after a rebuild\n"
+  "  logs [<pid | app>] [-p <profile>] [-n <lines>] [-f]\n"
+  "                             the end (100 lines) of the log of a detached app, also after it has exited, and then\n"
+  "                             why it did; without an app, of SimRun's own log. -f: follow it until Ctrl-C\n"
   "  list                       the running apps\n"
   "  quit <pid | app> [-p <profile>]\n"
   "                             quit a running app (app: its name, bundle ID or executable)\n"
   "  screenshot <pid | app> [-p <profile>] [-o <file.png>]\n"
   "                             save a running app's screen (default: ./<app>.png)\n"
-  "  eval <pid | app> [-p <profile>] [--snapshot] [<script> | -f <file>]\n"
+  "  eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [<script> | -f <file>]\n"
   "                             run JavaScript in a running app: prints its console output, then its value; exits\n"
   "                             1 if it throws. The script is the argument, the file (- for stdin), or stdin.\n"
-  "                             --snapshot: then print the screen as text (app.snapshot()) once the UI has settled\n"
+  "                             --snapshot: then print the screen as text (app.snapshot()) once the UI has settled.\n"
+  "                             It is ended after --timeout (default 60 s, 0: never), or when simrun is\n"
+  "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
+  "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
   "                             answer the app's file picker as if these were chosen (a save picker: the file to\n"
   "                             write, or a folder to write into), or cancel it: the picker open now, else the\n"
@@ -70,181 +82,84 @@ static const char kUsage[] =
   "                             link (anyone who has it can use the apps); new-link makes the old ones stop working\n"
   "  status                     whether SimRun is running\n"
   "  stop                       quit SimRun and every app in it\n"
-  "  log                        follow SimRun's log (~/Library/Logs/SimRun/simrund.log)\n"
+  "  log                        logs -f\n"
   "  skill [path | install [--project] [--claude] | install --dir <dir>]\n"
   "                             the skill that teaches coding agents to drive apps with simrun eval: print it,\n"
   "                             print its directory, or install it for agents in ~/.agents/skills/simrun\n"
   "                             (--project: ./.agents/skills/simrun; --dir: <dir>/simrun); --claude also links\n"
-  "                             Claude Code's ~/.claude/skills/simrun (./.claude/skills/simrun) to it\n";
+  "                             Claude Code's ~/.claude/skills/simrun (./.claude/skills/simrun) to it\n"
+  "\n"
+  "Every command but mcp takes --json (run: with --detach): one JSON object on stdout, errors included.\n"
+  "Exit status: 0 done, 1 failed (a script threw, say), 2 wrong arguments, 3 SimRun isn't running, 4 no such app,\n"
+  "5 timed out, 6 the app exited or crashed, 7 it couldn't be started. run without --detach: the app's own.\n";
 
 int Usage(void) {
-  fputs(kUsage, stderr);
-  return 2;
+  if (gJSON) {
+    return FailWith(Error(@"usage", @"wrong arguments (simrun help lists them)"), nil);
+  }
+  fputs(kUsageText, stderr);
+  return kUsage;
 }
 
 // ---------------------------------------------------------------- commands
-static int Run(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  NSString *err = ParseOptions(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-r": @"runtime", @"--runtime": @"runtime",
-                                        @"-d": @"device", @"--device": @"device", @"--insert": @"insert",
-                                        @"--headless": @"headless", @"--mute": @"mute", @"--pick": @"pick",
-                                        @"--mic": @"mic", @"--mic-loop": @"micLoop",
-                                        @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
-                                        @"--with-watch-app": @"withWatchApp" },
-                               [NSSet setWithObjects:@"--headless", @"--mute", @"--mic-loop", @"--camera-loop", @"--with-watch-app", nil], [NSSet setWithObject:@"--pick"],
-                               YES, o, rest);
-  if (err) {
-    Fail(@"%@", err);
-    return Usage();
-  }
-  if (!rest.count) {
-    return Usage();
-  }
-  rest[0] = AbsolutePath(rest[0]);   // SimRun has its own working directory
-  if (o[@"insert"]) {
-    o[@"insert"] = AbsolutePath(o[@"insert"]);
-  }
-  for (NSUInteger i = 0; i < [o[@"pick"] count]; i++) {
-    o[@"pick"][i] = AbsolutePath(o[@"pick"][i]);
-  }
-  const char *headless = getenv("SIMRUN_HEADLESS");   // for every run, e.g. in an agent's or CI's environment
-  if (headless && *headless && strcmp(headless, "0")) {
-    o[@"headless"] = @YES;
-  }
-  NSString *mic = o[@"mic"];
-  BOOL micLoop = [o[@"micLoop"] isEqual:@YES];
-  if (mic && ![mic isEqualToString:@"mac"] && ![mic isEqualToString:@"system"]) {
-    mic = AbsolutePath(mic);
-    BOOL dir = NO;
-    if (![NSFileManager.defaultManager fileExistsAtPath:mic isDirectory:&dir] || dir) {
-      return Fail(@"--mic takes mac, system or an audio file; there is no file at %@", mic);
-    }
-  } else if (micLoop) {
-    return Fail(@"--mic-loop goes with --mic <audio file>");
-  }
-  NSString *cam = o[@"camera"];
-  BOOL camLoop = [o[@"cameraLoop"] isEqual:@YES];
-  if (cam && ![cam isEqualToString:@"mac"] && ![cam hasPrefix:@"mac:"]) {
-    cam = AbsolutePath(cam);
-    BOOL dir = NO;
-    if (![NSFileManager.defaultManager fileExistsAtPath:cam isDirectory:&dir] || dir) {
-      return Fail(@"--camera takes mac, mac:<device> or an image/video file; there is no file at %@", cam);
-    }
-  } else if (camLoop) {
-    return Fail(@"--camera-loop goes with --camera <video file>");
-  }
-  NSMutableArray *env = [NSMutableArray array];
-  BOOL mute = [o[@"mute"] isEqual:@YES];
-  // the app's own variables (app.dylib's audio and camera modules), replacing the terminal's
-  for (char **e = environ; *e; e++) {
-    if (!(mute && !strncmp(*e, "AUDIO_MUTE=", 11)) && !(mic && !strncmp(*e, "AUDIO_INPUT=", 12)) &&
-        !(micLoop && !strncmp(*e, "AUDIO_INPUT_LOOP=", 17)) && !(cam && !strncmp(*e, "CAMERA_INPUT=", 13)) &&
-        !(camLoop && !strncmp(*e, "CAMERA_INPUT_LOOP=", 18))) {
-      [env addObject:@(*e)];
-    }
-  }
-  if (mute) {
-    [env addObject:@"AUDIO_MUTE=1"];
-  }
-  if (mic) {
-    [env addObject:[@"AUDIO_INPUT=" stringByAppendingString:mic]];
-  }
-  if (micLoop) {
-    [env addObject:@"AUDIO_INPUT_LOOP=1"];
-  }
-  if (cam) {
-    [env addObject:[@"CAMERA_INPUT=" stringByAppendingString:cam]];
-  }
-  if (camLoop) {
-    [env addObject:@"CAMERA_INPUT_LOOP=1"];
-  }
-  [o removeObjectsForKeys:@[ @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop" ]];
-  NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
-  [req addEntriesFromDictionary:o];
-
-  int s = Connect(YES);
-  if (s < 0) {
-    return 1;
-  }
-  int fds[3] = { 0, 1, 2 };
-  if (simrund_send(s, (__bridge CFDictionaryRef)req, fds, 3)) {
-    return Fail(@"send failed");
-  }
-  // Ctrl-C / SIGTERM: exiting closes the socket, which makes SimRun terminate the app.
-  for (;;) {
-    NSDictionary *msg = CFBridgingRelease(simrund_recv(s, NULL, NULL));
-    if (!msg) {
-      return Fail(@"lost connection to SimRun");
-    }
-    if ([msg[@"exit"] isKindOfClass:NSNumber.class]) {
-      int st = [msg[@"exit"] intValue];
-      return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
-    }
-    if ([msg[@"error"] isKindOfClass:NSString.class]) {
-      return Fail(@"%@", msg[@"error"]);
-    }
-  }
-}
-
 static int List(NSArray<NSString *> *args) {
-  if (args.count) {
-    return Usage();
+  if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
+    return kUsage;
   }
-  int s = Connect(NO);
-  if (s < 0) {
-    return 0;   // not running: no apps
-  }
-  close(s);
   NSDictionary *reply = Request(@{ @"action": @"list" }, NO);
-  if (!reply) {
-    return 1;
+  if (reply[@"error"] && ![reply[@"code"] isEqual:@"not_running"]) {   // not running: no apps
+    return FailWith(reply, nil);
   }
-  NSArray *list = reply[@"instances"];
-  if (!list.count) {
-    return 0;
-  }
+  NSMutableArray *apps = [NSMutableArray array];
   NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ @"PID", @"APP", @"PROFILE", @"DEVICE", @"RUNTIME" ]];
-  for (NSDictionary *i in list) {
-    NSString *title = [i[@"headless"] boolValue] ? [i[@"title"] stringByAppendingString:@" (headless)"] : i[@"title"];
-    [rows addObject:@[ [i[@"pid"] description], [i[@"ready"] boolValue] ? title : [title stringByAppendingString:@" (launching)"],
-                       i[@"profile"] ?: @"default", i[@"device"] ?: @"-", i[@"runtime"] ?: @"-" ]];
+  for (NSDictionary *i in reply[@"instances"]) {
+    NSDictionary *a = AppJSON(i);
+    [apps addObject:a];
+    NSString *title = [NSString stringWithFormat:@"%@%@%@", a[@"name"], [a[@"headless"] boolValue] ? @" (headless)" : @"", [a[@"ready"] boolValue] ? @"" : @" (launching)"];
+    [rows addObject:@[ [a[@"pid"] description], title, a[@"profile"], a[@"device"] ?: @"-", a[@"runtime"] ?: @"-" ]];
   }
-  PrintTable(rows);
-  return 0;
+  if (gJSON) {
+    PrintJSON(@{ @"apps": apps });
+  } else if (apps.count) {
+    PrintTable(rows);
+  }
+  return kOK;
 }
 
-// quit / screenshot: one running app.
-static int Instance(NSString *action, NSArray<NSString *> *args) {
+// A request about one running app: { action, instance, profile }.
+static NSMutableDictionary *About(NSString *action, NSString *instance, NSDictionary *options) {
+  NSMutableDictionary *req = [@{ @"action": action, @"instance": instance } mutableCopy];
+  req[@"profile"] = options[@"profile"];
+  return req;
+}
+
+static int Quit(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
-  NSMutableDictionary *names = [@{ @"-p": @"profile", @"--profile": @"profile" } mutableCopy];
-  if ([action isEqualToString:@"screenshot"]) {
-    [names addEntriesFromDictionary:@{ @"-o": @"output", @"--output": @"output" }];
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile" }, nil, 1, 1, o, rest)) {
+    return kUsage;
   }
-  NSString *err = ParseOptions(args, names, nil, nil, NO, o, rest);
-  if (err) {
-    Fail(@"%@", err);
-    return Usage();
+  NSDictionary *reply = Request(About(@"quit", rest[0], o), NO);
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
   }
-  if (rest.count != 1) {
-    return Usage();
+  if (gJSON) {
+    PrintJSON(@{ @"quit": @YES });
   }
-  NSMutableDictionary *req = [@{ @"action": action, @"instance": rest[0] } mutableCopy];
-  if (o[@"profile"]) {
-    req[@"profile"] = o[@"profile"];
+  return kOK;
+}
+
+static int Screenshot(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray *rest = [NSMutableArray array];
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output" }, nil, 1, 1, o, rest)) {
+    return kUsage;
   }
-  NSDictionary *reply = Request(req, NO);
-  if (!reply) {
-    return 1;
-  }
-  if ([action isEqualToString:@"quit"]) {
-    return 0;
+  NSDictionary *reply = Request(About(@"screenshot", rest[0], o), NO);
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
   }
   NSData *png = reply[@"png"];
-  if (![png isKindOfClass:NSData.class]) {
-    return Fail(@"no screenshot in SimRun's reply");
-  }
   NSString *out = o[@"output"];
   if (!out) {
     NSString *name = [rest[0] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
@@ -257,123 +172,30 @@ static int Instance(NSString *action, NSArray<NSString *> *args) {
   if (![png writeToFile:out options:NSDataWritingAtomic error:&e]) {
     return Fail(@"cannot write %@: %@", out, e.localizedDescription);
   }
-  Print(out);
-  return 0;
-}
-
-// eval: a script, run in a running app; its console output as it happens, then its value (or what it threw).
-static int Eval(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  NSMutableArray *a = [args mutableCopy];
-  BOOL snapshot = [a containsObject:@"--snapshot"];
-  [a removeObject:@"--snapshot"];
-  NSString *err = ParseOptions(a, @{ @"-p": @"profile", @"--profile": @"profile", @"-f": @"file", @"--file": @"file" }, nil, nil, NO, o, rest);
-  if (err) {
-    Fail(@"%@", err);
-    return Usage();
+  if (gJSON) {
+    PrintJSON(@{ @"path": AbsolutePath(out) });
+  } else {
+    Print(out);
   }
-  if (rest.count < 1 || rest.count > 2 || (rest.count == 2 && o[@"file"])) {
-    return Usage();
-  }
-  NSString *source = rest.count == 2 ? rest[1] : nil;
-  if (!source) {
-    NSString *file = o[@"file"] ?: (isatty(0) ? nil : @"-");
-    if (!file) {
-      return Usage();
-    }
-    NSData *data = [file isEqualToString:@"-"] ? [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile] : [NSData dataWithContentsOfFile:file];
-    if (!data) {
-      return Fail(@"cannot read %@", file);
-    }
-    source = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-    if (!source) {
-      return Fail(@"%@ isn't UTF-8 text", [file isEqualToString:@"-"] ? @"stdin" : file);
-    }
-  }
-  NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": rest[0], @"source": source } mutableCopy];
-  if (o[@"profile"]) {
-    req[@"profile"] = o[@"profile"];
-  }
-  if (snapshot) {
-    req[@"snapshot"] = @YES;
-  }
-  int s = Connect(NO);
-  if (s < 0) {
-    return Fail(@"SimRun isn't running");
-  }
-  if (simrund_send(s, (__bridge CFDictionaryRef)req, NULL, 0)) {
-    return Fail(@"send failed");
-  }
-  __block NSString *screen = nil;   // printed after the outcome
-  __block BOOL printed = NO;
-  void (^printScreen)(void) = ^{
-    if (screen) {
-      Print(printed ? @"\nSnapshot after the script:" : @"Snapshot after the script:");
-      Print(screen);
-    }
-  };
-  for (;;) {
-    NSDictionary *msg = CFBridgingRelease(simrund_recv(s, NULL, NULL));
-    if (!msg) {
-      return Fail(@"lost connection to SimRun");
-    }
-    if ([msg[@"log"] isKindOfClass:NSString.class]) {
-      Print(msg[@"log"]);
-      fflush(stdout);
-      printed = YES;
-      continue;
-    }
-    if ([msg[@"snapshot"] isKindOfClass:NSString.class]) {
-      screen = msg[@"snapshot"];
-      continue;
-    }
-    if ([msg[@"result"] isKindOfClass:NSString.class]) {
-      if ([msg[@"result"] length]) {
-        Print(msg[@"result"]);
-        printed = YES;
-      }
-      printScreen();
-      return 0;
-    }
-    if ([msg[@"exception"] isKindOfClass:NSString.class]) {
-      fflush(stdout);
-      fprintf(stderr, "%s\n", [msg[@"exception"] UTF8String]);
-      fflush(stderr);
-      printed = YES;
-      printScreen();
-      return 1;
-    }
-    if ([msg[@"error"] isKindOfClass:NSString.class]) {
-      return Fail(@"%@", msg[@"error"]);
-    }
-  }
+  return kOK;
 }
 
 // `pick`: answer a running app's file picker, or say what it asks for.
 static int Pick(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
-  NSString *err = ParseOptions(args, @{ @"-p": @"profile", @"--profile": @"profile", @"--timeout": @"timeout", @"--cancel": @"cancel" },
-                               [NSSet setWithObject:@"--cancel"], nil, NO, o, rest);
-  if (err) {
-    Fail(@"%@", err);
-    return Usage();
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"--timeout": @"timeout", @"--cancel": @"cancel" }, @[ @"--cancel" ],
+             1, NSUIntegerMax, o, rest)) {
+    return kUsage;
   }
   BOOL cancel = [o[@"cancel"] isEqual:@YES];
-  if (rest.count < 1 || (cancel && rest.count > 1)) {
+  if (cancel && rest.count > 1) {
     return Usage();
   }
-  NSMutableDictionary *req = [@{ @"action": @"pick", @"instance": rest[0] } mutableCopy];
-  if (o[@"profile"]) {
-    req[@"profile"] = o[@"profile"];
-  }
-  if (o[@"timeout"]) {
-    req[@"timeout"] = @([o[@"timeout"] doubleValue]);
-  }
-  if (cancel) {
-    req[@"cancel"] = @YES;
-  }
+  double timeout = o[@"timeout"] ? [o[@"timeout"] doubleValue] : 10;
+  NSMutableDictionary *req = About(@"pick", rest[0], o);
+  req[@"timeout"] = @(timeout);
+  req[@"cancel"] = o[@"cancel"];
   NSMutableArray *paths = [NSMutableArray array];
   for (NSString *p in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
     [paths addObject:AbsolutePath(p)];
@@ -381,35 +203,36 @@ static int Pick(NSArray<NSString *> *args) {
   if (paths.count) {
     req[@"paths"] = paths;
   }
-  NSDictionary *reply = Request(req, NO);
-  if (!reply) {
-    return 1;
+  NSDictionary *reply = Ask(req, NO, timeout + 30, nil, nil);
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
   }
   if (paths.count || cancel) {
+    if (gJSON) {
+      PrintJSON(@{ @"chosen": reply[@"chosen"] ?: @[], @"cancelled": @(cancel) });
+      return kOK;
+    }
     for (NSString *p in reply[@"chosen"]) {
       Print(p);
     }
     if (cancel) {
       Print(@"cancelled");
     }
-    return 0;
+    return kOK;
   }
   NSDictionary *picker = reply[@"picker"];
-  if (![picker isKindOfClass:NSDictionary.class]) {
-    Print([NSString stringWithFormat:@"%@ has no file picker open", rest[0]]);
-    return 1;
+  if (gJSON) {
+    PrintJSON(@{ @"picker": picker ?: NSNull.null });
+  } else {
+    Print(picker ? [NSString stringWithFormat:@"%@ has a file picker open: it %@", rest[0], picker[@"description"]]
+                 : [NSString stringWithFormat:@"%@ has no file picker open", rest[0]]);
   }
-  Print([NSString stringWithFormat:@"%@ has a file picker open: it %@", rest[0], picker[@"description"]]);
-  return 0;
+  return picker ? kOK : kFailed;
 }
 
 // `inspect`: SimRun's copy of the app's layer tree (inspect.md).
 static int Inspect(NSArray<NSString *> *args) {
   NSMutableArray *a = [args mutableCopy];
-  BOOL watch = [a containsObject:@"--watch"], check = [a containsObject:@"--check"], explode = [a containsObject:@"--3d"];
-  [a removeObject:@"--watch"];
-  [a removeObject:@"--check"];
-  [a removeObject:@"--3d"];
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
   // --set <id> <key>=<json value>: change a layer's property
@@ -433,36 +256,25 @@ static int Inspect(NSArray<NSString *> *args) {
                 : @{ @"id": @(nid.integerValue), @"key": [assign substringToIndex:eq.location] };
     [a removeObjectsInRange:NSMakeRange(setAt, 3)];
   }
-  NSString *err = ParseOptions(a, @{ @"-p": @"profile", @"--profile": @"profile", @"--png": @"png" }, nil, nil, NO, o, rest);
-  if (err) {
-    Fail(@"%@", err);
+  if (!Parse(a, @{ @"-p": @"profile", @"--profile": @"profile", @"--png": @"png", @"--watch": @"watch", @"--check": @"check", @"--3d": @"3d" },
+             @[ @"--watch", @"--check", @"--3d" ], 1, 1, o, rest)) {
+    return kUsage;
+  }
+  BOOL watch = [o[@"watch"] isEqual:@YES], check = [o[@"check"] isEqual:@YES], explode = [o[@"3d"] isEqual:@YES];
+  if ((check && (watch || o[@"png"])) || (explode && !o[@"png"]) || (set && (watch || check || o[@"png"]))) {
     return Usage();
   }
-  if (rest.count != 1 || (check && (watch || o[@"png"])) || (explode && !o[@"png"]) || (set && (watch || check || o[@"png"]))) {
-    return Usage();
-  }
-  NSMutableDictionary *req = [@{ @"action": @"inspect", @"instance": rest[0] } mutableCopy];
-  if (o[@"profile"]) {
-    req[@"profile"] = o[@"profile"];
-  }
-  if (watch) {
-    req[@"watch"] = @YES;
-  }
-  if (check) {
-    req[@"check"] = @YES;
-  }
-  if (o[@"png"]) {
-    req[@"png"] = @YES;
-  }
-  if (explode) {
-    req[@"3d"] = @YES;
-  }
-  if (set) {
-    req[@"set"] = set;
-  }
-  int s = Connect(NO);
+  NSMutableDictionary *req = About(@"inspect", rest[0], o);
+  req[@"watch"] = o[@"watch"];
+  req[@"check"] = o[@"check"];
+  req[@"3d"] = o[@"3d"];
+  req[@"png"] = o[@"png"] ? @YES : nil;
+  req[@"set"] = set;
+  req[@"layers"] = gJSON ? @YES : nil;
+  NSDictionary *err = nil;
+  int s = Connect(NO, &err);
   if (s < 0) {
-    return Fail(@"SimRun isn't running");
+    return FailWith(err, nil);
   }
   if (simrund_send(s, (__bridge CFDictionaryRef)req, NULL, 0)) {
     return Fail(@"send failed");
@@ -472,16 +284,24 @@ static int Inspect(NSArray<NSString *> *args) {
     if (!msg) {
       return watch ? 0 : Fail(@"lost connection to SimRun");
     }
-    if ([msg[@"error"] isKindOfClass:NSString.class]) {
-      return Fail(@"%@", msg[@"error"]);
+    if (msg[@"error"]) {
+      return FailWith(msg, nil);
     }
     if (set && msg[@"ok"]) {
+      if (gJSON) {
+        PrintJSON(@{ @"set": @YES });
+      }
       return 0;
     }
     NSString *tree = [msg[@"tree"] isKindOfClass:NSString.class] ? msg[@"tree"] : nil;
     if (tree && check) {
       NSString *before = [msg[@"before"] isKindOfClass:NSString.class] ? msg[@"before"] : @"";
       NSUInteger n = [tree componentsSeparatedByString:@"\n"].count - 1;
+      if (gJSON) {
+        BOOL same = [before isEqualToString:tree];
+        PrintJSON(same ? @{ @"matches": @YES, @"layerCount": @(n) } : @{ @"matches": @NO, @"layerCount": @(n), @"live": before, @"fresh": tree });
+        return same ? kOK : kFailed;
+      }
       if ([before isEqualToString:tree]) {
         Print([NSString stringWithFormat:@"the live copy matches a fresh one (%lu layers)", (unsigned long)n]);
         return 0;
@@ -497,7 +317,11 @@ static int Inspect(NSArray<NSString *> *args) {
       return 1;
     }
     if (tree) {
-      fputs(tree.UTF8String, stdout);
+      if (gJSON) {
+        PrintJSON(@{ @"layers": msg[@"layers"] ?: @[] });
+      } else {
+        fputs(tree.UTF8String, stdout);
+      }
       fflush(stdout);
       if (o[@"png"]) {
         NSData *png = [msg[@"png"] isKindOfClass:NSData.class] ? msg[@"png"] : nil;
@@ -512,66 +336,75 @@ static int Inspect(NSArray<NSString *> *args) {
       continue;
     }
     if ([msg[@"changes"] isKindOfClass:NSString.class]) {
-      Print(msg[@"changes"]);
+      if (gJSON) {
+        PrintJSON(@{ @"changes": msg[@"changes"] });
+      } else {
+        Print(msg[@"changes"]);
+      }
       fflush(stdout);
     }
   }
 }
 
 static int Profiles(NSArray<NSString *> *args) {
-  if (args.count > 1) {
-    return Usage();
+  NSMutableArray *rest = [NSMutableArray array];
+  if (!Parse(args, @{}, nil, 0, 1, nil, rest)) {
+    return kUsage;
   }
   NSMutableDictionary *req = [@{ @"action": @"profiles" } mutableCopy];
-  if (args.count) {
-    BOOL exists = [NSFileManager.defaultManager fileExistsAtPath:args[0]];
-    req[@"app"] = exists ? AbsolutePath(args[0]) : args[0];
+  if (rest.count) {
+    BOOL exists = [NSFileManager.defaultManager fileExistsAtPath:rest[0]];
+    req[@"app"] = exists ? AbsolutePath(rest[0]) : rest[0];
   }
   NSDictionary *reply = Request(req, YES);
-  if (!reply) {
-    return 1;
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"apps": reply[@"apps"] });
+    return kOK;
   }
   for (NSDictionary *a in reply[@"apps"]) {
     NSArray *p = a[@"profiles"];
     Print([NSString stringWithFormat:@"%@: %@", a[@"id"], p.count ? [p componentsJoinedByString:@", "] : @"(none)"]);
   }
-  return 0;
+  return kOK;
 }
 
 static int Runtimes(NSArray<NSString *> *args) {
-  if (args.count) {
-    return Usage();
+  if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
+    return kUsage;
   }
   NSDictionary *reply = Request(@{ @"action": @"runtimes" }, YES);
-  if (!reply) {
-    return 1;
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"runtimes": reply[@"runtimes"] });
+    return kOK;
   }
   NSMutableArray *rows = [NSMutableArray array];
   for (NSDictionary *r in reply[@"runtimes"]) {
     [rows addObject:@[ [r[@"current"] boolValue] ? @"*" : @" ", r[@"name"], r[@"root"] ]];
   }
   PrintTable(rows);
-  return 0;
+  return kOK;
 }
 
 static int Devices(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  NSString *err = ParseOptions(args, @{ @"-r": @"runtime", @"--runtime": @"runtime" }, nil, nil, NO, o, rest);
-  if (err) {
-    Fail(@"%@", err);
-    return Usage();
-  }
-  if (rest.count) {
-    return Usage();
+  if (!Parse(args, @{ @"-r": @"runtime", @"--runtime": @"runtime" }, nil, 0, 0, o, nil)) {
+    return kUsage;
   }
   NSMutableDictionary *req = [@{ @"action": @"devices" } mutableCopy];
-  if (o[@"runtime"]) {
-    req[@"runtime"] = o[@"runtime"];
-  }
+  req[@"runtime"] = o[@"runtime"];
   NSDictionary *reply = Request(req, YES);
-  if (!reply) {
-    return 1;
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"runtime": reply[@"runtime"], @"devices": reply[@"devices"] });
+    return kOK;
   }
   Print([NSString stringWithFormat:@"%@:", reply[@"runtime"]]);
   NSMutableArray *rows = [NSMutableArray array];
@@ -580,33 +413,33 @@ static int Devices(NSArray<NSString *> *args) {
                        [NSString stringWithFormat:@"%@x%@ @%gx", d[@"width"], d[@"height"], [d[@"scale"] doubleValue]], d[@"identifier"] ]];
   }
   PrintTable(rows);
-  return 0;
+  return kOK;
 }
 
 static int Status(NSArray<NSString *> *args) {
-  if (args.count) {
-    return Usage();
+  if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
+    return kUsage;
   }
-  int s = Connect(NO);
-  if (s < 0) {
-    Print(@"not running");
-    return 1;
-  }
-  close(s);
   NSDictionary *reply = Request(@{ @"action": @"status" }, NO);
-  if (!reply) {
-    return 1;
+  BOOL off = [reply[@"code"] isEqual:@"not_running"];
+  if (reply[@"error"] && !off) {
+    return FailWith(reply, nil);
   }
   long n = [reply[@"instances"] longValue];
-  Print([NSString stringWithFormat:@"running (pid %@), %@, %ld app%s", reply[@"pid"], reply[@"runtime"], n, n == 1 ? "" : "s"]);
-  return 0;
+  if (gJSON) {
+    PrintJSON(off ? @{ @"running": @NO } : @{ @"running": @YES, @"pid": reply[@"pid"], @"runtime": reply[@"runtime"], @"appCount": @(n) });
+  } else {
+    Print(off ? @"not running" : [NSString stringWithFormat:@"running (pid %@), %@, %ld app%s", reply[@"pid"], reply[@"runtime"], n, n == 1 ? "" : "s"]);
+  }
+  return off ? kNotRunning : kOK;
 }
 
 static int Remote(NSArray<NSString *> *args) {
-  if (args.count > 1) {
-    return Usage();
+  NSMutableArray *rest = [NSMutableArray array];
+  if (!Parse(args, @{}, nil, 0, 1, nil, rest)) {
+    return kUsage;
   }
-  NSString *sub = args.firstObject;
+  NSString *sub = rest.firstObject;
   NSMutableDictionary *req = [@{ @"action": @"remote" } mutableCopy];
   if ([sub isEqualToString:@"on"]) {
     req[@"enable"] = @YES;
@@ -618,44 +451,43 @@ static int Remote(NSArray<NSString *> *args) {
     return Usage();
   }
   NSDictionary *reply = Request(req, [sub isEqualToString:@"on"]);   // turning it on starts SimRun
-  if (!reply) {
-    return 1;
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
+  }
+  if (gJSON) {
+    PrintJSON(reply);
+    return kOK;
   }
   if (![reply[@"enabled"] boolValue]) {
     Print(@"off");
-    return 0;
+    return kOK;
   }
   long n = [reply[@"viewers"] longValue];
   Print([NSString stringWithFormat:@"on, port %@, %ld viewer%s\n%@\n%@ (on this Mac)", reply[@"port"], n, n == 1 ? "" : "s",
                                    reply[@"link"], reply[@"localLink"]]);
-  return 0;
+  return kOK;
 }
 
 static int Stop(NSArray<NSString *> *args) {
-  if (args.count) {
-    return Usage();
+  if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
+    return kUsage;
   }
-  int s = Connect(NO);
-  if (s < 0) {
-    Print(@"not running");
-    return 0;
+  NSDictionary *reply = Request(@{ @"action": @"stop" }, NO);
+  BOOL off = [reply[@"code"] isEqual:@"not_running"];
+  if (reply[@"error"] && !off) {
+    return FailWith(reply, nil);
   }
-  close(s);
-  if (!Request(@{ @"action": @"stop" }, NO)) {
-    return 1;
+  if (gJSON) {
+    PrintJSON(@{ @"stopped": @(!off) });
+  } else {
+    Print(off ? @"not running" : @"stopped");
   }
-  Print(@"stopped");
-  return 0;
+  return kOK;
 }
 
+// `log`: what `logs -f` without an app does, by its older name.
 static int Log(NSArray<NSString *> *args) {
-  if (args.count) {
-    return Usage();
-  }
-  char log[1024];
-  simrund_log_path(log, sizeof log);
-  execl("/usr/bin/tail", "tail", "-n", "50", "-f", log, (char *)NULL);
-  return Fail(@"cannot run tail: %s", strerror(errno));
+  return args.count ? Usage() : Logs(@[ @"-n", @"50", @"-f" ]);
 }
 
 int main(int argc, char **argv) {
@@ -669,53 +501,23 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; i++) {
       [args addObject:@(argv[i])];
     }
-    if ([cmd isEqualToString:@"run"]) {
-      return Run(args);
-    }
-    if ([cmd isEqualToString:@"list"]) {
-      return List(args);
-    }
-    if ([cmd isEqualToString:@"quit"] || [cmd isEqualToString:@"screenshot"]) {
-      return Instance(cmd, args);
-    }
-    if ([cmd isEqualToString:@"eval"]) {
-      return Eval(args);
-    }
-    if ([cmd isEqualToString:@"inspect"]) {
-      return Inspect(args);
-    }
-    if ([cmd isEqualToString:@"pick"]) {
-      return Pick(args);
-    }
-    if ([cmd isEqualToString:@"profiles"]) {
-      return Profiles(args);
-    }
-    if ([cmd isEqualToString:@"runtimes"]) {
-      return Runtimes(args);
-    }
-    if ([cmd isEqualToString:@"devices"]) {
-      return Devices(args);
-    }
-    if ([cmd isEqualToString:@"status"]) {
-      return Status(args);
-    }
-    if ([cmd isEqualToString:@"remote"]) {
-      return Remote(args);
-    }
-    if ([cmd isEqualToString:@"stop"]) {
-      return Stop(args);
-    }
-    if ([cmd isEqualToString:@"log"]) {
-      return Log(args);
-    }
-    if ([cmd isEqualToString:@"skill"]) {
-      return Skill(args);
+    static const struct {
+      const char *name;
+      int (*run)(NSArray<NSString *> *args);
+    } commands[] = {
+      { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "screenshot", Screenshot },
+      { "eval", Eval }, { "mcp", MCP }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "runtimes", Runtimes },
+      { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
+    };
+    for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
+      if (!strcmp(commands[i].name, argv[1])) {
+        return commands[i].run(args);
+      }
     }
     if ([cmd isEqualToString:@"help"] || [cmd isEqualToString:@"-h"] || [cmd isEqualToString:@"--help"]) {
-      fputs(kUsage, stdout);
-      return 0;
+      fputs(kUsageText, stdout);
+      return kOK;
     }
-    Fail(@"unknown command %@", cmd);
-    return Usage();
+    return FailWith(Error(@"usage", @"unknown command %@ (simrun help lists them)", cmd), nil);
   }
 }

@@ -21,10 +21,19 @@ NSArray<JSValue *> *SRCurrentArguments(void);
 // Makes the running native function throw `msg` (an Error) in JS; returns undefined to return from it.
 JSValue *SRThrow(NSString *msg);
 
-// context.m: runs `source` (a script from SimRun) on the main thread. emit(kind, text) gets each console line, then,
-// with SR_SCRIPT_FLAG_SNAPSHOT, a snapshot of the screen once the UI has settled, then the result or exception
-// (protocol.h SR_SCRIPT_*).
-void SRRunScript(NSString *source, uint32_t flags, void (^emit)(uint32_t kind, NSString *text));
+// context.m: one script from SimRun. Made on any thread; -start runs it on the main thread, -cancel: ends it from any
+// thread, wherever it is, with `reason` as its exception (nil: nobody is listening any more). emit(kind, text) gets each
+// console line and warning, then, with SR_SCRIPT_FLAG_SNAPSHOT, a snapshot of the screen once the UI has settled, then
+// the result or exception (protocol.h SR_SCRIPT_*), once.
+@interface SRScript : NSObject
+- (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags emit:(void (^)(uint32_t kind, NSString *text))emit;
+- (void)start;
+- (void)cancel:(NSString *)reason;
+@end
+
+// context.m: `body`, a call into JS to make later, as part of the script running now. Every callback from native code
+// into a script's JS goes through this.
+dispatch_block_t SRInScript(dispatch_block_t body);
 
 // inspect.m (main thread): stream the layer tree to `host` (a send right, now ours), replacing any earlier watcher;
 // its dead-name notification goes to `notify`, and is handed to SRInspectDeadName.
@@ -37,6 +46,9 @@ void SRInspectEdit(NSDictionary *edit);
 @class UIWindowScene, UIWindow;
 UIWindowScene *SRActiveScene(void);
 NSArray<UIWindow *> *SRWindows(void);
+
+// ui.m: lifts the finger a cancelled script left on the screen.
+void SRCancelTouches(void);
 
 // The native functions the JS modules (js/*.js) are given, each part adding its own to `native`.
 void SRInstallUIBindings(JSValue *native);     // ui.m: touches, keys, text, frame count, screen, view dump

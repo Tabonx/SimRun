@@ -36,6 +36,9 @@ internal.formatValue = v => {
   if (typeof v === 'function') {
     return v.toString();
   }
+  if (v instanceof Promise) {
+    return '[a promise: await it for its value]';
+  }
   try {
     const s = JSON.stringify(v, jsonReplacer, 2);
     if (s !== undefined) {
@@ -45,20 +48,35 @@ internal.formatValue = v => {
   return String(v);
 };
 
-// What an exception says: the error and where it came from in the script ("script.js" frames; the API's own frames are
-// left out), or what was thrown. prefix: how many characters of wrapper precede the script on its first line.
-internal.formatError = (e, prefix) => {
-  if (!(e instanceof Error)) {
-    return `Uncaught ${internal.formatValue(e)}`;
+// A value for `simrun eval --json`: always JSON.
+internal.formatJSON = v => {
+  try {
+    return JSON.stringify(v, jsonReplacer) ?? 'null';
+  } catch (e) {   // a cycle, a BigInt
+    return JSON.stringify(String(v));
   }
+};
+
+// Where in the script an error comes from, innermost first: "script.js:3:12", "f (script.js:3:12)".
+internal.scriptFrames = e => {
+  const { prefix } = internal.run;
   const at = (l, c) => `script.js:${l}` + (c === undefined ? '' : `:${l == 1 ? c - prefix : c}`);
   const frames = String(e.stack || '').split('\n')
     .map(f => f.match(/^(.*?)@?script\.js:(\d+):(\d+)$/)).filter(m => m)
-    .map(([, fn, l, c]) => `    at ${fn ? `${fn} (${at(l, +c)})` : at(l, +c)}`);
+    .map(([, fn, l, c]) => fn ? `${fn} (${at(l, +c)})` : at(l, +c));
   if (!frames.length && e.line && e.sourceURL === 'script.js') {
-    frames.push(`    at ${at(e.line, e.column)}`);
+    frames.push(at(e.line, e.column));
   }
-  return [String(e), ...frames].join('\n');
+  return frames;
+};
+
+// What an exception says: the error and where it came from in the script (the API's own frames are left out), or what
+// was thrown.
+internal.formatError = e => {
+  if (!(e instanceof Error)) {
+    return `Uncaught ${internal.formatValue(e)}`;
+  }
+  return [String(e), ...internal.scriptFrames(e).map(f => `    at ${f}`)].join('\n');
 };
 
 // Calls probe() every `interval` ms until it returns { done: true, … } or `timeout` ms have passed; returns its last

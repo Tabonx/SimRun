@@ -1,19 +1,50 @@
-// client.h — what simrun's commands share: reaching SimRun over its socket, options, printing.
+// client.h — what simrun's commands share: reaching SimRun over its socket, options, printing (text, or JSON with
+// --json) and exit statuses.
 #pragma once
 #import <Foundation/Foundation.h>
 #include "simrund_proto.h"
 
+// simrun's exit statuses (docs/cli.md); `run` without --detach exits with the app's.
+enum { kOK = 0, kFailed = 1, kUsage = 2, kNotRunning = 3, kNoSuchApp = 4, kTimedOut = 5, kAppExited = 6, kNotLaunched = 7 };
+
+// ---- talking to SimRun
+NSDictionary *Error(NSString *code, NSString *fmt, ...) NS_FORMAT_FUNCTION(2, 3);   // as SimRun's error replies
+// A connection to SimRun; `start` starts it if it isn't running. -1 and why if it can't be reached.
+int Connect(BOOL start, NSDictionary **err);
+// Sends `req` over one and waits for its outcome: the last message SimRun sends, or an Error().
+// `timeout` (s, 0: none) is how long SimRun may stay silent. The messages before the last (a script's console
+// lines, say) go to `progress`. `opened` gets the socket: shutdown() on it, from another thread, ends the wait.
+NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message), void (^opened)(int sock));
+NSDictionary *Request(NSDictionary *req, BOOL start);   // Ask() for a quick answer
+NSString *OwnApp(void);
+
+// ---- printing
+extern BOOL gJSON;   // --json: one JSON object on stdout, errors included
 int Fail(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
+int FailWith(NSDictionary *error, NSDictionary *more);   // an error reply; `more`: what else --json tells
 int Usage(void);   // simrun.m
 void Print(NSString *s);
+void PrintJSON(id object);
 void PrintTable(NSArray<NSArray<NSString *> *> *rows);
+NSDictionary *AppJSON(NSDictionary *instance);   // a running app, as --json describes it everywhere
+NSString *ErrorText(NSDictionary *error);        // its message, and the end of the log of an app that is gone
 
-NSString *OwnApp(void);
-int Connect(BOOL start);
-NSDictionary *Request(NSDictionary *req, BOOL start);
-
+// ---- options
 NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
                        NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional);
+// The common case: `count` positional arguments at most and at least `least`; NO after saying what is wrong.
+BOOL Parse(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSArray<NSString *> *flags, NSUInteger least,
+           NSUInteger most, NSMutableDictionary *options, NSMutableArray *positional);
 NSString *AbsolutePath(NSString *p);
 
-int Skill(NSArray<NSString *> *args);   // skill.m
+// ---- commands with a file of their own
+NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request);   // launch.m: `run`'s arguments; the error
+int Run(NSArray<NSString *> *args);        // launch.m
+int Relaunch(NSArray<NSString *> *args);
+int Logs(NSArray<NSString *> *args);
+NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines);
+int Eval(NSArray<NSString *> *args);       // eval.m
+NSString *Target(NSString *target);        // eval.m: a locator as an agent writes it, as JavaScript
+NSString *Quoted(NSString *s);             // eval.m: a JavaScript string literal
+int MCP(NSArray<NSString *> *args);        // mcp.m
+int Skill(NSArray<NSString *> *args);      // skill.m

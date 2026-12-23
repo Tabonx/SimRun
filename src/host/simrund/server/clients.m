@@ -54,9 +54,13 @@
   close(s);
 }
 
-static NSString *Str(NSDictionary *d, NSString *key) {
+NSString *SRString(NSDictionary *d, NSString *key) {
   id v = d[key];
   return [v isKindOfClass:NSString.class] && [v length] ? v : nil;
+}
+double SRSeconds(NSDictionary *d, NSString *key, double otherwise) {
+  id v = d[key];
+  return [v isKindOfClass:NSNumber.class] ? MAX([v doubleValue], 0) : otherwise;
 }
 
 // Sends `reply` to client `c` and closes the connection, off the main thread (a screenshot can be megabytes); then
@@ -80,12 +84,20 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       int got[3] = { f0, f1, f2 };
       NSDictionary *d = CFBridgingRelease(req);
       NSString *action = [d[@"action"] isKindOfClass:NSString.class] ? d[@"action"] : nil;
-      if ([action isEqual:@"run"] && nfds == 3) {
+      if ([action isEqual:@"run"] && nfds == 3 && ![d[@"detach"] isEqual:@YES]) {
         [self runRequest:d client:c fds:got];
         return;
       }
       for (int i = 0; i < nfds; i++) {
         close(got[i]);
+      }
+      if ([action isEqual:@"run"] && [d[@"detach"] isEqual:@YES]) {
+        [self runDetached:d client:[[SRClient alloc] initWithSocket:c]];
+        return;
+      }
+      if ([action isEqual:@"relaunch"]) {
+        [self relaunch:d client:[[SRClient alloc] initWithSocket:c]];
+        return;
       }
       if ([action isEqual:@"show"]) {   // another SimRun instance handed over
         close(c);
@@ -100,24 +112,20 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         return;
       }
       if ([action isEqual:@"quit"]) {   // replies once the app has exited
-        NSString *err = nil;
-        SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
+        NSDictionary *err = nil;
+        SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
         if (!r) {
-          SendReply(c, @{ @"error": err }, nil);
+          SendReply(c, err, nil);
           return;
         }
-        SRSessionExitHandler old = r.session.onExit;
-        r.session.onExit = ^(SRSession *session, int status) {
-          if (old) {
-            old(session, status);
-          }
+        [r afterExit:^{
           SendReply(c, @{ @"ok": @YES }, nil);
-        };
+        }];
         [r.session terminate];
         return;
       }
       if ([action isEqual:@"eval"]) {
-        [self evalRequest:d client:c];
+        [self evalRequest:d client:[[SRClient alloc] initWithSocket:c]];
         return;
       }
       if ([action isEqual:@"pick"]) {
@@ -154,7 +162,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   NSString *err = [self prepareClientRun:r request:d];
   if (err) {
     LOG(@"launch failed: %@", err);
-    [self reply:r dict:@{ @"error": err }];
+    [self reply:r dict:SRError(@"launch_failed", @"%@", err)];
     for (int i = 0; i < 3; i++) {
       close(fds[i]);
     }
@@ -175,43 +183,19 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   [self prepare:r];
 }
 
-// `eval`: run a script in an app, streaming its console output and then its outcome to the client.
-- (void)evalRequest:(NSDictionary *)d client:(int)c {
-  NSString *err = nil;
-  SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
-  NSString *source = [d[@"source"] isKindOfClass:NSString.class] ? d[@"source"] : nil;
-  if (r && !source) {
-    err = @"No script";
-  }
-  if (!r || !source) {
-    SendReply(c, @{ @"error": err }, nil);
-    return;
-  }
-  BOOL started = [r.session runScript:source snapshot:[d[@"snapshot"] isEqual:@YES] output:^(NSString *key, NSString *text) {
-    simrund_send(c, (__bridge CFDictionaryRef)@{ key: text }, NULL, 0);
-    if (![key isEqual:@"log"] && ![key isEqual:@"snapshot"]) {
-      close(c);
-    }
-  }];
-  if (!started) {
-    SendReply(c, @{ @"error": r.session.ready ? [NSString stringWithFormat:@"%@ can't run scripts (launched with SCRIPT_DISABLE)", r.session.title]
-                                              : [NSString stringWithFormat:@"%@ is still launching", r.session.title] }, nil);
-  }
-}
-
 // `pick`: answer the app's file picker (the one open, or the next within `timeout` s), or say what it asks for.
 - (void)pickRequest:(NSDictionary *)d client:(int)c {
-  NSString *err = nil;
-  SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
+  NSDictionary *err = nil;
+  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
   if (!r) {
-    SendReply(c, @{ @"error": err }, nil);
+    SendReply(c, err, nil);
     return;
   }
   pid_t pid = r.session.pid;
   NSArray *paths = [d[@"paths"] isKindOfClass:NSArray.class] ? d[@"paths"] : nil;
   for (id p in paths) {
     if (![p isKindOfClass:NSString.class] || ![p isAbsolutePath]) {
-      SendReply(c, @{ @"error": @"Bad request" }, nil);
+      SendReply(c, SRError(@"usage", @"Bad request"), nil);
       return;
     }
   }
@@ -227,7 +211,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       dispatch_source_cancel(eof);
       eof = nil;
     }
-    SendReply(c, chosen ? @{ @"chosen": chosen } : @{ @"error": why ?: @"Not picked" }, nil);
+    SendReply(c, chosen ? @{ @"chosen": chosen } : SRError(@"failed", @"%@", why ?: @"Not picked"), nil);
   }];
   if (!token) {
     return;   // answered at once
@@ -252,17 +236,17 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
 // update until the client goes away. With `check`, the live copy's text and a fresh copy's, to compare: the app is
 // asked for its whole tree again.
 - (void)inspectRequest:(NSDictionary *)d client:(int)c {
-  NSString *err = nil;
-  SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
+  NSDictionary *err = nil;
+  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
   if (!r) {
-    SendReply(c, @{ @"error": err }, nil);
+    SendReply(c, err, nil);
     return;
   }
   __weak SRSession *s = r.session;   // it holds the observer, which holds finish
   NSDictionary *set = [d[@"set"] isKindOfClass:NSDictionary.class] ? d[@"set"] : nil;
   if (set) {   // --set: change one layer's property (it comes back to watchers as a batch)
     BOOL ok = [r.session editLayer:set[@"id"] key:set[@"key"] value:set[@"value"]];
-    SendReply(c, ok ? @{ @"ok": @YES } : @{ @"error": [NSString stringWithFormat:@"%@ can't be changed (launched with SCRIPT_DISABLE?)", r.session.title] }, nil);
+    SendReply(c, ok ? @{ @"ok": @YES } : SRError(@"failed", @"%@ can't be changed (launched with SCRIPT_DISABLE?)", r.title), nil);
     return;
   }
   BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
@@ -295,7 +279,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       return;
     }
     if (!changes) {
-      finish(@{ @"error": @"the app went away" });
+      finish(SRError(@"app_exited", @"the app went away"));
       return;
     }
     if (stage == 0 && check) {
@@ -312,6 +296,9 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     }
     if (stage == 0) {
       NSMutableDictionary *reply = [NSMutableDictionary dictionaryWithObject:m.treeDescription forKey:@"tree"];
+      if ([d[@"layers"] isEqual:@YES]) {
+        reply[@"layers"] = m.layerList;
+      }
       if (png) {
         // 3D: turned a little to the left and tilted back, as the layer window's 3D view starts
         NSData *data = explode ? [SRLayerScene PNGOfMirror:m size:CGSizeMake(1400, 1400) yaw:-0.55 pitch:0.3 spacing:0] : [m PNGWithScale:2];
@@ -337,8 +324,8 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     }
   }];
   if (!token) {
-    SendReply(c, @{ @"error": r.session.ready ? [NSString stringWithFormat:@"%@ can't be inspected (launched with SCRIPT_DISABLE)", r.session.title]
-                                     : [NSString stringWithFormat:@"%@ is still launching", r.session.title] }, nil);
+    SendReply(c, r.session.usable ? SRError(@"failed", @"%@ can't be inspected (launched with SCRIPT_DISABLE)", r.title)
+                                  : SRError(@"timeout", @"%@ is still launching", r.title), nil);
     return;
   }
   // the client going away (Ctrl-C on --watch) stops it
@@ -364,7 +351,8 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       return @"Bad request";
     }
   }
-  r.cwd = Str(d, @"cwd") ?: @"/";
+  r.clientRequest = d;
+  r.cwd = SRString(d, @"cwd") ?: @"/";
   NSString *target = argv.firstObject;
   if (!target.absolutePath) {
     target = [r.cwd stringByAppendingPathComponent:target];
@@ -402,11 +390,11 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   }
   r.argv = [@[ exe ] arrayByAddingObjectsFromArray:[argv subarrayWithRange:NSMakeRange(1, argv.count - 1)]];
 
-  NSString *err = [SREnvironment problemWithProfileName:Str(d, @"profile")];
+  NSString *err = [SREnvironment problemWithProfileName:SRString(d, @"profile")];
   if (err) {
     return err;
   }
-  r.profile = [SREnvironment normalizedProfile:Str(d, @"profile")];
+  r.profile = [SREnvironment normalizedProfile:SRString(d, @"profile")];
   r.headless = [d[@"headless"] isEqual:@YES];
   r.withWatchApp = [d[@"withWatchApp"] isEqual:@YES];
   if ([d[@"pick"] isKindOfClass:NSArray.class]) {
@@ -423,7 +411,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     }
     r.pickPresets = presets;
   }
-  NSString *rtSpec = Str(d, @"runtime"), *devSpec = Str(d, @"device");
+  NSString *rtSpec = SRString(d, @"runtime"), *devSpec = SRString(d, @"device");
   SRPlatform platform = [SRAppInfo platformOfExecutable:exe];
   SRRuntime *rt = rtSpec ? [SREnvironment runtimeMatching:rtSpec platform:platform] : [SREnvironment defaultRuntimeForPlatform:platform];
   if (!rt && rtSpec) {
@@ -445,7 +433,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       }
     }
   }
-  r.env = [self environmentFrom:env for:r extraLibrary:Str(d, @"insert") overrides:nil];
+  r.env = [self environmentFrom:env for:r extraLibrary:SRString(d, @"insert") overrides:nil];
   return nil;
 }
 
@@ -469,6 +457,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (r.session.headless) {
     m[@"headless"] = @YES;
   }
+  m[@"log"] = r.logPath ?: r.session.logPath;
   return m;
 }
 - (NSArray<SRRequest *> *)runningInstances {
@@ -483,15 +472,20 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
 
 // The running instance `spec` names: a pid, or an app (its name, bundle ID, executable name or path); among those in
 // `profile` if one is given ("default" too). Several matching instances are an error.
-- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSString **)err {
+- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
+  return [self instanceMatching:spec profile:profile among:[self runningInstances] error:err];
+}
+- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err {
+  NSDictionary *__autoreleasing ignored;
+  err = err ? err : &ignored;
   if (!spec) {
-    *err = @"Which app? Give a pid or an app (simrun list shows them)";
+    *err = SRError(@"usage", @"Which app? Give a pid or an app (simrun list shows them)");
     return nil;
   }
   BOOL byPid = [spec rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound;
   NSString *want = [SREnvironment normalizedProfile:profile];
   NSMutableArray<SRRequest *> *found = [NSMutableArray array];
-  for (SRRequest *r in [self runningInstances]) {
+  for (SRRequest *r in instances) {
     if (profile && !SameProfile(r.profile, want)) {
       continue;
     }
@@ -508,10 +502,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   }
   NSString *where = profile ? [NSString stringWithFormat:@" in profile %@", want ?: @"default"] : @"";
   if (!found.count) {
-    *err = [NSString stringWithFormat:@"No running app matches \"%@\"%@ (simrun list shows them)", spec, where];
+    *err = SRError(@"no_such_app", @"No running app matches \"%@\"%@ (simrun list shows them)", spec, where);
   } else {
-    *err = [NSString stringWithFormat:@"%@ is running %lu times%@ (pids %@): give a pid%@", spec, (unsigned long)found.count, where,
-               [[found valueForKeyPath:@"session.pid"] componentsJoinedByString:@", "], profile ? @"" : @" or --profile"];
+    *err = SRError(@"ambiguous_app", @"%@ is running %lu times%@ (pids %@): give a pid%@", spec, (unsigned long)found.count, where,
+                   [[found valueForKeyPath:@"session.pid"] componentsJoinedByString:@", "], profile ? @"" : @" or --profile");
   }
   return nil;
 }
@@ -522,7 +516,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if ([action isEqual:@"remote"]) {
     id enable = d[@"enable"];
     if ([enable isKindOfClass:NSNumber.class] && ![_remote setEnabled:[enable boolValue] error:&err]) {
-      return @{ @"error": err ?: @"failed" };
+      return SRError(@"failed", @"%@", err ?: @"failed");
     }
     if ([d[@"reset"] boolValue] && _remote.enabled) {
       [_remote resetAccessKey];
@@ -540,16 +534,20 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     }
     return @{ @"instances": list };
   }
+  if ([action isEqual:@"logs"]) {
+    return [self logsRequest:d];
+  }
   if ([action isEqual:@"screenshot"]) {
-    SRRequest *r = [self instanceMatching:Str(d, @"instance") profile:Str(d, @"profile") error:&err];
+    NSDictionary *none = nil;
+    SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
     if (!r) {
-      return @{ @"error": err };
+      return none;
     }
     NSData *png = [r.session screenshotPNG];
-    return png ? @{ @"png": png } : @{ @"error": [NSString stringWithFormat:@"%@ hasn't shown anything yet", r.session.title] };
+    return png ? @{ @"png": png } : SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
   }
   if ([action isEqual:@"profiles"]) {
-    NSString *app = Str(d, @"app");
+    NSString *app = SRString(d, @"app");
     NSArray *ids = [SREnvironment containerIdentifiers];
     if (app) {
       BOOL dir = NO;
@@ -584,11 +582,11 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     return @{ @"runtimes": list };
   }
   if ([action isEqual:@"devices"]) {
-    NSString *spec = Str(d, @"runtime");
+    NSString *spec = SRString(d, @"runtime");
     SRRuntime *rt = !spec ? [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot]
                           : [SREnvironment runtimeMatching:spec] ?: [SREnvironment runtimeMatching:spec platform:SRPlatformWatchOS];
     if (!rt) {
-      return @{ @"error": [NSString stringWithFormat:@"No installed runtime matches \"%@\" (simrun runtimes lists them)", spec] };
+      return SRError(@"failed", @"No installed runtime matches \"%@\" (simrun runtimes lists them)", spec);
     }
     SRDeviceType *def = [SREnvironment defaultDeviceTypeForRuntime:rt];
     NSMutableArray *list = [NSMutableArray array];
@@ -602,7 +600,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     return @{ @"pid": @(getpid()), @"runtime": [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot ?: @"",
               @"instances": @([self runningInstances].count) };
   }
-  return @{ @"error": [NSString stringWithFormat:@"Unknown request \"%@\" (is SimRun older than this simrun?)", action ?: @""] };
+  return SRError(@"failed", @"Unknown request \"%@\" (is SimRun older than this simrun?)", action ?: @"");
 }
 
 - (void)reply:(SRRequest *)r dict:(NSDictionary *)d {

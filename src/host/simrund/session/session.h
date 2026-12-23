@@ -5,7 +5,7 @@
 #include <mach/mach.h>
 #include "protocol.h"
 
-@class SRSession, SRLayerMirror;
+@class SRSession, SRLayerMirror, SRScriptRun;
 typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 
 @interface SRSession : NSObject <NSWindowDelegate>
@@ -35,15 +35,17 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 // Collect the app's stdout/stderr from `fd` (read end of a pipe; the session owns it) into the log window and
 // ~/Library/Logs/SimRun/<title>.log. Used for apps launched from the launcher (no terminal).
 - (void)captureOutputFrom:(int)fd;
+@property (readonly) NSString *logPath;   // that file; nil if the output isn't collected
 - (void)showLog;
 // The app's screen as it last presented it, as PNG at its pixel size; nil before its first frame.
 - (NSData *)screenshotPNG;
-// Runs a JavaScript `source` in the app (the script module). `output` is called on a background queue with each console
-// line ("log"), with `snapshot` the screen as text once the script has ended and the UI has settled ("snapshot"), then
-// once more with the outcome: "result" (the script's value, possibly empty), "exception" (it threw) or "error" (the
-// app went away first). NO if the app can't run scripts: it isn't running, it hasn't started its script channel yet,
-// or it was launched with SCRIPT_DISABLE.
-- (BOOL)runScript:(NSString *)source snapshot:(BOOL)snapshot output:(void (^)(NSString *key, NSString *text))output;
+// Runs a JavaScript `source` in the app (scriptrun.h); nil if the app can't run scripts: it isn't running, it hasn't
+// started its script channel yet, or it was launched with SCRIPT_DISABLE.
+- (SRScriptRun *)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *key, NSString *text))output;
+// The app has drawn its first frame and (unless launched with SCRIPT_DISABLE) takes scripts. The block runs once, on
+// the main thread, as soon as that is so; never if the app exits first.
+@property (readonly, getter=isUsable) BOOL usable;
+- (void)whenUsable:(dispatch_block_t)block;
 
 // A live copy of the app's layer tree (layermirror.h, inspect.md), shared by everyone watching it: the first observer
 // starts it streaming from the app, removing the last one stops it. Observers run on the main thread after each batch

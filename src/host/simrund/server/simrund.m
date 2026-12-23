@@ -24,7 +24,25 @@ void SRLog(NSString *fmt, ...) {
   fprintf(stderr, "[simrund] %s\n", s.UTF8String);
 }
 
-@implementation SRRequest
+@implementation SRRequest {
+  NSMutableArray<dispatch_block_t> *_afterExit;
+}
+- (void)afterExit:(dispatch_block_t)block {
+  if (_exitStatus) {
+    block();
+    return;
+  }
+  _afterExit = _afterExit ?: [NSMutableArray array];
+  [_afterExit addObject:[block copy]];
+}
+- (void)didExit:(int)status {
+  _exitStatus = @(status);
+  NSArray *blocks = _afterExit;
+  _afterExit = nil;
+  for (dispatch_block_t b in blocks) {
+    b();
+  }
+}
 - (instancetype)init {
   if ((self = [super init])) {
     _sock = _fd0 = _fd1 = _fd2 = _captureFD = -1;
@@ -46,6 +64,7 @@ void SRLog(NSString *fmt, ...) {
     _preparing = [NSMutableArray array];
     _pending = [NSMutableArray array];
     _active = [NSMutableArray array];
+    _ended = [NSMutableArray array];
     _openAtLaunch = [NSMutableArray array];
     _simns = [NSMutableDictionary dictionary];
     if (mode == SRModeGUI) {

@@ -3,7 +3,7 @@
 
 const { locators, waitForIdle, defaults } = internal;
 
-const app = Object.freeze({
+const app = Object.freeze(internal.trackAll({
   // finding elements (locator.js)
   getByRole: (role, options) => locators.getByRole(role, options),
   getByText: (text, options) => locators.getByText(text, options),
@@ -49,7 +49,7 @@ const app = Object.freeze({
   },
 
   // what's underneath: the accessibility elements as records, the raw accessibility tree, the view hierarchy
-  ax: Object.freeze({
+  ax: Object.freeze(internal.trackAll({
     elements: async ({ all = false } = {}) => {
       await internal.ready();
       return internal.collect().filter(e => all || e.visible);
@@ -58,9 +58,9 @@ const app = Object.freeze({
       await internal.ready();
       return native.ax.tree(!!all);
     },
-  }),
+  }, 'app.ax')),
   views: () => native.ui.views(),
-});
+}, 'app'));
 
 const objc = Object.freeze({
   // send(target, "selector:with:", ...args): target is an object from an earlier call, or a class name
@@ -71,6 +71,6 @@ const objc = Object.freeze({
   classes: filter => native.objc.classes(filter ?? ''),
 });
 
-for (const [name, value] of Object.entries({ app, expect: internal.expect, objc, sleep: internal.sleep })) {
+for (const [name, value] of Object.entries({ app, expect: internal.expect, objc, sleep: internal.trackedSleep })) {
   Object.defineProperty(globalThis, name, { value, writable: false, enumerable: false, configurable: false });
 }

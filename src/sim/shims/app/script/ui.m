@@ -59,11 +59,21 @@ static uint64_t (*SRFrameCountFunction(void))(void) {
   return f;
 }
 
+static NSMutableDictionary<NSNumber *, NSValue *> *gFingersDown;
+void SRCancelTouches(void) {
+  [gFingersDown enumerateKeysAndObjectsUsingBlock:^(NSNumber *finger, NSValue *at, BOOL *stop) {
+    SRHIDTouchFinger(finger.intValue, 4, (float)at.CGPointValue.x, (float)at.CGPointValue.y);
+  }];
+  [gFingersDown removeAllObjects];
+}
+
 void SRInstallUIBindings(JSValue *native) {
+  gFingersDown = [NSMutableDictionary dictionary];
   Class V = SRJSValueClass();
   JSValue *ui = [V valueWithNewObjectInContext:native.context];
   // touch(finger, phase, x, y): phase 1 began, 2 moved, 3 ended, 4 cancelled (hid.h); scene points
   ui[@"touch"] = ^JSValue *(int finger, int phase, double x, double y) {
+    gFingersDown[@(finger)] = phase < 3 ? @(CGPointMake(x, y)) : nil;
     SRHIDTouchFinger(finger, phase, (float)x, (float)y);
     return [V valueWithUndefinedInContext:SRCurrentContext()];
   };
@@ -83,9 +93,9 @@ void SRInstallUIBindings(JSValue *native) {
   };
   // afterKeys(fn): fn called once UIKit has handled the keys sent with key() (hid.h); text sent after keys waits for it
   ui[@"afterKeys"] = ^JSValue *(JSValue *fn) {
-    SRHIDAfterKeys(^{
+    SRHIDAfterKeys(SRInScript(^{
       [fn callWithArguments:@[]];
-    });
+    }));
     return [V valueWithUndefinedInContext:SRCurrentContext()];
   };
   // type(string): into the focused text input, one character at a time, as typed (textinput.h); false if none has focus

@@ -18,6 +18,9 @@
 - (NSDictionary *)applyBatch:(NSDictionary *)batch;
 // The tree as text, one layer per line, indented under its superlayer.
 - (NSString *)treeDescription;
+// The same as data, for `simrun inspect --json`: each layer's properties (inspect.md) with its id, class and parent's
+// id, in drawing order.
+- (NSArray<NSDictionary *> *)layerList;
 // A line about what applyBatch: returned.
 - (NSString *)describeChanges:(NSDictionary *)changes;
 // The copy drawn by Core Animation, offscreen (SRRenderPNG), at `scale` pixels per point; nil before the first batch.

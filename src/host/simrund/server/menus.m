@@ -140,7 +140,12 @@
   [[self frontRequest].session terminate];
 }
 - (void)showFrontAppLog:(id)s {
-  [[self frontRequest].session showLog];
+  SRRequest *r = [self frontRequest];
+  if (r.logPath) {
+    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:r.logPath]];
+    return;
+  }
+  [r.session showLog];
 }
 - (void)showKeychain:(id)s {
   [SRKeychainWindow.shared showWithFilter:nil];
