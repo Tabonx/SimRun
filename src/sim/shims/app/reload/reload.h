@@ -14,7 +14,7 @@ typedef struct SRSymbol {
   int32_t next;    // the next entry with this hash; newer entries come first
   uint32_t hash;
   bool text;
-  bool external;
+  bool external, retired;
 } SRSymbol;
 
 // An object file the app was linked from, by its debug map.
@@ -28,6 +28,8 @@ const SRSymbol *SRSymbolFind(const char *name);
 const SRSymbol *SRSymbolNext(const SRSymbol *symbol);
 void SRSymbolAdd(const char *name, uintptr_t addr, bool text, bool external);
 const char *SRSymbolNameAt(uintptr_t addr);
+void SRSymbolRetire(const char *name);   // what has the name so far isn't found any more
+void SRSymbolsEach(const char *suffix, void (^visit)(const SRSymbol *symbol));   // the newest of each name
 const SRLinkedObject *SRLinkedObjects(size_t *count);
 void SRAppImages(void (^visit)(const struct mach_header_64 *header, intptr_t slide, const char *path));
 BOOL SRImageTextRange(uintptr_t addr, uintptr_t *start, uintptr_t *end);
@@ -94,6 +96,16 @@ void SRUpdateClasses(SRLink *link, SRPatch *patch);
 void SREraseBodies(void);
 BOOL SREraseUpdate(uintptr_t conformance, uintptr_t replacement);   // NO: not an erased conformance
 BOOL SREraseCovers(uintptr_t conformance);
+void SREraseNew(uintptr_t conformance, SRPatch *patch);   // of a type that came with a reload
+BOOL SREraseIsView(uintptr_t descriptor);                 // a view, modifier or style of the app
+
+// ---- renew.m: views whose stored properties changed. New code gets a new type of that name, and so do the views that
+// hold one; what is on the screen is replaced, and with it their own state
+void SRRenewNone(void);
+NSString *SRRenew(NSSet<NSString *> *descriptors);   // by symbol, and what holds them; or why it can't be done
+NSArray<NSString *> *SRRenewed(void);                // symbols of their descriptors
+BOOL SRIsRenewed(uintptr_t descriptor);
+BOOL SRInvolvesRenewed(const char *symbol);
 
 // ---- redraw.m
 NSUInteger SRRedraw(NSSet<Class> *changed);

@@ -24,7 +24,7 @@ typedef struct {
 } SRErased;
 
 static SRErased *gErased;
-static size_t gErasedCount;
+static size_t gErasedCount, gErasedCapacity;
 static int32_t *gIndex;
 static size_t gIndexMask;
 
@@ -162,131 +162,164 @@ static void CopyRelative(uintptr_t to, uintptr_t from) {
   *(int32_t *)to = offset;
 }
 
-void SREraseBodies(void) {
-  gAnyViewConformance = dlsym(RTLD_DEFAULT, "$s7SwiftUI7AnyViewVAA0D0AAMc");
-  gAnyViewType = dlsym(RTLD_DEFAULT, "$s7SwiftUI7AnyViewVN");
-  swiftGetWitnessTable = dlsym(RTLD_DEFAULT, "swift_getWitnessTable");
-  *(void **)&swiftGetAssociatedType = dlsym(RTLD_DEFAULT, "swift_getAssociatedTypeWitness");
-  *(void **)&swiftGetAssociatedConformance = dlsym(RTLD_DEFAULT, "swift_getAssociatedConformanceWitness");
-  *(void **)&anyViewInit = dlsym(RTLD_DEFAULT, "$s7SwiftUI7AnyViewVyACxcAA0D0RzlufC");
-  if (!gAnyViewConformance || !gAnyViewType || !swiftGetWitnessTable || !swiftGetAssociatedType || !swiftGetAssociatedConformance || !anyViewInit) {
+static const uint8_t *gAnyViewName, *gAnyViewTableName;   // mangled: the type, and a function that gives its conformance to View
+static NSMutableDictionary<NSNumber *, NSData *> *gProtocols;
+static NSMutableIndexSet *gWithArgument;   // protocols whose body is a function
+
+static uint8_t *Room(size_t size) {
+  static uint8_t *next, *end;
+  size = (size + 15) & ~(size_t)15;
+  if (next + size > end) {
+    size_t chunk = MAX(size, 1 << 18);
+    next = SRAllocate(chunk);
+    end = next ? next + chunk : NULL;
+  }
+  uint8_t *result = next;
+  next += next ? size : 0;
+  return result;
+}
+
+static BOOL Prepare(void) {
+  static dispatch_once_t once;
+  static BOOL ready;
+  dispatch_once(&once, ^{
+    gAnyViewConformance = dlsym(RTLD_DEFAULT, "$s7SwiftUI7AnyViewVAA0D0AAMc");
+    gAnyViewType = dlsym(RTLD_DEFAULT, "$s7SwiftUI7AnyViewVN");
+    swiftGetWitnessTable = dlsym(RTLD_DEFAULT, "swift_getWitnessTable");
+    *(void **)&swiftGetAssociatedType = dlsym(RTLD_DEFAULT, "swift_getAssociatedTypeWitness");
+    *(void **)&swiftGetAssociatedConformance = dlsym(RTLD_DEFAULT, "swift_getAssociatedConformanceWitness");
+    *(void **)&anyViewInit = dlsym(RTLD_DEFAULT, "$s7SwiftUI7AnyViewVyACxcAA0D0RzlufC");
+    uint8_t *names = Room(64);
+    if (!names || !gAnyViewConformance || !gAnyViewType || !swiftGetWitnessTable || !swiftGetAssociatedType || !swiftGetAssociatedConformance || !anyViewInit) {
+      return;
+    }
+    strcpy((char *)names, "7SwiftUI7AnyViewV");
+    gAnyViewName = names;
+    uint8_t *table = names + 32;
+    table[0] = 0xff;
+    table[1] = 7;
+    int32_t accessor = (int32_t)((uintptr_t)AnyViewTable - (uintptr_t)(table + 2));
+    memcpy(table + 2, &accessor, sizeof accessor);
+    gAnyViewTableName = table;
+    gProtocols = [NSMutableDictionary dictionary];
+    gWithArgument = [NSMutableIndexSet indexSet];
+    ready = YES;
+  });
+  return ready;
+}
+
+static void Index(size_t i) {
+  if ((i + 1) * 2 > gIndexMask + 1 || !gIndex) {
+    size_t slots = gIndex ? (gIndexMask + 1) * 2 : 1024;
+    gIndex = realloc(gIndex, slots * sizeof *gIndex);
+    memset(gIndex, 0xff, slots * sizeof *gIndex);
+    gIndexMask = slots - 1;
+    for (size_t k = 0; k < i; k++) {
+      Index(k);
+    }
+  }
+  size_t slot = Slot(gErased[i].conformance);
+  while (gIndex[slot] >= 0) {
+    slot = (slot + 1) & gIndexMask;
+  }
+  gIndex[slot] = (int32_t)i;
+}
+
+// Makes a conformance say that the body is an AnyView. What it said is kept in a copy, for the body's own type.
+static void EraseConformance(uintptr_t from, SRPatch *patch) {
+  uint32_t flags = *(const uint32_t *)(from + 12);
+  uint32_t conditions = (flags >> 8) & 0xff;
+  // a conformance with conditions needs their witness tables to be instantiated, which its callers don't pass on
+  if (!(flags & (1 << 16)) || !(flags & (1 << 17)) || conditions || (flags >> 24)) {
     return;
   }
+  uintptr_t protocol = RelativeIndirectable(from);
+  NSData *known = gProtocols[@(protocol)];
+  if (!known) {
+    SRProtocol parts = {0};
+    BOOL takesArgument = NO;
+    known = ReadProtocol(protocol, &parts, &takesArgument) ? [NSData dataWithBytes:&parts length:sizeof parts] : [NSData data];
+    gProtocols[@(protocol)] = known;
+    if (takesArgument) {
+      [gWithArgument addIndex:protocol];
+    }
+  }
+  if (!known.length) {
+    return;
+  }
+  size_t offset = 16 + ((flags >> 6) & 1) * 4;
+  uint32_t count = *(const uint32_t *)(from + offset);
+  size_t table = offset + 4 + 8 * count;   // sizes, then its instantiator and where its instances are kept
+  uint8_t *room = Room(16 * sizeof(void *) + table + 12);
+  if (!room) {
+    return;
+  }
+  SRErased erased = {.conformance = from, .original = (uintptr_t)room + 16 * sizeof(void *)};
+  memcpy(&erased.protocol, known.bytes, sizeof erased.protocol);
+  uintptr_t copy = erased.original;
+  memcpy((void *)copy, (const void *)from, table + 12);
+  for (size_t at = 0; at < offset; at += at == 8 ? 8 : 4) {   // all but the flags
+    CopyRelative(copy + at, from + at);
+  }
+  for (uint32_t w = 0; w < count; w++) {
+    size_t at = offset + 4 + 8 * w;
+    CopyRelative(copy + at, from + at);
+    CopyRelative(copy + at + 4, from + at + 4);
+    const void *requirement = (const void *)RelativeIndirectable(from + at);
+    uintptr_t witness = 0;
+    if (requirement == erased.protocol.bodyType) {
+      witness = (uintptr_t)gAnyViewName | 1;
+    } else if (requirement == erased.protocol.bodyView) {
+      witness = (uintptr_t)gAnyViewTableName | 1;
+    } else if (requirement == (const char *)erased.protocol.protocolBase + 8 * erased.protocol.bodyIndex) {
+      witness = [gWithArgument containsIndex:protocol] ? (uintptr_t)ErasedFunction : (uintptr_t)ErasedGetter;
+    }
+    if (witness) {
+      int32_t relative = (int32_t)(witness - (from + at + 4));
+      [patch write:&relative length:sizeof relative at:from + at + 4];
+    }
+  }
+  CopyRelative(copy + table + 4, from + table + 4);
+  *(int32_t *)(copy + table + 8) = (int32_t)((uintptr_t)room - (copy + table + 8));
+  if (gErasedCount == gErasedCapacity) {
+    gErasedCapacity = MAX(256, gErasedCapacity * 2);
+    gErased = realloc(gErased, gErasedCapacity * sizeof *gErased);
+  }
+  gErased[gErasedCount] = erased;
+  Index(gErasedCount++);
+}
 
-  // the conformances to change
-  NSMutableData *found = [NSMutableData data];
-  __block size_t copySize = 0;
-  NSMutableDictionary<NSNumber *, NSData *> *protocols = [NSMutableDictionary dictionary];
-  NSMutableIndexSet *withArgument = [NSMutableIndexSet indexSet];
+void SREraseBodies(void) {
+  if (!Prepare()) {
+    return;
+  }
+  SRPatch *patch = [[SRPatch alloc] init];
   SRAppImages(^(const struct mach_header_64 *header, intptr_t slide, const char *path) {
     unsigned long size = 0;
     const int32_t *records = (const int32_t *)getsectiondata(header, "__TEXT", "__swift5_proto", &size);
-    if (!records) {
-      return;
-    }
-    for (unsigned long i = 0; i < size / 4; i++) {
-      uintptr_t conformance = RelativeIndirectable((uintptr_t)&records[i]);
-      uint32_t flags = *(const uint32_t *)(conformance + 12);
-      uint32_t conditions = (flags >> 8) & 0xff;
-      // a conformance with conditions needs their witness tables to be instantiated, which its callers don't pass on
-      if (!(flags & (1 << 16)) || !(flags & (1 << 17)) || conditions || (flags >> 24)) {
-        continue;
-      }
-      uintptr_t protocol = RelativeIndirectable(conformance);
-      NSData *known = protocols[@(protocol)];
-      if (!known) {
-        SRProtocol parts = {0};
-        BOOL takesArgument = NO;
-        known = ReadProtocol(protocol, &parts, &takesArgument) ? [NSData dataWithBytes:&parts length:sizeof parts] : [NSData data];
-        protocols[@(protocol)] = known;
-        if (takesArgument) {
-          [withArgument addIndex:protocol];
-        }
-      }
-      if (known.length) {
-        SRErased erased = {.conformance = conformance};
-        memcpy(&erased.protocol, known.bytes, sizeof erased.protocol);
-        [found appendBytes:&erased length:sizeof erased];
-        copySize += 16 + 4 + 4 + 8 * *(const uint32_t *)(conformance + 16 + ((flags >> 6) & 1) * 4) + 16;
-      }
+    for (unsigned long i = 0; records && i < size / 4; i++) {
+      EraseConformance(RelativeIndirectable((uintptr_t)&records[i]), patch);
     }
   });
-  gErasedCount = found.length / sizeof(SRErased);
-  if (!gErasedCount) {
-    return;
-  }
-  size_t namesSize = 64;
-  uint8_t *memory = SRAllocate(namesSize + copySize + gErasedCount * 16 * sizeof(void *));
-  if (!memory) {
-    gErasedCount = 0;
-    return;
-  }
-  gErased = malloc(found.length);
-  memcpy(gErased, found.bytes, found.length);
-  size_t slots = 16;
-  while (slots < gErasedCount * 2) {
-    slots *= 2;
-  }
-  gIndexMask = slots - 1;
-  gIndex = malloc(slots * sizeof *gIndex);
-  memset(gIndex, 0xff, slots * sizeof *gIndex);
-
-  // AnyView's mangled name, and a reference to the function that gives AnyView's conformance to View
-  uint8_t *typeName = memory, *viewName = memory + 32;
-  strcpy((char *)typeName, "7SwiftUI7AnyViewV");
-  viewName[0] = 0xff;
-  viewName[1] = 7;
-  int32_t accessor = (int32_t)((uintptr_t)AnyViewTable - (uintptr_t)(viewName + 2));
-  memcpy(viewName + 2, &accessor, sizeof accessor);
-
-  uintptr_t cache = (uintptr_t)memory + namesSize, copy = cache + gErasedCount * 16 * sizeof(void *);
-  SRPatch *patch = [[SRPatch alloc] init];
-  for (size_t i = 0; i < gErasedCount; i++) {
-    SRErased *erased = &gErased[i];
-    uintptr_t from = erased->conformance;
-    uint32_t flags = *(const uint32_t *)(from + 12);
-    size_t offset = 16 + ((flags >> 6) & 1) * 4;
-    uint32_t count = *(const uint32_t *)(from + offset);
-    copy = (copy + 3) & ~(uintptr_t)3;
-    erased->original = copy;
-    memcpy((void *)copy, (const void *)from, offset + 4 + 8 * count + 16);
-    CopyRelative(copy, from);
-    CopyRelative(copy + 4, from + 4);
-    CopyRelative(copy + 8, from + 8);
-    if (offset > 16) {
-      CopyRelative(copy + 16, from + 16);
-    }
-    uintptr_t protocol = RelativeIndirectable(from);
-    for (uint32_t w = 0; w < count; w++) {
-      size_t at = offset + 4 + 8 * w;
-      CopyRelative(copy + at, from + at);
-      CopyRelative(copy + at + 4, from + at + 4);
-      const void *requirement = (const void *)RelativeIndirectable(from + at);
-      uintptr_t witness = 0;
-      if (requirement == erased->protocol.bodyType) {
-        witness = (uintptr_t)typeName | 1;
-      } else if (requirement == erased->protocol.bodyView) {
-        witness = (uintptr_t)viewName | 1;
-      } else if (requirement == (const char *)erased->protocol.protocolBase + 8 * erased->protocol.bodyIndex) {
-        witness = [withArgument containsIndex:protocol] ? (uintptr_t)ErasedFunction : (uintptr_t)ErasedGetter;
-      }
-      if (witness) {
-        int32_t relative = (int32_t)(witness - (from + at + 4));
-        [patch write:&relative length:sizeof relative at:from + at + 4];
-      }
-    }
-    size_t table = offset + 4 + 8 * count;   // sizes, then its instantiator and where its instances are kept
-    CopyRelative(copy + table + 4, from + table + 4);
-    *(int32_t *)(copy + table + 8) = (int32_t)(cache - (copy + table + 8));
-    cache += 16 * sizeof(void *);
-    copy += table + 12;
-    size_t slot = Slot(from);
-    while (gIndex[slot] >= 0) {
-      slot = (slot + 1) & gIndexMask;
-    }
-    gIndex[slot] = (int32_t)i;
-  }
   if (![patch apply]) {
     NSLog(@"[reload] cannot change the views' conformances");
   }
+}
+
+void SREraseNew(uintptr_t conformance, SRPatch *patch) {
+  if (gErasedCount) {
+    EraseConformance(conformance, patch);
+  }
+}
+
+BOOL SREraseIsView(uintptr_t descriptor) {
+  for (size_t i = 0; i < gErasedCount; i++) {
+    uintptr_t conformance = gErased[i].conformance;
+    uint32_t kind = (*(const uint32_t *)(conformance + 12) >> 3) & 7;
+    uintptr_t type = kind == 0 ? Relative(conformance + 4) : kind == 1 ? *(const uintptr_t *)Relative(conformance + 4) : 0;
+    if (type == descriptor) {
+      return YES;
+    }
+  }
+  return NO;
 }

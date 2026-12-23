@@ -70,7 +70,13 @@ static BOOL SameText(const uint8_t *a, const uint8_t *b) {
       if (d == 2) {
         targetB = *(const uintptr_t *)targetB;
       }
-      if (c > 2 || targetA == targetB) {
+      if (c > 2) {
+        continue;
+      }
+      if (SRIsRenewed(targetA)) {
+        return NO;
+      }
+      if (targetA == targetB) {
         continue;
       }
       NSString *name = NameAt(targetB);
@@ -243,6 +249,25 @@ static BOOL SameAssociatedTypes(uintptr_t a, uintptr_t b) {
   return YES;
 }
 
+// A renewed type can't be in what the app calls through a table that it keeps: a class's methods, or how another type
+// meets a protocol. The symbol of the function, or nil.
+static NSString *RenewalProblem(const char *name) {
+  NSString *descriptor = [@(name) stringByAppendingString:@"Tq"];
+  if (SRSymbolFind(descriptor.UTF8String)) {
+    return @(name);
+  }
+  size_t length = strlen(name);
+  if (length > 2 && SRSymbolIs(name, "TW") && SRSymbolFind(name)) {
+    for (NSString *renewed in SRRenewed()) {   // its own conformance starts with its name
+      if (!strncmp(name, renewed.UTF8String, renewed.length - 2)) {
+        return nil;
+      }
+    }
+    return @(name);
+  }
+  return nil;
+}
+
 NSArray<NSDictionary *> *SRIncompatibilities(SRLink *link) {
   NSMutableArray *found = [NSMutableArray array];
   gLink = link;
@@ -258,6 +283,13 @@ NSArray<NSDictionary *> *SRIncompatibilities(SRLink *link) {
       const struct nlist_64 *symbol = &object->_symbols[i];
       const char *name = [object nameOf:symbol];
       if ((symbol->n_type & N_STAB) || (symbol->n_type & N_TYPE) != N_SECT || strncmp(name, "_$s", 3)) {
+        continue;
+      }
+      if (SRInvolvesRenewed(name)) {
+        NSString *problem = RenewalProblem(name);
+        if (problem) {
+          [found addObject:@{ @"kind" : @"renewal", @"symbol" : problem, @"object" : object.path }];
+        }
         continue;
       }
       BOOL type = SRSymbolIs(name, "Mn"), protocol = SRSymbolIs(name, "Mp"), conformance = SRSymbolIs(name, "Mc"), opaque = SRSymbolIs(name, "MQ");

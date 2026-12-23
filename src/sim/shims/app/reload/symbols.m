@@ -155,7 +155,7 @@ BOOL SRSymbolsLoad(void) {
 const SRSymbol *SRSymbolFind(const char *name) {
   uint32_t hash = Hash(name);
   for (int32_t i = gBuckets[hash & gMask]; i >= 0; i = gSymbols[i].next) {
-    if (gSymbols[i].hash == hash && !strcmp(gSymbols[i].name, name)) {
+    if (gSymbols[i].hash == hash && !gSymbols[i].retired && !strcmp(gSymbols[i].name, name)) {
       return &gSymbols[i];
     }
   }
@@ -164,7 +164,7 @@ const SRSymbol *SRSymbolFind(const char *name) {
 
 const SRSymbol *SRSymbolNext(const SRSymbol *symbol) {
   for (int32_t i = symbol->next; i >= 0; i = gSymbols[i].next) {
-    if (gSymbols[i].hash == symbol->hash && !strcmp(gSymbols[i].name, symbol->name)) {
+    if (gSymbols[i].hash == symbol->hash && !gSymbols[i].retired && !strcmp(gSymbols[i].name, symbol->name)) {
       return &gSymbols[i];
     }
   }
@@ -173,6 +173,23 @@ const SRSymbol *SRSymbolNext(const SRSymbol *symbol) {
 
 void SRSymbolAdd(const char *name, uintptr_t addr, bool text, bool external) {
   Insert((SRSymbol){.name = name, .addr = addr, .hash = Hash(name), .text = text, .external = external});
+}
+
+void SRSymbolRetire(const char *name) {
+  const SRSymbol *symbol;
+  while ((symbol = SRSymbolFind(name))) {
+    gSymbols[symbol - gSymbols].retired = true;
+  }
+}
+
+void SRSymbolsEach(const char *suffix, void (^visit)(const SRSymbol *)) {
+  size_t n = strlen(suffix);
+  for (size_t i = 0; i < gCount; i++) {
+    size_t length = strlen(gSymbols[i].name);
+    if (length > n && !strcmp(gSymbols[i].name + length - n, suffix) && SRSymbolFind(gSymbols[i].name) == &gSymbols[i]) {
+      visit(&gSymbols[i]);
+    }
+  }
 }
 
 const char *SRSymbolNameAt(uintptr_t addr) {

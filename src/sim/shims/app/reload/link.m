@@ -97,7 +97,7 @@ static BOOL HasIdentity(const char *name) {
   }
   const SRSymbol *existing = SRSymbolFind(name);
   BOOL external = (symbol->n_type & (N_EXT | N_PEXT)) != 0;
-  return existing && !existing->text && (external || !strncmp(name, "_$s", 3) || !SRSymbolNext(existing));
+  return existing && !existing->text && !SRInvolvesRenewed(name) && (external || !strncmp(name, "_$s", 3) || !SRSymbolNext(existing));
 }
 
 - (NSString *)link {

@@ -29,4 +29,5 @@ NSData *SRMakeFinal(NSString *source, NSSet<NSString *> *members);
 
 // ---- names.m
 NSString *SRDemangle(NSString *symbol);
+NSString *SRTypeName(NSString *descriptor);   // of a "nominal type descriptor for" symbol and the like
 NSArray<NSString *> *SRDeclarations(NSArray<NSString *> *symbols, NSSet<NSString *> *modules);   // as the source of these modules calls them

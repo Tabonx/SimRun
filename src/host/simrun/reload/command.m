@@ -168,7 +168,7 @@ enum { RELOADED = 0, FAILED = 1, NEEDS_RELAUNCH = 3 };
 
 static NSString *Reason(NSDictionary *difference) {
   NSString *symbol = SRDemangle(difference[@"symbol"]);
-  NSString *subject = [symbol componentsSeparatedByString:@" for "].lastObject;
+  NSString *subject = SRTypeName(difference[@"symbol"]);
   NSString *kind = difference[@"kind"], *detail = difference[@"detail"] ?: @"";
   if ([kind isEqual:@"layout"]) {
     return [NSString stringWithFormat:@"the stored properties or cases of %@ changed%@", subject, detail.length ? [@": " stringByAppendingString:detail] : @""];
@@ -182,16 +182,22 @@ static NSString *Reason(NSDictionary *difference) {
   if ([kind isEqual:@"body"]) {
     return [NSString stringWithFormat:@"%@ now returns a view of another type, which takes an app started with `simrun run --reload`", subject];
   }
+  if ([kind isEqual:@"renewal"]) {
+    return [NSString stringWithFormat:@"%@ takes a view whose stored properties changed", symbol];
+  }
   return [NSString stringWithFormat:@"%@: %@ %@", kind, subject, detail];
 }
 
-- (int)refuse:(NSArray<NSDictionary *> *)differences {
+- (int)refuse:(NSArray<NSDictionary *> *)differences because:(NSString *)reason {
   NSMutableOrderedSet<NSString *> *reasons = [NSMutableOrderedSet orderedSet];
   for (NSDictionary *difference in differences) {
     [reasons addObject:Reason(difference)];
   }
   fprintf(stderr, "simrun: this change needs a relaunch, the app goes on as it was:\n");
   for (NSString *reason in reasons) {
+    fprintf(stderr, "  %s\n", reason.UTF8String);
+  }
+  if (reason.length) {
     fprintf(stderr, "  %s\n", reason.UTF8String);
   }
   fprintf(stderr, "Build the app and run it again.\n");
@@ -306,7 +312,6 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
   NSArray<NSDictionary *> *rebuilt = entries;
   NSMutableArray<NSDictionary *> *again = [NSMutableArray array];
   NSDictionary *answer = nil;
-  BOOL complete = NO;
   NSDate *compiling = NSDate.date;
   NSTimeInterval spent = 0;
   for (;;) {
@@ -321,7 +326,7 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
     }
     for (;;) {
       NSArray *all = [[rebuilt arrayByAddingObjectsFromArray:objects] arrayByAddingObjectsFromArray:again];
-      answer = [self call:@"load:" with:@{ @"objects" : all, @"complete" : @(complete) } error:&error];
+      answer = [self call:@"load:" with:@{ @"objects" : all } error:&error];
       if (!answer) {
         return Fail(@"%@", error);
       }
@@ -331,7 +336,6 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
       for (NSString *object in answer[@"again"]) {
         [again addObject:@{ @"object" : object }];
       }
-      complete = YES;
     }
     NSMutableOrderedSet<NSString *> *dependents = [NSMutableOrderedSet orderedSetWithArray:answer[@"dependents"] ?: @[]];
     [dependents minusOrderedSet:compiled];
@@ -342,7 +346,7 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
     }
   }
   if (answer[@"incompatible"]) {
-    return [self refuse:answer[@"incompatible"]];
+    return [self refuse:answer[@"incompatible"] because:answer[@"reason"]];
   }
   if (answer[@"unresolved"]) {
     NSMutableArray<NSString *> *names = [NSMutableArray array];
@@ -373,6 +377,13 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
   }
   if ([answer[@"missed"] count]) {
     Print([NSString stringWithFormat:@"  could not be replaced, relaunch to see them: %@", [SRDeclarations(answer[@"missed"], self.moduleNames) componentsJoinedByString:@", "]]);
+  }
+  NSMutableArray<NSString *> *renewed = [NSMutableArray array];
+  for (NSString *symbol in answer[@"renewed"]) {
+    [renewed addObject:SRTypeName(symbol)];
+  }
+  if (renewed.count) {
+    Print([NSString stringWithFormat:@"  other stored properties, so its own state starts over: %@", [renewed componentsJoinedByString:@", "]]);
   }
   NSArray<NSString *> *fresh = SRDeclarations(answer[@"fresh"], self.moduleNames);
   if (fresh.count) {

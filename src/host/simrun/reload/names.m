@@ -22,12 +22,20 @@ static NSString *Replace(NSString *text, NSString *pattern, NSString *with) {
   return [text stringByReplacingOccurrencesOfString:pattern withString:with options:NSRegularExpressionSearch range:NSMakeRange(0, text.length)];
 }
 
+static NSString *WithoutDiscriminators(NSString *name) {
+  return Replace(name, @"\\(([^ ()]+) in _[0-9A-F]+\\)", @"$1");
+}
+
+NSString *SRTypeName(NSString *descriptor) {
+  return WithoutDiscriminators([SRDemangle(descriptor) componentsSeparatedByString:@" for "].lastObject);
+}
+
 // The function as its source declares it; nil for what the compiler adds, and for other modules' generic code.
 static NSString *Declaration(NSString *symbol, NSSet<NSString *> *modules) {
   if (![symbol hasPrefix:@"_$s"]) {
     return [symbol hasPrefix:@"-["] || [symbol hasPrefix:@"+["] ? symbol : nil;
   }
-  NSString *name = Replace(SRDemangle(symbol), @"\\(([^ ()]+) in _[0-9A-F]+\\)", @"$1");
+  NSString *name = WithoutDiscriminators(SRDemangle(symbol));
   name = Replace(name, @"^\\([0-9]+\\) (suspend|await) resume partial function for ", @"");
   NSRange inner = [name rangeOfString:@" in " options:NSBackwardsSearch];   // a closure: the function it is in
   if ([name containsString:@"closure #"] && inner.location != NSNotFound) {

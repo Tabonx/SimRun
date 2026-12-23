@@ -6,6 +6,7 @@
 //   link.m      putting object files into memory, bound to the types and variables the app has
 //   compat.m    refusing what the types in memory can't take
 //   patch.m     sending the old functions to the new ones
+//   renew.m     new types for views whose stored properties changed (RELOAD=1 only)
 //   erase.m     letting `body` become any view (RELOAD=1 only)
 //   redraw.m    drawing the app again
 //
@@ -97,23 +98,32 @@ typedef struct {
   NSMutableSet<NSString *> *fresh;                         // variables with another initial value, and their once tokens
 } SRChanges;
 
-static void CompareVariables(SRObject *old, SRObject *new, SRChanges *changes) {
-  EachDefined(new, ^(const struct nlist_64 *accessor, const char *name, BOOL text) {
+// Global and static variables, by the functions that give their addresses: the storage, and the token of its initializer.
+static void EachVariable(SRObject *object, void (^visit)(NSString *storage, NSString *token)) {
+  EachDefined(object, ^(const struct nlist_64 *accessor, const char *name, BOOL text) {
     if (!text || !SRSymbolIs(name, "vau")) {
       return;
     }
     NSString *token = nil, *storage = nil;
     uint32_t count;
-    const struct relocation_info *relocations = [new relocationsOf:accessor count:&count];
+    const struct relocation_info *relocations = [object relocationsOf:accessor count:&count];
     for (uint32_t i = 0; i < count; i++) {
-      const char *target = relocations[i].r_extern ? [new nameOf:&new->_symbols[relocations[i].r_symbolnum]] : "";
+      const char *target = relocations[i].r_extern ? [object nameOf:&object->_symbols[relocations[i].r_symbolnum]] : "";
       if (SRSymbolIs(target, "_Wz")) {
         token = @(target);
       } else if (SRSymbolIs(target, "vpZ") || SRSymbolIs(target, "vp")) {
         storage = @(target);
       }
     }
-    const struct nlist_64 *before = storage ? [old symbolNamed:storage.UTF8String] : NULL, *after = storage ? [new symbolNamed:storage.UTF8String] : NULL;
+    if (storage) {
+      visit(storage, token);
+    }
+  });
+}
+
+static void CompareVariables(SRObject *old, SRObject *new, SRChanges *changes) {
+  EachVariable(new, ^(NSString *storage, NSString *token) {
+    const struct nlist_64 *before = [old symbolNamed:storage.UTF8String], *after = [new symbolNamed:storage.UTF8String];
     if (!before || !after) {
       return;
     }
@@ -207,22 +217,30 @@ static void Compare(SRObject *old, SRObject *new, SRChanges *changes) {
 }
 
 // ---------------------------------------------------------------- the app's other object files
-// Whether an object file defines one of `names`, or else refers to one that it doesn't define.
-static BOOL Mentions(NSString *path, NSArray<NSString *> *names, BOOL defining) {
-  NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedAlways error:nil];
-  const struct mach_header_64 *header = data.bytes;
-  if (data.length < sizeof *header || header->magic != MH_MAGIC_64) {
-    return NO;
+// The symbol table of an object file, in `data`.
+static const struct symtab_command *SymbolTable(NSString *path, NSData **data) {
+  *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedAlways error:nil];
+  const struct mach_header_64 *header = (*data).bytes;
+  if ((*data).length < sizeof *header || header->magic != MH_MAGIC_64) {
+    return NULL;
   }
   const struct load_command *command = (const void *)(header + 1);
-  const struct symtab_command *table = NULL;
   for (uint32_t i = 0; i < header->ncmds; i++, command = (const void *)((const char *)command + command->cmdsize)) {
-    table = command->cmd == LC_SYMTAB ? (const void *)command : table;
+    if (command->cmd == LC_SYMTAB) {
+      return (const void *)command;
+    }
   }
+  return NULL;
+}
+
+// Whether an object file defines one of `names`, or else refers to one that it doesn't define.
+static BOOL Mentions(NSString *path, NSArray<NSString *> *names, BOOL defining) {
+  NSData *data;
+  const struct symtab_command *table = SymbolTable(path, &data);
   for (NSString *name in table ? names : @[]) {
-    const char *text = name.UTF8String, *strings = (const char *)header + table->stroff;
+    const char *text = name.UTF8String, *strings = (const char *)data.bytes + table->stroff;
     const char *found = memmem(strings, table->strsize, text, strlen(text) + 1);
-    const struct nlist_64 *symbols = (const void *)((const char *)header + table->symoff);
+    const struct nlist_64 *symbols = (const void *)((const char *)data.bytes + table->symoff);
     for (uint32_t i = 0; found && i < table->nsyms; i++) {
       if (!(symbols[i].n_type & N_STAB) && ((symbols[i].n_type & N_TYPE) == (defining ? N_SECT : N_UNDF)) && !strcmp(strings + symbols[i].n_un.n_strx, text)) {
         return YES;
@@ -232,7 +250,9 @@ static BOOL Mentions(NSString *path, NSArray<NSString *> *names, BOOL defining) 
   return NO;
 }
 
-static NSArray<NSString *> *ObjectsNaming(NSArray<NSString *> *names, NSSet<NSString *> *except, BOOL defining) {
+// What the app's code came from, the newest object file of each source. `unused`: also those next to them that nothing
+// used, which aren't in the debug map.
+static NSArray<NSString *> *ObjectPaths(BOOL unused) {
   NSMutableOrderedSet<NSString *> *paths = [NSMutableOrderedSet orderedSet];
   NSMutableSet<NSString *> *directories = [NSMutableSet set];
   size_t count;
@@ -240,25 +260,47 @@ static NSArray<NSString *> *ObjectsNaming(NSArray<NSString *> *names, NSSet<NSSt
   for (size_t i = 0; i < count; i++) {
     NSString *source = SourceOf(&linked[i]);
     [paths addObject:(source ? gLoaded[source] : nil) ?: @(linked[i].path)];
-    if (defining) {   // one that nothing used isn't in the debug map, but is next to those that were
-      [directories addObject:@(linked[i].path).stringByDeletingLastPathComponent];
+    [directories addObject:@(linked[i].path).stringByDeletingLastPathComponent];
+  }
+  [paths addObjectsFromArray:gLoaded.allValues];
+  for (NSString *directory in unused ? directories : [NSSet set]) {
+    for (NSString *file in [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil]) {
+      [paths addObject:[directory stringByAppendingPathComponent:file]];
     }
   }
-  for (NSString *directory in directories) {
-    for (NSString *file in [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil]) {
-      if ([file.pathExtension isEqualToString:@"o"]) {
-        [paths addObject:[directory stringByAppendingPathComponent:file]];
+  return [paths.array filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"self ENDSWITH '.o'"]];
+}
+
+static NSArray<NSString *> *ObjectsNaming(NSArray<NSString *> *names, NSSet<NSString *> *except, BOOL defining) {
+  NSMutableArray<NSString *> *found = [NSMutableArray array];
+  for (NSString *path in ObjectPaths(defining)) {
+    @autoreleasepool {
+      if (![except containsObject:path] && Mentions(path, names, defining)) {
+        [found addObject:path];
       }
     }
   }
+  return found;
+}
+
+// Object files that use these types, by their descriptors: the symbols of all that belongs to a type start with its name.
+static NSArray<NSString *> *ObjectsUsing(NSArray<NSString *> *descriptors) {
   NSMutableArray<NSString *> *found = [NSMutableArray array];
-  for (NSString *path in paths) {
-    if ([except containsObject:path] || ![path hasSuffix:@".o"]) {
-      continue;
-    }
+  for (NSString *path in ObjectPaths(NO)) {
     @autoreleasepool {
-      if (Mentions(path, names, defining)) {
-        [found addObject:path];
+      NSData *data;
+      const struct symtab_command *table = SymbolTable(path, &data);
+      for (NSString *descriptor in table ? descriptors : @[]) {
+        const char *strings = (const char *)data.bytes + table->stroff;
+        NSUInteger length = descriptor.length - 2;
+        const char *at = strings;
+        while ((at = memmem(at, strings + table->strsize - at, descriptor.UTF8String, length)) && at[-1]) {
+          at++;
+        }
+        if (at) {
+          [found addObject:path];
+          break;
+        }
       }
     }
   }
@@ -302,6 +344,14 @@ static NSUInteger Commit(SRLink *link, NSSet<NSString *> *closures, NSMutableSet
   sameContext = sameContext ?: [NSMutableDictionary dictionary];
   SRPatch *patch = [[SRPatch alloc] init];
   NSUInteger redirected = 0;
+  BOOL renews = SRRenewed().count > 0;
+  for (SRObject *object in link.objects) {
+    EachDefined(object, ^(const struct nlist_64 *symbol, const char *name, BOOL text) {
+      if (renews && !object.support && SRInvolvesRenewed(name) && ![link bindsToApp:symbol of:object]) {
+        SRSymbolRetire(name);   // what is there belongs to the old type, and is for values of it
+      }
+    });
+  }
   [link registerTypes];
   for (SRObject *object in link.objects) {
     if (object.support) {
@@ -345,8 +395,8 @@ static NSUInteger Commit(SRLink *link, NSSet<NSString *> *closures, NSMutableSet
         }
       } else if (!text && SRSymbolIs(name, "Mc")) {
         const SRSymbol *old = SRSymbolFind(name);
-        if (old) {
-          SREraseUpdate(old->addr, new);
+        if (!old || !SREraseUpdate(old->addr, new)) {
+          SREraseNew(new, patch);
         }
       }
       if (!strncmp(name, "_OBJC_CLASS_$_", 14) && [link bindsToApp:symbol of:object]) {
@@ -369,6 +419,75 @@ static NSUInteger Commit(SRLink *link, NSSet<NSString *> *closures, NSMutableSet
     [gObjects addObject:object];
   }
   return redirected;
+}
+
+// Links the objects, with the libraries and other object files of the app that they need. nil: *problem says why
+static SRLink *Link(NSMutableArray<SRObject *> *objects, NSMutableSet<NSString *> *fresh, NSDictionary **problem) {
+  NSMutableSet<NSString *> *paths = [NSMutableSet setWithArray:[objects valueForKey:@"path"]];
+  for (int attempt = 0;; attempt++) {
+    SRLink *link = [[SRLink alloc] initWithObjects:objects];
+    link.fresh = fresh;
+    NSString *error = [link link];
+    if (error) {
+      [link unmap];
+      *problem = @{ @"error" : error };
+      return nil;
+    }
+    if (!link.unresolved.count) {
+      return link;
+    }
+    [link unmap];
+    if (LoadLibraries(objects)) {
+      continue;
+    }
+    NSArray<NSString *> *found = attempt < 8 ? ObjectsNaming(link.unresolved.array, paths, YES) : @[];
+    if (!found.count) {
+      *problem = @{ @"unresolved" : link.unresolved.array };
+      return nil;
+    }
+    for (NSString *path in found) {
+      SRObject *object = [[SRObject alloc] initWithPath:path];
+      object.support = YES;
+      [objects addObject:object];
+      [paths addObject:path];
+    }
+  }
+}
+
+// The sources of these object files, but for those that the request has.
+static NSArray<NSString *> *Sources(NSArray<NSString *> *paths, NSDictionary *request) {
+  NSSet<NSString *> *wanted = [NSSet setWithArray:paths], *have = [NSSet setWithArray:[request[@"objects"] valueForKey:@"source"]];
+  NSMutableOrderedSet<NSString *> *sources = [NSMutableOrderedSet orderedSet];
+  size_t count;
+  const SRLinkedObject *linked = SRLinkedObjects(&count);
+  for (size_t i = 0; i < count; i++) {
+    NSString *source = SourceOf(&linked[i]);
+    if (source && ![have containsObject:source] && [wanted containsObject:gLoaded[source] ?: @(linked[i].path)]) {
+      [sources addObject:source];
+    }
+  }
+  for (NSString *source in gLoaded) {
+    if (![have containsObject:source] && [wanted containsObject:gLoaded[source]]) {
+      [sources addObject:source];
+    }
+  }
+  return sources.array;
+}
+
+// Static variables of a renewed type start over.
+static NSSet<NSString *> *RenewedVariables(NSArray<SRObject *> *objects) {
+  NSMutableSet<NSString *> *names = [NSMutableSet set];
+  for (SRObject *object in objects) {
+    EachVariable(object, ^(NSString *storage, NSString *token) {
+      if (SRInvolvesRenewed(storage.UTF8String)) {
+        [names addObject:storage];
+        if (token) {
+          [names addObject:token];
+        }
+      }
+    });
+  }
+  return names;
 }
 
 static NSDictionary *Load(NSDictionary *request) {
@@ -396,41 +515,40 @@ static NSDictionary *Load(NSDictionary *request) {
     }
   }
 
-  NSMutableSet<NSString *> *paths = [NSMutableSet setWithArray:[objects valueForKey:@"path"]];
+  SRRenewNone();
+  NSMutableSet<NSString *> *renewed = [NSMutableSet set], *fresh = [changes.fresh mutableCopy];
   SRLink *link = nil;
-  for (int attempt = 0;; attempt++) {
-    link = [[SRLink alloc] initWithObjects:objects];
-    link.fresh = changes.fresh;
-    NSString *error = [link link];
-    if (error) {
-      [link unmap];
-      return @{ @"error" : error };
+  NSArray<NSDictionary *> *differences = nil;
+  for (;;) {
+    NSDictionary *problem = nil;
+    link = Link(objects, fresh, &problem);
+    if (!link) {
+      return problem;
     }
-    if (!link.unresolved.count) {
+    differences = SRIncompatibilities(link);
+    NSArray<NSDictionary *> *blocking = Blocking(differences);
+    if (!blocking.count) {
       break;
     }
     [link unmap];
-    if (LoadLibraries(objects)) {
-      continue;
+    NSUInteger before = renewed.count;
+    for (NSDictionary *difference in blocking) {
+      if ([difference[@"kind"] isEqual:@"layout"]) {
+        [renewed addObject:difference[@"symbol"]];
+      }
     }
-    NSArray<NSString *> *found = attempt < 8 ? ObjectsNaming(link.unresolved.array, paths, YES) : @[];
-    if (!found.count) {
-      return @{ @"unresolved" : link.unresolved.array };
+    NSString *reason = gErasing && renewed.count > before ? SRRenew(renewed) : @"";
+    if (reason) {
+      return @{ @"incompatible" : blocking, @"reason" : reason };
     }
-    for (NSString *path in found) {
-      SRObject *object = [[SRObject alloc] initWithPath:path];
-      object.support = YES;
-      [objects addObject:object];
-      [paths addObject:path];
+    NSArray<NSString *> *dependents = Sources(ObjectsUsing(SRRenewed()), request);
+    if (dependents.count) {
+      return @{ @"dependents" : dependents };
     }
+    [fresh unionSet:RenewedVariables(objects)];
   }
   double linked = Now();
 
-  NSArray<NSDictionary *> *differences = SRIncompatibilities(link);
-  if (Blocking(differences).count) {
-    [link unmap];
-    return @{ @"incompatible" : Blocking(differences) };
-  }
   // code in other files that has the type behind a `some View` built in is loaded again, to see the new one
   NSMutableArray<NSString *> *opaque = [NSMutableArray array];
   for (NSDictionary *difference in differences) {
@@ -438,24 +556,14 @@ static NSDictionary *Load(NSDictionary *request) {
       [opaque addObject:difference[@"symbol"]];
     }
   }
-  NSArray<NSString *> *again = opaque.count && ![request[@"complete"] boolValue] ? ObjectsNaming(opaque, paths, NO) : @[];
+  NSSet<NSString *> *paths = [NSSet setWithArray:[objects valueForKey:@"path"]];
+  NSArray<NSString *> *again = opaque.count ? ObjectsNaming(opaque, paths, NO) : @[];
   if (again.count) {
     [link unmap];
     return @{ @"again" : again };
   }
   // code in files that weren't compiled again but use what is gone, a function that has got a default argument say
-  NSMutableArray<NSString *> *dependents = [NSMutableArray array];
-  if (changes.gone.count) {
-    size_t count;
-    const SRLinkedObject *linkedObjects = SRLinkedObjects(&count);
-    NSSet<NSString *> *users = [NSSet setWithArray:ObjectsNaming(changes.gone, paths, NO)];
-    for (size_t i = 0; i < count; i++) {
-      NSString *source = SourceOf(&linkedObjects[i]);
-      if (source && [users containsObject:gLoaded[source] ?: @(linkedObjects[i].path)] && ![[request[@"objects"] valueForKey:@"source"] containsObject:source]) {
-        [dependents addObject:source];
-      }
-    }
-  }
+  NSArray<NSString *> *dependents = changes.gone.count ? Sources(ObjectsNaming(changes.gone, paths, NO), request) : @[];
   if (dependents.count) {
     [link unmap];
     return @{ @"dependents" : dependents };
@@ -465,7 +573,7 @@ static NSDictionary *Load(NSDictionary *request) {
   NSMutableSet<Class> *classes = [NSMutableSet set];
   NSMutableArray<NSString *> *missed = [NSMutableArray array];
   NSError *error = nil;
-  NSUInteger redirected = Commit(link, changes.closures, classes, missed, &error);
+  NSUInteger redirected = Commit(link, renewed.count ? [NSSet set] : changes.closures, classes, missed, &error);
   if (error) {
     return @{ @"error" : @"cannot change the app's code in memory; relaunch it" };
   }
@@ -483,9 +591,10 @@ static NSDictionary *Load(NSDictionary *request) {
   return @{
     @"changed" : changes.changed,
     @"added" : changes.added,
-    @"fresh" : changes.fresh.allObjects,
+    @"fresh" : fresh.allObjects,
     @"compared" : @(compared),
     @"missed" : missed,
+    @"renewed" : renewed.count ? SRRenewed() : @[],
   };
 }
 
