@@ -86,6 +86,7 @@ class Templates(unittest.TestCase):
             del forked[differs], spawned[differs]
         spawned["variables"] -= 1   # SIMRUN_TEMPLATES
         self.assertEqual(forked, spawned)
+        self.assertEqual(forked["priority"], 46)   # approle.h: less, and it waits behind everything on a busy Mac
 
     def test_rebuilt_app(self):
         old, _ = self.launch()
