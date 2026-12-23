@@ -80,6 +80,11 @@ static inline int simrund_socket_addr(const char *path, struct sockaddr_un *a) {
   return 0;
 }
 static inline void simrund_log_path(char *buf, size_t n) {
+  const char *o = getenv("SIMRUND_LOG");
+  if (o) {
+    snprintf(buf, n, "%s", o);
+    return;
+  }
   char dir[1024];
   snprintf(dir, sizeof dir, "%s/Library/Logs/SimRun", simrund_home());
   mkdir(dir, 0755);

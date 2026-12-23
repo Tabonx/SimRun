@@ -257,8 +257,8 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
   if (g) {
     groups = [groups arrayByAddingObject:g];
   }
-  for (id k in kids) {   // a modal view hides its siblings
-    if ([k isKindOfClass:UIView.class] && ((UIView *)k).accessibilityViewIsModal && !SRHidden(k)) {
+  for (id k in kids) {   // a modal view hides its siblings, but a sheet's dimming view, modal too, not the sheet next to it
+    if ([k isKindOfClass:UIView.class] && ![k isKindOfClass:NSClassFromString(@"UIDimmingView")] && ((UIView *)k).accessibilityViewIsModal && !SRHidden(k)) {
       kids = @[ k ];
     }
   }

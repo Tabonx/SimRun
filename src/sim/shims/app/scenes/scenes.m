@@ -18,7 +18,7 @@
 // Also (each independent, see SCENES.md):
 //  * BKSDisplayServicesStart stub + GSSetMainScreenInfo (no backboardd), and the backlight's notify state set to on.
 //  * BackBoard HID BSService endpoint ("com.apple.backboard.hid-services.xpc") -> in-process anonymous XPC sink.
-//  * No com.apple.runningboard: RBS assertion acquisition fails at once instead of a sleep-and-retry (~100 ms of launch).
+//  * No com.apple.runningboard: RBS assertions are granted in-process (background tasks, Core Data's store opening).
 //  * No LaunchServices: -[UTType conformsToType:nil] (unresolvable type) is NO instead of an assertion (drag & drop).
 // Exported API (scenes.h): SRScenesUpdate, SRScenesSetLayersCallback, SRScenesGetMainContextID.
 // Env: SCENES_W/SCENES_H/SCENES_SCALE (default: the display, SIMULATOR_MAINSCREEN_*), SCENES_VERBOSE, SCENES_NO_SINK.
@@ -549,14 +549,11 @@ static id sr_endpointForMachName(id self, SEL _cmd, NSString *mach, NSString *se
   return e;
 }
 
-// No runningboardd: -[RBSConnection acquireAssertion:error:] retries forever, sleeping between tries, while the reply
-// is NSXPCConnectionReplyInvalid (4101) — which the first attempt on a connection to the missing service sometimes
-// returns, depending on timing. UIKit acquires its launch background task this way, and the main thread waits for
-// that (_UIApplicationWaitForBackgroundAssertionsToFlush): ~100 ms of most launches. Fail at once, with the error the
-// retried attempt ends with anyway.
+// No runningboardd: nothing here ever suspends the app, so every assertion that would keep it running is granted at
+// once. Refusing them made -beginBackgroundTaskWithName: return UIBackgroundTaskInvalid, which Core Data retries forever
+// before it opens a store in an app group, and left alone RBSConnection sleeps between its own retries during launch.
 extern kern_return_t bootstrap_look_up(mach_port_t bp, const char *name, mach_port_t *out);
-static IMP gOrigAcquireAssertion;
-static id sr_acquireAssertion(id self, SEL _cmd, id assertion, NSError **error) {
+static BOOL SRRunningBoardMissing(void) {
   static BOOL missing;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -566,14 +563,22 @@ static id sr_acquireAssertion(id self, SEL _cmd, id assertion, NSError **error) 
       mach_port_deallocate(mach_task_self(), p);
     }
   });
-  if (!missing) {
+  return missing;
+}
+static IMP gOrigAcquireAssertion;
+static id sr_acquireAssertion(id self, SEL _cmd, id assertion, NSError **error) {
+  if (!SRRunningBoardMissing()) {
     return ((id (*)(id, SEL, id, NSError **))gOrigAcquireAssertion)(self, _cmd, assertion, error);
   }
-  if (error) {
-    *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSXPCConnectionInvalid
-                                      userInfo:@{ NSLocalizedFailureReasonErrorKey: @"no runningboardd (SimRun)" }];
+  return ((id (*)(id, SEL, int))objc_msgSend)(NSClassFromString(@"RBSAssertionIdentifier"),
+                                              NSSelectorFromString(@"identifierWithClientPid:"), getpid());
+}
+static IMP gOrigInvalidateAssertion;
+static BOOL sr_invalidateAssertion(id self, SEL _cmd, id identifier, NSError **error) {
+  if (!SRRunningBoardMissing()) {
+    return ((BOOL (*)(id, SEL, id, NSError **))gOrigInvalidateAssertion)(self, _cmd, identifier, error);
   }
-  return nil;
+  return YES;
 }
 
 // No LaunchServices (lsd and its containermanagerd chain don't run): UTType resolves only the built-in core types, so
@@ -593,6 +598,10 @@ void SRScenesStart(void) {
     Method a = class_getInstanceMethod(NSClassFromString(@"RBSConnection"), NSSelectorFromString(@"acquireAssertion:error:"));
     if (a) {
       gOrigAcquireAssertion = method_setImplementation(a, (IMP)sr_acquireAssertion);
+    }
+    Method i = class_getInstanceMethod(NSClassFromString(@"RBSConnection"), NSSelectorFromString(@"invalidateAssertionWithIdentifier:error:"));
+    if (i) {
+      gOrigInvalidateAssertion = method_setImplementation(i, (IMP)sr_invalidateAssertion);
     }
     Method c = class_getInstanceMethod(NSClassFromString(@"UTType"), @selector(conformsToType:));
     if (c) {
