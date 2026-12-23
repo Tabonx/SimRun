@@ -1,0 +1,463 @@
+// network — app.dylib's network module (network.h): stands between the app's URLSessions and the network, as a
+// URLProtocol that every session configuration lists first. There is no proxy, and so no certificate to install: the
+// app's requests are seen before they are encrypted, and the ones that go on are made again by a session of ours.
+//
+// That happens only when there is something to do (record, replay, conditions, a script's routes, a manual clock);
+// otherwise requests take their usual way and are only counted. WebSockets, background sessions, web views and
+// connections made with Network.framework or sockets aren't seen.
+#import "network.h"
+#include <dlfcn.h>
+#include <objc/runtime.h>
+#include <os/lock.h>
+#import "app.h"
+
+int gSRNetworkVerbose;
+#define VLOG(fmt, ...) \
+  do { \
+    if (gSRNetworkVerbose) { \
+      fprintf(stderr, "[network] " fmt "\n", ##__VA_ARGS__); \
+    } \
+  } while (0)
+
+static os_unfair_lock gLock = OS_UNFAIR_LOCK_INIT;
+static SRNetworkConditions *gConditions;
+static SRNetworkRouter gRouter;
+static NSMutableArray<NSMutableDictionary *> *gRequests;
+static NSHashTable<NSURLSessionTask *> *gTasks;   // weak: those the app has resumed
+
+@implementation SRNetworkConditions
+@end
+
+SRNetworkConditions *SRNetworkGetConditions(void) {
+  os_unfair_lock_lock(&gLock);
+  SRNetworkConditions *c = gConditions;
+  os_unfair_lock_unlock(&gLock);
+  return c;
+}
+void SRNetworkSetConditions(SRNetworkConditions *conditions) {
+  os_unfair_lock_lock(&gLock);
+  gConditions = conditions;
+  os_unfair_lock_unlock(&gLock);
+}
+static SRNetworkRouter Router(void) {
+  os_unfair_lock_lock(&gLock);
+  SRNetworkRouter r = gRouter;
+  os_unfair_lock_unlock(&gLock);
+  return r;
+}
+void SRNetworkSetRouter(SRNetworkRouter router) {
+  os_unfair_lock_lock(&gLock);
+  gRouter = [router copy];
+  os_unfair_lock_unlock(&gLock);
+}
+static NSMutableDictionary *Note(NSURLRequest *request) {
+  NSMutableDictionary *d = [@{ @"method": request.HTTPMethod ?: @"GET", @"url": request.URL.absoluteString ?: @"" } mutableCopy];
+  os_unfair_lock_lock(&gLock);
+  [gRequests addObject:d];
+  if (gRequests.count > 2000) {
+    [gRequests removeObjectAtIndex:0];
+  }
+  os_unfair_lock_unlock(&gLock);
+  return d;
+}
+NSArray<NSDictionary *> *SRNetworkRequests(void) {
+  os_unfair_lock_lock(&gLock);
+  NSArray *all = [[NSArray alloc] initWithArray:gRequests copyItems:YES];
+  os_unfair_lock_unlock(&gLock);
+  return all;
+}
+
+// ---------------------------------------------------------------- what is on its way
+static const char kStarted;
+static const NSTimeInterval kPatience = 10;   // a request that takes longer is one that waits for events
+static double Now(void) {   // real time, also in an app with a clock of its own
+  static uint64_t (*now)(void);
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    now = dlsym(RTLD_DEFAULT, "SRClockRealNanoseconds");
+  });
+  return (now ? now() : clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9;
+}
+int SRNetworkInFlight(void) {
+  os_unfair_lock_lock(&gLock);
+  NSArray<NSURLSessionTask *> *tasks = gTasks.allObjects;
+  os_unfair_lock_unlock(&gLock);
+  int n = 0;
+  double now = Now();
+  for (NSURLSessionTask *t in tasks) {
+    if (t.state == NSURLSessionTaskStateRunning && now - [objc_getAssociatedObject(t, &kStarted) doubleValue] < kPatience) {
+      n++;
+    }
+  }
+  return n;
+}
+static void WatchTasks(void) {
+  Class class = NSClassFromString(@"__NSCFLocalSessionTask") ?: NSURLSessionTask.class;
+  Method m = class_getInstanceMethod(class, @selector(resume));
+  void (*resume)(id, SEL) = (void *)method_getImplementation(m);
+  IMP mine = imp_implementationWithBlock(^(NSURLSessionTask *task) {
+    if (![task isKindOfClass:NSURLSessionWebSocketTask.class] && !objc_getAssociatedObject(task, &kStarted)) {
+      objc_setAssociatedObject(task, &kStarted, @(Now()), OBJC_ASSOCIATION_RETAIN);
+      os_unfair_lock_lock(&gLock);
+      [gTasks addObject:task];
+      os_unfair_lock_unlock(&gLock);
+    }
+    resume(task, @selector(resume));
+  });
+  class_replaceMethod(class, @selector(resume), mine, method_getTypeEncoding(m));
+}
+
+// ---------------------------------------------------------------- the protocol
+static NSString *const kOurs = @"dev.simrun.network.ours";
+
+@interface SRURLProtocol : NSURLProtocol
+@end
+
+// The session that makes the requests which go on, and whose they are.
+@interface SRForwarder : NSObject <NSURLSessionDataDelegate>
+@end
+
+static NSMapTable<NSURLSessionTask *, SRURLProtocol *> *gProtocols;
+static NSURLSession *Session(void) {
+  static NSURLSession *session;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSURLSessionConfiguration *c = NSURLSessionConfiguration.defaultSessionConfiguration;
+    c.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    c.URLCache = nil;
+    session = [NSURLSession sessionWithConfiguration:c delegate:[SRForwarder new] delegateQueue:nil];
+  });
+  return session;
+}
+
+@implementation SRURLProtocol {
+  NSRunLoop *_loop;            // the client is called where we were started
+  NSArray<NSRunLoopMode> *_modes;
+  NSMutableDictionary *_note;
+  NSData *_sent;
+  NSURLSessionTask *_task;
+  NSMutableData *_received;    // when it is recorded
+  NSHTTPURLResponse *_response;
+  NSDate *_date;
+  double _start;
+  BOOL _stopped, _released;    // on _loop
+}
+
++ (BOOL)canInitWithRequest:(NSURLRequest *)request {
+  NSString *scheme = request.URL.scheme.lowercaseString;
+  if ((![scheme isEqual:@"http"] && ![scheme isEqual:@"https"]) || [NSURLProtocol propertyForKey:kOurs inRequest:request]) {
+    return NO;
+  }
+  return SRNetworkRecords() || SRNetworkReplays() || SRNetworkGetConditions() || Router();
+}
++ (BOOL)canInitWithTask:(NSURLSessionTask *)task {
+  return ![task isKindOfClass:NSURLSessionWebSocketTask.class] && [self canInitWithRequest:task.currentRequest];
+}
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request {
+  return request;
+}
+
+- (void)on:(dispatch_block_t)block {
+  [_loop performInModes:_modes block:^{
+    if (!self->_stopped) {
+      block();
+    }
+  }];
+  CFRunLoopWakeUp(_loop.getCFRunLoop);
+}
+
+static NSData *BodyOf(NSURLRequest *request) {
+  if (request.HTTPBody || !request.HTTPBodyStream) {
+    return request.HTTPBody;
+  }
+  NSInputStream *s = request.HTTPBodyStream;
+  NSMutableData *d = [NSMutableData data];
+  uint8_t buf[65536];
+  NSInteger n;
+  [s open];
+  while ((n = [s read:buf maxLength:sizeof buf]) > 0) {
+    [d appendBytes:buf length:n];
+  }
+  [s close];
+  return d;
+}
+
+- (void)startLoading {
+  _loop = NSRunLoop.currentRunLoop;
+  NSRunLoopMode mode = _loop.currentMode;
+  _modes = mode && ![mode isEqual:NSDefaultRunLoopMode] ? @[ NSDefaultRunLoopMode, mode ] : @[ NSDefaultRunLoopMode ];
+  _date = [NSDate date];
+  _start = Now();
+  _sent = BodyOf(self.request);
+  _note = Note(self.request);
+  SRNetworkConditions *c = SRNetworkGetConditions();
+  if (c.offline) {
+    [self fail:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil] from:@"none"];
+    return;
+  }
+  SRNetworkRouter router = Router();
+  if (!router) {
+    [self proceed];
+    return;
+  }
+  NSMutableDictionary *asked = [@{ @"url": self.request.URL.absoluteString, @"method": self.request.HTTPMethod ?: @"GET",
+                                   @"headers": self.request.allHTTPHeaderFields ?: @{} } mutableCopy];
+  asked[@"body"] = _sent;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    router(asked, ^(NSDictionary *answer) {
+      [self on:^{
+        [self routed:answer];
+      }];
+    });
+  });
+}
+
+- (void)routed:(NSDictionary *)answer {
+  if (!answer) {
+    [self proceed];
+  } else if (answer[@"error"]) {
+    [self fail:[NSError errorWithDomain:NSURLErrorDomain code:[answer[@"error"] integerValue] userInfo:nil] from:@"route"];
+  } else {
+    SRNetworkAnswer *a = [SRNetworkAnswer new];
+    a.body = answer[@"body"] ?: [NSData data];
+    a.response = [[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:[answer[@"status"] integerValue] ?: 200
+                                            HTTPVersion:@"HTTP/1.1" headerFields:answer[@"headers"]];
+    [self give:a from:@"route"];
+  }
+}
+
+// Not for a script to decide: from the recording, or from the network.
+- (void)proceed {
+  if (SRNetworkReplays()) {
+    SRNetworkAnswer *a = SRNetworkRecorded(self.request, _sent);
+    if (!a) {
+      fprintf(stderr, "[network] not in the recording: %s %s\n", self.request.HTTPMethod.UTF8String, self.request.URL.absoluteString.UTF8String);
+      a = [SRNetworkAnswer new];
+      a.error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil];
+      [self fail:a.error from:@"none"];
+    } else if (a.error) {
+      [self fail:a.error from:@"recording"];
+    } else {
+      [self give:a from:@"recording"];
+    }
+    return;
+  }
+  NSMutableURLRequest *request = [self.request mutableCopy];
+  [NSURLProtocol setProperty:@YES forKey:kOurs inRequest:request];
+  if (_sent) {
+    request.HTTPBodyStream = nil;
+    request.HTTPBody = _sent;
+  }
+  _received = [NSMutableData data];
+  _task = [Session() dataTaskWithRequest:request];
+  @synchronized (gProtocols) {
+    [gProtocols setObject:self forKey:_task];
+  }
+  [_task resume];
+}
+
+// ---- answers
+- (void)note:(NSDictionary *)outcome from:(NSString *)from {
+  os_unfair_lock_lock(&gLock);
+  [_note addEntriesFromDictionary:outcome];
+  _note[@"from"] = from;
+  _note[@"ms"] = @(round((Now() - _start) * 1000));
+  os_unfair_lock_unlock(&gLock);
+  VLOG("%s %s: %s from %s", self.request.HTTPMethod.UTF8String, self.request.URL.absoluteString.UTF8String,
+       [outcome.allValues.firstObject description].UTF8String, from.UTF8String);
+}
+- (void)record:(SRNetworkAnswer *)a {
+  if (SRNetworkRecords()) {
+    SRNetworkRecord(self.request, _sent, a, _date, (Now() - _start) * 1000);
+  }
+}
+- (void)fail:(NSError *)error from:(NSString *)from {
+  NSMutableDictionary *info = [error.userInfo mutableCopy];
+  info[NSURLErrorFailingURLErrorKey] = self.request.URL;
+  info[NSURLErrorFailingURLStringErrorKey] = self.request.URL.absoluteString;
+  error = [NSError errorWithDomain:error.domain code:error.code userInfo:info];
+  [self note:@{ @"error": @(error.code) } from:from];
+  [self.client URLProtocol:self didFailWithError:error];
+}
+// The whole answer, after the conditions' latency and at their speed.
+- (void)give:(SRNetworkAnswer *)a from:(NSString *)from {
+  SRNetworkConditions *c = SRNetworkGetConditions();
+  double wait = c.latency + (c.bytesPerSecond > 0 ? a.body.length / c.bytesPerSecond : 0);
+  dispatch_block_t finish = ^{
+    [self note:@{ @"status": @(a.response.statusCode) } from:from];
+    NSString *location = a.response.statusCode / 100 == 3 ? [a.response valueForHTTPHeaderField:@"Location"] : nil;
+    NSURL *to = location ? [NSURL URLWithString:location relativeToURL:self.request.URL].absoluteURL : nil;
+    if (to) {
+      NSMutableURLRequest *next = [self.request mutableCopy];
+      next.URL = to;
+      if (a.response.statusCode == 303 || (a.response.statusCode < 303 && [next.HTTPMethod isEqual:@"POST"])) {
+        next.HTTPMethod = @"GET";
+        next.HTTPBody = nil;
+        next.HTTPBodyStream = nil;
+      }
+      [self redirect:next response:a.response];
+      return;
+    }
+    [self.client URLProtocol:self didReceiveResponse:a.response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+    if (a.body.length) {
+      [self.client URLProtocol:self didLoadData:a.body];
+    }
+    [self.client URLProtocolDidFinishLoading:self];
+  };
+  if (wait <= 0) {
+    finish();
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    [self on:finish];
+  });
+}
+- (void)redirect:(NSURLRequest *)request response:(NSHTTPURLResponse *)response {
+  [self.client URLProtocol:self wasRedirectedToRequest:request redirectResponse:response];
+  [self.client URLProtocol:self didFailWithError:[NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]];
+}
+
+// ---- from the network (SRForwarder, on its queue)
+- (void)networkRedirect:(NSHTTPURLResponse *)response to:(NSURLRequest *)request {
+  [self on:^{
+    SRNetworkAnswer *a = [SRNetworkAnswer new];
+    a.response = response;
+    [self record:a];
+    [self note:@{ @"status": @(response.statusCode) } from:@"network"];
+    NSMutableURLRequest *next = [request mutableCopy];
+    [NSURLProtocol removePropertyForKey:kOurs inRequest:next];
+    [self redirect:next response:response];
+  }];
+}
+- (void)networkResponse:(NSURLResponse *)response {
+  _response = (NSHTTPURLResponse *)response;
+}
+- (void)networkData:(NSData *)data {
+  // With latency or a speed the answer is given as a whole; else piece by piece, so that streams stream.
+  [_received appendData:data];
+  SRNetworkConditions *c = SRNetworkGetConditions();
+  if (c.latency || c.bytesPerSecond) {
+    return;
+  }
+  [self on:^{
+    [self respond];
+    [self.client URLProtocol:self didLoadData:data];
+  }];
+}
+- (void)respond {
+  if (!_released) {
+    _released = YES;
+    [self.client URLProtocol:self didReceiveResponse:_response cacheStoragePolicy:NSURLCacheStorageAllowed];
+  }
+}
+- (void)networkEnded:(NSError *)error {
+  [self on:^{
+    SRNetworkAnswer *a = [SRNetworkAnswer new];
+    a.response = self->_response;
+    a.body = self->_received;
+    a.error = error;
+    [self record:a];
+    SRNetworkConditions *c = SRNetworkGetConditions();
+    if (error) {
+      [self fail:error from:@"network"];
+    } else if (!self->_released && (c.latency || c.bytesPerSecond)) {
+      [self give:a from:@"network"];
+    } else {
+      [self respond];
+      [self note:@{ @"status": @(self->_response.statusCode) } from:@"network"];
+      [self.client URLProtocolDidFinishLoading:self];
+    }
+  }];
+}
+
+- (void)stopLoading {
+  _stopped = YES;
+  if (_task) {
+    @synchronized (gProtocols) {
+      [gProtocols removeObjectForKey:_task];
+    }
+    [_task cancel];
+  }
+}
+@end
+
+@implementation SRForwarder
+static SRURLProtocol *ProtocolOf(NSURLSessionTask *task) {
+  @synchronized (gProtocols) {
+    return [gProtocols objectForKey:task];
+  }
+}
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+        newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completion {
+  SRURLProtocol *p = ProtocolOf(task);
+  @synchronized (gProtocols) {   // what still comes of this task is the redirect's own page
+    [gProtocols removeObjectForKey:task];
+  }
+  [p networkRedirect:response to:request];
+  completion(nil);
+}
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response
+ completionHandler:(void (^)(NSURLSessionResponseDisposition))completion {
+  [ProtocolOf(task) networkResponse:response];
+  completion(NSURLSessionResponseAllow);
+}
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
+  [ProtocolOf(task) networkData:data];
+}
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+  SRURLProtocol *p = ProtocolOf(task);
+  @synchronized (gProtocols) {
+    [gProtocols removeObjectForKey:task];
+  }
+  [p networkEnded:error];
+}
+@end
+
+// ---------------------------------------------------------------- start
+static void WatchConfigurations(void) {
+  Class class = NSClassFromString(@"__NSCFURLSessionConfiguration") ?: NSURLSessionConfiguration.class;
+  Method m = class_getInstanceMethod(class, @selector(protocolClasses));
+  NSArray *(*classes)(id, SEL) = (void *)method_getImplementation(m);
+  IMP mine = imp_implementationWithBlock(^NSArray *(NSURLSessionConfiguration *c) {
+    NSArray *own = classes(c, @selector(protocolClasses)) ?: @[];
+    return [own containsObject:SRURLProtocol.class] ? own : [@[ SRURLProtocol.class ] arrayByAddingObjectsFromArray:own];
+  });
+  class_replaceMethod(class, @selector(protocolClasses), mine, method_getTypeEncoding(m));
+  [NSURLProtocol registerClass:SRURLProtocol.class];
+}
+
+// NETWORK_CONDITIONS: offline, slow (a bad mobile connection) or latency=<ms>,rate=<kB/s>
+static SRNetworkConditions *ParseConditions(const char *s) {
+  NSString *spec = s ? @(s) : @"";
+  if (!spec.length) {
+    return nil;
+  }
+  SRNetworkConditions *c = [SRNetworkConditions new];
+  c.offline = [spec isEqual:@"offline"];
+  if ([spec isEqual:@"slow"]) {
+    spec = @"latency=400,rate=50";
+  }
+  for (NSString *part in [spec componentsSeparatedByString:@","]) {
+    NSArray *kv = [part componentsSeparatedByString:@"="];
+    if ([kv[0] isEqual:@"latency"]) {
+      c.latency = [kv.lastObject doubleValue] / 1e3;
+    } else if ([kv[0] isEqual:@"rate"]) {
+      c.bytesPerSecond = [kv.lastObject doubleValue] * 1e3;
+    }
+  }
+  return c;
+}
+
+void SRNetworkStart(void) {
+  gSRNetworkVerbose = getenv("NETWORK_VERBOSE") != NULL;
+  gRequests = [NSMutableArray array];
+  gTasks = [NSHashTable weakObjectsHashTable];
+  gProtocols = [NSMapTable weakToStrongObjectsMapTable];
+  gConditions = ParseConditions(getenv("NETWORK_CONDITIONS"));
+  WatchTasks();
+  WatchConfigurations();
+  void (*probe)(const char *, int (*)(void)) = dlsym(RTLD_DEFAULT, "SRClockAddProbe");
+  if (probe) {
+    probe("the network", SRNetworkInFlight);
+  }
+}

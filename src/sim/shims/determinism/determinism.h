@@ -21,5 +21,7 @@ SR_EXPORT void SRClockAfter(double seconds, dispatch_block_t block);
 SR_EXPORT void SRClockWhenLaunched(dispatch_block_t block);
 // The app's timers that are due within `seconds`, soonest first: { in, repeats, owner }.
 SR_EXPORT NSArray<NSDictionary *> *SRClockTimers(double seconds);
-// Work a manual clock waits for: call the block when it is done (after `patience` seconds the clock goes on without it).
-SR_EXPORT dispatch_block_t SRClockHold(const char *what, double patience);
+// Asked before each step of a manual clock: while it says how much is on its way, the clock waits.
+SR_EXPORT void SRClockAddProbe(const char *what, int (*pending)(void));
+// The Mac's clock (CLOCK_UPTIME_RAW), for timing in real time.
+SR_EXPORT uint64_t SRClockRealNanoseconds(void);

@@ -101,6 +101,9 @@ void SRVirtualSet(uint64_t v) {
 double SRClockNow(void) {
   return DateNow() / 1e9;
 }
+uint64_t SRClockRealNanoseconds(void) {
+  return NS(SRRealNow());
+}
 double SRClockRate(void) {
   return atomic_load(&gRate);
 }

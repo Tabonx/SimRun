@@ -22,6 +22,7 @@ static const struct {
   { "expect.js", expect_js, &expect_js_len },
   { "run.js", run_js, &run_js_len },
   { "clock.js", clock_js, &clock_js_len },
+  { "network.js", network_js, &network_js_len },
   { "app.js", app_js, &app_js_len },
 };
 
@@ -122,6 +123,7 @@ static JSContext *SRContext(void) {
   SRInstallAXBindings(native);
   SRInstallObjCBindings(native);
   SRInstallClockBindings(native);
+  SRInstallNetworkBindings(native);
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
     NSString *body = [[NSString alloc] initWithBytes:kModules[i].source length:*kModules[i].length encoding:NSUTF8StringEncoding];
     NSURL *url = [NSURL URLWithString:[@"simrun/" stringByAppendingString:@(kModules[i].name)]];

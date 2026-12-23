@@ -55,6 +55,7 @@ void SRInstallUIBindings(JSValue *native);     // ui.m: touches, keys, text, fra
 void SRInstallAXBindings(JSValue *native);     // ax.m: accessibility elements, refs, scrolling into view
 void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objective-C messages, runtime lookups
 void SRInstallClockBindings(JSValue *native);  // clock.m: the app's clock
+void SRInstallNetworkBindings(JSValue *native);   // network.m: the app's HTTP requests
 
 // clock.m: `block` on the main queue in `ms` of the app's time; and once the app has come to rest after its launch, on
 // a manual clock (else at once).

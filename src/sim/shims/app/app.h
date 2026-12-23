@@ -14,6 +14,7 @@ typedef enum {
   SRModuleDrag,         // drag/
   SRModuleDocPicker,    // docpicker/
   SRModuleKeychain,     // keychain/
+  SRModuleNetwork,      // network/: HTTP requests recorded, replayed, routed by scripts
   SRModuleWebKit,       // webkit/
   SRModuleMPS,          // mps/
   SRModuleScript,       // script/
@@ -40,6 +41,7 @@ SR_HIDDEN void SRPasteboardStart(void);
 SR_HIDDEN void SRDragStart(void);
 SR_HIDDEN void SRDocPickerStart(void);
 SR_HIDDEN void SRKeychainStart(void);
+SR_HIDDEN void SRNetworkStart(void);
 SR_HIDDEN void SRWebKitStart(void);
 SR_HIDDEN void SRMPSStart(void);
 SR_HIDDEN void SRScriptStart(void);

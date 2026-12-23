@@ -60,6 +60,10 @@ const app = Object.freeze(internal.trackAll({
     },
   }, 'app.ax')),
   views: () => native.ui.views(),
+  // the app's HTTP requests (network.js)
+  route: internal.network.route,
+  unroute: internal.network.unroute,
+  network: Object.freeze(internal.trackAll(internal.network.api, 'app.network')),
   // the app's clock (clock.js)
   clock: Object.freeze(internal.trackAll(internal.clock, 'app.clock')),
 }, 'app'));

@@ -1,0 +1,132 @@
+// network.js — app.route, app.unroute and app.network: the app's HTTP requests, after Playwright's page.route.
+
+const errors = {
+  failed: -1, timedout: -1001, namenotresolved: -1003, connectionrefused: -1004, connectionfailed: -1004, connectionreset: -1005,
+  internetdisconnected: -1009, badresponse: -1011, certificate: -1202, aborted: -999,
+};
+
+// A URL pattern as Playwright has them: a glob (`*` within a path part, `**` across, `?` one character, {a,b}), a RegExp,
+// or a function of the URL.
+const matcher = pattern => {
+  if (pattern instanceof RegExp) {
+    return url => pattern.test(url);
+  }
+  if (typeof pattern === 'function') {
+    return url => !!pattern(new String(url).toString());
+  }
+  let re = '', depth = 0;
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === '*') {
+      const all = pattern[i + 1] === '*';
+      i += all;
+      re += all ? '.*' : '[^/]*';
+    } else if (c === '{') {
+      depth++;
+      re += '(?:';
+    } else if (c === '}' && depth) {
+      depth--;
+      re += ')';
+    } else if (c === ',' && depth) {
+      re += '|';
+    } else {
+      re += c.replace(/[.+^${}()|[\]\\?]/g, '\\$&');
+    }
+  }
+  const whole = new RegExp(`^${re}$`);
+  return url => whole.test(url);
+};
+
+const statusTypes = { json: 'application/json', html: 'text/html; charset=utf-8', text: 'text/plain; charset=utf-8' };
+const fulfilled = ({ status = 200, headers = {}, contentType, body, json, base64 }) => {
+  const all = { ...headers };
+  if (json !== undefined) {
+    body = JSON.stringify(json);
+    contentType = contentType ?? statusTypes.json;
+  }
+  if (contentType || !Object.keys(all).some(h => h.toLowerCase() === 'content-type')) {
+    all['Content-Type'] = contentType ?? statusTypes.text;
+  }
+  return base64 !== undefined ? { status, headers: all, body: base64, base64: true } : { status, headers: all, body: body ?? '' };
+};
+
+const routes = [];   // the newest first
+const ask = (request, decide) => {
+  const next = from => {
+    const at = routes.findIndex((r, i) => i >= from && r.matches(request.url));
+    if (at < 0) {
+      decide(null);
+      return;
+    }
+    const { handler } = routes[at];
+    if (typeof handler !== 'function') {
+      decide(fulfilled(handler));
+      return;
+    }
+    let decided = false;
+    const once = f => (...args) => {
+      if (decided) {
+        throw new Error('This request has been answered already');
+      }
+      decided = true;
+      f(...args);
+    };
+    const route = {
+      request: () => request,
+      fulfill: once(response => decide(fulfilled(response ?? {}))),
+      abort: once((why = 'failed') => decide({ error: typeof why === 'number' ? why : errors[why] ?? errors.failed })),
+      continue: once(() => decide(null)),
+      fallback: once(() => next(at + 1)),
+    };
+    const failed = e => {
+      native.network.log(`route ${request.method} ${request.url}: ${e}`);
+      if (!decided) {
+        route.abort();
+      }
+    };
+    try {
+      Promise.resolve(handler(route, request)).catch(failed);
+    } catch (e) {
+      failed(e);
+    }
+  };
+  next(0);
+};
+
+const check = () => {
+  if (!native.network.available) {
+    throw new Error('This app was launched with NETWORK_DISABLE');
+  }
+};
+
+internal.network = {
+  // handler: a function of (route, request), or the response itself
+  route: (pattern, handler) => {
+    check();
+    routes.unshift({ pattern, matches: matcher(pattern), handler });
+    native.network.router(ask);
+  },
+  unroute: pattern => {
+    const keep = pattern === undefined ? [] : routes.filter(r => String(r.pattern) !== String(pattern));
+    routes.splice(0, routes.length, ...keep);
+    if (!routes.length) {
+      native.network.router(null);
+    }
+  },
+  api: {
+    requests: (pattern = '**') => {
+      check();
+      const matches = matcher(pattern);
+      return native.network.requests().filter(r => matches(r.url));
+    },
+    setOffline: offline => {
+      check();
+      native.network.conditions(offline ? { offline: true } : null);
+    },
+    // { latency: ms, bytesPerSecond }; nothing: as fast as it is
+    setConditions: conditions => {
+      check();
+      native.network.conditions(conditions ?? null);
+    },
+  },
+};

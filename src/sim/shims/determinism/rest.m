@@ -37,7 +37,23 @@ static void End(uint64_t ident) {
   }
   os_unfair_lock_unlock(&gHoldLock);
 }
+static struct {
+  const char *what;
+  int (*pending)(void);
+} gProbes[8];
+static int gProbeCount;
+void SRClockAddProbe(const char *what, int (*pending)(void)) {   // from app.dylib's constructor: before any step
+  if (gProbeCount < (int)(sizeof gProbes / sizeof *gProbes)) {
+    gProbes[gProbeCount].what = what;
+    gProbes[gProbeCount++].pending = pending;
+  }
+}
 static const char *Pending(void) {
+  for (int i = 0; i < gProbeCount; i++) {
+    if (gProbes[i].pending()) {
+      return gProbes[i].what;
+    }
+  }
   uint64_t now = SRRealNow();
   const char *what = NULL;
   os_unfair_lock_lock(&gHoldLock);
