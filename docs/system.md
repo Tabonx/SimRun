@@ -12,6 +12,7 @@ simrun notifications MyApp                      # scheduled and delivered; tap, 
 simrun privacy MyApp revoke notifications
 simrun location MyApp set 50.0875,14.4213
 simrun widgets MyApp -o widgets --family small  # draws them into widgets/<kind>-small-<entry>.png
+simrun intent MyApp OrderCake size=large         # performs an App Intent; simrun intents lists them
 ```
 
 Each is an operation with a name and a dictionary of arguments. A file registers its own with `SRSystemOn`. The command
@@ -29,7 +30,7 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes |
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
 | chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard |
-| siriactionsd (Shortcuts) | stand-in, for widgets | indexes the App Intents of installed apps through LaunchServices |
+| siriactionsd and linkd (Shortcuts) | stand-in | index the App Intents of installed apps through LaunchServices |
 | tccd | stand-in (`tcc`) | identifies apps by LaunchServices and asks through SpringBoard |
 
 A stand-in speaks the daemon's XPC protocol: `SRStandInFor(name, accept)` in `services.m` takes the connections the
@@ -116,6 +117,23 @@ A widget that the user configures gets the defaults of its intent. An App Intent
 app's) and shares the app's groups. The private Swift API is declared in `WidgetKit.swiftinterface`, which the build adds
 to the SDK's.
 
+## App Intents
+
+`simrun intents` lists the App Intents of the app and their parameters. `simrun intent` performs one as Shortcuts would
+and prints what it returns and says. An intent with `openAppWhenRun` brings the app to the foreground first.
+
+```bash
+simrun intent MyApp FindCakes 'layers=[1, 2]'            # {"value":[{"id":"sponge","layers":1,"type":"Cake"}]}
+simrun intent MyApp OrderCake cake=sponge due=2026-01-02T10:00:00Z
+```
+
+An entity is given by its id, which its query resolves. An intent that asks to confirm is told yes. One that asks for a
+value fails, and the error names the parameter.
+
+The intents come from the app's `Metadata.appintents`. LinkServices, which Shortcuts uses, performs them over its
+connection within a process. AppIntents would ask linkd which types the app has. With `isAppMetadataViaXPCEnabled` off it
+reads them from the app.
+
 ## Tests
 
 `python3 -m unittest discover -s tests/system`, after `make core test-apps`. SystemTest (SwiftUI) and SystemUIKit print
@@ -131,4 +149,5 @@ measured with the same app.
 - Resetting an app's data leaves its location permission: `simrun privacy MyApp reset location`.
 - Widgets: tapping them, reloads when a timeline ends or `WidgetCenter` asks, tinted and clear appearances, Live
   Activities and controls. Their sizes are those of the Human Interface Guidelines for the screen's width.
+- App Intents: snippets, a choice between values, App Shortcuts' phrases, and intents of an extension.
 - Opening an https callback of `ASWebAuthenticationSession` is untested.

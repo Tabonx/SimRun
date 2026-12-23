@@ -138,7 +138,8 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 **What iOS does:** `system` performs what the commands do ([system.md](system.md)): `openURL(url)`, `background()`,
 `foreground()`, `lock()`, `unlock()`, `memoryWarning()`, `push(payload, { tap, action, text })`, `notifications()`,
 `tapNotification(id, { action, text })`, `deliverNotification(id)`, `privacy(action, service)`,
-`setLocation({ latitude, longitude })` or `({ route: […], speed })`, `widgets({ directory })` and `state()`.
+`setLocation({ latitude, longitude })` or `({ route: […], speed })`, `widgets({ directory })`,
+`intents()`, `performIntent(name, parameters)` and `state()`.
 
 **Web pages:** `web` drives the page in front, in a `WKWebView`, a `SFSafariViewController` or a web sign-in:
 `snapshot()` (the page as text, with a selector for each control), `click(selector)`, `fill(selector, text)`,

@@ -105,6 +105,7 @@ simrun notifications MyApp                  # what is scheduled and has arrived;
 simrun privacy MyApp revoke camera          # apps that ask are allowed, unless revoked
 simrun location MyApp set 50.0875,14.4213   # for all apps; start <place> <place>… moves along a route
 simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines into PNGs; without -o lists them
+simrun intent MyApp OrderCake size=large    # performs an App Intent, prints its result; simrun intents lists them
 ```
 
 A web page (a `WKWebView`, Safari's screen or a web sign-in) isn't in the snapshot. `web.snapshot()` reads it,

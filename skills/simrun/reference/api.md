@@ -144,6 +144,7 @@ error shows what was expected and what was found.
 | `system.privacy(action, service)` | `grant`, `revoke` or `reset`. Without arguments, how the permissions are. |
 | `system.setLocation({ latitude, longitude })` | Also `{ route: [places], speed }`, in m/s. Without a place, the location is unknown. |
 | `system.widgets({ kind, directory, family, limit, dark })` | The app's widgets; with a `directory` (absolute), each entry of their timelines drawn into a PNG there. |
+| `system.intents()`, `system.performIntent(name, parameters)` | The app's App Intents; perform one as Shortcuts would, for `{ value, dialog }`. An entity is given by its id or as returned. |
 
 `web` drives the page in the web view in front. A selector is CSS, or `text=Sign in`.
 
