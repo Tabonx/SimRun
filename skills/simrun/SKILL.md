@@ -1,6 +1,6 @@
 ---
 name: simrun
-description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, and call into Objective-C inside the app. Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
+description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, call into Objective-C inside the app, and run the project's XCTest, Swift Testing and UI tests (`simrun test`). Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
 ---
 
 # Driving iOS apps with SimRun
@@ -189,7 +189,8 @@ Prefer them in this order:
 - **Values are strings**: `"3"`, `"on"`. Use `Number(await loc.value())` to compute with them.
 - **Keys** use Playwright's names (`"Enter"`, `"Tab"`, `"ArrowDown"`, `"Meta+a"`), and `Meta` is ⌘. Typing goes in as
   a hardware keyboard would. There's no on-screen keyboard.
-- **There's no test runner.** A script is one flow, and a failure exits 1. See the template at the end.
+- **A script is one flow,** and a failure exits 1. See the template at the end. The project's own tests run with
+  `simrun test` ([Running the project's tests](#running-the-projects-tests)).
 
 ## Reading failures
 
@@ -281,6 +282,21 @@ On an Apple silicon MacBook, `CMMotionManager`'s accelerometer, gyro and device 
 desk); elsewhere they are unavailable. Samples come only from the Mac: an agent
 can't tilt the app, so don't build checks that need motion. To see what an app does without the sensors, start SimRun
 with `SIMRUND_MOTION=none` (`simrun stop` first).
+
+## Running the project's tests
+
+`simrun test` runs XCTest, Swift Testing and UI tests without a booted simulator:
+
+```bash
+xcodebuild build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
+simrun test build/DerivedData/Build/Products/*.xctestrun
+simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/DerivedData/Build/Products/*.xctestrun
+```
+
+- It exits 1 if a test fails, and prints the failure's file and line, or what the app printed before a crash.
+- Give your run its own profile (`-p`) when other agents may be running tests too.
+- `-j 4` runs a target's suites in four processes. `--list` lists the tests, `--json` prints a line for each result.
+- UI tests can't reach system alerts, the on-screen keyboard or other apps.
 
 ## Limits
 

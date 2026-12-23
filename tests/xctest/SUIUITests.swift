@@ -44,15 +44,12 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
-    func testSwipes() {
-        let title = app.navigationBars.staticTexts["SwiftUI (sim build)"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
-        let top = title.frame.minY
-        app.swipeUp()
-        XCTAssertLessThan(title.exists ? title.frame.minY : 0, top)
-        app.swipeDown()
-        app.steppers.buttons["Increment"].tap()
-        XCTAssertTrue(app.staticTexts["Count: 1"].waitForExistence(timeout: 5))
+    func testSwipeFromTheEdgeGoesBack() {
+        app.buttons["Row 3"].tap()
+        XCTAssertTrue(app.staticTexts["Detail 3"].waitForExistence(timeout: 5))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(app.buttons["Row 3"].waitForExistence(timeout: 5))
     }
 
     @MainActor

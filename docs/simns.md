@@ -20,6 +20,9 @@ trailer in the dispatch_mach_msg (decoder reads it), then xpc_receive_mach_msg()
 | 406 | xpc_event_publisher_activate (arm poll, one-way) | — (send-once reply port held) | — | |
 | 804 | xpc_connection_create_mach_service (libxpc internal) | name, type, handle, lookup-handle, flags | port(send), non-launching | error 3 |
 | 805 | XPC mach-service listener | name, type 6 | port(recv) | |
+Flag 1 of 206 and 207 is a per-process service: the name belongs to the process that checks it in, and a lookup names that
+process in `targetpid`. Accessibility servers are found this way (`com.apple.iphone.axserver`). simns keeps such a name as
+`name#pid` and looks for it in every namespace, since another app may ask.
 sim2host services (xpc_connection_enable_sim2host_4sim) are normal 804 lookups; the flag only changes message encoding.
 Real launchd_sim publishes host-side ports (com.apple.IOSurface.Remote, com.apple.metal.simulator, com.apple.CoreSimulator.SimFramebufferServer,
 IndigoHIDRegistrationPort, coreaudiod, configd, FSEvents, ...) registered by CoreSimulator.

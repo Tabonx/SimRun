@@ -86,7 +86,7 @@ if [[ $1 != unit ]]; then
 passed SUIUITests/testTextFieldTakesText()
 passed SUIUITests/testToggleSwitches()
 passed SUIUITests/testRowOpensAndGoesBack()
-passed SUIUITests/testSwipes()
+passed SUIUITests/testSwipeFromTheEdgeGoesBack()
 passed SUIUITests/testBackgroundAndBack()
 passed SUIUITests/testRotation()
 passed SUIUITests/testScreenshot()
