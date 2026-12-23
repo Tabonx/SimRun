@@ -8,8 +8,8 @@ SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/wcd.dylib \
            $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib $(LIB)/locationd.dylib $(LIB)/storekitd.dylib \
-           $(LIB)/tccd.dylib $(LIB)/widgets.dylib
-IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/simshell $(LIB)/widgets.dylib
+           $(LIB)/tccd.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
+IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/simshell $(LIB)/widgets.dylib $(LIB)/xctest.dylib
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
 
@@ -64,7 +64,7 @@ $(LIB)/xpcservices.dylib: $(XPCSERVICES_OBJ) $(COMMON_OBJ) | $(LIB)
 # tccd's questions are answered by shims/tccd/server.m. The private frameworks' symbols
 # (FrontBoardServices, GraphicsServices, BackBoardServices...) are looked up at load.
 APP_DIR := $(SHIMS)/app
-APP_MODULES := locale settings container watch render system scenes statusbar keyboard hid textinput pboard drag docpicker keychain http webkit mps script tcc audio camera motion reload
+APP_MODULES := accessibility locale settings container watch render system scenes statusbar keyboard hid textinput pboard drag docpicker keychain http webkit mps script tcc audio camera motion reload
 APP_OBJ := $(call sim_objs,$(APP_DIR)/app.m $(foreach m,$(APP_MODULES),$(wildcard $(APP_DIR)/$(m)/*.m)))
 TCC_SERVER_OBJ := $(call sim_objs,$(SHIMS)/tccd/server.m)
 $(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(SIM)/common -I$(APP_DIR) -I$(SHIMS)/tccd -I$(GEN)
@@ -120,6 +120,12 @@ $(LIB)/wcd.dylib: $(WCD_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
 	@$(SIGN) $@ 2>/dev/null
 
+# shims/xctest: xctest.dylib, in the processes `simrun test` runs tests in (docs/xctest.md)
+XCTEST_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/xctest/*.m))
+$(LIB)/xctest.dylib: $(XCTEST_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework CoreGraphics -framework UIKit -o $@
+	@$(SIGN) $@
+
 # shims/containermanagerd: containermanagerd.dylib, in containermanagerd (SIMNS_DAEMON_INSERT), which would delete
 # apps' data containers as orphans when it starts
 CONTAINERMANAGERD_OBJ := $(call sim_objs,$(SHIMS)/containermanagerd/containermanagerd.m)
@@ -148,7 +154,7 @@ $(LIB)/tccd.dylib: $(TCCD_OBJ) $(COMMON_OBJ) $(TYPES_OBJ) | $(LIB)
 	@$(SIGN) $@ 2>/dev/null
 
 OBJS += $(COMMON_OBJ) $(TYPES_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(TEMPLATE_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
-        $(CONTAINERMANAGERD_OBJ) $(DETERMINISM_OBJ) $(LOCATIOND_OBJ) $(STOREKITD_OBJ) $(TCCD_OBJ) $(WIDGETS_OBJ)
+        $(CONTAINERMANAGERD_OBJ) $(DETERMINISM_OBJ) $(LOCATIOND_OBJ) $(STOREKITD_OBJ) $(TCCD_OBJ) $(WIDGETS_OBJ) $(XCTEST_OBJ)
 
 # watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
 # them apart. dyld_sim skips an inserted library of another platform without a word, and the watchOS SDK can't build

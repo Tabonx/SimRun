@@ -56,6 +56,7 @@ int Eval(NSArray<NSString *> *args);       // eval.m
 NSString *Target(NSString *target);        // eval.m: a locator as an agent writes it, as JavaScript
 NSString *Quoted(NSString *s);             // eval.m: a JavaScript string literal
 int Reload(NSArray<NSString *> *args);     // reload/
+int Test(NSArray<NSString *> *args);       // test/
 int Set(NSArray<NSString *> *args);        // set.m
 NSString *SettingsVariable(NSArray<NSString *> *pairs, NSString **problem);   // set.m: the SIMRUN_SETTINGS of `run --set`
 NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictionary *options);   // system.m: a system operation

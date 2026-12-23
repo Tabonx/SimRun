@@ -1,6 +1,6 @@
 ---
 name: simrun
-description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, reload edited Swift code without a relaunch (`simrun reload`), and call into Objective-C inside the app. Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
+description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, reload edited Swift code without a relaunch (`simrun reload`), call into Objective-C inside the app, and run the project's XCTest, Swift Testing and UI tests (`simrun test`). Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
 ---
 
 # Driving iOS apps with SimRun
@@ -189,6 +189,21 @@ simrun set MyApp appearance=default              # back; without pairs it prints
 - A wrong key prints them all: contrast, motion, bold text, `layout-direction=rtl` and more.
 - `run --set <key>=<value>` starts the app with one. The next launch has the defaults again.
 - The app turns only if it supports the orientation. After turning, points are those of the turned screen.
+
+## Running the project's tests
+
+`simrun test` runs XCTest, Swift Testing and UI tests without a booted simulator:
+
+```bash
+xcodebuild build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
+simrun test build/DerivedData/Build/Products/*.xctestrun
+simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/DerivedData/Build/Products/*.xctestrun
+```
+
+- It exits 1 if a test fails, and prints the failure's file and line, or what the app printed before a crash.
+- Give your run its own profile (`-p`) when other agents may be running tests too.
+- `-j 4` divides a target's tests among four processes. `--list` lists the tests, `--json` prints a line for each result.
+- UI tests can't reach system alerts, the on-screen keyboard or other apps.
 
 ## Limits
 

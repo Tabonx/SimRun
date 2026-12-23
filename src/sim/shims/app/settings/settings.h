@@ -7,4 +7,4 @@
 SR_HIDDEN NSString *SRSetting(NSString *key);
 SR_HIDDEN NSDictionary<NSString *, NSString *> *SRSettings(void);
 // Applies `changes` ("default" as a value: back to the default) on the main thread, all or none: returns why it can't.
-SR_HIDDEN NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes);
+NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes);

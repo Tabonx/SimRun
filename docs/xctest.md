@@ -1,0 +1,91 @@
+# Running tests: `simrun test`
+
+`simrun test` runs a project's XCTest, Swift Testing and XCUITest tests without a booted simulator. It takes what
+`xcodebuild build-for-testing` builds:
+
+```bash
+xcodebuild build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
+simrun test build/DerivedData/Build/Products/*.xctestrun                    # every target, as the scheme says
+simrun test build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app   # the tests in the app's PlugIns
+simrun test --app MyApp.app MyAppUITests-Runner.app                         # UI tests
+simrun test Package.xctest                                                  # a bundle without an app
+```
+
+`simrun test --help` lists the options.
+
+- An `.xctestrun` file brings its environment, arguments, and selected and skipped tests.
+- Tests are named as xcodebuild names them: `Target`, `Suite`, `Suite/test` or `Target/Suite/test`. `()` can be left
+  out.
+- A failure is printed with its file and line. A test that crashes is printed with what the app printed during it, and
+  a new process goes on with the tests after it.
+- When several Swift Testing tests ran at once as the process crashed, they run again one by one to find which did it.
+- `--timeout` ends a test that takes longer (120 s by default).
+- `-j 4` divides a target's tests among four processes, each with a profile of its own. `-p a -p b` names the
+  profiles. A suite stays in one process unless it is larger than a process's share.
+- The profile is `test` unless `-p` says otherwise, so tests don't touch the app's usual data.
+- The exit status is 0 when all tests passed, 1 when one failed or none ran, and 2 for wrong arguments.
+- `--json` prints one object per finished test, and a `summary` last. `--junit` writes a JUnit report.
+
+`make check CHECK=xctest` checks all of this on the bundles in `tests/xctest`.
+
+## How the tests run
+
+XCTest reports everything it knows only to Xcode, through a session that testmanagerd brokers. SimRun plays both.
+`simrun test` inserts `xctest.dylib` (`src/sim/shims/xctest`) into the process the tests run in:
+
+| Tests | Process | Loaded by |
+|---|---|---|
+| hosted by an app | the app | Xcode's `libXCTestBundleInject.dylib` |
+| without an app | the platform's `Library/Xcode/Agents/xctest` | itself |
+| UI tests | the target's `…-Runner.app` | itself |
+
+The frameworks (XCTest, Testing, XCUIAutomation) are the installed Xcode's, found with `DYLD_FRAMEWORK_PATH`.
+
+- `ide.m` is Xcode. It hands XCTest the configuration, asks for the list of tests, and tells it which to run. Results
+  go to `simrun test` as lines of JSON over a FIFO, each before the test goes on, so a crash loses nothing.
+- `daemon.m` is testmanagerd, as an object with NSXPCConnection's methods. Nothing leaves the process.
+- XCTest ends the process of a test that fails with `continueAfterFailure = false` with status 75. `simrun test` starts
+  another for the rest.
+
+The protocols are the ones of Xcode 27.3 (`XCTMessagingChannel_*` in XCTestCore and XCUIAutomation). A selector that
+XCTest no longer has ends the run with an error that names it.
+
+## UI tests
+
+The runner launches the app through SimRun's socket, like `simrun run`, with one end of a socket pair as its standard
+input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m`).
+
+| Request | Answered by |
+|---|---|
+| launch, activate, terminate, state | simrund, and the app's end of the socket |
+| snapshots, attributes, actions | the app's accessibility server, over Mach, as in testmanagerd |
+| queries, waiting for idle | XCTAutomationSupport in the app |
+| taps, drags, typing | app.dylib's `hid` and `textinput`, at the times the event record says |
+| Home, opening a URL, rotation | app.dylib's `system` and `settings` |
+| screenshots | simrund |
+
+- **Accessibility across processes.** A web view's content is in another process, and its elements come from there.
+  Each process checks in its accessibility port with launchd as a per-process service, which simns keeps by process
+  ID ([simns.md](simns.md)). The app starts with accessibility on (`SIMRUN_ACCESSIBILITY`, app.dylib's
+  `accessibility` module). No setting shared with other apps changes.
+- **The client.** UIKit gives XCTest more than others: every identifier, and elements inside other elements as
+  hittable. AXRuntime tells it who asks by the name of the process, testmanagerd, so the runner and the app say so
+  themselves (`AXOverrideRequestingClientType(2)`, `_AXSetRequestingClient(2)`).
+- **Coordinates.** XCTest works in the upright screen's coordinates. SpringBoard converts them for a rotated scene, so
+  `target.m` does.
+- **Screen recordings** of UI tests are off (`systemAttachmentLifetime`: never).
+
+`XCTEST_VERBOSE=1 simrun test -v …` prints every request, and XCTest's own debug log.
+
+## Known gaps
+
+- There is no SpringBoard: its icons, system alerts, Control Center and the share sheet can't be tested, and
+  `addUIInterruptionMonitor` handlers for system alerts have nothing to handle.
+- There is no on-screen keyboard, so `app.keyboards` finds none. `typeText` works.
+- The only device button is Home.
+- `performAccessibilityAudit()`, `XCUIDevice.appearance`, simulated locations, Siri, pressure and key code events fail
+  with an error that says so.
+- Code coverage and performance baselines aren't reported.
+- watchOS tests don't run.
+- A failed `@MainActor` async test with `continueAfterFailure = false` hangs in XCTest until its timeout, in the
+  Simulator too.

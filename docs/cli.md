@@ -53,7 +53,7 @@ The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's 
 
 ## --json
 
-Every command but `mcp` takes `--json` (`run` only with `--detach`) and prints one object on stdout. `inspect --watch`
+Every command but `mcp` takes `--json` (`run` only with `--detach`) and prints one object on stdout. `test` prints one for each test and a summary. `inspect --watch`
 and `logs -f` go on until they are ended, so they don't.
 
 | Command | Fields |

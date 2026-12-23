@@ -51,6 +51,8 @@ Write-ups of each part:
   are compiled and linked into the process, `run --reload`
 - [determinism.md](determinism.md) — runs that repeat: the app's own clock, seeds, HTTP recorded, replayed and answered
   by scripts, saved states of its data
+- [xctest.md](xctest.md) — `simrun test`: XCTest, Swift Testing and UI tests without a booted simulator, standing in for
+  Xcode and testmanagerd in the tests' process
 - [remote.md](remote.md) — remote control: apps in a web browser over WebRTC (Google's prebuilt WebRTC,
   H.264 levels, the access key, the data channel's input messages, the soft keyboard)
 - [inspect.md](inspect.md) — the layer tree, live: Core Animation's commit hook, change batches, the Mac copy drawn by

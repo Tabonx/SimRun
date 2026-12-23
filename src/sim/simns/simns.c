@@ -165,6 +165,20 @@ static mach_port_t lookup(ns_t *n, const char *name, uint32_t *flags) {
   pthread_mutex_unlock(&gLock);
   return p;
 }
+// A per-PID service (BOOTSTRAP_PER_PID_SERVICE), which many processes check in under one name, e.g. every app's
+// accessibility server: found by name and process ID in whichever namespace it is, so apps reach each other's.
+static void per_pid_name(char *out, size_t size, const char *name, pid_t pid) {
+  snprintf(out, size, "%s#%d", name, pid);
+}
+static mach_port_t lookup_per_pid(const char *name) {
+  pthread_mutex_lock(&gLock);
+  mach_port_t p = lookup_in(&gGlobal, name, NULL);
+  for (ns_t *n = gApps; n && !p; n = n->next) {
+    p = lookup_in(n, name, NULL);
+  }
+  pthread_mutex_unlock(&gLock);
+  return p;
+}
 static void free_entries(entry_t *e) {
   while (e) {
     entry_t *nx = e->next;
@@ -647,12 +661,18 @@ static void handle_pipe(mach_msg_header_t *h, pid_t pid) {
   pthread_mutex_unlock(&gLock);
   xpc_object_t reply = wants_reply ? xpc_dictionary_create_reply(msg) : NULL;
   const char *who = pname(pid);
+  char per_pid[192] = "";
+  if (xpc_dictionary_get_uint64(msg, "flags") & 1) {
+    int64_t target = xpc_dictionary_get_int64(msg, "targetpid");
+    per_pid_name(per_pid, sizeof per_pid, name, target ? (pid_t)target : pid);
+    name = per_pid;
+  }
   switch (routine) {
     case 207:
       case 804: {
         ensure_daemon(name);
         uint32_t fl = 0;
-        mach_port_t p = lookup(n, name, &fl);
+        mach_port_t p = per_pid[0] ? lookup_per_pid(name) : lookup(n, name, &fl);
         static char seen[64][128];
         static unsigned nseen;   // log each missing name once
         int dup = 0;

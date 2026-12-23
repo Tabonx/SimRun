@@ -10,7 +10,7 @@ typedef void (^SRSystemReply)(id value, NSString *error);
 typedef void (^SRSystemOperation)(NSDictionary *args, SRSystemReply reply);
 
 SR_HIDDEN void SRSystemOn(NSString *name, SRSystemOperation operation);   // runs on the main thread
-SR_HIDDEN void SRSystemPerform(NSString *name, NSDictionary *args, SRSystemReply reply);
+void SRSystemPerform(NSString *name, NSDictionary *args, SRSystemReply reply);
 SR_HIDDEN void SRInstallSystemBindings(JSValue *native);   // native.system(name, args, reply), for script/js/system.js
 
 // What launches an app that isn't running, too: makes the BSAction its first scene gets, or says why there is none.
@@ -24,7 +24,7 @@ SR_HIDDEN NSDictionary *SRAppEntitlements(void);
 SR_HIDDEN NSString *SRStateFile(NSString *name);   // a file of SimRun's in the app's container (Library/SimRun)
 
 // lifecycle.m: a script runs in the app, or no longer does. The app isn't suspended meanwhile.
-SR_HIDDEN void SRLifecycleScriptStarted(void);
+void SRLifecycleScriptStarted(void);
 SR_HIDDEN void SRLifecycleScriptEnded(void);
 SR_HIDDEN void SRLifecycleSceneMade(void);   // the app's first scene is being made, in front
 SR_HIDDEN BOOL SRIsForeground(void);

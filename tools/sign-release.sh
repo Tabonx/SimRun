@@ -18,7 +18,7 @@ for lib in lib lib/watchos; do
     done
     "${SIGN[@]}" --entitlements "$ROOT/resources/release-simns.entitlements" "$APP/Contents/Resources/$lib/simns"
 done
-for file in camera.dylib simshell widgets.dylib; do # iOS only: no lib/watchos copy
+for file in camera.dylib simshell widgets.dylib xctest.dylib; do # iOS only: no lib/watchos copy
     "${SIGN[@]}" "$APP/Contents/Resources/lib/$file"
 done
 "${SIGN[@]}" "$APP/Contents/Helpers/simrun"

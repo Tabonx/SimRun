@@ -1,0 +1,21 @@
+// testtarget.h — what `simrun test` was given to run (docs/xctest.md): the test targets of an app, a test bundle or an
+// .xctestrun file.
+#pragma once
+#import <Foundation/Foundation.h>
+
+@interface TestTarget : NSObject
+@property(copy) NSString *name;      // EpochTests
+@property(copy) NSString *module;    // its Swift module
+@property(copy) NSString *bundle;    // .xctest
+@property(copy) NSString *host;      // the app or xctest tool that runs it
+@property(copy) NSString *app;       // UI tests: the app they test
+@property(copy) NSArray<NSString *> *arguments, *appArguments;
+@property(copy) NSDictionary<NSString *, NSString *> *environment, *appEnvironment;
+@property(copy) NSArray<NSString *> *only, *skip, *products;   // products: the other apps the build made
+@property(readonly) BOOL isUITest;
+
+// The targets in the file at `path`, or nil and why not. `app`: the app UI tests are about, when given a runner app.
++ (NSArray<TestTarget *> *)targetsAtPath:(NSString *)path app:(NSString *)app error:(NSString **)error;
+// Xcode's Platforms/iPhoneSimulator.platform/Developer
++ (NSString *)platform;
+@end

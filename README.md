@@ -184,6 +184,8 @@ with no apps running.
 - **Tilt your MacBook** to move the app: on Apple silicon MacBooks, CoreMotion's accelerometer, gyro and device
   motion come from the Mac's own motion sensors, and the phone is the Mac's screen, so opening and closing the lid
   tilts it too ([motion.md](docs/motion.md)). Macs without the sensors report them unavailable.
+- **Run your tests** with `simrun test`: XCTest, Swift Testing and UI tests, from an app, a test bundle or an
+  `.xctestrun` file, without a booted simulator and several at once ([xctest.md](docs/xctest.md)).
 - **Script a running app** (experimental) with `simrun eval`: JavaScript that runs inside the app with a
   Playwright-like API. It sees the screen through accessibility, and taps and types like a user. Handy for automating
   UI checks, and for coding agents driving your app:

@@ -1,0 +1,36 @@
+// xctest.h — xctest.dylib's parts (xctest.m).
+#pragma once
+#import <Foundation/Foundation.h>
+#import "peer.h"
+
+#define SR_HIDDEN __attribute__((visibility("hidden")))
+#define LOG(fmt, ...) fprintf(stderr, "[xctest] " fmt "\n", ##__VA_ARGS__)
+
+// What `simrun test` asked for: the JSON in the file $SIMRUN_TEST names (docs/xctest.md).
+SR_HIDDEN NSDictionary *SRTestPlan(void);
+
+// One line of JSON to `simrun test`, written before this returns: what was reported survives a crash right after it.
+SR_HIDDEN void SREmit(NSDictionary *event);
+
+// Replaces -[cls sel] with `block` (which takes the receiver first). Ends the run when there is no such method: this
+// Xcode's XCTest isn't one xctest.dylib knows. For a class method, pass the class's class.
+SR_HIDDEN void SRReplaceMethod(Class cls, SEL sel, id block);
+
+// What Xcode and testmanagerd say they can do (XCTCapabilities): everything, so XCTest talks to both as to its own
+// Xcode's.
+SR_HIDDEN id SRCapabilities(void);
+
+// ide.m: the object XCTest reports to in Xcode's place (XCTMessagingChannel_RunnerToIDE).
+SR_HIDDEN id SRIDEProxy(void);
+SR_HIDDEN void SRIDESessionStarted(id session);
+
+// daemon.m: testmanagerd's place (XCTMessagingChannel_RunnerToDaemon), as the connection XCTRunnerDaemonSession uses.
+SR_HIDDEN id SRDaemonConnection(void);
+// UI tests: launches the app afresh, `done` once it is on screen or couldn't be launched.
+SR_HIDDEN void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *));
+SR_HIDDEN void SRTerminateApp(NSString *bundleID, void (^done)(NSError *));
+// UI tests: the runner's session with the app under test (XCTRunnerAutomationSession).
+SR_HIDDEN id SRAutomationSessionForPID(int pid);
+
+// target.m: has iOS do something to this process (docs/system.md): background, foreground, openurl.
+SR_HIDDEN void SRSystem(NSString *name, NSDictionary *args, SRReply reply);

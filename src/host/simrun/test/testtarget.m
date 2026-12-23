@@ -1,0 +1,196 @@
+#import "testtarget.h"
+
+@implementation TestTarget
+
++ (NSString *)developerDirectory {
+  static NSString *dir;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSTask *t = [NSTask new];
+    NSPipe *out = [NSPipe pipe];
+    t.executableURL = [NSURL fileURLWithPath:@"/usr/bin/xcode-select"];
+    t.arguments = @[ @"-p" ];
+    t.standardOutput = out;
+    [t launchAndReturnError:nil];
+    NSData *d = [out.fileHandleForReading readDataToEndOfFile];
+    dir = [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
+  });
+  return dir;
+}
++ (NSString *)platform {
+  return [self.developerDirectory stringByAppendingPathComponent:@"Platforms/iPhoneSimulator.platform/Developer"];
+}
+
+- (BOOL)isUITest {
+  return self.app != nil;
+}
+
+static NSString *ModuleName(NSString *bundle) {
+  NSString *name = [NSBundle bundleWithPath:bundle].executablePath.lastPathComponent ?: bundle.lastPathComponent.stringByDeletingPathExtension;
+  NSMutableString *module = [NSMutableString string];
+  for (NSUInteger i = 0; i < name.length; i++) {
+    unichar c = [name characterAtIndex:i];
+    [module appendString:[NSCharacterSet.alphanumericCharacterSet characterIsMember:c] ? [NSString stringWithCharacters:&c length:1] : @"_"];
+  }
+  return module;
+}
+
++ (TestTarget *)targetWithBundle:(NSString *)bundle host:(NSString *)host app:(NSString *)app {
+  TestTarget *t = [TestTarget new];
+  t.bundle = bundle;
+  t.host = host;
+  t.app = app;
+  t.name = bundle.lastPathComponent.stringByDeletingPathExtension;
+  t.module = ModuleName(bundle);
+  NSString *products = (app ?: host).stringByDeletingLastPathComponent;
+  if (![host hasSuffix:@".app"]) {
+    products = bundle.stringByDeletingLastPathComponent;
+  }
+  t.environment = @{ @"DYLD_FRAMEWORK_PATH": [NSString stringWithFormat:@"%@:%@/PackageFrameworks", products, products],
+                     @"DYLD_LIBRARY_PATH": products };
+  return t;
+}
+
+// Xcode's UI test runner app: a copy of XCTRunner.app, with the tests in its PlugIns.
+static BOOL IsRunner(NSString *app) {
+  return [NSFileManager.defaultManager fileExistsAtPath:[app stringByAppendingPathComponent:@"Frameworks/XCUIAutomation.framework"]] ||
+         [app hasSuffix:@"-Runner.app"];
+}
+
++ (NSArray<TestTarget *> *)targetsAtPath:(NSString *)path app:(NSString *)app error:(NSString **)error {
+  NSFileManager *fm = NSFileManager.defaultManager;
+  if (![fm fileExistsAtPath:path]) {
+    *error = [NSString stringWithFormat:@"there is no %@", path];
+    return nil;
+  }
+  if ([path.pathExtension isEqualToString:@"xctestrun"]) {
+    return [self targetsInTestRun:path error:error];
+  }
+  NSArray<NSString *> *bundles;
+  NSString *host;
+  if ([path.pathExtension isEqualToString:@"xctest"]) {
+    NSString *plugins = path.stringByDeletingLastPathComponent;
+    bundles = @[ path ];
+    host = [plugins.lastPathComponent isEqualToString:@"PlugIns"] && [plugins.stringByDeletingLastPathComponent hasSuffix:@".app"]
+               ? plugins.stringByDeletingLastPathComponent
+               : [self.platform stringByAppendingPathComponent:@"Library/Xcode/Agents/xctest"];
+  } else if ([path.pathExtension isEqualToString:@"app"]) {
+    host = path;
+    NSString *plugins = [path stringByAppendingPathComponent:@"PlugIns"];
+    NSMutableArray *found = [NSMutableArray array];
+    for (NSString *f in [[fm contentsOfDirectoryAtPath:plugins error:nil] sortedArrayUsingSelector:@selector(compare:)]) {
+      if ([f hasSuffix:@".xctest"]) {
+        [found addObject:[plugins stringByAppendingPathComponent:f]];
+      }
+    }
+    bundles = found;
+    if (!found.count) {
+      *error = [NSString stringWithFormat:@"%@ has no test bundles in PlugIns; build it with xcodebuild build-for-testing", path.lastPathComponent];
+      return nil;
+    }
+  } else {
+    *error = @"simrun test takes an .app, an .xctest bundle or an .xctestrun file";
+    return nil;
+  }
+  if (IsRunner(host) && !app) {
+    *error = [NSString stringWithFormat:@"%@ runs UI tests: name the app they test with --app <App.app>, or run the .xctestrun file", host.lastPathComponent];
+    return nil;
+  }
+  NSMutableArray *targets = [NSMutableArray array];
+  for (NSString *b in bundles) {
+    [targets addObject:[self targetWithBundle:b host:host app:IsRunner(host) ? app : nil]];
+  }
+  return targets;
+}
+
+// ---------------------------------------------------------------- .xctestrun
+// Replaces the file's placeholders in a value, whatever it holds.
+static id Expand(id value, NSDictionary<NSString *, NSString *> *placeholders) {
+  if ([value isKindOfClass:NSString.class]) {
+    NSString *s = value;
+    for (NSString *k in placeholders) {
+      s = [s stringByReplacingOccurrencesOfString:k withString:placeholders[k]];
+    }
+    return s;
+  }
+  if ([value isKindOfClass:NSArray.class]) {
+    NSMutableArray *a = [NSMutableArray array];
+    for (id v in value) {
+      [a addObject:Expand(v, placeholders)];
+    }
+    return a;
+  }
+  if ([value isKindOfClass:NSDictionary.class]) {
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    for (id k in value) {
+      d[k] = Expand(value[k], placeholders);
+    }
+    return d;
+  }
+  return value;
+}
+
++ (TestTarget *)targetWithEntry:(NSDictionary *)entry name:(NSString *)name root:(NSString *)root {
+  NSMutableDictionary *p = [@{ @"__TESTROOT__": root, @"__PLATFORMS__": [self.developerDirectory stringByAppendingPathComponent:@"Platforms"],
+                               @"__DEVELOPERUSRLIB__": [self.platform stringByAppendingPathComponent:@"usr/lib"] } mutableCopy];
+  p[@"__TESTHOST__"] = Expand(entry[@"TestHostPath"], p);
+  NSDictionary *e = Expand(entry, p);
+  TestTarget *t = [TestTarget new];
+  t.name = e[@"BlueprintName"] ?: name;
+  t.bundle = e[@"TestBundlePath"];
+  t.host = e[@"TestHostPath"];
+  t.module = e[@"ProductModuleName"] ?: ModuleName(t.bundle);
+  t.arguments = e[@"CommandLineArguments"];
+  t.only = e[@"OnlyTestIdentifiers"];
+  t.skip = e[@"SkipTestIdentifiers"];
+  t.app = [e[@"IsUITestBundle"] boolValue] ? e[@"UITargetAppPath"] ?: @"" : nil;
+  t.appArguments = e[@"UITargetAppCommandLineArguments"];
+  t.appEnvironment = e[@"UITargetAppEnvironmentVariables"];
+  t.products = e[@"DependentProductPaths"];
+  NSMutableDictionary *env = [NSMutableDictionary dictionary];
+  [env addEntriesFromDictionary:e[@"EnvironmentVariables"] ?: @{}];
+  [env addEntriesFromDictionary:e[@"TestingEnvironmentVariables"] ?: @{}];
+  t.environment = env;
+  return t;
+}
+
++ (NSArray<TestTarget *> *)targetsInTestRun:(NSString *)path error:(NSString **)error {
+  NSDictionary *run = [NSDictionary dictionaryWithContentsOfFile:path];
+  if (!run) {
+    *error = [NSString stringWithFormat:@"%@ isn't a property list", path.lastPathComponent];
+    return nil;
+  }
+  NSString *root = path.stringByDeletingLastPathComponent;
+  NSMutableArray<TestTarget *> *targets = [NSMutableArray array];
+  NSArray *configurations = run[@"TestConfigurations"];   // format 2, of test plans
+  for (NSDictionary *c in configurations) {
+    for (NSDictionary *entry in c[@"TestTargets"]) {
+      TestTarget *t = [self targetWithEntry:entry name:entry[@"BlueprintName"] root:root];
+      if (configurations.count > 1) {
+        t.name = [NSString stringWithFormat:@"%@ (%@)", t.name, c[@"Name"]];
+      }
+      [targets addObject:t];
+    }
+  }
+  if (!configurations) {
+    for (NSString *key in [run.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+      if (![key isEqualToString:@"__xctestrun_metadata__"] && [run[key] isKindOfClass:NSDictionary.class]) {
+        [targets addObject:[self targetWithEntry:run[key] name:key root:root]];
+      }
+    }
+  }
+  if (!targets.count) {
+    *error = [NSString stringWithFormat:@"%@ has no test targets", path.lastPathComponent];
+    return nil;
+  }
+  for (TestTarget *t in targets) {
+    for (NSString *f in @[ t.bundle ?: @"its test bundle", t.host ?: @"its test host" ]) {
+      if (![NSFileManager.defaultManager fileExistsAtPath:f]) {
+        *error = [NSString stringWithFormat:@"%@ needs %@, which isn't there", t.name, f];
+        return nil;
+      }
+    }
+  }
+  return targets;
+}
+@end
