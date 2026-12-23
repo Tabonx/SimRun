@@ -84,7 +84,8 @@ static const char kUsageText[] =
   "       [<script> | -f <file>]\n"
   "                             run JavaScript in a running app: prints its console output, then its value; exits\n"
   "                             1 if it throws. The script is the argument, the file (- for stdin), or stdin.\n"
-  "                             --snapshot: then print the screen as text (app.snapshot()) once the UI has settled.\n"
+  "                             --snapshot: then print the screen as text (app.snapshot()) once the UI has settled;\n"
+  "                             it needs no script.\n"
   "                             --video: film the app meanwhile, from the first change on screen to the last; --sheet:\n"
   "                             up to 24 frames of that in one image, each with its time\n"
   "                             It is ended after --timeout (default 60 s, 0: never), or when simrun is\n"
@@ -152,6 +153,9 @@ static const char kUsageText[] =
   "  state restore <app> <name> [-p <profile>] [--relaunch]\n"
   "                             make the app's data exactly that again, quitting the app if it runs. --relaunch:\n"
   "                             then run it again as it was\n"
+  "  state import <app> <name> <simulator>\n"
+  "                             keep the data the app has in a booted simulator (its UDID, or booted) as a state here,\n"
+  "                             without its keychain items\n"
   "  state list [<app>] | delete <app> <name>\n"
   "                             the saved states; or delete one\n"
   "  runtimes                   the installed iOS and watchOS runtimes (* = what apps run on by default)\n"
@@ -176,11 +180,42 @@ static const char kUsageText[] =
   "5 timed out, 6 the app exited or crashed, 7 it couldn't be started, 8 reload: the change needs a rebuild and a\n"
   "relaunch. run without --detach: the app's own.\n";
 
-int Usage(void) {
-  if (gJSON) {
-    return FailWith(Error(@"usage", @"wrong arguments (simrun help lists them)"), nil);
+static NSString *gCommand;
+
+// What kUsageText says about a command, or nil. Its entries start with two spaces and the command: "  lock | unlock <app>".
+static NSString *UsageOf(NSString *command) {
+  NSMutableArray *found = [NSMutableArray array];
+  BOOL about = NO;
+  for (NSString *line in [@(kUsageText) componentsSeparatedByString:@"\n"]) {
+    if (![line hasPrefix:@"   "]) {
+      NSString *names = [line hasPrefix:@"  "] ? [line substringFromIndex:2] : @"";
+      for (NSString *end in @[ @"<", @"[", @"  " ]) {
+        names = [names componentsSeparatedByString:end][0];
+      }
+      about = [[names componentsSeparatedByString:@" "] containsObject:command];
+    }
+    if (about) {
+      [found addObject:line];
+    }
   }
-  fputs(kUsageText, stderr);
+  return found.count ? [found componentsJoinedByString:@"\n"] : nil;
+}
+
+static int Help(NSArray<NSString *> *args) {
+  NSString *usage = args.count ? UsageOf(args[0]) : @(kUsageText);
+  if (!usage) {
+    return FailWith(Error(@"usage", @"unknown command %@ (simrun help lists them)", args[0]), nil);
+  }
+  puts(usage.UTF8String);
+  return kOK;
+}
+
+int Usage(void) {
+  NSString *usage = gCommand ? UsageOf(gCommand) : nil;
+  if (gJSON) {
+    return FailWith(Error(@"usage", @"wrong arguments (simrun help %@)", gCommand ?: @"lists them"), nil);
+  }
+  fprintf(stderr, "%s\n", usage ? [@"wrong arguments, usage:\n" stringByAppendingString:usage].UTF8String : kUsageText);
   return kUsage;
 }
 
@@ -677,12 +712,15 @@ int main(int argc, char **argv) {
     };
     for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
       if (!strcmp(commands[i].name, argv[1])) {
+        gCommand = cmd;
+        if ([args isEqual:@[ @"--help" ]] || [args isEqual:@[ @"-h" ]]) {
+          return Help(@[ cmd ]);
+        }
         return commands[i].run(args);
       }
     }
     if ([cmd isEqualToString:@"help"] || [cmd isEqualToString:@"-h"] || [cmd isEqualToString:@"--help"]) {
-      fputs(kUsageText, stdout);
-      return kOK;
+      return Help(args);
     }
     return FailWith(Error(@"usage", @"unknown command %@ (simrun help lists them)", cmd), nil);
   }

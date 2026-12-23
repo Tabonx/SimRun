@@ -3,6 +3,7 @@
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
 import os
+import socket
 import subprocess
 import tempfile
 import time
@@ -178,6 +179,14 @@ class Exits(unittest.TestCase):
         self.assertEqual(simrun_json("eval")[0], 2)
         self.assertEqual(simrun_json("list", "--bogus")[1]["error"]["code"], "usage")
         self.assertEqual(simrun("nonsense").returncode, 2)
+        open_end, stdin = socket.socketpair()   # as an agent's shell has it
+        with open_end, stdin:
+            screen = subprocess.run([SANDBOX, "eval", "SUI", "--snapshot"], stdin=stdin, capture_output=True, text=True, timeout=60)
+        self.assertIn("button", screen.stdout)
+        wrong = simrun("screenshot", "SUI", "shot.png")
+        self.assertEqual(wrong.returncode, 2)
+        self.assertIn("screenshot <pid | app> [-p <profile>] [-o <file.png>]", wrong.stderr)
+        self.assertLess(len(wrong.stderr), 500)
         self.assertEqual(simrun_json("quit", "SUI"), (0, {"quit": True}))
         simrun("stop")
         self.assertEqual(simrun_json("eval", "SUI", "1")[0], 3)

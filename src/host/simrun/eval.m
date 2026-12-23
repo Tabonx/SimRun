@@ -1,5 +1,6 @@
 // eval.m — `simrun eval`: a script, run in a running app.
 #import "client.h"
+#include <sys/stat.h>
 
 NSString *Quoted(NSString *s) {
   NSData *d = [NSJSONSerialization dataWithJSONObject:s options:NSJSONWritingFragmentsAllowed error:nil];
@@ -18,6 +19,13 @@ NSString *Target(NSString *target) {
   return [NSString stringWithFormat:@"app.getByText(%@)", Quoted(target)];
 }
 
+// A shell gives a command a pipe or a file to read a script from. The stdin an agent's commands inherit is neither, and
+// may never end.
+static BOOL ScriptOnStdin(void) {
+  struct stat st;
+  return !fstat(0, &st) && (S_ISFIFO(st.st_mode) || S_ISREG(st.st_mode));
+}
+
 int Eval(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
@@ -28,7 +36,7 @@ int Eval(NSArray<NSString *> *args) {
   if (rest.count == 2 && o[@"file"]) {
     return Usage();
   }
-  NSString *source = rest.count == 2 ? rest[1] : nil;
+  NSString *source = rest.count == 2 ? rest[1] : o[@"snapshot"] && !o[@"file"] && !ScriptOnStdin() ? @"" : nil;
   if (!source) {
     NSString *file = o[@"file"] ?: (isatty(0) ? nil : @"-");
     if (!file) {
