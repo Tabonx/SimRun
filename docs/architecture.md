@@ -38,6 +38,7 @@ simrun (CLI) ───unix socket──▶ build/bin/simrund   macOS AppKit serv
                                                              hosts the scene's layers on the display (SpringBoard's job)
                                                 scenes       in-process FrontBoard host (creates/updates the UIWindowScene)
                                                 statusbar    SpringBoard's status bar above the scene (fidelity.md)
+                                                keyboard     UIKit's on-screen keyboard above the scene (fidelity.md)
                                                 hid          mouse/keyboard -> IOHIDEvents -> -[UIApplication _enqueueHIDEvent:];
                                                              trackpad scroll/pinch/rotate as real touches (hid.md)
                                                 textinput    the input method: text into the focused UITextInput, as

@@ -273,7 +273,7 @@ How the elements become what scripts see (ax.m):
 - An execution time limit (`JSContextGroupSetExecutionTimeLimit`): today `while (true)` hangs the app.
 - Unawaited-promise detection (an action without `await` is a silent race), cancelling a script when its client goes
   away.
-- Alerts, sheets and the software keyboard: check what the snapshot shows for them (modal views hide their siblings).
+- Alerts and sheets: check what the snapshot shows for them (modal views hide their siblings).
 - Perhaps a cheaper accessibility load: only UIKit.axbundle and SwiftUI.axbundle instead of one per loaded framework,
   which would also shorten the first snapshot.
 - Try the iOS 26.5 and 18.6 runtimes. Everything above was measured on iOS 27.1.

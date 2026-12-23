@@ -188,7 +188,8 @@ Prefer them in this order:
   current value. Tap one, then `expect(…).toHaveValue("4")`.
 - **Values are strings**: `"3"`, `"on"`. Use `Number(await loc.value())` to compute with them.
 - **Keys** use Playwright's names (`"Enter"`, `"Tab"`, `"ArrowDown"`, `"Meta+a"`), and `Meta` is ⌘. Typing goes in as
-  a hardware keyboard would. There's no on-screen keyboard.
+  a hardware keyboard would, so the on-screen one stays away. `simrun set MyApp keyboard=software` brings it up; tap its
+  keys with `getByRole("key", { name: "q", exact: true })`.
 - **There's no test runner.** A script is one flow, and a failure exits 1. See the template at the end.
 
 ## Reading failures
@@ -248,7 +249,7 @@ simrun set MyApp appearance=default              # back; without pairs it prints
   `simctl status_bar`. A wrong key prints them all.
 - `simrun run --set <key>=<value>` starts the app with one. The next launch has the defaults again.
 - The app turns only if it supports the orientation. After turning, points are those of the turned screen.
-- Screenshots match the Simulator's pixel for pixel, except for the on-screen keyboard, which isn't there.
+- Screenshots match the Simulator's pixel for pixel, except for the on-screen keyboard's dictation key.
 
 ## File pickers
 
@@ -303,7 +304,6 @@ with `SIMRUND_MOTION=none` (`simrun stop` first).
 
 ## Limits
 
-- **No on-screen keyboard.**
 - **Alerts, sheets and menus** may not show up correctly in a snapshot (not tested yet). If a snapshot looks wrong,
   take a screenshot.
 - **Scripts can block the app.** A script runs on the main thread, so the app only runs while the script awaits. A

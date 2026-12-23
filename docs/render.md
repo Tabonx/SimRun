@@ -310,5 +310,7 @@ Each SR_MSG_FRAME carries a send-once reply right; the host answers with SR_MSG_
 showing the frame ("frames older than N are off screen"), and a display buffer is only rewritten once it is older than
 the newest acknowledged frame (or after 250 ms without an ack). With no free buffer the frame is dropped rather than
 torn. Result: 0 overwritten frames at every stall level; at 40 ms stalls 121 frames were dropped instead.
-Also verified: CA's partial presents (dirty rects) leave every buffer fully valid (0 stale pixels outside the rect),
-and frames are complete at present time (unchanged 5 ms later).
+Frames are complete at present time (unchanged 5 ms later), but only inside the rect CA presents: outside it a buffer can
+hold an older frame. On an iPad that left a strip of old memory at the top of the screen in 6 of 22 launches. So the fake
+SimFramebuffer keeps the screen's picture in a surface of its own, updates each present's rect there, dropped frames too,
+and copies the display buffers from it (0 of 32 launches; the extra blit isn't measurable, 1.3 and 1.5 ms per frame).

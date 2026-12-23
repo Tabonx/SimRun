@@ -60,6 +60,7 @@ them in Launch With….
 | `HID_VERBOSE=1`, `TEXTINPUT_VERBOSE=1`, `SIMFB_VERBOSE=1`, `SCENES_VERBOSE=1`, `PBOARD_VERBOSE=1`, `DRAG_VERBOSE=1`, `DOCPICKER_VERBOSE=1`, `KEYCHAIN_VERBOSE=1`, `WEBKIT_VERBOSE=1`, `MPS_VERBOSE=1`, `SCRIPT_VERBOSE=1`, `TCC_VERBOSE=1`, `AUDIO_VERBOSE=1`, `CAMERA_VERBOSE=1`, `MOTION_VERBOSE=1`, `LOCALE_VERBOSE=1`, `CONTAINER_VERBOSE=1`, `WATCH_VERBOSE=1`, `XPCSERVICES_VERBOSE=1` | Component tracing: app.dylib's modules and xpcservices.dylib (`SIMFB_VERBOSE` also reports the frame-copy latency) |
 | `SIMRUN_SETTINGS=<key>=<value>` | The settings an app starts with, one per line (`simrun run --set`) |
 | `STATUSBAR_DISABLE=1` | No status bar module in the app; `simrun set status-bar=off` hides the bar of a running one |
+| `KEYBOARD_DISABLE=1` | No keyboard module in the app: `simrun set keyboard=software` shows no keyboard |
 | `PBOARD_DISABLE=1` | No pasteboard service in the app (UIPasteboard fails, as in an app without SimRun's) |
 | `DRAG_DISABLE=1` | No drag server in the app (drags lift and then go nowhere) |
 | `DOCPICKER_DISABLE=1` | Document pickers aren't served by Mac panels (they present an empty sheet) |
@@ -84,8 +85,7 @@ select all) go to the app while one of its windows is key.
 ## Known gaps
 
 - No RunningBoard: backgrounded apps keep running.
-- No on-screen keyboard (needs SpringBoard hosting). Text fields type through the Mac's input methods
-  ([textinput.md](textinput.md)), but keys sent as keys (shortcuts, and keys while no text field has focus) are
+- Text fields type through the Mac's input methods ([textinput.md](textinput.md)), but keys sent as keys (shortcuts, and keys while no text field has focus) are
   US-positional ([hid.md](hid.md)).
 - First text-field focus stalls ~2–3 s.
 - An iPhone app on an iPad fills the screen, and an iPad app has no window controls ([fidelity.md](fidelity.md#not-the-same)).

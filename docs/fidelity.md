@@ -15,6 +15,7 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 | `text-size` | `extra-small` … `extra-extra-extra-large`, `accessibility-medium` … (simctl's names), or `accessibility1`–`accessibility5` |
 | `increase-contrast`, `reduce-motion`, `reduce-transparency`, `bold-text`, `button-shapes`, `on-off-labels`, `differentiate-without-color` | `on`, `off` |
 | `orientation` | how the device is held: `portrait`, `portrait-upside-down`, `landscape-left`, `landscape-right` |
+| `keyboard` | `hardware`: the Mac's keyboard types (default); `software`: the on-screen keyboard comes up |
 | `locale` | the app's language and region: `cs`, `ar_EG`, `pt-BR` |
 | `layout-direction` | `ltr`, `rtl` |
 | `status-bar` | `on`, `off`: leaves the status bar out |
@@ -41,6 +42,18 @@ windows. Style and visibility come from the scene's client settings, as in Sprin
 - The Dynamic Island and the home indicator aren't drawn, because they aren't in the Simulator's screenshots either (the
   indicator fades out).
 
+## The on-screen keyboard
+
+UIKit draws the keyboard in the app's process, by default into a scene that SpringBoard's keyboard arbiter hands out. The
+keyboard module turns that off (UIKit's feature flags `keyboard_frontboard_scenes` and `kbarbiter_in_inputui`). UIKit then
+uses a window of its own, whose CAContext the render module shows above the scene.
+
+- The window's context is in the display's orientation, not the scene's. Touches on it are converted (hid).
+- In landscape UIKit's fallback puts the keys a point or two off. The module gives it the app's safe area and the padding
+  UIKit looks up per device.
+- Scripts tap the keys: `app.getByRole("key", { name: "q", exact: true })`.
+- `KEYBOARD_DISABLE=1` launches an app without the module.
+
 ## Orientation
 
 The display stays portrait, as a device's does. The render module turns the scene on it, and simfb turns each frame back
@@ -58,7 +71,8 @@ Safe areas, corner radius and where bars go are in SpringBoard's code. Guesses p
 `<data>/Library/Caches/dev.simrun.shell/`. The scenes module runs it once per runtime and device. The first launch on a
 device waits for it, which takes seconds.
 
-If it fails, the log says so and the metrics are UIKit's defaults.
+If it fails, the log says so and the metrics are UIKit's defaults. It writes nothing once the app has quit: without the
+app's display SpringBoard answers for a small phone.
 
 ## Comparing
 
@@ -79,7 +93,7 @@ differ. It makes a Simulator of its own and touches no other. `simrun.png`, `sim
 
 ## Not the same
 
-- No on-screen keyboard.
+- The on-screen keyboard has no dictation: its key is missing or dimmed.
 - An iPhone app on an iPad fills the screen. The Simulator shows it in a frame.
 - An iPad app is always full screen, without the window controls of Windowed Apps.
 - The device's motion doesn't turn it ([motion.md](motion.md)).
