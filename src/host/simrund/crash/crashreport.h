@@ -4,7 +4,7 @@
 #import <Foundation/Foundation.h>
 
 @interface SRCrash : NSObject
-@property (copy) NSString *title, *bundleID;
+@property (copy) NSString *title, *bundleID, *executable;
 @property (copy) NSString *output;   // what it printed, if SimRun has that (nil: it went to a client's terminal)
 @property pid_t pid;
 @property int status;                // wait(2)'s

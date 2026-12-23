@@ -4,9 +4,13 @@
 #include <sys/wait.h>
 #include "simrund_proto.h"
 
-static const NSUInteger kFrames = 60, kLines = 20, kKept = 50;
+static const NSUInteger kFrames = 60, kLines = 20, kKept = 50, kMacKeeps = 25;
 // macOS wrote reports 0.5 s after the end on an idle Mac, 3 s on a busy one. Being killed outright often makes none.
 static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3;
+
+static NSString *ReportsDirectory(void) {
+  return [@(simrund_home()) stringByAppendingPathComponent:@"Library/Logs/DiagnosticReports"];
+}
 
 static NSString *LastLines(NSString *s, NSUInteger n) {
   NSArray *lines = [[s stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"];
@@ -46,7 +50,8 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
     [s appendString:[self describe:report]];
     [s appendFormat:@"\nfull report: %@\n", path];
   } else {
-    [s appendString:@"macOS wrote no crash report for it\n"];
+    [s appendFormat:@"macOS wrote no crash report for it%@\n", [self macHasEnough]
+        ? [NSString stringWithFormat:@": it stops at %lu for one executable name", (unsigned long)kMacKeeps] : @""];
   }
   if (self.output.length) {
     [s appendFormat:@"\nlast output:\n%@\n", LastLines(self.output, kLines)];
@@ -55,11 +60,20 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
 }
 
 // ---------------------------------------------------------------- the crash report (.ips: a line of JSON, then JSON)
+- (BOOL)macHasEnough {
+  NSString *prefix = [self.executable.lastPathComponent stringByAppendingString:@"-"];
+  NSUInteger n = 0;
+  for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:ReportsDirectory() error:nil]) {
+    n += [name hasPrefix:prefix] && [name.pathExtension isEqualToString:@"ips"];
+  }
+  return n >= kMacKeeps;
+}
+
 - (NSDictionary *)findReport:(NSString **)path {
-  NSString *dir = [@(simrund_home()) stringByAppendingPathComponent:@"Library/Logs/DiagnosticReports"];
+  NSString *dir = ReportsDirectory();
   int status = self.status;
   NSDate *now = [NSDate date], *since = [now dateByAddingTimeInterval:-10];
-  NSDate *until = [now dateByAddingTimeInterval:WTERMSIG(status) == SIGKILL ? kReportWaitKilled : kReportWait];
+  NSDate *until = [now dateByAddingTimeInterval:WTERMSIG(status) == SIGKILL || [self macHasEnough] ? kReportWaitKilled : kReportWait];
   NSMutableSet *others = [NSMutableSet set];
   while (until.timeIntervalSinceNow > 0) {
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
