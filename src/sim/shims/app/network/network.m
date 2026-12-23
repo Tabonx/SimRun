@@ -9,6 +9,7 @@
 #include <dlfcn.h>
 #include <objc/runtime.h>
 #include <os/lock.h>
+#include <stdatomic.h>
 #import "app.h"
 
 int gSRNetworkVerbose;
@@ -91,6 +92,11 @@ int SRNetworkInFlight(void) {
   }
   return n;
 }
+// Those that wait for a script or for the conditions' latency, so for the app's time: a manual clock mustn't wait for them.
+static atomic_int gWaiting;
+static int HoldingTheClock(void) {
+  return MAX(SRNetworkInFlight() - atomic_load(&gWaiting), 0);
+}
 static void WatchTasks(void) {
   Class class = NSClassFromString(@"__NSCFLocalSessionTask") ?: NSURLSessionTask.class;
   Method m = class_getInstanceMethod(class, @selector(resume));
@@ -141,6 +147,7 @@ static NSURLSession *Session(void) {
   NSDate *_date;
   double _start;
   BOOL _stopped, _released;    // on _loop
+  atomic_bool _waits;
 }
 
 + (BOOL)canInitWithRequest:(NSURLRequest *)request {
@@ -182,6 +189,12 @@ static NSData *BodyOf(NSURLRequest *request) {
   return d;
 }
 
+- (void)waits:(BOOL)waits {
+  if (atomic_exchange(&_waits, waits) != waits) {
+    atomic_fetch_add(&gWaiting, waits ? 1 : -1);
+  }
+}
+
 - (void)startLoading {
   _loop = NSRunLoop.currentRunLoop;
   NSRunLoopMode mode = _loop.currentMode;
@@ -203,8 +216,10 @@ static NSData *BodyOf(NSURLRequest *request) {
   NSMutableDictionary *asked = [@{ @"url": self.request.URL.absoluteString, @"method": self.request.HTTPMethod ?: @"GET",
                                    @"headers": self.request.allHTTPHeaderFields ?: @{} } mutableCopy];
   asked[@"body"] = _sent;
+  [self waits:YES];
   dispatch_async(dispatch_get_main_queue(), ^{
     router(asked, ^(NSDictionary *answer) {
+      [self waits:NO];
       [self on:^{
         [self routed:answer];
       }];
@@ -308,7 +323,9 @@ static NSData *BodyOf(NSURLRequest *request) {
     finish();
     return;
   }
+  [self waits:YES];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    [self waits:NO];
     [self on:finish];
   });
 }
@@ -372,6 +389,7 @@ static NSData *BodyOf(NSURLRequest *request) {
 
 - (void)stopLoading {
   _stopped = YES;
+  [self waits:NO];
   if (_task) {
     @synchronized (gProtocols) {
       [gProtocols removeObjectForKey:_task];
@@ -458,6 +476,6 @@ void SRNetworkStart(void) {
   WatchConfigurations();
   void (*probe)(const char *, int (*)(void)) = dlsym(RTLD_DEFAULT, "SRClockAddProbe");
   if (probe) {
-    probe("the network", SRNetworkInFlight);
+    probe("the network", HoldingTheClock);
   }
 }

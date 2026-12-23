@@ -186,6 +186,14 @@ class Network(RepeatTest):
         self.assertRegex(self.fetch(), r"^200 answer")
         self.assertGreater(time.monotonic() - started, 1.5)
 
+    def test_waiting_in_the_app_s_time(self):
+        self.launch(*MANUAL)
+        self.eval("app.route('**/count', async route => { await sleep(3000); await route.continue(); })")
+        self.assertRegex(self.fetch(), r"^200 answer")
+        self.eval("app.unroute(); app.network.setConditions({ latency: 3000 }); globalThis.before = app.clock.now()")
+        self.assertRegex(self.fetch(), r"^200 answer")
+        self.assertGreaterEqual(float(self.eval("return app.clock.now() - before")), 3000)
+
     def test_offline_without_urlsession(self):
         self.launch("--network", "offline")
         states = self.press("Connect", "connections", "await expect(app.getByTestId('connections')).toContainText('unreachable')")
