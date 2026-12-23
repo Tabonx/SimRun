@@ -81,6 +81,7 @@ static uint32_t kKeyboardSource = 1;
 @interface NSObject (SRHIDPrivate)
 - (void)_enqueueHIDEvent:(IOHIDEventRef)e;
 - (uint32_t)_contextId;
++ (NSArray<UIWindow *> *)allWindowsIncludingInternalWindows:(BOOL)internal onlyVisibleWindows:(BOOL)visible;
 @end
 
 static void SRHIDOnMain(dispatch_block_t b) {
@@ -94,7 +95,7 @@ static void SRHIDOnMain(dispatch_block_t b) {
 // ---------------------------------------------------------------- touch routing (what backboardd's hit-test does)
 // backboardd picks the CAContext under the finger at touch-down (CAWindowServer contextIdAtPosition) and keeps it for
 // the whole touch. In-process we do the UIKit-level equivalent: topmost visible window of the active scene whose
-// -hitTest: returns a view. Windows at the same level: later in UIWindowScene.windows wins.
+// -hitTest: returns a view. Windows at the same level: later in SRHIDWindows wins.
 static UIWindowScene *SRHIDScene(void) {
   UIWindowScene *best = nil;
   for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
@@ -107,9 +108,27 @@ static UIWindowScene *SRHIDScene(void) {
   }
   return best;
 }
+// The window with the on-screen keyboard and the app's input views, once a text input had focus. It belongs to a scene of
+// UIKit's own, so it isn't among the app scene's windows.
+static UIWindow *SRHIDKeyboardWindow(void) {
+  Class cls = NSClassFromString(@"UIRemoteKeyboardWindow");
+  for (UIWindow *w in [UIWindow allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES]) {
+    if ([w isKindOfClass:cls]) {
+      return w;
+    }
+  }
+  return nil;
+}
+uint32_t SRHIDKeyboardContextID(void) {
+  return [SRHIDKeyboardWindow() _contextId];
+}
+NSArray<UIWindow *> *SRHIDWindows(UIWindowScene *ws) {
+  UIWindow *kb = SRHIDKeyboardWindow();
+  return kb ? [ws.windows arrayByAddingObject:kb] : ws.windows;
+}
 static UIWindow *SRHIDWindowAt(CGPoint p) {
   UIWindowScene *ws = SRHIDScene();
-  NSArray<UIWindow *> *wins = [ws.windows sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
+  NSArray<UIWindow *> *wins = [SRHIDWindows(ws) sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
     return a.windowLevel < b.windowLevel ? NSOrderedDescending : a.windowLevel > b.windowLevel ? NSOrderedAscending : NSOrderedSame;
   }];
   // stable sort keeps original order for equal levels; we want the last-added on top => iterate equal-level runs reversed
@@ -747,9 +766,19 @@ static Boolean gHWKeyboard = 1;
 static Boolean my_GSEventIsHardwareKeyboardAttached(void) {
   return SRModuleOn(SRModuleHID) ? gHWKeyboard : GSEventIsHardwareKeyboardAttached();
 }
+// Since iOS 27 the keyboard window is in a scene that SpringBoard makes for the app and hosts. With this feature flag off
+// UIKit makes the window in the app, as before.
+extern bool _os_feature_enabled_impl(const char *domain, const char *feature);
+static bool my_os_feature_enabled_impl(const char *domain, const char *feature) {
+  if (SRModuleOn(SRModuleHID) && !strcmp(feature, "keyboard_frontboard_scenes")) {
+    return false;
+  }
+  return _os_feature_enabled_impl(domain, feature);
+}
 __attribute__((used, section("__DATA,__interpose"))) static struct {
   void *n, *o;
 } hid_interposers[] = {
+  { (void *)my_os_feature_enabled_impl, (void *)_os_feature_enabled_impl },
   { (void *)my_GSEventIsHardwareKeyboardAttached, (void *)GSEventIsHardwareKeyboardAttached },
 };
 
@@ -874,6 +903,10 @@ static void sr_void(id self, SEL _cmd, ...) {}
 static void SRHIDNeutralizeRemoteKeyboards(void) {
   Method m = class_getInstanceMethod(NSClassFromString(@"_UIRemoteKeyboards"), NSSelectorFromString(@"queue_failedConnection:"));
   if (m) {
+    method_setImplementation(m, (IMP)sr_void);
+  }
+  // iOS 27's bar of suggestions shows a scene of the InputUI process, and asserts without a FrontBoard to host it
+  if ((m = class_getInstanceMethod(NSClassFromString(@"UIPredictionViewController"), NSSelectorFromString(@"_lazilyCreateHostedView")))) {
     method_setImplementation(m, (IMP)sr_void);
   }
 }

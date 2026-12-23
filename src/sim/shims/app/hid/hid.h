@@ -10,6 +10,15 @@
 extern "C" {
 #endif
 
+#ifdef __OBJC__
+@class UIWindow, UIWindowScene, NSArray<T>;
+// The scene's windows and, last, the one with the on-screen keyboard and the app's own input views (inputView,
+// inputAccessoryView), which UIKit keeps in a scene of its own. Main thread.
+NSArray<UIWindow *> *SRHIDWindows(UIWindowScene *scene);
+#endif
+// The CAContext id of that window, 0 before a text input had focus. Main thread.
+uint32_t SRHIDKeyboardContextID(void);
+
 enum { SRHID_TOUCH_BEGAN = 1, SRHID_TOUCH_MOVED = 2, SRHID_TOUCH_ENDED = 3, SRHID_TOUCH_CANCELLED = 4 };
 
 // Single-finger touch (finger 0). began -> moved* -> ended/cancelled.

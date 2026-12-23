@@ -7,6 +7,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import "app.h"
 #include "scenes/scenes.h"
+#include "hid/hid.h"
 
 @interface CAWindowServer : NSObject + (instancetype)serverWithOptions:(NSDictionary *)o;
 @property (readonly) NSArray *displays;
@@ -74,6 +75,11 @@ static void layers_cb(const uint32_t *ids, const double *levels, size_t n, void 
     [a addObject:@(ids[i])];
   }
   dispatch_async(dispatch_get_main_queue(), ^{
+    // The layer without a context stands for the keyboard: a host puts the keyboard's window there.
+    NSUInteger keyboard = [a indexOfObject:@0];
+    if (keyboard != NSNotFound) {
+      a[keyboard] = @(SRHIDKeyboardContextID());
+    }
     host_layers(a);
   });
 }
