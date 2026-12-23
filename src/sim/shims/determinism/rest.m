@@ -170,7 +170,7 @@ static bool MainThreadIdles(void) {
   uintptr_t pc = (uintptr_t)arm_thread_state64_get_pc(state);
   return pc >= trap && pc < trap + 16;
 }
-static bool IsHelper(const char *name) {
+bool SRIsScriptHelper(const char *name) {
   static const char *const names[] = { "JavaScriptCore libpas scavenger", "Heap Helper Thread", "JIT Worklist Helper Thread", "JSC " };
   for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
     if (!strncmp(name, names[i], strlen(names[i]))) {
@@ -194,7 +194,7 @@ static int RunningThreads(uint64_t *cpu) {
     thread_extended_info_data_t info;
     mach_msg_type_number_t count = THREAD_EXTENDED_INFO_COUNT;
     if (threads[i] != me && thread_info(threads[i], THREAD_EXTENDED_INFO, (thread_info_t)&info, &count) == KERN_SUCCESS) {
-      bool helper = IsHelper(info.pth_name);
+      bool helper = SRIsScriptHelper(info.pth_name);
       if (!(helper && idle) && info.pth_run_state != TH_STATE_WAITING && info.pth_run_state != TH_STATE_STOPPED) {
         running++;
         if (gDTVerbose) {

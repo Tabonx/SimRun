@@ -295,7 +295,7 @@ static intptr_t BlockWait(dispatch_block_t block, dispatch_time_t timeout) {
 
 // ---------------------------------------------------------------- threads
 static int CondTimedWait(pthread_cond_t *cond, pthread_mutex_t *mutex, const struct timespec *until) {
-  if (!until || !IsVirtual(SR_CALLER)) {
+  if (!until || !SRDateIsVirtual(SR_CALLER)) {   // until: a date
     return pthread_cond_timedwait(cond, mutex, until);
   }
   int64_t left = until->tv_sec * 1000000000ll + until->tv_nsec - (int64_t)(SRClockNow() * 1e9);

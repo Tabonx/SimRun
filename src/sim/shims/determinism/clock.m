@@ -141,8 +141,14 @@ void SRClockSetDate(double date, BOOL hold) {
 }
 
 // ---------------------------------------------------------------- the functions that tell the time
-static bool IsVirtual(const void *caller) {
-  return gClockOn && SRImageOf(caller) != SRImageOutside;
+bool SRDateIsVirtual(const void *caller) {
+  SRImageKind kind = gClockOn ? SRImageOf(caller) : SRImageOutside;
+  if (kind != SRImageScripts) {
+    return kind != SRImageOutside;
+  }
+  char name[64] = "";   // a script's Date(), unless it is one of JavaScriptCore's own threads, which time themselves by it
+  pthread_getname_np(pthread_self(), name, sizeof name);
+  return !SRIsScriptHelper(name);
 }
 static struct timespec Timespec(int64_t ns) {
   return (struct timespec){ ns / 1000000000, ns % 1000000000 };
@@ -166,7 +172,7 @@ static uint64_t ContinuousApproximateTime(void) {
   return IsVirtualDuration(SR_CALLER) ? SRVirtualNow() + gContinuousOffset : mach_continuous_approximate_time();
 }
 static kern_return_t GetTimes(uint64_t *absolute, uint64_t *continuous, struct timespec *wall) {
-  if (!IsVirtual(SR_CALLER)) {
+  if (!SRDateIsVirtual(SR_CALLER)) {
     return mach_get_times(absolute, continuous, wall);
   }
   uint64_t now = SRVirtualNow();
@@ -183,7 +189,7 @@ static kern_return_t GetTimes(uint64_t *absolute, uint64_t *continuous, struct t
 }
 static int GetTimeOfDay(struct timeval *tv, void *zone) {
   int r = gettimeofday(tv, zone);
-  if (tv && IsVirtual(SR_CALLER)) {
+  if (tv && SRDateIsVirtual(SR_CALLER)) {
     int64_t now = DateNow();
     *tv = (struct timeval){ now / 1000000000, (suseconds_t)(now % 1000000000 / 1000) };
   }
@@ -195,7 +201,7 @@ static time_t Time(time_t *t) {
   }
   struct timeval tv;
   gettimeofday(&tv, NULL);   // time() would ask the interposed one
-  time_t now = IsVirtual(SR_CALLER) ? DateNow() / 1000000000 : tv.tv_sec;
+  time_t now = SRDateIsVirtual(SR_CALLER) ? DateNow() / 1000000000 : tv.tv_sec;
   if (t) {
     *t = now;
   }
@@ -222,7 +228,7 @@ static bool ClockNow(clockid_t clock, int64_t *ns) {
 }
 static int ClockGetTime(clockid_t clock, struct timespec *t) {
   int64_t ns;
-  if (clock == CLOCK_REALTIME ? IsVirtual(SR_CALLER) : IsVirtualDuration(SR_CALLER)) {
+  if (clock == CLOCK_REALTIME ? SRDateIsVirtual(SR_CALLER) : IsVirtualDuration(SR_CALLER)) {
     if (t && ClockNow(clock, &ns)) {
       *t = Timespec(ns);
       return 0;
@@ -250,7 +256,7 @@ static uint64_t ClockGetTimeNsec(clockid_t clock) {
   if (!gClockOn || !ClockNow(clock, &ns)) {
     return clock_gettime_nsec_np(clock);
   }
-  if (clock == CLOCK_REALTIME ? IsVirtual(SR_CALLER) : IsVirtualDuration(SR_CALLER)) {
+  if (clock == CLOCK_REALTIME ? SRDateIsVirtual(SR_CALLER) : IsVirtualDuration(SR_CALLER)) {
     return ns;
   }
   if (clock == CLOCK_REALTIME) {
@@ -261,7 +267,7 @@ static uint64_t ClockGetTimeNsec(clockid_t clock) {
   return NS(clock == CLOCK_UPTIME_RAW || clock == CLOCK_UPTIME_RAW_APPROX ? SRRealNow() : RealContinuousNow());
 }
 static CFAbsoluteTime AbsoluteTimeGetCurrent(void) {
-  if (IsVirtual(SR_CALLER)) {
+  if (SRDateIsVirtual(SR_CALLER)) {
     return DateNow() / 1e9 - kCFAbsoluteTimeIntervalSince1970;
   }
   if (gClockOn) {

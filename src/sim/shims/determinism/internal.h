@@ -36,6 +36,7 @@ SR_HIDDEN uint64_t SRVirtualContinuousOffset(void);   // mach_continuous_time - 
 SR_HIDDEN int64_t SRVirtualWallNow(void);             // ns since 1970, passing even while Date() is held
 SR_HIDDEN uint64_t SRRealFor(uint64_t virtualTime);   // UINT64_MAX on a manual clock
 SR_HIDDEN void SRVirtualSet(uint64_t virtualTime);    // a manual clock's step
+SR_HIDDEN bool SRDateIsVirtual(const void *caller);   // whether that caller is given the app's date
 SR_HIDDEN uint64_t SRTicks(double ns);
 SR_HIDDEN double SRNanoseconds(uint64_t ticks);
 
@@ -46,6 +47,7 @@ SR_HIDDEN void SRTimersClockChanged(void);
 // rest.m: whether the app is at rest: nothing in it runs, and nothing it asked for is on its way.
 SR_HIDDEN void SRRestStart(void);
 SR_HIDDEN bool SRWaitForRest(void);   // whether it did anything since the last time
+SR_HIDDEN bool SRIsScriptHelper(const char *thread);   // one of JavaScriptCore's own threads, by its name
 // Something is on its way until the block is called, or for `patience` seconds.
 SR_HIDDEN dispatch_block_t SRClockHold(const char *what, double patience);
 
