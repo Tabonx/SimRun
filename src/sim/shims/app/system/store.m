@@ -14,6 +14,7 @@
 - (void)removeConfigurationForBundleID:(NSString *)identifier completion:(void (^)(NSError *error))completion;
 - (void)resetToDefaultState;
 - (void)setDisableDialogs:(BOOL)disable;
+- (BOOL)askToBuyEnabled;
 - (void)setAskToBuyEnabled:(BOOL)enabled;
 - (void)setFailTransactionsEnabled:(BOOL)enabled;
 - (void)clearTransactions;
@@ -120,6 +121,11 @@ static NSNumber *SRTransaction(id session, NSString *value, BOOL pending) {
   return found;
 }
 
+static void SRDefaults(id session) {
+  [session resetToDefaultState];
+  [session setDisableDialogs:YES];   // SpringBoard would show them
+}
+
 // nil, or what is wrong
 static NSString *SRAct(id session, NSString *action, NSString *value, NSArray *products) {
   NSError *error = nil;
@@ -144,8 +150,12 @@ static NSString *SRAct(id session, NSString *action, NSString *value, NSArray *p
     if (![@[ @"on", @"off" ] containsObject:value ?: @""]) {
       return [action stringByAppendingString:@" is on or off"];
     }
-    if ([action isEqual:@"fail"]) {
-      [session setFailTransactionsEnabled:[value isEqual:@"on"]];
+    if ([action isEqual:@"fail"] && [value isEqual:@"off"]) {   // iOS 26 goes on failing until it is reset
+      BOOL askToBuy = [session askToBuyEnabled];
+      SRDefaults(session);
+      [session setAskToBuyEnabled:askToBuy];
+    } else if ([action isEqual:@"fail"]) {
+      [session setFailTransactionsEnabled:YES];
     } else {
       [session setAskToBuyEnabled:[value isEqual:@"on"]];
     }
@@ -188,8 +198,13 @@ static void SRStore(NSDictionary *args, SRSystemReply reply) {
     return;
   }
   if (use) {
-    [session resetToDefaultState];
-    [session setDisableDialogs:YES];   // SpringBoard would show them
+    SRRestartStore(session);
+    session = SRStoreSession(nil, &failure);   // iOS 26 forgets the settings with the old one
+    if (!session) {
+      reply(nil, failure);
+      return;
+    }
+    SRDefaults(session);
   } else if (action) {
     problem = SRAct(session, action, value, products);
     if (problem) {
@@ -200,9 +215,6 @@ static void SRStore(NSDictionary *args, SRSystemReply reply) {
   NSMutableArray *transactions = [NSMutableArray array];
   for (id t in [session allTransactions]) {
     [transactions addObject:SRDescribeTransaction(t)];
-  }
-  if (use) {
-    SRRestartStore(session);
   }
   reply(@{ @"products": products, @"transactions": transactions }, nil);
 }

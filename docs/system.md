@@ -169,7 +169,8 @@ simrun store MyApp fail on                      # purchases fail
 notices an expired subscription within half a minute.
 
 No dialog asks to confirm a purchase in the app: it is bought at once. SimRun drives storekitd through the
-`SKTestSession` of the runtime's StoreKitTest.framework. Without a file, the App Store has no account and sells nothing.
+`SKTestSession` of the runtime's StoreKitTest.framework. iOS 26 keeps these settings only while storekitd runs: say `use`
+again after SimRun has been stopped. Without a file, the App Store has no account and sells nothing.
 
 ## The app as LaunchServices knows it
 
@@ -189,7 +190,7 @@ through a running app, whether or not that app has the permission.
 ## Tests
 
 `python3 -m unittest discover -s tests/system`, after `make core test-apps`. SystemTest (SwiftUI) and SystemUIKit print
-a line for each thing that happens to them. The expected order of events and values are the Simulator's on iOS 27.2,
+a line for each thing that happens to them. `SIMRUN_TEST_RUNTIME=23F73` runs them on iOS 26.5. The expected order of events and values are the Simulator's on iOS 27.2,
 measured with the same app.
 
 ## Not supported
