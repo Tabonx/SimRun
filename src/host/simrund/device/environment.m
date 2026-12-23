@@ -149,11 +149,14 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *SimctlRunning(NSString *
   NSPipe *out = [NSPipe pipe];
   t.standardOutput = out;
   t.standardError = [NSFileHandle fileHandleWithNullDevice];
+  dispatch_semaphore_t done = dispatch_semaphore_create(0), exited = dispatch_semaphore_create(0);
+  t.terminationHandler = ^(NSTask *task) {
+    dispatch_semaphore_signal(exited);
+  };
   if (![t launchAndReturnError:nil]) {
     return nil;
   }
   __block NSData *data = nil;
-  dispatch_semaphore_t done = dispatch_semaphore_create(0);
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     data = [out.fileHandleForReading readDataToEndOfFile];
     dispatch_semaphore_signal(done);
@@ -162,7 +165,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *SimctlRunning(NSString *
     [t terminate];
     return nil;
   }
-  [t waitUntilExit];
+  dispatch_semaphore_wait(exited, DISPATCH_TIME_FOREVER);   // not -waitUntilExit, which runs the run loop: clients' requests with it
   if (t.terminationStatus != 0) {
     return nil;
   }
