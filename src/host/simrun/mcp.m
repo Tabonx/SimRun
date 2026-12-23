@@ -425,10 +425,11 @@ static NSArray<NSDictionary *> *Tools(void) {
                      "location { latitude, longitude } or { route: [places], speed }: where the device is; without arguments, nowhere.\n"
                      "widgets { kind, directory, family: small | medium | large | circular | rectangular | inline, limit, dark }: its widgets; with a "
                      "directory (absolute), each entry of their timelines drawn into a PNG there.\n"
+                     "intents: its App Intents and their parameters. intent { name, parameters }: perform one as Shortcuts would; an entity is given by its id.\n"
                      "openurl, push and notifications-tap launch an app that has exited.", NO, @{
       @"app": app,
       @"operation": @{ @"type": @"string", @"description": @"What to do.", @"enum": @[ @"openurl", @"background", @"foreground", @"lock", @"memory-warning", @"push",
-                       @"notifications", @"notifications-tap", @"notifications-deliver", @"notifications-clear", @"privacy", @"location", @"widgets" ] },
+                       @"notifications", @"notifications-tap", @"notifications-deliver", @"notifications-clear", @"privacy", @"location", @"widgets", @"intents", @"intent" ] },
       @"arguments": Property(@"object", @"Its arguments."),
     }, @[ @"operation" ]);
     tool(@"list_apps", @"The apps running in SimRun, with pid, profile and device. They may be the user's or another agent's.", YES, @{}, @[]);

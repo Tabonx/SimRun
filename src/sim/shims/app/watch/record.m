@@ -32,6 +32,9 @@ static id CurrentProcessRecord(id cls, SEL _cmd) {
 }
 
 BOOL SRInstallApplicationRecord(void) {
+  if (gRecord) {
+    return YES;
+  }
   Class base = objc_getClass("LSApplicationRecord"), bundle = objc_getClass("LSBundleRecord");
   Method current = bundle ? class_getClassMethod(bundle, sel_registerName("bundleRecordForCurrentProcess")) : NULL;
   if (!base || !current) {

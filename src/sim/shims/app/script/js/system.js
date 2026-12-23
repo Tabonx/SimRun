@@ -25,6 +25,8 @@ const system = Object.freeze(internal.trackAll({
   privacy: (action, service) => perform('privacy', { action, service }),
   setLocation: location => perform('location', location),
   widgets: (options = {}) => perform('widgets', options),
+  intents: async () => (await perform('intents')).intents,
+  performIntent: (name, parameters = {}) => settled('intent', { name, parameters }),
   state: () => perform('state'),
 }, 'system'));
 

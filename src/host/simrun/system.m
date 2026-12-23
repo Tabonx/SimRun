@@ -1,5 +1,5 @@
 // system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, push,
-// notifications, privacy, location, widgets (docs/system.md).
+// notifications, privacy, location, widgets, intents (docs/system.md).
 #import "client.h"
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
@@ -251,4 +251,48 @@ int Widgets(NSArray<NSString *> *args) {
   [rows insertObject:o[@"output"] ? @[ @"KIND", @"FAMILY", @"FROM", @"IMAGE" ] : @[ @"KIND", @"NAME", @"FAMILIES" ] atIndex:0];
   PrintTable(rows);
   return status;
+}
+
+int Intents(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, Options(@{}), @[], 1, 1, o, rest)) {
+    return kUsage;
+  }
+  NSDictionary *reply = System(@"intents", rest[0], @{}, o);
+  if (reply[@"error"] || gJSON) {
+    return Done(reply, @"listed");
+  }
+  NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ @"NAME", @"TITLE", @"PARAMETERS" ]];
+  for (NSDictionary *intent in reply[@"intents"]) {
+    NSMutableArray *parameters = [NSMutableArray array];
+    for (NSDictionary *p in intent[@"parameters"]) {
+      [parameters addObject:[NSString stringWithFormat:@"%@%@: %@", p[@"name"], [p[@"optional"] boolValue] ? @"?" : @"", p[@"type"]]];
+    }
+    [rows addObject:@[ intent[@"name"], intent[@"title"], parameters.count ? [parameters componentsJoinedByString:@", "] : @"-" ]];
+  }
+  PrintTable(rows);
+  return kOK;
+}
+
+int Intent(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, Options(@{}), @[], 2, NSUIntegerMax, o, rest)) {
+    return kUsage;
+  }
+  NSMutableDictionary *parameters = [NSMutableDictionary dictionary];
+  for (NSString *argument in [rest subarrayWithRange:NSMakeRange(2, rest.count - 2)]) {
+    NSRange equals = [argument rangeOfString:@"="];
+    if (equals.location == NSNotFound || !equals.location) {
+      return Fail(@"intent: %@ isn't <parameter>=<value>", argument);
+    }
+    parameters[[argument substringToIndex:equals.location]] = [argument substringFromIndex:NSMaxRange(equals)];
+  }
+  NSDictionary *reply = System(@"intent", rest[0], @{ @"name": rest[1], @"parameters": parameters }, o);
+  if (!reply[@"error"] && !gJSON && reply.count) {
+    PrintJSON(reply);
+    return kOK;
+  }
+  return Done(reply, @"performed");
 }
