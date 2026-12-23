@@ -96,7 +96,7 @@
 
 // Launches `r` as a fork of the app's template (template.h), which its first launch waits for.
 - (void)launchFromTemplate:(SRRequest *)r {
-  if (r.problem || [self runtimeProblemFor:r runtime:[SRRuntime runtimeAtRoot:r.runtimeRoot]]) {
+  if (r.problem || !r.argv.firstObject.absolutePath || [r.env containsObject:@"SIMRUN_TEMPLATES=0"] || [self runtimeProblemFor:r runtime:[SRRuntime runtimeAtRoot:r.runtimeRoot]]) {
     [self launch:r];
     return;
   }
