@@ -107,10 +107,14 @@ static id Data(void) {
         lowDataMode:NO rawValue:0 displayValue:Number(@"wifi-bars", 3) displayRawValue:NO]];
   }
   NSDictionary *types = @{ @"3g": @4, @"4g": @5, @"lte": @6, @"lte-a": @8, @"lte+": @9, @"5g": @10, @"5g+": @11, @"5g-uwb": @12, @"5g-uc": @13 };
-  if (!pad || SRSetting(@"cellular-mode")) {
+  // As simctl does it: any cellular setting but the operator's name turns the service on.
+  BOOL cellular = SRSetting(@"data-network") || SRSetting(@"cellular-mode") || SRSetting(@"cellular-bars");
+  NSString *operator = [SRSetting(@"cellular-mode") isEqualToString:@"failed"] ? @"No Service"
+      : cellular ? SRSetting(@"operator-name") ?: @"Carrier" : @"Network Provider";
+  if (!pad || cellular) {
     [data setCellularEntry:[NSClassFromString(@"STStatusBarDataCellularEntry") entryWithType:[types[network] longLongValue]
-        stringValue:SRSetting(@"operator-name") crossfadeStringValue:nil badgeStringValue:nil wifiCalling:NO callForwarding:NO
-        showsSOSWhenDisabled:NO sosAvailable:NO isBootstrapCellular:NO status:Status(@"cellular-mode", SRNetworkDisconnected)
+        stringValue:operator crossfadeStringValue:nil badgeStringValue:nil wifiCalling:NO callForwarding:NO
+        showsSOSWhenDisabled:NO sosAvailable:NO isBootstrapCellular:NO status:Status(@"cellular-mode", cellular ? SRNetworkConnected : SRNetworkDisabled)
         lowDataMode:NO rawValue:0 displayValue:Number(@"cellular-bars", 4) displayRawValue:NO]];
   }
   NSDictionary *states = @{ @"discharging": @(SRBatteryDraining), @"charging": @(SRBatteryCharging), @"charged": @(SRBatteryCharged) };

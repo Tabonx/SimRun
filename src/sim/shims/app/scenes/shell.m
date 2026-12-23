@@ -164,7 +164,8 @@ void SRShellApplySettings(id settings, CGSize size, long orientation) {
   id edges = EdgeInfo();
   id home = [edges homeAffordanceOverlayAllowance];
   BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
-  double portrait = StatusBarHeight(UIInterfaceOrientationPortrait), landscape = StatusBarHeight(UIInterfaceOrientationLandscapeRight);
+  double portrait = StatusBarHeight(UIInterfaceOrientationPortrait);
+  double landscape = pad ? StatusBarHeight(UIInterfaceOrientationLandscapeRight) : 0;   // an iPhone has none
   UIEdgeInsets safe = Insets([edges safeAreaInsetsPortrait]);
   if (!pad && !edges) {
     safe.top = portrait;
