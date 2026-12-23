@@ -23,6 +23,7 @@ const system = Object.freeze(internal.trackAll({
   tapNotification: (id, options = {}) => settled('notifications-tap', { ...options, id }),
   deliverNotification: id => settled('notifications-deliver', { id }),
   privacy: (action, service) => perform('privacy', { action, service }),
+  setLocation: location => perform('location', location),
   state: () => perform('state'),
 }, 'system'));
 

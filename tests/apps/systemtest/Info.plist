@@ -16,4 +16,8 @@
 </dict></array>
 <key>UIBackgroundModes</key><array><string>remote-notification</string><string>fetch</string><string>processing</string></array>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
+<key>NSLocationWhenInUseUsageDescription</key>
+  <string>To test it</string>
+<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+  <string>To test it</string>
 </dict></plist>

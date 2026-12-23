@@ -39,6 +39,10 @@ SR_HIDDEN BOOL SRIsAssociated(NSString *service, NSString *host);   // links.m: 
 #define SR_NOTIFICATIONS_SERVICE "SimRunNotifications"
 SR_HIDDEN void SRNotificationsStart(void);
 SR_HIDDEN void SRPrivacyStart(void);
+SR_HIDDEN void SRLocationStart(void);
+SR_HIDDEN int SRLocationAuthorization(void);   // location.m: CLAuthorizationStatus
+SR_HIDDEN void SRAuthorizeLocation(int status);
+SR_HIDDEN void SRLocationTellState(BOOL foreground);   // location.m: for locationd, which asks whether the app is in use
 SR_HIDDEN void SRViewServicesStart(void);
 
 // services.m: connects the app's XPC connections to a Mach service to an object `accept` sets on them (the exported

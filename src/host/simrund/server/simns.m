@@ -34,8 +34,9 @@
   // containermanagerd doesn't delete apps' data containers, which it has no record of, as orphans (src/sim/shims/containermanagerd)
   SRPlatform platform = [SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS;
   NSString *lib = [SREnvironment libraryDirectoryForPlatform:platform];
-  vars[@"SIMNS_DAEMON_INSERT"] = [NSString stringWithFormat:@"com.apple.wcd=%@,com.apple.containermanagerd=%@",
-                                  [lib stringByAppendingPathComponent:@"wcd.dylib"], [lib stringByAppendingPathComponent:@"containermanagerd.dylib"]];
+  vars[@"SIMNS_DAEMON_INSERT"] = [NSString stringWithFormat:@"com.apple.wcd=%@,com.apple.containermanagerd=%@,com.apple.locationd=%@",
+                                  [lib stringByAppendingPathComponent:@"wcd.dylib"], [lib stringByAppendingPathComponent:@"containermanagerd.dylib"],
+                                  [lib stringByAppendingPathComponent:@"locationd.dylib"]];
   NSMutableArray *env = [NSMutableArray array];
   for (NSString *kv in [SREnvironment environment:[SREnvironment processEnvironment] withOverrides:vars]) {
     if (![kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {

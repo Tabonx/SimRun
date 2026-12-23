@@ -223,10 +223,12 @@ void SRLifecycleScriptEnded(void) {
 // ---------------------------------------------------------------- moving between the states
 void SRLifecycleSceneMade(void) {
   gForeground = YES;
+  SRLocationTellState(YES);
 }
 
 static void SRMoveTo(BOOL foreground, NSSet *actions, dispatch_block_t done) {
   gForeground = foreground;
+  SRLocationTellState(foreground);
   if (foreground) {
     dispatch_async(gQueue, ^{
       gBackground = NO;

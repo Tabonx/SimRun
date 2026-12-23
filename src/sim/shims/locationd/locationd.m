@@ -1,0 +1,250 @@
+#import <Foundation/Foundation.h>
+#import <objc/runtime.h>
+#include <notify.h>
+#include <signal.h>
+
+@interface NSObject (SRRunningBoard)
++ (instancetype)stateWithProcess:(id)process;
++ (instancetype)updateWithState:(id)state previousState:(id)previous exitEvent:(id)event;
++ (instancetype)monitor;
+- (void)updateConfiguration:(void (^)(id))configure;
+- (id)configuration;
+- (void (^)(id, id, id))updateHandler;
+- (void)setTaskState:(uint8_t)state;
+- (void)setEndowmentNamespaces:(NSSet *)namespaces;
+@end
+
+#define LOG(fmt, ...) fprintf(stderr, "[locationd.dylib] " fmt "\n", ##__VA_ARGS__)
+
+extern CFURLRef CFCopyHomeDirectoryURLForUser(CFStringRef user);
+static CFURLRef home(CFStringRef user) {
+  return (CFURLRef)CFBridgingRetain([NSURL fileURLWithPath:@(getenv("HOME")) isDirectory:YES]);
+}
+// ---------------------------------------------------------------- asking the user
+// SpringBoard shows a CFUserNotification; there is none, so the question is answered as if the user agreed, as the tcc
+// module does. The buttons are the default (0), the alternate (1) and the other one (2).
+typedef void (*Callback)(CFTypeRef question, CFOptionFlags response);
+extern CFTypeRef UserNotificationCreate(CFAllocatorRef a, CFTimeInterval timeout, CFOptionFlags flags, SInt32 *error, CFDictionaryRef d) __asm__("_CFUserNotificationCreate");
+extern CFRunLoopSourceRef UserNotificationCreateRunLoopSource(CFAllocatorRef a, CFTypeRef question, Callback callback, CFIndex order) __asm__("_CFUserNotificationCreateRunLoopSource");
+extern SInt32 UserNotificationCancel(CFTypeRef question) __asm__("_CFUserNotificationCancel");
+
+@interface SRQuestion : NSObject
+@property NSDictionary *text;
+@property Callback callback;
+@end
+@implementation SRQuestion
+- (void)answer {
+  LOG("asked \"%s\": %s", [self.text[@"AlertHeader"] UTF8String], self.text.description.UTF8String);
+  self.callback((__bridge CFTypeRef)self, 2);
+}
+@end
+static void nothing(void *question) {
+}
+static void scheduled(void *question, CFRunLoopRef loop, CFRunLoopMode mode) {
+  LOG("scheduled in %s", ((__bridge NSString *)mode).UTF8String);
+  CFRunLoopPerformBlock(loop, mode, ^{
+    [(__bridge SRQuestion *)question answer];
+  });
+  CFRunLoopWakeUp(loop);
+}
+
+static CFTypeRef create(CFAllocatorRef a, CFTimeInterval timeout, CFOptionFlags flags, SInt32 *error, CFDictionaryRef d) {
+  SRQuestion *question = [SRQuestion new];
+  question.text = [(__bridge NSDictionary *)d copy];
+  if (error) {
+    *error = 0;
+  }
+  return CFBridgingRetain(question);
+}
+static CFRunLoopSourceRef createSource(CFAllocatorRef a, CFTypeRef question, Callback callback, CFIndex order) {
+  LOG("source");
+  ((__bridge SRQuestion *)question).callback = callback;
+  CFRunLoopSourceContext context = { .info = (void *)question, .retain = CFRetain, .release = CFRelease, .schedule = scheduled, .perform = nothing };
+  return CFRunLoopSourceCreate(a, order, &context);
+}
+static SInt32 cancel(CFTypeRef question) {
+  return 0;
+}
+__attribute__((used, section("__DATA,__interpose"))) static struct { const void *new, *old; } interposers[] = {
+  { home, CFCopyHomeDirectoryURLForUser },
+  { create, UserNotificationCreate },
+  { createSource, UserNotificationCreateRunLoopSource },
+  { cancel, UserNotificationCancel },
+};
+
+static void Swizzle(Class class, const char *sel, id block) {
+  Method m = class_getInstanceMethod(class, sel_registerName(sel));
+  if (!m) {
+    LOG("%s has no %s", class_getName(class), sel);
+    return;
+  }
+  method_setImplementation(m, imp_implementationWithBlock(block));
+}
+
+static NSBundle *App(NSString *identifier);
+
+// ---------------------------------------------------------------- whether an app is in use
+// What runningboardd would tell: the app posts its state (location.m) as pid << 1 | foreground.
+@interface SRProcess : NSObject   // stands in for an RBSProcessHandle and its RBSProcessBundle
+@property pid_t pid;
+@property NSString *identifier;
+@end
+@implementation SRProcess
+- (id)bundle {
+  return self;
+}
+- (id)lastExitContext {
+  return nil;
+}
+- (NSString *)path {
+  return App(self.identifier).bundlePath;
+}
+- (id)forwardingTargetForSelector:(SEL)sel {
+  LOG("process: asked for %s", sel_getName(sel));
+  return nil;
+}
+@end
+
+static NSMutableArray *gMonitors;
+static NSMutableDictionary<NSString *, id> *gUpdates;   // the last one of each app
+static dispatch_queue_t gQueue;
+
+static void Notify(id monitor, id update) {
+  void (^handler)(id, id, id) = [[monitor configuration] updateHandler];
+  if (handler) {
+    handler(monitor, [update valueForKeyPath:@"state.process"], update);
+  }
+}
+static void Tell(NSString *identifier, pid_t pid, BOOL running, BOOL foreground) {
+  SRProcess *process = [SRProcess new];
+  process.pid = pid;
+  process.identifier = identifier;
+  id state = [objc_getClass("RBSProcessState") stateWithProcess:process];
+  [state setTaskState:running ? 4 : 1];
+  [state setEndowmentNamespaces:foreground ? [NSSet setWithObject:@"com.apple.frontboard.visibility"] : [NSSet set]];
+  id update = [objc_getClass("RBSProcessStateUpdate") updateWithState:state previousState:[gUpdates[identifier] valueForKey:@"state"] exitEvent:nil];
+  gUpdates[identifier] = update;
+  for (id monitor in gMonitors) {
+    Notify(monitor, update);
+  }
+}
+static void Watch(NSString *identifier) {
+  static NSMutableDictionary *watched;
+  if (!watched) {
+    watched = [NSMutableDictionary dictionary];
+  }
+  if (watched[identifier]) {
+    return;
+  }
+  int token = 0;
+  __block dispatch_source_t exit;
+  void (^changed)(int) = ^(int token) {
+    uint64_t state = 0;
+    notify_get_state(token, &state);
+    pid_t pid = (pid_t)(state >> 1);
+    if (!pid || kill(pid, 0)) {
+      return;
+    }
+    if (exit) {
+      dispatch_source_cancel(exit);
+    }
+    exit = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, gQueue);
+    dispatch_source_set_event_handler(exit, ^{
+      Tell(identifier, pid, NO, NO);
+    });
+    dispatch_resume(exit);
+    Tell(identifier, pid, YES, state & 1);
+  };
+  notify_register_dispatch([@"dev.simrun.app." stringByAppendingString:identifier].UTF8String, &token, gQueue, changed);
+  watched[identifier] = @(token);
+  changed(token);
+}
+
+// ---------------------------------------------------------------- the apps
+static NSBundle *App(NSString *identifier) {
+  NSString *file = [@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SimRun/Apps" stringByAppendingPathComponent:identifier]];
+  NSString *path = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:NULL];
+  NSBundle *bundle = path ? [NSBundle bundleWithPath:path] : nil;
+  if (bundle) {
+    dispatch_async(gQueue, ^{
+      Watch(identifier);
+    });
+  }
+  return bundle;
+}
+
+@interface SRAppRecord : NSObject
+@property NSBundle *bundle;
+@end
+@implementation SRAppRecord
+- (NSString *)bundleIdentifier {
+  return self.bundle.bundleIdentifier;
+}
+- (NSURL *)URL {
+  return self.bundle.bundleURL;
+}
+- (NSURL *)executableURL {
+  return self.bundle.executableURL;
+}
+- (NSString *)localizedName {
+  return [self.bundle objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [self.bundle objectForInfoDictionaryKey:@"CFBundleName"] ?: self.bundleIdentifier;
+}
+- (NSString *)localizedNameWithPreferredLocalizations:(NSArray *)localizations {
+  return self.localizedName;
+}
+- (id)appClipMetadata {
+  return nil;
+}
+- (NSSet *)applicationExtensionRecords {
+  return [NSSet set];
+}
+- (id)forwardingTargetForSelector:(SEL)sel {
+  LOG("asked for %s", sel_getName(sel));
+  return nil;
+}
+- (BOOL)respondsToSelector:(SEL)sel {
+  BOOL r = [super respondsToSelector:sel];
+  if (!r) {
+    LOG("responds to %s?", sel_getName(sel));
+  }
+  return r;
+}
+@end
+
+__attribute__((constructor)) static void Init(void) {
+  gQueue = dispatch_queue_create("dev.simrun.locationd", DISPATCH_QUEUE_SERIAL);
+  gMonitors = [NSMutableArray array];
+  gUpdates = [NSMutableDictionary dictionary];
+  Swizzle(object_getClass(objc_getClass("RBSProcessMonitor")), "monitorWithConfiguration:", ^id(id class, void (^configure)(id monitor)) {
+    id monitor = [class monitor];
+    [monitor updateConfiguration:configure];
+    dispatch_async(gQueue, ^{
+      [gMonitors addObject:monitor];
+      for (id update in gUpdates.allValues) {
+        Notify(monitor, update);
+      }
+    });
+    return monitor;
+  });
+  // what Settings may do, and `simrun privacy` does from the app itself (location.m)
+  Method entitlement = class_getInstanceMethod(NSXPCConnection.class, sel_registerName("valueForEntitlement:"));
+  IMP original = method_getImplementation(entitlement);
+  Swizzle(NSXPCConnection.class, "valueForEntitlement:", ^id(id connection, NSString *name) {
+    return [@[ @"com.apple.locationd.authorizeapplications", @"com.apple.locationd.effective_bundle" ] containsObject:name]
+        ? @YES : ((id (*)(id, SEL, id))original)(connection, sel_registerName("valueForEntitlement:"), name);
+  });
+  Swizzle(objc_getClass("LSApplicationWorkspace"), "applicationIsInstalled:", ^BOOL(id workspace, NSString *identifier) {
+    return App(identifier) != nil;
+  });
+  Swizzle(object_getClass(objc_getClass("STStatusDomainPublisherXPCServerHandle")), "sharedMachServiceServerHandle", ^id(id class) {
+    return nil;
+  });
+  // an init: takes the caller's reference to self, and gives one to what it returns
+  Swizzle(objc_getClass("LSApplicationRecord"), "initWithBundleIdentifier:allowPlaceholder:error:",
+    ^const void *(__unsafe_unretained id self, NSString *identifier, BOOL placeholder, NSError **error) {
+      CFBridgingRelease((__bridge const void *)self);
+      SRAppRecord *record = [SRAppRecord new];
+      record.bundle = App(identifier);
+      return record.bundle ? CFBridgingRetain(record) : NULL;
+    });
+}

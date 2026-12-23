@@ -119,23 +119,9 @@ struct ContentView: View {
   var body: some View {
     NavigationStack {
       List {
-        Section {
-          Button("Background task") { backgroundTask(ends: true) }
-          Button("Background task that never ends") { backgroundTask(ends: false) }
-          Button("Heartbeat", action: heartbeat)
-        }
-        Section {
-          Button("Allow notifications") { Task { await Notifications.ask() } }
-          Button("Notify now") { Task { await Notifications.schedule("now", nil) } }
-          Button("Notify in 2 seconds") { Task { await Notifications.schedule("soon", UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)) } }
-          Button("Notify at noon") { Task { await Notifications.schedule("noon", UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 12), repeats: true)) } }
-          Button("List notifications") { Task { await Notifications.list() } }
-          Button("Register for remote notifications") { UIApplication.shared.registerForRemoteNotifications() }
-        }
-        Section {
-          Button("Sign in on the web") { Web.shared.signIn() }
-          Button("Sign in privately") { Web.shared.signIn(privately: true) }
-          Button("Show a web page") { Web.shared.show() }
+        switch UserDefaults.standard.string(forKey: "show") {   // each part fits on the screen
+        case "location": LocationButtons()
+        default: Buttons()
         }
         Section("Events") {
           ForEach(Array(events.lines.enumerated()), id: \.offset) { Text($1) }
@@ -143,6 +129,29 @@ struct ContentView: View {
       }
       .navigationTitle("System")
     }
+  }
+}
+
+struct Buttons: View {
+  var body: some View {
+      Section {
+        Button("Background task") { backgroundTask(ends: true) }
+        Button("Background task that never ends") { backgroundTask(ends: false) }
+        Button("Heartbeat", action: heartbeat)
+      }
+      Section {
+        Button("Allow notifications") { Task { await Notifications.ask() } }
+        Button("Notify now") { Task { await Notifications.schedule("now", nil) } }
+        Button("Notify in 2 seconds") { Task { await Notifications.schedule("soon", UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)) } }
+        Button("Notify at noon") { Task { await Notifications.schedule("noon", UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 12), repeats: true)) } }
+        Button("List notifications") { Task { await Notifications.list() } }
+        Button("Register for remote notifications") { UIApplication.shared.registerForRemoteNotifications() }
+      }
+      Section {
+        Button("Sign in on the web") { Web.shared.signIn() }
+        Button("Sign in privately") { Web.shared.signIn(privately: true) }
+        Button("Show a web page") { Web.shared.show() }
+      }
   }
 }
 
