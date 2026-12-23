@@ -152,7 +152,8 @@ static SRTCCRight current_right(const SRTCCService *s) {
     xpc_connection_t c = privacy_host();
     mac = c ? host_status(xpc_connection_send_message_with_reply_sync(c, host_message("status", permission))) : SRPV_DENIED;
   }
-  SRTCCRight right = !strcmp(mac, SRPV_AUTHORIZED) ? app_right(s)
+  SRTCCRight own = app_right(s);
+  SRTCCRight right = !strcmp(mac, SRPV_AUTHORIZED) || own == SRTCCDenied ? own
                    : !strcmp(mac, SRPV_UNDETERMINED) ? SRTCCUndetermined : SRTCCDenied;
   settled(s, right);
   return right;
@@ -183,8 +184,8 @@ static void request_right(const SRTCCService *s, BOOL sync, void (^done)(SRTCCRi
   };
   const char *permission = s->macPermission ? s->macPermission() : NULL;
   xpc_connection_t c = permission ? privacy_host() : NULL;
-  if (!permission) {
-    finish(SRPV_AUTHORIZED);   // nothing of the Mac's
+  if (!permission || app_right(s) == SRTCCDenied) {
+    finish(SRPV_AUTHORIZED);   // nothing of the Mac's, or nothing to ask it for
   } else if (!c) {
     finish(SRPV_DENIED);
   } else if (sync) {

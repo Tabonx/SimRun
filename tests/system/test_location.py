@@ -60,10 +60,11 @@ class Location(AppTest):
 
     def test_route(self):
         self.allow()
-        self.do("location", "start", "--speed", "100", "50.0800,14.4213", "50.0900,14.4213")
         self.tap("Update location")
+        self.do("location", "start", "--speed", "100", "50.0800,14.4213", "50.0900,14.4213")
         self.wait_for("location 50.0900", 20)
         north = [float(n) for n in re.findall(r"event: location (\d+\.\d+),", self.log())]
+        north = north[north.index(min(north)):]   # the first fix may be the last one known, as on a device
         self.assertEqual(north, sorted(north))
         between = {n for n in north if 50.08 < n < 50.09}
         self.assertGreater(len(between), 5, "a fix each second, on the way between the points")
