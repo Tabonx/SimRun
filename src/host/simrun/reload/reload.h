@@ -5,6 +5,7 @@
 // ---- tool.m
 int SRTool(NSArray<NSString *> *arguments, NSData **output, NSString **errors);   // its exit status; -1: it can't run
 NSDate *SRModified(NSString *path);
+NSString *SRLaunchDirectory(pid_t pid, NSDate *started);   // for what one process of the app loads
 NSString *SRCacheDirectory(NSString *name);
 
 // ---- module.m: a Swift module of the app, compiled the way its last build did

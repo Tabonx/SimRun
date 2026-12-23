@@ -135,8 +135,8 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
     if (compiles) {
       _sources = [NSMutableArray array];
       for (NSString *argument in Without(job, flags, options)) {
-        if ([argument.pathExtension isEqualToString:@"swift"] && ![_sources containsObject:AbsolutePath(argument)]) {
-          [_sources addObject:AbsolutePath(argument)];
+        if ([argument.pathExtension isEqualToString:@"swift"]) {
+          [self addSource:argument.absolutePath ? argument : AbsolutePath(argument)];
         }
       }
     }

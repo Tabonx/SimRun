@@ -648,7 +648,7 @@ static NSDictionary *Load(NSDictionary *request) {
     @"erasing" : @(gErasing),
     @"pid" : @(getpid()),
     @"executable" : NSBundle.mainBundle.executablePath,
-    @"started" : @(NSDate.date.timeIntervalSince1970 - NSProcessInfo.processInfo.systemUptime + gStarted),
+    @"started" : @(gStarted),
   }];
 }
 
@@ -659,7 +659,7 @@ static NSDictionary *Load(NSDictionary *request) {
 @end
 
 void SRReloadStart(void) {
-  gStarted = NSProcessInfo.processInfo.systemUptime;
+  gStarted = NSDate.date.timeIntervalSince1970;
   if (getenv("RELOAD") && !SRIsWatch()) {
     double started = Now();
     SREraseBodies();

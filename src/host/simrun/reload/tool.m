@@ -1,5 +1,6 @@
 #import "reload.h"
 #include <CommonCrypto/CommonDigest.h>
+#include <signal.h>
 #include <sys/stat.h>
 
 int SRTool(NSArray<NSString *> *arguments, NSData **output, NSString **errors) {
@@ -38,6 +39,24 @@ NSDate *SRModified(NSString *path) {
   return [NSDate dateWithTimeIntervalSince1970:info.st_mtimespec.tv_sec + info.st_mtimespec.tv_nsec / 1e9];
 }
 
+static NSString *Directory(NSString *name) {
+  NSString *directory = [NSTemporaryDirectory() stringByAppendingFormat:@"simrun-reload/%@", name];
+  [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:nil];
+  return directory;
+}
+
+NSString *SRLaunchDirectory(pid_t pid, NSDate *started) {
+  NSString *name = [NSString stringWithFormat:@"%d-%.0f", pid, started.timeIntervalSince1970], *directory = Directory(name);
+  NSString *all = directory.stringByDeletingLastPathComponent;
+  for (NSString *other in [NSFileManager.defaultManager contentsOfDirectoryAtPath:all error:nil]) {
+    pid_t owner = [other containsString:@"-"] ? other.intValue : 0;
+    if (owner > 0 && ![other isEqualToString:name] && (owner == pid || (kill(owner, 0) && errno == ESRCH))) {
+      [NSFileManager.defaultManager removeItemAtPath:[all stringByAppendingPathComponent:other] error:nil];
+    }
+  }
+  return directory;
+}
+
 NSString *SRCacheDirectory(NSString *name) {
   uint8_t digest[CC_SHA256_DIGEST_LENGTH];
   CC_SHA256(name.UTF8String, (CC_LONG)strlen(name.UTF8String), digest);
@@ -45,7 +64,5 @@ NSString *SRCacheDirectory(NSString *name) {
   for (int i = 0; i < 8; i++) {
     [hash appendFormat:@"%02x", digest[i]];
   }
-  NSString *directory = [NSTemporaryDirectory() stringByAppendingFormat:@"simrun-reload/%@", hash];
-  [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:nil];
-  return directory;
+  return Directory(hash);
 }

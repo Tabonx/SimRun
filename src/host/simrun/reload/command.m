@@ -301,8 +301,9 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
 
 // A file as the build spells its path: it may be there through a symbolic link.
 - (NSString *)sourceFor:(NSString *)path {
-  for (NSDictionary *file in _built) {
-    NSString *source = file[@"source"];
+  NSString *error;
+  NSArray<NSString *> *compiled = _command ? [self moduleFor:nil error:&error].sources : nil;
+  for (NSString *source in [[_built valueForKey:@"source"] arrayByAddingObjectsFromArray:compiled ?: @[]]) {
     if ([source.lastPathComponent isEqualToString:path.lastPathComponent] && [AbsolutePath(source) isEqualToString:path]) {
       return source;
     }
@@ -321,7 +322,7 @@ static NSString *Member(NSString *symbol, NSSet<NSString *> *modules) {
   _pid = [info[@"pid"] intValue];
   _erasing = [info[@"erasing"] boolValue];
   NSDate *started = [NSDate dateWithTimeIntervalSince1970:[info[@"started"] doubleValue]];
-  _directory = SRCacheDirectory([NSString stringWithFormat:@"%@ %@", info[@"executable"], info[@"started"]]);
+  _directory = SRLaunchDirectory(_pid, started);
   NSString *names = [_directory stringByAppendingPathComponent:@"final.plist"];
   _count = [NSFileManager.defaultManager contentsOfDirectoryAtPath:_directory error:nil].count;
   if (!_final) {

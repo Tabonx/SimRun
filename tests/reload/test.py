@@ -32,17 +32,17 @@ def check(what, ok, detail=""):
 class App:
     command = []
 
-    def __init__(self, name):
+    def __init__(self, name, folder=WORK):
         self.name = name
-        self.project = WORK / name
+        self.project = folder / name
         shutil.rmtree(self.project, ignore_errors=True)
         shutil.copytree(ROOT / "tests/reload" / name, self.project)
         slot = ["build-slot"] if shutil.which("build-slot") else []
         log = WORK / f"{name}.log"
         with open(log, "w") as output:
             status = subprocess.run(
-                [*slot, "xcodebuild", "build", "-project", f"{name}.xcodeproj", "-scheme", name, "-configuration", "Debug",
-                 "-derivedDataPath", "dd", "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"],
+                [*slot, "xcodebuild", "build", "-project", self.project / f"{name}.xcodeproj", "-scheme", name, "-configuration", "Debug",
+                 "-derivedDataPath", self.project / "dd", "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"],
                 cwd=self.project, stdout=output, stderr=output).returncode
         if status:
             sys.exit(f"{name} doesn't build, see {log}")
@@ -154,9 +154,13 @@ def solo():
     app.reload("method added to a class", says="Store.reset")
     app.tap("Reset")
     app.shows("method added to a class: called", "total is 0", "launches 2")
+    app.edit(store, ("        count = 0\n", "        count = 5\n"))
+    app.reload("method added to a class: edited", says="Store.reset")
+    app.tap("Reset")
+    app.shows("method added to a class: the edit is called", "total is 5", "launches 2")
     app.edit(store, ("var count = 0", "var count = 0\n    var other = 1"))
     app.reload("stored property added to a class", NEEDS_RELAUNCH, "Store changed.*other")
-    app.shows("stored property added to a class: the app goes on", "total is 0", "launches 2")
+    app.shows("stored property added to a class: the app goes on", "total is 5", "launches 2")
     app.edit(store, ("\n    var other = 1", ""))
 
     app.tap("Solo")
@@ -172,7 +176,10 @@ def solo():
 
 
 def duo():
-    app = App("Duo")
+    link = WORK / "link"   # a project may be there through a symbolic link, as in /tmp
+    link.unlink(missing_ok=True)
+    link.symlink_to(WORK)
+    app = App("Duo", link)
     books, parts, card, library = "Sources/BooksView.swift", "Sources/Parts.swift", "Kit/Sources/Kit/Card.swift", "Kit/Sources/Kit/Library.swift"
     app.start("--reload")
     app.tap("Add")
@@ -216,7 +223,7 @@ def sui():
     app.edit("SUI.swift", ('Text("Detail \\(i)")', 'Text("DETAIL \\(i)").bold()'))
     app.reload("no build to take the command from", FAILED, "--command")
     app.command = ["--command", " ".join(command)]
-    app.reload("built by swiftc", says="Reloaded SUI.swift")
+    app.reload("built by swiftc", says="Reloaded SUI.swift", files=[source])
     app.shows("built by swiftc: the screen it was on", "DETAIL 1")
     app.quit()
 
