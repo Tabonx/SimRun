@@ -94,6 +94,16 @@ class Launching(unittest.TestCase):
             time.sleep(0.1)
         self.fail("it is still running")
 
+    def test_again_after_the_client_went_away(self):
+        for seconds in 0.05, 0.4, 2:
+            client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
+            time.sleep(seconds)
+            client.kill()
+            client.wait()
+            status, reply = launch(FAIL_TEST)
+            self.assertEqual(status, 0, reply)
+            simrun("quit", "FailTest")
+
     def test_in_the_foreground(self):
         self.assertEqual(simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "3").returncode, 3)
 

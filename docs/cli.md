@@ -24,7 +24,7 @@ belongs to SimRun.
   the element stays, to be looked at.
 - If the app exits first, the error has the reason, the end of its log and, after a crash, where it crashed
   ([crashes.md](crashes.md)).
-- If the client goes away before the app is usable, the app is quit.
+- If the client goes away before the app is usable, the app is quit. It can be launched again at once.
 - The same app doesn't run twice in one profile. `relaunch` takes the place of a running copy, or starts one that has
   exited, with its arguments, environment and options.
 

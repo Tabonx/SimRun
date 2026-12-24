@@ -163,12 +163,23 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
   }
   NSArray<SRRequest *> *running = [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing];
   for (SRRequest *other in running) {
-    if (r.appPath && [other.appPath isEqualToString:r.appPath] && SameProfile(other.profile, r.profile)) {
-      NSString *who = other.session.pid > 0 ? [NSString stringWithFormat:@"%d", other.session.pid] : other.title;
-      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %@). `simrun relaunch %@` starts it again; "
-                                                  "another profile (-p) runs a second copy", r.title, r.profile ?: @"default", who, who)];
+    if (!r.appPath || ![other.appPath isEqualToString:r.appPath] || !SameProfile(other.profile, r.profile) || other.problem) {
+      continue;
+    }
+    if (other.session.terminated) {
+      [other afterExit:^{
+        [self runDetached:d client:client];
+      }];
       return;
     }
+    NSString *profile = r.profile ?: @"default";
+    if (other.pid > 0) {
+      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %d). `simrun relaunch %d` starts it again; "
+                                                  "another profile (-p) runs a second copy", r.title, profile, other.pid, other.pid)];
+    } else {
+      [client finish:SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile)];
+    }
+    return;
   }
   r.logPath = NewLogPath(r, running);
   int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
