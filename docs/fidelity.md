@@ -68,8 +68,9 @@ while it copies it, so the window, screenshots and input see an upright picture 
 
 Safe areas, corner radius and where bars go are in SpringBoard's code. Guesses put the floating tab bar 13 pt too high.
 `simshell` loads the runtime's own SpringBoard, asks it, and writes the answers, UIKit's own resolver objects, to
-`<data>/Library/Caches/dev.simrun.shell/`. The scenes module runs it once per runtime and device. The first launch on a
-device waits for it, which takes seconds.
+`~/Library/Caches/dev.simrun.SimRun/DeviceMetrics` (`SIMRUN_METRICS`). Every SimRun on the Mac reads them there. The scenes
+module runs it once per runtime and device, and the first launch on a device waits for it
+([launch.md](launch.md#the-very-first-launch)).
 
 If it fails, the log says so and the metrics are UIKit's defaults. It writes nothing once the app has quit: without the
 app's display SpringBoard answers for a small phone.

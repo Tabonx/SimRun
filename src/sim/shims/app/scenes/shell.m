@@ -1,5 +1,5 @@
-// shell — see shell.h. simshell reads the values from the runtime's SpringBoard once per runtime and device; its file
-// is in the shared data directory (docs/scenes.md).
+// shell — see shell.h. simshell reads the values from the runtime's SpringBoard once per runtime and device; its files
+// are the same for every SimRun on the Mac (docs/fidelity.md).
 #import "shell.h"
 #import "../../../simshell/shell.h"
 #import <UIKit/UIKit.h>
@@ -88,18 +88,17 @@ static id Answer(NSString *key, NSString *className) {
 
 static void AskSimshell(void) {
   const char *build = getenv("SIMULATOR_RUNTIME_BUILD_VERSION"), *model = getenv("SIMULATOR_MODEL_IDENTIFIER");
-  const char *data = getenv("SIMULATOR_SHARED_RESOURCES_DIRECTORY");
+  const char *metrics = getenv("SIMRUN_METRICS");
   Dl_info self;
-  if (!build || !model || !data || !dladdr((void *)AskSimshell, &self)) {
+  if (!build || !model || !metrics || !dladdr((void *)AskSimshell, &self)) {
     return;
   }
-  NSString *dir = [@(data) stringByAppendingPathComponent:@"Library/Caches/dev.simrun.shell"];
-  gCache = [dir stringByAppendingFormat:@"/%s-%s-%sx%s-%d", build, model, getenv("SIMULATOR_MAINSCREEN_WIDTH") ?: "",
-                                        getenv("SIMULATOR_MAINSCREEN_HEIGHT") ?: "", SR_SHELL_VERSION];
+  gCache = [@(metrics) stringByAppendingFormat:@"/%s-%s-%sx%s@%g-%d", build, model, getenv("SIMULATOR_MAINSCREEN_WIDTH") ?: "",
+                                            getenv("SIMULATOR_MAINSCREEN_HEIGHT") ?: "", atof(getenv("SIMULATOR_MAINSCREEN_SCALE") ?: "3"),
+                                            SR_SHELL_VERSION];
   if (access(gCache.fileSystemRepresentation, R_OK) == 0) {
     return;
   }
-  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   NSString *exe = [@(self.dli_fname).stringByDeletingLastPathComponent stringByAppendingPathComponent:@"simshell"];
   char *argv[] = { (char *)exe.fileSystemRepresentation, (char *)gCache.fileSystemRepresentation, NULL };
   size_t n = 0, k = 0;

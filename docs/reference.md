@@ -60,6 +60,7 @@ them in Launch With….
 | `SIMRUN_RUNTIME_ROOT=<…/RuntimeRoot>` | SimRun's own runtime, instead of the one chosen in SimRun ▸ iOS Runtime (default: the newest installed): its shared services', and apps' unless they have their own (Launch With…, `simrun run --runtime`) |
 | `SIMRUN_WATCH_RUNTIME_ROOT=<…/RuntimeRoot>` | The watchOS runtime watch apps run on unless they have their own, instead of the newest installed ([watchos.md](watchos.md)) |
 | `SIMRUN_DEVICE=<identifier or name>` | The device type apps run as unless they have their own (Launch With…, `simrun run --device`), e.g. `"iPhone SE (3rd generation)"`, when their runtime supports it; else the runtime's default ([architecture.md](architecture.md#devices)). `simrun devices` lists them |
+| `SIMRUN_METRICS=dir` | Where the devices' display metrics are kept (default `~/Library/Caches/dev.simrun.SimRun/DeviceMetrics`) ([fidelity.md](fidelity.md#the-devices-metrics)) |
 | `SIMRUN_DATA=dir` | Shared data directory (default `~/Library/Developer/SimRun/data`) |
 | `SIMNS_QUIET=1` | Hide simns's log (in SimRun's log, `simrun log`) of every service lookup (`OK` / `MISSING`) — leave it on to see what an app needs |
 | `SIMNS_DAEMONS=a,b` / `none` | Labels of real sim daemons simns may launch on demand |

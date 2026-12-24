@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <xpc/xpc.h>
+#include "../shims/template/dyld.h"
 #include "shell.h"
 
 typedef struct {   // SpringBoard's SBWindowControlsLayout; all zero: a full-screen app without window controls
@@ -88,6 +89,9 @@ static void ExitWithApp(void) {
 
 int main(int argc, char **argv) {
   ExitWithApp();
+  if (!SpeedUpPathSearch(SimDyld(__builtin_return_address(0)))) {
+    fprintf(stderr, "[simshell] unknown dyld_sim: loading SpringBoard takes seconds\n");
+  }
   if (argc != 2 || !LoadSpringBoard()) {
     fprintf(stderr, "[simshell] %s\n", argc == 2 ? dlerror() : "usage: simshell <file>");
     return 1;

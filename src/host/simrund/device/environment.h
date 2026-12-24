@@ -88,6 +88,9 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // The watch apps SimRun knows and their iPhone apps, which both devices' wcd take as installed (pairing.h):
 // <dataDirectory>/Devices/WatchApps.plist.
 + (NSString *)watchAppsPath;
+// What the runtimes' SpringBoards say about the devices' displays, for every SimRun on the Mac (docs/fidelity.md):
+// SIMRUN_METRICS, else ~/Library/Caches/dev.simrun.SimRun/DeviceMetrics.
++ (NSString *)metricsDirectory;
 // Each app's own data container — its HOME, like an iOS sandbox container: <data>/Containers/Data/Application/<id>,
 // <id> being the app's bundle identifier (the executable's name for a bare binary). An app can also run in other
 // profiles, each its own container of that app (<data>/Containers/Data/Profiles/<id>/<profile>), so it can run several

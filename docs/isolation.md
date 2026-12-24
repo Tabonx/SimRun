@@ -6,7 +6,7 @@ Apps run as you, so by default an app reaches every file you do, as in Apple's S
 | | With `--sandbox` |
 |---|---|
 | Its data container, `/dev` | read and write |
-| What apps share in the simulated device's data: app groups, the keychain file | read and write |
+| What apps share in the simulated device's data: app groups, the keychain file, the display's metrics | read and write |
 | Other apps' containers and profiles | nothing |
 | `/Users`, `/Volumes`, `/tmp`, `/var/folders` | nothing, but whether a path exists |
 | The rest of the Mac: the system, the runtime | read |
