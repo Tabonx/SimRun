@@ -187,11 +187,16 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     SendReply(c, none, nil);
     return;
   }
+  uint64_t drawn = r.session.drawnAt;
+  if (preview && drawn && [d[@"since"] isEqual:@(drawn)]) {
+    SendReply(c, @{ @"unchanged": @YES }, nil);
+    return;
+  }
   double own = r.session.screenScale ?: 1, asked = preview ? SRSeconds(d, @"height", 600) / (r.session.screenSize.height ?: 600) : SRSeconds(d, @"scale", own);
   double scale = asked > 0 ? MIN(asked, own) : own;
   dispatch_block_t take = ^{
     [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:scale then:^(NSData *image) {
-      SendReply(c, preview ? (image ? @{ @"jpeg": image } : @{}) : image ? @{ @"png": image, @"scale": @(scale) }
+      SendReply(c, preview ? (image ? @{ @"jpeg": image, @"drawn": @(drawn) } : @{}) : image ? @{ @"png": image, @"scale": @(scale) }
                            : SRError(@"failed", @"%@ hasn't shown anything yet", r.title), nil);
     }];
   };
@@ -528,6 +533,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     m[@"profile"] = r.profile;
   }
   m[@"cwd"] = r.clientRequest ? r.cwd : nil;
+  m[@"attached"] = @(r.sock >= 0);
   m[@"owner"] = SRString(r.clientRequest, @"owner") ?: @"SimRun";
   m[@"started"] = r.started;
   m[@"lastUsed"] = r.session.inUse ? [NSDate date] : r.lastUsed;
@@ -650,6 +656,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
       return SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
     }
     [r.session bringToFront];
+    [self appsChanged];
     return r ? @{ @"ok": @YES } : none;
   }
   if ([action isEqual:@"webinspector"]) {

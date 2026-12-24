@@ -33,15 +33,17 @@
 //   logs        { instance: string, profile? } -> the app as `list` describes it; exit as in an error reply if it isn't
 //               running any more (SimRun remembers the last 20)
 //   list        -> { instances: [ { pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log?,
-//               cwd?, owner, started, lastUsed } ] }   cwd and owner: the client's folder and the program behind it (run's owner)
+//               cwd?, owner, attached: bool, started, lastUsed } ] }   cwd and owner: the client's folder and the program behind it (run's owner)
+//               attached: a client (`simrun run`, `simrun test`) waits for the app to end
 //               log: the file the app's output goes to, unless that is a client's terminal
 //   quit        { instance: string, profile? } -> { ok: true }
 //   screenshot  { instance: string, profile?, scale?: number } -> { png: data, scale: number } the app's screen, `scale` pixels a
 //               point (default, and at most, its own).
 //               instance: a pid, or an app (name, bundle ID or executable name), among the instances in `profile`
 //               when given; an app running in several profiles needs one.
-//   preview     { instance: string (a pid), height?: number } -> { jpeg?: data }   a small screenshot, `height` pixels high,
-//               that doesn't count as using the app (none before its first frame)
+//   preview     { instance: string (a pid), height?: number, since?: number } -> { jpeg?: data, drawn: number }   a small
+//               screenshot, `height` pixels high, that doesn't count as using the app (none before its first frame);
+//               { unchanged: true } if the app has drawn nothing after the frame whose `drawn` is given as `since`
 //   front       { instance: string, profile? } -> { ok: true }   its window comes to the front; a headless app gets one
 //   hub         -> { ok: true }   opens the hub window (docs/hub.md)
 //   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number,
@@ -91,6 +93,9 @@
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+// The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
+#define SIMRUND_CHANGED "dev.simrun.changed"
 
 // The real home directory, whatever $HOME says.
 static inline const char *simrund_home(void) {
