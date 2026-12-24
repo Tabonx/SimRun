@@ -53,8 +53,9 @@ app process                                                      simrund (macOS)
 - **The pboard module** (`src/sim/shims/app/pboard/pboard.m`, in app.dylib) implements `PBClientToServerProtocol`:
   - *read* → `read` from the host (types per item, no data) → a `PBItemCollection` with those types (placeholder
     loaders; the client installs its own); *load* → `data` for one item/type.
-  - *save* → replies at once (the client may be waiting on the main thread while its data provider needs that thread),
-    then pulls every representation from the provider (bounded at 3 s) and `write`s them. All pasteboard work is
+  - *save* → connects to the data provider and replies: without a connection, the client may drop the provider after the
+    reply and the copy is lost. Only then it pulls every representation (bounded at 3 s) and `write`s them, because the
+    client may be waiting on the main thread while its data provider needs that thread. All pasteboard work is
     serialized on one queue, so a read issued after a save sees it.
   - *change* → simrund's `changed` event bumps the pasteboard's generation and posts `com.apple.pasteboard.changed`
     with a fresh `state`, so UIKit refetches on the next access. As on iOS, `UIPasteboardChangedNotification` fires

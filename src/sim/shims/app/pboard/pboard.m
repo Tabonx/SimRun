@@ -5,8 +5,8 @@
 // implements the protocol, keeping the contents in simrund's NSPasteboard (include/pboard.h).
 //   * read:   a PBItemCollection that lists the Mac items' types only; UIKit loads a representation when it is
 //             pasted (-requestItemFromPasteboardWithName:...) -> "data" from the host.
-//   * save:   replied to at once; then every representation is pulled from the app's data-provider endpoint and the
-//             lot is written to the host.
+//   * save:   replied to once connected to the app's data provider; then every representation is pulled from it and
+//             the lot is written to the host.
 //   * change: UIKit caches pasteboards until notify(3) "com.apple.pasteboard.notify.changed", which PBServerConnection
 //             re-posts as the NSNotification "com.apple.pasteboard.changed" {state}. There is no notifyd, so when
 //             simrund reports a change we post that notification ourselves.
@@ -35,6 +35,7 @@
 - (NSURL *)url;
 - (void)loadRepresentationForItemAtIndex:(NSUInteger)i type:(NSString *)type completionBlock:(void (^)(NSData *, id, NSError *, NSUUID *))done;
 - (void)callCleanupBlockWithUUID:(NSUUID *)uuid;
+- (void)helloCompletionBlock:(void (^)(void))done;
 @end
 
 static int gVerbose;
@@ -243,14 +244,11 @@ static id make_collection(NSString *name, NSArray<NSArray<NSString *> *> *types,
 
 // Every representation of every item, from the saving app's data provider. Bounded wait: a loader that needs the main
 // thread while the app's main thread is blocked on us must not hang the app.
-static NSArray<NSArray<NSArray *> *> *pull(id collection, NSXPCListenerEndpoint *endpoint) {
+static NSArray<NSArray<NSArray *> *> *pull(id collection, NSXPCConnection *c) {
   NSArray *items = [collection items];
-  if (!items.count || !endpoint) {
+  if (!c) {
     return @[];
   }
-  NSXPCConnection *c = [[NSXPCConnection alloc] initWithListenerEndpoint:endpoint];
-  c.remoteObjectInterface = [NSXPCInterface interfaceWithProtocol:objc_getProtocol("PBDataProviderProtocol")];
-  [c resume];
   NSMutableArray *slots = [NSMutableArray array];   // per item: [type] -> [type, data] once loaded
   dispatch_group_t g = dispatch_group_create();
   [items enumerateObjectsUsingBlock:^(id item, NSUInteger i, BOOL *stop) {
@@ -353,6 +351,9 @@ static NSArray<NSArray<NSArray *> *> *pull(id collection, NSXPCListenerEndpoint 
     changeCount = b.changeCount;
     state = ++gState;
   });
+  NSXPCConnection *provider = endpoint ? [[NSXPCConnection alloc] initWithListenerEndpoint:endpoint] : nil;
+  provider.remoteObjectInterface = [NSXPCInterface interfaceWithProtocol:objc_getProtocol("PBDataProviderProtocol")];
+  [provider resume];
   // iOS 27 added removedItemUUIDs:; earlier runtimes (18, 26) have only the three-argument initializer
   id response = [NSClassFromString(@"PBSaveResponse") alloc];
   if ([response respondsToSelector:@selector(initWithNotificationState:changeCount:sharingToken:removedItemUUIDs:)]) {
@@ -360,10 +361,19 @@ static NSArray<NSArray<NSArray *> *> *pull(id collection, NSXPCListenerEndpoint 
   } else {
     response = [response initWithNotificationState:state changeCount:changeCount sharingToken:nil];
   }
-  done(response, nil);
+  // after the reply the client may drop its data provider, unless someone is connected to it
+  if (provider) {
+    [[provider remoteObjectProxyWithErrorHandler:^(NSError *e) {
+      done(response, nil);
+    }] helloCompletionBlock:^{
+      done(response, nil);
+    }];
+  } else {
+    done(response, nil);
+  }
   // later readers (other apps, or this one once its cache is gone) queue up behind this on gQ
   dispatch_async(gQ, ^{
-    NSArray *items = pull(collection, endpoint);
+    NSArray *items = pull(collection, provider);
     if (!items.count && [collection items].count) {   // provider gone (app quitting?): keep what the store has
       LOG("saved %s: no data could be loaded; store left alone\n", name.UTF8String);
       if (b.storeCount == -1) {
