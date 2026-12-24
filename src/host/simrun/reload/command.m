@@ -1,5 +1,6 @@
 // simrun reload <app>: which files changed, compiling them, loading them and saying what came of it.
 #import "reload.h"
+#import "../build/build.h"
 #include <CoreServices/CoreServices.h>
 #include <signal.h>
 
@@ -21,6 +22,8 @@ enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
   NSUInteger _count;
   pid_t _pid;
   BOOL _erasing;                            // the app was started with --reload
+  dispatch_queue_t _queue;                  // --watch
+  SRRecording *_recording;                  // the build it is from, if that was `simrun build`
 }
 
 - (NSDictionary *)call:(NSString *)method with:(NSDictionary *)argument error:(NSDictionary **)error {
@@ -193,8 +196,44 @@ static NSString *Reason(NSDictionary *difference, BOOL erasing) {
   if (reason.length) {
     [reasons addObject:reason];
   }
-  return FailWith(Error(@"needs_relaunch", @"this change needs a relaunch, the app goes on as it was:\n  %@\nBuild the app and run it again.",
+  if (_recording) {
+    return [self rebuildBecause:reasons.array];
+  }
+  return FailWith(Error(@"needs_relaunch", @"this change needs a relaunch, the app goes on as it was:\n  %@\nBuild the app and run it again. After a build with "
+                                           @"`simrun build <xcodebuild's arguments>`, reload does that itself.",
                         [reasons.array componentsJoinedByString:@"\n  "]), nil);
+}
+
+- (int)rebuildBecause:(NSArray<NSString *> *)reasons {
+  if (!gJSON) {
+    Print([NSString stringWithFormat:@"Can't reload this, building and starting the app again:\n  %@", [reasons componentsJoinedByString:@"\n  "]]);
+    fflush(stdout);
+  }
+  NSDictionary *result = SRBuild(_recording);
+  if ([result[@"status"] intValue]) {
+    if (gJSON) {
+      return FailWith(Error(@"failed", @"the build failed, the app goes on as it was"), @{ @"diagnostics" : result[@"diagnostics"], @"output" : result[@"failed"] });
+    }
+    SRPrintDiagnostics(result);
+    return Fail(@"the build failed, the app goes on as it was");
+  }
+  NSMutableDictionary *request = [@{ @"action" : @"relaunch", @"instance" : _app } mutableCopy];
+  request[@"profile"] = _profile;
+  NSDictionary *app = Request(request, NO);
+  if (app[@"error"]) {
+    return FailWith(app, nil);
+  }
+  _pid = [app[@"pid"] intValue];
+  _app = @(_pid).stringValue;
+  _final = nil;
+  if (gJSON) {
+    PrintJSON(@{ @"relaunched" : AppJSON(app), @"because" : reasons, @"buildMs" : @(lround([result[@"seconds"] doubleValue] * 1000)), @"diagnostics" : result[@"diagnostics"] });
+  } else {
+    NSString *how = result[@"xcodebuild"] ? [NSString stringWithFormat:@" with xcodebuild, for %@", result[@"xcodebuild"]] : @"";
+    Print([NSString stringWithFormat:@"Built in %.1f s%@. %@ runs again: pid %d, usable after %.1f s", [result[@"seconds"] doubleValue], how, app[@"title"], _pid,
+                                     [app[@"seconds"] doubleValue]]);
+  }
+  return kOK;
 }
 
 // "Type.member" for a class's method descriptor, as in the source.
@@ -311,6 +350,14 @@ static NSDate *CompiledAt(NSString *object) {
   _pid = [info[@"pid"] intValue];
   _erasing = [info[@"erasing"] boolValue];
   NSDate *started = [NSDate dateWithTimeIntervalSince1970:[info[@"started"] doubleValue]];
+  NSString *executable = AbsolutePath(info[@"executable"] ?: @"/");
+  _recording = _command ? nil : [SRRecording recordingFor:^BOOL(SRRecording *recording) {
+    return recording.products && [executable hasPrefix:[AbsolutePath(recording.products) stringByAppendingString:@"/"]];
+  }];
+  NSString *other = [_recording changedBesidesSwiftSince:started];
+  if (other) {
+    return [self rebuildBecause:@[ other ]];
+  }
   _directory = SRLaunchDirectory(_pid, started);
   NSString *names = [_directory stringByAppendingPathComponent:@"final.plist"];
   _count = [NSFileManager.defaultManager contentsOfDirectoryAtPath:_directory error:nil].count;
@@ -343,7 +390,7 @@ static NSDate *CompiledAt(NSString *object) {
     if (gJSON) {
       PrintJSON(@{ @"files" : @[] });
     } else {
-      Print(@"Nothing changed since the app was built.");
+      Print(_recording ? @"Nothing changed since the app was built." : @"Nothing changed in the app's Swift files since it was built.");
     }
     return kOK;
   }
@@ -388,7 +435,8 @@ static NSDate *CompiledAt(NSString *object) {
     for (NSString *symbol in answer[@"unresolved"]) {
       [names addObject:SRDemangle(symbol)];
     }
-    return Fail(@"not reloaded, the app goes on as it was: it doesn't have %@", [names componentsJoinedByString:@", "]);
+    NSString *lacks = [@"the app doesn't have " stringByAppendingString:[names componentsJoinedByString:@", "]];
+    return _recording ? [self rebuildBecause:@[ lacks ]] : Fail(@"not reloaded, the app goes on as it was: %@", lacks);
   }
   NSMutableDictionary *saved = [NSMutableDictionary dictionary];
   for (NSString *source in _final) {
@@ -433,40 +481,63 @@ static NSDate *CompiledAt(NSString *object) {
 }
 
 // ---------------------------------------------------------------- --watch
+- (void)endWithApp {
+  pid_t pid = _pid;
+  dispatch_source_t end = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, _queue);
+  dispatch_source_set_event_handler(end, ^{
+    if (pid == self->_pid) {
+      exit(Fail(@"the app quit"));
+    }
+    dispatch_source_cancel(end);
+  });
+  dispatch_resume(end);
+}
+
 - (int)watch {
   int status = [self reload];
   NSMutableSet<NSString *> *roots = [NSMutableSet set];
-  for (NSString *source in _files ?: [_built valueForKey:@"source"]) {
+  for (NSString *source in _files ?: [[_built valueForKey:@"source"] arrayByAddingObjectsFromArray:_recording.inputs ?: @[]]) {
     [roots addObject:source.stringByDeletingLastPathComponent];
   }
   if (!roots.count) {
     return status;
   }
-  dispatch_queue_t queue = dispatch_queue_create("simrun.reload", NULL);
+  _queue = dispatch_queue_create("simrun.reload", NULL);
   FSEventStreamContext context = {.info = (__bridge void *)self};
   FSEventStreamRef stream = FSEventStreamCreate(NULL, OnFiles, &context, (__bridge CFArrayRef)roots.allObjects, kFSEventStreamEventIdSinceNow, 0.05,
                                                 kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer);
-  FSEventStreamSetDispatchQueue(stream, queue);
+  FSEventStreamSetDispatchQueue(stream, _queue);
   FSEventStreamStart(stream);
-  dispatch_source_t end = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, _pid, DISPATCH_PROC_EXIT, queue);
-  dispatch_source_set_event_handler(end, ^{
-    exit(Fail(@"the app quit"));
-  });
-  dispatch_resume(end);
+  [self endWithApp];
   Print(@"Watching for changes; Ctrl-C ends it.");
   fflush(stdout);
   dispatch_main();
 }
 
+- (BOOL)concernedBy:(NSString *)path {
+  if ([path.pathExtension isEqualToString:@"swift"]) {
+    return YES;
+  }
+  for (NSString *input in _recording.inputs) {
+    if ([path isEqualToString:input] || [path hasPrefix:[input stringByAppendingString:@"/"]]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 static void OnFiles(ConstFSEventStreamRef stream, void *info, size_t count, void *paths, const FSEventStreamEventFlags flags[], const FSEventStreamEventId ids[]) {
   SRReloader *self = (__bridge SRReloader *)info;
-  BOOL swift = NO;
   for (NSString *path in (__bridge NSArray *)paths) {
-    swift = swift || [path.pathExtension isEqualToString:@"swift"];
-  }
-  if (swift) {
-    [self reload];
-    fflush(stdout);
+    if ([self concernedBy:path]) {
+      pid_t before = self->_pid;
+      [self reload];
+      if (self->_pid != before) {
+        [self endWithApp];
+      }
+      fflush(stdout);
+      return;
+    }
   }
 }
 @end

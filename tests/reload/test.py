@@ -295,7 +295,7 @@ def forget(project):
 
 
 def build():
-    """simrun build, against xcodebuild in the same build folder."""
+    """simrun build, against xcodebuild in the same build folder, and reload when it can't do without a build."""
     app = App("Duo")
     log = WORK / "Duo.log"
     books, library, motto, words = "Sources/BooksView.swift", "Kit/Sources/Kit/Library.swift", "Kit/Sources/Kit/Motto.txt", "Kit/Sources/Words/Words.swift"
@@ -351,6 +351,37 @@ def build():
     simrun_build("new scheme", says="with xcodebuild, for xcshareddata is new")
     app.edit("Kit/Package.swift", ("import PackageDescription", "import PackageDescription\n"))
     simrun_build("package manifest", says="with xcodebuild, for Package.swift changed")
+
+    app.start()
+    app.tap("Add")
+    app.shows("the app that was built", "good night", "read more", "3 books")
+    app.reload("nothing to do", says="Nothing changed")
+    app.write(motto, "read less\n")
+    app.reload("resource", says=r"(?s)Motto.txt changed.*Built in [\d.]+ s\. Duo runs again")
+    app.shows("resource", "read less", "2 books")
+    app.reload("resource: once", says="Nothing changed")
+    app.edit(library, ('["Dune", "Emma"]', '["Dune", "Emma"]\n    public var place = "shelf"'), ('"book \\(number)"', '"volume \\(number)"'))
+    app.reload("stored property added to a class", says="(?s)Library changed.*Duo runs again")
+    app.tap("Add")
+    app.shows("stored property added to a class", "card volume 2")
+    app.write(motto, "read on\n")
+    app.edit(books, ("Text(motto())", "Text(motto() + 1)"))
+    app.reload("resource and a compile error", FAILED, r"(?s)BooksView.swift:\d+:\d+: error: .*goes on as it was")
+    app.shows("resource and a compile error: the app goes on", "card volume 2")
+    app.edit(books, ("Text(motto() + 1)", "Text(motto())"))
+    app.reload("resource and a compile error, corrected", says="Duo runs again")
+    app.shows("resource and a compile error, corrected", "read on")
+    watcher = subprocess.Popen([SIMRUN, "reload", "Duo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    wait_to_watch(watcher)
+    app.write(motto, "read again\n")
+    while "runs again" not in (line := watcher.stdout.readline()):
+        if not line:
+            sys.exit("--watch ended with the app it started again")
+    app.shows("--watch: resource", "read again")
+    app.edit(words, ("good night", "good day"))
+    app.shows("--watch: goes on with the new process", "good day")
+    app.quit()
+    check("--watch: ends with the app", watcher.wait(timeout=10) == FAILED)
     forget(app.project)
 
 

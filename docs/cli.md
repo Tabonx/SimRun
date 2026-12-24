@@ -47,7 +47,7 @@ The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's 
 | 5 | `timeout` | out of time |
 | 6 | `app_exited` | the app exited or crashed, or had already |
 | 7 | `launch_failed`, `already_running` | it couldn't be started |
-| 8 | `needs_relaunch` | `reload`: the change needs a build and a relaunch |
+| 8 | `needs_relaunch` | `reload`: the change needs a build and a relaunch, and the app isn't from `simrun build` |
 
 `simrun run` without `--detach` exits with the app's status.
 
@@ -61,6 +61,7 @@ and `logs -f` go on until they are ended, so they don't.
 | `run --detach`, `relaunch` | an app, with `launchMs` |
 | `list` | `apps`: apps; with `--all` ([hub.md](hub.md)) `servers`: `pid`, `socket`, `folder`, `memory`, `apps`, `error`, and `simulators`: `udid`, `name`, `runtime`, `deviceSet`, `apps`, `runningSeconds`, `memory`, `owner`, `folder` |
 | `build` | `status` (`succeeded`, `failed`), `ms`, `diagnostics`: `kind`, `message`, `path`, `line`, `column`, `output`: what failed tools said, `products`: the folder, and if it took `xcodebuild`: `xcodebuild` (why), `log` |
+| `reload` | `files`, `ms`, `compilerMs`, `changed`, `needRelaunch`, `startOver`; if it built and started the app again `relaunched`: an app, `because`: the reasons, `buildMs`, `diagnostics` |
 | `eval` | `value`, `console`: lines, `warnings`, `snapshot` with `--snapshot`, `recording` (`video`, `sheet`, `frames`, `seconds` or `error`) with `--video` or `--sheet` |
 | `crash` | `crash`: `time`, `summary`, `text`, `path`; with `--list` `crashes`, those of every one kept |
 | `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |

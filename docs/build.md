@@ -8,7 +8,8 @@ simrun build build-for-testing -project App.xcodeproj -scheme App -derivedDataPa
 simrun build                                         # from then on, anywhere in the project's folder
 ```
 
-It prints errors and warnings only, and exits with 1 when the build fails.
+It prints errors and warnings only, and exits with 1 when the build fails. `simrun reload` uses it for a change that needs
+a build ([hot-reload.md](hot-reload.md#when-a-change-needs-a-build)).
 
 ## How it works
 
@@ -72,4 +73,5 @@ compiled and linked by Xcode's own tools. The build after `xcodebuild`'s takes 2
 
 ## Checking it
 
-`make check CHECK=build` builds a small app with a package both ways, compares the products and cancels builds.
+`make check CHECK=build` builds a small app with a package both ways, compares the products, cancels builds and lets
+`reload` fall back.
