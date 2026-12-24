@@ -49,6 +49,12 @@ simrun quit Hello -p one; wait $client
 echo "ok   turns"
 
 launch
+simrun run $program connect-late > $TMP/program.log 2>&1 || { cat $TMP/program.log; fail "a late connection to Metal"; }
+simrun eval Hello -p one true > /dev/null || fail "a late connection to Metal ends SimRun"
+simrun quit Hello -p one; wait $client
+echo "ok   late connection to Metal"
+
+launch
 daemons=($(processes | awk '$2 ~ /\/iOS$|RuntimeRoot/ {print $1}'))
 (( $#daemons )) || fail "no daemons to kill"
 kill -9 $daemons
