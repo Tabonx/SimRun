@@ -153,7 +153,7 @@ static xpc_connection_t Connect(void) {
     [NSFileManager.defaultManager removeItemAtPath:[home stringByAppendingPathComponent:records] error:NULL];
   }
   Prepare(home);
-  NSArray<NSString *> *widgets = SRWidgetExtension() ? @[ @"com.apple.liveactivitiesd", @"com.apple.chronod", @"com.apple.linkd" ] : @[];
+  NSArray<NSString *> *widgets = SRWidgetExtension() ? @[ @"com.apple.liveactivitiesd", @"com.apple.chronod" ] : @[];
   for (NSString *label in [@[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ] arrayByAddingObjectsFromArray:widgets]) {
     Load(label);
   }

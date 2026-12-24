@@ -25,7 +25,7 @@ simrun eval Around --timeout 200000 "
   await answer('speech', 'Don’t Allow');
 
   await app.getByRole('button', { name: 'notify', exact: true }).tap();
-  await banner().tap({ timeout: 20000 });
+  await banner().tap({ timeout: 5000 });
   await gone();
   for (const action of ['Later', 'Reply']) {
     await app.getByRole('button', { name: 'notify-actions' }).tap();
