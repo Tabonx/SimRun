@@ -1,5 +1,6 @@
 // Around: what the system shows around an app (docs/springboard.md): permission alerts, banners, the share sheet, Live
-// Activities, its icon and widget on the Home Screen. Each button starts one, and each answer is a line on stdout. `-do <button>` presses it at launch.
+// Activities, its icon and widget on the Home Screen. Each button starts one, and each answer is a line on stdout and the
+// text at the bottom. `-do <button>` presses it at launch.
 import ActivityKit
 import AppTrackingTransparency
 import AuthenticationServices
@@ -13,9 +14,15 @@ import StoreKit
 import SwiftUI
 import UserNotifications
 
+@Observable final class Last {
+  static let shared = Last()
+  var event = ""
+}
+
 nonisolated func event(_ line: String) {
   print("event: \(line)")
   fflush(stdout)
+  DispatchQueue.main.async { Last.shared.event = line }
 }
 
 final class Order: UIActivity {
@@ -45,7 +52,7 @@ final class Order: UIActivity {
   }
 
   static let names = ["notifications", "camera", "microphone", "contacts", "photos", "photos-add", "calendar", "reminders", "tracking", "speech", "location",
-                      "location-always", "notify", "notify-actions", "share", "share-image", "activity", "activity-update", "activity-end", "sign-in", "review", "subscriptions", "region"]
+                      "location-always", "notify", "notify-actions", "share", "share-image", "activity", "activity-update", "activity-end", "sign-in", "review", "subscriptions", "region", "alert"]
 
   func perform(_ name: String) async {
     switch name {
@@ -134,6 +141,10 @@ final class Order: UIActivity {
       }
     case "region":
       location.startMonitoring(for: CLCircularRegion(center: CLLocationCoordinate2D(latitude: 50.0875, longitude: 14.4213), radius: 200, identifier: "bakery"))
+    case "alert":
+      let alert = UIAlertController(title: "The oven is hot", message: nil, preferredStyle: .alert)
+      alert.addAction(UIAlertAction(title: "Fine", style: .default) { _ in event("alert closed") })
+      top.present(alert, animated: true)
     default:
       event("no \(name)")
     }
@@ -209,6 +220,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         .padding()
         Button("Taps: \(taps)") { taps += 1 }
+        Text(Last.shared.event)
       }
       .onOpenURL { event("url \($0)") }
       .task {

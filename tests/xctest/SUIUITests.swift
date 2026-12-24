@@ -171,3 +171,82 @@ final class SUIUITests: XCTestCase {
         XCTAssertTrue(app.buttons["No such button"].exists)
     }
 }
+
+// What iOS shows around the app (docs/springboard.md).
+final class SpringBoardTests: XCTestCase {
+    private var app: XCUIApplication!
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    @MainActor
+    override func setUp() async throws {
+        continueAfterFailure = false
+        app = XCUIApplication(bundleIdentifier: "dev.simrun.around")
+        app.resetAuthorizationStatus(for: .camera)
+        app.resetAuthorizationStatus(for: .photos)
+        app.launch()
+    }
+
+    @MainActor
+    func testAlertAnsweredThroughSpringBoard() {
+        app.buttons["camera"].tap()
+        let alert = springboard.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        XCTAssertTrue(alert.label.contains("Around"), alert.label)
+        alert.buttons["Don’t Allow"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["camera false"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testAlertAnsweredByAnInterruptionMonitor() {
+        var interrupted = false
+        let monitor = addUIInterruptionMonitor(withDescription: "photos") { alert in
+            interrupted = true
+            alert.buttons["Allow Full Access"].firstMatch.tap()
+            return true
+        }
+        app.buttons["photos"].tap()
+        sleep(1)
+        app.buttons["Taps: 0"].tap()
+        removeUIInterruptionMonitor(monitor)
+        XCTAssertTrue(interrupted)
+        XCTAssertTrue(app.staticTexts["photos 3"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testAlertOfTheAppInterrupts() {
+        let monitor = addUIInterruptionMonitor(withDescription: "the app's own") { alert in
+            alert.buttons["Fine"].tap()
+            return true
+        }
+        app.buttons["alert"].tap()
+        app.buttons["Taps: 0"].tap()
+        removeUIInterruptionMonitor(monitor)
+        XCTAssertTrue(app.buttons["Taps: 1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["alert closed"].exists)
+    }
+
+    @MainActor
+    func testBannerOpensTheApp() {
+        app.buttons["notifications"].tap()
+        let allow = springboard.buttons["Allow"]
+        if allow.waitForExistence(timeout: 10) {
+            allow.tap()
+        }
+        app.buttons["notify"].tap()
+        let banner = springboard.descendants(matching: .any)["NotificationShortLookView"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 10))
+        XCTAssertTrue(banner.label.contains("The cake is ready"), banner.label)
+        banner.tap()
+        XCTAssertTrue(app.staticTexts["response com.apple.UNNotificationDefaultActionIdentifier "].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testIconOnTheHomeScreenOpensTheApp() {
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        let icon = springboard.icons["Around"]
+        XCTAssertTrue(icon.waitForExistence(timeout: 10))
+        icon.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+    }
+}

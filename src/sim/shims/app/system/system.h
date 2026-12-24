@@ -9,7 +9,7 @@
 typedef void (^SRSystemReply)(id value, NSString *error);
 typedef void (^SRSystemOperation)(NSDictionary *args, SRSystemReply reply);
 
-SR_HIDDEN void SRSystemOn(NSString *name, SRSystemOperation operation);   // runs on the main thread
+void SRSystemOn(NSString *name, SRSystemOperation operation);   // runs on the main thread
 void SRSystemPerform(NSString *name, NSDictionary *args, SRSystemReply reply);
 SR_HIDDEN void SRInstallSystemBindings(JSValue *native);   // native.system(name, args, reply), for script/js/system.js
 

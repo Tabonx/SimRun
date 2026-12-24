@@ -79,6 +79,7 @@ class Runner:
         env = {k: v for k, v in os.environ.items() if not re.match(r'(SIMRUN|SIMRUND|SIMNS|DYLD|MAKE|MFLAGS|SCENES)', k)}
         env.update(SIMRUN_SERVER=os.path.join(ROOT, 'build/SimRun.app/Contents/MacOS/SimRun'), SIMRUND_IDLE='120', SIMRUN_HEADLESS='1',
                    AUDIO_MUTE='1', LLVM_PROFILE_FILE='/dev/null', SIMRUN=SIMRUN, ROOT=ROOT, APPS=os.path.join(ROOT, 'build/apps'),
+                   SIMRUND_PERMISSIONS='camera:undetermined,microphone:undetermined,audio-capture:undetermined',   # macOS isn't asked
                    TESTS=os.path.join(ROOT, 'build/tests'), CHECKS=os.path.join(ROOT, 'build/checks'),
                    PATH=os.path.dirname(SIMRUN) + ':' + env['PATH'])
         self.runtimes = json.loads(subprocess.run(['xcrun', 'simctl', 'list', 'runtimes', '-j'], capture_output=True, text=True, check=True).stdout)['runtimes']

@@ -54,7 +54,12 @@ static void AuthorizeWhenRemoved(UNAuthorizationOptions options, void (^failed)(
   }];
 }
 
-void SRBannerAuthorize(UNAuthorizationOptions options, BOOL ask, void (^done)(BOOL granted)) {
+void SRBannerAuthorize(UNAuthorizationOptions options, BOOL ask, void (^answer)(BOOL granted)) {
+  SRSpringBoardAsks(ask);
+  void (^done)(BOOL) = ^(BOOL granted) {
+    SRSpringBoardAsks(NO);
+    answer(granted);
+  };
   void (^failed)(NSError *) = ^(NSError *error) {
     SYSLOG("usernotificationsd: %s", error.description.UTF8String);
     done(NO);

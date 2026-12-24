@@ -318,9 +318,14 @@ void SRLifecycleStart(void) {
 
   SRSystemOn(@"background", ^(NSDictionary *args, SRSystemReply reply) {
     SRSetLocked(NO);
-    SRMoveTo(SRShownHome, nil, ^{
+    dispatch_block_t done = ^{
       reply(nil, nil);
-    });
+    };
+    if (args[@"home"] && ![args[@"home"] boolValue] && !SRSpringBoardPID()) {   // nobody looks at the Home Screen
+      SRSend(NO, nil, done);
+    } else {
+      SRMoveTo(SRShownHome, nil, done);
+    }
   });
   SRSystemOn(@"foreground", ^(NSDictionary *args, SRSystemReply reply) {
     SRSetLocked(NO);

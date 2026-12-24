@@ -16,6 +16,7 @@ typedef enum { SRShownApp, SRShownHome, SRShownLock } SRShown;   // what is on t
 SR_HIDDEN void SRSpringBoardShow(SRShown what, dispatch_block_t done);
 SR_HIDDEN BOOL SRSpringBoardIsShown(void);   // not the app
 SR_HIDDEN void SRSpringBoardSettings(NSDictionary<NSString *, NSString *> *changes);   // as SRSettingsChange takes them
+SR_HIDDEN void SRSpringBoardAsks(BOOL asks);   // the app asks the user something, or has the answer
 SR_HIDDEN pid_t SRSpringBoardPID(void);   // 0: not started
 SR_HIDDEN BOOL SRSpringBoardIsAt(CGPoint point);   // over the app there
 SR_HIDDEN void SRSpringBoardTouch(int finger, int phase, float x, float y, BOOL own);   // !own: the app's, for its system gestures

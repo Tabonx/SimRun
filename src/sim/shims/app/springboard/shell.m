@@ -52,6 +52,12 @@ NSArray<UIWindow *> *SRShellWindows(void) {
 - (void)notificationTextInputView:(id)view didConfirmText:(NSString *)text forAction:(id)action;
 - (void)_dismissPresentedBannerAnimated:(BOOL)animated reason:(NSString *)reason forceIfSticky:(BOOL)force;
 @end
+@interface NSObject (SRAlerts)
++ (instancetype)sharedInstance;
+- (BOOL)hasVisibleAlert;
+- (id)visibleAlertItem;
+- (UIAlertController *)alertController;
+@end
 @interface NSObject (SRAppearance)
 - (instancetype)initWithDelegate:(id)delegate;
 - (void)setModeValue:(NSInteger)value;
@@ -147,6 +153,17 @@ static void Respond(UNNotificationResponse *response, void (^done)(BOOL)) {
   });
 }
 
+static void WaitForAlert(double seconds, SRSystemReply reply) {
+  UIAlertController *alert = [[[NSClassFromString(@"SBAlertItemsController") sharedInstance] visibleAlertItem] alertController];
+  if (seconds <= 0 || (alert.viewIfLoaded.window && !alert.isBeingPresented)) {
+    reply(nil, nil);
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    WaitForAlert(seconds - 0.02, reply);
+  });
+}
+
 void SRShellProcessStart(void) {
   // What SpringBoard starts again and again, since it never comes up here.
   SRShellReplace(@"_UIKeyboardArbiterHostInputUISceneImpl", @"sceneWillDeactivate:withContext:", ^(id self, id scene, id context) {});
@@ -160,7 +177,10 @@ void SRShellProcessStart(void) {
     return 2;   // hidden, as it soon is over an app
   });
   SRSystemOn(@"ready", ^(NSDictionary *args, SRSystemReply reply) {
-    reply(nil, nil);
+    reply(@{ @"pid": @(getpid()), @"alert": @([[NSClassFromString(@"SBAlertItemsController") sharedInstance] hasVisibleAlert]) }, nil);
+  });
+  SRSystemOn(@"alert", ^(NSDictionary *args, SRSystemReply reply) {
+    WaitForAlert(5, reply);
   });
   SRSystemOn(@"settings", ^(NSDictionary *args, SRSystemReply reply) {
     reply(nil, SRSettingsChange(args));

@@ -11,9 +11,10 @@ simrun eval MyApp "
   await springboard.getByRole('button', { name: 'Allow' }).tap()"
 ```
 
-It is off by default: an app that asks is allowed at once, and no banner is drawn ([system.md](system.md#permissions)).
-Even when it is on, SpringBoard starts only when an app first needs it. That takes about 6 s and 6 s of CPU time, on a new
-device 17 s, since LaunchServices first learns of the system's apps.
+UI tests have it on ([xctest.md](xctest.md#ui-tests)). Elsewhere it is off by default: an app that asks is allowed at once,
+and no banner is drawn ([system.md](system.md#permissions)). Even when it is on, SpringBoard starts only when an app first
+needs it. That takes about 6 s and 6 s of CPU time, on a new device 17 s, since LaunchServices first learns of the system's
+apps.
 
 | | |
 |---|---|

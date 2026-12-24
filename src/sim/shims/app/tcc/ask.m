@@ -54,7 +54,12 @@ static xpc_object_t Question(NSString *service) {
   return message;
 }
 
-void SRTCCAskUser(NSString *service, xpc_object_t message, SRTCCDone done) {
+void SRTCCAskUser(NSString *service, xpc_object_t message, SRTCCDone answer) {
+  SRSpringBoardAsks(YES);
+  SRTCCDone done = ^(SRTCCRight right, xpc_object_t reply) {
+    SRSpringBoardAsks(NO);
+    answer(right, reply);
+  };
   SRSpringBoardAsk(@"ready", @{}, ^(id value, NSString *error) {
     dispatch_async(Queue(), ^{
       xpc_connection_t daemon = error ? NULL : Daemon(service);

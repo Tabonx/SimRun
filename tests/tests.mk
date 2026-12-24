@@ -203,10 +203,10 @@ $(XCTESTS)/SUIUITests-Runner.app: $(XCTESTS)/SUIUITests.xctest tests/xctest/Runn
 	@cp tests/xctest/Runner.plist $@/Info.plist
 	@$(SIGN) $@ 2>/dev/null
 	@touch $@
-$(XCTESTS)/SystemTest.app $(XCTESTS)/WebTest.app: $(XCTESTS)/%: $(APPS)/%
+$(XCTESTS)/SystemTest.app $(XCTESTS)/WebTest.app $(XCTESTS)/Around.app: $(XCTESTS)/%: $(APPS)/%
 	@ditto $< $@
 	@touch $@
-$(XCTESTS)/SUI.xctestrun: tests/xctest/SUI.xctestrun $(addprefix $(XCTESTS)/,SUI.app SUIUITests-Runner.app SystemTest.app WebTest.app)
+$(XCTESTS)/SUI.xctestrun: tests/xctest/SUI.xctestrun $(addprefix $(XCTESTS)/,SUI.app SUIUITests-Runner.app SystemTest.app WebTest.app Around.app)
 	@cp $< $@
 XCTEST_FIXTURES := $(XCTESTS)/SUI.xctestrun
 

@@ -91,6 +91,11 @@ passed SUIUITests/testKeyboard()
 passed SUIUITests/testLocation()
 passed SUIUITests/testWebContent()
 passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()
+passed SpringBoardTests/testAlertAnsweredThroughSpringBoard()
+passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()
+passed SpringBoardTests/testAlertOfTheAppInterrupts()
+passed SpringBoardTests/testBannerOpensTheApp()
+passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()
 failed SUIUITests/testFails()" --only SUIUITests build/xctest/SUI.xctestrun
 simrun crash SUI | grep "Killed" && fail "an app that a test ended is a crash"
 check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \

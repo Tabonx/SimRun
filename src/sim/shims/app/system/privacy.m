@@ -46,6 +46,13 @@ void SRPrivacyStart(void) {
     @"location": SRLocationPrivacy(4),
     @"location-always": SRLocationPrivacy(3),
   };
+  char *forgotten = getenv("SIMRUN_PRIVACY_RESET");   // xctest/daemon.m
+  for (NSString *service in [@(forgotten ?: "") componentsSeparatedByString:@","]) {
+    if (services[service]) {
+      services[service](kReset);
+    }
+  }
+  unsetenv("SIMRUN_PRIVACY_RESET");
   SRSystemOn(@"privacy", ^(NSDictionary *args, SRSystemReply reply) {
     NSString *service = args[@"service"], *asked = args[@"action"], *action = nil;
     if (service && ![service isEqual:@"all"] && !services[service]) {

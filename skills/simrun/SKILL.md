@@ -224,7 +224,8 @@ simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/Derived
 - Give your run its own profile (`-p`) when other agents may be running tests too.
 - `-j 4` divides a target's tests among four processes. `--list` lists the tests, `--json` prints a line for each result.
 - `--attachments <folder>` keeps the screenshots and files the tests attach.
-- UI tests can't reach system alerts or the apps of iOS. Key names on the on-screen keyboard are lowercase.
+- UI tests can answer permission alerts, tap banners and use the Home Screen through `com.apple.springboard`, but not
+  the apps of iOS. Key names on the on-screen keyboard are lowercase.
 
 ## Limits
 

@@ -26,6 +26,9 @@ static SRConnection *Connection(void);
 @property int pid;
 @property NSUInteger state;
 @property SRPeer *peer;
+@property id found;   // by the last query: XCTest keeps an element without the tree it is in, and then asks for its app
+@property int springBoard;   // the process ID of its own, 0: it has none
+@property(copy) NSArray<NSString *> *forgotten;   // the permissions it asks for anew when it is launched
 @property int server;   // the connection to SimRun that keeps it running
 @end
 @implementation SRTarget
@@ -51,6 +54,11 @@ static SRTarget *TargetFor(NSString *bundleID, NSString *path) {
     t.path = path ?: t.path;
     return t;
   }
+}
+// The SpringBoard of the app last in front (docs/springboard.md). It runs for the tests all the time: as process 1 until
+// the app has started it, which it does when it needs it or when a test looks into it.
+static SRTarget *SpringBoard(void) {
+  return TargetFor(@"com.apple.springboard", @"/System/Library/CoreServices/SpringBoard.app");
 }
 // The app of the test run that opens `url`.
 static SRTarget *TargetForURL(NSURL *url) {
@@ -80,7 +88,7 @@ static SRTarget *TargetWithPID(int pid) {
 static SRTarget *Foreground(void) {
   @synchronized(Targets()) {
     for (SRTarget *t in Targets().allValues) {
-      if (t.state == SRForeground) {
+      if (t.state == SRForeground && t != SpringBoard()) {
         return t;
       }
     }
@@ -102,21 +110,91 @@ static void Report(SRTarget *t) {
   }
 }
 
+// The app shows an alert: only now XCTest looks for one in it, before a touch (addUIInterruptionMonitor).
+static void ReportAlert(SRTarget *t) {
+  id element = [NSClassFromString(@"XCAccessibilityElement") elementWithProcessIdentifier:t.pid];
+  [[(id)Connection() exportedObject] _XCT_receivedAccessibilityNotification:1006 fromElement:element payload:nil];   // kAXAlertNotification
+}
+static SRTarget *gLast;        // the app last in front
+static BOOL gHome;             // a test has looked into SpringBoard, and so sees the Home Screen
 static void Background(SRTarget *t, void (^done)(NSError *)) {
   t.state = SRBackground;
-  [t.peer send:@{ @"op": @"system", @"name": @"background" } reply:^(NSDictionary *answer) {
+  [t.peer send:@{ @"op": @"system", @"name": @"background", @"args": @{ @"home": @(gHome && t == gLast) } } reply:^(NSDictionary *answer) {
     Report(t);
     done(answer[@"error"]);
   }];
 }
+// The app whose display the screen shows: its own content, or its SpringBoard's Home Screen.
+static SRTarget *OnScreen(void) {
+  return Foreground() ?: gLast.springBoard ? gLast : nil;
+}
+static void ReportSpringBoard(int pid) {
+  SpringBoard().pid = pid > 0 ? pid : 1;
+  SpringBoard().state = SRForeground;
+  SpringBoard().peer = gLast.peer;
+  Report(SpringBoard());
+}
 // `t` is on screen now, so the app that was is in the background.
 static void CameForward(SRTarget *t) {
+  if (t.state == SRForeground) {
+    return;
+  }
   SRTarget *before = Foreground();
+  gLast = t;
   t.state = SRForeground;
   Report(t);
-  if (before && before != t) {
+  ReportSpringBoard(t.springBoard);
+  if (before) {
     Background(before, ^(NSError *error) {});
   }
+}
+// What the app tells the runner by itself.
+static void Heard(SRTarget *t, NSDictionary *message) {
+  if (message[@"alert"]) {
+    ReportAlert(t);
+  } else if (message[@"springboard"]) {
+    t.springBoard = [message[@"springboard"] intValue];
+    if (t == gLast && t.springBoard != SpringBoard().pid) {
+      ReportSpringBoard(t.springBoard);
+    }
+  } else if ([message[@"foreground"] boolValue]) {
+    CameForward(t);
+  } else if (t.state == SRForeground) {
+    t.state = SRBackground;
+    Report(t);
+  }
+}
+// `use` once SpringBoard is there and has shown what the app asked it for. Starts it if `wanted`.
+static void WithSpringBoard(BOOL wanted, void (^use)(NSError *)) {
+  if (!wanted && !gLast.springBoard) {
+    use(nil);
+    return;
+  }
+  if (gLast.state == SRNotRunning || !gLast) {
+    use(Error(@"SpringBoard runs beside the app under test, and none runs"));
+    return;
+  }
+  BOOL home = wanted && !gHome && gLast.state == SRBackground;
+  gHome = gHome || wanted;
+  NSDictionary *ready = @{ @"op": @"system", @"name": @"springboard", @"args": @{ @"operation": @"ready" } };
+  NSDictionary *background = @{ @"op": @"system", @"name": @"background", @"args": @{ @"home": @YES } };
+  SRTarget *t = gLast;
+  void (^whenReady)(NSDictionary *) = ^(NSDictionary *answer) {
+    if (answer[@"value"]) {
+      Heard(t, @{ @"springboard": answer[@"value"][@"pid"] });
+      if ([answer[@"value"][@"alert"] boolValue]) {
+        ReportAlert(SpringBoard());
+      }
+    }
+    use(answer[@"error"]);
+  };
+  [t.peer send:home ? background : ready reply:^(NSDictionary *answer) {
+    if (home) {
+      [t.peer send:ready reply:whenReady];
+    } else {
+      whenReady(answer);
+    }
+  }];
 }
 
 // ---------------------------------------------------------------- the device's settings
@@ -125,7 +203,7 @@ static NSMutableDictionary<NSString *, NSString *> *DeviceSettings(void) {
   static NSMutableDictionary *settings;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    settings = [@{ @"keyboard": @"software" } mutableCopy];
+    settings = [@{ @"keyboard": @"software", @"springboard": @"on" } mutableCopy];
   });
   return settings;
 }
@@ -149,6 +227,8 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   [env addEntriesFromDictionary:environment];
   env[@"SIMRUN_ACCESSIBILITY"] = @"1";
   env[@"SIMRUN_AUTOMATION_SUPPORT"] = plan[@"automationSupport"];
+  env[@"SIMRUN_PRIVACY_RESET"] = [t.forgotten componentsJoinedByString:@","];
+  t.forgotten = nil;
   NSMutableArray *settings = [NSMutableArray array];
   for (NSString *k in DeviceSettings()) {
     [settings addObject:[NSString stringWithFormat:@"%@=%@", k, DeviceSettings()[k]]];
@@ -188,9 +268,11 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
       f(error);
     }
   };
-  t.peer = [[SRPeer alloc] initWithSocket:pair[0] handler:^(NSDictionary *message, SRReply reply) {   // { op: ready }
-    CameForward(t);
-    once(nil);
+  t.peer = [[SRPeer alloc] initWithSocket:pair[0] handler:^(NSDictionary *message, SRReply reply) {
+    Heard(t, message);
+    if ([message[@"op"] isEqual:@"ready"]) {
+      once(nil);
+    }
     reply(nil);
   } closed:^{}];
   [NSThread detachNewThreadWithBlock:^{
@@ -206,6 +288,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
     close(server);
     t.state = SRNotRunning;
     Report(t);
+    Heard(t, @{ @"springboard": @0 });
     once(Error(failure));
   }];
 }
@@ -235,7 +318,9 @@ static void BringForward(SRTarget *t, void (^done)(NSError *)) {
 // Launching an app that runs brings it back: XCUIApplication's launch() terminates it first, activate() doesn't.
 void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
   SRTarget *t = TargetFor(bundleID, path.length ? path : nil);
-  if (!t.path) {
+  if (t == SpringBoard()) {
+    WithSpringBoard(YES, done);
+  } else if (!t.path) {
     done(Error([NSString stringWithFormat:@"simrun test doesn't know where the app %@ is", bundleID]));
   } else if (t.state == SRNotRunning) {
     Launch(t, arguments, environment, done);
@@ -340,11 +425,26 @@ static void WithAccessibility(void (^use)(id session)) {
     }];
   });
 }
+// With the element that `element` stands for while SpringBoard hasn't been started: that one, once it is.
+static void WithElement(id element, void (^use)(id session, id element, NSError *error)) {
+  BOOL springBoard = [element processIdentifier] == SpringBoard().pid;
+  if (!springBoard) {
+    WithAccessibility(^(id session) {
+      use(session, element, nil);
+    });
+    return;
+  }
+  WithSpringBoard(YES, ^(NSError *error) {
+    WithAccessibility(^(id session) {
+      BOOL placeholder = [element processIdentifier] != SpringBoard().pid;
+      use(session, placeholder ? [NSClassFromString(@"XCAccessibilityElement") elementWithProcessIdentifier:SpringBoard().pid] : element, error);
+    });
+  });
+}
 static void Attributes(id element, NSArray *attributes, void (^reply)(id, NSError *)) {
-  WithAccessibility(^(id session) {
-    NSError *error = nil;
-    NSDictionary *values = [session attributesForElement:element attributes:attributes error:&error];
-    reply(values, error);
+  WithElement(element, ^(id session, id target, NSError *error) {
+    NSError *problem = error;
+    reply(error ? nil : [session attributesForElement:target attributes:attributes error:&problem], problem);
   });
 }
 static NSError *AXError(int e) {
@@ -410,6 +510,10 @@ static void ForgetLocation(void) {
 - (void)_XCT_requestUnsupportedBundleIdentifiersForAutomationSessions:(void (^)(NSSet *, NSError *))reply {
   reply([NSSet set], nil);
 }
+- (void)_XCT_requestBundleIDForPID:(int)pid reply:(void (^)(NSString *, NSError *))reply {
+  SRTarget *t = TargetWithPID(pid);
+  reply(t.bundleID, t ? nil : Error([NSString stringWithFormat:@"no app under test has process ID %d", pid]));
+}
 - (void)_XCT_startMonitoringApplicationWithBundleID:(NSString *)bundleID path:(NSString *)path {
   Report(TargetFor(bundleID, path));
 }
@@ -438,17 +542,19 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     reply(nil, Error([NSString stringWithFormat:@"no app under test has process ID %d", pid]));
     return;
   }
-  [t.peer send:request reply:^(NSDictionary *answer) {
+  NSMutableDictionary *q = [request mutableCopy];
+  q[@"springboard"] = t == SpringBoard() ? @YES : nil;
+  [t.peer send:q reply:^(NSDictionary *answer) {
     reply(answer[@"value"], answer[@"error"]);
   }];
 }
 
 - (void)_XCT_requestSnapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters
                                  reply:(void (^)(id, NSError *))reply {
-  WithAccessibility(^(id session) {
-    NSError *error = nil;
-    id snapshot = [session snapshotForElement:element attributes:attributes parameters:parameters timeoutControls:nil error:&error];
-    reply(snapshot, error);
+  WithElement(element, ^(id session, id target, NSError *error) {
+    NSError *problem = error;
+    id snapshot = error ? nil : [session snapshotForElement:target attributes:attributes parameters:parameters timeoutControls:nil error:&problem];
+    reply(snapshot, problem);
   });
 }
 - (void)_XCT_fetchSnapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters
@@ -459,21 +565,21 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
   }];
 }
 - (void)_XCT_fetchAttributes:(NSArray *)attributes forElement:(id)element reply:(void (^)(NSDictionary *, NSError *))reply {
-  // Instead of SpringBoard, which would know the apps in front, the app in front.
-  id front = [NSClassFromString(@"XCAccessibilityElement") elementWithProcessIdentifier:Foreground() ? Foreground().pid : getpid()];
-  if ([attributes isEqual:@[ @"XC_kAXXCAttributeSystemAppApplication" ]]) {
-    reply(@{ attributes[0]: front }, nil);
-    return;
-  }
-  if ([attributes isEqual:@[ @"XC_kAXXCAttributeFocusedApplications" ]]) {
-    reply(@{ attributes[0]: @[ front ] }, nil);
+  // Instead of SpringBoard, which would know the apps in front: the app in front, and SpringBoard where it runs.
+  BOOL system = [attributes isEqual:@[ @"XC_kAXXCAttributeSystemAppApplication" ]];
+  if (system || [attributes isEqual:@[ @"XC_kAXXCAttributeFocusedApplications" ]]) {
+    WithSpringBoard(NO, ^(NSError *error) {
+      Class cls = NSClassFromString(@"XCAccessibilityElement");
+      id front = [cls elementWithProcessIdentifier:Foreground() ? Foreground().pid : getpid()], springBoard = [cls elementWithProcessIdentifier:SpringBoard().pid];
+      reply(@{ attributes[0]: system ? springBoard : gLast.springBoard ? @[ springBoard, front ] : @[ front ] }, nil);
+    });
     return;
   }
   Attributes(element, attributes, reply);
 }
 - (void)_XCT_fetchParameterizedAttribute:(NSString *)attribute forElement:(id)element parameter:(id)parameter reply:(void (^)(id, NSError *))reply {
   if ([attribute hasPrefix:@"XC_kAXXCParameterizedAttributeConvertHostedView"]) {   // SpringBoard's, as it hosts the app's scene
-    Ask(Foreground().pid, @{ @"op": @"upright", @"place": [parameter firstObject] }, reply);
+    Ask(OnScreen().pid, @{ @"op": @"upright", @"place": [parameter firstObject] }, reply);
     return;
   }
   WithAccessibility(^(id session) {
@@ -502,14 +608,20 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 - (void)_XCT_synthesizeEvent:(id)record implicitConfirmationInterval:(double)interval completion:(void (^)(NSError *))completion {
   NSError *error = nil;
   NSArray *events = EventsOf(record, &error);
-  SRTarget *t = Foreground();
-  if (!events || !t) {
-    completion(error ?: Error(@"no app under test is in the foreground"));
+  if (!events) {
+    completion(error);
     return;
   }
-  [t.peer send:@{ @"op": @"play", @"events": events } reply:^(NSDictionary *answer) {
-    completion(answer[@"error"]);
-  }];
+  WithSpringBoard(NO, ^(NSError *problem) {
+    SRTarget *t = OnScreen();
+    if (problem || !t) {
+      completion(problem ?: Error(@"no app under test is in the foreground"));
+      return;
+    }
+    [t.peer send:@{ @"op": @"play", @"events": events } reply:^(NSDictionary *answer) {
+      completion(answer[@"error"]);
+    }];
+  });
 }
 - (void)_XCT_performDeviceEvent:(id)event completion:(void (^)(NSError *))completion {
   if ([event eventPage] != 0x0C || [event usage] != 0x40) {
@@ -549,7 +661,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 // The picture of the app in front, else of the runner: what the screen would show. One that just started is given time to
 // draw.
 - (void)_XCT_requestScreenshot:(id)request withReply:(void (^)(id, NSError *))reply {
-  SRTarget *t = Foreground();
+  SRTarget *t = OnScreen();
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSDictionary *answer;
     NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
@@ -598,6 +710,22 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     return;
   }
   Set(@"orientation", names[orientation - 1], completion);
+}
+// Ends the app, as iOS does. It forgets the answer when it is launched again (system/privacy.m).
+- (void)_XCT_resetAuthorizationStatusForBundleIdentifier:(NSString *)bundleID resourceIdentifier:(NSString *)resource reply:(void (^)(BOOL, NSError *))reply {
+  NSArray *known = @[ @"Contacts", @"Photos", @"Microphone", @"Camera", @"Location" ];
+  NSUInteger i = [known indexOfObjectPassingTest:^BOOL(NSString *name, NSUInteger k, BOOL *stop) {
+    return [resource isEqual:[NSString stringWithFormat:@"XCTProtectedResource%@Identifier", name]];
+  }];
+  if (i == NSNotFound) {
+    reply(NO, Error([NSString stringWithFormat:@"simrun test can't reset %@, only contacts, photos, microphone, camera and location", resource]));
+    return;
+  }
+  SRTarget *t = TargetFor(bundleID, nil);
+  t.forgotten = [t.forgotten ?: @[] arrayByAddingObject:[known[i] lowercaseString]];
+  Terminate(t, ^(NSError *error) {
+    reply(YES, nil);
+  });
 }
 - (void)_XCT_getAppearanceModeWithReply:(void (^)(NSInteger, NSError *))reply {
   reply(gAppearance, nil);
@@ -688,7 +816,10 @@ extern const char *_Block_signature(void *block);
   } reply:reply];
 }
 - (void)fetchMatchesForQuery:(id)query reply:(void (^)(id, NSError *))reply {
-  [self ask:@{ @"op": @"matches", @"query": query } reply:reply];
+  [self ask:@{ @"op": @"matches", @"query": query } reply:^(id results, NSError *error) {
+    TargetWithPID(self.pid).found = results;
+    reply(results, error);
+  }];
 }
 - (void)attributesForElement:(id)element attributes:(NSArray *)attributes reply:(void (^)(NSDictionary *, NSError *))reply {
   [self wait:^(void (^done)(id, NSError *)) {

@@ -167,9 +167,9 @@ SRTCCRight SRTCCCurrentRight(const char *service) {
 }
 
 void SRTCCDecide(const char *service, SRTCCRight right) {
-  const SRTCCService *s = service_named(service);
+  const SRTCCService *s = service_named(service), unregistered = { .service = service };   // as the app starts
+  remember(s ?: &unregistered, right);
   if (s) {
-    remember(s, right);
     forget_answers();
     current_right(s);   // tells the module
   }

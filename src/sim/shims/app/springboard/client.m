@@ -23,6 +23,7 @@ static pid_t gPID;
 static NSMutableArray<NSNumber *> *gDaemons;   // that serve this SpringBoard
 static dispatch_queue_t gQueue;
 static _Atomic SRShown gShown;
+static _Atomic BOOL gAsks;   // the app has asked the user something that SpringBoard may not show yet
 
 // The app as installd would tell LaunchServices about it, with its extensions.
 static NSDictionary *Record(NSBundle *bundle, NSString *type, NSString *container) {
@@ -125,6 +126,16 @@ pid_t SRSpringBoardDaemon(NSString *label) {
   return Start(Load(label), SRRoleDaemon, [label isEqual:@"com.apple.runningboardd"] ? "xpcservices.dylib:runningboardd.dylib" : "xpcservices.dylib", home, @[ [@"XPC_SERVICE_NAME=" stringByAppendingString:label] ], &unused);
 }
 
+static void SetPID(pid_t pid) {   // tells xctest/target.m
+  gPID = pid;
+  [NSNotificationCenter.defaultCenter postNotificationName:@"SRSpringBoardProcess" object:@(pid ?: gAsks ? -1 : 0)];
+}
+void SRSpringBoardAsks(BOOL asks) {
+  gAsks = asks;
+  if (!gPID) {
+    SetPID(0);
+  }
+}
 static void Accompany(NSString *label) {
   gDaemons = gDaemons ?: [NSMutableArray array];
   [gDaemons addObject:@(SRSpringBoardDaemon(label))];
@@ -141,7 +152,7 @@ static void Ended(pid_t pid) {
   }
   gDaemons = nil;
   gConnection = NULL;
-  gPID = 0;
+  SetPID(0);
 }
 
 static xpc_connection_t Connect(void) {
@@ -160,12 +171,12 @@ static xpc_connection_t Connect(void) {
   Declare(SRContentService);
   Accompany(@"com.apple.runningboardd");
   mach_port_t listener = MACH_PORT_NULL;
-  pid_t pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, "xpcservices.dylib:app.dylib", home,
+  pid_t pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, getenv("SIMRUN_AUTOMATION_SUPPORT") ? "xpcservices.dylib:app.dylib:xctest.dylib" : "xpcservices.dylib:app.dylib", home,
                     @[ [@"SIMRUN_SHELL_APP=" stringByAppendingString:WriteRecord(home)] ], &listener);
   if (pid < 0) {
     return NULL;
   }
-  gPID = pid;
+  SetPID(pid);
   Accompany(@"com.apple.usernotificationsd");
   if (widgets.count) {   // SpringBoard waits for them as it starts
     Accompany(@"com.apple.liveactivitiesd");
@@ -302,6 +313,13 @@ void SRSpringBoardStart(void) {
     reply(nil, nil);
   });
   SRSystemOn(@"springboard", ^(NSDictionary *args, SRSystemReply reply) {
-    SRSpringBoardAsk(args[@"operation"], args, reply);
+    if (gAsks) {
+      SRSpringBoardAsk(@"alert", @{}, ^(id value, NSString *error) {
+        gAsks = NO;
+        SRSpringBoardAsk(args[@"operation"], args, reply);
+      });
+    } else {
+      SRSpringBoardAsk(args[@"operation"], args, reply);
+    }
   });
 }
