@@ -4,7 +4,7 @@
 #import "running/running.h"
 
 static const CGFloat kMargin = 20, kGap = 14;
-static NSToolbarItemIdentifier const kSearchItem = @"search";
+static NSToolbarItemIdentifier const kStopItem = @"stop-unused", kSearchItem = @"search";
 
 // ---------------------------------------------------------------- the grid
 // Cards as wide as fills the window with as many as fit side by side.
@@ -78,6 +78,7 @@ static NSToolbarItemIdentifier const kSearchItem = @"search";
   SRHubGrid *_grid;
   NSStackView *_empty;
   NSTextField *_emptyTitle, *_emptyText;
+  NSButton *_stopUnused;
   NSSearchToolbarItem *_searchItem;
   NSCollectionViewDiffableDataSource<NSString *, NSString *> *_source;
   NSArray *_shown;                                   // the sections and items in the grid
@@ -170,6 +171,8 @@ static SRHub *hub;
     [_emptyText.widthAnchor constraintLessThanOrEqualToConstant:360],
   ]];
 
+  _stopUnused = [NSButton buttonWithTitle:@"" target:self action:@selector(stopUnused:)];
+  _stopUnused.bezelStyle = NSBezelStyleToolbar;
   NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"SRHubToolbar"];
   toolbar.delegate = self;
   toolbar.displayMode = NSToolbarDisplayModeIconOnly;
@@ -181,7 +184,7 @@ static SRHub *hub;
 }
 
 - (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
-  return @[ NSToolbarFlexibleSpaceItemIdentifier, kSearchItem ];
+  return @[ NSToolbarFlexibleSpaceItemIdentifier, kStopItem, kSearchItem ];
 }
 - (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
   return [self toolbarDefaultItemIdentifiers:toolbar];
@@ -194,7 +197,12 @@ static SRHub *hub;
     _searchItem.preferredWidthForSearchField = 220;
     return _searchItem;
   }
-  return nil;
+  NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:ident];
+  item.view = _stopUnused;
+  item.label = @"Stop Unused";
+  item.menuFormRepresentation = [[NSMenuItem alloc] initWithTitle:@"Stop Unused…" action:@selector(stopUnused:) keyEquivalent:@""];
+  item.menuFormRepresentation.target = self;
+  return item;
 }
 
 - (void)show {
@@ -301,6 +309,14 @@ static SRHub *hub;
   if (![_window.subtitle isEqualToString:subtitle]) {
     _window.subtitle = subtitle;
   }
+  unsigned long unused = _watch.leftBehind.count;
+  NSString *title = unused ? [NSString stringWithFormat:@"Stop %lu Unused…", unused] : @"Stop Unused…";
+  if (![_stopUnused.title isEqualToString:title]) {
+    _stopUnused.title = title;
+  }
+  _stopUnused.enabled = unused > 0;
+  _stopUnused.toolTip = [NSString stringWithFormat:unused ? @"Stops what has no window and nobody has used for %@. It asks first."
+                                                          : @"Everything has a window or was used in the last %@", SRDescribeDuration(kSRLeftBehind)];
   _empty.hidden = shown.count > 0;
   _emptyTitle.stringValue = _search.length ? [NSString stringWithFormat:@"Nothing matches “%@”", _search] : _watch.ready ? @"Nothing is running" : @"Looking around…";
   _emptyText.stringValue = _search.length || !_watch.ready ? @"" : @"The apps of every SimRun on this Mac and all booted simulators show up here by themselves.";
@@ -434,6 +450,31 @@ static SRHub *hub;
     } else {
       [self->_watch stopServer:g];
     }
+  }];
+}
+
+- (void)stopUnused:(id)sender {
+  NSArray<SRThing *> *things = _watch.leftBehind;
+  if (!things.count) {
+    return;
+  }
+  NSMutableArray *lines = [NSMutableArray array];
+  uint64_t memory = 0;
+  for (SRThing *t in things) {
+    memory += t.memory;
+    if (lines.count < 15) {
+      [lines addObject:[NSString stringWithFormat:@"%@ (%@), unused for %@", t.info[t.simulator ? @"name" : @"title"], t.simulator ? @"simulator" : t.info[@"device"],
+                                                  SRDescribeDuration(t.unused)]];
+    }
+  }
+  if (things.count > lines.count) {
+    [lines addObject:[NSString stringWithFormat:@"and %lu more", (unsigned long)(things.count - lines.count)]];
+  }
+  NSString *text = [NSString stringWithFormat:@"%@\n\nThat frees about %@. What someone uses again before you confirm keeps running.",
+                                              [lines componentsJoinedByString:@"\n"], SRDescribeMemory(memory)];
+  [self ask:things.count == 1 ? @"Stop what nobody uses?" : [NSString stringWithFormat:@"Stop %lu that nobody uses?", (unsigned long)things.count]
+      about:text button:@"Stop" then:^{
+    [self->_watch stopLeftBehind:things];
   }];
 }
 
