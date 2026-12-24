@@ -15,7 +15,8 @@ simrun (CLI) ───unix socket──▶ build/bin/simrund   macOS AppKit serv
                                          │            the Mac's open and save panels; dev.simrun.privacy: SimRun's
                                          │            microphone permissions; dev.simrun.motion: the Mac's
                                          │            accelerometer, gyroscope and lid; com.apple.audio.audiohald:
-                                         │            the Mac's coreaudiod, looked up and passed on)
+                                         │            the Mac's coreaudiod, looked up and passed on;
+                                         │            com.apple.SystemConfiguration.configd: its network, likewise)
                                          ├─ build/bin/simns --serve   launchd_sim stand-in speaking sim libxpc's XPC-pipe protocol;
                                          │     │                      one private namespace per app layered over a shared global one;
                                          │     └─ trustd, cfprefsd…   real sim daemons launched on demand, shared by all apps

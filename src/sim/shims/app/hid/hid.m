@@ -15,10 +15,10 @@
 //   * keyboardFocus/system event-deferring chains pushed to BKSHIDEventObserver (normally from backboardd's
 //     hid-services BSService) so _UIKeyboardFocusAssistant grants the scene keyboard focus
 //   * _UIRemoteKeyboards -queue_failedConnection: swallowed (no SpringBoard keyboard arbiter)
-//   * dictation availability forced off (AssistantServices livelock without assistantd)
+//   * no dictation without a network (AssistantServices livelock without assistantd)
 // and a receiver for the viewer protocol (viewer/protocol.h SR_MSG_INPUT).
 //
-// Exports: hid.h. Env: HID_VERBOSE, HID_NO_FOCUS, HID_KEEP_DICTATION, HID_KEEP_REMOTE_KEYBOARDS,
+// Exports: hid.h. Env: HID_VERBOSE, HID_NO_FOCUS, HID_KEEP_REMOTE_KEYBOARDS,
 // HID_KB_SOURCE.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -846,26 +846,28 @@ static void SRHIDPushDeferringChains(void) {
   }
 }
 
-// ---------------------------------------------------------------- dictation livelock workaround
-// When a text field becomes first responder, the keyboard dock asks whether dictation is available
-// (-[UIDictationConnection dictationIsAvailableForLanguage:] -> AssistantServices). Without assistantd every query makes
-// AFDictationConnection report "availability changed" again -> UISystemKeyboardDockController re-queries -> ... : the
-// main queue livelocks (thousands of "AFPreferences _languageCodeWithFallback" logs/s) and no further input is handled.
-// Report dictation as unavailable without touching AssistantServices. HID_KEEP_DICTATION=1 disables this.
-static BOOL sr_no(id self, SEL _cmd, ...) {
+// ---------------------------------------------------------------- dictation without a network
+// Without a network, dictation is there if its models are, which assistantd says. No assistantd runs: each question fails,
+// AFDictationConnection reports a change, and the keyboard's dock asks again, so that the main thread does nothing else.
+static BOOL sr_offlineDictation(id self, SEL _cmd, NSString *language, BOOL synchronous) {
   return NO;
 }
-static void SRHIDDisableDictation(void) {
-  Class conn = NSClassFromString(@"UIDictationConnection"), ctl = NSClassFromString(@"UIDictationController");
-  Method m;
-  if ((m = class_getInstanceMethod(conn, NSSelectorFromString(@"dictationIsAvailableForLanguage:")))) {
-    method_setImplementation(m, (IMP)sr_no);
-  }
-  if ((m = class_getClassMethod(ctl, NSSelectorFromString(@"dictationIsFunctional")))) {
-    method_setImplementation(m, (IMP)sr_no);
-  }
-  if ((m = class_getInstanceMethod(conn, NSSelectorFromString(@"dictationConnnectionDidChangeAvailability:")))) {
-    method_setImplementation(m, (IMP)sr_no);
+static id (*orig_dictationConnection)(id, SEL);
+static id sr_dictationConnection(id self, SEL _cmd) {   // UIKit loads AssistantServices here
+  id connection = orig_dictationConnection(self, _cmd);
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Method m = class_getInstanceMethod([connection class], NSSelectorFromString(@"forcedOfflineDictationIsAvailableForLanguage:synchronous:"));
+    if (m) {
+      method_setImplementation(m, (IMP)sr_offlineDictation);
+    }
+  });
+  return connection;
+}
+static void SRHIDNoOfflineDictation(void) {
+  Method m = class_getInstanceMethod(NSClassFromString(@"UIDictationConnection"), NSSelectorFromString(@"connection"));
+  if (m) {
+    orig_dictationConnection = (void *)method_setImplementation(m, (IMP)sr_dictationConnection);
   }
 }
 
@@ -1000,9 +1002,7 @@ void SRHIDStart(void) {
   if (![NSBundle.mainBundle.bundlePath hasSuffix:@".app"]) {
     return;
   }
-  if (!getenv("HID_KEEP_DICTATION")) {
-    SRHIDDisableDictation();
-  }
+  SRHIDNoOfflineDictation();
   if (!getenv("HID_KEEP_REMOTE_KEYBOARDS")) {
     SRHIDNeutralizeRemoteKeyboards();
   }

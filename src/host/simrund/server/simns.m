@@ -230,6 +230,12 @@
     if (_audioPort) {
       [self registerName:"com.apple.audio.audiohald" port:_audioPort in:ns];
     }
+    // the Mac's network, which the runtime's configd_sim copies
+    mach_port_t configd = MACH_PORT_NULL;
+    if (bootstrap_look_up(bootstrap_port, "com.apple.SystemConfiguration.configd", &configd) == KERN_SUCCESS) {
+      [self registerName:"com.apple.SystemConfiguration.configd" port:configd in:ns];
+      mach_port_deallocate(mach_task_self(), configd);
+    }
     mach_msg_header_t ready = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0), .msgh_size = sizeof ready,
                                 .msgh_remote_port = ns.control, .msgh_id = SIMNS_MSG_READY };
     mach_msg(&ready, MACH_SEND_MSG, sizeof ready, 0, 0, 0, 0);
