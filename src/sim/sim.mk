@@ -32,7 +32,7 @@ $(LIB)/simpair: $(SIMPAIR_OBJ) $(SIM)/simpair/Entitlements.plist | $(LIB)
 	@$(SIGN) $@ 2>/dev/null
 
 # simshell: SpringBoard's numbers for the device's display (docs/scenes.md); SpringBoardUI loads only with its entitlement
-SIMSHELL_OBJ := $(call sim_objs,$(SIM)/simshell/simshell.m)
+SIMSHELL_OBJ := $(call sim_objs,$(SIM)/simshell/simshell.m $(SIM)/shims/template/dyld.c)
 $(LIB)/simshell: $(SIMSHELL_OBJ) $(SIM)/simshell/Entitlements.plist | $(LIB)
 	$(SIM_LINK) $(SIMSHELL_OBJ) -framework Foundation -framework CoreGraphics \
 	  -Wl,-sectcreate,__TEXT,__entitlements,$(SIM)/simshell/Entitlements.plist -o $@

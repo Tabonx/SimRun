@@ -16,7 +16,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cli"))
 from simrun import ROOT, simrun, simrun_json  # noqa: E402
 
-RUNTIME = os.environ.get("SIMRUN_TEST_RUNTIME", "24B8117")
+RUNTIME = os.environ.get("SIMRUN_TEST_RUNTIME")
 
 simrun("stop")   # one of an older build
 atexit.register(simrun, "stop")
@@ -42,7 +42,7 @@ class AppTest(unittest.TestCase):
     def launch(self, *options, arguments=(), **env):
         simrun("quit", self.app)
         path = os.path.join(ROOT, "build", "apps", f"{self.app}.app")
-        done = simrun("run", "--json", "--detach", "--headless", "--mute", "-r", RUNTIME, *options, path, *arguments,
+        done = simrun("run", "--json", "--detach", "--headless", "--mute", *(["-r", RUNTIME] if RUNTIME else []), *options, path, *arguments,
                       env={**os.environ, **env})
         self.assertEqual(done.returncode, 0, done.stdout)
         self.addCleanup(simrun, "quit", self.app)

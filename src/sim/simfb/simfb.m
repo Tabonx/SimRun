@@ -219,9 +219,46 @@ static IOSurfaceRef create_surface(size_t w, size_t h, OSType format) {
     (id)kIOSurfaceWidth: @(w), (id)kIOSurfaceHeight: @(h), (id)kIOSurfaceBytesPerElement: @4,
     (id)kIOSurfaceBytesPerRow: @(IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, w * 4)), (id)kIOSurfacePixelFormat: @(format) });
 }
+static NSMutableDictionary<NSNumber *, id<MTLTexture>> *gTextures;   // by surface ID
+static void release_display_buffer(SRDisplayBuffer *b) {
+  [gTextures removeObjectForKey:@(IOSurfaceGetID(b->surf))];
+  mach_port_deallocate(mach_task_self(), b->port);
+  CFRelease(b->surf);
+  *b = (SRDisplayBuffer){ 0 };
+}
+static BOOL is_off_screen(const SRDisplayBuffer *b, uint64_t now) {
+  return b->seq < atomic_load(&gOnScreenSeq) || now - b->sentAt > 250;   // 250 ms: a lost ack must not stall us
+}
+// Buffers that a movement needed are let go a second after it.
+static BOOL gReleasing;
+static void release_unused_later(void) {
+  if (gReleasing) {
+    return;
+  }
+  gReleasing = YES;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), gLate, ^{
+    [gPresenting lock];
+    gReleasing = NO;
+    BOOL more = NO;
+    uint64_t now = now_ms();
+    for (int i = 0; i < kDisplayBuffers; i++) {
+      if (gDB[i].surf && i != gLastSent) {
+        if (now - gDB[i].sentAt > 1000 && is_off_screen(&gDB[i], now)) {
+          release_display_buffer(&gDB[i]);
+        } else {
+          more = YES;
+        }
+      }
+    }
+    if (more) {
+      release_unused_later();
+    }
+    [gPresenting unlock];
+  });
+}
 // A display buffer the host can no longer be showing, (re)allocated to match `src`; -1 if none is free.
 static int take_display_buffer(IOSurfaceRef src, long orientation) {
-  uint64_t onScreen = atomic_load(&gOnScreenSeq), now = now_ms();
+  uint64_t now = now_ms();
   BOOL sideways = orientation == 3 || orientation == 4;
   size_t w = sideways ? IOSurfaceGetHeight(src) : IOSurfaceGetWidth(src);
   size_t h = sideways ? IOSurfaceGetWidth(src) : IOSurfaceGetHeight(src);
@@ -231,9 +268,9 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
       continue;                                          // newest frame: on screen or about to be
     }
     SRDisplayBuffer *b = &gDB[i];
-    BOOL free = !b->surf || b->seq < onScreen || now - b->sentAt > 250;   // 250 ms: a lost ack must not stall us
-    // one that exists first: a screen that changes now and then needs only two (12 MB each on an iPhone)
-    if (free && (pick < 0 || (b->surf && (!gDB[pick].surf || b->seq < gDB[pick].seq)))) {
+    BOOL free = !b->surf || is_off_screen(b, now);
+    // the one used last, so that those that aren't needed grow old (12 MB each on an iPhone)
+    if (free && (pick < 0 || (b->surf && (!gDB[pick].surf || b->seq > gDB[pick].seq)))) {
       pick = i;
     }
   }
@@ -242,12 +279,7 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
   }
   SRDisplayBuffer *b = &gDB[pick];
   if (b->surf && (IOSurfaceGetWidth(b->surf) != w || IOSurfaceGetHeight(b->surf) != h)) {
-    if (b->port) {
-      mach_port_deallocate(mach_task_self(), b->port);
-    }
-    CFRelease(b->surf);
-    b->surf = NULL;
-    b->port = MACH_PORT_NULL;
+    release_display_buffer(b);
   }
   if (!b->surf) {
     b->surf = create_surface(w, h, IOSurfaceGetPixelFormat(src));
@@ -255,6 +287,7 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
       return -1;
     }
     b->port = IOSurfaceCreateMachPort(b->surf);
+    release_unused_later();
     LOG("viewer: display buffer %d = surface %u (%zux%zu)\n", pick, IOSurfaceGetID(b->surf), w, h);
   }
   return pick;
@@ -263,12 +296,11 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
 // frame here (locking forces read-backs); the blit adds ~1.7 ms of latency and nothing on CA's thread. Textures are
 // cached per surface. SIMFB_CPU_COPY=1 forces the CPU path.
 static id<MTLTexture> surface_texture(id<MTLDevice> dev, IOSurfaceRef s) {
-  static NSMutableDictionary<NSNumber *, id<MTLTexture>> *byID;
-  if (!byID) {
-    byID = [NSMutableDictionary dictionary];
+  if (!gTextures) {
+    gTextures = [NSMutableDictionary dictionary];
   }
   NSNumber *key = @(IOSurfaceGetID(s));
-  id<MTLTexture> t = byID[key];
+  id<MTLTexture> t = gTextures[key];
   if (t && t.iosurface == s && t.width == IOSurfaceGetWidth(s) && t.height == IOSurfaceGetHeight(s)) {
     return t;
   }
@@ -276,11 +308,11 @@ static id<MTLTexture> surface_texture(id<MTLDevice> dev, IOSurfaceRef s) {
                                                                               width:IOSurfaceGetWidth(s) height:IOSurfaceGetHeight(s) mipmapped:NO];
   d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
   t = [dev newTextureWithDescriptor:d iosurface:s plane:0];
-  if (byID.count > 16) {
-    [byID removeAllObjects];
+  if (gTextures.count > 16) {
+    [gTextures removeAllObjects];
   }
   if (t) {
-    byID[key] = t;
+    gTextures[key] = t;
   }
   return t;
 }
@@ -434,11 +466,6 @@ static void empty(IOSurfaceRef surf) {
 static void free_spare_surfaces(void) {
   if (gLastSent < 0 || atomic_load(&gOwed) || atomic_load(&gOnScreenSeq) < gDB[gLastSent].seq) {
     return;
-  }
-  for (int i = 0; i < kDisplayBuffers; i++) {
-    if (i != gLastSent && gDB[i].surf) {
-      empty(gDB[i].surf);
-    }
   }
   empty(gScreen);
   if (gOnGPU) {

@@ -35,6 +35,15 @@ await step('toggle (taps its switch, not the middle of its row)', async () => {
   await expect(toggle).toHaveValue('on');
 });
 
+await step('a finger down and up at once, on a main thread that is busy', async () => {
+  const toggle = app.getByRole('switch', { name: 'A toggle' });
+  for (const [busy, value] of [[0, 'off'], [0.1, 'on'], [0, 'off'], [0.1, 'on']]) {
+    setTimeout(() => objc.send(objc.class('NSThread'), 'sleepForTimeInterval:', busy), 0);
+    await toggle.longPress({ duration: 0 });
+    await expect(toggle).toHaveValue(value);
+  }
+});
+
 await step('text field', async () => {
   await app.getByRole('textbox').fill('typed by swiftui.js');
   await expect(app.getByRole('textbox')).toHaveValue('typed by swiftui.js');

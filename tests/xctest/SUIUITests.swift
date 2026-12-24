@@ -19,6 +19,11 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
+    func testControlsAreThereOnceTheAppIs() {
+        XCTAssertTrue(app.steppers.buttons["Increment"].exists)
+    }
+
+    @MainActor
     func testStepperCounts() {
         XCTAssertTrue(app.staticTexts["Count: 0"].waitForExistence(timeout: 10))
         app.steppers.buttons["Increment"].tap()
@@ -148,6 +153,13 @@ final class SUIUITests: XCTestCase {
         type("world")
         wait { field.value as? String == "The world " }
         XCUIDevice.shared.orientation = .portrait
+        wait { self.app.keys["h"].frame.height > self.app.keys["h"].frame.width }
+        var typed = "The world "
+        for letter in ["h", "i", "h", "i", "h", "i"] {
+            app.keys[letter].tap()
+            typed += letter
+            XCTAssertEqual(field.value as? String, typed)
+        }
         app.keyboards.buttons["Return"].tap()
         XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 10))
     }

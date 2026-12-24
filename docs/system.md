@@ -198,7 +198,7 @@ through a running app, whether or not that app has the permission.
 
 `python3 -m unittest discover -s tests/system`, after `make core test-apps`. SystemTest (SwiftUI) and SystemUIKit print
 a line for each thing that happens to them. `SIMRUN_TEST_RUNTIME=23F73` runs them on iOS 26.5. The expected order of
-events and values are the Simulator's on iOS 27.2, measured with the same app.
+events and values are the Simulator's on iOS 27.2, measured with the same app; 27.3 has the same.
 
 ## Not supported
 

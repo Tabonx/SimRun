@@ -77,9 +77,17 @@ check "no test by that name" 1 "" --only Nothing $bundle
 check "--list" 0 "listed DeadlyTests/test1Crashes()
 listed DeadlyTests/test3RunsAfterACrash()" --list --only DeadlyTests --skip DeadlyTests/test2Hangs $bundle
 simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle | grep -q "UnitTests.swift:[0-9]*: Fatal error: crash on purpose" || fail "what a crashed test printed"
+simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle > $work/late & late=$!
+until simrun list | grep -q $PROFILE; do sleep 0.05; done
+kill -STOP $late
+while simrun list | grep -q $PROFILE; do sleep 0.2; done
+kill -CONT $late
+wait $late
+grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
 simrun test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xctest/UnitTests.swift:[0-9]*: XCTAssertEqual failed: ("2") is not equal to ("3") - sum' || fail "a failure's place"
 
-ui='passed SUIUITests/testStepperCounts()
+ui='passed SUIUITests/testControlsAreThereOnceTheAppIs()
+passed SUIUITests/testStepperCounts()
 passed SUIUITests/testTextFieldTakesText()
 passed SUIUITests/testToggleSwitches()
 passed SUIUITests/testTerminatesAtOnce()

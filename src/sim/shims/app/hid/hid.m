@@ -172,10 +172,7 @@ static void *gDetachedCtx;
 static void SRHIDTouchFingerMain(int finger, int phase, float x, float y);
 // ts: mach_absolute_time() of the sample (0 = now). UIKit derives touch velocities (fling speed) from these.
 static uint64_t gLastTouchTime;
-static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t ts) {
-  if (finger < 0 || finger >= SRHID_MAX_FINGERS) {
-    return;
-  }
+static void SRHIDSendTouch(int finger, int phase, float x, float y, uint64_t ts) {
   SRFinger *f = &gFingers[finger];
   if (f->detached && phase != SRHID_TOUCH_BEGAN) {   // taken by a drag: UIKit already saw this touch cancelled
     f->x = x;
@@ -190,7 +187,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
   }
   if (phase == SRHID_TOUCH_BEGAN) {
     if (f->down) {
-      SRHIDTouchFingerMain(finger, SRHID_TOUCH_ENDED, f->x, f->y); // missing end: close the old touch
+      SRHIDSendTouch(finger, SRHID_TOUCH_ENDED, f->x, f->y, 0); // missing end: close the old touch
     }
     UIWindow *w = SRHIDWindowAt(CGPointMake(x, y));
     if (!w) {
@@ -261,6 +258,61 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
   CFRelease(hand);
   if (ending) {
     f->down = false;
+  }
+}
+
+// A lift waits until the finger has been down for UIKit for a moment, and what comes after it waits too: a UISwitch
+// ignores a touch shorter than its long press (10 ms), and a main thread that was busy meanwhile gets both at once. The
+// run loop fires timers by their dates, so UIKit's, started before ours, comes first however late both are.
+static NSTimer *gTouchTimer;   // until then
+static NSMutableArray<dispatch_block_t> *gHeldTouches;
+static bool SRHIDTouchesHandled(void) {
+  int down = 0, handled = 0;
+  for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
+    down += gFingers[i].down && !gFingers[i].detached;
+  }
+  for (UITouch *t in [UIApplication.sharedApplication _touchesEvent].allTouches) {
+    handled += t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+  }
+  return handled >= down;
+}
+static void SRHIDStartTouchTimer(NSTimeInterval delay, void (^then)(void)) {
+  [gTouchTimer invalidate];
+  gTouchTimer = [NSTimer timerWithTimeInterval:delay repeats:NO block:^(NSTimer *t) {
+    then();
+  }];
+  [NSRunLoop.mainRunLoop addTimer:gTouchTimer forMode:NSRunLoopCommonModes];
+}
+static void SRHIDAwaitTouch(int turns) {   // UIKit drops some touches, so not for ever
+  SRHIDStartTouchTimer(0.002, ^{
+    if (turns > 0 && !SRHIDTouchesHandled()) {
+      SRHIDAwaitTouch(turns - 1);
+      return;
+    }
+    SRHIDStartTouchTimer(0.02, ^{
+      gTouchTimer = nil;
+      NSArray<dispatch_block_t> *held = gHeldTouches;
+      gHeldTouches = nil;
+      for (dispatch_block_t send in held) {
+        send();
+      }
+    });
+  });
+}
+static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t ts) {
+  if (finger < 0 || finger >= SRHID_MAX_FINGERS) {
+    return;
+  }
+  if (gTouchTimer && phase != SRHID_TOUCH_CANCELLED && (phase == SRHID_TOUCH_ENDED || gHeldTouches)) {
+    gHeldTouches = gHeldTouches ?: [NSMutableArray array];
+    [gHeldTouches addObject:^{
+      SRHIDTouchFingerAt(finger, phase, x, y, ts);
+    }];
+    return;
+  }
+  SRHIDSendTouch(finger, phase, x, y, ts);
+  if (phase == SRHID_TOUCH_BEGAN) {
+    SRHIDAwaitTouch(100);
   }
 }
 static void SRHIDTouchFingerMain(int finger, int phase, float x, float y) {
@@ -601,6 +653,12 @@ static void SRHIDRunAfterKeysMain(void) {
 }
 void SRHIDAfterKeys(dispatch_block_t block) {
   SRHIDOnMain(^{
+    if (gHeldTouches) {
+      [gHeldTouches addObject:^{
+        SRHIDAfterKeys(block);
+      }];
+      return;
+    }
     if (!gKeysInFlight) {   // not tracking keys
       block();
       return;

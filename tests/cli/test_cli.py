@@ -120,6 +120,16 @@ class Launching(unittest.TestCase):
             time.sleep(0.1)
         self.fail("it is still running")
 
+    def test_again_after_the_client_went_away(self):
+        for seconds in 0.05, 0.4, 2:
+            client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
+            time.sleep(seconds)
+            client.kill()
+            client.wait()
+            status, reply = launch(FAIL_TEST)
+            self.assertEqual(status, 0, reply)
+            simrun("quit", "FailTest")
+
     def test_in_the_foreground(self):
         self.assertEqual(simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "3").returncode, 3)
 
@@ -237,6 +247,20 @@ class Exits(unittest.TestCase):
         status, reply = simrun_json("logs", "FailTest", "-n", "5")
         self.assertEqual((status, len(reply["lines"]), reply["exit"]["signal"]), (0, 5, "SIGABRT"))
 
+    def test_says_that_an_app_killed_just_before_has_gone(self):
+        for _ in range(3):
+            pid = launch(FAIL_TEST)[1]["pid"]
+            much = "globalThis.much = []; for (let i = 1; i < 7; i++) { much.push(new Uint8Array(25e7).fill(i)); await sleep(1); }"
+            self.assertEqual(simrun("eval", str(pid), much).returncode, 0)   # it takes a while to go
+            os.kill(pid, signal.SIGKILL)
+            scripts = []
+            for _ in range(6):
+                scripts.append(subprocess.Popen([SANDBOX, "eval", str(pid), "1"], stderr=subprocess.PIPE, text=True))
+                time.sleep(0.004)
+            for script in scripts:
+                said = script.communicate(timeout=30)[1]
+                self.assertEqual(script.returncode, 6, said)
+
     def test_mini_draws_more_than_its_display_has(self):
         launch("-d", "iPhone 13 mini", SUI)
         screen = simrun("eval", "SUI", "const s = app.screen(); await app.getByRole('button', { name: 'Increment' }).tap(); "
@@ -309,6 +333,17 @@ class Server(unittest.TestCase):
         after = simrun_json("status")[1]
         self.assertEqual(after["app"], os.path.join(ROOT, "build", "SimRun.app"))
         self.assertNotEqual(after["pid"], before["pid"])
+
+    def test_starts_a_new_log_when_it_has_grown_large(self):
+        simrun("stop")
+        environment = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout
+        log = re.search("SIMRUND_LOG=(.*)", environment)[1]
+        self.addCleanup(os.remove, log + ".old")
+        with open(log, "a", encoding="utf-8") as file:
+            file.write("old\n" * (3 << 20))
+        simrun("runtimes")
+        self.assertLess(os.path.getsize(log), 1 << 20)
+        self.assertGreater(os.path.getsize(log + ".old"), 10 << 20)
 
     def test_stays_the_only_one_while_it_takes_no_more_connections(self):
         simrun("runtimes")   # starts it

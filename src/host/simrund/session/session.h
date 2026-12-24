@@ -49,6 +49,7 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 // The app's screen as it last presented it, as an image of this type (public.png or public.jpeg), `scale` pixels a point.
 // `done` is called on any thread, with nil before the first frame: encoding takes long enough to hold up other apps.
 - (void)takeScreenshot:(NSString *)type scale:(double)scale then:(void (^)(NSData *image))done;
+@property (readonly) BOOL takesScripts;   // it wasn't launched with SCRIPT_DISABLE
 // Runs a JavaScript `source` in the app (scriptrun.h); nil if the app can't run scripts: it isn't running, it hasn't
 // started its script channel yet, or it was launched with SCRIPT_DISABLE.
 - (SRScriptRun *)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *key, NSString *text))output;

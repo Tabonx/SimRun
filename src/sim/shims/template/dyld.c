@@ -2,7 +2,6 @@
 #include "dyld.h"
 #include <libkern/OSCacheControl.h>
 #include <mach/mach.h>
-#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -90,11 +89,11 @@ static void WriteJump(uint32_t *at, const void *to) {
 
 // The page the function is on is replaced by a changed copy: the kernel lets a process without the hardened runtime
 // run that, but not a page of a signed file that was written to.
-void SpeedUpPathSearch(const struct mach_header_64 *dyld) {
+bool SpeedUpPathSearch(const struct mach_header_64 *dyld) {
   uint32_t *matches = DyldSymbol(dyld, "__ZNK5dyld416JustInTimeLoader11matchesPathERKNS_12RuntimeStateEPKc");
   const uint32_t *header = DyldSymbol(dyld, "__ZNK5dyld416JustInTimeLoader2mfERKNS_12RuntimeStateE");
   if (!matches || !header || !IsLoad(header[0], 0, &gHeaderOffset) || header[1] != 0xd65f03c0) {
-    return;
+    return false;
   }
   bool found = false;
   for (int i = 0; i < 12 && !found; i++) {   // ldr xN, [x0, #offset]; add x1, x0, wN, uxth
@@ -105,7 +104,7 @@ void SpeedUpPathSearch(const struct mach_header_64 *dyld) {
   }
   vm_address_t page = trunc_page((vm_address_t)matches), copy = 0;
   if (!found || trunc_page((vm_address_t)(matches + kJump) - 1) != page || vm_allocate(mach_task_self(), &copy, 2 * vm_page_size, VM_FLAGS_ANYWHERE)) {
-    return;
+    return false;
   }
   uint32_t *original = (uint32_t *)(copy + vm_page_size);
   memcpy(original, matches, kJump * sizeof *original);
@@ -115,9 +114,10 @@ void SpeedUpPathSearch(const struct mach_header_64 *dyld) {
   gDyldMatches = (matches_fn)original;
   vm_prot_t now, most;
   if (vm_protect(mach_task_self(), copy, 2 * vm_page_size, 0, VM_PROT_READ | VM_PROT_EXECUTE)) {
-    return;
+    return false;
   }
   sys_icache_invalidate((void *)copy, 2 * vm_page_size);
-  vm_remap(mach_task_self(), &page, vm_page_size, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, mach_task_self(), copy, 0, &now, &most, VM_INHERIT_COPY);
+  kern_return_t kr = vm_remap(mach_task_self(), &page, vm_page_size, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, mach_task_self(), copy, 0, &now, &most, VM_INHERIT_COPY);
   sys_icache_invalidate((void *)page, vm_page_size);
+  return kr == KERN_SUCCESS;
 }

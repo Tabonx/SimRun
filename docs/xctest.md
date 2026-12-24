@@ -85,6 +85,7 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
   Each process checks in its accessibility port with launchd as a per-process service, which simns keeps by process
   ID ([simns.md](simns.md)). The app starts with accessibility on (`SIMRUN_ACCESSIBILITY`, app.dylib's
   `accessibility` module). No setting shared with other apps changes.
+  Tests wait until UIKit has loaded it (`-[AXCodeLoader isInitialLoadFinished]`): before, a stepper has no buttons.
 - **The client.** UIKit gives XCTest more than others: every identifier, and elements inside other elements as
   hittable. AXRuntime tells it who asks by the name of the process, testmanagerd, so the runner and the app say so
   themselves (`AXOverrideRequestingClientType(2)`, `_AXSetRequestingClient(2)`).

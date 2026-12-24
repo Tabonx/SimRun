@@ -64,6 +64,9 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
     });
   });
 }
+- (void)flush {
+  dispatch_sync(_queue, ^{});
+}
 @end
 
 static void After(NSTimeInterval seconds, dispatch_block_t block) {
@@ -161,7 +164,7 @@ static NSString *LastWords(NSString *log) {
 
 // ---------------------------------------------------------------- run --detach, relaunch
 // Quits `r`'s app when process `pid` ends. One that is gone already is one a relaunch outlives.
-- (void)quit:(SRRequest *)r after:(pid_t)pid giveUp:(void (^)(NSString *why))giveUp {
+- (void)quit:(SRRequest *)r after:(pid_t)pid {
   if (pid <= 0 || (kill(pid, 0) && errno == ESRCH)) {
     return;
   }
@@ -171,7 +174,7 @@ static NSString *LastWords(NSString *log) {
     if (!r.exitStatus) {
       r.endedBecause = r.endedBecause ?: [NSString stringWithFormat:@"process %d, which it ran for, has ended", pid];
       LOG(@"quitting %@ (pid %d): %@", r.title, r.pid, r.endedBecause);
-      giveUp(r.endedBecause);
+      [r giveUp:r.endedBecause];
     }
   });
   dispatch_resume(ended);
@@ -194,12 +197,23 @@ static NSString *LastWords(NSString *log) {
   }
   NSArray<SRRequest *> *running = [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing];
   for (SRRequest *other in running) {
-    if (r.appPath && [other.appPath isEqualToString:r.appPath] && SameProfile(other.profile, r.profile)) {
-      NSString *who = other.session.pid > 0 ? [NSString stringWithFormat:@"%d", other.session.pid] : other.title;
-      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %@). `simrun relaunch %@` starts it again; "
-                                                  "another profile (-p) runs a second copy", r.title, r.profile ?: @"default", who, who)];
+    if (!r.appPath || ![other.appPath isEqualToString:r.appPath] || !SameProfile(other.profile, r.profile) || other.problem) {
+      continue;
+    }
+    if (other.session.terminated) {
+      [other afterExit:^{
+        [self runDetached:d client:client];
+      }];
       return;
     }
+    NSString *profile = r.profile ?: @"default";
+    if (other.pid > 0) {
+      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %d). `simrun relaunch %d` starts it again; "
+                                                  "another profile (-p) runs a second copy", r.title, profile, other.pid, other.pid)];
+    } else {
+      [client finish:SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile)];
+    }
+    return;
   }
   r.logPath = NewLogPath(r, running);
   int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
@@ -213,16 +227,9 @@ static NSString *LastWords(NSString *log) {
 
   __block BOOL answered = NO;
   __weak SRServer *weakSelf = self;
-  void (^giveUp)(NSString *) = ^(NSString *why) {
-    if (r.session) {
-      [r.session terminate];
-    } else {
-      r.problem = why;   // still being converted, or waiting for its simns
-    }
-  };
   client.onGone = ^{
     answered = YES;
-    giveUp(@"Its simrun went away");
+    [r giveUp:@"Its simrun went away"];
   };
   void (^onLaunch)(NSString *) = ^(NSString *error) {
     if (answered) {
@@ -292,7 +299,7 @@ static NSString *LastWords(NSString *log) {
     }];
   };
   r.onLaunch = onLaunch;
-  [self quit:r after:(pid_t)[d[@"while"] intValue] giveUp:giveUp];
+  [self quit:r after:(pid_t)[d[@"while"] intValue]];
   After(timeout, ^{
     if (answered) {
       return;
@@ -300,7 +307,7 @@ static NSString *LastWords(NSString *log) {
     answered = YES;
     NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't drawn anything within %g s, so it was quit", r.title, timeout) mutableCopy];
     reply[@"log"] = r.logPath;
-    giveUp(@"It took too long to start");
+    [r giveUp:@"It took too long to start"];
     if (!r.session) {
       [client finish:reply];
       return;
@@ -477,7 +484,11 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
         }
       });
     }];
-    if (!run) {
+    if (!run && r.session.takesScripts) {   // killed a moment ago
+      over = YES;
+      [recorder stop:^(NSDictionary *recording) {}];
+      [weakSelf tell:client goneApp:r when:@"before the script started"];
+    } else if (!run) {
       over = YES;
       finish(SRError(@"script_failed", @"%@ can't run scripts (launched with SCRIPT_DISABLE)", r.title));
     }

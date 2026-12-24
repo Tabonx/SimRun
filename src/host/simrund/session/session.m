@@ -339,7 +339,9 @@ static NSString *SRPlainString(id s) {
   mach_port_t _port, _scriptPort;
   dispatch_source_t _portSource, _procSource;
   IOSurfaceRef _surface;
-  NSMutableDictionary<NSNumber *, id> *_surfaces;
+  NSMutableDictionary<NSNumber *, id> *_surfaces;   // by ID; those not used for a second go
+  NSMutableSet<NSNumber *> *_usedSurfaces;
+  BOOL _forgetting;
   NSSize _contentSize;
   CGFloat _contentScale;
   BOOL _exited, _sawFrame, _takesScripts;
@@ -370,6 +372,7 @@ static NSString *SRPlainString(id s) {
   }
   _title = [title copy];
   _surfaces = [NSMutableDictionary dictionary];
+  _usedSurfaces = [NSMutableSet set];
   _scripts = [NSHashTable weakObjectsHashTable];
   _frameObservers = [NSMutableArray array];
   _textObservers = [NSMutableArray array];
@@ -397,6 +400,10 @@ static NSString *SRPlainString(id s) {
   __weak SRSession *weakSelf = self;
   dispatch_source_set_event_handler(_portSource, ^{
     [weakSelf drain];
+  });
+  mach_port_t port = _port;
+  dispatch_source_set_cancel_handler(_portSource, ^{
+    mach_port_destruct(mach_task_self(), port, -1, 0);
   });
   dispatch_resume(_portSource);
   return self;
@@ -473,6 +480,9 @@ static NSString *SRPlainString(id s) {
   return YES;
 }
 
+- (void)dealloc {
+  dispatch_source_cancel(_portSource);   // one that was never launched
+}
 - (void)exited:(int)st {
   if (_exited) {
     return;
@@ -482,8 +492,6 @@ static NSString *SRPlainString(id s) {
     dispatch_source_cancel(_procSource);
   }
   dispatch_source_cancel(_portSource);
-  mach_port_mod_refs(mach_task_self(), _port, MACH_PORT_RIGHT_RECEIVE, -1);
-  mach_port_deallocate(mach_task_self(), _port);
   if (_view.inputPort) {
     mach_port_deallocate(mach_task_self(), _view.inputPort);
   }
@@ -780,6 +788,30 @@ static NSString *SRPlainString(id s) {
 - (void)sendText:(uint32_t)kind text:(NSString *)text selection:(NSRange)selection {
   if (!_exited) {
     [_view sendText:kind text:text selection:selection];
+  }
+}
+
+- (void)forgetUnusedSurfacesLater {
+  if (_forgetting) {
+    return;
+  }
+  _forgetting = YES;
+  __weak SRSession *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    [weakSelf forgetUnusedSurfaces];
+  });
+}
+- (void)forgetUnusedSurfaces {
+  [_usedSurfaces addObject:@(IOSurfaceGetID(_surface))];
+  for (NSNumber *key in _surfaces.allKeys) {
+    if (![_usedSurfaces containsObject:key]) {
+      [_surfaces removeObjectForKey:key];
+    }
+  }
+  [_usedSurfaces removeAllObjects];
+  _forgetting = NO;
+  if (_surfaces.count > 1) {
+    [self forgetUnusedSurfacesLater];
   }
 }
 
@@ -1082,7 +1114,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
     sr_app_state_msg_t a;
     char buf[1024];
   } m;
-  while (mach_msg(&m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof m, _port, 0, 0) == KERN_SUCCESS) {
+  while (!_exited && mach_msg(&m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof m, _port, 0, 0) == KERN_SUCCESS) {
     switch (m.h.msgh_id) {
       case SR_MSG_HELLO:
         if (_view.inputPort) {
@@ -1124,6 +1156,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
         } else {
           _surfaces[key] = (__bridge_transfer id)s;
           cached = _surfaces[key];
+          [self forgetUnusedSurfacesLater];
         }
         _surface = (__bridge IOSurfaceRef)cached;
         CGFloat sc = m.p.scale > 0 ? m.p.scale : 3;
@@ -1155,6 +1188,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
           id named = m.h.msgh_size >= sizeof(sr_frame_msg_t) ? _surfaces[@(m.f.surface_id)] : nil;
           if (named) {
             _surface = (__bridge IOSurfaceRef)named;
+            [_usedSurfaces addObject:@(m.f.surface_id)];
             _frameTime = CMTimeGetSeconds(CMClockMakeHostTimeFromSystemUnits(m.f.present_time));
           }
           // Re-setting the same IOSurface makes CA pick up the new pixels (actions are disabled on this layer).

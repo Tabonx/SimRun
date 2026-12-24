@@ -96,7 +96,7 @@ Epoch's launch. The `mute` check covers an app that is silent and one that plays
 
 A process without a role runs its main thread at priority 31. Apps in the Simulator have 47. On a busy Mac SimRun's apps
 waited behind everything else: with a load average of 40–147 Epoch had its content after 9.1 s, in the Simulator after
-2.9 s. Now apps and their web views' processes have the role `UI_NON_FOCAL` (`include/approle.h`), which is priority 46.
+2.9 s. Now apps and their web views' processes are spawned as apps with the role `UI_NON_FOCAL` (`include/approle.h`), which is priority 46.
 
 The kernel refuses to give the main thread of a fork a QoS class. So the fork sets the thread's precedence instead,
 and restores the class that libpthread remembers, which libdispatch passes on.
@@ -117,6 +117,26 @@ Medians of 7 launches in ms since the command, the three run alternately, on an 
 What is left of Epoch's launch is SwiftUI and its own code. The first launch after each build still makes a template and
 takes as long as one without.
 
+## The very first launch
+
+What a launch costs depends on what is there already. Epoch on an idle M1 MacBook Air, iOS 27.3, medians of 3, from the
+command to the first frame:
+
+| New | Before | Now |
+|---|---|---|
+| nothing: the server runs and has a template | 0.4 s | 0.4 s |
+| the app's build | 2.3 s | 2.3 s |
+| SimRun, or its server isn't running | 2.0 s | 2.0 s |
+| the data directory | 7.4 s | 2.2 s |
+| everything, also the runtime | 7.9 s | 4.1 s |
+
+- Starting the server takes 0.4 s and making the template 1.1 s. A template dies with its server.
+- Five seconds were `simshell`, which asks the runtime's SpringBoard for the device's metrics
+  ([fidelity.md](fidelity.md#the-devices-metrics)). dyld searched for SpringBoard's libraries nearly all of that time, so
+  it now replaces `matchesPath` as templates do, before it loads SpringBoard.
+- Its answers were in each data directory. Now the Mac has them once, so publishing SimRun or a fresh data directory
+  doesn't ask again.
+
 ## Memory
 
 `tests/launch/cost.py --apps 8 --idle 20` on a server just started, with Epoch's show detail. An app's memory is its own and what
@@ -134,11 +154,18 @@ Of the 135 MB the app has 84 and SimRun 51. In the Simulator the same screen tak
 which holds its images, and 13 MB more in SimMetalHost. The rest is what each app has to itself here and the Simulator has
 once: a render server with its Metal queue and caches, the surface on screen, the status bar and the script engine.
 
+48 idle Epochs ran beside a Simulator on a MacBook Air with 16 GB, and nothing was swapped. macOS compressed what they
+didn't touch and dropped files it had cached. The 48th launch took 1.2 s and a screenshot 0.4 s, as with 10 of them. So
+SimRun neither queues launches nor quits idle apps. What a slow Mac runs out of first is CPU time: eight launched at once
+take 2.5 s each, sixteen 5 s.
+
 ## What didn't work
 
 | Attempt | Result |
 |---|---|
 | Clearing the bit in dyld's loaders that makes `matchesPath` parse the header | no gain: images that aren't loaded yet are compared with all others |
+| A changed copy of dyld_sim, for a template that is made faster | the kernel refuses one that Apple didn't sign |
+| Replacing `matchesPath` in a new template from SimRun | macOS gives SimRun no task port of the app |
 | `pthread_set_qos_class_self_np` and `THREAD_QOS_POLICY` in a fork | the kernel refuses both for the main thread |
 | Clearing the same bit for `dladdr` | 41 to 36 ms for 1018 images: the time goes to reading their headers from memory |
 | Warming the pages a fork will touch | nothing to gain: a launch copies 850 pages, and has 43,700 faults with a template, 48,600 without |

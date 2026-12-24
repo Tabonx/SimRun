@@ -133,11 +133,30 @@ static void Type(NSString *text) {
                         }];
 }
 
+// UIKit handles a lift on a later turn of the run loop, and the keyboard puts a tapped key's letter in from a queue of its
+// own, with an idle main thread meanwhile.
+static void AfterKeyboard(int turns, dispatch_block_t then) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    BOOL touching = NO;
+    for (UITouch *t in [UIApplication.sharedApplication _touchesEvent].allTouches) {
+      touching |= t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+    }
+    id keyboard = [NSClassFromString(@"UIKeyboardImpl") activeInstance];
+    if (turns > 0 && (touching || (keyboard && ![[keyboard taskQueue] isEmpty]))) {
+      AfterKeyboard(turns - 1, then);
+      return;
+    }
+    then();
+  });
+}
+
 // Plays { offset, finger, phase, x, y }, { offset, text }, { offset, modifiers }
 // and { offset, key, modifiers } events at their times.
 static void Play(NSArray<NSDictionary *> *events, NSUInteger i, dispatch_time_t start, dispatch_block_t done) {
   if (i == events.count) {
-    AfterKeys(done);
+    AfterKeys(^{
+      AfterKeyboard(200, done);
+    });
     return;
   }
   NSDictionary *e = events[i];
@@ -216,6 +235,19 @@ static void Serve(NSDictionary *q, SRReply reply) {
   }
 }
 
+// UIKit loads the accessibility of every framework in the process once the app runs. Until then queries miss elements,
+// and a touch can fall into a main thread that is busy loading.
+static void AfterAccessibility(dispatch_block_t then) {
+  id loader = [NSClassFromString(@"AXCodeLoader") defaultLoader];
+  if (![loader respondsToSelector:@selector(isInitialLoadFinished)] || [loader isInitialLoadFinished]) {
+    then();
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    AfterAccessibility(then);
+  });
+}
+
 static void Start(int fd, NSString *support) {
   if (!dlopen(support.fileSystemRepresentation, RTLD_NOW)) {
     LOG("%s", dlerror());
@@ -236,7 +268,9 @@ static void Start(int fd, NSString *support) {
   } closed:^{
     exit(0);
   }];
-  [gRunner send:@{ @"op": @"ready" } reply:^(NSDictionary *r) {}];
+  AfterAccessibility(^{
+    [gRunner send:@{ @"op": @"ready" } reply:^(NSDictionary *r) {}];
+  });
 }
 
 // SwiftUI names its tabs when accessibility is first used. UIKit.axbundle hands a label that comes this late on to the
@@ -265,6 +299,10 @@ __attribute__((constructor)) static void SRXCTestTargetStart(void) {
   int fd = fcntl(0, F_DUPFD_CLOEXEC, 3), null = open("/dev/null", O_RDONLY);
   dup2(null, 0);
   close(null);
+  BOOL (*installAtOnce)(void) = dlsym(RTLD_DEFAULT, "SRAXInstallCategoriesAtOnce");
+  if (!installAtOnce()) {
+    LOG("this runtime's accessibility may be late");
+  }
   __block id token = [NSNotificationCenter.defaultCenter addObserverForName:@"UIApplicationDidBecomeActiveNotification" object:nil queue:nil usingBlock:^(NSNotification *n) {
     if (token) {
       [NSNotificationCenter.defaultCenter removeObserver:token];

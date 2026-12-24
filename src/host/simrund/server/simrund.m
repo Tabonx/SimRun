@@ -39,6 +39,13 @@ void SRLog(NSString *fmt, ...) {
   _afterExit = _afterExit ?: [NSMutableArray array];
   [_afterExit addObject:[block copy]];
 }
+- (void)giveUp:(NSString *)why {
+  if (_session) {
+    [_session terminate];
+  } else {
+    _problem = why;
+  }
+}
 - (void)didExit:(int)status {
   _exitStatus = @(status);
   _pid = _session.pid;
@@ -52,7 +59,7 @@ void SRLog(NSString *fmt, ...) {
 }
 - (instancetype)init {
   if ((self = [super init])) {
-    _sock = _fd0 = _fd1 = _fd2 = _captureFD = -1;
+    _fd0 = _fd1 = _fd2 = _captureFD = -1;
     _started = _lastUsed = [NSDate date];
   }
   return self;
@@ -190,7 +197,8 @@ void SRLog(NSString *fmt, ...) {
 }
 - (void)applicationWillTerminate:(NSNotification *)n {
   for (SRRequest *r in [_active copy]) {
-    [self reply:r dict:@{ @"error": @"SimRun quit" }];
+    [r.client send:@{ @"error": @"SimRun quit" }];
+    [r.client flush];
     [r.session terminate];
   }
   for (SRRequest *r in _active) {
@@ -404,7 +412,7 @@ static BOOL ProcessGone(pid_t pid) {
         r.lastUsed = [NSDate date];
       }
       double unused = -r.lastUsed.timeIntervalSinceNow;
-      if (r.session.headless && r.sock < 0 && !r.endedBecause && unused >= limit) {
+      if (r.session.headless && !r.client && !r.endedBecause && unused >= limit) {
         r.endedBecause = [NSString stringWithFormat:@"nobody had used it for %@", unused < 120 ? [NSString stringWithFormat:@"%.0f s", unused] : [NSString stringWithFormat:@"%.0f min", unused / 60]];
         LOG(@"quitting %@ (pid %d): %@", r.title, r.pid, r.endedBecause);
         [r.session terminate];

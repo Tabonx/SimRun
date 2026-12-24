@@ -185,7 +185,7 @@ def solo():
     app.shows("stored property added to a class: the app goes on", "total is 5", "launches 2")
     app.edit(store, ("\n    var other = 1", ""))
 
-    app.tap("Solo")
+    simrun("eval", app.name, "await app.getByTestId('BackButton').tap()")   # "Solo" until iOS 27.2, "Back" since 27.3
     app.tap("UIKit")
     app.shows("UIKit screen", "legacy caption", "row 1")
     app.edit(legacy, ('"legacy caption"', '"new caption"'), ('"row \\(', '"ROW \\('), ("        2\n", "        3\n"))

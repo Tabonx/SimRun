@@ -4,6 +4,7 @@
 #pragma once
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+@class UIEvent;
 #include <xpc/xpc.h>
 
 @interface NSObject (SRXCTestCore)
@@ -130,4 +131,12 @@
 - (void)fetchMatchesForQuery:(id)query reply:(void (^)(id results, NSError *error))reply;
 - (void)notifyWhenMainRunLoopIsIdle:(void (^)(id value, NSError *error))reply;
 - (void)notifyWhenAnimationsAreIdle:(void (^)(id value, NSError *error))reply;
+// AXCodeLoader
++ (id)defaultLoader;
+- (BOOL)isInitialLoadFinished;
+// UIApplication, UIKeyboardImpl, UIKeyboardTaskQueue
+- (UIEvent *)_touchesEvent;
++ (id)activeInstance;
+- (id)taskQueue;
+- (BOOL)isEmpty;
 @end
