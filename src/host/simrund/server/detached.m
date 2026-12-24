@@ -89,6 +89,15 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
   }
 }
 
+// Why SimRun's own code in the app ended it: the last line of its log. nil: the app ended by itself.
+static NSString *LastWords(NSString *log) {
+  NSData *d = log ? [NSData dataWithContentsOfFile:log options:NSDataReadingMappedAlways error:nil] : nil;
+  NSUInteger most = MIN(d.length, 4096);
+  NSString *end = [[NSString alloc] initWithData:[d subdataWithRange:NSMakeRange(d.length - most, most)] encoding:NSISOLatin1StringEncoding];
+  NSString *last = [[end stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"].lastObject;
+  return [last hasPrefix:@SR_LAST_WORDS] ? [last substringFromIndex:strlen(SR_LAST_WORDS)] : nil;
+}
+
 @implementation SRServer (Detached)
 
 // What is known of an app that has exited: { exit: { pid, process, reason, status | signal }, log? }.
@@ -124,6 +133,11 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
       return;
     }
     told = YES;
+    NSString *why = r.exitStatus ? LastWords(r.logPath) : nil;
+    if (why) {
+      [client finish:SRError(@"launch_failed", @"%@ can't start: %@", r.title, why)];
+      return;
+    }
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
     if (r.exitStatus) {
       [d addEntriesFromDictionary:[self describeExit:r]];

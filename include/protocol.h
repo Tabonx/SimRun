@@ -10,6 +10,8 @@
 // showing it). The sim side only rewrites a display buffer older than the newest acknowledged frame.
 #pragma once
 #include <mach/mach.h>
+// Starts the last line an app writes when SimRun's code in it ends it: why, for who ran it.
+#define SR_LAST_WORDS "SimRun: "
 #define SR_PORT_SLOT_HOST 0
 #define SR_PORT_SLOT_REPLY 1   // while the app starts itself again: the script's reply port (the script module)
 enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_MSG_FRAME_ACK,

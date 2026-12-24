@@ -5,10 +5,9 @@
 #import "language.h"
 #include "scenes/scenes.h"
 #include "statusbar/statusbar.h"
+#include "protocol.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
-
-#define LOG(fmt, ...) fprintf(stderr, "[settings] " fmt "\n", ##__VA_ARGS__)
 
 @interface NSObject (SRSettings)
 + (id)shared;
@@ -168,7 +167,7 @@ void SRSettingsStart(void) {
   }
   NSString *problem = SRSettingsChange(changes);
   if (problem) {
-    LOG("%s", problem.UTF8String);
+    fprintf(stderr, SR_LAST_WORDS "%s\n", problem.UTF8String);
     exit(2);
   }
   SRLanguageApply();
