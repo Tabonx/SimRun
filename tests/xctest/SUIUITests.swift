@@ -120,15 +120,15 @@ final class SUIUITests: XCTestCase {
         XCTAssertFalse(app.keyboards.element.exists)
         let field = app.textFields["Type here"]
         field.tap()
-        XCTAssertTrue(app.keys["h"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.keys["h"].isHittable)
-        type("hi")
-        wait { field.value as? String == "hi " }
+        XCTAssertTrue(app.keys["T"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keys["T"].isHittable)
+        type("Teh")
+        wait { field.value as? String == "The " }
         XCUIDevice.shared.orientation = .landscapeLeft
         wait { self.app.keys["q"].frame.height < self.app.keys["q"].frame.width }
         XCTAssertTrue(app.keys["q"].isHittable)
-        type("you")
-        wait { field.value as? String == "hi you " }
+        type("world")
+        wait { field.value as? String == "The world " }
         XCUIDevice.shared.orientation = .portrait
         app.keyboards.buttons["Return"].tap()
         XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 10))
