@@ -33,11 +33,15 @@ typedef struct {
   uint32_t reserved;
   uint64_t present_time;
 } sr_frame_msg_t;
-// host -> sim reply to an SR_MSG_FRAME: frames older than on_screen_seq are no longer on screen.
+// host -> sim reply to an SR_MSG_FRAME: frames older than on_screen_seq are no longer on screen. watched: someone sees
+// each frame (a window, a film, a browser), not just the one a screenshot finds.
 typedef struct {
   mach_msg_header_t h;
   uint64_t on_screen_seq;
+  uint32_t watched, reserved;
 } sr_frame_ack_msg_t;
+// The least time between two frames that nobody watches, in ms: less than what a script's waitForIdle takes for quiet.
+#define SR_UNWATCHED_INTERVAL 50
 
 // Sampled FNV-1a checksum of a BGRA IOSurface (a 64x128 grid of pixels): cheap enough to run per frame, and changes
 // whenever a meaningful part of the surface is redrawn. Diagnostic only.

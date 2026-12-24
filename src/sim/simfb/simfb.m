@@ -115,6 +115,9 @@ static SRDisplayBuffer gDB[kDisplayBuffers];
 static IOSurfaceRef gScreen;
 static int gLastSent = -1;
 static _Atomic uint64_t gOnScreenSeq;          // newest frame the host confirmed on screen
+static atomic_bool gUnwatched;
+static _Atomic(CFRunLoopRef) gDisplayLoop;
+static _Atomic uint64_t gPresentedAt;
 static mach_port_t gViewer, gAckPort;
 static uint32_t gViewerSurfaceID;
 static uint64_t gDropped;
@@ -137,6 +140,7 @@ static void ack_init(void) {
         mach_msg_destroy(&m.a.h);
         continue;
       }
+      atomic_store(&gUnwatched, !m.a.watched);
       uint64_t seq = m.a.on_screen_seq, cur = atomic_load(&gOnScreenSeq);
       while (seq > cur && !atomic_compare_exchange_weak(&gOnScreenSeq, &cur, seq)) {}
     }
@@ -156,12 +160,21 @@ static void viewer_init(void) {
     LOG("viewer sink: port %#x\n", gViewer);
   }
 }
-static uint64_t now_ms(void) {
+static mach_timebase_info_data_t timebase(void) {
   static mach_timebase_info_data_t tb;
   if (!tb.denom) {
     mach_timebase_info(&tb);
   }
-  return mach_absolute_time() * tb.numer / tb.denom / 1000000;
+  return tb;
+}
+static uint64_t now_ms(void) {
+  return mach_absolute_time() * timebase().numer / timebase().denom / 1000000;
+}
+EXPORT uint64_t SimRunFBNextFrame(CFRunLoopRef display) {
+  if (display != atomic_load(&gDisplayLoop) || !atomic_load(&gUnwatched) || getenv("CLOCK_RATE")) {
+    return 0;
+  }
+  return atomic_load(&gPresentedAt) + SR_UNWATCHED_INTERVAL * NSEC_PER_MSEC * timebase().denom / timebase().numer;
 }
 static IOSurfaceRef create_surface(size_t w, size_t h, OSType format) {
   return IOSurfaceCreate((__bridge CFDictionaryRef)@{
@@ -813,6 +826,8 @@ EXPORT bool SFBSwapchainSwapSubmit(CFTypeRef s, CFErrorRef *err) {
     viewer_present(surf, rect, seq, sc->display);
   }
   [sc->surfaces removeAllObjects];
+  atomic_store(&gDisplayLoop, CFRunLoopGetCurrent());
+  atomic_store(&gPresentedAt, mach_absolute_time());
   if (sc->cb) {
     SFBSwapCallback cb = sc->cb;
     void *ctx = sc->cb_ctx;

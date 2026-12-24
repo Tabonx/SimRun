@@ -315,3 +315,19 @@ Frames are complete at present time (unchanged 5 ms later), but only inside the 
 hold an older frame. On an iPad that left a strip of old memory at the top of the screen in 6 of 22 launches. So the fake
 SimFramebuffer keeps the screen's picture in a surface of its own, updates each present's rect there, dropped frames too,
 and copies the display buffers from it (0 of 32 launches; the extra blit isn't measurable, 1.3 and 1.5 ms per frame).
+
+## Frames nobody watches
+
+A frame costs SimRun about 3.5 ms of CPU: CoreAnimation encodes some 105 render passes for it (Liquid Glass and its
+blurs) and flushes them in 2.9 command buffers, all replayed by sim2host. A headless app that nobody watches is therefore
+drawn at most 20 times a second.
+
+CoreAnimation draws each frame in a block that `CA::WindowServer::Server::timer_callback` puts on the display thread's
+run loop. The block shows whatever has changed by the time it runs, so `src/sim/shims/app/render/pace.m` interposes
+`CFRunLoopPerformBlock`, holds the block until 50 ms after the last frame, and lets it stand for those that come meanwhile.
+The first frame after a still screen isn't held. The app's animations and display links keep their own time.
+
+The host's answer to a frame says whether someone watches: a window, a film, or a browser. A screenshot taken within 60 ms of the
+last frame waits that time out, so that it shows what is being held. On a manual clock (`CLOCK_RATE`) every frame is drawn.
+
+Twelve swipes in Epoch's movie detail took 5.2 to 6.0 s of the server's CPU before, and 1.8 to 2.1 s with this.

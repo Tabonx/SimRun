@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 #import <QuartzCore/QuartzCore.h>
 #import "app.h"
+#include "pace.h"
 #include <dlfcn.h>
 #include "scenes/scenes.h"
 
@@ -117,14 +118,18 @@ void SRRenderSetKeyboard(uint32_t contextID) {
   keyboard.contextId = contextID;
 }
 
+static void *framebuffer_function(const char *name) {
+  const char *framework = getenv("SIMULATOR_FRAMEBUFFER_FRAMEWORK");
+  void *simfb = framework ? dlopen(framework, RTLD_NOW | RTLD_NOLOAD) : NULL;
+  return simfb ? dlsym(simfb, name) : NULL;
+}
+
 void SRRenderSetOrientation(long orientation) {
   if (orientation < 1 || orientation > 4 || orientation == gOrientation) {
     return;
   }
   gOrientation = orientation;
-  const char *framework = getenv("SIMULATOR_FRAMEBUFFER_FRAMEWORK");
-  void *simfb = framework ? dlopen(framework, RTLD_NOW | RTLD_NOLOAD) : NULL;
-  void (*turnFrames)(long) = simfb ? dlsym(simfb, "SimRunFBSetOrientation") : NULL;
+  void (*turnFrames)(long) = framebuffer_function("SimRunFBSetOrientation");
   if (turnFrames) {
     turnFrames(orientation);
   }
@@ -137,6 +142,7 @@ void SRRenderSetOrientation(long orientation) {
 
 void SRRenderStart(void) {
   gServer = [NSClassFromString(@"CAWindowServer") serverWithOptions:@{}];
+  SRRenderPace(framebuffer_function("SimRunFBNextFrame"));
   id md = [NSClassFromString(@"CADisplay") valueForKey:@"mainDisplay"];
   CGRect b = CGRectZero;
   [(NSValue *)[md valueForKey:@"bounds"] getValue:&b size:sizeof b];
