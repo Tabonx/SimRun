@@ -9,6 +9,7 @@
 #import "xctest.h"
 #import "spi.h"
 #import <objc/runtime.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 
@@ -84,6 +85,10 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
   }
   setvbuf(stdout, NULL, _IOLBF, 0);   // what the tests printed before a crash
   unsetenv("SIMRUN_TEST");   // for this process, not for ones it starts
+  void (*alwaysSkip)(void) = dlsym(RTLD_DEFAULT, "SRClockAlwaysSkip");
+  if (alwaysSkip) {
+    alwaysSkip();
+  }
   SREmit(@{ @"event": @"process", @"pid": @(getpid()) });
   setenv("XCTestSessionIdentifier", NSUUID.UUID.UUIDString.UTF8String, 1);
   setenv("XCTestBundlePath", [SRTestPlan()[@"bundle"] UTF8String], 1);

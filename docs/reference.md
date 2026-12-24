@@ -70,7 +70,7 @@ them in Launch With….
 | `AUDIO_INPUT_LOOP=1` | With `AUDIO_INPUT=<file>`: play the file over and over (`simrun run --mic-loop`) |
 | `CAMERA_INPUT=mac \| mac:<id-or-name> \| <file>` | What the app's camera sees ([camera.md](camera.md)): the Mac's default camera (default), a specific Mac camera by uniqueID or name, or a static image / video file (`simrun run --camera`, Launch Options ▸ Camera). A Mac camera needs SimRun's camera permission on the Mac; a file needs none ([camera.md](camera.md#permission)) |
 | `CAMERA_INPUT_LOOP=1` | With `CAMERA_INPUT=<video-file>`: play the video file over and over (`simrun run --camera-loop`) |
-| `CLOCK_RATE=manual \| <speed>`, `CLOCK_DATE=<s since 1970>`, `RANDOM_SEED=<number>` | The app's clock and random numbers ([determinism.md](determinism.md)) (`simrun run --clock`, `--date`, `--seed`) |
+| `CLOCK_RATE=manual \| jump \| <speed>`, `CLOCK_DATE=<s since 1970>`, `RANDOM_SEED=<number>` | The app's clock and random numbers ([determinism.md](determinism.md)) (`simrun run --clock`, `--date`, `--seed`) |
 | `NETWORK_RECORD=<file>`, `NETWORK_REPLAY=<file>`, `NETWORK_CONDITIONS=offline \| slow \| latency=<ms>,rate=<kB/s>` | The app's HTTP requests ([determinism.md](determinism.md#the-network)) (`simrun run --record`, `--replay`, `--network`) |
 | `NETWORK_RECORD_SECRETS=1` | Recordings keep credentials |
 | `SIMRUN_HEADLESS=1` | `simrun run` runs every app headless, as with `--headless` (read by `simrun`, not SimRun) |
