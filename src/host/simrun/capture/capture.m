@@ -44,6 +44,8 @@ static NSArray<NSDictionary *> *ReadStates(NSString *file, NSString **problem) {
     *problem = [NSString stringWithFormat:@"cannot read %@", file];
     return nil;
   }
+  source = [source stringByReplacingOccurrencesOfString:@"(?m)^(export default|module\\.exports *=)" withString:@"globalThis.states =" options:NSRegularExpressionSearch
+                                                  range:NSMakeRange(0, source.length)];
   dlopen("/System/Library/Frameworks/JavaScriptCore.framework/JavaScriptCore", RTLD_LAZY);   // what no other command pays for
   JSContext *js = [NSClassFromString(@"JSContext") new];
   __block NSString *thrown = nil;

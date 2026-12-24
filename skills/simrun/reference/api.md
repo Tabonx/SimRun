@@ -87,7 +87,7 @@ in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 
 These work too: `click`, `textContent`, `innerText`, `inputValue`, `pressSequentially`, `scrollIntoViewIfNeeded`, `clear`,
 `boundingBox`, `check`, `uncheck`, `setChecked`, `isChecked`, `isHidden`, `isDisabled`, `allTextContents`,
-`page.locator("#identifier")`, `page.locator("text=Save")`, `page.waitForTimeout(ms)`, `page.keyboard.press(key)` and
+`page.goBack()`, `page.locator("#identifier")`, `page.locator("text=Save")`, `page.waitForTimeout(ms)`, `page.keyboard.press(key)` and
 `page.keyboard.type(text)`. There is no CSS and no chaining of `getBy…` on a locator.
 
 ### Reading

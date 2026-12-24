@@ -23,8 +23,13 @@ await expect(toggle).toHaveValue('on');
 expect(await toggle.textContent()).toBe(await toggle.text());
 expect((await toggle.boundingBox()).width).toBeGreaterThan(0);
 await page.waitForTimeout(10);
+await page.getByRole('button', { name: 'Row 1' }).click();
+await expect(page.getByText('Detail 1')).toBeVisible();
+await page.goBack();
+await expect(toggle).toBeVisible();
 
 await throwsMatching(() => toggle.hover(), /A locator has no hover\. It has: .*tap/);
+await throwsMatching(() => page.getByRole('button').getByText('x'), /no getByText\. Narrow it down with \.filter/);
 await throwsMatching(() => page.locator('div > a'), /no CSS.*getByRole/);
 await throwsMatching(() => page.snapshot().includes('x'), /gives a promise.*\(await app\.snapshot\(…\)\)\.includes/);
 await throwsMatching(() => expect(page.snapshot()).toContain('x'), /got a promise from app\.snapshot\(\)/);

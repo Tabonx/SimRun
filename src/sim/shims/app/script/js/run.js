@@ -55,7 +55,8 @@ internal.named = (object, name) => {
   return Object.setPrototypeOf(object, new Proxy(Object.prototype, {
     get: (target, key, receiver) => {
       if (typeof key === 'string' && !key.startsWith('_') && !(key in target) && key !== 'then' && key !== 'toJSON') {
-        throw new TypeError(`${name} has no ${key}. It has: ${names.join(', ')}`);
+        const instead = name === 'A locator' && /^getBy|^locator$/.test(key) ? ' Narrow it down with .filter({ hasText }), .first() or .nth(i).' : '';
+        throw new TypeError(`${name} has no ${key}.${instead} It has: ${names.join(', ')}`);
       }
       return Reflect.get(target, key, receiver);
     },

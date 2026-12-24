@@ -37,7 +37,7 @@ capture -o three -f wrong.json $APPS/SUI.app
 simrun run --detach --headless -p signed-in $APPS/SUI.app > /dev/null
 simrun eval SUI "objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'setObject:forKey:', 'me', 'user')"
 simrun quit SUI
-echo "({ a: async () => console.log(String(objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'stringForKey:', 'user'))) })" > user.js
+echo "export default { a: async () => console.log(String(objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'stringForKey:', 'user'))) }" > user.js
 capture -o four -f user.js -p signed-in $APPS/SUI.app && grep -q me $TMP/out || fail "the data of a profile"
 [[ $(simrun profiles $APPS/SUI.app) == *": signed-in" ]] || fail "left: $(simrun profiles $APPS/SUI.app)"
 

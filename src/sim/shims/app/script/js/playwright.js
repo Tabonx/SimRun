@@ -65,6 +65,11 @@ page.locator = selector => {
 };
 page.getByPlaceholder = (text, options) => locators.getByPlaceholder(text, options);
 page.waitForTimeout = ms => internal.sleep(ms);
+// With the navigation bar's button, or as the thumb does from the left edge where there is none.
+page.goBack = async () => {
+  const button = locators.getByTestId('BackButton').first(), { width, height } = page.app.screen();
+  await (await button.count() ? button.tap() : page.app.swipe(2, height / 2, width * 0.9, height / 2, { duration: 200 }));
+};
 page.keyboard = Object.freeze({
   press: key => page.app.press(key),
   type: text => page.app.type(text),
