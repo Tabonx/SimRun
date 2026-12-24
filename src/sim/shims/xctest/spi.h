@@ -91,7 +91,8 @@
 - (id)initWithConnection:(id)connection pid:(int)pid remoteInterfaceCapabilities:(id)capabilities;
 + (id)capabilitiesBuilder;
 - (id)capabilities;
-// XCTImage and what it is made of
+// XCTScreenshotRequest, XCTImage and what it is made of
+- (CGRect)rect;
 - (instancetype)initWithUniformTypeIdentifier:(NSString *)uti compressionQuality:(double)quality;
 - (instancetype)initWithScale:(double)scale;
 - (instancetype)initWithData:(NSData *)data encodedIn:(id)encoding metadata:(id)metadata;

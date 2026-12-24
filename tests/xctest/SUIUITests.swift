@@ -177,6 +177,12 @@ final class SUIUITests: XCTestCase {
         attachment.name = "The app"
         attachment.lifetime = .keepAlways
         add(attachment)
+        let title = app.staticTexts["SwiftUI (sim build)"]
+        XCTAssertEqual(title.screenshot().image.size.width, title.frame.width, accuracy: 1)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        wait { title.frame.width < 200 }
+        XCTAssertEqual(title.screenshot().image.size.width, title.frame.width, accuracy: 1)
+        XCUIDevice.shared.orientation = .portrait
     }
 
     @MainActor

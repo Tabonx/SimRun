@@ -550,21 +550,31 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 // draw.
 - (void)_XCT_requestScreenshot:(id)request withReply:(void (^)(id, NSError *))reply {
   SRTarget *t = Foreground();
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSDictionary *answer;
-    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
-    while (!(answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
-           t.state != SRNotRunning && end.timeIntervalSinceNow > 0) {
-      usleep(50000);
-    }
-    if (!answer[@"png"]) {
-      reply(nil, Error(answer[@"error"]));
-      return;
-    }
-    id encoding = [[NSClassFromString(@"XCTImageEncoding") alloc] initWithUniformTypeIdentifier:@"public.png" compressionQuality:1];
-    id metadata = [[NSClassFromString(@"XCTImageMetadata") alloc] initWithScale:[[NSClassFromString(@"UIScreen") valueForKeyPath:@"mainScreen.scale"] doubleValue]];
-    reply([[NSClassFromString(@"XCTImage") alloc] initWithData:answer[@"png"] encodedIn:encoding metadata:metadata], nil);
-  });
+  CGRect rect = [request rect];
+  void (^take)(NSNumber *, NSError *) = ^(NSNumber *orientation, NSError *noOrientation) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSDictionary *answer;
+      NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
+      while (!(answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
+             t.state != SRNotRunning && end.timeIntervalSinceNow > 0) {
+        usleep(50000);
+      }
+      double scale = [[NSClassFromString(@"UIScreen") valueForKeyPath:@"mainScreen.scale"] doubleValue];
+      NSData *png = answer[@"png"] ? SRScreenshotOnDisplay(answer[@"png"], rect, scale, orientation.integerValue) : nil;
+      if (!png) {
+        reply(nil, Error(answer[@"error"] ?: @"nothing of the screen is in the rectangle of the screenshot"));
+        return;
+      }
+      id encoding = [[NSClassFromString(@"XCTImageEncoding") alloc] initWithUniformTypeIdentifier:@"public.png" compressionQuality:1];
+      id metadata = [[NSClassFromString(@"XCTImageMetadata") alloc] initWithScale:scale];
+      reply([[NSClassFromString(@"XCTImage") alloc] initWithData:png encodedIn:encoding metadata:metadata], nil);
+    });
+  };
+  if (t) {
+    Ask(t.pid, @{ @"op": @"orientation" }, take);
+  } else {
+    take(nil, nil);
+  }
 }
 // What the app posts for user interface testing: the runner waits for none of it.
 - (void)_XCT_registerForAccessibilityNotification:(int)notification reply:(void (^)(NSNumber *, NSError *))reply {
