@@ -86,14 +86,18 @@ internal.poll = async (probe, timeout, interval = 60) => {
   if (internal.ready) {
     await internal.ready();
   }
-  const deadline = native.clock.uptime() + timeout;
-  for (;;) {
-    const r = await probe();
-    if (r.done || native.clock.uptime() >= deadline) {
-      return r;
-    }
+  const deadline = native.clock.uptime() + timeout, patience = native.clock.real?.() + timeout;
+  let r;
+  while (!(r = await probe()).done && native.clock.uptime() < deadline) {
     await sleep(interval);
   }
+  // A clock that jumps can be there long before what comes from outside the app, a web page for one: it gets as much time
+  // of the Mac's.
+  while (!r.done && native.clock.own && native.clock.rate() === 1 && native.clock.real() < patience) {
+    await new Promise(resolve => native.clock.waitReal(interval, resolve));
+    r = await probe();
+  }
+  return r;
 };
 
 // Resolves once no frame has been presented and no request been under way for `quiet` ms (true), or after `timeout` ms of

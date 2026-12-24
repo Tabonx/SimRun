@@ -16,6 +16,14 @@ SR_EXPORT void SRClockSetDate(double date, BOOL hold);
 SR_EXPORT void SRClockJump(double seconds);
 // Calls `block` on the main queue once `seconds` of the app's time have passed. This is what makes a manual clock run.
 SR_EXPORT void SRClockAfter(double seconds, dispatch_block_t block);
+// Whether time passes faster while someone waits in SRClockAfter: on a manual clock, and on one that jumps.
+SR_EXPORT BOOL SRClockSkipsWaits(void);
+// On a clock that jumps: this process always waits, as one that runs tests does.
+SR_EXPORT void SRClockAlwaysSkip(void);
+// Something is on its way from outside the app until the block is called, or for `patience` real seconds: no time is skipped.
+SR_EXPORT dispatch_block_t SRClockHold(const char *what, double patience);
+// On a clock that jumps: another process works for this one, so it has to be at rest too, until it exits or `on` is NO.
+SR_EXPORT void SRClockWatch(pid_t pid, BOOL on);
 // On a manual clock calls `block` on the main queue once the app is launched and at rest: a script that looked at it
 // earlier, or a screenshot taken, would find it in a different state each time. Else calls it at once.
 SR_EXPORT void SRClockWhenAtRest(dispatch_block_t block);

@@ -411,7 +411,7 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"environment": @{ @"type": @"object", @"additionalProperties": strings, @"description": @"Environment variables for the app." },
       @"profile": Property(@"string", @"Name of a data container of its own, made on first use: a new name starts the app with no data. Default: the app's usual one, whose data persists."),
       @"device": Property(@"string", @"Device type, such as iPhone SE (3rd generation)."),
-      @"clock": Property(@"string", @"manual: the app's time stands still but while a script or an action waits, so animations and timers never race with you; with seed, date and replay two runs give the same pixels. Or a number: how many times faster than real time."),
+      @"clock": Property(@"string", @"manual: the app's time stands still but while a script or an action waits, so animations and timers never race with you; with seed, date and replay two runs give the same pixels. jump: as usual, but what an action and the app only wait for is skipped, for speed. Or a number: how many times faster than real time."),
       @"date": Property(@"string", @"The date the app starts at: 2026-01-31, 2026-01-31T09:30 or with a zone. HTTPS keeps working."),
       @"timeZone": Property(@"string", @"The app's time zone, such as America/New_York."),
       @"seed": Property(@"integer", @"Makes the app's random numbers and UUIDs the same in every run."),

@@ -11,6 +11,7 @@
 #include <os/lock.h>
 #include <stdatomic.h>
 #import "app.h"
+#import "clock.h"
 
 int gSRNetworkVerbose;
 #define VLOG(fmt, ...) \
@@ -68,8 +69,11 @@ NSArray<NSDictionary *> *SRNetworkRequests(void) {
   return all;
 }
 
+@interface SRURLProtocol : NSURLProtocol
+@end
+
 // ---------------------------------------------------------------- what is on its way
-static const char kStarted;
+static const char kStarted, kHold;
 static const NSTimeInterval kPatience = 10;   // a request that takes longer is one that waits for events
 static double Now(void) {   // real time, also in an app with a clock of its own
   static uint64_t (*now)(void);
@@ -113,14 +117,32 @@ static BOOL IsTelemetry(NSURLSessionTask *task) {
   }
   return NO;
 }
+// A clock that jumps doesn't while a request is out, until it is done. Those SRURLProtocol takes go out as another one, or
+// wait for the app's time.
+static void HoldClockFor(NSURLSessionTask *task) {
+  if (![SRURLProtocol canInitWithTask:task]) {
+    objc_setAssociatedObject(task, &kHold, SRHoldClock("the network", kPatience), OBJC_ASSOCIATION_COPY);
+  }
+}
 static void WatchTasks(void) {
   Class class = NSClassFromString(@"__NSCFLocalSessionTask") ?: NSURLSessionTask.class;
+  Method set = class_getInstanceMethod(class, @selector(setState:));
+  void (*setState)(id, SEL, NSInteger) = (void *)method_getImplementation(set);
+  class_replaceMethod(class, @selector(setState:), imp_implementationWithBlock(^(NSURLSessionTask *task, NSInteger state) {
+    setState(task, @selector(setState:), state);
+    dispatch_block_t done = state == NSURLSessionTaskStateRunning ? nil : objc_getAssociatedObject(task, &kHold);
+    if (done) {
+      objc_setAssociatedObject(task, &kHold, nil, OBJC_ASSOCIATION_COPY);
+      done();
+    }
+  }), method_getTypeEncoding(set));
   Method m = class_getInstanceMethod(class, @selector(resume));
   void (*resume)(id, SEL) = (void *)method_getImplementation(m);
   IMP mine = imp_implementationWithBlock(^(NSURLSessionTask *task) {
     if (![task isKindOfClass:NSURLSessionWebSocketTask.class] && !objc_getAssociatedObject(task, &kStarted)) {
       objc_setAssociatedObject(task, &kStarted, @(Now()), OBJC_ASSOCIATION_RETAIN);
       if (!IsTelemetry(task)) {
+        HoldClockFor(task);
         os_unfair_lock_lock(&gLock);
         [gTasks addObject:task];
         os_unfair_lock_unlock(&gLock);
@@ -133,9 +155,6 @@ static void WatchTasks(void) {
 
 // ---------------------------------------------------------------- the protocol
 static NSString *const kOurs = @"dev.simrun.network.ours";
-
-@interface SRURLProtocol : NSURLProtocol
-@end
 
 // The session that makes the requests which go on, and whose they are.
 @interface SRForwarder : NSObject <NSURLSessionDataDelegate>

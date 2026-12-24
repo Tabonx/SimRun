@@ -26,6 +26,7 @@ The script takes no longer than on the Mac's clock: 17.9 s against 20.9 s (media
 | Option | |
 |---|---|
 | `--clock manual` | Time passes only while a script waits. |
+| `--clock jump` | Time passes as usual, but jumps ahead while a script waits and nobody has anything to do. |
 | `--clock 10` | Time passes ten times faster than it does (up to 100). |
 | `--date <date>` | The app starts at this date. Without `--clock` time then passes as usual. |
 | `--time-zone <name>` | The app's time zone. |
@@ -57,6 +58,29 @@ An hour of an idle app passes in less than a minute with `runFor("01:00:00")`.
 - The launch ends 5, 10, 15 or 20 s into the app's time: half a second after its last frame, rounded up.
 - The caret doesn't blink.
 - SwiftUI draws on the main thread only.
+
+### On a clock that jumps
+
+A script on the Mac's clock mostly waits: for animations, for `waitForIdle`'s quiet time, for a poll. `--clock jump` leaves
+that out. All else is as on the Mac's clock: the app computes, draws every frame and asks the network at its own speed.
+
+- **When it jumps** (`jump.m`): a script waits, no thread of the app runs, and no answer is awaited from the GPU, a daemon
+  or the network. Then the clock goes to the next timer. The kernel tells in half a microsecond whether a process runs
+  (`proc_pidinfo`), so an animation loses only its pauses between frames.
+- **Long jumps want longer stillness**, a hundredth of the jump, 20 us to 2 ms: a block on its way to a new thread shows
+  in none for some microseconds.
+- **A timeout of `waitFor`, `expect` or an action** also takes as long in real time. What comes from outside unseen, a
+  WebSocket for one, gets all the time it was given.
+- **AttributeGraph** prepares SwiftUI's types on a thread of its own for a second or more after a launch. Nobody waits for
+  it, so the clock doesn't.
+- **`simrun test --clock jump`** has the test runner and the app share one clock, in a file they both map
+  (`CLOCK_SHARED`). It jumps when both only wait ([xctest.md](xctest.md#skipping-the-waits)).
+- 14 screens of Epoch, each launched, waited for and photographed, three of them scrolled to the end: the
+  waiting and scrolling takes 11 s instead of 63 s, and the pictures are the same but for the clock in the status bar.
+- Runs don't repeat to the pixel in the middle of a motion. For that take a manual clock.
+- **A web view's processes** count as the app's, and the clock waits while a page loads. What the page itself waits for
+  later, a `setTimeout` or a `fetch`, takes real time and isn't seen.
+- A WebSocket and Network.framework aren't watched. The app's own timeouts for them may be up early.
 
 ### Motion
 

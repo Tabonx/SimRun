@@ -128,6 +128,25 @@ class Clock(RepeatTest):
         self.assertGreaterEqual(times["animate"], 1399)
         self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
 
+    def test_jumps_over_what_is_only_waited_for(self):
+        self.launch("--clock", "jump", path="/slow")
+        started = time.monotonic()
+        times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
+        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1400]):
+            self.assertTrue(due - 1 <= at < due + 300, (name, at))
+        self.eval("await sleep(60000)")
+        self.assertLess(time.monotonic() - started, 30)
+
+    def test_jump_waits_for_the_network(self):
+        self.launch("--clock", "jump", path="/slow")   # the request times out after 5 s
+        self.assertRegex(self.press("Fetch", "response", "await sleep(20000)"), "^200 answer")
+
+    def test_jump_gives_up_in_real_time(self):
+        self.launch("--clock", "jump")
+        started = time.monotonic()
+        self.eval("await app.getByText('nothing').waitFor({ timeout: 3000 }).catch(() => {})")
+        self.assertGreaterEqual(time.monotonic() - started, 3)
+
     def test_needs_a_clock_of_its_own(self):
         self.launch()
         done = simrun("eval", "RepeatTest", "app.clock.now()")
@@ -302,7 +321,7 @@ class Touches(unittest.TestCase):
 class Options(unittest.TestCase):
     def test_wrong_values(self):
         for option, value in [("--clock", "0"), ("--clock", "fast"), ("--date", "tomorrow"), ("--time-zone", "Mars/Base"), ("--seed", "-1"),
-                              ("--replay", "/nowhere.har"), ("--record", "/nowhere/x.har"), ("--network", "latency=x")]:
+                              ("--replay", "/nowhere.har"), ("--record", "/nowhere/x.har"), ("--network", "latency=x"), ("--clock", "leap")]:
             status, reply = simrun_json("run", "--detach", "--headless", option, value, APP)
             self.assertEqual((status, reply["error"]["code"]), (2, "usage"), reply)
             self.assertIn(option, reply["error"]["message"])

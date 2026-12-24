@@ -50,12 +50,16 @@ static uint64_t Creep(uint32_t sequence) {
   return n > kMostReads ? n - kMostReads : 0;
 }
 
+// What the app's time is counted from: the Mac's, and what was jumped over.
+static uint64_t Now(void) {
+  return SRRealNow() + (gJumps ? SRJumped() : 0);
+}
 uint64_t SRVirtualNow(void) {
   for (;;) {
     uint32_t s = atomic_load_explicit(&gSequence, memory_order_acquire);
     uint64_t r0 = atomic_load_explicit(&gR0, memory_order_relaxed), v0 = atomic_load_explicit(&gV0, memory_order_relaxed);
     double rate = atomic_load_explicit(&gRate, memory_order_relaxed);
-    uint64_t now = rate == 0 ? r0 : SRRealNow();
+    uint64_t now = rate == 0 ? r0 : Now();
     atomic_thread_fence(memory_order_acquire);
     if (!(s & 1) && s == atomic_load_explicit(&gSequence, memory_order_relaxed)) {
       if (rate == 0) {
@@ -73,6 +77,9 @@ uint64_t SRRealFor(uint64_t v) {
     return real;
   }
   return rate == 0 ? UINT64_MAX : real + (uint64_t)((v - now) / rate);
+}
+uint64_t SRBaseFor(uint64_t v) {
+  return v - atomic_load(&gV0) + atomic_load(&gR0);
 }
 uint64_t SRVirtualContinuousOffset(void) {
   return gContinuousOffset;
@@ -93,7 +100,7 @@ static void SetState(uint64_t r0, uint64_t v0, double rate) {
 }
 void SRVirtualSet(uint64_t v) {
   pthread_mutex_lock(&gChange);
-  SetState(SRRealNow(), v, atomic_load(&gRate));
+  SetState(Now(), v, atomic_load(&gRate));
   pthread_mutex_unlock(&gChange);
 }
 
@@ -112,7 +119,7 @@ void SRClockSetRate(double rate) {
     return;
   }
   pthread_mutex_lock(&gChange);
-  SetState(SRRealNow(), SRVirtualNow(), rate);
+  SetState(Now(), SRVirtualNow(), rate);
   pthread_mutex_unlock(&gChange);
   SRTimersClockChanged();
 }
@@ -302,16 +309,20 @@ void SRClockStart(void) {
     return;
   }
   bool manual = rate && !strcmp(rate, "manual");
-  double speed = manual ? 0 : rate ? atof(rate) : 1;
+  gJumps = rate && !strcmp(rate, "jump");
+  double speed = manual ? 0 : rate && !gJumps ? atof(rate) : 1;
+  if (gJumps) {
+    SRJumpStart();
+  }
   struct timeval tv;
   gettimeofday(&tv, NULL);
-  int64_t wall = date ? (int64_t)(atof(date) * 1e9) : tv.tv_sec * 1000000000ll + tv.tv_usec * 1000ll;
-  uint64_t real = SRRealNow(), start = manual ? SRTicks(kManualUptime * 1e9) : real;
-  gContinuousOffset = manual ? 0 : RealContinuousNow() - real;
+  int64_t wall = date ? (int64_t)(atof(date) * 1e9) : tv.tv_sec * 1000000000ll + tv.tv_usec * 1000ll + NS(gJumps ? SRJumped() : 0);
+  uint64_t now = Now(), start = manual ? SRTicks(kManualUptime * 1e9) : now;
+  gContinuousOffset = manual ? 0 : RealContinuousNow() - SRRealNow();
   atomic_store(&gWallOffset, wall - NS(start));
-  SetState(real, start, speed);
+  SetState(now, start, speed);
   gClockOn = true;
-  VLOG("clock from %.3f at rate %g", wall / 1e9, speed);
+  VLOG("clock from %.3f at rate %g%s", wall / 1e9, speed, gJumps ? ", jumping" : "");
 }
 
 __attribute__((constructor)) static void Start(void) {

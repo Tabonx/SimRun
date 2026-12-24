@@ -156,7 +156,8 @@ ms since 1970 or a string.
 | `app.clock.pause()`, `app.clock.resume(rate = 1)` | Makes the clock manual, or lets it run. |
 | `app.clock.timers(within = 60000)` | What is due within that span: `{ in, repeats, owner, function }`. |
 
-On a manual clock `sleep`, timeouts and every wait count the app's time.
+On a manual clock `sleep`, timeouts and every wait count the app's time. With `--clock jump` too, but a timeout is up only
+after as much real time.
 
 ## Network
 
