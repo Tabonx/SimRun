@@ -151,6 +151,7 @@ final class SUIUITests: XCTestCase {
         XCTAssertTrue(web.webViews.staticTexts["WKWebView"].waitForExistence(timeout: 20))
         let field = web.webViews.textFields.firstMatch
         field.tap()
+        XCTAssertTrue(web.keyboards.element.waitForExistence(timeout: 10))
         field.typeText("hello")
         XCTAssertEqual(field.value as? String, "hello")
     }

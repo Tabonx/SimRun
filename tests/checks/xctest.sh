@@ -25,6 +25,7 @@ print("\n".join(sorted(f"{s} {t}" for t, s in last.items())))' $work/out)
   else
     fail "$what: exit status $exit, expected $want"
     diff <(print -r -- $expected | sort) <(print -r -- $got)
+    grep '"issues":\[[^]]' $work/out | grep -v '"message":"[^"]*on purpose'
   fi
 }
 
