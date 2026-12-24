@@ -338,7 +338,9 @@ static NSString *SRPlainString(id s) {
   mach_port_t _port, _scriptPort;
   dispatch_source_t _portSource, _procSource;
   IOSurfaceRef _surface;
-  NSMutableDictionary<NSNumber *, id> *_surfaces;
+  NSMutableDictionary<NSNumber *, id> *_surfaces;   // by ID; those not used for a second go
+  NSMutableSet<NSNumber *> *_usedSurfaces;
+  BOOL _forgetting;
   NSSize _contentSize;
   CGFloat _contentScale;
   BOOL _exited, _sawFrame, _takesScripts;
@@ -368,6 +370,7 @@ static NSString *SRPlainString(id s) {
   }
   _title = [title copy];
   _surfaces = [NSMutableDictionary dictionary];
+  _usedSurfaces = [NSMutableSet set];
   _scripts = [NSHashTable weakObjectsHashTable];
   _frameObservers = [NSMutableArray array];
   _textObservers = [NSMutableArray array];
@@ -770,6 +773,30 @@ static NSString *SRPlainString(id s) {
   }
 }
 
+- (void)forgetUnusedSurfacesLater {
+  if (_forgetting) {
+    return;
+  }
+  _forgetting = YES;
+  __weak SRSession *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    [weakSelf forgetUnusedSurfaces];
+  });
+}
+- (void)forgetUnusedSurfaces {
+  [_usedSurfaces addObject:@(IOSurfaceGetID(_surface))];
+  for (NSNumber *key in _surfaces.allKeys) {
+    if (![_usedSurfaces containsObject:key]) {
+      [_surfaces removeObjectForKey:key];
+    }
+  }
+  [_usedSurfaces removeAllObjects];
+  _forgetting = NO;
+  if (_surfaces.count > 1) {
+    [self forgetUnusedSurfacesLater];
+  }
+}
+
 // SIMFB_CHECK=1 (diagnostic): the sim side sends each frame's checksum at present time. Just before the window moves
 // on to the next frame, re-checksum the surface it has been showing: a difference means the producer drew into that
 // buffer while it was still on screen (tearing/flicker).
@@ -1075,6 +1102,7 @@ static NSString *SRPlainString(id s) {
         } else {
           _surfaces[key] = (__bridge_transfer id)s;
           cached = _surfaces[key];
+          [self forgetUnusedSurfacesLater];
         }
         _surface = (__bridge IOSurfaceRef)cached;
         CGFloat sc = m.p.scale > 0 ? m.p.scale : 3;
@@ -1105,6 +1133,7 @@ static NSString *SRPlainString(id s) {
           id named = m.h.msgh_size >= sizeof(sr_frame_msg_t) ? _surfaces[@(m.f.surface_id)] : nil;
           if (named) {
             _surface = (__bridge IOSurfaceRef)named;
+            [_usedSurfaces addObject:@(m.f.surface_id)];
             _frameTime = CMTimeGetSeconds(CMClockMakeHostTimeFromSystemUnits(m.f.present_time));
           }
           // Re-setting the same IOSurface makes CA pick up the new pixels (actions are disabled on this layer).

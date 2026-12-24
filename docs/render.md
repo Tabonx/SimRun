@@ -306,7 +306,8 @@ Heavy animations (Liquid Glass) and a busy main thread (e.g. a chatty app's log 
 
 Like CoreSimulator's SimFramebufferServer, the fake SimFramebuffer now copies each presented frame (GPU blit, ~1.7 ms
 latency, asynchronous to CA's display thread) into one of up to 4 display buffers it owns, and sends the host that buffer.
-It only makes another buffer when none is free, so an app whose screen is still has fewer (12 MB each on an iPhone 18 Pro).
+It only makes another buffer when none is free, and both sides let go of those not used for a second, so an app whose
+screen is still has one (12 MB on an iPhone 18 Pro). The first frame after that takes up to 10 ms longer.
 Each SR_MSG_FRAME carries a send-once reply right; the host answers with SR_MSG_FRAME_ACK two refresh intervals after
 showing the frame ("frames older than N are off screen"), and a display buffer is only rewritten once it is older than
 the newest acknowledged frame (or after 250 ms without an ack). With no free buffer the frame is dropped rather than

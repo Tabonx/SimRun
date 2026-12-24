@@ -102,9 +102,14 @@ command to the first frame:
 
 ## Memory
 
-An Epoch without a window takes about 80 MB itself and about 108 MB in SimRun: 16 of them 1.7 GB in SimRun. Those are the
-three framebuffers CoreAnimation draws into and two or three display buffers, 12 MB each, and what the GPU driver keeps.
-See [render.md](render.md#frame-ownership-tearingflicker-fix) for how many display buffers an app gets.
+An idle Epoch without a window takes about 170 MB: 80 MB itself, 61 MB for five pictures of its screen (CoreAnimation
+draws into three, SimRun keeps [two](render.md#frame-ownership-tearingflicker-fix)), and what the GPU driver keeps. It takes
+no CPU time.
+
+48 of them ran beside a Simulator on a MacBook Air with 16 GB before it swapped anything. macOS compressed what they
+didn't touch and dropped files it had cached. The 48th launch took 1.2 s and a screenshot 0.4 s, as with 10 of them. So
+SimRun neither queues launches nor quits idle apps. What a slow Mac runs out of first is CPU time: eight launched at once
+take 2.5 s each, sixteen 5 s.
 
 ## What didn't work
 
