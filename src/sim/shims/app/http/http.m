@@ -263,7 +263,9 @@ static NSData *BodyOf(NSURLRequest *request) {
 - (void)proceed {
   if (SRNetworkReplays()) {
     SRNetworkAnswer *a = SRNetworkRecorded(self.request, _sent);
-    if (!a) {
+    if (!a && SRNetworkAddsToReplay()) {
+      [self send];
+    } else if (!a) {
       fprintf(stderr, "[network] not in the recording: %s %s\n", self.request.HTTPMethod.UTF8String, self.request.URL.absoluteString.UTF8String);
       a = [SRNetworkAnswer new];
       a.error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil];
@@ -275,6 +277,9 @@ static NSData *BodyOf(NSURLRequest *request) {
     }
     return;
   }
+  [self send];
+}
+- (void)send {
   NSMutableURLRequest *request = [self.request mutableCopy];
   [NSURLProtocol setProperty:@YES forKey:kOurs inRequest:request];
   if (_sent) {
@@ -300,7 +305,8 @@ static NSData *BodyOf(NSURLRequest *request) {
        [outcome.allValues.firstObject description].UTF8String, from.UTF8String);
 }
 - (void)record:(SRNetworkAnswer *)a {
-  if (SRNetworkRecords()) {
+  BOOL failed = a.error || a.response.statusCode == 429 || a.response.statusCode >= 500;
+  if (SRNetworkRecords() && !(failed && SRNetworkAddsToReplay())) {
     SRNetworkRecord(self.request, _sent, a, _date, (Now() - _start) * 1000);
   }
 }

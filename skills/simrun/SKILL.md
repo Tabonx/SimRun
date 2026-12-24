@@ -74,7 +74,7 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
 - **`--clock manual`** stops the app's time while no script waits. Animations take no time of yours, and equal steps give
   equal pixels. `await app.clock.runFor("05:00")` lets five minutes pass. `--date` alone only sets the date.
 - **`--replay`** answers HTTP requests from the recording and keeps the app offline. A recording has no credentials, but
-  it has the response bodies: don't commit one with personal data.
+  it has the response bodies: don't commit one with personal data. `--record` with the same file adds what is missing.
 - **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
   `app.route("**/v1/**", route => route.abort())`. `--network offline` or `slow` sets the conditions.
 - **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It

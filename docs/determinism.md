@@ -111,6 +111,7 @@ Each place in the app's code that asks has a sequence of its own. So the order i
 |---|---|
 | `--record <file.har>` | Write each HTTP request with its response to a HAR 1.2 file, one entry per line. |
 | `--replay <file.har>` | Answer from the file. A request that isn't in it fails. |
+| both, with the same file | Answer from the file. A request that isn't in it goes to the network and is added, unless it fails, with status 429 or from 500. |
 | `--network offline` | No network. |
 | `--network slow` | 400 ms before each response, 50 kB/s. |
 | `--network latency=<ms>,rate=<kB/s>` | Other conditions. |

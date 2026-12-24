@@ -35,6 +35,7 @@ SR_HIDDEN int SRNetworkInFlight(void);
 
 SR_HIDDEN BOOL SRNetworkRecords(void);
 SR_HIDDEN BOOL SRNetworkReplays(void);
+SR_HIDDEN BOOL SRNetworkAddsToReplay(void);
 SR_HIDDEN void SRNetworkRecord(NSURLRequest *request, NSData *body, SRNetworkAnswer *answer, NSDate *start, double ms);
 // The recorded answer to a request, nil if there is none. The nth such request gets the nth recorded answer, those
 // after the last one the last.
