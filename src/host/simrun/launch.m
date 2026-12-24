@@ -40,6 +40,11 @@ NSString *RunRequest(NSArray<NSString *> *args, NSDictionary<NSString *, NSStrin
   if (err || !rest.count) {
     return err ?: @"which app? Give an .app";
   }
+  for (NSString *arg in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
+    if (names[arg] && ([arg hasPrefix:@"--"] || capture)) {
+      fprintf(stderr, "simrun: %s comes after the app, so the app gets it. Options of simrun go before the app\n", arg.UTF8String);
+    }
+  }
   if (capture) {
     [o addEntriesFromDictionary:@{ @"detach": @YES, @"headless": @YES, @"mute": @YES }];
   }

@@ -71,6 +71,10 @@ class Launching(unittest.TestCase):
         launch(FAIL_TEST)
         self.assertEqual(simrun("logs", "FailTest").stdout, "FailTest: \n")
 
+    def test_says_that_options_go_before_the_app(self):
+        done = simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "--detach")
+        self.assertIn("--detach comes after the app", done.stderr)
+
     def test_never_draws(self):
         self.failure("timeout", 5, "--timeout", "2", FAIL_TEST, "blank")
 
@@ -184,7 +188,7 @@ class Scripts(unittest.TestCase):
             simrun("eval", "SUI", "await app.waitForIdle(); app.getByRole('button', { name: 'Row 1' }).activate(); await sleep(50)")
             simrun("screenshot", "SUI", "-o", pushing)
             self.assertEqual(simrun("eval", "SUI", "app.getByText('Detail 1').isVisible()").stdout, "true\n")
-            simrun("screenshot", "SUI", "-o", pushed)
+            simrun("screenshot", "SUI", pushed)
             self.assertTrue(filecmp.cmp(pushing, pushed, shallow=False))
 
     def test_says_whose_a_name_is(self):
@@ -256,7 +260,7 @@ class Exits(unittest.TestCase):
         with open_end, stdin:
             screen = subprocess.run([SANDBOX, "eval", "SUI", "--snapshot"], stdin=stdin, capture_output=True, text=True, timeout=60)
         self.assertIn("button", screen.stdout)
-        wrong = simrun("screenshot", "SUI", "shot.png")
+        wrong = simrun("screenshot", "SUI", "shot.png", "other.png")
         self.assertEqual(wrong.returncode, 2)
         self.assertIn("screenshot <pid | app> [-p <profile>] [-o <file.png>] [--now]", wrong.stderr)
         self.assertLess(len(wrong.stderr), 500)

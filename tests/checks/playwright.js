@@ -27,6 +27,7 @@ await page.getByRole('button', { name: 'Row 1' }).click();
 await expect(page.getByText('Detail 1')).toBeVisible();
 await page.goBack();
 await expect(toggle).toBeVisible();
+await throwsMatching(() => page.goBack(), /no back button/);
 
 await throwsMatching(() => toggle.hover(), /A locator has no hover\. It has: .*tap/);
 await throwsMatching(() => page.getByRole('button').getByText('x'), /no getByText\. Narrow it down with \.filter/);

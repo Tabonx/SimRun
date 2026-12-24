@@ -28,7 +28,7 @@ const app = Object.freeze(internal.named(internal.trackAll({
   },
   // scrollTo(locator) or scrollTo('bottom'): down through a long screen, whose far rows don't exist yet
   scrollTo: async target => {
-    const { width, height } = native.ui.screen(), locator = target instanceof internal.Locator && target;
+    const { width, height } = native.ui.screen(), locator = target instanceof internal.Locator && target.first();
     if (!locator && target !== 'bottom') {
       throw new TypeError("scrollTo takes a locator or 'bottom'; app.swipe goes the other ways");
     }

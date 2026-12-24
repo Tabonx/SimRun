@@ -357,7 +357,7 @@ static int Hub(NSArray<NSString *> *args) {
 static int Screenshot(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output", @"--now": @"now" }, @[ @"--now" ], 1, 1, o, rest)) {
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output", @"--now": @"now" }, @[ @"--now" ], 1, 2, o, rest)) {
     return kUsage;
   }
   NSMutableDictionary *req = About(@"screenshot", rest[0], o);
@@ -367,7 +367,7 @@ static int Screenshot(NSArray<NSString *> *args) {
     return FailWith(reply, nil);
   }
   NSData *png = reply[@"png"];
-  NSString *out = o[@"output"];
+  NSString *out = o[@"output"] ?: rest.count > 1 ? rest[1] : nil;
   if (!out) {
     NSString *name = [rest[0] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
     if ([name rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound) {
