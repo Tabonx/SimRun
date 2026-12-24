@@ -10,8 +10,17 @@ simrun run --reload path/to/MyApp.app      # a plain Debug build
 simrun reload MyApp                        # or: simrun reload MyApp --watch
 ```
 
-It prints the functions that changed and exits with 0, with 1 when the files don't compile (the compiler's messages,
-with file and line) and with 8 when the change needs a relaunch. In the last two cases the app goes on as it was.
+It prints the functions that changed and exits with 0, or with 1 when the files don't compile (the compiler's messages,
+with file and line). The app then goes on as it was.
+
+## When a change needs a build
+
+Build the app with [`simrun build`](build.md) and `reload` does the rest itself. When a change can't be reloaded, or a
+resource, an Objective-C file or the project changed, it says so at once, builds, and starts the app again as it was
+launched. The app's data stays, its screen and state don't. If the build fails, the app goes on as it was.
+
+After a build with `xcodebuild` or Xcode, `reload` doesn't know how to build. It exits with 8 for a change that needs a
+relaunch, and it doesn't see changes in files other than Swift.
 
 ## What can change
 
@@ -41,7 +50,8 @@ Code that keeps running in its old version:
 ## Which files, which commands
 
 `info` from the app lists the object files its images were linked from (the `OSO` entries of the symbol tables) and
-when the app started. A source is changed when it is newer than what the app runs
+when the app started. Its images are those in the folder the app is in: a Debug build loads the frameworks of packages
+from `PackageFrameworks` next to the app, not from the copies inside it. A source is changed when it is newer than what the app runs
 or what the last build compiled. A new file is found when it is in a
 folder with other sources of the app, otherwise pass it by name. Xcode's build description
 (`Build/Intermediates.noindex/XCBuildData/*.xcbuilddata/task-store.msgpack`) has the `swiftc` command of each module.
@@ -70,9 +80,9 @@ and each static. `src/sim/shims/app/reload/` links the object file itself:
 - `patch.m` writes a jump at the start of each old function. The page is copied, changed and mapped over the original
   with `vm_remap`, which SIP allows in the process itself. A function shorter than the jump gets a branch to one in the
   memory of the image's code signature, which the kernel reads from the file.
-- `redraw.m` invalidates every AttributeGraph (`AG::Graph::value_mark_all`), lays out the app's own views again, and
-  reloads tables and collections whose data source class changed. UIKit's views are left alone: told to lay out, the
-  iPhone Duo's vertical bar grows over the screen.
+- `redraw.m` invalidates every AttributeGraph (`AG::Graph::value_mark_all`). It lays out the app's own views again, and
+  the views that host SwiftUI, which draw nothing new otherwise. It reloads tables and collections whose data source
+  class changed. UIKit's views are left alone: told to lay out, the iPhone Duo's vertical bar grows over the screen.
 
 Views and view controllers with an `injected` method get it called, and `INJECTION_BUNDLE_NOTIFICATION` is
 posted, as InjectionIII does.
@@ -104,6 +114,14 @@ without the way back to the screen:
 | Solo, 6 files (7 rounds) | 0.43 s, the compiler 0.31 s | 4.3 s, the build 2.2 s | 4.6 |
 | A large app, 271 files in the module and 1,400 in all (5 rounds) | 1.4 s, the compiler 1.0 s | 23 s, the build 19 s | 4.5 |
 
+On an M5 Pro, a third app, of 96 targets and 1,000 files (3 rounds, load average 10, the reloads being the first ones
+after a launch and a build):
+
+| Edited | `simrun reload` | `xcodebuild` and `simrun relaunch` |
+|---|---|---|
+| a text in a view | 1.8 s, the next ones 0.8 s | 18.0 s |
+| a stored property in a model, which `reload` builds | 13.5 s | 20.6 s |
+
 Of 80 commits from the large app's history (up to 8 Swift files each), undone and done again in the running app, 70 were reloaded
 and 10 refused, and the app never crashed. One took 2.7 s in the median, on a busier Mac: a view with other stored
 properties takes the files that use it along.
@@ -115,8 +133,7 @@ Nearly all of a reload is the Swift compiler. The app is blocked for the linking
 ## Not supported
 
 - Optimized builds: the compiler inlines and specializes across functions. Untested.
-- Objective-C and C sources: a change in them needs a build and a relaunch.
-- Resources: asset catalogs, strings, storyboards.
+- Objective-C and C sources, and resources (asset catalogs, strings, data models): a change needs a build and a relaunch.
 - Macros and build phases that generate sources run only in a build.
 - A file with thread-local variables is refused.
 - App extensions and watchOS apps are untested.
@@ -124,7 +141,7 @@ Nearly all of a reload is the Swift compiler. The app is blocked for the linking
 ## Checking it
 
 ```bash
-tests/reload/test.py            # solo duo sui watch
+tests/reload/test.py            # solo duo sui watch build
 ```
 
 It builds Solo (one module), Duo (an app and a Swift package) and SUI (`swiftc`), runs them in `tools/sandbox`, edits

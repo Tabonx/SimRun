@@ -7,6 +7,7 @@
 // app's, and Ctrl-C (or killing simrun) terminates the app.
 #import <Foundation/Foundation.h>
 #import "client.h"
+#import "build/build.h"
 #import "running/running.h"
 
 static const char kUsageText[] =
@@ -103,8 +104,14 @@ static const char kUsageText[] =
   "  reload <pid | app> [-p <profile>] [--watch] [--command <swiftc command>] [<file.swift>...]\n"
   "                             compile the Swift files that changed since the app was built (or these) the way its\n"
   "                             last Xcode build did, and put them into the running app, which keeps its state and\n"
-  "                             draws again; --watch: again on every change; --command: how an app that Xcode didn't\n"
+  "                             draws again. An app from `simrun build` is built and started again when a change can't\n"
+  "                             be reloaded. --watch: again on every change; --command: how an app that Xcode didn't\n"
   "                             build is compiled\n"
+  "  build [<xcodebuild arguments>]\n"
+  "                             build as xcodebuild does with these arguments (build or build-for-testing), but only\n"
+  "                             once with xcodebuild itself: after that Xcode's build service is asked directly, which\n"
+  "                             takes a fraction of the time. Prints errors and warnings only. Without arguments: what\n"
+  "                             was last built in this directory\n"
   "  openurl <pid | app> [-p <profile>] <url>\n"
   "                             open a URL in an app: a scheme it declares, or a universal link of an associated\n"
   "                             domain. An app that has exited is launched for it, as it was run before\n"
@@ -765,6 +772,7 @@ static const struct {
   { "crash", Crash, "why an app crashed last" },
   { "list", List, "the running apps" },
   { "relaunch", Relaunch, "quit an app and run it again as it was" },
+  { "build", Build, "build as xcodebuild does, in a fraction of the time" },
   { "reload", Reload, "put edited Swift files into a running app" },
   { "quit", Quit, "quit an app" },
   { "test", Test, "run XCTest, Swift Testing and UI tests" },
@@ -838,8 +846,14 @@ static int Help(NSArray<NSString *> *args) {
 int main(int argc, char **argv) {
   @autoreleasepool {
     signal(SIGPIPE, SIG_IGN);
+    if ([@(argv[0]).lastPathComponent isEqualToString:SRRecorderName]) {
+      return SRRecordService(argc, argv);
+    }
     if (argc < 2) {
       return Usage();
+    }
+    if (argc == 3 && !strcmp(argv[1], "build-server")) {
+      return SRServeBuilds(@(argv[2]));
     }
     NSString *cmd = @(argv[1]);
     NSMutableArray<NSString *> *args = [NSMutableArray array];

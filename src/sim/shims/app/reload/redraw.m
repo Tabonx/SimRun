@@ -81,6 +81,16 @@ static BOOL IsOfTheApp(id object) {
   return NO;
 }
 
+// It draws its graph again only when it lays out.
+static BOOL HostsSwiftUI(UIView *view) {
+  for (Class c = view.class; c; c = class_getSuperclass(c)) {
+    if (strstr(class_getName(c), "14_UIHostingView")) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 static void LayOutAgain(UIView *view) {
   [view setNeedsLayout];
   [view setNeedsDisplay];
@@ -90,6 +100,8 @@ static void LayOutAgain(UIView *view) {
 static void Visit(UIView *view, NSSet<Class> *changed, void (^injected)(id)) {
   if (IsOfTheApp(view)) {
     LayOutAgain(view);
+  } else if (HostsSwiftUI(view)) {
+    [view setNeedsLayout];
   }
   if ([view isKindOfClass:UITableView.class] && [changed containsObject:[(UITableView *)view dataSource].class]) {
     [(UITableView *)view reloadData];

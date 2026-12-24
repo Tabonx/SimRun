@@ -1,6 +1,6 @@
 ---
 name: simrun
-description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, capture many states, devices and appearances at once and compare them with an earlier run (`simrun capture`), reload edited Swift code without a relaunch (`simrun reload`), call into Objective-C inside the app, and run the project's XCTest, Swift Testing and UI tests (`simrun test`). Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
+description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, capture many states, devices and appearances at once and compare them with an earlier run (`simrun capture`), build in a fraction of xcodebuild's time (`simrun build`), reload edited Swift code without a relaunch (`simrun reload`), call into Objective-C inside the app, and run the project's XCTest, Swift Testing and UI tests (`simrun test`). Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
 ---
 
 # Driving iOS apps with SimRun
@@ -14,12 +14,12 @@ build in a SimRun checkout, it may be old: `simrun status` shows which SimRun yo
 ## The loop
 
 ```bash
-xcodebuild -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData build
+simrun build build -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
 simrun run --detach --headless --mute build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app
 simrun eval MyApp 'app.snapshot()'
 simrun eval MyApp --snapshot 'await app.getByRole("button", { name: "Sign In" }).tap()'
 simrun eval MyApp 'await expect(app.getByText("Welcome")).toBeVisible()'
-simrun relaunch MyApp       # after a rebuild
+simrun reload MyApp         # after an edit
 simrun quit MyApp           # when you are done
 ```
 
@@ -45,7 +45,7 @@ Launch options:
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
 - `--sandbox` keeps the app out of the Mac's files, `/tmp` too. Use it for code you don't trust.
 
-## Edited Swift code
+## After an edit
 
 ```bash
 simrun run --detach --headless --mute --reload path/to/MyApp.app
@@ -55,9 +55,12 @@ simrun reload MyApp         # after each edit
 `reload` compiles the Swift files that changed and puts them into the running app in a second or two. The app stays on its
 screen with its state. It needs a Debug build whose build directory is still there.
 
-- **Status 1:** the files don't compile. **Status 8:** the change needs a build and `simrun relaunch`, for example a new
-  stored property in a model or a new enum case. The output says why, and the app goes on as it was.
-- **It doesn't replace the build.** Assets, strings and Objective-C need one. Build and test before you call the change done.
+- **Build with `simrun build`** and `xcodebuild`'s arguments. The first build is `xcodebuild`'s, the next ones take a
+  fraction of its time. Later `simrun build` alone is enough. It prints errors and warnings only.
+- **A change that can't be reloaded** (a stored property in a model, an asset, a string catalog) is then built, and the app
+  starts again. The output says why. Go back to your screen in the app.
+- **Status 1:** the code doesn't compile. **Status 8:** the change needs a build, and the app isn't from `simrun build`.
+- **Reloading doesn't replace the build.** Run `simrun build` and the tests before you call the change done.
 - **A new file in a new folder** has to be named once: `simrun reload MyApp Sources/New/View.swift Sources/Edited.swift`.
 
 ## Runs that repeat
