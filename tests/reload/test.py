@@ -74,6 +74,11 @@ class App:
     def screen(self):
         return simrun("eval", self.name, "--snapshot", "1")[1]
 
+    def picture(self):
+        file = WORK / "screen.png"
+        simrun("screenshot", self.name, "-o", str(file))
+        return file.read_bytes()
+
     def shows(self, what, *wanted, gone=()):
         for _ in range(20):
             screen = self.screen()
@@ -113,7 +118,10 @@ def solo():
     app.reload("nothing to do", says="Nothing changed")
 
     app.edit(counter, ("Title one", "Title two"))
+    before = app.picture()
     app.reload("text in a body", says="CounterView.body")
+    time.sleep(0.5)
+    check("text in a body: drawn before anybody asks for the elements on the screen", app.picture() != before)
     app.shows("text in a body: the screen, with its state", "Title two", *kept)
     app.edit(counter, ('"badge \\(', '"BADGE \\('))
     app.reload("private view", says="Badge.body")
