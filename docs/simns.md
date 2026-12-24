@@ -49,7 +49,7 @@ simns reads $SIMULATOR_ROOT/System/Library/{LaunchDaemons,LaunchAgents}/*.plist.
 (env SIMNS_DAEMONS, comma-separated; default com.apple.notifyd,com.apple.trustd,com.apple.securityd,com.apple.cfprefsd.xpc.daemon,
 com.apple.cfprefsd.xpc.agent,com.apple.containermanagerd,com.apple.nsurlsessiond,com.apple.geod,com.apple.audio.systemsoundserver-simd,
 com.apple.ids_simd,com.apple.nanoregistryd,com.apple.wcd,com.apple.FileCoordination (the last four for the paired watch,
-[pairing.md](pairing.md)), com.apple.locationd, com.apple.storekitd, com.apple.contactsd and com.apple.assetsd ([system.md](system.md#which-daemons-run)), com.apple.webinspectord ([webkit.md](webkit.md#web-inspector)); "none"
+[pairing.md](pairing.md)), com.apple.locationd, com.apple.storekitd, com.apple.contactsd, com.apple.assetsd and com.apple.sharingd ([system.md](system.md#which-daemons-run)), com.apple.webinspectord ([webkit.md](webkit.md#web-inspector)); "none"
 disables) the first lookup of any of the daemon's
 MachServices pre-creates its ports (lookups succeed immediately, messages queue), then spawns the daemon
 (ProgramArguments rebased into the runtime root, plist EnvironmentVariables, XPC_SERVICE_NAME=label, simns as
@@ -119,6 +119,7 @@ have none of these: `codesign -dvv` shows `flags=0x0(none)`, `ls -lO` no `restri
 | WebKit's WebContent, GPU and Networking | xpcservices.dylib, app.dylib, camera.dylib |
 | containermanagerd | containermanagerd.dylib |
 | wcd | wcd.dylib |
+| sharingd | sharingd.dylib |
 | notifyd, cfprefsd, trustd, ids_simd, nanoregistryd | none, and they need none |
 
 An app that is itself signed with the hardened runtime or `restrict` can't start: dyld drops all of its variables and ends it with

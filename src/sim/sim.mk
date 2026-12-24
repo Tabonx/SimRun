@@ -8,8 +8,8 @@ SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/wcd.dylib \
            $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib $(LIB)/locationd.dylib $(LIB)/storekitd.dylib \
-           $(LIB)/tccd.dylib $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
-IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/simshell $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
+           $(LIB)/sharingd.dylib $(LIB)/tccd.dylib $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
+IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/sharingd.dylib $(LIB)/simshell $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
 
@@ -143,6 +143,12 @@ $(LIB)/locationd.dylib: $(LOCATIOND_OBJ) | $(LIB)
 STOREKITD_OBJ := $(call sim_objs,$(SHIMS)/storekitd/storekitd.m)
 $(OBJ)/sim/$(SHIMS)/storekitd/%.o: CPPFLAGS += -I$(SIM)/common
 $(LIB)/storekitd.dylib: $(STOREKITD_OBJ) $(COMMON_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
+	@$(SIGN) $@ 2>/dev/null
+
+# shims/sharingd: sharingd.dylib, in sharingd (SIMNS_DAEMON_INSERT), which would look for extensions without an end
+SHARINGD_OBJ := $(call sim_objs,$(SHIMS)/sharingd/sharingd.m)
+$(LIB)/sharingd.dylib: $(SHARINGD_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
 	@$(SIGN) $@ 2>/dev/null
 

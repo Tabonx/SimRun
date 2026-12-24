@@ -18,6 +18,14 @@ nonisolated func event(_ line: String) {
   fflush(stdout)
 }
 
+final class Order: UIActivity {
+  override var activityTitle: String? { "Order" }
+  override var activityImage: UIImage? { UIImage(systemName: "cart") }
+  override var activityType: UIActivity.ActivityType? { UIActivity.ActivityType("order") }
+  override func canPerform(withActivityItems items: [Any]) -> Bool { true }
+  override func perform() { activityDidFinish(true) }
+}
+
 @MainActor final class Around: NSObject, UNUserNotificationCenterDelegate, CLLocationManagerDelegate, ASWebAuthenticationPresentationContextProviding {
   static let shared = Around()
   let center = UNUserNotificationCenter.current()
@@ -132,10 +140,11 @@ nonisolated func event(_ line: String) {
   }
 
   func share(_ items: [Any]) {
-    let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+    let sheet = UIActivityViewController(activityItems: items, applicationActivities: [Order()])
     sheet.completionWithItemsHandler = { type, done, _, error in
       event("shared \(type?.rawValue ?? "nowhere") \(done) \(error.map { "\($0)" } ?? "")")
     }
+    sheet.popoverPresentationController?.sourceView = top.view   // on an iPad
     top.present(sheet, animated: true)
   }
 

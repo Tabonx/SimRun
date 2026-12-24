@@ -256,7 +256,7 @@ static int allowed(const char *label) {
     list = "com.apple.notifyd,com.apple.trustd,com.apple.securityd,com.apple.cfprefsd.xpc.daemon,com.apple.cfprefsd.xpc.agent,"
                     "com.apple.containermanagerd,com.apple.nsurlsessiond,com.apple.geod,com.apple.audio.systemsoundserver-simd,"
                     "com.apple.ids_simd,com.apple.nanoregistryd,com.apple.wcd,com.apple.FileCoordination,com.apple.locationd,"
-                    "com.apple.storekitd,com.apple.contactsd,com.apple.assetsd,com.apple.webinspectord";
+                    "com.apple.storekitd,com.apple.contactsd,com.apple.assetsd,com.apple.webinspectord,com.apple.sharingd";
   }
   if (!strcmp(list, "none")) {
     return 0;
@@ -340,8 +340,12 @@ static void load_plist(const char *path) {
     CFDictionaryGetKeysAndValues(ms, keys, NULL);
     d->services = calloc(ns, sizeof(char *));
     for (CFIndex i = 0; i < ns; i++) {
-      if ((d->services[d->nservices] = cfstr(keys[i]))) {
-        d->nservices++;
+      char *service = cfstr(keys[i]);
+      // sharingd is for share sheets: every app with a text field looks up another service of its
+      if (service && (strcmp(label, "com.apple.sharingd") || !strcmp(service, "com.apple.sharing.sharesheet"))) {
+        d->services[d->nservices++] = service;
+      } else {
+        free(service);
       }
     }
     free(keys);

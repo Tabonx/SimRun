@@ -12,6 +12,7 @@
 // are in screen points, which are the scene points touches take.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
+#include <objc/message.h>
 #include "script.h"
 #include "keyboard/keyboard.h"
 
@@ -227,9 +228,17 @@ static NSString *SRBackTitle(UIViewController *vc) {
   return back ? back.backButtonTitle ?: back.title ?: @"Back" : nil;
 }
 
+// VoiceOver's name, which some of iOS's own elements give in no other way: an app in the share sheet
+static NSString *SRSpokenName(id e) {
+  SEL sel = NSSelectorFromString(@"_accessibilityAXAttributedLabel");
+  id label = [e respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(e, sel) : nil;
+  return [label isKindOfClass:NSString.class] ? label : [label isKindOfClass:NSAttributedString.class] ? [label string] : nil;
+}
+
 static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   UIAccessibilityTraits t = [e accessibilityTraits];
-  NSString *name = [e accessibilityLabel] ?: @"";
+  NSString *name = [e accessibilityLabel];
+  name = name.length ? name : SRSpokenName(e) ?: @"";
   if (!name.length && (t & kSRTraitBackButton) && [e isKindOfClass:UIView.class]) {
     UIViewController *top = [(UIView *)e window].rootViewController;
     while (top.presentedViewController) {

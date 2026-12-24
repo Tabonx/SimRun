@@ -33,6 +33,8 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | contactsd, assetsd (photos) | the runtime's | need only tccd's consent (`tccd.dylib`) and the types of files; iCloud, analysis and search stay away |
 | usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run. The runtime's own draws the alert and the banners ([springboard.md](springboard.md)) |
 | runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes |
+| sharingd | the runtime's | fills in share sheets by itself. `sharingd.dylib` ends its endless search for other apps' extensions |
+| SharingUIService | its views, in the app | is an app that SpringBoard would host in the app's window |
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
 | chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard |
 | siriactionsd and linkd (Shortcuts) | stand-in | index the App Intents of installed apps through LaunchServices |
@@ -105,6 +107,15 @@ The runtime's own locationd runs, and simulates the location as for `simctl loca
 `SFBrowserServiceViewController` is loaded into the app's process in place of the remote one, and WebKit does the rest
 ([webkit.md](webkit.md)). The question whether the app may use a site to sign in is answered with yes. Private sessions
 keep their cookies to themselves. Scripts drive the page with `web` ([scripting.md](scripting.md#the-api)).
+
+## Share sheet
+
+`UIActivityViewController` shows iOS's own sheet, drawn in the app as ShareSheet does where there is no remote service.
+The runtime's sharingd fills it in, with the activities of the system and the app. Copy, Save Image and the app's own ones
+work, and `completionWithItemsHandler` is called.
+
+Other apps aren't there: no Safari, Reminders, AirDrop or share extensions. The first sheet takes 2.5 s, since sharingd
+starts for it.
 
 ## Widgets
 
@@ -196,7 +207,7 @@ events and values are the Simulator's on iOS 27.2, measured with the same app.
 
 ## Not supported
 
-- Banners, the lock screen, notification service and content extensions, VoIP pushes, location triggers. The device
+- The lock screen, notification service and content extensions, VoIP pushes, location triggers. The device
   token is made up.
 - `CLLocationManager.startMonitoring(for:)` fails with `kCLErrorRegionMonitoringFailure`, for a reason not found yet.
 - An app with the `location` background mode is suspended in the background like any other.

@@ -43,7 +43,7 @@
   NSDictionary<NSString *, NSArray *> *inserted = @{
     @"com.apple.wcd": @[ @"wcd" ], @"com.apple.containermanagerd": @[ @"containermanagerd" ], @"com.apple.locationd": @[ @"locationd" ],
     @"com.apple.storekitd": @[ @"xpcservices", @"storekitd" ], @"com.apple.contactsd": @[ @"tccd" ], @"com.apple.assetsd": @[ @"tccd" ],
-    @"com.apple.webinspectord": @[ @"webinspectord" ], @"com.apple.iconservices.iconservicesagent": @[ @"xpcservices" ],
+    @"com.apple.webinspectord": @[ @"webinspectord" ], @"com.apple.sharingd": @[ @"sharingd" ], @"com.apple.iconservices.iconservicesagent": @[ @"xpcservices" ],
   };
   NSMutableArray<NSString *> *inserts = [NSMutableArray array];
   [inserted enumerateKeysAndObjectsUsingBlock:^(NSString *daemon, NSArray<NSString *> *names, BOOL *stop) {
