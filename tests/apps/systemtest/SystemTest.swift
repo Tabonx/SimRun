@@ -111,6 +111,15 @@ func describe(_ n: UNNotification) -> String {
   @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
   @Environment(\.scenePhase) var phase
 
+  init() {
+    if CommandLine.arguments.contains("-accessibility") {
+      NotificationCenter.default.addObserver(forName: UIAccessibility.darkerSystemColorsStatusDidChangeNotification, object: nil, queue: nil) { _ in
+        event("contrast changed")
+      }
+      event("contrast \(UIAccessibility.isDarkerSystemColorsEnabled), bold \(UIAccessibility.isBoldTextEnabled), motion \(UIAccessibility.isReduceMotionEnabled)")
+    }
+  }
+
   var body: some Scene {
     WindowGroup {
       if UserDefaults.standard.string(forKey: "show") == "dark" {

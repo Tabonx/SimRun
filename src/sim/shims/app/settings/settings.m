@@ -6,7 +6,7 @@
 #include "scenes/scenes.h"
 #include "statusbar/statusbar.h"
 #import <UIKit/UIKit.h>
-#import <objc/message.h>
+#import <objc/runtime.h>
 
 #define LOG(fmt, ...) fprintf(stderr, "[settings] " fmt "\n", ##__VA_ARGS__)
 
@@ -51,16 +51,16 @@ static NSDictionary<NSString *, NSString *> *TextSizes(void) {   // simctl's nam
   };
 }
 
-// The switches libAccessibility has a per-process override for (Xcode's Environment Overrides), and its setters.
+// The switches libAccessibility has a per-process override for (Xcode's Environment Overrides), and its properties.
 static NSDictionary<NSString *, NSString *> *Switches(void) {
   return @{
-    @"increase-contrast": @"setIncreaseContrast:",
-    @"reduce-motion": @"setReduceMotion:",
-    @"reduce-transparency": @"setReduceTransparency:",
-    @"bold-text": @"setBoldText:",
-    @"button-shapes": @"setButtonShapes:",
-    @"on-off-labels": @"setOnOffLabels:",
-    @"differentiate-without-color": @"setDifferentiateWithoutColor:",
+    @"increase-contrast": @"increaseContrast",
+    @"reduce-motion": @"reduceMotion",
+    @"reduce-transparency": @"reduceTransparency",
+    @"bold-text": @"boldText",
+    @"button-shapes": @"buttonShapes",
+    @"on-off-labels": @"onOffLabels",
+    @"differentiate-without-color": @"differentiateWithoutColor",
   };
 }
 
@@ -119,7 +119,13 @@ static void ApplyTextSize(NSString *value) {
 static void ApplySwitch(NSString *key, NSString *value) {
   id overrides = [NSClassFromString(@"AccessibilitySupportOverrides") shared];
   NSNumber *on = value ? @([value isEqualToString:@"on"]) : nil;
-  ((void (*)(id, SEL, id))objc_msgSend)(overrides, NSSelectorFromString(Switches()[key]), on);
+  if (gStarted) {
+    [overrides setValue:on forKey:Switches()[key]];
+    return;
+  }
+  // The setter waits for the main run loop: the app would start without the setting, and see it change.
+  Ivar ivar = class_getInstanceVariable([overrides class], [@"_" stringByAppendingString:Switches()[key]].UTF8String);
+  object_setIvarWithStrongDefault(overrides, ivar, on);
 }
 
 NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {

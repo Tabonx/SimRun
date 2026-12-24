@@ -23,7 +23,8 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 | `data-network`, `wifi-mode`, `wifi-bars`, `cellular-mode`, `cellular-bars`, `operator-name`, `battery-state`, `battery-level` | those of `simctl status_bar override` |
 
 - Appearance, contrast and orientation are scene settings. Text size is UIKit's own override of the system preference. The
-  other switches are libAccessibility's per-process overrides, which Xcode's Environment Overrides use.
+  other switches are libAccessibility's per-process overrides, which Xcode's Environment Overrides use. They are on before
+  the app runs: a change during its launch can lay it out differently.
 - `locale` and `layout-direction` are read once by an app, so they start it again, as iOS does when the language changes.
   The process, its window and its log stay (`execve`), its state doesn't. `simrun set` returns when the new UI has settled.
   Both go into `NSArgumentDomain`, where Xcode's App Language option puts them.
