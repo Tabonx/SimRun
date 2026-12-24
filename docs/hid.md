@@ -81,6 +81,9 @@ One IOHIDEvent per change, shaped like backboardd's:
 | coordinates | **scene points** (UIWindowScene coordinate space, top left). Verified in portrait and in landscape: (600,300) lands at view (600,300) |
 | timestamp | `mach_absolute_time()`. Velocity and deceleration work |
 
+A finger lifts no sooner than 20 ms after UIKit has handled its touch-down. A busy main thread would otherwise see both
+at once, and a `UISwitch` ignores a touch shorter than 10 ms.
+
 ### Keyboard events (`SRHIDKeyUsage`)
 - `IOHIDEventCreateKeyboardEvent(page 7, usage, down)` plus a fixed sender ID.
 - `BKSHIDEventSetSimpleInfo(e, source = 1 externalKeyboard, 0, NULL, contextID = key window's _contextId, NO)`. Without
