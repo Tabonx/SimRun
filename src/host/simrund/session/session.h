@@ -32,9 +32,10 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 - (BOOL)spawnArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env cwd:(NSString *)cwd
         bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds from:(SRTemplate *)launchTemplate error:(NSString **)error;
 @property (readonly) BOOL inUse;          // a script is running in it, or someone watches its layers or its screen (remote control)
-@property (readonly) BOOL terminated;     // -terminate was called: the app's end is no crash
+@property (readonly) BOOL terminated;     // -terminate or -killApp was called: the app's end is no crash
 @property (readonly) NSString *output;   // what -captureOutputFrom: collected (its tail); nil if it doesn't
 - (void)terminate;   // end the app (window closed / client went away / Quit App)
+- (void)killApp;     // without telling it
 // Stopped in the background, as iOS suspends apps: every script and command that needs it running wakes it first.
 @property (readonly, getter=isSuspended) BOOL suspended;
 @property (readonly) BOOL expired;   // ended because its background time was up

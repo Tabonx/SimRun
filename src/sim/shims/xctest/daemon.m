@@ -215,7 +215,7 @@ static void Terminate(SRTarget *t, void (^done)(NSError *)) {
     done(nil);
     return;
   }
-  kill(t.pid, SIGKILL);
+  simrund_send(t.server, (__bridge CFDictionaryRef)@{ @"action": @"kill" }, NULL, 0);
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     while (t.state != SRNotRunning) {
       usleep(5000);

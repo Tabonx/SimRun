@@ -92,6 +92,7 @@ passed SUIUITests/testLocation()
 passed SUIUITests/testWebContent()
 passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()
 failed SUIUITests/testFails()" --only SUIUITests build/xctest/SUI.xctestrun
+simrun crash SUI | grep "Killed" && fail "an app that a test ended is a crash"
 check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \
   --only SUIUITests/testScreenshot --attachments $work/attachments --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app
 python3 -c '

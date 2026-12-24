@@ -210,12 +210,18 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     [self closeClient:r];
     return;
   }
-  // client gone (e.g. Ctrl-C) before the app exited -> terminate the app
+  // client gone (e.g. Ctrl-C) before the app exited -> terminate the app; any further message -> kill it (simrun test)
   dispatch_source_t eof = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, c, 0, dispatch_get_main_queue());
   dispatch_source_set_event_handler(eof, ^{
     char b;
-    if (recv(c, &b, 1, MSG_PEEK | MSG_DONTWAIT) == 0) {
-      dispatch_source_cancel(eof);
+    ssize_t n = recv(c, &b, 1, MSG_PEEK | MSG_DONTWAIT);
+    if (n < 0) {
+      return;
+    }
+    dispatch_source_cancel(eof);
+    if (n) {
+      [r.session killApp];
+    } else {
       [r.session terminate];
     }
   });
