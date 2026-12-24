@@ -179,6 +179,14 @@ class Network(RepeatTest):
         self.assertIn("error", self.fetch())
         self.assertEqual(Server.count, asked)
 
+    def test_idle_without_telemetry(self):
+        route = "app.route('**/x', async route => { await sleep(4000); await route.abort(); })"
+        fetch = "await app.getByRole('button', { name: 'Fetch' }).tap(); return await app.waitForIdle({ quiet: 200, timeout: 2000 })"
+        for url, idle in [("https://api.example.com/x", "false"), ("https://firebaselogging-pa.googleapis.com/x", "true")]:
+            self.assertEqual(simrun("run", "--detach", "--headless", "--mute", APP, url).returncode, 0)
+            self.assertEqual(self.eval(f"{route}; {fetch}"), idle, url)
+            simrun("quit", "RepeatTest")
+
     def test_routes(self):
         self.launch()
         self.eval("app.route('**/count', { status: 418, json: { tea: true } })")

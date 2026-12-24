@@ -97,6 +97,22 @@ static atomic_int gWaiting;
 static int HoldingTheClock(void) {
   return MAX(SRNetworkInFlight() - atomic_load(&gWaiting), 0);
 }
+// What SDKs report about the app. No screen shows the answer, and it can take seconds.
+static BOOL IsTelemetry(NSURLSessionTask *task) {
+  static NSArray *hosts;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    hosts = @[ @"firebaselogging-pa.googleapis.com", @"firebaselogging.googleapis.com", @"crashlyticsreports-pa.googleapis.com",
+               @"app-measurement.com", @"app-analytics-services.com", @"sentry.io", @"api.mixpanel.com", @"amplitude.com", @"api.segment.io" ];
+  });
+  NSString *host = [@"." stringByAppendingString:task.originalRequest.URL.host.lowercaseString ?: @""];
+  for (NSString *h in hosts) {
+    if ([host hasSuffix:[@"." stringByAppendingString:h]]) {
+      return YES;
+    }
+  }
+  return NO;
+}
 static void WatchTasks(void) {
   Class class = NSClassFromString(@"__NSCFLocalSessionTask") ?: NSURLSessionTask.class;
   Method m = class_getInstanceMethod(class, @selector(resume));
@@ -104,9 +120,11 @@ static void WatchTasks(void) {
   IMP mine = imp_implementationWithBlock(^(NSURLSessionTask *task) {
     if (![task isKindOfClass:NSURLSessionWebSocketTask.class] && !objc_getAssociatedObject(task, &kStarted)) {
       objc_setAssociatedObject(task, &kStarted, @(Now()), OBJC_ASSOCIATION_RETAIN);
-      os_unfair_lock_lock(&gLock);
-      [gTasks addObject:task];
-      os_unfair_lock_unlock(&gLock);
+      if (!IsTelemetry(task)) {
+        os_unfair_lock_lock(&gLock);
+        [gTasks addObject:task];
+        os_unfair_lock_unlock(&gLock);
+      }
     }
     resume(task, @selector(resume));
   });
