@@ -45,4 +45,16 @@ picked open $TMP/open.txt
 grep -q "12 bytes" $TMP/out || fail "a picked file can't be read"
 picked export $TMP/saved.txt
 grep -q "exported by PickerTest" $TMP/saved.txt || fail "a picked place can't be written"
+
+# the HTTP recording that --record writes and --replay reads
+cat > $TMP/flow.har <<'HAR'
+{"log": {"version": "1.2", "creator": {"name": "check", "version": "1"}, "entries": [
+{"request": {"method": "GET", "url": "https://example.com/", "headers": []},
+ "response": {"status": 200, "headers": [], "content": {"mimeType": "text/plain", "text": "recorded"}}}
+]}}
+HAR
+simrun run -p $PROFILE --sandbox --replay $TMP/flow.har $TESTS/nettest > $TMP/out 2>&1
+grep -q "HTTP 200, 8 bytes" $TMP/out || fail "a recording can't be replayed"
+FILES="write=$TMP/recorded.har" simrun run -p $PROFILE --sandbox --record $TMP/recorded.har $TESTS/filetest > $TMP/out 2>&1
+is write=$TMP/recorded.har ok
 echo ok

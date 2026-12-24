@@ -12,7 +12,8 @@ does so to tests.
 | `/Users`, `/Volumes`, `/tmp`, `/var/folders` | nothing, but whether a path exists |
 | The rest of the Mac: the system, the runtime | read |
 | Files the user picks in a file picker | read and write |
-| Files named in the app's arguments, `--mic`, `--camera`, `--insert`; the products of tests | read |
+| Files named in the app's arguments, `--mic`, `--camera`, `--insert`, `--replay`; the products of tests | read |
+| The recording named in `--record` | read and write |
 | The network, SimRun's services | as without |
 | Signals | only to itself and the processes it started |
 
