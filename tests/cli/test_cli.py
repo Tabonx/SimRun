@@ -2,6 +2,7 @@
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
+import filecmp
 import json
 import os
 import re
@@ -175,6 +176,17 @@ class Scripts(unittest.TestCase):
             with open(path, "rb") as f:
                 self.assertEqual(f.read(4), b"\x89PNG")
 
+    def test_screenshot_waits_until_nothing_moves(self):
+        launch(SUI)
+        self.addCleanup(simrun, "quit", "SUI")
+        with tempfile.TemporaryDirectory() as folder:
+            pushing, pushed = (os.path.join(folder, name) for name in ("pushing.png", "pushed.png"))
+            simrun("eval", "SUI", "await app.waitForIdle(); app.getByRole('button', { name: 'Row 1' }).activate(); await sleep(50)")
+            simrun("screenshot", "SUI", "-o", pushing)
+            self.assertEqual(simrun("eval", "SUI", "app.getByText('Detail 1').isVisible()").stdout, "true\n")
+            simrun("screenshot", "SUI", "-o", pushed)
+            self.assertTrue(filecmp.cmp(pushing, pushed, shallow=False))
+
     def test_says_whose_a_name_is(self):
         self.assertIn("(it is app.waitForIdle)", simrun("eval", "FailTest", "waitForIdle()").stderr)
 
@@ -246,7 +258,7 @@ class Exits(unittest.TestCase):
         self.assertIn("button", screen.stdout)
         wrong = simrun("screenshot", "SUI", "shot.png")
         self.assertEqual(wrong.returncode, 2)
-        self.assertIn("screenshot <pid | app> [-p <profile>] [-o <file.png>]", wrong.stderr)
+        self.assertIn("screenshot <pid | app> [-p <profile>] [-o <file.png>] [--now]", wrong.stderr)
         self.assertLess(len(wrong.stderr), 500)
         self.assertIn("--junit", simrun("test", "--help").stdout)
         self.assertEqual(simrun_json("quit", "SUI"), (0, {"quit": True}))

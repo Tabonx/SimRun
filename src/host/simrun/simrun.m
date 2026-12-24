@@ -73,8 +73,9 @@ static const char kUsageText[] =
   "                             --help lists the options\n"
   "  quit <pid | app> [-p <profile>]\n"
   "                             quit a running app (app: its name, bundle ID or executable)\n"
-  "  screenshot <pid | app> [-p <profile>] [-o <file.png>]\n"
-  "                             save a running app's screen (default: ./<app>.png)\n"
+  "  screenshot <pid | app> [-p <profile>] [-o <file.png>] [--now]\n"
+  "                             save a running app's screen (default: ./<app>.png) once nothing moves on it, after 2 s\n"
+  "                             at the latest; --now: as it is\n"
   "  capture -o <folder> [-f <states.js>] [-d <device>]... [--set <key>=<value>,<value>...]... [--against <folder>]\n"
   "          [--only <state>]... [-j <n>] [run options] <App.app> [args...]\n"
   "                             a picture of each state on each device with each combination of settings, every one of\n"
@@ -356,10 +357,12 @@ static int Hub(NSArray<NSString *> *args) {
 static int Screenshot(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output" }, nil, 1, 1, o, rest)) {
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output", @"--now": @"now" }, @[ @"--now" ], 1, 1, o, rest)) {
     return kUsage;
   }
-  NSDictionary *reply = Request(About(@"screenshot", rest[0], o), NO);
+  NSMutableDictionary *req = About(@"screenshot", rest[0], o);
+  req[@"now"] = o[@"now"];
+  NSDictionary *reply = Request(req, NO);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }

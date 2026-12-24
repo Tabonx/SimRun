@@ -1,5 +1,6 @@
 // clients.m — `simrun`'s requests, over the socket (server.h, simrund_proto.h).
 #import "server.h"
+#import "session/scriptrun.h"
 
 @implementation SRServer (Clients)
 - (BOOL)startListening {
@@ -187,10 +188,35 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     return;
   }
   NSNumber *scale = @(r.session.screenScale ?: 1);
-  [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" height:preview ? (size_t)SRSeconds(d, @"height", 600) : 0 then:^(NSData *image) {
-    SendReply(c, preview ? (image ? @{ @"jpeg": image } : @{}) : image ? @{ @"png": image, @"scale": scale }
-                         : SRError(@"failed", @"%@ hasn't shown anything yet", r.title), nil);
+  dispatch_block_t take = ^{
+    [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" height:preview ? (size_t)SRSeconds(d, @"height", 600) : 0 then:^(NSData *image) {
+      SendReply(c, preview ? (image ? @{ @"jpeg": image } : @{}) : image ? @{ @"png": image, @"scale": scale }
+                           : SRError(@"failed", @"%@ hasn't shown anything yet", r.title), nil);
+    }];
+  };
+  // A manual clock stands still between scripts: what there is to see is what the last one left.
+  if (preview || [d[@"now"] isEqual:@YES] || r.session.suspended || [r.env containsObject:@"CLOCK_RATE=manual"]) {
+    take();
+  } else {
+    [self whenSettled:r do:take];
+  }
+}
+
+// Once nothing moves on the app's screen and no request is under way (app.waitForIdle()), after 3 s at the latest.
+- (void)whenSettled:(SRRequest *)r do:(dispatch_block_t)block {
+  __block BOOL done = NO;
+  __block SRScriptRun *run = nil;
+  dispatch_block_t once = ^{
+    if (!done) {
+      done = YES;
+      run = nil;
+      block();
+    }
+  };
+  run = [r.session runScript:@"await app.waitForIdle()" flags:0 output:^(NSString *key, NSString *text) {
+    dispatch_async(dispatch_get_main_queue(), once);
   }];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, run ? 3 * NSEC_PER_SEC : 0), dispatch_get_main_queue(), once);
 }
 
 // `run`: launch an app for a client, its output going to the client's terminal (`fds`).

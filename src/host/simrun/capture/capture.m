@@ -157,7 +157,7 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
     NSString *text = [seen[@"text"] stringByReplacingOccurrencesOfString:@"(?m)^( *)e[0-9]+ " withString:@"$1" options:NSRegularExpressionSearch range:NSMakeRange(0, [seen[@"text"] length])];
     [[text stringByAppendingString:@"\n"] writeToFile:Path(folder, shot, @".txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
   }
-  NSData *png = Request(@{ @"action": @"screenshot", @"instance": pid }, NO)[@"png"];
+  NSData *png = Request(@{ @"action": @"screenshot", @"instance": pid, @"now": @YES }, NO)[@"png"];
   NSString *path = Path(folder, shot, error ? @"-failed.png" : @".png");
   NSError *e = nil;
   if (![png writeToFile:path options:NSDataWritingAtomic error:&e] && !error) {
