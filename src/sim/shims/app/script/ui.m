@@ -4,6 +4,7 @@
 // the view hierarchy.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
+#include <objc/message.h>
 #include "script.h"
 #include "hid/hid.h"
 #include "keyboard/keyboard.h"
@@ -67,6 +68,28 @@ uint64_t (*SRFrameCountFunction(void))(void) {
   return f;
 }
 
+// The scroll view a finger at `p` moves toward `edge`: the innermost one that isn't there yet, else the outermost one.
+// *left: how far it can still go.
+static UIScrollView *SRScrollViewAt(CGPoint p, UIRectEdge edge, CGFloat *left) {
+  UIScrollView *last = nil;
+  for (UIView *v = SRViewTouchedAt(p); v; v = v.superview) {
+    UIScrollView *s = [v isKindOfClass:UIScrollView.class] && ((UIScrollView *)v).scrollEnabled ? (UIScrollView *)v : nil;
+    UIEdgeInsets inset = s.adjustedContentInset;
+    CGPoint at = s.contentOffset;
+    CGFloat rest = edge == UIRectEdgeTop ? at.y + inset.top
+                 : edge == UIRectEdgeLeft ? at.x + inset.left
+                 : edge == UIRectEdgeBottom ? s.contentSize.height + inset.bottom - s.bounds.size.height - at.y
+                 : s.contentSize.width + inset.right - s.bounds.size.width - at.x;
+    if (s && rest > 1) {
+      *left = rest;
+      return s;
+    }
+    last = s ?: last;
+  }
+  *left = 0;
+  return last;
+}
+
 static NSMutableDictionary<NSNumber *, NSValue *> *gFingersDown;
 void SRCancelTouches(void) {
   [gFingersDown enumerateKeysAndObjectsUsingBlock:^(NSNumber *finger, NSValue *at, BOOL *stop) {
@@ -85,6 +108,29 @@ void SRInstallUIBindings(JSValue *native) {
     SRHIDTouchFinger(finger, phase, (float)x, (float)y);
     SRScriptSettle();
     return [V valueWithUndefinedInContext:SRCurrentContext()];
+  };
+  // scroll(x, y, edge): what a finger there would scroll goes on toward "top", "left", "bottom" or "right" by most of a
+  // page, but no closer to the end than `reserve`. { left, reserve }: how far it still is; undefined: nothing scrolls there
+  ui[@"scroll"] = ^NSDictionary *(double x, double y, NSString *name) {
+    UIRectEdge edge = 1u << [@[ @"top", @"left", @"bottom", @"right" ] indexOfObject:name];
+    BOOL vertical = edge & (UIRectEdgeTop | UIRectEdgeBottom);
+    CGFloat left, sign = edge & (UIRectEdgeTop | UIRectEdgeLeft) ? -1 : 1;
+    UIScrollView *s = SRScrollViewAt(CGPointMake(x, y), edge, &left);
+    if (!s) {
+      return nil;
+    }
+    CGFloat length = vertical ? s.bounds.size.height : s.bounds.size.width, reserve = MIN(120, length / 4);
+    CGFloat by = MIN(left - reserve, length * 0.7);
+    if (by > 0) {
+      CGPoint at = s.contentOffset;
+      [s setContentOffset:vertical ? CGPointMake(at.x, at.y + sign * by) : CGPointMake(at.x + sign * by, at.y) animated:NO];
+      left -= by;
+    }
+    SEL hide = NSSelectorFromString(@"_hideScrollIndicators");   // UIKit does it too, but almost a second later
+    if (left == 0 && [s respondsToSelector:hide]) {
+      ((void (*)(id, SEL))objc_msgSend)(s, hide);
+    }
+    return @{ @"left": @(left), @"reserve": @(reserve) };
   };
   // crown(dy): on a watch, the Digital Crown turned as a scroll of dy points would (hid.h, content-follows direction:
   // dy < 0 scrolls down); false elsewhere

@@ -26,6 +26,11 @@ const app = Object.freeze(internal.named(internal.trackAll({
     await internal.swipe(x0, y0, x1, y1, duration);
     await (settle && waitForIdle());
   },
+  // scrollToEnd({ edge, timeout }): what is in the middle of the screen, to its end (true), however much loads on the way
+  scrollToEnd: options => {
+    const { width, height } = native.ui.screen();
+    return internal.scrollToEnd(width / 2, height / 2, options);
+  },
   crown: async (delta, { duration = 300 } = {}) => {
     await internal.crown(delta, duration);
     await waitForIdle();

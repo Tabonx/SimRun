@@ -81,7 +81,7 @@ static UIView *SRViewOf(id e) {
   return e;
 }
 
-static UIView *SRViewTouchedAt(CGPoint p) {
+UIView *SRViewTouchedAt(CGPoint p) {
   UIWindow *w = SRHIDWindowAt(p);
   return SRHIDHitTest(w, [w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace]);
 }

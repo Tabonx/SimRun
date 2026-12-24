@@ -158,6 +158,11 @@ class Locator {
   async scrollIntoView(opts = {}) {
     await this._one('scrollIntoView', { ...opts, enabled: false, stable: false });
   }
+  // scrollToEnd({ edge }): what the element is in, a carousel for one, to its end
+  async scrollToEnd({ edge, ...opts } = {}) {
+    const { visibleFrame: f } = await this._one('scrollToEnd', { ...opts, enabled: false });
+    return internal.scrollToEnd(f.x + f.width / 2, f.y + f.height / 2, { edge, timeout: opts.timeout });
+  }
   // activate(): the element's accessibility action (what a VoiceOver double tap does), for when a tap can't reach it
   async activate(opts = {}) {
     const e = await this._one('activate', { ...opts, visible: false });

@@ -115,6 +115,7 @@ error lists elements with similar names.
 | `type(text)` | focus the text field, type at the cursor one character at a time (`\n`, `\t`: the Enter and Tab keys) |
 | `press(key)` | a key, Playwright's names: `"Enter"`, `"Meta+A"`, `"Shift+Tab"`, `"ArrowDown"` |
 | `scrollIntoView()` | |
+| `scrollToEnd({ edge })` | what the element is in, a carousel for one, as `app.scrollToEnd` |
 | `activate()` | the element's accessibility action (a VoiceOver double tap), for when a tap can't reach it |
 | `count()`, `all()`, `isVisible()`, `isEnabled()` | right now, no waiting |
 | `info()`, `text()`, `value()` | the element's record, name, value (waits for it to exist) |
@@ -131,6 +132,7 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 | | |
 |---|---|
 | `app.tap(x, y)`, `app.longPress(x, y, { duration })`, `app.swipe(x0, y0, x1, y1, { duration })` | touches at scene points. With `settle: false` they return when the finger is up, to touch what still moves |
+| `app.scrollToEnd({ edge, timeout })` | what is in the middle of the screen, to its `"bottom"` (default), `"top"`, `"left"` or `"right"`, however much loads on the way; `false` if the end keeps moving away for `timeout` ms (10000) |
 | `app.crown(delta, { duration })` | watchOS: the Digital Crown turned as a scroll of `delta` points would turn it (positive: down), through hid like the Mac's scroll wheel ([watchos.md](watchos.md#the-digital-crown)); throws in an iPhone app |
 | `app.type(text)` | text, into whatever text input has keyboard focus |
 | `app.press(key)` | a key, into whatever has keyboard focus |
@@ -205,6 +207,10 @@ its buttons answering `hitTest:`, UIKit drops the touches on them.
 Frames in which only the text cursor blinks don't count.
 Requests under way count as busy where they are seen, and on a manual clock it is exact
 ([determinism.md](determinism.md#on-a-manual-clock)).
+
+**Scrolling to an end** (`app.scrollToEnd`) moves the scroll view under the point by 0.7 of a page at a time, two frames
+each, so every row of a lazy list appears as it does under a finger. The last 120 points are a real swipe: it hides or
+minimizes bars as a finger does. The scroll indicators go right away instead of 0.8 s later.
 
 ## JavaScriptCore
 

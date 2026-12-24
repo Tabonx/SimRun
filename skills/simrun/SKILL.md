@@ -105,7 +105,7 @@ These are the accessibility elements on screen, in reading order: ref, role, nam
 - **An alert, sheet or menu** hides what is behind it, in the snapshot as for the user.
 - **`app.snapshot({ diff: true })`** prints only what changed since the last snapshot: `+` new, `~` different, and the refs
   that are gone.
-- **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen (swipe to them).
+- **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen (`app.scrollToEnd()`).
 
 ## Scripts
 
@@ -145,7 +145,8 @@ What differs from Playwright:
 - `simrun eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
   of what moved, each with its time. `--video push.mp4` films it. Launch with `--clock manual` to get every frame.
 - **Many states to compare?** Give each a profile and a launch of its own, and run them at the same time.
-- `app.tap(x, y)` and `app.swipe(x0, y0, x1, y1)`, in points; `app.screen()` has the size. Swipe up to scroll down.
+- `app.tap(x, y)` and `app.swipe(x0, y0, x1, y1)`, in points; `app.screen()` has the size. Swipe up to scroll down. `app.scrollToEnd()` goes
+  to the end of a list.
 - `simrun inspect MyApp` prints every layer with its view, frame, colors and corner radius. `--set <id>
   'backgroundColor=[1,0,0,1]'` changes one live, to try a fix before editing code.
 - `app.views()` prints the view hierarchy.
