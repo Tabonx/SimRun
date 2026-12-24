@@ -25,6 +25,9 @@
   dispatch_source_set_event_handler(ns.ctlSource, ^{
     [weakSelf drainControlOf:weakNS];
   });
+  dispatch_source_set_cancel_handler(ns.ctlSource, ^{
+    mach_port_destruct(mach_task_self(), ctl, -1, 0);
+  });
   dispatch_resume(ns.ctlSource);
 
   NSString *simns = [SREnvironment simnsPathForPlatform:[SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS];
@@ -87,8 +90,6 @@
   if (r) {
     LOG(@"spawn %@: %s", simns, strerror(r));
     dispatch_source_cancel(ns.ctlSource);
-    mach_port_mod_refs(mach_task_self(), ctl, MACH_PORT_RIGHT_RECEIVE, -1);
-    mach_port_deallocate(mach_task_self(), ctl);
     return nil;
   }
   ns.pid = pid;
@@ -115,15 +116,13 @@
   [_simns removeObjectForKey:ns.root];
   dispatch_source_cancel(ns.exitSource);
   dispatch_source_cancel(ns.ctlSource);
-  mach_port_mod_refs(mach_task_self(), ns.ctlPort, MACH_PORT_RIGHT_RECEIVE, -1);
-  mach_port_deallocate(mach_task_self(), ns.ctlPort);
   if (ns.control) {
     mach_port_deallocate(mach_task_self(), ns.control);
   }
   for (SRRequest *r in [_active copy]) {
     if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
       r.endedBecause = @"SimRun's helper simns died";
-      [self reply:r dict:@{ @"crash": @"SimRun's helper simns died, which ends the apps that used it\n" }];
+      [r.client send:@{ @"crash": @"SimRun's helper simns died, which ends the apps that used it\n" }];
       [r.session terminate];
     }
   }

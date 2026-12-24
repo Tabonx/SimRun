@@ -399,6 +399,10 @@ static NSString *SRPlainString(id s) {
   dispatch_source_set_event_handler(_portSource, ^{
     [weakSelf drain];
   });
+  mach_port_t port = _port;
+  dispatch_source_set_cancel_handler(_portSource, ^{
+    mach_port_destruct(mach_task_self(), port, -1, 0);
+  });
   dispatch_resume(_portSource);
   return self;
 }
@@ -474,6 +478,9 @@ static NSString *SRPlainString(id s) {
   return YES;
 }
 
+- (void)dealloc {
+  dispatch_source_cancel(_portSource);   // one that was never launched
+}
 - (void)exited:(int)st {
   if (_exited) {
     return;
@@ -483,8 +490,6 @@ static NSString *SRPlainString(id s) {
     dispatch_source_cancel(_procSource);
   }
   dispatch_source_cancel(_portSource);
-  mach_port_mod_refs(mach_task_self(), _port, MACH_PORT_RIGHT_RECEIVE, -1);
-  mach_port_deallocate(mach_task_self(), _port);
   if (_view.inputPort) {
     mach_port_deallocate(mach_task_self(), _view.inputPort);
   }
@@ -1060,7 +1065,7 @@ static NSString *SRPlainString(id s) {
     sr_app_state_msg_t a;
     char buf[1024];
   } m;
-  while (mach_msg(&m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof m, _port, 0, 0) == KERN_SUCCESS) {
+  while (!_exited && mach_msg(&m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof m, _port, 0, 0) == KERN_SUCCESS) {
     switch (m.h.msgh_id) {
       case SR_MSG_HELLO:
         if (_view.inputPort) {

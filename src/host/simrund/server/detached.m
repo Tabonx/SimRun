@@ -64,6 +64,9 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
     });
   });
 }
+- (void)flush {
+  dispatch_sync(_queue, ^{});
+}
 @end
 
 static void After(NSTimeInterval seconds, dispatch_block_t block) {
@@ -179,16 +182,9 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 
   __block BOOL answered = NO;
   __weak SRServer *weakSelf = self;
-  void (^giveUp)(NSString *) = ^(NSString *why) {
-    if (r.session) {
-      [r.session terminate];
-    } else {
-      r.problem = why;   // still being converted, or waiting for its simns
-    }
-  };
   client.onGone = ^{
     answered = YES;
-    giveUp(@"Its simrun went away");
+    [r giveUp:@"Its simrun went away"];
   };
   void (^onLaunch)(NSString *) = ^(NSString *error) {
     if (answered) {
@@ -265,7 +261,7 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
     answered = YES;
     NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't drawn anything within %g s, so it was quit", r.title, timeout) mutableCopy];
     reply[@"log"] = r.logPath;
-    giveUp(@"It took too long to start");
+    [r giveUp:@"It took too long to start"];
     if (!r.session) {
       [client finish:reply];
       return;

@@ -145,11 +145,11 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         return;
       }
       if ([action isEqual:@"pick"]) {
-        [self pickRequest:d client:c];
+        [self pickRequest:d client:[[SRClient alloc] initWithSocket:c]];
         return;
       }
       if ([action isEqual:@"inspect"]) {
-        [self inspectRequest:d client:c];
+        [self inspectRequest:d client:[[SRClient alloc] initWithSocket:c]];
         return;
       }
       if ([action isEqual:@"screenshot"] || [action isEqual:@"preview"]) {
@@ -196,104 +196,80 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
 // `run`: launch an app for a client, its output going to the client's terminal (`fds`).
 - (void)runRequest:(NSDictionary *)d client:(int)c fds:(const int[3])fds {
   SRRequest *r = [SRRequest new];
-  r.sock = c;
+  r.client = [[SRClient alloc] initWithSocket:c];
   r.fd0 = fds[0];
   r.fd1 = fds[1];
   r.fd2 = fds[2];
   NSString *err = [self prepareClientRun:r request:d];
   if (err) {
     LOG(@"launch failed: %@", err);
-    [self reply:r dict:SRError(@"launch_failed", @"%@", err)];
+    [r.client finish:SRError(@"launch_failed", @"%@", err)];
     for (int i = 0; i < 3; i++) {
       close(fds[i]);
     }
-    [self closeClient:r];
     return;
   }
-  // client gone (e.g. Ctrl-C) before the app exited -> terminate the app
-  dispatch_source_t eof = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, c, 0, dispatch_get_main_queue());
-  dispatch_source_set_event_handler(eof, ^{
-    char b;
-    if (recv(c, &b, 1, MSG_PEEK | MSG_DONTWAIT) == 0) {
-      dispatch_source_cancel(eof);
-      [r.session terminate];
-    }
-  });
-  dispatch_resume(eof);
-  r.eofSource = eof;
+  __weak SRRequest *request = r;
+  r.client.onGone = ^{   // Ctrl-C
+    [request giveUp:@"Its simrun went away"];
+  };
   [self prepare:r];
 }
 
 // `pick`: answer the app's file picker (the one open, or the next within `timeout` s), or say what it asks for.
-- (void)pickRequest:(NSDictionary *)d client:(int)c {
+- (void)pickRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
   SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
   if (!r) {
-    SendReply(c, err, nil);
+    [client finish:err];
     return;
   }
   pid_t pid = r.session.pid;
   NSArray *paths = [d[@"paths"] isKindOfClass:NSArray.class] ? d[@"paths"] : nil;
   for (id p in paths) {
     if (![p isKindOfClass:NSString.class] || ![p isAbsolutePath]) {
-      SendReply(c, SRError(@"usage", @"Bad request"), nil);
+      [client finish:SRError(@"usage", @"Bad request")];
       return;
     }
   }
   if (!paths.count && ![d[@"cancel"] isEqual:@YES]) {   // what is open?
     NSDictionary *picker = [_docPicker pickerOfPid:pid];
-    SendReply(c, picker ? @{ @"picker": picker } : @{}, nil);
+    [client finish:picker ? @{ @"picker": picker } : @{}];
     return;
   }
   NSTimeInterval timeout = [d[@"timeout"] isKindOfClass:NSNumber.class] ? [d[@"timeout"] doubleValue] : 10;
-  __block dispatch_source_t eof = nil;
   id token = [_docPicker pickForPid:pid paths:paths.count ? paths : nil timeout:timeout done:^(NSArray<NSString *> *chosen, NSString *why) {
-    if (eof) {
-      dispatch_source_cancel(eof);
-      eof = nil;
-    }
-    SendReply(c, chosen ? @{ @"chosen": chosen } : SRError(@"failed", @"%@", why ?: @"Not picked"), nil);
+    [client finish:chosen ? @{ @"chosen": chosen } : SRError(@"failed", @"%@", why ?: @"Not picked")];
   }];
   if (!token) {
     return;   // answered at once
   }
   // the client going away (Ctrl-C) withdraws its answer
   __weak SRDocumentPickerHost *picker = _docPicker;
-  eof = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, c, 0, dispatch_get_main_queue());
-  dispatch_source_set_event_handler(eof, ^{
-    char b;
-    if (recv(c, &b, 1, MSG_PEEK | MSG_DONTWAIT) != 0) {
-      return;
-    }
-    dispatch_source_cancel(eof);
-    eof = nil;
+  client.onGone = ^{
     [picker withdrawPick:token];
-    close(c);
-  });
-  dispatch_resume(eof);
+  };
 }
 
 // `inspect`: the app's layer tree as text (and, with `png`, the Mac copy drawn as PNG, `3d` spread out in depth), then with `watch` a line per
 // update until the client goes away. With `check`, the live copy's text and a fresh copy's, to compare: the app is
 // asked for its whole tree again.
-- (void)inspectRequest:(NSDictionary *)d client:(int)c {
+- (void)inspectRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
   SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
   if (!r) {
-    SendReply(c, err, nil);
+    [client finish:err];
     return;
   }
   __weak SRSession *s = r.session;   // it holds the observer, which holds finish
   NSDictionary *set = [d[@"set"] isKindOfClass:NSDictionary.class] ? d[@"set"] : nil;
   if (set) {   // --set: change one layer's property (it comes back to watchers as a batch)
     BOOL ok = [r.session editLayer:set[@"id"] key:set[@"key"] value:set[@"value"]];
-    SendReply(c, ok ? @{ @"ok": @YES } : SRError(@"failed", @"%@ can't be changed (launched with SCRIPT_DISABLE?)", r.title), nil);
+    [client finish:ok ? @{ @"ok": @YES } : SRError(@"failed", @"%@ can't be changed (launched with SCRIPT_DISABLE?)", r.title)];
     return;
   }
   BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
-  dispatch_queue_t q = dispatch_queue_create("dev.simrun.inspect-client", DISPATCH_QUEUE_SERIAL);   // writes off the main thread
   __block id token = nil;
-  __block dispatch_source_t eof = nil;
   __block BOOL closed = NO;
   __block int stage = 0;   // 0: waiting for the tree; 1 (check): waiting for the fresh tree; 2: watching
   __block NSString *before = nil;
@@ -304,16 +280,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     closed = YES;
     [s removeLayerObserver:token];
     token = nil;
-    if (eof) {
-      dispatch_source_cancel(eof);
-      eof = nil;
-    }
-    dispatch_async(q, ^{
-      if (last) {
-        simrund_send(c, (__bridge CFDictionaryRef)last, NULL, 0);
-      }
-      close(c);
-    });
+    [client finish:last];
   };
   token = [s addLayerObserver:^(SRLayerMirror *m, NSDictionary *changes) {
     if (closed) {
@@ -352,32 +319,22 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         return;
       }
       stage = 2;
-      dispatch_async(q, ^{
-        simrund_send(c, (__bridge CFDictionaryRef)reply, NULL, 0);
-      });
+      [client send:reply];
       return;
     }
     if (changes.count) {
-      NSString *line = [m describeChanges:changes];
-      dispatch_async(q, ^{
-        simrund_send(c, (__bridge CFDictionaryRef)@{ @"changes": line }, NULL, 0);
-      });
+      [client send:@{ @"changes": [m describeChanges:changes] }];
     }
   }];
   if (!token) {
-    SendReply(c, r.session.usable ? SRError(@"failed", @"%@ can't be inspected (launched with SCRIPT_DISABLE)", r.title)
-                                  : SRError(@"timeout", @"%@ is still launching", r.title), nil);
+    [client finish:r.session.usable ? SRError(@"failed", @"%@ can't be inspected (launched with SCRIPT_DISABLE)", r.title)
+                                  : SRError(@"timeout", @"%@ is still launching", r.title)];
     return;
   }
   // the client going away (Ctrl-C on --watch) stops it
-  eof = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, c, 0, dispatch_get_main_queue());
-  dispatch_source_set_event_handler(eof, ^{
-    char b;
-    if (recv(c, &b, 1, MSG_PEEK | MSG_DONTWAIT) == 0) {
-      finish(nil);
-    }
-  });
-  dispatch_resume(eof);
+  client.onGone = ^{
+    finish(nil);
+  };
 }
 
 // Fills in `r` from a client's `run` request: the app, its profile, runtime and device, and its environment (the
@@ -689,21 +646,5 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
               @"instances": @([self runningInstances].count) };
   }
   return SRError(@"failed", @"Unknown request \"%@\" (is SimRun older than this simrun?)", action ?: @"");
-}
-
-- (void)reply:(SRRequest *)r dict:(NSDictionary *)d {
-  if (r.sock >= 0) {
-    simrund_send(r.sock, (__bridge CFDictionaryRef)d, NULL, 0);
-  }
-}
-- (void)closeClient:(SRRequest *)r {
-  if (r.eofSource) {
-    dispatch_source_cancel(r.eofSource);
-    r.eofSource = nil;
-  }
-  if (r.sock >= 0) {
-    close(r.sock);
-    r.sock = -1;
-  }
 }
 @end
