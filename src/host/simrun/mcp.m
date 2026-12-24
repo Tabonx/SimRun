@@ -148,7 +148,7 @@ static NSDictionary *Image(NSData *png) {
   [args addObject:a[@"app"]];
   [args addObjectsFromArray:a[@"arguments"] ?: @[]];
   NSMutableDictionary *req = nil;
-  if ((*error = RunRequest(args, &req))) {
+  if ((*error = RunRequest(args, nil, &req))) {
     return @[];
   }
   SetVariables(req[@"env"], a[@"environment"] ?: @{});

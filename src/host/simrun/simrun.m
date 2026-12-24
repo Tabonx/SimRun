@@ -75,6 +75,17 @@ static const char kUsageText[] =
   "                             quit a running app (app: its name, bundle ID or executable)\n"
   "  screenshot <pid | app> [-p <profile>] [-o <file.png>]\n"
   "                             save a running app's screen (default: ./<app>.png)\n"
+  "  capture -o <folder> [-f <states.js>] [-d <device>]... [--set <key>=<value>,<value>...]... [--against <folder>]\n"
+  "          [--only <state>]... [-j <n>] [run options] <App.app> [args...]\n"
+  "                             a picture of each state on each device with each combination of settings, every one of\n"
+  "                             a run of its own, headless and with no data (-p: with a copy of this profile's), n\n"
+  "                             (8 at most) at once. Into the folder go <state>.png, its text <state>.txt and sheet.png with them\n"
+  "                             all. Without -f there is one state, the first screen. The file has them as an object:\n"
+  "                               ({ home: {},\n"
+  "                                  about: { openURL: 'app://about', waitFor: 'Version' },\n"
+  "                                  menu: { args: ['-demo'], run: async () => { await app.getByText('More').tap() } } })\n"
+  "                             --only: just these ('menu-*'); --against: what differs from an earlier capture, in\n"
+  "                             text and picture, with <state>-diff.png. Exits 1 if a state failed or differs\n"
   "  set <pid | app> [-p <profile>] [<key>=<value>...]\n"
   "                             switch what the Simulator's menus and simctl ui do while the app runs, e.g.\n"
   "                             appearance=dark text-size=accessibility3 orientation=landscape-left time=9:41;\n"
@@ -745,6 +756,7 @@ static const struct {
   { "run", Run, "run an app; --detach leaves it running, --headless without a window" },
   { "eval", Eval, "run a script in an app: read the screen, tap, type, expect; --snapshot prints the screen" },
   { "screenshot", Screenshot, "save the screen of an app" },
+  { "capture", Capture, "pictures of many states, devices and settings at once; compare with earlier ones" },
   { "set", Set, "change appearance, text size, orientation, status bar and more" },
   { "logs", Logs, "what an app has written, and why it exited" },
   { "crash", Crash, "why an app crashed last" },

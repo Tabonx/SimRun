@@ -72,7 +72,9 @@ and `logs -f` go on until they are ended, so they don't.
 | `inspect` | `layers` |
 | `state save`, `restore`, `import`, `delete` | `id` (the bundle ID), `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
 | `state list` | `states`: the same |
+| `capture` | `folder`, `sheets`, `pictures`: `name`, `state`, `device`, `settings`, `picture`, `moving`, `error`, `changes`, `new`, `notes`; `failed`, `changed`, `seconds` |
 | `profiles` | `apps`: `id`, `profiles` |
+| `profiles delete` | `deleted` |
 | `runtimes` | `runtimes`: `name`, `platform`, `version`, `build`, `root`, `current` |
 | `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
 | `openurl`, `push`, `notifications tap` | an app, if it was launched for it |

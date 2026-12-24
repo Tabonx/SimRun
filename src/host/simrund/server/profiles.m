@@ -1,6 +1,7 @@
 // profiles.m — apps' data containers (server.h): deleting them, and those that agents' headless runs leave behind.
 #import "server.h"
 #include <fnmatch.h>
+#include <sys/clonefile.h>
 #include <sys/xattr.h>
 
 // On a profile's container that only headless runs have used, so nobody misses it: it may go once it is unused.
@@ -72,11 +73,32 @@ static NSString *ContainerOf(SRRequest *r) {
   LOG(@"deleted the data of %@ in profile %@", ident, profile ?: @"default");
 }
 
+// New profiles with the data of another, for `simrun capture -p`.
+- (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names {
+  NSString *from = [SREnvironment containerPathForIdentifier:ident profile:[SREnvironment normalizedProfile:profile]];
+  if (access(from.fileSystemRepresentation, F_OK)) {
+    return SRError(@"failed", @"%@ has no profile \"%@\"", ident, profile);
+  }
+  [self stopSimDaemonsNamed:@"cfprefsd"];   // it writes what it holds
+  for (NSString *name in names) {
+    NSString *to = [SREnvironment containerPathForIdentifier:ident profile:name];
+    [NSFileManager.defaultManager createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    if (clonefile(from.fileSystemRepresentation, to.fileSystemRepresentation, CLONE_NOFOLLOW)) {
+      return SRError(@"failed", @"Can't copy profile %@: %s", profile, strerror(errno));
+    }
+    SRSetDisposable(to, YES);
+  }
+  return @{ @"id": ident };
+}
+
 // `simrun profiles delete`: { deleted, running }, the latter being those it can't delete now.
-- (NSDictionary *)deleteProfilesRequest:(NSDictionary *)d {
+- (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
   NSString *app = SRString(d, @"app"), *ident = [self identifierOf:app];
   if (!ident) {
     return SRError(@"no_such_app", @"No app \"%@\" has any data here: give its bundle ID (simrun profiles lists them), its .app or a running app", app);
+  }
+  if (d[@"copy"]) {
+    return [self copyProfile:SRString(d, @"copy") of:ident to:d[@"to"]];
   }
   NSArray<NSString *> *all = [SREnvironment profilesForIdentifier:ident];
   NSMutableOrderedSet<NSString *> *chosen = [NSMutableOrderedSet orderedSet];

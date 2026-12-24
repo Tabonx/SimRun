@@ -1,0 +1,375 @@
+// capture.m — `simrun capture`: pictures of an app in many states, on many devices and with many settings, side by side,
+// and what differs from an earlier capture (docs/capture.md). Each picture is of a run of its own, in a profile of its
+// own, several at once.
+#import "../client.h"
+#import "pictures.h"
+#import <JavaScriptCore/JavaScriptCore.h>
+#include <dlfcn.h>
+#include <fnmatch.h>
+
+@interface Shot : NSObject
+@property NSString *name, *label;           // its files are called <name>; the label is for people
+@property NSString *state, *device, *profile;
+@property NSDictionary<NSString *, NSString *> *settings;
+@property NSArray<NSString *> *args;
+@property NSString *openURL, *waitFor, *script;
+@property NSString *error;                  // why there is no picture
+@property BOOL timedOut;
+@property double scale;                     // pixels to a point
+@property BOOL moving, isNew;               // it never stood still; the earlier capture doesn't have it
+@property NSArray<NSString *> *changes;     // from the earlier capture; nil: none, or there is nothing to compare with
+@property NSArray<NSString *> *notes;       // what its script said
+@end
+@implementation Shot
+@end
+
+// ---------------------------------------------------------------- states
+// Reads them in a context that has no app: only what a state's `run` does needs one. The app then evaluates the same
+// text, so a `run` can use what stands around it.
+static NSString *const kRead = @"(states => {"
+  "  const known = ['args', 'openURL', 'waitFor', 'set', 'run'];"
+  "  if (typeof states !== 'object' || !states) { throw new Error('it has to be an object, such as ({ home: {}, settings: { openURL: \"app://settings\" } })') }"
+  "  return JSON.stringify(Object.entries(states).map(([name, state]) => {"
+  "    const s = typeof state === 'function' || typeof state === 'string' ? { run: state } : state ?? {};"
+  "    const odd = Object.keys(s).find(key => !known.includes(key));"
+  "    if (odd) { throw new Error(`state ${name}: there is no ${odd}, only ${known.join(', ')}`) }"
+  "    return { name, args: [s.args ?? []].flat().map(String), openURL: s.openURL ?? null, waitFor: s.waitFor ?? null, set: s.set ?? {},"
+  "             script: typeof s.run === 'string' ? s.run : null, called: typeof s.run === 'function' ? typeof state === 'function' ? '' : '.run' : null };"
+  "  }));"
+  "})";
+
+static NSArray<NSDictionary *> *ReadStates(NSString *file, NSString **problem) {
+  NSString *source = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
+  if (!source) {
+    *problem = [NSString stringWithFormat:@"cannot read %@", file];
+    return nil;
+  }
+  dlopen("/System/Library/Frameworks/JavaScriptCore.framework/JavaScriptCore", RTLD_LAZY);   // what no other command pays for
+  JSContext *js = [NSClassFromString(@"JSContext") new];
+  __block NSString *thrown = nil;
+  js.exceptionHandler = ^(JSContext *c, JSValue *e) {
+    thrown = [NSString stringWithFormat:@"line %@: %@", e[@"line"], e];
+  };
+  NSString *wanted = [NSString stringWithFormat:@"(%@\n)", source];   // an object, as in JSON
+  JSValue *states = [js evaluateScript:wanted];
+  if (thrown) {
+    thrown = nil;
+    wanted = source;   // statements, the last of which is one
+    states = [js evaluateScript:source];
+  }
+  NSString *json = thrown ? nil : [[js evaluateScript:kRead] callWithArguments:@[ states ]].toString;
+  if (thrown) {
+    BOOL early = [thrown containsString:@"variable: app"];
+    *problem = [NSString stringWithFormat:@"%@: %@%@", file, thrown, early ? @". Only what a state's run does has the app" : @""];
+    return nil;
+  }
+  NSMutableArray *all = [NSMutableArray array];
+  for (NSDictionary *read in [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil]) {
+    NSMutableDictionary *state = [read mutableCopy];
+    if (state[@"called"] != NSNull.null) {
+      state[@"script"] = [NSString stringWithFormat:@"globalThis.console = console; await (0, eval)(%@)[%@]%@()", Quoted(wanted), Quoted(state[@"name"]), state[@"called"]];
+    }
+    [all addObject:state];
+  }
+  return all;
+}
+
+// ---------------------------------------------------------------- the matrix
+static NSString *FileName(NSArray<NSString *> *parts) {
+  NSMutableCharacterSet *plain = [NSCharacterSet.alphanumericCharacterSet mutableCopy];
+  [plain addCharactersInString:@"._-"];
+  NSArray *words = [[parts componentsJoinedByString:@" "] componentsSeparatedByCharactersInSet:plain.invertedSet];
+  return [[words filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@"-"];
+}
+
+// Every combination of devices and of the settings that have several values: { device?, settings, parts }, where `parts`
+// tell it from the others.
+static NSArray<NSDictionary *> *Variants(NSArray<NSString *> *devices, NSArray<NSString *> *set) {
+  NSMutableArray<NSDictionary *> *variants = [NSMutableArray array];
+  for (NSString *device in devices) {
+    [variants addObject:@{ @"device": device, @"settings": @{}, @"parts": devices.count > 1 ? @[ device ] : @[] }];
+  }
+  if (!variants.count) {
+    [variants addObject:@{ @"settings": @{}, @"parts": @[] }];
+  }
+  for (NSString *pair in set) {
+    NSUInteger eq = [pair rangeOfString:@"="].location;
+    NSString *key = [pair substringToIndex:eq];
+    NSArray<NSString *> *values = [[pair substringFromIndex:eq + 1] componentsSeparatedByString:@","];
+    NSMutableArray *more = [NSMutableArray array];
+    for (NSDictionary *variant in variants) {
+      for (NSString *value in values) {
+        NSMutableDictionary *v = [variant mutableCopy], *settings = [variant[@"settings"] mutableCopy];
+        settings[key] = value;
+        v[@"settings"] = settings;
+        BOOL bare = [@[ @"on", @"off", @"default" ] containsObject:value];
+        v[@"parts"] = values.count > 1 ? [variant[@"parts"] arrayByAddingObject:bare ? [NSString stringWithFormat:@"%@ %@", key, value] : value] : variant[@"parts"];
+        [more addObject:v];
+      }
+    }
+    variants = more;
+  }
+  return variants;
+}
+
+// ---------------------------------------------------------------- one picture
+static NSString *Path(NSString *folder, Shot *shot, NSString *end) {
+  return [folder stringByAppendingPathComponent:[shot.name stringByAppendingString:end]];
+}
+
+// Runs the app and takes the picture, or sets shot.error.
+static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
+  NSMutableDictionary *req = [run mutableCopy];
+  NSMutableArray *env = [run[@"env"] mutableCopy], *settings = [NSMutableArray array];
+  for (NSString *key in shot.settings) {
+    [settings addObject:[NSString stringWithFormat:@"%@=%@", key, shot.settings[key]]];
+  }
+  SetVariables(env, @{ @"SIMRUN_SETTINGS": [settings componentsJoinedByString:@"\n"] });
+  req[@"env"] = env;
+  req[@"argv"] = [run[@"argv"] arrayByAddingObjectsFromArray:shot.args];
+  req[@"device"] = shot.device;
+  req[@"profile"] = shot.profile;
+  req[@"launch"] = shot.openURL ? Opening(shot.openURL) : run[@"launch"];
+  req[@"waitFor"] = shot.waitFor ? Target(shot.waitFor) : run[@"waitFor"];
+  double timeout = run[@"timeout"] ? [run[@"timeout"] doubleValue] : 60;
+  shot.error = nil;
+  NSDictionary *app = Ask(req, YES, timeout + 60, nil, nil), *done = app;
+  if (!app[@"pid"]) {
+    shot.timedOut = [app[@"code"] isEqual:@"timeout"];
+    shot.error = [app[@"error"] stringByAppendingString:app[@"exit"] ? CrashText(app[@"exit"]) : @""];
+    return;
+  }
+  NSString *pid = [app[@"pid"] description], *error = app[@"error"];
+  if (!error) {
+    NSString *script = [NSString stringWithFormat:@"%@;\nconst still = await app.waitForIdle({ quiet: 300, timeout: 10000 });\n"
+                                                   "return { still, scale: app.screen().scale, text: await app.snapshot() };", shot.script ?: @""];
+    NSMutableArray *notes = [NSMutableArray array];
+    done = Ask(@{ @"action": @"eval", @"instance": pid, @"source": script, @"timeout": @(timeout), @"json": @YES,
+                                @"cwd": run[@"cwd"] }, NO, timeout + 30, ^(NSDictionary *said) {
+      [notes addObject:said[@"log"] ?: said[@"warning"] ?: @""];
+    }, nil);
+    NSData *json = [done[@"result"] dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *seen = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
+    shot.notes = notes;
+    shot.scale = [seen[@"scale"] doubleValue];
+    shot.moving = seen && ![seen[@"still"] boolValue];
+    error = seen ? nil : done[@"exception"] ?: ErrorText(done);
+    NSString *text = [seen[@"text"] stringByReplacingOccurrencesOfString:@"(?m)^( *)e[0-9]+ " withString:@"$1" options:NSRegularExpressionSearch range:NSMakeRange(0, [seen[@"text"] length])];
+    [[text stringByAppendingString:@"\n"] writeToFile:Path(folder, shot, @".txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
+  }
+  NSData *png = Request(@{ @"action": @"screenshot", @"instance": pid }, NO)[@"png"];
+  NSString *path = Path(folder, shot, error ? @"-failed.png" : @".png");
+  NSError *e = nil;
+  if (![png writeToFile:path options:NSDataWritingAtomic error:&e] && !error) {
+    error = e.localizedDescription ?: @"the app has shown nothing";
+  }
+  shot.timedOut = [done[@"code"] isEqual:@"timeout"];
+  shot.error = error;
+  Request(@{ @"action": @"quit", @"instance": pid }, NO);
+}
+
+// ---------------------------------------------------------------- an earlier capture
+static NSString *Read(NSString *path) {
+  return [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+}
+
+static NSArray<NSString *> *Lines(NSString *text) {
+  NSMutableArray *lines = [NSMutableArray array];
+  for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+    NSString *bare = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (bare.length) {
+      [lines addObject:bare];
+    }
+  }
+  return lines;
+}
+static NSArray<NSString *> *Without(NSArray<NSString *> *lines, NSArray<NSString *> *others) {
+  NSCountedSet *there = [NSCountedSet setWithArray:others];
+  NSMutableArray *left = [NSMutableArray array];
+  for (NSString *line in lines) {
+    if ([there countForObject:line]) {
+      [there removeObject:line];
+    } else {
+      [left addObject:line];
+    }
+  }
+  return left;
+}
+
+// What the screen says differently, then where it looks different.
+static void Compare(Shot *shot, NSString *folder, NSString *earlier) {
+  NSString *before = Path(earlier, shot, @".png"), *after = Path(folder, shot, @".png");
+  shot.changes = nil;
+  shot.isNew = ![NSFileManager.defaultManager fileExistsAtPath:before];
+  if (shot.isNew) {
+    return;
+  }
+  NSArray *was = Lines(Read(Path(earlier, shot, @".txt"))), *is = Lines(Read(Path(folder, shot, @".txt")));
+  NSMutableArray *changes = [NSMutableArray array];
+  for (NSString *line in Without(was, is)) {
+    [changes addObject:[@"- " stringByAppendingString:line]];
+  }
+  for (NSString *line in Without(is, was)) {
+    [changes addObject:[@"+ " stringByAppendingString:line]];
+  }
+  if (changes.count > 12) {
+    NSString *more = [NSString stringWithFormat:@"and %lu more", changes.count - 12];
+    [changes replaceObjectsInRange:NSMakeRange(12, changes.count - 12) withObjectsFromArray:@[ more ]];
+  }
+  NSString *where = PictureDifference(before, after, shot.scale, Path(folder, shot, @"-diff.png"));
+  if (where) {
+    [changes addObject:[@"the picture " stringByAppendingString:where]];
+  }
+  shot.changes = changes.count ? changes : nil;
+}
+
+// ---------------------------------------------------------------- the command
+static NSDictionary *ShotJSON(Shot *shot, NSString *folder) {
+  NSMutableDictionary *d = [@{ @"name": shot.name, @"settings": shot.settings, @"moving": @(shot.moving) } mutableCopy];
+  d[@"state"] = shot.state;
+  d[@"device"] = shot.device;
+  d[@"error"] = shot.error;
+  d[@"picture"] = Path(folder, shot, shot.error ? @"-failed.png" : @".png");
+  d[@"changes"] = shot.changes;
+  d[@"new"] = shot.isNew ? @YES : nil;
+  d[@"notes"] = shot.notes.count ? shot.notes : nil;
+  return d;
+}
+
+int Capture(NSArray<NSString *> *args) {
+  NSDictionary *own = @{ @"-o": @"folder", @"--output": @"folder", @"-f": @"states", @"--file": @"states", @"--only": @"only", @"-j": @"jobs", @"--jobs": @"jobs",
+                         @"--against": @"against" };
+  NSMutableDictionary *run = nil;
+  NSString *problem = RunRequest(args, own, &run);
+  if (!problem && !run[@"folder"]) {
+    problem = @"-o <folder> says where the pictures go";
+  }
+  NSArray<NSDictionary *> *states = problem ? nil : run[@"states"] ? ReadStates(run[@"states"], &problem) : @[ @{ @"name": NSNull.null } ];
+  NSString *given = run[@"folder"], *folder = problem ? nil : AbsolutePath(given), *earlier = run[@"against"] ? AbsolutePath(run[@"against"]) : nil;
+  if (earlier && [earlier isEqual:folder]) {
+    problem = @"--against takes the folder of an earlier capture, not that of this one";
+  }
+  if (earlier && access(earlier.fileSystemRepresentation, R_OK)) {
+    problem = [NSString stringWithFormat:@"there is no capture in %@", earlier];
+  }
+  NSArray<NSString *> *only = run[@"only"], *devices = run[@"devices"];
+  NSUInteger jobs = run[@"jobs"] ? (NSUInteger)MAX([run[@"jobs"] integerValue], 1) : MIN(MAX(NSProcessInfo.processInfo.activeProcessorCount / 2, 1), 8);
+  NSArray *variants = problem ? nil : Variants(devices, run[@"set"]);
+  NSString *app = [run[@"argv"] firstObject], *from = run[@"profile"];
+  [run removeObjectsForKeys:@[ @"folder", @"states", @"only", @"devices", @"jobs", @"against", @"set", @"profile", @"device" ]];
+  run[@"while"] = @(getpid());   // also when it is killed
+
+  NSString *this = [@"capture-" stringByAppendingString:[NSUUID.UUID.UUIDString substringToIndex:8].lowercaseString];
+  NSMutableArray<Shot *> *shots = [NSMutableArray array];
+  for (NSDictionary *state in states) {
+    NSString *name = state[@"name"] == NSNull.null ? nil : state[@"name"];
+    BOOL wanted = !only.count;
+    for (NSString *pattern in only) {
+      wanted = wanted || (name && !fnmatch(pattern.UTF8String, name.UTF8String, 0));
+    }
+    for (NSDictionary *variant in wanted ? variants : @[]) {
+      Shot *shot = [Shot new];
+      NSArray *parts = name ? [@[ name ] arrayByAddingObjectsFromArray:variant[@"parts"]] : [variant[@"parts"] count] ? variant[@"parts"] : @[ @"screen" ];
+      shot.name = FileName(parts);
+      shot.label = [parts componentsJoinedByString:@"  "];
+      shot.state = name;
+      shot.device = variant[@"device"];
+      NSMutableDictionary *settings = [@{ @"time": @"9:41" } mutableCopy];   // or no two pictures are the same
+      [settings addEntriesFromDictionary:state[@"set"] ?: @{}];
+      [settings addEntriesFromDictionary:variant[@"settings"]];
+      shot.settings = settings;
+      shot.args = state[@"args"];
+      shot.openURL = state[@"openURL"] == NSNull.null ? nil : state[@"openURL"];
+      shot.waitFor = state[@"waitFor"] == NSNull.null ? nil : state[@"waitFor"];
+      shot.script = state[@"script"] == NSNull.null ? nil : state[@"script"];
+      shot.profile = [NSString stringWithFormat:@"%@-%lu", this, shots.count + 1];
+      [shots addObject:shot];
+    }
+  }
+  if (!problem && !shots.count) {
+    problem = [NSString stringWithFormat:@"--only %@ matches no state. There are: %@", [only componentsJoinedByString:@" "], [[states valueForKey:@"name"] componentsJoinedByString:@", "]];
+  }
+  if (problem) {
+    return FailWith(Error(@"usage", @"%@", problem), nil);
+  }
+  NSError *e = nil;
+  if (![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:&e]) {
+    return Fail(@"%@", e.localizedDescription);
+  }
+  NSArray *profiles = [shots valueForKey:@"profile"];
+  if (from) {
+    NSDictionary *copied = Request(@{ @"action": @"profiles", @"app": app, @"copy": from, @"to": profiles }, YES);
+    if (copied[@"error"]) {
+      return FailWith(copied, nil);
+    }
+  }
+
+  CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+  NSOperationQueue *queue = [NSOperationQueue new];
+  queue.maxConcurrentOperationCount = (NSInteger)jobs;
+  for (Shot *shot in shots) {
+    [queue addOperationWithBlock:^{
+      for (int try = 0; try < 2; try++) {   // what comes late, such as a photo, is there the second time
+        for (NSString *end in @[ @".png", @".txt", @"-failed.png", @"-diff.png" ]) {
+          [NSFileManager.defaultManager removeItemAtPath:Path(folder, shot, end) error:nil];
+        }
+        Take(shot, run, folder);
+        if (!shot.error && earlier) {
+          Compare(shot, folder, earlier);
+        }
+        if (shot.error ? shot.timedOut : !shot.changes) {
+          break;
+        }
+      }
+    }];
+  }
+  [queue waitUntilAllOperationsAreFinished];
+  Request(@{ @"action": @"profiles", @"app": app, @"delete": @[ [this stringByAppendingString:@"-*"] ] }, NO);
+
+  NSMutableArray *pictures = [NSMutableArray array], *rows = [NSMutableArray array];
+  NSUInteger failed = 0, changed = 0;
+  for (Shot *shot in shots) {
+    [rows addObject:ShotJSON(shot, folder)];
+    failed += shot.error != nil;
+    changed += shot.changes != nil;
+    [pictures addObject:@{ @"path": Path(folder, shot, shot.error ? @"-failed.png" : @".png"), @"label": shot.error ? [@"FAILED " stringByAppendingString:shot.label] : shot.label }];
+  }
+  for (NSString *old in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil]) {
+    if (!fnmatch("sheet.png", old.UTF8String, 0) || !fnmatch("sheet-[0-9]*.png", old.UTF8String, 0)) {
+      [NSFileManager.defaultManager removeItemAtPath:[folder stringByAppendingPathComponent:old] error:nil];
+    }
+  }
+  NSArray *sheets = WriteSheets(pictures, variants.count > 1 ? variants.count : NSUIntegerMax, [folder stringByAppendingPathComponent:@"sheet"]) ?: @[];
+  double seconds = round((CFAbsoluteTimeGetCurrent() - start) * 10) / 10;
+  int status = failed || changed ? kFailed : kOK;
+  if (gJSON) {
+    PrintJSON(@{ @"folder": folder, @"sheets": sheets, @"pictures": rows, @"failed": @(failed), @"changed": @(changed), @"seconds": @(seconds) });
+    return status;
+  }
+  for (Shot *shot in shots) {
+    NSMutableArray *lines = [NSMutableArray arrayWithArray:shot.notes ?: @[]];
+    if (shot.error) {
+      [lines addObject:[@"failed: " stringByAppendingString:shot.error]];
+      if ([NSFileManager.defaultManager fileExistsAtPath:Path(folder, shot, @"-failed.png")]) {
+        [lines addObject:Path(given, shot, @"-failed.png")];
+      }
+    } else if (shot.changes) {
+      [lines addObjectsFromArray:shot.changes];
+      [lines addObject:Path(given, shot, @"-diff.png")];
+    } else if (shot.moving) {
+      [lines addObject:@"never stood still, so its picture is of a moment"];
+    } else if (shot.isNew) {
+      [lines addObject:@"new"];
+    }
+    if (lines.count) {
+      Print([NSString stringWithFormat:@"%@:\n  %@", shot.name, [[lines componentsJoinedByString:@"\n"] stringByReplacingOccurrencesOfString:@"\n" withString:@"\n  "]]);
+    }
+  }
+  NSMutableArray *shown = [NSMutableArray array];
+  for (NSString *sheet in sheets) {
+    [shown addObject:[given stringByAppendingPathComponent:sheet.lastPathComponent]];
+  }
+  NSString *compared = earlier ? [NSString stringWithFormat:@", %lu changed", changed] : @"";
+  Print([NSString stringWithFormat:@"%lu pictures in %.1f s, %lu failed%@: %@", shots.count, seconds, failed, compared, [shown componentsJoinedByString:@", "]]);
+  return status;
+}

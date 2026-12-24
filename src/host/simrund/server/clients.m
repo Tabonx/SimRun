@@ -644,8 +644,8 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
     [self showHub:nil];
     return @{ @"ok": @YES };
   }
-  if ([action isEqual:@"profiles"] && d[@"delete"]) {
-    return [self deleteProfilesRequest:d];
+  if ([action isEqual:@"profiles"] && (d[@"delete"] || d[@"copy"])) {
+    return [self changeProfilesRequest:d];
   }
   if ([action isEqual:@"profiles"]) {
     NSString *app = SRString(d, @"app");

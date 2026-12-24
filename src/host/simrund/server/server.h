@@ -193,7 +193,7 @@ void SRSetDisposable(NSString *container, BOOL disposable);
 - (void)willUseContainerOf:(SRRequest *)r;
 - (void)didUseContainerOf:(SRRequest *)r;
 - (void)deleteContainerOf:(NSString *)ident profile:(NSString *)profile;   // in which it doesn't run
-- (NSDictionary *)deleteProfilesRequest:(NSDictionary *)d;
+- (NSDictionary *)changeProfilesRequest:(NSDictionary *)d;
 - (void)deleteUnusedProfiles;
 @end
 

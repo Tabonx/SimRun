@@ -15,8 +15,13 @@ void SetVariables(NSMutableArray<NSString *> *env, NSDictionary<NSString *, NSSt
   }];
 }
 
-// The request `run`'s arguments make, or what is wrong with them.
-NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
+NSDictionary *Opening(NSString *url) {
+  return @{ @"name": @"openurl", @"args": @{ @"url": url } };
+}
+
+// The request `run`'s arguments make, or what is wrong with them. `capture`: the options it has on top, which stay in the
+// request under these names; it chooses devices and settings itself.
+NSString *RunRequest(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *capture, NSMutableDictionary **request) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
   NSMutableDictionary *names = [@{ @"-p": @"profile", @"--profile": @"profile", @"-r": @"runtime", @"--runtime": @"runtime",
@@ -27,12 +32,16 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
                                         @"--with-watch-app": @"withWatchApp", @"--reload": @"reload", @"--set": @"set", @"--detach": @"detach",
                                         @"--wait-for": @"waitFor", @"--timeout": @"timeout", @"--open-url": @"openURL", @"--while": @"while" } mutableCopy];
   [names addEntriesFromDictionary:DeterminismOptions()];
+  [names addEntriesFromDictionary:capture ?: @{}];
   NSString *err = ParseOptions(args, names,
                                [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
-                               [NSSet setWithObjects:@"--pick", @"--set", nil],
+                               [NSSet setWithObjects:@"--pick", @"--set", @"-d", @"--device", capture ? @"--only" : nil, nil],
                                YES, o, rest);
   if (err || !rest.count) {
     return err ?: @"which app? Give an .app";
+  }
+  if (capture) {
+    [o addEntriesFromDictionary:@{ @"detach": @YES, @"headless": @YES, @"mute": @YES }];
   }
   if (!o[@"detach"] && (o[@"waitFor"] || o[@"timeout"] || o[@"while"] || gJSON)) {
     return @"--wait-for, --timeout, --while and --json go with --detach: otherwise the output is the app's";
@@ -81,6 +90,8 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   if (problem) {
     return [@"--set: " stringByAppendingString:problem];
   }
+  NSArray *devices = o[@"device"], *set = o[@"set"];
+  o[@"device"] = devices.lastObject;
   NSMutableDictionary<NSString *, NSString *> *vars = [NSMutableDictionary dictionary];   // the app's own variables
   if ((err = DeterminismVariables(o, vars))) {
     return err;
@@ -108,7 +119,11 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
     req[@"waitFor"] = Target(o[@"waitFor"]);
   }
   if (openURL) {
-    req[@"launch"] = @{ @"name": @"openurl", @"args": @{ @"url": openURL } };
+    req[@"launch"] = Opening(openURL);
+  }
+  if (capture) {
+    req[@"devices"] = devices;
+    req[@"set"] = set;
   }
   if (o[@"timeout"]) {
     req[@"timeout"] = @([o[@"timeout"] doubleValue]);
@@ -165,7 +180,7 @@ static double Patience(NSDictionary *req) {   // SimRun gives up first, and says
 
 int Run(NSArray<NSString *> *args) {
   NSMutableDictionary *req = nil;
-  NSString *err = RunRequest(args, &req);
+  NSString *err = RunRequest(args, nil, &req);
   if (err) {
     return FailWith(Error(@"usage", @"%@", err), nil);
   }

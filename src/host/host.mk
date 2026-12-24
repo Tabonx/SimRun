@@ -99,7 +99,7 @@ SIMRUN_OBJ := $(call mac_objs,$(wildcard src/host/simrun/*.m src/host/simrun/*/*
 $(OBJ)/mac/src/host/simrun/%.o: CFLAGS += -Wall
 $(OBJ)/mac/src/host/simrun/%.o: CPPFLAGS += -Isrc/host
 $(BIN)/simrun: $(SIMRUN_OBJ) | $(BIN)
-	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework CoreServices -framework ImageIO -o $@
+	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework CoreServices -framework CoreText -framework ImageIO -o $@
 
 OBJS += $(SIMRUND_OBJ) $(SIMRUN_OBJ) $(SIMBOX_OBJ)
 
