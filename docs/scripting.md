@@ -197,11 +197,12 @@ so the native functions and the modules' shared internals never become globals, 
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.
 
 **Waiting for the UI to settle** (`app.waitForIdle`, after every action) watches SimFramebuffer's count of presented
-frames (`SimRunFBFrameCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
+frames (`SimRunFBChangeCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
 doesn't count as quiet: a tap that pushes a page stalls it for about half a second while SwiftUI builds the page,
 before the first frame of the transition, and a wall-clock rule took that for the end of it. Nor is the UI settled while
 a view controller has a `transitionCoordinator`: for about 400 ms after an alert is in the tree at its final place, with
 its buttons answering `hitTest:`, UIKit drops the touches on them.
+Frames in which only the text cursor blinks don't count.
 Requests under way count as busy where they are seen, and on a manual clock it is exact
 ([determinism.md](determinism.md#on-a-manual-clock)).
 

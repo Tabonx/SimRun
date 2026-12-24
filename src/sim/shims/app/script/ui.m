@@ -49,16 +49,20 @@ static void SRDumpView(UIView *v, int depth, NSMutableString *out) {
   }
 }
 
+static void *SRFramebufferFunction(const char *name) {
+  const char *fw = getenv("SIMULATOR_FRAMEBUFFER_FRAMEWORK");
+  void *h = fw ? dlopen(fw, RTLD_NOW | RTLD_NOLOAD) : NULL;
+  void *f = h ? dlsym(h, name) : NULL;
+  if (!f) {
+    VLOG("no %s: settling falls back to waiting", name);
+  }
+  return f;
+}
 uint64_t (*SRFrameCountFunction(void))(void) {
   static uint64_t (*f)(void);
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    const char *fw = getenv("SIMULATOR_FRAMEBUFFER_FRAMEWORK");
-    void *h = fw ? dlopen(fw, RTLD_NOW | RTLD_NOLOAD) : NULL;
-    f = h ? dlsym(h, "SimRunFBFrameCount") : NULL;
-    if (!f) {
-      VLOG("no SimRunFBFrameCount: settling falls back to waiting");
-    }
+    f = SRFramebufferFunction("SimRunFBFrameCount");
   });
   return f;
 }
@@ -117,10 +121,15 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"fill"] = ^BOOL(NSString *text) {
     return SRTextReplaceAll(text);
   };
-  // frameCount(): frames presented so far, or -1 if SimRun's SimFramebuffer isn't there to ask
-  ui[@"frameCount"] = ^double(void) {
-    uint64_t (*f)(void) = SRFrameCountFunction();
-    return f ? (double)f() : -1;
+  // changeCount(): frames presented so far, but for those in which only the text cursor blinked; -1 if SimRun's
+  // SimFramebuffer isn't there to ask
+  ui[@"changeCount"] = ^double(void) {
+    static uint64_t (*count)(CGRect);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+      count = SRFramebufferFunction("SimRunFBChangeCount");
+    });
+    return count ? (double)count(SRTextBlink()) : -1;
   };
   // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet
   ui[@"transitioning"] = ^BOOL(void) {

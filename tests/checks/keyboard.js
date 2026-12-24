@@ -40,4 +40,9 @@ await app.press('x');
 await expect(field('plain')).toHaveValue('typedx');
 await button('Bottom').tap();
 await expect(app.getByTestId('taps')).toHaveText('3 taps');
+// the cursor blinks on, which is no reason for waitForIdle to wait
+if (!await app.waitForIdle({ quiet: 1200, timeout: 6000 })) {
+  throw new Error('waitForIdle waits for the text cursor');
+}
+
 return 'no keyboard, and the app\'s own input views work';

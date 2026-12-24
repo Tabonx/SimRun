@@ -112,7 +112,7 @@ internal.waitForIdle = async options => {
 };
 const ROUND = 500;
 const quietened = async ({ quiet = 100, timeout = 2000 } = {}) => {
-  let last = native.ui.frameCount();
+  let last = native.ui.changeCount();
   if (last < 0) {   // no frame count to go by
     await sleep(quiet);
     return true;
@@ -121,7 +121,7 @@ const quietened = async ({ quiet = 100, timeout = 2000 } = {}) => {
   let since = start, tick = start;
   while (native.clock.uptime() - start < timeout) {
     await sleep(16);
-    const now = native.clock.uptime(), n = native.ui.frameCount();
+    const now = native.clock.uptime(), n = native.ui.changeCount();
     if (n !== last || now - tick > 50 || native.ui.transitioning() || native.network.inFlight()) {   // drawing, or the main thread was busy
       last = n;
       since = now;

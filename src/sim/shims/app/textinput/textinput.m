@@ -56,6 +56,18 @@ static id<UIKeyInput> SRTextFocused(void) {
 bool SRTextHasFocus(void) {
   return SRTextFocused() != nil;
 }
+CGRect SRTextBlink(void) {
+  UIView *input = (UIView *)SRTextFocused();
+  for (id i in [input isKindOfClass:UIView.class] ? input.interactions : @[]) {
+    UIView<UITextCursorView> *cursor = [i isKindOfClass:UITextSelectionDisplayInteraction.class] ? [i cursorView] : nil;
+    if (cursor.window && cursor.blinking) {
+      UIScreen *screen = cursor.window.screen;
+      CGRect r = [cursor convertRect:cursor.bounds toCoordinateSpace:screen.fixedCoordinateSpace];
+      return CGRectInset(CGRectApplyAffineTransform(r, CGAffineTransformMakeScale(screen.nativeScale, screen.nativeScale)), -2, -2);
+    }
+  }
+  return CGRectNull;
+}
 
 // The edit `change` makes to `t`, with the keyboard told before and after.
 static void SRTextEdit(id<UIKeyInput> t, void (^change)(void)) {
