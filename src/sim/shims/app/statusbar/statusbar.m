@@ -84,8 +84,15 @@ NSDate *SRStatusBarTime(NSString *text) {
   day.tm_sec = 0;
   return [NSDate dateWithTimeIntervalSince1970:mktime(&day)];
 }
+// The app's own can differ: -AppleLocale and -AppleLanguages among its arguments.
+static NSLocale *DeviceLocale(void) {
+  id identifier = SRSetting(@"locale")
+      ?: CFBridgingRelease(CFPreferencesCopyValue(CFSTR("AppleLocale"), kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
+  return [NSLocale localeWithLocaleIdentifier:[identifier isKindOfClass:NSString.class] ? identifier : @"en_US"];
+}
 static id DateEntry(NSDate *date) {
   NSDateFormatter *format = [NSDateFormatter new];
+  format.locale = DeviceLocale();
   [format setLocalizedDateFormatFromTemplate:@"EEEMMMd"];
   return [NSClassFromString(@"STStatusBarDataStringEntry") entryWithStringValue:[format stringFromDate:date]];
 }
@@ -127,10 +134,12 @@ static id Data(void) {
   // As simctl does it: a level alone is a charged battery's, and an overridden battery has no numbers.
   BOOL overridden = SRSetting(@"battery-state") || SRSetting(@"battery-level");
   NSString *state = SRSetting(@"battery-state") ?: overridden ? @"charged" : @"discharging";
-  NSString *percent = [NSNumberFormatter localizedStringFromNumber:@1 numberStyle:NSNumberFormatterPercentStyle];
+  NSNumberFormatter *percent = [NSNumberFormatter new];
+  percent.locale = DeviceLocale();
+  percent.numberStyle = NSNumberFormatterPercentStyle;
   BOOL numbers = pad && !overridden;
   [data setMainBatteryEntry:[NSClassFromString(@"STStatusBarDataBatteryEntry") entryWithCapacity:Number(@"battery-level", 100)
-      state:[states[state] longLongValue] saverMode:NO prominentlyShowsDetailString:numbers detailString:numbers ? percent : nil]];
+      state:[states[state] longLongValue] saverMode:NO prominentlyShowsDetailString:numbers detailString:numbers ? [percent stringFromNumber:@1] : nil]];
   return data;
 }
 
@@ -200,9 +209,9 @@ static void Build(void) {
   gWindow.layer.hidden = NO;
   gBar = [[c alloc] initWithStyle:0];
   [gBar setTargetScreen:UIScreen.mainScreen];
-  if ([NSLocale characterDirectionForLanguage:NSLocale.preferredLanguages.firstObject] == NSLocaleLanguageDirectionRightToLeft) {
-    gBar.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;   // the device's, whatever the app is in
-  }
+  NSString *language = [NSLocale canonicalLanguageIdentifierFromString:DeviceLocale().localeIdentifier];
+  gBar.semanticContentAttribute = [NSLocale characterDirectionForLanguage:language] == NSLocaleLanguageDirectionRightToLeft
+      ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
   [gWindow addSubview:gBar];
   gContext = [CAContext remoteContextWithOptions:@{}];
   gContext.layer = gWindow.layer;

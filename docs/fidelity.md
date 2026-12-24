@@ -36,6 +36,7 @@ CAContext of its own, which the render module shows above the scene. The app can
 windows. Style and visibility come from the scene's client settings, as in SpringBoard.
 
 - By default it shows what a booted Simulator does: the time, Wi-Fi, a full battery, no cellular service.
+- Its language and direction are the device's: `-AppleLanguages` among an app's arguments doesn't change them, `locale` does.
 - The overrides mean what they do for simctl. A battery level alone is a charged battery. Any cellular setting but the
   operator's name turns the service on.
 - With a fixed `time` in Arabic, simctl writes Latin digits. SimRun writes Arabic ones, as the clock does without one.
