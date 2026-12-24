@@ -63,6 +63,25 @@ app process                                                         simrund (mac
 - No simrund (an app run outside SimRun)? Pickers cancel as soon as they appear.
 - Types that conform to `public.directory` but not to `com.apple.package` pick folders, the others files.
 
+## The document browser
+
+`UIDocumentBrowserViewController`, and SwiftUI's `DocumentGroup` built on it, show their files in the same extension's
+remote UI. A document app's launch screen and every `presentViewController:` of the browser wait for it, so without it
+such an app stays blank. `docbrowser.m` puts a list in its place, in the app's process:
+
+- The list shows the app's Documents, folders open in it, and files the app doesn't open are greyed. It opens what
+  the browser was made for (`allowedContentTypes`), else the app's `CFBundleDocumentTypes`.
+- **+** and the launch screen's button ask the app for a document and put it in the folder shown, or in Documents.
+- **Browse** is a document picker, so the Mac's panel, or `simrun pick`.
+- Importing, revealing and renaming work on the files themselves. A document fades in and out instead of growing out of
+  its icon.
+
+```bash
+simrun run build/apps/DocTest.app                 # a DocumentGroup
+BROWSER=uikit simrun run build/apps/DocTest.app   # a UIDocumentBrowserViewController
+make check CHECK=documents
+```
+
 ## Choosing without a panel
 
 Headless apps (`simrun run --headless`) get no panel, and agents and tests need to pick without a user. SimRun answers
@@ -100,7 +119,7 @@ simrun run --headless --pick fixtures/ --pick out/ build/apps/PickerTest.app   #
 
 - File providers (iCloud Drive, third-party providers' browsing UI): the panel shows the Mac's file system, and iCloud
   Drive only as the Mac has it.
-- `UIDocumentBrowserViewController` (a document-based app's browser) is a separate remote UI, not covered (untested).
+- In the document browser: recent and shared files, tags, thumbnails, search, deleting, `customActions` and sharing.
 - Picker options with no panel equivalent: `shouldShowFileExtensions`, the picker's interface style, managed-content
   restrictions.
 - Exports of several files never ask before using a numbered name; the save panel for one file is the only replace

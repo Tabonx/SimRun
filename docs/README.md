@@ -29,7 +29,7 @@ Write-ups of each part:
 - [pasteboard.md](pasteboard.md) — UIPasteboard ⇄ Mac pasteboard: the pasted protocol, UIKit's cache, the fake server
 - [dragdrop.md](dragdrop.md) — drag & drop within an app: the druid protocols, drag HID events, the in-process drag
   server
-- [docpicker.md](docpicker.md) — document pickers: UIDocumentPickerViewController with the Mac's open and save panels
+- [docpicker.md](docpicker.md) — document pickers with the Mac's open and save panels, and the document browser
 - [microphone.md](microphone.md) — recording: the Mac's microphone, what the Mac plays or an audio file as the app's
   microphone, and its permission
 - [camera.md](camera.md) — camera capture: the Mac's camera, an image or a video file behind `AVCaptureSession`,

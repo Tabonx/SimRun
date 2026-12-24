@@ -45,6 +45,9 @@ PickerTest_DIR   := tests/apps/pickertest
 PickerTest_SRC   := $(PickerTest_DIR)/main.m
 PickerTest_CC    := $(SIMCC)
 PickerTest_FLAGS := -framework UIKit -framework UniformTypeIdentifiers
+DocTest_DIR      := tests/apps/doctest
+DocTest_SRC      := $(DocTest_DIR)/DocTest.swift
+DocTest_CC       := $(call IOS_SWIFT,18.0)
 # BGDownload: a background URLSession download. Like Xcode's simulator builds, its entitlements (application-identifier,
 # which nsurlsessiond takes the client's bundle ID from on iOS 26 and earlier) go in __TEXT,__entitlements.
 BGDownload_DIR   := tests/apps/bgdownload
@@ -113,7 +116,7 @@ SystemUIKit_CC    := $(SIMCC)
 SystemUIKit_DEPS  := $(SystemTest_DIR)/Entitlements.plist
 SystemUIKit_FLAGS := -framework UIKit -Wl,-sectcreate,__TEXT,__entitlements,$(SystemUIKit_DEPS)
 
-TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
+TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share

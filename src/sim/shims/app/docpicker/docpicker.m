@@ -17,6 +17,7 @@
 #include <xpc/xpc.h>
 #include "docpicker.h"
 #import "app.h"
+#import "docpicker_files.h"
 
 // UIDocumentPickerViewController's completion from its remote UI (private)
 @interface UIDocumentPickerViewController (SRDocumentManager)
@@ -25,6 +26,8 @@
 - (NSArray<NSURL *> *)uploadURLs;
 - (NSArray<NSString *> *)documentTypes;   // the content types asked for, as identifiers
 @end
+
+extern int64_t sandbox_extension_consume(const char *token);
 
 static int gVerbose;
 #define LOG(...) \
@@ -53,9 +56,7 @@ static xpc_object_t string_array(NSArray<NSString *> *a) {
   return x;
 }
 
-// Filename extensions of the app's own types (UTExportedTypeDeclarations / UTImportedTypeDeclarations in its
-// Info.plist) among `types`: the Mac doesn't know them by identifier.
-static NSArray<NSString *> *declared_extensions(NSArray<NSString *> *types) {
+NSArray<NSString *> *SRDeclaredExtensions(NSArray<NSString *> *types) {
   NSMutableArray *exts = [NSMutableArray array];
   NSDictionary *info = NSBundle.mainBundle.infoDictionary;
   for (NSString *key in @[ @"UTExportedTypeDeclarations", @"UTImportedTypeDeclarations" ]) {
@@ -77,10 +78,7 @@ static NSArray<NSString *> *declared_extensions(NSArray<NSString *> *types) {
   return exts;
 }
 
-// `name` in `dir`, numbered ("name 2.ext", …) if something is there already.
-extern int64_t sandbox_extension_consume(const char *token);
-
-static NSURL *unique_url(NSURL *dir, NSString *name) {
+NSURL *SRUniqueURL(NSURL *dir, NSString *name) {
   NSURL *u = [dir URLByAppendingPathComponent:name];
   for (int n = 2; [NSFileManager.defaultManager fileExistsAtPath:u.path]; n++) {
     NSString *base = [name.stringByDeletingPathExtension stringByAppendingFormat:@" %d", n];
@@ -122,7 +120,7 @@ static NSArray<NSURL *> *deliver(UIDocumentPickerViewController *p, NSArray<NSSt
                     [(NSBundle.mainBundle.bundleIdentifier ?: @(getprogname())) stringByAppendingString:@"-Inbox"]] isDirectory:YES];
     [NSFileManager.defaultManager createDirectoryAtURL:inbox withIntermediateDirectories:YES attributes:nil error:NULL];
     for (NSString *path in paths) {
-      NSURL *u = transfer(file_url(path), unique_url(inbox, path.lastPathComponent), NO);
+      NSURL *u = transfer(file_url(path), SRUniqueURL(inbox, path.lastPathComponent), NO);
       if (u) {
         [out addObject:u];
       }
@@ -146,7 +144,7 @@ static NSArray<NSURL *> *deliver(UIDocumentPickerViewController *p, NSArray<NSSt
     } else {                  // a folder to put them in
       NSURL *dir = [NSURL fileURLWithPath:paths.firstObject isDirectory:YES];
       for (NSURL *f in files) {
-        NSURL *u = transfer(f, unique_url(dir, f.lastPathComponent), move);
+        NSURL *u = transfer(f, SRUniqueURL(dir, f.lastPathComponent), move);
         if (u) {
           [out addObject:u];
         }
@@ -208,7 +206,7 @@ static void choose(UIDocumentPickerViewController *p) {
     xpc_dictionary_set_bool(m, "directories", folders);
     xpc_dictionary_set_bool(m, "multiple", p.allowsMultipleSelection);
     xpc_dictionary_set_value(m, "types", string_array(types));
-    xpc_dictionary_set_value(m, "extensions", string_array(declared_extensions(types)));
+    xpc_dictionary_set_value(m, "extensions", string_array(SRDeclaredExtensions(types)));
   }
   if (p.directoryURL.isFileURL) {
     xpc_dictionary_set_string(m, "directory", p.directoryURL.path.UTF8String);
@@ -309,5 +307,6 @@ void SRDocPickerStart(void) {
   }
   patch_picker();
   host_open();
+  SRDocBrowserStart();
   LOG("document pickers pick on the Mac%s\n", gHost ? "" : " (no file panels in this SimRun: they cancel at once)");
 }
