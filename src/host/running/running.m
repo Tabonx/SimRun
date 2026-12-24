@@ -11,11 +11,6 @@ static uint64_t Memory(pid_t pid) {
   return proc_pid_rusage(pid, RUSAGE_INFO_V4, (rusage_info_t *)&ri) == 0 ? ri.ri_phys_footprint : 0;
 }
 
-static NSString *PathOf(pid_t pid) {
-  char path[PROC_PIDPATHINFO_MAXSIZE];
-  return proc_pidpath(pid, path, sizeof path) > 0 ? @(path) : nil;
-}
-
 // The arguments of a process as the kernel keeps them, each with its terminating zero.
 static NSData *ArgumentsOf(pid_t pid) {
   int mib[] = { CTL_KERN, KERN_PROCARGS2, pid };
@@ -40,6 +35,15 @@ static NSData *ArgumentsOf(pid_t pid) {
     p += strlen(p) + 1;
   }
   return [d subdataWithRange:NSMakeRange((NSUInteger)(first - (const char *)d.bytes), (NSUInteger)(p - first))];
+}
+
+static NSString *PathOf(pid_t pid) {
+  char path[PROC_PIDPATHINFO_MAXSIZE];
+  if (proc_pidpath(pid, path, sizeof path) > 0) {
+    return @(path);
+  }
+  const char *started = ArgumentsOf(pid).bytes;   // there is no path any more once a new build has replaced the file
+  return started && *started == '/' ? @(started) : nil;
 }
 
 NSString *SROwnerOf(pid_t pid) {
