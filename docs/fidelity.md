@@ -74,6 +74,9 @@ device waits for it, which takes seconds.
 If it fails, the log says so and the metrics are UIKit's defaults. It writes nothing once the app has quit: without the
 app's display SpringBoard answers for a small phone.
 
+SpringBoard's selectors change between releases: two of those in iOS 27.1 are gone in iOS 27.3. The `metrics` check fails when
+a question goes unanswered.
+
 ## Comparing
 
 ```sh
