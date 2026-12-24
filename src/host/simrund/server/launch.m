@@ -228,6 +228,14 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   s.onExit = ^(SRSession *session, int status) {
     [weakSelf finish:r status:status];
   };
+  if (![SRIsolation wantedBy:r.env]) {   // a template's forks are in no sandbox
+    s.templateForHelper = ^(NSArray<NSString *> *argv, NSArray<NSString *> *env, void (^launch)(SRTemplate *)) {
+      SRServer *me = weakSelf;
+      [me->_helperTemplates templateForArgv:argv env:env bootstrap:^mach_port_t {
+        return [me newNamespaceIn:me->_simns[r.runtimeRoot.stringByStandardizingPath]];
+      } then:launch];
+    };
+  }
   s.onReady = ^(SRSession *session) {
     SRServer *me = weakSelf;
     [me appsChanged];

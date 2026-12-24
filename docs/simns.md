@@ -49,7 +49,7 @@ simns reads $SIMULATOR_ROOT/System/Library/{LaunchDaemons,LaunchAgents}/*.plist.
 (env SIMNS_DAEMONS, comma-separated; default com.apple.notifyd,com.apple.trustd,com.apple.securityd,com.apple.cfprefsd.xpc.daemon,
 com.apple.cfprefsd.xpc.agent,com.apple.containermanagerd,com.apple.nsurlsessiond,com.apple.geod,com.apple.audio.systemsoundserver-simd,
 com.apple.ids_simd,com.apple.nanoregistryd,com.apple.wcd,com.apple.FileCoordination (the last four for the paired watch,
-[pairing.md](pairing.md)), com.apple.TextInput.kbd ([fidelity.md](fidelity.md#the-on-screen-keyboard)), com.apple.configd_sim, com.apple.locationd, com.apple.storekitd, com.apple.contactsd and com.apple.assetsd ([system.md](system.md#which-daemons-run)), com.apple.webinspectord ([webkit.md](webkit.md#web-inspector)); "none"
+[pairing.md](pairing.md)), com.apple.TextInput.kbd ([fidelity.md](fidelity.md#the-on-screen-keyboard)), com.apple.configd_sim, com.apple.locationd, com.apple.storekitd, com.apple.contactsd, com.apple.assetsd and com.apple.sharingd ([system.md](system.md#which-daemons-run)), com.apple.webinspectord ([webkit.md](webkit.md#web-inspector)); "none"
 disables) the first lookup of any of the daemon's
 MachServices pre-creates its ports (lookups succeed immediately, messages queue), then spawns the daemon
 (ProgramArguments rebased into the runtime root, plist EnvironmentVariables, XPC_SERVICE_NAME=label, simns as
@@ -61,6 +61,17 @@ destroyed. Clients' send rights stay valid; the port waits in a port set that a 
 message to it relaunches the daemon, which checks the same port in again. (Before, a dead daemon's port became a dead
 name and clients already connected — e.g. every app's CFPreferences — were cut off for good; the daemon also wasn't
 relaunched while it was an unreaped zombie.) SimRun relies on this to restart cfprefsd when it resets an app's data.
+SpringBoard's own daemons (`kShellDaemons`) run too, but a lookup finds them only when SpringBoard or one of its helpers
+(`kShell`) makes it. `SIMNS_MSG_DECLARE` has an app own a name before the process that will check it in runs, so messages
+to it wait there ([springboard.md](springboard.md)).
+
+## Jobs
+
+The runningboardd beside an app's SpringBoard has launchd run what it manages. simns answers what
+`_launch_job_routine` asks (routines 711 to 720 and 1000 to 1016, `handle_job` in `simns.c`) and describes a job as launchd
+does. It runs an app of the runtime that SpringBoard launches, and extensions of the app itself: chronod asks for those of
+every app. SpringBoard and its daemons, which the app started, are described as jobs of their name, by which RunningBoard
+knows their rights. A job's processes end with the app.
 Why: without trustd, every TLS handshake fails (-9808 errSSLBadCert / NSURLErrorDomain -1202). Plain BSD sockets and
 getaddrinfo work without any daemon.
 notifyd serves `com.apple.system.notification_center` (`notify_*`, Darwin notifications). It only connects its Mach
@@ -119,6 +130,7 @@ have none of these: `codesign -dvv` shows `flags=0x0(none)`, `ls -lO` no `restri
 | WebKit's WebContent, GPU and Networking | xpcservices.dylib, app.dylib, camera.dylib |
 | containermanagerd | containermanagerd.dylib |
 | wcd | wcd.dylib |
+| sharingd | sharingd.dylib |
 | notifyd, cfprefsd, trustd, ids_simd, nanoregistryd | none, and they need none |
 
 An app that is itself signed with the hardened runtime or `restrict` can't start: dyld drops all of its variables and ends it with

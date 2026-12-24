@@ -131,6 +131,8 @@
 - (void)fetchMatchesForQuery:(id)query reply:(void (^)(id results, NSError *error))reply;
 - (void)notifyWhenMainRunLoopIsIdle:(void (^)(id value, NSError *error))reply;
 - (void)notifyWhenAnimationsAreIdle:(void (^)(id value, NSError *error))reply;
+// XCTElementQuery
+- (id)rootElement;
 // AXCodeLoader
 + (id)defaultLoader;
 - (BOOL)isInitialLoadFinished;

@@ -531,7 +531,7 @@ static void SRWorkspaceAsync(dispatch_block_t block) {
 extern id FBSWorkspaceInitialize(id options);
 static id my_FBSWorkspaceInitialize(id options) {
   id ws = FBSWorkspaceInitialize(options);
-  if (!SRModuleOn(SRModuleScenes)) {
+  if (!SRModuleOn(SRModuleScenes) || SRProcessRole() != SRRoleApp) {   // SpringBoard makes the scenes
     return ws;
   }
   gWorkspace = ws;
@@ -676,7 +676,9 @@ static id sr_endpointForMachName(id self, SEL _cmd, NSString *mach, NSString *se
 
 void SRScenesStart(void) {
   gVerbose = getenv("SCENES_VERBOSE") != NULL;
-  SRShellStart();
+  if (SRProcessRole() == SRRoleApp) {
+    SRShellStart();
+  }
   {
     Method m = class_getClassMethod(NSClassFromString(@"BSServiceConnectionEndpoint"), NSSelectorFromString(@"endpointForMachName:service:instance:"));
     gOrigEndpointForMachName = method_setImplementation(m, (IMP)sr_endpointForMachName);

@@ -16,6 +16,8 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 // placed, shown, `ready` becomes YES and onReady runs.
 @property (readonly, getter=isReady) BOOL ready;
 @property (copy) void (^onReady)(SRSession *session);
+// Calls `launch` with a template for a helper process that the app wants, or nil; the app then starts it itself.
+@property (copy) void (^templateForHelper)(NSArray<NSString *> *argv, NSArray<NSString *> *env, void (^launch)(SRTemplate *t));
 @property (copy) NSString *appPath;           // the .app this session runs (nil for bare binaries)
 @property (readonly) NSWindow *window;
 // Headless (`simrun run --headless`): the window is never shown and SimRun is never brought forward; the app still
@@ -32,7 +34,7 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 - (BOOL)spawnArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env cwd:(NSString *)cwd
         bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds from:(SRTemplate *)launchTemplate error:(NSString **)error;
 @property (readonly) BOOL inUse;          // a script is running in it, or someone watches its layers or its screen (remote control)
-@property (readonly) BOOL terminated;     // -terminate was called: the app's end is no crash
+@property (readonly) BOOL terminated;     // -terminate or -terminateUntold was called: the app's end is no crash
 @property (readonly) NSString *output;   // what -captureOutputFrom: collected (its tail); nil if it doesn't
 - (void)terminate;   // end the app (window closed / client went away / Quit App)
 - (void)terminateUntold;   // at once, as iOS ends a suspended app and XCTest one under test

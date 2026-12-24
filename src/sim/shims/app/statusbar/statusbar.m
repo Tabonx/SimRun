@@ -181,8 +181,9 @@ static void Update(void) {
   }];
 }
 
-// How bright it is behind it, a new bar learns with the frame after its first. On a screen that stands still already
-// there is none, so a dot nobody sees changes in each of the next two. The render server tells up to 100 ms later.
+// How bright it is behind it, the bar learns with the frame after the one that changed it. On a screen that stands
+// still already there is none, so a dot nobody sees changes in each of the next two. The render server tells up to
+// 100 ms later.
 static void DrawAfter(uint64_t frame, int more) {
   static CALayer *dot;
   uint64_t (*count)(void) = SRFrameCountFunction();
@@ -243,6 +244,13 @@ static void Build(void) {
 
 BOOL SRStatusBarSettling(void) {
   return gSettling;
+}
+
+void SRStatusBarSettle(void) {
+  if (gBar && !gSettling) {
+    gSettling = YES;
+    DrawAfter(UINT64_MAX, 2);
+  }
 }
 
 void SRStatusBarUpdate(void) {

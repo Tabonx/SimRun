@@ -1,80 +1,10 @@
-// sharesheet — UIActivityViewController and ShareLink. On iOS SharingUIService draws the sheet and sharingd tells it what
-// to list. ShareSheet.framework can also draw the sheet in the app, and SimRun stands in for sharingd: it lists the
-// activities the app itself offers (its own, Copy, Print, Save Image…). Save to Files, an extension on iOS, is an
-// activity here that exports with the document picker (docpicker). There are no other apps, people or AirDrop.
+// sharesheet — UIActivityViewController and ShareLink. On iOS SharingUIService, an app, draws the sheet. ShareSheet.framework
+// can do it in the app too, with what sharingd tells it to list. Save to Files, an extension on iOS, is an activity here
+// that exports with the document picker (docpicker).
 #import <UIKit/UIKit.h>
-#import <objc/message.h>
 #import <objc/runtime.h>
 #import "app.h"
 #import "system/system.h"
-
-@interface UISUIActivityViewControllerConfiguration : NSObject
-- (NSArray *)hostActivityConfigurations;
-@end
-@interface SUIHostActivityProxy : UIActivity
-+ (instancetype)newWithActivityConfiguration:(id)configuration;
-@end
-@interface _UIHostActivityProxy : NSObject
-- (instancetype)initWithActivity:(UIActivity *)activity;
-@end
-@interface UISDShareSheetSessionConfiguration : NSObject
-@property NSArray *shareProxies, *actionProxies;
-@end
-@interface SFShareSheetSlotManager : NSObject
-- (NSXPCInterface *)exportedInterface;
-- (NSXPCInterface *)remoteObjectInterface;
-- (void)performActivityInHostWithUUID:(NSUUID *)uuid;
-@end
-
-extern const char *_Block_signature(id block);   // libBlocksRuntime
-
-@interface SRShareSheetDaemon : NSObject
-@property Protocol *protocol;
-@end
-@implementation SRShareSheetDaemon
-- (void)sendConfiguration:(UISUIActivityViewControllerConfiguration *)app completion:(void (^)(UISDShareSheetSessionConfiguration *))done {
-  NSMutableArray *share = [NSMutableArray array], *action = [NSMutableArray array];
-  for (id configuration in app.hostActivityConfigurations) {
-    UIActivity *activity = [NSClassFromString(@"SUIHostActivityProxy") newWithActivityConfiguration:configuration];
-    if ([activity.activityType isEqual:UIActivityTypeAirDrop]) {
-      continue;
-    }
-    id proxy = [[NSClassFromString(@"_UIHostActivityProxy") alloc] initWithActivity:activity];
-    [[activity.class activityCategory] == UIActivityCategoryShare ? share : action addObject:proxy];
-  }
-  UISDShareSheetSessionConfiguration *sheet = [NSClassFromString(@"UISDShareSheetSessionConfiguration") new];
-  sheet.shareProxies = share;
-  sheet.actionProxies = action;
-  done(sheet);
-}
-- (void)activityViewControllerWithSessionID:(NSString *)session selectedActionWithIdentifier:(NSUUID *)activity {
-  [NSXPCConnection.currentConnection.remoteObjectProxy performActivityInHostWithUUID:activity];
-}
-- (void)activityViewControllerWithSessionID:(NSString *)session selectedActivityWithIdentifier:(NSUUID *)activity {
-  [NSXPCConnection.currentConnection.remoteObjectProxy performActivityInHostWithUUID:activity];
-}
-- (void)canShareFileURL:(NSURL *)url completionHandler:(void (^)(BOOL))done {
-  done(YES);
-}
-// Everything else sharingd is told or asked: whoever waits gets nil, 0 or NO.
-- (NSMethodSignature *)methodSignatureForSelector:(SEL)selector {
-  NSMethodSignature *own = [super methodSignatureForSelector:selector];
-  if (own) {
-    return own;
-  }
-  struct objc_method_description asked = protocol_getMethodDescription(self.protocol, selector, YES, YES);
-  return asked.types ? [NSMethodSignature signatureWithObjCTypes:asked.types] : nil;
-}
-- (void)forwardInvocation:(NSInvocation *)call {
-  SYSVLOG("share sheet: %s", sel_getName(call.selector));
-  NSUInteger last = call.methodSignature.numberOfArguments - 1;
-  if (!strcmp([call.methodSignature getArgumentTypeAtIndex:last], "@?")) {
-    __unsafe_unretained id reply;
-    [call getArgument:&reply atIndex:last];
-    [[NSInvocation invocationWithMethodSignature:[NSMethodSignature signatureWithObjCTypes:_Block_signature(reply)]] invokeWithTarget:reply];
-  }
-}
-@end
 
 // Closes with the sheet once the files are saved. When it closes by itself, the sheet takes it for cancelled and stays.
 @interface SRSaveToFilesPicker : UIDocumentPickerViewController
@@ -86,6 +16,7 @@ extern const char *_Block_signature(id block);   // libBlocksRuntime
 }
 @end
 
+static UIActivityType const kSaveToFiles = @"com.apple.DocumentManagerUICore.SaveToFiles";
 @interface SRSaveToFilesActivity : UIActivity
 @end
 @implementation SRSaveToFilesActivity {
@@ -113,7 +44,7 @@ static NSURL *SRFileOf(id item, BOOL write) {
   return UIActivityCategoryAction;
 }
 - (UIActivityType)activityType {
-  return @"com.apple.DocumentManagerUICore.SaveToFiles";
+  return kSaveToFiles;
 }
 - (NSString *)activityTitle {
   return @"Save to Files";
@@ -145,37 +76,19 @@ static NSURL *SRFileOf(id item, BOOL write) {
 }
 @end
 
-static IMP gOrigActivities, gOrigTopActions, gOrigUpdateSize, gOrigMargins;
+static IMP gOrigActivities, gOrigTypes, gOrigUpdateSize;
 static id sr_initWithActivities(id self, SEL _cmd, NSString *session, NSArray *activities) {
   activities = [activities ?: @[] arrayByAddingObject:[SRSaveToFilesActivity new]];
   return ((id (*)(id, SEL, id, id))gOrigActivities)(self, _cmd, session, activities);
 }
-// The service isn't told which activities are the app's, which the sheet would list first.
+// The sheet lists the app's activities before the system's, and this one is iOS's.
 static NSArray *sr_applicationActivityTypes(id self, SEL _cmd) {
-  return nil;
-}
-// The sheet aligns its header with the row of apps; without one, with the row of actions.
-static id sr_layoutForTopActions(id self, SEL _cmd, id context) {
-  id section = ((id (*)(id, SEL, id))gOrigTopActions)(self, _cmd, context);
-  id sheet = [self valueForKey:@"delegate"];
-  if (![sheet valueForKey:@"cachedHorizontalLayoutSection"]) {
-    [sheet setValue:section forKey:@"cachedHorizontalLayoutSection"];
-  }
-  return section;
+  NSArray *types = ((NSArray *(*)(id, SEL))gOrigTypes)(self, _cmd);
+  return [types filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", kSaveToFiles]];
 }
 // The sheet's margins for its new size wait for the service to change its height, which has happened already here.
 static void sr_updateWithCompactSize(id self, SEL _cmd, BOOL compact, BOOL immediately) {
   ((void (*)(id, SEL, BOOL, BOOL))gOrigUpdateSize)(self, _cmd, compact, YES);
-}
-// The service keeps the sheet below the status bar.
-static UIEdgeInsets sr_layoutMargins(UIPresentationController *self, SEL _cmd) {
-  UIEdgeInsets margins = ((UIEdgeInsets (*)(id, SEL))gOrigMargins)(self, _cmd);
-  margins.top = MAX(margins.top, self.presentingViewController.view.window.safeAreaInsets.top);
-  return margins;
-}
-// The rows behind View More have no name for accessibility, unlike the buttons above them.
-static NSString *sr_rowLabel(id self, SEL _cmd) {
-  return [self valueForKey:@"title"];
 }
 static IMP SRReplace(NSString *class, NSString *selector, IMP imp) {
   Method m = class_getInstanceMethod(NSClassFromString(class), NSSelectorFromString(selector));
@@ -195,22 +108,7 @@ void SRShareSheetStart(void) {
     return;
   }
   gOrigActivities = SRReplace(@"SHSheetActivitiesManager", @"initWithSessionIdentifier:applicationActivities:", (IMP)sr_initWithActivities);
-  SRReplace(@"SHSheetContentDataSourceManager", @"applicationActivityTypes", (IMP)sr_applicationActivityTypes);
-  gOrigTopActions = SRReplace(@"SHSheetContentLayoutProvider", @"_layoutForTopActionSectionWithContext:", (IMP)sr_layoutForTopActions);
+  gOrigTypes = SRReplace(@"SHSheetContentDataSourceManager", @"applicationActivityTypes", (IMP)sr_applicationActivityTypes);
   gOrigUpdateSize = SRReplace(@"_UIActivityViewControllerPresentationController", @"updateWithCompactSize:applyImmediately:",
                               (IMP)sr_updateWithCompactSize);
-  gOrigMargins = SRReplace(@"_UIActivityViewControllerPresentationController", @"layoutMargins", (IMP)sr_layoutMargins);
-  class_addMethod(NSClassFromString(@"UIActivityActionGroupCell"), @selector(accessibilityLabel), (IMP)sr_rowLabel, "@@:");
-  SRStandInFor(@"com.apple.sharing.sharesheet", ^(NSXPCConnection *connection) {
-    SFShareSheetSlotManager *client = [NSClassFromString(@"SFShareSheetSlotManager") new];
-    NSXPCInterface *asked = client.remoteObjectInterface;
-    SEL connect = NSSelectorFromString(@"connectToDaemonWithContext:completionHandler:");
-    NSSet *context = [asked classesForSelector:connect argumentIndex:0 ofReply:NO];
-    [asked setClasses:[context setByAddingObject:NSURL.class] forSelector:connect argumentIndex:0 ofReply:NO];
-    connection.exportedInterface = asked;
-    connection.remoteObjectInterface = client.exportedInterface;
-    SRShareSheetDaemon *daemon = [SRShareSheetDaemon new];
-    daemon.protocol = connection.exportedInterface.protocol;
-    connection.exportedObject = daemon;
-  });
 }

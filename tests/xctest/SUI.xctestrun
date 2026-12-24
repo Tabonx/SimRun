@@ -99,6 +99,7 @@
 			<string>__TESTROOT__/SUIUITests-Runner.app</string>
 			<string>__TESTROOT__/SystemTest.app</string>
 			<string>__TESTROOT__/WebTest.app</string>
+			<string>__TESTROOT__/Around.app</string>
 		</array>
 		<key>CommandLineArguments</key>
 		<array/>

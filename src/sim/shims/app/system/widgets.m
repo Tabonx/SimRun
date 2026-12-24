@@ -22,7 +22,7 @@ BOOL SRExtensionProgram(int argc, char *argv[]) {
   return YES;
 }
 
-static NSBundle *SRWidgetExtension(void) {
+NSBundle *SRWidgetExtension(void) {
   NSURL *plugIns = NSBundle.mainBundle.builtInPlugInsURL;
   for (NSURL *url in plugIns ? [NSFileManager.defaultManager contentsOfDirectoryAtURL:plugIns includingPropertiesForKeys:nil options:0 error:NULL] : @[]) {
     NSBundle *bundle = [NSBundle bundleWithURL:url];
@@ -34,13 +34,16 @@ static NSBundle *SRWidgetExtension(void) {
 }
 
 // An extension has a data container of its own, next to the app's; what it shares with the app is in an app group.
-static NSArray<NSString *> *SRExtensionEnvironment(NSBundle *extension) {
+NSString *SRExtensionHome(NSBundle *extension) {
   NSString *home = [NSHomeDirectory() stringByAppendingPathComponent:[@"Library/SimRun/Extensions" stringByAppendingPathComponent:extension.bundleIdentifier]];
-  NSString *tmp = [home stringByAppendingPathComponent:@"tmp"];
-  for (NSString *dir in @[ tmp, [home stringByAppendingPathComponent:@"Documents"], [home stringByAppendingPathComponent:@"Library/Caches"] ]) {
-    [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
+  for (NSString *dir in @[ @"tmp", @"Documents", @"Library/Caches", @"SystemData" ]) {
+    [NSFileManager.defaultManager createDirectoryAtPath:[home stringByAppendingPathComponent:dir] withIntermediateDirectories:YES attributes:nil error:NULL];
   }
-  return @[ [@"HOME=" stringByAppendingString:home], [@"CFFIXED_USER_HOME=" stringByAppendingString:home], [NSString stringWithFormat:@"TMPDIR=%@/", tmp],
+  return home;
+}
+static NSArray<NSString *> *SRExtensionEnvironment(NSBundle *extension) {
+  NSString *home = SRExtensionHome(extension);
+  return @[ [@"HOME=" stringByAppendingString:home], [@"CFFIXED_USER_HOME=" stringByAppendingString:home], [NSString stringWithFormat:@"TMPDIR=%@/tmp/", home],
             [@"XPC_SERVICE_NAME=" stringByAppendingString:extension.bundleIdentifier] ];
 }
 

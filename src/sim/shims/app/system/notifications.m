@@ -13,6 +13,7 @@
 #import "app.h"
 #import "system/system.h"
 #import "tcc/tcc.h"
+#include "springboard/springboard.h"
 
 @interface NSObject (SRNotifications)
 + (NSXPCInterface *)serverInterface;
@@ -77,6 +78,7 @@ static void SRLoad(void) {
 static UNAuthorizationStatus SRStatus(void) {
   switch (SRTCCCurrentRight(kNotifications.service)) {
     case SRTCCAllowed:
+    case SRTCCLimited:
       return UNAuthorizationStatusAuthorized;
     case SRTCCDenied:
       return UNAuthorizationStatusDenied;
@@ -140,6 +142,9 @@ static void SRDelivered(UNNotification *n, NSNumber *presented) {
   }
   if (SRIsVisible(c) && (!presented || options & (UNNotificationPresentationOptionBanner | kAlert))) {
     gBanner = n;
+    if (SRSpringBoardOn()) {
+      SRBannerShow(n.request, gCategories, gOptions);
+    }
   }
   if (SRIsVisible(c) && (!presented || options & (UNNotificationPresentationOptionList | kAlert))) {
     NSUInteger old = [gDelivered indexOfObjectPassingTest:^BOOL(UNNotification *o, NSUInteger i, BOOL *stop) {
@@ -239,6 +244,13 @@ static void SRSchedule(void) {
     SRSave();
     if (options & UNAuthorizationOptionProvisional && SRTCCCurrentRight(kNotifications.service) == SRTCCUndetermined) {
       done(YES, nil);
+      return;
+    }
+    if (SRSpringBoardOn() && SRTCCCurrentRight(kNotifications.service) == SRTCCUndetermined) {
+      SRBannerAuthorize(options, YES, ^(BOOL granted) {
+        SRTCCDecide(kNotifications.service, granted ? SRTCCAllowed : SRTCCDenied);
+        done(granted, nil);
+      });
       return;
     }
     SRTCCRequest(kNotifications.service, NO, ^(SRTCCRight right) {

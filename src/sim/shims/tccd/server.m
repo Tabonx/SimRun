@@ -14,8 +14,14 @@ static void answer(xpc_connection_t peer, xpc_object_t message) {
   if (!reply) {
     return;
   }
-  void (^done)(SRTCCRight) = ^(SRTCCRight right) {
-    xpc_dictionary_set_bool(reply, "result", right == SRTCCAllowed);
+  SRTCCDone done = ^(SRTCCRight right, xpc_object_t full) {
+    if (full) {
+      xpc_dictionary_apply(full, ^bool(const char *key, xpc_object_t value) {
+        xpc_dictionary_set_value(reply, key, value);
+        return true;
+      });
+    }
+    xpc_dictionary_set_bool(reply, "result", right >= SRTCCAllowed);
     xpc_dictionary_set_bool(reply, "preflight_unknown", right == SRTCCUndetermined);
     xpc_dictionary_set_bool(reply, "do_not_cache", true);
     xpc_dictionary_set_uint64(reply, "auth_value", right);
@@ -26,9 +32,9 @@ static void answer(xpc_connection_t peer, xpc_object_t message) {
   BOOL check = xpc_dictionary_get_bool(message, "preflight") ||
                xpc_dictionary_get_uint64(message, "TCCD_MSG_MESSAGE_OPTION_REQUEST_PROMPT_POLICY_KEY") == 2;
   if (service) {
-    gAnswer(@(service), !check, done);
+    gAnswer(@(service), !check, message, done);
   } else {
-    done(SRTCCDenied);
+    done(SRTCCDenied, NULL);
   }
 }
 

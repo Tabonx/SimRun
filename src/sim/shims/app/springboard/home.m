@@ -1,0 +1,119 @@
+// home — in SpringBoard's process: its Home Screen, shown while the app is in the background, and what opens the app
+// from there.
+#import "springboard.h"
+
+@interface NSObject (SRHome)
++ (id)targetWithPid:(pid_t)pid;
++ (id)grantWithNamespace:(NSString *)name endowment:(id)endowment;
+- (instancetype)initWithExplanation:(NSString *)why target:(id)target attributes:(NSArray *)attributes;
+- (BOOL)acquireWithError:(NSError **)error;
+- (void)invalidate;
++ (instancetype)sharedInstance;
+- (BOOL)needsToSendActivationResult;
+- (void)sendActivationResultError:(NSError *)error;
+- (void)setDisabled:(BOOL)disabled forReason:(NSString *)reason;
+- (id)coverSheetPresentationManager;
+- (void)setCoverSheetPresented:(BOOL)presented animated:(BOOL)animated withCompletion:(dispatch_block_t)done;
+- (void)lockUIFromSource:(int)source withOptions:(NSDictionary *)options;
+- (void)dismissAnimated:(BOOL)animated;
+- (void)fetchDescriptorsForContainerBundleIdentifier:(NSString *)app completion:(void (^)(NSError *))done;
+@end
+
+static BOOL gHome;      // the Home Screen is shown, or is under the Lock Screen
+static BOOL gCovered;   // the Notification Center or the Lock Screen is shown
+static BOOL gLocked;    // by the app; what isn't its doing is the user's swipe
+
+// The app's screen is under SpringBoard's, and these windows cover it. An island doesn't show what the app in front has
+// put there. The Notification Center brings a wallpaper, and once it is there leaves the corners to the Home Screen's.
+static void Cover(void) {
+  NSArray *covers = @[ @"SBHomeScreenWindow", @"_SBWallpaperSecureWindow", @"SBSystemApertureWindow" ];
+  for (UIWindow *w in SRShellAllWindows()) {
+    NSString *name = NSStringFromClass(w.class);
+    if ([covers containsObject:name]) {
+      w.hidden = !gHome;
+    } else if ([name isEqualToString:@"SBStatusBarWindow"]) {
+      w.hidden = !gHome && !gCovered;
+    } else if ([name isEqualToString:@"SBCoverSheetWindow"]) {
+      w.backgroundColor = gCovered ? UIColor.blackColor : UIColor.clearColor;
+    } else if ([name isEqualToString:@"UIRootSceneWindow"]) {   // the display's, black under everything
+      w.backgroundColor = UIColor.clearColor;
+      w.opaque = NO;
+    }
+  }
+}
+
+// liveactivitiesd lets an app start an activity only while it can be seen.
+static void SetVisible(BOOL visible) {
+  static id assertion;
+  [assertion invalidate];
+  assertion = nil;
+  if (visible) {
+    id grant = [NSClassFromString(@"RBSEndowmentGrant") grantWithNamespace:@"com.apple.frontboard.visibility" endowment:@"app"];
+    assertion = [[NSClassFromString(@"RBSAssertion") alloc] initWithExplanation:@"in front" target:[NSClassFromString(@"RBSTarget") targetWithPid:SRHelpedApp()]
+                                                                     attributes:@[ grant ]];
+    NSError *error = nil;
+    if (![assertion acquireWithError:&error]) {
+      SYSLOG("the app isn't visible to RunningBoard: %s", error.description.UTF8String);
+    }
+  }
+}
+
+static void Show(SRShown what) {
+  id lock = [NSClassFromString(@"SBLockScreenManager") sharedInstance];
+  gLocked = what == SRShownLock;
+  if (gLocked) {
+    [lock lockUIFromSource:1 withOptions:nil];
+  } else {
+    gHome = what == SRShownHome;
+    [[lock coverSheetPresentationManager] setCoverSheetPresented:NO animated:NO withCompletion:nil];
+  }
+  for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+    if ([scene isKindOfClass:NSClassFromString(@"SBWindowScene")]) {
+      [[scene valueForKey:@"controlCenterController"] dismissAnimated:NO];
+    }
+  }
+  Cover();
+  SetVisible(what == SRShownApp);
+}
+
+void SRHomeStart(void) {
+  [[NSClassFromString(@"SBCoverSheetParallaxContainerView") appearance] setBackgroundColor:UIColor.blackColor];
+  for (NSString *name in @[ @"_beginTransitionFromAppeared:", @"_endTransitionToAppeared:" ]) {
+    SRShellAround(@"SBCoverSheetSlidingViewController", name, ^id(IMP original, SEL selector) {
+      return ^(id self, BOOL appeared) {
+        ((void (*)(id, SEL, BOOL))original)(self, selector, appeared);
+        BOOL ended = [name hasPrefix:@"_end"];
+        gCovered = appeared && ended;
+        Cover();
+        if (gLocked && ended && !appeared) {
+          gLocked = NO;
+          SRShellAskApp(gHome ? @"background" : @"foreground", @{});
+        }
+      };
+    });
+  }
+  Show(SRShownApp);
+  SRSystemOn(@"show", ^(NSDictionary *args, SRSystemReply reply) {
+    Show([args[@"what"] intValue]);
+    reply(nil, nil);
+  });
+  // chronod finds out what widgets an app has when it is opened, which SpringBoard doesn't notice of this one.
+  [[NSClassFromString(@"CHSChronoServicesConnection") sharedInstance] fetchDescriptorsForContainerBundleIdentifier:SRShellAppID() completion:^(NSError *error) {}];
+  // Spotlight would find nothing: the daemons behind it don't run.
+  id icons = [[NSClassFromString(@"SBIconController") sharedInstance] valueForKey:@"iconManager"];
+  [[icons valueForKey:@"searchGesture"] setDisabled:YES forReason:@"SimRun"];
+  SRShellReplace(@"SBRootFolderController", @"presentSpotlightAnimated:completionHandler:", ^(id self, BOOL animated, dispatch_block_t done) {});
+  // Every way to an app ends here: its icon, a widget, the island, a link. It would start one of its own.
+  SRShellReplace(@"SBMainWorkspace", @"_executeTransitionRequest:options:validator:", ^BOOL(id self, id request, NSUInteger options, id validator) {
+    for (id entity in [request valueForKey:@"toApplicationSceneEntities"]) {
+      if ([[entity valueForKeyPath:@"application.bundleIdentifier"] isEqual:SRShellAppID()]) {
+        SRShellAskApp(@"foreground", @{ @"actions": [entity valueForKey:@"actions"] ?: [NSSet set] });
+      }
+    }
+    id context = [request valueForKey:@"applicationContext"];
+    if ([context needsToSendActivationResult]) {
+      [context sendActivationResultError:nil];
+    }
+    return NO;
+  });
+}

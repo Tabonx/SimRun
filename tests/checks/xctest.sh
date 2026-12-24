@@ -106,6 +106,11 @@ passed SUIUITests/testKeyboard()
 passed SUIUITests/testLocation()
 passed SUIUITests/testWebContent()
 passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()
+passed SpringBoardTests/testAlertAnsweredThroughSpringBoard()
+passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()
+passed SpringBoardTests/testAlertOfTheAppInterrupts()
+passed SpringBoardTests/testBannerOpensTheApp()
+passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()
 failed SUIUITests/testFails()'
 check "UI tests" 1 "$ui" --only SUIUITests build/xctest/SUI.xctestrun
 check "UI tests on a clock that jumps" 1 "$ui" --clock jump --only SUIUITests build/xctest/SUI.xctestrun

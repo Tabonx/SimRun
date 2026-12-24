@@ -9,7 +9,9 @@ SR_HIDDEN NSDictionary<NSString *, NSArray<NSString *> *> *SRStatusBarValues(voi
 SR_HIDDEN CGFloat SRStatusBarHeight(long orientation);
 // Shows the settings' values. Main thread.
 SR_HIDDEN void SRStatusBarUpdate(void);
-// Whether a new bar still has to find out how bright it is behind it. Main thread.
+// What is behind the bar has changed at once: SpringBoard's Home Screen came or went. Main thread.
+SR_HIDDEN void SRStatusBarSettle(void);
+// Whether the bar still has to find out how bright it is behind it. Main thread.
 SR_HIDDEN BOOL SRStatusBarSettling(void);
 // Today at a time given as H:MM, 24 hours, which the bar shows as the region writes it (as simctl status_bar does); nil if
 // it is no time.

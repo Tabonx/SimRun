@@ -112,24 +112,45 @@ $(SystemTest_PLUGINS): $(wildcard $(SystemTest_DIR)/Widgets/*)
 	@mkdir -p $@ && cp $(SystemTest_DIR)/Widgets/Info.plist $@/
 	$(SystemTest_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/SystemWidgets
 	@$(SIGN) $@ 2>/dev/null
-# What Xcode extracts of an app's App Intents: the constant values of its types, as the compiler knows them.
-SystemTest_RESOURCES := $(BUILD)/intents/Metadata.appintents
-$(SystemTest_RESOURCES): $(SystemTest_SRC) $(SystemTest_DIR)/IntentProtocols.json
-	@mkdir -p $(@D) && printf '%s\n' $(abspath $(SystemTest_SRC)) > $(@D)/sources && echo $(abspath $(@D))/values > $(@D)/list
-	$(SystemTest_CC) -wmo -module-name SystemTest -emit-module -o $(@D)/SystemTest.swiftmodule -emit-const-values-path $(@D)/values \
-	  -Xfrontend -const-gather-protocols-file -Xfrontend $(SystemTest_DIR)/IntentProtocols.json $(SystemTest_SRC)
-	xcrun appintentsmetadataprocessor --force --quiet-warnings --output $(@D) --module-name SystemTest --platform-family iOS \
+# What Xcode extracts of the App Intents of an app or its extension: the constant values of its types, as the compiler knows
+# them. $(1) is the module, $(2) its compiler and $(3) its sources.
+INTENT_PROTOCOLS := $(SystemTest_DIR)/IntentProtocols.json
+define extract_intents
+	@mkdir -p $(@D) && printf '%s\n' $(abspath $(3)) > $(@D)/sources && echo $(abspath $(@D))/values > $(@D)/list
+	$(2) -wmo -module-name $(1) -emit-module -o $(@D)/$(1).swiftmodule -emit-const-values-path $(@D)/values \
+	  -Xfrontend -const-gather-protocols-file -Xfrontend $(INTENT_PROTOCOLS) $(3)
+	xcrun appintentsmetadataprocessor --force --quiet-warnings --output $(@D) --module-name $(1) --platform-family iOS \
 	  --deployment-target 17.0 --target-triple arm64-apple-ios17.0-simulator --sdk-root $$(xcrun -sdk iphonesimulator --show-sdk-path) \
 	  --toolchain-dir $$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain --xcode-version $$(xcodebuild -version | sed -n 's/Build version //p') \
 	  --source-file-list $(@D)/sources --swift-const-vals-list $(@D)/list
 	@touch $@
+endef
+SystemTest_RESOURCES := $(BUILD)/intents/SystemTest/Metadata.appintents
+$(SystemTest_RESOURCES): $(SystemTest_SRC) $(INTENT_PROTOCOLS)
+	$(call extract_intents,SystemTest,$(SystemTest_CC),$(SystemTest_SRC))
 SystemUIKit_DIR   := tests/apps/systemuikit
 SystemUIKit_SRC   := $(SystemUIKit_DIR)/main.m
 SystemUIKit_CC    := $(SIMCC)
 SystemUIKit_DEPS  := $(SystemTest_DIR)/Entitlements.plist
 SystemUIKit_FLAGS := -framework UIKit -Wl,-sectcreate,__TEXT,__entitlements,$(SystemUIKit_DEPS)
 
-TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
+# Around: what the system shows around an app (docs/springboard.md), and a Live Activity in its widget extension.
+Around_DIR   := tests/apps/around
+Around_SRC   := $(wildcard $(Around_DIR)/*.swift)
+Around_CC    := $(call IOS_SWIFT,18.0)
+Around_DEPS  := $(Around_DIR)/Entitlements.plist
+Around_FLAGS := -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker $(Around_DEPS)
+Around_PLUGINS := $(BUILD)/plugins/AroundWidgets.appex
+Around_WIDGETS := $(Around_DIR)/Widgets/Widgets.swift $(Around_DIR)/Activity.swift
+Around_INTENTS := $(BUILD)/intents/AroundWidgets/Metadata.appintents
+$(Around_INTENTS): $(Around_WIDGETS) $(INTENT_PROTOCOLS)
+	$(call extract_intents,AroundWidgets,$(Around_CC),$(Around_WIDGETS))
+$(Around_PLUGINS): $(Around_WIDGETS) $(Around_DIR)/Widgets/Info.plist $(Around_INTENTS)
+	@mkdir -p $@ && cp -R $(Around_INTENTS) $(Around_DIR)/Widgets/Info.plist $@/
+	$(Around_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/AroundWidgets
+	@$(SIGN) $@ 2>/dev/null
+
+TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share
@@ -198,10 +219,10 @@ $(XCTESTS)/SUIUITests-Runner.app: $(XCTESTS)/SUIUITests.xctest tests/xctest/Runn
 	@cp tests/xctest/Runner.plist $@/Info.plist
 	@$(SIGN) $@ 2>/dev/null
 	@touch $@
-$(XCTESTS)/SystemTest.app $(XCTESTS)/WebTest.app: $(XCTESTS)/%: $(APPS)/%
+$(XCTESTS)/SystemTest.app $(XCTESTS)/WebTest.app $(XCTESTS)/Around.app: $(XCTESTS)/%: $(APPS)/%
 	@ditto $< $@
 	@touch $@
-$(XCTESTS)/SUI.xctestrun: tests/xctest/SUI.xctestrun $(addprefix $(XCTESTS)/,SUI.app SUIUITests-Runner.app SystemTest.app WebTest.app)
+$(XCTESTS)/SUI.xctestrun: tests/xctest/SUI.xctestrun $(addprefix $(XCTESTS)/,SUI.app SUIUITests-Runner.app SystemTest.app WebTest.app Around.app)
 	@cp $< $@
 XCTEST_FIXTURES := $(XCTESTS)/SUI.xctestrun
 

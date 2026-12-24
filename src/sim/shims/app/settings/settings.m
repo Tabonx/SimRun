@@ -4,6 +4,7 @@
 #import "app.h"
 #import "language.h"
 #include "scenes/scenes.h"
+#include "springboard/springboard.h"
 #include "statusbar/statusbar.h"
 #include "protocol.h"
 #import <UIKit/UIKit.h>
@@ -73,6 +74,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     v[@"locale"] = @[ @"a locale (ar_EG)" ];
     v[@"layout-direction"] = @[ @"ltr", @"rtl" ];
     v[@"keyboard"] = @[ @"hardware", @"software" ];
+    v[@"springboard"] = @[ @"on", @"off" ];
     v[@"orientation"] = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
     for (NSString *key in Switches()) {
       v[key] = @[ @"on", @"off" ];
@@ -152,6 +154,7 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
   if (scene) {
     SRScenesSettingsChanged();
   }
+  SRSpringBoardSettings(changes);
   if (gStarted && (changes[@"locale"] || changes[@"layout-direction"])) {
     SRLanguageRestart();
   }

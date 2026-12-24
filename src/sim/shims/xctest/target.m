@@ -13,6 +13,7 @@
 static void (*TouchFinger)(int finger, int phase, float x, float y);
 static void (*KeyUsage)(uint32_t usage, bool down);
 static void (*AfterKeys)(dispatch_block_t);
+static double (*SinceTouch)(void);
 static bool (*TextInsert)(NSString *);
 
 static void (*SetRequestingClient)(int client);   // AXRuntime's
@@ -133,8 +134,9 @@ static void Type(NSString *text) {
                         }];
 }
 
-// UIKit handles a lift on a later turn of the run loop, and the keyboard puts a tapped key's letter in from a queue of its
-// own, with an idle main thread meanwhile. One step of that may start the next only later, so it has to stay quiet.
+// UIKit handles a lift on a later turn of the run loop and presents an alert after that, and the keyboard puts a tapped
+// key's letter in from a queue of its own, with an idle main thread meanwhile. One step of that may start the next only
+// later, so it has to stay quiet.
 static void AfterKeyboard(int turns, int quiet, dispatch_block_t then) {
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
     BOOL busy = NO;
@@ -143,7 +145,7 @@ static void AfterKeyboard(int turns, int quiet, dispatch_block_t then) {
     }
     id keyboard = [NSClassFromString(@"UIKeyboardImpl") activeInstance];
     busy |= keyboard && ![[keyboard taskQueue] isEmpty];
-    int left = !keyboard ? 0 : busy ? 3 : quiet - 1;
+    int left = busy ? 3 : quiet - 1;
     if (turns > 0 && (busy || left > 0)) {
       AfterKeyboard(turns - 1, left, then);
       return;
@@ -192,7 +194,20 @@ void SRSystem(NSString *name, NSDictionary *args, SRReply reply) {
   });
   void (*perform)(NSString *, NSDictionary *, void (^)(id, NSString *)) = dlsym(RTLD_DEFAULT, "SRSystemPerform");
   perform(name, args, ^(id value, NSString *problem) {
-    reply(Done(problem));
+    reply(problem || !value ? Done(problem) : Answer(value, nil));
+  });
+}
+static NSData *Packed(NSDictionary *message) {
+  return [NSKeyedArchiver archivedDataWithRootObject:message requiringSecureCoding:NO error:NULL];
+}
+static NSDictionary *Unpacked(NSData *data) {
+  NSKeyedUnarchiver *u = [[NSKeyedUnarchiver alloc] initForReadingFromData:data error:NULL];
+  u.requiresSecureCoding = NO;
+  return [u decodeObjectForKey:NSKeyedArchiveRootObjectKey];
+}
+static void AskSpringBoard(NSDictionary *request, SRReply reply) {
+  SRSystem(@"springboard", @{ @"operation": @"xctest", @"request": Packed(request) }, ^(NSDictionary *answer) {
+    reply(answer[@"value"] ? Unpacked(answer[@"value"]) : answer);
   });
 }
 // The device's settings (settings/). UIKit takes a scene's new ones on the main thread, after FrontBoard's queue has
@@ -208,7 +223,11 @@ static void Set(NSDictionary *settings, SRReply reply) {
 // ---------------------------------------------------------------- the runner's requests
 static void Serve(NSDictionary *q, SRReply reply) {
   NSString *op = q[@"op"];
-  if ([op isEqual:@"matches"]) {
+  if (q[@"springboard"]) {
+    NSMutableDictionary *own = [q mutableCopy];
+    own[@"springboard"] = nil;
+    AskSpringBoard(own, reply);
+  } else if ([op isEqual:@"matches"]) {
     [gSession fetchMatchesForQuery:q[@"query"] reply:^(id results, NSError *e) {
       reply(Answer(results, e));
     }];
@@ -224,6 +243,14 @@ static void Serve(NSDictionary *q, SRReply reply) {
     Play(q[@"events"], 0, dispatch_time(DISPATCH_TIME_NOW, 0), ^{
       reply(@{});
     });
+  } else if ([op isEqual:@"handled"]) {
+    AfterKeys(^{
+      AfterKeyboard(200, 3, ^{   // a button of an alert acts once it has shown for 150 ms that it was tapped
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, MAX(0.25 - SinceTouch(), 0) * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+          reply(@{});
+        });
+      });
+    });
   } else if ([op isEqual:@"system"]) {
     SRSystem(q[@"name"], q[@"args"] ?: @{}, reply);
   } else if ([op isEqual:@"orientation"]) {
@@ -235,6 +262,17 @@ static void Serve(NSDictionary *q, SRReply reply) {
   } else {
     reply(Answer(nil, [NSError errorWithDomain:@"SimRun" code:3 userInfo:@{ NSLocalizedDescriptionKey: [@"unknown request " stringByAppendingString:op] }]));
   }
+}
+
+static void Broadcast(int notification, int pid, CFTypeRef a, CFTypeRef b, int c) {
+  if (notification == 1006) {   // kAXAlertNotification
+    [gRunner send:@{ @"op": @"state", @"alert": @YES } reply:^(NSDictionary *r) {}];
+  }
+}
+static void Tell(NSNotificationName name, NSDictionary *(^message)(NSNotification *)) {
+  [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *n) {
+    [gRunner send:message(n) reply:^(NSDictionary *r) {}];
+  }];
 }
 
 // UIKit loads the accessibility of every framework in the process once the app runs. Until then queries miss elements,
@@ -250,18 +288,27 @@ static void AfterAccessibility(dispatch_block_t then) {
   });
 }
 
-static void Start(int fd, NSString *support) {
+static BOOL Load(NSString *support) {
   if (!dlopen(support.fileSystemRepresentation, RTLD_NOW)) {
     LOG("%s", dlerror());
+    return NO;
+  }
+  SetRequestingClient = dlsym(RTLD_DEFAULT, "_AXSetRequestingClient");
+  AfterKeys = dlsym(RTLD_DEFAULT, "SRHIDAfterKeys");
+  SinceTouch = dlsym(RTLD_DEFAULT, "SRHIDSinceTouch");
+  id local = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForLocalAccess];
+  gSession = [[NSClassFromString(@"XCTAutomationSession") alloc] initWithAccessibilityFramework:local];
+  return YES;
+}
+static void Start(int fd, NSString *support) {
+  if (!Load(support)) {
     return;
   }
   TouchFinger = dlsym(RTLD_DEFAULT, "SRHIDTouchFinger");
   KeyUsage = dlsym(RTLD_DEFAULT, "SRHIDKeyUsage");
-  AfterKeys = dlsym(RTLD_DEFAULT, "SRHIDAfterKeys");
   TextInsert = dlsym(RTLD_DEFAULT, "SRTextInsert");
-  SetRequestingClient = dlsym(RTLD_DEFAULT, "_AXSetRequestingClient");
-  id local = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForLocalAccess];
-  gSession = [[NSClassFromString(@"XCTAutomationSession") alloc] initWithAccessibilityFramework:local];
+  void (*tellBroadcasts)(void (*)(int, int, CFTypeRef, CFTypeRef, int)) = dlsym(RTLD_DEFAULT, "_AXUIElementRegisterNotificationBypassCallback");
+  tellBroadcasts(Broadcast);
   gRunner = [[SRPeer alloc] initWithSocket:fd handler:^(NSDictionary *request, SRReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{   // UIKit's thread, and XCTAutomationSupport's
       SetRequestingClient(2);   // XCTest: others aren't told every accessibility identifier
@@ -270,9 +317,32 @@ static void Start(int fd, NSString *support) {
   } closed:^{
     exit(0);
   }];
-  AfterAccessibility(^{
-    [gRunner send:@{ @"op": @"ready" } reply:^(NSDictionary *r) {}];
+  Tell(UIApplicationDidEnterBackgroundNotification, ^NSDictionary *(NSNotification *n) {
+    return @{ @"op": @"state", @"foreground": @NO };
   });
+  Tell(UIApplicationDidBecomeActiveNotification, ^NSDictionary *(NSNotification *n) {
+    return @{ @"op": @"state", @"foreground": @YES };
+  });
+  Tell(@"SRSpringBoardProcess", ^NSDictionary *(NSNotification *n) {   // springboard/
+    return @{ @"op": @"state", @"springboard": n.object };
+  });
+  AfterAccessibility(^{
+    [gRunner send:@{ @"op": @"ready", @"foreground": @YES } reply:^(NSDictionary *r) {}];
+  });
+}
+
+// In the app's SpringBoard, whose requests come through the app.
+static void StartInSpringBoard(NSString *support) {
+  void (*on)(NSString *, void (^)(NSDictionary *, void (^)(id, NSString *))) = dlsym(RTLD_DEFAULT, "SRSystemOn");
+  on(@"xctest", ^(NSDictionary *args, void (^reply)(id, NSString *)) {
+    SetRequestingClient(2);
+    Serve(Unpacked(args[@"request"]), ^(NSDictionary *answer) {
+      reply(Packed(answer), nil);
+    });
+  });
+  [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+    Load(support);
+  }];
 }
 
 // SwiftUI names its tabs when accessibility is first used. UIKit.axbundle hands a label that comes this late on to the
@@ -296,7 +366,10 @@ __attribute__((constructor)) static void SRXCTestTargetStart(void) {
     return;
   }
   NSString *support = @(path);
-  unsetenv("SIMRUN_AUTOMATION_SUPPORT");   // this process's, not its helpers'
+  if ([NSBundle.mainBundle.bundleIdentifier isEqual:@"com.apple.springboard"]) {
+    StartInSpringBoard(support);
+    return;
+  }
   NameTabButtons();
   int fd = fcntl(0, F_DUPFD_CLOEXEC, 3), null = open("/dev/null", O_RDONLY);
   dup2(null, 0);

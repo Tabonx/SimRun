@@ -158,6 +158,9 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 `intents()`, `performIntent(name, parameters)`, `backgroundTasks()`,
 `runBackgroundTask(id, { expireAfter })`, `store(action, value)`, `addMedia(path, …)` and `state()`.
 
+**What iOS shows around the app:** `springboard` finds and taps permission alerts, banners, widgets, Live Activities and
+the Home Screen, with the locators of `app`, and has `snapshot()`. It needs `springboard=on` ([springboard.md](springboard.md)).
+
 **Web pages:** `web` drives the page in front, in a `WKWebView`, a `SFSafariViewController` or a web sign-in:
 `snapshot()` (the page as text, with a selector for each control), `click(selector)`, `fill(selector, text)`,
 `waitFor(selector)`, `evaluate(function, …args)`, `url()` and `title()`. A selector is CSS or `text=Sign in`.
@@ -199,7 +202,7 @@ simrun eval ──unix socket──▶ SimRun ──Mach──▶ the script mod
 The library is split by concern (`src/sim/shims/app/script/`): `script.m` (the channel to SimRun), `context.m` (the JSContext,
 timers, running a script), `ui.m` (touches and keys through the hid module, the frame count, the view dump), `ax.m` (the
 elements: roles, states, visibility, refs, reading order, scrolling into view), `axload.m` (loading UIKit's accessibility
-support), `axtap.m` (where a tap goes, running transitions), `axweb.m` (web views' elements) and `objcbridge.m`; on top of them the
+support), `axtap.m` (where a tap goes, running transitions), `axweb.m` (web views' elements), `axremote.m` (those of widgets and Live Activities, which another process draws) and `objcbridge.m`; on top of them the
 API in JS, `js/core.js` (formatting, waiting), `playwright.js` (its names), `keyboard.js`, `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
 has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
 so the native functions and the modules' shared internals never become globals, and each has its own source URL

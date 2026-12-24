@@ -70,7 +70,7 @@ const takeOverRefs = fresh => {
 // Every element, on screen or not (records as ax.m describes them). Call internal.ready() first.
 internal.collect = async () => {
   let elements = native.ax.collect();
-  if (await new Promise(resolve => native.ax.refreshWeb(internal.webpageSource, () => resolve(true)) || resolve(false))) {
+  if (await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
     elements = native.ax.collect();
   }
   const all = internal.withParts(elements), fresh = all.filter(e => !seen.has(e.ref));

@@ -193,7 +193,7 @@ Look at `/tmp/after/sheet.png`. The output lists the texts and the places that c
 simrun openurl MyApp 'myapp://item/42'      # also universal links; launches an app that has exited
 simrun background MyApp                     # suspends it; foreground, lock, unlock, memory-warning
 echo '{"aps":{"alert":"Hi"}}' | simrun push MyApp - --tap
-simrun notifications MyApp                  # what is scheduled and has arrived; no banner is drawn
+simrun notifications MyApp                  # what is scheduled and has arrived; banners need springboard=on
 simrun privacy MyApp revoke camera          # apps that ask are allowed, unless revoked
 simrun location MyApp set 50.0875,14.4213   # for all apps; start <place> <place>… moves along a route
 simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines into PNGs; without -o lists them
@@ -201,6 +201,18 @@ simrun intent MyApp OrderCake size=large    # performs an App Intent, prints its
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
 simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
+```
+
+Permission alerts, banners, the Home Screen with widgets, Live Activities and the Lock Screen are iOS's own, not the app's.
+To see and tap them, turn them on:
+
+```bash
+simrun set MyApp springboard=on                  # or run --set springboard=on; the first alert takes about 6 s
+simrun privacy MyApp reset all                   # the app asks again
+simrun eval MyApp "await springboard.getByRole('button', { name: 'Allow' }).tap()"   # springboard.snapshot() reads them
+simrun background MyApp                          # the Home Screen, with a Live Activity in the island; lock: the Lock Screen
+simrun eval MyApp "await springboard.getByRole('element', { name: 'MyApp' }).longPress();
+  await springboard.getByRole('button', { name: 'Small widget' }).tap()"   # turns the icon into the widget
 ```
 
 The page of a `WKWebView` is in the snapshot like the rest of the screen, and `getByRole` finds what is in it. With CSS
@@ -253,7 +265,8 @@ simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/Derived
 - `-j 4` divides a target's tests among four processes. `--list` lists the tests, `--json` prints a line for each result.
 - `--attachments <folder>` keeps the screenshots and files the tests attach.
 - `--sandbox` keeps the tests and the app out of the Mac's files, as with `simrun run`. Use it for code you don't trust.
-- UI tests can't reach system alerts or the apps of iOS. Key names on the on-screen keyboard are lowercase.
+- UI tests can answer permission alerts, tap banners and use the Home Screen through `com.apple.springboard`, but not
+  the apps of iOS. Key names on the on-screen keyboard are lowercase.
 
 ## Limits
 

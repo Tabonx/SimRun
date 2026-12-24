@@ -8,8 +8,8 @@ SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/wcd.dylib \
            $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib $(LIB)/locationd.dylib $(LIB)/storekitd.dylib \
-           $(LIB)/tccd.dylib $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
-IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/simshell $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
+           $(LIB)/runningboardd.dylib $(LIB)/sharingd.dylib $(LIB)/tccd.dylib $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
+IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/runningboardd.dylib $(LIB)/sharingd.dylib $(LIB)/simshell $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
 
@@ -64,7 +64,7 @@ $(LIB)/xpcservices.dylib: $(XPCSERVICES_OBJ) $(COMMON_OBJ) | $(LIB)
 # tccd's questions are answered by shims/tccd/server.m. The private frameworks' symbols
 # (FrontBoardServices, GraphicsServices, BackBoardServices...) are looked up at load.
 APP_DIR := $(SHIMS)/app
-APP_MODULES := accessibility locale settings container watch render system scenes statusbar keyboard hid textinput pboard drag docpicker keychain http webkit mps script tcc audio camera motion reload swift
+APP_MODULES := accessibility locale settings container watch render system scenes statusbar keyboard hid textinput pboard drag docpicker keychain http webkit mps script tcc audio camera motion reload swift springboard
 APP_OBJ := $(call sim_objs,$(APP_DIR)/app.m $(foreach m,$(APP_MODULES),$(wildcard $(APP_DIR)/$(m)/*.m)))
 TCC_SERVER_OBJ := $(call sim_objs,$(SHIMS)/tccd/server.m)
 $(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(SIM)/common -I$(APP_DIR) -I$(SHIMS)/tccd -I$(GEN)
@@ -144,6 +144,19 @@ $(LIB)/locationd.dylib: $(LOCATIOND_OBJ) | $(LIB)
 STOREKITD_OBJ := $(call sim_objs,$(SHIMS)/storekitd/storekitd.m)
 $(OBJ)/sim/$(SHIMS)/storekitd/%.o: CPPFLAGS += -I$(SIM)/common
 $(LIB)/storekitd.dylib: $(STOREKITD_OBJ) $(COMMON_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
+	@$(SIGN) $@ 2>/dev/null
+
+# shims/runningboardd: runningboardd.dylib, in the runningboardd beside an app's SpringBoard (docs/springboard.md)
+RUNNINGBOARDD_OBJ := $(call sim_objs,$(SHIMS)/runningboardd/runningboardd.m)
+$(OBJ)/sim/$(SHIMS)/runningboardd/%.o: CPPFLAGS += -I$(SIM)/common
+$(LIB)/runningboardd.dylib: $(RUNNINGBOARDD_OBJ) $(COMMON_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
+	@$(SIGN) $@ 2>/dev/null
+
+# shims/sharingd: sharingd.dylib, in sharingd (SIMNS_DAEMON_INSERT), which would look for extensions without an end
+SHARINGD_OBJ := $(call sim_objs,$(SHIMS)/sharingd/sharingd.m)
+$(LIB)/sharingd.dylib: $(SHARINGD_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
 	@$(SIGN) $@ 2>/dev/null
 

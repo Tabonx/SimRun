@@ -7,7 +7,7 @@
 
 __attribute__((constructor)) static void Init(void) {
   SRTypesStart();
-  SRTCCServe(^(NSString *service, BOOL ask, void (^done)(SRTCCRight right)) {
-    done(SRTCCAllowed);
+  SRTCCServe(^(NSString *service, BOOL ask, xpc_object_t message, SRTCCDone done) {
+    done(SRTCCAllowed, NULL);
   });
 }

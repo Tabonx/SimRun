@@ -41,6 +41,20 @@ If a template can't be made or doesn't answer, the app is spawned as before.
 The four used last, each for 10 minutes after its last launch. None is kept when macOS reports critical memory pressure
 or SimRun quits. A template whose apps still run stays until they have quit.
 
+### What runs beside an app
+
+SpringBoard and its daemons ([springboard.md](springboard.md)) have templates too, eight at most, 4–14 MB each. The app
+asks SimRun for a fork (`SR_MSG_HELPER`, `SRSpawnHelper`) and spawns the process itself if there is none. A confined app
+([isolation.md](isolation.md)) always does, because a fork of a template would be outside its sandbox.
+
+From an app's request for a permission to the alert, with a load average of 10–20 on an M5 Pro:
+
+| | Until the alert | CPU time |
+|---|---|---|
+| Spawned one after the other | 11.5 s | 10.3 s |
+| Spawned at once | 7.0–8.7 s | 10.8 s |
+| Forked | 4.9–5.2 s | 4.5 s |
+
 ## dyld's search
 
 Templates don't help with what an app loads later: accessibility, the keyboard, soft-linked frameworks. So a template

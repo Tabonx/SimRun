@@ -1,5 +1,6 @@
 #!/bin/zsh
-# The share sheet (docs/system.md): what it lists, the app's activity, Copy, Save to Files and closing it.
+# The share sheet (docs/system.md): what it lists and in which order, the app's activity, Copy, Save Image, Save to Files
+# and closing it.
 # check: timeout=180
 fail() { print "$*"; exit 1; }
 evaluate() { simrun eval ShareTest -p $PROFILE "
@@ -26,15 +27,27 @@ await status("dev.simrun.stamp completed");' "an activity of the sheet doesn't r
 evaluate '
 await button("Toolbar").tap();
 const link = (await app.getByText("example.com").first().info()).frame.y;
-if (link < 62) throw new Error(`the sheet of a toolbar button is under the status bar, its header at ${link}`);
+if (link < 62 || link > 150) throw new Error(`the sheet of a toolbar button is not right below the status bar, its header at ${link}`);
 await button("Copy").tap();
 await expect(button("Copy")).toBeHidden();' "the sheet of a toolbar button is misplaced"
 evaluate '
+await button("Link").tap();
+await expect(app.getByText("example.com")).toBeVisible();
+await expect(button("More")).toBeVisible();
+await app.waitForIdle();
+await app.tap(200, 150);
+await expect(app.getByText("example.com")).toBeHidden();
+await button("Image").tap();
+await button("Save Image").tap();
+await status("com.apple.UIKit.activity.SaveToCameraRoll completed");' "the sheet has no apps, stays open, or saves no picture"
+evaluate '
 await button("Image").tap();
 await button("View More").tap();
+const listed = (await app.snapshot()).match(/(?<=button ").*(?=" #actionGroupCell)/g).join();
+if (listed !== "Copy,Stamp,Save Image,View Less,Assign to Contact,Print,Save to Files") throw new Error(`lists ${listed}`);
 const top = (await button("Close").info()).frame.y;
 await expect(button("Save to Files")).toBeVisible();
-if (top < 62) throw new Error(`the sheet is under the status bar, its Close button at ${top}`);
+if (top < 62 || top > 100) throw new Error(`the sheet is not right below the status bar, its Close button at ${top}`);
 await button("Close").tap();
 await status("none cancelled");
 await button("Image").tap();

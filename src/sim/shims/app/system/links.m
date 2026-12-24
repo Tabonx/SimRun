@@ -108,7 +108,7 @@ static void sr_openURL(id self, SEL _cmd, NSURL *url, id configuration, void (^d
       SRDeliverAction([[NSClassFromString(@"UISOpenURLAction") alloc] initWithURL:url workspaceOriginatingProcess:process], YES, nil);
     } else {
       SYSLOG("the app opened %s: another app would be in front now, so this one is in the background", url.absoluteString.UTF8String);
-      SRSystemPerform(@"background", @{}, ^(id value, NSString *failure) {});
+      SRSystemPerform(@"background", @{ @"home": @(!getenv("SIMRUN_AUTOMATION_SUPPORT")) }, ^(id value, NSString *failure) {});
     }
   });
 }

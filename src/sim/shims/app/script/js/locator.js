@@ -15,7 +15,7 @@ const matches = (actual, expected, exact) => {
   }
   return exact ? actual === normalize(expected) : actual.toLowerCase().includes(normalize(expected).toLowerCase());
 };
-const show = v => v instanceof RegExp ? String(v) : typeof v === 'string' ? `'${v.replace(/'/g, "\\'")}'` : String(v);
+const show = v => v instanceof RegExp ? String(v) : typeof v === 'string' ? `'${JSON.stringify(v).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'` : String(v);
 const showOptions = o => {
   const parts = Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${show(v)}`);
   return parts.length ? `, { ${parts.join(', ')} }` : '';

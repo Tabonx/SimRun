@@ -9,6 +9,7 @@
 #import <UIKit/UIKit.h>
 #include "script.h"
 #include "hid/hid.h"
+#include "springboard/springboard.h"
 
 static BOOL SRActs(id e) {
   return ([e accessibilityTraits] & (UIAccessibilityTraitButton | UIAccessibilityTraitLink | UIAccessibilityTraitToggleButton |
@@ -101,6 +102,11 @@ static NSString *SRCoverName(UIView *v) {
 NSDictionary *SRTapPoint(id e) {
   id target = SRActingPart(e) ?: e;
   UIView *own = SRViewOf(e);
+  if (SRIsRemoteView(own)) {   // touches go through it, to the process that draws there
+    while (own.superview && ![own.nextResponder isKindOfClass:UIViewController.class]) {
+      own = own.superview;
+    }
+  }
   CGRect f = CGRectIntersection([target accessibilityFrame], SRActiveScene().coordinateSpace.bounds);
   if (CGRectIsEmpty(f)) {
     target = e;
@@ -109,6 +115,9 @@ NSDictionary *SRTapPoint(id e) {
   CGPoint p = [target accessibilityActivationPoint];
   if (!CGRectContainsPoint(f, p)) {
     p = CGPointMake(CGRectGetMidX(f), CGRectGetMidY(f));
+  }
+  if (SRSpringBoardIsAt(p)) {
+    return @{ @"covered": @"what iOS shows over the app (springboard.snapshot() has it)" };
   }
   UIView *cover = nil;
   const CGPoint at[] = { { .5, .5 }, { .5, .15 }, { .5, .85 }, { .15, .5 }, { .85, .5 } };
@@ -123,22 +132,26 @@ NSDictionary *SRTapPoint(id e) {
   return @{ @"covered": SRCoverName(cover) };
 }
 
-static BOOL SRInTransition(UIViewController *vc) {
+static BOOL SRInTransition(UIViewController *vc, NSHashTable *seen) {
+  if (!vc || [seen containsObject:vc]) {   // in SpringBoard one can be presented by its own child
+    return NO;
+  }
+  [seen addObject:vc];
   if (vc.transitionCoordinator) {
     return YES;
   }
   for (UIViewController *child in vc.childViewControllers) {
-    if (SRInTransition(child)) {
+    if (SRInTransition(child, seen)) {
       return YES;
     }
   }
   UIViewController *presented = vc.presentedViewController;
-  return presented && presented.presentingViewController == vc && SRInTransition(presented);
+  return presented && presented.presentingViewController == vc && SRInTransition(presented, seen);
 }
 
 BOOL SRTransitioning(void) {
   for (UIWindow *w in SRWindows()) {
-    if (SRInTransition(w.rootViewController)) {
+    if (SRInTransition(w.rootViewController, [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality])) {
       return YES;
     }
   }

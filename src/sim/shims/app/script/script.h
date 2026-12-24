@@ -37,6 +37,9 @@ JSValue *SRThrow(NSString *msg);
 - (void)answer:(NSString *)json;   // SimRun's, to SR_SCRIPT_SCREENSHOT; any thread
 @end
 
+// script.m: runs a script SimRun didn't send; its reply is its result as the text `simrun eval` prints.
+void SRScriptRun(NSString *source, void (^reply)(id value, NSString *error));
+
 // context.m: `body`, a call into JS to make later, as part of the script running now. Every callback from native code
 // into a script's JS goes through this.
 dispatch_block_t SRInScript(dispatch_block_t body);
@@ -67,6 +70,14 @@ BOOL SRTransitioning(void);
 @class UIView;
 NSArray *SRWebElements(UIView *webView);
 void SRWebRefresh(NSArray<UIView *> *webViews, NSString *source, void (^done)(void));
+
+// axremote.m: whether another process draws in this view, the elements found there, and asking it for them.
+BOOL SRIsRemoteView(id element);
+NSArray *SRRemoteElements(UIView *view);
+void SRRemoteRefresh(UIView *view, void (^done)(void));
+
+// ax.m: the elements of one window, for the process that shows it: { ref, name, value, id, traits, x, y, width, height }.
+NSArray<NSDictionary *> *SRElementsOfWindow(UIWindow *window);
 
 // ui.m: lifts the finger a cancelled script left on the screen.
 void SRCancelTouches(void);

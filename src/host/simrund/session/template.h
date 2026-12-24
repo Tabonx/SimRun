@@ -12,6 +12,7 @@
 @end
 
 @interface SRTemplates : NSObject
+- (instancetype)initWithMost:(NSUInteger)most;   // the ones used last are kept
 // Calls `then` with a template for launching argv with env, now or once it has loaded, or with nil if there can't be one:
 // spawn the app. `bootstrap` makes a namespace for a new template.
 - (void)templateForArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env bootstrap:(mach_port_t (^)(void))bootstrap

@@ -12,6 +12,7 @@
 // are in screen points, which are the scene points touches take.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
+#include <objc/message.h>
 #include "script.h"
 #include "keyboard/keyboard.h"
 
@@ -241,9 +242,17 @@ static NSString *SRBackTitle(UIViewController *vc) {
   return back ? back.backButtonTitle ?: back.title ?: @"Back" : nil;
 }
 
+// VoiceOver's name, which some of iOS's own elements give in no other way: an app in the share sheet
+static NSString *SRSpokenName(id e) {
+  SEL sel = NSSelectorFromString(@"_accessibilityAXAttributedLabel");
+  id label = [e respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(e, sel) : nil;
+  return [label isKindOfClass:NSString.class] ? label : [label isKindOfClass:NSAttributedString.class] ? [label string] : nil;
+}
+
 static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   UIAccessibilityTraits t = [e accessibilityTraits];
-  NSString *name = [e accessibilityLabel] ?: @"";
+  NSString *name = [e accessibilityLabel];
+  name = name.length ? name : SRSpokenName(e) ?: @"";
   if (!name.length && (t & kSRTraitBackButton) && [e isKindOfClass:UIView.class]) {
     UIViewController *top = [(UIView *)e window].rootViewController;
     while (top.presentedViewController) {
@@ -295,6 +304,7 @@ static NSDictionary *SRRecordWithParts(id e, NSArray *groups, CGRect screen) {
 
 static BOOL gNewBundles;   // SRCollect came across classes whose accessibility wasn't loaded yet
 static NSHashTable<UIView *> *gWebViews;   // and across these web views
+static NSHashTable<UIView *> *gRemoteViews;   // and these, which another process draws
 
 // A modal view hides its siblings. A sheet's dimming view, modal too, doesn't hide the sheet next to it but what is behind
 // both: iOS 27 says so of the view they are in, iOS 26 doesn't.
@@ -310,6 +320,29 @@ static BOOL SRHidesSiblings(UIView *v) {
   return hides;
 }
 
+// An element around what another process draws, the Dynamic Island, is named after what is in there.
+static NSDictionary *SRNamedByRemote(NSDictionary *record, UIView *view) {
+  if ([record[@"name"] length] || ![view isKindOfClass:UIView.class] || SRProcessRole() != SRRoleSpringBoard) {
+    return record;
+  }
+  if (!SRIsRemoteView(view)) {
+    for (UIView *v in view.subviews) {
+      record = SRNamedByRemote(record, v);
+    }
+    return record;
+  }
+  [gRemoteViews addObject:view];
+  NSMutableArray *names = [NSMutableArray array];
+  for (id e in SRRemoteElements(view)) {
+    if ([e accessibilityLabel].length) {
+      [names addObject:[e accessibilityLabel]];
+    }
+  }
+  NSMutableDictionary *named = [record mutableCopy];
+  named[@"name"] = [names componentsJoinedByString:@", "];
+  return named;
+}
+
 static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
   if (SRHidden(e)) {
     return;
@@ -318,7 +351,7 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
     gNewBundles = YES;
   }
   if ([e isAccessibilityElement]) {   // AX clients stop here
-    NSDictionary *record = SRRecordWithParts(e, groups, screen);
+    NSDictionary *record = SRNamedByRemote(SRRecordWithParts(e, groups, screen), e);
     BOOL saysNothing = [record[@"role"] isEqual:@"element"] && ![record[@"name"] length] && ![record[@"value"] length];
     [out addObjectsFromArray:saysNothing && record[@"parts"] ? record[@"parts"] : @[ record ]];   // the keyboard's dock and its keys
     return;
@@ -333,6 +366,13 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
     if (elements) {
       return;
     }
+  }
+  if (SRIsRemoteView(e)) {
+    [gRemoteViews addObject:e];
+    for (id k in SRRemoteElements(e)) {
+      SRCollect(k, groups, screen, out);
+    }
+    return;
   }
   // children before anything else: asked for its label or traits first, UIStepper answers without its buttons
   BOOL geometric;
@@ -385,15 +425,15 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
   }
 }
 
-static NSArray *SRCollectAll(void) {
-  CGRect screen = SRActiveScene().coordinateSpace.bounds;
+static NSArray *SRCollectWindows(NSArray<UIWindow *> *windows, CGRect screen) {
   NSMutableArray *out = [NSMutableArray array];
   do {   // again with the accessibility of what was found, until all of it is loaded
     gNewBundles = NO;
     [out removeAllObjects];
     gWebViews = [NSHashTable weakObjectsHashTable];
+    gRemoteViews = [NSHashTable weakObjectsHashTable];
     SRAXUpdateInformation();
-    for (UIWindow *w in SRWindows()) {
+    for (UIWindow *w in windows) {
       NSMutableArray *records = [NSMutableArray array];
       SRCollect(w, @[], screen, records);
       if (w == SRKeyboardWindow()) {   // it keeps the keys of the keyboard it put away below the screen
@@ -403,6 +443,22 @@ static NSArray *SRCollectAll(void) {
     }
   } while (gNewBundles);
   return out;
+}
+
+static NSArray *SRCollectAll(void) {
+  return SRCollectWindows(SRWindows(), SRActiveScene().coordinateSpace.bounds);
+}
+
+NSArray<NSDictionary *> *SRElementsOfWindow(UIWindow *window) {
+  SREnsureAX();
+  NSMutableArray *elements = [NSMutableArray array];
+  for (NSDictionary *r in SRCollectWindows(@[ window ], window.bounds)) {
+    NSMutableDictionary *e = [[r dictionaryWithValuesForKeys:@[ @"ref", @"name", @"value", @"id" ]] mutableCopy];
+    [e addEntriesFromDictionary:r[@"frame"]];
+    e[@"traits"] = @([[gElementOf objectForKey:r[@"ref"]] accessibilityTraits]);
+    [elements addObject:e];
+  }
+  return elements;
 }
 
 // The raw tree, for finding out what's there: every element (and with `all`, every container) with its class.
@@ -490,16 +546,31 @@ void SRInstallAXBindings(JSValue *native) {
     SREnsureAX();
     return SRCollectAll();
   };
-  // refreshWeb(source, done): ask the pages of the web views the last collect() came across (js/webpage.js) for their
-  // elements, for the next one; done() once they have answered. false if there are none.
-  ax[@"refreshWeb"] = ^BOOL(NSString *source, JSValue *done) {
-    NSArray *webs = gWebViews.allObjects;
-    if (webs.count) {
-      SRWebRefresh(webs, source, SRInScript(^{
-        [done callWithArguments:@[]];
-      }));
+  // refresh(source, done): ask for the elements that other processes have, for the next collect(): the pages of the web
+  // views the last one came across (js/webpage.js), and who draws in its views; done() once they have answered. false if
+  // there are none.
+  ax[@"refresh"] = ^BOOL(NSString *source, JSValue *done) {
+    NSArray *webs = gWebViews.allObjects, *remotes = gRemoteViews.allObjects;
+    if (!webs.count && !remotes.count) {
+      return NO;
     }
-    return webs.count > 0;
+    dispatch_group_t answers = dispatch_group_create();
+    if (webs.count) {
+      dispatch_group_enter(answers);
+      SRWebRefresh(webs, source, ^{
+        dispatch_group_leave(answers);
+      });
+    }
+    for (UIView *view in remotes) {
+      dispatch_group_enter(answers);
+      SRRemoteRefresh(view, ^{
+        dispatch_group_leave(answers);
+      });
+    }
+    dispatch_group_notify(answers, dispatch_get_main_queue(), SRInScript(^{
+      [done callWithArguments:@[]];
+    }));
+    return YES;
   };
   ax[@"tree"] = ^NSString *(BOOL all) {
     SREnsureAX();

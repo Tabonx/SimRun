@@ -83,6 +83,7 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
 | Home, opening a URL, locations | app.dylib's `system` |
 | rotation, appearance | app.dylib's `settings` |
 | screenshots | simrund; the part asked for and its orientation: `screenshot.m` |
+| SpringBoard's elements | XCTAutomationSupport in the app's SpringBoard, by way of the app |
 
 - **Accessibility across processes.** A web view's content is in another process, and its elements come from there.
   Each process checks in its accessibility port with launchd as a per-process service, which simns keeps by process
@@ -99,6 +100,13 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
 - **The device.** `XCUIDevice`'s orientation and appearance are settings of the app ([fidelity.md](fidelity.md)). An app
   launched later starts with them. No hardware keyboard is attached, so the on-screen one comes up.
 - **One app in front.** Launching or activating an app sends the one before to the background.
+- **SpringBoard.** The apps run with `springboard=on` ([springboard.md](springboard.md)).
+  `XCUIApplication(bundleIdentifier: "com.apple.springboard")` is the one of the app last in front. It starts when the app
+  or the test first needs it, and ends with the app. Until then XCTest knows it as process 1.
+- **Interruptions.** Before a touch XCTest looks for an alert only in an app that has announced one. UIKit does that
+  with a broadcast, which `target.m` hears and passes on.
+- **`resetAuthorizationStatus(for:)`** ends the app. It works for contacts, photos, the microphone, the camera and the
+  location.
 - **The location** is locationd's, so it is the same in all processes of a run with `-j`. It is cleared when the runner
   exits, as testmanagerd does.
 - **The app's end of the socket pair** stays open in the runner until the app answers. macOS shuts down a Unix socket
@@ -110,8 +118,7 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
 
 ## Known gaps
 
-- There is no SpringBoard: its icons, system alerts and Control Center can't be tested, and
-  `addUIInterruptionMonitor` handlers for system alerts have nothing to handle.
+- SpringBoard shows what [springboard.md](springboard.md) lists. Without an app under test it doesn't run.
 - The only device button is Home.
 - `performAccessibilityAudit()`, Siri, pressure and key code events fail with an error that says so.
 - Code coverage and performance baselines aren't reported.
