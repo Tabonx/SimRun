@@ -74,13 +74,13 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
   // Later rules win. Files' metadata stays readable: paths are resolved through folders the app has no business in.
   NSString *profile = [NSString stringWithFormat:
       @"(version 1)\n(allow default)\n"
-       "(deny file-write*)\n(deny file-read* (subpath \"/Users\") (subpath \"/Volumes\") (subpath \"/private/var/folders\") (subpath \"/private/tmp\"))\n"
+       "(deny file-write*)\n(deny file-read* network-outbound (subpath \"/Users\") (subpath \"/Volumes\") (subpath \"/private/var/folders\") (subpath \"/private/tmp\"))\n"
        "(allow file-read-metadata)\n"
        "(allow file-write* (subpath \"/dev\"))\n"
        "(allow file-read* file-write* (subpath %@))\n"
        "(deny file-read* file-write* (subpath %@))\n(allow file-read-metadata (subpath %@))\n"
        "(allow file-read*%@)\n"
-       "(allow file-read* file-write*%@ (extension \"%s\"))\n"
+       "(allow file-read* file-write* network-outbound%@ (extension \"%s\"))\n"
        "(deny signal)\n(allow signal (target same-sandbox))\n",
       Quoted(shared), Quoted([[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Containers/Data"]),
       Quoted([[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Containers/Data"]), Subpaths(readable), Subpaths(writable), kExtension];

@@ -14,6 +14,7 @@ does so to tests.
 | Files the user picks in a file picker | read and write |
 | Files named in the app's arguments, `--mic`, `--camera`, `--insert`, `--replay`; the products of tests | read |
 | The recording named in `--record` | read and write |
+| Unix sockets in the folders above, such as SimRun's own or Docker's | nothing |
 | The network, SimRun's services | as without |
 | Signals | only to itself and the processes it started |
 
@@ -32,6 +33,7 @@ A picked file comes with a sandbox extension, a token that the docpicker module 
 It needs no entitlement and works with SIP on.
 
 ## Limits
+- The runner of UI tests can reach SimRun, which starts the app it tests, so it could start others unconfined.
 - App groups and the keychain file are not divided by app: a confined app can read another app's group container.
 - A program that writes where a phone has nowhere to write, such as `/tmp`, fails with `Operation not permitted`.
 - To see what an app was refused: `/usr/bin/log show --last 5m --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "MyApp"'`.

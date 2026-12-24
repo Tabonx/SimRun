@@ -297,7 +297,14 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   if (!self.options[@"window"]) {
     req[@"headless"] = @YES;
   }
-  req[@"writable"] = [@[ _directory ] arrayByAddingObjectsFromArray:self.options[@"attachments"] ? @[ self.options[@"attachments"] ] : @[]];
+  NSMutableArray *writable = [NSMutableArray arrayWithObject:_directory];
+  if (self.options[@"attachments"]) {
+    [writable addObject:self.options[@"attachments"]];
+  }
+  if (plan[@"server"]) {
+    [writable addObject:plan[@"server"]];
+  }
+  req[@"writable"] = writable;
   NSDictionary *problem = nil;
   int server = Connect(YES, &problem), null = open("/dev/null", O_RDONLY | O_CLOEXEC);
   int fds[3] = { null, written, written };

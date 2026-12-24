@@ -7,7 +7,7 @@ is() { grep -qxF -- "$1 $2" $TMP/out || fail "$1 isn't \"$2\" ${sandbox:-without
 other=$SIMRUN_DATA/Containers/Data/Application/com.example.other/Documents
 mkdir -p $other && echo secret > $other/secret && echo secret > $TMP/secret
 user_home=$(dscl . -read /Users/$(id -un) NFSHomeDirectory | cut -d' ' -f2)
-forbidden=(read=$TMP/secret write=$TMP/new read=$other/secret write=$other/new list=$user_home write=$user_home/.simrun-check list=/Users/Shared kill=$$)
+forbidden=(read=$TMP/secret write=$TMP/new read=$other/secret write=$other/new list=$user_home write=$user_home/.simrun-check list=/Users/Shared kill=$$ connect=$SIMRUND_SOCKET)
 allowed=(write=~/Documents/mine read=~/Documents/mine write=~/tmp/mine write=/dev/null)
 allowed=(${allowed/\~/\~})
 
