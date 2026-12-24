@@ -6,6 +6,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -80,8 +81,7 @@ class RepeatTest(unittest.TestCase):
 class Clock(RepeatTest):
     def race(self, wait):
         """The times at which everything that waits was done, in ms."""
-        lines = self.press("Race", "race", wait).split()
-        return dict(zip(lines[::2], [float(x) * 1000 for x in lines[1:10:2]])), lines[-2]
+        return {name: float(at) * 1000 for name, at in re.findall(r"(\S+) (\d\.\d+)", self.press("Race", "race", wait))}
 
     def test_manual(self):
         self.launch(*MANUAL)
@@ -90,7 +90,7 @@ class Clock(RepeatTest):
         self.assertEqual(float(self.eval("return app.clock.now().getTime()")), before)
         self.assertRegex(self.press("Tell the time", "time"), r"^2031-05-06 07:08:0\d Z$")
         started = time.monotonic()
-        times, _ = self.race("await app.clock.runFor('00:02')")
+        times = self.race("await app.clock.runFor('00:02')")
         self.assertEqual(list(times), ["Timer", "asyncAfter", "Task.sleep", "Thread.sleep", "animate"])
         for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1400]):
             self.assertTrue(due - 1 <= at < due + 20, (name, at))
@@ -120,7 +120,7 @@ class Clock(RepeatTest):
     def test_faster(self):
         self.launch("--clock", "10", "--date", "2020-02-29", "--time-zone", "America/New_York")
         started = time.monotonic()
-        times, _ = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
+        times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
         self.assertLess(time.monotonic() - started, 1.4 + 1)
         self.assertGreaterEqual(times["animate"], 1399)
         self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
