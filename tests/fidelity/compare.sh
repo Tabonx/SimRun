@@ -7,7 +7,7 @@
 #
 # -s takes what simrun set does; the time is 9:41 unless it is set. -i leaves a rectangle (points) out. The folder
 # (default build/fidelity) gets simrun.png, simulator.png and diff.png. The Simulator is one of its own, called
-# simrun-fidelity <device type> <build>; -k keeps it for the next comparison, else it is deleted. SimRun runs through
+# simrun-fidelity <checkout> <device type> <build>; -k keeps it for the next comparison, else it is deleted. SimRun runs through
 # tools/sandbox. Needs `make core` and `make test-programs`.
 cd "${0:A:h}/../.." || exit 2
 device="iPhone 18 Pro" build= out=build/fidelity keep= settings=(time=9:41) ignore=()
@@ -36,7 +36,7 @@ wanted = [r for r in runtimes if sys.argv[1] in ("", r["buildversion"], r["versi
 print(*(wanted[-1]["identifier"], wanted[-1]["buildversion"]) if wanted else "")' "$build" "$device")
 read -r runtime build <<<$runtime
 [[ -n $build ]] || fail "no such iOS runtime for $device"
-name="simrun-fidelity $device $build"
+name="simrun-fidelity ${PWD:t} $device $build"
 [[ " $settings " == *\ (locale|layout-direction)=* ]] && { name+=" language"; keep=; }   # one to spoil: it is for the whole device
 sim=$(xcrun simctl list devices | grep -F "    $name (" | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -1)
 [[ -n $sim ]] || sim=$(xcrun simctl create "$name" "$device" "$runtime") || fail "can't make a Simulator"
