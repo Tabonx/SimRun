@@ -179,6 +179,8 @@ Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright
   `simrun pick MyApp /tmp/photo.jpg` answers it (a save picker takes a folder or a path), `--cancel` closes it.
   `run --pick <file or folder>` answers every one. A document app lists its Documents, and its Browse button is such a
   picker.
+- **The share sheet** lists the app's activities, Copy and Save to Files (another such picker), but no other apps. Rows
+  below the round buttons are behind View More.
 - **Microphone and camera:** launch with `--mic speech.m4a` or `--camera qr.png`. With files, macOS asks the user for no
   permission. The audio plays from its start each time the app starts recording.
 

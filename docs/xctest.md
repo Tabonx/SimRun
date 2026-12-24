@@ -91,7 +91,7 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
 
 ## Known gaps
 
-- There is no SpringBoard: its icons, system alerts, Control Center and the share sheet can't be tested, and
+- There is no SpringBoard: its icons, system alerts and Control Center can't be tested, and
   `addUIInterruptionMonitor` handlers for system alerts have nothing to handle.
 - The keyboard daemon (kbd) doesn't run: a sentence starts without a capital, and nothing is corrected or suggested.
   `app.keys["h"]` is `app.keys["H"]` in the Simulator.

@@ -62,6 +62,10 @@ SUI_CC         := $(call IOS_SWIFT,17.0)
 Overlays_DIR   := tests/apps/overlays
 Overlays_SRC   := $(Overlays_DIR)/Overlays.swift
 Overlays_CC    := $(call IOS_SWIFT,17.0)
+# ShareTest: the share sheet of ShareLink and UIActivityViewController
+ShareTest_DIR  := tests/apps/sharetest
+ShareTest_SRC  := $(ShareTest_DIR)/ShareTest.swift
+ShareTest_CC   := $(call IOS_SWIFT,17.0)
 # RepeatTest: what tests/determinism drives; it needs an app group and keychain, so entitlements as BGDownload's.
 RepeatTest_DIR   := tests/apps/repeattest
 RepeatTest_SRC   := $(RepeatTest_DIR)/RepeatTest.swift
@@ -116,7 +120,7 @@ SystemUIKit_CC    := $(SIMCC)
 SystemUIKit_DEPS  := $(SystemTest_DIR)/Entitlements.plist
 SystemUIKit_FLAGS := -framework UIKit -Wl,-sectcreate,__TEXT,__entitlements,$(SystemUIKit_DEPS)
 
-TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
+TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays ShareTest HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share

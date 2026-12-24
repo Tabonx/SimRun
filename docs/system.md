@@ -37,6 +37,7 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard |
 | siriactionsd and linkd (Shortcuts) | stand-in | index the App Intents of installed apps through LaunchServices |
 | dasd | stand-in | decides by the user's habits and the device's power when a task runs; the Simulator has no part of it |
+| sharingd and SharingUIService (the share sheet) | stand-in | list other apps, people and AirDrop, and draw the sheet in SpringBoard's scene |
 | tccd | stand-in (`tcc`, `shims/tccd`) | identifies apps by LaunchServices and asks through SpringBoard |
 
 A stand-in speaks the daemon's XPC protocol: `SRStandInFor(name, accept)` in `services.m` takes the connections the
@@ -104,6 +105,14 @@ The runtime's own locationd runs, and simulates the location as for `simctl loca
 `SFBrowserServiceViewController` is loaded into the app's process in place of the remote one, and WebKit does the rest
 ([webkit.md](webkit.md)). The question whether the app may use a site to sign in is answered with yes. Private sessions
 keep their cookies to themselves. Scripts drive the page with `web` ([scripting.md](scripting.md#the-api)).
+
+## The share sheet
+
+`UIActivityViewController` and `ShareLink` show Apple's sheet, drawn by ShareSheet.framework in the app
+(`sharesheet.m`). It lists the app's own activities and the system's that run in the app: Copy, Print, Save Image and
+others. Save to Files is an extension on iOS. Here it is an activity that exports text, pictures, data and files with a
+[document picker](docpicker.md), so `simrun pick` answers it. There is no row of
+apps, no people and no AirDrop.
 
 ## Widgets
 

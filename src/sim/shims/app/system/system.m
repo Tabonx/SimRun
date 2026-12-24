@@ -140,6 +140,7 @@ void SRSystemStart(void) {
   SRStoreStart();
   SRMediaStart();
   SRViewServicesStart();
+  SRShareSheetStart();
   SRSystemOn(@"launched", ^(NSDictionary *args, SRSystemReply reply) {   // what the app was launched for has failed, or not
     reply(nil, gLaunchProblem);
   });
