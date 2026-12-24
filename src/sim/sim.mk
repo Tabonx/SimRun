@@ -124,7 +124,7 @@ $(LIB)/wcd.dylib: $(WCD_OBJ) | $(LIB)
 XCTEST_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/xctest/*.m))
 $(OBJ)/sim/$(SHIMS)/xctest/%.o: CPPFLAGS += -I$(SIM)/common
 $(LIB)/xctest.dylib: $(XCTEST_OBJ) | $(LIB)
-	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework UniformTypeIdentifiers -framework CoreGraphics -framework UIKit -o $@
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework UniformTypeIdentifiers -framework CoreGraphics -framework ImageIO -framework UIKit -o $@
 	@$(SIGN) $@
 
 # shims/containermanagerd: containermanagerd.dylib, in containermanagerd (SIMNS_DAEMON_INSERT), which would delete

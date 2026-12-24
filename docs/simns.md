@@ -49,7 +49,7 @@ simns reads $SIMULATOR_ROOT/System/Library/{LaunchDaemons,LaunchAgents}/*.plist.
 (env SIMNS_DAEMONS, comma-separated; default com.apple.notifyd,com.apple.trustd,com.apple.securityd,com.apple.cfprefsd.xpc.daemon,
 com.apple.cfprefsd.xpc.agent,com.apple.containermanagerd,com.apple.nsurlsessiond,com.apple.geod,com.apple.audio.systemsoundserver-simd,
 com.apple.ids_simd,com.apple.nanoregistryd,com.apple.wcd,com.apple.FileCoordination (the last four for the paired watch,
-[pairing.md](pairing.md)), com.apple.locationd, com.apple.storekitd, com.apple.contactsd and com.apple.assetsd ([system.md](system.md#which-daemons-run)), com.apple.webinspectord ([webkit.md](webkit.md#web-inspector)); "none"
+[pairing.md](pairing.md)), com.apple.TextInput.kbd ([fidelity.md](fidelity.md#the-on-screen-keyboard)), com.apple.configd_sim, com.apple.locationd, com.apple.storekitd, com.apple.contactsd and com.apple.assetsd ([system.md](system.md#which-daemons-run)), com.apple.webinspectord ([webkit.md](webkit.md#web-inspector)); "none"
 disables) the first lookup of any of the daemon's
 MachServices pre-creates its ports (lookups succeed immediately, messages queue), then spawns the daemon
 (ProgramArguments rebased into the runtime root, plist EnvironmentVariables, XPC_SERVICE_NAME=label, simns as
@@ -93,6 +93,9 @@ section Xcode gives simulator builds. Its data (`Library/com.apple.nsurlsessiond
 `Library/Caches/com.apple.nsurlsessiond`) is in the shared data directory. Routine 712 (a pid's launchd attributes:
 bundle-id, extension, which libxpc's xpc_connection_copy_bundle_id / xpc_connection_is_extension ask for; nsurlsessiond
 for every client) is answered 113, no attributes, which libxpc takes without logging an error.
+The network: configd_sim copies the network's state from the Mac's configd, which it finds as
+`com.apple.SystemConfiguration.configd` and asserts without. simrund registers it host-side, like audiohald below.
+`SCNetworkReachability` and `NWPathMonitor` know the network without it, `nwi_state` (AssistantServices) doesn't.
 Sound: sim CoreAudio is a client of the Mac's coreaudiod, which it finds as `com.apple.audio.audiohald`
 (bootstrap_look_up2); simrund looks that up in its own (macOS) bootstrap and registers it host-side, as CoreSimulator
 does for launchd_sim, and again when coreaudiod restarts. With it AudioQueue, RemoteIO, AVAudioEngine, AVAudioPlayer

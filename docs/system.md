@@ -181,6 +181,9 @@ identifier: the same for apps whose bundle identifiers differ in the last compon
 Without it `UTType` knows only the names of the system's types. SimRun reads their declarations from the runtime's
 MobileCoreTypes.bundle and the app's Info.plist (`src/sim/common/types.m`). A file's type is told by its extension.
 
+An app can switch to its alternate icons, with the Simulator's errors for a name it doesn't have. The choice stays in the
+app's container. iOS's alert about the new icon doesn't come up.
+
 ## Photos and contacts
 
 All apps of a device share one photo library and one address book, empty at first. An app that asks for them is allowed,
@@ -195,6 +198,7 @@ events and values are the Simulator's on iOS 27.2, measured with the same app.
 
 ## Not supported
 
+- An alternate icon the app has switched to: SimRun's own list and the app's window keep the primary one.
 - Banners, the lock screen, notification service and content extensions, VoIP pushes, location triggers. The device
   token is made up.
 - `CLLocationManager.startMonitoring(for:)` fails with `kCLErrorRegionMonitoringFailure`, for a reason not found yet.

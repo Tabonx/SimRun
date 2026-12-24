@@ -30,7 +30,7 @@ static CGSize gPixels;
 static CGFloat gScale = 3;
 
 static NSArray<NSNumber *> *gScene = @[];
-static uint32_t gOverlay;
+static uint32_t gOverlay, gKeyboard;
 
 static bool landscape(void) {
   return gOrientation == 3 || gOrientation == 4;
@@ -50,11 +50,17 @@ static void lay_out_screen(void) {
 }
 
 static void host_layers(void) {
-  NSArray<NSNumber *> *ids = gOverlay ? [gScene arrayByAddingObject:@(gOverlay)] : gScene;
+  NSMutableArray<NSNumber *> *ids = [gScene mutableCopy];
+  if (gOverlay) {
+    [ids addObject:@(gOverlay)];
+  }
+  if (gKeyboard) {
+    [ids addObject:@(gKeyboard)];
+  }
   if ([ids isEqual:gHosted]) {
     return;
   }
-  gHosted = [ids mutableCopy];
+  gHosted = ids;
   if (!gHostCtx) {
     gHostCtx = [CAContext remoteContextWithOptions:@{ kCAContextDisplayable: @YES }];
     gHostRoot = [CALayer layer];
@@ -98,15 +104,8 @@ void SRRenderSetOverlay(uint32_t contextID) {
 }
 
 void SRRenderSetKeyboard(uint32_t contextID) {
-  static CALayerHost *keyboard;
-  if (!keyboard) {
-    keyboard = [CALayerHost layer];
-    keyboard.anchorPoint = CGPointZero;
-    keyboard.bounds = CGRectMake(0, 0, gPixels.width / gScale, gPixels.height / gScale);
-    keyboard.transform = CATransform3DMakeScale(gScale, gScale, 1);
-    [gHostRoot addSublayer:keyboard];
-  }
-  keyboard.contextId = contextID;
+  gKeyboard = contextID;
+  host_layers();
 }
 
 static void *framebuffer_function(const char *name) {

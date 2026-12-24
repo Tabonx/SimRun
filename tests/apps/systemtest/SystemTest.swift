@@ -61,6 +61,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   }
 }
 
+@MainActor func changeIcon(_ name: String?) {
+  UIApplication.shared.setAlternateIconName(name) { error in
+    let code = (error as NSError?).map { "\($0.domain) \($0.code)" } ?? "changed"
+    DispatchQueue.main.async { event("icon \(code): \(UIApplication.shared.alternateIconName ?? "none")") }
+  }
+}
+
 func describe(_ n: UNNotification) -> String {
   let kind = n.request.trigger.map { String(describing: type(of: $0)) } ?? "no trigger"
   return "\(n.request.identifier.count == 36 ? "a UUID" : n.request.identifier) \"\(n.request.content.title)\" (\(kind))"
@@ -104,6 +111,15 @@ func describe(_ n: UNNotification) -> String {
   @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
   @Environment(\.scenePhase) var phase
 
+  init() {
+    if CommandLine.arguments.contains("-accessibility") {
+      NotificationCenter.default.addObserver(forName: UIAccessibility.darkerSystemColorsStatusDidChangeNotification, object: nil, queue: nil) { _ in
+        event("contrast changed")
+      }
+      event("contrast \(UIAccessibility.isDarkerSystemColorsEnabled), bold \(UIAccessibility.isBoldTextEnabled), motion \(UIAccessibility.isReduceMotionEnabled)")
+    }
+  }
+
   var body: some Scene {
     WindowGroup {
       if UserDefaults.standard.string(forKey: "show") == "dark" {
@@ -128,6 +144,7 @@ struct ContentView: View {
         case "location": LocationButtons()
         case "store": PurchaseButtons()
         case "library": LibraryButtons()
+        case "icons": IconButtons()
         default: Buttons()
         }
         Section("Events") {
@@ -135,6 +152,14 @@ struct ContentView: View {
         }
       }
       .navigationTitle("System")
+    }
+  }
+}
+
+struct IconButtons: View {
+  var body: some View {
+    ForEach(["Night", "Missing", nil], id: \.self) { name in
+      Button("Icon \(name ?? "none")") { changeIcon(name) }
     }
   }
 }

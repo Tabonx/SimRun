@@ -5,7 +5,7 @@ import unittest
 
 from system import AppTest, pixel
 
-BATTERY = (0.862, 0.0366)
+BATTERY = (0.885, 0.0366)
 
 
 class StatusBar(AppTest):
@@ -24,6 +24,24 @@ class StatusBar(AppTest):
         self.launch("-d", "iPhone 17 Pro", arguments=("-show", "dark"))
         self.eval("app.waitForIdle()")
         self.assertEqual(self.battery(), (255, 255, 255))
+
+    def test_is_mirrored_in_an_arabic_device_and_not_in_an_arabic_app(self):
+        arabic = ("-AppleLanguages", "(ar)", "-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES")
+        self.launch("-d", "iPhone 17 Pro", arguments=arabic)
+        self.eval("app.waitForIdle()")
+        self.assertEqual(self.battery(), (0, 0, 0))
+        self.launch("-d", "iPhone 17 Pro", "--set", "locale=ar")
+        self.eval("app.waitForIdle()")
+        self.assertNotEqual(self.battery(), (0, 0, 0))
+
+    def test_tells_the_app_how_high_it_is(self):
+        manager = ("objc.send(objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'connectedScenes'), 'anyObject'),"
+                   " 'statusBarManager')")
+        for device, height in (("iPad Air 11-inch (M3)", 32), ("iPhone 17 Pro", 54), ("iPhone SE (3rd generation)", 20)):
+            with self.subTest(device):
+                self.launch("-d", device)
+                frame = self.eval(f"objc.describe(objc.send({manager}, 'valueForKey:', 'statusBarFrame'))")
+                self.assertIn(f"{height}}}}}", frame)
 
 
 if __name__ == "__main__":

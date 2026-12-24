@@ -15,10 +15,10 @@
 //   * keyboardFocus/system event-deferring chains pushed to BKSHIDEventObserver (normally from backboardd's
 //     hid-services BSService) so _UIKeyboardFocusAssistant grants the scene keyboard focus
 //   * _UIRemoteKeyboards -queue_failedConnection: swallowed (no SpringBoard keyboard arbiter)
-//   * dictation availability forced off (AssistantServices livelock without assistantd)
+//   * no dictation without a network (AssistantServices livelock without assistantd)
 // and a receiver for the viewer protocol (viewer/protocol.h SR_MSG_INPUT).
 //
-// Exports: hid.h. Env: HID_VERBOSE, HID_NO_FOCUS, HID_KEEP_DICTATION, HID_KEEP_REMOTE_KEYBOARDS,
+// Exports: hid.h. Env: HID_VERBOSE, HID_NO_FOCUS, HID_KEEP_REMOTE_KEYBOARDS,
 // HID_KB_SOURCE.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -144,10 +144,17 @@ UIWindow *SRHIDWindowAt(CGPoint p) {
   return hit ?: ws.keyWindow ?: ws.windows.firstObject;
 }
 
-// The keyboard's context is in the display's orientation, the others are in the scene's.
-static CGPoint SRHIDPointInContext(CGPoint p, uint32_t ctx) {
-  UIScreen *screen = UIScreen.mainScreen;
-  return ctx == [SRKeyboardWindow() _contextId] ? [screen.coordinateSpace convertPoint:p toCoordinateSpace:screen.fixedCoordinateSpace] : p;
+// ---------------------------------------------------------------- the window at a point, for accessibility
+// An element finds out whether it can be hit by asking what is at its place. backboardd says whose context is there. Without
+// it, the element asks UIWindow, which expects pixels and gets points.
+static UIWindow *sr_findWithDisplayPoint(id self, SEL _cmd, CGPoint p) {
+  return SRHIDWindowAt(p);
+}
+static void SRHIDAnswerAccessibility(void) {
+  Method m = class_getClassMethod(UIWindow.class, NSSelectorFromString(@"_findWithDisplayPoint:"));
+  if (m) {
+    method_setImplementation(m, (IMP)sr_findWithDisplayPoint);
+  }
 }
 
 // ---------------------------------------------------------------- touches
@@ -230,8 +237,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
       anyTouching = true;
     }
   }
-  CGPoint p = SRHIDPointInContext(CGPointMake(x, y), f->ctx);
-  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, p.x, p.y, 0, 0, 0,
+  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, x, y, 0, 0, 0,
                                                       anyTouching, anyTouching, 0);
   IOHIDEventSetIntegerValue(hand, kFieldDigitizerIsDisplayIntegrated, 1);
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
@@ -241,9 +247,8 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     }
     bool changed = i == finger;
     bool touching = !(changed && ending);
-    CGPoint at = SRHIDPointInContext(CGPointMake(g->x, g->y), f->ctx);
     IOHIDEventRef child = IOHIDEventCreateDigitizerFingerEvent(kCFAllocatorDefault, ts, (uint32_t)i + 1, g->identity, changed ? changedMask : 0,
-                                                               at.x, at.y, 0, touching ? 1 : 0, 0, touching, touching, 0);
+                                                               g->x, g->y, 0, touching ? 1 : 0, 0, touching, touching, 0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMajorRadius, 5.0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMinorRadius, 5.0);
     IOHIDEventAppendEvent(hand, child, 0);
@@ -846,26 +851,28 @@ static void SRHIDPushDeferringChains(void) {
   }
 }
 
-// ---------------------------------------------------------------- dictation livelock workaround
-// When a text field becomes first responder, the keyboard dock asks whether dictation is available
-// (-[UIDictationConnection dictationIsAvailableForLanguage:] -> AssistantServices). Without assistantd every query makes
-// AFDictationConnection report "availability changed" again -> UISystemKeyboardDockController re-queries -> ... : the
-// main queue livelocks (thousands of "AFPreferences _languageCodeWithFallback" logs/s) and no further input is handled.
-// Report dictation as unavailable without touching AssistantServices. HID_KEEP_DICTATION=1 disables this.
-static BOOL sr_no(id self, SEL _cmd, ...) {
+// ---------------------------------------------------------------- dictation without a network
+// Without a network, dictation is there if its models are, which assistantd says. No assistantd runs: each question fails,
+// AFDictationConnection reports a change, and the keyboard's dock asks again, so that the main thread does nothing else.
+static BOOL sr_offlineDictation(id self, SEL _cmd, NSString *language, BOOL synchronous) {
   return NO;
 }
-static void SRHIDDisableDictation(void) {
-  Class conn = NSClassFromString(@"UIDictationConnection"), ctl = NSClassFromString(@"UIDictationController");
-  Method m;
-  if ((m = class_getInstanceMethod(conn, NSSelectorFromString(@"dictationIsAvailableForLanguage:")))) {
-    method_setImplementation(m, (IMP)sr_no);
-  }
-  if ((m = class_getClassMethod(ctl, NSSelectorFromString(@"dictationIsFunctional")))) {
-    method_setImplementation(m, (IMP)sr_no);
-  }
-  if ((m = class_getInstanceMethod(conn, NSSelectorFromString(@"dictationConnnectionDidChangeAvailability:")))) {
-    method_setImplementation(m, (IMP)sr_no);
+static id (*orig_dictationConnection)(id, SEL);
+static id sr_dictationConnection(id self, SEL _cmd) {   // UIKit loads AssistantServices here
+  id connection = orig_dictationConnection(self, _cmd);
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Method m = class_getInstanceMethod([connection class], NSSelectorFromString(@"forcedOfflineDictationIsAvailableForLanguage:synchronous:"));
+    if (m) {
+      method_setImplementation(m, (IMP)sr_offlineDictation);
+    }
+  });
+  return connection;
+}
+static void SRHIDNoOfflineDictation(void) {
+  Method m = class_getInstanceMethod(NSClassFromString(@"UIDictationConnection"), NSSelectorFromString(@"connection"));
+  if (m) {
+    orig_dictationConnection = (void *)method_setImplementation(m, (IMP)sr_dictationConnection);
   }
 }
 
@@ -1000,9 +1007,8 @@ void SRHIDStart(void) {
   if (![NSBundle.mainBundle.bundlePath hasSuffix:@".app"]) {
     return;
   }
-  if (!getenv("HID_KEEP_DICTATION")) {
-    SRHIDDisableDictation();
-  }
+  SRHIDNoOfflineDictation();
+  SRHIDAnswerAccessibility();
   if (!getenv("HID_KEEP_REMOTE_KEYBOARDS")) {
     SRHIDNeutralizeRemoteKeyboards();
   }

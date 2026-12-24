@@ -118,7 +118,11 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         [r afterExit:^{
           SendReply(c, @{ @"ok": @YES }, nil);
         }];
-        [r.session terminate];
+        if ([d[@"untold"] boolValue]) {
+          [r.session terminateUntold];
+        } else {
+          [r.session terminate];
+        }
         return;
       }
       if ([action isEqual:@"system"]) {

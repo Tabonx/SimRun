@@ -12,13 +12,14 @@ wait_until_still() {
   done
   fail "$(resident) surfaces of a still screen are in memory"
 }
-same() {   # but for the status bar
+same() {
   simrun screenshot SUI -p $PROFILE -o $TMP/$1.png > /dev/null || fail "screenshot"
-  simrun diff --exact --ignore 0,0,402,60 $TMP/first.png $TMP/$1.png || fail "$1: the picture differs"
+  simrun diff --exact $TMP/first.png $TMP/$1.png || fail "$1: the picture differs"
 }
 log=$(SIMFB_CHECK=1 simrun run -p $PROFILE --detach --json $APPS/SUI.app | python3 -c 'import json, sys; print(json.load(sys.stdin)["log"])') || fail "launch"
 server=$(simrun status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["pid"])')
-simrun eval SUI -p $PROFILE 'await app.waitForIdle()' || fail "idle"
+simrun set SUI -p $PROFILE time=9:41 > /dev/null || fail "status bar"   # its clock changes the screen every minute
+simrun eval SUI -p $PROFILE 'await app.waitForIdle({ quiet: 700 })' || fail "idle"
 simrun screenshot SUI -p $PROFILE -o $TMP/first.png > /dev/null || fail "screenshot"
 echo "$(resident) surfaces after the launch"
 for round in 1 2; do

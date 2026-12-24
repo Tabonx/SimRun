@@ -32,5 +32,9 @@ SR_HIDDEN void SRTerminateApp(NSString *bundleID, void (^done)(NSError *));
 // UI tests: the runner's session with the app under test (XCTRunnerAutomationSession).
 SR_HIDDEN id SRAutomationSessionForPID(int pid);
 
+// screenshot.m: what testmanagerd would take of the portrait display, `rect` in points (CGRectNull: all of it), of an app
+// whose upright picture is `png`, with the app's UIInterfaceOrientation.
+SR_HIDDEN NSData *SRScreenshotOnDisplay(NSData *png, CGRect rect, double scale, NSInteger orientation);
+
 // target.m: has iOS do something to this process (docs/system.md): background, foreground, openurl.
 SR_HIDDEN void SRSystem(NSString *name, NSDictionary *args, SRReply reply);

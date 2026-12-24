@@ -1,6 +1,7 @@
 // shell — see shell.h. simshell reads the values from the runtime's SpringBoard once per runtime and device; its file
 // is in the shared data directory (docs/scenes.md).
 #import "shell.h"
+#import "../statusbar/statusbar.h"
 #import "../../../simshell/shell.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -40,8 +41,6 @@ extern CFTypeRef MGCopyAnswer(CFStringRef question);
 - (double)rightInset;
 - (double)deviceInfoFloatValueForKey:(NSString *)key;
 - (id)initWithCornerRadius:(double)radius;
-+ (double)heightForStyle:(long long)style orientation:(long long)orientation inWindow:(id)window isAzulBLinked:(BOOL)linked;
-+ (double)heightForStyle:(long long)style orientation:(long long)orientation;
 - (void)_addSceneExtension:(Class)extension;
 @end
 @protocol SRShellSettings
@@ -156,19 +155,13 @@ static UIEdgeInsets Insets(id wrapper) {
       ? UIEdgeInsetsMake([wrapper topInset], [wrapper leftInset], [wrapper bottomInset], [wrapper rightInset]) : UIEdgeInsetsZero;
 }
 
-static double StatusBarHeight(UIInterfaceOrientation orientation) {
-  Class c = NSClassFromString(@"UIStatusBar_Modern");
-  return [c respondsToSelector:@selector(heightForStyle:orientation:inWindow:isAzulBLinked:)]
-      ? [c heightForStyle:0 orientation:orientation inWindow:nil isAzulBLinked:NO] : [c heightForStyle:0 orientation:orientation];
-}
-
 void SRShellApplySettings(id settings, CGSize size, long orientation) {
   id<SRShellSettings> s = settings;
   id edges = EdgeInfo();
   id home = [edges homeAffordanceOverlayAllowance];
   BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
-  double portrait = StatusBarHeight(UIInterfaceOrientationPortrait);
-  double landscape = pad ? StatusBarHeight(UIInterfaceOrientationLandscapeRight) : 0;   // an iPhone has none
+  double portrait = SRStatusBarHeight(UIInterfaceOrientationPortrait);
+  double landscape = pad ? SRStatusBarHeight(UIInterfaceOrientationLandscapeRight) : 0;   // an iPhone has none
   UIEdgeInsets safe = Insets([edges safeAreaInsetsPortrait]);
   if (!pad && !edges) {
     safe.top = portrait;

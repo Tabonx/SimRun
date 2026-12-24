@@ -23,7 +23,8 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 | `data-network`, `wifi-mode`, `wifi-bars`, `cellular-mode`, `cellular-bars`, `operator-name`, `battery-state`, `battery-level` | those of `simctl status_bar override` |
 
 - Appearance, contrast and orientation are scene settings. Text size is UIKit's own override of the system preference. The
-  other switches are libAccessibility's per-process overrides, which Xcode's Environment Overrides use.
+  other switches are libAccessibility's per-process overrides, which Xcode's Environment Overrides use. They are on before
+  the app runs: a change during its launch can lay it out differently.
 - `locale` and `layout-direction` are read once by an app, so they start it again, as iOS does when the language changes.
   The process, its window and its log stay (`execve`), its state doesn't. `simrun set` returns when the new UI has settled.
   Both go into `NSArgumentDomain`, where Xcode's App Language option puts them.
@@ -33,9 +34,11 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 
 SpringBoard draws it over every app with SystemStatusUI's `STUIStatusBar`. The statusbar module puts the same view in a
 CAContext of its own, which the render module shows above the scene. The app can't find it: it is in none of its
-windows. Style and visibility come from the scene's client settings, as in SpringBoard.
+windows. Style and visibility come from the scene's client settings, as in SpringBoard. The app is told the height of this
+view. UIKit's own answer in an app is that of the older `_UIStatusBar`, 24 instead of 32 pt on an iPad.
 
 - By default it shows what a booted Simulator does: the time, Wi-Fi, a full battery, no cellular service.
+- Its language and direction are the device's: `-AppleLanguages` among an app's arguments doesn't change them, `locale` does.
 - The overrides mean what they do for simctl. A battery level alone is a charged battery. Any cellular setting but the
   operator's name turns the service on.
 - With a fixed `time` in Arabic, simctl writes Latin digits. SimRun writes Arabic ones, as the clock does without one.
@@ -48,7 +51,11 @@ UIKit draws the keyboard in the app's process, by default into a scene that Spri
 keyboard module turns that off (UIKit's feature flags `keyboard_frontboard_scenes` and `kbarbiter_in_inputui`). UIKit then
 uses a window of its own, whose CAContext the render module shows above the scene.
 
-- The window's context is in the display's orientation, not the scene's. Touches on it are converted (hid).
+- The window would turn its layer from the portrait display to the interface. The module keeps it from that
+  (`_windowOwnsInterfaceOrientationTransform`), so its coordinates are the scene's, like every other window's.
+- The runtime's kbd decides the capital at the start of a sentence, the corrections and the suggestions. The app asks it
+  itself once `inputui_candidate_generation_flow` is off. With the flag on, the InputUI process would.
+- Tapping the dictation key does nothing, as in the Simulator. Without a network the key is dimmed.
 - In landscape UIKit's fallback puts the keys a point or two off. The module gives it the app's safe area and the padding
   UIKit looks up per device.
 - Scripts tap the keys: `app.getByRole("key", { name: "q", exact: true })`.
@@ -93,7 +100,6 @@ differ. It makes a Simulator of its own and touches no other. `simrun.png`, `sim
 
 ## Not the same
 
-- The on-screen keyboard has no dictation: its key is missing or dimmed.
 - An iPhone app on an iPad fills the screen. The Simulator shows it in a frame.
 - An iPad app is always full screen, without the window controls of Windowed Apps.
 - The device's motion doesn't turn it ([motion.md](motion.md)).
