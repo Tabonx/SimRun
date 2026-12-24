@@ -17,7 +17,7 @@ simrun eval Showcase -f flow.js       # or a script on stdin: simrun eval Showca
 $ simrun eval Showcase --snapshot 'await app.getByRole("button", { name: "Keyboard" }).tap()'
 Snapshot after the script:
 navigationBar:
-  e34 button "Showcase" #BackButton
+  e34 button "Back" #BackButton
   e35 heading "Keyboard"
 e17 image "Keyboard, Filled" #keyboard.fill
 e18 text "Keyboard"
@@ -291,7 +291,7 @@ SwiftUI.AccessibilityNode [text] "Keyboard" (82,126 99x26)
 SwiftUI.VerticalTextView [textEntry] value="Type something…" (44,252 378x22)
 SwiftUI.AccessibilityNode [button] "Jump" (32,583 91x34)
 SwiftUI.AccessibilityNode [button] "Clear" (133,583 89x34)
-UIAccessibilityBackButtonElement [button] "Showcase" id=BackButton (20,62 44x44)
+UIAccessibilityBackButtonElement [button] "Back" id=BackButton (20,62 44x44)
 UILabel [header] "Keyboard" (195,74 76x21)
 ```
 

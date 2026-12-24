@@ -86,7 +86,7 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
 
 ```
 navigationBar:
-  e34 button "Showcase" #BackButton
+  e34 button "Back" #BackButton
   e35 heading "Keyboard"
 e22 textbox value="Type something…"
 e40 switch "Wi-Fi" value="on"
@@ -101,6 +101,8 @@ These are the accessibility elements on screen, in reading order: ref, role, nam
 - **A line indented under an element** is something else to tap within it: `e41` marks the episode, `e42` opens it. Only
   `app.ref()` finds these.
 - **An alert, sheet or menu** hides what is behind it, in the snapshot as for the user.
+- **The back button** is named after the previous screen up to iOS 27.2 and "Back" since 27.3.
+  `app.getByTestId("BackButton")` finds it on both.
 - **`app.snapshot({ diff: true })`** prints only what changed since the last snapshot: `+` new, `~` different, and the refs
   that are gone.
 - **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen (swipe to them).
