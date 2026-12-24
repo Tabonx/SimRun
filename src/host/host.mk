@@ -98,11 +98,12 @@ $(BIN)/simbox: $(SIMBOX_OBJ) | $(BIN)
 	$(MAC_LINK) $^ -o $@
 
 # simrun: the command line, a client of the server's socket (include/simrund_proto.h)
-SIMRUN_OBJ := $(call mac_objs,$(wildcard src/host/simrun/*.m src/host/simrun/*/*.m)) $(RUNNING_OBJ)
+SIMRUN_OBJ := $(call mac_objs,$(wildcard src/host/simrun/*.m src/host/simrun/*/*.m)) $(RUNNING_OBJ) $(PNG_OBJ)
 $(OBJ)/mac/src/host/simrun/%.o: CFLAGS += -Wall
 $(OBJ)/mac/src/host/simrun/%.o: CPPFLAGS += -Isrc/host
+$(OBJ)/mac/src/host/simrun/diff.o: CFLAGS += -O2
 $(BIN)/simrun: $(SIMRUN_OBJ) | $(BIN)
-	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework CoreServices -framework ImageIO -o $@
+	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework CoreServices -framework ImageIO -lz -o $@
 
 OBJS += $(SIMRUND_OBJ) $(SIMRUN_OBJ) $(SIMBOX_OBJ)
 

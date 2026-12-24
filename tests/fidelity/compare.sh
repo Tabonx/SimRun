@@ -1,6 +1,6 @@
 #!/bin/zsh
 # compare.sh — runs an app in SimRun and in a Simulator with the same settings, takes a screenshot of each once the
-# screen stands still, and prints where they differ (imagediff). Exits 0 if they don't, 1 if they do, 2 if it can't tell.
+# screen stands still, and prints where they differ (simrun diff --exact). Exits 0 if they don't, 1 if they do, 2 if it can't tell.
 #
 #   tests/fidelity/compare.sh [-d <device type>] [-r <runtime build>] [-s <key>=<value>]... [-i <x,y,w,h>]...
 #                             [-o <folder>] [-k] <App.app> [<app argument>...]
@@ -16,7 +16,7 @@ while getopts d:r:s:i:o:k option; do
     d) device=$OPTARG ;;
     r) build=$OPTARG ;;
     s) settings+=("$OPTARG") ;;
-    i) ignore+=(-i "$OPTARG") ;;
+    i) ignore+=(--ignore "$OPTARG") ;;
     o) out=$OPTARG ;;
     k) keep=1 ;;
     *) exit 2 ;;
@@ -137,9 +137,9 @@ done
 
 settled "$out/simulator.png" simulator_shot || fail "no screenshot of the Simulator"
 settled "$out/simrun.png" simrun_shot || fail "no screenshot of SimRun"
-read -r scale width height <<<$(tools/sandbox eval $pid 'const s = app.screen(); return [s.scale, s.width, s.height].join(" ")')
+read -r width height <<<$(tools/sandbox eval $pid 'const s = app.screen(); return [s.width, s.height].join(" ")')
 for x in 0 $((width - 1.4)); do   # the Simulator leaves a few dark pixels in one corner
-  for y in 0 $((height - 1.4)); do ignore+=(-i $x,$y,1.4,1.4); done
+  for y in 0 $((height - 1.4)); do ignore+=(--ignore $x,$y,1.4,1.4); done
 done
 echo "${app:t} on $device, $build ${settings[2,-1]}"
-build/tests/imagediff -s $scale "${ignore[@]}" -o "$out/diff.png" "$out/simulator.png" "$out/simrun.png"
+tools/sandbox diff --exact "${ignore[@]}" -o "$out/diff.png" "$out/simulator.png" "$out/simrun.png"

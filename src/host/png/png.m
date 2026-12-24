@@ -1,6 +1,7 @@
 // png.m — see png.h.
 #import "png.h"
 #include <arm_neon.h>
+#include <stdatomic.h>
 #include <zlib.h>
 
 enum { kNone = 0, kUp = 2 };   // PNG's filters: a row as it is, or less the one above it
@@ -33,6 +34,20 @@ static void filter_row(uint8_t *out, const uint8_t *row, const uint8_t *above, s
     }
   }
 }
+static void unfilter_row(uint8_t *out, const uint8_t *row, const uint8_t *above, size_t width) {
+  size_t x = 0;
+  for (; x + 16 <= width; x += 16) {
+    uint8x16x3_t p = vld3q_u8(row + x * 3);
+    uint8x16x4_t q = vld4q_u8(above + x * 4);
+    vst4q_u8(out + x * 4, ((uint8x16x4_t){ { vaddq_u8(p.val[0], q.val[0]), vaddq_u8(p.val[1], q.val[1]), vaddq_u8(p.val[2], q.val[2]), q.val[3] } }));
+  }
+  for (; x < width; x++) {
+    for (int c = 0; c < 3; c++) {
+      out[x * 4 + c] = row[x * 3 + c] + above[x * 4 + c];
+    }
+  }
+}
+
 static void append_chunk(NSMutableData *png, const char *type, NSData *data) {
   uint32_t size = htonl(data.length);
   [png appendBytes:&size length:4];
@@ -96,6 +111,65 @@ NSData *SRPNG(const uint8_t *bgra, size_t width, size_t height, size_t rowBytes,
   }
   append_chunk(png, "IEND", NSData.data);
   return png;
+}
+
+uint8_t *SRPNGPixels(NSData *png, size_t *width, size_t *height, double *scale) {
+  const uint8_t *bytes = png.bytes, *strips[kStrips] = {}, **stripAt = strips;
+  size_t lengths[kStrips] = {}, *lengthOf = lengths, found = 0;
+  Header header = {};
+  Density density = {};
+  BOOL ours = NO;
+  for (size_t at = 8; at + 12 <= png.length;) {
+    uint32_t length;
+    memcpy(&length, bytes + at, 4);
+    length = ntohl(length);
+    const uint8_t *type = bytes + at + 4, *data = type + 4;
+    if (length > png.length - at - 12) {
+      return NULL;
+    }
+    if (!memcmp(type, "IHDR", 4) && length == sizeof header) {
+      memcpy(&header, data, length);
+    } else if (!memcmp(type, "pHYs", 4) && length == sizeof density) {
+      memcpy(&density, data, length);
+    } else if (!memcmp(type, kStripsChunk, 4)) {
+      ours = YES;
+    } else if (!memcmp(type, "IDAT", 4) && found < kStrips) {
+      strips[found] = data;
+      lengths[found++] = length;
+    }
+    at += 12 + (size_t)length;
+  }
+  size_t w = ntohl(header.width), h = ntohl(header.height), line = 1 + w * 3;
+  if (!ours || found != kStrips || lengths[0] < 2 || !w || !h || w > 32768 || h > 32768) {
+    return NULL;
+  }
+  uint8_t *pixels = calloc(w * h, 4), *blank = calloc(w, 4);
+  __block atomic_bool whole = true;
+  dispatch_apply(kStrips, DISPATCH_APPLY_AUTO, ^(size_t i) {
+    size_t from = strip_start(h, i), to = strip_start(h, i + 1), length = (to - from) * line, skip = i ? 0 : 2;
+    uint8_t *raw = calloc(length + 1, 1);
+    z_stream z = { .next_in = (Bytef *)stripAt[i] + skip, .avail_in = (uInt)(lengthOf[i] - skip), .next_out = raw, .avail_out = (uInt)length + 1 };
+    inflateInit2(&z, -MAX_WBITS);
+    inflate(&z, Z_SYNC_FLUSH);
+    if (z.total_out != length) {
+      whole = false;
+    }
+    inflateEnd(&z);
+    for (size_t y = from; y < to; y++) {
+      uint8_t *out = pixels + y * w * 4;
+      unfilter_row(out, raw + (y - from) * line + 1, y == from ? blank : out - w * 4, w);
+    }
+    free(raw);
+  });
+  free(blank);
+  if (!whole) {
+    free(pixels);
+    return NULL;
+  }
+  *width = w;
+  *height = h;
+  *scale = ntohl(density.x) * 0.0254 / 72;
+  return pixels;
 }
 
 uint8_t *SRShrunk(const uint8_t *pixels, size_t width, size_t height, size_t rowBytes, size_t n) {

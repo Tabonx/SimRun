@@ -239,11 +239,7 @@ $(TBIN)/probe.dylib: tests/launch/probe.m | $(TBIN)
 	$(SIMCC) -dynamiclib $< -framework UIKit -framework QuartzCore -o $@
 	@$(SIGN) $@ 2>/dev/null
 
-# compares two screenshots (tests/fidelity)
-$(TBIN)/imagediff: tests/fidelity/imagediff.m | $(TBIN)
-	$(MACCC) -Wall $< -framework Foundation -framework CoreGraphics -framework ImageIO -o $@
-
-TEST_PROGS := $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest) $(TBIN)/imagediff
+TEST_PROGS := $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
 
 # ---------------------------------------------------------------- checks
 # A test program that is a check of its own (docs/checks.md): build/checks/<name> from tests/checks/<name>.m; -fmodules

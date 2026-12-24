@@ -58,6 +58,7 @@ int Crash(NSArray<NSString *> *args);      // crash.m
 int Eval(NSArray<NSString *> *args);       // eval.m
 NSString *Target(NSString *target);        // eval.m: a locator as an agent writes it, as JavaScript
 NSString *Quoted(NSString *s);             // eval.m: a JavaScript string literal
+int Diff(NSArray<NSString *> *args);       // diff.m
 int Reload(NSArray<NSString *> *args);     // reload/
 int Test(NSArray<NSString *> *args);       // test/
 int Set(NSArray<NSString *> *args);        // set.m

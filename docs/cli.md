@@ -40,7 +40,7 @@ The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's 
 | Status | `error.code` | |
 |---|---|---|
 | 0 | | done |
-| 1 | `script_failed`, `no_log`, `no_crash`, `no_such_state`, `failed` | a script threw, or something else went wrong |
+| 1 | `script_failed`, `no_log`, `no_crash`, `no_such_state`, `failed` | a script threw, two pictures differ (`diff`), or something else went wrong |
 | 2 | `usage` | wrong arguments |
 | 3 | `not_running` | SimRun isn't running |
 | 4 | `no_such_app`, `ambiguous_app` | no running app matches, or several do |
@@ -65,6 +65,7 @@ and `logs -f` go on until they are ended, so they don't.
 | `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |
 | `quit` | `quit` |
 | `screenshot` | `path` |
+| `diff` | `changed`, `regions`: `x`, `y`, `width`, `height` (points), `pixels`, `most` (the clearest difference, of 255), `carets`: the same |
 | `pick` | `chosen`: paths, `cancelled`; without paths `picker`: what the open one takes, or null |
 | `inspect` | `layers` |
 | `state save`, `restore`, `import`, `delete` | `id` (the bundle ID), `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
@@ -90,8 +91,18 @@ and `logs -f` go on until they are ended, so they don't.
 `simrun screenshot` saves the screen at its own size. With `--scale 1` a picture has one pixel per point: it costs an agent
 a ninth of the tokens, and a position in it is what `app.tap(x, y)` takes. The file's density says the scale.
 
-On an M-series Mac a screenshot takes 9 ms, from the start of the process to its end. `src/host/png` compresses strips of rows
-at the same time.
+`simrun diff before.png after.png` says whether two of them show the same, and lists the places that changed, in points,
+the largest first. It exits 0 if nothing changed, 1 if something did and 2 if they can't be compared.
+
+- It compares one pixel per point. A place has changed if a pixel differs by more than 16 %, or if a line 40 points long or a
+  block of 5 by 5 differs by more than 5 %. What the scaler and antialiasing move about stays below that.
+- The status bar, the home indicator and a blinking caret don't count. A caret that was left out is listed, because a lone
+  `|` in large type looks the same.
+- `--ignore x,y,width,height` leaves out more. `--exact` leaves out nothing else and compares every pixel, with a tolerance of 4 of 255.
+- `-o changes.png` saves the second picture, dimmed, with the changes in red.
+
+Any PNG will do, but SimRun's own are read faster: `src/host/png` writes strips of rows that can be read at the same time. On
+an M-series Mac a screenshot takes 9 ms and a comparison 10 ms, from the start of the process to its end.
 
 ## simrun mcp
 

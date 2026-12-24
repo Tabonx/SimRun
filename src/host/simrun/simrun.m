@@ -77,6 +77,10 @@ static const char kUsageText[] =
   "  screenshot <pid | app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>]\n"
   "                             save a running app's screen (default: ./<app>.png) at its own size, or smaller:\n"
   "                             at --scale 1 it costs an agent least, and a pixel is where app.tap(x, y) points\n"
+  "  diff [--exact] [--ignore <x,y,width,height>]... [-o <file.png>] <a.png> <b.png>\n"
+  "                             whether two screenshots show the same, and where (in points) not; exits 1 if they\n"
+  "                             don't. Leaves out the status bar, the home indicator, a caret and faint noise;\n"
+  "                             --exact: only what --ignore says. -o: the second one with the changes in red\n"
   "  set <pid | app> [-p <profile>] [<key>=<value>...]\n"
   "                             switch what the Simulator's menus and simctl ui do while the app runs, e.g.\n"
   "                             appearance=dark text-size=accessibility3 orientation=landscape-left time=9:41;\n"
@@ -747,7 +751,7 @@ int main(int argc, char **argv) {
       const char *name;
       int (*run)(NSArray<NSString *> *args);
     } commands[] = {
-      { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot },
+      { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot }, { "diff", Diff },
       { "set", Set }, { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "test", Test }, { "inspect", Inspect }, { "webinspector", WebInspector }, { "pick", Pick }, { "profiles", Profiles }, { "state", State }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
       { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },

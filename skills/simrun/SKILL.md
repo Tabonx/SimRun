@@ -141,6 +141,8 @@ What differs from Playwright:
 
 - `simrun screenshot MyApp --scale 1 -o /tmp/screen.png`, for layout, colors and images. A pixel is where `app.tap(x, y)`
   taps. Leave `--scale` out for detail.
+- `simrun diff before.png after.png` says whether two screenshots show the same, and where not. It ignores the status bar, a
+  caret and rendering noise.
 - `simrun eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
   of what moved, each with its time. `--video push.mp4` films it. Launch with `--clock manual` to get every frame.
 - **Many states to compare?** Give each a profile and a launch of its own, and run them at the same time.
