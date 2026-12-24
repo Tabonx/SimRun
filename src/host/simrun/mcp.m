@@ -394,7 +394,7 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"environment": @{ @"type": @"object", @"additionalProperties": strings, @"description": @"Environment variables for the app." },
       @"profile": Property(@"string", @"Name of a data container of its own, made on first use: a new name starts the app with no data. Default: the app's usual one, whose data persists."),
       @"device": Property(@"string", @"Device type, such as iPhone SE (3rd generation)."),
-      @"clock": Property(@"string", @"manual: the app's time stands still but while a script or an action waits, so animations and timers never race with you; with seed, date and replay two runs give the same pixels. Or a number: how many times faster than real time."),
+      @"clock": Property(@"string", @"manual: the app's time stands still but while a script or an action waits, so animations and timers never race with you; with seed, date and replay two runs give the same pixels. jump: as usual, but what an action and the app only wait for is skipped, for speed. Or a number: how many times faster than real time."),
       @"date": Property(@"string", @"The date the app starts at: 2026-01-31, 2026-01-31T09:30 or with a zone. HTTPS keeps working."),
       @"timeZone": Property(@"string", @"The app's time zone, such as America/New_York."),
       @"seed": Property(@"integer", @"Makes the app's random numbers and UUIDs the same in every run."),
@@ -434,9 +434,9 @@ static NSArray<NSDictionary *> *Tools(void) {
     tool(@"eval", @"Run JavaScript in the app, on its main thread: several steps at once, assertions, data, Objective-C. The script is the body of an async "
                    "function; its console lines and what it returns come back. Await every action.\n"
                    "Locators: app.getByRole(role, { name, exact }), getByText, getByLabel, getByTestId, app.ref(\"e12\"); .first(), .nth(i), .filter({ hasText }). "
-                   "On them: tap(), longPress(), fill(text), type(text), press(key), scrollIntoView(), value(), text(), info(), count(), isVisible(), waitFor({ state: \"hidden\" }).\n"
+                   "On them: tap(), longPress(), fill(text), type(text), press(key), scrollIntoView(), scrollToEnd(), value(), text(), info(), count(), isVisible(), waitFor({ state: \"hidden\" }).\n"
                    "Assertions retry: await expect(locator).toBeVisible(), toBeHidden(), toBeEnabled(), toHaveText(t), toContainText(t), toHaveValue(v), toHaveCount(n), .not.\n"
-                   "Also app.swipe(x0, y0, x1, y1), app.snapshot(), app.views() (the view hierarchy), app.ax.elements() (records), "
+                   "Also app.swipe(x0, y0, x1, y1), app.scrollToEnd(), app.snapshot(), app.views() (the view hierarchy), app.ax.elements() (records), "
                    "objc.send(\"NSUserDefaults\", \"standardUserDefaults\").\n"
                    "`simrun skill` prints the full guide.", NO, @{
       @"app": app, @"script": Property(@"string", @"The JavaScript."),

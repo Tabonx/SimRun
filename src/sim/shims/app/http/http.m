@@ -11,6 +11,7 @@
 #include <os/lock.h>
 #include <stdatomic.h>
 #import "app.h"
+#import "clock.h"
 
 int gSRNetworkVerbose;
 #define VLOG(fmt, ...) \
@@ -68,8 +69,11 @@ NSArray<NSDictionary *> *SRNetworkRequests(void) {
   return all;
 }
 
+@interface SRURLProtocol : NSURLProtocol
+@end
+
 // ---------------------------------------------------------------- what is on its way
-static const char kStarted;
+static const char kStarted, kHold;
 static const NSTimeInterval kPatience = 10;   // a request that takes longer is one that waits for events
 static double Now(void) {   // real time, also in an app with a clock of its own
   static uint64_t (*now)(void);
@@ -97,16 +101,52 @@ static atomic_int gWaiting;
 static int HoldingTheClock(void) {
   return MAX(SRNetworkInFlight() - atomic_load(&gWaiting), 0);
 }
+// What SDKs report about the app. No screen shows the answer, and it can take seconds.
+static BOOL IsTelemetry(NSURLSessionTask *task) {
+  static NSArray *hosts;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    hosts = @[ @"firebaselogging-pa.googleapis.com", @"firebaselogging.googleapis.com", @"crashlyticsreports-pa.googleapis.com",
+               @"app-measurement.com", @"app-analytics-services.com", @"sentry.io", @"api.mixpanel.com", @"amplitude.com", @"api.segment.io" ];
+  });
+  NSString *host = [@"." stringByAppendingString:task.originalRequest.URL.host.lowercaseString ?: @""];
+  for (NSString *h in hosts) {
+    if ([host hasSuffix:[@"." stringByAppendingString:h]]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+// A clock that jumps doesn't while a request is out, until it is done. Those SRURLProtocol takes go out as another one, or
+// wait for the app's time.
+static void HoldClockFor(NSURLSessionTask *task) {
+  if (![SRURLProtocol canInitWithTask:task]) {
+    objc_setAssociatedObject(task, &kHold, SRHoldClock("the network", kPatience), OBJC_ASSOCIATION_COPY);
+  }
+}
 static void WatchTasks(void) {
   Class class = NSClassFromString(@"__NSCFLocalSessionTask") ?: NSURLSessionTask.class;
+  Method set = class_getInstanceMethod(class, @selector(setState:));
+  void (*setState)(id, SEL, NSInteger) = (void *)method_getImplementation(set);
+  class_replaceMethod(class, @selector(setState:), imp_implementationWithBlock(^(NSURLSessionTask *task, NSInteger state) {
+    setState(task, @selector(setState:), state);
+    dispatch_block_t done = state == NSURLSessionTaskStateRunning ? nil : objc_getAssociatedObject(task, &kHold);
+    if (done) {
+      objc_setAssociatedObject(task, &kHold, nil, OBJC_ASSOCIATION_COPY);
+      done();
+    }
+  }), method_getTypeEncoding(set));
   Method m = class_getInstanceMethod(class, @selector(resume));
   void (*resume)(id, SEL) = (void *)method_getImplementation(m);
   IMP mine = imp_implementationWithBlock(^(NSURLSessionTask *task) {
     if (![task isKindOfClass:NSURLSessionWebSocketTask.class] && !objc_getAssociatedObject(task, &kStarted)) {
       objc_setAssociatedObject(task, &kStarted, @(Now()), OBJC_ASSOCIATION_RETAIN);
-      os_unfair_lock_lock(&gLock);
-      [gTasks addObject:task];
-      os_unfair_lock_unlock(&gLock);
+      if (!IsTelemetry(task)) {
+        HoldClockFor(task);
+        os_unfair_lock_lock(&gLock);
+        [gTasks addObject:task];
+        os_unfair_lock_unlock(&gLock);
+      }
     }
     resume(task, @selector(resume));
   });
@@ -115,9 +155,6 @@ static void WatchTasks(void) {
 
 // ---------------------------------------------------------------- the protocol
 static NSString *const kOurs = @"dev.simrun.network.ours";
-
-@interface SRURLProtocol : NSURLProtocol
-@end
 
 // The session that makes the requests which go on, and whose they are.
 @interface SRForwarder : NSObject <NSURLSessionDataDelegate>
@@ -245,7 +282,9 @@ static NSData *BodyOf(NSURLRequest *request) {
 - (void)proceed {
   if (SRNetworkReplays()) {
     SRNetworkAnswer *a = SRNetworkRecorded(self.request, _sent);
-    if (!a) {
+    if (!a && SRNetworkAddsToReplay()) {
+      [self send];
+    } else if (!a) {
       fprintf(stderr, "[network] not in the recording: %s %s\n", self.request.HTTPMethod.UTF8String, self.request.URL.absoluteString.UTF8String);
       a = [SRNetworkAnswer new];
       a.error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil];
@@ -257,6 +296,9 @@ static NSData *BodyOf(NSURLRequest *request) {
     }
     return;
   }
+  [self send];
+}
+- (void)send {
   NSMutableURLRequest *request = [self.request mutableCopy];
   [NSURLProtocol setProperty:@YES forKey:kOurs inRequest:request];
   if (_sent) {
@@ -282,7 +324,8 @@ static NSData *BodyOf(NSURLRequest *request) {
        [outcome.allValues.firstObject description].UTF8String, from.UTF8String);
 }
 - (void)record:(SRNetworkAnswer *)a {
-  if (SRNetworkRecords()) {
+  BOOL failed = a.error || a.response.statusCode == 429 || a.response.statusCode >= 500;
+  if (SRNetworkRecords() && !(failed && SRNetworkAddsToReplay())) {
     SRNetworkRecord(self.request, _sent, a, _date, (Now() - _start) * 1000);
   }
 }

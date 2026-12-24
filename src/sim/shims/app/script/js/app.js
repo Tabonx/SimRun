@@ -26,31 +26,22 @@ const app = Object.freeze(internal.named(internal.trackAll({
     await internal.swipe(x0, y0, x1, y1, duration);
     await (settle && waitForIdle());
   },
-  // scrollTo(locator) or scrollTo('bottom'): down through a long screen, whose far rows don't exist yet
-  scrollTo: async target => {
-    const { width, height } = native.ui.screen(), locator = target instanceof internal.Locator && target.first();
-    if (!locator && target !== 'bottom') {
-      throw new TypeError("scrollTo takes a locator or 'bottom'; app.swipe goes the other ways");
+  // scrollToEnd({ edge, timeout }): what is in the middle of the screen, to its end (true), however much loads on the way
+  scrollToEnd: options => {
+    const { width, height } = native.ui.screen();
+    return internal.scrollToEnd(width / 2, height / 2, options);
+  },
+  // scrollTo(locator, { edge, timeout }): the same, but only until the element is there: far rows of a list don't exist yet
+  scrollTo: async (target, { edge, timeout = 30000 } = {}) => {
+    if (!(target instanceof internal.Locator)) {
+      throw new TypeError('scrollTo takes a locator; app.scrollToEnd goes to the end');
     }
-    for (let before, now, i = 0; i < 100; i++, before = now) {
-      if (locator && await locator.count()) {
-        return locator.scrollIntoView();
-      }
-      const moving = (await app.ax.elements()).filter(e => !e.groups.some(g => g.kind === 'tabBar'));   // which hides and comes back
-      now = JSON.stringify(moving.map(e => [e.name, e.frame]));
-      if (now === before) {
-        break;
-      }
-      if (locator) {   // not so far that a row comes and goes meanwhile
-        await internal.swipe(width / 2, height * 0.7, width / 2, height * 0.35, 200, 100);
-      } else {
-        await internal.swipe(width / 2, height * 0.75, width / 2, height * 0.25);
-      }
-      await waitForIdle();
+    const { width, height } = native.ui.screen(), locator = target.first();
+    const reached = await internal.scrollToEnd(width / 2, height / 2, { edge, timeout, until: () => locator.count() });
+    if (!await locator.count()) {
+      throw new Error(`scrollTo: ${locator} ${reached ? "isn't on the way to the end" : `didn't appear within ${timeout} ms`}`);
     }
-    if (locator) {
-      throw new Error(`scrollTo: ${locator} isn't on the way down to the end of the screen`);
-    }
+    await locator.scrollIntoView();
   },
   crown: async (delta, { duration = 300 } = {}) => {
     await internal.crown(delta, duration);

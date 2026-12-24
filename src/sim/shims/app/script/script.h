@@ -1,6 +1,6 @@
 // script.h — what the script module's parts share (see script.m for the whole picture).
 #pragma once
-#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 #import "app.h"
 #import <JavaScriptCore/JavaScriptCore.h>   // classes are looked up at runtime: JavaScriptCore isn't linked
 
@@ -58,6 +58,8 @@ NSArray<UIWindow *> *SRWindows(void);
 // running (UIKit drops touches).
 NSArray *SROtherParts(id element);
 NSDictionary *SRTapPoint(id element);
+// The view a finger at p, a scene point, touches.
+UIView *SRViewTouchedAt(CGPoint p);
 BOOL SRTransitioning(void);
 
 // axweb.m: the elements found in a web view (nil if its page was never asked), and asking the pages of web views with

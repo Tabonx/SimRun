@@ -12,6 +12,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <Metal/Metal.h>
 #include <mach/mach_time.h>
+#include <os/lock.h>
 #include <stdatomic.h>
 #include <unistd.h>
 #include "simfb.h"
@@ -86,6 +87,23 @@ static atomic_uint_fast64_t gSeq;
 static SFBDisp *gMain;
 EXPORT uint64_t SimRunFBFrameCount(void) {
   return atomic_load(&gSeq);
+}
+// The same without the frames that drew nothing outside `blink`, a rect in pixels: a text cursor blinks for as long as it
+// is there, and that is no reason to go on waiting for the screen to settle.
+static uint64_t gChanges;
+static CGRect gBlink;
+static os_unfair_lock gChangesLock = OS_UNFAIR_LOCK_INIT;
+EXPORT uint64_t SimRunFBChangeCount(CGRect blink) {
+  os_unfair_lock_lock(&gChangesLock);
+  gBlink = blink;
+  uint64_t n = gChanges;
+  os_unfair_lock_unlock(&gChangesLock);
+  return n;
+}
+static void count_change(CGRect rect) {
+  os_unfair_lock_lock(&gChangesLock);
+  gChanges += !CGRectContainsRect(gBlink, rect);
+  os_unfair_lock_unlock(&gChangesLock);
 }
 static _Atomic long gOrientation = 1;
 EXPORT void SimRunFBSetOrientation(long orientation) {
@@ -823,6 +841,7 @@ EXPORT bool SFBSwapchainSwapSubmit(CFTypeRef s, CFErrorRef *err) {
     CGRect rect;
     [sc->rects[i] getValue:&rect size:sizeof rect];
     check_present(surf, rect);
+    count_change(rect);
     viewer_present(surf, rect, seq, sc->display);
   }
   [sc->surfaces removeAllObjects];

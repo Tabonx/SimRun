@@ -28,6 +28,22 @@ simrun test Package.xctest                                                  # a 
 
 `make check CHECK=xctest` checks all of this on the bundles in `tests/xctest`.
 
+## Skipping the waits
+
+`--clock jump` leaves out the time in which the tests and the app only wait: `waitForExistence`'s second before its first
+look, the second XCTest sleeps after each launch, animations, `Task.sleep`. The tests see every second of it, so
+durations and timeouts read as without it ([determinism.md](determinism.md#on-a-clock-that-jumps)).
+
+```bash
+simrun test --clock jump --record api.har --replay api.har MyApp.xctestrun   # and the network answers once
+```
+
+Epoch's 23 UI tests take 153 s instead of 292 s, with the same results (`-j 2`, load 10 to 25). One of them, which rates a
+movie, takes 7.3 s instead of 19.7 s with its network answered from a file.
+
+- A launch, the end of an app and a screenshot are awaited in real time, and so is the network.
+- A test that waits for a WebSocket, a script in a web page or another process than the app under test may give up early.
+
 ## How the tests run
 
 XCTest reports everything it knows only to Xcode, through a session that testmanagerd brokers. SimRun plays both.

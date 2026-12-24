@@ -4,41 +4,34 @@
 #import <Metal/Metal.h>
 #include <dlfcn.h>
 #include <objc/runtime.h>
-#include <os/lock.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <unistd.h>
 #include <xpc/xpc.h>
 
 // ---------------------------------------------------------------- what is on its way
-typedef struct {
-  uint64_t id, until;   // until: real time after which nobody waits for it any more
-  const char *what;
-} Hold;
-static Hold gHolds[1024];
-static int gHoldCount;
-static uint64_t gHoldID;
-static os_unfair_lock gHoldLock = OS_UNFAIR_LOCK_INIT;
-
-static uint64_t Begin(const char *what, double patience) {
-  uint64_t until = SRRealNow() + SRTicks(patience * 1e9), ident = 0;
-  os_unfair_lock_lock(&gHoldLock);
-  if (gHoldCount < (int)(sizeof gHolds / sizeof *gHolds)) {
-    ident = ++gHoldID;
-    gHolds[gHoldCount++] = (Hold){ ident, until, what };
-  }
-  os_unfair_lock_unlock(&gHoldLock);
-  return ident;
+static const char *gHoldNames[256];   // what each of gHolds is
+const char *SRHoldName(int i) {
+  return gHoldNames[i] ?: "?";
 }
-static void End(uint64_t ident) {
-  os_unfair_lock_lock(&gHoldLock);
-  for (int i = 0; i < gHoldCount; i++) {
-    if (gHolds[i].id == ident) {
-      gHolds[i] = gHolds[--gHoldCount];
-      break;
+static uint64_t Begin(const char *what, double patience) {   // a time, which End takes: hardly two are the same
+  uint64_t now = SRRealNow(), until = now + SRTicks(patience * 1e9);
+  for (int i = 0; i < kHolds; i++) {
+    uint64_t there = atomic_load_explicit(&gHolds[i], memory_order_relaxed);
+    if (there <= now && atomic_compare_exchange_strong(&gHolds[i], &there, until)) {
+      gHoldNames[i] = what;
+      return until;
     }
   }
-  os_unfair_lock_unlock(&gHoldLock);
+  return 0;
+}
+static void End(uint64_t until) {
+  for (int i = 0; until && i < kHolds; i++) {
+    uint64_t there = until;
+    if (atomic_compare_exchange_strong(&gHolds[i], &there, 0)) {
+      return;
+    }
+  }
 }
 static struct {
   const char *what;
@@ -63,13 +56,12 @@ static const char *Pending(void) {
     }
   }
   uint64_t now = SRRealNow();
-  const char *what = NULL;
-  os_unfair_lock_lock(&gHoldLock);
-  for (int i = 0; i < gHoldCount && !what; i++) {
-    what = gHolds[i].until > now ? gHolds[i].what : NULL;
+  for (int i = 0; i < kHolds; i++) {
+    if (atomic_load(&gHolds[i]) > now) {
+      return SRHoldName(i);
+    }
   }
-  os_unfair_lock_unlock(&gHoldLock);
-  return what;
+  return NULL;
 }
 
 dispatch_block_t SRClockHold(const char *what, double patience) {
@@ -186,7 +178,8 @@ static void WatchGPU(void) {
     }
     double (*real)(id, SEL) = (void *)method_getImplementation(time);
     method_setImplementation(time, imp_implementationWithBlock(^double(id<MTLCommandBuffer> buffer) {
-      return SRClockRate() == 0 ? SRNanoseconds(SRVirtualNow()) / 1e9 : real(buffer, method_getName(time));
+      return SRClockRate() == 0 ? SRNanoseconds(SRVirtualNow()) / 1e9
+                                : real(buffer, method_getName(time)) + (gJumps ? SRNanoseconds(SRJumped()) / 1e9 : 0);
     }));
   }
 }

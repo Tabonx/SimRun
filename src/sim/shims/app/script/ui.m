@@ -4,6 +4,7 @@
 // the view hierarchy.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
+#include <objc/message.h>
 #include "script.h"
 #include "hid/hid.h"
 #include "keyboard/keyboard.h"
@@ -49,18 +50,44 @@ static void SRDumpView(UIView *v, int depth, NSMutableString *out) {
   }
 }
 
+static void *SRFramebufferFunction(const char *name) {
+  const char *fw = getenv("SIMULATOR_FRAMEBUFFER_FRAMEWORK");
+  void *h = fw ? dlopen(fw, RTLD_NOW | RTLD_NOLOAD) : NULL;
+  void *f = h ? dlsym(h, name) : NULL;
+  if (!f) {
+    VLOG("no %s: settling falls back to waiting", name);
+  }
+  return f;
+}
 uint64_t (*SRFrameCountFunction(void))(void) {
   static uint64_t (*f)(void);
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    const char *fw = getenv("SIMULATOR_FRAMEBUFFER_FRAMEWORK");
-    void *h = fw ? dlopen(fw, RTLD_NOW | RTLD_NOLOAD) : NULL;
-    f = h ? dlsym(h, "SimRunFBFrameCount") : NULL;
-    if (!f) {
-      VLOG("no SimRunFBFrameCount: settling falls back to waiting");
-    }
+    f = SRFramebufferFunction("SimRunFBFrameCount");
   });
   return f;
+}
+
+// The scroll view a finger at `p` moves toward `edge`: the innermost one that isn't there yet, else the outermost one.
+// *left: how far it can still go.
+static UIScrollView *SRScrollViewAt(CGPoint p, UIRectEdge edge, CGFloat *left) {
+  UIScrollView *last = nil;
+  for (UIView *v = SRViewTouchedAt(p); v; v = v.superview) {
+    UIScrollView *s = [v isKindOfClass:UIScrollView.class] && ((UIScrollView *)v).scrollEnabled ? (UIScrollView *)v : nil;
+    UIEdgeInsets inset = s.adjustedContentInset;
+    CGPoint at = s.contentOffset;
+    CGFloat rest = edge == UIRectEdgeTop ? at.y + inset.top
+                 : edge == UIRectEdgeLeft ? at.x + inset.left
+                 : edge == UIRectEdgeBottom ? s.contentSize.height + inset.bottom - s.bounds.size.height - at.y
+                 : s.contentSize.width + inset.right - s.bounds.size.width - at.x;
+    if (s && rest > 1) {
+      *left = rest;
+      return s;
+    }
+    last = s ?: last;
+  }
+  *left = 0;
+  return last;
 }
 
 static NSMutableDictionary<NSNumber *, NSValue *> *gFingersDown;
@@ -81,6 +108,29 @@ void SRInstallUIBindings(JSValue *native) {
     SRHIDTouchFinger(finger, phase, (float)x, (float)y);
     SRScriptSettle();
     return [V valueWithUndefinedInContext:SRCurrentContext()];
+  };
+  // scroll(x, y, edge): what a finger there would scroll goes on toward "top", "left", "bottom" or "right" by most of a
+  // page, but no closer to the end than `reserve`. { left, reserve }: how far it still is; undefined: nothing scrolls there
+  ui[@"scroll"] = ^NSDictionary *(double x, double y, NSString *name) {
+    UIRectEdge edge = 1u << [@[ @"top", @"left", @"bottom", @"right" ] indexOfObject:name];
+    BOOL vertical = edge & (UIRectEdgeTop | UIRectEdgeBottom);
+    CGFloat left, sign = edge & (UIRectEdgeTop | UIRectEdgeLeft) ? -1 : 1;
+    UIScrollView *s = SRScrollViewAt(CGPointMake(x, y), edge, &left);
+    if (!s) {
+      return nil;
+    }
+    CGFloat length = vertical ? s.bounds.size.height : s.bounds.size.width, reserve = MIN(120, length / 4);
+    CGFloat by = MIN(left - reserve, length * 0.7);
+    if (by > 0) {
+      CGPoint at = s.contentOffset;
+      [s setContentOffset:vertical ? CGPointMake(at.x, at.y + sign * by) : CGPointMake(at.x + sign * by, at.y) animated:NO];
+      left -= by;
+    }
+    SEL hide = NSSelectorFromString(@"_hideScrollIndicators");   // UIKit does it too, but almost a second later
+    if (left == 0 && [s respondsToSelector:hide]) {
+      ((void (*)(id, SEL))objc_msgSend)(s, hide);
+    }
+    return @{ @"left": @(left), @"reserve": @(reserve) };
   };
   // crown(dy): on a watch, the Digital Crown turned as a scroll of dy points would (hid.h, content-follows direction:
   // dy < 0 scrolls down); false elsewhere
@@ -117,10 +167,15 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"fill"] = ^BOOL(NSString *text) {
     return SRTextReplaceAll(text);
   };
-  // frameCount(): frames presented so far, or -1 if SimRun's SimFramebuffer isn't there to ask
-  ui[@"frameCount"] = ^double(void) {
-    uint64_t (*f)(void) = SRFrameCountFunction();
-    return f ? (double)f() : -1;
+  // changeCount(): frames presented so far, but for those in which only the text cursor blinked; -1 if SimRun's
+  // SimFramebuffer isn't there to ask
+  ui[@"changeCount"] = ^double(void) {
+    static uint64_t (*count)(CGRect);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+      count = SRFramebufferFunction("SimRunFBChangeCount");
+    });
+    return count ? (double)count(SRTextBlink()) : -1;
   };
   // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet
   ui[@"transitioning"] = ^BOOL(void) {

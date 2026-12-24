@@ -78,8 +78,10 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
 
 - **`--clock manual`** stops the app's time while no script waits. Animations take no time of yours, and equal steps give
   equal pixels. `await app.clock.runFor("05:00")` lets five minutes pass. `--date` alone only sets the date.
+- **`--clock jump`** is for speed instead: the app runs as usual, but time in which a script and the app only wait is
+  skipped. `simrun test --clock jump` does it for UI tests.
 - **`--replay`** answers HTTP requests from the recording and keeps the app offline. A recording has no credentials, but
-  it has the response bodies: don't commit one with personal data.
+  it has the response bodies: don't commit one with personal data. `--record` with the same file adds what is missing.
 - **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
   `app.route("**/v1/**", route => route.abort())`. `--network offline` or `slow` sets the conditions.
 - **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It
@@ -109,7 +111,7 @@ These are the accessibility elements on screen, in reading order: ref, role, nam
 - **`app.snapshot({ diff: true })`** prints only what changed since the last snapshot: `+` new, `~` different, and the refs
   that are gone.
 - **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen:
-  `await app.scrollTo(app.getByText("Row 90"))` gets there, `app.scrollTo("bottom")` to the end.
+  `await app.scrollTo(app.getByText("Row 90"))` gets there, `app.scrollToEnd()` to the end.
 
 ## Scripts
 
@@ -153,7 +155,8 @@ What differs from Playwright:
   caret and rendering noise.
 - `simrun eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
   of what moved, each with its time. `--video push.mp4` films it. Launch with `--clock manual` to get every frame.
-- `app.tap(x, y)` and `app.swipe(x0, y0, x1, y1)`, in points; `app.screen()` has the size. Swipe up to scroll down.
+- `app.tap(x, y)` and `app.swipe(x0, y0, x1, y1)`, in points; `app.screen()` has the size. Swipe up to scroll down. `app.scrollToEnd()` goes
+  to the end of a list.
 - `simrun inspect MyApp` prints every layer with its view, frame, colors and corner radius. `--set <id>
   'backgroundColor=[1,0,0,1]'` changes one live, to try a fix before editing code.
 - `app.views()` prints the view hierarchy.

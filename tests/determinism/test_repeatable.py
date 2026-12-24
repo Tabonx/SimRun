@@ -21,12 +21,15 @@ MANUAL = ["--clock", "manual", "--date", "2031-05-06T07:08:00Z", "--time-zone", 
 
 
 class Server(http.server.BaseHTTPRequestHandler):
-    """/count: how many requests there were; /moved: a redirect to it; anything else: 404."""
+    """/count: how many requests there were; /slow: the same after 2 s; /moved: a redirect to it; /busy: 503; anything
+    else: 404."""
     count = 0
 
     def do_GET(self):
         Server.count += 1
-        self.send_response({"/count": 200, "/moved": 302}.get(self.path, 404))
+        if self.path == "/slow":
+            time.sleep(2)
+        self.send_response({"/count": 200, "/slow": 200, "/moved": 302, "/busy": 503}.get(self.path, 404))
         if self.path == "/moved":
             self.send_header("Location", "/count")
         self.send_header("Set-Cookie", "session=secret-cookie")
@@ -125,6 +128,25 @@ class Clock(RepeatTest):
         self.assertGreaterEqual(times["animate"], 1399)
         self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
 
+    def test_jumps_over_what_is_only_waited_for(self):
+        self.launch("--clock", "jump", path="/slow")
+        started = time.monotonic()
+        times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
+        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1400]):
+            self.assertTrue(due - 1 <= at < due + 300, (name, at))
+        self.eval("await sleep(60000)")
+        self.assertLess(time.monotonic() - started, 30)
+
+    def test_jump_waits_for_the_network(self):
+        self.launch("--clock", "jump", path="/slow")   # the request times out after 5 s
+        self.assertRegex(self.press("Fetch", "response", "await sleep(20000)"), "^200 answer")
+
+    def test_jump_gives_up_in_real_time(self):
+        self.launch("--clock", "jump")
+        started = time.monotonic()
+        self.eval("await app.getByText('nothing').waitFor({ timeout: 3000 }).catch(() => {})")
+        self.assertGreaterEqual(time.monotonic() - started, 3)
+
     def test_needs_a_clock_of_its_own(self):
         self.launch()
         done = simrun("eval", "RepeatTest", "app.clock.now()")
@@ -178,6 +200,32 @@ class Network(RepeatTest):
         self.launch("--replay", file, path="/other")
         self.assertIn("error", self.fetch())
         self.assertEqual(Server.count, asked)
+
+    def test_replays_and_records_the_rest(self):
+        both = ["--record", self.path("cache.har"), "--replay", self.path("cache.har")]
+
+        def ask(path):
+            self.launch(*both, path=path)
+            answer = self.fetch()
+            simrun("quit", "RepeatTest")
+            return answer, Server.count
+        first = ask("/count")
+        self.assertRegex(first[0], "^200")
+        self.assertEqual(ask("/count"), first)
+        other = ask("/other")
+        self.assertEqual((other[0][:3], other[1]), ("404", first[1] + 1))
+        self.assertEqual(ask("/other"), other)
+        self.assertEqual(ask("/count"), (first[0], other[1]))
+        self.assertEqual(ask("/busy")[0][:3], "503")
+        self.assertNotEqual(ask("/busy"), ask("/busy"))
+
+    def test_idle_without_telemetry(self):
+        route = "app.route('**/x', async route => { await sleep(4000); await route.abort(); })"
+        fetch = "await app.getByRole('button', { name: 'Fetch' }).tap(); return await app.waitForIdle({ quiet: 200, timeout: 2000 })"
+        for url, idle in [("https://api.example.com/x", "false"), ("https://firebaselogging-pa.googleapis.com/x", "true")]:
+            self.assertEqual(simrun("run", "--detach", "--headless", "--mute", APP, url).returncode, 0)
+            self.assertEqual(self.eval(f"{route}; {fetch}"), idle, url)
+            simrun("quit", "RepeatTest")
 
     def test_routes(self):
         self.launch()
@@ -273,10 +321,12 @@ class Touches(unittest.TestCase):
 class Options(unittest.TestCase):
     def test_wrong_values(self):
         for option, value in [("--clock", "0"), ("--clock", "fast"), ("--date", "tomorrow"), ("--time-zone", "Mars/Base"), ("--seed", "-1"),
-                              ("--replay", "/nowhere.har"), ("--record", "/nowhere/x.har"), ("--network", "latency=x")]:
+                              ("--replay", "/nowhere.har"), ("--record", "/nowhere/x.har"), ("--network", "latency=x"), ("--clock", "leap")]:
             status, reply = simrun_json("run", "--detach", "--headless", option, value, APP)
             self.assertEqual((status, reply["error"]["code"]), (2, "usage"), reply)
             self.assertIn(option, reply["error"]["message"])
+        status, reply = simrun_json("run", "--detach", "--record", "/tmp/a.har", "--replay", "/tmp/b.har", APP)
+        self.assertEqual((status, reply["error"]["code"]), (2, "usage"), reply)
 
 
 class Tools(unittest.TestCase):

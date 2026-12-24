@@ -122,6 +122,7 @@ $(LIB)/wcd.dylib: $(WCD_OBJ) | $(LIB)
 
 # shims/xctest: xctest.dylib, in the processes `simrun test` runs tests in (docs/xctest.md)
 XCTEST_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/xctest/*.m))
+$(OBJ)/sim/$(SHIMS)/xctest/%.o: CPPFLAGS += -I$(SIM)/common
 $(LIB)/xctest.dylib: $(XCTEST_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework UniformTypeIdentifiers -framework CoreGraphics -framework UIKit -o $@
 	@$(SIGN) $@

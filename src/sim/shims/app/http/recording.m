@@ -5,6 +5,7 @@
 // them, and looking a request up does the same, so it matches whatever they are by then.
 #import "http.h"
 #include <os/lock.h>
+#include <sys/file.h>
 
 static NSString *const kRedacted = @"REDACTED";
 
@@ -48,6 +49,17 @@ static NSString *RecordPath(void) {
 }
 BOOL SRNetworkRecords(void) {
   return RecordPath() != nil;
+}
+static NSString *ReplayPath(void) {
+  const char *p = getenv("NETWORK_REPLAY");
+  return p && *p ? @(p) : nil;
+}
+BOOL SRNetworkReplays(void) {
+  return ReplayPath() != nil;
+}
+// Recording into the file that is replayed: what isn't in it yet comes from the network, and is from then on.
+BOOL SRNetworkAddsToReplay(void) {
+  return SRNetworkReplays() && [RecordPath() isEqual:ReplayPath()];
 }
 
 static NSArray *Headers(NSDictionary<NSString *, NSString *> *headers, BOOL response) {
@@ -115,14 +127,15 @@ static NSDictionary *Entry(NSURLRequest *request, NSData *body, SRNetworkAnswer 
 void SRNetworkRecord(NSURLRequest *request, NSData *body, SRNetworkAnswer *answer, NSDate *start, double ms) {
   static dispatch_queue_t queue;
   static NSFileHandle *file;
-  static BOOL any;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     queue = dispatch_queue_create("dev.simrun.network.record", DISPATCH_QUEUE_SERIAL);
     NSString *head = @"{\"log\":{\"version\":\"1.2\",\"creator\":{\"name\":\"SimRun\",\"version\":\"1\"},\"entries\":[";
     [NSFileManager.defaultManager createDirectoryAtPath:RecordPath().stringByDeletingLastPathComponent withIntermediateDirectories:YES
                                              attributes:nil error:NULL];
-    [[head stringByAppendingString:kEnd] writeToFile:RecordPath() atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    if (!SRNetworkAddsToReplay() || ![NSFileManager.defaultManager fileExistsAtPath:RecordPath()]) {
+      [[head stringByAppendingString:kEnd] writeToFile:RecordPath() atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    }
     file = [NSFileHandle fileHandleForUpdatingAtPath:RecordPath()];
     if (!file) {
       fprintf(stderr, "[network] can't write the recording %s\n", RecordPath().UTF8String);
@@ -135,27 +148,23 @@ void SRNetworkRecord(NSURLRequest *request, NSData *body, SRNetworkAnswer *answe
     if (!json || !file) {
       return;
     }
-    // over the end, in one write: the file is whole after each request, and an app may be killed at any time
-    NSMutableData *d = [[any ? @",\n" : @"\n" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
+    // over the end, in one write: the file is whole after each request, and an app may be killed at any time. Others may
+    // be adding to it as well.
+    flock(file.fileDescriptor, LOCK_EX);
+    unsigned long long end = [file seekToEndOfFile] - kEnd.length;
+    [file seekToFileOffset:end - 1];
+    BOOL first = [[file readDataOfLength:1] isEqual:[NSData dataWithBytes:"[" length:1]];
+    NSMutableData *d = [[first ? @"\n" : @",\n" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
     [d appendData:json];
     [d appendData:[kEnd dataUsingEncoding:NSUTF8StringEncoding]];
-    [file seekToFileOffset:[file seekToEndOfFile] - kEnd.length];
     [file writeData:d];
-    any = YES;
+    flock(file.fileDescriptor, LOCK_UN);
   });
 }
 
 // ---------------------------------------------------------------- reading
 @implementation SRNetworkAnswer
 @end
-
-static NSString *ReplayPath(void) {
-  const char *p = getenv("NETWORK_REPLAY");
-  return p && *p ? @(p) : nil;
-}
-BOOL SRNetworkReplays(void) {
-  return ReplayPath() != nil;
-}
 
 static NSData *DataOf(NSDictionary *content, NSString *encodingKey) {
   NSString *text = content[@"text"];
@@ -180,7 +189,7 @@ SRNetworkAnswer *SRNetworkRecorded(NSURLRequest *request, NSData *body) {
     NSData *d = [NSData dataWithContentsOfFile:ReplayPath()];
     NSDictionary *har = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] : nil;
     NSArray *entries = [har isKindOfClass:NSDictionary.class] ? har[@"log"][@"entries"] : nil;
-    if (!entries) {
+    if (!entries && !SRNetworkAddsToReplay()) {
       fprintf(stderr, "[network] %s is no recording: every request will fail\n", ReplayPath().UTF8String);
     }
     for (NSDictionary *e in entries) {

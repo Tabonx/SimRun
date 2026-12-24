@@ -81,6 +81,7 @@ in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 | `type(text)` | Focuses the text field and types at the cursor, one character at a time. `\n` and `\t` press Enter and Tab. |
 | `press(key)` | Presses a key, into the element if it's a text field. |
 | `scrollIntoView()` | Scrolls until the element is on screen. |
+| `scrollToEnd({ edge })` | Scrolls what the element is in, such as a carousel, to its end. |
 | `activate()` | Performs the element's accessibility action, as a VoiceOver double tap does. Use it when a tap can't reach the element. It needs no visibility. |
 
 ### Playwright's names
@@ -136,9 +137,10 @@ error shows what was expected and what was found.
 | | |
 |---|---|
 | `app.tap(x, y)`, `app.longPress(x, y, { duration })` | A touch at screen points. |
-| `app.scrollTo(locator)`, `app.scrollTo("bottom")` | Goes down until the element is on screen, also a row of a long list that doesn't exist yet, or to the end. |
+| `app.scrollTo(locator, { edge })` | Scrolls until the element is on screen, also a row of a long list that doesn't exist yet. |
 | `app.swipe(x0, y0, x1, y1, { duration = 300 })` | A one-finger drag. Drag upwards to scroll down. |
-| `{ settle: false }` for these three | Returns when the finger is up, without waiting for the UI: to tap while a list still scrolls, `sleep(ms)` in between. |
+| `app.scrollToEnd({ edge = "bottom", timeout = 10000 })` | Scrolls what is in the middle of the screen to its end, with all that loads on the way. `edge` can be `"top"`, `"left"` or `"right"`. Returns false if the end keeps moving away. |
+| `{ settle: false }` for a touch | Returns when the finger is up, without waiting for the UI: to tap while a list still scrolls, `sleep(ms)` in between. |
 | `app.crown(delta, { duration = 300 })` | watchOS: turns the Digital Crown as a scroll of `delta` points would. Positive scrolls down; watchOS decides how far. It scrolls what the Crown scrolls (the focused list or scroll view) and turns `.digitalCrownRotation` values. Throws in an iPhone app. |
 | `app.type(text)` | Types into whatever text input has keyboard focus. |
 | `app.press(key)` | Presses a key on whatever has keyboard focus. |
@@ -167,7 +169,8 @@ ms since 1970 or a string.
 | `app.clock.pause()`, `app.clock.resume(rate = 1)` | Makes the clock manual, or lets it run. |
 | `app.clock.timers(within = 60000)` | What is due within that span: `{ in, repeats, owner, function }`. |
 
-On a manual clock `sleep`, timeouts and every wait count the app's time.
+On a manual clock `sleep`, timeouts and every wait count the app's time. With `--clock jump` too, but a timeout is up only
+after as much real time.
 
 ## Network
 

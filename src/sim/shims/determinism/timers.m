@@ -5,9 +5,9 @@
 // animations), dispatch timers and dispatch_after (Task.sleep too), and threads that sleep. Those of images outside the
 // app's time (images.m) go on to libSystem as they are.
 //
-// One thread serves them. While the clock runs it waits for the next one. On a manual clock it moves the clock itself,
-// from timer to timer, and only while something wants time to pass: a script (SRClockAfter), the launch, or a main
-// thread that sleeps. Before each step it waits until the app is at rest (rest.m), so what a timer sets off always happens
+// One thread serves them. While the clock runs it waits for the next one, or jumps to it (jump.m). On a manual clock it
+// moves the clock itself, from timer to timer, and only while something wants time to pass: a script (SRClockAfter), the
+// launch, or a main thread that sleeps. Before each step it waits until the app is at rest (rest.m), so what a timer sets off always happens
 // before the next one is due: that is what makes two runs the same.
 #import "internal.h"
 #include <dlfcn.h>
@@ -52,6 +52,7 @@ static pthread_cond_t gChanged = PTHREAD_COND_INITIALIZER;
 static NSMutableArray<SRTimer *> *gTimers;   // soonest first
 static uint64_t gOrder;
 static int gScripts, gMainWaits;
+static BOOL gAlwaysSkips;
 static BOOL gLaunching;
 static NSMutableArray<dispatch_block_t> *gLaunchWaiters;
 
@@ -66,6 +67,21 @@ static BOOL Before(SRTimer *a, SRTimer *b) {
   return port != (b->kind == SRTimerPort) ? port : a->order < b->order;
 }
 // All of these with gLock held.
+static void Changed(void) {   // the first timer is another one, or someone waits
+  if (gJumps) {
+    SRTimer *first = gTimers.firstObject;
+    SRJumpNext(first ? SRBaseFor(first->due) : UINT64_MAX);
+    SRJumpRing();
+  }
+  pthread_cond_signal(&gChanged);
+}
+static void RemoveAt(NSUInteger i) {
+  [gTimers removeObjectAtIndex:i];
+  if (i == 0 && gJumps) {
+    SRTimer *first = gTimers.firstObject;
+    SRJumpNext(first ? SRBaseFor(first->due) : UINT64_MAX);
+  }
+}
 static void Insert(SRTimer *t) {
   if (t->kind == SRTimerPort) {
     NSNumber *known = gPorts[@(t->port)] ?: @((pthread_main_np() ? 0 : 1ull << 63) + ++gPortCount);
@@ -80,14 +96,14 @@ static void Insert(SRTimer *t) {
   }
   [gTimers insertObject:t atIndex:at];
   if (at == 0) {
-    pthread_cond_signal(&gChanged);
+    Changed();
   }
 }
 static SRTimer *TakePort(mach_port_t port) {
   for (NSUInteger i = 0; i < gTimers.count; i++) {
     SRTimer *t = gTimers[i];
     if (t->kind == SRTimerPort && t->port == port) {
-      [gTimers removeObjectAtIndex:i];
+      RemoveAt(i);
       return t;
     }
   }
@@ -97,12 +113,15 @@ static void DropSource(const void *key) {
   for (NSUInteger i = 0; i < gTimers.count; i++) {
     SRTimer *t = gTimers[i];
     if (t->kind == SRTimerSource && t->key == key) {
-      [gTimers removeObjectAtIndex:i];
+      RemoveAt(i);
       return;
     }
   }
 }
 
+static BOOL Jumping(void) {   // not while a script has given the clock another speed
+  return gJumps && SRClockRate() == 1;
+}
 static bool IsVirtual(const void *caller) {
   SRImageKind kind = gClockOn ? SRImageOf(caller) : SRImageOutside;
   return kind == SRImageOther || kind == SRImageApp;
@@ -287,28 +306,28 @@ static bool WaitUntilDue(dispatch_semaphore_t wake, uint64_t due, const void *ca
     pthread_mutex_lock(&gLock);
     gMainWaits += main;
     Insert(t);
-    pthread_cond_signal(&gChanged);
+    Changed();
     pthread_mutex_unlock(&gLock);
     dispatch_semaphore_wait(wake, DISPATCH_TIME_FOREVER);
     pthread_mutex_lock(&gLock);
     gMainWaits -= main;
     NSUInteger at = [gTimers indexOfObjectIdenticalTo:t];
     if (at != NSNotFound) {
-      [gTimers removeObjectAtIndex:at];
+      RemoveAt(at);
     }
     pthread_mutex_unlock(&gLock);
     return at != NSNotFound;
   }
 }
-// Waits with a timeout. dispatch measures those in real time, from now, which will do while the clock runs. On a manual
-// one they are up when the app's time says so.
+// Waits with a timeout. dispatch measures those in real time, from now, which will do while the clock runs evenly. On
+// another they are up when the app's time says so.
 static bool TimesOutByHand(dispatch_time_t *when, const void *caller) {
   if (*when == DISPATCH_TIME_NOW || *when == DISPATCH_TIME_FOREVER || !IsVirtual(caller)) {
     return false;
   }
   int64_t wall;
   uint64_t due = Decode(*when, &wall), now = SRVirtualNow();
-  if (due > now && SRClockRate() == 0) {
+  if (due > now && SRClockSkipsWaits()) {
     *when = due;
     return true;
   }
@@ -352,9 +371,9 @@ static int CondTimedWait(pthread_cond_t *cond, pthread_mutex_t *mutex, const str
   return pthread_cond_timedwait_relative_np(cond, mutex, &relative);
 }
 
-// The app's own sleeps take the app's time (Thread.sleep comes from Foundation); a library's take real time, and a
-// manual clock waits for them.
-static bool SleepsVirtually(const void *caller) {
+// The app's own sleeps take the app's time (Thread.sleep comes from Foundation); a library's take real time, and the
+// clock waits for them. One that jumps skips those of a second or more: XCUIAutomation sleeps that long after each launch.
+static bool SleepsVirtually(const void *caller, double ns) {
   static const void *foundation;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -363,7 +382,7 @@ static bool SleepsVirtually(const void *caller) {
   if (!gClockOn) {
     return false;
   }
-  if (SRImageOf(caller) == SRImageApp) {
+  if (SRImageOf(caller) == SRImageApp || (ns >= 1e9 && Jumping() && IsVirtual(caller))) {
     return true;
   }
   Dl_info a, b;
@@ -373,8 +392,9 @@ static void Sleep(uint64_t due, const void *caller) {
   WaitUntilDue(dispatch_semaphore_create(0), due, caller);
 }
 static int NanoSleep(const struct timespec *time, struct timespec *left) {
-  if (time && SleepsVirtually(SR_CALLER)) {
-    Sleep(SRVirtualNow() + SRTicks(time->tv_sec * 1e9 + time->tv_nsec), SR_CALLER);
+  double ns = time ? time->tv_sec * 1e9 + time->tv_nsec : 0;
+  if (time && SleepsVirtually(SR_CALLER, ns)) {
+    Sleep(SRVirtualNow() + SRTicks(ns), SR_CALLER);
     return 0;
   }
   dispatch_block_t done = gClockOn && time && time->tv_sec < 1 ? SRClockHold("sleep", 1) : nil;
@@ -385,7 +405,7 @@ static int NanoSleep(const struct timespec *time, struct timespec *left) {
   return r;
 }
 static int USleep(useconds_t us) {
-  if (SleepsVirtually(SR_CALLER)) {
+  if (SleepsVirtually(SR_CALLER, us * 1e3)) {
     Sleep(SRVirtualNow() + SRTicks(us * 1e3), SR_CALLER);
     return 0;
   }
@@ -397,14 +417,14 @@ static int USleep(useconds_t us) {
   return r;
 }
 static unsigned SleepSeconds(unsigned seconds) {
-  if (SleepsVirtually(SR_CALLER)) {
+  if (SleepsVirtually(SR_CALLER, seconds * 1e9)) {
     Sleep(SRVirtualNow() + SRTicks(seconds * 1e9), SR_CALLER);
     return 0;
   }
   return sleep(seconds);
 }
 static kern_return_t WaitUntil(uint64_t deadline) {
-  if (SleepsVirtually(SR_CALLER)) {
+  if (SleepsVirtually(SR_CALLER, SRNanoseconds(deadline - MIN(deadline, SRVirtualNow())))) {
     Sleep(deadline, SR_CALLER);
     return KERN_SUCCESS;
   }
@@ -452,10 +472,10 @@ static void Fire(SRTimer *t) {   // with gLock held
     case SRTimerPort: {
       mach_port_status_t s = { 0 };
       mach_msg_type_number_t n = MACH_PORT_RECEIVE_STATUS_COUNT;
-      BOOL manual = SRClockRate() == 0 &&
+      BOOL waits = SRClockSkipsWaits() &&
                     mach_port_get_attributes(mach_task_self(), t->port, MACH_PORT_RECEIVE_STATUS, (mach_port_info_t)&s, &n) == KERN_SUCCESS;
       mk_timer_arm(t->port, 1);
-      if (manual) {
+      if (waits) {
         WaitForMessage(t->port, s.mps_seqno);
       }
       break;
@@ -491,7 +511,7 @@ static void Fire(SRTimer *t) {   // with gLock held
 static SRTimer *TakeFirst(void) {
   SRTimer *t = gTimers.firstObject;
   if (t) {
-    [gTimers removeObjectAtIndex:0];
+    RemoveAt(0);
   }
   return t;
 }
@@ -583,6 +603,7 @@ static void Step(void) {   // a manual clock; gLock held, released while waiting
   }
   Fire(TakeFirst());
 }
+static const double kLeastPatience = 50e3, kMostPatience = 1e6;   // ns, between two looks at whether all are at rest
 static void Pass(void) {   // a clock that runs; gLock held, released while waiting
   SRTimer *next = gTimers.firstObject;
   if (!next) {
@@ -598,6 +619,26 @@ static void Pass(void) {   // a clock that runs; gLock held, released while wait
   }
   Fire(TakeFirst());
 }
+static void Leap(void) {   // a clock that jumps; gLock held, released while waiting
+  static double patience;
+  uint32_t bell = SRJumpBell();
+  SRTimer *next = gTimers.firstObject;
+  uint64_t now = SRVirtualNow();
+  if (next && next->due <= now) {
+    Fire(TakeFirst());
+    return;
+  }
+  BOOL skips = gScripts || gAlwaysSkips;
+  double ns = next ? SRNanoseconds(next->due - now) : 1e12;
+  pthread_mutex_unlock(&gLock);
+  if (skips && SRJump()) {
+    patience = kLeastPatience;
+  } else {
+    patience = MIN(MAX(patience * 1.5, kLeastPatience), kMostPatience);
+    SRJumpWait(bell, skips ? MIN(ns, patience) : ns);
+  }
+  pthread_mutex_lock(&gLock);
+}
 static void *Serve(void *unused) {
   pthread_setname_np("dev.simrun.clock");
   pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
@@ -610,7 +651,7 @@ static void *Serve(void *unused) {
         if (gLaunching) {
           EndLaunch();
         }
-        Pass();
+        Jumping() ? Leap() : Pass();
       }
     }
   }
@@ -629,12 +670,21 @@ void SRTimersClockChanged(void) {
         Insert(t);
       }
     }
-    pthread_cond_signal(&gChanged);
+    Changed();
     pthread_mutex_unlock(&gLock);
   }
 }
 
 // ---------------------------------------------------------------- determinism.h
+BOOL SRClockSkipsWaits(void) {
+  return SRClockRate() == 0 || Jumping();
+}
+void SRClockAlwaysSkip(void) {
+  pthread_mutex_lock(&gLock);
+  gAlwaysSkips = YES;
+  Changed();
+  pthread_mutex_unlock(&gLock);
+}
 void SRClockAfter(double seconds, dispatch_block_t block) {
   SRTimer *t = [SRTimer new];
   t->kind = SRTimerScript;
@@ -644,7 +694,7 @@ void SRClockAfter(double seconds, dispatch_block_t block) {
   pthread_mutex_lock(&gLock);
   gScripts++;
   Insert(t);
-  pthread_cond_signal(&gChanged);
+  Changed();
   pthread_mutex_unlock(&gLock);
 }
 void SRClockWhenAtRest(dispatch_block_t block) {

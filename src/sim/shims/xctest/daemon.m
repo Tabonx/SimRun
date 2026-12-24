@@ -5,6 +5,7 @@
 #import "xctest.h"
 #import "spi.h"
 #import "peer.h"
+#import "clock.h"
 #import "simrund_proto.h"
 #import <CoreLocation/CoreLocation.h>
 #import <objc/runtime.h>
@@ -176,6 +177,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   simrund_send(server, (__bridge CFDictionaryRef)request, fds, 3);
   t.server = server;
   int appEnd = pair[1];   // open until the app has it: macOS shuts down a socket whose only reference is a message
+  dispatch_block_t release = SRHoldClock("a launch", 60);
   __block void (^finish)(NSError *) = done;
   void (^once)(NSError *) = ^(NSError *error) {
     void (^f)(NSError *);
@@ -186,6 +188,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
     if (f) {
       close(appEnd);
       f(error);
+      release();
     }
   };
   t.peer = [[SRPeer alloc] initWithSocket:pair[0] handler:^(NSDictionary *message, SRReply reply) {   // { op: ready }
@@ -215,12 +218,14 @@ static void Terminate(SRTarget *t, void (^done)(NSError *)) {
     done(nil);
     return;
   }
+  dispatch_block_t release = SRHoldClock("the app's end", 60);
   kill(t.pid, SIGKILL);
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     while (t.state != SRNotRunning) {
       usleep(5000);
     }
     done(nil);
+    release();
   });
 }
 
@@ -250,6 +255,7 @@ void SRTerminateApp(NSString *bundleID, void (^done)(NSError *)) {
 
 // What SimRun answers a request like the simrun command's.
 static NSDictionary *AskSimRun(NSDictionary *request) {
+  dispatch_block_t release = SRHoldClock("SimRun", 60);
   struct sockaddr_un address;
   int server = socket(AF_UNIX, SOCK_STREAM, 0);
   NSDictionary *answer;
@@ -258,6 +264,7 @@ static NSDictionary *AskSimRun(NSDictionary *request) {
     answer = CFBridgingRelease(simrund_recv(server, NULL, NULL));
   }
   close(server);
+  release();
   return answer ?: @{ @"error": @"can't reach SimRun" };
 }
 

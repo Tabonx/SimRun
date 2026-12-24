@@ -116,6 +116,7 @@ error lists elements with similar names.
 | `type(text)` | focus the text field, type at the cursor one character at a time (`\n`, `\t`: the Enter and Tab keys) |
 | `press(key)` | a key, Playwright's names: `"Enter"`, `"Meta+A"`, `"Shift+Tab"`, `"ArrowDown"` |
 | `scrollIntoView()` | |
+| `scrollToEnd({ edge })` | what the element is in, a carousel for one, as `app.scrollToEnd` |
 | `activate()` | the element's accessibility action (a VoiceOver double tap), for when a tap can't reach it |
 | `count()`, `all()`, `isVisible()`, `isEnabled()` | right now, no waiting |
 | `info()`, `text()`, `value()` | the element's record, name, value (waits for it to exist) |
@@ -135,8 +136,9 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 
 | | |
 |---|---|
-| `await app.scrollTo(locator)`, `await app.scrollTo('bottom')` | down until the element is on screen, also a row of a long list that doesn't exist yet, or to the end. It drags in the middle of the screen, and the finger stops before it lifts, so no row is passed |
 | `app.tap(x, y)`, `app.longPress(x, y, { duration })`, `app.swipe(x0, y0, x1, y1, { duration })` | touches at scene points. With `settle: false` they return when the finger is up, to touch what still moves |
+| `app.scrollToEnd({ edge, timeout })` | what is in the middle of the screen, to its `"bottom"` (default), `"top"`, `"left"` or `"right"`, however much loads on the way; `false` if the end keeps moving away for `timeout` ms (10000) |
+| `app.scrollTo(locator, { edge, timeout })` | the same, but only until the element is on screen, for a row of a long list that doesn't exist yet |
 | `app.crown(delta, { duration })` | watchOS: the Digital Crown turned as a scroll of `delta` points would turn it (positive: down), through hid like the Mac's scroll wheel ([watchos.md](watchos.md#the-digital-crown)); throws in an iPhone app |
 | `app.type(text)` | text, into whatever text input has keyboard focus |
 | `app.press(key)` | a key, into whatever has keyboard focus |
@@ -204,15 +206,20 @@ so the native functions and the modules' shared internals never become globals, 
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.
 
 **Waiting for the UI to settle** (`app.waitForIdle`, after every action) watches SimFramebuffer's count of presented
-frames (`SimRunFBFrameCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
+frames (`SimRunFBChangeCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
 doesn't count as quiet: a tap that pushes a page stalls it for about half a second while SwiftUI builds the page,
 before the first frame of the transition, and a wall-clock rule took that for the end of it. Nor is the UI settled while
 a view controller has a `transitionCoordinator`: for about 400 ms after an alert is in the tree at its final place, with
 its buttons answering `hitTest:`, UIKit drops the touches on them.
+Frames in which only the text cursor blinks don't count.
 Requests under way count as busy where they are seen, and on a manual clock it is exact
 ([determinism.md](determinism.md#on-a-manual-clock)).
 `--snapshot` needs no quiet of its own when the screen has stood still since the last wait and no script has touched the
 app or called `objc.send` since: one more look, a frame later, is enough. So reading a screen takes 30 ms instead of 115.
+
+**Scrolling to an end** (`app.scrollToEnd`) moves the scroll view under the point by 0.7 of a page at a time, two frames
+each, so every row of a lazy list appears as it does under a finger. The last 120 points are a real swipe: it hides or
+minimizes bars as a finger does. The scroll indicators go right away instead of 0.8 s later.
 
 ## JavaScriptCore
 

@@ -16,7 +16,7 @@ static BOOL Closed(void) {
   }
   const char *conditions = getenv("NETWORK_CONDITIONS");
   BOOL offline = SRModuleOn(SRModuleNetwork) ? SRNetworkGetConditions().offline : conditions && !strcmp(conditions, "offline");
-  return offline || getenv("NETWORK_REPLAY");
+  return offline || (SRNetworkReplays() && !SRNetworkAddsToReplay());
 }
 static BOOL IsRefused(const struct sockaddr *to) {
   if (!to || !Closed()) {
