@@ -1,0 +1,30 @@
+#!/bin/zsh -f
+# check: own-server
+# A screen that is still keeps two surfaces in memory, and shows the right picture when it changes again.
+fail() { echo "FAIL $1"; exit 1; }
+resident() {
+  vmmap $server 2>/dev/null | awk '/SurfaceID.*BGRA/ && $5 ~ /M$/ {n++} END {print n + 0}'
+}
+wait_until_still() {
+  for i in {1..40}; do
+    (( $(resident) <= 2 )) && return
+    sleep 0.5
+  done
+  fail "$(resident) surfaces of a still screen are in memory"
+}
+same() {   # but for the status bar
+  simrun screenshot SUI -p $PROFILE -o $TMP/$1.png > /dev/null || fail "screenshot"
+  $TESTS/imagediff -i 0,0,402,60 $TMP/first.png $TMP/$1.png || fail "$1: the picture differs"
+}
+simrun run -p $PROFILE --detach $APPS/SUI.app > /dev/null || fail "launch"
+server=$(simrun status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["pid"])')
+simrun eval SUI -p $PROFILE 'await app.waitForIdle()' || fail "idle"
+simrun screenshot SUI -p $PROFILE -o $TMP/first.png > /dev/null || fail "screenshot"
+echo "$(resident) surfaces after the launch"
+for round in 1 2; do
+  wait_until_still
+  same still-$round
+  simrun eval SUI -p $PROFILE 'await app.getByTestId("Increment").tap(); await app.getByTestId("Decrement").tap(); await app.waitForIdle()' || fail "tap"
+  same changed-$round
+done
+echo "$(resident) surfaces after a change"

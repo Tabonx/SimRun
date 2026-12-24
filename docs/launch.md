@@ -113,9 +113,15 @@ takes as long as one without.
 
 ## Memory
 
-An Epoch without a window takes about 80 MB itself and about 108 MB in SimRun: 16 of them 1.7 GB in SimRun. Those are the
-three framebuffers CoreAnimation draws into and two or three display buffers, 12 MB each, and what the GPU driver keeps.
-See [render.md](render.md#frame-ownership-tearingflicker-fix) for how many display buffers an app gets.
+`tests/launch/cost.py --apps 8 --idle 15` with Epoch's show detail, the app and what it adds to SimRun's processes:
+
+| | Before | After |
+|---|---|---|
+| each further app | 243 MB | 163 MB |
+| SimRun, with 8 apps | 1058 MB | 582 MB |
+
+SimRun accounts for the app's surfaces and GPU memory. An app whose screen is still gives most of the surfaces back
+([render.md](render.md#memory-of-a-still-screen)).
 
 ## What didn't work
 

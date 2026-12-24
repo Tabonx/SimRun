@@ -66,6 +66,13 @@ _Static_assert(sizeof(SimDisplayMode) == 35, "mode");
 @end
 @implementation SFBDisp @end
 typedef void (^SFBSwapCallback)(CFErrorRef err, id swapchain, uint64_t t0, uint64_t t1, void *ctx);
+@interface CAWindowServerDisplay : NSObject
+@property (getter=isGrayscale) BOOL grayscale;
+@end
+@interface CAWindowServer : NSObject
+@property (class, readonly) CAWindowServer *serverIfRunning;
+@property (readonly) NSArray<CAWindowServerDisplay *> *displays;
+@end
 @interface SFBSwap : NSObject {
   @public
   SFBDisp *display;
@@ -74,6 +81,7 @@ typedef void (^SFBSwapCallback)(CFErrorRef err, id swapchain, uint64_t t0, uint6
   BOOL pending;
   uint64_t seq, begin_time;
   NSMutableArray *surfaces; // pending IOSurfaces (CFTypeRef bridged)
+  NSMutableSet *framebuffers;                                        // the IOSurfaces CA has presented
   NSMutableArray<NSValue *> *rects;                                  // their source (dirty) rects
   void *cb_ctx;
   dispatch_queue_t cb_q;
@@ -121,6 +129,15 @@ static uint64_t gDropped;
 static NSLock *gPresenting;                    // held while a frame is shown: by CA's display thread, or later by gLate
 static dispatch_queue_t gLate;
 static atomic_bool gOwed;                      // the host hasn't got what gScreen shows
+
+// A still screen needs its picture only twice, in CA's newest framebuffer and in the display buffer on screen. The other
+// surfaces keep their size and lose their memory, 12 MB each on an iPhone. CA redraws in each framebuffer what has changed
+// since that one was drawn. So it is asked to redraw everything once, after which it needs nothing of the others, and draws
+// and presents all of the screen next.
+enum { kStillMs = 2000, kIdleMs = 1500 };   // the GPU driver keeps a surface's memory for up to a second after using it
+static enum { kMoving, kRedrawing, kStill } gMotion;   // from here on: changed with gPresenting held
+static BOOL gWatching;
+static uint64_t gPresentedAt;
 
 static dispatch_source_t gAckSource;   // strong: under ARC a local source would be released (and cancelled) on return
 static void ack_init(void) {
@@ -368,10 +385,53 @@ static void show_later(uint64_t seq, float scale) {
     [gPresenting unlock];
   });
 }
-static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBDisp *d) {
+static void empty(IOSurfaceRef surf) {
+  IOSurfaceSetPurgeable(surf, kIOSurfacePurgeableEmpty, NULL);
+  IOSurfaceSetPurgeable(surf, kIOSurfacePurgeableNonVolatile, NULL);
+}
+static void free_spare_surfaces(void) {
+  if (gLastSent < 0 || atomic_load(&gOwed) || atomic_load(&gOnScreenSeq) < gDB[gLastSent].seq) {
+    return;
+  }
+  for (int i = 0; i < kDisplayBuffers; i++) {
+    if (i != gLastSent && gDB[i].surf) {
+      empty(gDB[i].surf);
+    }
+  }
+  empty(gScreen);
+}
+static void redraw_everything(void) {
+  CAWindowServerDisplay *display = [NSClassFromString(@"CAWindowServer") serverIfRunning].displays.firstObject;
+  display.grayscale = display.grayscale;
+}
+static void watch_for_stillness(uint64_t ms) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC), gLate, ^{
+    [gPresenting lock];
+    uint64_t last = gPresentedAt, still = now_ms() - last;
+    BOOL redraw = gMotion == kMoving && still >= kStillMs;
+    if (gMotion == kStill) {
+      free_spare_surfaces();
+    }
+    gWatching = gMotion == kMoving && !redraw;
+    if (gWatching) {
+      watch_for_stillness(kStillMs - still);
+    }
+    [gPresenting unlock];
+    if (redraw) {
+      redraw_everything();   // waits for a frame that is being presented: not with the lock
+      [gPresenting lock];
+      if (gPresentedAt == last) {
+        gMotion = kRedrawing;
+      }
+      [gPresenting unlock];
+    }
+  });
+}
+static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBSwap *swap) {
   if (!gViewer) {
     return;
   }
+  SFBDisp *d = swap->display;
   [gPresenting lock];
   size_t w = IOSurfaceGetWidth(surf), h = IOSurfaceGetHeight(surf);
   CGRect all = CGRectMake(0, 0, w, h);
@@ -385,6 +445,19 @@ static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBDisp
   rect = CGRectIntersection(CGRectIntegral(rect), all);
   if (gScreen && !CGRectIsEmpty(rect)) {
     show(surf, MTLRegionMake2D(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height), seq, d->mode.scale);
+  }
+  gPresentedAt = now_ms();
+  gMotion = gMotion == kRedrawing && CGRectEqualToRect(rect, all) ? kStill : kMoving;
+  if (gMotion == kStill) {
+    for (id other in swap->framebuffers) {
+      if (other != (__bridge id)surf) {
+        empty((__bridge IOSurfaceRef)other);
+      }
+    }
+    watch_for_stillness(kIdleMs);
+  } else if (!gWatching && !manual_clock()) {
+    gWatching = YES;
+    watch_for_stillness(kStillMs);
   }
   [gPresenting unlock];
 }
@@ -666,6 +739,7 @@ EXPORT CFTypeRef SFBDisplayCreateSwapchain(CFTypeRef d, uint32_t presentation_mo
   s->presentation_mode = presentation_mode;
   s->size = (SimSize){ (uint32_t)w, (uint32_t)h };
   s->surfaces = [NSMutableArray array];
+  s->framebuffers = [NSMutableSet set];
   s->rects = [NSMutableArray array];
   LOG("CreateSwapchain %ux%u mode=%u opts=%s -> id %u\n", s->size.w, s->size.h, presentation_mode, opts.description.UTF8String, s->swap_id);
   return CFBridgingRetain(s);
@@ -723,6 +797,7 @@ EXPORT bool SFBSwapchainSwapAddSurface(CFTypeRef s, IOSurfaceRef surf, uint64_t 
     return false;
   }
   [SC->surfaces addObject:(__bridge id)surf];
+  [SC->framebuffers addObject:(__bridge id)surf];
   CGRect r = CGRectMake(sx, sy, sw, sh);
   [SC->rects addObject:[NSValue valueWithBytes:&r objCType:@encode(CGRect)]];
   LOG("AddSurface id=%u src=(%g,%g %gx%g)\n", IOSurfaceGetID(surf), sx, sy, sw, sh);
@@ -810,7 +885,7 @@ EXPORT bool SFBSwapchainSwapSubmit(CFTypeRef s, CFErrorRef *err) {
     CGRect rect;
     [sc->rects[i] getValue:&rect size:sizeof rect];
     check_present(surf, rect);
-    viewer_present(surf, rect, seq, sc->display);
+    viewer_present(surf, rect, seq, sc);
   }
   [sc->surfaces removeAllObjects];
   if (sc->cb) {
