@@ -210,13 +210,26 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   }];
 }
 
+// What SimRun answers a request like the simrun command's.
+static NSDictionary *AskSimRun(NSDictionary *request) {
+  struct sockaddr_un address;
+  int server = socket(AF_UNIX, SOCK_STREAM, 0);
+  NSDictionary *answer;
+  if (!simrund_socket_addr([SRTestPlan()[@"server"] fileSystemRepresentation], &address) && !connect(server, (struct sockaddr *)&address, sizeof address) &&
+      !simrund_send(server, (__bridge CFDictionaryRef)request, NULL, 0)) {
+    answer = CFBridgingRelease(simrund_recv(server, NULL, NULL));
+  }
+  close(server);
+  return answer ?: @{ @"error": @"can't reach SimRun" };
+}
+
 static void Terminate(SRTarget *t, void (^done)(NSError *)) {
   if (t.state == SRNotRunning) {
     done(nil);
     return;
   }
-  kill(t.pid, SIGKILL);
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    AskSimRun(@{ @"action": @"quit", @"instance": @(t.pid).stringValue, @"untold": @YES });
     while (t.state != SRNotRunning) {
       usleep(5000);
     }
@@ -246,19 +259,6 @@ void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDicti
 
 void SRTerminateApp(NSString *bundleID, void (^done)(NSError *)) {
   Terminate(TargetFor(bundleID, nil), done);
-}
-
-// What SimRun answers a request like the simrun command's.
-static NSDictionary *AskSimRun(NSDictionary *request) {
-  struct sockaddr_un address;
-  int server = socket(AF_UNIX, SOCK_STREAM, 0);
-  NSDictionary *answer;
-  if (!simrund_socket_addr([SRTestPlan()[@"server"] fileSystemRepresentation], &address) && !connect(server, (struct sockaddr *)&address, sizeof address) &&
-      !simrund_send(server, (__bridge CFDictionaryRef)request, NULL, 0)) {
-    answer = CFBridgingRelease(simrund_recv(server, NULL, NULL));
-  }
-  close(server);
-  return answer ?: @{ @"error": @"can't reach SimRun" };
 }
 
 // ---------------------------------------------------------------- events

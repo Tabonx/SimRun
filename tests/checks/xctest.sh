@@ -81,6 +81,7 @@ simrun test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xc
 check "UI tests" 1 "passed SUIUITests/testStepperCounts()
 passed SUIUITests/testTextFieldTakesText()
 passed SUIUITests/testToggleSwitches()
+passed SUIUITests/testTerminatesAtOnce()
 passed SUIUITests/testRowOpensAndGoesBack()
 passed SUIUITests/testSwipeFromTheEdgeGoesBack()
 passed SUIUITests/testBackgroundAndBack()

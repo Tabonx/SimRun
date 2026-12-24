@@ -44,6 +44,14 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
+    func testTerminatesAtOnce() {
+        let start = Date()
+        app.terminate()
+        XCTAssertEqual(app.state, .notRunning)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+    }
+
+    @MainActor
     func testRowOpensAndGoesBack() {
         XCTAssertTrue(app.staticTexts["Row 3"].isHittable)
         XCTAssertFalse(app.debugDescription.contains("{inf"))   // the frame of an element without one is zero

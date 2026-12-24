@@ -627,15 +627,21 @@ static NSString *SRPlainString(id s) {
   [_logView scrollToEndOfDocument:nil];
 }
 
+- (void)terminateUntold {
+  if (_pid > 0 && !_exited) {
+    _terminated = YES;
+    kill(_pid, SIGKILL);
+  }
+}
 - (void)terminate {
   if (_pid <= 0 || _exited) {
     return;
   }
-  _terminated = YES;
-  if (_suspended) {   // as on iOS: a suspended app isn't told
-    kill(_pid, SIGKILL);
+  if (_suspended) {   // as on iOS
+    [self terminateUntold];
     return;
   }
+  _terminated = YES;
   mach_msg_header_t h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0), .msgh_size = sizeof h, .msgh_remote_port = _scriptPort,
                           .msgh_id = SR_MSG_APP_TERMINATE };
   BOOL told = _sawFrame && _scriptPort && mach_msg(&h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof h, 0, MACH_PORT_NULL, 100, MACH_PORT_NULL) == KERN_SUCCESS;
