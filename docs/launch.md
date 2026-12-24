@@ -130,12 +130,21 @@ it adds to SimRun's processes:
 SimRun accounts for the app's surfaces and GPU memory. An app whose screen is still gives all but one of the surfaces back
 ([render.md](render.md#memory-of-a-still-screen)).
 
+Of the 135 MB the app has 84 and SimRun 51. In the Simulator the same screen takes 50 MB in the app, 15 MB more in backboardd,
+which holds its images, and 13 MB more in SimMetalHost. The rest is what each app has to itself here and the Simulator has
+once: a render server with its Metal queue and caches, the surface on screen, the status bar and the script engine.
+
 ## What didn't work
 
 | Attempt | Result |
 |---|---|
 | Clearing the bit in dyld's loaders that makes `matchesPath` parse the header | no gain: images that aren't loaded yet are compared with all others |
 | `pthread_set_qos_class_self_np` and `THREAD_QOS_POLICY` in a fork | the kernel refuses both for the main thread |
+| Clearing the same bit for `dladdr` | 41 to 36 ms for 1018 images: the time goes to reading their headers from memory |
+| Warming the pages a fork will touch | nothing to gain: a launch copies 850 pages, and has 43,700 faults with a template, 48,600 without |
+| Forking after more of UIKit's setup | all `dispatch_once` blocks together take 126 of Epoch's 1651 ms, and most need the app or its connections |
+| `CARenderServerPurgeServer` for a still app | 24 MB less in SimRun, but 300 ms of CPU to make the shaders again, and the status bar's clock wakes each app every minute |
+| `malloc_zone_pressure_relief` in the app and SimRun, `shrinkFootprintWhenIdle` for the script engine | 0 and 1 MB |
 
 ## Measuring and testing
 
