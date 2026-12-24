@@ -217,4 +217,5 @@ events and values are the Simulator's on iOS 27.2, measured with the same app.
   a promoted purchase.
 - Photos and contacts: the system's pickers (`PHPickerViewController`, `PhotosPicker`, `CNContactPickerViewController`),
   limited access, removing photos (iOS asks the user), albums the analysis makes.
+- The share sheet's header shows no icon of an app, where iOS has one for a picture, and no picture of a web page.
 - Opening an https callback of `ASWebAuthenticationSession` is untested.

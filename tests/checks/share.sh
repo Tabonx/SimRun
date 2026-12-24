@@ -24,6 +24,12 @@ await button("Text").tap();
 await button("Stamp").tap();
 await status("dev.simrun.stamp completed");' "an activity of the sheet doesn't reach the app"
 evaluate '
+await button("Toolbar").tap();
+const link = (await app.getByText("example.com").first().info()).frame.y;
+if (link < 62) throw new Error(`the sheet of a toolbar button is under the status bar, its header at ${link}`);
+await button("Copy").tap();
+await expect(button("Copy")).toBeHidden();' "the sheet of a toolbar button is misplaced"
+evaluate '
 await button("Image").tap();
 await button("View More").tap();
 const top = (await button("Close").info()).frame.y;

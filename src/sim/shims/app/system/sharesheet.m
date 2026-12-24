@@ -14,10 +14,6 @@
 @interface SUIHostActivityProxy : UIActivity
 + (instancetype)newWithActivityConfiguration:(id)configuration;
 @end
-@interface _UIActivityViewControllerPresentationController : UIPresentationController
-@property UIEdgeInsets layoutMargins;
-- (void)_update;
-@end
 @interface _UIHostActivityProxy : NSObject
 - (instancetype)initWithActivity:(UIActivity *)activity;
 @end
@@ -149,7 +145,7 @@ static NSURL *SRFileOf(id item, BOOL write) {
 }
 @end
 
-static IMP gOrigActivities, gOrigTopActions, gOrigUpdateSize;
+static IMP gOrigActivities, gOrigTopActions, gOrigUpdateSize, gOrigMargins;
 static id sr_initWithActivities(id self, SEL _cmd, NSString *session, NSArray *activities) {
   activities = [activities ?: @[] arrayByAddingObject:[SRSaveToFilesActivity new]];
   return ((id (*)(id, SEL, id, id))gOrigActivities)(self, _cmd, session, activities);
@@ -167,17 +163,15 @@ static id sr_layoutForTopActions(id self, SEL _cmd, id context) {
   }
   return section;
 }
-// The sheet's margins for its new size wait for the service to change its height, which has happened already here. The
-// service also keeps the full size sheet below the status bar.
-static void sr_updateWithCompactSize(_UIActivityViewControllerPresentationController *self, SEL _cmd, BOOL compact,
-                                     BOOL immediately) {
-  ((void (*)(id, SEL, BOOL, BOOL))gOrigUpdateSize)(self, _cmd, compact, NO);
-  if (!compact) {
-    UIEdgeInsets margins = self.layoutMargins;
-    margins.top = self.presentingViewController.view.window.safeAreaInsets.top;
-    self.layoutMargins = margins;
-  }
-  [self _update];
+// The sheet's margins for its new size wait for the service to change its height, which has happened already here.
+static void sr_updateWithCompactSize(id self, SEL _cmd, BOOL compact, BOOL immediately) {
+  ((void (*)(id, SEL, BOOL, BOOL))gOrigUpdateSize)(self, _cmd, compact, YES);
+}
+// The service keeps the sheet below the status bar.
+static UIEdgeInsets sr_layoutMargins(UIPresentationController *self, SEL _cmd) {
+  UIEdgeInsets margins = ((UIEdgeInsets (*)(id, SEL))gOrigMargins)(self, _cmd);
+  margins.top = MAX(margins.top, self.presentingViewController.view.window.safeAreaInsets.top);
+  return margins;
 }
 // The rows behind View More have no name for accessibility, unlike the buttons above them.
 static NSString *sr_rowLabel(id self, SEL _cmd) {
@@ -205,6 +199,7 @@ void SRShareSheetStart(void) {
   gOrigTopActions = SRReplace(@"SHSheetContentLayoutProvider", @"_layoutForTopActionSectionWithContext:", (IMP)sr_layoutForTopActions);
   gOrigUpdateSize = SRReplace(@"_UIActivityViewControllerPresentationController", @"updateWithCompactSize:applyImmediately:",
                               (IMP)sr_updateWithCompactSize);
+  gOrigMargins = SRReplace(@"_UIActivityViewControllerPresentationController", @"layoutMargins", (IMP)sr_layoutMargins);
   class_addMethod(NSClassFromString(@"UIActivityActionGroupCell"), @selector(accessibilityLabel), (IMP)sr_rowLabel, "@@:");
   SRStandInFor(@"com.apple.sharing.sharesheet", ^(NSXPCConnection *connection) {
     SFShareSheetSlotManager *client = [NSClassFromString(@"SFShareSheetSlotManager") new];

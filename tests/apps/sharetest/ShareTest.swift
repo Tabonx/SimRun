@@ -9,16 +9,21 @@ struct ShareTestApp: App {
 
   var body: some Scene {
     WindowGroup {
-      List {
-        Text(status).accessibilityIdentifier("status")
-        ShareLink("Link", item: URL(string: "https://example.com/article")!, subject: Text("Article"))
-        Button("Text") { share(["Shared words"]) }
-        Button("Image") { share([picture]) }
-        Button("File") { share([file]) }
-        Button("Without Copy") { share(["Shared words"], excluding: [.copyToPasteboard]) }
+      NavigationStack {
+        List {
+          Text(status).accessibilityIdentifier("status")
+          ShareLink("Link", item: link, subject: Text("Article"))
+          Button("Text") { share(["Shared words"]) }
+          Button("Image") { share([picture]) }
+          Button("File") { share([file]) }
+          Button("Without Copy") { share(["Shared words"], excluding: [.copyToPasteboard]) }
+        }
+        .toolbar { ShareLink("Toolbar", item: link) }
       }
     }
   }
+
+  private let link = URL(string: "https://example.com/article")!
 
   private var picture: UIImage {
     UIGraphicsImageRenderer(size: CGSize(width: 200, height: 100)).image { context in
