@@ -2,6 +2,7 @@
 // Its methods return DTXRemoteInvocationReceipts, as the proxy of a remote object does.
 #import "xctest.h"
 #import "spi.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 
 @interface DTXRemoteInvocationReceipt : NSObject
@@ -244,6 +245,16 @@ static NSArray *Selected(NSArray *all) {
   return Receipt(nil);
 }
 - (id)_XCT_testCaseWithIdentifier:(id)identifier didFinishActivity:(id)activity {
+  NSString *folder = SRTestPlan()[@"attachments"];
+  for (id attachment in folder ? [activity attachments] : @[]) {
+    [attachment prepareForEncoding];
+    NSString *name = [attachment name] ?: [activity title] ?: @"";
+    NSString *file = [NSString stringWithFormat:@"%@.%@", NSUUID.UUID.UUIDString, [UTType typeWithIdentifier:[attachment uniformTypeIdentifier]].preferredFilenameExtension ?: @"data"];
+    NSString *path = [folder stringByAppendingPathComponent:file];
+    if ([[attachment payload] writeToFile:path atomically:YES]) {
+      SREmit(@{ @"event": @"attachment", @"test": Identifier(identifier), @"name": name, @"path": path });
+    }
+  }
   return Receipt(nil);
 }
 

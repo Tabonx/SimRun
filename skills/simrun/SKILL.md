@@ -211,6 +211,7 @@ simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/Derived
 - It exits 1 if a test fails, and prints the failure's file and line, or what the app printed before a crash.
 - Give your run its own profile (`-p`) when other agents may be running tests too.
 - `-j 4` divides a target's tests among four processes. `--list` lists the tests, `--json` prints a line for each result.
+- `--attachments <folder>` keeps the screenshots and files the tests attach.
 - UI tests can't reach system alerts or the apps of iOS. Key names on the on-screen keyboard are lowercase.
 
 ## Limits

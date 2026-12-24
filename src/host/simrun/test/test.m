@@ -28,6 +28,7 @@ static const char kTestUsage[] =
   "  --window                show the app, with sound\n"
   "  --json                  print a line of JSON for each test, and one for the whole run\n"
   "  --junit <file.xml>      write a JUnit report too\n"
+  "  --attachments <folder>  keep what the tests attach, such as screenshots; --json gives each one's name and path\n"
   "  -v, --verbose           print what the tests print\n";
 
 // One launch of a test process.
@@ -261,6 +262,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   NSMutableDictionary *plan = [[self planFor:target] mutableCopy];
   [plan addEntriesFromDictionary:overrides];
   plan[@"events"] = events;
+  plan[@"attachments"] = self.options[@"attachments"];
   if (target.isUITest) {
     [plan addEntriesFromDictionary:[self automationFor:target profile:profile]];
   }
@@ -389,6 +391,8 @@ static void Drain(int fd, NSMutableData *data) {
     } else {   // a suite's: its setup
       [self add:@{ @"target": target.name, @"test": test, @"profile": profile, @"status": @"failed", @"issues": @[ issue ] }];
     }
+  } else if ([event isEqual:@"attachment"] && r) {
+    r[@"attachments"] = [r[@"attachments"] ?: @[] arrayByAddingObject:@{ @"name": e[@"name"], @"path": e[@"path"] }];
   } else if ([event isEqual:@"skip"] && r) {
     [r[@"issues"] addObject:@{ @"message": e[@"message"] }];
   } else if ([event isEqual:@"finish"] && r) {
@@ -634,7 +638,7 @@ int Test(NSArray<NSString *> *args) {
   NSString *err = ParseOptions(args, @{ @"-o": @"only", @"--only": @"only", @"--skip": @"skip", @"--list": @"list", @"-j": @"jobs", @"--jobs": @"jobs",
                                         @"-p": @"profile", @"--profile": @"profile", @"--timeout": @"timeout", @"--serial": @"serial", @"--app": @"app",
                                         @"-d": @"device", @"--device": @"device", @"-r": @"runtime", @"--runtime": @"runtime",
-                                        @"--window": @"window", @"--junit": @"junit", @"-v": @"verbose", @"--verbose": @"verbose",
+                                        @"--window": @"window", @"--junit": @"junit", @"--attachments": @"attachments", @"-v": @"verbose", @"--verbose": @"verbose",
                                         @"-h": @"help", @"--help": @"help" },
                                [NSSet setWithObjects:@"--list", @"--serial", @"--window", @"-v", @"--verbose", @"-h", @"--help", nil],
                                [NSSet setWithObjects:@"-o", @"--only", @"--skip", @"-p", @"--profile", nil], NO, o, rest);
@@ -661,6 +665,13 @@ int Test(NSArray<NSString *> *args) {
   for (TestTarget *t in all) {
     if (Select(t, o[@"only"], o[@"skip"], names)) {
       [targets addObject:t];
+    }
+  }
+  if (o[@"attachments"]) {
+    NSError *error = nil;
+    o[@"attachments"] = AbsolutePath(o[@"attachments"]);
+    if (![NSFileManager.defaultManager createDirectoryAtPath:o[@"attachments"] withIntermediateDirectories:YES attributes:nil error:&error]) {
+      return Fail(@"%@", error.localizedDescription);
     }
   }
   TestRun *run = [TestRun new];

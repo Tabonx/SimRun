@@ -81,7 +81,8 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
   exits, as testmanagerd does.
 - **The app's end of the socket pair** stays open in the runner until the app answers. macOS shuts down a Unix socket
   whose only reference is a message on its way, as soon as any process closes another Unix socket.
-- **Screen recordings** of UI tests are off (`systemAttachmentLifetime`: never).
+- **Screen recordings** of UI tests are off (`systemAttachmentLifetime`: never). `--attachments <folder>` keeps what the
+  tests attach themselves, which each activity brings to `ide.m` when it ends.
 
 `XCTEST_VERBOSE=1 simrun test -v …` prints every request, and XCTest's own debug log.
 

@@ -158,8 +158,12 @@ final class SUIUITests: XCTestCase {
 
     @MainActor
     func testScreenshot() {
-        let size = app.screenshot().image.size
-        XCTAssertGreaterThan(size.height, size.width)
+        let screenshot = app.screenshot()
+        XCTAssertGreaterThan(screenshot.image.size.height, screenshot.image.size.width)
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "The app"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     @MainActor

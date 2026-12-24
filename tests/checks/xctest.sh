@@ -93,7 +93,12 @@ passed SUIUITests/testWebContent()
 passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()
 failed SUIUITests/testFails()" --only SUIUITests build/xctest/SUI.xctestrun
 check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \
-  --only SUIUITests/testScreenshot --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app
+  --only SUIUITests/testScreenshot --attachments $work/attachments --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app
+python3 -c '
+import json, struct, sys
+[kept] = [a for a in json.loads(open(sys.argv[1]).readline())["attachments"] if a["name"] == "The app"]
+width, height = struct.unpack(">II", open(kept["path"], "rb").read()[16:24])
+sys.exit(not 0 < width < height)' $work/out || fail "a screenshot a test attached"
 
 (( failures )) && { print "$failures failed"; exit 1; }
 print "all passed"

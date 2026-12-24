@@ -123,7 +123,7 @@ $(LIB)/wcd.dylib: $(WCD_OBJ) | $(LIB)
 # shims/xctest: xctest.dylib, in the processes `simrun test` runs tests in (docs/xctest.md)
 XCTEST_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/xctest/*.m))
 $(LIB)/xctest.dylib: $(XCTEST_OBJ) | $(LIB)
-	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework CoreGraphics -framework UIKit -o $@
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework UniformTypeIdentifiers -framework CoreGraphics -framework UIKit -o $@
 	@$(SIGN) $@
 
 # shims/containermanagerd: containermanagerd.dylib, in containermanagerd (SIMNS_DAEMON_INSERT), which would delete
