@@ -255,7 +255,7 @@ static NSString *CacheDirectory(NSString *app) {
     }
   });
   if (!copy && error) {
-    *error = [NSString stringWithFormat:@"Couldn't convert this device build for the Simulator: %@", err];
+    *error = [NSString stringWithFormat:@"Couldn't make a copy of this app that runs here: %@", err];
   }
   return copy;
 }
@@ -374,7 +374,7 @@ static NSString *CacheDirectory(NSString *app) {
   [stamp writeToFile:stampPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
   [fm removeItemAtPath:old error:nil];
   [fm removeItemAtPath:work error:nil];
-  fprintf(stderr, "[simrund] converted device build %s for the Simulator in %.2f s: %s\n", app.UTF8String,
+  fprintf(stderr, "[simrund] converted and signed a copy of %s in %.2f s: %s\n", app.UTF8String,
           CFAbsoluteTimeGetCurrent() - start, copy.UTF8String);
   return copy;
 }

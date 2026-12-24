@@ -7,7 +7,7 @@
 @interface SRAppInfo : NSObject
 @property (readonly) NSString *path, *name, *bundleIdentifier, *executablePath;
 @property (readonly) NSImage *icon;
-@property (readonly) BOOL deviceBuild;   // built for iPhone/iPad devices: SimRun runs a converted copy (devicebuild.h)
+@property (readonly) BOOL runsAsCopy;   // a device build, or unsealed: SimRun runs a copy it converts and signs (devicebuild.h)
 @property (readonly) SRPlatform platform;   // the Simulator it is built for (or converted for)
 // An iPhone app's Watch apps that SimRun can run: the watchOS Simulator apps in its Watch/ folder, as Xcode embeds them.
 // SimRun runs them on the paired Apple Watch along with it (docs/pairing.md).

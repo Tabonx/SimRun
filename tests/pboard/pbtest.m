@@ -48,6 +48,17 @@ static void selftest(void) {
   named.string = @"named";
   check([[UIPasteboard pasteboardWithName:@"dev.simrun.pbtest" create:NO].string isEqual:@"named"], @"named pasteboard");
 
+  int kept = 0;
+  for (int i = 0; i < 50; i++) {
+    NSString *copy = [NSString stringWithFormat:@"copy %d", i];
+    @autoreleasepool {
+      pb.string = copy;
+      [NSNotificationCenter.defaultCenter postNotificationName:@"com.apple.pasteboard.changed" object:nil userInfo:@{ @"state": @(1000000 + i) }];
+    }
+    kept += [pb.string isEqual:copy];
+  }
+  check(kept == 50, [NSString stringWithFormat:@"copies survive UIKit dropping its cache (%d of 50)", kept]);
+
   pb.string = s;   // leave something recognizable behind (pbpaste on the Mac should print it)
   usleep(300000);  // the save reaches the pasteboard server asynchronously: don't exit before it lands
   printf("%s (general pasteboard now holds \"%s\")\n", gFail ? "FAILED" : "PASSED", s.UTF8String);

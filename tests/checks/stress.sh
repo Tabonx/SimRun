@@ -43,8 +43,8 @@ for i in {1..10}; do
   simrun set Hello -p one orientation=landscape-left > /dev/null && simrun set Hello -p one orientation=portrait > /dev/null || fail "turning"
   sleep 0.3
 done
-for i in {1..50}; do (( $(screens) <= 5 )) && break; sleep 0.2; done
-(( $(screens) <= 5 )) || fail "SimRun keeps $(screens) pictures of a screen that turned"
+for i in {1..50}; do kept=$(screens); (( kept <= 5 )) && break; sleep 0.2; done
+(( kept <= 5 )) || fail "SimRun keeps $kept pictures of a screen that turned"
 simrun quit Hello -p one; wait $client
 echo "ok   turns"
 

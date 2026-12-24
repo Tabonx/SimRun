@@ -42,6 +42,7 @@ passed StoppedTests/test2RunsAfterwards()
 passed ModernTests/passes()
 failed ModernTests/fails()
 skipped ModernTests/skips()
+skipped ConfinedTests/testCannotReadTheMac()
 failed ModernTests/takes(number:)
 failed ModernTests/takesInOrder(number:)
 expected failure ModernTests/knownIssue()
@@ -56,7 +57,7 @@ check "an app's tests" 1 "$own
 skipped DeadlyTests/test2Hangs()
 passed LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" build/xctest/SUI.app
-check "an .xctestrun file: its arguments, environment and skipped tests" 1 "$own
+check "an .xctestrun file: its arguments, environment and skipped tests" 1 "$(print -r -- "$own" | grep -v 'ModernTests/skips')
 passed LegacyTests/testWindowOfTheHost()
 passed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --only UnitTests build/xctest/SUI.xctestrun
 check "two processes" 1 "$own
@@ -66,7 +67,10 @@ failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 --junit $w
 python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
-sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("20", "8", "4", 20))' $work/junit.xml || fail "the JUnit report"
+sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("21", "8", "5", 21))' $work/junit.xml || fail "the JUnit report"
+print secret > $work/secret
+SECRET=$work/secret check "confined tests" 0 "passed ConfinedTests/testCannotReadTheMac()
+passed LegacyTests/testPasses()" --sandbox --only ConfinedTests --only LegacyTests/testPasses $bundle
 HANG=1 check "a test that hangs" 1 "timed out DeadlyTests/test2Hangs()
 passed DeadlyTests/test3RunsAfterACrash()" --timeout 5 --only DeadlyTests --skip DeadlyTests/test1Crashes $bundle
 NAP=60 check "a minute that only passes, skipped" 0 "passed LegacyTests/testAwaits()" --timeout 30 --clock jump --only LegacyTests/testAwaits $bundle
@@ -113,6 +117,7 @@ check "UI tests on a clock that jumps" 1 "$ui" --clock jump --only SUIUITests bu
 simrun test -p $PROFILE --json --clock jump --only SUIUITests/testFails build/xctest/SUI.xctestrun | python3 -c '
 import json, sys
 sys.exit(json.loads(sys.stdin.readline())["duration"] > 60)' || fail "a clock that ran ahead while XCTest slept after a launch"
+check "confined UI tests" 0 "passed SUIUITests/testBackgroundAndBack()" --sandbox --only SUIUITests/testBackgroundAndBack build/xctest/SUI.xctestrun
 check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \
   --only SUIUITests/testScreenshot --attachments $work/attachments --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app
 python3 -c '
@@ -120,6 +125,11 @@ import json, struct, sys
 [kept] = [a for a in json.loads(open(sys.argv[1]).readline())["attachments"] if a["name"] == "The app"]
 width, height = struct.unpack(">II", open(kept["path"], "rb").read()[16:24])
 sys.exit(not 0 < width < height)' $work/out || fail "a screenshot a test attached"
+unsigned=build/xctest/unsigned/SUIUITests-Runner.app   # always there: SimRun keeps a copy for each path
+rm -rf $unsigned && ditto build/xctest/SUIUITests-Runner.app $unsigned && rm -r $unsigned/_CodeSignature
+cp "$(xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner" $unsigned/SUIUITests-Runner
+check "a UI test runner built with signing off" 0 "passed SUIUITests/testStepperCounts()" \
+  --only SUIUITests/testStepperCounts --app build/xctest/SUI.app $unsigned
 
 simrun test -p $PROFILE --json --only LegacyTests/testFails $bundle | grep -q '"symbol":"LegacyTests.testFails()"' || fail "the callers of a failure"
 

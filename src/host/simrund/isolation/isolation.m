@@ -6,10 +6,19 @@
 extern char *sandbox_extension_issue_file(const char *extension, const char *path, uint32_t flags);
 static const char kExtension[] = "com.apple.app-sandbox.read-write";
 
-// `path` as the kernel sees it (/private/tmp, not /tmp), quoted for a profile.
-static NSString *Quoted(NSString *path) {
+// `path` as the kernel sees it (/private/tmp, not /tmp), also that of a file yet to be made.
+static NSString *Real(NSString *path) {
   char real[PATH_MAX];
-  NSString *s = realpath(path.fileSystemRepresentation, real) ? @(real) : path;
+  if (path.length < 2) {
+    return path;
+  }
+  if (realpath(path.fileSystemRepresentation, real)) {
+    return @(real);
+  }
+  return [Real(path.stringByDeletingLastPathComponent) stringByAppendingPathComponent:path.lastPathComponent];
+}
+static NSString *Quoted(NSString *path) {
+  NSString *s = Real(path);
   s = [[s stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"] stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
   return [NSString stringWithFormat:@"\"%@\"", s];
 }
@@ -32,6 +41,8 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
   NSString *exe = argv.firstObject, *dir = exe.stringByDeletingLastPathComponent;
   NSMutableArray *readable = [NSMutableArray arrayWithObjects:[dir.pathExtension isEqualToString:@"app"] ? dir : exe,
                               [SREnvironment libraryDirectory], nil];
+  NSMutableArray *writable = [@[ home, [SREnvironment metricsDirectory] ] mutableCopy];
+  [writable addObjectsFromArray:files ?: @[]];
   NSString *root = nil;
   for (NSUInteger i = 0; i < env.count; i++) {
     NSString *kv = env[i];
@@ -41,10 +52,12 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
       root = value;
     }
     // what the user told the app or SimRun to read
-    if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {
+    if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="] || [kv hasPrefix:@"DYLD_FRAMEWORK_PATH="] || [kv hasPrefix:@"DYLD_LIBRARY_PATH="]) {
       [readable addObjectsFromArray:[value componentsSeparatedByString:@":"]];
-    } else if (([kv hasPrefix:@"AUDIO_INPUT="] || [kv hasPrefix:@"CAMERA_INPUT="]) && value.absolutePath) {
+    } else if (([kv hasPrefix:@"AUDIO_INPUT="] || [kv hasPrefix:@"CAMERA_INPUT="] || [kv hasPrefix:@"NETWORK_REPLAY="]) && value.absolutePath) {
       [readable addObject:value];
+    } else if ([kv hasPrefix:@"NETWORK_RECORD="] && value.absolutePath) {
+      [writable addObject:value];
     }
     if ([kv hasPrefix:@"DYLD_"]) {
       env[i] = [@"SIMBOX_" stringByAppendingString:kv];
@@ -58,7 +71,6 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
   if (root) {
     [readable addObject:root];
   }
-  NSArray *writable = [@[ home, [SREnvironment metricsDirectory] ] arrayByAddingObjectsFromArray:files ?: @[]];
   // Later rules win. Files' metadata stays readable: paths are resolved through folders the app has no business in.
   NSString *profile = [NSString stringWithFormat:
       @"(version 1)\n(allow default)\n"

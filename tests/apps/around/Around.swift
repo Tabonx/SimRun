@@ -1,4 +1,4 @@
-// Around: what the system shows around an app (docs/springboard.md): permission alerts, banners, the share sheet, Live
+// Around: what the system shows around an app (docs/springboard.md): permission alerts, banners, Live
 // Activities, its icon and widget on the Home Screen. Each button starts one, and each answer is a line on stdout and the
 // text at the bottom. `-do <button>` presses it at launch.
 import ActivityKit
@@ -25,14 +25,6 @@ nonisolated func event(_ line: String) {
   DispatchQueue.main.async { Last.shared.event = line }
 }
 
-final class Order: UIActivity {
-  override var activityTitle: String? { "Order" }
-  override var activityImage: UIImage? { UIImage(systemName: "cart") }
-  override var activityType: UIActivity.ActivityType? { UIActivity.ActivityType("order") }
-  override func canPerform(withActivityItems items: [Any]) -> Bool { true }
-  override func perform() { activityDidFinish(true) }
-}
-
 @MainActor final class Around: NSObject, UNUserNotificationCenterDelegate, CLLocationManagerDelegate, ASWebAuthenticationPresentationContextProviding {
   static let shared = Around()
   let center = UNUserNotificationCenter.current()
@@ -52,7 +44,7 @@ final class Order: UIActivity {
   }
 
   static let names = ["notifications", "camera", "microphone", "contacts", "photos", "photos-add", "calendar", "reminders", "tracking", "speech", "location",
-                      "location-always", "notify", "notify-actions", "share", "share-image", "activity", "activity-update", "activity-end", "sign-in", "review", "subscriptions", "region", "alert"]
+                      "location-always", "notify", "notify-actions", "activity", "activity-update", "activity-end", "sign-in", "review", "subscriptions", "region", "alert"]
 
   func perform(_ name: String) async {
     switch name {
@@ -94,14 +86,6 @@ final class Order: UIActivity {
       } catch {
         event("not notified: \(error)")
       }
-    case "share":
-      share([URL(string: "https://example.com/cake")!])
-    case "share-image":
-      let image = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 200)).image { context in
-        UIColor.orange.setFill()
-        context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
-      }
-      share([image, "A cake"])
     case "activity":
       do {
         let content = ActivityContent(state: Baking.ContentState(minutes: 12), staleDate: nil)
@@ -148,15 +132,6 @@ final class Order: UIActivity {
     default:
       event("no \(name)")
     }
-  }
-
-  func share(_ items: [Any]) {
-    let sheet = UIActivityViewController(activityItems: items, applicationActivities: [Order()])
-    sheet.completionWithItemsHandler = { type, done, _, error in
-      event("shared \(type?.rawValue ?? "nowhere") \(done) \(error.map { "\($0)" } ?? "")")
-    }
-    sheet.popoverPresentationController?.sourceView = top.view   // on an iPad
-    top.present(sheet, animated: true)
   }
 
   func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { scene.keyWindow! }

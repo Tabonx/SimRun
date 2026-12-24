@@ -186,16 +186,7 @@ static id sr_requestViewController(Class self, SEL _cmd, NSString *name, NSStrin
   return [NSClassFromString(@"_UIAsyncInvocation") emptyInvocation];   // would cancel the request
 }
 
-// SharingUIService, an app, would draw the share sheet. ShareSheet can do it in the app, with what sharingd tells it.
-static BOOL sr_useRemoteUIService(id self, SEL _cmd) {
-  return NO;
-}
-
 void SRViewServicesStart(void) {
-  Method sheet = class_getInstanceMethod(NSClassFromString(@"SHSheetContext"), NSSelectorFromString(@"useRemoteUIService"));
-  if (sheet) {
-    method_setImplementation(sheet, (IMP)sr_useRemoteUIService);
-  }
   Method m = class_getClassMethod(NSClassFromString(@"_UIRemoteViewController"),
                                   NSSelectorFromString(@"requestViewController:fromServiceWithBundleIdentifier:connectionHandler:"));
   if (m) {

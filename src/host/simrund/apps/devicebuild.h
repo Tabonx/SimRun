@@ -1,5 +1,6 @@
 // devicebuild.h — running apps built for iPhone/iPad devices: SimRun runs a copy of the bundle converted into an iOS
-// Simulator build, kept in its caches and made again when the app changes.
+// Simulator build, kept in its caches and made again when the app changes. A simulator build macOS wouldn't start for
+// its signature (SRAppInfo's runsAsCopy) goes the same way: only the signatures of its copy differ.
 #pragma once
 #import <Foundation/Foundation.h>
 

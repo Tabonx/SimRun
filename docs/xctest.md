@@ -13,7 +13,8 @@ simrun test Package.xctest                                                  # a 
 
 `simrun test --help` lists the options.
 
-- An `.xctestrun` file brings its environment, arguments, and selected and skipped tests.
+- An `.xctestrun` file brings its environment, arguments, and selected and skipped tests. A selection by tags
+  is not followed.
 - Tests are named as xcodebuild names them: `Target`, `Suite`, `Suite/test` or `Target/Suite/test`. `()` can be left
   out.
 - A failure is printed with its file and line. A test that crashes is printed with what the app printed during it, and
@@ -23,6 +24,8 @@ simrun test Package.xctest                                                  # a 
 - `-j 4` divides a target's tests among four processes, each with a profile of its own. `-p a -p b` names the
   profiles. A suite stays in one process unless it is larger than a process's share.
 - The profile is `test` unless `-p` says otherwise, so tests don't touch the app's usual data.
+- `--sandbox` confines the tests and the app they test ([isolation.md](isolation.md)). They can't write next to their
+  bundle then.
 - The exit status is 0 when all tests passed, 1 when one failed or none ran, and 2 for wrong arguments.
 - `--json` prints one object per finished test, and a `summary` last. `--junit` writes a JUnit report.
 

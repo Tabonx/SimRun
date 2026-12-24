@@ -68,6 +68,15 @@ static NSString *SRRefFor(id e) {
 }
 
 // ---------------------------------------------------------------- walking
+@interface UIView (SRAllSubviews)
+- (NSArray<UIView *> *)_allSubviews;
+@end
+
+// `subviews` leaves out the views UIKit itself puts in a view of the app, such as a document app's launch screen.
+static NSArray<UIView *> *SRSubviews(UIView *v) {
+  return [v respondsToSelector:@selector(_allSubviews)] ? v._allSubviews : v.subviews;
+}
+
 // e's children in the order the container gives them; *geometric when it gives none and they are just its subviews
 // (in stacking order, which says nothing about reading order).
 static NSArray *SRChildren(id e, BOOL *geometric) {
@@ -95,7 +104,7 @@ static NSArray *SRChildren(id e, BOOL *geometric) {
   if (geometric) {
     *geometric = YES;
   }
-  return ((UIView *)e).subviews;
+  return SRSubviews(e);
 }
 
 static BOOL SRHidden(id e) {
@@ -300,7 +309,7 @@ static BOOL SRHidesSiblings(UIView *v) {
     return NO;
   }
   BOOL hides = v.accessibilityViewIsModal;
-  for (UIView *k in v.subviews) {
+  for (UIView *k in SRSubviews(v)) {
     hides = hides || ([k isKindOfClass:dimming] && k.accessibilityViewIsModal && !SRHidden(k));
   }
   return hides;

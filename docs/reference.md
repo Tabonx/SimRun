@@ -149,7 +149,7 @@ select all) go to the app while one of its windows is key.
 - No secure paste (`UIPasteControl`) or pasteboard pattern detection ([pasteboard.md](pasteboard.md)).
 - No LaunchServices: UTType knows the types that the runtime and the app declare, not other apps' ([system.md](system.md#the-app-as-launchservices-knows-it)).
 - Drag & drop only within an app ([dragdrop.md](dragdrop.md)).
-- Document pickers show the Mac's file system, not file providers; `UIDocumentBrowserViewController` isn't covered
+- Document pickers show the Mac's file system, not file providers, and a document app's browser only lists its Documents
   ([docpicker.md](docpicker.md)).
 - Keychain items have no access control: stored in plaintext, never prompt for Face ID or a passcode
   ([keychain.md](keychain.md)).

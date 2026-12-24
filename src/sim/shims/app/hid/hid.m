@@ -85,6 +85,7 @@ static uint32_t kKeyboardSource = 1;
 - (void)_enqueueHIDEvent:(IOHIDEventRef)e;
 - (UIEvent *)_touchesEvent;
 - (uint32_t)_contextId;
+- (NSArray<UIWindow *> *)_allWindowsIncludingInternalWindows:(BOOL)internal onlyVisibleWindows:(BOOL)visible;
 @end
 
 static void SRHIDOnMain(dispatch_block_t b) {
@@ -98,7 +99,7 @@ static void SRHIDOnMain(dispatch_block_t b) {
 // ---------------------------------------------------------------- touch routing (what backboardd's hit-test does)
 // backboardd picks the CAContext under the finger at touch-down (CAWindowServer contextIdAtPosition) and keeps it for
 // the whole touch. In-process we do the UIKit-level equivalent: topmost visible window of the active scene whose
-// -hitTest: returns a view. Windows at the same level: later in UIWindowScene.windows wins.
+// -hitTest: returns a view. Windows at the same level: later in the scene's list wins.
 static UIWindowScene *SRHIDScene(void) {
   UIWindowScene *best = nil;
   for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
@@ -115,6 +116,9 @@ static UIWindowScene *SRHIDScene(void) {
 UIView *SRHIDHitTest(UIWindow *w, CGPoint p) {
   return [w hitTest:p withEvent:[UIApplication.sharedApplication _touchesEvent]];
 }
+NSArray<UIWindow *> *SRHIDWindows(UIWindowScene *scene) {
+  return [scene _allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES];
+}
 UIWindow *SRHIDWindowAt(CGPoint p) {
   if (SRProcessRole() == SRRoleSpringBoard) {
     for (UIWindow *w in SRShellWindows().reverseObjectEnumerator) {
@@ -129,7 +133,7 @@ UIWindow *SRHIDWindowAt(CGPoint p) {
   if (!keyboard.hidden && [keyboard hitTest:p withEvent:nil]) {
     return keyboard;
   }
-  NSArray<UIWindow *> *wins = [ws.windows sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
+  NSArray<UIWindow *> *wins = [SRHIDWindows(ws) sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
     return a.windowLevel < b.windowLevel ? NSOrderedDescending : a.windowLevel > b.windowLevel ? NSOrderedAscending : NSOrderedSame;
   }];
   // stable sort keeps original order for equal levels; we want the last-added on top => iterate equal-level runs reversed

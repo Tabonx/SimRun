@@ -408,8 +408,8 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     r.appPath = target;
     SRAppInfo *info = [SRAppInfo infoWithPath:target];
     exe = info.executablePath;
-    if (info.deviceBuild) {
-      r.deviceBuild = target;
+    if (info.runsAsCopy) {
+      r.copiedApp = target;
     }
   } else if ([target.stringByDeletingLastPathComponent.pathExtension isEqualToString:@"app"]) {
     r.appPath = target.stringByDeletingLastPathComponent;   // lets the launcher show it as running
@@ -431,6 +431,12 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   r.profile = [SREnvironment normalizedProfile:SRString(d, @"profile")];
   r.headless = [d[@"headless"] isEqual:@YES];
   r.withWatchApp = [d[@"withWatchApp"] isEqual:@YES];
+  for (NSString *p in [d[@"writable"] isKindOfClass:NSArray.class] ? d[@"writable"] : @[]) {
+    if (![p isKindOfClass:NSString.class] || !p.absolutePath) {
+      return @"Bad request";
+    }
+  }
+  r.writable = d[@"writable"];
   if ([d[@"pick"] isKindOfClass:NSArray.class]) {
     NSMutableArray *presets = [NSMutableArray array];
     for (NSString *p in d[@"pick"]) {

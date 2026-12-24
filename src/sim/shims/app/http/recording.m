@@ -43,23 +43,27 @@ static NSString *RedactBody(NSString *s, NSString *type) {
 // ---------------------------------------------------------------- writing
 static NSString *const kEnd = @"\n]}}\n";
 
-static NSString *RecordPath(void) {
-  const char *p = getenv("NETWORK_RECORD");
-  return p && *p ? @(p) : nil;
+// Asked for as soon as the process connects anywhere, which can be before Foundation is there: C only.
+static const char *PathIn(const char *variable) {
+  const char *p = getenv(variable);
+  return p && *p ? p : NULL;
 }
 BOOL SRNetworkRecords(void) {
-  return RecordPath() != nil;
-}
-static NSString *ReplayPath(void) {
-  const char *p = getenv("NETWORK_REPLAY");
-  return p && *p ? @(p) : nil;
+  return PathIn("NETWORK_RECORD") != NULL;
 }
 BOOL SRNetworkReplays(void) {
-  return ReplayPath() != nil;
+  return PathIn("NETWORK_REPLAY") != NULL;
 }
 // Recording into the file that is replayed: what isn't in it yet comes from the network, and is from then on.
 BOOL SRNetworkAddsToReplay(void) {
-  return SRNetworkReplays() && [RecordPath() isEqual:ReplayPath()];
+  const char *record = PathIn("NETWORK_RECORD"), *replay = PathIn("NETWORK_REPLAY");
+  return record && replay && !strcmp(record, replay);
+}
+static NSString *RecordPath(void) {
+  return SRNetworkRecords() ? @(PathIn("NETWORK_RECORD")) : nil;
+}
+static NSString *ReplayPath(void) {
+  return SRNetworkReplays() ? @(PathIn("NETWORK_REPLAY")) : nil;
 }
 
 static NSArray *Headers(NSDictionary<NSString *, NSString *> *headers, BOOL response) {

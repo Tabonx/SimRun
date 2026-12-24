@@ -1,7 +1,8 @@
 # Keeping an app out of the Mac's files
 
 Apps run as you, so by default an app reaches every file you do, as in Apple's Simulator. `simrun run --sandbox` (or
-`SANDBOX=1`, or Launch With… ▸ Files in the launcher) confines one to what a phone would give it.
+`SANDBOX=1`, or Launch With… ▸ Files in the launcher) confines one to what a phone would give it. `simrun test --sandbox`
+does so to tests.
 
 | | With `--sandbox` |
 |---|---|
@@ -11,7 +12,8 @@ Apps run as you, so by default an app reaches every file you do, as in Apple's S
 | `/Users`, `/Volumes`, `/tmp`, `/var/folders` | nothing, but whether a path exists |
 | The rest of the Mac: the system, the runtime | read |
 | Files the user picks in a file picker | read and write |
-| Files named in the app's arguments, `--mic`, `--camera`, `--insert` | read |
+| Files named in the app's arguments, `--mic`, `--camera`, `--insert`, `--replay`; the products of tests | read |
+| The recording named in `--record` | read and write |
 | The network, SimRun's services | as without |
 | Signals | only to itself and the processes it started |
 

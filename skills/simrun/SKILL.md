@@ -226,7 +226,10 @@ Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright
 
 - **File pickers** show as a blank sheet. After the tap that opens one, `simrun pick MyApp` says what it takes,
   `simrun pick MyApp /tmp/photo.jpg` answers it (a save picker takes a folder or a path), `--cancel` closes it.
-  `run --pick <file or folder>` answers every one.
+  `run --pick <file or folder>` answers every one. A document app lists its Documents, and its Browse button is such a
+  picker.
+- **The share sheet** lists the app's activities, Copy and Save to Files (another such picker), but no other apps. Rows
+  below the round buttons are behind View More.
 - **Microphone and camera:** launch with `--mic speech.m4a` or `--camera qr.png`. With files, macOS asks the user for no
   permission. The audio plays from its start each time the app starts recording.
 
@@ -261,6 +264,7 @@ simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/Derived
 - Give your run its own profile (`-p`) when other agents may be running tests too.
 - `-j 4` divides a target's tests among four processes. `--list` lists the tests, `--json` prints a line for each result.
 - `--attachments <folder>` keeps the screenshots and files the tests attach.
+- `--sandbox` keeps the tests and the app out of the Mac's files, as with `simrun run`. Use it for code you don't trust.
 - UI tests can answer permission alerts, tap banners and use the Home Screen through `com.apple.springboard`, but not
   the apps of iOS. Key names on the on-screen keyboard are lowercase.
 

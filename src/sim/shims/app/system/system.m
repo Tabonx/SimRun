@@ -9,7 +9,8 @@
 //   widgets.m     the app's widget extension, run to draw its timelines
 //   intents.m     the app's App Intents, performed
 //   tasks.m       background tasks, run on demand
-//   viewservices.m  Safari's screens (SFSafariViewController, ASWebAuthenticationSession) and the share sheet, run in the app
+//   viewservices.m  Safari's screens (SFSafariViewController, ASWebAuthenticationSession), run in the app
+//   sharesheet.m  UIActivityViewController, drawn in the app, and Save to Files
 //   services.m    the daemons' XPC services the others stand in for
 //
 // An operation runs in the app, on its main thread, and hands UIKit what SpringBoard would send. SimRun reaches it with a
@@ -141,6 +142,7 @@ void SRSystemStart(void) {
   SRStoreStart();
   SRMediaStart();
   SRViewServicesStart();
+  SRShareSheetStart();
   SRSystemOn(@"launched", ^(NSDictionary *args, SRSystemReply reply) {   // what the app was launched for has failed, or not
     reply(nil, gLaunchProblem);
   });

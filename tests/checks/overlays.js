@@ -140,6 +140,14 @@ await step('diff: only what changed, and refs that last', async () => {
   await app.getByTestId('BackButton').tap();
 });
 
+await step('a window without a root view controller', async () => {
+  await button('Bare window').tap();
+  await status('bare window');
+  await button('Alert').tap();
+  await button('Cancel').tap();
+  await status('alert: cancel');
+});
+
 await step('nested pages', async () => {
   await app.swipe(200, 700, 200, 200);
   await button('Nested').tap();

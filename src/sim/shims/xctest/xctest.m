@@ -19,7 +19,13 @@ NSDictionary *SRTestPlan(void) {
   dispatch_once(&once, ^{
     const char *path = getenv("SIMRUN_TEST");
     NSData *data = path ? [NSData dataWithContentsOfFile:@(path)] : nil;
-    plan = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    NSMutableDictionary *read = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil] : nil;
+    // an app that runs as a copy (devicebuild.h) has its tests in the copy
+    NSString *own = [NSBundle.mainBundle.builtInPlugInsPath stringByAppendingPathComponent:[read[@"bundle"] lastPathComponent]];
+    if (own && [NSFileManager.defaultManager fileExistsAtPath:own]) {
+      read[@"bundle"] = own;
+    }
+    plan = read;
   });
   return plan;
 }

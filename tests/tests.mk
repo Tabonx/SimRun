@@ -45,6 +45,9 @@ PickerTest_DIR   := tests/apps/pickertest
 PickerTest_SRC   := $(PickerTest_DIR)/main.m
 PickerTest_CC    := $(SIMCC)
 PickerTest_FLAGS := -framework UIKit -framework UniformTypeIdentifiers
+DocTest_DIR      := tests/apps/doctest
+DocTest_SRC      := $(DocTest_DIR)/DocTest.swift
+DocTest_CC       := $(call IOS_SWIFT,18.0)
 # BGDownload: a background URLSession download. Like Xcode's simulator builds, its entitlements (application-identifier,
 # which nsurlsessiond takes the client's bundle ID from on iOS 26 and earlier) go in __TEXT,__entitlements.
 BGDownload_DIR   := tests/apps/bgdownload
@@ -59,6 +62,19 @@ SUI_CC         := $(call IOS_SWIFT,17.0)
 Overlays_DIR   := tests/apps/overlays
 Overlays_SRC   := $(Overlays_DIR)/Overlays.swift
 Overlays_CC    := $(call IOS_SWIFT,17.0)
+# StoryboardTest: an app without scenes, which UIKit starts only if it was linked with an SDK before 27
+StoryboardTest_DIR       := tests/apps/storyboard
+StoryboardTest_SRC       := $(StoryboardTest_DIR)/main.m
+StoryboardTest_CC        := $(SIMCC)
+StoryboardTest_FLAGS     := -framework UIKit -Wl,-platform_version,ios-simulator,17.0,18.0
+StoryboardTest_RESOURCES := $(BUILD)/storyboard/Main.storyboardc
+$(StoryboardTest_RESOURCES): $(StoryboardTest_DIR)/Main.storyboard
+	@mkdir -p $(@D)
+	xcrun ibtool --compile $@ --target-device iphone --target-device ipad --minimum-deployment-target 17.0 $<
+# ShareTest: the share sheet of ShareLink and UIActivityViewController
+ShareTest_DIR  := tests/apps/sharetest
+ShareTest_SRC  := $(ShareTest_DIR)/ShareTest.swift
+ShareTest_CC   := $(call IOS_SWIFT,17.0)
 # RepeatTest: what tests/determinism drives; it needs an app group and keychain, so entitlements as BGDownload's.
 RepeatTest_DIR   := tests/apps/repeattest
 RepeatTest_SRC   := $(RepeatTest_DIR)/RepeatTest.swift
@@ -134,7 +150,7 @@ $(Around_PLUGINS): $(Around_WIDGETS) $(Around_DIR)/Widgets/Info.plist $(Around_I
 	$(Around_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/AroundWidgets
 	@$(SIGN) $@ 2>/dev/null
 
-TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
+TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share

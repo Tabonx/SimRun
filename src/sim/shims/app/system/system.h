@@ -54,6 +54,7 @@ SR_HIDDEN int SRLocationAuthorization(void);   // location.m: CLAuthorizationSta
 SR_HIDDEN void SRAuthorizeLocation(int status);
 SR_HIDDEN void SRLocationTellState(BOOL foreground);   // location.m: for locationd, which asks whether the app is in use
 SR_HIDDEN void SRViewServicesStart(void);
+SR_HIDDEN void SRShareSheetStart(void);
 
 // services.m: connects the app's XPC connections to a Mach service to an object `accept` sets on them (the exported
 // object and the interfaces). Call as the module starts.
