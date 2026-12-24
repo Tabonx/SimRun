@@ -100,6 +100,7 @@ them in Launch With….
 | `SYSTEM_BACKGROUND_SECONDS=secs` | How long an app in the background may finish its background tasks (default 30) ([system.md](system.md#the-life-of-an-app)) |
 | `SCRIPT_DISABLE=1` | `simrun eval` can't run scripts in the app |
 | `RELOAD=1` | The bodies of the app's own SwiftUI views, modifiers and styles are `AnyView`s, so `simrun reload` can give them other types ([hot-reload.md](hot-reload.md#run---reload)) (`simrun run --reload`) |
+| `CONFORMANCES_DISABLE=1` | The Swift runtime searches the app's protocol conformances itself, as in Simulator.app ([launch.md](launch.md#swift-conformances)) |
 | `RELOAD_DISABLE=1` | `simrun reload` can't change the app |
 | `SCRIPT_AX_FULL=1` | Load all of UIKit's accessibility support at the first snapshot, as UIKit does, instead of what the screen needs ([scripting.md](scripting.md#the-accessibility-tree)) |
 | `SCRIPT_PRELOAD=1` | Load accessibility support after the app's first frame instead of at the first script. `--headless` sets it |

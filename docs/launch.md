@@ -55,6 +55,31 @@ the app loads as slowly as before. This works with SIP on, because Simulator app
 | UIKit's accessibility bundle (466 images), on a script's first look | 1.0–1.4 s | 0.14 s |
 | First focus of a text field | 0.29 s | 0.11 s |
 
+## Swift conformances
+
+Two thirds of the CPU time of Epoch's launch was the Swift runtime looking up protocol conformances. For a type it has not
+seen yet it asks dyld, which has a table for the shared cache and, on a device and the Mac, one for the app's libraries.
+In a Simulator process neither helps, in Simulator.app as here:
+
+- dyld_sim has no table of the app's libraries (`_dyld_has_preoptimized_swift_protocol_conformances` is always false).
+- The Mac's libsystem_kernel, libsystem_platform and libsystem_pthread take the place of the cached ones, so
+  `dyld_shared_cache_some_image_overridden` is true. The runtime then goes through the conformances of every cached
+  library as well, for each question. SwiftUI and AttributeGraph ask tens of thousands in a launch.
+
+`app/swift/conformances.m` answers both. It interposes the functions dyld has for this, with an index of the app's
+conformances, and says that the cache is overridden only if a library with conformances overrides a cached one. A library
+is left to the runtime's search if it has a conformance that another one has too, unless the compiler made both for a type
+imported from C.
+
+With `SWIFT_DEBUG_VALIDATE_SHARED_CACHE_PROTOCOL_CONFORMANCES=1` in the app's environment the runtime compares each answer
+with its own search and aborts at a difference. The `conformances` check does that, and Epoch's launch passes it.
+`CONFORMANCES_DISABLE=1` turns the index off. Runtimes before iOS 27 have no shared cache here and don't ask for an index.
+
+| Epoch's show detail, until it is idle | Before | After |
+|---|---|---|
+| CPU of the app | 4.9 s | 1.9 s |
+| Instructions | 20.1 billion | 8.0 billion |
+
 ## Priority
 
 A process without a role runs its main thread at priority 31. Apps in the Simulator have 47. On a busy Mac SimRun's apps
@@ -99,6 +124,7 @@ See [render.md](render.md#frame-ownership-tearingflicker-fix) for how many displ
 make -j4 core test-apps build/tests/probe.dylib
 tests/launch/bench.py --spawned --simulator <udid> --runs 7 build/apps/SUI.app
 tests/launch/bench.py --load 30 build/apps/SUI.app        # beside 30 busy processes
+tests/launch/cost.py --apps 8 --idle 10 build/apps/SUI.app   # CPU and memory, of the app and of each process of SimRun
 python3 -m unittest discover -s tests/launch
 ```
 
