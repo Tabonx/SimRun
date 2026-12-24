@@ -10,8 +10,6 @@
 #import "running/running.h"
 
 static const char kUsageText[] =
-  "usage: simrun <command> [options]\n"
-  "\n"
   "  run [options] <App.app | sim-binary> [args...]\n"
   "        Run an app in SimRun (started in the background if it isn't open). Its output goes to this terminal,\n"
   "        Ctrl-C quits it, and simrun exits with its status. Arguments after the app are the app's.\n"
@@ -204,21 +202,14 @@ static NSString *UsageOf(NSString *command) {
   return found.count ? [found componentsJoinedByString:@"\n"] : nil;
 }
 
-static int Help(NSArray<NSString *> *args) {
-  NSString *usage = args.count ? UsageOf(args[0]) : @(kUsageText);
-  if (!usage) {
-    return FailWith(Error(@"usage", @"unknown command %@ (simrun help lists them)", args[0]), nil);
-  }
-  puts(usage.UTF8String);
-  return kOK;
-}
+static NSString *Overview(void);
 
 int Usage(void) {
   NSString *usage = gCommand ? UsageOf(gCommand) : nil;
   if (gJSON) {
     return FailWith(Error(@"usage", @"wrong arguments (simrun help %@)", gCommand ?: @"lists them"), nil);
   }
-  fprintf(stderr, "%s\n", usage ? [@"wrong arguments, usage:\n" stringByAppendingString:usage].UTF8String : kUsageText);
+  fprintf(stderr, "%s\n", (usage ? [@"wrong arguments, usage:\n" stringByAppendingString:usage] : Overview()).UTF8String);
   return kUsage;
 }
 
@@ -726,6 +717,90 @@ static int Log(NSArray<NSString *> *args) {
   return args.count ? Usage() : Logs(@[ @"-n", @"50", @"-f" ]);
 }
 
+// ---------------------------------------------------------------- main
+static const struct {
+  const char *name;
+  int (*run)(NSArray<NSString *> *args);
+  const char *does;   // in simrun help; NULL: named there by another
+} kCommands[] = {
+  { "run", Run, "run an app; --detach leaves it running, --headless without a window" },
+  { "eval", Eval, "run a script in an app: read the screen, tap, type, expect; --snapshot prints the screen" },
+  { "screenshot", Screenshot, "save the screen of an app" },
+  { "set", Set, "change appearance, text size, orientation, status bar and more" },
+  { "logs", Logs, "what an app has written, and why it exited" },
+  { "crash", Crash, "why an app crashed last" },
+  { "list", List, "the running apps" },
+  { "relaunch", Relaunch, "quit an app and run it again as it was" },
+  { "reload", Reload, "put edited Swift files into a running app" },
+  { "quit", Quit, "quit an app" },
+  { "test", Test, "run XCTest, Swift Testing and UI tests" },
+  { "state", State, "save, restore and delete an app's data" },
+  { "profiles", Profiles, "the separate data containers of an app" },
+  { "devices", Devices, "the device types to run as" },
+  { "runtimes", Runtimes, "the installed iOS and watchOS runtimes" },
+  { "openurl", OpenURL, "open a URL in an app" },
+  { "push", Push, "push a notification to an app" },
+  { "notifications", Notifications, "what an app has scheduled and got; tap one" },
+  { "privacy", Privacy, "an app's permissions" },
+  { "location", Location, "where the device is" },
+  { "background", Background, "move an app to the background; also foreground, lock, unlock" },
+  { "foreground", Foreground, NULL },
+  { "lock", Lock, NULL },
+  { "unlock", Foreground, NULL },
+  { "memory-warning", MemoryWarning, "send an app a memory warning" },
+  { "background-tasks", BackgroundTasks, "an app's BGTaskScheduler requests; run one" },
+  { "widgets", Widgets, "an app's widgets; draw their timelines" },
+  { "intents", Intents, "an app's App Intents" },
+  { "intent", Intent, "perform an App Intent" },
+  { "store", Store, "test purchases" },
+  { "addmedia", AddMedia, "add photos, videos and contacts" },
+  { "pick", Pick, "answer an app's file picker" },
+  { "inspect", Inspect, "the layer tree of an app" },
+  { "webinspector", WebInspector, "the socket for WebKit's inspectors" },
+  { "show", Show, "bring an app's window to the front" },
+  { "hub", Hub, "open a window with all apps and simulators" },
+  { "remote", Remote, "use the running apps from a web browser" },
+  { "mcp", MCP, "serve all this as an MCP server" },
+  { "skill", Skill, "print or install the skill for coding agents" },
+  { "status", Status, "whether SimRun is running" },
+  { "stop", Stop, "quit SimRun and every app in it" },
+  { "log", Log, NULL },
+};
+enum { kCommandCount = sizeof kCommands / sizeof *kCommands };
+
+static NSString *Overview(void) {
+  NSMutableString *s = [NSMutableString stringWithString:@"usage: simrun <command> [options]\n\n"];
+  for (int i = 0; i < kCommandCount; i++) {
+    if (kCommands[i].does) {
+      [s appendFormat:@"  %-18s%s\n", kCommands[i].name, kCommands[i].does];
+    }
+  }
+  [s appendString:@"\nsimrun help <command> has its options, simrun help all everything. The skill (simrun skill) has examples.\n"];
+  return s;
+}
+
+// For who takes simrun for simctl or a command line of Playwright's.
+static NSString *Meant(NSString *command) {
+  NSString *script = @"simrun eval <app> 'await app.getByRole(\"button\", { name: \"Save\" }).tap()'";
+  NSString *run = @"simrun run --detach <App.app>";
+  NSDictionary *meant = @{
+    @"tap": script, @"click": script, @"type": script, @"fill": script, @"press": script, @"swipe": script, @"scroll": script, @"wait": script,
+    @"snapshot": @"simrun eval <app> --snapshot", @"launch": run, @"install": run, @"boot": run, @"open": run,
+    @"terminate": @"simrun quit <app>", @"kill": @"simrun quit <app>", @"uninstall": @"simrun profiles", @"ui": @"simrun set <app>",
+    @"record": @"simrun eval <app> --video <file.mp4>", @"version": @"simrun status", @"--version": @"simrun status",
+  };
+  return meant[command] ? [@"do that with " stringByAppendingString:meant[command]] : @"simrun help lists them";
+}
+
+static int Help(NSArray<NSString *> *args) {
+  NSString *command = args.firstObject, *usage = !command ? Overview() : [command isEqual:@"all"] ? @(kUsageText) : UsageOf(command);
+  if (!usage) {
+    return FailWith(Error(@"usage", @"unknown command %@: %@", command, Meant(command)), nil);
+  }
+  puts(usage.UTF8String);
+  return kOK;
+}
+
 int main(int argc, char **argv) {
   @autoreleasepool {
     signal(SIGPIPE, SIG_IGN);
@@ -737,34 +812,20 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; i++) {
       [args addObject:@(argv[i])];
     }
-    static const struct {
-      const char *name;
-      int (*run)(NSArray<NSString *> *args);
-    } commands[] = {
-      { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot },
-      { "set", Set }, { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "test", Test }, { "inspect", Inspect }, { "webinspector", WebInspector }, { "pick", Pick }, { "profiles", Profiles }, { "state", State }, { "runtimes", Runtimes },
-      { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
-      { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
-      { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },
-      { "location", Location }, { "widgets", Widgets }, { "intents", Intents }, { "intent", Intent },
-      { "background-tasks", BackgroundTasks },
-      { "store", Store },
-      { "addmedia", AddMedia },
-    };
-    for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
-      if (!strcmp(commands[i].name, argv[1])) {
+    for (int i = 0; i < kCommandCount; i++) {
+      if (!strcmp(kCommands[i].name, argv[1])) {
         gCommand = cmd;
         BOOL help = [args isEqual:@[ @"--help" ]] || [args isEqual:@[ @"-h" ]];
-        if (help && commands[i].run != Test) {   // which has a page of its own
+        if (help && kCommands[i].run != Test) {   // which has a page of its own
           return Help(@[ cmd ]);
         }
         FollowServer(argv);
-        return commands[i].run(args);
+        return kCommands[i].run(args);
       }
     }
     if ([cmd isEqualToString:@"help"] || [cmd isEqualToString:@"-h"] || [cmd isEqualToString:@"--help"]) {
       return Help(args);
     }
-    return FailWith(Error(@"usage", @"unknown command %@ (simrun help lists them)", cmd), nil);
+    return FailWith(Error(@"usage", @"unknown command %@: %@", cmd, Meant(cmd)), nil);
   }
 }

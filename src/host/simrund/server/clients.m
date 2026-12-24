@@ -526,6 +526,15 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   return a;
 }
 
+// "Showcase (pid 12), Showcase (pid 14, profile dark)"
+static NSString *Named(NSArray<SRRequest *> *apps) {
+  NSMutableArray *names = [NSMutableArray array];
+  for (SRRequest *r in apps) {
+    [names addObject:[NSString stringWithFormat:r.profile ? @"%@ (pid %d, profile %@)" : @"%@ (pid %d)", r.title, r.pid, r.profile]];
+  }
+  return [names componentsJoinedByString:@", "];
+}
+
 // The running instance `spec` names: a pid, or an app (its name, bundle ID, executable name or path); among those in
 // `profile` if one is given ("default" too). Several matching instances are an error.
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
@@ -571,10 +580,11 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   }
   NSString *where = profile ? [NSString stringWithFormat:@" in profile %@", want ?: @"default"] : @"";
   if (!found.count) {
-    *err = SRError(@"no_such_app", @"No running app matches \"%@\"%@ (simrun list shows them)", spec, where);
+    *err = SRError(@"no_such_app", @"No running app matches \"%@\"%@. %@", spec, where,
+                   instances.count ? [@"There are: " stringByAppendingString:Named(instances)] : @"None is running: simrun run --detach <App.app> starts one");
   } else {
-    *err = SRError(@"ambiguous_app", @"%@ is running %lu times%@ (pids %@): give a pid%@", spec, (unsigned long)found.count, where,
-                   [[found valueForKey:@"pid"] componentsJoinedByString:@", "], profile ? @"" : @" or --profile");
+    *err = SRError(@"ambiguous_app", @"%@ is running %lu times%@: %@. Give a pid%@", spec, (unsigned long)found.count, where,
+                   Named(found), profile ? @"" : @" or --profile");
   }
   return nil;
 }

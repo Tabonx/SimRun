@@ -62,6 +62,14 @@ class Launching(unittest.TestCase):
     def test_crashes_while_waited_for(self):
         self.failure("app_exited", 6, "--wait-for", "never", FAIL_TEST, "later")
 
+    def test_says_which_setting_is_wrong(self):
+        error = self.failure("launch_failed", 7, "--set", "content-size=large", FAIL_TEST)
+        self.assertRegex(error["message"], "no setting content-size; there are .*text-size")
+
+    def test_logs_nothing_but_what_the_app_writes(self):
+        launch(FAIL_TEST)
+        self.assertEqual(simrun("logs", "FailTest").stdout, "FailTest: \n")
+
     def test_never_draws(self):
         self.failure("timeout", 5, "--timeout", "2", FAIL_TEST, "blank")
 
@@ -209,10 +217,16 @@ class Exits(unittest.TestCase):
 
     def test_statuses(self):
         launch(SUI)
-        self.assertEqual(simrun_json("eval", "NoSuchApp", "1")[0], 4)
+        status, reply = simrun_json("eval", "NoSuchApp", "1")
+        self.assertEqual(status, 4)
+        self.assertRegex(reply["error"]["message"], r"There are: SUI \(pid \d+\)")
         self.assertEqual(simrun_json("eval")[0], 2)
         self.assertEqual(simrun_json("list", "--bogus")[1]["error"]["code"], "usage")
         self.assertEqual(simrun("nonsense").returncode, 2)
+        self.assertIn("simrun eval <app> --snapshot", simrun("snapshot", "SUI").stderr)
+        overview = simrun("help").stdout
+        self.assertLess(overview.count("\n"), 50)
+        self.assertIn("--with-watch-app", simrun("help", "all").stdout)
         open_end, stdin = socket.socketpair()   # as an agent's shell has it
         with open_end, stdin:
             screen = subprocess.run([SANDBOX, "eval", "SUI", "--snapshot"], stdin=stdin, capture_output=True, text=True, timeout=60)
