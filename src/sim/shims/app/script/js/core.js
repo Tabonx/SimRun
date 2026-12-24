@@ -70,13 +70,26 @@ internal.scriptFrames = e => {
   return frames;
 };
 
+// " (it is app.waitForIdle)", when a script left out whose a name is or took another case for it.
+const owner = e => {
+  const [, name] = e instanceof ReferenceError && /variable: (\w+)/.exec(e.message) || [];
+  if (!name) {
+    return '';
+  }
+  const like = Object.getOwnPropertyNames(globalThis).filter(key => key.toLowerCase() === name.toLowerCase());
+  const { app, system, web } = globalThis;
+  const owned = Object.entries({ app, 'app.ax': app.ax, 'app.clock': app.clock, system, web }).filter(([, o]) => Object.hasOwn(o, name));
+  const found = [...like, ...owned.map(([o]) => `${o}.${name}`)];
+  return found.length ? ` (it is ${found.join(' or ')})` : '';
+};
+
 // What an exception says: the error and where it came from in the script (the API's own frames are left out), or what
 // was thrown.
 internal.formatError = e => {
   if (!(e instanceof Error)) {
     return `Uncaught ${internal.formatValue(e)}`;
   }
-  return [String(e), ...internal.scriptFrames(e).map(f => `    at ${f}`)].join('\n');
+  return [String(e) + owner(e), ...internal.scriptFrames(e).map(f => `    at ${f}`)].join('\n');
 };
 
 // Calls probe() every `interval` ms until it returns { done: true, … } or `timeout` ms have passed; returns its last

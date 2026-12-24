@@ -52,7 +52,8 @@ int Eval(NSArray<NSString *> *args) {
     }
   }
   double timeout = o[@"timeout"] ? [o[@"timeout"] doubleValue] : 60;
-  NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": rest[0], @"source": source, @"timeout": @(timeout), @"json": @(gJSON) } mutableCopy];
+  NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": rest[0], @"source": source, @"timeout": @(timeout), @"json": @(gJSON),
+                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   req[@"profile"] = o[@"profile"];
   req[@"snapshot"] = o[@"snapshot"];
   req[@"video"] = o[@"video"] ? AbsolutePath(o[@"video"]) : nil;

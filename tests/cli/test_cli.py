@@ -146,6 +146,17 @@ class Scripts(unittest.TestCase):
             self.assertEqual((status, reply["recording"]["frames"]), (1, 1), reply)
             self.assertGreater(os.path.getsize(video), 0)
 
+    def test_saves_the_screen_in_the_folder_of_its_client(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = simrun("eval", "FailTest", "app.screenshot({ path: 'new/screen.png' })", cwd=folder)
+            path = os.path.join(os.path.realpath(folder), "new/screen.png")
+            self.assertEqual(os.path.realpath(done.stdout.strip()), path, done.stderr)
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(4), b"\x89PNG")
+
+    def test_says_whose_a_name_is(self):
+        self.assertIn("(it is app.waitForIdle)", simrun("eval", "FailTest", "waitForIdle()").stderr)
+
     def test_result(self):
         status, reply = simrun_json("eval", "FailTest", "console.log('a', 1); return { list: [1, null], text: 'x' }")
         self.assertEqual((status, reply), (0, {"console": ["a 1"], "value": {"list": [1, None], "text": "x"}, "warnings": []}))
@@ -156,7 +167,7 @@ class Scripts(unittest.TestCase):
         self.assertIn("script.js:2", reply["error"]["message"])
 
     def test_names_the_methods_there_are_for_one_there_is_not(self):
-        for source, there_is in (("app.waitForTimeout(5)", "waitForIdle"), ("app.getByText('Still here').click()", "longPress")):
+        for source, there_is in (("app.waitForResponse(5)", "waitForIdle"), ("app.getByText('Still here').hover()", "longPress")):
             with self.subTest(source):
                 done = simrun("eval", "FailTest", source)
                 self.assertEqual(done.returncode, 1)

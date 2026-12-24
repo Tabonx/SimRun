@@ -73,7 +73,7 @@ anywhere else; `--claude` also links Claude Code's `~/.claude/skills` to it), an
 
 ## The API
 
-Globals: `app`, `expect`, `objc`, `sleep(ms)`, `setTimeout`, `clearTimeout`, `console`. They can't be reassigned, so
+Globals: `app` (also as `page`), `expect`, `objc`, `sleep(ms)`, `setTimeout`, `clearTimeout`, `console`. They can't be reassigned, so
 a script can't break the next one by accident.
 
 **The screen.** `await app.snapshot({ all, diff })` is the screen as text, as above: the accessibility elements on screen in
@@ -97,6 +97,7 @@ labelled group, web view). Each line is `ref role "name" value= #id states`:
 | `app.getByText(text, { exact })` | by name |
 | `app.getByLabel(text, { exact })` | controls (anything but text and headings) by name |
 | `app.getByTestId(id)` | by accessibility identifier, exactly (or a RegExp) |
+| `app.getByPlaceholder(text, { exact })` | text fields by their placeholder, while they are empty |
 | `app.ref("e12")` | the element a snapshot showed with that ref |
 | `.first()`, `.last()`, `.nth(i)`, `.filter({ hasText, hasNotText, visible })` | narrowing down |
 
@@ -120,11 +121,15 @@ error lists elements with similar names.
 | `info()`, `text()`, `value()` | the element's record, name, value (waits for it to exist) |
 | `waitFor({ state })` | `"visible"`, `"hidden"`, `"attached"` or `"detached"` |
 
+Playwright's names work where ours differ (`js/playwright.js`), as agents write them from memory: `click`, `textContent`,
+`inputValue`, `check`, `clear`, `boundingBox`, `page.locator("#id")`, `page.waitForTimeout`, `page.keyboard` and more. For
+a name there is not, the error lists those there are.
+
 **Assertions** on a locator retry until they hold or the timeout passes: `await expect(locator).toBeVisible()`, and
-`toBeHidden`, `toBeEnabled`, `toBeDisabled`, `toBeSelected`, `toBeFocused`, `toHaveText(t)`, `toContainText(t)`,
+`toBeHidden`, `toBeAttached`, `toBeEnabled`, `toBeDisabled`, `toBeSelected`, `toBeChecked`, `toBeFocused`, `toHaveText(t)`, `toContainText(t)`,
 `toHaveValue(v)`, `toHaveCount(n)`; `.not.` negates; the last argument can be `{ timeout }`. On any other value they
 check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`, `toBeFalsy`, `toBeGreaterThan`,
-`toBeLessThan`.
+`toBeLessThan`, `toBeCloseTo`, `toHaveLength`, `toBeNull` and so on.
 
 **Raw input and the rest of `app`:**
 
@@ -137,6 +142,7 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 | `await app.set({ appearance: "dark", … })`, `app.settings()` | switch what `simrun set` does ([fidelity.md](fidelity.md#settings)); what is set. `locale` and `layout-direction` start the app again, which ends the script |
 | `app.waitForIdle({ quiet, timeout })` | until no frame has been drawn for `quiet` ms (100), at most `timeout` ms (2000) |
 | `app.clock`, `app.route(…)`, `app.unroute(…)`, `app.network` | the app's time, and its HTTP requests ([determinism.md](determinism.md)) |
+| `await app.screenshot({ path })` | the screen once it has settled, into a PNG. The path is relative to the folder of `simrun`, which gets missing folders. SimRun writes the file, as `--sandbox` keeps the app from it, and only one that ends in `.png` |
 | `app.screen()` | `{ width, height, scale }`, in points |
 | `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }` |
 | `await app.ax.tree({ all })` | the raw accessibility tree with class names (`all`: with containers) |
@@ -191,7 +197,7 @@ The library is split by concern (`src/sim/shims/app/script/`): `script.m` (the c
 timers, running a script), `ui.m` (touches and keys through the hid module, the frame count, the view dump), `ax.m` (the
 elements: roles, states, visibility, refs, reading order, scrolling into view), `axload.m` (loading UIKit's accessibility
 support), `axtap.m` (where a tap goes, running transitions), `axweb.m` (web views' elements) and `objcbridge.m`; on top of them the
-API in JS, `js/core.js` (formatting, waiting), `keyboard.js`, `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
+API in JS, `js/core.js` (formatting, waiting), `playwright.js` (its names), `keyboard.js`, `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
 has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
 so the native functions and the modules' shared internals never become globals, and each has its own source URL
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.

@@ -12,5 +12,8 @@
                         output:(void (^)(NSString *key, NSString *text))output;
 // Ends the script wherever it is; `reason` becomes its exception. nil: nobody is interested in it any more.
 - (void)cancel:(NSString *)reason;
+// Tells the script what became of the screenshot it asked for: the "id" of the "screenshot" output (JSON { id, path }),
+// and the file or why there is none.
+- (void)answerScreenshot:(id)ident path:(NSString *)path error:(NSString *)error;
 @property (atomic, readonly) BOOL running;   // its outcome isn't known yet
 @end

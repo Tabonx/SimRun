@@ -328,6 +328,27 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 }
 
 // ---------------------------------------------------------------- eval
+// app.screenshot() in a script. The path comes from the app, so it can name nothing but a picture.
+static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SRScriptRun *run) {
+  NSDictionary *ask = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+  if (![ask isKindOfClass:NSDictionary.class] || ![ask[@"id"] isKindOfClass:NSNumber.class]) {
+    return;
+  }
+  NSString *path = SRString(ask, @"path");
+  path = path.absolutePath || !cwd ? path : [cwd stringByAppendingPathComponent:path];
+  path = path.stringByStandardizingPath;
+  if (![path.pathExtension.lowercaseString isEqual:@"png"]) {
+    [run answerScreenshot:ask[@"id"] path:nil error:@"the path has to end in .png"];
+    return;
+  }
+  [session takeScreenshot:@"public.png" height:0 then:^(NSData *png) {
+    NSError *e = nil;
+    [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    BOOL saved = [png writeToFile:path options:NSDataWritingAtomic error:&e];
+    [run answerScreenshot:ask[@"id"] path:path error:saved ? nil : e.localizedDescription ?: @"the app hasn't shown anything yet"];
+  }];
+}
+
 - (void)evalRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
   SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
@@ -397,6 +418,12 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
     run = [r.session runScript:source flags:flags output:^(NSString *key, NSString *text) {
       if ([@[ @"log", @"warning", @"snapshot" ] containsObject:key]) {
         [client send:@{ key: text }];
+        return;
+      }
+      if ([key isEqual:@"screenshot"]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+          SaveScreenshot(text, SRString(d, @"cwd"), r.session, run);
+        });
         return;
       }
       dispatch_async(dispatch_get_main_queue(), ^{

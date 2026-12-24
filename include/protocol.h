@@ -15,7 +15,7 @@
 enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_MSG_FRAME_ACK,
        SR_MSG_SCRIPT_HELLO, SR_MSG_SCRIPT_EVAL, SR_MSG_SCRIPT_OUTPUT, SR_MSG_INSPECT_START, SR_MSG_INSPECT_BATCH,
        SR_MSG_INSPECT_EDIT, SR_MSG_TEXT, SR_MSG_TEXT_STATE, SR_MSG_SCRIPT_CANCEL,
-       SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE };
+       SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE, SR_MSG_SCRIPT_ANSWER };
 typedef struct {
   mach_msg_header_t h;
   mach_msg_body_t b;
@@ -126,7 +126,9 @@ typedef struct {
 // SR_MSG_SCRIPT_CANCEL to the script port, with a send right to the same port, stops that eval, even in a loop that
 // never awaits: `data` is why, which comes back as its exception. Nothing in the app can stop a script that is inside a
 // native call that doesn't return; the host then gives up on it by destroying its port.
-enum { SR_SCRIPT_SOURCE = 0, SR_SCRIPT_LOG, SR_SCRIPT_RESULT, SR_SCRIPT_EXCEPTION, SR_SCRIPT_SNAPSHOT, SR_SCRIPT_WARNING };
+// SR_SCRIPT_SCREENSHOT asks the host to save the screen: JSON { id, path }. It answers with SR_MSG_SCRIPT_ANSWER to the
+// script port, with a send right to the same port and in `data` JSON { id, path } or { id, error }.
+enum { SR_SCRIPT_SOURCE = 0, SR_SCRIPT_LOG, SR_SCRIPT_RESULT, SR_SCRIPT_EXCEPTION, SR_SCRIPT_SNAPSHOT, SR_SCRIPT_WARNING, SR_SCRIPT_SCREENSHOT };
 enum { SR_SCRIPT_FLAG_SNAPSHOT = 1, SR_SCRIPT_FLAG_JSON = 2 };
 typedef struct {
   mach_msg_header_t h;

@@ -1,6 +1,6 @@
 # simrun eval: the API
 
-The globals are `app`, `expect`, `objc`, `sleep(ms)`, `setTimeout`, `clearTimeout` and `console`. Scripts can't
+The globals are `app` (also as `page`), `expect`, `objc`, `sleep(ms)`, `setTimeout`, `clearTimeout` and `console`. Scripts can't
 reassign them.
 
 ## The command
@@ -50,6 +50,7 @@ A locator is a query. It runs again each time it's used, so it keeps working whi
 | `app.getByText(text, { exact })` | Elements whose name matches. |
 | `app.getByLabel(text, { exact })` | Controls (anything but `text` and `heading`) whose name matches. |
 | `app.getByTestId(id)` | The element with that accessibility identifier, matched exactly, or by a RegExp. |
+| `app.getByPlaceholder(text, { exact })` | An empty text field, by its placeholder. |
 | `app.ref("e12")` | The element a snapshot showed with that ref. |
 | `.first()`, `.last()`, `.nth(i)` | One of the matches, in reading order. `nth(-1)` is the last. |
 | `.filter({ hasText, hasNotText, visible })` | The matches whose name or value matches `hasText` and not `hasNotText`, and optionally only those on or off screen. |
@@ -82,6 +83,13 @@ in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 | `scrollIntoView()` | Scrolls until the element is on screen. |
 | `activate()` | Performs the element's accessibility action, as a VoiceOver double tap does. Use it when a tap can't reach the element. It needs no visibility. |
 
+### Playwright's names
+
+These work too: `click`, `textContent`, `innerText`, `inputValue`, `pressSequentially`, `scrollIntoViewIfNeeded`, `clear`,
+`boundingBox`, `check`, `uncheck`, `setChecked`, `isChecked`, `isHidden`, `isDisabled`, `allTextContents`,
+`page.locator("#identifier")`, `page.locator("text=Save")`, `page.waitForTimeout(ms)`, `page.keyboard.press(key)` and
+`page.keyboard.type(text)`. There is no CSS and no chaining of `getBy…` on a locator.
+
 ### Reading
 
 | Method | Returns |
@@ -113,14 +121,15 @@ in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 error shows what was expected and what was found.
 
 - **Matchers:** `toBeVisible()`, `toBeHidden()`, `toBeEnabled()`, `toBeDisabled()`, `toBeSelected()`,
-  `toBeFocused()`, `toHaveText(t)` (name), `toContainText(t)`, `toHaveValue(v)`, `toHaveCount(n)`.
+  `toBeChecked()`, `toBeAttached()`, `toBeFocused()`, `toHaveText(t)` (name), `toContainText(t)`, `toHaveValue(v)`, `toHaveCount(n)`.
 - **Matching:** `t` and `v` match exactly after whitespace is collapsed, or as a RegExp.
 - **Negating:** `.not` negates any matcher: `await expect(loc).not.toBeVisible()`.
 - **Timeout:** the last argument can be `{ timeout }`, as in `toHaveText("Done", { timeout: 10000 })`.
 - **Strictness:** every matcher except `toBeHidden` and `toHaveCount` needs exactly one match.
 
 `expect(value)` on anything that isn't a locator checks once, without awaiting. Its matchers are `toBe`, `toEqual`
-(JSON-equal), `toContain`, `toMatch(re)`, `toBeTruthy`, `toBeFalsy`, `toBeGreaterThan(n)` and `toBeLessThan(n)`.
+(JSON-equal), `toContain`, `toMatch(re)`, `toHaveLength(n)`, `toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeDefined`,
+`toBeUndefined`, `toBeCloseTo(n)`, `toBeGreaterThan(n)`, `toBeLessThan(n)` and the two `…OrEqual(n)`.
 
 ## The rest of `app`
 
@@ -134,7 +143,8 @@ error shows what was expected and what was found.
 | `app.press(key)` | Presses a key on whatever has keyboard focus. |
 | `await app.set({ appearance: "dark" })` | Switches what `simrun set` does; `"default"` undoes one. `locale` and `layout-direction` start the app again, which ends the script, so make them a call of their own. |
 | `app.settings()` | What is set, as an object. |
-| `app.waitForIdle({ quiet = 100, timeout = 2000 })` | Waits until no frame has been drawn, and no request it can see been under way, for `quiet` ms. Returns false if that didn't happen within `timeout`. |
+| `app.waitForIdle({ quiet = 100, timeout = 2000 })` | Waits until no frame has been drawn, and no request it can see been under way, for `quiet` ms. Returns false if that didn't happen within `timeout`, as on a screen that never stands still. |
+| `await app.screenshot({ path })` | Saves the screen as a PNG once it has settled. A relative path starts at the folder where `simrun` runs. |
 | `app.screen()` | `{ width, height, scale }`, in points. |
 | `app.setDefaultTimeout(ms)` | Sets the timeout for actions, `waitFor` and `expect`. |
 | `await app.ax.elements({ all })` | The elements as records, on screen only unless `all` is set. |

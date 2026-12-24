@@ -22,6 +22,7 @@ static const struct {
   { "snapshot.js", snapshot_js, &snapshot_js_len },
   { "locator.js", locator_js, &locator_js_len },
   { "expect.js", expect_js, &expect_js_len },
+  { "playwright.js", playwright_js, &playwright_js_len },
   { "run.js", run_js, &run_js_len },
   { "clock.js", clock_js, &clock_js_len },
   { "network.js", network_js, &network_js_len },
@@ -43,6 +44,7 @@ static const double kMaxSliceMS = 10000;
 // awaits what `body` settles runs in here too. Nothing happens once the script has been cancelled.
 - (void)perform:(void (^)(void))body;
 - (BOOL)shouldStop;
+- (void)screenshotTo:(NSString *)path then:(JSValue *)done;
 @end
 
 dispatch_block_t SRInScript(dispatch_block_t body) {
@@ -135,6 +137,9 @@ static JSContext *SRContext(void) {
   SRInstallNetworkBindings(native);
   SRInstallSystemBindings(native);
   SRInstallWebBindings(native);
+  native[@"screenshot"] = ^(NSString *path, JSValue *done) {
+    [gScript screenshotTo:path then:done];
+  };
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
     NSString *body = [[NSString alloc] initWithBytes:kModules[i].source length:*kModules[i].length encoding:NSUTF8StringEncoding];
     NSURL *url = [NSURL URLWithString:[@"simrun/" stringByAppendingString:@(kModules[i].name)]];
@@ -164,6 +169,7 @@ static JSContext *SRContext(void) {
   BOOL _cancelled;             // nothing of it runs any more
   NSString *_cancelReason;     // under @synchronized
   BOOL _cancelRequested;
+  NSMutableArray<void (^)(NSDictionary *)> *_asked;   // what waits for SimRun's answers; main thread
 }
 
 - (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags emit:(void (^)(uint32_t kind, NSString *text))emit {
@@ -173,6 +179,27 @@ static JSContext *SRContext(void) {
     _emit = [emit copy];
   }
   return self;
+}
+
+// done(path, error)
+- (void)screenshotTo:(NSString *)path then:(JSValue *)done {
+  _asked = _asked ?: [NSMutableArray array];
+  [_asked addObject:^(NSDictionary *answer) {
+    [done callWithArguments:@[ answer[@"path"] ?: @"", answer[@"error"] ?: @"" ]];
+  }];
+  NSData *ask = [NSJSONSerialization dataWithJSONObject:@{ @"id": @(_asked.count - 1), @"path": path } options:0 error:nil];
+  _emit(SR_SCRIPT_SCREENSHOT, [[NSString alloc] initWithData:ask encoding:NSUTF8StringEncoding]);
+}
+- (void)answer:(NSString *)json {
+  NSDictionary *answer = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    NSUInteger ident = [answer[@"id"] unsignedIntegerValue];
+    if (ident < self->_asked.count) {
+      [self perform:^{
+        self->_asked[ident](answer);
+      }];
+    }
+  });
 }
 
 - (void)cancel:(NSString *)reason {

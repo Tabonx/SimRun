@@ -69,7 +69,8 @@ static NSDictionary *Image(NSData *png) {
 - (Content *)script:(NSString *)source in:(NSString *)app timeout:(double)timeout look:(BOOL)look film:(BOOL)film error:(NSString **)error {
   NSMutableArray *lines = [NSMutableArray array];
   __block NSString *screen = nil;
-  NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": app, @"source": source, @"timeout": @(timeout), @"snapshot": @(look) } mutableCopy];
+  NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": app, @"source": source, @"timeout": @(timeout), @"snapshot": @(look),
+                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   NSString *sheet = film ? [NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingString:@".png"]] : nil;
   req[@"sheet"] = sheet;
   NSDictionary *last = [self ask:req timeout:timeout > 0 ? timeout + 30 : 0 progress:^(NSDictionary *msg) {

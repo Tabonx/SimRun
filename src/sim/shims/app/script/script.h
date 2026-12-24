@@ -34,6 +34,7 @@ JSValue *SRThrow(NSString *msg);
 - (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags emit:(void (^)(uint32_t kind, NSString *text))emit;
 - (void)start;
 - (void)cancel:(NSString *)reason;
+- (void)answer:(NSString *)json;   // SimRun's, to SR_SCRIPT_SCREENSHOT; any thread
 @end
 
 // context.m: `body`, a call into JS to make later, as part of the script running now. Every callback from native code

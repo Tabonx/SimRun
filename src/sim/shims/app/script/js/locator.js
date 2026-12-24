@@ -291,6 +291,11 @@ internal.locators = {
     return new Locator(`getByLabel(${show(text)}${showOptions({ exact })})`,
       els => els.filter(e => e.role !== 'text' && e.role !== 'heading' && matches(e.name, text, exact)), { text });
   },
+  // getByPlaceholder(text, { exact }): empty text fields, whose value is their placeholder
+  getByPlaceholder(text, { exact } = {}) {
+    return new Locator(`getByPlaceholder(${show(text)}${showOptions({ exact })})`,
+      els => els.filter(e => isTextbox(e) && (matches(e.value, text, exact) || matches(e.name, text, exact))), { text });
+  },
   // getByTestId(id): the element with this accessibility identifier (a string, exactly, or a RegExp)
   getByTestId(id) {
     return new Locator(`getByTestId(${show(id)})`, els => els.filter(e => id instanceof RegExp ? id.test(e.id) : e.id === id), {});

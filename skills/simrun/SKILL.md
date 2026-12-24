@@ -129,17 +129,19 @@ and `app.ref("e12")` for exploring.
 
 What differs from Playwright:
 
-- `tap()` instead of `click()`. It goes to the part of the element that does what its name says, around what covers it.
-  To check a switch, tap it and `expect(sw).toHaveValue("on")`.
-- Text fields are `textbox` or `searchbox` and usually have no name. An empty one has its placeholder as value:
-  `getByRole("textbox").filter({ hasText: "Email" })`. Else use an identifier or `.nth(i)`.
+- Its names work (`page`, `click`, `check`, `inputValue`, `waitForTimeout` and more), but there is no CSS and no `getBy…` on a
+  locator.
+- `tap()` goes to the part of the element that does what its name says, around what covers it.
+- Text fields are `textbox` or `searchbox` and usually have no name. Find an empty one with `getByPlaceholder("Email")`,
+  else use an identifier or `.nth(i)`.
 - `fill()` replaces the text, `type()` types at the cursor. The on-screen keyboard stays away, as with a hardware one. An
   app's own input view or accessory view is in the snapshot and takes taps.
 - A stepper is two buttons ("Count: 3, Increment") that carry the value. Values are strings.
 
 ## When the snapshot isn't enough
 
-- `simrun screenshot MyApp -o /tmp/screen.png`, for layout, colors and images.
+- `simrun screenshot MyApp -o /tmp/screen.png`, for layout, colors and images. In a script, between steps:
+  `await app.screenshot({ path: "/tmp/after-tap.png" })`.
 - `simrun eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
   of what moved, each with its time. `--video push.mp4` films it. Launch with `--clock manual` to get every frame.
 - **Many states to compare?** Give each a profile and a launch of its own, and run them at the same time.
