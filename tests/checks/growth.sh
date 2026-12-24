@@ -2,7 +2,7 @@
 # An app takes no more memory regions with each pass of its run loop.
 fail() { echo "FAIL $1"; exit 1; }
 regions() {   # but those of 64 KB: Metal's pool of command buffers
-  vmmap $pid 2>/dev/null | awk '/^Untagged/ && !/\[ *64K/ {n++} END {print n + 0}'
+  vmmap $pid 2>/dev/null | awk '/^(Untagged|VM_ALLOCATE)/ && !/\[ *64K/ {n++} END {print n + 0}'
 }
 work() {
   simrun eval $pid "for (let i = 0; i < $1; i++) { await app.getByTestId('Increment').tap(); } await app.waitForIdle()" > /dev/null || fail "tap"
