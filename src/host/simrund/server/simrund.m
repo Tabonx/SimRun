@@ -385,7 +385,6 @@ static BOOL ProcessGone(pid_t pid) {
   }
   SRRequest *r = [SRRequest new];
   r.argv = [@[ app.executablePath ] arrayByAddingObjectsFromArray:o.launchArguments];
-  r.cwd = app.path;
   r.title = app.name;
   r.appPath = app.path;
   r.bundleID = app.bundleIdentifier;

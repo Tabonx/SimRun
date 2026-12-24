@@ -40,6 +40,11 @@ class Launching(unittest.TestCase):
         self.assertEqual(simrun("eval", str(app["pid"]), "app.getByText('Still here').isVisible()").stdout, "true\n")
         self.assertEqual(simrun_json("list")[1]["apps"][0]["profile"], "default")
 
+    def test_runs_in_the_root_folder_as_on_ios(self):
+        _, app = launch(FAIL_TEST)
+        script = 'objc.send(objc.send("NSFileManager", "defaultManager"), "currentDirectoryPath")'
+        self.assertEqual(simrun("eval", str(app["pid"]), script).stdout, "/\n")
+
     def test_exits(self):
         error = self.failure("app_exited", 6, FAIL_TEST, "exit", "3")
         self.assertEqual(error["exit"]["status"], 3)

@@ -258,7 +258,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
                           files:r.pickPresets env:confined];
     env = confined;
   }
-  BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.cwd bootstrap:ns fds:fds from:r.launchTemplate error:&err];
+  BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.appPath ? @"/" : r.cwd bootstrap:ns fds:fds from:r.launchTemplate error:&err];
   r.launchTemplate = nil;
   if (ns) {
     mach_port_deallocate(mach_task_self(), ns);   // the app holds its own send right; simns frees the namespace after it
@@ -341,7 +341,6 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     }
     SRRequest *w = [SRRequest new];
     w.argv = @[ app.executablePath ];
-    w.cwd = app.path;
     w.title = app.name;
     w.appPath = app.path;
     w.bundleID = app.bundleIdentifier;
