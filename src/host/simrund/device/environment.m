@@ -583,6 +583,7 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   if (!R) {
     return @{};
   }
+  R = R.stringByStandardizingPath;   // the same in every process: LaunchServices' database is only for processes with its root
   SRRuntime *runtime = [SRRuntime runtimeAtRoot:R];
   if (!device) {
     device = [self defaultDeviceTypeForRuntime:runtime];

@@ -1,8 +1,8 @@
 // tcc — app.dylib module: privacy permissions for the resources SimRun fakes (SIM platform; see tcc.h).
-// Frameworks ask the device's tccd whether the app may use a protected resource. There is none in SimRun (and no
-// SpringBoard to show its prompt), so for the services other modules register we answer instead, as iOS would: not
-// determined until the app asks, then allowed (as if the user tapped Allow) and remembered in its data container. The
-// app's permission rests on SimRun's own on the Mac (include/privacy.h): without that one the app is denied.
+// Frameworks ask the device's tccd whether the app may use a protected resource. For the services other modules register
+// we answer instead, as iOS would: not determined until the app asks, then allowed (as if the user tapped Allow; or by
+// their answer, ask.m) and remembered in its data container. The app's permission rests on SimRun's own on the Mac
+// (include/privacy.h): without that one the app is denied.
 // Frameworks ask through TCC.framework, whose messages to tccd are answered in this process (shims/tccd/server.h).
 // Env: TCC_VERBOSE=1.
 #import <Foundation/Foundation.h>
@@ -11,6 +11,7 @@
 #include <xpc/xpc.h>
 #include "privacy.h"
 #import "app.h"
+#include "springboard/springboard.h"
 #include "tcc.h"
 
 @interface NSObject (SRContacts)
@@ -27,7 +28,7 @@ static int gVerbose;
   } while (0)
 
 // ---------- the services we answer
-#define MAX_SERVICES 16
+#define MAX_SERVICES 64
 static const SRTCCService *gServices[MAX_SERVICES];
 static os_unfair_lock gServicesLock = OS_UNFAIR_LOCK_INIT;
 
@@ -87,7 +88,10 @@ static xpc_object_t host_message(const char *op, const char *permission) {
 
 // ---------- the app's own answers
 // Remembered as iOS remembers them: in its data container, so they go with the container (a reset container is a
-// reinstalled app). { service: "allowed" or "denied" }
+// reinstalled app). { service: "allowed", "limited" or "denied" }
+static NSDictionary<NSString *, NSNumber *> *answers(void) {
+  return @{ @"allowed": @(SRTCCAllowed), @"limited": @(SRTCCLimited), @"denied": @(SRTCCDenied) };
+}
 static NSString *decisions_path(void) {
   const char *home = getenv("HOME");
   return home ? [@(home) stringByAppendingPathComponent:@"Library/SimRun/Permissions.plist"] : nil;
@@ -98,8 +102,9 @@ static NSDictionary *decisions(void) {
   return [d isKindOfClass:NSDictionary.class] ? d : @{};
 }
 static SRTCCRight app_right(const SRTCCService *s) {
-  id decision = decisions()[@(s->service)];
-  return [decision isEqual:@"allowed"] ? SRTCCAllowed : [decision isEqual:@"denied"] ? SRTCCDenied : SRTCCUndetermined;
+  NSString *decision = decisions()[@(s->service)];
+  NSNumber *right = decision ? answers()[decision] : nil;
+  return right ? (SRTCCRight)right.intValue : SRTCCUndetermined;
 }
 static void remember(const SRTCCService *s, SRTCCRight right) {
   NSString *p = decisions_path();
@@ -107,7 +112,7 @@ static void remember(const SRTCCService *s, SRTCCRight right) {
     return;
   }
   NSMutableDictionary *d = [decisions() mutableCopy];
-  d[@(s->service)] = right == SRTCCAllowed ? @"allowed" : right == SRTCCDenied ? @"denied" : nil;
+  d[@(s->service)] = [answers() allKeysForObject:@(right)].firstObject;
   [NSFileManager.defaultManager createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
   [d writeToFile:p atomically:YES];
 }
@@ -170,16 +175,45 @@ void SRTCCDecide(const char *service, SRTCCRight right) {
   }
 }
 
-static void request_right(const SRTCCService *s, BOOL sync, void (^done)(SRTCCRight right)) {
-  void (^finish)(const char *) = ^(const char *mac) {
-    SRTCCRight right = SRTCCDenied;
-    if (!strcmp(mac, SRPV_AUTHORIZED) && app_right(s) != SRTCCDenied && !usage_missing(s)) {
-      remember(s, SRTCCAllowed);
-      right = SRTCCAllowed;
+void SRTCCForgetAll(void) {
+  NSString *p = decisions_path();
+  if (p) {
+    [NSFileManager.defaultManager removeItemAtPath:p error:NULL];
+  }
+  forget_answers();
+}
+
+static void request_right(const SRTCCService *s, BOOL sync, xpc_object_t message, SRTCCDone done) {
+  if (SRSpringBoardOn() && app_right(s) == SRTCCUndetermined && !usage_missing(s)) {
+    dispatch_semaphore_t answered = sync ? dispatch_semaphore_create(0) : NULL;
+    SRTCCAskUser(@(s->service), message, ^(SRTCCRight right, xpc_object_t reply) {
+      remember(s, right);
+      if (right >= SRTCCAllowed) {
+        request_right(s, YES, NULL, ^(SRTCCRight all, xpc_object_t unused) {
+          done(all, all == right ? reply : NULL);
+        });
+      } else {
+        settled(s, right);
+        done(right, reply);
+      }
+      if (sync) {
+        dispatch_semaphore_signal(answered);
+      }
+    });
+    if (sync) {
+      dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
     }
-    LOG("%s: SimRun's permission %s; the app is %s\n", s->service, mac, right == SRTCCAllowed ? "allowed" : "denied");
+    return;
+  }
+  void (^finish)(const char *) = ^(const char *mac) {
+    SRTCCRight own = app_right(s), right = SRTCCDenied;
+    if (!strcmp(mac, SRPV_AUTHORIZED) && own != SRTCCDenied && !usage_missing(s)) {
+      right = own == SRTCCUndetermined ? SRTCCAllowed : own;
+      remember(s, right);
+    }
+    LOG("%s: SimRun's permission %s; the app is %s\n", s->service, mac, right == SRTCCDenied ? "denied" : "allowed");
     settled(s, right);
-    done(right);
+    done(right, NULL);
   };
   const char *permission = s->macPermission ? s->macPermission() : NULL;
   xpc_connection_t c = permission ? privacy_host() : NULL;
@@ -199,7 +233,9 @@ static void request_right(const SRTCCService *s, BOOL sync, void (^done)(SRTCCRi
 void SRTCCRequest(const char *service, BOOL sync, void (^done)(SRTCCRight right)) {
   const SRTCCService *s = service_named(service);
   if (s) {
-    request_right(s, sync, done);
+    request_right(s, sync, NULL, ^(SRTCCRight right, xpc_object_t reply) {
+      done(right);
+    });
   } else {
     done(SRTCCDenied);
   }
@@ -214,18 +250,24 @@ void SRTCCAllowAll(BOOL allow) {
 
 void SRTCCStart(void) {
   gVerbose = getenv("TCC_VERBOSE") != NULL;
-  SRTCCServe(^(NSString *name, BOOL ask, void (^done)(SRTCCRight right)) {
+  SRTCCServe(^(NSString *name, BOOL ask, xpc_object_t message, SRTCCDone done) {
     if (gAllowAll) {
-      done(SRTCCAllowed);
+      done(SRTCCAllowed, NULL);
       return;
     }
     const SRTCCService *s = service_named(name.UTF8String);
+    if (!s && SRSpringBoardOn()) {
+      SRTCCService *other = calloc(1, sizeof *other);
+      other->service = strdup(name.UTF8String);
+      SRTCCRegister(other);
+      s = other;
+    }
     SRTCCRight right = s ? current_right(s) : SRTCCDenied;
     LOG("%s: %s, %d\n", name.UTF8String, ask ? "asked" : "looked up", right);
     if (s && ask && right == SRTCCUndetermined) {
-      request_right(s, NO, done);
+      request_right(s, NO, message, done);
     } else {
-      done(right);
+      done(right, NULL);
     }
   });
 }

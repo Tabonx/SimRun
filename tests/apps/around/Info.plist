@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>dev.simrun.around</string>
+<key>CFBundleExecutable</key><string>Around</string>
+<key>CFBundleName</key><string>Around</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+<key>UILaunchScreen</key><dict/>
+<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+<key>UIBackgroundModes</key><array><string>location</string><string>remote-notification</string></array>
+<key>MinimumOSVersion</key><string>18.0</string>
+<key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
+<key>NSSupportsLiveActivities</key><true/>
+<key>NSCameraUsageDescription</key><string>To photograph cakes.</string>
+<key>NSMicrophoneUsageDescription</key><string>To hear the oven.</string>
+<key>NSContactsUsageDescription</key><string>To invite friends for cake.</string>
+<key>NSPhotoLibraryUsageDescription</key><string>To show your cakes.</string>
+<key>NSPhotoLibraryAddUsageDescription</key><string>To keep your cakes.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>To plan the baking.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>To remind you of the oven.</string>
+<key>NSUserTrackingUsageDescription</key><string>To sell you more cake.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>To take orders.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>To find a bakery.</string>
+<key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>To deliver the cake.</string>
+</dict></plist>

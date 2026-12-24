@@ -55,6 +55,8 @@ SR_HIDDEN void SRViewServicesStart(void);
 // services.m: connects the app's XPC connections to a Mach service to an object `accept` sets on them (the exported
 // object and the interfaces). Call as the module starts.
 SR_HIDDEN void SRStandInFor(NSString *service, void (^accept)(NSXPCConnection *connection));
+// A connection to the service itself, whatever stands in for it.
+SR_HIDDEN NSXPCConnection *SRServiceConnection(NSString *service);
 
 extern int gSRSystemVerbose;
 #define SYSLOG(fmt, ...) fprintf(stderr, "[system] " fmt "\n", ##__VA_ARGS__)

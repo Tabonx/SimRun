@@ -113,6 +113,23 @@ static void reg(ns_t *n, const char *name, mach_port_t send, uint32_t flags) {
   e->flags = flags;
   pthread_mutex_unlock(&gLock);
 }
+static int port_alive(mach_port_t p) {
+  mach_port_type_t t = 0;
+  return p && mach_port_type(mach_task_self(), p, &t) == KERN_SUCCESS && !(t & MACH_PORT_TYPE_DEAD_NAME) && (t & (MACH_PORT_TYPE_SEND | MACH_PORT_TYPE_RECEIVE));
+}
+// Makes the port of a service whose process hasn't checked in yet: lookups find it and messages wait in it.
+static void declare(ns_t *n, const char *name) {   // caller holds gLock
+  entry_t *e = get(n, name);
+  if (e->recv || port_alive(e->send)) {
+    return;
+  }
+  if (e->send) {
+    mach_port_deallocate(mach_task_self(), e->send);
+  }
+  mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &e->recv);
+  mach_port_insert_right(mach_task_self(), e->recv, e->recv, MACH_MSG_TYPE_MAKE_SEND);
+  e->send = e->recv;
+}
 static int is_daemon_service(const char *name);
 // Hand out a receive right for `name` (check-in); creates the port on demand, keeps a send right for lookups.
 // A daemon's service ports come back when it dies (as with launchd): the receive right with any queued messages
@@ -219,6 +236,20 @@ static daemon_t *gDaemons;
 static char **gChildEnv;   // base environment for children (set in main)
 static char *gRoot;
 
+// SpringBoard's daemons (docs/springboard.md): they are missing for an app, whose frameworks would use them, and found
+// by SpringBoard and what runs beside it.
+static int listed(const char *const *list, const char *name) {
+  while (*list && strcmp(*list, name)) {
+    list++;
+  }
+  return *list != NULL;
+}
+static const char *const kShellDaemons[] = {
+  "com.apple.lsd", "com.apple.mobile.installd", "com.apple.runningboardd", "com.apple.containermanagerd.system",
+  "com.apple.systemstatusd", "com.apple.iconservices.iconservicesagent", NULL,
+};
+static const char *const kShell[] = { "SpringBoard", "tccd", "usernotificationsd", NULL };
+
 static int allowed(const char *label) {
   const char *list = getenv("SIMNS_DAEMONS");
   if (!list) {
@@ -282,7 +313,7 @@ static void load_plist(const char *path) {
   CFDictionaryRef ms = CFDictionaryGetValue(pl, CFSTR("MachServices"));
   CFArrayRef args = CFDictionaryGetValue(pl, CFSTR("ProgramArguments"));
   char *prog = cfstr(CFDictionaryGetValue(pl, CFSTR("Program")));
-  if (label && allowed(label) && ms && CFGetTypeID(ms) == CFDictionaryGetTypeID() && (args || prog)) {
+  if (label && (allowed(label) || listed(kShellDaemons, label)) && ms && CFGetTypeID(ms) == CFDictionaryGetTypeID() && (args || prog)) {
     daemon_t *d = calloc(1, sizeof *d);
     d->label = label;
     CFIndex na = args ? CFArrayGetCount(args) : 0;
@@ -359,10 +390,6 @@ static void load_daemons(void) {
   for (daemon_t *d = gDaemons; d; d = d->next) {
     L("on-demand daemon %s (%s, %d services)", d->label, d->argv[0], d->nservices);
   }
-}
-static int port_alive(mach_port_t p) {
-  mach_port_type_t t = 0;
-  return p && mach_port_type(mach_task_self(), p, &t) == KERN_SUCCESS && !(t & MACH_PORT_TYPE_DEAD_NAME) && (t & (MACH_PORT_TYPE_SEND | MACH_PORT_TYPE_RECEIVE));
 }
 static daemon_t *daemon_for(const char *name) {
   for (daemon_t *d = gDaemons; d; d = d->next) {
@@ -670,9 +697,13 @@ static void handle_pipe(mach_msg_header_t *h, pid_t pid) {
   switch (routine) {
     case 207:
       case 804: {
-        ensure_daemon(name);
+        daemon_t *d = daemon_for(name);
+        int hidden = d && listed(kShellDaemons, d->label) && n != &gGlobal && !listed(kShell, who);
+        if (!hidden) {
+          ensure_daemon(name);
+        }
         uint32_t fl = 0;
-        mach_port_t p = per_pid[0] ? lookup_per_pid(name) : lookup(n, name, &fl);
+        mach_port_t p = hidden ? MACH_PORT_NULL : per_pid[0] ? lookup_per_pid(name) : lookup(n, name, &fl);
         static char seen[64][128];
         static unsigned nseen;   // log each missing name once
         int dup = 0;
@@ -884,6 +915,12 @@ static void *serve(void *arg) {
       port_returned((mach_port_destroyed_notification_t *)h);
     } else if (h->msgh_id == MACH_NOTIFY_NO_SENDERS) {
       destroy_ns(h->msgh_local_port);
+    } else if (h->msgh_id == SIMNS_MSG_DECLARE && h->msgh_size == sizeof(simns_name_msg_t)) {
+      simns_name_msg_t *m = (simns_name_msg_t *)h;
+      m->name[SIMNS_NAME_MAX - 1] = 0;
+      pthread_mutex_lock(&gLock);
+      declare(ns_for_port(h->msgh_local_port), m->name);
+      pthread_mutex_unlock(&gLock);
     } else if ((h->msgh_id & 0x40000000) || (h->msgh_id & 0x10000000)) {
       handle_pipe(h, pid);
     } else {

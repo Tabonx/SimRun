@@ -7,6 +7,7 @@
 #include "script.h"
 #include "hid/hid.h"
 #include "keyboard/keyboard.h"
+#include "springboard/springboard.h"
 #include "statusbar/statusbar.h"
 #include "textinput/textinput.h"
 #import "common.h"
@@ -25,6 +26,9 @@ UIWindowScene *SRActiveScene(void) {
   return any;
 }
 NSArray<UIWindow *> *SRWindows(void) {   // back to front
+  if (SRProcessRole() == SRRoleSpringBoard) {
+    return SRShellWindows();
+  }
   NSArray<UIWindow *> *windows = [SRActiveScene().windows sortedArrayUsingComparator:^NSComparisonResult(UIWindow *x, UIWindow *y) {
     return x.windowLevel < y.windowLevel ? NSOrderedAscending : x.windowLevel > y.windowLevel ? NSOrderedDescending : NSOrderedSame;
   }];

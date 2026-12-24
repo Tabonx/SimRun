@@ -8,17 +8,23 @@
 #include <signal.h>
 #include <sys/wait.h>
 
-#define ENV_ROLE      "SIMRUN_ROLE"        // the helper's SRRole: xpcservice, extension
+#define ENV_ROLE      "SIMRUN_ROLE"        // the helper's SRRole, by its name in kRoles
 #define ENV_HANDSHAKE "SIMRUN_HANDSHAKE"   // the name the helper sends its listener to; unset: its bootstrap port
 #define ENV_PARENT    "SIMRUN_PARENT"      // the app's pid
 
 // ---------- the process
+static const char *const kRoles[] = {
+  [SRRoleApp] = "app", [SRRoleXPCService] = "xpcservice", [SRRoleExtension] = "extension", [SRRoleDaemon] = "daemon",
+  [SRRoleSpringBoard] = "springboard",
+};
 SRRole SRProcessRole(void) {
   static SRRole role;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     const char *r = getenv(ENV_ROLE);
-    role = !r ? SRRoleApp : !strcmp(r, "xpcservice") ? SRRoleXPCService : !strcmp(r, "extension") ? SRRoleExtension : SRRoleApp;
+    for (size_t i = 0; r && i < sizeof kRoles / sizeof *kRoles; i++) {
+      role = strcmp(r, kRoles[i]) ? role : (SRRole)i;
+    }
   });
   return role;
 }
@@ -104,7 +110,7 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
   if (!h->inNamespace) {
     [set addObject:@"XPC_FLAGS=0x2"];
   }
-  [set addObject:[NSString stringWithFormat:@ENV_ROLE "=%s", h->role == SRRoleXPCService ? "xpcservice" : "extension"]];
+  [set addObject:[NSString stringWithFormat:@ENV_ROLE "=%s", kRoles[h->role]]];
   if (h->inNamespace) {
     [set addObject:[NSString stringWithFormat:@ENV_HANDSHAKE "=%s", name]];
   }

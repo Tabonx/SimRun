@@ -33,6 +33,7 @@
 #include "textinput/textinput.h"
 #include "protocol.h"
 #include "scenes/scenes.h"
+#include "springboard/springboard.h"
 #import "app.h"
 
 #define LOG(fmt, ...) fprintf(stderr, "[hid] " fmt "\n", ##__VA_ARGS__)
@@ -115,6 +116,14 @@ UIView *SRHIDHitTest(UIWindow *w, CGPoint p) {
   return [w hitTest:p withEvent:[UIApplication.sharedApplication _touchesEvent]];
 }
 UIWindow *SRHIDWindowAt(CGPoint p) {
+  if (SRProcessRole() == SRRoleSpringBoard) {
+    for (UIWindow *w in SRShellWindows().reverseObjectEnumerator) {
+      if (SRHIDHitTest(w, [w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace])) {
+        return w;
+      }
+    }
+    return nil;
+  }
   UIWindowScene *ws = SRHIDScene();
   UIWindow *keyboard = SRKeyboardWindow();
   if (!keyboard.hidden && [keyboard hitTest:p withEvent:nil]) {
@@ -156,6 +165,7 @@ typedef struct {
   bool down, detached;
   float x, y;
   uint32_t identity, ctx;
+  bool shell;   // the touch is SpringBoard's
 } SRFinger;
 static SRFinger gFingers[SRHID_MAX_FINGERS];
 static uint32_t gNextIdentity = 2;
@@ -185,6 +195,11 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     if (f->down) {
       SRHIDTouchFingerMain(finger, SRHID_TOUCH_ENDED, f->x, f->y); // missing end: close the old touch
     }
+    if (SRSpringBoardIsAt(CGPointMake(x, y))) {
+      *f = (SRFinger){ .down = true, .shell = true, .x = x, .y = y };
+      SRSpringBoardTouch(finger, phase, x, y);
+      return;
+    }
     UIWindow *w = SRHIDWindowAt(CGPointMake(x, y));
     if (!w) {
       VLOG("touch began but no window");
@@ -193,7 +208,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     // all fingers of one hand event must share the context; join an existing touch's context if any
     uint32_t ctx = [w _contextId];
     for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
-      if (gFingers[i].down) {
+      if (gFingers[i].down && !gFingers[i].shell) {
         ctx = gFingers[i].ctx;
         break;
       }
@@ -207,6 +222,11 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     f->y = y;
   }
   bool ending = phase == SRHID_TOUCH_ENDED || phase == SRHID_TOUCH_CANCELLED;
+  if (f->shell) {
+    SRSpringBoardTouch(finger, phase, x, y);
+    f->down = !ending;
+    return;
+  }
   uint64_t now = mach_absolute_time();
   static mach_timebase_info_data_t tb;
   if (!tb.denom) {
@@ -226,7 +246,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
   // Hand (parent) event: position of the changed finger, touch/range = any finger still touching after this event.
   bool anyTouching = !ending;
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
-    if (i != finger && gFingers[i].down) {
+    if (i != finger && gFingers[i].down && !gFingers[i].shell) {
       anyTouching = true;
     }
   }
@@ -236,7 +256,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
   IOHIDEventSetIntegerValue(hand, kFieldDigitizerIsDisplayIntegrated, 1);
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
     SRFinger *g = &gFingers[i];
-    if (!g->down) {
+    if (!g->down || g->shell) {
       continue;
     }
     bool changed = i == finger;
@@ -1007,7 +1027,9 @@ void SRHIDStart(void) {
     SRHIDNeutralizeRemoteKeyboards();
   }
   SRHIDTrackKeys();
-  SRHIDStartReceiver();
+  if (SRProcessRole() == SRRoleApp) {
+    SRHIDStartReceiver();
+  }
   if (!getenv("HID_NO_FOCUS")) {
     for (NSNotificationName n in @[UISceneDidActivateNotification, UIWindowDidBecomeKeyNotification]) {
       [[NSNotificationCenter defaultCenter] addObserverForName:n object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {

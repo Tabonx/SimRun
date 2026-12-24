@@ -29,6 +29,12 @@ static id sr_initWithMachServiceName(NSXPCConnection *self, SEL _cmd, NSString *
   return ((id (*)(id, SEL, id, NSXPCConnectionOptions))gOrigInitWithMachService)(self, _cmd, name, options);
 }
 
+NSXPCConnection *SRServiceConnection(NSString *service) {
+  SEL init = @selector(initWithMachServiceName:options:);
+  IMP original = gOrigInitWithMachService ?: class_getMethodImplementation(NSXPCConnection.class, init);
+  return ((id (*)(id, SEL, id, NSXPCConnectionOptions))original)([NSXPCConnection alloc], init, service, 0);
+}
+
 void SRStandInFor(NSString *service, void (^accept)(NSXPCConnection *connection)) {
   static NSMutableArray *delegates;   // a listener doesn't keep its own
   if (!gListeners) {

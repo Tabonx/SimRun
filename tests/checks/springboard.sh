@@ -1,0 +1,59 @@
+#!/bin/zsh -f
+# check: own-server timeout=300
+# The runtime's SpringBoard and daemons ask for permissions and show banners (docs/springboard.md).
+set -e
+simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
+said() {
+  for i in {1..50}; do
+    simrun logs Around -p $PROFILE -n 1000 | grep -qF -- "$1" && return
+    sleep 0.2
+  done
+  echo "FAIL the app didn't say: $1"
+  simrun logs Around -p $PROFILE -n 1000 | grep "event:"
+  exit 1
+}
+
+simrun eval Around --timeout 200000 "
+  const answer = async (button, name) => {
+    await app.getByRole('button', { name: button, exact: true }).tap();
+    await springboard.getByRole('button', { name, exact: true }).tap({ timeout: 120000 });
+  };
+  const banner = () => springboard.getByText('The cake is ready');
+  const gone = () => expect(banner()).not.toBeVisible();
+
+  await answer('notifications', 'Allow');
+  await answer('speech', 'Don’t Allow');
+
+  await app.getByRole('button', { name: 'notify', exact: true }).tap();
+  await banner().tap({ timeout: 20000 });
+  await gone();
+  for (const action of ['Later', 'Reply']) {
+    await app.getByRole('button', { name: 'notify-actions' }).tap();
+    await banner().longPress({ timeout: 20000 });
+    await springboard.getByRole('button', { name: action }).tap();
+    if (action === 'Reply') {
+      await springboard.getByRole('textbox').fill('Two more minutes');
+      await springboard.getByRole('button', { name: 'Send' }).tap();
+    }
+    await gone();
+  }
+
+  await system.background();
+  await system.push({ aps: { alert: { title: 'The cake is ready' } } });
+  await banner().tap({ timeout: 20000 });
+  await expect(app.getByRole('button', { name: 'notify', exact: true })).toBeVisible();
+
+  await system.privacy('reset', 'notifications');
+  await answer('notifications', 'Don’t Allow');
+"
+said "event: notifications Optional(true)"
+said "event: speech 1"
+said "event: response com.apple.UNNotificationDefaultActionIdentifier"
+said "event: response later"
+said "event: response reply Two more minutes"
+said "event: notifications Optional(false)"
+
+# Without it nothing is drawn, and the app is allowed at once.
+simrun quit Around
+simrun run --detach -p $PROFILE $APPS/Around.app -do contacts
+said "event: contacts Optional(true) 3"

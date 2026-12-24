@@ -22,6 +22,8 @@ enum {
   SIMNS_MSG_LOOKUP,                   // simns_register_msg_t (name; no port), reply port in msgh_local_port: look a name up in the
                                       // global namespace, launching its daemon if it has one, as a lookup from a process would
   SIMNS_MSG_LOOKUP_REPLY,             // simns_port_msg_t: port = send right to it, or MACH_PORT_NULL (no descriptor) if none
+  SIMNS_MSG_DECLARE,                  // simns_name_msg_t to a namespace port: a process about to start there will check this name in,
+                                      // so a lookup finds it from now on and messages wait, as for a job that launchd has loaded
 };
 
 // flags for SIMNS_MSG_REGISTER
@@ -36,6 +38,11 @@ typedef struct {
   uint32_t flags;
   char name[SIMNS_NAME_MAX];
 } simns_register_msg_t;
+
+typedef struct {
+  mach_msg_header_t h;
+  char name[SIMNS_NAME_MAX];
+} simns_name_msg_t;
 
 typedef struct {
   mach_msg_header_t h;

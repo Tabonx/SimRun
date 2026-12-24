@@ -120,7 +120,7 @@ select all) go to the app while one of its windows is key.
 
 ## Known gaps
 
-- What iOS does to an app ([system.md](system.md#not-supported)): no banners, no region monitoring, no background
+- What iOS does to an app ([system.md](system.md#not-supported)): banners only with `springboard=on`, no region monitoring, no background
   location.
 - Text fields type through the Mac's input methods ([textinput.md](textinput.md)), but keys sent as keys (shortcuts, and keys while no text field has focus) are
   US-positional ([hid.md](hid.md)).

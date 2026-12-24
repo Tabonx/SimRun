@@ -28,6 +28,7 @@ typedef enum {
   SRModuleCamera,       // camera/: AVFoundation capture and UIImagePickerController(.camera)
   SRModuleMotion,       // motion/: CMMotionManager from the Mac's accelerometer and gyroscope
   SRModuleReload,       // reload/: new code into the running app
+  SRModuleSpringBoard,  // springboard/: the runtime's SpringBoard, for what it shows above the app
   SRModuleCount
 } SRModuleID;
 
@@ -62,6 +63,7 @@ SR_HIDDEN void SRAudioStart(void);
 SR_HIDDEN void SRCameraStart(void);
 SR_HIDDEN void SRMotionStart(void);
 SR_HIDDEN void SRReloadStart(void);
+SR_HIDDEN void SRSpringBoardStart(void);
 
 // script/ui.m: SimFramebuffer's count of the frames presented so far, or NULL.
 SR_HIDDEN uint64_t (*SRFrameCountFunction(void))(void);

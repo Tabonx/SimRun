@@ -156,7 +156,7 @@ What differs from Playwright:
 simrun openurl MyApp 'myapp://item/42'      # also universal links; launches an app that has exited
 simrun background MyApp                     # suspends it; foreground, lock, unlock, memory-warning
 echo '{"aps":{"alert":"Hi"}}' | simrun push MyApp - --tap
-simrun notifications MyApp                  # what is scheduled and has arrived; no banner is drawn
+simrun notifications MyApp                  # what is scheduled and has arrived; banners need springboard=on
 simrun privacy MyApp revoke camera          # apps that ask are allowed, unless revoked
 simrun location MyApp set 50.0875,14.4213   # for all apps; start <place> <place>… moves along a route
 simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines into PNGs; without -o lists them
@@ -164,6 +164,14 @@ simrun intent MyApp OrderCake size=large    # performs an App Intent, prints its
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
 simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
+```
+
+Permission alerts and notification banners are iOS's own, not the app's. To see and tap them, turn them on:
+
+```bash
+simrun set MyApp springboard=on                  # or run --set springboard=on; the first alert takes about 6 s
+simrun privacy MyApp reset all                   # the app asks again
+simrun eval MyApp "await springboard.getByRole('button', { name: 'Allow' }).tap()"   # springboard.snapshot() reads them
 ```
 
 The page of a `WKWebView` is in the snapshot like the rest of the screen, and `getByRole` finds what is in it. With CSS

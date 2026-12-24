@@ -178,4 +178,10 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 
 __attribute__((constructor)) static void xpcservices_init(void) {
   gVerbose = getenv("XPCSERVICES_VERBOSE") != NULL;
+  if (SRProcessRole() == SRRoleDaemon) {
+    xpc_connection_t unused = sr_xpc_connection_create(NULL, NULL);
+    xpc_connection_set_event_handler(unused, ^(xpc_object_t peer) {});
+    xpc_connection_activate(unused);
+    SRHelperCheckIn(unused);
+  }
 }

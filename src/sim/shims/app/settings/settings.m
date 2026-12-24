@@ -74,6 +74,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     v[@"locale"] = @[ @"a locale (ar_EG)" ];
     v[@"layout-direction"] = @[ @"ltr", @"rtl" ];
     v[@"keyboard"] = @[ @"hardware", @"software" ];
+    v[@"springboard"] = @[ @"on", @"off" ];
     v[@"orientation"] = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
     for (NSString *key in Switches()) {
       v[key] = @[ @"on", @"off" ];

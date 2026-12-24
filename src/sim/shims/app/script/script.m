@@ -108,6 +108,24 @@ static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
   });
 }
 
+void SRScriptRun(NSString *source, void (^reply)(id value, NSString *error)) {
+  static NSMutableSet<SRScript *> *running;
+  running = running ?: [NSMutableSet set];
+  __block __weak SRScript *weak;
+  SRScript *script = [[SRScript alloc] initWithSource:source flags:SR_SCRIPT_FLAG_JSON emit:^(uint32_t kind, NSString *text) {
+    if (kind != SR_SCRIPT_RESULT && kind != SR_SCRIPT_EXCEPTION) {
+      return;
+    }
+    reply(kind == SR_SCRIPT_RESULT ? text : nil, kind == SR_SCRIPT_EXCEPTION ? text : nil);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [running removeObject:weak];
+    });
+  }];
+  weak = script;
+  [running addObject:script];
+  [script start];
+}
+
 static void SRReceive(void) {
   union {
     sr_script_msg_t m;

@@ -13,6 +13,7 @@
 #import "app.h"
 #import "system/system.h"
 #import "tcc/tcc.h"
+#include "springboard/springboard.h"
 
 @interface NSObject (SRNotifications)
 + (NSXPCInterface *)serverInterface;
@@ -47,6 +48,7 @@ static UNAuthorizationOptions gOptions;                             // what the 
 static NSMutableDictionary<NSString *, UNNotificationRequest *> *gPending;
 static NSMutableDictionary<NSString *, NSDate *> *gSince;           // when a pending one was added, or last delivered
 static NSMutableArray<UNNotification *> *gDelivered;                // oldest first
+static UNNotification *gBanner;                                    // the last one shown as a banner, which may not stay delivered
 static NSSet<UNNotificationCategory *> *gCategories;
 static NSNumber *gBadge;
 static dispatch_source_t gTimer;
@@ -76,6 +78,7 @@ static void SRLoad(void) {
 static UNAuthorizationStatus SRStatus(void) {
   switch (SRTCCCurrentRight(kNotifications.service)) {
     case SRTCCAllowed:
+    case SRTCCLimited:
       return UNAuthorizationStatusAuthorized;
     case SRTCCDenied:
       return UNAuthorizationStatusDenied;
@@ -143,6 +146,10 @@ static void SRDelivered(UNNotification *n, NSNumber *presented) {
       [gDelivered removeObjectAtIndex:old];
     }
     [gDelivered addObject:n];
+  }
+  if (SRSpringBoardOn() && (!presented || options & (UNNotificationPresentationOptionBanner | (1 << 2)))) {
+    gBanner = n;
+    SRBannerShow(n.request, gCategories, gOptions);
   }
   SRSave();
 }
@@ -225,6 +232,13 @@ static void SRSchedule(void) {
     SRSave();
     if (options & UNAuthorizationOptionProvisional && SRTCCCurrentRight(kNotifications.service) == SRTCCUndetermined) {
       done(YES, nil);
+      return;
+    }
+    if (SRSpringBoardOn() && SRTCCCurrentRight(kNotifications.service) == SRTCCUndetermined) {
+      SRBannerAuthorize(options, YES, ^(BOOL granted) {
+        SRTCCDecide(kNotifications.service, granted ? SRTCCAllowed : SRTCCDenied);
+        done(granted, nil);
+      });
       return;
     }
     SRTCCRequest(kNotifications.service, NO, ^(SRTCCRight right) {
@@ -492,7 +506,7 @@ static UNNotification *SRFind(NSString *identifier) {   // the latest without on
       return n;
     }
   }
-  return nil;
+  return !identifier || [gBanner.request.identifier isEqual:identifier] ? gBanner : nil;
 }
 
 // The action that hands the app the user's response to a notification, for a running app or as it is launched. On gQueue.

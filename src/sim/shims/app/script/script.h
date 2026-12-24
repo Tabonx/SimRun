@@ -36,6 +36,9 @@ JSValue *SRThrow(NSString *msg);
 - (void)cancel:(NSString *)reason;
 @end
 
+// script.m: runs a script SimRun didn't send; its reply is its result as the text `simrun eval` prints.
+void SRScriptRun(NSString *source, void (^reply)(id value, NSString *error));
+
 // context.m: `body`, a call into JS to make later, as part of the script running now. Every callback from native code
 // into a script's JS goes through this.
 dispatch_block_t SRInScript(dispatch_block_t body);

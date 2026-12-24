@@ -149,6 +149,9 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 `intents()`, `performIntent(name, parameters)`, `backgroundTasks()`,
 `runBackgroundTask(id, { expireAfter })`, `store(action, value)`, `addMedia(path, …)` and `state()`.
 
+**What iOS shows over the app:** `springboard` finds and taps permission alerts and banners, with the locators of `app`,
+and has `snapshot()`. It needs `springboard=on` ([springboard.md](springboard.md)).
+
 **Web pages:** `web` drives the page in front, in a `WKWebView`, a `SFSafariViewController` or a web sign-in:
 `snapshot()` (the page as text, with a selector for each control), `click(selector)`, `fill(selector, text)`,
 `waitFor(selector)`, `evaluate(function, …args)`, `url()` and `title()`. A selector is CSS or `text=Sign in`.

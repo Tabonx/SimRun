@@ -71,6 +71,8 @@ simrun (CLI) ───unix socket──▶ build/bin/simrund   macOS AppKit serv
                                                              from the Mac's sensors via simrund (motion.md)
                                                 system       what iOS does to the app: URLs, background, notifications,
                                                              permissions, location, web sign-in (system.md)
+                                                springboard  runs the runtime's SpringBoard over the app, for alerts and
+                                                             banners (springboard.md)
                                             determinism.dylib  the app's own clock and seeded random numbers, only in apps
                                                              launched with one (determinism.md)
                                             SimFramebuffer   fake SimFramebuffer: the render server's display; presented

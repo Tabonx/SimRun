@@ -1,0 +1,186 @@
+// shell — in SpringBoard's process: does what the app asks of it, and keeps out of the app's way.
+#import "springboard.h"
+#import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+#include "hid/hid.h"
+#include "script/script.h"
+#include "spi.h"
+
+@interface UIWindow (SRShell)
++ (NSArray<UIWindow *> *)allWindowsIncludingInternalWindows:(BOOL)internal onlyVisibleWindows:(BOOL)visible;
+@end
+
+static void Replace(NSString *class, NSString *selector, id block) {
+  Method m = class_getInstanceMethod(NSClassFromString(class), NSSelectorFromString(selector));
+  if (m) {
+    method_setImplementation(m, imp_implementationWithBlock(block));
+  } else {
+    SYSLOG("SpringBoard has no -[%s %s]", class.UTF8String, selector.UTF8String);
+  }
+}
+
+static void Around(NSString *class, NSString *selector, id (^make)(IMP original, SEL selector)) {
+  Method m = class_getInstanceMethod(NSClassFromString(class), NSSelectorFromString(selector));
+  if (m) {
+    method_setImplementation(m, imp_implementationWithBlock(make(method_getImplementation(m), method_getName(m))));
+  } else {
+    SYSLOG("SpringBoard has no -[%s %s]", class.UTF8String, selector.UTF8String);
+  }
+}
+
+static BOOL gAskForNotifications;
+static xpc_connection_t gApp;
+
+// The app's own screen is under SpringBoard's: these windows would cover it.
+static NSArray<NSString *> *Covers(void) {
+  return @[ @"SBHomeScreenWindow", @"_SBWallpaperSecureWindow", @"SBStatusBarWindow", @"SBSystemApertureWindow" ];
+}
+NSArray<UIWindow *> *SRShellWindows(void) {
+  NSMutableArray<UIWindow *> *windows = [[UIWindow allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES] mutableCopy];
+  [windows filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(UIWindow *w, NSDictionary *bindings) {
+    return w.windowScene && ![NSStringFromClass(w.class) isEqualToString:@"UIRootSceneWindow"];
+  }]];
+  [windows sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
+    double x = [[a.windowScene valueForKeyPath:@"_effectiveSettings.level"] doubleValue],
+           y = [[b.windowScene valueForKeyPath:@"_effectiveSettings.level"] doubleValue];
+    return [x == y ? @(a.windowLevel) : @(x) compare:x == y ? @(b.windowLevel) : @(y)];
+  }];
+  return windows;
+}
+static void Uncover(void) {
+  for (UIWindow *w in [UIWindow allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES]) {
+    NSString *name = NSStringFromClass(w.class);
+    if ([Covers() containsObject:name]) {
+      w.hidden = YES;
+    } else if ([name isEqualToString:@"UIRootSceneWindow"]) {   // the display's, black under everything
+      w.backgroundColor = UIColor.clearColor;
+      w.opaque = NO;
+    }
+  }
+}
+
+@interface NSObject (SRBanners)
+- (void)notificationTextInputView:(id)view didConfirmText:(NSString *)text forAction:(id)action;
+- (void)_dismissPresentedBannerAnimated:(BOOL)animated reason:(NSString *)reason forceIfSticky:(BOOL)force;
+@end
+@interface NSObject (SRLaunchServices)
++ (instancetype)defaultWorkspace;
+- (instancetype)initWithLegacyRecordDictionary:(NSDictionary *)record;
+- (id)registerContainerizedApplicationWithInstallationRecord:(id)app extensionInstallationRecords:(NSArray *)extensions
+                                        personaUniqueStrings:(NSArray *)personas operationUUID:(NSUUID *)operation
+                                              requestContext:(id)context saveObserver:(id)observer registrationError:(NSError **)error;
+@end
+static void Register(void) {
+  NSDictionary *record = [NSDictionary dictionaryWithContentsOfFile:@(getenv("SIMRUN_SHELL_APP") ?: "")];
+  NSMutableArray *extensions = [NSMutableArray array];
+  for (NSDictionary *extension in [record[@"_LSBundlePlugins"] allValues]) {
+    [extensions addObject:[[NSClassFromString(@"ICLAppExtensionRecord") alloc] initWithLegacyRecordDictionary:extension]];
+  }
+  NSError *error = nil;
+  id app = [[NSClassFromString(@"ICLAppRecord") alloc] initWithLegacyRecordDictionary:record];
+  id token = [[NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace]
+      registerContainerizedApplicationWithInstallationRecord:app extensionInstallationRecords:extensions personaUniqueStrings:nil
+      operationUUID:NSUUID.UUID requestContext:nil saveObserver:nil registrationError:&error];
+  if (!token) {
+    SYSLOG("LaunchServices doesn't take the app: %s", error.description.UTF8String);
+  }
+}
+
+static void Serve(void) {
+  dispatch_queue_t ready = dispatch_queue_create_with_target("dev.simrun.springboard", DISPATCH_QUEUE_SERIAL, dispatch_get_main_queue());
+  dispatch_suspend(ready);
+  xpc_connection_t listener = xpc_connection_create(NULL, ready);
+  xpc_connection_set_event_handler(listener, ^(xpc_object_t peer) {
+    if (xpc_get_type(peer) != XPC_TYPE_CONNECTION) {
+      return;
+    }
+    xpc_connection_set_target_queue(peer, ready);
+    xpc_connection_set_event_handler(peer, ^(xpc_object_t message) {
+      if (xpc_get_type(message) == XPC_TYPE_DICTIONARY) {
+        SRLinkPerform(peer, message);
+      }
+    });
+    gApp = peer;
+    xpc_connection_activate(peer);
+  });
+  xpc_connection_activate(listener);
+  SRHelperCheckIn(listener);
+  [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      Uncover();
+      dispatch_resume(ready);
+    });
+  }];
+}
+
+static void Respond(UNNotificationResponse *response, void (^done)(BOOL)) {
+  NSDictionary *actions = @{ UNNotificationDefaultActionIdentifier: @"", UNNotificationDismissActionIdentifier: @"dismiss" };
+  NSString *action = actions[response.actionIdentifier] ?: response.actionIdentifier;
+  NSMutableDictionary *args = [@{ @"id": response.notification.request.identifier } mutableCopy];
+  args[@"action"] = action.length ? action : nil;
+  args[@"text"] = [response isKindOfClass:UNTextInputNotificationResponse.class] ? ((UNTextInputNotificationResponse *)response).userText : nil;
+  SRLinkAsk(gApp, @"notifications-tap", args, ^(id value, NSString *error) {
+    if (error) {
+      SYSLOG("the app doesn't take the response: %s", error.UTF8String);
+    }
+    done(!error);
+  });
+}
+
+void SRShellProcessStart(void) {
+  // What SpringBoard starts again and again, since it never comes up here.
+  Replace(@"_UIKeyboardArbiterHostInputUISceneImpl", @"sceneWillDeactivate:withContext:", ^(id self, id scene, id context) {});
+  Replace(@"SBFSceneWorkspaceDefaultDelegate", @"sceneDidDeactivate:withContext:", ^(id self, id scene, id context) {});
+  Replace(@"CHUISWidgetHostViewController", @"sceneDidDeactivate:withContext:", ^(id self, id scene, id context) {});
+  Replace(@"SPUISpotlightRemoteViewController", @"createSceneWithPriority:", ^(id self, NSInteger priority) {});
+  Replace(@"HKSPXPCConnectionProvider", @"_retryPendingMessages", ^(id self) {});
+  // The app forgets its former permission before it asks, as its own record says.
+  Replace(@"NSXPCConnection", @"uns_isInternalUserNotificationsTool", ^BOOL(id self) {
+    return YES;
+  });
+  Replace(@"SBHomeGrabberView", @"_calculatePresence", ^NSInteger(id self) {
+    return 2;   // hidden, as it soon is over an app
+  });
+  SRSystemOn(@"ready", ^(NSDictionary *args, SRSystemReply reply) {
+    reply(nil, nil);
+  });
+  SRSystemOn(@"touch", ^(NSDictionary *args, SRSystemReply reply) {
+    SRHIDTouchFinger([args[@"finger"] intValue], [args[@"phase"] intValue], [args[@"x"] floatValue], [args[@"y"] floatValue]);
+    reply(nil, nil);
+  });
+  SRSystemOn(@"eval", ^(NSDictionary *args, SRSystemReply reply) {
+    SRScriptRun(args[@"source"], reply);
+  });
+  SRSystemOn(@"notifications", ^(NSDictionary *args, SRSystemReply reply) {
+    gAskForNotifications = [args[@"ask"] boolValue];
+    reply(nil, nil);
+  });
+  Around(@"UNSAuthorizationAlertController", @"requestAuthorizationForBundleIdentifier:displayName:usageDescription:withResult:", ^id(IMP original, SEL selector) {
+    return ^(id self, NSString *app, NSString *name, NSString *usage, id result) {
+      if (gAskForNotifications) {
+        ((void (*)(id, SEL, id, id, id, id))original)(self, selector, app, name, usage, result);
+      } else {
+        ((void (^)(NSInteger))result)(1);
+      }
+    };
+  });
+  // Launches the app with the user's response, which runs and gets it here.
+  Replace(@"UNSApplicationLauncher", @"foregroundLaunchApplication:withResponse:launchImageName:origin:endpoint:completionHandler:",
+          ^(id self, NSString *app, UNNotificationResponse *response, id image, id origin, id endpoint, void (^done)(BOOL)) {
+    Respond(response, done);
+    dispatch_async(dispatch_get_main_queue(), ^{   // as the app's opening does
+      [[UIApplication.sharedApplication valueForKeyPath:@"notificationDispatcher.bannerDestination"] _dismissPresentedBannerAnimated:YES reason:@"open" forceIfSticky:YES];
+    });
+  });
+  Replace(@"UNSApplicationLauncher", @"backgroundLaunchApplication:withResponse:completionHandler:", ^(id self, NSString *app, UNNotificationResponse *response, void (^done)(BOOL)) {
+    Respond(response, done);
+  });
+  // "Send" waits for the keyboard to accept its correction, and there is none.
+  Replace(@"NCNotificationTextInputView", @"_buttonPressed:", ^(id self, id sender) {
+    UITextView *field = [self valueForKey:@"textView"];
+    [[self valueForKey:@"delegate"] notificationTextInputView:self didConfirmText:field.text forAction:[self valueForKey:@"action"]];
+    field.text = nil;
+  });
+  Register();
+  Serve();
+}

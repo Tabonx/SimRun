@@ -18,7 +18,7 @@ static SRPrivacyService SRTCCPrivacy(const char *id) {
     if (action) {
       SRTCCDecide(id, action == kGrant ? SRTCCAllowed : action == kRevoke ? SRTCCDenied : SRTCCUndetermined);
     }
-    return @[ @"denied", @"not asked", @"allowed" ][SRTCCCurrentRight(id)];
+    return @[ @"denied", @"not asked", @"allowed", @"limited" ][SRTCCCurrentRight(id)];
   };
 }
 // `granted`: 4 while the app is in use, 3 always
@@ -58,6 +58,9 @@ void SRPrivacyStart(void) {
     if (asked && !action) {
       reply(nil, [NSString stringWithFormat:@"%@ isn't grant, revoke or reset", asked]);
       return;
+    }
+    if (action == kReset && (!service || [service isEqual:@"all"])) {
+      SRTCCForgetAll();
     }
     NSMutableDictionary *now = [NSMutableDictionary dictionary];
     for (NSString *name in [services.allKeys sortedArrayUsingSelector:@selector(compare:)]) {   // location-always last of the two

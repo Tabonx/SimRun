@@ -18,6 +18,7 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 | `keyboard` | `hardware`: the Mac's keyboard types (default); `software`: the on-screen keyboard comes up |
 | `locale` | the app's language and region: `cs`, `ar_EG`, `pt-BR` |
 | `layout-direction` | `ltr`, `rtl` |
+| `springboard` | `on`, `off` (default): iOS's own permission alerts and notification banners ([springboard.md](springboard.md)) |
 | `status-bar` | `on`, `off`: leaves the status bar out |
 | `time` | `H:MM`, 24 hours; shown as the region writes it |
 | `data-network`, `wifi-mode`, `wifi-bars`, `cellular-mode`, `cellular-bars`, `operator-name`, `battery-state`, `battery-level` | those of `simctl status_bar override` |

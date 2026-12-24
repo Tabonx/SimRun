@@ -31,13 +31,13 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | locationd | the runtime's | needs few answers of others, which `locationd.dylib` gives |
 | storekitd | the runtime's | tests purchases by itself, given an app's record (`storekitd.dylib`) and its XPC service (`xpcservices.dylib`) |
 | contactsd, assetsd (photos) | the runtime's | need only tccd's consent (`tccd.dylib`) and the types of files; iCloud, analysis and search stay away |
-| usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run |
+| usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run. The runtime's own draws the alert and the banners ([springboard.md](springboard.md)) |
 | runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes |
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
 | chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard |
 | siriactionsd and linkd (Shortcuts) | stand-in | index the App Intents of installed apps through LaunchServices |
 | dasd | stand-in | decides by the user's habits and the device's power when a task runs; the Simulator has no part of it |
-| tccd | stand-in (`tcc`, `shims/tccd`) | identifies apps by LaunchServices and asks through SpringBoard |
+| tccd | stand-in (`tcc`, `shims/tccd`) | identifies apps by LaunchServices and asks through SpringBoard. The runtime's own puts the question ([springboard.md](springboard.md)) |
 
 A stand-in speaks the daemon's XPC protocol: `SRStandInFor(name, accept)` in `services.m` takes the connections the
 app makes to the service, so the frameworks above it are Apple's.
@@ -72,13 +72,14 @@ delivers one whose time comes while the app is suspended or not running at the n
 `didReceiveRemoteNotification`. The Simulator's `simctl push` refuses a payload that is only that. The top-level key
 `Simulator Target Bundle` isn't needed.
 
-No banner is drawn. `simrun notifications` lists what has arrived, `tap` opens one as a user would, with `--action` and
+A banner is drawn with `springboard=on` ([springboard.md](springboard.md)). `simrun notifications` lists what has arrived, `tap` opens one as a user would, with `--action` and
 `--text` for its buttons, and `deliver` has a scheduled one arrive now.
 
 ## Permissions
 
-An app that asks is allowed at once, as if the user tapped Allow. `simrun privacy MyApp revoke <service>` makes it
-denied, `reset` lets it ask again. Services: `notifications`, `camera`, `microphone`, `location`, `location-always`,
+An app that asks is allowed at once, as if the user tapped Allow. With `springboard=on` iOS's own alert asks
+([springboard.md](springboard.md)). `simrun privacy MyApp revoke <service>` makes it
+denied, `reset` lets it ask again, and `reset all` does so for every service, also those without a name here. Services: `notifications`, `camera`, `microphone`, `location`, `location-always`,
 `contacts`, `photos`, `photos-add`.
 The camera and the microphone also need SimRun's own permission on the Mac: until macOS has asked for it, they are
 `not asked` even when granted.

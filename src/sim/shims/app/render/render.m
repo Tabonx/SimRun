@@ -105,6 +105,10 @@ void SRRenderSetOverlay(uint32_t contextID) {
   host_layers();
 }
 
+id SRRenderServer(void) {
+  return gServer;
+}
+
 void SRRenderSetKeyboard(uint32_t contextID) {
   static CALayerHost *keyboard;
   if (!keyboard) {

@@ -14,6 +14,8 @@ typedef enum {
   SRRoleApp,          // the app SimRun runs (or anything the app spawns by itself)
   SRRoleXPCService,   // a bundled XPC service spawned for the app (MTLCompilerService, SnapshotService)
   SRRoleExtension,    // a WebKit extension spawned for the app (WebContent, Networking, GPU)
+  SRRoleDaemon,       // a daemon of the runtime that shows its things in the app's SpringBoard (app/springboard/)
+  SRRoleSpringBoard,  // the runtime's SpringBoard, started by the app (app/springboard/)
 } SRRole;
 SR_HIDDEN SRRole SRProcessRole(void);
 // Whether this is a watchOS Simulator process. SimRun's sim libraries are built once and marked for each platform

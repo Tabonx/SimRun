@@ -33,6 +33,8 @@ void SRScenesSettingsChanged(void);
 void SRRenderSetOverlay(uint32_t contextID);
 // render/, main thread: shows the keyboard's CAContext above them. It is in the display's orientation: UIKit turns what is in it.
 void SRRenderSetKeyboard(uint32_t contextID);
+// The render server (CAWindowServer), which knows whose context is at each point.
+id SRRenderServer(void);
 // render/, main queue: the orientation of the app's interface, which turns the scene on the portrait display and the
 // frames of the display back upright.
 void SRRenderSetOrientation(long interfaceOrientation);

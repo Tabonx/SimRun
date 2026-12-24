@@ -61,6 +61,9 @@ destroyed. Clients' send rights stay valid; the port waits in a port set that a 
 message to it relaunches the daemon, which checks the same port in again. (Before, a dead daemon's port became a dead
 name and clients already connected — e.g. every app's CFPreferences — were cut off for good; the daemon also wasn't
 relaunched while it was an unreaped zombie.) SimRun relies on this to restart cfprefsd when it resets an app's data.
+SpringBoard's own daemons (`kShellDaemons`) run too, but a lookup finds them only when SpringBoard or one of its helpers
+(`kShell`) makes it. `SIMNS_MSG_DECLARE` has an app own a name before the process that will check it in runs, so messages
+to it wait there ([springboard.md](springboard.md)).
 Why: without trustd, every TLS handshake fails (-9808 errSSLBadCert / NSURLErrorDomain -1202). Plain BSD sockets and
 getaddrinfo work without any daemon.
 notifyd serves `com.apple.system.notification_center` (`notify_*`, Darwin notifications). It only connects its Mach

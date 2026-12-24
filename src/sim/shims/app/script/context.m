@@ -25,6 +25,7 @@ static const struct {
   { "run.js", run_js, &run_js_len },
   { "clock.js", clock_js, &clock_js_len },
   { "network.js", network_js, &network_js_len },
+  { "springboard.js", springboard_js, &springboard_js_len },
   { "app.js", app_js, &app_js_len },
   { "system.js", system_js, &system_js_len },
   { "web.js", web_js, &web_js_len },

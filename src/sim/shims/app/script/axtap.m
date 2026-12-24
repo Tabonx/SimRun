@@ -9,6 +9,7 @@
 #import <UIKit/UIKit.h>
 #include "script.h"
 #include "hid/hid.h"
+#include "springboard/springboard.h"
 
 static BOOL SRActs(id e) {
   return ([e accessibilityTraits] & (UIAccessibilityTraitButton | UIAccessibilityTraitLink | UIAccessibilityTraitToggleButton |
@@ -110,6 +111,9 @@ NSDictionary *SRTapPoint(id e) {
   if (!CGRectContainsPoint(f, p)) {
     p = CGPointMake(CGRectGetMidX(f), CGRectGetMidY(f));
   }
+  if (SRSpringBoardIsAt(p)) {
+    return @{ @"covered": @"what iOS shows over the app (springboard.snapshot() has it)" };
+  }
   UIView *cover = nil;
   const CGPoint at[] = { { .5, .5 }, { .5, .15 }, { .5, .85 }, { .15, .5 }, { .85, .5 } };
   for (int i = -1; i < (int)(sizeof at / sizeof *at); i++) {
@@ -123,21 +127,25 @@ NSDictionary *SRTapPoint(id e) {
   return @{ @"covered": SRCoverName(cover) };
 }
 
-static BOOL SRInTransition(UIViewController *vc) {
+static BOOL SRInTransition(UIViewController *vc, NSHashTable *seen) {
+  if (!vc || [seen containsObject:vc]) {   // in SpringBoard one can be presented by its own child
+    return NO;
+  }
+  [seen addObject:vc];
   if (vc.transitionCoordinator) {
     return YES;
   }
   for (UIViewController *child in vc.childViewControllers) {
-    if (SRInTransition(child)) {
+    if (SRInTransition(child, seen)) {
       return YES;
     }
   }
-  return vc.presentedViewController.presentingViewController == vc && SRInTransition(vc.presentedViewController);
+  return vc.presentedViewController.presentingViewController == vc && SRInTransition(vc.presentedViewController, seen);
 }
 
 BOOL SRTransitioning(void) {
   for (UIWindow *w in SRWindows()) {
-    if (SRInTransition(w.rootViewController)) {
+    if (SRInTransition(w.rootViewController, [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality])) {
       return YES;
     }
   }

@@ -113,7 +113,19 @@ SystemUIKit_CC    := $(SIMCC)
 SystemUIKit_DEPS  := $(SystemTest_DIR)/Entitlements.plist
 SystemUIKit_FLAGS := -framework UIKit -Wl,-sectcreate,__TEXT,__entitlements,$(SystemUIKit_DEPS)
 
-TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
+# Around: what the system shows around an app (docs/springboard.md), and a Live Activity in its widget extension.
+Around_DIR   := tests/apps/around
+Around_SRC   := $(wildcard $(Around_DIR)/*.swift)
+Around_CC    := $(call IOS_SWIFT,18.0)
+Around_DEPS  := $(Around_DIR)/Entitlements.plist
+Around_FLAGS := -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker $(Around_DEPS)
+Around_PLUGINS := $(BUILD)/plugins/AroundWidgets.appex
+$(Around_PLUGINS): $(wildcard $(Around_DIR)/Widgets/*) $(Around_DIR)/Activity.swift
+	@mkdir -p $@ && cp $(Around_DIR)/Widgets/Info.plist $@/
+	$(Around_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/AroundWidgets
+	@$(SIGN) $@ 2>/dev/null
+
+TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share

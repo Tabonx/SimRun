@@ -195,6 +195,9 @@ These see the app's `URLSession` requests, not web views, WebSockets or backgrou
 | `system.store(action, value)` | Test purchases: `'use', '/path/Products.storekit'` once, then `'buy', product`, `refund`, `expire`, `renew`, `approve`, `decline`, `clear`, `'fail', 'on'`, `'ask-to-buy', 'on'`, `off`. Returns `{ products, transactions }`. |
 | `system.addMedia(path, …)` | Images, videos and vCards (absolute paths) into the photo library and the contacts. |
 
+`springboard` has the locators and `snapshot()` of `app`, for the permission alerts and banners that iOS shows over an
+app launched with `--set springboard=on`.
+
 `web` drives the page in the web view in front. A selector is CSS, or `text=Sign in`.
 
 | | |
