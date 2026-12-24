@@ -248,6 +248,17 @@ class Server(unittest.TestCase):
         self.assertEqual(after["app"], os.path.join(ROOT, "build", "SimRun.app"))
         self.assertNotEqual(after["pid"], before["pid"])
 
+    def test_starts_a_new_log_when_it_has_grown_large(self):
+        simrun("stop")
+        environment = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout
+        log = re.search("SIMRUND_LOG=(.*)", environment)[1]
+        self.addCleanup(os.remove, log + ".old")
+        with open(log, "a", encoding="utf-8") as file:
+            file.write("old\n" * (3 << 20))
+        simrun("runtimes")
+        self.assertLess(os.path.getsize(log), 1 << 20)
+        self.assertGreater(os.path.getsize(log + ".old"), 10 << 20)
+
     def test_stays_the_only_one_while_it_takes_no_more_connections(self):
         simrun("runtimes")   # starts it
         pid = simrun_json("status")[1]["pid"]
