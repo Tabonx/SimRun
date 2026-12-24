@@ -70,6 +70,8 @@
 //   remote      { enable?: bool, reset?: bool } -> { enabled, port, link?, localLink?, viewers? }   remote control
 //               (remote.md): turn it on or off (kept for later launches), or make a new link (reset: the access
 //               key changes, so links given out before stop working)
+//   webinspector { instance: string, profile? } -> { socket: string }   where WebKit's inspectors reach the web views of
+//               the apps on that one's runtime (webkit.md); starts what listens there
 //   stop        -> { ok: true }, then SimRun quits (ending every app)
 //   show        { open: [string] } (no reply) a second SimRun instance handing over: show the launcher, open these apps
 // Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
@@ -99,6 +101,13 @@ static inline void simrund_socket_path(char *buf, size_t n) {
     return;
   }
   snprintf(buf, n, "%s/Library/Developer/SimRun/simrund.sock", simrund_home());
+}
+// Where a runtime's web inspector daemon listens: webinspector-<build>.sock next to SimRun's socket.
+static inline void simrund_webinspector_path(const char *build, char *buf, size_t n) {
+  simrund_socket_path(buf, n);
+  char *slash = strrchr(buf, '/');
+  size_t dir = slash ? (size_t)(slash + 1 - buf) : 0;
+  snprintf(buf + dir, n - dir, "webinspector-%s.sock", build);
 }
 // Unix socket paths are limited to sizeof(sun_path) - 1 (103) bytes; a longer SIMRUND_SOCKET would be silently
 // truncated by strlcpy (and the truncated file then left behind). Returns 0 if the path fits.

@@ -614,6 +614,21 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     [r.session bringToFront];
     return r ? @{ @"ok": @YES } : none;
   }
+  if ([action isEqual:@"webinspector"]) {
+    NSDictionary *none = nil;
+    SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
+    if (!r) {
+      return none;
+    }
+    mach_port_t daemon = SRSimnsLookUp(_simns[r.runtimeRoot.stringByStandardizingPath].control, "com.apple.webinspector");
+    if (!daemon) {
+      return SRError(@"failed", @"This runtime has no web inspector");
+    }
+    mach_port_deallocate(mach_task_self(), daemon);
+    char path[1024];
+    simrund_webinspector_path([SRRuntime runtimeAtRoot:r.runtimeRoot].build.UTF8String, path, sizeof path);
+    return @{ @"socket": @(path) };
+  }
   if ([action isEqual:@"hub"]) {
     [self showHub:nil];
     return @{ @"ok": @YES };

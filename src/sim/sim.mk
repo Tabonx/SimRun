@@ -8,8 +8,8 @@ SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/wcd.dylib \
            $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib $(LIB)/locationd.dylib $(LIB)/storekitd.dylib \
-           $(LIB)/tccd.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
-IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/simshell $(LIB)/widgets.dylib $(LIB)/xctest.dylib
+           $(LIB)/tccd.dylib $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
+IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/simshell $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
 
@@ -153,8 +153,14 @@ $(LIB)/tccd.dylib: $(TCCD_OBJ) $(COMMON_OBJ) $(TYPES_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework UniformTypeIdentifiers -o $@
 	@$(SIGN) $@ 2>/dev/null
 
+# shims/webinspectord: webinspectord.dylib, in webinspectord (SIMNS_DAEMON_INSERT), the socket launchd_sim would give it
+WEBINSPECTORD_OBJ := $(call sim_objs,$(SHIMS)/webinspectord/webinspectord.m)
+$(LIB)/webinspectord.dylib: $(WEBINSPECTORD_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
+	@$(SIGN) $@ 2>/dev/null
+
 OBJS += $(COMMON_OBJ) $(TYPES_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(TEMPLATE_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
-        $(CONTAINERMANAGERD_OBJ) $(DETERMINISM_OBJ) $(LOCATIOND_OBJ) $(STOREKITD_OBJ) $(TCCD_OBJ) $(WIDGETS_OBJ) $(XCTEST_OBJ)
+        $(CONTAINERMANAGERD_OBJ) $(DETERMINISM_OBJ) $(LOCATIOND_OBJ) $(STOREKITD_OBJ) $(TCCD_OBJ) $(WEBINSPECTORD_OBJ) $(WIDGETS_OBJ) $(XCTEST_OBJ)
 
 # watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
 # them apart. dyld_sim skips an inserted library of another platform without a word, and the watchOS SDK can't build

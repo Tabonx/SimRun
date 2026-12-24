@@ -1,4 +1,7 @@
 """Signing in on the web (ASWebAuthenticationSession) against a server here, SFSafariViewController, and scripts' `web`."""
+import plistlib
+import socket
+import struct
 import unittest
 
 import oauth
@@ -62,6 +65,36 @@ class Web(AppTest):
         self.wait("page closed")
         done = simrun("eval", self.app, "web.click('text=Allow', { timeout: 300 })")
         self.assertEqual((done.returncode, "no web view is on the screen" in done.stderr), (1, True), done.stderr)
+
+
+class WebInspector(AppTest):
+    app = "WebTest"
+
+    def apps(self, path):
+        """what a client is told when it connects, as ios_webkit_debug_proxy does"""
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(10)
+            client.connect(path)
+            message = plistlib.dumps({"__selector": "_rpc_reportIdentifier:", "__argument": {"WIRConnectionIdentifierKey": "test"}},
+                                     fmt=plistlib.FMT_BINARY)
+            client.sendall(struct.pack(">I", len(message)) + message)
+            with client.makefile("rb") as stream:
+                while True:
+                    reply = plistlib.loads(stream.read(struct.unpack(">I", stream.read(4))[0]))
+                    apps = reply["__argument"].get("WIRApplicationDictionaryKey")
+                    if apps:
+                        return [app["WIRApplicationBundleIdentifierKey"] for app in apps.values()]
+
+    def test_lists_the_app_to_each_client(self):
+        self.launch()
+        self.eval("await web.waitFor('body')")
+        path = self.do("webinspector").strip()
+        for client in range(3):   # the daemon would end with the first
+            self.assertIn("process-WebTest", self.apps(path))
+
+    def test_needs_a_running_app(self):
+        simrun("quit", self.app)
+        self.do("webinspector", status=6)
 
 
 if __name__ == "__main__":

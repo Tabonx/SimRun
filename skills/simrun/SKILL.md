@@ -166,8 +166,12 @@ simrun store MyApp use Products.storekit    # the app sells its products, withou
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```
 
-A web page (a `WKWebView`, Safari's screen or a web sign-in) isn't in the snapshot. `web.snapshot()` reads it,
+The page of a `WKWebView` is in the snapshot like the rest of the screen, and `getByRole` finds what is in it. With CSS
+selectors, and for Safari's screen or a web sign-in, there is `web`: `web.snapshot()` reads the page,
 `web.fill("#email", "me@example.com")` and `web.click("text=Sign in")` act on it.
+
+Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright's, work too. Give it
+`-s unix:$(simrun webinspector MyApp)` instead of the simulator's `RWI_LISTEN_SOCKET`.
 
 ## Files, microphone, camera
 

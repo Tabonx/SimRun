@@ -145,6 +145,9 @@ static const char kUsageText[] =
   "                             live copy with a fresh one (exits 1 if they differ); --set: change a layer (hidden,\n"
   "                             opacity, masksToBounds, backgroundColor, borderWidth, borderColor, cornerRadius,\n"
   "                             position, size), e.g. --set 21 'backgroundColor=[1,0,0,1]'\n"
+  "  webinspector <pid | app> [-p <profile>]\n"
+  "                             let WebKit's inspectors at the app's web views (those it makes inspectable): prints\n"
+  "                             the socket, as ios_webkit_debug_proxy -s unix:<socket> takes it\n"
   "  profiles [<bundle ID | App.app>]\n"
   "                             apps' data containers: their default one and their profiles\n"
   "  state save <app> <name> [-p <profile>]\n"
@@ -541,6 +544,43 @@ static int Inspect(NSArray<NSString *> *args) {
   }
 }
 
+static BOOL Listens(NSString *socketPath) {
+  struct sockaddr_un address;
+  if (simrund_socket_addr(socketPath.UTF8String, &address)) {
+    return NO;
+  }
+  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  BOOL listens = connect(fd, (struct sockaddr *)&address, sizeof address) == 0;
+  close(fd);
+  return listens;
+}
+
+static int WebInspector(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray *rest = [NSMutableArray array];
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile" }, nil, 1, 1, o, rest)) {
+    return kUsage;
+  }
+  o[@"action"] = @"webinspector";
+  o[@"instance"] = rest[0];
+  NSDictionary *reply = Request(o, NO);
+  if (reply[@"error"]) {
+    return FailWith(reply, rest[0]);
+  }
+  for (int i = 0; !Listens(reply[@"socket"]); i++) {
+    if (i == 100) {
+      return Fail(@"The web inspector doesn't listen at %@", reply[@"socket"]);
+    }
+    usleep(100000);
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"socket": reply[@"socket"] });
+  } else {
+    Print(reply[@"socket"]);
+  }
+  return kOK;
+}
+
 static int Profiles(NSArray<NSString *> *args) {
   NSMutableArray *rest = [NSMutableArray array];
   if (!Parse(args, @{}, nil, 0, 1, nil, rest)) {
@@ -701,7 +741,7 @@ int main(int argc, char **argv) {
       int (*run)(NSArray<NSString *> *args);
     } commands[] = {
       { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot },
-      { "set", Set }, { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "test", Test }, { "inspect", Inspect }, { "pick", Pick }, { "profiles", Profiles }, { "state", State }, { "runtimes", Runtimes },
+      { "set", Set }, { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "test", Test }, { "inspect", Inspect }, { "webinspector", WebInspector }, { "pick", Pick }, { "profiles", Profiles }, { "state", State }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
       { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
       { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },

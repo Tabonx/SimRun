@@ -85,6 +85,19 @@ event type: XPC_ERROR_CONNECTION_INVALID` once it is set up, but it keeps runnin
 failures to reach RunningBoard (process assertions), pkd (audio unit discovery in the GPU process), fontservicesd,
 containermanagerd and webprivacyd.
 
+## Web inspector
+
+`simrun webinspector <app>` starts the runtime's own webinspectord and prints the Unix socket it listens on:
+`webinspector-<build>.sock` next to SimRun's. It is what `RWI_LISTEN_SOCKET` names in a booted Simulator, so what connects
+there connects here: `ios_webkit_debug_proxy -s unix:<socket>`, and Playwright through it. It lists the web views of every
+app on that runtime that sets `isInspectable`.
+
+launchd_sim listens on the socket itself and starts webinspectord with the first client. Here `webinspectord.dylib`
+(`src/sim/shims/webinspectord/`) answers `launch_activate_socket`. webinspectord ends itself when its last client leaves,
+so the library stays connected as one. Until the command is used no webinspectord runs, and apps don't look for it.
+
+Safari's Develop menu is untried.
+
 ## Not supported
 
 - Process sandboxing and memory limits. The helpers run with the app's rights, and capability grants (foreground,

@@ -30,6 +30,9 @@
   NSString *simns = [SREnvironment simnsPathForPlatform:[SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS];
   NSMutableDictionary *vars = [[SREnvironment simulatorVariablesForRoot:root] mutableCopy];
   vars[@"SIMNS_HOST_SLOT"] = @"0";
+  char webInspector[1024];
+  simrund_webinspector_path([SRRuntime runtimeAtRoot:root].build.UTF8String ?: "", webInspector, sizeof webInspector);
+  vars[@"SIMRUN_WEBINSPECTOR"] = @(webInspector);
   // wcd, the WatchConnectivity daemon, gets SimRun's answers to what it asks LaunchServices and Carousel (pairing.h);
   // storekitd finds the XPC service it needs (src/sim/shims/xpcservices), and the apps (src/sim/shims/storekitd);
   // contactsd and assetsd are told that the apps may use the contacts and photos (src/sim/shims/tccd);
@@ -39,6 +42,7 @@
   NSDictionary<NSString *, NSArray *> *inserted = @{
     @"com.apple.wcd": @[ @"wcd" ], @"com.apple.containermanagerd": @[ @"containermanagerd" ], @"com.apple.locationd": @[ @"locationd" ],
     @"com.apple.storekitd": @[ @"xpcservices", @"storekitd" ], @"com.apple.contactsd": @[ @"tccd" ], @"com.apple.assetsd": @[ @"tccd" ],
+    @"com.apple.webinspectord": @[ @"webinspectord" ],
   };
   NSMutableArray<NSString *> *inserts = [NSMutableArray array];
   [inserted enumerateKeysAndObjectsUsingBlock:^(NSString *daemon, NSArray<NSString *> *names, BOOL *stop) {
