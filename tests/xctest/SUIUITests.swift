@@ -126,10 +126,12 @@ final class SUIUITests: XCTestCase {
         let field = app.textFields["Type here"]
         field.tap()
         XCTAssertTrue(app.keyboards.element.waitForExistence(timeout: 10))
-        for letter in ["h", "i"] {
+        var typed = ""
+        for letter in ["h", "i", "h", "i", "h", "i", "h", "i"] {
             app.keys.matching(NSPredicate(format: "label ==[c] %@", letter)).firstMatch.tap()
+            typed += letter
+            XCTAssertEqual((field.value as? String)?.lowercased(), typed)
         }
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hi")
         app.keyboards.buttons["Return"].tap()
         XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 10))
     }

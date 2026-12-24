@@ -4,6 +4,7 @@
 #pragma once
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+@class UIEvent;
 #include <xpc/xpc.h>
 
 @interface NSObject (SRXCTestCore)
@@ -127,4 +128,9 @@
 // AXCodeLoader
 + (id)defaultLoader;
 - (BOOL)isInitialLoadFinished;
+// UIApplication, UIKeyboardImpl, UIKeyboardTaskQueue
+- (UIEvent *)_touchesEvent;
++ (id)activeInstance;
+- (id)taskQueue;
+- (BOOL)isEmpty;
 @end
