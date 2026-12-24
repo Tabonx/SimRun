@@ -97,6 +97,7 @@ Each item below was found by tracing why typed keys arrived as `pressesBegan` bu
 | 2 | **Keyboard focus.** `_UIKeyboardFocusAssistant` attaches the keyboard (`UIKeyboardImpl` delegate = first responder) only if a `BKSHIDEventDeliveryPolicyObserver` reports that the scene's `FBSScene.ui_eventDeferringToken` is the final target of the keyboardFocus deferring chain. backboardd pushes the chains over the hid-services BSService by calling the client method `-[BKSHIDEventObserver didUpdateDeferringChains:withReply:]` | `keyInputDelegate == nil`. Keys reach `_UIKeyboardStateManager handleKeyEvent:executionContext:` and are dropped | On scene activation or key-window change we call that method in-process on `+[BKSHIDEventObserver sharedInstance]`. There is one `BKSHIDEventDeliveryChain` per environment (keyboardFocus, system), with identity `BKSEventDeferringChainIdentity(builtinDisplay, env)` and path `[BKSHIDEventDeferringTarget(getpid(), sceneToken)]`, `containsEndOfChain` YES and `finalStringTargetIndex` 0. Disable with `HID_NO_FOCUS=1`, which stops typing |
 | 3 | `_UIRemoteKeyboards` (SpringBoard's keyboard arbiter `com.apple.UIKit.KeyboardManagement.hosted`) connection fails → `-queue_failedConnection:` posts a "keyboard down" change | the focused text field resigns first responder about 100 ms after focus | Swizzle `-queue_failedConnection:` to a no-op. Setting `+[_UIRemoteKeyboards enabled]` = NO was tried and makes UIKit host the keyboard in a local FrontBoard scene, which asserts in `FBWorkspaceEventDispatcher` (invalid pid). `HID_KEEP_REMOTE_KEYBOARDS=1` turns the fix off |
 | 4 | Without a network, AssistantServices asks assistantd whether dictation works offline. Nothing answers, `_tellSpeechDelegateAvailabilityChanged` follows, and `UISystemKeyboardDockController` asks again | **main-thread livelock** on first text focus (thousands of "AFPreferences _languageCodeWithFallback" lines per second) | `-[AFDictationConnection forcedOfflineDictationIsAvailableForLanguage:synchronous:]` → NO, set once UIKit has loaded AssistantServices (`-[UIDictationConnection connection]`). Whether there is a network comes from configd_sim ([simns.md](simns.md)) |
+| 5 | backboardd tells accessibility whose context is at a point | without it an element asks `+[UIWindow _findWithDisplayPoint:]`, which takes pixels and gets points: XCTest finds no key of the on-screen keyboard hittable | that method → the window a touch would go to |
 
 Notes:
 - The **first** text focus loads `UIKBAutofillController` → `AFUITargetDetectionController` (a soft-linked dlopen of
@@ -247,6 +248,7 @@ finger on the glass, not just those that opt into scroll events.
 - **Interposers:** only one, `GSEventIsHardwareKeyboardAttached`; no other module interposes it. It answers only where
   the module runs (`SRModuleOn`). Everything else is ObjC swizzling with `method_setImplementation`:
   - `UIDictationConnection -connection`, `AFDictationConnection` ×1
+  - `+[UIWindow _findWithDisplayPoint:]`
   - `_UIRemoteKeyboards -queue_failedConnection:`
 
   None of these overlap with the scenes module, which swizzles BSServiceConnectionEndpoint, RBSConnection and UTType.

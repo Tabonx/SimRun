@@ -120,13 +120,26 @@ final class SUIUITests: XCTestCase {
         XCTAssertFalse(app.keyboards.element.exists)
         let field = app.textFields["Type here"]
         field.tap()
-        XCTAssertTrue(app.keyboards.element.waitForExistence(timeout: 10))
-        for letter in ["h", "i"] {
-            app.keys.matching(NSPredicate(format: "label ==[c] %@", letter)).firstMatch.tap()
-        }
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hi")
+        XCTAssertTrue(app.keys["h"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keys["h"].isHittable)
+        type("hi")
+        wait { field.value as? String == "hi " }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        wait { self.app.keys["q"].frame.height < self.app.keys["q"].frame.width }
+        XCTAssertTrue(app.keys["q"].isHittable)
+        type("you")
+        wait { field.value as? String == "hi you " }
+        XCUIDevice.shared.orientation = .portrait
         app.keyboards.buttons["Return"].tap()
         XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
+    private func type(_ word: String) {
+        for letter in word {
+            app.keys[String(letter)].tap()
+        }
+        app.keys["space"].tap()
     }
 
     @MainActor

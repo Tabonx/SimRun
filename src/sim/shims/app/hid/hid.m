@@ -144,10 +144,17 @@ UIWindow *SRHIDWindowAt(CGPoint p) {
   return hit ?: ws.keyWindow ?: ws.windows.firstObject;
 }
 
-// The keyboard's context is in the display's orientation, the others are in the scene's.
-static CGPoint SRHIDPointInContext(CGPoint p, uint32_t ctx) {
-  UIScreen *screen = UIScreen.mainScreen;
-  return ctx == [SRKeyboardWindow() _contextId] ? [screen.coordinateSpace convertPoint:p toCoordinateSpace:screen.fixedCoordinateSpace] : p;
+// ---------------------------------------------------------------- the window at a point, for accessibility
+// An element finds out whether it can be hit by asking what is at its place. backboardd says whose context is there. Without
+// it, the element asks UIWindow, which expects pixels and gets points.
+static UIWindow *sr_findWithDisplayPoint(id self, SEL _cmd, CGPoint p) {
+  return SRHIDWindowAt(p);
+}
+static void SRHIDAnswerAccessibility(void) {
+  Method m = class_getClassMethod(UIWindow.class, NSSelectorFromString(@"_findWithDisplayPoint:"));
+  if (m) {
+    method_setImplementation(m, (IMP)sr_findWithDisplayPoint);
+  }
 }
 
 // ---------------------------------------------------------------- touches
@@ -230,8 +237,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
       anyTouching = true;
     }
   }
-  CGPoint p = SRHIDPointInContext(CGPointMake(x, y), f->ctx);
-  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, p.x, p.y, 0, 0, 0,
+  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, x, y, 0, 0, 0,
                                                       anyTouching, anyTouching, 0);
   IOHIDEventSetIntegerValue(hand, kFieldDigitizerIsDisplayIntegrated, 1);
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
@@ -241,9 +247,8 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     }
     bool changed = i == finger;
     bool touching = !(changed && ending);
-    CGPoint at = SRHIDPointInContext(CGPointMake(g->x, g->y), f->ctx);
     IOHIDEventRef child = IOHIDEventCreateDigitizerFingerEvent(kCFAllocatorDefault, ts, (uint32_t)i + 1, g->identity, changed ? changedMask : 0,
-                                                               at.x, at.y, 0, touching ? 1 : 0, 0, touching, touching, 0);
+                                                               g->x, g->y, 0, touching ? 1 : 0, 0, touching, touching, 0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMajorRadius, 5.0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMinorRadius, 5.0);
     IOHIDEventAppendEvent(hand, child, 0);
@@ -1003,6 +1008,7 @@ void SRHIDStart(void) {
     return;
   }
   SRHIDNoOfflineDictation();
+  SRHIDAnswerAccessibility();
   if (!getenv("HID_KEEP_REMOTE_KEYBOARDS")) {
     SRHIDNeutralizeRemoteKeyboards();
   }

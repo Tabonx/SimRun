@@ -48,6 +48,10 @@ UIWindow *SRKeyboardWindow(void) {
   return gWindow;
 }
 
+static BOOL sr_no(id self, SEL _cmd) {
+  return NO;
+}
+
 // The bar above the keys starts FrontBoard, which asserts that this process has a pid. Without runningboardd its handle has none.
 static id sr_currentProcess(Class self, SEL _cmd) {
   static id handle;
@@ -101,6 +105,9 @@ void SRKeyboardStart(void) {
   if ([scene instancesRespondToSelector:safeArea] && [scene instancesRespondToSelector:@selector(_settingsScene)]) {
     class_replaceMethod(scene, safeArea, (IMP)sr_safeAreaInsets, method_getTypeEncoding(class_getInstanceMethod(scene, safeArea)));
   }
+  // The window would turn its layer from the portrait display to the interface's orientation. The display is turned already.
+  class_addMethod(NSClassFromString(@"UIRemoteKeyboardWindow"), NSSelectorFromString(@"_windowOwnsInterfaceOrientationTransform"),
+      (IMP)sr_no, "B@:");
   Class impl = NSClassFromString(@"UIKeyboardImpl");
   Method padding = class_getClassMethod(impl, NSSelectorFromString(@"deviceSpecificPaddingForInterfaceOrientation:inputMode:"));
   if (padding && [impl respondsToSelector:@selector(deviceSpecificPaddingForInterfaceOrientation:layoutClass:inputMode:)]

@@ -48,8 +48,9 @@ UIKit draws the keyboard in the app's process, by default into a scene that Spri
 keyboard module turns that off (UIKit's feature flags `keyboard_frontboard_scenes` and `kbarbiter_in_inputui`). UIKit then
 uses a window of its own, whose CAContext the render module shows above the scene.
 
+- The window would turn its layer from the portrait display to the interface. The module keeps it from that
+  (`_windowOwnsInterfaceOrientationTransform`), so its coordinates are the scene's, like every other window's.
 - Tapping the dictation key does nothing, as in the Simulator. Without a network the key is dimmed.
-- The window's context is in the display's orientation, not the scene's. Touches on it are converted (hid).
 - In landscape UIKit's fallback puts the keys a point or two off. The module gives it the app's safe area and the padding
   UIKit looks up per device.
 - Scripts tap the keys: `app.getByRole("key", { name: "q", exact: true })`.
