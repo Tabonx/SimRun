@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   }
   func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
     event("will present \(describe(n))")
-    done([.banner, .list, .sound])
+    done((n.request.content.userInfo["present"] as? UInt).map(UNNotificationPresentationOptions.init) ?? [.banner, .list, .sound])
   }
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
     let text = (r as? UNTextInputNotificationResponse).map { " \"\($0.userText)\"" } ?? ""

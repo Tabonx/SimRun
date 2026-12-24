@@ -60,6 +60,7 @@ static BOOL gVerbose;
 // FBSSceneTransitionContext, UIApplicationSceneTransitionContext
 - (void)setActions:(NSSet *)actions;
 - (void)setPayload:(NSDictionary *)payload;
+- (id)workspaceOriginatingProcess;   // UISOpenURLAction
 // FBSSceneIdentity / parameters / settings
 + (id)identityForIdentifier:(NSString *)i workspaceIdentifier:(NSString *)w;
 + (id)parametersForSpecification:(id)spec;
@@ -443,6 +444,12 @@ static void SRCreateScene(void) {
 static void SRScenesFill(id transitionContext, NSSet *actions) {
   if (actions.count) {
     [transitionContext setActions:actions];
+  }
+  for (id action in actions) {
+    id source = [action respondsToSelector:@selector(workspaceOriginatingProcess)] ? [action workspaceOriginatingProcess] : nil;
+    if (source) {
+      [transitionContext setPayload:@{ UIApplicationLaunchOptionsSourceApplicationKey: [source bundleIdentifier] }];
+    }
   }
 }
 
