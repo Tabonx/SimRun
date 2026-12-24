@@ -4,10 +4,12 @@
 # Usage: tools/sandbox run --headless --mute App.app
 #        tools/sandbox env     prints the variables, for `eval "$(tools/sandbox env)"`
 root=${0:A:h:h}
-id=$(print -n $root | md5 -q | cut -c1-8)
-export SIMRUND_SOCKET=/tmp/simrun-$id/simrund.sock SIMRUN_DATA=/tmp/simrun-$id/data SIMRUND_LOG=/tmp/simrun-$id/simrund.log
-export SIMRUN_SERVER=$root/build/SimRun.app/Contents/MacOS/SimRun LLVM_PROFILE_FILE=/dev/null
-mkdir -p $SIMRUN_DATA
+if [[ -z ${CHECKS:-} ]]; then   # tests/check.py has a SimRun of its own
+  id=$(print -n $root | md5 -q | cut -c1-8)
+  export SIMRUND_SOCKET=/tmp/simrun-$id/simrund.sock SIMRUN_DATA=/tmp/simrun-$id/data SIMRUND_LOG=/tmp/simrun-$id/simrund.log
+  export SIMRUN_SERVER=$root/build/SimRun.app/Contents/MacOS/SimRun LLVM_PROFILE_FILE=/dev/null
+  mkdir -p $SIMRUN_DATA
+fi
 if [[ ${1:-} == env ]]; then
   for v in SIMRUND_SOCKET SIMRUN_DATA SIMRUND_LOG SIMRUN_SERVER LLVM_PROFILE_FILE; do print "export $v=${(q)${(P)v}}"; done
   exit
