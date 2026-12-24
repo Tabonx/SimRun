@@ -113,6 +113,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
   NSMutableArray<SRRequest *> *_preparing, *_pending, *_active;   // not ready to launch yet (device builds being converted, templates loading), waiting for simns, running
   NSMutableArray<SRRequest *> *_ended;   // the last apps that exited: their logs and why (`simrun logs`, `relaunch`)
   NSMutableArray<NSString *> *_openAtLaunch;
+  NSMutableSet<NSString *> *_discarded;   // containers deleted while this cfprefsd runs
   SRTemplates *_templates;
   NSTimer *_idleTimer;
   SRLauncher *_launcher;
@@ -184,7 +185,21 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 - (SRRequest *)endedInstanceMatching:(NSString *)spec profile:(NSString *)profile;
 @end
 
+// profiles.m
+void SRDiscard(NSString *path);   // moves what is there out of the way and deletes it in its own time
+BOOL SRIsDisposable(NSString *container);
+void SRSetDisposable(NSString *container, BOOL disposable);
+@interface SRServer (Profiles)
+- (void)willUseContainerOf:(SRRequest *)r;
+- (void)didUseContainerOf:(SRRequest *)r;
+- (void)deleteContainerOf:(NSString *)ident profile:(NSString *)profile;   // in which it doesn't run
+- (NSDictionary *)deleteProfilesRequest:(NSDictionary *)d;
+- (void)deleteUnusedProfiles;
+@end
+
 @interface SRServer (State)
+- (NSArray<SRRequest *> *)launchesOf:(NSString *)ident profile:(NSString *)profile;   // those that haven't ended
+- (NSString *)identifierOf:(NSString *)app;   // the bundle ID of an app given in any way, or nil
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 @end
 

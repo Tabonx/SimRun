@@ -175,6 +175,7 @@ void SRLog(NSString *fmt, ...) {
   }
   [self scheduleIdleCheck];
   [self quitUnusedApps];
+  [self deleteUnusedProfiles];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {   // Dock icon click
@@ -277,37 +278,18 @@ void SRLog(NSString *fmt, ...) {
     return;   // running: it would recreate what we delete
   }
   NSString *ident = [SREnvironment containerIdentifierForExecutable:app.executablePath];
-  // The shared cfprefsd caches the app's preferences domain and would write it straight back into the new container:
-  // stop it first (letting it flush). simns keeps its service port meanwhile and relaunches it on the next message, so
-  // running apps keep their CFPreferences connection (docs/simns.md).
-  [self stopSimDaemonsNamed:@"cfprefsd"];
-  NSFileManager *fm = NSFileManager.defaultManager;
-  [fm removeItemAtPath:[SREnvironment containerPathForIdentifier:ident profile:profile] error:nil];
+  [self deleteContainerOf:ident profile:profile];
   if (profile) {
     [SREnvironment createContainerForIdentifier:ident profile:profile];   // empty: the profile stays
   }
-  // cfprefsd copies a domain missing from a container from the shared Preferences (where every app's preferences
-  // lived before apps had containers); don't let a stale copy come back
-  [fm removeItemAtPath:[[SREnvironment dataDirectory] stringByAppendingFormat:@"/Library/Preferences/%@.plist", ident] error:nil];
-  LOG(@"reset the data container of %@%@", ident, profile ? [@" in profile " stringByAppendingString:profile] : @"");
 }
 
 - (void)deleteProfile:(NSString *)profile ofApp:(SRAppInfo *)app {
   if (!profile || [self requestForApp:app profile:profile]) {
     return;
   }
-  NSString *ident = [SREnvironment containerIdentifierForExecutable:app.executablePath];
-  // as for a reset: cfprefsd would write the profile's cached preferences back into a new container
-  [self stopSimDaemonsNamed:@"cfprefsd"];
-  NSFileManager *fm = NSFileManager.defaultManager;
-  NSString *container = [SREnvironment containerPathForIdentifier:ident profile:profile];
-  [fm removeItemAtPath:container error:nil];
-  NSString *parent = container.stringByDeletingLastPathComponent;   // Profiles/<id>: gone with the app's last profile
-  if (![fm contentsOfDirectoryAtPath:parent error:nil].count) {
-    [fm removeItemAtPath:parent error:nil];
-  }
+  [self deleteContainerOf:[SREnvironment containerIdentifierForExecutable:app.executablePath] profile:profile];
   [SRLaunchOptions removeOptionsForAppAtPath:app.path profile:profile];
-  LOG(@"deleted profile %@ of %@", profile, ident);
 }
 
 // SIGTERM to the simns-spawned daemons with this process name; waits up to 1 s for them, then SIGKILL. (They are

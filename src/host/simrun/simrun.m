@@ -148,6 +148,9 @@ static const char kUsageText[] =
   "                             the socket, as ios_webkit_debug_proxy -s unix:<socket> takes it\n"
   "  profiles [<bundle ID | App.app>]\n"
   "                             apps' data containers: their default one and their profiles\n"
+  "  profiles delete <app> <profile>...\n"
+  "                             delete these, with all the app's data in them; 'test-*' names several. A profile that\n"
+  "                             only headless runs have used goes by itself after a week\n"
   "  state save <app> <name> [-p <profile>]\n"
   "                             keep the app's data as it is now under this name: files, preferences, keychain, app\n"
   "                             groups. It takes no time and no space. App: a running one, a bundle ID or an .app\n"
@@ -574,10 +577,12 @@ static int WebInspector(NSArray<NSString *> *args) {
 
 static int Profiles(NSArray<NSString *> *args) {
   NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{}, nil, 0, 1, nil, rest)) {
+  BOOL delete = [args.firstObject isEqualToString:@"delete"];
+  if (!Parse(delete ? [args subarrayWithRange:NSMakeRange(1, args.count - 1)] : args, @{}, nil, delete ? 2 : 0, delete ? NSUIntegerMax : 1, nil, rest)) {
     return kUsage;
   }
   NSMutableDictionary *req = [@{ @"action": @"profiles" } mutableCopy];
+  req[@"delete"] = delete ? [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)] : nil;
   if (rest.count) {
     BOOL exists = [NSFileManager.defaultManager fileExistsAtPath:rest[0]];
     req[@"app"] = exists ? AbsolutePath(rest[0]) : rest[0];
@@ -585,6 +590,19 @@ static int Profiles(NSArray<NSString *> *args) {
   NSDictionary *reply = Request(req, YES);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
+  }
+  if (delete) {
+    NSArray *deleted = reply[@"deleted"], *running = reply[@"running"];
+    if (running.count) {
+      reply = Error(@"failed", @"%@ is running in %@: quit it there first", reply[@"id"], [running componentsJoinedByString:@", "]);
+      return FailWith(reply, @{ @"deleted": deleted });
+    }
+    if (gJSON) {
+      PrintJSON(@{ @"deleted": deleted });
+    } else {
+      Print([@"deleted " stringByAppendingString:[deleted componentsJoinedByString:@", "]]);
+    }
+    return kOK;
   }
   if (gJSON) {
     PrintJSON(@{ @"apps": reply[@"apps"] });
@@ -735,7 +753,7 @@ static const struct {
   { "quit", Quit, "quit an app" },
   { "test", Test, "run XCTest, Swift Testing and UI tests" },
   { "state", State, "save, restore and delete an app's data" },
-  { "profiles", Profiles, "the separate data containers of an app" },
+  { "profiles", Profiles, "the separate data containers of an app; delete them" },
   { "devices", Devices, "the device types to run as" },
   { "runtimes", Runtimes, "the installed iOS and watchOS runtimes" },
   { "openurl", OpenURL, "open a URL in an app" },

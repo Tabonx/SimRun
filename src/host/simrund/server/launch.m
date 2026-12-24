@@ -84,6 +84,7 @@
     [self launch:r];
     return;
   }
+  [self willUseContainerOf:r];
   NSArray *env = [self appEnvironmentFrom:r.env executable:r.argv.firstObject profile:r.profile];
   if ([SRIsolation wantedBy:env]) {
     [self launch:r];
@@ -250,6 +251,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   }
   int fds[3] = { r.fd0, r.fd1, r.fd2 };
   NSString *exe = r.argv.firstObject;
+  [self willUseContainerOf:r];
   NSArray<NSString *> *argv = r.argv, *env = [self appEnvironmentFrom:r.env executable:exe profile:r.profile];
   if ([SRIsolation wantedBy:env]) {
     NSMutableArray *confined = [env mutableCopy];
@@ -364,6 +366,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   if (r.headless) {
     [_pasteboard endIsolationOfPid:r.pid];
   }
+  [self didUseContainerOf:r];
   r.wasQuit = r.session.terminated;
   if (r.session.expired) {
     r.endedBecause = @"its background time was up and it still held a background task";

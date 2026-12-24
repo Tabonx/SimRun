@@ -210,8 +210,13 @@ can run several times at once, one instance per profile, each with its own docum
 gets its own window, titled "<app> — <profile>" (and log), and `SIMRUN_PROFILE=<profile>` in its environment. Everything outside the container is still shared between
 an app's profiles: keychain items, app group containers. The launcher lists an app's profiles, runs it in any of them,
 makes new ones (**+**: the profile's container, empty) and deletes them (**−**, ⌫ or Delete Profile…: the container
-and the profile's launch options; not the default profile, nor while the app runs in it); ⌘R in a profile's window relaunches it in that profile. `simrun profiles [bundle id]` lists apps' profiles, and `simrun quit`
-and `simrun screenshot` take `--profile` to pick one of an app's instances.
+and the profile's launch options; not the default profile, nor while the app runs in it); ⌘R in a profile's window relaunches it in that profile. `simrun profiles [bundle id]` lists apps' profiles, `simrun profiles
+delete` deletes some, and the commands for a running app take `--profile` to pick one of its instances.
+
+A profile that only headless runs have used goes by itself once nobody has used it for a week (`SIMRUN_PROFILE_IDLE`):
+agents make one for each thing they look at. One made in the launcher, or used once with a window, stays. The shared
+cfprefsd remembers the preferences of a deleted container by its path. So SimRun restarts it, but only when an app is
+about to run in a profile of the same name (`src/host/simrund/server/profiles.m`).
 
 ## Layout
 
