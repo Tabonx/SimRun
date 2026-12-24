@@ -74,8 +74,9 @@ static const char kUsageText[] =
   "                             --help lists the options\n"
   "  quit <pid | app> [-p <profile>]\n"
   "                             quit a running app (app: its name, bundle ID or executable)\n"
-  "  screenshot <pid | app> [-p <profile>] [-o <file.png>]\n"
-  "                             save a running app's screen (default: ./<app>.png)\n"
+  "  screenshot <pid | app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>]\n"
+  "                             save a running app's screen (default: ./<app>.png) at its own size, or smaller:\n"
+  "                             at --scale 1 it costs an agent least, and a pixel is where app.tap(x, y) points\n"
   "  set <pid | app> [-p <profile>] [<key>=<value>...]\n"
   "                             switch what the Simulator's menus and simctl ui do while the app runs, e.g.\n"
   "                             appearance=dark text-size=accessibility3 orientation=landscape-left time=9:41;\n"
@@ -350,10 +351,15 @@ static int Hub(NSArray<NSString *> *args) {
 static int Screenshot(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output" }, nil, 1, 1, o, rest)) {
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output", @"--scale": @"scale" }, nil, 1, 1, o, rest)) {
     return kUsage;
   }
-  NSDictionary *reply = Request(About(@"screenshot", rest[0], o), NO);
+  NSMutableDictionary *req = About(@"screenshot", rest[0], o);
+  if (o[@"scale"] && [o[@"scale"] doubleValue] <= 0) {
+    return FailWith(Error(@"usage", @"--scale takes the pixels per point, such as 1"), nil);
+  }
+  req[@"scale"] = o[@"scale"] ? @([o[@"scale"] doubleValue]) : nil;
+  NSDictionary *reply = Request(req, NO);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }

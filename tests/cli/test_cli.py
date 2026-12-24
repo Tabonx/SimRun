@@ -208,7 +208,7 @@ class Exits(unittest.TestCase):
         self.assertIn("button", screen.stdout)
         wrong = simrun("screenshot", "SUI", "shot.png")
         self.assertEqual(wrong.returncode, 2)
-        self.assertIn("screenshot <pid | app> [-p <profile>] [-o <file.png>]", wrong.stderr)
+        self.assertIn("screenshot <pid | app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>]", wrong.stderr)
         self.assertLess(len(wrong.stderr), 500)
         self.assertIn("--junit", simrun("test", "--help").stdout)
         self.assertEqual(simrun_json("quit", "SUI"), (0, {"quit": True}))

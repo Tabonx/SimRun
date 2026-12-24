@@ -85,6 +85,14 @@ and `logs -f` go on until they are ended, so they don't.
   `exit`. What a script printed before it failed is there too.
 - **An exit** has `reason`, `pid`, `process`, `status` or `signal` and, after a crash, `backtrace` and `report`.
 
+## Screenshots
+
+`simrun screenshot` saves the screen at its own size. With `--scale 1` a picture has one pixel per point: it costs an agent
+a ninth of the tokens, and a position in it is what `app.tap(x, y)` takes. The file's density says the scale.
+
+On an M-series Mac a screenshot takes 9 ms, from the start of the process to its end. `src/host/png` compresses strips of rows
+at the same time.
+
 ## simrun mcp
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout, in the same binary. A client

@@ -38,14 +38,17 @@ REMOTE_PARTS := Contents/Resources/=resources/remote.html Contents/Frameworks/=$
 endif
 # running/ (what runs on this Mac: running.h) is shared with simrun
 RUNNING_OBJ := $(call mac_objs,src/host/running/running.m)
-SIMRUND_OBJ := $(call mac_objs,$(SIMRUND_SRC)) $(RUNNING_OBJ)
+# png/ (screenshots as files: png.h) too
+PNG_OBJ := $(call mac_objs,src/host/png/png.m)
+$(PNG_OBJ): CFLAGS += -O2 -Wall
+SIMRUND_OBJ := $(call mac_objs,$(SIMRUND_SRC)) $(RUNNING_OBJ) $(PNG_OBJ)
 $(OBJ)/mac/src/host/simrund/%.o: CPPFLAGS += -Isrc/host/simrund -Isrc/host -Fvendor
 $(filter $(OBJ)/mac/src/host/simrund/remote/%,$(SIMRUND_OBJ)): | $(REMOTE_NEEDS)
 $(BIN)/simrund: $(SIMRUND_OBJ) $(REMOTE_STAMP) $(REMOTE_NEEDS) | $(BIN)
 	$(MAC_LINK) $(SIMRUND_OBJ) $(REMOTE_LINK) -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
 	  -framework UniformTypeIdentifiers -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreImage \
 	  -framework VideoToolbox -framework IOKit -framework Security \
-	  -framework SystemConfiguration -framework Network -framework CoreVideo \
+	  -framework SystemConfiguration -framework Network -framework CoreVideo -lz \
 	  -Wl,-rpath,@executable_path/../Frameworks -Wl,-rpath,@executable_path/../../vendor -o $@
 
 # App icon: the Icon Composer document compiled into Assets.car (Liquid Glass icon) and AppIcon.icns (fallback). Xcode
