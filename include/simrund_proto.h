@@ -73,6 +73,7 @@
 //   webinspector { instance: string, profile? } -> { socket: string }   where WebKit's inspectors reach the web views of
 //               the apps on that one's runtime (webkit.md); starts what listens there
 //   stop        -> { ok: true }, then SimRun quits (ending every app)
+//   retire      -> { ok: true }, then SimRun quits, if nobody uses it; else an error, code in_use
 //   show        { open: [string] } (no reply) a second SimRun instance handing over: show the launcher, open these apps
 // Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
 // timeout, app_exited, launch_failed, already_running, script_failed, no_log, no_such_state or failed. An app that is gone also has log

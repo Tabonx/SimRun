@@ -1,0 +1,35 @@
+#!/bin/zsh
+# Makes this commit the `simrun` that everyone on this Mac runs, and its skill the one that agents read.
+# A SimRun in use keeps its version until its last app quits (FollowServer in src/host/simrun/client.m).
+set -e
+root=${0:A:h:h}
+share=${SIMRUN_PUBLISH_HOME:-$HOME}/.local/share/simrun
+home=${share:h:h:h}
+cd $root
+fail() { print -u2 "publish: $*"; exit 1; }
+[[ -z $(git status --porcelain) ]] || fail "commit your changes first"
+version=$(git rev-parse --short=12 HEAD)
+if [[ -L $share/current ]]; then
+  before=$(readlink $share/current)
+  git merge-base --is-ancestor ${before:t} HEAD || fail "${before:t} is published and not part of this branch: merge it first"
+fi
+make -j4 core
+if [[ ! -d $share/versions/$version ]]; then
+  rm -rf $share/versions/$version.partial
+  mkdir -p $share/versions
+  ditto build/SimRun.app $share/versions/$version.partial/SimRun.app
+  mv $share/versions/$version.partial $share/versions/$version
+fi
+ln -sfn versions/$version $share/current.next
+mv -fh $share/current.next $share/current
+mkdir -p $home/.local/bin
+ln -sf ../share/simrun/current/SimRun.app/Contents/Helpers/simrun $home/.local/bin/simrun
+for agent in .claude .codex .gemini/config; do
+  [[ -d $home/$agent ]] || continue
+  mkdir -p $home/$agent/skills
+  ln -sfn $share/current/SimRun.app/Contents/Resources/skills/simrun $home/$agent/skills/simrun
+done
+for old in $share/versions/*(/N); do
+  [[ ${old:t} == $version ]] || pgrep -qf $old/ || rm -rf $old
+done
+print "published $version: $home/.local/bin/simrun"

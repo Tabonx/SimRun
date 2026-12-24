@@ -5,6 +5,7 @@ make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -12,7 +13,7 @@ import tempfile
 import time
 import unittest
 
-from simrun import FAIL_TEST, SANDBOX, SUI, running, simrun, simrun_json
+from simrun import FAIL_TEST, ROOT, SANDBOX, SUI, running, simrun, simrun_json
 
 
 def launch(*args):
@@ -212,6 +213,26 @@ class Exits(unittest.TestCase):
 
 
 class Server(unittest.TestCase):
+    def test_gives_way_to_another_version_once_nothing_runs_in_it(self):
+        simrun("stop")
+        directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, directory)
+        older = os.path.join(os.path.realpath(directory), "SimRun.app")
+        subprocess.run(["ditto", os.path.join(ROOT, "build", "SimRun.app"), older], check=True)
+        lines = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout.splitlines()
+        environment = dict(line.removeprefix("export ").split("=", 1) for line in lines)
+        environment = {**os.environ, **environment, "SIMRUN_SERVER": os.path.join(older, "Contents", "MacOS", "SimRun")}
+        subprocess.run([os.path.join(older, "Contents", "Helpers", "simrun"), "run", "--detach", "--headless", "--mute", SUI],
+                       env=environment, check=True, capture_output=True)
+        before = simrun_json("status")[1]
+        self.assertEqual((os.path.realpath(before["app"]), before["appCount"]), (older, 1))
+        self.assertEqual(simrun("eval", "SUI", "1 + 1").stdout, "2\n")
+        self.assertEqual(simrun_json("quit", "SUI")[0], 0)
+        simrun("runtimes")
+        after = simrun_json("status")[1]
+        self.assertEqual(after["app"], os.path.join(ROOT, "build", "SimRun.app"))
+        self.assertNotEqual(after["pid"], before["pid"])
+
     def test_stays_the_only_one_while_it_takes_no_more_connections(self):
         simrun("runtimes")   # starts it
         pid = simrun_json("status")[1]["pid"]

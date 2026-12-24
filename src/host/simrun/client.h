@@ -17,6 +17,9 @@ int Connect(BOOL start, NSDictionary **err);
 NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message), void (^opened)(int sock));
 NSDictionary *Request(NSDictionary *req, BOOL start);   // Ask() for a quick answer
 NSString *OwnApp(void);
+// When the SimRun that runs is another one than ours, such as the version before an update: it quits if nothing runs in
+// it, else its own simrun carries on with argv in our place.
+void FollowServer(char **argv);
 
 // ---- printing
 extern BOOL gJSON;   // --json: one JSON object on stdout, errors included

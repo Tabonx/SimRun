@@ -8,8 +8,8 @@ description: Run iOS Simulator apps on the Mac with SimRun and drive them from t
 SimRun runs an app built for the iOS Simulator as a plain Mac process, with no Simulator.app and no device.
 `simrun eval` runs JavaScript inside it, with an API modeled on Playwright's.
 
-If `simrun` isn't on `PATH`, use `/Applications/SimRun.app/Contents/Helpers/simrun`, or `build/bin/simrun` in a SimRun
-checkout. If you have SimRun's MCP tools (`launch`, `snapshot`, `tap`, …), use them for the same steps.
+If `simrun` isn't on `PATH`, use `~/.local/bin/simrun` or `/Applications/SimRun.app/Contents/Helpers/simrun`. Don't use a
+build in a SimRun checkout, it may be old: `simrun status` shows which SimRun you have. If you have SimRun's MCP tools (`launch`, `snapshot`, `tap`, …), use them for the same steps.
 
 ## The loop
 
@@ -38,8 +38,8 @@ simrun quit MyApp           # when you are done
 Launch options:
 
 - Arguments after the app's path are the app's. It gets your shell's environment.
-- `-p <profile>` gives it a separate data container. A new name starts with no data. Two copies of one app need two
-  profiles, so pick a name of your own when other agents may run the same app, and pass `-p` to the other commands too.
+- `-p <profile>` gives it a separate data container. A new name starts with no data. All agents on this Mac share one
+  SimRun, so always pick a name of your own, and pass `-p` to the other commands too.
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
 - `--sandbox` keeps the app out of the Mac's files, `/tmp` too. Use it for code you don't trust.
 

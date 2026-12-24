@@ -138,6 +138,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 }
 - (instancetype)initWithMode:(SRMode)mode args:(NSArray<NSString *> *)args;
 - (SRRequest *)requestForApp:(SRAppInfo *)app profile:(NSString *)profile;
+- (BOOL)inUse;
 - (void)scheduleIdleCheck;
 - (void)stopSimDaemonsNamed:(NSString *)name;   // they write what they hold; simns starts them again when needed
 @end

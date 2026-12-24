@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <libgen.h>
+#include <libproc.h>
 #include <limits.h>
 #include <mach-o/dyld.h>
 #include <spawn.h>
@@ -228,6 +229,37 @@ int Connect(BOOL start, NSDictionary **err) {
     *err = Error(@"not_running", @"cannot reach SimRun at %s (see %s)", path, log);
   }
   return s;
+}
+
+void FollowServer(char **argv) {
+  char path[1024], own[PATH_MAX], wanted[PATH_MAX], running[PATH_MAX];
+  simrund_socket_path(path, sizeof path);
+  if (FindServer(own, sizeof own) || !realpath(own, wanted)) {
+    return;
+  }
+  int s = TryConnect(path);
+  pid_t pid = 0;
+  socklen_t size = sizeof pid;
+  BOOL known = s >= 0 && !getsockopt(s, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) && proc_pidpath(pid, running, sizeof running) > 0;
+  NSString *theirs = known ? [@(running).stringByDeletingLastPathComponent.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Helpers/simrun"] : nil;
+  if (!known || !strcmp(running, wanted) || proc_pidpath(getpid(), own, sizeof own) <= 0 || [theirs isEqualToString:@(own)]) {
+    if (s >= 0) {
+      close(s);
+    }
+    return;
+  }
+  struct timeval patience = { .tv_sec = 10 };
+  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
+  simrund_send(s, (__bridge CFDictionaryRef) @{ @"action": @"retire" }, NULL, 0);
+  NSDictionary *reply = CFBridgingRelease(simrund_recv(s, NULL, NULL));
+  close(s);
+  if (!reply[@"error"]) {
+    for (int i = 0; i < 400 && !kill(pid, 0); i++) {
+      usleep(25000);
+    }
+    return;
+  }
+  execv(theirs.fileSystemRepresentation, argv);
 }
 
 NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message), void (^opened)(int sock)) {

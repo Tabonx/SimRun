@@ -156,7 +156,12 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         [self screenshotRequest:d preview:[action isEqual:@"preview"] client:c];
         return;
       }
-      if ([action isEqual:@"stop"]) {
+      BOOL retires = [action isEqual:@"retire"];
+      if (retires && self.inUse) {
+        SendReply(c, SRError(@"in_use", @"SimRun is in use"), nil);
+        return;
+      }
+      if (retires || [action isEqual:@"stop"]) {
         SendReply(c, @{ @"ok": @YES }, ^{
           LOG(@"stopped by a client");
           [NSApp terminate:nil];

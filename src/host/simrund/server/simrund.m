@@ -433,8 +433,11 @@ static BOOL ProcessGone(pid_t pid) {
 }
 
 // ---------------------------------------------------------------- idle exit (headless --serve only)
+- (BOOL)inUse {
+  return _mode != SRModeServe || _interactive || _active.count || _pending.count || _preparing.count;
+}
 - (void)scheduleIdleCheck {
-  if (_mode != SRModeServe || _interactive || _active.count || _pending.count || _preparing.count) {
+  if (self.inUse) {
     return;
   }
   const char *e = getenv("SIMRUND_IDLE");
@@ -444,7 +447,7 @@ static BOOL ProcessGone(pid_t pid) {
   }
   [_idleTimer invalidate];
   _idleTimer = [NSTimer scheduledTimerWithTimeInterval:idle repeats:NO block:^(NSTimer *t) {
-    if (!self->_interactive && !self->_active.count && !self->_pending.count && !self->_preparing.count) {
+    if (!self.inUse) {
       LOG(@"idle for %.0f s, exiting", idle);
       [NSApp terminate:nil];
     }
