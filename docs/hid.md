@@ -77,7 +77,7 @@ One IOHIDEvent per change, shaped like backboardd's:
 | event mask | began/ended: Range\|Touch\|Identity (0x23). moved: Position (0x4). cancelled: \|Cancel (0x80). Unchanged fingers: 0 |
 | sender ID | a fixed fake (UIKit migrates touch maps per sender) |
 | BKS | `BKSHIDEventSetDigitizerInfo(e, contextID, systemGesturesPossible = NO, stateChange = NO, display = NULL, 0, 0)` |
-| contextID | `-[UIWindow _contextId]` of the topmost visible window in the active UIWindowScene whose `-hitTest:` hits at touch-down. This replaces backboardd's `contextIdAtPosition`. It is fixed for the whole touch, and all fingers share it |
+| contextID | `-[UIWindow _contextId]` of the topmost visible window in the active UIWindowScene, including UIKit's own ones that `UIWindowScene.windows` leaves out (`UIAlertView`'s), whose `-hitTest:` hits at touch-down. This replaces backboardd's `contextIdAtPosition`. It is fixed for the whole touch, and all fingers share it |
 | coordinates | **scene points** (UIWindowScene coordinate space, top left). Verified in portrait and in landscape: (600,300) lands at view (600,300) |
 | timestamp | `mach_absolute_time()`. Velocity and deceleration work |
 
@@ -112,7 +112,7 @@ Notes:
 ### The app's own input views
 
 An `inputView` or `inputAccessoryView` is in UIKit's `UIRemoteKeyboardWindow`. That window is in a scene of its own, so it
-isn't in `UIWindowScene.windows`. The keyboard module finds it, and touches, snapshots and `inspect` include it
+isn't among the windows of the app's scene. The keyboard module finds it, and touches, snapshots and `inspect` include it
 ([fidelity.md](fidelity.md#the-on-screen-keyboard)).
 
 `tests/checks/keyboard.js` checks the insets, with KeyboardTest. They match the Simulator with its hardware keyboard

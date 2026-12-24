@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="21701" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="page">
+  <dependencies>
+    <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="21679"/>
+  </dependencies>
+  <scenes>
+    <scene sceneID="scene">
+      <objects>
+        <viewController id="page" customClass="Page" sceneMemberID="viewController">
+          <view key="view" contentMode="scaleToFill" id="view">
+            <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+            <subviews>
+              <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="ready" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="label">
+                <rect key="frame" x="40" y="120" width="300" height="40"/>
+                <accessibility key="accessibilityConfiguration" identifier="Status"/>
+              </label>
+              <button opaque="NO" contentMode="scaleToFill" fixedFrame="YES" buttonType="system" translatesAutoresizingMaskIntoConstraints="NO" id="alert">
+                <rect key="frame" x="40" y="180" width="200" height="44"/>
+                <state key="normal" title="Alert view"/>
+                <connections>
+                  <action selector="showAlertView:" destination="page" eventType="touchUpInside" id="alertAction"/>
+                </connections>
+              </button>
+              <button opaque="NO" contentMode="scaleToFill" fixedFrame="YES" buttonType="system" translatesAutoresizingMaskIntoConstraints="NO" id="window">
+                <rect key="frame" x="40" y="240" width="200" height="44"/>
+                <state key="normal" title="Window"/>
+                <connections>
+                  <action selector="showWindow:" destination="page" eventType="touchUpInside" id="windowAction"/>
+                </connections>
+              </button>
+            </subviews>
+            <color key="backgroundColor" red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+          </view>
+          <connections>
+            <outlet property="status" destination="label" id="statusOutlet"/>
+          </connections>
+        </viewController>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="responder" sceneMemberID="firstResponder"/>
+      </objects>
+    </scene>
+  </scenes>
+</document>

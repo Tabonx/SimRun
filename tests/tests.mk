@@ -62,6 +62,15 @@ SUI_CC         := $(call IOS_SWIFT,17.0)
 Overlays_DIR   := tests/apps/overlays
 Overlays_SRC   := $(Overlays_DIR)/Overlays.swift
 Overlays_CC    := $(call IOS_SWIFT,17.0)
+# StoryboardTest: an app without scenes, which UIKit starts only if it was linked with an SDK before 27
+StoryboardTest_DIR       := tests/apps/storyboard
+StoryboardTest_SRC       := $(StoryboardTest_DIR)/main.m
+StoryboardTest_CC        := $(SIMCC)
+StoryboardTest_FLAGS     := -framework UIKit -Wl,-platform_version,ios-simulator,17.0,18.0
+StoryboardTest_RESOURCES := $(BUILD)/storyboard/Main.storyboardc
+$(StoryboardTest_RESOURCES): $(StoryboardTest_DIR)/Main.storyboard
+	@mkdir -p $(@D)
+	xcrun ibtool --compile $@ --target-device iphone --target-device ipad --minimum-deployment-target 17.0 $<
 # ShareTest: the share sheet of ShareLink and UIActivityViewController
 ShareTest_DIR  := tests/apps/sharetest
 ShareTest_SRC  := $(ShareTest_DIR)/ShareTest.swift
@@ -120,7 +129,7 @@ SystemUIKit_CC    := $(SIMCC)
 SystemUIKit_DEPS  := $(SystemTest_DIR)/Entitlements.plist
 SystemUIKit_FLAGS := -framework UIKit -Wl,-sectcreate,__TEXT,__entitlements,$(SystemUIKit_DEPS)
 
-TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays ShareTest HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
+TEST_APP_NAMES := Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share

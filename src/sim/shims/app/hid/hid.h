@@ -13,8 +13,11 @@ extern "C" {
 enum { SRHID_TOUCH_BEGAN = 1, SRHID_TOUCH_MOVED = 2, SRHID_TOUCH_ENDED = 3, SRHID_TOUCH_CANCELLED = 4 };
 
 #ifdef __OBJC__
+#import <Foundation/Foundation.h>
 #import <CoreGraphics/CGGeometry.h>
-@class UIView, UIWindow;
+@class UIView, UIWindow, UIWindowScene;
+// The visible windows of a scene, with those UIWindowScene.windows leaves out as UIKit's own, such as UIAlertView's.
+NSArray<UIWindow *> *SRHIDWindows(UIWindowScene *scene);
 // The window a touch beginning at p goes to, and the view of a window that takes one at p, in its coordinates (main thread).
 UIWindow *SRHIDWindowAt(CGPoint p);
 UIView *SRHIDHitTest(UIWindow *window, CGPoint p);

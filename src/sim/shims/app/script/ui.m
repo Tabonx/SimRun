@@ -26,7 +26,7 @@ UIWindowScene *SRActiveScene(void) {
   return any;
 }
 NSArray<UIWindow *> *SRWindows(void) {   // back to front
-  NSArray<UIWindow *> *windows = [SRActiveScene().windows sortedArrayUsingComparator:^NSComparisonResult(UIWindow *x, UIWindow *y) {
+  NSArray<UIWindow *> *windows = [SRHIDWindows(SRActiveScene()) sortedArrayUsingComparator:^NSComparisonResult(UIWindow *x, UIWindow *y) {
     return x.windowLevel < y.windowLevel ? NSOrderedAscending : x.windowLevel > y.windowLevel ? NSOrderedDescending : NSOrderedSame;
   }];
   UIWindow *keyboard = SRKeyboardWindow();
