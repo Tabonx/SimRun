@@ -41,7 +41,8 @@ Code that keeps running in its old version:
 ## Which files, which commands
 
 `info` from the app lists the object files its images were linked from (the `OSO` entries of the symbol tables) and
-when the app started. A source is changed when it is newer than what the app runs
+when the app started. Its images are those in the folder the app is in: a Debug build loads the frameworks of packages
+from `PackageFrameworks` next to the app, not from the copies inside it. A source is changed when it is newer than what the app runs
 or what the last build compiled. A new file is found when it is in a
 folder with other sources of the app, otherwise pass it by name. Xcode's build description
 (`Build/Intermediates.noindex/XCBuildData/*.xcbuilddata/task-store.msgpack`) has the `swiftc` command of each module.

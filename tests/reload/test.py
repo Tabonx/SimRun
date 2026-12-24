@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package), and on SUI, which
-swiftc builds.
+"""Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
+into itself and once as a framework), and on SUI, which swiftc builds.
 
 Usage: tests/reload/test.py [solo] [duo] [sui] [watch]     builds them into build/reload, runs them in tools/sandbox, headless
 """
@@ -187,9 +187,13 @@ def duo():
     link.symlink_to(WORK)
     app = App("Duo", link)
     books, parts, card, library = "Sources/BooksView.swift", "Sources/Parts.swift", "Kit/Sources/Kit/Card.swift", "Kit/Sources/Kit/Library.swift"
+    words = "Kit/Sources/Words/Words.swift"
     app.start("--reload")
     app.tap("Add")
     app.shows("state to keep", "3 books", "card book 2")
+    app.edit(words, ("good morning", "good evening"))
+    app.reload("package in a framework of its own", says="Reloaded Words.swift")
+    app.shows("package in a framework of its own", "good evening", "3 books")
     app.edit(card, ('"card \\(', '"CARD \\('), ("content.padding(4)", "content.padding(4).border(.red)"))
     app.reload("view and modifier of a package", says="Card.body")
     app.shows("view and modifier of a package", "CARD book 2")
