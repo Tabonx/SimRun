@@ -113,14 +113,14 @@ takes as long as one without.
 
 ## Memory
 
-`tests/launch/cost.py --apps 8 --idle 15` with Epoch's show detail, the app and what it adds to SimRun's processes:
+`tests/launch/cost.py --apps 8 --idle 20` on a server just started, with Epoch's show detail, the app and what it adds to SimRun's processes:
 
 | | Before | After |
 |---|---|---|
-| each further app | 243 MB | 163 MB |
-| SimRun, with 8 apps | 1058 MB | 582 MB |
+| each further app | 243 MB | 135 MB |
+| SimRun, with 8 apps | 1058 MB | 432 MB |
 
-SimRun accounts for the app's surfaces and GPU memory. An app whose screen is still gives most of the surfaces back
+SimRun accounts for the app's surfaces and GPU memory. An app whose screen is still gives all but one of the surfaces back
 ([render.md](render.md#memory-of-a-still-screen)).
 
 ## What didn't work

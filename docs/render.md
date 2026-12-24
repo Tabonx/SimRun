@@ -318,10 +318,12 @@ and copies the display buffers from it (0 of 32 launches; the extra blit isn't m
 
 ### Memory of a still screen
 A surface of an iPhone 18 Pro's screen takes 12 MB, and an app has seven: CA's three framebuffers, the screen's picture and
-three display buffers. When a screen has been still for two seconds, five of them are emptied
+three display buffers. When a screen has been still for two seconds, all but the display buffer the host shows are emptied
 (`kIOSurfacePurgeableEmpty`): they stay valid, and get memory again when something is drawn into them.
 
 CA keeps the area to redraw for each framebuffer, and expects the rest to be as it was. `setGrayscale:`, with the value
 the display has, marks all of all three and draws one. The other two are empty from then on, and so is the picture, because
-the next frame is a whole one. The GPU driver holds a surface's memory for up to a second after its last use, so the
-display buffers are emptied 1.5 s later. The `still` check compares the pictures before, during and after.
+the next frame is a whole one. That frame is also copied to the framebuffer the redraw went to: CA draws only the changes
+there, two frames later. The GPU driver holds a surface's memory for up to a second after its last use, so this framebuffer
+and the display buffers are emptied 1.5 s later. The `still` check compares the pictures before, during and after, and
+`SIMFB_CHECK=1` tells it of a framebuffer that lost a part of the picture.

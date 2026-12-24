@@ -130,14 +130,17 @@ static NSLock *gPresenting;                    // held while a frame is shown: b
 static dispatch_queue_t gLate;
 static atomic_bool gOwed;                      // the host hasn't got what gScreen shows
 
-// A still screen needs its picture only twice, in CA's newest framebuffer and in the display buffer on screen. The other
-// surfaces keep their size and lose their memory, 12 MB each on an iPhone. CA redraws in each framebuffer what has changed
-// since that one was drawn. So it is asked to redraw everything once, after which it needs nothing of the others, and draws
-// and presents all of the screen next.
+// A still screen needs its picture only once, in the display buffer on screen. The other surfaces keep their size and lose
+// their memory, 12 MB each on an iPhone. CA redraws in each framebuffer what has changed since that one was drawn. So it is
+// asked to redraw everything once, after which it needs nothing of the others, and draws and presents all of the screen
+// next. That frame is copied to the framebuffer that was the newest, which CA draws in again two frames later.
 enum { kStillMs = 2000, kIdleMs = 1500 };   // the GPU driver keeps a surface's memory for up to a second after using it
 static enum { kMoving, kRedrawing, kStill } gMotion;   // from here on: changed with gPresenting held
 static BOOL gWatching;
 static uint64_t gPresentedAt;
+static id gNewest, gEmptied;                 // CA's framebuffer with the still picture, and once it is empty
+static id<MTLCommandBuffer> gRefilling;
+static BOOL gOnGPU;
 
 static dispatch_source_t gAckSource;   // strong: under ARC a local source would be released (and cancelled) on return
 static void ack_init(void) {
@@ -296,6 +299,13 @@ static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect,
                   toTexture:s destinationSlice:0 destinationLevel:0 destinationOrigin:rect.origin];
     [update endEncoding];
   }
+  if (gEmptied) {
+    id<MTLBlitCommandEncoder> refill = [cb blitCommandEncoder];
+    [refill copyFromTexture:s toTexture:surface_texture(dev, (__bridge IOSurfaceRef)gEmptied)];
+    [refill endEncoding];
+    gEmptied = nil;
+    gRefilling = cb;
+  }
   if (!d) {
     [cb commit];
     return YES;
@@ -324,7 +334,8 @@ static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect,
   return YES;
 }
 static void copy_surface(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect, long orientation, void (^done)(void)) {
-  if (copy_surface_gpu(dst, src, rect, orientation, done)) {
+  gOnGPU = copy_surface_gpu(dst, src, rect, orientation, done);
+  if (gOnGPU) {
     return;
   }
   if (src) {
@@ -399,6 +410,10 @@ static void free_spare_surfaces(void) {
     }
   }
   empty(gScreen);
+  if (gOnGPU) {
+    empty((__bridge IOSurfaceRef)gNewest);
+    gEmptied = gNewest;
+  }
 }
 static void redraw_everything(void) {
   CAWindowServerDisplay *display = [NSClassFromString(@"CAWindowServer") serverIfRunning].displays.firstObject;
@@ -433,6 +448,8 @@ static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBSwap
   }
   SFBDisp *d = swap->display;
   [gPresenting lock];
+  [gRefilling waitUntilCompleted];
+  gRefilling = nil;
   size_t w = IOSurfaceGetWidth(surf), h = IOSurfaceGetHeight(surf);
   CGRect all = CGRectMake(0, 0, w, h);
   if (!gScreen || IOSurfaceGetWidth(gScreen) != w || IOSurfaceGetHeight(gScreen) != h) {
@@ -440,6 +457,7 @@ static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBSwap
       CFRelease(gScreen);
     }
     gScreen = create_surface(w, h, IOSurfaceGetPixelFormat(surf));
+    gEmptied = nil;
     rect = all;
   }
   rect = CGRectIntersection(CGRectIntegral(rect), all);
@@ -449,6 +467,7 @@ static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBSwap
   gPresentedAt = now_ms();
   gMotion = gMotion == kRedrawing && CGRectEqualToRect(rect, all) ? kStill : kMoving;
   if (gMotion == kStill) {
+    gNewest = (__bridge id)surf;
     for (id other in swap->framebuffers) {
       if (other != (__bridge id)surf) {
         empty((__bridge IOSurfaceRef)other);
