@@ -1,11 +1,12 @@
 // crashreport.m — see crashreport.h.
 #import "crashreport.h"
 #include <signal.h>
+#include <libproc.h>
 #include <sys/wait.h>
 #include "simrund_proto.h"
 
 static const NSUInteger kFrames = 60, kLines = 20, kKept = 50, kMacKeeps = 25;
-// macOS wrote reports 0.5 s after the end on an idle Mac, 3 s on a busy one. Being killed outright often makes none.
+// Being killed outright often makes none.
 static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3;
 
 static NSString *ReportsDirectory(void) {
@@ -91,6 +92,19 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
   return n >= kMacKeeps;
 }
 
+// It runs once per crash, for as long as it writes the report: half a second on an idle Mac, 40 s on a busy one.
+static BOOL MacIsWritingReports(void) {
+  pid_t pids[8192];
+  int n = proc_listallpids(pids, sizeof pids);
+  for (int i = 0; i < n; i++) {
+    char name[64];
+    if (proc_name(pids[i], name, sizeof name) > 0 && !strcmp(name, "ReportCrashService")) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 - (NSDictionary *)findReport:(NSString **)path {
   NSString *dir = ReportsDirectory();
   int status = self.status;
@@ -98,6 +112,9 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
   NSDate *until = [now dateByAddingTimeInterval:WTERMSIG(status) == SIGKILL || [self macHasEnough] ? kReportWaitKilled : kReportWait];
   NSMutableSet *others = [NSMutableSet set];
   while (until.timeIntervalSinceNow > 0) {
+    if (WTERMSIG(status) != SIGKILL && MacIsWritingReports()) {
+      until = [until laterDate:[NSDate dateWithTimeIntervalSinceNow:kReportWaitKilled]];
+    }
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
       NSString *file = [dir stringByAppendingPathComponent:name];
       if (![name.pathExtension isEqualToString:@"ips"] || [others containsObject:name] ||

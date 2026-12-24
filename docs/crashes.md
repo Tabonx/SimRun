@@ -26,7 +26,8 @@ The files are the newest 50 in `crashes/` next to SimRun's log (`~/Library/Logs/
 
 ## Where it comes from
 - **The backtrace** is macOS's: ReportCrash symbolicates simulator processes too, and SRCrash (`src/host/simrund/crash`) waits
-  for its report on the app's pid. That took 0.5 s on an idle Mac; SimRun gives up after 20 s.
+  for its report on the app's pid. That took 0.5 s on an idle Mac and 40 s on a very busy one. SimRun gives up after 20 s, and later while macOS
+  still writes reports. It writes five at a time and drops what crashes meanwhile.
 - **macOS stops at 25 reports** for one executable name. After that SimRun can only say so. Run the app under another name, or
   under lldb, to see the backtrace.
 - **An exception** is shown where it was thrown rather than where the app aborted. Its reason is on the app's stderr: macOS's
