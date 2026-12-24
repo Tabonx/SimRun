@@ -80,6 +80,7 @@
 // explanation: string, backtrace?: [string], report?: string.
 #pragma once
 #include <CoreFoundation/CoreFoundation.h>
+#include <fcntl.h>
 #include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -101,6 +102,32 @@ static inline void simrund_socket_path(char *buf, size_t n) {
     return;
   }
   snprintf(buf, n, "%s/Library/Developer/SimRun/simrund.sock", simrund_home());
+}
+// The SimRun that serves a socket holds a lock on <socket>.serving for as long as it lives. A refused connection alone
+// doesn't tell that there is none: macOS refuses them too while more wait than listen() allowed.
+static inline int simrund_serving_lock(const char *socket_path, int command, struct flock *lock) {
+  char path[1100];
+  snprintf(path, sizeof path, "%s.serving", socket_path);
+  int fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+  *lock = (struct flock){ .l_type = F_WRLCK, .l_whence = SEEK_SET };
+  if (fd >= 0 && fcntl(fd, command, lock)) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+// Whether it is this process from now on.
+static inline int simrund_serve(const char *socket_path) {
+  struct flock lock;
+  return simrund_serving_lock(socket_path, F_SETLK, &lock) >= 0;   // open until the process ends
+}
+static inline int simrund_is_served(const char *socket_path) {
+  struct flock lock;
+  int fd = simrund_serving_lock(socket_path, F_GETLK, &lock);
+  if (fd >= 0) {
+    close(fd);
+  }
+  return fd >= 0 && lock.l_type != F_UNLCK;
 }
 // Where a runtime's web inspector daemon listens: webinspector-<build>.sock next to SimRun's socket.
 static inline void simrund_webinspector_path(const char *build, char *buf, size_t n) {

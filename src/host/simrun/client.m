@@ -193,6 +193,10 @@ int Connect(BOOL start, NSDictionary **err) {
   char path[1024];
   simrund_socket_path(path, sizeof path);
   int s = TryConnect(path);
+  for (int i = 0; i < 800 && s < 0 && simrund_is_served(path); i++) {   // it is starting, or has its hands full
+    usleep(25000);
+    s = TryConnect(path);
+  }
   if (s >= 0) {
     return s;
   }

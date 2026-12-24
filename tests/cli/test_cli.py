@@ -2,7 +2,10 @@
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
+import json
 import os
+import re
+import signal
 import socket
 import subprocess
 import tempfile
@@ -206,6 +209,32 @@ class Exits(unittest.TestCase):
         simrun("stop")
         self.assertEqual(simrun_json("eval", "SUI", "1")[0], 3)
         self.assertEqual(simrun_json("list"), (0, {"apps": []}))
+
+
+class Server(unittest.TestCase):
+    def test_stays_the_only_one_while_it_takes_no_more_connections(self):
+        simrun("runtimes")   # starts it
+        pid = simrun_json("status")[1]["pid"]
+        environment = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout
+        path = re.search("SIMRUND_SOCKET=(.*)", environment)[1]
+        waiting = []
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            with self.assertRaises(ConnectionRefusedError):
+                while len(waiting) < 1000:
+                    waiting.append(socket.socket(socket.AF_UNIX))
+                    waiting[-1].connect(path)
+            clients = [subprocess.Popen([SANDBOX, *command], stdout=subprocess.PIPE, text=True)
+                       for command in (["status", "--json"], ["runtimes"])]   # which would start one
+            time.sleep(2)
+            self.assertEqual([client.poll() for client in clients], [None, None])
+        finally:
+            os.kill(pid, signal.SIGCONT)
+            for connection in waiting:
+                connection.close()
+        self.assertEqual(json.loads(clients[0].communicate(timeout=30)[0])["pid"], pid)
+        clients[1].communicate(timeout=30)
+        self.assertEqual(simrun_json("status")[1]["pid"], pid)
 
 
 if __name__ == "__main__":

@@ -46,7 +46,11 @@ class Library(AppTest):
         return got
 
     def photos(self):
-        return int(re.search(r"photos: (\d+)", "\n".join(self.tell("Photos", "photos: ")))[1])
+        count = int(re.search(r"photos: (\d+)", "\n".join(self.tell("Photos", "photos: ")))[1])
+        if count:
+            self.wait_until(lambda: "event: image: " in self.log().rpartition("event: photos: ")[2])
+            self.events()
+        return count
 
     def test_contacts(self):
         status, added = simrun_json("addmedia", self.app, self.file("two.vcf", (VCARD.format("Eva") + VCARD.format("Adam")).encode()))

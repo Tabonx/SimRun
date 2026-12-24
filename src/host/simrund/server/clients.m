@@ -11,17 +11,13 @@
   if (simrund_socket_addr(path, &a)) {
     exit(2);
   }
-  // a live server already listening? then we're redundant
-  int probe = socket(AF_UNIX, SOCK_STREAM, 0);
-  if (connect(probe, (struct sockaddr *)&a, sizeof a) == 0) {
-    close(probe);
+  if (!simrund_serve(path)) {
     LOG(@"another instance is serving %s", path);
     return NO;
   }
-  close(probe);
   unlink(path);
   _listenFd = socket(AF_UNIX, SOCK_STREAM, 0);
-  if (bind(_listenFd, (struct sockaddr *)&a, sizeof a) || listen(_listenFd, 16)) {
+  if (bind(_listenFd, (struct sockaddr *)&a, sizeof a) || listen(_listenFd, SOMAXCONN)) {
     LOG(@"bind %s: %s", path, strerror(errno));
     return NO;
   }
