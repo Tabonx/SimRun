@@ -1,137 +1,134 @@
 // hub.m — see hub.h.
 #import "hub.h"
+#import "card.h"
 #import "running/running.h"
 
-static const NSSize kCard = { 220, 436 };
-static NSString *const kSimulators = @"simulators";
+static const CGFloat kMargin = 20, kGap = 14;
+static NSToolbarItemIdentifier const kSearchItem = @"search";
 
-static NSTextField *Label(NSFont *font, NSColor *color) {
-  NSTextField *l = [NSTextField labelWithString:@""];
-  l.font = font;
-  l.textColor = color;
-  l.lineBreakMode = NSLineBreakByTruncatingMiddle;
-  [l setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-  return l;
+// ---------------------------------------------------------------- the grid
+// Cards as wide as fills the window with as many as fit side by side.
+@interface SRHubLayout : NSCollectionViewFlowLayout
+@end
+@implementation SRHubLayout {
+  CGFloat _width;   // what the cards fit into
 }
-
-// ---------------------------------------------------------------- one app or simulator
-@interface SRHubCard : NSCollectionViewItem
-@property NSImageView *screen;
-@property NSTextField *name;
-@property NSArray<NSTextField *> *lines;
-@property NSButton *open, *quit;
-@end
-@implementation SRHubCard
-- (void)loadView {
-  NSBox *box = [NSBox new];
-  box.boxType = NSBoxCustom;
-  box.titlePosition = NSNoTitle;
-  box.cornerRadius = 12;
-  box.borderWidth = 0;
-  box.fillColor = NSColor.quaternarySystemFillColor;
-  _screen = [NSImageView new];
-  _screen.imageScaling = NSImageScaleProportionallyDown;
-  [_screen setContentCompressionResistancePriority:1 forOrientation:NSLayoutConstraintOrientationVertical];
-  [_screen setContentCompressionResistancePriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [_screen setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationVertical];
-  _name = Label([NSFont systemFontOfSize:13 weight:NSFontWeightSemibold], NSColor.labelColor);
-  NSMutableArray<NSTextField *> *lines = [NSMutableArray array];
-  for (int i = 0; i < 5; i++) {
-    [lines addObject:Label([NSFont systemFontOfSize:11], NSColor.secondaryLabelColor)];
-  }
-  lines.lastObject.lineBreakMode = NSLineBreakByTruncatingHead;   // a folder: its end tells more
-  _lines = lines;
-  _open = [NSButton buttonWithTitle:@"Open" target:nil action:nil];
-  _quit = [NSButton buttonWithTitle:@"Quit" target:nil action:nil];
-  NSStackView *buttons = [NSStackView stackViewWithViews:@[ _open, _quit ]];
-  buttons.distribution = NSStackViewDistributionFillEqually;
-  NSStackView *stack = [NSStackView stackViewWithViews:[[@[ _screen, _name ] arrayByAddingObjectsFromArray:lines] arrayByAddingObject:buttons]];
-  stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-  stack.alignment = NSLayoutAttributeCenterX;
-  stack.spacing = 3;
-  [stack setCustomSpacing:8 afterView:_screen];
-  [stack setCustomSpacing:8 afterView:lines.lastObject];
-  stack.translatesAutoresizingMaskIntoConstraints = NO;
-  [box.contentView addSubview:stack];
-  [NSLayoutConstraint activateConstraints:@[
-    [stack.topAnchor constraintEqualToAnchor:box.contentView.topAnchor constant:12],
-    [stack.bottomAnchor constraintEqualToAnchor:box.contentView.bottomAnchor constant:-12],
-    [stack.leadingAnchor constraintEqualToAnchor:box.contentView.leadingAnchor constant:12],
-    [stack.trailingAnchor constraintEqualToAnchor:box.contentView.trailingAnchor constant:-12],
-    [buttons.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
-  ]];
-  self.view = box;
-}
-@end
-
-// ---------------------------------------------------------------- one SimRun, or "Simulators"
-@interface SRHubHeader : NSView <NSCollectionViewElement>
-@property NSTextField *title, *detail;
-@property NSButton *quit;
-@end
-@implementation SRHubHeader
-- (instancetype)initWithFrame:(NSRect)frame {
-  if ((self = [super initWithFrame:frame])) {
-    _title = Label([NSFont systemFontOfSize:15 weight:NSFontWeightSemibold], NSColor.labelColor);
-    _detail = Label([NSFont systemFontOfSize:11], NSColor.secondaryLabelColor);
-    _quit = [NSButton buttonWithTitle:@"Quit SimRun" target:nil action:nil];
-    _quit.controlSize = NSControlSizeSmall;
-    [_title setContentCompressionResistancePriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationHorizontal];
-    NSStackView *stack = [NSStackView stackViewWithViews:@[ _title, _detail, _quit ]];
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    [self addSubview:stack];
-    [NSLayoutConstraint activateConstraints:@[
-      [stack.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
-      [stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:20],
-      [stack.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-20],
-    ]];
+- (instancetype)init {
+  if ((self = [super init])) {
+    self.sectionInset = NSEdgeInsetsMake(4, kMargin, 16, kMargin);
+    self.minimumInteritemSpacing = self.minimumLineSpacing = kGap;
+    self.headerReferenceSize = NSMakeSize(0, kSRHeaderHeight);
   }
   return self;
+}
+- (void)fit:(CGFloat)width {
+  _width = width;
+  CGFloat room = width - 2 * kMargin + kGap - 1, columns = MAX(floor(room / (kSRCardMinWidth + kGap)), 1);
+  self.itemSize = NSMakeSize(MAX(floor(room / columns) - kGap, 1), kSRCardHeight);
+}
+- (void)prepareLayout {
+  [self fit:NSWidth(self.collectionView.enclosingScrollView.contentView.bounds)];   // its own bounds follow later
+  [super prepareLayout];
+}
+- (BOOL)shouldInvalidateLayoutForBoundsChange:(NSRect)bounds {
+  if (NSWidth(bounds) == _width) {
+    return [super shouldInvalidateLayoutForBoundsChange:bounds];
+  }
+  [self fit:NSWidth(bounds)];
+  return YES;
+}
+@end
+
+// The arrow keys move the selection; Return opens it, Delete stops it, ⌘F searches, and a card has a context menu.
+@interface SRHubGrid : NSCollectionView
+@property (copy) void (^onKey)(unichar key);
+@property (copy) dispatch_block_t onFind;
+@property (copy) NSMenu *(^menuForItem)(NSIndexPath *path);
+@end
+@implementation SRHubGrid
+- (void)keyDown:(NSEvent *)event {
+  unichar key = event.charactersIgnoringModifiers.length ? [event.charactersIgnoringModifiers characterAtIndex:0] : 0;
+  if ((key == NSCarriageReturnCharacter || key == NSEnterCharacter || key == NSDeleteCharacter) && self.selectionIndexPaths.count) {
+    self.onKey(key);
+    return;
+  }
+  [super keyDown:event];
+}
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+  if ((event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask) == NSEventModifierFlagCommand && [event.charactersIgnoringModifiers isEqual:@"f"]) {
+    self.onFind();
+    return YES;
+  }
+  return [super performKeyEquivalent:event];
+}
+- (NSMenu *)menuForEvent:(NSEvent *)event {
+  NSIndexPath *path = [self indexPathForItemAtPoint:[self convertPoint:event.locationInWindow fromView:nil]];
+  if (!path) {
+    return nil;
+  }
+  self.selectionIndexPaths = [NSSet setWithObject:path];
+  return self.menuForItem(path);
 }
 @end
 
 // ---------------------------------------------------------------- the window
+@interface SRHub () <NSWindowDelegate, NSToolbarDelegate, NSSearchFieldDelegate>
+@end
 @implementation SRHub {
-  NSWindow *_window;
-  NSCollectionView *_grid;
-  NSTextField *_empty;
+  SRHubGrid *_grid;
+  NSStackView *_empty;
+  NSTextField *_emptyTitle, *_emptyText;
+  NSSearchToolbarItem *_searchItem;
   NSCollectionViewDiffableDataSource<NSString *, NSString *> *_source;
-  NSDictionary<NSString *, NSDictionary *> *_servers;   // by section, but for the simulators'
-  NSDictionary<NSString *, NSDictionary *> *_things;    // apps and simulators, by item
-  NSMutableDictionary<NSString *, NSImage *> *_screens;
-  dispatch_queue_t _queue;                              // where running.h may block
-  BOOL _looking;
-  int _round;
+  NSArray *_shown;                                   // the sections and items in the grid
+  NSDictionary<NSString *, SRThings *> *_groups;     // by section
+  NSDictionary<NSString *, SRThing *> *_things;      // by item
+  BOOL _refreshing;
 }
+static SRHub *hub;
 + (instancetype)shared {
-  static SRHub *hub;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    hub = [SRHub new];
+    hub = [[SRHub alloc] initWithWatch:[SRWatch new]];
   });
   return hub;
 }
 
-- (void)buildWindow {
-  _queue = dispatch_queue_create("dev.simrun.hub", DISPATCH_QUEUE_SERIAL);
-  _screens = [NSMutableDictionary dictionary];
+- (instancetype)initWithWatch:(SRWatch *)watch {
+  if (!(self = [super init])) {
+    return nil;
+  }
+  _watch = watch;
+  __weak SRHub *weakSelf = self;
+  watch.onChange = ^{
+    [weakSelf refreshSoon];
+  };
+  watch.wantsPicture = ^BOOL(SRThing *thing) {
+    return [weakSelf cardOf:thing.identifier] != nil;
+  };
   _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 980, 720)
       styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
-      backing:NSBackingStoreBuffered defer:NO];
+      backing:NSBackingStoreBuffered defer:YES];
   _window.title = @"Hub";
   _window.releasedWhenClosed = NO;
-  _window.contentMinSize = NSMakeSize(kCard.width + 60, 300);
-  NSCollectionViewFlowLayout *layout = [NSCollectionViewFlowLayout new];
-  layout.itemSize = kCard;
-  layout.sectionInset = NSEdgeInsetsMake(4, 20, 20, 20);
-  layout.minimumInteritemSpacing = layout.minimumLineSpacing = 14;
-  layout.headerReferenceSize = NSMakeSize(0, 44);
-  _grid = [NSCollectionView new];
-  _grid.collectionViewLayout = layout;
+  _window.contentMinSize = NSMakeSize(kSRCardMinWidth + 2 * kMargin + 1, 320);
+  _window.delegate = self;
+  _grid = [SRHubGrid new];
+  _grid.collectionViewLayout = [SRHubLayout new];
   _grid.backgroundColors = @[ NSColor.clearColor ];
+  _grid.selectable = YES;
+  _grid.accessibilityLabel = @"Running apps and simulators";
+  _grid.onKey = ^(unichar key) {
+    [weakSelf key:key];
+  };
+  _grid.onFind = ^{
+    [weakSelf find];
+  };
+  _grid.menuForItem = ^NSMenu *(NSIndexPath *path) {
+    return [weakSelf menuAt:path];
+  };
   [_grid registerClass:SRHubCard.class forItemWithIdentifier:@"card"];
   [_grid registerClass:SRHubHeader.class forSupplementaryViewOfKind:NSCollectionElementKindSectionHeader withIdentifier:@"header"];
-  __weak SRHub *weakSelf = self;
   _source = [[NSCollectionViewDiffableDataSource alloc] initWithCollectionView:_grid
       itemProvider:^NSCollectionViewItem *(NSCollectionView *grid, NSIndexPath *path, NSString *item) {
     SRHubCard *card = [grid makeItemWithIdentifier:@"card" forIndexPath:path];
@@ -147,243 +144,336 @@ static NSTextField *Label(NSFont *font, NSColor *color) {
   scroll.documentView = _grid;
   scroll.hasVerticalScroller = YES;
   scroll.drawsBackground = NO;
-  _window.contentView = scroll;
-  _empty = Label([NSFont systemFontOfSize:15], NSColor.secondaryLabelColor);
-  _empty.stringValue = @"No apps in any SimRun, and no booted simulators";
+  NSView *content = [NSView new];
+  scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  [content addSubview:scroll];
+  _window.contentView = content;
+  scroll.frame = content.bounds;
+
+  _emptyTitle = [NSTextField labelWithString:@""];
+  _emptyTitle.font = [NSFont systemFontOfSize:17 weight:NSFontWeightSemibold];
+  _emptyText = [NSTextField wrappingLabelWithString:@""];
+  _emptyText.font = [NSFont systemFontOfSize:13];
+  for (NSTextField *l in @[ _emptyTitle, _emptyText ]) {
+    l.textColor = NSColor.secondaryLabelColor;
+    l.alignment = NSTextAlignmentCenter;
+    l.selectable = NO;
+  }
+  _empty = [NSStackView stackViewWithViews:@[ _emptyTitle, _emptyText ]];
+  _empty.orientation = NSUserInterfaceLayoutOrientationVertical;
   _empty.translatesAutoresizingMaskIntoConstraints = NO;
-  _empty.hidden = YES;
-  [scroll addSubview:_empty];
-  [_empty.centerXAnchor constraintEqualToAnchor:scroll.centerXAnchor].active = YES;
-  [_empty.centerYAnchor constraintEqualToAnchor:scroll.centerYAnchor].active = YES;
-  [_window center];
-  _window.frameAutosaveName = @"SRHub";
-  [NSTimer scheduledTimerWithTimeInterval:2 repeats:YES block:^(NSTimer *t) {
-    [weakSelf lookIfVisible];
-  }];
+  [content addSubview:_empty];
+  [NSLayoutConstraint activateConstraints:@[
+    [_empty.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
+    [_empty.centerYAnchor constraintEqualToAnchor:content.safeAreaLayoutGuide.centerYAnchor],
+    [_empty.widthAnchor constraintLessThanOrEqualToAnchor:content.widthAnchor constant:-2 * kMargin],
+    [_emptyText.widthAnchor constraintLessThanOrEqualToConstant:360],
+  ]];
+
+  NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"SRHubToolbar"];
+  toolbar.delegate = self;
+  toolbar.displayMode = NSToolbarDisplayModeIconOnly;
+  _window.toolbarStyle = NSWindowToolbarStyleUnified;
+  _window.toolbar = toolbar;
+  _window.initialFirstResponder = _grid;
+  [self refresh];
+  return self;
+}
+
+- (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
+  return @[ NSToolbarFlexibleSpaceItemIdentifier, kSearchItem ];
+}
+- (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
+  return [self toolbarDefaultItemIdentifiers:toolbar];
+}
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSToolbarItemIdentifier)ident willBeInsertedIntoToolbar:(BOOL)flag {
+  if ([ident isEqualToString:kSearchItem]) {
+    _searchItem = [[NSSearchToolbarItem alloc] initWithItemIdentifier:ident];
+    _searchItem.searchField.placeholderString = @"App, device, agent or branch";
+    _searchItem.searchField.delegate = self;
+    _searchItem.preferredWidthForSearchField = 220;
+    return _searchItem;
+  }
+  return nil;
 }
 
 - (void)show {
-  if (!_window) {
-    [self buildWindow];
+  if (!_window.visible) {
+    [_window center];
+    _window.frameAutosaveName = @"SRHub";
   }
   if (NSApp.activationPolicy != NSApplicationActivationPolicyRegular) {
     NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
   }
+  _watch.watching = YES;
   [_window makeKeyAndOrderFront:nil];
   [NSApp activateIgnoringOtherApps:YES];
-  _round = 0;
-  [self look];
+}
++ (BOOL)isOpen {
+  return hub.window.visible || hub.window.miniaturized;
+}
+- (void)windowDidChangeOcclusionState:(NSNotification *)n {
+  _watch.watching = (_window.occlusionState & NSWindowOcclusionStateVisible) != 0;
+}
+- (void)windowWillClose:(NSNotification *)n {
+  _watch.watching = NO;
+  if (self.onClose) {
+    dispatch_async(dispatch_get_main_queue(), self.onClose);
+  }
 }
 
-// ---------------------------------------------------------------- looking around
-- (void)lookIfVisible {
-  if (_window.occlusionState & NSWindowOcclusionStateVisible) {
-    [self look];
-  }
-}
-- (void)look {
-  if (_looking) {
+// ---------------------------------------------------------------- what it shows
+- (void)refreshSoon {
+  if (_refreshing) {
     return;
   }
-  _looking = YES;
-  BOOL simulatorsToo = _round++ % 4 == 0;   // simctl takes its time
-  dispatch_async(_queue, ^{
-    NSArray *servers = SRRunningServers(), *simulators = SRBootedSimulators();
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [self showServers:servers simulators:simulators];
-    });
-    for (NSDictionary *s in servers) {
-      for (NSDictionary *app in s[@"apps"]) {
-        NSData *jpeg = SRAskServer(s[@"socket"], @{ @"action": @"preview", @"instance": [app[@"pid"] description], @"height": @560 })[@"jpeg"];
-        [self setScreen:jpeg of:[app[@"pid"] description]];
+  _refreshing = YES;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    self->_refreshing = NO;
+    [self refresh];
+  });
+}
+
+- (void)setSearch:(NSString *)search {
+  _search = [search copy];
+  [self refresh];
+}
+- (void)controlTextDidChange:(NSNotification *)n {
+  self.search = _searchItem.searchField.stringValue;
+}
+- (void)find {
+  [_searchItem beginSearchInteraction];
+}
+- (BOOL)thing:(SRThing *)t in:(SRThings *)group matches:(NSString *)search {
+  NSDictionary *i = t.info;
+  NSMutableArray *words = [@[ i[@"title"] ?: @"", i[@"name"] ?: @"", i[@"device"] ?: @"", i[@"runtime"] ?: @"", i[@"profile"] ?: @"", i[@"udid"] ?: @"",
+                              @(t.pid).description, t.user ?: @"" ] mutableCopy];
+  if (t.simulator) {
+    [words addObjectsFromArray:i[@"apps"] ?: @[]];
+  }
+  for (NSString *folder in @[ t.userFolder ?: @"", group.server[@"place"] ?: @"" ]) {
+    [words addObject:folder.length ? SRDescribeFolder(folder) : @""];
+  }
+  return [[words componentsJoinedByString:@"\n"] localizedCaseInsensitiveContainsString:search];
+}
+
+- (void)refresh {
+  NSMutableDictionary *things = [NSMutableDictionary dictionary], *groups = [NSMutableDictionary dictionary];
+  NSMutableArray *shown = [NSMutableArray array];
+  NSDiffableDataSourceSnapshot<NSString *, NSString *> *snapshot = [NSDiffableDataSourceSnapshot new];
+  unsigned long apps = 0, simulators = 0;
+  uint64_t memory = 0;
+  for (SRThings *g in _watch.groups) {
+    NSMutableArray *items = [NSMutableArray array];
+    memory += g.server ? g.memory : 0;
+    for (SRThing *t in g.all) {
+      apps += !t.simulator && t.state != SRThingEnded;
+      simulators += t.simulator && t.state != SRThingEnded;
+      memory += t.state == SRThingEnded ? 0 : t.memory;
+      if (!_search.length || [self thing:t in:g matches:_search]) {
+        things[t.identifier] = t;
+        [items addObject:t.identifier];
       }
     }
-    for (NSDictionary *s in simulatorsToo ? simulators : @[]) {
-      [self setScreen:SRSimulatorScreenshot(s) of:s[@"udid"]];
+    if (_search.length && !items.count) {
+      continue;
     }
-    dispatch_async(dispatch_get_main_queue(), ^{
-      self->_looking = NO;
-    });
-  });
-}
-
-- (void)setScreen:(NSData *)jpeg of:(NSString *)item {
-  NSImage *image = jpeg ? [[NSImage alloc] initWithData:jpeg] : nil;
-  if (!image) {
-    return;
-  }
-  dispatch_async(dispatch_get_main_queue(), ^{
-    self->_screens[item] = image;
-    [self refresh:item];
-  });
-}
-
-- (void)showServers:(NSArray<NSDictionary *> *)servers simulators:(NSArray<NSDictionary *> *)simulators {
-  NSMutableDictionary *things = [NSMutableDictionary dictionary], *bySection = [NSMutableDictionary dictionary];
-  NSDiffableDataSourceSnapshot<NSString *, NSString *> *snapshot = [NSDiffableDataSourceSnapshot new];
-  servers = [servers sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {   // this one first
-    BOOL mine = [a[@"pid"] intValue] == getpid(), other = [b[@"pid"] intValue] == getpid();
-    return mine != other ? (mine ? NSOrderedAscending : NSOrderedDescending) : [a[@"place"] compare:b[@"place"]];
-  }];
-  for (NSDictionary *s in servers) {
-    NSString *section = [s[@"pid"] description];
-    bySection[section] = s;
-    [snapshot appendSectionsWithIdentifiers:@[ section ]];
-    for (NSDictionary *app in s[@"apps"]) {
-      NSMutableDictionary *thing = [app mutableCopy];
-      thing[@"socket"] = s[@"socket"];
-      thing[@"server"] = s[@"pid"];
-      NSString *item = [app[@"pid"] description];
-      things[item] = thing;
-      [snapshot appendItemsWithIdentifiers:@[ item ] intoSectionWithIdentifier:section];
-    }
-  }
-  if (simulators.count) {
-    [snapshot appendSectionsWithIdentifiers:@[ kSimulators ]];
-    for (NSDictionary *s in [simulators sortedArrayUsingDescriptors:@[ [NSSortDescriptor sortDescriptorWithKey:@"started" ascending:YES] ]]) {
-      things[s[@"udid"]] = s;
-      [snapshot appendItemsWithIdentifiers:@[ s[@"udid"] ] intoSectionWithIdentifier:kSimulators];
-    }
+    groups[g.identifier] = g;
+    [snapshot appendSectionsWithIdentifiers:@[ g.identifier ]];
+    [snapshot appendItemsWithIdentifiers:items intoSectionWithIdentifier:g.identifier];
+    [shown addObject:@[ g.identifier, items ]];
   }
   _things = things;
-  _servers = bySection;
-  for (NSString *gone in _screens.allKeys) {
-    if (!things[gone]) {
-      [_screens removeObjectForKey:gone];
-    }
+  _groups = groups;
+  if (![shown isEqual:_shown]) {
+    _shown = shown;
+    [_source applySnapshot:snapshot animatingDifferences:_window.visible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion];
   }
-  _empty.hidden = things.count > 0;
-  [_source applySnapshot:snapshot animatingDifferences:NO];
-  for (NSString *item in things) {
-    [self refresh:item];
+  for (NSIndexPath *path in [_grid indexPathsForVisibleItems]) {
+    [self fill:(SRHubCard *)[_grid itemAtIndexPath:path] with:[_source itemIdentifierForIndexPath:path]];
   }
   for (NSIndexPath *path in [_grid indexPathsForVisibleSupplementaryElementsOfKind:NSCollectionElementKindSectionHeader]) {
     [self fillHeader:(SRHubHeader *)[_grid supplementaryViewForElementKind:NSCollectionElementKindSectionHeader atIndexPath:path] at:path.section];
   }
+
+  NSString *subtitle = [NSString stringWithFormat:@"%lu app%s, %lu simulator%s, %@", apps, apps == 1 ? "" : "s", simulators,
+                                                  simulators == 1 ? "" : "s", SRDescribeMemory(memory)];
+  if (![_window.subtitle isEqualToString:subtitle]) {
+    _window.subtitle = subtitle;
+  }
+  _empty.hidden = shown.count > 0;
+  _emptyTitle.stringValue = _search.length ? [NSString stringWithFormat:@"Nothing matches “%@”", _search] : _watch.ready ? @"Nothing is running" : @"Looking around…";
+  _emptyText.stringValue = _search.length || !_watch.ready ? @"" : @"The apps of every SimRun on this Mac and all booted simulators show up here by themselves.";
 }
 
-- (void)refresh:(NSString *)item {
+- (SRHubCard *)cardOf:(NSString *)item {
   NSIndexPath *path = [_source indexPathForItemIdentifier:item];
-  SRHubCard *card = path ? (SRHubCard *)[_grid itemAtIndexPath:path] : nil;
-  if (card) {
-    [self fill:card with:item];
-  }
+  return path ? (SRHubCard *)[_grid itemAtIndexPath:path] : nil;
 }
-
 - (void)fill:(SRHubCard *)card with:(NSString *)item {
-  NSDictionary *t = _things[item];
-  BOOL simulator = t[@"udid"] != nil;
-  NSString *runs = [NSString stringWithFormat:@"runs %@", SRDescribeDuration(-[t[@"started"] timeIntervalSinceNow])];
-  NSString *memory = SRDescribeMemory([t[@"memory"] unsignedLongLongValue]);
-  NSString *who = t[@"owner"] ? [NSString stringWithFormat:simulator ? @"used by %@" : @"started by %@", t[@"owner"]] : simulator ? @"no program is using it now" : @"";
-  double unused = -[t[@"lastUsed"] timeIntervalSinceNow];
-  if (t[@"lastUsed"] && unused >= 60) {
-    runs = [runs stringByAppendingFormat:@", unused %@", SRDescribeDuration(unused)];
+  SRThing *t = item ? _things[item] : nil;
+  if (!card || !t) {
+    return;
   }
-  card.screen.image = _screens[item];
-  card.name.stringValue = t[@"title"] ?: t[@"name"] ?: @"";
-  NSString *what = !simulator ? t[@"device"] ?: @"" : [t[@"apps"] count] ? [t[@"apps"] componentsJoinedByString:@", "] : @"no app runs";
-  NSArray *texts = @[ what, [t[@"runtime"] stringByAppendingString:t[@"headless"] ? @", no window" : @""], [NSString stringWithFormat:@"%@, %@", runs, memory], who, t[@"cwd"] ? SRDescribeFolder(t[@"cwd"]) : @"" ];
-  for (NSUInteger i = 0; i < texts.count; i++) {
-    card.lines[i].stringValue = texts[i];
-    card.lines[i].toolTip = texts[i];
+  for (SRThings *g in _groups.allValues) {
+    if ([g.all containsObject:t]) {
+      [card show:t in:g];
+    }
   }
-  card.quit.title = simulator ? @"Shut Down" : @"Quit";
-  card.open.toolTip = simulator ? @"Opens it in Xcode's Device Hub, which shuts down every simulator when it quits" : nil;
-  for (NSButton *b in @[ card.open, card.quit ]) {
+  for (NSButton *b in @[ card.open, card.stop ]) {
     b.identifier = item;
     b.target = self;
   }
   card.open.action = @selector(open:);
-  card.quit.action = @selector(quit:);
+  card.stop.action = @selector(stop:);
 }
-
 - (void)fillHeader:(SRHubHeader *)header at:(NSInteger)section {
-  NSString *name = _source.snapshot.sectionIdentifiers[section];
-  NSDictionary *s = _servers[name];
-  header.title.stringValue = !s ? @"Simulators" : [s[@"pid"] intValue] == getpid() ? @"This SimRun" : @"SimRun";
-  uint64_t memory = [s[@"memory"] unsignedLongLongValue];
-  if (!s) {
-    for (NSString *item in _things) {
-      memory += _things[item][@"udid"] ? [_things[item][@"memory"] unsignedLongLongValue] : 0;
-    }
+  NSArray *sections = _source.snapshot.sectionIdentifiers;
+  SRThings *g = section < (NSInteger)sections.count ? _groups[sections[section]] : nil;
+  if (!header || !g) {
+    return;
   }
-  NSString *state = s[@"error"] ?: s && ![s[@"apps"] count] ? @"no apps" : nil;
-  NSArray *parts = [@[ s ? SRDescribeFolder(s[@"place"]) : @"", SRDescribeMemory(memory), state ?: @"" ]
-      filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]];
-  header.detail.stringValue = [parts componentsJoinedByString:@", "];
-  header.quit.hidden = !s || [s[@"pid"] intValue] == getpid();
-  header.quit.identifier = name;
-  header.quit.target = self;
-  header.quit.action = @selector(quitServer:);
+  [header show:g];
+  header.stop.identifier = g.identifier;
+  header.stop.target = self;
+  header.stop.action = @selector(stopServer:);
 }
 
-// ---------------------------------------------------------------- buttons
-- (void)run:(NSString *(^)(void))work {   // work returns what went wrong
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSString *problem = work();
-    dispatch_async(dispatch_get_main_queue(), ^{
-      if (problem) {
-        NSAlert *al = [NSAlert new];
-        al.messageText = @"That didn't work";
-        al.informativeText = problem;
-        [al beginSheetModalForWindow:self->_window completionHandler:nil];
-      }
-      [self look];
-    });
-  });
-}
-
-- (void)open:(NSButton *)sender {
-  NSString *item = sender.identifier;
-  NSDictionary *t = _things[item];
-  if (t[@"udid"]) {
-    NSURL *url = [NSURL URLWithString:[@"devices://device/open?id=" stringByAppendingString:t[@"udid"]]];
-    if (![NSWorkspace.sharedWorkspace openURL:url]) {   // before Xcode 27
-      [self run:^NSString * {
-        NSTask *task = [NSTask launchedTaskWithLaunchPath:@"/usr/bin/open" arguments:@[ @"-a", @"Simulator", @"--args", @"-CurrentDeviceUDID", t[@"udid"] ]];
-        [task waitUntilExit];
-        return task.terminationStatus ? @"Neither Xcode's Device Hub nor Simulator could be opened." : nil;
-      }];
-    }
+// ---------------------------------------------------------------- what can be done
+// The senders are a button, or a menu item, whose identifier is the item's.
+- (void)open:(id<NSUserInterfaceItemIdentification>)sender {
+  SRThing *t = _things[sender.identifier];
+  if (t.simulator) {
+    [self openSimulator:t];
+    return;
+  }
+  NSDictionary *server = [self groupOf:t].server;
+  if (!server) {
     return;
   }
   if (@available(macOS 14.0, *)) {
-    NSRunningApplication *server = [NSRunningApplication runningApplicationWithProcessIdentifier:[t[@"server"] intValue]];
-    if (server) {
-      [NSApp yieldActivationToApplication:server];
+    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:[server[@"pid"] intValue]];
+    if (app) {
+      [NSApp yieldActivationToApplication:app];
     }
   }
-  [self run:^NSString * {
-    return SRAskServer(t[@"socket"], @{ @"action": @"front", @"instance": item })[@"error"];
+  NSString *instance = @(t.pid).description;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSString *problem = SRAskServer(server[@"socket"], @{ @"action": @"front", @"instance": instance }, 5)[@"error"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (problem) {
+        [self->_watch thing:t failed:problem];
+      }
+    });
+  });
+}
+- (void)openSimulator:(SRThing *)t {
+  if ([NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:[@"devices://device/open?id=" stringByAppendingString:t.identifier]]]) {
+    return;
+  }
+  NSURL *simulator = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.iphonesimulator"];   // before Xcode 27
+  if (!simulator) {
+    [_watch thing:t failed:@"Neither Xcode's Device Hub nor Simulator is there to open it"];
+    return;
+  }
+  NSWorkspaceOpenConfiguration *how = [NSWorkspaceOpenConfiguration configuration];
+  how.arguments = @[ @"-CurrentDeviceUDID", t.identifier ];
+  [NSWorkspace.sharedWorkspace openApplicationAtURL:simulator configuration:how completionHandler:^(NSRunningApplication *app, NSError *error) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (error) {
+        [self->_watch thing:t failed:error.localizedDescription];
+      }
+    });
   }];
 }
-
-- (void)quit:(NSButton *)sender {
-  NSString *item = sender.identifier;
-  NSDictionary *t = _things[item];
-  [self run:^NSString * {
-    return t[@"udid"] ? SRShutDownSimulator(t).localizedDescription : SRAskServer(t[@"socket"], @{ @"action": @"quit", @"instance": item })[@"error"];
-  }];
+- (SRThings *)groupOf:(SRThing *)thing {
+  for (SRThings *g in _groups.allValues) {
+    if ([g.all containsObject:thing]) {
+      return g;
+    }
+  }
+  return nil;
 }
 
-- (void)quitServer:(NSButton *)sender {
-  NSDictionary *s = _servers[sender.identifier];
+- (void)ask:(NSString *)question about:(NSString *)text button:(NSString *)button then:(dispatch_block_t)block {
   NSAlert *al = [NSAlert new];
-  al.messageText = [NSString stringWithFormat:@"Quit the SimRun of %@?", SRDescribeFolder(s[@"place"])];
-  al.informativeText = [s[@"apps"] count] ? [NSString stringWithFormat:@"Its apps quit too: %@.", [[s[@"apps"] valueForKey:@"title"] componentsJoinedByString:@", "]]
-                                          : @"No app runs in it.";
-  [al addButtonWithTitle:@"Quit"];
+  al.messageText = question;
+  al.informativeText = text;
+  [al addButtonWithTitle:button].hasDestructiveAction = YES;
   [al addButtonWithTitle:@"Cancel"];
   [al beginSheetModalForWindow:_window completionHandler:^(NSModalResponse response) {
     if (response == NSAlertFirstButtonReturn) {
-      [self run:^NSString * {
-        if (SRAskServer(s[@"socket"], @{ @"action": @"stop" })[@"error"]) {   // it hangs
-          kill([s[@"pid"] intValue], SIGKILL);
-        }
-        return nil;
-      }];
+      block();
     }
   }];
+}
+
+- (void)stop:(id<NSUserInterfaceItemIdentification>)sender {
+  SRThing *t = _things[sender.identifier];
+  if (t.overdue) {
+    [_watch force:t];
+  } else if (t.simulator && t.usedNow) {
+    NSString *where = t.userFolder ? [NSString stringWithFormat:@" (%@)", SRShortFolder(t.userFolder)] : @"";
+    [self ask:[NSString stringWithFormat:@"Shut down %@?", t.info[@"name"]]
+        about:[NSString stringWithFormat:@"%@%@ is using it right now, and what it does there will fail.", t.user, where] button:@"Shut Down" then:^{
+      [self->_watch stop:t];
+    }];
+  } else if (t) {
+    [_watch stop:t];
+  }
+}
+
+- (void)stopServer:(NSButton *)sender {
+  SRThings *g = _groups[sender.identifier];
+  BOOL force = g.overdue || !g.answers;
+  NSString *apps = g.all.count ? [NSString stringWithFormat:@"Its apps quit too: %@.", [[g.all valueForKeyPath:@"info.title"] componentsJoinedByString:@", "]]
+                               : @"No app runs in it.";
+  [self ask:[NSString stringWithFormat:force ? @"Force “%@” to quit?" : @"Quit “%@”?", SRPlaceOf(g)] about:apps button:force ? @"Force Quit" : @"Quit" then:^{
+    if (force) {
+      [self->_watch forceServer:g];
+    } else {
+      [self->_watch stopServer:g];
+    }
+  }];
+}
+
+- (void)key:(unichar)key {
+  NSString *item = [_source itemIdentifierForIndexPath:_grid.selectionIndexPaths.anyObject];
+  SRHubCard *card = [self cardOf:item];
+  [key == NSDeleteCharacter ? card.stop : card.open performClick:nil];   // does nothing while it is off
+}
+
+- (NSMenu *)menuAt:(NSIndexPath *)path {
+  NSString *item = [_source itemIdentifierForIndexPath:path];
+  SRHubCard *card = [self cardOf:item];
+  SRThing *t = _things[item];
+  NSMenu *menu = [NSMenu new];
+  menu.autoenablesItems = NO;
+  void (^add)(NSString *, SEL, BOOL) = ^(NSString *title, SEL action, BOOL enabled) {
+    NSMenuItem *it = [menu addItemWithTitle:title action:action keyEquivalent:@""];
+    it.target = self;
+    it.identifier = item;
+    it.enabled = enabled;
+  };
+  add(card.open.title, @selector(open:), card.open.enabled);
+  add(card.stop.title, @selector(stop:), card.stop.enabled);
+  [menu addItem:NSMenuItem.separatorItem];
+  if (!t.simulator) {
+    add(@"Show Log", @selector(showLog:), t.info[@"log"] != nil);
+  }
+  add(@"Show Folder in Finder", @selector(showFolder:), t.userFolder != nil);
+  add(t.simulator ? @"Copy UDID" : @"Copy Process ID", @selector(copyID:), YES);
+  return menu;
+}
+- (void)showLog:(NSMenuItem *)sender {
+  [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:_things[sender.identifier].info[@"log"]]];
+}
+- (void)showFolder:(NSMenuItem *)sender {
+  [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:_things[sender.identifier].userFolder]];
+}
+- (void)copyID:(NSMenuItem *)sender {
+  SRThing *t = _things[sender.identifier];
+  [NSPasteboard.generalPasteboard clearContents];
+  [NSPasteboard.generalPasteboard setString:t.simulator ? t.identifier : @(t.pid).description forType:NSPasteboardTypeString];
 }
 @end

@@ -269,7 +269,10 @@ static int ListAll(void) {
     PrintTable(rows);
   }
   rows = [NSMutableArray arrayWithObject:@[ @"SIMULATOR", @"NAME", @"RUNTIME", @"APPS", @"RUNS", @"MEMORY", @"OWNER", @"FOLDER" ]];
-  for (NSDictionary *s in SRBootedSimulators()) {
+  SRLook *look = [SRLook now];
+  for (NSDictionary *found in look.simulators) {
+    NSMutableDictionary *s = [found mutableCopy];
+    [s addEntriesFromDictionary:[look detailsOfSimulator:found]];
     NSMutableDictionary *simulator = [@{ @"udid": s[@"udid"], @"name": s[@"name"], @"runtime": s[@"runtime"], @"apps": s[@"apps"], @"memory": s[@"memory"],
                                          @"deviceSet": s[@"set"], @"runningSeconds": @(lround(-[s[@"started"] timeIntervalSinceNow])) } mutableCopy];
     simulator[@"owner"] = s[@"owner"];
