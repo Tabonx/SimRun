@@ -104,6 +104,11 @@ import json, struct, sys
 [kept] = [a for a in json.loads(open(sys.argv[1]).readline())["attachments"] if a["name"] == "The app"]
 width, height = struct.unpack(">II", open(kept["path"], "rb").read()[16:24])
 sys.exit(not 0 < width < height)' $work/out || fail "a screenshot a test attached"
+ditto build/xctest/SUIUITests-Runner.app $work/SUIUITests-Runner.app
+rm -r $work/SUIUITests-Runner.app/_CodeSignature
+cp "$(xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner" $work/SUIUITests-Runner.app/SUIUITests-Runner
+check "a UI test runner built with signing off" 0 "passed SUIUITests/testStepperCounts()" \
+  --only SUIUITests/testStepperCounts --app build/xctest/SUI.app $work/SUIUITests-Runner.app
 
 simrun test -p $PROFILE --json --only LegacyTests/testFails $bundle | grep -q '"symbol":"LegacyTests.testFails()"' || fail "the callers of a failure"
 

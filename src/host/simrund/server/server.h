@@ -59,7 +59,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property NSArray<NSString *> *argv, *env;
 @property NSString *cwd, *title, *appPath;
 @property NSString *bundleID;                      // the app's (nil for a bare binary)
-@property NSString *deviceBuild;                   // a device build's bundle (appPath): runs as its simulator copy
+@property NSString *copiedApp;                     // the bundle (appPath) of an app that runs as a copy (devicebuild.h)
 @property NSString *problem;                       // why it can't launch, found before launching
 @property NSString *runtimeRoot;                   // the iOS runtime it runs on
 @property SRDeviceType *device;                    // the device type it runs as

@@ -391,8 +391,8 @@ static BOOL ProcessGone(pid_t pid) {
   r.runtimeRoot = root;
   r.profile = profile;
   r.withWatchApp = o.runsWatchApp;   // Launch Options ▸ Apple Watch ▸ Run … too
-  if (app.deviceBuild) {
-    r.deviceBuild = app.path;
+  if (app.runsAsCopy) {
+    r.copiedApp = app.path;
   }
   r.device = device ?: [SREnvironment defaultDeviceTypeForRuntime:[SRRuntime runtimeAtRoot:root]];
   r.env = [self environmentFrom:[SREnvironment processEnvironment] for:r extraLibrary:NSProcessInfo.processInfo.environment[@"SIMAPP_EXTRA_INSERT"]

@@ -107,7 +107,8 @@ ignore `DYLD_INSERT_LIBRARIES`), Info.plist platform keys made the simulator's, 
 provisioning profiles replaced by ad-hoc signatures (`codesign`, the loose Mach-Os, then bundles from the deepest up).
 A stamp (the app's path, the size and mtime of its `Info.plist`, executable and `_CodeSignature/CodeResources`)
 says whether the copy is current; making it takes ~0.3 s for an 85 MB app, on a background queue while the launch
-waits in `_preparing`.
+waits in `_preparing`. A simulator build signed with a certificate but without `_CodeSignature` runs as such a copy
+too: Xcode leaves the runner of UI tests so when it builds with signing off, and macOS never lets its process start.
 
 Launch Options in the toolbar or a profile's menu (or ⌥ in it: **Launch With…**, **Relaunch With…** while it runs;
 ⌥⌘R in an app window) opens a sheet, like a scheme's Run action in Xcode, with the launch options of the app's profile — its iOS runtime and device,

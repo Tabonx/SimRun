@@ -2,6 +2,7 @@
 #import "library.h"
 #import "device/environment.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <Security/Security.h>
 #include <mach-o/loader.h>
 #include <mach-o/fat.h>
 #include <pwd.h>
@@ -91,6 +92,22 @@ static uint32_t Arm64Platform(NSString *path, uint32_t *minos, BOOL *encrypted) 
   return platform;
 }
 
+// Signed with a certificate but without the seal of its resources, as Xcode leaves the runner of UI tests when it builds
+// with signing off. macOS holds the process of such an app before its first instruction.
+static BOOL IsUnsealed(NSString *app) {
+  if ([NSFileManager.defaultManager fileExistsAtPath:[app stringByAppendingPathComponent:@"_CodeSignature/CodeResources"]]) {
+    return NO;
+  }
+  SecStaticCodeRef code = NULL;
+  CFDictionaryRef info = NULL;
+  if (SecStaticCodeCreateWithPath((__bridge CFURLRef)[NSURL fileURLWithPath:app], kSecCSDefaultFlags, &code) == errSecSuccess) {
+    SecCodeCopySigningInformation(code, kSecCSSigningInformation, &info);
+    CFRelease(code);
+  }
+  NSDictionary *signature = CFBridgingRelease(info);
+  return [signature[(__bridge id)kSecCodeInfoCertificates] count] > 0;
+}
+
 @implementation SRAppInfo
 
 + (NSString *)problemWithAppAtPath:(NSString *)path {
@@ -143,7 +160,7 @@ static uint32_t Arm64Platform(NSString *path, uint32_t *minos, BOOL *encrypted) 
   a->_bundleIdentifier = info[@"CFBundleIdentifier"] ?: @"";
   a->_executablePath = [path stringByAppendingPathComponent:info[@"CFBundleExecutable"] ?: @""];
   uint32_t platform = Arm64Platform(a->_executablePath, NULL, NULL);
-  a->_deviceBuild = platform == PLATFORM_IOS;
+  a->_runsAsCopy = platform == PLATFORM_IOS || IsUnsealed(path);
   a->_platform = platform == PLATFORM_WATCHOSSIMULATOR ? SRPlatformWatchOS : SRPlatformIOS;
   NSMutableArray *watchApps = [NSMutableArray array];
   if ([a->_platform isEqualToString:SRPlatformIOS]) {

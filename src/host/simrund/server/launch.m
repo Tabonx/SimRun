@@ -20,11 +20,11 @@
   return [SREnvironment environment:base withOverrides:vars];
 }
 
-// A device build runs as its simulator copy (devicebuild.h). Making one takes a moment, on another queue; `r`
+// A device build and an unsealed app run as a copy (devicebuild.h). Making one takes a moment, on another queue; `r`
 // waits in _preparing meanwhile. Then, or right away for any other app, it is enqueued.
 - (void)prepare:(SRRequest *)r {
-  NSString *copy = r.deviceBuild ? [SRDeviceBuild currentCopyOfApp:r.deviceBuild] : nil;
-  if (!r.deviceBuild || copy) {
+  NSString *copy = r.copiedApp ? [SRDeviceBuild currentCopyOfApp:r.copiedApp] : nil;
+  if (!r.copiedApp || copy) {
     [self enqueue:r inCopy:copy];
     return;
   }
@@ -33,9 +33,9 @@
   [_preparing addObject:r];
   [_launcher reloadState];
   if (r.clientRequest && r.fd2 >= 0) {
-    dprintf(r.fd2, "simrun: %s is built for devices; converting a copy for the Simulator\n", r.deviceBuild.lastPathComponent.UTF8String);
+    dprintf(r.fd2, "simrun: %s can't run as it is built; converting and signing a copy\n", r.copiedApp.lastPathComponent.UTF8String);
   }
-  NSString *app = r.deviceBuild;
+  NSString *app = r.copiedApp;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSString *err, *made = [SRDeviceBuild simulatorCopyOfApp:app error:&err];
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -49,15 +49,15 @@
     });
   });
 }
-// `r` with a device build's executable and working directory moved into its simulator copy `copy`
+// `r` with the executable and working directory of an app that runs as a copy moved into `copy`
 - (void)enqueue:(SRRequest *)r inCopy:(NSString *)copy {
   if (copy) {
     NSString *exe = r.argv.firstObject;
-    if ([exe hasPrefix:[r.deviceBuild stringByAppendingString:@"/"]]) {
-      exe = [copy stringByAppendingString:[exe substringFromIndex:r.deviceBuild.length]];
+    if ([exe hasPrefix:[r.copiedApp stringByAppendingString:@"/"]]) {
+      exe = [copy stringByAppendingString:[exe substringFromIndex:r.copiedApp.length]];
     }
     r.argv = [@[ exe ] arrayByAddingObjectsFromArray:[r.argv subarrayWithRange:NSMakeRange(1, r.argv.count - 1)]];
-    if ([r.cwd isEqualToString:r.deviceBuild]) {
+    if ([r.cwd isEqualToString:r.copiedApp]) {
       r.cwd = copy;
     }
   }

@@ -415,8 +415,8 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     r.appPath = target;
     SRAppInfo *info = [SRAppInfo infoWithPath:target];
     exe = info.executablePath;
-    if (info.deviceBuild) {
-      r.deviceBuild = target;
+    if (info.runsAsCopy) {
+      r.copiedApp = target;
     }
   } else if ([target.stringByDeletingLastPathComponent.pathExtension isEqualToString:@"app"]) {
     r.appPath = target.stringByDeletingLastPathComponent;   // lets the launcher show it as running
