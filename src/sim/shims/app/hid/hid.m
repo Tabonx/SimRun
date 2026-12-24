@@ -945,11 +945,13 @@ static void SRHIDNoOfflineDictation(void) {
 // Swallow the failure: the arbiter proxy stays unusable (calls fail softly), the keyboard stays with this process.
 // (Turning +[_UIRemoteKeyboards enabled] off instead makes UIKit host the keyboard in a local FrontBoard scene, which
 // asserts in FBWorkspaceEventDispatcher.) HID_KEEP_REMOTE_KEYBOARDS=1 disables this.
-static void sr_void(id self, SEL _cmd, ...) {}
+static id sr_none(id self, SEL _cmd, ...) { return nil; }
 static void SRHIDNeutralizeRemoteKeyboards(void) {
-  Method m = class_getInstanceMethod(NSClassFromString(@"_UIRemoteKeyboards"), NSSelectorFromString(@"queue_failedConnection:"));
-  if (m) {
-    method_setImplementation(m, (IMP)sr_void);
+  for (NSString *name in @[ @"queue_failedConnection:", @"proxy" ]) {
+    Method m = class_getInstanceMethod(NSClassFromString(@"_UIRemoteKeyboards"), NSSelectorFromString(name));
+    if (m) {
+      method_setImplementation(m, (IMP)sr_none);
+    }
   }
 }
 
