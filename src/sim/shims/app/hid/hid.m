@@ -837,7 +837,7 @@ static void SRHIDPushDeferringChains(void) {
       [chains addObject:chain];
     }
   }
-  LOG("keyboard focus: deferring chains -> scene token %s", [[token description] UTF8String]);
+  VLOG("keyboard focus: deferring chains -> scene token %s", [[token description] UTF8String]);
   id observer = [NSClassFromString(@"BKSHIDEventObserver") sharedInstance];
   if ([observer respondsToSelector:@selector(didUpdateDeferringChains:withReply:)]) {
     [observer didUpdateDeferringChains:chains withReply:nil];
@@ -987,7 +987,7 @@ static void SRHIDStartReceiver(void) {
     h.port.disposition = MACH_MSG_TYPE_MAKE_SEND;
     h.port.type = MACH_MSG_PORT_DESCRIPTOR;
     kern_return_t kr = mach_msg(&h.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof h, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL);
-    LOG("viewer input receiver (pid %d %s) on port 0x%x, SR_MSG_HELLO kr=0x%x", getpid(), getprogname(), gRecvPort, kr);
+    VLOG("viewer input receiver (pid %d %s) on port 0x%x, SR_MSG_HELLO kr=0x%x", getpid(), getprogname(), gRecvPort, kr);
   });
 }
 

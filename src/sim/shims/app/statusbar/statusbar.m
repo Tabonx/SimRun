@@ -241,13 +241,9 @@ void SRStatusBarStart(void) {
     }
     built = gSettling = YES;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-      CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
       dlopen("/System/Library/PrivateFrameworks/SystemStatusUI.framework/SystemStatusUI", RTLD_NOW);
-      LOG("SystemStatusUI loaded in %.0f ms", (CFAbsoluteTimeGetCurrent() - t) * 1000);
       dispatch_async(dispatch_get_main_queue(), ^{
-        CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
         Build();
-        LOG("built in %.0f ms", (CFAbsoluteTimeGetCurrent() - t) * 1000);
       });
     });
   });

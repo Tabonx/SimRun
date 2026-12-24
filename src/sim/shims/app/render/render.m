@@ -28,14 +28,6 @@ static NSMutableArray<NSNumber *> *gHosted;
 static CGSize gPixels;
 static CGFloat gScale = 3;
 
-static void LOGF(NSString *fmt, ...) {
-  va_list ap;
-  va_start(ap, fmt);
-  NSString *s = [[NSString alloc] initWithFormat:fmt arguments:ap];
-  va_end(ap);
-  fprintf(stderr, "[render] %s\n", s.UTF8String);
-}
-
 static NSArray<NSNumber *> *gScene = @[];
 static uint32_t gOverlay;
 
@@ -86,7 +78,6 @@ static void host_layers(void) {
   lay_out_screen();
   [CATransaction commit];
   [CATransaction flush];
-  LOGF(@"hosting scene layers %@ in display context %u", ids, gHostCtx.contextId);
 }
 
 static void layers_cb(const uint32_t *ids, const double *levels, size_t n, void *ctx) {
@@ -145,7 +136,6 @@ void SRRenderStart(void) {
   if (ps.doubleValue > 0) {
     gScale = ps.doubleValue;
   }
-  LOGF(@"render server %@ main display %@ %gx%g", gServer, [md valueForKey:@"name"], gPixels.width, gPixels.height);
   SRScenesSetLayersCallback(layers_cb, NULL);
   dispatch_async(dispatch_get_main_queue(), ^{
     uint32_t cid = SRScenesGetMainContextID();
