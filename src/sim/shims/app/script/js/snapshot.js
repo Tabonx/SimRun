@@ -186,6 +186,6 @@ internal.snapshot = async ({ all = false, diff = false } = {}) => {
 
 // --snapshot: the screen once the UI has settled after a script.
 internal.afterScript = async () => {
-  await internal.waitForIdle();
+  await internal.waitForIdle({ resume: true });
   return internal.snapshot();
 };

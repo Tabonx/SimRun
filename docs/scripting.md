@@ -204,6 +204,8 @@ a view controller has a `transitionCoordinator`: for about 400 ms after an alert
 its buttons answering `hitTest:`, UIKit drops the touches on them.
 Requests under way count as busy where they are seen, and on a manual clock it is exact
 ([determinism.md](determinism.md#on-a-manual-clock)).
+`--snapshot` needs no quiet of its own when the screen has stood still since the last wait and no script has touched the
+app or called `objc.send` since: one more look, a frame later, is enough. So reading a screen takes 30 ms instead of 115.
 
 ## JavaScriptCore
 

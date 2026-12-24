@@ -77,7 +77,10 @@ const app = Object.freeze(internal.named(internal.trackAll({
 
 const objc = Object.freeze({
   // send(target, "selector:with:", ...args): target is an object from an earlier call, or a class name
-  send: (...args) => native.objc.send(...args),
+  send: (...args) => {
+    internal.stir();
+    return native.objc.send(...args);
+  },
   class: name => native.objc.cls(name),
   describe: object => native.objc.describe(object),
   methods: (className, filter) => native.objc.methods(className, filter),
