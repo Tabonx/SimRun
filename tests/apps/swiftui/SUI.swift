@@ -14,7 +14,10 @@ struct ContentView: View {
                     TextField("Type here", text: $t)
                     Toggle("A toggle", isOn: $b)
                 }
-                Section("Rows") { ForEach(0..<5) { i in NavigationLink("Row \(i)") { Text("Detail \(i)").font(.largeTitle) } } }
+                Section("Rows") {
+                    ForEach(0..<5) { i in NavigationLink("Row \(i)") { Text("Detail \(i)").font(.largeTitle) } }
+                    NavigationLink { Text("Detail") } label: { LabeledContent("No value") { HStack {}.accessibilityHidden(true) } }
+                }
             }.navigationTitle("SwiftUI (sim build)")
         }
     }

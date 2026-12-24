@@ -46,6 +46,7 @@ final class SUIUITests: XCTestCase {
     @MainActor
     func testRowOpensAndGoesBack() {
         XCTAssertTrue(app.staticTexts["Row 3"].isHittable)
+        XCTAssertFalse(app.debugDescription.contains("{inf"))   // the frame of an element without one is zero
         app.buttons["Row 3"].tap()
         XCTAssertTrue(app.staticTexts["Detail 3"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Row 3"].isHittable)

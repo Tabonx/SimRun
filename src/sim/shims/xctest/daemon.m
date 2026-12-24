@@ -448,6 +448,11 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
   WithAccessibility(^(id session) {
     NSError *error = nil;
     id snapshot = [session snapshotForElement:element attributes:attributes parameters:parameters timeoutControls:nil error:&error];
+    [snapshot enumerateDescendantsUsingBlock:^(id part) {
+      if (CGRectIsNull([part frame])) {   // testmanagerd's XPC message has it as zero
+        [part setFrame:CGRectZero];
+      }
+    }];
     reply(snapshot, error);
   });
 }

@@ -120,6 +120,11 @@
 - (void)performWithAXTimeout:(double)timeout block:(void (^)(void))block;
 - (id)initWithAccessibilityFramework:(id)framework;
 - (id)snapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters timeoutControls:(id)timeout error:(NSError **)error;
+// XCElementSnapshot
+- (void)enumerateDescendantsUsingBlock:(void (^)(id part))block;
+- (CGRect)frame;
+- (void)setFrame:(CGRect)frame;
+// XCTAutomationSession
 - (NSDictionary *)attributesForElement:(id)element attributes:(NSArray *)attributes error:(NSError **)error;
 - (id)parameterizedAttribute:(NSString *)attribute forElement:(id)element parameter:(id)parameter error:(NSError **)error;
 - (void)fetchMatchesForQuery:(id)query reply:(void (^)(id results, NSError *error))reply;
