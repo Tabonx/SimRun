@@ -1,7 +1,7 @@
 // check: app=KeyboardTest timeout=180
 // An iPhone with a hardware keyboard: focusing a text field brings up no keyboard, no inset and nothing that takes the
 // touches below it, while the app's own inputView and inputAccessoryView show and work. The numbers are the Simulator's,
-// iPhone 17 Pro on iOS 26.5 and iPhone 18 Pro on iOS 27.2 with the hardware keyboard connected.
+// iPhone 17 Pro on iOS 26.5 and iPhone 18 Pro on iOS 27.2 with the hardware keyboard connected. Then the on-screen one.
 const field = name => app.getByTestId(name);
 const button = name => app.getByRole('button', { name });
 const focus = async (name, guide) => {
@@ -40,4 +40,10 @@ await app.press('x');
 await expect(field('plain')).toHaveValue('typedx');
 await button('Bottom').tap();
 await expect(app.getByTestId('taps')).toHaveText('3 taps');
-return 'no keyboard, and the app\'s own input views work';
+
+const key = name => app.getByRole('key', { name, exact: true });
+await app.set({ keyboard: 'software' });
+await key('q').tap();
+await expect(field('plain')).toHaveValue('typedxq');
+await expect(key('Dictate')).toHaveCount(1);
+return 'no keyboard, the app\'s own input views work, and so does the on-screen keyboard';

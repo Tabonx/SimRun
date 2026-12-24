@@ -67,7 +67,7 @@ NSArray *SROtherParts(id e) {
   BOOL actsInTheMiddle = !acting || SRTakesTapAt(acting, middle);
   for (id part in SRParts(e)) {
     BOOL inTheMiddle = SRTakesTapAt(part, middle);
-    if (part != acting && (actsInTheMiddle ? SRActs(part) && !inTheMiddle : SRActs(part) || inTheMiddle)) {
+    if (part != acting && ![others containsObject:part] && (actsInTheMiddle ? SRActs(part) && !inTheMiddle : SRActs(part) || inTheMiddle)) {
       [others addObject:part];
     }
   }
