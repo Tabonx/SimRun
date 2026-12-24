@@ -30,12 +30,16 @@ BOOL SRIsWatch(void) {
 
 // ---------- SimRun
 mach_port_t SRSessionPort(void) {
-  mach_port_array_t ports = NULL;
-  mach_msg_type_number_t n = 0;
-  if (mach_ports_lookup(mach_task_self(), &ports, &n) != KERN_SUCCESS || n <= SR_PORT_SLOT_HOST) {
-    return MACH_PORT_NULL;
-  }
-  return MACH_PORT_VALID(ports[SR_PORT_SLOT_HOST]) ? ports[SR_PORT_SLOT_HOST] : MACH_PORT_NULL;
+  static mach_port_t port;
+  static dispatch_once_t once;   // each lookup allocates 112 KB
+  dispatch_once(&once, ^{
+    mach_port_array_t ports = NULL;
+    mach_msg_type_number_t n = 0;
+    if (mach_ports_lookup(mach_task_self(), &ports, &n) == KERN_SUCCESS && n > SR_PORT_SLOT_HOST && MACH_PORT_VALID(ports[SR_PORT_SLOT_HOST])) {
+      port = ports[SR_PORT_SLOT_HOST];
+    }
+  });
+  return port;
 }
 
 xpc_connection_t SRHostConnect(const char *service, dispatch_queue_t queue, xpc_handler_t events) {
