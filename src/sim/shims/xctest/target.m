@@ -134,16 +134,18 @@ static void Type(NSString *text) {
 }
 
 // UIKit handles a lift on a later turn of the run loop, and the keyboard puts a tapped key's letter in from a queue of its
-// own, with an idle main thread meanwhile.
-static void AfterKeyboard(int turns, dispatch_block_t then) {
+// own, with an idle main thread meanwhile. One step of that may start the next only later, so it has to stay quiet.
+static void AfterKeyboard(int turns, int quiet, dispatch_block_t then) {
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-    BOOL touching = NO;
+    BOOL busy = NO;
     for (UITouch *t in [UIApplication.sharedApplication _touchesEvent].allTouches) {
-      touching |= t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+      busy |= t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
     }
     id keyboard = [NSClassFromString(@"UIKeyboardImpl") activeInstance];
-    if (turns > 0 && (touching || (keyboard && ![[keyboard taskQueue] isEmpty]))) {
-      AfterKeyboard(turns - 1, then);
+    busy |= keyboard && ![[keyboard taskQueue] isEmpty];
+    int left = !keyboard ? 0 : busy ? 3 : quiet - 1;
+    if (turns > 0 && (busy || left > 0)) {
+      AfterKeyboard(turns - 1, left, then);
       return;
     }
     then();
@@ -155,7 +157,7 @@ static void AfterKeyboard(int turns, dispatch_block_t then) {
 static void Play(NSArray<NSDictionary *> *events, NSUInteger i, dispatch_time_t start, dispatch_block_t done) {
   if (i == events.count) {
     AfterKeys(^{
-      AfterKeyboard(200, done);
+      AfterKeyboard(200, 3, done);
     });
     return;
   }
