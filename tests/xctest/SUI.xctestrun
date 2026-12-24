@@ -39,6 +39,20 @@
 		<array>
 			<string>DeadlyTests/test2Hangs</string>
 		</array>
+		<key>SkipTestingIdentifiers</key>
+		<dict>
+			<key>suites</key>
+			<array>
+				<dict>
+					<key>name</key>
+					<string>ModernTests</string>
+					<key>testFunctions</key>
+					<array>
+						<string>skips()</string>
+					</array>
+				</dict>
+			</array>
+		</dict>
 		<key>TestingEnvironmentVariables</key>
 		<dict>
 			<key>DYLD_FRAMEWORK_PATH</key>

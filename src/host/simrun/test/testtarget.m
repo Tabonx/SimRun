@@ -130,6 +130,33 @@ static id Expand(id value, NSDictionary<NSString *, NSString *> *placeholders) {
   return value;
 }
 
+// Test plans name Swift Testing's tests in a tree: { suites: [{ name, suites, testFunctions }], testFunctions, xctestClasses }.
+static void AddNames(NSDictionary *tree, NSString *path, NSMutableArray<NSString *> *names) {
+  NSUInteger before = names.count;
+  for (NSString *kind in @[ @"suites", @"xctestClasses" ]) {
+    for (NSDictionary *suite in tree[kind]) {
+      AddNames(suite, [path stringByAppendingPathComponent:suite[@"name"]], names);
+    }
+  }
+  for (NSString *kind in @[ @"testFunctions", @"xctestMethods" ]) {
+    for (NSString *test in tree[kind]) {
+      [names addObject:[path stringByAppendingPathComponent:test]];
+    }
+  }
+  if (names.count == before && path.length) {
+    [names addObject:path];
+  }
+}
+
+static NSArray<NSString *> *SelectedNames(NSArray<NSString *> *list, NSDictionary *tree) {
+  if (!tree) {
+    return list;
+  }
+  NSMutableArray *names = [NSMutableArray arrayWithArray:list ?: @[]];
+  AddNames(tree, @"", names);
+  return names;
+}
+
 + (TestTarget *)targetWithEntry:(NSDictionary *)entry name:(NSString *)name root:(NSString *)root {
   NSMutableDictionary *p = [@{ @"__TESTROOT__": root, @"__PLATFORMS__": [self.developerDirectory stringByAppendingPathComponent:@"Platforms"],
                                @"__DEVELOPERUSRLIB__": [self.platform stringByAppendingPathComponent:@"usr/lib"] } mutableCopy];
@@ -141,8 +168,11 @@ static id Expand(id value, NSDictionary<NSString *, NSString *> *placeholders) {
   t.host = e[@"TestHostPath"];
   t.module = e[@"ProductModuleName"] ?: ModuleName(t.bundle);
   t.arguments = e[@"CommandLineArguments"];
-  t.only = e[@"OnlyTestIdentifiers"];
-  t.skip = e[@"SkipTestIdentifiers"];
+  t.only = SelectedNames(e[@"OnlyTestIdentifiers"], e[@"OnlyTestingIdentifiers"]);
+  t.skip = SelectedNames(e[@"SkipTestIdentifiers"], e[@"SkipTestingIdentifiers"]);
+  if (e[@"OnlyTestingTags"] || e[@"SkipTestingTags"]) {
+    fprintf(stderr, "simrun: %s: the test plan selects tests by tags, which simrun test doesn't. Select them with --only and --skip\n", t.name.UTF8String);
+  }
   t.app = [e[@"IsUITestBundle"] boolValue] ? e[@"UITargetAppPath"] ?: @"" : nil;
   t.appArguments = e[@"UITargetAppCommandLineArguments"];
   t.appEnvironment = e[@"UITargetAppEnvironmentVariables"];

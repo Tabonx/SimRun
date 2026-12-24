@@ -56,7 +56,7 @@ check "an app's tests" 1 "$own
 skipped DeadlyTests/test2Hangs()
 passed LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" build/xctest/SUI.app
-check "an .xctestrun file: its arguments, environment and skipped tests" 1 "$own
+check "an .xctestrun file: its arguments, environment and skipped tests" 1 "$(print -r -- "$own" | grep -v 'ModernTests/skips')
 passed LegacyTests/testWindowOfTheHost()
 passed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --only UnitTests build/xctest/SUI.xctestrun
 check "two processes" 1 "$own

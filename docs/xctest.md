@@ -13,7 +13,8 @@ simrun test Package.xctest                                                  # a 
 
 `simrun test --help` lists the options.
 
-- An `.xctestrun` file brings its environment, arguments, and selected and skipped tests.
+- An `.xctestrun` file brings its environment, arguments, and selected and skipped tests. A selection by tags
+  is not followed.
 - Tests are named as xcodebuild names them: `Target`, `Suite`, `Suite/test` or `Target/Suite/test`. `()` can be left
   out.
 - A failure is printed with its file and line. A test that crashes is printed with what the app printed during it, and
