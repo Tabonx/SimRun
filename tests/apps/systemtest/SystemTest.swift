@@ -144,6 +144,7 @@ struct ContentView: View {
         case "location": LocationButtons()
         case "store": PurchaseButtons()
         case "library": LibraryButtons()
+        case "icons": IconButtons()
         default: Buttons()
         }
         Section("Events") {
@@ -155,15 +156,20 @@ struct ContentView: View {
   }
 }
 
+struct IconButtons: View {
+  var body: some View {
+    ForEach(["Night", "Missing", nil], id: \.self) { name in
+      Button("Icon \(name ?? "none")") { changeIcon(name) }
+    }
+  }
+}
+
 struct Buttons: View {
   var body: some View {
     Section {
       Button("Background task") { backgroundTask(ends: true) }
       Button("Background task that never ends") { backgroundTask(ends: false) }
       Button("Heartbeat", action: heartbeat)
-      ForEach(["Night", "Missing", nil], id: \.self) { name in
-        Button("Icon \(name ?? "none")") { changeIcon(name) }
-      }
       Button("Submit tasks") { Task { await Tasks.submit() } }
     }
     Section {
