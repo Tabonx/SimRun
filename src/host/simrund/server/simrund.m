@@ -446,6 +446,11 @@ static BOOL ProcessGone(pid_t pid) {
 
 int main(int argc, char **argv) {
   @autoreleasepool {
+    if (!strcmp(strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0], "simrun")) {
+      fprintf(stderr, "simrun: this is the app, which the disk finds under both names; the command is %s\n",
+              [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simrun"].fileSystemRepresentation);
+      return 2;
+    }
     SRMode mode = SRModeGUI;
     NSMutableArray *rest = [NSMutableArray array];
     if (argc >= 2 && !strcmp(argv[1], "--serve")) {

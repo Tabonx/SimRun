@@ -342,9 +342,14 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
       progress = NSDate.date;
     }
     NSTimeInterval limit = launch.ended ? 10 : self.timeout;   // an app may keep running after its tests
-    if (pid && limit > 0 && !launch.timedOut && -progress.timeIntervalSinceNow > limit) {
-      launch.timedOut = YES;
-      kill(pid, SIGKILL);
+    if (alive && limit > 0 && !launch.timedOut && -progress.timeIntervalSinceNow > limit) {
+      if (pid) {
+        launch.timedOut = YES;
+        kill(pid, SIGKILL);
+      } else {
+        launch.error = [NSString stringWithFormat:@"%@ didn't start in %g s", target.host.lastPathComponent, limit];
+        alive = NO;
+      }
     }
   }
   if (server >= 0) {
