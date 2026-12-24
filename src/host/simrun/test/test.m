@@ -269,10 +269,9 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   [[NSJSONSerialization dataWithJSONObject:plan options:0 error:nil] writeToFile:planFile atomically:YES];
   mkfifo(events.fileSystemRepresentation, 0600);
   int fifo = open(events.fileSystemRepresentation, O_RDWR | O_NONBLOCK | O_CLOEXEC);   // open for writing too: it never ends
-  int out[2];
-  pipe(out);
-  fcntl(out[0], F_SETFL, O_NONBLOCK);
-  fcntl(out[0], F_SETFD, FD_CLOEXEC);
+  NSString *output = [base stringByAppendingString:@".output"];
+  int written = open(output.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+  int printed = open(output.fileSystemRepresentation, O_RDONLY | O_CLOEXEC);
 
   NSString *insert;
   NSArray *env = [self environmentFor:target plan:planFile insert:&insert];
@@ -286,20 +285,20 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   }
   NSDictionary *problem = nil;
   int server = Connect(YES, &problem), null = open("/dev/null", O_RDONLY | O_CLOEXEC);
-  int fds[3] = { null, out[1], out[1] };
+  int fds[3] = { null, written, written };
   if (server < 0 || simrund_send(server, (__bridge CFDictionaryRef)req, fds, 3)) {
     launch.error = problem[@"error"] ?: @"cannot reach SimRun";
   }
   close(null);
-  close(out[1]);
+  close(written);
 
   NSMutableData *pending = [NSMutableData data];
   NSDate *progress = NSDate.date;
   pid_t pid = 0;
   BOOL alive = !launch.error;
   while (alive) {
-    struct pollfd p[3] = { { server, POLLIN }, { out[0], POLLIN }, { fifo, POLLIN } };
-    poll(p, 3, 500);
+    struct pollfd p[2] = { { server, POLLIN }, { fifo, POLLIN } };
+    poll(p, 2, 500);
     if (p[0].revents) {
       NSDictionary *msg = CFBridgingRelease(simrund_recv(server, NULL, NULL));
       pid = [msg[@"pid"] intValue] ?: pid;
@@ -311,10 +310,10 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
         alive = NO;
       }
     }
-    NSUInteger printed = launch.output.length;
-    Drain(out[0], launch.output);
+    NSUInteger before = launch.output.length;
+    Drain(printed, launch.output);
     if (self.verbose) {
-      write(gJSON ? 2 : 1, launch.output.bytes + printed, launch.output.length - printed);
+      write(gJSON ? 2 : 1, launch.output.bytes + before, launch.output.length - before);
     }
     Drain(fifo, pending);
     if ([self handle:pending launch:launch target:target profile:profile]) {
@@ -329,7 +328,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   if (server >= 0) {
     close(server);
   }
-  close(out[0]);
+  close(printed);
   close(fifo);
   return launch;
 }
@@ -376,7 +375,7 @@ static void Drain(int fd, NSMutableData *data) {
     r[@"cases"] = @([r[@"cases"] intValue] + 1);
     return YES;
   } else if ([event isEqual:@"start"]) {
-    r = [@{ @"target": target.name, @"test": test, @"profile": profile, @"issues": [NSMutableArray array], @"offset": @(launch.output.length) } mutableCopy];
+    r = [@{ @"target": target.name, @"test": test, @"profile": profile, @"issues": [NSMutableArray array], @"offset": e[@"printed"] } mutableCopy];
     r[@"name"] = e[@"name"];
     launch.running[test] = r;
     [launch.order addObject:test];
