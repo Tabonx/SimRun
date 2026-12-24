@@ -1,6 +1,23 @@
 import SwiftUI
 @main struct SUIApp: App {
-    var body: some Scene { WindowGroup { ContentView() } }
+    var body: some Scene {
+        WindowGroup {
+            if #available(iOS 18.0, *), CommandLine.arguments.contains("-tabs") {
+                TabsView()
+            } else {
+                ContentView()
+            }
+        }
+    }
+}
+@available(iOS 18.0, *)
+struct TabsView: View {
+    var body: some View {
+        TabView {
+            Tab("One", systemImage: "1.circle") { Text("First") }.accessibilityIdentifier("tab.one")
+            Tab("Two", systemImage: "2.circle") { Text("Second") }.accessibilityIdentifier("tab.two")
+        }
+    }
 }
 struct ContentView: View {
     @State var n = 0

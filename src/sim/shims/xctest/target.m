@@ -7,6 +7,7 @@
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <objc/runtime.h>
 
 // app.dylib's (hid.h, textinput.h)
 static void (*TouchFinger)(int finger, int phase, float x, float y);
@@ -238,6 +239,20 @@ static void Start(int fd, NSString *support) {
   [gRunner send:@{ @"op": @"ready" } reply:^(NSDictionary *r) {}];
 }
 
+// SwiftUI names its tabs when accessibility is first used. UIKit.axbundle hands a label that comes this late on to the
+// tab's button, but no identifier: in the Simulator bundles are still loading then, and the last one makes up for it.
+static void NameTabButtons(void) {
+  Method method = class_getInstanceMethod(NSClassFromString(@"UITab"), @selector(setAccessibilityIdentifier:));
+  if (!method) {
+    return;
+  }
+  void (*set)(id, SEL, NSString *) = (void *)method_getImplementation(method);
+  method_setImplementation(method, imp_implementationWithBlock(^(id tab, NSString *identifier) {
+    set(tab, @selector(setAccessibilityIdentifier:), identifier);
+    [[[tab valueForKey:@"_linkedTabBarItem"] valueForKey:@"view"] setAccessibilityIdentifier:identifier];
+  }));
+}
+
 // The socket to the runner is this process's standard input.
 __attribute__((constructor)) static void SRXCTestTargetStart(void) {
   const char *path = getenv("SIMRUN_AUTOMATION_SUPPORT");
@@ -246,6 +261,7 @@ __attribute__((constructor)) static void SRXCTestTargetStart(void) {
   }
   NSString *support = @(path);
   unsetenv("SIMRUN_AUTOMATION_SUPPORT");   // this process's, not its helpers'
+  NameTabButtons();
   int fd = fcntl(0, F_DUPFD_CLOEXEC, 3), null = open("/dev/null", O_RDONLY);
   dup2(null, 0);
   close(null);

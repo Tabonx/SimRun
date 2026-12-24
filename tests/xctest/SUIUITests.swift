@@ -52,6 +52,15 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
+    func testTabsHaveTheirIdentifiers() {
+        for _ in 0..<5 {
+            app.launchArguments = ["-tabs"]
+            app.launch()
+            XCTAssertTrue(app.buttons["tab.two"].waitForExistence(timeout: 5))
+        }
+    }
+
+    @MainActor
     func testRowOpensAndGoesBack() {
         XCTAssertTrue(app.staticTexts["Row 3"].isHittable)
         XCTAssertFalse(app.debugDescription.contains("{inf"))   // the frame of an element without one is zero
