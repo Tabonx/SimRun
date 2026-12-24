@@ -80,9 +80,11 @@ void SRInstallWebBindings(JSValue *native);    // web.m: JavaScript in the app's
 // axload.m: UIKit's accessibility support. SRAXPreloadAfterFirstFrame loads its libraries (and
 // JavaScriptCore) in the background; SRAXStart turns it on (NO: it can't in this runtime, or SCRIPT_AX_FULL is set).
 // SRAXNeed loads the bundles of the frameworks an object's classes come from (YES if there were any), and
-// SRAXUpdateInformation applies what was loaded to the views there are.
+// SRAXUpdateInformation applies what was loaded to the views there are. SRAXInstallCategoriesAtOnce has UIKit's bundle
+// give UIKit's classes their accessibility as it loads, not a second later (NO: it can't in this runtime).
 void SRAXPreloadAfterFirstFrame(void);
 BOOL SRAXStart(void);
+BOOL SRAXInstallCategoriesAtOnce(void);
 BOOL SRAXNeed(id object);
 void SRAXUpdateInformation(void);
 

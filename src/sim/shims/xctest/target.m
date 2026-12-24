@@ -215,6 +215,19 @@ static void Serve(NSDictionary *q, SRReply reply) {
   }
 }
 
+// UIKit loads the accessibility of every framework in the process once the app runs. Until then queries miss elements,
+// and a touch can fall into a main thread that is busy loading.
+static void AfterAccessibility(dispatch_block_t then) {
+  id loader = [NSClassFromString(@"AXCodeLoader") defaultLoader];
+  if (![loader respondsToSelector:@selector(isInitialLoadFinished)] || [loader isInitialLoadFinished]) {
+    then();
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    AfterAccessibility(then);
+  });
+}
+
 static void Start(int fd, NSString *support) {
   if (!dlopen(support.fileSystemRepresentation, RTLD_NOW)) {
     LOG("%s", dlerror());
@@ -235,7 +248,9 @@ static void Start(int fd, NSString *support) {
   } closed:^{
     exit(0);
   }];
-  [gRunner send:@{ @"op": @"ready" } reply:^(NSDictionary *r) {}];
+  AfterAccessibility(^{
+    [gRunner send:@{ @"op": @"ready" } reply:^(NSDictionary *r) {}];
+  });
 }
 
 // The socket to the runner is this process's standard input.
@@ -249,6 +264,10 @@ __attribute__((constructor)) static void SRXCTestTargetStart(void) {
   int fd = fcntl(0, F_DUPFD_CLOEXEC, 3), null = open("/dev/null", O_RDONLY);
   dup2(null, 0);
   close(null);
+  BOOL (*installAtOnce)(void) = dlsym(RTLD_DEFAULT, "SRAXInstallCategoriesAtOnce");
+  if (!installAtOnce()) {
+    LOG("this runtime's accessibility may be late");
+  }
   __block id token = [NSNotificationCenter.defaultCenter addObserverForName:@"UIApplicationDidBecomeActiveNotification" object:nil queue:nil usingBlock:^(NSNotification *n) {
     if (token) {
       [NSNotificationCenter.defaultCenter removeObserver:token];

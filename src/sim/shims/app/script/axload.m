@@ -4,8 +4,8 @@
 // UIKit's accessibility is a set of bundles (/System/Library/AccessibilityBundles), one per framework, that give the
 // framework's classes their accessibility. With accessibility on, UIKit loads UIKit.axbundle and then, in the
 // background, the bundle of every framework in the process, most of which UIKit.axbundle itself has just brought in:
-// seconds, with no sign of when it is done. Here UIKit.axbundle and the libraries it needs are loaded off the main
-// thread, and then only the bundles of frameworks whose classes are on the screen (SRAXNeed), when they first are.
+// seconds. Here UIKit.axbundle and the libraries it needs are loaded off the main thread, and then only the bundles of
+// frameworks whose classes are on the screen (SRAXNeed), when they first are.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <objc/message.h>
@@ -164,6 +164,15 @@ static void SRInstallCategoriesNow(id self, SEL _cmd, void (^install)(id manager
   SRCall(self, @"_clearState");
 }
 
+BOOL SRAXInstallCategoriesAtOnce(void) {
+  Method delayed = class_getInstanceMethod(NSClassFromString(@"AXValidationManager"),
+                                           NSSelectorFromString(@"installSafeCategories:afterDelay:validationTargetName:overrideProcessName:"));
+  if (delayed) {
+    method_setImplementation(delayed, (IMP)SRInstallCategoriesNow);
+  }
+  return delayed != NULL;
+}
+
 static BOOL SRResponds(NSString *cls, BOOL classMethod, NSString *selector) {
   Class c = NSClassFromString(cls);
   return classMethod ? [c respondsToSelector:NSSelectorFromString(selector)] : [c instancesRespondToSelector:NSSelectorFromString(selector)];
@@ -182,17 +191,15 @@ BOOL SRAXStart(void) {
   SRAXPreload();
   dispatch_block_wait(gPreload, DISPATCH_TIME_FOREVER);
   gLoader = SRSend(app, @"_accessibilityBundlePrincipalClass");
-  Method delayed = class_getInstanceMethod(NSClassFromString(@"AXValidationManager"),
-                                           NSSelectorFromString(@"installSafeCategories:afterDelay:validationTargetName:overrideProcessName:"));
-  if (!delayed || ![gLoader respondsToSelector:NSSelectorFromString(@"_accessibilityStartServer")] ||
+  if (![gLoader respondsToSelector:NSSelectorFromString(@"_accessibilityStartServer")] ||
       !SRResponds(@"AXCodeLoader", YES, @"defaultLoader") ||
       !SRResponds(@"AXCodeLoader", NO, @"setShouldAutoloadAccessibilityCodeItems:") ||
       !SRResponds(@"UIAccessibilityInformationLoader", YES, @"sharedInstance") ||
-      !SRResponds(@"UIAccessibilityInformationLoader", NO, @"_loadAccessibilityInformationOnMainThread:")) {
+      !SRResponds(@"UIAccessibilityInformationLoader", NO, @"_loadAccessibilityInformationOnMainThread:") ||
+      !SRAXInstallCategoriesAtOnce()) {
     return NO;
   }
   double loaded = SRNowMS();
-  method_setImplementation(delayed, (IMP)SRInstallCategoriesNow);
   // a loader that says it is loading bundles already is left alone by _accessibilityStartServer
   ((void (*)(id, SEL, BOOL))objc_msgSend)(SRSend(NSClassFromString(@"AXCodeLoader"), @"defaultLoader"),
                                           NSSelectorFromString(@"setShouldAutoloadAccessibilityCodeItems:"), YES);

@@ -85,7 +85,8 @@ wait $late
 grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
 simrun test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xctest/UnitTests.swift:[0-9]*: XCTAssertEqual failed: ("2") is not equal to ("3") - sum' || fail "a failure's place"
 
-check "UI tests" 1 "passed SUIUITests/testStepperCounts()
+check "UI tests" 1 "passed SUIUITests/testControlsAreThereOnceTheAppIs()
+passed SUIUITests/testStepperCounts()
 passed SUIUITests/testTextFieldTakesText()
 passed SUIUITests/testToggleSwitches()
 passed SUIUITests/testRowOpensAndGoesBack()

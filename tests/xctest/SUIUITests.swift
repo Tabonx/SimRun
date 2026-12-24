@@ -19,6 +19,11 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
+    func testControlsAreThereOnceTheAppIs() {
+        XCTAssertTrue(app.steppers.buttons["Increment"].exists)
+    }
+
+    @MainActor
     func testStepperCounts() {
         XCTAssertTrue(app.staticTexts["Count: 0"].waitForExistence(timeout: 10))
         app.steppers.buttons["Increment"].tap()
