@@ -46,9 +46,11 @@ typedef struct {
   NSArray<NSString *> *environment;   // NAME=value pairs to set, replacing the app's
   BOOL inNamespace;
   int timeoutSeconds;
+  BOOL fromTemplate;                  // forked by SimRun, if it can, so it isn't our child (docs/launch.md)
   const char *tag;                     // for log lines: "[tag] ..."
 } SRHelper;
 SR_HIDDEN pid_t SRSpawnHelper(const SRHelper *helper, mach_port_t *listener);
+SR_HIDDEN pid_t SRHelpedApp(void);   // in the helper: the app
 // In the helper: send `listener`'s port to the app that spawned us, and exit when it does. Exits at once if it is gone.
 SR_HIDDEN kern_return_t SRHelperCheckIn(xpc_connection_t listener);
 

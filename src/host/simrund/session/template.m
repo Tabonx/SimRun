@@ -10,8 +10,7 @@
 
 extern int fileport_makeport(int fd, mach_port_t *port);
 
-enum { kMost = 4 };                          // templates kept, the ones used last
-static const NSTimeInterval kIdle = 600;     // and for how long after their last launch
+static const NSTimeInterval kIdle = 600;     // how long one is kept after its last launch
 static const NSUInteger kSpareVariables = 64;   // more environment variables than the first launch had
 
 // Everything that is read before a template stops: by dyld, libobjc and libSystem's parts (malloc, dispatch, pthread, xpc,
@@ -253,19 +252,21 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   NSMutableDictionary<NSString *, NSMutableArray<void (^)(SRTemplate *)> *> *_waiting;
   NSMutableDictionary<NSString *, NSString *> *_hopeless;   // no template came of it: the executable's stamp then
   NSMutableSet<SRTemplate *> *_retired;
+  NSUInteger _most;
   NSTimer *_expiry;
   dispatch_source_t _pressure;
 }
 
-- (instancetype)init {
+- (instancetype)initWithMost:(NSUInteger)most {
   if ((self = [super init])) {
+    _most = most;
     _templates = [NSMutableDictionary dictionary];
     _waiting = [NSMutableDictionary dictionary];
     _hopeless = [NSMutableDictionary dictionary];
     _retired = [NSMutableSet set];
     __weak SRTemplates *weakSelf = self;
     _expiry = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(NSTimer *t) {
-      [weakSelf trimTo:kMost idle:kIdle];
+      [weakSelf trimTo:most idle:kIdle];
     }];
     _pressure = dispatch_source_create(DISPATCH_SOURCE_TYPE_MEMORYPRESSURE, 0, DISPATCH_MEMORYPRESSURE_CRITICAL, dispatch_get_main_queue());
     dispatch_source_set_event_handler(_pressure, ^{
@@ -344,7 +345,7 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   t.onState = ^{
     [weakSelf stateOf:weakTemplate changed:executable];
   };
-  [self trimTo:kMost idle:kIdle];
+  [self trimTo:_most idle:kIdle];
 }
 
 - (void)stateOf:(SRTemplate *)t changed:(NSString *)executable {

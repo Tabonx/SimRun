@@ -3,6 +3,7 @@
 #include "approle.h"
 #include "spi.h"
 #include "protocol.h"
+#include "template_proto.h"
 #include <dlfcn.h>
 #include <mach-o/loader.h>
 #include <signal.h>
@@ -11,6 +12,8 @@
 #define ENV_ROLE      "SIMRUN_ROLE"        // the helper's SRRole, by its name in kRoles
 #define ENV_HANDSHAKE "SIMRUN_HANDSHAKE"   // the name the helper sends its listener to; unset: its bootstrap port
 #define ENV_PARENT    "SIMRUN_PARENT"      // the app's pid
+
+extern int fileport_makeport(int fd, mach_port_t *port);
 
 // ---------- the process
 static const char *const kRoles[] = {
@@ -86,6 +89,61 @@ static BOOL named(const char *kv, NSArray<NSString *> *names) {
   return NO;
 }
 
+// The pid, 0: SimRun has no template for it.
+static pid_t AskForHelper(const char *path, char **env) {
+  mach_port_t simrun = SRSessionPort(), reply = MACH_PORT_NULL;
+  if (!simrun || !strcmp(getenv("SIMRUN_TEMPLATES") ?: "", "0")) {
+    return 0;
+  }
+  NSMutableData *strings = [NSMutableData dataWithBytes:path length:strlen(path) + 1];
+  uint32_t count = 0;
+  for (; env[count]; count++) {
+    [strings appendBytes:env[count] length:strlen(env[count]) + 1];
+  }
+  [strings appendBytes:"/" length:2];
+  mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &reply);
+  union {
+    sr_template_launch_msg_t m;
+    sr_template_app_msg_t answer;
+    char buf[512];
+  } u = { .m = {
+    .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND, MACH_MSG_TYPE_MAKE_SEND_ONCE) | MACH_MSGH_BITS_COMPLEX, .msgh_size = sizeof u.m,
+           .msgh_remote_port = simrun, .msgh_local_port = reply, .msgh_id = SR_MSG_HELPER },
+    .b = { 6 },
+    .session = { .disposition = MACH_MSG_TYPE_COPY_SEND, .type = MACH_MSG_PORT_DESCRIPTOR },
+    .bootstrap = { .name = bootstrap_port, .disposition = MACH_MSG_TYPE_COPY_SEND, .type = MACH_MSG_PORT_DESCRIPTOR },
+    .strings = { .address = strings.mutableBytes, .size = (mach_msg_size_t)strings.length, .copy = MACH_MSG_VIRTUAL_COPY, .type = MACH_MSG_OOL_DESCRIPTOR },
+    .argc = 1, .envc = count,
+  } };
+  for (int i = 0; i < 3; i++) {
+    mach_port_t port = MACH_PORT_NULL;
+    fileport_makeport(i, &port);
+    u.m.fds[i] = (mach_msg_port_descriptor_t){ .name = port, .disposition = MACH_MSG_TYPE_MOVE_SEND, .type = MACH_MSG_PORT_DESCRIPTOR };
+  }
+  kern_return_t kr = mach_msg(&u.m.h, MACH_SEND_MSG | MACH_RCV_MSG, sizeof u.m, sizeof u, reply, 0, 0);
+  mach_port_mod_refs(mach_task_self(), reply, MACH_PORT_RIGHT_RECEIVE, -1);
+  return kr || u.answer.h.msgh_id != SR_MSG_TEMPLATE_LAUNCHED ? 0 : u.answer.pid;
+}
+
+static int Spawn(const SRHelper *h, mach_port_t bootstrap, char **envp, pid_t *pid) {
+  posix_spawnattr_t at;
+  posix_spawnattr_init(&at);
+  posix_spawnattr_setspecialport_np(&at, bootstrap, TASK_BOOTSTRAP_PORT);
+  // the helper keeps the app's stdio and nothing else of its descriptors
+  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
+  posix_spawnattr_set_darwin_role_np(&at, SR_ROLE_UI_NON_FOCAL);
+  posix_spawn_file_actions_t fa;
+  posix_spawn_file_actions_init(&fa);
+  for (int i = 0; i < 3; i++) {
+    posix_spawn_file_actions_addinherit_np(&fa, i);
+  }
+  char *argv[] = { (char *)h->path, NULL };
+  int r = posix_spawn(pid, h->path, &fa, &at, argv, envp);
+  posix_spawn_file_actions_destroy(&fa);
+  posix_spawnattr_destroy(&at);
+  return r;
+}
+
 pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
   mach_port_t me = mach_task_self(), hs;
   mach_port_allocate(me, MACH_PORT_RIGHT_RECEIVE, &hs);
@@ -140,22 +198,11 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
     envp[k++] = (char *)kv.UTF8String;
   }
 
-  posix_spawnattr_t at;
-  posix_spawnattr_init(&at);
-  posix_spawnattr_setspecialport_np(&at, h->inNamespace ? bootstrap_port : hs, TASK_BOOTSTRAP_PORT);
-  // the helper keeps the app's stdio and nothing else of its descriptors
-  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
-  posix_spawnattr_set_darwin_role_np(&at, SR_ROLE_UI_NON_FOCAL);
-  posix_spawn_file_actions_t fa;
-  posix_spawn_file_actions_init(&fa);
-  for (int i = 0; i < 3; i++) {
-    posix_spawn_file_actions_addinherit_np(&fa, i);
+  pid_t pid = h->fromTemplate ? AskForHelper(h->path, envp) : 0;
+  int r = 0;
+  if (!pid) {
+    r = Spawn(h, h->inNamespace ? bootstrap_port : hs, envp, &pid);
   }
-  char *argv[] = { (char *)h->path, NULL };
-  pid_t pid = -1;
-  int r = posix_spawn(&pid, h->path, &fa, &at, argv, envp);
-  posix_spawn_file_actions_destroy(&fa);
-  posix_spawnattr_destroy(&at);
   free(envp);
   if (r) {
     fprintf(stderr, "[%s] spawn %s: %s\n", h->tag, h->path, strerror(r));
@@ -173,7 +220,7 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
     if (kr != MACH_RCV_TIMED_OUT) {
       break;
     }
-    if (waitpid(pid, &st, WNOHANG) == pid) {
+    if (waitpid(pid, &st, WNOHANG) == pid || kill(pid, 0)) {
       died = YES;
       break;
     }
@@ -191,6 +238,9 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
   return pid;
 }
 
+pid_t SRHelpedApp(void) {
+  return atoi(getenv(ENV_PARENT) ?: "0") ?: getppid();
+}
 kern_return_t SRHelperCheckIn(xpc_connection_t l) {
   mach_port_t lp = xpc_endpoint_copy_listener_port_4sim(xpc_endpoint_create(l));
   mach_port_t app = MACH_PORT_NULL;
@@ -209,13 +259,13 @@ kern_return_t SRHelperCheckIn(xpc_connection_t l) {
   }
   // go away with the app, as launchd_sim or RunningBoard would make us
   static dispatch_source_t appExit;
-  int ppid = atoi(getenv(ENV_PARENT) ?: "0") ?: getppid();
-  appExit = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, ppid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+  pid_t helped = SRHelpedApp();
+  appExit = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, helped, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
   dispatch_source_set_event_handler(appExit, ^{
     _exit(0);
   });
   dispatch_resume(appExit);
-  if (kill(ppid, 0) != 0) {
+  if (kill(helped, 0) != 0) {
     _exit(0);
   }
   return kr;

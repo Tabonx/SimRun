@@ -115,7 +115,7 @@ static pid_t Start(NSDictionary *job, SRRole role, const char *insert, NSString 
   NSString *program = [@(getenv("SIMULATOR_ROOT") ?: "") stringByAppendingPathComponent:job[@"Program"] ?: [job[@"ProgramArguments"] firstObject]];
   SRHelper h = { .path = program.fileSystemRepresentation, .role = role, .insert = insert,
                  .environment = [Environment(home) arrayByAddingObjectsFromArray:environment],
-                 .inNamespace = YES, .timeoutSeconds = 120, .tag = "springboard" };
+                 .inNamespace = YES, .timeoutSeconds = 120, .fromTemplate = YES, .tag = "springboard" };
   return SRSpawnHelper(&h, port);
 }
 

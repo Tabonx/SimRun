@@ -13,6 +13,7 @@
 #include <pwd.h>
 #include <mach/notify.h>
 #include "protocol.h"
+#include "template_proto.h"
 #import "mirrorwindow.h"
 #import "inspector/layermirror.h"
 
@@ -331,6 +332,8 @@ static NSString *SRPlainString(id s) {
 @end
 
 // ---------------------------------------------------------------- session
+extern int fileport_makefd(mach_port_t port);
+
 @implementation SRSession {
   SRMirrorWindow *_window;
   SRView *_view;
@@ -1030,8 +1033,40 @@ static NSString *SRPlainString(id s) {
   _mirror = nil;
 }
 
+// SR_MSG_HELPER
+- (void)startHelper:(sr_template_launch_msg_t)m {
+  NSMutableArray<NSString *> *strings = [NSMutableArray array];
+  const char *start = m.strings.address, *end = start + m.strings.size;
+  for (const char *s = start; s < end; s += strlen(s) + 1) {
+    [strings addObject:@(s) ?: @""];
+  }
+  vm_deallocate(mach_task_self(), (vm_address_t)start, m.strings.size);
+  void (^launch)(SRTemplate *) = ^(SRTemplate *t) {
+    int fds[3];
+    for (int i = 0; i < 3; i++) {
+      fds[i] = fileport_makefd(m.fds[i].name);
+      mach_port_deallocate(mach_task_self(), m.fds[i].name);
+    }
+    NSArray *argv = [strings subarrayWithRange:NSMakeRange(0, m.argc)], *env = [strings subarrayWithRange:NSMakeRange(m.argc, m.envc)];
+    sr_template_app_msg_t answer = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0), .msgh_size = sizeof answer,
+                                            .msgh_remote_port = m.h.msgh_remote_port, .msgh_id = SR_MSG_TEMPLATE_LAUNCHED } };
+    answer.pid = [t launchArgv:argv env:env cwd:strings.lastObject session:self->_port bootstrap:m.bootstrap.name fds:fds onExit:^(int status) {}];
+    mach_msg(&answer.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof answer, 0, 0, 100, 0);
+    mach_port_deallocate(mach_task_self(), m.bootstrap.name);
+    for (int i = 0; i < 3; i++) {
+      close(fds[i]);
+    }
+  };
+  if (self.templateForHelper) {
+    self.templateForHelper([strings subarrayWithRange:NSMakeRange(0, m.argc)], [strings subarrayWithRange:NSMakeRange(m.argc, m.envc)], launch);
+  } else {
+    launch(nil);
+  }
+}
+
 - (void)drain {
   union {
+    sr_template_launch_msg_t helper;
     mach_msg_header_t h;
     sr_port_msg_t p;
     sr_frame_msg_t f;
@@ -1056,6 +1091,9 @@ static NSString *SRPlainString(id s) {
             o(_textFocused, _caret);
           }
         }
+        break;
+      case SR_MSG_HELPER:
+        [self startHelper:m.helper];
         break;
       case SR_MSG_APP_STATE:
         [self appWants:m.a.state];

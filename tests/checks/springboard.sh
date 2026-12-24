@@ -53,6 +53,12 @@ said "event: response later"
 said "event: response reply Two more minutes"
 said "event: notifications Optional(false)"
 
+server=$(simrun status --json | sed 's/.*"pid":\([0-9]*\).*/\1/')
+ps -axo pid=,ppid=,comm= | awk -v server=$server '
+  { parent[$1] = $2 }
+  /SpringBoard.app\/SpringBoard$/ { shells[$1] }
+  END { for (pid in shells) { if (parent[parent[pid]] == server) { found = 1 } } exit !found }' || { echo "FAIL SpringBoard is no fork of a template (docs/launch.md)"; exit 1; }
+
 # Without it nothing is drawn, and the app is allowed at once.
 simrun quit Around
 simrun run --detach -p $PROFILE $APPS/Around.app -do contacts

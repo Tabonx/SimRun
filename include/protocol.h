@@ -15,7 +15,7 @@
 enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_MSG_FRAME_ACK,
        SR_MSG_SCRIPT_HELLO, SR_MSG_SCRIPT_EVAL, SR_MSG_SCRIPT_OUTPUT, SR_MSG_INSPECT_START, SR_MSG_INSPECT_BATCH,
        SR_MSG_INSPECT_EDIT, SR_MSG_TEXT, SR_MSG_TEXT_STATE, SR_MSG_SCRIPT_CANCEL,
-       SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE };
+       SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE, SR_MSG_HELPER };
 typedef struct {
   mach_msg_header_t h;
   mach_msg_body_t b;
@@ -114,6 +114,10 @@ typedef struct {
   mach_msg_header_t h;
   uint32_t state;
 } sr_app_state_msg_t;
+
+// A helper process of the app (common.h). SR_MSG_HELPER (app -> host, to the host port; an sr_template_launch_msg_t without
+// a session) asks for one that is a fork of a template (docs/launch.md). The answer is an sr_template_app_msg_t; with pid 0
+// the app spawns it itself.
 
 // Scripts (the script module, scripting.md). The app sends SR_MSG_SCRIPT_HELLO (an sr_port_msg_t; w, h_px, scale unused)
 // with its script port when it starts. The host runs a script with SR_MSG_SCRIPT_EVAL to that port: the source as

@@ -75,7 +75,8 @@ void SRLog(NSString *fmt, ...) {
     _ended = [NSMutableArray array];
     _openAtLaunch = [NSMutableArray array];
     _simns = [NSMutableDictionary dictionary];
-    _templates = [SRTemplates new];
+    _templates = [[SRTemplates alloc] initWithMost:4];
+    _helperTemplates = [[SRTemplates alloc] initWithMost:8];
     if (mode == SRModeGUI) {
       [_openAtLaunch addObjectsFromArray:args];
     }
@@ -198,6 +199,7 @@ void SRLog(NSString *fmt, ...) {
     }
   }
   [_templates removeAll];
+  [_helperTemplates removeAll];
   for (SRSimns *ns in _simns.allValues) {
     if (ns.pid > 0) {
       kill(ns.pid, SIGTERM);

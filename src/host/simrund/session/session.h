@@ -16,6 +16,8 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 // placed, shown, `ready` becomes YES and onReady runs.
 @property (readonly, getter=isReady) BOOL ready;
 @property (copy) void (^onReady)(SRSession *session);
+// Calls `launch` with a template for a helper process that the app wants, or nil; the app then starts it itself.
+@property (copy) void (^templateForHelper)(NSArray<NSString *> *argv, NSArray<NSString *> *env, void (^launch)(SRTemplate *t));
 @property (copy) NSString *appPath;           // the .app this session runs (nil for bare binaries)
 @property (readonly) NSWindow *window;
 // Headless (`simrun run --headless`): the window is never shown and SimRun is never brought forward; the app still

@@ -49,7 +49,7 @@ static void SetVisible(BOOL visible) {
   assertion = nil;
   if (visible) {
     id grant = [NSClassFromString(@"RBSEndowmentGrant") grantWithNamespace:@"com.apple.frontboard.visibility" endowment:@"app"];
-    assertion = [[NSClassFromString(@"RBSAssertion") alloc] initWithExplanation:@"in front" target:[NSClassFromString(@"RBSTarget") targetWithPid:getppid()]
+    assertion = [[NSClassFromString(@"RBSAssertion") alloc] initWithExplanation:@"in front" target:[NSClassFromString(@"RBSTarget") targetWithPid:SRHelpedApp()]
                                                                      attributes:@[ grant ]];
     NSError *error = nil;
     if (![assertion acquireWithError:&error]) {

@@ -113,7 +113,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
   NSMutableArray<SRRequest *> *_preparing, *_pending, *_active;   // not ready to launch yet (device builds being converted, templates loading), waiting for simns, running
   NSMutableArray<SRRequest *> *_ended;   // the last apps that exited: their logs and why (`simrun logs`, `relaunch`)
   NSMutableArray<NSString *> *_openAtLaunch;
-  SRTemplates *_templates;
+  SRTemplates *_templates, *_helperTemplates;   // of the apps, and of what runs beside them
   NSTimer *_idleTimer;
   SRLauncher *_launcher;
   SRPairing *_pairing;   // SimRun's iPhone and Apple Watch
