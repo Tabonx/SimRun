@@ -19,6 +19,7 @@ struct HomePage: View {
   @State private var cover = false
   @State private var popover = false
   @State private var stacked = false
+  @State private var bareWindow: UIWindow?
 
   enum Detent: String, Identifiable {
     case large = "Large sheet", medium = "Medium sheet", interactive = "Interactive sheet"
@@ -66,6 +67,7 @@ struct HomePage: View {
         NavigationLink("Bar") { BarPage() }
       }
       .navigationTitle("Overlays")
+      .toolbar { Button("Bare window") { showBareWindow() } }
     }
     .alert("Remove it?", isPresented: $alert) {
       Button("Remove", role: .destructive) { status = "alert: remove" }
@@ -92,6 +94,19 @@ struct HomePage: View {
     sheet = nil
     cover = false
     popover = false
+  }
+
+  // A window without a root view controller that lets touches through, as debug overlays have.
+  private func showBareWindow() {
+    guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
+      return
+    }
+    let window = UIWindow(windowScene: scene)
+    window.windowLevel = .statusBar
+    window.isUserInteractionEnabled = false
+    window.isHidden = false
+    bareWindow = window
+    status = "bare window"
   }
 
   private func present(_ style: UIAlertController.Style) {

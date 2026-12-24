@@ -132,7 +132,8 @@ static BOOL SRInTransition(UIViewController *vc) {
       return YES;
     }
   }
-  return vc.presentedViewController.presentingViewController == vc && SRInTransition(vc.presentedViewController);
+  UIViewController *presented = vc.presentedViewController;
+  return presented && presented.presentingViewController == vc && SRInTransition(presented);
 }
 
 BOOL SRTransitioning(void) {
