@@ -158,6 +158,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 - (NSArray<NSString *> *)environmentFrom:(NSArray<NSString *> *)base for:(SRRequest *)r extraLibrary:(NSString *)extra
                                overrides:(NSDictionary<NSString *, NSString *> *)overrides;
 - (void)prepare:(SRRequest *)r;
+- (void)appsChanged;                       // one started, got ready, got a window or ended
 - (void)launch:(SRRequest *)r;
 - (void)launchFromTemplate:(SRRequest *)r;   // its simns is up
 @end

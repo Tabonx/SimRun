@@ -1,6 +1,7 @@
 // test.m — `simrun test` (docs/xctest.md): runs the tests of an app, a test bundle or an .xctestrun file in SimRun, with
 // xctest.dylib in the process they run in, which reports each test over a FIFO as it starts and ends.
 #import "../client.h"
+#import "running/running.h"
 #import "testtarget.h"
 #include <fcntl.h>
 #include <poll.h>
@@ -286,7 +287,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   NSString *insert;
   NSArray *env = [self environmentFor:target plan:planFile clock:clock insert:&insert];
   NSMutableDictionary *req = [@{ @"action": @"run", @"env": env, @"insert": insert, @"profile": profile,
-                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath,
+                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath, @"owner": SROwnerOf(getppid()) ?: @"SimRun",
                                  @"argv": [[@[ target.host ] arrayByAddingObjectsFromArray:target.arguments ?: @[]] arrayByAddingObjectsFromArray:self.appArguments] } mutableCopy];
   req[@"device"] = self.options[@"device"];
   req[@"runtime"] = self.options[@"runtime"];

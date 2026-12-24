@@ -415,7 +415,7 @@ static BOOL ProcessGone(pid_t pid) {
 
 // ---------------------------------------------------------------- idle exit (headless --serve only)
 - (BOOL)inUse {
-  return _mode != SRModeServe || _interactive || _active.count || _pending.count || _preparing.count;
+  return _mode != SRModeServe || _interactive || SRHub.isOpen || _active.count || _pending.count || _preparing.count;
 }
 - (void)scheduleIdleCheck {
   if (self.inUse) {

@@ -1,5 +1,6 @@
 // launch.m — launching an app (server.h).
 #import "server.h"
+#include <notify.h>
 
 @implementation SRServer (Launch)
 // `base` (the launcher's environment, or a client's) with the simulator environment for `r`'s runtime and device, the
@@ -20,6 +21,12 @@
   return [SREnvironment environment:base withOverrides:vars];
 }
 
+// Tells the launcher, and the hubs of other SimRuns.
+- (void)appsChanged {
+  [_launcher reloadState];
+  notify_post(SIMRUND_CHANGED);
+}
+
 // A device build runs as its simulator copy (devicebuild.h). Making one takes a moment, on another queue; `r`
 // waits in _preparing meanwhile. Then, or right away for any other app, it is enqueued.
 - (void)prepare:(SRRequest *)r {
@@ -31,7 +38,7 @@
   [_idleTimer invalidate];
   _idleTimer = nil;
   [_preparing addObject:r];
-  [_launcher reloadState];
+  [self appsChanged];
   if (r.clientRequest && r.fd2 >= 0) {
     dprintf(r.fd2, "simrun: %s is built for devices; converting a copy for the Simulator\n", r.deviceBuild.lastPathComponent.UTF8String);
   }
@@ -73,7 +80,7 @@
     [self launchFromTemplate:r];
   } else {
     [_pending addObject:r];
-    [_launcher reloadState];
+    [self appsChanged];
   }
 }
 
@@ -209,7 +216,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     }
     r.fd0 = r.fd1 = r.fd2 = -1;
     [self closeClient:r];
-    [_launcher reloadState];
+    [self appsChanged];
     [self scheduleIdleCheck];
     return;
   }
@@ -236,7 +243,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   };
   s.onReady = ^(SRSession *session) {
     SRServer *me = weakSelf;
-    [me->_launcher reloadState];
+    [me appsChanged];
   };
   NSString *err = nil;
   mach_port_t ns = MACH_PORT_NULL;
@@ -297,7 +304,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
       al.informativeText = err ?: @"The SimRun helper (simns) did not respond.";
       [al runModal];
     }
-    [_launcher reloadState];
+    [self appsChanged];
     [self scheduleIdleCheck];
     return;
   }
@@ -309,7 +316,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
       r.headless ? @", headless" : @"");
   [self reply:r dict:@{ @"pid": @(s.pid) }];
   [self launched:r error:nil];
-  [_launcher reloadState];
+  [self appsChanged];
 }
 
 - (void)launched:(SRRequest *)r error:(NSString *)err {
@@ -401,7 +408,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     answer();
   }
   [r didExit:status];
-  [_launcher reloadState];
+  [self appsChanged];
   [self scheduleIdleCheck];
 }
 @end

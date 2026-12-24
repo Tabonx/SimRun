@@ -137,9 +137,25 @@
   _interactive = YES;
   [_launcher show];
 }
+// Unlike the launcher, it doesn't keep a SimRun that was started for headless apps running, or in the Dock, once it is closed.
 - (void)showHub:(id)s {
-  _interactive = YES;
+  [_idleTimer invalidate];
+  _idleTimer = nil;
+  __weak SRServer *weakSelf = self;
+  SRHub.shared.onClose = ^{
+    [weakSelf hubClosed];
+  };
   [SRHub.shared show];
+}
+- (void)hubClosed {
+  BOOL windows = NO;
+  for (SRRequest *r in _active) {
+    windows |= !r.session.headless;
+  }
+  if (_mode == SRModeServe && !_interactive && !windows) {
+    NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
+  }
+  [self scheduleIdleCheck];
 }
 - (void)quitFrontApp:(id)s {
   [[self frontRequest].session terminate];

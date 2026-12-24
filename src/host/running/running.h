@@ -1,22 +1,35 @@
 // running.h — what runs on this Mac for iOS development, whoever started it: every SimRun (each checkout and sandbox has
 // its own) with its apps, and the booted simulators. For `simrun list --all` and the hub window (docs/hub.md).
 //
-// All of it is read from the processes themselves, so nothing needs to be registered and nothing goes stale. The
-// functions block (a SimRun gets 3 s to answer): call them off the main thread.
+// All of it is read from the processes themselves, so nothing needs to be registered and nothing goes stale.
 #pragma once
 #import <Foundation/Foundation.h>
 
-// Every SimRun of this user: { pid, socket, place: its checkout or bundle, memory, apps: as `list` describes them
-// (simrund_proto.h) plus memory, error?: why it didn't answer }.
-NSArray<NSDictionary *> *SRRunningServers(void);
-// One request to the SimRun at `socket`, and its (last) answer.
-NSDictionary *SRAskServer(NSString *socket, NSDictionary *request);
+// This user's processes at one moment. Making it takes about 0.3 ms and never blocks.
+@interface SRLook : NSObject
++ (instancetype)now;
+- (NSDate *)startOf:(pid_t)pid;        // nil: it doesn't run (any more)
+- (uint64_t)memoryOf:(pid_t)pid;       // as Activity Monitor counts it
+// Of `pid` and everything it started, but for the processes in `without`.
+- (uint64_t)memoryOfTree:(pid_t)pid without:(NSIndexSet *)without;
+// Every SimRun: { pid, socket, place: its checkout or bundle }.
+@property (readonly) NSArray<NSDictionary *> *servers;
+// The booted simulators, those of other device sets too (test clones, Xcode's previews): { pid: its launchd_sim's, udid,
+// set, name, runtime, started }.
+@property (readonly) NSArray<NSDictionary *> *simulators;
+// More about one of them, in about 8 ms: { memory, apps: [names], appStarted?: when the last of them started, owner?, cwd? }.
+// owner and cwd are those of a program that is using it right now: one with its UDID in the arguments, or its name for xcodebuild.
+- (NSDictionary *)detailsOfSimulator:(NSDictionary *)simulator;
+@property (readonly) BOOL showsSimulators;   // Simulator or Xcode's Device Hub is open, so any of them may have a window
+@end
 
-// The booted simulators, those of other device sets too (test clones, Xcode's previews): { udid, set, name, runtime,
-// started, memory, apps: [names], owner?, cwd? }. owner and cwd are those of a program that is using it right now.
-NSArray<NSDictionary *> *SRBootedSimulators(void);
-NSError *SRShutDownSimulator(NSDictionary *simulator);
-NSData *SRSimulatorScreenshot(NSDictionary *simulator);   // JPEG
+// These two block: call them off the main thread.
+// Every SimRun, plus { memory, apps: as `list` describes them (simrund_proto.h) plus memory, error?: why it didn't answer }.
+NSArray<NSDictionary *> *SRRunningServers(void);
+// One request to the SimRun at `socket`, and its (last) answer. One that takes longer than `timeout` seconds is an error, code
+// no_answer.
+NSDictionary *SRAskServer(NSString *socket, NSDictionary *request, NSTimeInterval timeout);
+
 // The data container of app `ident` in a booted simulator (its UDID or name, or "booted"), and its app groups' by group.
 NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionary<NSString *, NSString *> **groups, NSError **error);
 
@@ -24,5 +37,7 @@ NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionar
 NSString *SROwnerOf(pid_t pid);
 // A folder as people know it: ~ for the home directory, and the git branch checked out there.
 NSString *SRDescribeFolder(NSString *path);
+// What tells it apart in a few words: "simrun, feature/x" for a repository and its branch, else the end of the path.
+NSString *SRShortFolder(NSString *path);
 NSString *SRDescribeMemory(uint64_t bytes);
 NSString *SRDescribeDuration(NSTimeInterval seconds);

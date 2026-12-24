@@ -11,7 +11,7 @@ static NSString *const kSelectionKey = @"SRLauncherSelectedApp";   // the select
 static NSString *const kExpandedKey = @"SRLauncherExpandedApps";    // the iPhone apps whose Watch apps show
 static NSString *const kPhoneSection = @"iPhone", *const kWatchSection = @"Apple Watch";
 static NSToolbarItemIdentifier const kAddItem = @"add", kRunItem = @"run", kStopItem = @"stop", kOptionsItem = @"options",
-                                     kLogItem = @"log", kMoreItem = @"more";
+                                     kLogItem = @"log", kMoreItem = @"more", kHubItem = @"hub";
 
 static NSImage *Symbol(NSString *name, NSString *description) {
   return [NSImage imageWithSystemSymbolName:name accessibilityDescription:description];
@@ -769,7 +769,7 @@ typedef struct {
 - (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
   return @[ NSToolbarToggleSidebarItemIdentifier, NSToolbarFlexibleSpaceItemIdentifier, kAddItem,
             NSToolbarSidebarTrackingSeparatorItemIdentifier,
-            kRunItem, kStopItem, NSToolbarFlexibleSpaceItemIdentifier, kOptionsItem, kLogItem, kMoreItem ];
+            kRunItem, kStopItem, NSToolbarFlexibleSpaceItemIdentifier, kOptionsItem, kLogItem, kMoreItem, kHubItem ];
 }
 - (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
   return [[self toolbarDefaultItemIdentifiers:toolbar] arrayByAddingObject:NSToolbarSpaceItemIdentifier];
@@ -803,6 +803,7 @@ typedef struct {
     kOptionsItem: @[ @"slider.horizontal.3", @"Launch Options", @"The selected profile's launch options: runtime, device, arguments, diagnostics",
                      NSStringFromSelector(@selector(launchWithSelected:)) ],
     kLogItem: @[ @"text.page", @"Log", @"Show the log (output) of the app in the selected profile", NSStringFromSelector(@selector(logSelected:)) ],
+    kHubItem: @[ @"square.grid.2x2", @"Hub", @"Everything that runs on this Mac: the apps of every SimRun and the booted simulators", @"showHub:" ],
   };
   NSArray *d = items[ident];
   if (!d) {
@@ -813,7 +814,7 @@ typedef struct {
   it.label = d[1];
   it.paletteLabel = d[1];
   it.toolTip = d[2];
-  it.target = self;
+  it.target = [ident isEqualToString:kHubItem] ? nil : self;   // nil: the app delegate, as in the Window menu
   it.action = NSSelectorFromString(d[3]);
   it.bordered = YES;
   return it;
