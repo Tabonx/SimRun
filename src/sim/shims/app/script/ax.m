@@ -119,11 +119,16 @@ static BOOL SRHidden(id e) {
 
 // The semantic container e is, if any: { kind, name? }.
 static NSDictionary *SRGroupOf(id e) {
+  static Class platter;   // Swift looks through every type for one that a runtime doesn't have
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    platter = NSClassFromString(@"UIKit._UITabBarItemPlatterView");
+  });
   NSString *kind = nil;
   if ([e isKindOfClass:UINavigationBar.class]) {
     kind = @"navigationBar";
   } else if ([e isKindOfClass:UITabBar.class] || ([e accessibilityTraits] & UIAccessibilityTraitTabBar) ||
-             [e isKindOfClass:NSClassFromString(@"UIKit._UITabBarItemPlatterView")]) {   // the iPhone Duo's vertical bar has the tabs only
+             [e isKindOfClass:platter]) {   // the iPhone Duo's vertical bar has the tabs only
     kind = @"tabBar";
   } else if ([e isKindOfClass:UIToolbar.class]) {
     kind = @"toolbar";
