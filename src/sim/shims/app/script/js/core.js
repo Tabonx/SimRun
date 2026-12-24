@@ -164,13 +164,17 @@ internal.crown = async (delta, duration = 300) => {
   }
 };
 
-// A drag from (x0, y0) to (x1, y1) over `duration` ms.
-internal.swipe = async (x0, y0, x1, y1, duration = 300) => {
+// A drag from (x0, y0) to (x1, y1) over `duration` ms; the finger then rests for `rest` ms, so that a list stops with it.
+internal.swipe = async (x0, y0, x1, y1, duration = 300, rest = 0) => {
   const steps = Math.max(2, Math.round(duration / 16));
   native.ui.touch(0, 1, x0, y0);
   for (let i = 1; i <= steps; i++) {
     await sleep(duration / steps);
     native.ui.touch(0, 2, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
+  }
+  if (rest) {
+    await sleep(rest);
+    native.ui.touch(0, 2, x1, y1);
   }
   native.ui.touch(0, 3, x1, y1);
 };

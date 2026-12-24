@@ -26,6 +26,32 @@ const app = Object.freeze(internal.named(internal.trackAll({
     await internal.swipe(x0, y0, x1, y1, duration);
     await (settle && waitForIdle());
   },
+  // scrollTo(locator) or scrollTo('bottom'): down through a long screen, whose far rows don't exist yet
+  scrollTo: async target => {
+    const { width, height } = native.ui.screen(), locator = target instanceof internal.Locator && target;
+    if (!locator && target !== 'bottom') {
+      throw new TypeError("scrollTo takes a locator or 'bottom'; app.swipe goes the other ways");
+    }
+    for (let before, now, i = 0; i < 100; i++, before = now) {
+      if (locator && await locator.count()) {
+        return locator.scrollIntoView();
+      }
+      const moving = (await app.ax.elements()).filter(e => !e.groups.some(g => g.kind === 'tabBar'));   // which hides and comes back
+      now = JSON.stringify(moving.map(e => [e.name, e.frame]));
+      if (now === before) {
+        break;
+      }
+      if (locator) {   // not so far that a row comes and goes meanwhile
+        await internal.swipe(width / 2, height * 0.7, width / 2, height * 0.35, 200, 100);
+      } else {
+        await internal.swipe(width / 2, height * 0.75, width / 2, height * 0.25);
+      }
+      await waitForIdle();
+    }
+    if (locator) {
+      throw new Error(`scrollTo: ${locator} isn't on the way down to the end of the screen`);
+    }
+  },
   crown: async (delta, { duration = 300 } = {}) => {
     await internal.crown(delta, duration);
     await waitForIdle();
