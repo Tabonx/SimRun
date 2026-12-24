@@ -74,9 +74,14 @@ static const char kUsageText[] =
   "                             --help lists the options\n"
   "  quit <pid | app> [-p <profile>]\n"
   "                             quit a running app (app: its name, bundle ID or executable)\n"
-  "  screenshot <pid | app> [-p <profile>] [-o <file.png>] [--now]\n"
+  "  screenshot <pid | app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>] [--now]\n"
   "                             save a running app's screen (default: ./<app>.png) once nothing moves on it, after 2 s\n"
-  "                             at the latest; --now: as it is\n"
+  "                             at the latest; --now: as it is. At --scale 1 it costs an agent least, and a pixel is\n"
+  "                             where app.tap(x, y) points\n"
+  "  diff [--exact] [--ignore <x,y,width,height>]... [-o <file.png>] <a.png> <b.png>\n"
+  "                             whether two screenshots show the same, and where (in points) not; exits 1 if they\n"
+  "                             don't. Leaves out the status bar, the home indicator, a caret and faint noise;\n"
+  "                             --exact: only what --ignore says. -o: the second one with the changes in red\n"
   "  capture -o <folder> [-f <states.js>] [-d <device>]... [--set <key>=<value>,<value>...]... [--against <folder>]\n"
   "          [--only <state>]... [-j <n>] [run options] <App.app> [args...]\n"
   "                             a picture of each state on each device with each combination of settings, every one of\n"
@@ -364,11 +369,15 @@ static int Hub(NSArray<NSString *> *args) {
 static int Screenshot(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output", @"--now": @"now" }, @[ @"--now" ], 1, 2, o, rest)) {
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output", @"--scale": @"scale", @"--now": @"now" }, @[ @"--now" ], 1, 2, o, rest)) {
     return kUsage;
   }
   NSMutableDictionary *req = About(@"screenshot", rest[0], o);
+  if (o[@"scale"] && [o[@"scale"] doubleValue] <= 0) {
+    return FailWith(Error(@"usage", @"--scale takes the pixels per point, such as 1"), nil);
+  }
   req[@"now"] = o[@"now"];
+  req[@"scale"] = o[@"scale"] ? @([o[@"scale"] doubleValue]) : nil;
   NSDictionary *reply = Request(req, NO);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
@@ -766,6 +775,7 @@ static const struct {
   { "run", Run, "run an app; --detach leaves it running, --headless without a window" },
   { "eval", Eval, "run a script in an app: read the screen, tap, type, expect; --snapshot prints the screen" },
   { "screenshot", Screenshot, "save the screen of an app" },
+  { "diff", Diff, "whether two screenshots show the same, and where not" },
   { "capture", Capture, "pictures of many states, devices and settings at once; compare with earlier ones" },
   { "set", Set, "change appearance, text size, orientation, status bar and more" },
   { "logs", Logs, "what an app has written, and why it exited" },

@@ -3,7 +3,6 @@
 // it together. Reading goes on meanwhile, so a call can be cancelled. Apps launched without a window belong to the
 // session and are quit with it.
 #import "client.h"
-#import <ImageIO/ImageIO.h>
 
 typedef NSArray<NSDictionary *> Content;   // what a tool returns: text and images
 
@@ -205,29 +204,12 @@ static NSDictionary *Image(NSData *png) {
 }
 
 - (Content *)screenshot:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
-  NSDictionary *reply = [self ask:@{ @"action": @"screenshot", @"instance": app } timeout:30 progress:nil];
+  NSDictionary *reply = [self ask:@{ @"action": @"screenshot", @"instance": app, @"scale": a[@"scale"] ?: @1 } timeout:30 progress:nil];
   if (!reply[@"png"]) {
     *error = ErrorText(reply);
     return @[];
   }
-  NSData *png = reply[@"png"];
-  double own = [reply[@"scale"] doubleValue], scale = a[@"scale"] ? [a[@"scale"] doubleValue] : 1;
-  if (scale < own) {
-    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)png, NULL);
-    NSDictionary *size = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
-    double side = MAX([size[(id)kCGImagePropertyPixelWidth] doubleValue], [size[(id)kCGImagePropertyPixelHeight] doubleValue]);
-    NSDictionary *options = @{ (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES, (id)kCGImageSourceThumbnailMaxPixelSize: @(lround(side * scale / own)) };
-    CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
-    CFRelease(source);
-    NSMutableData *small = [NSMutableData data];
-    CGImageDestinationRef out = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)small, CFSTR("public.png"), 1, NULL);
-    CGImageDestinationAddImage(out, image, NULL);
-    CGImageDestinationFinalize(out);
-    CFRelease(out);
-    CGImageRelease(image);
-    png = small;
-  }
-  return @[ Image(png) ];
+  return @[ Image(reply[@"png"]) ];
 }
 
 - (Content *)eval:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {

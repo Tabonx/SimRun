@@ -15,6 +15,7 @@
 #include "protocol.h"
 #import "mirrorwindow.h"
 #import "inspector/layermirror.h"
+#import "png/png.h"
 
 // ---------------------------------------------------------------- content view: forwards mouse/keyboard to the app
 // Keys go to the app as keys (SR_IN_KEY_*, the hid module), except while a text input in the app has focus
@@ -342,6 +343,7 @@ static NSString *SRPlainString(id s) {
   NSSize _contentSize;
   CGFloat _contentScale;
   BOOL _exited, _sawFrame, _takesScripts;
+  uint64_t _drawnAt;   // CLOCK_UPTIME_RAW ns
   NSMutableArray<dispatch_block_t> *_whenUsable;
   dispatch_source_t _outSource;
   NSMutableString *_log;
@@ -686,6 +688,10 @@ static NSString *SRPlainString(id s) {
   return [_window standardFrameIn:frame];
 }
 
+- (BOOL)watched {
+  return !_headless || _frameObservers.count;
+}
+
 // Frame ownership (protocol.h): once this frame has been on screen for two refresh intervals — WindowServer
 // composites a committed layer change at the next refresh — every older display buffer is off screen; tell the
 // sim side so it can reuse them. Without a window that is at once. Frame observers may still be reading one of them: then
@@ -699,7 +705,8 @@ static NSString *SRPlainString(id s) {
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * refresh * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     dispatch_group_notify(readers, dispatch_get_main_queue(), ^{
       sr_frame_ack_msg_t a = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0), .msgh_size = sizeof a,
-                                      .msgh_remote_port = reply, .msgh_id = SR_MSG_FRAME_ACK }, .on_screen_seq = seq };
+                                      .msgh_remote_port = reply, .msgh_id = SR_MSG_FRAME_ACK }, .on_screen_seq = seq,
+                               .watched = self.watched };
       if (mach_msg(&a.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof a, 0, 0, 0, 0) != KERN_SUCCESS) {
         mach_port_deallocate(mach_task_self(), reply);
       }
@@ -805,41 +812,77 @@ static NSString *SRPlainString(id s) {
   _shownSince = mach_absolute_time();
 }
 
-- (void)takeScreenshot:(NSString *)type height:(size_t)height then:(void (^)(NSData *))done {
+static CGContextRef bitmap(void *pixels, size_t width, size_t height, size_t rowBytes) {
+  CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef context = CGBitmapContextCreate(pixels, width, height, 8, rowBytes, srgb, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
+  CGColorSpaceRelease(srgb);
+  return context;
+}
+static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString *type, double own, double scale) {
+  size_t width = size.width, height = size.height, n = lround(own / scale);
+  uint8_t *small = NULL;
+  if (n > 1 && fabs(own / scale - n) < 0.01) {
+    small = SRShrunk(pixels, width, height, rowBytes, n);
+    width /= n;
+    height /= n;
+  } else if (scale < own) {
+    CGContextRef full = bitmap(pixels, width, height, rowBytes);
+    CGImageRef image = CGBitmapContextCreateImage(full);
+    CGContextRelease(full);
+    width = MAX(lround(width * scale / own), 1);
+    height = MAX(lround(height * scale / own), 1);
+    small = calloc(width * height, 4);
+    CGContextRef context = bitmap(small, width, height, width * 4);
+    CGContextDrawImage(context, CGRectMake(0, 0, width, height), image);
+    CGContextRelease(context);
+    CGImageRelease(image);
+  }
+  if (small) {
+    pixels = small;
+    rowBytes = width * 4;
+  }
+  NSData *data;
+  if ([type isEqualToString:@"public.png"]) {
+    data = SRPNG(pixels, width, height, rowBytes, scale);
+  } else {
+    CGContextRef context = bitmap(pixels, width, height, rowBytes);
+    CGImageRef image = CGBitmapContextCreateImage(context);
+    NSMutableData *encoded = [NSMutableData data];
+    CGImageDestinationRef file = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)encoded, (__bridge CFStringRef)type, 1, NULL);
+    CGImageDestinationAddImage(file, image, NULL);
+    data = CGImageDestinationFinalize(file) ? encoded : nil;
+    CFRelease(file);
+    CGImageRelease(image);
+    CGContextRelease(context);
+  }
+  free(small);
+  return data;
+}
+
+- (void)takeScreenshot:(NSString *)type scale:(double)scale then:(void (^)(NSData *))done {
   if (!_sawFrame || !_surface) {
     done(nil);
     return;
   }
+  double drawnAgo = (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - _drawnAt) / (double)NSEC_PER_MSEC, wait = SR_UNWATCHED_INTERVAL + 10 - drawnAgo;
+  if (!self.watched && wait > 0) {   // the app may be holding back a newer frame
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+      [self pictureAs:type scale:scale then:done];
+    });
+    return;
+  }
+  [self pictureAs:type scale:scale then:done];
+}
+- (void)pictureAs:(NSString *)type scale:(double)scale then:(void (^)(NSData *))done {
+  double own = _contentScale ?: 1;
   [self notifyFrameObserver:^(IOSurfaceRef surface, CGSize size, dispatch_block_t release) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-      CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-      CGImageRef img = NULL;
+      NSData *data = nil;
       if (IOSurfaceGetPixelFormat(surface) == 'BGRA' && IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL) == kIOReturnSuccess) {
-        CGContextRef bm = CGBitmapContextCreate(IOSurfaceGetBaseAddress(surface), (size_t)size.width, (size_t)size.height, 8, IOSurfaceGetBytesPerRow(surface), cs,
-                                                kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
-        img = bm ? CGBitmapContextCreateImage(bm) : NULL;   // copies the pixels
-        CGContextRelease(bm);
+        data = image_of(IOSurfaceGetBaseAddress(surface), size, IOSurfaceGetBytesPerRow(surface), type, own, scale);
         IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
       }
       release();
-      if (img && height && height < size.height) {
-        CGContextRef small = CGBitmapContextCreate(NULL, MAX((size_t)(size.width * height / size.height), 1), height, 8, 0, cs, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
-        CGContextDrawImage(small, CGRectMake(0, 0, CGBitmapContextGetWidth(small), height), img);
-        CGImageRelease(img);
-        img = CGBitmapContextCreateImage(small);
-        CGContextRelease(small);
-      }
-      CGColorSpaceRelease(cs);
-      NSMutableData *data = img ? [NSMutableData data] : nil;
-      if (img) {
-        CGImageDestinationRef dst = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, (__bridge CFStringRef)type, 1, NULL);
-        CGImageDestinationAddImage(dst, img, NULL);
-        if (!CGImageDestinationFinalize(dst)) {
-          data = nil;
-        }
-        CFRelease(dst);
-        CGImageRelease(img);
-      }
       done(data);
     });
   }];
@@ -1089,6 +1132,7 @@ static NSString *SRPlainString(id s) {
         break;
       }
       case SR_MSG_FRAME:
+        _drawnAt = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
         [self checkDisplayedFrame:&m.f];
         if (!_sawFrame) {
           _sawFrame = YES;

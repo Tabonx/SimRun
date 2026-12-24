@@ -376,7 +376,7 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
     [run answerScreenshot:ask[@"id"] path:nil error:@"the path has to end in .png"];
     return;
   }
-  [session takeScreenshot:@"public.png" height:0 then:^(NSData *png) {
+  [session takeScreenshot:@"public.png" scale:session.screenScale ?: 1 then:^(NSData *png) {
     NSError *e = nil;
     [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     BOOL saved = [png writeToFile:path options:NSDataWritingAtomic error:&e];

@@ -1,5 +1,6 @@
 // Public in-process API of the fake SimFramebuffer (src/sim/simfb, sim platform).
 #pragma once
+#include <CoreFoundation/CoreFoundation.h>
 #include <stdint.h>
 // How many frames have been presented so far (any thread). It stays put while nothing on screen changes, which is how
 // the script module tells that the UI has settled.
@@ -7,3 +8,6 @@ uint64_t SimRunFBFrameCount(void);
 // The interface orientation the frames are drawn in (UIInterfaceOrientation). The display stays portrait, as a phone's
 // does; the frames SimRun gets are turned upright, so its window, input and screenshots need to know nothing of it.
 void SimRunFBSetOrientation(long orientation);
+// When CoreAnimation, which draws on `display`, should draw its next frame (mach_absolute_time): 0 at once, or later while
+// nobody watches. Another run loop is no display: 0.
+uint64_t SimRunFBNextFrame(CFRunLoopRef display);

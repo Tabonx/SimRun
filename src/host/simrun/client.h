@@ -60,6 +60,7 @@ int Eval(NSArray<NSString *> *args);       // eval.m
 NSString *Target(NSString *target);        // eval.m: a locator as an agent writes it, as JavaScript
 NSString *Quoted(NSString *s);             // eval.m: a JavaScript string literal
 int Capture(NSArray<NSString *> *args);    // capture/
+int Diff(NSArray<NSString *> *args);       // diff.m
 int Reload(NSArray<NSString *> *args);     // reload/
 int Build(NSArray<NSString *> *args);      // build/
 int Test(NSArray<NSString *> *args);       // test/

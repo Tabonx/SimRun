@@ -121,10 +121,10 @@ terminal get only what their environment says.
 
 `simrun run --headless` (or `SIMRUN_HEADLESS=1` in `simrun`'s environment) runs an app with nothing on the screen, so
 that apps can run in the background and many at once (agents or CI working in parallel) without taking the screen,
-the keyboard focus or the clipboard from each other or from whoever is using the Mac. The app is the same: it renders
-into its display at the device's refresh rate, and `screenshot`, `eval` (accessibility, taps and typing go to the
+the keyboard focus or the clipboard from each other or from whoever is using the Mac. The app is the same, and `screenshot`, `eval` (accessibility, taps and typing go to the
 app, never through the Mac's mouse or keyboard) and `inspect` work as usual. What changes is in SimRun:
 
+- **Fewer frames.** While nobody watches, at most 20 a second are drawn ([render.md](render.md#frames-nobody-watches)).
 - **No window.** The session never shows its window (SRSession `headless`) nor activates SimRun; its frames aren't
   put on the window's layer.
 - **No Dock icon.** SimRun started by `simrun` (`--serve`) is an accessory app until it has a window to show: an app

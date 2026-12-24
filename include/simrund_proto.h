@@ -36,7 +36,8 @@
 //               cwd?, owner, started, lastUsed } ] }   cwd and owner: the client's folder and the program behind it (run's owner)
 //               log: the file the app's output goes to, unless that is a client's terminal
 //   quit        { instance: string, profile? } -> { ok: true }
-//   screenshot  { instance: string, profile? } -> { png: data, scale: number } (the app's screen, at its pixel size)
+//   screenshot  { instance: string, profile?, scale?: number } -> { png: data, scale: number } the app's screen, `scale` pixels a
+//               point (default, and at most, its own).
 //               instance: a pid, or an app (name, bundle ID or executable name), among the instances in `profile`
 //               when given; an app running in several profiles needs one.
 //   preview     { instance: string (a pid), height?: number } -> { jpeg?: data }   a small screenshot, `height` pixels high,

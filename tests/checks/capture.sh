@@ -26,7 +26,7 @@ capture -o two -f states.js --only first --set appearance=dark,light -d 'iPhone 
 [[ -e two/first-dark-diff.png ]] && fail "a picture of no difference"
 sed 's/first: {}/first: increment/' states.js > other.js
 capture -o two -f other.js --only first --set appearance=dark,light -d 'iPhone SE (3rd generation)' --against one $APPS/SUI.app && fail "exit status for a difference"
-grep -q -- '- button "Count: 0, Increment"' $TMP/out && grep -q 'the picture in .* points at' $TMP/out && [[ -s two/first-dark-diff.png ]] || fail "what differs"
+grep -q -- '- button "Count: 0, Increment"' $TMP/out && grep -q 'the picture changed at ' $TMP/out && [[ -s two/first-dark-diff.png ]] || fail "what differs"
 
 capture -o three -f states.js --only missing --timeout 20 $APPS/SUI.app && fail "exit status for a state that failed"
 grep -q "missing-failed.png" $TMP/out && [[ -s three/missing-failed.png ]] || fail "the screen of a state that failed"

@@ -15,7 +15,6 @@
 @property NSString *openURL, *waitFor, *script;
 @property NSString *error;                  // why there is no picture
 @property BOOL timedOut;
-@property double scale;                     // pixels to a point
 @property BOOL moving, isNew;               // it never stood still; the earlier capture doesn't have it
 @property NSArray<NSString *> *changes;     // from the earlier capture; nil: none, or there is nothing to compare with
 @property NSArray<NSString *> *notes;       // what its script said
@@ -144,7 +143,7 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
   NSString *pid = [app[@"pid"] description], *error = app[@"error"];
   if (!error) {
     NSString *script = [NSString stringWithFormat:@"%@;\nconst still = await app.waitForIdle({ quiet: 300, timeout: 10000 });\n"
-                                                   "return { still, scale: app.screen().scale, text: await app.snapshot() };", shot.script ?: @""];
+                                                   "return { still, text: await app.snapshot() };", shot.script ?: @""];
     NSMutableArray *notes = [NSMutableArray array];
     done = Ask(@{ @"action": @"eval", @"instance": pid, @"source": script, @"timeout": @(timeout), @"json": @YES,
                                 @"cwd": run[@"cwd"] }, NO, timeout + 30, ^(NSDictionary *said) {
@@ -153,7 +152,6 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
     NSData *json = [done[@"result"] dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *seen = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
     shot.notes = notes;
-    shot.scale = [seen[@"scale"] doubleValue];
     shot.moving = seen && ![seen[@"still"] boolValue];
     error = seen ? nil : done[@"exception"] ?: ErrorText(done);
     NSString *text = [seen[@"text"] stringByReplacingOccurrencesOfString:@"(?m)^( *)e[0-9]+ " withString:@"$1" options:NSRegularExpressionSearch range:NSMakeRange(0, [seen[@"text"] length])];
@@ -218,7 +216,7 @@ static void Compare(Shot *shot, NSString *folder, NSString *earlier) {
     NSString *more = [NSString stringWithFormat:@"and %lu more", changes.count - 12];
     [changes replaceObjectsInRange:NSMakeRange(12, changes.count - 12) withObjectsFromArray:@[ more ]];
   }
-  NSString *where = PictureDifference(before, after, shot.scale, Path(folder, shot, @"-diff.png"));
+  NSString *where = PictureDifference(before, after, Path(folder, shot, @"-diff.png"));
   if (where) {
     [changes addObject:[@"the picture " stringByAppendingString:where]];
   }

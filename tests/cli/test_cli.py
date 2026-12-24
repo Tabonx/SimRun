@@ -244,6 +244,24 @@ class Exits(unittest.TestCase):
         self.assertEqual(screen.stdout.strip(), "375,812,true", screen.stderr)
         simrun("quit", "SUI")
 
+    def test_a_snapshot_waits_only_for_what_moves(self):
+        launch(SUI)
+        self.addCleanup(simrun, "quit", "SUI")
+        look = lambda script="": simrun("eval", "SUI", "--snapshot", script).stdout
+        self.assertIn("Count: 1", look("await app.getByRole('button', { name: 'Increment' }).tap()"))
+        waits = []
+        for _ in range(10):
+            start = time.monotonic()
+            self.assertIn("Count: 1", look())
+            waits.append(time.monotonic() - start)
+        self.assertLess(min(waits), 0.09)
+        row = "const { frame: r } = await app.getByRole('button', { name: 'Row 2' }).info(); "
+        self.assertIn("Detail 2", look(row + "await app.tap(r.x + r.width / 2, r.y + r.height / 2, { settle: false })"))
+        self.assertIn("Row 2", look("""const top = c => objc.send(c, "presentedViewController") ?? c, app_ = objc.send("UIApplication", "sharedApplication");
+                                      const find = c => { for (const k of [...objc.send(c, "childViewControllers")]) {
+                                        if (objc.send(k, "isKindOfClass:", objc.class("UINavigationController"))) return k; const f = find(k); if (f) return f; } };
+                                      objc.send(find(objc.send(objc.send(app_, "keyWindow"), "rootViewController")), "popViewControllerAnimated:", false)"""))
+
     def test_statuses(self):
         launch(SUI)
         status, reply = simrun_json("eval", "NoSuchApp", "1")
@@ -262,7 +280,7 @@ class Exits(unittest.TestCase):
         self.assertIn("button", screen.stdout)
         wrong = simrun("screenshot", "SUI", "shot.png", "other.png")
         self.assertEqual(wrong.returncode, 2)
-        self.assertIn("screenshot <pid | app> [-p <profile>] [-o <file.png>] [--now]", wrong.stderr)
+        self.assertIn("screenshot <pid | app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>] [--now]", wrong.stderr)
         self.assertLess(len(wrong.stderr), 500)
         self.assertIn("--junit", simrun("test", "--help").stdout)
         self.assertEqual(simrun_json("quit", "SUI"), (0, {"quit": True}))

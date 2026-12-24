@@ -187,10 +187,11 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     SendReply(c, none, nil);
     return;
   }
-  NSNumber *scale = @(r.session.screenScale ?: 1);
+  double own = r.session.screenScale ?: 1, asked = preview ? SRSeconds(d, @"height", 600) / (r.session.screenSize.height ?: 600) : SRSeconds(d, @"scale", own);
+  double scale = asked > 0 ? MIN(asked, own) : own;
   dispatch_block_t take = ^{
-    [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" height:preview ? (size_t)SRSeconds(d, @"height", 600) : 0 then:^(NSData *image) {
-      SendReply(c, preview ? (image ? @{ @"jpeg": image } : @{}) : image ? @{ @"png": image, @"scale": scale }
+    [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:scale then:^(NSData *image) {
+      SendReply(c, preview ? (image ? @{ @"jpeg": image } : @{}) : image ? @{ @"png": image, @"scale": @(scale) }
                            : SRError(@"failed", @"%@ hasn't shown anything yet", r.title), nil);
     }];
   };
@@ -213,7 +214,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       block();
     }
   };
-  run = [r.session runScript:@"await app.waitForIdle()" flags:0 output:^(NSString *key, NSString *text) {
+  run = [r.session runScript:@"await app.waitForIdle({ resume: true })" flags:0 output:^(NSString *key, NSString *text) {
     dispatch_async(dispatch_get_main_queue(), once);
   }];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, run ? 3 * NSEC_PER_SEC : 0), dispatch_get_main_queue(), once);

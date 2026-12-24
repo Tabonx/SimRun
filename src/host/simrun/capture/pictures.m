@@ -1,5 +1,6 @@
 // pictures.m — see pictures.h.
 #import "pictures.h"
+#import "../diff.h"
 #import <CoreGraphics/CoreGraphics.h>
 #import <CoreText/CoreText.h>
 #import <ImageIO/ImageIO.h>
@@ -17,14 +18,7 @@ static CGImageRef Read(NSString *path, size_t longest) CF_RETURNS_RETAINED {   /
 
 static BOOL Write(CGContextRef context, NSString *path) {
   CGImageRef image = CGBitmapContextCreateImage(context);
-  CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], CFSTR("public.png"), 1, NULL);
-  if (!to) {
-    CGImageRelease(image);
-    return NO;
-  }
-  CGImageDestinationAddImage(to, image, NULL);
-  BOOL written = CGImageDestinationFinalize(to);
-  CFRelease(to);
+  BOOL written = SRWriteImage(image, path);
   CGImageRelease(image);
   return written;
 }
@@ -40,82 +34,29 @@ static CGContextRef Canvas(size_t w, size_t h, double gray) CF_RETURNS_RETAINED 
 }
 
 // ---------------------------------------------------------------- comparing
-// Of 255. The scaler draws a photo a little differently each time, which scatters single pixels of up to 12 % over it.
-enum { kClear = 41, kSlight = 13, kLine = 40, kBlock = 5 };
-
-NSString *PictureDifference(NSString *before, NSString *after, double scale, NSString *diff) {
-  CGImageRef a = Read(before, 0), b = Read(after, 0);
-  size_t w = b ? (size_t)round(CGImageGetWidth(b) / scale) : 0, h = b ? (size_t)round(CGImageGetHeight(b) / scale) : 0;
-  NSString *problem = !a || !b ? @"the picture can't be read" : nil;
-  if (!problem && (CGImageGetWidth(a) != CGImageGetWidth(b) || CGImageGetHeight(a) != CGImageGetHeight(b))) {
-    problem = [NSString stringWithFormat:@"another size: %zux%zu pixels, was %zux%zu", CGImageGetWidth(b), CGImageGetHeight(b), CGImageGetWidth(a), CGImageGetHeight(a)];
+NSString *PictureDifference(NSString *before, NSString *after, NSString *diff) {
+  NSDictionary *found = SRDifference(before, after, NO, nil);
+  NSArray<NSDictionary *> *regions = found[@"regions"];
+  if (found[@"error"] || !regions.count) {
+    return found[@"error"];
   }
-  if (problem) {
-    CGImageRelease(a);
-    CGImageRelease(b);
-    return problem;
+  CGImageRef marked = (__bridge CGImageRef)found[@"marked"], was = Read(before, 0), is = Read(after, 0);
+  size_t w = CGImageGetWidth(marked), h = CGImageGetHeight(marked);
+  CGRect side = CGRectMake(0, 0, w, h);
+  CGContextRef c = Canvas(w * 3 + 40, h, 1);
+  CGContextDrawImage(c, side, was);
+  CGContextDrawImage(c, CGRectOffset(side, w + 20, 0), is);
+  CGContextDrawImage(c, CGRectOffset(side, 2 * w + 40, 0), marked);
+  Write(c, diff);
+  CGContextRelease(c);
+  CGImageRelease(was);
+  CGImageRelease(is);
+  NSMutableArray *places = [NSMutableArray array];
+  for (NSDictionary *region in [regions subarrayWithRange:NSMakeRange(0, MIN(regions.count, 3))]) {
+    [places addObject:SRPlace(region)];
   }
-  CGRect all = CGRectMake(0, 0, w, h);
-  CGContextRef ca = Canvas(w, h, 0), cb = Canvas(w, h, 0);
-  CGContextDrawImage(ca, all, a);
-  CGContextDrawImage(cb, all, b);
-  const uint8_t *pa = CGBitmapContextGetData(ca), *pb = CGBitmapContextGetData(cb);
-  uint8_t *slight = calloc(w * h, 1);
-  int *block = calloc(w * h, sizeof *block), *down = calloc(w, sizeof *down);   // the largest square, and column, that ends here
-  size_t x0 = w, y0 = h, x1 = 0, y1 = 0;
-  for (size_t y = 0; y < h; y++) {
-    int across = 0;
-    for (size_t x = 0; x < w; x++) {
-      size_t i = y * w + x;
-      int most = 0;
-      for (int c = 0; c < 3; c++) {
-        most = MAX(most, abs(pa[i * 4 + c] - pb[i * 4 + c]));
-      }
-      if (most < kSlight) {
-        across = down[x] = 0;
-        continue;
-      }
-      slight[i] = 1;
-      across++;
-      down[x]++;
-      block[i] = 1 + (x && y ? MIN(block[i - 1], MIN(block[i - w], block[i - w - 1])) : 0);
-      BOOL wide = across >= kLine, high = down[x] >= kLine, thick = block[i] >= kBlock;
-      if (most < kClear && !wide && !high && !thick) {
-        continue;
-      }
-      x0 = MIN(x0, x + 1 - (size_t)(wide ? across : thick ? block[i] : 1));
-      y0 = MIN(y0, y + 1 - (size_t)(high ? down[x] : thick ? block[i] : 1));
-      x1 = MAX(x1, x + 1);
-      y1 = MAX(y1, y + 1);
-    }
-  }
-  NSString *where = nil;
-  if (x1) {
-    where = [NSString stringWithFormat:@"in %zux%zu points at %zu,%zu", x1 - x0, y1 - y0, x0, y0];
-    CGContextRef c = Canvas(w * 3 + 40, h, 1);
-    CGContextDrawImage(c, all, a);
-    CGContextDrawImage(c, CGRectOffset(all, w + 20, 0), b);
-    CGRect last = CGRectOffset(all, 2 * w + 40, 0);
-    CGContextDrawImage(c, last, b);
-    CGContextSetRGBFillColor(c, 1, 1, 1, 0.7);
-    CGContextFillRect(c, last);
-    CGContextSetRGBFillColor(c, 1, 0, 0, 1);
-    for (size_t i = 0; i < w * h; i++) {
-      if (slight[i]) {
-        CGContextFillRect(c, CGRectMake(last.origin.x + i % w, h - 1 - i / w, 1, 1));
-      }
-    }
-    Write(c, diff);
-    CGContextRelease(c);
-  }
-  free(slight);
-  free(block);
-  free(down);
-  CGContextRelease(ca);
-  CGContextRelease(cb);
-  CGImageRelease(a);
-  CGImageRelease(b);
-  return where;
+  NSString *more = regions.count > 3 ? [NSString stringWithFormat:@" and %lu more", regions.count - 3] : @"";
+  return [NSString stringWithFormat:@"changed at %@%@", [places componentsJoinedByString:@", "], more];
 }
 
 // ---------------------------------------------------------------- sheets

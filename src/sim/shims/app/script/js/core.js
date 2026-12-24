@@ -124,14 +124,20 @@ internal.waitForIdle = async options => {
   return idle;
 };
 const ROUND = 500;
-const quietened = async ({ quiet = 100, timeout = 2000 } = {}) => {
+// Since when the screen has stood still, and the frame it shows, unless a script may have changed something since: then a
+// look at it (afterScript) needs no quiet of its own.
+let still;
+internal.stir = () => {
+  still = undefined;
+};
+const quietened = async ({ quiet = 100, timeout = 2000, resume = false } = {}) => {
   let last = native.ui.frameCount();
   if (last < 0) {   // no frame count to go by
     await sleep(quiet);
     return true;
   }
   const start = native.clock.uptime();
-  let since = start, tick = start;
+  let since = resume && !native.clock.own && still?.frame === last ? still.since : start, tick = start;
   while (native.clock.uptime() - start < timeout) {
     await sleep(16);
     const now = native.clock.uptime(), n = native.ui.frameCount();
@@ -139,6 +145,7 @@ const quietened = async ({ quiet = 100, timeout = 2000 } = {}) => {
       last = n;
       since = now;
     } else if (now - since >= quiet) {
+      still = { since, frame: n };
       return true;
     }
     tick = now;
@@ -148,6 +155,7 @@ const quietened = async ({ quiet = 100, timeout = 2000 } = {}) => {
 
 // A tap at scene points: finger down, up `hold` ms later.
 internal.tapAt = async (x, y, hold = 50) => {
+  internal.stir();
   native.ui.touch(0, 1, x, y);
   await sleep(hold);
   native.ui.touch(0, 3, x, y);
@@ -166,6 +174,7 @@ internal.crown = async (delta, duration = 300) => {
 
 // A drag from (x0, y0) to (x1, y1) over `duration` ms; the finger then rests for `rest` ms, so that a list stops with it.
 internal.swipe = async (x0, y0, x1, y1, duration = 300, rest = 0) => {
+  internal.stir();
   const steps = Math.max(2, Math.round(duration / 16));
   native.ui.touch(0, 1, x0, y0);
   for (let i = 1; i <= steps; i++) {
