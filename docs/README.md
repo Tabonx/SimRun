@@ -49,6 +49,7 @@ Write-ups of each part:
   scripts
 - [hot-reload.md](hot-reload.md): `simrun reload`, changed Swift code in the running app: what can change, how the files
   are compiled and linked into the process, `run --reload`
+- [build.md](build.md): `simrun build`, Xcode's build service asked directly, without the seconds `xcodebuild` takes
 - [determinism.md](determinism.md) — runs that repeat: the app's own clock, seeds, HTTP recorded, replayed and answered
   by scripts, saved states of its data
 - [xctest.md](xctest.md) — `simrun test`: XCTest, Swift Testing and UI tests without a booted simulator, standing in for

@@ -7,6 +7,7 @@
 // app's, and Ctrl-C (or killing simrun) terminates the app.
 #import <Foundation/Foundation.h>
 #import "client.h"
+#import "build/build.h"
 #import "running/running.h"
 
 static const char kUsageText[] =
@@ -94,6 +95,11 @@ static const char kUsageText[] =
   "                             last Xcode build did, and put them into the running app, which keeps its state and\n"
   "                             draws again; --watch: again on every change; --command: how an app that Xcode didn't\n"
   "                             build is compiled\n"
+  "  build [<xcodebuild arguments>]\n"
+  "                             build as xcodebuild does with these arguments (build or build-for-testing), but only\n"
+  "                             once with xcodebuild itself: after that Xcode's build service is asked directly, which\n"
+  "                             takes a fraction of the time. Prints errors and warnings only. Without arguments: what\n"
+  "                             was last built in this directory\n"
   "  openurl <pid | app> [-p <profile>] <url>\n"
   "                             open a URL in an app: a scheme it declares, or a universal link of an associated\n"
   "                             domain. An app that has exited is launched for it, as it was run before\n"
@@ -729,8 +735,14 @@ static int Log(NSArray<NSString *> *args) {
 int main(int argc, char **argv) {
   @autoreleasepool {
     signal(SIGPIPE, SIG_IGN);
+    if ([@(argv[0]).lastPathComponent isEqualToString:SRRecorderName]) {
+      return SRRecordService(argc, argv);
+    }
     if (argc < 2) {
       return Usage();
+    }
+    if (argc == 3 && !strcmp(argv[1], "build-server")) {
+      return SRServeBuilds(@(argv[2]));
     }
     NSString *cmd = @(argv[1]);
     NSMutableArray<NSString *> *args = [NSMutableArray array];
@@ -742,7 +754,7 @@ int main(int argc, char **argv) {
       int (*run)(NSArray<NSString *> *args);
     } commands[] = {
       { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot },
-      { "set", Set }, { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "test", Test }, { "inspect", Inspect }, { "webinspector", WebInspector }, { "pick", Pick }, { "profiles", Profiles }, { "state", State }, { "runtimes", Runtimes },
+      { "set", Set }, { "eval", Eval }, { "reload", Reload }, { "build", Build }, { "mcp", MCP }, { "test", Test }, { "inspect", Inspect }, { "webinspector", WebInspector }, { "pick", Pick }, { "profiles", Profiles }, { "state", State }, { "runtimes", Runtimes },
       { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
       { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
       { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },

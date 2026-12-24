@@ -5,5 +5,5 @@ let package = Package(
     name: "Kit",
     platforms: [.iOS(.v18)],
     products: [.library(name: "Kit", targets: ["Kit"]), .library(name: "Words", type: .dynamic, targets: ["Words"])],
-    targets: [.target(name: "Kit"), .target(name: "Words")]
+    targets: [.target(name: "Kit", resources: [.process("Motto.txt")]), .target(name: "Words")]
 )
