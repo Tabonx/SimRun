@@ -92,27 +92,33 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
   return n >= kMacKeeps;
 }
 
-// It runs once per crash, for as long as it writes the report: half a second on an idle Mac, 40 s on a busy one.
-static BOOL MacIsWritingReports(void) {
+// The processes that write reports, one per crash: half a second on an idle Mac, 40 s on a busy one.
+static NSSet<NSNumber *> *ReportWriters(void) {
+  NSMutableSet *writers = [NSMutableSet set];
   pid_t pids[8192];
   int n = proc_listallpids(pids, sizeof pids);
   for (int i = 0; i < n; i++) {
     char name[64];
     if (proc_name(pids[i], name, sizeof name) > 0 && !strcmp(name, "ReportCrashService")) {
-      return YES;
+      [writers addObject:@(pids[i])];
     }
   }
-  return NO;
+  return writers;
 }
 
 - (NSDictionary *)findReport:(NSString **)path {
   NSString *dir = ReportsDirectory();
   int status = self.status;
   NSDate *now = [NSDate date], *since = [now dateByAddingTimeInterval:-10];
-  NSDate *until = [now dateByAddingTimeInterval:WTERMSIG(status) == SIGKILL || [self macHasEnough] ? kReportWaitKilled : kReportWait];
+  NSDate *due = [now dateByAddingTimeInterval:WTERMSIG(status) == SIGKILL || [self macHasEnough] ? kReportWaitKilled : kReportWait], *until = due;
+  NSSet *writers = nil;
   NSMutableSet *others = [NSMutableSet set];
   while (until.timeIntervalSinceNow > 0) {
-    if (WTERMSIG(status) != SIGKILL && MacIsWritingReports()) {
+    NSSet *writing = WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
+    if (due.timeIntervalSinceNow > 0) {   // ours may be among them, but not among those that start later
+      writers = writing;
+    }
+    if ([writers intersectsSet:writing]) {
       until = [until laterDate:[NSDate dateWithTimeIntervalSinceNow:kReportWaitKilled]];
     }
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
