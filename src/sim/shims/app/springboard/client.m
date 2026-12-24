@@ -115,7 +115,7 @@ static pid_t Start(NSDictionary *job, SRRole role, const char *insert, NSString 
   NSString *program = [@(getenv("SIMULATOR_ROOT") ?: "") stringByAppendingPathComponent:job[@"Program"] ?: [job[@"ProgramArguments"] firstObject]];
   SRHelper h = { .path = program.fileSystemRepresentation, .role = role, .insert = insert,
                  .environment = [Environment(home) arrayByAddingObjectsFromArray:environment],
-                 .inNamespace = YES, .timeoutSeconds = 30, .tag = "springboard" };
+                 .inNamespace = YES, .timeoutSeconds = 120, .tag = "springboard" };
   return SRSpawnHelper(&h, port);
 }
 
@@ -136,14 +136,7 @@ void SRSpringBoardAsks(BOOL asks) {
     SetPID(0);
   }
 }
-static void Accompany(NSString *label) {
-  gDaemons = gDaemons ?: [NSMutableArray array];
-  [gDaemons addObject:@(SRSpringBoardDaemon(label))];
-}
-static void Ended(pid_t pid) {
-  int status = 0;
-  waitpid(pid, &status, 0);
-  fprintf(stderr, "[springboard] SpringBoard ended (status 0x%x)\n", status);
+static void EndDaemons(void) {
   for (NSNumber *daemon in gDaemons) {
     if (daemon.intValue > 0) {
       kill(daemon.intValue, SIGKILL);
@@ -151,6 +144,12 @@ static void Ended(pid_t pid) {
     }
   }
   gDaemons = nil;
+}
+static void Ended(pid_t pid) {
+  int status = 0;
+  waitpid(pid, &status, 0);
+  fprintf(stderr, "[springboard] SpringBoard ended (status 0x%x)\n", status);
+  EndDaemons();
   gConnection = NULL;
   SetPID(0);
 }
@@ -165,23 +164,36 @@ static xpc_connection_t Connect(void) {
   }
   Prepare(home);
   NSArray<NSString *> *widgets = SRWidgetExtension() ? @[ @"com.apple.liveactivitiesd", @"com.apple.chronod" ] : @[];
-  for (NSString *label in [@[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ] arrayByAddingObjectsFromArray:widgets]) {
+  NSArray<NSString *> *daemons = [@[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ] arrayByAddingObjectsFromArray:widgets];
+  for (NSString *label in daemons) {
     Load(label);
   }
   Declare(SRContentService);
-  Accompany(@"com.apple.runningboardd");
-  mach_port_t listener = MACH_PORT_NULL;
-  pid_t pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, getenv("SIMRUN_AUTOMATION_SUPPORT") ? "xpcservices.dylib:app.dylib:xctest.dylib" : "xpcservices.dylib:app.dylib", home,
-                    @[ [@"SIMRUN_SHELL_APP=" stringByAppendingString:WriteRecord(home)] ], &listener);
+  // At once: SpringBoard waits for them as it starts.
+  __block pid_t pid = -1;
+  __block mach_port_t listener = MACH_PORT_NULL;
+  NSMutableArray<NSNumber *> *pids = [NSMutableArray array];
+  dispatch_group_t group = dispatch_group_create();
+  dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+  dispatch_group_async(group, queue, ^{
+    pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, getenv("SIMRUN_AUTOMATION_SUPPORT") ? "xpcservices.dylib:app.dylib:xctest.dylib" : "xpcservices.dylib:app.dylib", home,
+                @[ [@"SIMRUN_SHELL_APP=" stringByAppendingString:WriteRecord(home)] ], &listener);
+  });
+  for (NSString *label in daemons) {
+    dispatch_group_async(group, queue, ^{
+      pid_t daemon = SRSpringBoardDaemon(label);
+      @synchronized(pids) {
+        [pids addObject:@(daemon)];
+      }
+    });
+  }
+  dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+  gDaemons = pids;
   if (pid < 0) {
+    EndDaemons();
     return NULL;
   }
   SetPID(pid);
-  Accompany(@"com.apple.usernotificationsd");
-  if (widgets.count) {   // SpringBoard waits for them as it starts
-    Accompany(@"com.apple.liveactivitiesd");
-    Accompany(@"com.apple.chronod");
-  }
   gConnection = sr_xpc_create_from_endpoint(xpc_endpoint_create_mach_port_4sim(listener));
   xpc_connection_set_target_queue(gConnection, gQueue);
   xpc_connection_set_event_handler(gConnection, ^(xpc_object_t event) {
@@ -200,7 +212,7 @@ static void StartIntents(void) {
   static pid_t with;
   if (Connect() && with != gPID && [SRWidgetExtension() URLForResource:@"Metadata" withExtension:@"appintents"]) {
     with = gPID;
-    Accompany(@"com.apple.linkd");
+    [gDaemons addObject:@(SRSpringBoardDaemon(@"com.apple.linkd"))];
   }
 }
 
