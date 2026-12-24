@@ -422,7 +422,11 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
         }
       });
     }];
-    if (!run) {
+    if (!run && r.session.takesScripts) {   // killed a moment ago
+      over = YES;
+      [recorder stop:^(NSDictionary *recording) {}];
+      [weakSelf tell:client goneApp:r when:@"before the script started"];
+    } else if (!run) {
       over = YES;
       finish(SRError(@"script_failed", @"%@ can't run scripts (launched with SCRIPT_DISABLE)", r.title));
     }

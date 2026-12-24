@@ -199,6 +199,20 @@ class Exits(unittest.TestCase):
         status, reply = simrun_json("logs", "FailTest", "-n", "5")
         self.assertEqual((status, len(reply["lines"]), reply["exit"]["signal"]), (0, 5, "SIGABRT"))
 
+    def test_says_that_an_app_killed_just_before_has_gone(self):
+        for _ in range(3):
+            pid = launch(FAIL_TEST)[1]["pid"]
+            much = "globalThis.much = []; for (let i = 1; i < 7; i++) { much.push(new Uint8Array(25e7).fill(i)); await sleep(1); }"
+            self.assertEqual(simrun("eval", str(pid), much).returncode, 0)   # it takes a while to go
+            os.kill(pid, signal.SIGKILL)
+            scripts = []
+            for _ in range(6):
+                scripts.append(subprocess.Popen([SANDBOX, "eval", str(pid), "1"], stderr=subprocess.PIPE, text=True))
+                time.sleep(0.004)
+            for script in scripts:
+                said = script.communicate(timeout=30)[1]
+                self.assertEqual(script.returncode, 6, said)
+
     def test_mini_draws_more_than_its_display_has(self):
         launch("-d", "iPhone 13 mini", SUI)
         screen = simrun("eval", "SUI", "const s = app.screen(); await app.getByRole('button', { name: 'Increment' }).tap(); "
