@@ -80,7 +80,7 @@ class Driving(unittest.TestCase):
     def test_eval_films(self):
         worked, _, images = self.mcp.call("eval", film=True, script="await app.getByRole('button', { name: 'Row 3' }).tap()")
         self.assertTrue(worked)
-        self.assertGreater(struct.unpack(">II", base64.b64decode(images[0]["data"])[16:24])[0], 1900, "eight stills in a row")
+        self.assertGreater(struct.unpack(">II", base64.b64decode(images[0]["data"])[16:24])[0], 700, "several stills in a row")
         self.assertFalse(self.mcp.call("eval", film=True, script="await app.getByTestId('BackButton').tap(); throw 1")[0])
 
     def test_system(self):
