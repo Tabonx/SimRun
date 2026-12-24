@@ -25,7 +25,7 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
                                         @"--with-watch-app": @"withWatchApp", @"--reload": @"reload", @"--set": @"set", @"--detach": @"detach",
-                                        @"--wait-for": @"waitFor", @"--timeout": @"timeout", @"--open-url": @"openURL" } mutableCopy];
+                                        @"--wait-for": @"waitFor", @"--timeout": @"timeout", @"--open-url": @"openURL", @"--while": @"while" } mutableCopy];
   [names addEntriesFromDictionary:DeterminismOptions()];
   NSString *err = ParseOptions(args, names,
                                [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
@@ -34,8 +34,15 @@ NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request) {
   if (err || !rest.count) {
     return err ?: @"which app? Give an .app";
   }
-  if (!o[@"detach"] && (o[@"waitFor"] || o[@"timeout"] || gJSON)) {
-    return @"--wait-for, --timeout and --json go with --detach: otherwise the output is the app's";
+  if (!o[@"detach"] && (o[@"waitFor"] || o[@"timeout"] || o[@"while"] || gJSON)) {
+    return @"--wait-for, --timeout, --while and --json go with --detach: otherwise the output is the app's";
+  }
+  if (o[@"while"]) {
+    pid_t pid = [o[@"while"] intValue];
+    if (pid <= 1 || (kill(pid, 0) && errno == ESRCH)) {
+      return [NSString stringWithFormat:@"--while takes the pid of a process that runs, as in --while $$; \"%@\" is none", o[@"while"]];
+    }
+    o[@"while"] = @(pid);
   }
   rest[0] = AbsolutePath(rest[0]);   // SimRun has its own working directory
   if (o[@"insert"]) {

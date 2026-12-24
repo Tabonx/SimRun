@@ -33,6 +33,8 @@ A headless app that nobody has used for 30 minutes is quit: no command was given
 watched it (`SIMRUN_APP_IDLE`, in seconds, 0 for never). The next command says so, and `relaunch` starts it again. Apps
 with a window stay, and so do those whose `simrun run` still waits for them.
 
+With `--while <pid>` the app is quit as soon as that process ends, however it does. A script passes itself: `--while $$`.
+
 The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's own log, from the start at each launch.
 `simrun logs` prints its end, also after the app has exited, and then why it did.
 

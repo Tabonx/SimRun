@@ -55,6 +55,7 @@ static const char kUsageText[] =
   "                               start or crashes, say why, with the end of its log\n"
   "        --wait-for <element>   with --detach: return only once this is on screen: a text, or a locator such\n"
   "                               as 'getByRole(\"button\", { name: \"Save\" })'\n"
+  "        --while <pid>          with --detach: quit it when this process ends. In a script: --while $$\n"
   "        --open-url <url>       launch it with this URL, as openurl opens one\n"
   "        --timeout <s>          with --detach: how long to wait for all that (default 60)\n"
   "  relaunch <pid | app> [-p <profile>] [--wait-for <element>] [--timeout <s>]\n"

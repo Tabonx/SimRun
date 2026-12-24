@@ -160,6 +160,26 @@ static NSString *LastWords(NSString *log) {
 }
 
 // ---------------------------------------------------------------- run --detach, relaunch
+// Quits `r`'s app when process `pid` ends. One that is gone already is one a relaunch outlives.
+- (void)quit:(SRRequest *)r after:(pid_t)pid giveUp:(void (^)(NSString *why))giveUp {
+  if (pid <= 0 || (kill(pid, 0) && errno == ESRCH)) {
+    return;
+  }
+  dispatch_source_t ended = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, (uintptr_t)pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(ended, ^{
+    dispatch_source_cancel(ended);
+    if (!r.exitStatus) {
+      r.endedBecause = r.endedBecause ?: [NSString stringWithFormat:@"process %d, which it ran for, has ended", pid];
+      LOG(@"quitting %@ (pid %d): %@", r.title, r.pid, r.endedBecause);
+      giveUp(r.endedBecause);
+    }
+  });
+  dispatch_resume(ended);
+  [r afterExit:^{
+    dispatch_source_cancel(ended);
+  }];
+}
+
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
   double timeout = SRSeconds(d, @"timeout", 60);
@@ -272,6 +292,7 @@ static NSString *LastWords(NSString *log) {
     }];
   };
   r.onLaunch = onLaunch;
+  [self quit:r after:(pid_t)[d[@"while"] intValue] giveUp:giveUp];
   After(timeout, ^{
     if (answered) {
       return;

@@ -90,6 +90,19 @@ class Launching(unittest.TestCase):
         self.assertEqual(status, 0, app)
         self.assertNotEqual(app["pid"], pid)
 
+    def test_ends_with_the_process_it_runs_for(self):
+        script = subprocess.Popen(["sleep", "600"])
+        self.addCleanup(script.kill)
+        launch("--while", str(script.pid), FAIL_TEST)
+        self.assertEqual(simrun_json("relaunch", "FailTest")[0], 0)
+        self.assertIn("FailTest", running())
+        script.kill()
+        script.wait()
+        status, reply = simrun_json("eval", "FailTest", "await new Promise(() => {})")
+        self.assertEqual(status, 6, reply)
+        self.assertIn(f"process {script.pid}, which it ran for, has ended", reply["error"]["message"])
+        self.assertEqual(launch("--while", str(script.pid), FAIL_TEST)[0], 2)
+
     def test_client_goes_away(self):
         client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
         while "FailTest" not in running():
