@@ -313,7 +313,9 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
     gNewBundles = YES;
   }
   if ([e isAccessibilityElement]) {   // AX clients stop here
-    [out addObject:SRRecordWithParts(e, groups, screen)];
+    NSDictionary *record = SRRecordWithParts(e, groups, screen);
+    BOOL saysNothing = [record[@"role"] isEqual:@"element"] && ![record[@"name"] length] && ![record[@"value"] length];
+    [out addObjectsFromArray:saysNothing && record[@"parts"] ? record[@"parts"] : @[ record ]];   // the keyboard's dock and its keys
     return;
   }
   Class webView = NSClassFromString(@"WKWebView");

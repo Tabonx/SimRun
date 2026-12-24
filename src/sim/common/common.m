@@ -30,12 +30,16 @@ BOOL SRIsWatch(void) {
 
 // ---------- SimRun
 mach_port_t SRSessionPort(void) {
-  mach_port_array_t ports = NULL;
-  mach_msg_type_number_t n = 0;
-  if (mach_ports_lookup(mach_task_self(), &ports, &n) != KERN_SUCCESS || n <= SR_PORT_SLOT_HOST) {
-    return MACH_PORT_NULL;
-  }
-  return MACH_PORT_VALID(ports[SR_PORT_SLOT_HOST]) ? ports[SR_PORT_SLOT_HOST] : MACH_PORT_NULL;
+  static mach_port_t port;
+  static dispatch_once_t once;   // each lookup allocates 112 KB
+  dispatch_once(&once, ^{
+    mach_port_array_t ports = NULL;
+    mach_msg_type_number_t n = 0;
+    if (mach_ports_lookup(mach_task_self(), &ports, &n) == KERN_SUCCESS && n > SR_PORT_SLOT_HOST && MACH_PORT_VALID(ports[SR_PORT_SLOT_HOST])) {
+      port = ports[SR_PORT_SLOT_HOST];
+    }
+  });
+  return port;
 }
 
 xpc_connection_t SRHostConnect(const char *service, dispatch_queue_t queue, xpc_handler_t events) {
@@ -136,7 +140,7 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
   posix_spawnattr_setspecialport_np(&at, h->inNamespace ? bootstrap_port : hs, TASK_BOOTSTRAP_PORT);
   // the helper keeps the app's stdio and nothing else of its descriptors
   posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
-  posix_spawnattr_set_darwin_role_np(&at, SR_ROLE_UI_NON_FOCAL);
+  SRSpawnAsApp(&at);
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
   for (int i = 0; i < 3; i++) {

@@ -16,21 +16,9 @@ static NSString *StatesOf(NSString *ident) {
   return [[[SREnvironment dataDirectory] stringByAppendingPathComponent:@"States"] stringByAppendingPathComponent:ident];
 }
 
-// Moves what is at `path` out of the way and deletes it in its own time.
-static void Discard(NSString *path) {
-  NSFileManager *fm = NSFileManager.defaultManager;
-  NSString *trash = [[[SREnvironment dataDirectory] stringByAppendingPathComponent:@"States/.trash"] stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
-  [fm createDirectoryAtPath:trash.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-  if (rename(path.fileSystemRepresentation, trash.fileSystemRepresentation) == 0) {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-      [fm removeItemAtPath:trash error:nil];
-    });
-  }
-}
-
 // Makes `to` a clone of `from`, which may not exist: then neither does `to`. NO, with errno, if it can't.
 static BOOL Clone(NSString *from, NSString *to) {
-  Discard(to);
+  SRDiscard(to);
   [NSFileManager.defaultManager createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
   return clonefile(from.fileSystemRepresentation, to.fileSystemRepresentation, CLONE_NOFOLLOW) == 0 || errno == ENOENT;
 }
@@ -134,7 +122,7 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
       }
       for (NSString *file in [NSFileManager.defaultManager contentsOfDirectoryAtPath:at error:nil]) {   // made since
         if (![file isEqualToString:kMetadata]) {
-          Discard([at stringByAppendingPathComponent:file]);
+          SRDiscard([at stringByAppendingPathComponent:file]);
         }
       }
     }
@@ -157,7 +145,6 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
 
 @implementation SRServer (State)
 
-// Every launch of `ident` in `profile` that hasn't ended.
 - (NSArray<SRRequest *> *)launchesOf:(NSString *)ident profile:(NSString *)profile {
   NSMutableArray *found = [NSMutableArray array];
   for (SRRequest *r in [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing]) {
@@ -168,40 +155,39 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
   return found;
 }
 
-// The app a request names: a running one or the last that ran, as everywhere, or a bundle ID or path; and the profile it
-// means unless the request says.
-- (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err {
-  NSString *app = SRString(d, @"app"), *given = SRString(d, @"profile");
-  *profile = [SREnvironment normalizedProfile:given];
+// The app that is at a path, or that a running one or one that ran is called, or that has data under this bundle ID.
+- (NSString *)identifierOf:(NSString *)app {
   BOOL dir = NO;
   if (app.absolutePath && [NSFileManager.defaultManager fileExistsAtPath:app isDirectory:&dir]) {
     return [SREnvironment containerIdentifierForExecutable:dir ? [SRAppInfo infoWithPath:app].executablePath : app];
   }
-  if (given) {   // then any instance tells which app is meant
-    for (SRRequest *r in [[self runningInstances] arrayByAddingObjectsFromArray:_ended]) {
-      if ([self instanceMatching:app profile:nil among:@[ r ] error:nil]) {
-        return [SREnvironment containerIdentifierForExecutable:r.argv.firstObject];
-      }
+  for (SRRequest *r in [[self runningInstances] arrayByAddingObjectsFromArray:_ended]) {
+    if ([self instanceMatching:app profile:nil among:@[ r ] error:nil]) {
+      return [SREnvironment containerIdentifierForExecutable:r.argv.firstObject];
     }
   }
-  else {
+  BOOL known = [[SREnvironment containerIdentifiers] containsObject:app] || [NSFileManager.defaultManager fileExistsAtPath:StatesOf(app)];
+  return known ? app : nil;
+}
+
+// The app a request names, and the profile it means: that of the one instance there is, unless the request says.
+- (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err {
+  NSString *app = SRString(d, @"app"), *given = SRString(d, @"profile");
+  *profile = [SREnvironment normalizedProfile:given];
+  if (!given && !app.absolutePath) {
     NSDictionary *none = nil;
     SRRequest *r = [self instanceMatching:app profile:nil among:[self runningInstances] error:&none];
     if (!r && [none[@"code"] isEqual:@"ambiguous_app"]) {
       *err = none;
       return nil;
     }
-    r = r ?: [self endedInstanceMatching:app profile:nil];
-    if (r) {
-      *profile = r.profile;
-      return [SREnvironment containerIdentifierForExecutable:r.argv.firstObject];
-    }
+    *profile = (r ?: [self endedInstanceMatching:app profile:nil]).profile;
   }
-  if ([[SREnvironment containerIdentifiers] containsObject:app] || [NSFileManager.defaultManager fileExistsAtPath:StatesOf(app)]) {
-    return app;
+  NSString *ident = [self identifierOf:app];
+  if (!ident) {
+    *err = SRError(@"no_such_app", @"No app \"%@\" has any data here: give its bundle ID (simrun profiles lists them), its .app or a running app", app);
   }
-  *err = SRError(@"no_such_app", @"No app \"%@\" has any data here: give its bundle ID (simrun profiles lists them), its .app or a running app", app);
-  return nil;
+  return ident;
 }
 
 - (NSDictionary *)describeState:(NSString *)name of:(NSString *)ident {
@@ -253,11 +239,11 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
     NSString *path = [StatesOf(ident) stringByAppendingPathComponent:name];
     [@{ @"savedAt": NSDate.date, @"profile": profile ?: @"default" } writeToFile:[new stringByAppendingPathComponent:@"Info.plist"] atomically:NO];
     [NSFileManager.defaultManager createDirectoryAtPath:StatesOf(ident) withIntermediateDirectories:YES attributes:nil error:nil];
-    Discard(path);
+    SRDiscard(path);
     problem = rename(new.fileSystemRepresentation, path.fileSystemRepresentation) ? @(strerror(errno)) : nil;
   }
   if (problem) {
-    Discard(new);
+    SRDiscard(new);
   }
   return problem ? SRError(@"failed", @"%@", problem) : [self describeState:name of:ident];
 }
@@ -311,7 +297,7 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
   }
   NSString *path = [StatesOf(ident) stringByAppendingPathComponent:name];
   if ([what isEqual:@"delete"]) {
-    Discard(path);
+    SRDiscard(path);
     [client finish:state];
     return;
   }
@@ -330,7 +316,10 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
   }
   dispatch_group_notify(gone, dispatch_get_main_queue(), ^{
     [self stopSimDaemonsNamed:@"cfprefsd"];   // it has the app's preferences in memory
+    NSString *container = [SREnvironment containerPathForIdentifier:ident profile:profile];
+    BOOL disposable = access(container.fileSystemRepresentation, F_OK) || SRIsDisposable(container);
     NSString *why = Restore(ident, profile, path);
+    SRSetDisposable(container, disposable);
     LOG(@"restored state %@ of %@ in profile %@%@", name, ident, profile ?: @"default", why ? [@": " stringByAppendingString:why] : @"");
     NSMutableDictionary *reply = [state mutableCopy];
     reply[@"profile"] = profile ?: @"default";

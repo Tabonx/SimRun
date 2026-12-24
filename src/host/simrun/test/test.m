@@ -1,6 +1,7 @@
 // test.m — `simrun test` (docs/xctest.md): runs the tests of an app, a test bundle or an .xctestrun file in SimRun, with
 // xctest.dylib in the process they run in, which reports each test over a FIFO as it starts and ends.
 #import "../client.h"
+#import "running/running.h"
 #import "testtarget.h"
 #include <fcntl.h>
 #include <poll.h>
@@ -26,6 +27,9 @@ static const char kTestUsage[] =
   "  -d, --device <name>, -r, --runtime <spec>\n"
   "                          as in simrun run\n"
   "  --sandbox               keep the tests and their app out of the Mac's files, as simrun run does\n"
+  "  --clock jump            skip the time in which the tests and the app only wait\n"
+  "  --replay <file.har>     answer the HTTP requests from a recording; with --record <the same file> too, the ones\n"
+  "                          it doesn't have yet come from the network and are added\n"
   "  --window                show the app, with sound\n"
   "  --json                  print a line of JSON for each test, and one for the whole run\n"
   "  --junit <file.xml>      write a JUnit report too\n"
@@ -87,6 +91,7 @@ static const char kTestUsage[] =
 
 @interface TestRun : NSObject
 @property NSDictionary *options;
+@property NSDictionary<NSString *, NSString *> *variables;   // for the tests' process and the app
 @property NSArray<NSString *> *appArguments;
 @property NSTimeInterval timeout;
 @property BOOL verbose, list;
@@ -189,7 +194,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
 }
 
 // ---------------------------------------------------------------- one process
-- (NSArray<NSString *> *)environmentFor:(TestTarget *)target plan:(NSString *)plan insert:(NSString **)insert {
+- (NSArray<NSString *> *)environmentFor:(TestTarget *)target plan:(NSString *)plan clock:(NSString *)clock insert:(NSString **)insert {
   NSMutableDictionary<NSString *, NSString *> *env = [NSMutableDictionary dictionary];
   for (char **e = environ; *e; e++) {
     char *eq = strchr(*e, '=');
@@ -223,6 +228,10 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   if (!self.options[@"window"]) {
     env[@"AUDIO_MUTE"] = @"1";
   }
+  [env addEntriesFromDictionary:self.variables];
+  if (self.variables[@"CLOCK_RATE"]) {
+    env[@"CLOCK_SHARED"] = clock;
+  }
   NSMutableArray *list = [NSMutableArray array];
   for (NSString *k in env) {
     [list addObject:[NSString stringWithFormat:@"%@=%@", k, env[k]]];
@@ -236,10 +245,10 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
 }
 
 // UI tests: how the runner has SimRun launch the app they test.
-- (NSDictionary *)automationFor:(TestTarget *)target profile:(NSString *)profile {
+- (NSDictionary *)automationFor:(TestTarget *)target profile:(NSString *)profile clock:(NSString *)clock {
   NSString *insert;
   NSMutableDictionary *env = [NSMutableDictionary dictionary];
-  for (NSString *kv in [self environmentFor:target plan:@"" insert:&insert]) {
+  for (NSString *kv in [self environmentFor:target plan:@"" clock:clock insert:&insert]) {
     NSRange eq = [kv rangeOfString:@"="];
     env[[kv substringToIndex:eq.location]] = [kv substringFromIndex:NSMaxRange(eq)];
   }
@@ -262,26 +271,26 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
 - (TestLaunch *)launch:(TestTarget *)target plan:(NSDictionary *)overrides profile:(NSString *)profile {
   TestLaunch *launch = [TestLaunch new];
   NSString *base = [_directory stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
-  NSString *events = [base stringByAppendingString:@".events"], *planFile = [base stringByAppendingString:@".json"];
+  NSString *events = [base stringByAppendingString:@".events"], *planFile = [base stringByAppendingString:@".json"],
+           *clock = [base stringByAppendingString:@".clock"];
   NSMutableDictionary *plan = [[self planFor:target] mutableCopy];
   [plan addEntriesFromDictionary:overrides];
   plan[@"events"] = events;
   plan[@"attachments"] = self.options[@"attachments"];
   if (target.isUITest) {
-    [plan addEntriesFromDictionary:[self automationFor:target profile:profile]];
+    [plan addEntriesFromDictionary:[self automationFor:target profile:profile clock:clock]];
   }
   [[NSJSONSerialization dataWithJSONObject:plan options:0 error:nil] writeToFile:planFile atomically:YES];
   mkfifo(events.fileSystemRepresentation, 0600);
   int fifo = open(events.fileSystemRepresentation, O_RDWR | O_NONBLOCK | O_CLOEXEC);   // open for writing too: it never ends
-  int out[2];
-  pipe(out);
-  fcntl(out[0], F_SETFL, O_NONBLOCK);
-  fcntl(out[0], F_SETFD, FD_CLOEXEC);
+  NSString *output = [base stringByAppendingString:@".output"];
+  int written = open(output.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+  int printed = open(output.fileSystemRepresentation, O_RDONLY | O_CLOEXEC);
 
   NSString *insert;
-  NSArray *env = [self environmentFor:target plan:planFile insert:&insert];
+  NSArray *env = [self environmentFor:target plan:planFile clock:clock insert:&insert];
   NSMutableDictionary *req = [@{ @"action": @"run", @"env": env, @"insert": insert, @"profile": profile,
-                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath,
+                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath, @"owner": SROwnerOf(getppid()) ?: @"SimRun",
                                  @"argv": [[@[ target.host ] arrayByAddingObjectsFromArray:target.arguments ?: @[]] arrayByAddingObjectsFromArray:self.appArguments] } mutableCopy];
   req[@"device"] = self.options[@"device"];
   req[@"runtime"] = self.options[@"runtime"];
@@ -291,20 +300,20 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   req[@"writable"] = [@[ _directory ] arrayByAddingObjectsFromArray:self.options[@"attachments"] ? @[ self.options[@"attachments"] ] : @[]];
   NSDictionary *problem = nil;
   int server = Connect(YES, &problem), null = open("/dev/null", O_RDONLY | O_CLOEXEC);
-  int fds[3] = { null, out[1], out[1] };
+  int fds[3] = { null, written, written };
   if (server < 0 || simrund_send(server, (__bridge CFDictionaryRef)req, fds, 3)) {
     launch.error = problem[@"error"] ?: @"cannot reach SimRun";
   }
   close(null);
-  close(out[1]);
+  close(written);
 
   NSMutableData *pending = [NSMutableData data];
   NSDate *progress = NSDate.date;
   pid_t pid = 0;
   BOOL alive = !launch.error;
   while (alive) {
-    struct pollfd p[3] = { { server, POLLIN }, { out[0], POLLIN }, { fifo, POLLIN } };
-    poll(p, 3, 500);
+    struct pollfd p[2] = { { server, POLLIN }, { fifo, POLLIN } };
+    poll(p, 2, 500);
     if (p[0].revents) {
       NSDictionary *msg = CFBridgingRelease(simrund_recv(server, NULL, NULL));
       pid = [msg[@"pid"] intValue] ?: pid;
@@ -316,10 +325,10 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
         alive = NO;
       }
     }
-    NSUInteger printed = launch.output.length;
-    Drain(out[0], launch.output);
+    NSUInteger before = launch.output.length;
+    Drain(printed, launch.output);
     if (self.verbose) {
-      write(gJSON ? 2 : 1, launch.output.bytes + printed, launch.output.length - printed);
+      write(gJSON ? 2 : 1, launch.output.bytes + before, launch.output.length - before);
     }
     Drain(fifo, pending);
     if ([self handle:pending launch:launch target:target profile:profile]) {
@@ -334,7 +343,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   if (server >= 0) {
     close(server);
   }
-  close(out[0]);
+  close(printed);
   close(fifo);
   return launch;
 }
@@ -381,7 +390,7 @@ static void Drain(int fd, NSMutableData *data) {
     r[@"cases"] = @([r[@"cases"] intValue] + 1);
     return YES;
   } else if ([event isEqual:@"start"]) {
-    r = [@{ @"target": target.name, @"test": test, @"profile": profile, @"issues": [NSMutableArray array], @"offset": @(launch.output.length) } mutableCopy];
+    r = [@{ @"target": target.name, @"test": test, @"profile": profile, @"issues": [NSMutableArray array], @"offset": e[@"printed"] } mutableCopy];
     r[@"name"] = e[@"name"];
     launch.running[test] = r;
     [launch.order addObject:test];
@@ -644,7 +653,8 @@ int Test(NSArray<NSString *> *args) {
   NSString *err = ParseOptions(args, @{ @"-o": @"only", @"--only": @"only", @"--skip": @"skip", @"--list": @"list", @"-j": @"jobs", @"--jobs": @"jobs",
                                         @"-p": @"profile", @"--profile": @"profile", @"--timeout": @"timeout", @"--serial": @"serial", @"--app": @"app",
                                         @"-d": @"device", @"--device": @"device", @"-r": @"runtime", @"--runtime": @"runtime",
-                                        @"--window": @"window", @"--sandbox": @"sandbox", @"--junit": @"junit", @"--attachments": @"attachments", @"-v": @"verbose", @"--verbose": @"verbose",
+                                        @"--window": @"window", @"--sandbox": @"sandbox", @"--junit": @"junit", @"--attachments": @"attachments",
+                                        @"--clock": @"clock", @"--record": @"record", @"--replay": @"replay", @"-v": @"verbose", @"--verbose": @"verbose",
                                         @"-h": @"help", @"--help": @"help" },
                                [NSSet setWithObjects:@"--list", @"--serial", @"--window", @"--sandbox", @"-v", @"--verbose", @"-h", @"--help", nil],
                                [NSSet setWithObjects:@"-o", @"--only", @"--skip", @"-p", @"--profile", nil], NO, o, rest);
@@ -652,6 +662,14 @@ int Test(NSArray<NSString *> *args) {
     fputs(kTestUsage, stdout);
     return 0;
   }
+  NSMutableDictionary *variables = [NSMutableDictionary dictionary];
+  if (!err && o[@"clock"] && ![o[@"clock"] isEqual:@"jump"]) {
+    err = @"--clock takes jump here: nothing would let time pass on another clock";
+  }
+  if (!err && o[@"record"] && !o[@"replay"]) {   // the app starts anew for each test, and with it a plain recording
+    err = @"--record goes with --replay of the same file here";
+  }
+  err = err ?: DeterminismVariables(o, variables);
   NSInteger jobs = o[@"jobs"] ? [o[@"jobs"] integerValue] : 1;
   if (err || rest.count != 1 || jobs < 1) {
     if (err || gJSON) {
@@ -682,6 +700,7 @@ int Test(NSArray<NSString *> *args) {
   }
   TestRun *run = [TestRun new];
   run.options = o;
+  run.variables = variables;
   run.appArguments = appArguments;
   run.timeout = o[@"timeout"] ? [o[@"timeout"] doubleValue] : 120;
   run.verbose = o[@"verbose"] != nil;

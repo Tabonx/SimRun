@@ -10,12 +10,14 @@
 // showing it). The sim side only rewrites a display buffer older than the newest acknowledged frame.
 #pragma once
 #include <mach/mach.h>
+// Starts the last line an app writes when SimRun's code in it ends it: why, for who ran it.
+#define SR_LAST_WORDS "SimRun: "
 #define SR_PORT_SLOT_HOST 0
 #define SR_PORT_SLOT_REPLY 1   // while the app starts itself again: the script's reply port (the script module)
 enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_MSG_FRAME_ACK,
        SR_MSG_SCRIPT_HELLO, SR_MSG_SCRIPT_EVAL, SR_MSG_SCRIPT_OUTPUT, SR_MSG_INSPECT_START, SR_MSG_INSPECT_BATCH,
        SR_MSG_INSPECT_EDIT, SR_MSG_TEXT, SR_MSG_TEXT_STATE, SR_MSG_SCRIPT_CANCEL,
-       SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE };
+       SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE, SR_MSG_SCRIPT_ANSWER };
 typedef struct {
   mach_msg_header_t h;
   mach_msg_body_t b;
@@ -33,11 +35,15 @@ typedef struct {
   uint32_t reserved;
   uint64_t present_time;
 } sr_frame_msg_t;
-// host -> sim reply to an SR_MSG_FRAME: frames older than on_screen_seq are no longer on screen.
+// host -> sim reply to an SR_MSG_FRAME: frames older than on_screen_seq are no longer on screen. watched: someone sees
+// each frame (a window, a film, a browser), not just the one a screenshot finds.
 typedef struct {
   mach_msg_header_t h;
   uint64_t on_screen_seq;
+  uint32_t watched, reserved;
 } sr_frame_ack_msg_t;
+// The least time between two frames that nobody watches, in ms: less than what a script's waitForIdle takes for quiet.
+#define SR_UNWATCHED_INTERVAL 50
 
 // Sampled FNV-1a checksum of a BGRA IOSurface (a 64x128 grid of pixels): cheap enough to run per frame, and changes
 // whenever a meaningful part of the surface is redrawn. Diagnostic only.
@@ -126,7 +132,9 @@ typedef struct {
 // SR_MSG_SCRIPT_CANCEL to the script port, with a send right to the same port, stops that eval, even in a loop that
 // never awaits: `data` is why, which comes back as its exception. Nothing in the app can stop a script that is inside a
 // native call that doesn't return; the host then gives up on it by destroying its port.
-enum { SR_SCRIPT_SOURCE = 0, SR_SCRIPT_LOG, SR_SCRIPT_RESULT, SR_SCRIPT_EXCEPTION, SR_SCRIPT_SNAPSHOT, SR_SCRIPT_WARNING };
+// SR_SCRIPT_SCREENSHOT asks the host to save the screen: JSON { id, path }. It answers with SR_MSG_SCRIPT_ANSWER to the
+// script port, with a send right to the same port and in `data` JSON { id, path } or { id, error }.
+enum { SR_SCRIPT_SOURCE = 0, SR_SCRIPT_LOG, SR_SCRIPT_RESULT, SR_SCRIPT_EXCEPTION, SR_SCRIPT_SNAPSHOT, SR_SCRIPT_WARNING, SR_SCRIPT_SCREENSHOT };
 enum { SR_SCRIPT_FLAG_SNAPSHOT = 1, SR_SCRIPT_FLAG_JSON = 2 };
 typedef struct {
   mach_msg_header_t h;

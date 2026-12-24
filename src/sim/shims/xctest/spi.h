@@ -4,6 +4,7 @@
 #pragma once
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+@class UIEvent;
 #include <xpc/xpc.h>
 
 @interface NSObject (SRXCTestCore)
@@ -91,7 +92,8 @@
 - (id)initWithConnection:(id)connection pid:(int)pid remoteInterfaceCapabilities:(id)capabilities;
 + (id)capabilitiesBuilder;
 - (id)capabilities;
-// XCTImage and what it is made of
+// XCTScreenshotRequest, XCTImage and what it is made of
+- (CGRect)rect;
 - (instancetype)initWithUniformTypeIdentifier:(NSString *)uti compressionQuality:(double)quality;
 - (instancetype)initWithScale:(double)scale;
 - (instancetype)initWithData:(NSData *)data encodedIn:(id)encoding metadata:(id)metadata;
@@ -119,9 +121,22 @@
 - (void)performWithAXTimeout:(double)timeout block:(void (^)(void))block;
 - (id)initWithAccessibilityFramework:(id)framework;
 - (id)snapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters timeoutControls:(id)timeout error:(NSError **)error;
+// XCElementSnapshot
+- (void)enumerateDescendantsUsingBlock:(void (^)(id part))block;
+- (CGRect)frame;
+- (void)setFrame:(CGRect)frame;
+// XCTAutomationSession
 - (NSDictionary *)attributesForElement:(id)element attributes:(NSArray *)attributes error:(NSError **)error;
 - (id)parameterizedAttribute:(NSString *)attribute forElement:(id)element parameter:(id)parameter error:(NSError **)error;
 - (void)fetchMatchesForQuery:(id)query reply:(void (^)(id results, NSError *error))reply;
 - (void)notifyWhenMainRunLoopIsIdle:(void (^)(id value, NSError *error))reply;
 - (void)notifyWhenAnimationsAreIdle:(void (^)(id value, NSError *error))reply;
+// AXCodeLoader
++ (id)defaultLoader;
+- (BOOL)isInitialLoadFinished;
+// UIApplication, UIKeyboardImpl, UIKeyboardTaskQueue
+- (UIEvent *)_touchesEvent;
++ (id)activeInstance;
+- (id)taskQueue;
+- (BOOL)isEmpty;
 @end

@@ -80,6 +80,10 @@ and tile contents are IOSurfaces painted by the GPU process. They arrive as `CAI
 drawn by the app's in-process render server. IOSurfaces are real host kernel surfaces (`com.apple.IOSurface.Remote`),
 so a mach port made in one sim process looks the surface up fine in another.
 
+A tap on a page that isn't drawn yet is lost: WebKit answers it with `-[WKContentView _commitPotentialTapFailed]`, in the
+Simulator too. The first page after an app is installed, or in a new profile, takes 150 to 350 ms from the end of its load
+to its first frame, later ones 60 ms or less. A test that taps as soon as the element exists has to tap again.
+
 Seen in the logs and harmless so far: the WebContent process logs `XPCServiceEventHandler: … Exiting: Received XPC
 event type: XPC_ERROR_CONNECTION_INVALID` once it is set up, but it keeps running and serving the page. Also expected:
 failures to reach RunningBoard (process assertions), pkd (audio unit discovery in the GPU process), fontservicesd,

@@ -43,7 +43,8 @@ BOOL Parse(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *name
 NSString *AbsolutePath(NSString *p);
 
 // ---- commands with a file of their own
-NSString *RunRequest(NSArray<NSString *> *args, NSMutableDictionary **request);   // launch.m: `run`'s arguments; the error
+NSString *RunRequest(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *capture, NSMutableDictionary **request);   // launch.m
+NSDictionary *Opening(NSString *url);      // launch.m: a `run` request's `launch`
 void SetVariables(NSMutableArray<NSString *> *env, NSDictionary<NSString *, NSString *> *vars);
 NSDictionary *DeterminismOptions(void);    // determinism.m: `run`'s options for that, and the variables they stand for
 NSString *DeterminismVariables(NSMutableDictionary *options, NSMutableDictionary<NSString *, NSString *> *vars);   // the error
@@ -58,7 +59,10 @@ int Crash(NSArray<NSString *> *args);      // crash.m
 int Eval(NSArray<NSString *> *args);       // eval.m
 NSString *Target(NSString *target);        // eval.m: a locator as an agent writes it, as JavaScript
 NSString *Quoted(NSString *s);             // eval.m: a JavaScript string literal
+int Capture(NSArray<NSString *> *args);    // capture/
+int Diff(NSArray<NSString *> *args);       // diff.m
 int Reload(NSArray<NSString *> *args);     // reload/
+int Build(NSArray<NSString *> *args);      // build/
 int Test(NSArray<NSString *> *args);       // test/
 int Set(NSArray<NSString *> *args);        // set.m
 NSString *SettingsVariable(NSArray<NSString *> *pairs, NSString **problem);   // set.m: the SIMRUN_SETTINGS of `run --set`

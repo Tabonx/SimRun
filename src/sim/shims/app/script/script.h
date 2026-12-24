@@ -1,6 +1,6 @@
 // script.h — what the script module's parts share (see script.m for the whole picture).
 #pragma once
-#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 #import "app.h"
 #import <JavaScriptCore/JavaScriptCore.h>   // classes are looked up at runtime: JavaScriptCore isn't linked
 
@@ -34,6 +34,7 @@ JSValue *SRThrow(NSString *msg);
 - (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags emit:(void (^)(uint32_t kind, NSString *text))emit;
 - (void)start;
 - (void)cancel:(NSString *)reason;
+- (void)answer:(NSString *)json;   // SimRun's, to SR_SCRIPT_SCREENSHOT; any thread
 @end
 
 // context.m: `body`, a call into JS to make later, as part of the script running now. Every callback from native code
@@ -57,6 +58,8 @@ NSArray<UIWindow *> *SRWindows(void);
 // running (UIKit drops touches).
 NSArray *SROtherParts(id element);
 NSDictionary *SRTapPoint(id element);
+// The view a finger at p, a scene point, touches.
+UIView *SRViewTouchedAt(CGPoint p);
 BOOL SRTransitioning(void);
 
 // axweb.m: the elements found in a web view (nil if its page was never asked), and asking the pages of web views with
@@ -80,9 +83,11 @@ void SRInstallWebBindings(JSValue *native);    // web.m: JavaScript in the app's
 // axload.m: UIKit's accessibility support. SRAXPreloadAfterFirstFrame loads its libraries (and
 // JavaScriptCore) in the background; SRAXStart turns it on (NO: it can't in this runtime, or SCRIPT_AX_FULL is set).
 // SRAXNeed loads the bundles of the frameworks an object's classes come from (YES if there were any), and
-// SRAXUpdateInformation applies what was loaded to the views there are.
+// SRAXUpdateInformation applies what was loaded to the views there are. SRAXInstallCategoriesAtOnce has UIKit's bundle
+// give UIKit's classes their accessibility as it loads, not a second later (NO: it can't in this runtime).
 void SRAXPreloadAfterFirstFrame(void);
 BOOL SRAXStart(void);
+BOOL SRAXInstallCategoriesAtOnce(void);
 BOOL SRAXNeed(id object);
 void SRAXUpdateInformation(void);
 

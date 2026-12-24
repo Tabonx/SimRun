@@ -1,0 +1,50 @@
+#!/bin/zsh -f
+# check: own-server timeout=240
+# simrun capture (docs/capture.md): the matrix, states that fail, what differs from an earlier capture, and what is left.
+fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
+capture() { simrun capture "$@" > $TMP/out 2>&1; }
+cd $TMP
+cat > states.js <<'JS'
+const increment = () => app.getByRole('button', { name: 'Increment' }).tap();
+({
+  first: {},
+  counted: { run: async () => { await increment(); console.log('once') } },
+  missing: { waitFor: 'Nowhere' },
+})
+JS
+capture -o one -f states.js --only first --only counted --set appearance=light,dark -d 'iPhone SE (3rd generation)' $APPS/SUI.app || fail "capture"
+for name in first counted; do
+  for look in light dark; do
+    [[ $(sips -g pixelWidth one/$name-$look.png) == *": 750" ]] || fail "$name-$look.png"
+  done
+done
+[[ -s one/sheet.png ]] || fail "no sheet"
+grep -q 'button "Count: 1, Increment"' one/counted-dark.txt || fail "the text of a screen"
+grep -q once $TMP/out || fail "what a state logs"
+
+capture -o two -f states.js --only first --set appearance=dark,light -d 'iPhone SE (3rd generation)' --against one $APPS/SUI.app || fail "differs from itself"
+[[ -e two/first-dark-diff.png ]] && fail "a picture of no difference"
+sed 's/first: {}/first: increment/' states.js > other.js
+capture -o two -f other.js --only first --set appearance=dark,light -d 'iPhone SE (3rd generation)' --against one $APPS/SUI.app && fail "exit status for a difference"
+grep -q -- '- button "Count: 0, Increment"' $TMP/out && grep -q 'the picture changed at ' $TMP/out && [[ -s two/first-dark-diff.png ]] || fail "what differs"
+
+capture -o three -f states.js --only missing --timeout 20 $APPS/SUI.app && fail "exit status for a state that failed"
+grep -q "missing-failed.png" $TMP/out && [[ -s three/missing-failed.png ]] || fail "the screen of a state that failed"
+echo '{ "a": { "tap": "x" } }' > wrong.json
+capture -o three -f wrong.json $APPS/SUI.app
+(( $? == 2 )) && grep -q "there is no tap, only args" $TMP/out || fail "a wrong state"
+
+simrun run --detach --headless -p signed-in $APPS/SUI.app > /dev/null
+simrun eval SUI "objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'setObject:forKey:', 'me', 'user')"
+simrun quit SUI
+echo "export default { a: async () => console.log(String(objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'stringForKey:', 'user'))) }" > user.js
+capture -o four -f user.js -p signed-in $APPS/SUI.app && grep -q me $TMP/out || fail "the data of a profile"
+[[ $(simrun profiles $APPS/SUI.app) == *": signed-in" ]] || fail "left: $(simrun profiles $APPS/SUI.app)"
+
+echo "({ a: async () => { await sleep(60000) } })" > slow.js
+simrun capture -o five -f slow.js $APPS/SUI.app &
+until simrun list | grep -q SUI; do kill -0 $! || fail "ended early"; sleep 0.2; done
+kill -9 $!
+for i in {1..50}; do simrun list | grep -q SUI || break; sleep 0.2; done
+simrun list | grep -q SUI && fail "an app outlives the capture that was killed"
+echo ok

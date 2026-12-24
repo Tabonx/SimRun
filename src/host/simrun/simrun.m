@@ -7,11 +7,10 @@
 // app's, and Ctrl-C (or killing simrun) terminates the app.
 #import <Foundation/Foundation.h>
 #import "client.h"
+#import "build/build.h"
 #import "running/running.h"
 
 static const char kUsageText[] =
-  "usage: simrun <command> [options]\n"
-  "\n"
   "  run [options] <App.app | sim-binary> [args...]\n"
   "        Run an app in SimRun (started in the background if it isn't open). Its output goes to this terminal,\n"
   "        Ctrl-C quits it, and simrun exits with its status. Arguments after the app are the app's.\n"
@@ -43,20 +42,23 @@ static const char kUsageText[] =
   "        --camera-loop          play the --camera video file over and over (CAMERA_INPUT_LOOP=1)\n"
   "        --reload               let simrun reload also replace views' bodies with views of other types (RELOAD=1)\n"
   "        --set <key>=<value>    start it with this setting (repeatable), as simrun set changes it later\n"
-  "        --clock <speed>        the app's time: manual, which passes only while a script waits, or how many times\n"
-  "                               faster than real time it passes\n"
+  "        --clock <speed>        the app's time: manual, which passes only while a script waits, jump, which skips\n"
+  "                               what a script and the app only wait for, or how many times faster than real\n"
+  "                               time it passes\n"
   "        --date <date>          the date the app starts at: 2026-01-31, 2026-01-31T09:30 (in its time zone) or\n"
   "                               2026-01-31T09:30:00Z\n"
   "        --time-zone <name>     the app's time zone, e.g. Europe/Prague\n"
   "        --seed <number>        random numbers and UUIDs that are the same in every run\n"
   "        --record <file.har>    record the app's HTTP requests and their responses, without credentials\n"
-  "        --replay <file.har>    answer its HTTP requests from a recording, offline\n"
+  "        --replay <file.har>    answer its HTTP requests from a recording, offline; with --record of the\n"
+  "                               same file too, the ones it lacks come from the network and are added\n"
   "        --network <condition>  offline, slow or latency=<ms>,rate=<kB/s>\n"
   "        --detach               return as soon as the app is usable (it has drawn its first frame and takes\n"
   "                               scripts) and leave it running, its output in a log (simrun logs). If it can't\n"
   "                               start or crashes, say why, with the end of its log\n"
   "        --wait-for <element>   with --detach: return only once this is on screen: a text, or a locator such\n"
   "                               as 'getByRole(\"button\", { name: \"Save\" })'\n"
+  "        --while <pid>          with --detach: quit it when this process ends. In a script: --while $$\n"
   "        --open-url <url>       launch it with this URL, as openurl opens one\n"
   "        --timeout <s>          with --detach: how long to wait for all that (default 60)\n"
   "  relaunch <pid | app> [-p <profile>] [--wait-for <element>] [--timeout <s>]\n"
@@ -74,8 +76,25 @@ static const char kUsageText[] =
   "                             --help lists the options\n"
   "  quit <pid | app> [-p <profile>]\n"
   "                             quit a running app (app: its name, bundle ID or executable)\n"
-  "  screenshot <pid | app> [-p <profile>] [-o <file.png>]\n"
-  "                             save a running app's screen (default: ./<app>.png)\n"
+  "  screenshot <pid | app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>] [--now]\n"
+  "                             save a running app's screen (default: ./<app>.png) once nothing moves on it, after 2 s\n"
+  "                             at the latest; --now: as it is. At --scale 1 it costs an agent least, and a pixel is\n"
+  "                             where app.tap(x, y) points\n"
+  "  diff [--exact] [--ignore <x,y,width,height>]... [-o <file.png>] <a.png> <b.png>\n"
+  "                             whether two screenshots show the same, and where (in points) not; exits 1 if they\n"
+  "                             don't. Leaves out the status bar, the home indicator, a caret and faint noise;\n"
+  "                             --exact: only what --ignore says. -o: the second one with the changes in red\n"
+  "  capture -o <folder> [-f <states.js>] [-d <device>]... [--set <key>=<value>,<value>...]... [--against <folder>]\n"
+  "          [--only <state>]... [-j <n>] [run options] <App.app> [args...]\n"
+  "                             a picture of each state on each device with each combination of settings, every one of\n"
+  "                             a run of its own, headless and with no data (-p: with a copy of this profile's), n\n"
+  "                             (8 at most) at once. Into the folder go <state>.png, its text <state>.txt and sheet.png with them\n"
+  "                             all. Without -f there is one state, the first screen. The file has them as an object:\n"
+  "                               ({ home: {},\n"
+  "                                  about: { openURL: 'app://about', waitFor: 'Version' },\n"
+  "                                  menu: { args: ['-demo'], run: async () => { await app.getByText('More').tap() } } })\n"
+  "                             --only: just these ('menu-*'); --against: what differs from an earlier capture, in\n"
+  "                             text and picture, with <state>-diff.png. Exits 1 if a state failed or differs\n"
   "  set <pid | app> [-p <profile>] [<key>=<value>...]\n"
   "                             switch what the Simulator's menus and simctl ui do while the app runs, e.g.\n"
   "                             appearance=dark text-size=accessibility3 orientation=landscape-left time=9:41;\n"
@@ -92,8 +111,14 @@ static const char kUsageText[] =
   "  reload <pid | app> [-p <profile>] [--watch] [--command <swiftc command>] [<file.swift>...]\n"
   "                             compile the Swift files that changed since the app was built (or these) the way its\n"
   "                             last Xcode build did, and put them into the running app, which keeps its state and\n"
-  "                             draws again; --watch: again on every change; --command: how an app that Xcode didn't\n"
+  "                             draws again. An app from `simrun build` is built and started again when a change can't\n"
+  "                             be reloaded. --watch: again on every change; --command: how an app that Xcode didn't\n"
   "                             build is compiled\n"
+  "  build [<xcodebuild arguments>]\n"
+  "                             build as xcodebuild does with these arguments (build or build-for-testing), but only\n"
+  "                             once with xcodebuild itself: after that Xcode's build service is asked directly, which\n"
+  "                             takes a fraction of the time. Prints errors and warnings only. Without arguments: what\n"
+  "                             was last built in this directory\n"
   "  openurl <pid | app> [-p <profile>] <url>\n"
   "                             open a URL in an app: a scheme it declares, or a universal link of an associated\n"
   "                             domain. An app that has exited is launched for it, as it was run before\n"
@@ -150,6 +175,9 @@ static const char kUsageText[] =
   "                             the socket, as ios_webkit_debug_proxy -s unix:<socket> takes it\n"
   "  profiles [<bundle ID | App.app>]\n"
   "                             apps' data containers: their default one and their profiles\n"
+  "  profiles delete <app> <profile>...\n"
+  "                             delete these, with all the app's data in them; 'test-*' names several. A profile that\n"
+  "                             only headless runs have used goes by itself after a week\n"
   "  state save <app> <name> [-p <profile>]\n"
   "                             keep the app's data as it is now under this name: files, preferences, keychain, app\n"
   "                             groups. It takes no time and no space. App: a running one, a bundle ID or an .app\n"
@@ -204,21 +232,14 @@ static NSString *UsageOf(NSString *command) {
   return found.count ? [found componentsJoinedByString:@"\n"] : nil;
 }
 
-static int Help(NSArray<NSString *> *args) {
-  NSString *usage = args.count ? UsageOf(args[0]) : @(kUsageText);
-  if (!usage) {
-    return FailWith(Error(@"usage", @"unknown command %@ (simrun help lists them)", args[0]), nil);
-  }
-  puts(usage.UTF8String);
-  return kOK;
-}
+static NSString *Overview(void);
 
 int Usage(void) {
   NSString *usage = gCommand ? UsageOf(gCommand) : nil;
   if (gJSON) {
     return FailWith(Error(@"usage", @"wrong arguments (simrun help %@)", gCommand ?: @"lists them"), nil);
   }
-  fprintf(stderr, "%s\n", usage ? [@"wrong arguments, usage:\n" stringByAppendingString:usage].UTF8String : kUsageText);
+  fprintf(stderr, "%s\n", (usage ? [@"wrong arguments, usage:\n" stringByAppendingString:usage] : Overview()).UTF8String);
   return kUsage;
 }
 
@@ -248,7 +269,10 @@ static int ListAll(void) {
     PrintTable(rows);
   }
   rows = [NSMutableArray arrayWithObject:@[ @"SIMULATOR", @"NAME", @"RUNTIME", @"APPS", @"RUNS", @"MEMORY", @"OWNER", @"FOLDER" ]];
-  for (NSDictionary *s in SRBootedSimulators()) {
+  SRLook *look = [SRLook now];
+  for (NSDictionary *found in look.simulators) {
+    NSMutableDictionary *s = [found mutableCopy];
+    [s addEntriesFromDictionary:[look detailsOfSimulator:found]];
     NSMutableDictionary *simulator = [@{ @"udid": s[@"udid"], @"name": s[@"name"], @"runtime": s[@"runtime"], @"apps": s[@"apps"], @"memory": s[@"memory"],
                                          @"deviceSet": s[@"set"], @"runningSeconds": @(lround(-[s[@"started"] timeIntervalSinceNow])) } mutableCopy];
     simulator[@"owner"] = s[@"owner"];
@@ -350,15 +374,21 @@ static int Hub(NSArray<NSString *> *args) {
 static int Screenshot(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output" }, nil, 1, 1, o, rest)) {
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-o": @"output", @"--output": @"output", @"--scale": @"scale", @"--now": @"now" }, @[ @"--now" ], 1, 2, o, rest)) {
     return kUsage;
   }
-  NSDictionary *reply = Request(About(@"screenshot", rest[0], o), NO);
+  NSMutableDictionary *req = About(@"screenshot", rest[0], o);
+  if (o[@"scale"] && [o[@"scale"] doubleValue] <= 0) {
+    return FailWith(Error(@"usage", @"--scale takes the pixels per point, such as 1"), nil);
+  }
+  req[@"now"] = o[@"now"];
+  req[@"scale"] = o[@"scale"] ? @([o[@"scale"] doubleValue]) : nil;
+  NSDictionary *reply = Request(req, NO);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }
   NSData *png = reply[@"png"];
-  NSString *out = o[@"output"];
+  NSString *out = o[@"output"] ?: rest.count > 1 ? rest[1] : nil;
   if (!out) {
     NSString *name = [rest[0] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
     if ([name rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound) {
@@ -583,10 +613,12 @@ static int WebInspector(NSArray<NSString *> *args) {
 
 static int Profiles(NSArray<NSString *> *args) {
   NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{}, nil, 0, 1, nil, rest)) {
+  BOOL delete = [args.firstObject isEqualToString:@"delete"];
+  if (!Parse(delete ? [args subarrayWithRange:NSMakeRange(1, args.count - 1)] : args, @{}, nil, delete ? 2 : 0, delete ? NSUIntegerMax : 1, nil, rest)) {
     return kUsage;
   }
   NSMutableDictionary *req = [@{ @"action": @"profiles" } mutableCopy];
+  req[@"delete"] = delete ? [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)] : nil;
   if (rest.count) {
     BOOL exists = [NSFileManager.defaultManager fileExistsAtPath:rest[0]];
     req[@"app"] = exists ? AbsolutePath(rest[0]) : rest[0];
@@ -594,6 +626,19 @@ static int Profiles(NSArray<NSString *> *args) {
   NSDictionary *reply = Request(req, YES);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
+  }
+  if (delete) {
+    NSArray *deleted = reply[@"deleted"], *running = reply[@"running"];
+    if (running.count) {
+      reply = Error(@"failed", @"%@ is running in %@: quit it there first", reply[@"id"], [running componentsJoinedByString:@", "]);
+      return FailWith(reply, @{ @"deleted": deleted });
+    }
+    if (gJSON) {
+      PrintJSON(@{ @"deleted": deleted });
+    } else {
+      Print([@"deleted " stringByAppendingString:[deleted componentsJoinedByString:@", "]]);
+    }
+    return kOK;
   }
   if (gJSON) {
     PrintJSON(@{ @"apps": reply[@"apps"] });
@@ -726,45 +771,124 @@ static int Log(NSArray<NSString *> *args) {
   return args.count ? Usage() : Logs(@[ @"-n", @"50", @"-f" ]);
 }
 
+// ---------------------------------------------------------------- main
+static const struct {
+  const char *name;
+  int (*run)(NSArray<NSString *> *args);
+  const char *does;   // in simrun help; NULL: named there by another
+} kCommands[] = {
+  { "run", Run, "run an app; --detach leaves it running, --headless without a window" },
+  { "eval", Eval, "run a script in an app: read the screen, tap, type, expect; --snapshot prints the screen" },
+  { "screenshot", Screenshot, "save the screen of an app" },
+  { "diff", Diff, "whether two screenshots show the same, and where not" },
+  { "capture", Capture, "pictures of many states, devices and settings at once; compare with earlier ones" },
+  { "set", Set, "change appearance, text size, orientation, status bar and more" },
+  { "logs", Logs, "what an app has written, and why it exited" },
+  { "crash", Crash, "why an app crashed last" },
+  { "list", List, "the running apps" },
+  { "relaunch", Relaunch, "quit an app and run it again as it was" },
+  { "build", Build, "build as xcodebuild does, in a fraction of the time" },
+  { "reload", Reload, "put edited Swift files into a running app" },
+  { "quit", Quit, "quit an app" },
+  { "test", Test, "run XCTest, Swift Testing and UI tests" },
+  { "state", State, "save, restore and delete an app's data" },
+  { "profiles", Profiles, "the separate data containers of an app; delete them" },
+  { "devices", Devices, "the device types to run as" },
+  { "runtimes", Runtimes, "the installed iOS and watchOS runtimes" },
+  { "openurl", OpenURL, "open a URL in an app" },
+  { "push", Push, "push a notification to an app" },
+  { "notifications", Notifications, "what an app has scheduled and got; tap one" },
+  { "privacy", Privacy, "an app's permissions" },
+  { "location", Location, "where the device is" },
+  { "background", Background, "move an app to the background; also foreground, lock, unlock" },
+  { "foreground", Foreground, NULL },
+  { "lock", Lock, NULL },
+  { "unlock", Foreground, NULL },
+  { "memory-warning", MemoryWarning, "send an app a memory warning" },
+  { "background-tasks", BackgroundTasks, "an app's BGTaskScheduler requests; run one" },
+  { "widgets", Widgets, "an app's widgets; draw their timelines" },
+  { "intents", Intents, "an app's App Intents" },
+  { "intent", Intent, "perform an App Intent" },
+  { "store", Store, "test purchases" },
+  { "addmedia", AddMedia, "add photos, videos and contacts" },
+  { "pick", Pick, "answer an app's file picker" },
+  { "inspect", Inspect, "the layer tree of an app" },
+  { "webinspector", WebInspector, "the socket for WebKit's inspectors" },
+  { "show", Show, "bring an app's window to the front" },
+  { "hub", Hub, "open a window with all apps and simulators" },
+  { "remote", Remote, "use the running apps from a web browser" },
+  { "mcp", MCP, "serve all this as an MCP server" },
+  { "skill", Skill, "print or install the skill for coding agents" },
+  { "status", Status, "whether SimRun is running" },
+  { "stop", Stop, "quit SimRun and every app in it" },
+  { "log", Log, NULL },
+};
+enum { kCommandCount = sizeof kCommands / sizeof *kCommands };
+
+static NSString *Overview(void) {
+  NSMutableString *s = [NSMutableString stringWithString:@"usage: simrun <command> [options]\n\n"];
+  for (int i = 0; i < kCommandCount; i++) {
+    if (kCommands[i].does) {
+      [s appendFormat:@"  %-18s%s\n", kCommands[i].name, kCommands[i].does];
+    }
+  }
+  [s appendString:@"\nsimrun help <command> has its options, simrun help all everything. The skill (simrun skill) has examples.\n"];
+  return s;
+}
+
+// For who takes simrun for simctl or a command line of Playwright's.
+static NSString *Meant(NSString *command) {
+  NSString *script = @"simrun eval <app> 'await app.getByRole(\"button\", { name: \"Save\" }).tap()'";
+  NSString *run = @"simrun run --detach <App.app>";
+  NSDictionary *meant = @{
+    @"tap": script, @"click": script, @"type": script, @"fill": script, @"press": script, @"swipe": script, @"scroll": script, @"wait": script,
+    @"snapshot": @"simrun eval <app> --snapshot", @"launch": run, @"install": run, @"boot": run, @"open": run,
+    @"terminate": @"simrun quit <app>", @"kill": @"simrun quit <app>", @"uninstall": @"simrun profiles", @"ui": @"simrun set <app>",
+    @"record": @"simrun eval <app> --video <file.mp4>", @"version": @"simrun status", @"--version": @"simrun status",
+  };
+  return meant[command] ? [@"do that with " stringByAppendingString:meant[command]] : @"simrun help lists them";
+}
+
+static int Help(NSArray<NSString *> *args) {
+  NSString *command = args.firstObject, *usage = !command ? Overview() : [command isEqual:@"all"] ? @(kUsageText) : UsageOf(command);
+  if (!usage) {
+    return FailWith(Error(@"usage", @"unknown command %@: %@", command, Meant(command)), nil);
+  }
+  puts(usage.UTF8String);
+  return kOK;
+}
+
 int main(int argc, char **argv) {
   @autoreleasepool {
     signal(SIGPIPE, SIG_IGN);
+    if ([@(argv[0]).lastPathComponent isEqualToString:SRRecorderName]) {
+      return SRRecordService(argc, argv);
+    }
     if (argc < 2) {
       return Usage();
+    }
+    if (argc == 3 && !strcmp(argv[1], "build-server")) {
+      return SRServeBuilds(@(argv[2]));
     }
     NSString *cmd = @(argv[1]);
     NSMutableArray<NSString *> *args = [NSMutableArray array];
     for (int i = 2; i < argc; i++) {
       [args addObject:@(argv[i])];
     }
-    static const struct {
-      const char *name;
-      int (*run)(NSArray<NSString *> *args);
-    } commands[] = {
-      { "run", Run }, { "relaunch", Relaunch }, { "logs", Logs }, { "list", List }, { "quit", Quit }, { "show", Show }, { "hub", Hub }, { "screenshot", Screenshot },
-      { "set", Set }, { "eval", Eval }, { "reload", Reload }, { "mcp", MCP }, { "test", Test }, { "inspect", Inspect }, { "webinspector", WebInspector }, { "pick", Pick }, { "profiles", Profiles }, { "state", State }, { "runtimes", Runtimes },
-      { "devices", Devices }, { "status", Status }, { "remote", Remote }, { "crash", Crash }, { "stop", Stop }, { "log", Log }, { "skill", Skill },
-      { "openurl", OpenURL }, { "background", Background }, { "foreground", Foreground }, { "lock", Lock }, { "unlock", Foreground },
-      { "memory-warning", MemoryWarning }, { "push", Push }, { "notifications", Notifications }, { "privacy", Privacy },
-      { "location", Location }, { "widgets", Widgets }, { "intents", Intents }, { "intent", Intent },
-      { "background-tasks", BackgroundTasks },
-      { "store", Store },
-      { "addmedia", AddMedia },
-    };
-    for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) {
-      if (!strcmp(commands[i].name, argv[1])) {
+    for (int i = 0; i < kCommandCount; i++) {
+      if (!strcmp(kCommands[i].name, argv[1])) {
         gCommand = cmd;
         BOOL help = [args isEqual:@[ @"--help" ]] || [args isEqual:@[ @"-h" ]];
-        if (help && commands[i].run != Test) {   // which has a page of its own
+        if (help && kCommands[i].run != Test) {   // which has a page of its own
           return Help(@[ cmd ]);
         }
         FollowServer(argv);
-        return commands[i].run(args);
+        return kCommands[i].run(args);
       }
     }
     if ([cmd isEqualToString:@"help"] || [cmd isEqualToString:@"-h"] || [cmd isEqualToString:@"--help"]) {
       return Help(args);
     }
-    return FailWith(Error(@"usage", @"unknown command %@ (simrun help lists them)", cmd), nil);
+    return FailWith(Error(@"usage", @"unknown command %@: %@", cmd, Meant(cmd)), nil);
   }
 }

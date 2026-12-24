@@ -32,7 +32,7 @@ $(LIB)/simpair: $(SIMPAIR_OBJ) $(SIM)/simpair/Entitlements.plist | $(LIB)
 	@$(SIGN) $@ 2>/dev/null
 
 # simshell: SpringBoard's numbers for the device's display (docs/scenes.md); SpringBoardUI loads only with its entitlement
-SIMSHELL_OBJ := $(call sim_objs,$(SIM)/simshell/simshell.m)
+SIMSHELL_OBJ := $(call sim_objs,$(SIM)/simshell/simshell.m $(SIM)/shims/template/dyld.c)
 $(LIB)/simshell: $(SIMSHELL_OBJ) $(SIM)/simshell/Entitlements.plist | $(LIB)
 	$(SIM_LINK) $(SIMSHELL_OBJ) -framework Foundation -framework CoreGraphics \
 	  -Wl,-sectcreate,__TEXT,__entitlements,$(SIM)/simshell/Entitlements.plist -o $@
@@ -64,7 +64,7 @@ $(LIB)/xpcservices.dylib: $(XPCSERVICES_OBJ) $(COMMON_OBJ) | $(LIB)
 # tccd's questions are answered by shims/tccd/server.m. The private frameworks' symbols
 # (FrontBoardServices, GraphicsServices, BackBoardServices...) are looked up at load.
 APP_DIR := $(SHIMS)/app
-APP_MODULES := accessibility locale settings container watch render system scenes statusbar keyboard hid textinput pboard drag docpicker keychain http webkit mps script tcc audio camera motion reload
+APP_MODULES := accessibility locale settings container watch render system scenes statusbar keyboard hid textinput pboard drag docpicker keychain http webkit mps script tcc audio camera motion reload swift
 APP_OBJ := $(call sim_objs,$(APP_DIR)/app.m $(foreach m,$(APP_MODULES),$(wildcard $(APP_DIR)/$(m)/*.m)))
 TCC_SERVER_OBJ := $(call sim_objs,$(SHIMS)/tccd/server.m)
 $(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(SIM)/common -I$(APP_DIR) -I$(SHIMS)/tccd -I$(GEN)
@@ -122,8 +122,9 @@ $(LIB)/wcd.dylib: $(WCD_OBJ) | $(LIB)
 
 # shims/xctest: xctest.dylib, in the processes `simrun test` runs tests in (docs/xctest.md)
 XCTEST_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/xctest/*.m))
+$(OBJ)/sim/$(SHIMS)/xctest/%.o: CPPFLAGS += -I$(SIM)/common
 $(LIB)/xctest.dylib: $(XCTEST_OBJ) | $(LIB)
-	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework UniformTypeIdentifiers -framework CoreGraphics -framework UIKit -o $@
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -framework UniformTypeIdentifiers -framework CoreGraphics -framework ImageIO -framework UIKit -o $@
 	@$(SIGN) $@
 
 # shims/containermanagerd: containermanagerd.dylib, in containermanagerd (SIMNS_DAEMON_INSERT), which would delete

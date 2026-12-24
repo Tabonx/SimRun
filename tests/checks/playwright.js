@@ -1,0 +1,39 @@
+// check: app=SUI min=26.0 timeout=120
+// playwright.js — what agents write from memory of Playwright: its names work, and an error names the right one.
+
+const throwsMatching = async (f, re) => {
+  try {
+    await f();
+  } catch (e) {
+    if (re.test(String(e))) {
+      return;
+    }
+    throw e;
+  }
+  throw new Error(`expected an error matching ${re}`);
+};
+
+const toggle = page.getByRole('switch', { name: 'A toggle' });
+await toggle.check();
+await expect(toggle).toBeChecked();
+await toggle.uncheck();
+await expect(toggle).not.toBeChecked();
+await toggle.click();
+await expect(toggle).toHaveValue('on');
+expect(await toggle.textContent()).toBe(await toggle.text());
+expect((await toggle.boundingBox()).width).toBeGreaterThan(0);
+await page.waitForTimeout(10);
+await page.getByRole('button', { name: 'Row 1' }).click();
+await expect(page.getByText('Detail 1')).toBeVisible();
+await page.goBack();
+await expect(toggle).toBeVisible();
+await throwsMatching(() => page.goBack(), /no back button/);
+
+await throwsMatching(() => toggle.hover(), /A locator has no hover\. It has: .*tap/);
+await throwsMatching(() => page.getByRole('button').getByText('x'), /no getByText\. Narrow it down with \.filter/);
+await throwsMatching(() => page.locator('div > a'), /no CSS.*getByRole/);
+await throwsMatching(() => page.snapshot().includes('x'), /gives a promise.*\(await app\.snapshot\(…\)\)\.includes/);
+await throwsMatching(() => expect(page.snapshot()).toContain('x'), /got a promise from app\.snapshot\(\)/);
+await throwsMatching(() => expect(toggle).toBeGone(), /has no toBeGone\. It has: toBeVisible/);
+await throwsMatching(() => page.screenshot({ path: 'screen.txt' }), /has to end in \.png/);
+return 'all steps passed';

@@ -17,7 +17,7 @@ simrun eval Showcase -f flow.js       # or a script on stdin: simrun eval Showca
 $ simrun eval Showcase --snapshot 'await app.getByRole("button", { name: "Keyboard" }).tap()'
 Snapshot after the script:
 navigationBar:
-  e34 button "Showcase" #BackButton
+  e34 button "Back" #BackButton
   e35 heading "Keyboard"
 e17 image "Keyboard, Filled" #keyboard.fill
 e18 text "Keyboard"
@@ -73,7 +73,7 @@ anywhere else; `--claude` also links Claude Code's `~/.claude/skills` to it), an
 
 ## The API
 
-Globals: `app`, `expect`, `objc`, `sleep(ms)`, `setTimeout`, `clearTimeout`, `console`. They can't be reassigned, so
+Globals: `app` (also as `page`), `expect`, `objc`, `sleep(ms)`, `setTimeout`, `clearTimeout`, `console`. They can't be reassigned, so
 a script can't break the next one by accident.
 
 **The screen.** `await app.snapshot({ all, diff })` is the screen as text, as above: the accessibility elements on screen in
@@ -97,6 +97,7 @@ labelled group, web view). Each line is `ref role "name" value= #id states`:
 | `app.getByText(text, { exact })` | by name |
 | `app.getByLabel(text, { exact })` | controls (anything but text and headings) by name |
 | `app.getByTestId(id)` | by accessibility identifier, exactly (or a RegExp) |
+| `app.getByPlaceholder(text, { exact })` | text fields by their placeholder, while they are empty |
 | `app.ref("e12")` | the element a snapshot showed with that ref |
 | `.first()`, `.last()`, `.nth(i)`, `.filter({ hasText, hasNotText, visible })` | narrowing down |
 
@@ -115,28 +116,36 @@ error lists elements with similar names.
 | `type(text)` | focus the text field, type at the cursor one character at a time (`\n`, `\t`: the Enter and Tab keys) |
 | `press(key)` | a key, Playwright's names: `"Enter"`, `"Meta+A"`, `"Shift+Tab"`, `"ArrowDown"` |
 | `scrollIntoView()` | |
+| `scrollToEnd({ edge })` | what the element is in, a carousel for one, as `app.scrollToEnd` |
 | `activate()` | the element's accessibility action (a VoiceOver double tap), for when a tap can't reach it |
 | `count()`, `all()`, `isVisible()`, `isEnabled()` | right now, no waiting |
 | `info()`, `text()`, `value()` | the element's record, name, value (waits for it to exist) |
 | `waitFor({ state })` | `"visible"`, `"hidden"`, `"attached"` or `"detached"` |
 
+Playwright's names work where ours differ (`js/playwright.js`), as agents write them from memory: `click`, `textContent`,
+`inputValue`, `check`, `clear`, `boundingBox`, `page.locator("#id")`, `page.waitForTimeout`, `page.keyboard` and more. For
+a name there is not, the error lists those there are.
+
 **Assertions** on a locator retry until they hold or the timeout passes: `await expect(locator).toBeVisible()`, and
-`toBeHidden`, `toBeEnabled`, `toBeDisabled`, `toBeSelected`, `toBeFocused`, `toHaveText(t)`, `toContainText(t)`,
+`toBeHidden`, `toBeAttached`, `toBeEnabled`, `toBeDisabled`, `toBeSelected`, `toBeChecked`, `toBeFocused`, `toHaveText(t)`, `toContainText(t)`,
 `toHaveValue(v)`, `toHaveCount(n)`; `.not.` negates; the last argument can be `{ timeout }`. On any other value they
 check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`, `toBeFalsy`, `toBeGreaterThan`,
-`toBeLessThan`.
+`toBeLessThan`, `toBeCloseTo`, `toHaveLength`, `toBeNull` and so on.
 
 **Raw input and the rest of `app`:**
 
 | | |
 |---|---|
 | `app.tap(x, y)`, `app.longPress(x, y, { duration })`, `app.swipe(x0, y0, x1, y1, { duration })` | touches at scene points. With `settle: false` they return when the finger is up, to touch what still moves |
+| `app.scrollToEnd({ edge, timeout })` | what is in the middle of the screen, to its `"bottom"` (default), `"top"`, `"left"` or `"right"`, however much loads on the way; `false` if the end keeps moving away for `timeout` ms (10000) |
+| `app.scrollTo(locator, { edge, timeout })` | the same, but only until the element is on screen, for a row of a long list that doesn't exist yet |
 | `app.crown(delta, { duration })` | watchOS: the Digital Crown turned as a scroll of `delta` points would turn it (positive: down), through hid like the Mac's scroll wheel ([watchos.md](watchos.md#the-digital-crown)); throws in an iPhone app |
 | `app.type(text)` | text, into whatever text input has keyboard focus |
 | `app.press(key)` | a key, into whatever has keyboard focus |
 | `await app.set({ appearance: "dark", … })`, `app.settings()` | switch what `simrun set` does ([fidelity.md](fidelity.md#settings)); what is set. `locale` and `layout-direction` start the app again, which ends the script |
 | `app.waitForIdle({ quiet, timeout })` | until no frame has been drawn for `quiet` ms (100), at most `timeout` ms (2000) |
 | `app.clock`, `app.route(…)`, `app.unroute(…)`, `app.network` | the app's time, and its HTTP requests ([determinism.md](determinism.md)) |
+| `await app.screenshot({ path })` | the screen once it has settled, into a PNG. The path is relative to the folder of `simrun`, which gets missing folders. SimRun writes the file, as `--sandbox` keeps the app from it, and only one that ends in `.png` |
 | `app.screen()` | `{ width, height, scale }`, in points |
 | `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }` |
 | `await app.ax.tree({ all })` | the raw accessibility tree with class names (`all`: with containers) |
@@ -191,19 +200,26 @@ The library is split by concern (`src/sim/shims/app/script/`): `script.m` (the c
 timers, running a script), `ui.m` (touches and keys through the hid module, the frame count, the view dump), `ax.m` (the
 elements: roles, states, visibility, refs, reading order, scrolling into view), `axload.m` (loading UIKit's accessibility
 support), `axtap.m` (where a tap goes, running transitions), `axweb.m` (web views' elements) and `objcbridge.m`; on top of them the
-API in JS, `js/core.js` (formatting, waiting), `keyboard.js`, `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
+API in JS, `js/core.js` (formatting, waiting), `playwright.js` (its names), `keyboard.js`, `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
 has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
 so the native functions and the modules' shared internals never become globals, and each has its own source URL
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.
 
 **Waiting for the UI to settle** (`app.waitForIdle`, after every action) watches SimFramebuffer's count of presented
-frames (`SimRunFBFrameCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
+frames (`SimRunFBChangeCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
 doesn't count as quiet: a tap that pushes a page stalls it for about half a second while SwiftUI builds the page,
 before the first frame of the transition, and a wall-clock rule took that for the end of it. Nor is the UI settled while
 a view controller has a `transitionCoordinator`: for about 400 ms after an alert is in the tree at its final place, with
 its buttons answering `hitTest:`, UIKit drops the touches on them.
+Frames in which only the text cursor blinks don't count.
 Requests under way count as busy where they are seen, and on a manual clock it is exact
 ([determinism.md](determinism.md#on-a-manual-clock)).
+`--snapshot` needs no quiet of its own when the screen has stood still since the last wait and no script has touched the
+app or called `objc.send` since: one more look, a frame later, is enough. So reading a screen takes 30 ms instead of 115.
+
+**Scrolling to an end** (`app.scrollToEnd`) moves the scroll view under the point by 0.7 of a page at a time, two frames
+each, so every row of a lazy list appears as it does under a finger. The last 120 points are a real swipe: it hides or
+minimizes bars as a finger does. The scroll indicators go right away instead of 0.8 s later.
 
 ## JavaScriptCore
 
@@ -291,7 +307,7 @@ SwiftUI.AccessibilityNode [text] "Keyboard" (82,126 99x26)
 SwiftUI.VerticalTextView [textEntry] value="Type something…" (44,252 378x22)
 SwiftUI.AccessibilityNode [button] "Jump" (32,583 91x34)
 SwiftUI.AccessibilityNode [button] "Clear" (133,583 89x34)
-UIAccessibilityBackButtonElement [button] "Showcase" id=BackButton (20,62 44x44)
+UIAccessibilityBackButtonElement [button] "Back" id=BackButton (20,62 44x44)
 UILabel [header] "Keyboard" (195,74 76x21)
 ```
 

@@ -1,5 +1,6 @@
 // links — URLs into the app: custom schemes as SpringBoard opens them, http(s) links as the universal links they are to
 // an app with an associated domain. Running or not, the app gets them through its scene, as UIKit makes of the action.
+// And URLs the app opens itself, which UIKit hands to LaunchServices: there is none here, and this app is the only one.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "app.h"
@@ -7,6 +8,8 @@
 
 @interface NSObject (SRLinks)
 - (instancetype)initWithURL:(NSURL *)url;
+- (instancetype)initWithURL:(NSURL *)url workspaceOriginatingProcess:(id)process;
++ (instancetype)processHandleForPID:(pid_t)pid bundleID:(NSString *)bundleID;
 + (void)buildWithUserActivity:(NSUserActivity *)activity completion:(void (^)(id action))completion;
 @end
 
@@ -65,7 +68,79 @@ static void SRLinkAction(NSString *text, SRSystemMade made) {
   made([[NSClassFromString(@"UISOpenURLAction") alloc] initWithURL:url], nil);
 }
 
+// ---------------------------------------------------------------- URLs the app opens (iOS 27.2's Simulator)
+static BOOL SRSystemOpens(NSURL *url) {   // in Safari, Settings, Messages, Maps, Files, Calendar, Photos
+  return [@[ @"http", @"https", @"app-settings", @"sms", @"maps", @"shareddocuments", @"calshow", @"photos-redirect", @"file" ]
+      containsObject:url.scheme.lowercaseString];
+}
+
+static NSError *SRNothingOpens(NSURL *url) {
+  return [NSError errorWithDomain:NSOSStatusErrorDomain code:-10814 userInfo:@{   // kLSApplicationNotFoundErr
+    NSLocalizedDescriptionKey: [NSString stringWithFormat:@"No app opens %@", url.absoluteString],
+  }];
+}
+
+static BOOL sr_isApplicationAvailable(id self, SEL _cmd, NSURL *url, BOOL private, NSError **error) {
+  if (url.scheme && (SRDeclaresScheme(url.scheme) || SRSystemOpens(url))) {
+    return YES;
+  }
+  if (error) {
+    *error = SRNothingOpens(url);
+  }
+  return NO;
+}
+
+static void sr_openURL(id self, SEL _cmd, NSURL *url, id configuration, void (^done)(id result, NSError *error)) {
+  NSError *error = nil;
+  BOOL opens = sr_isApplicationAvailable(self, _cmd, url, NO, &error);
+  if (!opens) {
+    SYSLOG("the app opened %s, which no app takes", url.absoluteString.UTF8String);
+  }
+  if (done) {
+    done(opens ? @{} : nil, error);
+  }
+  if (!opens) {
+    return;
+  }
+  dispatch_async(dispatch_get_main_queue(), ^{   // after the app's completion handler
+    if (SRDeclaresScheme(url.scheme)) {
+      id process = [NSClassFromString(@"BSProcessHandle") processHandleForPID:getpid() bundleID:NSBundle.mainBundle.bundleIdentifier];
+      SRDeliverAction([[NSClassFromString(@"UISOpenURLAction") alloc] initWithURL:url workspaceOriginatingProcess:process], YES, nil);
+    } else {
+      SYSLOG("the app opened %s: another app would be in front now, so this one is in the background", url.absoluteString.UTF8String);
+      SRSystemPerform(@"background", @{}, ^(id value, NSString *failure) {});
+    }
+  });
+}
+static BOOL sr_openURLNow(id self, SEL _cmd, NSURL *url, id configuration, NSError **error) {
+  __block NSError *failure = nil;
+  sr_openURL(self, _cmd, url, configuration, ^(id result, NSError *e) {
+    failure = e;
+  });
+  if (error) {
+    *error = failure;
+  }
+  return !failure;
+}
+
+static void sr_openAppLink(id self, SEL _cmd, NSURL *url, id configuration, void (^done)(BOOL opened, NSError *error)) {
+  SYSLOG("the app opened %s as a universal link only, which no app takes", url.absoluteString.UTF8String);
+  done(NO, SRNothingOpens(url));
+}
+
+static void SRReplace(Class class, NSString *name, IMP with) {
+  Method method = class_getInstanceMethod(class, NSSelectorFromString(name));
+  if (method) {
+    method_setImplementation(method, with);
+  }
+}
+
 void SRLinksStart(void) {
+  Class workspace = NSClassFromString(@"LSApplicationWorkspace");
+  SRReplace(workspace, @"isApplicationAvailableToOpenURL:includePrivateURLSchemes:error:", (IMP)sr_isApplicationAvailable);
+  SRReplace(workspace, @"openURL:configuration:completionHandler:", (IMP)sr_openURL);
+  SRReplace(workspace, @"openURL:configuration:error:", (IMP)sr_openURLNow);
+  SRReplace(object_getClass(NSClassFromString(@"LSAppLink")), @"openWithURL:configuration:completionHandler:", (IMP)sr_openAppLink);
   SRSystemOnLaunch(@"openurl", ^(NSDictionary *args, SRSystemMade made) {
     SRLinkAction(args[@"url"], made);
   });

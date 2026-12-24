@@ -2,7 +2,8 @@
 #pragma once
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
+#include <stdbool.h>
 
 const struct mach_header_64 *SimDyld(const void *caller);   // `caller`: an address in dyld_sim
 void *DyldSymbol(const struct mach_header_64 *dyld, const char *name);
-void SpeedUpPathSearch(const struct mach_header_64 *simDyld);
+bool SpeedUpPathSearch(const struct mach_header_64 *simDyld);   // false: another dyld_sim, which stays as slow as it is

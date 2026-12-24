@@ -10,6 +10,9 @@
 <key>UIDeviceFamily</key><array><integer>1</integer></array>
 <key>UILaunchScreen</key><dict/>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+<key>CFBundleIcons</key><dict><key>CFBundleAlternateIcons</key><dict>
+  <key>Night</key><dict><key>CFBundleIconFiles</key><array><string>Night</string></array></dict>
+</dict></dict>
 <key>CFBundleURLTypes</key><array><dict>
   <key>CFBundleURLName</key><string>dev.simrun.systemtest</string>
   <key>CFBundleURLSchemes</key><array><string>systemtest</string></array>

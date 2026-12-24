@@ -24,13 +24,16 @@ belongs to SimRun.
   the element stays, to be looked at.
 - If the app exits first, the error has the reason, the end of its log and, after a crash, where it crashed
   ([crashes.md](crashes.md)).
-- If the client goes away before the app is usable, the app is quit.
+- A setting there is not (`--set`) is a `launch_failed` that lists those there are.
+- If the client goes away before the app is usable, the app is quit. It can be launched again at once.
 - The same app doesn't run twice in one profile. `relaunch` takes the place of a running copy, or starts one that has
   exited, with its arguments, environment and options.
 
 A headless app that nobody has used for 30 minutes is quit: no command was given to it, no script ran in it and no one
 watched it (`SIMRUN_APP_IDLE`, in seconds, 0 for never). The next command says so, and `relaunch` starts it again. Apps
 with a window stay, and so do those whose `simrun run` still waits for them.
+
+With `--while <pid>` the app is quit as soon as that process ends, however it does. A script passes itself: `--while $$`.
 
 The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's own log, from the start at each launch.
 `simrun logs` prints its end, also after the app has exited, and then why it did.
@@ -40,14 +43,14 @@ The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's 
 | Status | `error.code` | |
 |---|---|---|
 | 0 | | done |
-| 1 | `script_failed`, `no_log`, `no_crash`, `no_such_state`, `failed` | a script threw, or something else went wrong |
+| 1 | `script_failed`, `no_log`, `no_crash`, `no_such_state`, `failed` | a script threw, two pictures differ (`diff`), or something else went wrong |
 | 2 | `usage` | wrong arguments |
 | 3 | `not_running` | SimRun isn't running |
 | 4 | `no_such_app`, `ambiguous_app` | no running app matches, or several do |
 | 5 | `timeout` | out of time |
 | 6 | `app_exited` | the app exited or crashed, or had already |
 | 7 | `launch_failed`, `already_running` | it couldn't be started |
-| 8 | `needs_relaunch` | `reload`: the change needs a build and a relaunch |
+| 8 | `needs_relaunch` | `reload`: the change needs a build and a relaunch, and the app isn't from `simrun build` |
 
 `simrun run` without `--detach` exits with the app's status.
 
@@ -60,16 +63,21 @@ and `logs -f` go on until they are ended, so they don't.
 |---|---|
 | `run --detach`, `relaunch` | an app, with `launchMs` |
 | `list` | `apps`: apps; with `--all` ([hub.md](hub.md)) `servers`: `pid`, `socket`, `folder`, `memory`, `apps`, `error`, and `simulators`: `udid`, `name`, `runtime`, `deviceSet`, `apps`, `runningSeconds`, `memory`, `owner`, `folder` |
+| `build` | `status` (`succeeded`, `failed`), `ms`, `diagnostics`: `kind`, `message`, `path`, `line`, `column`, `output`: what failed tools said, `products`: the folder, and if it took `xcodebuild`: `xcodebuild` (why), `log` |
+| `reload` | `files`, `ms`, `compilerMs`, `changed`, `needRelaunch`, `startOver`; if it built and started the app again `relaunched`: an app, `because`: the reasons, `buildMs`, `diagnostics` |
 | `eval` | `value`, `console`: lines, `warnings`, `snapshot` with `--snapshot`, `recording` (`video`, `sheet`, `frames`, `seconds` or `error`) with `--video` or `--sheet` |
 | `crash` | `crash`: `time`, `summary`, `text`, `path`; with `--list` `crashes`, those of every one kept |
 | `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |
 | `quit` | `quit` |
 | `screenshot` | `path` |
+| `diff` | `changed`, `regions`: `x`, `y`, `width`, `height` (points), `pixels`, `most` (the clearest difference, of 255), `carets`: the same |
 | `pick` | `chosen`: paths, `cancelled`; without paths `picker`: what the open one takes, or null |
 | `inspect` | `layers` |
 | `state save`, `restore`, `import`, `delete` | `id` (the bundle ID), `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
 | `state list` | `states`: the same |
+| `capture` | `folder`, `sheets`, `pictures`: `name`, `state`, `device`, `settings`, `picture`, `moving`, `error`, `changes`, `new`, `notes`; `failed`, `changed`, `seconds` |
 | `profiles` | `apps`: `id`, `profiles` |
+| `profiles delete` | `deleted` |
 | `runtimes` | `runtimes`: `name`, `platform`, `version`, `build`, `root`, `current` |
 | `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
 | `openurl`, `push`, `notifications tap` | an app, if it was launched for it |
@@ -84,6 +92,24 @@ and `logs -f` go on until they are ended, so they don't.
 - **A failure** has `error`: `code`, `message`, and where they apply `app` (it is still running), `log`, `logTail` and
   `exit`. What a script printed before it failed is there too.
 - **An exit** has `reason`, `pid`, `process`, `status` or `signal` and, after a crash, `backtrace` and `report`.
+
+## Screenshots
+
+`simrun screenshot` saves the screen at its own size. With `--scale 1` a picture has one pixel per point: it costs an agent
+a ninth of the tokens, and a position in it is what `app.tap(x, y)` takes. The file's density says the scale.
+
+`simrun diff before.png after.png` says whether two of them show the same, and lists the places that changed, in points,
+the largest first. It exits 0 if nothing changed, 1 if something did and 2 if they can't be compared.
+
+- It compares one pixel per point. A place has changed if a pixel differs by more than 16 %, or if a line 40 points long or a
+  block of 5 by 5 differs by more than 5 %. What the scaler and antialiasing move about stays below that.
+- The status bar, the home indicator and a blinking caret don't count. A caret that was left out is listed, because a lone
+  `|` in large type looks the same.
+- `--ignore x,y,width,height` leaves out more. `--exact` leaves out nothing else and compares every pixel, with a tolerance of 4 of 255.
+- `-o changes.png` saves the second picture, dimmed, with the changes in red.
+
+Any PNG will do, but SimRun's own are read faster: `src/host/png` writes strips of rows that can be read at the same time. On
+an M-series Mac a screenshot takes 9 ms and a comparison 10 ms, from the start of the process to its end.
 
 ## simrun mcp
 

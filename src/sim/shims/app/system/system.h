@@ -40,6 +40,7 @@ SR_HIDDEN BOOL SRIsAssociated(NSString *service, NSString *host);   // links.m: 
 SR_HIDDEN void SRNotificationsStart(void);
 SR_HIDDEN void SRPrivacyStart(void);
 SR_HIDDEN void SRInstalledStart(void);
+SR_HIDDEN void SRIconsStart(void);
 SR_HIDDEN void SRLocationStart(void);
 SR_HIDDEN void SRWidgetsStart(void);
 SR_HIDDEN void SRIntentsStart(void);

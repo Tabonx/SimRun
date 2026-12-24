@@ -39,6 +39,13 @@ void SRLog(NSString *fmt, ...) {
   _afterExit = _afterExit ?: [NSMutableArray array];
   [_afterExit addObject:[block copy]];
 }
+- (void)giveUp:(NSString *)why {
+  if (_session) {
+    [_session terminate];
+  } else {
+    _problem = why;
+  }
+}
 - (void)didExit:(int)status {
   _exitStatus = @(status);
   _pid = _session.pid;
@@ -52,7 +59,7 @@ void SRLog(NSString *fmt, ...) {
 }
 - (instancetype)init {
   if ((self = [super init])) {
-    _sock = _fd0 = _fd1 = _fd2 = _captureFD = -1;
+    _fd0 = _fd1 = _fd2 = _captureFD = -1;
     _started = _lastUsed = [NSDate date];
   }
   return self;
@@ -175,6 +182,7 @@ void SRLog(NSString *fmt, ...) {
   }
   [self scheduleIdleCheck];
   [self quitUnusedApps];
+  [self deleteUnusedProfiles];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {   // Dock icon click
@@ -189,7 +197,8 @@ void SRLog(NSString *fmt, ...) {
 }
 - (void)applicationWillTerminate:(NSNotification *)n {
   for (SRRequest *r in [_active copy]) {
-    [self reply:r dict:@{ @"error": @"SimRun quit" }];
+    [r.client send:@{ @"error": @"SimRun quit" }];
+    [r.client flush];
     [r.session terminate];
   }
   for (SRRequest *r in _active) {
@@ -277,37 +286,18 @@ void SRLog(NSString *fmt, ...) {
     return;   // running: it would recreate what we delete
   }
   NSString *ident = [SREnvironment containerIdentifierForExecutable:app.executablePath];
-  // The shared cfprefsd caches the app's preferences domain and would write it straight back into the new container:
-  // stop it first (letting it flush). simns keeps its service port meanwhile and relaunches it on the next message, so
-  // running apps keep their CFPreferences connection (docs/simns.md).
-  [self stopSimDaemonsNamed:@"cfprefsd"];
-  NSFileManager *fm = NSFileManager.defaultManager;
-  [fm removeItemAtPath:[SREnvironment containerPathForIdentifier:ident profile:profile] error:nil];
+  [self deleteContainerOf:ident profile:profile];
   if (profile) {
     [SREnvironment createContainerForIdentifier:ident profile:profile];   // empty: the profile stays
   }
-  // cfprefsd copies a domain missing from a container from the shared Preferences (where every app's preferences
-  // lived before apps had containers); don't let a stale copy come back
-  [fm removeItemAtPath:[[SREnvironment dataDirectory] stringByAppendingFormat:@"/Library/Preferences/%@.plist", ident] error:nil];
-  LOG(@"reset the data container of %@%@", ident, profile ? [@" in profile " stringByAppendingString:profile] : @"");
 }
 
 - (void)deleteProfile:(NSString *)profile ofApp:(SRAppInfo *)app {
   if (!profile || [self requestForApp:app profile:profile]) {
     return;
   }
-  NSString *ident = [SREnvironment containerIdentifierForExecutable:app.executablePath];
-  // as for a reset: cfprefsd would write the profile's cached preferences back into a new container
-  [self stopSimDaemonsNamed:@"cfprefsd"];
-  NSFileManager *fm = NSFileManager.defaultManager;
-  NSString *container = [SREnvironment containerPathForIdentifier:ident profile:profile];
-  [fm removeItemAtPath:container error:nil];
-  NSString *parent = container.stringByDeletingLastPathComponent;   // Profiles/<id>: gone with the app's last profile
-  if (![fm contentsOfDirectoryAtPath:parent error:nil].count) {
-    [fm removeItemAtPath:parent error:nil];
-  }
+  [self deleteContainerOf:[SREnvironment containerIdentifierForExecutable:app.executablePath] profile:profile];
   [SRLaunchOptions removeOptionsForAppAtPath:app.path profile:profile];
-  LOG(@"deleted profile %@ of %@", profile, ident);
 }
 
 // SIGTERM to the simns-spawned daemons with this process name; waits up to 1 s for them, then SIGKILL. (They are
@@ -422,7 +412,7 @@ static BOOL ProcessGone(pid_t pid) {
         r.lastUsed = [NSDate date];
       }
       double unused = -r.lastUsed.timeIntervalSinceNow;
-      if (r.session.headless && r.sock < 0 && !r.endedBecause && unused >= limit) {
+      if (r.session.headless && !r.client && !r.endedBecause && unused >= limit) {
         r.endedBecause = [NSString stringWithFormat:@"nobody had used it for %@", unused < 120 ? [NSString stringWithFormat:@"%.0f s", unused] : [NSString stringWithFormat:@"%.0f min", unused / 60]];
         LOG(@"quitting %@ (pid %d): %@", r.title, r.pid, r.endedBecause);
         [r.session terminate];
@@ -433,7 +423,7 @@ static BOOL ProcessGone(pid_t pid) {
 
 // ---------------------------------------------------------------- idle exit (headless --serve only)
 - (BOOL)inUse {
-  return _mode != SRModeServe || _interactive || _active.count || _pending.count || _preparing.count;
+  return _mode != SRModeServe || _interactive || SRHub.isOpen || _active.count || _pending.count || _preparing.count;
 }
 - (void)scheduleIdleCheck {
   if (self.inUse) {

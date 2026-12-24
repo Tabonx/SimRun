@@ -58,7 +58,7 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
   if (root) {
     [readable addObject:root];
   }
-  NSArray *writable = [@[ home ] arrayByAddingObjectsFromArray:files ?: @[]];
+  NSArray *writable = [@[ home, [SREnvironment metricsDirectory] ] arrayByAddingObjectsFromArray:files ?: @[]];
   // Later rules win. Files' metadata stays readable: paths are resolved through folders the app has no business in.
   NSString *profile = [NSString stringWithFormat:
       @"(version 1)\n(allow default)\n"

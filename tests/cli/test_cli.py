@@ -2,6 +2,7 @@
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
+import filecmp
 import json
 import os
 import re
@@ -62,6 +63,18 @@ class Launching(unittest.TestCase):
     def test_crashes_while_waited_for(self):
         self.failure("app_exited", 6, "--wait-for", "never", FAIL_TEST, "later")
 
+    def test_says_which_setting_is_wrong(self):
+        error = self.failure("launch_failed", 7, "--set", "content-size=large", FAIL_TEST)
+        self.assertRegex(error["message"], "no setting content-size; there are .*text-size")
+
+    def test_logs_nothing_but_what_the_app_writes(self):
+        launch(FAIL_TEST)
+        self.assertEqual(simrun("logs", "FailTest").stdout, "FailTest: \n")
+
+    def test_says_that_options_go_before_the_app(self):
+        done = simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "--detach")
+        self.assertIn("--detach comes after the app", done.stderr)
+
     def test_never_draws(self):
         self.failure("timeout", 5, "--timeout", "2", FAIL_TEST, "blank")
 
@@ -82,6 +95,19 @@ class Launching(unittest.TestCase):
         self.assertEqual(status, 0, app)
         self.assertNotEqual(app["pid"], pid)
 
+    def test_ends_with_the_process_it_runs_for(self):
+        script = subprocess.Popen(["sleep", "600"])
+        self.addCleanup(script.kill)
+        launch("--while", str(script.pid), FAIL_TEST)
+        self.assertEqual(simrun_json("relaunch", "FailTest")[0], 0)
+        self.assertIn("FailTest", running())
+        script.kill()
+        script.wait()
+        status, reply = simrun_json("eval", "FailTest", "await new Promise(() => {})")
+        self.assertEqual(status, 6, reply)
+        self.assertIn(f"process {script.pid}, which it ran for, has ended", reply["error"]["message"])
+        self.assertEqual(launch("--while", str(script.pid), FAIL_TEST)[0], 2)
+
     def test_client_goes_away(self):
         client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
         while "FailTest" not in running():
@@ -93,6 +119,16 @@ class Launching(unittest.TestCase):
                 return
             time.sleep(0.1)
         self.fail("it is still running")
+
+    def test_again_after_the_client_went_away(self):
+        for seconds in 0.05, 0.4, 2:
+            client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
+            time.sleep(seconds)
+            client.kill()
+            client.wait()
+            status, reply = launch(FAIL_TEST)
+            self.assertEqual(status, 0, reply)
+            simrun("quit", "FailTest")
 
     def test_in_the_foreground(self):
         self.assertEqual(simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "3").returncode, 3)
@@ -146,6 +182,28 @@ class Scripts(unittest.TestCase):
             self.assertEqual((status, reply["recording"]["frames"]), (1, 1), reply)
             self.assertGreater(os.path.getsize(video), 0)
 
+    def test_saves_the_screen_in_the_folder_of_its_client(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = simrun("eval", "FailTest", "app.screenshot({ path: 'new/screen.png' })", cwd=folder)
+            path = os.path.join(os.path.realpath(folder), "new/screen.png")
+            self.assertEqual(os.path.realpath(done.stdout.strip()), path, done.stderr)
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(4), b"\x89PNG")
+
+    def test_screenshot_waits_until_nothing_moves(self):
+        launch(SUI)
+        self.addCleanup(simrun, "quit", "SUI")
+        with tempfile.TemporaryDirectory() as folder:
+            pushing, pushed = (os.path.join(folder, name) for name in ("pushing.png", "pushed.png"))
+            simrun("eval", "SUI", "await app.waitForIdle(); app.getByRole('button', { name: 'Row 1' }).activate(); await sleep(50)")
+            simrun("screenshot", "SUI", "-o", pushing)
+            self.assertEqual(simrun("eval", "SUI", "app.getByText('Detail 1').isVisible()").stdout, "true\n")
+            simrun("screenshot", "SUI", pushed)
+            self.assertTrue(filecmp.cmp(pushing, pushed, shallow=False))
+
+    def test_says_whose_a_name_is(self):
+        self.assertIn("(it is app.waitForIdle)", simrun("eval", "FailTest", "waitForIdle()").stderr)
+
     def test_result(self):
         status, reply = simrun_json("eval", "FailTest", "console.log('a', 1); return { list: [1, null], text: 'x' }")
         self.assertEqual((status, reply), (0, {"console": ["a 1"], "value": {"list": [1, None], "text": "x"}, "warnings": []}))
@@ -156,7 +214,7 @@ class Scripts(unittest.TestCase):
         self.assertIn("script.js:2", reply["error"]["message"])
 
     def test_names_the_methods_there_are_for_one_there_is_not(self):
-        for source, there_is in (("app.waitForTimeout(5)", "waitForIdle"), ("app.getByText('Still here').click()", "longPress")):
+        for source, there_is in (("app.waitForResponse(5)", "waitForIdle"), ("app.getByText('Still here').hover()", "longPress")):
             with self.subTest(source):
                 done = simrun("eval", "FailTest", source)
                 self.assertEqual(done.returncode, 1)
@@ -189,6 +247,20 @@ class Exits(unittest.TestCase):
         status, reply = simrun_json("logs", "FailTest", "-n", "5")
         self.assertEqual((status, len(reply["lines"]), reply["exit"]["signal"]), (0, 5, "SIGABRT"))
 
+    def test_says_that_an_app_killed_just_before_has_gone(self):
+        for _ in range(3):
+            pid = launch(FAIL_TEST)[1]["pid"]
+            much = "globalThis.much = []; for (let i = 1; i < 7; i++) { much.push(new Uint8Array(25e7).fill(i)); await sleep(1); }"
+            self.assertEqual(simrun("eval", str(pid), much).returncode, 0)   # it takes a while to go
+            os.kill(pid, signal.SIGKILL)
+            scripts = []
+            for _ in range(6):
+                scripts.append(subprocess.Popen([SANDBOX, "eval", str(pid), "1"], stderr=subprocess.PIPE, text=True))
+                time.sleep(0.004)
+            for script in scripts:
+                said = script.communicate(timeout=30)[1]
+                self.assertEqual(script.returncode, 6, said)
+
     def test_mini_draws_more_than_its_display_has(self):
         launch("-d", "iPhone 13 mini", SUI)
         screen = simrun("eval", "SUI", "const s = app.screen(); await app.getByRole('button', { name: 'Increment' }).tap(); "
@@ -196,19 +268,43 @@ class Exits(unittest.TestCase):
         self.assertEqual(screen.stdout.strip(), "375,812,true", screen.stderr)
         simrun("quit", "SUI")
 
+    def test_a_snapshot_waits_only_for_what_moves(self):
+        launch(SUI)
+        self.addCleanup(simrun, "quit", "SUI")
+        look = lambda script="": simrun("eval", "SUI", "--snapshot", script).stdout
+        self.assertIn("Count: 1", look("await app.getByRole('button', { name: 'Increment' }).tap()"))
+        waits = []
+        for _ in range(10):
+            start = time.monotonic()
+            self.assertIn("Count: 1", look())
+            waits.append(time.monotonic() - start)
+        self.assertLess(min(waits), 0.09)
+        row = "const { frame: r } = await app.getByRole('button', { name: 'Row 2' }).info(); "
+        self.assertIn("Detail 2", look(row + "await app.tap(r.x + r.width / 2, r.y + r.height / 2, { settle: false })"))
+        self.assertIn("Row 2", look("""const top = c => objc.send(c, "presentedViewController") ?? c, app_ = objc.send("UIApplication", "sharedApplication");
+                                      const find = c => { for (const k of [...objc.send(c, "childViewControllers")]) {
+                                        if (objc.send(k, "isKindOfClass:", objc.class("UINavigationController"))) return k; const f = find(k); if (f) return f; } };
+                                      objc.send(find(objc.send(objc.send(app_, "keyWindow"), "rootViewController")), "popViewControllerAnimated:", false)"""))
+
     def test_statuses(self):
         launch(SUI)
-        self.assertEqual(simrun_json("eval", "NoSuchApp", "1")[0], 4)
+        status, reply = simrun_json("eval", "NoSuchApp", "1")
+        self.assertEqual(status, 4)
+        self.assertRegex(reply["error"]["message"], r"There are: SUI \(pid \d+\)")
         self.assertEqual(simrun_json("eval")[0], 2)
         self.assertEqual(simrun_json("list", "--bogus")[1]["error"]["code"], "usage")
         self.assertEqual(simrun("nonsense").returncode, 2)
+        self.assertIn("simrun eval <app> --snapshot", simrun("snapshot", "SUI").stderr)
+        overview = simrun("help").stdout
+        self.assertLess(overview.count("\n"), 50)
+        self.assertIn("--with-watch-app", simrun("help", "all").stdout)
         open_end, stdin = socket.socketpair()   # as an agent's shell has it
         with open_end, stdin:
             screen = subprocess.run([SANDBOX, "eval", "SUI", "--snapshot"], stdin=stdin, capture_output=True, text=True, timeout=60)
         self.assertIn("button", screen.stdout)
-        wrong = simrun("screenshot", "SUI", "shot.png")
+        wrong = simrun("screenshot", "SUI", "shot.png", "other.png")
         self.assertEqual(wrong.returncode, 2)
-        self.assertIn("screenshot <pid | app> [-p <profile>] [-o <file.png>]", wrong.stderr)
+        self.assertIn("screenshot <pid | app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>] [--now]", wrong.stderr)
         self.assertLess(len(wrong.stderr), 500)
         self.assertIn("--junit", simrun("test", "--help").stdout)
         self.assertEqual(simrun_json("quit", "SUI"), (0, {"quit": True}))
@@ -237,6 +333,17 @@ class Server(unittest.TestCase):
         after = simrun_json("status")[1]
         self.assertEqual(after["app"], os.path.join(ROOT, "build", "SimRun.app"))
         self.assertNotEqual(after["pid"], before["pid"])
+
+    def test_starts_a_new_log_when_it_has_grown_large(self):
+        simrun("stop")
+        environment = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout
+        log = re.search("SIMRUND_LOG=(.*)", environment)[1]
+        self.addCleanup(os.remove, log + ".old")
+        with open(log, "a", encoding="utf-8") as file:
+            file.write("old\n" * (3 << 20))
+        simrun("runtimes")
+        self.assertLess(os.path.getsize(log), 1 << 20)
+        self.assertGreater(os.path.getsize(log + ".old"), 10 << 20)
 
     def test_stays_the_only_one_while_it_takes_no_more_connections(self):
         simrun("runtimes")   # starts it

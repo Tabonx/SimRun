@@ -89,6 +89,16 @@ static const double kGrace = 3, kSnapshotGrace = 15;
   });
 }
 
+- (void)answerScreenshot:(id)ident path:(NSString *)path error:(NSString *)error {
+  NSDictionary *answer = error ? @{ @"id": ident, @"error": error } : @{ @"id": ident, @"path": path };
+  NSData *json = [NSJSONSerialization dataWithJSONObject:answer options:0 error:nil];
+  dispatch_async(_queue, ^{
+    if (self->_output) {
+      [self send:SR_MSG_SCRIPT_ANSWER text:[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
+    }
+  });
+}
+
 // On _queue, as the rest.
 - (void)end {
   _output = nil;
@@ -135,6 +145,9 @@ static const double kGrace = 3, kSnapshotGrace = 15;
         break;
       case SR_SCRIPT_SNAPSHOT:
         _output(@"snapshot", text);
+        break;
+      case SR_SCRIPT_SCREENSHOT:
+        _output(@"screenshot", text);
         break;
       case SR_SCRIPT_RESULT:
         [self end:@"result" text:text];

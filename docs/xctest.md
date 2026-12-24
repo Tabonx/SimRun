@@ -31,6 +31,22 @@ simrun test Package.xctest                                                  # a 
 
 `make check CHECK=xctest` checks all of this on the bundles in `tests/xctest`.
 
+## Skipping the waits
+
+`--clock jump` leaves out the time in which the tests and the app only wait: `waitForExistence`'s second before its first
+look, the second XCTest sleeps after each launch, animations, `Task.sleep`. The tests see every second of it, so
+durations and timeouts read as without it ([determinism.md](determinism.md#on-a-clock-that-jumps)).
+
+```bash
+simrun test --clock jump --record api.har --replay api.har MyApp.xctestrun   # and the network answers once
+```
+
+Epoch's 23 UI tests take 153 s instead of 292 s, with the same results (`-j 2`, load 10 to 25). One of them, which rates a
+movie, takes 7.3 s instead of 19.7 s with its network answered from a file.
+
+- A launch, the end of an app and a screenshot are awaited in real time, and so is the network.
+- A test that waits for a WebSocket, a script in a web page or another process than the app under test may give up early.
+
 ## How the tests run
 
 XCTest reports everything it knows only to Xcode, through a session that testmanagerd brokers. SimRun plays both.
@@ -66,17 +82,20 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
 | taps, drags, typing | app.dylib's `hid` and `textinput`, at the times the event record says |
 | Home, opening a URL, locations | app.dylib's `system` |
 | rotation, appearance | app.dylib's `settings` |
-| screenshots | simrund |
+| screenshots | simrund; the part asked for and its orientation: `screenshot.m` |
 
 - **Accessibility across processes.** A web view's content is in another process, and its elements come from there.
   Each process checks in its accessibility port with launchd as a per-process service, which simns keeps by process
   ID ([simns.md](simns.md)). The app starts with accessibility on (`SIMRUN_ACCESSIBILITY`, app.dylib's
   `accessibility` module). No setting shared with other apps changes.
+  Tests wait until UIKit has loaded it (`-[AXCodeLoader isInitialLoadFinished]`): before, a stepper has no buttons.
 - **The client.** UIKit gives XCTest more than others: every identifier, and elements inside other elements as
   hittable. AXRuntime tells it who asks by the name of the process, testmanagerd, so the runner and the app say so
   themselves (`AXOverrideRequestingClientType(2)`, `_AXSetRequestingClient(2)`).
 - **Coordinates.** XCTest works in the upright screen's coordinates. SpringBoard converts them for a rotated scene, so
   `target.m` does.
+- **Screenshots** are parts of the portrait display with an orientation, as testmanagerd's are. In landscape
+  `app.screenshot()` cuts the app off, because XCTest asks for a landscape rectangle. `XCUIScreen.main.screenshot()` is whole.
 - **The device.** `XCUIDevice`'s orientation and appearance are settings of the app ([fidelity.md](fidelity.md)). An app
   launched later starts with them. No hardware keyboard is attached, so the on-screen one comes up.
 - **One app in front.** Launching or activating an app sends the one before to the background.
@@ -93,8 +112,6 @@ input. `xctest.dylib` in the app (`target.m`) serves the runner over it (`peer.m
 
 - There is no SpringBoard: its icons, system alerts and Control Center can't be tested, and
   `addUIInterruptionMonitor` handlers for system alerts have nothing to handle.
-- The keyboard daemon (kbd) doesn't run: a sentence starts without a capital, and nothing is corrected or suggested.
-  `app.keys["h"]` is `app.keys["H"]` in the Simulator.
 - The only device button is Home.
 - `performAccessibilityAudit()`, Siri, pressure and key code events fail with an error that says so.
 - Code coverage and performance baselines aren't reported.

@@ -10,8 +10,8 @@
 static int gMuted;
 
 // kAudioHardwarePropertyProcessIsAudible = 0: everything this process plays (AudioQueue, RemoteIO, AVAudioEngine,
-// AVAudioPlayer, AVPlayer…) is silenced by CoreAudio. CoreAudio is loaded (and connects to coreaudiod) only for muted
-// processes, off the main thread: not from inside dyld's initializers.
+// AVAudioPlayer, AVPlayer…) is silenced by CoreAudio. Setting it connects the process to coreaudiod, which most apps never
+// do, so it is set when CoreAudio itself connects, before it can play. On another thread, as CoreAudio is locked then.
 static void mute_process(void) {
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     void *ca = dlopen("/System/Library/Frameworks/CoreAudio.framework/CoreAudio", RTLD_LAZY);
@@ -29,6 +29,14 @@ static void mute_process(void) {
       LOG("muted (process inaudible)\n");
     }
   });
+}
+
+extern kern_return_t bootstrap_look_up2(mach_port_t bootstrap, const char *name, mach_port_t *port, pid_t pid, uint64_t flags);
+static kern_return_t my_bootstrap_look_up2(mach_port_t bootstrap, const char *name, mach_port_t *port, pid_t pid, uint64_t flags) {
+  if (gMuted && name && !strcmp(name, "com.apple.audio.audiohald")) {
+    mute_process();
+  }
+  return bootstrap_look_up2(bootstrap, name, port, pid, flags);
 }
 
 // System sounds are played by the shared sound server, not by the process: don't ask it to (the completion still runs).
@@ -71,6 +79,7 @@ static void my_AudioServicesPlayAlertSoundWithCompletion(SystemSoundID s, void (
 __attribute__((used, section("__DATA,__interpose"))) static struct {
   const void *n, *o;
 } interposers[] = {
+  { (const void *)my_bootstrap_look_up2, (const void *)bootstrap_look_up2 },
   { (const void *)my_AudioServicesPlaySystemSound, (const void *)AudioServicesPlaySystemSound },
   { (const void *)my_AudioServicesPlayAlertSound, (const void *)AudioServicesPlayAlertSound },
   { (const void *)my_AudioServicesPlaySystemSoundWithCompletion, (const void *)AudioServicesPlaySystemSoundWithCompletion },
@@ -79,8 +88,5 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 
 void SRMuteStart(void) {
   const char *mute = getenv("AUDIO_MUTE");
-  if (mute && *mute && strcmp(mute, "0")) {
-    gMuted = 1;
-    mute_process();
-  }
+  gMuted = mute && *mute && strcmp(mute, "0");
 }

@@ -26,16 +26,16 @@ static uint32_t Hash(const char *s) {
 void SRAppImages(void (^visit)(const struct mach_header_64 *, intptr_t, const char *)) {
   static NSMutableIndexSet *indexes;
   static uint32_t seen;
-  static char bundle[PATH_MAX];
-  if (!indexes && !realpath(NSBundle.mainBundle.bundlePath.fileSystemRepresentation, bundle)) {
+  static char products[PATH_MAX];
+  if (!indexes && !realpath(NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent.fileSystemRepresentation, products)) {
     return;
   }
   indexes = indexes ?: [NSMutableIndexSet indexSet];
-  size_t n = strlen(bundle);
+  size_t n = strlen(products);
   for (; seen < _dyld_image_count(); seen++) {
     char real[PATH_MAX];
     const char *path = _dyld_get_image_name(seen), *name = strrchr(path, '/');
-    if (name && strcmp(name, "/__preview.dylib") && realpath(path, real) && !strncmp(real, bundle, n) && real[n] == '/') {
+    if (name && strcmp(name, "/__preview.dylib") && realpath(path, real) && !strncmp(real, products, n) && real[n] == '/') {
       [indexes addIndex:seen];
     }
   }

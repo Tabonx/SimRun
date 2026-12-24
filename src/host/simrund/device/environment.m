@@ -501,6 +501,13 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   return [platform isEqualToString:SRPlatformWatchOS] ? @"00000000-0000-0000-0000-00000000A7C4" : @"00000000-0000-0000-0000-000000000000";
 }
 
++ (NSString *)metricsDirectory {
+  NSString *dir = NSProcessInfo.processInfo.environment[@"SIMRUN_METRICS"]
+      ?: [RealHome() stringByAppendingPathComponent:@"Library/Caches/dev.simrun.SimRun/DeviceMetrics"];
+  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  return dir;
+}
+
 + (NSString *)watchAppsPath {
   return [[self dataDirectory] stringByAppendingPathComponent:@"Devices/WatchApps.plist"];
 }
@@ -606,6 +613,7 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
     // for wcd.dylib (in the WatchConnectivity daemon): apps' containers and the watch apps SimRun knows
     @"SIMRUN_APP_CONTAINERS": [[self dataDirectory] stringByAppendingPathComponent:@"Containers/Data/Application"],
     @"SIMRUN_WATCH_APPS": [self watchAppsPath],
+    @"SIMRUN_METRICS": [self metricsDirectory],
   } mutableCopy];
   [vars addEntriesFromDictionary:device.variables];
   for (NSArray *o in @[ @[ @"SIMRUN_W", @"SIMULATOR_MAINSCREEN_WIDTH" ], @[ @"SIMRUN_H", @"SIMULATOR_MAINSCREEN_HEIGHT" ],

@@ -1,6 +1,6 @@
 ---
 name: simrun
-description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, reload edited Swift code without a relaunch (`simrun reload`), call into Objective-C inside the app, and run the project's XCTest, Swift Testing and UI tests (`simrun test`). Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
+description: Run iOS Simulator apps on the Mac with SimRun and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`simrun eval`), take screenshots, capture many states, devices and appearances at once and compare them with an earlier run (`simrun capture`), build in a fraction of xcodebuild's time (`simrun build`), reload edited Swift code without a relaunch (`simrun reload`), call into Objective-C inside the app, and run the project's XCTest, Swift Testing and UI tests (`simrun test`). Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SimRun is installed.
 ---
 
 # Driving iOS apps with SimRun
@@ -14,12 +14,12 @@ build in a SimRun checkout, it may be old: `simrun status` shows which SimRun yo
 ## The loop
 
 ```bash
-xcodebuild -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData build
+simrun build build -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
 simrun run --detach --headless --mute build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app
 simrun eval MyApp 'app.snapshot()'
 simrun eval MyApp --snapshot 'await app.getByRole("button", { name: "Sign In" }).tap()'
 simrun eval MyApp 'await expect(app.getByText("Welcome")).toBeVisible()'
-simrun relaunch MyApp       # after a rebuild
+simrun reload MyApp         # after an edit
 simrun quit MyApp           # when you are done
 ```
 
@@ -39,11 +39,13 @@ Launch options:
 
 - Arguments after the app's path are the app's. It gets your shell's environment.
 - `-p <profile>` gives it a separate data container. A new name starts with no data. All agents on this Mac share one
-  SimRun, so always pick a name of your own, and pass `-p` to the other commands too.
+  SimRun, so always pick a name of your own, and pass `-p` to the other commands too. It is deleted after a week without
+  use, or by `simrun profiles delete MyApp 'my-*'`.
+- `--while $$` in a script of yours quits the app when the script ends, also when it is killed.
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
 - `--sandbox` keeps the app out of the Mac's files, `/tmp` too. Use it for code you don't trust.
 
-## Edited Swift code
+## After an edit
 
 ```bash
 simrun run --detach --headless --mute --reload path/to/MyApp.app
@@ -53,9 +55,12 @@ simrun reload MyApp         # after each edit
 `reload` compiles the Swift files that changed and puts them into the running app in a second or two. The app stays on its
 screen with its state. It needs a Debug build whose build directory is still there.
 
-- **Status 1:** the files don't compile. **Status 8:** the change needs a build and `simrun relaunch`, for example a new
-  stored property in a model or a new enum case. The output says why, and the app goes on as it was.
-- **It doesn't replace the build.** Assets, strings and Objective-C need one. Build and test before you call the change done.
+- **Build with `simrun build`** and `xcodebuild`'s arguments. The first build is `xcodebuild`'s, the next ones take a
+  fraction of its time. Later `simrun build` alone is enough. It prints errors and warnings only.
+- **A change that can't be reloaded** (a stored property in a model, an asset, a string catalog) is then built, and the app
+  starts again. The output says why. Go back to your screen in the app.
+- **Status 1:** the code doesn't compile. **Status 8:** the change needs a build, and the app isn't from `simrun build`.
+- **Reloading doesn't replace the build.** Run `simrun build` and the tests before you call the change done.
 - **A new file in a new folder** has to be named once: `simrun reload MyApp Sources/New/View.swift Sources/Edited.swift`.
 
 ## Runs that repeat
@@ -73,8 +78,10 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
 
 - **`--clock manual`** stops the app's time while no script waits. Animations take no time of yours, and equal steps give
   equal pixels. `await app.clock.runFor("05:00")` lets five minutes pass. `--date` alone only sets the date.
+- **`--clock jump`** is for speed instead: the app runs as usual, but time in which a script and the app only wait is
+  skipped. `simrun test --clock jump` does it for UI tests.
 - **`--replay`** answers HTTP requests from the recording and keeps the app offline. A recording has no credentials, but
-  it has the response bodies: don't commit one with personal data.
+  it has the response bodies: don't commit one with personal data. `--record` with the same file adds what is missing.
 - **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
   `app.route("**/v1/**", route => route.abort())`. `--network offline` or `slow` sets the conditions.
 - **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It
@@ -86,7 +93,7 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
 
 ```
 navigationBar:
-  e34 button "Showcase" #BackButton
+  e34 button "Back" #BackButton
   e35 heading "Keyboard"
 e22 textbox value="Type something…"
 e40 switch "Wi-Fi" value="on"
@@ -101,9 +108,12 @@ These are the accessibility elements on screen, in reading order: ref, role, nam
 - **A line indented under an element** is something else to tap within it: `e41` marks the episode, `e42` opens it. Only
   `app.ref()` finds these.
 - **An alert, sheet or menu** hides what is behind it, in the snapshot as for the user.
+- **The back button** is named after the previous screen up to iOS 27.2 and "Back" since 27.3.
+  `app.getByTestId("BackButton")` finds it on both.
 - **`app.snapshot({ diff: true })`** prints only what changed since the last snapshot: `+` new, `~` different, and the refs
   that are gone.
-- **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen (swipe to them).
+- **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen:
+  `await app.scrollTo(app.getByText("Row 90"))` gets there, `app.scrollToEnd()` to the end.
 
 ## Scripts
 
@@ -111,7 +121,7 @@ These are the accessibility elements on screen, in reading order: ref, role, nam
 - **Await every action and assertion.** The script goes on without those you don't, and `eval` warns about them.
 - **For more than one line,** use a quoted heredoc (`simrun eval MyApp <<'EOF'`) or `-f flow.js`.
 - **Don't sleep.** Actions wait for their element and for the UI to settle. To wait for something else, use `expect(…)`
-  or `locator.waitFor()`.
+  or `locator.waitFor()`. `app.waitForIdle()` gives `false` on a screen that never stands still, such as one with a spinner.
 - **After navigating,** assert on the destination. During a transition both pages can be in the tree.
 - **A script ends after 60 s** (`--timeout`), or after 10 s in which it doesn't await, as it blocks the app meanwhile. The
   app goes on.
@@ -129,26 +139,53 @@ and `app.ref("e12")` for exploring.
 
 What differs from Playwright:
 
-- `tap()` instead of `click()`. It goes to the part of the element that does what its name says, around what covers it.
-  To check a switch, tap it and `expect(sw).toHaveValue("on")`.
-- Text fields are `textbox` or `searchbox` and usually have no name. An empty one has its placeholder as value:
-  `getByRole("textbox").filter({ hasText: "Email" })`. Else use an identifier or `.nth(i)`.
+- Its names work (`page`, `click`, `check`, `inputValue`, `waitForTimeout` and more), but there is no CSS and no `getBy…` on a
+  locator.
+- `tap()` goes to the part of the element that does what its name says, around what covers it.
+- Text fields are `textbox` or `searchbox` and usually have no name. Find an empty one with `getByPlaceholder("Email")`,
+  else use an identifier or `.nth(i)`.
 - `fill()` replaces the text, `type()` types at the cursor. The on-screen keyboard stays away, as with a hardware one. An
   app's own input view or accessory view is in the snapshot and takes taps.
 - A stepper is two buttons ("Count: 3, Increment") that carry the value. Values are strings.
 
 ## When the snapshot isn't enough
 
-- `simrun screenshot MyApp -o /tmp/screen.png`, for layout, colors and images.
+- `simrun screenshot MyApp --scale 1 -o /tmp/screen.png`, for layout, colors and images. A pixel is where `app.tap(x, y)`
+  taps, leave `--scale` out for detail. It waits until nothing moves, so don't sleep before it. In a script, between
+  steps: `await app.screenshot({ path: "/tmp/after-tap.png" })`.
+- `simrun diff before.png after.png` says whether two screenshots show the same, and where not. It ignores the status bar, a
+  caret and rendering noise.
 - `simrun eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
   of what moved, each with its time. `--video push.mp4` films it. Launch with `--clock manual` to get every frame.
-- **Many states to compare?** Give each a profile and a launch of its own, and run them at the same time.
-- `app.tap(x, y)` and `app.swipe(x0, y0, x1, y1)`, in points; `app.screen()` has the size. Swipe up to scroll down.
+- `app.tap(x, y)` and `app.swipe(x0, y0, x1, y1)`, in points; `app.screen()` has the size. Swipe up to scroll down. `app.scrollToEnd()` goes
+  to the end of a list.
 - `simrun inspect MyApp` prints every layer with its view, frame, colors and corner radius. `--set <id>
   'backgroundColor=[1,0,0,1]'` changes one live, to try a fix before editing code.
 - `app.views()` prints the view hierarchy.
 - `objc.send(target, "selector:", …args)` calls into the app, for example
   `objc.send(objc.send("NSUserDefaults", "standardUserDefaults"), "setBool:forKey:", true, "hasSeenOnboarding")`.
+
+## Many states, devices and appearances
+
+`simrun capture` takes a picture of each combination at once, puts them side by side in one image, and says what differs
+from an earlier capture. Before and after a change to the UI:
+
+```bash
+cat > /tmp/states.js <<'EOF'
+({
+  home: {},
+  about: { openURL: "myapp://about", waitFor: "Version" },
+  menu: { args: ["-demo"], run: async () => { await app.getByRole("button", { name: "More" }).tap() } },
+})
+EOF
+simrun capture -o /tmp/before -f /tmp/states.js -d "iPhone SE (3rd generation)" -d "iPhone 17 Pro" \
+  --set appearance=light,dark --set text-size=large,accessibility3 path/to/MyApp.app
+simrun capture -o /tmp/after --against /tmp/before …the same…
+```
+
+Look at `/tmp/after/sheet.png`. The output lists the texts and the places that changed, with a picture of each. Without
+`-f` it takes the first screen. Each state starts with no data, or with a copy of what a profile has (`-p signed-in`).
+`--only 'menu*'` takes some. `--replay` keeps online content the same.
 
 ## What iOS does to an app
 
@@ -192,12 +229,12 @@ Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright
 simrun set MyApp appearance=dark text-size=accessibility3
 simrun set MyApp orientation=landscape-left
 simrun set MyApp locale=ar_EG                    # starts the app again in the same process: its state is gone
-simrun set MyApp time=9:41 battery-level=100     # a status bar that is the same in every screenshot
+simrun set MyApp time=9:41 battery-level=100     # the status bar
 simrun set MyApp keyboard=software               # the on-screen keyboard; tap its keys with getByRole("key", …)
 simrun set MyApp appearance=default              # back; without pairs it prints what is set
 ```
 
-- A wrong key prints them all: contrast, motion, bold text, `layout-direction=rtl` and more.
+- A wrong key lists them all: contrast, motion, bold text, `layout-direction=rtl` and more.
 - `run --set <key>=<value>` starts the app with one. The next launch has the defaults again.
 - The app turns only if it supports the orientation. After turning, points are those of the turned screen.
 

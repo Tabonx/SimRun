@@ -12,6 +12,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <Metal/Metal.h>
 #include <mach/mach_time.h>
+#include <os/lock.h>
 #include <stdatomic.h>
 #include <unistd.h>
 #include "simfb.h"
@@ -66,6 +67,13 @@ _Static_assert(sizeof(SimDisplayMode) == 35, "mode");
 @end
 @implementation SFBDisp @end
 typedef void (^SFBSwapCallback)(CFErrorRef err, id swapchain, uint64_t t0, uint64_t t1, void *ctx);
+@interface CAWindowServerDisplay : NSObject
+@property (getter=isGrayscale) BOOL grayscale;
+@end
+@interface CAWindowServer : NSObject
+@property (class, readonly) CAWindowServer *serverIfRunning;
+@property (readonly) NSArray<CAWindowServerDisplay *> *displays;
+@end
 @interface SFBSwap : NSObject {
   @public
   SFBDisp *display;
@@ -74,6 +82,7 @@ typedef void (^SFBSwapCallback)(CFErrorRef err, id swapchain, uint64_t t0, uint6
   BOOL pending;
   uint64_t seq, begin_time;
   NSMutableArray *surfaces; // pending IOSurfaces (CFTypeRef bridged)
+  NSMutableSet *framebuffers;                                        // the IOSurfaces CA has presented
   NSMutableArray<NSValue *> *rects;                                  // their source (dirty) rects
   void *cb_ctx;
   dispatch_queue_t cb_q;
@@ -86,6 +95,23 @@ static atomic_uint_fast64_t gSeq;
 static SFBDisp *gMain;
 EXPORT uint64_t SimRunFBFrameCount(void) {
   return atomic_load(&gSeq);
+}
+// The same without the redraw of a still screen, and without the frames that drew nothing outside `blink`, a rect in
+// pixels: a text cursor blinks for as long as it is there, and that is no reason to go on waiting for the screen to settle.
+static uint64_t gChanges;
+static CGRect gBlink;
+static os_unfair_lock gChangesLock = OS_UNFAIR_LOCK_INIT;
+EXPORT uint64_t SimRunFBChangeCount(CGRect blink) {
+  os_unfair_lock_lock(&gChangesLock);
+  gBlink = blink;
+  uint64_t n = gChanges;
+  os_unfair_lock_unlock(&gChangesLock);
+  return n;
+}
+static void count_change(CGRect rect) {
+  os_unfair_lock_lock(&gChangesLock);
+  gChanges += !CGRectContainsRect(gBlink, rect);
+  os_unfair_lock_unlock(&gChangesLock);
 }
 static _Atomic long gOrientation = 1;
 EXPORT void SimRunFBSetOrientation(long orientation) {
@@ -115,12 +141,27 @@ static SRDisplayBuffer gDB[kDisplayBuffers];
 static IOSurfaceRef gScreen;
 static int gLastSent = -1;
 static _Atomic uint64_t gOnScreenSeq;          // newest frame the host confirmed on screen
+static atomic_bool gUnwatched;
+static _Atomic(CFRunLoopRef) gDisplayLoop;
+static _Atomic uint64_t gPresentedAt;
 static mach_port_t gViewer, gAckPort;
 static uint32_t gViewerSurfaceID;
 static uint64_t gDropped;
 static NSLock *gPresenting;                    // held while a frame is shown: by CA's display thread, or later by gLate
 static dispatch_queue_t gLate;
 static atomic_bool gOwed;                      // the host hasn't got what gScreen shows
+
+// A still screen needs its picture only once, in the display buffer on screen. The other surfaces keep their size and lose
+// their memory, 12 MB each on an iPhone. CA redraws in each framebuffer what has changed since that one was drawn. So it is
+// asked to redraw everything once, after which it needs nothing of the others, and draws and presents all of the screen
+// next. That frame is copied to the framebuffer that was the newest, which CA draws in again two frames later.
+enum { kStillMs = 2000, kIdleMs = 1500 };   // the GPU driver keeps a surface's memory for up to a second after using it
+static enum { kMoving, kRedrawing, kStill } gMotion;   // from here on: changed with gPresenting held
+static BOOL gWatching, gRedraw;   // gRedraw: asked for, and not presented yet
+static uint64_t gShownAt;
+static id gNewest, gEmptied;                 // CA's framebuffer with the still picture, and once it is empty
+static id<MTLCommandBuffer> gRefilling;
+static BOOL gOnGPU;
 
 static dispatch_source_t gAckSource;   // strong: under ARC a local source would be released (and cancelled) on return
 static void ack_init(void) {
@@ -137,6 +178,7 @@ static void ack_init(void) {
         mach_msg_destroy(&m.a.h);
         continue;
       }
+      atomic_store(&gUnwatched, !m.a.watched);
       uint64_t seq = m.a.on_screen_seq, cur = atomic_load(&gOnScreenSeq);
       while (seq > cur && !atomic_compare_exchange_weak(&gOnScreenSeq, &cur, seq)) {}
     }
@@ -156,21 +198,67 @@ static void viewer_init(void) {
     LOG("viewer sink: port %#x\n", gViewer);
   }
 }
-static uint64_t now_ms(void) {
+static mach_timebase_info_data_t timebase(void) {
   static mach_timebase_info_data_t tb;
   if (!tb.denom) {
     mach_timebase_info(&tb);
   }
-  return mach_absolute_time() * tb.numer / tb.denom / 1000000;
+  return tb;
+}
+static uint64_t now_ms(void) {
+  return mach_absolute_time() * timebase().numer / timebase().denom / 1000000;
+}
+EXPORT uint64_t SimRunFBNextFrame(CFRunLoopRef display) {
+  if (display != atomic_load(&gDisplayLoop) || !atomic_load(&gUnwatched) || getenv("CLOCK_RATE")) {
+    return 0;
+  }
+  return atomic_load(&gPresentedAt) + SR_UNWATCHED_INTERVAL * NSEC_PER_MSEC * timebase().denom / timebase().numer;
 }
 static IOSurfaceRef create_surface(size_t w, size_t h, OSType format) {
   return IOSurfaceCreate((__bridge CFDictionaryRef)@{
     (id)kIOSurfaceWidth: @(w), (id)kIOSurfaceHeight: @(h), (id)kIOSurfaceBytesPerElement: @4,
     (id)kIOSurfaceBytesPerRow: @(IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, w * 4)), (id)kIOSurfacePixelFormat: @(format) });
 }
+static NSMutableDictionary<NSNumber *, id<MTLTexture>> *gTextures;   // by surface ID
+static void release_display_buffer(SRDisplayBuffer *b) {
+  [gTextures removeObjectForKey:@(IOSurfaceGetID(b->surf))];
+  mach_port_deallocate(mach_task_self(), b->port);
+  CFRelease(b->surf);
+  *b = (SRDisplayBuffer){ 0 };
+}
+static BOOL is_off_screen(const SRDisplayBuffer *b, uint64_t now) {
+  return b->seq < atomic_load(&gOnScreenSeq) || now - b->sentAt > 250;   // 250 ms: a lost ack must not stall us
+}
+// Buffers that a movement needed are let go a second after it.
+static BOOL gReleasing;
+static void release_unused_later(void) {
+  if (gReleasing) {
+    return;
+  }
+  gReleasing = YES;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), gLate, ^{
+    [gPresenting lock];
+    gReleasing = NO;
+    BOOL more = NO;
+    uint64_t now = now_ms();
+    for (int i = 0; i < kDisplayBuffers; i++) {
+      if (gDB[i].surf && i != gLastSent) {
+        if (now - gDB[i].sentAt > 1000 && is_off_screen(&gDB[i], now)) {
+          release_display_buffer(&gDB[i]);
+        } else {
+          more = YES;
+        }
+      }
+    }
+    if (more) {
+      release_unused_later();
+    }
+    [gPresenting unlock];
+  });
+}
 // A display buffer the host can no longer be showing, (re)allocated to match `src`; -1 if none is free.
 static int take_display_buffer(IOSurfaceRef src, long orientation) {
-  uint64_t onScreen = atomic_load(&gOnScreenSeq), now = now_ms();
+  uint64_t now = now_ms();
   BOOL sideways = orientation == 3 || orientation == 4;
   size_t w = sideways ? IOSurfaceGetHeight(src) : IOSurfaceGetWidth(src);
   size_t h = sideways ? IOSurfaceGetWidth(src) : IOSurfaceGetHeight(src);
@@ -180,9 +268,9 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
       continue;                                          // newest frame: on screen or about to be
     }
     SRDisplayBuffer *b = &gDB[i];
-    BOOL free = !b->surf || b->seq < onScreen || now - b->sentAt > 250;   // 250 ms: a lost ack must not stall us
-    // one that exists first: a screen that changes now and then needs only two (12 MB each on an iPhone)
-    if (free && (pick < 0 || (b->surf && (!gDB[pick].surf || b->seq < gDB[pick].seq)))) {
+    BOOL free = !b->surf || is_off_screen(b, now);
+    // the one used last, so that those that aren't needed grow old (12 MB each on an iPhone)
+    if (free && (pick < 0 || (b->surf && (!gDB[pick].surf || b->seq > gDB[pick].seq)))) {
       pick = i;
     }
   }
@@ -191,12 +279,7 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
   }
   SRDisplayBuffer *b = &gDB[pick];
   if (b->surf && (IOSurfaceGetWidth(b->surf) != w || IOSurfaceGetHeight(b->surf) != h)) {
-    if (b->port) {
-      mach_port_deallocate(mach_task_self(), b->port);
-    }
-    CFRelease(b->surf);
-    b->surf = NULL;
-    b->port = MACH_PORT_NULL;
+    release_display_buffer(b);
   }
   if (!b->surf) {
     b->surf = create_surface(w, h, IOSurfaceGetPixelFormat(src));
@@ -204,6 +287,7 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
       return -1;
     }
     b->port = IOSurfaceCreateMachPort(b->surf);
+    release_unused_later();
     LOG("viewer: display buffer %d = surface %u (%zux%zu)\n", pick, IOSurfaceGetID(b->surf), w, h);
   }
   return pick;
@@ -212,12 +296,11 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
 // frame here (locking forces read-backs); the blit adds ~1.7 ms of latency and nothing on CA's thread. Textures are
 // cached per surface. SIMFB_CPU_COPY=1 forces the CPU path.
 static id<MTLTexture> surface_texture(id<MTLDevice> dev, IOSurfaceRef s) {
-  static NSMutableDictionary<NSNumber *, id<MTLTexture>> *byID;
-  if (!byID) {
-    byID = [NSMutableDictionary dictionary];
+  if (!gTextures) {
+    gTextures = [NSMutableDictionary dictionary];
   }
   NSNumber *key = @(IOSurfaceGetID(s));
-  id<MTLTexture> t = byID[key];
+  id<MTLTexture> t = gTextures[key];
   if (t && t.iosurface == s && t.width == IOSurfaceGetWidth(s) && t.height == IOSurfaceGetHeight(s)) {
     return t;
   }
@@ -225,11 +308,11 @@ static id<MTLTexture> surface_texture(id<MTLDevice> dev, IOSurfaceRef s) {
                                                                               width:IOSurfaceGetWidth(s) height:IOSurfaceGetHeight(s) mipmapped:NO];
   d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
   t = [dev newTextureWithDescriptor:d iosurface:s plane:0];
-  if (byID.count > 16) {
-    [byID removeAllObjects];
+  if (gTextures.count > 16) {
+    [gTextures removeAllObjects];
   }
   if (t) {
-    byID[key] = t;
+    gTextures[key] = t;
   }
   return t;
 }
@@ -279,6 +362,13 @@ static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect,
                   toTexture:s destinationSlice:0 destinationLevel:0 destinationOrigin:rect.origin];
     [update endEncoding];
   }
+  if (gEmptied) {
+    id<MTLBlitCommandEncoder> refill = [cb blitCommandEncoder];
+    [refill copyFromTexture:s toTexture:surface_texture(dev, (__bridge IOSurfaceRef)gEmptied)];
+    [refill endEncoding];
+    gEmptied = nil;
+    gRefilling = cb;
+  }
   if (!d) {
     [cb commit];
     return YES;
@@ -307,7 +397,8 @@ static BOOL copy_surface_gpu(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect,
   return YES;
 }
 static void copy_surface(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect, long orientation, void (^done)(void)) {
-  if (copy_surface_gpu(dst, src, rect, orientation, done)) {
+  gOnGPU = copy_surface_gpu(dst, src, rect, orientation, done);
+  if (gOnGPU) {
     return;
   }
   if (src) {
@@ -368,23 +459,88 @@ static void show_later(uint64_t seq, float scale) {
     [gPresenting unlock];
   });
 }
-static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBDisp *d) {
+static void empty(IOSurfaceRef surf) {
+  IOSurfaceSetPurgeable(surf, kIOSurfacePurgeableEmpty, NULL);
+  IOSurfaceSetPurgeable(surf, kIOSurfacePurgeableNonVolatile, NULL);
+}
+static void free_spare_surfaces(void) {
+  if (gLastSent < 0 || atomic_load(&gOwed) || atomic_load(&gOnScreenSeq) < gDB[gLastSent].seq) {
+    return;
+  }
+  empty(gScreen);
+  if (gOnGPU) {
+    empty((__bridge IOSurfaceRef)gNewest);
+    gEmptied = gNewest;
+  }
+}
+static void redraw_everything(void) {
+  CAWindowServerDisplay *display = [NSClassFromString(@"CAWindowServer") serverIfRunning].displays.firstObject;
+  display.grayscale = display.grayscale;
+}
+static void watch_for_stillness(uint64_t ms) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC), gLate, ^{
+    [gPresenting lock];
+    uint64_t last = gShownAt, still = now_ms() - last;
+    BOOL redraw = gMotion == kMoving && still >= kStillMs;
+    if (gMotion == kStill) {
+      free_spare_surfaces();
+    }
+    gWatching = gMotion == kMoving && !redraw;
+    gRedraw |= redraw;
+    if (gWatching) {
+      watch_for_stillness(kStillMs - still);
+    }
+    [gPresenting unlock];
+    if (redraw) {
+      redraw_everything();   // waits for a frame that is being presented: not with the lock
+      [gPresenting lock];
+      if (gShownAt == last) {
+        gMotion = kRedrawing;
+      }
+      [gPresenting unlock];
+    }
+  });
+}
+static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBSwap *swap) {
   if (!gViewer) {
     return;
   }
+  SFBDisp *d = swap->display;
   [gPresenting lock];
+  [gRefilling waitUntilCompleted];
+  gRefilling = nil;
   size_t w = IOSurfaceGetWidth(surf), h = IOSurfaceGetHeight(surf);
   CGRect all = CGRectMake(0, 0, w, h);
+  if (gRedraw && CGRectEqualToRect(rect, all)) {
+    gRedraw = NO;
+  } else {
+    count_change(rect);
+  }
   if (!gScreen || IOSurfaceGetWidth(gScreen) != w || IOSurfaceGetHeight(gScreen) != h) {
     if (gScreen) {
       CFRelease(gScreen);
     }
     gScreen = create_surface(w, h, IOSurfaceGetPixelFormat(surf));
+    gEmptied = nil;
     rect = all;
   }
   rect = CGRectIntersection(CGRectIntegral(rect), all);
   if (gScreen && !CGRectIsEmpty(rect)) {
     show(surf, MTLRegionMake2D(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height), seq, d->mode.scale);
+  }
+  gShownAt = now_ms();
+  gMotion = gMotion == kRedrawing && CGRectEqualToRect(rect, all) ? kStill : kMoving;
+  if (gMotion == kStill) {
+    gNewest = (__bridge id)surf;
+    for (id other in swap->framebuffers) {
+      if (other != (__bridge id)surf) {
+        empty((__bridge IOSurfaceRef)other);
+      }
+    }
+    watch_for_stillness(kIdleMs);
+  } else if (!gWatching && !manual_clock()) {
+    gWatching = YES;
+    watch_for_stillness(kStillMs);
   }
   [gPresenting unlock];
 }
@@ -666,6 +822,7 @@ EXPORT CFTypeRef SFBDisplayCreateSwapchain(CFTypeRef d, uint32_t presentation_mo
   s->presentation_mode = presentation_mode;
   s->size = (SimSize){ (uint32_t)w, (uint32_t)h };
   s->surfaces = [NSMutableArray array];
+  s->framebuffers = [NSMutableSet set];
   s->rects = [NSMutableArray array];
   LOG("CreateSwapchain %ux%u mode=%u opts=%s -> id %u\n", s->size.w, s->size.h, presentation_mode, opts.description.UTF8String, s->swap_id);
   return CFBridgingRetain(s);
@@ -723,6 +880,7 @@ EXPORT bool SFBSwapchainSwapAddSurface(CFTypeRef s, IOSurfaceRef surf, uint64_t 
     return false;
   }
   [SC->surfaces addObject:(__bridge id)surf];
+  [SC->framebuffers addObject:(__bridge id)surf];
   CGRect r = CGRectMake(sx, sy, sw, sh);
   [SC->rects addObject:[NSValue valueWithBytes:&r objCType:@encode(CGRect)]];
   LOG("AddSurface id=%u src=(%g,%g %gx%g)\n", IOSurfaceGetID(surf), sx, sy, sw, sh);
@@ -810,9 +968,11 @@ EXPORT bool SFBSwapchainSwapSubmit(CFTypeRef s, CFErrorRef *err) {
     CGRect rect;
     [sc->rects[i] getValue:&rect size:sizeof rect];
     check_present(surf, rect);
-    viewer_present(surf, rect, seq, sc->display);
+    viewer_present(surf, rect, seq, sc);
   }
   [sc->surfaces removeAllObjects];
+  atomic_store(&gDisplayLoop, CFRunLoopGetCurrent());
+  atomic_store(&gPresentedAt, mach_absolute_time());
   if (sc->cb) {
     SFBSwapCallback cb = sc->cb;
     void *ctx = sc->cb_ctx;

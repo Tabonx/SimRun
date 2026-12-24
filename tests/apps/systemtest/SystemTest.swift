@@ -52,12 +52,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   }
   func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
     event("will present \(describe(n))")
-    done([.banner, .list, .sound])
+    done((n.request.content.userInfo["present"] as? UInt).map(UNNotificationPresentationOptions.init) ?? [.banner, .list, .sound])
   }
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
     let text = (r as? UNTextInputNotificationResponse).map { " \"\($0.userText)\"" } ?? ""
     event("response \(r.actionIdentifier)\(text) to \(describe(r.notification))")
     done()
+  }
+}
+
+@MainActor func changeIcon(_ name: String?) {
+  UIApplication.shared.setAlternateIconName(name) { error in
+    let code = (error as NSError?).map { "\($0.domain) \($0.code)" } ?? "changed"
+    DispatchQueue.main.async { event("icon \(code): \(UIApplication.shared.alternateIconName ?? "none")") }
   }
 }
 
@@ -104,6 +111,15 @@ func describe(_ n: UNNotification) -> String {
   @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
   @Environment(\.scenePhase) var phase
 
+  init() {
+    if CommandLine.arguments.contains("-accessibility") {
+      NotificationCenter.default.addObserver(forName: UIAccessibility.darkerSystemColorsStatusDidChangeNotification, object: nil, queue: nil) { _ in
+        event("contrast changed")
+      }
+      event("contrast \(UIAccessibility.isDarkerSystemColorsEnabled), bold \(UIAccessibility.isBoldTextEnabled), motion \(UIAccessibility.isReduceMotionEnabled)")
+    }
+  }
+
   var body: some Scene {
     WindowGroup {
       if UserDefaults.standard.string(forKey: "show") == "dark" {
@@ -128,6 +144,7 @@ struct ContentView: View {
         case "location": LocationButtons()
         case "store": PurchaseButtons()
         case "library": LibraryButtons()
+        case "icons": IconButtons()
         default: Buttons()
         }
         Section("Events") {
@@ -135,6 +152,14 @@ struct ContentView: View {
         }
       }
       .navigationTitle("System")
+    }
+  }
+}
+
+struct IconButtons: View {
+  var body: some View {
+    ForEach(["Night", "Missing", nil], id: \.self) { name in
+      Button("Icon \(name ?? "none")") { changeIcon(name) }
     }
   }
 }

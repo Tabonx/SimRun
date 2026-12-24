@@ -133,6 +133,7 @@ void SRSystemStart(void) {
   SRNotificationsStart();
   SRPrivacyStart();
   SRInstalledStart();
+  SRIconsStart();
   SRLocationStart();
   SRWidgetsStart();
   SRIntentsStart();

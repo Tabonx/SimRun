@@ -40,7 +40,8 @@ class Notifications(AppTest):
         time.sleep(0.3)
         self.assertIn("Code=2003", "\n".join(events + self.events()))
         self.assertEqual(self.listed()["delivered"], [])
-        self.assertIn("not allowed yet", self.push(ALERT))
+        self.assertIn("simrun privacy dev.simrun.systemtest grant notifications", self.push(ALERT))
+        self.assertIn("not allowed yet", self.push(ALERT, "--tap", status=1))
 
     def test_revoked(self):
         self.do("privacy", "revoke", "notifications")
@@ -109,6 +110,18 @@ class Notifications(AppTest):
         self.assertIn('an \"aps\" object', self.push({"alert": "x"}, status=1))
         self.assertIn("iOS would drop it", self.push({"aps": {}}, status=1))
         self.assertIn("can't be read", self.do("push", "nowhere.json", status=1))
+
+    def test_tapped_in_front(self):
+        self.allow()
+        tapped = 'response com.apple.UNNotificationDefaultActionIdentifier to a UUID "Hello" (UNPushNotificationTrigger)'
+        self.assertIn("as: banner", self.push({**ALERT, "present": 16}))
+        self.assertEqual(self.listed()["delivered"], [])
+        self.do("notifications", "tap")
+        self.wait(tapped)
+        self.assertIn("didn't have it shown", self.do("notifications", "tap", status=1))
+        self.push({**ALERT, "present": 16}, "--tap")
+        self.wait(tapped)
+        self.assertIn("nothing to tap", self.push({**ALERT, "present": 2}, "--tap", status=1))
 
     def test_launched_by_a_tap(self):
         self.allow()

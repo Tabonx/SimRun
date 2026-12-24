@@ -5,6 +5,7 @@
 #import "xctest.h"
 #import "spi.h"
 #import "peer.h"
+#import "clock.h"
 #import "simrund_proto.h"
 #import <CoreLocation/CoreLocation.h>
 #import <objc/runtime.h>
@@ -176,6 +177,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   simrund_send(server, (__bridge CFDictionaryRef)request, fds, 3);
   t.server = server;
   int appEnd = pair[1];   // open until the app has it: macOS shuts down a socket whose only reference is a message
+  dispatch_block_t release = SRHoldClock("a launch", 60);
   __block void (^finish)(NSError *) = done;
   void (^once)(NSError *) = ^(NSError *error) {
     void (^f)(NSError *);
@@ -186,6 +188,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
     if (f) {
       close(appEnd);
       f(error);
+      release();
     }
   };
   t.peer = [[SRPeer alloc] initWithSocket:pair[0] handler:^(NSDictionary *message, SRReply reply) {   // { op: ready }
@@ -212,6 +215,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
 
 // What SimRun answers a request like the simrun command's.
 static NSDictionary *AskSimRun(NSDictionary *request) {
+  dispatch_block_t release = SRHoldClock("SimRun", 60);
   struct sockaddr_un address;
   int server = socket(AF_UNIX, SOCK_STREAM, 0);
   NSDictionary *answer;
@@ -220,6 +224,7 @@ static NSDictionary *AskSimRun(NSDictionary *request) {
     answer = CFBridgingRelease(simrund_recv(server, NULL, NULL));
   }
   close(server);
+  release();
   return answer ?: @{ @"error": @"can't reach SimRun" };
 }
 
@@ -228,15 +233,14 @@ static void Terminate(SRTarget *t, void (^done)(NSError *)) {
     done(nil);
     return;
   }
-  BOOL killed = !kill(t.pid, SIGKILL);
+  dispatch_block_t release = SRHoldClock("the app's end", 60);
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    if (!killed) {   // a confined runner can't
-      AskSimRun(@{ @"action": @"quit", @"instance": @(t.pid).stringValue });
-    }
+    AskSimRun(@{ @"action": @"quit", @"instance": @(t.pid).stringValue, @"untold": @YES });
     while (t.state != SRNotRunning) {
       usleep(5000);
     }
     done(nil);
+    release();
   });
 }
 
@@ -451,6 +455,11 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
   WithAccessibility(^(id session) {
     NSError *error = nil;
     id snapshot = [session snapshotForElement:element attributes:attributes parameters:parameters timeoutControls:nil error:&error];
+    [snapshot enumerateDescendantsUsingBlock:^(id part) {
+      if (CGRectIsNull([part frame])) {   // testmanagerd's XPC message has it as zero
+        [part setFrame:CGRectZero];
+      }
+    }];
     reply(snapshot, error);
   });
 }
@@ -553,21 +562,31 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 // draw.
 - (void)_XCT_requestScreenshot:(id)request withReply:(void (^)(id, NSError *))reply {
   SRTarget *t = Foreground();
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSDictionary *answer;
-    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
-    while (!(answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
-           t.state != SRNotRunning && end.timeIntervalSinceNow > 0) {
-      usleep(50000);
-    }
-    if (!answer[@"png"]) {
-      reply(nil, Error(answer[@"error"]));
-      return;
-    }
-    id encoding = [[NSClassFromString(@"XCTImageEncoding") alloc] initWithUniformTypeIdentifier:@"public.png" compressionQuality:1];
-    id metadata = [[NSClassFromString(@"XCTImageMetadata") alloc] initWithScale:[[NSClassFromString(@"UIScreen") valueForKeyPath:@"mainScreen.scale"] doubleValue]];
-    reply([[NSClassFromString(@"XCTImage") alloc] initWithData:answer[@"png"] encodedIn:encoding metadata:metadata], nil);
-  });
+  CGRect rect = [request rect];
+  void (^take)(NSNumber *, NSError *) = ^(NSNumber *orientation, NSError *noOrientation) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSDictionary *answer;
+      NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
+      while (!(answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
+             t.state != SRNotRunning && end.timeIntervalSinceNow > 0) {
+        usleep(50000);
+      }
+      double scale = [[NSClassFromString(@"UIScreen") valueForKeyPath:@"mainScreen.scale"] doubleValue];
+      NSData *png = answer[@"png"] ? SRScreenshotOnDisplay(answer[@"png"], rect, scale, orientation.integerValue) : nil;
+      if (!png) {
+        reply(nil, Error(answer[@"error"] ?: @"nothing of the screen is in the rectangle of the screenshot"));
+        return;
+      }
+      id encoding = [[NSClassFromString(@"XCTImageEncoding") alloc] initWithUniformTypeIdentifier:@"public.png" compressionQuality:1];
+      id metadata = [[NSClassFromString(@"XCTImageMetadata") alloc] initWithScale:scale];
+      reply([[NSClassFromString(@"XCTImage") alloc] initWithData:png encodedIn:encoding metadata:metadata], nil);
+    });
+  };
+  if (t) {
+    Ask(t.pid, @{ @"op": @"orientation" }, take);
+  } else {
+    take(nil, nil);
+  }
 }
 // What the app posts for user interface testing: the runner waits for none of it.
 - (void)_XCT_registerForAccessibilityNotification:(int)notification reply:(void (^)(NSNumber *, NSError *))reply {

@@ -64,6 +64,9 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
     });
   });
 }
+- (void)flush {
+  dispatch_sync(_queue, ^{});
+}
 @end
 
 static void After(NSTimeInterval seconds, dispatch_block_t block) {
@@ -87,6 +90,15 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
       return path;
     }
   }
+}
+
+// Why SimRun's own code in the app ended it: the last line of its log. nil: the app ended by itself.
+static NSString *LastWords(NSString *log) {
+  NSData *d = log ? [NSData dataWithContentsOfFile:log options:NSDataReadingMappedAlways error:nil] : nil;
+  NSUInteger most = MIN(d.length, 4096);
+  NSString *end = [[NSString alloc] initWithData:[d subdataWithRange:NSMakeRange(d.length - most, most)] encoding:NSISOLatin1StringEncoding];
+  NSString *last = [[end stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"].lastObject;
+  return [last hasPrefix:@SR_LAST_WORDS] ? [last substringFromIndex:strlen(SR_LAST_WORDS)] : nil;
 }
 
 @implementation SRServer (Detached)
@@ -124,6 +136,11 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
       return;
     }
     told = YES;
+    NSString *why = r.exitStatus ? LastWords(r.logPath) : nil;
+    if (why) {
+      [client finish:SRError(@"launch_failed", @"%@ can't start: %@", r.title, why)];
+      return;
+    }
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
     if (r.exitStatus) {
       [d addEntriesFromDictionary:[self describeExit:r]];
@@ -146,6 +163,26 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 }
 
 // ---------------------------------------------------------------- run --detach, relaunch
+// Quits `r`'s app when process `pid` ends. One that is gone already is one a relaunch outlives.
+- (void)quit:(SRRequest *)r after:(pid_t)pid {
+  if (pid <= 0 || (kill(pid, 0) && errno == ESRCH)) {
+    return;
+  }
+  dispatch_source_t ended = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, (uintptr_t)pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(ended, ^{
+    dispatch_source_cancel(ended);
+    if (!r.exitStatus) {
+      r.endedBecause = r.endedBecause ?: [NSString stringWithFormat:@"process %d, which it ran for, has ended", pid];
+      LOG(@"quitting %@ (pid %d): %@", r.title, r.pid, r.endedBecause);
+      [r giveUp:r.endedBecause];
+    }
+  });
+  dispatch_resume(ended);
+  [r afterExit:^{
+    dispatch_source_cancel(ended);
+  }];
+}
+
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
   double timeout = SRSeconds(d, @"timeout", 60);
@@ -160,12 +197,23 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
   }
   NSArray<SRRequest *> *running = [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing];
   for (SRRequest *other in running) {
-    if (r.appPath && [other.appPath isEqualToString:r.appPath] && SameProfile(other.profile, r.profile)) {
-      NSString *who = other.session.pid > 0 ? [NSString stringWithFormat:@"%d", other.session.pid] : other.title;
-      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %@). `simrun relaunch %@` starts it again; "
-                                                  "another profile (-p) runs a second copy", r.title, r.profile ?: @"default", who, who)];
+    if (!r.appPath || ![other.appPath isEqualToString:r.appPath] || !SameProfile(other.profile, r.profile) || other.problem) {
+      continue;
+    }
+    if (other.session.terminated) {
+      [other afterExit:^{
+        [self runDetached:d client:client];
+      }];
       return;
     }
+    NSString *profile = r.profile ?: @"default";
+    if (other.pid > 0) {
+      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %d). `simrun relaunch %d` starts it again; "
+                                                  "another profile (-p) runs a second copy", r.title, profile, other.pid, other.pid)];
+    } else {
+      [client finish:SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile)];
+    }
+    return;
   }
   r.logPath = NewLogPath(r, running);
   int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
@@ -179,16 +227,9 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 
   __block BOOL answered = NO;
   __weak SRServer *weakSelf = self;
-  void (^giveUp)(NSString *) = ^(NSString *why) {
-    if (r.session) {
-      [r.session terminate];
-    } else {
-      r.problem = why;   // still being converted, or waiting for its simns
-    }
-  };
   client.onGone = ^{
     answered = YES;
-    giveUp(@"Its simrun went away");
+    [r giveUp:@"Its simrun went away"];
   };
   void (^onLaunch)(NSString *) = ^(NSString *error) {
     if (answered) {
@@ -258,6 +299,7 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
     }];
   };
   r.onLaunch = onLaunch;
+  [self quit:r after:(pid_t)[d[@"while"] intValue]];
   After(timeout, ^{
     if (answered) {
       return;
@@ -265,7 +307,7 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
     answered = YES;
     NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't drawn anything within %g s, so it was quit", r.title, timeout) mutableCopy];
     reply[@"log"] = r.logPath;
-    giveUp(@"It took too long to start");
+    [r giveUp:@"It took too long to start"];
     if (!r.session) {
       [client finish:reply];
       return;
@@ -328,6 +370,27 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
 }
 
 // ---------------------------------------------------------------- eval
+// app.screenshot() in a script. The path comes from the app, so it can name nothing but a picture.
+static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SRScriptRun *run) {
+  NSDictionary *ask = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+  if (![ask isKindOfClass:NSDictionary.class] || ![ask[@"id"] isKindOfClass:NSNumber.class]) {
+    return;
+  }
+  NSString *path = SRString(ask, @"path");
+  path = path.absolutePath || !cwd ? path : [cwd stringByAppendingPathComponent:path];
+  path = path.stringByStandardizingPath;
+  if (![path.pathExtension.lowercaseString isEqual:@"png"]) {
+    [run answerScreenshot:ask[@"id"] path:nil error:@"the path has to end in .png"];
+    return;
+  }
+  [session takeScreenshot:@"public.png" scale:session.screenScale ?: 1 then:^(NSData *png) {
+    NSError *e = nil;
+    [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    BOOL saved = [png writeToFile:path options:NSDataWritingAtomic error:&e];
+    [run answerScreenshot:ask[@"id"] path:path error:saved ? nil : e.localizedDescription ?: @"the app hasn't shown anything yet"];
+  }];
+}
+
 - (void)evalRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
   SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
@@ -399,6 +462,12 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
         [client send:@{ key: text }];
         return;
       }
+      if ([key isEqual:@"screenshot"]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+          SaveScreenshot(text, SRString(d, @"cwd"), r.session, run);
+        });
+        return;
+      }
       dispatch_async(dispatch_get_main_queue(), ^{
         over = YES;
         run = nil;
@@ -415,7 +484,11 @@ static NSString *NewLogPath(SRRequest *r, NSArray<SRRequest *> *running) {
         }
       });
     }];
-    if (!run) {
+    if (!run && r.session.takesScripts) {   // killed a moment ago
+      over = YES;
+      [recorder stop:^(NSDictionary *recording) {}];
+      [weakSelf tell:client goneApp:r when:@"before the script started"];
+    } else if (!run) {
       over = YES;
       finish(SRError(@"script_failed", @"%@ can't run scripts (launched with SCRIPT_DISABLE)", r.title));
     }

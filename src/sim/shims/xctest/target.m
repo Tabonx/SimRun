@@ -7,6 +7,7 @@
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <objc/runtime.h>
 
 // app.dylib's (hid.h, textinput.h)
 static void (*TouchFinger)(int finger, int phase, float x, float y);
@@ -132,11 +133,32 @@ static void Type(NSString *text) {
                         }];
 }
 
+// UIKit handles a lift on a later turn of the run loop, and the keyboard puts a tapped key's letter in from a queue of its
+// own, with an idle main thread meanwhile. One step of that may start the next only later, so it has to stay quiet.
+static void AfterKeyboard(int turns, int quiet, dispatch_block_t then) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    BOOL busy = NO;
+    for (UITouch *t in [UIApplication.sharedApplication _touchesEvent].allTouches) {
+      busy |= t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+    }
+    id keyboard = [NSClassFromString(@"UIKeyboardImpl") activeInstance];
+    busy |= keyboard && ![[keyboard taskQueue] isEmpty];
+    int left = !keyboard ? 0 : busy ? 3 : quiet - 1;
+    if (turns > 0 && (busy || left > 0)) {
+      AfterKeyboard(turns - 1, left, then);
+      return;
+    }
+    then();
+  });
+}
+
 // Plays { offset, finger, phase, x, y }, { offset, text }, { offset, modifiers }
 // and { offset, key, modifiers } events at their times.
 static void Play(NSArray<NSDictionary *> *events, NSUInteger i, dispatch_time_t start, dispatch_block_t done) {
   if (i == events.count) {
-    AfterKeys(done);
+    AfterKeys(^{
+      AfterKeyboard(200, 3, done);
+    });
     return;
   }
   NSDictionary *e = events[i];
@@ -215,6 +237,19 @@ static void Serve(NSDictionary *q, SRReply reply) {
   }
 }
 
+// UIKit loads the accessibility of every framework in the process once the app runs. Until then queries miss elements,
+// and a touch can fall into a main thread that is busy loading.
+static void AfterAccessibility(dispatch_block_t then) {
+  id loader = [NSClassFromString(@"AXCodeLoader") defaultLoader];
+  if (![loader respondsToSelector:@selector(isInitialLoadFinished)] || [loader isInitialLoadFinished]) {
+    then();
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    AfterAccessibility(then);
+  });
+}
+
 static void Start(int fd, NSString *support) {
   if (!dlopen(support.fileSystemRepresentation, RTLD_NOW)) {
     LOG("%s", dlerror());
@@ -235,7 +270,23 @@ static void Start(int fd, NSString *support) {
   } closed:^{
     exit(0);
   }];
-  [gRunner send:@{ @"op": @"ready" } reply:^(NSDictionary *r) {}];
+  AfterAccessibility(^{
+    [gRunner send:@{ @"op": @"ready" } reply:^(NSDictionary *r) {}];
+  });
+}
+
+// SwiftUI names its tabs when accessibility is first used. UIKit.axbundle hands a label that comes this late on to the
+// tab's button, but no identifier: in the Simulator bundles are still loading then, and the last one makes up for it.
+static void NameTabButtons(void) {
+  Method method = class_getInstanceMethod(NSClassFromString(@"UITab"), @selector(setAccessibilityIdentifier:));
+  if (!method) {
+    return;
+  }
+  void (*set)(id, SEL, NSString *) = (void *)method_getImplementation(method);
+  method_setImplementation(method, imp_implementationWithBlock(^(id tab, NSString *identifier) {
+    set(tab, @selector(setAccessibilityIdentifier:), identifier);
+    [[[tab valueForKey:@"_linkedTabBarItem"] valueForKey:@"view"] setAccessibilityIdentifier:identifier];
+  }));
 }
 
 // The socket to the runner is this process's standard input.
@@ -246,9 +297,14 @@ __attribute__((constructor)) static void SRXCTestTargetStart(void) {
   }
   NSString *support = @(path);
   unsetenv("SIMRUN_AUTOMATION_SUPPORT");   // this process's, not its helpers'
+  NameTabButtons();
   int fd = fcntl(0, F_DUPFD_CLOEXEC, 3), null = open("/dev/null", O_RDONLY);
   dup2(null, 0);
   close(null);
+  BOOL (*installAtOnce)(void) = dlsym(RTLD_DEFAULT, "SRAXInstallCategoriesAtOnce");
+  if (!installAtOnce()) {
+    LOG("this runtime's accessibility may be late");
+  }
   __block id token = [NSNotificationCenter.defaultCenter addObserverForName:@"UIApplicationDidBecomeActiveNotification" object:nil queue:nil usingBlock:^(NSNotification *n) {
     if (token) {
       [NSNotificationCenter.defaultCenter removeObserver:token];

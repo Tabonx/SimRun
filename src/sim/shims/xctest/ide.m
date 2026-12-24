@@ -4,6 +4,7 @@
 #import "spi.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
+#include <sys/stat.h>
 
 @interface DTXRemoteInvocationReceipt : NSObject
 - (void)handleCompletion:(void (^)(id value, NSError *error))handler;
@@ -213,7 +214,9 @@ static NSArray *Selected(NSArray *all) {
 }
 
 - (id)_XCT_testCaseDidStartWithIdentifier:(id)identifier testCaseRunConfiguration:(id)configuration traits:(id)traits {
-  NSMutableDictionary *e = [@{ @"event": @"start", @"test": Identifier(identifier) } mutableCopy];
+  struct stat output;
+  fstat(STDERR_FILENO, &output);
+  NSMutableDictionary *e = [@{ @"event": @"start", @"test": Identifier(identifier), @"printed": @(output.st_size) } mutableCopy];
   e[@"name"] = [traits displayName];
   SREmit(e);
   return Receipt(nil);
