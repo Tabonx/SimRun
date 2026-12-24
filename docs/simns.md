@@ -37,7 +37,7 @@ mach_ports_lookup()[n], wait SIMNS_HOST_WAIT ms for SIMNS_MSG_READY). Control me
 ## Inventory: Hello.app (UIKit, scene-based) until first fatal error
 | service | kind | handling |
 |---|---|---|
-| com.apple.logd, com.apple.diagnosticd | lookup / endpoint (diagnosticd repeated) | ignore |
+| com.apple.logd, com.apple.diagnosticd | lookup / endpoint | ignore; the app doesn't ask for diagnosticd ([launch.md](launch.md#log-messages)) |
 | com.apple.system.notification_center | lookup | spawn sim notifyd |
 | com.apple.cfprefsd.daemon | endpoint | optional: spawn sim $R/usr/sbin/cfprefsd under simns; else prefs not persisted |
 | com.apple.runningboard | endpoint | needed? (scenes workstream) |

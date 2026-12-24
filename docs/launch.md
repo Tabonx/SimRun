@@ -80,6 +80,12 @@ with its own search and aborts at a difference. The `conformances` check does th
 | CPU of the app | 4.9 s | 1.9 s |
 | Instructions | 20.1 billion | 8.0 billion |
 
+## Log messages
+
+With every `os_log` message, libtrace looks up diagnosticd, which streams messages to Console. SimRun has none, and libtrace
+doesn't remember the answer. Each message was a round trip to simns. `app/system/oslog.m` gives the answer in the app, which
+saves 230 ms of Epoch's launch and 110 ms of simns's. The `oslog` check counts the messages.
+
 ## Priority
 
 A process without a role runs its main thread at priority 31. Apps in the Simulator have 47. On a busy Mac SimRun's apps
