@@ -59,6 +59,15 @@ final class DeadlyTests: XCTestCase {
     func test3RunsAfterACrash() {}
 }
 
+final class ConfinedTests: XCTestCase {
+    func testCannotReadTheMac() throws {
+        guard let secret = ProcessInfo.processInfo.environment["SECRET"] else {
+            throw XCTSkip("SECRET is not set")
+        }
+        XCTAssertThrowsError(try String(contentsOfFile: secret, encoding: .utf8))
+    }
+}
+
 final class StoppedTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false

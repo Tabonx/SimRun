@@ -255,7 +255,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     NSMutableArray *confined = [env mutableCopy];
     argv = [SRIsolation isolate:argv home:[SREnvironment containerPathForIdentifier:[SREnvironment containerIdentifierForExecutable:exe] profile:r.profile]
                          shared:[SREnvironment deviceDataDirectoryForPlatform:[SRAppInfo platformOfExecutable:exe]]
-                          files:r.pickPresets env:confined];
+                          files:[r.pickPresets ?: @[] arrayByAddingObjectsFromArray:r.writable ?: @[]] env:confined];
     env = confined;
   }
   BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.appPath ? @"/" : r.cwd bootstrap:ns fds:fds from:r.launchTemplate error:&err];

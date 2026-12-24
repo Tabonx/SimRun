@@ -41,7 +41,7 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
       root = value;
     }
     // what the user told the app or SimRun to read
-    if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {
+    if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="] || [kv hasPrefix:@"DYLD_FRAMEWORK_PATH="] || [kv hasPrefix:@"DYLD_LIBRARY_PATH="]) {
       [readable addObjectsFromArray:[value componentsSeparatedByString:@":"]];
     } else if (([kv hasPrefix:@"AUDIO_INPUT="] || [kv hasPrefix:@"CAMERA_INPUT="]) && value.absolutePath) {
       [readable addObject:value];

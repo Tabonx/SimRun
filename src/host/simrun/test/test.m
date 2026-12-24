@@ -25,6 +25,7 @@ static const char kTestUsage[] =
   "  --app <App.app>         the app that UI tests test, when given their runner app\n"
   "  -d, --device <name>, -r, --runtime <spec>\n"
   "                          as in simrun run\n"
+  "  --sandbox               keep the tests and their app out of the Mac's files, as simrun run does\n"
   "  --window                show the app, with sound\n"
   "  --json                  print a line of JSON for each test, and one for the whole run\n"
   "  --junit <file.xml>      write a JUnit report too\n"
@@ -216,6 +217,9 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   *insert = [libraries componentsJoinedByString:@":"];
   [env removeObjectForKey:@"DYLD_INSERT_LIBRARIES"];
   env[@"SIMRUN_TEST"] = plan;
+  if (self.options[@"sandbox"]) {
+    env[@"SANDBOX"] = @"1";
+  }
   if (!self.options[@"window"]) {
     env[@"AUDIO_MUTE"] = @"1";
   }
@@ -284,6 +288,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   if (!self.options[@"window"]) {
     req[@"headless"] = @YES;
   }
+  req[@"writable"] = [@[ _directory ] arrayByAddingObjectsFromArray:self.options[@"attachments"] ? @[ self.options[@"attachments"] ] : @[]];
   NSDictionary *problem = nil;
   int server = Connect(YES, &problem), null = open("/dev/null", O_RDONLY | O_CLOEXEC);
   int fds[3] = { null, out[1], out[1] };
@@ -639,9 +644,9 @@ int Test(NSArray<NSString *> *args) {
   NSString *err = ParseOptions(args, @{ @"-o": @"only", @"--only": @"only", @"--skip": @"skip", @"--list": @"list", @"-j": @"jobs", @"--jobs": @"jobs",
                                         @"-p": @"profile", @"--profile": @"profile", @"--timeout": @"timeout", @"--serial": @"serial", @"--app": @"app",
                                         @"-d": @"device", @"--device": @"device", @"-r": @"runtime", @"--runtime": @"runtime",
-                                        @"--window": @"window", @"--junit": @"junit", @"--attachments": @"attachments", @"-v": @"verbose", @"--verbose": @"verbose",
+                                        @"--window": @"window", @"--sandbox": @"sandbox", @"--junit": @"junit", @"--attachments": @"attachments", @"-v": @"verbose", @"--verbose": @"verbose",
                                         @"-h": @"help", @"--help": @"help" },
-                               [NSSet setWithObjects:@"--list", @"--serial", @"--window", @"-v", @"--verbose", @"-h", @"--help", nil],
+                               [NSSet setWithObjects:@"--list", @"--serial", @"--window", @"--sandbox", @"-v", @"--verbose", @"-h", @"--help", nil],
                                [NSSet setWithObjects:@"-o", @"--only", @"--skip", @"-p", @"--profile", nil], NO, o, rest);
   if (o[@"help"]) {
     fputs(kTestUsage, stdout);
