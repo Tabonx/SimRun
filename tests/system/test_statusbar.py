@@ -34,6 +34,15 @@ class StatusBar(AppTest):
         self.eval("app.waitForIdle()")
         self.assertNotEqual(self.battery(), (0, 0, 0))
 
+    def test_tells_the_app_how_high_it_is(self):
+        manager = ("objc.send(objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'connectedScenes'), 'anyObject'),"
+                   " 'statusBarManager')")
+        for device, height in (("iPad Air 11-inch (M3)", 32), ("iPhone 17 Pro", 54), ("iPhone SE (3rd generation)", 20)):
+            with self.subTest(device):
+                self.launch("-d", device)
+                frame = self.eval(f"objc.describe(objc.send({manager}, 'valueForKey:', 'statusBarFrame'))")
+                self.assertIn(f"{height}}}}}", frame)
+
 
 if __name__ == "__main__":
     unittest.main()

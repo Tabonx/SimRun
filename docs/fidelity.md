@@ -34,7 +34,8 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 
 SpringBoard draws it over every app with SystemStatusUI's `STUIStatusBar`. The statusbar module puts the same view in a
 CAContext of its own, which the render module shows above the scene. The app can't find it: it is in none of its
-windows. Style and visibility come from the scene's client settings, as in SpringBoard.
+windows. Style and visibility come from the scene's client settings, as in SpringBoard. The app is told the height of this
+view. UIKit's own answer in an app is that of the older `_UIStatusBar`, 24 instead of 32 pt on an iPad.
 
 - By default it shows what a booted Simulator does: the time, Wi-Fi, a full battery, no cellular service.
 - Its language and direction are the device's: `-AppleLanguages` among an app's arguments doesn't change them, `locale` does.

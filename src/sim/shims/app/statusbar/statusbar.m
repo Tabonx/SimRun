@@ -144,13 +144,26 @@ static id Data(void) {
 }
 
 // ---------- drawing it
+static Class BarClass(void) {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    dlopen("/System/Library/PrivateFrameworks/SystemStatusUI.framework/SystemStatusUI", RTLD_NOW);
+  });
+  return NSClassFromString(@"STUIStatusBar");
+}
+
+CGFloat SRStatusBarHeight(long orientation) {
+  Class c = BarClass() ?: NSClassFromString(@"_UIStatusBar");
+  return [c intrinsicContentSizeForTargetScreen:UIScreen.mainScreen orientation:orientation onLockScreen:NO].height;
+}
+
 static void Update(void) {
   if (!gBar || !gClientSettings) {
     return;
   }
   CGSize portrait = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
   CGSize size = UIInterfaceOrientationIsLandscape(gOrientation) ? CGSizeMake(portrait.height, portrait.width) : portrait;
-  CGFloat height = [gBar.class intrinsicContentSizeForTargetScreen:UIScreen.mainScreen orientation:gOrientation onLockScreen:NO].height;
+  CGFloat height = SRStatusBarHeight(gOrientation);
   BOOL hidden = [gClientSettings statusBarHidden] || height == 0 || [SRSetting(@"status-bar") isEqualToString:@"off"];
   [UIView performWithoutAnimation:^{
     gWindow.frame = CGRectMake(0, 0, size.width, size.height);
@@ -197,7 +210,7 @@ static void DrawAfter(uint64_t frame, int more) {
 }
 
 static void Build(void) {
-  Class c = NSClassFromString(@"STUIStatusBar");
+  Class c = BarClass();
   if (!c) {
     LOG("no STUIStatusBar in this runtime: no status bar");
     gSettling = NO;
@@ -249,15 +262,10 @@ void SRStatusBarStart(void) {
       return;
     }
     built = gSettling = YES;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    dispatch_async(dispatch_get_main_queue(), ^{
       CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
-      dlopen("/System/Library/PrivateFrameworks/SystemStatusUI.framework/SystemStatusUI", RTLD_NOW);
-      LOG("SystemStatusUI loaded in %.0f ms", (CFAbsoluteTimeGetCurrent() - t) * 1000);
-      dispatch_async(dispatch_get_main_queue(), ^{
-        CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
-        Build();
-        LOG("built in %.0f ms", (CFAbsoluteTimeGetCurrent() - t) * 1000);
-      });
+      Build();
+      LOG("built in %.0f ms", (CFAbsoluteTimeGetCurrent() - t) * 1000);
     });
   });
 }
