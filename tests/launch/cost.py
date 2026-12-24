@@ -4,7 +4,7 @@
     tests/launch/cost.py build/apps/SUI.app                       relaunches of one app
     tests/launch/cost.py --apps 8 --idle 20 App.app -- -Arg value  also 8 of them at once, and what they do for 20 s
 
-Instructions hardly depend on what else the Mac does, unlike time. `--wait` is a locator to wait for in each launch."""
+Time and instructions both grow with what else the Mac does, so compare two builds by turns. `--wait` is a locator to wait for in each launch."""
 import argparse
 import collections
 import ctypes

@@ -86,6 +86,12 @@ With every `os_log` message, libtrace looks up diagnosticd, which streams messag
 doesn't remember the answer. Each message was a round trip to simns. `app/system/oslog.m` gives the answer in the app, which
 saves 230 ms of Epoch's launch and 110 ms of simns's. The `oslog` check counts the messages.
 
+## Muting
+
+CoreAudio mutes a process by a property, and setting it loads CoreAudio and connects to coreaudiod. A muted app that plays
+nothing needs neither. So `app/audio/mute.m` sets the property when CoreAudio connects by itself, which saves 100–160 ms of
+Epoch's launch. The `mute` check covers an app that is silent and one that plays.
+
 ## Priority
 
 A process without a role runs its main thread at priority 31. Apps in the Simulator have 47. On a busy Mac SimRun's apps
@@ -113,7 +119,8 @@ takes as long as one without.
 
 ## Memory
 
-`tests/launch/cost.py --apps 8 --idle 20` on a server just started, with Epoch's show detail, the app and what it adds to SimRun's processes:
+`tests/launch/cost.py --apps 8 --idle 20` on a server just started, with Epoch's show detail. An app's memory is its own and what
+it adds to SimRun's processes:
 
 | | Before | After |
 |---|---|---|
