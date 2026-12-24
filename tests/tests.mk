@@ -158,7 +158,7 @@ TEST_APPS := $(patsubst %,$(APPS)/%.app,$(TEST_APP_NAMES) Showcase)
 XCTESTS        := $(BUILD)/xctest
 XCTEST_PLATFORM = $(shell xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer
 XCTEST_MACROS   = $(shell dirname $$(xcrun -f swiftc))/../lib/swift/host/plugins/testing
-XCTEST_SWIFT    = $(call IOS_SWIFT,17.0) -emit-library -Xlinker -bundle -Onone -F $(XCTEST_PLATFORM)/Library/Frameworks \
+XCTEST_SWIFT    = $(call IOS_SWIFT,17.0) -emit-library -Xlinker -bundle -Onone -g -F $(XCTEST_PLATFORM)/Library/Frameworks \
   -I $(XCTEST_PLATFORM)/usr/lib -L $(XCTEST_PLATFORM)/usr/lib -plugin-path $(XCTEST_MACROS)
 define test_bundle
 	@mkdir -p $@

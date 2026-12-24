@@ -48,6 +48,9 @@
 - (id)sourceCodeContext;
 - (id)location;
 - (id)fallbackLocation;
+- (NSArray *)callStack;
+- (id)symbolInfoWithError:(NSError **)error;
+- (NSString *)symbolName;
 - (NSURL *)fileURL;
 - (NSInteger)lineNumber;
 - (id)issue;

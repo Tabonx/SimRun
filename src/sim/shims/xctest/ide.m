@@ -180,6 +180,14 @@ static NSArray *Selected(NSArray *all) {
   e[@"detail"] = [[issue detailedDescription] isEqual:e[@"message"]] ? nil : [issue detailedDescription];
   e[@"file"] = [location fileURL].path;
   e[@"line"] = [location fileURL] ? @([location lineNumber]) : nil;
+  NSMutableArray *callers = [NSMutableArray array];
+  for (id frame in [context callStack]) {
+    id symbol = [frame symbolInfoWithError:nil], place = [symbol location];
+    if ([place fileURL]) {
+      [callers addObject:@{ @"symbol": [symbol symbolName] ?: @"", @"file": [place fileURL].path, @"line": @([place lineNumber]) }];
+    }
+  }
+  e[@"callers"] = callers.count ? callers : nil;
   e[@"severity"] = [issue respondsToSelector:@selector(severity)] ? @([issue severity]) : nil;
   SREmit(e);
 }

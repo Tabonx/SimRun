@@ -386,6 +386,7 @@ static void Drain(int fd, NSMutableData *data) {
     issue[@"detail"] = e[@"detail"];
     issue[@"file"] = e[@"file"];
     issue[@"line"] = e[@"line"];
+    issue[@"callers"] = e[@"callers"];
     if (r) {
       [r[@"issues"] addObject:issue];
     } else {   // a suite's: its setup

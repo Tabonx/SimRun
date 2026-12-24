@@ -100,5 +100,7 @@ import json, struct, sys
 width, height = struct.unpack(">II", open(kept["path"], "rb").read()[16:24])
 sys.exit(not 0 < width < height)' $work/out || fail "a screenshot a test attached"
 
+simrun test -p $PROFILE --json --only LegacyTests/testFails $bundle | grep -q '"symbol":"LegacyTests.testFails()"' || fail "the callers of a failure"
+
 (( failures )) && { print "$failures failed"; exit 1; }
 print "all passed"
