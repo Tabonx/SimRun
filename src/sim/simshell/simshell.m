@@ -1,6 +1,6 @@
 // simshell <file> — asks the runtime's own SpringBoard what it tells apps about this device's screen, and writes the
 // answers to <file> (docs/scenes.md). SpringBoard keeps them in its code, per screen type, so this process loads
-// SpringBoard.framework and calls it. That takes seconds: the scenes module runs it once per runtime and device.
+// SpringBoard.framework and calls it. That takes a while: the scenes module runs it once per runtime and device.
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
 #include <CoreGraphics/CoreGraphics.h>
@@ -30,7 +30,7 @@ extern void *xpc_make_serialization(xpc_object_t object, size_t *size);
 - (id)safeAreaEdgeInsetResolverForApplicationFrame:(CGRect)frame screenBounds:(CGRect)bounds activationSettings:(id)settings
     isNonFullScreenWindowInFullScreenAppsMode:(BOOL)window displayEdgeInfo:(id)info screenType:(NSUInteger)type
     supportsSolariumSafeAreas:(BOOL)solarium isFlexibleWindowingEnabled:(BOOL)windowing windowControlsLayout:(SRWindowControls)controls;
-// where iPhones have bars at the side (iPhone Duo)
+// iOS 27.3, and iPhones with bars at the side (iPhone Duo)
 - (id)safeAreaEdgeInsetResolverForApplicationFrame:(CGRect)frame screenBounds:(CGRect)bounds activationSettings:(id)settings
     isNonFullScreenWindowInFullScreenAppsMode:(BOOL)window displayEdgeInfo:(id)info screenType:(NSUInteger)type isClassic:(BOOL)classic
     supportsSolariumSafeAreas:(BOOL)solarium isFlexibleWindowingEnabled:(BOOL)windowing windowControlsLayout:(SRWindowControls)controls
@@ -41,6 +41,7 @@ extern void *xpc_make_serialization(xpc_object_t object, size_t *size);
 + (id)barPositionResolverForScreenType:(NSUInteger)type preferredLandscapeBarPosition:(long long)position isPhone:(BOOL)phone
     isVerticallyCompact:(BOOL)compact isContinuityDisplay:(BOOL)continuity;
 + (id)barSizeClassResolverForScreenType:(NSUInteger)type isPhone:(BOOL)phone;
++ (id)barSizeClassResolverForScreenType:(NSUInteger)type isPhone:(BOOL)phone systemProvidesVerticalBars:(BOOL)vertical;   // iOS 27.3
 + (id)barAlignmentsResolverForWindowControlsLayout:(SRWindowControls)controls supportsSolariumSafeAreas:(BOOL)solarium
                                         screenType:(NSUInteger)type;
 @end
@@ -115,10 +116,12 @@ int main(int argc, char **argv) {
     BOOL vertical = [bars respondsToSelector:@selector(systemProvidesVerticalBarsForApplication:screenType:)]
         && [bars systemProvidesVerticalBarsForApplication:nil screenType:type];
     Ask(SR_SHELL_SAFE_AREA, ^{
-      if (vertical) {
+      if (vertical || ![safeArea respondsToSelector:@selector(safeAreaEdgeInsetResolverForApplicationFrame:screenBounds:
+              activationSettings:isNonFullScreenWindowInFullScreenAppsMode:displayEdgeInfo:screenType:supportsSolariumSafeAreas:
+              isFlexibleWindowingEnabled:windowControlsLayout:)]) {
         return [safeArea safeAreaEdgeInsetResolverForApplicationFrame:screen screenBounds:screen activationSettings:nil
             isNonFullScreenWindowInFullScreenAppsMode:NO displayEdgeInfo:edges screenType:type isClassic:NO supportsSolariumSafeAreas:NO
-            isFlexibleWindowingEnabled:NO windowControlsLayout:none isInSplitPIP:NO suppressesStatusBarSafeArea:NO supportsVerticalBar:YES];
+            isFlexibleWindowingEnabled:NO windowControlsLayout:none isInSplitPIP:NO suppressesStatusBarSafeArea:NO supportsVerticalBar:vertical];
       }
       return [safeArea safeAreaEdgeInsetResolverForApplicationFrame:screen screenBounds:screen
           activationSettings:nil isNonFullScreenWindowInFullScreenAppsMode:NO displayEdgeInfo:edges screenType:type
@@ -137,6 +140,9 @@ int main(int argc, char **argv) {
       });
     }
     Ask(SR_SHELL_BAR_SIZES, ^{
+      if ([bars respondsToSelector:@selector(barSizeClassResolverForScreenType:isPhone:systemProvidesVerticalBars:)]) {
+        return [bars barSizeClassResolverForScreenType:type isPhone:phone systemProvidesVerticalBars:vertical];
+      }
       return [bars barSizeClassResolverForScreenType:type isPhone:phone];
     });
     Ask(SR_SHELL_BAR_ALIGNMENTS, ^{

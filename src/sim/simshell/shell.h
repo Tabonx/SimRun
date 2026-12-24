@@ -9,4 +9,4 @@
 #define SR_SHELL_VERTICAL_BARS  @"verticalBars"    // NSNumber
 #define SR_SHELL_BAR_SIZES      @"barSizes"        // _UISceneBarSizeClassResolver
 #define SR_SHELL_BAR_ALIGNMENTS @"barAlignments"   // _UISceneBarAlignmentsResolver
-#define SR_SHELL_VERSION 2   // part of the cached file's name: raise it when simshell writes something else
+#define SR_SHELL_VERSION 3   // part of the cached file's name: raise it when simshell writes something else
