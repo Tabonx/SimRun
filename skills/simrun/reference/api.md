@@ -136,6 +136,7 @@ error shows what was expected and what was found.
 | | |
 |---|---|
 | `app.tap(x, y)`, `app.longPress(x, y, { duration })` | A touch at screen points. |
+| `app.scrollTo(locator)`, `app.scrollTo("bottom")` | Goes down until the element is on screen, also a row of a long list that doesn't exist yet, or to the end. |
 | `app.swipe(x0, y0, x1, y1, { duration = 300 })` | A one-finger drag. Drag upwards to scroll down. |
 | `{ settle: false }` for these three | Returns when the finger is up, without waiting for the UI: to tap while a list still scrolls, `sleep(ms)` in between. |
 | `app.crown(delta, { duration = 300 })` | watchOS: turns the Digital Crown as a scroll of `delta` points would. Positive scrolls down; watchOS decides how far. It scrolls what the Crown scrolls (the focused list or scroll view) and turns `.digitalCrownRotation` values. Throws in an iPhone app. |
