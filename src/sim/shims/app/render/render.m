@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 #import <QuartzCore/QuartzCore.h>
 #import "app.h"
+#include "pace.h"
 #include <dlfcn.h>
 #include "scenes/scenes.h"
 
@@ -28,16 +29,8 @@ static NSMutableArray<NSNumber *> *gHosted;
 static CGSize gPixels;
 static CGFloat gScale = 3;
 
-static void LOGF(NSString *fmt, ...) {
-  va_list ap;
-  va_start(ap, fmt);
-  NSString *s = [[NSString alloc] initWithFormat:fmt arguments:ap];
-  va_end(ap);
-  fprintf(stderr, "[render] %s\n", s.UTF8String);
-}
-
 static NSArray<NSNumber *> *gScene = @[];
-static uint32_t gOverlay;
+static uint32_t gOverlay, gKeyboard;
 
 static bool landscape(void) {
   return gOrientation == 3 || gOrientation == 4;
@@ -57,11 +50,17 @@ static void lay_out_screen(void) {
 }
 
 static void host_layers(void) {
-  NSArray<NSNumber *> *ids = gOverlay ? [gScene arrayByAddingObject:@(gOverlay)] : gScene;
+  NSMutableArray<NSNumber *> *ids = [gScene mutableCopy];
+  if (gOverlay) {
+    [ids addObject:@(gOverlay)];
+  }
+  if (gKeyboard) {
+    [ids addObject:@(gKeyboard)];
+  }
   if ([ids isEqual:gHosted]) {
     return;
   }
-  gHosted = [ids mutableCopy];
+  gHosted = ids;
   if (!gHostCtx) {
     gHostCtx = [CAContext remoteContextWithOptions:@{ kCAContextDisplayable: @YES }];
     gHostRoot = [CALayer layer];
@@ -86,7 +85,6 @@ static void host_layers(void) {
   lay_out_screen();
   [CATransaction commit];
   [CATransaction flush];
-  LOGF(@"hosting scene layers %@ in display context %u", ids, gHostCtx.contextId);
 }
 
 static void layers_cb(const uint32_t *ids, const double *levels, size_t n, void *ctx) {
@@ -110,15 +108,14 @@ id SRRenderServer(void) {
 }
 
 void SRRenderSetKeyboard(uint32_t contextID) {
-  static CALayerHost *keyboard;
-  if (!keyboard) {
-    keyboard = [CALayerHost layer];
-    keyboard.anchorPoint = CGPointZero;
-    keyboard.bounds = CGRectMake(0, 0, gPixels.width / gScale, gPixels.height / gScale);
-    keyboard.transform = CATransform3DMakeScale(gScale, gScale, 1);
-    [gHostRoot addSublayer:keyboard];
-  }
-  keyboard.contextId = contextID;
+  gKeyboard = contextID;
+  host_layers();
+}
+
+static void *framebuffer_function(const char *name) {
+  const char *framework = getenv("SIMULATOR_FRAMEBUFFER_FRAMEWORK");
+  void *simfb = framework ? dlopen(framework, RTLD_NOW | RTLD_NOLOAD) : NULL;
+  return simfb ? dlsym(simfb, name) : NULL;
 }
 
 void SRRenderSetOrientation(long orientation) {
@@ -126,9 +123,7 @@ void SRRenderSetOrientation(long orientation) {
     return;
   }
   gOrientation = orientation;
-  const char *framework = getenv("SIMULATOR_FRAMEBUFFER_FRAMEWORK");
-  void *simfb = framework ? dlopen(framework, RTLD_NOW | RTLD_NOLOAD) : NULL;
-  void (*turnFrames)(long) = simfb ? dlsym(simfb, "SimRunFBSetOrientation") : NULL;
+  void (*turnFrames)(long) = framebuffer_function("SimRunFBSetOrientation");
   if (turnFrames) {
     turnFrames(orientation);
   }
@@ -141,6 +136,7 @@ void SRRenderSetOrientation(long orientation) {
 
 void SRRenderStart(void) {
   gServer = [NSClassFromString(@"CAWindowServer") serverWithOptions:@{}];
+  SRRenderPace(framebuffer_function("SimRunFBNextFrame"));
   id md = [NSClassFromString(@"CADisplay") valueForKey:@"mainDisplay"];
   CGRect b = CGRectZero;
   [(NSValue *)[md valueForKey:@"bounds"] getValue:&b size:sizeof b];
@@ -149,7 +145,6 @@ void SRRenderStart(void) {
   if (ps.doubleValue > 0) {
     gScale = ps.doubleValue;
   }
-  LOGF(@"render server %@ main display %@ %gx%g", gServer, [md valueForKey:@"name"], gPixels.width, gPixels.height);
   SRScenesSetLayersCallback(layers_cb, NULL);
   dispatch_async(dispatch_get_main_queue(), ^{
     uint32_t cid = SRScenesGetMainContextID();

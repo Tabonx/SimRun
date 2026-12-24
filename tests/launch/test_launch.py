@@ -49,9 +49,9 @@ class Templates(unittest.TestCase):
         subprocess.run(["xcrun", "-sdk", "iphonesimulator", "clang", "-target", "arm64-apple-ios15.0-simulator", "-dynamiclib", "-framework", "CoreFoundation",
                         f"-DBUILD={build}", str(HERE / "report.c"), "-o", str(self.library)], check=True)
 
-    def launch(self, *args, profile="default", **environment):
+    def launch(self, *args, profile="default", nice=0, **environment):
         """(the reply, what report.dylib said)"""
-        done = subprocess.run([SANDBOX, "run", "--json", "--detach", "--headless", "--mute", "-p", profile, "--insert", str(self.library),
+        done = subprocess.run(["nice", "-n", str(nice), SANDBOX, "run", "--json", "--detach", "--headless", "--mute", "-p", profile, "--insert", str(self.library),
                                str(self.app), *args], capture_output=True, text=True, timeout=120, env={**os.environ, **environment})
         reply = json.loads(done.stdout)
         self.assertEqual(done.returncode, 0, reply)
@@ -80,7 +80,7 @@ class Templates(unittest.TestCase):
         self.assertNotEqual(first["home"], second["home"])
 
     def test_same_as_a_spawned_app(self):
-        forked = self.launch("same", profile="a")[1]
+        forked = self.launch("same", profile="a", nice=5)[1]   # starts the server, which stays nice
         self.assertForked(forked["pid"])
         spawned = self.launch("same", profile="b", SIMRUN_TEMPLATES="0")[1]
         self.assertNotIn(processes()[spawned["pid"]][0], self.templates())

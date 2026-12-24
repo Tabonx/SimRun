@@ -5,6 +5,7 @@
 #import "xctest.h"
 #import "spi.h"
 #import "peer.h"
+#import "clock.h"
 #import "simrund_proto.h"
 #import <CoreLocation/CoreLocation.h>
 #import <objc/runtime.h>
@@ -256,6 +257,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   simrund_send(server, (__bridge CFDictionaryRef)request, fds, 3);
   t.server = server;
   int appEnd = pair[1];   // open until the app has it: macOS shuts down a socket whose only reference is a message
+  dispatch_block_t release = SRHoldClock("a launch", 60);
   __block void (^finish)(NSError *) = done;
   void (^once)(NSError *) = ^(NSError *error) {
     void (^f)(NSError *);
@@ -266,6 +268,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
     if (f) {
       close(appEnd);
       f(error);
+      release();
     }
   };
   t.peer = [[SRPeer alloc] initWithSocket:pair[0] handler:^(NSDictionary *message, SRReply reply) {
@@ -293,17 +296,34 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   }];
 }
 
+// What SimRun answers a request like the simrun command's.
+static NSDictionary *AskSimRun(NSDictionary *request) {
+  dispatch_block_t release = SRHoldClock("SimRun", 60);
+  struct sockaddr_un address;
+  int server = socket(AF_UNIX, SOCK_STREAM, 0);
+  NSDictionary *answer;
+  if (!simrund_socket_addr([SRTestPlan()[@"server"] fileSystemRepresentation], &address) && !connect(server, (struct sockaddr *)&address, sizeof address) &&
+      !simrund_send(server, (__bridge CFDictionaryRef)request, NULL, 0)) {
+    answer = CFBridgingRelease(simrund_recv(server, NULL, NULL));
+  }
+  close(server);
+  release();
+  return answer ?: @{ @"error": @"can't reach SimRun" };
+}
+
 static void Terminate(SRTarget *t, void (^done)(NSError *)) {
   if (t.state == SRNotRunning) {
     done(nil);
     return;
   }
-  simrund_send(t.server, (__bridge CFDictionaryRef)@{ @"action": @"kill" }, NULL, 0);
+  dispatch_block_t release = SRHoldClock("the app's end", 60);
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    AskSimRun(@{ @"action": @"quit", @"instance": @(t.pid).stringValue, @"untold": @YES });
     while (t.state != SRNotRunning) {
       usleep(5000);
     }
     done(nil);
+    release();
   });
 }
 
@@ -331,19 +351,6 @@ void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDicti
 
 void SRTerminateApp(NSString *bundleID, void (^done)(NSError *)) {
   Terminate(TargetFor(bundleID, nil), done);
-}
-
-// What SimRun answers a request like the simrun command's.
-static NSDictionary *AskSimRun(NSDictionary *request) {
-  struct sockaddr_un address;
-  int server = socket(AF_UNIX, SOCK_STREAM, 0);
-  NSDictionary *answer;
-  if (!simrund_socket_addr([SRTestPlan()[@"server"] fileSystemRepresentation], &address) && !connect(server, (struct sockaddr *)&address, sizeof address) &&
-      !simrund_send(server, (__bridge CFDictionaryRef)request, NULL, 0)) {
-    answer = CFBridgingRelease(simrund_recv(server, NULL, NULL));
-  }
-  close(server);
-  return answer ?: @{ @"error": @"can't reach SimRun" };
 }
 
 // ---------------------------------------------------------------- events
@@ -554,6 +561,11 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
   WithElement(element, ^(id session, id target, NSError *error) {
     NSError *problem = error;
     id snapshot = error ? nil : [session snapshotForElement:target attributes:attributes parameters:parameters timeoutControls:nil error:&problem];
+    [snapshot enumerateDescendantsUsingBlock:^(id part) {
+      if (CGRectIsNull([part frame])) {   // testmanagerd's XPC message has it as zero
+        [part setFrame:CGRectZero];
+      }
+    }];
     reply(snapshot, problem);
   });
 }
@@ -619,7 +631,13 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
       return;
     }
     [t.peer send:@{ @"op": @"play", @"events": events } reply:^(NSDictionary *answer) {
-      completion(answer[@"error"]);
+      if (answer[@"error"] || !t.springBoard) {
+        completion(answer[@"error"]);
+        return;
+      }
+      Ask(SpringBoard().pid, @{ @"op": @"handled" }, ^(id value, NSError *failed) {   // the touch may have been on it
+        completion(failed);
+      });
     }];
   });
 }
@@ -662,21 +680,31 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 // draw.
 - (void)_XCT_requestScreenshot:(id)request withReply:(void (^)(id, NSError *))reply {
   SRTarget *t = OnScreen();
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSDictionary *answer;
-    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
-    while (!(answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
-           t.state != SRNotRunning && end.timeIntervalSinceNow > 0) {
-      usleep(50000);
-    }
-    if (!answer[@"png"]) {
-      reply(nil, Error(answer[@"error"]));
-      return;
-    }
-    id encoding = [[NSClassFromString(@"XCTImageEncoding") alloc] initWithUniformTypeIdentifier:@"public.png" compressionQuality:1];
-    id metadata = [[NSClassFromString(@"XCTImageMetadata") alloc] initWithScale:[[NSClassFromString(@"UIScreen") valueForKeyPath:@"mainScreen.scale"] doubleValue]];
-    reply([[NSClassFromString(@"XCTImage") alloc] initWithData:answer[@"png"] encodedIn:encoding metadata:metadata], nil);
-  });
+  CGRect rect = [request rect];
+  void (^take)(NSNumber *, NSError *) = ^(NSNumber *orientation, NSError *noOrientation) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSDictionary *answer;
+      NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
+      while (!(answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
+             t.state != SRNotRunning && end.timeIntervalSinceNow > 0) {
+        usleep(50000);
+      }
+      double scale = [[NSClassFromString(@"UIScreen") valueForKeyPath:@"mainScreen.scale"] doubleValue];
+      NSData *png = answer[@"png"] ? SRScreenshotOnDisplay(answer[@"png"], rect, scale, orientation.integerValue) : nil;
+      if (!png) {
+        reply(nil, Error(answer[@"error"] ?: @"nothing of the screen is in the rectangle of the screenshot"));
+        return;
+      }
+      id encoding = [[NSClassFromString(@"XCTImageEncoding") alloc] initWithUniformTypeIdentifier:@"public.png" compressionQuality:1];
+      id metadata = [[NSClassFromString(@"XCTImageMetadata") alloc] initWithScale:scale];
+      reply([[NSClassFromString(@"XCTImage") alloc] initWithData:png encodedIn:encoding metadata:metadata], nil);
+    });
+  };
+  if (t) {
+    Ask(t.pid, @{ @"op": @"orientation" }, take);
+  } else {
+    take(nil, nil);
+  }
 }
 // What the app posts for user interface testing: the runner waits for none of it.
 - (void)_XCT_registerForAccessibilityNotification:(int)notification reply:(void (^)(NSNumber *, NSError *))reply {
@@ -816,7 +844,21 @@ extern const char *_Block_signature(void *block);
   } reply:reply];
 }
 - (void)fetchMatchesForQuery:(id)query reply:(void (^)(id, NSError *))reply {
-  [self ask:@{ @"op": @"matches", @"query": query } reply:^(id results, NSError *error) {
+  [self wait:^(void (^done)(id, NSError *)) {
+    if (self.pid != SpringBoard().pid) {
+      Ask(self.pid, @{ @"op": @"matches", @"query": query }, done);
+      return;
+    }
+    WithElement([query rootElement], ^(id session, id root, NSError *error) {
+      if (error) {
+        done(nil, error);
+        return;
+      }
+      [query setValue:root forKey:@"rootElement"];
+      self.pid = [root processIdentifier];
+      Ask(self.pid, @{ @"op": @"matches", @"query": query }, done);
+    });
+  } reply:^(id results, NSError *error) {
     TargetWithPID(self.pid).found = results;
     reply(results, error);
   }];

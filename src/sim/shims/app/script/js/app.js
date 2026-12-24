@@ -26,6 +26,23 @@ const app = Object.freeze(internal.named(internal.trackAll({
     await internal.swipe(x0, y0, x1, y1, duration);
     await (settle && waitForIdle());
   },
+  // scrollToEnd({ edge, timeout }): what is in the middle of the screen, to its end (true), however much loads on the way
+  scrollToEnd: options => {
+    const { width, height } = native.ui.screen();
+    return internal.scrollToEnd(width / 2, height / 2, options);
+  },
+  // scrollTo(locator, { edge, timeout }): the same, but only until the element is there: far rows of a list don't exist yet
+  scrollTo: async (target, { edge, timeout = 30000 } = {}) => {
+    if (!(target instanceof internal.Locator)) {
+      throw new TypeError('scrollTo takes a locator; app.scrollToEnd goes to the end');
+    }
+    const { width, height } = native.ui.screen(), locator = target.first();
+    const reached = await internal.scrollToEnd(width / 2, height / 2, { edge, timeout, until: () => locator.count() });
+    if (!await locator.count()) {
+      throw new Error(`scrollTo: ${locator} ${reached ? "isn't on the way to the end" : `didn't appear within ${timeout} ms`}`);
+    }
+    await locator.scrollIntoView();
+  },
   crown: async (delta, { duration = 300 } = {}) => {
     await internal.crown(delta, duration);
     await waitForIdle();
@@ -48,6 +65,16 @@ const app = Object.freeze(internal.named(internal.trackAll({
 
   // waitForIdle({ quiet, timeout }): until no frame has been drawn for `quiet` ms (true), or `timeout` ms (false)
   waitForIdle: options => waitForIdle(options),
+  // screenshot({ path }): the screen once it has settled, into a PNG; a relative path is relative to simrun's directory
+  screenshot: async ({ path, ...rest } = {}) => {
+    if (typeof path !== 'string' || Object.keys(rest).length) {
+      throw new TypeError('screenshot takes { path: "screen.png" }: the whole screen as it is');
+    }
+    await waitForIdle();
+    return new Promise((resolve, reject) => {
+      native.screenshot(path, (saved, error) => error ? reject(new Error(`screenshot: ${error}`)) : resolve(saved));
+    });
+  },
   // the screen in points: { width, height, scale }
   screen: () => native.ui.screen(),
   // how long actions, waitFor and expect wait (ms; 5000 to start with)
@@ -73,17 +100,23 @@ const app = Object.freeze(internal.named(internal.trackAll({
   network: Object.freeze(internal.trackAll(internal.network.api, 'app.network')),
   // the app's clock (clock.js)
   clock: Object.freeze(internal.trackAll(internal.clock, 'app.clock')),
+  // what Playwright calls differently (playwright.js)
+  ...internal.page,
 }, 'app'), 'app'));
+internal.page.app = app;
 
 const objc = Object.freeze({
   // send(target, "selector:with:", ...args): target is an object from an earlier call, or a class name
-  send: (...args) => native.objc.send(...args),
+  send: (...args) => {
+    internal.stir();
+    return native.objc.send(...args);
+  },
   class: name => native.objc.cls(name),
   describe: object => native.objc.describe(object),
   methods: (className, filter) => native.objc.methods(className, filter),
   classes: filter => native.objc.classes(filter ?? ''),
 });
 
-for (const [name, value] of Object.entries({ app, expect: internal.expect, objc, sleep: internal.trackedSleep })) {
+for (const [name, value] of Object.entries({ app, page: app, expect: internal.expect, objc, sleep: internal.trackedSleep })) {
   Object.defineProperty(globalThis, name, { value, writable: false, enumerable: false, configurable: false });
 }

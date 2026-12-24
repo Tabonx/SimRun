@@ -51,6 +51,9 @@ app makes to the service, so the frameworks above it are Apple's.
 device would leave to Safari opens too. The app gets the URL as SpringBoard sends it, in a scene action. Opened from the
 background, the URL comes first, then the foreground, as on iOS 27.2. `sourceApplication` is nil.
 
+An app that opens its own scheme gets the URL back. One that it opens in Safari, Settings or another app of the system
+puts it in the background, and the log says which URL it was. Everything else fails, as in the Simulator.
+
 An app that has exited is launched with the arguments, profile and device it last had, and finds the URL in its scene's
 connection options.
 
@@ -75,7 +78,8 @@ delivers one whose time comes while the app is suspended or not running at the n
 `Simulator Target Bundle` isn't needed.
 
 A banner is drawn with `springboard=on` ([springboard.md](springboard.md)). `simrun notifications` lists what has arrived, `tap` opens one as a user would, with `--action` and
-`--text` for its buttons, and `deliver` has a scheduled one arrive now.
+`--text` for its buttons, and `deliver` has a scheduled one arrive now. What the app in front doesn't have shown can't be
+tapped.
 
 ## Permissions
 
@@ -193,6 +197,9 @@ identifier: the same for apps whose bundle identifiers differ in the last compon
 Without it `UTType` knows only the names of the system's types. SimRun reads their declarations from the runtime's
 MobileCoreTypes.bundle and the app's Info.plist (`src/sim/common/types.m`). A file's type is told by its extension.
 
+An app can switch to its alternate icons, with the Simulator's errors for a name it doesn't have. The choice stays in the
+app's container. iOS's alert about the new icon doesn't come up.
+
 ## Photos and contacts
 
 All apps of a device share one photo library and one address book, empty at first. An app that asks for them is allowed,
@@ -203,10 +210,11 @@ through a running app, whether or not that app has the permission.
 
 `python3 -m unittest discover -s tests/system`, after `make core test-apps`. SystemTest (SwiftUI) and SystemUIKit print
 a line for each thing that happens to them. `SIMRUN_TEST_RUNTIME=23F73` runs them on iOS 26.5. The expected order of
-events and values are the Simulator's on iOS 27.2, measured with the same app.
+events and values are the Simulator's on iOS 27.2, measured with the same app; 27.3 has the same.
 
 ## Not supported
 
+- An alternate icon the app has switched to: SimRun's own list and the app's window keep the primary one.
 - Notification service and content extensions, VoIP pushes, location triggers. The device
   token is made up.
 - `CLLocationManager.startMonitoring(for:)` fails with `kCLErrorRegionMonitoringFailure`, for a reason not found yet.

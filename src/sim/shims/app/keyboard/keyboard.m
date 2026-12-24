@@ -31,9 +31,15 @@
 @end
 
 extern bool _os_feature_enabled_impl(const char *domain, const char *feature);
+// Each of these hands a part of the keyboard to SpringBoard or to the InputUI process.
+static const char *const kOutOfProcess[][2] = {
+  { "UIKit", "keyboard_frontboard_scenes" }, { "UIKit", "kbarbiter_in_inputui" }, { "TextInputUI", "inputui_candidate_generation_flow" },
+};
 static bool sr_feature_enabled(const char *domain, const char *feature) {
-  if (SRModuleOn(SRModuleKeyboard) && !strcmp(domain, "UIKit") && (!strcmp(feature, "keyboard_frontboard_scenes") || !strcmp(feature, "kbarbiter_in_inputui"))) {
-    return false;
+  for (size_t i = 0; SRModuleOn(SRModuleKeyboard) && i < sizeof kOutOfProcess / sizeof *kOutOfProcess; i++) {
+    if (!strcmp(domain, kOutOfProcess[i][0]) && !strcmp(feature, kOutOfProcess[i][1])) {
+      return false;
+    }
   }
   return _os_feature_enabled_impl(domain, feature);
 }
@@ -46,6 +52,10 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 static __weak UIWindow *gWindow;
 UIWindow *SRKeyboardWindow(void) {
   return gWindow;
+}
+
+static BOOL sr_no(id self, SEL _cmd) {
+  return NO;
 }
 
 // The bar above the keys starts FrontBoard, which asserts that this process has a pid. Without runningboardd its handle has none.
@@ -101,6 +111,9 @@ void SRKeyboardStart(void) {
   if ([scene instancesRespondToSelector:safeArea] && [scene instancesRespondToSelector:@selector(_settingsScene)]) {
     class_replaceMethod(scene, safeArea, (IMP)sr_safeAreaInsets, method_getTypeEncoding(class_getInstanceMethod(scene, safeArea)));
   }
+  // The window would turn its layer from the portrait display to the interface's orientation. The display is turned already.
+  class_addMethod(NSClassFromString(@"UIRemoteKeyboardWindow"), NSSelectorFromString(@"_windowOwnsInterfaceOrientationTransform"),
+      (IMP)sr_no, "B@:");
   Class impl = NSClassFromString(@"UIKeyboardImpl");
   Method padding = class_getClassMethod(impl, NSSelectorFromString(@"deviceSpecificPaddingForInterfaceOrientation:inputMode:"));
   if (padding && [impl respondsToSelector:@selector(deviceSpecificPaddingForInterfaceOrientation:layoutClass:inputMode:)]

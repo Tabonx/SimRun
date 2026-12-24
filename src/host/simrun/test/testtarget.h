@@ -16,6 +16,6 @@
 
 // The targets in the file at `path`, or nil and why not. `app`: the app UI tests are about, when given a runner app.
 + (NSArray<TestTarget *> *)targetsAtPath:(NSString *)path app:(NSString *)app error:(NSString **)error;
-// Xcode's Platforms/iPhoneSimulator.platform/Developer
++ (NSString *)developerDirectory;   // of the Xcode that is selected
 + (NSString *)platform;
 @end

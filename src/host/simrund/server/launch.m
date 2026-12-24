@@ -1,5 +1,6 @@
 // launch.m — launching an app (server.h).
 #import "server.h"
+#include <notify.h>
 
 @implementation SRServer (Launch)
 // `base` (the launcher's environment, or a client's) with the simulator environment for `r`'s runtime and device, the
@@ -20,6 +21,12 @@
   return [SREnvironment environment:base withOverrides:vars];
 }
 
+// Tells the launcher, and the hubs of other SimRuns.
+- (void)appsChanged {
+  [_launcher reloadState];
+  notify_post(SIMRUND_CHANGED);
+}
+
 // A device build runs as its simulator copy (devicebuild.h). Making one takes a moment, on another queue; `r`
 // waits in _preparing meanwhile. Then, or right away for any other app, it is enqueued.
 - (void)prepare:(SRRequest *)r {
@@ -31,7 +38,7 @@
   [_idleTimer invalidate];
   _idleTimer = nil;
   [_preparing addObject:r];
-  [_launcher reloadState];
+  [self appsChanged];
   if (r.clientRequest && r.fd2 >= 0) {
     dprintf(r.fd2, "simrun: %s is built for devices; converting a copy for the Simulator\n", r.deviceBuild.lastPathComponent.UTF8String);
   }
@@ -73,7 +80,7 @@
     [self launchFromTemplate:r];
   } else {
     [_pending addObject:r];
-    [_launcher reloadState];
+    [self appsChanged];
   }
 }
 
@@ -84,6 +91,7 @@
     [self launch:r];
     return;
   }
+  [self willUseContainerOf:r];
   NSArray *env = [self appEnvironmentFrom:r.env executable:r.argv.firstObject profile:r.profile];
   if ([SRIsolation wantedBy:env]) {
     [self launch:r];
@@ -199,19 +207,6 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
 }
 
 - (void)launch:(SRRequest *)r {
-  if (r.eofSource && dispatch_source_testcancel(r.eofSource)) {   // its client went away while it waited (Ctrl-C)
-    int fds[] = { r.fd0, r.fd1, r.fd2 };
-    for (int i = 0; i < 3; i++) {
-      if (fds[i] >= 0) {
-        close(fds[i]);
-      }
-    }
-    r.fd0 = r.fd1 = r.fd2 = -1;
-    [self closeClient:r];
-    [_launcher reloadState];
-    [self scheduleIdleCheck];
-    return;
-  }
   NSMutableDictionary<NSString *, NSString *> *vars = [NSMutableDictionary dictionary];
   for (NSString *kv in [SREnvironment environment:r.env withOverrides:[self displayVariablesForScene:r.env]]) {
     NSRange eq = [kv rangeOfString:@"="];
@@ -243,7 +238,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   }
   s.onReady = ^(SRSession *session) {
     SRServer *me = weakSelf;
-    [me->_launcher reloadState];
+    [me appsChanged];
   };
   NSString *err = nil;
   mach_port_t ns = MACH_PORT_NULL;
@@ -258,6 +253,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   }
   int fds[3] = { r.fd0, r.fd1, r.fd2 };
   NSString *exe = r.argv.firstObject;
+  [self willUseContainerOf:r];
   NSArray<NSString *> *argv = r.argv, *env = [self appEnvironmentFrom:r.env executable:exe profile:r.profile];
   if ([SRIsolation wantedBy:env]) {
     NSMutableArray *confined = [env mutableCopy];
@@ -290,20 +286,19 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
       close(r.captureFD);
       r.captureFD = -1;
     }
-    BOOL client = r.sock >= 0;
-    [self reply:r dict:SRError(@"launch_failed", @"%@", err ?: @"simns did not create a namespace")];
+    [r.client finish:SRError(@"launch_failed", @"%@", err ?: @"simns did not create a namespace")];
+    r.client = nil;
     [s terminate];
     [_active removeObject:r];
-    [self closeClient:r];
     if (r.onLaunch) {
       [self launched:r error:err ?: @"simns did not create a namespace"];
-    } else if (!client && !r.headless) {
+    } else if (!r.clientRequest && !r.headless) {
       NSAlert *al = [NSAlert new];
       al.messageText = [NSString stringWithFormat:@"Couldn't launch %@", r.title];
       al.informativeText = err ?: @"The SimRun helper (simns) did not respond.";
       [al runModal];
     }
-    [_launcher reloadState];
+    [self appsChanged];
     [self scheduleIdleCheck];
     return;
   }
@@ -313,9 +308,9 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   }
   LOG(@"launched %@ pid %d%@%@", r.argv.firstObject.lastPathComponent, s.pid, r.profile ? [@" in profile " stringByAppendingString:r.profile] : @"",
       r.headless ? @", headless" : @"");
-  [self reply:r dict:@{ @"pid": @(s.pid) }];
+  [r.client send:@{ @"pid": @(s.pid) }];
   [self launched:r error:nil];
-  [_launcher reloadState];
+  [self appsChanged];
 }
 
 - (void)launched:(SRRequest *)r error:(NSString *)err {
@@ -372,6 +367,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   if (r.headless) {
     [_pasteboard endIsolationOfPid:r.pid];
   }
+  [self didUseContainerOf:r];
   r.wasQuit = r.session.terminated;
   if (r.session.expired) {
     r.endedBecause = @"its background time was up and it still held a background task";
@@ -395,10 +391,10 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   void (^answer)(void) = ^{
     if (r.crash) {
       LOG(@"%@", r.crash.text);
-      [self reply:r dict:@{ @"crash": r.crash.text }];
+      [r.client send:@{ @"crash": r.crash.text }];
     }
-    [self reply:r dict:@{ @"exit": @(status) }];
-    [self closeClient:r];
+    [r.client finish:@{ @"exit": @(status) }];
+    r.client = nil;
   };
   if (r.crash) {
     [r.crash whenExplained:answer];
@@ -406,7 +402,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     answer();
   }
   [r didExit:status];
-  [_launcher reloadState];
+  [self appsChanged];
   [self scheduleIdleCheck];
 }
 @end

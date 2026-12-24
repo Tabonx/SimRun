@@ -29,6 +29,7 @@ void SRHIDTouchFinger(int finger, int phase, float x, float y);
 // are for SpringBoard's system gestures, which see every touch besides the window under it.
 enum { SRHID_SYSTEM_FINGER = 10 };
 void SRHIDTouchContext(uint32_t context, int finger, int phase, float x, float y);
+double SRHIDSinceTouch(void);   // seconds since UIKit got the last change of a touch
 // A system gesture takes the fingers: UIKit's touches are cancelled, and what follows goes to SpringBoard alone.
 void SRHIDTakeTouches(void);
 
@@ -55,7 +56,7 @@ void SRHIDKeyUsage(uint32_t hidUsage, bool down);
 void SRHIDKeyMac(uint16_t macKeyCode, bool down, uint32_t macModifierFlags);
 // Release all synthesized modifier keys (e.g. when the host window loses focus).
 void SRHIDReleaseModifiers(void);
-// Run `block` on the main thread once UIKit has handled the keys sent with the calls above before it; keys sent after it
+// Run `block` on the main thread once UIKit has the touches and has handled the keys sent before it; keys sent after it
 // wait for it to run. Keys are handled on a later turn of the run loop, text goes in at once (textinput.h): text that
 // comes after a key goes in from here.
 void SRHIDAfterKeys(dispatch_block_t block);

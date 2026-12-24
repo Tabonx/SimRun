@@ -1,0 +1,59 @@
+# Many pictures at once
+
+```sh
+simrun capture -o shots -d "iPhone 17 Pro" -d "iPad mini (A20 Pro)" --set appearance=light,dark MyApp.app
+simrun capture -o shots -f states.js --set text-size=large,accessibility3 MyApp.app
+simrun capture -o after -f states.js --against shots MyApp.app       # what a change did
+```
+
+Each state is taken on each device with each combination of the settings that have several values. `--set` with one value
+goes for all. The folder gets `<state>-<device>-<values>.png`, naming only what varies, the text of each screen
+(`app.snapshot()`, without refs) in a `.txt`, and `sheet.png` with all of them, or `sheet-1.png` and so on.
+
+## States
+
+Without `-f` there is one state, the first screen. The file is JavaScript whose value is an object, or JSON:
+
+```js
+const openMenu = () => app.getByRole('button', { name: 'More' }).tap();   // for any state
+({
+  home: {},
+  about: { openURL: 'myapp://about', waitFor: 'Version' },
+  menu: openMenu,
+  empty: { args: ['-demo', 'empty'], set: { locale: 'ar_EG' }, run: async () => { await openMenu() } },
+})
+```
+
+| Field | |
+|---|---|
+| `args` | arguments of the app, after those of the command |
+| `openURL` | launch it with this URL |
+| `waitFor` | a text or a locator that has to be on screen, as `run --wait-for` |
+| `set` | settings, below those of the command |
+| `run` | a [script](scripting.md): a function, or its source |
+
+simrun evaluates the file to learn the states, where there is no `app`. The app then evaluates it again, so a `run` can use
+what stands around it.
+
+## Each picture
+
+- It is of a launch of its own, headless and muted, with no data. `-p <profile>` starts each with a copy of that profile's
+  data. The other options of `simrun run` go for all of them: `--replay`, `--date`, `--seed` and `--clock manual` keep
+  what an app shows the same from day to day.
+- The status bar says 9:41.
+- It is taken once the screen has stood still for 300 ms. One that never does is taken after 10 s, and the output says so.
+- `-j` run at once, by default half as many as the Mac has cores, 8 at most.
+- When a state fails there is `<state>-failed.png`, the screen at that moment.
+- The apps and their profiles are gone afterwards, also when the capture is killed.
+
+## --against
+
+A picture is compared with the one of the same name in that folder: the lines of text that are gone (`-`) and new (`+`),
+then the pictures, as [`simrun diff`](cli.md#screenshots) does: the clock and a caret don't count. Where they differ,
+`<state>-diff.png` has before, after, and after with the changes in red.
+A state that differs or fails is taken once more,
+as an image may just have come late. A state that ran out of time isn't.
+
+The exit status is 1 if a state failed or differs. `--json` has all of it.
+
+Epoch's 14 main screens take 20 s with `-j 8` and 31 s with `-j 4`, on a Mac with 15 cores that was busy with other work.

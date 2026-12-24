@@ -161,6 +161,10 @@ static NSDictionary *StartServer(void) {
   }
   char log[1024];
   simrund_log_path(log, sizeof log);
+  struct stat st;
+  if (!stat(log, &st) && st.st_size > 10 << 20) {
+    rename(log, [@(log) stringByAppendingString:@".old"].fileSystemRepresentation);
+  }
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
   posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);

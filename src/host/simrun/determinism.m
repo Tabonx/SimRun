@@ -43,8 +43,8 @@ static BOOL IsNetwork(NSString *s) {
 
 NSString *DeterminismVariables(NSMutableDictionary *o, NSMutableDictionary<NSString *, NSString *> *vars) {
   NSString *clock = o[@"clock"], *date = o[@"date"], *zoneName = o[@"timeZone"], *seed = o[@"seed"], *network = o[@"network"];
-  if (clock && ![clock isEqualToString:@"manual"] && !(Number(clock) > 0 && Number(clock) <= 100)) {
-    return [NSString stringWithFormat:@"--clock takes manual or how many times faster than real time (up to 100), not %@", clock];
+  if (clock && ![@[ @"manual", @"jump" ] containsObject:clock] && !(Number(clock) > 0 && Number(clock) <= 100)) {
+    return [NSString stringWithFormat:@"--clock takes manual, jump or how many times faster than real time (up to 100), not %@", clock];
   }
   vars[@"CLOCK_RATE"] = clock;
   NSTimeZone *zone = zoneName ? [NSTimeZone timeZoneWithName:zoneName] : NSTimeZone.localTimeZone;
@@ -67,8 +67,9 @@ NSString *DeterminismVariables(NSMutableDictionary *o, NSMutableDictionary<NSStr
     vars[@"RANDOM_SEED"] = seed;
     vars[@"SWIFT_DETERMINISTIC_HASHING"] = @"1";
   }
-  if (o[@"record"] && o[@"replay"]) {
-    return @"--record and --replay don't go together: record first, then replay";
+  BOOL adds = o[@"record"] && o[@"replay"] && [AbsolutePath(o[@"record"]) isEqualToString:AbsolutePath(o[@"replay"])];
+  if (o[@"record"] && o[@"replay"] && !adds) {
+    return @"--record and --replay go together only on the same file, which then gets the requests it doesn't have yet";
   }
   if (o[@"record"]) {
     NSString *path = AbsolutePath(o[@"record"]);
@@ -79,7 +80,7 @@ NSString *DeterminismVariables(NSMutableDictionary *o, NSMutableDictionary<NSStr
   }
   if (o[@"replay"]) {
     NSString *path = AbsolutePath(o[@"replay"]);
-    if (![NSFileManager.defaultManager isReadableFileAtPath:path]) {
+    if (!adds && ![NSFileManager.defaultManager isReadableFileAtPath:path]) {
       return [NSString stringWithFormat:@"--replay takes a recording; there is no file at %@", path];
     }
     vars[@"NETWORK_REPLAY"] = path;

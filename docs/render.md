@@ -306,7 +306,8 @@ Heavy animations (Liquid Glass) and a busy main thread (e.g. a chatty app's log 
 
 Like CoreSimulator's SimFramebufferServer, the fake SimFramebuffer now copies each presented frame (GPU blit, ~1.7 ms
 latency, asynchronous to CA's display thread) into one of up to 4 display buffers it owns, and sends the host that buffer.
-It only makes another buffer when none is free, so an app whose screen is still has fewer (12 MB each on an iPhone 18 Pro).
+It only makes another buffer when none is free, and both sides let go of those not used for a second, so an app whose
+screen is still has one (12 MB on an iPhone 18 Pro). The first frame after that takes up to 10 ms longer.
 Each SR_MSG_FRAME carries a send-once reply right; the host answers with SR_MSG_FRAME_ACK two refresh intervals after
 showing the frame ("frames older than N are off screen"), and a display buffer is only rewritten once it is older than
 the newest acknowledged frame (or after 250 ms without an ack). With no free buffer the frame is dropped rather than
@@ -315,3 +316,32 @@ Frames are complete at present time (unchanged 5 ms later), but only inside the 
 hold an older frame. On an iPad that left a strip of old memory at the top of the screen in 6 of 22 launches. So the fake
 SimFramebuffer keeps the screen's picture in a surface of its own, updates each present's rect there, dropped frames too,
 and copies the display buffers from it (0 of 32 launches; the extra blit isn't measurable, 1.3 and 1.5 ms per frame).
+
+## Frames nobody watches
+
+A frame costs SimRun about 3.5 ms of CPU: CoreAnimation encodes some 105 render passes for it (Liquid Glass and its
+blurs) and flushes them in 2.9 command buffers, all replayed by sim2host. A headless app that nobody watches is therefore
+drawn at most 20 times a second.
+
+CoreAnimation draws each frame in a block that `CA::WindowServer::Server::timer_callback` puts on the display thread's
+run loop. The block shows whatever has changed by the time it runs, so `src/sim/shims/app/render/pace.m` interposes
+`CFRunLoopPerformBlock`, holds the block until 50 ms after the last frame, and lets it stand for those that come meanwhile.
+The first frame after a still screen isn't held. The app's animations and display links keep their own time.
+
+The host's answer to a frame says whether someone watches: a window, a film, or a browser. A screenshot taken within 60 ms of the
+last frame waits that time out, so that it shows what is being held. On a manual clock (`CLOCK_RATE`) every frame is drawn.
+
+Twelve swipes in Epoch's movie detail took 5.2 to 6.0 s of the server's CPU before, and 1.8 to 2.1 s with this.
+
+### Memory of a still screen
+A surface of an iPhone 18 Pro's screen takes 12 MB, and an app has seven: CA's three framebuffers, the screen's picture and
+three display buffers, of which unused ones go after a second. When a screen has been still for two seconds, the framebuffers
+and the picture are emptied (`kIOSurfacePurgeableEmpty`): they stay valid, and get memory again when something is drawn into
+them.
+
+CA keeps the area to redraw for each framebuffer, and expects the rest to be as it was. `setGrayscale:`, with the value
+the display has, marks all of all three and draws one. The other two are empty from then on, and so is the picture, because
+the next frame is a whole one. That frame is also copied to the framebuffer the redraw went to: CA draws only the changes
+there, two frames later. The GPU driver holds a surface's memory for up to a second after its last use, so this framebuffer
+is emptied 1.5 s later. The `still` check compares the pictures before, during and after, and
+`SIMFB_CHECK=1` tells it of a framebuffer that lost a part of the picture.

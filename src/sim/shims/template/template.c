@@ -73,8 +73,9 @@ static void BecomeApp(const sr_template_launch_msg_t *m, char *strings, const in
   *gDyldPorts[2] = mach_reply_port();
   setpriority(SR_PRIO_DARWIN_ROLE, 0, SR_ROLE_UI_NON_FOCAL);
   // The role raises only threads with a QoS class, which the kernel gives the main thread in exec and nobody can in a
-  // fork (EPERM): from the 31 of a thread without one to the 46 it would have.
-  thread_precedence_policy_data_t above = { 46 - 31 };
+  // fork (EPERM): from the 31 of a thread without one to the 46 it would have. A nice value, which a server that a build
+  // started has for good, lowers only the former.
+  thread_precedence_policy_data_t above = { 46 - 31 + getpriority(PRIO_PROCESS, 0) };
   uintptr_t qos = *QoSClass();
   thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_PRECEDENCE_POLICY, (thread_policy_t)&above, THREAD_PRECEDENCE_POLICY_COUNT);
   *QoSClass() = qos;

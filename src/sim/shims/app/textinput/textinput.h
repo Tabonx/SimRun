@@ -1,10 +1,12 @@
 // textinput.h — API exported by the textinput module, the app's input method (docs/textinput.md): text goes into the
 // focused text input the way the system keyboard puts it there, through UITextInput. Keys go through hid.h. Main thread.
 #pragma once
-#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 // Whether a text input has keyboard focus: something the keyboard would type into.
 bool SRTextHasFocus(void);
+// Where the cursor blinks in the focused text input, in pixels of the screen; CGRectNull if none does.
+CGRect SRTextBlink(void);
 // Commit `text` at the cursor, in place of the selection, as one edit: what the keyboard does for a typed character or
 // an input method's commit. The text input may refuse the edit, asked as the keyboard asks it (callShouldInsertText:,
 // which reaches a UITextField's delegate). Returns false if no text input has focus.

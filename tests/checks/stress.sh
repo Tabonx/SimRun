@@ -16,6 +16,7 @@ launch() { simrun run -p ${1:-one} $hello > $TMP/hello.log 2>&1 & client=$!; rea
 ready() { local i; for i in {1..300}; do simrun eval Hello -p $1 true > /dev/null 2>&1 && return; sleep 0.2; done; fail "Hello ($1) never took a script"; }
 program() { simrun run $program exit > $TMP/program.log 2>&1; (( $? == 3 )) || { cat $TMP/program.log; fail "$1"; }; }
 memory() { top -l1 -pid $(pid_of SimRun) -stats mem | tail -1 | tr -dc 0-9; }
+screens() { vmmap $(pid_of SimRun) | grep -cE 'SurfaceID.*(1206x2622|2622x1206)'; }
 files() { lsof -p $(pid_of SimRun) 2> /dev/null | wc -l; }
 
 n=${LAUNCHES:-20}
@@ -36,6 +37,22 @@ for i in {1..16}; do ready many-$i; done
 for i in {1..16}; do simrun quit Hello -p many-$i || fail "quit"; done
 [[ -z $(simrun list) ]] || fail "apps left after quitting them"
 echo "ok   16 apps at once"
+
+launch
+for i in {1..10}; do
+  simrun set Hello -p one orientation=landscape-left > /dev/null && simrun set Hello -p one orientation=portrait > /dev/null || fail "turning"
+  sleep 0.3
+done
+for i in {1..50}; do (( $(screens) <= 5 )) && break; sleep 0.2; done
+(( $(screens) <= 5 )) || fail "SimRun keeps $(screens) pictures of a screen that turned"
+simrun quit Hello -p one; wait $client
+echo "ok   turns"
+
+launch
+simrun run $program connect-late > $TMP/program.log 2>&1 || { cat $TMP/program.log; fail "a late connection to Metal"; }
+simrun eval Hello -p one true > /dev/null || fail "a late connection to Metal ends SimRun"
+simrun quit Hello -p one; wait $client
+echo "ok   late connection to Metal"
 
 launch
 daemons=($(processes | awk '$2 ~ /\/iOS$|RuntimeRoot/ {print $1}'))

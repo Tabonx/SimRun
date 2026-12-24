@@ -1,6 +1,7 @@
-// shell — see shell.h. simshell reads the values from the runtime's SpringBoard once per runtime and device; its file
-// is in the shared data directory (docs/scenes.md).
+// shell — see shell.h. simshell reads the values from the runtime's SpringBoard once per runtime and device; its files
+// are the same for every SimRun on the Mac (docs/fidelity.md).
 #import "shell.h"
+#import "../statusbar/statusbar.h"
 #import "../../../simshell/shell.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -40,8 +41,6 @@ extern CFTypeRef MGCopyAnswer(CFStringRef question);
 - (double)rightInset;
 - (double)deviceInfoFloatValueForKey:(NSString *)key;
 - (id)initWithCornerRadius:(double)radius;
-+ (double)heightForStyle:(long long)style orientation:(long long)orientation inWindow:(id)window isAzulBLinked:(BOOL)linked;
-+ (double)heightForStyle:(long long)style orientation:(long long)orientation;
 - (void)_addSceneExtension:(Class)extension;
 @end
 @protocol SRShellSettings
@@ -88,18 +87,17 @@ static id Answer(NSString *key, NSString *className) {
 
 static void AskSimshell(void) {
   const char *build = getenv("SIMULATOR_RUNTIME_BUILD_VERSION"), *model = getenv("SIMULATOR_MODEL_IDENTIFIER");
-  const char *data = getenv("SIMULATOR_SHARED_RESOURCES_DIRECTORY");
+  const char *metrics = getenv("SIMRUN_METRICS");
   Dl_info self;
-  if (!build || !model || !data || !dladdr((void *)AskSimshell, &self)) {
+  if (!build || !model || !metrics || !dladdr((void *)AskSimshell, &self)) {
     return;
   }
-  NSString *dir = [@(data) stringByAppendingPathComponent:@"Library/Caches/dev.simrun.shell"];
-  gCache = [dir stringByAppendingFormat:@"/%s-%s-%sx%s-%d", build, model, getenv("SIMULATOR_MAINSCREEN_WIDTH") ?: "",
-                                        getenv("SIMULATOR_MAINSCREEN_HEIGHT") ?: "", SR_SHELL_VERSION];
+  gCache = [@(metrics) stringByAppendingFormat:@"/%s-%s-%sx%s@%g-%d", build, model, getenv("SIMULATOR_MAINSCREEN_WIDTH") ?: "",
+                                            getenv("SIMULATOR_MAINSCREEN_HEIGHT") ?: "", atof(getenv("SIMULATOR_MAINSCREEN_SCALE") ?: "3"),
+                                            SR_SHELL_VERSION];
   if (access(gCache.fileSystemRepresentation, R_OK) == 0) {
     return;
   }
-  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   NSString *exe = [@(self.dli_fname).stringByDeletingLastPathComponent stringByAppendingPathComponent:@"simshell"];
   char *argv[] = { (char *)exe.fileSystemRepresentation, (char *)gCache.fileSystemRepresentation, NULL };
   size_t n = 0, k = 0;
@@ -156,19 +154,13 @@ static UIEdgeInsets Insets(id wrapper) {
       ? UIEdgeInsetsMake([wrapper topInset], [wrapper leftInset], [wrapper bottomInset], [wrapper rightInset]) : UIEdgeInsetsZero;
 }
 
-static double StatusBarHeight(UIInterfaceOrientation orientation) {
-  Class c = NSClassFromString(@"UIStatusBar_Modern");
-  return [c respondsToSelector:@selector(heightForStyle:orientation:inWindow:isAzulBLinked:)]
-      ? [c heightForStyle:0 orientation:orientation inWindow:nil isAzulBLinked:NO] : [c heightForStyle:0 orientation:orientation];
-}
-
 void SRShellApplySettings(id settings, CGSize size, long orientation) {
   id<SRShellSettings> s = settings;
   id edges = EdgeInfo();
   id home = [edges homeAffordanceOverlayAllowance];
   BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
-  double portrait = StatusBarHeight(UIInterfaceOrientationPortrait);
-  double landscape = pad ? StatusBarHeight(UIInterfaceOrientationLandscapeRight) : 0;   // an iPhone has none
+  double portrait = SRStatusBarHeight(UIInterfaceOrientationPortrait);
+  double landscape = pad ? SRStatusBarHeight(UIInterfaceOrientationLandscapeRight) : 0;   // an iPhone has none
   UIEdgeInsets safe = Insets([edges safeAreaInsetsPortrait]);
   if (!pad && !edges) {
     safe.top = portrait;

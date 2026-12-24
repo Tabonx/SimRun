@@ -68,7 +68,7 @@ NSArray *SROtherParts(id e) {
   BOOL actsInTheMiddle = !acting || SRTakesTapAt(acting, middle);
   for (id part in SRParts(e)) {
     BOOL inTheMiddle = SRTakesTapAt(part, middle);
-    if (part != acting && (actsInTheMiddle ? SRActs(part) && !inTheMiddle : SRActs(part) || inTheMiddle)) {
+    if (part != acting && ![others containsObject:part] && (actsInTheMiddle ? SRActs(part) && !inTheMiddle : SRActs(part) || inTheMiddle)) {
       [others addObject:part];
     }
   }
@@ -82,7 +82,7 @@ static UIView *SRViewOf(id e) {
   return e;
 }
 
-static UIView *SRViewTouchedAt(CGPoint p) {
+UIView *SRViewTouchedAt(CGPoint p) {
   UIWindow *w = SRHIDWindowAt(p);
   return SRHIDHitTest(w, [w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace]);
 }

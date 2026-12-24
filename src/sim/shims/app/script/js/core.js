@@ -70,13 +70,26 @@ internal.scriptFrames = e => {
   return frames;
 };
 
+// " (it is app.waitForIdle)", when a script left out whose a name is or took another case for it.
+const owner = e => {
+  const [, name] = e instanceof ReferenceError && /variable: (\w+)/.exec(e.message) || [];
+  if (!name) {
+    return '';
+  }
+  const like = Object.getOwnPropertyNames(globalThis).filter(key => key.toLowerCase() === name.toLowerCase());
+  const { app, system, web } = globalThis;
+  const owned = Object.entries({ app, 'app.ax': app.ax, 'app.clock': app.clock, system, web }).filter(([, o]) => Object.hasOwn(o, name));
+  const found = [...like, ...owned.map(([o]) => `${o}.${name}`)];
+  return found.length ? ` (it is ${found.join(' or ')})` : '';
+};
+
 // What an exception says: the error and where it came from in the script (the API's own frames are left out), or what
 // was thrown.
 internal.formatError = e => {
   if (!(e instanceof Error)) {
     return `Uncaught ${internal.formatValue(e)}`;
   }
-  return [String(e), ...internal.scriptFrames(e).map(f => `    at ${f}`)].join('\n');
+  return [String(e) + owner(e), ...internal.scriptFrames(e).map(f => `    at ${f}`)].join('\n');
 };
 
 // Calls probe() every `interval` ms until it returns { done: true, … } or `timeout` ms have passed; returns its last
@@ -86,14 +99,18 @@ internal.poll = async (probe, timeout, interval = 60) => {
   if (internal.ready) {
     await internal.ready();
   }
-  const deadline = native.clock.uptime() + timeout;
-  for (;;) {
-    const r = await probe();
-    if (r.done || native.clock.uptime() >= deadline) {
-      return r;
-    }
+  const deadline = native.clock.uptime() + timeout, patience = native.clock.real?.() + timeout;
+  let r;
+  while (!(r = await probe()).done && native.clock.uptime() < deadline) {
     await sleep(interval);
   }
+  // A clock that jumps can be there long before what comes from outside the app, a web page for one: it gets as much time
+  // of the Mac's.
+  while (!r.done && native.clock.own && native.clock.rate() === 1 && native.clock.real() < patience) {
+    await new Promise(resolve => native.clock.waitReal(interval, resolve));
+    r = await probe();
+  }
+  return r;
 };
 
 // Resolves once no frame has been presented and no request been under way for `quiet` ms (true), or after `timeout` ms of
@@ -111,21 +128,28 @@ internal.waitForIdle = async options => {
   return idle;
 };
 const ROUND = 500;
-const quietened = async ({ quiet = 100, timeout = 2000 } = {}) => {
-  let last = native.ui.frameCount();
+// Since when the screen has stood still, and the frame it shows, unless a script may have changed something since: then a
+// look at it (afterScript) needs no quiet of its own.
+let still;
+internal.stir = () => {
+  still = undefined;
+};
+const quietened = async ({ quiet = 100, timeout = 2000, resume = false } = {}) => {
+  let last = native.ui.changeCount();
   if (last < 0) {   // no frame count to go by
     await sleep(quiet);
     return true;
   }
   const start = native.clock.uptime();
-  let since = start, tick = start;
+  let since = resume && !native.clock.own && still?.frame === last ? still.since : start, tick = start;
   while (native.clock.uptime() - start < timeout) {
     await sleep(16);
-    const now = native.clock.uptime(), n = native.ui.frameCount();
+    const now = native.clock.uptime(), n = native.ui.changeCount();
     if (n !== last || now - tick > 50 || native.ui.transitioning() || native.network.inFlight()) {   // drawing, or the main thread was busy
       last = n;
       since = now;
     } else if (now - since >= quiet) {
+      still = { since, frame: n };
       return true;
     }
     tick = now;
@@ -135,6 +159,7 @@ const quietened = async ({ quiet = 100, timeout = 2000 } = {}) => {
 
 // A tap at scene points: finger down, up `hold` ms later.
 internal.tapAt = async (x, y, hold = 50) => {
+  internal.stir();
   native.ui.touch(0, 1, x, y);
   await sleep(hold);
   native.ui.touch(0, 3, x, y);
@@ -153,6 +178,7 @@ internal.crown = async (delta, duration = 300) => {
 
 // A drag from (x0, y0) to (x1, y1) over `duration` ms.
 internal.swipe = async (x0, y0, x1, y1, duration = 300) => {
+  internal.stir();
   const steps = Math.max(2, Math.round(duration / 16));
   native.ui.touch(0, 1, x0, y0);
   for (let i = 1; i <= steps; i++) {
@@ -160,4 +186,41 @@ internal.swipe = async (x0, y0, x1, y1, duration = 300) => {
     native.ui.touch(0, 2, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
   }
   native.ui.touch(0, 3, x1, y1);
+};
+
+// Scrolls what a finger at (x, y) would to its end. By pages first, each drawn, so that every row of a lazy list appears as
+// it does under a finger, and more is loaded where the app loads it on the way. The last stretch is a real swipe, which
+// leaves the bars as a finger does. Stops before the end once `until`, asked after each page, says so. Resolves to false if
+// the end keeps moving away for `timeout` ms.
+internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until } = {}) => {
+  const direction = { top: [0, 1], left: [1, 0], bottom: [0, -1], right: [-1, 0] }[edge];
+  if (!direction) {
+    throw new Error(`scrollToEnd: edge is "top", "left", "bottom" or "right", not ${internal.formatJSON(edge)}`);
+  }
+  const deadline = native.clock.uptime() + timeout;
+  while (native.clock.uptime() < deadline) {
+    if (until && await until()) {
+      return true;
+    }
+    const at = native.ui.scroll(x, y, edge);
+    if (!at) {
+      throw new Error(`scrollToEnd: nothing at (${x}, ${y}) scrolls`);
+    }
+    if (at.left === 0) {
+      await internal.waitForIdle();
+      return true;
+    }
+    if (at.left > at.reserve) {
+      await (until ? internal.waitForIdle() : sleep(32));
+      continue;
+    }
+    await internal.waitForIdle();
+    const { left, reserve } = native.ui.scroll(x, y, edge) ?? at;
+    if (left > 0 && left <= reserve) {
+      const by = left / 2 + 20;
+      await internal.swipe(x - direction[0] * by, y - direction[1] * by, x + direction[0] * by, y + direction[1] * by, 100);
+      await internal.waitForIdle();
+    }
+  }
+  return false;
 };

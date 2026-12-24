@@ -1,3 +1,4 @@
+#import "clock.h"
 #import "springboard.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -150,6 +151,7 @@ static void Ended(pid_t pid) {
   waitpid(pid, &status, 0);
   fprintf(stderr, "[springboard] SpringBoard ended (status 0x%x)\n", status);
   EndDaemons();
+  SRWatchHelper(pid, NO);
   gConnection = NULL;
   SetPID(0);
 }
@@ -194,6 +196,7 @@ static xpc_connection_t Connect(void) {
     return NULL;
   }
   SetPID(pid);
+  SRWatchHelper(pid, YES);
   gConnection = sr_xpc_create_from_endpoint(xpc_endpoint_create_mach_port_4sim(listener));
   xpc_connection_set_target_queue(gConnection, gQueue);
   xpc_connection_set_event_handler(gConnection, ^(xpc_object_t event) {
@@ -235,13 +238,18 @@ void SRSpringBoardShow(SRShown what, dispatch_block_t done) {
 }
 
 void SRSpringBoardAsk(NSString *operation, NSDictionary *args, SRSystemReply reply) {
+  dispatch_block_t release = SRHoldClock("SpringBoard", 120);
+  SRSystemReply done = ^(id value, NSString *error) {
+    release();
+    reply(value, error);
+  };
   dispatch_async(gQueue, ^{
     xpc_connection_t c = Connect();
     if (!c) {
-      reply(nil, @"SpringBoard didn't start, the app's log may say why");
+      done(nil, @"SpringBoard didn't start, the app's log may say why");
       return;
     }
-    SRLinkAsk(c, operation, args, reply);
+    SRLinkAsk(c, operation, args, done);
   });
 }
 

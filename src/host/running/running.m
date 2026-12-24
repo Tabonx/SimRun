@@ -6,64 +6,13 @@
 #include "simrund_proto.h"
 
 // ---------------------------------------------------------------- processes
-typedef struct {
-  pid_t pid, ppid;
-  time_t started;
-  uint64_t memory;
-} Process;
-
-static uint64_t Memory(pid_t pid) {   // as Activity Monitor counts it
+static uint64_t Memory(pid_t pid) {
   struct rusage_info_v4 ri;
   return proc_pid_rusage(pid, RUSAGE_INFO_V4, (rusage_info_t *)&ri) == 0 ? ri.ri_phys_footprint : 0;
 }
 
-static NSArray<NSValue *> *Processes(void) {   // this user's
-  int n = proc_listpids(PROC_UID_ONLY, getuid(), NULL, 0);
-  NSMutableData *pids = [NSMutableData dataWithLength:(NSUInteger)n + 64 * sizeof(pid_t)];
-  n = proc_listpids(PROC_UID_ONLY, getuid(), pids.mutableBytes, (int)pids.length) / (int)sizeof(pid_t);
-  NSMutableArray *all = [NSMutableArray array];
-  for (int i = 0; i < n; i++) {
-    struct proc_bsdinfo bi;
-    pid_t pid = ((pid_t *)pids.mutableBytes)[i];
-    if (pid > 0 && proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bi, sizeof bi) == sizeof bi) {
-      Process p = { pid, (pid_t)bi.pbi_ppid, (time_t)bi.pbi_start_tvsec, Memory(pid) };
-      [all addObject:[NSValue valueWithBytes:&p objCType:@encode(Process)]];
-    }
-  }
-  return all;
-}
-
-// `pid` and everything it started, but for the processes in `without`.
-static NSIndexSet *Tree(pid_t pid, NSArray<NSValue *> *processes, NSIndexSet *without) {
-  NSMutableIndexSet *tree = [NSMutableIndexSet indexSetWithIndex:(NSUInteger)pid];
-  for (NSUInteger before = 0; before != tree.count;) {
-    before = tree.count;
-    for (NSValue *v in processes) {
-      Process p;
-      [v getValue:&p size:sizeof p];
-      if ([tree containsIndex:(NSUInteger)p.ppid] && ![without containsIndex:(NSUInteger)p.pid]) {
-        [tree addIndex:(NSUInteger)p.pid];
-      }
-    }
-  }
-  return tree;
-}
-static uint64_t MemoryOf(NSIndexSet *tree, NSArray<NSValue *> *processes) {
-  uint64_t sum = 0;
-  for (NSValue *v in processes) {
-    Process p;
-    [v getValue:&p size:sizeof p];
-    sum += [tree containsIndex:(NSUInteger)p.pid] ? p.memory : 0;
-  }
-  return sum;
-}
-
-static NSString *PathOf(pid_t pid) {
-  char path[PROC_PIDPATHINFO_MAXSIZE];
-  return proc_pidpath(pid, path, sizeof path) > 0 ? @(path) : nil;
-}
-
-static NSArray<NSString *> *ArgumentsOf(pid_t pid) {
+// The arguments of a process as the kernel keeps them, each with its terminating zero.
+static NSData *ArgumentsOf(pid_t pid) {
   int mib[] = { CTL_KERN, KERN_PROCARGS2, pid };
   size_t size = 0;
   if (sysctl(mib, 3, NULL, &size, NULL, 0)) {
@@ -73,7 +22,7 @@ static NSArray<NSString *> *ArgumentsOf(pid_t pid) {
   if (sysctl(mib, 3, d.mutableBytes, &size, NULL, 0) || size < sizeof(int)) {
     return nil;
   }
-  // argc, the executable's path, padding, then the arguments
+  // argc, the executable's path, padding, the arguments, the environment
   const char *p = d.bytes, *end = p + size;
   int argc = *(const int *)p;
   p += sizeof argc;
@@ -81,12 +30,20 @@ static NSArray<NSString *> *ArgumentsOf(pid_t pid) {
   while (p < end && !*p) {
     p++;
   }
-  NSMutableArray *args = [NSMutableArray array];
+  const char *first = p;
   for (int i = 0; i < argc && p < end; i++) {
-    [args addObject:@(p) ?: @""];
     p += strlen(p) + 1;
   }
-  return args;
+  return [d subdataWithRange:NSMakeRange((NSUInteger)(first - (const char *)d.bytes), (NSUInteger)(p - first))];
+}
+
+static NSString *PathOf(pid_t pid) {
+  char path[PROC_PIDPATHINFO_MAXSIZE];
+  if (proc_pidpath(pid, path, sizeof path) > 0) {
+    return @(path);
+  }
+  const char *started = ArgumentsOf(pid).bytes;   // there is no path any more once a new build has replaced the file
+  return started && *started == '/' ? @(started) : nil;
 }
 
 NSString *SROwnerOf(pid_t pid) {
@@ -111,10 +68,10 @@ NSString *SROwnerOf(pid_t pid) {
 }
 
 // ---------------------------------------------------------------- SimRuns
-NSDictionary *SRAskServer(NSString *path, NSDictionary *request) {
+NSDictionary *SRAskServer(NSString *path, NSDictionary *request, NSTimeInterval timeout) {
   struct sockaddr_un a;
   int s = simrund_socket_addr(path.fileSystemRepresentation, &a) ? -1 : socket(AF_UNIX, SOCK_STREAM, 0);
-  struct timeval patience = { .tv_sec = 3 };
+  struct timeval patience = { .tv_sec = (time_t)timeout };
   setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
   setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &patience, sizeof patience);
   int on = 1;
@@ -126,7 +83,7 @@ NSDictionary *SRAskServer(NSString *path, NSDictionary *request) {
   if (s >= 0) {
     close(s);
   }
-  return reply ?: @{ @"error": @"This SimRun doesn't answer", @"code": @"failed" };
+  return reply ?: @{ @"error": @"This SimRun doesn't answer", @"code": @"no_answer" };
 }
 
 // The Unix socket process `pid` listens on.
@@ -146,95 +103,200 @@ static NSString *ListeningSocketOf(pid_t pid) {
 }
 
 NSArray<NSDictionary *> *SRRunningServers(void) {
-  NSArray *processes = Processes();
-  NSMutableArray *servers = [NSMutableArray array];
-  for (NSValue *v in processes) {
-    Process p;
-    [v getValue:&p size:sizeof p];
-    NSString *path = PathOf(p.pid), *name = path.lastPathComponent;
-    NSString *socket = [name isEqual:@"SimRun"] || [name isEqual:@"simrund"] ? ListeningSocketOf(p.pid) : nil;
-    if (!socket) {
-      continue;
-    }
-    NSRange build = [path rangeOfString:@"/build/"], bundle = [path rangeOfString:@"/Contents/MacOS/"];
-    NSString *place = build.length ? [path substringToIndex:build.location] : bundle.length ? [path substringToIndex:bundle.location] : path;
-    NSDictionary *reply = SRAskServer(socket, @{ @"action": @"list" });
+  SRLook *look = [SRLook now];
+  NSArray<NSDictionary *> *found = look.servers;
+  NSMutableArray<NSMutableDictionary *> *servers = [NSMutableArray array];
+  for (NSDictionary *s in found) {
+    [servers addObject:[s mutableCopy]];
+  }
+  dispatch_apply(servers.count, DISPATCH_APPLY_AUTO, ^(size_t n) {   // one that hangs holds up no other
+    NSMutableDictionary *server = servers[n];
+    NSDictionary *reply = SRAskServer(server[@"socket"], @{ @"action": @"list" }, 3);
     NSMutableArray *apps = [NSMutableArray array];
     NSMutableIndexSet *pids = [NSMutableIndexSet indexSet];
     for (NSDictionary *i in reply[@"instances"]) {
       NSMutableDictionary *app = [i mutableCopy];
-      app[@"memory"] = @(Memory([i[@"pid"] intValue]));
+      app[@"memory"] = @([look memoryOf:[i[@"pid"] intValue]]);
       [apps addObject:app];
       [pids addIndex:[i[@"pid"] unsignedIntegerValue]];
     }
-    NSMutableDictionary *server = [@{ @"pid": @(p.pid), @"socket": socket, @"place": place, @"apps": apps,
-                                      @"memory": @(MemoryOf(Tree(p.pid, processes, pids), processes)) } mutableCopy];
+    server[@"apps"] = apps;
+    server[@"memory"] = @([look memoryOfTree:[server[@"pid"] intValue] without:pids]);
     server[@"error"] = reply[@"error"];
-    [servers addObject:server];
-  }
+  });
   return servers;
 }
 
-// ---------------------------------------------------------------- simulators
-// A simulator is what its launchd_sim runs, whose argument is a file in <device set>/<UDID>/data.
-NSArray<NSDictionary *> *SRBootedSimulators(void) {
-  NSArray *processes = Processes();
-  NSMutableArray *simulators = [NSMutableArray array];
-  NSMutableDictionary<NSNumber *, NSArray *> *clients = [NSMutableDictionary dictionary];   // what may be using one
-  NSMutableDictionary<NSNumber *, NSNumber *> *started = [NSMutableDictionary dictionary];
-  for (NSValue *v in processes) {
-    Process p;
-    [v getValue:&p size:sizeof p];
-    char name[2 * MAXCOMLEN + 1] = {0};
-    proc_name(p.pid, name, sizeof name);
-    if (!strcmp(name, "simctl") || !strcmp(name, "xcodebuild")) {
-      clients[@(p.pid)] = ArgumentsOf(p.pid) ?: @[];
-    }
-    if (!strcmp(name, "launchd_sim")) {
-      started[@(p.pid)] = @(p.started);
+// ---------------------------------------------------------------- one look
+@implementation SRLook {
+  NSData *_table;   // struct kinfo_proc
+  NSArray *_simulators;
+  NSMutableDictionary<NSNumber *, NSData *> *_arguments;   // of what may be using a simulator
+}
++ (instancetype)now {
+  int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_UID, (int)getuid() };
+  size_t size = 0;
+  sysctl(mib, 4, NULL, &size, NULL, 0);   // with room for a few more
+  NSMutableData *table = [NSMutableData dataWithLength:size + 64 * sizeof(struct kinfo_proc)];
+  size = table.length;
+  SRLook *look = [self new];
+  if (sysctl(mib, 4, table.mutableBytes, &size, NULL, 0) == 0) {
+    table.length = size;
+    look->_table = table;
+  }
+  return look;
+}
+
+- (void)each:(void (^)(pid_t pid, pid_t parent, const char *name, time_t started))block {
+  const struct kinfo_proc *p = _table.bytes;
+  for (NSUInteger i = 0; i < _table.length / sizeof *p; i++) {
+    if (p[i].kp_proc.p_stat != SZOMB) {
+      block(p[i].kp_proc.p_pid, p[i].kp_eproc.e_ppid, p[i].kp_proc.p_comm, p[i].kp_proc.p_starttime.tv_sec);
     }
   }
-  for (NSNumber *pid in started) {
-    NSString *file = nil;
-    for (NSString *arg in ArgumentsOf(pid.intValue)) {
-      file = [arg containsString:@"/data/"] ? arg : file;
+}
+
+- (NSDate *)startOf:(pid_t)pid {
+  __block NSDate *found = nil;
+  [self each:^(pid_t p, pid_t parent, const char *name, time_t started) {
+    if (p == pid) {
+      found = [NSDate dateWithTimeIntervalSince1970:started];
     }
-    NSString *home = [file substringToIndex:[file rangeOfString:@"/data/" options:NSBackwardsSearch].location];
-    NSDictionary *device = home ? [NSDictionary dictionaryWithContentsOfFile:[home stringByAppendingPathComponent:@"device.plist"]] : nil;
-    if (!device) {
-      continue;
-    }
-    NSString *udid = home.lastPathComponent;
-    NSIndexSet *tree = Tree(pid.intValue, processes, nil);
-    NSMutableOrderedSet *apps = [NSMutableOrderedSet orderedSet];
-    [tree enumerateIndexesUsingBlock:^(NSUInteger i, BOOL *stop) {
-      NSString *path = PathOf((pid_t)i);
-      if ([path containsString:@"/Bundle/Application/"] && ![path containsString:@"/PlugIns/"]) {
-        [apps addObject:path.stringByDeletingLastPathComponent.lastPathComponent.stringByDeletingPathExtension];
+  }];
+  return found;
+}
+
+- (uint64_t)memoryOf:(pid_t)pid {
+  return Memory(pid);
+}
+
+- (NSIndexSet *)treeOf:(pid_t)pid without:(NSIndexSet *)without {
+  NSMutableIndexSet *tree = [NSMutableIndexSet indexSetWithIndex:(NSUInteger)pid];
+  for (NSUInteger before = 0; before != tree.count;) {
+    before = tree.count;
+    [self each:^(pid_t p, pid_t parent, const char *name, time_t started) {
+      if ([tree containsIndex:(NSUInteger)parent] && ![without containsIndex:(NSUInteger)p]) {
+        [tree addIndex:(NSUInteger)p];
       }
     }];
+  }
+  return tree;
+}
+
+- (uint64_t)memoryOfTree:(pid_t)pid without:(NSIndexSet *)without {
+  __block uint64_t sum = 0;
+  [[self treeOf:pid without:without] enumerateIndexesUsingBlock:^(NSUInteger p, BOOL *stop) {
+    sum += Memory((pid_t)p);
+  }];
+  return sum;
+}
+
+- (NSArray<NSDictionary *> *)servers {
+  NSMutableArray *servers = [NSMutableArray array];
+  [self each:^(pid_t pid, pid_t parent, const char *name, time_t started) {
+    NSString *socket = !strcmp(name, "SimRun") || !strcmp(name, "simrund") ? ListeningSocketOf(pid) : nil, *path = socket ? PathOf(pid) : nil;
+    if (path) {
+      NSRange build = [path rangeOfString:@"/build/"], bundle = [path rangeOfString:@"/Contents/MacOS/"];
+      NSString *place = build.length ? [path substringToIndex:build.location] : bundle.length ? [path substringToIndex:bundle.location] : path;
+      [servers addObject:@{ @"pid": @(pid), @"socket": socket, @"place": place }];
+    }
+  }];
+  return servers;
+}
+
+- (BOOL)showsSimulators {
+  __block BOOL shows = NO;
+  [self each:^(pid_t pid, pid_t parent, const char *name, time_t started) {
+    shows |= !strcmp(name, "Simulator") || !strcmp(name, "DeviceHub");
+  }];
+  return shows;
+}
+
+// A simulator is what its launchd_sim runs, whose argument is a file in <device set>/<UDID>/data.
+- (NSArray<NSDictionary *> *)simulators {
+  if (_simulators) {
+    return _simulators;
+  }
+  NSMutableArray *simulators = [NSMutableArray array];
+  [self each:^(pid_t pid, pid_t parent, const char *name, time_t started) {
+    if (strcmp(name, "launchd_sim")) {
+      return;
+    }
+    NSData *arguments = ArgumentsOf(pid);
+    NSString *text = [[NSString alloc] initWithBytes:arguments.bytes length:arguments.length encoding:NSUTF8StringEncoding], *home = nil;
+    for (NSString *arg in [text componentsSeparatedByString:@"\0"]) {
+      NSRange data = [arg rangeOfString:@"/data/" options:NSBackwardsSearch];
+      home = data.length ? [arg substringToIndex:data.location] : home;
+    }
+    NSDictionary *device = home ? [NSDictionary dictionaryWithContentsOfFile:[home stringByAppendingPathComponent:@"device.plist"]] : nil;
+    if (!device) {
+      return;
+    }
     // "com.apple.CoreSimulator.SimRuntime.iOS-27-2" -> "iOS 27.2"
     NSMutableArray *version = [[[device[@"runtime"] componentsSeparatedByString:@"."].lastObject componentsSeparatedByString:@"-"] mutableCopy];
     NSString *platform = version.firstObject ?: @"";
     [version removeObjectAtIndex:0];
-    NSMutableDictionary *s = [@{ @"udid": udid, @"set": home.stringByDeletingLastPathComponent, @"name": device[@"name"] ?: udid,
-                                 @"runtime": [NSString stringWithFormat:@"%@ %@", platform, [version componentsJoinedByString:@"."]],
-                                 @"started": [NSDate dateWithTimeIntervalSince1970:started[pid].doubleValue], @"apps": apps.array,
-                                 @"memory": @(MemoryOf(tree, processes)) } mutableCopy];
-    for (NSNumber *client in clients) {
-      if ([[clients[client] componentsJoinedByString:@" "] containsString:udid]) {
-        struct proc_vnodepathinfo vi;
-        s[@"owner"] = SROwnerOf(client.intValue);
-        if (proc_pidinfo(client.intValue, PROC_PIDVNODEPATHINFO, 0, &vi, sizeof vi) == sizeof vi) {
-          s[@"cwd"] = @(vi.pvi_cdir.vip_path);
-        }
-      }
-    }
-    [simulators addObject:s];
-  }
-  return simulators;
+    [simulators addObject:@{ @"pid": @(pid), @"udid": home.lastPathComponent, @"set": home.stringByDeletingLastPathComponent,
+                             @"name": device[@"name"] ?: home.lastPathComponent,
+                             @"runtime": [NSString stringWithFormat:@"%@ %@", platform, [version componentsJoinedByString:@"."]],
+                             @"started": [NSDate dateWithTimeIntervalSince1970:started] }];
+  }];
+  return _simulators = simulators;
 }
 
+// The arguments of all processes but those in simulators, whose own daemons are given their paths.
+- (NSDictionary<NSNumber *, NSData *> *)arguments {
+  if (!_arguments) {
+    NSMutableIndexSet *inside = [NSMutableIndexSet indexSet];
+    for (NSDictionary *s in self.simulators) {
+      [inside addIndexes:[self treeOf:[s[@"pid"] intValue] without:nil]];
+    }
+    _arguments = [NSMutableDictionary dictionary];
+    [self each:^(pid_t pid, pid_t parent, const char *name, time_t started) {
+      if (![inside containsIndex:(NSUInteger)pid]) {
+        self->_arguments[@(pid)] = ArgumentsOf(pid);
+      }
+    }];
+  }
+  return _arguments;
+}
+
+- (NSDictionary *)detailsOfSimulator:(NSDictionary *)s {
+  pid_t launchd = [s[@"pid"] intValue];
+  NSIndexSet *tree = [self treeOf:launchd without:nil];
+  NSMutableOrderedSet *apps = [NSMutableOrderedSet orderedSet];
+  __block time_t appStarted = 0;
+  __block uint64_t memory = 0;
+  [self each:^(pid_t pid, pid_t parent, const char *name, time_t started) {
+    if (![tree containsIndex:(NSUInteger)pid]) {
+      return;
+    }
+    memory += Memory(pid);
+    NSString *path = PathOf(pid);
+    if ([path containsString:@"/Bundle/Application/"] && ![path containsString:@"/PlugIns/"]) {
+      [apps addObject:path.stringByDeletingLastPathComponent.lastPathComponent.stringByDeletingPathExtension];
+      appStarted = MAX(appStarted, started);
+    }
+  }];
+  NSMutableDictionary *details = [@{ @"memory": @(memory), @"apps": apps.array } mutableCopy];
+  details[@"appStarted"] = appStarted ? [NSDate dateWithTimeIntervalSince1970:appStarted] : nil;
+  const char *udid = [s[@"udid"] UTF8String], *byName = [@"name=" stringByAppendingString:s[@"name"]].UTF8String;   // xcodebuild -destination 'platform=…,name=…'
+  [self.arguments enumerateKeysAndObjectsUsingBlock:^(NSNumber *pid, NSData *arguments, BOOL *stop) {
+    const char *all = arguments.bytes, *named = memmem(all, arguments.length, byName, strlen(byName)), *after = named ? named + strlen(byName) : NULL;
+    if (memmem(all, arguments.length, udid, strlen(udid)) || (after && (!*after || *after == ','))) {
+      struct proc_vnodepathinfo vi;
+      details[@"owner"] = SROwnerOf(pid.intValue);
+      if (proc_pidinfo(pid.intValue, PROC_PIDVNODEPATHINFO, 0, &vi, sizeof vi) == sizeof vi) {
+        details[@"cwd"] = @(vi.pvi_cdir.vip_path);
+      }
+      *stop = YES;
+    }
+  }];
+  return details;
+}
+@end
+
+// ---------------------------------------------------------------- simctl
 // What simctl prints, a few lines at most; nil if it fails.
 static NSString *RunSimctl(NSArray<NSString *> *args, NSError **error) {
   NSTask *t = [NSTask new];
@@ -257,11 +319,6 @@ static NSString *RunSimctl(NSArray<NSString *> *args, NSError **error) {
   }
   return nil;
 }
-static NSError *Simctl(NSDictionary *simulator, NSArray<NSString *> *args) {
-  NSError *e = nil;
-  RunSimctl([@[ @"--set", simulator[@"set"] ] arrayByAddingObjectsFromArray:args], &e);
-  return e;
-}
 NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionary<NSString *, NSString *> **groups, NSError **error) {
   NSString *data = RunSimctl(@[ @"get_app_container", simulator, ident, @"data" ], error);
   NSString *lines = data ? RunSimctl(@[ @"get_app_container", simulator, ident, @"groups" ], error) : nil;
@@ -278,40 +335,45 @@ NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionar
   *groups = found;
   return [data stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
 }
-NSError *SRShutDownSimulator(NSDictionary *simulator) {
-  return Simctl(simulator, @[ @"shutdown", simulator[@"udid"] ]);
-}
-NSData *SRSimulatorScreenshot(NSDictionary *simulator) {
-  NSString *file = [NSTemporaryDirectory() stringByAppendingFormat:@"simrun-%@-%d.jpg", simulator[@"udid"], getpid()];
-  Simctl(simulator, @[ @"io", simulator[@"udid"], @"screenshot", @"--type=jpeg", file ]);
-  NSData *jpeg = [NSData dataWithContentsOfFile:file];
-  unlink(file.fileSystemRepresentation);
-  return jpeg;
-}
-
 // ---------------------------------------------------------------- words
-// The branch checked out in the work tree `path` is in.
-static NSString *BranchOf(NSString *path) {
+// The work tree `path` is in: { branch?, repository: the name of its folder, or of the one a linked work tree belongs to }.
+static NSDictionary *WorkTreeOf(NSString *path) {
   for (; path.length > 1; path = path.stringByDeletingLastPathComponent) {
-    NSString *git = [path stringByAppendingPathComponent:@".git"];
+    NSString *git = [path stringByAppendingPathComponent:@".git"], *repository = path;
     BOOL dir = NO;
     if (![NSFileManager.defaultManager fileExistsAtPath:git isDirectory:&dir]) {
       continue;
     }
-    if (!dir) {   // a linked work tree: "gitdir: <path>"
+    if (!dir) {   // a linked work tree: "gitdir: <repository>/.git/worktrees/<name>"
       NSString *link = [NSString stringWithContentsOfFile:git encoding:NSUTF8StringEncoding error:nil];
       git = [[link stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] stringByReplacingOccurrencesOfString:@"gitdir: " withString:@""];
+      NSRange main = [git rangeOfString:@"/.git/worktrees/"];
+      repository = main.length ? [git substringToIndex:main.location] : path;
     }
     NSString *head = [NSString stringWithContentsOfFile:[git stringByAppendingPathComponent:@"HEAD"] encoding:NSUTF8StringEncoding error:nil];
     head = [head stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
-    return [head hasPrefix:@"ref: refs/heads/"] ? [head substringFromIndex:16] : nil;
+    NSMutableDictionary *d = [@{ @"repository": repository.lastPathComponent } mutableCopy];
+    d[@"branch"] = [head hasPrefix:@"ref: refs/heads/"] ? [head substringFromIndex:16] : nil;
+    return d;
   }
   return nil;
 }
+static NSString *WithTilde(NSString *path) {
+  NSString *home = @(simrund_home());
+  return [path isEqualToString:home] || [path hasPrefix:[home stringByAppendingString:@"/"]] ? [@"~" stringByAppendingString:[path substringFromIndex:home.length]] : path;
+}
 NSString *SRDescribeFolder(NSString *path) {
-  NSString *branch = BranchOf(path), *home = @(simrund_home());
-  NSString *shown = [path isEqualToString:home] || [path hasPrefix:[home stringByAppendingString:@"/"]] ? [@"~" stringByAppendingString:[path substringFromIndex:home.length]] : path;
+  NSString *branch = WorkTreeOf(path)[@"branch"], *shown = WithTilde(path);
   return branch ? [NSString stringWithFormat:@"%@ (%@)", shown, branch] : shown;
+}
+NSString *SRShortFolder(NSString *path) {
+  NSDictionary *tree = WorkTreeOf(path);
+  if (tree) {   // no branch: a detached HEAD
+    return [NSString stringWithFormat:@"%@, %@", tree[@"repository"], tree[@"branch"] ?: path.lastPathComponent];
+  }
+  NSString *shown = WithTilde(path);
+  NSArray<NSString *> *parts = shown.pathComponents;
+  return parts.count <= 3 ? shown : [@"…/" stringByAppendingString:[[parts subarrayWithRange:NSMakeRange(parts.count - 2, 2)] componentsJoinedByString:@"/"]];
 }
 NSString *SRDescribeMemory(uint64_t bytes) {
   double mb = bytes / 1048576.0;

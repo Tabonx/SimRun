@@ -1,24 +1,31 @@
 #!/usr/bin/env python3
-"""Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package), and on SUI, which
-swiftc builds.
+"""Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
+into itself and once as a framework), and on SUI, which swiftc builds.
 
-Usage: tests/reload/test.py [solo] [duo] [sui] [watch]     builds them into build/reload, runs them in tools/sandbox, headless
+Usage: tests/reload/test.py [solo] [duo] [sui] [watch] [build]     builds them into build/reload, runs them in tools/sandbox, headless
 """
+import hashlib
+import os
+import plistlib
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+SIMRUN = "simrun" if "CHECKS" in os.environ else ROOT / "tools/sandbox"   # tests/check.py has a server of its own
 WORK = ROOT / "build/reload"
 RELOADED, FAILED, NEEDS_RELAUNCH = 0, 1, 8
 failures = []
 
 
 def simrun(*arguments):
-    result = subprocess.run([ROOT / "tools/sandbox", *arguments], capture_output=True, text=True, timeout=120)
+    result = subprocess.run([SIMRUN, *arguments], capture_output=True, text=True, timeout=120)
     return result.returncode, result.stdout + result.stderr
 
 
@@ -39,22 +46,23 @@ class App:
         shutil.copytree(ROOT / "tests/reload" / name, self.project)
         self.build()
 
+    def arguments(self):
+        return ["build", "-project", self.project / f"{self.name}.xcodeproj", "-scheme", self.name, "-configuration", "Debug",
+                "-derivedDataPath", self.project / "dd", "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"]
+
     def build(self):
         name = self.name
         slot = ["build-slot"] if shutil.which("build-slot") else []
         log = WORK / f"{name}.log"
         with open(log, "w") as output:
-            status = subprocess.run(
-                [*slot, "xcodebuild", "build", "-project", self.project / f"{name}.xcodeproj", "-scheme", name, "-configuration", "Debug",
-                 "-derivedDataPath", self.project / "dd", "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"],
-                cwd=self.project, stdout=output, stderr=output).returncode
+            status = subprocess.run([*slot, "xcodebuild", *self.arguments()], cwd=self.project, stdout=output, stderr=output).returncode
         if status:
             sys.exit(f"{name} doesn't build, see {log}")
         self.path = self.project / f"dd/Build/Products/Debug-iphonesimulator/{name}.app"
 
     def start(self, *options):
         simrun("quit", self.name)
-        self.process = subprocess.Popen([ROOT / "tools/sandbox", "run", "--headless", "--mute", *options, self.path],
+        self.process = subprocess.Popen([SIMRUN, "run", "--headless", "--mute", *options, self.path],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(120):
             if simrun("eval", self.name, "1")[0] == 0:
@@ -73,6 +81,11 @@ class App:
 
     def screen(self):
         return simrun("eval", self.name, "--snapshot", "1")[1]
+
+    def picture(self):
+        file = WORK / "screen.png"
+        simrun("screenshot", self.name, "-o", str(file))
+        return file.read_bytes()
 
     def shows(self, what, *wanted, gone=()):
         for _ in range(20):
@@ -113,7 +126,10 @@ def solo():
     app.reload("nothing to do", says="Nothing changed")
 
     app.edit(counter, ("Title one", "Title two"))
+    before = app.picture()
     app.reload("text in a body", says="CounterView.body")
+    time.sleep(0.5)
+    check("text in a body: drawn before anybody asks for the elements on the screen", app.picture() != before)
     app.shows("text in a body: the screen, with its state", "Title two", *kept)
     app.edit(counter, ('"badge \\(', '"BADGE \\('))
     app.reload("private view", says="Badge.body")
@@ -169,7 +185,7 @@ def solo():
     app.shows("stored property added to a class: the app goes on", "total is 5", "launches 2")
     app.edit(store, ("\n    var other = 1", ""))
 
-    app.tap("Solo")
+    simrun("eval", app.name, "await app.getByTestId('BackButton').tap()")   # "Solo" until iOS 27.2, "Back" since 27.3
     app.tap("UIKit")
     app.shows("UIKit screen", "legacy caption", "row 1")
     app.edit(legacy, ('"legacy caption"', '"new caption"'), ('"row \\(', '"ROW \\('), ("        2\n", "        3\n"))
@@ -187,9 +203,13 @@ def duo():
     link.symlink_to(WORK)
     app = App("Duo", link)
     books, parts, card, library = "Sources/BooksView.swift", "Sources/Parts.swift", "Kit/Sources/Kit/Card.swift", "Kit/Sources/Kit/Library.swift"
+    words = "Kit/Sources/Words/Words.swift"
     app.start("--reload")
     app.tap("Add")
     app.shows("state to keep", "3 books", "card book 2")
+    app.edit(words, ("good morning", "good evening"))
+    app.reload("package in a framework of its own", says="Reloaded Words.swift")
+    app.shows("package in a framework of its own", "good evening", "3 books")
     app.edit(card, ('"card \\(', '"CARD \\('), ("content.padding(4)", "content.padding(4).border(.red)"))
     app.reload("view and modifier of a package", says="Card.body")
     app.shows("view and modifier of a package", "CARD book 2")
@@ -234,14 +254,18 @@ def sui():
     app.quit()
 
 
+def wait_to_watch(watcher):
+    while "Watching" not in (line := watcher.stdout.readline()):
+        if not line:
+            sys.exit("--watch ended before it watched")
+
+
 def watch():
     app = App("Solo")
     app.start("--reload")
     app.tap("Counter")
-    watcher = subprocess.Popen([ROOT / "tools/sandbox", "reload", "Solo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    while "Watching" not in (line := watcher.stdout.readline()):
-        if not line:
-            sys.exit("--watch ended before it watched")
+    watcher = subprocess.Popen([SIMRUN, "reload", "Solo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    wait_to_watch(watcher)
     app.edit("Sources/CounterView.swift", ("Title one", "Title two"))
     app.shows("--watch: an edit", "Title two")
     app.edit("Sources/CounterView.swift", ('Text("Title two")', "Text(1)"))
@@ -259,8 +283,110 @@ def watch():
         check("--watch: ends with the app", False)
 
 
+def forget(project):
+    """Ends the build service of a project and drops what was recorded."""
+    for command in Path(tempfile.gettempdir()).glob("simrun-reload/*/command.plist"):
+        if plistlib.loads(command.read_bytes())["directory"] == str(project):
+            with socket.socket(socket.AF_UNIX) as builder:
+                if builder.connect_ex(str(command.with_name("socket"))) == 0:
+                    builder.send(b"q")
+                    builder.recv(1)
+            shutil.rmtree(command.parent)
+
+
+def build():
+    """simrun build, against xcodebuild in the same build folder, and reload when it can't do without a build."""
+    app = App("Duo")
+    log = WORK / "Duo.log"
+    books, library, motto, words = "Sources/BooksView.swift", "Kit/Sources/Kit/Library.swift", "Kit/Sources/Kit/Motto.txt", "Kit/Sources/Words/Words.swift"
+    forget(app.project)
+
+    def products():
+        return {str(file): hashlib.sha256(file.read_bytes()).hexdigest() for file in app.path.parent.rglob("*") if file.is_file() and not file.is_symlink()}
+
+    def simrun_build(what, status=RELOADED, says=r"^Built in [\d.]+ s\.$", arguments=()):
+        result = subprocess.run([SIMRUN, "build", *arguments], cwd=app.project, capture_output=True, text=True, timeout=600)
+        said = result.stdout + result.stderr
+        check(what, result.returncode == status and re.search(says, said, re.M) is not None, f"exit {result.returncode}, wanted {status} and /{says}/\n{said}")
+
+    def same_as_xcodebuild(what):
+        before = products()
+        app.build()
+        compiled = re.findall(r"^(?:SwiftCompile|SwiftEmitModule|Ld|CpResource) .*", log.read_text(), re.M)
+        changed = [file for file, digest in products().items() if before.get(file) != digest]
+        check(f"{what}: xcodebuild makes the same", not changed, "\n".join(changed))
+        return compiled
+
+    simrun_build("build without a recording", 2, "pass xcodebuild's arguments the first time")
+    simrun_build("first build", says="with xcodebuild, for it hasn't been built with simrun yet", arguments=app.arguments())
+    app.write("notes.txt", "a file next to the project")
+    simrun_build("without arguments, from the service")
+    app.edit(words, ("good morning", "good evening"))
+    simrun_build("an edit")
+    compiled = same_as_xcodebuild("an edit")
+    check("an edit: xcodebuild has nothing left to do", not compiled, "\n".join(compiled))
+    app.edit(words, ("good evening", "good night"))
+    app.build()
+    before = products()
+    simrun_build("after xcodebuild")
+    check("after xcodebuild: nothing is built again", products() == before)
+
+    app.edit(library, ("books.count))", "books.count) + 1)"))
+    simrun_build("compile error", FAILED, r"Library.swift:\d+:\d+: error: ")
+    app.edit(library, ("books.count) + 1)", "books.count))"))
+    simrun_build("compile error, corrected")
+    for i, delay in enumerate((0.2, 0.5, 0.8, 1.2, 1.6)):
+        app.edit(library, ("public func title", f"public func other{i}() {{}}\n\npublic func title"))
+        process = subprocess.Popen([SIMRUN, "build"], cwd=app.project, stdout=subprocess.DEVNULL)
+        time.sleep(delay)
+        process.send_signal(signal.SIGTERM)
+        process.wait()
+    simrun_build("after builds that were cancelled")
+    same_as_xcodebuild("after builds that were cancelled")
+    app.write("Sources/Extra.swift", "let extra = 1\n")
+    simrun_build("new file", says="with xcodebuild, for Extra.swift is new")
+    schemes = app.project / "Duo.xcodeproj/xcshareddata/xcschemes"
+    schemes.mkdir(parents=True)
+    (schemes / "Other.xcscheme").write_text('<Scheme version="1.7"></Scheme>')
+    simrun_build("new scheme", says="with xcodebuild, for xcshareddata is new")
+    app.edit("Kit/Package.swift", ("import PackageDescription", "import PackageDescription\n"))
+    simrun_build("package manifest", says="with xcodebuild, for Package.swift changed")
+
+    app.start()
+    app.tap("Add")
+    app.shows("the app that was built", "good night", "read more", "3 books")
+    app.reload("nothing to do", says="Nothing changed")
+    app.write(motto, "read less\n")
+    app.reload("resource", says=r"(?s)Motto.txt changed.*Built in [\d.]+ s\. Duo runs again")
+    app.shows("resource", "read less", "2 books")
+    app.reload("resource: once", says="Nothing changed")
+    app.edit(library, ('["Dune", "Emma"]', '["Dune", "Emma"]\n    public var place = "shelf"'), ('"book \\(number)"', '"volume \\(number)"'))
+    app.reload("stored property added to a class", says="(?s)Library changed.*Duo runs again")
+    app.tap("Add")
+    app.shows("stored property added to a class", "card volume 2")
+    app.write(motto, "read on\n")
+    app.edit(books, ("Text(motto())", "Text(motto() + 1)"))
+    app.reload("resource and a compile error", FAILED, r"(?s)BooksView.swift:\d+:\d+: error: .*goes on as it was")
+    app.shows("resource and a compile error: the app goes on", "card volume 2")
+    app.edit(books, ("Text(motto() + 1)", "Text(motto())"))
+    app.reload("resource and a compile error, corrected", says="Duo runs again")
+    app.shows("resource and a compile error, corrected", "read on")
+    watcher = subprocess.Popen([SIMRUN, "reload", "Duo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    wait_to_watch(watcher)
+    app.write(motto, "read again\n")
+    while "runs again" not in (line := watcher.stdout.readline()):
+        if not line:
+            sys.exit("--watch ended with the app it started again")
+    app.shows("--watch: resource", "read again")
+    app.edit(words, ("good night", "good day"))
+    app.shows("--watch: goes on with the new process", "good day")
+    app.quit()
+    check("--watch: ends with the app", watcher.wait(timeout=10) == FAILED)
+    forget(app.project)
+
+
 def main():
-    tests = {"solo": solo, "duo": duo, "sui": sui, "watch": watch}
+    tests = {"solo": solo, "duo": duo, "sui": sui, "watch": watch, "build": build}
     WORK.mkdir(parents=True, exist_ok=True)
     try:
         for name in sys.argv[1:] or tests:

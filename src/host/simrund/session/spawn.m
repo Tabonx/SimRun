@@ -22,7 +22,7 @@ int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, 
   sigset_t signals;   // not the ones we ignore: SIGTERM ends it
   sigfillset(&signals);
   posix_spawnattr_setsigdefault(&attr, &signals);
-  posix_spawnattr_set_darwin_role_np(&attr, SR_ROLE_UI_NON_FOCAL);
+  SRSpawnAsApp(&attr);
   if (bootstrap) {
     posix_spawnattr_setspecialport_np(&attr, bootstrap, TASK_BOOTSTRAP_PORT);
   }

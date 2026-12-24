@@ -1,11 +1,41 @@
 // crashtest: prints a line and dies the way it is told to, for the crash check (tests/checks/crash.sh).
 #import <Foundation/Foundation.h>
+#include <crt_externs.h>
+#include <dlfcn.h>
+#include <spawn.h>
+#include <xpc/xpc.h>
+
+void xpc_connection_enable_sim2host_4sim(xpc_connection_t);
 
 __attribute__((noinline)) static void ReadNull(volatile int *p) {
   printf("%d\n", *p);
 }
 __attribute__((noinline)) static void Throw(void) {
   [NSException raise:@"CrashTestException" format:@"thrown on purpose"];
+}
+
+// What the Mac's Metal gets of an app that is killed while it connects: a second connection of a process whose first one
+// has ended. SimRun's libraries would open a first one, so it is a process without them.
+static void SpawnConnectLate(const char *program) {
+  unsetenv("DYLD_INSERT_LIBRARIES");
+  pid_t pid;
+  int status = -1;
+  if (!posix_spawn(&pid, program, NULL, NULL, (char *[]){ (char *)program, "connect-late-now", NULL }, *_NSGetEnviron())) {
+    waitpid(pid, &status, 0);
+  }
+  exit(status ? 4 : 0);
+}
+static void ConnectLate(void) {
+  xpc_connection_t (*connect_to)(const char *, dispatch_queue_t, uint64_t) = dlsym(RTLD_DEFAULT, "xpc_connection_create_mach_service");
+  xpc_connection_t metal = connect_to("com.apple.metal.simulator", NULL, 0);
+  xpc_connection_enable_sim2host_4sim(metal);
+  xpc_connection_set_event_handler(metal, ^(xpc_object_t event) {});
+  xpc_connection_resume(metal);
+  xpc_object_t connect = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_uint64(connect, "messageType", 0);
+  xpc_dictionary_set_uint64(connect, "connectionType", 1);
+  xpc_dictionary_set_uint64(connect, "processRef", 123456);
+  xpc_connection_send_message_with_reply_sync(metal, connect);
 }
 
 int main(int argc, char **argv) {
@@ -20,6 +50,13 @@ int main(int argc, char **argv) {
     }
     if ([how isEqualToString:@"kill"]) {
       kill(getpid(), SIGKILL);
+    }
+    if ([how isEqualToString:@"connect-late"]) {
+      SpawnConnectLate(argv[0]);
+    }
+    if ([how isEqualToString:@"connect-late-now"]) {
+      ConnectLate();
+      return 0;
     }
     if ([how isEqualToString:@"sleep"]) {
       sleep(60);

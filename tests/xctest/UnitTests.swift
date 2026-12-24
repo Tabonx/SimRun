@@ -24,7 +24,7 @@ final class LegacyTests: XCTestCase {
     }
 
     func testAwaits() async throws {
-        try await Task.sleep(for: .milliseconds(10))
+        try await Task.sleep(for: .seconds(ProcessInfo.processInfo.environment["NAP"].flatMap(Double.init) ?? 0.01))
     }
 
     @MainActor

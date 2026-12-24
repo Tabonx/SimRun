@@ -35,6 +35,13 @@
 #import "system/system.h"
 
 #define LOG(fmt, ...) fprintf(stderr, "[scenes] " fmt "\n", ##__VA_ARGS__)
+static BOOL gVerbose;
+#define VLOG(fmt, ...) \
+  do { \
+    if (gVerbose) { \
+      LOG(fmt, ##__VA_ARGS__); \
+    } \
+  } while (0)
 
 // ---------------------------------------------------------------- private API declarations
 @interface NSObject (SRPrivate)
@@ -53,6 +60,7 @@
 // FBSSceneTransitionContext, UIApplicationSceneTransitionContext
 - (void)setActions:(NSSet *)actions;
 - (void)setPayload:(NSDictionary *)payload;
+- (id)workspaceOriginatingProcess;   // UISOpenURLAction
 // FBSSceneIdentity / parameters / settings
 + (id)identityForIdentifier:(NSString *)i workspaceIdentifier:(NSString *)w;
 + (id)parametersForSpecification:(id)spec;
@@ -232,7 +240,7 @@ static void SRReportLayers(void) {
   }
   uint32_t main = n ? ids[0] : 0;
   if (main != gMainContextID) {
-    LOG("scene layers: %zu, main CAContext id 0x%x", n, main);
+    VLOG("scene layers: %zu, main CAContext id 0x%x", n, main);
   }
   gMainContextID = main;
   if (gLayersCB) {
@@ -244,13 +252,11 @@ static void SRReportLayers(void) {
 @end
 @implementation SRFakeHost
 - (void)handshakeWithRemnants:(id)remnants {
-  LOG("host <- handshakeWithRemnants: %s", [[remnants description] UTF8String]);
+  VLOG("host <- handshakeWithRemnants: %s", [[remnants description] UTF8String]);
 }
 - (void)sceneID:(id)sid didUpdateClientSettingsWithDiff:(id)diff transitionContext:(id)tc completion:(void (^)(id))c {
-  if (getenv("SCENES_VERBOSE")) {
-    LOG("host <- sceneID:%s didUpdateClientSettingsWithDiff: %s context: %s", [[sid description] UTF8String],
-        [[diff description] UTF8String], [[tc description] UTF8String]);
-  }
+  VLOG("host <- sceneID:%s didUpdateClientSettingsWithDiff: %s context: %s", [[sid description] UTF8String],
+       [[diff description] UTF8String], [[tc description] UTF8String]);
   SRReportLayers();
   SRAnswerOrientationRequests(tc);
   if (c) {
@@ -258,21 +264,21 @@ static void SRReportLayers(void) {
   }
 }
 - (void)sceneID:(id)sid didReceiveActions:(NSSet *)actions forExtension:(id)ext {
-  LOG("host <- sceneID:%s didReceiveActions: %s", [[sid description] UTF8String], [[actions description] UTF8String]);
+  VLOG("host <- sceneID:%s didReceiveActions: %s", [[sid description] UTF8String], [[actions description] UTF8String]);
 }
 - (void)sceneID:(id)sid invalidateWithContext:(id)ctx clientError:(id)err {
-  LOG("host <- sceneID:%s invalidateWithContext: err=%s", [[sid description] UTF8String], [[err description] UTF8String]);
+  VLOG("host <- sceneID:%s invalidateWithContext: err=%s", [[sid description] UTF8String], [[err description] UTF8String]);
 }
 - (void)sceneID:(id)sid sendMessage:(id)msg withResponse:(id)resp {
-  LOG("host <- sceneID:%s sendMessage: %s", [[sid description] UTF8String], [[msg description] UTF8String]);
+  VLOG("host <- sceneID:%s sendMessage: %s", [[sid description] UTF8String], [[msg description] UTF8String]);
   SRCallBlockWithNils(resp);
 }
 - (void)sceneID:(id)sid handleInvocation:(id)inv completion:(id)c {
-  LOG("host <- sceneID:%s handleInvocation:", [[sid description] UTF8String]);
+  VLOG("host <- sceneID:%s handleInvocation:", [[sid description] UTF8String]);
   SRCallBlockWithNils(c);
 }
 - (void)workspaceID:(id)wid sendActions:(id)actions completion:(id)c {
-  LOG("host <- workspaceID:sendActions: %s", [[actions description] UTF8String]);
+  VLOG("host <- workspaceID:sendActions: %s", [[actions description] UTF8String]);
   SRCallBlockWithNils(c);
 }
 - (void)requestSceneWithOptions:(id)opts completion:(id)c {
@@ -289,7 +295,7 @@ static void SRReportLayers(void) {
   return m ?: [NSMethodSignature signatureWithObjCTypes:"v@:@@@@"];
 }
 - (void)forwardInvocation:(NSInvocation *)inv {
-  LOG("host <- UNHANDLED %s", sel_getName(inv.selector));
+  VLOG("host <- UNHANDLED %s", sel_getName(inv.selector));
 }
 @end
 
@@ -304,10 +310,10 @@ static void SRReportLayers(void) {
   }
 }
 - (void)activate {
-  LOG("conn activate");
+  VLOG("conn activate");
 }
 - (void)invalidate {
-  LOG("conn invalidate");
+  VLOG("conn invalidate");
 }
 - (id)remoteTarget {
   return gHost;
@@ -329,7 +335,7 @@ static void SRReportLayers(void) {
   return m ?: [NSMethodSignature signatureWithObjCTypes:"@@:@@@@"];
 }
 - (void)forwardInvocation:(NSInvocation *)inv {
-  LOG("conn <- UNHANDLED %s", sel_getName(inv.selector));
+  VLOG("conn <- UNHANDLED %s", sel_getName(inv.selector));
   id nilv = nil;
   if (inv.methodSignature.methodReturnLength == sizeof(id)) {
     [inv setReturnValue:&nilv];
@@ -426,9 +432,11 @@ static void SRCreateScene(void) {
   id identity = gIdentity = [IdentityC identityForIdentifier:gSceneID workspaceIdentifier:@"com.apple.frontboard.systemappservices"];
   id tc = SRNewTransitionContext();
   SRScenesFill(tc, SRSystemLaunchActions());
-  LOG("createScene %s %gx%g@%g display=%s", gSceneID.UTF8String, gW, gH, gScale, dc ? "main" : "nil");
+  VLOG("createScene %s %gx%g@%g display=%s", gSceneID.UTF8String, gW, gH, gScale, dc ? "main" : "nil");
   [gScenesClient createSceneWithIdentity:identity parameters:params transitionContext:tc completion:^(id err) {
-    LOG("createScene completion err=%s", [[err description] UTF8String]);
+    if (err) {
+      LOG("createScene err=%s", [[err description] UTF8String]);
+    }
   }];
 }
 
@@ -436,6 +444,12 @@ static void SRCreateScene(void) {
 static void SRScenesFill(id transitionContext, NSSet *actions) {
   if (actions.count) {
     [transitionContext setActions:actions];
+  }
+  for (id action in actions) {
+    id source = [action respondsToSelector:@selector(workspaceOriginatingProcess)] ? [action workspaceOriginatingProcess] : nil;
+    if (source) {
+      [transitionContext setPayload:@{ UIApplicationLaunchOptionsSourceApplicationKey: [source bundleIdentifier] }];
+    }
   }
 }
 
@@ -467,14 +481,14 @@ void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground) {
     SRSendSettings(^(id s) {
       SRApplySettings(s, w, h, foreground);
     }, nil, nil);
-    LOG("updateScene %gx%g fg=%d orient=%ld", w, h, foreground, (long)gOrientation);
+    VLOG("updateScene %gx%g fg=%d orient=%ld", w, h, foreground, (long)gOrientation);
     SRReportClientSettings(SRClientSettings());
   });
 }
 
 void SRScenesSend(BOOL foreground, NSSet *actions, dispatch_block_t done) {
   SRWorkspaceAsync(^{
-    LOG("sendActions fg=%d %s", foreground, [[actions valueForKey:@"class"] description].UTF8String ?: "");
+    VLOG("sendActions fg=%d %s", foreground, [[actions valueForKey:@"class"] description].UTF8String ?: "");
     SRSendSettings(^(id<SRMutableSceneSettings> s) {
       [s setForeground:foreground];
     }, actions, done);
@@ -483,7 +497,7 @@ void SRScenesSend(BOOL foreground, NSSet *actions, dispatch_block_t done) {
 
 void SRScenesTerminate(void) {
   SRWorkspaceAsync(^{
-    LOG("willTerminate");
+    VLOG("willTerminate");
     [gScenesClient willTerminateWithTransitionContext:SRNewTransitionContext()];
   });
 }
@@ -554,7 +568,7 @@ static id my_FBSWorkspaceInitialize(id options) {
   gScenesClient = c;
   [ws _registerSource:c]; // -> -[FBSWorkspace _queue_registerSource:] on the workspace queue
   [gHost handshakeWithRemnants:nil];
-  LOG("local scenes source registered: %s", [[gScenesClient description] UTF8String]);
+  VLOG("local scenes source registered: %s", [[gScenesClient description] UTF8String]);
   SRWorkspaceAsync(^{
     SRCreateScene();
   });
@@ -590,7 +604,7 @@ static Boolean my_BKSDisplayServicesStart(void) {
   }
   GSSetMainScreenInfo(gW * gScale, gH * gScale, (float)gScale, 0.0f);
   SRSetBacklightOn();
-  LOG("BKSDisplayServicesStart stubbed (main screen %gx%g px @%g)", gW * gScale, gH * gScale, gScale);
+  VLOG("BKSDisplayServicesStart stubbed (main screen %gx%g px @%g)", gW * gScale, gH * gScale, gScale);
   return 1;
 }
 
@@ -623,7 +637,7 @@ static id SRSinkEndpoint(NSString *mach, NSString *service, NSString *instance) 
       }
       [gSinkPeers addObject:peer];
       xpc_connection_set_event_handler(peer, ^(xpc_object_t msg) {
-        if (getenv("SCENES_VERBOSE")) {
+        if (gVerbose) {
           char *d = xpc_copy_description(msg);
           LOG("sink <- %.300s", d);
           free(d);
@@ -654,13 +668,14 @@ static IMP gOrigEndpointForMachName;
 static id sr_endpointForMachName(id self, SEL _cmd, NSString *mach, NSString *service, NSString *instance) {
   id e = ((id (*)(id, SEL, id, id, id))gOrigEndpointForMachName)(self, _cmd, mach, service, instance);
   if (!e && [mach isEqualToString:@"com.apple.backboard.hid-services.xpc"] && !getenv("SCENES_NO_SINK")) {
-    LOG("no %s: in-process sink endpoint for BS service %s", mach.UTF8String, service.UTF8String);
+    VLOG("no %s: in-process sink endpoint for BS service %s", mach.UTF8String, service.UTF8String);
     e = SRSinkEndpoint(mach, service, instance);
   }
   return e;
 }
 
 void SRScenesStart(void) {
+  gVerbose = getenv("SCENES_VERBOSE") != NULL;
   if (SRProcessRole() == SRRoleApp) {
     SRShellStart();
   }

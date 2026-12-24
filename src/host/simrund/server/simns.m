@@ -25,6 +25,9 @@
   dispatch_source_set_event_handler(ns.ctlSource, ^{
     [weakSelf drainControlOf:weakNS];
   });
+  dispatch_source_set_cancel_handler(ns.ctlSource, ^{
+    mach_port_destruct(mach_task_self(), ctl, -1, 0);
+  });
   dispatch_resume(ns.ctlSource);
 
   NSString *simns = [SREnvironment simnsPathForPlatform:[SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS];
@@ -88,8 +91,6 @@
   if (r) {
     LOG(@"spawn %@: %s", simns, strerror(r));
     dispatch_source_cancel(ns.ctlSource);
-    mach_port_mod_refs(mach_task_self(), ctl, MACH_PORT_RIGHT_RECEIVE, -1);
-    mach_port_deallocate(mach_task_self(), ctl);
     return nil;
   }
   ns.pid = pid;
@@ -116,15 +117,13 @@
   [_simns removeObjectForKey:ns.root];
   dispatch_source_cancel(ns.exitSource);
   dispatch_source_cancel(ns.ctlSource);
-  mach_port_mod_refs(mach_task_self(), ns.ctlPort, MACH_PORT_RIGHT_RECEIVE, -1);
-  mach_port_deallocate(mach_task_self(), ns.ctlPort);
   if (ns.control) {
     mach_port_deallocate(mach_task_self(), ns.control);
   }
   for (SRRequest *r in [_active copy]) {
     if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
       r.endedBecause = @"SimRun's helper simns died";
-      [self reply:r dict:@{ @"crash": @"SimRun's helper simns died, which ends the apps that used it\n" }];
+      [r.client send:@{ @"crash": @"SimRun's helper simns died, which ends the apps that used it\n" }];
       [r.session terminate];
     }
   }
@@ -230,6 +229,12 @@
     }
     if (_audioPort) {
       [self registerName:"com.apple.audio.audiohald" port:_audioPort in:ns];
+    }
+    // the Mac's network, which the runtime's configd_sim copies
+    mach_port_t configd = MACH_PORT_NULL;
+    if (bootstrap_look_up(bootstrap_port, "com.apple.SystemConfiguration.configd", &configd) == KERN_SUCCESS) {
+      [self registerName:"com.apple.SystemConfiguration.configd" port:configd in:ns];
+      mach_port_deallocate(mach_task_self(), configd);
     }
     mach_msg_header_t ready = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0), .msgh_size = sizeof ready,
                                 .msgh_remote_port = ns.control, .msgh_id = SIMNS_MSG_READY };

@@ -61,6 +61,30 @@ class UIKit(AppTest):
         self.do("openurl", "https://example.com/link")
         self.wait("continue link https://example.com/link")
 
+    def open(self, url, only_universal="false"):
+        self.eval(f"objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'delegate'), 'openURL:onlyUniversal:', {url!r}, {only_universal})")
+
+    def test_opened_by_the_app(self):   # as in the Simulator, iOS 27.2
+        self.launch()
+        self.wait("did become active")
+        self.open("SystemUIKit://self")
+        self.assertEqual(self.wait("open url SystemUIKit://self from dev.simrun.systemuikit"),
+                         ["opened 1", "open url SystemUIKit://self from dev.simrun.systemuikit"])
+        self.open("tel:123")
+        self.wait("opened 0")
+        self.open("systemuikit://self", only_universal="true")
+        self.wait("opened 0")
+        self.assertEqual(self.eval("(await system.state()).state"), "active")
+        self.open("https://example.net/")
+        self.assertEqual(self.wait("did enter background"), ["opened 1", "will resign active", "did enter background"])
+        self.assertIn("the app opened https://example.net/: another app would be in front", self.log())
+
+    def test_can_open(self):
+        self.launch()
+        for url, can in (("systemuikit://a", 1), ("https://example.net", 1), ("app-settings:", 1), ("tel:123", 0), ("nothere://", 0), ("relative", 0)):
+            asked = f"objc.send(objc.send('UIApplication', 'sharedApplication'), 'canOpenURL:', objc.send('NSURL', 'URLWithString:', {url!r}))"
+            self.assertEqual(self.eval(f"return Number({asked})"), str(can), url)
+
 
 if __name__ == "__main__":
     unittest.main()

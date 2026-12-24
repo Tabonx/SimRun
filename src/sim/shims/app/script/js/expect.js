@@ -28,6 +28,8 @@ const locatorMatchers = {
   toHaveText: t => ({ expected: `text ${show(t)}`, check: found => one(found, e => ({ pass: textMatches(e.name, t), received: show(e.name) })) }),
   toContainText: t => ({ expected: `text containing ${show(t)}`, check: found => one(found, e => ({ pass: textMatches(e.name, t, true), received: show(e.name) })) }),
   toHaveValue: v => ({ expected: `value ${show(v)}`, check: found => one(found, e => ({ pass: textMatches(e.value, v), received: show(e.value) })) }),
+  toBeChecked: () => ({ expected: 'on', check: found => one(found, e => ({ pass: e.value === 'on' || e.selected, received: 'off' })) }),
+  toBeAttached: () => ({ expected: 'an element', check: found => ({ pass: found.length > 0, received: 'no element' }) }),
   toHaveCount: n => ({ expected: `${n} elements`, check: found => ({ pass: found.length === n, received: `${found.length}` }) }),
 };
 
@@ -69,7 +71,14 @@ const valueMatchers = {
   toBeTruthy: v => [!!v, 'truthy'],
   toBeFalsy: v => [!v, 'falsy'],
   toBeGreaterThan: (v, x) => [v > x, `more than ${x}`],
+  toBeGreaterThanOrEqual: (v, x) => [v >= x, `at least ${x}`],
   toBeLessThan: (v, x) => [v < x, `less than ${x}`],
+  toBeLessThanOrEqual: (v, x) => [v <= x, `at most ${x}`],
+  toBeCloseTo: (v, x, digits = 2) => [Math.abs(v - x) < 10 ** -digits / 2, `close to ${x}`],
+  toHaveLength: (v, n) => [v?.length === n, `a length of ${n}`],
+  toBeNull: v => [v === null, 'null'],
+  toBeUndefined: v => [v === undefined, 'undefined'],
+  toBeDefined: v => [v !== undefined, 'defined'],
 };
 const expectValue = (value, negated) => {
   const m = {};

@@ -31,7 +31,7 @@ void SRScenesSetClientSettingsHandler(void (^handler)(id clientSettings, long or
 void SRScenesSettingsChanged(void);
 // render/: shows this CAContext above the scene's layers. It is in points and in the scene's orientation, as they are.
 void SRRenderSetOverlay(uint32_t contextID);
-// render/, main thread: shows the keyboard's CAContext above them. It is in the display's orientation: UIKit turns what is in it.
+// render/, main thread: the same for the keyboard's, above all of them.
 void SRRenderSetKeyboard(uint32_t contextID);
 // The render server (CAWindowServer), which knows whose context is at each point.
 id SRRenderServer(void);

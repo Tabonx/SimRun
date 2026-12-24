@@ -61,6 +61,11 @@ static void Event(NSString *format, ...) {
   c.delegateClass = SceneDelegate.class;
   return c;
 }
+- (void)openURL:(NSString *)text onlyUniversal:(BOOL)onlyUniversal {
+  [UIApplication.sharedApplication openURL:[NSURL URLWithString:text] options:@{ UIApplicationOpenURLOptionUniversalLinksOnly: @(onlyUniversal) } completionHandler:^(BOOL opened) {
+    Event(@"opened %d", opened);
+  }];
+}
 - (void)applicationWillTerminate:(UIApplication *)app {
   Event(@"will terminate");
 }

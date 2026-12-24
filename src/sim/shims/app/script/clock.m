@@ -10,8 +10,10 @@ typedef struct {
   void (*setDate)(double, BOOL);
   void (*jump)(double);
   void (*after)(double, dispatch_block_t);
+  BOOL (*skipsWaits)(void);
   void (*whenAtRest)(dispatch_block_t);
   void (*settle)(void);
+  uint64_t (*real)(void);
   NSArray *(*timers)(double);
 } SRClock;
 
@@ -28,8 +30,10 @@ static const SRClock *Clock(void) {   // NULL: the app runs on the Mac's
     clock.setDate = dlsym(RTLD_DEFAULT, "SRClockSetDate");
     clock.jump = dlsym(RTLD_DEFAULT, "SRClockJump");
     clock.after = dlsym(RTLD_DEFAULT, "SRClockAfter");
+    clock.skipsWaits = dlsym(RTLD_DEFAULT, "SRClockSkipsWaits");
     clock.whenAtRest = dlsym(RTLD_DEFAULT, "SRClockWhenAtRest");
     clock.settle = dlsym(RTLD_DEFAULT, "SRClockSettle");
+    clock.real = dlsym(RTLD_DEFAULT, "SRClockRealNanoseconds");
     clock.timers = dlsym(RTLD_DEFAULT, "SRClockTimers");
   });
   return clock.now ? &clock : NULL;
@@ -37,7 +41,7 @@ static const SRClock *Clock(void) {   // NULL: the app runs on the Mac's
 
 void SRScriptAfter(double ms, dispatch_block_t block) {
   const SRClock *clock = Clock();
-  if (clock && clock->rate() == 0) {   // a manual clock passes while scripts wait
+  if (clock && clock->skipsWaits()) {   // it passes faster while scripts wait
     clock->after(MAX(ms, 0) / 1e3, block);
     return;
   }
@@ -65,6 +69,15 @@ void SRInstallClockBindings(JSValue *native) {
     return SRNowMS();
   };
   if (Clock()) {
+    // real(): ms by the Mac's; waitReal(ms, fn): calls fn once they have passed, in which the app's clock doesn't jump
+    clock[@"real"] = ^double(void) {
+      return Clock()->real() / 1e6;
+    };
+    clock[@"waitReal"] = ^(double ms, JSValue *fn) {
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ms * NSEC_PER_MSEC)), dispatch_get_main_queue(), SRInScript(^{
+        [fn callWithArguments:@[]];
+      }));
+    };
     clock[@"now"] = ^double(void) {
       return Clock()->now() * 1e3;
     };

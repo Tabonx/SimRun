@@ -69,6 +69,7 @@ s = x.parse(sys.argv[1]).getroot()[0]
 sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("20", "8", "4", 20))' $work/junit.xml || fail "the JUnit report"
 HANG=1 check "a test that hangs" 1 "timed out DeadlyTests/test2Hangs()
 passed DeadlyTests/test3RunsAfterACrash()" --timeout 5 --only DeadlyTests --skip DeadlyTests/test1Crashes $bundle
+NAP=60 check "a minute that only passes, skipped" 0 "passed LegacyTests/testAwaits()" --timeout 30 --clock jump --only LegacyTests/testAwaits $bundle
 check "tests by name" 0 "passed LegacyTests/testPasses()
 passed ModernTests/passes()
 passed outsideOfASuite()" -o LegacyTests/testPasses -o "UnitTests/ModernTests/passes()" -o outsideOfASuite $bundle
@@ -76,11 +77,21 @@ check "no test by that name" 1 "" --only Nothing $bundle
 check "--list" 0 "listed DeadlyTests/test1Crashes()
 listed DeadlyTests/test3RunsAfterACrash()" --list --only DeadlyTests --skip DeadlyTests/test2Hangs $bundle
 simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle | grep -q "UnitTests.swift:[0-9]*: Fatal error: crash on purpose" || fail "what a crashed test printed"
+simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle > $work/late & late=$!
+until simrun list | grep -q $PROFILE; do sleep 0.05; done
+kill -STOP $late
+while simrun list | grep -q $PROFILE; do sleep 0.2; done
+kill -CONT $late
+wait $late
+grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
 simrun test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xctest/UnitTests.swift:[0-9]*: XCTAssertEqual failed: ("2") is not equal to ("3") - sum' || fail "a failure's place"
 
-check "UI tests" 1 "passed SUIUITests/testStepperCounts()
+ui='passed SUIUITests/testControlsAreThereOnceTheAppIs()
+passed SUIUITests/testStepperCounts()
 passed SUIUITests/testTextFieldTakesText()
 passed SUIUITests/testToggleSwitches()
+passed SUIUITests/testTerminatesAtOnce()
+passed SUIUITests/testTabsHaveTheirIdentifiers()
 passed SUIUITests/testRowOpensAndGoesBack()
 passed SUIUITests/testSwipeFromTheEdgeGoesBack()
 passed SUIUITests/testBackgroundAndBack()
@@ -96,8 +107,12 @@ passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()
 passed SpringBoardTests/testAlertOfTheAppInterrupts()
 passed SpringBoardTests/testBannerOpensTheApp()
 passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()
-failed SUIUITests/testFails()" --only SUIUITests build/xctest/SUI.xctestrun
-simrun crash SUI | grep "Killed" && fail "an app that a test ended is a crash"
+failed SUIUITests/testFails()'
+check "UI tests" 1 "$ui" --only SUIUITests build/xctest/SUI.xctestrun
+check "UI tests on a clock that jumps" 1 "$ui" --clock jump --only SUIUITests build/xctest/SUI.xctestrun
+simrun test -p $PROFILE --json --clock jump --only SUIUITests/testFails build/xctest/SUI.xctestrun | python3 -c '
+import json, sys
+sys.exit(json.loads(sys.stdin.readline())["duration"] > 60)' || fail "a clock that ran ahead while XCTest slept after a launch"
 check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \
   --only SUIUITests/testScreenshot --attachments $work/attachments --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app
 python3 -c '

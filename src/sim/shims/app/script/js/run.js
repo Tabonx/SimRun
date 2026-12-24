@@ -7,6 +7,8 @@ internal.newRun = () => ({ calls: new Set() });
 
 // A promise that knows whether anyone waits for it: `await`, Promise.all and returning it all go through then().
 class Call extends Promise {
+  handled = false;
+  done = false;
   static get [Symbol.species]() {
     return Promise;
   }
@@ -53,22 +55,38 @@ internal.named = (object, name) => {
   return Object.setPrototypeOf(object, new Proxy(Object.prototype, {
     get: (target, key, receiver) => {
       if (typeof key === 'string' && !key.startsWith('_') && !(key in target) && key !== 'then' && key !== 'toJSON') {
-        throw new TypeError(`${name} has no ${key}. It has: ${names.join(', ')}`);
+        const instead = name === 'A locator' && /^getBy|^locator$/.test(key) ? ' Narrow it down with .filter({ hasText }), .first() or .nth(i).' : '';
+        throw new TypeError(`${name} has no ${key}.${instead} It has: ${names.join(', ')}`);
       }
       return Reflect.get(target, key, receiver);
     },
   }));
 };
 
+// The same for a call that wasn't awaited: app.snapshot().includes("Save").
+Object.setPrototypeOf(Call.prototype, new Proxy(Object.create(Promise.prototype), {
+  get: (target, key, call) => {
+    if (typeof key === 'string' && !(key in target) && call.what && key !== 'toJSON') {
+      throw new TypeError(`${call.what}() gives a promise, which has no ${key}: write (await ${call.what}(…)).${key}`);
+    }
+    return Reflect.get(target, key, call);
+  },
+}));
+
 internal.named(internal.trackAll(internal.Locator.prototype, String), 'A locator');
 const expectAnything = internal.expect;
 internal.expect = target => {
   const m = expectAnything(target);
-  if (target instanceof internal.Locator) {
+  const locator = target instanceof internal.Locator;
+  if (locator) {
     internal.trackAll(m, () => `expect(${target})`);
     internal.trackAll(m.not, () => `expect(${target}).not`);
   }
-  return m;
+  if (target instanceof Promise) {
+    throw new TypeError(`expect() got a promise${target.what ? ` from ${target.what}()` : ''}: await it`);
+  }
+  internal.named(m.not, locator ? 'expect(locator)' : 'expect(value)');
+  return internal.named(m, locator ? 'expect(locator)' : 'expect(value)');
 };
 internal.trackedSleep = tracked('sleep', internal.sleep);
 

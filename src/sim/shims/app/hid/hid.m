@@ -15,10 +15,10 @@
 //   * keyboardFocus/system event-deferring chains pushed to BKSHIDEventObserver (normally from backboardd's
 //     hid-services BSService) so _UIKeyboardFocusAssistant grants the scene keyboard focus
 //   * _UIRemoteKeyboards -queue_failedConnection: swallowed (no SpringBoard keyboard arbiter)
-//   * dictation availability forced off (AssistantServices livelock without assistantd)
+//   * no dictation without a network (AssistantServices livelock without assistantd)
 // and a receiver for the viewer protocol (viewer/protocol.h SR_MSG_INPUT).
 //
-// Exports: hid.h. Env: HID_VERBOSE, HID_NO_FOCUS, HID_KEEP_DICTATION, HID_KEEP_REMOTE_KEYBOARDS,
+// Exports: hid.h. Env: HID_VERBOSE, HID_NO_FOCUS, HID_KEEP_REMOTE_KEYBOARDS,
 // HID_KB_SOURCE.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -153,10 +153,17 @@ UIWindow *SRHIDWindowAt(CGPoint p) {
   return hit ?: ws.keyWindow ?: ws.windows.firstObject;
 }
 
-// The keyboard's context is in the display's orientation, the others are in the scene's.
-static CGPoint SRHIDPointInContext(CGPoint p, uint32_t ctx) {
-  UIScreen *screen = UIScreen.mainScreen;
-  return ctx == [SRKeyboardWindow() _contextId] ? [screen.coordinateSpace convertPoint:p toCoordinateSpace:screen.fixedCoordinateSpace] : p;
+// ---------------------------------------------------------------- the window at a point, for accessibility
+// An element finds out whether it can be hit by asking what is at its place. backboardd says whose context is there. Without
+// it, the element asks UIWindow, which expects pixels and gets points.
+static UIWindow *sr_findWithDisplayPoint(id self, SEL _cmd, CGPoint p) {
+  return SRHIDWindowAt(p);
+}
+static void SRHIDAnswerAccessibility(void) {
+  Method m = class_getClassMethod(UIWindow.class, NSSelectorFromString(@"_findWithDisplayPoint:"));
+  if (m) {
+    method_setImplementation(m, (IMP)sr_findWithDisplayPoint);
+  }
 }
 
 // ---------------------------------------------------------------- touches
@@ -175,10 +182,7 @@ static void *gDetachedCtx;
 static void SRHIDTouchFingerMain(int finger, int phase, float x, float y);
 static void SRHIDSend(int finger, int phase, uint64_t ts);
 // ts: mach_absolute_time() of the sample (0 = now). UIKit derives touch velocities (fling speed) from these.
-static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t ts) {
-  if (finger < 0 || finger >= SRHID_MAX_FINGERS) {
-    return;
-  }
+static void SRHIDSendTouch(int finger, int phase, float x, float y, uint64_t ts) {
   SRFinger *f = &gFingers[finger];
   if (f->detached && phase != SRHID_TOUCH_BEGAN) {   // taken by a drag: UIKit already saw this touch cancelled
     f->x = x;
@@ -193,7 +197,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
   }
   if (phase == SRHID_TOUCH_BEGAN) {
     if (f->down) {
-      SRHIDTouchFingerMain(finger, SRHID_TOUCH_ENDED, f->x, f->y); // missing end: close the old touch
+      SRHIDSendTouch(finger, SRHID_TOUCH_ENDED, f->x, f->y, 0); // missing end: close the old touch
     }
     if (SRSpringBoardIsAt(CGPointMake(x, y))) {
       *f = (SRFinger){ .down = true, .shell = true, .x = x, .y = y };
@@ -229,6 +233,10 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
   SRHIDSend(finger, phase, ts);
 }
 static uint64_t gLastTouchTime;
+static CFAbsoluteTime gLastTouch;
+double SRHIDSinceTouch(void) {
+  return CFAbsoluteTimeGetCurrent() - gLastTouch;
+}
 // Every finger that is down in the same context, with the phase of this one.
 static void SRHIDSend(int finger, int phase, uint64_t ts) {
   SRFinger *f = &gFingers[finger];
@@ -245,6 +253,7 @@ static void SRHIDSend(int finger, int phase, uint64_t ts) {
     ts = gLastTouchTime;   // digitizer time never runs backwards
   }
   gLastTouchTime = ts;
+  gLastTouch = CFAbsoluteTimeGetCurrent();
   uint32_t changedMask = phase == SRHID_TOUCH_MOVED ? kMaskPosition : (kMaskRange | kMaskTouch | kMaskIdentity);
   if (phase == SRHID_TOUCH_CANCELLED) {
     changedMask |= kMaskCancel;
@@ -256,8 +265,7 @@ static void SRHIDSend(int finger, int phase, uint64_t ts) {
       anyTouching = true;
     }
   }
-  CGPoint p = SRHIDPointInContext(CGPointMake(f->x, f->y), f->ctx);
-  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, p.x, p.y, 0, 0, 0,
+  IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, f->x, f->y, 0, 0, 0,
                                                       anyTouching, anyTouching, 0);
   IOHIDEventSetIntegerValue(hand, kFieldDigitizerIsDisplayIntegrated, 1);
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
@@ -267,9 +275,8 @@ static void SRHIDSend(int finger, int phase, uint64_t ts) {
     }
     bool changed = i == finger;
     bool touching = !(changed && ending);
-    CGPoint at = SRHIDPointInContext(CGPointMake(g->x, g->y), f->ctx);
     IOHIDEventRef child = IOHIDEventCreateDigitizerFingerEvent(kCFAllocatorDefault, ts, (uint32_t)i + 1, g->identity, changed ? changedMask : 0,
-                                                               at.x, at.y, 0, touching ? 1 : 0, 0, touching, touching, 0);
+                                                               g->x, g->y, 0, touching ? 1 : 0, 0, touching, touching, 0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMajorRadius, 5.0);
     IOHIDEventSetFloatValue(child, kFieldDigitizerMinorRadius, 5.0);
     IOHIDEventAppendEvent(hand, child, 0);
@@ -282,6 +289,61 @@ static void SRHIDSend(int finger, int phase, uint64_t ts) {
   CFRelease(hand);
   if (ending) {
     f->down = false;
+  }
+}
+
+// A lift waits until the finger has been down for UIKit for a moment, and what comes after it waits too: a UISwitch
+// ignores a touch shorter than its long press (10 ms), and a main thread that was busy meanwhile gets both at once. The
+// run loop fires timers by their dates, so UIKit's, started before ours, comes first however late both are.
+static NSTimer *gTouchTimer;   // until then
+static NSMutableArray<dispatch_block_t> *gHeldTouches;
+static bool SRHIDTouchesHandled(void) {
+  int down = 0, handled = 0;
+  for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
+    down += gFingers[i].down && !gFingers[i].detached && !gFingers[i].shell;
+  }
+  for (UITouch *t in [UIApplication.sharedApplication _touchesEvent].allTouches) {
+    handled += t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+  }
+  return handled >= down;
+}
+static void SRHIDStartTouchTimer(NSTimeInterval delay, void (^then)(void)) {
+  [gTouchTimer invalidate];
+  gTouchTimer = [NSTimer timerWithTimeInterval:delay repeats:NO block:^(NSTimer *t) {
+    then();
+  }];
+  [NSRunLoop.mainRunLoop addTimer:gTouchTimer forMode:NSRunLoopCommonModes];
+}
+static void SRHIDAwaitTouch(int turns) {   // UIKit drops some touches, so not for ever
+  SRHIDStartTouchTimer(0.002, ^{
+    if (turns > 0 && !SRHIDTouchesHandled()) {
+      SRHIDAwaitTouch(turns - 1);
+      return;
+    }
+    SRHIDStartTouchTimer(0.02, ^{
+      gTouchTimer = nil;
+      NSArray<dispatch_block_t> *held = gHeldTouches;
+      gHeldTouches = nil;
+      for (dispatch_block_t send in held) {
+        send();
+      }
+    });
+  });
+}
+static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t ts) {
+  if (finger < 0 || finger >= SRHID_MAX_FINGERS) {
+    return;
+  }
+  if (gTouchTimer && phase != SRHID_TOUCH_CANCELLED && (phase == SRHID_TOUCH_ENDED || gHeldTouches)) {
+    gHeldTouches = gHeldTouches ?: [NSMutableArray array];
+    [gHeldTouches addObject:^{
+      SRHIDTouchFingerAt(finger, phase, x, y, ts);
+    }];
+    return;
+  }
+  SRHIDSendTouch(finger, phase, x, y, ts);
+  if (phase == SRHID_TOUCH_BEGAN) {
+    SRHIDAwaitTouch(100);
   }
 }
 static void SRHIDTouchFingerMain(int finger, int phase, float x, float y) {
@@ -648,6 +710,12 @@ static void SRHIDRunAfterKeysMain(void) {
 }
 void SRHIDAfterKeys(dispatch_block_t block) {
   SRHIDOnMain(^{
+    if (gHeldTouches) {
+      [gHeldTouches addObject:^{
+        SRHIDAfterKeys(block);
+      }];
+      return;
+    }
     if (!gKeysInFlight) {   // not tracking keys
       block();
       return;
@@ -889,7 +957,7 @@ static void SRHIDPushDeferringChains(void) {
       [chains addObject:chain];
     }
   }
-  LOG("keyboard focus: deferring chains -> scene token %s", [[token description] UTF8String]);
+  VLOG("keyboard focus: deferring chains -> scene token %s", [[token description] UTF8String]);
   id observer = [NSClassFromString(@"BKSHIDEventObserver") sharedInstance];
   if ([observer respondsToSelector:@selector(didUpdateDeferringChains:withReply:)]) {
     [observer didUpdateDeferringChains:chains withReply:nil];
@@ -898,26 +966,28 @@ static void SRHIDPushDeferringChains(void) {
   }
 }
 
-// ---------------------------------------------------------------- dictation livelock workaround
-// When a text field becomes first responder, the keyboard dock asks whether dictation is available
-// (-[UIDictationConnection dictationIsAvailableForLanguage:] -> AssistantServices). Without assistantd every query makes
-// AFDictationConnection report "availability changed" again -> UISystemKeyboardDockController re-queries -> ... : the
-// main queue livelocks (thousands of "AFPreferences _languageCodeWithFallback" logs/s) and no further input is handled.
-// Report dictation as unavailable without touching AssistantServices. HID_KEEP_DICTATION=1 disables this.
-static BOOL sr_no(id self, SEL _cmd, ...) {
+// ---------------------------------------------------------------- dictation without a network
+// Without a network, dictation is there if its models are, which assistantd says. No assistantd runs: each question fails,
+// AFDictationConnection reports a change, and the keyboard's dock asks again, so that the main thread does nothing else.
+static BOOL sr_offlineDictation(id self, SEL _cmd, NSString *language, BOOL synchronous) {
   return NO;
 }
-static void SRHIDDisableDictation(void) {
-  Class conn = NSClassFromString(@"UIDictationConnection"), ctl = NSClassFromString(@"UIDictationController");
-  Method m;
-  if ((m = class_getInstanceMethod(conn, NSSelectorFromString(@"dictationIsAvailableForLanguage:")))) {
-    method_setImplementation(m, (IMP)sr_no);
-  }
-  if ((m = class_getClassMethod(ctl, NSSelectorFromString(@"dictationIsFunctional")))) {
-    method_setImplementation(m, (IMP)sr_no);
-  }
-  if ((m = class_getInstanceMethod(conn, NSSelectorFromString(@"dictationConnnectionDidChangeAvailability:")))) {
-    method_setImplementation(m, (IMP)sr_no);
+static id (*orig_dictationConnection)(id, SEL);
+static id sr_dictationConnection(id self, SEL _cmd) {   // UIKit loads AssistantServices here
+  id connection = orig_dictationConnection(self, _cmd);
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Method m = class_getInstanceMethod([connection class], NSSelectorFromString(@"forcedOfflineDictationIsAvailableForLanguage:synchronous:"));
+    if (m) {
+      method_setImplementation(m, (IMP)sr_offlineDictation);
+    }
+  });
+  return connection;
+}
+static void SRHIDNoOfflineDictation(void) {
+  Method m = class_getInstanceMethod(NSClassFromString(@"UIDictationConnection"), NSSelectorFromString(@"connection"));
+  if (m) {
+    orig_dictationConnection = (void *)method_setImplementation(m, (IMP)sr_dictationConnection);
   }
 }
 
@@ -1039,7 +1109,7 @@ static void SRHIDStartReceiver(void) {
     h.port.disposition = MACH_MSG_TYPE_MAKE_SEND;
     h.port.type = MACH_MSG_PORT_DESCRIPTOR;
     kern_return_t kr = mach_msg(&h.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof h, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL);
-    LOG("viewer input receiver (pid %d %s) on port 0x%x, SR_MSG_HELLO kr=0x%x", getpid(), getprogname(), gRecvPort, kr);
+    VLOG("viewer input receiver (pid %d %s) on port 0x%x, SR_MSG_HELLO kr=0x%x", getpid(), getprogname(), gRecvPort, kr);
   });
 }
 
@@ -1052,9 +1122,8 @@ void SRHIDStart(void) {
   if (![NSBundle.mainBundle.bundlePath hasSuffix:@".app"]) {
     return;
   }
-  if (!getenv("HID_KEEP_DICTATION")) {
-    SRHIDDisableDictation();
-  }
+  SRHIDNoOfflineDictation();
+  SRHIDAnswerAccessibility();
   if (!getenv("HID_KEEP_REMOTE_KEYBOARDS")) {
     SRHIDNeutralizeRemoteKeyboards();
   }

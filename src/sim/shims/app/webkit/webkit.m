@@ -23,6 +23,7 @@
 #include <signal.h>
 #include <sys/wait.h>
 #import "app.h"
+#import "clock.h"
 #import "system/system.h"
 #include "spi.h"
 
@@ -74,6 +75,8 @@ static pid_t spawn_extension(NSString *exe, NSString *bundleID, mach_port_t *lis
   return pid;
 }
 
+static NSMutableSet<NSNumber *> *gProcesses;   // those that run; on the main thread
+
 // What WebKit holds instead of a BEWebContentProcess / BENetworkingProcess / BERenderingProcess.
 @interface SRWebKitGrant : NSObject @property (getter=isValid) BOOL valid;
 @end
@@ -108,7 +111,13 @@ static pid_t spawn_extension(NSString *exe, NSString *bundleID, mach_port_t *lis
   dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_global_queue(0, 0));
   __weak SRWebKitProcess *weakSelf = self;
   void (^handler)(void) = self.interruptionHandler;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [gProcesses addObject:@(pid)];
+  });
   dispatch_source_set_event_handler(src, ^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [gProcesses removeObject:@(pid)];
+    });
     int st = 0;
     waitpid(pid, &st, 0);
     SRWebKitProcess *p = weakSelf;
@@ -187,11 +196,60 @@ static void replace(const char *cls, NSString *defaultID, SEL plain, SEL withID)
     launch(bundleID ?: defaultID, i, done);
   }));
 }
+// What a clock that jumps waits for: a page that loads, when the web processes may only wait for the network, and what they
+// do for one that has. Only pages on the screen count. That is looked up each time the main thread has nothing more to do,
+// for only then can the clock jump.
+static BOOL on_screen(UIView *view) {
+  for (UIView *v = view; v; v = v.superview) {
+    if (v.hidden || v.alpha == 0) {
+      return NO;
+    }
+  }
+  return view.window && CGRectIntersectsRect([view convertRect:view.bounds toView:nil], view.window.bounds);
+}
+static void watch_pages(void) {
+  static NSHashTable<UIView *> *pages;
+  pages = [NSHashTable weakObjectsHashTable];
+  gProcesses = [NSMutableSet set];
+  SEL sel = @selector(initWithFrame:configuration:);
+  Method m = class_getInstanceMethod(objc_getClass("WKWebView"), sel);
+  id (*init)(id, SEL, CGRect, id) = (void *)method_getImplementation(m);
+  method_setImplementation(m, imp_implementationWithBlock(^(id web, CGRect frame, id configuration) {
+    web = init(web, sel, frame, configuration);
+    [pages addObject:web];
+    return web;
+  }));
+  __block dispatch_block_t loaded;
+  CFRunLoopObserverRef idle = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopBeforeWaiting, true, LONG_MAX, ^(CFRunLoopObserverRef o, CFRunLoopActivity a) {
+    BOOL shown = NO, loading = NO;
+    for (UIView *web in pages) {
+      if (on_screen(web)) {
+        shown = YES;
+        loading = loading || [[web valueForKey:@"loading"] boolValue];
+      }
+    }
+    for (NSNumber *pid in gProcesses) {
+      SRWatchHelper(pid.intValue, shown);
+    }
+    if (loading && !loaded) {
+      loaded = SRHoldClock("a web page", 60);
+    } else if (!loading && loaded) {
+      loaded();
+      loaded = nil;
+    }
+  });
+  CFRunLoopAddObserver(CFRunLoopGetMain(), idle, kCFRunLoopCommonModes);
+}
+
 // BrowserEngineKit may be loaded after us (WebKit is often loaded lazily): patch when its classes show up. (dyld's
 // add-image callbacks run after libobjc has registered the image's classes, and unlike objc_addLoadImageFunc's,
 // without holding the runtime lock.)
 static void image_loaded(const struct mach_header *mh, intptr_t slide) {
-  static int done;
+  static int done, watched;
+  if (!watched && objc_getClass("WKWebView") && dlsym(RTLD_DEFAULT, "SRClockHold")) {
+    watched = 1;
+    watch_pages();
+  }
   if (done || !objc_getClass("BEWebContentProcess")) {
     return;
   }

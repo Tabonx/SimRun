@@ -19,6 +19,11 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
+    func testControlsAreThereOnceTheAppIs() {
+        XCTAssertTrue(app.steppers.buttons["Increment"].exists)
+    }
+
+    @MainActor
     func testStepperCounts() {
         XCTAssertTrue(app.staticTexts["Count: 0"].waitForExistence(timeout: 10))
         app.steppers.buttons["Increment"].tap()
@@ -44,8 +49,26 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
+    func testTerminatesAtOnce() {
+        let start = Date()
+        app.terminate()
+        XCTAssertEqual(app.state, .notRunning)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+    }
+
+    @MainActor
+    func testTabsHaveTheirIdentifiers() {
+        for _ in 0..<5 {
+            app.launchArguments = ["-tabs"]
+            app.launch()
+            XCTAssertTrue(app.buttons["tab.two"].waitForExistence(timeout: 5))
+        }
+    }
+
+    @MainActor
     func testRowOpensAndGoesBack() {
         XCTAssertTrue(app.staticTexts["Row 3"].isHittable)
+        XCTAssertFalse(app.debugDescription.contains("{inf"))   // the frame of an element without one is zero
         app.buttons["Row 3"].tap()
         XCTAssertTrue(app.staticTexts["Detail 3"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Row 3"].isHittable)
@@ -120,13 +143,33 @@ final class SUIUITests: XCTestCase {
         XCTAssertFalse(app.keyboards.element.exists)
         let field = app.textFields["Type here"]
         field.tap()
-        XCTAssertTrue(app.keyboards.element.waitForExistence(timeout: 10))
-        for letter in ["h", "i"] {
-            app.keys.matching(NSPredicate(format: "label ==[c] %@", letter)).firstMatch.tap()
+        XCTAssertTrue(app.keys["T"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keys["T"].isHittable)
+        type("Teh")
+        wait { field.value as? String == "The " }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        wait { self.app.keys["q"].frame.height < self.app.keys["q"].frame.width }
+        XCTAssertTrue(app.keys["q"].isHittable)
+        type("world")
+        wait { field.value as? String == "The world " }
+        XCUIDevice.shared.orientation = .portrait
+        wait { self.app.keys["h"].frame.height > self.app.keys["h"].frame.width }
+        var typed = "The world "
+        for letter in ["h", "i", "h", "i", "h", "i"] {
+            app.keys[letter].tap()
+            typed += letter
+            XCTAssertEqual(field.value as? String, typed)
         }
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hi")
         app.keyboards.buttons["Return"].tap()
         XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
+    private func type(_ word: String) {
+        for letter in word {
+            app.keys[String(letter)].tap()
+        }
+        app.keys["space"].tap()
     }
 
     @MainActor
@@ -150,8 +193,10 @@ final class SUIUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
         XCTAssertTrue(web.webViews.staticTexts["WKWebView"].waitForExistence(timeout: 20))
         let field = web.webViews.textFields.firstMatch
-        field.tap()
-        XCTAssertTrue(web.keyboards.element.waitForExistence(timeout: 10))
+        for _ in 0..<3 where !web.keyboards.element.exists {   // WebKit drops a tap on a page it hasn't drawn yet
+            field.tap()
+            _ = web.keyboards.element.waitForExistence(timeout: 5)
+        }
         field.typeText("hello")
         XCTAssertEqual(field.value as? String, "hello")
     }
@@ -164,6 +209,12 @@ final class SUIUITests: XCTestCase {
         attachment.name = "The app"
         attachment.lifetime = .keepAlways
         add(attachment)
+        let title = app.staticTexts["SwiftUI (sim build)"]
+        XCTAssertEqual(title.screenshot().image.size.width, title.frame.width, accuracy: 1)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        wait { title.frame.width < 200 }
+        XCTAssertEqual(title.screenshot().image.size.width, title.frame.width, accuracy: 1)
+        XCUIDevice.shared.orientation = .portrait
     }
 
     @MainActor

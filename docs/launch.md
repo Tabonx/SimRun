@@ -69,11 +69,48 @@ the app loads as slowly as before. This works with SIP on, because Simulator app
 | UIKit's accessibility bundle (466 images), on a script's first look | 1.0–1.4 s | 0.14 s |
 | First focus of a text field | 0.29 s | 0.11 s |
 
+## Swift conformances
+
+Two thirds of the CPU time of Epoch's launch was the Swift runtime looking up protocol conformances. For a type it has not
+seen yet it asks dyld, which has a table for the shared cache and, on a device and the Mac, one for the app's libraries.
+In a Simulator process neither helps, in Simulator.app as here:
+
+- dyld_sim has no table of the app's libraries (`_dyld_has_preoptimized_swift_protocol_conformances` is always false).
+- The Mac's libsystem_kernel, libsystem_platform and libsystem_pthread take the place of the cached ones, so
+  `dyld_shared_cache_some_image_overridden` is true. The runtime then goes through the conformances of every cached
+  library as well, for each question. SwiftUI and AttributeGraph ask tens of thousands in a launch.
+
+`app/swift/conformances.m` answers both. It interposes the functions dyld has for this, with an index of the app's
+conformances, and says that the cache is overridden only if a library with conformances overrides a cached one. A library
+is left to the runtime's search if it has a conformance that another one has too, unless the compiler made both for a type
+imported from C.
+
+With `SWIFT_DEBUG_VALIDATE_SHARED_CACHE_PROTOCOL_CONFORMANCES=1` in the app's environment the runtime compares each answer
+with its own search and aborts at a difference. The `conformances` check does that, and Epoch's launch passes it.
+`CONFORMANCES_DISABLE=1` turns the index off. Runtimes before iOS 27 have no shared cache here and don't ask for an index.
+
+| Epoch's show detail, until it is idle | Before | After |
+|---|---|---|
+| CPU of the app | 4.9 s | 1.9 s |
+| Instructions | 20.1 billion | 8.0 billion |
+
+## Log messages
+
+With every `os_log` message, libtrace looks up diagnosticd, which streams messages to Console. SimRun has none, and libtrace
+doesn't remember the answer. Each message was a round trip to simns. `app/system/oslog.m` gives the answer in the app, which
+saves 230 ms of Epoch's launch and 110 ms of simns's. The `oslog` check counts the messages.
+
+## Muting
+
+CoreAudio mutes a process by a property, and setting it loads CoreAudio and connects to coreaudiod. A muted app that plays
+nothing needs neither. So `app/audio/mute.m` sets the property when CoreAudio connects by itself, which saves 100–160 ms of
+Epoch's launch. The `mute` check covers an app that is silent and one that plays.
+
 ## Priority
 
 A process without a role runs its main thread at priority 31. Apps in the Simulator have 47. On a busy Mac SimRun's apps
 waited behind everything else: with a load average of 40–147 Epoch had its content after 9.1 s, in the Simulator after
-2.9 s. Now apps and their web views' processes have the role `UI_NON_FOCAL` (`include/approle.h`), which is priority 46.
+2.9 s. Now apps and their web views' processes are spawned as apps with the role `UI_NON_FOCAL` (`include/approle.h`), which is priority 46.
 
 The kernel refuses to give the main thread of a fork a QoS class. So the fork sets the thread's precedence instead,
 and restores the class that libpthread remembers, which libdispatch passes on.
@@ -94,18 +131,61 @@ Medians of 7 launches in ms since the command, the three run alternately, on an 
 What is left of Epoch's launch is SwiftUI and its own code. The first launch after each build still makes a template and
 takes as long as one without.
 
+## The very first launch
+
+What a launch costs depends on what is there already. Epoch on an idle M1 MacBook Air, iOS 27.3, medians of 3, from the
+command to the first frame:
+
+| New | Before | Now |
+|---|---|---|
+| nothing: the server runs and has a template | 0.4 s | 0.4 s |
+| the app's build | 2.3 s | 2.3 s |
+| SimRun, or its server isn't running | 2.0 s | 2.0 s |
+| the data directory | 7.4 s | 2.2 s |
+| everything, also the runtime | 7.9 s | 4.1 s |
+
+- Starting the server takes 0.4 s and making the template 1.1 s. A template dies with its server.
+- Five seconds were `simshell`, which asks the runtime's SpringBoard for the device's metrics
+  ([fidelity.md](fidelity.md#the-devices-metrics)). dyld searched for SpringBoard's libraries nearly all of that time, so
+  it now replaces `matchesPath` as templates do, before it loads SpringBoard.
+- Its answers were in each data directory. Now the Mac has them once, so publishing SimRun or a fresh data directory
+  doesn't ask again.
+
 ## Memory
 
-An Epoch without a window takes about 80 MB itself and about 108 MB in SimRun: 16 of them 1.7 GB in SimRun. Those are the
-three framebuffers CoreAnimation draws into and two or three display buffers, 12 MB each, and what the GPU driver keeps.
-See [render.md](render.md#frame-ownership-tearingflicker-fix) for how many display buffers an app gets.
+`tests/launch/cost.py --apps 8 --idle 20` on a server just started, with Epoch's show detail. An app's memory is its own and what
+it adds to SimRun's processes:
+
+| | Before | After |
+|---|---|---|
+| each further app | 243 MB | 135 MB |
+| SimRun, with 8 apps | 1058 MB | 432 MB |
+
+SimRun accounts for the app's surfaces and GPU memory. An app whose screen is still gives all but one of the surfaces back
+([render.md](render.md#memory-of-a-still-screen)).
+
+Of the 135 MB the app has 84 and SimRun 51. In the Simulator the same screen takes 50 MB in the app, 15 MB more in backboardd,
+which holds its images, and 13 MB more in SimMetalHost. The rest is what each app has to itself here and the Simulator has
+once: a render server with its Metal queue and caches, the surface on screen, the status bar and the script engine.
+
+48 idle Epochs ran beside a Simulator on a MacBook Air with 16 GB, and nothing was swapped. macOS compressed what they
+didn't touch and dropped files it had cached. The 48th launch took 1.2 s and a screenshot 0.4 s, as with 10 of them. So
+SimRun neither queues launches nor quits idle apps. What a slow Mac runs out of first is CPU time: eight launched at once
+take 2.5 s each, sixteen 5 s.
 
 ## What didn't work
 
 | Attempt | Result |
 |---|---|
 | Clearing the bit in dyld's loaders that makes `matchesPath` parse the header | no gain: images that aren't loaded yet are compared with all others |
+| A changed copy of dyld_sim, for a template that is made faster | the kernel refuses one that Apple didn't sign |
+| Replacing `matchesPath` in a new template from SimRun | macOS gives SimRun no task port of the app |
 | `pthread_set_qos_class_self_np` and `THREAD_QOS_POLICY` in a fork | the kernel refuses both for the main thread |
+| Clearing the same bit for `dladdr` | 41 to 36 ms for 1018 images: the time goes to reading their headers from memory |
+| Warming the pages a fork will touch | nothing to gain: a launch copies 850 pages, and has 43,700 faults with a template, 48,600 without |
+| Forking after more of UIKit's setup | all `dispatch_once` blocks together take 126 of Epoch's 1651 ms, and most need the app or its connections |
+| `CARenderServerPurgeServer` for a still app | 24 MB less in SimRun, but 300 ms of CPU to make the shaders again, and the status bar's clock wakes each app every minute |
+| `malloc_zone_pressure_relief` in the app and SimRun, `shrinkFootprintWhenIdle` for the script engine | 0 and 1 MB |
 
 ## Measuring and testing
 
@@ -113,6 +193,7 @@ See [render.md](render.md#frame-ownership-tearingflicker-fix) for how many displ
 make -j4 core test-apps build/tests/probe.dylib
 tests/launch/bench.py --spawned --simulator <udid> --runs 7 build/apps/SUI.app
 tests/launch/bench.py --load 30 build/apps/SUI.app        # beside 30 busy processes
+tests/launch/cost.py --apps 8 --idle 10 build/apps/SUI.app   # CPU and memory, of the app and of each process of SimRun
 python3 -m unittest discover -s tests/launch
 ```
 

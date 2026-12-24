@@ -166,7 +166,7 @@ static void SRReceive(void) {
       });
       continue;
     }
-    if ((h->msgh_id != SR_MSG_SCRIPT_EVAL && h->msgh_id != SR_MSG_SCRIPT_CANCEL) || !(h->msgh_bits & MACH_MSGH_BITS_COMPLEX) || h->msgh_size < sizeof u.m ||
+    if ((h->msgh_id != SR_MSG_SCRIPT_EVAL && h->msgh_id != SR_MSG_SCRIPT_CANCEL && h->msgh_id != SR_MSG_SCRIPT_ANSWER) || !(h->msgh_bits & MACH_MSGH_BITS_COMPLEX) || h->msgh_size < sizeof u.m ||
         u.m.b.msgh_descriptor_count != 1 || u.m.data.type != MACH_MSG_OOL_DESCRIPTOR || !MACH_PORT_VALID(h->msgh_remote_port)) {
       mach_msg_destroy(h);
       continue;
@@ -176,9 +176,13 @@ static void SRReceive(void) {
       vm_deallocate(mach_task_self(), (vm_address_t)u.m.data.address, u.m.data.size);
     }
     mach_port_t reply = h->msgh_remote_port;   // our send right for this script's output; its name says which script
-    if (h->msgh_id == SR_MSG_SCRIPT_CANCEL) {
+    if (h->msgh_id != SR_MSG_SCRIPT_EVAL) {
       @synchronized (gScripts) {
-        [gScripts[@(reply)] cancel:src.length ? src : nil];
+        if (h->msgh_id == SR_MSG_SCRIPT_CANCEL) {
+          [gScripts[@(reply)] cancel:src.length ? src : nil];
+        } else {
+          [gScripts[@(reply)] answer:src];
+        }
       }
       mach_port_deallocate(mach_task_self(), reply);
       continue;

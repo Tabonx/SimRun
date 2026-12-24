@@ -34,10 +34,10 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 - (BOOL)spawnArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env cwd:(NSString *)cwd
         bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds from:(SRTemplate *)launchTemplate error:(NSString **)error;
 @property (readonly) BOOL inUse;          // a script is running in it, or someone watches its layers or its screen (remote control)
-@property (readonly) BOOL terminated;     // -terminate or -killApp was called: the app's end is no crash
+@property (readonly) BOOL terminated;     // -terminate or -terminateUntold was called: the app's end is no crash
 @property (readonly) NSString *output;   // what -captureOutputFrom: collected (its tail); nil if it doesn't
 - (void)terminate;   // end the app (window closed / client went away / Quit App)
-- (void)killApp;     // without telling it
+- (void)terminateUntold;   // at once, as iOS ends a suspended app and XCTest one under test
 // Stopped in the background, as iOS suspends apps: every script and command that needs it running wakes it first.
 @property (readonly, getter=isSuspended) BOOL suspended;
 @property (readonly) BOOL expired;   // ended because its background time was up
@@ -48,9 +48,10 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 - (void)captureOutputFrom:(int)fd;
 @property (readonly) NSString *logPath;   // that file; nil if the output isn't collected
 - (void)showLog;
-// The app's screen as it last presented it, as an image of this type (a UTI), `height` pixels high (0: at its own size).
+// The app's screen as it last presented it, as an image of this type (public.png or public.jpeg), `scale` pixels a point.
 // `done` is called on any thread, with nil before the first frame: encoding takes long enough to hold up other apps.
-- (void)takeScreenshot:(NSString *)type height:(size_t)height then:(void (^)(NSData *image))done;
+- (void)takeScreenshot:(NSString *)type scale:(double)scale then:(void (^)(NSData *image))done;
+@property (readonly) BOOL takesScripts;   // it wasn't launched with SCRIPT_DISABLE
 // Runs a JavaScript `source` in the app (scriptrun.h); nil if the app can't run scripts: it isn't running, it hasn't
 // started its script channel yet, or it was launched with SCRIPT_DISABLE.
 - (SRScriptRun *)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *key, NSString *text))output;
@@ -85,6 +86,7 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 // ownership). One added after the first frame is called at once with the frame on screen.
 - (id)addFrameObserver:(void (^)(IOSurfaceRef surface, CGSize pixelSize, dispatch_block_t done))observer;
 - (void)removeFrameObserver:(id)token;
+@property (readonly) uint64_t drawnAt;   // when its newest frame came: CLOCK_UPTIME_RAW ns, 0 before the first
 @property (readonly) double frameTime;   // when the app presented the newest frame: seconds on its own clock (docs/determinism.md)
 // Observers of the app's focused text input (SR_MSG_TEXT_STATE): whether one has keyboard focus, and where its
 // marked text or caret is in points (empty: not known). Main thread; called at once with the current state.

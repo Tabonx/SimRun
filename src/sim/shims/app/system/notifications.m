@@ -48,7 +48,7 @@ static UNAuthorizationOptions gOptions;                             // what the 
 static NSMutableDictionary<NSString *, UNNotificationRequest *> *gPending;
 static NSMutableDictionary<NSString *, NSDate *> *gSince;           // when a pending one was added, or last delivered
 static NSMutableArray<UNNotification *> *gDelivered;                // oldest first
-static UNNotification *gBanner;                                    // the last one shown as a banner, which may not stay delivered
+static UNNotification *gBanner;                                     // the last one shown as a banner, until it is tapped
 static NSSet<UNNotificationCategory *> *gCategories;
 static NSNumber *gBadge;
 static dispatch_source_t gTimer;
@@ -128,6 +128,8 @@ static BOOL SRIsVisible(UNNotificationContent *c) {
   return c.title.length || c.subtitle.length || c.body.length;
 }
 
+static const NSUInteger kAlert = 1 << 2;   // UNNotificationPresentationOptionAlert, deprecated
+
 // On gQueue. `presented`: what the app in front wants shown, nil if it isn't in front.
 static void SRDelivered(UNNotification *n, NSNumber *presented) {
   NSUInteger options = presented.unsignedIntegerValue;
@@ -138,7 +140,13 @@ static void SRDelivered(UNNotification *n, NSNumber *presented) {
   if (c.badge && gOptions & UNAuthorizationOptionBadge && (!presented || options & UNNotificationPresentationOptionBadge)) {
     gBadge = c.badge;
   }
-  if (SRIsVisible(c) && (!presented || options & (UNNotificationPresentationOptionList | (1 << 2)))) {   // 1 << 2: .alert, deprecated
+  if (SRIsVisible(c) && (!presented || options & (UNNotificationPresentationOptionBanner | kAlert))) {
+    gBanner = n;
+    if (SRSpringBoardOn()) {
+      SRBannerShow(n.request, gCategories, gOptions);
+    }
+  }
+  if (SRIsVisible(c) && (!presented || options & (UNNotificationPresentationOptionList | kAlert))) {
     NSUInteger old = [gDelivered indexOfObjectPassingTest:^BOOL(UNNotification *o, NSUInteger i, BOOL *stop) {
       return [o.request.identifier isEqual:n.request.identifier];
     }];
@@ -147,9 +155,13 @@ static void SRDelivered(UNNotification *n, NSNumber *presented) {
     }
     [gDelivered addObject:n];
   }
-  if (SRSpringBoardOn() && (!presented || options & (UNNotificationPresentationOptionBanner | (1 << 2)))) {
-    gBanner = n;
-    SRBannerShow(n.request, gCategories, gOptions);
+  SRSave();
+}
+
+static void SRForget(NSArray<NSString *> *identifiers) {
+  [gDelivered filterUsingPredicate:[NSPredicate predicateWithFormat:@"NOT request.identifier IN %@", identifiers]];
+  if ([identifiers containsObject:gBanner.request.identifier]) {
+    gBanner = nil;
   }
   SRSave();
 }
@@ -372,14 +384,14 @@ static void SRSchedule(void) {
 }
 - (void)removeDeliveredNotificationsWithIdentifiers:(NSArray *)identifiers forBundleIdentifier:(NSString *)bundleID completionHandler:(void (^)(BOOL, NSError *))done {
   dispatch_async(gQueue, ^{
-    [gDelivered filterUsingPredicate:[NSPredicate predicateWithFormat:@"NOT request.identifier IN %@", identifiers]];
-    SRSave();
+    SRForget(identifiers);
     done(YES, nil);
   });
 }
 - (void)removeAllDeliveredNotificationsForBundleIdentifier:(NSString *)bundleID completionHandler:(void (^)(BOOL, NSError *))done {
   dispatch_async(gQueue, ^{
     [gDelivered removeAllObjects];
+    gBanner = nil;
     SRSave();
     done(YES, nil);
   });
@@ -501,12 +513,13 @@ static UNNotificationResponse *SRResponse(UNNotification *n, NSDictionary *args,
 }
 
 static UNNotification *SRFind(NSString *identifier) {   // the latest without one
-  for (UNNotification *n in gDelivered.reverseObjectEnumerator) {
-    if (!identifier || [n.request.identifier isEqual:identifier]) {
-      return n;
+  UNNotification *found = !identifier || [gBanner.request.identifier isEqual:identifier] ? gBanner : nil;
+  for (UNNotification *n in gDelivered) {
+    if ((!identifier || [n.request.identifier isEqual:identifier]) && (!found || [n.date compare:found.date] != NSOrderedAscending)) {
+      found = n;
     }
   }
-  return !identifier || [gBanner.request.identifier isEqual:identifier] ? gBanner : nil;
+  return found;
 }
 
 // The action that hands the app the user's response to a notification, for a running app or as it is launched. On gQueue.
@@ -515,8 +528,7 @@ static id SRTapAction(UNNotification *n, NSDictionary *args, BOOL *foreground, N
   if (!response) {
     return nil;
   }
-  [gDelivered filterUsingPredicate:[NSPredicate predicateWithFormat:@"request.identifier != %@", n.request.identifier]];
-  SRSave();
+  SRForget(@[ n.request.identifier ]);
   return [[NSClassFromString(@"UISNotificationResponseAction") alloc] initWithResponse:response withHandler:^(id r) {
     handled();
   }];
@@ -540,6 +552,7 @@ static void SRTap(UNNotification *n, NSDictionary *args, SRSystemReply reply) {
   }
 }
 
+static NSString *const kHidden = @"There is nothing to tap: the app was in front and didn't have the notification shown as a banner or in the list. Put it in the background first";
 static NSString *const kNothing = @"The payload has nothing to show and isn't content-available: iOS would drop it";
 static UNNotification *SRPushed(NSDictionary *payload, NSString **error) {
   if (![payload isKindOfClass:NSDictionary.class] || ![payload[@"aps"] isKindOfClass:NSDictionary.class]) {
@@ -608,10 +621,21 @@ static void SRPush(NSDictionary *args, SRSystemReply reply) {
   }
   SRDeliver(n, ^(NSNumber *presented) {
     result[@"presented"] = presented ? SRNames(presented.unsignedIntegerValue) : nil;
+    BOOL taps = [args[@"tap"] boolValue];
     if (!SRAllowed()) {
-      result[@"note"] = [NSString stringWithFormat:@"Not shown: notifications are %@", SRStatus() == UNAuthorizationStatusDenied ? @"denied" : @"not allowed yet (the app hasn't asked)"];
-    } else if ([args[@"tap"] boolValue]) {
-      SRTap(n, args, reply);
+      NSString *note = [NSString stringWithFormat:@"Not shown: notifications are %@. Allow them with: simrun privacy %@ grant notifications",
+                                                  SRStatus() == UNAuthorizationStatusDenied ? @"denied" : @"not allowed yet (the app hasn't asked)", NSBundle.mainBundle.bundleIdentifier];
+      if (taps) {
+        reply(nil, note);
+        return;
+      }
+      result[@"note"] = note;
+    } else if (taps) {
+      if (SRFind(n.request.identifier)) {
+        SRTap(n, args, reply);
+      } else {
+        reply(nil, kHidden);
+      }
       return;
     }
     fetch();
@@ -684,7 +708,7 @@ void SRNotificationsStart(void) {
       if (n) {
         SRTap(n, args, reply);
       } else {
-        reply(nil, args[@"id"] ? [NSString stringWithFormat:@"No delivered notification %@", args[@"id"]] : @"No notification has been delivered");
+        reply(nil, args[@"id"] ? [NSString stringWithFormat:@"No delivered notification %@", args[@"id"]] : @"No notification has been delivered, or the app in front didn't have it shown");
       }
     });
   });
@@ -708,6 +732,7 @@ void SRNotificationsStart(void) {
   SRSystemOn(@"notifications-clear", ^(NSDictionary *args, SRSystemReply reply) {
     dispatch_async(gQueue, ^{
       [gDelivered removeAllObjects];
+      gBanner = nil;
       [gPending removeAllObjects];
       [gSince removeAllObjects];
       gBadge = @0;

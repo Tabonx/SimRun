@@ -3,7 +3,6 @@
 // it together. Reading goes on meanwhile, so a call can be cancelled. Apps launched without a window belong to the
 // session and are quit with it.
 #import "client.h"
-#import <ImageIO/ImageIO.h>
 
 typedef NSArray<NSDictionary *> Content;   // what a tool returns: text and images
 
@@ -69,7 +68,8 @@ static NSDictionary *Image(NSData *png) {
 - (Content *)script:(NSString *)source in:(NSString *)app timeout:(double)timeout look:(BOOL)look film:(BOOL)film error:(NSString **)error {
   NSMutableArray *lines = [NSMutableArray array];
   __block NSString *screen = nil;
-  NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": app, @"source": source, @"timeout": @(timeout), @"snapshot": @(look) } mutableCopy];
+  NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": app, @"source": source, @"timeout": @(timeout), @"snapshot": @(look),
+                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   NSString *sheet = film ? [NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingString:@".png"]] : nil;
   req[@"sheet"] = sheet;
   NSDictionary *last = [self ask:req timeout:timeout > 0 ? timeout + 30 : 0 progress:^(NSDictionary *msg) {
@@ -147,7 +147,7 @@ static NSDictionary *Image(NSData *png) {
   [args addObject:a[@"app"]];
   [args addObjectsFromArray:a[@"arguments"] ?: @[]];
   NSMutableDictionary *req = nil;
-  if ((*error = RunRequest(args, &req))) {
+  if ((*error = RunRequest(args, nil, &req))) {
     return @[];
   }
   SetVariables(req[@"env"], a[@"environment"] ?: @{});
@@ -204,29 +204,12 @@ static NSDictionary *Image(NSData *png) {
 }
 
 - (Content *)screenshot:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
-  NSDictionary *reply = [self ask:@{ @"action": @"screenshot", @"instance": app } timeout:30 progress:nil];
+  NSDictionary *reply = [self ask:@{ @"action": @"screenshot", @"instance": app, @"scale": a[@"scale"] ?: @1 } timeout:30 progress:nil];
   if (!reply[@"png"]) {
     *error = ErrorText(reply);
     return @[];
   }
-  NSData *png = reply[@"png"];
-  double own = [reply[@"scale"] doubleValue], scale = a[@"scale"] ? [a[@"scale"] doubleValue] : 1;
-  if (scale < own) {
-    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)png, NULL);
-    NSDictionary *size = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
-    double side = MAX([size[(id)kCGImagePropertyPixelWidth] doubleValue], [size[(id)kCGImagePropertyPixelHeight] doubleValue]);
-    NSDictionary *options = @{ (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES, (id)kCGImageSourceThumbnailMaxPixelSize: @(lround(side * scale / own)) };
-    CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
-    CFRelease(source);
-    NSMutableData *small = [NSMutableData data];
-    CGImageDestinationRef out = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)small, CFSTR("public.png"), 1, NULL);
-    CGImageDestinationAddImage(out, image, NULL);
-    CGImageDestinationFinalize(out);
-    CFRelease(out);
-    CGImageRelease(image);
-    png = small;
-  }
-  return @[ Image(png) ];
+  return @[ Image(reply[@"png"]) ];
 }
 
 - (Content *)eval:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
@@ -411,7 +394,7 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"environment": @{ @"type": @"object", @"additionalProperties": strings, @"description": @"Environment variables for the app." },
       @"profile": Property(@"string", @"Name of a data container of its own, made on first use: a new name starts the app with no data. Default: the app's usual one, whose data persists."),
       @"device": Property(@"string", @"Device type, such as iPhone SE (3rd generation)."),
-      @"clock": Property(@"string", @"manual: the app's time stands still but while a script or an action waits, so animations and timers never race with you; with seed, date and replay two runs give the same pixels. Or a number: how many times faster than real time."),
+      @"clock": Property(@"string", @"manual: the app's time stands still but while a script or an action waits, so animations and timers never race with you; with seed, date and replay two runs give the same pixels. jump: as usual, but what an action and the app only wait for is skipped, for speed. Or a number: how many times faster than real time."),
       @"date": Property(@"string", @"The date the app starts at: 2026-01-31, 2026-01-31T09:30 or with a zone. HTTPS keeps working."),
       @"timeZone": Property(@"string", @"The app's time zone, such as America/New_York."),
       @"seed": Property(@"integer", @"Makes the app's random numbers and UUIDs the same in every run."),
@@ -451,9 +434,9 @@ static NSArray<NSDictionary *> *Tools(void) {
     tool(@"eval", @"Run JavaScript in the app, on its main thread: several steps at once, assertions, data, Objective-C. The script is the body of an async "
                    "function; its console lines and what it returns come back. Await every action.\n"
                    "Locators: app.getByRole(role, { name, exact }), getByText, getByLabel, getByTestId, app.ref(\"e12\"); .first(), .nth(i), .filter({ hasText }). "
-                   "On them: tap(), longPress(), fill(text), type(text), press(key), scrollIntoView(), value(), text(), info(), count(), isVisible(), waitFor({ state: \"hidden\" }).\n"
+                   "On them: tap(), longPress(), fill(text), type(text), press(key), scrollIntoView(), scrollToEnd(), value(), text(), info(), count(), isVisible(), waitFor({ state: \"hidden\" }).\n"
                    "Assertions retry: await expect(locator).toBeVisible(), toBeHidden(), toBeEnabled(), toHaveText(t), toContainText(t), toHaveValue(v), toHaveCount(n), .not.\n"
-                   "Also app.swipe(x0, y0, x1, y1), app.snapshot(), app.views() (the view hierarchy), app.ax.elements() (records), "
+                   "Also app.swipe(x0, y0, x1, y1), app.scrollToEnd(), app.snapshot(), app.views() (the view hierarchy), app.ax.elements() (records), "
                    "objc.send(\"NSUserDefaults\", \"standardUserDefaults\").\n"
                    "`simrun skill` prints the full guide.", NO, @{
       @"app": app, @"script": Property(@"string", @"The JavaScript."),

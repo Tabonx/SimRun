@@ -7,11 +7,13 @@
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <objc/runtime.h>
 
 // app.dylib's (hid.h, textinput.h)
 static void (*TouchFinger)(int finger, int phase, float x, float y);
 static void (*KeyUsage)(uint32_t usage, bool down);
 static void (*AfterKeys)(dispatch_block_t);
+static double (*SinceTouch)(void);
 static bool (*TextInsert)(NSString *);
 
 static void (*SetRequestingClient)(int client);   // AXRuntime's
@@ -132,36 +134,33 @@ static void Type(NSString *text) {
                         }];
 }
 
-// UIKit handles a touch in the next frame. Before that the app looks idle.
-@interface SRFrames : NSObject
-@end
-@implementation SRFrames {
-  int _left;
-  dispatch_block_t _done;
+// UIKit handles a lift on a later turn of the run loop and presents an alert after that, and the keyboard puts a tapped
+// key's letter in from a queue of its own, with an idle main thread meanwhile. One step of that may start the next only
+// later, so it has to stay quiet.
+static void AfterKeyboard(int turns, int quiet, dispatch_block_t then) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    BOOL busy = NO;
+    for (UITouch *t in [UIApplication.sharedApplication _touchesEvent].allTouches) {
+      busy |= t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+    }
+    id keyboard = [NSClassFromString(@"UIKeyboardImpl") activeInstance];
+    busy |= keyboard && ![[keyboard taskQueue] isEmpty];
+    int left = busy ? 3 : quiet - 1;
+    if (turns > 0 && (busy || left > 0)) {
+      AfterKeyboard(turns - 1, left, then);
+      return;
+    }
+    then();
+  });
 }
-+ (void)after:(int)frames do:(dispatch_block_t)done {
-  SRFrames *f = [self new];
-  f->_left = frames;
-  f->_done = done;
-  [[CADisplayLink displayLinkWithTarget:f selector:@selector(frame:)] addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-}
-- (void)frame:(CADisplayLink *)link {
-  if (--_left == 0) {
-    [link invalidate];
-    _done();
-  }
-}
-@end
 
 // Plays { offset, finger, phase, x, y }, { offset, text }, { offset, modifiers }
 // and { offset, key, modifiers } events at their times.
 static void Play(NSArray<NSDictionary *> *events, NSUInteger i, dispatch_time_t start, dispatch_block_t done) {
   if (i == events.count) {
-    if (events.lastObject[@"phase"]) {
-      [SRFrames after:2 do:done];
-    } else {
-      AfterKeys(done);
-    }
+    AfterKeys(^{
+      AfterKeyboard(200, 3, done);
+    });
     return;
   }
   NSDictionary *e = events[i];
@@ -244,6 +243,14 @@ static void Serve(NSDictionary *q, SRReply reply) {
     Play(q[@"events"], 0, dispatch_time(DISPATCH_TIME_NOW, 0), ^{
       reply(@{});
     });
+  } else if ([op isEqual:@"handled"]) {
+    AfterKeys(^{
+      AfterKeyboard(200, 3, ^{   // a button of an alert acts once it has shown for 150 ms that it was tapped
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, MAX(0.25 - SinceTouch(), 0) * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+          reply(@{});
+        });
+      });
+    });
   } else if ([op isEqual:@"system"]) {
     SRSystem(q[@"name"], q[@"args"] ?: @{}, reply);
   } else if ([op isEqual:@"orientation"]) {
@@ -268,12 +275,27 @@ static void Tell(NSNotificationName name, NSDictionary *(^message)(NSNotificatio
   }];
 }
 
+// UIKit loads the accessibility of every framework in the process once the app runs. Until then queries miss elements,
+// and a touch can fall into a main thread that is busy loading.
+static void AfterAccessibility(dispatch_block_t then) {
+  id loader = [NSClassFromString(@"AXCodeLoader") defaultLoader];
+  if (![loader respondsToSelector:@selector(isInitialLoadFinished)] || [loader isInitialLoadFinished]) {
+    then();
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    AfterAccessibility(then);
+  });
+}
+
 static BOOL Load(NSString *support) {
   if (!dlopen(support.fileSystemRepresentation, RTLD_NOW)) {
     LOG("%s", dlerror());
     return NO;
   }
   SetRequestingClient = dlsym(RTLD_DEFAULT, "_AXSetRequestingClient");
+  AfterKeys = dlsym(RTLD_DEFAULT, "SRHIDAfterKeys");
+  SinceTouch = dlsym(RTLD_DEFAULT, "SRHIDSinceTouch");
   id local = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForLocalAccess];
   gSession = [[NSClassFromString(@"XCTAutomationSession") alloc] initWithAccessibilityFramework:local];
   return YES;
@@ -284,7 +306,6 @@ static void Start(int fd, NSString *support) {
   }
   TouchFinger = dlsym(RTLD_DEFAULT, "SRHIDTouchFinger");
   KeyUsage = dlsym(RTLD_DEFAULT, "SRHIDKeyUsage");
-  AfterKeys = dlsym(RTLD_DEFAULT, "SRHIDAfterKeys");
   TextInsert = dlsym(RTLD_DEFAULT, "SRTextInsert");
   void (*tellBroadcasts)(void (*)(int, int, CFTypeRef, CFTypeRef, int)) = dlsym(RTLD_DEFAULT, "_AXUIElementRegisterNotificationBypassCallback");
   tellBroadcasts(Broadcast);
@@ -305,7 +326,9 @@ static void Start(int fd, NSString *support) {
   Tell(@"SRSpringBoardProcess", ^NSDictionary *(NSNotification *n) {   // springboard/
     return @{ @"op": @"state", @"springboard": n.object };
   });
-  [gRunner send:@{ @"op": @"ready", @"foreground": @YES } reply:^(NSDictionary *r) {}];
+  AfterAccessibility(^{
+    [gRunner send:@{ @"op": @"ready", @"foreground": @YES } reply:^(NSDictionary *r) {}];
+  });
 }
 
 // In the app's SpringBoard, whose requests come through the app.
@@ -322,6 +345,20 @@ static void StartInSpringBoard(NSString *support) {
   }];
 }
 
+// SwiftUI names its tabs when accessibility is first used. UIKit.axbundle hands a label that comes this late on to the
+// tab's button, but no identifier: in the Simulator bundles are still loading then, and the last one makes up for it.
+static void NameTabButtons(void) {
+  Method method = class_getInstanceMethod(NSClassFromString(@"UITab"), @selector(setAccessibilityIdentifier:));
+  if (!method) {
+    return;
+  }
+  void (*set)(id, SEL, NSString *) = (void *)method_getImplementation(method);
+  method_setImplementation(method, imp_implementationWithBlock(^(id tab, NSString *identifier) {
+    set(tab, @selector(setAccessibilityIdentifier:), identifier);
+    [[[tab valueForKey:@"_linkedTabBarItem"] valueForKey:@"view"] setAccessibilityIdentifier:identifier];
+  }));
+}
+
 // The socket to the runner is this process's standard input.
 __attribute__((constructor)) static void SRXCTestTargetStart(void) {
   const char *path = getenv("SIMRUN_AUTOMATION_SUPPORT");
@@ -333,9 +370,14 @@ __attribute__((constructor)) static void SRXCTestTargetStart(void) {
     StartInSpringBoard(support);
     return;
   }
+  NameTabButtons();
   int fd = fcntl(0, F_DUPFD_CLOEXEC, 3), null = open("/dev/null", O_RDONLY);
   dup2(null, 0);
   close(null);
+  BOOL (*installAtOnce)(void) = dlsym(RTLD_DEFAULT, "SRAXInstallCategoriesAtOnce");
+  if (!installAtOnce()) {
+    LOG("this runtime's accessibility may be late");
+  }
   __block id token = [NSNotificationCenter.defaultCenter addObserverForName:@"UIApplicationDidBecomeActiveNotification" object:nil queue:nil usingBlock:^(NSNotification *n) {
     if (token) {
       [NSNotificationCenter.defaultCenter removeObserver:token];
