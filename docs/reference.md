@@ -105,6 +105,7 @@ them in Launch With….
 | `SYSTEM_BACKGROUND_SECONDS=secs` | How long an app in the background may finish its background tasks (default 30) ([system.md](system.md#the-life-of-an-app)) |
 | `SCRIPT_DISABLE=1` | `simrun eval` can't run scripts in the app |
 | `RELOAD=1` | The bodies of the app's own SwiftUI views, modifiers and styles are `AnyView`s, so `simrun reload` can give them other types ([hot-reload.md](hot-reload.md#run---reload)) (`simrun run --reload`) |
+| `CONFORMANCES_DISABLE=1` | The Swift runtime searches the app's protocol conformances itself, as in Simulator.app ([launch.md](launch.md#swift-conformances)) |
 | `RELOAD_DISABLE=1` | `simrun reload` can't change the app |
 | `SCRIPT_AX_FULL=1` | Load all of UIKit's accessibility support at the first snapshot, as UIKit does, instead of what the screen needs ([scripting.md](scripting.md#the-accessibility-tree)) |
 | `SCRIPT_PRELOAD=1` | Load accessibility support after the app's first frame instead of at the first script. `--headless` sets it |
@@ -134,8 +135,8 @@ select all) go to the app while one of its windows is key.
   nothing in UIKit (orientation, shake) follows them. `simrun set orientation=…` turns an app.
 - Sound plays through the Mac's default output ([architecture.md](architecture.md)); there is no volume of the app's
   own (only muting it, `AUDIO_MUTE`). Recording works ([microphone.md](microphone.md)), but needs a Mac input device
-  even with a file or the Mac's sound as the source. A muted app is muted from just after it starts
-  (CoreAudio is told off the main thread), so a sound played in its first moments could still be heard. Once an app has played a sound, its audio output keeps running (and with
+  even with a file or the Mac's sound as the source. A muted app is muted when it first
+  connects to coreaudiod. Once an app has played a sound, its audio output keeps running (and with
   it coreaudiod's assertion against idle sleep) until the app exits, as in Simulator.app; for system sounds that is
   the sound server, which SimRun stops when no apps are left ([simns.md](simns.md#on-demand-sim-daemons)).
 - Background URLSession transfers continue while the app isn't running (nsurlsessiond does them), but the app isn't

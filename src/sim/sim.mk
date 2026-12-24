@@ -64,7 +64,7 @@ $(LIB)/xpcservices.dylib: $(XPCSERVICES_OBJ) $(COMMON_OBJ) | $(LIB)
 # tccd's questions are answered by shims/tccd/server.m. The private frameworks' symbols
 # (FrontBoardServices, GraphicsServices, BackBoardServices...) are looked up at load.
 APP_DIR := $(SHIMS)/app
-APP_MODULES := accessibility locale settings container watch render system scenes statusbar keyboard hid textinput pboard drag docpicker keychain http webkit mps script tcc audio camera motion reload
+APP_MODULES := accessibility locale settings container watch render system scenes statusbar keyboard hid textinput pboard drag docpicker keychain http webkit mps script tcc audio camera motion reload swift
 APP_OBJ := $(call sim_objs,$(APP_DIR)/app.m $(foreach m,$(APP_MODULES),$(wildcard $(APP_DIR)/$(m)/*.m)))
 TCC_SERVER_OBJ := $(call sim_objs,$(SHIMS)/tccd/server.m)
 $(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(SIM)/common -I$(APP_DIR) -I$(SHIMS)/tccd -I$(GEN)

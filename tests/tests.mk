@@ -239,7 +239,19 @@ $(TBIN)/probe.dylib: tests/launch/probe.m | $(TBIN)
 	$(SIMCC) -dynamiclib $< -framework UIKit -framework QuartzCore -o $@
 	@$(SIGN) $@ 2>/dev/null
 
-TEST_PROGS := $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
+# conformances: what the Swift runtime says about types, those of a library too (tests/swift)
+$(TBIN)/libShapes.dylib: tests/swift/Shapes.swift | $(TBIN)
+	$(call IOS_SWIFT,17.0) -module-name Shapes -emit-library -emit-module -emit-module-path $(TBIN)/Shapes.swiftmodule $< \
+	  -Xlinker -install_name -Xlinker @rpath/libShapes.dylib -o $@
+	@$(SIGN) $@ 2>/dev/null
+$(TBIN)/libLate.dylib: tests/swift/Late.swift | $(TBIN)
+	$(call IOS_SWIFT,17.0) -emit-library $< -o $@
+	@$(SIGN) $@ 2>/dev/null
+$(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/libLate.dylib
+	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
+	@$(SIGN) $@ 2>/dev/null
+
+TEST_PROGS := $(TBIN)/conformances $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
 
 # ---------------------------------------------------------------- checks
 # A test program that is a check of its own (docs/checks.md): build/checks/<name> from tests/checks/<name>.m; -fmodules
