@@ -49,6 +49,9 @@ app makes to the service, so the frameworks above it are Apple's.
 device would leave to Safari opens too. The app gets the URL as SpringBoard sends it, in a scene action. Opened from the
 background, the URL comes first, then the foreground, as on iOS 27.2. `sourceApplication` is nil.
 
+An app that opens its own scheme gets the URL back. One that it opens in Safari, Settings or another app of the system
+puts it in the background, and the log says which URL it was. Everything else fails, as in the Simulator.
+
 An app that has exited is launched with the arguments, profile and device it last had, and finds the URL in its scene's
 connection options.
 
@@ -73,7 +76,8 @@ delivers one whose time comes while the app is suspended or not running at the n
 `Simulator Target Bundle` isn't needed.
 
 No banner is drawn. `simrun notifications` lists what has arrived, `tap` opens one as a user would, with `--action` and
-`--text` for its buttons, and `deliver` has a scheduled one arrive now.
+`--text` for its buttons, and `deliver` has a scheduled one arrive now. What the app in front doesn't have shown can't be
+tapped.
 
 ## Permissions
 
