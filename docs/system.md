@@ -32,11 +32,11 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | storekitd | the runtime's | tests purchases by itself, given an app's record (`storekitd.dylib`) and its XPC service (`xpcservices.dylib`) |
 | contactsd, assetsd (photos) | the runtime's | need only tccd's consent (`tccd.dylib`) and the types of files; iCloud, analysis and search stay away |
 | usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run. The runtime's own draws the alert and the banners ([springboard.md](springboard.md)) |
-| runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes |
+| runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes. The runtime's own runs beside SpringBoard ([springboard.md](springboard.md)) |
 | sharingd | the runtime's | fills in share sheets by itself. `sharingd.dylib` ends its endless search for other apps' extensions |
 | SharingUIService | its views, in the app | is an app that SpringBoard would host in the app's window |
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
-| chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard |
+| chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard. With `springboard=on` the runtime's own does ([springboard.md](springboard.md)) |
 | siriactionsd and linkd (Shortcuts) | stand-in | index the App Intents of installed apps through LaunchServices |
 | dasd | stand-in | decides by the user's habits and the device's power when a task runs; the Simulator has no part of it |
 | tccd | stand-in (`tcc`, `shims/tccd`) | identifies apps by LaunchServices and asks through SpringBoard. The runtime's own puts the question ([springboard.md](springboard.md)) |
@@ -207,13 +207,13 @@ events and values are the Simulator's on iOS 27.2, measured with the same app.
 
 ## Not supported
 
-- The lock screen, notification service and content extensions, VoIP pushes, location triggers. The device
+- Notification service and content extensions, VoIP pushes, location triggers. The device
   token is made up.
 - `CLLocationManager.startMonitoring(for:)` fails with `kCLErrorRegionMonitoringFailure`, for a reason not found yet.
 - An app with the `location` background mode is suspended in the background like any other.
 - Resetting an app's data leaves its location permission: `simrun privacy MyApp reset location`.
-- Widgets: tapping them, reloads when a timeline ends or `WidgetCenter` asks, tinted and clear appearances, Live
-  Activities and controls. Their sizes are those of the Human Interface Guidelines for the screen's width.
+- `simrun widgets`: tinted and clear appearances, and controls. The sizes are those of the Human Interface Guidelines for
+  the screen's width. Widgets on the Home Screen and Live Activities need `springboard=on` ([springboard.md](springboard.md)).
 - App Intents: snippets, a choice between values, App Shortcuts' phrases, and intents of an extension.
 - Background tasks: continued processing (`BGContinuedProcessingTask`) and health research, refused as in the Simulator.
 - Purchases: the App Store's own sheets (offer codes, managing subscriptions, refund requests) are untested, as is

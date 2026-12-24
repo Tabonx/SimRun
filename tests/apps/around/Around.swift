@@ -1,5 +1,5 @@
-// Around: what the system shows around an app (docs/springboard.md): permission alerts, banners, the share sheet and Live
-// Activities. Each button starts one, and each answer is a line on stdout. `-do <button>` presses it at launch.
+// Around: what the system shows around an app (docs/springboard.md): permission alerts, banners, the share sheet, Live
+// Activities, its icon and widget on the Home Screen. Each button starts one, and each answer is a line on stdout. `-do <button>` presses it at launch.
 import ActivityKit
 import AppTrackingTransparency
 import AuthenticationServices
@@ -179,7 +179,22 @@ final class Order: UIActivity {
   }
 }
 
+final class SceneDelegate: NSObject, UIWindowSceneDelegate {
+  func windowScene(_ scene: UIWindowScene, performActionFor item: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+    event("shortcut \(item.type)")
+    completionHandler(true)
+  }
+}
+final class AppDelegate: NSObject, UIApplicationDelegate {
+  func application(_ app: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+    let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+    configuration.delegateClass = SceneDelegate.self
+    return configuration
+  }
+}
+
 @main struct AroundApp: App {
+  @UIApplicationDelegateAdaptor private var delegate: AppDelegate
   @State private var taps = 0
 
   var body: some Scene {
@@ -195,6 +210,7 @@ final class Order: UIActivity {
         .padding()
         Button("Taps: \(taps)") { taps += 1 }
       }
+      .onOpenURL { event("url \($0)") }
       .task {
         _ = Around.shared
         if let name = UserDefaults.standard.string(forKey: "do") {

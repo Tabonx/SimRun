@@ -4,6 +4,7 @@
 #import "app.h"
 #import "language.h"
 #include "scenes/scenes.h"
+#include "springboard/springboard.h"
 #include "statusbar/statusbar.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -148,6 +149,7 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
   if (scene) {
     SRScenesSettingsChanged();
   }
+  SRSpringBoardSettings(changes);
   if (gStarted && (changes[@"locale"] || changes[@"layout-direction"])) {
     SRLanguageRestart();
   }

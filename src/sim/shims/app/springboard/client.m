@@ -1,10 +1,13 @@
 #import "springboard.h"
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #include "app.h"
+#include "hid/hid.h"
 #include "scenes/scenes.h"
 #include "settings/settings.h"
 #include "simns_proto.h"
 #include "spi.h"
+#include "statusbar/statusbar.h"
 #include <signal.h>
 #include <sys/wait.h>
 
@@ -12,11 +15,14 @@
 - (NSArray *)displays;
 - (uint32_t)contextIdAtPosition:(CGPoint)position;
 - (mach_port_t)taskNamePortOfContextId:(uint32_t)context;
+- (CGPoint)convertPoint:(CGPoint)point toContextId:(uint32_t)context;
 @end
 
 static xpc_connection_t gConnection;   // made and dropped on gQueue
 static pid_t gPID;
+static NSMutableArray<NSNumber *> *gDaemons;   // that serve this SpringBoard
 static dispatch_queue_t gQueue;
+static _Atomic SRShown gShown;
 
 // The app as installd would tell LaunchServices about it, with its extensions.
 static NSDictionary *Record(NSBundle *bundle, NSString *type, NSString *container) {
@@ -41,7 +47,7 @@ static NSString *WriteRecord(NSString *home) {
   for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:NULL]) {
     NSBundle *b = [name.pathExtension isEqualToString:@"appex"] ? [NSBundle bundleWithPath:[folder stringByAppendingPathComponent:name]] : nil;
     if (b.bundleIdentifier) {
-      NSMutableDictionary *plugin = [Record(b, @"PluginKitPlugin", [NSHomeDirectory() stringByAppendingPathComponent:[@"Library/SimRun/Extensions/" stringByAppendingString:b.bundleIdentifier]]) mutableCopy];
+      NSMutableDictionary *plugin = [Record(b, @"PluginKitPlugin", SRExtensionHome(b)) mutableCopy];
       plugin[@"PluginOwnerBundleID"] = NSBundle.mainBundle.bundleIdentifier;
       plugins[b.bundleIdentifier] = plugin;
     }
@@ -61,8 +67,35 @@ static NSArray<NSString *> *Environment(NSString *home) {
   for (NSString *dir in @[ tmp, [home stringByAppendingPathComponent:@"Library/SpringBoard"] ]) {
     [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
   }
+  NSMutableArray *settings = [NSMutableArray array];
+  [SRSettings() enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *value, BOOL *stop) {
+    [settings addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
+  }];
   return @[ [@"HOME=" stringByAppendingString:home], [@"CFFIXED_USER_HOME=" stringByAppendingString:home],
-            [@"TMPDIR=" stringByAppendingString:tmp] ];
+            [@"TMPDIR=" stringByAppendingString:tmp], [@"SIMRUN_SETTINGS=" stringByAppendingString:[settings componentsJoinedByString:@"\n"]] ];
+}
+
+// SpringBoard's settings and Home Screen, the first time: the app comes first, before the apps of the system. Their widgets,
+// which SpringBoard would put there, and a Spotlight that waits for a search only take processor time.
+static void Prepare(NSString *home) {
+  NSDictionary *files = @{
+    @"Library/Preferences/com.apple.spotlightui.plist": @{ @"SPUIPrewarmSpotlightDisabled": @YES },
+    @"Library/SpringBoard/IconState.plist": @{ @"buttonBar": @[ @"com.apple.mobilesafari", @"com.apple.MobileSMS" ], @"iconLists": @[ @[ NSBundle.mainBundle.bundleIdentifier ] ] },
+  };
+  [files enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSDictionary *contents, BOOL *stop) {
+    NSString *path = [home stringByAppendingPathComponent:name];
+    if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
+      [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
+      [contents writeToFile:path atomically:YES];
+    }
+  }];
+}
+
+static void Declare(NSString *service) {
+  simns_name_msg_t m = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0), .msgh_size = sizeof m,
+                                .msgh_remote_port = bootstrap_port, .msgh_id = SIMNS_MSG_DECLARE } };
+  strlcpy(m.name, service.UTF8String, sizeof m.name);
+  mach_msg(&m.h, MACH_SEND_MSG, sizeof m, 0, MACH_PORT_NULL, MACH_MSG_TIMEOUT_NONE, MACH_PORT_NULL);
 }
 
 // A job of the runtime. Its services are there before it runs, as with launchd: SpringBoard looks up its own.
@@ -73,10 +106,7 @@ static NSDictionary *Load(NSString *label) {
     if ([services[service] isKindOfClass:NSDictionary.class] && services[service][@"#IfFeatureFlagDisabled"]) {
       continue;   // a daemon of its own has it now
     }
-    simns_name_msg_t m = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0), .msgh_size = sizeof m,
-                                  .msgh_remote_port = bootstrap_port, .msgh_id = SIMNS_MSG_DECLARE } };
-    strlcpy(m.name, service.UTF8String, sizeof m.name);
-    mach_msg(&m.h, MACH_SEND_MSG, sizeof m, 0, MACH_PORT_NULL, MACH_MSG_TIMEOUT_NONE, MACH_PORT_NULL);
+    Declare(service);
   }
   return job;
 }
@@ -92,7 +122,26 @@ pid_t SRSpringBoardDaemon(NSString *label) {
   NSString *home = [Home() stringByAppendingPathComponent:label];
   [NSFileManager.defaultManager removeItemAtPath:home error:NULL];
   mach_port_t unused = MACH_PORT_NULL;
-  return Start(Load(label), SRRoleDaemon, "xpcservices.dylib", home, @[ [@"XPC_SERVICE_NAME=" stringByAppendingString:label] ], &unused);
+  return Start(Load(label), SRRoleDaemon, [label isEqual:@"com.apple.runningboardd"] ? "xpcservices.dylib:runningboardd.dylib" : "xpcservices.dylib", home, @[ [@"XPC_SERVICE_NAME=" stringByAppendingString:label] ], &unused);
+}
+
+static void Accompany(NSString *label) {
+  gDaemons = gDaemons ?: [NSMutableArray array];
+  [gDaemons addObject:@(SRSpringBoardDaemon(label))];
+}
+static void Ended(pid_t pid) {
+  int status = 0;
+  waitpid(pid, &status, 0);
+  fprintf(stderr, "[springboard] SpringBoard ended (status 0x%x)\n", status);
+  for (NSNumber *daemon in gDaemons) {
+    if (daemon.intValue > 0) {
+      kill(daemon.intValue, SIGKILL);
+      waitpid(daemon.intValue, NULL, 0);
+    }
+  }
+  gDaemons = nil;
+  gConnection = NULL;
+  gPID = 0;
 }
 
 static xpc_connection_t Connect(void) {
@@ -103,6 +152,13 @@ static xpc_connection_t Connect(void) {
   for (NSString *records in @[ @"Library/BulletinBoard", @"Library/UserNotifications" ]) {   // the app has its own
     [NSFileManager.defaultManager removeItemAtPath:[home stringByAppendingPathComponent:records] error:NULL];
   }
+  Prepare(home);
+  NSArray<NSString *> *widgets = SRWidgetExtension() ? @[ @"com.apple.liveactivitiesd", @"com.apple.chronod", @"com.apple.linkd" ] : @[];
+  for (NSString *label in [@[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ] arrayByAddingObjectsFromArray:widgets]) {
+    Load(label);
+  }
+  Declare(SRContentService);
+  Accompany(@"com.apple.runningboardd");
   mach_port_t listener = MACH_PORT_NULL;
   pid_t pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, "xpcservices.dylib:app.dylib", home,
                     @[ [@"SIMRUN_SHELL_APP=" stringByAppendingString:WriteRecord(home)] ], &listener);
@@ -110,22 +166,49 @@ static xpc_connection_t Connect(void) {
     return NULL;
   }
   gPID = pid;
-  SRSpringBoardDaemon(@"com.apple.usernotificationsd");
+  Accompany(@"com.apple.usernotificationsd");
+  if (widgets.count) {   // SpringBoard waits for them as it starts
+    Accompany(@"com.apple.liveactivitiesd");
+    Accompany(@"com.apple.chronod");
+  }
   gConnection = sr_xpc_create_from_endpoint(xpc_endpoint_create_mach_port_4sim(listener));
   xpc_connection_set_target_queue(gConnection, gQueue);
   xpc_connection_set_event_handler(gConnection, ^(xpc_object_t event) {
     if (xpc_get_type(event) == XPC_TYPE_ERROR && gConnection) {
-      int status = 0;
-      waitpid(pid, &status, 0);
-      fprintf(stderr, "[springboard] SpringBoard ended (status 0x%x)\n", status);
-      gConnection = NULL;
-      gPID = 0;
+      Ended(pid);
     } else if (xpc_get_type(event) == XPC_TYPE_DICTIONARY) {
       SRLinkPerform(gConnection, event);
     }
   });
   xpc_connection_activate(gConnection);
   return gConnection;
+}
+
+// Performs what the buttons of the app's widgets do.
+static void StartIntents(void) {
+  static pid_t with;
+  if (Connect() && with != gPID && [SRWidgetExtension() URLForResource:@"Metadata" withExtension:@"appintents"]) {
+    with = gPID;
+    Accompany(@"com.apple.linkd");
+  }
+}
+
+void SRSpringBoardShow(SRShown what, dispatch_block_t done) {
+  dispatch_async(gQueue, ^{
+    if (what != SRShownApp) {
+      StartIntents();
+    } else if (!gConnection) {
+      done();
+      return;
+    }
+    gShown = what;
+    SRSpringBoardAsk(@"show", @{ @"what": @(what) }, ^(id value, NSString *error) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        SRStatusBarSettle();
+        done();
+      });
+    });
+  });
 }
 
 void SRSpringBoardAsk(NSString *operation, NSDictionary *args, SRSystemReply reply) {
@@ -139,6 +222,15 @@ void SRSpringBoardAsk(NSString *operation, NSDictionary *args, SRSystemReply rep
   });
 }
 
+void SRSpringBoardSettings(NSDictionary<NSString *, NSString *> *changes) {
+  if (gPID) {
+    SRSpringBoardAsk(@"settings", changes, ^(id value, NSString *error) {});
+  }
+}
+
+BOOL SRSpringBoardIsShown(void) {
+  return gShown != SRShownApp && gPID;
+}
 BOOL SRSpringBoardOn(void) {
   return [SRSetting(@"springboard") isEqualToString:@"on"];
 }
@@ -146,21 +238,49 @@ pid_t SRSpringBoardPID(void) {
   return gPID;
 }
 
-BOOL SRSpringBoardIsAt(CGPoint point) {
-  if (!gPID) {
-    return NO;
-  }
+// The process that drew what is at `point`, and where that is in its own context.
+static pid_t DrawnBy(CGPoint point, uint32_t *context, CGPoint *own) {
   UIScreen *screen = UIScreen.mainScreen;
   CGPoint p = [screen.coordinateSpace convertPoint:point toCoordinateSpace:screen.fixedCoordinateSpace];
-  uint32_t context = [[SRRenderServer() displays].firstObject contextIdAtPosition:CGPointMake(p.x * screen.scale, p.y * screen.scale)];
-  mach_port_t task = context ? [SRRenderServer() taskNamePortOfContextId:context] : MACH_PORT_NULL;
-  mach_port_t shell = MACH_PORT_NULL;
-  task_name_for_pid(mach_task_self(), gPID, &shell);
-  return MACH_PORT_VALID(task) && task == shell;
+  p = CGPointMake(p.x * screen.scale, p.y * screen.scale);
+  NSObject *display = [SRRenderServer() displays].firstObject;
+  *context = [display contextIdAtPosition:p];
+  pid_t pid = 0;
+  if (*context) {
+    pid_for_task([SRRenderServer() taskNamePortOfContextId:*context], &pid);
+    *own = [display convertPoint:p toContextId:*context];
+  }
+  return pid;
+}
+BOOL SRSpringBoardIsAt(CGPoint point) {
+  uint32_t context;
+  CGPoint own;
+  return gPID && (gShown != SRShownApp || DrawnBy(point, &context, &own) == gPID);
 }
 
-void SRSpringBoardTouch(int finger, int phase, float x, float y) {
-  SRSpringBoardAsk(@"touch", @{ @"finger": @(finger), @"phase": @(phase), @"x": @(x), @"y": @(y) }, ^(id value, NSString *error) {});
+void SRSpringBoardTouch(int finger, int phase, float x, float y, BOOL own) {
+  if (!gPID) {
+    return;
+  }
+  uint32_t context = 0;
+  CGPoint at = CGPointZero;
+  pid_t pid = own && phase == SRHID_TOUCH_BEGAN ? DrawnBy(CGPointMake(x, y), &context, &at) : 0;
+  SRSpringBoardAsk(@"touch", @{ @"finger": @(finger), @"phase": @(phase), @"x": @(x), @"y": @(y), @"own": @(own),
+                                @"pid": @(pid), @"context": @(context), @"ownX": @(at.x), @"ownY": @(at.y) }, ^(id value, NSString *error) {});
+}
+
+// ActivityKit gets to liveactivitiesd by this, the first time the app asks for its activities. liveactivitiesd turns down
+// those of an app that can't be seen, and SpringBoard is who says that it can.
+static IMP gOrigEndpoint;
+static id sr_endpointForMachName(Class self, SEL _cmd, NSString *name, NSString *service, NSString *instance) {
+  if ([name isEqual:@"com.apple.sessionservices"] && SRSpringBoardOn() && SRWidgetExtension()) {
+    dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+    SRSpringBoardAsk(@"ready", @{}, ^(id value, NSString *error) {
+      dispatch_semaphore_signal(ready);
+    });
+    dispatch_semaphore_wait(ready, DISPATCH_TIME_FOREVER);
+  }
+  return ((id (*)(Class, SEL, NSString *, NSString *, NSString *))gOrigEndpoint)(self, _cmd, name, service, instance);
 }
 
 void SRSpringBoardStart(void) {
@@ -168,7 +288,19 @@ void SRSpringBoardStart(void) {
     SRShellProcessStart();
     return;
   }
+  if (SRProcessRole() == SRRoleSystemApp) {
+    SRContentProcessStart();
+    return;
+  }
   gQueue = dispatch_queue_create("dev.simrun.springboard", DISPATCH_QUEUE_SERIAL);
+  Method endpoint = class_getClassMethod(NSClassFromString(@"BSServiceConnectionEndpoint"), NSSelectorFromString(@"endpointForMachName:service:instance:"));
+  if (endpoint) {
+    gOrigEndpoint = method_setImplementation(endpoint, (IMP)sr_endpointForMachName);
+  }
+  SRSystemOn(@"touches-taken", ^(NSDictionary *args, SRSystemReply reply) {
+    SRHIDTakeTouches();
+    reply(nil, nil);
+  });
   SRSystemOn(@"springboard", ^(NSDictionary *args, SRSystemReply reply) {
     SRSpringBoardAsk(args[@"operation"], args, reply);
   });

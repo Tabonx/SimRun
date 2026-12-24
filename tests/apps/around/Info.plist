@@ -13,6 +13,8 @@
 <key>UIBackgroundModes</key><array><string>location</string><string>remote-notification</string></array>
 <key>MinimumOSVersion</key><string>18.0</string>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>around</string></array></dict></array>
+<key>UIApplicationShortcutItems</key><array><dict><key>UIApplicationShortcutItemType</key><string>bake</string><key>UIApplicationShortcutItemTitle</key><string>Bake a cake</string></dict></array>
 <key>NSSupportsLiveActivities</key><true/>
 <key>NSCameraUsageDescription</key><string>To photograph cakes.</string>
 <key>NSMicrophoneUsageDescription</key><string>To hear the oven.</string>

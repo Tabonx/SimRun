@@ -64,6 +64,14 @@ relaunched while it was an unreaped zombie.) SimRun relies on this to restart cf
 SpringBoard's own daemons (`kShellDaemons`) run too, but a lookup finds them only when SpringBoard or one of its helpers
 (`kShell`) makes it. `SIMNS_MSG_DECLARE` has an app own a name before the process that will check it in runs, so messages
 to it wait there ([springboard.md](springboard.md)).
+
+## Jobs
+
+The runningboardd beside an app's SpringBoard has launchd run what it manages. simns answers what
+`_launch_job_routine` asks (routines 711 to 720 and 1000 to 1016, `handle_job` in `simns.c`) and describes a job as launchd
+does. It runs an app of the runtime that SpringBoard launches, and extensions of the app itself: chronod asks for those of
+every app. SpringBoard and its daemons, which the app started, are described as jobs of their name, by which RunningBoard
+knows their rights. A job's processes end with the app.
 Why: without trustd, every TLS handshake fails (-9808 errSSLBadCert / NSURLErrorDomain -1202). Plain BSD sockets and
 getaddrinfo work without any daemon.
 notifyd serves `com.apple.system.notification_center` (`notify_*`, Darwin notifications). It only connects its Mach

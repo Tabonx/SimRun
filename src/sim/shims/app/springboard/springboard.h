@@ -12,9 +12,13 @@ SR_HIDDEN BOOL SRSpringBoardOn(void);
 SR_HIDDEN void SRSpringBoardAsk(NSString *operation, NSDictionary *args, SRSystemReply reply);
 // Starts a daemon of the runtime for this app alone, with none of its former records. Returns its pid, or -1.
 SR_HIDDEN pid_t SRSpringBoardDaemon(NSString *label);
+typedef enum { SRShownApp, SRShownHome, SRShownLock } SRShown;   // what is on the screen
+SR_HIDDEN void SRSpringBoardShow(SRShown what, dispatch_block_t done);
+SR_HIDDEN BOOL SRSpringBoardIsShown(void);   // not the app
+SR_HIDDEN void SRSpringBoardSettings(NSDictionary<NSString *, NSString *> *changes);   // as SRSettingsChange takes them
 SR_HIDDEN pid_t SRSpringBoardPID(void);   // 0: not started
 SR_HIDDEN BOOL SRSpringBoardIsAt(CGPoint point);   // over the app there
-SR_HIDDEN void SRSpringBoardTouch(int finger, int phase, float x, float y);
+SR_HIDDEN void SRSpringBoardTouch(int finger, int phase, float x, float y, BOOL own);   // !own: the app's, for its system gestures
 
 // banners.m: the app's permission to send notifications, by the alert (`ask`) or without one, and a notification shown.
 SR_HIDDEN void SRBannerAuthorize(UNAuthorizationOptions options, BOOL ask, void (^done)(BOOL granted));
@@ -26,4 +30,17 @@ SR_HIDDEN void SRLinkPerform(xpc_connection_t peer, xpc_object_t message);
 
 // shell.m, in SpringBoard:
 SR_HIDDEN void SRShellProcessStart(void);
+SR_HIDDEN NSArray<UIWindow *> *SRShellAllWindows(void);
 SR_HIDDEN NSArray<UIWindow *> *SRShellWindows(void);   // those of all its scenes that can be seen, back to front
+SR_HIDDEN void SRShellReplace(NSString *class, NSString *selector, id block);
+SR_HIDDEN void SRShellAround(NSString *class, NSString *selector, id (^make)(IMP original, SEL selector));
+SR_HIDDEN NSString *SRShellAppID(void);
+SR_HIDDEN void SRShellAskApp(NSString *operation, NSDictionary *args);
+SR_HIDDEN void SRHomeStart(void);   // home.m
+
+// content.m: the processes that draw in SpringBoard's windows.
+SR_HIDDEN extern NSString *const SRContentService;
+SR_HIDDEN void SRContentServe(void);
+SR_HIDDEN void SRContentTouch(NSDictionary *args);
+SR_HIDDEN void SRContentElements(pid_t pid, uint32_t context, void (^found)(NSArray *));   // script.h; nil: it has no answer
+SR_HIDDEN void SRContentProcessStart(void);   // in the process that draws there

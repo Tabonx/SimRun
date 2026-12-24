@@ -160,7 +160,7 @@ static CGPoint SRHIDPointInContext(CGPoint p, uint32_t ctx) {
 }
 
 // ---------------------------------------------------------------- touches
-#define SRHID_MAX_FINGERS 10
+#define SRHID_MAX_FINGERS (2 * SRHID_SYSTEM_FINGER)
 typedef struct {
   bool down, detached;
   float x, y;
@@ -173,8 +173,8 @@ static SRHIDDetachedTouchHandler gDetachedHandler;   // a drag owns the detached
 static void *gDetachedCtx;
 
 static void SRHIDTouchFingerMain(int finger, int phase, float x, float y);
+static void SRHIDSend(int finger, int phase, uint64_t ts);
 // ts: mach_absolute_time() of the sample (0 = now). UIKit derives touch velocities (fling speed) from these.
-static uint64_t gLastTouchTime;
 static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t ts) {
   if (finger < 0 || finger >= SRHID_MAX_FINGERS) {
     return;
@@ -197,7 +197,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     }
     if (SRSpringBoardIsAt(CGPointMake(x, y))) {
       *f = (SRFinger){ .down = true, .shell = true, .x = x, .y = y };
-      SRSpringBoardTouch(finger, phase, x, y);
+      SRSpringBoardTouch(finger, phase, x, y, true);
       return;
     }
     UIWindow *w = SRHIDWindowAt(CGPointMake(x, y));
@@ -207,7 +207,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     }
     // all fingers of one hand event must share the context; join an existing touch's context if any
     uint32_t ctx = [w _contextId];
-    for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
+    for (int i = 0; i < SRHID_SYSTEM_FINGER; i++) {
       if (gFingers[i].down && !gFingers[i].shell) {
         ctx = gFingers[i].ctx;
         break;
@@ -221,12 +221,18 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
     f->x = x;
     f->y = y;
   }
-  bool ending = phase == SRHID_TOUCH_ENDED || phase == SRHID_TOUCH_CANCELLED;
+  SRSpringBoardTouch(finger, phase, x, y, false);
   if (f->shell) {
-    SRSpringBoardTouch(finger, phase, x, y);
-    f->down = !ending;
+    f->down = phase != SRHID_TOUCH_ENDED && phase != SRHID_TOUCH_CANCELLED;
     return;
   }
+  SRHIDSend(finger, phase, ts);
+}
+static uint64_t gLastTouchTime;
+// Every finger that is down in the same context, with the phase of this one.
+static void SRHIDSend(int finger, int phase, uint64_t ts) {
+  SRFinger *f = &gFingers[finger];
+  bool ending = phase == SRHID_TOUCH_ENDED || phase == SRHID_TOUCH_CANCELLED;
   uint64_t now = mach_absolute_time();
   static mach_timebase_info_data_t tb;
   if (!tb.denom) {
@@ -246,17 +252,17 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
   // Hand (parent) event: position of the changed finger, touch/range = any finger still touching after this event.
   bool anyTouching = !ending;
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
-    if (i != finger && gFingers[i].down && !gFingers[i].shell) {
+    if (i != finger && gFingers[i].down && gFingers[i].ctx == f->ctx) {
       anyTouching = true;
     }
   }
-  CGPoint p = SRHIDPointInContext(CGPointMake(x, y), f->ctx);
+  CGPoint p = SRHIDPointInContext(CGPointMake(f->x, f->y), f->ctx);
   IOHIDEventRef hand = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, changedMask, 0, p.x, p.y, 0, 0, 0,
                                                       anyTouching, anyTouching, 0);
   IOHIDEventSetIntegerValue(hand, kFieldDigitizerIsDisplayIntegrated, 1);
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
     SRFinger *g = &gFingers[i];
-    if (!g->down || g->shell) {
+    if (!g->down || g->ctx != f->ctx) {
       continue;
     }
     bool changed = i == finger;
@@ -271,7 +277,7 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
   }
   IOHIDEventSetSenderID(hand, kDigitizerSenderID);
   BKSHIDEventSetDigitizerInfo(hand, f->ctx, false, false, NULL, 0, 0);
-  VLOG("touch finger=%d phase=%d (%.1f,%.1f) ctx=0x%x", finger, phase, x, y, f->ctx);
+  VLOG("touch finger=%d phase=%d (%.1f,%.1f) ctx=0x%x", finger, phase, f->x, f->y, f->ctx);
   [UIApplication.sharedApplication _enqueueHIDEvent:hand];
   CFRelease(hand);
   if (ending) {
@@ -280,6 +286,32 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
 }
 static void SRHIDTouchFingerMain(int finger, int phase, float x, float y) {
   SRHIDTouchFingerAt(finger, phase, x, y, 0);
+}
+
+void SRHIDTakeTouches(void) {
+  SRHIDOnMain(^{
+    for (int i = 0; i < SRHID_SYSTEM_FINGER; i++) {
+      SRFinger *f = &gFingers[i];
+      if (f->down && !f->shell && !f->detached) {
+        SRHIDSend(i, SRHID_TOUCH_CANCELLED, 0);
+        f->down = f->shell = true;
+      }
+    }
+  });
+}
+
+void SRHIDTouchContext(uint32_t context, int finger, int phase, float x, float y) {
+  SRHIDOnMain(^{
+    SRFinger *f = &gFingers[finger];
+    if (phase == SRHID_TOUCH_BEGAN) {
+      *f = (SRFinger){ .down = true, .identity = gNextIdentity++, .ctx = context };
+    }
+    if (f->down) {
+      f->x = x;
+      f->y = y;
+      SRHIDSend(finger, phase, 0);
+    }
+  });
 }
 
 void SRHIDTouchFinger(int finger, int phase, float x, float y) {

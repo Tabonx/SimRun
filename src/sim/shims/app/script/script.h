@@ -68,6 +68,14 @@ BOOL SRTransitioning(void);
 NSArray *SRWebElements(UIView *webView);
 void SRWebRefresh(NSArray<UIView *> *webViews, NSString *source, void (^done)(void));
 
+// axremote.m: whether another process draws in this view, the elements found there, and asking it for them.
+BOOL SRIsRemoteView(id element);
+NSArray *SRRemoteElements(UIView *view);
+void SRRemoteRefresh(UIView *view, void (^done)(void));
+
+// ax.m: the elements of one window, for the process that shows it: { ref, name, value, id, traits, x, y, width, height }.
+NSArray<NSDictionary *> *SRElementsOfWindow(UIWindow *window);
+
 // ui.m: lifts the finger a cancelled script left on the screen.
 void SRCancelTouches(void);
 

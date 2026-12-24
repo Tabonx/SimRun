@@ -16,8 +16,11 @@ typedef enum {
   SRRoleExtension,    // a WebKit extension spawned for the app (WebContent, Networking, GPU)
   SRRoleDaemon,       // a daemon of the runtime that shows its things in the app's SpringBoard (app/springboard/)
   SRRoleSpringBoard,  // the runtime's SpringBoard, started by the app (app/springboard/)
+  SRRoleSystemApp,    // an app of the runtime that SpringBoard starts (runningboardd/)
+  SRRoleAppExtension, // an extension of the app that a daemon of the runtime starts (runningboardd/)
 } SRRole;
 SR_HIDDEN SRRole SRProcessRole(void);
+SR_HIDDEN const char *SRRoleName(SRRole role);   // for SIMRUN_ROLE
 // Whether this is a watchOS Simulator process. SimRun's sim libraries are built once and marked for each platform
 // (lib/watchos/), so this is decided when they run: dyld's platform for the process.
 SR_HIDDEN BOOL SRIsWatch(void);

@@ -4,7 +4,7 @@
 // turns it off (docs/reference.md).
 #import "app.h"
 
-enum { APP = 1u << SRRoleApp, EXTENSION = 1u << SRRoleExtension, SHELL = 1u << SRRoleSpringBoard };
+enum { APP = 1u << SRRoleApp, EXTENSION = 1u << SRRoleExtension, SHELL = 1u << SRRoleSpringBoard, SYSTEM = 1u << SRRoleSystemApp, APPEX = 1u << SRRoleAppExtension };
 
 typedef struct {
   unsigned roles;        // the processes it runs in
@@ -13,13 +13,13 @@ typedef struct {
 } SRModule;
 
 static const SRModule kModules[SRModuleCount] = {
-  [SRModuleLocale]     = { APP | SHELL, "LOCALE_DISABLE", SRLocaleStart },
-  [SRModuleSettings]   = { APP | SHELL, NULL, SRSettingsStart },
-  [SRModuleContainer]  = { APP | EXTENSION, NULL, SRContainerStart },
+  [SRModuleLocale]     = { APP | SHELL | SYSTEM | APPEX, "LOCALE_DISABLE", SRLocaleStart },
+  [SRModuleSettings]   = { APP | SHELL | SYSTEM, NULL, SRSettingsStart },
+  [SRModuleContainer]  = { APP | EXTENSION | APPEX, NULL, SRContainerStart },
   [SRModuleWatch]      = { APP, NULL, SRWatchStart },
   [SRModuleRender]     = { APP, NULL, SRRenderStart },
   [SRModuleSystem]     = { APP, NULL, SRSystemStart },
-  [SRModuleScenes]     = { APP | SHELL, NULL, SRScenesStart },
+  [SRModuleScenes]     = { APP | SHELL | SYSTEM, NULL, SRScenesStart },
   [SRModuleStatusBar]  = { APP, "STATUSBAR_DISABLE", SRStatusBarStart },
   [SRModuleKeyboard]   = { APP, "KEYBOARD_DISABLE", SRKeyboardStart },
   [SRModuleHID]        = { APP | SHELL, NULL, SRHIDStart },
@@ -32,12 +32,12 @@ static const SRModule kModules[SRModuleCount] = {
   [SRModuleWebKit]     = { APP, "WEBKIT_DISABLE", SRWebKitStart },
   [SRModuleMPS]        = { APP, "MPS_DISABLE", SRMPSStart },
   [SRModuleScript]     = { APP, "SCRIPT_DISABLE", SRScriptStart },
-  [SRModuleTCC]        = { APP | EXTENSION, NULL, SRTCCStart },
-  [SRModuleAudio]      = { APP | EXTENSION, NULL, SRAudioStart },
-  [SRModuleCamera]     = { APP | EXTENSION, "CAMERA_DISABLE", SRCameraStart },
+  [SRModuleTCC]        = { APP | EXTENSION | APPEX, NULL, SRTCCStart },
+  [SRModuleAudio]      = { APP | EXTENSION | APPEX, NULL, SRAudioStart },
+  [SRModuleCamera]     = { APP | EXTENSION | APPEX, "CAMERA_DISABLE", SRCameraStart },
   [SRModuleMotion]     = { APP, "MOTION_DISABLE", SRMotionStart },
   [SRModuleReload]     = { APP, "RELOAD_DISABLE", SRReloadStart },
-  [SRModuleSpringBoard] = { APP | SHELL, NULL, SRSpringBoardStart },
+  [SRModuleSpringBoard] = { APP | SHELL | SYSTEM, NULL, SRSpringBoardStart },
 };
 
 BOOL SRModuleOn(SRModuleID module) {

@@ -517,7 +517,7 @@ static void SRWorkspaceAsync(dispatch_block_t block) {
 extern id FBSWorkspaceInitialize(id options);
 static id my_FBSWorkspaceInitialize(id options) {
   id ws = FBSWorkspaceInitialize(options);
-  if (!SRModuleOn(SRModuleScenes) || SRProcessRole() == SRRoleSpringBoard) {   // SpringBoard makes its own scenes
+  if (!SRModuleOn(SRModuleScenes) || SRProcessRole() != SRRoleApp) {   // SpringBoard makes the scenes
     return ws;
   }
   gWorkspace = ws;

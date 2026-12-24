@@ -102,6 +102,11 @@ static NSString *SRCoverName(UIView *v) {
 NSDictionary *SRTapPoint(id e) {
   id target = SRActingPart(e) ?: e;
   UIView *own = SRViewOf(e);
+  if (SRIsRemoteView(own)) {   // touches go through it, to the process that draws there
+    while (own.superview && ![own.nextResponder isKindOfClass:UIViewController.class]) {
+      own = own.superview;
+    }
+  }
   CGRect f = CGRectIntersection([target accessibilityFrame], SRActiveScene().coordinateSpace.bounds);
   if (CGRectIsEmpty(f)) {
     target = e;

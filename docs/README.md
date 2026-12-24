@@ -23,8 +23,8 @@ Write-ups of each part:
   the device's metrics from SpringBoard, comparing screenshots
 - [system.md](system.md) — what iOS does to an app: URLs, background and suspension, notifications and pushes,
   permissions, location, widgets, web sign-in; which daemons run and which are stood in for
-- [springboard.md](springboard.md) — `springboard=on`: the runtime's own SpringBoard over an app, for permission alerts
-  and notification banners
+- [springboard.md](springboard.md) — `springboard=on`: the runtime's own SpringBoard around an app: permission
+  alerts, banners, the Home Screen with widgets, Live Activities, the Lock Screen
 - [hid.md](hid.md) — input injection, keyboard focus/deferring, event fields
 - [textinput.md](textinput.md) — the app's input method: text into the focused text input through UITextInput, as
   the keyboard puts it there; in order with keys; the window's Mac input methods (marked text, candidate window)

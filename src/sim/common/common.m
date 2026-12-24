@@ -15,8 +15,11 @@
 // ---------- the process
 static const char *const kRoles[] = {
   [SRRoleApp] = "app", [SRRoleXPCService] = "xpcservice", [SRRoleExtension] = "extension", [SRRoleDaemon] = "daemon",
-  [SRRoleSpringBoard] = "springboard",
+  [SRRoleSpringBoard] = "springboard", [SRRoleSystemApp] = "systemapp", [SRRoleAppExtension] = "appextension",
 };
+const char *SRRoleName(SRRole role) {
+  return kRoles[role];
+}
 SRRole SRProcessRole(void) {
   static SRRole role;
   static dispatch_once_t once;

@@ -25,6 +25,12 @@ void SRHIDTouch(int phase, float x, float y);
 // Multi-touch: finger in [0, 10). Each call emits one digitizer (hand) event containing every finger currently down,
 // with the changed finger flagged, as backboardd does. E.g. pinch = two fingers began, moved..., ended.
 void SRHIDTouchFinger(int finger, int phase, float x, float y);
+// The same for a window of this process by its context id, in its own points. From SRHID_SYSTEM_FINGER on, the fingers
+// are for SpringBoard's system gestures, which see every touch besides the window under it.
+enum { SRHID_SYSTEM_FINGER = 10 };
+void SRHIDTouchContext(uint32_t context, int finger, int phase, float x, float y);
+// A system gesture takes the fingers: UIKit's touches are cancelled, and what follows goes to SpringBoard alone.
+void SRHIDTakeTouches(void);
 
 // Mouse wheel at (x, y), deltas in scene points (content follows: dy > 0 scrolls content down, as with macOS natural
 // scrolling). Emulated with a dedicated virtual finger (index 9) that is lifted 120 ms after the last delta, without

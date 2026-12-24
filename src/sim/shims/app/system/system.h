@@ -47,6 +47,8 @@ SR_HIDDEN void SRTasksStart(void);
 SR_HIDDEN void SRStoreStart(void);
 SR_HIDDEN void SRMediaStart(void);
 SR_HIDDEN BOOL SRExtensionProgram(int argc, char *argv[]);   // widgets.m: runs the extension this process is; NO if it can't
+SR_HIDDEN NSBundle *SRWidgetExtension(void);   // the app's, or nil
+SR_HIDDEN NSString *SRExtensionHome(NSBundle *extension);    // its data container, made if need be
 SR_HIDDEN int SRLocationAuthorization(void);   // location.m: CLAuthorizationStatus
 SR_HIDDEN void SRAuthorizeLocation(int status);
 SR_HIDDEN void SRLocationTellState(BOOL foreground);   // location.m: for locationd, which asks whether the app is in use

@@ -13,6 +13,7 @@
 #import "app.h"
 #include "protocol.h"
 #include "scenes/scenes.h"
+#include "springboard/springboard.h"
 #import "system/system.h"
 
 @interface NSObject (SRLifecycle)
@@ -165,7 +166,7 @@ static void SRTick(void) {
   }
   gTimeLeft = MAX(gLimit - (now - gSince), 0);
   NSArray *held = SRHeldAssertions();
-  if (gScripts || held.count) {
+  if (gScripts || held.count || SRSpringBoardIsShown()) {   // SpringBoard draws into the app's display
     gIdleSince = now;
   }
   if (held.count && gTimeLeft <= kWarning && !gWarned) {
@@ -226,7 +227,7 @@ void SRLifecycleSceneMade(void) {
   SRLocationTellState(YES);
 }
 
-static void SRMoveTo(BOOL foreground, NSSet *actions, dispatch_block_t done) {
+static void SRSend(BOOL foreground, NSSet *actions, dispatch_block_t done) {
   gForeground = foreground;
   SRLocationTellState(foreground);
   if (foreground) {
@@ -250,8 +251,23 @@ static void SRMoveTo(BOOL foreground, NSSet *actions, dispatch_block_t done) {
   });
 }
 
+static void SRMoveTo(SRShown shown, NSSet *actions, dispatch_block_t done) {
+  SRSend(shown == SRShownApp, actions, ^{
+    if (SRSpringBoardOn()) {
+      SRSpringBoardShow(shown, done ?: ^{});
+    } else if (done) {
+      done();
+    }
+  });
+}
+
 void SRDeliverAction(id action, BOOL foreground, dispatch_block_t done) {
-  SRMoveTo(foreground || gForeground, action ? [NSSet setWithObject:action] : nil, done);
+  NSSet *actions = action ? [NSSet setWithObject:action] : nil;
+  if (foreground) {
+    SRMoveTo(SRShownApp, actions, done);
+  } else {
+    SRSend(gForeground, actions, done);
+  }
 }
 
 // The Simulator's UIKit has no data protection, so its state is ours: whether files are readable doesn't change.
@@ -301,18 +317,19 @@ void SRLifecycleStart(void) {
   method_setImplementation(protected, (IMP)sr_isProtectedDataAvailable);
 
   SRSystemOn(@"background", ^(NSDictionary *args, SRSystemReply reply) {
-    SRMoveTo(NO, nil, ^{
+    SRSetLocked(NO);
+    SRMoveTo(SRShownHome, nil, ^{
       reply(nil, nil);
     });
   });
   SRSystemOn(@"foreground", ^(NSDictionary *args, SRSystemReply reply) {
     SRSetLocked(NO);
-    SRMoveTo(YES, nil, ^{
+    SRMoveTo(SRShownApp, args[@"actions"], ^{
       reply(nil, nil);
     });
   });
   SRSystemOn(@"lock", ^(NSDictionary *args, SRSystemReply reply) {
-    SRMoveTo(NO, nil, ^{
+    SRMoveTo(SRShownLock, nil, ^{
       dispatch_async(dispatch_get_main_queue(), ^{
         SRSetLocked(YES);
         reply(nil, nil);
