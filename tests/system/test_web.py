@@ -102,6 +102,9 @@ class Page(AppTest):
             return `${before} ${(await field.info()).focused} ${await web.evaluate('document.hasFocus()')}`""")
         self.assertEqual(focused, "true false false")
 
+    def test_activate(self):
+        self.assertEqual(self.show("<button id=one>One</button>", "await button('One').activate(); return hits()"), "one,")
+
 
 class WebInspector(AppTest):
     app = "WebTest"

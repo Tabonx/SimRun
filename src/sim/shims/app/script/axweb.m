@@ -15,7 +15,8 @@
 @end
 
 static void SRAskPage(WKWebView *web, NSString *source, void (^answer)(id)) {   // WebKit isn't linked
-  WKContentWorld *world = [NSClassFromString(@"WKContentWorld") worldWithName:@"SimRun"];
+  static WKContentWorld *world;   // WebKit makes another of that name, without the numbers, once nobody holds it
+  world = world ?: [NSClassFromString(@"WKContentWorld") worldWithName:@"SimRun"];
   [web evaluateJavaScript:source inFrame:nil inContentWorld:world completionHandler:^(id result, NSError *error) {
     NSData *json = [result isKindOfClass:NSString.class] ? [result dataUsingEncoding:NSUTF8StringEncoding] : nil;
     answer(json ? [NSJSONSerialization JSONObjectWithData:json options:NSJSONReadingFragmentsAllowed error:NULL] : nil);
