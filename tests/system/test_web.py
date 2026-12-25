@@ -105,6 +105,14 @@ class Page(AppTest):
     def test_activate(self):
         self.assertEqual(self.show("<button id=one>One</button>", "await button('One').activate(); return hits()"), "one,")
 
+    def test_scroller_cuts_off(self):
+        rows = "".join(f"<p><button id=b{n}>Row {n}</button></p>" for n in range(30))
+        seen = self.show(f"<div style='height:150px;overflow:auto'>{rows}</div><button id=after>After</button>", """
+            const seen = [(await button('Row 0').info()).visible, (await button('Row 9').info()).visible];
+            await button('Row 20').tap(); await button('After').tap();
+            return `${seen} ${await hits()}`""")
+        self.assertEqual(seen, "true,false b20,after,")
+
 
 class WebInspector(AppTest):
     app = "WebTest"
