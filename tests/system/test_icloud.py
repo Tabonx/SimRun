@@ -109,7 +109,11 @@ class KeyValueStore(unittest.TestCase):
 
     def test_mistakes(self):
         self.phone.start()
-        self.assertIn("sign-in <account>, or sign-out", self.phone.do("icloud", "sign-in", status=1))
+        self.phone.do("icloud", "sign-in", self.account)
+        for wrong in (["sign-in"], ["sign-in", ""], ["signin", self.account]):
+            self.assertIn("sign-in <account>, or sign-out", self.phone.do("icloud", *wrong, status=2))
+        self.assertIn("icloud takes", self.phone.eval("system.icloud('sign-in', 5).catch(String)"))
+        self.assertEqual(self.phone.do("icloud"), f"signed in as {self.account}\n")
         self.assertIn("No app", simrun("icloud", "NoSuchApp").stderr)
 
 

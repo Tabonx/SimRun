@@ -5,6 +5,10 @@
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
 NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictionary *options) {
+  id action = args[@"action"], account = [action isEqual:@"sign-in"] ? args[@"value"] : nil;
+  if ([name isEqual:@"icloud"] && action && !([action isEqual:@"sign-out"] || ([account isKindOfClass:NSString.class] && [account length]))) {
+    return Error(@"usage", @"icloud takes sign-in <account>, or sign-out");
+  }
   double timeout = options[@"timeout"] ? [options[@"timeout"] doubleValue] : 60;
   NSMutableDictionary *req = [@{ @"action": @"system", @"instance": app, @"name": name, @"args": args, @"timeout": @(timeout) } mutableCopy];
   req[@"profile"] = options[@"profile"];
@@ -395,9 +399,6 @@ int ICloud(NSArray<NSString *> *args) {
   NSMutableDictionary *a = [NSMutableDictionary dictionary];
   a[@"action"] = rest.count > 1 ? rest[1] : nil;
   a[@"value"] = rest.count > 2 ? rest[2] : nil;
-  if (a[@"action"] && !(rest.count == 3 ? [rest[1] isEqual:@"sign-in"] && rest[2].length : [rest[1] isEqual:@"sign-out"])) {
-    return Fail(@"icloud: sign-in <account>, or sign-out");
-  }
   NSDictionary *reply = System(@"icloud", rest[0], a, o);
   if (!reply[@"error"] && !gJSON) {
     Print(reply[@"account"] ? [@"signed in as " stringByAppendingString:reply[@"account"]] : @"signed out");
