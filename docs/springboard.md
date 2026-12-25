@@ -14,7 +14,7 @@ simrun eval MyApp "
 UI tests have it on ([xctest.md](xctest.md#ui-tests)). Elsewhere it is off by default: an app that asks is allowed at once,
 and no banner is drawn ([system.md](system.md#permissions)). Even when it is on, SpringBoard starts only when an app first
 needs it. That takes about 5 s and 4.5 s of CPU time, on a new device 17 s, since LaunchServices first learns of the system's
-apps. It works with the runtimes of iOS 26.5 and 27.2.
+apps. It works with the runtimes of iOS 26.5, 27.2 and 27.3.
 
 | | |
 |---|---|
@@ -58,6 +58,9 @@ operations ([system.md](system.md)) between them. `home.m` shows the Home Screen
 SpringBoard wants daemons that would confuse an app: lsd, runningboardd, installd and others. simns runs them but shows them
 to SpringBoard and its helpers only (`kShellDaemons` in `simns.c`). The app starts tccd and usernotificationsd itself,
 in its own namespace, with empty records each time.
+
+SpringBoard of iOS 27.3 asks backboardd what kind of display it has and tells it the display's name, without which it shows
+no menus and finds nothing accessible. `shell.m` answers the one and passes the other to the app's render server.
 
 launchd knows the services of a job before the job runs, and SpringBoard looks up its own while it starts. The app
 therefore declares them first (`SIMNS_MSG_DECLARE`).
