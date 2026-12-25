@@ -154,11 +154,21 @@ simrun intent MyApp FindCakes 'layers=[1, 2]'            # {"value":[{"id":"spon
 simrun intent MyApp OrderCake cake=sponge due=2026-01-02T10:00:00Z
 ```
 
-An entity is given by its id, which its query resolves. An intent that asks to confirm is told yes. One that asks for a
-value fails, and the error names the parameter.
+An entity is given by its id, or by a text that finds only it. The app's query looks for the text, as in the picker of
+Shortcuts. If the query has no search, the text has to be in the title of an entity that the picker shows. When none or several match,
+the command fails and lists them with their ids. An entity in the result has a `display`: the title and subtitle the system shows.
+
+```bash
+simrun intent MyApp DecorateCake --options baker         # what the parameter's picker shows
+simrun intent MyApp DecorateCake --options baker=Ada     # what it finds for a text
+```
+
+An intent that asks to confirm is told yes. One that asks for a value fails, and the error names the parameter.
 
 The intents come from the app's `Metadata.appintents`. LinkServices, which Shortcuts uses, performs them over its
-connection within a process. AppIntents would ask linkd which types the app has. With `isAppMetadataViaXPCEnabled` off it
+connection within a process. The same connection answers what a picker shows
+(`fetchOptionsForAction…`). A `@UnionValue` parameter has no such answer, so the default query of each of its entities is asked.
+AppIntents would ask linkd which types the app has. With `isAppMetadataViaXPCEnabled` off it
 reads them from the app.
 
 ## Background tasks

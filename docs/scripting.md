@@ -156,7 +156,7 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 `foreground()`, `lock()`, `unlock()`, `memoryWarning()`, `push(payload, { tap, action, text })`, `notifications()`,
 `tapNotification(id, { action, text })`, `deliverNotification(id)`, `privacy(action, service)`,
 `setLocation({ latitude, longitude })` or `({ route: […], speed })`, `widgets({ directory })`,
-`intents()`, `performIntent(name, parameters)`, `backgroundTasks()`,
+`intents()`, `performIntent(name, parameters)`, `intentOptions(name, parameter, text)`, `backgroundTasks()`,
 `runBackgroundTask(id, { expireAfter })`, `store(action, value)`, `addMedia(path, …)` and `state()`.
 
 **What iOS shows around the app:** `springboard` finds and taps permission alerts, banners, widgets, Live Activities and

@@ -30,7 +30,7 @@ over its socket; `run`, `profiles`, `runtimes` and `devices` start SimRun headle
 | `simrun location <pid \| app> [-p <profile>] set <lat,lon> \| start [--speed <m/s>] <lat,lon> <lat,lon>… \| clear` | Where the device is, for all apps ([system.md](system.md#location)) |
 | `simrun widgets <pid \| app> [-p <profile>] [--kind <kind>] [-o <directory> [--family <family>] [--limit <n>] [--dark]]` | An app's widgets, or their timelines as images ([system.md](system.md#widgets)) |
 | `simrun intents <pid \| app> [-p <profile>]` | An app's App Intents and their parameters ([system.md](system.md#app-intents)) |
-| `simrun intent <pid \| app> [-p <profile>] <name> [<parameter>=<value>...]` | Perform one as Shortcuts would, and print what it returns and says |
+| `simrun intent <pid \| app> [-p <profile>] <name> [<parameter>=<value>...] [--options <parameter>[=<text>]]` | Perform one as Shortcuts would, and print what it returns and says. `--options`: list what a parameter's picker shows, or finds for a text |
 | `simrun background-tasks <pid \| app> [-p <profile>] [run <id> [--expire-after <s>]]` | An app's `BGTaskScheduler` requests, or run one now ([system.md](system.md#background-tasks)) |
 | `simrun store <pid \| app> [-p <profile>] [<action> [<value>]]` | Test purchases from a `.storekit` file ([system.md](system.md#purchases)) |
 | `simrun addmedia <pid \| app> [-p <profile>] <file>...` | Images, videos and vCards into the photo library and the contacts ([system.md](system.md#photos-and-contacts)) |

@@ -279,7 +279,7 @@ int Intents(NSArray<NSString *> *args) {
 int Intent(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, Options(@{}), @[], 2, NSUIntegerMax, o, rest)) {
+  if (!Parse(args, Options(@{ @"--options": @"options" }), @[], 2, NSUIntegerMax, o, rest)) {
     return kUsage;
   }
   NSMutableDictionary *parameters = [NSMutableDictionary dictionary];
@@ -290,7 +290,23 @@ int Intent(NSArray<NSString *> *args) {
     }
     parameters[[argument substringToIndex:equals.location]] = [argument substringFromIndex:NSMaxRange(equals)];
   }
-  NSDictionary *reply = System(@"intent", rest[0], @{ @"name": rest[1], @"parameters": parameters }, o);
+  NSMutableDictionary *a = [@{ @"name": rest[1], @"parameters": parameters } mutableCopy];
+  if (o[@"options"]) {
+    NSRange equals = [o[@"options"] rangeOfString:@"="];
+    a[@"parameter"] = equals.length ? [o[@"options"] substringToIndex:equals.location] : o[@"options"];
+    a[@"text"] = equals.length ? [o[@"options"] substringFromIndex:NSMaxRange(equals)] : nil;
+    NSDictionary *reply = System(@"intent-options", rest[0], a, o);
+    if (reply[@"error"] || gJSON) {
+      return Done(reply, @"listed");
+    }
+    NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ @"VALUE", @"TITLE", @"SUBTITLE" ]];
+    for (NSDictionary *option in reply[@"options"]) {
+      [rows addObject:@[ [option[@"value"] description] ?: @"-", option[@"title"] ?: @"-", option[@"subtitle"] ?: @"-" ]];
+    }
+    PrintTable(rows);
+    return kOK;
+  }
+  NSDictionary *reply = System(@"intent", rest[0], a, o);
   if (!reply[@"error"] && !gJSON && reply.count) {
     PrintJSON(reply);
     return kOK;

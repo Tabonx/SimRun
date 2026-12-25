@@ -28,6 +28,77 @@ struct CakeQuery: EntityQuery {
   }
 }
 
+struct Baker: AppEntity {
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Baker"
+  static let defaultQuery = BakerQuery()
+  static let all = [Baker(id: 1, name: "Ada Baker", town: "Brno"), Baker(id: 2, name: "Adam Cook", town: "Praha"), Baker(id: 3, name: "Eve", town: "Olomouc")]
+  let id: Int
+  @Property(title: "Name") var name: String
+  let town: String
+  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)", subtitle: "\(town)") }
+
+  init(id: Int, name: String, town: String) {
+    self.id = id
+    self.town = town
+    self.name = name
+  }
+}
+
+struct BakerQuery: EntityStringQuery {
+  func entities(for ids: [Int]) async throws -> [Baker] {
+    Baker.all.filter { ids.contains($0.id) }
+  }
+  func entities(matching text: String) async throws -> [Baker] {
+    Baker.all.filter { $0.name.contains(text) || $0.town == text }
+  }
+  func suggestedEntities() async throws -> [Baker] {
+    [Baker.all[0]]
+  }
+}
+
+struct Topping: AppEntity {
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Topping"
+  static let defaultQuery = ToppingQuery()
+  let id: String
+  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(id.capitalized) topping") }
+}
+
+struct ToppingQuery: EnumerableEntityQuery {
+  func allEntities() async throws -> [Topping] {
+    ["cherry", "sour cherry", "nuts"].map(Topping.init)
+  }
+  func entities(for ids: [String]) async throws -> [Topping] {
+    try await allEntities().filter { ids.contains($0.id) }
+  }
+}
+
+struct DecorateCake: AppIntent {
+  static let title: LocalizedStringResource = "Decorate Cake"
+  @Parameter(title: "Baker") var baker: Baker
+  @Parameter(title: "Toppings", default: []) var toppings: [Topping]
+  @Parameter(title: "Helper") var helper: Baker?
+  func perform() async throws -> some IntentResult & ReturnsValue<Baker> {
+    event("\(baker.name) puts \(toppings.map(\.id)) on, helped by \(helper?.name ?? "nobody")")
+    return .result(value: baker)
+  }
+}
+
+@available(iOS 27.0, *)
+@UnionValue enum Guest {
+  case baker(Baker)
+  case topping(Topping)
+}
+
+@available(iOS 27.0, *)
+struct ServeCake: AppIntent {
+  static let title: LocalizedStringResource = "Serve Cake"
+  @Parameter(title: "To") var to: Guest
+  func perform() async throws -> some IntentResult {
+    event("served to \(to)")
+    return .result()
+  }
+}
+
 struct FindCakes: AppIntent {
   static let title: LocalizedStringResource = "Find Cakes"
   @Parameter(title: "Layers") var layers: [Int]

@@ -220,7 +220,8 @@ expect((await app.waitForOpenedURL()).url).toBe("https://example.com/privacy");
 | `system.privacy(action, service)` | `grant`, `revoke` or `reset`. Without arguments, how the permissions are. |
 | `system.setLocation({ latitude, longitude })` | Also `{ route: [places], speed }`, in m/s. Without a place, the location is unknown. |
 | `system.widgets({ kind, directory, family, limit, dark })` | The app's widgets; with a `directory` (absolute), each entry of their timelines drawn into a PNG there. |
-| `system.intents()`, `system.performIntent(name, parameters)` | The app's App Intents; perform one as Shortcuts would, for `{ value, dialog }`. An entity is given by its id or as returned. |
+| `system.intents()`, `system.performIntent(name, parameters)` | The app's App Intents; perform one as Shortcuts would, for `{ value, dialog }`. An entity is given by its id, by a text that finds only it, or as returned. |
+| `system.intentOptions(name, parameter, text?)` | What the picker of a parameter shows, or finds for a text: `[{ value, title, subtitle }]`. |
 | `system.backgroundTasks()`, `system.runBackgroundTask(id, { expireAfter })` | The requests the app has submitted to `BGTaskScheduler`; run one now, for `{ success, expired, seconds }`. |
 | `system.store(action, value)` | Test purchases: `'use', '/path/Products.storekit'` once, then `'buy', product`, `refund`, `expire`, `renew`, `approve`, `decline`, `clear`, `'fail', 'on'`, `'ask-to-buy', 'on'`, `off`. Returns `{ products, transactions }`. |
 | `system.addMedia(path, …)` | Images, videos and vCards (absolute paths) into the photo library and the contacts. |
