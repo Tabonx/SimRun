@@ -197,6 +197,11 @@ await step('rows below a floating tab bar', async () => {
     await expect(app.getByRole('heading', { name: name.toLowerCase(), exact: true })).toBeVisible();
   }
   await expect(app.getByText('Other tab')).toHaveCount(0);
+  await app.getByRole('tab', { name: 'Switches' }).tap();
+  for (const { name } of (await app.ax.elements()).filter(e => e.role === 'switch')) {
+    await app.getByRole('switch', { name, exact: true }).tap();
+    await expect(app.getByRole('heading', { name: name.toLowerCase(), exact: true })).toBeVisible();
+  }
 });
 
 await step('taps get to rows below a button that SwiftUI draws over them', async () => {
@@ -205,8 +210,8 @@ await step('taps get to rows below a button that SwiftUI draws over them', async
   await button('Pinned').tap();
   const { frame: pinned } = await button('Pinned button').info();
   const rows = (await app.ax.elements({ all: true })).filter(e => /^Row \d/.test(e.name));
-  const covered = rows.filter(e => e.tapPoint && e.tapPoint.y > pinned.y && e.frame.y < pinned.y + pinned.height);
-  if (!covered.length) {
+  const covered = rows.filter(e => e.tapPoint && e.frame.y + e.frame.height > pinned.y);
+  if (!covered.some(e => e.role === 'button' && e.tapPoint.y > pinned.y && e.tapPoint.y < pinned.y + pinned.height)) {
     throw new Error('no row is below the pinned button');
   }
   for (const { role, name } of [...covered, rows[rows.length - 1]]) {

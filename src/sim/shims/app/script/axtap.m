@@ -138,7 +138,13 @@ NSDictionary *SRTapPoint(id e) {
     f = CGRectIntersection([e accessibilityFrame], SRActiveScene().coordinateSpace.bounds);
   }
   CGPoint p = [target accessibilityActivationPoint];
+  CGRect whole = [target accessibilityFrame];
+  // A row that names another point than its middle, as one with a switch does, takes a tap only there.
+  BOOL onlyThere = CGRectContainsPoint(whole, p) && fabs(p.x - CGRectGetMidX(whole)) > 1;
   if (!CGRectContainsPoint(f, p)) {
+    if (onlyThere) {
+      return @{ @"covered": @"the edge of the screen" };
+    }
     p = CGPointMake(CGRectGetMidX(f), CGRectGetMidY(f));
   }
   if (SRSpringBoardIsAt(p)) {
@@ -146,8 +152,7 @@ NSDictionary *SRTapPoint(id e) {
   }
   NSString *cover = nil;
   const CGPoint at[] = { { .5, .5 }, { .5, .15 }, { .5, .85 }, { .15, .5 }, { .85, .5 } };
-  // A row that names another point than its middle, as one with a switch does, takes a tap only there.
-  int others = fabs(p.x - CGRectGetMidX([target accessibilityFrame])) > 1 ? 0 : sizeof at / sizeof *at;
+  int others = onlyThere ? 0 : sizeof at / sizeof *at;
   for (int i = -1; i < others; i++) {
     CGPoint q = i < 0 ? p : CGPointMake(f.origin.x + f.size.width * at[i].x, f.origin.y + f.size.height * at[i].y);
     UIView *v = SRViewTouchedAt(q);

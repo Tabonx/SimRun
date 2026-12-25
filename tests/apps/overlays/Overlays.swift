@@ -187,6 +187,11 @@ struct BarPage: View {
       }
       .tabItem { Label("Rows", systemImage: "list.bullet") }
       Text("Other tab").tabItem { Label("Other", systemImage: "circle") }
+      // a tap switches them only at the switch
+      List(1..<21) { n in
+        Toggle(isOn: Binding { false } set: { _ in last = "switch \(n)" }) { Text("Switch \(n)").frame(height: 90) }
+      }
+      .tabItem { Label("Switches", systemImage: "switch.2") }
     }
     .navigationTitle(last)
     .navigationBarTitleDisplayMode(.inline)
@@ -202,9 +207,9 @@ struct PinnedPage: View {
       VStack(spacing: 0) {
         ForEach(1..<41) { n in
           if n.isMultiple(of: 2) {
-            Button { last = "row \(n)" } label: { Text("Row \(n)").frame(maxWidth: .infinity).frame(height: 55).contentShape(Rectangle()) }
+            Button { last = "row \(n)" } label: { Text("Row \(n)").frame(maxWidth: .infinity).frame(height: 50).contentShape(Rectangle()) }
           } else {
-            Toggle("Row \(n)", isOn: Binding { on.contains(n) } set: { _ in on.formSymmetricDifference([n]); last = "row \(n)" }).frame(height: 55)
+            Toggle("Row \(n)", isOn: Binding { on.contains(n) } set: { _ in on.formSymmetricDifference([n]); last = "row \(n)" }).frame(height: 50)
           }
         }
       }
