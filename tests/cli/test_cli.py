@@ -141,6 +141,24 @@ class Launching(unittest.TestCase):
             self.assertEqual(status, 0, reply)
             simrun("quit", "FailTest")
 
+    def test_client_goes_away_while_the_app_before_quits(self):
+        for command in (["relaunch", "FailTest"], ["run", "--detach", "--headless", "--mute", FAIL_TEST]):
+            with self.subTest(command[0]):
+                pid = launch(FAIL_TEST)[1]["pid"]
+                self.addCleanup(block("FailTest", 3).wait)
+                self.addCleanup(subprocess.Popen([SANDBOX, "quit", "FailTest"]).wait)
+                time.sleep(0.5)
+                client = subprocess.Popen([SANDBOX, *command])
+                time.sleep(0.5)
+                client.kill()
+                client.wait()
+                self.assertEqual(running(), ["FailTest"])
+                while alive(pid):
+                    time.sleep(0.05)
+                status, reply = launch(FAIL_TEST)
+                self.assertEqual(status, 0, reply)
+                simrun("quit", "FailTest")
+
     def test_in_the_foreground(self):
         self.assertEqual(simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "3").returncode, 3)
 

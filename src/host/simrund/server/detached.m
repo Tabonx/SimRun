@@ -187,6 +187,18 @@ static NSString *LastWords(NSString *log) {
   }];
 }
 
+- (void)runDetached:(NSDictionary *)d client:(SRClient *)client after:(SRRequest *)before {
+  __block BOOL gone = NO;
+  client.onGone = ^{
+    gone = YES;
+  };
+  [before afterExit:^{
+    if (!gone) {
+      [self runDetached:d client:client];
+    }
+  }];
+}
+
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
   double timeout = SRSeconds(d, @"timeout", 60);
@@ -205,9 +217,7 @@ static NSString *LastWords(NSString *log) {
       continue;
     }
     if (other.session.terminated) {
-      [other afterExit:^{
-        [self runDetached:d client:client];
-      }];
+      [self runDetached:d client:client after:other];
       return;
     }
     NSString *profile = r.profile ?: @"default";
@@ -339,9 +349,7 @@ static NSString *LastWords(NSString *log) {
   again[@"waitFor"] = d[@"waitFor"];
   again[@"timeout"] = d[@"timeout"];
   again[@"launch"] = d[@"launch"];
-  [r afterExit:^{
-    [self runDetached:again client:client];
-  }];
+  [self runDetached:again client:client after:r];
   [r.session terminate];
 }
 
