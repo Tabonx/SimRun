@@ -45,6 +45,7 @@ import UIKit
       @unknown default: event("\(id): unknown")
       }
     } catch {
+      print("purchase of \(id): \(error)")
       event("\(id) failed")
     }
   }

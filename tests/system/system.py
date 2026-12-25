@@ -75,7 +75,7 @@ class AppTest(unittest.TestCase):
         got, start = [], time.time()
         while event not in got:
             if time.time() - start > seconds:
-                self.fail(f"no {event!r} in {got}, on the screen:\n" + simrun("eval", self.app, "app.snapshot()").stdout)
+                self.fail(f"no {event!r} in {got}, on the screen:\n{simrun('eval', self.app, 'app.snapshot()').stdout}\nits log:\n{self.log()[-1500:]}")
             got += self.events()
             time.sleep(0.05)
         return got
