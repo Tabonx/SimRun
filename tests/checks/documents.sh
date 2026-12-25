@@ -10,7 +10,9 @@ evaluate '
 await expect(app.getByText("photo.png")).toBeDisabled();
 await app.getByText("Folder").tap();
 await app.getByText("Old.note").tap();
-await expect(app.getByTestId("Text")).toHaveValue("an old note");' "a document of a DocumentGroup doesn't open"
+await expect(app.getByTestId("Text")).toHaveValue("an old note");
+await app.getByTestId("Text").tap();
+await expect(app.getByTestId("Text")).toBeFocused();' "a document of a DocumentGroup doesn't open"
 simrun quit DocTest -p $PROFILE
 
 simrun run --detach -p $PROFILE $APPS/DocTest.app || fail "DocumentGroup doesn't launch again"

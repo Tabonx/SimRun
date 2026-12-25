@@ -360,7 +360,8 @@ the Overlays app: raw touches at the same points do the same there.
 
 The point is then hit-tested with UIKit's touches event, as UIKit does (a window that lets touches through may claim them
 when there is no event). If a view that isn't the element's takes the touch, four other points of the element are
-tried, then scrolling. What SwiftUI draws over an element in the same hosting view can't be told this way, nor could
+tried, then scrolling. So it is for a list's row whose touch goes to a view above the list: below the status bar a tap
+scrolls to the top. What SwiftUI draws over an element in the same hosting view can't be told this way, nor could
 XCUITest: it calls such elements hittable.
 
 ## Gotchas found

@@ -255,8 +255,23 @@ await step('a tap on what a banner covers says so', async () => {
   await expect(app.getByRole('heading', { name: 'none', exact: true })).toBeVisible();
 });
 
-await step('rows and tiles that a drag moves, and a row that a swipe opens', async () => {
+await step('a tap on a row that has scrolled below the status bar chooses it', async () => {
   await app.getByTestId('BackButton').tap();
+  await app.scrollToEnd({ edge: 'top' });
+  await app.swipe(200, 500, 200, 430, { duration: 1000 });   // the large title is gone, and no longer moves the rows
+  let list = objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'hitTest:withEvent:', { x: 200, y: 450 }, null);
+  while (!objc.send(list, 'isKindOfClass:', objc.class('UIScrollView'))) {
+    list = objc.send(list, 'superview');
+  }
+  const { x, y } = objc.send(list, 'contentOffset');
+  objc.send(list, 'setContentOffset:animated:', { x, y: y + (await button('Alert').info()).frame.y }, false);
+  expect((await button('Alert').info()).frame.y).toBeLessThan(10);
+  await button('Alert').tap();
+  await button('Cancel').tap();
+  await status('alert: cancel');
+});
+
+await step('rows and tiles that a drag moves, and a row that a swipe opens', async () => {
   await app.scrollToEnd();
   await button('Drag').tap();
   const text = name => app.getByText(name, { exact: true });
