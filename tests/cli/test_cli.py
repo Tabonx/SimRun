@@ -320,7 +320,7 @@ class Exits(unittest.TestCase):
         self.assertEqual(simrun_json("eval")[0], 2)
         self.assertEqual(simrun_json("list", "--bogus")[1]["error"]["code"], "usage")
         self.assertEqual(simrun("nonsense").returncode, 2)
-        for wrong in (["test", "-j", "abc", "x"], ["run", "--bogus"],
+        for wrong in (["eval", "SUI", "--timeout", "abc", "1"], ["logs", "SUI", "-n", "-5"], ["test", "-j", "abc", "x"], ["run", "--bogus"],
                       ["test", "--bogus"], ["skill", "install", "--bogus"], ["webinspector", "--bogus"], ["nonsense"], ["inspect", "SUI", "--set", "1", "hidden=no"]):
             with self.subTest(wrong):
                 status, reply = simrun_json(*wrong)

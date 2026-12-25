@@ -318,6 +318,12 @@ NSDictionary *Request(NSDictionary *req, BOOL start) {
 }
 
 // ---------------------------------------------------------------- arguments
+double NumberFrom(NSString *s) {
+  NSScanner *scanner = [NSScanner scannerWithString:s];
+  double d;
+  return [scanner scanDouble:&d] && scanner.atEnd ? d : NAN;
+}
+
 // Splits `args` into options (taking a value each, but for the `flags` among `names`' keys, which are set to @YES; the
 // `lists` ones may be repeated, their values collected in an array) and positional arguments. Stops at the first
 // positional argument when `stopAtPositional` (run: the rest are the app's). Returns an error message or nil.
@@ -363,6 +369,9 @@ static NSString *Split(NSArray<NSString *> *args, NSDictionary<NSString *, NSStr
         return [NSString stringWithFormat:@"%@ needs a value", a];
       }
       value = args[++i];
+    }
+    if ([@[ @"timeout", @"lines", @"jobs", @"scale", @"limit", @"speed", @"expireAfter" ] containsObject:key] && !(NumberFrom(value) >= 0)) {
+      return [NSString stringWithFormat:@"%@ takes a number, not %@", a, value];
     }
     if ([lists containsObject:a]) {
       if (!options[key]) {

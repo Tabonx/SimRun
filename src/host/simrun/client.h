@@ -41,6 +41,7 @@ NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSStr
 BOOL Parse(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSArray<NSString *> *flags, NSUInteger least,
            NSUInteger most, NSMutableDictionary *options, NSMutableArray *positional);
 NSString *AbsolutePath(NSString *p);
+double NumberFrom(NSString *s);   // NAN if it isn't one
 
 // ---- commands with a file of their own
 NSString *RunRequest(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *capture, NSMutableDictionary **request);   // launch.m

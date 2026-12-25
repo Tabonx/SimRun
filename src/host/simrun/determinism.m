@@ -7,12 +7,6 @@ NSDictionary *DeterminismOptions(void) {
             @"--record": @"record", @"--replay": @"replay", @"--network": @"network" };
 }
 
-static double Number(NSString *s) {   // NAN if it isn't one
-  NSScanner *scanner = [NSScanner scannerWithString:s];
-  double d;
-  return [scanner scanDouble:&d] && scanner.atEnd ? d : NAN;
-}
-
 // "2026-01-31", "2026-01-31T09:30[:00]", also with a zone (Z, +01:00); without one it is meant in `zone`.
 static NSDate *DateFrom(NSString *s, NSTimeZone *zone) {
   NSDateFormatter *f = [NSDateFormatter new];
@@ -34,7 +28,7 @@ static BOOL IsNetwork(NSString *s) {
   }
   for (NSString *part in [s componentsSeparatedByString:@","]) {
     NSArray *pair = [part componentsSeparatedByString:@"="];
-    if (pair.count != 2 || ![@[ @"latency", @"rate" ] containsObject:pair[0]] || !(Number(pair[1]) >= 0)) {
+    if (pair.count != 2 || ![@[ @"latency", @"rate" ] containsObject:pair[0]] || !(NumberFrom(pair[1]) >= 0)) {
       return NO;
     }
   }
@@ -43,7 +37,7 @@ static BOOL IsNetwork(NSString *s) {
 
 NSString *DeterminismVariables(NSMutableDictionary *o, NSMutableDictionary<NSString *, NSString *> *vars) {
   NSString *clock = o[@"clock"], *date = o[@"date"], *zoneName = o[@"timeZone"], *seed = o[@"seed"], *network = o[@"network"];
-  if (clock && ![@[ @"manual", @"jump" ] containsObject:clock] && !(Number(clock) > 0 && Number(clock) <= 100)) {
+  if (clock && ![@[ @"manual", @"jump" ] containsObject:clock] && !(NumberFrom(clock) > 0 && NumberFrom(clock) <= 100)) {
     return [NSString stringWithFormat:@"--clock takes manual, jump or how many times faster than real time (up to 100), not %@", clock];
   }
   vars[@"CLOCK_RATE"] = clock;
