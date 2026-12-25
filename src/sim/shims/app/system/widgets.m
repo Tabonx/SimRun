@@ -50,21 +50,23 @@ static NSArray<NSString *> *SRExtensionEnvironment(NSBundle *extension) {
 // each family's size, corners and content margins in points on a screen this wide (Human Interface Guidelines, Widgets)
 static NSArray<NSDictionary *> *SRWidgetFamilies(CGFloat width) {
   static const struct {
-    CGFloat screen, small, medium, large;
-  } kSizes[] = { { 430, 170, 364, 382 }, { 414, 169, 360, 379 }, { 390, 158, 338, 354 }, { 375, 155, 329, 345 }, { 0, 141, 292, 311 } };
+    CGFloat screen, small, medium, large, extraLarge;   // extraLarge: only on an iPad
+  } kSizes[] = { { 1024, 170, 378.5, 378.5, 795 }, { 820, 155, 342, 342, 715.5 }, { 810, 146, 320.5, 320.5, 669 }, { 744, 141, 305.5, 305.5, 634.5 },
+                 { 430, 170, 364, 382 }, { 414, 169, 360, 379 }, { 390, 158, 338, 354 }, { 375, 155, 329, 345 }, { 0, 141, 292, 311 } };
   size_t i = 0;
   while (width < kSizes[i].screen) {
     i++;
   }
   CGFloat small = kSizes[i].small, medium = kSizes[i].medium, large = kSizes[i].large;
-  return @[
+  NSArray *extraLarge = kSizes[i].extraLarge ? @[ @{ @"name": @"extraLarge", @"width": @(kSizes[i].extraLarge), @"height": @(large), @"radius": @22, @"margin": @16 } ] : @[];
+  return [@[
     @{ @"name": @"small", @"width": @(small), @"height": @(small), @"radius": @22, @"margin": @16 },
     @{ @"name": @"medium", @"width": @(medium), @"height": @(small), @"radius": @22, @"margin": @16 },
     @{ @"name": @"large", @"width": @(medium), @"height": @(large), @"radius": @22, @"margin": @16 },
     @{ @"name": @"circular", @"width": @72, @"height": @72, @"radius": @36, @"margin": @0 },
     @{ @"name": @"rectangular", @"width": @160, @"height": @72, @"radius": @0, @"margin": @0 },
     @{ @"name": @"inline", @"width": @234, @"height": @26, @"radius": @0, @"margin": @0 },
-  ];
+  ] arrayByAddingObjectsFromArray:extraLarge];
 }
 
 // The request for the extension, or nil and what is wrong with the arguments.
