@@ -46,7 +46,7 @@ simrun eval Around --timeout 200000 "
   await here('activity').tap();
   await system.background();
   const expanded = springboard.getByText('Sponge cake is in the oven');
-  await springboard.getByRole('element', { name: 'Oven, Filled, 12m' }).longPress({ timeout: 20000 });
+  await springboard.getByRole('element', { name: /^oven.*12m$/i }).longPress({ timeout: 20000 });
   await expect(expanded).toBeVisible();
   await app.tap(200, 500);
   await expect(expanded).not.toBeVisible();

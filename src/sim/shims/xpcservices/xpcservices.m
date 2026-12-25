@@ -16,6 +16,8 @@
 #import <Foundation/Foundation.h>
 #include <mach/mach.h>
 #include <xpc/xpc.h>
+#include <errno.h>
+#include <objc/runtime.h>
 #include <sys/wait.h>
 #import "common.h"
 #include "spi.h"
@@ -29,6 +31,8 @@ static int gVerbose;
   } while (0)
 
 extern xpc_connection_t sr_xpc_connection_create(const char *, dispatch_queue_t) __asm("_xpc_connection_create");
+#define CS_OPS_ENTITLEMENTS_BLOB 7
+extern int csops_audittoken(pid_t pid, unsigned int ops, void *data, size_t size, audit_token_t *token);
 extern char *container_system_path_for_identifier(const char *identifier, uint64_t *error);
 extern void sr_xpc_main(void (*)(xpc_connection_t)) __asm("_xpc_main");
 
@@ -168,9 +172,24 @@ static char *my_container_system_path(const char *identifier, uint64_t *error) {
   return strdup(path.fileSystemRepresentation);
 }
 
+// How long a process's entitlements are, the runtime's own version says in the header and by ERANGE, and then its free()
+// may change errno. Security takes that for a process without any.
+static int my_csops_audittoken(pid_t pid, unsigned int ops, void *data, size_t size, audit_token_t *token) {
+  uint32_t *header = ops == CS_OPS_ENTITLEMENTS_BLOB && size >= 8 ? data : NULL;
+  if (header) {
+    header[1] = 0;
+  }
+  int result = csops_audittoken(pid, ops, data, size, token);
+  if (result == -1 && header && ntohl(header[1]) > size) {
+    errno = ERANGE;
+  }
+  return result;
+}
+
 __attribute__((used, section("__DATA,__interpose"))) static struct {
   const void *n, *o;
 } interposers[] = {
+  { (const void *)my_csops_audittoken, (const void *)csops_audittoken },
   { (const void *)my_container_system_path, (const void *)container_system_path_for_identifier },
   { (const void *)my_xpc_connection_create, (const void *)sr_xpc_connection_create },
   { (const void *)my_xpc_main, (const void *)sr_xpc_main },
@@ -179,6 +198,13 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 __attribute__((constructor)) static void xpcservices_init(void) {
   gVerbose = getenv("XPCSERVICES_VERBOSE") != NULL;
   if (SRProcessRole() == SRRoleDaemon) {
+    // iOS 26 leaves the start of an app extension to extensionkitservice, iOS 27 to the process that asks.
+    Method launches = class_getInstanceMethod(objc_getClass("_EXDefaults"), sel_registerName("inProcessLaunch"));
+    if (launches) {
+      method_setImplementation(launches, imp_implementationWithBlock(^BOOL(id self) {
+        return YES;
+      }));
+    }
     xpc_connection_t unused = sr_xpc_connection_create(NULL, NULL);
     xpc_connection_set_event_handler(unused, ^(xpc_object_t peer) {});
     xpc_connection_activate(unused);

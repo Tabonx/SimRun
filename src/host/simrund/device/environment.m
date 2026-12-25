@@ -599,6 +599,11 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   for (NSString *sub in @[ @"tmp", @"Library/Preferences", @"Documents" ]) {
     [NSFileManager.defaultManager createDirectoryAtPath:[D stringByAppendingPathComponent:sub] withIntermediateDirectories:YES attributes:nil error:nil];
   }
+  // iOS 26 lays its tip on sliding to type over the first keyboard, and over the field above it.
+  NSString *keyboard = [D stringByAppendingPathComponent:@"Library/Preferences/com.apple.keyboard.preferences.plist"];
+  if (![NSFileManager.defaultManager fileExistsAtPath:keyboard]) {
+    [@{ @"DidShowContinuousPathIntroduction": @YES } writeToFile:keyboard atomically:YES];
+  }
   NSMutableDictionary *vars = [@{
     @"HOME": D, @"CFFIXED_USER_HOME": D, @"TMPDIR": [D stringByAppendingString:@"/tmp/"],
     @"IPHONE_SHARED_RESOURCES_DIRECTORY": D, @"SIMULATOR_SHARED_RESOURCES_DIRECTORY": D,

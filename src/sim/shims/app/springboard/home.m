@@ -35,7 +35,7 @@ static void Cover(void) {
       w.hidden = !gHome && !gCovered;
     } else if ([name isEqualToString:@"SBCoverSheetWindow"]) {
       w.backgroundColor = gCovered ? UIColor.blackColor : UIColor.clearColor;
-    } else if ([name isEqualToString:@"UIRootSceneWindow"]) {   // the display's, black under everything
+    } else if ([w isKindOfClass:NSClassFromString(@"UIRootSceneWindow")]) {   // the display's, black under everything
       w.backgroundColor = UIColor.clearColor;
       w.opaque = NO;
     }
@@ -59,16 +59,17 @@ static void SetVisible(BOOL visible) {
 }
 
 static void Show(SRShown what) {
-  id lock = [NSClassFromString(@"SBLockScreenManager") sharedInstance];
   gLocked = what == SRShownLock;
   if (gLocked) {
-    [lock lockUIFromSource:1 withOptions:nil];
+    [[NSClassFromString(@"SBLockScreenManager") sharedInstance] lockUIFromSource:1 withOptions:nil];
   } else {
     gHome = what == SRShownHome;
-    [[lock coverSheetPresentationManager] setCoverSheetPresented:NO animated:NO withCompletion:nil];
   }
   for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
     if ([scene isKindOfClass:NSClassFromString(@"SBWindowScene")]) {
+      if (!gLocked) {
+        [[(id)scene coverSheetPresentationManager] setCoverSheetPresented:NO animated:NO withCompletion:nil];
+      }
       [[scene valueForKey:@"controlCenterController"] dismissAnimated:NO];
     }
   }
