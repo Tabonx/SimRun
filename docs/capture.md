@@ -51,7 +51,7 @@ what stands around it.
 A picture is compared with the one of the same name in that folder: the lines of text that are gone (`-`) and new (`+`),
 then the pictures, as [`simrun diff`](cli.md#screenshots) does: the clock and a caret don't count. Where they differ,
 `<state>-diff.png` has before, after, and after with the changes in red.
-A state that differs or fails is taken once more,
+A state that differs or fails is taken once more, from the same data as the first time,
 as an image may just have come late. A state that ran out of time isn't.
 
 The exit status is 1 if a state failed or differs. `--json` has all of it.

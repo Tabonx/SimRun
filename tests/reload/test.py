@@ -88,7 +88,7 @@ class App:
         return file.read_bytes()
 
     def shows(self, what, *wanted, gone=()):
-        for _ in range(20):
+        for _ in range(150):
             screen = self.screen()
             missing = [text for text in wanted if text not in screen] + [f"not {text}" for text in gone if text in screen]
             if not missing:

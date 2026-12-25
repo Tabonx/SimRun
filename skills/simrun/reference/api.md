@@ -124,7 +124,7 @@ error shows what was expected and what was found.
 - **Matchers:** `toBeVisible()`, `toBeHidden()`, `toBeEnabled()`, `toBeDisabled()`, `toBeSelected()`,
   `toBeChecked()`, `toBeAttached()`, `toBeFocused()`, `toHaveText(t)` (name), `toContainText(t)`, `toHaveValue(v)`, `toHaveCount(n)`.
 - **Matching:** `t` and `v` match exactly after whitespace is collapsed, or as a RegExp.
-- **Negating:** `.not` negates any matcher: `await expect(loc).not.toBeVisible()`.
+- **Negating:** `.not` negates any matcher: `await expect(loc).not.toBeVisible()`. It still needs the element, but for `toBeVisible`, `toBeAttached` and `toHaveCount`.
 - **Timeout:** the last argument can be `{ timeout }`, as in `toHaveText("Done", { timeout: 10000 })`.
 - **Strictness:** every matcher except `toBeHidden` and `toHaveCount` needs exactly one match.
 
