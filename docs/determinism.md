@@ -162,6 +162,8 @@ so:
 - A new request fails with -1009, or waits if its session has `waitsForConnectivity`, and goes out once the network is
   back. What the app's `URLCache` has is still answered.
 - A web view fails to load.
+- This Mac stays within reach of sockets, Network.framework and web views, as a device is of itself. But a `URLSession` request to
+  `localhost` fails with -1009 at once, because a server there usually stands in for one far away.
 
 This is iOS's own doing. In a Simulator process Network.framework asks the kernel for a route to the destination, and asks
 again when configd says that the network has changed. `http/offline.m` answers that there is none, except to this Mac, and has it

@@ -3,8 +3,9 @@
 // app's requests are seen before they are encrypted, and the ones that go on are made again by a session of ours.
 //
 // That happens only when there is something to do (record, replay, conditions, a script's routes, a manual clock);
-// otherwise requests take their usual way and are only noted, also in an app that is offline (offline.m). WebSockets,
-// background sessions, web views and connections made with Network.framework or sockets aren't seen.
+// otherwise requests take their usual way and are only noted, also in an app that is offline (offline.m), except those to
+// this Mac, which fail here. WebSockets, background sessions, web views and connections made with Network.framework or
+// sockets aren't seen.
 #import "http.h"
 #include <dlfcn.h>
 #include <objc/runtime.h>
@@ -231,13 +232,16 @@ static NSURLSession *Session(void) {
   atomic_bool _waits;
 }
 
+static BOOL IsThisMac(NSString *host) {
+  return [host isEqual:@"localhost"] || [host hasPrefix:@"127."] || [host isEqual:@"::1"];
+}
 + (BOOL)canInitWithRequest:(NSURLRequest *)request {
   NSString *scheme = request.URL.scheme.lowercaseString;
   if ((![scheme isEqual:@"http"] && ![scheme isEqual:@"https"]) || [NSURLProtocol propertyForKey:kOurs inRequest:request]) {
     return NO;
   }
   SRNetworkConditions *c = SRNetworkGetConditions();
-  return SRNetworkRecords() || SRNetworkReplays() || (c && !c.offline) || Router();
+  return SRNetworkRecords() || SRNetworkReplays() || (c && (!c.offline || IsThisMac(request.URL.host.lowercaseString))) || Router();
 }
 + (BOOL)canInitWithTask:(NSURLSessionTask *)task {
   return ![task isKindOfClass:NSURLSessionWebSocketTask.class] && [self canInitWithRequest:task.currentRequest];

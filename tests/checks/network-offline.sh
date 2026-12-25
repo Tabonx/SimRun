@@ -1,7 +1,7 @@
 #!/bin/zsh -f
 # check: needs=network
 # An app that is offline sees no network, in URLSession, Network.framework, SCNetworkReachability and web views, and sees it
-# again after. This Mac itself stays within reach, as in airplane mode. What the app says it prints, without a flush.
+# again after. Connections to this Mac itself still work, as in airplane mode. What the app says it prints, without a flush.
 python3 $ROOT/tests/net/server.py > $TMP/server &
 trap "kill $!; simrun quit NetTest -p $PROFILE" EXIT
 fail() { echo "FAIL $1"; cat $TMP/server; simrun logs NetTest -p $PROFILE; exit 1; }
@@ -48,8 +48,10 @@ wait_for "page failed NSURLErrorDomain -1009"
 eval_ "objc.send('Net', 'loadCached:', '$url/cached')"
 wait_for "loaded 200, 35 bytes"
 forget
-eval_ "objc.send('Net', 'load:', 'http://127.0.0.1:$port/local')"
-wait_for "loaded 200, 35 bytes"
+eval_ "objc.send('Net', 'load:', 'http://127.0.0.1:$port/refused')"   # a server on this Mac stands in for one far away
+wait_for "failed NSURLErrorDomain -1009"
+eval_ "objc.send('Net', 'connect:port:', '127.0.0.1', $port)"
+wait_for "connection: ready"
 eval_ "objc.send('Net', 'loadPatiently:', '$url/patient')"
 wait_for "waits for connectivity"
 grep -E "refused|patient" $TMP/server && fail "a request got out"

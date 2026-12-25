@@ -182,7 +182,7 @@ These see the app's `URLSession` requests, not web views, WebSockets or backgrou
 | `app.route(pattern, (route, request) => …)` | Decides about each: `route.fulfill(response)`, `route.abort(reason)`, `route.continue()`, `route.fallback()` (the next route that matches). |
 | `app.unroute(pattern?)` | Removes the pattern's routes, or all. |
 | `app.network.requests(pattern?)` | The requests since the launch: `{ method, url, status, error, from, ms }`. `from` is `network`, `cache`, `recording`, `route` or `none` (offline). One on its way has no `from` yet. |
-| `app.network.setOffline(offline)` | Airplane Mode, on or off. Web views, WebSockets, `NWPathMonitor` and `waitsForConnectivity` follow it too. This Mac (`localhost`) stays within reach. |
+| `app.network.setOffline(offline)` | Airplane Mode, on or off. Web views, WebSockets, `NWPathMonitor` and `waitsForConnectivity` follow it too. A `URLSession` request to `localhost` fails too, but sockets and web views still reach it. |
 | `app.network.setConditions({ latency, bytesPerSecond })` | Delays each response by `latency` ms and slows it down. `null`: neither. |
 
 - **Pattern:** a glob (`**/v1/*`), a RegExp or a function of the URL. The newest route that matches is asked.
