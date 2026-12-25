@@ -163,8 +163,15 @@ const quietened = async ({ quiet = 100, timeout = 2000, resume = false } = {}) =
   return false;
 };
 
+const points = (...numbers) => {
+  if (!numbers.every(Number.isFinite)) {
+    throw new TypeError(`a touch takes points on the screen, not ${numbers.map(internal.formatJSON).join(', ')}. An element is tapped with app.getByText("Save").tap()`);
+  }
+};
+
 // A tap at scene points: finger down, up `hold` ms later.
 internal.tapAt = async (x, y, hold = 50) => {
+  points(x, y);
   internal.stir();
   native.ui.touch(0, 1, x, y);
   await sleep(hold);
@@ -184,6 +191,7 @@ internal.crown = async (delta, duration = 300) => {
 
 // A drag from (x0, y0) to (x1, y1) over `duration` ms.
 internal.swipe = async (x0, y0, x1, y1, duration = 300) => {
+  points(x0, y0, x1, y1);
   internal.stir();
   const steps = Math.max(2, Math.round(duration / 16));
   native.ui.touch(0, 1, x0, y0);
