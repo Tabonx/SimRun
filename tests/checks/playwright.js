@@ -42,6 +42,7 @@ await expect(page.getByTestId('missing')).not.toBeVisible();
 await throwsMatching(() => page.getByTestId('missing').isDisabled({ timeout: 100 }), /after 100 ms/);
 await throwsMatching(() => toggle.tap({ timeout: '1000' }), /a timeout is a number of ms, not "1000"/);
 await throwsMatching(() => page.setDefaultTimeout(), /a timeout is a number of ms/);
+await throwsMatching(() => expect(toggle).toHaveCount('1', { timeout: 100 }), /expected: "1" elements/);
 await throwsMatching(() => page.tap('A toggle'), /takes points on the screen, not "A toggle"/);
 await throwsMatching(() => page.swipe(200, 600), /takes points on the screen/);
 for (const settings of ['appearance=dark', null, undefined, {}]) {
