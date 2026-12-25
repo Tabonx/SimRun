@@ -318,7 +318,7 @@ static NSDictionary *Image(NSData *png) {
   }
   NSString *app = a[@"app"] ?: _app;
   if (!app) {
-    *error = @"No app has been launched here yet: launch one, or name a running one in `app` (list_apps shows them)";
+    *error = @"No app has been launched here yet: launch one, or name one in `app` (list_apps shows those running)";
     return @[];
   }
   if ([tool isEqualToString:@"relaunch"]) {
@@ -449,7 +449,7 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"snapshot": Property(@"boolean", @"Also return a snapshot after the script."),
       @"film": Property(@"boolean", @"Also return what moved meanwhile: up to 24 frames in one image, each with its time. To judge an animation."),
     }, @[ @"script" ]);
-    tool(@"logs", @"The end of an app's stdout and stderr, and for one that has exited, why. Launch with environment { OS_ACTIVITY_DT_MODE: 1 } to have NSLog and os_log in it.", YES,
+    tool(@"logs", @"The end of an app's stdout and stderr, and for one that has exited, why. Launch with environment { \"OS_ACTIVITY_DT_MODE\": \"1\" } to have NSLog and os_log in it.", YES,
          @{ @"app": app, @"lines": Property(@"integer", @"How many lines. Default 100.") }, @[]);
     tool(@"pick_files", @"Answer the file picker an app has open, or opens within 10 s. Pickers show nothing in a snapshot. Returns a snapshot of the result.", NO,
          @{ @"app": app, @"paths": @{ @"type": @"array", @"items": strings, @"description": @"The files to choose, or the folder to save to. None: cancel the picker." } }, @[]);
@@ -530,7 +530,8 @@ static NSString *Misuse(NSDictionary *tool, NSDictionary *arguments) {
                                         [[properties.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]];
     }
     if (!Fits(arguments[name], schema)) {
-      return [NSString stringWithFormat:@"`%@` has to be %@", name, schema[@"enum"] ? [schema[@"enum"] componentsJoinedByString:@", "] : [@"of type " stringByAppendingString:schema[@"type"]]];
+      return [NSString stringWithFormat:@"`%@` has to be %@%@", name, schema[@"enum"] ? [schema[@"enum"] componentsJoinedByString:@", "] : [@"of type " stringByAppendingString:schema[@"type"]],
+                                        schema[@"items"] || schema[@"additionalProperties"] ? @", its values strings" : @""];
     }
   }
   return nil;

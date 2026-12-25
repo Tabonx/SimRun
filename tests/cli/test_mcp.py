@@ -37,6 +37,7 @@ class Protocol(unittest.TestCase):
         self.assertEqual(self.mcp.request("tools/call", {"name": "x"})["error"]["code"], -32602)
         for tool, arguments, message in (("tap", {}, "No app has been launched"), ("launch", {}, "needs `app`"),
                                          ("launch", {"app": 1}, "of type string"), ("launch", {"app": "x", "arguments": [1]}, "of type array"),
+                                         ("launch", {"app": "x", "environment": {"OS_ACTIVITY_DT_MODE": 1}}, "its values strings"),
                                          ("tap", {"where": "x"}, "no argument `where`"), ("swipe", {"direction": "north"}, "up, down, left, right")):
             worked, text, _ = self.mcp.call(tool, **arguments)
             self.assertFalse(worked)
