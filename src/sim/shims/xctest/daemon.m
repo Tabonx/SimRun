@@ -630,8 +630,9 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
       completion(problem ?: Error(@"no app under test is in the foreground"));
       return;
     }
+    BOOL beside = t.springBoard != 0;   // not one that this touch has the app start
     [t.peer send:@{ @"op": @"play", @"events": events } reply:^(NSDictionary *answer) {
-      if (answer[@"error"] || !t.springBoard) {
+      if (answer[@"error"] || !beside) {
         completion(answer[@"error"]);
         return;
       }
