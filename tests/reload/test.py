@@ -2,7 +2,7 @@
 """Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
 into itself and once as a framework), and on SUI, which swiftc builds.
 
-Usage: tests/reload/test.py [solo] [duo] [sui] [watch] [build]     builds them into build/reload, runs them in tools/sandbox, headless
+Usage: tests/reload/test.py [solo] [duo] [sui] [watch] [build]     builds them in build/reload, runs them in tools/sandbox, headless
 """
 import hashlib
 import os
@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SIMRUN = "simrun" if "CHECKS" in os.environ else ROOT / "tools/sandbox"   # tests/check.py has a server of its own
-WORK = ROOT / "build/reload"
+WORK = ROOT / "build/reload" / ("-".join(sys.argv[1:]) or "all")   # the checks reload and build run at the same time
 RELOADED, FAILED, NEEDS_RELAUNCH = 0, 1, 8
 failures = []
 
