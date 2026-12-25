@@ -242,7 +242,7 @@ Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright
 - **Microphone and camera:** launch with `--mic speech.m4a` or `--camera qr.png`. With files, macOS asks the user for no
   permission. The audio plays from its start each time the app starts recording.
 
-## Appearance, text size, orientation, language
+## Appearance, text size, orientation, language, time zone
 
 `simrun set` switches in a running app what the Simulator's menus and `simctl ui` / `simctl status_bar` do:
 
@@ -250,6 +250,7 @@ Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright
 simrun set MyApp appearance=dark text-size=accessibility3
 simrun set MyApp orientation=landscape-left
 simrun set MyApp locale=ar_EG                    # starts the app again in the same process: its state is gone
+simrun set MyApp time-zone=Asia/Tokyo            # the app is told, as on a trip; its calendar notifications move with it
 simrun set MyApp time=9:41 battery-level=100     # the status bar
 simrun set MyApp keyboard=software               # the on-screen keyboard; tap its keys with getByRole("key", …)
 simrun set MyApp appearance=default              # back; without pairs it prints what is set

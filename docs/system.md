@@ -76,6 +76,8 @@ connection options.
 and calendar triggers, badges, `willPresent` and `didReceive`. The stand-in keeps requests in the app's container, and
 delivers one whose time comes while the app is suspended or not running at the next launch. As on iOS, a request whose
 time has already passed when it is added isn't kept, and the app gets no error. One that repeats stays, without a time.
+A calendar trigger without a time zone of its own follows the app's when `simrun set time-zone=…` changes it. An hour the
+change skips isn't delivered late.
 
 `simrun push` delivers a payload as APNs would: an alert is a notification, `content-available` calls
 `didReceiveRemoteNotification`. The Simulator's `simctl push` refuses a payload that is only that. The top-level key

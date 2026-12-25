@@ -18,6 +18,7 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 | `keyboard` | `hardware`: the Mac's keyboard types (default); `software`: the on-screen keyboard comes up |
 | `locale` | the app's language and region: `cs`, `ar_EG`, `pt-BR` |
 | `layout-direction` | `ltr`, `rtl` |
+| `time-zone` | the zone the app is in: `Europe/Prague`, `UTC` |
 | `springboard` | `on`, `off` (default): iOS's own permission alerts, banners, Home Screen and Lock Screen ([springboard.md](springboard.md)) |
 | `status-bar` | `on`, `off`: leaves the status bar out |
 | `time` | `H:MM`, 24 hours; shown as the region writes it |
@@ -29,6 +30,11 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 - `locale` and `layout-direction` are read once by an app, so they start it again, as iOS does when the language changes.
   The process, its window and its log stay (`execve`), its state doesn't. `simrun set` returns when the new UI has settled.
   Both go into `NSArgumentDomain`, where Xcode's App Language option puts them.
+- `time-zone` changes while the app runs, as on a trip: `NSSystemTimeZoneDidChange`, then
+  `applicationSignificantTimeChange` and its notification, all on the main thread. The Simulator's app gets the same after
+  the Darwin notifications a device posts. Scheduled notifications follow it ([system.md](system.md#notifications)). The
+  date stays what `--date` and `--clock` make it. `default` is the launch's `--time-zone`, or the Mac's. A web page that is
+  already open keeps the old zone.
 - Watch apps have no settings.
 
 ## The status bar

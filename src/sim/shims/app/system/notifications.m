@@ -232,6 +232,18 @@ static void SRSchedule(void) {
   }
 }
 
+// A calendar trigger without a zone of its own follows the device's: iOS counts from now on, so an hour the change skips
+// isn't delivered late.
+static void SRTimeZoneChanged(void) {
+  for (NSString *identifier in gPending) {
+    if ([gPending[identifier].trigger isKindOfClass:UNCalendarNotificationTrigger.class]) {
+      gSince[identifier] = [NSDate date];
+    }
+  }
+  SRSave();
+  SRSchedule();
+}
+
 // ---------------------------------------------------------------- usernotificationsd's service (UNUserNotificationServerProtocol)
 @interface SRNotificationService : NSObject
 @end
@@ -683,6 +695,11 @@ void SRNotificationsStart(void) {
     SRLoad();
     SRSchedule();
   });
+  [NSNotificationCenter.defaultCenter addObserverForName:NSSystemTimeZoneDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+    dispatch_async(gQueue, ^{
+      SRTimeZoneChanged();
+    });
+  }];
   SRStandInFor(@"com.apple.usernotifications.listener", ^(NSXPCConnection *connection) {
     Class interfaces = NSClassFromString(@"UNUserNotificationService");
     connection.exportedInterface = [interfaces serverInterface];

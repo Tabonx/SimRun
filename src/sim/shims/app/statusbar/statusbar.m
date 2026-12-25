@@ -30,6 +30,8 @@ typedef enum { SRBatteryDraining, SRBatteryCharging, SRBatteryCharged } SRBatter
 - (void)updateWithData:(id)data;
 - (id)initWithDate:(NSDate *)date;
 - (void)setDateEntry:(id)entry;
++ (NSDateFormatter *)timeFormatter;
++ (NSDateFormatter *)shortTimeFormatter;
 + (id)entryWithStringValue:(NSString *)value;
 - (void)setWifiEntry:(id)entry;
 - (void)setCellularEntry:(id)entry;
@@ -112,6 +114,9 @@ static SRNetworkStatus Status(NSString *key, SRNetworkStatus fallback) {
 static id Data(void) {
   NSDate *date = SRStatusBarTime(SRSetting(@"time")) ?: NSDate.date;
   BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+  Class status = NSClassFromString(@"STStatusBarData");
+  [[status timeFormatter] setTimeZone:NSTimeZone.systemTimeZone];   // shared ones, which keep the zone of their first use
+  [[status shortTimeFormatter] setTimeZone:NSTimeZone.systemTimeZone];
   id data = [[NSClassFromString(@"STMutableStatusBarData") alloc] initWithDate:date];
   [data setDateEntry:DateEntry(date)];
   NSString *network = SRSetting(@"data-network") ?: @"wifi";

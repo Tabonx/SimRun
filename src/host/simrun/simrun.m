@@ -783,7 +783,7 @@ static const struct {
   { "screenshot", Screenshot, "save the screen of an app" },
   { "diff", Diff, "whether two screenshots show the same, and where not" },
   { "capture", Capture, "pictures of many states, devices and settings at once; compare with earlier ones" },
-  { "set", Set, "change appearance, text size, orientation, status bar and more" },
+  { "set", Set, "change appearance, text size, orientation, time zone, status bar and more" },
   { "logs", Logs, "what an app has written, and why it exited" },
   { "crash", Crash, "why an app crashed last" },
   { "list", List, "the running apps" },

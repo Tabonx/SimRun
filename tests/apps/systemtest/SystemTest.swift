@@ -32,7 +32,22 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     center.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: nil) { _ in
       event("protected data is back: \(UIApplication.shared.isProtectedDataAvailable)")
     }
+    let formatter = DateFormatter()
+    formatter.dateFormat = "HH:mm"
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    let format = { formatter.string(from: Date(timeIntervalSince1970: 0)) }
+    let calendar = Calendar.autoupdatingCurrent, zone = TimeZone.autoupdatingCurrent
+    _ = format()
+    center.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: nil) { _ in
+      event("time zone \(TimeZone.current.identifier) \(zone.identifier) \(calendar.timeZone.identifier) \(Calendar.current.timeZone.identifier) \(format()) main \(Thread.isMainThread)")
+    }
+    center.addObserver(forName: UIApplication.significantTimeChangeNotification, object: nil, queue: nil) { _ in
+      event("significant time change \(NSTimeZone.system.identifier)")
+    }
     return true
+  }
+  func applicationSignificantTimeChange(_ app: UIApplication) {
+    event("told of a significant time change")
   }
   func applicationDidReceiveMemoryWarning(_ app: UIApplication) {
     event("memory warning")
@@ -156,6 +171,7 @@ struct ContentView: View {
           ForEach(Array(events.lines.enumerated()), id: \.offset) { Text($1) }
         }
       }
+      .listSectionSpacing(.compact)
       .navigationTitle("System")
     }
   }

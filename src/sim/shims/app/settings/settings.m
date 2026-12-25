@@ -3,6 +3,7 @@
 #import "settings.h"
 #import "app.h"
 #import "language.h"
+#import "timezone.h"
 #include "scenes/scenes.h"
 #include "springboard/springboard.h"
 #include "statusbar/statusbar.h"
@@ -72,6 +73,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     v[@"appearance"] = @[ @"light", @"dark" ];
     v[@"text-size"] = [TextSizes().allKeys sortedArrayUsingSelector:@selector(compare:)];
     v[@"locale"] = @[ @"a locale (ar_EG)" ];
+    v[@"time-zone"] = @[ @"a time zone (Europe/Prague)" ];
     v[@"layout-direction"] = @[ @"ltr", @"rtl" ];
     v[@"keyboard"] = @[ @"hardware", @"software" ];
     v[@"springboard"] = @[ @"on", @"off" ];
@@ -93,7 +95,8 @@ static NSString *Problem(NSString *key, NSString *value) {
   if ([value isEqualToString:@"default"] || !allowed.count || [allowed containsObject:value]) {
     return nil;
   }
-  if (([key isEqualToString:@"time"] && SRStatusBarTime(value)) || ([key isEqualToString:@"locale"] && SRLocaleExists(value))) {
+  if (([key isEqualToString:@"time"] && SRStatusBarTime(value)) || ([key isEqualToString:@"locale"] && SRLocaleExists(value))
+      || ([key isEqualToString:@"time-zone"] && SRTimeZoneExists(value))) {
     return nil;
   }
   int low, high;
@@ -146,6 +149,12 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
       ApplySwitch(key, value);
     } else if ([key isEqualToString:@"keyboard"] && gStarted) {
       [(id)UIDevice.currentDevice _hardwareKeyboardAvailabilityChanged];
+    } else if ([key isEqualToString:@"time-zone"]) {
+      SRTimeZoneSet(value);
+      if (gStarted) {
+        SRTimeZoneTell();
+      }
+      SRStatusBarUpdate();
     } else if (SRStatusBarValues()[key]) {
       SRStatusBarUpdate();
     }

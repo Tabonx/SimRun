@@ -71,6 +71,22 @@ class Notifications(AppTest):
         self.assertEqual([n["id"] for n in listed["pending"]], ["every yesterday"])
         self.assertEqual(listed["delivered"], [])
 
+    def test_time_zone(self):
+        simrun("quit", self.app)
+        self.launch("--clock", "manual", "--date", "2031-05-06T08:00", "--time-zone", "UTC")
+        self.allow()
+        self.tap("Notify at noon")
+        self.wait("scheduled noon")
+        self.assertEqual(self.listed()["pending"][0]["next"], "2031-05-06T12:00:00Z")
+        self.do("set", "time-zone=Asia/Tokyo")   # 17:00
+        self.assertEqual(self.listed()["pending"][0]["next"], "2031-05-07T12:00:00+09:00")
+        self.do("set", "time-zone=default")
+        self.eval("await app.clock.fastForward('02:00:00')")
+        self.do("set", "time-zone=Europe/Moscow")   # from 10:00 to 13:00
+        listed = self.listed()
+        self.assertEqual(listed["pending"][0]["next"], "2031-05-07T12:00:00+03:00")
+        self.assertEqual(listed["delivered"], [])
+
     def test_delivered_early(self):
         self.allow()
         self.tap("Notify at noon")

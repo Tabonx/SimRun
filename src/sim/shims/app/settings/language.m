@@ -1,6 +1,7 @@
 // language — see language.h.
 #import "language.h"
 #import "settings.h"
+#import "timezone.h"
 #import "app.h"
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
@@ -36,6 +37,7 @@ void SRLanguageRestart(void) {
     [lines addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
   }];
   setenv("SIMRUN_SETTINGS", [lines componentsJoinedByString:@"\n"].UTF8String, 1);
+  SRTimeZoneSet(nil);
   char path[4 * MAXPATHLEN];
   uint32_t size = sizeof path;
   _NSGetExecutablePath(path, &size);
