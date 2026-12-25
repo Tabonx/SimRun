@@ -65,6 +65,7 @@ struct HomePage: View {
         NavigationLink("Nested") { NestedPage(level: 1) }
         NavigationLink("Web") { WebPage() }
         NavigationLink("Bar") { BarPage() }
+        NavigationLink("Pinned") { PinnedPage() }
       }
       .navigationTitle("Overlays")
       .toolbar { Button("Bare window") { showBareWindow() } }
@@ -186,6 +187,33 @@ struct BarPage: View {
       }
       .tabItem { Label("Rows", systemImage: "list.bullet") }
       Text("Other tab").tabItem { Label("Other", systemImage: "circle") }
+    }
+    .navigationTitle(last)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+// Rows that go below a button SwiftUI draws over them, in the view they are in too.
+struct PinnedPage: View {
+  @State private var last = "none"
+  @State private var on: Set<Int> = []
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 0) {
+        ForEach(1..<41) { n in
+          if n.isMultiple(of: 2) {
+            Button { last = "row \(n)" } label: { Text("Row \(n)").frame(maxWidth: .infinity).frame(height: 55).contentShape(Rectangle()) }
+          } else {
+            Toggle("Row \(n)", isOn: Binding { on.contains(n) } set: { _ in on.formSymmetricDifference([n]); last = "row \(n)" }).frame(height: 55)
+          }
+        }
+      }
+    }
+    .safeAreaInset(edge: .bottom) {
+      VStack {
+        Button("Pinned button") { last = "pinned" }.buttonStyle(.borderedProminent)
+        Button("Below it") { last = "below" }.frame(maxWidth: .infinity)
+      }
     }
     .navigationTitle(last)
     .navigationBarTitleDisplayMode(.inline)

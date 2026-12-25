@@ -3,9 +3,9 @@
 // A touch at an element's activation point isn't always the element's own action. SwiftUI merges a card and the button
 // on it into one element that is named after the button and does the button's action, while its middle is the card; a
 // Menu in a list row is as wide as the row, but opens only from its label. The parts an element was merged from are its
-// automationElements (what XCUITest lists below it), so the tap goes to the part that acts. A point another view covers
-// (a floating tab bar, the keyboard) is moved to one that isn't. All of this goes by UIKit's hit test; what SwiftUI draws
-// over an element inside the same hosting view can't be told from it.
+// automationElements (what XCUITest lists below it), so the tap goes to the part that acts. A point something else covers
+// is moved to one that isn't: another view (a floating tab bar, the keyboard) by UIKit's hit test, a button SwiftUI draws
+// over the element inside the same hosting view by VoiceOver's.
 #import <UIKit/UIKit.h>
 #include "script.h"
 #include "hid/hid.h"
@@ -99,6 +99,31 @@ static NSString *SRCoverName(UIView *v) {
   return v ? [@"a " stringByAppendingString:[NSStringFromClass(v.class) componentsSeparatedByString:@"GVS_"][0]] : @"nothing that takes touches";
 }
 
+@interface UIView (SRAccessibilityHitTest)
+- (id)_accessibilityHitTest:(CGPoint)point withEvent:(UIEvent *)event;
+@end
+
+static BOOL SRIsIn(id e, id container) {
+  for (int i = 0; e && i < 100; i++) {
+    if (e == container) {
+      return YES;
+    }
+    e = [e isKindOfClass:UIView.class] ? [e superview] : [e respondsToSelector:@selector(accessibilityContainer)] ? [e accessibilityContainer] : nil;
+  }
+  return NO;
+}
+
+// The button or the like that takes a tap at p instead of e.
+static id SRButtonOver(id e, CGPoint p) {
+  UIWindow *w = SRHIDWindowAt(p);
+  if (![w respondsToSelector:@selector(_accessibilityHitTest:withEvent:)]) {
+    return nil;
+  }
+  id hit = [w _accessibilityHitTest:[w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace] withEvent:nil];
+  return hit && SRActs(hit) && !SRIsIn(hit, e) && !SRIsIn(e, hit) && ![SRParts(e) containsObject:hit] &&
+                 !CGRectContainsRect([hit accessibilityFrame], [e accessibilityFrame]) ? hit : nil;
+}
+
 NSDictionary *SRTapPoint(id e) {
   id target = SRActingPart(e) ?: e;
   UIView *own = SRViewOf(e);
@@ -119,17 +144,21 @@ NSDictionary *SRTapPoint(id e) {
   if (SRSpringBoardIsAt(p)) {
     return @{ @"covered": @"what iOS shows over the app (springboard.snapshot() has it)" };
   }
-  UIView *cover = nil;
+  NSString *cover = nil;
   const CGPoint at[] = { { .5, .5 }, { .5, .15 }, { .5, .85 }, { .15, .5 }, { .85, .5 } };
-  for (int i = -1; i < (int)(sizeof at / sizeof *at); i++) {
+  // A row that names another point than its middle, as one with a switch does, takes a tap only there.
+  int others = fabs(p.x - CGRectGetMidX([target accessibilityFrame])) > 1 ? 0 : sizeof at / sizeof *at;
+  for (int i = -1; i < others; i++) {
     CGPoint q = i < 0 ? p : CGPointMake(f.origin.x + f.size.width * at[i].x, f.origin.y + f.size.height * at[i].y);
     UIView *v = SRViewTouchedAt(q);
-    if (v && (!own || [v isDescendantOfView:own] || [own isDescendantOfView:v])) {
+    BOOL reaches = v && (!own || [v isDescendantOfView:own] || [own isDescendantOfView:v]);
+    id button = reaches ? SRButtonOver(e, q) : nil;
+    if (reaches && !button) {
       return @{ @"x": @(q.x), @"y": @(q.y) };
     }
-    cover = i < 0 ? v : cover;
+    cover = cover ?: button ? [NSString stringWithFormat:@"\"%@\"", [button accessibilityLabel]] : SRCoverName(v);
   }
-  return @{ @"covered": SRCoverName(cover) };
+  return @{ @"covered": cover };
 }
 
 static BOOL SRInTransition(UIViewController *vc, NSHashTable *seen) {

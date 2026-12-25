@@ -199,4 +199,20 @@ await step('rows below a floating tab bar', async () => {
   await expect(app.getByText('Other tab')).toHaveCount(0);
 });
 
+await step('taps get to rows below a button that SwiftUI draws over them', async () => {
+  await app.getByTestId('BackButton').tap();
+  await app.scrollToEnd();
+  await button('Pinned').tap();
+  const { frame: pinned } = await button('Pinned button').info();
+  const rows = (await app.ax.elements({ all: true })).filter(e => /^Row \d/.test(e.name));
+  const covered = rows.filter(e => e.tapPoint && e.tapPoint.y > pinned.y && e.frame.y < pinned.y + pinned.height);
+  if (!covered.length) {
+    throw new Error('no row is below the pinned button');
+  }
+  for (const { role, name } of [...covered, rows[rows.length - 1]]) {
+    await app.getByRole(role, { name, exact: true }).tap();
+    await expect(app.getByRole('heading', { name: name.toLowerCase(), exact: true })).toBeVisible();
+  }
+});
+
 console.log('all steps passed');
