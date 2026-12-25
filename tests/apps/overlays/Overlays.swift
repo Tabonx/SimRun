@@ -69,6 +69,7 @@ struct HomePage: View {
         NavigationLink("Clipped") { ClippedPage() }
         NavigationLink("Banner") { BannerPage() }
         NavigationLink("Links") { LinksPage() }
+        NavigationLink("Drag") { DragPage() }
       }
       .navigationTitle("Overlays")
       .toolbar { Button("Bare window") { showBareWindow() } }
@@ -361,5 +362,62 @@ struct TapsPage: View {
       return c
     }
     func updateUIView(_ v: UIControl, context: Context) {}
+  }
+}
+
+// What lifts under a finger that stays: rows of a List and of a UITableView, and a tile that goes to a box.
+struct DragPage: View {
+  @State private var rows = (1..<31).map { "Row \($0)" }
+  @State private var box = "empty"
+  var body: some View {
+    VStack(spacing: 0) {
+      Text(rows.prefix(4).joined(separator: ", ")).accessibilityIdentifier("rows")
+      List {
+        ForEach(rows, id: \.self) { Text($0).contextMenu { Button("Pin") {} } }
+          .onMove { rows.move(fromOffsets: $0, toOffset: $1) }
+          .onDelete { rows.remove(atOffsets: $0) }
+      }
+      .frame(height: 260)
+      TableView().frame(height: 210)
+      HStack {
+        Text("Tile").padding().background(.teal).draggable("a tile")
+        Spacer()
+        Text("Box: \(box)").padding().background(.yellow).accessibilityIdentifier("box")
+          .dropDestination(for: String.self) { items, _ in
+            box = items.joined()
+            return true
+          }
+      }
+      .padding()
+    }
+    .navigationTitle("Drag")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+
+  struct TableView: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ c: Controller, context: Context) {}
+
+    final class Controller: UITableViewController, UITableViewDragDelegate {
+      private var cells = (1..<5).map { "Cell \($0)" }
+      override func viewDidLoad() {
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+        tableView.dragDelegate = self
+        tableView.dragInteractionEnabled = true
+        tableView.accessibilityIdentifier = "table"
+      }
+      override func tableView(_ t: UITableView, numberOfRowsInSection section: Int) -> Int { cells.count }
+      override func tableView(_ t: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
+        let cell = t.dequeueReusableCell(withIdentifier: "cell", for: path)
+        cell.textLabel?.text = cells[path.row]
+        return cell
+      }
+      override func tableView(_ t: UITableView, moveRowAt from: IndexPath, to: IndexPath) {
+        cells.insert(cells.remove(at: from.row), at: to.row)
+      }
+      func tableView(_ t: UITableView, itemsForBeginning session: UIDragSession, at path: IndexPath) -> [UIDragItem] {
+        [UIDragItem(itemProvider: NSItemProvider())]
+      }
+    }
   }
 }

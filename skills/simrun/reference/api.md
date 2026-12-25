@@ -77,6 +77,8 @@ in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 |---|---|
 | `tap()` | Taps the element: its activation point (where VoiceOver taps), or the button in it that it is named after. |
 | `longPress({ duration = 800 })` | A long press at the same point. |
+| `dragTo(locator, { hold = 550, duration = 500, targetPosition })` | Presses until iOS lifts the element, then moves it onto the other one: reorders rows, moves cards. A row takes the target row's place. Both have to fit on the screen. |
+| `swipe("left", { duration = 300 })` | Swipes over the element, `"left"` for a row's actions. Also `"right"`, `"up"`, `"down"`. |
 | `fill(text)` | Focuses the text field and replaces its text, as one edit. `fill("")` clears it. |
 | `type(text)` | Focuses the text field and types at the cursor, one character at a time. `\n` and `\t` press Enter and Tab. |
 | `press(key)` | Presses a key, into the element if it's a text field. |

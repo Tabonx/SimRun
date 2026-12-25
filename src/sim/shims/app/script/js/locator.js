@@ -134,6 +134,33 @@ class Locator {
     await internal.tapAt(...tapPoint(e), duration);
     await waitForIdle();
   }
+  // dragTo(target): press until iOS lifts what is there (under 450 ms, a LongPressGesture 500) but opens no context menu
+  // yet (700 ms), then move it to the target
+  async dragTo(target, { hold = 550, duration = 500, sourcePosition, targetPosition, timeout } = {}) {
+    if (!(target instanceof Locator)) {
+      throw new TypeError('dragTo takes a locator; app.swipe goes from point to point');
+    }
+    const point = ({ frame, visibleFrame: f }, at) => at ? [frame.x + at.x, frame.y + at.y] : [f.x + f.width / 2, f.y + f.height / 2];
+    await target._one('dragTo', { timeout, enabled: false });
+    const from = await this._one('dragTo', { timeout, reach: true });
+    const [to] = (await target._find()).found;   // before the press: an open context menu hides it
+    if (!to?.visible) {
+      throw new Error(`dragTo: ${this} and ${target} don't fit on the screen at the same time`);
+    }
+    await internal.swipe(...point(from, sourcePosition), ...point(to, targetPosition), duration, hold);
+    await waitForIdle();
+  }
+  // swipe("left"): a finger over the middle half of the element
+  async swipe(direction, { duration, timeout } = {}) {
+    const way = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[direction];
+    if (!way) {
+      throw new TypeError(`swipe: the direction is "up", "down", "left" or "right", not ${show(direction)}`);
+    }
+    const { visibleFrame: f } = await this._one('swipe', { timeout, enabled: false, reach: true });
+    const x = f.x + f.width / 2, y = f.y + f.height / 2, dx = way[0] * f.width / 4, dy = way[1] * f.height / 4;
+    await internal.swipe(x - dx, y - dy, x + dx, y + dy, duration);
+    await waitForIdle();
+  }
   // fill(text): focus the text field, replace what is in it with text
   async fill(text, opts = {}) {
     await this._focus('fill', opts);

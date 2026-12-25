@@ -112,6 +112,8 @@ error lists elements with similar names.
 | | |
 |---|---|
 | `tap()`, `longPress({ duration })` | the element: its activation point, or the button in it that it is named after ([below](#where-a-tap-goes)) |
+| `dragTo(locator, { hold, duration, sourcePosition, targetPosition })` | press for `hold` ms (550) until iOS lifts it, then move it onto the other element ([dragdrop.md](dragdrop.md)) |
+| `swipe("left", { duration })` | a finger over the middle half of the element |
 | `fill(text)` | focus the text field, replace its text in one edit |
 | `type(text)` | focus the text field, type at the cursor one character at a time (`\n`, `\t`: the Enter and Tab keys) |
 | `press(key)` | a key, Playwright's names: `"Enter"`, `"Meta+A"`, `"Shift+Tab"`, `"ArrowDown"` |

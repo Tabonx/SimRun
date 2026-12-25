@@ -149,6 +149,7 @@ What differs from Playwright:
 - Its names work (`page`, `click`, `check`, `inputValue`, `waitForTimeout` and more), but there is no CSS and no `getBy…` on a
   locator.
 - `tap()` goes to the part of the element that does what its name says, around what covers it.
+- `row.dragTo(otherRow)` presses until iOS lifts the row, then moves it. `row.swipe("left")` opens a row's actions.
 - Text fields are `textbox` or `searchbox` and usually have no name. Find an empty one with `getByPlaceholder("Email")`,
   else use an identifier or `.nth(i)`.
 - `fill()` replaces the text, `type()` types at the cursor. The on-screen keyboard stays away, as with a hardware one. An

@@ -175,14 +175,17 @@ internal.crown = async (delta, duration = 300) => {
   }
 };
 
-// A drag from (x0, y0) to (x1, y1) over `duration` ms.
-internal.swipe = async (x0, y0, x1, y1, duration = 300) => {
+// A drag from (x0, y0) to (x1, y1) over `duration` ms. After a press of `hold` ms it leaves fast, before a context menu
+// opens, and arrives slowly, for what it carries to follow.
+internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 0) => {
   internal.stir();
   const steps = Math.max(2, Math.round(duration / 16));
   native.ui.touch(0, 1, x0, y0);
+  await (hold && sleep(hold));
   for (let i = 1; i <= steps; i++) {
     await sleep(duration / steps);
-    native.ui.touch(0, 2, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
+    const way = hold ? 1 - (1 - i / steps) ** 3 : i / steps;
+    native.ui.touch(0, 2, x0 + (x1 - x0) * way, y0 + (y1 - y0) * way);
   }
   native.ui.touch(0, 3, x1, y1);
 };

@@ -6,6 +6,9 @@ from one place in an app to another. The lifted item floats under the finger, dr
 `canHandle`/`sessionDidEnter`/`sessionDidUpdate`/`performDrop`, and the data loads through the source's item
 providers. Dragging between two SimRun apps, or between a sim app and the Mac, is not supported.
 
+In a script `locator.dragTo(other)` drags ([scripting.md](scripting.md)). iOS lifts what can be dragged within 450 ms. If
+the finger hasn't moved 10 points by about 700 ms, a context menu opens instead, so `dragTo` presses for 550 ms and leaves fast.
+
 ```bash
 make tests && DRAGTEST_AUTO=1 build/bin/simrun run build/apps/DragTest.app   # scripted: a cancelled drag, a drop, a text drop
 build/bin/simrun run build/apps/DragTest.app                                 # by hand
