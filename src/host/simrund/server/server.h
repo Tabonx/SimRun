@@ -188,6 +188,7 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 - (void)evalRequest:(NSDictionary *)d client:(SRClient *)client;
 - (NSDictionary *)logsRequest:(NSDictionary *)d;
 - (NSDictionary *)describeExit:(SRRequest *)r;   // { exit, log? } (simrund_proto.h)
+- (void)tell:(SRClient *)client goneApp:(SRRequest *)r when:(NSString *)when;   // once it is known why
 // The app that exited last among those `spec` names, unless one is running.
 - (SRRequest *)endedInstanceMatching:(NSString *)spec profile:(NSString *)profile;
 @end

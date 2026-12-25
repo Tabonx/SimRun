@@ -21,6 +21,17 @@ def launch(*args):
     return simrun_json("run", "--detach", "--headless", "--mute", *args)
 
 
+def block(app, seconds):
+    """Keeps the app's main thread busy."""
+    script = subprocess.Popen([SANDBOX, "eval", app, f"objc.send('NSThread', 'sleepForTimeInterval:', {seconds})"], stderr=subprocess.DEVNULL)
+    time.sleep(0.5)
+    return script
+
+
+def alive(pid):
+    return subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
+
+
 def tearDownModule():
     simrun("stop")
 
@@ -260,6 +271,18 @@ class Exits(unittest.TestCase):
             for script in scripts:
                 said = script.communicate(timeout=30)[1]
                 self.assertEqual(script.returncode, 6, said)
+
+    def test_says_that_an_app_has_gone_that_a_command_waits_for(self):
+        picture = os.path.join(os.path.dirname(FAIL_TEST), "screen.png")
+        for command in ["screenshot", "FailTest", "-o", picture], ["pick", "FailTest", FAIL_TEST]:
+            with self.subTest(command[0]):
+                pid = launch(FAIL_TEST)[1]["pid"]
+                self.addCleanup(block("FailTest", 20).wait)
+                waiting = subprocess.Popen([SANDBOX, *command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                time.sleep(0.5)
+                os.kill(pid, signal.SIGKILL)
+                said = waiting.communicate(timeout=6)[1]
+                self.assertEqual(waiting.returncode, 6, said)
 
     def test_mini_draws_more_than_its_display_has(self):
         launch("-d", "iPhone 13 mini", SUI)

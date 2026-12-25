@@ -158,7 +158,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         return;
       }
       if ([action isEqual:@"screenshot"] || [action isEqual:@"preview"]) {
-        [self screenshotRequest:d preview:[action isEqual:@"preview"] client:c];
+        [self screenshotRequest:d preview:[action isEqual:@"preview"] client:[[SRClient alloc] initWithSocket:c]];
         return;
       }
       BOOL retires = [action isEqual:@"retire"];
@@ -183,50 +183,58 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
 }
 
 // A preview is a look from outside: it doesn't count as using the app.
-- (void)screenshotRequest:(NSDictionary *)d preview:(BOOL)preview client:(int)c {
+- (void)screenshotRequest:(NSDictionary *)d preview:(BOOL)preview client:(SRClient *)client {
   NSDictionary *none = nil;
   SRRequest *r = preview ? [self instanceMatching:SRString(d, @"instance") profile:nil among:[self runningInstances] error:&none]
                          : [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
   if (!r) {
-    SendReply(c, none, nil);
+    [client finish:none];
     return;
   }
   uint64_t drawn = r.session.drawnAt;
   if (preview && drawn && [d[@"since"] isEqual:@(drawn)]) {
-    SendReply(c, @{ @"unchanged": @YES }, nil);
+    [client finish:@{ @"unchanged": @YES }];
     return;
   }
   double own = r.session.screenScale ?: 1, asked = preview ? SRSeconds(d, @"height", 600) / (r.session.screenSize.height ?: 600) : SRSeconds(d, @"scale", own);
   double scale = asked > 0 ? MIN(asked, own) : own;
-  dispatch_block_t take = ^{
+  void (^take)(BOOL) = ^(BOOL gone) {
+    if (gone || r.exitStatus) {
+      [self tell:client goneApp:r when:@"before its picture was taken"];
+      return;
+    }
     [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:scale then:^(NSData *image) {
-      SendReply(c, preview ? (image ? @{ @"jpeg": image, @"drawn": @(drawn) } : @{}) : image ? @{ @"png": image, @"scale": @(scale) }
-                           : SRError(@"failed", @"%@ hasn't shown anything yet", r.title), nil);
+      [client finish:preview ? (image ? @{ @"jpeg": image, @"drawn": @(drawn) } : @{}) : image ? @{ @"png": image, @"scale": @(scale) }
+                           : SRError(@"failed", @"%@ hasn't shown anything yet", r.title)];
     }];
   };
   // A manual clock stands still between scripts: what there is to see is what the last one left.
   if (preview || [d[@"now"] isEqual:@YES] || r.session.suspended || [r.env containsObject:@"CLOCK_RATE=manual"]) {
-    take();
+    take(NO);
   } else {
     [self whenSettled:r do:take];
   }
 }
 
 // Once nothing moves on the app's screen and no request is under way (app.waitForIdle()), after 3 s at the latest.
-- (void)whenSettled:(SRRequest *)r do:(dispatch_block_t)block {
+- (void)whenSettled:(SRRequest *)r do:(void (^)(BOOL gone))block {
   __block BOOL done = NO;
   __block SRScriptRun *run = nil;
-  dispatch_block_t once = ^{
+  void (^once)(BOOL) = ^(BOOL gone) {
     if (!done) {
       done = YES;
       run = nil;
-      block();
+      block(gone);
     }
   };
   run = [r.session runScript:@"await app.waitForIdle({ resume: true })" flags:0 output:^(NSString *key, NSString *text) {
-    dispatch_async(dispatch_get_main_queue(), once);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      once([key isEqual:@"gone"]);
+    });
   }];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, run ? 3 * NSEC_PER_SEC : 0), dispatch_get_main_queue(), once);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, run ? 3 * NSEC_PER_SEC : 0), dispatch_get_main_queue(), ^{
+    once(NO);
+  });
 }
 
 // `run`: launch an app for a client, its output going to the client's terminal (`fds`).
@@ -285,6 +293,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   client.onGone = ^{
     [picker withdrawPick:token];
   };
+  [r afterExit:^{
+    [picker withdrawPick:token];
+    [self tell:client goneApp:r when:@"before it opened a file picker"];
+  }];
 }
 
 // `inspect`: the app's layer tree as text (and, with `png`, the Mac copy drawn as PNG, `3d` spread out in depth), then with `watch` a line per
