@@ -49,6 +49,12 @@ class Widgets(AppTest):
                 shared = simrun_json("widgets", self.app)[1]["widgets"][2]["description"]
                 self.assertEqual(shared, f"file {profile}, defaults {profile}, keychain {profile}")
 
+    def test_the_clock_of_the_app(self):
+        for clock in ["1", "20", "manual", "jump"]:
+            self.launch("--clock", clock, "--date", "2031-05-06T07:08:00Z")
+            timeline, = self.draw("--kind", "now")["widgets"][0]["timelines"]
+            self.assertRegex(timeline["entries"][0]["date"], "^2031-05-06T07:", clock)
+
     def test_mistakes(self):
         for options, message in ((("--kind", "none"), "no widget none"), (("--family", "huge"), "no family huge"),
                                  (("--kind", "colors", "--family", "large"), "No widget comes in the family large"),
