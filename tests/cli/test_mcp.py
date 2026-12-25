@@ -90,6 +90,8 @@ class Driving(unittest.TestCase):
         worked, text, _ = self.mcp.call("system", operation="openurl", arguments={"url": "undeclared://x"})
         self.assertFalse(worked)
         self.assertIn("undeclared", text)
+        for operation in ("lock", "unlock"):
+            self.assertTrue(self.mcp.call("system", operation=operation)[0])
 
     def test_cancelled_call(self):
         slow = self.mcp.send_call("eval", script="await sleep(60000)")

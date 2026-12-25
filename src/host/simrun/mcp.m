@@ -295,7 +295,8 @@ static NSDictionary *Image(NSData *png) {
 }
 
 - (Content *)system:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
-  NSDictionary *reply = System(a[@"operation"], app, a[@"arguments"] ?: @{}, @{});
+  NSString *operation = [a[@"operation"] isEqual:@"unlock"] ? @"foreground" : a[@"operation"];
+  NSDictionary *reply = System(operation, app, a[@"arguments"] ?: @{}, @{});
   if (reply[@"error"]) {
     *error = ErrorText(reply);
     return @[];
@@ -457,7 +458,7 @@ static NSArray<NSDictionary *> *Tools(void) {
     tool(@"restore_state", @"Quit the app, make its data exactly what save_state kept, and launch it again as before. Returns what launch does.", NO,
          @{ @"app": app, @"name": Property(@"string", @"The state's name."), @"waitFor": waitFor, @"timeout": patience }, @[ @"name" ]);
     tool(@"system", @"Have iOS do something to an app. Take a snapshot afterwards to see what came of it. Operations and their arguments:\n"
-                     "openurl { url }: open a URL in it, its own scheme or a universal link. background, foreground, lock, memory-warning: no arguments.\n"
+                     "openurl { url }: open a URL in it, its own scheme or a universal link. background, foreground, lock, unlock, memory-warning: no arguments.\n"
                      "push { payload: { aps: … }, tap, action, text }: push a notification; tap: true also taps it. notifications: those scheduled and delivered; "
                      "notifications-tap { id, action, text }, notifications-deliver { id }, notifications-clear.\n"
                      "privacy { action: grant | revoke | reset, service }: its permissions; without arguments, how they are. "
@@ -474,7 +475,7 @@ static NSArray<NSDictionary *> *Tools(void) {
                      "addmedia { paths }: puts images, videos and vCards (absolute) in the photo library and the contacts.\n"
                      "openurl, push and notifications-tap launch an app that has exited.", NO, @{
       @"app": app,
-      @"operation": @{ @"type": @"string", @"description": @"What to do.", @"enum": @[ @"openurl", @"background", @"foreground", @"lock", @"memory-warning", @"push",
+      @"operation": @{ @"type": @"string", @"description": @"What to do.", @"enum": @[ @"openurl", @"background", @"foreground", @"lock", @"unlock", @"memory-warning", @"push",
                        @"notifications", @"notifications-tap", @"notifications-deliver", @"notifications-clear", @"privacy", @"location", @"widgets", @"intents", @"intent", @"intent-options", @"background-tasks", @"background-tasks-run", @"store", @"icloud", @"addmedia" ] },
       @"arguments": Property(@"object", @"Its arguments."),
     }, @[ @"operation" ]);
