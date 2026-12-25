@@ -283,13 +283,18 @@ void SRiCloudStart(void) {
     connection.exportedObject = service;
   });
   SRSystemOn(@"icloud", ^(NSDictionary *args, SRSystemReply reply) {
+    id action = args[@"action"], account = [action isEqual:@"sign-in"] ? args[@"value"] : nil;
+    if (action && !([action isEqual:@"sign-out"] || ([account isKindOfClass:NSString.class] && [account length]))) {
+      reply(nil, @"icloud takes sign-in and the name of an account, or sign-out");
+      return;
+    }
     dispatch_async(gQueue, ^{
-      if (args[@"action"]) {
-        SRSignIn([args[@"action"] isEqual:@"sign-in"] ? args[@"value"] : nil);
+      if (action) {
+        SRSignIn(account);
       }
-      NSString *account = gAccount;
+      NSString *now = gAccount;
       dispatch_async(dispatch_get_main_queue(), ^{
-        reply(account ? @{ @"account": account } : @{}, nil);
+        reply(now ? @{ @"account": now } : @{}, nil);
       });
     });
   });

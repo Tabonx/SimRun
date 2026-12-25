@@ -71,12 +71,12 @@ static void SRSimulateLocation(NSDictionary *args, SRSystemReply reply) {
     SRLocationManager();
     manager = [NSClassFromString(@"CLSimulationManager") new];
   }
-  NSArray *points = args[@"route"] ?: args[@"latitude"] ? @[ args ] : @[];
+  NSArray *points = args[@"route"] ?: args.count ? @[ args ] : @[];
   NSMutableArray *locations = [NSMutableArray array];
   for (NSDictionary *point in points) {
     id location = SRPoint(point);
     if (!location) {
-      reply(nil, [NSString stringWithFormat:@"%@ isn't a place on Earth: latitude -90 to 90, longitude -180 to 180", point]);
+      reply(nil, @"a place takes a latitude from -90 to 90 and a longitude from -180 to 180");
       return;
     }
     [locations addObject:location];

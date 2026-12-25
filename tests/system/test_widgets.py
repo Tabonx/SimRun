@@ -21,7 +21,7 @@ class Widgets(AppTest):
         _, value = simrun_json("widgets", self.app)
         colors, broken = value["widgets"]
         self.assertEqual((colors["kind"], colors["name"], colors["description"]), ("colors", "Colors", "Red, then blue"))
-        self.assertEqual((colors["families"], broken["families"]), (["small", "medium", "circular"], ["large"]))
+        self.assertEqual((colors["families"], broken["families"]), (["small", "medium", "extraLarge", "circular"], ["large"]))
 
     def test_timeline(self):
         timeline, = self.draw("--kind", "colors", "--family", "small")["widgets"][0]["timelines"]
@@ -36,15 +36,21 @@ class Widgets(AppTest):
         _, (red, green, blue) = pixel(timelines[1]["entries"][0]["path"], 0.2, 0.2)
         self.assertTrue(green > 150 and red < 100, (red, green, blue))
 
+    def test_extra_large_on_an_ipad(self):
+        self.launch("-d", "iPad Air 11-inch (M3)")
+        timeline, = self.draw("--kind", "colors", "--family", "extraLarge", "--limit", "1")["widgets"][0]["timelines"]
+        self.assertEqual(pixel(timeline["entries"][0]["path"], 0.2, 0.2)[0], (1431, 684))
+
     def test_mistakes(self):
         for options, message in ((("--kind", "none"), "no widget none"), (("--family", "huge"), "no family huge"),
-                                 (("--kind", "colors", "--family", "large"), "No widget comes in the family large"),
-                                 (("--limit", "0"), "above 0")):
+                                 (("--kind", "colors", "--family", "large"), "No widget comes in the family large")):
             self.assertIn(message, self.do("widgets", "-o", self.images.name, *options, status=1))
-        self.assertIn("-o", self.do("widgets", "--dark", status=1))
+        self.assertIn("-o", self.do("widgets", "--dark", status=2))
+        self.assertIn("above 0", self.do("widgets", "-o", self.images.name, "--limit", "0", status=2))
 
     def test_extension_crashes(self):
         self.assertIn("exited (Trace/BPT trap", self.do("widgets", "-o", self.images.name, "--kind", "broken", status=1))
+        self.assertEqual(simrun_json("widgets", self.app, "-o", self.images.name, "--kind", "broken")[0], 1)
         self.assertEqual(self.draw("--kind", "colors", "--limit", "1")["widgets"][0]["kind"], "colors")
 
 

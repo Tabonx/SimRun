@@ -84,6 +84,7 @@ NSDate *SRStatusBarTime(NSString *text) {
   day.tm_hour = hour;
   day.tm_min = minute;
   day.tm_sec = 0;
+  day.tm_isdst = -1;
   return [NSDate dateWithTimeIntervalSince1970:mktime(&day)];
 }
 // The app's own can differ: -AppleLocale and -AppleLanguages among its arguments.

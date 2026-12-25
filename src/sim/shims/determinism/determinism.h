@@ -16,6 +16,8 @@ SR_EXPORT void SRClockSetDate(double date, BOOL hold);
 SR_EXPORT void SRClockJump(double seconds);
 // Calls `block` on the main queue once `seconds` of the app's time have passed. This is what makes a manual clock run.
 SR_EXPORT void SRClockAfter(double seconds, dispatch_block_t block);
+// The same by the Mac's clock, for what comes from outside the app. It doesn't make a manual clock run.
+SR_EXPORT void SRClockAfterReal(double seconds, dispatch_block_t block);
 // Whether time passes faster while someone waits in SRClockAfter: on a manual clock, and on one that jumps.
 SR_EXPORT BOOL SRClockSkipsWaits(void);
 // On a clock that jumps: this process always waits, as one that runs tests does.

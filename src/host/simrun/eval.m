@@ -42,7 +42,7 @@ int Eval(NSArray<NSString *> *args) {
   }
   NSString *source = rest.count == 2 ? rest[1] : o[@"snapshot"] && !o[@"file"] && !ScriptOnStdin() ? @"" : nil;
   if (!source) {
-    NSString *file = o[@"file"] ?: (isatty(0) ? nil : @"-");
+    NSString *file = o[@"file"] ?: (ScriptOnStdin() ? @"-" : nil);
     if (!file) {
       return Usage();
     }
@@ -54,6 +54,9 @@ int Eval(NSArray<NSString *> *args) {
     if (!source) {
       return Fail(@"%@ isn't UTF-8 text", [file isEqualToString:@"-"] ? @"stdin" : file);
     }
+  }
+  if (![source stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length && !o[@"snapshot"]) {
+    return FailWith(Error(@"usage", @"the script is empty"), nil);
   }
   double timeout = o[@"timeout"] ? [o[@"timeout"] doubleValue] : 60;
   NSMutableDictionary *req = [@{ @"action": @"eval", @"instance": rest[0], @"source": source, @"timeout": @(timeout), @"json": @(gJSON),

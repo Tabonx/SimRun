@@ -50,8 +50,8 @@ void (^SRScriptScope(void))(dispatch_block_t body);
 // its dead-name notification goes to `notify`, and is handed to SRInspectDeadName.
 void SRInspectStart(mach_port_t host, mach_port_t notify);
 void SRInspectDeadName(mach_port_t name);
-// inspect.m (main thread): a change to a layer from SimRun's inspector (protocol.h SR_MSG_INSPECT_EDIT).
-void SRInspectEdit(NSDictionary *edit);
+// inspect.m (main thread): a change to a layer from SimRun's inspector (protocol.h SR_MSG_INSPECT_EDIT); why it can't be made, or nil.
+NSString *SRInspectEdit(NSDictionary *edit);
 
 // ui.m: the app's foreground window scene, and its windows back to front.
 @class UIWindowScene, UIWindow;
@@ -109,6 +109,7 @@ void SRAXUpdateInformation(void);
 // clock.m: `block` on the main queue in `ms` of the app's time; and once the app is launched and at rest, on a manual
 // clock (else at once).
 void SRScriptAfter(double ms, dispatch_block_t block);
+void SRScriptAfterReal(double ms, dispatch_block_t block);   // of the Mac's time: what comes from other processes takes that
 void SRScriptWhenAtRest(dispatch_block_t block);
 // On a manual clock: lets the app's other threads finish what a touch or a key has set off, UIKit's event thread first
 // of all, before the main thread goes on. Which of them is faster differs from run to run.

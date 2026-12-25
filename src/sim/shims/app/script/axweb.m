@@ -107,5 +107,5 @@ void SRWebRefresh(NSArray<UIView *> *webs, NSString *source, void (^done)(void))
       });
     }];
   }
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), finish);   // a page that hangs
+  SRScriptAfterReal(1000, finish);   // a page that hangs
 }

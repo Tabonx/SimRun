@@ -16,23 +16,24 @@ int Skill(NSArray<NSString *> *args) {
   if (!src || !IsSimRunSkill(src)) {
     return Fail(@"the skill isn't in %@", app ?: @"SimRun.app (not found)");
   }
-  NSString *sub = args.firstObject ?: @"print";
-  NSMutableArray<NSString *> *rest = [args mutableCopy];
-  if (rest.count) {
-    [rest removeObjectAtIndex:0];
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, @{ @"--project": @"project", @"--claude": @"claude", @"--dir": @"dir" }, @[ @"--project", @"--claude" ], 0, 1, o, rest)) {
+    return kUsage;
   }
+  NSString *sub = rest.firstObject ?: @"print";
 
-  if ([sub isEqualToString:@"print"] && !rest.count) {
+  if ([sub isEqualToString:@"print"] && !o.count) {
     NSString *text = [NSString stringWithContentsOfFile:[src stringByAppendingPathComponent:@"SKILL.md"] encoding:NSUTF8StringEncoding error:nil];
+    if (gJSON) {
+      PrintJSON(@{ @"path": src, @"text": text });
+      return 0;
+    }
     fputs(text.UTF8String, stdout);
     Print([NSString stringWithFormat:@"\n(The files linked above are in %@.)", src]);
     return 0;
   }
-  if ([rest containsObject:@"--json"]) {
-    gJSON = YES;
-    [rest removeObject:@"--json"];
-  }
-  if ([sub isEqualToString:@"path"] && !rest.count) {
+  if ([sub isEqualToString:@"path"] && !o.count) {
     if (gJSON) {
       PrintJSON(@{ @"path": src });
       return 0;
@@ -40,21 +41,8 @@ int Skill(NSArray<NSString *> *args) {
     Print(src);
     return 0;
   }
-  if (![sub isEqualToString:@"install"]) {
-    return Usage();
-  }
-
-  BOOL project = [rest containsObject:@"--project"], forClaude = [rest containsObject:@"--claude"];
-  [rest removeObject:@"--project"];
-  [rest removeObject:@"--claude"];
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *positional = [NSMutableArray array];
-  NSString *err = ParseOptions(rest, @{ @"--dir": @"dir" }, nil, nil, NO, o, positional);
-  if (err) {
-    Fail(@"%@", err);
-    return Usage();
-  }
-  if (positional.count || ((project || forClaude) && o[@"dir"])) {
+  BOOL project = o[@"project"] != nil, forClaude = o[@"claude"] != nil;
+  if (![sub isEqualToString:@"install"] || ((project || forClaude) && o[@"dir"])) {
     return Usage();
   }
   // The copy goes where agents look for skills, .agents/skills; --claude links Claude Code's skills to it.

@@ -128,10 +128,14 @@ static id SRButtonOver(id e, CGPoint p) {
   if (!hit || !SRActs(hit) || SRIsIn(hit, e) || SRIsIn(e, hit) || [SRParts(e) containsObject:hit]) {
     return nil;
   }
+  CGRect mine = [e accessibilityFrame], other = [hit accessibilityFrame];
+  if ([hit respondsToSelector:@selector(accessibilityContainer)] && ![[hit accessibilityContainer] isKindOfClass:UIView.class] &&
+      other.size.width > mine.size.width && other.size.height > mine.size.height) {
+    return nil;   // in a lazy stack SwiftUI gives the lowest: the card that e is on
+  }
   // a menu's button is another element than the row that has its name
   NSString *name = [e accessibilityLabel];
-  return CGRectContainsRect([hit accessibilityFrame], [e accessibilityFrame]) &&
-                 (!name.length || [[hit accessibilityLabel] containsString:name]) ? nil : hit;
+  return CGRectContainsRect(other, mine) && (!name.length || [[hit accessibilityLabel] containsString:name]) ? nil : hit;
 }
 
 // Whether a touch that UIKit gives to v is one on `own`. SwiftUI's hosting view takes those for what is drawn in it, but

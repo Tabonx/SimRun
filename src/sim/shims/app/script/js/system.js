@@ -2,6 +2,9 @@
 // the app has handled it, and `simrun openurl`, `background`, `push`… run the same ones.
 
 const perform = (name, args = {}) => new Promise((resolve, reject) => {
+  if (typeof args !== 'object') {
+    throw new TypeError(`${name} takes an object, not ${internal.formatJSON(args)}`);
+  }
   native.system(name, args, (value, error) => error === null ? resolve(value ?? undefined) : reject(new Error(error)));
 });
 const settled = async (name, args) => {

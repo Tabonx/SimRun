@@ -171,8 +171,9 @@ the Home Screen, with the locators of `app`, and has `snapshot()`. It needs `spr
 
 **Objective-C:** `objc.send(target, "selector:with:", …args)` sends a message; `target` is an object from an earlier
 call or a class name. Objects (NSString, NSNumber, NSArray, NSDictionary become JS values), classes, selectors (as
-strings), booleans, numbers and CGPoint, CGSize and CGRect convert both ways. `objc.class(name)`, `objc.describe(obj)`,
-`objc.methods(className, filter)` and `objc.classes(filter)` explore the runtime.
+strings), booleans, numbers and CGPoint, CGSize and CGRect convert both ways. An Objective-C exception is thrown in the
+script. `objc.class(name)`, `objc.describe(obj)`, `objc.methods(className, filter)` and `objc.classes(filter)` explore
+the runtime.
 
 `SCRIPT_DISABLE=1` (or Launch Options ▸ Services) launches an app that can't run scripts; `SCRIPT_VERBOSE=1` logs
 timings to its stderr.

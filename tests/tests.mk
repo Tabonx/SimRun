@@ -74,7 +74,7 @@ StoryboardTest_FLAGS     := -framework UIKit -Wl,-platform_version,ios-simulator
 StoryboardTest_RESOURCES := $(BUILD)/storyboard/Main.storyboardc
 $(StoryboardTest_RESOURCES): $(StoryboardTest_DIR)/Main.storyboard
 	@mkdir -p $(@D)
-	xcrun ibtool --compile $@ --target-device iphone --target-device ipad --minimum-deployment-target 17.0 $<
+	xcrun ibtool --compile $(abspath $@) --target-device iphone --target-device ipad --minimum-deployment-target 17.0 $(abspath $<)
 # ShareTest: the share sheet of ShareLink and UIActivityViewController
 ShareTest_DIR  := tests/apps/sharetest
 ShareTest_SRC  := $(ShareTest_DIR)/ShareTest.swift

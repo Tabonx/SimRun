@@ -88,8 +88,9 @@ static const char kUsageText[] =
   "          [--only <state>]... [-j <n>] [run options] <App.app> [args...]\n"
   "                             a picture of each state on each device with each combination of settings, every one of\n"
   "                             a run of its own, headless and with no data (-p: with a copy of this profile's), n\n"
-  "                             (8 at most) at once. Into the folder go <state>.png, its text <state>.txt and sheet.png with them\n"
-  "                             all. Without -f there is one state, the first screen. The file has them as an object:\n"
+  "                             (8 at most) at once. Into the folder go <state>.png, its text <state>.txt and sheet.png (or\n"
+  "                             sheet-1.png and so on) with them all. Without -f there is one state, the first screen.\n"
+  "                             The file has them as an object:\n"
   "                               ({ home: {},\n"
   "                                  about: { openURL: 'app://about', waitFor: 'Version' },\n"
   "                                  menu: { args: ['-demo'], run: async () => { await app.getByText('More').tap() } } })\n"
@@ -470,12 +471,21 @@ static int Inspect(NSArray<NSString *> *args) {
   NSMutableArray *rest = [NSMutableArray array];
   // --set <id> <key>=<json value>: change a layer's property
   NSUInteger setAt = [a indexOfObject:@"--set"];
+  NSString *nid = nil, *assign = nil;
   NSDictionary *set = nil;
   if (setAt != NSNotFound) {
     if (setAt + 2 >= a.count) {
       return Usage();
     }
-    NSString *nid = a[setAt + 1], *assign = a[setAt + 2];
+    nid = a[setAt + 1];
+    assign = a[setAt + 2];
+    [a removeObjectsInRange:NSMakeRange(setAt, 3)];
+  }
+  if (!Parse(a, @{ @"-p": @"profile", @"--profile": @"profile", @"--png": @"png", @"--watch": @"watch", @"--check": @"check", @"--3d": @"3d" },
+             @[ @"--watch", @"--check", @"--3d" ], 1, 1, o, rest)) {
+    return kUsage;
+  }
+  if (assign) {
     NSRange eq = [assign rangeOfString:@"="];
     if (eq.location == NSNotFound || !nid.integerValue) {
       return Usage();
@@ -483,26 +493,23 @@ static int Inspect(NSArray<NSString *> *args) {
     NSString *json = [assign substringFromIndex:NSMaxRange(eq)];
     id value = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:NULL] : nil;
     if (json.length && !value) {
-      return Fail(@"--set: %@ isn't JSON (a number, true/false, [r, g, b, a], [x, y]…)", json);
+      return FailWith(Error(@"usage", @"--set: %@ isn't JSON (a number, true/false, [r, g, b, a], [x, y]…)", json), nil);
     }
     set = value ? @{ @"id": @(nid.integerValue), @"key": [assign substringToIndex:eq.location], @"value": value }
                 : @{ @"id": @(nid.integerValue), @"key": [assign substringToIndex:eq.location] };
-    [a removeObjectsInRange:NSMakeRange(setAt, 3)];
-  }
-  if (!Parse(a, @{ @"-p": @"profile", @"--profile": @"profile", @"--png": @"png", @"--watch": @"watch", @"--check": @"check", @"--3d": @"3d" },
-             @[ @"--watch", @"--check", @"--3d" ], 1, 1, o, rest)) {
-    return kUsage;
   }
   BOOL watch = [o[@"watch"] isEqual:@YES], check = [o[@"check"] isEqual:@YES], explode = [o[@"3d"] isEqual:@YES];
   if ((check && (watch || o[@"png"])) || (explode && !o[@"png"]) || (set && (watch || check || o[@"png"]))) {
     return Usage();
+  }
+  if (set) {
+    return Done(System(@"layer", rest[0], set, o), @"set");
   }
   NSMutableDictionary *req = About(@"inspect", rest[0], o);
   req[@"watch"] = o[@"watch"];
   req[@"check"] = o[@"check"];
   req[@"3d"] = o[@"3d"];
   req[@"png"] = o[@"png"] ? @YES : nil;
-  req[@"set"] = set;
   req[@"layers"] = gJSON ? @YES : nil;
   NSDictionary *err = nil;
   int s = Connect(NO, &err);
@@ -519,12 +526,6 @@ static int Inspect(NSArray<NSString *> *args) {
     }
     if (msg[@"error"]) {
       return FailWith(msg, nil);
-    }
-    if (set && msg[@"ok"]) {
-      if (gJSON) {
-        PrintJSON(@{ @"set": @YES });
-      }
-      return 0;
     }
     NSString *tree = [msg[@"tree"] isKindOfClass:NSString.class] ? msg[@"tree"] : nil;
     if (tree && check) {
@@ -566,15 +567,16 @@ static int Inspect(NSArray<NSString *> *args) {
       if (!watch) {
         return 0;
       }
-      continue;
-    }
-    if ([msg[@"changes"] isKindOfClass:NSString.class]) {
+    } else if ([msg[@"changes"] isKindOfClass:NSString.class]) {
       if (gJSON) {
         PrintJSON(@{ @"changes": msg[@"changes"] });
       } else {
         Print(msg[@"changes"]);
       }
       fflush(stdout);
+      if (ferror(stdout)) {   // nobody reads it any more
+        return kOK;
+      }
     }
   }
 }
@@ -600,7 +602,7 @@ static int WebInspector(NSArray<NSString *> *args) {
   o[@"instance"] = rest[0];
   NSDictionary *reply = Request(o, NO);
   if (reply[@"error"]) {
-    return FailWith(reply, rest[0]);
+    return FailWith(reply, nil);
   }
   for (int i = 0; !Listens(reply[@"socket"]); i++) {
     if (i == 100) {
@@ -892,6 +894,7 @@ int main(int argc, char **argv) {
     if ([cmd isEqualToString:@"help"] || [cmd isEqualToString:@"-h"] || [cmd isEqualToString:@"--help"]) {
       return Help(args);
     }
+    gJSON = [args containsObject:@"--json"];
     return FailWith(Error(@"usage", @"unknown command %@: %@", cmd, Meant(cmd)), nil);
   }
 }

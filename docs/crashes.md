@@ -18,7 +18,7 @@ The same text is kept, whoever launched the app, and `simrun crash` prints it, a
 | Command | Prints |
 |---|---|
 | `simrun crash` | the last crash |
-| `simrun crash <pid \| app>` | that app's last one (its name, a prefix of it, or its bundle ID) |
+| `simrun crash <pid \| app>` | that app's last one (its name, bundle ID, path or pid) |
 | `simrun crash --list` | every one kept, the newest first |
 
 The files are the newest 50 in `crashes/` next to SimRun's log (`~/Library/Logs/SimRun/crashes`, or beside `SIMRUND_LOG`).

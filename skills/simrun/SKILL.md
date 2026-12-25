@@ -15,7 +15,7 @@ build in a SimRun checkout, it may be old: `simrun status` shows which SimRun yo
 
 ```bash
 simrun build build -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
-simrun run --detach --headless --mute build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app
+simrun run --detach --headless --mute --reload build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app
 simrun eval MyApp 'app.snapshot()'
 simrun eval MyApp --snapshot 'await app.getByRole("button", { name: "Sign In" }).tap()'
 simrun eval MyApp 'await expect(app.getByText("Welcome")).toBeVisible()'
@@ -39,8 +39,8 @@ Launch options:
 
 - Arguments after the app's path are the app's. It gets your shell's environment.
 - `-p <profile>` gives it a separate data container. A new name starts with no data. All agents on this Mac share one
-  SimRun, so always pick a name of your own, and pass `-p` to the other commands too. It is deleted after a week without
-  use, or by `simrun profiles delete MyApp 'my-*'`.
+  SimRun, so always pick a name of your own, and pass `-p` to the other commands too, anywhere in them. It is deleted
+  after a week without use, or by `simrun profiles delete MyApp 'my-*'`.
 - `--while $$` in a script of yours quits the app when the script ends, also when it is killed.
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
 - A copy of a Debug app still loads its Swift packages from the build it was copied from. To run an older copy, start it
@@ -49,13 +49,9 @@ Launch options:
 
 ## After an edit
 
-```bash
-simrun run --detach --headless --mute --reload path/to/MyApp.app
-simrun reload MyApp         # after each edit
-```
-
-`reload` compiles the Swift files that changed and puts them into the running app in a second or two. The app stays on its
-screen with its state. It needs a Debug build whose build directory is still there.
+`simrun reload MyApp` compiles the Swift files that changed and puts them into the running app in a second or two. The app
+stays on its screen with its state. It needs a Debug build whose build directory is still there, and `run --reload` for
+views that were added or removed.
 
 - **Build with `simrun build`** and `xcodebuild`'s arguments. The first build is `xcodebuild`'s, the next ones take a
   fraction of its time. Later `simrun build` alone is enough. It prints errors and warnings only.
@@ -115,8 +111,7 @@ These are the accessibility elements on screen, in reading order: ref, role, nam
 - **A line indented under an element** is something else to tap within it: `e41` marks the episode, `e42` opens it. Only
   `app.ref()` finds these.
 - **An alert, sheet or menu** hides what is behind it, in the snapshot as for the user.
-- **The back button** is named after the previous screen up to iOS 27.2 and "Back" since 27.3.
-  `app.getByTestId("BackButton")` finds it on both.
+- **The back button** is named after the previous screen or just "Back". `app.getByTestId("BackButton")` finds it either way.
 - **`app.snapshot({ diff: true })`** prints only what changed since the last snapshot: `+` new, `~` different, and the refs
   that are gone.
 - **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen:
@@ -150,8 +145,8 @@ What differs from Playwright:
   locator.
 - `tap()` goes to the part of the element that does what its name says, around what covers it.
 - `row.dragTo(otherRow)` presses until iOS lifts the row, then moves it. `row.swipe("left")` opens a row's actions.
-- Text fields are `textbox` or `searchbox` and usually have no name. Find an empty one with `getByPlaceholder("Email")`,
-  else use an identifier or `.nth(i)`.
+- Text fields are `textbox` or `searchbox` and usually have no name. An empty one shows its placeholder as
+  its value: find it with `getByPlaceholder("Email")`, else use an identifier or `.nth(i)`.
 - `fill()` replaces the text, `type()` types at the cursor. The on-screen keyboard stays away, as with a hardware one. An
   app's own input view or accessory view is in the snapshot and takes taps.
 - A stepper is two buttons ("Count: 3, Increment") that carry the value. Values are strings.
@@ -191,9 +186,9 @@ simrun capture -o /tmp/before -f /tmp/states.js -d "iPhone SE (3rd generation)" 
 simrun capture -o /tmp/after --against /tmp/before …the same…
 ```
 
-Look at `/tmp/after/sheet.png`. The output lists the texts and the places that changed, with a picture of each. Without
-`-f` it takes the first screen. Each state starts with no data, or with a copy of what a profile has (`-p signed-in`).
-`--only 'menu*'` takes some. `--replay` keeps online content the same.
+Look at `/tmp/after/sheet.png` (many pictures: `sheet-1.png` and so on). The output lists the texts and the places that
+changed, with a picture of each. Without `-f` it takes the first screen. Each state starts with no data, or with a copy of what
+a profile has (`-p signed-in`). `--only 'menu*'` takes some. `--replay` keeps online content the same.
 
 ## What iOS does to an app
 
@@ -275,10 +270,10 @@ simrun set MyApp appearance=default              # back; without pairs it prints
 
 ## Running the project's tests
 
-`simrun test` runs XCTest, Swift Testing and UI tests without a booted simulator:
+`simrun test` runs XCTest, Swift Testing and UI tests without a booted simulator or a window:
 
 ```bash
-xcodebuild build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
+simrun build build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
 simrun test build/DerivedData/Build/Products/*.xctestrun
 simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/DerivedData/Build/Products/*.xctestrun
 ```

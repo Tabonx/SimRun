@@ -10,17 +10,19 @@ static NSDictionary *Kept(NSString *name) {
   return text.length && name.length > 17 ? @{ @"time": [name substringToIndex:17], @"summary": [text componentsSeparatedByString:@"\n"].firstObject, @"text": text, @"path": path } : nil;
 }
 
-static BOOL IsOf(NSString *app, NSDictionary *crash) {
-  NSString *summary = crash[@"summary"];
-  return [summary rangeOfString:[NSString stringWithFormat:@"[%@]", app] options:NSCaseInsensitiveSearch].length ||
-      [summary rangeOfString:[NSString stringWithFormat:@"(pid %@)", app]].length ||
-      [summary rangeOfString:app options:NSCaseInsensitiveSearch | NSAnchoredSearch].length;
-}
-
-// Its title names the profile, unless that's the default one.
-static BOOL IsIn(NSString *profile, NSDictionary *crash) {
-  NSString *summary = crash[@"summary"];
-  return [summary containsString:[NSString stringWithFormat:@" — %@ [", profile]] || [summary containsString:[NSString stringWithFormat:@" — %@ (pid ", profile]];
+// Its summary is "<name>[ — <profile>][ [<bundle ID>]] (pid <pid>) crashed: …", with no profile for the default one.
+static BOOL Fits(NSDictionary *crash, NSString *app, NSString *profile) {
+  NSString *summary = crash[@"summary"], *pattern = @"^(.*?)(?: — ([^\\[]+?))?(?: \\[([^\\]]+)\\])? \\(pid ([0-9]+)\\) crashed";
+  NSTextCheckingResult *found = [[NSRegularExpression regularExpressionWithPattern:pattern options:0 error:nil] firstMatchInString:summary options:0
+                                                                                                             range:NSMakeRange(0, summary.length)];
+  NSString * (^part)(NSUInteger) = ^NSString *(NSUInteger i) {
+    return [found rangeAtIndex:i].length ? [summary substringWithRange:[found rangeAtIndex:i]] : @"";
+  };
+  if (profile && ![part(2) isEqualToString:[profile isEqualToString:@"default"] ? @"" : profile]) {
+    return NO;
+  }
+  return !app || [part(1) caseInsensitiveCompare:app] == NSOrderedSame || [part(3) caseInsensitiveCompare:app] == NSOrderedSame ||
+         [part(4) isEqualToString:app] || [crash[@"text"] containsString:[NSString stringWithFormat:@"/DiagnosticReports/%@-20", app]];   // its executable
 }
 
 int Crash(NSArray<NSString *> *args) {
@@ -31,12 +33,15 @@ int Crash(NSArray<NSString *> *args) {
   }
   char dir[1024];
   simrund_crash_dir(dir, sizeof dir);
-  NSString *app = rest.firstObject;
+  NSString *app = rest.firstObject, *named = app;
+  if ([app containsString:@"/"] || [app.pathExtension isEqualToString:@"app"]) {
+    named = [NSBundle bundleWithPath:AbsolutePath(app)].bundleIdentifier ?: app.lastPathComponent.stringByDeletingPathExtension;
+  }
   NSMutableArray<NSDictionary *> *found = [NSMutableArray array];
   NSArray *names = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:@(dir) error:nil] sortedArrayUsingSelector:@selector(compare:)];
   for (NSString *name in names.reverseObjectEnumerator) {
     NSDictionary *crash = Kept(name);
-    if (crash && (!app || IsOf(app, crash)) && (!o[@"profile"] || IsIn(o[@"profile"], crash))) {
+    if (crash && Fits(crash, named, o[@"profile"])) {
       [found addObject:crash];
     }
   }

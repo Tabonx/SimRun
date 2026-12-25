@@ -10,6 +10,7 @@ typedef struct {
   void (*setDate)(double, BOOL);
   void (*jump)(double);
   void (*after)(double, dispatch_block_t);
+  void (*afterReal)(double, dispatch_block_t);
   BOOL (*skipsWaits)(void);
   void (*whenAtRest)(dispatch_block_t);
   void (*settle)(void);
@@ -30,6 +31,7 @@ static const SRClock *Clock(void) {   // NULL: the app runs on the Mac's
     clock.setDate = dlsym(RTLD_DEFAULT, "SRClockSetDate");
     clock.jump = dlsym(RTLD_DEFAULT, "SRClockJump");
     clock.after = dlsym(RTLD_DEFAULT, "SRClockAfter");
+    clock.afterReal = dlsym(RTLD_DEFAULT, "SRClockAfterReal");
     clock.skipsWaits = dlsym(RTLD_DEFAULT, "SRClockSkipsWaits");
     clock.whenAtRest = dlsym(RTLD_DEFAULT, "SRClockWhenAtRest");
     clock.settle = dlsym(RTLD_DEFAULT, "SRClockSettle");
@@ -46,6 +48,13 @@ void SRScriptAfter(double ms, dispatch_block_t block) {
     return;
   }
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(ms, 0) * NSEC_PER_MSEC)), dispatch_get_main_queue(), block);
+}
+void SRScriptAfterReal(double ms, dispatch_block_t block) {
+  if (Clock()) {
+    Clock()->afterReal(ms / 1e3, block);
+  } else {
+    SRScriptAfter(ms, block);
+  }
 }
 void SRScriptWhenAtRest(dispatch_block_t block) {
   if (Clock()) {
@@ -74,7 +83,7 @@ void SRInstallClockBindings(JSValue *native) {
       return Clock()->real() / 1e6;
     };
     clock[@"waitReal"] = ^(double ms, JSValue *fn) {
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ms * NSEC_PER_MSEC)), dispatch_get_main_queue(), SRInScript(^{
+      SRScriptAfterReal(ms, SRInScript(^{
         [fn callWithArguments:@[]];
       }));
     };

@@ -114,7 +114,7 @@ class Launching(unittest.TestCase):
             time.sleep(0.1)
         client.kill()
         client.wait()
-        for _ in range(50):
+        for _ in range(100):
             if "FailTest" not in running():
                 return
             time.sleep(0.1)
@@ -229,6 +229,32 @@ class Scripts(unittest.TestCase):
     def test_fails_when_what_was_not_awaited_does(self):
         self.assertEqual(simrun("eval", "FailTest", "expect(app.getByText('x')).toBeVisible({ timeout: 100 }); return 1").returncode, 1)
 
+    def test_no_script_is_no_success(self):
+        for args, stdin in ((["FailTest"], subprocess.DEVNULL), (["FailTest", " "], None)):
+            with self.subTest(args):
+                done = subprocess.run([SANDBOX, "eval", *args], stdin=stdin, capture_output=True, text=True, timeout=30)
+                self.assertEqual((done.returncode, done.stdout), (2, ""), done.stderr)
+
+    def test_changes_a_layer_or_says_why_not(self):
+        layer = re.search("#([0-9]+) [(]UITransitionView", simrun("inspect", "FailTest").stdout)[1]
+        self.assertEqual(simrun_json("inspect", "FailTest", "--set", layer, "opacity=0.5"), (0, {"set": True}))
+        self.assertRegex(simrun("inspect", "FailTest").stdout, f"#{layer} .* alpha=0.5")
+        for number, value, why in ((999999, "opacity=1", "no layer 999999"), (layer, "nope=1", "There are hidden, opacity"),
+                                   (layer, 'backgroundColor="red"', r"\[red, green, blue, alpha\]")):
+            with self.subTest(value):
+                status, reply = simrun_json("inspect", "FailTest", "--set", str(number), value)
+                self.assertEqual(status, 1)
+                self.assertRegex(reply["error"]["message"], why)
+
+    def test_watching_ends_with_its_reader(self):
+        watch = subprocess.Popen([SANDBOX, "inspect", "FailTest", "--watch"], stdout=subprocess.PIPE)
+        self.addCleanup(watch.kill)
+        watch.stdout.readline()
+        watch.stdout.close()
+        for look in ("dark", "light"):
+            simrun("eval", "FailTest", f"app.set({{ appearance: '{look}' }})")
+        self.assertEqual(watch.wait(timeout=10), 0)
+
     def test_awaited_together(self):
         done = simrun("eval", "FailTest", "await Promise.all([app.snapshot(), app.getByText('Still here').text()]); return 1")
         self.assertEqual((done.stdout, done.stderr), ("1\n", ""))
@@ -237,7 +263,7 @@ class Scripts(unittest.TestCase):
 class Exits(unittest.TestCase):
     def test_crash_in_a_script(self):
         launch(FAIL_TEST)
-        crash = "objc.send('NSException', 'raise:format:', 'Boom', 'from a script')"
+        crash = "objc.send('FailTest', 'abort')"
         status, reply = simrun_json("eval", "FailTest", crash)
         self.assertEqual((status, reply["error"]["code"]), (6, "app_exited"), reply)
         self.assertIn("SRSend", "\n".join(reply["error"]["exit"]["backtrace"]))
@@ -294,6 +320,13 @@ class Exits(unittest.TestCase):
         self.assertEqual(simrun_json("eval")[0], 2)
         self.assertEqual(simrun_json("list", "--bogus")[1]["error"]["code"], "usage")
         self.assertEqual(simrun("nonsense").returncode, 2)
+        for wrong in (["eval", "SUI", "--timeout", "abc", "1"], ["logs", "SUI", "-n", "-5"], ["test", "-j", "abc", "x"], ["run", "--bogus"],
+                      ["test", "--bogus"], ["skill", "install", "--bogus"], ["webinspector", "--bogus"], ["nonsense"], ["inspect", "SUI", "--set", "1", "hidden=no"]):
+            with self.subTest(wrong):
+                status, reply = simrun_json(*wrong)
+                self.assertEqual((status, reply["error"]["code"]), (2, "usage"))
+        self.assertEqual(simrun_json("webinspector", "NoSuchApp")[0], 4)
+        self.assertIn("# Driving iOS apps", simrun_json("skill")[1]["text"])
         self.assertIn("simrun eval <app> --snapshot", simrun("snapshot", "SUI").stderr)
         overview = simrun("help").stdout
         self.assertLess(overview.count("\n"), 50)

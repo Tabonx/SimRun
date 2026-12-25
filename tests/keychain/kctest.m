@@ -101,6 +101,9 @@ static void passwords(void) {
   q = genp(@"synced");
   q[(id)kSecAttrSynchronizable] = (id)kSecAttrSynchronizableAny;
   check_status(SecItemCopyMatching((__bridge CFDictionaryRef)q, NULL), errSecSuccess, @"found with kSecAttrSynchronizableAny");
+  q[(id)kSecReturnPersistentRef] = @YES;
+  pref = copy_matching(q, &st);
+  check_status(SecItemCopyMatching((__bridge CFDictionaryRef)@{ (id)kSecValuePersistentRef: pref }, NULL), errSecSuccess, @"found by its persistent ref");
 
   // a group the app isn't entitled to: allowed (no checks), but only queries that name it see the item
   add = genp(@"grouped");
