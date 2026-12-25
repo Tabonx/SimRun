@@ -74,7 +74,8 @@ connection options.
 
 `UNUserNotificationCenter` works with its own framework: permission, categories, settings, scheduled requests with time
 and calendar triggers, badges, `willPresent` and `didReceive`. The stand-in keeps requests in the app's container, and
-delivers one whose time comes while the app is suspended or not running at the next launch.
+delivers one whose time comes while the app is suspended or not running at the next launch. As on iOS, a request whose
+time has already passed when it is added isn't kept, and the app gets no error. One that repeats stays, without a time.
 
 `simrun push` delivers a payload as APNs would: an alert is a notification, `content-available` calls
 `didReceiveRemoteNotification`. The Simulator's `simctl push` refuses a payload that is only that. The top-level key

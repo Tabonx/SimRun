@@ -61,6 +61,16 @@ class Notifications(AppTest):
         self.assertIn("settings: authorization 2, alert 2, badge 2, sound 2, style 1, list 2, lock 2, previews 0, critical 0, "
                       "time sensitive 0, scheduled 1, car 0, announcement 1, direct 0", events)
 
+    def test_time_has_passed(self):
+        self.allow()
+        self.tap("Notify at noon")
+        self.wait("scheduled noon")
+        self.tap("Notify yesterday")
+        self.wait("scheduled noon")   # without an error, and in place of the one that would come
+        listed = self.listed()
+        self.assertEqual([n["id"] for n in listed["pending"]], ["every yesterday"])
+        self.assertEqual(listed["delivered"], [])
+
     def test_delivered_early(self):
         self.allow()
         self.tap("Notify at noon")
