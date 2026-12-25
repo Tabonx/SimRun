@@ -7,14 +7,14 @@
 //     handed back as fresh SecKey/SecCertificate refs); identities (a stored certificate + the private key whose
 //     application label is the certificate's public key hash).
 //   * access groups: an app sees the groups its entitlements name (keychain-access-groups, application-identifier,
-//     app groups; from the __entitlements section Xcode gives simulator builds, else the code signature), or its
-//     bundle id if it has none. Adds go to the first one. A query that names a group gets it, entitled or not.
+//     app groups; from the __entitlements section Xcode gives simulator builds, else the code signature), and its
+//     bundle id. Adds go to the first one. A query that names a group gets it, entitled or not.
 //   * permanent keys: SecKeyCreateRandomKey / SecKeyGeneratePair store the key from inside Security.framework (an
 //     intra-image call we can't interpose), so those are interposed too: the key is made non-permanent, then added.
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 #include <CommonCrypto/CommonDigest.h>
-#include <mach-o/dyld.h>
+#include <dlfcn.h>
 #include <mach-o/getsect.h>
 #include <arpa/inet.h>
 #include <errno.h>
@@ -44,7 +44,7 @@ static NSDictionary *read_entitlements(void) {
   // simulator builds: Xcode embeds the entitlements as an XML plist in __TEXT,__entitlements (the ad-hoc signature
   // carries none); device-style signing puts them in the code signature's entitlements blob
   unsigned long size = 0;
-  const uint8_t *p = getsectiondata((const struct mach_header_64 *)_dyld_get_image_header(0), "__TEXT", "__entitlements", &size);
+  const uint8_t *p = getsectiondata(dlsym(RTLD_MAIN_ONLY, "_mh_execute_header"), "__TEXT", "__entitlements", &size);
   NSData *xml = p && size ? [NSData dataWithBytes:p length:size] : nil;
   if (!xml) {
     uint32_t hdr[2] = {0};
@@ -78,9 +78,7 @@ static void setup_groups(void) {
   add(e[@"application-identifier"]);
   add(e[@"com.apple.security.application-groups"]);
   gCreator = NSBundle.mainBundle.bundleIdentifier ?: @(getprogname());
-  if (!g.count) {
-    [g addObject:gCreator];
-  }
+  add(gCreator);
   gGroups = g.array;
 }
 
@@ -891,11 +889,13 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 };
 
 void SRKeychainStart(void) {
+  if (SRProcessRole() == SRRoleExtension && [NSBundle.mainBundle.bundleIdentifier hasPrefix:@"com.apple.WebKit."]) {
+    return;
+  }
   gVerbose = getenv("KEYCHAIN_VERBOSE") != NULL;
-  // the device's shared data directory, not the app's container (HOME): one keychain for all apps
-  const char *data = getenv("SIMULATOR_SHARED_RESOURCES_DIRECTORY") ?: getenv("HOME");
+  const char *data = getenv("SIMRUN_SHARED");   // not HOME: an extension has one of its own
   if (!data) {
-    fprintf(stderr, "[keychain] no data directory: SecItem calls go to securityd\n");
+    fprintf(stderr, "[keychain] no SIMRUN_SHARED: SecItem calls go to securityd\n");
     return;
   }
   gPath = [@(data) stringByAppendingPathComponent:@SRKC_FILE];

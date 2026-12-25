@@ -14,7 +14,7 @@ static const char kUsageText[] =
   "  run [options] <App.app | sim-binary> [args...]\n"
   "        Run an app in SimRun (started in the background if it isn't open). Its output goes to this terminal,\n"
   "        Ctrl-C quits it, and simrun exits with its status. Arguments after the app are the app's.\n"
-  "        -p, --profile <name>   run it with the app's data container for this profile, created on first use\n"
+  "        -p, --profile <name>   run it with the data of this profile (files, app groups, keychain), created on first use\n"
   "                               (default: its default container), e.g. to run it twice with separate data\n"
   "        -r, --runtime <spec>   on this runtime of the app's platform: a build, version or RuntimeRoot\n"
   "                               (default: SimRun's iOS runtime, or the newest watchOS one)\n"

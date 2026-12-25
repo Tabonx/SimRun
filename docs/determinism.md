@@ -213,7 +213,8 @@ launch sees exactly that. It can be restored into another profile (`-p`).
 - cfprefsd keeps preferences in memory and would write them back over the restored files, so it is stopped. It starts
   again when an app needs it.
 - An imported state has no keychain items: the simulator's keychain is encrypted. Restoring it removes those the app has.
-- Keychain items belong to an app, not to a profile. Restoring replaces them for all of the app's profiles.
+- The default profile shares its app groups with other apps. Restoring there replaces those that the app or its
+  extensions made, for the other apps too.
 
 ## Why not a checkpoint of the process
 

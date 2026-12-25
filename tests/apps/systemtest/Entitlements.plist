@@ -6,5 +6,7 @@
   <string>applinks:*.example.org?mode=developer</string>
 </array>
 <key>com.apple.developer.ubiquity-kvstore-identifier</key><string>SIMRUN.dev.simrun.systemtest</string>
+<key>com.apple.security.application-groups</key><array><string>group.dev.simrun.systemtest</string></array>
+<key>keychain-access-groups</key><array><string>SIMRUN.dev.simrun.systemtest</string></array>
 <key>aps-environment</key><string>development</string>
 </dict></plist>

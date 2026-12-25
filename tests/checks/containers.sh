@@ -31,6 +31,14 @@ simrun stop
 simrun run $TESTS/containertest read $text || fail "read after SimRun was restarted"
 intact "SimRun restarted"
 
+# two apps share a group in their default profiles, a named profile has its own
+other=$SIMRUN_DATA/neighbour
+cp $TESTS/containertest $other
+simrun run $other read $text | grep -q "^ok .*/AppGroup/.*/containertest.txt" || fail "another app doesn't read the group's file"
+simrun run -p own $TESTS/containertest write own || fail "write in a profile"
+simrun run -p own $TESTS/containertest read own || fail "read in a profile"
+simrun run $TESTS/containertest read $text || fail "a profile wrote into the default one's group"
+
 # each runtime runs its own containermanagerd over the same data, at once
 for build in $(simrun runtimes | sed -nE 's/.* iOS [0-9.]+ \(([^)]+)\).*/\1/p'); do
   simrun run -r $build $TESTS/containertest read $text || fail "read on $build, with containermanagerd of other runtimes running"

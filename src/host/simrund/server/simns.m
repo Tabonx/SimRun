@@ -44,7 +44,8 @@
   SRPlatform platform = [SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS;
   NSString *lib = [SREnvironment libraryDirectoryForPlatform:platform];
   NSDictionary<NSString *, NSArray *> *inserted = @{
-    @"com.apple.wcd": @[ @"wcd" ], @"com.apple.containermanagerd": @[ @"containermanagerd" ], @"com.apple.locationd": @[ @"locationd" ],
+    @"com.apple.wcd": @[ @"wcd" ], @"com.apple.containermanagerd": @[ @"containermanagerd" ],
+    @"com.apple.cfprefsd.xpc.daemon": @[ @"cfprefsd" ], @"com.apple.locationd": @[ @"locationd" ],
     @"com.apple.storekitd": @[ @"xpcservices", @"storekitd" ], @"com.apple.contactsd": @[ @"tccd" ], @"com.apple.assetsd": @[ @"tccd" ],
     @"com.apple.webinspectord": @[ @"webinspectord" ], @"com.apple.sharingd": @[ @"sharingd" ], @"com.apple.iconservices.iconservicesagent": @[ @"xpcservices" ],
   };

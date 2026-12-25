@@ -1,7 +1,7 @@
 // keychain.h — SimRun's fake keychain store, shared by the keychain module (every app's SecItem* calls) and SimRun.app (the
 // Keychain window). Objective-C (Foundation) code only. See docs/keychain.md.
 //
-// One XML property list in the simulated device's shared data directory (not an app's container), SRKC_FILE: no
+// One XML property list, SRKC_FILE, for all apps in their default profile and one for each other profile: no
 // encryption, readable and editable by hand. Every access holds flock(2) on "<file>.lock" (shared to read, exclusive to write); writes replace the file
 // atomically. The file is the only state: apps don't cache it, so changes made by SimRun (or an editor) apply at once.
 //
@@ -19,8 +19,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define SRKC_FILE "Library/Keychains/simrun-keychain.plist"   // relative to the shared data directory
-                                                              // (SIMULATOR_SHARED_RESOURCES_DIRECTORY of the apps)
+#define SRKC_FILE "Library/Keychains/simrun-keychain.plist"   // relative to SIMRUN_SHARED of the apps
 
 // Loads the items, runs `body` on them (mutable) and, if `write` and body returns YES, saves them. The whole call
 // holds the store's lock. Returns NO if the file exists but can't be read (it is then left alone) or can't be saved.

@@ -26,8 +26,10 @@ for f in $allowed; do is $f ok; done
 # a file named on the command line can be read; app groups and the keychain work
 FILES="read=$TMP/secret" simrun run -p $PROFILE --sandbox $TESTS/filetest $TMP/secret > $TMP/out 2>&1
 is read=$TMP/secret ok
-simrun run --sandbox $TESTS/containertest write confined-$$ > $TMP/out 2>&1 || fail "app group"
-simrun run --sandbox $TESTS/containertest read confined-$$ > $TMP/out 2>&1 || fail "app group"
+for p in default $PROFILE; do
+  simrun run -p $p --sandbox $TESTS/containertest write confined-$$ > $TMP/out 2>&1 || fail "app group"
+  simrun run -p $p --sandbox $TESTS/containertest read confined-$$ > $TMP/out 2>&1 || fail "app group"
+done
 simrun run -p $PROFILE --sandbox $TESTS/kctest set someone secret > $TMP/out 2>&1
 grep -q "status 0" $TMP/out || fail "keychain"
 

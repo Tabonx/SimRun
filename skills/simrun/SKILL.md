@@ -38,9 +38,9 @@ simrun quit MyApp           # when you are done
 Launch options:
 
 - Arguments after the app's path are the app's. It gets your shell's environment.
-- `-p <profile>` gives it a separate data container. A new name starts with no data. All agents on this Mac share one
-  SimRun, so always pick a name of your own, and pass `-p` to the other commands too, anywhere in them. It is deleted
-  after a week without use, or by `simrun profiles delete MyApp 'my-*'`.
+- `-p <profile>` gives it data of its own: files, preferences, app groups and keychain. A new name starts with no data.
+  All agents on this Mac share one SimRun, so always pick a name of your own, and pass `-p` to the other commands too,
+  anywhere in them. It is deleted after a week without use, or by `simrun profiles delete MyApp 'my-*'`.
 - `--while $$` in a script of yours quits the app when the script ends, also when it is killed.
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
 - A copy of a Debug app still loads its Swift packages from the build it was copied from. To run an older copy, start it

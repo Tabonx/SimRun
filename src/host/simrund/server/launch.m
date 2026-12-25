@@ -136,11 +136,13 @@
 }
 
 - (NSArray<NSString *> *)appEnvironmentFrom:(NSArray<NSString *> *)env executable:(NSString *)exe profile:(NSString *)profile {
-  NSString *data = [SREnvironment deviceDataDirectoryForPlatform:[SRAppInfo platformOfExecutable:exe]];
-  NSString *home = [SREnvironment createContainerForIdentifier:[SREnvironment containerIdentifierForExecutable:exe] profile:profile];
+  SRPlatform platform = [SRAppInfo platformOfExecutable:exe];
+  NSString *data = [SREnvironment deviceDataDirectoryForPlatform:platform], *ident = [SREnvironment containerIdentifierForExecutable:exe];
+  NSString *home = [SREnvironment createContainerForIdentifier:ident profile:profile];
   env = [SREnvironment environment:env withOverrides:@{
     @"HOME": home, @"CFFIXED_USER_HOME": home, @"TMPDIR": [home stringByAppendingString:@"/tmp/"],
     @"SIMULATOR_SHARED_RESOURCES_DIRECTORY": data, @"IPHONE_SHARED_RESOURCES_DIRECTORY": data,
+    @"SIMRUN_SHARED": [SREnvironment sharedDirectoryForIdentifier:ident profile:profile platform:platform],
   }];
   env = [SREnvironment environment:env withOverrides:[self displayVariablesForScene:env]];
   NSString *insert = nil;
@@ -165,7 +167,7 @@
   }
   [out addObject:@"XPC_SIMULATOR_LAUNCHD_NAME=dev.simrun.simns"];   // value unused; makes sim libxpc use our bootstrap port
   [out addObject:@"XPC_FLAGS=0x0"];
-  NSString *determinism = [SREnvironment determinismLibraryForPlatform:[SRAppInfo platformOfExecutable:exe] environment:out];
+  NSString *determinism = [SREnvironment determinismLibraryForPlatform:platform environment:out];
   if (insert.length && determinism) {   // first: the others start on the app's clock
     insert = [NSString stringWithFormat:@"%@:%@", determinism, insert];
   }

@@ -326,6 +326,9 @@ class State(RepeatTest):
         self.eval(f"await app.getByTestId('word').fill('{word}'); await app.getByRole('button', {{ name: 'Remember' }}).tap(); "
                   f"await expect(app.getByTestId('memory')).toHaveText('{self.memory(word)}')")
 
+    def recalled(self):
+        return self.eval("return app.getByTestId('memory').text()")
+
     @staticmethod
     def memory(word):
         return f"file {word}, group {word}, defaults {word}, group defaults {word}, keychain {word}"
@@ -345,9 +348,47 @@ class State(RepeatTest):
         for word in ["one", "two", "one"]:
             done = simrun("state", "restore", "RepeatTest", word, "--relaunch")
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(self.eval("return app.getByTestId('memory').text()"), self.memory(word))
+            self.assertEqual(self.recalled(), self.memory(word))
         names = [s["name"] for s in simrun_json("state", "list", "dev.cyan.repeattest")[1]["states"]]
         self.assertLessEqual({"one", "two"}, set(names))
+
+    def test_a_profile_has_its_own(self):
+        for profile in ["default", "first", "second"]:
+            self.launch("-p", profile)
+            if profile != "default":
+                self.addCleanup(simrun, "profiles", "delete", APP, profile)
+                self.assertEqual(self.recalled(), self.memory("-"))
+            self.remember(profile)
+            simrun("quit", "RepeatTest")
+        for profile in ["default", "first", "second"]:
+            self.launch("-p", profile)
+            self.assertEqual(self.recalled(), self.memory(profile))
+            simrun("quit", "RepeatTest")
+
+    def test_from_profile_to_profile(self):
+        def restore(state, profile):
+            self.addCleanup(simrun, "profiles", "delete", APP, profile)
+            done = simrun("state", "restore", APP, state, "-p", profile)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.launch("-p", profile)
+            self.assertEqual(self.recalled(), self.memory(state))
+        self.launch()
+        self.remember("one")
+        self.assertEqual(simrun_json("state", "save", "RepeatTest", "one")[0], 0)
+        simrun("quit", "RepeatTest")
+        restore("one", "other")
+        self.remember("two")
+        self.assertEqual(simrun_json("state", "save", "RepeatTest", "two")[0], 0)
+        simrun("quit", "RepeatTest")
+        restore("two", "default")
+        self.remember("two")   # in the same files, not in new ones beside them
+        simrun("quit", "RepeatTest")
+        restore("one", "default")
+        simrun("quit", "RepeatTest")
+        with open(self.path("state.js"), "w") as f:
+            f.write("({ a: async () => console.log(await app.getByTestId('memory').text()) })")
+        done = simrun("capture", "-p", "default", "-f", self.path("state.js"), "-o", self.path("captured"), APP, self.url)
+        self.assertIn(self.memory("one"), done.stdout + done.stderr)
 
     def test_failures(self):
         for status, code, *args in [(1, "no_such_state", "restore", APP, "nowhere"), (4, "no_such_app", "save", "dev.cyan.nothing", "x"),
