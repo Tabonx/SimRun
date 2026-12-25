@@ -43,6 +43,8 @@ Launch options:
   use, or by `simrun profiles delete MyApp 'my-*'`.
 - `--while $$` in a script of yours quits the app when the script ends, also when it is killed.
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
+- A copy of a Debug app still loads its Swift packages from the build it was copied from. To run an older copy, start it
+  with `DYLD_FRAMEWORK_PATH=/full/path/to/copy/MyApp.app/Frameworks simrun run …`.
 - `--sandbox` keeps the app out of the Mac's files, `/tmp` too. Use it for code you don't trust.
 
 ## After an edit
