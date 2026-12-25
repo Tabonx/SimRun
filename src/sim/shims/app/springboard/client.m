@@ -44,7 +44,13 @@ static NSDictionary *Record(NSBundle *bundle, NSString *type, NSString *containe
     @"LSInstallType": @1,
   };
 }
-static NSString *WriteRecord(NSString *home) {
+static NSString *Home(void) {
+  return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/SimRun/SpringBoard"];
+}
+static NSString *RecordFile(void) {
+  return [Home() stringByAppendingPathComponent:@"App.plist"];
+}
+static void WriteRecord(void) {
   NSMutableDictionary *record = [Record(NSBundle.mainBundle, @"User", NSHomeDirectory()) mutableCopy];
   NSMutableDictionary *plugins = [NSMutableDictionary dictionary];
   NSString *folder = NSBundle.mainBundle.builtInPlugInsPath;
@@ -57,15 +63,10 @@ static NSString *WriteRecord(NSString *home) {
     }
   }
   record[@"_LSBundlePlugins"] = plugins;
-  [NSFileManager.defaultManager createDirectoryAtPath:home withIntermediateDirectories:YES attributes:nil error:NULL];
-  NSString *path = [home stringByAppendingPathComponent:@"App.plist"];
-  [record writeToFile:path atomically:YES];
-  return path;
+  [NSFileManager.defaultManager createDirectoryAtPath:Home() withIntermediateDirectories:YES attributes:nil error:NULL];
+  [record writeToFile:RecordFile() atomically:YES];
 }
 
-static NSString *Home(void) {
-  return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/SimRun/SpringBoard"];
-}
 static NSArray<NSString *> *Environment(NSString *home) {
   NSString *tmp = [home stringByAppendingPathComponent:@"tmp/"];
   for (NSString *dir in @[ tmp, [home stringByAppendingPathComponent:@"Library/SpringBoard"] ]) {
@@ -76,7 +77,8 @@ static NSArray<NSString *> *Environment(NSString *home) {
     [settings addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
   }];
   return @[ [@"HOME=" stringByAppendingString:home], [@"CFFIXED_USER_HOME=" stringByAppendingString:home],
-            [@"TMPDIR=" stringByAppendingString:tmp], [@"SIMRUN_SETTINGS=" stringByAppendingString:[settings componentsJoinedByString:@"\n"]] ];
+            [@"TMPDIR=" stringByAppendingString:tmp], [@"SIMRUN_SHELL_APP=" stringByAppendingString:RecordFile()],
+            [@"SIMRUN_SETTINGS=" stringByAppendingString:[settings componentsJoinedByString:@"\n"]] ];
 }
 
 // SpringBoard's settings and Home Screen, the first time: the app comes first, before the apps of the system. Their widgets,
@@ -167,9 +169,13 @@ static xpc_connection_t Connect(void) {
     [NSFileManager.defaultManager removeItemAtPath:[home stringByAppendingPathComponent:records] error:NULL];
   }
   Prepare(home);
-  NSArray<NSString *> *widgets = SRWidgetExtension() ? @[ @"com.apple.liveactivitiesd", @"com.apple.chronod" ] : @[];
-  NSArray<NSString *> *daemons = [@[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ] arrayByAddingObjectsFromArray:widgets];
-  for (NSString *label in daemons) {
+  WriteRecord();
+  NSArray<NSString *> *daemons = @[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ], *widgets = @[];
+  if (SRWidgetExtension()) {
+    daemons = [daemons arrayByAddingObject:@"com.apple.liveactivitiesd"];
+    widgets = @[ @"com.apple.chronod" ];
+  }
+  for (NSString *label in [daemons arrayByAddingObjectsFromArray:widgets]) {
     Load(label);
   }
   Declare(SRContentService);
@@ -177,18 +183,26 @@ static xpc_connection_t Connect(void) {
   __block pid_t pid = -1;
   __block mach_port_t listener = MACH_PORT_NULL;
   NSMutableArray<NSNumber *> *pids = [NSMutableArray array];
+  void (^startDaemon)(NSString *) = ^(NSString *label) {
+    pid_t daemon = SRSpringBoardDaemon(label);
+    @synchronized(pids) {
+      [pids addObject:@(daemon)];
+    }
+  };
   dispatch_group_t group = dispatch_group_create();
   dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
   dispatch_group_async(group, queue, ^{
     pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, getenv("SIMRUN_AUTOMATION_SUPPORT") ? "xpcservices.dylib:app.dylib:xctest.dylib" : "xpcservices.dylib:app.dylib", home,
-                @[ [@"SIMRUN_SHELL_APP=" stringByAppendingString:WriteRecord(home)] ], &listener);
+                @[], &listener);
+    // Now SpringBoard has registered the app. chronod lists the extensions once, and those that come later wait until it
+    // has given up on the system's.
+    for (NSString *label in widgets) {
+      startDaemon(label);
+    }
   });
   for (NSString *label in daemons) {
     dispatch_group_async(group, queue, ^{
-      pid_t daemon = SRSpringBoardDaemon(label);
-      @synchronized(pids) {
-        [pids addObject:@(daemon)];
-      }
+      startDaemon(label);
     });
   }
   dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
@@ -230,7 +244,7 @@ void SRSpringBoardShow(SRShown what, dispatch_block_t done) {
       return;
     }
     gShown = what;
-    SRSpringBoardAsk(@"show", @{ @"what": @(what) }, ^(id value, NSString *error) {
+    SRSpringBoardAsk(@"show", @{ @"what": @(what), @"widgets": @(SRWidgetExtension() != nil) }, ^(id value, NSString *error) {
       dispatch_async(dispatch_get_main_queue(), ^{
         SRStatusBarSettle();
         done();

@@ -144,10 +144,11 @@ it after each command. A crash of the extension is reported and doesn't touch th
 3. WidgetKit writes each timeline as an archive of views. The dylib reads it back with `WidgetArchiver`, as SpringBoard
    does, and draws the entries with `ImageRenderer`.
 
-A widget that the user configures gets the defaults of its intent. An App Intent is looked up in the extension's
-`Metadata.appintents`. The extension has a data container of its own (`Library/SimRun/Extensions/<bundle ID>` in the
-app's) and shares the app's groups and keychain. If the app has a [clock](determinism.md) of its own, the extension's
-starts from the app's time and runs at the Mac's speed. The private Swift API is declared in `WidgetKit.swiftinterface`, which the build adds
+A widget that the user configures gets the defaults of its intent, here and on the Home Screen. An App Intent is looked up in
+the extension's `Metadata.appintents`, since Shortcuts' daemon, which WidgetKit would ask, doesn't run. The extension has a
+data container of its own (`Library/SimRun/Extensions/<bundle ID>` in the app's) and shares the app's groups and keychain. If
+the app has a [clock](determinism.md) of its own, the extension's starts from the app's time and runs at the Mac's speed. The
+private Swift API is declared in `WidgetKit.swiftinterface`, which the build adds
 to the SDK's.
 
 ## App Intents

@@ -71,6 +71,14 @@ draws, through runningboardd. That submits a job to launchd, so simns runs jobs 
 `runningboardd.dylib` gives them the app's environment. WidgetRenderer draws straight into the display, inside a view of
 SpringBoard. `content.m` passes it the touches there and asks it for its accessibility elements.
 
+The menu of the app's icon doesn't change while it is open, so `simrun background` returns once chronod has asked the
+extension for its widgets. That takes 1 s, and up to 7 s for a debug build on a busy Mac. It waits 15 s at most, which an
+extension that crashes at its start uses up.
+
+LaunchServices is one for all profiles and has the container of the profile that ran the app last. SpringBoard and the
+processes around it therefore take the containers from the app's own record (`xpcservices.dylib`), or two profiles would show
+each other's widgets. iOS 26 starts an extension without a container, so `runningboardd.dylib` names it.
+
 While the Home Screen or the Lock Screen is shown the app isn't suspended: its process is the display server that
 SpringBoard draws with.
 
@@ -89,6 +97,9 @@ The records stay those of `system/notifications.m`. SpringBoard opens an app wit
 - Calendars, reminders and tracking: an app is answered as without SpringBoard.
 - The photo alert has no preview of the library and the location alert no map.
 - The wallpaper is black: PosterBoard would take 300 MB and 30 s of CPU time.
+- Editing a widget: its configuration can't be changed and is the defaults of its intent ([system.md](system.md#widgets)).
 - Other apps on the Home Screen don't open, and their widgets aren't there. Spotlight and the app switcher don't open.
 - The swipe up from the bottom of the app, as `simrun background` does it.
 - Notification service and content extensions.
+- On iOS 26.5 two SpringBoards at once, as with two profiles: when one starts, the other loses its connection to the IOSurface
+  service and ends. It starts again when it is needed, but a widget just put on its Home Screen may be gone.

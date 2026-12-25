@@ -318,6 +318,7 @@ static int my_NSExtensionMain(int argc, char *argv[]) {
   if (SRProcessRole() == SRRoleExtension && [point hasPrefix:@"com.apple.web-browser-engine."]) {
     extension_main();
   }
+  SRExtensionIntents();
   if (SRProcessRole() == SRRoleExtension && SRExtensionProgram(argc, argv)) {
     return 0;
   }

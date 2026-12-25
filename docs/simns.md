@@ -74,7 +74,8 @@ The runningboardd beside an app's SpringBoard has launchd run what it manages. s
 `_launch_job_routine` asks (routines 711 to 720 and 1000 to 1016, `handle_job` in `simns.c`) and describes a job as launchd
 does. It runs an app of the runtime that SpringBoard launches, and extensions of the app itself: chronod asks for those of
 every app. SpringBoard and its daemons, which the app started, are described as jobs of their name, by which RunningBoard
-knows their rights. A job's processes end with the app.
+knows their rights. A job's processes end with the app. Each runningboardd sees the processes of the whole Mac but gets the
+jobs of its own app only: it would take another app's chronod for the one it manages.
 Why: without trustd, every TLS handshake fails (-9808 errSSLBadCert / NSURLErrorDomain -1202). Plain BSD sockets and
 getaddrinfo work without any daemon.
 notifyd serves `com.apple.system.notification_center` (`notify_*`, Darwin notifications). It only connects its Mach

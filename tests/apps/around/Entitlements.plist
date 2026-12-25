@@ -3,5 +3,6 @@
 <plist version="1.0"><dict>
 <key>application-identifier</key><string>SIMRUN.dev.simrun.around</string>
 <key>aps-environment</key><string>development</string>
+<key>com.apple.security.application-groups</key><array><string>group.dev.simrun.around</string></array>
 <key>com.apple.developer.associated-domains</key><array><string>webcredentials:example.com</string></array>
 </dict></plist>

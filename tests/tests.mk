@@ -149,9 +149,9 @@ Around_WIDGETS := $(Around_DIR)/Widgets/Widgets.swift $(Around_DIR)/Activity.swi
 Around_INTENTS := $(BUILD)/intents/AroundWidgets/Metadata.appintents
 $(Around_INTENTS): $(Around_WIDGETS) $(INTENT_PROTOCOLS)
 	$(call extract_intents,AroundWidgets,$(Around_CC),$(Around_WIDGETS))
-$(Around_PLUGINS): $(Around_WIDGETS) $(Around_DIR)/Widgets/Info.plist $(Around_INTENTS)
+$(Around_PLUGINS): $(Around_WIDGETS) $(Around_DIR)/Widgets/Info.plist $(Around_INTENTS) $(Around_DEPS)
 	@mkdir -p $@ && cp -R $(Around_INTENTS) $(Around_DIR)/Widgets/Info.plist $@/
-	$(Around_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/AroundWidgets
+	$(Around_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) $(Around_FLAGS) -o $@/AroundWidgets
 	@$(SIGN) $@ 2>/dev/null
 
 TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest NetTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit

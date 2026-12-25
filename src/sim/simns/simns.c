@@ -822,9 +822,10 @@ static job_t *job_with_handle(xpc_object_t msg) {
   }
   return NULL;
 }
-static job_t *job_with_pid(pid_t pid) {
+// Each app has a RunningBoard, which knows the processes of the Mac and must take only its own for jobs.
+static job_t *job_with_pid(ns_t *asker, pid_t pid) {
   for (job_t *j = pid > 0 ? gJobs : NULL; j; j = j->next) {
-    if (j->pid == pid && j->state == 1) {
+    if (j->pid == pid && j->state == 1 && (asker == &gGlobal || j->ns == asker)) {
       return j;
     }
   }
@@ -1053,8 +1054,8 @@ static void job_monitor(job_t *j, xpc_object_t reply) {
   xpc_dictionary_set_mach_recv(reply, "monitor", r);
 }
 // SpringBoard and its daemons, which the app started: RunningBoard lets them do what it lets a daemon of their name.
-static job_t *job_adopt(pid_t pid) {
-  job_t *known = job_with_pid(pid);
+static job_t *job_adopt(ns_t *asker, pid_t pid) {
+  job_t *known = job_with_pid(asker, pid);
   if (known) {
     return known;
   }
@@ -1062,7 +1063,7 @@ static job_t *job_adopt(pid_t pid) {
   char name[64] = "", path[4096] = "", label[96];
   proc_name(pid, name, sizeof name);
   proc_pidpath(pid, path, sizeof path);
-  if (!n || !listed(kShell, name)) {
+  if (!n || (asker != &gGlobal && n != asker) || !listed(kShell, name)) {
     return NULL;
   }
   snprintf(label, sizeof label, "com.apple.%s", name);
@@ -1087,7 +1088,7 @@ static int handle_job(uint32_t routine, xpc_object_t msg, xpc_object_t reply, ns
   job_t *j = job_with_handle(msg);
   switch (routine) {
     case 711: {
-      j = job_with_pid(pid);
+      j = job_with_pid(ns, pid);
       if (!j) {
         return 113;
       }
@@ -1098,7 +1099,7 @@ static int handle_job(uint32_t routine, xpc_object_t msg, xpc_object_t reply, ns
       return 0;
     }
     case 712: {
-      j = job_adopt((pid_t)xpc_dictionary_get_int64(msg, "pid"));
+      j = job_adopt(ns, (pid_t)xpc_dictionary_get_int64(msg, "pid"));
       if (!j) {
         return 113;
       }
@@ -1108,7 +1109,7 @@ static int handle_job(uint32_t routine, xpc_object_t msg, xpc_object_t reply, ns
     case 716:
       return 0;
     case 718: {
-      j = job_with_pid(pid);
+      j = job_with_pid(ns, pid);
       if (!j) {
         return 113;
       }
@@ -1117,7 +1118,7 @@ static int handle_job(uint32_t routine, xpc_object_t msg, xpc_object_t reply, ns
       return 0;
     }
     case 720:
-      j = job_with_pid((pid_t)xpc_dictionary_get_int64(msg, "pid"));
+      j = job_with_pid(ns, (pid_t)xpc_dictionary_get_int64(msg, "pid"));
       if (!j) {
         return 113;
       }
@@ -1176,7 +1177,7 @@ static int handle_job(uint32_t routine, xpc_object_t msg, xpc_object_t reply, ns
       return 0;
     }
     case 1008:
-      j = job_adopt((pid_t)xpc_dictionary_get_int64(msg, "pid"));
+      j = job_adopt(ns, (pid_t)xpc_dictionary_get_int64(msg, "pid"));
       if (!j) {
         return 113;
       }
@@ -1328,7 +1329,7 @@ static void handle_pipe(mach_msg_header_t *h, audit_token_t asker) {
         static int shell;   // SpringBoard has run here
         int hidden = 0;
         if (d && listed(kShellDaemons, d->label)) {
-          int asks = listed(kShell, who) || job_with_pid(pid);
+          int asks = listed(kShell, who) || job_with_pid(n, pid);
           shell |= asks;
           hidden = !asks && (n != &gGlobal || !shell);
         }

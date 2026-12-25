@@ -1,5 +1,6 @@
 // runningboardd.dylib — loaded into the runningboardd beside an app's SpringBoard (docs/springboard.md), which has simns
-// run the system's apps and the app's extensions: they get the app's environment, xpcservices.dylib and app.dylib.
+// run the system's apps and the app's extensions: they get the app's environment, xpcservices.dylib and app.dylib, and an
+// extension its data container.
 #import "common.h"
 #include <crt_externs.h>
 #include <dlfcn.h>
@@ -26,10 +27,24 @@ static void SetEnvironment(xpc_object_t job, SRRole role) {
                             [NSString stringWithFormat:@"%@/xpcservices.dylib:%@/app.dylib", libraries, libraries].fileSystemRepresentation);
 }
 
+// iOS 26 starts an extension without its container, so with the home of the device, which all profiles share.
+static void SetContainer(xpc_object_t job, const char *program) {
+  NSDictionary *app = [NSDictionary dictionaryWithContentsOfFile:@(getenv("SIMRUN_SHELL_APP") ?: "")];
+  NSString *bundle = @(program ?: "").stringByDeletingLastPathComponent;
+  for (NSDictionary *extension in [app[@"_LSBundlePlugins"] allValues]) {
+    if ([extension[@"Path"] isEqualToString:bundle]) {
+      xpc_dictionary_set_string(job, "_SandboxContainer", [extension[@"Container"] fileSystemRepresentation]);
+    }
+  }
+}
+
 static int my_launch_job_routine(uint64_t routine, xpc_object_t request, xpc_object_t *reply) {
   xpc_object_t app = xpc_dictionary_get_dictionary(request, "plist");
   xpc_object_t overlay = xpc_dictionary_get_dictionary(request, "overlay");
   xpc_object_t extension = overlay ? xpc_dictionary_get_dictionary(overlay, "XPCService") : NULL;
+  if (extension) {
+    SetContainer(extension, xpc_dictionary_get_string(request, "path"));
+  }
   if (app || extension) {
     SetEnvironment(app ?: extension, app ? SRRoleSystemApp : SRRoleAppExtension);
   }
