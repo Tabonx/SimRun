@@ -2,6 +2,7 @@
 // does it, asked by a script; what is here is what the app can't do itself: being launched for it.
 #import "server.h"
 #import "device/tool.h"
+#import "isolation/isolation.h"
 #include <sys/stat.h>
 
 static NSString *JSON(id object) {
@@ -73,6 +74,18 @@ static NSString *StoreRuntime(NSString *container) {
   if (!r && [name isEqual:@"icloud"]) {
     [self iCloudRequest:d client:client];
     return;
+  }
+  // files that the app has to reach for it, also one run with --sandbox
+  id paths = args[@"paths"] ?: args[@"directory"] ?: ([name isEqual:@"store"] ? args[@"value"] : nil);
+  NSMutableArray *tokens = [NSMutableArray array];
+  for (id path in [paths isKindOfClass:NSArray.class] ? paths : paths ? @[ paths ] : @[]) {
+    NSString *token = [path isKindOfClass:NSString.class] && [path isAbsolutePath] ? [SRIsolation tokenForPath:path] : nil;
+    [tokens addObjectsFromArray:token ? @[ token ] : @[]];
+  }
+  if (tokens.count) {
+    NSMutableDictionary *more = [args mutableCopy];
+    more[@"tokens"] = tokens;
+    args = more;
   }
   NSMutableDictionary *eval = [d mutableCopy];
   eval[@"source"] = [NSString stringWithFormat:@"system.perform(%@, %@)", JSON(name), JSON(args)];

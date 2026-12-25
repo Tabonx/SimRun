@@ -14,6 +14,7 @@ does so to tests.
 | Files the user picks in a file picker | read and write |
 | Files named in the app's arguments, `--mic`, `--camera`, `--insert`, `--replay`; the products of tests | read |
 | The recording named in `--record` | read and write |
+| Files named in `simrun addmedia`, `widgets -o` and `store use` | read and write, until the command ends |
 | Unix sockets in the folders above, such as SimRun's own or Docker's | nothing |
 | The network, SimRun's services | as without |
 | Signals | only to itself and the processes it started |

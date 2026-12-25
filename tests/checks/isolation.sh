@@ -46,6 +46,14 @@ grep -q "12 bytes" $TMP/out || fail "a picked file can't be read"
 picked export $TMP/saved.txt
 grep -q "exported by PickerTest" $TMP/saved.txt || fail "a picked place can't be written"
 
+# files that a command names
+simrun run --detach -p $PROFILE --sandbox $APPS/SystemTest.app > $TMP/out 2>&1 || fail "SystemTest"
+printf 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Novak;Eva;;;\r\nFN:Eva Novak\r\nEND:VCARD\r\n' > $TMP/eva.vcf
+simrun addmedia SystemTest -p $PROFILE $TMP/eva.vcf > $TMP/out 2>&1 || fail "addmedia"
+simrun widgets SystemTest -p $PROFILE -o $TMP/widgets --kind colors --family small > $TMP/out 2>&1 || fail "widgets -o"
+simrun store SystemTest -p $PROFILE use $ROOT/tests/system/Products.storekit > $TMP/out 2>&1 || fail "store use"
+simrun quit SystemTest -p $PROFILE
+
 # the HTTP recording that --record writes and --replay reads
 cat > $TMP/flow.har <<'HAR'
 {"log": {"version": "1.2", "creator": {"name": "check", "version": "1"}, "entries": [
