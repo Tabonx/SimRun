@@ -57,4 +57,11 @@ await step('navigation link and back', async () => {
   await expect(app.getByText('Detail 3')).toBeHidden();
 });
 
+await step('back from the edge, with a finger that jumps as on a busy main thread', async () => {
+  await app.getByRole('button', { name: 'Row 3' }).tap();
+  await expect(app.getByText('Detail 3')).toBeVisible();
+  await app.swipe(2, 500, 380, 500, { duration: 48 });
+  await expect(app.getByText('Detail 3')).toBeHidden();
+});
+
 return 'all steps passed';
