@@ -35,10 +35,10 @@ static BOOL SRTakesTapAt(id part, CGPoint p) {
   return (SRActs(part) || [part accessibilityRespondsToUserInteraction]) && CGRectContainsPoint([part accessibilityFrame], p);
 }
 
-// The part a tap on e is meant for: the button e has its identifier from or is named after, or the only thing there is
-// to tap when e's middle takes no taps. nil: e's middle, as for a poster with a small button that isn't in its name.
+// The part a tap on e is meant for: the button e has its identifier from or is named after, or one without a name, as a
+// Menu's, when e's middle takes no taps. nil: e's middle, as for a row that opens a page and has a button at its end.
 static id SRActingPart(id e) {
-  id first = nil;
+  id first = nil, unnamed = nil;
   BOOL middle = NO;
   for (id part in SRParts(e)) {
     middle = middle || SRTakesTapAt(part, [e accessibilityActivationPoint]);
@@ -48,14 +48,11 @@ static id SRActingPart(id e) {
     if (SRIdentifier(e).length && [SRIdentifier(part) isEqual:SRIdentifier(e)]) {
       return part;
     }
-    first = first ?: [part accessibilityLabel].length && [[e accessibilityLabel] containsString:[part accessibilityLabel]] ? part : nil;
+    NSString *name = [part accessibilityLabel];
+    first = first ?: name.length && [[e accessibilityLabel] containsString:name] ? part : nil;
+    unnamed = unnamed ?: name.length ? nil : part;
   }
-  if (!first && !middle) {
-    for (id part in SRParts(e)) {
-      first = first ?: SRActs(part) ? part : nil;
-    }
-  }
-  return first;
+  return first ?: middle ? nil : unnamed;
 }
 
 NSArray *SROtherParts(id e) {
@@ -128,8 +125,13 @@ static id SRButtonOver(id e, CGPoint p) {
     return nil;
   }
   id hit = [w _accessibilityHitTest:[w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace] withEvent:nil];
-  return hit && SRActs(hit) && !SRIsIn(hit, e) && !SRIsIn(e, hit) && ![SRParts(e) containsObject:hit] &&
-                 !CGRectContainsRect([hit accessibilityFrame], [e accessibilityFrame]) ? hit : nil;
+  if (!hit || !SRActs(hit) || SRIsIn(hit, e) || SRIsIn(e, hit) || [SRParts(e) containsObject:hit]) {
+    return nil;
+  }
+  // a menu's button is another element than the row that has its name
+  NSString *name = [e accessibilityLabel];
+  return CGRectContainsRect([hit accessibilityFrame], [e accessibilityFrame]) &&
+                 (!name.length || [[hit accessibilityLabel] containsString:name]) ? nil : hit;
 }
 
 NSDictionary *SRTapPoint(id e) {

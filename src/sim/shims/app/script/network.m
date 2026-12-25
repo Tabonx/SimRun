@@ -66,17 +66,10 @@ void SRInstallNetworkBindings(JSValue *native) {
   // router(ask): ask(request, decide, fetch) for each request, whose decide takes null (go on), { error: code } or
   // { status, headers, body, base64 }; router(null): none
   network[@"router"] = ^(JSValue *ask) {
-    static NSMutableArray<dispatch_block_t> *scopes;   // of the scripts that asked, also once they have ended
-    static dispatch_block_t body;
     if (!ask.isObject) {
       SRNetworkSetRouter(nil);
-      scopes = nil;
       return;
     }
-    scopes = scopes ?: [NSMutableArray array];
-    [scopes addObject:SRInScript(^{
-      body();
-    })];
     SRNetworkSetRouter(^(NSURLRequest *request, void (^decide)(NSDictionary *)) {
       void (^answer)(NSDictionary *) = ^(NSDictionary *a) {
         if (![a isKindOfClass:NSDictionary.class]) {
@@ -92,21 +85,20 @@ void SRInstallNetworkBindings(JSValue *native) {
       void (^fetch)(NSDictionary *, JSValue *) = ^(NSDictionary *changes, JSValue *done) {
         Fetch(request, changes, done);
       };
-      __block BOOL asked = NO;
-      body = ^{
-        asked = YES;
-        [ask callWithArguments:@[ ForScript(request), answer, fetch ]];
-      };
-      for (dispatch_block_t scope in scopes.reverseObjectEnumerator.allObjects) {   // that of a cancelled script does nothing
-        if (!asked) {
-          scope();
-        }
-      }
-      body = nil;
-      if (!asked) {
-        decide(nil);
-      }
+      [ask callWithArguments:@[ ForScript(request), answer, fetch ]];
     });
+  };
+  // A function that later runs another on behalf of the script that is running now. Not at once: JSC settles promises
+  // only when it leaves the outermost call, which has to be that script's.
+  network[@"scope"] = ^id(void) {
+    void (^perform)(dispatch_block_t) = SRScriptScope();
+    return ^(JSValue *f) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        perform(^{
+          [f callWithArguments:@[]];
+        });
+      });
+    };
   };
   network[@"log"] = ^(NSString *line) {
     LOG("%s", line.UTF8String);

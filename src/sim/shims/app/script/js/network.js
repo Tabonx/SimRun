@@ -80,16 +80,23 @@ const fulfilled = ({ response, status, headers, contentType, body, json, base64 
   return base64 !== undefined ? { status, headers: all, body: base64, base64: true } : { status, headers: all, body: body ?? '' };
 };
 
-const routes = [];   // the newest first, each with the run of its script
-const asked = new Set();   // what those are still to answer: { run, route }, with the run that the handler is part of
+const routes = [];   // the newest first, each with the run of its script and what runs a function as that script
+const asked = new Set();   // what those are still to answer: { run, route }
 const ask = (request, decide, fetch) => {
   const next = from => {
-    const at = routes.findIndex((r, i) => i >= from && r.matches(request.url));
+    let at;
+    try {
+      at = routes.findIndex((r, i) => i >= from && r.matches(request.url));
+    } catch (e) {
+      native.network.log(`route ${request.method} ${request.url}: ${e}`);
+      decide({ error: errors.failed });
+      return;
+    }
     if (at < 0) {
       decide(null);
       return;
     }
-    const { handler } = routes[at];
+    const { handler, run, inScript } = routes[at];
     if (typeof handler !== 'function') {
       decide(fulfilled(handler));
       return;
@@ -123,7 +130,7 @@ const ask = (request, decide, fetch) => {
       continue: once(() => decide(null)),
       fallback: once(() => next(at + 1)),
     }, 'route'), 'route');
-    const waiting = { run: internal.run, route };
+    const waiting = { run, route };
     asked.add(waiting);
     const failed = e => {
       native.network.log(`route ${request.method} ${request.url}: ${e}`);
@@ -131,11 +138,13 @@ const ask = (request, decide, fetch) => {
         route.abort(e?.code);
       }
     };
-    try {
-      Promise.resolve(handler(route, request)).catch(failed);
-    } catch (e) {
-      failed(e);
-    }
+    inScript(() => {
+      try {
+        Promise.resolve(handler(route, request)).catch(failed);
+      } catch (e) {
+        failed(e);
+      }
+    });
   };
   next(0);
 };
@@ -158,7 +167,10 @@ internal.network = {
   // handler: a function of (route, request), or the response itself
   route: (pattern, handler) => {
     check();
-    routes.unshift({ pattern, matches: matcher(pattern), handler, run: internal.run });
+    if (!handler) {
+      throw new TypeError('route needs a function of (route, request), or the response: app.route("**/items", { json: [] })');
+    }
+    routes.unshift({ pattern, matches: matcher(pattern), handler, run: internal.run, inScript: native.network.scope() });
     native.network.router(ask);
   },
   unroute: pattern => {

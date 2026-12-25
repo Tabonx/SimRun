@@ -38,14 +38,9 @@ JS
 until simrun logs NetTest -p $PROFILE | grep -qE "^(loaded 302|failed NSCocoa)"; do sleep 0.1; done
 simrun logs NetTest -p $PROFILE | grep -q "^loaded 302" || fail "a redirect that the app declines"
 
-simrun eval NetTest -p $PROFILE 'app.route("**/held", async route => { await sleep(5000); await route.abort(); })' || fail "a route that stays"
 simrun eval NetTest -p $PROFILE --timeout 1 <<JS
-app.route("**/fetched", async route => {
-  app.unroute("**/fetched");
-  await route.fetch({ url: "$url/slow" });
-});
+app.route("**/held", () => {});
 objc.send("Net", "load:", "$url/held");
-objc.send("Net", "load:", "$url/fetched");
 await new Promise(() => {});
 JS
 (( $? == 5 )) || fail "exit status of a script that takes too long"
@@ -57,7 +52,6 @@ const ended = async pattern => {
   return app.network.requests(pattern).at(-1).from;
 };
 expect(await ended("**/held")).toBe("network");
-expect(await ended("**/fetched")).toBe("network");
 objc.send("Net", "load:", "$url/after");
 expect(await ended("**/after")).toBe("network");
 expect(app.network.requests("**/routed").length).toBe(1);
@@ -66,4 +60,40 @@ for (let i = 0; i < 100 && app.network.requests("**/routed").length < 2; i++) {
   await sleep(50);
 }
 expect(await ended("**/routed")).toBe("route");
+JS
+
+# A request is answered by the script whose route it is, whatever other scripts do meanwhile.
+simrun eval NetTest -p $PROFILE <<JS || fail "a route that answers later"
+app.unroute();
+app.route("**/later", async route => {
+  await sleep(1500);
+  await route.fulfill({ response: await route.fetch(), status: 299 });
+});
+JS
+simrun eval NetTest -p $PROFILE --timeout 1 <<JS
+app.route("**/dropped", async route => {
+  app.unroute("**/dropped");
+  await route.fetch({ url: "$url/slow" });
+});
+objc.send("Net", "load:", "$url/later");
+objc.send("Net", "load:", "$url/dropped");
+await new Promise(() => {});
+JS
+simrun eval NetTest -p $PROFILE <<JS || fail "requests of two scripts, one cancelled"
+const answer = async pattern => {
+  for (let i = 0; i < 200 && !app.network.requests(pattern).at(-1)?.from; i++) {
+    await sleep(50);
+  }
+  const { status, error, from } = app.network.requests(pattern).at(-1);
+  return [status ?? error, from].join(" ");
+};
+expect(await answer("**/later")).toBe("299 route");
+expect(await answer("**/dropped")).toBe("200 network");
+let refused = "";
+try {
+  app.route("**/x");
+} catch (e) {
+  refused = e.message;
+}
+expect(refused).toMatch(/^route needs/);
 JS

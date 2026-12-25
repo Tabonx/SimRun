@@ -242,7 +242,8 @@ static BOOL IsThisMac(NSString *host) {
     return NO;
   }
   SRNetworkConditions *c = SRNetworkGetConditions();
-  return [NSURLProtocol propertyForKey:kFetched inRequest:request] || SRNetworkRecords() || SRNetworkReplays() || (c && (!c.offline || IsThisMac(request.URL.host.lowercaseString))) || Router();
+  return [NSURLProtocol propertyForKey:kFetched inRequest:request] || SRNetworkRecords() || SRNetworkReplays() ||
+         (c && (!c.offline || IsThisMac(request.URL.host.lowercaseString))) || Router();
 }
 + (BOOL)canInitWithTask:(NSURLSessionTask *)task {
   return ![task isKindOfClass:NSURLSessionWebSocketTask.class] && [self canInitWithRequest:task.currentRequest];
