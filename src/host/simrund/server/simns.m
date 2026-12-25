@@ -269,10 +269,10 @@
   SRPairDevice *p = [SRPairDevice new], *w = [SRPairDevice new];
   p.root = phone.root;
   p.control = phone.control;
-  p.nsPort = [self newNamespaceIn:phone];
+  p.nsPort = [self newNamespaceIn:phone container:nil];
   w.root = watch.root;
   w.control = watch.control;
-  w.nsPort = [self newNamespaceIn:watch];
+  w.nsPort = [self newNamespaceIn:watch container:nil];
   [_pairing pairPhone:p watch:w done:nil];
 }
 
@@ -331,8 +331,8 @@
   mach_msg(&r.h, MACH_SEND_MSG, sizeof r, 0, 0, 0, 0);
 }
 
-// A fresh per-app namespace (send right) from `ns`.
-- (mach_port_t)newNamespaceIn:(SRSimns *)ns {
+// A fresh per-app namespace (send right) from `ns`, for an app in this data container.
+- (mach_port_t)newNamespaceIn:(SRSimns *)ns container:(NSString *)container {
   if (!ns.control) {
     return MACH_PORT_NULL;
   }
@@ -340,15 +340,16 @@
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &reply);
   union {
     mach_msg_header_t h;
+    simns_path_msg_t path;
     simns_port_msg_t p;
-    char buf[512];
   } m = {0};
+  strlcpy(m.path.path, container.fileSystemRepresentation ?: "", sizeof m.path.path);
   m.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, MACH_MSG_TYPE_MAKE_SEND_ONCE);
-  m.h.msgh_size = sizeof(mach_msg_header_t);
+  m.h.msgh_size = sizeof m.path;
   m.h.msgh_remote_port = ns.control;
   m.h.msgh_local_port = reply;
   m.h.msgh_id = SIMNS_MSG_NEW_NS;
-  kern_return_t kr = mach_msg(&m.h, MACH_SEND_MSG | MACH_RCV_MSG | MACH_RCV_TIMEOUT, sizeof(mach_msg_header_t), sizeof m, reply, 3000, 0);
+  kern_return_t kr = mach_msg(&m.h, MACH_SEND_MSG | MACH_RCV_MSG | MACH_RCV_TIMEOUT, sizeof m.path, sizeof m, reply, 3000, 0);
   mach_port_mod_refs(mach_task_self(), reply, MACH_PORT_RIGHT_RECEIVE, -1);
   if (kr || m.h.msgh_id != SIMNS_MSG_NS_REPLY) {
     LOG(@"new namespace failed: %x", kr);

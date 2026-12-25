@@ -29,7 +29,7 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | | | Why |
 |---|---|---|
 | locationd | the runtime's | needs few answers of others, which `locationd.dylib` gives |
-| storekitd | the runtime's | tests purchases by itself, given an app's record (`storekitd.dylib`) and its XPC service (`xpcservices.dylib`) |
+| storekitd | the runtime's, one for each profile that tests purchases ([simns.md](simns.md#a-containers-own-daemon)) | tests purchases by itself, given an app's record (`storekitd.dylib`) and its XPC service (`xpcservices.dylib`) |
 | contactsd, assetsd (photos) | the runtime's | need only tccd's consent (`tccd.dylib`) and the types of files; iCloud, analysis and search stay away |
 | usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run. The runtime's own draws the alert and the banners ([springboard.md](springboard.md)) |
 | runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes. The runtime's own runs beside SpringBoard ([springboard.md](springboard.md)) |
@@ -170,8 +170,11 @@ outlive the app.
 ## Purchases
 
 `simrun store MyApp use Products.storekit` has the app sell what a StoreKit configuration file of Xcode says. Products,
-purchases, entitlements and the signed transactions are then those of StoreKit testing in Xcode. storekitd keeps the
-file and the transactions, also when the app exits, until `clear` and `off`. Running `use` again reads a changed file.
+purchases, entitlements and the signed transactions are then those of StoreKit testing in Xcode. Running `use` again reads
+a changed file.
+
+Each [profile](architecture.md#data-containers) has its own file and transactions, for each iOS runtime. They are in its
+data container, so a saved state has them too. `clear` forgets the transactions. `off` keeps them for the next `use`.
 
 ```bash
 simrun store MyApp                              # its products and transactions
@@ -182,12 +185,12 @@ simrun store MyApp ask-to-buy on                # purchases wait for approve or 
 simrun store MyApp fail on                      # purchases fail
 ```
 
-`use` and `off` restart storekitd, so an app that already runs finds the change when it next asks for its products. It
-notices an expired subscription within half a minute.
+`use` and `off` end the profile's storekitd, so an app that already runs finds the change when it next asks for its
+products. It notices an expired subscription within half a minute.
 
 No dialog asks to confirm a purchase in the app: it is bought at once. SimRun drives storekitd through the
-`SKTestSession` of the runtime's StoreKitTest.framework. iOS 26 keeps these settings only while storekitd runs: say `use`
-again after SimRun has been stopped. Without a file, the App Store has no account and sells nothing.
+`SKTestSession` of the runtime's StoreKitTest.framework (`src/sim/common/store.m`). Without a file,
+the App Store has no account and sells nothing.
 
 ## The app as LaunchServices knows it
 

@@ -51,14 +51,18 @@ typedef struct entry {
 } entry_t;
 // A namespace = one bootstrap port with its own registrations. The global one (gNS) holds daemons, host services and
 // the control port; each app launched by a shared server gets a private one layered on top (lookups fall back to global),
-// so per-app check-ins such as the in-process com.apple.CARenderServer never leak between apps.
+// so per-app check-ins such as the in-process com.apple.CARenderServer never leak between apps. Between the two is that of
+// the app's data container, with the daemons the container has to itself (kContainerDaemons).
 typedef struct ns {
   mach_port_t port;
   entry_t *entries;
   pid_t pids[64];         // who asked here, the app first
+  struct ns *outer;       // where to look next
+  char *home;             // a container's: its path
+  int apps;               // a container's: how many namespaces are in it
   struct ns *next;
 } ns_t;
-static ns_t gGlobal, *gApps;
+static ns_t gGlobal, *gApps, *gContainers;
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;
 static mach_port_t gNS, gCtl, gSet;
 static mach_port_t gReturned;   // in gIdle: port-destroyed notifications (a daemon's service port coming back)
@@ -102,6 +106,11 @@ static entry_t *get(ns_t *n, const char *name) {
 }
 static ns_t *ns_for_port(mach_port_t port) {   // caller holds gLock
   for (ns_t *n = gApps; n; n = n->next) {
+    if (n->port == port) {
+      return n;
+    }
+  }
+  for (ns_t *n = gContainers; n; n = n->next) {
     if (n->port == port) {
       return n;
     }
@@ -157,7 +166,8 @@ static void declare(ns_t *n, const char *name) {   // caller holds gLock
   mach_port_insert_right(mach_task_self(), e->recv, e->recv, MACH_MSG_TYPE_MAKE_SEND);
   e->send = e->recv;
 }
-static int is_daemon_service(const char *name);
+typedef struct daemon daemon_t;
+static daemon_t *daemon_in(ns_t *n, const char *name);
 // Hand out a receive right for `name` (check-in); creates the port on demand, keeps a send right for lookups.
 // A daemon's service ports come back when it dies (as with launchd): the receive right with any queued messages
 // returns to us instead of being destroyed, so clients' send rights stay valid and the daemon is relaunched when the
@@ -176,7 +186,7 @@ static mach_port_t checkin(ns_t *n, const char *name) {
   }
   e->recv = MACH_PORT_NULL;
   pthread_mutex_unlock(&gLock);
-  if (n == &gGlobal && is_daemon_service(name)) {
+  if (daemon_in(n, name)) {
     mach_port_move_member(mach_task_self(), r, MACH_PORT_NULL);   // out of gIdle, if it was waiting there
     mach_port_t prev = MACH_PORT_NULL;
     mach_port_request_notification(mach_task_self(), r, MACH_NOTIFY_PORT_DESTROYED, 0, gReturned, MACH_MSG_TYPE_MAKE_SEND_ONCE, &prev);
@@ -201,10 +211,10 @@ static mach_port_t lookup_in(ns_t *n, const char *name, uint32_t *flags) {
   return MACH_PORT_NULL;
 }
 static mach_port_t lookup(ns_t *n, const char *name, uint32_t *flags) {
+  mach_port_t p = MACH_PORT_NULL;
   pthread_mutex_lock(&gLock);
-  mach_port_t p = n != &gGlobal ? lookup_in(n, name, flags) : MACH_PORT_NULL;
-  if (!p) {
-    p = lookup_in(&gGlobal, name, flags);
+  for (; n && !p; n = n->outer) {
+    p = lookup_in(n, name, flags);
   }
   pthread_mutex_unlock(&gLock);
   return p;
@@ -249,15 +259,16 @@ static const char *pname(pid_t pid) {
 // The runtime's LaunchDaemons/LaunchAgents plists map MachServices -> program. For allow-listed labels, the first
 // lookup of one of those names pre-creates the port (callers get a send right at once; messages queue), and spawns
 // the daemon with our namespace as its bootstrap; its check-in then receives the queued receive right.
-typedef struct daemon {
+struct daemon {
   char *label;
   char **argv;
   char **env;
   char **services;
   int nservices;
+  ns_t *ns;     // where its services are, and what it has as its bootstrap
   pid_t pid;
   struct daemon *next;
-} daemon_t;
+};
 static daemon_t *gDaemons;
 static char **gChildEnv;   // base environment for children (set in main)
 static char *gRoot;
@@ -403,6 +414,7 @@ static void load_plist(const char *path) {
       free(k);
       free(v);
     }
+    d->ns = &gGlobal;
     d->next = gDaemons;
     gDaemons = d;
   } else {
@@ -434,9 +446,9 @@ static void load_daemons(void) {
     L("on-demand daemon %s (%s, %d services)", d->label, d->argv[0], d->nservices);
   }
 }
-static daemon_t *daemon_for(const char *name) {
+static daemon_t *daemon_in(ns_t *n, const char *name) {
   for (daemon_t *d = gDaemons; d; d = d->next) {
-    for (int i = 0; i < d->nservices; i++) {
+    for (int i = 0; d->ns == n && i < d->nservices; i++) {
       if (!strcmp(d->services[i], name)) {
         return d;
       }
@@ -444,10 +456,50 @@ static daemon_t *daemon_for(const char *name) {
   }
   return NULL;
 }
-static int is_daemon_service(const char *name) {
-  return daemon_for(name) != NULL;
+// Daemons that keep something for each app where apps have a container for each profile. One of its own starts for a
+// container that has a file `on` in its directory (made by `simrun store use`), which is its home; the others share one.
+// A directory is of one runtime: another's daemon can't read its databases.
+static const struct {
+  const char *label, *directory;
+} kContainerDaemons[] = {
+  { "com.apple.storekitd", "Library/SimRun/StoreKit" },
+};
+static char *container_home(const daemon_t *d, const ns_t *n) {   // NULL: it has none there
+  for (size_t i = 0; n->home && i < sizeof kContainerDaemons / sizeof *kContainerDaemons; i++) {
+    if (!strcmp(d->label, kContainerDaemons[i].label)) {
+      char *home, *on;
+      asprintf(&home, "%s/%s/%s", n->home, kContainerDaemons[i].directory, getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "");
+      asprintf(&on, "%s/on", home);
+      int missing = access(on, F_OK);
+      free(on);
+      if (!missing) {
+        return home;
+      }
+      free(home);
+    }
+  }
+  return NULL;
 }
-static pthread_mutex_t gDaemonLock = PTHREAD_MUTEX_INITIALIZER;   // daemons that start, and their ports that come back
+static daemon_t *daemon_for(ns_t *n, const char *name) {
+  daemon_t *shared = daemon_in(&gGlobal, name);
+  ns_t *c = n->home ? n : n->outer;
+  char *home = shared && c ? container_home(shared, c) : NULL;
+  if (!home) {
+    return shared;
+  }
+  free(home);
+  daemon_t *own = daemon_in(c, name);
+  if (!own) {
+    own = malloc(sizeof *own);
+    *own = *shared;
+    own->ns = c;
+    own->pid = 0;
+    own->next = gDaemons;
+    gDaemons = own;
+  }
+  return own;
+}
+static pthread_mutex_t gDaemonLock = PTHREAD_MUTEX_INITIALIZER;   // gDaemons, which only serve changes, and their ports that come back
 static volatile int gStopping;
 
 // The service ports of a daemon that dies come back (MACH_NOTIFY_PORT_DESTROYED carries the receive right): keep each,
@@ -455,10 +507,13 @@ static volatile int gStopping;
 static void port_returned(mach_port_t p) {
   daemon_t *d = NULL;
   pthread_mutex_lock(&gLock);
-  for (entry_t *e = gStopping ? NULL : gGlobal.entries; e && !d; e = e->next) {
-    if (e->send == p && (d = daemon_for(e->name))) {
-      e->recv = p;
-      L("%s exited; %s kept, relaunch on demand", d->label, e->name);
+  for (daemon_t *i = gStopping ? NULL : gDaemons; i && !d; i = i->next) {
+    for (entry_t *e = i->ns->entries; e; e = e->next) {
+      if (e->send == p && (d = daemon_in(i->ns, e->name))) {
+        e->recv = p;
+        L("%s exited; %s kept, relaunch on demand", d->label, e->name);
+        break;
+      }
     }
   }
   pthread_mutex_unlock(&gLock);
@@ -494,8 +549,8 @@ static void daemon_exited(pid_t pid) {
   take_returned_ports();
   pthread_mutex_lock(&gLock);
   for (daemon_t *d = gStopping ? NULL : gDaemons; d; d = d->next) {
-    for (entry_t *e = daemon_runs(d) ? NULL : gGlobal.entries; e; e = e->next) {
-      if (e->recv && daemon_for(e->name) == d) {
+    for (entry_t *e = daemon_runs(d) ? NULL : d->ns->entries; e; e = e->next) {
+      if (e->recv && daemon_in(d->ns, e->name) == d) {
         mach_port_move_member(mach_task_self(), e->recv, gIdle);
       }
     }
@@ -503,12 +558,17 @@ static void daemon_exited(pid_t pid) {
   pthread_mutex_unlock(&gLock);
   pthread_mutex_unlock(&gDaemonLock);
 }
+static char *variable(const char *name, const char *value) {
+  char *out;
+  asprintf(&out, "%s=%s", name, value);
+  return out;
+}
 static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDaemonLock
   // the ports of the one before, which clients still have: all of them came back before it could be reaped
   take_returned_ports();
   pthread_mutex_lock(&gLock);
   for (int i = 0; i < d->nservices; i++) {
-    declare(&gGlobal, d->services[i]);
+    declare(d->ns, d->services[i]);
   }
   pthread_mutex_unlock(&gLock);
   int nb = 0;
@@ -519,14 +579,29 @@ static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDa
   while (d->env[ne]) {
     ne++;
   }
-  char **env = calloc(nb + ne + 4, sizeof(char *));
-  int k = 0;
-  char *home = strcmp(d->label, "com.apple.securityd") ? NULL : securityd_home();
+  char **env = calloc(nb + ne + 6, sizeof(char *));
+  char *own[3] = {0};
+  char *home = container_home(d, d->ns);
   if (home) {
-    env[k++] = home;
+    own[0] = variable("CFFIXED_USER_HOME", home);
+    own[1] = variable("HOME", home);
+    own[2] = variable("SIMRUN_CONTAINER", d->ns->home);
+    free(home);
+  } else if (!strcmp(d->label, "com.apple.securityd")) {
+    own[0] = securityd_home();
   }
+  int k = 0;
+  while (k < 3 && own[k]) {
+    env[k] = own[k];
+    k++;
+  }
+  int set = k;
   for (int i = 0; i < nb; i++) {
-    if (!home || strncmp(gChildEnv[i], "CFFIXED_USER_HOME=", 18)) {
+    int j = 0;
+    while (j < set && strncmp(env[j], gChildEnv[i], strcspn(env[j], "=") + 1)) {
+      j++;
+    }
+    if (j == set) {
       env[k++] = gChildEnv[i];
     }
   }
@@ -542,7 +617,7 @@ static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDa
   }
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
-  posix_spawnattr_setspecialport_np(&attr, gNS, TASK_BOOTSTRAP_PORT);
+  posix_spawnattr_setspecialport_np(&attr, d->ns->port, TASK_BOOTSTRAP_PORT);
   posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);   // stdio only (not our log)
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
@@ -554,12 +629,14 @@ static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDa
   posix_spawnattr_destroy(&attr);
   free(env);
   free(insert);
-  free(home);
+  for (int i = 0; i < 3; i++) {
+    free(own[i]);
+  }
   if (r) {
     L("spawn daemon %s failed: %s", d->label, strerror(r));
     d->pid = 0;
   } else {
-    L("launched %s (pid %d) for %s", d->label, d->pid, name);
+    L("launched %s (pid %d) for %s%s%s", d->label, d->pid, name, d->ns->home ? " in " : "", d->ns->home ?: "");
     pid_t pid = d->pid;
     dispatch_source_t exit = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_global_queue(0, 0));
     dispatch_source_set_event_handler(exit, ^{
@@ -570,14 +647,16 @@ static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDa
     dispatch_resume(exit);
   }
 }
-// If `name` belongs to an allow-listed daemon that isn't running, declare its ports and spawn it.
-static void ensure_daemon(const char *name) {
+// Where to look `name` up for who asks in `n`: if it belongs to an allow-listed daemon, where that daemon is, and it is
+// spawned with its ports declared if it isn't running.
+static ns_t *ensure_daemon(ns_t *n, const char *name) {
   pthread_mutex_lock(&gDaemonLock);
-  daemon_t *d = gStopping ? NULL : daemon_for(name);
+  daemon_t *d = gStopping ? NULL : daemon_for(n, name);
   if (d && !daemon_runs(d)) {
     launch_daemon(d, name);
   }
   pthread_mutex_unlock(&gDaemonLock);
+  return d ? d->ns : n;
 }
 // A message waits in a port of a daemon that has exited: launches it again.
 static void wake_daemon(mach_port_t port) {   // caller holds gDaemonLock
@@ -586,17 +665,27 @@ static void wake_daemon(mach_port_t port) {   // caller holds gDaemonLock
   if (mach_port_get_attributes(mach_task_self(), port, MACH_PORT_RECEIVE_STATUS, (mach_port_info_t)&st, &count) || !st.mps_msgcount) {
     return;
   }
-  entry_t *e = gGlobal.entries;
-  while (e && (e->recv != port || !is_daemon_service(e->name))) {
-    e = e->next;
-  }
-  if (!e || gStopping) {
+  for (daemon_t *d = gDaemons; d && !gStopping; d = d->next) {
+    entry_t *e = d->ns->entries;
+    while (e && (e->recv != port || !daemon_in(d->ns, e->name))) {
+      e = e->next;
+    }
+    if (!e) {
+      continue;
+    }
+    mach_port_move_member(mach_task_self(), port, MACH_PORT_NULL);
+    d = daemon_in(d->ns, e->name);
+    char *home = d->ns->home ? container_home(d, d->ns) : NULL;
+    if (d->ns->home && !home) {   // it is off: who has the port finds the shared one
+      mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_RECEIVE, -1);
+      e->recv = MACH_PORT_NULL;
+      return;
+    }
+    free(home);
+    if (!daemon_runs(d)) {
+      launch_daemon(d, e->name);
+    }
     return;
-  }
-  mach_port_move_member(mach_task_self(), port, MACH_PORT_NULL);
-  daemon_t *d = daemon_for(e->name);
-  if (!daemon_runs(d)) {
-    launch_daemon(d, e->name);
   }
 }
 
@@ -1234,7 +1323,7 @@ static void handle_pipe(mach_msg_header_t *h, audit_token_t asker) {
   switch (routine) {
     case 207:
       case 804: {
-        daemon_t *d = daemon_for(name);
+        daemon_t *d = daemon_in(&gGlobal, name);
         pthread_mutex_lock(&gLock);
         static int shell;   // SpringBoard has run here
         int hidden = 0;
@@ -1245,15 +1334,13 @@ static void handle_pipe(mach_msg_header_t *h, audit_token_t asker) {
         }
         int here = n != &gGlobal && lookup_in(n, name, NULL);
         pthread_mutex_unlock(&gLock);
-        if (!hidden && !here) {
-          ensure_daemon(name);
-        }
+        ns_t *at = hidden || here ? n : ensure_daemon(n, name);
         uint32_t fl = 0;
         const uint8_t *instance = xpc_dictionary_get_uuid(msg, "instance");
         pthread_mutex_lock(&gLock);
         entry_t *own = instance ? job_entry(0, instance, name) : NULL;
         pthread_mutex_unlock(&gLock);
-        mach_port_t p = own ? own->send : hidden ? MACH_PORT_NULL : per_pid[0] ? lookup_per_pid(name) : lookup(n, name, &fl);
+        mach_port_t p = own ? own->send : hidden ? MACH_PORT_NULL : per_pid[0] ? lookup_per_pid(name) : lookup(at, name, &fl);
         static char seen[64][128];
         static unsigned nseen;   // log each missing name once
         int dup = 0;
@@ -1360,6 +1447,60 @@ static void handle_pipe(mach_msg_header_t *h, audit_token_t asker) {
   dispatch_release(dm);
 }
 
+// The namespace of a data container, for one more app's.
+static ns_t *join_container(const char *home) {
+  ns_t *c = gContainers;
+  while (c && strcmp(c->home, home)) {
+    c = c->next;
+  }
+  if (!c) {
+    c = calloc(1, sizeof *c);
+    c->home = strdup(home);
+    c->outer = &gGlobal;
+    mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &c->port);
+    mach_port_insert_right(mach_task_self(), c->port, c->port, MACH_MSG_TYPE_MAKE_SEND);
+    mach_port_move_member(mach_task_self(), c->port, gSet);
+    pthread_mutex_lock(&gLock);
+    c->next = gContainers;
+    gContainers = c;
+    pthread_mutex_unlock(&gLock);
+  }
+  c->apps++;
+  return c;
+}
+// Its daemons end with the last of its apps.
+static void leave_container(ns_t *c) {
+  if (--c->apps) {
+    return;
+  }
+  pthread_mutex_lock(&gDaemonLock);
+  for (daemon_t **p = &gDaemons, *d; (d = *p);) {
+    if (d->ns != c) {
+      p = &d->next;
+      continue;
+    }
+    *p = d->next;
+    if (daemon_runs(d)) {
+      kill(d->pid, SIGKILL);
+      waitpid(d->pid, NULL, 0);
+    }
+    free(d);
+  }
+  pthread_mutex_lock(&gLock);
+  ns_t **p = &gContainers;
+  while (*p != c) {
+    p = &(*p)->next;
+  }
+  *p = c->next;
+  free_entries(c->entries);
+  pthread_mutex_unlock(&gLock);
+  pthread_mutex_unlock(&gDaemonLock);
+  mach_port_mod_refs(mach_task_self(), c->port, MACH_PORT_RIGHT_RECEIVE, -1);
+  mach_port_deallocate(mach_task_self(), c->port);
+  free(c->home);
+  free(c);
+}
+
 static void handle_ctl(mach_msg_header_t *h) {
   switch (h->msgh_id) {
     case SIMNS_MSG_REGISTER: {
@@ -1372,7 +1513,7 @@ static void handle_ctl(mach_msg_header_t *h) {
     case SIMNS_MSG_LOOKUP: {
       simns_register_msg_t *m = (simns_register_msg_t *)h;
       m->name[SIMNS_NAME_MAX - 1] = 0;
-      ensure_daemon(m->name);
+      ensure_daemon(&gGlobal, m->name);
       mach_port_t p = lookup(&gGlobal, m->name, NULL);
       simns_port_msg_t r = {0};
       r.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0) | (p ? MACH_MSGH_BITS_COMPLEX : 0);
@@ -1405,8 +1546,11 @@ static void handle_ctl(mach_msg_header_t *h) {
       mach_port_t me = mach_task_self(), p;
       mach_port_allocate(me, MACH_PORT_RIGHT_RECEIVE, &p);
       mach_port_move_member(me, p, gSet);
+      simns_path_msg_t *m = (simns_path_msg_t *)h;
+      m->path[SIMNS_PATH_MAX - 1] = 0;
       ns_t *n = calloc(1, sizeof *n);
       n->port = p;
+      n->outer = m->path[0] ? join_container(m->path) : &gGlobal;
       pthread_mutex_lock(&gLock);
       n->next = gApps;
       gApps = n;
@@ -1447,6 +1591,9 @@ static void destroy_ns(mach_port_t port) {
   pthread_mutex_unlock(&gLock);
   if (!n) {
     return;
+  }
+  if (n->outer != &gGlobal) {
+    leave_container(n->outer);
   }
   free_entries(n->entries);
   mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_RECEIVE, -1);

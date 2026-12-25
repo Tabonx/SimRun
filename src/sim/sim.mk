@@ -15,6 +15,7 @@ WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(
 
 COMMON_OBJ := $(call sim_objs,$(SIM)/common/common.m $(SIM)/common/record.m)
 TYPES_OBJ  := $(call sim_objs,$(SIM)/common/types.m)
+STORE_OBJ  := $(call sim_objs,$(SIM)/common/store.m)
 $(OBJ)/sim/$(SIM)/common/%.o $(OBJ)/sim/$(SHIMS)/xpcservices/%.o: CPPFLAGS += -I$(SIM)/common
 
 # simns: the launchd_sim stand-in (docs/simns.md), run by SimRun as `simns --serve`
@@ -72,7 +73,7 @@ $(GEN)/script_js.h: $(wildcard $(APP_DIR)/script/js/*.js)
 	@mkdir -p $(@D)
 	@(cd $(APP_DIR)/script/js && for f in *.js; do xxd -i $$f; done) > $@.tmp && mv $@.tmp $@
 $(OBJ)/sim/$(APP_DIR)/script/context.o: $(GEN)/script_js.h
-$(LIB)/app.dylib: $(APP_OBJ) $(TCC_SERVER_OBJ) $(COMMON_OBJ) $(TYPES_OBJ) | $(LIB)
+$(LIB)/app.dylib: $(APP_OBJ) $(TCC_SERVER_OBJ) $(COMMON_OBJ) $(TYPES_OBJ) $(STORE_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation \
 	  -framework UIKit -framework QuartzCore -framework CoreGraphics -framework IOKit -framework UniformTypeIdentifiers \
 	  -framework Security -framework Metal -framework AudioToolbox -framework CoreAudio \

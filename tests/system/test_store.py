@@ -2,7 +2,7 @@
 import os
 import unittest
 
-from system import AppTest, simrun_json
+from system import AppTest, simrun, simrun_json
 
 PRODUCTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Products.storekit")
 
@@ -90,6 +90,18 @@ class Purchases(AppTest):
         self.store("use", PRODUCTS)
         self.tap("Buy pro")
         self.wait("bought pro in Xcode")
+
+    def test_profiles(self):
+        self.store("buy", "pro")
+        self.launch("-p", "store-other", arguments=("-show", "store"))
+        self.addCleanup(simrun, "profiles", "delete", self.app, "store-other")
+        self.assertIn("has no .storekit file", self.do("store", status=1))
+        self.store("use", PRODUCTS)
+        self.assertEqual(self.owned(), "owned: []")
+        self.store("buy", "monthly")
+        self.launch(arguments=("-show", "store"))
+        self.assertEqual(self.bought(), ["pro"])
+        self.assertEqual(self.owned(), 'owned: ["pro"]')
 
     def test_mistakes(self):
         self.assertIn("no product tea, only coffee, pro, monthly", self.do("store", "buy", "tea", status=1))

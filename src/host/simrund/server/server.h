@@ -154,7 +154,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 
 @interface SRServer (Simns)
 - (SRSimns *)simnsForRoot:(NSString *)root;
-- (mach_port_t)newNamespaceIn:(SRSimns *)ns;
+- (mach_port_t)newNamespaceIn:(SRSimns *)ns container:(NSString *)container;
 @end
 
 @interface SRServer (Launch)
@@ -192,6 +192,7 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 
 // profiles.m
 void SRDiscard(NSString *path);   // moves what is there out of the way and deletes it in its own time
+NSString *SRContainerOf(SRRequest *r);   // its data container
 BOOL SRIsDisposable(NSString *container);
 void SRSetDisposable(NSString *container, BOOL disposable);
 @interface SRServer (Profiles)

@@ -60,5 +60,8 @@ SR_HIDDEN Class SRStubRecordClass(Class base, const char *name);
 // A stand-in for the LSApplicationRecord of an app (record.m); nil on an iOS without such records. `container`, its data
 // container, and `vendor`, its identifierForVendor, may be nil.
 SR_HIDDEN id SRApplicationRecord(NSBundle *bundle, NSURL *container, NSUUID *vendor);
+// Does `simrun store` for the app that this process is, or stands in for if it isn't `running` (store.m): what it answers,
+// or nil and why. Waits for storekitd.
+SR_HIDDEN NSDictionary *SRStore(NSDictionary *args, BOOL running, NSString **problem);
 // Has UTType answer from the declarations of the runtime and the app (types.m).
 SR_HIDDEN void SRTypesStart(void);

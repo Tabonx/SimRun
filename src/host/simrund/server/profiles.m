@@ -32,14 +32,14 @@ void SRDiscard(NSString *path) {
   }
 }
 
-static NSString *ContainerOf(SRRequest *r) {
+NSString *SRContainerOf(SRRequest *r) {
   return [SREnvironment containerPathForIdentifier:r.identifier profile:r.profile];
 }
 
 @implementation SRServer (Profiles)
 
 - (void)willUseContainerOf:(SRRequest *)r {
-  NSString *container = ContainerOf(r);
+  NSString *container = SRContainerOf(r);
   if ([_discarded containsObject:container]) {
     [self stopSimDaemonsNamed:@"cfprefsd"];
     [_discarded removeAllObjects];
@@ -53,7 +53,7 @@ static NSString *ContainerOf(SRRequest *r) {
   [self didUseContainerOf:r];
 }
 - (void)didUseContainerOf:(SRRequest *)r {
-  utimes(ContainerOf(r).fileSystemRepresentation, NULL);
+  utimes(SRContainerOf(r).fileSystemRepresentation, NULL);
 }
 
 // The cfprefsd that all apps share keeps the preferences of a container by its path, also of one that is gone, and would

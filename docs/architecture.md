@@ -214,7 +214,7 @@ the container of that profile,
 container. Profiles are per app: two apps' profiles of the same name have nothing to do with each other. So one app
 can run several times at once, one instance per profile, each with its own documents, preferences and caches; each
 gets its own window, titled "<app> — <profile>" (and log), and `SIMRUN_PROFILE=<profile>` in its environment. Everything outside the container is still shared between
-an app's profiles: keychain items, app group containers. The launcher lists an app's profiles, runs it in any of them,
+an app's profiles: keychain items, app group containers. Test purchases are each profile's own. The launcher lists an app's profiles, runs it in any of them,
 makes new ones (**+**: the profile's container, empty) and deletes them (**−**, ⌫ or Delete Profile…: the container
 and the profile's launch options; not the default profile, nor while the app runs in it); ⌘R in a profile's window relaunches it in that profile. `simrun profiles [bundle id]` lists apps' profiles, `simrun profiles
 delete` deletes some, and the commands for a running app take `--profile` to pick one of its instances.
