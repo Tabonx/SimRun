@@ -271,6 +271,8 @@ simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/Derived
 ```
 
 - It exits 1 if a test fails, and prints the failure's file and line, or what the app printed before a crash.
+- `-v` also shows what passing tests print, between the lines "Test Case … started" and "passed". It is long, so narrow it
+  with `--only`. With `--json` it goes to stderr.
 - Give your run its own profile (`-p`) when other agents may be running tests too.
 - `-j 4` divides a target's tests among four processes. `--list` lists the tests, `--json` prints a line for each result.
 - `--attachments <folder>` keeps the screenshots and files the tests attach.

@@ -19,6 +19,9 @@ simrun test Package.xctest                                                  # a 
   out.
 - A failure is printed with its file and line. A test that crashes is printed with what the app printed during it, and
   a new process goes on with the tests after it.
+- `-v` prints what the tests and the app under test print, also when a test passes, as it comes: between XCTest's and
+  Swift Testing's own lines for the start and the end of each test. With `--json` it goes to stderr. Swift Testing
+  tests run at once unless `--serial` is given, so their output mixes.
 - When several Swift Testing tests ran at once as the process crashed, they run again one by one to find which did it.
 - `--timeout` ends a test that takes longer (120 s by default).
 - `-j 4` divides a target's tests among four processes, each with a profile of its own. `-p a -p b` names the

@@ -34,7 +34,7 @@ static const char kTestUsage[] =
   "  --json                  print a line of JSON for each test, and one for the whole run\n"
   "  --junit <file.xml>      write a JUnit report too\n"
   "  --attachments <folder>  keep what the tests attach, such as screenshots; --json gives each one's name and path\n"
-  "  -v, --verbose           print what the tests print\n";
+  "  -v, --verbose           print what the tests and the app print, also of tests that pass; with --json on stderr\n";
 
 // One launch of a test process.
 @interface TestLaunch : NSObject
@@ -46,6 +46,7 @@ static const char kTestUsage[] =
 @property(readonly) NSMutableArray<NSString *> *order;                                 // running's keys, oldest first
 @property(readonly) NSMutableArray<NSString *> *finished;
 @property(readonly) NSMutableData *output;
+@property NSUInteger shown;    // of the output, with -v
 @end
 @implementation TestLaunch
 - (instancetype)init {
@@ -86,6 +87,23 @@ static const char kTestUsage[] =
     }
   }
   return [lines componentsJoinedByString:@"\n"];
+}
+// The whole lines not shown yet, or all there is, without the marks by which Xcode tells the tests' output apart.
+- (NSData *)outputToShow:(BOOL)all {
+  NSRange rest = NSMakeRange(self.shown, self.output.length - self.shown);
+  if (!all) {
+    NSRange end = [self.output rangeOfData:[NSData dataWithBytes:"\n" length:1] options:NSDataSearchBackwards range:rest];
+    rest.length = end.length ? NSMaxRange(end) - rest.location : 0;
+  }
+  self.shown += rest.length;
+  NSMutableData *text = [[self.output subdataWithRange:rest] mutableCopy];
+  for (NSString *mark in @[ @"XCTestOutputBarrier", @"\u200B" ]) {
+    NSData *bytes = [mark dataUsingEncoding:NSUTF8StringEncoding];
+    for (NSRange at; (at = [text rangeOfData:bytes options:0 range:NSMakeRange(0, text.length)]).length;) {
+      [text replaceBytesInRange:at withBytes:NULL length:0];
+    }
+  }
+  return text;
 }
 @end
 
@@ -332,10 +350,10 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
         alive = NO;
       }
     }
-    NSUInteger before = launch.output.length;
     Drain(printed, launch.output);
     if (self.verbose) {
-      write(gJSON ? 2 : 1, launch.output.bytes + before, launch.output.length - before);
+      NSData *text = [launch outputToShow:!alive];
+      write(gJSON ? 2 : 1, text.bytes, text.length);
     }
     Drain(fifo, pending);
     if ([self handle:pending launch:launch target:target profile:profile]) {

@@ -3,7 +3,9 @@ import UIKit
 import XCTest
 
 final class LegacyTests: XCTestCase {
-    func testPasses() {}
+    func testPasses() {
+        print("printed by a test that passes")
+    }
 
     func testFails() {
         XCTAssertEqual(1 + 1, 3, "sum")
@@ -83,6 +85,7 @@ final class StoppedTests: XCTestCase {
 
 @Suite struct ModernTests {
     @Test func passes() {
+        print("printed by one of Swift Testing")
         #expect(1 + 1 == 2)
     }
 
