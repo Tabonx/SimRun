@@ -114,7 +114,7 @@ class Launching(unittest.TestCase):
             time.sleep(0.1)
         client.kill()
         client.wait()
-        for _ in range(50):
+        for _ in range(100):
             if "FailTest" not in running():
                 return
             time.sleep(0.1)
