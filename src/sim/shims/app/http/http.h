@@ -14,13 +14,14 @@ SR_HIDDEN extern int gSRNetworkVerbose;
 @end
 SR_HIDDEN SRNetworkConditions *SRNetworkGetConditions(void);
 SR_HIDDEN void SRNetworkSetConditions(SRNetworkConditions *conditions);
+SR_HIDDEN void SRNetworkSetOffline(BOOL offline);   // offline.m: for all but the requests http.m answers
 
 // Asked, on the main thread, about each request while it is set: it calls `decide` once, with nil (let it go on) or
 // { status, headers, body: NSData } or { error: an NSURLErrorDomain code }.
 typedef void (^SRNetworkRouter)(NSDictionary *request, void (^decide)(NSDictionary *answer));
 SR_HIDDEN void SRNetworkSetRouter(SRNetworkRouter router);
 
-// The requests so far, oldest first: { method, url, status | error, from: network | recording | route | none, ms }.
+// The requests so far, oldest first: { method, url, status | error, from: network | cache | recording | route | none, ms }.
 SR_HIDDEN NSArray<NSDictionary *> *SRNetworkRequests(void);
 // How many the app is waiting for: started less than 10 s ago and not finished.
 SR_HIDDEN int SRNetworkInFlight(void);

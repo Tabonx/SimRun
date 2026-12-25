@@ -117,7 +117,6 @@ internal.poll = async (probe, timeout, interval = 60) => {
 // an ever-changing screen, such as a spinner (false). Time the main thread spends blocked doesn't count as quiet: a tap
 // that pushes a page can stall it for half a second building the page before the first frame of the transition.
 // A presentation or push that is still running isn't quiet either: UIKit drops the touches.
-// Requests are seen in an app launched with a network option, or once a script has routed one.
 internal.waitForIdle = async options => {
   const idle = await quietened(options);
   if (native.clock.own && native.clock.rate() === 0) {

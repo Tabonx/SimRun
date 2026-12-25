@@ -181,14 +181,30 @@ These see the app's `URLSession` requests, not web views, WebSockets or backgrou
 | `app.route(pattern, response)` | Answers matching requests with `{ status, headers, contentType, body, json, base64 }`. |
 | `app.route(pattern, (route, request) => …)` | Decides about each: `route.fulfill(response)`, `route.abort(reason)`, `route.continue()`, `route.fallback()` (the next route that matches). |
 | `app.unroute(pattern?)` | Removes the pattern's routes, or all. |
-| `app.network.requests(pattern?)` | The requests so far: `{ method, url, status, error, from, ms }`. `from` is `network`, `recording`, `route` or `none`. |
-| `app.network.setOffline(offline)` | Cuts the app off, or connects it again. |
+| `app.network.requests(pattern?)` | The requests since the launch: `{ method, url, status, error, from, ms }`. `from` is `network`, `cache`, `recording`, `route` or `none` (offline). One on its way has no `from` yet. |
+| `app.network.setOffline(offline)` | Airplane Mode, on or off. Web views, WebSockets, `NWPathMonitor` and `waitsForConnectivity` follow it too. A `URLSession` request to `localhost` fails too, but sockets and web views still reach it. |
 | `app.network.setConditions({ latency, bytesPerSecond })` | Delays each response by `latency` ms and slows it down. `null`: neither. |
 
 - **Pattern:** a glob (`**/v1/*`), a RegExp or a function of the URL. The newest route that matches is asked.
 - **`request`:** `{ method, url, headers, body }`.
 - **`abort` reasons:** `failed`, `timedout`, `internetdisconnected`, `namenotresolved`, `connectionrefused`,
   `connectionreset`, `certificate`, `aborted`, or an `NSURLError` code.
+
+- **Offline with a route, `--record` or `--replay`:** every request fails at once, also one that would wait for the network.
+
+## URLs the app opens
+
+A link that leaves the app opens nothing here. It is noted, and the app goes to the background as on a device.
+
+| | |
+|---|---|
+| `app.openedURLs(pattern?)` | The URLs so far: `{ url, opened }`. `opened` is false if no app takes it, such as `tel:` in the Simulator. |
+| `await app.waitForOpenedURL(pattern?, { timeout })` | The next one, for a tap before or after the call. Each is given once. |
+
+```js
+await app.getByRole("link", { name: "Privacy Policy" }).tap();
+expect((await app.waitForOpenedURL()).url).toBe("https://example.com/privacy");
+```
 
 ## `system` and `web`
 

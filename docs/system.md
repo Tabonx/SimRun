@@ -52,7 +52,10 @@ device would leave to Safari opens too. The app gets the URL as SpringBoard send
 background, the URL comes first, then the foreground, as on iOS 27.2. `sourceApplication` is nil.
 
 An app that opens its own scheme gets the URL back. One that it opens in Safari, Settings or another app of the system
-puts it in the background, and the log says which URL it was. Everything else fails, as in the Simulator.
+puts it in the background. Everything else fails, as in the Simulator: `tel:` for one.
+
+A script reads the URLs an app has opened with `app.openedURLs()`, and waits for one with `app.waitForOpenedURL()`. Each is
+`{ url, opened }`, where `opened` says whether anything took it. The log has them too.
 
 An app that has exited is launched with the arguments, profile and device it last had, and finds the URL in its scene's
 connection options.

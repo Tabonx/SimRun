@@ -1,4 +1,5 @@
-// network.js — app.route, app.unroute and app.network: the app's HTTP requests, after Playwright's page.route.
+// network.js — app.route, app.unroute and app.network: the app's HTTP requests, after Playwright's page.route. And the
+// URLs it opens in other apps.
 
 const errors = {
   failed: -1, timedout: -1001, namenotresolved: -1003, connectionrefused: -1004, connectionfailed: -1004, connectionreset: -1005,
@@ -129,4 +130,25 @@ internal.network = {
       native.network.conditions(conditions ?? null);
     },
   },
+};
+
+let given = 0;   // how many of the opened URLs waitForOpenedURL has been through
+internal.openedURLs = (pattern = '**') => {
+  const matches = matcher(pattern);
+  return native.openedURLs().filter(o => matches(o.url));
+};
+// The next one that no earlier call has given, so also one opened just before the call.
+internal.waitForOpenedURL = async (pattern = '**', { timeout = internal.defaults.timeout } = {}) => {
+  const matches = matcher(pattern);
+  const { done, opened } = await internal.poll(() => {
+    const all = native.openedURLs(), at = all.findIndex((o, i) => i >= given && matches(o.url));
+    given = at < 0 ? given : at + 1;
+    return { done: at >= 0, opened: all[at] };
+  }, timeout);
+  if (!done) {
+    const others = native.openedURLs().map(o => o.url);
+    throw new Error(`waitForOpenedURL: the app opened no URL like ${pattern} within ${timeout} ms` +
+                    (others.length ? `. Opened so far, each given once: ${others.join(', ')}` : ''));
+  }
+  return opened;
 };

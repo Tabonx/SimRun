@@ -3,8 +3,9 @@
 // app's requests are seen before they are encrypted, and the ones that go on are made again by a session of ours.
 //
 // That happens only when there is something to do (record, replay, conditions, a script's routes, a manual clock);
-// otherwise requests take their usual way and are only counted. WebSockets, background sessions, web views and
-// connections made with Network.framework or sockets aren't seen.
+// otherwise requests take their usual way and are only noted, also in an app that is offline (offline.m), except those to
+// this Mac, which fail here. WebSockets, background sessions, web views and connections made with Network.framework or
+// sockets aren't seen.
 #import "http.h"
 #include <dlfcn.h>
 #include <objc/runtime.h>
@@ -40,6 +41,7 @@ void SRNetworkSetConditions(SRNetworkConditions *conditions) {
   os_unfair_lock_lock(&gLock);
   gConditions = conditions;
   os_unfair_lock_unlock(&gLock);
+  SRNetworkSetOffline(conditions.offline);
 }
 static SRNetworkRouter Router(void) {
   os_unfair_lock_lock(&gLock);
@@ -62,6 +64,14 @@ static NSMutableDictionary *Note(NSURLRequest *request) {
   os_unfair_lock_unlock(&gLock);
   return d;
 }
+static void Complete(NSMutableDictionary *note, NSDictionary *outcome, NSString *from, double seconds) {
+  os_unfair_lock_lock(&gLock);
+  [note addEntriesFromDictionary:outcome];
+  note[@"from"] = from;
+  note[@"ms"] = @(round(seconds * 1000));
+  os_unfair_lock_unlock(&gLock);
+  VLOG("%s %s: %s from %s", [note[@"method"] UTF8String], [note[@"url"] UTF8String], [outcome.allValues.firstObject description].UTF8String, from.UTF8String);
+}
 NSArray<NSDictionary *> *SRNetworkRequests(void) {
   os_unfair_lock_lock(&gLock);
   NSArray *all = [[NSArray alloc] initWithArray:gRequests copyItems:YES];
@@ -71,9 +81,13 @@ NSArray<NSDictionary *> *SRNetworkRequests(void) {
 
 @interface SRURLProtocol : NSURLProtocol
 @end
+@interface NSURLSessionTask (SRMetrics)
+- (NSURLSessionTaskMetrics *)_incompleteTaskMetrics;
+@end
 
 // ---------------------------------------------------------------- what is on its way
-static const char kStarted, kHold;
+static NSString *const kOurs = @"dev.simrun.network.ours";   // a request SRURLProtocol makes
+static const char kStarted, kHold, kNote;
 static const NSTimeInterval kPatience = 10;   // a request that takes longer is one that waits for events
 static double Now(void) {   // real time, also in an app with a clock of its own
   static uint64_t (*now)(void);
@@ -84,6 +98,9 @@ static double Now(void) {   // real time, also in an app with a clock of its own
   return (now ? now() : clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9;
 }
 int SRNetworkInFlight(void) {
+  if (SRNetworkGetConditions().offline) {   // what still runs waits for the network to come back
+    return 0;
+  }
   os_unfair_lock_lock(&gLock);
   NSArray<NSURLSessionTask *> *tasks = gTasks.allObjects;
   os_unfair_lock_unlock(&gLock);
@@ -120,8 +137,32 @@ static BOOL IsTelemetry(NSURLSessionTask *task) {
 // A clock that jumps doesn't while a request is out, until it is done. Those SRURLProtocol takes go out as another one, or
 // wait for the app's time.
 static void HoldClockFor(NSURLSessionTask *task) {
-  if (![SRURLProtocol canInitWithTask:task]) {
+  if (![SRURLProtocol canInitWithTask:task] && !SRNetworkGetConditions().offline) {
     objc_setAssociatedObject(task, &kHold, SRHoldClock("the network", kPatience), OBJC_ASSOCIATION_COPY);
+  }
+}
+// How a request that took its usual way ended: a note for each response, as after a redirect there are several.
+static void NoteOutcome(NSURLSessionTask *task) {
+  NSMutableDictionary *note = objc_getAssociatedObject(task, &kNote);
+  if (!note) {
+    return;
+  }
+  objc_setAssociatedObject(task, &kNote, nil, OBJC_ASSOCIATION_RETAIN);
+  NSArray<NSURLSessionTaskTransactionMetrics *> *all =
+      [task respondsToSelector:@selector(_incompleteTaskMetrics)] ? task._incompleteTaskMetrics.transactionMetrics : nil;
+  for (NSURLSessionTaskTransactionMetrics *t in all) {
+    if (t != all.firstObject) {
+      note = Note(t.request);
+    }
+    if ([t.response isKindOfClass:NSHTTPURLResponse.class]) {
+      Complete(note, @{ @"status": @(((NSHTTPURLResponse *)t.response).statusCode) },
+               t.resourceFetchType == NSURLSessionTaskMetricsResourceFetchTypeLocalCache ? @"cache" : @"network",
+               [t.responseEndDate timeIntervalSinceDate:t.fetchStartDate]);
+    }
+  }
+  if (task.error) {
+    Complete(note, @{ @"error": @(task.error.code) }, task.error.code == NSURLErrorNotConnectedToInternet ? @"none" : @"network",
+             Now() - [objc_getAssociatedObject(task, &kStarted) doubleValue]);
   }
 }
 static void WatchTasks(void) {
@@ -130,6 +171,9 @@ static void WatchTasks(void) {
   void (*setState)(id, SEL, NSInteger) = (void *)method_getImplementation(set);
   class_replaceMethod(class, @selector(setState:), imp_implementationWithBlock(^(NSURLSessionTask *task, NSInteger state) {
     setState(task, @selector(setState:), state);
+    if (state == NSURLSessionTaskStateCompleted) {
+      NoteOutcome(task);
+    }
     dispatch_block_t done = state == NSURLSessionTaskStateRunning ? nil : objc_getAssociatedObject(task, &kHold);
     if (done) {
       objc_setAssociatedObject(task, &kHold, nil, OBJC_ASSOCIATION_COPY);
@@ -141,6 +185,9 @@ static void WatchTasks(void) {
   IMP mine = imp_implementationWithBlock(^(NSURLSessionTask *task) {
     if (![task isKindOfClass:NSURLSessionWebSocketTask.class] && !objc_getAssociatedObject(task, &kStarted)) {
       objc_setAssociatedObject(task, &kStarted, @(Now()), OBJC_ASSOCIATION_RETAIN);
+      if (![SRURLProtocol canInitWithTask:task] && ![NSURLProtocol propertyForKey:kOurs inRequest:task.currentRequest]) {
+        objc_setAssociatedObject(task, &kNote, Note(task.currentRequest), OBJC_ASSOCIATION_RETAIN);
+      }
       if (!IsTelemetry(task)) {
         HoldClockFor(task);
         os_unfair_lock_lock(&gLock);
@@ -154,8 +201,6 @@ static void WatchTasks(void) {
 }
 
 // ---------------------------------------------------------------- the protocol
-static NSString *const kOurs = @"dev.simrun.network.ours";
-
 // The session that makes the requests which go on, and whose they are.
 @interface SRForwarder : NSObject <NSURLSessionDataDelegate>
 @end
@@ -187,12 +232,16 @@ static NSURLSession *Session(void) {
   atomic_bool _waits;
 }
 
+static BOOL IsThisMac(NSString *host) {
+  return [host isEqual:@"localhost"] || [host hasPrefix:@"127."] || [host isEqual:@"::1"];
+}
 + (BOOL)canInitWithRequest:(NSURLRequest *)request {
   NSString *scheme = request.URL.scheme.lowercaseString;
   if ((![scheme isEqual:@"http"] && ![scheme isEqual:@"https"]) || [NSURLProtocol propertyForKey:kOurs inRequest:request]) {
     return NO;
   }
-  return SRNetworkRecords() || SRNetworkReplays() || SRNetworkGetConditions() || Router();
+  SRNetworkConditions *c = SRNetworkGetConditions();
+  return SRNetworkRecords() || SRNetworkReplays() || (c && (!c.offline || IsThisMac(request.URL.host.lowercaseString))) || Router();
 }
 + (BOOL)canInitWithTask:(NSURLSessionTask *)task {
   return ![task isKindOfClass:NSURLSessionWebSocketTask.class] && [self canInitWithRequest:task.currentRequest];
@@ -315,13 +364,7 @@ static NSData *BodyOf(NSURLRequest *request) {
 
 // ---- answers
 - (void)note:(NSDictionary *)outcome from:(NSString *)from {
-  os_unfair_lock_lock(&gLock);
-  [_note addEntriesFromDictionary:outcome];
-  _note[@"from"] = from;
-  _note[@"ms"] = @(round((Now() - _start) * 1000));
-  os_unfair_lock_unlock(&gLock);
-  VLOG("%s %s: %s from %s", self.request.HTTPMethod.UTF8String, self.request.URL.absoluteString.UTF8String,
-       [outcome.allValues.firstObject description].UTF8String, from.UTF8String);
+  Complete(_note, outcome, from, Now() - _start);
 }
 - (void)record:(SRNetworkAnswer *)a {
   BOOL failed = a.error || a.response.statusCode == 429 || a.response.statusCode >= 500;
@@ -514,7 +557,7 @@ void SRNetworkStart(void) {
   gRequests = [NSMutableArray array];
   gTasks = [NSHashTable weakObjectsHashTable];
   gProtocols = [NSMapTable weakToStrongObjectsMapTable];
-  gConditions = ParseConditions(getenv("NETWORK_CONDITIONS"));
+  SRNetworkSetConditions(ParseConditions(getenv("NETWORK_CONDITIONS")));
   WatchTasks();
   WatchConfigurations();
   void (*probe)(const char *, int (*)(void)) = dlsym(RTLD_DEFAULT, "SRClockAddProbe");

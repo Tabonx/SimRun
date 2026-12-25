@@ -1,0 +1,102 @@
+// NetTest — what an app sees of the network and prints of it: NWPathMonitor, SCNetworkReachability, URLSession,
+// Network.framework, a web view. Its lines are print()'s, never flushed. Scripts reach it as objc.send("Net", …).
+import Network
+import SwiftUI
+import SystemConfiguration
+import WebKit
+
+func describe(_ path: NWPath) -> String {
+  let reason = path.status == .unsatisfied ? " \(path.unsatisfiedReason)" : ""
+  return "\(path.status)\(reason), \(path.availableInterfaces.isEmpty ? "no" : "some") interfaces, v4 \(path.supportsIPv4), dns \(path.supportsDNS)"
+}
+
+final class Waiting: NSObject, URLSessionTaskDelegate {
+  func urlSession(_ session: URLSession, taskIsWaitingForConnectivity task: URLSessionTask) {
+    print("waits for connectivity")
+  }
+}
+
+@objc(Net) @MainActor final class Net: NSObject, WKNavigationDelegate {
+  static let shared = Net()
+  static let monitor = NWPathMonitor()
+  static var reachability: SCNetworkReachability?
+  static var connection: NWConnection?
+  static let web = WKWebView()
+  static let patient = {
+    let c = URLSessionConfiguration.default
+    c.waitsForConnectivity = true
+    return URLSession(configuration: c, delegate: Waiting(), delegateQueue: nil)
+  }()
+
+  static func start() {
+    monitor.pathUpdateHandler = { print("path: \(describe($0))") }
+    monitor.start(queue: .main)
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    reachability = withUnsafePointer(to: &address) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { SCNetworkReachabilityCreateWithAddress(nil, $0) }
+    }
+    SCNetworkReachabilitySetCallback(reachability!, { _, flags, _ in print("reachable: \(flags.contains(.reachable))") }, nil)
+    SCNetworkReachabilitySetDispatchQueue(reachability!, .main)
+    web.navigationDelegate = shared
+  }
+
+  static func load(_ url: String, with session: URLSession, policy: URLRequest.CachePolicy = .reloadIgnoringLocalCacheData) {
+    Task {
+      do {
+        let (data, response) = try await session.data(for: URLRequest(url: URL(string: url)!, cachePolicy: policy))
+        print("loaded \((response as! HTTPURLResponse).statusCode), \(data.count) bytes")
+      } catch {
+        print("failed \((error as NSError).domain) \((error as NSError).code)")
+      }
+    }
+  }
+  @objc static func load(_ url: String) { load(url, with: .shared) }
+  @objc static func loadCached(_ url: String) { load(url, with: .shared, policy: .useProtocolCachePolicy) }
+  @objc static func loadPatiently(_ url: String) { load(url, with: patient) }
+  @objc static func show(_ url: String) { web.load(URLRequest(url: URL(string: url)!, cachePolicy: .reloadIgnoringLocalCacheData)) }
+  @objc static func path() -> String { describe(monitor.currentPath) }
+  @objc static func write(_ lines: Int) {
+    let start = Date()
+    for i in 0..<lines { print("line \(i) of a log that has some words in it") }
+    NSLog("%d lines took %.1f ms", lines, Date().timeIntervalSince(start) * 1000)
+  }
+  @objc static func connect(_ host: String, port: Int) {
+    let c = NWConnection(host: .init(host), port: .init(rawValue: UInt16(port))!, using: .tcp)
+    c.stateUpdateHandler = { print("connection: \($0)") }
+    c.viabilityUpdateHandler = { print("viable: \($0)") }
+    c.start(queue: .main)
+    connection = c
+  }
+  @objc static func open(_ url: String, after seconds: Double) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+      UIApplication.shared.open(URL(string: url)!) { print("opened \(url): \($0)") }
+    }
+  }
+
+  func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) { print("page loaded") }
+  func webView(_ web: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    print("page failed \((error as NSError).domain) \((error as NSError).code)")
+  }
+}
+
+// Has the Objective-C runtime write a warning at launch, with its lock held: "implemented in both".
+@objc(NSMassFormatter) final class Duplicate: NSObject {}
+
+struct Page: UIViewRepresentable {
+  func makeUIView(context: Context) -> WKWebView { Net.web }
+  func updateUIView(_ web: WKWebView, context: Context) {}
+}
+
+@main struct NetTest: App {
+  init() { Net.start() }
+  var body: some Scene {
+    WindowGroup {
+      VStack {
+        Link("Privacy", destination: URL(string: "https://example.com/privacy")!)
+        Page()
+      }
+    }
+  }
+}

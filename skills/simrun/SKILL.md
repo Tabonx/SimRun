@@ -84,8 +84,11 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
   skipped. `simrun test --clock jump` does it for UI tests.
 - **`--replay`** answers HTTP requests from the recording and keeps the app offline. A recording has no credentials, but
   it has the response bodies: don't commit one with personal data. `--record` with the same file adds what is missing.
+- **Which requests did it make?** `app.network.requests()` lists them, in any app.
 - **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
-  `app.route("**/v1/**", route => route.abort())`. `--network offline` or `slow` sets the conditions.
+  `app.route("**/v1/**", route => route.abort())`. `--network slow` makes them slow.
+- **Offline:** `app.network.setOffline(true)` is Airplane Mode, also for `NWPathMonitor` and web views, and `false` ends
+  it. `--network offline` launches the app so.
 - **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It
   replaces the profile's data.
 - **`simrun state import com.example.MyApp start booted`** takes over the data the app has in a simulator (or its UDID).
@@ -204,6 +207,9 @@ simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request
 simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```
+
+A link to Safari or another app puts the app in the background and opens nothing. `app.openedURLs()` lists such URLs, and
+`(await app.waitForOpenedURL("https://example.com/**")).url` waits for one.
 
 Permission alerts, banners, the Home Screen with widgets, Live Activities and the Lock Screen are iOS's own, not the app's.
 To see and tap them, turn them on:
