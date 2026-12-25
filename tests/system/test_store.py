@@ -34,7 +34,8 @@ class Purchases(AppTest):
         self.assertEqual([(p["id"], p["type"], p["price"]) for p in self.store()["products"]],
                          [("coffee", "Consumable", "0.99"), ("pro", "NonConsumable", "7.99"), ("monthly", "RecurringSubscription", "1.99")])
         self.tap("List purchases")
-        self.assertIn('products: ["coffee $0.99", "monthly $1.99", "pro $7.99"]', self.wait("owned: []"))
+        self.wait('products: ["coffee $0.99", "monthly $1.99", "pro $7.99"]')
+        self.wait_until(lambda: self.owned() == "owned: []", 30)   # storekitd hears of what setUp cleared after a while
 
     def test_buying_in_the_app(self):
         self.tap("Buy pro")
