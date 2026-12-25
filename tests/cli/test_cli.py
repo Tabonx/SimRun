@@ -240,6 +240,15 @@ class Scripts(unittest.TestCase):
                 self.assertEqual(status, 1)
                 self.assertRegex(reply["error"]["message"], why)
 
+    def test_watching_ends_with_its_reader(self):
+        watch = subprocess.Popen([SANDBOX, "inspect", "FailTest", "--watch"], stdout=subprocess.PIPE)
+        self.addCleanup(watch.kill)
+        watch.stdout.readline()
+        watch.stdout.close()
+        for look in ("dark", "light"):
+            simrun("eval", "FailTest", f"app.set({{ appearance: '{look}' }})")
+        self.assertEqual(watch.wait(timeout=10), 0)
+
     def test_awaited_together(self):
         done = simrun("eval", "FailTest", "await Promise.all([app.snapshot(), app.getByText('Still here').text()]); return 1")
         self.assertEqual((done.stdout, done.stderr), ("1\n", ""))

@@ -566,15 +566,16 @@ static int Inspect(NSArray<NSString *> *args) {
       if (!watch) {
         return 0;
       }
-      continue;
-    }
-    if ([msg[@"changes"] isKindOfClass:NSString.class]) {
+    } else if ([msg[@"changes"] isKindOfClass:NSString.class]) {
       if (gJSON) {
         PrintJSON(@{ @"changes": msg[@"changes"] });
       } else {
         Print(msg[@"changes"]);
       }
       fflush(stdout);
+      if (ferror(stdout)) {   // nobody reads it any more
+        return kOK;
+      }
     }
   }
 }
