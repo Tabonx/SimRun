@@ -3,6 +3,7 @@
 #import "reload.h"
 
 @implementation SRModule {
+  NSSet<NSString *> *_imported;
   NSMutableArray<NSString *> *_sources;
   NSArray<NSString *> *_compile, *_emit;   // the compiler's commands, without their input and output files
   NSString *_map;                          // the explicit module map: where every module it imports is
@@ -271,11 +272,21 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
   return data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil] : nil;
 }
 
-- (BOOL)imports:(SRModule *)module {
-  return module != self && [[self.modules valueForKey:@"moduleName"] containsObject:module.name];
+- (NSSet<NSString *> *)imported {
+  _imported = _imported ?: [NSSet setWithArray:[self.modules valueForKey:@"moduleName"] ?: @[]];
+  return _imported;
 }
 
-- (BOOL)emitInterfaceTo:(NSString *)directory errors:(NSString **)errors {
+- (BOOL)isOlderThan:(NSDate *)date {
+  for (NSString *source in _sources) {
+    if (!date || [SRModified(source) compare:date] == NSOrderedDescending) {
+      return NO;
+    }
+  }
+  return YES;
+}
+
+- (BOOL)emitInterfaceTo:(NSString *)file errors:(NSString **)errors {
   if (!_emit.count) {
     *errors = [NSString stringWithFormat:@"the build has no command that writes the interface of %@", _name];
     return NO;
@@ -284,18 +295,18 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
   for (NSString *source in _sources) {
     [arguments addObject:_inputs[source] ?: source];
   }
-  [arguments addObjectsFromArray:@[ @"-o", [directory stringByAppendingFormat:@"/%@.swiftmodule", _name] ]];
+  [arguments addObjectsFromArray:@[ @"-o", file ]];
   return !SRTool(arguments, NULL, errors);
 }
 
-- (void)useInterfaceOf:(SRModule *)module in:(NSString *)directory {
+- (void)useInterface:(NSString *)file of:(NSString *)name {
   NSMutableArray<NSMutableDictionary *> *modules = self.modules;
   for (NSMutableDictionary *entry in modules) {
-    if ([entry[@"moduleName"] isEqual:module.name] && entry[@"modulePath"]) {
-      entry[@"modulePath"] = [directory stringByAppendingFormat:@"/%@.swiftmodule", module.name];
+    if ([entry[@"moduleName"] isEqual:name] && entry[@"modulePath"]) {
+      entry[@"modulePath"] = file;
     }
   }
-  NSString *map = [directory stringByAppendingFormat:@"/%@-modules.json", _name];
+  NSString *map = [file.stringByDeletingLastPathComponent stringByAppendingFormat:@"/%@-modules.json", _name];
   [[NSJSONSerialization dataWithJSONObject:modules options:0 error:nil] writeToFile:map atomically:YES];
   [self useMap:map];
 }

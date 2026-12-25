@@ -61,8 +61,8 @@ is cached in `$TMPDIR/simrun-reload`, next to what each running app has loaded.
 When an object file is newer than the app's start, somebody has built since. It is loaded as it is and nothing is
 compiled.
 
-When a module and one that imports it change together, the first one's interface is written again to a temporary
-directory and the second one compiles against that. The build's own products are never written.
+A module compiles against the interfaces of those it imports. For one that was reloaded, the interface is written again to a
+temporary directory. The build's own products are never written.
 
 An app that Xcode didn't build needs `--command "swiftc …"`, the command that built it. Without debug info there is no
 old object file to compare with, so the names of the changed functions are missing.

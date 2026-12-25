@@ -97,9 +97,18 @@ enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
   NSMapTable<SRModule *, NSMutableDictionary *> *objects = [NSMapTable strongToStrongObjectsMapTable];
   NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
   NSDate *now = NSDate.date;
-  for (NSDictionary *file in _built) {
-    if (!file[@"object"] && !_command) {
-      [[self moduleFor:[self objectNear:file[@"source"]] error:error] addSource:file[@"source"]];
+  for (NSDictionary *file in _command ? @[] : _built) {
+    if (file[@"object"] && !file[@"loaded"]) {
+      continue;
+    }
+    SRModule *module = [self moduleFor:file[@"object"] ?: [self objectNear:file[@"source"]] error:error];
+    if (!module) {
+      return nil;
+    }
+    [module addSource:file[@"source"]];
+    if (![objects objectForKey:module]) {   // others are compiled against what is loaded of it
+      [objects setObject:[NSMutableDictionary dictionary] forKey:module];
+      [order addObject:module];
     }
   }
   for (NSString *source in sources) {
@@ -125,13 +134,15 @@ enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
     [objects objectForKey:module][source] = output;
     [entries addObject:[self entryFor:source object:output started:started]];
   }
-  NSArray<SRModule *> *all = _modules.allValues;
-  [order sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(SRModule *a, SRModule *b) {
-    return [b imports:a] ? NSOrderedAscending : [a imports:b] ? NSOrderedDescending : NSOrderedSame;
+  [order sortUsingComparator:^NSComparisonResult(SRModule *a, SRModule *b) {   // a module imports all that those it imports do
+    return [@(a.imported.count) compare:@(b.imported.count)];
   }];
-  NSString *copies = [_directory stringByAppendingPathComponent:@"final"];
-  [NSFileManager.defaultManager createDirectoryAtPath:copies withIntermediateDirectories:YES attributes:nil error:nil];
+  NSString *copies = [_directory stringByAppendingPathComponent:@"final"], *interfaces = [_directory stringByAppendingPathComponent:@"interfaces"];
+  for (NSString *directory in @[ copies, interfaces ]) {
+    [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:nil];
+  }
   for (SRModule *module in order) {
+    NSDictionary<NSString *, NSString *> *mine = [objects objectForKey:module];
     NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
     for (NSString *source in _final) {
       NSString *copy = [copies stringByAppendingPathComponent:source.lastPathComponent];
@@ -141,20 +152,25 @@ enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
     }
     module.inputs = inputs;
     NSString *said = nil;
-    if (![module compile:[objects objectForKey:module] errors:&said]) {
+    if (![module compile:mine errors:&said]) {
       *error = said;
       return nil;
     }
-    for (SRModule *other in all) {
-      if ([order containsObject:other] && [other imports:module]) {
-        NSString *directory = [_directory stringByAppendingFormat:@"/%lu", (unsigned long)_count++];
-        [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:nil];
-        if (![module emitInterfaceTo:directory errors:&said]) {
+    NSString *interface = [interfaces stringByAppendingFormat:@"/%@.swiftmodule", module.name];
+    BOOL current = !mine.count && [module isOlderThan:SRModified(interface)];
+    for (SRModule *other in order) {
+      if (![other.imported containsObject:module.name]) {
+        continue;
+      }
+      if (!current) {
+        if (![module emitInterfaceTo:interface errors:&said]) {
           *error = said;
           return nil;
         }
-        [other useInterfaceOf:module in:directory];
+        [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate : now } ofItemAtPath:interface error:nil];
+        current = YES;
       }
+      [other useInterface:interface of:module.name];
     }
   }
   for (NSDictionary *entry in entries) {   // an edit made while it compiled is newer than what it compiled
@@ -226,6 +242,7 @@ static NSString *Reason(NSDictionary *difference, BOOL erasing) {
   _pid = [app[@"pid"] intValue];
   _app = @(_pid).stringValue;
   _final = nil;
+  _modules = nil;
   if (gJSON) {
     PrintJSON(@{ @"relaunched" : AppJSON(app), @"because" : reasons, @"buildMs" : @(lround([result[@"seconds"] doubleValue] * 1000)), @"diagnostics" : result[@"diagnostics"] });
   } else {
