@@ -46,8 +46,8 @@ class BackgroundTasks(AppTest):
         self.assertIn("stuck expired after 0.5 s and didn't end", self.do("background-tasks", "run", "stuck", "--expire-after", "0.5", status=1))
 
     def test_mistakes(self):
-        self.assertIn("run takes the id", self.do("background-tasks", "run", status=1))
-        self.assertIn("has to be above 0", self.do("background-tasks", "run", "slow", "--expire-after", "0", status=1))
+        self.assertIn("run takes the id", self.do("background-tasks", "run", status=2))
+        self.assertIn("has to be above 0", self.do("background-tasks", "run", "slow", "--expire-after", "0", status=2))
 
 
 if __name__ == "__main__":

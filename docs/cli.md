@@ -85,6 +85,7 @@ and `logs -f` go on until they are ended, so they don't.
 | `openurl`, `push`, `notifications tap` | an app, if it was launched for it |
 | `notifications` | `permission`, `badge`, `pending` and `delivered`: `id`, `title`, `body`, `next` or `date` |
 | `privacy` | each service: `allowed`, `denied`, `limited`, `not asked` or `only while in use` |
+| `skill` | `path`, `text` |
 | `status` | `running`, `app` (the SimRun.app this `simrun` belongs to), `pid`, `runtime`, `appCount` |
 | `remote` | `enabled`, `port`, `link`, `localLink`, `viewers` |
 

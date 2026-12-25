@@ -1,7 +1,7 @@
 # simrun eval: the API
 
-The globals are `app` (also as `page`), `expect`, `objc`, `sleep(ms)`, `setTimeout`, `clearTimeout` and `console`. Scripts can't
-reassign them.
+The globals are `app` (also as `page`), `expect`, `system`, `springboard`, `web`, `objc`, `sleep(ms)`, `setTimeout`,
+`clearTimeout` and `console`.
 
 ## The command
 
@@ -22,8 +22,8 @@ simrun eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [--json] [<s
 ## Snapshots
 
 `await app.snapshot({ all = false, diff = false })` returns the screen as text. It lists the accessibility elements on screen, in
-reading order, nested under their containers: `navigationBar`, `tabBar`, `toolbar`, `list`, `table`, `landmark`,
-`webView` and labelled groups. With `all: true`, it also lists the elements that are off screen. What an alert, sheet or
+reading order, nested under their containers: `navigationBar`, `tabBar`, `toolbar`, `list` (but not SwiftUI's `List`), `table`,
+`landmark`, `webView` and labelled groups. With `all: true`, it also lists the elements that are off screen. What an alert, sheet or
 menu makes unreachable is left out.
 
 Each line reads `eN role "name" value="…" #id states`. An id with spaces is in quotes: `#"Trending Shows"`.

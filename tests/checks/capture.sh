@@ -30,6 +30,8 @@ grep -q -- '- button "Count: 0, Increment"' $TMP/out && grep -q 'the picture cha
 
 capture -o three -f states.js --only missing --timeout 20 $APPS/SUI.app && fail "exit status for a state that failed"
 grep -q "missing-failed.png" $TMP/out && [[ -s three/missing-failed.png ]] || fail "the screen of a state that failed"
+capture -o three --only first $APPS/SUI.app
+(( $? == 2 )) && grep -q -- "--only goes with -f" $TMP/out || fail "--only without states"
 echo '{ "a": { "tap": "x" } }' > wrong.json
 capture -o three -f wrong.json $APPS/SUI.app
 (( $? == 2 )) && grep -q "there is no tap, only args" $TMP/out || fail "a wrong state"

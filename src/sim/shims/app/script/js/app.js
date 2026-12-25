@@ -79,6 +79,7 @@ const app = Object.freeze(internal.named(internal.trackAll({
   screen: () => native.ui.screen(),
   // how long actions, waitFor and expect wait (ms; 5000 to start with)
   setDefaultTimeout: ms => {
+    internal.milliseconds(ms);
     defaults.timeout = ms;
   },
 

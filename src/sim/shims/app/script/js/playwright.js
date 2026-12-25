@@ -22,8 +22,8 @@ const methods = {
   async isHidden() {
     return !await this.isVisible();
   },
-  async isDisabled() {
-    return (await this.info()).disabled;
+  async isDisabled(opts) {
+    return (await this.info(opts)).disabled;
   },
   async isChecked(opts) {
     return isOn(await this.info(opts));

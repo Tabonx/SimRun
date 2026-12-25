@@ -65,9 +65,11 @@ internal.expect = target => {
     return expectHere(target);
   }
   const matchers = negated => new Proxy({}, {
-    get: (_, name) => name === 'not' ? matchers('.not') : async (...args) => {
-      await inSpringBoard(`expect(${target._source})${negated}.${name}(${args.map(a => a instanceof RegExp ? String(a) : JSON.stringify(a)).join(', ')})`);
-    },
+    get: (_, name) => name === 'not' ? matchers('.not') : internal.trackAll({
+      [name]: async (...args) => {
+        await inSpringBoard(`expect(${target._source})${negated}.${name}(${args.map(a => a instanceof RegExp ? String(a) : JSON.stringify(a)).join(', ')})`);
+      },
+    }, `expect(${target})${negated}`)[name],
   });
   return matchers('');
 };

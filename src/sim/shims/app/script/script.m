@@ -150,7 +150,10 @@ static void SRReceive(void) {
       NSDictionary *edit = [NSPropertyListSerialization propertyListWithData:d options:0 format:NULL error:NULL];
       if ([edit isKindOfClass:NSDictionary.class]) {
         dispatch_async(dispatch_get_main_queue(), ^{
-          SRInspectEdit(edit);
+          NSString *problem = SRInspectEdit(edit);
+          if (problem) {
+            LOG("inspect: %s", problem.UTF8String);
+          }
         });
       }
       continue;
@@ -218,6 +221,9 @@ void SRScriptStart(void) {
     return;
   }
   gScripts = [NSMutableDictionary dictionary];
+  SRSystemOn(@"layer", ^(NSDictionary *args, SRSystemReply reply) {   // simrun inspect --set
+    reply(nil, SRInspectEdit(args));
+  });
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &gScriptPort);
   dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, gScriptPort, 0, dispatch_queue_create("dev.simrun.script", DISPATCH_QUEUE_SERIAL));
   dispatch_source_set_event_handler(src, ^{

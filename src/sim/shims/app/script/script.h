@@ -50,8 +50,8 @@ void (^SRScriptScope(void))(dispatch_block_t body);
 // its dead-name notification goes to `notify`, and is handed to SRInspectDeadName.
 void SRInspectStart(mach_port_t host, mach_port_t notify);
 void SRInspectDeadName(mach_port_t name);
-// inspect.m (main thread): a change to a layer from SimRun's inspector (protocol.h SR_MSG_INSPECT_EDIT).
-void SRInspectEdit(NSDictionary *edit);
+// inspect.m (main thread): a change to a layer from SimRun's inspector (protocol.h SR_MSG_INSPECT_EDIT); why it can't be made, or nil.
+NSString *SRInspectEdit(NSDictionary *edit);
 
 // ui.m: the app's foreground window scene, and its windows back to front.
 @class UIWindowScene, UIWindow;

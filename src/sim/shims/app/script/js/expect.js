@@ -30,7 +30,7 @@ const locatorMatchers = {
   toHaveValue: v => ({ expected: `value ${show(v)}`, check: found => one(found, e => ({ pass: textMatches(e.value, v), received: show(e.value) })) }),
   toBeChecked: () => ({ expected: 'on', check: found => one(found, e => ({ pass: e.value === 'on' || e.selected, received: 'off' })) }),
   toBeAttached: () => ({ expected: 'an element', check: found => ({ pass: found.length > 0, received: 'no element' }) }),
-  toHaveCount: n => ({ expected: `${n} elements`, check: found => ({ pass: found.length === n, received: `${found.length}` }) }),
+  toHaveCount: n => ({ expected: `${show(n)} elements`, check: found => ({ pass: found.length === n, received: `${found.length}` }) }),
 };
 
 const expectLocator = (locator, negated) => {

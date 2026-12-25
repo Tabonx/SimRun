@@ -244,6 +244,9 @@ int Capture(NSArray<NSString *> *args) {
   if (!problem && !run[@"folder"]) {
     problem = @"-o <folder> says where the pictures go";
   }
+  if (!problem && run[@"only"] && !run[@"states"]) {
+    problem = @"--only goes with -f <states.js>, which names the states";
+  }
   NSArray<NSDictionary *> *states = problem ? nil : run[@"states"] ? ReadStates(run[@"states"], &problem) : @[ @{ @"name": NSNull.null } ];
   NSString *given = run[@"folder"], *folder = problem ? nil : AbsolutePath(given), *earlier = run[@"against"] ? AbsolutePath(run[@"against"]) : nil;
   if (earlier && [earlier isEqual:folder]) {

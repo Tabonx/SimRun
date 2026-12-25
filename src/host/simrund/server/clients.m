@@ -298,12 +298,6 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     return;
   }
   __weak SRSession *s = r.session;   // it holds the observer, which holds finish
-  NSDictionary *set = [d[@"set"] isKindOfClass:NSDictionary.class] ? d[@"set"] : nil;
-  if (set) {   // --set: change one layer's property (it comes back to watchers as a batch)
-    BOOL ok = [r.session editLayer:set[@"id"] key:set[@"key"] value:set[@"value"]];
-    [client finish:ok ? @{ @"ok": @YES } : SRError(@"failed", @"%@ can't be changed (launched with SCRIPT_DISABLE?)", r.title)];
-    return;
-  }
   BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
   __block id token = nil;
   __block BOOL closed = NO;

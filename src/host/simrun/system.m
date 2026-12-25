@@ -5,6 +5,10 @@
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
 NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictionary *options) {
+  id action = args[@"action"], account = [action isEqual:@"sign-in"] ? args[@"value"] : nil;
+  if ([name isEqual:@"icloud"] && action && !([action isEqual:@"sign-out"] || ([account isKindOfClass:NSString.class] && [account length]))) {
+    return Error(@"usage", @"icloud takes sign-in <account>, or sign-out");
+  }
   double timeout = options[@"timeout"] ? [options[@"timeout"] doubleValue] : 60;
   NSMutableDictionary *req = [@{ @"action": @"system", @"instance": app, @"name": name, @"args": args, @"timeout": @(timeout) } mutableCopy];
   req[@"profile"] = options[@"profile"];
@@ -27,7 +31,7 @@ static NSDictionary *Options(NSDictionary *more) {
 }
 
 // Prints what an operation did: with --json its value, or that it did.
-static int Done(NSDictionary *reply, NSString *what) {
+int Done(NSDictionary *reply, NSString *what) {
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }
@@ -121,7 +125,7 @@ int Notifications(NSArray<NSString *> *args) {
   }
   NSString *verb = rest.count > 1 ? rest[1] : nil;
   if (verb && ![@[ @"tap", @"deliver", @"clear" ] containsObject:verb]) {
-    return Fail(@"notifications: %@ isn't tap, deliver or clear", verb);
+    return FailWith(Error(@"usage", @"notifications: %@ isn't tap, deliver or clear", verb), nil);
   }
   NSMutableDictionary *a = [NSMutableDictionary dictionary];
   a[@"id"] = rest.count > 2 ? rest[2] : nil;
@@ -155,7 +159,7 @@ int Privacy(NSArray<NSString *> *args) {
   a[@"action"] = rest.count > 1 ? rest[1] : nil;
   a[@"service"] = rest.count > 2 ? rest[2] : nil;
   if (rest.count == 2) {
-    return Fail(@"privacy: %@ what? A service, or all", rest[1]);
+    return FailWith(Error(@"usage", @"privacy: %@ what? A service, or all", rest[1]), nil);
   }
   NSDictionary *reply = System(@"privacy", rest[0], a, o);
   if (reply[@"error"] || gJSON) {
@@ -187,7 +191,7 @@ int Location(NSArray<NSString *> *args) {
   for (NSString *text in [rest subarrayWithRange:NSMakeRange(2, rest.count - 2)]) {
     NSDictionary *place = Place(text);
     if (!place) {
-      return Fail(@"location: %@ isn't a latitude and longitude, as in 50.0875,14.4213", text);
+      return FailWith(Error(@"usage", @"location: %@ isn't a latitude and longitude, as in 50.0875,14.4213", text), nil);
     }
     [places addObject:place];
   }
@@ -200,9 +204,9 @@ int Location(NSArray<NSString *> *args) {
   if ([verb isEqual:@"start"] && places.count > 1) {
     double speed = o[@"speed"] ? [o[@"speed"] doubleValue] : 20;
     return speed > 0 ? Done(System(@"location", rest[0], @{ @"route": places, @"speed": @(speed) }, o), @"started")
-                     : Fail(@"location: --speed has to be above 0");
+                     : FailWith(Error(@"usage", @"location: --speed has to be above 0"), nil);
   }
-  return Fail(@"location: set takes a place, start two or more, clear none");
+  return FailWith(Error(@"usage", @"location: set takes a place, start two or more, clear none"), nil);
 }
 
 int Widgets(NSArray<NSString *> *args) {
@@ -221,17 +225,17 @@ int Widgets(NSArray<NSString *> *args) {
       return Fail(@"cannot make %@: %@", o[@"output"], error.localizedDescription);
     }
   } else if (o[@"family"] || o[@"limit"] || o[@"dark"]) {
-    return Fail(@"widgets: -o <directory> says where to draw them");
+    return FailWith(Error(@"usage", @"widgets: -o <directory> says where to draw them"), nil);
   }
   if (o[@"limit"] && [o[@"limit"] integerValue] < 1) {
-    return Fail(@"widgets: --limit has to be above 0");
+    return FailWith(Error(@"usage", @"widgets: --limit has to be above 0"), nil);
   }
   a[@"family"] = o[@"family"];
   a[@"limit"] = o[@"limit"] ? @([o[@"limit"] integerValue]) : nil;
   a[@"dark"] = o[@"dark"] ? @YES : nil;
   NSDictionary *reply = System(@"widgets", rest[0], a, o);
-  if (reply[@"error"] || gJSON) {
-    return Done(reply, @"drawn");
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
   }
   int status = kOK;
   NSMutableArray *rows = [NSMutableArray array];
@@ -248,6 +252,10 @@ int Widgets(NSArray<NSString *> *args) {
         status = kFailed;
       }
     }
+  }
+  if (gJSON) {
+    PrintJSON(reply);
+    return status;
   }
   [rows insertObject:o[@"output"] ? @[ @"KIND", @"FAMILY", @"FROM", @"IMAGE" ] : @[ @"KIND", @"NAME", @"FAMILIES" ] atIndex:0];
   PrintTable(rows);
@@ -286,7 +294,7 @@ int Intent(NSArray<NSString *> *args) {
   for (NSString *argument in [rest subarrayWithRange:NSMakeRange(2, rest.count - 2)]) {
     NSRange equals = [argument rangeOfString:@"="];
     if (equals.location == NSNotFound || !equals.location) {
-      return Fail(@"intent: %@ isn't <parameter>=<value>", argument);
+      return FailWith(Error(@"usage", @"intent: %@ isn't <parameter>=<value>", argument), nil);
     }
     parameters[[argument substringToIndex:equals.location]] = [argument substringFromIndex:NSMaxRange(equals)];
   }
@@ -322,7 +330,7 @@ int BackgroundTasks(NSArray<NSString *> *args) {
   }
   if (rest.count == 3 && [rest[1] isEqualToString:@"run"]) {
     if (o[@"expireAfter"] && [o[@"expireAfter"] doubleValue] <= 0) {
-      return Fail(@"background-tasks: --expire-after has to be above 0");
+      return FailWith(Error(@"usage", @"background-tasks: --expire-after has to be above 0"), nil);
     }
     NSMutableDictionary *a = [@{ @"id": rest[2] } mutableCopy];
     a[@"expireAfter"] = o[@"expireAfter"] ? @([o[@"expireAfter"] doubleValue]) : nil;
@@ -335,7 +343,7 @@ int BackgroundTasks(NSArray<NSString *> *args) {
     return Done(reply, @"run");
   }
   if (rest.count != 1 || o[@"expireAfter"]) {
-    return Fail(@"background-tasks: run takes the id of a task");
+    return FailWith(Error(@"usage", @"background-tasks: run takes the id of a task"), nil);
   }
   NSDictionary *reply = System(@"background-tasks", rest[0], @{}, o);
   if (reply[@"error"] || gJSON) {
@@ -357,7 +365,7 @@ int Store(NSArray<NSString *> *args) {
   }
   NSString *action = rest.count > 1 ? rest[1] : nil;
   if (action && rest.count != ([@[ @"off", @"clear" ] containsObject:action] ? 2 : 3)) {
-    return Fail(@"store: %@ %@", action, rest.count == 2 ? @"what?" : @"takes nothing");
+    return FailWith(Error(@"usage", @"store: %@ %@", action, rest.count == 2 ? @"what?" : @"takes nothing"), nil);
   }
   NSMutableDictionary *a = [NSMutableDictionary dictionary];
   a[@"action"] = action;
@@ -395,9 +403,6 @@ int ICloud(NSArray<NSString *> *args) {
   NSMutableDictionary *a = [NSMutableDictionary dictionary];
   a[@"action"] = rest.count > 1 ? rest[1] : nil;
   a[@"value"] = rest.count > 2 ? rest[2] : nil;
-  if (a[@"action"] && !(rest.count == 3 ? [rest[1] isEqual:@"sign-in"] && rest[2].length : [rest[1] isEqual:@"sign-out"])) {
-    return Fail(@"icloud: sign-in <account>, or sign-out");
-  }
   NSDictionary *reply = System(@"icloud", rest[0], a, o);
   if (!reply[@"error"] && !gJSON) {
     Print(reply[@"account"] ? [@"signed in as " stringByAppendingString:reply[@"account"]] : @"signed out");
