@@ -23,8 +23,10 @@ def launch(*args):
 
 def block(app, seconds):
     """Keeps the app's main thread busy."""
-    script = subprocess.Popen([SANDBOX, "eval", app, f"objc.send('NSThread', 'sleepForTimeInterval:', {seconds})"], stderr=subprocess.DEVNULL)
-    time.sleep(0.5)
+    script = subprocess.Popen([SANDBOX, "eval", app, f"console.log('busy'); objc.send('NSThread', 'sleepForTimeInterval:', {seconds})"],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with script.stdout:
+        script.stdout.readline()
     return script
 
 
