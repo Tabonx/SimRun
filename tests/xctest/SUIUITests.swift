@@ -177,9 +177,13 @@ final class SUIUITests: XCTestCase {
         let systemTest = XCUIApplication(bundleIdentifier: "dev.simrun.systemtest")
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 50.0875, longitude: 14.4213))
         XCTAssertEqual(XCUIDevice.shared.location?.location.coordinate.latitude, 50.0875)
+        systemTest.resetAuthorizationStatus(for: .location)
         systemTest.launchArguments = ["-show", "location"]
         systemTest.launch()
         systemTest.buttons["Allow location"].tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 20))
+        allow.tap()
         systemTest.buttons["Update location"].tap()
         systemTest.swipeUp()
         let place = systemTest.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'location 50.0875, 14.4213'"))

@@ -163,6 +163,9 @@ static void WaitForAlert(double seconds, SRSystemReply reply) {
   });
 }
 
+extern CFTypeRef UserNotificationCreate(CFAllocatorRef a, CFTimeInterval timeout, CFOptionFlags flags, SInt32 *error, CFDictionaryRef d) __asm__("_CFUserNotificationCreate");
+extern SInt32 UserNotificationReceiveResponse(CFTypeRef question, CFTimeInterval timeout, CFOptionFlags *response) __asm__("_CFUserNotificationReceiveResponse");
+
 void SRShellProcessStart(void) {
   // What SpringBoard starts again and again, since it never comes up here.
   SRShellReplace(@"_UIKeyboardArbiterHostInputUISceneImpl", @"sceneWillDeactivate:withContext:", ^(id self, id scene, id context) {});
@@ -180,6 +183,22 @@ void SRShellProcessStart(void) {
   });
   SRSystemOn(@"alert", ^(NSDictionary *args, SRSystemReply reply) {
     WaitForAlert(5, reply);
+  });
+  SRSystemOn(@"question", ^(NSDictionary *args, SRSystemReply reply) {
+    NSMutableDictionary *text = [args mutableCopy];
+    text[@"SBUserNotificationAllowedApplications"] = nil;   // it would wait until it has one of them in front
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      CFTypeRef question = UserNotificationCreate(NULL, 0, 0, NULL, (__bridge CFDictionaryRef)text);
+      CFOptionFlags response = 0;
+      if (!question || UserNotificationReceiveResponse(question, 0, &response)) {
+        reply(nil, @"SpringBoard showed no alert");
+      } else {
+        reply(@(response & 3), nil);
+      }
+      if (question) {
+        CFRelease(question);
+      }
+    });
   });
   SRSystemOn(@"settings", ^(NSDictionary *args, SRSystemReply reply) {
     reply(nil, SRSettingsChange(args));

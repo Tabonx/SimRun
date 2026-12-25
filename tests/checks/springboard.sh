@@ -23,6 +23,7 @@ simrun eval Around --timeout 200000 "
 
   await answer('notifications', 'Allow');
   await answer('speech', 'Don’t Allow');
+  await answer('location', 'Don’t Allow');
 
   await app.getByRole('button', { name: 'notify', exact: true }).tap();
   await banner().tap({ timeout: 5000 });
@@ -45,9 +46,14 @@ simrun eval Around --timeout 200000 "
 
   await system.privacy('reset', 'notifications');
   await answer('notifications', 'Don’t Allow');
+
+  await system.privacy('reset', 'location');
+  await app.getByRole('button', { name: 'location', exact: true }).tap();
+  await expect(springboard.getByRole('button', { name: 'Allow Once' })).toBeVisible({ timeout: 20000 });
 "
 said "event: notifications Optional(true)"
 said "event: speech 1"
+said "event: location authorization 2"
 said "event: response com.apple.UNNotificationDefaultActionIdentifier"
 said "event: response later"
 said "event: response reply Two more minutes"
@@ -58,6 +64,12 @@ ps -axo pid=,ppid=,comm= | awk -v server=$server '
   { parent[$1] = $2 }
   /SpringBoard.app\/SpringBoard$/ { shells[$1] }
   END { for (pid in shells) { if (parent[parent[pid]] == server) { found = 1 } } exit !found }' || { echo "FAIL SpringBoard is no fork of a template (docs/launch.md)"; exit 1; }
+
+# locationd asks nothing else before it has an answer, so its question comes again.
+simrun quit Around
+simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
+simrun eval Around --timeout 60000 "await springboard.getByRole('button', { name: 'Allow While Using App' }).tap({ timeout: 50000 })"
+said "event: location authorization 4"
 
 # Without it nothing is drawn, and the app is allowed at once.
 simrun quit Around
