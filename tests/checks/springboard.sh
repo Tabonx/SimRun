@@ -13,6 +13,9 @@ said() {
   exit 1
 }
 
+simrun eval Around "expect(springboard.getByText('Nothing')).toBeVisible({ timeout: 100 })
+return 1" && { echo "FAIL an assertion on SpringBoard that isn't awaited passes"; exit 1 }
+
 simrun eval Around --timeout 200000 "
   const answer = async (button, name) => {
     await app.getByRole('button', { name: button, exact: true }).tap();
