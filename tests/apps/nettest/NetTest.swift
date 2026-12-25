@@ -81,6 +81,9 @@ final class Waiting: NSObject, URLSessionTaskDelegate {
   }
 }
 
+// Has the Objective-C runtime write a warning at launch, with its lock held: "implemented in both".
+@objc(NSMassFormatter) final class Duplicate: NSObject {}
+
 struct Page: UIViewRepresentable {
   func makeUIView(context: Context) -> WKWebView { Net.web }
   func updateUIView(_ web: WKWebView, context: Context) {}

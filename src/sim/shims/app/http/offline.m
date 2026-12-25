@@ -101,8 +101,9 @@ static BOOL Offline(void) {
   return atomic_load(&gOffline);
 }
 
+// Here and in Write, Offline() comes last: the Objective-C runtime also writes and connects, with its lock held.
 static BOOL IsRefused(const struct sockaddr *to) {
-  return to && (Offline() || (SRNetworkReplays() && !SRNetworkAddsToReplay())) && IsOutside(to);
+  return to && IsOutside(to) && (Offline() || (SRNetworkReplays() && !SRNetworkAddsToReplay()));
 }
 static int Connect(int fd, const struct sockaddr *to, socklen_t length) {
   if (IsRefused(to)) {
@@ -123,11 +124,11 @@ static int ConnectX(int fd, const sa_endpoints_t *ends, sae_associd_t associatio
 static BOOL AsksForRoute(int fd, const RouteMessage *m, size_t length) {
   struct sockaddr to;
   socklen_t size = sizeof to;
-  return !getpeername(fd, &to, &size) && to.sa_family == AF_ROUTE && length > sizeof *m && m->version == kRouteVersion &&
-         m->type == kRouteGetSilently;
+  return length > sizeof *m && length <= sizeof *m + sizeof(struct sockaddr_storage) && !getpeername(fd, &to, &size) &&
+         to.sa_family == AF_ROUTE && m->version == kRouteVersion && m->type == kRouteGetSilently;
 }
 static ssize_t Write(int fd, const void *data, size_t length) {
-  if (Offline() && AsksForRoute(fd, data, length) && IsOutside((const struct sockaddr *)((const RouteMessage *)data + 1))) {
+  if (AsksForRoute(fd, data, length) && IsOutside((const struct sockaddr *)((const RouteMessage *)data + 1)) && Offline()) {
     errno = ESRCH;
     return -1;
   }
