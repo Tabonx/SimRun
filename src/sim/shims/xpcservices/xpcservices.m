@@ -17,6 +17,7 @@
 #include <mach/mach.h>
 #include <xpc/xpc.h>
 #include <errno.h>
+#include <objc/runtime.h>
 #include <sys/wait.h>
 #import "common.h"
 #include "spi.h"
@@ -197,6 +198,13 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 __attribute__((constructor)) static void xpcservices_init(void) {
   gVerbose = getenv("XPCSERVICES_VERBOSE") != NULL;
   if (SRProcessRole() == SRRoleDaemon) {
+    // iOS 26 leaves the start of an app extension to extensionkitservice, iOS 27 to the process that asks.
+    Method launches = class_getInstanceMethod(objc_getClass("_EXDefaults"), sel_registerName("inProcessLaunch"));
+    if (launches) {
+      method_setImplementation(launches, imp_implementationWithBlock(^BOOL(id self) {
+        return YES;
+      }));
+    }
     xpc_connection_t unused = sr_xpc_connection_create(NULL, NULL);
     xpc_connection_set_event_handler(unused, ^(xpc_object_t peer) {});
     xpc_connection_activate(unused);
