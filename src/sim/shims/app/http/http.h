@@ -14,6 +14,7 @@ SR_HIDDEN extern int gSRNetworkVerbose;
 @end
 SR_HIDDEN SRNetworkConditions *SRNetworkGetConditions(void);
 SR_HIDDEN void SRNetworkSetConditions(SRNetworkConditions *conditions);
+SR_HIDDEN void SRNetworkSetOffline(BOOL offline);   // offline.m: for all but the requests http.m answers
 
 // Asked, on the main thread, about each request while it is set: it calls `decide` once, with nil (let it go on) or
 // { status, headers, body: NSData } or { error: an NSURLErrorDomain code }.

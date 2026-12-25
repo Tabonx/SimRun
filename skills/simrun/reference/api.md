@@ -182,13 +182,15 @@ These see the app's `URLSession` requests, not web views, WebSockets or backgrou
 | `app.route(pattern, (route, request) => …)` | Decides about each: `route.fulfill(response)`, `route.abort(reason)`, `route.continue()`, `route.fallback()` (the next route that matches). |
 | `app.unroute(pattern?)` | Removes the pattern's routes, or all. |
 | `app.network.requests(pattern?)` | The requests so far: `{ method, url, status, error, from, ms }`. `from` is `network`, `recording`, `route` or `none`. |
-| `app.network.setOffline(offline)` | Cuts the app off, or connects it again. |
+| `app.network.setOffline(offline)` | Airplane Mode, on or off. Web views, WebSockets, `NWPathMonitor` and `waitsForConnectivity` follow it too. This Mac (`localhost`) stays within reach. |
 | `app.network.setConditions({ latency, bytesPerSecond })` | Delays each response by `latency` ms and slows it down. `null`: neither. |
 
 - **Pattern:** a glob (`**/v1/*`), a RegExp or a function of the URL. The newest route that matches is asked.
 - **`request`:** `{ method, url, headers, body }`.
 - **`abort` reasons:** `failed`, `timedout`, `internetdisconnected`, `namenotresolved`, `connectionrefused`,
   `connectionreset`, `certificate`, `aborted`, or an `NSURLError` code.
+
+- **Offline with a route, `--record` or `--replay`:** every request fails at once, also one that would wait for the network.
 
 ## `system` and `web`
 

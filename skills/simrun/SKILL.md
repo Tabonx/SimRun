@@ -83,7 +83,9 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
 - **`--replay`** answers HTTP requests from the recording and keeps the app offline. A recording has no credentials, but
   it has the response bodies: don't commit one with personal data. `--record` with the same file adds what is missing.
 - **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
-  `app.route("**/v1/**", route => route.abort())`. `--network offline` or `slow` sets the conditions.
+  `app.route("**/v1/**", route => route.abort())`. `--network slow` makes them slow.
+- **Offline:** `app.network.setOffline(true)` is Airplane Mode, also for `NWPathMonitor` and web views, and `false` ends
+  it. `--network offline` launches the app so.
 - **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It
   replaces the profile's data.
 - **`simrun state import com.example.MyApp start booted`** takes over the data the app has in a simulator (or its UDID).

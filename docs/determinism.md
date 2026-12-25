@@ -150,7 +150,25 @@ Each place in the app's code that asks has a sequence of its own. So the order i
 - While replaying or offline, nothing else gets out either: WebSockets, Network.framework, sockets and web views can only
   connect to this Mac. Names are still looked up.
 - WebSockets, Network.framework, background sessions and web views are not recorded, routed or slowed down.
-  `NWPathMonitor` always reports the Mac's network.
+
+### Offline
+
+An app that is offline is where Airplane Mode would put it, from the launch with `--network offline` or when a script says
+so:
+
+- `NWPathMonitor` reports `unsatisfied`, for the reason `notAvailable` and without interfaces, then `satisfied` again.
+  `SCNetworkReachability` agrees.
+- Connections that were open end. A request on its way fails.
+- A new request fails with -1009, or waits if its session has `waitsForConnectivity`, and goes out once the network is
+  back. What the app's `URLCache` has is still answered.
+- A web view fails to load.
+
+This is iOS's own doing. In a Simulator process Network.framework asks the kernel for a route to the destination, and asks
+again when configd says that the network has changed. `http/offline.m` answers that there is none, except to this Mac, and has it
+ask again in the app and in its web views' processes. While a script routes requests, or the app records or replays them,
+`URLProtocol` answers instead: a request fails with -1009 at once, also one that would wait or is in the cache.
+
+A background session goes on, because nsurlsessiond is shared by all apps.
 
 Scripts can answer requests, as in Playwright:
 

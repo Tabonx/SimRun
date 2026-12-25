@@ -3,8 +3,8 @@
 // app's requests are seen before they are encrypted, and the ones that go on are made again by a session of ours.
 //
 // That happens only when there is something to do (record, replay, conditions, a script's routes, a manual clock);
-// otherwise requests take their usual way and are only counted. WebSockets, background sessions, web views and
-// connections made with Network.framework or sockets aren't seen.
+// otherwise requests take their usual way and are only counted, also in an app that is offline (offline.m). WebSockets,
+// background sessions, web views and connections made with Network.framework or sockets aren't seen.
 #import "http.h"
 #include <dlfcn.h>
 #include <objc/runtime.h>
@@ -40,6 +40,7 @@ void SRNetworkSetConditions(SRNetworkConditions *conditions) {
   os_unfair_lock_lock(&gLock);
   gConditions = conditions;
   os_unfair_lock_unlock(&gLock);
+  SRNetworkSetOffline(conditions.offline);
 }
 static SRNetworkRouter Router(void) {
   os_unfair_lock_lock(&gLock);
@@ -84,6 +85,9 @@ static double Now(void) {   // real time, also in an app with a clock of its own
   return (now ? now() : clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9;
 }
 int SRNetworkInFlight(void) {
+  if (SRNetworkGetConditions().offline) {   // what still runs waits for the network to come back
+    return 0;
+  }
   os_unfair_lock_lock(&gLock);
   NSArray<NSURLSessionTask *> *tasks = gTasks.allObjects;
   os_unfair_lock_unlock(&gLock);
@@ -120,7 +124,7 @@ static BOOL IsTelemetry(NSURLSessionTask *task) {
 // A clock that jumps doesn't while a request is out, until it is done. Those SRURLProtocol takes go out as another one, or
 // wait for the app's time.
 static void HoldClockFor(NSURLSessionTask *task) {
-  if (![SRURLProtocol canInitWithTask:task]) {
+  if (![SRURLProtocol canInitWithTask:task] && !SRNetworkGetConditions().offline) {
     objc_setAssociatedObject(task, &kHold, SRHoldClock("the network", kPatience), OBJC_ASSOCIATION_COPY);
   }
 }
@@ -192,7 +196,8 @@ static NSURLSession *Session(void) {
   if ((![scheme isEqual:@"http"] && ![scheme isEqual:@"https"]) || [NSURLProtocol propertyForKey:kOurs inRequest:request]) {
     return NO;
   }
-  return SRNetworkRecords() || SRNetworkReplays() || SRNetworkGetConditions() || Router();
+  SRNetworkConditions *c = SRNetworkGetConditions();
+  return SRNetworkRecords() || SRNetworkReplays() || (c && !c.offline) || Router();
 }
 + (BOOL)canInitWithTask:(NSURLSessionTask *)task {
   return ![task isKindOfClass:NSURLSessionWebSocketTask.class] && [self canInitWithRequest:task.currentRequest];
@@ -514,7 +519,7 @@ void SRNetworkStart(void) {
   gRequests = [NSMutableArray array];
   gTasks = [NSHashTable weakObjectsHashTable];
   gProtocols = [NSMapTable weakToStrongObjectsMapTable];
-  gConditions = ParseConditions(getenv("NETWORK_CONDITIONS"));
+  SRNetworkSetConditions(ParseConditions(getenv("NETWORK_CONDITIONS")));
   WatchTasks();
   WatchConfigurations();
   void (*probe)(const char *, int (*)(void)) = dlsym(RTLD_DEFAULT, "SRClockAddProbe");
