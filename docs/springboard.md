@@ -18,7 +18,7 @@ apps. It works with the runtimes of iOS 26.5 and 27.2.
 
 | | |
 |---|---|
-| Permissions | notifications, camera, microphone, contacts, photos, speech recognition. The answer is kept as `simrun privacy` shows it, and `simrun privacy MyApp reset all` has the app ask again |
+| Permissions | notifications, camera, microphone, contacts, photos, speech recognition, location. The answer is kept as `simrun privacy` shows it, and `simrun privacy MyApp reset all` has the app ask again |
 | Banners | for an app in front that wants one, and for any in the background. A tap opens the app, a long press shows the actions, a reply takes text |
 | Home Screen | `simrun background` shows it with the app's icon, `foreground` or a tap on the icon opens the app. A long press on the icon has its quick actions and widget sizes. Pages, edit mode and the widget gallery work |
 | Widgets | added on the Home Screen and kept there over launches. A tap opens the app with the widget's URL, a button performs its App Intent and the timeline is loaded anew |
@@ -72,7 +72,10 @@ While the Home Screen or the Lock Screen is shown the app isn't suspended: its p
 SpringBoard draws with.
 
 **Permissions.** tccd puts the question and SpringBoard shows it, with the app's name from LaunchServices, where `shell.m`
-registers the app. The records stay those of `tcc.m`: tccd only asks.
+registers the app. The records stay those of `tcc.m`: tccd only asks. The location's question and record are locationd's.
+It runs for all apps, so `locationd.dylib` passes the question to the app (`system/location.m`), and that to its SpringBoard.
+The contacts alert goes on in ContactsUI's own app, which `runningboardd.dylib` starts and which draws in SpringBoard's window.
+It tells contactsd which contacts the user chose, and `tccd.dylib` tells contactsd which app may see only those.
 
 **Notifications.** The app talks to usernotificationsd under its own identity, because SpringBoard may not ask in its name.
 The records stay those of `system/notifications.m`. SpringBoard opens an app with the user's response through
@@ -80,8 +83,8 @@ The records stay those of `system/notifications.m`. SpringBoard opens an app wit
 
 ## Not supported
 
-- Calendars, reminders, tracking and location: an app is answered as without SpringBoard.
-- The photo alert has no preview of the library, and the second step of the contacts alert isn't shown.
+- Calendars, reminders and tracking: an app is answered as without SpringBoard.
+- The photo alert has no preview of the library and the location alert no map.
 - The wallpaper is black: PosterBoard would take 300 MB and 30 s of CPU time.
 - Other apps on the Home Screen don't open, and their widgets aren't there. Spotlight and the app switcher don't open.
 - The swipe up from the bottom of the app, as `simrun background` does it.

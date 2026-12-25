@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 #include <notify.h>
 #import "app.h"
+#import "springboard/springboard.h"
 #import "system/system.h"
 
 void SRLocationTellState(BOOL foreground) {
@@ -115,7 +116,40 @@ void SRAuthorizeLocation(int status) {
   }
 }
 
+// locationd.dylib brings locationd's question here, for the user to answer in the app's SpringBoard.
+static void SRLocationAnswer(NSString *name, uint64_t response) {
+  int token;
+  name = [name stringByAppendingString:@".answer"];
+  if (!notify_register_check(name.UTF8String, &token)) {
+    notify_set_state(token, response);
+    notify_post(name.UTF8String);
+    notify_cancel(token);
+  }
+}
+static void SRLocationQuestion(NSString *name) {
+  NSString *file = [@(getenv("SIMULATOR_SHARED_RESOURCES_DIRECTORY") ?: "") stringByAppendingPathComponent:[@"Library/SimRun" stringByAppendingPathComponent:name]];
+  NSDictionary *question = [NSDictionary dictionaryWithContentsOfFile:file];
+  [NSFileManager.defaultManager removeItemAtPath:file error:NULL];
+  if (!question || !SRSpringBoardOn()) {
+    SRLocationAnswer(name, 2);
+    return;
+  }
+  SRSpringBoardAsks(YES);
+  SRSpringBoardAsk(@"question", question, ^(id response, NSString *error) {
+    if (error) {
+      fprintf(stderr, "[location] can't ask: %s\n", error.UTF8String);
+    }
+    SRSpringBoardAsks(NO);
+    SRLocationAnswer(name, [response unsignedLongLongValue]);
+  });
+}
+
 void SRLocationStart(void) {
+  static int token;
+  NSString *question = [NSString stringWithFormat:@"dev.simrun.location.%d", getpid()];
+  notify_register_dispatch(question.UTF8String, &token, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(int token) {
+    SRLocationQuestion(question);
+  });
   SRSystemOn(@"location", ^(NSDictionary *args, SRSystemReply reply) {
     SRSimulateLocation(args, reply);
   });

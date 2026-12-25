@@ -4,8 +4,8 @@
 //   * LaunchServices: the record of an app, from its bundle, whose path the app leaves in Library/SimRun/Apps
 //     (app/system/installed.m).
 //   * runningboardd: whether an app runs and is in front, from the notifyd state that the app posts.
-//   * SpringBoard: the question whether an app may use the location is answered as if the user agreed. The status bar's
-//     arrow is nobody's business: without its server, publishing it calls itself until the stack ends.
+//   * SpringBoard: the question whether an app may use the location goes to the app (app/system/location.m). The status
+//     bar's arrow is nobody's business: without its server, publishing it calls itself until the stack ends.
 //   * the home directory, which would be /var/root's.
 //   * the entitlements of Settings, which `simrun privacy` needs in the app's own process.
 #import <Foundation/Foundation.h>
@@ -31,30 +31,67 @@ static CFURLRef home(CFStringRef user) {
   return (CFURLRef)CFBridgingRetain([NSURL fileURLWithPath:@(getenv("HOME")) isDirectory:YES]);
 }
 // ---------------------------------------------------------------- asking the user
-// SpringBoard shows a CFUserNotification; there is none, so the question is answered as if the user agreed, as the tcc
-// module does. The buttons are the default (0), the alternate (1) and the other one (2).
+// locationd has SpringBoard show a CFUserNotification. The app has one of its own, so it gets the question as a file and is
+// told by notifyd, whose state brings the answer back: the default button (0), the alternate (1) or the other one (2).
+// locationd asks nothing else until then, so when the app ends first, it gets the question again at its next start. An app
+// that didn't run is allowed.
 typedef void (*Callback)(CFTypeRef question, CFOptionFlags response);
 extern CFTypeRef UserNotificationCreate(CFAllocatorRef a, CFTimeInterval timeout, CFOptionFlags flags, SInt32 *error, CFDictionaryRef d) __asm__("_CFUserNotificationCreate");
 extern CFRunLoopSourceRef UserNotificationCreateRunLoopSource(CFAllocatorRef a, CFTypeRef question, Callback callback, CFIndex order) __asm__("_CFUserNotificationCreateRunLoopSource");
 extern SInt32 UserNotificationCancel(CFTypeRef question) __asm__("_CFUserNotificationCancel");
+
+static NSMutableDictionary<NSString *, id> *gUpdates;   // the last one of each app
+static NSMutableDictionary<NSString *, dispatch_block_t> *gUnanswered;   // by the app that ended
+static dispatch_queue_t gQueue;
 
 @interface SRQuestion : NSObject
 @property NSDictionary *text;
 @property Callback callback;
 @end
 @implementation SRQuestion
-- (void)answer {
-  LOG("allowed: %s", [self.text[@"AlertHeader"] UTF8String]);
-  self.callback((__bridge CFTypeRef)self, 2);
+- (void)askThen:(void (^)(CFOptionFlags response))done {
+  NSString *identifier = [self.text[@"SBUserNotificationAllowedApplications"] firstObject];
+  pid_t pid = [[gUpdates[identifier ?: @""] valueForKeyPath:@"state.process.pid"] intValue];
+  if (!pid || kill(pid, 0)) {
+    LOG("allowed: %s", [self.text[@"AlertHeader"] UTF8String]);
+    done(2);
+    return;
+  }
+  NSString *name = [NSString stringWithFormat:@"dev.simrun.location.%d", pid];
+  int token;
+  dispatch_source_t exit = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, gQueue);
+  notify_register_dispatch([name stringByAppendingString:@".answer"].UTF8String, &token, gQueue, ^(int token) {
+    uint64_t response = 0;
+    notify_get_state(token, &response);
+    notify_cancel(token);
+    dispatch_source_cancel(exit);
+    done(response);
+  });
+  dispatch_source_set_event_handler(exit, ^{
+    notify_cancel(token);
+    dispatch_source_cancel(exit);
+    gUnanswered[identifier] = ^{
+      [self askThen:done];
+    };
+  });
+  dispatch_resume(exit);
+  [self.text writeToFile:[@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SimRun" stringByAppendingPathComponent:name]] atomically:YES];
+  notify_post(name.UTF8String);
 }
 @end
 static void nothing(void *question) {
 }
 static void scheduled(void *question, CFRunLoopRef loop, CFRunLoopMode mode) {
-  CFRunLoopPerformBlock(loop, mode, ^{
-    [(__bridge SRQuestion *)question answer];
+  SRQuestion *q = (__bridge SRQuestion *)question;
+  id where = CFBridgingRelease(CFRetain(loop)), when = [(__bridge NSString *)mode copy];
+  dispatch_async(gQueue, ^{
+    [q askThen:^(CFOptionFlags response) {
+      CFRunLoopPerformBlock((__bridge CFRunLoopRef)where, (__bridge CFTypeRef)when, ^{
+        q.callback((__bridge CFTypeRef)q, response);
+      });
+      CFRunLoopWakeUp((__bridge CFRunLoopRef)where);
+    }];
   });
-  CFRunLoopWakeUp(loop);
 }
 
 static CFTypeRef create(CFAllocatorRef a, CFTimeInterval timeout, CFOptionFlags flags, SInt32 *error, CFDictionaryRef d) {
@@ -114,8 +151,6 @@ static NSBundle *App(NSString *identifier);
 @end
 
 static NSMutableArray *gMonitors;
-static NSMutableDictionary<NSString *, id> *gUpdates;   // the last one of each app
-static dispatch_queue_t gQueue;
 
 static void Notify(id monitor, id update) {
   void (^handler)(id, id, id) = [[monitor configuration] updateHandler];
@@ -134,6 +169,11 @@ static void Tell(NSString *identifier, pid_t pid, BOOL running, BOOL foreground)
   gUpdates[identifier] = update;
   for (id monitor in gMonitors) {
     Notify(monitor, update);
+  }
+  dispatch_block_t ask = running ? gUnanswered[identifier] : nil;
+  if (ask) {
+    gUnanswered[identifier] = nil;
+    ask();
   }
 }
 static void Watch(NSString *identifier) {
@@ -216,6 +256,7 @@ __attribute__((constructor)) static void Init(void) {
   gQueue = dispatch_queue_create("dev.simrun.locationd", DISPATCH_QUEUE_SERIAL);
   gMonitors = [NSMutableArray array];
   gUpdates = [NSMutableDictionary dictionary];
+  gUnanswered = [NSMutableDictionary dictionary];
   Swizzle(object_getClass(objc_getClass("RBSProcessMonitor")), "monitorWithConfiguration:", ^id(id class, void (^configure)(id monitor)) {
     id monitor = [class monitor];
     [monitor updateConfiguration:configure];

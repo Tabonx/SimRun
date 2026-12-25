@@ -105,16 +105,21 @@ void SRHomeStart(void) {
   [[icons valueForKey:@"searchGesture"] setDisabled:YES forReason:@"SimRun"];
   SRShellReplace(@"SBRootFolderController", @"presentSpotlightAnimated:completionHandler:", ^(id self, BOOL animated, dispatch_block_t done) {});
   // Every way to an app ends here: its icon, a widget, the island, a link. It would start one of its own.
-  SRShellReplace(@"SBMainWorkspace", @"_executeTransitionRequest:options:validator:", ^BOOL(id self, id request, NSUInteger options, id validator) {
-    for (id entity in [request valueForKey:@"toApplicationSceneEntities"]) {
-      if ([[entity valueForKeyPath:@"application.bundleIdentifier"] isEqual:SRShellAppID()]) {
-        SRShellAskApp(@"foreground", @{ @"actions": [entity valueForKey:@"actions"] ?: [NSSet set] });
+  SRShellAround(@"SBMainWorkspace", @"_executeTransitionRequest:options:validator:", ^id(IMP original, SEL selector) {
+    return ^BOOL(id self, id request, NSUInteger options, id validator) {
+      if ([request valueForKey:@"transientOverlayContext"]) {   // something over the screen, such as the rest of a question
+        return ((BOOL (*)(id, SEL, id, NSUInteger, id))original)(self, selector, request, options, validator);
       }
-    }
-    id context = [request valueForKey:@"applicationContext"];
-    if ([context needsToSendActivationResult]) {
-      [context sendActivationResultError:nil];
-    }
-    return NO;
+      for (id entity in [request valueForKey:@"toApplicationSceneEntities"]) {
+        if ([[entity valueForKeyPath:@"application.bundleIdentifier"] isEqual:SRShellAppID()]) {
+          SRShellAskApp(@"foreground", @{ @"actions": [entity valueForKey:@"actions"] ?: [NSSet set] });
+        }
+      }
+      id context = [request valueForKey:@"applicationContext"];
+      if ([context needsToSendActivationResult]) {
+        [context sendActivationResultError:nil];
+      }
+      return NO;
+    };
   });
 }

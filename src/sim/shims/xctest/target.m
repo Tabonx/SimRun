@@ -335,9 +335,11 @@ static void Start(int fd, NSString *support) {
 static void StartInSpringBoard(NSString *support) {
   void (*on)(NSString *, void (^)(NSDictionary *, void (^)(id, NSString *))) = dlsym(RTLD_DEFAULT, "SRSystemOn");
   on(@"xctest", ^(NSDictionary *args, void (^reply)(id, NSString *)) {
-    SetRequestingClient(2);
-    Serve(Unpacked(args[@"request"]), ^(NSDictionary *answer) {
-      reply(Packed(answer), nil);
+    AfterAccessibility(^{
+      SetRequestingClient(2);
+      Serve(Unpacked(args[@"request"]), ^(NSDictionary *answer) {
+        reply(Packed(answer), nil);
+      });
     });
   });
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
