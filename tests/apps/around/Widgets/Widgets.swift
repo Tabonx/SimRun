@@ -80,6 +80,9 @@ struct Cakes: Widget {
 }
 
 @main struct AroundWidgets: WidgetBundle {
+  init() {   // as slow as the libraries of a debug build make it
+    Thread.sleep(forTimeInterval: Double(ProcessInfo.processInfo.environment["WIDGETS_START"] ?? "") ?? 0)
+  }
   var body: some Widget {
     BakingActivity()
     Cakes()

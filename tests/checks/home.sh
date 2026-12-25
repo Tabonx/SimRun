@@ -1,10 +1,10 @@
 #!/bin/zsh -f
 # check: own-server timeout=300
 # The runtime's SpringBoard shows its Home Screen, with the app's widget and Live Activity, its Lock Screen and what is
-# pulled down over the app (docs/springboard.md). The first menu on a new device already has the
-# sizes of the widget.
+# pulled down over the app (docs/springboard.md). The first menu on a new device already has the sizes of the
+# widget, whose extension takes its time to start.
 set -e
-simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
+WIDGETS_START=3 simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
 
 simrun eval Around --timeout 200000 "
   const here = name => app.getByRole('button', { name, exact: true });
