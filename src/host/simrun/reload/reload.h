@@ -11,7 +11,7 @@ NSString *SRCacheDirectory(NSString *name);
 // ---- module.m: a Swift module of the app, compiled the way its last build did
 @interface SRModule : NSObject
 @property (nonatomic, readonly) NSString *name;
-@property (nonatomic, readonly) NSArray<NSString *> *sources;
+@property (nonatomic, readonly) NSArray<NSString *> *sources;   // those that are there
 @property (nonatomic, readonly) NSSet<NSString *> *imported;   // the names of all modules it is compiled against
 @property (nonatomic) NSDictionary<NSString *, NSString *> *inputs;   // files that are read in the place of its sources
 // By the directory its object files are in (an Xcode build), or by a swiftc command. nil: *error says why

@@ -109,7 +109,30 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
   return kept;
 }
 
+// With what its lists of files (@list) have in their place.
+static NSArray<NSString *> *Expanded(NSArray<NSString *> *arguments) {
+  NSMutableArray<NSString *> *all = [NSMutableArray array];
+  for (NSString *argument in arguments) {
+    NSString *list = [argument hasPrefix:@"@"] ? [NSString stringWithContentsOfFile:[argument substringFromIndex:1] encoding:NSUTF8StringEncoding error:nil] : nil;
+    [all addObjectsFromArray:list ? Words(list) : @[ argument ]];
+  }
+  return all;
+}
+
+static BOOL IsSwift(NSString *argument) {
+  return [argument.pathExtension isEqualToString:@"swift"];
+}
+
 - (NSString *)takeCommands:(NSArray<NSString *> *)arguments into:(NSString *)directory {
+  _sources = [NSMutableArray array];
+  for (NSString *argument in arguments = Expanded(arguments)) {
+    if (IsSwift(argument)) {
+      [self addSource:argument.absolutePath ? argument : AbsolutePath(argument)];
+    }
+  }
+  arguments = [arguments filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *argument, id bindings) {
+    return !IsSwift(argument) || !access(argument.fileSystemRepresentation, F_OK);   // the driver gives up when one is gone
+  }]];
   NSMutableArray<NSString *> *command =
       [Without(arguments, [NSSet setWithObjects:@"-incremental", @"-use-frontend-parseable-output", @"-parseable-output", @"-v", nil],
                [NSSet setWithObjects:@"-index-store-path", @"-index-unit-output-path", nil]) mutableCopy];
@@ -133,17 +156,9 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
     if (![job containsObject:@"-frontend"] || (!compiles && !emits) || (compiles && _compile)) {
       continue;
     }
-    if (compiles) {
-      _sources = [NSMutableArray array];
-      for (NSString *argument in Without(job, flags, options)) {
-        if ([argument.pathExtension isEqualToString:@"swift"]) {
-          [self addSource:argument.absolutePath ? argument : AbsolutePath(argument)];
-        }
-      }
-    }
     NSMutableArray<NSString *> *rest = [NSMutableArray array];
     for (NSString *argument in Without(job, flags, options)) {
-      if (![argument.pathExtension isEqualToString:@"swift"]) {
+      if (!IsSwift(argument)) {
         [rest addObject:argument];
       }
     }
@@ -153,7 +168,7 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
       _emit = rest;
     }
   }
-  if (!_compile || !_sources.count) {
+  if (!_compile || !self.sources.count) {
     return @"the Swift driver printed no command that compiles a file";
   }
   NSUInteger name = [_compile indexOfObject:@"-module-name"], map = [_compile indexOfObject:@"-explicit-swift-module-map-file"];
@@ -227,6 +242,12 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
   return *error ? nil : module;
 }
 
+- (NSArray<NSString *> *)sources {
+  return [_sources filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *source, id bindings) {
+    return !access(source.fileSystemRepresentation, F_OK);
+  }]];
+}
+
 - (void)addSource:(NSString *)source {
   if (![_sources containsObject:source]) {
     [_sources addObject:source];
@@ -234,10 +255,8 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
 }
 
 - (BOOL)compile:(NSDictionary<NSString *, NSString *> *)objects errors:(NSString **)errors {
-  [_sources filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *source, id bindings) {
-    return !access(source.fileSystemRepresentation, F_OK);
-  }]];
-  NSArray<NSString *> *changed = [_sources filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *source, id bindings) {
+  NSArray<NSString *> *sources = self.sources;
+  NSArray<NSString *> *changed = [sources filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *source, id bindings) {
     return objects[source] != nil;
   }]];
   NSUInteger jobs = MIN((changed.count + 1) / 2, MAX(1, NSProcessInfo.processInfo.activeProcessorCount / 2));
@@ -245,7 +264,7 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
   __block BOOL failed = NO;
   dispatch_apply(jobs, DISPATCH_APPLY_AUTO, ^(size_t job) {
     NSMutableArray<NSString *> *arguments = [self->_compile mutableCopy], *outputs = [NSMutableArray array];
-    for (NSString *source in self->_sources) {
+    for (NSString *source in sources) {
       NSUInteger i = [changed indexOfObject:source];
       if (i != NSNotFound && i % jobs == job) {
         [arguments addObject:@"-primary-file"];
@@ -278,7 +297,7 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
 }
 
 - (BOOL)isOlderThan:(NSDate *)date {
-  for (NSString *source in _sources) {
+  for (NSString *source in self.sources) {
     if (!date || [SRModified(source) compare:date] == NSOrderedDescending) {
       return NO;
     }
@@ -292,7 +311,7 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
     return NO;
   }
   NSMutableArray<NSString *> *arguments = [_emit mutableCopy];
-  for (NSString *source in _sources) {
+  for (NSString *source in self.sources) {
     [arguments addObject:_inputs[source] ?: source];
   }
   [arguments addObjectsFromArray:@[ @"-o", file ]];

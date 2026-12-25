@@ -335,7 +335,12 @@ static NSDate *CompiledAt(NSString *object) {
   for (NSString *directory in [NSSet setWithArray:[known.allObjects valueForKey:@"stringByDeletingLastPathComponent"]]) {
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil]) {
       NSString *path = [directory stringByAppendingPathComponent:name];
-      if ([name.pathExtension isEqualToString:@"swift"] && ![known containsObject:path] && [SRModified(path) compare:started] == NSOrderedDescending) {
+      if (![name.pathExtension isEqualToString:@"swift"] || [known containsObject:path]) {
+        continue;
+      }
+      NSDate *changed = nil;   // or renamed, which leaves the date of its contents
+      [[NSURL fileURLWithPath:path] getResourceValue:&changed forKey:NSURLAttributeModificationDateKey error:nil];
+      if ([changed compare:started] == NSOrderedDescending) {
         [added addObject:path];
       }
     }
