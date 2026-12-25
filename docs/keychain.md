@@ -3,7 +3,8 @@
 **Status: working.** `SecItemAdd` / `SecItemCopyMatching` / `SecItemUpdate` / `SecItemDelete` work in every sim app,
 for generic and internet passwords, keys, certificates and identities. Nothing is encrypted and nothing is checked:
 items live in a property list in SimRun's data directory, and SimRun's **Keychain window** (Window ▸ Keychain, ⇧⌘K;
-or Show Keychain Items on an app in the launcher / App menu) lists them with their passwords in plaintext.
+or Show Keychain Items on an app in the launcher / App menu) lists those of the default profiles with their passwords in
+plaintext. Each other [profile](architecture.md#data-containers) has a keychain of its own.
 
 ```bash
 make tests && build/bin/simrun run build/tests/kctest            # self-test (leaves a "demo" item behind)
@@ -34,9 +35,9 @@ app process
 
 - **The keychain module** (`src/sim/shims/app/keychain/keychain.m`, in app.dylib) interposes the four SecItem functions and
   implements their semantics over the store; securityd is never contacted.
-  - Store: `~/Library/Developer/SimRun/data/Library/Keychains/simrun-keychain.plist` — the shared data directory
-    (`SIMULATOR_SHARED_RESOURCES_DIRECTORY`, follows `SIMRUN_DATA`), not the app's own container — mode
-    0600. Format in `include/keychain.h`: per item its class, a UUID, the app that added it, the `kSecAttr*` attributes
+  - Store: `Library/Keychains/simrun-keychain.plist` in `SIMRUN_SHARED`, mode 0600. That is the shared data directory
+    `~/Library/Developer/SimRun/data` (follows `SIMRUN_DATA`) for default profiles, and `Library/SimRun/Shared/<iOS|watchOS>`
+    in the container of any other. Format in `include/keychain.h`: per item its class, a UUID, the app that added it, the `kSecAttr*` attributes
     under their own keys (`acct`, `svce`, `agrp`, `cdat`, …) and the value — a password as a `<string>` when it is
     UTF-8, anything else as `<data>`. Every call locks the file (`flock` on `….lock`), reads it, and replaces it
     atomically if it changed it. No cache, so hand edits and edits from the Keychain window apply at once.

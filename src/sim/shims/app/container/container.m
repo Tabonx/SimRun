@@ -3,9 +3,11 @@
 // ask it where their container is (Safari's SafariCore, then LaunchServices' dataContainerURL, which is nil here too)
 // and crash on the nil path. The container is the app's HOME (its data container, set by SimRun), so answer that for
 // our own process.
+// In a named profile the app groups are the profile's own too (common/groups.h).
 // Env: CONTAINER_VERBOSE=1.
 #import <Foundation/Foundation.h>
 #import "app.h"
+#include "groups.h"
 
 static int gVerbose;
 #define LOG(...) \
@@ -31,10 +33,23 @@ static int my_sandbox_container_path_for_pid(pid_t pid, char *buf, size_t size) 
   return sandbox_container_path_for_pid(pid, buf, size);
 }
 
+extern char *container_create_or_lookup_app_group_path_by_app_group_identifier(const char *group, uint64_t *error);
+static char *my_app_group_path(const char *group, uint64_t *error) {
+  char *path = container_create_or_lookup_app_group_path_by_app_group_identifier(group, error);
+  char *own = path ? SRGroupContainer(getenv("SIMRUN_SHARED"), path, group) : NULL;
+  free(path);
+  return own;
+}
+static const char *my_container_get_path(void *container) {
+  return SRGroupContainerPath(getenv("SIMRUN_SHARED"), container);
+}
+
 __attribute__((used, section("__DATA,__interpose"))) static struct {
   const void *n, *o;
 } interposers[] = {
   { (const void *)my_sandbox_container_path_for_pid, (const void *)sandbox_container_path_for_pid },
+  { (const void *)my_app_group_path, (const void *)container_create_or_lookup_app_group_path_by_app_group_identifier },
+  { (const void *)my_container_get_path, (const void *)container_get_path },
 };
 
 void SRContainerStart(void) {

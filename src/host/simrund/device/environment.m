@@ -555,6 +555,12 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   }
   return [[containers stringByAppendingPathComponent:@"Application"] stringByAppendingPathComponent:identifier];
 }
++ (NSString *)sharedDirectoryForIdentifier:(NSString *)identifier profile:(NSString *)profile platform:(SRPlatform)platform {
+  if (![self normalizedProfile:profile]) {
+    return [self deviceDataDirectoryForPlatform:platform];
+  }
+  return [[self containerPathForIdentifier:identifier profile:profile] stringByAppendingFormat:@"/Library/SimRun/Shared/%@", platform];
+}
 + (NSString *)createContainerForIdentifier:(NSString *)identifier profile:(NSString *)profile {
   NSString *c = [self containerPathForIdentifier:identifier profile:profile];
   for (NSString *sub in @[ @"Documents", @"Library/Caches", @"Library/Preferences", @"tmp" ]) {

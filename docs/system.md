@@ -146,7 +146,7 @@ it after each command. A crash of the extension is reported and doesn't touch th
 
 A widget that the user configures gets the defaults of its intent. An App Intent is looked up in the extension's
 `Metadata.appintents`. The extension has a data container of its own (`Library/SimRun/Extensions/<bundle ID>` in the
-app's) and shares the app's groups. The private Swift API is declared in `WidgetKit.swiftinterface`, which the build adds
+app's) and shares the app's groups and keychain. The private Swift API is declared in `WidgetKit.swiftinterface`, which the build adds
 to the SDK's.
 
 ## App Intents

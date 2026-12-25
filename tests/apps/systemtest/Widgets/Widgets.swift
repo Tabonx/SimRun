@@ -48,9 +48,27 @@ struct Broken: Widget {
   }
 }
 
+struct NowProvider: TimelineProvider {
+  func placeholder(in context: Context) -> Entry { Entry(date: .now, color: .gray) }
+  func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(placeholder(in: context)) }
+  func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+    completion(Timeline(entries: [placeholder(in: context)], policy: .never))
+  }
+}
+
+// Its description is what it reads of the app's, its one entry is from now.
+struct Now: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "now", provider: NowProvider()) { ColorView(entry: $0) }
+      .description(Shared.read())
+      .supportedFamilies([.systemSmall])
+  }
+}
+
 @main struct SystemWidgets: WidgetBundle {
   var body: some Widget {
     Colors()
     Broken()
+    Now()
   }
 }

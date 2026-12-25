@@ -22,6 +22,9 @@ nonisolated func event(_ line: String) {
 
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
   func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+    if let word = ProcessInfo.processInfo.environment["WORD"] {
+      Shared.write(word)
+    }
     event("launched")
     Tasks.register()
     UNUserNotificationCenter.current().delegate = self

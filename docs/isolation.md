@@ -7,7 +7,7 @@ does so to tests.
 | | With `--sandbox` |
 |---|---|
 | Its data container, `/dev` | read and write |
-| What apps share in the simulated device's data: app groups, the keychain file, the display's metrics | read and write |
+| What apps share in the simulated device's data: the default profiles' app groups and keychain file, the display's metrics | read and write |
 | Other apps' containers and profiles | nothing |
 | `/Users`, `/Volumes`, `/tmp`, `/var/folders` | nothing, but whether a path exists |
 | The rest of the Mac: the system, the runtime | read |
@@ -35,7 +35,8 @@ It needs no entitlement and works with SIP on.
 
 ## Limits
 - The runner of UI tests can reach SimRun, which starts the app it tests, so it could start others unconfined.
-- App groups and the keychain file are not divided by app: a confined app can read another app's group container.
+- The default profiles' app groups and keychain file are not divided by app: a confined app can read another app's group
+  container, also from a profile of its own.
 - A program that writes where a phone has nowhere to write, such as `/tmp`, fails with `Operation not permitted`.
 - To see what an app was refused: `/usr/bin/log show --last 5m --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "MyApp"'`.
 

@@ -889,11 +889,13 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 };
 
 void SRKeychainStart(void) {
+  if (SRProcessRole() == SRRoleExtension && [NSBundle.mainBundle.bundleIdentifier hasPrefix:@"com.apple.WebKit."]) {
+    return;
+  }
   gVerbose = getenv("KEYCHAIN_VERBOSE") != NULL;
-  // the device's shared data directory, not the app's container (HOME): one keychain for all apps
-  const char *data = getenv("SIMULATOR_SHARED_RESOURCES_DIRECTORY") ?: getenv("HOME");
+  const char *data = getenv("SIMRUN_SHARED");   // not HOME: an extension has one of its own
   if (!data) {
-    fprintf(stderr, "[keychain] no data directory: SecItem calls go to securityd\n");
+    fprintf(stderr, "[keychain] no SIMRUN_SHARED: SecItem calls go to securityd\n");
     return;
   }
   gPath = [@(data) stringByAppendingPathComponent:@SRKC_FILE];
