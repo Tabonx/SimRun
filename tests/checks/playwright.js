@@ -39,6 +39,8 @@ await throwsMatching(() => page.screenshot({ path: 'screen.txt' }), /has to end 
 await throwsMatching(() => expect(page.getByRole('button')).not.toBeVisible({ timeout: 100 }), /received: \d+ elements/);
 await throwsMatching(() => expect(page.getByTestId('missing')).not.toBeDisabled({ timeout: 100 }), /received: no element/);
 await expect(page.getByTestId('missing')).not.toBeVisible();
+await throwsMatching(() => toggle.tap({ timeout: '1000' }), /a timeout is a number of ms, not "1000"/);
+await throwsMatching(() => page.setDefaultTimeout(), /a timeout is a number of ms/);
 for (const settings of ['appearance=dark', null, undefined, {}]) {
   await throwsMatching(() => page.set(settings), /takes the settings and their values/);
 }

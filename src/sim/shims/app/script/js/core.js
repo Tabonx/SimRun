@@ -92,9 +92,16 @@ internal.formatError = e => {
   return [String(e) + owner(e), ...internal.scriptFrames(e).map(f => `    at ${f}`)].join('\n');
 };
 
+internal.milliseconds = timeout => {
+  if (typeof timeout !== 'number') {
+    throw new TypeError(`a timeout is a number of ms, not ${internal.formatJSON(timeout)}`);
+  }
+};
+
 // Calls probe() every `interval` ms until it returns { done: true, … } or `timeout` ms have passed; returns its last
 // answer either way (callers say what was being waited for when it isn't done).
 internal.poll = async (probe, timeout, interval = 60) => {
+  internal.milliseconds(timeout);
   // the first look at the elements in an app loads its accessibility support (seconds, once): not part of the wait
   if (internal.ready) {
     await internal.ready();
@@ -196,6 +203,7 @@ internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until } 
   if (!direction) {
     throw new Error(`scrollToEnd: edge is "top", "left", "bottom" or "right", not ${internal.formatJSON(edge)}`);
   }
+  internal.milliseconds(timeout);
   const deadline = native.clock.uptime() + timeout;
   while (native.clock.uptime() < deadline) {
     if (until && await until()) {
