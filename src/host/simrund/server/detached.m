@@ -222,8 +222,8 @@ static NSString *LastWords(NSString *log) {
     NSString *profile = r.profile ?: @"default";
     if (other.pid > 0) {
       NSString *from = [other.appPath isEqualToString:r.appPath] ? @"" : [@", from " stringByAppendingString:other.appPath ?: other.argv.firstObject];
-      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %d%@). `simrun relaunch %d` starts that one again; "
-                                                  "another profile (-p) runs a second copy", r.title, profile, other.pid, from, other.pid)];
+      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %d%@). `simrun relaunch %d` starts that one again as it was, "
+                                                  "`simrun quit %d` lets it run with other options and arguments; another profile (-p) runs a second copy", r.title, profile, other.pid, from, other.pid, other.pid)];
     } else {
       [client finish:SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile)];
     }

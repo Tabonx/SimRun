@@ -273,8 +273,8 @@ simrun set MyApp appearance=default              # back; without pairs it prints
 `simrun test` runs XCTest, Swift Testing and UI tests without a booted simulator or a window:
 
 ```bash
-simrun build build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
-simrun test build/DerivedData/Build/Products/*.xctestrun
+simrun build build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData &&
+  simrun test build/DerivedData/Build/Products/*.xctestrun   # after a failed build it would run the old one
 simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/DerivedData/Build/Products/*.xctestrun
 ```
 
