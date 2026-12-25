@@ -92,6 +92,16 @@ class Page(AppTest):
             return web.evaluate(() => [...document.body.children].map(e => e.value ?? e.textContent).join())""")
         self.assertEqual(values, "new,,new")
 
+    def test_field_is_focused_only_with_the_keyboard(self):
+        focused = self.show("<input aria-label=Name>", """
+            const field = app.getByRole('textbox', { name: 'Name' });
+            await field.tap(); await sleep(500);
+            const before = (await field.info()).focused;
+            objc.send(objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow"), "endEditing:", true);
+            await sleep(500);
+            return `${before} ${(await field.info()).focused} ${await web.evaluate('document.hasFocus()')}`""")
+        self.assertEqual(focused, "true false false")
+
 
 class WebInspector(AppTest):
     app = "WebTest"

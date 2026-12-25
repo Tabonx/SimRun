@@ -87,7 +87,7 @@ const read = activate => {
         const pressed = e.getAttribute('aria-selected') ?? e.getAttribute('aria-pressed') ?? e.getAttribute('aria-current');
         add(e, role, e.getBoundingClientRect(), at, { name: nameOf(e, role), value: valueOf(e, role), id: e.id,
           selected: !!pressed && pressed !== 'false', disabled: e.disabled === true || e.getAttribute('aria-disabled') === 'true',
-          focused: e.getRootNode().activeElement === e });
+          focused: e.ownerDocument.hasFocus() && e.getRootNode().activeElement === e });
         return;
       }
       if (e.tagName === 'IFRAME' || e.tagName === 'FRAME') {
