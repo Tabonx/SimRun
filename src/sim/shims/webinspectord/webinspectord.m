@@ -22,6 +22,7 @@ static int ActivateSocket(const char *name, int **fds, size_t *count) {
     return Problem(path);
   }
   unlink(path);
+  signal(SIGPIPE, SIG_IGN);   // a client may leave while it is told something
   // webinspectord ends itself when its last client leaves, for launchd to start it with the next: `stay` never leaves
   int listener = socket(AF_UNIX, SOCK_STREAM, 0), stay = socket(AF_UNIX, SOCK_STREAM, 0);
   if (bind(listener, (struct sockaddr *)&address, sizeof address) || listen(listener, 8) ||

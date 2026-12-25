@@ -1,14 +1,19 @@
 // webpage.js — what is on a web page. Its accessibility tree is in WebKit's own process, out of an app's reach, so
 // axweb.m runs this function in the page instead (in a JavaScript world of its own: the page can't see it).
 //
-// Returns the elements a screen reader would stop at, as JSON: { n, role, name, value, id, states, x, y, width, height },
-// in the page's points. n names the DOM node for as long as it exists. With `activate`, clicks the element with that n.
-const read = activate => {
+// Returns the elements a screen reader would stop at, as JSON: { n, role, name, value, id, states, box, seen }, in the
+// page's points. `seen` is the part of the box that what it scrolls in doesn't cut off. n names the DOM node for as long as
+// it exists. With `act`, clicks the element with that n or scrolls it into view.
+const read = (n, act) => {
   const nodes = globalThis.simrunNodes ??= { number: new WeakMap(), byNumber: new Map(), last: 0 };
-  if (activate !== undefined) {
-    const e = nodes.byNumber.get(activate)?.deref();
-    e?.focus?.();
-    e?.click?.();
+  if (act) {
+    const node = nodes.byNumber.get(n)?.deref(), e = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    if (act === 'click') {
+      e?.focus?.();
+      e?.click?.();
+    } else {
+      e?.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+    }
     return JSON.stringify(!!e?.isConnected);
   }
   nodes.byNumber.clear();
@@ -53,6 +58,13 @@ const read = activate => {
     }
     return role === 'slider' ? String(e.value ?? e.getAttribute('aria-valuenow') ?? '') : '';
   };
+  const cut = (a, b) => {
+    const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+    return { x, y, width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x), height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y) };
+  };
+  const boxOf = (rect, at) => ({ x: rect.x + at.x, y: rect.y + at.y, width: rect.width, height: rect.height });
+  // `at` is where a document is and what cuts its elements off: `clip` those in the flow, `placed` those positioned
+  // absolutely, `frame` those fixed to the screen
   const add = (node, role, rect, at, more) => {
     if (rect.width < 1 || rect.height < 1 || out.length >= 3000) {
       return;
@@ -62,7 +74,8 @@ const read = activate => {
       nodes.number.set(node, n = ++nodes.last);
     }
     nodes.byNumber.set(n, new WeakRef(node));
-    out.push({ n, role, x: rect.x + at.x, y: rect.y + at.y, width: rect.width, height: rect.height, ...more });
+    const box = boxOf(rect, at);
+    out.push({ n, role, box, seen: cut(box, at.clip), ...more });
   };
   const visit = (e, at) => {
     if (e.nodeType === Node.TEXT_NODE) {
@@ -81,22 +94,30 @@ const read = activate => {
     if (style.display === 'none') {
       return;
     }
+    at = style.position === 'fixed' ? { ...at, clip: at.frame } : style.position === 'absolute' ? { ...at, clip: at.placed } : at;
     if (style.visibility === 'visible') {
       const role = roleOf(e);
       if (role && !(role === 'heading' && e.querySelector('a[href], button, input'))) {
         const pressed = e.getAttribute('aria-selected') ?? e.getAttribute('aria-pressed') ?? e.getAttribute('aria-current');
         add(e, role, e.getBoundingClientRect(), at, { name: nameOf(e, role), value: valueOf(e, role), id: e.id,
           selected: !!pressed && pressed !== 'false', disabled: e.disabled === true || e.getAttribute('aria-disabled') === 'true',
-          focused: e.getRootNode().activeElement === e });
+          focused: e.ownerDocument.hasFocus() && e.getRootNode().activeElement === e });
         return;
       }
       if (e.tagName === 'IFRAME' || e.tagName === 'FRAME') {
         const inside = e.contentDocument?.body, r = e.getBoundingClientRect();   // null for another site's page
         if (inside) {
-          visit(inside, { x: at.x + r.x + e.clientLeft, y: at.y + r.y + e.clientTop });
+          const frame = cut(boxOf(r, at), at.clip);
+          visit(inside, { x: at.x + r.x + e.clientLeft, y: at.y + r.y + e.clientTop, clip: frame, placed: frame, frame });
         }
         return;
       }
+    }
+    if (style.overflow !== 'visible' && !/^(inline|contents)$/.test(style.display) && e !== e.ownerDocument.body) {   // the body's is the page's
+      at = { ...at, clip: cut(boxOf(e.getBoundingClientRect(), at), at.clip) };
+    }
+    if (style.position !== 'static' || style.transform !== 'none') {
+      at = { ...at, placed: at.clip };
     }
     if (e.tagName === 'SLOT' && e.assignedNodes().length) {
       e.assignedNodes().forEach(k => visit(k, at));
@@ -105,7 +126,8 @@ const read = activate => {
     }
   };
   if (document.body) {
-    visit(document.body, { x: scrollX, y: scrollY });
+    const all = { x: -1e7, y: -1e7, width: 2e7, height: 2e7 };
+    visit(document.body, { x: scrollX, y: scrollY, clip: all, placed: all, frame: all });
   }
   return JSON.stringify(out);
 };

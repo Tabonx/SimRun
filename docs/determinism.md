@@ -178,6 +178,11 @@ Scripts can answer requests, as in Playwright:
 app.route("**/v1/profile", { json: { name: "Ada" } });
 app.route(/\/images\//, route => route.abort("timedout"));
 app.route("**/v1/list*", async route => { await sleep(500); await route.continue(); });
+app.route("**/v1/title", async route => {   // the real answer, changed
+  const response = await route.fetch(), json = await response.json();
+  json.title = "x";
+  await route.fulfill({ response, json });
+});
 app.unroute();
 app.network.setOffline(true);
 app.network.setConditions({ latency: 2000, bytesPerSecond: 10000 });
@@ -208,7 +213,8 @@ launch sees exactly that. It can be restored into another profile (`-p`).
 - cfprefsd keeps preferences in memory and would write them back over the restored files, so it is stopped. It starts
   again when an app needs it.
 - An imported state has no keychain items: the simulator's keychain is encrypted. Restoring it removes those the app has.
-- Keychain items belong to an app, not to a profile. Restoring replaces them for all of the app's profiles.
+- The default profile shares its app groups with other apps. Restoring there replaces those that the app or its
+  extensions made, for the other apps too.
 
 ## Why not a checkpoint of the process
 

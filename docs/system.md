@@ -145,8 +145,10 @@ it after each command. A crash of the extension is reported and doesn't touch th
    does, and draws the entries with `ImageRenderer`.
 
 A widget that the user configures gets the defaults of its intent, here and on the Home Screen. An App Intent is looked up in
-the extension's `Metadata.appintents`, since Shortcuts' daemon, which WidgetKit would ask, doesn't run. The extension has a data container of its own (`Library/SimRun/Extensions/<bundle ID>` in the
-app's) and shares the app's groups. The private Swift API is declared in `WidgetKit.swiftinterface`, which the build adds
+the extension's `Metadata.appintents`, since Shortcuts' daemon, which WidgetKit would ask, doesn't run. The extension has a
+data container of its own (`Library/SimRun/Extensions/<bundle ID>` in the app's) and shares the app's groups and keychain. If
+the app has a [clock](determinism.md) of its own, the extension's starts from the app's time and runs at the Mac's speed. The
+private Swift API is declared in `WidgetKit.swiftinterface`, which the build adds
 to the SDK's.
 
 ## App Intents
@@ -207,7 +209,8 @@ simrun store MyApp fail cancel                  # the customer cancels both
 ```
 
 `use` and `off` end the profile's storekitd, so an app that already runs finds the change when it next asks for its
-products. It notices an expired subscription within half a minute.
+products, and on iOS 26 can miss a purchase made outside it before that. Launch it again after `use`. It notices an
+expired subscription within half a minute.
 
 `AppTransaction.shared` is what it is in Xcode: `originalPurchaseDate` is 1 January 1970, and `originalAppVersion` the
 app's own CFBundleVersion. StoreKit doesn't ask again after a failure, so an app that asked before `use` has to be

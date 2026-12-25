@@ -112,9 +112,9 @@ SystemTest_CC    := $(call IOS_SWIFT,17.0)
 SystemTest_DEPS  := $(SystemTest_DIR)/Entitlements.plist
 SystemTest_FLAGS := -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker $(SystemTest_DEPS)
 SystemTest_PLUGINS := $(BUILD)/plugins/SystemWidgets.appex
-$(SystemTest_PLUGINS): $(wildcard $(SystemTest_DIR)/Widgets/*)
+$(SystemTest_PLUGINS): $(wildcard $(SystemTest_DIR)/Widgets/*) $(SystemTest_DIR)/Shared.swift $(SystemTest_DEPS)
 	@mkdir -p $@ && cp $(SystemTest_DIR)/Widgets/Info.plist $@/
-	$(SystemTest_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/SystemWidgets
+	$(SystemTest_CC) $(SystemTest_FLAGS) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/SystemWidgets
 	@$(SIGN) $@ 2>/dev/null
 # What Xcode extracts of the App Intents of an app or its extension: the constant values of its types, as the compiler knows
 # them. $(1) is the module, $(2) its compiler and $(3) its sources.

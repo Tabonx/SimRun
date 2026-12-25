@@ -67,13 +67,13 @@ simrun eval NetTest -p $PROFILE <<JS || fail "a route that answers later"
 app.unroute();
 app.route("**/later", async route => {
   await sleep(1500);
-  await route.fulfill({ status: 299 });
+  await route.fulfill({ response: await route.fetch(), status: 299 });
 });
 JS
 simrun eval NetTest -p $PROFILE --timeout 1 <<JS
-app.route("**/dropped", async () => {
+app.route("**/dropped", async route => {
   app.unroute("**/dropped");
-  await sleep(60000);
+  await route.fetch({ url: "$url/slow" });
 });
 objc.send("Net", "load:", "$url/later");
 objc.send("Net", "load:", "$url/dropped");

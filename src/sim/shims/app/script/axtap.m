@@ -138,6 +138,23 @@ static id SRButtonOver(id e, CGPoint p) {
   return CGRectContainsRect(other, mine) && (!name.length || [[hit accessibilityLabel] containsString:name]) ? nil : hit;
 }
 
+// Whether a touch that UIKit gives to v is one on `own`. SwiftUI's hosting view takes those for what is drawn in it, but
+// not for the rows of a list in it: a list gets its touches itself, except below the status bar.
+static BOOL SRTouchReaches(UIView *v, UIView *own) {
+  if ([v isDescendantOfView:own]) {
+    return YES;
+  }
+  for (UIView *u = own; u; u = u.superview) {
+    if (u == v) {
+      return YES;
+    }
+    if ([u isKindOfClass:UIScrollView.class] && u.userInteractionEnabled) {
+      return NO;
+    }
+  }
+  return NO;
+}
+
 NSDictionary *SRTapPoint(id e) {
   id target = SRActingPart(e) ?: e;
   UIView *own = SRViewOf(e);
@@ -157,8 +174,9 @@ NSDictionary *SRTapPoint(id e) {
   }
   CGPoint p = [target accessibilityActivationPoint];
   CGRect whole = [target accessibilityFrame];
-  // A row that names another point than its middle, as one with a switch does, takes a tap only there.
-  BOOL onlyThere = CGRectContainsPoint(whole, p) && fabs(p.x - CGRectGetMidX(whole)) > 1;
+  // A row that names another point than its middle, as one with a switch does, takes a tap only there. A text view names
+  // its first line, which can be below a bar.
+  BOOL onlyThere = CGRectContainsPoint(whole, p) && fabs(p.x - CGRectGetMidX(whole)) > 1 && ![e isKindOfClass:UITextView.class];
   if (!CGRectContainsPoint(f, p)) {
     if (onlyThere) {
       return @{ @"covered": @"the edge of the screen" };
@@ -174,7 +192,7 @@ NSDictionary *SRTapPoint(id e) {
   for (int i = -1; i < others; i++) {
     CGPoint q = i < 0 ? p : CGPointMake(f.origin.x + f.size.width * at[i].x, f.origin.y + f.size.height * at[i].y);
     UIView *v = SRViewTouchedAt(q);
-    BOOL reaches = v && (!own || [v isDescendantOfView:own] || [own isDescendantOfView:v]);
+    BOOL reaches = v && (!own || SRTouchReaches(v, own));
     id button = reaches ? SRButtonOver(e, q) : nil;
     if (reaches && !button) {
       return @{ @"x": @(q.x), @"y": @(q.y) };

@@ -100,6 +100,9 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 + (NSString *)problemWithProfileName:(NSString *)name;
 + (NSString *)containerIdentifierForExecutable:(NSString *)executable;
 + (NSString *)containerPathForIdentifier:(NSString *)identifier profile:(NSString *)profile;
+// Where an app in a profile has its app groups and keychain, laid out as in the device's data directory: there for the
+// default profile, in the container for another. src/sim/common/groups.c knows it too.
++ (NSString *)sharedDirectoryForIdentifier:(NSString *)identifier profile:(NSString *)profile platform:(SRPlatform)platform;
 + (NSString *)createContainerForIdentifier:(NSString *)identifier profile:(NSString *)profile;   // the path, with Documents/, Library/, tmp/ made
 // The apps that have a data container (identifiers, sorted), and an app's profiles: "default" (if it has its default
 // container) first, then the others by name.

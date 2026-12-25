@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 
-from system import AppTest, pixel, simrun_json
+from system import AppTest, pixel, simrun, simrun_json
 
 
 class Widgets(AppTest):
@@ -19,7 +19,7 @@ class Widgets(AppTest):
 
     def test_list(self):
         _, value = simrun_json("widgets", self.app)
-        colors, broken = value["widgets"]
+        colors, broken, _ = value["widgets"]
         self.assertEqual((colors["kind"], colors["name"], colors["description"]), ("colors", "Colors", "Red, then blue"))
         self.assertEqual((colors["families"], broken["families"]), (["small", "medium", "extraLarge", "circular"], ["large"]))
 
@@ -40,6 +40,20 @@ class Widgets(AppTest):
         self.launch("-d", "iPad Air 11-inch (M3)")
         timeline, = self.draw("--kind", "colors", "--family", "extraLarge", "--limit", "1")["widgets"][0]["timelines"]
         self.assertEqual(pixel(timeline["entries"][0]["path"], 0.2, 0.2)[0], (1431, 684))
+
+    def test_shares_the_profile_of_the_app(self):
+        self.addCleanup(simrun, "profiles", "delete", self.app, "other")
+        for write in [True, False]:
+            for profile in ["default", "other"]:
+                self.launch("-p", profile, **({"WORD": profile} if write else {}))
+                shared = simrun_json("widgets", self.app)[1]["widgets"][2]["description"]
+                self.assertEqual(shared, f"file {profile}, defaults {profile}, keychain {profile}")
+
+    def test_the_clock_of_the_app(self):
+        for clock in ["1", "20", "manual", "jump"]:
+            self.launch("--clock", clock, "--date", "2031-05-06T07:08:00Z")
+            timeline, = self.draw("--kind", "now")["widgets"][0]["timelines"]
+            self.assertRegex(timeline["entries"][0]["date"], "^2031-05-06T07:", clock)
 
     def test_mistakes(self):
         for options, message in ((("--kind", "none"), "no widget none"), (("--family", "huge"), "no family huge"),

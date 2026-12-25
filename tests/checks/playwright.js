@@ -48,4 +48,8 @@ await throwsMatching(() => page.swipe(200, 600), /takes points on the screen/);
 for (const settings of ['appearance=dark', null, undefined, {}]) {
   await throwsMatching(() => page.set(settings), /takes the settings and their values/);
 }
+expect({ a: 1, b: [NaN, { c: undefined }] }).toEqual({ b: [NaN, {}], a: 1 });
+for (const [a, b] of [[{ a: 1 }, { a: 1, b: 2 }], [[1, 2], [2, 1]], [[], {}], [null, {}], [NaN, null], [new Date(1), new Date(2)], ['1', 1]]) {
+  expect(a).not.toEqual(b);
+}
 return 'all steps passed';

@@ -7,4 +7,4 @@
 // Asks simshell for this runtime and device, unless its answers are cached, and answers UIKit's initialization request.
 SR_HIDDEN void SRShellStart(void);
 // Sets the shell's part of `settings` (UIMutableApplicationSceneSettings) for a screen of `size` points (portrait).
-SR_HIDDEN void SRShellApplySettings(id settings, CGSize size, long orientation);
+SR_HIDDEN void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statusBarHidden);

@@ -77,6 +77,8 @@ in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 |---|---|
 | `tap()` | Taps the element: its activation point (where VoiceOver taps), or the button in it that it is named after. |
 | `longPress({ duration = 800 })` | A long press at the same point. |
+| `dragTo(locator, { hold = 550, duration = 500, targetPosition })` | Presses until iOS lifts the element, then moves it onto the other one: reorders rows, moves cards. A row takes the target row's place. Both have to fit on the screen. |
+| `swipe("left", { duration = 300 })` | Swipes over the element, `"left"` for a row's actions. Also `"right"`, `"up"`, `"down"`. |
 | `fill(text)` | Focuses the text field and replaces its text, as one edit. `fill("")` clears it. |
 | `type(text)` | Focuses the text field and types at the cursor, one character at a time. `\n` and `\t` press Enter and Tab. |
 | `press(key)` | Presses a key, into the element if it's a text field. |
@@ -180,6 +182,7 @@ These see the app's `URLSession` requests, not web views, WebSockets or backgrou
 |---|---|
 | `app.route(pattern, response)` | Answers matching requests with `{ status, headers, contentType, body, json, base64 }`. |
 | `app.route(pattern, (route, request) => …)` | Decides about each: `route.fulfill(response)`, `route.abort(reason)`, `route.continue()`, `route.fallback()` (the next route that matches). |
+| `route.fetch({ url, method, headers, postData })` | The real answer, also with `--replay`: `status()`, `ok()`, `url()`, `headers()`, `text()`, `json()`. `route.fulfill({ response, …changes })` passes it on. The options change the request. Rejects if it fails; uncaught, the app gets the same error. |
 | `app.unroute(pattern?)` | Removes the pattern's routes, or all. |
 | `app.network.requests(pattern?)` | The requests since the launch: `{ method, url, status, error, from, ms }`. `from` is `network`, `cache`, `recording`, `route` or `none` (offline). One on its way has no `from` yet. |
 | `app.network.setOffline(offline)` | Airplane Mode, on or off. Web views, WebSockets, `NWPathMonitor` and `waitsForConnectivity` follow it too. A `URLSession` request to `localhost` fails too, but sockets and web views still reach it. |
@@ -235,7 +238,7 @@ expect((await app.waitForOpenedURL()).url).toBe("https://example.com/privacy");
 | | |
 |---|---|
 | `web.snapshot()` | The page as text, with a selector for each control. |
-| `web.click(selector)`, `web.fill(selector, text)`, `web.waitFor(selector)` | They wait for the element. |
+| `web.click(selector)`, `web.fill(selector, text)`, `web.waitFor(selector)` | They wait for the element. `fill` takes an option of a `<select>` by its value or label. None of them reaches into an `<iframe>`, `app` does if it is of the same site. |
 | `web.evaluate(code or function, ...args)` | Runs in the page. |
 | `web.url()`, `web.title()` | |
 

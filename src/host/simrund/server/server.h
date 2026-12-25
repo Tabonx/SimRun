@@ -210,6 +210,7 @@ void SRSetDisposable(NSString *container, BOOL disposable);
 - (NSArray<SRRequest *> *)launchesOf:(NSString *)ident profile:(NSString *)profile;   // those that haven't ended
 - (NSString *)identifierOf:(NSString *)app error:(NSDictionary **)err;   // the bundle ID of an app given in any way, or nil
 - (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err;
+- (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names;
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 @end
 

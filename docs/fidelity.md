@@ -90,6 +90,9 @@ module runs it once per runtime and device, and the first launch on a device wai
 If it fails, the log says so and the metrics are UIKit's defaults. It writes nothing once the app has quit: without the
 app's display SpringBoard answers for a small phone.
 
+iOS 27 also tells an app what of the screen is covered: the status bar and the Dynamic Island or the notch. UIKit keeps
+popovers out of there. `shell.m` works these regions out from the metrics. An iPhone Duo gets none yet.
+
 SpringBoard's selectors change between releases: two of those in iOS 27.1 are gone in iOS 27.3. The `metrics` check fails when
 a question goes unanswered.
 

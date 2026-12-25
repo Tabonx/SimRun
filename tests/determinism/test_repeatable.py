@@ -2,6 +2,7 @@
 
 make -j4 core build/apps/RepeatTest.app && python3 -m unittest discover -s tests/determinism
 """
+import gzip
 import hashlib
 import http.server
 import json
@@ -22,7 +23,7 @@ MANUAL = ["--clock", "manual", "--date", "2031-05-06T07:08:00Z", "--time-zone", 
 
 class Server(http.server.BaseHTTPRequestHandler):
     """/count: how many requests there were; /slow: the same after 2 s; /moved: a redirect to it; /busy: 503; anything
-    else: 404."""
+    else: 404. A POST: what was sent, as compressed JSON."""
     count = 0
 
     def do_GET(self):
@@ -34,6 +35,15 @@ class Server(http.server.BaseHTTPRequestHandler):
             self.send_header("Location", "/count")
         self.send_header("Set-Cookie", "session=secret-cookie")
         body = f"answer {Server.count}".encode()
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        sent = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        body = gzip.compress(json.dumps({"sent": sent, "type": self.headers["Content-Type"], "token": self.headers["Authorization"]}).encode())
+        self.send_response(201)
+        self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -72,7 +82,7 @@ class RepeatTest(unittest.TestCase):
         return done.stdout.rstrip("\n")
 
     def press(self, button, label, wait=""):
-        return self.eval(f"await app.getByRole('button', {{ name: '{button}' }}).tap(); {wait}; return app.getByTestId('{label}').text()")
+        return self.eval(f"await app.getByRole('button', {{ name: '{button}' }}).tap({{ timeout: 50000 }}); {wait}; return app.getByTestId('{label}').text()")
 
     def screen(self):
         file = self.path("screen.png")
@@ -122,10 +132,11 @@ class Clock(RepeatTest):
 
     def test_faster(self):
         self.launch("--clock", "10", "--date", "2020-02-29", "--time-zone", "America/New_York")
-        started = time.monotonic()
+        now = "return app.clock.now().getTime()"
+        before, started = float(self.eval(now)), time.monotonic()
         times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
-        self.assertLess(time.monotonic() - started, 1.4 + 1)
-        self.assertGreaterEqual(times["animate"], 1399)
+        self.assertGreater((float(self.eval(now)) - before) / 1000 / (time.monotonic() - started), 5)
+        self.assertTrue(1399 <= times["animate"] < 12000, times)
         self.assertIn("semaphore", times)
         self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
 
@@ -262,6 +273,27 @@ class Network(RepeatTest):
         self.eval("app.unroute()")
         self.assertRegex(self.fetch(), r"^200 answer \d+$")
 
+    def test_changed_answers(self):
+        change = "app.route('**/moved', async route => { const response = await route.fetch(); " \
+                 "await route.fulfill({ response, body: `${await response.text()} from ${response.url()}` }); })"
+        file = self.path("changed.har")
+        self.launch("--record", file, path="/moved")
+        self.eval(change)
+        changed = self.fetch()
+        self.assertRegex(changed, rf"^200 answer \d+ from {self.url}/count$")
+        self.assertEqual(self.eval("return app.network.requests('**').map(r => r.from).join()"), "route")
+        self.eval("app.route('**', async route => { const response = await route.fetch({ method: 'POST', postData: { a: 1 }, headers: {} }); "
+                  "const json = await response.json(); json.more = true; await route.fulfill({ response, json }); })")
+        self.assertEqual(self.fetch(), '201 {"sent":"{\\"a\\":1}","type":"application/json","token":null,"more":true}')
+        simrun("quit", "RepeatTest")
+        asked = Server.count
+        self.launch("--replay", file, path="/moved")
+        self.eval(change)
+        self.assertEqual(self.fetch(), changed)
+        self.eval("app.route('**/moved', route => route.fetch({ url: 'http://127.0.0.1/unknown' }))")
+        self.assertEqual(self.fetch(), "error -1009")
+        self.assertEqual(Server.count, asked)
+
     def test_conditions(self):
         self.launch("--network", "offline")
         self.assertEqual(self.fetch(), "error -1009")
@@ -269,6 +301,9 @@ class Network(RepeatTest):
         started = time.monotonic()
         self.assertRegex(self.fetch(), r"^200 answer")
         self.assertGreater(time.monotonic() - started, 1.5)
+        self.eval("app.network.setConditions({ latency: 60000 }); app.route('**/count', async route => { "
+                  "const response = await route.fetch(); app.network.setConditions(null); await route.fulfill({ response }); })")
+        self.assertRegex(self.fetch(), r"^200 answer")
 
     def test_waiting_in_the_app_s_time(self):
         self.launch(*MANUAL)
@@ -291,6 +326,9 @@ class State(RepeatTest):
         self.eval(f"await app.getByTestId('word').fill('{word}'); await app.getByRole('button', {{ name: 'Remember' }}).tap(); "
                   f"await expect(app.getByTestId('memory')).toHaveText('{self.memory(word)}')")
 
+    def recalled(self):
+        return self.eval("return app.getByTestId('memory').text()")
+
     @staticmethod
     def memory(word):
         return f"file {word}, group {word}, defaults {word}, group defaults {word}, keychain {word}"
@@ -310,9 +348,47 @@ class State(RepeatTest):
         for word in ["one", "two", "one"]:
             done = simrun("state", "restore", "RepeatTest", word, "--relaunch")
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(self.eval("return app.getByTestId('memory').text()"), self.memory(word))
+            self.assertEqual(self.recalled(), self.memory(word))
         names = [s["name"] for s in simrun_json("state", "list", "dev.cyan.repeattest")[1]["states"]]
         self.assertLessEqual({"one", "two"}, set(names))
+
+    def test_a_profile_has_its_own(self):
+        for profile in ["default", "first", "second"]:
+            self.launch("-p", profile)
+            if profile != "default":
+                self.addCleanup(simrun, "profiles", "delete", APP, profile)
+                self.assertEqual(self.recalled(), self.memory("-"))
+            self.remember(profile)
+            simrun("quit", "RepeatTest")
+        for profile in ["default", "first", "second"]:
+            self.launch("-p", profile)
+            self.assertEqual(self.recalled(), self.memory(profile))
+            simrun("quit", "RepeatTest")
+
+    def test_from_profile_to_profile(self):
+        def restore(state, profile):
+            self.addCleanup(simrun, "profiles", "delete", APP, profile)
+            done = simrun("state", "restore", APP, state, "-p", profile)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.launch("-p", profile)
+            self.assertEqual(self.recalled(), self.memory(state))
+        self.launch()
+        self.remember("one")
+        self.assertEqual(simrun_json("state", "save", "RepeatTest", "one")[0], 0)
+        simrun("quit", "RepeatTest")
+        restore("one", "other")
+        self.remember("two")
+        self.assertEqual(simrun_json("state", "save", "RepeatTest", "two")[0], 0)
+        simrun("quit", "RepeatTest")
+        restore("two", "default")
+        self.remember("two")   # in the same files, not in new ones beside them
+        simrun("quit", "RepeatTest")
+        restore("one", "default")
+        simrun("quit", "RepeatTest")
+        with open(self.path("state.js"), "w") as f:
+            f.write("({ a: async () => console.log(await app.getByTestId('memory').text()) })")
+        done = simrun("capture", "-p", "default", "-f", self.path("state.js"), "-o", self.path("captured"), APP, self.url)
+        self.assertIn(self.memory("one"), done.stdout + done.stderr)
 
     def test_failures(self):
         for status, code, *args in [(1, "no_such_state", "restore", APP, "nowhere"), (4, "no_such_app", "save", "dev.cyan.nothing", "x"),

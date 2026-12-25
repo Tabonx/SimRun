@@ -363,7 +363,7 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
     [gWebViews addObject:e];
     NSArray *elements = SRWebElements(e);
     for (id k in elements) {
-      SRCollect(k, [groups arrayByAddingObject:@{ @"kind": @"webView" }], screen, out);
+      SRCollect(k, [groups arrayByAddingObject:@{ @"kind": @"webView" }], CGRectIntersection(screen, SRWebSeen(k)), out);
     }
     if (elements) {
       return;

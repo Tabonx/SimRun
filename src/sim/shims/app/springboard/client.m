@@ -14,6 +14,7 @@
 
 @interface NSObject (SRWindowServer)
 - (NSArray *)displays;
+- (void)setSystemIdentifiers:(NSSet *)names;
 - (uint32_t)contextIdAtPosition:(CGPoint)position;
 - (mach_port_t)taskNamePortOfContextId:(uint32_t)context;
 - (uint32_t)contextIdHostingContextId:(uint32_t)context;
@@ -356,6 +357,10 @@ void SRSpringBoardStart(void) {
   }
   SRSystemOn(@"touches-taken", ^(NSDictionary *args, SRSystemReply reply) {
     SRHIDTakeTouches();
+    reply(nil, nil);
+  });
+  SRSystemOn(@"display-names", ^(NSDictionary *args, SRSystemReply reply) {
+    [[[SRRenderServer() displays] firstObject] setSystemIdentifiers:[NSSet setWithArray:args[@"names"]]];
     reply(nil, nil);
   });
   SRSystemOn(@"springboard", ^(NSDictionary *args, SRSystemReply reply) {

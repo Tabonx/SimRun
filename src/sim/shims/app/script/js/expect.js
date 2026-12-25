@@ -57,11 +57,16 @@ const expectLocator = (locator, negated) => {
 };
 
 const sameValue = (a, b) => {
-  try {
-    return JSON.stringify(a) === JSON.stringify(b);
-  } catch (e) {
-    return a === b;
+  if (a === b || Object.is(a, b)) {
+    return true;
   }
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) {
+    return false;
+  }
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date && sameValue(a.getTime(), b.getTime());
+  }
+  return a.length === b.length && Object.keys({ ...a, ...b }).every(key => sameValue(a[key], b[key]));
 };
 const valueMatchers = {
   toBe: (v, x) => [Object.is(v, x), show(x)],

@@ -97,7 +97,7 @@ static NSURL *file_url(NSString *path) {
 static NSURL *transfer(NSURL *from, NSURL *to, BOOL move) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSError *e = nil;
-  if ([fm fileExistsAtPath:to.path] && ![from.URLByStandardizingPath isEqual:to.URLByStandardizingPath]) {
+  if ([fm fileExistsAtPath:to.path] && ![from.URLByResolvingSymlinksInPath isEqual:to.URLByResolvingSymlinksInPath]) {
     [fm removeItemAtURL:to error:NULL];
   }
   BOOL ok = move ? [fm moveItemAtURL:from toURL:to error:&e] : [fm copyItemAtURL:from toURL:to error:&e];

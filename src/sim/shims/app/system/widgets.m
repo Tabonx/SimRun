@@ -46,6 +46,13 @@ static NSArray<NSString *> *SRExtensionEnvironment(NSBundle *extension) {
   return @[ [@"HOME=" stringByAppendingString:home], [@"CFFIXED_USER_HOME=" stringByAppendingString:home], [NSString stringWithFormat:@"TMPDIR=%@/tmp/", home],
             [@"XPC_SERVICE_NAME=" stringByAppendingString:extension.bundleIdentifier] ];
 }
+static NSArray<NSString *> *SRExtensionClock(void) {
+  double (*now)(void) = dlsym(RTLD_DEFAULT, "SRClockNow");
+  if (!now || (!getenv("CLOCK_RATE") && !getenv("CLOCK_DATE"))) {
+    return nil;
+  }
+  return @[ [NSString stringWithFormat:@"CLOCK_DATE=%.6f", now()], @"CLOCK_RATE=1" ];   // on a manual one it would wait forever
+}
 
 // each family's size, corners and content margins in points on a screen this wide (Human Interface Guidelines, Widgets)
 static NSArray<NSDictionary *> *SRWidgetFamilies(CGFloat width) {
@@ -109,8 +116,10 @@ static void SRAskWidgets(NSDictionary *args, SRSystemReply reply) {
   }
   NSData *json = [NSJSONSerialization dataWithJSONObject:request options:0 error:NULL];
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    SRHelper h = { .path = extension.executablePath.fileSystemRepresentation, .role = SRRoleExtension, .insert = "xpcservices.dylib:app.dylib:widgets.dylib",
-                   .environment = SRExtensionEnvironment(extension), .inNamespace = YES, .timeoutSeconds = 30, .tag = "widgets" };
+    NSArray *clock = SRExtensionClock();
+    SRHelper h = { .path = extension.executablePath.fileSystemRepresentation, .role = SRRoleExtension,
+                   .insert = clock ? "determinism.dylib:xpcservices.dylib:app.dylib:widgets.dylib" : "xpcservices.dylib:app.dylib:widgets.dylib",
+                   .environment = [SRExtensionEnvironment(extension) arrayByAddingObjectsFromArray:clock ?: @[]], .inNamespace = YES, .timeoutSeconds = 30, .tag = "widgets" };
     mach_port_t listener = MACH_PORT_NULL;
     pid_t pid = SRSpawnHelper(&h, &listener);
     if (pid < 0) {

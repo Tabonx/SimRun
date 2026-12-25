@@ -7,7 +7,7 @@
 SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/simstore $(LIB)/wcd.dylib \
-           $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib $(LIB)/locationd.dylib $(LIB)/storekitd.dylib \
+           $(LIB)/cfprefsd.dylib $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib $(LIB)/locationd.dylib $(LIB)/storekitd.dylib \
            $(LIB)/runningboardd.dylib $(LIB)/sharingd.dylib $(LIB)/tccd.dylib $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
 IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/runningboardd.dylib $(LIB)/sharingd.dylib $(LIB)/simshell $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
 WATCHLIB  := $(LIB)/watchos
@@ -16,6 +16,7 @@ WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(
 COMMON_OBJ := $(call sim_objs,$(SIM)/common/common.m $(SIM)/common/record.m)
 TYPES_OBJ  := $(call sim_objs,$(SIM)/common/types.m)
 STORE_OBJ  := $(call sim_objs,$(SIM)/common/store.m)
+GROUPS_OBJ := $(call sim_objs,$(SIM)/common/groups.c)
 $(OBJ)/sim/$(SIM)/common/%.o $(OBJ)/sim/$(SIM)/simstore/%.o $(OBJ)/sim/$(SHIMS)/xpcservices/%.o: CPPFLAGS += -I$(SIM)/common
 
 # simns: the launchd_sim stand-in (docs/simns.md), run by SimRun as `simns --serve`
@@ -79,7 +80,7 @@ $(GEN)/script_js.h: $(wildcard $(APP_DIR)/script/js/*.js)
 	@mkdir -p $(@D)
 	@(cd $(APP_DIR)/script/js && for f in *.js; do xxd -i $$f; done) > $@.tmp && mv $@.tmp $@
 $(OBJ)/sim/$(APP_DIR)/script/context.o: $(GEN)/script_js.h
-$(LIB)/app.dylib: $(APP_OBJ) $(TCC_SERVER_OBJ) $(COMMON_OBJ) $(TYPES_OBJ) $(STORE_OBJ) | $(LIB)
+$(LIB)/app.dylib: $(APP_OBJ) $(TCC_SERVER_OBJ) $(COMMON_OBJ) $(TYPES_OBJ) $(STORE_OBJ) $(GROUPS_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation \
 	  -framework UIKit -framework QuartzCore -framework CoreGraphics -framework IOKit -framework UniformTypeIdentifiers \
 	  -framework Security -framework Metal -framework AudioToolbox -framework CoreAudio \
@@ -139,6 +140,13 @@ $(LIB)/xctest.dylib: $(XCTEST_OBJ) | $(LIB)
 CONTAINERMANAGERD_OBJ := $(call sim_objs,$(SHIMS)/containermanagerd/containermanagerd.m)
 $(LIB)/containermanagerd.dylib: $(CONTAINERMANAGERD_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
+	@$(SIGN) $@ 2>/dev/null
+
+# shims/cfprefsd: cfprefsd.dylib, in cfprefsd (SIMNS_DAEMON_INSERT), where a profile has the preferences of its app groups
+CFPREFSD_OBJ := $(call sim_objs,$(SHIMS)/cfprefsd/cfprefsd.c)
+$(OBJ)/sim/$(SHIMS)/cfprefsd/%.o: CPPFLAGS += -I$(SIM)/common
+$(LIB)/cfprefsd.dylib: $(CFPREFSD_OBJ) $(GROUPS_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -o $@
 	@$(SIGN) $@ 2>/dev/null
 
 # shims/locationd: locationd.dylib, in locationd (SIMNS_DAEMON_INSERT), what it would ask LaunchServices and SpringBoard

@@ -2,11 +2,12 @@
 // screen. The accessibility tree ends at a web view: its page lives in another process.
 #import <UIKit/UIKit.h>
 #include "script.h"
+#include "springboard/springboard.h"
 
 @interface UIView (SRWebView)
 - (void)callAsyncJavaScript:(NSString *)source arguments:(NSDictionary *)arguments inFrame:(id)frame inContentWorld:(id)world completionHandler:(void (^)(id value, NSError *error))done;
-- (UIScrollView *)scrollView;
-- (UIEdgeInsets)_obscuredInsets;
+- (void)_doAfterNextPresentationUpdate:(void (^)(void))update;
+- (UIView *)_currentContentView;
 @end
 @interface NSObject (SRContentWorld)
 + (id)pageWorld;
@@ -58,18 +59,23 @@ void SRInstallWebBindings(JSValue *native) {
       call();
     }];
   };
-  // point(x, y): scene points of a point of the visible page (its CSS pixels, zoom taken into account by the caller)
-  web[@"point"] = ^NSDictionary *(double x, double y) {
+  // point(x, y, reply): where a point of the page is on the screen once that shows the page as it is, and whether a touch
+  // there gets to the page; null when there is no web view
+  web[@"point"] = ^(double x, double y, JSValue *reply) {
+    __block NSDictionary *answer = nil;
+    dispatch_block_t call = SRInScript(^{
+      [reply callWithArguments:@[ answer ?: NSNull.null ]];
+    });
     UIView *view = SRFrontWebView();
     if (!view) {
-      return nil;
+      dispatch_async(dispatch_get_main_queue(), call);
+      return;
     }
-    UIEdgeInsets insets = [view respondsToSelector:@selector(_obscuredInsets)] ? [view _obscuredInsets] : UIEdgeInsetsZero;
-    if (UIEdgeInsetsEqualToEdgeInsets(insets, UIEdgeInsetsZero)) {
-      insets = view.scrollView.adjustedContentInset;
-    }
-    CGPoint p = [view convertPoint:CGPointMake(x + insets.left, y + insets.top) toView:nil];
-    p = [view.window convertPoint:p toWindow:nil];
-    return @{ @"x": @(p.x), @"y": @(p.y) };
+    [view _doAfterNextPresentationUpdate:^{
+      CGPoint p = [view.window convertPoint:[[view _currentContentView] convertPoint:CGPointMake(x, y) toView:nil] toWindow:nil];
+      BOOL reaches = !SRSpringBoardIsAt(p) && [SRViewTouchedAt(p) isDescendantOfView:view];
+      answer = @{ @"x": @(p.x), @"y": @(p.y), @"reaches": @(reaches) };
+      call();
+    }];
   };
 }

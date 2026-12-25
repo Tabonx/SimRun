@@ -38,9 +38,9 @@ simrun quit MyApp           # when you are done
 Launch options:
 
 - Arguments after the app's path are the app's. It gets your shell's environment.
-- `-p <profile>` gives it a separate data container. A new name starts with no data. All agents on this Mac share one
-  SimRun, so always pick a name of your own, and pass `-p` to the other commands too, anywhere in them. It is deleted
-  after a week without use, or by `simrun profiles delete MyApp 'my-*'`.
+- `-p <profile>` gives it data of its own: files, preferences, app groups and keychain. A new name starts with no data.
+  All agents on this Mac share one SimRun, so always pick a name of your own, and pass `-p` to the other commands too,
+  anywhere in them. It is deleted after a week without use, or by `simrun profiles delete MyApp 'my-*'`.
 - `--while $$` in a script of yours quits the app when the script ends, also when it is killed.
 - `-d "iPhone SE (3rd generation)"` picks the device. `simrun devices` lists them.
 - A copy of a Debug app still loads its Swift packages from the build it was copied from. To run an older copy, start it
@@ -83,6 +83,8 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
 - **Which requests did it make?** `app.network.requests()` lists them, in any app.
 - **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
   `app.route("**/v1/**", route => route.abort())`. `--network slow` makes them slow.
+- **Change a real response:** `app.route("**/v1/profile", async route => { const response = await route.fetch(); const json =
+  await response.json(); json.name = "Ada"; await route.fulfill({ response, json }); })`
 - **Offline:** `app.network.setOffline(true)` is Airplane Mode, also for `NWPathMonitor` and web views, and `false` ends
   it. `--network offline` launches the app so.
 - **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It
@@ -142,6 +144,7 @@ What differs from Playwright:
 - Its names work (`page`, `click`, `check`, `inputValue`, `waitForTimeout` and more), but there is no CSS and no `getBy…` on a
   locator.
 - `tap()` goes to the part of the element that does what its name says, around what covers it.
+- `row.dragTo(otherRow)` presses until iOS lifts the row, then moves it. `row.swipe("left")` opens a row's actions.
 - Text fields are `textbox` or `searchbox` and usually have no name. An empty one shows its placeholder as
   its value: find it with `getByPlaceholder("Email")`, else use an identifier or `.nth(i)`.
 - `fill()` replaces the text, `type()` types at the cursor. The on-screen keyboard stays away, as with a hardware one. An
@@ -200,7 +203,7 @@ simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines 
 simrun intent MyApp OrderCake cake=Opera    # performs an App Intent, prints its result; simrun intents lists them
 simrun intent MyApp OrderCake --options cake   # the entities to choose from, with their ids; cake=op searches
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
-simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on | cancel (also of AppStore.sync). Per profile, also while it is closed
+simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on | cancel (also of AppStore.sync). Per profile, also while it is closed; relaunch a running app after `use`
 simrun icloud MyApp -p phone sign-in ada    # profiles signed in as one share NSUbiquitousKeyValueStore; the default is signed out
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```
@@ -275,6 +278,8 @@ simrun test build/DerivedData/Build/Products/*.xctestrun
 simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/DerivedData/Build/Products/*.xctestrun
 ```
 
+- Only `build-for-testing` makes an `.xctestrun`. After another build, unit tests run from the app:
+  `simrun test …/MyApp.app/PlugIns/MyAppTests.xctest`.
 - It exits 1 if a test fails, and prints the failure's file and line, or what the app printed before a crash.
 - `-v` also shows what passing tests print, between the lines "Test Case … started" and "passed". It is long, so narrow it
   with `--only`. With `--json` it goes to stderr.

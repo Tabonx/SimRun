@@ -88,8 +88,10 @@ On iOS 18, geod's `PairedDeviceRegistry` startup path force-unwraps its `notify_
 notifyd. (`MKMapSnapshotter` also uses `MapKit.framework/XPCServices/com.apple.MapKit.SnapshotService.xpc`, which
 `xpcservices.dylib` spawns in the app's namespace.)
 containermanagerd serves app group containers (`containerURL(forSecurityApplicationGroupIdentifier:)`, and cfprefsd
-for group suites) under data/Containers/Shared/AppGroup/ to apps entitled to the group; ~0.4 s on first use. Apps'
-data containers are SimRun's own, in containermanagerd's folder for them (data/Containers/Data/Application/<bundle ID>),
+for group suites) under data/Containers/Shared/AppGroup/ to apps entitled to the group; ~0.4 s on first use. In a named
+[profile](architecture.md#data-containers) the app and cfprefsd (`cfprefsd.dylib`) turn that path into the profile's own,
+where they get it from libsystem_containermanager (`src/sim/common/groups.c`). Apps' data
+containers are SimRun's own, in containermanagerd's folder for them (data/Containers/Data/Application/<bundle ID>),
 with no record or metadata of containermanagerd's, and containermanagerd deletes such a directory: when it starts
 (orphaned data, `-[MCMClientConnection _cleanupOrphanedDataForDirectories:containerClass:forUserIdentity:]`) and when
 it scans the folder (a container without metadata is corrupt, `-[MCMContainerClassCache
@@ -133,9 +135,10 @@ have none of these: `codesign -dvv` shows `flags=0x0(none)`, `ls -lO` no `restri
 | MTLCompilerService (the app's and WebKit's GPU process's) | xpcservices.dylib |
 | WebKit's WebContent, GPU and Networking | xpcservices.dylib, app.dylib, camera.dylib |
 | containermanagerd | containermanagerd.dylib |
+| cfprefsd | cfprefsd.dylib |
 | wcd | wcd.dylib |
 | sharingd | sharingd.dylib |
-| notifyd, cfprefsd, trustd, ids_simd, nanoregistryd | none, and they need none |
+| notifyd, trustd, ids_simd, nanoregistryd | none, and they need none |
 
 An app that is itself signed with the hardened runtime or `restrict` can't start: dyld drops all of its variables and ends it with
 `DYLD_ROOT_PATH not set for simulator program`. One with library validation is killed when SimRun's libraries load. Xcode signs
