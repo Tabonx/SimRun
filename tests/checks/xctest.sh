@@ -68,6 +68,13 @@ python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
 sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("21", "8", "5", 21))' $work/junit.xml || fail "the JUnit report"
+passing=(--only LegacyTests/testPasses --only ModernTests/passes)
+simrun test -p $PROFILE $passing $bundle | grep -q "printed by" && fail "what a passed test printed, unasked"
+simrun test -p $PROFILE -v $passing $bundle > $work/verbose
+[[ $(grep -c "^printed by " $work/verbose) == 2 ]] || fail "what passed tests printed"
+[[ $(< $work/verbose) == *"testPasses]' started."$'\n'"printed by a test that passes"$'\n'"Test Case "* ]] || fail "between which lines it is"
+simrun test -p $PROFILE -v --json $passing $bundle 2> $work/verbose | python3 -c 'import json, sys; [json.loads(l) for l in sys.stdin]' \
+  && [[ $(grep -c "^printed by " $work/verbose) == 2 ]] || fail "what passed tests printed, with --json"
 print secret > $work/secret
 SECRET=$work/secret check "confined tests" 0 "passed ConfinedTests/testCannotReadTheMac()
 passed LegacyTests/testPasses()" --sandbox --only ConfinedTests --only LegacyTests/testPasses $bundle

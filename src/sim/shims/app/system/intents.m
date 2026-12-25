@@ -6,7 +6,12 @@
 #import "app.h"
 #import "system/system.h"
 
-enum { kIntentSeconds = 50 };   // less than `simrun intent` waits
+enum {
+  kIntentSeconds = 50,   // less than `simrun intent` waits
+  kListed = 20,   // entities an error lists
+  kSearchableOptions = 2,   // LNActionParameterMetadata's dynamicOptionsSupport
+  kStringQuery = 1 << 2,   // LNQueryMetadata's capabilities: an EntityStringQuery
+};
 
 // LinkMetadata and LinkServices, which have no headers
 @interface NSObject (SRLink)
@@ -14,6 +19,10 @@ enum { kIntentSeconds = 50 };   // less than `simrun intent` waits
 - (id)initWithMetadataFileURL:(NSURL *)file bundleURL:(NSURL *)bundle effectiveBundleIdentifier:(id)identifier error:(NSError **)error;   // LNBundleMetadata
 - (NSDictionary<NSString *, id> *)actions;
 - (NSDictionary<NSString *, id> *)enums;
+- (NSDictionary<NSString *, id> *)entities;
+- (NSDictionary<NSString *, id> *)queries;
+- (BOOL)defaultQueryForEntity;   // LNQueryMetadata
+- (NSUInteger)capabilities;
 - (NSArray *)cases;
 - (NSArray *)parameters;
 - (NSString *)name;
@@ -22,6 +31,8 @@ enum { kIntentSeconds = 50 };   // less than `simrun intent` waits
 - (NSString *)localizedStringForLocaleIdentifier:(NSString *)locale;   // LNStaticDeferredLocalizedString
 - (id)valueType;
 - (id)memberValueType;
+- (NSArray *)memberValueTypes;   // LNAlternativeValueType, a @UnionValue
+- (BOOL)hasDynamicOptions;
 - (NSString *)enumerationIdentifier;
 - (NSString *)typeIdentifier;
 - (NSString *)instanceIdentifier;
@@ -40,6 +51,18 @@ enum { kIntentSeconds = 50 };   // less than `simrun intent` waits
                                   error:(NSError **)error;   // LNInProcessConnection
 - (id)initWithAction:(id)action connection:(id)connection options:(id)options;   // LNActionExecutor
 - (void)perform;
+- (id)initWithEntityIdentifiers:(NSArray *)identifiers;   // LNEntityQueryRequestType
+- (id)initWithQueryString:(NSString *)text;   // LNStringQueryRequestType
+- (id)initWithEntityMetadata:(id)entity;   // LNQueryRequestDefaultQueryTarget
+- (id)initWithQueryType:(id)type target:(id)target options:(id)options;   // LNConfigurableQueryRequest
+- (void)performConfigurableQuery:(id)request completionHandler:(void (^)(id output, NSError *error))handler;
+- (void)fetchOptionsForAction:(id)action
+               actionMetadata:(id)intent
+            parameterMetadata:(id)parameter
+                   searchTerm:(NSString *)text
+             localeIdentifier:(NSString *)locale
+            completionHandler:(void (^)(id result, NSError *error))handler;
+- (NSArray *)sections;   // LNDynamicOptionsResult
 - (id)output;   // LNSuccessResult
 - (id)dialog;
 - (NSString *)parameterName;   // LNNeedsValueRequest, LNDisambiguationRequest
@@ -89,6 +112,13 @@ static NSString *SRTypeName(id type, id metadata) {
   if ([type isKindOfClass:NSClassFromString(@"LNLinkEnumerationValueType")]) {
     return [SREnumCases(metadata, type) componentsJoinedByString:@" | "];
   }
+  if ([type isKindOfClass:NSClassFromString(@"LNAlternativeValueType")]) {
+    NSMutableArray *names = [NSMutableArray array];
+    for (id member in [type memberValueTypes]) {
+      [names addObject:SRTypeName(member, metadata)];
+    }
+    return [names componentsJoinedByString:@" | "];
+  }
   for (NSString *name in @[ @"string", @"bool", @"int", @"double", @"date", @"dateComponents", @"URL", @"attributedString", @"placemark" ]) {
     if ([SRPrimitive(name) isEqual:type]) {
       return name;
@@ -107,49 +137,23 @@ static id SRDate(NSString *text) {
   return date;
 }
 
-// The LNValue for JSON of `type`, or nil.
-static id SRIntentValue(id json, id type, id metadata) {
-  BOOL number = [type objectClass] == NSNumber.class, list = [type isKindOfClass:NSClassFromString(@"LNArrayValueType")];
-  if ([json isKindOfClass:NSString.class] && (number || list)) {   // from the command line, which has only text
-    json = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:NULL];
-  }
-  if (list) {
-    if (![json isKindOfClass:NSArray.class]) {
-      return nil;
-    }
-    NSMutableArray *values = [NSMutableArray array];
-    for (id item in json) {
-      id value = SRIntentValue(item, [type memberValueType], metadata);
-      if (!value) {
-        return nil;
-      }
-      [values addObject:value];
-    }
-    return [[NSClassFromString(@"LNValue") alloc] initWithValues:values memberValueType:[type memberValueType]];
-  }
-  id value = json;
-  if ([type isKindOfClass:NSClassFromString(@"LNEntityValueType")]) {
-    id identifier = [json isKindOfClass:NSDictionary.class] ? json[@"id"] : json;   // as performing an intent returns it, too
-    if (![identifier isKindOfClass:NSString.class]) {
-      return nil;
-    }
-    identifier = [[NSClassFromString(@"LNEntityIdentifier") alloc] initWithTypeIdentifier:[type valueForKey:@"identifier"] instanceIdentifier:identifier];
-    value = [[NSClassFromString(@"LNEntity") alloc] initWithIdentifier:identifier];
-  } else if ([type isKindOfClass:NSClassFromString(@"LNLinkEnumerationValueType")]) {
-    value = [SREnumCases(metadata, type) containsObject:json] ? json : nil;
-  } else if ([json isKindOfClass:NSString.class] && [type isEqual:SRPrimitive(@"date")]) {
-    value = SRDate(json);
-  } else if ([json isKindOfClass:NSString.class] && [type isEqual:SRPrimitive(@"URL")]) {
-    value = [NSURL URLWithString:json];
-  } else if ([json isKindOfClass:NSNumber.class] && [type isEqual:SRPrimitive(@"bool")] != (CFGetTypeID((__bridge CFTypeRef)json) == CFBooleanGetTypeID())) {
-    return nil;
-  }
-  return [value isKindOfClass:[type objectClass]] ? [[NSClassFromString(@"LNValue") alloc] initWithValue:value valueType:type] : nil;
+// What the system shows for a value: its title and subtitle, or nil.
+static NSDictionary *SRDisplay(id value) {
+  id shown = [value valueForKey:@"displayRepresentation"];
+  NSString *locale = NSLocale.currentLocale.localeIdentifier;
+  NSMutableDictionary *display = [NSMutableDictionary dictionary];
+  display[@"title"] = [[shown valueForKey:@"title"] localizedStringForLocaleIdentifier:locale];
+  display[@"subtitle"] = [[shown valueForKey:@"subtitle"] localizedStringForLocaleIdentifier:locale];
+  return display.count ? display : nil;
 }
 
 static id SRPlain(id value) {
   if ([value isKindOfClass:NSClassFromString(@"LNValue")]) {
-    return SRPlain([value valueForKey:@"value"]);
+    id plain = SRPlain([value valueForKey:@"value"]);
+    if ([[value valueForKey:@"value"] isKindOfClass:NSClassFromString(@"LNEntity")]) {
+      plain[@"display"] = SRDisplay(value);
+    }
+    return plain;
   }
   if (!value || [value isKindOfClass:NSString.class] || [value isKindOfClass:NSNumber.class]) {
     return value;
@@ -179,6 +183,214 @@ static id SRPlain(id value) {
   }
   return [value description];
 }
+
+// An intent and the values given for its parameters. It waits for the app's queries, on a thread of its own: they may need
+// the main one.
+@interface SRIntentCall : NSObject
+@property(nonatomic) id metadata;
+@property(nonatomic) id intent;   // LNActionMetadata
+@property(nonatomic) id connection;
+@property(nonatomic) NSMutableArray *parameters;   // LNProperty, those given
+@property(nonatomic) dispatch_time_t end;
+@property(nonatomic) NSString *problem;   // the first thing that went wrong
+@end
+
+@implementation SRIntentCall
+- (id)action {
+  return [[NSClassFromString(@"LNAction") alloc] initWithMetadata:self.intent bundleIdentifier:NSBundle.mainBundle.bundleIdentifier parameters:self.parameters];
+}
+
+// The outcome of `ask`, or nil and a problem.
+- (id)wait:(void (^)(void (^handler)(id result, NSError *error)))ask {
+  __block id outcome = nil;
+  __block NSError *failure = nil;
+  dispatch_semaphore_t done = dispatch_semaphore_create(0);
+  ask(^(id result, NSError *error) {
+    outcome = result;
+    failure = error;
+    dispatch_semaphore_signal(done);
+  });
+  if (dispatch_semaphore_wait(done, self.end)) {
+    self.problem = self.problem ?: [NSString stringWithFormat:@"The app's query didn't finish in %d s", kIntentSeconds];
+    return nil;
+  }
+  if (!outcome) {
+    self.problem = self.problem ?: [@"The app's query failed: " stringByAppendingString:failure.localizedDescription ?: @"it doesn't say why"];
+  }
+  return outcome;
+}
+
+// The LNValues that the default query of an entity's type finds.
+- (NSArray *)query:(id)request ofType:(id)type {
+  id entity = [self.metadata entities][[type valueForKey:@"identifier"]];
+  if (!entity) {
+    self.problem = self.problem ?: [@"The app's App Intents don't describe " stringByAppendingString:[type valueForKey:@"identifier"]];
+    return nil;
+  }
+  id target = [[NSClassFromString(@"LNQueryRequestDefaultQueryTarget") alloc] initWithEntityMetadata:entity];
+  id query = [[NSClassFromString(@"LNConfigurableQueryRequest") alloc] initWithQueryType:request target:target options:[NSClassFromString(@"LNQueryRequestOptions") new]];
+  id output = [self wait:^(void (^handler)(id, NSError *)) {
+    [self.connection performConfigurableQuery:query completionHandler:handler];
+  }];
+  return [[output valueForKey:@"value"] valueForKey:@"value"];
+}
+
+- (id)entity:(NSString *)identifier ofType:(id)type {
+  id wanted = [[NSClassFromString(@"LNEntityIdentifier") alloc] initWithTypeIdentifier:[type valueForKey:@"identifier"] instanceIdentifier:identifier];
+  return [self query:[[NSClassFromString(@"LNEntityQueryRequestType") alloc] initWithEntityIdentifiers:@[ wanted ]] ofType:type].firstObject;
+}
+
+// What the picker of a parameter lists, or finds for `text`, as LNValues.
+- (NSArray *)options:(id)parameter text:(NSString *)text {
+  NSMutableArray *found = [NSMutableArray array];
+  void (^add)(NSArray *, BOOL) = ^(NSArray *values, BOOL searched) {
+    for (id value in values) {
+      if (!text || searched || [SRDisplay(value)[@"title"] localizedStandardContainsString:text]) {
+        [found addObject:value];
+      }
+    }
+  };
+  BOOL either = [[parameter valueType] isKindOfClass:NSClassFromString(@"LNAlternativeValueType")];
+  if (!either && ![parameter hasDynamicOptions] && ![[parameter valueType] isKindOfClass:NSClassFromString(@"LNLinkEnumerationValueType")]) {
+    self.problem = [NSString stringWithFormat:@"%@ has no picker: %@", [parameter name], SRTypeName([parameter valueType], self.metadata)];
+    return nil;
+  }
+  if (!either) {
+    id result = [self wait:^(void (^handler)(id, NSError *)) {
+      [self.connection fetchOptionsForAction:self.action
+                              actionMetadata:self.intent
+                           parameterMetadata:parameter
+                                  searchTerm:text
+                            localeIdentifier:NSLocale.currentLocale.localeIdentifier
+                           completionHandler:handler];
+    }];
+    for (id section in [result sections]) {
+      add([[section valueForKey:@"options"] valueForKey:@"value"], [[parameter valueForKey:@"dynamicOptionsSupport"] integerValue] == kSearchableOptions);
+    }
+    return found;
+  }
+  for (id type in [[parameter valueType] memberValueTypes]) {   // iOS asks which of them first
+    if ([type isKindOfClass:NSClassFromString(@"LNEntityValueType")]) {
+      BOOL searches = NO;
+      for (id query in text ? [self.metadata queries].allValues : @[]) {
+        BOOL its = [query defaultQueryForEntity] && [[query valueForKey:@"entityType"] isEqual:[type valueForKey:@"identifier"]];
+        searches = searches || (its && ([query capabilities] & kStringQuery));
+      }
+      add([self query:searches ? [[NSClassFromString(@"LNStringQueryRequestType") alloc] initWithQueryString:text]
+                               : [NSClassFromString(@"LNSuggestedEntitiesQueryRequestType") new] ofType:type], searches);
+    }
+  }
+  return found;
+}
+
+// The only entity `text` finds, or nil and what there is.
+- (id)search:(id)parameter text:(NSString *)text {
+  NSArray *found = [self options:parameter text:text];
+  if (found.count == 1 || self.problem) {
+    return found.firstObject;
+  }
+  NSArray *listed = found.count ? found : [self options:parameter text:nil];
+  NSMutableArray *lines = [NSMutableArray array];
+  for (id value in [listed subarrayWithRange:NSMakeRange(0, MIN(listed.count, kListed))]) {
+    NSDictionary *display = SRDisplay(value);
+    NSMutableArray *shown = [NSMutableArray array];
+    for (NSString *key in @[ @"title", @"subtitle" ]) {
+      if (display[key]) {
+        [shown addObject:display[key]];
+      }
+    }
+    [lines addObject:[NSString stringWithFormat:@"%@ (%@)", SRPlain(value)[@"id"], [shown componentsJoinedByString:@", "]]];
+  }
+  if (listed.count > kListed) {
+    [lines addObject:[NSString stringWithFormat:@"and %lu more", (unsigned long)(listed.count - kListed)]];
+  }
+  NSString *all = [lines componentsJoinedByString:@"; "];
+  if (found.count) {
+    self.problem = [NSString stringWithFormat:@"%@ matches several for %@, give an id: %@", text, [parameter name], all];
+  } else {
+    NSString *shown = listed.count ? [@", its picker shows: " stringByAppendingString:all] : @"";
+    self.problem = [NSString stringWithFormat:@"%@ is no id for %@ and matches nothing%@", text, [parameter name], shown];
+  }
+  return nil;
+}
+
+// The entity whose id `json` is, or the one its text finds, for a parameter of `type`: an entity's, or a union.
+- (id)chosen:(id)json ofType:(id)type parameter:(id)parameter {
+  BOOL entities = NO;
+  id value = nil, identifier = [json isKindOfClass:NSDictionary.class] ? json[@"id"] : json;   // as performing an intent returns it, too
+  for (id member in [type isKindOfClass:NSClassFromString(@"LNAlternativeValueType")] ? [type memberValueTypes] : @[ type ]) {
+    if (![member isKindOfClass:NSClassFromString(@"LNEntityValueType")]) {
+      value = value ?: [self value:json ofType:member parameter:parameter];
+      continue;
+    }
+    entities = YES;
+    NSString *given = [json isKindOfClass:NSDictionary.class] ? json[@"type"] : nil;
+    if (!value && [identifier isKindOfClass:NSString.class] && (!given || [given isEqual:[member valueForKey:@"identifier"]])) {
+      value = [self entity:identifier ofType:member];
+    }
+  }
+  if (!value && entities && json == identifier && [json isKindOfClass:NSString.class]) {
+    self.problem = nil;   // a query may throw at what isn't an id
+    value = [self search:parameter text:json];
+  }
+  if (value) {
+    self.problem = nil;
+  }
+  return value;
+}
+
+// The LNValue for JSON of `type`, or nil.
+- (id)value:(id)json ofType:(id)type parameter:(id)parameter {
+  BOOL number = [type objectClass] == NSNumber.class, list = [type isKindOfClass:NSClassFromString(@"LNArrayValueType")];
+  if ([json isKindOfClass:NSString.class] && (number || list)) {   // from the command line, which has only text
+    json = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:NULL];
+  }
+  if (list) {
+    if (![json isKindOfClass:NSArray.class]) {
+      return nil;
+    }
+    NSMutableArray *values = [NSMutableArray array];
+    for (id item in json) {
+      id value = [self value:item ofType:[type memberValueType] parameter:parameter];
+      if (!value) {
+        return nil;
+      }
+      [values addObject:value];
+    }
+    return [[NSClassFromString(@"LNValue") alloc] initWithValues:values memberValueType:[type memberValueType]];
+  }
+  if ([type isKindOfClass:NSClassFromString(@"LNEntityValueType")] || [type isKindOfClass:NSClassFromString(@"LNAlternativeValueType")]) {
+    return [self chosen:json ofType:type parameter:parameter];
+  }
+  id value = json;
+  if ([type isKindOfClass:NSClassFromString(@"LNLinkEnumerationValueType")]) {
+    value = [SREnumCases(self.metadata, type) containsObject:json] ? json : nil;
+  } else if ([json isKindOfClass:NSString.class] && [type isEqual:SRPrimitive(@"date")]) {
+    value = SRDate(json);
+  } else if ([json isKindOfClass:NSString.class] && [type isEqual:SRPrimitive(@"URL")]) {
+    value = [NSURL URLWithString:json];
+  } else if ([json isKindOfClass:NSNumber.class] && [type isEqual:SRPrimitive(@"bool")] != (CFGetTypeID((__bridge CFTypeRef)json) == CFBooleanGetTypeID())) {
+    return nil;
+  }
+  return [value isKindOfClass:[type objectClass]] ? [[NSClassFromString(@"LNValue") alloc] initWithValue:value valueType:type] : nil;
+}
+
+- (void)take:(NSDictionary *)given {
+  self.parameters = [NSMutableArray array];
+  for (id p in [self.intent parameters]) {
+    id json = given[[p name]];
+    if (!json || json == NSNull.null) {
+      continue;   // the intent has a default for it, or asks
+    }
+    id value = [self value:json ofType:[p valueType] parameter:p];
+    if (!value) {
+      self.problem = self.problem ?: [NSString stringWithFormat:@"%@ isn't a value of %@: %@", json, [p name], SRTypeName([p valueType], self.metadata)];
+      return;
+    }
+    [self.parameters addObject:[[NSClassFromString(@"LNProperty") alloc] initWithIdentifier:[p name] value:value]];
+  }
+}
+@end
 
 static void SRSaid(id dialog, void (^done)(NSString *text)) {
   if (!dialog) {
@@ -269,54 +481,84 @@ static void SRPrepare(void) {
   });
 }
 
-static void SRPerformIntent(NSDictionary *args, SRSystemReply reply) {
+// Finds the intent args[@"name"] with args[@"parameters"], for `ready` on a thread of its own.
+static void SRCallIntent(NSDictionary *args, SRSystemReply reply, void (^ready)(SRIntentCall *call)) {
   NSString *problem = nil;
-  id metadata = SRIntentMetadata(&problem), intent = [metadata actions][args[@"name"] ?: @""];
-  if (!intent) {
-    NSArray *names = [[metadata actions].allKeys sortedArrayUsingSelector:@selector(compare:)];
+  SRIntentCall *call = [SRIntentCall new];
+  call.metadata = SRIntentMetadata(&problem);
+  call.intent = [call.metadata actions][args[@"name"] ?: @""];
+  if (!call.intent) {
+    NSArray *names = [[call.metadata actions].allKeys sortedArrayUsingSelector:@selector(compare:)];
     reply(nil, problem ?: [NSString stringWithFormat:@"The app has no App Intent %@, only %@", args[@"name"], [names componentsJoinedByString:@", "]]);
     return;
   }
-  NSMutableDictionary *given = [args[@"parameters"] ?: @{} mutableCopy];
-  NSMutableArray *parameters = [NSMutableArray array];
-  for (id p in [intent parameters]) {
-    id json = given[[p name]];
-    [given removeObjectForKey:[p name]];
-    if (!json || json == NSNull.null) {
-      continue;   // the intent has a default for it, or asks
-    }
-    id value = SRIntentValue(json, [p valueType], metadata);
-    if (!value) {
-      reply(nil, [NSString stringWithFormat:@"%@ isn't a value of %@: %@", json, [p name], SRTypeName([p valueType], metadata)]);
+  NSArray *known = [[call.intent parameters] valueForKey:@"name"];
+  NSMutableArray *names = [NSMutableArray arrayWithArray:[args[@"parameters"] allKeys] ?: @[]];
+  if (args[@"parameter"]) {
+    [names addObject:args[@"parameter"]];
+  }
+  for (NSString *name in names) {
+    if (![known containsObject:name]) {
+      reply(nil, [NSString stringWithFormat:@"%@ has no parameter %@", args[@"name"], name]);
       return;
     }
-    [parameters addObject:[[NSClassFromString(@"LNProperty") alloc] initWithIdentifier:[p name] value:value]];
-  }
-  if (given.count) {
-    reply(nil, [NSString stringWithFormat:@"%@ has no parameter %@", args[@"name"], given.allKeys.firstObject]);
-    return;
   }
   SRPrepare();
-  NSString *app = NSBundle.mainBundle.bundleIdentifier;
-  id action = [[NSClassFromString(@"LNAction") alloc] initWithMetadata:intent bundleIdentifier:app parameters:parameters];
   NSError *error = nil;
-  id connection = [[NSClassFromString(@"LNInProcessConnection") alloc] initWithEffectiveBundleIdentifier:SRAppIdentifier()
-                                                                                     appBundleIdentifier:app
-                                                                               processInstanceIdentifier:nil
-                                                                                   appIntentsEnabledOnly:NO
-                                                                                            userIdentity:nil
-                                                                                                   error:&error];
-  if (!connection) {
+  call.connection = [[NSClassFromString(@"LNInProcessConnection") alloc] initWithEffectiveBundleIdentifier:SRAppIdentifier()
+                                                                                       appBundleIdentifier:NSBundle.mainBundle.bundleIdentifier
+                                                                                 processInstanceIdentifier:nil
+                                                                                     appIntentsEnabledOnly:NO
+                                                                                              userIdentity:nil
+                                                                                                     error:&error];
+  if (!call.connection) {
     reply(nil, [@"App Intents can't run: " stringByAppendingString:error.localizedDescription ?: @"no connection"]);
     return;
   }
-  SRIntentRun *run = [SRIntentRun new];
-  run.reply = reply;
-  run.executor = [[NSClassFromString(@"LNActionExecutor") alloc] initWithAction:action connection:connection options:[NSClassFromString(@"LNActionExecutorOptions") new]];
-  [run.executor setValue:run forKey:@"delegate"];
-  [run.executor perform];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kIntentSeconds * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-    [run finish:nil error:[NSString stringWithFormat:@"The intent didn't finish in %d s", kIntentSeconds]];
+  call.end = dispatch_time(DISPATCH_TIME_NOW, kIntentSeconds * NSEC_PER_SEC);
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    [call take:args[@"parameters"]];
+    if (call.problem) {
+      reply(nil, call.problem);
+    } else {
+      ready(call);
+    }
+  });
+}
+
+static void SRPerformIntent(NSDictionary *args, SRSystemReply reply) {
+  SRCallIntent(args, reply, ^(SRIntentCall *call) {
+    SRIntentRun *run = [SRIntentRun new];
+    run.reply = reply;
+    run.executor = [[NSClassFromString(@"LNActionExecutor") alloc] initWithAction:call.action
+                                                                       connection:call.connection
+                                                                          options:[NSClassFromString(@"LNActionExecutorOptions") new]];
+    [run.executor setValue:run forKey:@"delegate"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [run.executor perform];
+    });
+    dispatch_after(call.end, dispatch_get_main_queue(), ^{
+      [run finish:nil error:[NSString stringWithFormat:@"The intent didn't finish in %d s", kIntentSeconds]];
+    });
+  });
+}
+
+static void SRListOptions(NSDictionary *args, SRSystemReply reply) {
+  SRCallIntent(args, reply, ^(SRIntentCall *call) {
+    NSArray *parameters = (NSArray *)[call.intent parameters];
+    NSUInteger at = [[parameters valueForKey:@"name"] indexOfObject:args[@"parameter"] ?: @""];
+    if (at == NSNotFound) {
+      reply(nil, @"Which parameter's options?");
+      return;
+    }
+    NSMutableArray *options = [NSMutableArray array];
+    for (id value in [call options:parameters[at] text:args[@"text"]]) {
+      NSMutableDictionary *option = [SRDisplay(value) ?: @{} mutableCopy];
+      id plain = SRPlain(value);
+      option[@"value"] = [plain isKindOfClass:NSDictionary.class] ? plain[@"id"] : plain;
+      [options addObject:option];
+    }
+    reply(call.problem ? nil : @{ @"options": options }, call.problem);
   });
 }
 
@@ -352,5 +594,8 @@ void SRIntentsStart(void) {
   });
   SRSystemOn(@"intent", ^(NSDictionary *args, SRSystemReply reply) {
     SRPerformIntent(args, reply);
+  });
+  SRSystemOn(@"intent-options", ^(NSDictionary *args, SRSystemReply reply) {
+    SRListOptions(args, reply);
   });
 }

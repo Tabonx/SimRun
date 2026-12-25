@@ -144,9 +144,10 @@ static const char kUsageText[] =
   "                             a PNG. Families: small, medium, large, circular, rectangular, inline\n"
   "  intents <pid | app> [-p <profile>]\n"
   "                             the App Intents of an app, with their parameters\n"
-  "  intent <pid | app> [-p <profile>] <name> [<parameter>=<value>...]\n"
+  "  intent <pid | app> [-p <profile>] <name> [<parameter>=<value>...] [--options <parameter>[=<text>]]\n"
   "                             perform one as Shortcuts would, and print what it returns and says. A date is ISO 8601,\n"
-  "                             an entity its id, a list JSON\n"
+  "                             an entity its id or a text that finds only it, a list JSON.\n"
+  "                             --options: only list what the parameter's picker shows, or finds for a text\n"
   "  background-tasks <pid | app> [-p <profile>] [run <id> [--expire-after <s>]]\n"
   "                             the requests an app has submitted to BGTaskScheduler, or run one now and wait for it to\n"
   "                             end. It expires after 30 s\n"
@@ -783,7 +784,7 @@ static const struct {
   { "screenshot", Screenshot, "save the screen of an app" },
   { "diff", Diff, "whether two screenshots show the same, and where not" },
   { "capture", Capture, "pictures of many states, devices and settings at once; compare with earlier ones" },
-  { "set", Set, "change appearance, text size, orientation, status bar and more" },
+  { "set", Set, "change appearance, text size, orientation, time zone, status bar and more" },
   { "logs", Logs, "what an app has written, and why it exited" },
   { "crash", Crash, "why an app crashed last" },
   { "list", List, "the running apps" },

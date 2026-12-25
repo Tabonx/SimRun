@@ -29,7 +29,7 @@ The script takes no longer than on the Mac's clock: 17.9 s against 20.9 s (media
 | `--clock jump` | Time passes as usual, but jumps ahead while a script waits and nobody has anything to do. |
 | `--clock 10` | Time passes ten times faster than it does (up to 100). |
 | `--date <date>` | The app starts at this date. Without `--clock` time then passes as usual. |
-| `--time-zone <name>` | The app's time zone. |
+| `--time-zone <name>` | The app's time zone, also the one `--date` is read in. `simrun set <app> time-zone=…` changes it later ([fidelity.md](fidelity.md#settings)). |
 
 Everything in the app follows: `Date`, `Timer`, `Task.sleep`, dispatch timers and waits with a timeout, `Thread.sleep`,
 `CADisplayLink`, UIKit's, SwiftUI's and Core Animation's animations. The network and TLS keep the real time, so

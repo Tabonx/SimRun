@@ -202,7 +202,8 @@ simrun notifications MyApp                  # what is scheduled and has arrived;
 simrun privacy MyApp revoke camera          # apps that ask are allowed, unless revoked
 simrun location MyApp set 50.0875,14.4213   # for all apps; start <place> <place>… moves along a route
 simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines into PNGs; without -o lists them
-simrun intent MyApp OrderCake size=large    # performs an App Intent, prints its result; simrun intents lists them
+simrun intent MyApp OrderCake cake=Opera    # performs an App Intent, prints its result; simrun intents lists them
+simrun intent MyApp OrderCake --options cake   # the entities to choose from, with their ids; cake=op searches
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
 simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on | cancel (also of AppStore.sync). Per profile, also while it is closed
 simrun icloud MyApp -p phone sign-in ada    # profiles signed in as one share NSUbiquitousKeyValueStore; the default is signed out
@@ -251,7 +252,7 @@ Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright
 - **Microphone and camera:** launch with `--mic speech.m4a` or `--camera qr.png`. With files, macOS asks the user for no
   permission. The audio plays from its start each time the app starts recording.
 
-## Appearance, text size, orientation, language
+## Appearance, text size, orientation, language, time zone
 
 `simrun set` switches in a running app what the Simulator's menus and `simctl ui` / `simctl status_bar` do:
 
@@ -259,6 +260,7 @@ Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright
 simrun set MyApp appearance=dark text-size=accessibility3
 simrun set MyApp orientation=landscape-left
 simrun set MyApp locale=ar_EG                    # starts the app again in the same process: its state is gone
+simrun set MyApp time-zone=Asia/Tokyo            # the app is told, as on a trip; its calendar notifications move with it
 simrun set MyApp time=9:41 battery-level=100     # the status bar
 simrun set MyApp keyboard=software               # the on-screen keyboard; tap its keys with getByRole("key", …)
 simrun set MyApp appearance=default              # back; without pairs it prints what is set
@@ -279,6 +281,8 @@ simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/Derived
 ```
 
 - It exits 1 if a test fails, and prints the failure's file and line, or what the app printed before a crash.
+- `-v` also shows what passing tests print, between the lines "Test Case … started" and "passed". It is long, so narrow it
+  with `--only`. With `--json` it goes to stderr.
 - Give your run its own profile (`-p`) when other agents may be running tests too.
 - `-j 4` divides a target's tests among four processes. `--list` lists the tests, `--json` prints a line for each result.
 - `--attachments <folder>` keeps the screenshots and files the tests attach.

@@ -26,6 +26,7 @@
 - (instancetype)initWithResponse:(UNNotificationResponse *)response withHandler:(void (^)(id response))handler;
 - (instancetype)initWithRemoteNotificationPayload:(NSDictionary *)payload withHandler:(void (^)(id response))handler;
 - (NSDate *)nextTriggerDateAfterDate:(NSDate *)date withRequestedDate:(NSDate *)requested;
+- (BOOL)willTriggerAfterDate:(NSDate *)date withRequestedDate:(NSDate *)requested;
 - (void)setAuthorizationStatus:(NSInteger)v;
 - (void)setAlertSetting:(NSInteger)v;
 - (void)setBadgeSetting:(NSInteger)v;
@@ -190,7 +191,7 @@ static NSDate *SRNextDate(NSString *identifier) {
   return [trigger respondsToSelector:@selector(nextTriggerDateAfterDate:withRequestedDate:)] ? [trigger nextTriggerDateAfterDate:since withRequestedDate:since] : nil;
 }
 
-// Delivers what is due and waits for the next. An operation calls it first: the app may just have been woken. On gQueue.
+// Delivers what is due, drops what never will be and waits for the next. An operation calls it first: the app may just have been woken. On gQueue.
 static void SRSchedule(void) {
   if (gTimer) {
     dispatch_source_cancel(gTimer);
@@ -205,12 +206,15 @@ static void SRSchedule(void) {
       gSince[identifier] = next;
       next = request.trigger.repeats ? SRNextDate(identifier) : nil;
     }
-    if (due) {
-      if (!request.trigger.repeats) {
-        [gPending removeObjectForKey:identifier];
-        [gSince removeObjectForKey:identifier];
-      }
+    BOOL over = due ? !request.trigger.repeats : ![request.trigger willTriggerAfterDate:gSince[identifier] withRequestedDate:gSince[identifier]];
+    if (over) {
+      [gPending removeObjectForKey:identifier];
+      [gSince removeObjectForKey:identifier];
+    }
+    if (due || over) {
       SRSave();
+    }
+    if (due) {
       SRDeliver([UNNotification notificationWithRequest:request date:due], ^(NSNumber *presented) {});
     }
     if (next && (!first || [next compare:first] == NSOrderedAscending)) {
@@ -226,6 +230,18 @@ static void SRSchedule(void) {
     });
     dispatch_resume(gTimer);
   }
+}
+
+// A calendar trigger without a zone of its own follows the device's: iOS counts from now on, so an hour the change skips
+// isn't delivered late.
+static void SRTimeZoneChanged(void) {
+  for (NSString *identifier in gPending) {
+    if ([gPending[identifier].trigger isKindOfClass:UNCalendarNotificationTrigger.class]) {
+      gSince[identifier] = [NSDate date];
+    }
+  }
+  SRSave();
+  SRSchedule();
 }
 
 // ---------------------------------------------------------------- usernotificationsd's service (UNUserNotificationServerProtocol)
@@ -679,6 +695,11 @@ void SRNotificationsStart(void) {
     SRLoad();
     SRSchedule();
   });
+  [NSNotificationCenter.defaultCenter addObserverForName:NSSystemTimeZoneDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+    dispatch_async(gQueue, ^{
+      SRTimeZoneChanged();
+    });
+  }];
   SRStandInFor(@"com.apple.usernotifications.listener", ^(NSXPCConnection *connection) {
     Class interfaces = NSClassFromString(@"UNUserNotificationService");
     connection.exportedInterface = [interfaces serverInterface];
