@@ -167,7 +167,7 @@ class Locator {
   async activate(opts = {}) {
     const e = await this._one('activate', { ...opts, visible: false });
     if (!native.ax.activate(e.ref)) {
-      throw new Error(`activate: ${internal.describe(e)} has no accessibility action`);
+      throw new Error(`activate: ${internal.describe(e)} has no accessibility action, so VoiceOver taps it: use tap()`);
     }
     await waitForIdle();
   }
