@@ -148,26 +148,59 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
 - (NSArray<SRRequest *> *)launchesOf:(NSString *)ident profile:(NSString *)profile {
   NSMutableArray *found = [NSMutableArray array];
   for (SRRequest *r in [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing]) {
-    if (SameProfile(r.profile, profile) && [[SREnvironment containerIdentifierForExecutable:r.argv.firstObject] isEqualToString:ident]) {
+    if (SameProfile(r.profile, profile) && [r.identifier isEqualToString:ident]) {
       [found addObject:r];
     }
   }
   return found;
 }
 
-// The app that is at a path, or that a running one or one that ran is called, or that has data under this bundle ID.
-- (NSString *)identifierOf:(NSString *)app {
-  BOOL dir = NO;
-  if (app.absolutePath && [NSFileManager.defaultManager fileExistsAtPath:app isDirectory:&dir]) {
-    return [SREnvironment containerIdentifierForExecutable:dir ? [SRAppInfo infoWithPath:app].executablePath : app];
+// The apps that ran here (app/system/installed.m) and are called `name`.
+static NSArray<NSString *> *Called(NSString *name) {
+  NSMutableOrderedSet<NSString *> *found = [NSMutableOrderedSet orderedSet];
+  for (SRPlatform platform in Platforms()) {
+    NSString *apps = [[SREnvironment deviceDataDirectoryForPlatform:platform] stringByAppendingPathComponent:@"Library/SimRun/Apps"];
+    for (NSString *ident in [NSFileManager.defaultManager contentsOfDirectoryAtPath:apps error:nil]) {
+      NSString *path = [NSDictionary dictionaryWithContentsOfFile:[apps stringByAppendingPathComponent:ident]][@"path"];
+      NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
+      NSArray *names = @[ ident, info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"", info[@"CFBundleExecutable"] ?: @"",
+                          path.lastPathComponent.stringByDeletingPathExtension ?: @"" ];
+      if ([names indexOfObjectPassingTest:^BOOL(NSString *n, NSUInteger i, BOOL *stop) {
+        return [n caseInsensitiveCompare:name] == NSOrderedSame;
+      }] != NSNotFound) {
+        [found addObject:ident];
+      }
+    }
+  }
+  return [found.array sortedArrayUsingSelector:@selector(compare:)];
+}
+
+// The app that is at a path, that a running one or one that ran is called, or that has data under this bundle ID.
+- (NSString *)identifierOf:(NSString *)app error:(NSDictionary **)err {
+  if (app.absolutePath && [NSFileManager.defaultManager fileExistsAtPath:app]) {
+    BOOL bundle = [app.pathExtension isEqual:@"app"];
+    return [SREnvironment containerIdentifierForExecutable:bundle ? [SRAppInfo infoWithPath:app].executablePath : app];
   }
   for (SRRequest *r in [[self runningInstances] arrayByAddingObjectsFromArray:_ended]) {
     if ([self instanceMatching:app profile:nil among:@[ r ] error:nil]) {
-      return [SREnvironment containerIdentifierForExecutable:r.argv.firstObject];
+      return r.identifier;
     }
   }
-  BOOL known = [[SREnvironment containerIdentifiers] containsObject:app] || [NSFileManager.defaultManager fileExistsAtPath:StatesOf(app)];
-  return known ? app : nil;
+  BOOL (^known)(NSString *) = ^(NSString *ident) {
+    return (BOOL)([SREnvironment.containerIdentifiers containsObject:ident] || [NSFileManager.defaultManager fileExistsAtPath:StatesOf(ident)]);
+  };
+  if (app && known(app)) {
+    return app;
+  }
+  NSArray<NSString *> *called = [Called(app ?: @"") filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *ident, id bindings) {
+    return known(ident);
+  }]];
+  if (called.count == 1) {
+    return called[0];
+  }
+  *err = called.count ? SRError(@"ambiguous_app", @"\"%@\" is several apps: %@. Give a bundle ID", app, [called componentsJoinedByString:@", "])
+                      : SRError(@"no_such_app", @"No app \"%@\" has any data here: give its bundle ID (simrun profiles lists them), its .app or its name", app);
+  return nil;
 }
 
 // The app a request names, and the profile it means: that of the one instance there is, unless the request says.
@@ -183,11 +216,7 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
     }
     *profile = (r ?: [self endedInstanceMatching:app profile:nil]).profile;
   }
-  NSString *ident = [self identifierOf:app];
-  if (!ident) {
-    *err = SRError(@"no_such_app", @"No app \"%@\" has any data here: give its bundle ID (simrun profiles lists them), its .app or a running app", app);
-  }
-  return ident;
+  return [self identifierOf:app error:err];
 }
 
 - (NSDictionary *)describeState:(NSString *)name of:(NSString *)ident {

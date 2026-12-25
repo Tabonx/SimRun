@@ -8,10 +8,7 @@ static NSDictionary *StateJSON(NSDictionary *s) {
 
 NSDictionary *StateRequest(NSString *what, NSString *app, NSString *name, NSString *profile) {
   NSMutableDictionary *req = [@{ @"action": @"state", @"do": what } mutableCopy];
-  if (app) {
-    BOOL path = [app containsString:@"/"] || [NSFileManager.defaultManager fileExistsAtPath:app];
-    req[@"app"] = path ? AbsolutePath(app) : app;
-  }
+  req[@"app"] = app;
   req[@"name"] = name;
   req[@"profile"] = profile;
   return req;

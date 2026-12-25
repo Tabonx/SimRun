@@ -26,10 +26,14 @@ void SRLog(NSString *fmt, ...) {
 
 @implementation SRRequest {
   NSMutableArray<dispatch_block_t> *_afterExit;
+  NSString *_identifier;
   pid_t _pid;
 }
 - (pid_t)pid {
   return _session ? _session.pid : _pid;
+}
+- (NSString *)identifier {   // found once: its bundle may be gone while it runs, or later (a clean build)
+  return _identifier = _identifier ?: [SREnvironment containerIdentifierForExecutable:_argv.firstObject];
 }
 - (void)afterExit:(dispatch_block_t)block {
   if (_exitStatus) {

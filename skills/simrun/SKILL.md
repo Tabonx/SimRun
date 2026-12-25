@@ -27,7 +27,7 @@ simrun quit MyApp           # when you are done
   element: a text or a locator. If the app can't start or crashes, the error says why, where, and shows the end of its log.
 - **`--headless` keeps the app off the user's screen,** with a clipboard of its own. Leave it and `--mute` out only when
   the user wants to watch.
-- **Commands take the app's** name, bundle ID or pid. `simrun list` shows what runs. Other apps there may be the user's or
+- **Commands take the app's** name, bundle ID, path or pid. `simrun list` shows what runs. Other apps there may be the user's or
   another agent's. `simrun list --all` adds other SimRuns and booted simulators, with who started them and from where.
 - **`simrun logs MyApp`** shows the app's stdout and stderr, also after it has exited, and then why it did. For `NSLog` and
   `os_log`, launch it with `OS_ACTIVITY_DT_MODE=1` in the environment.

@@ -64,6 +64,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property NSString *problem;                       // why it can't launch, found before launching
 @property NSString *runtimeRoot;                   // the iOS runtime it runs on
 @property SRDeviceType *device;                    // the device type it runs as
+@property (nonatomic, readonly) NSString *identifier;   // what its data goes by: the bundle ID, or a bare binary's name
 @property NSString *profile;                       // the app's profile (data container) it runs in; nil = its default one
 @property BOOL headless;                           // no window (simrun run --headless)
 @property BOOL withWatchApp;                       // also run the Watch app it contains on the paired watch (--with-watch-app)
@@ -203,7 +204,7 @@ void SRSetDisposable(NSString *container, BOOL disposable);
 
 @interface SRServer (State)
 - (NSArray<SRRequest *> *)launchesOf:(NSString *)ident profile:(NSString *)profile;   // those that haven't ended
-- (NSString *)identifierOf:(NSString *)app;   // the bundle ID of an app given in any way, or nil
+- (NSString *)identifierOf:(NSString *)app error:(NSDictionary **)err;   // the bundle ID of an app given in any way, or nil
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 @end
 

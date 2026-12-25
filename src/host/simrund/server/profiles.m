@@ -32,11 +32,11 @@ void SRDiscard(NSString *path) {
   }
 }
 
-@implementation SRServer (Profiles)
-
 static NSString *ContainerOf(SRRequest *r) {
-  return [SREnvironment containerPathForIdentifier:[SREnvironment containerIdentifierForExecutable:r.argv.firstObject] profile:r.profile];
+  return [SREnvironment containerPathForIdentifier:r.identifier profile:r.profile];
 }
+
+@implementation SRServer (Profiles)
 
 - (void)willUseContainerOf:(SRRequest *)r {
   NSString *container = ContainerOf(r);
@@ -93,9 +93,10 @@ static NSString *ContainerOf(SRRequest *r) {
 
 // `simrun profiles delete`: { deleted, running }, the latter being those it can't delete now.
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
-  NSString *app = SRString(d, @"app"), *ident = [self identifierOf:app];
+  NSDictionary *err = nil;
+  NSString *ident = [self identifierOf:SRString(d, @"app") error:&err];
   if (!ident) {
-    return SRError(@"no_such_app", @"No app \"%@\" has any data here: give its bundle ID (simrun profiles lists them), its .app or a running app", app);
+    return err;
   }
   if (d[@"copy"]) {
     return [self copyProfile:SRString(d, @"copy") of:ident to:d[@"to"]];

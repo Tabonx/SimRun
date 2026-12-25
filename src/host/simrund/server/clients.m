@@ -649,15 +649,14 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
     return [self changeProfilesRequest:d];
   }
   if ([action isEqual:@"profiles"]) {
-    NSString *app = SRString(d, @"app");
     NSArray *ids = [SREnvironment containerIdentifiers];
-    if (app) {
-      BOOL dir = NO;
-      NSString *path = app.absolutePath ? app.stringByStandardizingPath : nil;
-      if (path && [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&dir]) {
-        app = [SREnvironment containerIdentifierForExecutable:dir ? [SRAppInfo infoWithPath:path].executablePath : path];
+    if (SRString(d, @"app")) {
+      NSDictionary *none = nil;
+      NSString *ident = [self identifierOf:SRString(d, @"app") error:&none];
+      if (!ident) {
+        return none;
       }
-      ids = @[ app ];
+      ids = @[ ident ];
     }
     NSMutableArray *apps = [NSMutableArray array];
     for (NSString *ident in ids) {

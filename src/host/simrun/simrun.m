@@ -75,7 +75,7 @@ static const char kUsageText[] =
   "                             run a project's XCTest and Swift Testing tests; exits 1 if any fails. simrun test\n"
   "                             --help lists the options\n"
   "  quit <pid | app> [-p <profile>]\n"
-  "                             quit a running app (app: its name, bundle ID or executable)\n"
+  "                             quit a running app (app: its name, bundle ID, executable or path)\n"
   "  screenshot <pid | app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>] [--now]\n"
   "                             save a running app's screen (default: ./<app>.png) once nothing moves on it, after 2 s\n"
   "                             at the latest; --now: as it is. At --scale 1 it costs an agent least, and a pixel is\n"
@@ -173,14 +173,14 @@ static const char kUsageText[] =
   "  webinspector <pid | app> [-p <profile>]\n"
   "                             let WebKit's inspectors at the app's web views (those it makes inspectable): prints\n"
   "                             the socket, as ios_webkit_debug_proxy -s unix:<socket> takes it\n"
-  "  profiles [<bundle ID | App.app>]\n"
+  "  profiles [<app>]\n"
   "                             apps' data containers: their default one and their profiles\n"
   "  profiles delete <app> <profile>...\n"
   "                             delete these, with all the app's data in them; 'test-*' names several. A profile that\n"
   "                             only headless runs have used goes by itself after a week\n"
   "  state save <app> <name> [-p <profile>]\n"
   "                             keep the app's data as it is now under this name: files, preferences, keychain, app\n"
-  "                             groups. It takes no time and no space. App: a running one, a bundle ID or an .app\n"
+  "                             groups. It takes no time and no space\n"
   "  state restore <app> <name> [-p <profile>] [--relaunch]\n"
   "                             make the app's data exactly that again, quitting the app if it runs. --relaunch:\n"
   "                             then run it again as it was\n"
@@ -619,10 +619,7 @@ static int Profiles(NSArray<NSString *> *args) {
   }
   NSMutableDictionary *req = [@{ @"action": @"profiles" } mutableCopy];
   req[@"delete"] = delete ? [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)] : nil;
-  if (rest.count) {
-    BOOL exists = [NSFileManager.defaultManager fileExistsAtPath:rest[0]];
-    req[@"app"] = exists ? AbsolutePath(rest[0]) : rest[0];
-  }
+  req[@"app"] = rest.firstObject;
   NSDictionary *reply = Request(req, YES);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
