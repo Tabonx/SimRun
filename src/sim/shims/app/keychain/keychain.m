@@ -345,7 +345,11 @@ static BOOL item_matches(NSDictionary *item, NSDictionary *q, NSDictionary *attr
   if ([g isKindOfClass:NSString.class] ? ![a[@"agrp"] isEqual:g] : ![gGroups containsObject:a[@"agrp"] ?: @""]) {
     return NO;
   }
-  id s = q[(id)kSecAttrSynchronizable];   // unset: only items that don't sync (as on iOS)
+  id s = q[(id)kSecAttrSynchronizable];
+  if (!s && q[(id)kSecValuePersistentRef]) {
+    s = (id)kSecAttrSynchronizableAny;
+  }
+  // unset: only items that don't sync (as on iOS)
   if (![s isEqual:(id)kSecAttrSynchronizableAny] && truthy(s) != truthy(a[@"sync"])) {
     return NO;
   }

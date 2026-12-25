@@ -94,8 +94,8 @@ class Clock(RepeatTest):
         self.assertRegex(self.press("Tell the time", "time"), r"^2031-05-06 07:08:0\d Z$")
         started = time.monotonic()
         times = self.race("await app.clock.runFor('00:02')")
-        self.assertEqual(list(times), ["Timer", "asyncAfter", "Task.sleep", "Thread.sleep", "animate"])
-        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1400]):
+        self.assertEqual(list(times), ["Timer", "asyncAfter", "Task.sleep", "Thread.sleep", "semaphore", "animate"])
+        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1350, 1400]):
             self.assertTrue(due - 1 <= at < due + 20, (name, at))
         started = time.monotonic()
         self.eval("await app.clock.runFor('01:00:00')")
@@ -126,13 +126,25 @@ class Clock(RepeatTest):
         times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
         self.assertLess(time.monotonic() - started, 1.4 + 1)
         self.assertGreaterEqual(times["animate"], 1399)
+        self.assertIn("semaphore", times)
         self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
+
+    def test_timers(self):
+        self.launch(*MANUAL)
+        self.assertEqual(self.eval("return app.clock.timers('02:00:00').filter(t => t.in > 3000000).length"), "0", "one was cancelled")
+
+    def test_web_views_keep_real_time(self):
+        self.addCleanup(simrun, "quit", "WebTest")
+        app = os.path.join(ROOT, "build", "apps", "WebTest.app")
+        self.assertEqual(simrun("run", "--detach", "--headless", "--mute", "--clock", "100", app).returncode, 0)
+        seen = [simrun("eval", "WebTest", "app.snapshot()").stdout for _ in range(10)]
+        self.assertIn("JavaScript ran", seen[-1])
 
     def test_jumps_over_what_is_only_waited_for(self):
         self.launch("--clock", "jump", path="/slow")
         started = time.monotonic()
         times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
-        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1400]):
+        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1350, 1400]):
             self.assertTrue(due - 1 <= at < due + 300, (name, at))
         self.eval("await sleep(60000)")
         self.assertLess(time.monotonic() - started, 30)
@@ -218,6 +230,18 @@ class Network(RepeatTest):
         self.assertEqual(ask("/count"), (first[0], other[1]))
         self.assertEqual(ask("/busy")[0][:3], "503")
         self.assertNotEqual(ask("/busy"), ask("/busy"))
+
+    def test_adds_to_a_file_of_another_tool(self):
+        file = self.path("other.har")
+        for text, before in [("", 0), (json.dumps({"log": {"entries": [
+                {"request": {"method": "GET", "url": "https://example.com/"}, "response": {"status": 200}}]}}, indent=2), 1)]:
+            with open(file, "w") as f:
+                f.write(text)
+            self.launch("--record", file, "--replay", file)
+            self.assertRegex(self.fetch(), "^200")
+            simrun("quit", "RepeatTest")
+            with open(file) as f:
+                self.assertEqual(len(json.load(f)["log"]["entries"]), before + 1)
 
     def test_idle_without_telemetry(self):
         route = "app.route('**/x', async route => { await sleep(4000); await route.abort(); })"

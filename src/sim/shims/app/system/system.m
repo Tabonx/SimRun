@@ -25,6 +25,9 @@
 #import "script/script.h"
 #import "system/system.h"
 
+extern int64_t sandbox_extension_consume(const char *token);
+extern int sandbox_extension_release(int64_t handle);
+
 int gSRSystemVerbose;
 
 static NSMutableDictionary<NSString *, SRSystemOperation> *gOperations;
@@ -42,8 +45,17 @@ void SRSystemPerform(NSString *name, NSDictionary *args, SRSystemReply reply) {
     reply(nil, [NSString stringWithFormat:@"There is no system operation %@", name]);
     return;
   }
+  NSMutableArray<NSNumber *> *reached = [NSMutableArray array];
+  for (NSString *token in args[@"tokens"]) {   // the files it is about, for as long as it takes
+    [reached addObject:@(sandbox_extension_consume(token.UTF8String))];
+  }
   dispatch_async(dispatch_get_main_queue(), ^{
-    operation(args, reply);
+    operation(args, ^(id value, NSString *error) {
+      for (NSNumber *handle in reached) {
+        sandbox_extension_release(handle.longLongValue);
+      }
+      reply(value, error);
+    });
   });
 }
 

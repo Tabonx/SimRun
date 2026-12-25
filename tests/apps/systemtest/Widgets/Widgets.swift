@@ -31,7 +31,7 @@ struct Colors: Widget {
     StaticConfiguration(kind: "colors", provider: Provider()) { ColorView(entry: $0) }
       .configurationDisplayName("Colors")
       .description("Red, then blue")
-      .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular])
+      .supportedFamilies([.systemSmall, .systemMedium, .systemExtraLarge, .accessoryCircular])
   }
 }
 

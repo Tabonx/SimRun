@@ -21,7 +21,7 @@ class Widgets(AppTest):
         _, value = simrun_json("widgets", self.app)
         colors, broken = value["widgets"]
         self.assertEqual((colors["kind"], colors["name"], colors["description"]), ("colors", "Colors", "Red, then blue"))
-        self.assertEqual((colors["families"], broken["families"]), (["small", "medium", "circular"], ["large"]))
+        self.assertEqual((colors["families"], broken["families"]), (["small", "medium", "extraLarge", "circular"], ["large"]))
 
     def test_timeline(self):
         timeline, = self.draw("--kind", "colors", "--family", "small")["widgets"][0]["timelines"]
@@ -35,6 +35,11 @@ class Widgets(AppTest):
         self.assertEqual([(t["family"], t["count"], len(t["entries"])) for t in timelines], [("small", 2, 1), ("medium", 2, 1), ("circular", 2, 1)])
         _, (red, green, blue) = pixel(timelines[1]["entries"][0]["path"], 0.2, 0.2)
         self.assertTrue(green > 150 and red < 100, (red, green, blue))
+
+    def test_extra_large_on_an_ipad(self):
+        self.launch("-d", "iPad Air 11-inch (M3)")
+        timeline, = self.draw("--kind", "colors", "--family", "extraLarge", "--limit", "1")["widgets"][0]["timelines"]
+        self.assertEqual(pixel(timeline["entries"][0]["path"], 0.2, 0.2)[0], (1431, 684))
 
     def test_mistakes(self):
         for options, message in ((("--kind", "none"), "no widget none"), (("--family", "huge"), "no family huge"),

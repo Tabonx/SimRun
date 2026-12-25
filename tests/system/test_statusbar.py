@@ -35,13 +35,13 @@ class StatusBar(AppTest):
         self.assertNotEqual(self.battery(), (0, 0, 0))
 
     def test_its_clock_follows_the_time_zone(self):
-        def screen(*settings, zone):
-            self.launch("--clock", "manual", "--date", "2031-05-06T07:08:00Z", "--time-zone", zone, arguments=("-show", "dark"))
+        def screen(*settings, zone, date="2031-05-06T07:08:00Z"):
+            self.launch("--clock", "manual", "--date", date, "--time-zone", zone, arguments=("-show", "dark"))
             self.eval("app.waitForIdle()")
             if settings:
                 self.do("set", *settings)
                 self.eval("app.waitForIdle()")
-            path = os.path.join(directory, "-".join([zone, *settings]).replace("/", "-") + ".png")
+            path = os.path.join(directory, "-".join([zone, date, *settings]).replace("/", "-") + ".png")
             self.do("screenshot", "-o", path)
             return path
 
@@ -49,6 +49,8 @@ class StatusBar(AppTest):
             there, moved, before = screen(zone="Asia/Tokyo"), screen("time-zone=Asia/Tokyo", zone="UTC"), screen(zone="UTC")
             self.assertEqual(simrun("diff", "--exact", there, moved).returncode, 0)
             self.assertEqual(simrun("diff", "--exact", there, before).returncode, 1)
+            changing, other = (screen("time=9:41", zone="Europe/Prague", date=date) for date in ("2031-03-30T00:30:00Z", "2031-05-06T07:08:00Z"))
+            self.assertEqual(simrun("diff", "--exact", changing, other).returncode, 0, "summer time began that day")
 
     def test_tells_the_app_how_high_it_is(self):
         manager = ("objc.send(objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'connectedScenes'), 'anyObject'),"

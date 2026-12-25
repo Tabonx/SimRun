@@ -237,7 +237,7 @@ class Scripts(unittest.TestCase):
 class Exits(unittest.TestCase):
     def test_crash_in_a_script(self):
         launch(FAIL_TEST)
-        crash = "objc.send('NSException', 'raise:format:', 'Boom', 'from a script')"
+        crash = "objc.send('FailTest', 'abort')"
         status, reply = simrun_json("eval", "FailTest", crash)
         self.assertEqual((status, reply["error"]["code"]), (6, "app_exited"), reply)
         self.assertIn("SRSend", "\n".join(reply["error"]["exit"]["backtrace"]))
