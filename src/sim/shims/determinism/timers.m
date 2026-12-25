@@ -696,6 +696,9 @@ void SRClockAfter(double seconds, dispatch_block_t block) {
   Changed();
   pthread_mutex_unlock(&gLock);
 }
+void SRClockAfterReal(double seconds, dispatch_block_t block) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
+}
 void SRClockWhenAtRest(dispatch_block_t block) {
   pthread_mutex_lock(&gLock);
   BOOL wait = gLaunching;

@@ -133,6 +133,13 @@ class Clock(RepeatTest):
         self.launch(*MANUAL)
         self.assertEqual(self.eval("return app.clock.timers('02:00:00').filter(t => t.in > 3000000).length"), "0", "one was cancelled")
 
+    def test_web_views_keep_real_time(self):
+        self.addCleanup(simrun, "quit", "WebTest")
+        app = os.path.join(ROOT, "build", "apps", "WebTest.app")
+        self.assertEqual(simrun("run", "--detach", "--headless", "--mute", "--clock", "100", app).returncode, 0)
+        seen = [simrun("eval", "WebTest", "app.snapshot()").stdout for _ in range(10)]
+        self.assertIn("JavaScript ran", seen[-1])
+
     def test_jumps_over_what_is_only_waited_for(self):
         self.launch("--clock", "jump", path="/slow")
         started = time.monotonic()
