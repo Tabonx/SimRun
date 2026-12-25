@@ -178,6 +178,11 @@ Scripts can answer requests, as in Playwright:
 app.route("**/v1/profile", { json: { name: "Ada" } });
 app.route(/\/images\//, route => route.abort("timedout"));
 app.route("**/v1/list*", async route => { await sleep(500); await route.continue(); });
+app.route("**/v1/title", async route => {   // the real answer, changed
+  const response = await route.fetch(), json = await response.json();
+  json.title = "x";
+  await route.fulfill({ response, json });
+});
 app.unroute();
 app.network.setOffline(true);
 app.network.setConditions({ latency: 2000, bytesPerSecond: 10000 });

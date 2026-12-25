@@ -87,6 +87,7 @@ NSArray<NSDictionary *> *SRNetworkRequests(void) {
 
 // ---------------------------------------------------------------- what is on its way
 static NSString *const kOurs = @"dev.simrun.network.ours";   // a request SRURLProtocol makes
+static NSString *const kFetched = @"dev.simrun.network.fetched";   // one of SRNetworkFetch
 static const char kStarted, kHold, kNote;
 static const NSTimeInterval kPatience = 10;   // a request that takes longer is one that waits for events
 static double Now(void) {   // real time, also in an app with a clock of its own
@@ -241,7 +242,7 @@ static BOOL IsThisMac(NSString *host) {
     return NO;
   }
   SRNetworkConditions *c = SRNetworkGetConditions();
-  return SRNetworkRecords() || SRNetworkReplays() || (c && (!c.offline || IsThisMac(request.URL.host.lowercaseString))) || Router();
+  return [NSURLProtocol propertyForKey:kFetched inRequest:request] || SRNetworkRecords() || SRNetworkReplays() || (c && (!c.offline || IsThisMac(request.URL.host.lowercaseString))) || Router();
 }
 + (BOOL)canInitWithTask:(NSURLSessionTask *)task {
   return ![task isKindOfClass:NSURLSessionWebSocketTask.class] && [self canInitWithRequest:task.currentRequest];
@@ -275,6 +276,14 @@ static NSData *BodyOf(NSURLRequest *request) {
   return d;
 }
 
+- (BOOL)fetched {
+  return [NSURLProtocol propertyForKey:kFetched inRequest:self.request] != nil;
+}
+// What a script fetches waits for them only once, when the script answers with it.
+- (SRNetworkConditions *)pace {
+  return self.fetched ? nil : SRNetworkGetConditions();
+}
+
 - (void)waits:(BOOL)waits {
   if (atomic_exchange(&_waits, waits) != waits) {
     atomic_fetch_add(&gWaiting, waits ? 1 : -1);
@@ -288,20 +297,19 @@ static NSData *BodyOf(NSURLRequest *request) {
   _date = [NSDate date];
   _start = Now();
   _sent = BodyOf(self.request);
-  _note = Note(self.request);
+  _note = self.fetched ? nil : Note(self.request);
   SRNetworkConditions *c = SRNetworkGetConditions();
   if (c.offline) {
     [self fail:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil] from:@"none"];
     return;
   }
   SRNetworkRouter router = Router();
-  if (!router) {
+  if (!router || self.fetched) {
     [self proceed];
     return;
   }
-  NSMutableDictionary *asked = [@{ @"url": self.request.URL.absoluteString, @"method": self.request.HTTPMethod ?: @"GET",
-                                   @"headers": self.request.allHTTPHeaderFields ?: @{} } mutableCopy];
-  asked[@"body"] = _sent;
+  NSMutableURLRequest *asked = [self.request mutableCopy];
+  asked.HTTPBody = _sent;
   [self waits:YES];
   dispatch_async(dispatch_get_main_queue(), ^{
     router(asked, ^(NSDictionary *answer) {
@@ -382,7 +390,7 @@ static NSData *BodyOf(NSURLRequest *request) {
 }
 // The whole answer, after the conditions' latency and at their speed.
 - (void)give:(SRNetworkAnswer *)a from:(NSString *)from {
-  SRNetworkConditions *c = SRNetworkGetConditions();
+  SRNetworkConditions *c = self.pace;
   double wait = c.latency + (c.bytesPerSecond > 0 ? a.body.length / c.bytesPerSecond : 0);
   dispatch_block_t finish = ^{
     [self note:@{ @"status": @(a.response.statusCode) } from:from];
@@ -439,7 +447,7 @@ static NSData *BodyOf(NSURLRequest *request) {
 - (void)networkData:(NSData *)data {
   // With latency or a speed the answer is given as a whole; else piece by piece, so that streams stream.
   [_received appendData:data];
-  SRNetworkConditions *c = SRNetworkGetConditions();
+  SRNetworkConditions *c = self.pace;
   if (c.latency || c.bytesPerSecond) {
     return;
   }
@@ -461,7 +469,7 @@ static NSData *BodyOf(NSURLRequest *request) {
     a.body = self->_received;
     a.error = error;
     [self record:a];
-    SRNetworkConditions *c = SRNetworkGetConditions();
+    SRNetworkConditions *c = self.pace;
     if (error) {
       [self fail:error from:@"network"];
     } else if (!self->_released && (c.latency || c.bytesPerSecond)) {
@@ -499,7 +507,7 @@ static SRURLProtocol *ProtocolOf(NSURLSessionTask *task) {
     [gProtocols removeObjectForKey:task];
   }
   [p networkRedirect:response to:request];
-  completion(nil);
+  completion(p ? nil : request);
 }
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response
  completionHandler:(void (^)(NSURLSessionResponseDisposition))completion {
@@ -517,6 +525,16 @@ static SRURLProtocol *ProtocolOf(NSURLSessionTask *task) {
   [p networkEnded:error];
 }
 @end
+
+void SRNetworkFetch(NSURLRequest *request, void (^done)(NSHTTPURLResponse *, NSData *, NSError *)) {
+  NSMutableURLRequest *r = [request mutableCopy];
+  [NSURLProtocol setProperty:@YES forKey:kFetched inRequest:r];
+  [[Session() dataTaskWithRequest:r completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      done((NSHTTPURLResponse *)response, body, error);
+    });
+  }] resume];
+}
 
 // ---------------------------------------------------------------- start
 static void WatchConfigurations(void) {

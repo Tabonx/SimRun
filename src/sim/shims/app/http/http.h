@@ -18,8 +18,11 @@ SR_HIDDEN void SRNetworkSetOffline(BOOL offline);   // offline.m: for all but th
 
 // Asked, on the main thread, about each request while it is set: it calls `decide` once, with nil (let it go on) or
 // { status, headers, body: NSData } or { error: an NSURLErrorDomain code }.
-typedef void (^SRNetworkRouter)(NSDictionary *request, void (^decide)(NSDictionary *answer));
+typedef void (^SRNetworkRouter)(NSURLRequest *request, void (^decide)(NSDictionary *answer));
 SR_HIDDEN void SRNetworkSetRouter(SRNetworkRouter router);
+// Answers as the app's own request would be without a router: from the recording, by the network or not at all, and
+// redirected. On the main thread.
+SR_HIDDEN void SRNetworkFetch(NSURLRequest *request, void (^done)(NSHTTPURLResponse *response, NSData *body, NSError *error));
 
 // The requests so far, oldest first: { method, url, status | error, from: network | cache | recording | route | none, ms }.
 SR_HIDDEN NSArray<NSDictionary *> *SRNetworkRequests(void);

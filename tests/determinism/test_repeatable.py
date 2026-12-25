@@ -2,6 +2,7 @@
 
 make -j4 core build/apps/RepeatTest.app && python3 -m unittest discover -s tests/determinism
 """
+import gzip
 import hashlib
 import http.server
 import json
@@ -22,7 +23,7 @@ MANUAL = ["--clock", "manual", "--date", "2031-05-06T07:08:00Z", "--time-zone", 
 
 class Server(http.server.BaseHTTPRequestHandler):
     """/count: how many requests there were; /slow: the same after 2 s; /moved: a redirect to it; /busy: 503; anything
-    else: 404."""
+    else: 404. A POST: what was sent, as compressed JSON."""
     count = 0
 
     def do_GET(self):
@@ -34,6 +35,15 @@ class Server(http.server.BaseHTTPRequestHandler):
             self.send_header("Location", "/count")
         self.send_header("Set-Cookie", "session=secret-cookie")
         body = f"answer {Server.count}".encode()
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        sent = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        body = gzip.compress(json.dumps({"sent": sent, "type": self.headers["Content-Type"], "token": self.headers["Authorization"]}).encode())
+        self.send_response(201)
+        self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -238,6 +248,27 @@ class Network(RepeatTest):
         self.eval("app.unroute()")
         self.assertRegex(self.fetch(), r"^200 answer \d+$")
 
+    def test_changed_answers(self):
+        change = "app.route('**/moved', async route => { const response = await route.fetch(); " \
+                 "await route.fulfill({ response, body: `${await response.text()} from ${response.url()}` }); })"
+        file = self.path("changed.har")
+        self.launch("--record", file, path="/moved")
+        self.eval(change)
+        changed = self.fetch()
+        self.assertRegex(changed, rf"^200 answer \d+ from {self.url}/count$")
+        self.assertEqual(self.eval("return app.network.requests('**').map(r => r.from).join()"), "route")
+        self.eval("app.route('**', async route => { const response = await route.fetch({ method: 'POST', postData: { a: 1 }, headers: {} }); "
+                  "const json = await response.json(); json.more = true; await route.fulfill({ response, json }); })")
+        self.assertEqual(self.fetch(), '201 {"sent":"{\\"a\\":1}","type":"application/json","token":null,"more":true}')
+        simrun("quit", "RepeatTest")
+        asked = Server.count
+        self.launch("--replay", file, path="/moved")
+        self.eval(change)
+        self.assertEqual(self.fetch(), changed)
+        self.eval("app.route('**/moved', route => route.fetch({ url: 'http://127.0.0.1/unknown' }))")
+        self.assertEqual(self.fetch(), "error -1009")
+        self.assertEqual(Server.count, asked)
+
     def test_conditions(self):
         self.launch("--network", "offline")
         self.assertEqual(self.fetch(), "error -1009")
@@ -245,6 +276,9 @@ class Network(RepeatTest):
         started = time.monotonic()
         self.assertRegex(self.fetch(), r"^200 answer")
         self.assertGreater(time.monotonic() - started, 1.5)
+        self.eval("app.network.setConditions({ latency: 60000 }); app.route('**/count', async route => { "
+                  "const response = await route.fetch(); app.network.setConditions(null); await route.fulfill({ response }); })")
+        self.assertRegex(self.fetch(), r"^200 answer")
 
     def test_waiting_in_the_app_s_time(self):
         self.launch(*MANUAL)

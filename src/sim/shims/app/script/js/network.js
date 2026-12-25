@@ -38,29 +38,58 @@ const matcher = pattern => {
   return url => whole.test(url);
 };
 
+const defined = values => Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
+const isType = name => name.toLowerCase() === 'content-type';
+
+// What route.fetch() gives, after Playwright's APIResponse, and what each was made from.
+const answers = new WeakMap();
+const fetched = answer => {
+  const { status, url, headers, text } = answer;
+  const response = internal.named(internal.trackAll({
+    status: () => status,
+    ok: () => status >= 200 && status < 300,
+    url: () => url,
+    headers: () => Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])),
+    text: async () => text,
+    json: async () => JSON.parse(text),
+  }, 'response'), 'A response');
+  answers.set(response, answer);
+  return response;
+};
+
 const statusTypes = { json: 'application/json', html: 'text/html; charset=utf-8', text: 'text/plain; charset=utf-8' };
-const fulfilled = ({ status = 200, headers = {}, contentType, body, json, base64 }) => {
-  const all = { ...headers };
+const fulfilled = ({ response, status, headers, contentType, body, json, base64 }) => {
+  const real = answers.get(response);
+  if (response && !real) {
+    throw new TypeError('fulfill: response is what `await route.fetch()` gives');
+  }
+  status = status ?? real?.status ?? 200;
+  const all = { ...headers ?? real?.headers };
+  if (real) {   // they are about what was sent, not about the text it was unpacked to
+    Object.keys(all).filter(h => /^(content-encoding|content-length|transfer-encoding)$/i.test(h)).forEach(h => delete all[h]);
+  }
   if (json !== undefined) {
     body = JSON.stringify(json);
     contentType = contentType ?? statusTypes.json;
   }
-  if (contentType || !Object.keys(all).some(h => h.toLowerCase() === 'content-type')) {
+  if (contentType || !Object.keys(all).some(isType)) {
+    Object.keys(all).filter(isType).forEach(h => delete all[h]);
     all['Content-Type'] = contentType ?? statusTypes.text;
   }
+  base64 = base64 ?? (body === undefined ? real?.base64 : undefined);
   return base64 !== undefined ? { status, headers: all, body: base64, base64: true } : { status, headers: all, body: body ?? '' };
 };
 
 const routes = [];   // the newest first, each with the run of its script
-const asked = new Set();   // what those are still to answer: { run, route }
-const ask = (request, decide) => {
+const asked = new Set();   // what those are still to answer: { run, route }, with the run that the handler is part of
+const ask = (request, decide, fetch) => {
   const next = from => {
     const at = routes.findIndex((r, i) => i >= from && r.matches(request.url));
     if (at < 0) {
       decide(null);
       return;
     }
-    const { handler, run } = routes[at];
+    const { handler } = routes[at];
     if (typeof handler !== 'function') {
       decide(fulfilled(handler));
       return;
@@ -74,19 +103,32 @@ const ask = (request, decide) => {
       asked.delete(waiting);
       f(...args);
     };
-    const route = {
+    const answer = once(decide);
+    const route = internal.named(internal.trackAll({
       request: () => request,
-      fulfill: once(response => decide(fulfilled(response ?? {}))),
+      fetch: ({ url, method, headers, postData, ...rest } = {}) => new Promise((resolve, reject) => {
+        if (Object.keys(rest).length) {
+          throw new TypeError(`route.fetch takes { url, method, headers, postData }, not ${Object.keys(rest).join(', ')}`);
+        }
+        if (postData !== undefined && typeof postData !== 'string') {
+          headers = headers ?? request.headers;
+          headers = Object.keys(headers).some(isType) ? headers : { ...headers, 'Content-Type': statusTypes.json };
+          postData = JSON.stringify(postData);
+        }
+        const changes = { ...defined({ url, method, postData }), ...headers && { headers: defined(headers) } };
+        fetch(changes, a => a.error ? reject(Object.assign(new Error(a.error), { code: a.code })) : resolve(fetched(a)));
+      }),
+      fulfill: response => answer(fulfilled(response ?? {})),
       abort: once((why = 'failed') => decide({ error: typeof why === 'number' ? why : errors[why] ?? errors.failed })),
       continue: once(() => decide(null)),
       fallback: once(() => next(at + 1)),
-    };
-    const waiting = { run, route };
+    }, 'route'), 'route');
+    const waiting = { run: internal.run, route };
     asked.add(waiting);
     const failed = e => {
       native.network.log(`route ${request.method} ${request.url}: ${e}`);
       if (!decided) {
-        route.abort();
+        route.abort(e?.code);
       }
     };
     try {
@@ -107,11 +149,8 @@ const check = () => {
 internal.network = {
   // A cancelled script's functions never run again: its requests go on, and its routes are gone.
   cancelled: run => {
-    const keep = routes.filter(r => r.run !== run);
-    if (keep.length < routes.length) {
-      routes.splice(0, routes.length, ...keep);
-      [...asked].filter(a => a.run === run).forEach(a => a.route.continue());
-    }
+    routes.splice(0, routes.length, ...routes.filter(r => r.run !== run));
+    [...asked].filter(a => a.run === run).forEach(a => a.route.continue());
     if (!routes.length) {
       native.network.router?.(null);
     }

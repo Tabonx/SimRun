@@ -180,6 +180,7 @@ These see the app's `URLSession` requests, not web views, WebSockets or backgrou
 |---|---|
 | `app.route(pattern, response)` | Answers matching requests with `{ status, headers, contentType, body, json, base64 }`. |
 | `app.route(pattern, (route, request) => …)` | Decides about each: `route.fulfill(response)`, `route.abort(reason)`, `route.continue()`, `route.fallback()` (the next route that matches). |
+| `route.fetch({ url, method, headers, postData })` | The real answer, also with `--replay`: `status()`, `ok()`, `url()`, `headers()`, `text()`, `json()`. `route.fulfill({ response, …changes })` passes it on. The options change the request. Rejects if it fails; uncaught, the app gets the same error. |
 | `app.unroute(pattern?)` | Removes the pattern's routes, or all. |
 | `app.network.requests(pattern?)` | The requests since the launch: `{ method, url, status, error, from, ms }`. `from` is `network`, `cache`, `recording`, `route` or `none` (offline). One on its way has no `from` yet. |
 | `app.network.setOffline(offline)` | Airplane Mode, on or off. Web views, WebSockets, `NWPathMonitor` and `waitsForConnectivity` follow it too. A `URLSession` request to `localhost` fails too, but sockets and web views still reach it. |

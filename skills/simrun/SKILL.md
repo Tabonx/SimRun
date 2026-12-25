@@ -87,6 +87,8 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
 - **Which requests did it make?** `app.network.requests()` lists them, in any app.
 - **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
   `app.route("**/v1/**", route => route.abort())`. `--network slow` makes them slow.
+- **Change a real response:** `app.route("**/v1/profile", async route => { const response = await route.fetch(); const json =
+  await response.json(); json.name = "Ada"; await route.fulfill({ response, json }); })`
 - **Offline:** `app.network.setOffline(true)` is Airplane Mode, also for `NWPathMonitor` and web views, and `false` ends
   it. `--network offline` launches the app so.
 - **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It

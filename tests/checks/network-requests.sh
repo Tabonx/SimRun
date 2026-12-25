@@ -38,9 +38,14 @@ JS
 until simrun logs NetTest -p $PROFILE | grep -qE "^(loaded 302|failed NSCocoa)"; do sleep 0.1; done
 simrun logs NetTest -p $PROFILE | grep -q "^loaded 302" || fail "a redirect that the app declines"
 
+simrun eval NetTest -p $PROFILE 'app.route("**/held", async route => { await sleep(5000); await route.abort(); })' || fail "a route that stays"
 simrun eval NetTest -p $PROFILE --timeout 1 <<JS
-app.route("**/held", () => {});
+app.route("**/fetched", async route => {
+  app.unroute("**/fetched");
+  await route.fetch({ url: "$url/slow" });
+});
 objc.send("Net", "load:", "$url/held");
+objc.send("Net", "load:", "$url/fetched");
 await new Promise(() => {});
 JS
 (( $? == 5 )) || fail "exit status of a script that takes too long"
@@ -52,6 +57,7 @@ const ended = async pattern => {
   return app.network.requests(pattern).at(-1).from;
 };
 expect(await ended("**/held")).toBe("network");
+expect(await ended("**/fetched")).toBe("network");
 objc.send("Net", "load:", "$url/after");
 expect(await ended("**/after")).toBe("network");
 expect(app.network.requests("**/routed").length).toBe(1);
