@@ -10,10 +10,18 @@ class Settings(AppTest):
         self.launch(*options, arguments=("-accessibility",))
         self.eval("app.waitForIdle()")
         events = self.events()
-        self.assertEqual(events[0], "contrast true, bold true, motion false")
+        self.assertEqual(events[0], "contrast true, bold true, motion false, VoiceOver false")
         self.assertNotIn("contrast changed", events)
         self.do("set", "increase-contrast=off")
         self.wait("contrast changed")
+
+    def test_voiceover(self):
+        self.launch("--set", "voiceover=on", arguments=("-accessibility",))
+        self.wait("contrast false, bold false, motion false, VoiceOver true")
+        for value in "off", "on":
+            self.do("set", f"voiceover={value}")
+            on = str(value == "on").lower()
+            self.assertIn(f"VoiceOver {on}", self.wait(f"SwiftUI's VoiceOver {on}"))
 
     def test_time_zone(self):
         """the order and the values are the Simulator's (iOS 27.2) after its Darwin notifications"""

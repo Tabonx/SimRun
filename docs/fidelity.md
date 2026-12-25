@@ -14,6 +14,7 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 | `appearance` | `light`, `dark` |
 | `text-size` | `extra-small` … `extra-extra-extra-large`, `accessibility-medium` … (simctl's names), or `accessibility1`–`accessibility5` |
 | `increase-contrast`, `reduce-motion`, `reduce-transparency`, `bold-text`, `button-shapes`, `on-off-labels`, `differentiate-without-color` | `on`, `off` |
+| `voiceover` | `on`, `off`: what the app is told. Nothing speaks and touches stay as they are |
 | `orientation` | how the device is held: `portrait`, `portrait-upside-down`, `landscape-left`, `landscape-right` |
 | `keyboard` | `hardware`: the Mac's keyboard types (default); `software`: the on-screen keyboard comes up |
 | `locale` | the app's language and region: `cs`, `ar_EG`, `pt-BR` |

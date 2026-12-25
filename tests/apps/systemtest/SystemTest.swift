@@ -127,6 +127,14 @@ func describe(_ n: UNNotification) -> String {
   }
 }
 
+struct VoiceOverEvents: ViewModifier {
+  @Environment(\.accessibilityVoiceOverEnabled) var on
+
+  func body(content: Content) -> some View {
+    content.onChange(of: on) { event("SwiftUI's VoiceOver \($1)") }
+  }
+}
+
 @main struct SystemTest: App {
   @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
   @Environment(\.scenePhase) var phase
@@ -141,7 +149,10 @@ func describe(_ n: UNNotification) -> String {
       NotificationCenter.default.addObserver(forName: UIAccessibility.darkerSystemColorsStatusDidChangeNotification, object: nil, queue: nil) { _ in
         event("contrast changed")
       }
-      event("contrast \(UIAccessibility.isDarkerSystemColorsEnabled), bold \(UIAccessibility.isBoldTextEnabled), motion \(UIAccessibility.isReduceMotionEnabled)")
+      NotificationCenter.default.addObserver(forName: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil, queue: nil) { _ in
+        event("VoiceOver \(UIAccessibility.isVoiceOverRunning)")
+      }
+      event("contrast \(UIAccessibility.isDarkerSystemColorsEnabled), bold \(UIAccessibility.isBoldTextEnabled), motion \(UIAccessibility.isReduceMotionEnabled), VoiceOver \(UIAccessibility.isVoiceOverRunning)")
     }
   }
 
@@ -151,6 +162,7 @@ func describe(_ n: UNNotification) -> String {
         Color.black.ignoresSafeArea()
       } else {
         ContentView()
+          .modifier(VoiceOverEvents())
           .onOpenURL { event("url \($0.absoluteString)") }
           .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { event("link \($0.webpageURL?.absoluteString ?? "-")") }
       }

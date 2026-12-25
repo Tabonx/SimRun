@@ -19,6 +19,9 @@
 - (void)_hardwareKeyboardAvailabilityChanged;
 @end
 
+extern CFStringRef kAXSVoiceOverTouchEnabledNotification;
+extern int _AXSVoiceOverTouchEnabled(void);
+
 static NSMutableDictionary<NSString *, NSString *> *gSettings;
 static BOOL gStarted;
 
@@ -28,6 +31,17 @@ NSString *SRSetting(NSString *key) {
 NSDictionary<NSString *, NSString *> *SRSettings(void) {
   return [gSettings copy];
 }
+
+// What apps ask for whether VoiceOver runs. The Simulator has none.
+static int my_AXSVoiceOverTouchEnabled(void) {
+  NSString *set = gSettings[@"voiceover"];
+  return set ? [set isEqualToString:@"on"] : _AXSVoiceOverTouchEnabled();
+}
+__attribute__((used, section("__DATA,__interpose"))) static struct {
+  const void *n, *o;
+} interposers[] = {
+  { (const void *)my_AXSVoiceOverTouchEnabled, (const void *)_AXSVoiceOverTouchEnabled },
+};
 
 // ---------- the keys and their values
 static NSDictionary<NSString *, NSString *> *TextSizes(void) {   // simctl's names, and SwiftUI's for the accessibility sizes
@@ -76,7 +90,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     v[@"time-zone"] = @[ @"a time zone (Europe/Prague)" ];
     v[@"layout-direction"] = @[ @"ltr", @"rtl" ];
     v[@"keyboard"] = @[ @"hardware", @"software" ];
-    v[@"springboard"] = @[ @"on", @"off" ];
+    v[@"springboard"] = v[@"voiceover"] = @[ @"on", @"off" ];
     v[@"orientation"] = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
     for (NSString *key in Switches()) {
       v[key] = @[ @"on", @"off" ];
@@ -149,6 +163,8 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
       ApplySwitch(key, value);
     } else if ([key isEqualToString:@"keyboard"] && gStarted) {
       [(id)UIDevice.currentDevice _hardwareKeyboardAvailabilityChanged];
+    } else if ([key isEqualToString:@"voiceover"] && gStarted) {
+      CFNotificationCenterPostNotification(CFNotificationCenterGetLocalCenter(), kAXSVoiceOverTouchEnabledNotification, NULL, NULL, true);
     } else if ([key isEqualToString:@"time-zone"]) {
       SRTimeZoneSet(value);
       if (gStarted) {

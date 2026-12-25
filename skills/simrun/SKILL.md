@@ -261,7 +261,7 @@ simrun set MyApp keyboard=software               # the on-screen keyboard; tap i
 simrun set MyApp appearance=default              # back; without pairs it prints what is set
 ```
 
-- A wrong key lists them all: contrast, motion, bold text, `layout-direction=rtl` and more.
+- A wrong key lists them all: contrast, motion, bold text, `voiceover=on` (the app takes VoiceOver for running), `layout-direction=rtl` and more.
 - `run --set <key>=<value>` starts the app with one. The next launch has the defaults again.
 - The app turns only if it supports the orientation. After turning, points are those of the turned screen.
 
