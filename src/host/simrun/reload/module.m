@@ -232,7 +232,7 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
   }
 }
 
-- (BOOL)compile:(NSDictionary<NSString *, NSString *> *)objects inputs:(NSDictionary<NSString *, NSString *> *)inputs errors:(NSString **)errors {
+- (BOOL)compile:(NSDictionary<NSString *, NSString *> *)objects errors:(NSString **)errors {
   [_sources filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *source, id bindings) {
     return !access(source.fileSystemRepresentation, F_OK);
   }]];
@@ -250,7 +250,7 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
         [arguments addObject:@"-primary-file"];
         [outputs addObjectsFromArray:@[ @"-o", objects[source] ]];
       }
-      [arguments addObject:inputs[source] ?: source];
+      [arguments addObject:self->_inputs[source] ?: source];
     }
     [arguments addObjectsFromArray:outputs];
     NSString *output;
@@ -280,8 +280,12 @@ static NSArray<NSString *> *Without(NSArray<NSString *> *arguments, NSSet<NSStri
     *errors = [NSString stringWithFormat:@"the build has no command that writes the interface of %@", _name];
     return NO;
   }
-  NSString *file = [directory stringByAppendingFormat:@"/%@.swiftmodule", _name];
-  return !SRTool([[_emit arrayByAddingObjectsFromArray:_sources] arrayByAddingObjectsFromArray:@[ @"-o", file ]], NULL, errors);
+  NSMutableArray<NSString *> *arguments = [_emit mutableCopy];
+  for (NSString *source in _sources) {
+    [arguments addObject:_inputs[source] ?: source];
+  }
+  [arguments addObjectsFromArray:@[ @"-o", [directory stringByAppendingFormat:@"/%@.swiftmodule", _name] ]];
+  return !SRTool(arguments, NULL, errors);
 }
 
 - (void)useInterfaceOf:(SRModule *)module in:(NSString *)directory {

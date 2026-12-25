@@ -129,19 +129,19 @@ enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
   [order sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(SRModule *a, SRModule *b) {
     return [b imports:a] ? NSOrderedAscending : [a imports:b] ? NSOrderedDescending : NSOrderedSame;
   }];
+  NSString *copies = [_directory stringByAppendingPathComponent:@"final"];
+  [NSFileManager.defaultManager createDirectoryAtPath:copies withIntermediateDirectories:YES attributes:nil error:nil];
   for (SRModule *module in order) {
-    NSDictionary<NSString *, NSString *> *mine = [objects objectForKey:module];
     NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
     for (NSString *source in _final) {
-      NSData *text = SRMakeFinal(source, _final[source]);
-      NSString *copy = [[_directory stringByAppendingPathComponent:@"final"] stringByAppendingPathComponent:source.lastPathComponent];
-      [NSFileManager.defaultManager createDirectoryAtPath:copy.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-      if (mine[source] && [text writeToFile:copy atomically:YES]) {
+      NSString *copy = [copies stringByAppendingPathComponent:source.lastPathComponent];
+      if ([module.sources containsObject:source] && [SRMakeFinal(source, _final[source]) writeToFile:copy atomically:YES]) {
         inputs[source] = copy;
       }
     }
+    module.inputs = inputs;
     NSString *said = nil;
-    if (![module compile:mine inputs:inputs errors:&said]) {
+    if (![module compile:[objects objectForKey:module] errors:&said]) {
       *error = said;
       return nil;
     }

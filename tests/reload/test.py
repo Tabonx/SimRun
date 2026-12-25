@@ -180,9 +180,14 @@ def solo():
     app.reload("method added to a class: edited", says="Store.reset")
     app.tap("Reset")
     app.shows("method added to a class: the edit is called", "total is 5", "launches 2")
+    app.tap("Tap")
+    app.edit(counter, ('Button("Reset")', 'Button("Back to 5")'))
+    app.reload("method added to a class: a caller edited alone", says="CounterView.body")
+    app.tap("Back to 5")
+    app.shows("method added to a class: called from a caller edited alone", "total is 5", "launches 3")
     app.edit(store, ("var count = 0", "var count = 0\n    var other = 1"))
     app.reload("stored property added to a class", NEEDS_RELAUNCH, "Store changed.*other")
-    app.shows("stored property added to a class: the app goes on", "total is 5", "launches 2")
+    app.shows("stored property added to a class: the app goes on", "total is 5", "launches 3")
     app.edit(store, ("\n    var other = 1", ""))
 
     simrun("eval", app.name, "await app.getByTestId('BackButton').tap()")   # "Solo" until iOS 27.2, "Back" since 27.3
