@@ -39,7 +39,7 @@ NSArray<UIWindow *> *SRShellAllWindows(void) {
 NSArray<UIWindow *> *SRShellWindows(void) {
   NSMutableArray<UIWindow *> *windows = [[UIWindow allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES] mutableCopy];
   [windows filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(UIWindow *w, NSDictionary *bindings) {
-    return w.windowScene && ![NSStringFromClass(w.class) isEqualToString:@"UIRootSceneWindow"];
+    return w.windowScene && ![w isKindOfClass:NSClassFromString(@"UIRootSceneWindow")];
   }]];
   [windows sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
     double x = [[a.windowScene valueForKeyPath:@"_effectiveSettings.level"] doubleValue],
