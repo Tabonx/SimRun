@@ -128,18 +128,42 @@ static NSDictionary *Entry(NSURLRequest *request, NSData *body, SRNetworkAnswer 
             @"timings": @{ @"send": @0, @"wait": @(round(ms)), @"receive": @0 } };
 }
 
+static NSArray<NSDictionary *> *EntriesIn(NSString *path) {
+  NSData *d = [NSData dataWithContentsOfFile:path];
+  NSDictionary *har = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] : nil;
+  return [har isKindOfClass:NSDictionary.class] ? har[@"log"][@"entries"] : nil;
+}
+static NSData *Line(NSDictionary *entry) {
+  return [NSJSONSerialization dataWithJSONObject:entry options:NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes error:NULL];
+}
+
+// A file to add to that is empty or that another tool wrote gets the form that entries are added to: kEnd at its end.
+static void Prepare(void) {
+  NSData *there = SRNetworkAddsToReplay() ? [NSData dataWithContentsOfFile:RecordPath()] : nil;
+  NSData *end = [kEnd dataUsingEncoding:NSUTF8StringEncoding];
+  if (there && [there rangeOfData:end options:NSDataSearchBackwards | NSDataSearchAnchored range:NSMakeRange(0, there.length)].length) {
+    return;
+  }
+  NSMutableData *d = [[@"{\"log\":{\"version\":\"1.2\",\"creator\":{\"name\":\"SimRun\",\"version\":\"1\"},\"entries\":[" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
+  const char *separator = "\n";
+  for (NSDictionary *entry in there ? EntriesIn(RecordPath()) : nil) {
+    [d appendBytes:separator length:strlen(separator)];
+    [d appendData:Line(entry)];
+    separator = ",\n";
+  }
+  [d appendData:end];
+  [d writeToFile:RecordPath() atomically:YES];
+}
+
 void SRNetworkRecord(NSURLRequest *request, NSData *body, SRNetworkAnswer *answer, NSDate *start, double ms) {
   static dispatch_queue_t queue;
   static NSFileHandle *file;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     queue = dispatch_queue_create("dev.simrun.network.record", DISPATCH_QUEUE_SERIAL);
-    NSString *head = @"{\"log\":{\"version\":\"1.2\",\"creator\":{\"name\":\"SimRun\",\"version\":\"1\"},\"entries\":[";
     [NSFileManager.defaultManager createDirectoryAtPath:RecordPath().stringByDeletingLastPathComponent withIntermediateDirectories:YES
                                              attributes:nil error:NULL];
-    if (!SRNetworkAddsToReplay() || ![NSFileManager.defaultManager fileExistsAtPath:RecordPath()]) {
-      [[head stringByAppendingString:kEnd] writeToFile:RecordPath() atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-    }
+    Prepare();
     file = [NSFileHandle fileHandleForUpdatingAtPath:RecordPath()];
     if (!file) {
       fprintf(stderr, "[network] can't write the recording %s\n", RecordPath().UTF8String);
@@ -147,8 +171,7 @@ void SRNetworkRecord(NSURLRequest *request, NSData *body, SRNetworkAnswer *answe
   });
   request = [request copy];
   dispatch_async(queue, ^{
-    NSData *json = [NSJSONSerialization dataWithJSONObject:Entry(request, body, answer, start, ms)
-                                                   options:NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes error:NULL];
+    NSData *json = Line(Entry(request, body, answer, start, ms));
     if (!json || !file) {
       return;
     }
@@ -190,9 +213,7 @@ SRNetworkAnswer *SRNetworkRecorded(NSURLRequest *request, NSData *body) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     answers = [NSMutableDictionary dictionary];
-    NSData *d = [NSData dataWithContentsOfFile:ReplayPath()];
-    NSDictionary *har = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] : nil;
-    NSArray *entries = [har isKindOfClass:NSDictionary.class] ? har[@"log"][@"entries"] : nil;
+    NSArray *entries = EntriesIn(ReplayPath());
     if (!entries && !SRNetworkAddsToReplay()) {
       fprintf(stderr, "[network] %s is no recording: every request will fail\n", ReplayPath().UTF8String);
     }

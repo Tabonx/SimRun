@@ -219,6 +219,18 @@ class Network(RepeatTest):
         self.assertEqual(ask("/busy")[0][:3], "503")
         self.assertNotEqual(ask("/busy"), ask("/busy"))
 
+    def test_adds_to_a_file_of_another_tool(self):
+        file = self.path("other.har")
+        for text, before in [("", 0), (json.dumps({"log": {"entries": [
+                {"request": {"method": "GET", "url": "https://example.com/"}, "response": {"status": 200}}]}}, indent=2), 1)]:
+            with open(file, "w") as f:
+                f.write(text)
+            self.launch("--record", file, "--replay", file)
+            self.assertRegex(self.fetch(), "^200")
+            simrun("quit", "RepeatTest")
+            with open(file) as f:
+                self.assertEqual(len(json.load(f)["log"]["entries"]), before + 1)
+
     def test_idle_without_telemetry(self):
         route = "app.route('**/x', async route => { await sleep(4000); await route.abort(); })"
         fetch = "await app.getByRole('button', { name: 'Fetch' }).tap(); return await app.waitForIdle({ quiet: 200, timeout: 2000 })"
