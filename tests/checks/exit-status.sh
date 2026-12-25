@@ -12,6 +12,9 @@ simrun eval no-such-app 1 2>&1 | grep -q 'No running app matches' || fail "error
 simrun run -p $PROFILE $APPS/Hello.app > $TMP/log 2>&1 &
 run=$!
 until simrun eval Hello -p $PROFILE true 2>/dev/null; do kill -0 $run || fail "Hello didn't start"; sleep 0.2; done
+echo "if (true) {
+  console.log('from stdin')
+}" | simrun eval Hello -p $PROFILE - | grep -q 'from stdin' || fail "eval - runs the script on stdin"
 simrun quit Hello -p $PROFILE || fail "quit"
 wait $run
 (( $? == 0 )) || fail "a quit app's exit status isn't 0"

@@ -206,7 +206,7 @@ int Connect(BOOL start, NSDictionary **err) {
     return s;
   }
   if (!start) {
-    *err = Error(@"not_running", @"SimRun isn't running");
+    *err = Error(@"not_running", @"SimRun isn't running: it quits after 10 minutes without an app, and `simrun run` starts it");
     return -1;
   }
   // serialize server start-up between concurrent clients

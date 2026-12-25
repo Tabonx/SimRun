@@ -33,6 +33,10 @@ int Eval(NSArray<NSString *> *args) {
                       @"--snapshot": @"snapshot", @"--video": @"video", @"--sheet": @"sheet" }, @[ @"--snapshot" ], 1, 2, o, rest)) {
     return kUsage;
   }
+  if (rest.count == 2 && [rest[1] isEqual:@"-"] && !o[@"file"]) {
+    [rest removeLastObject];
+    o[@"file"] = @"-";
+  }
   if (rest.count == 2 && o[@"file"]) {
     return Usage();
   }

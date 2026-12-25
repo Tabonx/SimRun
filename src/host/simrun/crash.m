@@ -17,10 +17,16 @@ static BOOL IsOf(NSString *app, NSDictionary *crash) {
       [summary rangeOfString:app options:NSCaseInsensitiveSearch | NSAnchoredSearch].length;
 }
 
+// Its title names the profile, unless that's the default one.
+static BOOL IsIn(NSString *profile, NSDictionary *crash) {
+  NSString *summary = crash[@"summary"];
+  return [summary containsString:[NSString stringWithFormat:@" — %@ [", profile]] || [summary containsString:[NSString stringWithFormat:@" — %@ (pid ", profile]];
+}
+
 int Crash(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"--list": @"list" }, @[ @"--list" ], 0, 1, o, rest)) {
+  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"--list": @"list" }, @[ @"--list" ], 0, 1, o, rest)) {
     return kUsage;
   }
   char dir[1024];
@@ -30,7 +36,7 @@ int Crash(NSArray<NSString *> *args) {
   NSArray *names = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:@(dir) error:nil] sortedArrayUsingSelector:@selector(compare:)];
   for (NSString *name in names.reverseObjectEnumerator) {
     NSDictionary *crash = Kept(name);
-    if (crash && (!app || IsOf(app, crash))) {
+    if (crash && (!app || IsOf(app, crash)) && (!o[@"profile"] || IsIn(o[@"profile"], crash))) {
       [found addObject:crash];
     }
   }
