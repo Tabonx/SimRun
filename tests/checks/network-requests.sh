@@ -61,3 +61,39 @@ for (let i = 0; i < 100 && app.network.requests("**/routed").length < 2; i++) {
 }
 expect(await ended("**/routed")).toBe("route");
 JS
+
+# A request is answered by the script whose route it is, whatever other scripts do meanwhile.
+simrun eval NetTest -p $PROFILE <<JS || fail "a route that answers later"
+app.unroute();
+app.route("**/later", async route => {
+  await sleep(1500);
+  await route.fulfill({ status: 299 });
+});
+JS
+simrun eval NetTest -p $PROFILE --timeout 1 <<JS
+app.route("**/dropped", async () => {
+  app.unroute("**/dropped");
+  await sleep(60000);
+});
+objc.send("Net", "load:", "$url/later");
+objc.send("Net", "load:", "$url/dropped");
+await new Promise(() => {});
+JS
+simrun eval NetTest -p $PROFILE <<JS || fail "requests of two scripts, one cancelled"
+const answer = async pattern => {
+  for (let i = 0; i < 200 && !app.network.requests(pattern).at(-1)?.from; i++) {
+    await sleep(50);
+  }
+  const { status, error, from } = app.network.requests(pattern).at(-1);
+  return [status ?? error, from].join(" ");
+};
+expect(await answer("**/later")).toBe("299 route");
+expect(await answer("**/dropped")).toBe("200 network");
+let refused = "";
+try {
+  app.route("**/x");
+} catch (e) {
+  refused = e.message;
+}
+expect(refused).toMatch(/^route needs/);
+JS

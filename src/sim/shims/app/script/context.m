@@ -48,10 +48,17 @@ static const double kMaxSliceMS = 10000;
 - (void)screenshotTo:(NSString *)path then:(JSValue *)done;
 @end
 
-dispatch_block_t SRInScript(dispatch_block_t body) {
+void (^SRScriptScope(void))(dispatch_block_t body) {
   SRScript *script = gScript;
-  return ^{
+  return ^(dispatch_block_t body) {
     [script perform:body];
+  };
+}
+
+dispatch_block_t SRInScript(dispatch_block_t body) {
+  void (^perform)(dispatch_block_t) = SRScriptScope();
+  return ^{
+    perform(body);
   };
 }
 
