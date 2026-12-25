@@ -45,6 +45,7 @@ class Widgets(AppTest):
 
     def test_extension_crashes(self):
         self.assertIn("exited (Trace/BPT trap", self.do("widgets", "-o", self.images.name, "--kind", "broken", status=1))
+        self.assertEqual(simrun_json("widgets", self.app, "-o", self.images.name, "--kind", "broken")[0], 1)
         self.assertEqual(self.draw("--kind", "colors", "--limit", "1")["widgets"][0]["kind"], "colors")
 
 

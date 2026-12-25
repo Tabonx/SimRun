@@ -234,8 +234,8 @@ int Widgets(NSArray<NSString *> *args) {
   a[@"limit"] = o[@"limit"] ? @([o[@"limit"] integerValue]) : nil;
   a[@"dark"] = o[@"dark"] ? @YES : nil;
   NSDictionary *reply = System(@"widgets", rest[0], a, o);
-  if (reply[@"error"] || gJSON) {
-    return Done(reply, @"drawn");
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
   }
   int status = kOK;
   NSMutableArray *rows = [NSMutableArray array];
@@ -252,6 +252,10 @@ int Widgets(NSArray<NSString *> *args) {
         status = kFailed;
       }
     }
+  }
+  if (gJSON) {
+    PrintJSON(reply);
+    return status;
   }
   [rows insertObject:o[@"output"] ? @[ @"KIND", @"FAMILY", @"FROM", @"IMAGE" ] : @[ @"KIND", @"NAME", @"FAMILIES" ] atIndex:0];
   PrintTable(rows);
