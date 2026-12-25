@@ -57,6 +57,16 @@ class Notifications(AppTest):
         self.push(ALERT)
         self.assertEqual(self.listed()["badge"], 5)
 
+    def test_nothing_to_deliver_or_tap_when_revoked(self):
+        self.allow()
+        self.tap("Notify at noon")
+        self.wait("scheduled noon")
+        self.do("privacy", "revoke", "notifications")
+        self.assertIn("notifications are denied", self.do("notifications", "deliver", "noon", status=1))
+        self.do("quit")
+        self.assertIn("notifications are denied", self.push(ALERT, "--tap", status=1))
+        self.assertFalse([e for e in self.events() if e.startswith("response")])
+
     def test_scheduled(self):
         self.allow()
         self.tap("Notify in 2 seconds")

@@ -573,6 +573,11 @@ static void SRTap(UNNotification *n, NSDictionary *args, SRSystemReply reply) {
 }
 
 static NSString *const kHidden = @"There is nothing to tap: the app was in front and didn't have the notification shown as a banner or in the list. Put it in the background first";
+static NSString *const kNoAlert = @"The payload has no alert to tap";
+static NSString *SRNotShown(void) {   // why nothing of a notification is shown, nil if it is
+  return SRAllowed() ? nil : [NSString stringWithFormat:@"Not shown: notifications are %@. Allow them with: simrun privacy %@ grant notifications",
+                                                        SRStatus() == UNAuthorizationStatusDenied ? @"denied" : @"not allowed yet (the app hasn't asked)", NSBundle.mainBundle.bundleIdentifier];
+}
 static NSString *const kNothing = @"The payload has nothing to show and isn't content-available: iOS would drop it";
 static UNNotification *SRPushed(NSDictionary *payload, NSString **error) {
   if (![payload isKindOfClass:NSDictionary.class] || ![payload[@"aps"] isKindOfClass:NSDictionary.class]) {
@@ -643,13 +648,11 @@ static void SRPush(NSDictionary *args, SRSystemReply reply) {
     result[@"presented"] = presented ? SRNames(presented.unsignedIntegerValue) : nil;
     BOOL taps = [args[@"tap"] boolValue];
     if (!SRAllowed()) {
-      NSString *note = [NSString stringWithFormat:@"Not shown: notifications are %@. Allow them with: simrun privacy %@ grant notifications",
-                                                  SRStatus() == UNAuthorizationStatusDenied ? @"denied" : @"not allowed yet (the app hasn't asked)", NSBundle.mainBundle.bundleIdentifier];
       if (taps) {
-        reply(nil, note);
+        reply(nil, SRNotShown());
         return;
       }
-      result[@"note"] = note;
+      result[@"note"] = SRNotShown();
     } else if (taps) {
       if (SRFind(n.request.identifier)) {
         SRTap(n, args, reply);
@@ -744,6 +747,10 @@ void SRNotificationsStart(void) {
         reply(nil, [NSString stringWithFormat:@"No pending notification %@", args[@"id"] ?: @"without an id"]);
         return;
       }
+      if (SRNotShown()) {
+        reply(nil, SRNotShown());
+        return;
+      }
       if (!request.trigger.repeats) {
         [gPending removeObjectForKey:request.identifier];
         [gSince removeObjectForKey:request.identifier];
@@ -778,7 +785,9 @@ void SRNotificationsStart(void) {
   };
   SRSystemOnLaunch(@"push", ^(NSDictionary *args, SRSystemMade made) {
     launch(args, ^(NSString **error) {
-      return SRPushed(args[@"payload"], error);
+      UNNotification *n = SRPushed(args[@"payload"], error);
+      *error = n ? SRNotShown() ?: SRIsVisible(n.request.content) ? nil : kNoAlert : *error;
+      return *error ? nil : n;
     }, made);
   });
   SRSystemOnLaunch(@"notifications-tap", ^(NSDictionary *args, SRSystemMade made) {
