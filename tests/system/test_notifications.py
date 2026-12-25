@@ -67,6 +67,16 @@ class Notifications(AppTest):
         self.assertIn("notifications are denied", self.push(ALERT, "--tap", status=1))
         self.assertFalse([e for e in self.events() if e.startswith("response")])
 
+    def test_push_to_fetch_for_and_tap(self):
+        self.allow()
+        self.do("background")
+        both = {**ALERT, "aps": {**ALERT["aps"], **SILENT["aps"]}}
+        self.push(both, "--tap")
+        events = self.wait("phase active")
+        response = 'response com.apple.UNNotificationDefaultActionIdentifier to a UUID "Hello" (UNPushNotificationTrigger)'
+        self.assertEqual([e for e in events if e.startswith(("remote", "response"))], ["remote notification alert", response])
+        self.assertIn("no alert to tap", self.push(SILENT, "--tap", status=1))
+
     def test_scheduled(self):
         self.allow()
         self.tap("Notify in 2 seconds")

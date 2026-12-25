@@ -613,23 +613,34 @@ static void SRPush(NSDictionary *args, SRSystemReply reply) {
     reply(nil, kNothing);
     return;
   }
+  dispatch_block_t finish = ^{
+    if (![args[@"tap"] boolValue]) {
+      reply(result, nil);
+    } else if (SRNotShown() || !SRIsVisible(c)) {
+      reply(nil, SRNotShown() ?: kNoAlert);
+    } else if (!SRFind(n.request.identifier)) {
+      reply(nil, kHidden);
+    } else {
+      SRTap(n, args, reply);
+    }
+  };
   dispatch_block_t fetch = ^{
     if (!fetches) {
-      reply(result, nil);
+      finish();
       return;
     }
     if (!SRTakesPushesInBackground()) {
       result[@"note"] = @"Not handed over to fetch: the app doesn't have the background mode remote-notification";
-      reply(result, nil);
+      finish();
       return;
     }
-    __block BOOL replied = NO;
+    __block BOOL finished = NO;
     void (^once)(NSString *) = ^(NSString *how) {
       dispatch_async(gQueue, ^{
-        if (!replied) {
-          replied = YES;
+        if (!finished) {
+          finished = YES;
           result[@"fetch"] = how;
-          reply(result, nil);
+          finish();
         }
       });
     };
@@ -646,21 +657,7 @@ static void SRPush(NSDictionary *args, SRSystemReply reply) {
   }
   SRDeliver(n, ^(NSNumber *presented) {
     result[@"presented"] = presented ? SRNames(presented.unsignedIntegerValue) : nil;
-    BOOL taps = [args[@"tap"] boolValue];
-    if (!SRAllowed()) {
-      if (taps) {
-        reply(nil, SRNotShown());
-        return;
-      }
-      result[@"note"] = SRNotShown();
-    } else if (taps) {
-      if (SRFind(n.request.identifier)) {
-        SRTap(n, args, reply);
-      } else {
-        reply(nil, kHidden);
-      }
-      return;
-    }
+    result[@"note"] = SRNotShown();
     fetch();
   });
 }
