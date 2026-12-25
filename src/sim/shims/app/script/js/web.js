@@ -13,11 +13,17 @@ const helpers = `
   const visible = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
   const name = e => (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].innerText) || e.placeholder ||
                      (/^(submit|button|reset)$/.test(e.type) && e.value) || e.innerText || e.alt || e.title || '').trim().replace(/\\s+/g, ' ');
+  const all = selector => {
+    const roots = [document];
+    for (const root of roots) { root.querySelectorAll('*').forEach(e => { if (e.shadowRoot) { roots.push(e.shadowRoot); } }); }
+    return roots.flatMap(root => [...root.querySelectorAll(selector)]).filter(visible);
+  };
   const find = selector => {
-    if (!selector.startsWith('text=')) { return [...document.querySelectorAll(selector)].find(visible); }
+    if (!selector.startsWith('text=')) { return all(selector)[0]; }
     const text = selector.slice(5).trim().toLowerCase();
-    const all = [...document.querySelectorAll('a,button,input,select,textarea,label,[role],[onclick],h1,h2,h3,h4,h5,h6,p,li,td,span,div')].filter(visible);
-    const found = all.find(e => name(e).toLowerCase() === text) || all.filter(e => name(e).toLowerCase().includes(text)).pop();
+    const named = all('a,button,input,select,textarea,label,[role],[onclick],h1,h2,h3,h4,h5,h6,p,li,td,span,div');
+    const exact = named.filter(e => name(e).toLowerCase() === text);
+    const found = exact.find(e => !exact.some(o => o !== e && e.contains(o))) || named.filter(e => name(e).toLowerCase().includes(text)).pop();
     return found && found.tagName === 'LABEL' && found.control || found;
   };`;
 
@@ -85,12 +91,18 @@ const web = Object.freeze(internal.named(internal.trackAll({
   },
   // taps it, scrolled into view first, with a real touch
   click: async (selector, options) => {
-    const { x, y } = await on('click', selector, `
-      e.scrollIntoView({ block: 'center', inline: 'nearest' });
-      await new Promise(done => setTimeout(done, 50));
-      const r = e.getBoundingClientRect(), v = visualViewport;
-      return { x: (r.x + r.width / 2 - v.offsetLeft) * v.scale, y: (r.y + r.height / 2 - v.offsetTop) * v.scale };`, options);
-    const p = native.web.point(x, y);
+    const timeout = options?.timeout ?? defaults.timeout;
+    const { done, value: p } = await poll(async () => {
+      const { x, y } = await on('click', selector, `
+        e.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+        const r = e.getBoundingClientRect();
+        return { x: r.x + r.width / 2 + scrollX, y: r.y + r.height / 2 + scrollY };`, options);
+      const value = await new Promise(resolve => native.web.point(x, y, resolve));
+      return { done: !!value?.reaches, value };
+    }, timeout);
+    if (!done) {
+      throw new Error(`web.click: timed out after ${timeout} ms: something over the page covers ${selector}`);
+    }
     await internal.tapAt(p.x, p.y);
     await waitForIdle();
   },

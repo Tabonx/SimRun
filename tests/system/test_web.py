@@ -113,6 +113,24 @@ class Page(AppTest):
             return `${seen} ${await hits()}`""")
         self.assertEqual(seen, "true,false b20,after,")
 
+    def test_click(self):
+        far = "<style>html { scroll-behavior: smooth }</style><input id=small style='font-size:10px'><div style='height:3000px'></div>"
+        self.assertEqual(self.show(far + "<p id=line><button id=far>Far</button></p>", """
+            await web.click('#far'); await web.click('text=Far');
+            await web.click('#small'); await sleep(1000);   // iOS zooms in to it
+            await web.click('#far');
+            return hits()"""), "far,far,small,far,")
+
+    def test_click_waits_for_what_covers_the_page(self):
+        self.launch()
+        done = simrun("eval", self.app, """await web.waitFor('h1');
+            const alert = objc.send("UIAlertController", "alertControllerWithTitle:message:preferredStyle:", "Over it", null, 1);
+            const window = objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow");
+            objc.send(objc.send(window, "rootViewController"), "presentViewController:animated:completion:", alert, false, null);
+            await app.getByText('Over it').waitFor();
+            await web.click('input', { timeout: 500 })""")
+        self.assertIn("something over the page covers input", done.stderr)
+
 
 class WebInspector(AppTest):
     app = "WebTest"
