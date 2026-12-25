@@ -34,6 +34,11 @@ static int ActivateSocket(const char *name, int **fds, size_t *count) {
   uint32_t length = htonl(hello.length);
   write(stay, &length, sizeof length);
   write(stay, hello.bytes, hello.length);
+  [NSThread detachNewThreadWithBlock:^{   // and it reads what every client is told, or webinspectord drops it
+    char told[4096];
+    while (read(stay, told, sizeof told) > 0) {
+    }
+  }];
   *fds = malloc(sizeof **fds);
   **fds = listener;
   *count = 1;

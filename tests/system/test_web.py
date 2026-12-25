@@ -140,12 +140,12 @@ class Page(AppTest):
 class WebInspector(AppTest):
     app = "WebTest"
 
-    def apps(self, path):
+    def apps(self, path, name):
         """what a client is told when it connects, as ios_webkit_debug_proxy does"""
         with socket.socket(socket.AF_UNIX) as client:
             client.settimeout(10)
             client.connect(path)
-            message = plistlib.dumps({"__selector": "_rpc_reportIdentifier:", "__argument": {"WIRConnectionIdentifierKey": "test"}},
+            message = plistlib.dumps({"__selector": "_rpc_reportIdentifier:", "__argument": {"WIRConnectionIdentifierKey": name}},
                                      fmt=plistlib.FMT_BINARY)
             client.sendall(struct.pack(">I", len(message)) + message)
             with client.makefile("rb") as stream:
@@ -159,8 +159,8 @@ class WebInspector(AppTest):
         self.launch()
         self.eval("await web.waitFor('body')")
         path = self.do("webinspector").strip()
-        for client in range(3):   # the daemon would end with the first
-            self.assertIn("process-WebTest", self.apps(path))
+        for client in range(100):   # the daemon would end with the first
+            self.assertIn("process-WebTest", self.apps(path, f"client {client}"))
 
     def test_needs_a_running_app(self):
         simrun("quit", self.app)
