@@ -108,7 +108,7 @@ static JSValue *SRReturnValue(NSInvocation *inv, JSContext *c) {
     case 'B':
       return [V valueWithBool:RET(bool) inContext:c];
     case 'c':
-      return [V valueWithBool:RET(char) != 0 inContext:c];
+      return [V valueWithInt32:RET(signed char) inContext:c];
     case 'C':
       return [V valueWithUInt32:RET(unsigned char) inContext:c];
     case 's':
@@ -170,7 +170,11 @@ static JSValue *SRSend(void) {
       return SRThrow([NSString stringWithFormat:@"objc.send: unsupported argument type %s", [sig getArgumentTypeAtIndex:i]]);
     }
   }
-  [inv invoke];
+  @try {
+    [inv invoke];
+  } @catch (id e) {
+    return SRThrow([NSString stringWithFormat:@"objc.send: %@ threw %@", [a[1] toString], e]);
+  }
   return SRReturnValue(inv, SRCurrentContext());
 }
 

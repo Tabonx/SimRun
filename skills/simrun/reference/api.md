@@ -259,7 +259,7 @@ order, without key presses. Use `press` for keys; keys are mapped as on a US key
 
 | | |
 |---|---|
-| `objc.send(target, "selector:with:", ...args)` | Sends a message. `target` is an object from an earlier call or a class name. |
+| `objc.send(target, "selector:with:", ...args)` | Sends a message. `target` is an object from an earlier call or a class name. An Objective-C exception is thrown in the script. |
 | `objc.class(name)` | Returns a class. |
 | `objc.describe(object)` | Returns the object's `-description`. |
 | `objc.methods(className, filter?)` | Lists the methods the class itself defines, not its superclasses, as `"+classMethod"` or `"-instanceMethod"`. `filter` keeps those containing it. |

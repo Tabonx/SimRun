@@ -2,7 +2,7 @@
 //   exit <n> | abort | exception   before it has drawn anything
 //   blank                          runs, but never draws
 //   later                          draws, and aborts a second after launch
-// Without one it shows a label.
+// Without one it shows a label. A script aborts it with objc.send("FailTest", "abort").
 #import <UIKit/UIKit.h>
 
 @interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
@@ -27,6 +27,15 @@
   UISceneConfiguration *c = [[UISceneConfiguration alloc] initWithName:nil sessionRole:session.role];
   c.delegateClass = SceneDelegate.class;
   return c;
+}
+@end
+
+@interface FailTest : NSObject
+@end
+@implementation FailTest
++ (void)abort {
+  fprintf(stderr, "%s\n", [NSThread.callStackSymbols componentsJoinedByString:@"\n"].UTF8String);
+  abort();
 }
 @end
 
