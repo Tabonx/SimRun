@@ -76,6 +76,10 @@ class Purchases(AppTest):
         self.tap("Buy pro")
         self.wait("bought pro in Xcode")
 
+    def test_the_app_transaction(self):
+        self.tap("App transaction")
+        self.wait("app 1, at first 1 of 1970-01-01T00:00:00Z in Xcode")   # what StoreKit testing in Xcode gives
+
     def test_a_new_launch(self):
         self.store("buy", "pro")
         self.launch(arguments=("-show", "store"))

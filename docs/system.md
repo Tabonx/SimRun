@@ -192,6 +192,10 @@ simrun store MyApp fail on                      # purchases fail
 `use` and `off` end the profile's storekitd, so an app that already runs finds the change when it next asks for its
 products. It notices an expired subscription within half a minute.
 
+`AppTransaction.shared` is what it is in Xcode: `originalPurchaseDate` is 1 January 1970, and `originalAppVersion` the
+app's own CFBundleVersion. StoreKit doesn't ask again after a failure, so an app that asked before `use` has to be
+launched again.
+
 No dialog asks to confirm a purchase in the app: it is bought at once. SimRun drives storekitd through the
 `SKTestSession` of the runtime's StoreKitTest.framework (`src/sim/common/store.m`): in the app, or in `simstore`, a program
 of its own, when the app doesn't run. storekitd knows a client by the bundle around its program, so `simstore` runs as a
