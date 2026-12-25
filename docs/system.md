@@ -176,6 +176,8 @@ a changed file.
 Each [profile](architecture.md#data-containers) has its own file and transactions, for each iOS runtime. They are in its
 data container, so a saved state has them too. `clear` forgets the transactions. `off` keeps them for the next `use`.
 
+The app needn't run. Its profile must have run once.
+
 ```bash
 simrun store MyApp                              # its products and transactions
 simrun store MyApp buy com.me.pro               # outside the app, which gets it in Transaction.updates
@@ -189,8 +191,9 @@ simrun store MyApp fail on                      # purchases fail
 products. It notices an expired subscription within half a minute.
 
 No dialog asks to confirm a purchase in the app: it is bought at once. SimRun drives storekitd through the
-`SKTestSession` of the runtime's StoreKitTest.framework (`src/sim/common/store.m`). Without a file,
-the App Store has no account and sells nothing.
+`SKTestSession` of the runtime's StoreKitTest.framework (`src/sim/common/store.m`): in the app, or in `simstore`, a program
+of its own, when the app doesn't run. storekitd knows a client by the bundle around its program, so `simstore` runs as a
+copy in a bundle with the app's Info.plist. Without a file, the App Store has no account and sells nothing.
 
 ## The app as LaunchServices knows it
 

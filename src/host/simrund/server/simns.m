@@ -134,6 +134,24 @@
       [self launch:r];
     }
   }
+  ns.control = MACH_PORT_NULL;
+  [self tellWaiting:ns];
+}
+
+- (void)when:(SRSimns *)ns up:(dispatch_block_t)block {
+  if (!ns || ns.control) {
+    block();
+    return;
+  }
+  ns.waiting = ns.waiting ?: [NSMutableArray array];
+  [ns.waiting addObject:block];
+}
+- (void)tellWaiting:(SRSimns *)ns {
+  NSArray<dispatch_block_t> *waiting = ns.waiting;
+  ns.waiting = nil;
+  for (dispatch_block_t block in waiting) {
+    block();
+  }
 }
 
 - (void)drainControlOf:(SRSimns *)ns {
@@ -246,6 +264,7 @@
         [self launchFromTemplate:r];
       }
     }
+    [self tellWaiting:ns];
     [self pairDevices];
   }
 }

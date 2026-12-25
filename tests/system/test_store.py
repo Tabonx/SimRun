@@ -25,7 +25,7 @@ class Purchases(AppTest):
         self.events()
         self.tap("List purchases")
         self.wait_until(lambda: any(line.startswith("owned:") for line in self.peek()))
-        return self.events()[-1]
+        return [line for line in self.events() if line.startswith("owned:")][-1]
 
     def peek(self):
         return [line[7:] for line in self.log().splitlines() if line.startswith("event: ")][self.seen:]
@@ -102,6 +102,25 @@ class Purchases(AppTest):
         self.launch(arguments=("-show", "store"))
         self.assertEqual(self.bought(), ["pro"])
         self.assertEqual(self.owned(), 'owned: ["pro"]')
+
+    def test_while_closed(self):
+        self.tap("Buy pro")
+        self.wait("bought pro in Xcode")
+        self.assertEqual(simrun("quit", self.app).returncode, 0)
+        self.store("refund", "pro")
+        self.assertEqual(self.store("buy", "coffee")["transactions"][1]["product"], "coffee")
+        self.assertIn("no transaction monthly", self.do("store", "refund", "monthly", status=1))
+        self.store("buy", "monthly")
+        self.store("fail", "on")
+        self.launch(arguments=("-show", "store"))
+        self.tap("List purchases")
+        self.wait('owned: ["monthly"]')
+        self.tap("Buy pro")
+        self.wait("pro failed")
+        simrun("quit", self.app)
+        self.store("off")
+        self.assertIn("has no .storekit file", self.do("store", status=1))
+        self.assertIn("No app", simrun("store", "NoSuchApp").stderr)
 
     def test_mistakes(self):
         self.assertIn("no product tea, only coffee, pro, monthly", self.do("store", "buy", "tea", status=1))

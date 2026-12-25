@@ -4,6 +4,7 @@
 // It keeps what it knows in its home: that of a data container (SIMRUN_CONTAINER, simns.c) or the one all apps share.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#include <sqlite3.h>
 #import "common.h"
 
 #define LOG(fmt, ...) fprintf(stderr, "[storekitd.dylib] " fmt "\n", ##__VA_ARGS__)
@@ -83,6 +84,21 @@ static void KeepSettings(Class manager) {
   });
 }
 
+static NSString *GroupContainer(NSString *group) {
+  return [NSString pathWithComponents:@[ NSHomeDirectory(), @"Library/Group Containers", group ]];
+}
+
+// It trusts the receipts it has for some seconds, but may have ended before it heard of a refund: it asks again.
+static void ForgetReceipts(void) {
+  sqlite3 *db = NULL;
+  NSString *file = [GroupContainer(@"group.com.apple.storekit") stringByAppendingPathComponent:@"Library/Caches/storeUser.db"];
+  if (!sqlite3_open_v2(file.fileSystemRepresentation, &db, SQLITE_OPEN_READWRITE, NULL)) {
+    sqlite3_exec(db, "update iap_receipts_properties_v2 set last_updated = 0", NULL, NULL, NULL);
+    sqlite3_exec(db, "update iap_subscription_status_properties_v2 set last_updated = 0", NULL, NULL, NULL);
+  }
+  sqlite3_close(db);
+}
+
 __attribute__((constructor)) static void Init(void) {
   if (SRProcessRole() != SRRoleApp) {
     return;
@@ -95,8 +111,9 @@ __attribute__((constructor)) static void Init(void) {
     return YES;
   });
   Swizzle(NSFileManager.class, "containerURLForSecurityApplicationGroupIdentifier:", ^NSURL *(id manager, NSString *group) {
-    return [NSURL fileURLWithPath:[NSString pathWithComponents:@[ NSHomeDirectory(), @"Library/Group Containers", group ]] isDirectory:YES];
+    return [NSURL fileURLWithPath:GroupContainer(group) isDirectory:YES];
   });
+  ForgetReceipts();
   if (objc_getClass("OctaneManager")) {
     KeepSettings(objc_getClass("OctaneManager"));
   }

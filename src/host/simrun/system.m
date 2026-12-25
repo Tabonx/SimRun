@@ -8,7 +8,7 @@ NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictio
   double timeout = options[@"timeout"] ? [options[@"timeout"] doubleValue] : 60;
   NSMutableDictionary *req = [@{ @"action": @"system", @"instance": app, @"name": name, @"args": args, @"timeout": @(timeout) } mutableCopy];
   req[@"profile"] = options[@"profile"];
-  NSDictionary *reply = Ask(req, NO, timeout + 60, nil, nil);
+  NSDictionary *reply = Ask(req, [name isEqual:@"store"], timeout + 60, nil, nil);
   if (reply[@"exception"]) {   // "Error: what is wrong", then where in SimRun's own script
     NSString *text = [reply[@"exception"] componentsSeparatedByString:@"\n"].firstObject;
     return Error([reply[@"code"] isEqual:@"timeout"] ? @"timeout" : @"failed", @"%@", [text hasPrefix:@"Error: "] ? [text substringFromIndex:7] : text);

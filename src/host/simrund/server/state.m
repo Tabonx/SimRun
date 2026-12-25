@@ -205,7 +205,7 @@ static NSArray<NSString *> *Called(NSString *name) {
 
 // The app a request names, and the profile it means: that of the one instance there is, unless the request says.
 - (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err {
-  NSString *app = SRString(d, @"app"), *given = SRString(d, @"profile");
+  NSString *app = SRString(d, @"app") ?: SRString(d, @"instance"), *given = SRString(d, @"profile");
   *profile = [SREnvironment normalizedProfile:given];
   if (!given && !app.absolutePath) {
     NSDictionary *none = nil;

@@ -154,7 +154,7 @@ static const char kUsageText[] =
   "  store <pid | app> [-p <profile>] buy | expire | renew | refund | approve | decline <product | transaction>\n"
   "                             test purchases: use has the app sell what a StoreKit file of Xcode says, until off;\n"
   "                             the others do what a customer or the App Store would. Alone: products and transactions.\n"
-  "                             Each profile has its own\n"
+  "                             Each profile has its own; the app needn't run\n"
   "  addmedia <pid | app> [-p <profile>] <file>...\n"
   "                             put images, videos and contacts (.vcf) in the photo library and the contacts, which all\n"
   "                             apps share\n"

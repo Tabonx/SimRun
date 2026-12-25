@@ -1,13 +1,10 @@
 // pairing.m — see pairing.h.
 #import "pairing.h"
 #import "environment.h"
+#import "tool.h"
 #include "simns_proto.h"
-#include <spawn.h>
-#include <sys/wait.h>
 
 #define LOG(fmt, ...) fprintf(stderr, "[pairing] %s\n", [NSString stringWithFormat:fmt, ##__VA_ARGS__].UTF8String)
-extern char **environ;
-extern int posix_spawnattr_setspecialport_np(posix_spawnattr_t *, mach_port_t, int);
 
 @implementation SRPairDevice
 @end
@@ -93,49 +90,11 @@ static void Register(mach_port_t control, NSString *name, mach_port_t port) {
   mach_msg(&r.h, MACH_SEND_MSG, sizeof r, 0, 0, 0, 0);
 }
 
-// Runs simpair in `device`'s namespace against `peer`; its output goes to SimRun's log. Its exit status, or -1.
+// Runs simpair in `device`'s namespace against `peer`. Its exit status, or -1.
 static int RunSimpair(SRPairDevice *device, NSString *peer) {
-  SRPlatform platform = [SRRuntime runtimeAtRoot:device.root].platform;
-  NSString *exe = [[SREnvironment libraryDirectoryForPlatform:platform] stringByAppendingPathComponent:@"simpair"];
-  NSMutableDictionary *vars = [[SREnvironment simulatorVariablesForRoot:device.root] mutableCopy];
-  vars[@"XPC_SIMULATOR_LAUNCHD_NAME"] = @"dev.simrun.simns";
-  vars[@"XPC_FLAGS"] = @"0x0";
-  NSMutableArray *env = [NSMutableArray array];
-  for (char **e = environ; *e; e++) {
-    [env addObject:@(*e)];
-  }
-  NSArray *all = [SREnvironment environment:env withOverrides:vars];
-  char **cenv = calloc(all.count + 1, sizeof(char *));
-  int k = 0;
-  for (NSString *kv in all) {
-    if (![kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {
-      cenv[k++] = (char *)kv.UTF8String;
-    }
-  }
-  char *argv[] = { (char *)exe.UTF8String, (char *)peer.UTF8String, NULL };
-  posix_spawnattr_t at;
-  posix_spawnattr_init(&at);
-  posix_spawnattr_setspecialport_np(&at, device.nsPort, TASK_BOOTSTRAP_PORT);
-  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
-  posix_spawn_file_actions_t fa;
-  posix_spawn_file_actions_init(&fa);
-  for (int i = 0; i < 3; i++) {
-    posix_spawn_file_actions_addinherit_np(&fa, i);
-  }
-  pid_t pid = 0;
-  int r = posix_spawn(&pid, argv[0], &fa, &at, argv, cenv);
-  posix_spawn_file_actions_destroy(&fa);
-  posix_spawnattr_destroy(&at);
-  free(cenv);
-  mach_port_deallocate(mach_task_self(), device.nsPort);
+  mach_port_t port = device.nsPort;
   device.nsPort = MACH_PORT_NULL;
-  if (r) {
-    LOG(@"spawn %@: %s", exe, strerror(r));
-    return -1;
-  }
-  int st = 0;
-  while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-  return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+  return SRRunTool(SRToolPath(@"simpair", device.root), @[ peer ], device.root, nil, port, NULL);
 }
 
 @implementation SRPairing {

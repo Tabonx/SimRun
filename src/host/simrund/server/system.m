@@ -1,6 +1,8 @@
 // system.m — `simrun openurl`, `background`, `push`…: what iOS does to an app (docs/system.md). The app's system module
 // does it, asked by a script; what is here is what the app can't do itself: being launched for it.
 #import "server.h"
+#import "device/tool.h"
+#include <sys/stat.h>
 
 static NSString *JSON(id object) {
   NSData *data = [NSJSONSerialization dataWithJSONObject:object options:NSJSONWritingFragmentsAllowed error:nil];
@@ -10,6 +12,41 @@ static NSString *JSON(id object) {
 NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run) {
   NSDictionary *launch = run[@"launch"];
   return [launch isKindOfClass:NSDictionary.class] && [NSJSONSerialization isValidJSONObject:launch] ? @{ @"SYSTEM_LAUNCH": JSON(launch) } : nil;
+}
+
+// A copy of simstore in a bundle that says it is the app: storekitd knows its clients by theirs. nil if the app is gone.
+static NSString *StoreProgram(NSString *ident, NSString *root) {
+  NSString *shared = [[SREnvironment deviceDataDirectoryForPlatform:[SRRuntime runtimeAtRoot:root].platform] stringByAppendingPathComponent:@"Library/SimRun"];
+  NSString *app = [NSDictionary dictionaryWithContentsOfFile:[[shared stringByAppendingPathComponent:@"Apps"] stringByAppendingPathComponent:ident]][@"path"];
+  NSString *info = [app stringByAppendingPathComponent:@"Info.plist"], *name = [NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleExecutable"];
+  if (!name) {
+    return nil;
+  }
+  NSFileManager *fm = NSFileManager.defaultManager;
+  NSString *bundle = [[shared stringByAppendingPathComponent:@"Stores"] stringByAppendingPathComponent:[ident stringByAppendingPathExtension:@"app"]];
+  NSString *program = [bundle stringByAppendingPathComponent:name], *tool = SRToolPath(@"simstore", root);
+  NSString *copy = [bundle stringByAppendingPathComponent:@"Info.plist"];
+  if ([fm contentsEqualAtPath:info andPath:copy] && [fm contentsEqualAtPath:tool andPath:program]) {   // another profile's may run
+    return program;
+  }
+  [fm removeItemAtPath:bundle error:nil];
+  [fm createDirectoryAtPath:bundle withIntermediateDirectories:YES attributes:nil error:nil];
+  [fm copyItemAtPath:info toPath:copy error:nil];
+  return [fm copyItemAtPath:tool toPath:program error:nil] ? program : nil;
+}
+
+// The runtime whose store the app used last in `container`, or nil.
+static NSString *StoreRuntime(NSString *container) {
+  NSString *stores = [container stringByAppendingPathComponent:@"Library/SimRun/StoreKit"], *root = nil;
+  struct stat st, last = {0};
+  for (SRRuntime *rt in SREnvironment.installedRuntimes) {
+    if (!stat([[stores stringByAppendingPathComponent:rt.build] stringByAppendingPathComponent:@"on"].fileSystemRepresentation, &st) &&
+        st.st_mtime > last.st_mtime) {
+      last = st;
+      root = rt.root;
+    }
+  }
+  return root;
 }
 
 @implementation SRServer (System)
@@ -29,9 +66,39 @@ NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run) {
     [self relaunch:again client:client];
     return;
   }
+  if (!r && [name isEqual:@"store"]) {
+    [self storeRequest:d client:client];
+    return;
+  }
   NSMutableDictionary *eval = [d mutableCopy];
   eval[@"source"] = [NSString stringWithFormat:@"system.perform(%@, %@)", JSON(name), JSON(args)];
   eval[@"json"] = @YES;
   [self evalRequest:eval client:client];
+}
+
+// `store` of an app that doesn't run: simstore does it, on the runtime the app used last.
+- (void)storeRequest:(NSDictionary *)d client:(SRClient *)client {
+  NSDictionary *err = nil;
+  NSString *profile = nil, *ident = [self identifierFor:d profile:&profile error:&err];
+  NSString *container = ident ? [SREnvironment containerPathForIdentifier:ident profile:profile] : nil;
+  if (ident && access(container.fileSystemRepresentation, F_OK)) {
+    err = SRError(@"failed", @"%@ has no data in profile %@: run it there first", ident, profile ?: @"default");
+  }
+  NSString *root = [self endedInstanceMatching:ident profile:profile ?: @"default"].runtimeRoot ?: StoreRuntime(container) ?: SREnvironment.runtimeRoot;
+  NSString *program = err ? nil : StoreProgram(ident, root);
+  if (!program) {
+    [client finish:err ?: SRError(@"failed", @"The bundle of %@ is gone from where it ran: run it again first", ident)];
+    return;
+  }
+  SRSimns *simns = [self simnsForRoot:root];
+  [self when:simns up:^{
+    mach_port_t port = simns ? [self newNamespaceIn:simns container:container] : MACH_PORT_NULL;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSData *said = nil;
+      SRRunTool(program, @[ JSON(d[@"args"]) ], root, @{ @"HOME": container, @"CFFIXED_USER_HOME": container }, port, &said);
+      NSDictionary *reply = said.length ? [NSJSONSerialization JSONObjectWithData:said options:0 error:nil] : nil;
+      [client finish:reply ?: SRError(@"failed", @"Can't reach the App Store of %@ (simstore, see SimRun's log)", ident)];
+    });
+  }];
 }
 @end
