@@ -12,6 +12,7 @@ class Purchases(AppTest):
         self.launch(arguments=("-show", "store"))
         self.store("use", PRODUCTS)
         self.store("clear")   # the next transaction is 0
+        self.launch(arguments=("-show", "store"))   # one that ran before hears of purchases only after a while
 
     def store(self, *args):
         status, value = simrun_json("store", self.app, *args)
@@ -34,8 +35,7 @@ class Purchases(AppTest):
         self.assertEqual([(p["id"], p["type"], p["price"]) for p in self.store()["products"]],
                          [("coffee", "Consumable", "0.99"), ("pro", "NonConsumable", "7.99"), ("monthly", "RecurringSubscription", "1.99")])
         self.tap("List purchases")
-        self.wait('products: ["coffee $0.99", "monthly $1.99", "pro $7.99"]')
-        self.wait_until(lambda: self.owned() == "owned: []", 30)   # storekitd hears of what setUp cleared after a while
+        self.assertIn('products: ["coffee $0.99", "monthly $1.99", "pro $7.99"]', self.wait("owned: []"))
 
     def test_buying_in_the_app(self):
         self.tap("Buy pro")
