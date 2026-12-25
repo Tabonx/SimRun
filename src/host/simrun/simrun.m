@@ -893,6 +893,7 @@ int main(int argc, char **argv) {
     if ([cmd isEqualToString:@"help"] || [cmd isEqualToString:@"-h"] || [cmd isEqualToString:@"--help"]) {
       return Help(args);
     }
+    gJSON = [args containsObject:@"--json"];
     return FailWith(Error(@"usage", @"unknown command %@: %@", cmd, Meant(cmd)), nil);
   }
 }

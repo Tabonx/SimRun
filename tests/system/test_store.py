@@ -144,7 +144,7 @@ class Purchases(AppTest):
         self.assertIn("store can't sell", self.do("store", "sell", "pro", status=1))
         self.assertIn("is on, cancel or off", self.do("store", "fail", "maybe", status=1))
         self.assertIn("is on or off", self.do("store", "ask-to-buy", "cancel", status=1))
-        self.assertIn("buy what?", self.do("store", "buy", status=1))
+        self.assertIn("buy what?", self.do("store", "buy", status=2))
 
     def test_vendor(self):
         self.tap("Vendor")

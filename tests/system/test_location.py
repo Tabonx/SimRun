@@ -74,7 +74,7 @@ class Location(AppTest):
         self.assertIn("takes an object", self.eval("system.setLocation('50,14').catch(String)"))
         for wrong in (("set", "50"), ("set", "50,14x"), ("set",), ("start", "50,14"), ("start", "--speed", "0", "50,14", "51,14"),
                       ("clear", "50,14"), ("there", "50,14")):
-            self.do("location", *wrong, status=1)
+            self.do("location", *wrong, status=2)
 
 
 if __name__ == "__main__":

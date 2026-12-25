@@ -320,6 +320,12 @@ class Exits(unittest.TestCase):
         self.assertEqual(simrun_json("eval")[0], 2)
         self.assertEqual(simrun_json("list", "--bogus")[1]["error"]["code"], "usage")
         self.assertEqual(simrun("nonsense").returncode, 2)
+        for wrong in (["test", "-j", "abc", "x"], ["run", "--bogus"],
+                      ["test", "--bogus"], ["skill", "install", "--bogus"], ["webinspector", "--bogus"], ["nonsense"], ["inspect", "SUI", "--set", "1", "hidden=no"]):
+            with self.subTest(wrong):
+                status, reply = simrun_json(*wrong)
+                self.assertEqual((status, reply["error"]["code"]), (2, "usage"))
+        self.assertIn("# Driving iOS apps", simrun_json("skill")[1]["text"])
         self.assertIn("simrun eval <app> --snapshot", simrun("snapshot", "SUI").stderr)
         overview = simrun("help").stdout
         self.assertLess(overview.count("\n"), 50)

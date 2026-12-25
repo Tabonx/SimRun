@@ -703,7 +703,8 @@ int Test(NSArray<NSString *> *args) {
   NSInteger jobs = o[@"jobs"] ? [o[@"jobs"] integerValue] : 1;
   if (err || rest.count != 1 || jobs < 1) {
     if (err || gJSON) {
-      Fail(@"%@", err ?: jobs < 1 ? @"--jobs takes a number from 1" : [NSString stringWithFormat:@"one app, test bundle or .xctestrun file is needed, not %lu", rest.count]);
+      err = err ?: jobs < 1 ? @"--jobs takes a number from 1" : [NSString stringWithFormat:@"one app, test bundle or .xctestrun file is needed, not %lu", rest.count];
+      FailWith(Error(@"usage", @"%@", err), nil);
     }
     if (!gJSON) {
       fputs(kTestUsage, stderr);

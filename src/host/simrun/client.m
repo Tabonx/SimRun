@@ -321,7 +321,7 @@ NSDictionary *Request(NSDictionary *req, BOOL start) {
 // Splits `args` into options (taking a value each, but for the `flags` among `names`' keys, which are set to @YES; the
 // `lists` ones may be repeated, their values collected in an array) and positional arguments. Stops at the first
 // positional argument when `stopAtPositional` (run: the rest are the app's). Returns an error message or nil.
-NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
+static NSString *Split(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
                        NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional) {
   for (NSUInteger i = 0; i < args.count; i++) {
     NSString *a = args[i];
@@ -375,11 +375,16 @@ NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSStr
   }
   return nil;
 }
+NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
+                       NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional) {
+  NSString *problem = Split(args, names, flags, lists, stopAtPositional, options, positional);
+  gJSON = gJSON || (problem && [args containsObject:@"--json"]);   // it may come after what is wrong
+  return problem;
+}
 
 BOOL Parse(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSArray<NSString *> *flags, NSUInteger least,
            NSUInteger most, NSMutableDictionary *options, NSMutableArray *positional) {
   NSMutableArray *rest = positional ?: [NSMutableArray array];
-  gJSON = [args containsObject:@"--json"];   // also for what is wrong with an option before it
   NSString *err = ParseOptions(args, names, [NSSet setWithArray:flags ?: @[]], nil, NO, options ?: [NSMutableDictionary dictionary], rest);
   if (err) {
     FailWith(Error(@"usage", @"%@", err), nil);
