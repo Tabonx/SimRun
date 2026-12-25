@@ -23,7 +23,7 @@ for text in "'CrashTestException', reason: 'thrown on purpose'" "the exception w
   has $text "simrun run"
 done
 
-simrun run -p $PROFILE $TMP/$name kill 2> $TMP/err
+simrun run $TMP/$name kill 2> $TMP/err
 (( $? == 137 )) || fail "exit status after SIGKILL"
 has "crashed: Killed" "simrun run"
 
@@ -31,8 +31,11 @@ simrun crash $pid > $TMP/err || fail "simrun crash $pid"
 has "ReadNull + " "simrun crash $pid"
 simrun crash $name > $TMP/err || fail "simrun crash $name"
 has "crashed: Killed" "simrun crash $name"
+simrun crash $TMP/$name -p default > $TMP/err || fail "simrun crash <path> -p default"
+has "crashed: Killed" "simrun crash <path> -p default"
 simrun crash $name -p $PROFILE > $TMP/err || fail "simrun crash -p"
-has "crashed: Killed" "simrun crash -p"
+has "crashed: Abort trap" "simrun crash -p"
+simrun crash ${name%?} 2> /dev/null && fail "simrun crash found a crash of an app whose name only begins so"
 simrun crash $name -p another 2> /dev/null && fail "simrun crash -p found a crash of another profile"
 simrun crash --list > $TMP/err
 (( $(grep -c "$name .* crashed" $TMP/err) == 3 )) || fail "simrun crash --list"
