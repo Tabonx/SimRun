@@ -211,9 +211,8 @@ static NSString *LastWords(NSString *log) {
     [client finish:SRError(@"launch_failed", @"%@", err)];
     return;
   }
-  NSArray<SRRequest *> *running = [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing];
-  for (SRRequest *other in running) {
-    if (!r.appPath || ![other.appPath isEqualToString:r.appPath] || !SameProfile(other.profile, r.profile) || other.problem) {
+  for (SRRequest *other in r.appPath ? [self launchesOf:r.identifier profile:r.profile] : @[]) {
+    if (other.problem) {
       continue;
     }
     if (other.session.terminated) {
@@ -222,14 +221,15 @@ static NSString *LastWords(NSString *log) {
     }
     NSString *profile = r.profile ?: @"default";
     if (other.pid > 0) {
-      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %d). `simrun relaunch %d` starts it again; "
-                                                  "another profile (-p) runs a second copy", r.title, profile, other.pid, other.pid)];
+      NSString *from = [other.appPath isEqualToString:r.appPath] ? @"" : [@", from " stringByAppendingString:other.appPath ?: other.argv.firstObject];
+      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %d%@). `simrun relaunch %d` starts that one again; "
+                                                  "another profile (-p) runs a second copy", r.title, profile, other.pid, from, other.pid)];
     } else {
       [client finish:SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile)];
     }
     return;
   }
-  r.logPath = NewLogPath(r, running);
+  r.logPath = NewLogPath(r, [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing]);
   int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
   if (log < 0) {
     [client finish:SRError(@"launch_failed", @"Can't write %@: %s", r.logPath, strerror(errno))];

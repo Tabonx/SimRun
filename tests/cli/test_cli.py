@@ -106,6 +106,15 @@ class Launching(unittest.TestCase):
         self.assertEqual(status, 0, app)
         self.assertNotEqual(app["pid"], pid)
 
+    def test_a_copy_of_the_app_shares_its_data(self):
+        launch(FAIL_TEST)
+        with tempfile.TemporaryDirectory() as folder:
+            copy = shutil.copytree(FAIL_TEST, os.path.join(folder, "Copy.app"))
+            status, reply = launch(copy)
+            self.addCleanup(simrun, "quit", str(reply.get("pid")))
+            self.assertEqual(status, 7, reply)
+            self.assertIn(FAIL_TEST, reply["error"]["message"])
+
     def test_ends_with_the_process_it_runs_for(self):
         script = subprocess.Popen(["sleep", "600"])
         self.addCleanup(script.kill)
