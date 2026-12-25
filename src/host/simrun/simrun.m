@@ -470,12 +470,21 @@ static int Inspect(NSArray<NSString *> *args) {
   NSMutableArray *rest = [NSMutableArray array];
   // --set <id> <key>=<json value>: change a layer's property
   NSUInteger setAt = [a indexOfObject:@"--set"];
+  NSString *nid = nil, *assign = nil;
   NSDictionary *set = nil;
   if (setAt != NSNotFound) {
     if (setAt + 2 >= a.count) {
       return Usage();
     }
-    NSString *nid = a[setAt + 1], *assign = a[setAt + 2];
+    nid = a[setAt + 1];
+    assign = a[setAt + 2];
+    [a removeObjectsInRange:NSMakeRange(setAt, 3)];
+  }
+  if (!Parse(a, @{ @"-p": @"profile", @"--profile": @"profile", @"--png": @"png", @"--watch": @"watch", @"--check": @"check", @"--3d": @"3d" },
+             @[ @"--watch", @"--check", @"--3d" ], 1, 1, o, rest)) {
+    return kUsage;
+  }
+  if (assign) {
     NSRange eq = [assign rangeOfString:@"="];
     if (eq.location == NSNotFound || !nid.integerValue) {
       return Usage();
@@ -483,26 +492,23 @@ static int Inspect(NSArray<NSString *> *args) {
     NSString *json = [assign substringFromIndex:NSMaxRange(eq)];
     id value = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:NULL] : nil;
     if (json.length && !value) {
-      return Fail(@"--set: %@ isn't JSON (a number, true/false, [r, g, b, a], [x, y]…)", json);
+      return FailWith(Error(@"usage", @"--set: %@ isn't JSON (a number, true/false, [r, g, b, a], [x, y]…)", json), nil);
     }
     set = value ? @{ @"id": @(nid.integerValue), @"key": [assign substringToIndex:eq.location], @"value": value }
                 : @{ @"id": @(nid.integerValue), @"key": [assign substringToIndex:eq.location] };
-    [a removeObjectsInRange:NSMakeRange(setAt, 3)];
-  }
-  if (!Parse(a, @{ @"-p": @"profile", @"--profile": @"profile", @"--png": @"png", @"--watch": @"watch", @"--check": @"check", @"--3d": @"3d" },
-             @[ @"--watch", @"--check", @"--3d" ], 1, 1, o, rest)) {
-    return kUsage;
   }
   BOOL watch = [o[@"watch"] isEqual:@YES], check = [o[@"check"] isEqual:@YES], explode = [o[@"3d"] isEqual:@YES];
   if ((check && (watch || o[@"png"])) || (explode && !o[@"png"]) || (set && (watch || check || o[@"png"]))) {
     return Usage();
+  }
+  if (set) {
+    return Done(System(@"layer", rest[0], set, o), @"set");
   }
   NSMutableDictionary *req = About(@"inspect", rest[0], o);
   req[@"watch"] = o[@"watch"];
   req[@"check"] = o[@"check"];
   req[@"3d"] = o[@"3d"];
   req[@"png"] = o[@"png"] ? @YES : nil;
-  req[@"set"] = set;
   req[@"layers"] = gJSON ? @YES : nil;
   NSDictionary *err = nil;
   int s = Connect(NO, &err);
@@ -519,12 +525,6 @@ static int Inspect(NSArray<NSString *> *args) {
     }
     if (msg[@"error"]) {
       return FailWith(msg, nil);
-    }
-    if (set && msg[@"ok"]) {
-      if (gJSON) {
-        PrintJSON(@{ @"set": @YES });
-      }
-      return 0;
     }
     NSString *tree = [msg[@"tree"] isKindOfClass:NSString.class] ? msg[@"tree"] : nil;
     if (tree && check) {

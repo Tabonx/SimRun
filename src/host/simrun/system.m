@@ -27,7 +27,7 @@ static NSDictionary *Options(NSDictionary *more) {
 }
 
 // Prints what an operation did: with --json its value, or that it did.
-static int Done(NSDictionary *reply, NSString *what) {
+int Done(NSDictionary *reply, NSString *what) {
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }

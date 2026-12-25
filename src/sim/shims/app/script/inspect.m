@@ -946,19 +946,22 @@ void SRInspectDeadName(mach_port_t name) {
 // ---------------------------------------------------------------- edits from the inspector
 // A view's layer is changed through the view (hidden, alpha, backgroundColor, center, bounds), so UIKit's idea of it
 // stays the same; other layers directly. The change commits like any other and comes back to SimRun as a batch.
-void SRInspectEdit(NSDictionary *edit) {
+NSString *SRInspectEdit(NSDictionary *edit) {
   NSNumber *nid = edit[@"id"];
   NSString *key = edit[@"key"];
   id v = edit[@"value"];
   CALayer *l = [nid isKindOfClass:NSNumber.class] ? [gLayers objectForKey:nid] : nil;
   if (!l || ![key isKindOfClass:NSString.class]) {
-    VLOG("inspect: edit of a layer that has gone (#%s)", nid.description.UTF8String);
-    return;
+    return [NSString stringWithFormat:@"There is no layer %@: simrun inspect lists those there are now", nid];
   }
   UIView *view = [l.delegate isKindOfClass:UIView.class] ? (UIView *)l.delegate : nil;
   NSArray *a = [v isKindOfClass:NSArray.class] ? v : nil;
   CGColorRef color = NULL;
-  if ([key hasSuffix:@"Color"] && a.count == 4) {
+  NSString *problem = nil;
+  if ([key hasSuffix:@"Color"] && v && a.count != 4) {
+    return [NSString stringWithFormat:@"%@ is [red, green, blue, alpha], each from 0 to 1, or nothing", key];
+  }
+  if ([key hasSuffix:@"Color"] && v) {
     static CGColorSpaceRef ext;
     if (!ext) {
       ext = CGColorSpaceCreateWithName(kCGColorSpaceExtendedSRGB);
@@ -1012,12 +1015,14 @@ void SRInspectEdit(NSDictionary *edit) {
         l.bounds = b;
       }
     } else {
-      VLOG("inspect: can't edit %s", key.UTF8String);
+      problem = [NSString stringWithFormat:@"%@ can't be set to %@. There are hidden, opacity, masksToBounds, backgroundColor, borderWidth, borderColor, cornerRadius, "
+                                            "position [x, y] and size [width, height]", key, v];
     }
   } @catch (NSException *e) {
-    LOG("inspect: editing %s failed: %s", key.UTF8String, e.reason.UTF8String);
+    problem = [NSString stringWithFormat:@"%@ can't be set to %@: %@", key, v, e.reason];
   }
   if (color) {
     CGColorRelease(color);
   }
+  return problem;
 }

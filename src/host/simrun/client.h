@@ -67,6 +67,7 @@ int Test(NSArray<NSString *> *args);       // test/
 int Set(NSArray<NSString *> *args);        // set.m
 NSString *SettingsVariable(NSArray<NSString *> *pairs, NSString **problem);   // set.m: the SIMRUN_SETTINGS of `run --set`
 NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictionary *options);   // system.m: a system operation
+int Done(NSDictionary *reply, NSString *what);   // system.m: prints what it did
 int OpenURL(NSArray<NSString *> *args);    // system.m
 int Background(NSArray<NSString *> *args);
 int Foreground(NSArray<NSString *> *args);

@@ -229,6 +229,17 @@ class Scripts(unittest.TestCase):
     def test_fails_when_what_was_not_awaited_does(self):
         self.assertEqual(simrun("eval", "FailTest", "expect(app.getByText('x')).toBeVisible({ timeout: 100 }); return 1").returncode, 1)
 
+    def test_changes_a_layer_or_says_why_not(self):
+        layer = re.search("#([0-9]+) [(]UITransitionView", simrun("inspect", "FailTest").stdout)[1]
+        self.assertEqual(simrun_json("inspect", "FailTest", "--set", layer, "opacity=0.5"), (0, {"set": True}))
+        self.assertRegex(simrun("inspect", "FailTest").stdout, f"#{layer} .* alpha=0.5")
+        for number, value, why in ((999999, "opacity=1", "no layer 999999"), (layer, "nope=1", "There are hidden, opacity"),
+                                   (layer, 'backgroundColor="red"', r"\[red, green, blue, alpha\]")):
+            with self.subTest(value):
+                status, reply = simrun_json("inspect", "FailTest", "--set", str(number), value)
+                self.assertEqual(status, 1)
+                self.assertRegex(reply["error"]["message"], why)
+
     def test_awaited_together(self):
         done = simrun("eval", "FailTest", "await Promise.all([app.snapshot(), app.getByText('Still here').text()]); return 1")
         self.assertEqual((done.stdout, done.stderr), ("1\n", ""))
