@@ -13,6 +13,7 @@
 #include <mach-o/dyld_images.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/event.h>
@@ -34,6 +35,8 @@ static mach_port_t gSimRun, gCommands;
 static int gEvents;
 static int gArgc, gEnvironmentSize;
 static char **gArgv, **gEnvironment;
+static char *gArguments;             // the text of the arguments
+static size_t gArgumentsSize;
 static mach_port_t *gDyldPorts[3];   // what the two dylds (the Mac's and dyld_sim) keep of the port space
 
 // ---------------------------------------------------------------- dyld's own idea of the task
@@ -60,6 +63,14 @@ static uintptr_t *QoSClass(void) {
   uintptr_t slots;
   __asm__("mrs %0, TPIDRRO_EL0" : "=r"(slots));
   return (uintptr_t *)(slots & ~(uintptr_t)7) + 4;
+}
+
+// What ps shows: the text of the first arguments, which stays where the kernel put it. `strings` follow each other.
+static void ShowArguments(const char *strings, size_t size) {
+  char *text = gArguments;
+  size = size < gArgumentsSize ? size : gArgumentsSize - 1;
+  memcpy(text, strings, size);
+  memset(text + size, 0, gArgumentsSize - size);
 }
 
 static void Die(void) {
@@ -111,6 +122,7 @@ static void BecomeApp(const sr_template_launch_msg_t *m, char *strings, const in
   for (int i = 0; i < gArgc; i++, s += strlen(s) + 1) {
     gArgv[i] = s;
   }
+  ShowArguments(strings, (size_t)(s - strings));
   for (uint32_t i = 0; i < m->envc; i++, s += strlen(s) + 1) {
     gEnvironment[i] = s;
   }
@@ -270,6 +282,12 @@ __attribute__((constructor)) static void TemplateStart(int argc, char **argv, ch
   if (gEvents < 0 || kevent(gEvents, changes, 2, NULL, 0, NULL) || !SayReady()) {
     _exit(1);
   }
+  const char *name = strrchr(argv[0], '/');
+  char title[256];
+  int length = snprintf(title, sizeof title, "simrun: ready to launch %.200s", name ? name + 1 : argv[0]);
+  gArguments = argv[0];
+  gArgumentsSize = (size_t)(argv[argc - 1] + strlen(argv[argc - 1]) + 1 - argv[0]);
+  ShowArguments(title, (size_t)length + 1);
   pid_t simrun = getppid();
   for (;;) {
     struct kevent e;

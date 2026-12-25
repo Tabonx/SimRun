@@ -21,6 +21,8 @@ For each app that has run, SimRun keeps a process of it that stopped right after
   variables still have the template's values, so they are set again.
 - The first launch of an app makes its template and is forked from it as well.
 - The template is the app's parent. It reports the exit status to SimRun.
+- `ps` shows a template as `simrun: ready to launch <App>`, and an app with its real arguments, cut to the length the
+  template's had.
 
 `SIMRUN_TEMPLATES=0` in `simrun`'s environment launches without one.
 

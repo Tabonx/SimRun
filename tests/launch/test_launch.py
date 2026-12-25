@@ -61,8 +61,7 @@ class Templates(unittest.TestCase):
         return reply, report
 
     def templates(self):
-        apps = {app["pid"] for app in simrun_json("list")[1]["apps"]}
-        return {pid for pid, (_, command) in processes().items() if command == self.executable and pid not in apps}
+        return {pid for pid, (_, command) in processes().items() if command == f"simrun: ready to launch {self.binary}"}
 
     def assertForked(self, pid):
         self.assertIn(processes()[pid][0], self.templates())
@@ -78,6 +77,13 @@ class Templates(unittest.TestCase):
         self.assertEqual(len(self.templates()), 1)
         self.assertEqual([(r["last"], r["word"]) for r in (first, second)], [("one", "alpha"), ("two", "beta")])
         self.assertNotEqual(first["home"], second["home"])
+
+    def test_ps_tells_them_apart(self):
+        self.launch("one")
+        pid = self.launch("two", profile="b")[0]["pid"]
+        shown = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout.split()
+        self.assertEqual(shown, [self.executable, "two"])
+        self.assertEqual(len(self.templates()), 1)
 
     def test_same_as_a_spawned_app(self):
         forked = self.launch("same", profile="a", nice=5)[1]   # starts the server, which stays nice
@@ -126,7 +132,7 @@ class Templates(unittest.TestCase):
             simrun("quit", str(pid))
         self.assertTrue(until(lambda: len(self.templates()) <= 4), self.templates())
         simrun("stop")
-        self.assertTrue(until(lambda: not [c for _, c in processes().values() if c == self.executable]))
+        self.assertTrue(until(lambda: not [c for _, c in processes().values() if self.binary in c]))
 
     def test_template_dies(self):
         app = self.launch()[0]["pid"]
