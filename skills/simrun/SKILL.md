@@ -278,6 +278,8 @@ simrun test build/DerivedData/Build/Products/*.xctestrun
 simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/DerivedData/Build/Products/*.xctestrun
 ```
 
+- Only `build-for-testing` makes an `.xctestrun`. After another build, unit tests run from the app:
+  `simrun test …/MyApp.app/PlugIns/MyAppTests.xctest`.
 - It exits 1 if a test fails, and prints the failure's file and line, or what the app printed before a crash.
 - `-v` also shows what passing tests print, between the lines "Test Case … started" and "passed". It is long, so narrow it
   with `--only`. With `--json` it goes to stderr.
