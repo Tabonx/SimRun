@@ -601,7 +601,7 @@ static int WebInspector(NSArray<NSString *> *args) {
   o[@"instance"] = rest[0];
   NSDictionary *reply = Request(o, NO);
   if (reply[@"error"]) {
-    return FailWith(reply, rest[0]);
+    return FailWith(reply, nil);
   }
   for (int i = 0; !Listens(reply[@"socket"]); i++) {
     if (i == 100) {

@@ -325,6 +325,7 @@ class Exits(unittest.TestCase):
             with self.subTest(wrong):
                 status, reply = simrun_json(*wrong)
                 self.assertEqual((status, reply["error"]["code"]), (2, "usage"))
+        self.assertEqual(simrun_json("webinspector", "NoSuchApp")[0], 4)
         self.assertIn("# Driving iOS apps", simrun_json("skill")[1]["text"])
         self.assertIn("simrun eval <app> --snapshot", simrun("snapshot", "SUI").stderr)
         overview = simrun("help").stdout
