@@ -49,5 +49,11 @@ const key = name => app.getByRole('key', { name, exact: true });
 await app.set({ keyboard: 'software' });
 await key('q').tap();
 await expect(field('plain')).toHaveValue('typedxq');
+let typed = 'typedxq';
+for (const letter of 'wertyuio') {
+  await key(letter).tap();
+  typed += letter;
+  expect(await field('plain').value()).toBe(typed);   // at once: the tap waits for its letter
+}
 await expect(key('Dictate')).toHaveCount(1);
 return 'no keyboard, the app\'s own input views work, and so does the on-screen keyboard';

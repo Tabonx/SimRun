@@ -75,6 +75,14 @@ NSArray *SROtherParts(id e) {
   return others;
 }
 
+CGRect SRSeenIn(id e, CGRect r) {
+  if (![e isKindOfClass:UIView.class] || ![e clipsToBounds] || ![e window]) {
+    return r;
+  }
+  r = CGRectIntersection(r, UIAccessibilityConvertFrameToScreenCoordinates([e bounds], e));
+  return CGRectIsNull(r) ? CGRectZero : r;
+}
+
 static UIView *SRViewOf(id e) {
   while (e && ![e isKindOfClass:UIView.class]) {
     e = [e respondsToSelector:@selector(accessibilityContainer)] ? [e accessibilityContainer] : nil;
@@ -132,10 +140,14 @@ NSDictionary *SRTapPoint(id e) {
       own = own.superview;
     }
   }
-  CGRect f = CGRectIntersection([target accessibilityFrame], SRActiveScene().coordinateSpace.bounds);
+  CGRect seen = SRActiveScene().coordinateSpace.bounds;
+  for (UIView *v = SRViewOf(e) == e ? [e superview] : SRViewOf(e); v; v = v.superview) {
+    seen = SRSeenIn(v, seen);
+  }
+  CGRect f = CGRectIntersection([target accessibilityFrame], seen);
   if (CGRectIsEmpty(f)) {
     target = e;
-    f = CGRectIntersection([e accessibilityFrame], SRActiveScene().coordinateSpace.bounds);
+    f = CGRectIntersection([e accessibilityFrame], seen);
   }
   CGPoint p = [target accessibilityActivationPoint];
   CGRect whole = [target accessibilityFrame];

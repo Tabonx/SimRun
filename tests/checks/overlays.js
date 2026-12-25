@@ -220,4 +220,14 @@ await step('taps get to rows below a button that SwiftUI draws over them', async
   }
 });
 
+await step('rows that a short list cuts off are off screen, and taps scroll to them', async () => {
+  await app.getByTestId('BackButton').tap();
+  await app.scrollToEnd();
+  await button('Clipped').tap();
+  await expect(button('Row 2')).toBeVisible();
+  await expect(button('Row 9')).toBeHidden();
+  await button('Row 9').tap();
+  await expect(app.getByRole('heading', { name: 'row 9', exact: true })).toBeVisible();
+});
+
 console.log('all steps passed');

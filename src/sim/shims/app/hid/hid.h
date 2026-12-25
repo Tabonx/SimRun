@@ -59,6 +59,8 @@ void SRHIDKeyUsage(uint32_t hidUsage, bool down);
 void SRHIDKeyMac(uint16_t macKeyCode, bool down, uint32_t macModifierFlags);
 // Release all synthesized modifier keys (e.g. when the host window loses focus).
 void SRHIDReleaseModifiers(void);
+// Whether a lift still waits for UIKit to have the touch.
+bool SRHIDHoldsTouches(void);
 // Run `block` on the main thread once UIKit has the touches and has handled the keys sent before it; keys sent after it
 // wait for it to run. Keys are handled on a later turn of the run loop, text goes in at once (textinput.h): text that
 // comes after a key goes in from here.

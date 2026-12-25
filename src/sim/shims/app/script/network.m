@@ -34,14 +34,17 @@ void SRInstallNetworkBindings(JSValue *native) {
   // router(ask): ask(request, decide) for each request, whose decide takes null (go on), { error: code } or
   // { status, headers, body, base64 }; router(null): none
   network[@"router"] = ^(JSValue *ask) {
+    static NSMutableArray<dispatch_block_t> *scopes;   // of the scripts that asked, also once they have ended
+    static dispatch_block_t body;
     if (!ask.isObject) {
       SRNetworkSetRouter(nil);
+      scopes = nil;
       return;
     }
-    __block dispatch_block_t body = nil;   // on behalf of the script that is asking now, also once it has ended
-    dispatch_block_t inScript = SRInScript(^{
+    scopes = scopes ?: [NSMutableArray array];
+    [scopes addObject:SRInScript(^{
       body();
-    });
+    })];
     SRNetworkSetRouter(^(NSDictionary *request, void (^decide)(NSDictionary *)) {
       void (^answer)(NSDictionary *) = ^(NSDictionary *a) {
         if (![a isKindOfClass:NSDictionary.class]) {
@@ -54,10 +57,20 @@ void SRInstallNetworkBindings(JSValue *native) {
                                               : [body dataUsingEncoding:NSUTF8StringEncoding];
         decide(d);
       };
+      __block BOOL asked = NO;
       body = ^{
+        asked = YES;
         [ask callWithArguments:@[ ForScript(request), answer ]];
       };
-      inScript();
+      for (dispatch_block_t scope in scopes.reverseObjectEnumerator.allObjects) {   // that of a cancelled script does nothing
+        if (!asked) {
+          scope();
+        }
+      }
+      body = nil;
+      if (!asked) {
+        decide(nil);
+      }
     });
   };
   network[@"log"] = ^(NSString *line) {

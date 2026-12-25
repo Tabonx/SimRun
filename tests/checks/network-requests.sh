@@ -32,4 +32,32 @@ app.route("**/routed", { json: {} });
 load("$url/routed");
 expect(await ended("**/routed", 1)).toBe("GET /routed 200 route");
 expect(app.network.requests("**/routed").length).toBe(1);
+load("$url/redirect", "loadUnredirected:");
+expect(await ended("**/redirect", 2)).toBe("GET /redirect 302 network,GET /redirect 302 network");
+JS
+until simrun logs NetTest -p $PROFILE | grep -qE "^(loaded 302|failed NSCocoa)"; do sleep 0.1; done
+simrun logs NetTest -p $PROFILE | grep -q "^loaded 302" || fail "a redirect that the app declines"
+
+simrun eval NetTest -p $PROFILE --timeout 1 <<JS
+app.route("**/held", () => {});
+objc.send("Net", "load:", "$url/held");
+await new Promise(() => {});
+JS
+(( $? == 5 )) || fail "exit status of a script that takes too long"
+simrun eval NetTest -p $PROFILE <<JS || fail "requests after a script that was cancelled"
+const ended = async pattern => {
+  for (let i = 0; i < 200 && !app.network.requests(pattern).at(-1)?.from; i++) {
+    await sleep(50);
+  }
+  return app.network.requests(pattern).at(-1).from;
+};
+expect(await ended("**/held")).toBe("network");
+objc.send("Net", "load:", "$url/after");
+expect(await ended("**/after")).toBe("network");
+expect(app.network.requests("**/routed").length).toBe(1);
+objc.send("Net", "load:", "$url/routed");
+for (let i = 0; i < 100 && app.network.requests("**/routed").length < 2; i++) {
+  await sleep(50);
+}
+expect(await ended("**/routed")).toBe("route");
 JS

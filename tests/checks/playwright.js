@@ -36,4 +36,7 @@ await throwsMatching(() => page.snapshot().includes('x'), /gives a promise.*\(aw
 await throwsMatching(() => expect(page.snapshot()).toContain('x'), /got a promise from app\.snapshot\(\)/);
 await throwsMatching(() => expect(toggle).toBeGone(), /has no toBeGone\. It has: toBeVisible/);
 await throwsMatching(() => page.screenshot({ path: 'screen.txt' }), /has to end in \.png/);
+await throwsMatching(() => expect(page.getByRole('button')).not.toBeVisible({ timeout: 100 }), /received: \d+ elements/);
+await throwsMatching(() => expect(page.getByTestId('missing')).not.toBeDisabled({ timeout: 100 }), /received: no element/);
+await expect(page.getByTestId('missing')).not.toBeVisible();
 return 'all steps passed';

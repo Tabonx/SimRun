@@ -51,7 +51,8 @@ const fulfilled = ({ status = 200, headers = {}, contentType, body, json, base64
   return base64 !== undefined ? { status, headers: all, body: base64, base64: true } : { status, headers: all, body: body ?? '' };
 };
 
-const routes = [];   // the newest first
+const routes = [];   // the newest first, each with the run of its script
+const asked = new Set();   // what those are still to answer: { run, route }
 const ask = (request, decide) => {
   const next = from => {
     const at = routes.findIndex((r, i) => i >= from && r.matches(request.url));
@@ -59,7 +60,7 @@ const ask = (request, decide) => {
       decide(null);
       return;
     }
-    const { handler } = routes[at];
+    const { handler, run } = routes[at];
     if (typeof handler !== 'function') {
       decide(fulfilled(handler));
       return;
@@ -70,6 +71,7 @@ const ask = (request, decide) => {
         throw new Error('This request has been answered already');
       }
       decided = true;
+      asked.delete(waiting);
       f(...args);
     };
     const route = {
@@ -79,6 +81,8 @@ const ask = (request, decide) => {
       continue: once(() => decide(null)),
       fallback: once(() => next(at + 1)),
     };
+    const waiting = { run, route };
+    asked.add(waiting);
     const failed = e => {
       native.network.log(`route ${request.method} ${request.url}: ${e}`);
       if (!decided) {
@@ -101,10 +105,21 @@ const check = () => {
 };
 
 internal.network = {
+  // A cancelled script's functions never run again: its requests go on, and its routes are gone.
+  cancelled: run => {
+    const keep = routes.filter(r => r.run !== run);
+    if (keep.length < routes.length) {
+      routes.splice(0, routes.length, ...keep);
+      [...asked].filter(a => a.run === run).forEach(a => a.route.continue());
+    }
+    if (!routes.length) {
+      native.network.router?.(null);
+    }
+  },
   // handler: a function of (route, request), or the response itself
   route: (pattern, handler) => {
     check();
-    routes.unshift({ pattern, matches: matcher(pattern), handler });
+    routes.unshift({ pattern, matches: matcher(pattern), handler, run: internal.run });
     native.network.router(ask);
   },
   unroute: pattern => {

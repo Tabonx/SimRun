@@ -300,6 +300,10 @@ static NSDictionary *Image(NSData *png) {
     *error = ErrorText(reply);
     return @[];
   }
+  if (reply[@"pid"]) {   // of an app launched for it
+    reply = AppJSON(reply);
+    [_ours addObject:[reply[@"pid"] stringValue]];
+  }
   NSData *json = [NSJSONSerialization dataWithJSONObject:reply options:NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes error:nil];
   return @[ Text(reply.count ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : @"Done.") ];
 }

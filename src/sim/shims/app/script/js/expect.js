@@ -16,10 +16,10 @@ const textMatches = (actual, expected, substring) => {
 const show = v => v instanceof RegExp ? String(v) : JSON.stringify(v);
 
 // Each locator matcher: what it expects (for the message), and a check of the matching elements returning
-// { pass, received } (received: what was there instead, for the message).
-const one = (found, f) => found.length === 1 ? f(found[0]) : { pass: false, received: found.length ? `${found.length} elements` : 'no element' };
+// { pass, received } (received: what was there instead, for the message). `unsure`: neither it nor its opposite holds.
+const one = (found, f) => found.length === 1 ? f(found[0]) : { unsure: true, received: found.length ? `${found.length} elements` : 'no element' };
 const locatorMatchers = {
-  toBeVisible: () => ({ expected: 'visible', check: found => one(found, e => ({ pass: e.visible, received: 'off screen' })) }),
+  toBeVisible: () => ({ expected: 'visible', check: found => found.length ? one(found, e => ({ pass: e.visible, received: 'off screen' })) : { pass: false, received: 'no element' } }),
   toBeHidden: () => ({ expected: 'hidden', check: found => ({ pass: !found.some(e => e.visible), received: 'visible' }) }),
   toBeEnabled: () => ({ expected: 'enabled', check: found => one(found, e => ({ pass: !e.disabled, received: 'disabled' })) }),
   toBeDisabled: () => ({ expected: 'disabled', check: found => one(found, e => ({ pass: e.disabled, received: 'enabled' })) }),
@@ -44,13 +44,13 @@ const expectLocator = (locator, negated) => {
       let last;
       const r = await poll(async () => {
         last = check((await locator._find()).found);
-        return { done: last.pass !== negated };
+        return { done: !last.unsure && last.pass !== negated };
       }, timeout);
       if (r.done) {
         return;
       }
       throw new Error(`expect(${locator})${negated ? '.not' : ''}.${name}(${args.map(show).join(', ')}) failed after ${timeout} ms\n` +
-                      `  expected: ${negated ? 'not ' : ''}${expected}\n  received: ${negated ? expected : last.received}`);
+                      `  expected: ${negated ? 'not ' : ''}${expected}\n  received: ${negated && !last.unsure ? expected : last.received}`);
     };
   }
   return m;

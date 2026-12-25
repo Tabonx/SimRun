@@ -7,6 +7,8 @@
 bool SRTextHasFocus(void);
 // Where the cursor blinks in the focused text input, in pixels of the screen; CGRectNull if none does.
 CGRect SRTextBlink(void);
+// Whether the keyboard has yet to put in what was typed: it does so from a queue, with an idle main thread meanwhile.
+BOOL SRKeyboardWorks(void);
 // Commit `text` at the cursor, in place of the selection, as one edit: what the keyboard does for a typed character or
 // an input method's commit. The text input may refuse the edit, asked as the keyboard asks it (callShouldInsertText:,
 // which reaches a UITextField's delegate). Returns false if no text input has focus.

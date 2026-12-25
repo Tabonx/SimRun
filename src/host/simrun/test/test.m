@@ -467,8 +467,8 @@ static void Drain(int fd, NSMutableData *data) {
   for (;;) {
     NSMutableDictionary *plan = [@{ @"skip": done, @"serial": @(suspects || self.options[@"serial"]) } mutableCopy];
     plan[@"only"] = suspects ?: target.only;
-    plan[@"shard"] = work[@"shard"];
-    plan[@"shards"] = work[@"shards"];
+    plan[@"shard"] = suspects ? nil : work[@"shard"];   // they are of this process's share
+    plan[@"shards"] = suspects ? nil : work[@"shards"];
     plan[@"list"] = @(self.list);
     TestLaunch *l = [self launch:target plan:plan profile:profile];
     [done addObjectsFromArray:l.finished];

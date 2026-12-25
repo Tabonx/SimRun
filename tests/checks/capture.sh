@@ -34,6 +34,18 @@ echo '{ "a": { "tap": "x" } }' > wrong.json
 capture -o three -f wrong.json $APPS/SUI.app
 (( $? == 2 )) && grep -q "there is no tap, only args" $TMP/out || fail "a wrong state"
 
+cat > once.js <<'JS'
+({ first: async () => {
+  const defaults = objc.send('NSUserDefaults', 'standardUserDefaults');
+  if (!objc.send(defaults, 'boolForKey:', 'ran')) {
+    await app.getByRole('button', { name: 'Increment' }).tap();
+  }
+  objc.send(defaults, 'setBool:forKey:', true, 'ran');
+} })
+JS
+capture -o plain -f states.js --only first $APPS/SUI.app || fail "capture"
+capture -o again -f once.js --against plain $APPS/SUI.app && fail "the second try had the data of the first"
+
 simrun run --detach --headless -p signed-in $APPS/SUI.app > /dev/null
 simrun eval SUI "objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'setObject:forKey:', 'me', 'user')"
 simrun quit SUI

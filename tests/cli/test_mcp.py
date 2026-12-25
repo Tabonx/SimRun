@@ -1,11 +1,12 @@
 """`simrun mcp` over its own protocol (docs/cli.md)."""
 import base64
+import os
 import signal
 import struct
 import time
 import unittest
 
-from simrun import FAIL_TEST, MCP, SUI, running, simrun
+from simrun import FAIL_TEST, MCP, ROOT, SUI, running, simrun
 
 
 def tearDownModule():
@@ -110,6 +111,16 @@ class Ending(unittest.TestCase):
         for part in ("crashed (SIGABRT)", " main + ", "FailTest: abort"):
             self.assertIn(part, text)
         self.assertEqual(mcp.close(), 0)
+
+    def test_an_app_that_a_link_launches(self):
+        mcp = MCP()
+        self.assertTrue(mcp.call("launch", app=os.path.join(ROOT, "build", "apps", "SystemTest.app"))[0])
+        self.assertTrue(mcp.call("quit")[0])
+        worked, text, _ = mcp.call("system", operation="openurl", arguments={"url": "systemtest://from-mcp"})
+        self.assertTrue(worked, text)
+        self.assertIn('"name":"SystemTest"', text)
+        self.assertEqual(mcp.close(), 0)
+        self.assertEqual(running(), [])
 
     def test_killed_or_closed_in_the_middle(self):
         for end in (MCP.close, lambda mcp: mcp.process.send_signal(signal.SIGTERM) or mcp.close()):

@@ -189,8 +189,9 @@ NSDictionary *SRDifference(NSString *before, NSString *after, BOOL exact, NSArra
     leave(x, y, w, h);
   }
   if (!exact) {
-    leave(0, 0, a.width, a.width < 600 ? 62 : 32);   // the status bar and the home indicator
-    leave(0, a.height - 16.0, a.width, 16);
+    BOOL phone = MIN(a.width, a.height) < 600, homeButton = phone && MAX(a.width, a.height) < 700;
+    leave(0, 0, a.width, !phone ? 32 : a.width > a.height ? 0 : homeButton ? 20 : 62);   // the status bar and the home indicator
+    leave(0, a.height - 16.0, a.width, homeButton ? 0 : 16);
   }
 
   // Noise is faint and thin. What counts is a clear difference, or a faint one in a line or a block.

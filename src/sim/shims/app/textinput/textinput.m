@@ -29,10 +29,16 @@ static int gVerbose;
 - (id)inputDelegate;
 - (BOOL)callShouldInsertText:(NSString *)text;
 - (id)firstResponder;
+- (id)taskQueue;
+- (BOOL)isEmpty;
 @end
 
 static id SRKeyboard(void) {
   return [NSClassFromString(@"UIKeyboardImpl") activeInstance];
+}
+BOOL SRKeyboardWorks(void) {
+  id kb = SRKeyboard();
+  return kb && ![[kb taskQueue] isEmpty];
 }
 // What the keyboard types into: its input delegate, or else the key window's first responder.
 static id<UIKeyInput> SRTextFocused(void) {

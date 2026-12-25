@@ -110,6 +110,18 @@ final class StoppedTests: XCTestCase {
     }
 }
 
+private let together = ProcessInfo.processInfo.environment["CRASH_TOGETHER"] != nil
+@Suite struct TogetherTests {
+    @Test(.enabled(if: together)) func runsMeanwhile() async throws {
+        try await Task.sleep(for: .seconds(1))
+    }
+
+    @Test(.enabled(if: together)) func crashes() async throws {
+        try await Task.sleep(for: .milliseconds(200))
+        fatalError("crash on purpose")
+    }
+}
+
 @Test func outsideOfASuite() async {
     await Task.yield()
 }

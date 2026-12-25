@@ -46,6 +46,8 @@ skipped ConfinedTests/testCannotReadTheMac()
 failed ModernTests/takes(number:)
 failed ModernTests/takesInOrder(number:)
 expected failure ModernTests/knownIssue()
+skipped TogetherTests/runsMeanwhile()
+skipped TogetherTests/crashes()
 passed outsideOfASuite()'
 bundle=build/xctest/UnitTests.xctest
 
@@ -67,7 +69,7 @@ failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 --junit $w
 python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
-sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("21", "8", "5", 21))' $work/junit.xml || fail "the JUnit report"
+sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("23", "8", "7", 23))' $work/junit.xml || fail "the JUnit report"
 passing=(--only LegacyTests/testPasses --only ModernTests/passes)
 simrun test -p $PROFILE $passing $bundle | grep -q "printed by" && fail "what a passed test printed, unasked"
 simrun test -p $PROFILE -v $passing $bundle > $work/verbose
@@ -81,6 +83,13 @@ passed LegacyTests/testPasses()" --sandbox --only ConfinedTests --only LegacyTes
 HANG=1 check "a test that hangs" 1 "timed out DeadlyTests/test2Hangs()
 passed DeadlyTests/test3RunsAfterACrash()" --timeout 5 --only DeadlyTests --skip DeadlyTests/test1Crashes $bundle
 NAP=60 check "a minute that only passes, skipped" 0 "passed LegacyTests/testAwaits()" --timeout 30 --clock jump --only LegacyTests/testAwaits $bundle
+# TogetherTests are the share of the last process
+CRASH_TOGETHER=1 check "which of the tests that ran at once crashed" 1 "passed LegacyTests/testPasses()
+skipped LegacyTests/testSkips()
+passed ModernTests/passes()
+skipped ModernTests/skips()
+passed TogetherTests/runsMeanwhile()
+crashed TogetherTests/crashes()" --jobs 3 -o LegacyTests/testPasses -o LegacyTests/testSkips -o ModernTests/passes -o ModernTests/skips -o TogetherTests $bundle
 check "tests by name" 0 "passed LegacyTests/testPasses()
 passed ModernTests/passes()
 passed outsideOfASuite()" -o LegacyTests/testPasses -o "UnitTests/ModernTests/passes()" -o outsideOfASuite $bundle

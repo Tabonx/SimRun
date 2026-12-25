@@ -16,6 +16,13 @@ final class Waiting: NSObject, URLSessionTaskDelegate {
   }
 }
 
+final class Staying: NSObject, URLSessionTaskDelegate {
+  func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                  newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    completionHandler(nil)
+  }
+}
+
 @objc(Net) @MainActor final class Net: NSObject, WKNavigationDelegate {
   static let shared = Net()
   static let monitor = NWPathMonitor()
@@ -27,6 +34,8 @@ final class Waiting: NSObject, URLSessionTaskDelegate {
     c.waitsForConnectivity = true
     return URLSession(configuration: c, delegate: Waiting(), delegateQueue: nil)
   }()
+
+  static let staying = URLSession(configuration: .default, delegate: Staying(), delegateQueue: nil)
 
   static func start() {
     monitor.pathUpdateHandler = { print("path: \(describe($0))") }
@@ -55,6 +64,7 @@ final class Waiting: NSObject, URLSessionTaskDelegate {
   @objc static func load(_ url: String) { load(url, with: .shared) }
   @objc static func loadCached(_ url: String) { load(url, with: .shared, policy: .useProtocolCachePolicy) }
   @objc static func loadPatiently(_ url: String) { load(url, with: patient) }
+  @objc static func loadUnredirected(_ url: String) { load(url, with: staying) }
   @objc static func show(_ url: String) { web.load(URLRequest(url: URL(string: url)!, cachePolicy: .reloadIgnoringLocalCacheData)) }
   @objc static func path() -> String { describe(monitor.currentPath) }
   @objc static func write(_ lines: Int) {

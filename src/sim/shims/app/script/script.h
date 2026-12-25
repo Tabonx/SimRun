@@ -61,6 +61,8 @@ NSArray<UIWindow *> *SRWindows(void);
 // running (UIKit drops touches).
 NSArray *SROtherParts(id element);
 NSDictionary *SRTapPoint(id element);
+// The part of `r`, in the screen's coordinates, that `e` lets its content show in.
+CGRect SRSeenIn(id e, CGRect r);
 // The view a finger at p, a scene point, touches.
 UIView *SRViewTouchedAt(CGPoint p);
 BOOL SRTransitioning(void);

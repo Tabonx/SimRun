@@ -138,6 +138,7 @@
 - (BOOL)isInitialLoadFinished;
 // UIApplication, UIKeyboardImpl, UIKeyboardTaskQueue
 - (UIEvent *)_touchesEvent;
+- (UIEvent *)_touchesEventForWindow:(id)window;
 + (id)activeInstance;
 - (id)taskQueue;
 - (BOOL)isEmpty;

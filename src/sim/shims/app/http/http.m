@@ -417,7 +417,8 @@ static NSData *BodyOf(NSURLRequest *request) {
 }
 - (void)redirect:(NSURLRequest *)request response:(NSHTTPURLResponse *)response {
   [self.client URLProtocol:self wasRedirectedToRequest:request redirectResponse:response];
-  [self.client URLProtocol:self didFailWithError:[NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]];
+  [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];   // for an app that declines
+  [self.client URLProtocolDidFinishLoading:self];
 }
 
 // ---- from the network (SRForwarder, on its queue)

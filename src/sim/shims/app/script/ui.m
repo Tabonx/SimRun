@@ -183,7 +183,7 @@ void SRInstallUIBindings(JSValue *native) {
   };
   // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet
   ui[@"transitioning"] = ^BOOL(void) {
-    return SRTransitioning() || SRStatusBarSettling();
+    return SRTransitioning() || SRStatusBarSettling() || SRHIDHoldsTouches() || SRKeyboardWorks();
   };
   ui[@"screen"] = ^NSDictionary *(void) {
     UIWindowScene *scene = SRActiveScene();

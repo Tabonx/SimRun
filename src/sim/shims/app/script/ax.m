@@ -343,6 +343,7 @@ static NSDictionary *SRNamedByRemote(NSDictionary *record, UIView *view) {
   return named;
 }
 
+// `screen`: the part of it in which `e` can be seen
 static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
   if (SRHidden(e)) {
     return;
@@ -356,6 +357,7 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
     [out addObjectsFromArray:saysNothing && record[@"parts"] ? record[@"parts"] : @[ record ]];   // the keyboard's dock and its keys
     return;
   }
+  screen = SRSeenIn(e, screen);
   Class webView = NSClassFromString(@"WKWebView");
   if (webView && [e isKindOfClass:webView]) {
     [gWebViews addObject:e];

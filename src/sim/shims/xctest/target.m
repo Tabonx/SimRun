@@ -80,6 +80,7 @@ static uint32_t UsageForCharacter(unichar c) {
     case ' ':
       return 0x2C;
     case '\b':
+    case 0x7F:   // XCUIKeyboardKey.delete
       return 0x2A;
     case '\r':
     case '\n':
@@ -88,7 +89,6 @@ static uint32_t UsageForCharacter(unichar c) {
       return 0x2B;
     case 0x1B:
       return 0x29;
-    case 0x7F:
     case 0xF728:
       return 0x4C;
     case 0xF700:
@@ -140,10 +140,14 @@ static void Type(NSString *text) {
 static void AfterKeyboard(int turns, int quiet, dispatch_block_t then) {
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
     BOOL busy = NO;
-    for (UITouch *t in [UIApplication.sharedApplication _touchesEvent].allTouches) {
-      busy |= t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
-    }
+    UIApplication *app = UIApplication.sharedApplication;
     id keyboard = [NSClassFromString(@"UIKeyboardImpl") activeInstance];
+    UIWindow *window = [keyboard window];   // in a scene of its own, which has its own touches
+    for (UIEvent *event in [NSSet setWithObjects:[app _touchesEvent], window ? [app _touchesEventForWindow:window] : nil, nil]) {
+      for (UITouch *t in event.allTouches) {
+        busy |= t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+      }
+    }
     busy |= keyboard && ![[keyboard taskQueue] isEmpty];
     int left = busy ? 3 : quiet - 1;
     if (turns > 0 && (busy || left > 0)) {

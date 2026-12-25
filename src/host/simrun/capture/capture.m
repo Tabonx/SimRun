@@ -310,6 +310,13 @@ int Capture(NSArray<NSString *> *args) {
   for (Shot *shot in shots) {
     [queue addOperationWithBlock:^{
       for (int try = 0; try < 2; try++) {   // what comes late, such as a photo, is there the second time
+        if (try) {
+          shot.changes = nil;
+          Request(@{ @"action": @"profiles", @"app": app, @"delete": @[ shot.profile ] }, NO);
+          if (from) {
+            Request(@{ @"action": @"profiles", @"app": app, @"copy": from, @"to": @[ shot.profile ] }, NO);
+          }
+        }
         for (NSString *end in @[ @".png", @".txt", @"-failed.png", @"-diff.png" ]) {
           [NSFileManager.defaultManager removeItemAtPath:Path(folder, shot, end) error:nil];
         }

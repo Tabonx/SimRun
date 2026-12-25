@@ -66,6 +66,7 @@ struct HomePage: View {
         NavigationLink("Web") { WebPage() }
         NavigationLink("Bar") { BarPage() }
         NavigationLink("Pinned") { PinnedPage() }
+        NavigationLink("Clipped") { ClippedPage() }
       }
       .navigationTitle("Overlays")
       .toolbar { Button("Bare window") { showBareWindow() } }
@@ -199,6 +200,26 @@ struct BarPage: View {
 }
 
 // Rows that go below a button SwiftUI draws over them, in the view they are in too.
+struct ClippedPage: View {
+  @State private var last = "none"
+  var body: some View {
+    VStack(spacing: 0) {
+      ScrollView {
+        VStack {
+          ForEach(1..<21) { n in
+            Button("Row \(n)") { last = "row \(n)" }.frame(height: 50)
+          }
+        }
+        .frame(maxWidth: .infinity)
+      }
+      .frame(height: 200)
+      Color.blue.onTapGesture { last = "below" }
+    }
+    .navigationTitle(last)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
 struct PinnedPage: View {
   @State private var last = "none"
   @State private var on: Set<Int> = []

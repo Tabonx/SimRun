@@ -37,6 +37,8 @@ final class SUIUITests: XCTestCase {
         field.tap()
         field.typeText("Žluťoučký kůň 1")
         XCTAssertEqual(field.value as? String, "Žluťoučký kůň 1")
+        field.typeText(XCUIKeyboardKey.delete.rawValue + "2")
+        XCTAssertEqual(field.value as? String, "Žluťoučký kůň 2")
     }
 
     @MainActor

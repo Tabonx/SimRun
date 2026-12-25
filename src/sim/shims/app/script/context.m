@@ -343,6 +343,9 @@ static JSContext *SRContext(void) {
     return;
   }
   NSString *text = _cancelReason;
+  if (_state) {
+    [gInternal[@"network"] invokeMethod:@"cancelled" withArguments:@[ _state ]];
+  }
   if (_state && text) {
     gInternal[@"run"] = _state;
     NSString *doing = [[gInternal invokeMethod:@"pendingCall" withArguments:@[]] toString];

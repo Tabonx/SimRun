@@ -79,6 +79,14 @@ class Diff(Pictures):
         self.assertEqual(self.diff(*marks), ([], [(100, 200, 2, 22)]))
         self.assertEqual(len(self.diff(*marks, options=["--exact"])[0]), 3)
 
+    def test_only_the_status_bar_is_left_out_at_the_top(self):
+        for width, height, top in ((375, 667, 20), (874, 402, 0), (402, 874, 62)):   # with a home button, on its side, upright
+            bar = {"width": width * 3, "height": height * 3}
+            before = picture(self.path("a.png"), **bar)
+            after = picture(self.path("b.png"), (0, 0, width, top + 12, 0), **bar)
+            _, reply = simrun_json("diff", before, after)
+            self.assertEqual([(r["y"], r["height"]) for r in reply["regions"]], [(top, 12)], (width, height))
+
     def test_ignores_what_it_is_told_to(self):
         button = (200, 400, 100, 44, 0)
         self.assertEqual(self.diff(button, options=["--ignore", "200,400,100,44"]), ([], []))

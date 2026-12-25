@@ -84,6 +84,7 @@ static uint32_t kKeyboardSource = 1;
 @interface NSObject (SRHIDPrivate)
 - (void)_enqueueHIDEvent:(IOHIDEventRef)e;
 - (UIEvent *)_touchesEvent;
+- (UIEvent *)_touchesEventForWindow:(UIWindow *)window;
 - (uint32_t)_contextId;
 - (NSArray<UIWindow *> *)_allWindowsIncludingInternalWindows:(BOOL)internal onlyVisibleWindows:(BOOL)visible;
 @end
@@ -301,13 +302,20 @@ static void SRHIDSend(int finger, int phase, uint64_t ts) {
 // run loop fires timers by their dates, so UIKit's, started before ours, comes first however late both are.
 static NSTimer *gTouchTimer;   // until then
 static NSMutableArray<dispatch_block_t> *gHeldTouches;
+bool SRHIDHoldsTouches(void) {
+  return gTouchTimer != nil;
+}
 static bool SRHIDTouchesHandled(void) {
   int down = 0, handled = 0;
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
     down += gFingers[i].down && !gFingers[i].detached && !gFingers[i].shell;
   }
-  for (UITouch *t in [UIApplication.sharedApplication _touchesEvent].allTouches) {
-    handled += t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+  UIApplication *app = UIApplication.sharedApplication;
+  UIWindow *keyboard = SRKeyboardWindow();   // in a scene of its own, which has its own touches
+  for (UIEvent *event in [NSSet setWithObjects:[app _touchesEvent], keyboard ? [app _touchesEventForWindow:keyboard] : nil, nil]) {
+    for (UITouch *t in event.allTouches) {
+      handled += t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+    }
   }
   return handled >= down;
 }
