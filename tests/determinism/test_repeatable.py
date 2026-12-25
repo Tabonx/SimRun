@@ -129,6 +129,10 @@ class Clock(RepeatTest):
         self.assertIn("semaphore", times)
         self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
 
+    def test_timers(self):
+        self.launch(*MANUAL)
+        self.assertEqual(self.eval("return app.clock.timers('02:00:00').filter(t => t.in > 3000000).length"), "0", "one was cancelled")
+
     def test_jumps_over_what_is_only_waited_for(self):
         self.launch("--clock", "jump", path="/slow")
         started = time.monotonic()

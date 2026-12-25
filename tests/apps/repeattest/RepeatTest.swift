@@ -14,6 +14,7 @@ final class Controller: UIViewController {
     var started = Date.distantPast
     var frames = 0
     var connections: [NWConnection] = []
+    let cancelled = DispatchSource.makeTimerSource()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -40,6 +41,9 @@ final class Controller: UIViewController {
         }
         stack.addArrangedSubview(UIView())   // takes what height is left
         recall()
+        cancelled.schedule(deadline: .now() + 3600)
+        cancelled.activate()
+        cancelled.cancel()
     }
 
     func show(_ name: String, _ text: String) {

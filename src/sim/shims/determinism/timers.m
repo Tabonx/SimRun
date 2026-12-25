@@ -718,7 +718,7 @@ NSArray<NSDictionary *> *SRClockTimers(double seconds) {
     if (t->due > until) {
       break;
     }
-    if (t->kind == SRTimerScript || (t->kind == SRTimerSource && !t->source)) {
+    if (t->kind == SRTimerScript || (t->kind == SRTimerSource && (!t->source || dispatch_source_testcancel(t->source)))) {
       continue;
     }
     Dl_info d = { 0 };
