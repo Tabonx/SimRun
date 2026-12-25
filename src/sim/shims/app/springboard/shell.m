@@ -59,7 +59,6 @@ NSArray<UIWindow *> *SRShellWindows(void) {
 - (UIAlertController *)alertController;
 @end
 @interface NSObject (SRAppearance)
-- (instancetype)initWithDelegate:(id)delegate;
 - (void)setModeValue:(NSInteger)value;
 @end
 @interface NSObject (SRLaunchServices)
@@ -99,7 +98,7 @@ static void Register(void) {
 // The mode of the whole device: SpringBoard hands it to the widgets too.
 static void ApplyAppearance(void) {
   static id mode;
-  mode = mode ?: [[NSClassFromString(@"UISUserInterfaceStyleMode") alloc] initWithDelegate:nil];
+  mode = mode ?: [[NSClassFromString(@"UISUserInterfaceStyleMode") alloc] init];
   [mode setModeValue:[SRSetting(@"appearance") isEqualToString:@"dark"] ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight];
 }
 
