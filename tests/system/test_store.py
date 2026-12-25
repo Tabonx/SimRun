@@ -2,7 +2,7 @@
 import os
 import unittest
 
-from system import AppTest, simrun_json
+from system import AppTest, simrun, simrun_json
 
 PRODUCTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Products.storekit")
 
@@ -25,7 +25,7 @@ class Purchases(AppTest):
         self.events()
         self.tap("List purchases")
         self.wait_until(lambda: any(line.startswith("owned:") for line in self.peek()))
-        return self.events()[-1]
+        return [line for line in self.events() if line.startswith("owned:")][-1]
 
     def peek(self):
         return [line[7:] for line in self.log().splitlines() if line.startswith("event: ")][self.seen:]
@@ -72,9 +72,22 @@ class Purchases(AppTest):
         self.store("fail", "on")
         self.tap("Buy pro")
         self.wait("pro failed")
+        self.tap("Restore purchases")
+        self.wait("restore failed")
+        self.store("fail", "cancel")
+        self.tap("Buy pro")
+        self.wait("pro cancelled")
+        self.tap("Restore purchases")
+        self.wait("restore cancelled")
         self.store("fail", "off")
+        self.tap("Restore purchases")
+        self.wait("restored")
         self.tap("Buy pro")
         self.wait("bought pro in Xcode")
+
+    def test_the_app_transaction(self):
+        self.tap("App transaction")
+        self.wait("app 1, at first 1 of 1970-01-01T00:00:00Z in Xcode")   # what StoreKit testing in Xcode gives
 
     def test_a_new_launch(self):
         self.store("buy", "pro")
@@ -91,12 +104,46 @@ class Purchases(AppTest):
         self.tap("Buy pro")
         self.wait("bought pro in Xcode")
 
+    def test_profiles(self):
+        self.store("buy", "pro")
+        self.launch("-p", "store-other", arguments=("-show", "store"))
+        self.addCleanup(simrun, "profiles", "delete", self.app, "store-other")
+        self.assertIn("has no .storekit file", self.do("store", status=1))
+        self.store("use", PRODUCTS)
+        self.assertEqual(self.owned(), "owned: []")
+        self.store("buy", "monthly")
+        self.launch(arguments=("-show", "store"))
+        self.assertEqual(self.bought(), ["pro"])
+        self.assertEqual(self.owned(), 'owned: ["pro"]')
+
+    def test_while_closed(self):
+        self.tap("Buy pro")
+        self.wait("bought pro in Xcode")
+        self.assertEqual(simrun("quit", self.app).returncode, 0)
+        self.store("refund", "pro")
+        self.assertEqual(self.store("buy", "coffee")["transactions"][1]["product"], "coffee")
+        self.assertIn("no transaction monthly", self.do("store", "refund", "monthly", status=1))
+        self.store("buy", "monthly")
+        self.store("fail", "on")
+        self.launch(arguments=("-show", "store"))
+        self.tap("List purchases")
+        self.wait('owned: ["monthly"]')
+        self.tap("Buy pro")
+        self.wait("pro failed")
+        self.tap("Restore purchases")
+        self.wait("restore failed")
+        simrun("quit", self.app)
+        self.store("off")
+        self.assertIn("has no .storekit file", self.do("store", status=1))
+        self.assertIn("No app", simrun("store", "NoSuchApp").stderr)
+
     def test_mistakes(self):
         self.assertIn("no product tea, only coffee, pro, monthly", self.do("store", "buy", "tea", status=1))
         self.assertIn("no transaction pro", self.do("store", "refund", "pro", status=1))
         self.assertIn("isn't a .storekit file", self.do("store", "use", __file__, status=1))
         self.assertIn("store can't sell", self.do("store", "sell", "pro", status=1))
-        self.assertIn("is on or off", self.do("store", "fail", "maybe", status=1))
+        self.assertIn("is on, cancel or off", self.do("store", "fail", "maybe", status=1))
+        self.assertIn("is on or off", self.do("store", "ask-to-buy", "cancel", status=1))
         self.assertIn("buy what?", self.do("store", "buy", status=1))
 
     def test_vendor(self):

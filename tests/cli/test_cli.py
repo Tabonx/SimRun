@@ -313,6 +313,68 @@ class Exits(unittest.TestCase):
         self.assertEqual(simrun_json("list"), (0, {"apps": []}))
 
 
+class Names(unittest.TestCase):
+    """an app is known by the same names to every command, also once it has ended"""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="simrun-names-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, self.directory)
+        self.first = self.copy("one")
+
+    def copy(self, name):
+        app = os.path.join(self.directory, name, "Named.app")
+        shutil.copytree(FAIL_TEST, app)
+        info = os.path.join(app, "Info.plist")
+        subprocess.run(["plutil", "-replace", "CFBundleIdentifier", "-string", f"dev.simrun.named.{name}", info], check=True)
+        subprocess.run(["plutil", "-replace", "CFBundleDisplayName", "-string", "Named", info], check=True)
+        subprocess.run(["codesign", "-s", "-", "-f", app], check=True, capture_output=True)
+        self.addCleanup(simrun, "profiles", "delete", f"dev.simrun.named.{name}", "mine")
+        return app
+
+    def run_once(self, app):
+        status, reply = launch("-p", "mine", app)
+        self.assertEqual(status, 0, reply)
+        self.assertEqual(simrun("quit", "Named").returncode, 0)
+
+    def profiles(self, name):
+        status, reply = simrun_json("profiles", name)
+        self.assertEqual(status, 0, reply)
+        return reply["apps"]
+
+    def test_a_folder_called_like_the_app(self):
+        self.run_once(self.first)
+        os.mkdir(os.path.join(self.directory, "named"))
+        done = simrun("profiles", "delete", "Named", "mine", cwd=self.directory)
+        self.assertEqual((done.returncode, done.stdout), (0, "deleted mine\n"), done.stderr)
+
+    def test_after_simrun_has_ended(self):
+        self.run_once(self.first)
+        simrun("stop")
+        for name in ("Named", "named", "dev.simrun.named.one", self.first):
+            self.assertEqual(self.profiles(name), [{"id": "dev.simrun.named.one", "profiles": ["mine"]}])
+        self.assertIn("No app \"Nobody\"", simrun("profiles", "Nobody").stderr)
+
+    def test_a_bundle_that_has_been_deleted(self):
+        self.run_once(self.first)
+        shutil.rmtree(self.first)
+        self.assertEqual(self.profiles("Named"), [{"id": "dev.simrun.named.one", "profiles": ["mine"]}])
+        simrun("stop")
+        self.assertEqual(self.profiles("Named"), [{"id": "dev.simrun.named.one", "profiles": ["mine"]}])
+
+    def test_one_name_of_two_apps(self):
+        self.run_once(self.first)
+        self.run_once(self.copy("two"))
+        simrun("stop")
+        done = simrun("profiles", "delete", "Named", "mine")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("dev.simrun.named.one, dev.simrun.named.two", done.stderr)
+
+    def test_a_relative_path(self):
+        self.assertEqual(launch("-p", "mine", self.first)[0], 0)
+        self.addCleanup(simrun, "quit", "dev.simrun.named.one")
+        self.assertEqual(simrun("quit", "one/Named.app", cwd=self.directory).returncode, 0)
+
+
 class Server(unittest.TestCase):
     def test_gives_way_to_another_version_once_nothing_runs_in_it(self):
         simrun("stop")

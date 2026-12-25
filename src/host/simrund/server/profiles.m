@@ -32,14 +32,14 @@ void SRDiscard(NSString *path) {
   }
 }
 
-@implementation SRServer (Profiles)
-
-static NSString *ContainerOf(SRRequest *r) {
-  return [SREnvironment containerPathForIdentifier:[SREnvironment containerIdentifierForExecutable:r.argv.firstObject] profile:r.profile];
+NSString *SRContainerOf(SRRequest *r) {
+  return [SREnvironment containerPathForIdentifier:r.identifier profile:r.profile];
 }
 
+@implementation SRServer (Profiles)
+
 - (void)willUseContainerOf:(SRRequest *)r {
-  NSString *container = ContainerOf(r);
+  NSString *container = SRContainerOf(r);
   if ([_discarded containsObject:container]) {
     [self stopSimDaemonsNamed:@"cfprefsd"];
     [_discarded removeAllObjects];
@@ -53,7 +53,7 @@ static NSString *ContainerOf(SRRequest *r) {
   [self didUseContainerOf:r];
 }
 - (void)didUseContainerOf:(SRRequest *)r {
-  utimes(ContainerOf(r).fileSystemRepresentation, NULL);
+  utimes(SRContainerOf(r).fileSystemRepresentation, NULL);
 }
 
 // The cfprefsd that all apps share keeps the preferences of a container by its path, also of one that is gone, and would
@@ -93,9 +93,10 @@ static NSString *ContainerOf(SRRequest *r) {
 
 // `simrun profiles delete`: { deleted, running }, the latter being those it can't delete now.
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
-  NSString *app = SRString(d, @"app"), *ident = [self identifierOf:app];
+  NSDictionary *err = nil;
+  NSString *ident = [self identifierOf:SRString(d, @"app") error:&err];
   if (!ident) {
-    return SRError(@"no_such_app", @"No app \"%@\" has any data here: give its bundle ID (simrun profiles lists them), its .app or a running app", app);
+    return err;
   }
   if (d[@"copy"]) {
     return [self copyProfile:SRString(d, @"copy") of:ident to:d[@"to"]];

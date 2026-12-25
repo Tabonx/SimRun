@@ -27,7 +27,7 @@ simrun quit MyApp           # when you are done
   element: a text or a locator. If the app can't start or crashes, the error says why, where, and shows the end of its log.
 - **`--headless` keeps the app off the user's screen,** with a clipboard of its own. Leave it and `--mute` out only when
   the user wants to watch.
-- **Commands take the app's** name, bundle ID or pid. `simrun list` shows what runs. Other apps there may be the user's or
+- **Commands take the app's** name, bundle ID, path or pid. `simrun list` shows what runs. Other apps there may be the user's or
   another agent's. `simrun list --all` adds other SimRuns and booted simulators, with who started them and from where.
 - **`simrun logs MyApp`** shows the app's stdout and stderr, also after it has exited, and then why it did. For `NSLog` and
   `os_log`, launch it with `OS_ACTIVITY_DT_MODE=1` in the environment.
@@ -204,12 +204,22 @@ simrun location MyApp set 50.0875,14.4213   # for all apps; start <place> <place
 simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines into PNGs; without -o lists them
 simrun intent MyApp OrderCake size=large    # performs an App Intent, prints its result; simrun intents lists them
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
-simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on
+simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on | cancel (also of AppStore.sync). Per profile, also while it is closed
+simrun icloud MyApp -p phone sign-in ada    # profiles signed in as one share NSUbiquitousKeyValueStore; the default is signed out
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```
 
 A link to Safari or another app puts the app in the background and opens nothing. `app.openedURLs()` lists such URLs, and
 `(await app.waitForOpenedURL("https://example.com/**")).url` waits for one.
+
+To test a change of `NSUbiquitousKeyValueStore` from another device, write it in a second profile. The first one, once it
+has used the store, gets `didChangeExternallyNotification` with `NSUbiquitousKeyValueStoreServerChange` and the changed keys:
+
+```bash
+simrun run --detach MyApp.app; simrun run --detach -p other MyApp.app
+simrun icloud MyApp -p default sign-in ada; simrun icloud MyApp -p other sign-in ada
+simrun eval MyApp -p other "objc.send(objc.send('NSUbiquitousKeyValueStore', 'defaultStore'), 'setObject:forKey:', 'dark', 'theme')"
+```
 
 Permission alerts, banners, the Home Screen with widgets, Live Activities and the Lock Screen are iOS's own, not the app's.
 To see and tap them, turn them on:

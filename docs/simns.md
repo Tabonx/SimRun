@@ -31,7 +31,7 @@ IndigoHIDRegistrationPort, coreaudiod, configd, FSEvents, ...) registered by Cor
     simns --serve               # run by SimRun, one per iOS runtime in use
 Env: SIMNS_LOG=file, SIMNS_QUIET=1, SIMNS_DAEMONS, SIMNS_HOST_SLOT=n (send SIMNS_MSG_HELLO{control port} to
 mach_ports_lookup()[n], wait SIMNS_HOST_WAIT ms for SIMNS_MSG_READY). Control messages: simns_proto.h (SIMNS_MSG_REGISTER
-{name, send right, flags} into the global namespace, SIMNS_MSG_NEW_NS for an app's namespace).
+{name, send right, flags} into the global namespace, SIMNS_MSG_NEW_NS {data container} for an app's namespace).
 (It used to also launch one app by itself, `simns <app> [args]`; SimRun spawns the apps.)
 
 ## Inventory: Hello.app (UIKit, scene-based) until first fatal error
@@ -61,6 +61,9 @@ destroyed. Clients' send rights stay valid; the port waits in a port set that a 
 message to it relaunches the daemon, which checks the same port in again. (Before, a dead daemon's port became a dead
 name and clients already connected — e.g. every app's CFPreferences — were cut off for good; the daemon also wasn't
 relaunched while it was an unreaped zombie.) SimRun relies on this to restart cfprefsd when it resets an app's data.
+An exiting daemon gives its ports back one by one. simns takes all of them before it launches the next one, which would
+otherwise get new ports while clients keep the old ones. Once the daemon has exited, simns also watches the ports it never
+checked in. The `daemons` check covers both.
 SpringBoard's own daemons (`kShellDaemons`) run too, but a lookup finds them only when SpringBoard or one of its helpers
 (`kShell`) makes it. `SIMNS_MSG_DECLARE` has an app own a name before the process that will check it in runs, so messages
 to it wait there ([springboard.md](springboard.md)).
@@ -137,10 +140,17 @@ An app that is itself signed with the hardened runtime or `restrict` can't start
 `DYLD_ROOT_PATH not set for simulator program`. One with library validation is killed when SimRun's libraries load. Xcode signs
 Simulator builds with none of these.
 
+## A container's own daemon
+Some daemons keep records by app only (`kContainerDaemons`, so far storekitd), but an app has a container for each profile.
+SIMNS_MSG_NEW_NS names the app's data container. simns resolves its lookups in the app's namespace, then the container's,
+then the global one. If the container has a file `on` in the daemon's directory
+(`Library/SimRun/StoreKit/<runtime build>`), a daemon of its own runs there, with that directory as its home. Apps in
+other containers share one. It ends with the last app of its container.
+
 ## Shared server mode (simns --serve)
 Used by simrund. simns spawns no app; the host sends SIMNS_MSG_NEW_NS (reply port in msgh_local_port) and gets back
 SIMNS_MSG_NS_REPLY carrying a send right to a fresh per-app namespace port, which it passes to the app as its
-TASK_BOOTSTRAP_PORT. Requests are resolved by the port they arrive on: the app's namespace first, then the global
+TASK_BOOTSTRAP_PORT. Requests are resolved by the port they arrive on: the app's namespace first, then its container's and the global
 one (daemons, host services, control port). Registrations/check-ins made through an app namespace stay private to it
 (e.g. each app's in-process com.apple.CARenderServer). Daemons are spawned on the global port, so they are shared.
 simns asks for a no-senders notification on each namespace port and frees it when the app and host have dropped

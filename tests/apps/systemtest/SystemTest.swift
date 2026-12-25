@@ -112,6 +112,11 @@ func describe(_ n: UNNotification) -> String {
   @Environment(\.scenePhase) var phase
 
   init() {
+    NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: nil, queue: nil) { change in
+      let reason = change.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
+      let keys = change.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String]
+      Task { @MainActor in event("cloud reason \(reason ?? -1): \((keys ?? []).sorted())") }
+    }
     if CommandLine.arguments.contains("-accessibility") {
       NotificationCenter.default.addObserver(forName: UIAccessibility.darkerSystemColorsStatusDidChangeNotification, object: nil, queue: nil) { _ in
         event("contrast changed")

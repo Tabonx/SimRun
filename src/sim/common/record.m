@@ -82,6 +82,7 @@ static Class RecordClass(void) {
   class_replaceMethod(fake, sel_registerName("deviceIdentifierForVendor"), (IMP)RecordVendor, "@@:");
   class_replaceMethod(fake, sel_registerName("bundleIdentifier"), (IMP)RecordBundleIdentifier, "@@:");
   class_replaceMethod(fake, sel_registerName("bundleVersion"), (IMP)RecordBundleVersion, "@@:");
+  class_replaceMethod(fake, sel_registerName("exactBundleVersion"), (IMP)RecordBundleVersion, "@@:");
   class_replaceMethod(fake, sel_registerName("shortVersionString"), (IMP)RecordShortVersion, "@@:");
   class_replaceMethod(fake, sel_registerName("localizedName"), (IMP)RecordLocalizedName, "@@:");
   objc_registerClassPair(fake);

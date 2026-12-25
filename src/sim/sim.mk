@@ -6,7 +6,7 @@
 # (common.h), compiled once and linked into each one that uses it.
 SIM   := src/sim
 SHIMS := $(SIM)/shims
-SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/wcd.dylib \
+SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/simstore $(LIB)/wcd.dylib \
            $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib $(LIB)/locationd.dylib $(LIB)/storekitd.dylib \
            $(LIB)/runningboardd.dylib $(LIB)/sharingd.dylib $(LIB)/tccd.dylib $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
 IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/runningboardd.dylib $(LIB)/sharingd.dylib $(LIB)/simshell $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
@@ -15,7 +15,8 @@ WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(
 
 COMMON_OBJ := $(call sim_objs,$(SIM)/common/common.m $(SIM)/common/record.m)
 TYPES_OBJ  := $(call sim_objs,$(SIM)/common/types.m)
-$(OBJ)/sim/$(SIM)/common/%.o $(OBJ)/sim/$(SHIMS)/xpcservices/%.o: CPPFLAGS += -I$(SIM)/common
+STORE_OBJ  := $(call sim_objs,$(SIM)/common/store.m)
+$(OBJ)/sim/$(SIM)/common/%.o $(OBJ)/sim/$(SIM)/simstore/%.o $(OBJ)/sim/$(SHIMS)/xpcservices/%.o: CPPFLAGS += -I$(SIM)/common
 
 # simns: the launchd_sim stand-in (docs/simns.md), run by SimRun as `simns --serve`
 SIMNS_OBJ := $(call sim_objs,$(SIM)/simns/simns.c)
@@ -36,6 +37,12 @@ SIMSHELL_OBJ := $(call sim_objs,$(SIM)/simshell/simshell.m $(SIM)/shims/template
 $(LIB)/simshell: $(SIMSHELL_OBJ) $(SIM)/simshell/Entitlements.plist | $(LIB)
 	$(SIM_LINK) $(SIMSHELL_OBJ) -framework Foundation -framework CoreGraphics \
 	  -Wl,-sectcreate,__TEXT,__entitlements,$(SIM)/simshell/Entitlements.plist -o $@
+	@$(SIGN) $@ 2>/dev/null
+
+# simstore: simrun store for an app that doesn't run (docs/system.md)
+SIMSTORE_OBJ := $(call sim_objs,$(SIM)/simstore/simstore.m)
+$(LIB)/simstore: $(SIMSTORE_OBJ) $(STORE_OBJ) | $(LIB)
+	$(SIM_LINK) $^ -framework Foundation -framework UIKit -framework StoreKit -Wl,-needed_framework,UIKit -Wl,-needed_framework,StoreKit -o $@
 	@$(SIGN) $@ 2>/dev/null
 
 # SimFramebuffer: the fake SimFramebuffer.framework (SIMULATOR_FRAMEBUFFER_FRAMEWORK)
@@ -72,7 +79,7 @@ $(GEN)/script_js.h: $(wildcard $(APP_DIR)/script/js/*.js)
 	@mkdir -p $(@D)
 	@(cd $(APP_DIR)/script/js && for f in *.js; do xxd -i $$f; done) > $@.tmp && mv $@.tmp $@
 $(OBJ)/sim/$(APP_DIR)/script/context.o: $(GEN)/script_js.h
-$(LIB)/app.dylib: $(APP_OBJ) $(TCC_SERVER_OBJ) $(COMMON_OBJ) $(TYPES_OBJ) | $(LIB)
+$(LIB)/app.dylib: $(APP_OBJ) $(TCC_SERVER_OBJ) $(COMMON_OBJ) $(TYPES_OBJ) $(STORE_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation \
 	  -framework UIKit -framework QuartzCore -framework CoreGraphics -framework IOKit -framework UniformTypeIdentifiers \
 	  -framework Security -framework Metal -framework AudioToolbox -framework CoreAudio \
@@ -144,7 +151,7 @@ $(LIB)/locationd.dylib: $(LOCATIOND_OBJ) | $(LIB)
 STOREKITD_OBJ := $(call sim_objs,$(SHIMS)/storekitd/storekitd.m)
 $(OBJ)/sim/$(SHIMS)/storekitd/%.o: CPPFLAGS += -I$(SIM)/common
 $(LIB)/storekitd.dylib: $(STOREKITD_OBJ) $(COMMON_OBJ) | $(LIB)
-	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -lsqlite3 -o $@
 	@$(SIGN) $@ 2>/dev/null
 
 # shims/runningboardd: runningboardd.dylib, in the runningboardd beside an app's SpringBoard (docs/springboard.md)

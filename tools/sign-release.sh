@@ -12,16 +12,13 @@ fi
 
 # Explicitly sign the Simulator payload too: --deep signing is not a substitute
 # for enumerating code in Contents/Resources, or for per-executable entitlements.
-for lib in lib lib/watchos; do
-    for file in xpcservices.dylib app.dylib SimFramebuffer simpair wcd.dylib locationd.dylib storekitd.dylib tccd.dylib containermanagerd.dylib; do
-        "${SIGN[@]}" "$APP/Contents/Resources/$lib/$file"
-    done
-    "${SIGN[@]}" --entitlements "$ROOT/resources/release-simns.entitlements" "$APP/Contents/Resources/$lib/simns"
+for file in "$APP"/Contents/Resources/lib/{,watchos/}* "$APP"/Contents/Helpers/*; do
+    case $file in
+        */watchos) ;;
+        *.dylib | */SimFramebuffer | */Helpers/*) "${SIGN[@]}" "$file" ;;
+        *) "${SIGN[@]}" --entitlements "$ROOT/resources/release-sim.entitlements" "$file" ;;
+    esac
 done
-for file in camera.dylib simshell widgets.dylib xctest.dylib; do # iOS only: no lib/watchos copy
-    "${SIGN[@]}" "$APP/Contents/Resources/lib/$file"
-done
-"${SIGN[@]}" "$APP/Contents/Helpers/simrun"
 if [[ -d $APP/Contents/Frameworks/WebRTC.framework ]]; then # not in a build with REMOTE=0
     "${SIGN[@]}" "$APP/Contents/Frameworks/WebRTC.framework"
 fi

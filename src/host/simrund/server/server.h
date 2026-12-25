@@ -64,6 +64,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property NSString *problem;                       // why it can't launch, found before launching
 @property NSString *runtimeRoot;                   // the iOS runtime it runs on
 @property SRDeviceType *device;                    // the device type it runs as
+@property (nonatomic, readonly) NSString *identifier;   // what its data goes by: the bundle ID, or a bare binary's name
 @property NSString *profile;                       // the app's profile (data container) it runs in; nil = its default one
 @property BOOL headless;                           // no window (simrun run --headless)
 @property BOOL withWatchApp;                       // also run the Watch app it contains on the paired watch (--with-watch-app)
@@ -101,6 +102,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 @property mach_port_t control;   // simns's control port (send right); set once it said hello
 @property pid_t pid;
 @property dispatch_source_t ctlSource, exitSource;
+@property NSMutableArray<dispatch_block_t> *waiting;   // for it to be up
 @end
 
 @interface SRServer : NSObject <NSApplicationDelegate, SRLauncherDelegate, NSMenuDelegate> {
@@ -153,7 +155,8 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 
 @interface SRServer (Simns)
 - (SRSimns *)simnsForRoot:(NSString *)root;
-- (mach_port_t)newNamespaceIn:(SRSimns *)ns;
+- (void)when:(SRSimns *)ns up:(dispatch_block_t)block;   // once it has said hello, or died before
+- (mach_port_t)newNamespaceIn:(SRSimns *)ns container:(NSString *)container;
 @end
 
 @interface SRServer (Launch)
@@ -191,6 +194,7 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 
 // profiles.m
 void SRDiscard(NSString *path);   // moves what is there out of the way and deletes it in its own time
+NSString *SRContainerOf(SRRequest *r);   // its data container
 BOOL SRIsDisposable(NSString *container);
 void SRSetDisposable(NSString *container, BOOL disposable);
 @interface SRServer (Profiles)
@@ -203,7 +207,8 @@ void SRSetDisposable(NSString *container, BOOL disposable);
 
 @interface SRServer (State)
 - (NSArray<SRRequest *> *)launchesOf:(NSString *)ident profile:(NSString *)profile;   // those that haven't ended
-- (NSString *)identifierOf:(NSString *)app;   // the bundle ID of an app given in any way, or nil
+- (NSString *)identifierOf:(NSString *)app error:(NSDictionary **)err;   // the bundle ID of an app given in any way, or nil
+- (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err;
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 @end
 

@@ -99,7 +99,7 @@
   }
   [_preparing addObject:r];
   [_templates templateForArgv:r.argv env:env bootstrap:^mach_port_t {
-    return [self newNamespaceIn:self->_simns[r.runtimeRoot.stringByStandardizingPath]];
+    return [self newNamespaceIn:self->_simns[r.runtimeRoot.stringByStandardizingPath] container:nil];
   } then:^(SRTemplate *t) {
     [self->_preparing removeObject:r];
     r.launchTemplate = t;
@@ -232,7 +232,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     s.templateForHelper = ^(NSArray<NSString *> *argv, NSArray<NSString *> *env, void (^launch)(SRTemplate *)) {
       SRServer *me = weakSelf;
       [me->_helperTemplates templateForArgv:argv env:env bootstrap:^mach_port_t {
-        return [me newNamespaceIn:me->_simns[r.runtimeRoot.stringByStandardizingPath]];
+        return [me newNamespaceIn:me->_simns[r.runtimeRoot.stringByStandardizingPath] container:nil];
       } then:launch];
     };
   }
@@ -249,7 +249,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     err = [NSString stringWithFormat:@"Not an iOS or watchOS Simulator runtime: %@", r.runtimeRoot];
   } else if ((err = [self runtimeProblemFor:r runtime:rt])) {}
   else {
-    ns = [self newNamespaceIn:_simns[r.runtimeRoot.stringByStandardizingPath]];
+    ns = [self newNamespaceIn:_simns[r.runtimeRoot.stringByStandardizingPath] container:SRContainerOf(r)];
   }
   int fds[3] = { r.fd0, r.fd1, r.fd2 };
   NSString *exe = r.argv.firstObject;
@@ -257,7 +257,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   NSArray<NSString *> *argv = r.argv, *env = [self appEnvironmentFrom:r.env executable:exe profile:r.profile];
   if ([SRIsolation wantedBy:env]) {
     NSMutableArray *confined = [env mutableCopy];
-    argv = [SRIsolation isolate:argv home:[SREnvironment containerPathForIdentifier:[SREnvironment containerIdentifierForExecutable:exe] profile:r.profile]
+    argv = [SRIsolation isolate:argv home:SRContainerOf(r)
                          shared:[SREnvironment deviceDataDirectoryForPlatform:[SRAppInfo platformOfExecutable:exe]]
                           files:[r.pickPresets ?: @[] arrayByAddingObjectsFromArray:r.writable ?: @[]] env:confined];
     env = confined;

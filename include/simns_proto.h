@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #define SIMNS_NAME_MAX 128
+#define SIMNS_PATH_MAX 1024
 
 enum {
   SIMNS_MSG_BASE = 0x534e5300,        // 'SNS\0'
@@ -16,7 +17,8 @@ enum {
   SIMNS_MSG_HELLO,                    // simns_port_msg_t sent BY simns to SimRun: port = send right to its control port
   SIMNS_MSG_READY,                    // header only, SimRun -> control port: "host-side registrations done"
   SIMNS_MSG_DUMP,                     // header only: server prints its registry to its log
-  SIMNS_MSG_NEW_NS,                   // header only, reply port in msgh_local_port: create a per-app namespace
+  SIMNS_MSG_NEW_NS,                   // simns_path_msg_t (the app's data container, or empty), reply port in msgh_local_port:
+                                      // create a per-app namespace
   SIMNS_MSG_NS_REPLY,                 // simns_port_msg_t: port = send right to the new namespace (use as TASK_BOOTSTRAP_PORT).
                                       // The namespace layers over the global one and is destroyed when its last send right goes.
   SIMNS_MSG_LOOKUP,                   // simns_register_msg_t (name; no port), reply port in msgh_local_port: look a name up in the
@@ -43,6 +45,11 @@ typedef struct {
   mach_msg_header_t h;
   char name[SIMNS_NAME_MAX];
 } simns_name_msg_t;
+
+typedef struct {
+  mach_msg_header_t h;
+  char path[SIMNS_PATH_MAX];
+} simns_path_msg_t;
 
 typedef struct {
   mach_msg_header_t h;

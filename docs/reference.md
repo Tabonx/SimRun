@@ -3,8 +3,12 @@
 ## Command line
 
 `build/bin/simrun` (also `SimRun.app/Contents/Helpers/simrun`; `simrun help` lists the commands). It talks to SimRun
-over its socket; `run`, `profiles`, `runtimes` and `devices` start SimRun headless if it isn't running. Exit statuses,
+over its socket; `run`, `profiles`, `store`, `icloud`, `runtimes` and `devices` start SimRun headless if it isn't running. Exit statuses,
 `--json` and `simrun mcp` are in [cli.md](cli.md).
+
+Every command takes an `<app>` by its name, bundle ID, executable or path (with a `/` or ending in `.app`). `profiles`,
+`state`, `store` and `icloud` also find one that doesn't run, by where it ran last. If several apps have the name, they ask for a
+bundle ID.
 
 | Command | Effect |
 |---|---|
@@ -14,7 +18,7 @@ over its socket; `run`, `profiles`, `runtimes` and `devices` start SimRun headle
 | `simrun list [--all]` | The running apps: pid, app (marked headless), profile, device, runtime. `--all`: those of every SimRun on this Mac and the booted simulators ([hub.md](hub.md)) |
 | `simrun hub` | Open the window with all of that, live |
 | `simrun show <pid \| app> [-p <profile>]` | Bring a running app's window to the front; a headless app gets one |
-| `simrun quit <pid \| app> [-p <profile>]` | Quit a running app (by name, bundle ID or executable; `-p` picks among its profiles); returns once it has exited |
+| `simrun quit <pid \| app> [-p <profile>]` | Quit a running app (`-p` picks among its profiles); returns once it has exited |
 | `simrun screenshot <pid \| app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>] [--now]` | Save the app's screen (default `./<app>.png`) at its own size or smaller, once nothing moves on it and no request is under way, after 2 s at the latest ([cli.md](cli.md#screenshots)). `--now`, and always with `--clock manual`: as it last drew it |
 | `simrun diff [--exact] [--ignore <x,y,width,height>]… [-o <file.png>] <a.png> <b.png>` | Whether two screenshots show the same, and where not; exits 1 if they don't ([cli.md](cli.md#screenshots)) |
 | `simrun capture -o <folder> [-f <states.js>] [-d <device>]… [--set <key>=<value>,…]… [--against <folder>] [--only <state>]… [-j <n>] [run options] <Sim.app> [args…]` | Pictures of many states, devices and settings at once, in one sheet, and what differs from an earlier capture ([capture.md](capture.md)) |
@@ -32,13 +36,14 @@ over its socket; `run`, `profiles`, `runtimes` and `devices` start SimRun headle
 | `simrun intents <pid \| app> [-p <profile>]` | An app's App Intents and their parameters ([system.md](system.md#app-intents)) |
 | `simrun intent <pid \| app> [-p <profile>] <name> [<parameter>=<value>...]` | Perform one as Shortcuts would, and print what it returns and says |
 | `simrun background-tasks <pid \| app> [-p <profile>] [run <id> [--expire-after <s>]]` | An app's `BGTaskScheduler` requests, or run one now ([system.md](system.md#background-tasks)) |
-| `simrun store <pid \| app> [-p <profile>] [<action> [<value>]]` | Test purchases from a `.storekit` file ([system.md](system.md#purchases)) |
+| `simrun store <pid \| app> [-p <profile>] [<action> [<value>]]` | Test purchases from a `.storekit` file, also of an app that doesn't run ([system.md](system.md#purchases)) |
+| `simrun icloud <pid \| app> [-p <profile>] [sign-in <account> \| sign-out]` | Which profiles share `NSUbiquitousKeyValueStore` ([system.md](system.md#the-key-value-store-of-icloud)) |
 | `simrun addmedia <pid \| app> [-p <profile>] <file>...` | Images, videos and vCards into the photo library and the contacts ([system.md](system.md#photos-and-contacts)) |
 | `simrun mcp` | Serve these commands as tools to a coding agent, over stdio ([cli.md](cli.md#simrun-mcp)) |
 | `simrun test [options] <App.app \| Tests.xctest \| file.xctestrun>` | Run XCTest, Swift Testing and UI tests ([xctest.md](xctest.md)); exits 1 if one fails |
 | `simrun pick <pid \| app> [-p <profile>] [--timeout <s>] [--cancel \| <path>…]` | Answer the app's document picker as if these were chosen (a save picker: the file to write, or a folder to write into), or cancel it: the picker open now (its panel goes away), else the next one it opens within `--timeout` (default 10 s). Prints what the app got; fails, saying why, if the picker can't take them. Without paths: what the open picker takes ([docpicker.md](docpicker.md#choosing-without-a-panel)) |
 | `simrun inspect <pid \| app> [-p <profile>] [--watch] [--png <file> [--3d]] [--check] [--set <id> <key>=<json>]` | Print the app's layer tree as SimRun copies it, contents included ([inspect.md](inspect.md)); App ▸ Show Layers draws the copy. `--watch`: then a line per update until Ctrl-C; `--png`: save the copy as the Mac draws it (2x; `--3d`: spread out in 3D); `--check`: compare the live copy with a fresh one from the app (exits 1, with a diff, if they differ); `--set`: change a layer's `hidden`, `opacity`, `masksToBounds`, `backgroundColor`, `borderWidth`, `borderColor`, `cornerRadius`, `position` or `size` (JSON values: `true`, `0.5`, `[r,g,b,a]`, `[x,y]`) |
-| `simrun profiles [<bundle ID \| Sim.app>]` | Apps' data containers: `default` and their profiles |
+| `simrun profiles [<app>]` | Apps' data containers: `default` and their profiles |
 | `simrun profiles delete <app> <profile>…` | Delete profiles with the app's data in them; `'test-*'` names several |
 | `simrun state save \| restore \| delete <app> <name> [-p <profile>] [--relaunch]`, `simrun state import <app> <name> <simulator>`, `simrun state list [<app>]` | Keep an app's data under a name and put it back ([determinism.md](determinism.md#saved-states)) |
 | `simrun runtimes` | The installed iOS and watchOS runtimes (`*`: what apps of that platform run on by default) |

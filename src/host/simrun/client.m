@@ -266,6 +266,19 @@ void FollowServer(char **argv) {
   execv(theirs.fileSystemRepresentation, argv);
 }
 
+// An app is given by a name, a bundle ID, a pid or its path, which is one with a "/" or .app: SimRun has its own working
+// directory, and a folder here may be called like an app.
+static NSDictionary *WithAppPaths(NSDictionary *req) {
+  NSMutableDictionary *out = [req mutableCopy];
+  for (NSString *key in @[ @"app", @"instance" ]) {
+    NSString *app = req[key];
+    if ([app isKindOfClass:NSString.class] && ([app containsString:@"/"] || [app.pathExtension isEqual:@"app"])) {
+      out[key] = AbsolutePath(app);
+    }
+  }
+  return out;
+}
+
 NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message), void (^opened)(int sock)) {
   NSDictionary *err = nil;
   int s = Connect(start, &err);
@@ -280,7 +293,7 @@ NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress
     opened(s);
   }
   NSDictionary *last = nil;
-  if (simrund_send(s, (__bridge CFDictionaryRef)req, NULL, 0)) {
+  if (simrund_send(s, (__bridge CFDictionaryRef)WithAppPaths(req), NULL, 0)) {
     last = Error(@"not_running", @"lost connection to SimRun");
   }
   while (!last) {

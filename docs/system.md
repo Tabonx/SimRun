@@ -15,6 +15,7 @@ simrun widgets MyApp -o widgets --family small  # draws them into widgets/<kind>
 simrun intent MyApp OrderCake size=large         # performs an App Intent; simrun intents lists them
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request; without run lists them
 simrun store MyApp use Products.storekit        # tests purchases; then buy, refund, expire, fail on…
+simrun icloud MyApp -p phone sign-in ada        # shares NSUbiquitousKeyValueStore with the others signed in as ada
 simrun addmedia MyApp cat.heic clip.mov ann.vcf # into the photo library and the contacts
 ```
 
@@ -29,7 +30,7 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | | | Why |
 |---|---|---|
 | locationd | the runtime's | needs few answers of others, which `locationd.dylib` gives |
-| storekitd | the runtime's | tests purchases by itself, given an app's record (`storekitd.dylib`) and its XPC service (`xpcservices.dylib`) |
+| storekitd | the runtime's, one for each profile that tests purchases ([simns.md](simns.md#a-containers-own-daemon)) | tests purchases by itself, given an app's record (`storekitd.dylib`) and its XPC service (`xpcservices.dylib`) |
 | contactsd, assetsd (photos) | the runtime's | need only tccd's consent (`tccd.dylib`) and the types of files; iCloud, analysis and search stay away |
 | usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard, which don't run. The runtime's own draws the alert and the banners ([springboard.md](springboard.md)) |
 | runningboardd | stand-in | manages processes that launchd started and describes; SimRun's are plain Mac processes. The runtime's own runs beside SpringBoard ([springboard.md](springboard.md)) |
@@ -37,6 +38,7 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | SharingUIService (the share sheet) | its views, in the app | is an app that SpringBoard would host in the app's window |
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
 | chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard. With `springboard=on` the runtime's own does ([springboard.md](springboard.md)) |
+| syncdefaultsd (the key-value store) | stand-in | syncs through CloudKit with an iCloud account |
 | siriactionsd and linkd (Shortcuts) | stand-in | index the App Intents of installed apps through LaunchServices |
 | dasd | stand-in | decides by the user's habits and the device's power when a task runs; the Simulator has no part of it |
 | tccd | stand-in (`tcc`, `shims/tccd`) | identifies apps by LaunchServices and asks through SpringBoard. The runtime's own puts the question ([springboard.md](springboard.md)) |
@@ -173,8 +175,13 @@ outlive the app.
 ## Purchases
 
 `simrun store MyApp use Products.storekit` has the app sell what a StoreKit configuration file of Xcode says. Products,
-purchases, entitlements and the signed transactions are then those of StoreKit testing in Xcode. storekitd keeps the
-file and the transactions, also when the app exits, until `clear` and `off`. Running `use` again reads a changed file.
+purchases, entitlements and the signed transactions are then those of StoreKit testing in Xcode. Running `use` again reads
+a changed file.
+
+Each [profile](architecture.md#data-containers) has its own file and transactions, for each iOS runtime. They are in its
+data container, so a saved state has them too. `clear` forgets the transactions. `off` keeps them for the next `use`.
+
+The app needn't run. Its profile must have run once.
 
 ```bash
 simrun store MyApp                              # its products and transactions
@@ -182,15 +189,49 @@ simrun store MyApp buy com.me.pro               # outside the app, which gets it
 simrun store MyApp refund com.me.pro            # its last transaction, or one by its id
 simrun store MyApp expire com.me.monthly        # a subscription; renew renews it before its time
 simrun store MyApp ask-to-buy on                # purchases wait for approve or decline
-simrun store MyApp fail on                      # purchases fail
+simrun store MyApp fail on                      # purchases and AppStore.sync() fail, until off
+simrun store MyApp fail cancel                  # the customer cancels both
 ```
 
-`use` and `off` restart storekitd, so an app that already runs finds the change when it next asks for its products. It
-notices an expired subscription within half a minute.
+`use` and `off` end the profile's storekitd, so an app that already runs finds the change when it next asks for its
+products. It notices an expired subscription within half a minute.
+
+`AppTransaction.shared` is what it is in Xcode: `originalPurchaseDate` is 1 January 1970, and `originalAppVersion` the
+app's own CFBundleVersion. StoreKit doesn't ask again after a failure, so an app that asked before `use` has to be
+launched again.
 
 No dialog asks to confirm a purchase in the app: it is bought at once. SimRun drives storekitd through the
-`SKTestSession` of the runtime's StoreKitTest.framework. iOS 26 keeps these settings only while storekitd runs: say `use`
-again after SimRun has been stopped. Without a file, the App Store has no account and sells nothing.
+`SKTestSession` of the runtime's StoreKitTest.framework (`src/sim/common/store.m`): in the app, or in `simstore`, a program
+of its own, when the app doesn't run. storekitd knows a client by the bundle around its program, so `simstore` runs as a
+copy in a bundle with the app's Info.plist. Without a file, the App Store has no account and sells nothing.
+
+## The key-value store of iCloud
+
+`NSUbiquitousKeyValueStore` works without iCloud and never reaches it. The app needs the entitlement
+`com.apple.developer.ubiquity-kvstore-identifier`, as in the Simulator.
+
+A profile starts signed out. It keeps its values to itself, as the Simulator does without an iCloud account. Profiles signed
+in to the same account act as devices of one user:
+
+```bash
+simrun icloud MyApp -p phone sign-in ada        # any name; the app needn't run
+simrun icloud MyApp -p pad sign-in ada
+simrun icloud MyApp -p pad sign-out
+simrun icloud MyApp -p phone                    # signed in as ada
+```
+
+What one saves, the others have at once. They hear of it in `didChangeExternallyNotification`, a closed app when it next
+runs. The reasons are those of the runtime's own syncdefaultsd:
+
+| Reason | When |
+|---|---|
+| `NSUbiquitousKeyValueStoreServerChange` | another profile changed the keys |
+| `NSUbiquitousKeyValueStoreAccountChange` | the running app was signed in or out, without the keys |
+| `NSUbiquitousKeyValueStoreQuotaViolationChange` | the value didn't fit in 1 MB or 1024 keys, and wasn't saved |
+
+Signing in adds the profile's values to the account's, and the newer one of a key wins. Signing out deletes them from the
+profile. An account is a directory in `Library/SimRun/iCloud` of the shared data. A saved state has the account's name but
+not its values. The iPhone and the watch have accounts of their own.
 
 ## The app as LaunchServices knows it
 
@@ -230,6 +271,7 @@ events and values are the Simulator's on iOS 27.2, measured with the same app; 2
 - Background tasks: continued processing (`BGContinuedProcessingTask`) and health research, refused as in the Simulator.
 - Purchases: the App Store's own sheets (offer codes, managing subscriptions, refund requests) are untested, as is
   a promoted purchase.
+- iCloud: everything but the key-value store. `FileManager.ubiquityIdentityToken` is nil, also when signed in.
 - Photos and contacts: the system's pickers (`PHPickerViewController`, `PhotosPicker`, `CNContactPickerViewController`),
   limited access to photos, removing photos (iOS asks the user), albums the analysis makes.
 - The share sheet's header shows no icon of an app, where iOS has one for a picture, and no picture of a web page.
