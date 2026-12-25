@@ -182,8 +182,10 @@ app.network.setConditions({ latency: 2000, bytesPerSecond: 10000 });
 app.network.requests("**/v1/**");     // { method, url, status | error, from, ms }
 ```
 
-`waitForIdle` waits for requests too, once the app was launched with one of these options or a script has routed one. Not
-for what analytics and crash reporters send home (`IsTelemetry` in `http.m`): no screen shows the answer.
+`requests` lists those of any app since its launch, the last 2000. `from` is `network`, `cache` (the app's `URLCache`),
+`recording`, `route` or `none`: the app was offline. One still on its way has only `method` and `url`.
+
+`waitForIdle` waits for requests too. Not for what analytics and crash reporters send home (`IsTelemetry` in `http.m`): no screen shows the answer.
 
 ## Saved states
 

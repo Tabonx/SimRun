@@ -181,7 +181,7 @@ These see the app's `URLSession` requests, not web views, WebSockets or backgrou
 | `app.route(pattern, response)` | Answers matching requests with `{ status, headers, contentType, body, json, base64 }`. |
 | `app.route(pattern, (route, request) => …)` | Decides about each: `route.fulfill(response)`, `route.abort(reason)`, `route.continue()`, `route.fallback()` (the next route that matches). |
 | `app.unroute(pattern?)` | Removes the pattern's routes, or all. |
-| `app.network.requests(pattern?)` | The requests so far: `{ method, url, status, error, from, ms }`. `from` is `network`, `recording`, `route` or `none`. |
+| `app.network.requests(pattern?)` | The requests since the launch: `{ method, url, status, error, from, ms }`. `from` is `network`, `cache`, `recording`, `route` or `none` (offline). One on its way has no `from` yet. |
 | `app.network.setOffline(offline)` | Airplane Mode, on or off. Web views, WebSockets, `NWPathMonitor` and `waitsForConnectivity` follow it too. This Mac (`localhost`) stays within reach. |
 | `app.network.setConditions({ latency, bytesPerSecond })` | Delays each response by `latency` ms and slows it down. `null`: neither. |
 
