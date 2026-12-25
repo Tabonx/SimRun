@@ -30,6 +30,7 @@ const system = Object.freeze(internal.named(internal.trackAll({
   backgroundTasks: async () => (await perform('background-tasks')).tasks,
   runBackgroundTask: (id, { expireAfter } = {}) => settled('background-tasks-run', { id, expireAfter }),
   store: (action, value) => settled('store', { action, value }),
+  icloud: (action, value) => settled('icloud', { action, value }),
   addMedia: (...paths) => perform('addmedia', { paths: paths.flat() }),
   state: () => perform('state'),
 }, 'system'), 'system'));

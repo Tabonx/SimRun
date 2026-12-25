@@ -155,6 +155,9 @@ static const char kUsageText[] =
   "                             test purchases: use has the app sell what a StoreKit file of Xcode says, until off;\n"
   "                             the others do what a customer or the App Store would. Alone: products and transactions.\n"
   "                             Each profile has its own; the app needn't run\n"
+  "  icloud <pid | app> [-p <profile>] [sign-in <account> | sign-out]\n"
+  "                             profiles signed in to one account, any name, share NSUbiquitousKeyValueStore as devices\n"
+  "                             of one iCloud account do. Each starts signed out; the app needn't run\n"
   "  addmedia <pid | app> [-p <profile>] <file>...\n"
   "                             put images, videos and contacts (.vcf) in the photo library and the contacts, which all\n"
   "                             apps share\n"
@@ -808,6 +811,7 @@ static const struct {
   { "intents", Intents, "an app's App Intents" },
   { "intent", Intent, "perform an App Intent" },
   { "store", Store, "test purchases" },
+  { "icloud", ICloud, "sign a profile in to an account of the key-value store" },
   { "addmedia", AddMedia, "add photos, videos and contacts" },
   { "pick", Pick, "answer an app's file picker" },
   { "inspect", Inspect, "the layer tree of an app" },

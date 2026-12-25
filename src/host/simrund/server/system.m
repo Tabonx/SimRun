@@ -70,20 +70,49 @@ static NSString *StoreRuntime(NSString *container) {
     [self storeRequest:d client:client];
     return;
   }
+  if (!r && [name isEqual:@"icloud"]) {
+    [self iCloudRequest:d client:client];
+    return;
+  }
   NSMutableDictionary *eval = [d mutableCopy];
   eval[@"source"] = [NSString stringWithFormat:@"system.perform(%@, %@)", JSON(name), JSON(args)];
   eval[@"json"] = @YES;
   [self evalRequest:eval client:client];
 }
 
+// The data container of an app that doesn't run, whose request this is.
+- (NSString *)containerFor:(NSDictionary *)d identifier:(NSString **)ident profile:(NSString **)profile error:(NSDictionary **)err {
+  *ident = [self identifierFor:d profile:profile error:err];
+  NSString *container = *ident ? [SREnvironment containerPathForIdentifier:*ident profile:*profile] : nil;
+  if (container && access(container.fileSystemRepresentation, F_OK)) {
+    *err = SRError(@"failed", @"%@ has no data in profile %@: run it there first", *ident, *profile ?: @"default");
+  }
+  return container;
+}
+
+// `icloud` of an app that doesn't run: it finds the account when it starts (app/system/icloud.m).
+- (void)iCloudRequest:(NSDictionary *)d client:(SRClient *)client {
+  NSDictionary *err = nil, *args = d[@"args"];
+  NSString *profile = nil, *ident = nil, *container = [self containerFor:d identifier:&ident profile:&profile error:&err];
+  if (err) {
+    [client finish:err];
+    return;
+  }
+  NSString *file = [container stringByAppendingPathComponent:@"Library/SimRun/iCloud/account"];
+  if ([args[@"action"] isEqual:@"sign-in"]) {
+    [NSFileManager.defaultManager createDirectoryAtPath:file.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    [args[@"value"] writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+  } else if (args[@"action"]) {
+    unlink(file.fileSystemRepresentation);
+  }
+  NSString *account = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
+  [client finish:@{ @"result": JSON(account ? @{ @"account": account } : @{}) }];
+}
+
 // `store` of an app that doesn't run: simstore does it, on the runtime the app used last.
 - (void)storeRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
-  NSString *profile = nil, *ident = [self identifierFor:d profile:&profile error:&err];
-  NSString *container = ident ? [SREnvironment containerPathForIdentifier:ident profile:profile] : nil;
-  if (ident && access(container.fileSystemRepresentation, F_OK)) {
-    err = SRError(@"failed", @"%@ has no data in profile %@: run it there first", ident, profile ?: @"default");
-  }
+  NSString *profile = nil, *ident = nil, *container = [self containerFor:d identifier:&ident profile:&profile error:&err];
   NSString *root = [self endedInstanceMatching:ident profile:profile ?: @"default"].runtimeRoot ?: StoreRuntime(container) ?: SREnvironment.runtimeRoot;
   NSString *program = err ? nil : StoreProgram(ident, root);
   if (!program) {

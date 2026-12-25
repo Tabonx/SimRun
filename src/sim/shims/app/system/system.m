@@ -9,6 +9,7 @@
 //   widgets.m     the app's widget extension, run to draw its timelines
 //   intents.m     the app's App Intents, performed
 //   tasks.m       background tasks, run on demand
+//   icloud.m      the key-value store, and the account it is in
 //   viewservices.m  Safari's screens (SFSafariViewController, ASWebAuthenticationSession), run in the app
 //   sharesheet.m  UIActivityViewController, drawn in the app, and Save to Files
 //   services.m    the daemons' XPC services the others stand in for
@@ -140,6 +141,7 @@ void SRSystemStart(void) {
   SRIntentsStart();
   SRTasksStart();
   SRStoreStart();
+  SRiCloudStart();
   SRMediaStart();
   SRViewServicesStart();
   SRShareSheetStart();

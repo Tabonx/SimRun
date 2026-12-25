@@ -3,11 +3,11 @@
 ## Command line
 
 `build/bin/simrun` (also `SimRun.app/Contents/Helpers/simrun`; `simrun help` lists the commands). It talks to SimRun
-over its socket; `run`, `profiles`, `store`, `runtimes` and `devices` start SimRun headless if it isn't running. Exit statuses,
+over its socket; `run`, `profiles`, `store`, `icloud`, `runtimes` and `devices` start SimRun headless if it isn't running. Exit statuses,
 `--json` and `simrun mcp` are in [cli.md](cli.md).
 
 Every command takes an `<app>` by its name, bundle ID, executable or path (with a `/` or ending in `.app`). `profiles`,
-`state` and `store` also find one that doesn't run, by where it ran last. If several apps have the name, they ask for a
+`state`, `store` and `icloud` also find one that doesn't run, by where it ran last. If several apps have the name, they ask for a
 bundle ID.
 
 | Command | Effect |
@@ -37,6 +37,7 @@ bundle ID.
 | `simrun intent <pid \| app> [-p <profile>] <name> [<parameter>=<value>...]` | Perform one as Shortcuts would, and print what it returns and says |
 | `simrun background-tasks <pid \| app> [-p <profile>] [run <id> [--expire-after <s>]]` | An app's `BGTaskScheduler` requests, or run one now ([system.md](system.md#background-tasks)) |
 | `simrun store <pid \| app> [-p <profile>] [<action> [<value>]]` | Test purchases from a `.storekit` file, also of an app that doesn't run ([system.md](system.md#purchases)) |
+| `simrun icloud <pid \| app> [-p <profile>] [sign-in <account> \| sign-out]` | Which profiles share `NSUbiquitousKeyValueStore` ([system.md](system.md#the-key-value-store-of-icloud)) |
 | `simrun addmedia <pid \| app> [-p <profile>] <file>...` | Images, videos and vCards into the photo library and the contacts ([system.md](system.md#photos-and-contacts)) |
 | `simrun mcp` | Serve these commands as tools to a coding agent, over stdio ([cli.md](cli.md#simrun-mcp)) |
 | `simrun test [options] <App.app \| Tests.xctest \| file.xctestrun>` | Run XCTest, Swift Testing and UI tests ([xctest.md](xctest.md)); exits 1 if one fails |

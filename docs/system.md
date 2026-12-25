@@ -15,6 +15,7 @@ simrun widgets MyApp -o widgets --family small  # draws them into widgets/<kind>
 simrun intent MyApp OrderCake size=large         # performs an App Intent; simrun intents lists them
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request; without run lists them
 simrun store MyApp use Products.storekit        # tests purchases; then buy, refund, expire, fail on…
+simrun icloud MyApp -p phone sign-in ada        # shares NSUbiquitousKeyValueStore with the others signed in as ada
 simrun addmedia MyApp cat.heic clip.mov ann.vcf # into the photo library and the contacts
 ```
 
@@ -37,6 +38,7 @@ A daemon of the runtime runs under simns when it works alone. Where it needs hal
 | SharingUIService (the share sheet) | its views, in the app | is an app that SpringBoard would host in the app's window |
 | SafariViewService | its view controller, in the app | is an app that SpringBoard would host in the app's window |
 | chronod | stand-in | finds widget extensions through LaunchServices, runs them with RunningBoard and shows them in SpringBoard. With `springboard=on` the runtime's own does ([springboard.md](springboard.md)) |
+| syncdefaultsd (the key-value store) | stand-in | syncs through CloudKit with an iCloud account |
 | siriactionsd and linkd (Shortcuts) | stand-in | index the App Intents of installed apps through LaunchServices |
 | dasd | stand-in | decides by the user's habits and the device's power when a task runs; the Simulator has no part of it |
 | tccd | stand-in (`tcc`, `shims/tccd`) | identifies apps by LaunchServices and asks through SpringBoard. The runtime's own puts the question ([springboard.md](springboard.md)) |
@@ -195,6 +197,34 @@ No dialog asks to confirm a purchase in the app: it is bought at once. SimRun dr
 of its own, when the app doesn't run. storekitd knows a client by the bundle around its program, so `simstore` runs as a
 copy in a bundle with the app's Info.plist. Without a file, the App Store has no account and sells nothing.
 
+## The key-value store of iCloud
+
+`NSUbiquitousKeyValueStore` works without iCloud and never reaches it. The app needs the entitlement
+`com.apple.developer.ubiquity-kvstore-identifier`, as in the Simulator.
+
+A profile starts signed out. It keeps its values to itself, as the Simulator does without an iCloud account. Profiles signed
+in to the same account act as devices of one user:
+
+```bash
+simrun icloud MyApp -p phone sign-in ada        # any name; the app needn't run
+simrun icloud MyApp -p pad sign-in ada
+simrun icloud MyApp -p pad sign-out
+simrun icloud MyApp -p phone                    # signed in as ada
+```
+
+What one saves, the others have at once. They hear of it in `didChangeExternallyNotification`, a closed app when it next
+runs. The reasons are those of the runtime's own syncdefaultsd:
+
+| Reason | When |
+|---|---|
+| `NSUbiquitousKeyValueStoreServerChange` | another profile changed the keys |
+| `NSUbiquitousKeyValueStoreAccountChange` | the running app was signed in or out, without the keys |
+| `NSUbiquitousKeyValueStoreQuotaViolationChange` | the value didn't fit in 1 MB or 1024 keys, and wasn't saved |
+
+Signing in adds the profile's values to the account's, and the newer one of a key wins. Signing out deletes them from the
+profile. An account is a directory in `Library/SimRun/iCloud` of the shared data. A saved state has the account's name but
+not its values. The iPhone and the watch have accounts of their own.
+
 ## The app as LaunchServices knows it
 
 The runtime's lsd doesn't run. The app leaves its path, its data container and its vendor's identifier in
@@ -233,6 +263,7 @@ events and values are the Simulator's on iOS 27.2, measured with the same app; 2
 - Background tasks: continued processing (`BGContinuedProcessingTask`) and health research, refused as in the Simulator.
 - Purchases: the App Store's own sheets (offer codes, managing subscriptions, refund requests) are untested, as is
   a promoted purchase.
+- iCloud: everything but the key-value store. `FileManager.ubiquityIdentityToken` is nil, also when signed in.
 - Photos and contacts: the system's pickers (`PHPickerViewController`, `PhotosPicker`, `CNContactPickerViewController`),
   limited access to photos, removing photos (iOS asks the user), albums the analysis makes.
 - The share sheet's header shows no icon of an app, where iOS has one for a picture, and no picture of a web page.

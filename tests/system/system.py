@@ -39,13 +39,16 @@ def pixel(path, x, y):
 class AppTest(unittest.TestCase):
     app = "SystemTest"
 
-    def launch(self, *options, arguments=(), **env):
+    def quit(self):
         simrun("quit", self.app)
+
+    def launch(self, *options, arguments=(), **env):
+        self.quit()
         path = os.path.join(ROOT, "build", "apps", f"{self.app}.app")
         done = simrun("run", "--json", "--detach", "--headless", "--mute", *(["-r", RUNTIME] if RUNTIME else []), *options, path, *arguments,
                       env={**os.environ, **env})
         self.assertEqual(done.returncode, 0, done.stdout)
-        self.addCleanup(simrun, "quit", self.app)
+        self.addCleanup(self.quit)
         self.log_path = json.loads(done.stdout)["log"]
         self.seen = 0
 

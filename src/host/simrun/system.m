@@ -1,5 +1,5 @@
 // system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, push,
-// notifications, privacy, location, widgets, intents, background-tasks, store,
+// notifications, privacy, location, widgets, intents, background-tasks, store, icloud,
 // addmedia (docs/system.md).
 #import "client.h"
 
@@ -8,7 +8,7 @@ NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictio
   double timeout = options[@"timeout"] ? [options[@"timeout"] doubleValue] : 60;
   NSMutableDictionary *req = [@{ @"action": @"system", @"instance": app, @"name": name, @"args": args, @"timeout": @(timeout) } mutableCopy];
   req[@"profile"] = options[@"profile"];
-  NSDictionary *reply = Ask(req, [name isEqual:@"store"], timeout + 60, nil, nil);
+  NSDictionary *reply = Ask(req, [@[ @"store", @"icloud" ] containsObject:name], timeout + 60, nil, nil);
   if (reply[@"exception"]) {   // "Error: what is wrong", then where in SimRun's own script
     NSString *text = [reply[@"exception"] componentsSeparatedByString:@"\n"].firstObject;
     return Error([reply[@"code"] isEqual:@"timeout"] ? @"timeout" : @"failed", @"%@", [text hasPrefix:@"Error: "] ? [text substringFromIndex:7] : text);
@@ -368,6 +368,26 @@ int Store(NSArray<NSString *> *args) {
     PrintTable(rows);
   }
   return kOK;
+}
+
+int ICloud(NSArray<NSString *> *args) {
+  NSMutableDictionary *o = [NSMutableDictionary dictionary];
+  NSMutableArray<NSString *> *rest = [NSMutableArray array];
+  if (!Parse(args, Options(nil), nil, 1, 3, o, rest)) {
+    return kUsage;
+  }
+  NSMutableDictionary *a = [NSMutableDictionary dictionary];
+  a[@"action"] = rest.count > 1 ? rest[1] : nil;
+  a[@"value"] = rest.count > 2 ? rest[2] : nil;
+  if (a[@"action"] && !(rest.count == 3 ? [rest[1] isEqual:@"sign-in"] && rest[2].length : [rest[1] isEqual:@"sign-out"])) {
+    return Fail(@"icloud: sign-in <account>, or sign-out");
+  }
+  NSDictionary *reply = System(@"icloud", rest[0], a, o);
+  if (!reply[@"error"] && !gJSON) {
+    Print(reply[@"account"] ? [@"signed in as " stringByAppendingString:reply[@"account"]] : @"signed out");
+    return kOK;
+  }
+  return Done(reply, @"signedOut");
 }
 
 int AddMedia(NSArray<NSString *> *args) {

@@ -46,6 +46,7 @@ SR_HIDDEN void SRWidgetsStart(void);
 SR_HIDDEN void SRIntentsStart(void);
 SR_HIDDEN void SRTasksStart(void);
 SR_HIDDEN void SRStoreStart(void);
+SR_HIDDEN void SRiCloudStart(void);
 SR_HIDDEN void SRMediaStart(void);
 SR_HIDDEN BOOL SRExtensionProgram(int argc, char *argv[]);   // widgets.m: runs the extension this process is; NO if it can't
 SR_HIDDEN NSBundle *SRWidgetExtension(void);   // the app's, or nil

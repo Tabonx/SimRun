@@ -200,6 +200,7 @@ simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines 
 simrun intent MyApp OrderCake size=large    # performs an App Intent, prints its result; simrun intents lists them
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
 simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on. Per profile, also while it is closed
+simrun icloud MyApp -p phone sign-in ada    # profiles signed in as one share NSUbiquitousKeyValueStore; the default is signed out
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```
 
