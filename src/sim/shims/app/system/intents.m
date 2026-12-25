@@ -18,6 +18,7 @@ enum {
 - (id)initWithType:(NSInteger)type bundleIdentifier:(NSString *)identifier url:(NSURL *)url;   // LNEffectiveBundleIdentifier
 - (id)initWithMetadataFileURL:(NSURL *)file bundleURL:(NSURL *)bundle effectiveBundleIdentifier:(id)identifier error:(NSError **)error;   // LNBundleMetadata
 - (NSDictionary<NSString *, id> *)actions;
+- (NSString *)appIntentIdentifier;   // INAppIntent
 - (NSDictionary<NSString *, id> *)enums;
 - (NSDictionary<NSString *, id> *)entities;
 - (NSDictionary<NSString *, id> *)queries;
@@ -462,6 +463,25 @@ static void sr_requestContinueInApp(id self, SEL _cmd, id request, id completion
     });
   });
 }
+
+// ---------------------------------------------------------------- in a widget extension
+// The configuration intent of a widget gets its action from Shortcuts' daemon. With no values, for the intent's defaults.
+static id sr_linkAction(id self, SEL _cmd) {
+  NSString *intent = [self appIntentIdentifier], *problem = nil;
+  id action = [SRIntentMetadata(&problem) actions][intent];
+  if (!action) {
+    SYSLOG("the widget isn't configured: %s", (problem ?: [intent stringByAppendingString:@" isn't in the extension's metadata"]).UTF8String);
+    return nil;
+  }
+  return [[NSClassFromString(@"LNAction") alloc] initWithMetadata:action bundleIdentifier:NSBundle.mainBundle.bundleIdentifier parameters:@[]];
+}
+void SRExtensionIntents(void) {
+  Method m = class_getInstanceMethod(NSClassFromString(@"INAppIntent"), NSSelectorFromString(@"linkAction"));
+  if (m) {
+    method_setImplementation(m, (IMP)sr_linkAction);
+  }
+}
+
 static BOOL sr_validateEntitlement(id self, SEL _cmd, id entitlement, id validator) {
   return YES;
 }

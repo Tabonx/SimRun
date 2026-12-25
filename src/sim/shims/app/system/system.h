@@ -49,6 +49,7 @@ SR_HIDDEN void SRTasksStart(void);
 SR_HIDDEN void SRStoreStart(void);
 SR_HIDDEN void SRiCloudStart(void);
 SR_HIDDEN void SRMediaStart(void);
+SR_HIDDEN void SRExtensionIntents(void);   // intents.m: in an extension of the app, once its libraries are loaded
 SR_HIDDEN BOOL SRExtensionProgram(int argc, char *argv[]);   // widgets.m: runs the extension this process is; NO if it can't
 SR_HIDDEN NSBundle *SRWidgetExtension(void);   // the app's, or nil
 SR_HIDDEN NSString *SRExtensionHome(NSBundle *extension);    // its data container, made if need be

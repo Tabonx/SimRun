@@ -90,6 +90,7 @@ The records stay those of `system/notifications.m`. SpringBoard opens an app wit
 - Calendars, reminders and tracking: an app is answered as without SpringBoard.
 - The photo alert has no preview of the library and the location alert no map.
 - The wallpaper is black: PosterBoard would take 300 MB and 30 s of CPU time.
+- Editing a widget: its configuration can't be changed and is the defaults of its intent ([system.md](system.md#widgets)).
 - Other apps on the Home Screen don't open, and their widgets aren't there. Spotlight and the app switcher don't open.
 - The swipe up from the bottom of the app, as `simrun background` does it.
 - Notification service and content extensions.

@@ -17,6 +17,8 @@
 - (void)lockUIFromSource:(int)source withOptions:(NSDictionary *)options;
 - (void)dismissAnimated:(BOOL)animated;
 - (void)fetchDescriptorsForContainerBundleIdentifier:(NSString *)app completion:(void (^)(NSError *))done;
+- (id)initWithAppBundleIdentifier:(NSString *)app extensionBundleIdentifier:(NSString *)extension appIntentIdentifier:(NSString *)intent serializedParameters:(NSDictionary *)values;
+- (id)initWithIntent:(id)intent;
 @end
 
 static BOOL gHome;      // the Home Screen is shown, or is under the Lock Screen
@@ -100,6 +102,22 @@ void SRHomeStart(void) {
   });
   // chronod finds out what widgets an app has when it is opened, which SpringBoard doesn't notice of this one.
   [[NSClassFromString(@"CHSChronoServicesConnection") sharedInstance] fetchDescriptorsForContainerBundleIdentifier:SRShellAppID() completion:^(NSError *error) {}];
+  // chronod gets it from linkd, which on a new device still indexes the apps. With no values, for the intent's defaults.
+  SRShellAround(@"CHSWidgetDescriptor", @"defaultIntentReference", ^id(IMP original, SEL selector) {
+    return ^id(id self) {
+      id known = ((id (*)(id, SEL))original)(self, selector);
+      NSString *type = [self valueForKey:@"intentType"], *prefix = @"appintent:";
+      if (known || ![type hasPrefix:prefix]) {
+        return known;
+      }
+      id identity = [self valueForKey:@"extensionIdentity"];
+      id intent = [[NSClassFromString(@"INAppIntent") alloc] initWithAppBundleIdentifier:[identity valueForKey:@"containerBundleIdentifier"]
+                                                               extensionBundleIdentifier:[identity valueForKey:@"extensionBundleIdentifier"]
+                                                                     appIntentIdentifier:[type substringFromIndex:prefix.length]
+                                                                    serializedParameters:@{}];
+      return [[NSClassFromString(@"CHSIntentReference") alloc] initWithIntent:intent];
+    };
+  });
   // Spotlight would find nothing: the daemons behind it don't run.
   id icons = [[NSClassFromString(@"SBIconController") sharedInstance] valueForKey:@"iconManager"];
   [[icons valueForKey:@"searchGesture"] setDisabled:YES forReason:@"SimRun"];

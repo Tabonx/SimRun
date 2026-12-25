@@ -1,5 +1,5 @@
-// AroundWidgets: Around's Live Activity, on the Lock Screen and in the Dynamic Island, and its widget: a link, and a button
-// that bakes one more.
+// AroundWidgets: Around's Live Activity, on the Lock Screen and in the Dynamic Island, and its widget, which the user
+// configures: a link, and a button that bakes one more.
 import ActivityKit
 import AppIntents
 import SwiftUI
@@ -40,21 +40,27 @@ struct Bake: AppIntent {
   }
 }
 
+struct ChooseShelf: WidgetConfigurationIntent {
+  static let title: LocalizedStringResource = "Choose a shelf"
+  @Parameter(title: "Shelf", default: "Cakes") var name: String
+}
+
 struct Shelf: TimelineEntry {
   static var cakes: Int { UserDefaults.standard.integer(forKey: "cakes") }
   let date = Date.now
+  let name: String
   let cakes = Self.cakes
 }
-struct ShelfProvider: TimelineProvider {
-  func placeholder(in context: Context) -> Shelf { Shelf() }
-  func getSnapshot(in context: Context, completion: @escaping (Shelf) -> Void) { completion(Shelf()) }
-  func getTimeline(in context: Context, completion: @escaping (Timeline<Shelf>) -> Void) { completion(Timeline(entries: [Shelf()], policy: .never)) }
+struct ShelfProvider: AppIntentTimelineProvider {
+  func placeholder(in context: Context) -> Shelf { Shelf(name: "No shelf") }
+  func snapshot(for shelf: ChooseShelf, in context: Context) async -> Shelf { Shelf(name: shelf.name) }
+  func timeline(for shelf: ChooseShelf, in context: Context) async -> Timeline<Shelf> { Timeline(entries: [Shelf(name: shelf.name)], policy: .never) }
 }
 struct Cakes: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "cakes", provider: ShelfProvider()) { shelf in
+    AppIntentConfiguration(kind: "cakes", intent: ChooseShelf.self, provider: ShelfProvider()) { shelf in
       VStack {
-        Text("Cakes: \(shelf.cakes)")
+        Text("\(shelf.name): \(shelf.cakes)")
         Button("Bake", intent: Bake())
       }
       .containerBackground(.yellow, for: .widget)
