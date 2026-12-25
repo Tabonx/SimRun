@@ -439,7 +439,7 @@ static NSArray<NSDictionary *> *Tools(void) {
     tool(@"eval", @"Run JavaScript in the app, on its main thread: several steps at once, assertions, data, Objective-C. The script is the body of an async "
                    "function; its console lines and what it returns come back. Await every action.\n"
                    "Locators: app.getByRole(role, { name, exact }), getByText, getByLabel, getByTestId, app.ref(\"e12\"); .first(), .nth(i), .filter({ hasText }). "
-                   "On them: tap(), longPress(), fill(text), type(text), press(key), scrollIntoView(), scrollToEnd(), value(), text(), info(), count(), isVisible(), waitFor({ state: \"hidden\" }).\n"
+                   "On them: tap(), longPress(), dragTo(locator), swipe(\"left\"), fill(text), type(text), press(key), scrollIntoView(), scrollToEnd(), value(), text(), info(), count(), isVisible(), waitFor({ state: \"hidden\" }).\n"
                    "Assertions retry: await expect(locator).toBeVisible(), toBeHidden(), toBeEnabled(), toHaveText(t), toContainText(t), toHaveValue(v), toHaveCount(n), .not.\n"
                    "Also app.swipe(x0, y0, x1, y1), app.scrollToEnd(), app.snapshot(), app.views() (the view hierarchy), app.ax.elements() (records), "
                    "objc.send(\"NSUserDefaults\", \"standardUserDefaults\").\n"

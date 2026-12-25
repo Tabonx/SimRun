@@ -83,6 +83,8 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --t
 - **Which requests did it make?** `app.network.requests()` lists them, in any app.
 - **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
   `app.route("**/v1/**", route => route.abort())`. `--network slow` makes them slow.
+- **Change a real response:** `app.route("**/v1/profile", async route => { const response = await route.fetch(); const json =
+  await response.json(); json.name = "Ada"; await route.fulfill({ response, json }); })`
 - **Offline:** `app.network.setOffline(true)` is Airplane Mode, also for `NWPathMonitor` and web views, and `false` ends
   it. `--network offline` launches the app so.
 - **`simrun state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It
@@ -142,6 +144,7 @@ What differs from Playwright:
 - Its names work (`page`, `click`, `check`, `inputValue`, `waitForTimeout` and more), but there is no CSS and no `getBy…` on a
   locator.
 - `tap()` goes to the part of the element that does what its name says, around what covers it.
+- `row.dragTo(otherRow)` presses until iOS lifts the row, then moves it. `row.swipe("left")` opens a row's actions.
 - Text fields are `textbox` or `searchbox` and usually have no name. An empty one shows its placeholder as
   its value: find it with `getByPlaceholder("Email")`, else use an identifier or `.nth(i)`.
 - `fill()` replaces the text, `type()` types at the cursor. The on-screen keyboard stays away, as with a hardware one. An

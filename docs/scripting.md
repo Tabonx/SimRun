@@ -112,6 +112,8 @@ error lists elements with similar names.
 | | |
 |---|---|
 | `tap()`, `longPress({ duration })` | the element: its activation point, or the button in it that it is named after ([below](#where-a-tap-goes)) |
+| `dragTo(locator, { hold, duration, sourcePosition, targetPosition })` | press for `hold` ms (550) until iOS lifts it, then move it onto the other element ([dragdrop.md](dragdrop.md)) |
+| `swipe("left", { duration })` | a finger over the middle half of the element |
 | `fill(text)` | focus the text field, replace its text in one edit |
 | `type(text)` | focus the text field, type at the cursor one character at a time (`\n`, `\t`: the Enter and Tab keys) |
 | `press(key)` | a key, Playwright's names: `"Enter"`, `"Meta+A"`, `"Shift+Tab"`, `"ArrowDown"` |
@@ -359,7 +361,8 @@ the Overlays app: raw touches at the same points do the same there.
 
 The point is then hit-tested with UIKit's touches event, as UIKit does (a window that lets touches through may claim them
 when there is no event). If a view that isn't the element's takes the touch, four other points of the element are
-tried, then scrolling. What SwiftUI draws over an element in the same hosting view can't be told this way, nor could
+tried, then scrolling. So it is for a list's row whose touch goes to a view above the list: below the status bar a tap
+scrolls to the top. What SwiftUI draws over an element in the same hosting view can't be told this way, nor could
 XCUITest: it calls such elements hittable.
 
 ## Gotchas found
