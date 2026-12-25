@@ -68,6 +68,10 @@ draws, through runningboardd. That submits a job to launchd, so simns runs jobs 
 `runningboardd.dylib` gives them the app's environment. WidgetRenderer draws straight into the display, inside a view of
 SpringBoard. `content.m` passes it the touches there and asks it for its accessibility elements.
 
+The menu of the app's icon doesn't change while it is open, so `simrun background` returns once chronod has asked the
+extension for its widgets. That takes 1 s, and up to 7 s for a debug build on a busy Mac. It waits 15 s at most, which an
+extension that crashes at its start uses up.
+
 LaunchServices is one for all profiles and has the container of the profile that ran the app last. SpringBoard and the
 processes around it therefore take the containers from the app's own record (`xpcservices.dylib`), or two profiles would show
 each other's widgets.

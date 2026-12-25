@@ -16,7 +16,9 @@
 - (void)setCoverSheetPresented:(BOOL)presented animated:(BOOL)animated withCompletion:(dispatch_block_t)done;
 - (void)lockUIFromSource:(int)source withOptions:(NSDictionary *)options;
 - (void)dismissAnimated:(BOOL)animated;
-- (void)fetchDescriptorsForContainerBundleIdentifier:(NSString *)app completion:(void (^)(NSError *))done;
+- (void)fetchDescriptorsForContainerBundleIdentifier:(NSString *)app completion:(void (^)(id found, NSError *error))done;
+- (NSArray *)descriptors;
+- (id)widgetExtensionContainerForContainerBundleIdentifier:(NSString *)app;
 - (id)initWithAppBundleIdentifier:(NSString *)app extensionBundleIdentifier:(NSString *)extension appIntentIdentifier:(NSString *)intent serializedParameters:(NSDictionary *)values;
 - (id)initWithIntent:(id)intent;
 @end
@@ -79,6 +81,21 @@ static void Show(SRShown what) {
   SetVisible(what == SRShownApp);
 }
 
+static id IconManager(void) {
+  return [[NSClassFromString(@"SBIconController") sharedInstance] valueForKey:@"iconManager"];
+}
+static BOOL gWidgetsSettled;   // the menu of the app's icon has their sizes, or it won't get any
+static void WaitForWidgets(double seconds, dispatch_block_t done) {
+  gWidgetsSettled |= seconds <= 0 || [[IconManager() valueForKey:@"widgetExtensionProvider"] widgetExtensionContainerForContainerBundleIdentifier:SRShellAppID()];
+  if (gWidgetsSettled) {
+    done();
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    WaitForWidgets(seconds - 0.02, done);
+  });
+}
+
 void SRHomeStart(void) {
   [[NSClassFromString(@"SBCoverSheetParallaxContainerView") appearance] setBackgroundColor:UIColor.blackColor];
   for (NSString *name in @[ @"_beginTransitionFromAppeared:", @"_endTransitionToAppeared:" ]) {
@@ -98,10 +115,20 @@ void SRHomeStart(void) {
   Show(SRShownApp);
   SRSystemOn(@"show", ^(NSDictionary *args, SRSystemReply reply) {
     Show([args[@"what"] intValue]);
-    reply(nil, nil);
+    if (!gHome || ![args[@"widgets"] boolValue]) {
+      reply(nil, nil);
+      return;
+    }
+    WaitForWidgets(15, ^{
+      reply(nil, nil);
+    });
   });
   // chronod finds out what widgets an app has when it is opened, which SpringBoard doesn't notice of this one.
-  [[NSClassFromString(@"CHSChronoServicesConnection") sharedInstance] fetchDescriptorsForContainerBundleIdentifier:SRShellAppID() completion:^(NSError *error) {}];
+  [[NSClassFromString(@"CHSChronoServicesConnection") sharedInstance] fetchDescriptorsForContainerBundleIdentifier:SRShellAppID() completion:^(id found, NSError *error) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      gWidgetsSettled |= ![found descriptors].count;
+    });
+  }];
   // chronod gets it from linkd, which on a new device still indexes the apps. With no values, for the intent's defaults.
   SRShellAround(@"CHSWidgetDescriptor", @"defaultIntentReference", ^id(IMP original, SEL selector) {
     return ^id(id self) {
@@ -119,8 +146,7 @@ void SRHomeStart(void) {
     };
   });
   // Spotlight would find nothing: the daemons behind it don't run.
-  id icons = [[NSClassFromString(@"SBIconController") sharedInstance] valueForKey:@"iconManager"];
-  [[icons valueForKey:@"searchGesture"] setDisabled:YES forReason:@"SimRun"];
+  [[IconManager() valueForKey:@"searchGesture"] setDisabled:YES forReason:@"SimRun"];
   SRShellReplace(@"SBRootFolderController", @"presentSpotlightAnimated:completionHandler:", ^(id self, BOOL animated, dispatch_block_t done) {});
   // Every way to an app ends here: its icon, a widget, the island, a link. It would start one of its own.
   SRShellAround(@"SBMainWorkspace", @"_executeTransitionRequest:options:validator:", ^id(IMP original, SEL selector) {

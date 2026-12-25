@@ -1,13 +1,15 @@
 #!/bin/zsh -f
 # check: own-server timeout=300
 # The runtime's SpringBoard shows its Home Screen, with the app's widget and Live Activity, its Lock Screen and what is
-# pulled down over the app (docs/springboard.md).
+# pulled down over the app (docs/springboard.md). The first menu on a new device already has the
+# sizes of the widget.
 set -e
 simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
 
 simrun eval Around --timeout 200000 "
   const here = name => app.getByRole('button', { name, exact: true });
   const icon = springboard.getByRole('element', { name: 'Around', exact: true });
+  const small = springboard.getByRole('button', { name: 'Small widget' });
   const state = async expected => {
     for (let i = 0; i < 50 && (await system.state()).state !== expected; i++) {
       await sleep(100);
@@ -17,6 +19,7 @@ simrun eval Around --timeout 200000 "
 
   await system.background();
   await icon.longPress({ timeout: 60000 });
+  await expect(small).toBeVisible();
   await springboard.getByRole('button', { name: 'Bake a cake' }).tap();
   await state('active');
   await system.background();
@@ -24,15 +27,7 @@ simrun eval Around --timeout 200000 "
   await state('active');
 
   await system.background();
-  const small = springboard.getByRole('button', { name: 'Small widget' });
-  for (let i = 0; i < 20; i++) {   // on a new device the widgets are found out first
-    await icon.longPress();
-    if (await small.isVisible()) {
-      break;
-    }
-    await app.tap(200, 600);
-    await sleep(1000);
-  }
+  await icon.longPress();
   await small.tap();
   const cakes = n => expect(springboard.getByText('Cakes: ' + n, { exact: true })).toBeVisible({ timeout: 20000 });
   await cakes(0);

@@ -169,9 +169,12 @@ static xpc_connection_t Connect(void) {
   }
   Prepare(home);
   WriteRecord();
-  NSArray<NSString *> *widgets = SRWidgetExtension() ? @[ @"com.apple.liveactivitiesd", @"com.apple.chronod" ] : @[];
-  NSArray<NSString *> *daemons = [@[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ] arrayByAddingObjectsFromArray:widgets];
-  for (NSString *label in daemons) {
+  NSArray<NSString *> *daemons = @[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ], *widgets = @[];
+  if (SRWidgetExtension()) {
+    daemons = [daemons arrayByAddingObject:@"com.apple.liveactivitiesd"];
+    widgets = @[ @"com.apple.chronod" ];
+  }
+  for (NSString *label in [daemons arrayByAddingObjectsFromArray:widgets]) {
     Load(label);
   }
   Declare(SRContentService);
@@ -179,18 +182,26 @@ static xpc_connection_t Connect(void) {
   __block pid_t pid = -1;
   __block mach_port_t listener = MACH_PORT_NULL;
   NSMutableArray<NSNumber *> *pids = [NSMutableArray array];
+  void (^startDaemon)(NSString *) = ^(NSString *label) {
+    pid_t daemon = SRSpringBoardDaemon(label);
+    @synchronized(pids) {
+      [pids addObject:@(daemon)];
+    }
+  };
   dispatch_group_t group = dispatch_group_create();
   dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
   dispatch_group_async(group, queue, ^{
     pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, getenv("SIMRUN_AUTOMATION_SUPPORT") ? "xpcservices.dylib:app.dylib:xctest.dylib" : "xpcservices.dylib:app.dylib", home,
                 @[], &listener);
+    // Now SpringBoard has registered the app. chronod lists the extensions once, and those that come later wait until it
+    // has given up on the system's.
+    for (NSString *label in widgets) {
+      startDaemon(label);
+    }
   });
   for (NSString *label in daemons) {
     dispatch_group_async(group, queue, ^{
-      pid_t daemon = SRSpringBoardDaemon(label);
-      @synchronized(pids) {
-        [pids addObject:@(daemon)];
-      }
+      startDaemon(label);
     });
   }
   dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
@@ -232,7 +243,7 @@ void SRSpringBoardShow(SRShown what, dispatch_block_t done) {
       return;
     }
     gShown = what;
-    SRSpringBoardAsk(@"show", @{ @"what": @(what) }, ^(id value, NSString *error) {
+    SRSpringBoardAsk(@"show", @{ @"what": @(what), @"widgets": @(SRWidgetExtension() != nil) }, ^(id value, NSString *error) {
       dispatch_async(dispatch_get_main_queue(), ^{
         SRStatusBarSettle();
         done();
