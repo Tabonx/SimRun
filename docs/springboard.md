@@ -68,6 +68,10 @@ draws, through runningboardd. That submits a job to launchd, so simns runs jobs 
 `runningboardd.dylib` gives them the app's environment. WidgetRenderer draws straight into the display, inside a view of
 SpringBoard. `content.m` passes it the touches there and asks it for its accessibility elements.
 
+LaunchServices is one for all profiles and has the container of the profile that ran the app last. SpringBoard and the
+processes around it therefore take the containers from the app's own record (`xpcservices.dylib`), or two profiles would show
+each other's widgets.
+
 While the Home Screen or the Lock Screen is shown the app isn't suspended: its process is the display server that
 SpringBoard draws with.
 

@@ -195,8 +195,35 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
   { (const void *)my_xpc_main, (const void *)sr_xpc_main },
 };
 
+// LaunchServices is every profile's and has the containers of the one that ran the app last. SpringBoard and
+// those it works with take their own app's.
+static void use_own_containers(void) {
+  NSDictionary *app = [NSDictionary dictionaryWithContentsOfFile:@(getenv("SIMRUN_SHELL_APP") ?: "")];
+  if (!app) {
+    return;
+  }
+  NSMutableDictionary<NSString *, NSURL *> *containers = [NSMutableDictionary dictionary];
+  for (NSDictionary *record in [[app[@"_LSBundlePlugins"] allValues] arrayByAddingObject:app]) {
+    containers[record[@"CFBundleIdentifier"]] = [NSURL fileURLWithPath:record[@"Container"] isDirectory:YES];
+  }
+  SEL one = sel_registerName("dataContainerURL"), persona = sel_registerName("dataContainerURLForPersonaWithUniqueString:error:");
+  Method m = class_getInstanceMethod(objc_getClass("LSBundleRecord"), one), n = class_getInstanceMethod(objc_getClass("LSBundleRecord"), persona);
+  if (!m || !n) {
+    return;
+  }
+  NSURL *(*originalOne)(id, SEL) = (void *)method_getImplementation(m);
+  NSURL *(*originalPersona)(id, SEL, NSString *, NSError **) = (void *)method_getImplementation(n);
+  method_setImplementation(m, imp_implementationWithBlock(^NSURL *(id self) {
+    return containers[[self valueForKey:@"bundleIdentifier"]] ?: originalOne(self, one);
+  }));
+  method_setImplementation(n, imp_implementationWithBlock(^NSURL *(id self, NSString *name, NSError **error) {
+    return containers[[self valueForKey:@"bundleIdentifier"]] ?: originalPersona(self, persona, name, error);
+  }));
+}
+
 __attribute__((constructor)) static void xpcservices_init(void) {
   gVerbose = getenv("XPCSERVICES_VERBOSE") != NULL;
+  use_own_containers();
   if (SRProcessRole() == SRRoleDaemon) {
     // iOS 26 leaves the start of an app extension to extensionkitservice, iOS 27 to the process that asks.
     Method launches = class_getInstanceMethod(objc_getClass("_EXDefaults"), sel_registerName("inProcessLaunch"));
