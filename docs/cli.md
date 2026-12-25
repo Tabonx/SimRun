@@ -36,7 +36,9 @@ with a window stay, and so do those whose `simrun run` still waits for them.
 With `--while <pid>` the app is quit as soon as that process ends, however it does. A script passes itself: `--while $$`.
 
 The app's stdout and stderr go to `apps/<app>[-<profile>].log` next to SimRun's own log, from the start at each launch.
-`simrun logs` prints its end, also after the app has exited, and then why it did.
+`simrun logs` prints its end, also after the app has exited, and then why it did. A line is there as soon as the app has
+printed it: C would keep back what goes to a file until 4 kB are full, so `app.dylib` has stdout written line by line. That
+takes 2 to 3 µs a line.
 
 ## Exit statuses
 

@@ -41,6 +41,10 @@ WebTest_DIR    := tests/apps/webtest
 WebTest_SRC    := $(WebTest_DIR)/main.m
 WebTest_CC     := $(SIMCC)
 WebTest_FLAGS  := -framework UIKit -framework WebKit -framework QuartzCore
+# NetTest: the network as an app sees it, offline too
+NetTest_DIR    := tests/apps/nettest
+NetTest_SRC    := $(NetTest_DIR)/NetTest.swift
+NetTest_CC     := $(call IOS_SWIFT,17.0)
 PickerTest_DIR   := tests/apps/pickertest
 PickerTest_SRC   := $(PickerTest_DIR)/main.m
 PickerTest_CC    := $(SIMCC)
@@ -150,7 +154,7 @@ $(Around_PLUGINS): $(Around_WIDGETS) $(Around_DIR)/Widgets/Info.plist $(Around_I
 	$(Around_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/AroundWidgets
 	@$(SIGN) $@ 2>/dev/null
 
-TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
+TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest NetTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
 
 # Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share

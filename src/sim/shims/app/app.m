@@ -52,6 +52,7 @@ BOOL SRModuleOn(SRModuleID module) {
 }
 
 __attribute__((constructor)) static void SRAppStart(void) {
+  setvbuf(stdout, NULL, _IOLBF, 0);   // in the log as it is printed, though that is a file
   for (int m = 0; m < SRModuleCount; m++) {
     if (SRModuleOn(m)) {
       kModules[m].start();

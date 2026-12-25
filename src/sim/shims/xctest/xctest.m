@@ -89,7 +89,6 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
   if (!SRTestPlan()) {
     return;
   }
-  setvbuf(stdout, NULL, _IOLBF, 0);   // what the tests printed before a crash
   unsetenv("SIMRUN_TEST");   // for this process, not for ones it starts
   void (*alwaysSkip)(void) = dlsym(RTLD_DEFAULT, "SRClockAlwaysSkip");
   if (alwaysSkip) {
