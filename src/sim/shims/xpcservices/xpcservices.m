@@ -206,19 +206,34 @@ static void use_own_containers(void) {
   for (NSDictionary *record in [[app[@"_LSBundlePlugins"] allValues] arrayByAddingObject:app]) {
     containers[record[@"CFBundleIdentifier"]] = [NSURL fileURLWithPath:record[@"Container"] isDirectory:YES];
   }
-  SEL one = sel_registerName("dataContainerURL"), persona = sel_registerName("dataContainerURLForPersonaWithUniqueString:error:");
-  Method m = class_getInstanceMethod(objc_getClass("LSBundleRecord"), one), n = class_getInstanceMethod(objc_getClass("LSBundleRecord"), persona);
-  if (!m || !n) {
-    return;
+  Class class = objc_getClass("LSBundleRecord");
+  SEL plain = sel_registerName("dataContainerURL"), persona = sel_registerName("dataContainerURLForPersonaWithUniqueString:error:"), get = sel_registerName("getDataContainerURL:error:");
+  Method m = class_getInstanceMethod(class, plain);
+  if (m) {
+    NSURL *(*original)(id, SEL) = (void *)method_getImplementation(m);
+    method_setImplementation(m, imp_implementationWithBlock(^NSURL *(id self) {
+      return containers[[self valueForKey:@"bundleIdentifier"]] ?: original(self, plain);
+    }));
   }
-  NSURL *(*originalOne)(id, SEL) = (void *)method_getImplementation(m);
-  NSURL *(*originalPersona)(id, SEL, NSString *, NSError **) = (void *)method_getImplementation(n);
-  method_setImplementation(m, imp_implementationWithBlock(^NSURL *(id self) {
-    return containers[[self valueForKey:@"bundleIdentifier"]] ?: originalOne(self, one);
-  }));
-  method_setImplementation(n, imp_implementationWithBlock(^NSURL *(id self, NSString *name, NSError **error) {
-    return containers[[self valueForKey:@"bundleIdentifier"]] ?: originalPersona(self, persona, name, error);
-  }));
+  m = class_getInstanceMethod(class, persona);   // iOS 27
+  if (m) {
+    NSURL *(*original)(id, SEL, NSString *, NSError **) = (void *)method_getImplementation(m);
+    method_setImplementation(m, imp_implementationWithBlock(^NSURL *(id self, NSString *name, NSError **error) {
+      return containers[[self valueForKey:@"bundleIdentifier"]] ?: original(self, persona, name, error);
+    }));
+  }
+  m = class_getInstanceMethod(class, get);   // iOS 26
+  if (m) {
+    BOOL (*original)(id, SEL, NSURL **, NSError **) = (void *)method_getImplementation(m);
+    method_setImplementation(m, imp_implementationWithBlock(^BOOL(id self, NSURL *__autoreleasing *url, NSError **error) {
+      NSURL *own = containers[[self valueForKey:@"bundleIdentifier"]];
+      if (!own || !url) {
+        return original(self, get, url, error);
+      }
+      *url = own;
+      return YES;
+    }));
+  }
 }
 
 __attribute__((constructor)) static void xpcservices_init(void) {

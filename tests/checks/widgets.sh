@@ -22,6 +22,9 @@ widget $PROFILE-1 0 $add
 widget $PROFILE-1 1 $bake
 simrun run --detach -p $PROFILE-2 --set springboard=on $APPS/Around.app
 widget $PROFILE-2 0 $add
-widget $PROFILE-1 2 $bake
 widget $PROFILE-2 1 $bake
-widget $PROFILE-1 2
+if [[ $RUNTIME_VERSION != 26.* ]]; then   # docs/springboard.md, Not supported
+  widget $PROFILE-1 2 $bake
+  widget $PROFILE-2 1
+  widget $PROFILE-1 2
+fi

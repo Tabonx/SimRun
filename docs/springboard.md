@@ -77,7 +77,7 @@ extension that crashes at its start uses up.
 
 LaunchServices is one for all profiles and has the container of the profile that ran the app last. SpringBoard and the
 processes around it therefore take the containers from the app's own record (`xpcservices.dylib`), or two profiles would show
-each other's widgets.
+each other's widgets. iOS 26 starts an extension without a container, so `runningboardd.dylib` names it.
 
 While the Home Screen or the Lock Screen is shown the app isn't suspended: its process is the display server that
 SpringBoard draws with.
@@ -101,3 +101,5 @@ The records stay those of `system/notifications.m`. SpringBoard opens an app wit
 - Other apps on the Home Screen don't open, and their widgets aren't there. Spotlight and the app switcher don't open.
 - The swipe up from the bottom of the app, as `simrun background` does it.
 - Notification service and content extensions.
+- On iOS 26.5 two SpringBoards at once, as with two profiles: when one starts, the other loses its connection to the IOSurface
+  service and ends. It starts again when it is needed, but a widget just put on its Home Screen may be gone.
