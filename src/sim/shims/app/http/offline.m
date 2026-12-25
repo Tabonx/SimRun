@@ -124,8 +124,8 @@ static int ConnectX(int fd, const sa_endpoints_t *ends, sae_associd_t associatio
 static BOOL AsksForRoute(int fd, const RouteMessage *m, size_t length) {
   struct sockaddr to;
   socklen_t size = sizeof to;
-  return length > sizeof *m && length <= sizeof *m + sizeof(struct sockaddr_storage) && !getpeername(fd, &to, &size) &&
-         to.sa_family == AF_ROUTE && m->version == kRouteVersion && m->type == kRouteGetSilently;
+  return length > sizeof *m && length <= sizeof *m + sizeof(struct sockaddr_storage) && m->version == kRouteVersion &&
+         m->type == kRouteGetSilently && !getpeername(fd, &to, &size) && to.sa_family == AF_ROUTE;
 }
 static ssize_t Write(int fd, const void *data, size_t length) {
   if (AsksForRoute(fd, data, length) && IsOutside((const struct sockaddr *)((const RouteMessage *)data + 1)) && Offline()) {
