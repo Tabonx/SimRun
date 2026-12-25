@@ -264,7 +264,7 @@ static char **gChildEnv;   // base environment for children (set in main)
 static char *gRoot;
 
 // SpringBoard's daemons (docs/springboard.md): they are missing for an app, whose frameworks would use them, and found
-// by SpringBoard and what runs beside it.
+// by SpringBoard and what runs beside it, and from then on by the daemons that all apps share.
 static int listed(const char *const *list, const char *name) {
   while (*list && strcmp(*list, name)) {
     list++;
@@ -1228,7 +1228,13 @@ static void handle_pipe(mach_msg_header_t *h, audit_token_t asker) {
       case 804: {
         daemon_t *d = daemon_for(name);
         pthread_mutex_lock(&gLock);
-        int hidden = d && listed(kShellDaemons, d->label) && n != &gGlobal && !listed(kShell, who) && !job_with_pid(pid);
+        static int shell;   // SpringBoard has run here
+        int hidden = 0;
+        if (d && listed(kShellDaemons, d->label)) {
+          int asks = listed(kShell, who) || job_with_pid(pid);
+          shell |= asks;
+          hidden = !asks && (n != &gGlobal || !shell);
+        }
         int here = n != &gGlobal && lookup_in(n, name, NULL);
         pthread_mutex_unlock(&gLock);
         if (!hidden && !here) {
