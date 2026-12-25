@@ -61,8 +61,8 @@ typedef struct ns {
 static ns_t gGlobal, *gApps;
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;
 static mach_port_t gNS, gCtl, gSet;
-static mach_port_t gReturned;   // in gSet: port-destroyed notifications (a daemon's service port coming back)
-static mach_port_t gIdle;       // port set: service ports of daemons that aren't running (watched by idle_watch)
+static mach_port_t gReturned;   // in gIdle: port-destroyed notifications (a daemon's service port coming back)
+static mach_port_t gIdle;       // port set, watched by idle_watch: gReturned, and service ports of daemons that aren't running
 static FILE *gLog;
 static int gQuiet;
 static volatile int gReady;
@@ -256,7 +256,6 @@ typedef struct daemon {
   char **services;
   int nservices;
   pid_t pid;
-  int gone;
   struct daemon *next;
 } daemon_t;
 static daemon_t *gDaemons;
@@ -448,174 +447,183 @@ static daemon_t *daemon_for(const char *name) {
 static int is_daemon_service(const char *name) {
   return daemon_for(name) != NULL;
 }
-static pthread_mutex_t gDaemonLock = PTHREAD_MUTEX_INITIALIZER;   // lookups (serve) and idle_watch both launch
+static pthread_mutex_t gDaemonLock = PTHREAD_MUTEX_INITIALIZER;   // daemons that start, and their ports that come back
 static volatile int gStopping;
-// If `name` belongs to an allow-listed daemon that isn't running, declare its ports and spawn it.
-static void ensure_daemon(const char *name) {
-  if (gStopping) {
-    return;
-  }
-  pthread_mutex_lock(&gDaemonLock);
-  for (daemon_t *d = daemon_for(name); d && !gStopping; d = NULL) {
-    if (d->gone && d->pid > 0) {   // its ports came back: it is exiting, if not gone yet
-      for (int t = 0; t < 50 && waitpid(d->pid, NULL, WNOHANG) == 0; t++) {
-        usleep(10000);
-      }
-    }
-    if (d->gone) {
-      d->pid = 0;
-      d->gone = 0;
-    }
-    // reap first: a daemon that died (crashed, or stopped by simrund) is a zombie until then, and kill(pid, 0) succeeds
-    // on zombies, so it would count as running and never be relaunched
-    if (d->pid > 0) {
-      int st;
-      if (waitpid(d->pid, &st, WNOHANG) == d->pid) {
-        d->pid = 0;
-      }
-    }
-    if (d->pid > 0 && kill(d->pid, 0) == 0) {
-      break;
-    }
-    pthread_mutex_lock(&gLock);
-    for (int i = 0; i < d->nservices; i++) {
-      entry_t *e = get(&gGlobal, d->services[i]);
-      if (e->recv || port_alive(e->send)) {
-        // a previous instance's port whose receive right died is a dead name: replace it
-        mach_port_type_t t = 0;
-        if (e->recv || (mach_port_type(mach_task_self(), e->send, &t) == KERN_SUCCESS && (t & MACH_PORT_TYPE_RECEIVE))) {
-          continue;
-        }
-      }
-      if (e->send) {
-        mach_port_deallocate(mach_task_self(), e->send);
-      }
-      mach_port_t r;
-      mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &r);
-      mach_port_insert_right(mach_task_self(), r, r, MACH_MSG_TYPE_MAKE_SEND);
-      e->recv = r;
-      e->send = r;
-    }
-    pthread_mutex_unlock(&gLock);
-    int nb = 0;
-    while (gChildEnv[nb]) {
-      nb++;
-    }
-    int ne = 0;
-    while (d->env[ne]) {
-      ne++;
-    }
-    char **env = calloc(nb + ne + 4, sizeof(char *));
-    int k = 0;
-    char *home = strcmp(d->label, "com.apple.securityd") ? NULL : securityd_home();
-    if (home) {
-      env[k++] = home;
-    }
-    for (int i = 0; i < nb; i++) {
-      if (!home || strncmp(gChildEnv[i], "CFFIXED_USER_HOME=", 18)) {
-        env[k++] = gChildEnv[i];
-      }
-    }
-    for (int i = 0; i < ne; i++) {
-      env[k++] = d->env[i];
-    }
-    char svc[300];
-    snprintf(svc, sizeof svc, "XPC_SERVICE_NAME=%s", d->label);
-    env[k++] = svc;
-    char *insert = daemon_insert(d->label);
-    if (insert) {
-      env[k++] = insert;
-    }
-    posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
-    posix_spawnattr_setspecialport_np(&attr, gNS, TASK_BOOTSTRAP_PORT);
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);   // stdio only (not our log)
-    posix_spawn_file_actions_t fa;
-    posix_spawn_file_actions_init(&fa);
-    for (int i = 0; i < 3; i++) {
-      posix_spawn_file_actions_addinherit_np(&fa, i);
-    }
-    int r = posix_spawn(&d->pid, d->argv[0], &fa, &attr, d->argv, env);
-    posix_spawn_file_actions_destroy(&fa);
-    posix_spawnattr_destroy(&attr);
-    free(env);
-    free(insert);
-    free(home);
-    if (r) {
-      L("spawn daemon %s failed: %s", d->label, strerror(r));
-      d->pid = 0;
-    }
-    else {
-      L("launched %s (pid %d) for %s", d->label, d->pid, name);
-    }
-  }
-  pthread_mutex_unlock(&gDaemonLock);
-}
 
-// A daemon died and its service port came back (MACH_NOTIFY_PORT_DESTROYED carries the receive right): keep it, with
-// its queued messages, until the next message calls for the daemon again.
-static void port_returned(mach_port_destroyed_notification_t *m) {
-  mach_port_t p = m->not_port.name;
-  const char *name = NULL;
+// The service ports of a daemon that dies come back (MACH_NOTIFY_PORT_DESTROYED carries the receive right): keep each,
+// with its queued messages, for the next one.
+static void port_returned(mach_port_t p) {
+  daemon_t *d = NULL;
   pthread_mutex_lock(&gLock);
-  for (entry_t *e = gGlobal.entries; e; e = e->next) {
-    if (e->send == p) {
+  for (entry_t *e = gStopping ? NULL : gGlobal.entries; e && !d; e = e->next) {
+    if (e->send == p && (d = daemon_for(e->name))) {
       e->recv = p;
-      name = e->name;
-      break;
+      L("%s exited; %s kept, relaunch on demand", d->label, e->name);
     }
   }
   pthread_mutex_unlock(&gLock);
-  daemon_t *d = name && !gStopping ? daemon_for(name) : NULL;
   if (!d) {
     mach_port_mod_refs(mach_task_self(), p, MACH_PORT_RIGHT_RECEIVE, -1);
-    return;
   }
-  pthread_mutex_lock(&gDaemonLock);
-  d->gone = 1;
-  pthread_mutex_unlock(&gDaemonLock);
-  mach_port_move_member(mach_task_self(), p, gIdle);
-  L("%s exited; %s kept, relaunch on demand", d->label, name);
+}
+static void take_returned_ports(void) {   // caller holds gDaemonLock
+  union {
+    mach_port_destroyed_notification_t m;
+    char buf[256];
+  } u;
+  while (mach_msg(&u.m.not_header, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof u, gReturned, 0, 0) == KERN_SUCCESS) {
+    if (u.m.not_header.msgh_id == MACH_NOTIFY_PORT_DESTROYED) {
+      port_returned(u.m.not_port.name);
+    } else {
+      mach_msg_destroy(&u.m.not_header);
+    }
+  }
 }
 
-// Waits for a message on any idle daemon's service port and launches that daemon (which checks the port in again).
+static int daemon_runs(daemon_t *d) {
+  // reap first: a daemon that died is a zombie until then, on which kill(pid, 0) succeeds
+  if (d->pid > 0 && (waitpid(d->pid, NULL, WNOHANG) == d->pid || kill(d->pid, 0))) {
+    d->pid = 0;
+  }
+  return d->pid > 0;
+}
+// From now on a message to a daemon that has exited calls for it again: to a port that came back, or one it never checked in.
+static void daemon_exited(pid_t pid) {
+  waitpid(pid, NULL, 0);   // told while it still exits
+  pthread_mutex_lock(&gDaemonLock);
+  take_returned_ports();
+  pthread_mutex_lock(&gLock);
+  for (daemon_t *d = gStopping ? NULL : gDaemons; d; d = d->next) {
+    for (entry_t *e = daemon_runs(d) ? NULL : gGlobal.entries; e; e = e->next) {
+      if (e->recv && daemon_for(e->name) == d) {
+        mach_port_move_member(mach_task_self(), e->recv, gIdle);
+      }
+    }
+  }
+  pthread_mutex_unlock(&gLock);
+  pthread_mutex_unlock(&gDaemonLock);
+}
+static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDaemonLock
+  // the ports of the one before, which clients still have: all of them came back before it could be reaped
+  take_returned_ports();
+  pthread_mutex_lock(&gLock);
+  for (int i = 0; i < d->nservices; i++) {
+    declare(&gGlobal, d->services[i]);
+  }
+  pthread_mutex_unlock(&gLock);
+  int nb = 0;
+  while (gChildEnv[nb]) {
+    nb++;
+  }
+  int ne = 0;
+  while (d->env[ne]) {
+    ne++;
+  }
+  char **env = calloc(nb + ne + 4, sizeof(char *));
+  int k = 0;
+  char *home = strcmp(d->label, "com.apple.securityd") ? NULL : securityd_home();
+  if (home) {
+    env[k++] = home;
+  }
+  for (int i = 0; i < nb; i++) {
+    if (!home || strncmp(gChildEnv[i], "CFFIXED_USER_HOME=", 18)) {
+      env[k++] = gChildEnv[i];
+    }
+  }
+  for (int i = 0; i < ne; i++) {
+    env[k++] = d->env[i];
+  }
+  char svc[300];
+  snprintf(svc, sizeof svc, "XPC_SERVICE_NAME=%s", d->label);
+  env[k++] = svc;
+  char *insert = daemon_insert(d->label);
+  if (insert) {
+    env[k++] = insert;
+  }
+  posix_spawnattr_t attr;
+  posix_spawnattr_init(&attr);
+  posix_spawnattr_setspecialport_np(&attr, gNS, TASK_BOOTSTRAP_PORT);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);   // stdio only (not our log)
+  posix_spawn_file_actions_t fa;
+  posix_spawn_file_actions_init(&fa);
+  for (int i = 0; i < 3; i++) {
+    posix_spawn_file_actions_addinherit_np(&fa, i);
+  }
+  int r = posix_spawn(&d->pid, d->argv[0], &fa, &attr, d->argv, env);
+  posix_spawn_file_actions_destroy(&fa);
+  posix_spawnattr_destroy(&attr);
+  free(env);
+  free(insert);
+  free(home);
+  if (r) {
+    L("spawn daemon %s failed: %s", d->label, strerror(r));
+    d->pid = 0;
+  } else {
+    L("launched %s (pid %d) for %s", d->label, d->pid, name);
+    pid_t pid = d->pid;
+    dispatch_source_t exit = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_global_queue(0, 0));
+    dispatch_source_set_event_handler(exit, ^{
+      daemon_exited(pid);
+      dispatch_source_cancel(exit);
+      dispatch_release(exit);
+    });
+    dispatch_resume(exit);
+  }
+}
+// If `name` belongs to an allow-listed daemon that isn't running, declare its ports and spawn it.
+static void ensure_daemon(const char *name) {
+  pthread_mutex_lock(&gDaemonLock);
+  daemon_t *d = gStopping ? NULL : daemon_for(name);
+  if (d && !daemon_runs(d)) {
+    launch_daemon(d, name);
+  }
+  pthread_mutex_unlock(&gDaemonLock);
+}
+// A message waits in a port of a daemon that has exited: launches it again.
+static void wake_daemon(mach_port_t port) {   // caller holds gDaemonLock
+  mach_port_status_t st;
+  mach_msg_type_number_t count = MACH_PORT_RECEIVE_STATUS_COUNT;
+  if (mach_port_get_attributes(mach_task_self(), port, MACH_PORT_RECEIVE_STATUS, (mach_port_info_t)&st, &count) || !st.mps_msgcount) {
+    return;
+  }
+  entry_t *e = gGlobal.entries;
+  while (e && (e->recv != port || !is_daemon_service(e->name))) {
+    e = e->next;
+  }
+  if (!e || gStopping) {
+    return;
+  }
+  mach_port_move_member(mach_task_self(), port, MACH_PORT_NULL);
+  daemon_t *d = daemon_for(e->name);
+  if (!daemon_runs(d)) {
+    launch_daemon(d, e->name);
+  }
+}
+
+// Waits for ports that come back, and for a message on any that has.
 static void *idle_watch(void *arg) {
   mach_port_t me = mach_task_self();
   for (;;) {
-    mach_msg_header_t h;   // too small on purpose: the message stays queued for the daemon
+    mach_msg_header_t h;   // too small on purpose: the message stays queued, for the daemon or take_returned_ports
     kern_return_t kr = mach_msg(&h, MACH_RCV_MSG | MACH_RCV_LARGE, 0, sizeof h, gIdle, 0, 0);
     if (kr != MACH_RCV_TOO_LARGE) {
-      if (kr) {
-        L("idle watch: mach_msg %x", kr);
-        usleep(100000);
-      } continue;
-    }
-    mach_port_name_array_t members = NULL;
-    mach_msg_type_number_t count = 0;
-    if (mach_port_get_set_status(me, gIdle, &members, &count)) {
+      L("idle watch: mach_msg %x", kr);
+      usleep(100000);
       continue;
     }
-    for (mach_msg_type_number_t i = 0; i < count; i++) {
-      mach_port_status_t st;
-      mach_msg_type_number_t sc = MACH_PORT_RECEIVE_STATUS_COUNT;
-      if (mach_port_get_attributes(me, members[i], MACH_PORT_RECEIVE_STATUS, (mach_port_info_t)&st, &sc) || !st.mps_msgcount) {
-        continue;
-      }
-      mach_port_move_member(me, members[i], MACH_PORT_NULL);
-      char name[256] = "";
-      pthread_mutex_lock(&gLock);
-      for (entry_t *e = gGlobal.entries; e; e = e->next) {
-        if (e->recv == members[i]) {
-          strlcpy(name, e->name, sizeof name);
-          break;
+    pthread_mutex_lock(&gDaemonLock);
+    take_returned_ports();
+    mach_port_name_array_t members = NULL;
+    mach_msg_type_number_t count = 0;
+    if (mach_port_get_set_status(me, gIdle, &members, &count) == KERN_SUCCESS) {
+      for (mach_msg_type_number_t i = 0; i < count; i++) {
+        if (members[i] != gReturned) {
+          wake_daemon(members[i]);
         }
       }
-      pthread_mutex_unlock(&gLock);
-      if (name[0]) {
-        ensure_daemon(name);
-      }
+      vm_deallocate(me, (vm_address_t)members, count * sizeof *members);
     }
-    vm_deallocate(me, (vm_address_t)members, count * sizeof *members);
+    pthread_mutex_unlock(&gDaemonLock);
   }
   return NULL;
 }
@@ -659,7 +667,7 @@ static void *stop_idle_daemons(void *arg) {
   pthread_mutex_lock(&gDaemonLock);
   for (daemon_t *d = gDaemons; d && n < 8; d = d->next) {
     for (const char **l = kStopWhenIdle; *l; l++) {
-      if (!strcmp(d->label, *l) && d->pid > 0 && !d->gone && kill(d->pid, SIGTERM) == 0) {
+      if (!strcmp(d->label, *l) && daemon_runs(d) && kill(d->pid, SIGTERM) == 0) {
         L("no apps: stopping %s (pid %d)", d->label, d->pid);
         pids[n++] = d->pid;
       }
@@ -1474,8 +1482,6 @@ static void *serve(void *arg) {
     pid_t pid = audit_token_to_pid(t->msgh_audit);
     if (h->msgh_local_port == gCtl) {
       handle_ctl(h);
-    } else if (h->msgh_local_port == gReturned && h->msgh_id == MACH_NOTIFY_PORT_DESTROYED) {
-      port_returned((mach_port_destroyed_notification_t *)h);
     } else if (h->msgh_id == MACH_NOTIFY_NO_SENDERS) {
       destroy_ns(h->msgh_local_port);
     } else if (h->msgh_id == SIMNS_MSG_DECLARE && h->msgh_size == sizeof(simns_name_msg_t)) {
@@ -1518,8 +1524,8 @@ int main(int argc, char **argv) {
   mach_port_move_member(me, gNS, gSet);
   mach_port_move_member(me, gCtl, gSet);
   mach_port_allocate(me, MACH_PORT_RIGHT_RECEIVE, &gReturned);
-  mach_port_move_member(me, gReturned, gSet);
   mach_port_allocate(me, MACH_PORT_RIGHT_PORT_SET, &gIdle);
+  mach_port_move_member(me, gReturned, gIdle);
   pthread_t th;
   pthread_create(&th, NULL, serve, NULL);
   pthread_t idle;

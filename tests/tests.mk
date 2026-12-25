@@ -263,8 +263,9 @@ crashtest_SRC  := tests/crash/crashtest.m
 crashtest_FLAGS := -framework Foundation
 filetest_SRC   := tests/isolation/filetest.m
 filetest_FLAGS := -framework Foundation
+relaunch_SRC   := tests/daemons/relaunch.c
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest turn
+TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest relaunch turn
 $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 
 # hubtest: the hub window without showing it (tests/hub/hubtest.m)
