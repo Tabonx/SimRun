@@ -455,10 +455,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   SRPlatform platform = [SRAppInfo platformOfExecutable:exe];
   SRRuntime *rt = rtSpec ? [SREnvironment runtimeMatching:rtSpec platform:platform] : [SREnvironment defaultRuntimeForPlatform:platform];
   if (!rt && rtSpec) {
-    return [NSString stringWithFormat:@"No installed %@ runtime matches \"%@\" (simrun runtimes lists them)", platform, rtSpec];
+    return [NSString stringWithFormat:@"No installed %@ runtime matches \"%@\": simrun runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", platform, rtSpec];
   }
   if (!rt) {
-    return [NSString stringWithFormat:@"%@ is a %@ app, and no %@ Simulator runtime is installed", r.title, platform, platform];
+    return [NSString stringWithFormat:@"%@ is a %@ app, and no %@ Simulator runtime is installed. If one is, mount it: xcrun simctl runtime scan-and-mount", r.title, platform, platform];
   }
   r.device = devSpec ? [SREnvironment deviceTypeWithIdentifier:devSpec runtime:rt] : [SREnvironment defaultDeviceTypeForRuntime:rt];
   if (devSpec && !r.device && !rtSpec) {
@@ -688,7 +688,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
     SRRuntime *rt = !spec ? [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot]
                           : [SREnvironment runtimeMatching:spec] ?: [SREnvironment runtimeMatching:spec platform:SRPlatformWatchOS];
     if (!rt) {
-      return SRError(@"failed", @"No installed runtime matches \"%@\" (simrun runtimes lists them)", spec);
+      return SRError(@"failed", @"No installed runtime matches \"%@\": simrun runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", spec);
     }
     SRDeviceType *def = [SREnvironment defaultDeviceTypeForRuntime:rt];
     NSMutableArray *list = [NSMutableArray array];

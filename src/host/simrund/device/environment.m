@@ -453,17 +453,26 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
 
 + (NSString *)runtimeRoot {
   static NSString *root;
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    NSString *o = NSProcessInfo.processInfo.environment[@"SIMRUN_RUNTIME_ROOT"];
-    if (o.length) {
-      root = o.stringByStandardizingPath;
-      return;
+  static NSSet<NSString *> *mounted;   // when it was chosen: macOS mounts and unmounts runtimes while SimRun runs
+  static CFAbsoluteTime changed;       // CoreSimulator knows a new one a moment later
+  NSString *o = NSProcessInfo.processInfo.environment[@"SIMRUN_RUNTIME_ROOT"];
+  if (o.length) {
+    return o.stringByStandardizingPath;
+  }
+  NSSet *now = [NSSet setWithArray:ScannedRuntimeRoots()];
+  @synchronized(self) {
+    BOOL same = [now isEqualToSet:mounted];
+    if (!same) {
+      mounted = now;
+      changed = CFAbsoluteTimeGetCurrent();
     }
-    NSString *pref = [self preferredRuntimeBuild];
-    root = (pref ? [self installedRuntimeWithBuild:pref] : nil).root ?: [self newestRuntime].root;
-  });
-  return root;
+    if (!same || CFAbsoluteTimeGetCurrent() - changed < 10) {
+      [self reloadInstalledRuntimes];
+      NSString *pref = [self preferredRuntimeBuild];
+      root = (pref ? [self installedRuntimeWithBuild:pref] : nil).root ?: [self newestRuntime].root;
+    }
+    return root;
+  }
 }
 
 + (SRRuntime *)defaultRuntimeForPlatform:(SRPlatform)platform {
