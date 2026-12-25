@@ -87,6 +87,10 @@ static UNAuthorizationStatus SRStatus(void) {
       return gOptions & UNAuthorizationOptionProvisional ? UNAuthorizationStatusProvisional : UNAuthorizationStatusNotDetermined;
   }
 }
+// Settings can allow or deny an app only once it has asked. `simrun privacy` can before: as if it had asked for the usual.
+static UNAuthorizationOptions SROptions(void) {
+  return gOptions ?: UNAuthorizationOptionAlert | UNAuthorizationOptionBadge | UNAuthorizationOptionSound;
+}
 static BOOL SRAllowed(void) {
   UNAuthorizationStatus status = SRStatus();
   return status == UNAuthorizationStatusAuthorized || status == UNAuthorizationStatusProvisional;
@@ -96,7 +100,7 @@ static BOOL SRAllowed(void) {
 static id SRSettings(void) {
   id s = [NSClassFromString(@"UNMutableNotificationSettings") new];
   UNAuthorizationStatus status = SRStatus();
-  UNAuthorizationOptions options = gOptions;
+  UNAuthorizationOptions options = SROptions();
   if (status == UNAuthorizationStatusNotDetermined) {
     return s;
   }
@@ -138,13 +142,13 @@ static void SRDelivered(UNNotification *n, NSNumber *presented) {
   if (!SRAllowed()) {
     return;
   }
-  if (c.badge && gOptions & UNAuthorizationOptionBadge && (!presented || options & UNNotificationPresentationOptionBadge)) {
+  if (c.badge && SROptions() & UNAuthorizationOptionBadge && (!presented || options & UNNotificationPresentationOptionBadge)) {
     gBadge = c.badge;
   }
   if (SRIsVisible(c) && (!presented || options & (UNNotificationPresentationOptionBanner | kAlert))) {
     gBanner = n;
     if (SRSpringBoardOn()) {
-      SRBannerShow(n.request, gCategories, gOptions);
+      SRBannerShow(n.request, gCategories, SROptions());
     }
   }
   if (SRIsVisible(c) && (!presented || options & (UNNotificationPresentationOptionList | kAlert))) {

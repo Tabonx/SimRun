@@ -49,6 +49,14 @@ class Notifications(AppTest):
         self.wait("notifications allowed: false")
         self.assertEqual(simrun_json("privacy", self.app)[1]["notifications"], "denied")
 
+    def test_granted_before_the_app_asks(self):
+        self.do("privacy", "grant", "notifications")
+        self.tap("List notifications")
+        self.assertIn("authorization 2, alert 2, badge 2, sound 2, style 1", "\n".join(self.wait("delivered: []")))
+        self.do("background")
+        self.push(ALERT)
+        self.assertEqual(self.listed()["badge"], 5)
+
     def test_scheduled(self):
         self.allow()
         self.tap("Notify in 2 seconds")
