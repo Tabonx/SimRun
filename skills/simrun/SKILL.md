@@ -204,6 +204,15 @@ simrun icloud MyApp -p phone sign-in ada    # profiles signed in as one share NS
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```
 
+To test a change of `NSUbiquitousKeyValueStore` from another device, write it in a second profile. The first one, once it
+has used the store, gets `didChangeExternallyNotification` with `NSUbiquitousKeyValueStoreServerChange` and the changed keys:
+
+```bash
+simrun run --detach MyApp.app; simrun run --detach -p other MyApp.app
+simrun icloud MyApp -p default sign-in ada; simrun icloud MyApp -p other sign-in ada
+simrun eval MyApp -p other "objc.send(objc.send('NSUbiquitousKeyValueStore', 'defaultStore'), 'setObject:forKey:', 'dark', 'theme')"
+```
+
 Permission alerts, banners, the Home Screen with widgets, Live Activities and the Lock Screen are iOS's own, not the app's.
 To see and tap them, turn them on:
 
