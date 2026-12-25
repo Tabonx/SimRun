@@ -35,3 +35,11 @@ simrun pick DocTest -p $PROFILE $TMP/Mac.note || fail "a document of the Mac can
 evaluate 'await expect(app.getByRole("button", { name: "Close Renamed.note" })).toBeVisible();' "the picked document doesn't reach the app"
 [[ -f $TMP/Renamed.note ]] || fail "the Mac's document wasn't renamed where it is"
 simrun quit DocTest -p $PROFILE
+
+# a file saved in place of itself, in a folder that has two paths
+PICKERTEST=export simrun run --detach -p $PROFILE $APPS/PickerTest.app || fail "PickerTest doesn't launch"
+from=$(simrun eval PickerTest -p $PROFILE 'objc.send(objc.send(objc.send("NSFileManager", "defaultManager"), "temporaryDirectory"), "path")')
+ln -s $from $TMP/other
+simrun pick PickerTest -p $PROFILE "$TMP/other/PickerTest export.txt" || fail "the export can't be answered"
+[[ -s "$from/PickerTest export.txt" ]] || fail "a file saved in place of itself is gone"
+simrun quit PickerTest -p $PROFILE
