@@ -253,4 +253,18 @@ await step('a tap on what a banner covers says so', async () => {
   await expect(app.getByRole('heading', { name: 'none', exact: true })).toBeVisible();
 });
 
+await step('a button and a menu on a card in a lazy stack', async () => {
+  await app.getByTestId('BackButton').tap();
+  await app.scrollToEnd();
+  await button('Cards').tap();
+  const last = name => expect(app.getByRole('heading', { name, exact: true })).toBeVisible();
+  await button('Mark 2').tap();
+  await last('mark 2');
+  await button('More 1').tap();
+  await button('Later').tap();
+  await last('later');
+  await button('Card 1').tap();
+  await last('card 1');
+});
+
 console.log('all steps passed');

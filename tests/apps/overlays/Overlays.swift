@@ -69,6 +69,7 @@ struct HomePage: View {
         NavigationLink("Clipped") { ClippedPage() }
         NavigationLink("Banner") { BannerPage() }
         NavigationLink("Links") { LinksPage() }
+        NavigationLink("Cards") { CardsPage() }
       }
       .navigationTitle("Overlays")
       .toolbar { Button("Bare window") { showBareWindow() } }
@@ -236,6 +237,32 @@ struct LinksPage: View {
       }
       .accessibilityIdentifier("link")
     }
+    .navigationTitle(last)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+// Cards in a lazy stack, each with a button and a menu on it.
+struct CardsPage: View {
+  @State private var last = "none"
+  var body: some View {
+    ScrollView(.horizontal) {
+      LazyHStack {
+        ForEach(1..<9) { n in
+          Button { last = "card \(n)" } label: { Color.blue.frame(width: 160, height: 100) }
+            .accessibilityLabel("Card \(n)")
+            .overlay(alignment: .bottom) {
+              HStack {
+                Button { last = "mark \(n)" } label: { Image(systemName: "circle").padding(8) }.accessibilityLabel("Mark \(n)")
+                Spacer()
+                Menu { Button("Later") { last = "later" } } label: { Image(systemName: "ellipsis").padding(8) }.accessibilityLabel("More \(n)")
+              }
+              .offset(y: 4)
+            }
+        }
+      }
+    }
+    .frame(height: 100)
     .navigationTitle(last)
     .navigationBarTitleDisplayMode(.inline)
   }
