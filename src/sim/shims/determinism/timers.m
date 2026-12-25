@@ -124,7 +124,7 @@ static BOOL Jumping(void) {   // not while a script has given the clock another 
 }
 static bool IsVirtual(const void *caller) {
   SRImageKind kind = gClockOn ? SRImageOf(caller) : SRImageOutside;
-  return kind == SRImageOther || kind == SRImageApp;
+  return kind == SRImageOther || kind == SRImageSimRun || kind == SRImageApp;
 }
 
 // ---------------------------------------------------------------- mk_timer
@@ -319,15 +319,14 @@ static bool WaitUntilDue(dispatch_semaphore_t wake, uint64_t due, const void *ca
     return at != NSNotFound;
   }
 }
-// Waits with a timeout. dispatch measures those in real time, from now, which will do while the clock runs evenly. On
-// another they are up when the app's time says so.
+// Waits with a timeout, which are up when the app's time says so; SimRun's own in real time.
 static bool TimesOutByHand(dispatch_time_t *when, const void *caller) {
   if (*when == DISPATCH_TIME_NOW || *when == DISPATCH_TIME_FOREVER || !IsVirtual(caller)) {
     return false;
   }
   int64_t wall;
   uint64_t due = Decode(*when, &wall), now = SRVirtualNow();
-  if (due > now && SRClockSkipsWaits()) {
+  if (due > now && SRImageOf(caller) != SRImageSimRun) {
     *when = due;
     return true;
   }

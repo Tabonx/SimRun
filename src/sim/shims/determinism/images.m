@@ -42,6 +42,9 @@ static SRImageKind KindOf(const char *path) {
   if (name && !strcmp(name, "/JavaScriptCore")) {
     return SRImageScripts;
   }
+  if (name && !strcmp(name, "/app.dylib")) {
+    return SRImageSimRun;
+  }
   for (size_t i = 0; name && i < sizeof kOutside / sizeof *kOutside; i++) {
     if (!strcmp(name, kOutside[i])) {
       return SRImageOutside;

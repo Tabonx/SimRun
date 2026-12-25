@@ -70,6 +70,10 @@ final class Controller: UIViewController {
             Thread.sleep(forTimeInterval: 1.3)
             DispatchQueue.main.async { self.arrive("Thread.sleep") }
         }
+        Thread.detachNewThread {
+            _ = DispatchSemaphore(value: 0).wait(timeout: .now() + 1.35)
+            DispatchQueue.main.async { self.arrive("semaphore") }
+        }
         UIView.animate(withDuration: 1.4) {
             self.box.frame.origin.x = 300
         } completion: { _ in

@@ -94,8 +94,8 @@ class Clock(RepeatTest):
         self.assertRegex(self.press("Tell the time", "time"), r"^2031-05-06 07:08:0\d Z$")
         started = time.monotonic()
         times = self.race("await app.clock.runFor('00:02')")
-        self.assertEqual(list(times), ["Timer", "asyncAfter", "Task.sleep", "Thread.sleep", "animate"])
-        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1400]):
+        self.assertEqual(list(times), ["Timer", "asyncAfter", "Task.sleep", "Thread.sleep", "semaphore", "animate"])
+        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1350, 1400]):
             self.assertTrue(due - 1 <= at < due + 20, (name, at))
         started = time.monotonic()
         self.eval("await app.clock.runFor('01:00:00')")
@@ -126,13 +126,14 @@ class Clock(RepeatTest):
         times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
         self.assertLess(time.monotonic() - started, 1.4 + 1)
         self.assertGreaterEqual(times["animate"], 1399)
+        self.assertIn("semaphore", times)
         self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
 
     def test_jumps_over_what_is_only_waited_for(self):
         self.launch("--clock", "jump", path="/slow")
         started = time.monotonic()
         times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
-        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1400]):
+        for (name, at), due in zip(times.items(), [1000, 1100, 1200, 1300, 1350, 1400]):
             self.assertTrue(due - 1 <= at < due + 300, (name, at))
         self.eval("await sleep(60000)")
         self.assertLess(time.monotonic() - started, 30)
