@@ -8,17 +8,17 @@ enum { ARENA_SIZE = 512 << 20 };   // only what is used takes memory: 50 KB for 
 static uint8_t *gArena;
 static size_t gArenaSize, gArenaUsed;
 
-// Free memory that 32-bit offsets reach from all of the app's code in [start, end).
-static void *AllocateNear(uintptr_t start, uintptr_t end, size_t size) {
-  vm_address_t address = end > INT32_MAX ? round_page(end - INT32_MAX) : vm_page_size, previousEnd = address;
-  while (previousEnd + size < start + INT32_MAX) {
+// Free memory within `reach` of all of the app's code in [start, end).
+static void *AllocateNear(uintptr_t start, uintptr_t end, size_t size, size_t reach) {
+  vm_address_t address = end > reach ? round_page(end - reach) : vm_page_size, previousEnd = address;
+  while (previousEnd + size < start + reach) {
     vm_size_t regionSize = 0;
     vm_region_basic_info_data_64_t info;
     mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
     mach_port_t object = MACH_PORT_NULL;
     address = previousEnd;
     if (vm_region_64(mach_task_self(), &address, &regionSize, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &count, &object)) {
-      address = start + INT32_MAX;
+      address = start + reach;
       regionSize = 0;
     }
     vm_address_t found = previousEnd;   // what is below the main executable looks free, but can't be allocated
@@ -43,7 +43,7 @@ void *SRAllocate(size_t size) {
     });
     uint8_t *arena = NULL;
     size_t arenaSize = MAX(size, ARENA_SIZE);
-    while (!(arena = AllocateNear(start, end, arenaSize)) && arenaSize > size) {
+    while (!(arena = AllocateNear(start, end, arenaSize, INT32_MAX)) && arenaSize > size) {
       arenaSize = MAX(size, round_page(arenaSize / 2));
     }
     if (!arena) {
@@ -71,8 +71,9 @@ static uint32_t Branch(uintptr_t from, uintptr_t to) {
   return 0x14000000 | (((to - from) / 4) & 0x3ffffff);
 }
 
+enum { REACH = 127 << 20 };   // of a branch
 static BOOL Reaches(uintptr_t from, uintptr_t to) {
-  return llabs((int64_t)to - (int64_t)from) < (127 << 20);
+  return llabs((int64_t)to - (int64_t)from) < REACH;
 }
 
 // Whether a function may end before its third instruction: `return true` is two.
@@ -88,10 +89,11 @@ static BOOL IsShort(uintptr_t function) {
   return NO;
 }
 
-// Room for this function's branch to a far target: the image's code signature, which the kernel reads from the file.
+// Room near the image for this function's branch to a far target.
 static uintptr_t IslandOf(uintptr_t from) {
-  static NSMutableDictionary<NSNumber *, NSNumber *> *used, *islands;
-  used = used ?: [NSMutableDictionary dictionary];
+  enum { SIZE = 16 };
+  static NSMutableDictionary<NSNumber *, NSNumber *> *next, *islands;
+  next = next ?: [NSMutableDictionary dictionary];
   islands = islands ?: [NSMutableDictionary dictionary];
   if (islands[@(from)]) {
     return islands[@(from)].unsignedLongValue;
@@ -100,28 +102,16 @@ static uintptr_t IslandOf(uintptr_t from) {
   if (!SRImageTextRange(from, &start, &end)) {
     return 0;
   }
-  const struct mach_header_64 *header = (const void *)start;
-  const struct load_command *command = (const void *)(header + 1);
-  uintptr_t first = 0, slide = 0;
-  for (uint32_t i = 0; i < header->ncmds; i++, command = (const void *)((const char *)command + command->cmdsize)) {
-    const struct segment_command_64 *segment = (const void *)command;
-    if (command->cmd == LC_SEGMENT_64 && !strcmp(segment->segname, SEG_TEXT)) {
-      slide = start - segment->vmaddr;
-    } else if (command->cmd == LC_SEGMENT_64 && !strcmp(segment->segname, SEG_LINKEDIT)) {
-      first = segment->vmaddr + slide - segment->fileoff;
-      end = segment->vmaddr + slide + segment->vmsize;
-    } else if (command->cmd == LC_CODE_SIGNATURE && first) {
-      first += (((const struct linkedit_data_command *)command)->dataoff + 15) & ~15u;
-      uintptr_t island = used[@(start)].unsignedLongValue ?: first;
-      if (island + 16 > end || !Reaches(from, island)) {
-        return 0;
-      }
-      used[@(start)] = @(island + 16);
-      islands[@(from)] = @(island);
-      return island;
+  uintptr_t island = next[@(start)].unsignedLongValue;
+  if (!(island % vm_page_size)) {   // none yet, or the page is full
+    island = (uintptr_t)AllocateNear(start, end, vm_page_size, REACH);
+    if (!island || mprotect((void *)island, vm_page_size, PROT_READ | PROT_EXEC)) {
+      return 0;
     }
   }
-  return 0;
+  next[@(start)] = @(island + SIZE);
+  islands[@(from)] = @(island);
+  return island;
 }
 
 typedef struct {

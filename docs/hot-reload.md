@@ -78,8 +78,8 @@ and each static. `src/sim/shims/app/reload/` links the object file itself:
   are not (`MD`, `MK`, `ML`, `WL`): an old witness table in one of them made an app crash.
 - `compat.m` compares types and signatures of the old and the new object first. It refuses before anything is touched.
 - `patch.m` writes a jump at the start of each old function. The page is copied, changed and mapped over the original
-  with `vm_remap`, which SIP allows in the process itself. A function shorter than the jump gets a branch to one in the
-  memory of the image's code signature, which the kernel reads from the file.
+  with `vm_remap`, which SIP allows in the process itself. A function shorter than the jump gets a branch to one in
+  memory of its own near the image.
 - `redraw.m` invalidates every AttributeGraph (`AG::Graph::value_mark_all`). It lays out the app's own views again, and
   the views that host SwiftUI, which draw nothing new otherwise. It reloads tables and collections whose data source
   class changed. UIKit's views are left alone: told to lay out, the iPhone Duo's vertical bar grows over the screen.
