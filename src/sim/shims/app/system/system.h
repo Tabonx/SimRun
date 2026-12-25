@@ -33,6 +33,7 @@ SR_HIDDEN void SRDeliverAction(id action, BOOL foreground, dispatch_block_t done
 
 SR_HIDDEN void SRLifecycleStart(void);
 SR_HIDDEN void SRLinksStart(void);
+SR_HIDDEN NSArray<NSDictionary *> *SROpenedURLs(void);   // links.m: those the app has opened: { url, opened: whether anything took it }
 SR_HIDDEN BOOL SRIsAssociated(NSString *service, NSString *host);   // links.m: com.apple.developer.associated-domains
 
 // notifications.m: as the tcc module knows the permission for them

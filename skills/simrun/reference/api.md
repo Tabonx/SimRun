@@ -192,6 +192,20 @@ These see the app's `URLSession` requests, not web views, WebSockets or backgrou
 
 - **Offline with a route, `--record` or `--replay`:** every request fails at once, also one that would wait for the network.
 
+## URLs the app opens
+
+A link that leaves the app opens nothing here. It is noted, and the app goes to the background as on a device.
+
+| | |
+|---|---|
+| `app.openedURLs(pattern?)` | The URLs so far: `{ url, opened }`. `opened` is false if no app takes it, such as `tel:` in the Simulator. |
+| `await app.waitForOpenedURL(pattern?, { timeout })` | The next one, for a tap before or after the call. Each is given once. |
+
+```js
+await app.getByRole("link", { name: "Privacy Policy" }).tap();
+expect((await app.waitForOpenedURL()).url).toBe("https://example.com/privacy");
+```
+
 ## `system` and `web`
 
 `system` does what iOS does to an app. Each resolves once the app has handled it.

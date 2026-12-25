@@ -206,6 +206,9 @@ simrun store MyApp use Products.storekit    # the app sells its products, withou
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```
 
+A link to Safari or another app puts the app in the background and opens nothing. `app.openedURLs()` lists such URLs, and
+`(await app.waitForOpenedURL("https://example.com/**")).url` waits for one.
+
 Permission alerts, banners, the Home Screen with widgets, Live Activities and the Lock Screen are iOS's own, not the app's.
 To see and tap them, turn them on:
 

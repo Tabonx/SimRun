@@ -82,6 +82,9 @@ NSSet *SRSystemLaunchActions(void) {
 }
 
 void SRInstallSystemBindings(JSValue *native) {
+  native[@"openedURLs"] = ^NSArray *(void) {
+    return SROpenedURLs();
+  };
   native[@"system"] = ^(NSString *name, JSValue *args, JSValue *reply) {
     NSDictionary *a = [args toDictionary];
     // the reply comes from any thread; SRInScript is made here, while the script that calls is known

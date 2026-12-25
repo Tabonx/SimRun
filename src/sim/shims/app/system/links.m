@@ -69,6 +69,19 @@ static void SRLinkAction(NSString *text, SRSystemMade made) {
 }
 
 // ---------------------------------------------------------------- URLs the app opens (iOS 27.2's Simulator)
+static NSMutableArray<NSDictionary *> *gOpened;
+static void SRNoteOpened(NSURL *url, BOOL opened) {
+  @synchronized (UIApplication.class) {
+    gOpened = gOpened ?: [NSMutableArray array];
+    [gOpened addObject:@{ @"url": url.absoluteString ?: @"", @"opened": @(opened) }];
+  }
+}
+NSArray<NSDictionary *> *SROpenedURLs(void) {
+  @synchronized (UIApplication.class) {
+    return [gOpened copy] ?: @[];
+  }
+}
+
 static BOOL SRSystemOpens(NSURL *url) {   // in Safari, Settings, Messages, Maps, Files, Calendar, Photos
   return [@[ @"http", @"https", @"app-settings", @"sms", @"maps", @"shareddocuments", @"calshow", @"photos-redirect", @"file" ]
       containsObject:url.scheme.lowercaseString];
@@ -93,6 +106,7 @@ static BOOL sr_isApplicationAvailable(id self, SEL _cmd, NSURL *url, BOOL privat
 static void sr_openURL(id self, SEL _cmd, NSURL *url, id configuration, void (^done)(id result, NSError *error)) {
   NSError *error = nil;
   BOOL opens = sr_isApplicationAvailable(self, _cmd, url, NO, &error);
+  SRNoteOpened(url, opens);
   if (!opens) {
     SYSLOG("the app opened %s, which no app takes", url.absoluteString.UTF8String);
   }
@@ -124,6 +138,7 @@ static BOOL sr_openURLNow(id self, SEL _cmd, NSURL *url, id configuration, NSErr
 }
 
 static void sr_openAppLink(id self, SEL _cmd, NSURL *url, id configuration, void (^done)(BOOL opened, NSError *error)) {
+  SRNoteOpened(url, NO);
   SYSLOG("the app opened %s as a universal link only, which no app takes", url.absoluteString.UTF8String);
   done(NO, SRNothingOpens(url));
 }

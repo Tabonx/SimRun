@@ -145,6 +145,7 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 | `await app.set({ appearance: "dark", … })`, `app.settings()` | switch what `simrun set` does ([fidelity.md](fidelity.md#settings)); what is set. `locale` and `layout-direction` start the app again, which ends the script |
 | `app.waitForIdle({ quiet, timeout })` | until no frame has been drawn for `quiet` ms (100), at most `timeout` ms (2000) |
 | `app.clock`, `app.route(…)`, `app.unroute(…)`, `app.network` | the app's time, and its HTTP requests ([determinism.md](determinism.md)) |
+| `app.openedURLs(pattern)`, `await app.waitForOpenedURL(pattern, { timeout })` | the URLs the app has opened in other apps or itself ([system.md](system.md#urls)) |
 | `await app.screenshot({ path })` | the screen once it has settled, into a PNG. The path is relative to the folder of `simrun`, which gets missing folders. SimRun writes the file, as `--sandbox` keeps the app from it, and only one that ends in `.png` |
 | `app.screen()` | `{ width, height, scale }`, in points |
 | `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }` |
