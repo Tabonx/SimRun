@@ -109,7 +109,11 @@ const web = Object.freeze(internal.named(internal.trackAll({
   // replaces a field's text, as if typed at once: the page gets its input and change events
   fill: async (selector, text, options) => {
     await on('fill', selector, `
-      e.focus();
+      if (e.tagName === 'SELECT') {   // by its option; the focus would open its menu
+        const option = [...e.options].find(o => o.value === text || o.label.trim() === text);
+        if (!option) { throw new Error(selector + ' has no option ' + JSON.stringify(text)); }
+        text = option.value;
+      } else { e.focus(); }
       if (e.isContentEditable) { e.textContent = text; } else {
         const proto = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement : e.tagName === 'SELECT' ? HTMLSelectElement : HTMLInputElement;
         Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(e, text);

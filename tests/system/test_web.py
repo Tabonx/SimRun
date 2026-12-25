@@ -131,6 +131,11 @@ class Page(AppTest):
             await web.click('input', { timeout: 500 })""")
         self.assertIn("something over the page covers input", done.stderr)
 
+    def test_fill_selects_an_option(self):
+        self.assertEqual(self.show("<select><option value=a>Apple<option value=b>Banana</select>", """
+            await web.fill('select', 'Banana');
+            return `${await web.evaluate("document.querySelector('select').value")} ${await app.getByRole('button', { name: 'Apple' }).count()}`"""), "b 0")
+
 
 class WebInspector(AppTest):
     app = "WebTest"
