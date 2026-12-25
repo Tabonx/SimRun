@@ -230,4 +230,27 @@ await step('rows that a short list cuts off are off screen, and taps scroll to t
   await expect(app.getByRole('heading', { name: 'row 9', exact: true })).toBeVisible();
 });
 
+await step('a tap on a row opens its page, not the button at its end', async () => {
+  await app.getByTestId('BackButton').tap();
+  await app.scrollToEnd();
+  await button('Links').tap();
+  const { parts } = await app.getByTestId('link').info();
+  await app.ref(parts.find(p => p.name === 'Done').ref).tap();
+  await expect(app.getByRole('heading', { name: 'mark', exact: true })).toBeVisible();
+  await app.getByTestId('link').tap();
+  await expect(app.getByText('Opened')).toBeVisible();
+  await app.getByTestId('BackButton').tap();
+});
+
+await step('a tap on what a banner covers says so', async () => {
+  await app.getByTestId('BackButton').tap();
+  await app.scrollToEnd();
+  await button('Banner').tap();
+  for (const covered of [button('Small row'), app.getByText('Small text')]) {
+    const e = await covered.tap({ timeout: 500 }).catch(e => e);
+    expect(String(e?.message)).toContain('is covered by "Banner"');
+  }
+  await expect(app.getByRole('heading', { name: 'none', exact: true })).toBeVisible();
+});
+
 console.log('all steps passed');

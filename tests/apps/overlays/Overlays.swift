@@ -67,6 +67,8 @@ struct HomePage: View {
         NavigationLink("Bar") { BarPage() }
         NavigationLink("Pinned") { PinnedPage() }
         NavigationLink("Clipped") { ClippedPage() }
+        NavigationLink("Banner") { BannerPage() }
+        NavigationLink("Links") { LinksPage() }
       }
       .navigationTitle("Overlays")
       .toolbar { Button("Bare window") { showBareWindow() } }
@@ -214,6 +216,42 @@ struct ClippedPage: View {
       }
       .frame(height: 200)
       Color.blue.onTapGesture { last = "below" }
+    }
+    .navigationTitle(last)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+// A row that opens a page, with a button at its end that isn't in its name and nothing in its middle.
+struct LinksPage: View {
+  @State private var last = "none"
+  var body: some View {
+    List {
+      NavigationLink { Text("Opened") } label: {
+        HStack {
+          Text("Short")
+          Spacer()
+          Button { last = "mark" } label: { Image(systemName: "circle") }.buttonStyle(.plain).accessibilityLabel("Done")
+        }
+      }
+      .accessibilityIdentifier("link")
+    }
+    .navigationTitle(last)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+// Rows wholly below a wide banner that acts.
+struct BannerPage: View {
+  @State private var last = "none"
+  var body: some View {
+    VStack(spacing: 0) {
+      Button("Small row") { last = "small" }.frame(height: 40)
+      Text("Small text").frame(height: 40).onTapGesture { last = "text" }
+      Spacer()
+    }
+    .overlay(alignment: .top) {
+      Button { last = "banner" } label: { Text("Banner").frame(maxWidth: .infinity).frame(height: 120).background(.orange) }
     }
     .navigationTitle(last)
     .navigationBarTitleDisplayMode(.inline)
