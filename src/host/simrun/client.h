@@ -16,6 +16,7 @@ int Connect(BOOL start, NSDictionary **err);
 // lines, say) go to `progress`. `opened` gets the socket: shutdown() on it, from another thread, ends the wait.
 NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message), void (^opened)(int sock));
 NSDictionary *Request(NSDictionary *req, BOOL start);   // Ask() for a quick answer
+NSDictionary *WithAppPaths(NSDictionary *req);   // as Ask() sends it: an app's path made absolute
 NSString *OwnApp(void);
 // When the SimRun that runs is another one than ours, such as the version before an update: it quits if nothing runs in
 // it, else its own simrun carries on with argv in our place.

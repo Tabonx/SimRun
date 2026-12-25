@@ -509,7 +509,7 @@ static int Inspect(NSArray<NSString *> *args) {
   if (s < 0) {
     return FailWith(err, nil);
   }
-  if (simrund_send(s, (__bridge CFDictionaryRef)req, NULL, 0)) {
+  if (simrund_send(s, (__bridge CFDictionaryRef)WithAppPaths(req), NULL, 0)) {
     return Fail(@"send failed");
   }
   for (;;) {

@@ -422,7 +422,8 @@ class Names(unittest.TestCase):
     def test_a_relative_path(self):
         self.assertEqual(launch("-p", "mine", self.first)[0], 0)
         self.addCleanup(simrun, "quit", "dev.simrun.named.one")
-        self.assertEqual(simrun("quit", "one/Named.app", cwd=self.directory).returncode, 0)
+        for command in "inspect", "quit":
+            self.assertEqual(simrun(command, "one/Named.app", cwd=self.directory).returncode, 0, command)
 
 
 class Server(unittest.TestCase):
