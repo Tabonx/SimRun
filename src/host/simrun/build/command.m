@@ -144,7 +144,10 @@ static NSDictionary *RunXcodebuild(SRRecording *recording) {
     signal(SIGTERM, SIG_DFL);
   }
   unsetenv("SWBBUILDSERVICE_PATH");
-  [recording finishSince:started];
+  BOOL lacksTestRun = status && [recording.arguments containsObject:@"build-for-testing"];   // xcodebuild itself writes it, at the end
+  if (!lacksTestRun) {
+    [recording finishSince:started];
+  }
   NSString *said = [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil] ?: @"";
   NSArray<NSDictionary *> *diagnostics = DiagnosticsIn(said);
   BOOL explained = [[diagnostics valueForKey:@"kind"] containsObject:@"error"];

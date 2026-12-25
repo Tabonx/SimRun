@@ -393,6 +393,14 @@ def build():
     app.shows("--watch: goes on with the new process", "good day")
     app.quit()
     check("--watch: ends with the app", watcher.wait(timeout=10) == FAILED)
+
+    for_testing = ["build-for-testing", *app.arguments()[1:]]
+    app.edit(words, ('"good day"', '"good day" + 1'))
+    simrun_build("compile error in the first build for testing", FAILED, r"Words.swift:\d+:\d+: error: ", for_testing)
+    app.edit(words, ('"good day" + 1', '"good day"'))
+    simrun_build("compile error in the first build for testing, corrected", says="^Built in", arguments=for_testing)
+    check("compile error in the first build for testing, corrected: there is a test run", list(app.path.parent.parent.glob("*.xctestrun")) != [])
+    simrun_build("the next build for testing", arguments=for_testing)
     forget(app.project)
 
 
