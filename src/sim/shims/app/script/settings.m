@@ -8,8 +8,12 @@ void SRInstallSettingsBindings(JSValue *native) {
       return SRSettings();
     },
     @"set": ^id(JSValue *changes) {
+      NSDictionary *pairs = changes.isObject ? [changes toDictionary] : nil;
+      if (!pairs.count) {
+        return SRThrow(@"app.set takes the settings and their values, such as { appearance: \"dark\" }");
+      }
       NSMutableDictionary *strings = [NSMutableDictionary dictionary];
-      [[changes toDictionary] enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
+      [pairs enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
         strings[key] = [value description];
       }];
       NSString *problem = SRSettingsChange(strings);
