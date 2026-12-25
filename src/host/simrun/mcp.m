@@ -463,7 +463,7 @@ static NSArray<NSDictionary *> *Tools(void) {
                      "intents: its App Intents and their parameters. intent { name, parameters }: perform one as Shortcuts would; an entity is given by its id.\n"
                      "background-tasks: the requests it has submitted to BGTaskScheduler. background-tasks-run { id, expireAfter }: run one now.\n"
                      "store: its products and purchases as a .storekit file has them. store { action: use, value: file (absolute) } chooses the file, "
-                     "off, clear, buy, expire and renew { value: product }, refund, approve and decline { value: product or transaction }, ask-to-buy and fail { value: on | off }. Each profile has its own; the app needn't run.\n"
+                     "off, clear, buy, expire and renew { value: product }, refund, approve and decline { value: product or transaction }, ask-to-buy { value: on | off }, fail { value: on | cancel | off }, also of AppStore.sync. Each profile has its own; the app needn't run.\n"
                      "icloud { action: sign-in, value: account } or { action: sign-out }: profiles signed in to one account, any name, share "
                      "NSUbiquitousKeyValueStore; the app needn't run.\n"
                      "addmedia { paths }: puts images, videos and vCards (absolute) in the photo library and the contacts.\n"

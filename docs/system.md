@@ -186,7 +186,8 @@ simrun store MyApp buy com.me.pro               # outside the app, which gets it
 simrun store MyApp refund com.me.pro            # its last transaction, or one by its id
 simrun store MyApp expire com.me.monthly        # a subscription; renew renews it before its time
 simrun store MyApp ask-to-buy on                # purchases wait for approve or decline
-simrun store MyApp fail on                      # purchases fail
+simrun store MyApp fail on                      # purchases and AppStore.sync() fail, until off
+simrun store MyApp fail cancel                  # the customer cancels both
 ```
 
 `use` and `off` end the profile's storekitd, so an app that already runs finds the change when it next asks for its

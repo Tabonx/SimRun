@@ -13,6 +13,7 @@
 - (id)_synchronousRemoteObjectProxy;
 - (void)configurationDataForBundleID:(NSString *)identifier completion:(void (^)(NSData *data, NSError *error))completion;
 - (void)removeConfigurationForBundleID:(NSString *)identifier completion:(void (^)(NSError *error))completion;
+- (void)setStoreKitError:(NSInteger)error forCategory:(NSInteger)api bundleID:(NSString *)identifier withReply:(void (^)(void))reply;
 - (void)resetToDefaultState;
 - (void)setDisableDialogs:(BOOL)disable;
 - (BOOL)askToBuyEnabled;
@@ -127,6 +128,14 @@ static void SRDefaults(id session) {
   [session setDisableDialogs:YES];   // SpringBoard would show them
 }
 
+// What SKTestSession's setSimulatedError(_:forAPI:) sends, which only Swift can call
+enum { SRErrorUnknown = 1, SRErrorCancelled = 2 };
+enum { SRPurchase = 1, SRSync = 3 };
+static void SRSimulate(id session, NSInteger error, NSInteger api) {
+  [[session _synchronousRemoteObjectProxy] setStoreKitError:error forCategory:api bundleID:NSBundle.mainBundle.bundleIdentifier withReply:^{
+  }];
+}
+
 // nil, or what is wrong
 static NSString *SRAct(id session, NSString *action, NSString *value, NSArray *products) {
   NSError *error = nil;
@@ -147,18 +156,24 @@ static NSString *SRAct(id session, NSString *action, NSString *value, NSArray *p
     done = refund ? [session refundTransactionWithIdentifier:transaction.unsignedIntegerValue error:&error]
          : [action isEqual:@"approve"] ? [session approveAskToBuyTransactionWithIdentifier:transaction.unsignedIntegerValue error:&error]
          : [session declineAskToBuyTransactionWithIdentifier:transaction.unsignedIntegerValue error:&error];
-  } else if ([@[ @"ask-to-buy", @"fail" ] containsObject:action]) {
+  } else if ([action isEqual:@"ask-to-buy"]) {
     if (![@[ @"on", @"off" ] containsObject:value ?: @""]) {
-      return [action stringByAppendingString:@" is on or off"];
+      return @"ask-to-buy is on or off";
     }
-    if ([action isEqual:@"fail"] && [value isEqual:@"off"]) {   // iOS 26 goes on failing until it is reset
-      BOOL askToBuy = [session askToBuyEnabled];
-      SRDefaults(session);
-      [session setAskToBuyEnabled:askToBuy];
-    } else if ([action isEqual:@"fail"]) {
+    [session setAskToBuyEnabled:[value isEqual:@"on"]];
+  } else if ([action isEqual:@"fail"]) {
+    if (![@[ @"on", @"cancel", @"off" ] containsObject:value ?: @""]) {
+      return @"fail is on, cancel or off";
+    }
+    BOOL askToBuy = [session askToBuyEnabled];
+    SRDefaults(session);   // iOS 26 goes on failing until it is reset
+    [session setAskToBuyEnabled:askToBuy];
+    if ([value isEqual:@"on"]) {
       [session setFailTransactionsEnabled:YES];
-    } else {
-      [session setAskToBuyEnabled:[value isEqual:@"on"]];
+      SRSimulate(session, SRErrorUnknown, SRSync);
+    } else if ([value isEqual:@"cancel"]) {
+      SRSimulate(session, SRErrorCancelled, SRPurchase);
+      SRSimulate(session, SRErrorCancelled, SRSync);
     }
   } else if ([action isEqual:@"clear"]) {
     [session clearTransactions];

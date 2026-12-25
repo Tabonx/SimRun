@@ -50,6 +50,17 @@ import UIKit
     }
   }
 
+  static func restore() async {
+    do {
+      try await AppStore.sync()
+      event("restored")
+    } catch StoreKitError.userCancelled {
+      event("restore cancelled")
+    } catch {
+      event("restore failed")
+    }
+  }
+
   static func app() async {
     do {
       let app = try await AppTransaction.shared.payloadValue
@@ -71,6 +82,7 @@ struct PurchaseButtons: View {
       ForEach(["coffee", "pro", "monthly"], id: \.self) { id in
         Button("Buy \(id)") { Task { await Purchases.buy(id) } }
       }
+      Button("Restore purchases") { Task { await Purchases.restore() } }
       Button("App transaction") { Task { await Purchases.app() } }
       Button("Vendor", action: Purchases.vendor)
     }

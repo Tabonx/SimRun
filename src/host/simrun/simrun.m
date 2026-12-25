@@ -150,7 +150,7 @@ static const char kUsageText[] =
   "  background-tasks <pid | app> [-p <profile>] [run <id> [--expire-after <s>]]\n"
   "                             the requests an app has submitted to BGTaskScheduler, or run one now and wait for it to\n"
   "                             end. It expires after 30 s\n"
-  "  store <pid | app> [-p <profile>] [use <file.storekit> | off | clear | ask-to-buy <on | off> | fail <on | off>]\n"
+  "  store <pid | app> [-p <profile>] [use <file.storekit> | off | clear | ask-to-buy <on | off> | fail <on | cancel | off>]\n"
   "  store <pid | app> [-p <profile>] buy | expire | renew | refund | approve | decline <product | transaction>\n"
   "                             test purchases: use has the app sell what a StoreKit file of Xcode says, until off;\n"
   "                             the others do what a customer or the App Store would. Alone: products and transactions.\n"
