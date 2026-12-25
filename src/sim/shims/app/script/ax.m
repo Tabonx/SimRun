@@ -492,37 +492,47 @@ static void SRDumpTree(id e, int depth, BOOL all, NSMutableString *out) {
 }
 
 // ---------------------------------------------------------------- scrolling an element into view
-static UIScrollView *SRScrollViewAround(id e) {
-  id o = e;
-  while (o && ![o isKindOfClass:UIView.class]) {
-    o = [o respondsToSelector:@selector(accessibilityContainer)] ? [o accessibilityContainer] : nil;
+// Those a finger reaches in `v` and whose content holds the point `p` of the screen, the outer ones first.
+static void SRScrollViewsAround(CGPoint p, UIView *v, NSMutableArray<UIScrollView *> *out) {
+  if (v.hidden || v.alpha < 0.01) {
+    return;
   }
-  for (UIView *v = o; v; v = v.superview) {
-    if ([v isKindOfClass:UIScrollView.class] && ((UIScrollView *)v).scrollEnabled) {
-      return (UIScrollView *)v;
+  if ([v isKindOfClass:UIScrollView.class] && ((UIScrollView *)v).scrollEnabled) {
+    id<UICoordinateSpace> screen = v.window.screen.coordinateSpace;
+    CGRect content = { CGPointZero, ((UIScrollView *)v).contentSize };
+    CGRect seen = CGRectIntersection([v convertRect:v.bounds toCoordinateSpace:screen], screen.bounds);
+    CGPoint middle = [v.window convertPoint:CGPointMake(CGRectGetMidX(seen), CGRectGetMidY(seen)) fromCoordinateSpace:screen];
+    BOOL offscreen = CGRectIsEmpty(seen);   // in an outer one that has yet to scroll
+    if (CGRectContainsPoint([v convertRect:content toCoordinateSpace:screen], p) && (offscreen || [[v.window hitTest:middle withEvent:nil] isDescendantOfView:v])) {
+      [out addObject:(UIScrollView *)v];
     }
   }
-  return nil;
+  for (UIView *sub in v.subviews) {
+    SRScrollViewsAround(p, sub, out);
+  }
 }
 
 // VoiceOver's way first (UIKit's accessibility, and SwiftUI's, which knows about lazy stacks, scroll an element into
-// view for the VoiceOver cursor), else the nearest scroll view around it.
-static BOOL SRScrollIntoView(id e) {
+// view for the VoiceOver cursor). `again`: that didn't do it.
+static BOOL SRScrollIntoView(id e, BOOL again) {
   SEL sel = NSSelectorFromString(@"_accessibilityScrollToVisible");
-  if ([e respondsToSelector:sel]) {
+  if (!again && [e respondsToSelector:sel]) {
     #pragma clang diagnostic push
     #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
     [e performSelector:sel];
     #pragma clang diagnostic pop
     return YES;
   }
-  UIScrollView *sv = SRScrollViewAround(e);
-  if (!sv || !sv.window) {
-    return NO;
+  CGRect r = [e accessibilityFrame];
+  NSMutableArray<UIScrollView *> *around = [NSMutableArray array];
+  for (UIWindow *w in SRWindows()) {
+    SRScrollViewsAround(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)), w, around);
   }
-  CGRect r = [sv convertRect:[e accessibilityFrame] fromCoordinateSpace:sv.window.screen.coordinateSpace];
-  [sv scrollRectToVisible:CGRectInset(r, 0, -8) animated:NO];
-  return YES;
+  for (UIScrollView *sv in around) {
+    [sv scrollRectToVisible:CGRectInset([sv convertRect:[e accessibilityFrame] fromCoordinateSpace:sv.window.screen.coordinateSpace], 0, -8) animated:NO];
+    [sv layoutIfNeeded];
+  }
+  return around.count > 0;
 }
 
 void SRInstallAXBindings(JSValue *native) {
@@ -596,10 +606,10 @@ void SRInstallAXBindings(JSValue *native) {
     id e = [gElementOf objectForKey:ref];
     return e ? SRTapPoint(e) : nil;
   };
-  // scrollIntoView(ref): false if the element is gone or nothing could scroll it
-  ax[@"scrollIntoView"] = ^BOOL(NSString *ref) {
+  // scrollIntoView(ref, again): false if the element is gone or nothing could scroll it
+  ax[@"scrollIntoView"] = ^BOOL(NSString *ref, BOOL again) {
     id e = [gElementOf objectForKey:ref];
-    return e ? SRScrollIntoView(e) : NO;
+    return e ? SRScrollIntoView(e, again) : NO;
   };
   // activate(ref): the element's accessibility action (what a VoiceOver double tap does)
   ax[@"activate"] = ^BOOL(NSString *ref) {

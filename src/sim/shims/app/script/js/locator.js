@@ -177,7 +177,7 @@ class Locator {
   async _one(action, { timeout = defaults.timeout, visible = true, enabled = true, stable = true, reach = false } = {}) {
     let scrolls = 0, lastFrame;
     const scroll = async e => {
-      if (scrolls < 3 && native.ax.scrollIntoView(e.ref)) {
+      if (scrolls < 3 && native.ax.scrollIntoView(e.ref, scrolls > 0)) {
         scrolls++;
         await waitForIdle({ timeout: 1000 });
       }
