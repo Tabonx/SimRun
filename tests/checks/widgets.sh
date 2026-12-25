@@ -1,12 +1,17 @@
 #!/bin/zsh -f
-# Two profiles of an app side by side: each Home Screen has the widget of its own profile (docs/springboard.md).
+# Two profiles of an app side by side: each Home Screen has the widget of its own profile, and the extension its app's groups
+# (docs/springboard.md).
 set -e
 widget() {   # profile, cakes, what is done first
   simrun eval Around -p $1 --timeout 120000 "
     const button = name => springboard.getByRole('button', { name });
     await system.background();
     $3
-    await expect(springboard.getByText('Cakes: $2', { exact: true })).toBeVisible({ timeout: 20000 });
+    for (const text of ['Cakes: $2', 'Shared: $2 and $2']) {
+      await expect(springboard.getByText(text, { exact: true })).toBeVisible({ timeout: 20000 });
+    }
+    const group = objc.send(objc.send('NSUserDefaults', 'alloc'), 'initWithSuiteName:', 'group.dev.simrun.around');
+    expect(Number(objc.send(group, 'integerForKey:', 'cakes'))).toBe($2);
   "
 }
 add="await springboard.getByRole('element', { name: 'Around', exact: true }).longPress({ timeout: 60000 }); await button('Small widget').tap()"

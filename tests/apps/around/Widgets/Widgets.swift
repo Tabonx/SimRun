@@ -1,5 +1,5 @@
 // AroundWidgets: Around's Live Activity, on the Lock Screen and in the Dynamic Island, and its widget, which the user
-// configures: a link, and a button that bakes one more.
+// configures: a link, and a button that bakes one more, which the app's group knows too.
 import ActivityKit
 import AppIntents
 import SwiftUI
@@ -36,6 +36,8 @@ struct Bake: AppIntent {
   static let title: LocalizedStringResource = "Bake a cake"
   func perform() async throws -> some IntentResult {
     UserDefaults.standard.set(Shelf.cakes + 1, forKey: "cakes")
+    Shelf.group.set(Shelf.group.integer(forKey: "cakes") + 1, forKey: "cakes")
+    try Data(count: Shelf.crumbs + 1).write(to: Shelf.file)
     return .result()
   }
 }
@@ -46,10 +48,15 @@ struct ChooseShelf: WidgetConfigurationIntent {
 }
 
 struct Shelf: TimelineEntry {
+  static let groupName = "group.dev.simrun.around"
+  static let group = UserDefaults(suiteName: groupName)!
+  static let file = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupName)!.appending(path: "crumbs")
   static var cakes: Int { UserDefaults.standard.integer(forKey: "cakes") }
+  static var crumbs: Int { (try? Data(contentsOf: file).count) ?? 0 }
   let date = Date.now
   let name: String
   let cakes = Self.cakes
+  let shared = "Shared: \(group.integer(forKey: "cakes")) and \(crumbs)"
 }
 struct ShelfProvider: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> Shelf { Shelf(name: "No shelf") }
@@ -61,6 +68,7 @@ struct Cakes: Widget {
     AppIntentConfiguration(kind: "cakes", intent: ChooseShelf.self, provider: ShelfProvider()) { shelf in
       VStack {
         Text("\(shelf.name): \(shelf.cakes)")
+        Text(shelf.shared)
         Button("Bake", intent: Bake())
       }
       .containerBackground(.yellow, for: .widget)
