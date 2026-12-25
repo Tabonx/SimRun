@@ -69,6 +69,30 @@ class Web(AppTest):
         self.assertEqual((done.returncode, "no web view is on the screen" in done.stderr), (1, True), done.stderr)
 
 
+class Page(AppTest):
+    """scripts on a page in a WKWebView: `app`'s locators and `web`"""
+    app = "WebTest"
+
+    def show(self, body, script):
+        """what `script` returns with `body` on the page, whose buttons say in `document.title` that they were hit"""
+        self.launch()
+        return self.eval(f"""await web.waitFor('h1');
+            await web.evaluate(html => {{
+              document.body.innerHTML = html; document.title = '';
+              addEventListener('click', e => {{ document.title += e.target.id + ','; }}, true);
+            }}, {body!r});
+            const button = name => app.getByRole('button', {{ name, exact: true }});
+            const hits = async () => {{ await sleep(500); return web.title(); }};
+            {script}""")
+
+    def test_fill_replaces(self):
+        values = self.show("<input aria-label=Name value=old><textarea aria-label=Bio>old</textarea><div contenteditable aria-label=Note>old</div>", """
+            for (const name of ['Name', 'Bio', 'Note']) { await app.getByRole('textbox', { name }).fill('new'); }
+            await app.getByRole('textbox', { name: 'Bio' }).fill('');
+            return web.evaluate(() => [...document.body.children].map(e => e.value ?? e.textContent).join())""")
+        self.assertEqual(values, "new,,new")
+
+
 class WebInspector(AppTest):
     app = "WebTest"
 
