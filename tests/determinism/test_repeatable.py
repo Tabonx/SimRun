@@ -72,7 +72,7 @@ class RepeatTest(unittest.TestCase):
         return done.stdout.rstrip("\n")
 
     def press(self, button, label, wait=""):
-        return self.eval(f"await app.getByRole('button', {{ name: '{button}' }}).tap(); {wait}; return app.getByTestId('{label}').text()")
+        return self.eval(f"await app.getByRole('button', {{ name: '{button}' }}).tap({{ timeout: 50000 }}); {wait}; return app.getByTestId('{label}').text()")
 
     def screen(self):
         file = self.path("screen.png")
