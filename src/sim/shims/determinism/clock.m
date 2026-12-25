@@ -318,7 +318,8 @@ void SRClockStart(void) {
   gettimeofday(&tv, NULL);
   int64_t wall = date ? (int64_t)(atof(date) * 1e9) : tv.tv_sec * 1000000000ll + tv.tv_usec * 1000ll + NS(gJumps ? SRJumped() : 0);
   uint64_t now = Now(), start = manual ? SRTicks(kManualUptime * 1e9) : now;
-  gContinuousOffset = manual ? 0 : RealContinuousNow() - SRRealNow();
+  uint64_t awake = SRRealNow();   // read first: on a Mac that hasn't slept both clocks say the same
+  gContinuousOffset = manual ? 0 : RealContinuousNow() - awake;
   atomic_store(&gWallOffset, wall - NS(start));
   SetState(now, start, speed);
   gClockOn = true;
