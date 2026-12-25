@@ -19,7 +19,9 @@ KEYCHAIN_VERBOSE=1 build/bin/simrun run …                        # trace every
 The runtime's `securityd` does run under simns, but it serves only clients whose entitlements name an
 `application-identifier` / `keychain-access-groups`, and it reads them in a way SimRun's processes don't satisfy: every
 SecItem call — and every permanent key generation — fails with **-34018** (`errSecMissingEntitlement`). Real keychain
-storage is also an encrypted SQLite database (`data/Library/Keychains/keychain-2-debug.db`) nobody can inspect.
+storage is also an encrypted SQLite database nobody can inspect. Daemons such as `locationd` keep their keys there. simns
+gives each iOS version a database of its own (`data/Library/SimRun/securityd/<build>`), because an older securityd marks
+a newer one's as corrupt.
 
 ## SimRun's version
 

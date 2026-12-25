@@ -310,6 +310,19 @@ static char *daemon_insert(const char *label) {
   }
   return NULL;
 }
+// An older runtime's securityd can't read a newer one's database and marks it corrupt: a home for each runtime
+static char *securityd_home(void) {
+  const char *home = getenv("CFFIXED_USER_HOME"), *build = getenv("SIMULATOR_RUNTIME_BUILD_VERSION");
+  if (!home || !build) {
+    return NULL;
+  }
+  char *var;
+  asprintf(&var, "CFFIXED_USER_HOME=%s/Library/SimRun/securityd/%s/Library/Keychains", home, build);
+  char *dir = strchr(var, '=') + 1;
+  mkpath_np(dir, 0700);
+  dir[strlen(dir) - strlen("/Library/Keychains")] = 0;
+  return var;
+}
 static char *cfstr(CFTypeRef v) {
   if (!v || CFGetTypeID(v) != CFStringGetTypeID()) {
     return NULL;
@@ -492,10 +505,16 @@ static void ensure_daemon(const char *name) {
     while (d->env[ne]) {
       ne++;
     }
-    char **env = calloc(nb + ne + 3, sizeof(char *));
+    char **env = calloc(nb + ne + 4, sizeof(char *));
     int k = 0;
+    char *home = strcmp(d->label, "com.apple.securityd") ? NULL : securityd_home();
+    if (home) {
+      env[k++] = home;
+    }
     for (int i = 0; i < nb; i++) {
-      env[k++] = gChildEnv[i];
+      if (!home || strncmp(gChildEnv[i], "CFFIXED_USER_HOME=", 18)) {
+        env[k++] = gChildEnv[i];
+      }
     }
     for (int i = 0; i < ne; i++) {
       env[k++] = d->env[i];
@@ -521,6 +540,7 @@ static void ensure_daemon(const char *name) {
     posix_spawnattr_destroy(&attr);
     free(env);
     free(insert);
+    free(home);
     if (r) {
       L("spawn daemon %s failed: %s", d->label, strerror(r));
       d->pid = 0;
