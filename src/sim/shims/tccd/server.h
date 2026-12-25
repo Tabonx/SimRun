@@ -11,3 +11,5 @@ typedef enum { SRTCCDenied = 0, SRTCCUndetermined = 1, SRTCCAllowed = 2, SRTCCLi
 typedef void (^SRTCCDone)(SRTCCRight right, xpc_object_t reply);
 typedef void (^SRTCCAnswer)(NSString *service, BOOL ask, xpc_object_t message, SRTCCDone done);
 __attribute__((visibility("hidden"))) void SRTCCServe(SRTCCAnswer answer);
+// The process that `message` asks about, or 0 for the one that asks.
+__attribute__((visibility("hidden"))) pid_t SRTCCSubject(xpc_object_t message);

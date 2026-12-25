@@ -74,6 +74,8 @@ SpringBoard draws with.
 **Permissions.** tccd puts the question and SpringBoard shows it, with the app's name from LaunchServices, where `shell.m`
 registers the app. The records stay those of `tcc.m`: tccd only asks. The location's question and record are locationd's.
 It runs for all apps, so `locationd.dylib` passes the question to the app (`system/location.m`), and that to its SpringBoard.
+The contacts alert goes on in ContactsUI's own app, which `runningboardd.dylib` starts and which draws in SpringBoard's window.
+It tells contactsd which contacts the user chose, and `tccd.dylib` tells contactsd which app may see only those.
 
 **Notifications.** The app talks to usernotificationsd under its own identity, because SpringBoard may not ask in its name.
 The records stay those of `system/notifications.m`. SpringBoard opens an app with the user's response through
@@ -82,7 +84,7 @@ The records stay those of `system/notifications.m`. SpringBoard opens an app wit
 ## Not supported
 
 - Calendars, reminders and tracking: an app is answered as without SpringBoard.
-- The photo alert has no preview of the library and the location alert no map, and the second step of the contacts alert isn't shown.
+- The photo alert has no preview of the library and the location alert no map.
 - The wallpaper is black: PosterBoard would take 300 MB and 30 s of CPU time.
 - Other apps on the Home Screen don't open, and their widgets aren't there. Spotlight and the app switcher don't open.
 - The swipe up from the bottom of the app, as `simrun background` does it.

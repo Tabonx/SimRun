@@ -4,14 +4,39 @@
 #include <xpc/xpc.h>
 #include "server.h"
 
+extern int proc_pidpath(int pid, void *buf, uint32_t size);
+
 extern XPC_RETURNS_RETAINED xpc_connection_t sr_create_mach_service(const char *name, dispatch_queue_t queue, uint64_t flags) __asm("_xpc_connection_create_mach_service");
 
 static SRTCCAnswer gAnswer;
 static xpc_endpoint_t gEndpoint;
 
+pid_t SRTCCSubject(xpc_object_t message) {
+  xpc_object_t credential = xpc_dictionary_get_dictionary(message, "TCC_MSG_REQUEST_AUTHORIZATION_SUBJECT_CREDENTIAL_DICTIONARY_KEY");
+  size_t size = 0;
+  const audit_token_t *token = credential ? xpc_dictionary_get_data(credential, "TCCD_MSG_CREDENTIAL_AUTHENTICATOR_AUDIT_TOKEN_KEY", &size) : NULL;
+  return token && size == sizeof *token ? (pid_t)token->val[5] : 0;
+}
+
+// TCCGetIdentityForCredential: which app that is
+static void identify(xpc_object_t message, xpc_object_t reply) {
+  char path[4096] = "";
+  proc_pidpath(SRTCCSubject(message), path, sizeof path);
+  NSString *app = [NSBundle bundleWithPath:@(path).stringByDeletingLastPathComponent].bundleIdentifier;
+  if (app) {
+    xpc_dictionary_set_uint64(reply, "TCCD_MSG_IDENTITY_TYPE_KEY", 0);   // a bundle ID
+    xpc_dictionary_set_string(reply, "TCCD_MSG_IDENTITY_ID_KEY", app.UTF8String);
+  }
+}
+
 static void answer(xpc_connection_t peer, xpc_object_t message) {
   xpc_object_t reply = xpc_dictionary_create_reply(message);
   if (!reply) {
+    return;
+  }
+  if (!strcmp(xpc_dictionary_get_string(message, "function") ?: "", "TCCGetIdentityForCredential")) {
+    identify(message, reply);
+    xpc_connection_send_message(peer, reply);
     return;
   }
   SRTCCDone done = ^(SRTCCRight right, xpc_object_t full) {

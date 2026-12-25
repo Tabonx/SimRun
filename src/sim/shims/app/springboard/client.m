@@ -16,6 +16,7 @@
 - (NSArray *)displays;
 - (uint32_t)contextIdAtPosition:(CGPoint)position;
 - (mach_port_t)taskNamePortOfContextId:(uint32_t)context;
+- (uint32_t)contextIdHostingContextId:(uint32_t)context;
 - (CGPoint)convertPoint:(CGPoint)point toContextId:(uint32_t)context;
 @end
 
@@ -269,6 +270,11 @@ pid_t SRSpringBoardPID(void) {
   return gPID;
 }
 
+static pid_t Owner(uint32_t context) {
+  pid_t pid = 0;
+  pid_for_task([SRRenderServer() taskNamePortOfContextId:context], &pid);
+  return pid;
+}
 // The process that drew what is at `point`, and where that is in its own context.
 static pid_t DrawnBy(CGPoint point, uint32_t *context, CGPoint *own) {
   UIScreen *screen = UIScreen.mainScreen;
@@ -276,17 +282,23 @@ static pid_t DrawnBy(CGPoint point, uint32_t *context, CGPoint *own) {
   p = CGPointMake(p.x * screen.scale, p.y * screen.scale);
   NSObject *display = [SRRenderServer() displays].firstObject;
   *context = [display contextIdAtPosition:p];
-  pid_t pid = 0;
-  if (*context) {
-    pid_for_task([SRRenderServer() taskNamePortOfContextId:*context], &pid);
-    *own = [display convertPoint:p toContextId:*context];
+  if (!*context) {
+    return 0;
   }
-  return pid;
+  *own = [display convertPoint:p toContextId:*context];
+  return Owner(*context);
 }
 BOOL SRSpringBoardIsAt(CGPoint point) {
   uint32_t context;
   CGPoint own;
-  return gPID && (gShown != SRShownApp || DrawnBy(point, &context, &own) == gPID);
+  if (!gPID || gShown != SRShownApp) {
+    return gPID != 0;
+  }
+  DrawnBy(point, &context, &own);
+  while (context && Owner(context) != gPID) {   // another process may draw in SpringBoard's window
+    context = [SRRenderServer() contextIdHostingContextId:context];
+  }
+  return context != 0;
 }
 
 void SRSpringBoardTouch(int finger, int phase, float x, float y, BOOL own) {

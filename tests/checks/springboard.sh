@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server timeout=300
+# check: own-server timeout=400
 # The runtime's SpringBoard and daemons ask for permissions and show banners (docs/springboard.md).
 set -e
 simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
@@ -75,3 +75,34 @@ said "event: location authorization 4"
 simrun quit Around
 simrun run --detach -p $PROFILE $APPS/Around.app -do contacts
 said "event: contacts Optional(true) 3"
+
+# The rest of the question about contacts: the app sees those that the user chose, also when it starts again.
+simrun quit Around
+for name in Adam Eva; do
+  printf 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Novak;%s;;;\r\nFN:%s Novak\r\nEND:VCARD\r\n' $name $name
+done > $TMP/two.vcf
+simrun run --detach -p $PROFILE --set springboard=on $APPS/SystemTest.app -show library
+simrun addmedia SystemTest $TMP/two.vcf
+ask="await app.getByRole('button', { name: 'Contacts', exact: true }).tap()"
+simrun eval SystemTest --timeout 150000 "
+  const next = name => springboard.getByRole('button', { name }).tap({ timeout: 50000 });
+  $ask;
+  await next('Continue');
+  await next('Select Contacts');
+  await springboard.getByText('Eva Novak').first().tap({ timeout: 20000 });
+  await next('Continue');
+  await next('Allow Selected Contact');
+"
+only_eva() {
+  for i in {1..50}; do
+    names=$(simrun logs SystemTest -p $PROFILE -n 1000 | grep "event: contacts: " || true)
+    [[ $names ]] && break
+    sleep 0.2
+  done
+  [[ $names == *'contacts: ["Eva"]' ]] || { echo "FAIL the app sees other contacts than Eva: $names"; exit 1; }
+}
+only_eva
+simrun quit SystemTest
+simrun run --detach -p $PROFILE $APPS/SystemTest.app -show library
+simrun eval SystemTest "$ask"
+only_eva
