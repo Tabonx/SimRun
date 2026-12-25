@@ -249,14 +249,14 @@ static NSArray<NSString *> *Called(NSString *name) {
   // with cfprefsd, which writes them when it ends; simns starts it again when it is needed (docs/simns.md).
   NSArray<SRRequest *> *running = [self launchesOf:ident profile:profile];
   for (SRRequest *r in running) {
-    if (r.session.pid > 0) {
+    if (r.session.pid > 0 && !r.session.suspended) {
       kill(r.session.pid, SIGSTOP);
     }
   }
   [self stopSimDaemonsNamed:@"cfprefsd"];
   NSString *new = NewState(), *problem = Save(ident, profile, new);
   for (SRRequest *r in running) {
-    if (r.session.pid > 0) {
+    if (r.session.pid > 0 && !r.session.suspended) {
       kill(r.session.pid, SIGCONT);
     }
   }
