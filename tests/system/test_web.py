@@ -61,6 +61,8 @@ class Web(AppTest):
         self.wait("page loaded: true")
         self.assertEqual(self.eval("web.title()"), "Sign in")
         self.assertEqual(self.eval("web.evaluate(n => document.querySelectorAll('input').length + n, 40)"), "42")
+        self.assertEqual(self.eval("""await app.getByRole('textbox', { name: 'Name' }).fill('joe');
+                                      return web.evaluate("document.querySelector('[name=user]').value")"""), "joe")
         self.tap("Close")
         self.wait("page closed")
         done = simrun("eval", self.app, "web.click('text=Allow', { timeout: 300 })")

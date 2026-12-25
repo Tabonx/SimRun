@@ -24,6 +24,7 @@ static void SRAskPage(WKWebView *web, NSString *source, void (^answer)(id)) {   
 
 @interface WKWebView (SimRun)
 - (void)_doAfterNextPresentationUpdate:(void (^)(void))update;
+- (UIView *)_currentContentView;
 @end
 
 @implementation SRWebElement
@@ -70,7 +71,7 @@ static void SRUpdate(WKWebView *web, NSString *source, NSArray<NSDictionary *> *
   for (NSDictionary *f in found) {
     SRWebElement *e = known[f[@"n"]];
     if (!e) {
-      e = [[SRWebElement alloc] initWithAccessibilityContainer:web.scrollView.subviews.firstObject ?: web];
+      e = [[SRWebElement alloc] initWithAccessibilityContainer:[web _currentContentView]];
       e.web = web;
       e.source = source;
       e.number = f[@"n"];
