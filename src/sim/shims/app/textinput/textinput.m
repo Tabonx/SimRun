@@ -31,6 +31,7 @@ static int gVerbose;
 - (id)firstResponder;
 - (id)taskQueue;
 - (BOOL)isEmpty;
+- (void)_executeEditCommand:(NSString *)command;
 @end
 
 static id SRKeyboard(void) {
@@ -129,6 +130,15 @@ bool SRTextReplaceAll(NSString *text) {
     return true;
   }
   id<UITextInput> ti = (id<UITextInput>)t;
+  if ([t respondsToSelector:@selector(_executeEditCommand:)]) {   // a web page, whose text only WebKit's process can select
+    [(id)t _executeEditCommand:@"selectAll"];
+    if (text.length) {
+      [ti insertText:text];
+    } else {
+      [ti deleteBackward];
+    }
+    return true;
+  }
   UITextRange *all = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
   if (all.isEmpty && !text.length) {
     return true;

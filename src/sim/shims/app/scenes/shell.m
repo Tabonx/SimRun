@@ -61,7 +61,15 @@ extern CFTypeRef MGCopyAnswer(CFStringRef question);
 - (void)setSystemProvidesVerticalBars:(BOOL)vertical;
 - (void)setBarAlignmentResolver:(id)resolver;
 - (void)setBarSizeClassResolver:(id)resolver;
+- (void)setSceneRegions:(NSArray *)regions;
 @end
+
+@interface NSObject (SRSceneRegion)   // iOS 27
++ (id)regionWithIdentifier:(NSString *)identifier referenceFrame:(CGRect)frame type:(long long)type active:(BOOL)active
+                   margins:(UIEdgeInsets)margins metadata:(NSDictionary *)metadata;
+- (CGRect)rect;
+@end
+typedef NS_ENUM(long long, SRRegionType) { SRRegionExclusion = 1, SRRegionSurface = 2 };
 
 // ---------- simshell's answers
 static NSString *gCache;
@@ -154,7 +162,50 @@ static UIEdgeInsets Insets(id wrapper) {
       ? UIEdgeInsetsMake([wrapper topInset], [wrapper leftInset], [wrapper bottomInset], [wrapper rightInset]) : UIEdgeInsetsZero;
 }
 
-void SRShellApplySettings(id settings, CGSize size, long orientation) {
+// The `height` points at the interface's top, on a screen of `size` that stays portrait.
+static CGRect TopEdge(CGSize size, long orientation, CGFloat height) {
+  switch (orientation) {
+    case UIInterfaceOrientationPortraitUpsideDown:
+      return CGRectMake(0, size.height - height, size.width, height);
+    case UIInterfaceOrientationLandscapeRight:
+      return CGRectMake(size.width - height, 0, height, size.height);
+    case UIInterfaceOrientationLandscapeLeft:
+      return CGRectMake(0, 0, height, size.height);
+    default:
+      return CGRectMake(0, 0, size.width, height);
+  }
+}
+
+// What of the screen is covered, as SpringBoard's SBSceneRegionsUpdater says it. UIKit keeps popovers out of it, and an
+// app finds it with -[UIView reservedRegionsOfKind:].
+static NSArray *Regions(CGSize size, long orientation, CGFloat top, BOOL statusBar) {
+  Class c = NSClassFromString(@"_UISceneRegion");
+  if (![c respondsToSelector:@selector(regionWithIdentifier:referenceFrame:type:active:margins:metadata:)]) {
+    return nil;
+  }
+  id (^region)(NSString *, CGRect, SRRegionType, UIEdgeInsets) = ^(NSString *name, CGRect frame, SRRegionType type, UIEdgeInsets margins) {
+    return [c regionWithIdentifier:[@"com.apple.springboard." stringByAppendingString:name] referenceFrame:frame type:type active:YES
+                           margins:margins metadata:nil];
+  };
+  NSMutableArray *regions = [NSMutableArray arrayWithObject:region(@"main", (CGRect){ .size = size }, SRRegionSurface, UIEdgeInsetsZero)];
+  if (statusBar) {
+    [regions addObject:region(@"statusBarOcclusion", TopEdge(size, orientation, top), SRRegionExclusion, UIEdgeInsetsZero)];
+  }
+  id sensors = Answer(SR_SHELL_SENSOR_AREA, @"UISDisplaySingleRectShape");
+  if (sensors) {
+    CGRect area = [sensors rect];
+    UIEdgeInsets margins = UIEdgeInsetsZero;
+    if (area.origin.y) {   // the Dynamic Island, with the room around it; a notch is just its frame
+      CGFloat room = top - CGRectGetMaxY(area);
+      margins = UIEdgeInsetsMake(area.origin.y, room, room, room);
+      area = CGRectMake(area.origin.x - room, 0, area.size.width + 2 * room, top);
+    }
+    [regions addObject:region(@"cutout", area, SRRegionExclusion, margins)];
+  }
+  return regions;
+}
+
+void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statusBarHidden) {
   id<SRShellSettings> s = settings;
   id edges = EdgeInfo();
   id home = [edges homeAffordanceOverlayAllowance];
@@ -203,6 +254,9 @@ void SRShellApplySettings(id settings, CGSize size, long orientation) {
   }
   if ((resolver = Answer(SR_SHELL_BAR_ALIGNMENTS, @"_UISceneBarAlignmentsResolver")) && [settings respondsToSelector:@selector(setBarAlignmentResolver:)]) {
     [s setBarAlignmentResolver:resolver];
+  }
+  if ([settings respondsToSelector:@selector(setSceneRegions:)] && !Answer(SR_SHELL_VERTICAL_BARS, @"NSNumber")) {
+    [s setSceneRegions:Regions(size, orientation, MAX(safe.top, height), height && !statusBarHidden)];
   }
 }
 

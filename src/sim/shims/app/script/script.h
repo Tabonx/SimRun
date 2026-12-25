@@ -73,6 +73,8 @@ BOOL SRTransitioning(void);
 // js/webpage.js.
 @class UIView;
 NSArray *SRWebElements(UIView *webView);
+BOOL SRWebActs(void);   // a page is still to show what was done with one
+CGRect SRWebSeen(id element);   // the part of one on the screen that nothing it scrolls in cuts off
 void SRWebRefresh(NSArray<UIView *> *webViews, NSString *source, void (^done)(void));
 
 // axremote.m: whether another process draws in this view, the elements found there, and asking it for them.

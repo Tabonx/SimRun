@@ -61,10 +61,80 @@ class Web(AppTest):
         self.wait("page loaded: true")
         self.assertEqual(self.eval("web.title()"), "Sign in")
         self.assertEqual(self.eval("web.evaluate(n => document.querySelectorAll('input').length + n, 40)"), "42")
+        self.assertEqual(self.eval("""await app.getByRole('textbox', { name: 'Name' }).fill('joe');
+                                      return web.evaluate("document.querySelector('[name=user]').value")"""), "joe")
         self.tap("Close")
         self.wait("page closed")
         done = simrun("eval", self.app, "web.click('text=Allow', { timeout: 300 })")
         self.assertEqual((done.returncode, "no web view is on the screen" in done.stderr), (1, True), done.stderr)
+
+
+class Page(AppTest):
+    """scripts on a page in a WKWebView: `app`'s locators and `web`"""
+    app = "WebTest"
+
+    def show(self, body, script):
+        """what `script` returns with `body` on the page, whose buttons say in `document.title` that they were hit"""
+        self.launch()
+        return self.eval(f"""await web.waitFor('h1');
+            await web.evaluate(html => {{
+              document.body.innerHTML = html; document.title = '';
+              addEventListener('click', e => {{ document.title += e.target.id + ','; }}, true);
+            }}, {body!r});
+            const button = name => app.getByRole('button', {{ name, exact: true }});
+            const hits = async () => {{ await sleep(500); return web.title(); }};
+            {script}""")
+
+    def test_fill_replaces(self):
+        values = self.show("<input aria-label=Name value=old><textarea aria-label=Bio>old</textarea><div contenteditable aria-label=Note>old</div>", """
+            for (const name of ['Name', 'Bio', 'Note']) { await app.getByRole('textbox', { name }).fill('new'); }
+            await app.getByRole('textbox', { name: 'Bio' }).fill('');
+            return web.evaluate(() => [...document.body.children].map(e => e.value ?? e.textContent).join())""")
+        self.assertEqual(values, "new,,new")
+
+    def test_field_is_focused_only_with_the_keyboard(self):
+        focused = self.show("<input aria-label=Name>", """
+            const field = app.getByRole('textbox', { name: 'Name' });
+            await field.tap(); await sleep(500);
+            const before = (await field.info()).focused;
+            objc.send(objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow"), "endEditing:", true);
+            await sleep(500);
+            return `${before} ${(await field.info()).focused} ${await web.evaluate('document.hasFocus()')}`""")
+        self.assertEqual(focused, "true false false")
+
+    def test_activate(self):
+        self.assertEqual(self.show("<button id=one>One</button>", "await button('One').activate(); return hits()"), "one,")
+
+    def test_scroller_cuts_off(self):
+        rows = "".join(f"<p><button id=b{n}>Row {n}</button></p>" for n in range(30))
+        seen = self.show(f"<div style='height:150px;overflow:auto'>{rows}</div><button id=after>After</button>", """
+            const seen = [(await button('Row 0').info()).visible, (await button('Row 9').info()).visible];
+            await button('Row 20').tap(); await button('After').tap();
+            return `${seen} ${await hits()}`""")
+        self.assertEqual(seen, "true,false b20,after,")
+
+    def test_click(self):
+        far = "<style>html { scroll-behavior: smooth }</style><input id=small style='font-size:10px'><div style='height:3000px'></div>"
+        self.assertEqual(self.show(far + "<p id=line><button id=far>Far</button></p>", """
+            await web.click('#far'); await web.click('text=Far');
+            await web.click('#small'); await sleep(1000);   // iOS zooms in to it
+            await web.click('#far');
+            return hits()"""), "far,far,small,far,")
+
+    def test_click_waits_for_what_covers_the_page(self):
+        self.launch()
+        done = simrun("eval", self.app, """await web.waitFor('h1');
+            const alert = objc.send("UIAlertController", "alertControllerWithTitle:message:preferredStyle:", "Over it", null, 1);
+            const window = objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow");
+            objc.send(objc.send(window, "rootViewController"), "presentViewController:animated:completion:", alert, false, null);
+            await app.getByText('Over it').waitFor();
+            await web.click('input', { timeout: 500 })""")
+        self.assertIn("something over the page covers input", done.stderr)
+
+    def test_fill_selects_an_option(self):
+        self.assertEqual(self.show("<select><option value=a>Apple<option value=b>Banana</select>", """
+            await web.fill('select', 'Banana');
+            return `${await web.evaluate("document.querySelector('select').value")} ${await app.getByRole('button', { name: 'Apple' }).count()}`"""), "b 0")
 
 
 class WebInspector(AppTest):

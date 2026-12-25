@@ -11,11 +11,12 @@
 @property (nonatomic, weak) WKWebView *web;
 @property (nonatomic, copy) NSString *source;
 @property (nonatomic) NSNumber *number;
-@property (nonatomic) CGRect box;   // on the page
+@property (nonatomic) CGRect box, seen;   // on the page
 @end
 
 static void SRAskPage(WKWebView *web, NSString *source, void (^answer)(id)) {   // WebKit isn't linked
-  WKContentWorld *world = [NSClassFromString(@"WKContentWorld") worldWithName:@"SimRun"];
+  static WKContentWorld *world;   // WebKit makes another of that name, without the numbers, once nobody holds it
+  world = world ?: [NSClassFromString(@"WKContentWorld") worldWithName:@"SimRun"];
   [web evaluateJavaScript:source inFrame:nil inContentWorld:world completionHandler:^(id result, NSError *error) {
     NSData *json = [result isKindOfClass:NSString.class] ? [result dataUsingEncoding:NSUTF8StringEncoding] : nil;
     answer(json ? [NSJSONSerialization JSONObjectWithData:json options:NSJSONReadingFragmentsAllowed error:NULL] : nil);
@@ -24,23 +25,52 @@ static void SRAskPage(WKWebView *web, NSString *source, void (^answer)(id)) {   
 
 @interface WKWebView (SimRun)
 - (void)_doAfterNextPresentationUpdate:(void (^)(void))update;
+- (UIView *)_currentContentView;
 @end
 
+static int gActing;
+
+BOOL SRWebActs(void) {
+  return gActing > 0;
+}
+
 @implementation SRWebElement
-- (CGRect)accessibilityFrame {
+- (CGRect)onScreen:(CGRect)box {
   UIView *page = self.accessibilityContainer;
-  return page.window ? [page.window convertRect:[page convertRect:self.box toView:nil] toCoordinateSpace:page.window.windowScene.coordinateSpace]
+  return page.window ? [page.window convertRect:[page convertRect:box toView:nil] toCoordinateSpace:page.window.windowScene.coordinateSpace]
                      : CGRectZero;
 }
+- (CGRect)accessibilityFrame {
+  return [self onScreen:self.box];
+}
 - (CGPoint)accessibilityActivationPoint {
-  CGRect f = self.accessibilityFrame;
+  CGRect f = [self onScreen:self.seen];
   return CGPointMake(CGRectGetMidX(f), CGRectGetMidY(f));
 }
+- (BOOL)act:(NSString *)what {
+  WKWebView *web = self.web;
+  if (!web) {
+    return NO;
+  }
+  gActing++;
+  SRAskPage(web, [NSString stringWithFormat:@"%@(%@, '%@')", self.source, self.number, what], ^(id result) {
+    [web _doAfterNextPresentationUpdate:^{
+      gActing--;
+    }];
+  });
+  return YES;
+}
 - (BOOL)accessibilityActivate {
-  SRAskPage(self.web, [NSString stringWithFormat:@"%@(%@)", self.source, self.number], ^(id result) {});
-  return self.web != nil;
+  return [self act:@"click"];
+}
+- (BOOL)_accessibilityScrollToVisible {
+  return [self act:@"scroll"];
 }
 @end
+
+CGRect SRWebSeen(id element) {
+  return [element onScreen:[element seen]];
+}
 
 static const char kElements;
 
@@ -61,6 +91,10 @@ static UIAccessibilityTraits SRTraitsOf(NSDictionary *e) {
   return t;
 }
 
+static CGRect SRBox(NSDictionary *r) {
+  return CGRectMake([r[@"x"] doubleValue], [r[@"y"] doubleValue], [r[@"width"] doubleValue], [r[@"height"] doubleValue]);
+}
+
 static void SRUpdate(WKWebView *web, NSString *source, NSArray<NSDictionary *> *found) {
   NSMutableDictionary<NSNumber *, SRWebElement *> *known = [NSMutableDictionary dictionary];
   for (SRWebElement *e in SRWebElements(web)) {
@@ -70,7 +104,7 @@ static void SRUpdate(WKWebView *web, NSString *source, NSArray<NSDictionary *> *
   for (NSDictionary *f in found) {
     SRWebElement *e = known[f[@"n"]];
     if (!e) {
-      e = [[SRWebElement alloc] initWithAccessibilityContainer:web.scrollView.subviews.firstObject ?: web];
+      e = [[SRWebElement alloc] initWithAccessibilityContainer:[web _currentContentView]];
       e.web = web;
       e.source = source;
       e.number = f[@"n"];
@@ -79,7 +113,8 @@ static void SRUpdate(WKWebView *web, NSString *source, NSArray<NSDictionary *> *
     e.accessibilityValue = f[@"value"];
     e.accessibilityIdentifier = f[@"id"];
     e.accessibilityTraits = SRTraitsOf(f);
-    e.box = CGRectMake([f[@"x"] doubleValue], [f[@"y"] doubleValue], [f[@"width"] doubleValue], [f[@"height"] doubleValue]);
+    e.box = SRBox(f[@"box"]);
+    e.seen = SRBox(f[@"seen"]);
     [elements addObject:e];
   }
   objc_setAssociatedObject(web, &kElements, elements, OBJC_ASSOCIATION_RETAIN);

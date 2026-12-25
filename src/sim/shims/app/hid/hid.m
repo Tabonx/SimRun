@@ -1020,6 +1020,15 @@ static void SRHIDNeutralizeRemoteKeyboards(void) {
   }
 }
 
+// ---------------------------------------------------------------- gestures from the edge of the screen
+// They fail when the finger moves over 100 points between two samples, which it does on a main thread that was busy.
+static void SRHIDAllowJumps(void) {
+  Method m = class_getInstanceMethod(NSClassFromString(@"_UISETeleportFailGestureFeature"), NSSelectorFromString(@"_incorporateSample:"));
+  if (m) {
+    method_setImplementation(m, (IMP)sr_none);
+  }
+}
+
 // ---------------------------------------------------------------- viewer protocol receiver (viewer/protocol.h)
 static mach_port_t gRecvPort;
 static void SRHIDHandleInput(const sr_input_msg_t *m) {
@@ -1141,6 +1150,7 @@ void SRHIDStart(void) {
   if (!getenv("HID_KEEP_REMOTE_KEYBOARDS")) {
     SRHIDNeutralizeRemoteKeyboards();
   }
+  SRHIDAllowJumps();
   SRHIDTrackKeys();
   if (SRProcessRole() == SRRoleApp) {
     SRHIDStartReceiver();

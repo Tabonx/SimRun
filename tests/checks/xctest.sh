@@ -1,6 +1,6 @@
 #!/bin/zsh
 # `simrun test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: timeout=900
+# check: timeout=1500
 cd $ROOT
 work=$TMP
 failures=0

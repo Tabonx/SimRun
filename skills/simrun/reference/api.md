@@ -238,7 +238,7 @@ expect((await app.waitForOpenedURL()).url).toBe("https://example.com/privacy");
 | | |
 |---|---|
 | `web.snapshot()` | The page as text, with a selector for each control. |
-| `web.click(selector)`, `web.fill(selector, text)`, `web.waitFor(selector)` | They wait for the element. |
+| `web.click(selector)`, `web.fill(selector, text)`, `web.waitFor(selector)` | They wait for the element. `fill` takes an option of a `<select>` by its value or label. None of them reaches into an `<iframe>`, `app` does if it is of the same site. |
 | `web.evaluate(code or function, ...args)` | Runs in the page. |
 | `web.url()`, `web.title()` | |
 

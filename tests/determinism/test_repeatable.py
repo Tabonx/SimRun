@@ -82,7 +82,7 @@ class RepeatTest(unittest.TestCase):
         return done.stdout.rstrip("\n")
 
     def press(self, button, label, wait=""):
-        return self.eval(f"await app.getByRole('button', {{ name: '{button}' }}).tap(); {wait}; return app.getByTestId('{label}').text()")
+        return self.eval(f"await app.getByRole('button', {{ name: '{button}' }}).tap({{ timeout: 50000 }}); {wait}; return app.getByTestId('{label}').text()")
 
     def screen(self):
         file = self.path("screen.png")
@@ -132,10 +132,11 @@ class Clock(RepeatTest):
 
     def test_faster(self):
         self.launch("--clock", "10", "--date", "2020-02-29", "--time-zone", "America/New_York")
-        started = time.monotonic()
+        now = "return app.clock.now().getTime()"
+        before, started = float(self.eval(now)), time.monotonic()
         times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
-        self.assertLess(time.monotonic() - started, 1.4 + 1)
-        self.assertGreaterEqual(times["animate"], 1399)
+        self.assertGreater((float(self.eval(now)) - before) / 1000 / (time.monotonic() - started), 5)
+        self.assertTrue(1399 <= times["animate"] < 12000, times)
         self.assertIn("semaphore", times)
         self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
 

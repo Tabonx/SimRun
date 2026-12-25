@@ -82,6 +82,7 @@ static BOOL gVerbose;
 - (uint32_t)contextID;
 - (UIInterfaceOrientation)interfaceOrientation;
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations;
+- (BOOL)statusBarHidden;
 - (id)initWithTargetOrientation:(UIInterfaceOrientation)target currentOrientation:(UIInterfaceOrientation)current;
 - (UIInterfaceOrientation)interfaceOrientationForSupportedOrientations:(UIInterfaceOrientationMask)mask preferredOrientation:(UIInterfaceOrientation)preferred;
 @end
@@ -146,6 +147,7 @@ static id SRClientSettings(void) {
   return [[gScenesClient sceneWithIdentity:gIdentity] clientSettings];
 }
 
+static BOOL gStatusBarHidden;   // by the app; workspace queue
 static UIInterfaceOrientation gRequested;   // by the app, until the device is turned; workspace queue
 
 static UIInterfaceOrientation SRDeviceOrientation(void) {
@@ -220,7 +222,9 @@ static void SRReportClientSettings(id clientSettings) {
 
 static void SRReportLayers(void) {
   id cs = SRClientSettings();
-  if (SRResolveOrientation() != gOrientation) {
+  BOOL hidden = [cs respondsToSelector:@selector(statusBarHidden)] && [cs statusBarHidden];
+  if (SRResolveOrientation() != gOrientation || hidden != gStatusBarHidden) {
+    gStatusBarHidden = hidden;
     SRScenesUpdate(gW, gH, YES);
   }
   SRReportClientSettings(cs);
@@ -384,7 +388,7 @@ static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, 
     [s setAccessibilityContrast:[SRSetting(@"increase-contrast") isEqualToString:@"on"] ? UIAccessibilityContrastHigh : UIAccessibilityContrastNormal];
     [s setCanShowAlerts:YES];
     [s setPersistenceIdentifier:gSceneID];
-    SRShellApplySettings(s, CGSizeMake(w, h), orient);
+    SRShellApplySettings(s, CGSizeMake(w, h), orient, gStatusBarHidden);
   }
 }
 

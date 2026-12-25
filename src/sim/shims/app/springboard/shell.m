@@ -58,6 +58,9 @@ NSArray<UIWindow *> *SRShellWindows(void) {
 - (id)visibleAlertItem;
 - (UIAlertController *)alertController;
 @end
+@interface NSObject (SRDisplayTraits)
++ (id)build:(void (^)(id settings))block;
+@end
 @interface NSObject (SRAppearance)
 - (void)setModeValue:(NSInteger)value;
 @end
@@ -102,6 +105,15 @@ static void ApplyAppearance(void) {
   [mode setModeValue:[SRSetting(@"appearance") isEqualToString:@"dark"] ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight];
 }
 
+// iOS 27.3: UIKit finds the display for a CADisplayLink, and so for a long press, by a name that SpringBoard gives it. The
+// display is the app's.
+static NSSet<NSString *> *gDisplayNames;
+static void NameDisplay(void) {
+  if (gApp && gDisplayNames) {
+    SRShellAskApp(@"display-names", @{ @"names": gDisplayNames.allObjects });
+  }
+}
+
 static void Serve(void) {
   dispatch_queue_t ready = dispatch_queue_create_with_target("dev.simrun.springboard", DISPATCH_QUEUE_SERIAL, dispatch_get_main_queue());
   dispatch_suspend(ready);
@@ -118,6 +130,7 @@ static void Serve(void) {
     });
     gApp = peer;
     xpc_connection_activate(peer);
+    NameDisplay();
   });
   xpc_connection_activate(listener);
   SRHelperCheckIn(listener);
@@ -178,6 +191,20 @@ void SRShellProcessStart(void) {
   SRShellReplace(@"SBHomeGrabberView", @"_calculatePresence", ^NSInteger(id self) {
     return 2;   // hidden, as it soon is over an app
   });
+  if (NSClassFromString(@"SBSceneRenderingEnviromentManagerDefaultBKSInterface")) {
+    SRShellReplace(@"SBSceneRenderingEnviromentManagerDefaultBKSInterface", @"setDisplayIdentifiers:forDisplayUUID:", ^(id self, NSSet *names, NSString *display) {
+      gDisplayNames = [names copy];
+      dispatch_async(dispatch_get_main_queue(), ^{
+        NameDisplay();
+      });
+    });
+  }
+  Class traits = NSClassFromString(@"BKSDisplayTraits");
+  if (traits) {   // iOS 27.3: without them the display shows no content, and nothing on it is accessible
+    SRShellReplace(@"BKSDisplayService", @"traitsForDisplayUUID:", ^id(id self, NSString *display) {
+      return [traits build:^(id settings) {}];   // an ordinary display's, as the Simulator says
+    });
+  }
   SRSystemOn(@"ready", ^(NSDictionary *args, SRSystemReply reply) {
     reply(@{ @"pid": @(getpid()), @"alert": @([[NSClassFromString(@"SBAlertItemsController") sharedInstance] hasVisibleAlert]) }, nil);
   });
