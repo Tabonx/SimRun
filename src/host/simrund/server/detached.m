@@ -29,7 +29,11 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
       if (recv(sock, &b, 1, MSG_PEEK | MSG_DONTWAIT) != 0) {
         return;
       }
-      dispatch_block_t gone = self.onGone;
+      __block BOOL answered;
+      dispatch_sync(self->_queue, ^{
+        answered = self->_finished;
+      });
+      dispatch_block_t gone = answered ? nil : self.onGone;
       [self finish:nil];
       if (gone) {
         gone();
