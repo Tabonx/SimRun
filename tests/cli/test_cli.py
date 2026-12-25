@@ -21,6 +21,19 @@ def launch(*args):
     return simrun_json("run", "--detach", "--headless", "--mute", *args)
 
 
+def block(app, seconds):
+    """Keeps the app's main thread busy."""
+    script = subprocess.Popen([SANDBOX, "eval", app, f"console.log('busy'); objc.send('NSThread', 'sleepForTimeInterval:', {seconds})"],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with script.stdout:
+        script.stdout.readline()
+    return script
+
+
+def alive(pid):
+    return subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
+
+
 def tearDownModule():
     simrun("stop")
 
@@ -95,6 +108,15 @@ class Launching(unittest.TestCase):
         self.assertEqual(status, 0, app)
         self.assertNotEqual(app["pid"], pid)
 
+    def test_a_copy_of_the_app_shares_its_data(self):
+        launch(FAIL_TEST)
+        with tempfile.TemporaryDirectory() as folder:
+            copy = shutil.copytree(FAIL_TEST, os.path.join(folder, "Copy.app"))
+            status, reply = launch(copy)
+            self.addCleanup(simrun, "quit", str(reply.get("pid")))
+            self.assertEqual(status, 7, reply)
+            self.assertIn(FAIL_TEST, reply["error"]["message"])
+
     def test_ends_with_the_process_it_runs_for(self):
         script = subprocess.Popen(["sleep", "600"])
         self.addCleanup(script.kill)
@@ -129,6 +151,24 @@ class Launching(unittest.TestCase):
             status, reply = launch(FAIL_TEST)
             self.assertEqual(status, 0, reply)
             simrun("quit", "FailTest")
+
+    def test_client_goes_away_while_the_app_before_quits(self):
+        for command in (["relaunch", "FailTest"], ["run", "--detach", "--headless", "--mute", FAIL_TEST]):
+            with self.subTest(command[0]):
+                pid = launch(FAIL_TEST)[1]["pid"]
+                self.addCleanup(block("FailTest", 3).wait)
+                self.addCleanup(subprocess.Popen([SANDBOX, "quit", "FailTest"]).wait)
+                time.sleep(0.5)
+                client = subprocess.Popen([SANDBOX, *command])
+                time.sleep(0.5)
+                client.kill()
+                client.wait()
+                self.assertEqual(running(), ["FailTest"])
+                while alive(pid):
+                    time.sleep(0.05)
+                status, reply = launch(FAIL_TEST)
+                self.assertEqual(status, 0, reply)
+                simrun("quit", "FailTest")
 
     def test_in_the_foreground(self):
         self.assertEqual(simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "3").returncode, 3)
@@ -287,6 +327,18 @@ class Exits(unittest.TestCase):
                 said = script.communicate(timeout=30)[1]
                 self.assertEqual(script.returncode, 6, said)
 
+    def test_says_that_an_app_has_gone_that_a_command_waits_for(self):
+        picture = os.path.join(os.path.dirname(FAIL_TEST), "screen.png")
+        for command in ["screenshot", "FailTest", "-o", picture], ["pick", "FailTest", FAIL_TEST]:
+            with self.subTest(command[0]):
+                pid = launch(FAIL_TEST)[1]["pid"]
+                self.addCleanup(block("FailTest", 20).wait)
+                waiting = subprocess.Popen([SANDBOX, *command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                time.sleep(0.5)
+                os.kill(pid, signal.SIGKILL)
+                said = waiting.communicate(timeout=6)[1]
+                self.assertEqual(waiting.returncode, 6, said)
+
     def test_mini_draws_more_than_its_display_has(self):
         launch("-d", "iPhone 13 mini", SUI)
         screen = simrun("eval", "SUI", "const s = app.screen(); await app.getByRole('button', { name: 'Increment' }).tap(); "
@@ -405,7 +457,8 @@ class Names(unittest.TestCase):
     def test_a_relative_path(self):
         self.assertEqual(launch("-p", "mine", self.first)[0], 0)
         self.addCleanup(simrun, "quit", "dev.simrun.named.one")
-        self.assertEqual(simrun("quit", "one/Named.app", cwd=self.directory).returncode, 0)
+        for command in "inspect", "quit":
+            self.assertEqual(simrun(command, "one/Named.app", cwd=self.directory).returncode, 0, command)
 
 
 class Server(unittest.TestCase):

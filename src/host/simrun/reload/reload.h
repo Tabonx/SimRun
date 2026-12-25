@@ -11,16 +11,18 @@ NSString *SRCacheDirectory(NSString *name);
 // ---- module.m: a Swift module of the app, compiled the way its last build did
 @interface SRModule : NSObject
 @property (nonatomic, readonly) NSString *name;
-@property (nonatomic, readonly) NSArray<NSString *> *sources;
+@property (nonatomic, readonly) NSArray<NSString *> *sources;   // those that are there
+@property (nonatomic, readonly) NSSet<NSString *> *imported;   // the names of all modules it is compiled against
+@property (nonatomic) NSDictionary<NSString *, NSString *> *inputs;   // files that are read in the place of its sources
 // By the directory its object files are in (an Xcode build), or by a swiftc command. nil: *error says why
 + (instancetype)moduleWithObjects:(NSString *)directory error:(NSString **)error;
 + (instancetype)moduleWithCommand:(NSString *)command error:(NSString **)error;
 - (void)addSource:(NSString *)source;
-// `inputs`: other files to read instead of sources. NO: *errors is what the compiler said
-- (BOOL)compile:(NSDictionary<NSString *, NSString *> *)objects inputs:(NSDictionary<NSString *, NSString *> *)inputs errors:(NSString **)errors;
-- (BOOL)imports:(SRModule *)module;
-- (BOOL)emitInterfaceTo:(NSString *)directory errors:(NSString **)errors;
-- (void)useInterfaceOf:(SRModule *)module in:(NSString *)directory;
+// NO: *errors is what the compiler said
+- (BOOL)compile:(NSDictionary<NSString *, NSString *> *)objects errors:(NSString **)errors;
+- (BOOL)isOlderThan:(NSDate *)date;   // none of its sources was changed since
+- (BOOL)emitInterfaceTo:(NSString *)file errors:(NSString **)errors;
+- (void)useInterface:(NSString *)file of:(NSString *)name;
 @end
 
 // ---- final.m

@@ -132,6 +132,10 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
   return _state[@"inputs"];
 }
 
+- (NSArray<NSString *> *)projectFiles {
+  return [_state[@"project"][@"contents"] allKeys];
+}
+
 - (NSString *)products {
   return _state[@"products"];
 }

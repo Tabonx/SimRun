@@ -125,15 +125,17 @@ def solo():
     app.shows("state to keep", *kept)
     app.reload("nothing to do", says="Nothing changed")
 
+    renamed = (app.project / theme).rename(app.project / "Sources/Look.swift")
     app.edit(counter, ("Title one", "Title two"))
     before = app.picture()
-    app.reload("text in a body", says="CounterView.body")
+    app.reload("text in a body, and a file with another name", says="(?s)Look.swift.*CounterView.body")
     time.sleep(0.5)
     check("text in a body: drawn before anybody asks for the elements on the screen", app.picture() != before)
     app.shows("text in a body: the screen, with its state", "Title two", *kept)
     app.edit(counter, ('"badge \\(', '"BADGE \\('))
     app.reload("private view", says="Badge.body")
     app.shows("private view: its own state", "BADGE 1 own 101")
+    renamed.rename(app.project / theme)
     app.edit(theme, ('"count is', '"total is'), ('"hello"', '"bye"'))
     app.reload("function and constant", says=r"(?s)describe.*initial value: static Theme.greeting")
     app.shows("function and constant: a variable next to them keeps its value", "total is 1", "bye", "launches 2")
@@ -180,9 +182,14 @@ def solo():
     app.reload("method added to a class: edited", says="Store.reset")
     app.tap("Reset")
     app.shows("method added to a class: the edit is called", "total is 5", "launches 2")
+    app.tap("Tap")
+    app.edit(counter, ('Button("Reset")', 'Button("Back to 5")'))
+    app.reload("method added to a class: a caller edited alone", says="CounterView.body")
+    app.tap("Back to 5")
+    app.shows("method added to a class: called from a caller edited alone", "total is 5", "launches 3")
     app.edit(store, ("var count = 0", "var count = 0\n    var other = 1"))
     app.reload("stored property added to a class", NEEDS_RELAUNCH, "Store changed.*other")
-    app.shows("stored property added to a class: the app goes on", "total is 5", "launches 2")
+    app.shows("stored property added to a class: the app goes on", "total is 5", "launches 3")
     app.edit(store, ("\n    var other = 1", ""))
 
     simrun("eval", app.name, "await app.getByTestId('BackButton').tap()")   # "Solo" until iOS 27.2, "Back" since 27.3
@@ -226,6 +233,12 @@ def duo():
     app.edit(books, ("Card(book)", "Card(book + stars(3))"))
     app.reload("new public function of a package", says="stars")
     app.shows("new public function of a package", "CARD Dune***", "4 volumes")
+    app.edit(library, ("    public func add()", "    public func empty() {\n        books = [\"none\"]\n    }\n\n    public func add()"))
+    app.reload("new public method of a package's class", says="Library.empty")
+    app.edit(books, ("Task { await library.add() }", "library.empty()"))
+    app.reload("new public method of a package's class: used later", says="Reloaded BooksView.swift")
+    app.tap("Add")
+    app.shows("new public method of a package's class: called", "CARD none***")
     app.tap("About", role="tab")
     app.shows("another tab", "version 2 x")
     app.quit()
@@ -378,10 +391,22 @@ def build():
         if not line:
             sys.exit("--watch ended with the app it started again")
     app.shows("--watch: resource", "read again")
+    app.edit("Kit/Package.swift", ("import PackageDescription\n", "import PackageDescription"))
+    while "runs again" not in (line := watcher.stdout.readline()):
+        if not line:
+            sys.exit("--watch ended with the app it started again")
     app.edit(words, ("good night", "good day"))
     app.shows("--watch: goes on with the new process", "good day")
     app.quit()
     check("--watch: ends with the app", watcher.wait(timeout=10) == FAILED)
+
+    for_testing = ["build-for-testing", *app.arguments()[1:]]
+    app.edit(words, ('"good day"', '"good day" + 1'))
+    simrun_build("compile error in the first build for testing", FAILED, r"Words.swift:\d+:\d+: error: ", for_testing)
+    app.edit(words, ('"good day" + 1', '"good day"'))
+    simrun_build("compile error in the first build for testing, corrected", says="^Built in", arguments=for_testing)
+    check("compile error in the first build for testing, corrected: there is a test run", list(app.path.parent.parent.glob("*.xctestrun")) != [])
+    simrun_build("the next build for testing", arguments=for_testing)
     forget(app.project)
 
 

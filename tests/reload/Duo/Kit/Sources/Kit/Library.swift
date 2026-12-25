@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-public final class Library {
+public class Library {
     public private(set) var books = ["Dune", "Emma"]
 
     public init() {}
