@@ -14,6 +14,7 @@
 @property (nonatomic, readonly) NSString *products;                     // Build/Products
 @property (nonatomic, readonly) NSArray<NSString *> *inputs;             // the project's files that aren't Swift
 @property (nonatomic, readonly) NSString *database;                     // what the service knows about the build folder
+@property (nonatomic, readonly) NSArray<NSString *> *projectFiles;       // that describe it: the .xcodeproj's, Package.swift
 - (instancetype)initWithFolder:(NSString *)folder;                       // nil if there is none
 + (instancetype)recordingOf:(NSArray<NSString *> *)arguments in:(NSString *)directory;
 + (instancetype)recordingFor:(BOOL (^)(SRRecording *recording))suits;   // the one built last

@@ -391,6 +391,10 @@ def build():
         if not line:
             sys.exit("--watch ended with the app it started again")
     app.shows("--watch: resource", "read again")
+    app.edit("Kit/Package.swift", ("import PackageDescription\n", "import PackageDescription"))
+    while "runs again" not in (line := watcher.stdout.readline()):
+        if not line:
+            sys.exit("--watch ended with the app it started again")
     app.edit(words, ("good night", "good day"))
     app.shows("--watch: goes on with the new process", "good day")
     app.quit()

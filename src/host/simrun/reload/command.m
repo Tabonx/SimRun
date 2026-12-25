@@ -521,6 +521,7 @@ static NSDate *CompiledAt(NSString *object) {
   for (NSString *source in _files ?: [[_built valueForKey:@"source"] arrayByAddingObjectsFromArray:_recording.inputs ?: @[]]) {
     [roots addObject:source.stringByDeletingLastPathComponent];
   }
+  [roots addObjectsFromArray:[_recording.projectFiles valueForKey:@"stringByDeletingLastPathComponent"] ?: @[]];
   if (!roots.count) {
     return status;
   }
@@ -537,7 +538,7 @@ static NSDate *CompiledAt(NSString *object) {
 }
 
 - (BOOL)concernedBy:(NSString *)path {
-  if ([path.pathExtension isEqualToString:@"swift"]) {
+  if ([path.pathExtension isEqualToString:@"swift"] || [_recording.projectFiles containsObject:path]) {
     return YES;
   }
   for (NSString *input in _recording.inputs) {
