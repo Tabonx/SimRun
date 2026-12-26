@@ -71,8 +71,9 @@ dispatch_block_t SRClockHold(const char *what, double patience) {
   };
 }
 
-// A daemon's answer. One that takes longer than this is no answer but an event the app waits for.
-static const double kReplyPatience = 2;
+// A daemon's answer. One that takes longer than this is no answer but an event the app waits for. On a clock that jumps, giving
+// up too early has the app miss its timeouts, and daemons of a new profile take seconds on a busy Mac.
+#define kReplyPatience (gJumps ? 30 : 2)
 static void SendWithReply(xpc_connection_t c, xpc_object_t message, dispatch_queue_t queue, xpc_handler_t handler) {
   if (!gClockOn) {
     xpc_connection_send_message_with_reply(c, message, queue, handler);
