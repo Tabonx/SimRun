@@ -85,7 +85,8 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property SRSession *session;                      // nil once it has exited
 @property SRSession *endedSession;                 // that one then, for as long as its window stays open
 @property (readonly) pid_t pid;                     // the app's, also after it has exited
-@property NSString *logPath;                       // the file its output goes to (simrun run --detach)
+@property BOOL logsToFile;                         // its output goes to a file beside the server's own log, not to a client or the log window
+@property NSString *logPath;                       // that file
 @property (copy) void (^onLaunch)(NSString *error);   // the process has been started (nil) or can't be; called once
 // Runs `block` on the main thread once the app has exited (exitStatus: raw wait(2) status) and is off the running list.
 - (void)afterExit:(dispatch_block_t)block;

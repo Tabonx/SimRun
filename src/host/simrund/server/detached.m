@@ -223,6 +223,7 @@ static NSString *LastWords(NSString *log) {
   NSString *waitFor = SRString(d, @"waitFor"), *launch = d[@"launch"] ? @"await system.perform('launched');" : nil;
   SRRequest *r = [SRRequest new];
   r.replaces = before;
+  r.logsToFile = YES;
   void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
     [self couldNotStart:r because:error[@"error"] told:YES];
     [client finish:error];

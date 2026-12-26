@@ -43,6 +43,7 @@
   d[@"launch"] = nil;   // what it was launched for once
   SRRequest *r = [SRRequest new];
   r.replaces = before;
+  r.logsToFile = before.logsToFile;
   NSString *err = [self prepareClientRun:r request:d];
   r.opening = opening;
   if (err) {
@@ -79,7 +80,7 @@
   if (r.client) {
     return nil;
   }
-  if ([r.request[@"detach"] isEqual:@YES]) {
+  if (r.logsToFile) {
     return [self openLogOf:r];
   }
   int p[2];   // to the session's log window

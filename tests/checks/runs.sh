@@ -59,6 +59,12 @@ holder=$(run once launchID)
 simrun relaunch $ended > /dev/null 2> $TMP/err; [[ $? == 7 && $(run once launchID) == $holder && $(copies once) == 1 ]] || { cat $TMP/err; fail "relaunch of an ended run while another has its profile"; }
 simrun quit Hello -p once || fail "quit"
 
+simrun run --headless -p attached $APPS/Hello.app > /dev/null 2>&1 &
+waits '[[ -n $(run attached launchID) ]]' "launch in a terminal"
+simrun relaunch Hello -p attached > /dev/null || fail "relaunch of a terminal's run"
+[[ $(run attached log) == ${SIMRUND_LOG:h}/apps/Hello-attached.log ]] || fail "a relaunched terminal's run logs to: $(run attached log)"
+simrun quit Hello -p attached || fail "quit"
+
 simrun run $TESTS/crashtest segv > $TMP/crash 2>&1
 rm -f "$(sed -n 's/^full report: //p' $TMP/crash)"
 crash=$(grep -l crashtest $runs/*.plist)
