@@ -109,6 +109,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         NSDictionary *err = nil;
         NSString *spec = SRString(d, @"instance");
         double unused = SRSeconds(d, @"ifUnused", 0);
+        if (d[@"ifUnused"] && (unused <= 0 || !isfinite(unused) || CFGetTypeID((__bridge CFTypeRef)d[@"ifUnused"]) == CFBooleanGetTypeID())) {
+          SendReply(c, SRError(@"usage", @"ifUnused must be a positive number of seconds."), nil);
+          return;
+        }
         SRRequest *r = unused > 0 ? [self instanceToLookAt:spec profile:nil error:&err]
                                   : [self instanceMatching:spec profile:SRString(d, @"profile") error:&err];
         if (!r) {

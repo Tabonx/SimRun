@@ -42,7 +42,7 @@
 //               headless: it has no window now; watched: a person looks at it, here or by remote control
 //               attached: a client (`simrun run`, `simrun test`) waits for the app to end; runs: simrund_runs_dir()
 //               log: the file the app's output goes to, unless that is a client's terminal
-//   quit        { instance: string, profile?, ifUnused?: seconds } -> { ok: true }
+//   quit        { instance: string, profile?, ifUnused?: positive seconds } -> { ok: true }
 //               ifUnused: only that launch ID, still unused for that long, unwatched and with no waiting command
 //   screenshot  { instance: string, profile?, scale?: number } -> { png: data, scale: number } the app's screen, `scale` pixels a
 //               point (default, and at most, its own).
