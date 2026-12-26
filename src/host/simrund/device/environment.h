@@ -103,6 +103,7 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // "default", else the name; problemWithProfileName: why it can't be a profile name (it names a directory), or nil.
 + (NSString *)normalizedProfile:(NSString *)name;
 + (NSString *)problemWithProfileName:(NSString *)name;
++ (NSString *)profile:(NSString *)name of:(NSString *)identifier;   // normalized, and spelled as on disk if it is there
 + (BOOL)profile:(NSString *)a isProfile:(NSString *)b;   // as the disk has it: whatever the case of its letters
 + (NSString *)containerIdentifierForExecutable:(NSString *)executable;
 + (NSString *)containerPathForIdentifier:(NSString *)identifier profile:(NSString *)profile;

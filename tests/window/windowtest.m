@@ -268,7 +268,6 @@ static void TestCrashAgain(void) {
   Expect([window.stateView.summary hasPrefix:@"Couldn’t start Showcase"], @"a crash report that comes late hides what came after the crash");
 
   SRRequest *third = run(second);
-  third.problem = @"no";
   [server launch:third];
   Expect(third.session.predecessor == window, @"the third run doesn't take the window");
   [window closeWindow];

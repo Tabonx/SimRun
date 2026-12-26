@@ -27,7 +27,9 @@
 //               Closing the connection before the reply quits the app, unless SimRun itself asked (owner).
 //               Of protocol 3: replaces, a launch ID: that run ends first, and this one gets its window's place. data: {} or
 //               { state: name }: the profile gets no data or that of the saved state first, which ends its runs. Nothing ends or is
-//               lost if the app can't run as asked. An error with shown: true is in the window that was to be taken over.
+//               lost if there is no such build, device, runtime or state, or no copy can be made of a device build. From the request
+//               until the app has started, no other run gets the profile (already_running) and `retire` is refused, as with any
+//               launch. An error with shown: true is in the window that was to be taken over.
 //               launch: { name, args }: the system operation the app is launched for (system.md): openurl. With detach
 //               the reply waits for it, and is an error, the app running, if the app didn't get it.
 //   system      { instance, profile?, name: string, args?: dictionary, timeout?: number } what iOS does to an app
@@ -83,7 +85,7 @@
 //   state       { do: save | restore | delete, app: string, name: string, profile? } -> { id, name, profile, savedAt: date }
 //               { do: list, app?: string } -> { states: [ those ] }
 //               an app's data under a name (state.m). app: a running app, one that ran, a bundle ID or a path; profile:
-//               default the running app's. restore quits the app if it runs.
+//               default the running app's. restore quits the app if it runs, and holds the profile meanwhile.
 //   runtimes    -> { runtimes: [ { name, version, build, root, current: bool } ] }   current: what SimRun runs on
 //   devices     { runtime? } -> { runtime: string, devices: [ { identifier, name, width, height, scale, default: bool } ] }
 //   status      -> { pid, runtime, instances: int, protocol: int }

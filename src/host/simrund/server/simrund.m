@@ -61,6 +61,14 @@ void SRLog(NSString *fmt, ...) {
     _problem = why;
   }
 }
+- (void)closeOutput {
+  for (NSNumber *fd in @[ @(_fd0), @(_fd1), @(_fd2) ]) {
+    if (fd.intValue >= 0) {
+      close(fd.intValue);
+    }
+  }
+  _fd0 = _fd1 = _fd2 = -1;
+}
 - (void)didExit:(int)status {
   _exitStatus = @(status);
   _pid = _session.pid;

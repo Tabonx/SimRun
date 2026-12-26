@@ -81,6 +81,9 @@ static NSString *Import(NSString *ident, NSString *simulator, NSString *to) {
 }
 
 static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
+  if (from && access(from.fileSystemRepresentation, F_OK)) {
+    return @"The saved state is gone";
+  }
   SRDataLoss *loss = [[SRDataLoss alloc] initWithIdentifier:ident profile:profile from:from];
   if (!Clone([from stringByAppendingPathComponent:@"Container"], [SREnvironment containerPathForIdentifier:ident profile:profile])) {
     return [NSString stringWithFormat:@"Can't clone the saved container: %s", strerror(errno)];
@@ -128,7 +131,7 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
 
 - (NSArray<SRRequest *> *)launchesOf:(NSString *)ident profile:(NSString *)profile {
   NSMutableArray *found = [NSMutableArray array];
-  for (SRRequest *r in [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing]) {
+  for (SRRequest *r in self.launches) {
     if ([SREnvironment profile:r.profile isProfile:profile] && [r.identifier isEqualToString:ident]) {
       [found addObject:r];
     }
@@ -187,7 +190,6 @@ static NSArray<NSString *> *Called(NSString *name) {
 // The app a request names, and the profile it means: that of the one instance there is, unless the request says.
 - (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err {
   NSString *app = SRString(d, @"app") ?: SRString(d, @"instance"), *given = SRString(d, @"profile");
-  *profile = [SREnvironment normalizedProfile:given];
   if (!given && !app.absolutePath) {
     NSDictionary *none = nil;
     SRRequest *r = [self instanceMatching:app profile:nil among:[self runningInstances] error:&none];
@@ -197,7 +199,9 @@ static NSArray<NSString *> *Called(NSString *name) {
     }
     *profile = (r ?: [self endedInstanceMatching:app profile:nil]).profile;
   }
-  return [self identifierOf:app error:err];
+  NSString *ident = [self identifierOf:app error:err];
+  *profile = given && ident ? [SREnvironment profile:given of:ident] : *profile;
+  return ident;
 }
 
 - (NSDictionary *)listStatesOf:(NSString *)only {
@@ -319,37 +323,36 @@ static NSArray<NSString *> *Called(NSString *name) {
     [client finish:state];
     return;
   }
-  [self give:state to:profile client:client];
-}
-
-- (void)give:(NSDictionary *)state to:(NSString *)profile client:(SRClient *)client {
-  NSString *ident = state[@"id"], *from = state[@"name"] ? [SRStatesOf(ident) stringByAppendingPathComponent:state[@"name"]] : nil;
-  // A running app would go on with the data it has in memory, and write it.
-  dispatch_group_t gone = dispatch_group_create();
-  NSArray<SRRequest *> *running = [self launchesOf:ident profile:profile];
-  for (SRRequest *r in running) {
-    if (r.session.pid <= 0) {
-      [client finish:SRError(@"failed", @"%@ is still launching", r.title)];
-      return;
-    }
+  SRRequest *r = [SRRequest new];
+  r.title = r.identifier = ident;
+  r.profile = profile;
+  r.data = state;
+  SRRequest *other = [self hold:r];
+  if (other) {
+    [client finish:SRError(@"failed", @"%@", [self whyNot:r besides:other])];
+    return;
   }
-  for (SRRequest *r in running) {
-    dispatch_group_enter(gone);
-    [r afterExit:^{
-      dispatch_group_leave(gone);
-    }];
-    [r.session terminate];
-  }
-  dispatch_group_notify(gone, dispatch_get_main_queue(), ^{
-    [self stopSimDaemonsNamed:@"cfprefsd"];   // it has the app's preferences in memory
-    NSString *container = [SREnvironment containerPathForIdentifier:ident profile:profile];
-    BOOL disposable = access(container.fileSystemRepresentation, F_OK) || SRIsDisposable(container);
-    NSString *why = Restore(ident, profile, from);
-    SRSetDisposable(container, disposable);
-    LOG(@"restored state %@ of %@ in profile %@%@", state[@"name"] ?: @"(empty)", ident, profile ?: @"default", why ? [@": " stringByAppendingString:why] : @"");
+  [self makeWayFor:r then:^{
+    NSString *why = [self giveDataTo:r];
+    [self->_preparing removeObject:r];
+    [self scheduleIdleCheck];
     NSMutableDictionary *reply = [state mutableCopy];
     reply[@"profile"] = profile ?: @"default";
     [client finish:why ? SRError(@"failed", @"%@", why) : reply];
-  });
+  }];
+}
+
+- (NSString *)giveDataTo:(SRRequest *)r {
+  if (!r.data) {
+    return nil;
+  }
+  NSString *name = r.data[@"name"], *container = SRContainerOf(r);
+  [self stopSimDaemonsNamed:@"cfprefsd"];   // it has the app's preferences in memory
+  BOOL disposable = access(container.fileSystemRepresentation, F_OK) || SRIsDisposable(container);
+  NSString *why = Restore(r.identifier, r.profile, name ? [SRStatesOf(r.identifier) stringByAppendingPathComponent:name] : nil);
+  SRSetDisposable(container, disposable);
+  LOG(@"restored state %@ of %@ in profile %@%@", name ?: @"(empty)", r.identifier, r.profile ?: @"default", why ? [@": " stringByAppendingString:why] : @"");
+  r.data = nil;
+  return why;
 }
 @end

@@ -147,7 +147,8 @@ launched from the terminal get only what their environment says.
 
 `SRRun` (`run/run.m`) then sends one `run`, as a `simrun` would, with the owner `SimRun`, which makes the run a person's and lets
 it go on without its client. `replaces` in it ends the run it takes over from and keeps its window. `data` gives the profile the data of a
-saved state, or none. The server first checks that the app can run as asked, so a wrong device or a deleted state ends and deletes nothing.
+saved state, or none. The server first checks that the app can run as asked and makes the copy that a device build runs as, so a wrong device or a deleted
+state ends and deletes nothing.
 Both came with protocol 3, and the sheet doesn't offer other data while an older server is in use.
 
 What goes when data is replaced is `SRDataLoss` (`apps/appdata.m`): the container, app groups and keychain items. Restoring a state deletes just that, and one

@@ -238,16 +238,17 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (err) {
     LOG(@"launch failed: %@", err);
     [r.client finish:SRError(@"launch_failed", @"%@", err)];
-    for (int i = 0; i < 3; i++) {
-      close(fds[i]);
-    }
+    [r closeOutput];
     return;
   }
   __weak SRRequest *request = r;
   r.client.onGone = ^{   // Ctrl-C
     [request giveUp:@"Its simrun went away"];
   };
-  [self prepare:r otherwise:nil];
+  [self prepare:r otherwise:^(SRRequest *other) {
+    r.problem = [self whyNot:r besides:other];
+    [self refuse:r];
+  }];
 }
 
 // `pick`: answer the app's file picker (the one open, or the next within `timeout` s), or say what it asks for.
@@ -428,7 +429,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (err) {
     return err;
   }
-  r.profile = [SREnvironment normalizedProfile:SRString(d, @"profile")];
+  r.profile = [SREnvironment profile:SRString(d, @"profile") of:r.identifier];
   r.headless = [d[@"headless"] isEqual:@YES];
   r.opening = r.headless ? SROpeningNone : SRIsPerson(d[@"caller"] ?: r.owner) ? SROpeningFront : SROpeningBehind;
   r.withWatchApp = [d[@"withWatchApp"] isEqual:@YES];
