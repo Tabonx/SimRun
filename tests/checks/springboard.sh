@@ -109,3 +109,13 @@ simrun quit SystemTest
 simrun run --detach -p $PROFILE $APPS/SystemTest.app -show library
 simrun eval SystemTest "$ask"
 only_eva
+
+# An alert that nobody answers doesn't keep a clock that jumps from skipping waits.
+simrun privacy SystemTest reset contacts
+simrun quit SystemTest
+simrun run --detach -p $PROFILE --clock jump --set springboard=on $APPS/SystemTest.app -show library
+simrun eval SystemTest "$ask"
+simrun eval SystemTest --timeout 150000 "await springboard.getByRole('button', { name: 'Continue' }).waitFor({ timeout: 50000 })"
+start=$SECONDS
+simrun eval SystemTest "await sleep(60000)"
+(( SECONDS - start < 15 )) || { echo "FAIL a minute beside an open alert took $(( SECONDS - start )) s"; exit 1 }
