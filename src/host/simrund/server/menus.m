@@ -69,7 +69,7 @@
 
   NSMenu *win = [[NSMenu alloc] initWithTitle:@"Window"];
   [win addItemWithTitle:@"Launcher" action:@selector(showLauncher:) keyEquivalent:@"0"].target = self;
-  [win addItemWithTitle:@"Hub" action:@selector(showHub:) keyEquivalent:@"1"].target = self;
+  [self addItem:@"Hub" action:@selector(showHub:) key:@"o" to:win];
   [win addItemWithTitle:@"Keychain" action:@selector(showKeychain:) keyEquivalent:@"K"].target = self;   // ⇧⌘K
   [win addItem:NSMenuItem.separatorItem];
   [win addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
