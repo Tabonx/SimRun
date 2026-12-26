@@ -142,6 +142,9 @@ static NSDictionary *DescribeCrash(NSDictionary *run) {
     return;
   }
   [_history update:_watch.groups];
+  if ([self run:_opened[@"launchID"] among:_history.ended]) {
+    _opened = nil;
+  }
   NSDictionary *state = [self state];
   if (![state isEqual:_told]) {
     _told = state;
@@ -271,7 +274,7 @@ static NSString *JPEG(CGImageRef image, int size) {
 
 // ---------------------------------------------------------------- one run
 - (NSDictionary *)infoOf:(NSString *)launchID {
-  SRThing *t = [self run:launchID among:self.runs] ?: [self run:launchID among:_history.ended ?: @[]];
+  SRThing *t = [self run:launchID among:self.runs] ?: [self run:launchID among:_history.ended];
   for (NSDictionary *run in t ? @[] : [_crashes.unseen arrayByAddingObjectsFromArray:_opened ? @[ _opened ] : @[]]) {
     if ([run[@"launchID"] isEqual:launchID]) {
       return run;
