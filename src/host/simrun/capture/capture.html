@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimRun capture</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --muted: light-dark(#595960, #b4b4ba);
+  --line: light-dark(#e5e5ea, #38383a);
+  --accent: light-dark(#065fce, #0864d9);
+  font: 14px/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: light-dark(#fff, #202021);
+  overflow-wrap: anywhere;
+}
+body { margin: 0; height: 100dvh; display: grid; grid-template-columns: clamp(280px, 26%, 400px) 1fr }
+aside { padding: 20px 16px 0; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0 }
+h1, h2 { font-size: 17px; margin: 0 }
+p, figcaption, small { color: var(--muted); margin: 4px 0 0; font-size: 13px }
+#summary { margin-top: 12px; font-weight: 600 }
+#filters { display: flex; background: var(--line); margin-top: 16px; border-radius: 8px; padding: 2px }
+#filters:empty { display: none }
+button { font: inherit; color: inherit; border: 0; background: transparent; padding: 6px 9px; border-radius: 6px; cursor: pointer }
+#filters button { flex: 1; padding: 4px; font-size: 13px }
+[aria-pressed=true] { background: light-dark(white, #616164); box-shadow: 0 1px 3px #0002 }
+nav { overflow: auto; margin: 12px -4px 0; padding: 4px 4px 16px }
+nav button { scroll-margin: 6px; width: 100%; text-align: left; display: flex; align-items: center; gap: 8px; justify-content: space-between }
+nav button:hover { background: var(--line) }
+small { flex: none; max-width: 46%; margin: 0; text-align: right }
+nav button[aria-current] { background: var(--accent); color: white }
+[aria-current] small { color: inherit }
+main { overflow: auto; padding: 24px; text-align: center }
+#pictures { display: flex; justify-content: center; gap: 4%; margin: 20px auto }
+figure { margin: 0; width: min(100%, var(--width)); overflow: hidden }
+img { display: block; width: 100% }
+figcaption { margin-top: 8px }
+#details { width: fit-content; margin: 0 auto 20px; text-align: left; white-space: pre-wrap; font: 13px/1.6 ui-monospace, monospace }
+.removed, .error { color: light-dark(#b51a20, #ff8076) }
+.added { color: light-dark(#146c34, #63dd88) }
+@media (max-width: 680px) {
+  body { grid-template-columns: 100%; grid-template-rows: 36% 1fr }
+  aside { padding: 8px 12px 0; border-bottom: 1px solid var(--line); overflow: auto }
+  nav { flex-shrink: 0; margin-top: 4px }
+  main { padding: 12px }
+}
+</style>
+<aside>
+  <h1></h1>
+  <p id="meta"></p>
+  <div id="summary"></div>
+  <div id="filters"></div>
+  <nav aria-label="Shots"></nav>
+</aside>
+<main>
+  <h2 aria-live="polite"></h2>
+  <div id="pictures"></div>
+  <div id="details"></div>
+  <p id="hint"></p>
+</main>
+<script type="application/json" id="data">__CAPTURE__</script>
+<script>
+const {app, date, earlier, shots} = JSON.parse(document.querySelector('#data').textContent);
+const list = document.querySelector('nav');
+const pictures = document.querySelector('#pictures');
+const filters = document.querySelector('#filters');
+const details = document.querySelector('#details');
+const main = document.querySelector('main');
+function add(parent, tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+
+function status(shot) {
+  return shot.error ? 'Failed' : shot.changes ? 'Changed' : shot.isNew ? 'New' : '';
+}
+const changes = shots.filter(shot => shot.changes || shot.isNew);
+const failures = shots.filter(shot => shot.error);
+const all = [...changes, ...failures, ...shots.filter(shot => !status(shot))];
+document.title = app + ' · SimRun capture';
+document.querySelector('h1').textContent = app;
+document.querySelector('#meta').textContent = [
+  earlier && 'Compared with ' + earlier,
+  shots.length + (shots.length === 1 ? ' shot' : ' shots'),
+  new Date(date).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'})
+].filter(Boolean).join(' · ');
+const summary = document.querySelector('#summary');
+if (!shots.length) {
+  summary.textContent = 'The earlier capture is missing';
+} else if (failures.length) {
+  summary.textContent = failures.length + (failures.length === 1 ? ' shot failed' : ' shots failed');
+} else if (earlier && !changes.length) {
+  summary.textContent = 'No differences';
+}
+
+let flip, pending;
+function show(shot, row) {
+  const current = list.querySelector('[aria-current]');
+  if (current) {
+    current.removeAttribute('aria-current');
+    current.tabIndex = -1;
+  }
+  row.tabIndex = 0;
+  row.setAttribute('aria-current', 'true');
+  row.scrollIntoView({block: 'nearest'});
+  document.querySelector('h2').textContent = row.title;
+  main.scrollTop = 0;
+  pictures.replaceChildren();
+  details.replaceChildren();
+  flip = null;
+  pending = null;
+  const source = shot.diff || shot.picture;
+  if (source) {
+    const image = new Image();
+    pending = image;
+    image.onload = () => {
+      if (pending !== image) { return; }
+      // PictureDifference puts 20 pixels between each pair of panels.
+      const width = shot.diff ? (image.naturalWidth - 40) / 3 : image.naturalWidth;
+      pictures.style.setProperty('--width', 58 * width / image.naturalHeight + 'vh');
+      const labels = shot.diff ? ['Before', 'After', 'Change'] : [''];
+      labels.forEach((label, index) => {
+        const figure = add(pictures, 'figure', '');
+        const panel = image.cloneNode();
+        panel.style.width = 100 * image.naturalWidth / width + '%';
+        figure.append(panel);
+        const caption = add(figure, 'figcaption', label);
+        function position(i) {
+          panel.style.marginLeft = -100 * i * (width + 20) / width + '%';
+          caption.textContent = labels[i];
+          panel.alt = labels[i] || shot.label;
+        }
+        position(index);
+        if (index === 1) {
+          flip = held => position(held ? 0 : 1);
+        }
+      });
+    };
+    image.onerror = () => {
+      if (pending === image) {
+        pictures.textContent = 'Picture unavailable';
+      }
+    };
+    image.src = source;
+  }
+  if (shot.error) {
+    add(details, 'div', shot.error).className = 'error';
+  }
+  for (const line of shot.changes || []) {
+    add(details, 'div', line).className = line.startsWith('- ') ? 'removed' : line.startsWith('+ ') ? 'added' : '';
+  }
+  document.querySelector('#hint').textContent = [
+    list.children.length > 1 && '↑ ↓ Next ' + (shot.changes || shot.isNew ? 'change' : 'shot'),
+    shot.diff && 'Hold Space for before'
+  ].filter(Boolean).join(' · ');
+}
+
+function filter(items, button) {
+  for (const tab of filters.children) {
+    tab.setAttribute('aria-pressed', tab === button);
+  }
+  list.replaceChildren();
+  for (const shot of items) {
+    const row = add(list, 'button', '');
+    const state = [status(shot), shot.moving && 'Still Moving'].filter(Boolean).join(' · ');
+    row.title = [shot.label, state].filter(Boolean).join(' · ');
+    add(row, 'span', shot.label);
+    add(row, 'small', state);
+    row.onclick = () => show(shot, row);
+    row.tabIndex = -1;
+  }
+  list.firstChild?.click();
+}
+if (changes.length || failures.length) {
+  for (const [label, items] of [['Changes', changes], ['Failed', failures], ['All', all]]) {
+    if (items.length) {
+      const button = add(filters, 'button', label + ' (' + items.length + ')');
+      button.onclick = () => {
+        filter(items, button);
+        list.firstChild.focus({preventScroll: true});
+      };
+    }
+  }
+  filter(changes.length ? changes : failures, filters.firstChild);
+} else {
+  filter(all);
+}
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) { return; }
+  const row = list.querySelector('[aria-current]');
+  if (event.key === ' ' && flip && !filters.contains(event.target)) {
+    event.preventDefault();
+    flip(true);
+  } else if (row && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    const next = ['ArrowUp', 'ArrowLeft'].includes(event.key) ? row.previousSibling : row.nextSibling;
+    if (next) {
+      next.focus({preventScroll: true});
+      next.click();
+    }
+  }
+});
+document.addEventListener('keyup', event => {
+  if (event.key === ' ') { flip?.(false); }
+});
+window.addEventListener('blur', () => flip?.(false));
+</script>
+</html>

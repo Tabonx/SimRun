@@ -18,6 +18,7 @@ for name in first counted; do
     [[ $(sips -g pixelWidth one/$name-$look.png) == *": 750" ]] || fail "$name-$look.png"
   done
 done
+[[ -s one/simrun-capture.html ]] || fail "no gallery"
 [[ -s one/sheet.png ]] || fail "no sheet"
 grep -q 'button "Count: 1, Increment"' one/counted-dark.txt || fail "the text of a screen"
 grep -q once $TMP/out || fail "what a state logs"
@@ -27,6 +28,14 @@ capture -o two -f states.js --only first --set appearance=dark,light -d 'iPhone 
 sed 's/first: {}/first: increment/' states.js > other.js
 capture -o two -f other.js --only first --set appearance=dark,light -d 'iPhone SE (3rd generation)' --against one $APPS/SUI.app && fail "exit status for a difference"
 grep -q -- '- button "Count: 0, Increment"' $TMP/out && grep -q 'the picture changed at ' $TMP/out && [[ -s two/first-dark-diff.png ]] || fail "what differs"
+grep -q 'first-dark-diff.png' two/simrun-capture.html || fail "comparison page"
+
+capture --json -o absent --against nowhere $APPS/SUI.app
+(( $? == 2 )) && grep -q 'simrun-capture.html' $TMP/out && [[ -s absent/simrun-capture.html ]] || fail "missing earlier capture"
+mkdir -p blocked/simrun-capture.html
+echo keep > blocked/simrun-capture.html/file
+capture --json -o blocked $APPS/SUI.app || fail "page write failure affected capture"
+[[ -s blocked/screen.png && -s blocked/simrun-capture.html/file ]] && ! grep -q '"page"' $TMP/out || fail "unwritable page"
 
 capture -o three -f states.js --only missing --timeout 20 $APPS/SUI.app && fail "exit status for a state that failed"
 grep -q "missing-failed.png" $TMP/out && [[ -s three/missing-failed.png ]] || fail "the screen of a state that failed"
@@ -47,6 +56,10 @@ cat > once.js <<'JS'
 JS
 capture -o plain -f states.js --only first $APPS/SUI.app || fail "capture"
 capture -o again -f once.js --against plain $APPS/SUI.app && fail "the second try had the data of the first"
+echo '</script><img src=x>' >> plain/first.txt
+capture --json -o text -f states.js --only first --against plain $APPS/SUI.app && fail "text change"
+[[ $(plutil -extract page raw $TMP/out) == "${PWD:A}/text/simrun-capture.html" ]] || fail "page path"
+grep -Fq '\u003c' text/simrun-capture.html && ! grep -Eq '<img src=x>|first-diff.png' text/simrun-capture.html || fail "text without a picture change"
 
 simrun run --detach --headless -p signed-in $APPS/SUI.app > /dev/null
 simrun eval SUI "objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'setObject:forKey:', 'me', 'user')"

@@ -10,6 +10,14 @@ Each state is taken on each device with each combination of the settings that ha
 goes for all. The folder gets `<state>-<device>-<values>.png`, naming only what varies, the text of each screen
 (`app.snapshot()`, without refs) in a `.txt`, and `sheet.png` with all of them, or `sheet-1.png` and so on.
 
+Open `simrun-capture.html` in the output folder to browse the shots. Keep it with the PNGs when moving the folder.
+With `--against`, Changes shows changed and new shots first. Failed shows the errors and any pictures taken at failure.
+Use the arrow keys to move through the selected list. Hold Space to see Before in place of After.
+Text changes appear below the picture even when the pixels match. The earlier folder can go away.
+
+`--json` includes the absolute path as `page` when the page was written. A missing earlier folder gives a page with
+that message and still exits with status 2. A page write failure leaves the capture result and exit status unchanged.
+
 ## States
 
 Without `-f` there is one state, the first screen. The file is JavaScript whose value is an object, or JSON:
