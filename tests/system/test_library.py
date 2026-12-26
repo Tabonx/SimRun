@@ -46,7 +46,8 @@ class Library(AppTest):
         return got
 
     def photos(self):
-        count = int(re.search(r"photos: (\d+)", "\n".join(self.tell("Photos", "photos: ")))[1])
+        said = self.tell("Photos", "photos: ", 60)   # the first one in a profile has assetsd make the library
+        count = int(re.search(r"photos: (\d+)", "\n".join(said))[1])
         if count:
             self.wait_until(lambda: "event: image: " in self.log().rpartition("event: photos: ")[2])
             self.events()
