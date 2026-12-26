@@ -56,6 +56,9 @@ SR_HIDDEN NSString *SRExtensionHome(NSBundle *extension);    // its data contain
 SR_HIDDEN int SRLocationAuthorization(void);   // location.m: CLAuthorizationStatus
 SR_HIDDEN void SRAuthorizeLocation(int status);
 SR_HIDDEN void SRLocationTellState(BOOL foreground);   // location.m: for locationd, which asks whether the app is in use
+// conditions.m: `what` SimRun shows of the app has changed (protocol.h SR_MSG_CONDITIONS). Any thread.
+SR_HIDDEN void SRConditionsTell(NSString *what, id value);
+SR_HIDDEN void SRConditionsTellPrivacy(void);
 SR_HIDDEN void SRViewServicesStart(void);
 SR_HIDDEN void SRShareSheetStart(void);
 

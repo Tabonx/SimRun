@@ -222,13 +222,21 @@ void SRLifecycleScriptEnded(void) {
 }
 
 // ---------------------------------------------------------------- moving between the states
+static void SRTellState(void) {
+  SRConditionsTell(@"state", gLocked ? @"locked" : gForeground ? @"foreground" : @"background");
+}
+
 void SRLifecycleSceneMade(void) {
   gForeground = YES;
+  SRTellState();   // one that has started itself again may have been locked
   SRLocationTellState(YES);
 }
 
 static void SRSend(BOOL foreground, NSSet *actions, dispatch_block_t done) {
-  gForeground = foreground;
+  if (gForeground != foreground) {
+    gForeground = foreground;
+    SRTellState();
+  }
   SRLocationTellState(foreground);
   if (foreground) {
     dispatch_async(gQueue, ^{
@@ -279,6 +287,7 @@ static void SRSetLocked(BOOL locked) {
     return;
   }
   gLocked = locked;
+  SRTellState();
   UIApplication *app = UIApplication.sharedApplication;
   id<UIApplicationDelegate> delegate = app.delegate;
   if (locked) {

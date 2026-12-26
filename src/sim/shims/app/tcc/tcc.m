@@ -12,6 +12,7 @@
 #include "privacy.h"
 #import "app.h"
 #include "springboard/springboard.h"
+#import "system/system.h"
 #include "tcc.h"
 
 @interface NSObject (SRContacts)
@@ -115,6 +116,7 @@ static void remember(const SRTCCService *s, SRTCCRight right) {
   d[@(s->service)] = [answers() allKeysForObject:@(right)].firstObject;
   [NSFileManager.defaultManager createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
   [d writeToFile:p atomically:YES];
+  SRConditionsTellPrivacy();
 }
 
 // On a device, an app that asks without saying why (its usage description) is ended by iOS. Only apps: a bare binary
@@ -213,6 +215,9 @@ static void request_right(const SRTCCService *s, BOOL sync, xpc_object_t message
     }
     LOG("%s: SimRun's permission %s; the app is %s\n", s->service, mac, right == SRTCCDenied ? "denied" : "allowed");
     settled(s, right);
+    if (s->macPermission) {   // macOS may have answered, though the app's own right is what it was
+      SRConditionsTellPrivacy();
+    }
     done(right, NULL);
   };
   const char *permission = s->macPermission ? s->macPermission() : NULL;

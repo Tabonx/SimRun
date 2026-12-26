@@ -162,6 +162,10 @@ static void SRReceive(void) {
       SRScenesTerminate();
       continue;
     }
+    if (h->msgh_id == SR_MSG_CONDITIONS) {   // system/
+      SRConditionsTellPrivacy();
+      continue;
+    }
     if (h->msgh_id == MACH_NOTIFY_DEAD_NAME) {   // the port of an inspect watcher that has gone
       mach_port_t name = u.dead.not_port;
       dispatch_async(dispatch_get_main_queue(), ^{

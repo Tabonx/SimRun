@@ -62,6 +62,9 @@ void SRPrivacyStart(void) {
       services[service](kReset);
     }
   }
+  if (forgotten) {
+    SRConditionsTellPrivacy();
+  }
   unsetenv("SIMRUN_PRIVACY_RESET");
   SRSystemOn(@"privacy", ^(NSDictionary *args, SRSystemReply reply) {
     NSString *service = args[@"service"], *asked = args[@"action"], *action = nil;
@@ -84,6 +87,9 @@ void SRPrivacyStart(void) {
       if (!service || [service isEqual:@"all"] || [service isEqual:name]) {
         now[name] = services[name](action);
       }
+    }
+    if (action) {
+      SRConditionsTellPrivacy();
     }
     reply(now, nil);
   });
