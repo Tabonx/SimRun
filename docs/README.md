@@ -57,8 +57,8 @@ Write-ups of each part:
   by scripts, saved states of its data
 - [xctest.md](xctest.md) — `simrun test`: XCTest, Swift Testing and UI tests without a booted simulator, standing in for
   Xcode and testmanagerd in the tests' process
-- [remote.md](remote.md) — remote control: apps in a web browser over WebRTC (Google's prebuilt WebRTC,
-  H.264 levels, the access key, the data channel's input messages, the soft keyboard)
+- [remote.md](remote.md) — the runs on a phone: crashes, logs and apps live over WebRTC (Google's prebuilt WebRTC,
+  H.264 levels, who can reach what, the data channel's messages, the soft keyboard)
 - [inspect.md](inspect.md) — the layer tree, live: Core Animation's commit hook, change batches, the Mac copy drawn by
   real CALayers, and the 3D view (App ▸ Show Layers, `simrun inspect`)
 - [research-log.md](research-log.md) — chronological findings from the investigation (paths in it refer to the

@@ -215,9 +215,9 @@ minutes with no apps running.
   [inspect.md](docs/inspect.md).
 - **Try your app under other conditions**: View ▸ Show Inspector (⌥⌘I) attaches a panel to the app's window with its appearance, text size,
   language, accessibility settings, location, date, status bar and permissions, also those that a command has set.
-- **Use your apps from another computer or a phone**: with the phone switched on in the Settings (or `simrun remote on`), SimRun
-  serves a web page that streams a running app's screen over WebRTC and takes your clicks, scrolling and typing. Anyone with the
-  link can use your apps, so share it carefully. See [remote.md](docs/remote.md).
+- **See the runs on your phone**: with the phone switched on in the Settings (or `simrun remote on`), scan the code once. The page
+  shows what crashed and why, the runs with their logs, and any app live. Take it over to use it, or quit what isn't needed. Anyone with the
+  link can do the same, so open it only on a network you trust, or over a VPN. See [remote.md](docs/remote.md).
 - **Manage the background SimRun** with `simrun status`, `simrun stop` and `simrun log`. The log is the first place
   to look when an app fails to start. `simrun help` lists every command.
 
