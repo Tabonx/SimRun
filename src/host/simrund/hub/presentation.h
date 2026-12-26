@@ -3,6 +3,7 @@
 
 @interface SRThing (Presentation)
 @property(readonly) NSString *name, *checkout, *checkoutKey, *profile, *device, *ownerText, *details;
+@property(readonly) NSString *appIdentifier; // as its data goes by, nil: a bare binary's
 - (NSString *)statusWithSymbol:(NSString **)symbol tint:(NSColor **)tint;
 @property(readonly) NSString *quitTitle;
 - (BOOL)matches:(NSString *)search;

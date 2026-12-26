@@ -15,8 +15,7 @@
   [appMenu addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
 
   NSMenu *file = [[NSMenu alloc] initWithTitle:@"File"];
-  [file addItemWithTitle:@"Add App…" action:@selector(addApp:) keyEquivalent:@"o"].target = self;
-  [file addItemWithTitle:@"Add Xcode Simulator Builds" action:@selector(addXcodeBuilds:) keyEquivalent:@""].target = self;
+  [file addItemWithTitle:@"Run App…" action:@selector(runApp:) keyEquivalent:@""].target = self;
   [file addItem:NSMenuItem.separatorItem];
   [file addItemWithTitle:@"Close Window" action:@selector(performClose:) keyEquivalent:@"w"];
 
@@ -59,7 +58,6 @@
   [self addItem:@"Hide Frame" action:@selector(toggleFrame:) key:@"" to:view];
 
   NSMenu *win = [[NSMenu alloc] initWithTitle:@"Window"];
-  [win addItemWithTitle:@"Launcher" action:@selector(showLauncher:) keyEquivalent:@"0"].target = self;
   [self addItem:@"Show All Runs" action:@selector(showAllRuns:) key:@"o" to:win];
   [win addItemWithTitle:@"Keychain" action:@selector(showKeychain:) keyEquivalent:@"K"].target = self;   // ⇧⌘K
   [win addItem:NSMenuItem.separatorItem];
@@ -160,8 +158,11 @@ static NSImage *DockIcon(NSString *appPath) {
   if (a == @selector(quitFrontApp:) || a == @selector(saveScreenshot:)) {
     return r && !asks;
   }
-  if (a == @selector(showFrontAppLog:) || a == @selector(copyScreenshot:)) {
+  if (a == @selector(copyScreenshot:)) {
     return r != nil;
+  }
+  if (a == @selector(showFrontAppLog:)) {
+    return r.logPath != nil;
   }
   if (a == @selector(changeControl:)) {
     item.title = r.session.inControl && !r.byPerson ? @"Give Back" : @"Take Over";
@@ -199,14 +200,8 @@ static NSImage *DockIcon(NSString *appPath) {
   }
   return YES;
 }
-- (void)addApp:(id)s {
-  [_launcher addAppWithPanel];
-}
-- (void)addXcodeBuilds:(id)s {
-  [_launcher addXcodeBuilds];
-}
-- (void)showLauncher:(id)s {
-  [_launcher show];
+- (void)runApp:(id)s {
+  SROpenInterface(@[ @"--run" ]);
 }
 - (void)showAllRuns:(id)s {
   SROpenInterface(@[]);
@@ -257,14 +252,10 @@ static NSImage *DockIcon(NSString *appPath) {
   [self quitRun:[self requestFor:s]];
 }
 - (void)showFrontAppLog:(id)s {
-  [self showLogOf:[self requestFor:s]];
-}
-- (void)showLogOf:(SRRequest *)r {
-  if (r.logPath) {
-    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:r.logPath]];
-    return;
+  NSString *path = [self requestFor:s].logPath;
+  if (path) {
+    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:path]];
   }
-  [r.session ?: r.endedSession showLog];
 }
 - (void)showKeychain:(id)s {
   [SRKeychainWindow.shared showWithFilter:nil];
@@ -286,9 +277,10 @@ static NSImage *DockIcon(NSString *appPath) {
 }
 - (void)relaunchFrontAppWith:(id)s {
   SRRequest *r = [self requestFor:s];
-  if (!r.appPath) {
-    return;
-  }
-  [_launcher showLaunchOptionsForApp:[SRAppInfo infoWithPath:r.appPath] profile:r.profile];
+  [self confirm:@"Relaunch" of:r then:^{
+    char socket[1024];
+    simrund_socket_path(socket, sizeof socket);
+    SROpenInterface(@[ [NSString stringWithFormat:@"--relaunch=%@,%s", r.launchID, socket] ]);
+  }];
 }
 @end

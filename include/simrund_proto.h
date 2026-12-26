@@ -24,7 +24,8 @@
 //               One reply: the app as `list` describes it, plus seconds, once it is usable (it has drawn its first
 //               frame and takes scripts) and, with waitFor (a locator, as JavaScript), once that is visible; or an
 //               error after which no app is left running, unless the reply has its pid. timeout: seconds (default 60).
-//               Closing the connection before the reply quits the app.
+//               Closing the connection before the reply quits the app, unless SimRun itself asked (owner).
+//               replaces: a launch ID, of protocol 3: that run ends first, and this one gets its window's place.
 //               launch: { name, args }: the system operation the app is launched for (system.md): openurl. With detach
 //               the reply waits for it, and is an error, the app running, if the app didn't get it.
 //   system      { instance, profile?, name: string, args?: dictionary, timeout?: number } what iOS does to an app
@@ -78,6 +79,7 @@
 //   profiles    { app? } -> { apps: [ { id, profiles: [string] } ] }   the data containers each app has ("default" first)
 //               app: a bundle ID, or the path of an .app or executable
 //   state       { do: save | restore | delete, app: string, name: string, profile? } -> { id, name, profile, savedAt: date }
+//               { do: empty, app: string, profile? } -> { id, profile }   as restore, to no data; of protocol 3
 //               { do: list, app?: string } -> { states: [ those ] }
 //               an app's data under a name (state.m). app: a running app, one that ran, a bundle ID or a path; profile:
 //               default the running app's. restore quits the app if it runs.
@@ -91,7 +93,6 @@
 //               the apps on that one's runtime (webkit.md); starts what listens there
 //   stop        -> { ok: true }, then SimRun quits (ending every app)
 //   retire      -> { ok: true }, then SimRun quits, if nobody uses it; else an error, code in_use
-//   show        { open?: [string] } -> { ok: true }   shows the launcher and opens these apps in it
 // Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
 // timeout, app_exited, launch_failed, already_running, script_failed, no_log, no_such_state or failed. An app that is gone also has log
 // and exit: { pid: int, process: string, reason: string, status: int | signal: string }, and after a crash
@@ -111,8 +112,8 @@
 // The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
 #define SIMRUND_CHANGED "dev.simrun.changed"
 // What a SimRun can do; one that says nothing is from before 1. 1: launchID, by and watched, `front`'s owner, runs/
-// 2: conditions
-#define SIMRUND_PROTOCOL 2
+// 2: conditions. 3: `run`'s replaces, `state`'s empty
+#define SIMRUND_PROTOCOL 3
 
 // The real home directory, whatever $HOME says.
 static inline const char *simrund_home(void) {
@@ -207,6 +208,10 @@ static inline void simrund_crash_dir(char *buf, size_t n) {
 // <launchID>.jpeg is the last picture of its screen, if it had drawn one and wasn't ended by its SimRun quitting.
 static inline void simrund_runs_dir(char *buf, size_t n) {
   simrund_beside_log("runs", buf, n);
+}
+// Where it keeps which builds of an app have run: <bundle ID>.plist, { path of the .app: date of its last launch }.
+static inline void simrund_builds_dir(char *buf, size_t n) {
+  simrund_beside_log("builds", buf, n);
 }
 
 static inline int simrund_write_all(int fd, const void *p, size_t n) {

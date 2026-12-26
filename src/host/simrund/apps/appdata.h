@@ -1,0 +1,25 @@
+// appdata.h — an app's data as it is on disk: its profiles (environment.h), its saved states (server/state.m) and what it shares
+// with other apps.
+#pragma once
+#import <Foundation/Foundation.h>
+#import "device/environment.h"
+
+NSArray<SRPlatform> *SRPlatforms(void);
+
+// <data>/States/<bundle ID>, with a directory for each state
+NSString *SRStatesOf(NSString *identifier);
+// { id, name, savedAt: date, profile: the one it is from }, or nil
+NSDictionary *SRStateNamed(NSString *name, NSString *identifier);
+NSArray<NSDictionary *> *SRSavedStates(NSString *identifier);   // by name
+
+// Whose app groups and keychain items are the app's: its own and its extensions'. nil, everyone's: in a named profile there are no others.
+NSSet<NSString *> *SRMakersFor(NSString *identifier, NSString *profile);
+#define SRAppGroupsFolder @"Containers/Shared/AppGroup"
+#define SRContainerMetadata @".com.apple.mobile_container_manager.metadata.plist"
+// The app group containers of `makers` (nil: of all) in a directory of them: group identifier -> its directory's name.
+NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<NSString *> *makers);
+
+// On a profile's container that only headless runs have used, so nobody misses it: it may go once it is unused.
+BOOL SRIsDisposable(NSString *container);
+void SRSetDisposable(NSString *container, BOOL disposable);
+uint64_t SRSizeOf(NSString *directory);   // takes a moment for a large one

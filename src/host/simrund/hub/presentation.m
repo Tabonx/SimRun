@@ -106,6 +106,9 @@ static NSString *Checkout(SRThing *t) {
 - (NSString *)checkoutKey {
   return [NSString stringWithFormat:@"%@\n%@", Checkout(self), self.info[@"root"] ?: self.userFolder ?: @""];
 }
+- (NSString *)appIdentifier {
+  return [self.info[@"bundleID"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
+}
 - (NSString *)profile {
   return self.info[@"profile"] ?: @"Default";
 }

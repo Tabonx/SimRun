@@ -2,7 +2,7 @@
 // simns, and SRServer, one class implemented in several files.
 //
 //   main.m      starts it
-//   simrund.m   the process's lifecycle, what the launcher asks for, the idle exit
+//   simrund.m   the process's lifecycle, the idle exit
 //   menus.m     the menu bar
 //   runwindow.m what a run's window says and does
 //   simns.m     a simns per runtime, and the Mac-side services published in each
@@ -31,9 +31,9 @@
 #include "device/pairing.h"
 #include "crash/crashreport.h"
 #include "isolation/isolation.h"
-#include "apps/library.h"
+#include "apps/appinfo.h"
+#include "apps/appdata.h"
 #include "apps/devicebuild.h"
-#include "launcher/launcher.h"
 #include "sim2host/pasteboardhost.h"
 #include "sim2host/docpickerhost.h"
 #include "sim2host/privacyhost.h"
@@ -47,7 +47,6 @@
 #include "inspector/layerwindow.h"
 #include "inspector/layermirror.h"
 #include "inspector/layerscene.h"
-#include "apps/launchoptions.h"
 #include "simns_proto.h"
 #include "simrund_proto.h"
 #include "sim2host/gpuhost.h"
@@ -85,13 +84,11 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property NSArray<NSString *> *writable;           // files and folders it may write if confined (simrun test)
 @property SRClient *client;                        // the `simrun run` that waits for it to end
 @property int fd0, fd1, fd2;                       // the app's stdio (-1 = inherit)
-@property int captureFD;                           // read end of the app's output pipe (launcher launches), or -1
 @property SRTemplate *launchTemplate;              // what to fork it from (nil: spawn it)
 @property SRSession *session;                      // nil once it has exited
 @property SRSession *endedSession;                 // whose window it has then, for as long as that stays open: that one's, or the one it was to take over
 @property (readonly) pid_t pid;                     // the app's, also after it has exited
-@property BOOL logsToFile;                         // its output goes to a file beside the server's own log, not to a client or the log window
-@property NSString *logPath;                       // that file
+@property NSString *logPath;                       // the file its output goes to, unless that is a client's terminal
 @property (copy) void (^onLaunch)(NSString *error);   // the process has been started (nil) or can't be; called once
 // Runs `block` on the main thread once the app has exited (exitStatus: raw wait(2) status) and is off the running list.
 - (void)afterExit:(dispatch_block_t)block;
@@ -126,7 +123,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 @property NSDictionary *location;   // what its apps get as theirs, as in protocol.h SR_MSG_CONDITIONS; nil: none
 @end
 
-@interface SRServer : NSObject <NSApplicationDelegate, SRLauncherDelegate> {
+@interface SRServer : NSObject <NSApplicationDelegate> {
  @package
   BOOL _ending;                  // asked to by a client, by a signal, or idle: a person's Quit only closes the windows
   NSHashTable<NSWindow *> *_hidden;   // open while SimRun is hidden, when no window says so itself
@@ -139,7 +136,6 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
   NSMutableSet<NSString *> *_discarded;   // containers deleted while this cfprefsd runs
   SRTemplates *_templates, *_helperTemplates;   // of the apps, and of what runs beside them
   NSTimer *_idleTimer;
-  SRLauncher *_launcher;
   SRPairing *_pairing;   // SimRun's iPhone and Apple Watch
   NSMenuItem *_quitAppItem;   // names the app whose window is key
   NSString *_dockIcon;        // the app whose icon SimRun has in the Dock
@@ -159,7 +155,6 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
   dispatch_source_t _audioDeath;
   SRRemoteControl *_remote;
 }
-- (SRRequest *)requestForApp:(SRAppInfo *)app profile:(NSString *)profile;
 - (BOOL)inUse;                       // by a run, or a window other than that of a run that has ended
 - (void)end;                         // every app, and this process
 - (void)scheduleIdleCheck;
@@ -170,7 +165,6 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 @interface SRServer (Menus)
 - (void)buildMenus;
 - (void)updateQuitItem:(NSWindow *)key;
-- (void)showLogOf:(SRRequest *)r;
 - (NSArray<SRRequest *> *)requestsWithWindow;   // ended ones too
 - (SRRequest *)requestForWindow:(NSWindow *)w;
 - (SRRequest *)requestFor:(id)menuItem;         // the run it is about
@@ -245,8 +239,6 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 // profiles.m
 void SRDiscard(NSString *path);   // moves what is there out of the way and deletes it in its own time
 NSString *SRContainerOf(SRRequest *r);   // its data container
-BOOL SRIsDisposable(NSString *container);
-void SRSetDisposable(NSString *container, BOOL disposable);
 @interface SRServer (Profiles)
 - (void)willUseContainerOf:(SRRequest *)r;
 - (void)didUseContainerOf:(SRRequest *)r;

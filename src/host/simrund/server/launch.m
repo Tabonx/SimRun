@@ -3,7 +3,7 @@
 #include <notify.h>
 
 @implementation SRServer (Launch)
-// `base` (the launcher's environment, or a client's) with the simulator environment for `r`'s runtime and device, the
+// `base` (a client's environment) with the simulator environment for `r`'s runtime and device, the
 // libraries to inject (SIMNS_INSERT: SimRun's for the runtime's platform, then `extra`) and SimRun's framebuffer;
 // then `overrides`.
 - (NSArray<NSString *> *)environmentFrom:(NSArray<NSString *> *)base for:(SRRequest *)r extraLibrary:(NSString *)extra
@@ -21,9 +21,7 @@
   return [SREnvironment environment:base withOverrides:vars];
 }
 
-// Tells the launcher, and the hubs of other SimRuns.
 - (void)appsChanged {
-  [_launcher reloadState];
   [self nameWindows];
   [self updateDockIcon];
   [self refreshInspectors];
@@ -53,7 +51,6 @@
   d[@"launch"] = nil;   // what it was launched for once
   SRRequest *r = [SRRequest new];
   r.replaces = before;
-  r.logsToFile = before.logsToFile;
   NSString *err = [self prepareClientRun:r request:d];
   r.opening = opening;
   if (err) {
@@ -97,22 +94,6 @@
   }
   return nil;
 }
-- (NSString *)openOutputOf:(SRRequest *)r {
-  if (r.client) {
-    return nil;
-  }
-  if (r.logsToFile) {
-    return [self openLogOf:r];
-  }
-  int p[2];   // to the session's log window
-  pipe(p);
-  r.fd0 = open("/dev/null", O_RDONLY);
-  r.fd1 = p[1];
-  r.fd2 = dup(p[1]);
-  r.captureFD = p[0];
-  return nil;
-}
-
 - (void)couldNotStart:(SRRequest *)r because:(NSString *)err told:(BOOL)told {
   LOG(@"launch failed: %@", err);
   NSString *what = [NSString stringWithFormat:@"Couldn't launch %@", r.title ?: r.replaces.title];
@@ -151,7 +132,7 @@
     taken(other);
     return;
   }
-  r.problem = r.problem ?: [self openOutputOf:r];
+  r.problem = r.problem ?: r.client ? nil : [self openLogOf:r];
   [self quit:r after:(pid_t)[r.request[@"while"] intValue]];
   NSString *copy = r.copiedApp ? [SRDeviceBuild currentCopyOfApp:r.copiedApp] : nil;
   if (!r.copiedApp || copy) {
@@ -230,7 +211,7 @@
   }];
 }
 
-// The app's environment: the client's (or the launcher's), aimed at this server's simns and at the app's own data
+// The app's environment: the client's, aimed at this server's simns and at the app's own data
 // container (HOME), with the shared data directory for what is managed centrally (keychain, app groups, daemons).
 // The display the app renders into (simfb, the window) is SIMULATOR_MAINSCREEN_* in pixels (the device type's screen);
 // its scene (the scenes module) is that size unless SCENES_W/SCENES_H/SCENES_SCALE say otherwise. Then the display follows
@@ -319,8 +300,8 @@
   NSString *how = ![r.owner isEqual:SR_OWN]
       ? @"Run it on a newer runtime with simrun run --runtime (simrun runtimes lists them)."
       : [platform isEqualToString:SRPlatformIOS]
-      ? @"Choose a newer runtime for it in its Launch Options (in the launcher), or for SimRun in its Settings."
-      : @"Choose a newer runtime for it in its Launch Options (in the launcher).";
+      ? @"Choose a newer system with Run With…, or for SimRun in its Settings."
+      : @"Choose a newer system with Run With….";
   return [NSString stringWithFormat:@"%@ requires %@ %@ or later, but it would run on %@. %@", name, platform, min, rt.name, how];
 }
 
@@ -410,19 +391,11 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     }
   }
   r.fd0 = r.fd1 = r.fd2 = -1;
-  if (ok && r.captureFD >= 0) {
-    [s captureOutputFrom:r.captureFD];
-    r.captureFD = -1;
-  }
   if (ok && r.headless) {
     [_pasteboard isolatePid:s.pid];
   }
   if (!ok) {
     err = err ?: @"The SimRun helper (simns) did not respond.";
-    if (r.captureFD >= 0) {
-      close(r.captureFD);
-      r.captureFD = -1;
-    }
     [s terminate];
     [_active removeObject:r];
     [self couldNotStart:r because:err told:r.client || r.onLaunch];
@@ -503,7 +476,6 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     r.crash.title = r.session.title;
     r.crash.bundleID = r.bundleID;
     r.crash.executable = r.argv.firstObject;
-    r.crash.output = r.session.output;
     r.crash.logPath = r.logPath;
     r.crash.pid = r.pid;
     r.crash.status = status;

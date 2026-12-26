@@ -67,7 +67,7 @@ struct WatchDemo: View {
         }
       }
 
-      Hint(text: "In the launcher, expand Showcase and run its **Watch app**, or run `simrun run --with-watch-app build/apps/Showcase.app`. Scroll on the watch to turn its Digital Crown.",
+      Hint(text: "Choose **Run With…** on Showcase's page in SimRun and turn on **Also run**, or run `simrun run --with-watch-app build/apps/Showcase.app`. Scroll on the watch to turn its Digital Crown.",
            symbol: "applewatch", tint: Feature.watch.tint)
     }
   }

@@ -412,7 +412,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       r.copiedApp = target;
     }
   } else if ([target.stringByDeletingLastPathComponent.pathExtension isEqualToString:@"app"]) {
-    r.appPath = target.stringByDeletingLastPathComponent;   // lets the launcher show it as running
+    r.appPath = target.stringByDeletingLastPathComponent;
   }
   if (r.appPath) {
     SRAppInfo *info = [SRAppInfo infoWithPath:r.appPath];
@@ -520,7 +520,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (r.session.suspended) {
     m[@"suspended"] = @YES;
   }
-  m[@"log"] = r.logPath ?: r.session.logPath;
+  m[@"log"] = r.logPath;
   return m;
 }
 - (NSArray<SRRequest *> *)runningInstances {
@@ -613,7 +613,7 @@ static BOOL AsksForFront(NSDictionary *d) {
   return !d[@"owner"] || SRIsPerson(SRString(d, @"owner"));
 }
 
-// The reply to a request other than run, show, quit and stop.
+// The reply to a request that needs no waiting.
 - (NSDictionary *)answer:(NSString *)action request:(NSDictionary *)d {
   NSString *err = nil;
   if ([action isEqual:@"remote"]) {
@@ -671,14 +671,6 @@ static BOOL AsksForFront(NSDictionary *d) {
     char path[1024];
     simrund_webinspector_path([SRRuntime runtimeAtRoot:r.runtimeRoot].build.UTF8String, path, sizeof path);
     return @{ @"socket": @(path) };
-  }
-  if ([action isEqual:@"show"]) {
-    [_launcher show];
-    NSArray *open = d[@"open"];
-    if ([open isKindOfClass:NSArray.class] && open.count) {
-      [_launcher openPaths:open];
-    }
-    return @{ @"ok": @YES };
   }
   if ([action isEqual:@"profiles"] && (d[@"delete"] || d[@"copy"])) {
     return [self changeProfilesRequest:d];

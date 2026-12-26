@@ -1,4 +1,4 @@
-# src/host/host.mk — the Mac side: SimRun.app (simrund, the server and launcher, with everything it carries) and the
+# src/host/host.mk — the Mac side: SimRun.app (simrund, the server and the interface, with everything it carries) and the
 # simrun command line.
 
 # make REMOTE=0 leaves out remote control, and so the download of WebRTC. The stamp relinks simrund after a switch.
@@ -24,9 +24,10 @@ $(BUILD)/WebRTC.framework: $(WEBRTC_STAMP)
 
 # simrund, one folder per part: server/ (the process: SRServer, its menus and clients), device/ (the simulated iPhone and
 # Apple Watch: runtimes, device types, data containers, pairing), sim2host/ (the Mac-side services each simns publishes
-# to the apps), apps/ (the app library and launch options), session/ (a running app), launcher/, keychain/ (the
-# Keychain window), hub/ (the window with everything that runs), inspector/ (a run's inspector, the layer debugger) and remote/ (remote control); imports across folders name the
-# folder. It finds WebRTC.framework in the app's Frameworks, or in vendor/ when run as build/bin/simrund.
+# to the apps), apps/ (the builds and data of apps), session/ (a running app), interface/ (the other process), hub/ (its
+# window), run/ (how a person starts an app), keychain/ (the Keychain window), inspector/ (a run's inspector, the layer
+# debugger) and remote/ (remote control); imports across folders name the folder. It finds WebRTC.framework in the app's
+# Frameworks, or in vendor/ when run as build/bin/simrund.
 SIMRUND_SRC := $(wildcard src/host/simrund/*/*.m)
 ifeq ($(REMOTE),0)
 SIMRUND_SRC := $(filter-out src/host/simrund/remote/%,$(SIMRUND_SRC)) src/host/simrund/remote/none.m
@@ -74,7 +75,7 @@ $(ICON)/Assets.car: $(ICON_INPUTS)
 	xcrun actool $(abspath $(ICON_DOC)) --compile $(abspath $(ICON)) --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
 	  --output-partial-info-plist $(abspath $(ICON))/partial.plist >/dev/null
 
-# SimRun.app: the server/launcher executable, the simrun helper, simns, the sim-side libraries, the agent skill, the
+# SimRun.app: the executable, the simrun helper, simns, the sim-side libraries, the agent skill, the
 # remote-control page and WebRTC.framework (mk/bundle.sh assembles and signs it). Made again only when one of those
 # changed: the bundle's time is when it was last made.
 APP := $(BUILD)/SimRun.app

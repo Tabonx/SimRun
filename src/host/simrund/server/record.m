@@ -1,6 +1,7 @@
 // record.m — what is kept on disk of each launch (server.h, simrund_runs_dir): what ran, how it ended and its last
 // picture, for whoever asks after the app or this SimRun has gone.
 #import "server.h"
+#import "apps/builds.h"
 #include <notify.h>
 
 static const NSUInteger kKept = 50;
@@ -49,6 +50,7 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
 
 @implementation SRServer (Record)
 - (void)record:(SRRequest *)r {
+  NSDictionary *started = nil;
   if (!r.record) {
     NSMutableDictionary *d = [[self describeInstance:r] mutableCopy];
     [d removeObjectsForKeys:@[ @"ready", @"headless", @"attached", @"suspended", @"watched", @"lastUsed" ]];
@@ -56,6 +58,7 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
     d[@"built"] = [NSFileManager.defaultManager attributesOfItemAtPath:r.argv.firstObject error:nil].fileModificationDate;
     [d addEntriesFromDictionary:SRWorkTreeOf(d[@"cwd"]) ?: SRWorkTreeOf(r.appPath) ?: @{}];
     r.record = d;
+    started = [d copy];
   }
   if (r.exitStatus || r.endedBecause) {
     r.record[@"ended"] = r.record[@"ended"] ?: [NSDate date];
@@ -70,6 +73,9 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
     NSString *dir = Directory();
     [data writeToFile:[dir stringByAppendingPathComponent:name] options:NSDataWritingAtomic error:nil];
     Trim(dir, running);
+    if (started) {
+      SRNoteBuild(started);
+    }
     notify_post(SIMRUND_CHANGED);
   });
 }

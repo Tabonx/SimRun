@@ -178,6 +178,7 @@ static NSString *LastWords(NSString *log) {
     if (r.exitStatus) {
       [d addEntriesFromDictionary:[self describeExit:r]];
     }
+    d[@"launchID"] = r.launchID;
     [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ %@ %@", r.title, d[@"exit"][@"reason"] ?: @"went away", when)];
     [client finish:d];
   };
@@ -231,7 +232,20 @@ static NSString *LastWords(NSString *log) {
 }
 
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client {
-  [self runDetached:d client:client replacing:nil];
+  NSString *replaced = SRString(d, @"replaces");
+  SRRequest *before = nil;
+  for (SRRequest *r in replaced ? [_active arrayByAddingObjectsFromArray:_ended] : @[]) {
+    before = [r.launchID isEqual:replaced] ? r : before;
+  }
+  NSMutableDictionary *run = [d mutableCopy];
+  run[@"replaces"] = nil;   // a relaunch repeats the rest
+  if (!before) {
+    [self runDetached:run client:client replacing:nil];
+    return;
+  }
+  before.session.keepsWindow = YES;
+  [self runDetached:run client:client after:before];
+  [before.session terminate];
 }
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client replacing:(SRRequest *)before {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
@@ -240,7 +254,6 @@ static NSString *LastWords(NSString *log) {
   NSString *waitFor = SRString(d, @"waitFor"), *launch = d[@"launch"] ? @"await system.perform('launched');" : nil;
   SRRequest *r = [SRRequest new];
   r.replaces = before;
-  r.logsToFile = YES;
   void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
     [self couldNotStart:r because:error[@"error"] told:YES];
     [client finish:error];
@@ -256,7 +269,9 @@ static NSString *LastWords(NSString *log) {
   __weak SRServer *weakSelf = self;
   client.onGone = ^{
     answered = YES;
-    [r giveUp:@"Its simrun went away"];
+    if (![r.owner isEqual:SR_OWN]) {
+      [r giveUp:@"Its simrun went away"];
+    }
   };
   void (^onLaunch)(NSString *) = ^(NSString *error) {
     if (answered) {

@@ -9,4 +9,5 @@
 @interface SRHubHeader : NSView <NSCollectionViewElement>
 @property(readonly) NSButton *disclosure, *action;
 @property(readonly) NSTextField *label;
+- (void)head:(BOOL)heading; // the title of what follows, not a line about it
 @end

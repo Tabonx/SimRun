@@ -272,16 +272,15 @@ relaunch_SRC   := tests/daemons/relaunch.c
 TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest relaunch turn
 $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 
-# hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m)
-HUBTEST_OBJ := $(call mac_objs,$(wildcard src/host/simrund/hub/*.m) $(addprefix src/host/simrund/interface/,menubar.m crashes.m)) $(RUNNING_OBJ)
-$(TBIN)/hubtest: tests/hub/hubtest.m $(HUBTEST_OBJ) | $(TBIN)
-	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $^ -framework Cocoa -framework UserNotifications -framework QuartzCore -framework IOSurface -framework ImageIO -o $@
+# hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m); windowtest: a run's window without showing it
+# (tests/window/windowtest.m)
+OFFSCREEN_OBJ := $(filter-out %/server/main.o,$(SIMRUND_OBJ))
+$(TBIN)/hubtest: tests/hub/hubtest.m
+$(TBIN)/windowtest: tests/window/windowtest.m
+$(TBIN)/hubtest $(TBIN)/windowtest: $(OFFSCREEN_OBJ) $(REMOTE_STAMP) | $(TBIN) $(REMOTE_NEEDS)
+	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SIMRUND_LINK) -Wl,-rpath,$(abspath vendor) -o $@
 $(TBIN)/oldserver: tests/cli/oldserver.m | $(TBIN)
 	$(MACCC) $< -framework Foundation -o $@
-# windowtest: a run's window without showing it (tests/window/windowtest.m)
-WINDOWTEST_OBJ := $(filter-out %/server/main.o,$(SIMRUND_OBJ))
-$(TBIN)/windowtest: tests/window/windowtest.m $(WINDOWTEST_OBJ) $(REMOTE_STAMP) | $(TBIN) $(REMOTE_NEEDS)
-	$(MACCC) -Isrc/host/simrund -Isrc/host $< $(WINDOWTEST_OBJ) $(SIMRUND_LINK) -Wl,-rpath,$(abspath vendor) -o $@
 # a viewer without a browser (tests/remote): the same WebRTC, from vendor/
 $(TBIN)/remotetest: tests/remote/remotetest.m $(WEBRTC_STAMP) | $(TBIN)
 	$(MACCC) -Wall -Fvendor $< -framework Foundation -framework WebRTC -Wl,-rpath,$(abspath vendor) -o $@

@@ -2,13 +2,16 @@
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
+import contextlib
 import filecmp
 import json
 import os
+import plistlib
 import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import tempfile
 import time
@@ -489,6 +492,71 @@ class Names(unittest.TestCase):
             self.assertEqual(simrun(command, "one/Named.app", cwd=self.directory).returncode, 0, command)
 
 
+class Interface(unittest.TestCase):
+    """what a person's click in the interface asks of the server"""
+
+    def setUp(self):
+        simrun("runtimes")   # starts it
+        lines = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout.splitlines()
+        self.environment = dict(line.removeprefix("export ").split("=", 1) for line in lines)
+        self.addCleanup(simrun, "profiles", "delete", "dev.cyan.sui", "clicked")
+        self.addCleanup(simrun, "quit", "SUI")
+
+    def send(self, **request):
+        connection = socket.socket(socket.AF_UNIX)
+        connection.connect(self.environment["SIMRUND_SOCKET"])
+        data = plistlib.dumps(request, fmt=plistlib.FMT_BINARY)
+        connection.sendall(struct.pack("=I", len(data)) + data)
+        return connection
+
+    def ask(self, **request):
+        with self.send(**request) as connection, connection.makefile("rb") as answer:
+            return plistlib.loads(answer.read(struct.unpack("=I", answer.read(4))[0]))
+
+    def run_app(self, ask=None, **more):
+        return (ask or self.ask)(action="run", detach=True, headless=True, owner="SimRun", argv=[SUI], env=[], variables={"AUDIO_MUTE": "1"}, profile="clicked", **more)
+
+    def defaults(self, script):
+        return simrun("eval", "SUI", f"const d = objc.send('NSUserDefaults', 'standardUserDefaults'); {script}").stdout
+
+    def test_a_run_replaces_another(self):
+        first = self.run_app()
+        self.assertEqual(self.run_app()["code"], "already_running")
+        second = self.run_app(replaces=first["launchID"])
+        self.assertNotIn("error", second)
+        self.assertEqual([app["launchID"] for app in self.ask(action="list")["instances"]], [second["launchID"]])
+        third = self.ask(action="relaunch", instance=second["launchID"], owner="SimRun")   # not the first one again
+        self.assertNotIn("error", third)
+        simrun("quit", "SUI")
+        self.assertNotIn("error", self.run_app(replaces=third["launchID"]))
+
+    def test_the_app_starts_also_when_the_interface_goes_away(self):
+        self.run_app(self.send).close()
+        for _ in range(100):
+            if running():
+                break
+            time.sleep(0.1)
+        self.assertEqual(simrun("eval", "SUI", "1 + 1").stdout, "2\n")
+
+    def test_empties_a_profile(self):
+        self.run_app()
+        self.defaults("objc.send(d, 'setObject:forKey:', 'old', 'probe')")
+        self.assertEqual(self.ask(action="state", do="empty", app=SUI, profile="clicked"), {"id": "dev.cyan.sui", "profile": "clicked"})
+        self.assertEqual(running(), [])
+        self.run_app()
+        self.assertEqual(self.defaults("return String(objc.send(d, 'stringForKey:', 'probe'))"), "null\n")
+
+    def test_notes_the_build(self):
+        started = self.run_app()["started"].replace(microsecond=0)
+        file = os.path.join(os.path.dirname(self.environment["SIMRUND_LOG"]), "builds", "dev.cyan.sui.plist")
+        for _ in range(100):
+            with contextlib.suppress(FileNotFoundError), open(file, "rb") as builds:
+                if plistlib.load(builds).get(os.path.realpath(SUI)) == started:
+                    return
+            time.sleep(0.1)
+        self.fail(f"{file} doesn't have the launch at {started}")
+
+
 class Server(unittest.TestCase):
     def test_gives_way_to_another_version_once_nothing_runs_in_it(self):
         self.gives_way()
@@ -496,7 +564,7 @@ class Server(unittest.TestCase):
     def test_gives_way_to_one_whose_server_was_the_app_itself(self):
         self.gives_way(lambda app: shutil.rmtree(os.path.join(app, "Contents", "Helpers", "SimRun.app")))
 
-    def test_the_launcher_opens_in_an_older_one_that_is_in_use(self):
+    def test_an_older_one_that_is_in_use_carries_on(self):
         directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
         self.addCleanup(shutil.rmtree, directory)
         contents = os.path.join(directory, "SimRun.app", "Contents")
@@ -513,15 +581,10 @@ class Server(unittest.TestCase):
             self.assertEqual(older.stdout.readline(), "ready\n")
             lines = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout.splitlines()
             environment = dict(line.removeprefix("export ").split("=", 1) for line in lines)
-            command = [os.path.join(ROOT, "build", "bin", "simrun")]
             environment = {**os.environ, **environment, "SIMRUND_SOCKET": address}
-            done = subprocess.run([*command, "launcher", SUI], env=environment, capture_output=True, text=True)
-            self.assertEqual((done.returncode, done.stderr), (0, ""))
-            asked = [json.loads(older.stdout.readline()) for _ in range(2)]
-            self.assertEqual([request["action"] for request in asked], ["retire", "show"])
-            self.assertEqual(asked[1]["open"], [os.path.realpath(SUI)])
-            done = subprocess.run([*command, "runtimes"], env=environment, capture_output=True, text=True)
-            self.assertEqual((done.returncode, done.stderr), (2, "simrun: unknown command runtimes\n"))   # its own carries on
+            done = subprocess.run([os.path.join(ROOT, "build", "bin", "simrun"), "runtimes"], env=environment, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (2, "simrun: unknown command runtimes\n"))
+            self.assertEqual(json.loads(older.stdout.readline())["action"], "retire")
         finally:
             older.kill()
             older.communicate()

@@ -11,12 +11,6 @@
 #include "keychain.h"
 #import "running/running.h"
 
-static NSString *const kGroups = @"Containers/Shared/AppGroup", *const kMetadata = @".com.apple.mobile_container_manager.metadata.plist";
-
-static NSString *StatesOf(NSString *ident) {
-  return [[[SREnvironment dataDirectory] stringByAppendingPathComponent:@"States"] stringByAppendingPathComponent:ident];
-}
-
 // Makes `to` a clone of `from`, which may not exist: then neither does `to`. NO, with errno, if it can't.
 static BOOL Clone(NSString *from, NSString *to) {
   SRDiscard(to);
@@ -26,42 +20,9 @@ static BOOL Clone(NSString *from, NSString *to) {
 
 // An empty directory for a state to be put together in.
 static NSString *NewState(void) {
-  NSString *new = [StatesOf(@".new") stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+  NSString *new = [SRStatesOf(@".new") stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
   [NSFileManager.defaultManager createDirectoryAtPath:new withIntermediateDirectories:YES attributes:nil error:nil];
   return new;
-}
-
-static NSArray<SRPlatform> *Platforms(void) {
-  return @[ SRPlatformIOS, SRPlatformWatchOS ];
-}
-
-// Who makes groups and keychain items for the app: it and its extensions. nil for a profile whose are all the app's.
-static NSSet<NSString *> *MakersFor(NSString *ident, NSString *profile) {
-  if ([SREnvironment normalizedProfile:profile]) {
-    return nil;
-  }
-  NSMutableSet *makers = [NSMutableSet setWithObject:ident];
-  for (SRPlatform platform in Platforms()) {
-    NSString *record = [[SREnvironment deviceDataDirectoryForPlatform:platform] stringByAppendingFormat:@"/Library/SimRun/Apps/%@", ident];
-    NSString *plugIns = [[NSDictionary dictionaryWithContentsOfFile:record][@"path"] stringByAppendingPathComponent:@"PlugIns"];
-    for (NSString *name in plugIns ? [NSFileManager.defaultManager contentsOfDirectoryAtPath:plugIns error:nil] : @[]) {
-      NSString *info = [[plugIns stringByAppendingPathComponent:name] stringByAppendingPathComponent:@"Info.plist"];
-      [makers addObject:[NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleIdentifier"] ?: ident];
-    }
-  }
-  return makers;
-}
-
-// The app group containers of `makers` (nil: of all) in a directory of them: group identifier -> its directory's name.
-static NSDictionary<NSString *, NSString *> *GroupsIn(NSString *dir, NSSet<NSString *> *makers) {
-  NSMutableDictionary *found = [NSMutableDictionary dictionary];
-  for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
-    NSDictionary *m = [NSDictionary dictionaryWithContentsOfFile:[[dir stringByAppendingPathComponent:name] stringByAppendingPathComponent:kMetadata]];
-    if ((!makers || [makers containsObject:m[@"MCMMetadataCreator"] ?: @""]) && [m[@"MCMMetadataIdentifier"] isKindOfClass:NSString.class]) {
-      found[m[@"MCMMetadataIdentifier"]] = name;
-    }
-  }
-  return found;
 }
 
 static NSString *Save(NSString *ident, NSString *profile, NSString *to) {
@@ -69,13 +30,13 @@ static NSString *Save(NSString *ident, NSString *profile, NSString *to) {
     return [NSString stringWithFormat:@"Can't clone the app's container: %s", strerror(errno)];
   }
   SRDiscard([to stringByAppendingPathComponent:@"Container/Library/SimRun/Shared"]);
-  NSSet *makers = MakersFor(ident, profile);
-  for (SRPlatform platform in Platforms()) {
+  NSSet *makers = SRMakersFor(ident, profile);
+  for (SRPlatform platform in SRPlatforms()) {
     NSString *shared = [SREnvironment sharedDirectoryForIdentifier:ident profile:profile platform:platform];
     NSString *part = [to stringByAppendingPathComponent:platform];
     [NSFileManager.defaultManager createDirectoryAtPath:part withIntermediateDirectories:YES attributes:nil error:nil];
-    NSString *groups = [shared stringByAppendingPathComponent:kGroups];
-    for (NSString *name in GroupsIn(groups, makers).allValues) {
+    NSString *groups = [shared stringByAppendingPathComponent:SRAppGroupsFolder];
+    for (NSString *name in SRAppGroupsIn(groups, makers).allValues) {
       if (!Clone([groups stringByAppendingPathComponent:name], [[part stringByAppendingPathComponent:@"Groups"] stringByAppendingPathComponent:name])) {
         return [NSString stringWithFormat:@"Can't clone an app group's container: %s", strerror(errno)];
       }
@@ -105,10 +66,10 @@ static NSString *Import(NSString *ident, NSString *simulator, NSString *to) {
   if (!Clone(data, container)) {
     return [NSString stringWithFormat:@"Can't clone the app's container: %s", strerror(errno)];
   }
-  [NSFileManager.defaultManager removeItemAtPath:[container stringByAppendingPathComponent:kMetadata] error:nil];
+  [NSFileManager.defaultManager removeItemAtPath:[container stringByAppendingPathComponent:SRContainerMetadata] error:nil];
   for (NSString *path in groups.allValues) {
     NSString *copy = [[[to stringByAppendingPathComponent:SRPlatformIOS] stringByAppendingPathComponent:@"Groups"] stringByAppendingPathComponent:path.lastPathComponent];
-    NSString *file = [copy stringByAppendingPathComponent:kMetadata];
+    NSString *file = [copy stringByAppendingPathComponent:SRContainerMetadata];
     if (!Clone(path, copy)) {
       return [NSString stringWithFormat:@"Can't clone an app group's container: %s", strerror(errno)];
     }
@@ -125,13 +86,13 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
   }
   // cfprefsd takes a domain a container lacks from here
   [NSFileManager.defaultManager removeItemAtPath:[[SREnvironment dataDirectory] stringByAppendingFormat:@"/Library/Preferences/%@.plist", ident] error:nil];
-  NSSet *makers = MakersFor(ident, profile);
-  for (SRPlatform platform in Platforms()) {
+  NSSet *makers = SRMakersFor(ident, profile);
+  for (SRPlatform platform in SRPlatforms()) {
     NSString *part = [from stringByAppendingPathComponent:platform], *savedGroups = [part stringByAppendingPathComponent:@"Groups"];
     NSString *shared = [SREnvironment sharedDirectoryForIdentifier:ident profile:profile platform:platform];
-    NSString *groups = [shared stringByAppendingPathComponent:kGroups];
-    NSDictionary *now = GroupsIn(groups, nil), *saved = GroupsIn(savedGroups, nil);
-    for (NSString *group in [[NSSet setWithArray:GroupsIn(groups, makers).allKeys] setByAddingObjectsFromArray:saved.allKeys]) {
+    NSString *groups = [shared stringByAppendingPathComponent:SRAppGroupsFolder];
+    NSDictionary *now = SRAppGroupsIn(groups, nil), *saved = SRAppGroupsIn(savedGroups, nil);
+    for (NSString *group in [[NSSet setWithArray:SRAppGroupsIn(groups, makers).allKeys] setByAddingObjectsFromArray:saved.allKeys]) {
       // in a named profile it is called like the group; containermanagerd knows a group by its directory's name, so one
       // that is there keeps it
       NSString *at = [groups stringByAppendingPathComponent:makers ? now[group] ?: NSUUID.UUID.UUIDString : group];
@@ -142,7 +103,7 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
         continue;
       }
       for (NSString *file in [NSFileManager.defaultManager contentsOfDirectoryAtPath:at error:nil]) {   // made since
-        if (![file isEqualToString:kMetadata]) {
+        if (![file isEqualToString:SRContainerMetadata]) {
           SRDiscard([at stringByAppendingPathComponent:file]);
         }
       }
@@ -179,7 +140,7 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
 // The apps that ran here (app/system/installed.m) and are called `name`.
 static NSArray<NSString *> *Called(NSString *name) {
   NSMutableOrderedSet<NSString *> *found = [NSMutableOrderedSet orderedSet];
-  for (SRPlatform platform in Platforms()) {
+  for (SRPlatform platform in SRPlatforms()) {
     NSString *apps = [[SREnvironment deviceDataDirectoryForPlatform:platform] stringByAppendingPathComponent:@"Library/SimRun/Apps"];
     for (NSString *ident in [NSFileManager.defaultManager contentsOfDirectoryAtPath:apps error:nil]) {
       NSString *path = [NSDictionary dictionaryWithContentsOfFile:[apps stringByAppendingPathComponent:ident]][@"path"];
@@ -208,7 +169,7 @@ static NSArray<NSString *> *Called(NSString *name) {
     }
   }
   BOOL (^known)(NSString *) = ^(NSString *ident) {
-    return (BOOL)([SREnvironment.containerIdentifiers containsObject:ident] || [NSFileManager.defaultManager fileExistsAtPath:StatesOf(ident)]);
+    return (BOOL)([SREnvironment.containerIdentifiers containsObject:ident] || [NSFileManager.defaultManager fileExistsAtPath:SRStatesOf(ident)]);
   };
   if (app && known(app)) {
     return app;
@@ -240,24 +201,13 @@ static NSArray<NSString *> *Called(NSString *name) {
   return [self identifierOf:app error:err];
 }
 
-- (NSDictionary *)describeState:(NSString *)name of:(NSString *)ident {
-  NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[[StatesOf(ident) stringByAppendingPathComponent:name] stringByAppendingPathComponent:@"Info.plist"]];
-  return info ? @{ @"id": ident, @"name": name, @"savedAt": info[@"savedAt"] ?: NSDate.distantPast, @"profile": info[@"profile"] ?: @"default" } : nil;
-}
-
 - (NSDictionary *)listStatesOf:(NSString *)only {
-  NSFileManager *fm = NSFileManager.defaultManager;
   NSMutableArray *states = [NSMutableArray array];
-  for (NSString *ident in only ? @[ only ] : [[fm contentsOfDirectoryAtPath:StatesOf(@"") error:nil] sortedArrayUsingSelector:@selector(compare:)]) {
+  for (NSString *ident in only ? @[ only ] : [[NSFileManager.defaultManager contentsOfDirectoryAtPath:SRStatesOf(@"") error:nil] sortedArrayUsingSelector:@selector(compare:)]) {
     if ([ident hasPrefix:@"."]) {   // .new, .trash
       continue;
     }
-    for (NSString *name in [[fm contentsOfDirectoryAtPath:StatesOf(ident) error:nil] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
-      NSDictionary *state = [self describeState:name of:ident];
-      if (state) {
-        [states addObject:state];
-      }
-    }
+    [states addObjectsFromArray:SRSavedStates(ident)];
   }
   return @{ @"states": states };
 }
@@ -286,16 +236,16 @@ static NSArray<NSString *> *Called(NSString *name) {
 
 - (NSDictionary *)keep:(NSString *)new problem:(NSString *)problem as:(NSString *)name of:(NSString *)ident profile:(NSString *)profile {
   if (!problem) {
-    NSString *path = [StatesOf(ident) stringByAppendingPathComponent:name];
+    NSString *path = [SRStatesOf(ident) stringByAppendingPathComponent:name];
     [@{ @"savedAt": NSDate.date, @"profile": profile ?: @"default" } writeToFile:[new stringByAppendingPathComponent:@"Info.plist"] atomically:NO];
-    [NSFileManager.defaultManager createDirectoryAtPath:StatesOf(ident) withIntermediateDirectories:YES attributes:nil error:nil];
+    [NSFileManager.defaultManager createDirectoryAtPath:SRStatesOf(ident) withIntermediateDirectories:YES attributes:nil error:nil];
     SRDiscard(path);
     problem = rename(new.fileSystemRepresentation, path.fileSystemRepresentation) ? @(strerror(errno)) : nil;
   }
   if (problem) {
     SRDiscard(new);
   }
-  return problem ? SRError(@"failed", @"%@", problem) : [self describeState:name of:ident];
+  return problem ? SRError(@"failed", @"%@", problem) : SRStateNamed(name, ident);
 }
 
 // New profiles with the data of another, for `simrun capture -p`.
@@ -342,6 +292,10 @@ static NSArray<NSString *> *Called(NSString *name) {
     [client finish:[self listStatesOf:ident]];
     return;
   }
+  if ([what isEqual:@"empty"]) {
+    [self give:nil state:@{ @"id": ident } to:ident profile:profile client:client];
+    return;
+  }
   if (!name || [SREnvironment problemWithProfileName:name]) {   // as with a profile, it names a directory
     [client finish:SRError(@"usage", @"Invalid name for a state: use up to 64 letters, digits, spaces, '.', '_' and '-', not starting with '.' or a space")];
     return;
@@ -359,17 +313,22 @@ static NSArray<NSString *> *Called(NSString *name) {
     [client finish:[self saveState:name of:ident profile:profile]];
     return;
   }
-  NSDictionary *state = [self describeState:name of:ident];
+  NSDictionary *state = SRStateNamed(name, ident);
   if (!state) {
     [client finish:SRError(@"no_such_state", @"%@ has no state \"%@\" (simrun state list shows them)", ident, name)];
     return;
   }
-  NSString *path = [StatesOf(ident) stringByAppendingPathComponent:name];
+  NSString *path = [SRStatesOf(ident) stringByAppendingPathComponent:name];
   if ([what isEqual:@"delete"]) {
     SRDiscard(path);
     [client finish:state];
     return;
   }
+  [self give:path state:state to:ident profile:profile client:client];
+}
+
+// The data at `from`, a state's directory, or nil for none.
+- (void)give:(NSString *)from state:(NSDictionary *)state to:(NSString *)ident profile:(NSString *)profile client:(SRClient *)client {
   // A running app would go on with the data it has in memory, and write it.
   dispatch_group_t gone = dispatch_group_create();
   for (SRRequest *r in [self launchesOf:ident profile:profile]) {
@@ -387,9 +346,9 @@ static NSArray<NSString *> *Called(NSString *name) {
     [self stopSimDaemonsNamed:@"cfprefsd"];   // it has the app's preferences in memory
     NSString *container = [SREnvironment containerPathForIdentifier:ident profile:profile];
     BOOL disposable = access(container.fileSystemRepresentation, F_OK) || SRIsDisposable(container);
-    NSString *why = Restore(ident, profile, path);
+    NSString *why = Restore(ident, profile, from ?: SRStatesOf(@".none"));
     SRSetDisposable(container, disposable);
-    LOG(@"restored state %@ of %@ in profile %@%@", name, ident, profile ?: @"default", why ? [@": " stringByAppendingString:why] : @"");
+    LOG(@"restored state %@ of %@ in profile %@%@", state[@"name"] ?: @"(empty)", ident, profile ?: @"default", why ? [@": " stringByAppendingString:why] : @"");
     NSMutableDictionary *reply = [state mutableCopy];
     reply[@"profile"] = profile ?: @"default";
     [client finish:why ? SRError(@"failed", @"%@", why) : reply];

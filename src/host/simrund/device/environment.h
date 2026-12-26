@@ -70,7 +70,7 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 + (NSArray<SRDeviceType *> *)deviceTypesForRuntime:(SRRuntime *)runtime;
 // The one of those with this identifier (or name), or nil.
 + (SRDeviceType *)deviceTypeWithIdentifier:(NSString *)identifier runtime:(SRRuntime *)runtime;
-// What an app runs as unless it is set to another one (Launch With…): SIMRUN_DEVICE (identifier or name) if `runtime`
+// What an app runs as unless it is set to another one (Run With…): SIMRUN_DEVICE (identifier or name) if `runtime`
 // supports it, else for iOS the newest supported iPhone with a 1206x2622 screen (a 6.3-inch Pro, preferably), else
 // the newest supported iPhone, and for watchOS the newest supported Apple Watch; else the first supported device
 // type; nil if there is none.

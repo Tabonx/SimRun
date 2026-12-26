@@ -7,6 +7,12 @@
 #import "settings.h"
 #import "device/environment.h"
 #import "hub/hub.h"
+#import "keychain/keychainwindow.h"
+#import "run/sheet.h"
+#import "running/running.h"
+
+NSString *const SRGetRuntime = @"Get one in Xcode, in Settings under Components.";
+static NSString *const kRelaunch = @"--relaunch=";
 
 static NSString *PortName(void) {
   return [SRAppID() stringByAppendingString:@".interface"];
@@ -44,6 +50,25 @@ NSAlert *SRAlert(NSString *title, NSString *text) {
   alert.messageText = title;
   alert.informativeText = text;
   alert.window.preventsApplicationTerminationWhenModal = NO;
+  return alert;
+}
+NSAlert *SRDeletingAlert(NSString *title, NSString *text, NSString *verb, NSString *instead) {
+  NSAlert *alert = SRAlert(title, text);
+  NSButton *delete = [alert addButtonWithTitle:verb];
+  delete.hasDestructiveAction = YES;
+  delete.keyEquivalent = @"";
+  if (instead) {
+    [alert addButtonWithTitle:instead].keyEquivalent = @"\r";
+  }
+  NSButton *cancel = [alert addButtonWithTitle:@"Cancel"];
+  if (!instead) {
+    cancel.keyEquivalent = @"\r";
+    NSButton *escape = [NSButton buttonWithTitle:@"" target:cancel action:@selector(performClick:)];   // a button has one key
+    escape.keyEquivalent = @"\e";
+    escape.frame = NSZeroRect;
+    escape.accessibilityElement = NO;
+    [alert.window.contentView addSubview:escape];
+  }
   return alert;
 }
 
@@ -169,7 +194,11 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
     return;
   }
   if (files.count) {
-    [self launcherWith:files];
+    [self runFiles:files];
+  } else if ([args.firstObject hasPrefix:kRelaunch]) {
+    [self relaunch:[args.firstObject substringFromIndex:kRelaunch.length]];
+  } else if ([args containsObject:@"--run"]) {
+    [self runApp:nil];
   } else if ([args containsObject:@"--settings"]) {
     [self showSettings:nil];
   } else if ([args containsObject:@"--behind"]) {
@@ -202,7 +231,7 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
 }
 // Without a window it has no Dock icon, and without its menu bar item either it isn't needed.
 - (void)settle {
-  if (self.hasWindow) {
+  if (self.hasWindow || _busy) {
     return;
   }
   NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
@@ -239,21 +268,68 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
   [SRSettings.shared show];
 }
 - (void)runApp:(id)sender {
-  [self launcherWith:@[]];
+  [SRHub.shared chooseApp];
 }
-- (void)launcherWith:(NSArray<NSString *> *)files {
-  if (!SREnvironment.runtimeRoot) {
-    [self say:@"No iOS Simulator runtime found" because:@"Install an iOS Simulator runtime in Xcode (Settings ▸ Components), then open SimRun again."];
-    [self settle];
-    return;
-  }
-  [NSApp yieldActivationToApplicationWithBundleIdentifier:[SRAppID() stringByAppendingString:@".server"]];
-  SRSimrun([@[ @"launcher" ] arrayByAddingObjectsFromArray:files], ^(NSString *problem) {
+- (void)runWith:(SRRun *)run {
+  [SRHub.shared runWith:run];
+}
+- (void)runFiles:(NSArray<NSString *> *)files {
+  for (NSString *file in files) {
+    NSString *path = file.stringByStandardizingPath, *problem = [SRAppInfo problemWithAppAtPath:path];
     if (problem) {
-      [self say:@"The app can’t be opened" because:problem];
+      [self say:[NSString stringWithFormat:@"%@ can’t run", path.lastPathComponent] because:problem];
+    } else {
+      [[SRRun runOf:[SRBuild buildAtPath:path]] start];
     }
-    [self settle];
+  }
+  [self settle];
+}
+// From the menu of a run's window, whose server knows no options.
+- (void)relaunch:(NSString *)what {
+  NSUInteger comma = [what rangeOfString:@","].location;
+  NSString *launchID = comma == NSNotFound ? nil : [what substringToIndex:comma], *socket = comma == NSNotFound ? nil : [what substringFromIndex:comma + 1];
+  _busy++;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSString *runs = SRAskServer(socket ?: @"", @{ @"action": @"list" }, 5)[@"runs"];
+    NSDictionary *record = launchID ? [NSDictionary dictionaryWithContentsOfFile:[runs stringByAppendingFormat:@"/%@.plist", launchID]] : nil;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      NSString *app = record[@"app"], *problem = app ? [SRAppInfo problemWithAppAtPath:app] : @"SimRun doesn’t know this run any more.";
+      if (problem) {
+        [self say:@"The app can’t run again" because:problem];
+      } else {
+        SRRun *run = [SRRun runOf:[SRBuild buildAtPath:app]];
+        run.profile = record[@"profile"];
+        run.replaces = launchID;
+        run.socket = socket;
+        [self runWith:run];
+      }
+      self->_busy--;
+      [self settle];
+    });
   });
+}
+- (void)showKeychainOf:(NSString *)app {
+  [SRKeychainWindow.shared showWithFilter:app];
+}
+- (void)showKeychain:(id)sender {
+  [self showKeychainOf:nil];
+}
+- (void)sayNoRuntime {
+  NSAlert *alert = SRAlert(@"No iOS Simulator runtime", SRGetRuntime);
+  [alert addButtonWithTitle:@"Open Xcode"];
+  [alert addButtonWithTitle:@"Cancel"];
+  [NSApp activate];
+  if ([alert runModal] == NSAlertFirstButtonReturn) {
+    [self openXcode:nil];
+  }
+}
+- (void)openXcode:(id)sender {
+  NSURL *xcode = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.dt.Xcode"];
+  if (xcode) {
+    [NSWorkspace.sharedWorkspace openApplicationAtURL:xcode configuration:NSWorkspaceOpenConfiguration.configuration completionHandler:nil];
+  } else {
+    [self say:@"Xcode isn’t on this Mac" because:@"SimRun needs it for its Simulator runtimes. Get it from the App Store."];
+  }
 }
 - (void)say:(NSString *)title because:(NSString *)why {
   [NSApp activate];
@@ -289,6 +365,7 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
   add(edit, @"Paste", @selector(paste:), @"v", 0);
   add(edit, @"Select All", @selector(selectAll:), @"a", 0);
   add(window, @"Show All Runs", @selector(showAllRuns:), @"o", NSEventModifierFlagOption);
+  add(window, @"Keychain", @selector(showKeychain:), @"k", NSEventModifierFlagShift);
   [window addItem:NSMenuItem.separatorItem];
   add(window, @"Minimize", @selector(performMiniaturize:), @"m", 0);
   add(window, @"Bring All to Front", @selector(arrangeInFront:), @"", 0);
