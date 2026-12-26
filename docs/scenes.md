@@ -164,8 +164,8 @@ passes the real `[UIScreen mainScreen].displayConfiguration`, which UIKit builds
   and `FBSWorkspaceInitialize`, and they answer only where the module runs (`SRModuleOn`). If another module needed
   these too, the code would have to be merged (dyld uses one interposer per symbol).
 - The main scene is created right after `FBSWorkspaceInitialize`.
-- `void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground)` handles resize and foreground/background, and applies the
-  settings and the orientation as they are now (host window resize, minimise, and so on).
+- `void SRScenesUpdate(CGFloat w, CGFloat h)` handles resize, and applies the settings and the orientation as they are now.
+  Only `SRScenesSend` moves the scene to the foreground or background.
 - `SRScenesSetLayersCallback(cb, ctx)` / `SRScenesGetMainContextID()` report the scene's CAContext id(s) to put in a
   CALayerHost or render server display.
 - The key private API, if the code is re-implemented elsewhere: the interposed `FBSWorkspaceInitialize`; ivars of
