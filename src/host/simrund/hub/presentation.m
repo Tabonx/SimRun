@@ -79,6 +79,18 @@ NSDictionary *SRCheckoutNames(NSSet<NSString *> *keys) {
   }
   return names;
 }
+NSDictionary *SRNameCheckouts(NSArray<SRThing *> *runs, NSString *also) {
+  NSMutableSet *keys = [NSMutableSet setWithArray:[runs valueForKey:@"checkoutKey"]];
+  if (also) {
+    [keys addObject:also];
+  }
+  NSDictionary *names = SRCheckoutNames(keys);
+  for (SRThing *t in runs) {
+    NSString *key = t.checkoutKey;
+    t.checkoutFolder = [names[key] substringFromIndex:[key rangeOfString:@"\n"].location];
+  }
+  return names;
+}
 static NSString *Checkout(SRThing *t) {
   return t.simulator ? @"Simulator" : SRRunPlace(t.info, @[]) ?: @"No checkout";
 }
@@ -93,6 +105,9 @@ static NSString *Checkout(SRThing *t) {
 }
 - (NSString *)checkoutKey {
   return [NSString stringWithFormat:@"%@\n%@", Checkout(self), self.info[@"root"] ?: self.userFolder ?: @""];
+}
+- (NSString *)appIdentifier {
+  return [self.info[@"bundleID"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
 }
 - (NSString *)profile {
   return self.info[@"profile"] ?: @"Default";

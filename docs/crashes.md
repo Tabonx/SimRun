@@ -32,7 +32,7 @@ The files are the newest 50 in `crashes/` next to SimRun's log (`~/Library/Logs/
   under lldb, to see the backtrace.
 - **An exception** is shown where it was thrown rather than where the app aborted. Its reason is on the app's stderr: macOS's
   report leaves it out for simulator processes.
-- **The last 20 lines of output** are included when SimRun has them: for detached apps, those launched from the launcher and
+- **The last 20 lines of output** are included when SimRun has them: for detached apps, those started from SimRun's window and
   Watch apps. With a plain `simrun run` the app writes straight to the terminal, so they are just above.
 - **Logger and os_log messages** go nowhere under SimRun, not even to the Mac's log, as there is no logd. Run the app with
   `OS_ACTIVITY_DT_MODE=1` to get them on stderr with the rest.

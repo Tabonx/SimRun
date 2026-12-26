@@ -1,7 +1,7 @@
 # Keeping an app out of the Mac's files
 
 Apps run as you, so by default an app reaches every file you do, as in Apple's Simulator. `simrun run --sandbox` (or
-`SANDBOX=1`, or Launch With… ▸ Files in the launcher) confines one to what a phone would give it. `simrun test --sandbox`
+`SANDBOX=1`, or Run With… ▸ Shared with the Mac ▸ Files) confines one to what a phone would give it. `simrun test --sandbox`
 does so to tests.
 
 | | With `--sandbox` |

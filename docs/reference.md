@@ -61,24 +61,24 @@ bundle ID.
 
 SimRun reads its variables (`SIMRUN_*`, `SIMNS_*`, `SIMRUND_*`) when it starts: from `simrun`'s environment when
 `simrun` starts it. An app gets the environment of the `simrun run` that launched it, so the component variables
-(`HID_VERBOSE=1`, `PBOARD_DISABLE=1`, `OS_ACTIVITY_DT_MODE=1`, …) go before `simrun run`; for launcher launches, set
-them in Launch With….
+(`HID_VERBOSE=1`, `PBOARD_DISABLE=1`, `OS_ACTIVITY_DT_MODE=1`, …) go before `simrun run`; for a run from
+SimRun's window, set them under Run With… ▸ Arguments and environment.
 
 | Variable | Effect |
 |---|---|
-| `SIMRUN_RUNTIME_ROOT=<…/RuntimeRoot>` | SimRun's own runtime, instead of the one chosen in the Settings (default: the newest installed): its shared services', and apps' unless they have their own (Launch With…, `simrun run --runtime`) |
+| `SIMRUN_RUNTIME_ROOT=<…/RuntimeRoot>` | SimRun's own runtime, instead of the one chosen in the Settings (default: the newest installed): its shared services', and apps' unless they have their own (Run With…, `simrun run --runtime`) |
 | `SIMRUN_WATCH_RUNTIME_ROOT=<…/RuntimeRoot>` | The watchOS runtime watch apps run on unless they have their own, instead of the newest installed ([watchos.md](watchos.md)) |
-| `SIMRUN_DEVICE=<identifier or name>` | The device type apps run as unless they have their own (Launch With…, `simrun run --device`), e.g. `"iPhone SE (3rd generation)"`, when their runtime supports it; else the runtime's default ([architecture.md](architecture.md#devices)). `simrun devices` lists them |
+| `SIMRUN_DEVICE=<identifier or name>` | The device type apps run as unless they have their own (Run With…, `simrun run --device`), e.g. `"iPhone SE (3rd generation)"`, when their runtime supports it; else the runtime's default ([architecture.md](architecture.md#devices)). `simrun devices` lists them |
 | `SIMRUN_METRICS=dir` | Where the devices' display metrics are kept (default `~/Library/Caches/dev.simrun.SimRun/DeviceMetrics`) ([fidelity.md](fidelity.md#the-devices-metrics)) |
 | `SIMRUN_DATA=dir` | Shared data directory (default `~/Library/Developer/SimRun/data`) |
 | `SIMNS_QUIET=1` | Hide simns's log (in SimRun's log, `simrun log`) of every service lookup (`OK` / `MISSING`) — leave it on to see what an app needs |
 | `SIMNS_DAEMONS=a,b` / `none` | Labels of real sim daemons simns may launch on demand |
 | `SIMNS_DAEMON_INSERT=label=lib,…` | Libraries a daemon gets as `DYLD_INSERT_LIBRARIES` (SimRun sets `com.apple.wcd=…/wcd.dylib`, [pairing.md](pairing.md#watchconnectivity), `com.apple.containermanagerd=…/containermanagerd.dylib`, and `com.apple.cfprefsd.xpc.daemon=…/cfprefsd.dylib`, [simns.md](simns.md#on-demand-sim-daemons), and `com.apple.locationd=…/locationd.dylib`, [system.md](system.md#location)) |
-| `SIMAPP_EXTRA_INSERT=x.dylib` | Inject an extra sim dylib into apps launched from the launcher (`simrun run --insert` for one launch) |
-| `AUDIO_MUTE=1` | The app is silent: CoreAudio's per-process switch (`kAudioHardwarePropertyProcessIsAudible`) for everything it plays, its web views' helper processes too, and its system sounds aren't played (`simrun run --mute`, Launch Options ▸ Mute) |
-| `AUDIO_INPUT=mac \| system \| <file>` | What the app records ([microphone.md](microphone.md)): the Mac's default input device (default); what the Mac plays, every process but the app (a CoreAudio process tap); or the audio file, from its start each time the app starts recording, then silence (`simrun run --mic`, Launch Options ▸ Microphone). The app's microphone permission takes SimRun's permission on the Mac for the source (none for a file) ([microphone.md](microphone.md#permission)) |
+| `SIMAPP_EXTRA_INSERT=x.dylib` | Inject an extra sim dylib into the apps started from SimRun's window (`simrun run --insert` for one launch) |
+| `AUDIO_MUTE=1` | The app is silent: CoreAudio's per-process switch (`kAudioHardwarePropertyProcessIsAudible`) for everything it plays, its web views' helper processes too, and its system sounds aren't played (`simrun run --mute`, Run With… ▸ Sound) |
+| `AUDIO_INPUT=mac \| system \| <file>` | What the app records ([microphone.md](microphone.md)): the Mac's default input device (default); what the Mac plays, every process but the app (a CoreAudio process tap); or the audio file, from its start each time the app starts recording, then silence (`simrun run --mic`, Run With… ▸ Microphone). The app's microphone permission takes SimRun's permission on the Mac for the source (none for a file) ([microphone.md](microphone.md#permission)) |
 | `AUDIO_INPUT_LOOP=1` | With `AUDIO_INPUT=<file>`: play the file over and over (`simrun run --mic-loop`) |
-| `CAMERA_INPUT=mac \| mac:<id-or-name> \| <file>` | What the app's camera sees ([camera.md](camera.md)): the Mac's default camera (default), a specific Mac camera by uniqueID or name, or a static image / video file (`simrun run --camera`, Launch Options ▸ Camera). A Mac camera needs SimRun's camera permission on the Mac; a file needs none ([camera.md](camera.md#permission)) |
+| `CAMERA_INPUT=mac \| mac:<id-or-name> \| <file>` | What the app's camera sees ([camera.md](camera.md)): the Mac's default camera (default), a specific Mac camera by uniqueID or name, or a static image / video file (`simrun run --camera`, Run With… ▸ Camera). A Mac camera needs SimRun's camera permission on the Mac; a file needs none ([camera.md](camera.md#permission)) |
 | `CAMERA_INPUT_LOOP=1` | With `CAMERA_INPUT=<video-file>`: play the video file over and over (`simrun run --camera-loop`) |
 | `CLOCK_RATE=manual \| jump \| <speed>`, `CLOCK_DATE=<s since 1970>`, `RANDOM_SEED=<number>` | The app's clock and random numbers ([determinism.md](determinism.md)) (`simrun run --clock`, `--date`, `--seed`) |
 | `NETWORK_RECORD=<file>`, `NETWORK_REPLAY=<file>`, `NETWORK_CONDITIONS=offline \| slow \| latency=<ms>,rate=<kB/s>` | The app's HTTP requests ([determinism.md](determinism.md#the-network)) (`simrun run --record`, `--replay`, `--network`) |
@@ -126,8 +126,8 @@ them in Launch With….
 
 ## Keyboard shortcuts
 
-In an app window: ⌘R relaunch, ⌥⌘R relaunch with other launch options, ⌥⌘L log (the app's stdout/stderr), ⌥⌘S copy a screenshot, ⌥⌘O all runs, ⌘, settings, ⌥⌘Y Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌥⌘I the run's inspector, ⌥⌘K its Conditions, ⌥⌘A light or dark, ⌥⌘↑ and ⌥⌘↓ text size, ⌥⌘← and ⌥⌘→ orientation, ⌘Q quit the app, ⌘W close the window (the app goes on). Edit menu commands (undo, redo, cut, copy, paste, delete,
-select all) and every other key with ⌘ go to the app. In SimRun's own windows: ⌘0 launcher, ⇧⌘K Keychain window, ⌘, settings.
+In an app window: ⌘R relaunch, ⌥⌘R relaunch with other options, ⌥⌘L log (the app's stdout/stderr, when SimRun keeps it), ⌥⌘S copy a screenshot, ⌥⌘O all runs, ⌘, settings, ⌥⌘Y Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌥⌘I the run's inspector, ⌥⌘K its Conditions, ⌥⌘A light or dark, ⌥⌘↑ and ⌥⌘↓ text size, ⌥⌘← and ⌥⌘→ orientation, ⌘Q quit the app, ⌘W close the window (the app goes on). Edit menu commands (undo, redo, cut, copy, paste, delete,
+select all) and every other key with ⌘ go to the app. In SimRun's own windows: ⌘N run an app, ⇧⌘K Keychain window, ⌘, settings.
 
 ## Known gaps
 

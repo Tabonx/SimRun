@@ -72,7 +72,6 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
         bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds from:(SRTemplate *)launchTemplate error:(NSString **)error;
 @property (readonly) BOOL runsScript;
 @property (readonly) BOOL terminated;     // -terminate or -terminateUntold was called: the app's end is no crash
-@property (readonly) NSString *output;   // what -captureOutputFrom: collected (its tail); nil if it doesn't
 - (void)terminate;   // end the app (client went away / Quit App)
 - (void)terminateUntold;   // at once, as iOS ends a suspended app and XCTest one under test
 // Stopped in the background, as iOS suspends apps: every script and command that needs it running wakes it first.
@@ -84,11 +83,6 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 // Has the app tell its permissions too. `done` (may be nil) runs once it has, or soon if it doesn't: it is suspended, busy or gone.
 - (void)readConditions:(dispatch_block_t)done;
 - (void)shareLocationRights:(NSDictionary<NSString *, NSString *> *)rights;   // of the same app in another profile: locationd keeps one
-// Collect the app's stdout/stderr from `fd` (read end of a pipe; the session owns it) into the log window and
-// ~/Library/Logs/SimRun/<title>.log. Used for apps launched from the launcher (no terminal).
-- (void)captureOutputFrom:(int)fd;
-@property (readonly) NSString *logPath;   // that file; nil if the output isn't collected
-- (void)showLog;
 // The app's screen as it last presented it, as an image of this type (public.png or public.jpeg), `scale` pixels a point.
 // `done` is called on any thread, with nil before the first frame: encoding takes long enough to hold up other apps.
 - (void)takeScreenshot:(NSString *)type scale:(double)scale then:(void (^)(NSData *image))done;

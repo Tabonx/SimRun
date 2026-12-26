@@ -269,7 +269,7 @@ int Connect(BOOL start, NSDictionary **err) {
   return s;
 }
 
-NSString *OtherSimrun(void) {
+static NSString *OtherSimrun(void) {
   char path[1024], own[PATH_MAX], wanted[PATH_MAX], running[PATH_MAX];
   simrund_socket_path(path, sizeof path);
   if (FindServer(own, sizeof own) || !realpath(own, wanted)) {

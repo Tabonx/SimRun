@@ -1,4 +1,4 @@
-// oldserver <socket>: a SimRun from before the interface. Its app runs, so it doesn't retire, and it answers `show` with nothing.
+// oldserver <socket>: a SimRun from before the interface. Its app runs, so it doesn't retire.
 // Prints what it was asked, one JSON object per line.
 #import <Foundation/Foundation.h>
 #include "simrund_proto.h"

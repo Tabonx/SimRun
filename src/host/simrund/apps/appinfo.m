@@ -1,11 +1,10 @@
-// library.m — see library.h.
-#import "library.h"
+// appinfo.m — see appinfo.h.
+#import "appinfo.h"
 #import "device/environment.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <Security/Security.h>
 #include <mach-o/loader.h>
 #include <mach-o/fat.h>
-#include <pwd.h>
 #include <dlfcn.h>
 
 // IconServices (private): the icon pipeline SpringBoard itself renders home-screen icons with (macOS ships the same
@@ -27,9 +26,6 @@
 @interface NSObject (ISResourceProvider)
 - (BOOL)placeholder;
 @end
-
-NSNotificationName const SRLibraryDidChangeNotification = @"SRLibraryDidChange";
-static NSString *const kLibraryKey = @"SRLibraryPaths";
 
 // Platform (LC_BUILD_VERSION) of the arm64 slice of a Mach-O, or 0; its minimum OS version (xxxx.yy.zz nibbles) in
 // *minos and whether it is encrypted (an App Store build) in *encrypted, if given.
@@ -252,83 +248,5 @@ static BOOL IsUnsealed(NSString *app) {
     url = [NSURL fileURLWithPath:dir isDirectory:YES];
   });
   return url;
-}
-@end
-
-@implementation SRLibrary {
-  NSMutableArray<SRAppInfo *> *_apps;
-}
-
-+ (instancetype)shared {
-  static SRLibrary *s;
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    s = [SRLibrary new];
-  });
-  return s;
-}
-
-- (instancetype)init {
-  if ((self = [super init])) {
-    _apps = [NSMutableArray array];
-    for (NSString *p in [SRDefaults() stringArrayForKey:kLibraryKey]) {
-      if ([NSFileManager.defaultManager fileExistsAtPath:p]) {
-        [_apps addObject:[SRAppInfo infoWithPath:p]];
-      }
-    }
-  }
-  return self;
-}
-- (NSArray<SRAppInfo *> *)apps {
-  return _apps;
-}
-- (void)save {
-  [SRDefaults() setObject:[_apps valueForKey:@"path"] forKey:kLibraryKey];
-  [NSNotificationCenter.defaultCenter postNotificationName:SRLibraryDidChangeNotification object:self];
-}
-- (SRAppInfo *)addPath:(NSString *)path {
-  path = path.stringByStandardizingPath;
-  for (SRAppInfo *a in _apps) {
-    if ([a.path isEqualToString:path]) {
-      return a;
-    }
-  }
-  SRAppInfo *a = [SRAppInfo infoWithPath:path];
-  [_apps addObject:a];
-  [_apps sortUsingComparator:^NSComparisonResult(SRAppInfo *x, SRAppInfo *y) {
-    return [x.name localizedCaseInsensitiveCompare:y.name];
-  }];
-  [self save];
-  return a;
-}
-- (void)removePath:(NSString *)path {
-  NSIndexSet *ix = [_apps indexesOfObjectsPassingTest:^BOOL(SRAppInfo *a, NSUInteger i, BOOL *stop) {
-    return [a.path isEqualToString:path];
-  }];
-  [_apps removeObjectsAtIndexes:ix];
-  [self save];
-}
-
-+ (NSArray<NSString *> *)xcodeSimulatorBuilds {
-  struct passwd *pw = getpwuid(getuid());
-  NSString *dd = [@(pw ? pw->pw_dir : "~") stringByAppendingPathComponent:@"Library/Developer/Xcode/DerivedData"];
-  NSFileManager *fm = NSFileManager.defaultManager;
-  NSMutableArray *out = [NSMutableArray array];
-  for (NSString *proj in [fm contentsOfDirectoryAtPath:dd error:nil]) {
-    NSString *products = [dd stringByAppendingFormat:@"/%@/Build/Products", proj];
-    for (NSString *cfg in [fm contentsOfDirectoryAtPath:products error:nil]) {
-      if (![cfg hasSuffix:@"-iphonesimulator"] && ![cfg hasSuffix:@"-watchsimulator"]) {
-        continue;
-      }
-      NSString *dir = [products stringByAppendingPathComponent:cfg];
-      for (NSString *f in [fm contentsOfDirectoryAtPath:dir error:nil]) {
-        NSString *p = [dir stringByAppendingPathComponent:f];
-        if ([f.pathExtension isEqualToString:@"app"] && ![SRAppInfo problemWithAppAtPath:p]) {
-          [out addObject:p];
-        }
-      }
-    }
-  }
-  return out;
 }
 @end

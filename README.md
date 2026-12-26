@@ -1,6 +1,6 @@
 # SimRun
 
-![A SwiftUI app running in its own window, next to SimRun's launcher and Keychain window](docs/images/screenshot.png)
+![A SwiftUI app running in its own window, next to SimRun's page about it](docs/images/screenshot.png)
 
 SimRun runs iPhone apps on your Mac, each in its own ordinary Mac window.
 
@@ -39,7 +39,7 @@ window, controlled with your mouse, trackpad and keyboard.
 
 - A Mac with Apple silicon
 - Xcode, with an iOS Simulator runtime installed (SimRun uses the newest one it finds; pick another in the
-  Settings, or for one app with Launch With…). For Apple Watch apps, a watchOS Simulator runtime too
+  Settings, or for one app with Run With…). For Apple Watch apps, a watchOS Simulator runtime too
 
 System Integrity Protection (SIP) can stay on, as macOS has it by default.
 
@@ -91,22 +91,18 @@ open build/SimRun.app
 SimRun shows everything that runs on your Mac. The first time it also offers to stay in the menu bar, where you see how many
 apps run, reach each of them and find out when one of yours has crashed.
 
-**Run App…** (⌘N) opens the launcher: your apps in the sidebar, and the selected app's details on the right: its version, the
-device and iOS runtime it runs as, and its **Profiles** (its data containers and what is running in each). To add an
-app, do any of the following:
+To run an app, do any of the following:
 
-- Drag an iOS Simulator `.app` onto the launcher window, or onto SimRun in Finder or the Dock.
-- Click **+** in the toolbar, or choose **File ▸ Add App…**
-- Choose **File ▸ Add Xcode Simulator Builds** to add everything you've built for the Simulator in Xcode.
-- In Finder, right-click an app and choose **Open With ▸ SimRun**.
+- Drag its iOS Simulator `.app` onto SimRun's window, or onto SimRun in Finder or the Dock.
+- In Finder, right-click it and choose **Open With ▸ SimRun**.
+- Choose **File ▸ Run App…** (⌘N). It lists every build that has run and everything you've built for the Simulator in
+  Xcode, by app and checkout. **Choose Other…** takes any other.
 
-SimRun remembers the list. Double-click an app (or click ▶ in the toolbar) to launch it. While it starts, its row
-shows a spinner; once its window is up, the row shows a green dot. The toolbar acts on the profile selected under
-**Profiles** (the default one if none is): it runs and stops the app, opens its launch options and its log, and its
-**⋯** menu has the rest. Right-click a profile for the same commands and its data container; right-click an app in
-the sidebar for its keychain items, Show in Finder and Remove from SimRun.
+An app that has run has a page under **Apps** in the sidebar, with its runs, its builds, its profiles (each has data of its
+own) and its saved states. **Run** starts the newest build. **Run With…** first asks for the build, profile, device, iOS
+version, the data to start with, arguments and more, and remembers all but the data for the next run.
 
-To see what SimRun can do, build the sample apps (`make test-apps`), then add `build/apps/Showcase.app` and launch it.
+To see what SimRun can do, build the sample apps (`make test-apps`), then drag `build/apps/Showcase.app` onto SimRun's window.
 
 How your Mac maps to an iPhone:
 
@@ -135,22 +131,20 @@ minutes with no apps running.
 
 ## Tips
 
-- **Your app keeps its data between launches**, just like on a phone. To start fresh, right-click the app in the
-  launcher and choose **App Container ▸ Reset…**. **App Container ▸ Show in Finder** opens its Documents, Library
-  and tmp folders.
-- **Check what an app saved in the keychain** with **Window ▸ Keychain** (⇧⌘K). Right-click an app in the launcher
-  and choose **Show Keychain Items** to see only that app's items.
+- **Your app keeps its data between launches**, just like on a phone. To start fresh, choose **Run With…** and
+  **Start with: No Data**, or a new profile, which leaves the data you have alone. On the app's page, a profile's menu has
+  **Show in Finder** for its Documents, Library and tmp folders.
+- **Check what an app saved in the keychain** with **Window ▸ Keychain** (⇧⌘K), or with **Show Keychain Items** in the menu
+  of **Default** on the app's page.
 - **Apps follow your Mac's language and region settings**: language, date and number formats, 24-hour time, and
   the first day of the week.
-- **Apple Watch apps run too.** Add a watchOS Simulator build (`Debug-watchsimulator`) like any app. It runs on the
+- **Apple Watch apps run too.** Open a watchOS Simulator build (`Debug-watchsimulator`) like any app. It runs on the
   newest watchOS runtime, in a window the size of the watch's screen. Scrolling with the mouse or trackpad turns the
   Digital Crown. Text fields and the status bar clock aren't supported yet ([details](docs/watchos.md)).
-- **iPhone apps can bring their Watch app.** An iPhone app with a Watch app in it can be expanded in the launcher's
-  sidebar (its disclosure arrow, or →), which lists iPhone apps and standalone Apple Watch apps separately. Turn on **Run … too** in its **Launch Options** (or
-  pass `--with-watch-app` to `simrun run`) and its Watch app runs on SimRun's Apple Watch with it, paired with its
-  iPhone: WatchConnectivity messages, application context and user info go between the two
-  ([details](docs/pairing.md)). To run only the Watch app, expand the iPhone app and select its Watch app.
-- **Run as a different iPhone or iPad**: hold ⌥ in the app's menu, choose **Launch With…** and pick a **Device**. You
+- **iPhone apps can bring their Watch app.** Turn on **Also run …** in **Run With…** (or pass `--with-watch-app` to
+  `simrun run`) and the Watch app in it runs on SimRun's Apple Watch with it, paired with its iPhone: WatchConnectivity
+  messages, application context and user info go between the two ([details](docs/pairing.md)).
+- **Run as a different iPhone or iPad**: choose **Run With…** and pick a **Device**. You
   can choose any device type the app's runtime supports. The app gets that model's screen size, safe areas and
   features such as the Dynamic Island. From the terminal, set `SIMRUN_DEVICE`:
 
@@ -162,14 +156,11 @@ minutes with no apps running.
   window only scales the picture; it doesn't change the screen size the app sees.
 - **See your app's `NSLog` and `os_log` messages** in the terminal by adding `OS_ACTIVITY_DT_MODE=1` before
   `simrun run`.
-- **Run an app twice with separate data** with profiles. Click **+** under the app's **Profiles** to make one, then
-  double-click it to launch the app with that profile's data container, next to the app in its default one. Each
-  profile has its own launch options (device, runtime, arguments…). From the terminal, `simrun run --profile alice …`
-  uses (and on first use creates) profile "alice"; `simrun profiles` lists them. Select a profile and click **−** (or
-  press ⌫) to delete it with its data. ⌘- or ⇧-click to select several profiles: the toolbar's Run, Stop and Log, the
-  context menu, and **−** then act on all of them.
+- **Run an app twice with separate data** with profiles: choose **Run With…** and **Profile: New Profile…**. Each profile
+  has a data container and run options of its own. From the terminal, `simrun run --profile alice …` uses (and on first
+  use creates) profile "alice"; `simrun profiles` lists them. A profile's menu on the app's page deletes it with its data.
 - **Run a build made for iPhone or iPad devices**, such as a development or ad hoc build someone sent you, or
-  Xcode's `Debug-iphoneos` build: add it or `simrun run` it like any other app. SimRun runs a copy converted for the
+  Xcode's `Debug-iphoneos` build: open it or `simrun run` it like any other app. SimRun runs a copy converted for the
   Simulator, made in about a second the first time and again whenever the app changes (they are kept in
   `~/Library/Caches/dev.simrun.SimRun/DeviceBuilds`, and can be deleted). App Store builds are encrypted and can't
   run. A converted app loses its entitlements, so its keychain items go in an access group named after its bundle ID.
@@ -179,12 +170,12 @@ minutes with no apps running.
   `simrun eval`, `screenshot` and `inspect`; answer their file pickers with `simrun pick`, and add `--mute` to
   silence them. Handy for coding agents and CI working in parallel while you use the Mac.
 - **Feed the microphone**: `simrun run --mic speech.m4a` gives the app an audio file to record, from its start each
-  time it starts recording, and `--mic system` what the Mac is playing; or pick either in Launch Options ▸
-  Microphone ([microphone.md](docs/microphone.md)). Recording from the Mac's microphone, or what it plays, takes
+  time it starts recording, and `--mic system` what the Mac is playing; or pick either in Run With… ▸
+  Sound, microphone, camera ([microphone.md](docs/microphone.md)). Recording from the Mac's microphone, or what it plays, takes
   SimRun's permission on the Mac (macOS asks the first time); without it apps are denied the microphone.
 - **Use your Mac's camera, or feed an image or video**: apps capture photos, video and QR codes from your Mac's camera
   by default (the green camera light is on only while an `AVCaptureSession` runs), or pass `simrun run --camera qr.png`
-  / `--camera clip.mov --camera-loop` (or Launch Options ▸ Camera) for repeatable testing without camera permission
+  / `--camera clip.mov --camera-loop` (or pick the file in Run With…) for repeatable testing without camera permission
   ([camera.md](docs/camera.md)).
 - **Tilt your MacBook** to move the app: on Apple silicon MacBooks, CoreMotion's accelerometer, gyro and device
   motion come from the Mac's own motion sensors, and the phone is the Mac's screen, so opening and closing the lid
@@ -234,7 +225,7 @@ There are many more settings for troubleshooting and debugging. See [Configurati
 - **Drag and drop only works within one app**, not between apps or between an app and the Mac.
 - **The keychain isn't secure.** Everything is stored unencrypted, and nothing ever asks for Face ID or a passcode.
 - **Apps aren't sandboxed** unless you ask for it. They run with your user account's full access to your files;
-  `simrun run --sandbox`, or Launch With… ▸ Files, keeps one out of them.
+  `simrun run --sandbox`, or Run With… ▸ Shared with the Mac ▸ Files, keeps one out of them.
 - **Of app extensions only widgets run,** to be drawn into images.
 - **Untested:** apps that bundle their own frameworks, and recording from the microphone.
 

@@ -2,13 +2,19 @@
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
+import concurrent.futures
+import contextlib
 import filecmp
+import glob
 import json
 import os
+import plistlib
 import re
+import select
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import tempfile
 import time
@@ -489,6 +495,209 @@ class Names(unittest.TestCase):
             self.assertEqual(simrun(command, "one/Named.app", cwd=self.directory).returncode, 0, command)
 
 
+class Interface(unittest.TestCase):
+    """what a person's click in the interface asks of the server"""
+
+    def setUp(self):
+        simrun("runtimes")   # starts it
+        lines = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout.splitlines()
+        self.environment = dict(line.removeprefix("export ").split("=", 1) for line in lines)
+        self.addCleanup(simrun, "profiles", "delete", "dev.cyan.sui", "clicked")
+        self.addCleanup(simrun, "quit", "SUI")
+
+    def send(self, **request):
+        connection = socket.socket(socket.AF_UNIX)
+        connection.connect(self.environment["SIMRUND_SOCKET"])
+        data = plistlib.dumps(request, fmt=plistlib.FMT_BINARY)
+        connection.sendall(struct.pack("=I", len(data)) + data)
+        return connection
+
+    def answer(self, connection):
+        with connection, connection.makefile("rb") as answer:
+            return plistlib.loads(answer.read(struct.unpack("=I", answer.read(4))[0]))
+
+    def ask(self, **request):
+        return self.answer(self.send(**request))
+
+    def run_app(self, ask=None, **more):
+        return (ask or self.ask)(**{**dict(action="run", detach=True, headless=True, owner="SimRun", argv=[SUI], env=[], variables={"AUDIO_MUTE": "1"}, profile="clicked"), **more})
+
+    def defaults(self, script):
+        return simrun("eval", "SUI", f"const d = objc.send('NSUserDefaults', 'standardUserDefaults'); {script}").stdout
+
+    def test_a_run_replaces_another(self):
+        first = self.run_app()
+        self.assertEqual(self.run_app()["code"], "already_running")
+        second = self.run_app(replaces=first["launchID"])
+        self.assertNotIn("error", second)
+        self.assertEqual([app["launchID"] for app in self.ask(action="list")["instances"]], [second["launchID"]])
+        third = self.ask(action="relaunch", instance=second["launchID"], owner="SimRun")   # not the first one again
+        self.assertNotIn("error", third)
+        simrun("quit", "SUI")
+        self.assertNotIn("error", self.run_app(replaces=third["launchID"]))
+
+    def test_the_app_starts_also_when_the_interface_goes_away(self):
+        self.run_app()
+        for asked in {"replaces": True}, {"replaces": True, "data": {}}:
+            with self.subTest(asked):
+                [before] = self.ask(action="list")["instances"]
+                self.run_app(self.send, **{**asked, "replaces": before["launchID"]}).close()
+                for _ in range(200):
+                    apps = [app["launchID"] for app in self.ask(action="list")["instances"]]
+                    if apps and apps != [before["launchID"]]:
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(simrun("eval", "SUI", "1 + 1").stdout, "2\n")
+
+    def test_starts_without_data(self):
+        self.run_app()
+        self.defaults("objc.send(d, 'setObject:forKey:', 'old', 'probe')")
+        self.assertNotIn("error", self.run_app(data={}))
+        self.assertEqual(len(running()), 1)
+        self.assertEqual(self.defaults("return String(objc.send(d, 'stringForKey:', 'probe'))"), "null\n")
+
+    def test_nothing_is_lost_for_a_run_that_cannot_start(self):
+        before = self.run_app()
+        self.defaults("objc.send(d, 'setObject:forKey:', 'old', 'probe')")
+        for asked in {"device": "iPhone 1", "data": {}}, {"device": "iPhone 1"}, {"runtime": "1.0", "data": {}}, {"data": {"state": "deleted"}}:
+            with self.subTest(asked):
+                refused = self.run_app(replaces=before["launchID"], **asked)
+                self.assertEqual((refused["code"], "shown" in refused), ("launch_failed", False))
+                self.assertEqual([app["launchID"] for app in self.ask(action="list")["instances"]], [before["launchID"]])
+                self.assertEqual(self.defaults("return objc.send(d, 'stringForKey:', 'probe')"), "old\n")
+
+    def saved(self, name):
+        """a run whose data is saved as `name` and has changed since"""
+        run = self.run_app()
+        self.keep("saved")
+        self.assertEqual(simrun("state", "save", "SUI", name).returncode, 0)
+        self.addCleanup(simrun, "state", "delete", "dev.cyan.sui", name)
+        self.keep("changed")
+        return run
+
+    def keep(self, value):
+        self.defaults(f"objc.send(d, 'setObject:forKey:', '{value}', 'probe')")
+
+    def kept(self):
+        return self.defaults("return String(objc.send(d, 'stringForKey:', 'probe'))").strip()
+
+    def hang(self):
+        """the app takes 5 s to end now"""
+        self.addCleanup(block("SUI", 20).wait)
+
+    def test_a_profile_is_held_until_the_run_with_other_data_has_started(self):
+        self.saved("held")
+        for data, has in ({}, "null"), ({"state": "held"}, "saved"):
+            with self.subTest(data):
+                self.hang()
+                first = self.run_app(self.send, data=data)
+                time.sleep(1)
+                self.assertEqual(self.run_app()["code"], "already_running")
+                self.assertEqual(self.run_app(data={})["code"], "already_running")
+                self.assertIn("is being replaced", simrun("run", "--headless", "--mute", "-p", "clicked", SUI).stderr)
+                self.assertEqual(simrun_json("state", "restore", "dev.cyan.sui", "held", "-p", "clicked")[1]["error"]["code"], "failed")
+                self.assertEqual(simrun("profiles", "delete", "dev.cyan.sui", "clicked").returncode, 1)
+                app = self.answer(first)
+                self.assertNotIn("error", app)
+                self.assertEqual([run["launchID"] for run in self.ask(action="list")["instances"]], [app["launchID"]])
+                self.assertEqual(self.kept(), has)
+                self.assertTrue(os.path.isdir(os.path.join(self.environment["SIMRUN_DATA"], "Containers/Data/Profiles/dev.cyan.sui/clicked/Documents")))
+                self.keep("changed")
+
+    def test_a_profile_is_held_until_a_state_is_restored(self):
+        self.saved("held")
+        self.hang()
+        restore = self.send(action="state", do="restore", app="dev.cyan.sui", name="held", profile="clicked")
+        time.sleep(1)
+        self.assertEqual(self.run_app()["code"], "already_running")
+        self.assertEqual(self.answer(restore)["name"], "held")
+        self.assertEqual(simrun_json("state", "restore", "nowhere", "held", "-p", "clicked")[1]["error"]["code"], "no_such_app")
+        self.assertNotIn("error", self.run_app())
+        self.assertEqual(self.kept(), "saved")
+
+    def test_the_data_stays_if_the_run_is_given_up_or_its_state_goes(self):
+        self.saved("given up")
+        self.hang()
+        client = self.run_app(self.send, data={}, owner="an agent")
+        time.sleep(1)
+        client.close()
+        self.assertNotIn("error", self.run_app())
+        self.assertEqual(self.kept(), "changed")
+        self.hang()
+        client = self.run_app(self.send, data={"state": "given up"})
+        time.sleep(1)
+        self.assertEqual(simrun("state", "delete", "dev.cyan.sui", "given up").returncode, 0)
+        self.assertEqual(self.answer(client)["code"], "launch_failed")
+        self.assertNotIn("error", self.run_app())
+        self.assertEqual(self.kept(), "changed")
+
+    def test_the_server_stays_until_the_run_has_started(self):
+        for asked in [{"data": {}}] * 4 + [{"replaces": True}] * 2:
+            with self.subTest(asked):
+                before = self.run_app(data={})["launchID"]
+                run = self.run_app(self.send, **{key: before if value is True else value for key, value in asked.items()})
+                with concurrent.futures.ThreadPoolExecutor(4) as others:
+                    while not select.select([run], [], [], 0)[0]:
+                        for retired in [others.submit(self.ask, action="retire") for _ in range(8)]:
+                            self.assertEqual(retired.result().get("code"), "in_use")
+                self.assertNotIn("error", self.answer(run))
+
+    def test_a_build_that_cannot_be_copied_ends_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = shutil.copytree(SUI, os.path.join(folder, f"Device{os.getpid()}.app"))
+            subprocess.run(["vtool", "-set-build-version", "ios", "17.0", "26.0", "-replace", "-output", os.path.join(app, "SUI"), os.path.join(SUI, "SUI")],
+                           check=True, capture_output=True)
+            os.makedirs(os.path.join(app, "Frameworks", "Empty.framework"))
+            before = self.run_app()
+            self.keep("old")
+            for asked in {"data": {}}, {"replaces": before["launchID"]}:
+                with self.subTest(asked):
+                    self.assertIn("Couldn't make a copy", self.run_app(argv=[app], **asked)["error"])
+                    self.assertEqual([run["launchID"] for run in self.ask(action="list")["instances"]], [before["launchID"]])
+                    self.assertEqual(self.kept(), "old")
+        for left in glob.glob(os.path.expanduser(f"~/Library/Caches/dev.simrun.SimRun/DeviceBuilds/Device{os.getpid()}-*")):
+            os.rmdir(left)
+
+    def test_a_profile_has_one_run_whatever_the_case_of_its_name(self):
+        self.run_app()
+        self.assertEqual(self.run_app(profile="Clicked")["code"], "already_running")
+        simrun("quit", "SUI")
+        self.assertEqual(self.run_app(profile="Clicked")["profile"], "clicked")
+
+    def test_a_state_replaces_the_groups_it_has_and_the_app_made(self):
+        self.run_app()
+        simrun("quit", "SUI")
+        self.assertEqual(simrun("state", "save", "dev.cyan.sui", "groups", "-p", "clicked").returncode, 0)
+        self.addCleanup(simrun, "state", "delete", "dev.cyan.sui", "groups")
+        data = self.environment["SIMRUN_DATA"]
+        now, saved = os.path.join(data, "Containers/Shared/AppGroup"), os.path.join(data, "States/dev.cyan.sui/groups/iOS/Groups")
+
+        def group(folder, name, creator, content):
+            path = os.path.join(folder, name)
+            os.makedirs(path)
+            self.addCleanup(shutil.rmtree, path, True)
+            with open(os.path.join(path, ".com.apple.mobile_container_manager.metadata.plist"), "wb") as file:
+                plistlib.dump({"MCMMetadataIdentifier": name, "MCMMetadataCreator": creator}, file)
+            with open(os.path.join(path, content), "w", encoding="utf-8"):
+                return path
+        shared, own, other = [group(now, name, creator, "old") for name, creator in
+                              [("group.shared", "dev.other"), ("group.own", "dev.cyan.sui"), ("group.other", "dev.other")]]
+        group(saved, "group.shared", "dev.cyan.sui", "new")
+        done = simrun("state", "restore", "dev.cyan.sui", "groups", "-p", "default")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([[name for name in os.listdir(path) if name[0] != "."] for path in (shared, own, other)], [["new"], [], ["old"]])
+
+    def test_notes_the_build(self):
+        started = self.run_app()["started"].replace(microsecond=0)
+        file = os.path.join(os.path.dirname(self.environment["SIMRUND_LOG"]), "builds", "dev.cyan.sui.plist")
+        for _ in range(100):
+            with contextlib.suppress(FileNotFoundError), open(file, "rb") as builds:
+                if plistlib.load(builds).get(os.path.realpath(SUI)) == started:
+                    return
+            time.sleep(0.1)
+        self.fail(f"{file} doesn't have the launch at {started}")
+
+
 class Server(unittest.TestCase):
     def test_gives_way_to_another_version_once_nothing_runs_in_it(self):
         self.gives_way()
@@ -496,7 +705,7 @@ class Server(unittest.TestCase):
     def test_gives_way_to_one_whose_server_was_the_app_itself(self):
         self.gives_way(lambda app: shutil.rmtree(os.path.join(app, "Contents", "Helpers", "SimRun.app")))
 
-    def test_the_launcher_opens_in_an_older_one_that_is_in_use(self):
+    def test_an_older_one_that_is_in_use_carries_on(self):
         directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
         self.addCleanup(shutil.rmtree, directory)
         contents = os.path.join(directory, "SimRun.app", "Contents")
@@ -513,15 +722,10 @@ class Server(unittest.TestCase):
             self.assertEqual(older.stdout.readline(), "ready\n")
             lines = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout.splitlines()
             environment = dict(line.removeprefix("export ").split("=", 1) for line in lines)
-            command = [os.path.join(ROOT, "build", "bin", "simrun")]
             environment = {**os.environ, **environment, "SIMRUND_SOCKET": address}
-            done = subprocess.run([*command, "launcher", SUI], env=environment, capture_output=True, text=True)
-            self.assertEqual((done.returncode, done.stderr), (0, ""))
-            asked = [json.loads(older.stdout.readline()) for _ in range(2)]
-            self.assertEqual([request["action"] for request in asked], ["retire", "show"])
-            self.assertEqual(asked[1]["open"], [os.path.realpath(SUI)])
-            done = subprocess.run([*command, "runtimes"], env=environment, capture_output=True, text=True)
-            self.assertEqual((done.returncode, done.stderr), (2, "simrun: unknown command runtimes\n"))   # its own carries on
+            done = subprocess.run([os.path.join(ROOT, "build", "bin", "simrun"), "runtimes"], env=environment, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (2, "simrun: unknown command runtimes\n"))
+            self.assertEqual(json.loads(older.stdout.readline())["action"], "retire")
         finally:
             older.kill()
             older.communicate()

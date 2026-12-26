@@ -9,7 +9,7 @@ Start here:
 - [checks.md](checks.md) — `make check`: the regression checks, and how to add one
 - [reference.md](reference.md) — scripts, environment variables, keyboard shortcuts and known gaps
 - [cli.md](cli.md) — `simrun` for coding agents: detached launches, exit statuses, `--json`, the MCP server
-- [hub.md](hub.md) — the overview by checkout, unused and ended runs, and booted simulators
+- [hub.md](hub.md) — the overview by checkout, the pages of apps, unused and ended runs, and booted simulators
 
 Write-ups of each part:
 

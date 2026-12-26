@@ -1,7 +1,7 @@
 // The SimRun server (macOS, AppKit): `SimRun --serve`, which simrun and the interface start on demand. SimRun without it is
 // the interface (interface/interface.h).
 //
-// One process owns every app window, the launcher, one set of host-side "sim2host" services (IOSurface, Metal, the
+// One process owns every app window, one set of host-side "sim2host" services (IOSurface, Metal, the
 // Mac pasteboard, file panels, motion sensors) and a `simns --serve` per iOS runtime in use (the launchd_sim stand-in, which also runs that runtime's
 // shared sim daemons): SimRun's own runtime's from the start, another runtime's once an app launched on it needs it.
 // Each iOS app is still its own process: it gets a private simns namespace layered over the global one of its
@@ -61,10 +61,17 @@ void SRLog(NSString *fmt, ...) {
     _problem = why;
   }
 }
+- (void)closeOutput {
+  for (NSNumber *fd in @[ @(_fd0), @(_fd1), @(_fd2) ]) {
+    if (fd.intValue >= 0) {
+      close(fd.intValue);
+    }
+  }
+  _fd0 = _fd1 = _fd2 = -1;
+}
 - (void)didExit:(int)status {
   _exitStatus = @(status);
   _pid = _session.pid;
-  _logPath = _logPath ?: _session.logPath;
   _lastUsed = self.lastUsed;
   if (_session.windowOpen) {
     _endedSession = _session;
@@ -82,7 +89,7 @@ void SRLog(NSString *fmt, ...) {
 }
 - (instancetype)init {
   if ((self = [super init])) {
-    _fd0 = _fd1 = _fd2 = _captureFD = -1;
+    _fd0 = _fd1 = _fd2 = -1;
     _started = _lastUsed = [NSDate date];
     _launchID = NSUUID.UUID.UUIDString;
   }
@@ -105,7 +112,6 @@ void SRLog(NSString *fmt, ...) {
     _simns = [NSMutableDictionary dictionary];
     _templates = [[SRTemplates alloc] initWithMost:4];
     _helperTemplates = [[SRTemplates alloc] initWithMost:8];
-    _launcher = [[SRLauncher alloc] initWithDelegate:self];
   }
   return self;
 }
@@ -202,73 +208,6 @@ void SRLog(NSString *fmt, ...) {
   }
 }
 
-// ---------------------------------------------------------------- SRLauncherDelegate
-// The launcher runs an app in any of its profiles, one instance per profile from here (simrun clients may start more).
-- (SRRequest *)requestForApp:(SRAppInfo *)app profile:(NSString *)profile {
-  for (SRRequest *r in _active) {
-    if ([r.appPath isEqualToString:app.path] && SameProfile(r.profile, profile)) {
-      return r;
-    }
-  }
-  for (SRRequest *r in _pending) {
-    if ([r.appPath isEqualToString:app.path] && SameProfile(r.profile, profile)) {
-      return r;
-    }
-  }
-  for (SRRequest *r in _preparing) {
-    if ([r.appPath isEqualToString:app.path] && SameProfile(r.profile, profile)) {
-      return r;
-    }
-  }
-  return nil;
-}
-- (SRAppState)stateForApp:(SRAppInfo *)app profile:(NSString *)profile {
-  SRRequest *r = [self requestForApp:app profile:profile];
-  if (!r) {
-    return SRAppStateStopped;
-  }
-  return r.session.isReady ? SRAppStateRunning : SRAppStateLaunching;
-}
-- (NSDictionary<NSString *, NSArray<NSNumber *> *> *)instancesOfApp:(SRAppInfo *)app {
-  NSMutableDictionary<NSString *, NSMutableArray *> *out = [NSMutableDictionary dictionary];
-  for (SRRequest *r in _active) {
-    if (r.session.pid <= 0 || ![r.appPath isEqualToString:app.path]) {
-      continue;
-    }
-    NSString *p = r.profile ?: @"default";
-    if (!out[p]) {
-      out[p] = [NSMutableArray array];
-    }
-    [out[p] addObject:@(r.session.pid)];
-  }
-  return out;
-}
-- (void)quitApp:(SRAppInfo *)app profile:(NSString *)profile {
-  [[self requestForApp:app profile:profile].session terminate];
-}
-- (void)showLogForApp:(SRAppInfo *)app profile:(NSString *)profile {
-  [self showLogOf:[self requestForApp:app profile:profile]];
-}
-
-- (void)resetDataForApp:(SRAppInfo *)app profile:(NSString *)profile {
-  if ([self requestForApp:app profile:profile]) {
-    return;   // running: it would recreate what we delete
-  }
-  NSString *ident = [SREnvironment containerIdentifierForExecutable:app.executablePath];
-  [self deleteContainerOf:ident profile:profile];
-  if (profile) {
-    [SREnvironment createContainerForIdentifier:ident profile:profile];   // empty: the profile stays
-  }
-}
-
-- (void)deleteProfile:(NSString *)profile ofApp:(SRAppInfo *)app {
-  if (!profile || [self requestForApp:app profile:profile]) {
-    return;
-  }
-  [self deleteContainerOf:[SREnvironment containerIdentifierForExecutable:app.executablePath] profile:profile];
-  [SRLaunchOptions removeOptionsForAppAtPath:app.path profile:profile];
-}
-
 // SIGTERM to the simns-spawned daemons with this process name; waits up to 1 s for them, then SIGKILL. (They are
 // simns's children: once exited they stay zombies until simns reaps them at the next lookup.)
 static BOOL ProcessGone(pid_t pid) {
@@ -301,70 +240,6 @@ static BOOL ProcessGone(pid_t pid) {
   for (NSNumber *p in pids) {
     kill(p.intValue, SIGKILL);
   }
-}
-
-- (void)launchApp:(SRAppInfo *)app profile:(NSString *)profile {
-  SRRequest *running = [self requestForApp:app profile:profile];
-  if (running) {
-    [running.session openWindow:SROpeningFront];
-  } else {
-    [self launchApp:app profile:profile replacing:nil];
-  }
-}
-- (void)relaunchApp:(SRAppInfo *)app profile:(NSString *)profile {
-  SRRequest *r = [self requestForApp:app profile:profile];
-  if (r.session) {   // else it isn't running, or still waits for its simns
-    [self start:[self requestAgain:r] replacing:r opening:SROpeningFront];
-  } else {
-    [self launchApp:app profile:profile];
-  }
-}
-- (void)relaunchAppWithItsOptions:(SRAppInfo *)app profile:(NSString *)profile {
-  SRRequest *r = [self requestForApp:app profile:profile];
-  if (r.session) {
-    [self launchApp:app profile:profile replacing:r];
-  } else {
-    [self launchApp:app profile:profile];
-  }
-}
-
-// Why an app can't run as its launch options say, or nil.
-static NSString *ProblemWithOptions(SRLaunchOptions *o, SRAppInfo *app) {
-  SRRuntime *rt = [SREnvironment defaultRuntimeForPlatform:app.platform];
-  if (!rt) {
-    return [NSString stringWithFormat:@"It is a %@ app, and no %@ Simulator runtime is installed. Install one in Xcode ▸ Settings ▸ Components.",
-                                      app.platform, app.platform];
-  }
-  rt = o.runtimeBuild ? [SREnvironment installedRuntimeWithBuild:o.runtimeBuild] : rt;
-  if (![rt.platform isEqualToString:app.platform]) {
-    return [NSString stringWithFormat:@"It is set to run on %@ runtime %@, which isn't installed. Choose another runtime in its Launch Options (in the launcher).",
-                                      app.platform, o.runtimeBuild];
-  }
-  if (o.deviceType && ![SREnvironment deviceTypeWithIdentifier:o.deviceType runtime:rt]) {
-    return [NSString stringWithFormat:@"It is set to run as device type %@, which %@ doesn't support. Choose another device in its Launch Options (in the launcher).",
-                                      o.deviceType, rt.name];
-  }
-  return nil;
-}
-
-// With the app's launch options (Launch With…).
-- (void)launchApp:(SRAppInfo *)app profile:(NSString *)profile replacing:(SRRequest *)before {
-  SRLaunchOptions *o = [SRLaunchOptions optionsForAppAtPath:app.path profile:profile];
-  NSString *problem = ProblemWithOptions(o, app);
-  if (problem) {
-    SRRequest *r = [SRRequest new];
-    r.title = app.name;
-    r.opening = SROpeningFront;
-    [self couldNotStart:r because:problem told:NO];
-    return;
-  }
-  NSMutableDictionary *d = [@{ @"argv": [@[ app.path ] arrayByAddingObjectsFromArray:o.launchArguments], @"env": [SREnvironment processEnvironment],
-                               @"variables": o.environmentVariables, @"withWatchApp": @(o.runsWatchApp), @"owner": SR_OWN } mutableCopy];
-  d[@"profile"] = profile;
-  d[@"runtime"] = o.runtimeBuild;
-  d[@"device"] = o.deviceType;
-  d[@"insert"] = NSProcessInfo.processInfo.environment[@"SIMAPP_EXTRA_INSERT"];
-  [self start:d replacing:before opening:SROpeningFront];
 }
 
 // ---------------------------------------------------------------- apps left behind

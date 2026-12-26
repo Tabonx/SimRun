@@ -175,7 +175,7 @@ strings), booleans, numbers and CGPoint, CGSize and CGRect convert both ways. An
 script. `objc.class(name)`, `objc.describe(obj)`, `objc.methods(className, filter)` and `objc.classes(filter)` explore
 the runtime.
 
-`SCRIPT_DISABLE=1` (or Launch Options ▸ Services) launches an app that can't run scripts; `SCRIPT_VERBOSE=1` logs
+`SCRIPT_DISABLE=1` launches an app that can't run scripts; `SCRIPT_VERBOSE=1` logs
 timings to its stderr.
 
 ## How it works

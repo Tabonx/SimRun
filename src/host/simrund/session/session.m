@@ -11,7 +11,6 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <mach/mach_time.h>
-#include <pwd.h>
 #include <mach/notify.h>
 #include "protocol.h"
 #include "template_proto.h"
@@ -449,11 +448,6 @@ static const NSTimeInterval kLate = 5;
   SRStateView *_stateView;
   uint64_t _drawnAt;   // CLOCK_UPTIME_RAW ns
   NSMutableArray<dispatch_block_t> *_whenUsable;
-  dispatch_source_t _outSource;
-  NSMutableString *_log;
-  NSFileHandle *_logFile;
-  NSWindow *_logWindow;
-  NSTextView *_logView;
   CFAbsoluteTime _spawnTime;
   uint32_t _shownSurfaceID, _shownChecksum;
   uint64_t _shownSince;   // SIMFB_CHECK diagnostics
@@ -650,9 +644,6 @@ static const NSTimeInterval kLate = 5;
     [self closeWindow];
   }
   _predecessor = nil;
-  if (_logWindow) {
-    _logWindow.title = [NSString stringWithFormat:@"%@ — Log (exited)", _title];
-  }
   if (self.onExit) {
     self.onExit(self, st);
   }
@@ -759,80 +750,6 @@ static const NSTimeInterval kLate = 5;
     [_view addSubview:view];
     SRAnnounce(_window, view.summary);
   }
-}
-
-- (void)captureOutputFrom:(int)fd {
-  _log = [NSMutableString string];
-  struct passwd *pw = getpwuid(getuid());   // not $HOME, which may be the simulated device's data dir
-  NSString *dir = [@(pw ? pw->pw_dir : "/tmp") stringByAppendingPathComponent:@"Library/Logs/SimRun"];
-  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-  NSString *path = [dir stringByAppendingPathComponent:[_title stringByAppendingPathExtension:@"log"]];
-  [NSFileManager.defaultManager createFileAtPath:path contents:nil attributes:nil];
-  _logPath = path;
-  _logFile = [NSFileHandle fileHandleForWritingAtPath:path];
-  fcntl(fd, F_SETFL, O_NONBLOCK);
-  dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, fd, 0, dispatch_get_main_queue());
-  __weak SRSession *weakSelf = self;
-  dispatch_source_set_event_handler(src, ^{
-    char buf[16384];
-    ssize_t n;
-    while ((n = read(fd, buf, sizeof buf)) > 0) {
-      [weakSelf appendOutput:[NSData dataWithBytes:buf length:n]];
-    }
-    if (n == 0 || !weakSelf) {
-      dispatch_source_cancel(src);   // EOF: the app (and anything it spawned) closed its output
-    }
-  });
-  dispatch_source_set_cancel_handler(src, ^{
-    close(fd);
-  });
-  dispatch_resume(src);
-  _outSource = src;
-}
-- (void)appendOutput:(NSData *)d {
-  [_logFile writeData:d];
-  NSString *s = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] ?: [[NSString alloc] initWithData:d encoding:NSISOLatin1StringEncoding];
-  if (!s) {
-    return;
-  }
-  [_log appendString:s];
-  if (_log.length > 2000000) {
-    [_log deleteCharactersInRange:NSMakeRange(0, _log.length - 1500000)];   // keep the tail
-  }
-  if (_logView) {
-    BOOL atEnd = NSMaxY(_logView.visibleRect) >= NSMaxY(_logView.bounds) - 20;
-    [_logView.textStorage appendAttributedString:[[NSAttributedString alloc] initWithString:s attributes:@{
-      NSFontAttributeName: [NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular], NSForegroundColorAttributeName: NSColor.textColor }]];
-    if (atEnd) {
-      [_logView scrollToEndOfDocument:nil];
-    }
-  }
-}
-- (NSString *)output {
-  return [_log copy];
-}
-- (void)showLog {
-  if (!_logWindow) {
-    _logWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 720, 420)
-        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
-        backing:NSBackingStoreBuffered defer:NO];
-    _logWindow.title = [NSString stringWithFormat:@"%@ — Log", _title];
-    _logWindow.releasedWhenClosed = NO;
-    NSScrollView *sv = [[NSScrollView alloc] initWithFrame:_logWindow.contentView.bounds];
-    sv.hasVerticalScroller = YES;
-    sv.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    _logView = [[NSTextView alloc] initWithFrame:sv.bounds];
-    _logView.editable = NO;
-    _logView.autoresizingMask = NSViewWidthSizable;
-    _logView.textContainerInset = NSMakeSize(6, 6);
-    sv.documentView = _logView;
-    _logWindow.contentView = sv;
-    [_logView.textStorage setAttributedString:[[NSAttributedString alloc] initWithString:_log ?: @"(this app's output goes to the terminal that launched it)\n" attributes:@{
-      NSFontAttributeName: [NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular], NSForegroundColorAttributeName: NSColor.textColor }]];
-    [_logWindow center];
-  }
-  [_logWindow makeKeyAndOrderFront:nil];
-  [_logView scrollToEndOfDocument:nil];
 }
 
 - (void)terminateUntold {

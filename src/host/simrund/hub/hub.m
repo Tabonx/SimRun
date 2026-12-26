@@ -1,9 +1,13 @@
 #import "hub.h"
 #import "actions.h"
+#import "apppage.h"
 #import "card.h"
 #import "details.h"
 #import "history.h"
 #import "sidebar.h"
+#import "interface/interface.h"
+#import "run/chooser.h"
+#import "run/sheet.h"
 #import "running/running.h"
 #import "window.h"
 
@@ -38,6 +42,12 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
 - (void)delete:(id)sender {
   self.command(YES);
 }
+- (void)setFrameSize:(NSSize)size {
+  if (size.width != NSWidth(self.frame)) {
+    [self.collectionViewLayout invalidateLayout];
+  }
+  [super setFrameSize:size];
+}
 - (NSMenu *)menuForEvent:(NSEvent *)event {
   NSIndexPath *path = [self indexPathForItemAtPoint:[self convertPoint:event.locationInWindow fromView:nil]];
   if (path && ![self.selectionIndexPaths containsObject:path]) {
@@ -64,7 +74,12 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   NSMenuItem *_menu;
   NSSearchToolbarItem *_search;
   NSArray<NSString *> *_sections;
-  NSDictionary<NSString *, NSArray<SRThing *> *> *_items, *_unused;
+  NSDictionary<NSString *, NSArray *> *_items;   // runs, or lines of an app's page
+  NSDictionary<NSString *, NSArray<SRThing *> *> *_unused;
+  SRApps *_apps;
+  SRAppPage *_appPage;
+  SRRunChooser *_chooser;
+  SRApp *_app;                                   // whose page it is
   NSDictionary<NSString *, SRThings *> *_trouble;
   NSArray<SRThing *> *_all;
   NSMutableSet *_expanded;
@@ -87,9 +102,14 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   _history = [SRHistory new];
   _expanded = [NSMutableSet set];
   __weak SRHub *weakSelf = self;
-  watch.onChange = _history.onChange = ^{
+  _apps = [SRApps new];
+  watch.onChange = _history.onChange = _apps.onChange = ^{
     [weakSelf refreshSoon];
   };
+  _chooser = [[SRRunChooser alloc] initWithApps:_apps
+                                         choose:^(SRBuild *build, BOOL with) {
+                                           [weakSelf choose:build with:with];
+                                         }];
   watch.wantsPicture = ^BOOL(SRThing *thing) {
     return [weakSelf visible:thing];
   };
@@ -100,7 +120,12 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   _window.title = @"All Runs";
   _window.releasedWhenClosed = NO;
   _window.delegate = self;
+  [_window registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]];
   _actions = [[SRRunActions alloc] initWithWatch:watch window:_window];
+  _appPage = [[SRAppPage alloc] initWithWindow:_window];
+  _appPage.onChange = ^{
+    [weakSelf refreshSoon];
+  };
   _grid = [SRHubGrid new];
   NSCollectionViewFlowLayout *layout = [NSCollectionViewFlowLayout new];
   layout.itemSize = NSMakeSize(132, 228);
@@ -119,6 +144,7 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   };
   _grid.allowsEmptySelection = YES;
   [_grid registerClass:SRHubCard.class forItemWithIdentifier:@"run"];
+  [_grid registerClass:SRPageLine.class forItemWithIdentifier:@"line"];
   [_grid registerClass:SRHubHeader.class forSupplementaryViewOfKind:NSCollectionElementKindSectionHeader withIdentifier:@"line"];
   _grid.delegate = self;
   _grid.dataSource = self;
@@ -206,7 +232,18 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   return @[ NSToolbarToggleSidebarItemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier, NSToolbarFlexibleSpaceItemIdentifier, @"review", @"run", @"search", @"details" ];
 }
 - (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
-  return [self toolbarDefaultItemIdentifiers:toolbar];
+  return [[self toolbarDefaultItemIdentifiers:toolbar] arrayByAddingObjectsFromArray:@[ @"app", @"with" ]];
+}
+- (void)arrangeToolbar {
+  NSToolbar *toolbar = _window.toolbar;
+  NSArray *shown = _app ? @[ @"app", @"with" ] : @[ @"review", @"run" ];
+  for (NSInteger n = 0; n < (NSInteger)toolbar.items.count; n++) {
+    NSString *item = toolbar.items[n].itemIdentifier;
+    if ([@[ @"review", @"run", @"app", @"with" ] containsObject:item] && ![shown containsObject:item]) {
+      [toolbar removeItemAtIndex:n];
+      [toolbar insertItemWithItemIdentifier:shown[[@[ @"run", @"with" ] containsObject:item]] atIndex:n];
+    }
+  }
 }
 - (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)identifier willBeInsertedIntoToolbar:(BOOL)flag {
   if ([identifier isEqual:@"search"]) {
@@ -218,6 +255,21 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
     return _search;
   }
   NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:identifier];
+  if ([identifier isEqual:@"app"] || [identifier isEqual:@"with"]) {
+    BOOL runs = [identifier isEqual:@"app"];
+    NSButton *button = [NSButton buttonWithTitle:runs ? @"Run" : @"Run With…" target:self action:runs ? @selector(runNewest:) : @selector(runNewestWith:)];
+    button.bezelStyle = NSBezelStyleToolbar;
+    if (runs) {
+      button.image = [NSImage imageWithSystemSymbolName:@"play.fill" accessibilityDescription:nil];
+      button.imagePosition = NSImageLeading;
+    }
+    item.view = button;
+    item.label = item.toolTip = button.title;
+    item.target = self;
+    item.action = button.action;
+    item.autovalidates = NO;
+    return item;
+  }
   if ([identifier isEqual:@"review"]) {
     item.view = _review;
     item.label = @"Review Unused…";
@@ -355,25 +407,37 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   }
   if (_watch.watching) {
     [_history update:groups];
+    [_apps lookBeside:_history.folders];
   }
+  [_chooser refresh];
   _details.showsServer = servers > 1;
-  _ready |= _watch.ready && _history.ended;
+  _ready |= _watch.ready && _history.ended && _apps.all;
   BOOL ready = _ready;
   NSArray *unused = _watch.leftBehind;
   NSArray<SRThing *> *known = [running arrayByAddingObjectsFromArray:_history.ended ?: @[]];
-  NSMutableSet *keys = [NSMutableSet setWithArray:[known valueForKey:@"checkoutKey"]];
-  if ([_sidebar.selection containsString:@"\n"]) {
-    [keys addObject:_sidebar.selection];
-  }
-  NSDictionary *names = SRCheckoutNames(keys);
-  for (SRThing *t in known) {
-    NSString *key = t.checkoutKey;
-    t.checkoutFolder = [names[key] substringFromIndex:[key rangeOfString:@"\n"].location];
-  }
-  if (ready) {
-    [_sidebar show:running names:names unused:unused.count ended:_history.ended.count];
+  NSDictionary *names = SRNameCheckouts(known, [_sidebar.selection containsString:@"\n"] ? _sidebar.selection : nil);
+  NSArray<SRApp *> *apps = [self appsWith:running];
+  if (ready && _apps.all) {
+    [_sidebar show:running names:names apps:apps unused:unused.count ended:_history.ended.count];
   }
   NSString *page = _sidebar.selection ?: @"All Runs";
+  SRApp *app = nil;
+  for (SRApp *a in apps) {
+    app = [page isEqual:SRAppPageKey(a)] ? a : app;
+  }
+  BOOL turned = (app != nil) != (_app != nil);
+  _app = app;
+  if (turned) {
+    [self arrangeToolbar];
+  }
+  if (app) {
+    [_appPage show:app];
+    for (NSToolbarItem *item in _window.toolbar.items) {
+      if ([@[ @"app", @"with" ] containsObject:item.itemIdentifier]) {
+        item.enabled = ((NSControl *)item.view).enabled = app.builds.count > 0;
+      }
+    }
+  }
   BOOL ended = [page isEqual:@"Ended"], all = [page isEqual:@"All Runs"];
   NSString *search = _search.searchField.stringValue;
   _all = ended ? _history.ended : SRSortedRuns(running);
@@ -387,13 +451,13 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   NSMutableArray *grid = [NSMutableArray array], *simulators = [NSMutableArray array], *filtered = [NSMutableArray array];
   if (ready) {
     for (SRThing *t in _all) {
-      if (![t matches:search] || !(all || ended || ([page isEqual:@"Unused"] ? t.leftBehind : !t.simulator && [page isEqual:t.checkoutKey]))) {
+      if (![t matches:search] || !(all || ended || (app ? [app.identifier isEqual:t.appIdentifier] : [page isEqual:@"Unused"] ? t.leftBehind : !t.simulator && [page isEqual:t.checkoutKey]))) {
         continue;
       }
       [filtered addObject:t];
       if (t.simulator) {
         [simulators addObject:t];
-      } else if (all && !search.length && t.leftBehind && ![active containsObject:t.checkoutKey]) {
+      } else if ((all || app) && !search.length && t.leftBehind && ![active containsObject:t.checkoutKey]) {
         if (!folded[t.checkoutKey]) {
           folded[t.checkoutKey] = [NSMutableArray array];
         }
@@ -414,6 +478,14 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
       items[key] = @[];
     }
   }
+  if (ready && app) {
+    [sections addObject:@"about"];
+    items[@"about"] = @[];
+    if (filtered.count) {
+      [sections addObject:@"Running"];
+      items[@"Running"] = @[];
+    }
+  }
   if (grid.count) {
     [sections addObject:@"grid"];
     items[@"grid"] = grid;
@@ -425,6 +497,10 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   if (simulators.count) {
     [sections addObject:@"simulators"];
     items[@"simulators"] = simulators;
+  }
+  if (ready && app) {
+    [sections addObjectsFromArray:_appPage.sections];
+    [items addEntriesFromDictionary:_appPage.rows];
   }
   NSArray *selection = [self.selection valueForKey:@"identifier"];
   BOOL reload = ![_sections isEqual:sections] || ![_items isEqual:items];
@@ -440,18 +516,18 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
     _reloading = NO;
   }
   for (NSIndexPath *path in _grid.indexPathsForVisibleItems) {
-    [self fill:(SRHubCard *)[_grid itemAtIndexPath:path] at:path];
+    [self fill:[_grid itemAtIndexPath:path] at:path];
   }
   for (NSIndexPath *path in [_grid indexPathsForVisibleSupplementaryElementsOfKind:NSCollectionElementKindSectionHeader]) {
     [self fillHeader:(SRHubHeader *)[_grid supplementaryViewForElementKind:NSCollectionElementKindSectionHeader atIndexPath:path] at:path.section];
   }
   [self selectionChanged];
-  _window.title = names[page] ?: page;
+  _window.title = app.name ?: names[page] ?: page;
   NSString *title = SRCount(filtered.count - simulators.count, @"run");
   if (simulators.count) {
     title = [NSString stringWithFormat:@"%@ and %@", title, SRCount(simulators.count, @"simulator")];
   }
-  _window.subtitle = !ready ? @"" : ended || !filtered.count ? title
+  _window.subtitle = !ready ? @"" : app ? app.identifier : ended || !filtered.count ? title
                                                              : [NSString stringWithFormat:@"%@, %@", title, SRTotal(filtered)];
   _review.title = unused.count ? [NSString stringWithFormat:@"Review %lu Unused…", (unsigned long)unused.count] : @"Review Unused…";
   _review.enabled = ready && unused.count;
@@ -462,15 +538,19 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   } else {
     [_spinner startAnimation:nil];
   }
-  _emptyTitle.stringValue = !ready ? @"Looking for runs…" : search.length ? @"No matching runs"
+  BOOL noRuntime = ready && all && !search.length && _apps.noRuntime;
+  _emptyTitle.stringValue = !ready ? @"Looking for runs…" : noRuntime ? @"No iOS Simulator runtime" : search.length ? @"No matching runs"
                                                         : ended           ? @"No ended runs"
                                                         : all             ? @"Nothing is running"
                                                         : [page isEqual:@"Unused"] ? @"No unused runs"
                                                                                    : @"No runs in this checkout";
   _emptyText.stringValue = !ready && servers                ? [NSString stringWithFormat:@"%lu of %lu have answered", (unsigned long)answered, (unsigned long)servers]
+                           : noRuntime ? SRGetRuntime
                            : ready && all && !search.length ? @"Runs show up here by themselves, whoever starts them."
                                                             : @"";
   _start.hidden = !ready || !all || search.length;
+  _start.title = noRuntime ? @"Open Xcode" : @"Run App…";
+  _start.action = noRuntime ? @selector(openXcode:) : @selector(runApp:);
   if (_reviewWhenReady && _watch.ready) {
     _reviewWhenReady = NO;
     [_actions review:unused];
@@ -483,6 +563,18 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
     }
   }
 }
+- (NSArray<SRApp *> *)appsWith:(NSArray<SRThing *> *)running {
+  NSMutableArray<SRApp *> *apps = [_apps.all ?: @[] mutableCopy];
+  NSMutableSet *known = [NSMutableSet setWithArray:[apps valueForKey:@"identifier"]];
+  for (SRThing *t in running) {
+    NSString *identifier = t.simulator ? nil : t.appIdentifier;
+    if (identifier && ![known containsObject:identifier]) {
+      [known addObject:identifier];
+      [apps addObject:[SRApp appNamed:t.name identifier:identifier]];
+    }
+  }
+  return apps;
+}
 - (NSInteger)numberOfSectionsInCollectionView:(NSCollectionView *)grid {
   return _sections.count;
 }
@@ -490,11 +582,21 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   return _items[_sections[section]].count;
 }
 - (NSEdgeInsets)collectionView:(NSCollectionView *)grid layout:(NSCollectionViewLayout *)layout insetForSectionAtIndex:(NSInteger)section {
-  return _items[_sections[section]].count ? NSEdgeInsetsMake(12, 20, 12, 20) : NSEdgeInsetsMake(0, 0, 0, 0);
+  NSArray *items = _items[_sections[section]];
+  return [items.firstObject isKindOfClass:SRPageRow.class] ? NSEdgeInsetsMake(0, 20, 8, 20) : items.count ? NSEdgeInsetsMake(12, 20, 12, 20) : NSEdgeInsetsMake(0, 0, 0, 0);
+}
+- (NSSize)collectionView:(NSCollectionView *)grid layout:(NSCollectionViewFlowLayout *)layout sizeForItemAtIndexPath:(NSIndexPath *)path {
+  return [self rowAt:path] ? NSMakeSize(MAX(200, NSWidth(grid.bounds) - 40), 38) : layout.itemSize;
+}
+- (CGFloat)collectionView:(NSCollectionView *)grid layout:(NSCollectionViewFlowLayout *)layout minimumLineSpacingForSectionAtIndex:(NSInteger)section {
+  return [_items[_sections[section]].firstObject isKindOfClass:SRPageRow.class] ? 0 : layout.minimumLineSpacing;
 }
 - (NSSize)collectionView:(NSCollectionView *)grid layout:(NSCollectionViewLayout *)layout referenceSizeForHeaderInSection:(NSInteger)section {
   NSString *key = _sections[section];
-  return _trouble[key] || _unused[key] ? NSMakeSize(1, 40) : NSZeroSize;
+  return _trouble[key] || _unused[key] ? NSMakeSize(1, 40) : [self titleOf:key] ? NSMakeSize(1, 32) : NSZeroSize;
+}
+- (NSString *)titleOf:(NSString *)section {
+  return !_app ? nil : [section isEqual:@"about"] ? _appPage.sentence : [section isEqual:@"Running"] || _appPage.rows[section] ? section : nil;
 }
 - (NSView *)collectionView:(NSCollectionView *)grid viewForSupplementaryElementOfKind:(NSString *)kind atIndexPath:(NSIndexPath *)path {
   SRHubHeader *header = [grid makeSupplementaryViewOfKind:kind withIdentifier:@"line" forIndexPath:path];
@@ -508,7 +610,15 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   NSString *key = _sections[section];
   SRThings *g = _trouble[key];
   NSArray *runs = _unused[key];
-  header.disclosure.hidden = g != nil;
+  NSString *title = g || runs ? nil : [self titleOf:key];
+  [header head:title != nil && ![key isEqual:@"about"]];
+  header.action.hidden = title != nil;
+  header.disclosure.hidden = g != nil || title;
+  if (title) {
+    header.label.stringValue = title;
+    header.label.textColor = NSColor.secondaryLabelColor;
+    return;
+  }
   header.disclosure.state = [_expanded containsObject:key];
   header.disclosure.accessibilityLabel = [runs.firstObject checkout];
   header.disclosure.identifier = header.action.identifier = key;
@@ -543,6 +653,47 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   _reviewWhenReady = YES;
   [self refresh];
 }
+// ---------------------------------------------------------------- running an app
+- (void)chooseApp {
+  [self showInFront:YES];
+  [_chooser showOn:_window];
+}
+- (void)choose:(SRBuild *)build with:(BOOL)with {
+  SRRun *run = [SRRun runOf:build];
+  if (with) {
+    [self runWith:run];
+  } else {
+    [run start];
+  }
+}
+- (void)runWith:(SRRun *)run {
+  BOOL here = !run.replaces && _window.visible && !_window.miniaturized && !_window.attachedSheet;
+  if (here) {
+    [self showInFront:YES];
+  }
+  [SRRunSheet showFor:run builds:[_apps appWithIdentifier:run.build.identifier].builds on:here ? _window : nil then:nil];
+}
+- (void)runNewest:(id)sender {
+  [self choose:_app.builds.firstObject with:NO];
+}
+- (void)runNewestWith:(id)sender {
+  [self choose:_app.builds.firstObject with:YES];
+}
+static NSArray<NSString *> *AppsIn(id<NSDraggingInfo> drag) {
+  NSArray *urls = [drag.draggingPasteboard readObjectsForClasses:@[ NSURL.class ] options:@{NSPasteboardURLReadingFileURLsOnlyKey : @YES}];
+  return [[urls valueForKey:@"path"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"pathExtension == 'app'"]];
+}
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)drag {
+  return !_window.attachedSheet && AppsIn(drag).count ? NSDragOperationCopy : NSDragOperationNone;
+}
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)drag {
+  NSArray *apps = AppsIn(drag);
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [SRInterface.shared runFiles:apps];
+  });
+  return apps.count > 0;
+}
+
 - (void)showEnded:(NSString *)launchID {
   [self showInFront:YES];
   _search.searchField.stringValue = @"";
@@ -550,19 +701,34 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   _showWhenRead = launchID;
   [self refresh];
 }
+- (id)itemAt:(NSIndexPath *)path of:(Class)kind {
+  NSArray *items = path && path.section < (NSInteger)_sections.count ? _items[_sections[path.section]] : nil;
+  id item = path.item < (NSInteger)items.count ? items[path.item] : nil;
+  return [item isKindOfClass:kind] ? item : nil;
+}
 - (SRThing *)at:(NSIndexPath *)path {
-  if (!path || path.section >= (NSInteger)_sections.count) {
-    return nil;
-  }
-  NSArray *items = _items[_sections[path.section]];
-  return path.item < (NSInteger)items.count ? items[path.item] : nil;
+  return [self itemAt:path of:SRThing.class];
+}
+- (SRPageRow *)rowAt:(NSIndexPath *)path {
+  return [self itemAt:path of:SRPageRow.class];
 }
 - (NSCollectionViewItem *)collectionView:(NSCollectionView *)grid itemForRepresentedObjectAtIndexPath:(NSIndexPath *)path {
-  SRHubCard *card = [grid makeItemWithIdentifier:@"run" forIndexPath:path];
-  [self fill:card at:path];
-  return card;
+  NSCollectionViewItem *item = [grid makeItemWithIdentifier:[self rowAt:path] ? @"line" : @"run" forIndexPath:path];
+  [self fill:item at:path];
+  return item;
 }
-- (void)fill:(SRHubCard *)card at:(NSIndexPath *)path {
+- (NSSet *)collectionView:(NSCollectionView *)grid shouldSelectItemsAtIndexPaths:(NSSet<NSIndexPath *> *)paths {
+  return [paths objectsPassingTest:^BOOL(NSIndexPath *path, BOOL *stop) {
+    return [self at:path] != nil;
+  }];
+}
+- (void)fill:(NSCollectionViewItem *)item at:(NSIndexPath *)path {
+  SRPageRow *row = [self rowAt:path];
+  if (row) {
+    [(SRPageLine *)item show:row];
+    return;
+  }
+  SRHubCard *card = (SRHubCard *)item;
   SRThing *t = [self at:path];
   if (t && card) {
     __weak SRHub *weakSelf = self;
@@ -594,7 +760,7 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   for (NSString *key in _sections) {
     NSInteger item = 0;
     for (SRThing *t in _items[key]) {
-      if ([identifiers containsObject:t.identifier]) {
+      if ([t isKindOfClass:SRThing.class] && [identifiers containsObject:t.identifier]) {
         [paths addObject:[NSIndexPath indexPathForItem:item inSection:section]];
       }
       item++;

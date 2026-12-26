@@ -56,7 +56,7 @@ struct ContainerDemo: View {
         }
       }
 
-      Hint(text: "In SimRun's launcher, the app's menu has **App Container ▸ Show in Finder**. Each app gets its own container, like an iOS sandbox.",
+      Hint(text: "On the app's page in SimRun, a profile's menu has **Show in Finder**. Each app gets its own container, like an iOS sandbox.",
            symbol: "shippingbox", tint: Feature.container.tint)
     }
     .onAppear(perform: reload)

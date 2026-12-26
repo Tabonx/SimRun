@@ -238,16 +238,17 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (err) {
     LOG(@"launch failed: %@", err);
     [r.client finish:SRError(@"launch_failed", @"%@", err)];
-    for (int i = 0; i < 3; i++) {
-      close(fds[i]);
-    }
+    [r closeOutput];
     return;
   }
   __weak SRRequest *request = r;
   r.client.onGone = ^{   // Ctrl-C
     [request giveUp:@"Its simrun went away"];
   };
-  [self prepare:r otherwise:nil];
+  [self prepare:r otherwise:^(SRRequest *other) {
+    r.problem = [self whyNot:r besides:other];
+    [self refuse:r];
+  }];
 }
 
 // `pick`: answer the app's file picker (the one open, or the next within `timeout` s), or say what it asks for.
@@ -412,7 +413,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       r.copiedApp = target;
     }
   } else if ([target.stringByDeletingLastPathComponent.pathExtension isEqualToString:@"app"]) {
-    r.appPath = target.stringByDeletingLastPathComponent;   // lets the launcher show it as running
+    r.appPath = target.stringByDeletingLastPathComponent;
   }
   if (r.appPath) {
     SRAppInfo *info = [SRAppInfo infoWithPath:r.appPath];
@@ -428,7 +429,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (err) {
     return err;
   }
-  r.profile = [SREnvironment normalizedProfile:SRString(d, @"profile")];
+  r.profile = [SREnvironment profile:SRString(d, @"profile") of:r.identifier];
   r.headless = [d[@"headless"] isEqual:@YES];
   r.opening = r.headless ? SROpeningNone : SRIsPerson(d[@"caller"] ?: r.owner) ? SROpeningFront : SROpeningBehind;
   r.withWatchApp = [d[@"withWatchApp"] isEqual:@YES];
@@ -520,7 +521,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (r.session.suspended) {
     m[@"suspended"] = @YES;
   }
-  m[@"log"] = r.logPath ?: r.session.logPath;
+  m[@"log"] = r.logPath;
   return m;
 }
 - (NSArray<SRRequest *> *)runningInstances {
@@ -582,7 +583,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
   NSString *want = [SREnvironment normalizedProfile:profile];
   NSMutableArray<SRRequest *> *found = [NSMutableArray array];
   for (SRRequest *r in instances) {
-    if (profile && !SameProfile(r.profile, want)) {
+    if (profile && ![SREnvironment profile:r.profile isProfile:want]) {
       continue;
     }
     NSString *exe = r.argv.firstObject;
@@ -613,7 +614,7 @@ static BOOL AsksForFront(NSDictionary *d) {
   return !d[@"owner"] || SRIsPerson(SRString(d, @"owner"));
 }
 
-// The reply to a request other than run, show, quit and stop.
+// The reply to a request that needs no waiting.
 - (NSDictionary *)answer:(NSString *)action request:(NSDictionary *)d {
   NSString *err = nil;
   if ([action isEqual:@"remote"]) {
@@ -671,14 +672,6 @@ static BOOL AsksForFront(NSDictionary *d) {
     char path[1024];
     simrund_webinspector_path([SRRuntime runtimeAtRoot:r.runtimeRoot].build.UTF8String, path, sizeof path);
     return @{ @"socket": @(path) };
-  }
-  if ([action isEqual:@"show"]) {
-    [_launcher show];
-    NSArray *open = d[@"open"];
-    if ([open isKindOfClass:NSArray.class] && open.count) {
-      [_launcher openPaths:open];
-    }
-    return @{ @"ok": @YES };
   }
   if ([action isEqual:@"profiles"] && (d[@"delete"] || d[@"copy"])) {
     return [self changeProfilesRequest:d];

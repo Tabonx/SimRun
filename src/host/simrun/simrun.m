@@ -376,18 +376,6 @@ static int Hub(NSArray<NSString *> *args) {
   }
   return kOK;
 }
-// For the interface: the window lives in the server. An older one may have a simrun without this command, and closes the
-// connection without a reply.
-static int Launcher(NSArray<NSString *> *args) {
-  BOOL older = OtherSimrun() != nil;
-  NSMutableArray *open = [NSMutableArray array];
-  for (NSString *path in args) {
-    [open addObject:AbsolutePath(path)];
-  }
-  NSDictionary *reply = Request(@{ @"action": @"show", @"open": open }, YES);
-  return reply[@"error"] && !(older && [reply[@"code"] isEqual:@"not_running"]) ? FailWith(reply, nil) : kOK;
-}
-
 static int Screenshot(NSArray<NSString *> *args) {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   NSMutableArray *rest = [NSMutableArray array];
@@ -845,7 +833,6 @@ static const struct {
   { "status", Status, "whether SimRun is running" },
   { "stop", Stop, "quit SimRun and every app in it" },
   { "log", Log, NULL },
-  { "launcher", Launcher, NULL },
 };
 enum { kCommandCount = sizeof kCommands / sizeof *kCommands };
 
@@ -909,9 +896,7 @@ int main(int argc, char **argv) {
         if (kCommands[i].run == Stop && !KeepStopped(args)) {
           return kUsage;
         }
-        if (kCommands[i].run != Launcher) {
-          FollowServer(argv);
-        }
+        FollowServer(argv);
         return kCommands[i].run(args);
       }
     }

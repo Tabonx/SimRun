@@ -19,6 +19,9 @@
   return self;
 }
 
+- (NSSet *)folders {
+  return [_folders copy];
+}
 static NSArray *Read(NSSet *folders, SRLook *look) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSMutableDictionary *byLaunch = [NSMutableDictionary dictionary];
@@ -98,7 +101,7 @@ static NSArray *Read(NSSet *folders, SRLook *look) {
   }
   _reading = YES;
   _checked = [NSDate date];
-  NSSet *folders = [_folders copy];
+  NSSet *folders = self.folders;
   NSArray *servers = [groups valueForKey:@"identifier"];
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     NSMutableDictionary *stamp = [@{@"servers" : servers} mutableCopy];

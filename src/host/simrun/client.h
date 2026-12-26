@@ -21,7 +21,6 @@ NSString *OwnApp(void);
 // When the SimRun that runs is another one than ours, such as the version before an update: it quits if nothing runs in
 // it, else its own simrun carries on with argv in our place.
 void FollowServer(char **argv);
-NSString *OtherSimrun(void);   // as FollowServer(), but only says which simrun would carry on, or nil
 
 // ---- printing
 extern BOOL gJSON;   // --json: one JSON object on stdout, errors included

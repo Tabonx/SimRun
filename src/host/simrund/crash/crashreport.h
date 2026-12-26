@@ -5,8 +5,7 @@
 
 @interface SRCrash : NSObject
 @property (copy) NSString *title, *bundleID, *executable;
-@property (copy) NSString *output;   // what it printed, if SimRun has that
-@property (copy) NSString *logPath;  // or the file that has it (neither: it went to a client's terminal)
+@property (copy) NSString *logPath;  // the file with what it printed (nil: it went to a client's terminal)
 @property pid_t pid;
 @property int status;                // wait(2)'s
 

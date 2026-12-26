@@ -126,7 +126,7 @@ simrund (motionhost.m)                                    app (app.dylib's motio
   turned. `MOTION_POSE=upright` fixes θ at 90°, `flat` at 180° (no turn).
 
 With `MOTION_VERBOSE=1` the module logs what the Mac has and each stream that starts and stops; SimRun's log says
-when it turns the sensors on and off. `MOTION_DISABLE=1` (Launch Options ▸ Motion sensors) leaves CoreMotion as it is
+when it turns the sensors on and off. `MOTION_DISABLE=1` (Run With… ▸ Shared with the Mac ▸ Motion sensors) leaves CoreMotion as it is
 in the simulator, and `SIMRUND_MOTION=none` in SimRun's environment makes it a Mac without motion sensors, for testing
 what an app does without them.
 

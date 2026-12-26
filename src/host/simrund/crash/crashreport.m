@@ -74,11 +74,8 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
         ? [NSString stringWithFormat:@": it stops at %lu for one executable name", (unsigned long)kMacKeeps] : @""];
   }
   details[@"explanation"] = why;
-  NSString *output = self.output;
+  NSString *output = self.logPath ? [NSString stringWithContentsOfFile:self.logPath encoding:NSUTF8StringEncoding error:nil] : nil;
   int status = self.status;
-  if (!output && self.logPath) {
-    output = [NSString stringWithContentsOfFile:self.logPath encoding:NSUTF8StringEncoding error:nil];
-  }
   return [NSString stringWithFormat:@"%@%@ (pid %d) crashed: %s\n%@\n%@", self.title,
           self.bundleID ? [NSString stringWithFormat:@" [%@]", self.bundleID] : @"", self.pid, strsignal(WTERMSIG(status)), why,
           output.length ? [NSString stringWithFormat:@"\nlast output:\n%@\n", LastLines(output, kLines)] : @""];

@@ -1,21 +1,6 @@
 // profiles.m — apps' data containers (server.h): deleting them, and those that agents' headless runs leave behind.
 #import "server.h"
 #include <fnmatch.h>
-#include <sys/xattr.h>
-
-// On a profile's container that only headless runs have used, so nobody misses it: it may go once it is unused.
-static const char kDisposable[] = "dev.simrun.disposable";
-
-BOOL SRIsDisposable(NSString *container) {
-  return getxattr(container.fileSystemRepresentation, kDisposable, NULL, 0, 0, 0) >= 0;
-}
-void SRSetDisposable(NSString *container, BOOL disposable) {
-  if (disposable) {
-    setxattr(container.fileSystemRepresentation, kDisposable, "", 0, 0, 0);
-  } else {
-    removexattr(container.fileSystemRepresentation, kDisposable, 0);
-  }
-}
 
 static NSString *Trash(void) {
   return [[SREnvironment dataDirectory] stringByAppendingPathComponent:@"States/.trash"];

@@ -2,7 +2,7 @@
 # src/host/host.mk, tools/tools.mk, tests/tests.mk), sharing mk/common.mk. They are one dependency graph, so a goal
 # builds only what it needs, and -j works across all of it.
 #   make                equivalent to `make core`
-#   make core           SimRun.app (server + launcher, simns, injected xpcservices.dylib and app.dylib, fake
+#   make core           SimRun.app (server + interface, simns, injected xpcservices.dylib and app.dylib, fake
 #                       SimFramebuffer, the same for watchOS) and the simrun CLI
 #   make host           simrund and simrun (build/bin; simrund runs from there too)
 #   make sim            the sim side, for the iOS and watchOS Simulators (build/bin/simns, build/lib)

@@ -70,7 +70,7 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 + (NSArray<SRDeviceType *> *)deviceTypesForRuntime:(SRRuntime *)runtime;
 // The one of those with this identifier (or name), or nil.
 + (SRDeviceType *)deviceTypeWithIdentifier:(NSString *)identifier runtime:(SRRuntime *)runtime;
-// What an app runs as unless it is set to another one (Launch With…): SIMRUN_DEVICE (identifier or name) if `runtime`
+// What an app runs as unless it is set to another one (Run With…): SIMRUN_DEVICE (identifier or name) if `runtime`
 // supports it, else for iOS the newest supported iPhone with a 1206x2622 screen (a 6.3-inch Pro, preferably), else
 // the newest supported iPhone, and for watchOS the newest supported Apple Watch; else the first supported device
 // type; nil if there is none.
@@ -103,6 +103,8 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // "default", else the name; problemWithProfileName: why it can't be a profile name (it names a directory), or nil.
 + (NSString *)normalizedProfile:(NSString *)name;
 + (NSString *)problemWithProfileName:(NSString *)name;
++ (NSString *)profile:(NSString *)name of:(NSString *)identifier;   // normalized, and spelled as on disk if it is there
++ (BOOL)profile:(NSString *)a isProfile:(NSString *)b;   // as the disk has it: whatever the case of its letters
 + (NSString *)containerIdentifierForExecutable:(NSString *)executable;
 + (NSString *)containerPathForIdentifier:(NSString *)identifier profile:(NSString *)profile;
 // Where an app in a profile has its app groups and keychain, laid out as in the device's data directory: there for the

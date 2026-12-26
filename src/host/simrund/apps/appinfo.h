@@ -1,5 +1,4 @@
-// library.h — the launcher's list of iOS- and watchOS-Simulator apps (persisted in user defaults) and how to inspect an
-// .app.
+// appinfo.h — what an iOS- or watchOS-Simulator .app says of itself, and whether SimRun can run it.
 #pragma once
 #import <Cocoa/Cocoa.h>
 #import "device/environment.h"
@@ -22,14 +21,3 @@
 // device build SimRun converts, or unknown).
 + (SRPlatform)platformOfExecutable:(NSString *)path;
 @end
-
-@interface SRLibrary : NSObject
-@property (readonly) NSArray<SRAppInfo *> *apps;
-+ (instancetype)shared;
-- (SRAppInfo *)addPath:(NSString *)path;   // returns the (new or existing) entry
-- (void)removePath:(NSString *)path;
-// Simulator builds Xcode left in DerivedData (Build/Products/*-iphonesimulator/*.app, *-watchsimulator/*.app).
-+ (NSArray<NSString *> *)xcodeSimulatorBuilds;
-@end
-
-extern NSNotificationName const SRLibraryDidChangeNotification;

@@ -125,7 +125,7 @@ static NSString *LastWords(NSString *log) {
 @implementation SRServer (Detached)
 
 - (NSString *)openLogOf:(SRRequest *)r {
-  r.logPath = NewLogPath(r, [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing]);
+  r.logPath = NewLogPath(r, self.launches);
   int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
   if (log < 0) {
     return [NSString stringWithFormat:@"Can't write %@: %s", r.logPath, strerror(errno)];
@@ -178,6 +178,7 @@ static NSString *LastWords(NSString *log) {
     if (r.exitStatus) {
       [d addEntriesFromDictionary:[self describeExit:r]];
     }
+    d[@"launchID"] = r.launchID;
     [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ %@ %@", r.title, d[@"exit"][@"reason"] ?: @"went away", when)];
     [client finish:d];
   };
@@ -216,22 +217,23 @@ static NSString *LastWords(NSString *log) {
   }];
 }
 
-- (void)runDetached:(NSDictionary *)d client:(SRClient *)client after:(SRRequest *)before {
-  __block BOOL gone = NO;
-  client.onGone = ^{
-    gone = YES;
-  };
-  [before afterExit:^{
-    if (gone) {
-      [before.endedSession closeWindow];
-    } else {
-      [self runDetached:d client:client replacing:before];
-    }
-  }];
+// A person's click in the interface isn't taken back when that quits.
+static BOOL IsAskedByOwn(NSDictionary *d) {
+  return [d[@"caller"] ?: d[@"owner"] isEqual:SR_OWN];
+}
+static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
+  NSMutableDictionary *reply = [SRError(@"launch_failed", @"%@", why) mutableCopy];
+  reply[@"shown"] = r.showsProblem ? @YES : nil;
+  return reply;
 }
 
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client {
-  [self runDetached:d client:client replacing:nil];
+  NSString *replaced = SRString(d, @"replaces");
+  SRRequest *before = nil;
+  for (SRRequest *r in replaced ? [_active arrayByAddingObjectsFromArray:_ended] : @[]) {
+    before = [r.launchID isEqual:replaced] ? r : before;
+  }
+  [self runDetached:d client:client replacing:before];
 }
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client replacing:(SRRequest *)before {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
@@ -240,14 +242,17 @@ static NSString *LastWords(NSString *log) {
   NSString *waitFor = SRString(d, @"waitFor"), *launch = d[@"launch"] ? @"await system.perform('launched');" : nil;
   SRRequest *r = [SRRequest new];
   r.replaces = before;
-  r.logsToFile = YES;
-  void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
-    [self couldNotStart:r because:error[@"error"] told:YES];
-    [client finish:error];
-  };
-  NSString *err = [self prepareClientRun:r request:d];
+  NSMutableDictionary *run = [d mutableCopy];
+  run[@"replaces"] = run[@"data"] = nil;   // a relaunch repeats the rest
+  NSString *err = [self prepareClientRun:r request:run];
+  if (!err && d[@"data"]) {
+    NSString *name = [d[@"data"] isKindOfClass:NSDictionary.class] ? SRString(d[@"data"], @"state") : nil;
+    r.data = name ? SRStateNamed(name, r.identifier) : @{ @"id": r.identifier };
+    err = r.data ? nil : [NSString stringWithFormat:@"%@ has no state \"%@\" any more", r.title, name];
+  }
   if (err) {
-    fail(SRError(@"launch_failed", @"%@", err));
+    [self couldNotStart:r because:err told:YES];
+    [client finish:CouldNotLaunch(r, err)];
     return;
   }
   [r askedFor];
@@ -256,7 +261,9 @@ static NSString *LastWords(NSString *log) {
   __weak SRServer *weakSelf = self;
   client.onGone = ^{
     answered = YES;
-    [r giveUp:@"Its simrun went away"];
+    if (!IsAskedByOwn(d)) {
+      [r giveUp:@"Its simrun went away"];
+    }
   };
   void (^onLaunch)(NSString *) = ^(NSString *error) {
     if (answered) {
@@ -264,7 +271,7 @@ static NSString *LastWords(NSString *log) {
     }
     if (error) {
       answered = YES;
-      [client finish:SRError(@"launch_failed", @"%@", error)];
+      [client finish:CouldNotLaunch(r, error)];
       return;
     }
     [r afterExit:^{
@@ -279,7 +286,7 @@ static NSString *LastWords(NSString *log) {
       }
       NSMutableDictionary *app = [[weakSelf describeInstance:r] mutableCopy];
       void (^succeed)(void) = ^{
-        app[@"seconds"] = @(round((CFAbsoluteTimeGetCurrent() - start) * 1000) / 1000);
+        app[@"seconds"] = @(round(-r.started.timeIntervalSinceNow * 1000) / 1000);
         [client finish:app];
       };
       if (!waitFor && !launch) {
@@ -345,8 +352,12 @@ static NSString *LastWords(NSString *log) {
   [self prepare:r otherwise:^(SRRequest *other) {
     answered = YES;
     NSString *profile = r.profile ?: @"default";
+    void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
+      [self couldNotStart:r because:error[@"error"] told:YES];
+      [client finish:error];
+    };
     if (other.pid <= 0) {
-      fail(SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile));
+      fail(SRError(@"already_running", @"%@. Another profile (-p) runs a second copy", [self whyNot:r besides:other]));
       return;
     }
     NSString *from = [other.appPath isEqualToString:r.appPath] ? @"" : [@", from " stringByAppendingString:other.appPath ?: other.argv.firstObject];
@@ -368,9 +379,7 @@ static NSString *LastWords(NSString *log) {
   again[@"waitFor"] = d[@"waitFor"];
   again[@"timeout"] = d[@"timeout"];
   again[@"launch"] = d[@"launch"];
-  r.session.keepsWindow = YES;
-  [self runDetached:again client:client after:r];
-  [r.session terminate];
+  [self runDetached:again client:client replacing:r];
 }
 
 // ---------------------------------------------------------------- logs

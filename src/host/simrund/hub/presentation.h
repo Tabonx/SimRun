@@ -3,6 +3,7 @@
 
 @interface SRThing (Presentation)
 @property(readonly) NSString *name, *checkout, *checkoutKey, *profile, *device, *ownerText, *details;
+@property(readonly) NSString *appIdentifier; // as its data goes by, nil: a bare binary's
 - (NSString *)statusWithSymbol:(NSString **)symbol tint:(NSColor **)tint;
 @property(readonly) NSString *quitTitle;
 - (BOOL)matches:(NSString *)search;
@@ -17,3 +18,5 @@ NSString *SRQuitLabel(NSArray<SRThing *> *runs);
 NSString *SRQuitTitle(NSArray<SRThing *> *runs);
 NSArray<SRThing *> *SRSortedRuns(NSArray<SRThing *> *runs);
 NSDictionary<NSString *, NSString *> *SRCheckoutNames(NSSet<NSString *> *keys);
+// Gives each its checkoutFolder. `also`: the key of a checkout without runs, or nil.
+NSDictionary<NSString *, NSString *> *SRNameCheckouts(NSArray<SRThing *> *runs, NSString *also);

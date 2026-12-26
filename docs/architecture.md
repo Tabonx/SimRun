@@ -87,7 +87,7 @@ simrun (CLI) ───unix socket──▶ build/bin/simrund   macOS AppKit serv
 SimRun is an **interface** and a **server**, two roles of one executable.
 
 - **The interface** is what a person opens (`interface/`). It has the menu bar item, the window with all runs ([hub.md](hub.md)) and the
-  settings. It hosts no app and knows runs only through the servers' sockets. Quitting it ends nothing.
+  settings. It hosts no app and knows runs and apps only through the servers' sockets and what is on disk. Quitting it ends nothing.
 - **The server** (`SimRun --serve`, `server/`) hosts the apps and their windows. `simrun` and the interface start it when they need one.
 - The server is a bundle of its own, `Contents/Helpers/SimRun.app`. With one bundle ID for both, opening SimRun from Finder reached the
   server. The outer executable's `--serve` runs the inner one.
@@ -114,7 +114,7 @@ All apps run inside one SimRun process. The `simrun` command line (`src/host/sim
 talks to it over a unix socket (`include/simrund_proto.h`): one request per connection, to run an app or to list,
 quit, screenshot or run a script in running ones, list profiles, runtimes and device types, or stop SimRun. `simrun run` passes the
 app's argv, the terminal's environment and stdio file descriptors; SimRun adds the simulator environment itself (the
-runtime, device type, data container and injected libraries), as for launcher launches. If no server runs, one
+runtime, device type, data container and injected libraries). If no server runs, one
 is started, and it exits after 10 idle minutes (`SIMRUND_IDLE`), responsible for itself (macOS asks for and keeps
 privacy permissions, such as the microphone's, for SimRun, not for the terminal). It doesn't exit while the phone may see the runs ([remote.md](remote.md#when-the-server-runs)). Each app gets its own window; `simrun run`
 exits with the app's status, and Ctrl-C ends the app. An app never outlives its client, nor
@@ -122,15 +122,11 @@ SimRun, but it does its window ([below](#runs-and-their-windows)); when simns di
 run before is launched as a fork of a process that dyld has already loaded ([launch.md](launch.md)): a small app has
 its content in ~0.2 s, one with 1000 libraries its first layers in ~0.3 s.
 
-The launcher (`launcher.m`, `appdetail.m`; Run App… in the interface, ⌘0 in the server) is a split view: the library of apps in the sidebar (an outline view, in sections: iPhone apps,
-each expandable to a row for each Watch app it contains, then watch apps that aren't in an iPhone app in the library), the selected app's
-pane beside it (its details, then tabs: Profiles lists its data containers with what each runs as and its running
-instances, and makes and deletes profiles), and the commands for the selected profiles (run, stop, launch options, log, more)
-in the toolbar. The Profiles outline selects several profiles at once; the toolbar, a profile's context menu (opened on one of
-the selected rows) and deleting then act on each of them, except launch options, which are one profile's. The sidebar's context menu has what concerns the app bundle (keychain items, Show in Finder, Remove);
-a profile's has running it and its data container. It remembers its library of apps. **File ▸ Add Xcode
-Simulator Builds** scans
-`~/Library/Developer/Xcode/DerivedData/*/Build/Products/*-iphonesimulator/` for `.app` bundles. An app is accepted
+A person runs apps from the interface (`hub/apppage.m`, `run/`). It knows them from disk and from the servers, and keeps
+no list of its own. `SRApps` (`apps/builds.m`) puts together the builds each server noted beside its log
+(`builds/<bundle id>.plist`: the path and the last launch of each, `simrund_builds_dir`), those in the run records of
+older servers, and Xcode's (`~/Library/Developer/Xcode/DerivedData/*/Build/Products/*-{iphone,watch}simulator/*.app`). An
+app in another app isn't a build of its own, and one that is gone isn't listed. An app is accepted
 if it has a top-level `Info.plist` with a `CFBundleExecutable` whose arm64 slice is built for the `IOSSIMULATOR`
 platform, or for `IOS` and not encrypted: a device build. A device build runs as a copy converted for the Simulator
 (`apps/devicebuild.m`), in `~/Library/Caches/dev.simrun.SimRun/DeviceBuilds/<name>-<hash of its path>/`: an APFS
@@ -143,23 +139,30 @@ says whether the copy is current; making it takes ~0.3 s for an 85 MB app, on a 
 waits in `_preparing`. A simulator build signed with a certificate but without `_CodeSignature` runs as such a copy
 too: Xcode leaves the runner of UI tests so when it builds with signing off, and macOS never lets its process start.
 
-Launch Options in the toolbar or a profile's menu (or ⌥ in it: **Launch With…**, **Relaunch With…** while it runs;
-⌥⌘R in an app window) opens a sheet, like a scheme's Run action in Xcode, with the launch options of the app's profile — its iOS runtime and device,
-arguments and environment variables, language & region, which SimRun services it gets, and diagnostics (os_log mirroring, component
-tracing, frame checks; these are the variables in [reference.md](reference.md)). They are saved per app path and
-profile (`SRLaunchOptions` in SimRun's user defaults; a profile starts with the defaults) and used by every launch from
-the launcher; apps launched from the
-terminal get only what their environment says.
+**Run With…** (`run/sheet.m`; ⌥⌘R in a run's window opens it for that run) sets the build, the profile, what data to start
+with, and the run options: iOS runtime and device, Watch app, arguments and environment variables, and the variables of
+[reference.md](reference.md) that a person changes most. The options are kept by bundle ID and profile (`SRRunOptions` in
+SimRun's user defaults; a new profile starts with those of the default one) and used by every run from the interface. Apps
+launched from the terminal get only what their environment says.
+
+`SRRun` (`run/run.m`) then sends one `run`, as a `simrun` would, with the owner `SimRun`, which makes the run a person's and lets
+it go on without its client. `replaces` in it ends the run it takes over from and keeps its window. `data` gives the profile the data of a
+saved state, or none. The server first checks that the app can run as asked and makes the copy that a device build runs as, so a wrong device or a deleted
+state ends and deletes nothing.
+Both came with protocol 3, and the sheet doesn't offer other data while an older server is in use.
+
+What goes when data is replaced is `SRDataLoss` (`apps/appdata.m`): the container, app groups and keychain items. Restoring a state deletes just that, and one
+question (`run/question.m`) names it with the runs that end, and offers a new profile instead. Only where nothing would be lost, nothing is asked.
 
 ## Runs and their windows
 
 A run is one launch of an app (`SRRequest`), with an ID of its own that no other launch gets. These are separate things:
 
 - **How it was launched** never changes: the `run` request, headless or not, and whose run it is. It is a person's if the
-  launcher started it or its owner (`SROwnerOf`, the program behind the client) is a terminal (`SRIsPerson`), else an agent's.
+  interface started it or its owner (`SROwnerOf`, the program behind the client) is a terminal (`SRIsPerson`), else an agent's.
   `simrun relaunch` repeats the request with what is at the app's path now. ⌘R adds the settings the app has then and the date chosen for it.
 - **Who waits for it**: a `simrun run` or `simrun test` in a terminal.
-- **Its window.** Closing it never ends the app, and `simrun show` or the launcher opens it again. An agent's run and an agent's
+- **Its window.** Closing it never ends the app, and `simrun show` or the overview opens it again. An agent's run and an agent's
   `simrun show` open it behind the window in front. A relaunched app takes over the window's place. Place and size are kept per app and device (`SRRunWindows` in
   SimRun's user defaults). A window that was asked for comes up after 5 seconds also when the app has drawn nothing yet.
 - **Who uses it.** Commands, scripts, a person's clicks and keys count as use. A window that is open, pictures and remote viewers
@@ -187,7 +190,7 @@ variables (`crash/foragent.m`). ⌘R starts the app again in it, ⌘Q and ⌘W c
 The next run of the same app and profile takes it over too.
 
 An app runs once in a profile. Every launch passes `prepare:otherwise:` (`server/launch.m`), which looks for another one there. `simrun run
---detach` and `relaunch` then fail, and ⌘R in an ended window and the launcher open the window of the run there is. A launch
+--detach` and `relaunch` then fail, and ⌘R in an ended window and the Run sheet open the window of the run there is. A launch
 that a command waits for is let through: two `simrun test` of one app run side by side in the profile `test`.
 
 ⌘Q in a run's window quits that app. It asks first if a command waits for the app or, in an agent's run, a command has used it in the last 15 minutes. Quitting
@@ -215,7 +218,7 @@ app, never through the Mac's mouse or keyboard) and `inspect` work as usual. Wha
   app's pickers their answer up front ([docpicker.md](docpicker.md#choosing-without-a-panel)). Either works for
   apps with windows too.
 
-`simrun list` marks apps without a window as headless. In the launcher they show as running; opening one there (double-click, ▶) shows
+`simrun list` marks apps without a window as headless. Opening one in the overview shows
 its window, and changes nothing else: it keeps its pasteboards, and closing the window leaves it running. A person who controls it can switch it to
 the Mac's clipboard in the frame's menu, for that run and until they give it back.
 Sound still plays on the Mac's output; `--mute` silences an app, and `--mic` gives it a file (or what the Mac plays)
@@ -233,15 +236,15 @@ version, `SRRuntimeBuild` in its user defaults), else the newest installed iOS r
 new choice takes effect when the server restarts; the Settings say so while the two differ. Its `simns --serve`, and with
 it the shared daemons (notifyd, cfprefsd, containermanagerd, trustd, securityd, nsurlsessiond, geod, locationd, systemsoundserver-simd), runs from that runtime.
 
-An app can run on another installed runtime (Launch With… ▸ Info, or `simrun run --runtime`). SimRun then starts a second `simns --serve` from that runtime the first time it is needed, publishes the
+An app can run on another installed runtime (Run With… ▸ System, or `simrun run --runtime`). SimRun then starts a second `simns --serve` from that runtime the first time it is needed, publishes the
 same host services (IOSurface, Metal, pasteboard, file panels) in it, and gives the app a namespace there, so an app never talks to
 another runtime's daemons. Either way the server sets the runtime variables (`DYLD_ROOT_PATH`, `SIMULATOR_ROOT`,
 `SIMULATOR_RUNTIME_VERSION`, …) itself. Extra simns stay
 until SimRun quits. An app whose executable needs a newer iOS than its runtime (the arm64 slice's minimum OS, which
-dyld enforces) isn't started: the launcher shows why, `simrun run` prints it. All runtimes share the data directory (app containers, keychain, app groups, preferences); apps on
+dyld enforces) isn't started: the interface shows why, `simrun run` prints it. All runtimes share the data directory (app containers, keychain, app groups, preferences); apps on
 two runtimes at once means two cfprefsd instances over the same files. containermanagerd has a database per runtime ([simns.md](simns.md)).
 
-A watchOS app runs on a watchOS runtime: its own (Launch With…, `simrun run --runtime`), else
+A watchOS app runs on a watchOS runtime: its own (Run With…, `simrun run --runtime`), else
 `SIMRUN_WATCH_RUNTIME_ROOT`, else the newest installed. Its platform's `simns` and libraries are SimRun's `lib/watchos/`
 copies ([watchos.md](watchos.md#simruns-libraries-for-watchos)); the runtime is otherwise like any other. An app isn't
 started on a runtime of another platform.
@@ -252,7 +255,7 @@ SimRun is one iPhone (its own iOS runtime's `simns`) and one Apple Watch (a watc
 `SIMULATOR_UDID` and device data directory (the watch's is `<data>/Devices/AppleWatch`). When both are up, SimRun joins
 their `ids_simd` relays and runs `simpair` in each to pair them through NanoRegistry, as CoreSimulator pairs a device
 pair; `wcd.dylib`, inserted into `wcd`, answers what WatchConnectivity would ask LaunchServices and Carousel. An iPhone
-app with a Watch app in it can run that on the watch too (Launch Options, `--with-watch-app`; [pairing.md](pairing.md)).
+app with a Watch app in it can run that on the watch too (Run With…, `--with-watch-app`; [pairing.md](pairing.md)).
 
 ## Devices
 
@@ -267,7 +270,7 @@ the device ([fidelity.md](fidelity.md#the-devices-metrics)).
 The device types an app can use are the ones its runtime supports, as `simctl list runtimes` lists them (without
 simctl: the installed ones whose runtime version range includes the runtime). The default is `SIMRUN_DEVICE`
 (identifier or name) if the runtime supports it, else the newest supported iPhone with a 1206×2622 screen (a 6.3-inch
-Pro, preferably), else the newest supported iPhone. Launch With… ▸ Info picks another for one app, `simrun run --device` for one launch from
+Pro, preferably), else the newest supported iPhone. Run With… ▸ Device picks another for one app, `simrun run --device` for one launch from
 the terminal; `simrun devices [--runtime …]` lists a runtime's device types. On a watchOS runtime the default is the
 newest supported Apple Watch, and the scene's safe area is Carousel's for the display ([watchos.md](watchos.md)).
 
@@ -278,9 +281,9 @@ caches, cookies, WebKit data — and tmp) is `~/Library/Developer/SimRun/data/Co
 (the executable's name for a bare binary). What is managed centrally stays in the shared data directory `data/`
 (`SIMULATOR_SHARED_RESOURCES_DIRECTORY`): the default profiles' [keychain](keychain.md) and app group containers
 (`Containers/Shared/AppGroup/`, served by the runtime's containermanagerd to apps entitled to the group), and the shared
-daemons' state. In the launcher, an
-app's menu (and the toolbar's ⋯ menu) has App Container ▸ Show in Finder / Reset… (deletes the container; the default profile's
-keychain items and app group containers, which are outside it, are kept). Containers are a convention, not a sandbox: apps run as you, unless run with `--sandbox` ([isolation.md](isolation.md)).
+daemons' state. On the app's page, Default's
+menu has Show in Finder and Delete Data… (deletes the container; the default profile's keychain items and app group
+containers, which are outside it, are kept). Containers are a convention, not a sandbox: apps run as you, unless run with `--sandbox` ([isolation.md](isolation.md)).
 
 An app can have more containers than its default one: **profiles**. `simrun run --profile <name>` runs the app with
 the container of that profile,
@@ -290,13 +293,13 @@ can run several times at once, one instance per profile, each with its own docum
 gets its own window, titled "<app> — <profile>" (and log), and `SIMRUN_PROFILE=<profile>` in its environment. Its app groups,
 keychain and test purchases are its own too. The first two are in the container's `Library/SimRun/Shared/<iOS|watchOS>`,
 which `SIMRUN_SHARED` names for the app and its extensions. So two apps share a group only in their default profiles. All
-profiles still share what the shared daemons keep, such as the permission for the location. The launcher lists an app's profiles, runs it in any of them,
-makes new ones (**+**: the profile's container, empty) and deletes them (**−**, ⌫ or Delete Profile…: the container
-and the profile's launch options; not the default profile, nor while the app runs in it); ⌘R in a profile's window relaunches it in that profile. `simrun profiles [bundle id]` lists apps' profiles, `simrun profiles
+profiles still share what the shared daemons keep, such as the permission for the location. The app's page lists its profiles, runs it in
+any of them and deletes them with their run options (not while the app runs in them); Run With… makes new ones. ⌘R in a
+profile's window relaunches it in that profile. `simrun profiles [bundle id]` lists apps' profiles, `simrun profiles
 delete` deletes some, and the commands for a running app take `--profile` to pick one of its instances.
 
 A profile that only headless runs have used goes by itself once nobody has used it for a week (`SIMRUN_PROFILE_IDLE`):
-agents make one for each thing they look at. One made in the launcher, or used once by a run that wasn't headless, stays. The shared
+agents make one for each thing they look at. One made in Run With…, or used once by a run that wasn't headless, stays. The shared
 cfprefsd remembers the preferences of a deleted container by its path. So SimRun restarts it, but only when an app is
 about to run in a profile of the same name (`src/host/simrund/server/profiles.m`).
 
@@ -305,7 +308,7 @@ about to run in a profile of the same name (`src/host/simrund/server/profiles.m`
 | Path | Contents |
 |---|---|
 | `include/` | Shared headers, the contracts between processes: the viewer wire protocol (`protocol.h`), the simns control protocol, the `simrun` client protocol, the sim2host services' (pasteboard, document picker, privacy, motion) and the keychain store |
-| `src/host/` | macOS side: `simrund/` (SimRun.app; one folder per part, imports across folders name the folder: `server/` the process: `simrund.m` (its life), `menus.m`, `simns.m` (its simns processes), `launch.m`, `clients.m` (requests from `simrun`), `detached.m` (what outlives or outwaits a client: detached apps, scripts), `phone.m` (what the phone page does with the runs) and `state.m` (saved states of apps' data); `interface/` the other process: one per user, menu bar item, settings, login item, the simrun command, the server for the phone; `hub/` the window with all runs; `device/` the simulated iPhone and Apple Watch: runtimes, device types, data containers, where SimRun's pieces live, the pair; `sim2host/` the Mac-side services each simns publishes to the apps: IOSurface + Metal (`gpuhost`), pasteboard, file panels for document pickers, privacy permissions, motion sensors; `apps/` the app library, device builds' simulator copies, per-app launch options; `session/` a running app: its launch, templates, session and window; `crash/` why an app died; `isolation/` the sandbox profile; `launcher/` the launcher window and Launch With… sheet; `keychain/` the Keychain window; `inspector/` the layer debugger; `remote/` the page for a phone, over WebRTC, [remote.md](remote.md)), `simrun/` (the `simrun` command line and its MCP server, [cli.md](cli.md)) |
+| `src/host/` | macOS side: `simrund/` (SimRun.app; one folder per part, imports across folders name the folder: `server/` the process: `simrund.m` (its life), `menus.m`, `simns.m` (its simns processes), `launch.m`, `clients.m` (requests from `simrun`), `detached.m` (what outlives or outwaits a client: detached apps, scripts), `phone.m` (what the phone page does with the runs) and `state.m` (saved states of apps' data); `interface/` the other process: one per user, menu bar item, settings, login item, the simrun command, the server for the phone; `hub/` the window with all runs and the pages of apps; `device/` the simulated iPhone and Apple Watch: runtimes, device types, data containers, where SimRun's pieces live, the pair; `sim2host/` the Mac-side services each simns publishes to the apps: IOSurface + Metal (`gpuhost`), pasteboard, file panels for document pickers, privacy permissions, motion sensors; `apps/` the builds and data of apps, device builds' simulator copies; `run/` how a person starts an app: its options, the Run sheet, Run App…; `session/` a running app: its launch, templates, session and window; `crash/` why an app died; `isolation/` the sandbox profile; `keychain/` the Keychain window; `inspector/` the layer debugger; `remote/` the page for a phone, over WebRTC, [remote.md](remote.md)), `simrun/` (the `simrun` command line and its MCP server, [cli.md](cli.md)) |
 | `resources/` | SimRun.app's Info.plist and app icon (`AppIcon.icon`, an Icon Composer document) |
 | `src/sim/` | Simulator side, one folder per build target: `simns/` (launchd_sim stand-in), `simpair/` (pairs the iPhone and the watch), `simshell/` (asks the runtime's SpringBoard for a device's metrics), `simstore/` (`simrun store` for an app that doesn't run), `simfb/` (SimFramebuffer), and `shims/`, the dylibs inserted into sim processes, again one folder each: `xpcservices/` (xpcservices.dylib), `app/` (app.dylib: its start and module list, and a folder per module: `locale/`, `settings/`, `container/`, `watch/`, `render/`, `scenes/`, `statusbar/`, `keyboard/`, `hid/`, `textinput/`, `pboard/`, `drag/`, `docpicker/`, `keychain/`, `http/`, `webkit/`, `mps/`, `script/`, `reload/`, `swift/`, `tcc/`, `audio/`, `camera/`, `motion/`, `system/`, `springboard/`, `accessibility/`), `camera/` (camera.dylib, AVFoundation capture, which app.dylib's camera module loads into iOS processes; no watchOS copy), `determinism/` (determinism.dylib, the app's own clock and random numbers), `wcd/` (wcd.dylib, in the WatchConnectivity daemon), `containermanagerd/` (containermanagerd.dylib, which keeps containermanagerd from deleting apps' data containers), `cfprefsd/` (cfprefsd.dylib, the preferences of a profile's app groups), `template/` (template.dylib, which stops an app's process once dyld has loaded it, [launch.md](launch.md)), `runningboardd/` (runningboardd.dylib, in the runningboardd beside an app's SpringBoard, [springboard.md](springboard.md)), `xctest/` (xctest.dylib, in the processes `simrun test` runs, [xctest.md](xctest.md)); `common/` is no target: what the libraries share (the process's role, SimRun's services, spawning helpers), compiled into each; built into `lib/`, and again marked for the watchOS Simulator into `lib/watchos/` |
 | `tools/` | `hostinput.swift` (synthesize Mac clicks/typing into the viewer), `crash.py` (crash-report backtrace) |

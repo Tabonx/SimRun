@@ -302,7 +302,7 @@ CA's render server cycles its swapchain buffers on a fixed rotation (3 buffers; 
 completion by 50 ms left its 60 Hz present rate and buffer set unchanged. Showing those buffers zero-copy in the host
 window therefore tears/flickers whenever the window is more than ~2 frames behind: with SimRun's main thread blocked
 0 / 20 / 40 ms out of every 100 ms, 0 / 4 / 153 of ~650 frames were overwritten while on screen (`SIMFB_CHECK=1`).
-Heavy animations (Liquid Glass) and a busy main thread (e.g. a chatty app's log window) make that lag likely.
+Heavy animations (Liquid Glass) and a busy main thread make that lag likely.
 
 Like CoreSimulator's SimFramebufferServer, the fake SimFramebuffer now copies each presented frame (GPU blit, ~1.7 ms
 latency, asynchronous to CA's display thread) into one of up to 4 display buffers it owns, and sends the host that buffer.
