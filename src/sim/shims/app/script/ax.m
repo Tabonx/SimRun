@@ -554,9 +554,9 @@ void SRInstallAXBindings(JSValue *native) {
     }
     return n;
   };
-  ax[@"collect"] = ^NSArray *(void) {
+  ax[@"collect"] = ^JSValue *(void) {
     SREnsureAX();
-    return SRCollectAll();
+    return SRToJS(SRCollectAll());
   };
   // refresh(source, done): ask for the elements that other processes have, for the next collect(): the pages of the web
   // views the last one came across (js/webpage.js), and who draws in its views; done() once they have answered. false if
@@ -604,9 +604,9 @@ void SRInstallAXBindings(JSValue *native) {
     return YES;
   };
   // tapPoint(ref): where a tap on it goes, { x, y } or { covered: "what is in the way" } (axtap.m)
-  ax[@"tapPoint"] = ^NSDictionary *(NSString *ref) {
+  ax[@"tapPoint"] = ^JSValue *(NSString *ref) {
     id e = [gElementOf objectForKey:ref];
-    return e ? SRTapPoint(e) : nil;
+    return SRToJS(e ? SRTapPoint(e) : nil);
   };
   // scrollIntoView(ref, again): false if the element is gone or nothing could scroll it
   ax[@"scrollIntoView"] = ^BOOL(NSString *ref, BOOL again) {

@@ -102,8 +102,8 @@ void SRInstallClockBindings(JSValue *native) {
     clock[@"jump"] = ^(double ms) {
       Clock()->jump(ms / 1e3);
     };
-    clock[@"timers"] = ^NSArray *(double ms) {
-      return Clock()->timers(ms / 1e3);
+    clock[@"timers"] = ^JSValue *(double ms) {
+      return SRToJS(Clock()->timers(ms / 1e3));
     };
   }
   native[@"clock"] = clock;

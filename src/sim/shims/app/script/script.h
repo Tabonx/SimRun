@@ -25,6 +25,8 @@ JSContext *SRCurrentContext(void);
 NSArray<JSValue *> *SRCurrentArguments(void);
 // Makes the running native function throw `msg` (an Error) in JS; returns undefined to return from it.
 JSValue *SRThrow(NSString *msg);
+// context.m: what a native function returns to JS. An array, a dictionary or an unknown object has to go through this.
+JSValue *SRToJS(id object);
 
 // context.m: one script from SimRun. Made on any thread; -start runs it on the main thread, -cancel: ends it from any
 // thread, wherever it is, with `reason` as its exception (nil: nobody is listening any more). emit(kind, text) gets each

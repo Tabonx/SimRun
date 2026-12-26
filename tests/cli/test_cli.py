@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from simrun import FAIL_TEST, ROOT, SANDBOX, SUI, running, simrun, simrun_json
 
@@ -184,6 +185,16 @@ class FirstScript(unittest.TestCase):
         status, reply = simrun_json("eval", "FailTest", "--timeout", "20", "(await app.ax.elements()).length")
         self.assertEqual(status, 0, reply)
 
+    def test_two_looks_at_once_see_the_whole_screen(self):
+        with mock.patch.dict(os.environ, SCRIPT_AX_FULL="1"):
+            status, reply = launch(SUI)
+        self.assertEqual(status, 0, reply)
+        self.addCleanup(simrun, "quit", "SUI")
+        count = "async () => (await app.ax.elements()).length"
+        script = f"const look = {count}; const both = await Promise.all([look(), look()]); await sleep(1500); return [...both, await look()]"
+        looks = simrun_json("eval", "SUI", script)[1]["value"]
+        self.assertEqual(len(set(looks)), 1, looks)
+
 
 class Scripts(unittest.TestCase):
     @classmethod
@@ -200,13 +211,18 @@ class Scripts(unittest.TestCase):
         self.assertEqual(simrun("eval", "FailTest", "1 + 1").stdout, "2\n", "the app is still there and takes scripts")
 
     def test_stops_scripts_that_never_end(self):
+        endless = "{ get x() { while (true) {} } }"
         for source in ("while (true) {}", "while (true) { try { while (true) {} } catch {} }",
                        "const f = async () => { while (true) { await null } }; await f()", "await sleep(1e6)",
-                       "while (true) { objc.classes('NSProc') }"):
+                       "while (true) { objc.classes('NSProc') }", "while (true) { try { objc.classes('NSProc') } catch {} }",
+                       "while (true) { try { await null; objc.send('NSBundle', 'allFrameworks') } catch {} }",
+                       "await sleep(10); try { while (true) { objc.classes('NSProc') } } catch { return 'done' }",
+                       f"console.log({endless})", f"return {endless}", f"await sleep(10); throw {endless}"):
             with self.subTest(source):
                 start = time.time()
                 status, reply = simrun_json("eval", "FailTest", "--timeout", "1", source)
                 self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
+                self.assertNotIn("can't be stopped", reply["error"]["message"])
                 self.assertLess(time.time() - start, 6)
 
     def test_stops_with_its_client(self):

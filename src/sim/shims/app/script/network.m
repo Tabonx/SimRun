@@ -46,8 +46,8 @@ static void Fetch(NSURLRequest *request, NSDictionary *changes, JSValue *done) {
 void SRInstallNetworkBindings(JSValue *native) {
   JSValue *network = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   network[@"available"] = @(SRModuleOn(SRModuleNetwork));
-  network[@"requests"] = ^NSArray *(void) {
-    return SRNetworkRequests() ?: @[];
+  network[@"requests"] = ^JSValue *(void) {
+    return SRToJS(SRNetworkRequests() ?: @[]);
   };
   network[@"inFlight"] = ^int(void) {
     return SRModuleOn(SRModuleNetwork) ? SRNetworkInFlight() : 0;
