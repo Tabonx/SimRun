@@ -790,6 +790,30 @@ class Server(unittest.TestCase):
         clients[1].communicate(timeout=30)
         self.assertEqual(simrun_json("status")[1]["pid"], pid)
 
+    def test_opens_the_interface_without_the_shells_variables(self):
+        directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, directory)
+        contents, got = os.path.join(directory, "Stub.app", "Contents"), os.path.join(directory, "got")
+        program = os.path.join(contents, "MacOS", "SimRun")
+        os.makedirs(os.path.dirname(program))
+        with open(os.path.join(contents, "Info.plist"), "wb") as file:
+            plistlib.dump({"CFBundleExecutable": "SimRun", "CFBundleIdentifier": f"dev.simrun.stub{os.getpid()}", "LSBackgroundOnly": True}, file)
+        with open(program, "w", encoding="utf-8") as file:
+            file.write(f"#!/bin/sh\nenv > {got}.partial\nmv {got}.partial {got}\n")
+        os.chmod(program, 0o755)
+        ours = {"SIMRUND_SOCKET": os.path.join(directory, "s.sock"), "SIMRUN_DATA": directory, "SIMRUN_SERVER": program}
+        subprocess.run([os.path.join(ROOT, "build", "bin", "simrun"), "hub"], check=True,
+                       env={**ours, "HOME": "/nowhere", "SIMRUN_DEVICE": "iPhone 18 Pro", "API_TOKEN": "secret"})
+        deadline = time.monotonic() + 30
+        while not os.path.exists(got) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        with open(got, encoding="utf-8") as file:
+            environment = dict(line.rstrip("\n").split("=", 1) for line in file if "=" in line)
+        self.assertEqual({name: environment.get(name) for name in ours}, ours)
+        self.assertEqual(environment["HOME"], os.path.expanduser("~"))
+        self.assertNotIn("API_TOKEN", environment)
+        self.assertNotIn("SIMRUN_DEVICE", environment)
+
 
 if __name__ == "__main__":
     unittest.main()

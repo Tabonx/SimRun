@@ -18,20 +18,13 @@ static NSString *PortName(void) {
   return [SRAppID() stringByAppendingString:@".interface"];
 }
 
-// Opens another copy of `app` as the interface. A new app gets the environment of the one that opens it: of a sandbox's server, the
-// variables that lead to that server.
 static void Open(NSString *app, NSArray<NSString *> *args, void (^done)(BOOL opened)) {
-  NSMutableDictionary *environment = [NSProcessInfo.processInfo.environment mutableCopy];
-  for (NSString *name in environment.allKeys) {
-    if ([name hasPrefix:@"SIMRUN"] && ![name isEqual:@"SIMRUN_PUBLISH_HOME"]) {
-      environment[name] = nil;
-    }
-  }
   BOOL unseen = [args containsObject:@"--quiet"] || [args containsObject:@"--behind"];
   NSTask *open = [NSTask new];
   open.executableURL = [NSURL fileURLWithPath:@"/usr/bin/open"];
   open.arguments = [@[ unseen ? @"-gn" : @"-n", app, @"--args" ] arrayByAddingObjectsFromArray:args];
-  open.environment = environment;
+  const char *home = getenv("SIMRUN_PUBLISH_HOME");
+  open.environment = home ? @{ @"SIMRUN_PUBLISH_HOME": @(home) } : @{};
   open.terminationHandler = ^(NSTask *task) {
     dispatch_async(dispatch_get_main_queue(), ^{
       done(!task.terminationStatus);

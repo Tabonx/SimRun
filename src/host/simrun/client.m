@@ -161,11 +161,9 @@ NSDictionary *OpenInterface(BOOL front) {
     return Error(@"failed", @"SimRun.app not found (set SIMRUN_SERVER)");
   }
   NSMutableArray *args = [@[ @"-n", AppOf(server) ] mutableCopy];
-  for (NSString *name in @[ @"SIMRUND_SOCKET", @"SIMRUN_DATA", @"SIMRUND_LOG", @"SIMRUN_SERVER" ]) {
-    const char *value = getenv(name.UTF8String);
-    if (value) {
-      [args addObjectsFromArray:@[ @"--env", [NSString stringWithFormat:@"%@=%s", name, value] ]];
-    }
+  NSMutableDictionary *environment = [NSMutableDictionary dictionary];
+  for (NSString *name in @[ @"SIMRUND_SOCKET", @"SIMRUN_DATA", @"SIMRUND_LOG", @"SIMRUN_SERVER", @"SIMRUN_PUBLISH_HOME" ]) {
+    environment[name] = NSProcessInfo.processInfo.environment[name];
   }
   if (!front) {
     [args addObjectsFromArray:@[ @"-g", @"--args", @"--behind" ]];
@@ -173,6 +171,7 @@ NSDictionary *OpenInterface(BOOL front) {
   NSTask *open = [NSTask new];
   open.executableURL = [NSURL fileURLWithPath:@"/usr/bin/open"];
   open.arguments = args;
+  open.environment = environment;
   NSError *error = nil;
   if (![open launchAndReturnError:&error]) {
     return Error(@"failed", @"cannot open SimRun: %@", error.localizedDescription);
