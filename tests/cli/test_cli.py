@@ -790,6 +790,14 @@ class Server(unittest.TestCase):
         clients[1].communicate(timeout=30)
         self.assertEqual(simrun_json("status")[1]["pid"], pid)
 
+    def test_starts_without_the_shells_variables(self):
+        simrun("stop")
+        simrun("runtimes", env={**os.environ, "SIMRUN_APP_IDLE": "1234", "API_TOKEN": "a-secret"})
+        pid = simrun_json("status")[1]["pid"]
+        shown = subprocess.run(["ps", "-Eww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, check=True).stdout
+        self.assertTrue("SIMRUN_APP_IDLE=1234" in shown)
+        self.assertFalse("a-secret" in shown)
+
     def test_opens_the_interface_without_the_shells_variables(self):
         directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
         self.addCleanup(shutil.rmtree, directory)

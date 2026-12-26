@@ -162,7 +162,7 @@ NSDictionary *OpenInterface(BOOL front) {
   }
   NSMutableArray *args = [@[ @"-n", AppOf(server) ] mutableCopy];
   NSMutableDictionary *environment = [NSMutableDictionary dictionary];
-  for (NSString *name in @[ @"SIMRUND_SOCKET", @"SIMRUN_DATA", @"SIMRUND_LOG", @"SIMRUN_SERVER", @"SIMRUN_PUBLISH_HOME" ]) {
+  for (NSString *name in @[ @"SIMRUND_SOCKET", @"SIMRUN_DATA", @"SIMRUND_LOG", @"SIMRUN_SERVER", @"SIMRUN_PUBLISH_HOME", @"SIMAPP_EXTRA_INSERT" ]) {
     environment[name] = NSProcessInfo.processInfo.environment[name];
   }
   if (!front) {
@@ -183,8 +183,19 @@ NSDictionary *OpenInterface(BOOL front) {
 // libSystem (libquarantine): the child is responsible for itself, not the app that ran us
 extern int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t *attrs, int disclaim);
 
-// Start `SimRun --serve` as a detached session leader, logging to ~/Library/Logs/SimRun/simrund.log. It gets our
-// environment (SIMRUN_RUNTIME_ROOT, SIMRUN_DATA, SIMRUND_IDLE... apply to it). It is responsible for itself, as when
+static BOOL IsForServer(const char *variable) {
+  const char *names[] = { "SIMRUN", "SIMNS_", "SIMAPP_", "SIMFB_", "GPUHOST_", "DEVELOPER_DIR=", "LLVM_PROFILE_FILE=", "HOME=", "PATH=", "TMPDIR=",
+                          "USER=", "LOGNAME=", "SHELL=", "LANG=", "LC_", "TZ=" };
+  for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+    if (!strncmp(variable, names[i], strlen(names[i]))) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
+// Start `SimRun --serve` as a detached session leader, logging to ~/Library/Logs/SimRun/simrund.log. Its daemons, widgets and Watch
+// apps inherit its environment, also in later runs of others, so it gets only what is for it. It is responsible for itself, as when
 // it is opened from Finder: macOS asks for (and keeps) privacy permissions, the microphone's and others, for SimRun
 // and its apps, not for the terminal that ran simrun.
 static NSDictionary *StartServer(void) {
@@ -214,7 +225,7 @@ static NSDictionary *StartServer(void) {
   char **env = calloc(ne + 1, sizeof(char *));
   int k = 0;
   for (int i = 0; i < ne; i++) {
-    if (strncmp(environ[i], "DYLD_INSERT_LIBRARIES=", 22)) {
+    if (IsForServer(environ[i])) {
       env[k++] = environ[i];
     }
   }
