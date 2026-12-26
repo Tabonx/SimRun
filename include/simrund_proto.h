@@ -4,7 +4,7 @@
 // Every message is a uint32 length (host byte order) followed by a binary property list (a dictionary). A client sends
 // one request per connection; `action` says what it is:
 //   run         { argv: [string], env: [string], cwd: string, profile?, runtime?, device?, insert?, headless?: bool,
-//                 pick?: [string], owner?: string, while?: int }
+//                 pick?: [string], owner?: string, while?: int, named?: [string] }
 //               argv[0] is an .app bundle or a sim executable (absolute, or relative to cwd); the rest are the app's
 //               arguments. env is the client's environment, which the app inherits: the server adds the simulator
 //               environment itself (runtime, device, data container, injected libraries). profile: the app's data
@@ -13,7 +13,8 @@
 //               insert: an extra sim dylib to inject; headless: no window until someone opens it, and the app gets
 //               pasteboards of its own; pick: files and folders its document pickers choose from, with no panel
 //               (docpickerhost.h); owner: the program behind the client (SROwnerOf): unless it is a terminal, the run is an
-//               agent's, whose window opens behind the others. The message carries the client's
+//               agent's, whose window opens behind the others; named: the names in env
+//               that come from the `environment` of the MCP server's `launch`. The message carries the client's
 //               stdin/stdout/stderr as SCM_RIGHTS, so the app writes straight to the client's terminal.
 //               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status), before that
 //               { crash: string } if it crashed: why, as text (docs/crashes.md); or
@@ -187,7 +188,7 @@ static inline void simrund_crash_dir(char *buf, size_t n) {
 }
 // Where it keeps the last 50 runs, for other processes to read, also once it has quit: <launchID>.plist, a dictionary
 // with what `list` says of the app that doesn't change, and
-//   server: its SimRun's pid; repository?, branch?: what was checked out where it was run from; built?: the date of its executable
+//   server: its SimRun's pid; repository?, branch?, folder?: what was checked out where it was run from (SRWorkTreeOf); built?: the date of its executable
 // and, once it has ended (a run without that whose server is gone has ended with it):
 //   ended: date; exit: as in an error reply; crashed: bool; and after a crash, a moment later, exit.why, exit.where
 // <launchID>.jpeg is the last picture of its screen, if it had drawn one and wasn't ended by its SimRun quitting.

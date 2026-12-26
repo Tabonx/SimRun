@@ -150,7 +150,9 @@ static NSDictionary *Image(NSData *png) {
   if ((*error = RunRequest(args, nil, &req))) {
     return @[];
   }
-  SetVariables(req[@"env"], a[@"environment"] ?: @{});
+  NSDictionary *own = a[@"environment"] ?: @{};
+  SetVariables(req[@"env"], own);
+  req[@"named"] = own.allKeys;
   return [self launched:[self ask:req timeout:timeout + 60 progress:nil] ours:!visible error:error];
 }
 
