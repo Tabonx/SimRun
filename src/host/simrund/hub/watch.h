@@ -28,7 +28,7 @@ typedef NS_ENUM(NSInteger, SRThingState) {
 @property(readonly) NSTimeInterval unused;
 @property(readonly) BOOL inUse, leftBehind, agent, needsConfirmation, canQuit, canOpen;
 @property(readonly) NSString *userFolder;
-@property(copy) NSString *checkoutName; // from SRCheckoutNames
+@property(copy) NSString *checkoutFolder; // " (work/atlas)" while another checkout has the same name
 @property(readonly) BOOL usedNow, mayHaveWindow;
 + (instancetype)ended:(NSDictionary *)record;
 @end

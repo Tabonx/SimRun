@@ -132,6 +132,10 @@ static void Twins(void) {
     [[hub valueForKey:@"grid"] selectAll:nil];
     Require([hub.selection isEqual:@[ t ]], @"Select All reached another clone");
   }
+  NSMutableDictionary *switched = [one mutableCopy];
+  switched[@"branch"] = @"feature/longer";
+  [watch take:[SRLook now] apps:@[ switched, two ] of:watch.sample];
+  Require([[runs[0] subtitleAmong:runs] isEqual:@"feature/longer (one/atlas)"], @"A card drawn before the next refresh");
   [list selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
   NSDictionary *names = SRCheckoutNames([NSSet setWithArray:@[ @"a\n/x/p/a", @"a\n/y/p/a", @"a\n/p/a", @"b\n/x/p/a" ]]);
   NSDictionary *expected = @{@"a\n/x/p/a" : @"a (x/p/a)", @"a\n/y/p/a" : @"a (y/p/a)", @"a\n/p/a" : @"a (/p/a)", @"b\n/x/p/a" : @"b"};

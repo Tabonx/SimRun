@@ -89,7 +89,7 @@ static NSString *Checkout(SRThing *t) {
                                                    : @"App";
 }
 - (NSString *)checkout {
-  return self.checkoutName ?: Checkout(self);
+  return [Checkout(self) stringByAppendingString:self.checkoutFolder ?: @""];
 }
 - (NSString *)checkoutKey {
   return [NSString stringWithFormat:@"%@\n%@", Checkout(self), self.info[@"root"] ?: self.userFolder ?: @""];
@@ -125,8 +125,8 @@ static NSString *Checkout(SRThing *t) {
     return [t.checkoutKey isEqual:key];
   }];
   NSString *line = SRRunPlace(self.info, [[runs objectsAtIndexes:here] valueForKey:@"info"]) ?: checkout;
-  NSString *folder = [self.checkout substringFromIndex:checkout.length], *branch = self.info[@"branch"];
-  NSString *more = [folder stringByAppendingString:[line substringFromIndex:checkout.length]];
+  NSString *branch = self.info[@"branch"];
+  NSString *more = [self.checkoutFolder ?: @"" stringByAppendingString:[line substringFromIndex:checkout.length]];
   return [branch && more.length ? branch : checkout stringByAppendingString:more];
 }
 - (NSString *)quitTitle {

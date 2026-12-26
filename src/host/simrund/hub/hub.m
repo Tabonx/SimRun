@@ -367,7 +367,8 @@
   }
   NSDictionary *names = SRCheckoutNames(keys);
   for (SRThing *t in known) {
-    t.checkoutName = names[t.checkoutKey];
+    NSString *key = t.checkoutKey;
+    t.checkoutFolder = [names[key] substringFromIndex:[key rangeOfString:@"\n"].location];
   }
   if (ready) {
     [_sidebar show:running names:names unused:unused.count ended:_history.ended.count];
