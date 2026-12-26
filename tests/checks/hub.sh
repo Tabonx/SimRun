@@ -1,58 +1,75 @@
 #!/bin/zsh -f
 # check: own-server timeout=120
-# The hub's list stays true whatever SimRun does, and its buttons work then too (docs/hub.md).
+# The overview follows launches even when the checkout, profile and app stay the same.
 fail() { echo "FAIL $1"; cat $TMP/log; exit 1; }
 mark() { from=$(( $(wc -l < $TMP/log) + 1 )); }
-sees() { for i in {1..150}; do tail -n +$from $TMP/log | grep -qE "$1" && return; sleep 0.1; done; fail "${2:-the hub doesn't say: $1}"; }
-start() { simrun run --detach --headless -p $1 $APPS/Hello.app > /dev/null || fail "launch $1"; }
-pid() { simrun list | awk -v p=$1 '$0 ~ " " p " " { print $1 }'; }
+sees() { for i in {1..180}; do tail -n +$from $TMP/log | grep -qE "$1" && return; sleep 0.1; done; fail "missing: $1"; }
+start() { simrun run --detach --headless --mute -p $1 $APPS/Hello.app > /dev/null || fail "launch $1"; }
 
-# a SimRun whose build has been replaced since it started
+python3 - "$TMP" <<'PY'
+import datetime, pathlib, plistlib, sys
+root = pathlib.Path(sys.argv[1])
+for i in range(53):
+    folder = root / ('runs' if i % 2 else 'other')
+    folder.mkdir(exist_ok=True)
+    date = datetime.datetime(2020, 1, 1) + datetime.timedelta(hours=i)
+    run = dict(launchID=f'run{i}', started=date, ended=date, crashed=i in [1, 3])
+    (folder / f'run{i}.plist').write_bytes(plistlib.dumps(run))
+PY
+SIMRUND_LOG=$TMP/history.log $TESTS/hubtest rules -RunFolders "(\"$TMP/other\")" || exit 1
+
+# Replace the bundle while its server runs.
 cp -Rc $ROOT/build/SimRun.app $TMP/SimRun.app
 export SIMRUN_SERVER=$TMP/SimRun.app/Contents/MacOS/SimRun
+$SIMRUN_SERVER --serve >> $SIMRUND_LOG 2>&1 &
+server=$!
+for i in {1..100}; do [[ -S $SIMRUND_SOCKET ]] && break; sleep 0.1; done
+[[ -S $SIMRUND_SOCKET ]] || fail "server didn't start"
 start one
 mv $TMP/SimRun.app $TMP/old.app
 cp -Rc $ROOT/build/SimRun.app $TMP/SimRun.app
 rm -rf $TMP/old.app
-server=$(simrun status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["pid"])')
 mkfifo $TMP/press
-$TESTS/hubtest watch -socket $SIMRUND_SOCKET < $TMP/press > $TMP/log 2>&1 &
+$TESTS/hubtest watch -socket $SIMRUND_SOCKET -unused 4 < $TMP/press > $TMP/log 2>&1 &
 hub=$!
 exec 3> $TMP/press
 trap 'kill -CONT $server 2> /dev/null; kill $hub 2> /dev/null' EXIT
 from=1
 sees "\+ server $server$"
-sees '\+ Hello app-1 running .* picture'
+sees '\+ one .* running .* picture'
+start hidden
+sees '\+ hidden .* unused'
+sees '\+ one .* picture unused'
+grep -q 'hidden .* picture' $TMP/log && fail "an invisible cell requested a picture"
 
-mark; start two
-sees '\+ Hello app-2 running'
-mark; kill -9 $(pid two)
-sees '\+ Hello app-2 ended'
-mark; echo 'stop app-2' >&3
-sees 'did stop app-2'
-mark; start two
-sees '\+ Hello app-2 running' "an app started again has another card"
-grep -q problem: $TMP/log && fail "stopping an app that has ended is a problem"
-mark; echo 'stop app-2' >&3
-sees '\+ Hello app-2 stopping'
-sees '\- Hello app-2 stopping'
+first=$(awk '/^\+ one / { print $3; exit }' $TMP/log)
+echo race >&3
+sees 'did race'
+echo review >&3
+sees 'did review'
+mark
+simrun relaunch Hello -p one > /dev/null || fail "relaunch"
+sees "\- one $first running"
+sees '\+ one .* running .* unused'
+second=$(awk '/^\+ one / { id = $3 } END { print id }' $TMP/log)
+[[ -n $second && $first != $second ]] || fail "selection followed the new launch"
+simrun eval Hello -p hidden '1' > /dev/null || fail "use hidden again"
+mark
+echo confirm >&3
+sees 'checked, kept 1'
+grep -q 'stopping' $TMP/log && fail "review quit a replacement or a run used again"
+mark
+echo "stop $second" >&3
+sees "\+ one $second stopping"
+sees "\- one $second stopping"
 
-mark; kill -STOP $server
-sees '\+ Hello app-1 running .* no-answer' "the apps of a SimRun that hangs are gone"
-echo 'stop app-1' >&3
-sees '\+ Hello app-1 stopping .* overdue'
-mark; echo 'force app-1' >&3
-sees '\- Hello app-1 stopping'
-mark; kill -CONT $server
-sees "\+ server $server$"
-
-mark; start three
-sees '\+ Hello app-3 running'
+mark
 kill -STOP $server
-mark; echo stop-server >&3
-sees "\+ server $server .*overdue"
-mark; echo force-server >&3
+sees '\+ hidden .* running .* no-answer'
+mark
+echo force-server >&3
 sees "\- server $server"
 exec 3>&-
-wait $hub || fail "hubtest"
+wait $hub || fail "watch"
+trap - EXIT
 echo ok

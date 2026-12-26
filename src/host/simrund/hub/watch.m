@@ -7,7 +7,7 @@
 #include "simrund_proto.h"
 
 NSTimeInterval kSRLeftBehind = 15 * 60;
-static const NSTimeInterval kEvery = 1, kDetailsEvery = 5, kPictureEvery = 2, kInUse = 60, kEndedStays = 8;
+static const NSTimeInterval kEvery = 1, kDetailsEvery = 5, kPictureEvery = 2, kInUse = 60;
 // SimRun kills an app that hasn't quit after 5 s; a simulator takes 3 s, and more on a busy Mac
 static const NSTimeInterval kQuitTakes = 8, kShutdownTakes = 25, kPictureTakes = 5;
 static const size_t kPictureHeight = 640;
@@ -17,26 +17,27 @@ static NSTimeInterval Since(NSDate *date) {
 }
 
 @interface SRThing () {
- @public
-  SRSimDevice *_device;   // used by one picture at a time
+@public
+  SRSimDevice *_device; // used by one picture at a time
 }
 @property NSString *identifier;
+@property(weak) SRThings *group;
 @property BOOL simulator;
 @property pid_t pid;
-@property NSDate *started;          // of the process, so that no other one with its pid is ever killed
+@property NSDate *started; // of the process, so that no other one with its pid is ever killed
 @property NSDictionary *info;
 @property uint64_t memory;
 @property SRThingState state;
 @property BOOL usedNow, mayHaveWindow;
-@property NSDate *stopSince, *endedAt, *seenUsed, *pictureAt, *pictureSince;   // pictureSince: one is being taken
+@property NSDate *stopSince, *seenUsed, *pictureAt, *pictureSince; // pictureSince: one is being taken
 @property NSNumber *drawn;
-@property NSString *problem, *pictureProblem, *user, *userFolder;
+@property NSString *problem, *pictureProblem, *userFolder;
 @end
 @implementation SRThing
 - (void)dealloc {
   CGImageRelease(_picture);
 }
-- (void)setPicture:(CGImageRef)picture {   // takes it over
+- (void)setPicture:(CGImageRef)picture { // takes it over
   CGImageRelease(_picture);
   _picture = picture;
 }
@@ -47,17 +48,39 @@ static NSTimeInterval Since(NSDate *date) {
   if (_state == SRThingBooting) {
     return @"Starting up";
   }
-  return self.pictureProblem ?: Since(self.pictureSince) > kPictureTakes && self.pictureSince ? @"It doesn't show its screen" : @"No picture yet";
+  return self.pictureProblem ?: Since(self.pictureSince) > kPictureTakes && self.pictureSince ? @"It doesn't show its screen"
+                                                                                              : @"No picture yet";
 }
 - (BOOL)overdue {
   return _state == SRThingStopping && Since(_stopSince) > (_simulator ? kShutdownTakes : kQuitTakes);
 }
++ (instancetype)ended:(NSDictionary *)record {
+  SRThing *t = [SRThing new];
+  t.identifier = record[@"launchID"];
+  t.info = record;
+  t.state = SRThingEnded;
+  t.pid = [record[@"pid"] intValue];
+  t.userFolder = record[@"cwd"];
+  return t;
+}
 - (NSString *)instance {
-  return _info[@"launchID"] ?: @(_pid).description;   // a SimRun from before it had these
+  return _info[@"launchID"];
+}
+- (BOOL)agent {
+  return !_simulator && ![_info[@"by"] isEqual:@"person"];
+}
+- (BOOL)needsConfirmation {
+  return _simulator ? _usedNow : [_info[@"attached"] boolValue] || (self.agent && self.unused < kSRLeftBehind);
+}
+- (BOOL)canQuit {
+  return _group.answers && (_simulator || self.instance) && (_state != SRThingStopping || self.overdue) && _state != SRThingEnded;
+}
+- (BOOL)canOpen {
+  return _state == SRThingRunning && _group.answers && (_simulator || (self.instance && [_info[@"ready"] boolValue]));
 }
 - (NSTimeInterval)unused {
   if (!_simulator) {
-    return [_info[@"attached"] boolValue] || (!_info[@"launchID"] && !_info[@"headless"]) ? 0 : MAX(Since(_info[@"lastUsed"]), 0);
+    return [_info[@"attached"] boolValue] || !_info[@"lastUsed"] ? 0 : MAX(Since(_info[@"lastUsed"]), 0);
   }
   NSDate *last = _info[@"started"];
   for (NSDate *d in @[ _info[@"appStarted"] ?: last, _seenUsed ?: last ]) {
@@ -69,8 +92,7 @@ static NSTimeInterval Since(NSDate *date) {
   return self.unused < kInUse;
 }
 - (BOOL)leftBehind {
-  // a SimRun from before `attached` can't say whether someone waits for the app
-  BOOL sure = _simulator ? !_mayHaveWindow && !_usedNow : _info[@"attached"] && ![_info[@"watched"] boolValue];
+  BOOL sure = _group.answers && (_simulator ? !_mayHaveWindow && !_usedNow : self.instance && _info[@"attached"] && _info[@"watched"] && ![_info[@"watched"] boolValue]);
   return sure && _state == SRThingRunning && self.unused >= kSRLeftBehind;
 }
 @end
@@ -79,9 +101,9 @@ static NSTimeInterval Since(NSDate *date) {
 @property NSString *identifier;
 @property NSDictionary *server;
 @property NSMutableArray<SRThing *> *things;
-@property uint64_t memory;
+@property NSString *runs;
 @property BOOL answers, answered, asking, askAgain, stopping;
-@property NSDate *askedAt, *stopSince, *started;
+@property NSDate *askedAt, *lastAnswer, *started;
 @property NSMutableArray<dispatch_block_t> *afterAnswer;
 @end
 @implementation SRThings
@@ -96,21 +118,18 @@ static NSTimeInterval Since(NSDate *date) {
 - (NSArray<SRThing *> *)all {
   return [_things copy];
 }
-- (BOOL)overdue {
-  return _stopping && Since(_stopSince) > kQuitTakes;
-}
 @end
 
 @implementation SRWatch {
-  dispatch_queue_t _queue;   // where the processes are looked at
+  dispatch_queue_t _queue; // where the processes are looked at
   NSTimer *_timer;
-  int _token;                // notify(3)
+  int _token; // notify(3)
   NSMutableArray<SRThings *> *_servers;
   SRThings *_simulators;
   NSMutableArray<dispatch_block_t> *_afterLook;
   BOOL _looking, _lookAgain, _detailsNow, _looked;
   NSDate *_detailsAt;
-  int _made;                 // identifiers
+  int _made; // identifiers
 }
 - (instancetype)init {
   if ((self = [super init])) {
@@ -142,13 +161,19 @@ static NSTimeInterval Since(NSDate *date) {
     return;
   }
   __weak SRWatch *weakSelf = self;
-  _timer = [NSTimer scheduledTimerWithTimeInterval:kEvery repeats:YES block:^(NSTimer *t) {
-    [weakSelf beat];
-  }];
+  _timer = [NSTimer scheduledTimerWithTimeInterval:kEvery
+                                           repeats:YES
+                                             block:^(NSTimer *t) {
+                                               [weakSelf beat];
+                                             }];
   _timer.tolerance = kEvery / 10;
   notify_register_dispatch(SIMRUND_CHANGED, &_token, dispatch_get_main_queue(), ^(int token) {
     [weakSelf askAll];
   });
+  _looked = NO;
+  for (SRThings *g in _servers) {
+    g.answered = NO;
+  }
   _detailsNow = YES;
   [self look];
   [self askAll];
@@ -252,14 +277,8 @@ static NSTimeInterval Since(NSDate *date) {
 // What the look says of processes known before: those that aren't there any more have ended.
 - (void)take:(SRLook *)look things:(SRThings *)group {
   for (SRThing *t in group.all) {
-    if (t.state != SRThingEnded && ![[look startOf:t.pid] isEqual:t.started]) {
-      BOOL announced = t.stopSince != nil;
+    if (![[look startOf:t.pid] isEqual:t.started]) {
       t.state = SRThingEnded;
-      t.endedAt = announced ? NSDate.distantPast : [NSDate date];   // its card said so: it goes at once
-      t.problem = nil;
-      t.usedNow = NO;
-    }
-    if (t.state == SRThingEnded && Since(t.endedAt) >= kEndedStays) {
       [group.things removeObject:t];
     }
   }
@@ -273,7 +292,10 @@ static NSTimeInterval Since(NSDate *date) {
     }
   }
   for (SRThings *s in [_servers copy]) {
-    if (!byPid[s.server[@"pid"]]) {
+    if (!byPid[s.server[@"pid"]] || ![[look startOf:[s.server[@"pid"] intValue]] isEqual:s.started]) {
+      for (SRThing *t in s.all) {
+        t.state = SRThingEnded;
+      }
       [_servers removeObject:s];
       continue;
     }
@@ -292,7 +314,6 @@ static NSTimeInterval Since(NSDate *date) {
 
 - (void)take:(SRLook *)look simulators:(NSArray<NSDictionary *> *)found details:(NSDictionary<NSNumber *, NSDictionary *> *)details shown:(BOOL)shown {
   [self take:look things:_simulators];
-  uint64_t memory = 0;
   for (NSDictionary *s in found) {
     if (self.sees && !self.sees(s)) {
       continue;
@@ -300,22 +321,18 @@ static NSTimeInterval Since(NSDate *date) {
     pid_t pid = [s[@"pid"] intValue];
     SRThing *t = nil;
     for (SRThing *known in _simulators.things) {
-      t = [known.identifier isEqual:s[@"udid"]] ? known : t;
+      t = known.pid == pid ? known : t;
     }
-    if (!t || t.pid != pid) {   // booted, or booted again
-      SRThing *new = t ?: [SRThing new];
-      new.identifier = s[@"udid"];
-      new.simulator = YES;
-      new.pid = pid;
-      new.started = [look startOf:pid];
-      new.info = s;
-      new.state = SRThingBooting;   // until its device says otherwise
-      new.stopSince = new.endedAt = nil;
-      new.problem = nil;
-      if (!t) {
-        [_simulators.things addObject:new];
-      }
-      t = new;
+    if (!t) {
+      t = [SRThing new];
+      t.identifier = [NSString stringWithFormat:@"%@-%d", s[@"udid"], ++_made];
+      t.group = _simulators;
+      t.simulator = YES;
+      t.pid = pid;
+      t.started = [look startOf:pid];
+      t.info = s;
+      t.state = SRThingBooting;
+      [_simulators.things addObject:t];
     }
     NSDictionary *more = details[s[@"pid"]];
     if (more) {
@@ -324,14 +341,11 @@ static NSTimeInterval Since(NSDate *date) {
       t.info = info;
       t.memory = [more[@"memory"] unsignedLongLongValue];
       t.usedNow = more[@"owner"] != nil;
-      t.user = more[@"owner"] ?: t.user;
       t.userFolder = more[@"owner"] ? more[@"cwd"] : t.userFolder;
       t.seenUsed = t.usedNow ? [NSDate date] : t.seenUsed;
     }
     t.mayHaveWindow = shown;
-    memory += t.memory;
   }
-  _simulators.memory = memory;
 }
 
 // ---------------------------------------------------------------- the SimRuns
@@ -351,19 +365,38 @@ static NSTimeInterval Since(NSDate *date) {
   [s.afterAnswer removeAllObjects];
   NSString *socket = s.server[@"socket"];
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-    NSDictionary *reply = SRAskServer(socket, @{ @"action": @"list" }, 3);
+    NSDictionary *reply = SRAskServer(socket, @{@"action" : @"list"}, 3);
+    NSMutableArray *apps = [NSMutableArray array];
+    for (NSDictionary *info in reply[@"instances"]) {
+      NSMutableDictionary *app = [info mutableCopy];
+      if ([reply[@"protocol"] integerValue] < 1) {
+        [app removeObjectForKey:@"launchID"];
+      }
+      NSString *launch = app[@"launchID"];
+      NSString *path = launch ? [reply[@"runs"] stringByAppendingPathComponent:[launch stringByAppendingPathExtension:@"plist"]] : nil;
+      NSDictionary *tree = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;
+      if (!tree) {
+        tree = SRWorkTreeOf(app[@"cwd"]) ?: SRWorkTreeOf(app[@"app"]);
+      }
+      app[@"folder"] = tree[@"folder"] ?: [app[@"cwd"] lastPathComponent];
+      app[@"branch"] = tree[@"branch"];
+      app[@"repository"] = tree[@"repository"];
+      [apps addObject:app];
+    }
     SRLook *look = [SRLook now];
     dispatch_async(dispatch_get_main_queue(), ^{
       s.asking = NO;
       s.answered = YES;
-      s.answers = !reply[@"error"];
-      if (s.answers) {   // else what it said before still holds for the apps that are running
-        [self take:look apps:reply[@"instances"] of:s];
+      s.answers = reply[@"instances"] && [[look startOf:[s.server[@"pid"] intValue]] isEqual:s.started] && [self->_servers containsObject:s];
+      if (s.answers) { // else what it said before still holds for the apps that are running
+        s.lastAnswer = [NSDate date];
+        s.runs = reply[@"runs"];
+        [self take:look apps:apps of:s];
       }
       for (dispatch_block_t b in after) {
         b();
       }
-      if (s.askAgain) {
+      if (s.askAgain && (self.watching || s.afterAnswer.count)) {
         s.askAgain = NO;
         [self ask:s];
       }
@@ -373,43 +406,40 @@ static NSTimeInterval Since(NSDate *date) {
   });
 }
 
-static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the same one
-  return [NSString stringWithFormat:@"%@ %@ %@ %@", app[@"bundleID"] ?: app[@"executable"], app[@"profile"], app[@"device"], app[@"cwd"]];
-}
-
 - (void)take:(SRLook *)look apps:(NSArray<NSDictionary *> *)apps of:(SRThings *)group {
-  [self take:look things:group];
-  NSMutableIndexSet *pids = [NSMutableIndexSet indexSet];
+  NSMutableArray *current = [NSMutableArray array];
   for (NSDictionary *app in apps) {
     pid_t pid = [app[@"pid"] intValue];
     NSDate *started = [look startOf:pid];
-    if (!started) {   // it has ended since the answer
+    if (!started) {
       continue;
     }
-    SRThing *t = nil, *before = nil;
+    SRThing *t = nil;
     for (SRThing *known in group.things) {
-      t = known.pid == pid && known.state != SRThingEnded ? known : t;
-      before = !before && known.state == SRThingEnded && [Slot(known.info) isEqual:Slot(app)] ? known : before;
+      if (known.pid == pid && [started isEqual:known.started] && [known.instance ?: @"" isEqual:app[@"launchID"] ?: @""]) {
+        t = known;
+        break;
+      }
     }
     if (!t) {
-      t = before ?: [SRThing new];
-      t.identifier = t.identifier ?: [NSString stringWithFormat:@"app-%d", ++_made];
+      t = [SRThing new];
+      t.identifier = app[@"launchID"] ?: [NSString stringWithFormat:@"legacy-%d", ++_made];
+      t.group = group;
       t.pid = pid;
       t.started = started;
       t.state = SRThingRunning;
-      t.stopSince = t.endedAt = nil;
-      t.drawn = nil;
-      if (!before) {
-        [group.things addObject:t];
-      }
     }
     t.info = app;
     t.memory = [look memoryOf:pid];
-    t.user = app[@"owner"];
-    t.userFolder = [app[@"cwd"] length] > 1 ? app[@"cwd"] : nil;   // apps that a UI test starts are in /
-    [pids addIndex:(NSUInteger)pid];
+    t.userFolder = [app[@"cwd"] length] > 1 ? app[@"cwd"] : nil;
+    [current addObject:t];
   }
-  group.memory = [look memoryOfTree:[group.server[@"pid"] intValue] without:pids];
+  for (SRThing *t in group.things) {
+    if (![current containsObject:t]) {
+      t.state = SRThingEnded;
+    }
+  }
+  group.things = current;
 }
 
 // ---------------------------------------------------------------- pictures
@@ -419,8 +449,8 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
   }
   for (SRThings *g in self.groups) {
     for (SRThing *t in g.things) {
-      BOOL wanted = !self.wantsPicture || self.wantsPicture(t);
-      if (t.state == SRThingEnded || !g.answers || t.pictureSince || Since(t.pictureAt) < kPictureEvery - kEvery / 2 || (!wanted && !t.simulator)) {
+      BOOL wanted = self.wantsPicture && self.wantsPicture(t);
+      if (t.state == SRThingEnded || !g.answers || t.pictureSince || Since(t.pictureAt) < kPictureEvery - kEvery / 2 || (!t.simulator && (!wanted || !t.instance))) {
         continue;
       }
       t.pictureSince = [NSDate date];
@@ -432,7 +462,7 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
     }
   }
 }
-- (void)thing:(SRThing *)t hasPicture:(CGImageRef)picture problem:(NSString *)problem {   // takes `picture` over
+- (void)thing:(SRThing *)t hasPicture:(CGImageRef)picture problem:(NSString *)problem { // takes `picture` over
   t.pictureSince = nil;
   t.pictureAt = [NSDate date];
   BOOL news = picture || ![problem ?: @"" isEqual:t.pictureProblem ?: @""];
@@ -446,8 +476,7 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
 }
 
 - (void)pictureOfApp:(SRThing *)t from:(NSString *)socket {
-  pid_t pid = t.pid;
-  NSMutableDictionary *request = [@{ @"action": @"preview", @"instance": t.instance, @"height": @(kPictureHeight) } mutableCopy];
+  NSMutableDictionary *request = [@{@"action" : @"preview", @"instance" : t.instance, @"height" : @(kPictureHeight)} mutableCopy];
   request[@"since"] = t.drawn;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     NSDictionary *reply = SRAskServer(socket, request, kPictureTakes);
@@ -455,23 +484,19 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
     CGImageRef picture = NULL;
     CGImageSourceRef source = jpeg ? CGImageSourceCreateWithData((__bridge CFDataRef)jpeg, NULL) : NULL;
     if (source) {
-      picture = CGImageSourceCreateImageAtIndex(source, 0, (__bridge CFDictionaryRef)@{ (id)kCGImageSourceShouldCacheImmediately: @YES });
+      picture = CGImageSourceCreateImageAtIndex(source, 0, (__bridge CFDictionaryRef) @{(id)kCGImageSourceShouldCacheImmediately : @YES});
       CFRelease(source);
     }
     dispatch_async(dispatch_get_main_queue(), ^{
-      if (t.pid != pid) {   // started again meanwhile
-        t.pictureSince = nil;
-        CGImageRelease(picture);
-        return;
-      }
       t.drawn = reply[@"drawn"] ?: t.drawn;
-      NSString *why = reply[@"error"] ? @"It doesn't show its screen" : reply[@"unchanged"] ? nil : @"It hasn't drawn anything yet";
+      NSString *why = reply[@"error"] ? @"It doesn't show its screen" : reply[@"unchanged"] ? nil
+                                                                                            : @"It hasn't drawn anything yet";
       [self thing:t hasPicture:picture problem:picture ? nil : why];
     });
   });
 }
 
-// With what it does: it says so itself, also when it isn't the hub that shuts it down.
+// A simulator can start shutting down outside the overview.
 - (void)pictureOfSimulator:(SRThing *)t wanted:(BOOL)wanted {
   NSDictionary *info = t.info;
   pid_t pid = t.pid;
@@ -484,7 +509,8 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
       t->_device = device;
       if (t.pid == pid && t.state != SRThingEnded) {
         t.stopSince = stopping ? t.stopSince ?: [NSDate date] : t.stopSince;
-        SRThingState state = t.stopSince ? SRThingStopping : booting ? SRThingBooting : SRThingRunning;
+        SRThingState state = t.stopSince ? SRThingStopping : booting ? SRThingBooting
+                                                                     : SRThingRunning;
         if (t.state != state) {
           t.state = state;
           [self changed];
@@ -499,7 +525,7 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
 - (void)thing:(SRThing *)t failed:(NSString *)problem {
   pid_t pid = t.pid;
   [self lookThen:^{
-    if (t.pid == pid && t.state != SRThingEnded) {   // else that is what was asked for
+    if (t.pid == pid && t.state != SRThingEnded) { // else that is what was asked for
       t.state = t.state == SRThingStopping ? SRThingRunning : t.state;
       t.stopSince = nil;
       t.problem = problem;
@@ -507,9 +533,63 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
   }];
 }
 
+- (void)open:(SRThing *)t {
+  if (!t.canOpen || ![self groupOf:t]) {
+    return;
+  }
+  t.problem = nil;
+  if (t.simulator) {
+    [self openSimulator:t];
+    return;
+  }
+  NSDictionary *server = t.group.server;
+  if (@available(macOS 14.0, *)) {
+    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:[server[@"pid"] intValue]];
+    if (app) {
+      [NSApp yieldActivationToApplication:app];
+    }
+  }
+  NSString *instance = t.instance;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSString *problem = SRAskServer(server[@"socket"], @{@"action" : @"front", @"instance" : instance, @"owner" : SR_OWN}, 5)[@"error"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (problem) {
+        [self thing:t failed:problem];
+      }
+    });
+  });
+}
+- (void)openSimulator:(SRThing *)t {
+  if ([NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:[@"devices://device/open?id=" stringByAppendingString:t.info[@"udid"]]]]) {
+    return;
+  }
+  NSURL *simulator = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.iphonesimulator"]; // before Xcode 27
+  if (!simulator) {
+    [self thing:t failed:@"Neither Xcode's Device Hub nor Simulator is there to open it"];
+    return;
+  }
+  NSWorkspaceOpenConfiguration *how = [NSWorkspaceOpenConfiguration configuration];
+  how.arguments = @[ @"-CurrentDeviceUDID", t.info[@"udid"] ];
+  [NSWorkspace.sharedWorkspace openApplicationAtURL:simulator
+                                      configuration:how
+                                  completionHandler:^(NSRunningApplication *app, NSError *error) {
+                                    dispatch_async(dispatch_get_main_queue(), ^{
+                                      if (error) {
+                                        [self thing:t failed:error.localizedDescription];
+                                      }
+                                    });
+                                  }];
+}
 - (void)stop:(SRThing *)t {
+  [self stop:t ifUnused:NO completion:nil];
+}
+
+- (void)stop:(SRThing *)t ifUnused:(BOOL)unused completion:(void (^)(BOOL))completion {
   SRThings *group = [self groupOf:t];
-  if (!group || t.state == SRThingEnded || t.stopSince) {
+  if (!group || !t.canQuit || t.stopSince) {
+    if (completion) {
+      completion(NO);
+    }
     return;
   }
   t.state = SRThingStopping;
@@ -519,14 +599,26 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
   NSString *socket = group.server[@"socket"], *instance = t.instance;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSString *problem = nil;
+    BOOL timedOut = NO;
     if (t.simulator) {
-      problem = [[SRSimDevice deviceOf:info error:&problem] shutDown] ?: problem;
+      SRSimDevice *device = [SRSimDevice deviceOf:info error:&problem];
+      if ([[[SRLook now] startOf:t.pid] isEqual:t.started]) {
+        problem = [device shutDown] ?: problem;
+      }
     } else {
-      NSDictionary *reply = SRAskServer(socket, @{ @"action": @"quit", @"instance": instance }, kQuitTakes);
+      NSMutableDictionary *request = [@{@"action" : @"quit", @"instance" : instance} mutableCopy];
+      if (unused) {
+        request[@"ifUnused"] = @(kSRLeftBehind);
+      }
+      NSDictionary *reply = SRAskServer(socket, request, kQuitTakes);
       // one that doesn't answer may still do it, and there is -force: for when it doesn't
-      problem = [reply[@"code"] isEqual:@"no_answer"] ? nil : reply[@"error"];
+      timedOut = [reply[@"code"] isEqual:@"no_answer"];
+      problem = timedOut ? nil : reply[@"error"];
     }
     dispatch_async(dispatch_get_main_queue(), ^{
+      if (completion) {
+        completion(problem == nil && !timedOut);
+      }
       if (problem) {
         [self thing:t failed:problem];
       } else {
@@ -535,6 +627,32 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
     });
   });
   [self changed];
+}
+
+- (void)stopUnused:(NSArray<SRThing *> *)things kept:(void (^)(NSArray<SRThing *> *))kept {
+  [self recheck:things
+           then:^{
+             NSMutableArray *left = [NSMutableArray array];
+             dispatch_group_t pending = dispatch_group_create();
+             for (SRThing *t in things) {
+               if (t.leftBehind) {
+                 dispatch_group_enter(pending);
+                 [self stop:t
+                       ifUnused:YES
+                     completion:^(BOOL stopped) {
+                       if (!stopped && t.state != SRThingEnded) {
+                         [left addObject:t];
+                       }
+                       dispatch_group_leave(pending);
+                     }];
+               } else if (t.state != SRThingEnded) {
+                 [left addObject:t];
+               }
+             }
+             dispatch_group_notify(pending, dispatch_get_main_queue(), ^{
+               kept(left);
+             });
+           }];
 }
 
 - (void)kill:(pid_t)pid started:(NSDate *)started {
@@ -546,52 +664,36 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
   });
 }
 - (void)force:(SRThing *)t {
-  if ([self groupOf:t]) {
+  if (t.overdue && [self groupOf:t]) {
     [self kill:t.pid started:t.started];
   }
 }
 
-- (void)stopServer:(SRThings *)s {
-  if (!s.server || s.stopping) {
-    return;
-  }
-  s.stopping = YES;
-  s.stopSince = [NSDate date];
-  NSString *socket = s.server[@"socket"];
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    SRAskServer(socket, @{ @"action": @"stop" }, kQuitTakes);
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [self look];
-    });
-  });
-  [self changed];
-}
 - (void)forceServer:(SRThings *)s {
-  if ([_servers containsObject:s]) {
+  if (!s.answers && [_servers containsObject:s]) {
+    s.stopping = YES;
     [self kill:[s.server[@"pid"] intValue] started:s.started];
   }
 }
 
-- (void)stopLeftBehind:(NSArray<SRThing *> *)things {
+- (void)recheck:(NSArray<SRThing *> *)things then:(dispatch_block_t)block {
+  dispatch_group_t pending = dispatch_group_create();
   for (SRThings *g in self.groups) {
-    NSArray *here = [g.all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF IN %@", things]];
-    dispatch_block_t stop = ^{
-      for (SRThing *t in here) {
-        if (g.answers && t.leftBehind) {
-          [self stop:t];
-        }
-      }
-    };
-    if (!here.count) {
+    if (![g.all firstObjectCommonWithArray:things]) {
       continue;
     }
+    dispatch_group_enter(pending);
+    dispatch_block_t done = ^{
+      dispatch_group_leave(pending);
+    };
     if (g.server) {
-      [g.afterAnswer addObject:stop];
+      [g.afterAnswer addObject:done];
       [self ask:g];
     } else {
       _detailsNow = YES;
-      [self lookThen:stop];
+      [self lookThen:done];
     }
   }
+  dispatch_group_notify(pending, dispatch_get_main_queue(), block);
 }
 @end

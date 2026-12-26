@@ -1,20 +1,12 @@
-// card.h — the hub's views: a card for an app or a simulator, and the line above a SimRun's.
 #pragma once
-#import <Cocoa/Cocoa.h>
-#import "watch.h"
-
-extern const CGFloat kSRCardMinWidth, kSRCardHeight, kSRHeaderHeight;
+#import "presentation.h"
 
 @interface SRHubCard : NSCollectionViewItem
-- (void)show:(SRThing *)thing in:(SRThings *)group;
-@property (readonly) SRThing *thing;
-@property (readonly) NSButton *open, *stop;
+@property(readonly) SRThing *thing;
+- (void)show:(SRThing *)thing among:(NSArray<SRThing *> *)runs select:(dispatch_block_t)selectRun open:(dispatch_block_t)open quit:(dispatch_block_t)quit;
 @end
 
 @interface SRHubHeader : NSView <NSCollectionViewElement>
-- (void)show:(SRThings *)group;
-@property (readonly) SRThings *group;
-@property (readonly) NSButton *stop;
+@property(readonly) NSButton *disclosure, *action;
+@property(readonly) NSTextField *label;
 @end
-
-NSString *SRPlaceOf(SRThings *server);   // which SimRun it is, for people
