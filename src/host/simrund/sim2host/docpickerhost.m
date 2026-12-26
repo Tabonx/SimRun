@@ -364,6 +364,26 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
     xpc_connection_send_message(peer, reply);
     return;
   }
+  // The user is choosing for this app: bring it forward.
+  [NSApp activateIgnoringOtherApps:YES];
+  if (app.window.visible) {
+    [app.window makeKeyAndOrderFront:nil];
+  }
+  [self showPanelFor:r of:app];
+}
+- (void)peopleChangedForPid:(pid_t)pid {
+  SRPickRequest *r = _requests[@(pid)];
+  SRPickerApp *app = r ? _appForPid(pid) : nil;
+  if (app && !app.headless && !r.panel && ![self bundleReplaced]) {
+    [self showPanelFor:r of:app];
+  } else if (app.headless && r.panel) {
+    NSSavePanel *panel = r.panel;
+    r.panel = nil;
+    [panel cancel:nil];
+  }
+}
+- (void)showPanelFor:(SRPickRequest *)r of:(SRPickerApp *)app {
+  xpc_object_t m = r.message;
   const char *kind = xpc_dictionary_get_string(m, "panel"), *prompt = xpc_dictionary_get_string(m, "prompt");
   const char *directory = xpc_dictionary_get_string(m, "directory"), *message = xpc_dictionary_get_string(m, "message");
   NSSavePanel *panel;
@@ -398,6 +418,9 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
   r.panel = panel;
 
   void (^done)(NSModalResponse) = ^(NSModalResponse response) {
+    if (r.panel != panel) {
+      return;   // it was taken away, not answered
+    }
     NSArray<NSURL *> *urls = response != NSModalResponseOK ? @[]
                            : [panel isKindOfClass:NSOpenPanel.class] ? ((NSOpenPanel *)panel).URLs : (panel.URL ? @[ panel.URL ] : @[]);
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
@@ -408,12 +431,8 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
     }
     [self finish:r paths:paths];
   };
-  // The user is choosing for this app: bring it forward, with the panel as a sheet on its window.
-  NSWindow *window = app.window;
-  [NSApp activateIgnoringOtherApps:YES];
-  if (window.visible && !window.attachedSheet) {
-    [window makeKeyAndOrderFront:nil];
-    [panel beginSheetModalForWindow:window completionHandler:done];
+  if (app.window.visible && !app.window.attachedSheet) {
+    [panel beginSheetModalForWindow:app.window completionHandler:done];
   } else {
     [panel beginWithCompletionHandler:done];
   }

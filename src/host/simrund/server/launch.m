@@ -24,6 +24,7 @@
 // Tells the launcher, and the hubs of other SimRuns.
 - (void)appsChanged {
   [_launcher reloadState];
+  [self nameWindows];
   notify_post(SIMRUND_CHANGED);
 }
 
@@ -96,7 +97,7 @@
   LOG(@"launch failed: %@", err);
   NSString *what = [NSString stringWithFormat:@"Couldn't launch %@", r.title ?: r.replaces.title];
   if (r.replaces.endedSession) {
-    r.replaces.endedSession.notice = [NSString stringWithFormat:@"%@\n\n%@", what, err];
+    [self show:err startingAgain:r.replaces];
   } else if (!told && r.opening == SROpeningFront) {
     NSAlert *al = [NSAlert new];
     al.messageText = what;
@@ -114,15 +115,6 @@
     }
   }
   return nil;
-}
-
-// What a window that outlives its app says: that of `r`, or the one it was to take over.
-- (void)showEndOf:(SRRequest *)r in:(SRSession *)window {
-  NSDictionary *exit = [self describeExit:r][@"exit"];
-  NSMutableArray *lines = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"%@ %@", r.title, exit[@"reason"]]];
-  [lines addObjectsFromArray:exit[@"why"] ? @[ exit[@"why"] ] : @[]];
-  [lines addObjectsFromArray:exit[@"where"] ? @[ exit[@"where"] ] : @[]];
-  window.notice = [lines componentsJoinedByString:@"\n\n"];
 }
 
 // A device build and an unsealed app run as a copy (devicebuild.h). Making one takes a moment, on another queue; `r`
@@ -339,13 +331,15 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   r.replaces = r.replaces.endedSession ? r.replaces : [self windowLeftFor:r];
   s.predecessor = r.replaces.endedSession;
   r.session = s;
+  [self prepareWindowOf:r];
   [_active addObject:r];
   __weak SRServer *weakSelf = self;
   __weak SRRequest *weakRequest = r;
+  __weak SRSession *weakSession = s;
   s.onWindowClose = ^{
     [weakSelf appsChanged];
     dispatch_async(dispatch_get_main_queue(), ^{   // the window is still closing, and the session has it
-      weakRequest.endedSession = nil;
+      [weakSelf forgetWindowOf:weakSession];
     });
   };
   s.onExit = ^(SRSession *session, int status) {
@@ -466,6 +460,14 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   }
 }
 
+- (void)forgetWindowOf:(SRSession *)s {
+  for (SRRequest *r in _ended) {
+    if (r.endedSession == s) {
+      r.endedSession = nil;
+    }
+  }
+}
+
 - (void)finish:(SRRequest *)r status:(int)status {
   LOG(@"%@ (pid %d) exited, status %d", r.title, r.pid, status);
   if (r.headless) {
@@ -496,27 +498,27 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   }
   [self recordPictureOf:r];
   BOOL relaunches = r.session.keepsWindow;
-  SRSession *window = r.session.windowOpen ? r.session : r.replaces.endedSession;   // the latter: it never got one
-  void (^tell)(void) = ^{
-    [self record:r];
-    if (r.wasQuit && !relaunches) {
-      [window closeWindow];
-    } else if (window.windowOpen && !relaunches) {
-      [self showEndOf:r in:window];
-    }
-  };
+  [r didExit:status];
+  [self record:r];
+  SRStateView *card = nil;
+  if (r.wasQuit && !relaunches) {
+    [r.endedSession closeWindow];
+  } else if (r.endedSession && !relaunches) {
+    [self showEndOf:r];
+    card = r.endedSession.stateView;
+  }
   void (^answer)(void) = ^{
     if (r.crash) {
-      tell();
+      [self record:r];
+      if (card && r.endedSession.stateView == card) {
+        [self showEndOf:r];
+      }
       LOG(@"%@", r.crash.text);
       [r.client send:@{ @"crash": r.crash.text }];
     }
     [r.client finish:@{ @"exit": @(status) }];
     r.client = nil;
   };
-  [r didExit:status];
-  tell();
-  r.replaces = nil;
   if (r.crash) {
     [r.crash whenExplained:answer];
   } else {

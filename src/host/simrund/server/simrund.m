@@ -72,7 +72,13 @@ void SRLog(NSString *fmt, ...) {
   _pid = _session.pid;
   _logPath = _logPath ?: _session.logPath;
   _lastUsed = self.lastUsed;
-  _endedSession = _session.windowOpen ? _session : nil;
+  if (_session.windowOpen) {
+    _endedSession = _session;
+  } else {
+    _endedSession = _replaces.endedSession;
+    _replaces.endedSession = nil;
+  }
+  _replaces = nil;
   _session = nil;
   NSArray *blocks = _afterExit;
   _afterExit = nil;
@@ -120,6 +126,7 @@ void SRLog(NSString *fmt, ...) {
 - (void)applicationWillFinishLaunching:(NSNotification *)n {
   [self buildMenus];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(windowWillClose:) name:NSWindowWillCloseNotification object:nil];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(controlChanged:) name:SRSessionControlDidChangeNotification object:nil];
 }
 
 - (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls {   // Dock drop, "Open With", `open -a SimRun x.app`
@@ -458,6 +465,9 @@ static NSString *ProblemWithOptions(SRLaunchOptions *o, SRAppInfo *app) {
   return open;
 }
 - (void)closeWindows {
+  for (SRRequest *r in self.requestsWithWindow) {
+    [r.session ?: r.endedSession closeWindow];
+  }
   for (NSWindow *w in self.openWindows) {
     if (w.attachedSheet) {
       [w endSheet:w.attachedSheet];
@@ -516,44 +526,3 @@ static NSString *ProblemWithOptions(SRLaunchOptions *o, SRAppInfo *app) {
   [NSApp terminate:nil];
 }
 @end
-
-int main(int argc, char **argv) {
-  @autoreleasepool {
-    if (!strcmp(strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0], "simrun")) {
-      fprintf(stderr, "simrun: this is the app, which the disk finds under both names; the command is %s\n",
-              [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simrun"].fileSystemRepresentation);
-      return 2;
-    }
-    SRMode mode = SRModeGUI;
-    NSMutableArray *rest = [NSMutableArray array];
-    if (argc >= 2 && !strcmp(argv[1], "--serve")) {
-      mode = SRModeServe;
-    } else {
-      for (int i = 1; i < argc; i++) {   // GUI: app bundles to open; skip LaunchServices/AppKit flags (-psn_…, -NSFoo YES)
-      if (argv[i][0] == '-') {
-        if (strncmp(argv[i], "-psn_", 5) && i + 1 < argc && argv[i + 1][0] != '-') {
-          i++;
-        }
-      }
-      else {
-        [rest addObject:[@(argv[i]) stringByStandardizingPath]];
-      }
-      }
-    }
-    // After a crash AppKit asks whether to reopen windows, in a modal alert that a headless server shows no one and
-    // waits on forever (simrun then can't connect). -ApplePersistenceIgnoreState YES, as if passed on the command line.
-    if (mode == SRModeServe) {   // added to the -Key value arguments there are (tests pass settings that way)
-      NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
-      NSMutableDictionary *args = [[d volatileDomainForName:NSArgumentDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
-      args[@"ApplePersistenceIgnoreState"] = @YES;
-      [d setVolatileDomain:args forName:NSArgumentDomain];
-    }
-    NSApplication *app = [NSApplication sharedApplication];
-    // --serve: an accessory app (no Dock icon, no menu bar, never activated) until a window is shown, when the window's
-    // owner (SRSession, SRLauncher) makes it a regular one
-    app.activationPolicy = mode == SRModeServe ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular;
-    SRServer *server = [[SRServer alloc] initWithMode:mode args:rest];
-    app.delegate = server;
-    [app run];
-  }
-}

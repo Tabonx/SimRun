@@ -1,8 +1,10 @@
 // server.h — what the parts of the SimRun host process share (simrund.m has the whole picture): a launch request, a
 // simns, and SRServer, one class implemented in several files.
 //
-//   simrund.m   main, the process's lifecycle, what the launcher asks for, the idle exit
+//   main.m      starts it
+//   simrund.m   the process's lifecycle, what the launcher asks for, the idle exit
 //   menus.m     the menu bar
+//   runwindow.m what a run's window says and does
 //   simns.m     a simns per runtime, and the Mac-side services published in each
 //   launch.m    launching an app: its environment, its namespace, its session
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
@@ -20,6 +22,7 @@
 #include <servers/bootstrap.h>
 #include "session/session.h"
 #include "session/mirrorwindow.h"
+#include "session/stateview.h"
 #include "session/template.h"
 #include "device/environment.h"
 #include "device/pairing.h"
@@ -83,7 +86,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property int captureFD;                           // read end of the app's output pipe (launcher launches), or -1
 @property SRTemplate *launchTemplate;              // what to fork it from (nil: spawn it)
 @property SRSession *session;                      // nil once it has exited
-@property SRSession *endedSession;                 // that one then, for as long as its window stays open
+@property SRSession *endedSession;                 // whose window it has then, for as long as that stays open: that one's, or the one it was to take over
 @property (readonly) pid_t pid;                     // the app's, also after it has exited
 @property BOOL logsToFile;                         // its output goes to a file beside the server's own log, not to a client or the log window
 @property NSString *logPath;                       // that file
@@ -102,6 +105,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property NSMutableDictionary *record;             // what record.m keeps of it
 @property NSString *endedBecause;                  // why SimRun ended it, if nobody asked for that
 @property BOOL wasQuit;                      // SimRun ended it, asked to
+@property BOOL macClipboard;                 // it was launched with pasteboards of its own, and a person in control has given it the Mac's
 @end
 
 static inline BOOL SameProfile(NSString *a, NSString *b) {
@@ -167,6 +171,20 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 - (void)buildMenus;
 - (void)updateQuitItem:(NSWindow *)key;
 - (void)showLogOf:(SRRequest *)r;
+- (NSArray<SRRequest *> *)requestsWithWindow;   // ended ones too
+- (SRRequest *)requestForWindow:(NSWindow *)w;
+- (SRRequest *)requestFor:(id)menuItem;         // the run it is about
+- (void)addItem:(NSString *)title action:(SEL)action key:(NSString *)letter to:(NSMenu *)menu;   // with ⌥⌘; for the run in front, or of the menu's window
+- (void)quitRun:(SRRequest *)r;                  // both ask first if that takes it from someone
+- (void)relaunchRun:(SRRequest *)r;
+@end
+
+@interface SRServer (RunWindow)
+- (void)prepareWindowOf:(SRRequest *)r;          // its session has been made
+- (void)nameWindows;                             // what tells a run apart changes with the others
+- (void)showEndOf:(SRRequest *)r;
+- (void)show:(NSString *)problem startingAgain:(SRRequest *)r;
+- (void)controlChanged:(NSNotification *)n;
 @end
 
 @interface SRServer (Simns)

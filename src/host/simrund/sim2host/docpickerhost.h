@@ -8,7 +8,7 @@
 // What SimRun knows of the app asking to pick.
 @interface SRPickerApp : NSObject
 @property (weak) NSWindow *window;                // its window (panels are sheets on it), or nil
-@property BOOL headless;                          // nothing may come up on the screen for it: no panel
+@property BOOL headless;                          // nobody is there to ask: no panel
 @property (copy) NSArray<NSString *> *presets;    // files and folders its pickers choose from instead of a panel
 @end
 
@@ -25,4 +25,6 @@
 - (id)pickForPid:(pid_t)pid paths:(NSArray<NSString *> *)paths timeout:(NSTimeInterval)timeout
             done:(void (^)(NSArray<NSString *> *chosen, NSString *error))done;
 - (void)withdrawPick:(id)token;
+// `headless` has changed: the picker it has open gets its panel, or goes on without one.
+- (void)peopleChangedForPid:(pid_t)pid;
 @end

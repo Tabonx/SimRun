@@ -44,6 +44,8 @@
   [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
 
   NSMenu *appCmds = [[NSMenu alloc] initWithTitle:@"App"];
+  [self addItem:@"Take Over" action:@selector(changeControl:) key:@"" to:appCmds];
+  [appCmds addItem:NSMenuItem.separatorItem];
   [appCmds addItemWithTitle:@"Relaunch" action:@selector(relaunchFrontApp:) keyEquivalent:@"r"].target = self;
   NSMenuItem *with = [appCmds addItemWithTitle:@"Relaunch With…" action:@selector(relaunchFrontAppWith:) keyEquivalent:@"r"];
   with.target = self;
@@ -51,11 +53,19 @@
   with.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
   _quitAppItem = [appCmds addItemWithTitle:@"Quit App" action:@selector(quitFrontApp:) keyEquivalent:@""];
   _quitAppItem.target = self;
-  [appCmds addItemWithTitle:@"Show Log" action:@selector(showFrontAppLog:) keyEquivalent:@"l"].target = self;
-  [appCmds addItemWithTitle:@"Show Keychain Items" action:@selector(showFrontAppKeychain:) keyEquivalent:@""].target = self;
-  NSMenuItem *layers = [appCmds addItemWithTitle:@"Show Layers" action:@selector(showFrontAppLayers:) keyEquivalent:@"i"];   // ⌥⌘I
-  layers.target = self;
-  layers.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
+  [appCmds addItem:NSMenuItem.separatorItem];
+  [self addItem:@"Copy Screenshot" action:@selector(copyScreenshot:) key:@"s" to:appCmds];
+  [self addItem:@"Save Screenshot…" action:@selector(saveScreenshot:) key:@"" to:appCmds];
+  [self addItem:@"Use the Mac’s Clipboard" action:@selector(toggleMacClipboard:) key:@"" to:appCmds];
+  [appCmds addItem:NSMenuItem.separatorItem];
+  [self addItem:@"Copy for Agent" action:@selector(copyForAgent:) key:@"" to:appCmds];
+  [self addItem:@"Open Crash Report" action:@selector(openReport:) key:@"" to:appCmds];
+  [self addItem:@"Show Log" action:@selector(showFrontAppLog:) key:@"l" to:appCmds];
+  [self addItem:@"Show Keychain Items" action:@selector(showFrontAppKeychain:) key:@"" to:appCmds];
+  [self addItem:@"Show Layers" action:@selector(showFrontAppLayers:) key:@"y" to:appCmds];
+
+  NSMenu *view = [[NSMenu alloc] initWithTitle:@"View"];
+  [self addItem:@"Hide Frame" action:@selector(toggleFrame:) key:@"" to:view];
 
   NSMenu *win = [[NSMenu alloc] initWithTitle:@"Window"];
   [win addItemWithTitle:@"Launcher" action:@selector(showLauncher:) keyEquivalent:@"0"].target = self;
@@ -65,7 +75,7 @@
   [win addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
   [win addItemWithTitle:@"Bring All to Front" action:@selector(arrangeInFront:) keyEquivalent:@""];
 
-  for (NSMenu *m in @[ appMenu, file, edit, appCmds, win ]) {
+  for (NSMenu *m in @[ appMenu, file, edit, view, appCmds, win ]) {
     NSMenuItem *it = [NSMenuItem new];
     it.submenu = m;
     [bar addItem:it];
@@ -75,6 +85,12 @@
   for (NSNotificationName n in @[ NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification ]) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyWindowChanged:) name:n object:nil];
   }
+}
+
+- (void)addItem:(NSString *)title action:(SEL)action key:(NSString *)letter to:(NSMenu *)menu {
+  NSMenuItem *item = [menu addItemWithTitle:title action:action keyEquivalent:letter];
+  item.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
+  item.target = self;
 }
 
 // Key equivalents are matched without opening the menu, so move ⌘Q as the key window changes: to "Quit <app>"
@@ -90,25 +106,58 @@
   _quitServerItem.keyEquivalentModifierMask = NSEventModifierFlagCommand | (r ? NSEventModifierFlagOption : 0);
 }
 
+- (NSArray<SRRequest *> *)requestsWithWindow {
+  return [[_active arrayByAddingObjectsFromArray:_ended] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, NSDictionary *b) {
+    return (r.session ?: r.endedSession).windowOpen;
+  }]];
+}
 - (SRRequest *)requestForWindow:(NSWindow *)w {
-  for (SRRequest *r in w ? [_active arrayByAddingObjectsFromArray:_ended] : @[]) {
+  w = w.sheetParent ?: w;
+  for (SRRequest *r in w ? self.requestsWithWindow : @[]) {
     if ((r.session ?: r.endedSession).window == w) {
       return r;
     }
   }
   return nil;
 }
-- (SRRequest *)frontRequest {
-  return [self requestForWindow:NSApp.keyWindow ?: NSApp.mainWindow];
+- (SRRequest *)requestFor:(NSMenuItem *)item {
+  NSWindow *own = [item.representedObject isKindOfClass:NSWindow.class] ? item.representedObject : nil;   // the menu's in its frame
+  return [self requestForWindow:own ?: NSApp.keyWindow ?: NSApp.mainWindow];
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
   SEL a = item.action;
-  SRRequest *r = [self frontRequest];
+  SRRequest *r = [self requestFor:item];
+  BOOL asks = (r.session ?: r.endedSession).window.attachedSheet != nil;   // a second sheet would wait behind that one
+  BOOL mayChange = !asks && (r.endedSession || r.session.inControl);
   if (a == @selector(relaunchFrontAppWith:)) {
-    return r.appPath != nil;
+    return r.appPath && mayChange;
   }
-  if (a == @selector(relaunchFrontApp:) || a == @selector(quitFrontApp:) || a == @selector(showFrontAppLog:)) {
+  if (a == @selector(relaunchFrontApp:)) {
+    return mayChange;
+  }
+  if (a == @selector(quitFrontApp:) || a == @selector(saveScreenshot:)) {
+    return r && !asks;
+  }
+  if (a == @selector(showFrontAppLog:) || a == @selector(copyScreenshot:)) {
     return r != nil;
+  }
+  if (a == @selector(changeControl:)) {
+    item.title = r.session.inControl && !r.byPerson ? @"Give Back" : @"Take Over";
+    return r.session && !r.byPerson;
+  }
+  if (a == @selector(toggleMacClipboard:)) {
+    item.state = r.session && (!r.headless || r.macClipboard) ? NSControlStateValueOn : NSControlStateValueOff;
+    return r.headless && r.session.inControl;
+  }
+  if (a == @selector(copyForAgent:)) {
+    return r.crash != nil;
+  }
+  if (a == @selector(openReport:)) {
+    return r.crash.details[@"report"] != nil;
+  }
+  if (a == @selector(toggleFrame:)) {
+    item.title = [NSUserDefaults.standardUserDefaults boolForKey:SRFrameHidden] ? @"Show Frame" : @"Hide Frame";
+    return YES;
   }
   if (a == @selector(showFrontAppLayers:)) {
     return r.session != nil;
@@ -164,15 +213,23 @@
     }
   }];
 }
-- (void)quitFrontApp:(id)s {
-  SRRequest *r = [self frontRequest];
+- (void)quitRun:(SRRequest *)r {
   [r.endedSession closeWindow];
   [self confirm:@"Quit" of:r then:^{
     [r.session terminate];
   }];
 }
+- (void)relaunchRun:(SRRequest *)r {
+  [self confirm:@"Relaunch" of:r then:^{
+    [r.endedSession showState:[[SRStateView alloc] initWithImage:nil title:[NSString stringWithFormat:@"Starting %@…", r.title] text:nil code:nil buttons:@[] card:YES]];
+    [self start:r.request replacing:r opening:SROpeningNone];   // in the window there is
+  }];
+}
+- (void)quitFrontApp:(id)s {
+  [self quitRun:[self requestFor:s]];
+}
 - (void)showFrontAppLog:(id)s {
-  [self showLogOf:[self frontRequest]];
+  [self showLogOf:[self requestFor:s]];
 }
 - (void)showLogOf:(SRRequest *)r {
   if (r.logPath) {
@@ -216,25 +273,22 @@
   [self copyRemoteControlLink:nil];
 }
 - (void)showFrontAppLayers:(id)s {
-  SRSession *session = [self frontRequest].session;
+  SRSession *session = [self requestFor:s].session;
   if (session) {
     [SRLayerWindow showForSession:session];
   }
 }
 - (void)showFrontAppKeychain:(id)s {
-  NSString *path = [self frontRequest].appPath;
+  NSString *path = [self requestFor:s].appPath;
   if (path) {
     [SRKeychainWindow.shared showWithFilter:[SRAppInfo infoWithPath:path].bundleIdentifier ?: @""];
   }
 }
 - (void)relaunchFrontApp:(id)s {
-  SRRequest *r = [self frontRequest];
-  [self confirm:@"Relaunch" of:r then:^{
-    [self start:r.request replacing:r opening:SROpeningNone];   // in the window there is
-  }];
+  [self relaunchRun:[self requestFor:s]];
 }
 - (void)relaunchFrontAppWith:(id)s {
-  SRRequest *r = [self frontRequest];
+  SRRequest *r = [self requestFor:s];
   if (!r.appPath) {
     return;
   }

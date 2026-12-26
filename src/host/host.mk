@@ -44,11 +44,12 @@ $(PNG_OBJ): CFLAGS += -O2 -Wall
 SIMRUND_OBJ := $(call mac_objs,$(SIMRUND_SRC)) $(RUNNING_OBJ) $(PNG_OBJ)
 $(OBJ)/mac/src/host/simrund/%.o: CPPFLAGS += -Isrc/host/simrund -Isrc/host -Fvendor
 $(filter $(OBJ)/mac/src/host/simrund/remote/%,$(SIMRUND_OBJ)): | $(REMOTE_NEEDS)
+SIMRUND_LINK := $(REMOTE_LINK) -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
+  -framework UniformTypeIdentifiers -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreImage \
+  -framework VideoToolbox -framework IOKit -framework Security \
+  -framework SystemConfiguration -framework Network -framework CoreVideo -lz
 $(BIN)/simrund: $(SIMRUND_OBJ) $(REMOTE_STAMP) $(REMOTE_NEEDS) | $(BIN)
-	$(MAC_LINK) $(SIMRUND_OBJ) $(REMOTE_LINK) -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
-	  -framework UniformTypeIdentifiers -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreImage \
-	  -framework VideoToolbox -framework IOKit -framework Security \
-	  -framework SystemConfiguration -framework Network -framework CoreVideo -lz \
+	$(MAC_LINK) $(SIMRUND_OBJ) $(SIMRUND_LINK) \
 	  -Wl,-rpath,@executable_path/../Frameworks -Wl,-rpath,@executable_path/../../vendor -o $@
 
 # App icon: the Icon Composer document compiled into Assets.car (Liquid Glass icon) and AppIcon.icns (fallback). Xcode

@@ -13,4 +13,6 @@
 // drops them.
 - (void)isolatePid:(pid_t)pid;
 - (void)endIsolationOfPid:(pid_t)pid;
+// Whether such an app has the Mac's general pasteboard for now. Its own keeps what is on it.
+- (void)setPid:(pid_t)pid usesMac:(BOOL)on;
 @end
