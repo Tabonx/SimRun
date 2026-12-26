@@ -37,8 +37,9 @@
 #include "sim2host/motionhost.h"
 #include "sim2host/camerahost.h"
 #include "keychain/keychainwindow.h"
-#include "hub/hub.h"
-#include "clitool.h"
+#include "hub/watch.h"
+#include "interface/interface.h"
+#include "interface/settings.h"
 #include "remote/remote.h"
 #include "inspector/layerwindow.h"
 #include "inspector/layermirror.h"
@@ -53,8 +54,6 @@
 #include "motion.h"
 #include "camera.h"
 #include "running/running.h"
-
-typedef NS_ENUM(NSInteger, SRMode) { SRModeGUI, SRModeServe };
 
 void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 #define LOG SRLog
@@ -122,10 +121,8 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 @property NSMutableArray<dispatch_block_t> *waiting;   // for it to be up
 @end
 
-@interface SRServer : NSObject <NSApplicationDelegate, SRLauncherDelegate, NSMenuDelegate> {
+@interface SRServer : NSObject <NSApplicationDelegate, SRLauncherDelegate> {
  @package
-  SRMode _mode;
-  NSArray<NSString *> *_args;
   BOOL _ending;                  // asked to by a client, by a signal, or idle: a person's Quit only closes the windows
   NSHashTable<NSWindow *> *_hidden;   // open while SimRun is hidden, when no window says so itself
   NSMutableDictionary<NSString *, SRSimns *> *_simns;   // by runtime root
@@ -134,13 +131,13 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
   NSString *_socketPath;
   NSMutableArray<SRRequest *> *_preparing, *_pending, *_active;   // not ready to launch yet (device builds being converted, templates loading), waiting for simns, running
   NSMutableArray<SRRequest *> *_ended;   // the last apps that exited: their logs and why (`simrun logs`, `relaunch`)
-  NSMutableArray<NSString *> *_openAtLaunch;
   NSMutableSet<NSString *> *_discarded;   // containers deleted while this cfprefsd runs
   SRTemplates *_templates, *_helperTemplates;   // of the apps, and of what runs beside them
   NSTimer *_idleTimer;
   SRLauncher *_launcher;
   SRPairing *_pairing;   // SimRun's iPhone and Apple Watch
-  NSMenuItem *_quitServerItem, *_quitAppItem;   // ⌘Q quits the app whose window is key, else SimRun
+  NSMenuItem *_quitAppItem;   // names the app whose window is key
+  NSString *_dockIcon;        // the app whose icon SimRun has in the Dock
   SRPasteboardHost *_pasteboard;
   mach_port_t _pasteboardPort;
   SRDocumentPickerHost *_docPicker;
@@ -155,15 +152,13 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
   mach_port_t _iosurfacePort, _metalPort;
   mach_port_t _audioPort;
   dispatch_source_t _audioDeath;
-  BOOL _launched;
   SRRemoteControl *_remote;
-  NSMenuItem *_remoteItem;
 }
-- (instancetype)initWithMode:(SRMode)mode args:(NSArray<NSString *> *)args;
 - (SRRequest *)requestForApp:(SRAppInfo *)app profile:(NSString *)profile;
 - (BOOL)inUse;                       // by a run, or a window other than that of a run that has ended
 - (void)end;                         // every app, and this process
 - (void)scheduleIdleCheck;
+- (NSArray<NSWindow *> *)openWindows;
 - (void)stopSimDaemonsNamed:(NSString *)name;   // they write what they hold; simns starts them again when needed
 @end
 
@@ -177,6 +172,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 - (void)addItem:(NSString *)title action:(SEL)action key:(NSString *)letter to:(NSMenu *)menu;   // with ⌥⌘; for the run in front, or of the menu's window
 - (void)quitRun:(SRRequest *)r;                  // both ask first if that takes it from someone
 - (void)relaunchRun:(SRRequest *)r;
+- (void)updateDockIcon;              // that of the app whose window is in front
 @end
 
 @interface SRServer (RunWindow)
@@ -269,7 +265,6 @@ NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run);   //
 
 @interface SRServer (Clients)
 - (BOOL)startListening;
-- (void)forwardToRunningInstance;
 - (NSArray<SRRequest *> *)runningInstances;
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // to use it
 - (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // which is no use

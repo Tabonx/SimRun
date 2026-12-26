@@ -6,6 +6,8 @@
 
 @class SRSession;
 
+extern NSString *const SRRemoteEnabledKey;
+
 @interface SRRemoteControl : NSObject
 // `sessions`: the running apps (main thread).
 - (instancetype)initWithSessions:(NSArray<SRSession *> *(^)(void))sessions;
@@ -20,5 +22,4 @@
 @property (readonly) NSString *link;        // http://<this Mac>.local:<port>/#<key>
 @property (readonly) NSString *localLink;   // http://localhost:<port>/#<key>
 @property (readonly) NSUInteger viewerCount;
-@property (copy) void (^onChange)(void);    // turned on or off, or a viewer came or went
 @end

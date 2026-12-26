@@ -35,6 +35,9 @@ NSString *ErrorText(NSDictionary *error);        // its message, and for an app 
 NSString *CrashText(NSDictionary *exit);         // why an app that is gone crashed; "" if it didn't
 NSDictionary *ExitJSON(NSDictionary *exit);
 
+// Shows all runs in the interface, the SimRun a person opens, which is started if need be. Else behind the window in front.
+NSDictionary *OpenInterface(BOOL front);   // the error
+
 // ---- options
 NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
                        NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional);

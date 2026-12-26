@@ -3,6 +3,7 @@
 #import <Cocoa/Cocoa.h>
 #import "crash/foragent.h"
 #import "running/running.h"
+#import "hub/hub.h"
 #import "server/server.h"
 #import "session/mirrorwindow.h"
 #import "session/session.h"
@@ -173,10 +174,12 @@ static void TestPlaces(void) {
   }
 }
 
+@interface SRInterface (Check)
+- (NSMenu *)menu;
+@end
 // A disabled shortcut earlier in the main menu can swallow the inspector's key equivalent.
 static void TestOverviewShortcut(void) {
-  SRServer *server = [[SRServer alloc] initWithMode:SRModeServe args:@[]];
-  [server buildMenus];
+  NSApp.mainMenu = [[SRInterface new] menu];
   NSWindow *window = SRHub.shared.window;
   [window.delegate windowDidBecomeMain:[NSNotification notificationWithName:NSWindowDidBecomeMainNotification object:window]];
   NSSplitViewController *split = (NSSplitViewController *)window.contentViewController;
@@ -184,6 +187,17 @@ static void TestOverviewShortcut(void) {
   NSEvent *key = Key(NSEventTypeKeyDown, @"i", 34, NSEventModifierFlagOption | NSEventModifierFlagCommand);
   Expect(inspector.collapsed && [NSApp.mainMenu performKeyEquivalent:key] && !inspector.collapsed, @"⌥⌘I did not open the inspector");
   Expect([NSApp.mainMenu performKeyEquivalent:key] && inspector.collapsed, @"⌥⌘I did not close the inspector");
+  NSCountedSet *keys = [NSCountedSet set];
+  for (NSMenuItem *m in NSApp.mainMenu.itemArray) {
+    for (NSMenuItem *item in m.submenu.itemArray) {
+      if (item.keyEquivalent.length) {
+        [keys addObject:[NSString stringWithFormat:@"%lu%@", (unsigned long)item.keyEquivalentModifierMask, item.keyEquivalent]];
+      }
+    }
+  }
+  for (NSString *key in keys) {
+    Expect([keys countForObject:key] == 1, [@"Two menu items have the shortcut " stringByAppendingString:key]);
+  }
   [window.delegate windowDidResignMain:[NSNotification notificationWithName:NSWindowDidResignMainNotification object:window]];
   Expect(!window.visible && !SRHub.shared.watch.watching, @"The overview must stay offscreen");
 }
@@ -218,7 +232,7 @@ static NSButton *Button(SRSession *s, NSString *title) {
 - (void)finish:(SRRequest *)r status:(int)status;
 @end
 static void TestCrashAgain(void) {
-  SRServer *server = [[SRServer alloc] initWithMode:SRModeServe args:@[]];
+  SRServer *server = [SRServer new];
   SRRequest *(^run)(SRRequest *) = ^(SRRequest *before) {
     SRRequest *r = [SRRequest new];
     r.title = @"Showcase";

@@ -468,10 +468,6 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   }
 }
 
-+ (BOOL)runtimeRootFromEnvironment {
-  return NSProcessInfo.processInfo.environment[@"SIMRUN_RUNTIME_ROOT"].length > 0;
-}
-
 + (NSString *)runtimeRoot {
   static NSString *root;
   static NSSet<NSString *> *mounted;   // when it was chosen: macOS mounts and unmounts runtimes while SimRun runs

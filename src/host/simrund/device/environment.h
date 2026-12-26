@@ -60,7 +60,6 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // This process's runtime, which its shared simns and daemons run on and apps use unless they have their own:
 // SIMRUN_RUNTIME_ROOT, else the preferred runtime, else the newest installed one; nil if none.
 + (NSString *)runtimeRoot;
-+ (BOOL)runtimeRootFromEnvironment;   // SIMRUN_RUNTIME_ROOT chose it
 // What apps of `platform` run on unless they have their own runtime: for iOS, runtimeRoot's; for watchOS,
 // SIMRUN_WATCH_RUNTIME_ROOT, else the newest installed watchOS runtime; nil if none.
 + (SRRuntime *)defaultRuntimeForPlatform:(SRPlatform)platform;

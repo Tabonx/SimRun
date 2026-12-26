@@ -25,6 +25,7 @@
 - (void)appsChanged {
   [_launcher reloadState];
   [self nameWindows];
+  [self updateDockIcon];
   notify_post(SIMRUND_CHANGED);
 }
 

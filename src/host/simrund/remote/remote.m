@@ -15,7 +15,8 @@
 #import <SystemConfiguration/SystemConfiguration.h>
 #import <WebRTC/WebRTC.h>
 
-static NSString *const kEnabledKey = @"SRRemoteControlEnabled", *const kTokenKey = @"SRRemoteControlToken";
+NSString *const SRRemoteEnabledKey = @"SRRemoteControlEnabled";
+static NSString *const kTokenKey = @"SRRemoteControlToken";
 static const NSUInteger kMaxPeers = 8;
 
 static NSString *NewToken(void) {
@@ -105,7 +106,7 @@ static NSString *NewToken(void) {
 }
 
 - (void)startIfEnabled {
-  if (![SRDefaults() boolForKey:kEnabledKey]) {
+  if (![SRDefaults() boolForKey:SRRemoteEnabledKey]) {
     return;
   }
   NSString *err = nil;
@@ -125,10 +126,7 @@ static NSString *NewToken(void) {
     [self stop];
     NSLog(@"remote control: off");
   }
-  [SRDefaults() setBool:on forKey:kEnabledKey];
-  if (_onChange) {
-    _onChange();
-  }
+  [SRDefaults() setBool:on forKey:SRRemoteEnabledKey];
   return YES;
 }
 
@@ -141,9 +139,6 @@ static NSString *NewToken(void) {
   NSString *err = nil;
   if (![self start:&err]) {
     NSLog(@"remote control: %@", err);
-  }
-  if (_onChange) {
-    _onChange();
   }
 }
 
@@ -395,9 +390,6 @@ static NSData *JSON(id obj) {
   } else if (!_peers.count) {
     [_reaper invalidate];
     _reaper = nil;
-  }
-  if (_onChange) {
-    _onChange();
   }
 }
 - (void)reap {

@@ -367,14 +367,22 @@ static int Hub(NSArray<NSString *> *args) {
   if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
     return kUsage;
   }
-  NSDictionary *reply = Request(@{ @"action": @"hub" }, YES);
-  if (reply[@"error"]) {
-    return FailWith(reply, nil);
+  NSDictionary *error = OpenInterface(SRIsPerson(SROwnerOf(getppid())));
+  if (error) {
+    return FailWith(error, nil);
   }
   if (gJSON) {
     PrintJSON(@{ @"shown": @YES });
   }
   return kOK;
+}
+static int Launcher(NSArray<NSString *> *args) {   // for the interface: the window lives in the server
+  NSMutableArray *open = [NSMutableArray array];
+  for (NSString *path in args) {
+    [open addObject:AbsolutePath(path)];
+  }
+  NSDictionary *reply = Request(@{ @"action": @"show", @"open": open }, YES);
+  return reply[@"error"] ? FailWith(reply, nil) : kOK;
 }
 
 static int Screenshot(NSArray<NSString *> *args) {
@@ -827,6 +835,7 @@ static const struct {
   { "status", Status, "whether SimRun is running" },
   { "stop", Stop, "quit SimRun and every app in it" },
   { "log", Log, NULL },
+  { "launcher", Launcher, NULL },
 };
 enum { kCommandCount = sizeof kCommands / sizeof *kCommands };
 

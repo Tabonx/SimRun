@@ -47,7 +47,7 @@ $(filter $(OBJ)/mac/src/host/simrund/remote/%,$(SIMRUND_OBJ)): | $(REMOTE_NEEDS)
 SIMRUND_LINK := $(REMOTE_LINK) -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
   -framework UniformTypeIdentifiers -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreImage \
   -framework VideoToolbox -framework IOKit -framework Security \
-  -framework SystemConfiguration -framework Network -framework CoreVideo -lz
+  -framework SystemConfiguration -framework Network -framework UserNotifications -framework CoreVideo -lz
 $(BIN)/simrund: $(SIMRUND_OBJ) $(REMOTE_STAMP) $(REMOTE_NEEDS) | $(BIN)
 	$(MAC_LINK) $(SIMRUND_OBJ) $(SIMRUND_LINK) \
 	  -Wl,-rpath,@executable_path/../Frameworks -Wl,-rpath,@executable_path/../../../../Frameworks -Wl,-rpath,@executable_path/../../vendor -o $@

@@ -7,6 +7,8 @@
 #import "running/running.h"
 #import "window.h"
 
+NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
+
 @interface SRHubGrid : NSCollectionView
 @property(copy) void (^command)(BOOL quit);
 @property(copy) NSMenu * (^context)(NSIndexPath *);
@@ -67,6 +69,7 @@
   NSArray<SRThing *> *_all;
   NSMutableSet *_expanded;
   BOOL _ready, _refreshing, _reloading, _reviewWhenReady;
+  NSString *_showWhenRead;
 }
 + (instancetype)shared {
   static SRHub *hub;
@@ -182,7 +185,7 @@
   _emptyText = [NSTextField wrappingLabelWithString:@""];
   _emptyText.textColor = NSColor.secondaryLabelColor;
   _emptyText.alignment = NSTextAlignmentCenter;
-  _start = [NSButton buttonWithTitle:@"Run App…" target:self action:@selector(startApp:)];
+  _start = [NSButton buttonWithTitle:@"Run App…" target:nil action:@selector(runApp:)];
   _spinner = [NSProgressIndicator new];
   _spinner.style = NSProgressIndicatorStyleSpinning;
   _spinner.controlSize = NSControlSizeSmall;
@@ -220,11 +223,12 @@
     item.label = @"Review Unused…";
     item.action = @selector(reviewUnused);
   } else if ([identifier isEqual:@"run"]) {
-    NSButton *button = [NSButton buttonWithTitle:@"Run App…" image:[NSImage imageWithSystemSymbolName:@"play.fill" accessibilityDescription:nil] target:self action:@selector(startApp:)];
+    NSButton *button = [NSButton buttonWithTitle:@"Run App…" image:[NSImage imageWithSystemSymbolName:@"play.fill" accessibilityDescription:nil] target:nil action:@selector(runApp:)];
     button.bezelStyle = NSBezelStyleToolbar;
     item.view = button;
-    item.label = button.title;
+    item.label = item.toolTip = button.title;
     item.action = button.action;
+    return item;
   } else if ([identifier isEqual:@"details"]) {
     item.label = @"Toggle Inspector";
     item.image = [NSImage imageWithSystemSymbolName:@"sidebar.right" accessibilityDescription:item.label];
@@ -253,12 +257,8 @@
   _grid.selectionIndexPaths = [NSSet set];
   _ready = NO;
   _reviewWhenReady = NO;
+  _showWhenRead = nil;
   [_spinner stopAnimation:nil];
-}
-- (void)startApp:(id)sender {
-  if (![NSApp sendAction:@selector(runApp:) to:nil from:sender]) {
-    [NSApp sendAction:@selector(showLauncher:) to:nil from:sender];
-  }
 }
 - (void)toggleDetails:(id)sender {
   _inspector.collapsed = !_inspector.collapsed;
@@ -269,7 +269,6 @@
     return;
   }
   NSMenu *commands = [[NSMenu alloc] initWithTitle:@"Runs"];
-  [commands addItemWithTitle:@"Run App…" action:@selector(startApp:) keyEquivalent:@"n"].target = self;
   [commands addItemWithTitle:@"Open" action:@selector(openSelection:) keyEquivalent:@""].target = self;
   [commands addItemWithTitle:@"Quit Selected Runs" action:@selector(quitSelection:) keyEquivalent:@""].target = self;
   [commands addItemWithTitle:@"Review Unused…" action:@selector(reviewUnused) keyEquivalent:@""].target = self;
@@ -320,6 +319,7 @@
   [self refresh];
 }
 - (void)switchPage {
+  _showWhenRead = nil;
   _grid.selectionIndexPaths = [NSSet set];
   [_grid scrollPoint:NSZeroPoint];
   [self refresh];
@@ -475,6 +475,13 @@
     _reviewWhenReady = NO;
     [_actions review:unused];
   }
+  for (SRThing *t in ready && _showWhenRead ? _history.ended : @[]) {
+    if ([t.identifier isEqual:_showWhenRead]) {
+      _showWhenRead = nil;
+      [self open:t];
+      [_grid scrollToItemsAtIndexPaths:_grid.selectionIndexPaths scrollPosition:NSCollectionViewScrollPositionCenteredVertically];
+    }
+  }
 }
 - (NSInteger)numberOfSectionsInCollectionView:(NSCollectionView *)grid {
   return _sections.count;
@@ -534,6 +541,13 @@
 - (void)reviewUnused {
   [self showInFront:YES];
   _reviewWhenReady = YES;
+  [self refresh];
+}
+- (void)showEnded:(NSString *)launchID {
+  [self showInFront:YES];
+  _search.searchField.stringValue = @"";
+  [_sidebar select:@"Ended"];
+  _showWhenRead = launchID;
   [self refresh];
 }
 - (SRThing *)at:(NSIndexPath *)path {
@@ -606,8 +620,13 @@
   [self selectionChanged];
 }
 - (void)selectionChanged {
-  if (!_reloading && !_inspector.collapsed) {
-    [_details show:self.selection];
+  if (_reloading || _inspector.collapsed) {
+    return;
+  }
+  NSArray<SRThing *> *runs = self.selection;
+  [_details show:runs];
+  if (runs.count == 1 && runs[0].state == SRThingEnded && [runs[0].info[@"crashed"] boolValue]) {
+    [NSNotificationCenter.defaultCenter postNotificationName:SRHubShowedCrash object:runs[0].identifier];
   }
 }
 - (void)open:(SRThing *)thing {

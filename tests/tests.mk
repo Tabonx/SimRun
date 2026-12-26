@@ -272,10 +272,10 @@ relaunch_SRC   := tests/daemons/relaunch.c
 TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest relaunch turn
 $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 
-# hubtest: the overview offscreen (tests/hub/hubtest.m)
-HUBTEST_OBJ := $(call mac_objs,$(wildcard src/host/simrund/hub/*.m)) $(RUNNING_OBJ)
+# hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m)
+HUBTEST_OBJ := $(call mac_objs,$(wildcard src/host/simrund/hub/*.m) $(addprefix src/host/simrund/interface/,menubar.m crashes.m)) $(RUNNING_OBJ)
 $(TBIN)/hubtest: tests/hub/hubtest.m $(HUBTEST_OBJ) | $(TBIN)
-	$(MACCC) -Isrc/host/simrund/hub -Isrc/host $^ -framework Cocoa -framework QuartzCore -framework IOSurface -framework ImageIO -o $@
+	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $^ -framework Cocoa -framework UserNotifications -framework QuartzCore -framework IOSurface -framework ImageIO -o $@
 # windowtest: a run's window without showing it (tests/window/windowtest.m)
 WINDOWTEST_OBJ := $(filter-out %/server/main.o,$(SIMRUND_OBJ))
 $(TBIN)/windowtest: tests/window/windowtest.m $(WINDOWTEST_OBJ) $(REMOTE_STAMP) | $(TBIN) $(REMOTE_NEEDS)

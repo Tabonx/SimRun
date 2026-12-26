@@ -116,18 +116,23 @@ static NSString *Checkout(SRThing *t) {
 - (BOOL)matches:(NSString *)search {
   return !search.length || [self.details localizedCaseInsensitiveContainsString:search] || [self.userFolder localizedCaseInsensitiveContainsString:search];
 }
-- (NSString *)subtitleAmong:(NSArray<SRThing *> *)runs {
-  if (self.simulator) {
-    return self.device;
-  }
+- (NSString *)moreAmong:(NSArray<SRThing *> *)runs {
   NSString *key = self.checkoutKey, *checkout = Checkout(self);
   NSIndexSet *here = [runs indexesOfObjectsPassingTest:^BOOL(SRThing *t, NSUInteger i, BOOL *stop) {
     return [t.checkoutKey isEqual:key];
   }];
   NSString *line = SRRunPlace(self.info, [[runs objectsAtIndexes:here] valueForKey:@"info"]) ?: checkout;
-  NSString *branch = self.info[@"branch"];
-  NSString *more = [self.checkoutFolder ?: @"" stringByAppendingString:[line substringFromIndex:checkout.length]];
-  return [branch && more.length ? branch : checkout stringByAppendingString:more];
+  return [self.checkoutFolder ?: @"" stringByAppendingString:[line substringFromIndex:checkout.length]];
+}
+- (NSString *)placeAmong:(NSArray<SRThing *> *)runs {
+  return [Checkout(self) stringByAppendingString:[self moreAmong:runs]];
+}
+- (NSString *)subtitleAmong:(NSArray<SRThing *> *)runs {
+  if (self.simulator) {
+    return self.device;
+  }
+  NSString *branch = self.info[@"branch"], *more = [self moreAmong:runs];
+  return [branch && more.length ? branch : Checkout(self) stringByAppendingString:more];
 }
 - (NSString *)quitTitle {
   return self.overdue ? @"Force Quit…" : self.simulator       ? @"Shut Down"

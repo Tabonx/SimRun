@@ -7,25 +7,12 @@
   NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"SimRun"];
   [appMenu addItemWithTitle:@"About SimRun" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
   [appMenu addItem:NSMenuItem.separatorItem];
-  NSMenu *runtimes = [[NSMenu alloc] initWithTitle:@"iOS Runtime"];
-  runtimes.delegate = self;   // filled when opened: menuNeedsUpdate:
-  [appMenu addItemWithTitle:@"iOS Runtime" action:nil keyEquivalent:@""].submenu = runtimes;
-  // remote control (remote.md): apps in a web browser
-  NSMenu *remote = [[NSMenu alloc] initWithTitle:@"Remote Control"];
-  [remote addItemWithTitle:@"Enabled" action:@selector(toggleRemoteControl:) keyEquivalent:@""].target = self;
-  [remote addItem:NSMenuItem.separatorItem];
-  [remote addItemWithTitle:@"Copy Link" action:@selector(copyRemoteControlLink:) keyEquivalent:@""].target = self;
-  [remote addItemWithTitle:@"Reset Link" action:@selector(resetRemoteControlLink:) keyEquivalent:@""].target = self;
-  _remoteItem = [appMenu addItemWithTitle:@"Remote Control" action:nil keyEquivalent:@""];
-  _remoteItem.submenu = remote;
-  [appMenu addItemWithTitle:@"Install Command Line Tool…" action:@selector(installCommandLineTool:) keyEquivalent:@""].target = self;
+  [appMenu addItemWithTitle:@"Settings…" action:@selector(showSettings:) keyEquivalent:@","].target = self;
   [appMenu addItem:NSMenuItem.separatorItem];
   [appMenu addItemWithTitle:@"Hide SimRun" action:@selector(hide:) keyEquivalent:@"h"];
   NSMenuItem *ho = [appMenu addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
   ho.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
   [appMenu addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
-  [appMenu addItem:NSMenuItem.separatorItem];
-  _quitServerItem = [appMenu addItemWithTitle:@"Quit SimRun" action:@selector(terminate:) keyEquivalent:@"q"];
 
   NSMenu *file = [[NSMenu alloc] initWithTitle:@"File"];
   [file addItemWithTitle:@"Add App…" action:@selector(addApp:) keyEquivalent:@"o"].target = self;
@@ -69,7 +56,7 @@
 
   NSMenu *win = [[NSMenu alloc] initWithTitle:@"Window"];
   [win addItemWithTitle:@"Launcher" action:@selector(showLauncher:) keyEquivalent:@"0"].target = self;
-  [self addItem:@"Show All Runs" action:@selector(showHub:) key:@"o" to:win];
+  [self addItem:@"Show All Runs" action:@selector(showAllRuns:) key:@"o" to:win];
   [win addItemWithTitle:@"Keychain" action:@selector(showKeychain:) keyEquivalent:@"K"].target = self;   // ⇧⌘K
   [win addItem:NSMenuItem.separatorItem];
   [win addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
@@ -93,17 +80,45 @@
   item.target = self;
 }
 
-// Key equivalents are matched without opening the menu, so move ⌘Q as the key window changes: to "Quit <app>"
-// while an app window is key (SimRun itself then quits with ⌥⌘Q), back to "Quit SimRun" otherwise.
+// ⌘Q quits the app whose window is key, and nothing else here: SimRun itself goes on whatever a person quits.
 - (void)keyWindowChanged:(NSNotification *)n {
   // on resign, NSApp.keyWindow can still be the resigning window
   [self updateQuitItem:[n.name isEqualToString:NSWindowDidBecomeKeyNotification] ? n.object : nil];
+  dispatch_async(dispatch_get_main_queue(), ^{   // a window becomes key before it is in front
+    [self updateDockIcon];
+  });
 }
 - (void)updateQuitItem:(NSWindow *)key {
   SRRequest *r = [self requestForWindow:key];
   _quitAppItem.title = r.session ? [NSString stringWithFormat:@"Quit %@", r.session.title] : r ? @"Close Window" : @"Quit App";
   _quitAppItem.keyEquivalent = r ? @"q" : @"";
-  _quitServerItem.keyEquivalentModifierMask = NSEventModifierFlagCommand | (r ? NSEventModifierFlagOption : 0);
+}
+
+// The Dock shows an icon as it is, while the system's own have a margin. It forgets one that is set before SimRun is in it.
+static NSImage *DockIcon(NSString *appPath) {
+  NSImage *icon = [SRAppInfo infoWithPath:appPath].icon;
+  return !icon ? nil : [NSImage imageWithSize:NSMakeSize(1024, 1024) flipped:NO drawingHandler:^BOOL(NSRect r) {
+    [icon drawInRect:NSInsetRect(r, 100, 100)];
+    return YES;
+  }];
+}
+- (void)updateDockIcon {
+  NSString *path = nil;
+  if (NSApp.activationPolicy == NSApplicationActivationPolicyRegular) {
+    NSArray<NSWindow *> *open = self.openWindows;   // the ordered ones include those of apps without a window
+    for (NSWindow *w in NSApp.orderedWindows) {
+      path = path ?: ([open containsObject:w] ? [self requestForWindow:w].appPath : nil);
+    }
+  }
+  if (path != _dockIcon && ![path isEqualToString:_dockIcon]) {
+    _dockIcon = path;
+    NSApp.applicationIconImage = path ? DockIcon(path) : nil;
+  }
+}
+- (NSMenu *)applicationDockMenu:(NSApplication *)app {
+  NSMenu *menu = [NSMenu new];
+  [menu addItemWithTitle:@"Show All Runs" action:@selector(showAllRuns:) keyEquivalent:@""].target = self;
+  return menu;
 }
 
 - (NSArray<SRRequest *> *)requestsWithWindow {
@@ -165,16 +180,6 @@
   if (a == @selector(showFrontAppKeychain:)) {
     return r.appPath != nil;
   }
-  if (a == @selector(installCommandLineTool:)) {
-    return SRCommandLineTool.canInstall;
-  }
-  if (a == @selector(toggleRemoteControl:)) {
-    item.state = _remote.enabled ? NSControlStateValueOn : NSControlStateValueOff;
-    return _remote != nil;
-  }
-  if (a == @selector(copyRemoteControlLink:) || a == @selector(resetRemoteControlLink:)) {
-    return _remote.enabled;
-  }
   return YES;
 }
 - (void)addApp:(id)s {
@@ -186,8 +191,11 @@
 - (void)showLauncher:(id)s {
   [_launcher show];
 }
-- (void)showHub:(id)s {
-  [SRHub.shared showInFront:YES];
+- (void)showAllRuns:(id)s {
+  SROpenInterface(@[]);
+}
+- (void)showSettings:(id)s {
+  SROpenInterface(@[ @"--settings" ]);
 }
 
 // Does `block`, which ends `r`'s app, at once if that takes it from nobody, else once the person has confirmed it.
@@ -241,37 +249,6 @@
 - (void)showKeychain:(id)s {
   [SRKeychainWindow.shared showWithFilter:nil];
 }
-- (void)installCommandLineTool:(id)s {
-  [SRCommandLineTool install];
-}
-- (void)toggleRemoteControl:(id)s {
-  NSString *err = nil;
-  BOOL on = !_remote.enabled;
-  if (![_remote setEnabled:on error:&err]) {
-    NSAlert *al = [NSAlert new];
-    al.messageText = @"Remote control couldn't be turned on";
-    al.informativeText = err ?: @"";
-    [al runModal];
-    return;
-  }
-  if (!on) {
-    return;
-  }
-  [self copyRemoteControlLink:nil];
-  NSAlert *al = [NSAlert new];
-  al.messageText = @"Remote control is on";
-  al.informativeText = [NSString stringWithFormat:@"Anyone with this link can see and use the apps running in SimRun. It's on the clipboard:\n\n%@\n\n"
-                        "On this Mac: %@", _remote.link, _remote.localLink];
-  [al runModal];
-}
-- (void)copyRemoteControlLink:(id)s {
-  [NSPasteboard.generalPasteboard clearContents];
-  [NSPasteboard.generalPasteboard setString:_remote.link forType:NSPasteboardTypeString];
-}
-- (void)resetRemoteControlLink:(id)s {
-  [_remote resetAccessKey];
-  [self copyRemoteControlLink:nil];
-}
 - (void)showFrontAppLayers:(id)s {
   SRSession *session = [self requestFor:s].session;
   if (session) {
@@ -293,48 +270,5 @@
     return;
   }
   [_launcher showLaunchOptionsForApp:[SRAppInfo infoWithPath:r.appPath] profile:r.profile];
-}
-
-// SimRun ▸ iOS Runtime: the runtime SimRun's shared services run on (and apps without their own), from the next start.
-- (void)menuNeedsUpdate:(NSMenu *)menu {
-  [menu removeAllItems];
-  [SREnvironment reloadInstalledRuntimes];   // a runtime may have been installed or removed since
-  NSArray<SRRuntime *> *installed = SREnvironment.installedRuntimes;
-  NSString *pref = SREnvironment.preferredRuntimeBuild;
-  NSMenuItem *newest = [menu addItemWithTitle:installed.count ? [NSString stringWithFormat:@"Newest Installed — %@", SREnvironment.newestRuntime.name] : @"Newest Installed"
-                                       action:@selector(chooseRuntime:) keyEquivalent:@""];
-  newest.target = self;
-  newest.state = pref ? NSControlStateValueOff : NSControlStateValueOn;
-  [menu addItem:NSMenuItem.separatorItem];
-  BOOL listed = NO;
-  for (SRRuntime *r in installed) {
-    NSMenuItem *it = [menu addItemWithTitle:r.name action:@selector(chooseRuntime:) keyEquivalent:@""];
-    it.target = self;
-    it.representedObject = r.build;
-    if ([r.build isEqualToString:pref]) {
-      it.state = NSControlStateValueOn;
-      listed = YES;
-    }
-  }
-  if (pref && !listed) {
-    NSMenuItem *it = [menu addItemWithTitle:[NSString stringWithFormat:@"%@ (Not Installed)", pref] action:nil keyEquivalent:@""];
-    it.state = NSControlStateValueOn;
-  }
-  // a choice other than the running one waits for the next start; SIMRUN_RUNTIME_ROOT overrides it for this one
-  SRRuntime *running = [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot];
-  SRRuntime *chosen = pref ? [SREnvironment installedRuntimeWithBuild:pref] : SREnvironment.newestRuntime;
-  NSString *note = nil;
-  if (SREnvironment.runtimeRootFromEnvironment) {
-    note = [NSString stringWithFormat:@"Using %@ (set by SIMRUN_RUNTIME_ROOT)", running.name ?: SREnvironment.runtimeRoot];
-  } else if (![chosen.build isEqualToString:running.build]) {
-    note = [NSString stringWithFormat:@"Using %@ until SimRun is reopened", running.name];
-  }
-  if (note) {
-    [menu addItem:NSMenuItem.separatorItem];
-    [menu addItemWithTitle:note action:nil keyEquivalent:@""].enabled = NO;
-  }
-}
-- (void)chooseRuntime:(NSMenuItem *)item {
-  SREnvironment.preferredRuntimeBuild = item.representedObject;
 }
 @end

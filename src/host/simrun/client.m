@@ -155,6 +155,32 @@ static NSString *AppOf(const char *executable) {
   return end == NSNotFound ? path : [path substringToIndex:end];
 }
 
+NSDictionary *OpenInterface(BOOL front) {
+  char server[PATH_MAX];
+  if (FindServer(server, sizeof server)) {
+    return Error(@"failed", @"SimRun.app not found (set SIMRUN_SERVER)");
+  }
+  NSMutableArray *args = [@[ @"-n", AppOf(server) ] mutableCopy];
+  for (NSString *name in @[ @"SIMRUND_SOCKET", @"SIMRUN_DATA", @"SIMRUND_LOG", @"SIMRUN_SERVER" ]) {
+    const char *value = getenv(name.UTF8String);
+    if (value) {
+      [args addObjectsFromArray:@[ @"--env", [NSString stringWithFormat:@"%@=%s", name, value] ]];
+    }
+  }
+  if (!front) {
+    [args addObjectsFromArray:@[ @"-g", @"--args", @"--behind" ]];
+  }
+  NSTask *open = [NSTask new];
+  open.executableURL = [NSURL fileURLWithPath:@"/usr/bin/open"];
+  open.arguments = args;
+  NSError *error = nil;
+  if (![open launchAndReturnError:&error]) {
+    return Error(@"failed", @"cannot open SimRun: %@", error.localizedDescription);
+  }
+  [open waitUntilExit];
+  return open.terminationStatus ? Error(@"failed", @"cannot open %@", AppOf(server)) : nil;
+}
+
 // libSystem (libquarantine): the child is responsible for itself, not the app that ran us
 extern int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t *attrs, int disclaim);
 
