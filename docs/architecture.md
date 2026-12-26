@@ -153,7 +153,7 @@ launched from the terminal get only what their environment says.
 it go on without its client. `replaces` in it ends the run it takes over from and keeps its window. `data` gives the profile the data of a
 saved state, or none. The server first checks that the app can run as asked and makes the copy that a device build runs as, so a wrong device or a deleted
 state ends and deletes nothing.
-Both came with protocol 3, and the sheet doesn't offer other data while an older server is in use.
+Protocol 4 has all of it. The sheet doesn't offer other data while an older server is in use, which would end runs that the question didn't name.
 
 What goes when data is replaced is `SRDataLoss` (`apps/appdata.m`): the container, app groups and keychain items. Restoring a state deletes just that, and one
 question (`run/question.m`) names it with the runs that end, and offers a new profile instead. Only where nothing would be lost, nothing is asked.

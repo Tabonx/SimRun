@@ -496,7 +496,7 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   if (_device.selectedItem.tag || _system.selectedItem.tag) {
     return [NSString stringWithFormat:@"The app can’t run there: %@.", _system.selectedItem.tag ? _system.titleOfSelectedItem : _device.titleOfSelectedItem];
   }
-  if (_protocol < 3 && _start.selectedItem.representedObject) {
+  if (_protocol < 4 && _start.selectedItem.representedObject) {
     return @"An older SimRun is still running, which can only start the app with its data as it is.";
   }
   if (!self.isNew) {

@@ -116,8 +116,8 @@
 // The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
 #define SIMRUND_CHANGED "dev.simrun.changed"
 // What a SimRun can do; one that says nothing is from before 1. 1: launchID, by and watched, `front`'s owner, runs/
-// 2: conditions. 3: `run`'s replaces and data
-#define SIMRUND_PROTOCOL 3
+// 2: conditions. 3: `run`'s replaces and data. 4: data's ends
+#define SIMRUND_PROTOCOL 4
 
 // The real home directory, whatever $HOME says.
 static inline const char *simrund_home(void) {
