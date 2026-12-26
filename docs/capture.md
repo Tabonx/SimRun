@@ -13,10 +13,11 @@ goes for all. The folder gets `<state>-<device>-<values>.png`, naming only what 
 Open `simrun-capture.html` in the output folder to browse the shots. Keep it with the PNGs when moving the folder.
 With `--against`, Changes shows changed and new shots first. Failed shows the errors and any pictures taken at failure.
 Use the arrow keys to move through the selected list. Hold Space to see Before in place of After.
-Text changes appear below the picture even when the pixels match. The earlier folder can go away.
+Text changes appear below the picture even when the pixels match. If the screen sizes differ, the page shows
+only the current picture and lists both sizes. The earlier folder can go away.
 
-`--json` includes the absolute path as `page` when the page was written. A missing earlier folder gives a page with
-that message and still exits with status 2. A page write failure leaves the capture result and exit status unchanged.
+`--json` includes the absolute path as `page` when the page was written. If the earlier folder is missing,
+the command exits with status 2 before writing anything. A page write failure leaves the capture result and exit status unchanged.
 
 ## States
 

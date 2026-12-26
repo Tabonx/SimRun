@@ -60,7 +60,7 @@ figcaption { margin-top: 8px }
 </main>
 <script type="application/json" id="data">__CAPTURE__</script>
 <script>
-const {app, date, earlier, shots} = JSON.parse(document.querySelector('#data').textContent);
+const {app, date, earlier, gap, shots} = JSON.parse(document.querySelector('#data').textContent);
 const list = document.querySelector('nav');
 const pictures = document.querySelector('#pictures');
 const filters = document.querySelector('#filters');
@@ -87,9 +87,7 @@ document.querySelector('#meta').textContent = [
   new Date(date).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'})
 ].filter(Boolean).join(' · ');
 const summary = document.querySelector('#summary');
-if (!shots.length) {
-  summary.textContent = 'The earlier capture is missing';
-} else if (failures.length) {
+if (failures.length) {
   summary.textContent = failures.length + (failures.length === 1 ? ' shot failed' : ' shots failed');
 } else if (earlier && !changes.length) {
   summary.textContent = 'No differences';
@@ -117,8 +115,7 @@ function show(shot, row) {
     pending = image;
     image.onload = () => {
       if (pending !== image) { return; }
-      // PictureDifference puts 20 pixels between each pair of panels.
-      const width = shot.diff ? (image.naturalWidth - 40) / 3 : image.naturalWidth;
+      const width = shot.diff ? (image.naturalWidth - 2 * gap) / 3 : image.naturalWidth;
       pictures.style.setProperty('--width', 58 * width / image.naturalHeight + 'vh');
       const labels = shot.diff ? ['Before', 'After', 'Change'] : [''];
       labels.forEach((label, index) => {
@@ -128,7 +125,7 @@ function show(shot, row) {
         figure.append(panel);
         const caption = add(figure, 'figcaption', label);
         function position(i) {
-          panel.style.marginLeft = -100 * i * (width + 20) / width + '%';
+          panel.style.marginLeft = -100 * i * (width + gap) / width + '%';
           caption.textContent = labels[i];
           panel.alt = labels[i] || shot.label;
         }
@@ -149,7 +146,8 @@ function show(shot, row) {
     add(details, 'div', shot.error).className = 'error';
   }
   for (const line of shot.changes || []) {
-    add(details, 'div', line).className = line.startsWith('- ') ? 'removed' : line.startsWith('+ ') ? 'added' : '';
+    const text = line.replace(/^the picture pictures of different screens: (.*)$/, 'The screens have different sizes ($1). Only the current picture is shown.');
+    add(details, 'div', text).className = line.startsWith('- ') ? 'removed' : line.startsWith('+ ') ? 'added' : '';
   }
   document.querySelector('#hint').textContent = [
     list.children.length > 1 && '↑ ↓ Next ' + (shot.changes || shot.isNew ? 'change' : 'shot'),

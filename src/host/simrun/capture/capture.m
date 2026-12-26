@@ -240,7 +240,7 @@ static NSString *WritePage(NSString *folder, NSString *app, NSString *earlier, N
     [items addObject:item];
   }
   NSDictionary *data = @{ @"app": app.lastPathComponent.stringByDeletingPathExtension ?: @"SimRun", @"earlier": earlier.lastPathComponent ?: @"",
-                          @"date": @((long long)(NSDate.date.timeIntervalSince1970 * 1000)), @"shots": items };
+                          @"date": @((long long)(NSDate.date.timeIntervalSince1970 * 1000)), @"gap": @(kDiffGap), @"shots": items };
   NSData *json = [NSJSONSerialization dataWithJSONObject:data options:0 error:nil];
   if (!json) {
     return nil;
@@ -281,8 +281,7 @@ int Capture(NSArray<NSString *> *args) {
   if (earlier && [earlier isEqual:folder]) {
     problem = @"--against takes the folder of an earlier capture, not that of this one";
   }
-  BOOL missing = earlier && access(earlier.fileSystemRepresentation, R_OK);
-  if (missing) {
+  if (earlier && access(earlier.fileSystemRepresentation, R_OK)) {
     problem = [NSString stringWithFormat:@"there is no capture in %@", earlier];
   }
   NSArray<NSString *> *only = run[@"only"], *devices = run[@"devices"];
@@ -323,11 +322,7 @@ int Capture(NSArray<NSString *> *args) {
     problem = [NSString stringWithFormat:@"--only %@ matches no state. There are: %@", [only componentsJoinedByString:@" "], [[states valueForKey:@"name"] componentsJoinedByString:@", "]];
   }
   if (problem) {
-    NSString *page = nil;
-    if (missing && folder && ![earlier isEqual:folder] && [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil]) {
-      page = WritePage(folder, app, earlier, @[]);
-    }
-    return FailWith(Error(@"usage", @"%@", problem), page ? @{ @"page": page } : nil);
+    return FailWith(Error(@"usage", @"%@", problem), nil);
   }
   NSError *e = nil;
   if (![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:&e]) {

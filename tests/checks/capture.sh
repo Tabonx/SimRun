@@ -31,7 +31,11 @@ grep -q -- '- button "Count: 0, Increment"' $TMP/out && grep -q 'the picture cha
 grep -q 'first-dark-diff.png' two/simrun-capture.html || fail "comparison page"
 
 capture --json -o absent --against nowhere $APPS/SUI.app
-(( $? == 2 )) && grep -q 'simrun-capture.html' $TMP/out && [[ -s absent/simrun-capture.html ]] || fail "missing earlier capture"
+(( $? == 2 )) && [[ ! -e absent ]] && ! grep -q '"page"' $TMP/out || fail "missing earlier capture"
+cp two/simrun-capture.html saved.html
+capture -o two --against absent $APPS/SUI.app
+(( $? == 2 )) && cmp -s saved.html two/simrun-capture.html || fail "missing comparison replaced a finished page"
+
 mkdir -p blocked/simrun-capture.html
 echo keep > blocked/simrun-capture.html/file
 capture --json -o blocked $APPS/SUI.app || fail "page write failure affected capture"

@@ -43,10 +43,11 @@ NSString *PictureDifference(NSString *before, NSString *after, NSString *diff) {
   CGImageRef marked = (__bridge CGImageRef)found[@"marked"], was = Read(before, 0), is = Read(after, 0);
   size_t w = CGImageGetWidth(marked), h = CGImageGetHeight(marked);
   CGRect side = CGRectMake(0, 0, w, h);
-  CGContextRef c = Canvas(w * 3 + 40, h, 1);
+  size_t stride = w + kDiffGap;
+  CGContextRef c = Canvas(2 * stride + w, h, 1);
   CGContextDrawImage(c, side, was);
-  CGContextDrawImage(c, CGRectOffset(side, w + 20, 0), is);
-  CGContextDrawImage(c, CGRectOffset(side, 2 * w + 40, 0), marked);
+  CGContextDrawImage(c, CGRectOffset(side, stride, 0), is);
+  CGContextDrawImage(c, CGRectOffset(side, 2 * stride, 0), marked);
   Write(c, diff);
   CGContextRelease(c);
   CGImageRelease(was);
