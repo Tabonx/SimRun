@@ -26,7 +26,7 @@ belongs to SimRun.
   ([crashes.md](crashes.md)).
 - A setting there is not (`--set`) is a `launch_failed` that lists those there are.
 - If the client goes away before the app is usable, the app is quit. It can be launched again at once.
-- An app doesn't run twice in one profile, nor does another build with its bundle ID. `relaunch` takes the place of a running
+- A detached app doesn't run twice in one profile, nor does another build with its bundle ID. `relaunch` takes the place of a running
   copy, or starts one that has exited, with its arguments, environment and options.
 
 The app doesn't need its window: closing it leaves the app running, and `simrun show` opens it again. Without `--headless` the

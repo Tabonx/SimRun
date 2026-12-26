@@ -45,22 +45,50 @@
   r.replaces = before;
   NSString *err = [self prepareClientRun:r request:d];
   r.opening = opening;
-  if (!err && [d[@"detach"] isEqual:@YES]) {
-    err = [self openLogOf:r];
-  } else if (!err) {   // no terminal: stdout/stderr go to the session's log window
-    int p[2];
-    pipe(p);
-    r.fd0 = open("/dev/null", O_RDONLY);
-    r.fd1 = p[1];
-    r.fd2 = dup(p[1]);
-    r.captureFD = p[0];
-  }
   if (err) {
     [self couldNotStart:r because:err told:NO];
     return;
   }
-  [self quit:r after:(pid_t)[d[@"while"] intValue]];
-  [self prepare:r];
+  [self prepare:r otherwise:^(SRRequest *other) {
+    if (before && other.replaces == before) {
+      return;
+    }
+    if (!before && ![other.appPath isEqualToString:r.appPath]) {
+      [self couldNotStart:r because:[NSString stringWithFormat:@"%@ already runs in this profile. Quit it first, or choose another profile.",
+                                                               other.appPath ?: other.argv.firstObject] told:NO];
+      return;
+    }
+    other.opening = MAX(other.opening, before ? SROpeningFront : opening);
+    [other.session openWindow:before ? SROpeningFront : opening];
+    [before.endedSession closeWindow];
+  }];
+}
+
+- (SRRequest *)holderOfProfileFor:(SRRequest *)r {
+  if (r.client || r.problem) {
+    return nil;
+  }
+  for (SRRequest *other in [self launchesOf:r.identifier profile:r.profile]) {
+    if (!other.problem && (r.appPath || (r.replaces && other.replaces == r.replaces))) {
+      return other;
+    }
+  }
+  return nil;
+}
+- (NSString *)openOutputOf:(SRRequest *)r {
+  if (r.client) {
+    return nil;
+  }
+  if ([r.request[@"detach"] isEqual:@YES]) {
+    return [self openLogOf:r];
+  }
+  int p[2];   // to the session's log window
+  pipe(p);
+  r.fd0 = open("/dev/null", O_RDONLY);
+  r.fd1 = p[1];
+  r.fd2 = dup(p[1]);
+  r.captureFD = p[0];
+  return nil;
 }
 
 - (void)couldNotStart:(SRRequest *)r because:(NSString *)err told:(BOOL)told {
@@ -98,7 +126,20 @@
 
 // A device build and an unsealed app run as a copy (devicebuild.h). Making one takes a moment, on another queue; `r`
 // waits in _preparing meanwhile. Then, or right away for any other app, it is enqueued.
-- (void)prepare:(SRRequest *)r {
+- (void)prepare:(SRRequest *)r otherwise:(void (^)(SRRequest *other))taken {
+  SRRequest *other = [self holderOfProfileFor:r];
+  if (other.session.terminated) {
+    [other afterExit:^{
+      [self prepare:r otherwise:taken];
+    }];
+    return;
+  }
+  if (other) {
+    taken(other);
+    return;
+  }
+  r.problem = r.problem ?: [self openOutputOf:r];
+  [self quit:r after:(pid_t)[r.request[@"while"] intValue]];
   NSString *copy = r.copiedApp ? [SRDeviceBuild currentCopyOfApp:r.copiedApp] : nil;
   if (!r.copiedApp || copy) {
     [self enqueue:r inCopy:copy];
@@ -410,7 +451,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
       continue;
     }
     SRAppInfo *app = [SRAppInfo infoWithPath:path];
-    if (![app.platform isEqualToString:SRPlatformWatchOS] || [self requestForApp:app profile:nil]) {
+    if (![app.platform isEqualToString:SRPlatformWatchOS] || [self launchesOf:app.bundleIdentifier profile:nil].count) {
       continue;
     }
     if (![SREnvironment defaultRuntimeForPlatform:SRPlatformWatchOS]) {

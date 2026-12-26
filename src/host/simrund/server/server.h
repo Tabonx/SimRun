@@ -176,7 +176,9 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 @interface SRServer (Launch)
 - (NSArray<NSString *> *)environmentFrom:(NSArray<NSString *> *)base for:(SRRequest *)r extraLibrary:(NSString *)extra
                                overrides:(NSDictionary<NSString *, NSString *> *)overrides;
-- (void)prepare:(SRRequest *)r;
+// The way of every launch. An app runs once in a profile: if another launch of it has this one, `taken` says what then, and
+// one that is quitting is waited for. Not those a client waits for: `simrun test` runs an app side by side in one.
+- (void)prepare:(SRRequest *)r otherwise:(void (^)(SRRequest *other))taken;
 - (void)appsChanged;                       // one started, got ready, got a window or ended
 - (void)launch:(SRRequest *)r;
 - (void)launchFromTemplate:(SRRequest *)r;   // its simns is up

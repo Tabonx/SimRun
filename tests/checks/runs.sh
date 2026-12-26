@@ -1,7 +1,7 @@
 #!/bin/zsh -f
 # check: own-server
 # The life of a run: whose it is, what a command is checked against, what is left of it on disk, and that a person's Quit
-# ends neither it nor its SimRun (docs/architecture.md).
+# ends neither it nor its SimRun, and that an app runs once in a profile (docs/architecture.md).
 fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }
 cat > $TMP/ask.py <<'P'
 import json, os, plistlib, socket, struct, sys
@@ -43,6 +43,21 @@ second=$(run agent launchID)
 [[ $(run agent launchID) == $second ]] || fail "it reached the run that took its place"
 waits '[[ -s $runs/$first.jpeg && $(record $first crashed) == false && $(record $first exit.reason) == "was quit" ]]' "record of an app that was quit"
 record $second ended 2> /dev/null && fail "a running app has ended"
+
+copies() { of "len([i for i in d['instances'] if i.get('profile') == '$1'])" <<< "$(ask '{"action": "list"}')"; }   # copies <profile>
+twice() {   # twice <profile> <arguments of simrun>: at once
+  local first; simrun ${@:2} > $TMP/first 2>&1 & first=$!
+  simrun ${@:2} > $TMP/second 2>&1; local second=$?; wait $first; results="$? $second"
+  [[ $(copies $1) == 1 ]] || fail "$(copies $1) copies in one profile after two at once: $*"
+}
+twice once run --detach --headless -p once $APPS/Hello.app
+[[ $results == ("0 7"|"7 0") ]] || fail "two launches at once ended with $results"
+ended=$(run once launchID)
+simrun quit Hello -p once || fail "quit"
+twice once relaunch $ended
+holder=$(run once launchID)
+simrun relaunch $ended > /dev/null 2> $TMP/err; [[ $? == 7 && $(run once launchID) == $holder && $(copies once) == 1 ]] || { cat $TMP/err; fail "relaunch of an ended run while another has its profile"; }
+simrun quit Hello -p once || fail "quit"
 
 simrun run $TESTS/crashtest segv > $TMP/crash 2>&1
 rm -f "$(sed -n 's/^full report: //p' $TMP/crash)"

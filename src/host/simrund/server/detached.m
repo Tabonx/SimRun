@@ -232,28 +232,7 @@ static NSString *LastWords(NSString *log) {
     fail(SRError(@"launch_failed", @"%@", err));
     return;
   }
-  for (SRRequest *other in r.appPath ? [self launchesOf:r.identifier profile:r.profile] : @[]) {
-    if (other.problem) {
-      continue;
-    }
-    if (other.session.terminated) {
-      [self runDetached:d client:client after:other];
-      return;
-    }
-    NSString *profile = r.profile ?: @"default";
-    if (other.pid > 0) {
-      NSString *from = [other.appPath isEqualToString:r.appPath] ? @"" : [@", from " stringByAppendingString:other.appPath ?: other.argv.firstObject];
-      fail(SRError(@"already_running", @"%@ is already running in profile %@ (pid %d%@). `simrun relaunch %d` starts that one again as it was, "
-                                                  "`simrun quit %d` lets it run with other options and arguments; another profile (-p) runs a second copy", r.title, profile, other.pid, from, other.pid, other.pid));
-    } else {
-      fail(SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile));
-    }
-    return;
-  }
-  if ((err = [self openLogOf:r])) {
-    fail(SRError(@"launch_failed", @"%@", err));
-    return;
-  }
+  [r askedFor];
 
   __block BOOL answered = NO;
   __weak SRServer *weakSelf = self;
@@ -329,7 +308,6 @@ static NSString *LastWords(NSString *log) {
     }];
   };
   r.onLaunch = onLaunch;
-  [self quit:r after:(pid_t)[d[@"while"] intValue]];
   After(timeout, ^{
     if (answered) {
       return;
@@ -346,7 +324,17 @@ static NSString *LastWords(NSString *log) {
       [client finish:reply];
     }];
   });
-  [self prepare:r];
+  [self prepare:r otherwise:^(SRRequest *other) {
+    answered = YES;
+    NSString *profile = r.profile ?: @"default";
+    if (other.pid <= 0) {
+      fail(SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile));
+      return;
+    }
+    NSString *from = [other.appPath isEqualToString:r.appPath] ? @"" : [@", from " stringByAppendingString:other.appPath ?: other.argv.firstObject];
+    fail(SRError(@"already_running", @"%@ is already running in profile %@ (pid %d%@). `simrun relaunch %d` starts that one again as it was, "
+                                      "`simrun quit %d` lets it run with other options and arguments; another profile (-p) runs a second copy", r.title, profile, other.pid, from, other.pid, other.pid));
+  }];
 }
 
 - (void)relaunch:(NSDictionary *)d client:(SRClient *)client {

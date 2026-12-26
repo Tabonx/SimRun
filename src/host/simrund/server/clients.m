@@ -254,7 +254,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   r.client.onGone = ^{   // Ctrl-C
     [request giveUp:@"Its simrun went away"];
   };
-  [self prepare:r];
+  [self prepare:r otherwise:nil];
 }
 
 // `pick`: answer the app's file picker (the one open, or the next within `timeout` s), or say what it asks for.
