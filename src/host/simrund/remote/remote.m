@@ -112,26 +112,20 @@ static NSString *NewToken(void) {
 }
 
 - (void)startIfEnabled {
-  if (_running || ![SRDefaults() boolForKey:SRRemoteEnabledKey]) {
+  if (![SRDefaults() boolForKey:SRRemoteEnabledKey]) {
     return;
   }
   NSString *err = nil;
   if (![self start:&err]) {
     NSLog(@"remote control: %@", err);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{   // the port may be free by then
-      [self startIfEnabled];
-    });
   }
 }
 
 - (BOOL)setEnabled:(BOOL)on error:(NSString **)error {
-  if (on == _running) {
-    return YES;
-  }
-  if (on && ![self start:error]) {
+  if (on && !_running && ![self start:error]) {
     return NO;
   }
-  if (!on) {
+  if (!on && _running) {
     [self stop];
     NSLog(@"remote control: off");
   }
