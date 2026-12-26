@@ -130,6 +130,20 @@ class Page(AppTest):
             return `${before} ${(await field.info()).focused} ${await web.evaluate('document.hasFocus()')}`""")
         self.assertEqual(focused, "true false false")
 
+    def test_tap_goes_to_what_is_behind_a_page_that_takes_no_touches(self):
+        for off in "scrollView", "_currentContentView":
+            with self.subTest(off):
+                left = self.show("<p>Terms</p>", f"""
+                    const window = objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow");
+                    const card = objc.send(objc.send(window, "rootViewController"), "view");
+                    const page = objc.send(objc.send(card, "subviews"), "firstObject");
+                    objc.send(objc.send(page, "{off}"), "setUserInteractionEnabled:", false);
+                    const tap = objc.send(objc.send("UITapGestureRecognizer", "alloc"), "initWithTarget:action:", page, "removeFromSuperview");
+                    objc.send(card, "addGestureRecognizer:", tap);
+                    await app.getByText("Terms").tap({{ timeout: 1500 }});
+                    return app.getByText("Terms").count()""")
+                self.assertEqual(left, "0")
+
     def test_activate(self):
         self.assertEqual(self.show("<button id=one>One</button>", "await button('One').activate(); return hits()"), "one,")
 
@@ -157,7 +171,7 @@ class Page(AppTest):
             objc.send(objc.send(window, "rootViewController"), "presentViewController:animated:completion:", alert, false, null);
             await app.getByText('Over it').waitFor();
             await web.click('input', { timeout: 500 })""")
-        self.assertIn("something over the page covers input", done.stderr)
+        self.assertIn("a touch on input doesn't reach the page", done.stderr)
 
     def test_fill_selects_an_option(self):
         self.assertEqual(self.show("<select><option value=a>Apple<option value=b>Banana</select>", """
