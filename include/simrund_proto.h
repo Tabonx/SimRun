@@ -42,7 +42,8 @@
 //               headless: it has no window now; watched: a person looks at it, here or by remote control
 //               attached: a client (`simrun run`, `simrun test`) waits for the app to end; runs: simrund_runs_dir()
 //               log: the file the app's output goes to, unless that is a client's terminal
-//   quit        { instance: string, profile? } -> { ok: true }
+//   quit        { instance: string, profile?, ifUnused?: seconds } -> { ok: true }
+//               ifUnused: only that launch ID, still unused for that long, unwatched and with no waiting command
 //   screenshot  { instance: string, profile?, scale?: number } -> { png: data, scale: number } the app's screen, `scale` pixels a
 //               point (default, and at most, its own).
 //               instance: a launch ID, a pid, or an app (name, bundle ID or executable name), among the instances in `profile`
@@ -52,7 +53,7 @@
 //               { unchanged: true } if the app has drawn nothing after the frame whose `drawn` is given as `since`
 //   front       { instance: string, profile?, owner?: string } -> { ok: true }   its window opens and comes to the front,
 //               for an agent (run's owner) behind the others. Without an owner, from an older simrun: to the front
-//   hub         { owner?: string } -> { ok: true }   opens the hub window (docs/hub.md), as front does
+//   hub         { owner?: string } -> { ok: true }   opens the overview (docs/hub.md), as front does
 //   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number,
 //               video?: string, sheet?: string }
 //               run JavaScript in the app (the script module, scripting.md), waiting for the app first if it is still
