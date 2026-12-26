@@ -157,11 +157,6 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         return;
       }
       if (retires || [action isEqual:@"stop"]) {
-        if (!retires) {
-          char stopped[1024];
-          simrund_stopped_path(stopped, sizeof stopped);
-          close(open(stopped, O_CREAT | O_WRONLY | O_CLOEXEC, 0600));
-        }
         SendReply(c, @{ @"ok": @YES }, ^{
           LOG(@"stopped by a client");
           [self end];

@@ -764,6 +764,12 @@ static int Remote(NSArray<NSString *> *args) {
   return kOK;
 }
 
+// Also when no server runs, or an older one is retired first: the interface then doesn't start one for the phone (docs/remote.md).
+static void KeepStopped(void) {
+  char stopped[1024];
+  simrund_stopped_path(stopped, sizeof stopped);
+  close(open(stopped, O_CREAT | O_WRONLY | O_CLOEXEC, 0600));
+}
 static int Stop(NSArray<NSString *> *args) {
   if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
     return kUsage;
@@ -898,6 +904,9 @@ int main(int argc, char **argv) {
         BOOL help = [args isEqual:@[ @"--help" ]] || [args isEqual:@[ @"-h" ]];
         if (help && kCommands[i].run != Test) {   // which has a page of its own
           return Help(@[ cmd ]);
+        }
+        if (kCommands[i].run == Stop) {
+          KeepStopped();
         }
         if (kCommands[i].run != Launcher) {
           FollowServer(argv);
