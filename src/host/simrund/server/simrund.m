@@ -8,7 +8,7 @@
 // runtime's simns and a window (SRSession). Its clients come on the Unix socket (simrund_proto.h).
 //
 // It is in the Dock only while it has a window open, and exits after SIMRUND_IDLE seconds (default 600, 0 = never) without
-// apps and windows. A person's Quit closes the windows, and the apps go on.
+// apps and windows, unless remote control is on. A person's Quit closes the windows, and the apps go on.
 #import "server.h"
 
 void SRLog(NSString *fmt, ...) {
@@ -146,16 +146,7 @@ void SRLog(NSString *fmt, ...) {
     LOG(@"cannot start simns");
     exit(1);
   }
-  __weak SRServer *weakSelf = self;
-  _remote = [[SRRemoteControl alloc] initWithSessions:^NSArray<SRSession *> *{
-    NSMutableArray *list = [NSMutableArray array];
-    for (SRRequest *r in [weakSelf runningInstances]) {
-      if (r.session) {
-        [list addObject:r.session];
-      }
-    }
-    return list;
-  }];
+  _remote = [[SRRemoteControl alloc] initWithHost:self];
   if (!getenv("SIMRUND_SOCKET")) {   // a SimRun beside the user's, whose settings it shares, leaves the port to that one
     [_remote startIfEnabled];
   }
@@ -458,16 +449,19 @@ static NSString *ProblemWithOptions(SRLaunchOptions *o, SRAppInfo *app) {
   }
   return self.hasRuns || windows.count;
 }
+- (BOOL)isNeeded {   // a phone may connect at any time
+  return self.hasRuns || self.openWindows.count || _remote.enabled;
+}
 - (void)scheduleIdleCheck {
   [_idleTimer invalidate];
   _idleTimer = nil;
   const char *e = getenv("SIMRUND_IDLE");
   double idle = e ? atof(e) : 600;
-  if (idle <= 0 || self.hasRuns || self.openWindows.count) {
+  if (idle <= 0 || self.isNeeded) {
     return;
   }
   _idleTimer = [NSTimer scheduledTimerWithTimeInterval:idle repeats:NO block:^(NSTimer *t) {
-    if (!self.hasRuns && !self.openWindows.count) {   // else the end of that schedules it again
+    if (!self.isNeeded) {   // else the end of that schedules it again
       LOG(@"idle for %.0f s, exiting", idle);
       [self end];
     }

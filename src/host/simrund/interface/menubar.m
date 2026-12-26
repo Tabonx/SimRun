@@ -47,9 +47,7 @@ static const CGFloat kPictureHeight = 30;
       [weakSelf notify:run];
     };
     [NSNotificationCenter.defaultCenter addObserverForName:SRHubShowedCrash object:nil queue:nil usingBlock:^(NSNotification *n) {
-      if ([[crashes.unseen valueForKey:@"launchID"] containsObject:n.object]) {
-        [crashes saw:n.object];
-      }
+      [crashes saw:n.object];
     }];
   }
   return self;

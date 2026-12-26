@@ -1,4 +1,4 @@
-// stream.h — one app's screen as a WebRTC video track, shared by everyone viewing that app.
+// stream.h — one app's screen as a WebRTC video track.
 #pragma once
 #import <Foundation/Foundation.h>
 #import <WebRTC/WebRTC.h>

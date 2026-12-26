@@ -27,17 +27,24 @@
   [self nameWindows];
   [self updateDockIcon];
   [self refreshInspectors];
+  [_remote runsChanged];
   notify_post(SIMRUND_CHANGED);
 }
 
 - (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening {
+  [self start:request replacing:before opening:opening then:nil];
+}
+- (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening then:(void (^)(SRRequest *, NSString *))done {
   if (before.session.keepsWindow) {
-    return;   // it is being started again already
+    if (done) {
+      done(nil, [before.title stringByAppendingString:@" is being started again already."]);
+    }
+    return;
   }
   if (before.session) {
     before.session.keepsWindow = YES;
     [before afterExit:^{
-      [self start:request replacing:before opening:opening];
+      [self start:request replacing:before opening:opening then:done];
     }];
     [before.session terminate];
     return;
@@ -50,10 +57,21 @@
   NSString *err = [self prepareClientRun:r request:d];
   r.opening = opening;
   if (err) {
-    [self couldNotStart:r because:err told:NO];
+    [self couldNotStart:r because:err told:done != nil];
+    if (done) {
+      done(nil, err);
+    }
     return;
   }
+  __weak SRRequest *weakRequest = r;
+  r.onLaunch = !done ? nil : ^(NSString *problem) {
+    done(problem ? nil : weakRequest, problem);
+  };
   [self prepare:r otherwise:^(SRRequest *other) {
+    if (done) {
+      done(nil, [r.title stringByAppendingString:@" already runs in this profile."]);
+      return;
+    }
     if (before && other.replaces == before) {
       return;
     }

@@ -12,6 +12,7 @@
 //   conditions.m what an app runs under, and the inspector with which a person changes it
 //   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
 //   record.m    what is kept on disk of each launch and how it ended
+//   phone.m     what the page on a phone does with the runs (remote/remote.h)
 //   state.m     saving and restoring an app's data: `simrun state`
 #pragma once
 #import <Cocoa/Cocoa.h>
@@ -176,6 +177,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 - (void)addItem:(NSString *)title action:(SEL)action key:(NSString *)letter to:(NSMenu *)menu;   // with ⌥⌘; for the run in front, or of the menu's window
 - (void)quitRun:(SRRequest *)r;                  // both ask first if that takes it from someone
 - (void)relaunchRun:(SRRequest *)r;
+- (NSString *)whatEndingTakes:(SRRequest *)r;   // from someone, nil: nothing
 - (void)updateDockIcon;              // that of the app whose window is in front
 @end
 
@@ -205,6 +207,8 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 - (void)launchFromTemplate:(SRRequest *)r;   // its simns is up
 // Starts what the `run` request asks for, with nobody waiting for it. `before` is quit first, and gives it its window's place.
 - (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening;
+// With `done`, which is told how that went, nothing is shown on the Mac but in the window that `before` has.
+- (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening then:(void (^)(SRRequest *r, NSString *problem))done;
 // Says so in the window that `r` was to have, or, if nobody else has been told, in an alert.
 - (void)couldNotStart:(SRRequest *)r because:(NSString *)err told:(BOOL)told;
 @end
@@ -263,6 +267,9 @@ void SRSetDisposable(NSString *container, BOOL disposable);
 - (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err;
 - (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names;
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
+@end
+
+@interface SRServer (Phone) <SRRemoteHost>
 @end
 
 @interface SRServer (System)

@@ -4,13 +4,15 @@
 NSString *const SRRemoteEnabledKey = @"SRRemoteControlEnabled";
 
 @implementation SRRemoteControl
-- (instancetype)initWithSessions:(NSArray<SRSession *> *(^)(void))sessions {
+- (instancetype)initWithHost:(id<SRRemoteHost>)host {
   return nil;
 }
 - (BOOL)setEnabled:(BOOL)on error:(NSString **)error {
   return NO;
 }
 - (void)startIfEnabled {
+}
+- (void)runsChanged {
 }
 - (void)resetAccessKey {
 }

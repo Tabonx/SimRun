@@ -1,16 +1,17 @@
-// remote.m — see remote.h: the setting, the access key and the links; the HTTP API; a stream per viewed app
-// (stream.m), a peer per viewer (peer.m).
+// remote.m — see remote.h: the setting, the access key and the links, and the HTTP API. A peer per viewer (peer.m), and what the page
+// says of the runs (overview.m).
 //
-//   GET  /                     the viewer page (remote.html), which asks for everything else with the access key
-//   GET  /api/apps             { apps: [ { id, title, width, height, scale } ], iceServers: [...] }
-//   POST /api/connect?app=<id> { sdp, full? } -> { sdp }: the browser's WebRTC offer and SimRun's answer
-// API requests carry the access key as "Authorization: Bearer <key>"; without it they get 401.
+//   GET  /             the page (remote.html)
+//   GET  /api/ice      { iceServers: [...] }
+//   POST /api/connect  { sdp } -> { sdp }: the browser's WebRTC offer and SimRun's answer
+// API requests are signed with the access key, which so is never sent: "Authorization: SimRun <hex of HMAC-SHA256(key, path "\n" body)>".
+// Else they get 401.
 #import "remote.h"
 #import "device/environment.h"
 #import "http.h"
+#import "overview.h"
 #import "peer.h"
-#import "stream.h"
-#import "session/session.h"
+#import <CommonCrypto/CommonCrypto.h>
 #import <Security/Security.h>
 #import <SystemConfiguration/SystemConfiguration.h>
 #import <WebRTC/WebRTC.h>
@@ -65,25 +66,25 @@ static NSString *NewToken(void) {
 @end
 
 @implementation SRRemoteControl {
-  NSArray<SRSession *> *(^_sessions)(void);
+  __weak id<SRRemoteHost> _host;
+  SRRemoteOverview *_overview;
   SRHTTPServer *_http;
-  NSData *_token;   // the key the running server takes
+  NSData *_token;                // the key the running server takes
+  NSMutableSet<NSString *> *_offers;   // the signatures of those it has answered: nobody can use one again
   BOOL _running;
   RTCPeerConnectionFactory *_factory;    // made the first time it's turned on
   NSArray<RTCIceServer *> *_ice;
   NSArray *_iceJSON;
   NSMutableArray<SRRemotePeer *> *_peers;
-  NSMutableDictionary<NSNumber *, SRRemoteStream *> *_streams;   // by pid
-  NSTimer *_reaper;
 }
 
-- (instancetype)initWithSessions:(NSArray<SRSession *> *(^)(void))sessions {
+- (instancetype)initWithHost:(id<SRRemoteHost>)host {
   if (!(self = [super init])) {
     return nil;
   }
-  _sessions = [sessions copy];
+  _host = host;
+  _overview = [[SRRemoteOverview alloc] initWithHost:host];
   _peers = [NSMutableArray array];
-  _streams = [NSMutableDictionary dictionary];
   const char *p = getenv("SIMRUN_REMOTE_PORT");
   int port = p ? atoi(p) : 0;
   _port = port > 0 && port < 65536 ? (uint16_t)port : 7810;
@@ -99,6 +100,11 @@ static NSString *NewToken(void) {
     [d setObject:t forKey:kTokenKey];
   }
   return t;
+}
+
+- (void)readToken {
+  _token = [self.token dataUsingEncoding:NSUTF8StringEncoding];
+  _offers = [NSMutableSet set];
 }
 
 - (BOOL)isEnabled {
@@ -132,7 +138,7 @@ static NSString *NewToken(void) {
 
 - (void)resetAccessKey {
   [SRDefaults() setObject:NewToken() forKey:kTokenKey];
-  _token = [self.token dataUsingEncoding:NSUTF8StringEncoding];
+  [self readToken];
   [self disconnect:@"There is a new link."];
 }
 
@@ -165,12 +171,12 @@ static NSString *NewToken(void) {
       [weakSelf handle:r respond:respond];
     }];
   }
-  _token = [self.token dataUsingEncoding:NSUTF8StringEncoding];
+  [self readToken];
   if (![_http startOnPort:_port error:error]) {
     return NO;
   }
   _running = YES;
-  NSLog(@"remote control: on, %@", self.link);
+  NSLog(@"remote control: on, port %u", _port);
   return YES;
 }
 
@@ -226,20 +232,16 @@ static NSString *NewToken(void) {
 
 // ---------------------------------------------------------------- requests
 - (BOOL)authorized:(SRHTTPRequest *)r {
-  NSString *auth = r.headers[@"authorization"];
-  if (![auth hasPrefix:@"Bearer "]) {
-    return NO;
+  NSMutableData *signedText = [[r.path stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding].mutableCopy;
+  [signedText appendData:r.body];
+  uint8_t mac[CC_SHA256_DIGEST_LENGTH];
+  CCHmac(kCCHmacAlgSHA256, _token.bytes, _token.length, signedText.bytes, signedText.length, mac);
+  NSMutableString *right = [NSMutableString stringWithString:@"SimRun "];
+  for (size_t i = 0; i < sizeof mac; i++) {
+    [right appendFormat:@"%02x", mac[i]];
   }
-  NSData *given = [[auth substringFromIndex:7] dataUsingEncoding:NSUTF8StringEncoding];
-  if (given.length != _token.length || !_token.length) {
-    return NO;
-  }
-  const uint8_t *a = given.bytes, *b = _token.bytes;
-  uint8_t diff = 0;
-  for (NSUInteger i = 0; i < given.length; i++) {
-    diff |= a[i] ^ b[i];   // in constant time
-  }
-  return diff == 0;
+  NSData *a = [r.headers[@"authorization"] dataUsingEncoding:NSUTF8StringEncoding], *b = [right dataUsingEncoding:NSUTF8StringEncoding];
+  return _token.length && a.length == b.length && !timingsafe_bcmp(a.bytes, b.bytes, a.length);
 }
 
 static NSData *JSON(id obj) {
@@ -275,126 +277,74 @@ static NSData *JSON(id obj) {
     return;
   }
   if (![self authorized:r]) {
-    error(401, @"This link's access key is missing or out of date.");
+    error(401, @"This link is out of date.");
     return;
   }
-
-  if ([r.path isEqualToString:@"/api/apps"]) {
-    NSMutableArray *apps = [NSMutableArray array];
-    for (SRSession *s in [self viewableSessions]) {
-      [apps addObject:@{ @"id": @(s.pid), @"title": s.title ?: @"", @"width": @(s.screenSize.width),
-                         @"height": @(s.screenSize.height), @"scale": @(s.screenScale) }];
-    }
-    respond(200, json, JSON(@{ @"apps": apps, @"iceServers": _iceJSON }));
+  if ([r.path isEqualToString:@"/api/ice"]) {
+    respond(200, json, JSON(@{ @"iceServers": _iceJSON }));
     return;
   }
-  if ([r.path isEqualToString:@"/api/connect"]) {
-    if (![r.method isEqualToString:@"POST"]) {
-      error(405, @"POST only");
-      return;
-    }
-    NSDictionary *body = [NSJSONSerialization JSONObjectWithData:r.body options:0 error:NULL];
-    NSString *sdp = [body isKindOfClass:NSDictionary.class] && [body[@"sdp"] isKindOfClass:NSString.class] ? body[@"sdp"] : nil;
-    if (!sdp) {
-      error(400, @"No offer.");
-      return;
-    }
-    pid_t pid = (pid_t)r.query[@"app"].intValue;
-    SRSession *session = nil;
-    for (SRSession *s in [self viewableSessions]) {
-      if (s.pid == pid) {
-        session = s;
-      }
-    }
-    if (!session) {
-      error(404, @"That app isn't running.");
-      return;
-    }
-    if (_peers.count >= kMaxPeers) {
-      error(503, @"Too many viewers.");
-      return;
-    }
-    [self connect:session offer:sdp full:[body[@"full"] boolValue] respond:^(NSString *answer, NSString *why) {
-      if (answer) {
-        respond(200, json, JSON(@{ @"sdp": answer }));
-      } else {
-        error(500, why ?: @"WebRTC failed");
-      }
-    }];
+  if (![r.path isEqualToString:@"/api/connect"]) {
+    error(404, @"No such API.");
     return;
   }
-  error(404, @"No such API.");
-}
-
-- (NSArray<SRSession *> *)viewableSessions {
-  NSMutableArray *list = [NSMutableArray array];
-  for (SRSession *s in _sessions()) {
-    if (s.isReady && s.pid > 0 && s.screenSize.width > 0) {
-      [list addObject:s];
-    }
+  if (![r.method isEqualToString:@"POST"]) {
+    error(405, @"POST only");
+    return;
   }
-  return list;
+  NSDictionary *body = [NSJSONSerialization JSONObjectWithData:r.body options:0 error:NULL];
+  NSString *sdp = [body isKindOfClass:NSDictionary.class] && [body[@"sdp"] isKindOfClass:NSString.class] ? body[@"sdp"] : nil;
+  NSString *signature = r.headers[@"authorization"];
+  if (!sdp || [_offers containsObject:signature]) {
+    error(400, @"No new offer.");
+    return;
+  }
+  [_offers addObject:signature];
+  if (_peers.count >= kMaxPeers) {
+    error(503, @"Too many viewers.");
+    return;
+  }
+  [self connect:sdp respond:^(NSString *answer, NSString *why) {
+    if (answer) {
+      respond(200, json, JSON(@{ @"sdp": answer }));
+    } else {
+      error(500, why ?: @"WebRTC failed");
+    }
+  }];
 }
 
 // ---------------------------------------------------------------- viewers
-- (void)connect:(SRSession *)session offer:(NSString *)sdp full:(BOOL)full respond:(void (^)(NSString *, NSString *))respond {
-  SRRemoteStream *stream = _streams[@(session.pid)];
-  if (!stream) {
-    _streams[@(session.pid)] = stream = [[SRRemoteStream alloc] initWithSession:session factory:_factory];
-  }
-  SRRemotePeer *peer = [[SRRemotePeer alloc] initWithStream:stream factory:_factory iceServers:_ice];
+- (void)connect:(NSString *)sdp respond:(void (^)(NSString *, NSString *))respond {
+  SRRemotePeer *peer = [[SRRemotePeer alloc] initWithHost:_host factory:_factory iceServers:_ice];
   [_peers addObject:peer];
   __weak SRRemoteControl *weakSelf = self;
-  peer.onClose = ^(SRRemotePeer *p) {
-    [weakSelf peerClosed:p];
+  peer.onOpen = ^(SRRemotePeer *p) {
+    SRRemoteControl *me = weakSelf;
+    [me->_overview add:p];
   };
-  NSLog(@"remote: a viewer is connecting to %@ (pid %d)", session.title, session.pid);
-  [peer answerOffer:sdp fullResolution:full completion:^(NSString *answer, NSString *why) {
+  peer.onMessage = ^(SRRemotePeer *p, NSDictionary *message) {
+    SRRemoteControl *me = weakSelf;
+    [me->_overview handle:message from:p];
+  };
+  peer.onClose = ^(SRRemotePeer *p) {
+    SRRemoteControl *me = weakSelf;
+    [me->_peers removeObject:p];
+    [me->_overview remove:p];
+    NSLog(@"remote: a viewer left");
+  };
+  NSLog(@"remote: a viewer is connecting");
+  [peer answerOffer:sdp completion:^(NSString *answer, NSString *why) {
     if (!answer) {
       NSLog(@"remote: %@", why);
       [peer close];
     }
     respond(answer, why);
   }];
-  [self viewersChanged];
 }
 
-- (void)peerClosed:(SRRemotePeer *)peer {
-  if (![_peers containsObject:peer]) {
-    return;
-  }
-  [_peers removeObject:peer];
-  NSLog(@"remote: a viewer of %@ left", peer.stream.session.title);
-  BOOL watched = NO;
-  for (SRRemotePeer *p in _peers) {
-    if (p.stream == peer.stream) {
-      watched = YES;
-    }
-  }
-  if (!watched) {
-    [peer.stream stop];
-    [_streams removeObjectForKey:@(peer.stream.session.pid)];
-  }
-  [self viewersChanged];
-}
-
-- (void)viewersChanged {
-  // apps that quit end their viewers' connections
-  if (_peers.count && !_reaper) {
-    _reaper = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t) {
-      [self reap];
-    }];
-  } else if (!_peers.count) {
-    [_reaper invalidate];
-    _reaper = nil;
-  }
-}
-- (void)reap {
-  NSArray<SRSession *> *running = _sessions();
+- (void)runsChanged {
   for (SRRemotePeer *p in [_peers copy]) {
-    if (![running containsObject:p.stream.session]) {
-      [p closeWithReason:@"The app quit."];
-    }
+    [p leaveEndedRun];
   }
 }
 @end

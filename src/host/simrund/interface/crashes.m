@@ -1,6 +1,8 @@
 // crashes.m — see crashes.h.
 #import "crashes.h"
 #import "device/environment.h"
+#include "simrund_proto.h"
+#include <notify.h>
 
 static NSString *const kSeenKey = @"SeenCrashes";
 static const NSTimeInterval kExplaining = 20;   // the Mac's crash report takes a few seconds, and doesn't always come
@@ -24,20 +26,22 @@ NSString *SRWhyItCrashed(NSDictionary *run) {
   return self;
 }
 
-static NSArray<NSDictionary *> *Unseen(NSString *folder, NSSet *seen, NSMutableSet *there) {
+static NSArray<NSDictionary *> *Unseen(NSString *folder, BOOL everyones, NSSet *seen, NSMutableSet *there) {
   NSMutableArray<NSDictionary *> *runs = [NSMutableArray array];
   for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil]) {
     NSDictionary *run = [name.pathExtension isEqual:@"plist"] ? [NSDictionary dictionaryWithContentsOfFile:[folder stringByAppendingPathComponent:name]] : nil;
-    if ([run[@"by"] isEqual:@"person"] && run[@"started"] && run[@"launchID"]) {
-      [runs addObject:run];
+    if (run[@"started"] && run[@"launchID"]) {
       [there addObject:run[@"launchID"]];
+      if (everyones || [run[@"by"] isEqual:@"person"]) {
+        [runs addObject:run];
+      }
     }
   }
   [runs sortUsingDescriptors:@[ [NSSortDescriptor sortDescriptorWithKey:@"started" ascending:NO] ]];
-  NSMutableSet *later = [NSMutableSet set];   // apps with a newer run
+  NSMutableSet *later = [NSMutableSet set];   // whose newer run of which app there is
   NSMutableArray *unseen = [NSMutableArray array];
   for (NSDictionary *run in runs) {
-    id app = run[@"bundleID"] ?: run[@"executable"] ?: @"";
+    NSArray *app = @[ run[@"by"] ?: @"", run[@"bundleID"] ?: run[@"executable"] ?: @"" ];
     if ([run[@"crashed"] boolValue] && ![later containsObject:app] && ![seen containsObject:run[@"launchID"]]) {
       [unseen addObject:run];
     }
@@ -52,10 +56,11 @@ static NSArray<NSDictionary *> *Unseen(NSString *folder, NSSet *seen, NSMutableS
   }
   _reading = YES;
   NSString *folder = _folder;
+  BOOL everyones = _everyones;
   NSSet *seen = [NSSet setWithArray:[SRDefaults() stringArrayForKey:kSeenKey] ?: @[]];
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     NSMutableSet *there = [NSMutableSet set];
-    NSArray *unseen = Unseen(folder, seen, there);
+    NSArray *unseen = Unseen(folder, everyones, seen, there);
     dispatch_async(dispatch_get_main_queue(), ^{
       self->_reading = NO;
       [self take:unseen there:there];
@@ -99,9 +104,12 @@ static NSArray<NSDictionary *> *Unseen(NSString *folder, NSSet *seen, NSMutableS
 }
 - (void)saw:(NSString *)launchID {
   NSArray *seen = [SRDefaults() stringArrayForKey:kSeenKey] ?: @[];
-  if (![seen containsObject:launchID]) {
-    [SRDefaults() setObject:[seen arrayByAddingObject:launchID] forKey:kSeenKey];
+  NSString *record = [[_folder stringByAppendingPathComponent:launchID] stringByAppendingPathExtension:@"plist"];
+  if ([seen containsObject:launchID] || access(record.fileSystemRepresentation, F_OK)) {
+    return;
   }
+  [SRDefaults() setObject:[seen arrayByAddingObject:launchID] forKey:kSeenKey];
   [self read];
+  notify_post(SIMRUND_CHANGED);   // for the phone's page, or from there
 }
 @end

@@ -1,194 +1,307 @@
 <!doctype html>
-<!-- The remote-control viewer (docs/remote.md): SimRun.app/Contents/Resources/remote.html, served at / by
-     src/host/simrund/remote/remote.m; its data-channel messages are peer.m's. The link's fragment is the access key
-     (#<key>, optionally &app=<pid>); every API request sends it. -->
+<!-- The runs on a phone (docs/remote.md): SimRun.app/Contents/Resources/remote.html, served at / by src/host/simrund/remote/remote.m; the messages
+     are overview.m's and peer.m's. The link's fragment starts with the access key, which signs the requests and is never sent. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
-<title>SimRun Remote</title>
+<meta name="referrer" content="no-referrer">
+<title>SimRun</title>
 <style>
-  :root { color-scheme: dark; --bg: #101012; --bar: #1b1b1f; --line: #2c2c31; --text: #e8e8ec; --dim: #8e8e96; --accent: #4c8dff; --bad: #ff6b5e; }
+  :root { color-scheme: light dark; --bg: #ffffff; --card: #f0f0f3; --line: #dcdce0; --text: #111113; --dim: #6b6b72; --accent: #0a6cf0; --bad: #c9281c;
+          --badcard: #fdeceb; --looking: #e3eefd; --good: #1f9d47; --warn: #b36200; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111112; --card: #2a2a2c; --line: #2f2f32; --text: #f2f2f4; --dim: #98989f; --accent: #4c9bff; --bad: #ff6158; --badcard: #361c1b;
+            --looking: #10233d; --good: #3ecf6e; --warn: #ff9f2e; }
+  }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  body { display: flex; flex-direction: column; overflow: hidden; overscroll-behavior: none; }
-  header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); background: var(--bar); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  header strong { font-weight: 600; }
-  select, button { font: inherit; color: var(--text); background: #26262b; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
-  button { cursor: pointer; }
-  button:hover, select:hover { border-color: #44444b; }
-  label { display: flex; align-items: center; gap: 4px; color: var(--dim); }
-  #dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
-  #dot.on { background: #3ecf6e; } #dot.bad { background: var(--bad); }
-  #stats { color: var(--dim); font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap; }
+  [hidden] { display: none !important; }
+  html { font: 17px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font: -apple-system-body; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+  body { display: flex; flex-direction: column; overflow: hidden; overscroll-behavior: none; font-size: 0.94rem; line-height: 1.35; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  h1 { font-size: 1.6rem; margin: 0 0 12px; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  p { margin: 0; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button:disabled { color: var(--dim); cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dim { color: var(--dim); }
+  .button { display: block; width: 100%; min-height: 44px; padding: 10px 16px; border-radius: 12px; background: var(--card); text-align: center; }
+  .blue { color: #fff; background: #0a6cf0; }
+  .red { color: var(--bad); }
+  #trouble { padding: 10px 20px; background: var(--card); text-align: center; }
+  section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; width: 100%; max-width: 620px; margin: 0 auto; padding: 20px; }
+  .stale { opacity: 0.5; }
+
+  .crash { display: block; width: 100%; margin-bottom: 12px; padding: 12px 16px; border-radius: 16px; background: var(--badcard); }
+  .crash span, .run span { display: block; overflow-wrap: anywhere; }
+  .crash .name::before { content: "\2715\FE0E  "; color: var(--bad); }
+  .why::first-letter { text-transform: uppercase; }
+  .name { font-weight: 600; font-size: 1.05rem; }
+  .run { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 88px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .run .about { flex: 1; min-width: 0; }
+  .run::after { content: "\203A"; color: var(--dim); font-size: 1.4rem; }
+  .run .picture { flex: none; width: 40px; height: 72px; display: flex; align-items: center; justify-content: center; }
+  .run img { max-width: 100%; max-height: 100%; border-radius: 5px; border: 1px solid var(--line); }
+  .run img:not([src]) { width: 34px; height: 72px; background: var(--card); }
+  .status::before { content: attr(data-symbol) "\FE0E"; display: inline-block; width: 1.3em; color: var(--dim); }
+  .status[data-tint="good"]::before { color: var(--good); }
+  .status[data-tint="warn"]::before { color: var(--warn); }
+  .status[data-tint="bad"]::before { color: var(--bad); }
+  #unused { margin-top: 24px; }
+  #nothing { padding: 40px 0; text-align: center; }
+
+  header { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 6px 16px; }
+  header .side { flex: 1; min-width: max-content; display: flex; gap: 16px; }
+  header .side:last-child { justify-content: flex-end; }
+  header .side button { min-height: 44px; min-width: 32px; color: var(--accent); }
+  header .side button.more { color: var(--text); font-weight: 700; text-align: right; }
+  header .about { min-width: 0; text-align: center; }
+  header .about * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; }
+  #screen { visibility: hidden; position: relative; overflow: hidden; border-radius: 28px; border: 1px solid var(--line); touch-action: none; user-select: none; -webkit-user-select: none; cursor: default; }
+  #screen > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  #poster { filter: blur(6px); }
+  #poster:not([src]) { visibility: hidden; }
+  #waiting { position: absolute; padding: 8px 16px; border-radius: 12px; background: var(--card); }
+  #bar { display: flex; align-items: center; gap: 12px; margin: 12px 16px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--looking); }
+  #bar p { flex: 1; }
+  #bar .button { width: auto; flex: none; }
+  .typing #bar { display: none; }
   #keyboard { display: none; }
-  @media (pointer: coarse) { #keyboard.show { display: inline-block; } }
-  #stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; padding: 16px; min-height: 0; }
-  #screen { visibility: hidden; position: relative; max-width: 100%; max-height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; cursor: default; }
-  video { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; background: #000; border-radius: 18px; }
+  @media (pointer: coarse) { #keyboard.show { display: block; } }
   #ime { position: fixed; left: -100px; top: 0; width: 2px; height: 20px; padding: 0; border: 0; outline: none; resize: none; overflow: hidden;
          color: transparent; background: transparent; caret-color: transparent; font-size: 16px; opacity: 0.01; }
-  #notice { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--dim); }
-  #notice[hidden] { display: none; }
-  #notice p { margin: 0; max-width: 34em; }
+
+  #crash .scroll > * + * { margin-top: 14px; }
+  #crash img { display: block; max-width: 60%; max-height: 50vh; margin-left: auto; margin-right: auto; border-radius: 20px; border: 1px solid var(--line); }
+  .where { font: 0.85rem ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+  #lines { max-width: none; margin: 0; padding: 8px 16px; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  dialog { color: inherit; background: var(--bg); border: 0; border-radius: 20px; padding: 20px; width: calc(100% - 32px); max-width: 420px; max-height: 80%; margin: auto auto 24px; box-shadow: 0 8px 40px rgb(0 0 0 / 0.35); }
+  @media (prefers-color-scheme: dark) { dialog { background: #2a2a2c; } dialog .button { background: #3b3b3e; } dialog .blue { background: #0a6cf0; } }
+  dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  #more button { display: block; width: 100%; min-height: 52px; font-size: 1.05rem; }
+  #ask p { margin: 8px 0 0; overflow-wrap: anywhere; }
+  #ask ul { margin: 12px 0 0; padding: 0; list-style: none; }
+  #ask li { padding: 8px 0; border-top: 1px solid var(--line); }
+  #ask .button { margin-top: 12px; }
+  #said { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 588px; margin: auto; padding: 14px 16px; border-radius: 14px; background: var(--text); color: var(--bg); }
 </style>
 </head>
 <body>
-<header>
-  <span id="dot"></span><strong>SimRun</strong>
-  <select id="apps" aria-label="App"></select>
-  <label title="Send the app's screen at its full pixel size (more bandwidth)"><input type="checkbox" id="full"> Full size</label>
-  <button id="keyboard" title="Show the keyboard">Keyboard</button>
-  <span id="stats"></span>
-</header>
-<div id="stage">
-  <div id="screen"><video id="video" autoplay muted playsinline></video></div>
-  <div id="notice"><p id="message">Connecting…</p><button id="retry" hidden>Reconnect</button></div>
-</div>
-<textarea id="ime" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true"></textarea>
+<p id="trouble" role="status" hidden></p>
+<section id="list">
+  <div class="scroll">
+    <h1>Runs</h1>
+    <div id="crashes"></div>
+    <div id="runs"></div>
+    <p id="nothing" class="dim"></p>
+    <button id="unused" class="button" hidden></button>
+  </div>
+</section>
+<section id="run" hidden>
+  <header>
+    <div class="side"><button class="back">‹ Runs</button></div>
+    <div class="about"><h2></h2><p class="dim"></p></div>
+    <div class="side"><button id="keyboard">Keyboard</button><button id="dots" class="more" aria-label="More">•••</button></div>
+  </header>
+  <div id="stage">
+    <div id="screen"><img id="poster" alt=""><video id="video" autoplay muted playsinline></video></div>
+    <p id="waiting"></p>
+  </div>
+  <div id="bar" hidden><p id="control" role="status"></p><button id="take" class="button blue"></button></div>
+</section>
+<section id="crash" hidden>
+  <header>
+    <div class="side"><button class="back">‹ Runs</button></div>
+    <div class="about"><h2></h2><p class="dim"></p></div>
+    <div class="side"></div>
+  </header>
+  <div class="scroll">
+    <p id="why" class="why"></p>
+    <p id="where" class="where dim"></p>
+    <button id="again" class="button blue">Relaunch</button>
+    <p id="notagain" class="dim">SimRun has restarted since, and no longer knows how it was launched.</p>
+    <button id="crashlog" class="button">Log</button>
+    <img id="last" alt="Its last picture">
+  </div>
+</section>
+<section id="log" hidden>
+  <header>
+    <div class="side"><button class="back">‹ Back</button></div>
+    <div class="about"><h2>Log</h2><p class="dim"></p></div>
+    <div class="side"></div>
+  </header>
+  <pre id="lines" class="scroll" tabindex="0"></pre>
+</section>
+<dialog id="more" aria-label="More">
+  <button id="showlog">Log</button>
+  <button id="relaunch"></button>
+  <button id="appearance"></button>
+  <button id="quit" class="red"></button>
+</dialog>
+<dialog id="ask" aria-labelledby="asktitle">
+  <h2 id="asktitle"></h2><p id="asktext"></p><ul id="asklist"></ul>
+  <button id="yes" class="button red"></button><button id="no" class="button"></button>
+</dialog>
+<p id="said" role="status" hidden></p>
+<textarea id="ime" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true" tabindex="-1"></textarea>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const video = $("video"), screenEl = $("screen"), ime = $("ime"), appsEl = $("apps");
-const params = new URLSearchParams(location.hash.slice(1).replace(/^([^&=]+)(&|$)/, "key=$1$2"));
-const key = params.get("key") || "";
+const video = $("video"), screenEl = $("screen"), ime = $("ime");
+const key = location.hash.slice(1).split("&")[0];
+const RETRY = 3000;
 
-let apps = [], iceServers = [], current = null;
-let pc = null, channel = null, statsTimer = null;
-let screenSize = { w: 0, h: 0 };
-let textFocused = false, caret = { x: 0, y: 0, w: 0, h: 0 };
-
-function notice(text, retry) {
-  $("message").textContent = text || "";
-  $("notice").hidden = !text;
-  $("retry").hidden = !retry;
+// ---------------------------------------------------------------- the signature of a request
+// Browsers have crypto.subtle only on https pages, and this one is served over http.
+function sha256(bytes) {
+  const primes = [], root = (n, p) => (n ** p % 1 * 2 ** 32) | 0;
+  for (let n = 2; primes.length < 64; n++) {
+    if (primes.every(p => n % p)) {
+      primes.push(n);
+    }
+  }
+  const k = primes.map(p => root(p, 1 / 3)), h = primes.slice(0, 8).map(p => root(p, 1 / 2));
+  const data = new Uint8Array((bytes.length + 72) >> 6 << 6), view = new DataView(data.buffer);
+  data.set(bytes);
+  data[bytes.length] = 0x80;
+  view.setUint32(data.length - 4, bytes.length * 8);
+  const turn = (x, n) => x >>> n | x << 32 - n, w = new Int32Array(64);
+  for (let at = 0; at < data.length; at += 64) {
+    let [a, b, c, d, e, f, g, i] = h;
+    for (let t = 0; t < 64; t++) {
+      if (t < 16) {
+        w[t] = view.getInt32(at + t * 4);
+      } else {
+        const x = w[t - 15], y = w[t - 2];
+        w[t] = w[t - 16] + (turn(x, 7) ^ turn(x, 18) ^ x >>> 3) + w[t - 7] + (turn(y, 17) ^ turn(y, 19) ^ y >>> 10);
+      }
+      const t1 = i + (turn(e, 6) ^ turn(e, 11) ^ turn(e, 25)) + (e & f ^ ~e & g) + k[t] + w[t] | 0;
+      const t2 = (turn(a, 2) ^ turn(a, 13) ^ turn(a, 22)) + (a & b ^ a & c ^ b & c) | 0;
+      [a, b, c, d, e, f, g, i] = [t1 + t2 | 0, a, b, c, d + t1 | 0, e, f, g];
+    }
+    [a, b, c, d, e, f, g, i].forEach((x, n) => {
+      h[n] = h[n] + x | 0;
+    });
+  }
+  const out = new DataView(new ArrayBuffer(32));
+  h.forEach((x, n) => out.setInt32(n * 4, x));
+  return new Uint8Array(out.buffer);
 }
-function status(state) {
-  $("dot").className = state;
+function hmac(secret, text) {
+  const utf8 = new TextEncoder(), block = new Uint8Array(64);
+  block.set(utf8.encode(secret));
+  const pad = (x, rest) => sha256(new Uint8Array([...block.map(b => b ^ x), ...rest]));
+  return Array.from(pad(0x5c, pad(0x36, utf8.encode(text))), b => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function api(path, options = {}) {
-  const r = await fetch(path, { ...options, headers: { ...(options.headers || {}), Authorization: "Bearer " + key } });
-  const body = await r.json().catch(() => ({}));
+async function api(path, message) {
+  const body = message ? JSON.stringify(message) : "";
+  const r = await fetch(path, { method: message ? "POST" : "GET", body: message ? body : undefined, cache: "no-store", headers: { Authorization: "SimRun " + hmac(key, `${path}\n${body}`) } });
+  const answer = await r.json().catch(() => ({}));
   if (!r.ok) {
-    throw new Error(body.error || r.statusText);
+    throw Object.assign(new Error(answer.error || r.statusText), { status: r.status });
   }
-  return body;
+  return answer;
 }
 
-// ---------------------------------------------------------------- apps
-async function loadApps() {
-  const r = await api("/api/apps");
-  apps = r.apps;
-  iceServers = r.iceServers || [];
-  const chosen = current ?? +params.get("app");
-  appsEl.replaceChildren(...apps.map(a => new Option(`${a.title} (${a.id})`, a.id, false, a.id === chosen)));
-  appsEl.disabled = apps.length < 2;
-  return apps.find(a => a.id === chosen) || apps[0];
+// ---------------------------------------------------------------- the connection
+let pc = null, channel = null, retry = null;
+
+function trouble(text) {
+  $("trouble").textContent = text;
+  $("trouble").hidden = !text;
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("stale", !!text));
+}
+function drop() {
+  clearTimeout(retry);
+  const [conn, chan] = [pc, channel];
+  pc = channel = null;
+  if (chan) {
+    chan.onclose = null;
+  }
+  if (conn) {
+    conn.onconnectionstatechange = null;
+    conn.close();
+  }
+}
+function lost(text) {
+  drop();
+  trouble(text);
+  retry = setTimeout(connect, RETRY);
 }
 
-async function start() {
-  if (!key) {
-    notice("Open this page with the link SimRun gives you (Copy Link in its Settings, or simrun remote): it carries the access key.");
-    return;
-  }
+async function connect() {
+  drop();
+  const conn = pc = new RTCPeerConnection({ bundlePolicy: "max-bundle" });
   try {
-    const app = await loadApps();
-    if (!app) {
-      notice("No apps are running in SimRun. This page connects when one starts.");
-      setTimeout(start, 3000);
+    const { iceServers } = await api("/api/ice");
+    if (pc !== conn) {
       return;
     }
-    await connect(app.id);
-  } catch (e) {
-    status("bad");
-    notice(e.message, true);
-  }
-}
-
-appsEl.onchange = () => connect(+appsEl.value).catch(e => notice(e.message, true));
-$("full").onchange = () => current && connect(current).catch(e => notice(e.message, true));
-$("retry").onclick = () => {
-  notice("Connecting…");
-  current = null;
-  start();
-};
-
-// ---------------------------------------------------------------- WebRTC
-function disconnect() {
-  clearInterval(statsTimer);
-  if (channel) {
-    channel.onclose = null;
-  }
-  if (pc) {
-    pc.onconnectionstatechange = null;
-    pc.close();
-  }
-  pc = channel = null;
-  releaseInput();
-}
-
-async function connect(id) {
-  disconnect();
-  current = id;
-  history.replaceState(null, "", `#${key}&app=${id}`);
-  const app = apps.find(a => a.id === id);
-  if (app) {
-    setScreen(app.width, app.height);
-  }
-  status("");
-  notice("Connecting…");
-  const conn = pc = new RTCPeerConnection({ iceServers, bundlePolicy: "max-bundle" });
-  const tr = conn.addTransceiver("video", { direction: "recvonly" });
-  // H.264 first: SimRun encodes it on the Mac's media engine
-  const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities("video");
-  if (caps && tr.setCodecPreferences) {
-    const h264 = caps.codecs.filter(c => /h264/i.test(c.mimeType));
-    try {
-      tr.setCodecPreferences([...h264, ...caps.codecs.filter(c => !h264.includes(c))]);
-    } catch {}
-  }
-  channel = conn.createDataChannel("input", { ordered: true });
-  channel.onmessage = e => onMessage(JSON.parse(e.data));
-  channel.onclose = () => {
+    conn.setConfiguration({ iceServers, bundlePolicy: "max-bundle" });
+    const tr = conn.addTransceiver("video", { direction: "recvonly" });
+    // H.264 first: SimRun encodes it on the Mac's media engine
+    const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities("video");
+    if (caps && tr.setCodecPreferences) {
+      const h264 = caps.codecs.filter(c => /h264/i.test(c.mimeType));
+      try {
+        tr.setCodecPreferences([...h264, ...caps.codecs.filter(c => !h264.includes(c))]);
+      } catch {}
+    }
+    const chan = channel = conn.createDataChannel("simrun", { ordered: true });
+    chan.onmessage = e => pc === conn && onMessage(JSON.parse(e.data));
+    chan.onopen = () => {
+      trouble("");
+      opened = null;
+      route();
+    };
+    chan.onclose = () => lost("The connection was lost. Trying again…");
+    conn.ontrack = e => {
+      video.srcObject = e.streams[0] || new MediaStream([e.track]);
+      if ("jitterBufferTarget" in e.receiver) {
+        e.receiver.jitterBufferTarget = 0;   // lowest latency
+      }
+      if ("playoutDelayHint" in e.receiver) {
+        e.receiver.playoutDelayHint = 0;
+      }
+    };
+    conn.onconnectionstatechange = () => {
+      if (conn.connectionState === "disconnected") {
+        lost("The connection was lost. Trying again…");
+      } else if (conn.connectionState === "failed") {
+        lost("The connection failed. If this Mac is on another network, it may need a TURN server (SIMRUN_REMOTE_ICE).");
+      }
+    };
+    await conn.setLocalDescription(await conn.createOffer());
+    await gathered(conn, 2000);
+    if (pc !== conn) {
+      return;
+    }
+    const { sdp } = await api("/api/connect", { sdp: conn.localDescription.sdp });
     if (pc === conn) {
-      status("bad");
-      notice("Disconnected.", true);
-      releaseInput();
+      await conn.setRemoteDescription({ type: "answer", sdp });
     }
-  };
-  conn.ontrack = e => {
-    video.srcObject = e.streams[0] || new MediaStream([e.track]);
-    if ("jitterBufferTarget" in e.receiver) {
-      e.receiver.jitterBufferTarget = 0;   // lowest latency
+  } catch (e) {
+    if (pc !== conn) {
+      return;
     }
-    if ("playoutDelayHint" in e.receiver) {
-      e.receiver.playoutDelayHint = 0;
+    if (e.status === 401) {
+      drop();
+      stop("This link is out of date. Scan the code in SimRun’s Settings again.");
+    } else {
+      lost(e.status ? e.message : "SimRun can’t be reached. The Mac may be asleep or on another network, or SimRun was stopped. Trying again…");
     }
-  };
-  conn.onconnectionstatechange = () => {
-    if (conn.connectionState === "connected") {
-      status("on");
-      notice("");
-      focusInput();
-    }
-    if (conn.connectionState === "failed") {
-      status("bad");
-      notice("The connection failed. If this Mac is on another network, it may need a TURN server (SIMRUN_REMOTE_ICE).", true);
-    }
-  };
-  await conn.setLocalDescription(await conn.createOffer());
-  await gathered(conn, 2000);
-  if (pc !== conn) {
-    return;
   }
-  const r = await api(`/api/connect?app=${id}`, { method: "POST", headers: { "Content-Type": "application/json" },
-                                                  body: JSON.stringify({ sdp: conn.localDescription.sdp, full: $("full").checked }) });
-  if (pc !== conn) {
-    return;
-  }
-  await conn.setRemoteDescription({ type: "answer", sdp: r.sdp });
-  statsTimer = setInterval(() => showStats(conn), 1000);
+}
+function stop(text) {
+  trouble(text);
+  document.querySelectorAll("section, dialog").forEach(s => {
+    s.hidden = true;
+  });
 }
 
 // SimRun takes the offer with every candidate in it (no trickle ICE)
@@ -207,22 +320,6 @@ function gathered(conn, timeout) {
   });
 }
 
-let lastBytes = 0, lastTime = 0;
-async function showStats(conn) {
-  const report = await conn.getStats();
-  report.forEach(s => {
-    if (s.type !== "inbound-rtp" || s.kind !== "video") {
-      return;
-    }
-    const codec = s.codecId && report.get(s.codecId);
-    const mbps = lastTime ? (s.bytesReceived - lastBytes) * 8 / ((s.timestamp - lastTime) * 1000) : 0;
-    lastBytes = s.bytesReceived;
-    lastTime = s.timestamp;
-    $("stats").textContent = `${s.frameWidth || 0}×${s.frameHeight || 0} · ${Math.round(s.framesPerSecond || 0)} fps · ${mbps.toFixed(1)} Mbit/s` +
-                             (codec ? ` · ${codec.mimeType.replace("video/", "")}` : "");
-  });
-}
-
 function send(message) {
   if (channel && channel.readyState === "open") {
     channel.send(JSON.stringify(message));
@@ -230,9 +327,26 @@ function send(message) {
 }
 
 function onMessage(m) {
-  if (m.t === "screen") {
+  const here = m.run === opened;
+  if (m.t === "runs") {
+    told = m;
+    showList();
+    showRun();
+  } else if (m.t === "picture") {
+    pictures.set(m.run, "data:image/jpeg;base64," + m.jpeg);
+    showPicture(m.run);
+  } else if (m.t === "screen" && here) {
     setScreen(m.w, m.h);
-  } else if (m.t === "text") {
+  } else if (m.t === "control" && here) {
+    control = m;
+    showRun();
+    if (m.on) {
+      focusInput();
+    } else {
+      releaseInput();
+      hideKeyboard();
+    }
+  } else if (m.t === "text" && here) {
     const was = textFocused;
     textFocused = !!m.focused;
     caret = { x: m.x, y: m.y, w: m.w, h: m.h };
@@ -240,30 +354,349 @@ function onMessage(m) {
     if (was && !textFocused) {
       hideKeyboard();
     }
-  } else if (m.t === "bye") {
-    const conn = pc;
-    disconnect();
-    status("bad");
-    notice(m.reason, true);
-    if (conn) {
-      conn.close();
+  } else if (m.t === "ended" && here) {
+    if (again === m.run) {
+      gone = true;
+      return;
     }
+    toList();
+    say(m.text);
+  } else if (m.t === "relaunching") {
+    again = m.run;
+    gone = false;
+    waitFor("Relaunching…");
+  } else if (m.t === "relaunched") {
+    relaunched(m);
+  } else if (m.t === "crash" && m.id === place().crash) {
+    showCrash(m);
+  } else if (m.t === "log" && m.run === logOf()) {
+    showLog(m);
+  } else if (m.t === "say") {
+    say(m.text);
+  } else if (m.t === "ask") {
+    ask(m.title, m.text, [], m.button, () => send(m.then));
+  } else if (m.t === "bye") {
+    lost(m.reason);
+  }
+}
+
+// ---------------------------------------------------------------- where in the page: #<key>, then &run=<id> or &crash=<id>, and &log
+let told = null;          // the last `runs`
+let opened = null;        // the run whose screen SimRun sends
+let control = {};
+let again = null, gone = false;   // the run being relaunched, and whether it has ended for that
+const names = new Map();  // of runs, also once they have ended
+const pictures = new Map();
+
+function place() {
+  return Object.fromEntries(new URLSearchParams(location.hash.split("&").slice(1).join("&")));
+}
+function logOf() {
+  const at = place();
+  return "log" in at ? at.run || at.crash : undefined;
+}
+function go(where, how = "pushState") {
+  history[how](how === "pushState" ? { inside: true } : history.state, "", `#${key}${where}`);
+  route();
+}
+function toList() {
+  go("", "replaceState");
+}
+function back() {
+  if (history.state && history.state.inside) {
+    history.back();
+  } else {
+    go("log" in place() ? location.hash.slice(1 + key.length).replace(/&log.*/, "") : "", "replaceState");
+  }
+}
+function route() {
+  const at = place(), section = "log" in at ? "log" : at.run ? "run" : at.crash ? "crash" : "list";
+  for (const id of ["list", "run", "crash", "log"]) {
+    $(id).hidden = id !== section;
+  }
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  if ((at.run || null) !== opened) {
+    releaseInput();
+    hideKeyboard();
+    opened = at.run || null;
+    control = {};
+    textFocused = false;
+    setScreen(0, 0);
+    send(opened ? { t: "open", run: opened } : { t: "open" });
+  }
+  if (section === "crash") {
+    showCrash({ id: at.crash });
+    send({ t: "crash", run: at.crash });
+  }
+  clearInterval(logTimer);
+  if (section === "log") {
+    readLog();
+  }
+  showList();
+  showRun();
+  layout();
+}
+
+let saidTimer = null;
+function say(text) {
+  $("said").textContent = text;
+  $("said").hidden = false;
+  clearTimeout(saidTimer);
+  saidTimer = setTimeout(() => {
+    $("said").hidden = true;
+  }, 8000);
+}
+$("said").onclick = () => {
+  $("said").hidden = true;
+};
+function ask(title, text, list, button, then) {
+  $("asktitle").textContent = title;
+  $("asktext").textContent = text;
+  $("asklist").replaceChildren(...list.map(r => {
+    const li = document.createElement("li"), where = document.createElement("div");
+    li.textContent = r.name;
+    where.className = "dim";
+    where.textContent = `${r.place} · ${r.status}`;
+    li.append(where);
+    return li;
+  }));
+  $("yes").hidden = !button;
+  $("yes").textContent = button;
+  $("no").textContent = button ? "Cancel" : "OK";
+  $("yes").onclick = () => {
+    $("ask").close();
+    then();
+  };
+  if (!$("ask").open) {
+    $("ask").showModal();
+  }
+}
+$("no").onclick = () => $("ask").close();
+for (const d of document.querySelectorAll("dialog")) {
+  d.addEventListener("click", e => e.target === d && d.close());   // on its backdrop
+}
+document.querySelectorAll(".back").forEach(b => {
+  b.onclick = back;
+});
+
+// ---------------------------------------------------------------- the list
+const SYMBOLS = { "circle.fill": ["●", "good"], "circle.dotted": ["◌", ""], "moon.zzz.fill": ["☾", "warn"], "circle.lefthalf.filled": ["◐", ""],
+                  "exclamationmark.triangle.fill": ["▲", "bad"], "": ["◌", ""] };
+const rows = new Map();
+
+function ago(seconds) {
+  const min = Math.floor((Date.now() / 1000 - seconds) / 60);
+  return min < 1 ? "just now" : min < 60 ? `${min} min ago` : min < 24 * 60 ? `${Math.floor(min / 60)} h ago` : new Date(seconds * 1000).toLocaleDateString();
+}
+// Buttons stay the same elements while what they show changes, so that a tap isn't lost to it.
+function show(parent, items, className, parts, click) {
+  const wanted = items.map(item => {
+    let row = rows.get(item.id);
+    if (!row || row.className !== className) {
+      row = document.createElement("button");
+      row.className = className;
+      row.onclick = () => click(item.id);
+      const about = document.createElement("span");
+      about.className = "about";
+      about.append(...parts.map(part => {
+        const line = document.createElement("span");
+        line.className = part;
+        return line;
+      }));
+      row.append(about);
+      if (className === "run") {
+        const picture = document.createElement("span");
+        picture.className = "picture";
+        picture.append(Object.assign(document.createElement("img"), { alt: "" }));
+        row.prepend(picture);
+      }
+      rows.set(item.id, row);
+    }
+    return row;
+  });
+  if (wanted.length !== parent.children.length || wanted.some((row, i) => row !== parent.children[i])) {
+    parent.replaceChildren(...wanted);
+  }
+  return wanted;
+}
+function line(row, part, text) {
+  const e = row.querySelector("." + part);
+  if (e.textContent !== text) {
+    e.textContent = text;
+  }
+  return e;
+}
+function statusOf(r) {
+  return r.status + (r.agent ? ", agent" : "");
+}
+function showList() {
+  const { ready, runs, crashes } = told || { runs: [], crashes: [] };
+  show($("crashes"), crashes, "crash", ["name", "dim", "why"], id => go(`&crash=${id}`)).forEach((row, i) => {
+    const c = crashes[i];
+    names.set(c.id, c);
+    line(row, "name", `${c.name} crashed`);
+    line(row, "dim", `${c.place} · ${ago(c.ended)}`);
+    line(row, "why", c.why || "");
+  });
+  show($("runs"), runs, "run", ["name", "dim", "status"], id => go(`&run=${id}`)).forEach((row, i) => {
+    const r = runs[i], [symbol, tint] = SYMBOLS[r.symbol] || SYMBOLS[""];
+    names.set(r.id, r);
+    line(row, "name", r.name);
+    line(row, "dim", r.place);
+    Object.assign(line(row, "status", statusOf(r)).dataset, { symbol, tint });
+    showPicture(r.id);
+  });
+  const there = new Set([...runs, ...crashes].map(r => r.id));
+  for (const id of rows.keys()) {
+    if (!there.has(id)) {
+      rows.delete(id);
+      pictures.delete(id);
+    }
+  }
+  $("nothing").textContent = runs.length ? "" : ready ? "Nothing is running." : "Looking for runs…";
+  $("nothing").hidden = !!runs.length;
+  const unused = runs.filter(r => r.unused);
+  $("unused").hidden = !unused.length;
+  $("unused").textContent = `Quit ${unused.length} Unused…`;
+  $("unused").onclick = () => ask(`Quit ${unused.length} unused ${unused.length === 1 ? "run" : "runs"}?`, "", unused, "Quit", () => send({ t: "quit-unused", runs: unused.map(r => r.id) }));
+}
+function showPicture(id) {
+  const img = rows.get(id)?.querySelector("img"), picture = pictures.get(id);
+  if (img && picture && img.src !== picture) {
+    img.src = picture;
+  }
+  if (id === opened && picture) {
+    $("poster").src = picture;
+  }
+}
+setInterval(showList, 30000);   // "4 min ago"
+
+// ---------------------------------------------------------------- one run
+function showRun() {
+  if (!opened) {
+    return;
+  }
+  const r = names.get(opened) || {}, title = document.querySelector("#run .about");
+  title.children[0].textContent = r.name || "";
+  title.children[1].textContent = r.place || "";
+  if (!screenSize.w && again !== opened) {
+    waitFor(r.status && r.symbol !== "circle.fill" ? r.status : "Connecting…");
+  }
+  $("bar").hidden = control.own !== false;
+  $("control").textContent = control.on ? "In control, an agent can still use it" : "Looking";
+  $("take").textContent = control.on ? "Give Back" : "Take Over";
+  $("take").classList.toggle("blue", !control.on);
+  $("relaunch").disabled = $("appearance").disabled = !control.on;
+  $("relaunch").textContent = control.on ? "Relaunch" : "Relaunch, after Take Over";
+  $("appearance").textContent = control.on ? "Light or Dark" : "Light or Dark, after Take Over";
+  $("quit").textContent = r.quit || "Quit";
+}
+function waitFor(text) {
+  $("waiting").textContent = text;
+  $("waiting").hidden = !text;
+}
+$("take").onclick = () => send({ t: "control", on: control.on ? 0 : 1 });
+$("dots").onclick = () => $("more").showModal();
+function choose(id, then) {
+  $(id).onclick = () => {
+    $("more").close();
+    then();
+  };
+}
+choose("showlog", () => go(`&run=${opened}&log`));
+choose("relaunch", () => send({ t: "relaunch", run: opened }));
+choose("appearance", () => send({ t: "appearance" }));
+choose("quit", () => send({ t: "quit", run: opened }));
+
+function relaunched(m) {
+  const ended = gone, at = place(), mine = control.on && !control.own;
+  again = null;
+  gone = false;
+  if (m.as && (at.run === m.run || at.crash === m.run)) {
+    names.set(m.as, names.get(m.run));
+    go(`&run=${m.as}`, "replaceState");
+    if (mine) {
+      send({ t: "control", on: 1 });
+    }
+  } else if (!m.as) {
+    if (ended && at.run === m.run) {
+      toList();
+    } else if (screenSize.w) {
+      waitFor("");
+    }
+    ask("It couldn’t be relaunched", m.text, [], "");
+  }
+}
+
+// ---------------------------------------------------------------- a crash, and logs
+function showCrash(m) {
+  const c = { ...names.get(m.id), ...m }, about = document.querySelector("#crash .about");
+  if (m.t && !m.why) {
+    toList();
+    say("SimRun has no record of that crash any more.");
+    return;
+  }
+  about.children[0].textContent = c.name ? `${c.name} crashed` : "";
+  about.children[1].textContent = c.place || "";
+  $("why").textContent = c.why || "";
+  $("where").textContent = m.where || "";
+  $("where").hidden = !m.where;
+  $("again").hidden = !m.relaunch;
+  $("notagain").hidden = m.relaunch !== false;
+  $("last").hidden = !m.jpeg;
+  $("last").src = m.jpeg ? "data:image/jpeg;base64," + m.jpeg : "";
+  clearTimeout(reportTimer);
+  if (m.t && Date.now() / 1000 - m.ended < 30) {   // macOS writes its report, which has the reason, seconds later
+    reportTimer = setTimeout(() => place().crash === m.id && send({ t: "crash", run: m.id }), 3000);
+  }
+}
+$("again").onclick = () => send({ t: "relaunch", run: place().crash });
+$("crashlog").onclick = () => go(`&crash=${place().crash}&log`);
+
+let logTimer = null, logSize, reportTimer = null;
+function readLog() {
+  const run = logOf();
+  logSize = undefined;
+  $("lines").textContent = "";
+  document.querySelector("#log .about p").textContent = names.get(run)?.name || "";
+  const read = () => send({ t: "log", run, size: logSize });
+  read();
+  logTimer = setInterval(read, 2000);
+}
+function showLog(m) {
+  const lines = $("lines"), atEnd = logSize === undefined || lines.scrollHeight - lines.scrollTop - lines.clientHeight < 40;
+  logSize = m.size ?? -1;
+  lines.textContent = m.text || m.note;
+  if (atEnd) {
+    lines.scrollTop = lines.scrollHeight;
   }
 }
 
 // ---------------------------------------------------------------- the screen: its size, and where points are
-function setScreen(w, h) {
-  if (!w || !h) {
+let screenSize = { w: 0, h: 0 };
+let textFocused = false, caret = { x: 0, y: 0, w: 0, h: 0 };
+
+function setScreen(w, h) {   // none: of a run that has just been opened. Its video shows from the first frame that comes after its size.
+  screenSize = { w, h };
+  screenEl.style.visibility = w ? "visible" : "hidden";
+  if (!w) {
+    video.style.opacity = 0;
+    $("poster").removeAttribute("src");
     return;
   }
-  screenSize = { w, h };
-  screenEl.style.aspectRatio = `${w} / ${h}`;
-  screenEl.style.visibility = "visible";
+  showPicture(opened);
+  waitFor("");
+  const run = opened;
+  video.requestVideoFrameCallback(() => {
+    if (run === opened) {
+      video.style.opacity = 1;
+    }
+  });
   layout();
 }
 function layout() {   // as large as the stage allows, at the screen's aspect ratio
-  const stage = $("stage").getBoundingClientRect(), pad = 32;
-  if (!screenSize.w) {
+  const stage = $("stage").getBoundingClientRect(), pad = 24;
+  if (!screenSize.w || !stage.width) {
     return;
   }
   const s = Math.min((stage.width - pad) / screenSize.w, (stage.height - pad) / screenSize.h);
@@ -297,15 +730,16 @@ function pointsPerPixel() {
 }
 
 // ---------------------------------------------------------------- pointer: one finger
-let finger = null;
+let finger = null, at = null;
 screenEl.addEventListener("pointerdown", e => {
-  if (finger !== null || !screenSize.w || (e.pointerType === "mouse" && e.button !== 0)) {
+  if (finger !== null || !control.on || (e.pointerType === "mouse" && e.button !== 0)) {
     return;
   }
   e.preventDefault();
   finger = e.pointerId;
+  at = toPoint(e);
   screenEl.setPointerCapture(e.pointerId);
-  send({ t: "touch", p: 0, ...toPoint(e) });
+  send({ t: "touch", p: 0, ...at });
   focusInput();
 });
 screenEl.addEventListener("pointermove", e => {
@@ -313,7 +747,8 @@ screenEl.addEventListener("pointermove", e => {
     return;
   }
   for (const c of (e.getCoalescedEvents ? e.getCoalescedEvents() : null) || [e]) {
-    send({ t: "touch", p: 1, ...toPoint(c) });
+    at = toPoint(c);
+    send({ t: "touch", p: 1, ...at });
   }
 });
 for (const type of ["pointerup", "pointercancel"]) {
@@ -333,7 +768,7 @@ screenEl.addEventListener("mousedown", e => e.preventDefault());
 let pinching = false, pinchEnd = null;
 screenEl.addEventListener("wheel", e => {
   e.preventDefault();
-  if (!screenSize.w) {
+  if (!control.on) {
     return;
   }
   const p = toPoint(e);
@@ -424,6 +859,7 @@ function releaseInput() {
   keysDown.clear();
   if (finger !== null) {
     finger = null;
+    send({ t: "touch", p: 2, ...at });
   }
 }
 addEventListener("blur", releaseInput);
@@ -483,7 +919,8 @@ function tapKey(code) {
 
 // The input sits at the app's caret, so the IME's candidate window shows there.
 function placeInput() {
-  $("keyboard").classList.toggle("show", textFocused);
+  $("keyboard").classList.toggle("show", textFocused && !!control.on);
+  document.body.classList.toggle("typing", TOUCH && document.activeElement === ime);
   const r = screenEl.getBoundingClientRect();
   if (!textFocused || !screenSize.w) {
     ime.style.left = "-100px";
@@ -495,7 +932,7 @@ function placeInput() {
   ime.style.height = `${Math.max(16, caret.h * k)}px`;
 }
 function focusInput() {
-  if (!TOUCH) {
+  if (!TOUCH && control.on && !$("run").hidden && !document.querySelector("dialog[open]")) {
     ime.focus({ preventScroll: true });
   }
 }
@@ -533,14 +970,31 @@ $("keyboard").onclick = () => {
   showKeyboard();
 };
 ime.addEventListener("blur", placeInput);
+ime.addEventListener("focus", placeInput);
 document.addEventListener("pointerdown", e => {
-  if (!screenEl.contains(e.target) && e.target.tagName !== "SELECT") {
+  if (!screenEl.contains(e.target)) {
     setTimeout(focusInput);
   }
 });
 
-addEventListener("hashchange", () => location.reload());   // another link (another key) pasted over this one
-start();
+addEventListener("popstate", route);
+addEventListener("hashchange", () => {   // another link (another key) pasted over this one
+  if (location.hash.slice(1).split("&")[0] !== key) {
+    location.reload();
+  }
+});
+addEventListener("pagehide", drop);
+addEventListener("pageshow", e => {
+  if (e.persisted) {
+    connect();
+  }
+});
+if (/^[0-9a-f]{32}$/.test(key)) {
+  route();
+  connect();
+} else {
+  stop("Open this page with the link SimRun gives you: scan the code in its Settings, or use simrun remote. The link carries the access key.");
+}
 </script>
 </body>
 </html>
