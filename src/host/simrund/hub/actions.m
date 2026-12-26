@@ -167,9 +167,9 @@
     }
     box.frame = NSMakeRect(0, y, 360, 20);
     NSTextField *memory = [NSTextField labelWithString:SRDescribeMemory(t.memory)];
-    memory.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular];
+    memory.font = [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightRegular];
     memory.alignment = NSTextAlignmentRight;
-    memory.frame = NSMakeRect(362, y, 84, 20);
+    memory.frame = NSMakeRect(362, y + 2, 84, 16);
     NSString *line = t.simulator ? [NSString stringWithFormat:@"Simulator · %@ · %@", t.device, t.info[@"udid"]]
                                  : [NSString stringWithFormat:@"%@ · %@ · %@ · %@ · Server %@", t.checkout, t.profile, t.agent ? @"agent" : @"you", t.device, t.group.server[@"pid"]];
     NSString *detail = [NSString stringWithFormat:@"%@ · %@", line, SRDescribeDuration(t.unused)];
@@ -177,8 +177,7 @@
     NSTextField *label = [NSTextField wrappingLabelWithString:detail];
     label.textColor = NSColor.secondaryLabelColor;
     label.font = [NSFont systemFontOfSize:11];
-    label.preferredMaxLayoutWidth = 420;
-    label.frame = NSMakeRect(19, y + 20, 420, label.intrinsicContentSize.height);
+    label.frame = NSMakeRect(19, y + 20, 420, ceil([label.cell cellSizeForBounds:NSMakeRect(0, 0, 416, CGFLOAT_MAX)].height));
     [list addSubview:box];
     [list addSubview:memory];
     [list addSubview:label];
