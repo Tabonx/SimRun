@@ -3,11 +3,11 @@
 **Status: working.** Apps record with every API (AudioQueue, RemoteIO and voice processing IO units, AVAudioEngine,
 AVAudioRecorder) from one of three sources, chosen per launch:
 
-| Source | `simrun run` | Variable | Launch Options ▸ Microphone |
+| Source | `simrun run` | Variable | Run With… ▸ Microphone |
 |---|---|---|---|
-| The Mac's default input device (the default) | `--mic mac` | `AUDIO_INPUT=mac` or unset | Mac Microphone |
-| What the Mac plays: every process's sound but the app's own | `--mic system` | `AUDIO_INPUT=system` | Mac System Audio |
-| An audio file (anything ExtAudioFile reads: WAV, AIFF, CAF, MP3, AAC/M4A, FLAC, …) | `--mic <file>` | `AUDIO_INPUT=<path>` | Choose Audio File… |
+| The Mac's default input device (the default) | `--mic mac` | `AUDIO_INPUT=mac` or unset | The Mac's Microphone |
+| What the Mac plays: every process's sound but the app's own | `--mic system` | `AUDIO_INPUT=system` | What the Mac Plays |
+| An audio file (anything ExtAudioFile reads: WAV, AIFF, CAF, MP3, AAC/M4A, FLAC, …) | `--mic <file>` | `AUDIO_INPUT=<path>` | Choose File… |
 
 The app's microphone permission follows SimRun's own permission on the Mac for what the source reads (the
 microphone's for the Mac's microphone, recording what the Mac plays for `system`, none for a file): without it the app
@@ -15,7 +15,7 @@ is denied and records silence; with it the app goes through iOS's flow, not dete
 ([Permission](#permission)).
 
 A file plays **from its start each time the app starts recording**, then the app records silence. With `--mic-loop`
-(`AUDIO_INPUT_LOOP=1`, Launch Options ▸ Play the audio file over and over) it starts over at its end instead. That
+(`AUDIO_INPUT_LOOP=1`, Run With… ▸ Play the file over and over) it starts over at its end instead. That
 makes runs repeatable: an agent or a test can launch an app with a recording of speech, tap Record, and get the same
 input every time.
 

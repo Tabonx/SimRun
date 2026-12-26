@@ -84,17 +84,13 @@ method, passing a resource on to the resource method.
 ## Running an iPhone app with its Watch app
 
 Installing an iPhone app puts the Watch app it contains on the paired watch. SimRun runs an iPhone app alone unless
-asked to run its Watch apps too (`Watch/`, as Xcode embeds them): `simrun run --with-watch-app`, or Launch Options ▸
-Info ▸ Apple Watch ▸ Run … too for the launcher's launches (off by default; saved per app and profile,
-`SRLaunchOptions.runsWatchApp`). Then it also runs each one that isn't running yet on the watch, headless if the iPhone
+asked to run its Watch apps too (`Watch/`, as Xcode embeds them): `simrun run --with-watch-app`, or **Also run …** in Run
+With… (off by default; kept per app and profile). Then it also runs each one that isn't running yet on the watch, headless if the iPhone
 app is, its output in its log (`-[SRServer launchWatchAppsOf:]`).
 
-In the launcher's sidebar (an outline view) such an iPhone app expands, with the disclosure arrow at the start of its
-row or the arrow keys, and its pane names its Watch apps. Expanded, each Watch app is a row under it (indented, with a
-watch badge; which apps are expanded is remembered): select it to run only the Watch app, with its own profiles and launch options (watchOS runtime, watch
-model). From the terminal, run the app in the iPhone app's `Watch/` folder. The sidebar's Apple Watch
-section lists only watch apps that aren't in an iPhone app in the library: Xcode also builds an iPhone app's Watch app
-into its own `*-watchsimulator` folder, which Add Xcode Simulator Builds adds, and that one shows under the iPhone app. A device build's Watch app is a device build too, which SimRun doesn't run.
+The app's page names its Watch app, and says so when no watchOS runtime is installed. To run only the Watch app, run the
+app in the iPhone app's `Watch/` folder. Its builds don't count as builds of the iPhone app. A device build's Watch app is
+a device build too, which SimRun doesn't run.
 
 ## Not supported
 

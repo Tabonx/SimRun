@@ -3,11 +3,11 @@
 **Status: working** on iOS (skipped on watchOS). Apps capture video, still photos, barcodes/QR codes, faces, and movies
 through `AVCaptureSession` and `UIImagePickerController(.camera)` from one of three sources, chosen per launch:
 
-| Source | `simrun run` | Variable | Launch Options ▸ Camera |
+| Source | `simrun run` | Variable | Run With… ▸ Camera |
 |---|---|---|---|
-| The Mac's default camera (the default) | `--camera mac` | `CAMERA_INPUT=mac` or unset | Mac Camera |
+| The Mac's default camera (the default) | `--camera mac` | `CAMERA_INPUT=mac` or unset | The Mac's Camera |
 | A specific Mac camera (FaceTime HD, Continuity Camera, USB) | `--camera mac:<id-or-name>` | `CAMERA_INPUT=mac:<id-or-name>` | *(listed by name)* |
-| A static image or video file (PNG, JPEG, HEIC, MOV, MP4, M4V, …) | `--camera <file>` | `CAMERA_INPUT=<path>` | Choose Image or Video… |
+| A static image or video file (PNG, JPEG, HEIC, MOV, MP4, M4V, …) | `--camera <file>` | `CAMERA_INPUT=<path>` | Choose File… |
 
 The app's camera permission (`NSCameraUsageDescription` / `kTCCServiceCamera`) follows SimRun's own camera permission on
 the Mac when the source is a Mac camera, and needs no Mac permission when the source is a file ([Permission](#permission)).
@@ -15,7 +15,7 @@ The Mac's camera runs **only while at least one `AVCaptureSession` is running** 
 process exit), so the Mac's green camera indicator light stays off whenever no app is actively capturing.
 
 A video file plays from its start each time a session starts, holding its last frame at the end unless `--camera-loop`
-(`CAMERA_INPUT_LOOP=1`, Launch Options ▸ Play the video file over and over) is set. Static images honor EXIF
+(`CAMERA_INPUT_LOOP=1`, Run With… ▸ Play the file over and over) is set. Static images honor EXIF
 orientation; video files honor `preferredTransform`. Landscape Mac cameras (16:9) are center-cropped to upright 9:16
 portrait (`720×1280`) on the host so portrait iOS apps get unstretched upright frames whose preview and Vision
 coordinates match 1:1.

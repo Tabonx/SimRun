@@ -3,7 +3,7 @@
 **Status: working.** `SecItemAdd` / `SecItemCopyMatching` / `SecItemUpdate` / `SecItemDelete` work in every sim app,
 for generic and internet passwords, keys, certificates and identities. Nothing is encrypted and nothing is checked:
 items live in a property list in SimRun's data directory, and SimRun's **Keychain window** (Window ▸ Keychain, ⇧⌘K;
-or Show Keychain Items on an app in the launcher / App menu) lists those of the default profiles with their passwords in
+or Show Keychain Items in Default's menu on the app's page and in a run's App menu) lists those of the default profiles with their passwords in
 plaintext. Each other [profile](architecture.md#data-containers) has a keychain of its own.
 
 ```bash

@@ -20,6 +20,17 @@ An older server that can't identify individual launches can list runs only.
 A server that stops answering keeps its last known runs dimmed.
 Force Quit ends the whole server, including any runs that started since its last answer.
 
+## Apps
+
+Apps in the sidebar lists the apps that have run and those Xcode has built. An app's page has its runs, its builds by checkout
+with their time and configuration, its profiles, its saved states and its Watch app.
+
+- Run starts the newest build in the profile Default with the options kept for it, a build's own Run starts that one.
+- Run With… asks first: build, profile, device, system, the data to start with and
+  [more](architecture.md#the-server). A profile has one run at a time. If it is in use, the sheet opens that run or takes a
+  new profile. Starting with no data or a saved state asks once before it replaces data.
+- Run App… (⌘N) finds a build by app or checkout. An `.app` dropped on the window or on SimRun's icon, or opened with SimRun, just runs.
+
 ## Unused
 
 Review Unused lists runs that nobody is watching or has used for 15 minutes.

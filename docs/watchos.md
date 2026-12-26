@@ -4,7 +4,7 @@ SimRun runs apps built for the watchOS Simulator the way it runs iPhone apps: th
 Simulator runtime, in a Mac window the size of the watch's screen, with no Simulator.app and no Carousel (the watch's
 SpringBoard). The watch is paired with SimRun's iPhone, and WatchConnectivity works between an iPhone app and its watch
 app ([pairing.md](pairing.md)). A watch app is told apart by its executable: an arm64 slice whose
-`LC_BUILD_VERSION` platform is `WATCHOSSIMULATOR` (9). `simrun run`, the launcher and Launch With… take it like any
+`LC_BUILD_VERSION` platform is `WATCHOSSIMULATOR` (9). `simrun run` and SimRun's window take it like any
 other app.
 
 ```bash
@@ -15,7 +15,7 @@ simrun eval WatchTest 'await app.crown(120)'                        # the Digita
 
 ## Runtime and device
 
-A watch app runs on a watchOS runtime: `SIMRUN_WATCH_RUNTIME_ROOT`, else the one chosen for it in Launch With…, else
+A watch app runs on a watchOS runtime: `SIMRUN_WATCH_RUNTIME_ROOT`, else the one chosen for it in Run With…, else
 the newest installed. SimRun's own runtime (chosen in the Settings) is still iOS's: its shared services run there, and
 the first watch app starts a second `simns --serve` from the watchOS runtime, with that runtime's daemons, as an iPhone
 app on another iOS runtime does ([architecture.md](architecture.md#runtimes)). `simrun run -r` takes a runtime of the
