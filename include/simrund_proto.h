@@ -81,7 +81,7 @@
 // Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
 // timeout, app_exited, launch_failed, already_running, script_failed, no_log, no_such_state or failed. An app that is gone also has log
 // and exit: { pid: int, process: string, reason: string, status: int | signal: string }, and after a crash
-// explanation: string, backtrace?: [string], report?: string.
+// explanation: string, why?: string, where?: string, backtrace?: [string], report?: string.
 #pragma once
 #include <CoreFoundation/CoreFoundation.h>
 #include <fcntl.h>

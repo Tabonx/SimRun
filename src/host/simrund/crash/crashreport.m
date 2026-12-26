@@ -66,6 +66,8 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
     NSArray *trace = nil;
     why = [NSString stringWithFormat:@"%@\nfull report: %@", [self describe:report backtrace:&trace], path];
     details[@"backtrace"] = trace;
+    details[@"why"] = Gist(report);
+    details[@"where"] = Place(report);
     details[@"report"] = path;
   } else {
     why = [@"macOS wrote no crash report for it" stringByAppendingString:[self macHasEnough]
@@ -141,6 +143,33 @@ static NSSet<NSNumber *> *ReportWriters(void) {
       [others addObject:name];
     }
     usleep(100000);
+  }
+  return nil;
+}
+
+// The longest of what dyld, Swift or the frameworks said when they ended it, else the kind of bad access. Often nothing.
+static NSString *Gist(NSDictionary *d) {
+  NSString *gist = nil;
+  for (NSArray *lines in [d[@"asi"] allValues] ?: @[]) {
+    for (NSString *line in lines) {
+      gist = line.length > gist.length ? line : gist;
+    }
+  }
+  gist = [d[@"termination"][@"reasons"] firstObject] ?: gist ?: d[@"exception"][@"subtype"];
+  gist = [gist componentsSeparatedByString:@"\n"].firstObject;
+  return gist.length > 300 ? [[gist substringToIndex:300] stringByAppendingString:@"…"] : gist;
+}
+
+static NSArray<NSDictionary *> *Trace(NSDictionary *d) {
+  NSUInteger i = [d[@"faultingThread"] unsignedIntegerValue];
+  return [d[@"lastExceptionBacktrace"] count] ? d[@"lastExceptionBacktrace"] : i < [d[@"threads"] count] ? d[@"threads"][i][@"frames"] : nil;
+}
+// The first line of source in the backtrace.
+static NSString *Place(NSDictionary *d) {
+  for (NSDictionary *f in Trace(d)) {
+    if ([f[@"sourceLine"] intValue] && ![f[@"sourceFile"] hasPrefix:@"<"]) {   // <compiler-generated>
+      return [NSString stringWithFormat:@"%@:%@", f[@"sourceFile"], f[@"sourceLine"]];
+    }
   }
   return nil;
 }

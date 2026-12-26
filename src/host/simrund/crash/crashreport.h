@@ -17,5 +17,5 @@
 // Runs `block` once that is done. Main thread, as the rest; the two below are nil until then.
 - (void)whenExplained:(dispatch_block_t)block;
 @property (readonly) NSString *text;              // all there is to say
-@property (readonly) NSDictionary *details;       // for a client: explanation (the report's part of the text), backtrace, report
+@property (readonly) NSDictionary *details;       // for a client: explanation (the report's part of the text), why (its gist in a line), where (file:line), backtrace, report
 @end

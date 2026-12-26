@@ -94,7 +94,8 @@ and `logs -f` go on until they are ended, so they don't.
   if it was detached, `log`.
 - **A failure** has `error`: `code`, `message`, and where they apply `app` (it is still running), `log`, `logTail` and
   `exit`. What a script printed before it failed is there too.
-- **An exit** has `reason`, `pid`, `process`, `status` or `signal` and, after a crash, `backtrace` and `report`.
+- **An exit** has `reason`, `pid`, `process`, `status` or `signal` and, after a crash, `why` in a line, `where` (file and
+  line), `backtrace` and `report`, as far as they are known.
 
 ## Screenshots
 
