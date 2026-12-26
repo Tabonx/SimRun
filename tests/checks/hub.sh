@@ -21,12 +21,13 @@ for i in (4, 5):
 (root / '6.log').write_bytes(b'new launch')
 os.utime(root / '6.log', (1, 1))
 (root / '7.log').write_bytes(b'bad \xff\nlast')
+(root / '8.log').write_bytes(('č' * 9000 + '!').encode())
 for i in range(53):
     if i == 4:
         record(i, server=999999, started=datetime.datetime(2019, 1, 1), log=str(root / '4.log'))
         continue
     date = datetime.datetime(2020, 1, 1) + datetime.timedelta(hours=i)
-    fields = dict(log=str(root / f'{i}.log')) if i in (5, 6, 7) else {}
+    fields = dict(log=str(root / f'{i}.log')) if i in (5, 6, 7, 8) else {}
     record(i, started=date, ended=date, crashed=i in [1, 3], **fields)
 now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 record(53, server=os.getppid(), started=now, log=str(root / '6.log'))
@@ -61,6 +62,10 @@ grep -q 'hidden .* picture' $TMP/log && fail "an invisible cell requested a pict
 first=$(awk '/^\+ one / { print $3; exit }' $TMP/log)
 echo race >&3
 sees 'guard kept the run'
+for i in {1..180}; do
+  [[ $(grep '^+ one ' $TMP/log | tail -1) == *unused && $(grep '^+ hidden ' $TMP/log | tail -1) == *unused ]] && break
+  sleep 0.1
+done
 echo review >&3
 sees 'did review'
 mark
