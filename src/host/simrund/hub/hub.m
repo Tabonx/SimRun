@@ -360,8 +360,17 @@
   _ready |= _watch.ready && _history.ended;
   BOOL ready = _ready;
   NSArray *unused = _watch.leftBehind;
+  NSArray<SRThing *> *known = [running arrayByAddingObjectsFromArray:_history.ended ?: @[]];
+  NSMutableSet *keys = [NSMutableSet setWithArray:[known valueForKey:@"checkoutKey"]];
+  if ([_sidebar.selection containsString:@"\n"]) {
+    [keys addObject:_sidebar.selection];
+  }
+  NSDictionary *names = SRCheckoutNames(keys);
+  for (SRThing *t in known) {
+    t.checkoutName = names[t.checkoutKey];
+  }
   if (ready) {
-    [_sidebar show:running unused:unused.count ended:_history.ended.count];
+    [_sidebar show:running names:names unused:unused.count ended:_history.ended.count];
   }
   NSString *page = _sidebar.selection ?: @"All Runs";
   BOOL ended = [page isEqual:@"Ended"], all = [page isEqual:@"All Runs"];
@@ -436,7 +445,7 @@
     [self fillHeader:(SRHubHeader *)[_grid supplementaryViewForElementKind:NSCollectionElementKindSectionHeader atIndexPath:path] at:path.section];
   }
   [self selectionChanged];
-  _window.title = [page componentsSeparatedByString:@"\n"].firstObject;
+  _window.title = names[page] ?: page;
   NSString *title = SRCount(filtered.count - simulators.count, @"run");
   if (simulators.count) {
     title = [NSString stringWithFormat:@"%@ and %@", title, SRCount(simulators.count, @"simulator")];
@@ -493,7 +502,7 @@
   NSArray *runs = _unused[key];
   header.disclosure.hidden = g != nil;
   header.disclosure.state = [_expanded containsObject:key];
-  header.disclosure.accessibilityLabel = [key componentsSeparatedByString:@"\n"].firstObject;
+  header.disclosure.accessibilityLabel = [runs.firstObject checkout];
   header.disclosure.identifier = header.action.identifier = key;
   header.disclosure.target = header.action.target = self;
   header.disclosure.action = @selector(expand:);

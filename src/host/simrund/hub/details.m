@@ -14,10 +14,15 @@ static NSString *Tail(NSString *path) {
   if (size > 8192) {
     const char *start = bytes.bytes;
     const char *newline = memchr(start, '\n', bytes.length);
+    NSUInteger skip = 0;
     if (newline && newline + 1 < start + bytes.length) {
-      NSUInteger skip = newline + 1 - start;
-      bytes = [bytes subdataWithRange:NSMakeRange(skip, bytes.length - skip)];
+      skip = newline + 1 - start;
+    } else {
+      while (skip < 3 && (start[skip] & 0xC0) == 0x80) {
+        skip++;
+      }
     }
+    bytes = [bytes subdataWithRange:NSMakeRange(skip, bytes.length - skip)];
   }
   NSString *log = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding] ?: [[NSString alloc] initWithData:bytes encoding:NSISOLatin1StringEncoding];
   NSArray *lines = [[log stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"];

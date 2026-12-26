@@ -6,7 +6,7 @@
 @implementation SRRunSidebar {
   NSOutlineView *_list;
   NSArray<NSString *> *_rows;
-  NSDictionary *_counts;
+  NSDictionary *_counts, *_names;
   BOOL _updating;
 }
 - (void)loadView {
@@ -31,7 +31,7 @@
   self.view = scroll;
   _selection = [NSUserDefaults.standardUserDefaults stringForKey:@"RunSidebar"] ?: @"All Runs";
 }
-- (void)show:(NSArray<SRThing *> *)runs unused:(NSUInteger)unused ended:(NSUInteger)ended {
+- (void)show:(NSArray<SRThing *> *)runs names:(NSDictionary<NSString *, NSString *> *)names unused:(NSUInteger)unused ended:(NSUInteger)ended {
   NSMutableDictionary *counts = [NSMutableDictionary dictionary];
   NSUInteger total = 0;
   for (SRThing *t in runs) {
@@ -49,10 +49,11 @@
     [rows addObjectsFromArray:[counts.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)]];
   }
   [counts addEntriesFromDictionary:@{@"All Runs" : @(total), @"Unused" : @(unused), @"Ended" : @(ended)}];
-  if ([_counts isEqual:counts]) {
+  if ([_counts isEqual:counts] && [_names isEqual:names]) {
     return;
   }
   _counts = counts;
+  _names = names;
   _rows = rows;
   if (!counts[_selection]) {
     _selection = @"All Runs";
@@ -78,7 +79,7 @@
   return ![self outlineView:outline isGroupItem:item];
 }
 - (NSView *)outlineView:(NSOutlineView *)outline viewForTableColumn:(NSTableColumn *)column item:(NSString *)item {
-  NSTextField *label = [NSTextField labelWithString:[item componentsSeparatedByString:@"\n"].firstObject];
+  NSTextField *label = [NSTextField labelWithString:_names[item] ?: item];
   label.font = [NSFont systemFontOfSize:13];
   label.lineBreakMode = NSLineBreakByTruncatingMiddle;
   if ([self outlineView:outline isGroupItem:item]) {

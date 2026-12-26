@@ -36,7 +36,8 @@ static NSTimeInterval Since(NSDate *date) {
 // SRRunPlace looks up a missing repository on disk. Resolve the fallback once, off the main thread.
 static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
   NSString *cwd = app[@"cwd"], *path = app[@"app"] ?: app[@"executable"];
-  NSString *folder = cwd.length > 1 ? cwd.lastPathComponent : path.stringByDeletingLastPathComponent.lastPathComponent;
+  NSString *root = cwd.length > 1 ? cwd : path.stringByDeletingLastPathComponent, *folder = root.lastPathComponent;
+  app[@"root"] = tree[@"root"] ?: (SRWorkTreeOf(cwd) ?: SRWorkTreeOf(path))[@"root"] ?: root;
   app[@"folder"] = tree[@"folder"] ?: folder;
   app[@"branch"] = tree[@"branch"];
   app[@"repository"] = tree[@"repository"] ?: folder ?: @"No checkout";

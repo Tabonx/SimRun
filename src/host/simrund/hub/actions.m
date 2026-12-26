@@ -74,7 +74,9 @@
                NSMutableArray *live = [NSMutableArray array], *skipped = [NSMutableArray array];
                for (SRThing *t in runs) {
                  if (!t.canQuit) {
-                   [skipped addObject:t.details];
+                   if (t.state != SRThingEnded) {
+                     [skipped addObject:t.details];
+                   }
                    continue;
                  }
                  [live addObject:t];

@@ -389,7 +389,7 @@ NSDictionary *SRWorkTreeOf(NSString *path) {
       NSString *project = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"info.plist"]][@"WorkspacePath"];   // in DerivedData
       if ([project isKindOfClass:NSString.class] && ![project hasPrefix:path]) {
         NSString *folder = project.stringByDeletingLastPathComponent.lastPathComponent;
-        return SRWorkTreeOf(project) ?: @{ @"repository": folder, @"folder": folder };
+        return SRWorkTreeOf(project) ?: @{ @"repository": folder, @"folder": folder, @"root": project.stringByDeletingLastPathComponent };
       }
       continue;
     }
@@ -401,7 +401,7 @@ NSDictionary *SRWorkTreeOf(NSString *path) {
     }
     NSString *head = [NSString stringWithContentsOfFile:[git stringByAppendingPathComponent:@"HEAD"] encoding:NSUTF8StringEncoding error:nil];
     head = [head stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
-    NSMutableDictionary *d = [@{ @"repository": repository.lastPathComponent, @"folder": path.lastPathComponent } mutableCopy];
+    NSMutableDictionary *d = [@{ @"repository": repository.lastPathComponent, @"folder": path.lastPathComponent, @"root": path } mutableCopy];
     d[@"branch"] = [head hasPrefix:@"ref: refs/heads/"] ? [head substringFromIndex:16] : nil;
     return d;
   }

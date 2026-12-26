@@ -62,6 +62,26 @@ NSArray *SRSortedRuns(NSArray *runs) {
                                   ascending:YES],
   ]];
 }
+NSDictionary *SRCheckoutNames(NSSet<NSString *> *keys) {
+  NSMutableDictionary *names = [NSMutableDictionary dictionary];
+  for (NSString *key in keys) {
+    NSUInteger end = [key rangeOfString:@"\n"].location;
+    NSString *name = [key substringToIndex:end], *shown = @"";
+    NSArray *folders = [key substringFromIndex:end + 1].pathComponents;
+    NSMutableSet *twins = [keys mutableCopy];
+    [twins removeObject:key];
+    [twins filterUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH %@", [name stringByAppendingString:@"\n"]]];
+    for (NSUInteger n = folders.count; twins.count && n > 0; n--) {
+      shown = [folders[n - 1] stringByAppendingPathComponent:shown];
+      [twins filterUsingPredicate:[NSPredicate predicateWithFormat:@"SELF ENDSWITH %@", [@"/" stringByAppendingString:shown]]];
+    }
+    names[key] = shown.length ? [NSString stringWithFormat:@"%@ (%@)", name, shown] : name;
+  }
+  return names;
+}
+static NSString *Checkout(SRThing *t) {
+  return t.simulator ? @"Simulator" : SRRunPlace(t.info, @[]) ?: @"No checkout";
+}
 
 @implementation SRThing (Presentation)
 - (NSString *)name {
@@ -69,12 +89,10 @@ NSArray *SRSortedRuns(NSArray *runs) {
                                                    : @"App";
 }
 - (NSString *)checkout {
-  return self.simulator ? @"Simulator" : SRRunPlace(self.info, @[]) ?
-                                                                    : @"No checkout";
+  return self.checkoutName ?: Checkout(self);
 }
 - (NSString *)checkoutKey {
-  return [NSString stringWithFormat:@"%@\n%@", self.checkout, self.info[@"folder"] ?: self.userFolder ?
-                                                                                                      : @""];
+  return [NSString stringWithFormat:@"%@\n%@", Checkout(self), self.info[@"root"] ?: self.userFolder ?: @""];
 }
 - (NSString *)profile {
   return self.info[@"profile"] ?: @"Default";
@@ -102,11 +120,16 @@ NSArray *SRSortedRuns(NSArray *runs) {
   if (self.simulator) {
     return self.device;
   }
-  NSString *line = SRRunPlace(self.info, [runs valueForKey:@"info"]) ?: self.checkout;
-  if (self.info[@"branch"] && [line hasPrefix:[self.checkout stringByAppendingString:@" · "]]) {
-    return [self.info[@"branch"] stringByAppendingString:[line substringFromIndex:self.checkout.length]];
+  NSString *key = self.checkoutKey, *checkout = Checkout(self);
+  NSIndexSet *here = [runs indexesOfObjectsPassingTest:^BOOL(SRThing *t, NSUInteger i, BOOL *stop) {
+    return [t.checkoutKey isEqual:key];
+  }];
+  NSString *line = SRRunPlace(self.info, [[runs objectsAtIndexes:here] valueForKey:@"info"]) ?: checkout;
+  NSString *more = [line substringFromIndex:checkout.length], *branch = self.info[@"branch"];
+  if (branch && more.length) {
+    return [NSString stringWithFormat:@"%@%@%@", branch, [self.checkout substringFromIndex:checkout.length], more];
   }
-  return line;
+  return [self.checkout stringByAppendingString:more];
 }
 - (NSString *)quitTitle {
   return self.overdue ? @"Force Quit…" : self.simulator       ? @"Shut Down"

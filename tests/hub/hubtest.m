@@ -99,6 +99,45 @@ static void Places(void) {
   Require([[first subtitleAmong:@[ first, third ]] hasSuffix:@"pid 10"], @"Identical profiles and devices need the process");
 }
 
+// A run in a subfolder of <where>/atlas, a clone on main, as a record from before SimRun wrote its root.
+static NSDictionary *Clone(NSString *where) {
+  NSString *root = [NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"] stringByAppendingPathComponent:[where stringByAppendingPathComponent:@"atlas"]];
+  NSString *git = [root stringByAppendingPathComponent:@".git"], *sub = [root stringByAppendingPathComponent:@"app"];
+  [NSFileManager.defaultManager createDirectoryAtPath:git withIntermediateDirectories:YES attributes:nil error:nil];
+  [@"ref: refs/heads/main\n" writeToFile:[git stringByAppendingPathComponent:@"HEAD"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+  NSDictionary *record = @{@"pid" : @(getpid()), @"launchID" : where, @"title" : @"Sample", @"repository" : @"atlas", @"branch" : @"main", @"folder" : @"atlas", @"cwd" : sub};
+  NSDictionary *info = [SRThing ended:record].info;
+  Require([info[@"root"] isEqual:root], @"A record without a root must find its work tree");
+  return info;
+}
+
+static void Twins(void) {
+  SampleWatch *watch = [SampleWatch new];
+  watch.sample = [SRThings new];
+  SRHub *hub = [[SRHub alloc] initWithWatch:watch];
+  NSDictionary *one = Clone(@"one"), *two = Clone(@"two");
+  [watch take:[SRLook now] apps:@[ one, two ] of:watch.sample];
+  SRHistory *history = [hub valueForKey:@"history"];
+  [history update:@[]];
+  while (!history.ended) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  }
+  [hub refresh];
+  NSOutlineView *list = [hub valueForKeyPath:@"sidebar.list"];
+  NSArray<SRThing *> *runs = watch.sample.all;
+  for (SRThing *t in runs) {
+    NSString *place = [NSString stringWithFormat:@"main (%@/atlas)", t.identifier];
+    Require([[t subtitleAmong:runs] isEqual:[@"atlas, " stringByAppendingString:place]] && [t.details containsString:place], @"Two clones read the same");
+    [list selectRowIndexes:[NSIndexSet indexSetWithIndex:[list rowForItem:t.checkoutKey]] byExtendingSelection:NO];
+    [[hub valueForKey:@"grid"] selectAll:nil];
+    Require([hub.selection isEqual:@[ t ]], @"Select All reached another clone");
+  }
+  [list selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+  NSDictionary *names = SRCheckoutNames([NSSet setWithArray:@[ @"a\n/x/p/a", @"a\n/y/p/a", @"a\n/p/a", @"b\n/x/p/a" ]]);
+  NSDictionary *expected = @{@"a\n/x/p/a" : @"a (x/p/a)", @"a\n/y/p/a" : @"a (y/p/a)", @"a\n/p/a" : @"a (/p/a)", @"b\n/x/p/a" : @"b"};
+  Require([names isEqual:expected], names.description);
+}
+
 static void CheckLog(SRRunDetails *details, SRThing *run, NSString *tail) {
   [details show:@[ run ]];
   NSTextField *log = [details valueForKey:@"log"];
@@ -164,6 +203,7 @@ static void Overview(void) {
   CheckLog(details, byID[@"run5"], @"řádek\nlast!");
   CheckLog(details, byID[@"run6"], @"The log now belongs to a newer run.");
   CheckLog(details, byID[@"run7"], @"bad ÿ\nlast");
+  CheckLog(details, byID[@"run8"], [[@"Last log lines\n" stringByPaddingToLength:15 + 4095 withString:@"č" startingAtIndex:0] stringByAppendingString:@"!"]);
   Require(!hub.window.visible && !watch.watching, @"The check must stay offscreen");
 }
 
@@ -260,6 +300,7 @@ int main(int argc, char **argv) {
       Rules();
       Places();
       Overview();
+      Twins();
       return 0;
     }
     NSUserDefaults *options = NSUserDefaults.standardUserDefaults;
