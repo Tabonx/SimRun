@@ -1,18 +1,18 @@
 // mirrorwindow.m — see mirrorwindow.h. Modelled on iPhone Mirroring (ScreenContinuityUI + SwiftUI's AppKitWindow):
 //
-//   - The window frame never changes on hover. It is always the full chrome size: the device screen plus an 8 pt
-//     margin on the sides and bottom and a T pt title strip on top.
+//   - The window's own frame never changes when the frame around the screen hides. It is always the full chrome size: the device
+//     screen plus an 8 pt margin on the sides and bottom, and on top the title strip and, in an agent's run, the control bar.
 //   - What animates is the window's *shape*, set with AppKit's private -_setCornerPath:. The path clips the window,
 //     its shadow and system border, and is the window server's hit-test shape: while the chrome is hidden, clicks on
 //     the (invisible) margins go to whatever is behind the window.
-//       hidden:  the device-screen rect, all corners c (the device's screen corner radius)
+//       hidden:  the device-screen rect, all corners c (the device's screen corner radius); with a control bar all but the strip
 //       shown:   the whole frame, top corners 20 pt, bottom corners c + 8 (concentric with the screen)
 //     with continuous ("squircle") corners, interpolated by a critically damped spring (response 0.28 s).
-//   - The title strip (traffic lights) fades in/out (springs 0.7 s / 0.14 s) and slides down by T when hidden.
-//   - Hover: above the screen or within 10 pt of its top shows the chrome; moving onto the content (or away) hides it;
-//     the margins keep it shown.
-//   - Resizable, locked to the device screen's aspect ratio: the screen (and its corner radius) scales, the margins and
-//     title strip don't. The app keeps rendering at its own size; the screen view maps input back to device points.
+//   - The title strip fades in/out (springs 0.7 s / 0.14 s) and slides down by its height when hidden.
+//   - Hover, with the frame hidden: above the screen or within 10 pt of its top shows the chrome; moving onto the content (or
+//     away) hides it; the margins keep it shown.
+//   - Resizable, locked to the device screen's aspect ratio: the screen (and its corner radius) scales, the chrome doesn't. The app
+//     keeps rendering at its own size; the screen view maps input back to device points.
 #import "mirrorwindow.h"
 #import <QuartzCore/QuartzCore.h>
 
@@ -22,16 +22,26 @@
 @end
 
 static const CGFloat kMargin = 8;                // chrome margin around the screen (sides and bottom)
-static const CGFloat kStrip = 38;                // title strip height (iPhone Mirroring's title bar safe area)
+static const CGFloat kStrip = 40;                // title strip height
+static const CGFloat kBar = 26, kBarRoom = 32;   // the control bar, and with the gap below it
+static const CGFloat kButton = 26, kButtonGap = 6;
+static const CGFloat kTitleRoom = 110;           // with less for the title, the buttons are only in the More menu
 static const CGFloat kTopRadius = 20;            // chrome top corners
 static const CGFloat kStatusBarZone = 10;        // hovering this close to the top of the screen shows the chrome
-static const CGFloat kLightsInset = 9, kLightsSpacing = 9;
+static const CGFloat kLightsInset = 12, kLightsSpacing = 9;
 static const CGFloat kMinScreenWidth = 180;      // smallest the device screen can be resized to
 
 CGFloat SRDeviceCornerRadius(NSString *capabilitiesPath) {
   NSDictionary *caps = capabilitiesPath ? [NSDictionary dictionaryWithContentsOfFile:capabilitiesPath] : nil;
   NSNumber *r = caps[@"capabilities"][@"DeviceCornerRadius"];
   return [r isKindOfClass:NSNumber.class] && r.doubleValue >= 0 ? r.doubleValue : 55;   // 0: square (home button)
+}
+
+void SRAnnounce(NSWindow *window, NSString *text) {
+  if (window.keyWindow) {
+    NSAccessibilityPostNotificationWithUserInfo(NSApp, NSAccessibilityAnnouncementRequestedNotification,
+                                                @{ NSAccessibilityAnnouncementKey: text, NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh) });
+  }
 }
 
 // Continuous-corner ("squircle") rounded rect with per-corner radii — the iOS/SwiftUI .continuous corner curve.
@@ -146,6 +156,80 @@ static BOOL SpringStep(SRSpring *s, CGFloat dt) {   // returns YES while moving
 }
 @end
 
+static BOOL MoreContrast(void) {
+  return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast;
+}
+static NSTextField *Label(NSFont *font, NSColor *color) {
+  NSTextField *l = [NSTextField labelWithString:@""];
+  l.font = font;
+  l.textColor = color;
+  l.lineBreakMode = NSLineBreakByTruncatingMiddle;   // the profile is at the end
+  return l;
+}
+
+// Whether the person looks or is in control, and the button that changes it.
+@interface SRControlBar : SRDragView
+@property (nonatomic) SRControl control;
+@end
+@implementation SRControlBar {
+  NSImageView *_symbol;
+  NSTextField *_label;
+  NSButton *_button;
+}
+- (instancetype)initWithFrame:(NSRect)frame {
+  if ((self = [super initWithFrame:frame])) {
+    self.wantsLayer = YES;
+    self.layer.cornerRadius = 8;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    _symbol = [NSImageView new];
+    _symbol.cell.accessibilityElement = NO;
+    _label = Label([NSFont systemFontOfSize:12], NSColor.labelColor);
+    _button = [NSButton buttonWithTitle:@"" target:nil action:nil];
+    _button.controlSize = NSControlSizeSmall;
+    _button.font = [NSFont systemFontOfSize:11];
+    for (NSView *v in @[ _symbol, _label, _button ]) {
+      [self addSubview:v];
+    }
+  }
+  return self;
+}
+- (void)setControl:(SRControl)control {
+  _control = control;
+  BOOL taken = control == SRControlTaken;
+  self.hidden = control == SRControlPlain;
+  _symbol.image = [NSImage imageWithSystemSymbolName:taken ? @"hand.raised.fill" : @"eye" accessibilityDescription:nil];
+  _button.title = taken ? @"Give Back" : @"Take Over";
+  _button.action = taken ? @selector(giveBack:) : @selector(takeOver:);
+  _button.target = self.window.delegate;
+  _button.bezelColor = taken ? nil : NSColor.controlAccentColor;
+  self.needsLayout = self.needsDisplay = YES;
+}
+- (void)layout {
+  [super layout];
+  CGFloat h = NSHeight(self.bounds), w = NSWidth(self.bounds);
+  [_button sizeToFit];
+  NSSize b = _button.frame.size;
+  [_button setFrameOrigin:NSMakePoint(w - b.width - 5, round((h - b.height) / 2))];
+  _symbol.frame = NSMakeRect(8, (h - 16) / 2, 16, 16);
+  BOOL taken = _control == SRControlTaken;
+  CGFloat room = NSMinX(_button.frame) - 30 - 4;
+  _label.stringValue = taken ? @"You’re in control, an agent can still use it" : @"Looking, an agent is using this";
+  if (_label.intrinsicContentSize.width > room) {
+    _label.stringValue = taken ? @"In control" : @"Looking";
+  }
+  _label.frame = NSMakeRect(30, round((h - 15) / 2), MAX(room, 0), 15);
+}
+- (BOOL)wantsUpdateLayer {
+  return YES;
+}
+- (void)updateLayer {
+  NSColor *tint = _control == SRControlTaken ? NSColor.systemGreenColor : NSColor.systemBlueColor;
+  self.layer.backgroundColor = [tint colorWithAlphaComponent:0.22].CGColor;
+  self.layer.borderColor = NSColor.labelColor.CGColor;
+  self.layer.borderWidth = MoreContrast() ? 1 : 0;
+}
+@end
+
 // Phone screen hairline, shown with the chrome.
 @interface SRHairline : NSView @property CGFloat radius;
 @end
@@ -154,7 +238,7 @@ static BOOL SpringStep(SRSpring *s, CGFloat dt) {   // returns YES while moving
   CGPathRef p = CreateContinuousRect(NSInsetRect(self.bounds, 0.5, 0.5), _radius, _radius, _radius, _radius, NSHeight(self.bounds));
   CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
   CGContextAddPath(ctx, p);
-  CGContextSetStrokeColorWithColor(ctx, NSColor.quaternaryLabelColor.CGColor);
+  CGContextSetStrokeColorWithColor(ctx, (MoreContrast() ? NSColor.labelColor : NSColor.quaternaryLabelColor).CGColor);
   CGContextSetLineWidth(ctx, 1);
   CGContextStrokePath(ctx);
   CGPathRelease(p);
@@ -172,6 +256,7 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
 - (void)hoverAt:(NSPoint)p;
 - (void)hoverExited;
 - (void)layoutViews;
+- (void)setChromeVisible:(BOOL)visible;
 - (void)applyState;
 - (void)resetWindowShape;
 - (void)resetResizeAxis;
@@ -224,6 +309,9 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
   SRHairline *_hairline;
   SRDragView *_strip;
   SRTrafficLights *_lights;
+  NSTextField *_name, *_place;
+  NSArray<NSButton *> *_buttons;   // left to right; the last is More, with all that the others do
+  SRControlBar *_bar;
   NSView *_screen;
   NSSize _size;            // device screen size (points)
   CGFloat _radius;         // device screen corner radius c, at 1:1 (scales with the screen)
@@ -232,6 +320,8 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
   SRResizeAxis _resizeAxis;   // what drives the size during this live resize
   CADisplayLink *_link;
   CFTimeInterval _lastTick;
+  NSString *_placeText;
+  NSUInteger _said;
 }
 
 - (instancetype)initWithScreenView:(NSView *)screenView size:(NSSize)size cornerRadius:(CGFloat)cornerRadius {
@@ -250,11 +340,19 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
   self.hasShadow = YES;
   self.releasedWhenClosed = NO;
   self.collectionBehavior |= NSWindowCollectionBehaviorFullScreenNone;   // the zoom button zooms (to fit the screen)
-  // SimRun draws its own title strip; the system one would sit over it (and over the screen while hidden)
+  // SimRun draws its own title strip; the system one would sit over it (and over the screen while hidden). A sheet dims the window
+  // but for the places of the system's buttons that aren't hidden themselves
   [self standardWindowButton:NSWindowCloseButton].superview.superview.hidden = YES;
+  for (NSNumber *t in @[ @(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton) ]) {
+    [self standardWindowButton:(NSWindowButton)t.integerValue].hidden = YES;
+  }
 
   _root = [[SRMirrorRootView alloc] initWithFrame:frame];
   _root.mirror = self;
+  _place = Label([NSFont systemFontOfSize:11], NSColor.secondaryLabelColor);
+  _name = Label([NSFont systemFontOfSize:13 weight:NSFontWeightSemibold], NSColor.labelColor);
+  _bar = [[SRControlBar alloc] initWithFrame:NSZeroRect];
+  _bar.hidden = YES;
   _root.wantsLayer = YES;
   _material = [[NSVisualEffectView alloc] initWithFrame:frame];   // the chrome background (SwiftUI .ultraThinMaterial)
   _material.material = NSVisualEffectMaterialUnderWindowBackground;
@@ -270,17 +368,24 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
   _hairline.radius = _radius;
   _strip = [[SRDragView alloc] initWithFrame:NSZeroRect];
   _lights = [[SRTrafficLights alloc] initWithStyleMask:style];
-  [_strip addSubview:_lights];
-  for (NSView *v in @[ _material, _screen, _hairline, _strip ]) {
+  _buttons = @[ [self button:@"camera" label:@"Screenshot" action:@selector(screenshot:)], [self button:@"ellipsis" label:@"More" action:@selector(showMenu:)] ];
+  _buttons[0].toolTip = @"Copy a screenshot. With Option, save it as a file";
+  for (NSView *v in [@[ _lights, _name, _place ] arrayByAddingObjectsFromArray:_buttons]) {
+    [_strip addSubview:v];
+  }
+  for (NSView *v in @[ _material, _screen, _hairline, _bar, _strip ]) {
     [_root addSubview:v];
   }
   self.contentView = _root;
 
+  _shape.value = _shape.target = _stripAlpha.value = _stripAlpha.target = 1;
   SpringSetResponse(&_shape, 0.28, 1);
   SpringSetResponse(&_stripAlpha, 0.7, 1);
   [self layoutViews];
   [self applyState];
-  // SIMRUN_CHROME_DEMO=<seconds> (testing): reveal/hide the chrome on a timer, without a mouse
+  [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(displayOptionsChanged:)
+                                                         name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil];
+  // SIMRUN_CHROME_DEMO=<seconds> (testing): reveal/hide a hidden frame on a timer, without a mouse
   double demo = getenv("SIMRUN_CHROME_DEMO") ? atof(getenv("SIMRUN_CHROME_DEMO")) : 0;
   if (demo > 0) {
     __weak SRMirrorWindow *weakSelf = self;
@@ -305,18 +410,99 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
 - (BOOL)canBecomeMainWindow {
   return YES;
 }
+- (void)becomeKeyWindow {
+  [super becomeKeyWindow];
+  _name.textColor = NSColor.labelColor;
+}
+- (void)resignKeyWindow {
+  [super resignKeyWindow];
+  _name.textColor = NSColor.secondaryLabelColor;
+}
+- (void)displayOptionsChanged:(NSNotification *)n {
+  _hairline.needsDisplay = _bar.needsDisplay = YES;
+}
+
+// ---------------------------------------------------------------- what the frame says and does
+- (NSButton *)button:(NSString *)symbol label:(NSString *)label action:(SEL)action {
+  NSButton *b = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:label] target:self action:action];
+  b.toolTip = label;
+  b.accessibilityLabel = label;
+  if (@available(macOS 26.0, *)) {
+    b.bezelStyle = NSBezelStyleGlass;
+    b.borderShape = NSControlBorderShapeCircle;
+  } else {
+    b.bezelStyle = NSBezelStyleCircular;
+  }
+  return b;
+}
+- (id<SRFrameDelegate>)frameDelegate {
+  return (id<SRFrameDelegate>)self.delegate;
+}
+- (void)screenshot:(id)sender {
+  [self.frameDelegate screenshot:sender];
+}
+- (void)showMenu:(NSButton *)sender {
+  [[self.frameDelegate frameMenu] popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(sender.bounds) + 4) inView:sender];
+}
+- (void)setName:(NSString *)name place:(NSString *)place {
+  self.title = place.length ? [NSString stringWithFormat:@"%@, %@", name, place] : name;
+  _name.stringValue = name;
+  _placeText = [place copy];
+  _place.stringValue = _place.toolTip = place ?: @"";
+  [self layoutViews];
+}
+- (void)say:(NSString *)text {
+  _place.stringValue = text;
+  NSUInteger said = ++_said;
+  SRAnnounce(self, text);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    if (self->_said == said) {
+      self->_place.stringValue = self->_placeText ?: @"";
+    }
+  });
+}
+- (void)setControl:(SRControl)control {
+  if (control == _control) {
+    return;
+  }
+  CGFloat before = self.top;
+  _control = control;
+  _bar.control = control;
+  if (self.top != before) {   // the screen stays where it is
+    NSRect frame = self.frame;
+    frame.size.height += self.top - before;
+    [self setFrame:frame display:YES];
+  }
+  [self layoutViews];
+  [self applyState];
+}
+- (void)setFrameHidden:(BOOL)hidden {
+  _frameHidden = hidden;
+  [self setChromeVisible:NO];
+}
 
 // ---------------------------------------------------------------- geometry
 // The frame is always the scaled screen plus the chrome around it.
-static NSSize FrameSize(NSSize screen, CGFloat scale) {
-  return NSMakeSize(screen.width * scale + 2 * kMargin, screen.height * scale + kStrip + kMargin);
+- (CGFloat)top {
+  return kStrip + (_control == SRControlPlain ? 0 : kBarRoom);
+}
+- (NSSize)frameSizeFor:(CGFloat)scale {
+  return NSMakeSize(_size.width * scale + 2 * kMargin, _size.height * scale + self.top + kMargin);
 }
 - (CGFloat)scale {
   return (NSWidth(self.frame) - 2 * kMargin) / _size.width;
 }
+- (void)setScale:(CGFloat)scale {
+  [self resizeTo:[self frameSizeFor:MAX(scale, kMinScreenWidth / _size.width)]];
+}
+- (void)resizeTo:(NSSize)size {   // keeps the screen's top-left
+  [self setFrame:NSMakeRect(NSMinX(self.frame), NSMaxY(self.frame) - size.height, size.width, size.height) display:YES];
+  [self layoutViews];
+  [self applyState];
+}
 - (NSRect)screenFrame {
   return NSMakeRect(NSMinX(self.frame) + kMargin, NSMinY(self.frame) + kMargin,
-                    NSWidth(self.frame) - 2 * kMargin, NSHeight(self.frame) - kStrip - kMargin);
+                    NSWidth(self.frame) - 2 * kMargin, NSHeight(self.frame) - self.top - kMargin);
 }
 - (BOOL)isExpanded {
   return _shape.target > 0.5;
@@ -329,19 +515,15 @@ static NSSize FrameSize(NSSize screen, CGFloat scale) {
     return;
   }
   CGFloat scale = self.scale;
-  NSPoint topLeft = NSMakePoint(NSMinX(self.frame), NSMaxY(self.frame));   // keep the screen's top-left
   _size = size;
-  NSSize fs = FrameSize(size, scale);
-  [self setFrame:NSMakeRect(topLeft.x, topLeft.y - fs.height, fs.width, fs.height) display:YES];
-  [self layoutViews];
-  [self applyState];
+  [self resizeTo:[self frameSizeFor:scale]];
 }
 - (void)setScreenTopLeft:(NSPoint)topLeft {
-  [self setFrameTopLeftPoint:NSMakePoint(topLeft.x - kMargin, topLeft.y + kStrip)];
+  [self setFrameTopLeftPoint:NSMakePoint(topLeft.x - kMargin, topLeft.y + self.top)];
 }
 
 - (CGFloat)maxScaleIn:(NSRect)area {
-  return MIN((NSWidth(area) - 2 * kMargin) / _size.width, (NSHeight(area) - kStrip - kMargin) / _size.height);
+  return MIN((NSWidth(area) - 2 * kMargin) / _size.width, (NSHeight(area) - self.top - kMargin) / _size.height);
 }
 - (void)resetResizeAxis {
   _resizeAxis = SRResizeAxisNone;
@@ -359,14 +541,14 @@ static NSSize FrameSize(NSSize screen, CGFloat scale) {
       _resizeAxis = axis;
     }
   }
-  CGFloat W = _size.width, H = _size.height, pw = proposed.width - 2 * kMargin, ph = proposed.height - kStrip - kMargin;
+  CGFloat W = _size.width, H = _size.height, pw = proposed.width - 2 * kMargin, ph = proposed.height - self.top - kMargin;
   CGFloat s = axis == SRResizeAxisWidth ? pw / W : axis == SRResizeAxisHeight ? ph / H : (W * pw + H * ph) / (W * W + H * H);
   NSScreen *screen = self.screen ?: NSScreen.mainScreen;
   CGFloat lo = kMinScreenWidth / _size.width, hi = MAX(lo, [self maxScaleIn:screen.visibleFrame]);
-  return FrameSize(_size, MAX(lo, MIN(hi, s)));
+  return [self frameSizeFor:MAX(lo, MIN(hi, s))];
 }
 - (NSRect)standardFrameIn:(NSRect)area {
-  NSSize fs = FrameSize(_size, MAX(kMinScreenWidth / _size.width, [self maxScaleIn:area]));
+  NSSize fs = [self frameSizeFor:MAX(kMinScreenWidth / _size.width, [self maxScaleIn:area])];
   // stay where the window is, as far as the area allows
   CGFloat x = MAX(NSMinX(area), MIN(NSMinX(self.frame), NSMaxX(area) - fs.width));
   CGFloat top = MIN(NSMaxY(area), MAX(NSMaxY(self.frame), NSMinY(area) + fs.height));
@@ -376,7 +558,7 @@ static NSSize FrameSize(NSSize screen, CGFloat scale) {
 - (void)layoutViews {
   NSRect b = _root.bounds;
   CGFloat radius = self.screenRadius;
-  _screen.frame = NSMakeRect(kMargin, kMargin, NSWidth(b) - 2 * kMargin, NSHeight(b) - kStrip - kMargin);
+  _screen.frame = NSMakeRect(kMargin, kMargin, NSWidth(b) - 2 * kMargin, NSHeight(b) - self.top - kMargin);
   _screen.layer.cornerRadius = radius;
   _hairline.frame = _screen.frame;
   if (_hairline.radius != radius) {
@@ -385,7 +567,21 @@ static NSSize FrameSize(NSSize screen, CGFloat scale) {
   }
   NSSize ls = _lights.frame.size;
   [_lights setFrameOrigin:NSMakePoint(kLightsInset, (kStrip - ls.height) / 2)];
-  [_strip setFrameSize:NSMakeSize(NSWidth(_root.bounds), kStrip)];
+  [_strip setFrameSize:NSMakeSize(NSWidth(b), kStrip)];
+  _bar.frame = NSMakeRect(kMargin, NSHeight(b) - kStrip - kBar, NSWidth(b) - 2 * kMargin, kBar);
+
+  CGFloat left = NSMaxX(_lights.frame) + 12, right = NSWidth(b) - kMargin;
+  BOOL all = right - _buttons.count * (kButton + kButtonGap) - left >= kTitleRoom;
+  for (NSButton *button in _buttons.reverseObjectEnumerator) {
+    button.hidden = !all && button != _buttons.lastObject;
+    if (!button.hidden) {
+      button.frame = NSMakeRect(right - kButton, (kStrip - kButton) / 2, kButton, kButton);
+      right -= kButton + kButtonGap;
+    }
+  }
+  BOOL alone = !_placeText.length;
+  _name.frame = NSMakeRect(left, alone ? 12 : 19, MAX(right - left, 0), 16);
+  _place.frame = NSMakeRect(left, 5, MAX(right - left, 0), 14);
 }
 
 - (CGFloat)screenRadius {
@@ -401,8 +597,8 @@ static CGFloat Lerp(CGFloat a, CGFloat b, CGFloat t) {
   CGFloat p = _shape.value, alpha = MAX(0, MIN(1, _stripAlpha.value));
   NSRect b = _root.bounds;
   // insets (top, sides, bottom) and radii interpolate between "just the screen" and "the whole frame"
-  CGFloat top = Lerp(kStrip, 0, p), side = Lerp(kMargin, 0, p);
-  CGFloat r = self.screenRadius, rTop = Lerp(r, kTopRadius, p), rBottom = Lerp(r, r + kMargin, p);
+  CGFloat top = Lerp(kStrip, 0, p), side = _control == SRControlPlain ? Lerp(kMargin, 0, p) : 0;
+  CGFloat r = self.screenRadius, rTop = _control == SRControlPlain ? Lerp(r, kTopRadius, p) : kTopRadius, rBottom = r + kMargin - side;
   CGRect shape = CGRectMake(side, top, NSWidth(b) - 2 * side, NSHeight(b) - top - side);   // top-left origin
   CGPathRef path = CreateContinuousRect(shape, rTop, rTop, rBottom, rBottom, NSHeight(b));
   if ([self respondsToSelector:@selector(_setCornerPath:)]) {
@@ -418,12 +614,19 @@ static CGFloat Lerp(CGFloat a, CGFloat b, CGFloat t) {
 
 // ---------------------------------------------------------------- animation
 - (void)setChromeVisible:(BOOL)visible {
+  visible |= !_frameHidden;
   CGFloat target = visible ? 1 : 0;
   if (_shape.target == target) {
     return;
   }
   _shape.target = target;
   _stripAlpha.target = target;
+  if (!self.visible || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+    _shape.value = _stripAlpha.value = target;
+    [self applyState];
+    [self resetWindowShape];
+    return;
+  }
   SpringSetResponse(&_stripAlpha, visible ? 0.7 : 0.14, 1);
   if (!_link) {
     _link = [_root displayLinkWithTarget:self selector:@selector(tick:)];

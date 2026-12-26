@@ -1,6 +1,6 @@
 # The hub: everything that runs
 
-Agents forget to stop what they started. `simrun hub` (Window > Hub, ⌘1, or Hub in the launcher's toolbar) shows it all in one
+Agents forget to stop what they started. `simrun hub` (Window > Hub, ⌥⌘O, or Hub in the launcher's toolbar) shows it all in one
 window, whoever started it:
 
 - every booted simulator, those of other device sets too, such as Xcode's test clones and previews

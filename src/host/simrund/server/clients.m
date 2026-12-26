@@ -521,7 +521,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (r.device.name) {
     m[@"device"] = r.device.name;
   }
-  if (r.session.isReady ? !r.session.windowOpen : r.headless) {
+  if (!r.session.windowOpen && (r.session.isReady || r.headless)) {
     m[@"headless"] = @YES;
   }
   if (r.session.suspended) {
@@ -644,7 +644,7 @@ static BOOL AsksForFront(NSDictionary *d) {
   if ([action isEqual:@"front"]) {
     NSDictionary *none = nil;
     SRRequest *r = [self instanceToLookAt:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
-    if (r && !r.session.isReady) {
+    if (r && !r.session.canOpenWindow) {
       return SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
     }
     [r.session openWindow:AsksForFront(d) ? SROpeningFront : SROpeningBehind];

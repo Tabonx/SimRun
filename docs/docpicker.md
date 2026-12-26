@@ -97,9 +97,10 @@ a picker, in this order:
    files given and the files directly in the folders given (by name), all of them if it takes several; a save
    picker writes into the first folder given (numbered, "name 2.ext", if the name is taken). If nothing fits, the
    log says so and the picker goes on to 3.
-3. **Nobody at it**: an app without a window, or an agent's in whose window no person has clicked yet. The picker stays open,
+3. **Nobody at it**: an app without a window, or an agent's that no person has taken over. The picker stays open,
    waiting for `simrun pick` (the log says what it takes), as a panel would wait for the user. The app dismissing it, or
-   quitting, ends it.
+   quitting, ends it. When a person takes the app over, the panel comes up for the picker that waits, and goes when they give the
+   app back: `simrun pick` can answer it all the while.
 4. Otherwise the Mac's panel, as above.
 
 ```bash

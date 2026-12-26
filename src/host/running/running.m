@@ -386,6 +386,11 @@ NSDictionary *SRWorkTreeOf(NSString *path) {
     NSString *git = [path stringByAppendingPathComponent:@".git"], *repository = path;
     BOOL dir = NO;
     if (![NSFileManager.defaultManager fileExistsAtPath:git isDirectory:&dir]) {
+      NSString *project = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"info.plist"]][@"WorkspacePath"];   // in DerivedData
+      if ([project isKindOfClass:NSString.class] && ![project hasPrefix:path]) {
+        NSString *folder = project.stringByDeletingLastPathComponent.lastPathComponent;
+        return SRWorkTreeOf(project) ?: @{ @"repository": folder, @"folder": folder };
+      }
       continue;
     }
     if (!dir) {   // a linked work tree: "gitdir: <repository>/.git/worktrees/<name>"
@@ -396,11 +401,38 @@ NSDictionary *SRWorkTreeOf(NSString *path) {
     }
     NSString *head = [NSString stringWithContentsOfFile:[git stringByAppendingPathComponent:@"HEAD"] encoding:NSUTF8StringEncoding error:nil];
     head = [head stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
-    NSMutableDictionary *d = [@{ @"repository": repository.lastPathComponent } mutableCopy];
+    NSMutableDictionary *d = [@{ @"repository": repository.lastPathComponent, @"folder": path.lastPathComponent } mutableCopy];
     d[@"branch"] = [head hasPrefix:@"ref: refs/heads/"] ? [head substringFromIndex:16] : nil;
     return d;
   }
   return nil;
+}
+static NSString *CheckoutOf(NSDictionary *run) {
+  NSString *cwd = run[@"cwd"], *app = run[@"app"] ?: run[@"executable"];
+  NSDictionary *tree = run[@"repository"] ? run : SRWorkTreeOf(cwd) ?: SRWorkTreeOf(app);
+  if (!tree) {
+    return cwd.length > 1 ? cwd.lastPathComponent : app.stringByDeletingLastPathComponent.lastPathComponent;
+  }
+  NSString *what = tree[@"branch"] ?: tree[@"folder"];
+  return [what isEqual:tree[@"repository"]] || !what ? tree[@"repository"] : [NSString stringWithFormat:@"%@, %@", tree[@"repository"], what];
+}
+NSString *SRRunPlace(NSDictionary *run, NSArray<NSDictionary *> *others) {
+  NSString *checkout = CheckoutOf(run), *app = run[@"bundleID"] ? @"bundleID" : @"title";
+  NSString *identity = run[@"launchID"] ? @"launchID" : @"pid";
+  NSMutableString *place = [checkout mutableCopy];
+  others = [others filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *other, NSDictionary *b) {
+    return ![other[identity] isEqual:run[identity]] && [other[app] isEqual:run[app]] && [CheckoutOf(other) isEqual:checkout];
+  }]];
+  for (NSString *key in @[ @"profile", @"device", @"pid" ]) {
+    NSArray *same = [others filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *other, NSDictionary *b) {
+      return other[key] == run[key] || [other[key] isEqual:run[key]];
+    }]];
+    if (others.count && ([key isEqual:@"profile"] || same.count < others.count)) {
+      [place appendFormat:[key isEqual:@"pid"] ? @" · pid %@" : @" · %@", run[key] ?: @"Default"];
+    }
+    others = same;
+  }
+  return place;
 }
 static NSString *WithTilde(NSString *path) {
   NSString *home = @(simrund_home());

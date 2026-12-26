@@ -30,7 +30,8 @@ belongs to SimRun.
   copy, or starts one that has exited, with its arguments, environment and options.
 
 The app doesn't need its window: closing it leaves the app running, and `simrun show` opens it again. Without `--headless` the
-window opens in front for a person in a terminal, and behind the others for an agent.
+window opens in front for a person in a terminal, and behind the others for an agent. There a person only looks until they choose
+**Take Over**; commands work either way.
 
 An app that nobody has used for 30 minutes is quit: no command was given to it, no script ran in it and no one clicked or typed
 in it (`SIMRUN_APP_IDLE`, in seconds, 0 for never). The next command says so, and `relaunch` starts it again. Not while its
@@ -95,7 +96,8 @@ and `logs -f` go on until they are ended, so they don't.
 
 - **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `device`, `runtime`, `headless`, `ready`,
   `owner` (the program that ran simrun), `folder`, `runningSeconds`, `unusedSeconds`, with `list --all` `memory` (bytes) and,
-  if it was detached, `log`.
+  if it was detached, `log`. `ready` is false until the app has drawn its first frame, and stays so for one that never
+  draws: wait for it with a limit.
 - **A failure** has `error`: `code`, `message`, and where they apply `app` (it is still running), `log`, `logTail` and
   `exit`. What a script printed before it failed is there too.
 - **An exit** has `reason`, `pid`, `process`, `status` or `signal` and, after a crash, `why` in a line, `where` (file and

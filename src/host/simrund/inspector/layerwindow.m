@@ -321,12 +321,15 @@ static NSButton *Check(NSString *title, id target, SEL action, NSString *tip) {
   };
   [_inspector showNode:nil of:nil];
 
+  _inspector.editable = session.inControl;
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(controlChanged:) name:SRSessionControlDidChangeNotification object:session];
   _token = [session addLayerObserver:^(SRLayerMirror *mirror, NSDictionary *changes) {
     [weakSelf mirror:mirror changed:changes];
   }];
   if (!_token) {
     return nil;
   }
+  [self showFreezeState];
   [win setFrameTopLeftPoint:NSMakePoint(NSMaxX(appFrame) + 16, NSMaxY(appFrame))];   // beside the app's window
   return self;
 }
@@ -644,7 +647,7 @@ static NSButton *Check(NSString *title, id target, SEL action, NSString *tip) {
   SRLayerMirror *live = _live ?: _session.layerMirror;
   _live = nil;
   _frozenAt = nil;
-  _inspector.editable = YES;
+  _inspector.editable = _session.inControl;
   if (live && live != _mirror) {
     [self show:live changes:@{ @"full": @YES }];
     if (_selected) {
@@ -660,12 +663,16 @@ static NSButton *Check(NSString *title, id target, SEL action, NSString *tip) {
   }
   [self showFreezeState];
 }
+- (void)controlChanged:(NSNotification *)n {
+  _inspector.editable = !_frozen && _session.inControl;
+  [self showFreezeState];
+}
 // The snowflake's tint and tip, and the window's subtitle.
 - (void)showFreezeState {
   BOOL armed = _updatesLeft || _freezeTimer;
   _freeze.contentTintColor = _frozen ? NSColor.systemBlueColor : armed ? NSColor.systemOrangeColor : NSColor.secondaryLabelColor;
   _freeze.toolTip = _frozen ? @"End the freeze: back to the live layers" : armed ? @"Cancel the freeze" : @"Freeze the layers…";
-  NSString *sub = @"";
+  NSString *sub = _token && !_session.inControl ? @"Looking. Take over to edit layers" : @"";
   if (_frozen) {
     NSString *at = [NSDateFormatter localizedStringFromDate:_frozenAt dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterMediumStyle];
     sub = [NSString stringWithFormat:@"Frozen at %@", at];

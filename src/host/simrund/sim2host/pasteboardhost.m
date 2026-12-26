@@ -39,6 +39,14 @@ static BOOL SRPortableType(NSString *t) {
   return [t containsString:@"."] && [t rangeOfCharacterFromSet:bad].location == NSNotFound;
 }
 
+static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
+  xpc_object_t e = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_string(e, "event", "changed");
+  xpc_dictionary_set_string(e, "name", name);
+  xpc_dictionary_set_int64(e, "count", count);
+  xpc_connection_send_message(app, e);
+}
+
 @implementation SRPasteboardHost {
   dispatch_queue_t _q;          // all NSPasteboard access and peer bookkeeping
   xpc_connection_t _listener;
@@ -47,12 +55,14 @@ static BOOL SRPortableType(NSString *t) {
   dispatch_source_t _poll;
   BOOL _polling;                // main thread only
   NSMutableDictionary<NSNumber *, NSMutableDictionary<NSString *, NSPasteboard *> *> *_isolated;   // by pid: its own pasteboards, by name
+  NSMutableSet<NSNumber *> *_onMac;   // those of them that have the Mac's general one for now
 }
 
 - (mach_port_t)start {
   _q = dispatch_queue_create("dev.simrun.pasteboard", DISPATCH_QUEUE_SERIAL);
   _peers = [NSMutableArray array];
   _isolated = [NSMutableDictionary dictionary];
+  _onMac = [NSMutableSet set];
   _seen = NSPasteboard.generalPasteboard.changeCount;
   _listener = xpc_connection_create(NULL, _q);
   xpc_connection_enable_sim2host_4sim(_listener);
@@ -111,16 +121,38 @@ static BOOL SRPortableType(NSString *t) {
       [pb releaseGlobally];
     }
     [self->_isolated removeObjectForKey:@(pid)];
+    [self->_onMac removeObject:@(pid)];
   });
+}
+- (void)setPid:(pid_t)pid usesMac:(BOOL)on {
+  dispatch_async(_q, ^{
+    if (!self->_isolated[@(pid)] || on == [self->_onMac containsObject:@(pid)]) {
+      return;
+    }
+    if (on) {
+      [self->_onMac addObject:@(pid)];
+    } else {
+      [self->_onMac removeObject:@(pid)];
+    }
+    for (xpc_connection_t p in self->_peers) {
+      if (xpc_connection_get_pid(p) == pid) {
+        Tell(p, SRPB_GENERAL, [self pasteboardNamed:SRPB_GENERAL forPid:pid].changeCount);
+      }
+    }
+  });
+}
+// Whether `name` is a pasteboard of its own to the app with `pid`.
+- (BOOL)isolates:(pid_t)pid name:(const char *)name {
+  return _isolated[@(pid)] && !([_onMac containsObject:@(pid)] && name && !strcmp(name, SRPB_GENERAL));
 }
 
 // The pasteboard `name` means to the app with `pid`: the Mac's, or with isolation, one of its own (a private Mac
 // pasteboard named after the pid).
 - (NSPasteboard *)pasteboardNamed:(const char *)name forPid:(pid_t)pid {
-  NSMutableDictionary<NSString *, NSPasteboard *> *own = _isolated[@(pid)];
-  if (!own || !name) {
+  if (!name || ![self isolates:pid name:name]) {
     return SRHostPasteboard(name);
   }
+  NSMutableDictionary<NSString *, NSPasteboard *> *own = _isolated[@(pid)];
   NSString *key = @(name);
   if (!own[key]) {
     own[key] = [NSPasteboard pasteboardWithName:[NSString stringWithFormat:@"dev.simrun.pboard.%d.%@", pid, key]];
@@ -144,20 +176,16 @@ static BOOL SRPortableType(NSString *t) {
 // Tells the apps that share `origin`'s pasteboards (all but the isolated ones when origin is nil: the Mac's changed).
 - (void)announce:(const char *)name count:(NSInteger)count except:(xpc_connection_t)origin {
   pid_t from = origin ? xpc_connection_get_pid(origin) : 0;
-  NSNumber *domain = _isolated[@(from)] ? @(from) : nil;
+  BOOL own = [self isolates:from name:name];
   for (xpc_connection_t p in _peers) {
     if (p == origin) {
       continue;
     }
     pid_t pid = xpc_connection_get_pid(p);
-    if (domain ? pid != from : _isolated[@(pid)] != nil) {
+    if (own ? pid != from : [self isolates:pid name:name]) {
       continue;
     }
-    xpc_object_t e = xpc_dictionary_create(NULL, NULL, 0);
-    xpc_dictionary_set_string(e, "event", "changed");
-    xpc_dictionary_set_string(e, "name", name);
-    xpc_dictionary_set_int64(e, "count", count);
-    xpc_connection_send_message(p, e);
+    Tell(p, name, count);
   }
 }
 

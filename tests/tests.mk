@@ -276,6 +276,10 @@ $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 HUBTEST_OBJ := $(call mac_objs,$(wildcard src/host/simrund/hub/*.m)) $(RUNNING_OBJ)
 $(TBIN)/hubtest: tests/hub/hubtest.m $(HUBTEST_OBJ) | $(TBIN)
 	$(MACCC) -Isrc/host/simrund/hub -Isrc/host $^ -framework Cocoa -framework QuartzCore -framework IOSurface -framework ImageIO -o $@
+# windowtest: a run's window without showing it (tests/window/windowtest.m)
+WINDOWTEST_OBJ := $(filter-out %/server/main.o,$(SIMRUND_OBJ))
+$(TBIN)/windowtest: tests/window/windowtest.m $(WINDOWTEST_OBJ) $(REMOTE_STAMP) | $(TBIN) $(REMOTE_NEEDS)
+	$(MACCC) -Isrc/host/simrund -Isrc/host $< $(WINDOWTEST_OBJ) $(SIMRUND_LINK) -Wl,-rpath,$(abspath vendor) -o $@
 # a viewer without a browser (tests/remote): the same WebRTC, from vendor/
 $(TBIN)/remotetest: tests/remote/remotetest.m $(WEBRTC_STAMP) | $(TBIN)
 	$(MACCC) -Wall -Fvendor $< -framework Foundation -framework WebRTC -Wl,-rpath,$(abspath vendor) -o $@
@@ -297,7 +301,7 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@ 2>/dev/null
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/conformances $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/conformances $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
 
 # ---------------------------------------------------------------- checks
 # A test program that is a check of its own (docs/checks.md): build/checks/<name> from tests/checks/<name>.m; -fmodules

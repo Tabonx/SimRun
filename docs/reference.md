@@ -120,15 +120,15 @@ them in Launch With….
 | `MOTION_POSE=screen \| upright \| flat` | Where the phone is on the MacBook ([motion.md](motion.md)): its screen, leaning as the lid does (default); the screen held at 90° whatever the lid; or lying on the desk as the base does |
 | `LOCALE_DISABLE=1` | Don't copy the Mac's language & region settings into the device's global preferences (keep what is there, e.g. to test another locale) |
 | `SIMFB_CHECK=1` | Frame diagnostics: stale pixels outside partial presents (app side), and buffers overwritten while on screen (server log) |
-| `SIMRUN_DEBUG_STALL=ms`, `SIMRUN_CHROME_DEMO=secs` | Testing: block SimRun's main thread for *ms* every 100 ms; toggle the window chrome on a timer (no mouse needed) |
+| `SIMRUN_DEBUG_STALL=ms`, `SIMRUN_CHROME_DEMO=secs` | Testing: block SimRun's main thread for *ms* every 100 ms; show and hide a hidden frame (View ▸ Hide Frame) on a timer (no mouse needed) |
 | `SANDBOX=1` | Keep the app out of the Mac's files, as `--sandbox` does ([isolation.md](isolation.md)) |
 | `OS_ACTIVITY_DT_MODE=1` | Mirror os_log/NSLog to stderr |
 
 ## Keyboard shortcuts
 
-In an app window: ⌘R relaunch, ⌥⌘R relaunch with other launch options, ⌘L log (the app's stdout/stderr), ⌥⌘I Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌘Q quit the app, ⌘W close the window (the app goes on), ⌘0 launcher, ⇧⌘K Keychain
-window, ⌥⌘Q quit SimRun, which closes its windows (⌘Q in SimRun's own windows). Edit menu commands (undo, redo, cut, copy, paste, delete,
-select all) go to the app while one of its windows is key.
+In an app window: ⌘R relaunch, ⌥⌘R relaunch with other launch options, ⌥⌘L log (the app's stdout/stderr), ⌥⌘S copy a screenshot, ⌥⌘O everything that runs, ⌥⌘Y Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌘Q quit the app, ⌘W close the window (the app goes on),
+⌥⌘Q quit SimRun, which closes its windows. Edit menu commands (undo, redo, cut, copy, paste, delete,
+select all) and every other key with ⌘ go to the app. In SimRun's own windows: ⌘0 launcher, ⇧⌘K Keychain window, ⌘Q quit SimRun.
 
 ## Known gaps
 

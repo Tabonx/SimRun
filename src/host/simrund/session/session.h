@@ -5,18 +5,22 @@
 #include <mach/mach.h>
 #include "protocol.h"
 
-@class SRSession, SRLayerMirror, SRScriptRun, SRTemplate;
+@class SRSession, SRLayerMirror, SRScriptRun, SRStateView, SRTemplate;
 typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 typedef NS_ENUM(NSInteger, SROpening) { SROpeningNone, SROpeningBehind, SROpeningFront };   // behind the window in front, or with the focus
+
+extern NSNotificationName const SRSessionControlDidChangeNotification;   // of `attended`
+#define SRFrameHidden @"SRFrameHidden"   // the user default: windows show their frame only under the pointer
 
 @interface SRSession : NSObject <NSWindowDelegate>
 @property (readonly) pid_t pid;
 @property (readonly) NSString *title;
 @property (copy) SRSessionExitHandler onExit;
-// `ready` becomes YES, the window opens and onReady runs once the app presents its first frame (no blank window while it
-// launches).
+// `ready` becomes YES, the window opens and onReady runs once the app presents its first frame. If that takes more than 5 s the
+// window opens before it, with the view that `whileStarting` makes.
 @property (readonly, getter=isReady) BOOL ready;
 @property (copy) void (^onReady)(SRSession *session);
+@property (copy) SRStateView *(^whileStarting)(void);
 // Calls `launch` with a template for a helper process that the app wants, or nil; the app then starts it itself.
 @property (copy) void (^templateForHelper)(NSArray<NSString *> *argv, NSArray<NSString *> *env, void (^launch)(SRTemplate *t));
 @property (copy) NSString *appPath;           // the .app this session runs (nil for bare binaries)
@@ -27,16 +31,28 @@ typedef NS_ENUM(NSInteger, SROpening) { SROpeningNone, SROpeningBehind, SROpenin
 @property SROpening opening;                          // how it opens with the first frame. Set before -spawnArgv:…, as the next two
 @property SRSession *predecessor;                     // the run that this one starts again: if its window is still open, this one's takes its place
 @property BOOL personal;                              // a person's run, not an agent's
-- (void)openWindow:(SROpening)how;                    // once ready; one that is open doesn't move for SROpeningBehind
+@property (copy) NSString *placeName;                 // windows with the same one open where the last of them was, and at its scale
+@property (readonly) BOOL canOpenWindow;              // it is ready, or late
+- (void)openWindow:(SROpening)how;                    // once it can; one that is open doesn't move for SROpeningBehind
 - (void)closeWindow;
 @property (copy) dispatch_block_t onWindowClose;      // the app goes on
 // It stays open after the app's end if that failed (a crash, an exit status) without -terminate, or if this is YES
 // because the app is about to be started again.
 @property BOOL keepsWindow;
-@property (nonatomic, copy) NSString *notice;         // over the last picture
+- (void)showState:(SRStateView *)view;                // over the dimmed last picture; nil: none
+@property (readonly) SRStateView *stateView;
+- (void)setFrameName:(NSString *)name place:(NSString *)place;
+@property (copy) NSMenu *(^menuForFrame)(void);
+- (void)copyScreenshot;
+- (void)saveScreenshot;                               // asks where
 
 // ---- a person at it, here or in a browser (remote control). Watching is no use, and none of it is the app's own business.
-@property (readonly) BOOL inControl;                  // a person's run always, an agent's from their first click or key in it until its window closes
+// A person's run always is in their control, an agent's from -takeOver: to -giveBack: or until its window closes. Else its window is
+// only for looking. Input from elsewhere (-sendInput:) isn't held back.
+@property (readonly) BOOL inControl;
+@property (readonly) BOOL attended;                   // and the window is open, so the app can ask them something
+- (void)takeOver:(id)sender;
+- (void)giveBack:(id)sender;                          // lets go of the keys, touches and gestures held in the window
 @property (readonly) NSDate *lastInput;               // their last click or key, nil before the first
 @property (readonly) BOOL watched;                    // they have its window, its layers or its screen elsewhere before them
 @property (readonly) NSDate *lastWatched;             // nil: never
@@ -88,7 +104,7 @@ typedef NS_ENUM(NSInteger, SROpening) { SROpeningNone, SROpeningBehind, SROpenin
 @property (readonly) SRLayerMirror *layerMirror;   // the live copy (nil when not streaming)
 // Asks the app for its whole tree again (`simrun inspect --check`: does the live copy match a fresh one?).
 - (void)resyncLayers;
-// Changes a property of one of the app's layers (protocol.h SR_MSG_INSPECT_EDIT); the change comes back as a batch.
+// Changes a property of one of the app's layers (protocol.h SR_MSG_INSPECT_EDIT) if inControl; the change comes back as a batch.
 - (BOOL)editLayer:(NSNumber *)nid key:(NSString *)key value:(id)value;
 
 // ---- for viewers other than the window (remote control, remote.md)
@@ -107,7 +123,7 @@ typedef NS_ENUM(NSInteger, SROpening) { SROpeningNone, SROpeningBehind, SROpenin
 // marked text or caret is in points (empty: not known). Main thread; called at once with the current state.
 - (id)addTextStateObserver:(void (^)(BOOL focused, NSRect caret))observer;
 - (void)removeTextStateObserver:(id)token;
-// Input to the app, as the window sends it: an SR_MSG_INPUT (`m`'s header is filled in) and an SR_MSG_TEXT.
+// Input to the app from a viewer, as the window sends its own: an SR_MSG_INPUT (`m`'s header is filled in) and an SR_MSG_TEXT.
 - (void)sendInput:(sr_input_msg_t *)m;
 - (void)sendText:(uint32_t)kind text:(NSString *)text selection:(NSRange)selection;
 @end

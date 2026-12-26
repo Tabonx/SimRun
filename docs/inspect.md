@@ -2,7 +2,7 @@
 
 **Status: all 5 steps work.** SimRun keeps a live copy of a running app's layer tree on the Mac, without
 pausing the app. The copy is made of real Mac `CALayer`s with the app's geometry, colors, borders, corners, shadows,
-masks, gradients and shapes, so the Mac's Core Animation draws it as the app's does. App ▸ Show Layers (⌥⌘I) opens a
+masks, gradients and shapes, so the Mac's Core Animation draws it as the app's does. App ▸ Show Layers (⌥⌘Y) opens a
 view debugger like Xcode's, but live:
 - the tree of views (or of all layers),
 - the copy, flat or spread out in 3D,
