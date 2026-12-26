@@ -39,8 +39,8 @@ NSString *SROwnerOf(pid_t pid);
 // Whether what `owner` starts is a person's: a terminal, or SimRun's own windows (SR_OWN). All others are agents, nil too.
 #define SR_OWN @"SimRun"
 BOOL SRIsPerson(NSString *owner);
-// The work tree `path` is in, or for something Xcode built, the project's: { branch?, folder: its name, repository: that too, or the
-// name of the one a linked work tree belongs to }.
+// The work tree `path` is in, or for something Xcode built, the project's: { branch?, root: its path, folder: its name,
+// repository: that too, or the name of the one a linked work tree belongs to }.
 NSDictionary *SRWorkTreeOf(NSString *path);
 // Where `run` is from and what tells it apart from `others`, all as `list` or a record describes them (simrund_proto.h):
 // "notes, feature/sync", with its profile if another run of the app is from there too, and if that has the same, with its

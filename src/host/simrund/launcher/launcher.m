@@ -803,7 +803,7 @@ typedef struct {
     kOptionsItem: @[ @"slider.horizontal.3", @"Launch Options", @"The selected profile's launch options: runtime, device, arguments, diagnostics",
                      NSStringFromSelector(@selector(launchWithSelected:)) ],
     kLogItem: @[ @"text.page", @"Log", @"Show the log (output) of the app in the selected profile", NSStringFromSelector(@selector(logSelected:)) ],
-    kHubItem: @[ @"square.grid.2x2", @"Hub", @"Everything that runs on this Mac: the apps of every SimRun and the booted simulators", @"showHub:" ],
+    kHubItem: @[ @"square.grid.2x2", @"Show All Runs", @"Show runs from all checkouts and booted simulators", @"showHub:" ],
   };
   NSArray *d = items[ident];
   if (!d) {

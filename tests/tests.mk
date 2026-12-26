@@ -272,7 +272,7 @@ relaunch_SRC   := tests/daemons/relaunch.c
 TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest relaunch turn
 $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 
-# hubtest: the hub window without showing it (tests/hub/hubtest.m)
+# hubtest: the overview offscreen (tests/hub/hubtest.m)
 HUBTEST_OBJ := $(call mac_objs,$(wildcard src/host/simrund/hub/*.m)) $(RUNNING_OBJ)
 $(TBIN)/hubtest: tests/hub/hubtest.m $(HUBTEST_OBJ) | $(TBIN)
 	$(MACCC) -Isrc/host/simrund/hub -Isrc/host $^ -framework Cocoa -framework QuartzCore -framework IOSurface -framework ImageIO -o $@

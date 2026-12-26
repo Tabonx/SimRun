@@ -1,9 +1,9 @@
 #!/bin/zsh -f
 # check: timeout=400
-# The hub sees a simulator boot, shows its screen and shuts it down (docs/hub.md).
+# The overview sees a simulator boot, shows its screen and shuts it down (docs/hub.md).
 name=simrun-check-hub-$$
 fail() { echo "FAIL $1"; cat $TMP/log; exit 1; }
-sees() { for i in {1..$2}; do grep -qE "$1" $TMP/log && return; sleep 0.1; done; fail "the hub doesn't say: $1"; }
+sees() { for i in {1..$2}; do grep -qE "$1" $TMP/log && return; sleep 0.1; done; fail "the overview doesn't say: $1"; }
 udid=$(xcrun simctl create $name 'iPhone 17' 2> $TMP/why) || { echo "no simulator can be made: $(< $TMP/why)"; exit 77; }
 trap 'kill $hub 2> /dev/null; xcrun simctl shutdown $udid 2> /dev/null; xcrun simctl delete $udid' EXIT
 mkfifo $TMP/press

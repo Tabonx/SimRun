@@ -1,263 +1,319 @@
-// hubtest.m — the hub (docs/hub.md) without showing a window: `draw` renders it with made-up things into pictures, `watch`
-// follows real ones, prints what happens and presses the buttons that stdin names. It sees only the SimRun at -socket and the
-// simulators whose names start with -simulators, so it can't touch what isn't the test's; with -all YES it presses nothing.
-#import <Cocoa/Cocoa.h>
-#include <sys/resource.h>
+// Never show the window. Only the watch check talks to a server, on the check's socket.
 #import "hub.h"
-#import "card.h"
+#import "sidebar.h"
+#import "details.h"
+#import "history.h"
+#import "presentation.h"
+#import "running/running.h"
 
-static double CPU(void) {
-  struct rusage r;
-  getrusage(RUSAGE_SELF, &r);
-  return r.ru_utime.tv_sec + r.ru_utime.tv_usec / 1e6 + r.ru_stime.tv_sec + r.ru_stime.tv_usec / 1e6;
-}
-static void Wait(double seconds) {
-  [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
-}
-
-// ---------------------------------------------------------------- pictures
-@interface FakeWatch : SRWatch
-@property NSArray<SRThings *> *fakes;
-@property BOOL notReady;
+@interface SRWatch (Check)
+- (void)stop:(SRThing *)t ifUnused:(BOOL)unused completion:(void (^)(BOOL))completion;
+- (void)take:(SRLook *)look apps:(NSArray *)apps of:(SRThings *)group;
 @end
-@implementation FakeWatch
-- (NSArray<SRThings *> *)groups {
-  return self.fakes ?: @[];
-}
+
+@interface SRHub (Check)
+- (void)refresh;
+- (NSArray<SRThing *> *)selection;
+@end
+
+@interface SampleWatch : SRWatch
+@property SRThings *sample;
+@end
+@implementation SampleWatch
 - (BOOL)ready {
-  return !self.notReady;
+  return YES;
+}
+- (NSArray *)groups {
+  return @[ _sample ];
 }
 @end
 
-static CGImageRef Screen(size_t w, size_t h, double hue) {   // something like an app
-  CGColorSpaceRef colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-  CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, colors, (CGBitmapInfo)kCGImageAlphaPremultipliedFirst);
-  CGContextSetGrayFillColor(c, hue < 0.5 ? 1 : 0.08, 1);
-  CGContextFillRect(c, CGRectMake(0, 0, w, h));
-  for (int i = 0; i < 6; i++) {
-    CGContextSetFillColorWithColor(c, [NSColor colorWithHue:hue saturation:0.6 brightness:0.9 alpha:i ? 0.35 : 1].CGColor);
-    CGContextFillRect(c, CGRectMake(w * 0.07, h * (0.72 - i * 0.13), w * 0.86, h * (i ? 0.1 : 0.2)));
-  }
-  CGImageRef image = CGBitmapContextCreateImage(c);
-  CGContextRelease(c);
-  CGColorSpaceRelease(colors);
-  return image;
-}
-static SRThing *Thing(BOOL simulator, NSDictionary *info, NSDictionary *more, CGSize screen) {
-  static int made;
-  SRThing *t = [SRThing new];
-  [t setValue:[NSString stringWithFormat:@"fake-%d", ++made] forKey:@"identifier"];
-  [t setValue:@(simulator) forKey:@"simulator"];
-  [t setValue:info forKey:@"info"];
-  [t setValue:@(SRThingRunning) forKey:@"state"];
-  [t setValue:@"claude" forKey:@"user"];
-  [t setValue:@(made * 37 % 400 * 1048576ull + 60000000) forKey:@"memory"];
-  [t setValuesForKeysWithDictionary:more ?: @{}];
-  if (screen.width) {
-    CGImageRef (*make)(size_t, size_t, double) = Screen;
-    [t performSelector:@selector(setPicture:) withObject:(__bridge id)make(screen.width, screen.height, made * 0.23 - floor(made * 0.23))];
-  }
-  return t;
-}
-static SRThing *App(NSString *title, NSString *device, double started, double unused, NSDictionary *more, CGSize screen) {
-  return Thing(NO, @{ @"title": title, @"device": device, @"runtime": @"iOS 27.2 (24B8117)", @"headless": @YES, @"attached": @NO, @"cwd": @"/", @"profile": @"list-dark",
-                      @"started": [NSDate dateWithTimeIntervalSinceNow:-started], @"lastUsed": [NSDate dateWithTimeIntervalSinceNow:-unused] }, more, screen);
-}
-static SRThing *Simulator(NSString *name, NSArray *apps, double started, NSDictionary *more, CGSize screen) {
-  return Thing(YES, @{ @"name": name, @"udid": NSUUID.UUID.UUIDString, @"runtime": @"iOS 27.2", @"apps": apps,
-                       @"started": [NSDate dateWithTimeIntervalSinceNow:-started] }, more, screen);
-}
-static SRThings *Group(NSString *place, NSArray *things, NSDictionary *more) {
-  static int made;
-  SRThings *g = [SRThings new];
-  [g setValue:place ? [NSString stringWithFormat:@"server-%d", ++made] : @"simulators" forKey:@"identifier"];
-  [g setValue:place ? @{ @"pid": @1, @"socket": @"/nowhere", @"place": place } : nil forKey:@"server"];
-  [g setValue:[things mutableCopy] forKey:@"things"];
-  [g setValue:@(487 * 1048576ull) forKey:@"memory"];
-  [g setValuesForKeysWithDictionary:more ?: @{}];
-  return g;
-}
-
-static void Draw(SRHub *hub, NSString *file, NSSize size) {
-  NSWindow *w = hub.window;
-  for (NSString *look in @[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]) {
-    w.appearance = [NSAppearance appearanceNamed:look];
-    [w setContentSize:size];
-    [hub refresh];
-    [w layoutIfNeeded];
-    Wait(0.3);
-    [hub refresh];
-    [w displayIfNeeded];
-    NSView *all = w.contentView.superview;
-    NSBitmapImageRep *rep = [all bitmapImageRepForCachingDisplayInRect:all.bounds];
-    [w.appearance performAsCurrentDrawingAppearance:^{
-      [all cacheDisplayInRect:all.bounds toBitmapImageRep:rep];
-    }];
-    NSString *path = [file stringByAppendingString:look == NSAppearanceNameAqua ? @"-light.png" : @"-dark.png"];
-    [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:NO];
-    printf("%s\n", path.UTF8String);
+static void Require(BOOL ok, NSString *what) {
+  if (!ok) {
+    fprintf(stderr, "FAIL %s\n", what.UTF8String);
+    exit(1);
   }
 }
 
-static int DrawAll(NSString *dir) {
-  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-  FakeWatch *watch = [FakeWatch new];
+static void Rules(void) {
+  SRThings *group = [SRThings new];
+  SRWatch *watch = [SRWatch new];
+  SRLook *look = [SRLook now];
+  NSMutableDictionary *item = [@{@"pid" : @(getpid()),
+                                 @"title" : @"Sample",
+                                 @"ready" : @YES,
+                                 @"by" : @"agent",
+                                 @"profile" : @"light",
+                                 @"attached" : @NO,
+                                 @"watched" : @NO,
+                                 @"lastUsed" : [NSDate date]} mutableCopy];
+  [watch take:look apps:@[ [item copy] ] of:group];
+  SRThing *legacy = group.all.firstObject;
+  Require(!legacy.canQuit && !legacy.canOpen && !legacy.leftBehind, @"A server without launch IDs is read only");
+  Require(!SRCanQuit(@[]) && !SRCanQuit(@[ legacy ]), @"No quit for empty or read-only selections");
+  unsigned int seed = 41;
+  SRThing *previous = legacy;
+  int launch = 1;
+  for (int i = 0; i < 250; i++) {
+    int flags = rand_r(&seed);
+    BOOL again = flags & 1, person = flags & 2, attached = flags & 4, watched = flags & 8, idle = flags & 16;
+    launch += again;
+    item[@"launchID"] = @(launch).stringValue;
+    item[@"by"] = person ? @"person" : @"agent";
+    item[@"attached"] = @(attached);
+    item[@"watched"] = @(watched);
+    item[@"lastUsed"] = [NSDate dateWithTimeIntervalSinceNow:idle ? -899 : -901];
+    [watch take:look apps:@[ [item copy] ] of:group];
+    SRThing *t = group.all.firstObject;
+    Require(t.canOpen && t.canQuit && [t.instance isEqual:item[@"launchID"]], @"The launch must be addressable");
+    Require(t.needsConfirmation == (attached || (!person && idle)), @"Idle agents and waiting terminals need a question");
+    Require(SRCanQuit(@[ t ]) && SRCanQuit(@[ t, legacy ]), @"A read-only run must not block Quit for the rest");
+    Require([SRQuitLabel(@[ t, legacy ]) isEqual:SRQuitLabel(@[ t ])], @"Only runs that can quit need confirmation");
+    Require([SRQuitLabel(@[ t ]) isEqual:t.needsConfirmation ? @"Quit…" : @"Quit"], @"The inspector must show when Quit asks");
+    Require(t.leftBehind == (!idle && !attached && !watched), @"Only unused runs may be reviewed");
+    Require((t == previous) == (!again && previous != legacy), @"A selection changed launches");
+    Require(previous == t || (!previous.canQuit && !previous.canOpen), @"A replaced launch still takes commands");
+    previous = t;
+  }
+}
+
+static void Places(void) {
+  NSDictionary *app = @{@"launchID" : @"a",
+                        @"repository" : @"atlas",
+                        @"branch" : @"main",
+                        @"title" : @"Sample",
+                        @"profile" : @"light",
+                        @"device" : @"iPhone",
+                        @"pid" : @10};
+  SRThing *first = [SRThing ended:app];
+  NSMutableDictionary *next = [app mutableCopy];
+  next[@"launchID"] = @"b";
+  next[@"profile"] = @"dark";
+  next[@"pid"] = @11;
+  SRThing *second = [SRThing ended:[next copy]];
+  Require([[first subtitleAmong:@[ first ]] isEqual:@"atlas, main"], @"A single run needs only its checkout");
+  Require([[first subtitleAmong:@[ first, second ]] isEqual:@"main · light"], @"Shared checkouts need a profile");
+  Require([first matches:@"sample"] && [first matches:@"Main"] && [first matches:@"iphone"] && ![first matches:@"dark"] && [second matches:@"dark"], @"Search only matches this run");
+  next[@"profile"] = @"light";
+  SRThing *third = [SRThing ended:[next copy]];
+  Require([[first subtitleAmong:@[ first, third ]] hasSuffix:@"pid 10"], @"Identical profiles and devices need the process");
+}
+
+// A run in a subfolder of <where>/atlas, a clone on main, as a record from before SimRun wrote its root.
+static NSDictionary *Clone(NSString *where) {
+  NSString *root = [NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"] stringByAppendingPathComponent:[where stringByAppendingPathComponent:@"atlas"]];
+  NSString *git = [root stringByAppendingPathComponent:@".git"], *sub = [root stringByAppendingPathComponent:@"app"];
+  [NSFileManager.defaultManager createDirectoryAtPath:git withIntermediateDirectories:YES attributes:nil error:nil];
+  [@"ref: refs/heads/main\n" writeToFile:[git stringByAppendingPathComponent:@"HEAD"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+  NSDictionary *record = @{@"pid" : @(getpid()), @"launchID" : where, @"title" : @"Sample", @"repository" : @"atlas", @"branch" : @"main", @"folder" : @"atlas", @"cwd" : sub};
+  NSDictionary *info = [SRThing ended:record].info;
+  Require([info[@"root"] isEqual:root], @"A record without a root must find its work tree");
+  return info;
+}
+
+static void Twins(void) {
+  SampleWatch *watch = [SampleWatch new];
+  watch.sample = [SRThings new];
   SRHub *hub = [[SRHub alloc] initWithWatch:watch];
-  NSString *here = NSFileManager.defaultManager.currentDirectoryPath;
-  CGSize phone = { 294, 640 }, pad = { 445, 640 }, padWide = { 640, 445 }, clock = { 208, 248 };
-  NSString *(^path)(NSString *) = ^(NSString *name) {
-    return [dir stringByAppendingPathComponent:name];
-  };
-  NSSize normal = { 980, 720 }, small = { 257, 560 }, large = { 1600, 1000 };
-  Draw(hub, path(@"0"), normal);
-  Draw(hub, path(@"0-small"), small);
-  watch.fakes = @[ Group(here, @[ App(@"Epoch", @"iPad Air 11-inch (M3)", 11, 2, nil, pad) ], nil) ];
-  Draw(hub, path(@"1"), normal);
-  Draw(hub, path(@"1-small"), small);
-  NSArray *simulators = @[
-    Simulator(@"iPhone 18 Pro", @[ @"Epoch" ], 7300, @{ @"usedNow": @YES, @"seenUsed": NSDate.date, @"userFolder": here, @"memory": @(2100 * 1048576ull) }, phone),
-    Simulator(@"simrun-input iPad", @[], 9000, @{ @"user": NSNull.null, @"memory": @(1900 * 1048576ull) }, padWide) ];
-  [simulators[1] setValue:nil forKey:@"user"];
-  watch.fakes = @[ Group(nil, simulators, @{ @"memory": @(4000 * 1048576ull) }), Group(here, @[ App(@"WatchTest", @"Apple Watch Series 11 (46mm)", 4000, 1500, nil, clock) ], nil) ];
-  Draw(hub, path(@"3"), normal);
-  Draw(hub, path(@"3-small"), small);
-  Draw(hub, path(@"3-large"), large);
-
-  // everything that can be the matter, with names that are too long
-  SRThing *long_ = App(@"An App Whose Name Is Much Longer Than Its Card", @"iPad Pro 13-inch (M5) (16GB)", 200000, 90000,
-                       @{ @"userFolder": [here stringByAppendingPathComponent:@"src"] }, padWide);
-  SRThing *asked = App(@"Epoch", @"iPhone 18 Pro", 60, 3, @{ @"state": @(SRThingStopping), @"stopSince": NSDate.date }, phone);
-  SRThing *stuck = App(@"Epoch", @"iPhone 18 Pro", 60, 3, @{ @"state": @(SRThingStopping), @"stopSince": NSDate.distantPast }, phone);
-  SRThing *ended = App(@"Epoch", @"iPhone 18 Pro", 60, 3, @{ @"state": @(SRThingEnded), @"endedAt": NSDate.date }, phone);
-  SRThing *wrong = App(@"Epoch", @"iPhone 18 Pro", 60, 3, @{ @"problem": @"Epoch hasn't shown anything yet, so there is nothing to open" }, CGSizeZero);
-  SRThing *booting = Simulator(@"simrun-new", @[], 2, @{ @"state": @(SRThingBooting) }, CGSizeZero);
-  watch.fakes = @[ Group(nil, @[ booting ], nil), Group(here, @[ long_, asked, stuck, ended, wrong ], nil),
-                   Group(@"/usr/local/some/where/very/deep/SimRun.app", @[ App(@"Hello", @"iPhone 18 Pro", 60, 700, nil, phone) ], @{ @"answers": @NO }),
-                   Group(@"/tmp", @[], @{ @"stopping": @YES, @"stopSince": NSDate.date }) ];
-  Draw(hub, path(@"trouble"), NSMakeSize(1240, 1620));
-  Draw(hub, path(@"trouble-small"), small);
-  NSMutableArray *many = [NSMutableArray array];
-  for (int i = 0; i < 20; i++) {
-    [many addObject:App(@[ @"Epoch", @"SUI", @"Hello", @"MellowNotify" ][i % 4], @[ @"iPhone 18 Pro", @"iPad Air 11-inch (M3)", @"Apple Watch Ultra 3" ][i % 3], 60 * i, 55 * i, nil,
-                        i % 3 == 0 ? phone : i % 3 == 1 ? pad : clock)];
+  NSDictionary *one = Clone(@"one"), *two = Clone(@"two");
+  [watch take:[SRLook now] apps:@[ one, two ] of:watch.sample];
+  SRHistory *history = [hub valueForKey:@"history"];
+  [history update:@[]];
+  while (!history.ended) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
   }
-  watch.fakes = @[ Group(here, many, nil) ];
-  Draw(hub, path(@"20"), normal);
-  Draw(hub, path(@"20-large"), large);
-  hub.search = @"no such thing";
-  Draw(hub, path(@"search"), normal);
-  return 0;
+  [hub refresh];
+  NSOutlineView *list = [hub valueForKeyPath:@"sidebar.list"];
+  NSArray<SRThing *> *runs = watch.sample.all;
+  for (SRThing *t in runs) {
+    NSString *place = [NSString stringWithFormat:@"main (%@/atlas)", t.identifier];
+    Require([[t subtitleAmong:runs] isEqual:place] && [t.details containsString:place], @"Two clones read the same");
+    [list selectRowIndexes:[NSIndexSet indexSetWithIndex:[list rowForItem:t.checkoutKey]] byExtendingSelection:NO];
+    [[hub valueForKey:@"grid"] selectAll:nil];
+    Require([hub.selection isEqual:@[ t ]], @"Select All reached another clone");
+  }
+  NSMutableDictionary *switched = [one mutableCopy];
+  switched[@"branch"] = @"feature/longer";
+  [watch take:[SRLook now] apps:@[ switched, two ] of:watch.sample];
+  Require([[runs[0] subtitleAmong:runs] isEqual:@"feature/longer (one/atlas)"], @"A card drawn before the next refresh");
+  [list selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+  NSDictionary *names = SRCheckoutNames([NSSet setWithArray:@[ @"a\n/x/p/a", @"a\n/y/p/a", @"a\n/p/a", @"b\n/x/p/a" ]]);
+  NSDictionary *expected = @{@"a\n/x/p/a" : @"a (x/p/a)", @"a\n/y/p/a" : @"a (y/p/a)", @"a\n/p/a" : @"a (/p/a)", @"b\n/x/p/a" : @"b"};
+  Require([names isEqual:expected], names.description);
 }
 
-// ---------------------------------------------------------------- real things
-static NSString *Line(SRThings *g, SRThing *t) {
-  NSString *state = @[ @"booting", @"running", @"stopping", @"ended" ][t.state];
-  return [NSString stringWithFormat:@"%@ %@ %@ pid=%d%@%@%@%@", t.simulator ? t.info[@"name"] : t.info[@"title"], t.identifier, state, t.pid, t.picture ? @" picture" : @"",
-                                    t.overdue ? @" overdue" : @"", g.answers ? @"" : @" no-answer", t.problem ? [@" problem: " stringByAppendingString:t.problem] : @""];
+static void CheckLog(SRRunDetails *details, SRThing *run, NSString *tail) {
+  [details show:@[ run ]];
+  NSTextField *log = [details valueForKey:@"log"];
+  while (!log.stringValue.length) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  }
+  Require([log.stringValue hasSuffix:tail], [NSString stringWithFormat:@"%@ log: %@", run.identifier, log.stringValue]);
 }
 
-// Prints a line whenever something changes, does what comes on stdin (stop-unused | stop-server | force-server, or stop | force with a name or
-// identifier: of what -socket and -simulators let it see) and ends with it.
-static int Watch(SRWatch *watch, BOOL mayPress, NSString *file) {
-  NSDate *begun = [NSDate date];
+static void Overview(void) {
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+  SampleWatch *watch = [SampleWatch new];
+  watch.sample = [SRThings new];
+  SRLook *look = [SRLook now];
+  NSMutableDictionary *solo = [@{@"pid" : @(getpid()), @"launchID" : @"first", @"repository" : @"solo", @"branch" : @"main"} mutableCopy];
+  NSDictionary *other = @{@"pid" : @(getpid()), @"launchID" : @"other", @"repository" : @"other"};
+  [watch take:look apps:@[ other, [solo copy] ] of:watch.sample];
+  SRHub *hub = [[SRHub alloc] initWithWatch:watch];
+  SRHistory *history = [hub valueForKey:@"history"];
+  [history update:@[]];
+  while (!history.ended) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  }
+  [hub refresh];
+  SRRunSidebar *sidebar = [hub valueForKey:@"sidebar"];
+  NSOutlineView *list = [sidebar valueForKey:@"list"];
+  NSCollectionView *grid = [hub valueForKey:@"grid"];
+  NSString *key = watch.sample.all.lastObject.checkoutKey;
+  NSInteger row = [list rowForItem:key];
+  Require(row >= 0, @"Missing checkout");
+  [list selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
+  [grid selectAll:nil];
+  Require(hub.selection.count == 1 && [hub.selection.firstObject.identifier isEqual:@"first"], @"Select All crossed checkouts");
+  [watch take:look apps:@[ other ] of:watch.sample];
+  [hub refresh];
+  Require([sidebar.selection isEqual:key] && [[[sidebar valueForKey:@"counts"] objectForKey:key] isEqual:@0], @"The empty checkout lost its selection");
+  Require([[hub valueForKeyPath:@"emptyTitle.stringValue"] isEqual:@"No runs in this checkout"], @"Missing empty checkout text");
+  [grid selectAll:nil];
+  Require(!hub.selection.count, @"Select All escaped the empty checkout");
+  solo[@"launchID"] = @"second";
+  [watch take:look apps:@[ other, solo ] of:watch.sample];
+  [hub refresh];
+  Require(!hub.selection.count && [hub.window.title isEqual:@"solo, main"], @"Relaunch moved the selection");
+  [grid selectAll:nil];
+  Require(hub.selection.count == 1 && [hub.selection.firstObject.identifier isEqual:@"second"], @"Select All after relaunch");
+  [watch take:look apps:@[ other ] of:watch.sample];
+  [hub refresh];
+  [list selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+  Require([list rowForItem:key] == -1, @"Unselected empty checkout stayed in the sidebar");
+
+  Require(history.ended.count == 50, @"Keep only 50 ended runs");
+  Require([history.ended.firstObject.identifier isEqual:@"run3"], @"Newest 50 first, then crashes first");
+  SRThing *lost = history.ended[1];
+  Require([lost.identifier isEqual:@"run4"] && !lost.info[@"ended"] && [lost.info[@"crashed"] isEqual:@NO], @"Lost server: sort by the last output without inventing an end time");
+  Require([history.ended[2].identifier isEqual:@"run52"] && [history.ended.lastObject.identifier isEqual:@"run5"], @"Oldest and newest recorded end");
+  SRRunDetails *details = [hub valueForKey:@"details"];
+  [details loadViewIfNeeded];
+  CheckLog(details, lost, @"řádek\nlast");
+  NSString *fields = [details valueForKeyPath:@"fields.stringValue"];
+  Require([fields containsString:@"Ended with its server"] && ![fields containsString:@"Ended\t"], @"Unknown end in inspector");
+  NSDictionary *byID = [NSDictionary dictionaryWithObjects:history.ended forKeys:[history.ended valueForKey:@"identifier"]];
+  CheckLog(details, byID[@"run5"], @"řádek\nlast!");
+  CheckLog(details, byID[@"run6"], @"The log now belongs to a newer run.");
+  CheckLog(details, byID[@"run7"], @"bad ÿ\nlast");
+  CheckLog(details, byID[@"run8"], [[@"Last log lines\n" stringByPaddingToLength:15 + 4095 withString:@"č" startingAtIndex:0] stringByAppendingString:@"!"]);
+  Require(!hub.window.visible && !watch.watching, @"The check must stay offscreen");
+}
+
+static void Watch(SRWatch *watch) {
   __block NSSet *said = [NSSet set];
-  SRHub *hub = file ? [[SRHub alloc] initWithWatch:watch] : nil;
-  dispatch_block_t draw = watch.onChange;
-  dispatch_block_t say = ^{
+  __block NSArray<SRThing *> *review;
+  watch.wantsPicture = ^BOOL(SRThing *thing) {
+    return ![thing.info[@"profile"] isEqual:@"hidden"];
+  };
+  __weak SRWatch *weakWatch = watch;
+  watch.onChange = ^{
     NSMutableSet *lines = [NSMutableSet set];
-    for (SRThings *g in watch.groups) {
+    for (SRThings *g in weakWatch.groups) {
       if (g.server) {
-        [lines addObject:[NSString stringWithFormat:@"server %@%@%@", g.server[@"pid"], g.answers ? @"" : @" no-answer", g.overdue ? @" overdue" : g.stopping ? @" stopping" : @""]];
+        [lines addObject:[NSString stringWithFormat:@"server %@%@", g.server[@"pid"], g.answers ? @"" : @" no-answer"]];
       }
       for (SRThing *t in g.all) {
-        [lines addObject:Line(g, t)];
+        NSString *state = @[ @"booting", @"running", @"stopping", @"ended" ][t.state];
+        NSString *name = t.simulator ? t.info[@"name"] : t.info[@"profile"];
+        [lines addObject:[NSString stringWithFormat:@"%@ %@ %@ pid=%d%@%@%@", name, t.simulator ? t.info[@"udid"] : t.identifier, state, t.pid,
+                                                    t.picture ? @" picture" : @"", g.answers ? @"" : @" no-answer", t.leftBehind ? @" unused" : @""]];
       }
     }
-    for (NSString *l in [lines.allObjects sortedArrayUsingSelector:@selector(compare:)]) {
-      if (![said containsObject:l]) {
-        printf("%.2f + %s\n", -begun.timeIntervalSinceNow, l.UTF8String);
+    for (NSString *line in lines) {
+      if (![said containsObject:line]) {
+        printf("+ %s\n", line.UTF8String);
       }
     }
-    for (NSString *l in [said.allObjects sortedArrayUsingSelector:@selector(compare:)]) {
-      if (![lines containsObject:l]) {
-        printf("%.2f - %s\n", -begun.timeIntervalSinceNow, l.UTF8String);
+    for (NSString *line in said) {
+      if (![lines containsObject:line]) {
+        printf("- %s\n", line.UTF8String);
       }
     }
     fflush(stdout);
     said = lines;
   };
-  watch.onChange = ^{
-    if (draw) {
-      draw();
-    }
-    say();
-  };
   watch.watching = YES;
-  __block BOOL over = NO;
   dispatch_async(dispatch_get_global_queue(0, 0), ^{
     char line[1000];
     while (fgets(line, sizeof line, stdin)) {
-      NSArray<NSString *> *words = [[@(line) stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@" "];
+      NSString *command = [@(line) stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
       dispatch_sync(dispatch_get_main_queue(), ^{
-        if (mayPress && [words[0] isEqual:@"stop-unused"]) {
-          [watch stopLeftBehind:watch.leftBehind];
+        if ([command isEqual:@"race"]) {
+          SRThing *t = watch.leftBehind.firstObject;
+          Require(t != nil, @"No unused run to check");
+          NSString *socket = t.group.server[@"socket"];
+          for (id guard in @[ @"900", @NO, @YES, @0, @(-1) ]) {
+            NSDictionary *reply = SRAskServer(socket, @{@"action" : @"quit", @"instance" : t.instance, @"ifUnused" : guard}, 3);
+            Require([reply[@"code"] isEqual:@"usage"], @"An invalid guard must never become an unconditional quit");
+          }
+          // The server sees a run used less than 15 minutes ago, even though the review included it.
+          NSTimeInterval threshold = kSRLeftBehind;
+          kSRLeftBehind = 900;
+          [watch stop:t
+              ifUnused:YES
+            completion:^(BOOL stopped) {
+              kSRLeftBehind = threshold;
+              Require(!stopped && t.state == SRThingRunning && !t.problem && t.canQuit, @"A kept run must return to normal");
+              puts("guard kept the run");
+              fflush(stdout);
+            }];
+        } else if ([command isEqual:@"review"]) {
+          review = watch.leftBehind;
+        } else if ([command isEqual:@"confirm"]) {
+          [watch stopUnused:review
+                       kept:^(NSArray *kept) {
+                         printf("checked, kept %lu\n", (unsigned long)kept.count);
+                         fflush(stdout);
+                       }];
         }
-        for (SRThings *g in mayPress ? watch.groups : @[]) {
-          if ([words[0] isEqual:@"stop-server"] && g.server) {
-            [watch stopServer:g];
-          } else if ([words[0] isEqual:@"force-server"] && g.server) {
+        for (SRThings *g in watch.groups) {
+          if ([command isEqual:@"force-server"] && g.server) {
             [watch forceServer:g];
           }
           for (SRThing *t in g.all) {
-            if (words.count > 1 && [@[ t.identifier, t.info[@"title"] ?: t.info[@"name"] ] containsObject:words[1]]) {
-              if ([words[0] isEqual:@"stop"]) {
-                [watch stop:t];
-              } else if ([words[0] isEqual:@"force"]) {
-                [watch force:t];
-              }
+            if ([command isEqual:[@"stop " stringByAppendingString:t.simulator ? t.name : t.identifier]]) {
+              [watch stop:t];
             }
           }
         }
-        printf("%.2f did %s\n", -begun.timeIntervalSinceNow, [words componentsJoinedByString:@" "].UTF8String);
+        printf("did %s\n", command.UTF8String);
         fflush(stdout);
       });
     }
-    dispatch_async(dispatch_get_main_queue(), ^{
-      over = YES;
-    });
+    exit(0);
   });
-  Wait(5);
-  double cpu = CPU();
-  NSDate *from = [NSDate date];
-  while (!over) {
-    Wait(0.1);
-  }
-  printf("CPU %.2f %% over %.0f s\n", (CPU() - cpu) / -from.timeIntervalSinceNow * 100, -from.timeIntervalSinceNow);
-  if (hub) {
-    Draw(hub, file, NSMakeSize(980, 720));
-  }
-  return 0;
+  [NSRunLoop.mainRunLoop run];
 }
 
 int main(int argc, char **argv) {
   @autoreleasepool {
-    [NSApplication sharedApplication].activationPolicy = NSApplicationActivationPolicyProhibited;
     NSString *what = argc > 1 ? @(argv[1]) : @"";
-    if ([what isEqual:@"draw"] && argc > 2) {
-      return DrawAll(@(argv[2]));
+    if ([what isEqual:@"rules"]) {
+      Rules();
+      Places();
+      Overview();
+      Twins();
+      return 0;
     }
-    NSUserDefaults *options = NSUserDefaults.standardUserDefaults;   // -socket <path> -simulators <prefix> -draw <file> -all YES -unused <seconds>
-    NSString *socket = [options stringForKey:@"socket"], *prefix = [options stringForKey:@"simulators"], *file = [options stringForKey:@"draw"];
-    BOOL all = [options boolForKey:@"all"];
+    NSUserDefaults *options = NSUserDefaults.standardUserDefaults;
+    NSString *socket = [options stringForKey:@"socket"], *prefix = [options stringForKey:@"simulators"];
     kSRLeftBehind = [options doubleForKey:@"unused"] ?: kSRLeftBehind;
     SRWatch *watch = [SRWatch new];
     watch.sees = ^BOOL(NSDictionary *found) {
-      return all || (found[@"socket"] ? [found[@"socket"] isEqual:socket] : prefix && [found[@"name"] hasPrefix:prefix]);
+      return found[@"socket"] ? [found[@"socket"] isEqual:socket] : prefix && [found[@"name"] hasPrefix:prefix];
     };
-    if ([what isEqual:@"watch"]) {
-      return Watch(watch, !all, file);
-    }
-    fprintf(stderr, "usage: hubtest draw <dir> | watch [-socket <path>] [-simulators <prefix>] [-all YES] [-unused <seconds>] [-draw <file>]\n");
-    return 2;
+    Watch(watch);
   }
 }

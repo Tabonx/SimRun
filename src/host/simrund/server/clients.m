@@ -107,9 +107,20 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       }
       if ([action isEqual:@"quit"]) {   // replies once the app has exited
         NSDictionary *err = nil;
-        SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
+        NSString *spec = SRString(d, @"instance");
+        double unused = SRSeconds(d, @"ifUnused", 0);
+        if (d[@"ifUnused"] && (unused <= 0 || !isfinite(unused) || CFGetTypeID((__bridge CFTypeRef)d[@"ifUnused"]) == CFBooleanGetTypeID())) {
+          SendReply(c, SRError(@"usage", @"ifUnused must be a positive number of seconds."), nil);
+          return;
+        }
+        SRRequest *r = unused > 0 ? [self instanceToLookAt:spec profile:nil error:&err]
+                                  : [self instanceMatching:spec profile:SRString(d, @"profile") error:&err];
         if (!r) {
           SendReply(c, err, nil);
+          return;
+        }
+        if (unused > 0 && (![spec isEqual:r.launchID] || r.client || r.session.watched || r.session.runsScript || r.inspectors || -r.lastUsed.timeIntervalSinceNow < unused)) {
+          SendReply(c, SRError(@"in_use", @"This run is in use again."), nil);
           return;
         }
         [r afterExit:^{

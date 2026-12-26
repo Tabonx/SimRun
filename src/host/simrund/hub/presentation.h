@@ -1,0 +1,18 @@
+#pragma once
+#import "watch.h"
+
+@interface SRThing (Presentation)
+@property(readonly) NSString *name, *checkout, *checkoutKey, *profile, *device, *ownerText, *details;
+- (NSString *)statusWithSymbol:(NSString **)symbol tint:(NSColor **)tint;
+@property(readonly) NSString *quitTitle;
+- (BOOL)matches:(NSString *)search;
+- (NSString *)subtitleAmong:(NSArray<SRThing *> *)runs;
+@end
+
+NSString *SRCount(NSUInteger count, NSString *noun);
+NSString *SRTotal(NSArray<SRThing *> *runs);
+BOOL SRCanQuit(NSArray<SRThing *> *runs);
+NSString *SRQuitLabel(NSArray<SRThing *> *runs);
+NSString *SRQuitTitle(NSArray<SRThing *> *runs);
+NSArray<SRThing *> *SRSortedRuns(NSArray<SRThing *> *runs);
+NSDictionary<NSString *, NSString *> *SRCheckoutNames(NSSet<NSString *> *keys);
