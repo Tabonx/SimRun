@@ -158,7 +158,7 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
   [_pasteboard setPid:r.pid usesMac:r.macClipboard];
 }
 - (void)toggleFrame:(id)s {
-  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  NSUserDefaults *defaults = SRDefaults();
   BOOL hidden = ![defaults boolForKey:SRFrameHidden];
   [defaults setBool:hidden forKey:SRFrameHidden];
   for (SRRequest *r in self.requestsWithWindow) {

@@ -1,5 +1,6 @@
 // session.m — window + framebuffer + input for one sim app (see session.h).
 #import "session.h"
+#import "device/environment.h"
 #import "scriptrun.h"
 #import "spawn.h"
 #import "template.h"
@@ -513,7 +514,7 @@ static const NSTimeInterval kLate = 5;
 // Where the last window of this app on this device was, at its scale. Else, or if another is there, to the right of the other app
 // windows (this process's and any standalone viewers'), cascading from the left edge when the screen is full.
 - (void)placeWindow {
-  NSDictionary *place = _placeName ? [NSUserDefaults.standardUserDefaults dictionaryForKey:kPlaces][_placeName] : nil;
+  NSDictionary *place = _placeName ? [SRDefaults() dictionaryForKey:kPlaces][_placeName] : nil;
   NSPoint last = NSMakePoint([place[@"x"] doubleValue], [place[@"top"] doubleValue]);
   NSScreen *there = NSScreen.mainScreen;
   BOOL free = NO;
@@ -567,7 +568,7 @@ static const NSTimeInterval kLate = 5;
   if (!_placeName) {
     return;
   }
-  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  NSUserDefaults *defaults = SRDefaults();
   NSMutableDictionary *places = [[defaults dictionaryForKey:kPlaces] mutableCopy] ?: [NSMutableDictionary dictionary];
   NSRect screen = _window.screenFrame;
   places[_placeName] = @{ @"x": @(NSMinX(screen)), @"top": @(NSMaxY(screen)), @"scale": @(_window.scale) };
@@ -684,7 +685,7 @@ static const NSTimeInterval kLate = 5;
 }
 - (void)willOpenWindow {
   _windowOpen = YES;
-  _window.frameHidden = [NSUserDefaults.standardUserDefaults boolForKey:SRFrameHidden];
+  _window.frameHidden = [SRDefaults() boolForKey:SRFrameHidden];
   [self showControl];
   if (_surface) {   // a closed window's layer is left alone; catch up with the app
     _surfaceLayer.contents = (__bridge id)_surface;

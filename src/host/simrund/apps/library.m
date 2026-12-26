@@ -236,7 +236,7 @@ static BOOL IsUnsealed(NSString *app) {
     }
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
-    NSString *dir = [caches stringByAppendingFormat:@"/%@/GenericAppIcon.app", NSBundle.mainBundle.bundleIdentifier ?: @"dev.simrun.SimRun"];
+    NSString *dir = [caches stringByAppendingFormat:@"/%@/GenericAppIcon.app", SRAppID()];
     NSString *link = [dir stringByAppendingPathComponent:@"Assets.car"];
     if (![[fm destinationOfSymbolicLinkAtPath:link error:nil] isEqualToString:car]) {
       [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
@@ -271,7 +271,7 @@ static BOOL IsUnsealed(NSString *app) {
 - (instancetype)init {
   if ((self = [super init])) {
     _apps = [NSMutableArray array];
-    for (NSString *p in [NSUserDefaults.standardUserDefaults stringArrayForKey:kLibraryKey]) {
+    for (NSString *p in [SRDefaults() stringArrayForKey:kLibraryKey]) {
       if ([NSFileManager.defaultManager fileExistsAtPath:p]) {
         [_apps addObject:[SRAppInfo infoWithPath:p]];
       }
@@ -283,7 +283,7 @@ static BOOL IsUnsealed(NSString *app) {
   return _apps;
 }
 - (void)save {
-  [NSUserDefaults.standardUserDefaults setObject:[_apps valueForKey:@"path"] forKey:kLibraryKey];
+  [SRDefaults() setObject:[_apps valueForKey:@"path"] forKey:kLibraryKey];
   [NSNotificationCenter.defaultCenter postNotificationName:SRLibraryDidChangeNotification object:self];
 }
 - (SRAppInfo *)addPath:(NSString *)path {

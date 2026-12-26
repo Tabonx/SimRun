@@ -463,11 +463,18 @@ class Names(unittest.TestCase):
 
 class Server(unittest.TestCase):
     def test_gives_way_to_another_version_once_nothing_runs_in_it(self):
+        self.gives_way()
+
+    def test_gives_way_to_one_whose_server_was_the_app_itself(self):
+        self.gives_way(lambda app: shutil.rmtree(os.path.join(app, "Contents", "Helpers", "SimRun.app")))
+
+    def gives_way(self, change=lambda app: None):
         simrun("stop")
         directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
         self.addCleanup(shutil.rmtree, directory)
         older = os.path.join(os.path.realpath(directory), "SimRun.app")
         subprocess.run(["ditto", os.path.join(ROOT, "build", "SimRun.app"), older], check=True)
+        change(older)
         lines = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout.splitlines()
         environment = dict(line.removeprefix("export ").split("=", 1) for line in lines)
         environment = {**os.environ, **environment, "SIMRUN_SERVER": os.path.join(older, "Contents", "MacOS", "SimRun")}

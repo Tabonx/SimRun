@@ -16,8 +16,29 @@ static NSString *ExecutableDir(void) {
   }
   return [@(real) stringByDeletingLastPathComponent];
 }
+NSBundle *SRAppBundle(void) {
+  static NSBundle *app;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSString *path = NSBundle.mainBundle.bundlePath;
+    NSRange nested = [path rangeOfString:@"/Contents/Helpers/SimRun.app" options:NSBackwardsSearch | NSAnchoredSearch];
+    app = nested.length ? [NSBundle bundleWithPath:[path substringToIndex:nested.location]] : NSBundle.mainBundle;
+  });
+  return app;
+}
+NSString *SRAppID(void) {
+  return SRAppBundle().bundleIdentifier ?: @"dev.simrun.SimRun";
+}
+NSUserDefaults *SRDefaults(void) {
+  static NSUserDefaults *defaults;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    defaults = SRAppBundle() == NSBundle.mainBundle ? NSUserDefaults.standardUserDefaults : [[NSUserDefaults alloc] initWithSuiteName:SRAppID()];
+  });
+  return defaults;
+}
 static BOOL InAppBundle(void) {
-  return [NSBundle.mainBundle.bundlePath.pathExtension isEqualToString:@"app"];
+  return [SRAppBundle().bundlePath.pathExtension isEqualToString:@"app"];
 }
 static NSString *RealHome(void) {
   struct passwd *pw = getpwuid(getuid());
@@ -436,14 +457,14 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
 }
 
 + (NSString *)preferredRuntimeBuild {
-  NSString *b = [NSUserDefaults.standardUserDefaults stringForKey:kRuntimeKey];
+  NSString *b = [SRDefaults() stringForKey:kRuntimeKey];
   return b.length ? b : nil;
 }
 + (void)setPreferredRuntimeBuild:(NSString *)build {
   if (build.length) {
-    [NSUserDefaults.standardUserDefaults setObject:build forKey:kRuntimeKey];
+    [SRDefaults() setObject:build forKey:kRuntimeKey];
   } else {
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:kRuntimeKey];
+    [SRDefaults() removeObjectForKey:kRuntimeKey];
   }
 }
 
@@ -705,7 +726,7 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   return [self libraryDirectoryForPlatform:SRPlatformIOS];
 }
 + (NSString *)libraryDirectoryForPlatform:(SRPlatform)platform {
-  NSString *lib = InAppBundle() ? [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"lib"]
+  NSString *lib = InAppBundle() ? [SRAppBundle().resourcePath stringByAppendingPathComponent:@"lib"]
                                 : [[ExecutableDir() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"lib"];
   return [platform isEqualToString:SRPlatformWatchOS] ? [lib stringByAppendingPathComponent:@"watchos"] : lib;
 }

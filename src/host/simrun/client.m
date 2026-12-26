@@ -148,6 +148,13 @@ static int FindServer(char *server, size_t n) {
   return 0;
 }
 
+// The app that `executable` is part of. The server's own bundle is inside it, and its files in Contents/Helpers.
+static NSString *AppOf(const char *executable) {
+  NSString *path = @(executable);
+  NSUInteger end = [path rangeOfString:@"/Contents/"].location;
+  return end == NSNotFound ? path : [path substringToIndex:end];
+}
+
 // libSystem (libquarantine): the child is responsible for itself, not the app that ran us
 extern int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t *attrs, int disclaim);
 
@@ -246,8 +253,8 @@ void FollowServer(char **argv) {
   pid_t pid = 0;
   socklen_t size = sizeof pid;
   BOOL known = s >= 0 && !getsockopt(s, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) && proc_pidpath(pid, running, sizeof running) > 0;
-  NSString *theirs = known ? [@(running).stringByDeletingLastPathComponent.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Helpers/simrun"] : nil;
-  if (!known || !strcmp(running, wanted) || proc_pidpath(getpid(), own, sizeof own) <= 0 || [theirs isEqualToString:@(own)]) {
+  NSString *theirs = known ? [AppOf(running) stringByAppendingPathComponent:@"Contents/Helpers/simrun"] : nil;
+  if (!known || [AppOf(running) isEqualToString:AppOf(wanted)] || proc_pidpath(getpid(), own, sizeof own) <= 0 || [theirs isEqualToString:@(own)]) {
     if (s >= 0) {
       close(s);
     }

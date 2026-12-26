@@ -327,9 +327,9 @@ static NSImage *Symbol(NSString *name, NSString *description) {
     return;
   }
   if (!_expanded) {
-    _expanded = [NSMutableSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:kExpandedKey] ?: @[]];
+    _expanded = [NSMutableSet setWithArray:[SRDefaults() stringArrayForKey:kExpandedKey] ?: @[]];
   }
-  NSString *path = [self selectedApp].path ?: [NSUserDefaults.standardUserDefaults stringForKey:kSelectionKey];
+  NSString *path = [self selectedApp].path ?: [SRDefaults() stringForKey:kSelectionKey];
   [self buildSidebar];
   _restoring = YES;
   [_table reloadData];
@@ -384,7 +384,7 @@ static NSImage *Symbol(NSString *name, NSString *description) {
 - (void)selectionChanged {
   SRAppInfo *a = [self selectedApp];
   if (a) {
-    [NSUserDefaults.standardUserDefaults setObject:a.path forKey:kSelectionKey];
+    [SRDefaults() setObject:a.path forKey:kSelectionKey];
   }
   _detail.libraryEmpty = SRLibrary.shared.apps.count == 0;
   _detail.app = a;
@@ -886,7 +886,7 @@ typedef struct {
     return;
   }
   [_expanded addObject:a.path];
-  [NSUserDefaults.standardUserDefaults setObject:_expanded.allObjects forKey:kExpandedKey];
+  [SRDefaults() setObject:_expanded.allObjects forKey:kExpandedKey];
 }
 - (void)outlineViewItemWillCollapse:(NSNotification *)n {
   SRAppInfo *a = n.userInfo[@"NSObject"];
@@ -898,7 +898,7 @@ typedef struct {
     return;
   }
   [_expanded removeObject:a.path];
-  [NSUserDefaults.standardUserDefaults setObject:_expanded.allObjects forKey:kExpandedKey];
+  [SRDefaults() setObject:_expanded.allObjects forKey:kExpandedKey];
   if (_selectAfterCollapse == a) {
     [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)[_table rowForItem:a]] byExtendingSelection:NO];
   }

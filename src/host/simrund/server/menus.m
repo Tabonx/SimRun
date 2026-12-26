@@ -156,7 +156,7 @@
     return r.crash.details[@"report"] != nil;
   }
   if (a == @selector(toggleFrame:)) {
-    item.title = [NSUserDefaults.standardUserDefaults boolForKey:SRFrameHidden] ? @"Show Frame" : @"Hide Frame";
+    item.title = [SRDefaults() boolForKey:SRFrameHidden] ? @"Show Frame" : @"Hide Frame";
     return YES;
   }
   if (a == @selector(showFrontAppLayers:)) {

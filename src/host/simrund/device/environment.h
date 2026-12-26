@@ -3,6 +3,12 @@
 #pragma once
 #import <Foundation/Foundation.h>
 
+// SimRun.app, also in the server, whose own bundle is inside it (Contents/Helpers/SimRun.app).
+NSBundle *SRAppBundle(void);
+NSString *SRAppID(void);
+// The settings, which the interface and the server share.
+NSUserDefaults *SRDefaults(void);
+
 // The simulator platforms SimRun runs apps for, named as simctl names them.
 typedef NSString *SRPlatform NS_TYPED_ENUM;
 extern SRPlatform const SRPlatformIOS;       // "iOS"

@@ -7,6 +7,7 @@
 #import <Cocoa/Cocoa.h>
 #include <sys/stat.h>
 #include "clitool.h"
+#import "device/environment.h"
 
 static NSString *const kBinDir = @"/usr/local/bin", *const kLink = @"/usr/local/bin/simrun";
 static BOOL gInstalling;
@@ -14,7 +15,7 @@ static BOOL gInstalling;
 typedef NS_ENUM(NSInteger, SRLinkState) { SRLinkNone, SRLinkOurs, SRLinkOther, SRLinkFolder };
 
 static NSString *Helper(void) {
-  NSString *p = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simrun"];
+  NSString *p = [SRAppBundle().bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simrun"];
   return access(p.fileSystemRepresentation, X_OK) == 0 ? p : nil;
 }
 

@@ -1,6 +1,7 @@
 // launchoptions.m — see launchoptions.h.
 #import "launchoptions.h"
 #import "library.h"
+#import "device/environment.h"
 
 // { app path: { runtime, device, microphone, arguments, environment, switches,   (its default profile's)
 //               profiles: { name: { runtime, device, ... } } } }      (its other profiles')
@@ -60,7 +61,7 @@ static NSArray<NSString *> *ShellWords(NSString *s) {
 }
 
 + (NSDictionary *)allSaved {
-  NSDictionary *d = [NSUserDefaults.standardUserDefaults dictionaryForKey:kOptionsKey];
+  NSDictionary *d = [SRDefaults() dictionaryForKey:kOptionsKey];
   return [d isKindOfClass:NSDictionary.class] ? d : @{};
 }
 
@@ -133,12 +134,12 @@ static NSArray<NSString *> *ShellWords(NSString *s) {
   } else {
     [all removeObjectForKey:path];
   }
-  [NSUserDefaults.standardUserDefaults setObject:all forKey:kOptionsKey];
+  [SRDefaults() setObject:all forKey:kOptionsKey];
 }
 + (void)removeOptionsForAppAtPath:(NSString *)path {
   NSMutableDictionary *all = [[self allSaved] mutableCopy];
   [all removeObjectForKey:path];
-  [NSUserDefaults.standardUserDefaults setObject:all forKey:kOptionsKey];
+  [SRDefaults() setObject:all forKey:kOptionsKey];
 }
 
 + (void)removeOptionsForAppAtPath:(NSString *)path profile:(NSString *)profile {

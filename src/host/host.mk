@@ -50,7 +50,7 @@ SIMRUND_LINK := $(REMOTE_LINK) -framework Cocoa -framework QuartzCore -framework
   -framework SystemConfiguration -framework Network -framework CoreVideo -lz
 $(BIN)/simrund: $(SIMRUND_OBJ) $(REMOTE_STAMP) $(REMOTE_NEEDS) | $(BIN)
 	$(MAC_LINK) $(SIMRUND_OBJ) $(SIMRUND_LINK) \
-	  -Wl,-rpath,@executable_path/../Frameworks -Wl,-rpath,@executable_path/../../vendor -o $@
+	  -Wl,-rpath,@executable_path/../Frameworks -Wl,-rpath,@executable_path/../../../../Frameworks -Wl,-rpath,@executable_path/../../vendor -o $@
 
 # App icon: the Icon Composer document compiled into Assets.car (Liquid Glass icon) and AppIcon.icns (fallback). Xcode
 # 26's actool can't read what Xcode 27 writes in it, so on 26 the document is rewritten first (mk/downgrade-icon.py).
@@ -79,12 +79,21 @@ $(ICON)/Assets.car: $(ICON_INPUTS)
 # changed: the bundle's time is when it was last made.
 APP := $(BUILD)/SimRun.app
 SKILL_FILES := $(shell find skills -type f ! -name .DS_Store)
-$(APP): resources/Info.plist $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
+# The server is an app of its own inside SimRun.app, so that opening SimRun never reaches it, and it has the Dock icon of the
+# app it runs. The Dock calls it by its folder's name.
+SERVER_INFO := $(BUILD)/server/Info.plist
+$(SERVER_INFO): resources/Info.plist
+	@mkdir -p $(@D) && cp $< $@
+	@plutil -replace CFBundleIdentifier -string dev.simrun.SimRun.server $@ && plutil -remove CFBundleDocumentTypes $@
+$(APP): resources/Info.plist $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
         $(WATCHLIBS) $(SKILL_FILES) $(foreach p,$(REMOTE_PARTS),$(lastword $(subst =, ,$(p)))) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
 	  Contents/Info.plist=resources/Info.plist \
 	  Contents/MacOS/SimRun=$(BIN)/simrund \
 	  Contents/Helpers/=$(BIN)/simrun \
+	  Contents/Helpers/SimRun.app/Contents/Info.plist=$(SERVER_INFO) \
+	  Contents/Helpers/SimRun.app/Contents/MacOS/SimRun=$(BIN)/simrund \
+	  Contents/Helpers/SimRun.app/Contents/Resources/=$(ICON)/AppIcon.icns \
 	  Contents/Helpers/=$(BIN)/simbox \
 	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns skills,Contents/Resources/=$(f)) \
 	  $(foreach f,$(BIN)/simns $(SIMLIBS),Contents/Resources/lib/=$(f)) \
