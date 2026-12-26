@@ -82,9 +82,10 @@ SKILL_FILES := $(shell find skills -type f ! -name .DS_Store)
 # The server is an app of its own inside SimRun.app, so that opening SimRun never reaches it, and it has the Dock icon of the
 # app it runs. The Dock calls it by its folder's name.
 SERVER_INFO := $(BUILD)/server/Info.plist
-$(SERVER_INFO): resources/Info.plist
+$(SERVER_INFO): resources/Info.plist src/host/host.mk
 	@mkdir -p $(@D) && cp $< $@
 	@plutil -replace CFBundleIdentifier -string dev.simrun.SimRun.server $@ && plutil -remove CFBundleDocumentTypes $@
+	@plutil -insert LSUIElement -bool true $@   # else it flashes in the Dock at each start, before main.m says so
 $(APP): resources/Info.plist $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
         $(WATCHLIBS) $(SKILL_FILES) $(foreach p,$(REMOTE_PARTS),$(lastword $(subst =, ,$(p)))) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
