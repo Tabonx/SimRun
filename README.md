@@ -38,8 +38,8 @@ window, controlled with your mouse, trackpad and keyboard.
 ## What you need
 
 - A Mac with Apple silicon
-- Xcode, with an iOS Simulator runtime installed (SimRun uses the newest one it finds; pick another in SimRun ▸ iOS
-  Runtime, or for one app with Launch With…). For Apple Watch apps, a watchOS Simulator runtime too
+- Xcode, with an iOS Simulator runtime installed (SimRun uses the newest one it finds; pick another in the
+  Settings, or for one app with Launch With…). For Apple Watch apps, a watchOS Simulator runtime too
 
 System Integrity Protection (SIP) can stay on, as macOS has it by default.
 
@@ -88,11 +88,14 @@ Open SimRun from your Applications folder if you downloaded it, or from the buil
 open build/SimRun.app
 ```
 
-SimRun opens its launcher: your apps in the sidebar, and the selected app's details on the right: its version, the
+SimRun shows everything that runs on your Mac. The first time it also offers to stay in the menu bar, where you see how many
+apps run, reach each of them and find out when one of yours has crashed.
+
+**Run App…** (⌘N) opens the launcher: your apps in the sidebar, and the selected app's details on the right: its version, the
 device and iOS runtime it runs as, and its **Profiles** (its data containers and what is running in each). To add an
 app, do any of the following:
 
-- Drag an iOS Simulator `.app` onto the launcher window or onto SimRun's Dock icon.
+- Drag an iOS Simulator `.app` onto the launcher window, or onto SimRun in Finder or the Dock.
 - Click **+** in the toolbar, or choose **File ▸ Add App…**
 - Choose **File ▸ Add Xcode Simulator Builds** to add everything you've built for the Simulator in Xcode.
 - In Finder, right-click an app and choose **Open With ▸ SimRun**.
@@ -124,11 +127,11 @@ The app opens in a window, and its output appears in your terminal. Press Ctrl-C
 The window's frame says which checkout and branch the app is from.
 Closing the window leaves the app running, and `simrun show Showcase` opens it again. An app nobody uses for 30 minutes quits by itself.
 Anything after the app's path is passed to the app as launch arguments. `simrun` is also inside the app, at
-`SimRun.app/Contents/Helpers/simrun`. To type just `simrun`, choose **SimRun ▸ Install Command Line Tool…**: it
+`SimRun.app/Contents/Helpers/simrun`. To type just `simrun`, choose **Settings ▸ Install…**: it
 links `/usr/local/bin/simrun` to the one in the app, asking for an administrator's password if it needs one.
 
-If SimRun isn't open, this starts it in the background without the launcher. It quits by itself after 10 minutes
-with no apps running.
+The apps run in a server that this starts in the background, whether or not SimRun is open. It quits by itself after 10
+minutes with no apps running.
 
 ## Tips
 
@@ -210,8 +213,8 @@ with no apps running.
   app. It shows the tree of views or layers, a copy of the screen made of real layers (flat, or spread out in 3D), and
   an inspector for the selected layer. `simrun inspect MyApp` prints the tree as text. See
   [inspect.md](docs/inspect.md).
-- **Use your apps from another computer or a phone**: SimRun ▸ Remote Control ▸ Enabled (or `simrun remote on`) serves a web
-  page that streams a running app's screen over WebRTC and takes your clicks, scrolling and typing. Anyone with the
+- **Use your apps from another computer or a phone**: with the phone switched on in the Settings (or `simrun remote on`), SimRun
+  serves a web page that streams a running app's screen over WebRTC and takes your clicks, scrolling and typing. Anyone with the
   link can use your apps, so share it carefully. See [remote.md](docs/remote.md).
 - **Manage the background SimRun** with `simrun status`, `simrun stop` and `simrun log`. The log is the first place
   to look when an app fails to start. `simrun help` lists every command.

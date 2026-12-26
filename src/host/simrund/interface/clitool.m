@@ -1,4 +1,4 @@
-// clitool.m — SimRun ▸ Install Command Line Tool… (clitool.h).
+// clitool.m — see clitool.h.
 //
 // /usr/local/bin is on the default PATH (/etc/paths) but belongs to root on a fresh Mac, so the link is made directly
 // when the user can write there (Homebrew on Intel Macs makes it theirs) and otherwise by `do shell script ... with
@@ -7,6 +7,10 @@
 #import <Cocoa/Cocoa.h>
 #include <sys/stat.h>
 #include "clitool.h"
+#include "installed.h"
+#include "interface.h"
+#import "device/environment.h"
+#include "simrund_proto.h"
 
 static NSString *const kBinDir = @"/usr/local/bin", *const kLink = @"/usr/local/bin/simrun";
 static BOOL gInstalling;
@@ -14,7 +18,7 @@ static BOOL gInstalling;
 typedef NS_ENUM(NSInteger, SRLinkState) { SRLinkNone, SRLinkOurs, SRLinkOther, SRLinkFolder };
 
 static NSString *Helper(void) {
-  NSString *p = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simrun"];
+  NSString *p = [SRLastingApp() stringByAppendingPathComponent:@"Contents/Helpers/simrun"];
   return access(p.fileSystemRepresentation, X_OK) == 0 ? p : nil;
 }
 
@@ -87,13 +91,9 @@ static NSString *LinkAsAdmin(NSString *helper) {
   return err[NSAppleScriptErrorMessage] ?: @"The administrator script failed.";
 }
 
-static void Report(NSString *title, NSString *text, NSAlertStyle style) {
-  NSAlert *al = [NSAlert new];
-  al.messageText = title;
-  al.informativeText = text;
-  al.alertStyle = style;
+static void Report(NSString *title, NSString *text) {
   [NSApp activateIgnoringOtherApps:YES];   // back from the password dialog
-  [al runModal];
+  [SRAlert(title, text) runModal];
 }
 
 @implementation SRCommandLineTool
@@ -102,7 +102,17 @@ static void Report(NSString *title, NSString *text, NSAlertStyle style) {
   return !gInstalling && Helper() != nil;
 }
 
-+ (void)install {
+// From a terminal: a link there or where tools/publish makes one.
++ (BOOL)installed {
+  for (NSString *link in @[ kLink, [@(simrund_home()) stringByAppendingPathComponent:@".local/bin/simrun"] ]) {
+    if (access(link.fileSystemRepresentation, X_OK) == 0 && [SRRealPath(link) hasSuffix:@"/Contents/Helpers/simrun"]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
++ (void)installThen:(dispatch_block_t)done {
   NSString *helper = Helper();
   if (!helper || gInstalling) {
     return;
@@ -112,15 +122,13 @@ static void Report(NSString *title, NSString *text, NSAlertStyle style) {
     case SRLinkNone:
       break;
     case SRLinkOurs:
-      Report(@"The simrun command is already installed", [NSString stringWithFormat:@"%@ links to the simrun in this copy of SimRun.", kLink], NSAlertStyleInformational);
+      done();
       return;
     case SRLinkFolder:
-      Report(@"Couldn't install the simrun command", [NSString stringWithFormat:@"%@ is a folder. Move it away, then try again.", kLink], NSAlertStyleWarning);
+      Report(@"Couldn't install the simrun command", [NSString stringWithFormat:@"%@ is a folder. Move it away, then try again.", kLink]);
       return;
     case SRLinkOther: {
-      NSAlert *al = [NSAlert new];
-      al.messageText = @"Replace the existing simrun command?";
-      al.informativeText = [NSString stringWithFormat:@"%@ already exists. %@\n\nReplacing it links it to the simrun in this copy of SimRun.", kLink, what];
+      NSAlert *al = SRAlert(@"Replace the existing simrun command?", [NSString stringWithFormat:@"%@ already exists. %@\n\nReplacing it links it to the simrun in this copy of SimRun.", kLink, what]);
       [al addButtonWithTitle:@"Replace"];
       [al addButtonWithTitle:@"Cancel"];
       if ([al runModal] != NSAlertFirstButtonReturn) {
@@ -131,11 +139,11 @@ static void Report(NSString *title, NSString *text, NSAlertStyle style) {
 
   int e = LinkDirectly(helper);
   if (e == 0) {
-    [self reportInstalled];
+    done();
     return;
   }
   if (e != EACCES && e != EPERM) {
-    Report(@"Couldn't install the simrun command", [NSString stringWithFormat:@"%@: %s", kLink, strerror(e)], NSAlertStyleWarning);
+    Report(@"Couldn't install the simrun command", [NSString stringWithFormat:@"%@: %s", kLink, strerror(e)]);
     return;
   }
   gInstalling = YES;
@@ -144,18 +152,12 @@ static void Report(NSString *title, NSString *text, NSAlertStyle style) {
     dispatch_async(dispatch_get_main_queue(), ^{
       gInstalling = NO;
       if (!failure) {
-        [self reportInstalled];
+        done();
       } else if (failure.length) {
-        Report(@"Couldn't install the simrun command", failure, NSAlertStyleWarning);
+        Report(@"Couldn't install the simrun command", failure);
       }
     });
   });
-}
-
-+ (void)reportInstalled {
-  Report(@"Installed the simrun command",
-         [NSString stringWithFormat:@"%@ now links to the simrun in this copy of SimRun. Open a new terminal window and run `simrun help`.", kLink],
-         NSAlertStyleInformational);
 }
 
 @end

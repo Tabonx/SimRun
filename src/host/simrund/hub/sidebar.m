@@ -31,6 +31,11 @@
   self.view = scroll;
   _selection = [NSUserDefaults.standardUserDefaults stringForKey:@"RunSidebar"] ?: @"All Runs";
 }
+- (void)select:(NSString *)page {
+  _selection = page;
+  _counts = nil;
+  self.onSelect();
+}
 - (void)show:(NSArray<SRThing *> *)runs names:(NSDictionary<NSString *, NSString *> *)names unused:(NSUInteger)unused ended:(NSUInteger)ended {
   NSMutableDictionary *counts = [NSMutableDictionary dictionary];
   NSUInteger total = 0;

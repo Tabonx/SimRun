@@ -3,6 +3,12 @@
 #pragma once
 #import <Foundation/Foundation.h>
 
+// SimRun.app, also in the server, whose own bundle is inside it (Contents/Helpers/SimRun.app).
+NSBundle *SRAppBundle(void);
+NSString *SRAppID(void);
+// The settings, which the interface and the server share.
+NSUserDefaults *SRDefaults(void);
+
 // The simulator platforms SimRun runs apps for, named as simctl names them.
 typedef NSString *SRPlatform NS_TYPED_ENUM;
 extern SRPlatform const SRPlatformIOS;       // "iOS"
@@ -48,13 +54,12 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // runtime); nil if none. runtimeMatching: is iOS's.
 + (SRRuntime *)runtimeMatching:(NSString *)spec;
 + (SRRuntime *)runtimeMatching:(NSString *)spec platform:(SRPlatform)platform;
-// The runtime chosen in SimRun ▸ iOS Runtime (its build version; nil = the newest installed). Takes effect the next
+// The runtime chosen in the Settings (its build version; nil = the newest installed). Takes effect the next
 // time SimRun starts: runtimeRoot is read once.
 @property (class, copy) NSString *preferredRuntimeBuild;
 // This process's runtime, which its shared simns and daemons run on and apps use unless they have their own:
 // SIMRUN_RUNTIME_ROOT, else the preferred runtime, else the newest installed one; nil if none.
 + (NSString *)runtimeRoot;
-+ (BOOL)runtimeRootFromEnvironment;   // SIMRUN_RUNTIME_ROOT chose it
 // What apps of `platform` run on unless they have their own runtime: for iOS, runtimeRoot's; for watchOS,
 // SIMRUN_WATCH_RUNTIME_ROOT, else the newest installed watchOS runtime; nil if none.
 + (SRRuntime *)defaultRuntimeForPlatform:(SRPlatform)platform;

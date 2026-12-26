@@ -7,7 +7,7 @@
 #include "simrund_proto.h"
 
 NSTimeInterval kSRLeftBehind = 15 * 60;
-static const NSTimeInterval kEvery = 1, kDetailsEvery = 5, kPictureEvery = 2, kInUse = 60;
+static const NSTimeInterval kEvery = 1, kCalmlyEvery = 60, kNoAnswerEvery = 5, kDetailsEvery = 5, kPictureEvery = 2, kInUse = 60;
 // SimRun kills an app that hasn't quit after 5 s; a simulator takes 3 s, and more on a busy Mac
 static const NSTimeInterval kQuitTakes = 8, kShutdownTakes = 25, kPictureTakes = 5;
 static const size_t kPictureHeight = 640;
@@ -173,13 +173,17 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
     return;
   }
   __weak SRWatch *weakSelf = self;
-  _timer = [NSTimer scheduledTimerWithTimeInterval:kEvery
+  NSTimeInterval every = _calm ? kCalmlyEvery : kEvery;
+  _timer = [NSTimer scheduledTimerWithTimeInterval:every
                                            repeats:YES
                                              block:^(NSTimer *t) {
                                                [weakSelf beat];
                                              }];
-  _timer.tolerance = kEvery / 10;
+  _timer.tolerance = every / 10;
   notify_register_dispatch(SIMRUND_CHANGED, &_token, dispatch_get_main_queue(), ^(int token) {
+    if (weakSelf.calm) {
+      [weakSelf look];
+    }
     [weakSelf askAll];
   });
   _looked = NO;
@@ -409,6 +413,13 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
       if (s.askAgain && (self.watching || s.afterAnswer.count)) {
         s.askAgain = NO;
         [self ask:s];
+      } else if (!s.answers && self.calm) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kNoAnswerEvery * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+          if (self.watching && [self->_servers containsObject:s]) {
+            [self look];
+            [self ask:s];
+          }
+        });
       }
       [self changed];
       [self takePictures];

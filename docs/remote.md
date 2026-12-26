@@ -16,8 +16,7 @@ app's window sends them. This was verified end to end:
   starts WebKit's keyboard input session (the soft keyboard), and typing reaches the app
   ([below](#the-soft-keyboard)).
 
-Turn it on with **SimRun ▸ Remote Control ▸ Enabled** (the link is copied to the clipboard; **Copy Link** copies it
-again) or `simrun remote on`. The page is
+Turn it on in the **Settings** (Let my phone see and use the runs), which show the link as a QR code, or with `simrun remote on`. The page is
 at `http://<this Mac>.local:7810/#<access key>`. The setting is kept for later launches.
 
 ```
@@ -33,8 +32,8 @@ POST /api/connect?app=<pid> { offer } ──────▶  SRRemotePeer: answe
 ## Pieces
 
 - **The code** is in `src/host/simrund/remote/`, part of SimRun's executable. `simrund.m` makes one `SRRemoteControl`
-  (`remote.h`) at launch, turns it on if the setting says so, and gives it the menu items and the CLI's `remote`
-  request.
+  (`remote.h`) at launch, turns it on if the setting says so, and answers the `remote`
+  request of the CLI and the Settings.
 - **The page** is `resources/remote.html`, copied to `Contents/Resources/remote.html`. It is read from there on each
   `GET /`, so editing it in the built app shows on the next reload.
 - **WebRTC** (`Contents/Frameworks/WebRTC.framework`) is linked by SimRun. It loads at every launch, remote control
@@ -96,13 +95,13 @@ that can't reach each other directly need a TURN server.
 - **Access key:** every API request needs the access key (`Authorization: Bearer <key>`), compared in constant time.
   It is 128 random bits, kept in SimRun's defaults (`SRRemoteControlToken`). It goes in the link's fragment, so it
   isn't sent with the page request, and the page sends it only to the API.
-- **New link:** **SimRun ▸ Remote Control ▸ Reset Link** (`simrun remote new-link`) changes the key. Links given out before
+- **New link:** **New Link…** in the Settings (`simrun remote new-link`) changes the key. Links given out before
   stop working, and their viewers are disconnected.
 - **Encryption and exposure:** the page and API are plain HTTP, and the media is encrypted (DTLS-SRTP). It listens on
   every interface, so anyone who can reach the port and has the link can use every running app. To reach it from
   elsewhere, use a VPN (Tailscale), or put it behind HTTPS with real authentication. Don't forward the port as it is.
 - **Not exposed:** scripts (`eval`), inspection, document pickers and the pasteboard aren't exposed.
-- **Viewer count:** the SimRun ▸ Remote Control item shows how many viewers there are ("Remote Control (2 viewers)").
+- **Viewer count:** the Settings show how many viewers are connected.
 
 ## Messages on the data channel
 

@@ -21,6 +21,7 @@ NSString *OwnApp(void);
 // When the SimRun that runs is another one than ours, such as the version before an update: it quits if nothing runs in
 // it, else its own simrun carries on with argv in our place.
 void FollowServer(char **argv);
+NSString *OtherSimrun(void);   // as FollowServer(), but only says which simrun would carry on, or nil
 
 // ---- printing
 extern BOOL gJSON;   // --json: one JSON object on stdout, errors included
@@ -34,6 +35,9 @@ NSDictionary *AppJSON(NSDictionary *instance);   // a running app, as --json des
 NSString *ErrorText(NSDictionary *error);        // its message, and for an app that is gone the end of its log and where it crashed
 NSString *CrashText(NSDictionary *exit);         // why an app that is gone crashed; "" if it didn't
 NSDictionary *ExitJSON(NSDictionary *exit);
+
+// Shows all runs in the interface, the SimRun a person opens, which is started if need be. Else behind the window in front.
+NSDictionary *OpenInterface(BOOL front);   // the error
 
 // ---- options
 NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,

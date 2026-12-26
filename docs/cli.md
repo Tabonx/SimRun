@@ -34,7 +34,7 @@ window opens in front for a person in a terminal, and behind the others for an a
 **Take Over**; commands work either way.
 
 An app that nobody has used for 30 minutes is quit: no command was given to it, no script ran in it and no one clicked or typed
-in it (`SIMRUN_APP_IDLE`, in seconds, 0 for never). The next command says so, and `relaunch` starts it again. Not while its
+in it (`SIMRUN_APP_IDLE`, in seconds, 0 for never; a person can switch it off in the Settings). The next command says so, and `relaunch` starts it again. Not while its
 `simrun run` still waits for it, nor while a person watches it and for 5 minutes after. A window that an agent opened counts
 once a person has brought it to the front.
 

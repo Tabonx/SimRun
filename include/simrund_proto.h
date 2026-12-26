@@ -52,8 +52,8 @@
 //               screenshot, `height` pixels high, that doesn't count as using the app (none before its first frame);
 //               { unchanged: true } if the app has drawn nothing after the frame whose `drawn` is given as `since`
 //   front       { instance: string, profile?, owner?: string } -> { ok: true }   its window opens and comes to the front,
-//               for an agent (run's owner) behind the others. Without an owner, from an older simrun: to the front
-//   hub         { owner?: string } -> { ok: true }   opens the overview (docs/hub.md), as front does
+//               for an agent (run's owner) behind the others. Without an owner, from an older simrun: to the front. The launch ID
+//               of a run that crashed brings the window it has left
 //   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number,
 //               video?: string, sheet?: string }
 //               run JavaScript in the app (the script module, scripting.md), waiting for the app first if it is still
@@ -85,7 +85,7 @@
 //               the apps on that one's runtime (webkit.md); starts what listens there
 //   stop        -> { ok: true }, then SimRun quits (ending every app)
 //   retire      -> { ok: true }, then SimRun quits, if nobody uses it; else an error, code in_use
-//   show        { open: [string] } (no reply) a second SimRun instance handing over: show the launcher, open these apps
+//   show        { open?: [string] } -> { ok: true }   shows the launcher and opens these apps in it
 // Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
 // timeout, app_exited, launch_failed, already_running, script_failed, no_log, no_such_state or failed. An app that is gone also has log
 // and exit: { pid: int, process: string, reason: string, status: int | signal: string }, and after a crash
@@ -187,8 +187,8 @@ static inline void simrund_beside_log(const char *name, char *buf, size_t n) {
 static inline void simrund_crash_dir(char *buf, size_t n) {
   simrund_beside_log("crashes", buf, n);
 }
-// Where it keeps the last 50 runs, for other processes to read, also once it has quit: <launchID>.plist, a dictionary
-// with what `list` says of the app that doesn't change, and
+// Where it keeps the last 50 runs and the last 50 of a person's before them, for other processes to read, also once
+// it has quit: <launchID>.plist, a dictionary with what `list` says of the app that doesn't change, and
 //   server: its SimRun's pid; repository?, branch?, root?, folder?: what was checked out where it was run from (SRWorkTreeOf); built?: the date of its executable
 // and, once it has ended (a run without that whose server is gone has ended with it):
 //   ended: date; exit: as in an error reply; crashed: bool; and after a crash, a moment later, exit.why, exit.where

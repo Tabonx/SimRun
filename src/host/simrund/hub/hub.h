@@ -1,11 +1,14 @@
 #pragma once
 #import "watch.h"
 
+extern NSNotificationName const SRHubShowedCrash; // its details. The object is the launch ID
+
 @interface SRHub : NSObject
 + (instancetype)shared;
 - (instancetype)initWithWatch:(SRWatch *)watch;
 - (void)showInFront:(BOOL)front;
 - (void)reviewUnused;
+- (void)showEnded:(NSString *)launchID; // the details of that run
 @property(readonly) SRWatch *watch;
 @property(readonly) NSWindow *window;
 @end

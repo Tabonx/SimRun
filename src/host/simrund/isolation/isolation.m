@@ -86,7 +86,7 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
       Quoted([[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Containers/Data"]), Subpaths(readable), Subpaths(writable), kExtension];
   NSString *box = [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"simbox"];
   if (![NSFileManager.defaultManager isExecutableFileAtPath:box]) {
-    box = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simbox"];
+    box = [SRAppBundle().bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simbox"];
   }
   return [@[ box, profile ] arrayByAddingObjectsFromArray:argv];
 }

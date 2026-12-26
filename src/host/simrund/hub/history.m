@@ -60,20 +60,22 @@ static NSArray *Read(NSSet *folders, SRLook *look) {
     }
     // A server can disappear without recording an end. Its last output is only a lower bound.
     NSDate *last = run[@"ended"] ?: run[@"started"];
-    if (!run[@"ended"] && log && !run[@"logReused"]) {
-      NSDate *written = [fm attributesOfItemAtPath:log error:nil].fileModificationDate;
-      if (written) {
-        last = [last laterDate:written];
-      }
+    NSDate *written = log && !run[@"logReused"] ? [fm attributesOfItemAtPath:log error:nil].fileModificationDate : nil;
+    if (!run[@"ended"] && written) {
+      last = [last laterDate:written];
+    } else if ([written timeIntervalSinceDate:last] > 60) { // by a newer run whose record is gone
+      run[@"logReused"] = @YES;
     }
     run[@"lastSeen"] = last;
   }
   NSSortDescriptor *recent = [NSSortDescriptor sortDescriptorWithKey:@"lastSeen" ascending:NO];
   NSArray *all = [byLaunch.allValues sortedArrayUsingDescriptors:@[ recent ]];
-  NSArray *last = [all subarrayWithRange:NSMakeRange(0, MIN(50, all.count))];
+  NSIndexSet *kept = [all indexesOfObjectsPassingTest:^BOOL(NSDictionary *run, NSUInteger i, BOOL *stop) {
+    return i < 50 || ([run[@"crashed"] boolValue] && [run[@"by"] isEqual:@"person"]);
+  }];
   NSArray *order = @[ [NSSortDescriptor sortDescriptorWithKey:@"crashed" ascending:NO], recent ];
   NSMutableArray *ended = [NSMutableArray array];
-  for (NSDictionary *info in [last sortedArrayUsingDescriptors:order]) {
+  for (NSDictionary *info in [[all objectsAtIndexes:kept] sortedArrayUsingDescriptors:order]) {
     [ended addObject:[SRThing ended:info]];
   }
   return ended;

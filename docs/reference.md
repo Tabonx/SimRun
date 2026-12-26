@@ -66,7 +66,7 @@ them in Launch With….
 
 | Variable | Effect |
 |---|---|
-| `SIMRUN_RUNTIME_ROOT=<…/RuntimeRoot>` | SimRun's own runtime, instead of the one chosen in SimRun ▸ iOS Runtime (default: the newest installed): its shared services', and apps' unless they have their own (Launch With…, `simrun run --runtime`) |
+| `SIMRUN_RUNTIME_ROOT=<…/RuntimeRoot>` | SimRun's own runtime, instead of the one chosen in the Settings (default: the newest installed): its shared services', and apps' unless they have their own (Launch With…, `simrun run --runtime`) |
 | `SIMRUN_WATCH_RUNTIME_ROOT=<…/RuntimeRoot>` | The watchOS runtime watch apps run on unless they have their own, instead of the newest installed ([watchos.md](watchos.md)) |
 | `SIMRUN_DEVICE=<identifier or name>` | The device type apps run as unless they have their own (Launch With…, `simrun run --device`), e.g. `"iPhone SE (3rd generation)"`, when their runtime supports it; else the runtime's default ([architecture.md](architecture.md#devices)). `simrun devices` lists them |
 | `SIMRUN_METRICS=dir` | Where the devices' display metrics are kept (default `~/Library/Caches/dev.simrun.SimRun/DeviceMetrics`) ([fidelity.md](fidelity.md#the-devices-metrics)) |
@@ -90,7 +90,7 @@ them in Launch With….
 | `SIMRUND_PERMISSIONS=microphone:denied,camera:denied,audio-capture:authorized` | SimRun pretends macOS has given it these permissions (`denied`, `authorized`, `restricted` or `undetermined`), never asking macOS: to test what apps do without the microphone or camera ([microphone.md](microphone.md#permission), [camera.md](camera.md#permission)) |
 | `SIMRUND_IDLE=secs` | SimRun quits after this long without apps and windows (default 600, 0 = never) |
 | `SIMRUN_PROFILE_IDLE=secs` | SimRun deletes profiles that only headless runs have used once nobody has used them for this long (default a week, 0 = never) ([architecture.md](architecture.md#data-containers)) |
-| `SIMRUN_APP_IDLE=secs` | SimRun quits apps nobody has used for this long (default 1800, 0 = never) ([cli.md](cli.md#launching)) |
+| `SIMRUN_APP_IDLE=secs` | SimRun quits apps nobody has used for this long (default 1800, or never if the Settings say so; 0 = never) ([cli.md](cli.md#launching)) |
 | `SIMRUN_REMOTE_PORT=port` | Remote control's port (default 7810) ([remote.md](remote.md)) |
 | `SIMRUN_REMOTE_ICE=json` | Remote control's STUN/TURN servers, a JSON array of `{urls, username?, credential?}` (default Google's public STUN; `[]` none) |
 | `SIMRUN_REMOTE_LOG=1` | WebRTC's own log (info level) in SimRun's log |
@@ -126,9 +126,8 @@ them in Launch With….
 
 ## Keyboard shortcuts
 
-In an app window: ⌘R relaunch, ⌥⌘R relaunch with other launch options, ⌥⌘L log (the app's stdout/stderr), ⌥⌘S copy a screenshot, ⌥⌘O everything that runs, ⌥⌘Y Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌘Q quit the app, ⌘W close the window (the app goes on),
-⌥⌘Q quit SimRun, which closes its windows. Edit menu commands (undo, redo, cut, copy, paste, delete,
-select all) and every other key with ⌘ go to the app. In SimRun's own windows: ⌘0 launcher, ⇧⌘K Keychain window, ⌘Q quit SimRun.
+In an app window: ⌘R relaunch, ⌥⌘R relaunch with other launch options, ⌥⌘L log (the app's stdout/stderr), ⌥⌘S copy a screenshot, ⌥⌘O all runs, ⌘, settings, ⌥⌘Y Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌘Q quit the app, ⌘W close the window (the app goes on). Edit menu commands (undo, redo, cut, copy, paste, delete,
+select all) and every other key with ⌘ go to the app. In SimRun's own windows: ⌘0 launcher, ⇧⌘K Keychain window, ⌘, settings.
 
 ## Known gaps
 

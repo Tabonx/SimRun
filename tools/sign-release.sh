@@ -15,6 +15,7 @@ fi
 for file in "$APP"/Contents/Resources/lib/{,watchos/}* "$APP"/Contents/Helpers/*; do
     case $file in
         */watchos) ;;
+        */Helpers/SimRun.app) "${SIGN[@]}" --entitlements "$ROOT/resources/release-host.entitlements" "$file" ;; # the server
         *.dylib | */SimFramebuffer | */Helpers/*) "${SIGN[@]}" "$file" ;;
         *) "${SIGN[@]}" --entitlements "$ROOT/resources/release-sim.entitlements" "$file" ;;
     esac
@@ -22,7 +23,7 @@ done
 if [[ -d $APP/Contents/Frameworks/WebRTC.framework ]]; then # not in a build with REMOTE=0
     "${SIGN[@]}" "$APP/Contents/Frameworks/WebRTC.framework"
 fi
-"${SIGN[@]}" --entitlements "$ROOT/resources/release-host.entitlements" "$APP"
+"${SIGN[@]}" "$APP"
 
 # Verify every Mach-O, including code outside standard nested-code locations.
 # Fail on newly added payloads that were not signed above.

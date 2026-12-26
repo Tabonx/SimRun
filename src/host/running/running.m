@@ -241,7 +241,7 @@ NSArray<NSDictionary *> *SRRunningServers(void) {
   [self each:^(pid_t pid, pid_t parent, const char *name, time_t started) {
     NSString *socket = !strcmp(name, "SimRun") || !strcmp(name, "simrund") ? ListeningSocketOf(pid) : nil, *path = socket ? PathOf(pid) : nil;
     if (path) {
-      NSRange build = [path rangeOfString:@"/build/"], bundle = [path rangeOfString:@"/Contents/MacOS/"];
+      NSRange build = [path rangeOfString:@"/build/"], bundle = [path rangeOfString:@"/Contents/"];
       NSString *place = build.length ? [path substringToIndex:build.location] : bundle.length ? [path substringToIndex:bundle.location] : path;
       [servers addObject:@{ @"pid": @(pid), @"socket": socket, @"place": place }];
     }

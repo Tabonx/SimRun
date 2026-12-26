@@ -44,6 +44,7 @@ typedef NS_ENUM(NSInteger, SRThingState) {
 
 @interface SRWatch : NSObject
 @property(nonatomic) BOOL watching;
+@property BOOL calm; // looks once a minute, and when a server says that something has changed. Set it first
 @property(copy) dispatch_block_t onChange;
 @property(copy) BOOL (^wantsPicture)(SRThing *thing);
 @property(copy) BOOL (^sees)(NSDictionary *found);
@@ -51,6 +52,7 @@ typedef NS_ENUM(NSInteger, SRThingState) {
 @property(readonly) NSArray<SRThings *> *groups;
 @property(readonly) NSArray<SRThing *> *leftBehind;
 - (void)look;
+- (void)askAll;
 - (void)open:(SRThing *)thing;
 - (void)stop:(SRThing *)thing;
 - (void)stopUnused:(NSArray<SRThing *> *)things kept:(void (^)(NSArray<SRThing *> *))kept;

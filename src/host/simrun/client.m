@@ -148,6 +148,39 @@ static int FindServer(char *server, size_t n) {
   return 0;
 }
 
+// The app that `executable` is part of. The server's own bundle is inside it, and its files in Contents/Helpers.
+static NSString *AppOf(const char *executable) {
+  NSString *path = @(executable);
+  NSUInteger end = [path rangeOfString:@"/Contents/"].location;
+  return end == NSNotFound ? path : [path substringToIndex:end];
+}
+
+NSDictionary *OpenInterface(BOOL front) {
+  char server[PATH_MAX];
+  if (FindServer(server, sizeof server)) {
+    return Error(@"failed", @"SimRun.app not found (set SIMRUN_SERVER)");
+  }
+  NSMutableArray *args = [@[ @"-n", AppOf(server) ] mutableCopy];
+  for (NSString *name in @[ @"SIMRUND_SOCKET", @"SIMRUN_DATA", @"SIMRUND_LOG", @"SIMRUN_SERVER" ]) {
+    const char *value = getenv(name.UTF8String);
+    if (value) {
+      [args addObjectsFromArray:@[ @"--env", [NSString stringWithFormat:@"%@=%s", name, value] ]];
+    }
+  }
+  if (!front) {
+    [args addObjectsFromArray:@[ @"-g", @"--args", @"--behind" ]];
+  }
+  NSTask *open = [NSTask new];
+  open.executableURL = [NSURL fileURLWithPath:@"/usr/bin/open"];
+  open.arguments = args;
+  NSError *error = nil;
+  if (![open launchAndReturnError:&error]) {
+    return Error(@"failed", @"cannot open SimRun: %@", error.localizedDescription);
+  }
+  [open waitUntilExit];
+  return open.terminationStatus ? Error(@"failed", @"cannot open %@", AppOf(server)) : nil;
+}
+
 // libSystem (libquarantine): the child is responsible for itself, not the app that ran us
 extern int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t *attrs, int disclaim);
 
@@ -236,22 +269,22 @@ int Connect(BOOL start, NSDictionary **err) {
   return s;
 }
 
-void FollowServer(char **argv) {
+NSString *OtherSimrun(void) {
   char path[1024], own[PATH_MAX], wanted[PATH_MAX], running[PATH_MAX];
   simrund_socket_path(path, sizeof path);
   if (FindServer(own, sizeof own) || !realpath(own, wanted)) {
-    return;
+    return nil;
   }
   int s = TryConnect(path);
   pid_t pid = 0;
   socklen_t size = sizeof pid;
   BOOL known = s >= 0 && !getsockopt(s, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) && proc_pidpath(pid, running, sizeof running) > 0;
-  NSString *theirs = known ? [@(running).stringByDeletingLastPathComponent.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Helpers/simrun"] : nil;
-  if (!known || !strcmp(running, wanted) || proc_pidpath(getpid(), own, sizeof own) <= 0 || [theirs isEqualToString:@(own)]) {
+  NSString *theirs = known ? [AppOf(running) stringByAppendingPathComponent:@"Contents/Helpers/simrun"] : nil;
+  if (!known || [AppOf(running) isEqualToString:AppOf(wanted)] || proc_pidpath(getpid(), own, sizeof own) <= 0 || [theirs isEqualToString:@(own)]) {
     if (s >= 0) {
       close(s);
     }
-    return;
+    return nil;
   }
   struct timeval patience = { .tv_sec = 10 };
   setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
@@ -262,9 +295,15 @@ void FollowServer(char **argv) {
     for (int i = 0; i < 400 && !kill(pid, 0); i++) {
       usleep(25000);
     }
-    return;
+    return nil;
   }
-  execv(theirs.fileSystemRepresentation, argv);
+  return theirs;
+}
+void FollowServer(char **argv) {
+  NSString *theirs = OtherSimrun();
+  if (theirs) {
+    execv(theirs.fileSystemRepresentation, argv);
+  }
 }
 
 // An app is given by a name, a bundle ID, a pid or its path, which is one with a "/" or .app: SimRun has its own working

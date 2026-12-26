@@ -1,20 +1,14 @@
-// SimRun.app / simrund — the SimRun host process (macOS, AppKit).
+// The SimRun server (macOS, AppKit): `SimRun --serve`, which simrun and the interface start on demand. SimRun without it is
+// the interface (interface/interface.h).
 //
-// One process owns the launcher, every app window, one set of host-side "sim2host" services (IOSurface, Metal, the
+// One process owns every app window, the launcher, one set of host-side "sim2host" services (IOSurface, Metal, the
 // Mac pasteboard, file panels, motion sensors) and a `simns --serve` per iOS runtime in use (the launchd_sim stand-in, which also runs that runtime's
 // shared sim daemons): SimRun's own runtime's from the start, another runtime's once an app launched on it needs it.
 // Each iOS app is still its own process: it gets a private simns namespace layered over the global one of its
-// runtime's simns and a window (SRSession).
+// runtime's simns and a window (SRSession). Its clients come on the Unix socket (simrund_proto.h).
 //
-//   SimRun [app.app ...]         GUI: the launcher window (drop .app bundles to add + launch them); also serves
-//                                `simrun` clients on the Unix socket (simrund_proto.h). If another instance already
-//                                serves the socket, it is asked to show its launcher (and open the given apps) and this
-//                                one exits.
-//   SimRun --serve               headless server for `simrun` clients (simrun starts it on demand); shows the launcher
-//                                when asked.
-//
-// However it was started, it is in the Dock only while it has a window open, and exits after SIMRUND_IDLE seconds (default
-// 600, 0 = never) without apps and windows. A person's Quit closes the windows, and the apps go on.
+// It is in the Dock only while it has a window open, and exits after SIMRUND_IDLE seconds (default 600, 0 = never) without
+// apps and windows. A person's Quit closes the windows, and the apps go on.
 #import "server.h"
 
 void SRLog(NSString *fmt, ...) {
@@ -101,22 +95,16 @@ void SRLog(NSString *fmt, ...) {
 
 @implementation SRServer
 
-- (instancetype)initWithMode:(SRMode)mode args:(NSArray<NSString *> *)args {
+- (instancetype)init {
   if ((self = [super init])) {
-    _mode = mode;
-    _args = args;
     _listenFd = -1;
     _preparing = [NSMutableArray array];
     _pending = [NSMutableArray array];
     _active = [NSMutableArray array];
     _ended = [NSMutableArray array];
-    _openAtLaunch = [NSMutableArray array];
     _simns = [NSMutableDictionary dictionary];
     _templates = [[SRTemplates alloc] initWithMost:4];
     _helperTemplates = [[SRTemplates alloc] initWithMost:8];
-    if (mode == SRModeGUI) {
-      [_openAtLaunch addObjectsFromArray:args];
-    }
     _launcher = [[SRLauncher alloc] initWithDelegate:self];
   }
   return self;
@@ -127,20 +115,6 @@ void SRLog(NSString *fmt, ...) {
   [self buildMenus];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(windowWillClose:) name:NSWindowWillCloseNotification object:nil];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(controlChanged:) name:SRSessionControlDidChangeNotification object:nil];
-}
-
-- (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls {   // Dock drop, "Open With", `open -a SimRun x.app`
-  NSMutableArray *paths = [NSMutableArray array];
-  for (NSURL *u in urls) {
-    if (u.isFileURL) {
-      [paths addObject:u.path];
-    }
-  }
-  if (!_launched) {
-    [_openAtLaunch addObjectsFromArray:paths];
-    return;
-  }
-  [_launcher openPaths:paths];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
@@ -160,19 +134,10 @@ void SRLog(NSString *fmt, ...) {
   dispatch_resume(_sigSource);
 
   if (![SREnvironment runtimeRoot]) {
-    if (_mode == SRModeGUI) {
-      NSAlert *al = [NSAlert new];
-      al.messageText = @"No iOS Simulator runtime found";
-      al.informativeText = @"Install an iOS Simulator runtime in Xcode (Settings ▸ Components), then open SimRun again.";
-      [al runModal];
-    }
     LOG(@"no iOS Simulator runtime found");
     exit(1);
   }
   if (![self startListening]) {
-    if (_mode == SRModeGUI) {
-      [self forwardToRunningInstance];   // another instance serves: hand over and quit
-    }
     exit(0);
   }
   LOG(@"runtime %@", [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot);
@@ -180,7 +145,6 @@ void SRLog(NSString *fmt, ...) {
     LOG(@"cannot start simns");
     exit(1);
   }
-  _launched = YES;
   __weak SRServer *weakSelf = self;
   _remote = [[SRRemoteControl alloc] initWithSessions:^NSArray<SRSession *> *{
     NSMutableArray *list = [NSMutableArray array];
@@ -191,41 +155,25 @@ void SRLog(NSString *fmt, ...) {
     }
     return list;
   }];
-  // SimRun ▸ Remote Control says how many viewers there are
-  _remote.onChange = ^{
-    SRServer *me = weakSelf;
-    if (!me) {
-      return;
-    }
-    NSUInteger n = me->_remote.enabled ? me->_remote.viewerCount : 0;
-    me->_remoteItem.title = n ? [NSString stringWithFormat:@"Remote Control (%lu viewer%s)", (unsigned long)n, n == 1 ? "" : "s"] : @"Remote Control";
-  };
   if (!getenv("SIMRUND_SOCKET")) {   // a SimRun beside the user's, whose settings it shares, leaves the port to that one
     [_remote startIfEnabled];
   }
 
-  if (_mode == SRModeGUI) {
-    [_launcher show];
-    if (_openAtLaunch.count) {
-      [_launcher openPaths:_openAtLaunch];
-    }
-    [_openAtLaunch removeAllObjects];
-  }
   [self scheduleIdleCheck];
   [self quitUnusedApps];
   [self deleteUnusedProfiles];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {   // Dock icon click
-  if (!visible) {
-    [_launcher show];
+  if (!self.openWindows.count) {
+    SROpenInterface(@[]);
   }
   return YES;
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a {
   return NO;
 }
-// Logging out ends it, as a client's `stop` does; ⌥⌘Q, its Dock icon, the app switcher and a quit of all apps don't.
+// Logging out ends it, as a client's `stop` does; its Dock icon, the app switcher and a quit of all apps don't.
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
   NSAppleEventDescriptor *why = [NSAppleEventManager.sharedAppleEventManager.currentAppleEvent attributeDescriptorForKeyword:kAEQuitReason];
   if (_ending || (why && why.typeCodeValue != kAEQuitAll && why.enumCodeValue != kAEQuitAll)) {
@@ -438,6 +386,9 @@ static NSString *ProblemWithOptions(SRLaunchOptions *o, SRAppInfo *app) {
     return;
   }
   [NSTimer scheduledTimerWithTimeInterval:MIN(limit / 4, 60) repeats:YES block:^(NSTimer *t) {
+    if (!e && !SRIsOn(SRQuitUnusedKey)) {
+      return;
+    }
     for (SRRequest *r in [self runningInstances]) {
       if (r.session.runsScript || r.inspectors) {
         [r askedFor];
@@ -487,6 +438,7 @@ static NSString *ProblemWithOptions(SRLaunchOptions *o, SRAppInfo *app) {
 - (void)windowWillClose:(NSNotification *)n {
   [_hidden removeObject:n.object];
   dispatch_async(dispatch_get_main_queue(), ^{
+    [self updateDockIcon];   // while it is in the Dock, which keeps the icon else
     if (!self.openWindows.count) {
       NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
     }

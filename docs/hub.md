@@ -1,6 +1,7 @@
 # The runs on this Mac
 
-Open the overview with `simrun hub` or Window > Show All Runs (⌥⌘O).
+Open SimRun, choose Show All Runs (⌥⌘O) in a run's window or the menu bar, or use `simrun hub`.
+It is a window of the [interface](architecture.md#two-processes), so closing it or quitting SimRun ends no run.
 All Runs shows the apps of every SimRun, including checkouts using `tools/sandbox`, then booted simulators.
 Pick a checkout in the sidebar or search (⌘F) by app, branch, profile or device.
 The checkout stays selected even while its last run restarts.
@@ -11,8 +12,8 @@ The checkout stays selected even while its last run restarts.
 - Delete quits the runs it can and lists any it skipped.
   SimRun asks once if an agent has used a run in the last 15 minutes,
   a command waits for it or a program is using a selected simulator.
-- Ended shows the latest 50 across the servers the overview has seen, crashes first.
-  Open an entry for its reason and crash report, when available.
+- Ended shows the latest 50 across the servers the overview has seen and every crash among your own runs that are still kept, crashes first.
+  Open an entry for its reason and crash report, when available. That also takes the crash's mark from the menu bar item.
   If a server disappears, the last output helps sort the run. Its end time is unknown.
 
 An older server that can't identify individual launches can list runs only.

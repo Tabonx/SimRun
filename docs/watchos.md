@@ -16,7 +16,7 @@ simrun eval WatchTest 'await app.crown(120)'                        # the Digita
 ## Runtime and device
 
 A watch app runs on a watchOS runtime: `SIMRUN_WATCH_RUNTIME_ROOT`, else the one chosen for it in Launch With…, else
-the newest installed. SimRun's own runtime (SimRun ▸ iOS Runtime) is still iOS's: its shared services run there, and
+the newest installed. SimRun's own runtime (chosen in the Settings) is still iOS's: its shared services run there, and
 the first watch app starts a second `simns --serve` from the watchOS runtime, with that runtime's daemons, as an iPhone
 app on another iOS runtime does ([architecture.md](architecture.md#runtimes)). `simrun run -r` takes a runtime of the
 app's own platform; `-r watchOS` (or `-r iOS`) is that platform's default. An app built for one platform's Simulator

@@ -13,6 +13,8 @@ import subprocess
 import tempfile
 import time
 import unittest
+import urllib.error
+import urllib.request
 
 from simrun import FAIL_TEST, ROOT, SANDBOX, SUI, running, simrun, simrun_json
 
@@ -463,14 +465,91 @@ class Names(unittest.TestCase):
 
 class Server(unittest.TestCase):
     def test_gives_way_to_another_version_once_nothing_runs_in_it(self):
+        self.gives_way()
+
+    def test_gives_way_to_one_whose_server_was_the_app_itself(self):
+        self.gives_way(lambda app: shutil.rmtree(os.path.join(app, "Contents", "Helpers", "SimRun.app")))
+
+    def test_the_launcher_opens_in_an_older_one_that_is_in_use(self):
+        directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, directory)
+        contents = os.path.join(directory, "SimRun.app", "Contents")
+        server, tool = os.path.join(contents, "MacOS", "SimRun"), os.path.join(contents, "Helpers", "simrun")
+        for path in server, tool:
+            os.makedirs(os.path.dirname(path))
+        shutil.copy(os.path.join(ROOT, "build", "tests", "oldserver"), server)
+        with open(tool, "w", encoding="utf-8") as file:
+            file.write('#!/bin/sh\necho "simrun: unknown command $1" >&2\nexit 2\n')
+        os.chmod(tool, 0o755)
+        address = os.path.join(directory, "s.sock")
+        older = subprocess.Popen([server, address], stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(older.stdout.readline(), "ready\n")
+            lines = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout.splitlines()
+            environment = dict(line.removeprefix("export ").split("=", 1) for line in lines)
+            command = [os.path.join(ROOT, "build", "bin", "simrun")]
+            environment = {**os.environ, **environment, "SIMRUND_SOCKET": address}
+            done = subprocess.run([*command, "launcher", SUI], env=environment, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            asked = [json.loads(older.stdout.readline()) for _ in range(2)]
+            self.assertEqual([request["action"] for request in asked], ["retire", "show"])
+            self.assertEqual(asked[1]["open"], [os.path.realpath(SUI)])
+            done = subprocess.run([*command, "runtimes"], env=environment, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (2, "simrun: unknown command runtimes\n"))   # its own carries on
+        finally:
+            older.kill()
+            older.communicate()
+
+    def copy(self, change=lambda app: None):
+        """another SimRun.app for the sandbox, and its environment"""
         simrun("stop")
         directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
         self.addCleanup(shutil.rmtree, directory)
-        older = os.path.join(os.path.realpath(directory), "SimRun.app")
-        subprocess.run(["ditto", os.path.join(ROOT, "build", "SimRun.app"), older], check=True)
+        app = os.path.join(os.path.realpath(directory), "SimRun.app")
+        subprocess.run(["ditto", os.path.join(ROOT, "build", "SimRun.app"), app], check=True)
+        change(app)
         lines = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout.splitlines()
         environment = dict(line.removeprefix("export ").split("=", 1) for line in lines)
-        environment = {**os.environ, **environment, "SIMRUN_SERVER": os.path.join(older, "Contents", "MacOS", "SimRun")}
+        return app, {**os.environ, **environment, "SIMRUN_SERVER": os.path.join(app, "Contents", "MacOS", "SimRun")}
+
+    @unittest.skipUnless(os.path.exists(os.path.join(ROOT, "build", "SimRun.app", "Contents", "Resources", "remote.html")), "make REMOTE=0")
+    def test_a_new_link_replaces_the_old_one_and_leaves_remote_control_on(self):
+        identifier = "dev.simrun.test.remote"   # settings of its own, not those of the person's SimRun
+
+        def rename(app):
+            inner = os.path.join(app, "Contents", "Helpers", "SimRun.app")
+            for bundle, name in (inner, identifier + ".server"), (app, identifier):
+                subprocess.run(["plutil", "-replace", "CFBundleIdentifier", "-string", name, os.path.join(bundle, "Contents", "Info.plist")], check=True)
+                subprocess.run(["codesign", "-f", "-s", "-", bundle], check=True, capture_output=True)
+
+        app, environment = self.copy(rename)
+        with socket.socket() as free:
+            free.bind(("", 0))
+            port = environment["SIMRUN_REMOTE_PORT"] = str(free.getsockname()[1])
+
+        def remote(*args):
+            done = subprocess.run([os.path.join(app, "Contents", "Helpers", "simrun"), *args, "--json"], env=environment, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return json.loads(done.stdout)
+
+        def status(link):
+            request = urllib.request.Request(f"http://localhost:{port}/api/apps", headers={"Authorization": "Bearer " + link.partition("#")[2]})
+            try:
+                with urllib.request.urlopen(request, timeout=10) as answer:
+                    return answer.status
+            except urllib.error.HTTPError as error:
+                with error:
+                    return error.code
+
+        self.addCleanup(subprocess.run, ["defaults", "delete", identifier], capture_output=True)
+        self.addCleanup(remote, "stop")
+        old = remote("remote", "on")["localLink"]
+        new = remote("remote", "new-link")
+        self.assertTrue(new["enabled"])
+        self.assertEqual((status(old), status(new["localLink"])), (401, 200))
+
+    def gives_way(self, change=lambda app: None):
+        older, environment = self.copy(change)
         subprocess.run([os.path.join(older, "Contents", "Helpers", "simrun"), "run", "--detach", "--headless", "--mute", SUI],
                        env=environment, check=True, capture_output=True)
         before = simrun_json("status")[1]

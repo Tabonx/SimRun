@@ -6,6 +6,7 @@
 //   POST /api/connect?app=<id> { sdp, full? } -> { sdp }: the browser's WebRTC offer and SimRun's answer
 // API requests carry the access key as "Authorization: Bearer <key>"; without it they get 401.
 #import "remote.h"
+#import "device/environment.h"
 #import "http.h"
 #import "peer.h"
 #import "stream.h"
@@ -14,7 +15,8 @@
 #import <SystemConfiguration/SystemConfiguration.h>
 #import <WebRTC/WebRTC.h>
 
-static NSString *const kEnabledKey = @"SRRemoteControlEnabled", *const kTokenKey = @"SRRemoteControlToken";
+NSString *const SRRemoteEnabledKey = @"SRRemoteControlEnabled";
+static NSString *const kTokenKey = @"SRRemoteControlToken";
 static const NSUInteger kMaxPeers = 8;
 
 static NSString *NewToken(void) {
@@ -90,7 +92,7 @@ static NSString *NewToken(void) {
 
 // ---------------------------------------------------------------- the setting, the key, the links
 - (NSString *)token {
-  NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+  NSUserDefaults *d = SRDefaults();
   NSString *t = [d stringForKey:kTokenKey];
   if (t.length < 32) {
     t = NewToken();
@@ -104,7 +106,7 @@ static NSString *NewToken(void) {
 }
 
 - (void)startIfEnabled {
-  if (![NSUserDefaults.standardUserDefaults boolForKey:kEnabledKey]) {
+  if (![SRDefaults() boolForKey:SRRemoteEnabledKey]) {
     return;
   }
   NSString *err = nil;
@@ -124,26 +126,14 @@ static NSString *NewToken(void) {
     [self stop];
     NSLog(@"remote control: off");
   }
-  [NSUserDefaults.standardUserDefaults setBool:on forKey:kEnabledKey];
-  if (_onChange) {
-    _onChange();
-  }
+  [SRDefaults() setBool:on forKey:SRRemoteEnabledKey];
   return YES;
 }
 
 - (void)resetAccessKey {
-  [NSUserDefaults.standardUserDefaults setObject:NewToken() forKey:kTokenKey];
-  if (!_running) {
-    return;
-  }
-  [self stop];   // disconnects every viewer
-  NSString *err = nil;
-  if (![self start:&err]) {
-    NSLog(@"remote control: %@", err);
-  }
-  if (_onChange) {
-    _onChange();
-  }
+  [SRDefaults() setObject:NewToken() forKey:kTokenKey];
+  _token = [self.token dataUsingEncoding:NSUTF8StringEncoding];
+  [self disconnect:@"There is a new link."];
 }
 
 - (NSString *)link {
@@ -187,8 +177,11 @@ static NSString *NewToken(void) {
 - (void)stop {
   [_http stop];
   _running = NO;
+  [self disconnect:@"Remote control was turned off."];
+}
+- (void)disconnect:(NSString *)reason {
   for (SRRemotePeer *p in [_peers copy]) {
-    [p closeWithReason:@"Remote control was turned off."];
+    [p closeWithReason:reason];
   }
 }
 
@@ -264,7 +257,7 @@ static NSData *JSON(id obj) {
       return;
     }
     // read each time, so that a page edited in the built app shows on reload
-    NSString *path = [NSBundle.mainBundle pathForResource:@"remote" ofType:@"html"];
+    NSString *path = [SRAppBundle() pathForResource:@"remote" ofType:@"html"];
     NSData *page = path ? [NSData dataWithContentsOfFile:path] : nil;
     if (!page) {
       respond(500, @"text/plain; charset=utf-8", [@"SimRun.app has no Contents/Resources/remote.html." dataUsingEncoding:NSUTF8StringEncoding]);
@@ -394,9 +387,6 @@ static NSData *JSON(id obj) {
   } else if (!_peers.count) {
     [_reaper invalidate];
     _reaper = nil;
-  }
-  if (_onChange) {
-    _onChange();
   }
 }
 - (void)reap {

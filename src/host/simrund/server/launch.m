@@ -25,6 +25,7 @@
 - (void)appsChanged {
   [_launcher reloadState];
   [self nameWindows];
+  [self updateDockIcon];
   notify_post(SIMRUND_CHANGED);
 }
 
@@ -299,7 +300,7 @@
   NSString *how = ![r.owner isEqual:SR_OWN]
       ? @"Run it on a newer runtime with simrun run --runtime (simrun runtimes lists them)."
       : [platform isEqualToString:SRPlatformIOS]
-      ? @"Choose a newer runtime for it in its Launch Options (in the launcher), or for SimRun in SimRun ▸ iOS Runtime."
+      ? @"Choose a newer runtime for it in its Launch Options (in the launcher), or for SimRun in its Settings."
       : @"Choose a newer runtime for it in its Launch Options (in the launcher).";
   return [NSString stringWithFormat:@"%@ requires %@ %@ or later, but it would run on %@. %@", name, platform, min, rt.name, how];
 }

@@ -5,6 +5,9 @@
 #import "history.h"
 #import "presentation.h"
 #import "running/running.h"
+#import "device/environment.h"
+#import "interface/interface.h"
+#import "interface/menubar.h"
 
 @interface SRWatch (Check)
 - (void)stop:(SRThing *)t ifUnused:(BOOL)unused completion:(void (^)(BOOL))completion;
@@ -17,14 +20,14 @@
 @end
 
 @interface SampleWatch : SRWatch
-@property SRThings *sample;
+@property SRThings *sample, *silent;
 @end
 @implementation SampleWatch
 - (BOOL)ready {
   return YES;
 }
 - (NSArray *)groups {
-  return @[ _sample ];
+  return _silent ? @[ _sample, _silent ] : @[ _sample ];
 }
 @end
 
@@ -206,9 +209,90 @@ static void Overview(void) {
   NSDictionary *byID = [NSDictionary dictionaryWithObjects:history.ended forKeys:[history.ended valueForKey:@"identifier"]];
   CheckLog(details, byID[@"run5"], @"řádek\nlast!");
   CheckLog(details, byID[@"run6"], @"The log now belongs to a newer run.");
+  CheckLog(details, byID[@"run9"], @"The log now belongs to a newer run.");
   CheckLog(details, byID[@"run7"], @"bad ÿ\nlast");
   CheckLog(details, byID[@"run8"], [[@"Last log lines\n" stringByPaddingToLength:15 + 4095 withString:@"č" startingAtIndex:0] stringByAppendingString:@"!"]);
   Require(!hub.window.visible && !watch.watching, @"The check must stay offscreen");
+}
+
+// ---------------------------------------------------------------- the menu bar item
+NSString *SRAppID(void) {
+  return @"dev.simrun.hubtest";
+}
+NSUserDefaults *SRDefaults(void) {
+  return NSUserDefaults.standardUserDefaults;
+}
+@implementation SRInterface
++ (SRInterface *)shared {
+  return nil;
+}
+- (void)showAllRuns:(id)sender {
+}
+- (void)showSettings:(id)sender {
+}
+- (void)runApp:(id)sender {
+}
+- (void)settingsChanged {
+}
+@end
+
+static void Menu(NSString *runs) {
+  SampleWatch *watch = [SampleWatch new];
+  NSMutableArray *apps = [NSMutableArray array];
+  void (^run)(NSString *, NSTimeInterval, NSDictionary *) = ^(NSString *title, NSTimeInterval unused, NSDictionary *more) {
+    NSMutableDictionary *app = [@{@"pid" : @(getpid()), @"launchID" : @(apps.count).stringValue, @"title" : title, @"by" : @"agent", @"profile" : @"list-dark", @"repository" : @"one", @"branch" : @"main",
+                                  @"root" : @"/a/one", @"attached" : @NO, @"watched" : @NO, @"lastUsed" : [NSDate dateWithTimeIntervalSinceNow:-unused]} mutableCopy];
+    [app addEntriesFromDictionary:more];
+    [apps addObject:app];
+  };
+  for (int i = 0; i < 8; i++) {
+    run([NSString stringWithFormat:@"App%d", i], i < 2 ? 5 : 300 + i, @{});
+  }
+  run(@"App0", 1, @{@"profile" : @"dark", @"by" : @"person"});
+  run(@"App1", 2, @{@"root" : @"/b/one"});
+  run(@"Left", 3600, @{});
+  watch.sample = [SRThings new];
+  [watch take:[SRLook now] apps:apps of:watch.sample];
+  watch.silent = [SRThings new];
+  [watch.silent setValue:@{@"place" : @"/tmp/two", @"pid" : @2} forKey:@"server"];
+  [watch.silent setValue:@"server-2" forKey:@"identifier"];
+  [watch.silent setValue:@NO forKey:@"answers"];
+  [SRDefaults() removeObjectForKey:@"SeenCrashes"];
+  SRCrashes *crashes = [[SRCrashes alloc] initWithRuns:runs];
+  SRMenuBar *bar = [[SRMenuBar alloc] initWithWatch:watch crashes:crashes];
+  void (^print)(void) = ^{
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1]];
+    NSMenu *menu = [NSMenu new];
+    [bar fill:menu];
+    printf("%s\n", bar.summary.UTF8String);
+    for (NSMenuItem *item in menu.itemArray) {
+      NSString *line = @"";
+      if (@available(macOS 14.4, *)) {
+        line = item.subtitle ?: @"";
+      }
+      printf("%s | %s\n", item.separatorItem ? "-" : item.title.UTF8String, line.UTF8String);
+    }
+  };
+  [crashes read];
+  print();
+  // Its details in the overview count as looking at it.
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+  SRHub *hub = [[SRHub alloc] initWithWatch:watch];
+  SRHistory *history = [hub valueForKey:@"history"];
+  [history update:@[]];
+  while (!history.ended) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  }
+  [[hub valueForKey:@"sidebar"] select:@"Ended"];
+  [hub setValue:@"Mine" forKey:@"showWhenRead"];
+  [hub refresh];
+  Require([[hub.selection valueForKey:@"identifier"] isEqual:@[ @"Mine" ]], @"The crash isn't selected");
+  Require(![[hub valueForKey:@"split"] splitViewItems].lastObject.collapsed, @"The crash has no details");
+  puts("== seen");
+  print();
+  [SRDefaults() removeObjectForKey:@"SeenCrashes"];
+  Require(!hub.window.visible, @"The check must stay offscreen");
 }
 
 static void Watch(SRWatch *watch) {
@@ -305,6 +389,10 @@ int main(int argc, char **argv) {
       Places();
       Overview();
       Twins();
+      return 0;
+    }
+    if ([what isEqual:@"menu"] && argc > 2) {
+      Menu(@(argv[2]));
       return 0;
     }
     NSUserDefaults *options = NSUserDefaults.standardUserDefaults;

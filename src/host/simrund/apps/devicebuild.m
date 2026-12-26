@@ -10,6 +10,7 @@
 //   * Watch/ (the watchOS companion app) is left out
 // App Store builds are encrypted (FairPlay) and can't be converted.
 #import "devicebuild.h"
+#import "device/environment.h"
 #include <CommonCrypto/CommonDigest.h>
 #include <copyfile.h>
 #include <mach-o/fat.h>
@@ -226,7 +227,7 @@ static NSString *CacheDirectory(NSString *app) {
   NSData *path = [app dataUsingEncoding:NSUTF8StringEncoding];
   CC_SHA256(path.bytes, (CC_LONG)path.length, md);
   NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
-  return [caches stringByAppendingFormat:@"/%@/DeviceBuilds/%@-%02x%02x%02x%02x", NSBundle.mainBundle.bundleIdentifier ?: @"dev.simrun.SimRun",
+  return [caches stringByAppendingFormat:@"/%@/DeviceBuilds/%@-%02x%02x%02x%02x", SRAppID(),
                                          app.lastPathComponent.stringByDeletingPathExtension, md[0], md[1], md[2], md[3]];
 }
 

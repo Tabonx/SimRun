@@ -35,22 +35,6 @@
   return YES;
 }
 
-// GUI instance started while another one serves the socket: ask it to show its launcher and open our apps.
-- (void)forwardToRunningInstance {
-  char path[1024];
-  simrund_socket_path(path, sizeof path);
-  struct sockaddr_un a;
-  if (simrund_socket_addr(path, &a)) {
-    return;
-  }
-  int s = socket(AF_UNIX, SOCK_STREAM, 0);
-  if (connect(s, (struct sockaddr *)&a, sizeof a) == 0) {
-    NSDictionary *msg = @{ @"action": @"show", @"open": _openAtLaunch };
-    simrund_send(s, (__bridge CFDictionaryRef)msg, NULL, 0);
-  }
-  close(s);
-}
-
 NSString *SRString(NSDictionary *d, NSString *key) {
   id v = d[key];
   return [v isKindOfClass:NSString.class] && [v length] ? v : nil;
@@ -94,15 +78,6 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       }
       if ([action isEqual:@"relaunch"]) {
         [self relaunch:d client:[[SRClient alloc] initWithSocket:c]];
-        return;
-      }
-      if ([action isEqual:@"show"]) {   // another SimRun instance handed over
-        close(c);
-        [self->_launcher show];
-        NSArray *open = d[@"open"];
-        if ([open isKindOfClass:NSArray.class] && open.count) {
-          [self->_launcher openPaths:open];
-        }
         return;
       }
       if ([action isEqual:@"quit"]) {   // replies once the app has exited
@@ -658,9 +633,13 @@ static BOOL AsksForFront(NSDictionary *d) {
     if (r && !r.session.canOpenWindow) {
       return SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
     }
-    [r.session openWindow:AsksForFront(d) ? SROpeningFront : SROpeningBehind];
+    SRSession *left = nil;
+    for (SRRequest *ended in _ended) {
+      left = [ended.launchID isEqual:d[@"instance"]] ? ended.endedSession : left;
+    }
+    [r.session ?: left openWindow:AsksForFront(d) ? SROpeningFront : SROpeningBehind];
     [self appsChanged];
-    return r ? @{ @"ok": @YES } : none;
+    return r || left.windowOpen ? @{ @"ok": @YES } : none;
   }
   if ([action isEqual:@"webinspector"]) {
     NSDictionary *none = nil;
@@ -677,8 +656,12 @@ static BOOL AsksForFront(NSDictionary *d) {
     simrund_webinspector_path([SRRuntime runtimeAtRoot:r.runtimeRoot].build.UTF8String, path, sizeof path);
     return @{ @"socket": @(path) };
   }
-  if ([action isEqual:@"hub"]) {
-    [SRHub.shared showInFront:AsksForFront(d)];
+  if ([action isEqual:@"show"]) {
+    [_launcher show];
+    NSArray *open = d[@"open"];
+    if ([open isKindOfClass:NSArray.class] && open.count) {
+      [_launcher openPaths:open];
+    }
     return @{ @"ok": @YES };
   }
   if ([action isEqual:@"profiles"] && (d[@"delete"] || d[@"copy"])) {

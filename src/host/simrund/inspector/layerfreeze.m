@@ -1,5 +1,6 @@
 // layerfreeze.m — see layerfreeze.h.
 #import "layerfreeze.h"
+#import "device/environment.h"
 
 static NSString *const kWhenKey = @"LayerFreezeWhen", *const kUpdatesKey = @"LayerFreezeUpdates", *const kSecondsKey = @"LayerFreezeSeconds";
 
@@ -121,7 +122,7 @@ static NSTextField *Label(NSString *s) {
   ]];
   self.view = v;
 
-  NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+  NSUserDefaults *d = SRDefaults();
   [_when selectItemAtIndex:MIN(MAX([d integerForKey:kWhenKey], 0), 2)];
   [self show];
 }
@@ -133,7 +134,7 @@ static NSTextField *Label(NSString *s) {
   return self.selectedWhen == SRFreezeAfterSeconds ? kSecondsKey : kUpdatesKey;
 }
 - (NSInteger)savedCount {
-  NSInteger n = [NSUserDefaults.standardUserDefaults integerForKey:self.countKey];
+  NSInteger n = [SRDefaults() integerForKey:self.countKey];
   return n > 0 ? n : (self.selectedWhen == SRFreezeAfterSeconds ? 3 : 1);
 }
 
@@ -166,12 +167,12 @@ static NSTextField *Label(NSString *s) {
 }
 
 - (void)whenChanged:(NSPopUpButton *)p {
-  [NSUserDefaults.standardUserDefaults setInteger:p.indexOfSelectedItem forKey:kWhenKey];
+  [SRDefaults() setInteger:p.indexOfSelectedItem forKey:kWhenKey];
   [self show];
 }
 - (void)setCount:(NSInteger)n {
   n = MIN(MAX(n, 1), 9999);
-  [NSUserDefaults.standardUserDefaults setInteger:n forKey:self.countKey];
+  [SRDefaults() setInteger:n forKey:self.countKey];
   [self show];
 }
 - (void)countChanged:(NSTextField *)f {

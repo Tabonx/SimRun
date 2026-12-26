@@ -327,9 +327,9 @@ static NSImage *Symbol(NSString *name, NSString *description) {
     return;
   }
   if (!_expanded) {
-    _expanded = [NSMutableSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:kExpandedKey] ?: @[]];
+    _expanded = [NSMutableSet setWithArray:[SRDefaults() stringArrayForKey:kExpandedKey] ?: @[]];
   }
-  NSString *path = [self selectedApp].path ?: [NSUserDefaults.standardUserDefaults stringForKey:kSelectionKey];
+  NSString *path = [self selectedApp].path ?: [SRDefaults() stringForKey:kSelectionKey];
   [self buildSidebar];
   _restoring = YES;
   [_table reloadData];
@@ -384,7 +384,7 @@ static NSImage *Symbol(NSString *name, NSString *description) {
 - (void)selectionChanged {
   SRAppInfo *a = [self selectedApp];
   if (a) {
-    [NSUserDefaults.standardUserDefaults setObject:a.path forKey:kSelectionKey];
+    [SRDefaults() setObject:a.path forKey:kSelectionKey];
   }
   _detail.libraryEmpty = SRLibrary.shared.apps.count == 0;
   _detail.app = a;
@@ -803,7 +803,7 @@ typedef struct {
     kOptionsItem: @[ @"slider.horizontal.3", @"Launch Options", @"The selected profile's launch options: runtime, device, arguments, diagnostics",
                      NSStringFromSelector(@selector(launchWithSelected:)) ],
     kLogItem: @[ @"text.page", @"Log", @"Show the log (output) of the app in the selected profile", NSStringFromSelector(@selector(logSelected:)) ],
-    kHubItem: @[ @"square.grid.2x2", @"Show All Runs", @"Show runs from all checkouts and booted simulators", @"showHub:" ],
+    kHubItem: @[ @"square.grid.2x2", @"Show All Runs", @"Show runs from all checkouts and booted simulators", @"showAllRuns:" ],
   };
   NSArray *d = items[ident];
   if (!d) {
@@ -886,7 +886,7 @@ typedef struct {
     return;
   }
   [_expanded addObject:a.path];
-  [NSUserDefaults.standardUserDefaults setObject:_expanded.allObjects forKey:kExpandedKey];
+  [SRDefaults() setObject:_expanded.allObjects forKey:kExpandedKey];
 }
 - (void)outlineViewItemWillCollapse:(NSNotification *)n {
   SRAppInfo *a = n.userInfo[@"NSObject"];
@@ -898,7 +898,7 @@ typedef struct {
     return;
   }
   [_expanded removeObject:a.path];
-  [NSUserDefaults.standardUserDefaults setObject:_expanded.allObjects forKey:kExpandedKey];
+  [SRDefaults() setObject:_expanded.allObjects forKey:kExpandedKey];
   if (_selectAfterCollapse == a) {
     [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)[_table rowForItem:a]] byExtendingSelection:NO];
   }

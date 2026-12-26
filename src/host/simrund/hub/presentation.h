@@ -6,6 +6,7 @@
 - (NSString *)statusWithSymbol:(NSString **)symbol tint:(NSColor **)tint;
 @property(readonly) NSString *quitTitle;
 - (BOOL)matches:(NSString *)search;
+- (NSString *)placeAmong:(NSArray<SRThing *> *)runs; // its checkout, and what tells it from the others there
 - (NSString *)subtitleAmong:(NSArray<SRThing *> *)runs;
 @end
 
