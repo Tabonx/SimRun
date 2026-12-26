@@ -67,15 +67,22 @@ static double SRThreadCPUMS(void) {
 }
 
 // JSC asks after this much CPU time in JS (JSContextRefPrivate.h): true ends it with an exception JS can't catch. It asks
-// only once unless the limit is set again.
+// only once unless the limit is set again. In a native function true would crash the app: JSC stops converting
+// the function's result to JS and then uses it. The function throws instead.
 typedef bool (*SRShouldTerminate)(JSContextRef ctx, void *info);
 static void (*gSetTimeLimit)(JSContextGroupRef group, double seconds, SRShouldTerminate ask, void *info);
 static JSContextGroupRef gGroup;
+static JSValue *gStopped;
 static bool SRScriptShouldStop(JSContextRef ctx, void *info) {
-  if ([gScript shouldStop]) {
+  JSContext *native = SRCurrentContext();
+  BOOL stop = [gScript shouldStop];
+  if (stop && !native) {
     return true;
   }
-  gSetTimeLimit(gGroup, 0.1, SRScriptShouldStop, NULL);
+  if (stop) {
+    native.exception = gStopped;
+  }
+  gSetTimeLimit(gGroup, stop ? 0.001 : 0.1, SRScriptShouldStop, NULL);
   return false;
 }
 
@@ -133,6 +140,7 @@ static JSContext *SRContext(void) {
   JSContextGroupRef (*group)(JSContextRef) = dlsym(RTLD_DEFAULT, "JSContextGetGroup");
   if (gSetTimeLimit && group) {
     gGroup = group(ctx.JSGlobalContextRef);
+    gStopped = [V valueWithNewErrorFromMessage:@"The script was stopped" inContext:ctx];
   } else {
     LOG("no JSContextGroupSetExecutionTimeLimit: a script that never awaits can't be stopped");
   }

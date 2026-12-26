@@ -190,7 +190,8 @@ class Scripts(unittest.TestCase):
 
     def test_stops_scripts_that_never_end(self):
         for source in ("while (true) {}", "while (true) { try { while (true) {} } catch {} }",
-                       "const f = async () => { while (true) { await null } }; await f()", "await sleep(1e6)"):
+                       "const f = async () => { while (true) { await null } }; await f()", "await sleep(1e6)",
+                       "while (true) { objc.classes('NSProc') }"):
             with self.subTest(source):
                 start = time.time()
                 status, reply = simrun_json("eval", "FailTest", "--timeout", "1", source)
