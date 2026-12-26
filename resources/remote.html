@@ -256,7 +256,8 @@ async function connect() {
     chan.onmessage = e => pc === conn && onMessage(JSON.parse(e.data));
     chan.onopen = () => {
       trouble("");
-      opened = null;
+      opened = again = null;   // what became of a relaunch was told to the connection before
+      gone = false;
       route();
     };
     chan.onclose = () => lost("The connection was lost. Trying again…");

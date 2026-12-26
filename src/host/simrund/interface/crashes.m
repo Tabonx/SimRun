@@ -21,7 +21,6 @@ NSString *SRWhyItCrashed(NSDictionary *run) {
 - (instancetype)initWithRuns:(NSString *)folder {
   if ((self = [super init])) {
     _folder = folder;
-    _unseen = @[];
   }
   return self;
 }

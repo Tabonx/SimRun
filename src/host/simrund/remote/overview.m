@@ -12,6 +12,7 @@ static const NSUInteger kLogBytes = 64 * 1024;   // a message has to stay under 
 @implementation SRRemoteOverview {
   __weak id<SRRemoteHost> _host;
   NSMutableArray<SRRemotePeer *> *_pages;
+  NSMutableArray<dispatch_block_t> *_waiting;   // what was asked before the runs and records were read
   SRWatch *_watch;
   SRHistory *_history;
   SRCrashes *_crashes;
@@ -25,6 +26,7 @@ static const NSUInteger kLogBytes = 64 * 1024;   // a message has to stay under 
   }
   _host = host;
   _pages = [NSMutableArray array];
+  _waiting = [NSMutableArray array];
   _pictures = [NSMutableDictionary dictionary];
   _token = NOTIFY_TOKEN_INVALID;
   return self;
@@ -80,6 +82,7 @@ static const NSUInteger kLogBytes = 64 * 1024;   // a message has to stay under 
   _crashes = nil;
   _told = nil;
   [_pictures removeAllObjects];
+  [_waiting removeAllObjects];
 }
 - (BOOL)showsList {
   for (SRRemotePeer *page in _pages) {
@@ -154,6 +157,16 @@ static NSDictionary *DescribeCrash(NSDictionary *run) {
     }
   }
   _pictures = pictures;
+  if (self.hasRead && _waiting.count) {
+    NSArray<dispatch_block_t> *waiting = [_waiting copy];
+    [_waiting removeAllObjects];
+    for (dispatch_block_t ask in waiting) {
+      ask();
+    }
+  }
+}
+- (BOOL)hasRead {
+  return _watch.ready && _history.ended && _crashes.unseen;
 }
 
 static NSString *JPEG(CGImageRef image, int size) {
@@ -167,6 +180,16 @@ static NSString *JPEG(CGImageRef image, int size) {
 
 // ---------------------------------------------------------------- what the page asks for
 - (void)handle:(NSDictionary *)m from:(SRRemotePeer *)page {
+  if (![_pages containsObject:page]) {
+    return;
+  }
+  if (!self.hasRead) {
+    __weak SRRemoteOverview *weakSelf = self;
+    [_waiting addObject:^{
+      [weakSelf handle:m from:page];
+    }];
+    return;
+  }
   NSString *t = m[@"t"], *launchID = [m[@"run"] isKindOfClass:NSString.class] ? m[@"run"] : nil;
   BOOL sure = [m[@"sure"] isEqual:@YES];
   if ([t isEqual:@"quit"]) {
