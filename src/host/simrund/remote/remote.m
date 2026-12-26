@@ -132,14 +132,8 @@ static NSString *NewToken(void) {
 
 - (void)resetAccessKey {
   [SRDefaults() setObject:NewToken() forKey:kTokenKey];
-  if (!_running) {
-    return;
-  }
-  [self stop];   // disconnects every viewer
-  NSString *err = nil;
-  if (![self start:&err]) {
-    NSLog(@"remote control: %@", err);
-  }
+  _token = [self.token dataUsingEncoding:NSUTF8StringEncoding];
+  [self disconnect:@"There is a new link."];
 }
 
 - (NSString *)link {
@@ -183,8 +177,11 @@ static NSString *NewToken(void) {
 - (void)stop {
   [_http stop];
   _running = NO;
+  [self disconnect:@"Remote control was turned off."];
+}
+- (void)disconnect:(NSString *)reason {
   for (SRRemotePeer *p in [_peers copy]) {
-    [p closeWithReason:@"Remote control was turned off."];
+    [p closeWithReason:reason];
   }
 }
 
