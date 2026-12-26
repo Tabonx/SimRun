@@ -307,11 +307,19 @@ class Phone(unittest.TestCase):
                 self.assertEqual(simrun("remote", "on", of=older()).returncode, 0)
             else:
                 os.unlink(stopped)
+            self.assertEqual(simrun("stop", "SUI").returncode, 2)   # quit was meant
             self.assertEqual(os.path.exists(stopped), False)
             done = simrun("stop")
             self.assertEqual((done.returncode, done.stdout), (0, "not running\n"), server)
             self.assertFalse(serves())
             self.assertTrue(os.path.exists(stopped), server)
+
+    def test_off_is_kept_by_a_server_that_does_not_serve_the_page(self):
+        simrun("stop")
+        self.launch(os.path.join(APPS, "SUI.app"))
+        self.assertFalse(answer("remote")["enabled"])
+        answer("remote", "off")
+        self.assertEqual(subprocess.run(["defaults", "read", SETTINGS, "SRRemoteControlEnabled"], capture_output=True, text=True).stdout, "0\n")
 
     def test_the_server_stays_for_the_phone_until_somebody_stops_it(self):
         stopped = environment["SIMRUND_SOCKET"] + ".stopped"
