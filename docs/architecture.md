@@ -95,7 +95,7 @@ SimRun is an **interface** and a **server**, two roles of one executable.
 
 **One interface per user.** It listens on a message port named after its bundle ID. A second one hands over what it was asked to show
 and exits. Opened from Finder, the Dock or `open`, SimRun is the interface, and `simrun hub` opens it too. A checkout's build opens
-the published SimRun instead, if there is one. `open build/SimRun.app --args --interface` makes that build the interface.
+the published SimRun instead, if there is one, and so do the menus of its run windows. `open build/SimRun.app --args --interface` makes that build the interface.
 
 **After `tools/publish`** the interface starts the new version and quits, or does so once its windows are closed. The login item is a
 LaunchAgent that starts SimRun through `~/.local/share/simrun/current`, because `SMAppService` keeps the path of the version that registered it.

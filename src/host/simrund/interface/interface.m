@@ -11,23 +11,31 @@ static NSString *PortName(void) {
   return [SRAppID() stringByAppendingString:@".interface"];
 }
 
-// Opens another copy of `app` as the interface.
-static void Open(NSString *app, NSArray<NSString *> *args, void (^done)(NSRunningApplication *opened)) {
-  NSWorkspaceOpenConfiguration *how = [NSWorkspaceOpenConfiguration configuration];
-  how.createsNewApplicationInstance = YES;
-  how.activates = ![args containsObject:@"--quiet"] && ![args containsObject:@"--behind"];
-  how.arguments = [@[ @"--interface" ] arrayByAddingObjectsFromArray:args];
-  [NSWorkspace.sharedWorkspace openApplicationAtURL:[NSURL fileURLWithPath:app] configuration:how completionHandler:^(NSRunningApplication *opened, NSError *error) {
-    if (error) {
-      NSLog(@"cannot open %@: %@", app, error);
+// Opens another copy of `app` as the interface. A new app gets the environment of the one that opens it: of a sandbox's server, the
+// variables that lead to that server.
+static void Open(NSString *app, NSArray<NSString *> *args, void (^done)(BOOL opened)) {
+  NSMutableDictionary *environment = [NSProcessInfo.processInfo.environment mutableCopy];
+  for (NSString *name in environment.allKeys) {
+    if ([name hasPrefix:@"SIMRUN"]) {
+      environment[name] = nil;
     }
+  }
+  BOOL unseen = [args containsObject:@"--quiet"] || [args containsObject:@"--behind"];
+  NSTask *open = [NSTask new];
+  open.executableURL = [NSURL fileURLWithPath:@"/usr/bin/open"];
+  open.arguments = [@[ unseen ? @"-gn" : @"-n", app, @"--args" ] arrayByAddingObjectsFromArray:args];
+  open.environment = environment;
+  open.terminationHandler = ^(NSTask *task) {
     dispatch_async(dispatch_get_main_queue(), ^{
-      done(opened);
+      done(!task.terminationStatus);
     });
-  }];
+  };
+  if (![open launchAndReturnError:nil]) {
+    done(NO);
+  }
 }
 void SROpenInterface(NSArray<NSString *> *args) {
-  Open(SRAppBundle().bundlePath, args, ^(NSRunningApplication *opened) {});
+  Open(SRAppToOpen(args), args, ^(BOOL opened) {});
 }
 
 NSAlert *SRAlert(NSString *title, NSString *text) {
@@ -124,9 +132,9 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
   }
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
-  NSString *published = SRPublishedApp();
-  if (SRIsCheckout() && published && ![_args containsObject:@"--interface"]) {
-    Open(published, _args, ^(NSRunningApplication *opened) {
+  NSString *app = SRAppToOpen(_args);
+  if (![app isEqualToString:SRAppBundle().bundlePath]) {
+    Open(app, _args, ^(BOOL opened) {
       exit(!opened);
     });
     return;
@@ -208,7 +216,7 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
   }
   _outdated = YES;
   CFMessagePortInvalidate(_port);
-  Open(SRRealPath(published), @[ @"--quiet" ], ^(NSRunningApplication *opened) {
+  Open(SRRealPath(published), @[ @"--quiet" ], ^(BOOL opened) {
     if (opened) {
       [NSApp terminate:nil];
     } else {

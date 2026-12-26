@@ -1,13 +1,15 @@
 // windowtest.m — a run's window without showing it: who may use the app through it, what tells runs apart, and what Copy for Agent
-// leaves out. `windowtest draw <dir>` draws it in its states, light and dark.
+// leaves out, and which SimRun its menus open. `windowtest draw <dir>` draws it in its states, light and dark.
 #import <Cocoa/Cocoa.h>
 #import "crash/foragent.h"
-#import "running/running.h"
 #import "hub/hub.h"
+#import "interface/installed.h"
+#import "running/running.h"
 #import "server/server.h"
 #import "session/mirrorwindow.h"
 #import "session/session.h"
 #import "session/stateview.h"
+#import <objc/runtime.h>
 
 static int failures;
 static void Expect(BOOL ok, NSString *what) {
@@ -298,6 +300,46 @@ static void TestAgent(void) {
   Expect([text containsString:@"macOS wrote none"] && ![text containsString:@"null"], [@"after a crash without a report:\n" stringByAppendingString:text]);
 }
 
+// ---------------------------------------------------------------- the interface it opens
+@interface SRServer (Shows)
+- (void)showAllRuns:(id)s;
+- (void)showSettings:(id)s;
+@end
+static void TestInterface(NSString *dir) {
+  NSString *published = [dir stringByAppendingPathComponent:@".local/share/simrun/current/SimRun.app"], *program = [published stringByAppendingPathComponent:@"Contents/MacOS/SimRun"];
+  setenv("SIMRUN_PUBLISH_HOME", dir.UTF8String, 1);
+  __block NSString *own = @"/checkout/build/SimRun.app";
+  __block NSArray *opened = nil;
+  __block NSDictionary *environment = nil;
+  Method path = class_getInstanceMethod(NSBundle.class, @selector(bundlePath));
+  Method open = class_getInstanceMethod([NSTask new].class, @selector(launchAndReturnError:));
+  IMP realPath = method_setImplementation(path, imp_implementationWithBlock(^(NSBundle *b) {
+    return own;
+  }));
+  IMP realOpen = method_setImplementation(open, imp_implementationWithBlock(^(NSTask *task, NSError **error) {
+    opened = task.arguments;
+    environment = task.environment;
+    return YES;
+  }));
+  SRServer *server = [SRServer new];
+  [server showAllRuns:nil];
+  Expect([opened isEqual:@[ @"-n", own, @"--args" ]], @"without a published SimRun a checkout's opens itself");
+  [NSFileManager.defaultManager createDirectoryAtPath:program.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+  [NSFileManager.defaultManager createFileAtPath:program contents:nil attributes:@{ NSFilePosixPermissions: @0755 }];
+  [server showAllRuns:nil];
+  Expect([opened isEqual:@[ @"-n", published, @"--args" ]], @"a checkout's run window shows all runs in the published SimRun");
+  Expect(!environment[@"SIMRUND_SOCKET"] && !environment[@"SIMRUN_DATA"] && environment[@"HOME"], @"the published SimRun isn't led to the checkout's server");
+  [server showSettings:nil];
+  Expect([opened isEqual:@[ @"-n", published, @"--args", @"--settings" ]], @"a checkout's run window shows the published SimRun's settings");
+  Expect([SRAppToOpen(@[ @"--settings" ]) isEqual:published], @"a checkout's build opened by itself gives way to the published SimRun");
+  Expect([SRAppToOpen(@[ @"--interface" ]) isEqual:own], @"a checkout's build is the interface when told to");
+  own = @"/Applications/SimRun.app";
+  [server showSettings:nil];
+  Expect([opened isEqual:@[ @"-n", own, @"--args", @"--settings" ]], @"any other SimRun opens itself");
+  method_setImplementation(path, realPath);
+  method_setImplementation(open, realOpen);
+}
+
 // ---------------------------------------------------------------- pictures
 static void Draw(NSString *dir) {
   NSView * (^crash)(void) = ^{
@@ -353,6 +395,7 @@ int main(int argc, char **argv) {
       TestCrashAgain();
       TestAgent();
       TestOverviewShortcut();
+      TestInterface(dir);
     }
     [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
   }

@@ -23,8 +23,11 @@ static BOOL IsPublished(void) {
 NSString *SRLastingApp(void) {
   return (IsPublished() ? SRPublishedApp() : nil) ?: SRAppBundle().bundlePath;
 }
-BOOL SRIsCheckout(void) {
+static BOOL IsCheckout(void) {
   return [SRAppBundle().bundlePath hasSuffix:@"/build/SimRun.app"];
+}
+NSString *SRAppToOpen(NSArray<NSString *> *args) {
+  return (IsCheckout() && ![args containsObject:@"--interface"] ? SRPublishedApp() : nil) ?: SRAppBundle().bundlePath;
 }
 
 dispatch_source_t SRWhenPublished(dispatch_block_t block) {
@@ -63,7 +66,7 @@ static NSString *Agent(void) {
   [agent writeToURL:[NSURL fileURLWithPath:Agent()] error:nil];
 }
 + (void)update {
-  if (self.on && !SRIsCheckout()) {
+  if (self.on && !IsCheckout()) {
     self.on = YES;
   }
 }
