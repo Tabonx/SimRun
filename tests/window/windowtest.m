@@ -385,6 +385,8 @@ int main(int argc, char **argv) {
     setenv("SIMRUN_DATA", [dir stringByAppendingString:@"/data"].UTF8String, 1);
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    // It beeps for a key that nothing takes, on the Mac of whoever runs the checks.
+    method_setImplementation(class_getInstanceMethod(NSResponder.class, @selector(noResponderFor:)), imp_implementationWithBlock(^(NSResponder *r, SEL event){}));
     if (argc == 3 && !strcmp(argv[1], "draw")) {
       Draw(@(argv[2]));
     } else {
