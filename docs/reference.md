@@ -42,7 +42,7 @@ bundle ID.
 | `simrun mcp` | Serve these commands as tools to a coding agent, over stdio ([cli.md](cli.md#simrun-mcp)) |
 | `simrun test [options] <App.app \| Tests.xctest \| file.xctestrun>` | Run XCTest, Swift Testing and UI tests ([xctest.md](xctest.md)); exits 1 if one fails |
 | `simrun pick <pid \| app> [-p <profile>] [--timeout <s>] [--cancel \| <path>…]` | Answer the app's document picker as if these were chosen (a save picker: the file to write, or a folder to write into), or cancel it: the picker open now (its panel goes away), else the next one it opens within `--timeout` (default 10 s). Prints what the app got; fails, saying why, if the picker can't take them. Without paths: what the open picker takes ([docpicker.md](docpicker.md#choosing-without-a-panel)) |
-| `simrun inspect <pid \| app> [-p <profile>] [--watch] [--png <file> [--3d]] [--check] [--set <id> <key>=<json>]` | Print the app's layer tree as SimRun copies it, contents included ([inspect.md](inspect.md)); App ▸ Show Layers draws the copy. `--watch`: then a line per update until Ctrl-C; `--png`: save the copy as the Mac draws it (2x; `--3d`: spread out in 3D); `--check`: compare the live copy with a fresh one from the app (exits 1, with a diff, if they differ); `--set`: change a layer's `hidden`, `opacity`, `masksToBounds`, `backgroundColor`, `borderWidth`, `borderColor`, `cornerRadius`, `position` or `size` (JSON values: `true`, `0.5`, `[r,g,b,a]`, `[x,y]`) |
+| `simrun inspect <pid \| app> [-p <profile>] [--watch] [--png <file> [--3d]] [--check] [--set <id> <key>=<json>]` | Print the app's layer tree as SimRun copies it, contents included ([inspect.md](inspect.md)); the tab Layers of a run's inspector shows it. `--watch`: then a line per update until Ctrl-C; `--png`: save the copy as the Mac draws it (2x; `--3d`: spread out in 3D); `--check`: compare the live copy with a fresh one from the app (exits 1, with a diff, if they differ); `--set`: change a layer's `hidden`, `opacity`, `masksToBounds`, `backgroundColor`, `borderWidth`, `borderColor`, `cornerRadius`, `position` or `size` (JSON values: `true`, `0.5`, `[r,g,b,a]`, `[x,y]`) |
 | `simrun profiles [<app>]` | Apps' data containers: `default` and their profiles |
 | `simrun profiles delete <app> <profile>…` | Delete profiles with the app's data in them; `'test-*'` names several |
 | `simrun state save \| restore \| delete <app> <name> [-p <profile>] [--relaunch]`, `simrun state import <app> <name> <simulator>`, `simrun state list [<app>]` | Keep an app's data under a name and put it back ([determinism.md](determinism.md#saved-states)) |
@@ -127,8 +127,8 @@ SimRun's window, set them under Run With… ▸ Arguments and environment.
 
 ## Keyboard shortcuts
 
-In an app window: ⌘R relaunch, ⌥⌘R relaunch with other options, ⌥⌘L log (the app's stdout/stderr, when SimRun keeps it), ⌥⌘S copy a screenshot, ⌥⌘O all runs, ⌘, settings, ⌥⌘Y Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌥⌘I the run's inspector, ⌥⌘K its Conditions, ⌥⌘A light or dark, ⌥⌘↑ and ⌥⌘↓ text size, ⌥⌘← and ⌥⌘→ orientation, ⌘Q quit the app, ⌘W close the window (the app goes on). Edit menu commands (undo, redo, cut, copy, paste, delete,
-select all) and every other key with ⌘ go to the app. In SimRun's own windows: ⌘N run an app, ⇧⌘K Keychain window, ⌘, settings.
+In an app window: ⌘R relaunch, ⌥⌘R relaunch with other options, ⌥⌘S copy a screenshot, ⌥⌘O all runs, ⌘, settings, ⌥⌘I the run's inspector, and in it ⌥⌘K Conditions, ⌥⌘Y Layers ([inspect.md](inspect.md)), ⌥⌘E Data, ⌥⌘L Log (the app's stdout/stderr, when SimRun keeps it), ⌥⌘A light or dark, ⌥⌘↑ and ⌥⌘↓ text size, ⌥⌘← and ⌥⌘→ orientation, ⌘Q quit the app, ⌘W close the window (the app goes on). Edit menu commands (undo, redo, cut, copy, paste, delete,
+select all) and every other key with ⌘ go to the app. In SimRun's own windows: ⌘N run an app, ⌘, settings.
 
 ## Known gaps
 

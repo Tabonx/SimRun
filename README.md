@@ -23,8 +23,7 @@ window, controlled with your mouse, trackpad and keyboard.
   multi-touch input. No Option-dragging to fake a second finger.
 - **Fits into the terminal.** Launch an app from the command line and its output prints right there. When the app
   exits, the command exits with the same status, which is handy in scripts.
-- **Easy to look inside.** One click opens an app's data folder in Finder or wipes it, and a Keychain window shows
-  everything apps have saved there, passwords included.
+- **Easy to look inside.** The app's window has its views, data, keychain items and log beside it.
 
 **Compared with Mac Catalyst**
 
@@ -134,8 +133,9 @@ minutes with no apps running.
 - **Your app keeps its data between launches**, just like on a phone. To start fresh, choose **Run With…** and
   **Start with: No Data**, or a new profile, which leaves the data you have alone. On the app's page, a profile's menu has
   **Show in Finder** for its Documents, Library and tmp folders.
-- **Check what an app saved in the keychain** with **Window ▸ Keychain** (⇧⌘K), or with **Show Keychain Items** in the menu
-  of **Default** on the app's page.
+- **See and change what an app keeps**: View ▸ Show Data (⌥⌘E) has the profile's folder, the saved states to go back to and the keychain
+  items, passwords included. Nothing replaces or deletes the data before you have confirmed what goes.
+- **Read what an app prints** in View ▸ Show Log (⌥⌘L), with a filter.
 - **Apps follow your Mac's language and region settings**: language, date and number formats, 24-hour time, and
   the first day of the week.
 - **Apple Watch apps run too.** Open a watchOS Simulator build (`Debug-watchsimulator`) like any app. It runs on the
@@ -200,9 +200,8 @@ minutes with no apps running.
   ```
 
   `simrun mcp` serves the same as tools over the Model Context Protocol ([cli.md](docs/cli.md#simrun-mcp)).
-- **See how your app is built, live**: App ▸ Show Layers (⌥⌘Y) is a view debugger like Xcode's that doesn't pause the
-  app. It shows the tree of views or layers, a copy of the screen made of real layers (flat, or spread out in 3D), and
-  an inspector for the selected layer. `simrun inspect MyApp` prints the tree as text. See
+- **See how your app is built, live**: View ▸ Show Layers (⌥⌘Y) is a view debugger like Xcode's that doesn't pause the
+  app. Click a view on the app's screen to find it in the tree, see the screen spread out in 3D or frozen, and try other values. `simrun inspect MyApp` prints the tree as text. See
   [inspect.md](docs/inspect.md).
 - **Try your app under other conditions**: View ▸ Show Inspector (⌥⌘I) attaches a panel to the app's window with its appearance, text size,
   language, accessibility settings, location, date, status bar and permissions, also those that a command has set.

@@ -38,8 +38,8 @@ Write-ups of each part:
   Vision barcode/face detection, `UIImagePickerController(.camera)` and camera TCC
 - [motion.md](motion.md) — CoreMotion from a MacBook's accelerometer, gyroscope and lid angle: the SPU's HID
   sensors, turning them on, CoreMotion's samples, device motion fused in the app, the screen as the phone
-- [keychain.md](keychain.md) — the fake keychain: SecItem semantics, the plaintext store, access groups, the Keychain
-  window
+- [keychain.md](keychain.md) — the fake keychain: SecItem semantics, the plaintext store, access groups, the items
+  in the inspector
 - [watchos.md](watchos.md) — watchOS apps: their runtime and device, SimRun's libraries marked for the watchOS
   Simulator, WatchKit's launch without Carousel or LaunchServices, the Digital Crown
 - [pairing.md](pairing.md) — the paired iPhone and Apple Watch: two devices, joining their IDS relays and pairing
@@ -60,6 +60,6 @@ Write-ups of each part:
 - [remote.md](remote.md) — the runs on a phone: crashes, logs and apps live over WebRTC (Google's prebuilt WebRTC,
   H.264 levels, who can reach what, the data channel's messages, the soft keyboard)
 - [inspect.md](inspect.md) — the layer tree, live: Core Animation's commit hook, change batches, the Mac copy drawn by
-  real CALayers, and the 3D view (App ▸ Show Layers, `simrun inspect`)
+  real CALayers, and the 3D view (the inspector's tab Layers, `simrun inspect`)
 - [research-log.md](research-log.md) — chronological findings from the investigation (paths in it refer to the
   original prototype layout)

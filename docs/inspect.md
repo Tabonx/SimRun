@@ -2,11 +2,10 @@
 
 **Status: all 5 steps work.** SimRun keeps a live copy of a running app's layer tree on the Mac, without
 pausing the app. The copy is made of real Mac `CALayer`s with the app's geometry, colors, borders, corners, shadows,
-masks, gradients and shapes, so the Mac's Core Animation draws it as the app's does. App ▸ Show Layers (⌥⌘Y) opens a
-view debugger like Xcode's, but live:
-- the tree of views (or of all layers),
-- the copy, flat or spread out in 3D,
-- an inspector for the selected layer.
+masks, gradients and shapes, so the Mac's Core Animation draws it as the app's does. The tab Layers of a run's
+inspector (⌥⌘Y) is a view debugger like Xcode's, but live:
+- the tree of views (or of all layers) and the attributes of the selected one,
+- the app's own screen to pick on, or the copy spread out in 3D or frozen in its place.
 
 `simrun inspect` prints the tree as text.
 
@@ -31,10 +30,10 @@ The plan, toward a view debugger like Xcode's but live:
 5. ✅ The tree and inspector panels.
 
 Since then:
-- Editing properties from the inspector (or `simrun inspect --set`).
+- Editing properties from the tab (or `simrun inspect --set`).
 - View controllers in the tree.
 - Copying animations.
-- Freezing the window on one frame.
+- Freezing the layers as they are.
 
 ```bash
 simrun inspect Showcase                 # the tree as text
@@ -199,8 +198,8 @@ drops what the screen can't reach. All of this happens in one `CATransaction` wi
   paths and shadow offsets need no conversion.
 - **Stand-ins.** These are an extra first sublayer of the layer, so they draw where its contents would (above its
   background, under its sublayers).
-- **Sharing.** The copy belongs to the app's session (session.m) and is shared by everyone watching it: the layer
-  window and `simrun inspect` clients. The first watcher starts the stream, and the last one stops it: destroying the
+- **Sharing.** The copy belongs to the app's session (session.m) and is shared by everyone watching it: the
+  inspector while Layers shows, and `simrun inspect` clients. The first watcher starts the stream, and the last one stops it: destroying the
   port reaches the app as a dead-name notification.
 - **`--png`** draws the copy with `-[CALayer renderInContext:]` at 2x.
 
@@ -240,25 +239,25 @@ node   = CATransformLayer   the layer's geometry (bounds, position, anchor point
   respaced, so planes moving between levels don't shift the view either.
 - **Picking.** Each plane converts the click with `-convertPoint:fromLayer:`, which goes through the camera, the
   perspective and every node: the point where the line of sight meets the plane. Among the planes that contain it,
-  the highest level wins (then the later one in drawing order). In flat mode, `-hitTest:` on the flat copy picks.
-- **The window.** Flat | 3D. In 3D: drag to turn, pinch to zoom, scroll to pan, double-click to go back to the
-  starting angle (turned left, tilted back; switching to 3D swings round to it from straight on). There are switches
-  for spacing, Clip, Outlines and Stand-ins. A click selects a layer in either mode, and the line under the view
-  describes it.
+  the highest level wins (then the later one in drawing order). On the app's screen, `-hitTest:` on the flat copy picks.
+- **In the window.** It takes the place of the app's screen. Drag to turn, pinch to zoom, scroll to pan, double-click to
+  go back to the starting angle (turned left, tilted back; switching to 3D swings round to it from straight on, unless
+  macOS is to reduce motion). The tab has switches for spacing, Clip, Outlines and Stand-ins. A click selects a layer.
 - **`--png --3d`** draws the scene offscreen with `CARenderer` into a Metal texture: `-renderInContext:` flattens 3D.
 
-### The panels
+### The tab
 
-The layer window is a standard `NSSplitViewController`, with three panes:
-- the tree (layertree.m) as a sidebar item,
-- the view: its canvas (clipped, so the 3D stack stays inside), over a bar with a separator line above it. The canvas
-  goes up under the toolbar, which is translucent itself and frosts it, as in Xcode. A material view of our own there
-  came out opaque. It fits and centers what it shows below the toolbar (its safe-area inset),
-- the inspector (layerinspector.m) as an inspector item.
+`SRLayersView` (layers.m) is a tab of the inspector: the tree (layertree.m) above the attributes (layerinspector.m).
+`SRLayerCanvas` (layercanvas.m) lies over the app's screen in the run's window. It outlines the selected view, and holds the 3D
+scene or the frozen copy when they are on. Selecting a view anywhere selects it everywhere.
 
-A unified toolbar has the standard sidebar and inspector toggles, each beside its pane, and the Flat/3D control in the
-middle. Selecting a layer anywhere selects it everywhere.
-
+- **Pick.** A click on the app's screen selects the view there and doesn't reach the app. Scrolling still does. It stays on until it is
+  clicked again.
+- **Copy for Agent** adds the selected view, its node for `simrun inspect`, its place in the tree, its frame, the texts in it and
+  what was changed by hand to what it copies elsewhere. The texts come from the accessibility elements inside its frame, because
+  the layers have only pictures of them.
+- **No layers.** An app launched with `SCRIPT_DISABLE=1` can't be asked for them, and a suspended one answers once it goes on.
+  The tab says so.
 - **Tree.**
   - Rows are node ids. A row's id is a stable `NSNumber`, so expansion and selection survive the reloads.
   - The tree reloads at most about 8 times a second, and only when its shape changed: nodes added or removed, or
@@ -266,10 +265,9 @@ middle. Selecting a layer anywhere selects it everywhere.
   - By default it lists views, as Xcode does: a view's children are the nearest view-backed layers under it, through
     the layers between. The toggle at the end of the filter field lists every layer.
   - Clicking a layer in the view selects its row: the nearest row above it, when only views are listed.
-  - The filter field sits at the bottom of the sidebar, as in Xcode's navigators. It keeps the rows whose class,
-    view, name or `#id` match, and the rows above them.
+  - The filter field keeps the rows whose class, view, name or `#id` match, and the rows above them.
   - Icons say what a layer is: window, view, text (a backing store), image, gradient, shape, glass, portal.
-- **Inspector.** A read-only text view, rebuilt when the selection or the selected layer changes.
+- **Attributes.** Rebuilt when the selection or the selected layer changes.
   - Object: class, view, node, name.
   - Layout: frame, frame on screen, bounds origin, position, anchor point, transforms.
   - Appearance: colors as swatches.
@@ -280,12 +278,12 @@ middle. Selecting a layer anywhere selects it everywhere.
   - `(X in _hash)` qualifiers and the system modules' prefixes are dropped.
   - Long generic arguments become `…`.
   
-  This applies in the tree, the inspector and `simrun inspect`'s text, including layer names (UIKit names a view's
+  This applies in the tree, the attributes and `simrun inspect`'s text, including layer names (UIKit names a view's
   layer after its class and its view controller's).
 
 ### Editing
 
-The inspector's appearance and layout values are controls: Hidden and Clips to bounds checkboxes, number fields
+The appearance and layout values are controls: Hidden and Clips to bounds checkboxes, number fields
 (opacity, border width, corner radius, position, size), and color wells (background, border, with a button back to no
 color). `simrun inspect <app> --set <id> <key>=<json>` makes the same changes from the command line, for example
 `--set 21 'backgroundColor=[1,0,0,1]'`.
@@ -293,9 +291,11 @@ color). `simrun inspect <app> --set <id> <key>=<json>` makes the same changes fr
 - An edit goes to the app as `SR_MSG_INSPECT_EDIT` (protocol.h) on the script port: `{ id, key, value }`.
 - The app applies it on its main thread, through the view when the layer is a view's (`hidden`, `alpha`,
   `backgroundColor`, `center`, `bounds`), so UIKit's idea of the view agrees. Other layers are changed directly.
-- The change commits like any other and comes back as a batch. So the copy, the tree and the inspector show what the
+- The change commits like any other and comes back as a batch. So the tree and the attributes show what the
   app really did: UIKit's layout may change it back.
-- The inspector doesn't rebuild while a field is being typed in, or while a color well's panel is open. It refreshes
+- Only a person in control of the run can edit ([architecture.md](architecture.md#runs-and-their-windows)). Looking, picking, 3D, freezing and
+  copying need no control.
+- The attributes don't rebuild while a field is being typed in, or while a color well's panel is open. It refreshes
   once that ends.
 
 ### View controllers
@@ -304,7 +304,7 @@ The app records, for each view's layer, the view controller whose view it is (`v
 `-[UIView _viewDelegate]`).
 - The tree shows a yellow row for the controller above its view, as Xcode does. Its item is the view's id negated, so
   rows stay stable `NSNumber`s; selecting it selects the view.
-- The inspector lists the controller, and `simrun inspect` says "(view of controller)".
+- The attributes list the controller, and `simrun inspect` says "(view of controller)".
 
 ### Animations
 
@@ -321,17 +321,16 @@ script showed half-faded in the copy one second in.
 
 ### Freezing
 
-The snowflake at the end of the window's bar opens freeze options (layerfreeze.m), a popover like Xcode's Capture
+**Freeze** opens options (layerfreeze.m), a popover like Xcode's Capture
 Options. It freezes now, after the app's next N updates (batches), or N seconds from now; the choice is remembered.
-- Armed, the snowflake is orange and the window's subtitle counts down. Clicking it cancels.
-- Frozen, the window keeps the copy it was showing, the same layers and 3D scene, so nothing moves at the moment it
-  freezes. The session hands that copy over (`-detachLayerMirror`) and streams on into a clone of it. Other observers,
+- Armed, the line under the buttons counts down. Clicking Freeze again cancels.
+- Frozen, the flat copy or the 3D scene takes the place of the app's screen and stays as it is. The app runs on. The session hands that copy over (`-detachLayerMirror`) and streams on into a clone of it. Other observers,
   like `simrun inspect --watch`, carry on live.
 - The frozen copy's root layer has speed 0, so animations in flight stop where they were.
-- The inspector's controls are disabled while frozen: an edit would reach the app but not show.
-- The subtitle says when it froze and how many updates have come since. Clicking the blue snowflake ends the freeze:
-  the window takes the live copy as it is now, keeping the selection, the 3D camera and the spacing.
-- If the app quits while frozen, ending the freeze keeps the last copy there is.
+- The controls are disabled while frozen: an edit would reach the app but not show.
+- The line says when it froze and how many updates have come since. Clicking Freeze again shows the live app, and
+  keeps the selection, the 3D camera and the spacing.
+- An app that quits ends the freeze. Its last tree and attributes stay to read.
 
 ## Findings
 
