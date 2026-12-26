@@ -470,6 +470,36 @@ class Server(unittest.TestCase):
     def test_gives_way_to_one_whose_server_was_the_app_itself(self):
         self.gives_way(lambda app: shutil.rmtree(os.path.join(app, "Contents", "Helpers", "SimRun.app")))
 
+    def test_the_launcher_opens_in_an_older_one_that_is_in_use(self):
+        directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, directory)
+        contents = os.path.join(directory, "SimRun.app", "Contents")
+        server, tool = os.path.join(contents, "MacOS", "SimRun"), os.path.join(contents, "Helpers", "simrun")
+        for path in server, tool:
+            os.makedirs(os.path.dirname(path))
+        shutil.copy(os.path.join(ROOT, "build", "tests", "oldserver"), server)
+        with open(tool, "w", encoding="utf-8") as file:
+            file.write('#!/bin/sh\necho "simrun: unknown command $1" >&2\nexit 2\n')
+        os.chmod(tool, 0o755)
+        address = os.path.join(directory, "s.sock")
+        older = subprocess.Popen([server, address], stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(older.stdout.readline(), "ready\n")
+            lines = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout.splitlines()
+            environment = dict(line.removeprefix("export ").split("=", 1) for line in lines)
+            command = [os.path.join(ROOT, "build", "bin", "simrun")]
+            environment = {**os.environ, **environment, "SIMRUND_SOCKET": address}
+            done = subprocess.run([*command, "launcher", SUI], env=environment, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            asked = [json.loads(older.stdout.readline()) for _ in range(2)]
+            self.assertEqual([request["action"] for request in asked], ["retire", "show"])
+            self.assertEqual(asked[1]["open"], [os.path.realpath(SUI)])
+            done = subprocess.run([*command, "runtimes"], env=environment, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (2, "simrun: unknown command runtimes\n"))   # its own carries on
+        finally:
+            older.kill()
+            older.communicate()
+
     def copy(self, change=lambda app: None):
         """another SimRun.app for the sandbox, and its environment"""
         simrun("stop")

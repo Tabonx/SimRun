@@ -376,13 +376,16 @@ static int Hub(NSArray<NSString *> *args) {
   }
   return kOK;
 }
-static int Launcher(NSArray<NSString *> *args) {   // for the interface: the window lives in the server
+// For the interface: the window lives in the server. An older one may have a simrun without this command, and closes the
+// connection without a reply.
+static int Launcher(NSArray<NSString *> *args) {
+  BOOL older = OtherSimrun() != nil;
   NSMutableArray *open = [NSMutableArray array];
   for (NSString *path in args) {
     [open addObject:AbsolutePath(path)];
   }
   NSDictionary *reply = Request(@{ @"action": @"show", @"open": open }, YES);
-  return reply[@"error"] ? FailWith(reply, nil) : kOK;
+  return reply[@"error"] && !(older && [reply[@"code"] isEqual:@"not_running"]) ? FailWith(reply, nil) : kOK;
 }
 
 static int Screenshot(NSArray<NSString *> *args) {
@@ -896,7 +899,9 @@ int main(int argc, char **argv) {
         if (help && kCommands[i].run != Test) {   // which has a page of its own
           return Help(@[ cmd ]);
         }
-        FollowServer(argv);
+        if (kCommands[i].run != Launcher) {
+          FollowServer(argv);
+        }
         return kCommands[i].run(args);
       }
     }

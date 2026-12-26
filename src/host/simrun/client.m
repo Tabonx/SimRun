@@ -269,11 +269,11 @@ int Connect(BOOL start, NSDictionary **err) {
   return s;
 }
 
-void FollowServer(char **argv) {
+NSString *OtherSimrun(void) {
   char path[1024], own[PATH_MAX], wanted[PATH_MAX], running[PATH_MAX];
   simrund_socket_path(path, sizeof path);
   if (FindServer(own, sizeof own) || !realpath(own, wanted)) {
-    return;
+    return nil;
   }
   int s = TryConnect(path);
   pid_t pid = 0;
@@ -284,7 +284,7 @@ void FollowServer(char **argv) {
     if (s >= 0) {
       close(s);
     }
-    return;
+    return nil;
   }
   struct timeval patience = { .tv_sec = 10 };
   setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
@@ -295,9 +295,15 @@ void FollowServer(char **argv) {
     for (int i = 0; i < 400 && !kill(pid, 0); i++) {
       usleep(25000);
     }
-    return;
+    return nil;
   }
-  execv(theirs.fileSystemRepresentation, argv);
+  return theirs;
+}
+void FollowServer(char **argv) {
+  NSString *theirs = OtherSimrun();
+  if (theirs) {
+    execv(theirs.fileSystemRepresentation, argv);
+  }
 }
 
 // An app is given by a name, a bundle ID, a pid or its path, which is one with a "/" or .app: SimRun has its own working
