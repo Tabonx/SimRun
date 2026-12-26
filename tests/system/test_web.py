@@ -92,6 +92,19 @@ class Page(AppTest):
             return web.evaluate(() => [...document.body.children].map(e => e.value ?? e.textContent).join())""")
         self.assertEqual(values, "new,,new")
 
+    def test_fill_right_after_another_field(self):
+        problems = self.show("<input aria-label=Name><textarea aria-label=Bio></textarea><div contenteditable aria-label=Note>old</div>", """
+            const field = name => app.getByRole('textbox', { name }), problems = [];
+            for (let after = 100; after <= 350; after += 50) {
+              await field('Name').tap(); await sleep(500);
+              const tapped = field('Bio').tap();
+              await sleep(after);
+              await field('Note').fill('new', { timeout: 1500 }).catch(e => problems.push(`${after}: ${e.message}`));
+              await tapped;
+            }
+            return problems.join()""")
+        self.assertEqual(problems, "")
+
     def test_fill_while_the_app_is_blocked(self):
         # the first keyboard blocks the main thread for longer than the timeout on a busy Mac
         problems = self.show("<input aria-label=Name>", """

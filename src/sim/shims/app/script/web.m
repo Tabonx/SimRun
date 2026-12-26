@@ -73,7 +73,7 @@ void SRInstallWebBindings(JSValue *native) {
     }
     [view _doAfterNextPresentationUpdate:^{
       CGPoint p = [view.window convertPoint:[[view _currentContentView] convertPoint:CGPointMake(x, y) toView:nil] toWindow:nil];
-      BOOL reaches = !SRSpringBoardIsAt(p) && [SRViewTouchedAt(p) isDescendantOfView:view];
+      BOOL reaches = !SRSpringBoardIsAt(p) && [SRViewTouchedAt(p) isDescendantOfView:[view _currentContentView]];
       answer = @{ @"x": @(p.x), @"y": @(p.y), @"reaches": @(reaches) };
       call();
     }];

@@ -139,10 +139,14 @@ static id SRButtonOver(id e, CGPoint p) {
 }
 
 // Whether a touch that UIKit gives to v is one on `own`. SwiftUI's hosting view takes those for what is drawn in it, but
-// not for the rows of a list in it: a list gets its touches itself, except below the status bar.
+// not for the rows of a list in it: a list gets its touches itself, except below the status bar. A web page takes only its
+// own: for a third of a second after a field got the focus, its scroll view gets them, and the page never hears of them.
 static BOOL SRTouchReaches(UIView *v, UIView *own) {
   if ([v isDescendantOfView:own]) {
     return YES;
+  }
+  if ([own isKindOfClass:NSClassFromString(@"WKContentView")]) {
+    return NO;
   }
   for (UIView *u = own; u; u = u.superview) {
     if (u == v) {
