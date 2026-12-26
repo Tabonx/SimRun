@@ -1,8 +1,11 @@
 // windowtest.m — a run's window without showing it: who may use the app through it, what tells runs apart, and what Copy for Agent
-// leaves out, and which SimRun its menus open. `windowtest draw <dir>` draws it in its states, light and dark.
+// leaves out, its inspector, and which SimRun its menus open. `windowtest draw <dir>` draws it in its states, light and dark.
 #import <Cocoa/Cocoa.h>
 #import "crash/foragent.h"
 #import "hub/hub.h"
+#import "inspector/conditionrows.h"
+#import "inspector/conditions.h"
+#import "inspector/inspector.h"
 #import "interface/installed.h"
 #import "running/running.h"
 #import "server/server.h"
@@ -290,14 +293,153 @@ static void TestAgent(void) {
                          @"exit": @{ @"reason": @"crashed (SIGTRAP)", @"why": @"Index out of range", @"where": @"Feed.swift:88", @"report": @"/r/S.ips", @"explanation": @"SECRET" } };
   NSDictionary *request = @{ @"argv": @[ @"/x/Showcase.app", @"-mock", @"--token=SECRET", @"-key", @"SECRET", @"-with space SECRET" ], @"env": @[ @"INHERITED=SECRET", @"API=SECRET" ],
                              @"named": @[ @"API" ], @"variables": @{ @"TOKEN": @"SECRET" }, @"launch": @{ @"name": @"openurl", @"args": @{ @"url": @"app://SECRET" } } };
-  NSString *text = SRCrashForAgent(run, request, @"/tmp/s.sock");
+  NSDictionary *conditions = @{ @"settings": @{ @"appearance": @"dark", @"operator-name": @"O'Two $HOME" }, @"location": @{ @"latitude": @-33.8688, @"longitude": @151.2093 },
+                                @"privacy": @{ @"camera": @"denied", @"photos": @"not asked", @"location": @"allowed" }, @"date": [NSDate dateWithTimeIntervalSince1970:1769851800] };
+  NSString *text = SRRunForAgent(run, request, conditions, @"/tmp/s.sock");
   for (NSString *has in @[ @"Index out of range", @"Feed.swift:88", @"/r/S.ips", @"/x/Showcase.app", @"branch main", @"dark", @"iPhone 17, iOS 27.3", @"-mock --token=… -key … …", @"API, TOKEN",
-                           @"SIMRUND_SOCKET='/tmp/s.sock' simrun relaunch ID-1" ]) {
+                           @"SIMRUND_SOCKET='/tmp/s.sock' simrun relaunch ID-1",
+                           @"simrun set a.b -p dark appearance=dark 'operator-name=O'\\''Two $HOME'\n", @"simrun location a.b -p dark set -33.8688,151.2093   # for all apps of this SimRun",
+                           @"simrun privacy a.b -p dark revoke camera   # kept in this profile", @"simrun privacy a.b -p dark grant location   # kept, for all profiles", @"--date 2026-01-31T09:30:00Z" ]) {
     Expect([text containsString:has], [@"Copy for Agent leaves out " stringByAppendingString:has]);
   }
+  Expect(![text containsString:@"photos"] && ![text containsString:@"simrun show"], [@"Copy for Agent has a command for nothing:\n" stringByAppendingString:text]);
   Expect(![text containsString:@"SECRET"] && ![text containsString:@"INHERITED"], [@"Copy for Agent tells a secret:\n" stringByAppendingString:text]);
-  text = SRCrashForAgent(@{ @"title": @"bare", @"executable": @"/x/bare", @"launchID": @"ID-2", @"exit": @{ @"reason": @"crashed (SIGKILL)" } }, @{ @"argv": @[ @"/x/bare" ] }, nil);
+  text = SRRunForAgent(@{ @"title": @"bare", @"executable": @"/x/bare", @"launchID": @"ID-2", @"crashed": @YES, @"exit": @{ @"reason": @"crashed (SIGKILL)" } }, @{ @"argv": @[ @"/x/bare" ] }, @{}, nil);
   Expect([text containsString:@"macOS wrote none"] && ![text containsString:@"null"], [@"after a crash without a report:\n" stringByAppendingString:text]);
+  text = SRRunForAgent(@{ @"title": @"Showcase", @"launchID": @"ID-3" }, @{ @"argv": @[ @"/x/Showcase.app" ] }, @{ @"settings": @{} }, nil);
+  Expect([text containsString:@"\nsimrun show ID-3"] && ![text containsString:@"rash"] && ![text containsString:@"simrun set"], [@"for a live run:\n" stringByAppendingString:text]);
+}
+
+// ---------------------------------------------------------------- the inspector
+static void Tell(SRSession *s, NSDictionary *what) {
+  [s performSelector:@selector(appTold:) withObject:what];
+}
+static NSDictionary *Row(NSDictionary *conditions, NSString *name) {
+  for (NSDictionary *row in SRConditionRows(conditions, @[ @"en", @"cs", @"Base" ])) {
+    if ([row[@"name"] isEqual:name]) {
+      return row;
+    }
+  }
+  return nil;
+}
+static NSDictionary *Choice(NSDictionary *row, NSString *title) {
+  for (NSDictionary *choice in row[@"choices"]) {
+    if ([choice[@"title"] isEqual:title]) {
+      return choice;
+    }
+  }
+  return nil;
+}
+static void TestRows(void) {
+  NSDictionary *settings = @{ @"appearance": @"dark", @"text-size": @"accessibility5", @"locale": @"ar_EG", @"battery-level": @"3", @"wifi-bars": @"1", @"bold-text": @"off", @"springboard": @"on" };
+  NSDictionary *conditions = @{ @"settings": settings, @"location": @{ @"route": @[] }, @"next": NSNull.null, @"date": [NSDate date] };
+  Expect([Choice(Row(conditions, @"Appearance"), @"Light")[@"change"] isEqual:@{ @"set": @{ @"appearance": @"default" } }], @"the default is a setting like another");
+  Expect([Row(conditions, @"Text size")[@"index"] isEqual:@11], @"a text size by its other name");
+  Expect([Row(conditions, @"Language")[@"value"] isEqual:[NSLocale.currentLocale localizedStringForLocaleIdentifier:@"ar_EG"]], @"a language the app doesn't have");
+  Expect(![[Row(conditions, @"Language")[@"choices"] valueForKeyPath:@"change.set.locale"] containsObject:@"Base"], @"Base is offered as a language");
+  Expect([Row(conditions, @"Status bar")[@"value"] isEqual:@"Wifi bars 1, 1 more"], @"a status bar that no choice makes");
+  Expect([Choice(Row(conditions, @"Status bar"), @"Live")[@"change"] isEqual:(@{ @"set": @{ @"wifi-bars": @"default", @"battery-level": @"default" } })], @"Live leaves something set");
+  Expect([Row(conditions, @"Accessibility")[@"changed"] boolValue] && [Row(conditions, @"Springboard")[@"changed"] boolValue], @"a setting that a command has made isn't seen");
+  Expect([Row(conditions, @"Location")[@"value"] isEqual:@"On a route"], @"a route");
+  Expect([Row(conditions, @"App’s date")[@"relaunch"] boolValue] && !Row(conditions, @"App’s date")[@"reset"], @"the Mac's date waits for a relaunch");
+  Expect(!Row(@{}, @"Appearance") && [Row(@{}, @"Permissions")[@"value"] isEqual:@"Not known"], @"an app that has told nothing");
+  Expect([Row(@{ @"privacy": @{ @"location": @"allowed", @"location-always": @"only while in use" } }, @"Permissions")[@"value"] isEqual:@"1 allowed"], @"one permission counts twice");
+  Expect(!SRConditionStep(@"larger", settings) && !SRConditionStep(@"smaller", @{ @"text-size": @"extra-small" }), @"text beyond the last size");
+  Expect([SRConditionStep(@"right", @{ @"orientation": @"landscape-left" }) isEqual:@{ @"set": @{ @"orientation": @"default" } }], @"turned back");
+}
+
+static NSArray<NSString *> *Enabled(NSView *view) {
+  NSMutableArray *titles = [NSMutableArray array];
+  for (NSView *v in view.subviews) {
+    if ([v isKindOfClass:NSControl.class] && ![v isKindOfClass:NSTextField.class] && ![v isKindOfClass:NSImageView.class] && !v.hiddenOrHasHiddenAncestor && ((NSControl *)v).enabled) {
+      NSString *title = [v isKindOfClass:NSButton.class] && ![v isKindOfClass:NSPopUpButton.class] ? ((NSButton *)v).title : v.accessibilityLabel;
+      [titles addObject:title.length ? title : v.accessibilityLabel ?: @"?"];
+    }
+    [titles addObjectsFromArray:Enabled(v)];
+  }
+  return titles;
+}
+static NSControl *Control(NSView *view, NSString *label) {
+  for (NSView *v in view.subviews) {
+    NSControl *found = [v isKindOfClass:NSControl.class] && [v.accessibilityLabel isEqual:label] ? (NSControl *)v : Control(v, label);
+    if (found) {
+      return found;
+    }
+  }
+  return nil;
+}
+static void TestInspector(void) {
+  NSRect area = NSMakeRect(0, 0, 1000, 800);
+  Expect(SRInspectorSide(NSMakeRect(100, 0, 400, 800), 320, area) == 508, @"right");
+  Expect(SRInspectorSide(NSMakeRect(600, 0, 400, 800), 320, area) == 272, @"left");
+  Expect(isnan(SRInspectorSide(NSMakeRect(300, 0, 400, 800), 320, area)), @"no room");
+
+  SRServer *server = [[SRServer alloc] init];
+  SRRequest *r = [SRRequest new];
+  r.request = @{ @"argv": @[ @"/x/Showcase.app" ], @"owner": @"claude", @"env": @[ @"CLOCK_DATE=5", @"SIMRUN_SETTINGS=keyboard=software", @"PATH=/bin" ], @"variables": @{ @"TOKEN": @"1", @"SIMRUN_SETTINGS": @"appearance=dark" } };
+  r.env = @[ @"CLOCK_DATE=5" ];
+  r.title = @"Showcase";
+  SRSession *s = r.session = Session(NO);
+  [s setValue:@YES forKey:@"_takesScripts"];
+  [[server valueForKey:@"_active"] addObject:r];
+  NSMutableDictionary *same = [[server requestAgain:r] mutableCopy];
+  same[@"asLaunched"] = nil;
+  Expect([same isEqual:r.request], @"started again otherwise, though it has told nothing");
+  Tell(s, @{ @"settings": @{ @"bold-text": @"on" }, @"state": @"foreground" });
+  [server toggleInspectorOf:r];
+  NSView *view = s.inspector.view;
+  Expect([server requestForWindow:s.inspector] == r, @"the inspector's keys aren't its window's");
+  NSArray *may = [Enabled(view) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @"Orientation", @"Language", @"Keyboard", @"Accessibility", @"Location", @"App’s date", @"Time zone", @"Status bar" ]]];
+  Expect([may isEqual:(@[ @"Take Over", @"Copy for Agent" ])], [@"while looking one can use " stringByAppendingString:[may componentsJoinedByString:@", "]]);
+  [server apply:@{ @"date": [NSDate date] } to:r];
+  Expect(!r.nextDate, @"a change while looking");
+  [server apply:@{ @"do": @"takeover" } to:r];
+  [server controlChanged:[NSNotification notificationWithName:SRSessionControlDidChangeNotification object:s]];
+  Expect([Enabled(view) containsObject:@"Reset Run"], @"in control one can't use everything");
+  [server apply:@{ @"date": NSNull.null } to:r];
+  Expect([Enabled(view) containsObject:@"Relaunch Now"], @"no relaunch for a new date");
+  NSDictionary *again = [server requestAgain:r];
+  Expect([again[@"env"] isEqual:@[ @"PATH=/bin" ]] && [again[@"variables"] isEqual:(@{ @"TOKEN": @"1", @"SIMRUN_SETTINGS": @"bold-text=on" })], [@"started again with " stringByAppendingString:again.description]);
+  NSDictionary *first = r.request;
+  r.request = again;
+  r.request = [server requestAgain:r];
+  Expect([[server requestAsLaunched:r] isEqual:first], @"simrun relaunch starts it as a person has changed it");
+  r.request = first;
+
+  NSSegmentedControl *look = (NSSegmentedControl *)Control(view, @"Appearance");
+  NSSlider *size = (NSSlider *)Control(view, @"Text size");
+  look.selectedSegment = 1;
+  [look sendAction:look.action to:look.target];
+  size.integerValue = 9;
+  [size sendAction:size.action to:size.target];
+  [server refreshInspectors];
+  Expect(look.selectedSegment == 0 && size.integerValue == 3, @"a change that the app hasn't taken is shown as if it had");
+
+  SRMirrorWindow *w = (SRMirrorWindow *)s.window;
+  s.inspector = nil;
+  NSRect screen = NSScreen.mainScreen.visibleFrame;
+  w.screenSize = NSMakeSize(3000, 600);
+  w.scale = [w maxScaleIn:screen];
+  [w setFrameOrigin:NSMakePoint(NSMinX(screen), NSMidY(screen))];
+  CGFloat scale = w.scale;
+  NSPoint origin = w.frame.origin;
+  [server toggleInspectorOf:r];
+  Expect(w.scale < scale && NSMaxX(s.inspector.frame) <= NSMaxX(screen) && NSMinX(s.inspector.frame) > NSMaxX(w.frame), @"without room beside it the window doesn't make some");
+  s.inspector = nil;
+  Expect(fabs(w.scale - scale) < 0.001 && fabs(w.frame.origin.x - origin.x) < 2 && fabs(w.frame.origin.y - origin.y) < 2, @"it doesn't get its place back");
+  [server toggleInspectorOf:r];
+  [w setFrameOrigin:NSMakePoint(NSMinX(w.frame), NSMinY(w.frame) - 40)];
+  CGFloat moved = NSMinY(w.frame);
+  [s.inspector place];
+  s.inspector = nil;
+  Expect(fabs(NSMinY(w.frame) - moved) < 2, @"a person's move is undone");
+  [server toggleInspectorOf:r];
+  w.scale = scale / 2;
+  s.inspector = nil;
+  Expect(fabs(w.scale - scale / 2) < 0.001, @"a person's size is undone");
+  [server toggleInspectorOf:r];
+  [s performSelector:@selector(leaveWindow)];
+  Expect(!s.inspector, @"the inspector outlives its window");
 }
 
 // ---------------------------------------------------------------- the interface it opens
@@ -350,6 +492,9 @@ static void Draw(NSString *dir) {
     return [[SRStateView alloc] initWithImage:[NSImage imageNamed:NSImageNameApplicationIcon] title:@"Starting Showcase…" text:@"It hasn’t shown anything yet." code:nil
                                       buttons:@[ SRBlockButton(@"Quit", ^{}) ] card:NO];
   };
+  NSDictionary *plain = @{ @"settings": @{}, @"state": @"foreground", @"privacy": @{ @"camera": @"not asked", @"photos": @"not asked" } };
+  NSDictionary *changed = @{ @"settings": @{ @"appearance": @"dark", @"text-size": @"extra-extra-large", @"bold-text": @"on", @"springboard": @"on" }, @"state": @"background",
+                             @"privacy": @{ @"camera": @"denied", @"photos": @"allowed" }, @"location": @{ @"latitude": @50.0875, @"longitude": @14.4213 }, @"next": [NSDate dateWithTimeIntervalSince1970:1769851800] };
   for (NSString *look in @[ @"light", @"dark" ]) {
     NSApp.appearance = [NSAppearance appearanceNamed:[look isEqual:@"dark"] ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
     int i = 0;
@@ -368,6 +513,17 @@ static void Draw(NSString *dir) {
       NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
       [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
       [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingFormat:@"/%@-%d-%@.png", look, i++, c[0]] atomically:YES];
+    }
+    for (NSArray *c in @[ @[ @"conditions", plain ], @[ @"conditions-changed", changed ], @[ @"conditions-looking", changed, @"An agent uses it. You can look, or take over to change something." ],
+                          @[ @"conditions-watch", @{ @"state": @"foreground" } ] ]) {
+      SRConditionsView *view = [SRConditionsView new];
+      [view show:c[1] languages:@[ @"en", @"cs" ] why:c.count > 2 ? c[2] : nil looking:c.count > 2];
+      SRInspector *panel = [[SRInspector alloc] initWithView:view title:@"Conditions"];
+      [panel setContentSize:NSMakeSize(320, view.fittingSize.height)];
+      [panel layoutIfNeeded];
+      NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
+      [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
+      [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingFormat:@"/%@-%@.png", look, c[0]] atomically:YES];
     }
   }
 }
@@ -398,6 +554,8 @@ int main(int argc, char **argv) {
       TestAgent();
       TestOverviewShortcut();
       TestInterface(dir);
+      TestRows();
+      TestInspector();
     }
     [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
   }

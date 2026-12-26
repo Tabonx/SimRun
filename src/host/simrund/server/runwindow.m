@@ -22,6 +22,9 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
     }) ] card:NO];
   };
   __weak NSWindow *window = s.window;
+  s.onConditions = ^{
+    [weakSelf toggleInspectorOf:[weakSelf requestForWindow:window]];
+  };
   s.menuForFrame = ^NSMenu * {
     return [weakSelf frameMenuFor:window];
   };
@@ -43,6 +46,7 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
     }
   }
   [menu addItem:NSMenuItem.separatorItem];
+  [self addItem:@"Show Inspector" action:@selector(toggleInspector:) key:@"i" to:menu];
   [self addItem:@"Show Log" action:@selector(showFrontAppLog:) key:@"l" to:menu];
   if (r.session) {
     [self addItem:@"Show Layers" action:@selector(showFrontAppLayers:) key:@"y" to:menu];
@@ -94,7 +98,7 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
     __weak SRRequest *weakRequest = r;
     text = exit[@"why"] ?: [text stringByAppendingString:r.crash.text ? @"" : @" Looking for the crash report…"];
     [buttons addObject:SRBlockButton(@"Copy for Agent", ^{
-      [weakSelf copyCrashOf:weakRequest];
+      [weakSelf copyForAgentOf:weakRequest];
     })];
     if (exit[@"report"]) {
       [buttons addObject:SRBlockButton(@"Report", ^{
@@ -112,15 +116,23 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
                                                           text:problem code:nil buttons:@[ [self relaunchButtonFor:r] ] card:YES]];
 }
 
-- (void)copyCrashOf:(SRRequest *)r {
-  [r.crash whenExplained:^{
+- (void)copyForAgentOf:(SRRequest *)r {
+  dispatch_block_t copy = ^{
     char socket[1024];
     simrund_socket_path(socket, sizeof socket);
     [self record:r];
+    NSString *text = SRRunForAgent(r.record, r.request, [self conditionsOf:r], getenv("SIMRUND_SOCKET") ? @(socket) : nil);
     [NSPasteboard.generalPasteboard clearContents];
-    [NSPasteboard.generalPasteboard setString:SRCrashForAgent(r.record, r.request, getenv("SIMRUND_SOCKET") ? @(socket) : nil) forType:NSPasteboardTypeString];
-    [(SRMirrorWindow *)r.endedSession.window say:@"Copied for an agent"];
-  }];
+    [NSPasteboard.generalPasteboard setString:text forType:NSPasteboardTypeString];
+    [r.session ?: r.endedSession say:@"Copied for an agent"];
+  };
+  if (r.crash) {
+    [r.crash whenExplained:copy];
+  } else if (r.session) {
+    [r.session readConditions:copy];
+  } else {
+    copy();
+  }
 }
 - (void)openReportOf:(SRRequest *)r {
   NSString *path = r.crash.details[@"report"];
@@ -131,7 +143,7 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
 
 // ---------------------------------------------------------------- the menus
 - (void)copyForAgent:(id)s {
-  [self copyCrashOf:[self requestFor:s]];
+  [self copyForAgentOf:[self requestFor:s]];
 }
 - (void)openReport:(id)s {
   [self openReportOf:[self requestFor:s]];
@@ -177,5 +189,6 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
       [_docPicker peopleChangedForPid:r.pid];
     }
   }
+  [self refreshInspectors];
 }
 @end

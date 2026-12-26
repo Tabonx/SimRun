@@ -1,0 +1,47 @@
+#!/bin/zsh -f
+# check: own-server
+# What SimRun knows of the conditions an app runs under (include/simrund_proto.h `conditions`): the same as its commands have set, without
+# waking it or counting as use.
+fail() { echo "FAIL $1"; print -r -- ${now:-}; tail -20 $SIMRUND_LOG; exit 1; }
+cat > $TMP/ask.py <<'P'
+import json, os, plistlib, socket, struct, sys
+s = socket.socket(socket.AF_UNIX)
+s.connect(os.environ['SIMRUND_SOCKET'])
+data = plistlib.dumps(json.loads(sys.argv[1]), fmt=plistlib.FMT_BINARY)
+s.sendall(struct.pack('=I', len(data)) + data)
+size = struct.unpack('=I', s.recv(4, socket.MSG_WAITALL))[0]
+print(json.dumps(plistlib.loads(s.recv(size, socket.MSG_WAITALL)), default=str))
+P
+ask() { python3 $TMP/ask.py "{\"action\": \"$1\", \"instance\": \"Hello\", \"profile\": \"$2\"}"; }
+has() {   # has <profile> <expression on the conditions d> <what>: a change comes a moment later
+  for i in {1..50}; do
+    now=$(ask conditions $1)
+    python3 -c "import json, sys; d = json.loads(sys.argv[1]); sys.exit(not ($2))" $now && return
+    sleep 0.1
+  done
+  fail $3
+}
+used() { python3 -c "import json, sys; print(next(i['lastUsed'] for i in json.loads(sys.argv[1])['instances'] if i['profile'] == 'one'))" "$(ask list one)"; }
+
+simrun run --detach --headless -p one --set appearance=dark --date 2026-01-31T09:30:00Z $APPS/Hello.app > /dev/null && simrun run --detach --headless -p two $APPS/Hello.app > /dev/null || fail "launch"
+has one 'd["settings"] == {"appearance": "dark"} and d["date"].startswith("2026-01-31 09:30") and d["state"] == "foreground"' "what it was launched with"
+has two 'd["settings"] == {} and "date" not in d and "location" not in d and d["privacy"]["camera"] == "not asked"' "defaults"
+simrun set Hello -p one appearance=default bold-text=on && has one 'd["settings"] == {"bold-text": "on"}' "settings that a command has changed"
+simrun set Hello -p one locale=cs_CZ && has one 'd["settings"] == {"bold-text": "on", "locale": "cs_CZ"}' "settings after the app has started itself again"
+simrun privacy Hello -p one revoke camera && has one 'd["privacy"]["camera"] == "denied"' "a permission that a command has changed"
+has two 'd["privacy"]["camera"] == "not asked"' "another profile's permission"
+simrun location Hello -p one set -33.8688,151.2093 && has two 'd["location"] == {"latitude": -33.8688, "longitude": 151.2093}' "the location, which is for all apps"
+simrun location Hello -p two clear && has one '"location" not in d' "a cleared location"
+simrun background Hello -p one && has one 'd["state"] == "background"' "an app in the background"
+for i in {1..60}; do [[ $(ask list one) == *'"suspended": true'* ]] && break; sleep 0.5; done
+before=$(used); sleep 1
+has one 'd["state"] == "background" and d["settings"]["locale"] == "cs_CZ" and d["privacy"]["camera"] == "denied"' "a suspended app"
+simrun privacy Hello -p two grant location && has one 'd["privacy"]["location"] == "allowed"' "a permission that all profiles share"
+simrun privacy Hello -p two reset location && has one 'd["privacy"]["location"] == "not asked" and d["privacy"]["camera"] == "denied"' "the same, reset"
+[[ $(ask list one) == *'"suspended": true'* ]] || fail "looking has woken it"
+[[ $(used) == $before ]] || fail "looking counts as use"
+simrun lock Hello -p two && has two 'd["state"] == "locked"' "a locked app"
+simrun set Hello -p two locale=cs_CZ && has two 'd["state"] == "foreground" and d["settings"]["locale"] == "cs_CZ"' "an app that has started itself again while locked"
+simrun background Hello -p two && simrun set Hello -p two locale=default && has two 'd["state"] == "foreground"' "the same in the background"
+SCRIPT_DISABLE=1 simrun run --detach --headless -p mute $APPS/Hello.app > /dev/null || fail "launch without scripts"
+has mute 'd["settings"] == {} and "privacy" not in d' "an app that takes no commands"

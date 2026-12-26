@@ -41,6 +41,7 @@
   _quitAppItem = [appCmds addItemWithTitle:@"Quit App" action:@selector(quitFrontApp:) keyEquivalent:@""];
   _quitAppItem.target = self;
   [appCmds addItem:NSMenuItem.separatorItem];
+  [self addConditionsTo:appCmds];
   [self addItem:@"Copy Screenshot" action:@selector(copyScreenshot:) key:@"s" to:appCmds];
   [self addItem:@"Save Screenshot…" action:@selector(saveScreenshot:) key:@"" to:appCmds];
   [self addItem:@"Use the Mac’s Clipboard" action:@selector(toggleMacClipboard:) key:@"" to:appCmds];
@@ -52,6 +53,9 @@
   [self addItem:@"Show Layers" action:@selector(showFrontAppLayers:) key:@"y" to:appCmds];
 
   NSMenu *view = [[NSMenu alloc] initWithTitle:@"View"];
+  [self addItem:@"Show Inspector" action:@selector(toggleInspector:) key:@"i" to:view];
+  [self addItem:@"Show Conditions" action:@selector(showConditions:) key:@"k" to:view];
+  [view addItem:NSMenuItem.separatorItem];
   [self addItem:@"Hide Frame" action:@selector(toggleFrame:) key:@"" to:view];
 
   NSMenu *win = [[NSMenu alloc] initWithTitle:@"Window"];
@@ -87,6 +91,7 @@
   [self updateQuitItem:[n.name isEqualToString:NSWindowDidBecomeKeyNotification] ? n.object : nil];
   dispatch_async(dispatch_get_main_queue(), ^{   // a window becomes key before it is in front
     [self updateDockIcon];
+    [self refreshInspectors];
   });
 }
 - (void)updateQuitItem:(NSWindow *)key {
@@ -129,6 +134,7 @@ static NSImage *DockIcon(NSString *appPath) {
 }
 - (SRRequest *)requestForWindow:(NSWindow *)w {
   w = w.sheetParent ?: w;
+  w = [w isKindOfClass:SRInspector.class] ? w.parentWindow : w;
   for (SRRequest *r in w ? self.requestsWithWindow : @[]) {
     if ((r.session ?: r.endedSession).window == w) {
       return r;
@@ -166,7 +172,17 @@ static NSImage *DockIcon(NSString *appPath) {
     return r.headless && r.session.inControl;
   }
   if (a == @selector(copyForAgent:)) {
-    return r.crash != nil;
+    return r.session || r.crash;
+  }
+  if (a == @selector(toggleInspector:)) {
+    item.title = (r.session ?: r.endedSession).inspector ? @"Hide Inspector" : @"Show Inspector";
+    return r != nil;
+  }
+  if (a == @selector(showConditions:)) {
+    return r != nil;
+  }
+  if (a == @selector(changeConditions:)) {
+    return [self validateConditions:item of:r] && mayChange;
   }
   if (a == @selector(openReport:)) {
     return r.crash.details[@"report"] != nil;
@@ -231,7 +247,7 @@ static NSImage *DockIcon(NSString *appPath) {
 - (void)relaunchRun:(SRRequest *)r {
   [self confirm:@"Relaunch" of:r then:^{
     [r.endedSession showState:[[SRStateView alloc] initWithImage:nil title:[NSString stringWithFormat:@"Starting %@…", r.title] text:nil code:nil buttons:@[] card:YES]];
-    [self start:r.request replacing:r opening:SROpeningNone];   // in the window there is
+    [self start:[self requestAgain:r] replacing:r opening:SROpeningNone];   // in the window there is
   }];
 }
 - (void)quitFrontApp:(id)s {

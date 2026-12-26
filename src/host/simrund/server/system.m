@@ -59,7 +59,7 @@ static NSString *StoreRuntime(NSString *container) {
     return;
   }
   NSDictionary *err = nil;
-  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
+  SRRequest *r = [self instanceFor:d client:client error:&err];
   BOOL launches = [name isEqual:@"openurl"] || [name isEqual:@"notifications-tap"] || ([name isEqual:@"push"] && [args[@"tap"] isEqual:@YES]);
   if (!r && launches && [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")]) {
     NSMutableDictionary *again = [d mutableCopy];

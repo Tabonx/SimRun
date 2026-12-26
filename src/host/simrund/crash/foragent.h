@@ -1,7 +1,8 @@
-// foragent.h — Copy for Agent after a crash: what an agent needs to act on it without a question, and nothing that could be a
-// secret. Values that a person or a program chose, those of variables and arguments, are left out.
+// foragent.h — Copy for Agent, of a run or its crash: what an agent needs to act on it without a question, and nothing that could be
+// a secret. The values of variables and arguments are left out; those of its conditions are there, as the commands that set them.
 #pragma once
 #import <Foundation/Foundation.h>
 
-// `run`: its record (simrund_runs_dir), with the crash; `request`: the one it came from; `socket`: of its SimRun, nil: the usual one.
-NSString *SRCrashForAgent(NSDictionary *run, NSDictionary *request, NSString *socket);
+// `run`: its record (simrund_runs_dir), with the crash; `request`: the one it came from; `conditions`: as simrund_proto.h has them;
+// `socket`: of its SimRun, nil: the usual one.
+NSString *SRRunForAgent(NSDictionary *run, NSDictionary *request, NSDictionary *conditions, NSString *socket);

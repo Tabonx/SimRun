@@ -5,11 +5,12 @@
 #include <mach/mach.h>
 #include "protocol.h"
 
-@class SRSession, SRLayerMirror, SRScriptRun, SRStateView, SRTemplate;
+@class SRSession, SRInspector, SRLayerMirror, SRScriptRun, SRStateView, SRTemplate;
 typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 typedef NS_ENUM(NSInteger, SROpening) { SROpeningNone, SROpeningBehind, SROpeningFront };   // behind the window in front, or with the focus
 
 extern NSNotificationName const SRSessionControlDidChangeNotification;   // of `attended`
+extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // userInfo: what the app has told, as in protocol.h
 #define SRFrameHidden @"SRFrameHidden"   // the user default: windows show their frame only under the pointer
 
 @interface SRSession : NSObject <NSWindowDelegate>
@@ -43,6 +44,9 @@ extern NSNotificationName const SRSessionControlDidChangeNotification;   // of `
 @property (readonly) SRStateView *stateView;
 - (void)setFrameName:(NSString *)name place:(NSString *)place;
 @property (copy) NSMenu *(^menuForFrame)(void);
+@property (copy) dispatch_block_t onConditions;       // the frame's button
+@property (nonatomic) SRInspector *inspector;         // attached to the window, and to that of the run that takes its place
+- (void)say:(NSString *)text;                         // in the frame, for a moment
 - (void)copyScreenshot;
 - (void)saveScreenshot;                               // asks where
 
@@ -54,6 +58,7 @@ extern NSNotificationName const SRSessionControlDidChangeNotification;   // of `
 - (void)takeOver:(id)sender;
 - (void)giveBack:(id)sender;                          // lets go of the keys, touches and gestures held in the window
 @property (readonly) NSDate *lastInput;               // their last click or key, nil before the first
+- (void)used;                                         // they did something with it in another way
 @property (readonly) BOOL watched;                    // they have its window, its layers or its screen elsewhere before them
 @property (readonly) NSDate *lastWatched;             // nil: never
 
@@ -74,6 +79,11 @@ extern NSNotificationName const SRSessionControlDidChangeNotification;   // of `
 @property (readonly, getter=isSuspended) BOOL suspended;
 @property (readonly) BOOL expired;   // ended because its background time was up
 - (void)wake;
+// What the app runs under, as it has told so far (protocol.h SR_MSG_CONDITIONS), but for the location, which isn't the app's own.
+@property (readonly) NSDictionary<NSString *, id> *conditions;
+// Has the app tell its permissions too. `done` (may be nil) runs once it has, or soon if it doesn't: it is suspended, busy or gone.
+- (void)readConditions:(dispatch_block_t)done;
+- (void)shareLocationRights:(NSDictionary<NSString *, NSString *> *)rights;   // of the same app in another profile: locationd keeps one
 // Collect the app's stdout/stderr from `fd` (read end of a pipe; the session owns it) into the log window and
 // ~/Library/Logs/SimRun/<title>.log. Used for apps launched from the launcher (no terminal).
 - (void)captureOutputFrom:(int)fd;

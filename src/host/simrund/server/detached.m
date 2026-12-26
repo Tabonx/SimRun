@@ -18,6 +18,18 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
   dispatch_queue_t _queue;      // writes, off the main thread: the client may read slowly
   dispatch_source_t _hangup;
   BOOL _finished;               // on _queue
+  void (^_reply)(NSDictionary *);
+}
+- (instancetype)initForPerson:(void (^)(NSDictionary *))reply {
+  if ((self = [super init])) {
+    _sock = -1;
+    _queue = dispatch_queue_create("dev.simrun.client", DISPATCH_QUEUE_SERIAL);
+    _reply = [reply copy];
+  }
+  return self;
+}
+- (BOOL)isPerson {
+  return _reply != nil;
 }
 - (instancetype)initWithSocket:(int)sock {
   if ((self = [super init])) {
@@ -48,7 +60,7 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
 }
 - (void)send:(NSDictionary *)message {
   dispatch_async(_queue, ^{
-    if (!self->_finished) {
+    if (!self->_finished && !self->_reply) {
       simrund_send(self->_sock, (__bridge CFDictionaryRef)message, NULL, 0);
     }
   });
@@ -58,13 +70,18 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
     if (self->_finished) {
       return;
     }
-    if (message) {
+    if (message && !self->_reply) {
       simrund_send(self->_sock, (__bridge CFDictionaryRef)message, NULL, 0);
     }
     self->_finished = YES;
-    dispatch_source_cancel(self->_hangup);
+    if (self->_hangup) {
+      dispatch_source_cancel(self->_hangup);
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
       self.onGone = nil;
+      if (self->_reply) {
+        self->_reply(message);
+      }
     });
   });
 }
@@ -346,7 +363,7 @@ static NSString *LastWords(NSString *log) {
     [client finish:err];
     return;
   }
-  NSMutableDictionary *again = [r.request mutableCopy];
+  NSMutableDictionary *again = [[self requestAsLaunched:r] mutableCopy];
   again[@"caller"] = d[@"owner"] ? SRString(d, @"owner") ?: @"" : nil;   // an older simrun doesn't say who asks
   again[@"waitFor"] = d[@"waitFor"];
   again[@"timeout"] = d[@"timeout"];
@@ -408,7 +425,7 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
 
 - (void)evalRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
-  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
+  SRRequest *r = [self instanceFor:d client:client error:&err];
   NSString *source = [d[@"source"] isKindOfClass:NSString.class] ? d[@"source"] : nil;
   if (!r || !source) {
     [client finish:r ? SRError(@"usage", @"No script") : err];
