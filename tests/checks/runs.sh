@@ -28,6 +28,10 @@ touch -t 202001010000 $runs/old-*
 python3 $TMP/gemini agent || fail "launch by an agent's script"
 python3 $TMP/build.py plain || fail "launch by a script"
 [[ $(run agent owner) == gemini && $(run agent by) == agent ]] || fail "an agent's script isn't its run's owner: $(run agent owner)"
+mkdir -p $TMP/node_modules/@anthropic-ai/claude-agent-sdk
+print -r -- $launch > $TMP/node_modules/@anthropic-ai/claude-agent-sdk/cli.js
+python3 $TMP/node_modules/@anthropic-ai/claude-agent-sdk/cli.js sdk && [[ $(run sdk owner) == claude-agent-sdk ]] || fail "an agent's package isn't its run's owner: $(run sdk owner)"
+simrun quit Hello -p sdk || fail "quit"
 [[ $(run plain owner) != (python3|Python|build*) ]] || fail "a plain script is an owner"
 waits '(( $(ls $runs/old-* | wc -l) == 50 ))' "old runs pile up"
 

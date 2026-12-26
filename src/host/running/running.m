@@ -52,7 +52,7 @@ static NSString *AgentRunBy(pid_t pid) {
   static NSSet *agents;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    agents = [NSSet setWithObjects:@"aider", @"amp", @"claude", @"claude-code", @"cline", @"codex", @"copilot", @"cursor-agent", @"gemini", @"gemini-cli",
+    agents = [NSSet setWithObjects:@"aider", @"amp", @"claude", @"claude-code", @"claude-agent-sdk", @"cline", @"codex", @"copilot", @"cursor-agent", @"gemini", @"gemini-cli",
                                    @"kimi", @"openhands", @"opencode", @"qwen", @"qwen-code", nil];
   });
   NSData *arguments = ArgumentsOf(pid);
