@@ -98,8 +98,8 @@ and exits. Opened from Finder, the Dock or `open`, SimRun is the interface, and 
 the published SimRun instead, if there is one, and so do the menus of its run windows. `open build/SimRun.app --args --interface` makes that build the interface.
 
 Neither gets the variables of the shell or agent that opens or starts it, except those meant for SimRun ([reference.md](reference.md#environment-variables)).
-So a run from the interface, with its widgets and Watch app, has the variables of its Run sheet, not a terminal's. `open SimRun.app` in
-a terminal does pass on its variables, as for any app.
+So a run from the interface has the variables of its Run sheet, not a terminal's. The Watch app run with it has neither, it gets the
+server's. `open SimRun.app` in a terminal does pass on its variables, as for any app.
 
 **After `tools/publish`** the interface starts the new version and quits, or does so once its windows are closed. The login item is a
 LaunchAgent that starts SimRun through `~/.local/share/simrun/current`, because `SMAppService` keeps the path of the version that registered it.
