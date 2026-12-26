@@ -72,6 +72,7 @@
   for (NSNotificationName n in @[ NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification ]) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyWindowChanged:) name:n object:nil];
   }
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateDockIcon) name:NSWindowDidChangeOcclusionStateNotification object:nil];
 }
 
 - (void)addItem:(NSString *)title action:(SEL)action key:(NSString *)letter to:(NSMenu *)menu {
