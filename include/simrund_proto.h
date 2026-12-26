@@ -30,7 +30,8 @@
 //               (system.md): openurl, background, push… replies as eval's, the result as JSON; a suspended app is woken
 //               for it. openurl of an app that has exited launches it again as it was, and replies as relaunch does.
 //   relaunch    { instance: string, profile?, waitFor?, timeout?, owner? } -> as run with detach. Quits the app if it is
-//               still running, then repeats the request it came from, whoever made it. owner: who asks now
+//               still running, then repeats the request it came from, whoever made it. owner: who asks now (default: who
+//               ran it)
 //   logs        { instance: string, profile? } -> the app as `list` describes it; exit as in an error reply if it isn't
 //               running any more (SimRun remembers the last 20)
 //   list        -> { instances: [ { launchID, pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log?,
@@ -49,7 +50,7 @@
 //               screenshot, `height` pixels high, that doesn't count as using the app (none before its first frame);
 //               { unchanged: true } if the app has drawn nothing after the frame whose `drawn` is given as `since`
 //   front       { instance: string, profile?, owner?: string } -> { ok: true }   its window opens and comes to the front,
-//               for an agent (run's owner) behind the others
+//               for an agent (run's owner) behind the others. Without an owner, from an older simrun: to the front
 //   hub         { owner?: string } -> { ok: true }   opens the hub window (docs/hub.md), as front does
 //   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number,
 //               video?: string, sheet?: string }

@@ -358,7 +358,7 @@ static NSString *LastWords(NSString *log) {
     return;
   }
   NSMutableDictionary *again = [r.request mutableCopy];
-  again[@"caller"] = SRString(d, @"owner") ?: @"";
+  again[@"caller"] = d[@"owner"] ? SRString(d, @"owner") ?: @"" : nil;   // an older simrun doesn't say who asks
   again[@"waitFor"] = d[@"waitFor"];
   again[@"timeout"] = d[@"timeout"];
   again[@"launch"] = d[@"launch"];

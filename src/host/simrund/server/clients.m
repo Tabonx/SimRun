@@ -607,6 +607,11 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
   return nil;
 }
 
+// A simrun from before `owner` doesn't say who asks, and means the front.
+static BOOL AsksForFront(NSDictionary *d) {
+  return !d[@"owner"] || SRIsPerson(SRString(d, @"owner"));
+}
+
 // The reply to a request other than run, show, quit and stop.
 - (NSDictionary *)answer:(NSString *)action request:(NSDictionary *)d {
   NSString *err = nil;
@@ -642,7 +647,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
     if (r && !r.session.isReady) {
       return SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
     }
-    [r.session openWindow:SRIsPerson(SRString(d, @"owner")) ? SROpeningFront : SROpeningBehind];
+    [r.session openWindow:AsksForFront(d) ? SROpeningFront : SROpeningBehind];
     [self appsChanged];
     return r ? @{ @"ok": @YES } : none;
   }
@@ -662,7 +667,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
     return @{ @"socket": @(path) };
   }
   if ([action isEqual:@"hub"]) {
-    [SRHub.shared showInFront:SRIsPerson(SRString(d, @"owner"))];
+    [SRHub.shared showInFront:AsksForFront(d)];
     return @{ @"ok": @YES };
   }
   if ([action isEqual:@"profiles"] && (d[@"delete"] || d[@"copy"])) {

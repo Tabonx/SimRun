@@ -295,7 +295,7 @@ NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress
   }
   NSDictionary *last = nil;
   NSMutableDictionary *owned = [WithAppPaths(req) mutableCopy];
-  owned[@"owner"] = req[@"owner"] ?: SROwnerOf(getppid());
+  owned[@"owner"] = req[@"owner"] ?: SROwnerOf(getppid()) ?: @"";
   if (simrund_send(s, (__bridge CFDictionaryRef)owned, NULL, 0)) {
     last = Error(@"not_running", @"lost connection to SimRun");
   }
