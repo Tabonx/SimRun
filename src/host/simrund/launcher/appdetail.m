@@ -547,8 +547,8 @@ static NSImage *Symbol(NSString *name, CGFloat size, NSFontWeight weight) {
   }
   NSAlert *al = [NSAlert new];
   al.messageText = [NSString stringWithFormat:@"New Profile for %@", _app.name];
-  al.informativeText = @"A profile is another data container for the app, with its own documents, preferences and caches, so the "
-                        "app can run in several profiles at once. Keychain items and app group containers are shared.";
+  al.informativeText = @"A profile is separate data for the app: its own documents, preferences, caches, keychain items and app "
+                        "group containers. So the app can run in several profiles at once.";
   _createButton = [al addButtonWithTitle:@"Create"];
   [al addButtonWithTitle:@"Cancel"];
   _newName = [NSTextField textFieldWithString:@""];
@@ -660,17 +660,16 @@ static NSImage *Symbol(NSString *name, CGFloat size, NSFontWeight weight) {
   NSAlert *al = [NSAlert new];
   if (profiles.count == 1) {
     al.messageText = [NSString stringWithFormat:@"Delete the profile “%@” of %@?", profiles[0], _app.name];
-    al.informativeText = @"Its data container (documents, preferences, caches, everything the app saved in this profile) and its "
-                          "launch options are deleted. This can't be undone. Keychain items and app group containers are kept.";
+    al.informativeText = @"Everything the app saved in this profile (documents, preferences, caches, keychain items, app group "
+                          "containers) and its launch options are deleted. This can't be undone.";
   } else {
     NSMutableArray *quoted = [NSMutableArray array];
     for (NSString *p in profiles) {
       [quoted addObject:[NSString stringWithFormat:@"“%@”", p]];
     }
     al.messageText = [NSString stringWithFormat:@"Delete %lu profiles of %@?", (unsigned long)profiles.count, _app.name];
-    al.informativeText = [NSString stringWithFormat:@"%@: their data containers (documents, preferences, caches, everything the app "
-                          "saved in them) and launch options are deleted. This can't be undone. Keychain items and app group "
-                          "containers are kept.", [NSListFormatter localizedStringByJoiningStrings:quoted]];
+    al.informativeText = [NSString stringWithFormat:@"%@: everything the app saved in them (documents, preferences, caches, "
+                          "keychain items, app group containers) and their launch options are deleted. This can't be undone.", [NSListFormatter localizedStringByJoiningStrings:quoted]];
   }
   [al addButtonWithTitle:@"Delete"].hasDestructiveAction = YES;
   [al addButtonWithTitle:@"Cancel"];

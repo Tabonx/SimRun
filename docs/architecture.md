@@ -206,8 +206,8 @@ caches, cookies, WebKit data — and tmp) is `~/Library/Developer/SimRun/data/Co
 (`SIMULATOR_SHARED_RESOURCES_DIRECTORY`): the default profiles' [keychain](keychain.md) and app group containers
 (`Containers/Shared/AppGroup/`, served by the runtime's containermanagerd to apps entitled to the group), and the shared
 daemons' state. In the launcher, an
-app's menu (and the toolbar's ⋯ menu) has App Container ▸ Show in Finder / Reset… (deletes the container; keychain items and app group
-containers are kept). Containers are a convention, not a sandbox: apps run as you, unless run with `--sandbox` ([isolation.md](isolation.md)).
+app's menu (and the toolbar's ⋯ menu) has App Container ▸ Show in Finder / Reset… (deletes the container; the default profile's
+keychain items and app group containers, which are outside it, are kept). Containers are a convention, not a sandbox: apps run as you, unless run with `--sandbox` ([isolation.md](isolation.md)).
 
 An app can have more containers than its default one: **profiles**. `simrun run --profile <name>` runs the app with
 the container of that profile,

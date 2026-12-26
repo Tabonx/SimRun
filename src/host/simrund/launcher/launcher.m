@@ -608,14 +608,18 @@ static NSString *Profile(NSString *name) {
       [names addObject:[NSString stringWithFormat:@"“%@”", Profile(name) ?: @"Default"]];
     }
     al.messageText = [NSString stringWithFormat:@"Reset the data of %@ in %lu profiles?", a.name, (unsigned long)ps.count];
-    al.informativeText = [NSString stringWithFormat:@"%@: their data containers (documents, preferences, caches, everything under the "
-                          "app's home directory) are deleted, as if the app were deleted and installed again. Keychain items and app "
-                          "group containers are kept.", [NSListFormatter localizedStringByJoiningStrings:names]];
+    al.informativeText = [NSString stringWithFormat:@"%@: everything the app saved in them (documents, preferences, caches, keychain items, "
+                          "app group containers) is deleted, as if the app were deleted and installed again.%@",
+                          [NSListFormatter localizedStringByJoiningStrings:names],
+                          [ps containsObject:@"default"] ? @" The default profile keeps its keychain items and app group containers, which "
+                                                            "other apps can share." : @""];
   } else {
     al.messageText = p ? [NSString stringWithFormat:@"Reset the data of %@ in profile “%@”?", a.name, p]
                        : [NSString stringWithFormat:@"Reset the data of %@?", a.name];
-    al.informativeText = @"Its data container (documents, preferences, caches, everything under its home directory) is deleted, as if "
-                          "the app were deleted and installed again. Keychain items and app group containers are kept.";
+    al.informativeText = p ? @"Everything the app saved in this profile (documents, preferences, caches, keychain items, app group containers) "
+                              "is deleted, as if the app were deleted and installed again."
+                           : @"Its data container (documents, preferences, caches, everything under its home directory) is deleted, as if "
+                              "the app were deleted and installed again. Keychain items and app group containers, which other apps can share, are kept.";
   }
   [al addButtonWithTitle:@"Reset"].hasDestructiveAction = YES;
   [al addButtonWithTitle:@"Cancel"];
