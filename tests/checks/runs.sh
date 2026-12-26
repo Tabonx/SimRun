@@ -74,8 +74,7 @@ simrun quit Hello -p attached || fail "quit"
 name=crashtest$$; cp $TESTS/crashtest $TMP/$name
 simrun run $TMP/$name segv > $TMP/crash 2>&1
 rm -f "$(sed -n 's/^full report: //p' $TMP/crash)"
-crash=$(grep -l $name $runs/*.plist)
-waits '[[ $(record $crash:t:r exit.why) == KERN_INVALID_ADDRESS* && $(record $crash:t:r crashed) == true && $(record $crash:t:r exit.signal) == SIGSEGV ]]' "record of a crash"
+waits 'crash=$(grep -l $name $runs/*.plist) && [[ $(record $crash:t:r exit.why) == KERN_INVALID_ADDRESS* && $(record $crash:t:r crashed) == true && $(record $crash:t:r exit.signal) == SIGSEGV ]]' "record of a crash"
 
 server=$(simrun status --json | of 'd["pid"]')
 osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($server).terminate" > /dev/null || fail "quit it as a person does"
