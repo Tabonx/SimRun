@@ -17,3 +17,5 @@ NSString *SRQuitLabel(NSArray<SRThing *> *runs);
 NSString *SRQuitTitle(NSArray<SRThing *> *runs);
 NSArray<SRThing *> *SRSortedRuns(NSArray<SRThing *> *runs);
 NSDictionary<NSString *, NSString *> *SRCheckoutNames(NSSet<NSString *> *keys);
+// Gives each its checkoutFolder. `also`: the key of a checkout without runs, or nil.
+NSDictionary<NSString *, NSString *> *SRNameCheckouts(NSArray<SRThing *> *runs, NSString *also);

@@ -1,6 +1,7 @@
 // runwindow.m — what a run's window says of its run, and does with it (server.h).
 #import "server.h"
 #import "crash/foragent.h"
+#import "hub/presentation.h"
 
 static NSImage *Symbol(NSString *name, NSColor *color) {
   NSImage *image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
@@ -73,9 +74,13 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
     }
   }
   [runs filterUsingPredicate:[NSPredicate predicateWithFormat:@"record != nil"]];
-  NSArray *records = [runs.array valueForKey:@"record"];
+  NSMutableArray<SRThing *> *things = [NSMutableArray array];
   for (SRRequest *r in runs) {
-    [r.session ?: r.endedSession setFrameName:r.title place:SRRunPlace(r.record, records)];
+    [things addObject:[SRThing ended:r.record]];
+  }
+  SRNameCheckouts(things, nil);
+  for (NSUInteger i = 0; i < runs.count; i++) {
+    [runs[i].session ?: runs[i].endedSession setFrameName:runs[i].title place:[things[i] placeAmong:things]];
   }
 }
 

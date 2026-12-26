@@ -166,11 +166,7 @@ static NSString *Line(SRThing *run, NSArray<SRThing *> *all) {
   }
 
   NSArray<SRThing *> *all = [self.runs sortedArrayUsingDescriptors:@[ [NSSortDescriptor sortDescriptorWithKey:@"unused" ascending:YES] ]];
-  NSDictionary *names = SRCheckoutNames([NSSet setWithArray:[all valueForKey:@"checkoutKey"]]);
-  for (SRThing *t in all) {
-    NSString *key = t.checkoutKey;
-    t.checkoutFolder = [names[key] substringFromIndex:[key rangeOfString:@"\n"].location];
-  }
+  SRNameCheckouts(all, nil);
   NSArray<SRThing *> *shown = [all subarrayWithRange:NSMakeRange(0, MIN(all.count, kMost))];
   NSString *section = nil;
   for (SRThing *t in shown) {
