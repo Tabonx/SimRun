@@ -1,6 +1,7 @@
 // common.m — see common.h.
 #import "common.h"
 #include "approle.h"
+#include "clock.h"
 #include "spi.h"
 #include "protocol.h"
 #include "template_proto.h"
@@ -202,6 +203,7 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
     envp[k++] = (char *)kv.UTF8String;
   }
 
+  dispatch_block_t release = SRHoldClock("a helper's start", h->timeoutSeconds);
   pid_t pid = h->fromTemplate ? AskForHelper(h->path, envp) : 0;
   int r = 0;
   if (!pid) {
@@ -209,6 +211,7 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
   }
   free(envp);
   if (r) {
+    release();
     fprintf(stderr, "[%s] spawn %s: %s\n", h->tag, h->path, strerror(r));
     mach_port_destruct(me, hs, -1, 0);
     return -1;
@@ -229,6 +232,7 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
       break;
     }
   }
+  release();
   mach_port_destruct(me, hs, -1, 0);
   if (kr) {
     fprintf(stderr, "[%s] no listener from %s (pid %d): %s\n", h->tag, h->path, pid, died ? "it exited" : mach_error_string(kr));

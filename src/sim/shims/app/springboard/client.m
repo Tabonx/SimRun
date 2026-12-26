@@ -128,7 +128,11 @@ pid_t SRSpringBoardDaemon(NSString *label) {
   NSString *home = [Home() stringByAppendingPathComponent:label];
   [NSFileManager.defaultManager removeItemAtPath:home error:NULL];
   mach_port_t unused = MACH_PORT_NULL;
-  return Start(Load(label), SRRoleDaemon, [label isEqual:@"com.apple.runningboardd"] ? "xpcservices.dylib:runningboardd.dylib" : "xpcservices.dylib", home, @[ [@"XPC_SERVICE_NAME=" stringByAppendingString:label] ], &unused);
+  pid_t pid = Start(Load(label), SRRoleDaemon, [label isEqual:@"com.apple.runningboardd"] ? "xpcservices.dylib:runningboardd.dylib" : "xpcservices.dylib", home, @[ [@"XPC_SERVICE_NAME=" stringByAppendingString:label] ], &unused);
+  if (pid > 0) {
+    SRWatchHelper(pid, YES);
+  }
+  return pid;
 }
 
 static void SetPID(pid_t pid) {   // tells xctest/target.m
