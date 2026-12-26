@@ -47,14 +47,23 @@ def setUpModule():
     unittest.addModuleCleanup(simrun, "stop")
 
 
+def older():
+    """A SimRun of another version, with the same settings and socket."""
+    other = os.path.join(directory, "older", "SimRun.app")
+    if not os.path.exists(other):
+        subprocess.run(["ditto", app, other], check=True)
+    return other
+
+
 def rename(bundle, info, **values):
     for key, value in values.items():
         subprocess.run(["plutil", "-replace", key, "-string", value, os.path.join(bundle, info)], check=True)
     subprocess.run(["codesign", "-f", "-s", "-", bundle], check=True, capture_output=True)
 
 
-def simrun(*args):
-    return subprocess.run([os.path.join(app, "Contents", "Helpers", "simrun"), *args], env=environment, capture_output=True, text=True, timeout=120)
+def simrun(*args, of=None):
+    of = of or app
+    return subprocess.run([os.path.join(of, "Contents", "Helpers", "simrun"), *args], env={**environment, "SIMRUN_SERVER": os.path.join(of, "Contents", "MacOS", "SimRun")}, capture_output=True, text=True, timeout=120)
 
 
 def answer(*args):
@@ -267,6 +276,42 @@ class Phone(unittest.TestCase):
             self.assertIn(crash["id"], seen)
         page.send("crash", run="../../etc")
         self.assertEqual(page.get("crash"), {"t": "crash", "id": "../../etc"})
+
+    def test_what_a_page_asks_first_waits_for_the_records(self):
+        def alone():   # what the server has read goes with the last page
+            for _ in range(100):
+                if not answer("remote")["viewers"]:
+                    return Page(self.link)
+                time.sleep(0.1)
+            self.fail("a page is still connected")
+
+        launch(crasher, "abort")
+        self.launch(os.path.join(APPS, "SUI.app"))
+        page = alone()
+        crash = page.get("runs", lambda m: m["crashes"])["crashes"][0]["id"]
+        run = self.shown(page, "SUI")["id"]
+        page.send("crash", run=crash)
+        page.get("crash")
+        page.close()
+        for first, reply, field in (("crash", "crash", "why"), ("log", "log", "text"), ("quit", "ask", "then")):
+            page = alone()
+            page.send(first, run=run if first == "quit" else crash)
+            self.assertIn(field, page.get(reply), first)
+            page.close()
+
+    def test_a_stop_is_kept_whichever_server_there_is(self):
+        stopped = environment["SIMRUND_SOCKET"] + ".stopped"
+        simrun("stop")
+        for server in "older", "none":
+            if server == "older":
+                self.assertEqual(simrun("remote", "on", of=older()).returncode, 0)
+            else:
+                os.unlink(stopped)
+            self.assertEqual(os.path.exists(stopped), False)
+            done = simrun("stop")
+            self.assertEqual((done.returncode, done.stdout), (0, "not running\n"), server)
+            self.assertFalse(serves())
+            self.assertTrue(os.path.exists(stopped), server)
 
     def test_the_server_stays_for_the_phone_until_somebody_stops_it(self):
         stopped = environment["SIMRUND_SOCKET"] + ".stopped"
