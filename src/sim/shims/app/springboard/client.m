@@ -196,8 +196,14 @@ static xpc_connection_t Connect(void) {
   dispatch_group_t group = dispatch_group_create();
   dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
   dispatch_group_async(group, queue, ^{
-    pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, getenv("SIMRUN_AUTOMATION_SUPPORT") ? "xpcservices.dylib:app.dylib:xctest.dylib" : "xpcservices.dylib:app.dylib", home,
-                @[], &listener);
+    NSMutableArray *insert = [@[ @"xpcservices.dylib", @"app.dylib" ] mutableCopy];
+    if (getenv("CLOCK_SHARED")) {   // the app draws SpringBoard's layers, whose animations end by its clock
+      [insert insertObject:@"determinism.dylib" atIndex:0];
+    }
+    if (getenv("SIMRUN_AUTOMATION_SUPPORT")) {
+      [insert addObject:@"xctest.dylib"];
+    }
+    pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, [insert componentsJoinedByString:@":"].UTF8String, home, @[], &listener);
     // Now SpringBoard has registered the app. chronod lists the extensions once, and those that come later wait until it
     // has given up on the system's.
     for (NSString *label in widgets) {
