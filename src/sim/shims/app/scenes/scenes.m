@@ -92,7 +92,6 @@ static BOOL gVerbose;
 - (void)setLevel:(double)l;
 - (void)setInterfaceOrientation:(long long)o;
 - (void)setForeground:(BOOL)f;
-- (BOOL)isForeground;
 - (void)setDeactivationReasons:(unsigned long long)r;
 - (void)setDeviceOrientation:(long long)o;
 - (void)setInterfaceOrientationMode:(long long)m;
@@ -203,7 +202,7 @@ static void SRAnswerOrientationRequests(id transitionContext) {
     }
     UIInterfaceOrientation orientation = SRResolve([action requestedInterfaceOrientationMask], UIInterfaceOrientationUnknown);
     gRequested = orientation;
-    SRScenesUpdate(gW, gH, YES);
+    SRScenesUpdate(gW, gH);
     if ([action canSendResponse]) {
       [action sendResponse:[NSClassFromString(@"BSActionResponse") response]];
     }
@@ -225,7 +224,7 @@ static void SRReportLayers(void) {
   BOOL hidden = [cs respondsToSelector:@selector(statusBarHidden)] && [cs statusBarHidden];
   if (SRResolveOrientation() != gOrientation || hidden != gStatusBarHidden) {
     gStatusBarHidden = hidden;
-    SRScenesUpdate(gW, gH, YES);
+    SRScenesUpdate(gW, gH);
   }
   SRReportClientSettings(cs);
   id layers = [cs respondsToSelector:@selector(layers)] ? ((id (*)(id, SEL))objc_msgSend)(cs, @selector(layers)) : nil; // NSOrderedSet<FBSSceneLayer *>
@@ -365,12 +364,11 @@ static SRConfigureWatchSceneSettings SRWatchSceneMetrics(void) {
   return f;
 }
 
-static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, BOOL foreground) {
+static void SRApplySettings(id<SRMutableSceneSettings> s) {
   UIInterfaceOrientation orient = gOrientation = SRResolveOrientation();
-  [s setFrame:CGRectMake(0, 0, w, h)];
+  [s setFrame:CGRectMake(0, 0, gW, gH)];
   [s setLevel:1];
   [s setInterfaceOrientation:orient];
-  [s setForeground:foreground];
   if ([(id)s respondsToSelector:@selector(setDeactivationReasons:)] && SRWatchSceneMetrics()) {
     [s setDeactivationReasons:0];
     [s setCanShowAlerts:YES];
@@ -388,7 +386,7 @@ static void SRApplySettings(id<SRMutableSceneSettings> s, CGFloat w, CGFloat h, 
     [s setAccessibilityContrast:[SRSetting(@"increase-contrast") isEqualToString:@"on"] ? UIAccessibilityContrastHigh : UIAccessibilityContrastNormal];
     [s setCanShowAlerts:YES];
     [s setPersistenceIdentifier:gSceneID];
-    SRShellApplySettings(s, CGSizeMake(w, h), orient, gStatusBarHidden);
+    SRShellApplySettings(s, CGSizeMake(gW, gH), orient, gStatusBarHidden);
   }
 }
 
@@ -405,6 +403,7 @@ static id SRNewTransitionContext(void) {
 }
 
 static void SRScenesFill(id transitionContext, NSSet *actions);
+static void SRUpdate(void);
 void SRScenesSettingsChanged(void) {
   if (gCurrentSettings) {
     static NSString *orientation;
@@ -414,7 +413,9 @@ void SRScenesSettingsChanged(void) {
         gRequested = UIInterfaceOrientationUnknown;
       });
     }
-    SRScenesUpdate(gW, gH, [(id<SRMutableSceneSettings>)gCurrentSettings isForeground]);
+    SRWorkspaceAsync(^{
+      SRUpdate();
+    });
   }
 }
 
@@ -430,7 +431,8 @@ static void SRCreateScene(void) {
     [params setDisplay:dc];
   }
   [params updateSettingsWithBlock:^(id s) {
-    SRApplySettings(s, gW, gH, YES);
+    SRApplySettings(s);
+    [s setForeground:YES];
   }];
   gCurrentSettings = [[params settings] copy];
   id identity = gIdentity = [IdentityC identityForIdentifier:gSceneID workspaceIdentifier:@"com.apple.frontboard.systemappservices"];
@@ -476,17 +478,21 @@ static void SRSendSettings(void (^change)(id settings), NSSet *actions, dispatch
   }];
 }
 
-// Public helper for the integrator: change the scene's size / foreground and apply the settings (call on any thread).
+static void SRUpdate(void) {   // on the workspace queue
+  SRSendSettings(^(id s) {
+    SRApplySettings(s);
+  }, nil, nil);
+  VLOG("updateScene %gx%g orient=%ld", gW, gH, (long)gOrientation);
+  SRReportClientSettings(SRClientSettings());
+}
+
+// Public helper for the integrator: change the scene's size and apply the settings (call on any thread).
 __attribute__((visibility("default")))
-void SRScenesUpdate(CGFloat w, CGFloat h, BOOL foreground) {
+void SRScenesUpdate(CGFloat w, CGFloat h) {
   SRWorkspaceAsync(^{
     gW = w;
     gH = h;
-    SRSendSettings(^(id s) {
-      SRApplySettings(s, w, h, foreground);
-    }, nil, nil);
-    VLOG("updateScene %gx%g fg=%d orient=%ld", w, h, foreground, (long)gOrientation);
-    SRReportClientSettings(SRClientSettings());
+    SRUpdate();
   });
 }
 

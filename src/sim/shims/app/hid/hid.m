@@ -1073,7 +1073,7 @@ static void SRHIDHandleInput(const sr_input_msg_t *m) {
     case SR_IN_RESIZE: {
       // resize the scene to the host view size in points
       if (m->x > 0 && m->y > 0) {
-        SRScenesUpdate(m->x, m->y, YES);
+        SRScenesUpdate(m->x, m->y);
       }
       break;
     }
