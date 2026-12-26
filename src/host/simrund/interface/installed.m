@@ -58,7 +58,7 @@ static NSString *Agent(void) {
   }
   NSDictionary *agent = @{ @"Label": SRAppID(), @"AssociatedBundleIdentifiers": SRAppID(), @"RunAtLoad": @YES, @"ProcessType": @"Interactive",
                            @"LimitLoadToSessionType": @"Aqua",
-                           @"ProgramArguments": @[ [SRLastingApp() stringByAppendingPathComponent:@"Contents/MacOS/SimRun"], @"--interface", @"--quiet" ] };
+                           @"ProgramArguments": @[ [SRLastingApp() stringByAppendingPathComponent:@"Contents/MacOS/SimRun"], @"--interface", @"--quiet", @"--login" ] };
   if ([agent isEqual:[NSDictionary dictionaryWithContentsOfFile:Agent()]]) {
     return;
   }

@@ -1,6 +1,6 @@
-// remote.h — remote control (remote.md): SimRun's running apps in a web browser, their screens streamed over WebRTC
-// (Google's, Contents/Frameworks/WebRTC.framework) and the browser's pointer, keys and text sent back as the window
-// sends its own. The page is Contents/Resources/remote.html. Main thread only.
+// remote.h — remote control (remote.md): the runs of this SimRun on a page for a phone or any browser. Over HTTP go only the page
+// (Contents/Resources/remote.html) and the start of a WebRTC connection (Google's, Contents/Frameworks/WebRTC.framework), which
+// carries everything else encrypted. Main thread only.
 #pragma once
 #import <Foundation/Foundation.h>
 
@@ -8,14 +8,24 @@
 
 extern NSString *const SRRemoteEnabledKey;
 
+// The server, whose runs the page shows. A run goes by its launch ID.
+@protocol SRRemoteHost <NSObject>
+- (SRSession *)sessionOf:(NSString *)launchID;       // nil: it doesn't run
+- (NSString *)endOf:(NSString *)launchID;            // "Epoch crashed (SIGTRAP)."
+- (NSString *)costOfEnding:(NSString *)launchID;     // what a person has to confirm first, nil: nothing
+- (BOOL)canRelaunch:(NSString *)launchID;            // also one that has ended, if it was this server's
+- (void)relaunch:(NSString *)launchID then:(void (^)(NSString *launched, NSString *problem))done;
+- (void)switchAppearanceOf:(NSString *)launchID;     // light or dark
+@end
+
 @interface SRRemoteControl : NSObject
-// `sessions`: the running apps (main thread).
-- (instancetype)initWithSessions:(NSArray<SRSession *> *(^)(void))sessions;
+- (instancetype)initWithHost:(id<SRRemoteHost>)host;
 // On: serving the page and its API on `port` (SIMRUN_REMOTE_PORT, default 7810) on every interface. The setting is
 // kept (SRRemoteControlEnabled in SimRun's defaults), and -startIfEnabled turns it back on at launch.
 @property (readonly, getter=isEnabled) BOOL enabled;
 - (BOOL)setEnabled:(BOOL)on error:(NSString **)error;
 - (void)startIfEnabled;
+- (void)runsChanged;   // one has started or ended
 // Makes a new access key: links given out until now stop working, and their viewers are disconnected.
 - (void)resetAccessKey;
 @property (readonly) uint16_t port;

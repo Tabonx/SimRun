@@ -6,7 +6,7 @@
 // The bitrate a connection starts at (WebRTC's own start is 300 kbit/s, which leaves a phone screen blurry for the
 // first seconds); congestion control takes it down from there when the network can't carry it.
 static const int kStartBitrate = 3000000;
-static const int kMaxBitrate = 12000000, kMaxBitrateFull = 20000000;
+static const int kMaxBitrate = 12000000;
 
 // H.264's level bounds the frame size and rate, and browsers offer level 3.1 (720p). For a phone screen at 2x or 3x
 // WebRTC then doesn't send H.264 at all: it falls back to VP8, encoded in software (seen with an offer from WebRTC's own
@@ -35,23 +35,28 @@ static NSString *RaiseH264Level(NSString *sdp) {
 @end
 
 @implementation SRRemotePeer {
+  __weak id<SRRemoteHost> _host;
+  RTCPeerConnectionFactory *_factory;
   RTCPeerConnection *_pc;
   RTCDataChannel *_channel;
+  RTCRtpSender *_video;
   NSMutableArray<dispatch_block_t> *_whenGathered;
+  BOOL _open, _closed;
+  SRRemoteStream *_stream;   // of the open run
   id _textObserver, _frameObserver;
   NSSize _sentScreen;
-  BOOL _closed;
-  NSMutableIndexSet *_keysDown;   // released when the viewer goes away, so the app isn't left with keys held
-  BOOL _touching;
-  float _touchX, _touchY;
+  BOOL _tookOver;
+  NSMutableIndexSet *_keysDown;   // let go of when the viewer leaves the run, so the app isn't left with them held
+  BOOL _touching, _pinching, _marked;
+  float _x, _y;
 }
 
-- (instancetype)initWithStream:(SRRemoteStream *)stream factory:(RTCPeerConnectionFactory *)factory
-                    iceServers:(NSArray<RTCIceServer *> *)iceServers {
+- (instancetype)initWithHost:(id<SRRemoteHost>)host factory:(RTCPeerConnectionFactory *)factory iceServers:(NSArray<RTCIceServer *> *)iceServers {
   if (!(self = [super init])) {
     return nil;
   }
-  _stream = stream;
+  _host = host;
+  _factory = factory;
   _whenGathered = [NSMutableArray array];
   _keysDown = [NSMutableIndexSet indexSet];
   RTCConfiguration *c = [RTCConfiguration new];
@@ -69,7 +74,7 @@ static NSString *RaiseH264Level(NSString *sdp) {
 // The connection's completion handlers run once and are let go of, so capturing it in them makes no lasting cycle.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Warc-retain-cycles"
-- (void)answerOffer:(NSString *)sdp fullResolution:(BOOL)full completion:(void (^)(NSString *, NSString *))completion {
+- (void)answerOffer:(NSString *)sdp completion:(void (^)(NSString *, NSString *))completion {
   void (^fail)(NSString *) = ^(NSString *why) {
     dispatch_async(dispatch_get_main_queue(), ^{
       completion(nil, why);
@@ -99,7 +104,7 @@ static NSString *RaiseH264Level(NSString *sdp) {
         completion(nil, @"the offer has no video");
         return;
       }
-      video.sender.track = self.stream.track;
+      self->_video = video.sender;   // its track is that of the run which the page opens
       video.sender.streamIds = @[ @"simrun" ];
       NSError *de = nil;
       [video setDirection:RTCRtpTransceiverDirectionSendOnly error:&de];
@@ -118,7 +123,6 @@ static NSString *RaiseH264Level(NSString *sdp) {
             return;
           }
           dispatch_async(dispatch_get_main_queue(), ^{
-            [self configureSender:video.sender full:full];
             [pc setBweMinBitrateBps:nil currentBitrateBps:@(kStartBitrate) maxBitrateBps:nil];
             [self whenGathered:^{
               completion(pc.localDescription.sdp, nil);
@@ -152,17 +156,16 @@ static NSString *RaiseH264Level(NSString *sdp) {
 }
 
 // UI on a screen: keep it sharp and drop frames when the network can't carry them, rather than the other way round.
-// Unless the viewer asked for the full size, a 3x screen goes at 2x (it's scaled when VideoToolbox encodes it).
-- (void)configureSender:(RTCRtpSender *)sender full:(BOOL)full {
-  RTCRtpParameters *p = sender.parameters;
-  CGFloat scale = _stream.session.screenScale;
+// A 3x screen goes at 2x (it's scaled when VideoToolbox encodes it).
+- (void)configureSenderForScale:(CGFloat)scale {
+  RTCRtpParameters *p = _video.parameters;
   for (RTCRtpEncodingParameters *e in p.encodings) {
-    e.maxBitrateBps = @(full ? kMaxBitrateFull : kMaxBitrate);
+    e.maxBitrateBps = @(kMaxBitrate);
     e.maxFramerate = @60;
-    e.scaleResolutionDownBy = @(!full && scale > 2 ? scale / 2 : 1);
+    e.scaleResolutionDownBy = @(MAX(scale / 2, 1));
   }
   p.degradationPreference = @(RTCDegradationPreferenceMaintainResolution);
-  sender.parameters = p;
+  _video.parameters = p;
 }
 
 // ---------------------------------------------------------------- connection state (delegate: WebRTC's signaling thread)
@@ -181,6 +184,11 @@ static NSString *RaiseH264Level(NSString *sdp) {
   }
 }
 - (void)peerConnection:(RTCPeerConnection *)pc didChangeConnectionState:(RTCPeerConnectionState)state {
+  if (state == RTCPeerConnectionStateDisconnected) {   // it may come back
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [self releaseInput];
+    });
+  }
   if (state == RTCPeerConnectionStateFailed || state == RTCPeerConnectionStateClosed) {
     dispatch_async(dispatch_get_main_queue(), ^{
       [self closeWithReason:nil];
@@ -213,29 +221,11 @@ static NSString *RaiseH264Level(NSString *sdp) {
 }
 
 - (void)channelOpened {
-  if (_closed || _textObserver) {
+  if (_closed || _open) {
     return;
   }
-  SRSession *s = _stream.session;
-  __weak SRRemotePeer *weakSelf = self;
-  _frameObserver = [s addFrameObserver:^(IOSurfaceRef surface, CGSize pixelSize, dispatch_block_t done) {
-    done();
-    [weakSelf screenMayHaveChanged];
-  }];
-  _textObserver = [s addTextStateObserver:^(BOOL focused, NSRect caret) {
-    [weakSelf send:@{ @"t": @"text", @"focused": @(focused), @"x": @(caret.origin.x), @"y": @(caret.origin.y),
-                      @"w": @(caret.size.width), @"h": @(caret.size.height) }];
-  }];
-  [self screenMayHaveChanged];
-}
-
-- (void)screenMayHaveChanged {
-  NSSize size = _stream.session.screenSize;
-  if (size.width <= 0 || NSEqualSizes(size, _sentScreen)) {
-    return;
-  }
-  _sentScreen = size;
-  [self send:@{ @"t": @"screen", @"w": @(size.width), @"h": @(size.height), @"scale": @(_stream.session.screenScale) }];
+  _open = YES;
+  self.onOpen(self);
 }
 
 - (void)send:(NSDictionary *)message {
@@ -263,28 +253,112 @@ static float Num(NSDictionary *m, NSString *key) {
   return [v isKindOfClass:NSNumber.class] ? [v floatValue] : 0;
 }
 
-// What the page sends is what the window would: points in the app's screen, Mac virtual key codes and modifier flags.
 - (void)handle:(NSDictionary *)m {
   if (_closed) {
     return;
   }
-  SRSession *s = _stream.session;
   NSString *t = [m[@"t"] isKindOfClass:NSString.class] ? m[@"t"] : @"";
+  if ([t isEqualToString:@"open"]) {
+    [self open:[m[@"run"] isKindOfClass:NSString.class] ? m[@"run"] : nil];
+  } else if ([t isEqualToString:@"control"]) {   // on: take over, else give back
+    [self takeOver:Num(m, @"on") != 0];
+  } else if ([@[ @"touch", @"key", @"text", @"scroll", @"pinch" ] containsObject:t]) {
+    if (self.inControl) {
+      [self input:t from:m];
+    }
+  } else {
+    self.onMessage(self, m);
+  }
+}
+
+// ---------------------------------------------------------------- the open run
+- (void)open:(NSString *)run {
+  [self leave];
+  if (!run) {
+    return;
+  }
+  _run = [run copy];
+  SRSession *s = [_host sessionOf:run];
+  if (!s) {
+    [self leaveEndedRun];
+    return;
+  }
+  _stream = [[SRRemoteStream alloc] initWithSession:s factory:_factory];
+  _video.track = _stream.track;
+  __weak SRRemotePeer *weakSelf = self;
+  _frameObserver = [s addFrameObserver:^(IOSurfaceRef surface, CGSize pixelSize, dispatch_block_t done) {
+    done();
+    [weakSelf screenMayHaveChanged];
+  }];
+  [self sayControl];
+  [self screenMayHaveChanged];
+  _textObserver = [s addTextStateObserver:^(BOOL focused, NSRect caret) {
+    [weakSelf send:@{ @"t": @"text", @"run": run, @"focused": @(focused), @"x": @(caret.origin.x), @"y": @(caret.origin.y),
+                      @"w": @(caret.size.width), @"h": @(caret.size.height) }];
+  }];
+}
+- (void)leave {
+  [self releaseInput];
+  [_stream.session removeFrameObserver:_frameObserver];
+  [_stream.session removeTextStateObserver:_textObserver];
+  _frameObserver = _textObserver = nil;
+  _video.track = nil;
+  [_stream stop];
+  _stream = nil;
+  _run = nil;
+  _tookOver = NO;
+  _sentScreen = NSZeroSize;
+}
+- (void)leaveEndedRun {
+  NSString *run = _run;
+  if (!run || [_host sessionOf:run]) {
+    return;
+  }
+  [self leave];
+  [self send:@{ @"t": @"ended", @"run": run, @"text": [_host endOf:run] }];
+}
+
+- (void)screenMayHaveChanged {
+  SRSession *s = _stream.session;
+  NSSize size = s.screenSize;
+  if (size.width <= 0 || NSEqualSizes(size, _sentScreen)) {
+    return;
+  }
+  _sentScreen = size;
+  [self configureSenderForScale:s.screenScale];
+  [self send:@{ @"t": @"screen", @"run": _run, @"w": @(size.width), @"h": @(size.height) }];
+}
+
+- (BOOL)inControl {
+  return _stream && (_stream.session.personal || _tookOver);
+}
+- (void)takeOver:(BOOL)on {
+  if (!_stream) {
+    return;
+  }
+  if (!on) {
+    [self releaseInput];
+  }
+  _tookOver = on;
+  [self sayControl];
+}
+- (void)sayControl {
+  [self send:@{ @"t": @"control", @"run": _run, @"on": @(self.inControl), @"own": @(_stream.session.personal) }];
+}
+
+// What the page sends is what the window would: points in the app's screen, Mac virtual key codes and modifier flags.
+- (void)input:(NSString *)t from:(NSDictionary *)m {
+  SRSession *s = _stream.session;
   sr_input_msg_t in = {0};
-  in.x = Num(m, @"x");
-  in.y = Num(m, @"y");
+  _x = in.x = Num(m, @"x");
+  _y = in.y = Num(m, @"y");
   if ([t isEqualToString:@"touch"]) {   // p: 0 began, 1 moved, 2 ended
     int p = (int)Num(m, @"p");
-    if (p == 0 && _touching) {
-      return;
-    }
-    if (p != 0 && !_touching) {
+    if ((p == 0) == _touching) {
       return;
     }
     in.kind = p == 0 ? SR_IN_TOUCH_BEGAN : p == 1 ? SR_IN_TOUCH_MOVED : SR_IN_TOUCH_ENDED;
-    _touching = p != 2;
-    _touchX = in.x;
-    _touchY = in.y;
+    _touching = p == 0 || p == 1;
     [s sendInput:&in];
   } else if ([t isEqualToString:@"key"]) {   // d: down; k: key code; m: modifier flags
     uint16_t code = (uint16_t)Num(m, @"k");
@@ -307,17 +381,42 @@ static float Num(NSDictionary *m, NSString *key) {
     if (kind < SR_TEXT_INSERT || kind > SR_TEXT_UNMARK) {
       return;
     }
+    _marked = kind == SR_TEXT_MARK;
     [s sendText:kind text:text selection:NSMakeRange((NSUInteger)Num(m, @"l"), (NSUInteger)Num(m, @"n"))];
   } else if ([t isEqualToString:@"scroll"]) {   // dx, dy: points, content-follows-fingers; no phases: a mouse wheel
     in.kind = SR_IN_SCROLL;
     sr_scroll_payload_t d = { Num(m, @"dx"), Num(m, @"dy"), 0, 0, 0 };
     memcpy(in.text, &d, sizeof d);
     [s sendInput:&in];
-  } else if ([t isEqualToString:@"pinch"]) {   // m: magnification delta; p: NSEventPhase
-    in.kind = SR_IN_GESTURE;
-    sr_gesture_payload_t g = { Num(m, @"m"), 0, (uint32_t)Num(m, @"p"), SR_GESTURE_MAGNIFY };
-    memcpy(in.text, &g, sizeof g);
+  } else {   // pinch, m: magnification delta; p: NSEventPhase
+    [self pinch:Num(m, @"m") phase:(uint32_t)Num(m, @"p")];
+  }
+}
+- (void)pinch:(float)magnification phase:(uint32_t)phase {
+  _pinching = phase == NSEventPhaseBegan || phase == NSEventPhaseChanged;
+  sr_input_msg_t in = { .kind = SR_IN_GESTURE, .x = _x, .y = _y };
+  sr_gesture_payload_t g = { magnification, 0, phase, SR_GESTURE_MAGNIFY };
+  memcpy(in.text, &g, sizeof g);
+  [_stream.session sendInput:&in];
+}
+- (void)releaseInput {
+  SRSession *s = _stream.session;
+  if (_touching) {
+    _touching = NO;
+    sr_input_msg_t in = { .kind = SR_IN_TOUCH_ENDED, .x = _x, .y = _y };
     [s sendInput:&in];
+  }
+  if (_pinching) {
+    [self pinch:0 phase:NSEventPhaseCancelled];
+  }
+  [_keysDown enumerateIndexesUsingBlock:^(NSUInteger code, BOOL *stop) {
+    sr_input_msg_t in = { .kind = SR_IN_KEY_UP, .keycode = (uint32_t)code };
+    [s sendInput:&in];
+  }];
+  [_keysDown removeAllIndexes];
+  if (_marked) {
+    _marked = NO;
+    [s sendText:SR_TEXT_UNMARK text:@"" selection:NSMakeRange(0, 0)];
   }
 }
 - (void)dataChannel:(RTCDataChannel *)channel didChangeBufferedAmount:(uint64_t)amount {}
@@ -333,19 +432,8 @@ static float Num(NSDictionary *m, NSString *key) {
   if (reason) {
     [self send:@{ @"t": @"bye", @"reason": reason }];
   }
+  [self leave];
   _closed = YES;
-  SRSession *s = _stream.session;
-  if (_touching) {
-    sr_input_msg_t in = { .kind = SR_IN_TOUCH_ENDED, .x = _touchX, .y = _touchY };
-    [s sendInput:&in];
-  }
-  [_keysDown enumerateIndexesUsingBlock:^(NSUInteger code, BOOL *stop) {
-    sr_input_msg_t in = { .kind = SR_IN_KEY_UP, .keycode = (uint32_t)code };
-    [s sendInput:&in];
-  }];
-  [s removeFrameObserver:_frameObserver];
-  [s removeTextStateObserver:_textObserver];
-  _frameObserver = _textObserver = nil;
   [self gathered];   // an answer still waiting goes out as it is
   RTCDataChannel *channel = _channel;
   RTCPeerConnection *pc = _pc;

@@ -17,6 +17,9 @@
     return NO;
   }
   unlink(path);
+  char stopped[1024];
+  simrund_stopped_path(stopped, sizeof stopped);
+  unlink(stopped);
   _listenFd = socket(AF_UNIX, SOCK_STREAM, 0);
   if (bind(_listenFd, (struct sockaddr *)&a, sizeof a) || listen(_listenFd, SOMAXCONN)) {
     LOG(@"bind %s: %s", path, strerror(errno));
@@ -621,6 +624,7 @@ static BOOL AsksForFront(NSDictionary *d) {
     if ([enable isKindOfClass:NSNumber.class] && ![_remote setEnabled:[enable boolValue] error:&err]) {
       return SRError(@"failed", @"%@", err ?: @"failed");
     }
+    [self scheduleIdleCheck];
     if ([d[@"reset"] boolValue] && _remote.enabled) {
       [_remote resetAccessKey];
     }

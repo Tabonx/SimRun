@@ -198,9 +198,9 @@ static const char kUsageText[] =
   "  runtimes                   the installed iOS and watchOS runtimes (* = what apps run on by default)\n"
   "  devices [-r <runtime>]     a runtime's device types (* = the default)\n"
   "  remote [on | off | new-link]\n"
-  "                             remote control: the running apps in a web browser, streamed over WebRTC, with\n"
-  "                             the browser's mouse, keys and text going to them. Prints whether it's on and the\n"
-  "                             link (anyone who has it can use the apps); new-link makes the old ones stop working\n"
+  "                             the runs on a phone or in any browser: what crashed, logs, and the apps live.\n"
+  "                             Prints whether it's on and the link (anyone who has it can use the apps);\n"
+  "                             new-link makes the old ones stop working\n"
   "  status                     whether SimRun is running\n"
   "  stop                       quit SimRun and every app in it\n"
   "  crash [<pid | app>] [-p <profile>] [--list]\n"
@@ -764,10 +764,17 @@ static int Remote(NSArray<NSString *> *args) {
   return kOK;
 }
 
-static int Stop(NSArray<NSString *> *args) {
+// Also when no server runs, or an older one is retired first: the interface then doesn't start one for the phone (docs/remote.md).
+static BOOL KeepStopped(NSArray<NSString *> *args) {
   if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
-    return kUsage;
+    return NO;
   }
+  char stopped[1024];
+  simrund_stopped_path(stopped, sizeof stopped);
+  close(open(stopped, O_CREAT | O_WRONLY | O_CLOEXEC, 0600));
+  return YES;
+}
+static int Stop(NSArray<NSString *> *args) {
   NSDictionary *reply = Request(@{ @"action": @"stop" }, NO);
   BOOL off = [reply[@"code"] isEqual:@"not_running"];
   if (reply[@"error"] && !off) {
@@ -898,6 +905,9 @@ int main(int argc, char **argv) {
         BOOL help = [args isEqual:@[ @"--help" ]] || [args isEqual:@[ @"-h" ]];
         if (help && kCommands[i].run != Test) {   // which has a page of its own
           return Help(@[ cmd ]);
+        }
+        if (kCommands[i].run == Stop && !KeepStopped(args)) {
+          return kUsage;
         }
         if (kCommands[i].run != Launcher) {
           FollowServer(argv);
