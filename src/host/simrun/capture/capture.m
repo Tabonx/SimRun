@@ -3,6 +3,7 @@
 // own, several at once.
 #import "../client.h"
 #import "pictures.h"
+#include "capture.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #include <dlfcn.h>
 #include <fnmatch.h>
@@ -223,6 +224,34 @@ static void Compare(Shot *shot, NSString *folder, NSString *earlier) {
   shot.changes = changes.count ? changes : nil;
 }
 
+static NSString *WritePage(NSString *folder, NSString *app, NSString *earlier, NSArray<Shot *> *shots) {
+  NSMutableArray *items = [NSMutableArray array];
+  for (Shot *shot in shots) {
+    NSString *picture = Path(folder, shot, shot.error ? @"-failed.png" : @".png"), *diff = Path(folder, shot, @"-diff.png");
+    NSMutableDictionary *item = [@{ @"label": [shot.label stringByReplacingOccurrencesOfString:@"  " withString:@" · "],
+                                    @"moving": @(shot.moving), @"isNew": @(shot.isNew) } mutableCopy];
+    item[@"error"] = shot.error;
+    item[@"changes"] = shot.changes;
+    if (shot.changes && [NSFileManager.defaultManager fileExistsAtPath:diff]) {
+      item[@"diff"] = diff.lastPathComponent;
+    } else if ([NSFileManager.defaultManager fileExistsAtPath:picture]) {
+      item[@"picture"] = picture.lastPathComponent;
+    }
+    [items addObject:item];
+  }
+  NSDictionary *data = @{ @"app": app.lastPathComponent.stringByDeletingPathExtension ?: @"SimRun", @"earlier": earlier.lastPathComponent ?: @"",
+                          @"date": @((long long)(NSDate.date.timeIntervalSince1970 * 1000)), @"gap": @(kDiffGap), @"shots": items };
+  NSData *json = [NSJSONSerialization dataWithJSONObject:data options:0 error:nil];
+  if (!json) {
+    return nil;
+  }
+  NSString *text = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+  NSString *page = [[NSString alloc] initWithBytes:capture_html length:capture_html_len encoding:NSUTF8StringEncoding];
+  page = [page stringByReplacingOccurrencesOfString:@"__CAPTURE__" withString:[text stringByReplacingOccurrencesOfString:@"<" withString:@"\\u003c"]];
+  NSString *path = [folder stringByAppendingPathComponent:@"simrun-capture.html"];
+  return [page writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil] ? path : nil;
+}
+
 // ---------------------------------------------------------------- the command
 static NSDictionary *ShotJSON(Shot *shot, NSString *folder) {
   NSMutableDictionary *d = [@{ @"name": shot.name, @"settings": shot.settings, @"moving": @(shot.moving) } mutableCopy];
@@ -352,8 +381,11 @@ int Capture(NSArray<NSString *> *args) {
   NSArray *sheets = WriteSheets(pictures, variants.count > 1 ? variants.count : NSUIntegerMax, [folder stringByAppendingPathComponent:@"sheet"]) ?: @[];
   double seconds = round((CFAbsoluteTimeGetCurrent() - start) * 10) / 10;
   int status = failed || changed ? kFailed : kOK;
+  NSString *page = WritePage(folder, app, earlier, shots);
   if (gJSON) {
-    PrintJSON(@{ @"folder": folder, @"sheets": sheets, @"pictures": rows, @"failed": @(failed), @"changed": @(changed), @"seconds": @(seconds) });
+    NSMutableDictionary *result = [@{ @"folder": folder, @"sheets": sheets, @"pictures": rows, @"failed": @(failed), @"changed": @(changed), @"seconds": @(seconds) } mutableCopy];
+    result[@"page"] = page;
+    PrintJSON(result);
     return status;
   }
   for (Shot *shot in shots) {

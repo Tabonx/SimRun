@@ -186,6 +186,9 @@ simrun capture -o /tmp/before -f /tmp/states.js -d "iPhone SE (3rd generation)" 
 simrun capture -o /tmp/after --against /tmp/before …the same…
 ```
 
+Link the person to `simrun-capture.html` in the output folder (`page` in `--json`) when written.
+It opens offline beside the PNGs. Arrows step through changes and holding Space shows the earlier picture.
+
 Look at `/tmp/after/sheet.png` (many pictures: `sheet-1.png` and so on). The output lists the texts and the places that
 changed, with a picture of each. Without `-f` it takes the first screen. Each state starts with no data, or with a copy of what
 a profile has (`-p signed-in`). `--only 'menu*'` takes some. `--replay` keeps online content the same.

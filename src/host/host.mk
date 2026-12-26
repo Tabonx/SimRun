@@ -102,6 +102,12 @@ SIMRUN_OBJ := $(call mac_objs,$(wildcard src/host/simrun/*.m src/host/simrun/*/*
 $(OBJ)/mac/src/host/simrun/%.o: CFLAGS += -Wall
 $(OBJ)/mac/src/host/simrun/%.o: CPPFLAGS += -Isrc/host
 $(OBJ)/mac/src/host/simrun/diff.o: CFLAGS += -O2
+$(OBJ)/mac/src/host/simrun/capture/capture.o: CPPFLAGS += -I$(GEN)
+$(OBJ)/mac/src/host/simrun/capture/capture.o: $(GEN)/capture.h
+$(GEN)/capture.h: src/host/simrun/capture/capture.html
+	@mkdir -p $(@D)
+	@(cd $(dir $<) && xxd -i $(notdir $<)) > $@.tmp && mv $@.tmp $@
+
 $(BIN)/simrun: $(SIMRUN_OBJ) | $(BIN)
 	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework CoreServices -framework CoreText -framework ImageIO -lz -o $@
 
