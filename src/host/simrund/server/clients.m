@@ -319,7 +319,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     }
     closed = YES;
     used.inspectors--;
-    used.lastUsed = [NSDate date];
+    [used askedFor];
     [s removeLayerObserver:token];
     token = nil;
     [client finish:last];
@@ -553,7 +553,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
 // `profile` if one is given ("default" too). Several matching instances are an error.
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
   SRRequest *r = [self instanceToLookAt:spec profile:profile error:err];
-  r.lastUsed = [NSDate date];
+  [r askedFor];
   return r;
 }
 - (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {

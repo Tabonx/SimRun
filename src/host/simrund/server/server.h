@@ -95,6 +95,8 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property SRCrash *crash;                          // set when it has exited, if it crashed
 @property (readonly) NSDate *started;
 @property (nonatomic) NSDate *lastUsed;             // when a client last asked for it, or a person clicked or typed in it (launched, if none has)
+@property (readonly) NSDate *lastAsked;             // when a client last did, nil: never
+- (void)askedFor;                                  // a client does
 @property int inspectors;                          // clients that watch its layers
 @property NSMutableDictionary *record;             // what record.m keeps of it
 @property NSString *endedBecause;                  // why SimRun ended it, if nobody asked for that

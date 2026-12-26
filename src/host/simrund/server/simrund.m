@@ -46,6 +46,9 @@ void SRLog(NSString *fmt, ...) {
 - (void)setLastUsed:(NSDate *)date {
   _lastUsed = date;
 }
+- (void)askedFor {
+  _lastUsed = _lastAsked = [NSDate date];
+}
 - (NSString *)identifier {   // found once: its bundle may be gone while it runs, or later (a clean build)
   return _identifier = _identifier ?: [SREnvironment containerIdentifierForExecutable:_argv.firstObject];
 }
@@ -429,7 +432,9 @@ static NSString *ProblemWithOptions(SRLaunchOptions *o, SRAppInfo *app) {
   }
   [NSTimer scheduledTimerWithTimeInterval:MIN(limit / 4, 60) repeats:YES block:^(NSTimer *t) {
     for (SRRequest *r in [self runningInstances]) {
-      if (r.session.runsScript || r.inspectors || !r.session.usable) {
+      if (r.session.runsScript || r.inspectors) {
+        [r askedFor];
+      } else if (!r.session.usable) {
         r.lastUsed = [NSDate date];
       }
       double unused = -r.lastUsed.timeIntervalSinceNow, unwatched = -(r.session.lastWatched ?: NSDate.distantPast).timeIntervalSinceNow;

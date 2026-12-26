@@ -144,7 +144,7 @@
 // Does `block`, which ends `r`'s app, at once if that takes it from nobody, else once the person has confirmed it.
 - (void)confirm:(NSString *)verb of:(SRRequest *)r then:(dispatch_block_t)block {
   NSString *why = r.client ? @"The command that started it waits for it, and ends with it."
-                : !r.byPerson && -r.lastUsed.timeIntervalSinceNow < kSRLeftBehind ? @"An agent has used it in the last 15 minutes, and what it does there next will fail." : nil;
+                : !r.byPerson && (r.session.runsScript || r.inspectors || (r.lastAsked && -r.lastAsked.timeIntervalSinceNow < kSRLeftBehind)) ? @"An agent has used it in the last 15 minutes, and what it does there next will fail." : nil;
   if (!r.session || !why) {
     block();
     return;
