@@ -174,6 +174,17 @@ class Launching(unittest.TestCase):
         self.assertEqual(simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "3").returncode, 3)
 
 
+class FirstScript(unittest.TestCase):
+    def test_stopped_while_it_loads_the_accessibility_support(self):
+        status, reply = launch(FAIL_TEST)
+        self.assertEqual(status, 0, reply)
+        self.addCleanup(simrun, "quit", "FailTest")
+        status, reply = simrun_json("eval", "FailTest", "--timeout", "1", "app.ax.elements(); while (true) {}")
+        self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
+        status, reply = simrun_json("eval", "FailTest", "--timeout", "20", "(await app.ax.elements()).length")
+        self.assertEqual(status, 0, reply)
+
+
 class Scripts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

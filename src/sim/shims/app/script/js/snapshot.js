@@ -42,8 +42,13 @@ const turnOn = async () => {
     busy = native.clock.uptime() - asleep > pause + 60 && native.clock.uptime() - start < 1500;
   }
 };
-let on;
-internal.ready = () => on ??= turnOn();
+let on = false;
+internal.ready = async () => {
+  if (!on) {
+    await turnOn();
+    on = true;
+  }
+};
 
 // The elements and, after each, the other tappable parts it was merged from.
 internal.withParts = elements => elements.flatMap(e => [e, ...(e.parts ?? [])]);
