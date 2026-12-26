@@ -328,7 +328,7 @@ static void TestInterface(NSString *dir) {
   [NSFileManager.defaultManager createFileAtPath:program contents:nil attributes:@{ NSFilePosixPermissions: @0755 }];
   [server showAllRuns:nil];
   Expect([opened isEqual:@[ @"-n", published, @"--args" ]], @"a checkout's run window shows all runs in the published SimRun");
-  Expect(!environment[@"SIMRUND_SOCKET"] && !environment[@"SIMRUN_DATA"] && environment[@"HOME"], @"the published SimRun isn't led to the checkout's server");
+  Expect(!environment[@"SIMRUND_SOCKET"] && !environment[@"SIMRUN_DATA"] && environment[@"HOME"] && environment[@"SIMRUN_PUBLISH_HOME"], @"the published SimRun isn't led to the checkout's server");
   [server showSettings:nil];
   Expect([opened isEqual:@[ @"-n", published, @"--args", @"--settings" ]], @"a checkout's run window shows the published SimRun's settings");
   Expect([SRAppToOpen(@[ @"--settings" ]) isEqual:published], @"a checkout's build opened by itself gives way to the published SimRun");

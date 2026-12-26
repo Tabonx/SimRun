@@ -16,7 +16,7 @@ static NSString *PortName(void) {
 static void Open(NSString *app, NSArray<NSString *> *args, void (^done)(BOOL opened)) {
   NSMutableDictionary *environment = [NSProcessInfo.processInfo.environment mutableCopy];
   for (NSString *name in environment.allKeys) {
-    if ([name hasPrefix:@"SIMRUN"]) {
+    if ([name hasPrefix:@"SIMRUN"] && ![name isEqual:@"SIMRUN_PUBLISH_HOME"]) {
       environment[name] = nil;
     }
   }

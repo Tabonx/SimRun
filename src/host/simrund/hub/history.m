@@ -70,10 +70,12 @@ static NSArray *Read(NSSet *folders, SRLook *look) {
   }
   NSSortDescriptor *recent = [NSSortDescriptor sortDescriptorWithKey:@"lastSeen" ascending:NO];
   NSArray *all = [byLaunch.allValues sortedArrayUsingDescriptors:@[ recent ]];
-  NSArray *last = [all subarrayWithRange:NSMakeRange(0, MIN(50, all.count))];
+  NSIndexSet *kept = [all indexesOfObjectsPassingTest:^BOOL(NSDictionary *run, NSUInteger i, BOOL *stop) {
+    return i < 50 || ([run[@"crashed"] boolValue] && [run[@"by"] isEqual:@"person"]);
+  }];
   NSArray *order = @[ [NSSortDescriptor sortDescriptorWithKey:@"crashed" ascending:NO], recent ];
   NSMutableArray *ended = [NSMutableArray array];
-  for (NSDictionary *info in [last sortedArrayUsingDescriptors:order]) {
+  for (NSDictionary *info in [[all objectsAtIndexes:kept] sortedArrayUsingDescriptors:order]) {
     [ended addObject:[SRThing ended:info]];
   }
   return ended;
