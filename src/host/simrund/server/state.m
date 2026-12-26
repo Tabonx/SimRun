@@ -130,7 +130,7 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
 - (NSArray<SRRequest *> *)launchesOf:(NSString *)ident profile:(NSString *)profile {
   NSMutableArray *found = [NSMutableArray array];
   for (SRRequest *r in [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing]) {
-    if (SameProfile(r.profile, profile) && [r.identifier isEqualToString:ident]) {
+    if ([SREnvironment profile:r.profile isProfile:profile] && [r.identifier isEqualToString:ident]) {
       [found addObject:r];
     }
   }

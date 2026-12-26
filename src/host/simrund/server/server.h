@@ -108,10 +108,6 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property BOOL macClipboard;                 // it was launched with pasteboards of its own, and a person in control has given it the Mac's
 @end
 
-static inline BOOL SameProfile(NSString *a, NSString *b) {
-  return a == b || [a isEqualToString:b];
-}
-
 // One `simns --serve`: the launchd_sim stand-in for the apps on one runtime, and that runtime's shared daemons.
 @interface SRSimns : NSObject
 @property NSString *root;

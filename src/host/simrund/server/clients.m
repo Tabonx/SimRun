@@ -582,7 +582,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
   NSString *want = [SREnvironment normalizedProfile:profile];
   NSMutableArray<SRRequest *> *found = [NSMutableArray array];
   for (SRRequest *r in instances) {
-    if (profile && !SameProfile(r.profile, want)) {
+    if (profile && ![SREnvironment profile:r.profile isProfile:want]) {
       continue;
     }
     NSString *exe = r.argv.firstObject;

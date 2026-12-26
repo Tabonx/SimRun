@@ -546,6 +546,10 @@ class Interface(unittest.TestCase):
         self.run_app()
         self.assertEqual(self.defaults("return String(objc.send(d, 'stringForKey:', 'probe'))"), "null\n")
 
+    def test_a_profile_has_one_run_whatever_the_case_of_its_name(self):
+        self.run_app()
+        self.assertEqual(self.ask(action="run", detach=True, headless=True, owner="SimRun", argv=[SUI], env=[], profile="Clicked")["code"], "already_running")
+
     def test_notes_the_build(self):
         started = self.run_app()["started"].replace(microsecond=0)
         file = os.path.join(os.path.dirname(self.environment["SIMRUND_LOG"]), "builds", "dev.cyan.sui.plist")

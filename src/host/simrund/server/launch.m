@@ -111,7 +111,7 @@
 // The window that a run which has failed left open, for another run of the same app: the crash is dealt with.
 - (SRRequest *)windowLeftFor:(SRRequest *)r {
   for (SRRequest *old in r.opening == SROpeningNone ? @[] : _ended.reverseObjectEnumerator.allObjects) {
-    if (old.endedSession && old.byPerson == r.byPerson && [old.identifier isEqual:r.identifier] && SameProfile(old.profile, r.profile)) {
+    if (old.endedSession && old.byPerson == r.byPerson && [old.identifier isEqual:r.identifier] && [SREnvironment profile:old.profile isProfile:r.profile]) {
       return old;
     }
   }

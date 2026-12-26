@@ -14,7 +14,7 @@ static NSString *ShownProfile(NSString *profile) {
   NSUInteger count = 0;
   for (NSDictionary *run in SRAskServer(_socket, @{ @"action": @"list" }, 3)[@"instances"]) {
     NSString *identifier = [run[@"bundleID"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
-    count += [identifier isEqual:_identifier] && [run[@"profile"] ?: @"default" isEqual:_profile ?: @"default"];
+    count += [identifier isEqual:_identifier] && [SREnvironment profile:run[@"profile"] isProfile:_profile];
   }
   return count;
 }

@@ -13,11 +13,13 @@
 static const CGFloat kWidth = 440, kLabels = 104, kFields = kWidth - kLabels - 10;
 
 // ---------------------------------------------------------------- the data
+static BOOL IsTaken(NSString *profile, NSString *identifier) {
+  return [NSFileManager.defaultManager fileExistsAtPath:[SREnvironment containerPathForIdentifier:identifier profile:profile]];
+}
 static NSString *FreeProfile(NSString *identifier) {
-  NSArray *taken = [SREnvironment profilesForIdentifier:identifier];
   for (int i = 2;; i++) {
     NSString *name = [NSString stringWithFormat:@"Profile %d", i];
-    if (![taken containsObject:name]) {
+    if (!IsTaken(name, identifier)) {
       return name;
     }
   }
@@ -487,11 +489,11 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   return [_profile.selectedItem.representedObject isEqual:@YES];
 }
 - (BOOL)replaced {   // the run it is about ends
-  return _replaces && !self.isNew && [_run.profile ?: @"" isEqual:_replacedProfile ?: @""];
+  return _replaces && !self.isNew && [SREnvironment profile:_run.profile isProfile:_replacedProfile];
 }
 - (NSDictionary *)inUse {
   for (NSDictionary *other in self.isNew ? @[] : _running) {
-    if ([other[@"bundleID"] isEqual:_run.build.app.bundleIdentifier] && [other[@"profile"] ?: @"default" isEqual:_run.profile ?: @"default"] && ![other[@"launchID"] isEqual:_replaces]) {
+    if ([other[@"bundleID"] isEqual:_run.build.app.bundleIdentifier] && [SREnvironment profile:other[@"profile"] isProfile:_run.profile] && ![other[@"launchID"] isEqual:_replaces]) {
       return other;
     }
   }
@@ -506,7 +508,7 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   }
   NSString *name = _name.stringValue;
   return !name.length ? @"The profile needs a name." : [SREnvironment problemWithProfileName:name]
-      ?: [name.lowercaseString isEqual:@"default"] || [[SREnvironment profilesForIdentifier:_run.build.identifier] containsObject:name] ? @"There is such a profile already." : nil;
+      ?: [name.lowercaseString isEqual:@"default"] || IsTaken(name, _run.build.identifier) ? @"There is such a profile already." : nil;
 }
 - (void)row:(NSView *)view shown:(BOOL)shown {
   [_form cellForView:view].row.hidden = !shown;
@@ -668,7 +670,7 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   _run.empty = [data isEqual:@YES];
   _run.state = [data isKindOfClass:NSString.class] ? data : nil;
   _run.options = _options;
-  _run.replaces = [_run.profile ?: @"" isEqual:_replacedProfile ?: @""] ? _replaces : nil;
+  _run.replaces = [SREnvironment profile:_run.profile isProfile:_replacedProfile] ? _replaces : nil;
   SRStartOnceAgreed(_run, _window, ^(BOOL starts) {
     if (starts) {
       if (self->_own) {

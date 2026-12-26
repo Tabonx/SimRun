@@ -285,7 +285,7 @@ static void AppPage(NSString *app) {
   Require([Shown(sheet, @"_go") isEqual:@"Run"], @"Other data ends the run there");
   NSPopUpButton *profile = [sheet valueForKey:@"profile"];
   [profile selectItem:profile.lastItem];
-  [[sheet valueForKey:@"name"] setStringValue:@"dark"];
+  [[sheet valueForKey:@"name"] setStringValue:@"DARK"];
   [sheet changed:profile];
   Require(![[sheet valueForKey:@"_go"] isEnabled], @"A new profile with the name of another");
   [[sheet valueForKey:@"name"] setStringValue:@"light"];

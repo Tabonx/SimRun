@@ -112,7 +112,7 @@ static void YieldFocus(void) {
 - (void)findTheOther:(NSDictionary *)error {
   Ask(_socket, @{ @"action": @"list" }, 5, ^(NSDictionary *reply) {
     for (NSDictionary *other in reply[@"instances"]) {
-      if ([other[@"app"] isEqual:self->_build.path] && [other[@"profile"] ?: @"default" isEqual:self->_profile ?: @"default"]) {
+      if ([other[@"app"] isEqual:self->_build.path] && [SREnvironment profile:other[@"profile"] isProfile:self->_profile]) {
         [self open:other[@"launchID"] else:error];
         return;
       }

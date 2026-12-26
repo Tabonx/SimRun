@@ -552,6 +552,11 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
 + (NSString *)normalizedProfile:(NSString *)name {
   return !name.length || [name isEqualToString:@"default"] ? nil : name;
 }
++ (BOOL)profile:(NSString *)a isProfile:(NSString *)b {
+  a = [self normalizedProfile:a];
+  b = [self normalizedProfile:b];
+  return a && b ? [a caseInsensitiveCompare:b] == NSOrderedSame : a == b;
+}
 + (NSString *)problemWithProfileName:(NSString *)name {
   if (!(name = [self normalizedProfile:name])) {
     return nil;

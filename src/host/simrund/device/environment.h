@@ -103,6 +103,7 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // "default", else the name; problemWithProfileName: why it can't be a profile name (it names a directory), or nil.
 + (NSString *)normalizedProfile:(NSString *)name;
 + (NSString *)problemWithProfileName:(NSString *)name;
++ (BOOL)profile:(NSString *)a isProfile:(NSString *)b;   // as the disk has it: whatever the case of its letters
 + (NSString *)containerIdentifierForExecutable:(NSString *)executable;
 + (NSString *)containerPathForIdentifier:(NSString *)identifier profile:(NSString *)profile;
 // Where an app in a profile has its app groups and keychain, laid out as in the device's data directory: there for the
