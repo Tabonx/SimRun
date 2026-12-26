@@ -74,10 +74,13 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
     NSString *keychain = [shared stringByAppendingPathComponent:@SRKC_FILE];
     if ([NSFileManager.defaultManager fileExistsAtPath:keychain]) {   // reading makes its directory
       NSArray *again = [[NSArray arrayWithContentsOfFile:[saved stringByAppendingPathComponent:@"Keychain.plist"]] valueForKey:@"uuid"] ?: @[];
-      srkc_transact(keychain, NO, ^BOOL(NSMutableArray<NSMutableDictionary *> *items) {
+      BOOL read = srkc_transact(keychain, NO, ^BOOL(NSMutableArray<NSMutableDictionary *> *items) {
         keychainItems[platform] = makers ? [items filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"creator IN %@ OR uuid IN %@", makers, again]] : items;
         return NO;
       });
+      if (!read && makers) {   // that of a named profile goes with its container
+        _problem = [@"The keychain file that apps in Default share can’t be read. Repair or delete it: " stringByAppendingString:keychain];
+      }
     }
   }
   _groups = groups;
@@ -90,7 +93,7 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
       return NO;
     }
   }
-  return !_container;
+  return !_container && !_problem;
 }
 @end
 

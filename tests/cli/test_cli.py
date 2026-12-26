@@ -698,6 +698,18 @@ class Interface(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([[name for name in os.listdir(path) if name[0] != "."] for path in (shared, own, other)], [["new"], [], ["old"]])
 
+    def test_a_damaged_keychain_file_keeps_the_data(self):
+        self.saved("whole")
+        data = self.environment["SIMRUN_DATA"]
+        note, keychain = os.path.join(data, "Containers/Data/Application/dev.cyan.sui/Documents/note"), os.path.join(data, "Library/Keychains/simrun-keychain.plist")
+        for path in note, keychain:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            self.addCleanup(os.remove, path)
+            with open(path, "w", encoding="utf-8") as file:
+                file.write("no list")
+        self.assertIn("keychain", simrun("state", "restore", "dev.cyan.sui", "whole", "-p", "default").stderr)
+        self.assertTrue(os.path.exists(note))
+
     def test_notes_the_build(self):
         started = self.run_app()["started"].replace(microsecond=0)
         file = os.path.join(os.path.dirname(self.environment["SIMRUND_LOG"]), "builds", "dev.cyan.sui.plist")

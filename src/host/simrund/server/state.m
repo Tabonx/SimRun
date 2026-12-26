@@ -85,6 +85,9 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
     return @"The saved state is gone";
   }
   SRDataLoss *loss = [[SRDataLoss alloc] initWithIdentifier:ident profile:profile from:from];
+  if (loss.problem) {
+    return loss.problem;
+  }
   if (!Clone([from stringByAppendingPathComponent:@"Container"], [SREnvironment containerPathForIdentifier:ident profile:profile])) {
     return [NSString stringWithFormat:@"Can't clone the saved container: %s", strerror(errno)];
   }

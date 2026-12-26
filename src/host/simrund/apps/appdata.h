@@ -25,6 +25,7 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
 @property (readonly) NSString *container;                                                          // nil: there is none
 @property (readonly) NSDictionary<SRPlatform, NSDictionary<NSString *, NSString *> *> *groups;     // as SRAppGroupsIn()
 @property (readonly) NSDictionary<SRPlatform, NSArray<NSDictionary *> *> *keychainItems;           // as in keychain.h
+@property (readonly) NSString *problem;   // why it can't be replaced, nil: it can
 @property (readonly) BOOL isNothing;
 - (instancetype)initWithIdentifier:(NSString *)identifier profile:(NSString *)profile from:(NSString *)from;
 @end
