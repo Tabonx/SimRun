@@ -33,7 +33,8 @@ A page has one connection. Its video track is switched to the run that is open.
 
 While the setting is on, the server has no idle exit. The interface starts one at login, and within seconds after a server has ended by itself or was replaced by
 a newer version (`interface/phoneserver.m`). It runs `simrun remote on` through `~/.local/share/simrun/current`, so it takes the same start lock as any other launch.
-After `simrun stop` it stays stopped until the next launch, **Start Server** in the Settings, or login: the file `<socket>.stopped` says so. Without the
+After `simrun stop` it stays stopped until the next launch, **Start Server** in the Settings, or login: the command leaves the file `<socket>.stopped`,
+also when no server was running. A server whose port is taken tries it again every minute. Without the
 interface (no menu bar item and no login item) nothing starts it but a launch.
 
 A server with a socket of its own (`SIMRUND_SOCKET`) shares the settings of the person's SimRun, so it serves the page only after `simrun remote on`.
