@@ -4,14 +4,30 @@
 #import "script/script.h"
 #import "system/system.h"
 
+// Transaction.updates asks storekitd at launch for what is new since StoreKit's last check, and then notes the time as the
+// next one. What is bought while it asks is older than that and in no answer, so it is never heard of.
+static NSString *const kLastChecked = @"SKTransactionUpdatesLastChecked";
+static const int kPoll = 50, kPatience = 1000, kListenerPatience = 10000;   // ms; an app that never listened may not do so now
+
+static double LastChecked(void) {
+  return [NSUserDefaults.standardUserDefaults doubleForKey:kLastChecked];
+}
+static void ResumeOnceChecked(dispatch_queue_t queue, double before, int patience) {
+  if (LastChecked() != before || patience <= 0) {
+    dispatch_resume(queue);
+    return;
+  }
+  SRScriptAfterReal(kPoll, ^{
+    ResumeOnceChecked(queue, before, patience - kPoll);
+  });
+}
+
 void SRStoreStart(void) {
   dispatch_queue_t queue = dispatch_queue_create("dev.simrun.store", DISPATCH_QUEUE_SERIAL);   // a session waits for storekitd
-  // Transaction.updates of iOS 27 misses what is bought in the first half second, until the next launch
   dispatch_suspend(queue);
+  double checked = LastChecked();
   dispatch_async(dispatch_get_main_queue(), ^{
-    SRScriptAfterReal(1000, ^{
-      dispatch_resume(queue);
-    });
+    ResumeOnceChecked(queue, checked, checked ? kListenerPatience : kPatience);
   });
   SRSystemOn(@"store", ^(NSDictionary *args, SRSystemReply reply) {
     dispatch_async(queue, ^{
