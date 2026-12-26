@@ -5,28 +5,40 @@
 #import "interface/interface.h"
 #import "running/running.h"
 
-static NSString *ShownProfile(NSString *profile) {
+NSString *SRShownProfile(NSString *profile) {
   return [SREnvironment normalizedProfile:profile] ?: @"Default";
 }
-
-@implementation SRDataQuestion
-- (NSUInteger)runs {
-  NSUInteger count = 0;
-  for (NSDictionary *run in SRAskServer(_socket, @{ @"action": @"list" }, 3)[@"instances"]) {
-    NSString *identifier = [run[@"bundleID"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
-    count += [identifier isEqual:_identifier] && [SREnvironment profile:run[@"profile"] isProfile:_profile];
+NSString *SRFreeProfile(NSString *identifier) {
+  for (int i = 2;; i++) {
+    NSString *name = [NSString stringWithFormat:@"Profile %d", i];
+    if (![NSFileManager.defaultManager fileExistsAtPath:[SREnvironment containerPathForIdentifier:identifier profile:name]]) {
+      return name;
+    }
   }
-  return count;
+}
+
+@implementation SRDataQuestion {
+  NSDictionary *_saved;   // the state as the question has described it
+}
+- (NSArray<NSDictionary *> *)runs {
+  NSMutableArray *runs = [NSMutableArray array];
+  for (NSDictionary *run in SRAskServer(_socket, @{ @"action": @"list" }, 3)[@"instances"]) {
+    NSString *identifier = [run[@"bundleID"] ?: [run[@"executable"] lastPathComponent] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
+    if ([identifier isEqual:_identifier] && [SREnvironment profile:run[@"profile"] isProfile:_profile]) {
+      [runs addObject:run];
+    }
+  }
+  return runs;
 }
 - (SRDataLoss *)loss {
   return [[SRDataLoss alloc] initWithIdentifier:_identifier profile:_profile from:_state ? [SRStatesOf(_identifier) stringByAppendingPathComponent:_state] : nil];
 }
 - (NSString *)textFor:(SRDataLoss *)loss {
-  NSDictionary *state = _state ? SRStateNamed(_state, _identifier) : nil;
+  NSDictionary *state = _saved = _state ? SRStateNamed(_state, _identifier) : nil;
   NSMutableArray *text = [NSMutableArray array], *own = [NSMutableArray array];
   if (loss.container) {
     NSDate *used = [NSFileManager.defaultManager attributesOfItemAtPath:loss.container error:nil].fileModificationDate;
-    [own addObject:[NSString stringWithFormat:@"%@, last used %@,", SRDescribeMemory(SRSizeOf(loss.container)), SRDescribeDate(used)]];
+    [own addObject:[NSString stringWithFormat:@"%@, last used %@,", [NSByteCountFormatter stringFromByteCount:(long long)SRSizeOf(loss.container) countStyle:NSByteCountFormatterCountStyleFile], SRDescribeDate(used)]];
   }
   NSUInteger items = 0;
   NSMutableSet *groups = [NSMutableSet set];
@@ -44,15 +56,22 @@ static NSString *ShownProfile(NSString *profile) {
     NSArray *names = [groups.allObjects sortedArrayUsingSelector:@selector(compare:)];
     [text addObject:[NSString stringWithFormat:@"What is in %@ will be deleted, also for other apps that use it.", [names componentsJoinedByString:@", "]]];
   }
-  [text addObject:state ? [NSString stringWithFormat:@"The state “%@” from %@, saved %@, takes its place.", _state, ShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])] : @"The app starts without data."];
-  NSUInteger runs = self.runs;
-  if (runs) {
-    [text addObject:runs == 1 ? @"The run in this profile will end." : [NSString stringWithFormat:@"The %lu runs in this profile will end.", (unsigned long)runs]];
+  [text addObject:state ? [NSString stringWithFormat:@"The state “%@” from %@, saved %@, takes its place.", _state, SRShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])] : @"The app starts without data."];
+  NSArray<NSDictionary *> *runs = self.runs;
+  _ends = [runs valueForKey:@"launchID"];
+  NSMutableArray *ending = [NSMutableArray array];
+  for (NSDictionary *run in runs) {
+    NSString *whose = [run[@"attached"] boolValue] ? @" (a command waits for it)" : [run[@"by"] isEqual:@"agent"] ? @" (an agent’s)" : @"";
+    [ending addObject:[(SRRunPlace(run, runs) ?: run[@"title"] ?: @"") stringByAppendingString:whose]];
+  }
+  if (runs.count) {
+    [text addObject:[NSString stringWithFormat:runs.count == 1 ? @"This run will end: %@." : @"These runs will end: %@.", [ending componentsJoinedByString:@"; "]]];
   }
   return [text componentsJoinedByString:@"\n\n"];
 }
 - (void)askOn:(NSWindow *)window then:(void (^)(SRDataAnswer))done {
   SRDataLoss *loss = self.loss;
+  _ends = @[];
   if (loss.isNothing || (_state && !SRStateNamed(_state, _identifier))) {   // the server refuses a state that has gone
     done(SRDataReplace);
     return;
@@ -60,18 +79,34 @@ static NSString *ShownProfile(NSString *profile) {
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSString *text = [self textFor:loss];
     dispatch_async(dispatch_get_main_queue(), ^{
-      NSAlert *alert = SRDeletingAlert([NSString stringWithFormat:@"%@ the data of %@ in %@?", self->_state ? @"Replace" : @"Delete", self->_name, ShownProfile(self->_profile)], text,
-                                       self->_state ? @"Replace Data" : @"Delete Data", self->_offersNewProfile ? @"Run in a New Profile" : nil);
-      void (^answer)(NSModalResponse) = ^(NSModalResponse response) {
-        done(response == NSAlertFirstButtonReturn ? SRDataReplace : response == NSAlertSecondButtonReturn && self->_offersNewProfile ? SRDataNewProfile : SRDataCancel);
-      };
-      if (window) {
-        [alert beginSheetModalForWindow:window completionHandler:answer];
+      if (window.attachedSheet || (self.stands && !self.stands())) {
+        done(SRDataCancel);
       } else {
-        [NSApp activate];
-        answer([alert runModal]);
+        [self say:text on:window then:done];
       }
     });
   });
+}
+- (void)say:(NSString *)text on:(NSWindow *)window then:(void (^)(SRDataAnswer))done {
+  NSAlert *alert = SRDeletingAlert([NSString stringWithFormat:@"%@ the data of %@ in %@?", _state ? @"Replace" : @"Delete", _name, SRShownProfile(_profile)], text,
+                                   _state ? @"Replace Data" : @"Delete Data", _offersNewProfile ? @"Run in a New Profile" : nil);
+  void (^answer)(NSModalResponse) = ^(NSModalResponse response) {
+    SRDataAnswer chosen = response == NSAlertFirstButtonReturn ? SRDataReplace : response == NSAlertSecondButtonReturn && self->_offersNewProfile ? SRDataNewProfile : SRDataCancel;
+    if (chosen == SRDataCancel || (self.stands && !self.stands())) {
+      done(SRDataCancel);
+    } else if (self->_saved && ![SRStateNamed(self->_state, self->_identifier) isEqual:self->_saved]) {
+      dispatch_async(dispatch_get_main_queue(), ^{   // the sheet has gone then
+        [self askOn:window then:done];
+      });
+    } else {
+      done(chosen);
+    }
+  };
+  if (window) {
+    [alert beginSheetModalForWindow:window completionHandler:answer];
+  } else {
+    [NSApp activate];
+    answer([alert runModal]);
+  }
 }
 @end

@@ -17,17 +17,6 @@ static const NSInteger kMissing = 1;   // the tag of what was chosen once and is
 static BOOL IsTaken(NSString *profile, NSString *identifier) {
   return [NSFileManager.defaultManager fileExistsAtPath:[SREnvironment containerPathForIdentifier:identifier profile:profile]];
 }
-static NSString *FreeProfile(NSString *identifier) {
-  for (int i = 2;; i++) {
-    NSString *name = [NSString stringWithFormat:@"Profile %d", i];
-    if (!IsTaken(name, identifier)) {
-      return name;
-    }
-  }
-}
-static NSString *ShownProfile(NSString *profile) {
-  return [SREnvironment normalizedProfile:profile] ?: @"Default";
-}
 void SRStartOnceAgreed(SRRun *run, NSWindow *window, void (^done)(BOOL)) {
   if (!run.empty && !run.state) {
     [run start];
@@ -44,9 +33,10 @@ void SRStartOnceAgreed(SRRun *run, NSWindow *window, void (^done)(BOOL)) {
   [question askOn:window then:^(SRDataAnswer answer) {
     if (answer == SRDataNewProfile) {
       run.options = run.options ?: [SRRunOptions optionsFor:run.build.identifier profile:run.profile];
-      run.profile = FreeProfile(run.build.identifier);
+      run.profile = SRFreeProfile(run.build.identifier);
       run.empty = NO;
     }
+    run.ends = question.ends;
     if (answer != SRDataCancel) {
       [run start];
     }
@@ -233,7 +223,7 @@ static NSMutableSet<SRRunSheet *> *shown;
   _device = [self menu];
   _system = [self menu];
   _start = [self menu];
-  _name = [NSTextField textFieldWithString:FreeProfile(_run.build.identifier)];
+  _name = [NSTextField textFieldWithString:SRFreeProfile(_run.build.identifier)];
   _name.delegate = self;
   [_name.widthAnchor constraintEqualToConstant:kFields].active = YES;
   _watchApp = [self box:@""];
@@ -351,7 +341,7 @@ static NSMutableSet<SRRunSheet *> *shown;
   Add(_start, @"No Data", @YES);
   if (_own) {
     for (NSDictionary *state in SRSavedStates(_run.build.identifier)) {
-      Add(_start, [NSString stringWithFormat:@"%@ (from %@, %@)", state[@"name"], ShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])], state[@"name"]);
+      Add(_start, [NSString stringWithFormat:@"%@ (from %@, %@)", state[@"name"], SRShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])], state[@"name"]);
     }
   }
   _start.enabled = _own;
@@ -658,7 +648,7 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   [self ask];
 }
 - (void)goInNew {
-  [self startIn:FreeProfile(_run.build.identifier)];
+  [self startIn:SRFreeProfile(_run.build.identifier)];
 }
 - (void)go {
   NSDictionary *inUse = self.inUse;

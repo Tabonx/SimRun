@@ -9,6 +9,7 @@
 @property SRRunOptions *options;                           // nil: those kept for the profile
 @property BOOL empty;                                      // the profile loses its data first,
 @property (copy) NSString *state;                          // or gets that of this saved state (server/state.m)
+@property (copy) NSArray<NSString *> *ends;                // the runs in the profile that a person let end for it (question.h)
 @property (copy) NSString *replaces, *socket;              // the run whose window it takes over, and its SimRun; nil: a new run in ours
 + (instancetype)runOf:(SRBuild *)build;
 - (void)start;                                             // says it if that fails

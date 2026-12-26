@@ -556,6 +556,17 @@ class Interface(unittest.TestCase):
         self.assertEqual(len(running()), 1)
         self.assertEqual(self.defaults("return String(objc.send(d, 'stringForKey:', 'probe'))"), "null\n")
 
+    def test_new_data_ends_only_the_runs_that_may_end(self):
+        run = self.run_app()["launchID"]
+        self.keep("old")
+        for ends in [], ["another"]:
+            self.assertEqual(self.run_app(data={"ends": ends})["code"], "already_running")
+        self.assertEqual(self.run_app(data={"ends": run})["code"], "launch_failed")
+        self.assertEqual([app["launchID"] for app in self.ask(action="list")["instances"]], [run])
+        self.assertEqual(self.kept(), "old")
+        self.assertNotIn("error", self.run_app(data={"ends": [run]}))
+        self.assertEqual(self.kept(), "null")
+
     def test_nothing_is_lost_for_a_run_that_cannot_start(self):
         before = self.run_app()
         self.defaults("objc.send(d, 'setObject:forKey:', 'old', 'probe')")

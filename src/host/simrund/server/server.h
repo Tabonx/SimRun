@@ -80,6 +80,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property SROpening opening;                       // its window, once it has drawn
 @property SRRequest *replaces;                     // the one it starts again, until it has a window itself
 @property NSDictionary *data;                      // the state (SRStateNamed()) its profile gets before it starts, or none if that has no name; nil: it has it, or keeps its own
+@property NSArray<NSString *> *ends;               // the launch IDs of the runs in its profile that may end for `data`, nil: all
 @property BOOL withWatchApp;                       // also run the Watch app it contains on the paired watch (--with-watch-app)
 @property NSArray<NSString *> *pickPresets;        // what its file pickers choose, with no panel (simrun run --pick)
 @property NSArray<NSString *> *writable;           // files and folders it may write if confined (simrun test)
