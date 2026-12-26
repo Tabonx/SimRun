@@ -100,7 +100,7 @@
     NSAlert *al = [NSAlert new];
     al.messageText = what;
     al.informativeText = err;
-    [al runModal];
+    [al performSelector:@selector(runModal) withObject:nil afterDelay:0];   // in a block of the main queue it would hold up all others, and every client
   }
   r.replaces = nil;
 }
