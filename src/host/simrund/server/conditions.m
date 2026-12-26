@@ -152,7 +152,7 @@ static NSArray *Values(NSArray<NSString *> *env, NSString *name) {
   return [[SRClient alloc] initForPerson:^(NSDictionary *reply) {
     NSString *problem = reply[@"exception"] ? [reply[@"exception"] componentsSeparatedByString:@"\n"].firstObject : reply[@"error"];
     if (problem) {
-      [self tell:[NSString stringWithFormat:@"%@ didn’t take it", r.title] why:[problem hasPrefix:@"Error: "] ? [problem substringFromIndex:7] : problem in:r.session];
+      [self tell:[NSString stringWithFormat:[problem containsString:@"timed out"] ? @"%@ hasn’t answered in time" : @"%@ didn’t take it", r.title] why:[problem hasPrefix:@"Error: "] ? [problem substringFromIndex:7] : problem in:r.session];
     }
     NSDictionary *result = [NSJSONSerialization JSONObjectWithData:[SRString(reply, @"result") ?: @"{}" dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil];
     if ([result isKindOfClass:NSDictionary.class] && result[@"note"]) {
