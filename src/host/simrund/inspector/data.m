@@ -31,6 +31,10 @@ NSDictionary *SRDescribeKeychainItem(NSDictionary *item) {
   return d;
 }
 
+static id KeyOf(NSDictionary *item) {
+  return item[@"uuid"] ?: item;
+}
+
 @implementation SRDataView {
   NSString *_identifier, *_name, *_profile;
   BOOL _enabled, _reading, _again;
@@ -38,7 +42,7 @@ NSDictionary *SRDescribeKeychainItem(NSDictionary *item) {
   NSTextField *_profileName, *_size, *_statesHead, *_itemsHead;
   NSButton *_reveal, *_save, *_reset;
   NSDictionary *_shownFacts;   // what the rows are of
-  NSMutableSet<NSString *> *_open;   // the items whose passwords show
+  NSMutableSet *_open;   // the items whose passwords show, see KeyOf()
   NSTimer *_timer;
   NSNumber *_bytes;
   NSDate *_measured;
@@ -173,7 +177,10 @@ NSDictionary *SRDescribeKeychainItem(NSDictionary *item) {
   }
   __weak SRDataView *weakSelf = self;
   _timer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:YES block:^(NSTimer *t) {
-    [weakSelf refresh];
+    SRDataView *s = weakSelf;
+    if (s && !s->_reading) {
+      [s refresh];
+    }
   }];
   [self refresh];
 }
@@ -184,18 +191,19 @@ NSDictionary *SRDescribeKeychainItem(NSDictionary *item) {
   }
   _reading = YES;
   NSString *identifier = _identifier, *profile = _profile;
-  NSSet *open = [_open copy];
   NSNumber *bytes = _measured && -_measured.timeIntervalSinceNow < kSizeLasts ? _bytes : nil;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSString *container = [SREnvironment containerPathForIdentifier:identifier profile:profile];
     NSMutableDictionary *facts = [@{ @"states": SRSavedStates(identifier) } mutableCopy];
     facts[@"items"] = SRKeychainItemsOf(identifier, profile);
-    facts[@"open"] = open;
     NSNumber *size = bytes ?: [NSFileManager.defaultManager fileExistsAtPath:container] ? @(SRSizeOf(container)) : @-1;
     dispatch_async(dispatch_get_main_queue(), ^{
       self->_reading = NO;
-      if (self->_again) {
+      BOOL same = [identifier isEqual:self->_identifier] && (profile == self->_profile || [profile isEqual:self->_profile]);
+      if (self->_again || !same) {
         [self refresh];
+      }
+      if (!same) {
         return;
       }
       if (!bytes) {
@@ -204,6 +212,7 @@ NSDictionary *SRDescribeKeychainItem(NSDictionary *item) {
       }
       self->_size.stringValue = size.longLongValue < 0 ? @"none" : [NSByteCountFormatter stringFromByteCount:size.longLongValue countStyle:NSByteCountFormatterCountStyleFile];
       self->_reveal.enabled = size.longLongValue >= 0;
+      facts[@"open"] = [self->_open copy];
       [self showFacts:facts];
     });
   });
@@ -258,8 +267,8 @@ NSDictionary *SRDescribeKeychainItem(NSDictionary *item) {
 - (NSView *)rowOfItem:(NSDictionary *)item {
   __weak SRDataView *weakSelf = self;
   NSDictionary *d = SRDescribeKeychainItem(item);
-  NSString *uuid = [item[@"uuid"] description] ?: @"", *value = d[@"value"];
-  BOOL open = value && [_open containsObject:uuid];
+  NSString *value = d[@"value"];
+  BOOL open = value && [_open containsObject:KeyOf(item)];
   NSTextField *name = SRInspectorLabel([d[@"name"] length] ? d[@"name"] : @"no name", 13, NSColor.labelColor);
   name.toolTip = name.stringValue;
   NSTextField *second = SRInspectorLabel([NSString stringWithFormat:@"%@  %@", d[@"kind"], open ? value : value ? @"•••••" : d[@"size"] ? [NSString stringWithFormat:@"%@ bytes", d[@"size"]] : @""],
@@ -274,7 +283,7 @@ NSDictionary *SRDescribeKeychainItem(NSDictionary *item) {
   NSMutableArray *items = [NSMutableArray array];
   if (value) {
     [items addObject:@[ open ? @"Hide Password" : @"Show Password", ^{
-      [weakSelf toggle:uuid];
+      [weakSelf toggle:KeyOf(item)];
     }, @YES ]];
     [items addObject:@[ @"Copy Password", ^{
       NSPasteboard *board = NSPasteboard.generalPasteboard;
@@ -293,11 +302,11 @@ NSDictionary *SRDescribeKeychainItem(NSDictionary *item) {
   menu.accessibilityLabel = [@"More for " stringByAppendingString:name.stringValue];
   return [self row:@[ both ] end:@[ menu ]];
 }
-- (void)toggle:(NSString *)uuid {
-  if ([_open containsObject:uuid]) {
-    [_open removeObject:uuid];
+- (void)toggle:(id)key {
+  if ([_open containsObject:key]) {
+    [_open removeObject:key];
   } else {
-    [_open addObject:uuid];
+    [_open addObject:key];
   }
   [self refresh];
 }

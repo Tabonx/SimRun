@@ -103,8 +103,11 @@ static SRSession *WindowOf(SRRequest *r) {
   NSDictionary *d = SRDescribeKeychainItem(item);
   NSString *title = [NSString stringWithFormat:@"Delete the %@ “%@”?", [d[@"kind"] lowercaseString], d[@"name"]];
   [self ask:SRDeletingAlert(title, r.profile ? @"The app no longer finds it." : @"The app, and others in Default that share it, no longer find it.", @"Delete", nil) of:r then:^{
+    NSMutableDictionary *whole = [item mutableCopy];
+    whole[@"file"] = nil;
+    NSPredicate *same = item[@"uuid"] ? [NSPredicate predicateWithFormat:@"uuid == %@", item[@"uuid"]] : [NSPredicate predicateWithFormat:@"SELF == %@", whole];
     BOOL written = srkc_transact(item[@"file"], YES, ^BOOL(NSMutableArray<NSMutableDictionary *> *items) {
-      NSArray *gone = [items filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"uuid == %@", item[@"uuid"]]];
+      NSArray *gone = [items filteredArrayUsingPredicate:same];
       [items removeObjectsInArray:gone];
       return gone.count > 0;
     });

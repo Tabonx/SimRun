@@ -481,7 +481,7 @@ static NSString *Place(CGRect r) {
         return;
       }
       answered = YES;
-      id texts = [NSJSONSerialization JSONObjectWithData:[result ?: @"[]" dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil];
+      id texts = result ? [NSJSONSerialization JSONObjectWithData:[result dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil] : nil;
       done([texts isKindOfClass:NSArray.class] ? texts : nil);
     });
   };

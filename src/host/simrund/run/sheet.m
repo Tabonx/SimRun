@@ -28,7 +28,8 @@ void SRStartOnceAgreed(SRRun *run, NSWindow *window, void (^done)(BOOL)) {
   question.name = run.build.name;
   question.profile = run.profile;
   question.state = run.state;
-  question.socket = run.socket ?: SROwnSocket();
+  NSString *socket = run.socket ?: SROwnSocket();
+  question.socket = simrund_is_served(socket.fileSystemRepresentation) ? socket : nil;
   question.offersNewProfile = !run.replaces;
   [question askOn:window then:^(SRDataAnswer answer) {
     if (answer == SRDataNewProfile) {

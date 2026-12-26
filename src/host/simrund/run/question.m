@@ -20,9 +20,10 @@ NSString *SRFreeProfile(NSString *identifier) {
 @implementation SRDataQuestion {
   NSDictionary *_saved;   // the state as the question has described it
 }
-- (NSArray<NSDictionary *> *)runs {
-  NSMutableArray *runs = [NSMutableArray array];
-  for (NSDictionary *run in SRAskServer(_socket, @{ @"action": @"list" }, 3)[@"instances"]) {
+- (NSArray<NSDictionary *> *)runs {   // nil: SimRun doesn't say
+  NSArray *all = _socket ? SRAskServer(_socket, @{ @"action": @"list" }, 3)[@"instances"] : @[];
+  NSMutableArray *runs = all ? [NSMutableArray array] : nil;
+  for (NSDictionary *run in all) {
     NSString *identifier = [run[@"bundleID"] ?: [run[@"executable"] lastPathComponent] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
     if ([identifier isEqual:_identifier] && [SREnvironment profile:run[@"profile"] isProfile:_profile]) {
       [runs addObject:run];
@@ -33,7 +34,7 @@ NSString *SRFreeProfile(NSString *identifier) {
 - (SRDataLoss *)loss {
   return [[SRDataLoss alloc] initWithIdentifier:_identifier profile:_profile from:_state ? [SRStatesOf(_identifier) stringByAppendingPathComponent:_state] : nil];
 }
-- (NSString *)textFor:(SRDataLoss *)loss {
+- (NSString *)textFor:(SRDataLoss *)loss ending:(NSArray<NSDictionary *> *)runs {
   NSDictionary *state = _saved = _state ? SRStateNamed(_state, _identifier) : nil;
   NSMutableArray *text = [NSMutableArray array], *own = [NSMutableArray array];
   if (loss.container) {
@@ -57,7 +58,6 @@ NSString *SRFreeProfile(NSString *identifier) {
     [text addObject:[NSString stringWithFormat:@"What is in %@ will be deleted, also for other apps that use it.", [names componentsJoinedByString:@", "]]];
   }
   [text addObject:state ? [NSString stringWithFormat:@"The state “%@” from %@, saved %@, takes its place.", _state, SRShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])] : @"The app starts without data."];
-  NSArray<NSDictionary *> *runs = self.runs;
   _ends = [runs valueForKey:@"launchID"];
   NSMutableArray *ending = [NSMutableArray array];
   for (NSDictionary *run in runs) {
@@ -77,10 +77,16 @@ NSString *SRFreeProfile(NSString *identifier) {
     return;
   }
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSString *text = [self textFor:loss];
+    NSArray *runs = self.runs;
+    NSString *problem = loss.problem ?: (runs ? nil : @"SimRun doesn’t say which runs would end. Try again.");
+    NSString *text = problem ? nil : [self textFor:loss ending:runs];
     dispatch_async(dispatch_get_main_queue(), ^{
       if (window.attachedSheet || (self.stands && !self.stands())) {
         done(SRDataCancel);
+      } else if (problem) {
+        [self show:SRAlert(@"Nothing was changed", problem) on:window then:^(NSModalResponse response) {
+          done(SRDataCancel);
+        }];
       } else {
         [self say:text on:window then:done];
       }
@@ -102,6 +108,9 @@ NSString *SRFreeProfile(NSString *identifier) {
       done(chosen);
     }
   };
+  [self show:alert on:window then:answer];
+}
+- (void)show:(NSAlert *)alert on:(NSWindow *)window then:(void (^)(NSModalResponse))answer {
   if (window) {
     [alert beginSheetModalForWindow:window completionHandler:answer];
   } else {

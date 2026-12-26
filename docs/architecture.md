@@ -157,6 +157,7 @@ Protocol 4 has all of it. The sheet doesn't offer other data while an older serv
 
 What goes when data is replaced is `SRDataLoss` (`apps/appdata.m`): the container, app groups and keychain items. Restoring a state deletes just that, and one
 question (`run/question.m`) names it with the runs that end, and offers a new profile instead. Only where nothing would be lost, nothing is asked.
+If the keychain file that Default shares is damaged, or SimRun doesn't say which runs would end, nothing changes, and a message says why.
 
 ## Runs and their windows
 

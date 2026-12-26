@@ -8,12 +8,12 @@ typedef NS_ENUM(NSInteger, SRDataAnswer) { SRDataCancel, SRDataReplace, SRDataNe
 @property (copy) NSString *identifier, *name;   // the app's, the first as its data goes by (environment.h)
 @property (copy) NSString *profile;             // nil: the default one
 @property (copy) NSString *state;               // the saved state whose data it gets, nil: none
-@property (copy) NSString *socket;              // of the SimRun whose runs in the profile end
+@property (copy) NSString *socket;              // of the SimRun whose runs in the profile end, nil: none runs
 @property BOOL offersNewProfile;
 @property (copy) BOOL (^stands)(void);          // NO: who asked can't have it any more, so there is no question, or no answer but Cancel
 @property (readonly) NSArray<NSString *> *ends; // the launch IDs of the runs it has named, for `run` (simrund_proto.h): of no others
 // As a sheet of `window`, nil: on its own; a window that has a sheet already is SRDataCancel. A profile without data is SRDataReplace
-// at once. A state that is saved anew meanwhile is asked for again. `done` runs on the main thread.
+// at once. If what goes or ends can't be read, it says so instead, and that is SRDataCancel. A state that is saved anew meanwhile is asked for again. `done` runs on the main thread.
 - (void)askOn:(NSWindow *)window then:(void (^)(SRDataAnswer answer))done;
 @end
 

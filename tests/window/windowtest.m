@@ -12,6 +12,7 @@
 #import "inspector/layers.h"
 #import "inspector/log.h"
 #import "interface/installed.h"
+#import "run/question.h"
 #import "running/running.h"
 #import "server/server.h"
 #import "session/mirrorwindow.h"
@@ -20,6 +21,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include "keychain.h"
+#include "simrund_proto.h"
 
 static int failures;
 static void Expect(BOOL ok, NSString *what) {
@@ -623,6 +625,7 @@ static void TestLog(NSString *dir) {
 @property (getter=isSuspended) BOOL suspended;
 @property NSArray *edit;
 @property NSView *over;
+@property NSArray<NSString *> *says;   // [key, text] to any script instead, @[]: nothing
 @end
 @implementation Layered
 - (instancetype)init {
@@ -665,6 +668,12 @@ static void TestLog(NSString *dir) {
 - (void)whenUsable:(dispatch_block_t)block {
 }
 - (id)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *, NSString *))output {
+  if (_says) {
+    if (_says.count) {
+      output(_says[0], _says[1]);
+    }
+    return self;
+  }
   output(@"result", [source containsString:@"[20.000000, 100.000000, 360.000000, 100.000000]"] ? @"[\"\\\"The Bear\\\"\"]" : @"null");
   return self;
 }
@@ -720,6 +729,12 @@ static void TestLayers(void) {
   for (NSString *has in @[ @"Card", @"#4", @"UIWindow > Card", @"x 20, y 100, 360 × 100", @"Texts in it: \"The Bear\"" ]) {
     Expect([text containsString:has], [NSString stringWithFormat:@"Copy for Agent leaves out %@:\n%@", has, text]);
   }
+  for (NSArray *says in @[ @[], @[ @"exception", @"no" ], @[ @"result", @"[]" ] ]) {
+    app.says = says;
+    text = Described(view);
+    Expect([text containsString:@"The texts in it couldn’t be read."] == ![says containsObject:@"[]"] && ![text containsString:@"Texts in it"], [NSString stringWithFormat:@"after %@ an agent gets\n%@", says, text]);
+  }
+  app.says = nil;
   id tree = [view valueForKey:@"_tree"];
   for (NSString *filter in @[ @"nothing has it", @"" ]) {
     [[tree valueForKey:@"_search"] setStringValue:filter];
@@ -903,6 +918,31 @@ static void TestData(void) {
   Expect(Quiet() && [gStarted[0][@"data"] isEqual:@{ @"ends": @[] }], @"a profile without data needs no question");
   gStarted = nil;
 
+  int silent = socket(AF_UNIX, SOCK_STREAM, 0);
+  struct sockaddr_un at;
+  NSString *path = [@(getenv("SIMRUN_DATA")) stringByAppendingPathComponent:@"silent"];
+  Expect(!simrund_socket_addr(path.fileSystemRepresentation, &at) && !bind(silent, (struct sockaddr *)&at, sizeof at) && !listen(silent, 8), @"no silent socket");
+  for (NSString *asked in @[ path, @"" ]) {
+    SRDataQuestion *question = [SRDataQuestion new];
+    question.identifier = @"dev.test.notes";
+    question.name = @"Notes";
+    question.profile = @"dark";
+    question.socket = asked.length ? asked : nil;
+    __block NSInteger answer = -1;
+    [question askOn:window.window then:^(SRDataAnswer chosen) {
+      answer = chosen;
+    }];
+    if (asked.length) {
+      Expect(Asks(@"Nothing was changed"), [NSString stringWithFormat:@"without knowing which runs end it says %@", gSheet.messageText]);
+      Answer(@"OK");
+      Expect(answer == SRDataCancel, @"the data goes though nobody knows which runs end");
+    } else {
+      Expect(Asks(@"Delete the data of Notes in dark?") && ![gSheet.informativeText containsString:@"will end"], @"without a SimRun there is no question");
+      Answer(@"Cancel");
+    }
+  }
+  close(silent);
+
   next.profile = @"dark";
   [server changeData:reset of:next];
   Asks(@"Delete");
@@ -958,6 +998,23 @@ static void TestKeychain(void) {
     return ![texts() containsString:@"SECRET"];
   });
   Expect(![texts() containsString:@"SECRET"], @"a password still shows when one comes back");
+  srkc_transact(file, YES, ^BOOL(NSMutableArray *items) {
+    for (NSString *account in @[ @"one", @"two" ]) {
+      NSMutableDictionary *item = [password(@"", @"dev.test.notes") mutableCopy];
+      item[@"uuid"] = nil;
+      item[@"value"] = account;
+      [items addObject:item];
+    }
+    return YES;
+  });
+  NSArray *anonymous = [SRKeychainItemsOf(@"dev.test.notes", nil) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"uuid == nil"]];
+  [server changeData:@{ @"do": @"forget", @"item": anonymous[0] } of:r];
+  Asks(@"Delete");
+  Answer(@"Delete");
+  Expect([[SRKeychainItemsOf(@"dev.test.notes", nil) valueForKey:@"value"] containsObject:@"two"] && SRKeychainItemsOf(@"dev.test.notes", nil).count == 3, @"another item without an ID goes along");
+  [server changeData:@{ @"do": @"forget", @"item": anonymous[1] } of:r];
+  Asks(@"Delete");
+  Answer(@"Delete");
   [server changeData:@{ @"do": @"forget", @"item": SRKeychainItemsOf(@"dev.test.notes", nil).firstObject } of:r];
   Expect(Asks(@"Delete the password “anna@example.com, sync”?") && ![gSheet.informativeText containsString:@"SECRET"], @"the question before an item goes");
   Answer(@"Delete");
@@ -968,7 +1025,25 @@ static void TestKeychain(void) {
     return [texts() containsString:@"damaged"];
   });
   Expect([texts() containsString:@"damaged"], @"a damaged keychain file isn't told");
+  [server changeData:@{ @"do": @"reset" } of:r];
+  Expect(Asks(@"Nothing was changed") && [gSheet.informativeText containsString:@"keychain"], [@"what a damaged keychain file has isn't known, but it asks " stringByAppendingString:gSheet.informativeText ?: @""]);
+  Answer(@"OK");
   [NSFileManager.defaultManager removeItemAtPath:file error:nil];
+
+  Method path = class_getClassMethod(SREnvironment.class, @selector(containerPathForIdentifier:profile:));
+  IMP quick = method_getImplementation(path), slow = imp_implementationWithBlock(^(Class environment, NSString *identifier, NSString *profile) {
+    if (!NSThread.isMainThread) {
+      [NSThread sleepForTimeInterval:1.3];   // twice for each look
+    }
+    return ((NSString * (*)(Class, SEL, NSString *, NSString *))quick)(environment, @selector(containerPathForIdentifier:profile:), identifier, profile);
+  });
+  method_setImplementation(path, slow);
+  [view refresh];
+  WaitFor(^BOOL {
+    return [texts() containsString:@"No items."];
+  });
+  Expect([texts() containsString:@"No items."], @"the tab doesn't fill when a look at the disk outlasts its timer");
+  method_setImplementation(path, quick);
   r.session.inspector = nil;
   [r.session closeWindow];
 }
