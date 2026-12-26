@@ -4,8 +4,8 @@
 
 void SRInstallSettingsBindings(JSValue *native) {
   native[@"settings"] = @{
-    @"get": ^NSDictionary *{
-      return SRSettings();
+    @"get": ^JSValue *{
+      return SRToJS(SRSettings());
     },
     @"set": ^id(JSValue *changes) {
       NSDictionary *pairs = changes.isObject ? [changes toDictionary] : nil;

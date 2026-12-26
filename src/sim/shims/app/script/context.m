@@ -67,16 +67,26 @@ static double SRThreadCPUMS(void) {
 }
 
 // JSC asks after this much CPU time in JS (JSContextRefPrivate.h): true ends it with an exception JS can't catch. It asks
-// only once unless the limit is set again.
+// only once unless the limit is set again. While JSC turns an array or a dictionary into a JS value, true would crash the
+// app: JSC gives up on the object and then uses it. SRToJS makes that wait.
 typedef bool (*SRShouldTerminate)(JSContextRef ctx, void *info);
 static void (*gSetTimeLimit)(JSContextGroupRef group, double seconds, SRShouldTerminate ask, void *info);
 static JSContextGroupRef gGroup;
+static BOOL gConverting;
 static bool SRScriptShouldStop(JSContextRef ctx, void *info) {
+  gSetTimeLimit(gGroup, gConverting ? 0.001 : 0.1, SRScriptShouldStop, NULL);
+  return !gConverting && [gScript shouldStop];
+}
+
+JSValue *SRToJS(id object) {
+  JSContext *ctx = SRCurrentContext();
   if ([gScript shouldStop]) {
-    return true;
+    return [SRJSValueClass() valueWithUndefinedInContext:ctx];
   }
-  gSetTimeLimit(gGroup, 0.1, SRScriptShouldStop, NULL);
-  return false;
+  gConverting = YES;
+  JSValue *value = [SRJSValueClass() valueWithObject:object inContext:ctx];
+  gConverting = NO;
+  return value;
 }
 
 static void SRInstallTimers(JSContext *ctx) {
@@ -253,9 +263,16 @@ static JSContext *SRContext(void) {
   gInternal[@"run"] = outer ? outer->_state : nil;
 }
 
-// A promise's outcome, on behalf of this script.
+// A promise's outcome, on behalf of this script. Once it is to be stopped, endCancelled says how it ended.
 - (void)when:(JSValue *)promise then:(void (^)(JSValue *value))ok else:(void (^)(JSValue *error))failed {
-  [promise invokeMethod:@"then" withArguments:@[ ok, failed ]];
+  id (^unlessStopped)(void (^)(JSValue *)) = ^id(void (^outcome)(JSValue *)) {
+    return ^(JSValue *v) {
+      if (!self.cancelRequested) {
+        outcome(v);
+      }
+    };
+  };
+  [promise invokeMethod:@"then" withArguments:@[ unlessStopped(ok), unlessStopped(failed) ]];
 }
 
 - (NSString *)describeError:(JSValue *)e {

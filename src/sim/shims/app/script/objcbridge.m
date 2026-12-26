@@ -101,7 +101,7 @@ static JSValue *SRReturnValue(NSInvocation *inv, JSContext *c) {
       case '#': {
         __unsafe_unretained id o = nil;
         [inv getReturnValue:&o];
-        return o ? [V valueWithObject:o inContext:c] : [V valueWithNullInContext:c];
+        return o ? SRToJS(o) : [V valueWithNullInContext:c];
       }
     case ':':
       return [V valueWithObject:NSStringFromSelector(RET(SEL)) inContext:c];
@@ -186,7 +186,7 @@ void SRInstallObjCBindings(JSValue *native) {
   };
   o[@"cls"] = ^JSValue *(NSString *name) {
     Class k = NSClassFromString(name);
-    return k ? [V valueWithObject:k inContext:SRCurrentContext()] : [V valueWithNullInContext:SRCurrentContext()];
+    return k ? SRToJS(k) : [V valueWithNullInContext:SRCurrentContext()];
   };
   // describe(object): its -description; null for JS values (objects and arrays convert to NSDictionary and NSArray)
   o[@"describe"] = ^NSString *(JSValue *v) {
@@ -194,7 +194,7 @@ void SRInstallObjCBindings(JSValue *native) {
     return !obj || [obj isKindOfClass:NSDictionary.class] || [obj isKindOfClass:NSArray.class] ? nil : [obj description];
   };
   // methods(className, filter): "+sel" / "-sel" of the class itself (not its superclasses) containing filter.
-  o[@"methods"] = ^NSArray *(NSString *name, JSValue *filter) {
+  o[@"methods"] = ^JSValue *(NSString *name, JSValue *filter) {
     Class k = NSClassFromString(name);
     NSString *f = filter.isString ? [filter toString] : nil;
     NSMutableArray *r = [NSMutableArray array];
@@ -209,10 +209,10 @@ void SRInstallObjCBindings(JSValue *native) {
       }
       free(ms);
     }
-    return r;
+    return SRToJS(r);
   };
   // classes(filter): names of loaded classes containing filter.
-  o[@"classes"] = ^NSArray *(NSString *f) {
+  o[@"classes"] = ^JSValue *(NSString *f) {
     unsigned n = 0;
     Class *cs = objc_copyClassList(&n);
     NSMutableArray *r = [NSMutableArray array];
@@ -223,7 +223,7 @@ void SRInstallObjCBindings(JSValue *native) {
       }
     }
     free(cs);
-    return [r sortedArrayUsingSelector:@selector(compare:)];
+    return SRToJS([r sortedArrayUsingSelector:@selector(compare:)]);
   };
   native[@"objc"] = o;
 }

@@ -26,8 +26,12 @@ internal.signature = signature;
 // the main thread is too busy to take the second one in time, for a second and a half at most. A runtime where UIKit
 // has to load all of it by itself (ensure() is true) shows no sign of being done, and some elements come a second after
 // the last bundle: then what is seen has to stay the same for 1.2 s.
+let quiet = 0;
 const turnOn = async () => {
-  const quiet = native.ax.ensure() ? 1200 : 0, start = native.clock.uptime(), pause = quiet ? 100 : 20;
+  if (native.ax.ensure()) {
+    quiet = 1200;
+  }
+  const start = native.clock.uptime(), pause = quiet ? 100 : 20;
   let last, since = start, busy = false;
   while (native.clock.uptime() - start < 8000) {
     const elements = native.ax.collect(), now = JSON.stringify([native.ax.bundleCount(), elements.map(signature)]);
@@ -42,8 +46,13 @@ const turnOn = async () => {
     busy = native.clock.uptime() - asleep > pause + 60 && native.clock.uptime() - start < 1500;
   }
 };
-let on;
-internal.ready = () => on ??= turnOn();
+let on = false;
+internal.ready = async () => {
+  if (!on) {
+    await turnOn();
+    on = true;
+  }
+};
 
 // The elements and, after each, the other tappable parts it was merged from.
 internal.withParts = elements => elements.flatMap(e => [e, ...(e.parts ?? [])]);

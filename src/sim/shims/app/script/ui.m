@@ -115,13 +115,13 @@ void SRInstallUIBindings(JSValue *native) {
   };
   // scroll(x, y, edge): what a finger there would scroll goes on toward "top", "left", "bottom" or "right" by most of a
   // page, but no closer to the end than `reserve`. { left, reserve }: how far it still is; undefined: nothing scrolls there
-  ui[@"scroll"] = ^NSDictionary *(double x, double y, NSString *name) {
+  ui[@"scroll"] = ^JSValue *(double x, double y, NSString *name) {
     UIRectEdge edge = 1u << [@[ @"top", @"left", @"bottom", @"right" ] indexOfObject:name];
     BOOL vertical = edge & (UIRectEdgeTop | UIRectEdgeBottom);
     CGFloat left, sign = edge & (UIRectEdgeTop | UIRectEdgeLeft) ? -1 : 1;
     UIScrollView *s = SRScrollViewAt(CGPointMake(x, y), edge, &left);
     if (!s) {
-      return nil;
+      return SRToJS(nil);
     }
     CGFloat length = vertical ? s.bounds.size.height : s.bounds.size.width, reserve = MIN(120, length / 4);
     CGFloat by = MIN(left - reserve, length * 0.7);
@@ -134,7 +134,7 @@ void SRInstallUIBindings(JSValue *native) {
     if (left == 0 && [s respondsToSelector:hide]) {
       ((void (*)(id, SEL))objc_msgSend)(s, hide);
     }
-    return @{ @"left": @(left), @"reserve": @(reserve) };
+    return SRToJS(@{ @"left": @(left), @"reserve": @(reserve) });
   };
   // crown(dy): on a watch, the Digital Crown turned as a scroll of dy points would (hid.h, content-follows direction:
   // dy < 0 scrolls down); false elsewhere
@@ -185,10 +185,10 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"transitioning"] = ^BOOL(void) {
     return SRTransitioning() || SRStatusBarSettling() || SRHIDHoldsTouches() || SRKeyboardWorks() || SRWebActs();
   };
-  ui[@"screen"] = ^NSDictionary *(void) {
+  ui[@"screen"] = ^JSValue *(void) {
     UIWindowScene *scene = SRActiveScene();
     CGRect b = scene.coordinateSpace.bounds;
-    return @{ @"width": @(b.size.width), @"height": @(b.size.height), @"scale": @(scene.screen.scale) };
+    return SRToJS(@{ @"width": @(b.size.width), @"height": @(b.size.height), @"scale": @(scene.screen.scale) });
   };
   ui[@"views"] = ^NSString *(void) {
     NSMutableString *out = [NSMutableString string];
