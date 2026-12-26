@@ -34,11 +34,11 @@
 //   logs        { instance: string, profile? } -> the app as `list` describes it; exit as in an error reply if it isn't
 //               running any more (SimRun remembers the last 20)
 //   list        -> { instances: [ { launchID, pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log?,
-//               cwd?, owner, by, attached: bool, watched: bool, started, lastUsed } ], protocol: int }
+//               cwd?, owner, by, attached: bool, watched: bool, started, lastUsed } ], runs: string, protocol: int }
 //               launchID: this launch's alone, unlike a pid; any `instance` below takes it, and then means that one
 //               or none; cwd and owner: the client's folder and the program behind it (run's owner), by: "person" or "agent"
 //               headless: it has no window now; watched: a person looks at it, here or by remote control
-//               attached: a client (`simrun run`, `simrun test`) waits for the app to end
+//               attached: a client (`simrun run`, `simrun test`) waits for the app to end; runs: simrund_runs_dir()
 //               log: the file the app's output goes to, unless that is a client's terminal
 //   quit        { instance: string, profile? } -> { ok: true }
 //   screenshot  { instance: string, profile?, scale?: number } -> { png: data, scale: number } the app's screen, `scale` pixels a
@@ -101,7 +101,7 @@
 
 // The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
 #define SIMRUND_CHANGED "dev.simrun.changed"
-// What a SimRun can do; one that says nothing is from before 1. 1: launchID, by and watched, `front`'s owner
+// What a SimRun can do; one that says nothing is from before 1. 1: launchID, by and watched, `front`'s owner, runs/
 #define SIMRUND_PROTOCOL 1
 
 // The real home directory, whatever $HOME says.
@@ -174,12 +174,24 @@ static inline void simrund_log_path(char *buf, size_t n) {
   snprintf(buf, n, "%s/simrund.log", dir);
 }
 
-// Where SimRun keeps what it found out about apps that crashed (docs/crashes.md): crashes/ next to its log.
-static inline void simrund_crash_dir(char *buf, size_t n) {
+static inline void simrund_beside_log(const char *name, char *buf, size_t n) {
   simrund_log_path(buf, n);
   char *slash = strrchr(buf, '/');
   size_t dir = slash ? (size_t)(slash + 1 - buf) : 0;
-  snprintf(buf + dir, n - dir, "crashes");
+  snprintf(buf + dir, n - dir, "%s", name);
+}
+// Where SimRun keeps what it found out about apps that crashed (docs/crashes.md).
+static inline void simrund_crash_dir(char *buf, size_t n) {
+  simrund_beside_log("crashes", buf, n);
+}
+// Where it keeps the last 50 runs, for other processes to read, also once it has quit: <launchID>.plist, a dictionary
+// with what `list` says of the app that doesn't change, and
+//   server: its SimRun's pid; repository?, branch?: what was checked out where it was run from; built?: the date of its executable
+// and, once it has ended (a run without that whose server is gone has ended with it):
+//   ended: date; exit: as in an error reply; crashed: bool; and after a crash, a moment later, exit.why, exit.where
+// <launchID>.jpeg is the last picture of its screen, if it had drawn one and wasn't ended by its SimRun quitting.
+static inline void simrund_runs_dir(char *buf, size_t n) {
+  simrund_beside_log("runs", buf, n);
 }
 
 static inline int simrund_write_all(int fd, const void *p, size_t n) {

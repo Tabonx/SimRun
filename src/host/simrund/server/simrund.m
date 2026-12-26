@@ -224,6 +224,11 @@ void SRLog(NSString *fmt, ...) {
   return NSTerminateCancel;
 }
 - (void)applicationWillTerminate:(NSNotification *)n {
+  for (SRRequest *r in [self runningInstances]) {
+    r.endedBecause = @"SimRun was stopped";
+    [self record:r];
+  }
+  [self flushRecords];
   for (SRRequest *r in [_active copy]) {
     [r.client send:@{ @"error": @"SimRun quit" }];
     [r.client flush];

@@ -8,6 +8,7 @@
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
 //   system.m    what iOS does to an app: openurl, background, push… (docs/system.md)
 //   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
+//   record.m    what is kept on disk of each launch and how it ended
 //   state.m     saving and restoring an app's data: `simrun state`
 #pragma once
 #import <Cocoa/Cocoa.h>
@@ -95,6 +96,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property (readonly) NSDate *started;
 @property (nonatomic) NSDate *lastUsed;             // when a client last asked for it, or a person clicked or typed in it (launched, if none has)
 @property int inspectors;                          // clients that watch its layers
+@property NSMutableDictionary *record;             // what record.m keeps of it
 @property NSString *endedBecause;                  // why SimRun ended it, if nobody asked for that
 @property BOOL wasQuit;                      // SimRun ended it, asked to
 @end
@@ -220,6 +222,12 @@ void SRSetDisposable(NSString *container, BOOL disposable);
 - (void)deleteContainerOf:(NSString *)ident profile:(NSString *)profile;   // in which it doesn't run
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d;
 - (void)deleteUnusedProfiles;
+@end
+
+@interface SRServer (Record)
+- (void)record:(SRRequest *)r;       // as it stands: once it runs, once it has ended, once it is known why
+- (void)recordPictureOf:(SRRequest *)r;
+- (void)flushRecords;                // returns once all that is on disk
 @end
 
 @interface SRServer (State)

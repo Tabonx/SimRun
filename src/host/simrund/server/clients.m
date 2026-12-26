@@ -632,7 +632,9 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
     for (SRRequest *r in [self runningInstances]) {
       [list addObject:[self describeInstance:r]];
     }
-    return @{ @"instances": list, @"protocol": @SIMRUND_PROTOCOL };
+    char runs[1024];
+    simrund_runs_dir(runs, sizeof runs);
+    return @{ @"instances": list, @"runs": @(runs), @"protocol": @SIMRUND_PROTOCOL };
   }
   if ([action isEqual:@"front"]) {
     NSDictionary *none = nil;

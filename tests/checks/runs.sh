@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server
-# The life of a run: whose it is, what a command is checked against, and that a person's Quit
+# The life of a run: whose it is, what a command is checked against, what is left of it on disk, and that a person's Quit
 # ends neither it nor its SimRun (docs/architecture.md).
 fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }
 cat > $TMP/ask.py <<'P'
@@ -18,11 +18,18 @@ run() { of "next((i['$2'] for i in d['instances'] if i.get('profile') == '$1'), 
 launch='import os, subprocess, sys; sys.exit(subprocess.call(["simrun", "run", "--detach", "--headless", "-p", sys.argv[1], os.environ["APPS"] + "/Hello.app"], stdout=subprocess.DEVNULL))'
 print -r -- $launch > $TMP/gemini
 print -r -- $launch > $TMP/build.py
+runs=$(dirname $SIMRUND_SOCKET)/runs
+waits() { for i in {1..100}; do eval $1 && return; sleep 0.1; done; fail $2; }   # what is on disk comes a moment later
+record() { plutil -extract $2 raw -o - $runs/$1.plist; }
 
+mkdir -p $runs
+for i in {1..60}; do plutil -create binary1 $runs/old-$i.plist; done
+touch -t 202001010000 $runs/old-*
 python3 $TMP/gemini agent || fail "launch by an agent's script"
 python3 $TMP/build.py plain || fail "launch by a script"
 [[ $(run agent owner) == gemini && $(run agent by) == agent ]] || fail "an agent's script isn't its run's owner: $(run agent owner)"
 [[ $(run plain owner) != (python3|Python|build*) ]] || fail "a plain script is an owner"
+waits '(( $(ls $runs/old-* | wc -l) == 50 ))' "old runs pile up"
 
 first=$(run agent launchID)
 simrun relaunch Hello -p agent > /dev/null || fail "relaunch"
@@ -30,6 +37,13 @@ second=$(run agent launchID)
 [[ -n $second && $second != $first && $(run agent owner) == gemini ]] || fail "the relaunched app isn't another run of the same owner"
 [[ $(ask '{"action": "quit", "instance": "'$first'"}' | of 'd["code"]') == app_exited ]] || fail "a command for the ended run"
 [[ $(run agent launchID) == $second ]] || fail "it reached the run that took its place"
+waits '[[ -s $runs/$first.jpeg && $(record $first crashed) == false && $(record $first exit.reason) == "was quit" ]]' "record of an app that was quit"
+record $second ended 2> /dev/null && fail "a running app has ended"
+
+simrun run $TESTS/crashtest segv > $TMP/crash 2>&1
+rm -f "$(sed -n 's/^full report: //p' $TMP/crash)"
+crash=$(grep -l crashtest $runs/*.plist)
+waits '[[ $(record $crash:t:r exit.why) == KERN_INVALID_ADDRESS* && $(record $crash:t:r crashed) == true && $(record $crash:t:r exit.signal) == SIGSEGV ]]' "record of a crash"
 
 server=$(simrun status --json | of 'd["pid"]')
 osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($server).terminate" > /dev/null || fail "quit it as a person does"
@@ -38,4 +52,6 @@ kill -0 $server && [[ $(run agent launchID) == $second ]] || fail "a person's Qu
 [[ $(ask '{"action": "retire"}' | of 'd["code"]') == in_use ]] || fail "it retired from its apps"
 simrun quit Hello -p agent && simrun quit Hello -p plain || fail "quit"
 [[ $(ask '{"action": "retire"}' | of 'd["ok"]') == True ]] || fail "it doesn't retire after a person's Quit"
+while kill -0 $server 2> /dev/null; do sleep 0.1; done
+[[ -n $(record $second ended) ]] || fail "the record didn't outlive SimRun"
 echo ok

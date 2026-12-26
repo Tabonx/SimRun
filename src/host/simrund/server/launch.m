@@ -383,6 +383,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   }
   LOG(@"launched %@ pid %d%@%@", r.argv.firstObject.lastPathComponent, s.pid, r.profile ? [@" in profile " stringByAppendingString:r.profile] : @"",
       r.headless ? @", headless" : @"");
+  [self record:r];
   [r.client send:@{ @"pid": @(s.pid) }];
   [self launched:r error:nil];
   [self appsChanged];
@@ -451,9 +452,11 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
       return !old.endedSession;
     }]];
   }
+  [self recordPictureOf:r];
   BOOL relaunches = r.session.keepsWindow;
   SRSession *window = r.session.windowOpen ? r.session : r.replaces.endedSession;   // the latter: it never got one
   void (^tell)(void) = ^{
+    [self record:r];
     if (r.wasQuit && !relaunches) {
       [window closeWindow];
     } else if (window.windowOpen && !relaunches) {

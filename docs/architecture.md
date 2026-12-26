@@ -143,6 +143,9 @@ The next run of the same app and profile takes it over too.
 SimRun itself (⌥⌘Q, the Dock, the app switcher) only closes its windows: the apps go on, and SimRun with them, without a Dock icon.
 `simrun stop`, `retire`, SIGTERM, 10 idle minutes and logging out end it.
 
+The last 50 runs are kept in `runs/` next to SimRun's log, with the build, the checkout, the reason they ended and their last picture, for
+other processes to read (`simrund_runs_dir` in `include/simrund_proto.h`, `server/record.m`).
+
 ## Headless apps
 
 `simrun run --headless` (or `SIMRUN_HEADLESS=1` in `simrun`'s environment) runs an app with nothing on the screen, so
