@@ -173,6 +173,21 @@ static void TestPlaces(void) {
   }
 }
 
+// A disabled shortcut earlier in the main menu can swallow the inspector's key equivalent.
+static void TestOverviewShortcut(void) {
+  SRServer *server = [[SRServer alloc] initWithMode:SRModeServe args:@[]];
+  [server buildMenus];
+  NSWindow *window = SRHub.shared.window;
+  [window.delegate windowDidBecomeMain:[NSNotification notificationWithName:NSWindowDidBecomeMainNotification object:window]];
+  NSSplitViewController *split = (NSSplitViewController *)window.contentViewController;
+  NSSplitViewItem *inspector = split.splitViewItems.lastObject;
+  NSEvent *key = Key(NSEventTypeKeyDown, @"i", 34, NSEventModifierFlagOption | NSEventModifierFlagCommand);
+  Expect(inspector.collapsed && [NSApp.mainMenu performKeyEquivalent:key] && !inspector.collapsed, @"⌥⌘I did not open the inspector");
+  Expect([NSApp.mainMenu performKeyEquivalent:key] && inspector.collapsed, @"⌥⌘I did not close the inspector");
+  [window.delegate windowDidResignMain:[NSNotification notificationWithName:NSWindowDidResignMainNotification object:window]];
+  Expect(!window.visible && !SRHub.shared.watch.watching, @"The overview must stay offscreen");
+}
+
 // A crash, then what replaces it on Relaunch: no picture, no text, no buttons.
 static void TestStates(void) {
   SRSession *s = Session(YES);
@@ -313,6 +328,7 @@ int main(int argc, char **argv) {
     setenv("SIMRUND_SOCKET", [dir stringByAppendingString:@"/s.sock"].UTF8String, 1);
     setenv("SIMRUN_DATA", [dir stringByAppendingString:@"/data"].UTF8String, 1);
     [NSApplication sharedApplication];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
     if (argc == 3 && !strcmp(argv[1], "draw")) {
       Draw(@(argv[2]));
     } else {
@@ -322,6 +338,7 @@ int main(int argc, char **argv) {
       TestStates();
       TestCrashAgain();
       TestAgent();
+      TestOverviewShortcut();
     }
     [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
   }
