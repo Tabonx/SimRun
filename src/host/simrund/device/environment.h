@@ -54,7 +54,7 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // runtime); nil if none. runtimeMatching: is iOS's.
 + (SRRuntime *)runtimeMatching:(NSString *)spec;
 + (SRRuntime *)runtimeMatching:(NSString *)spec platform:(SRPlatform)platform;
-// The runtime chosen in SimRun ▸ iOS Runtime (its build version; nil = the newest installed). Takes effect the next
+// The runtime chosen in the Settings (its build version; nil = the newest installed). Takes effect the next
 // time SimRun starts: runtimeRoot is read once.
 @property (class, copy) NSString *preferredRuntimeBuild;
 // This process's runtime, which its shared simns and daemons run on and apps use unless they have their own:

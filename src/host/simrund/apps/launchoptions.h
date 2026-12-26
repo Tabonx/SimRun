@@ -10,7 +10,7 @@
 @end
 
 @interface SRLaunchOptions : NSObject
-@property (copy) NSString *runtimeBuild;   // nil: SimRun's runtime (SimRun ▸ iOS Runtime)
+@property (copy) NSString *runtimeBuild;   // nil: SimRun's runtime (chosen in the Settings)
 @property (copy) NSString *deviceType;     // a device type identifier; nil: the runtime's default (environment.h)
 @property (copy) NSString *microphone;     // what the app records (AUDIO_INPUT): nil the Mac's microphone, "system" what
                                            // the Mac plays, else an audio file's path (AUDIO_INPUT_LOOP is a switch)

@@ -225,7 +225,7 @@ static NSView *Page(NSView *content) {
   _runtime.target = self;
   _runtime.action = @selector(runtimeChanged:);
   NSTextField *note = Note([_app.platform isEqualToString:SRPlatformIOS]
-      ? @"SimRun's own runtime is chosen in SimRun ▸ iOS Runtime. An app on another runtime gets that runtime's system "
+      ? @"SimRun's own runtime is chosen in SimRun’s Settings. An app on another runtime gets that runtime's system "
          "services; its data container stays the same."
       : @"A watchOS app runs on the newest installed watchOS runtime unless you choose another. Its data container stays "
          "the same on every runtime.");
