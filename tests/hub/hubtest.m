@@ -127,7 +127,7 @@ static void Twins(void) {
   NSArray<SRThing *> *runs = watch.sample.all;
   for (SRThing *t in runs) {
     NSString *place = [NSString stringWithFormat:@"main (%@/atlas)", t.identifier];
-    Require([[t subtitleAmong:runs] isEqual:[@"atlas, " stringByAppendingString:place]] && [t.details containsString:place], @"Two clones read the same");
+    Require([[t subtitleAmong:runs] isEqual:place] && [t.details containsString:place], @"Two clones read the same");
     [list selectRowIndexes:[NSIndexSet indexSetWithIndex:[list rowForItem:t.checkoutKey]] byExtendingSelection:NO];
     [[hub valueForKey:@"grid"] selectAll:nil];
     Require([hub.selection isEqual:@[ t ]], @"Select All reached another clone");

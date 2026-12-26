@@ -125,11 +125,9 @@ static NSString *Checkout(SRThing *t) {
     return [t.checkoutKey isEqual:key];
   }];
   NSString *line = SRRunPlace(self.info, [[runs objectsAtIndexes:here] valueForKey:@"info"]) ?: checkout;
-  NSString *more = [line substringFromIndex:checkout.length], *branch = self.info[@"branch"];
-  if (branch && more.length) {
-    return [NSString stringWithFormat:@"%@%@%@", branch, [self.checkout substringFromIndex:checkout.length], more];
-  }
-  return [self.checkout stringByAppendingString:more];
+  NSString *folder = [self.checkout substringFromIndex:checkout.length], *branch = self.info[@"branch"];
+  NSString *more = [folder stringByAppendingString:[line substringFromIndex:checkout.length]];
+  return [branch && more.length ? branch : checkout stringByAppendingString:more];
 }
 - (NSString *)quitTitle {
   return self.overdue ? @"Force Quit…" : self.simulator       ? @"Shut Down"
