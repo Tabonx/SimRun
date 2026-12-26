@@ -17,6 +17,7 @@
 #include "template_proto.h"
 #import "mirrorwindow.h"
 #import "stateview.h"
+#import "inspector/inspector.h"
 #import "inspector/layermirror.h"
 #import "png/png.h"
 #import "window.h"
@@ -420,6 +421,7 @@ static NSString *SRPlainString(id s) {
 extern int fileport_makefd(mach_port_t port);
 
 NSNotificationName const SRSessionControlDidChangeNotification = @"SRSessionControlDidChange";
+NSNotificationName const SRSessionConditionsDidChangeNotification = @"SRSessionConditionsDidChange";
 // By place name: { x, top: of the screen, scale }
 static NSString *const kPlaces = @"SRRunWindows";
 static const NSTimeInterval kLate = 5;
@@ -464,6 +466,9 @@ static const NSTimeInterval kLate = 5;
   dispatch_group_t _readers;                                           // frame observers still reading a surface
   BOOL _textFocused;
   NSRect _caret;
+  NSMutableDictionary<NSString *, id> *_conditions;
+  NSMutableArray<dispatch_block_t> *_whenRead;   // the conditions
+  BOOL _asked;                                   // for them
 }
 
 - (instancetype)initWithTitle:(NSString *)title screenSize:(NSSize)screenSize cornerRadius:(CGFloat)cornerRadius {
@@ -476,6 +481,8 @@ static const NSTimeInterval kLate = 5;
   _scripts = [NSHashTable weakObjectsHashTable];
   _frameObservers = [NSMutableArray array];
   _textObservers = [NSMutableArray array];
+  _conditions = [NSMutableDictionary dictionary];
+  _whenRead = [NSMutableArray array];
   _readers = dispatch_group_create();
   _view = [[SRView alloc] initWithFrame:(NSRect){ NSZeroPoint, screenSize }];
   _view.pointSize = screenSize;
@@ -706,6 +713,9 @@ static const NSTimeInterval kLate = 5;
   } else {
     [_window orderWindow:NSWindowAbove relativeTo:before.windowNumber];
   }
+  SRInspector *inspector = old->_inspector;
+  old->_inspector = nil;
+  self.inspector = inspector;
   if (key) {
     [_window makeKeyWindow];
   }
@@ -885,6 +895,7 @@ static const NSTimeInterval kLate = 5;
     return;
   }
   _lastWatched = self.lastWatched;
+  self.inspector = nil;
   [self rememberPlace];
   _windowOpen = _brought = _tookOver = NO;
   [self noteControl];
@@ -931,6 +942,22 @@ static const NSTimeInterval kLate = 5;
     _attended = self.attended;
     [NSNotificationCenter.defaultCenter postNotificationName:SRSessionControlDidChangeNotification object:self];
   }
+}
+- (void)setInspector:(SRInspector *)inspector {
+  if (!inspector) {
+    [_inspector detach];
+  }
+  _inspector = inspector;
+  [inspector attachTo:_window];
+  _window.inspected = inspector != nil;
+}
+- (void)conditions:(id)sender {
+  if (self.onConditions) {
+    self.onConditions();
+  }
+}
+- (void)say:(NSString *)text {
+  [_window say:text];
 }
 - (void)setFrameName:(NSString *)name place:(NSString *)place {
   [_window setName:name place:place];
@@ -1222,6 +1249,58 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
   }];
 }
 
+// ---------------------------------------------------------------- what the app runs under (protocol.h SR_MSG_CONDITIONS)
+- (void)readConditions:(dispatch_block_t)done {
+  _asked = YES;
+  [self askForConditions];
+  if (!done) {
+    return;
+  }
+  if (!_scriptPort || _suspended || _exited) {
+    done();
+    return;
+  }
+  __block BOOL called = NO;
+  dispatch_block_t once = ^{
+    if (!called) {
+      called = YES;
+      done();
+    }
+  };
+  [_whenRead addObject:once];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), once);
+}
+- (void)askForConditions {
+  mach_msg_header_t h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0), .msgh_size = sizeof h, .msgh_remote_port = _scriptPort,
+                          .msgh_id = SR_MSG_CONDITIONS };
+  if (_asked && _scriptPort) {
+    mach_msg(&h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof h, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL);
+  }
+}
+- (void)appTold:(NSDictionary *)told {
+  NSDictionary *before = [_conditions copy];
+  [_conditions addEntriesFromDictionary:told];
+  [_conditions removeObjectForKey:@"location"];
+  if (told[@"privacy"]) {
+    NSArray<dispatch_block_t> *waiting = _whenRead;
+    _whenRead = [NSMutableArray array];
+    for (dispatch_block_t done in waiting) {
+      done();
+    }
+  }
+  if (told[@"location"] || ![before isEqual:_conditions]) {
+    [NSNotificationCenter.defaultCenter postNotificationName:SRSessionConditionsDidChangeNotification object:self userInfo:told];
+  }
+}
+- (void)shareLocationRights:(NSDictionary<NSString *, NSString *> *)rights {
+  if (_conditions[@"privacy"]) {
+    NSMutableDictionary *all = [_conditions[@"privacy"] mutableCopy];
+    all[@"location"] = rights[@"location"];
+    all[@"location-always"] = rights[@"location-always"];
+    [self appTold:@{ @"privacy": all }];
+  }
+}
+
 // ---------------------------------------------------------------- scripts (scriptrun.h)
 - (SRScriptRun *)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *key, NSString *text))output {
   if (_exited || !_scriptPort) {
@@ -1438,6 +1517,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
     sr_frame_msg_t f;
     sr_text_state_msg_t t;
     sr_app_state_msg_t a;
+    sr_script_msg_t s;
     char buf[1024];
   } m;
   while (!_exited && mach_msg(&m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof m, _port, 0, 0) == KERN_SUCCESS) {
@@ -1464,11 +1544,21 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
       case SR_MSG_APP_STATE:
         [self appWants:m.a.state];
         break;
+      case SR_MSG_CONDITIONS: {
+        NSData *data = [NSData dataWithBytes:m.s.data.address length:m.s.data.size];
+        vm_deallocate(mach_task_self(), (vm_address_t)m.s.data.address, m.s.data.size);
+        NSDictionary *told = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:NULL];
+        if ([told isKindOfClass:NSDictionary.class]) {
+          [self appTold:told];
+        }
+        break;
+      }
       case SR_MSG_SCRIPT_HELLO:
         if (_scriptPort) {
           mach_port_deallocate(mach_task_self(), _scriptPort);
         }
         _scriptPort = m.p.port.name;
+        [self askForConditions];   // one that has started itself again has forgotten
         [self noteUsable];
         break;
       case SR_MSG_SURFACE: {

@@ -213,6 +213,8 @@ minutes with no apps running.
   app. It shows the tree of views or layers, a copy of the screen made of real layers (flat, or spread out in 3D), and
   an inspector for the selected layer. `simrun inspect MyApp` prints the tree as text. See
   [inspect.md](docs/inspect.md).
+- **Try your app under other conditions**: View ▸ Show Inspector (⌥⌘I) attaches a panel to the app's window with its appearance, text size,
+  language, accessibility settings, location, date, status bar and permissions, also those that a command has set.
 - **Use your apps from another computer or a phone**: with the phone switched on in the Settings (or `simrun remote on`), SimRun
   serves a web page that streams a running app's screen over WebRTC and takes your clicks, scrolling and typing. Anyone with the
   link can use your apps, so share it carefully. See [remote.md](docs/remote.md).

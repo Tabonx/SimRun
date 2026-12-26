@@ -368,8 +368,9 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
   _hairline.radius = _radius;
   _strip = [[SRDragView alloc] initWithFrame:NSZeroRect];
   _lights = [[SRTrafficLights alloc] initWithStyleMask:style];
-  _buttons = @[ [self button:@"camera" label:@"Screenshot" action:@selector(screenshot:)], [self button:@"ellipsis" label:@"More" action:@selector(showMenu:)] ];
-  _buttons[0].toolTip = @"Copy a screenshot. With Option, save it as a file";
+  _buttons = @[ [self button:@"slider.horizontal.3" label:@"Conditions" action:@selector(conditions:)],
+                [self button:@"camera" label:@"Screenshot" action:@selector(screenshot:)], [self button:@"ellipsis" label:@"More" action:@selector(showMenu:)] ];
+  _buttons[1].toolTip = @"Copy a screenshot. With Option, save it as a file";
   for (NSView *v in [@[ _lights, _name, _place ] arrayByAddingObjectsFromArray:_buttons]) {
     [_strip addSubview:v];
   }
@@ -438,6 +439,9 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
 - (id<SRFrameDelegate>)frameDelegate {
   return (id<SRFrameDelegate>)self.delegate;
 }
+- (void)conditions:(id)sender {
+  [self.frameDelegate conditions:sender];
+}
 - (void)screenshot:(id)sender {
   [self.frameDelegate screenshot:sender];
 }
@@ -475,6 +479,12 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
   }
   [self layoutViews];
   [self applyState];
+}
+- (void)setInspected:(BOOL)inspected {
+  _inspected = inspected;
+  _buttons[0].bezelColor = inspected ? NSColor.controlAccentColor : nil;
+  _buttons[0].contentTintColor = inspected ? NSColor.whiteColor : nil;
+  _buttons[0].accessibilityValue = inspected ? @"shown" : @"hidden";
 }
 - (void)setFrameHidden:(BOOL)hidden {
   _frameHidden = hidden;

@@ -157,7 +157,7 @@ A run is one launch of an app (`SRRequest`), with an ID of its own that no other
 
 - **How it was launched** never changes: the `run` request, headless or not, and whose run it is. It is a person's if the
   launcher started it or its owner (`SROwnerOf`, the program behind the client) is a terminal (`SRIsPerson`), else an agent's.
-  A relaunch repeats the request, also ⌘R does, with what is at the app's path now.
+  `simrun relaunch` repeats the request with what is at the app's path now. ⌘R adds the settings the app has then and the date chosen for it.
 - **Who waits for it**: a `simrun run` or `simrun test` in a terminal.
 - **Its window.** Closing it never ends the app, and `simrun show` or the launcher opens it again. An agent's run and an agent's
   `simrun show` open it behind the window in front. A relaunched app takes over the window's place. Place and size are kept per app and device (`SRRunWindows` in
@@ -173,8 +173,17 @@ The window's frame (`session/mirrorwindow.m`) says the app's name, the checkout 
 what tells this one apart: profile, device or pid (`SRRunPlace`). **View ▸ Hide Frame** leaves the bare screen, and the frame comes back while
 the pointer is at its top. What the frame shows and does is in `server/runwindow.m`, and in the menus too.
 
-When an app fails by itself, its window stays, with the last picture and the reason (`session/stateview.m`). After a crash **Copy for Agent** copies why and
-where, how it was launched and the command that relaunches it, without the values of arguments and variables (`crash/foragent.m`). ⌘R starts the app again in it, ⌘Q and ⌘W close it.
+The inspector (⌥⌘I, `inspector/inspector.m`) is a panel attached to the window, right of it or left. Where neither side has room the window moves
+or shrinks, and gets its place back when the inspector closes. Its tab **Conditions** shows what the app runs under, however it was set, and follows
+it: the app tells SimRun when its settings, state or permissions change (`SR_MSG_CONDITIONS` in `include/protocol.h`), so looking wakes no suspended
+app and is no use of it. `conditions` in `include/simrund_proto.h` tells the same to other processes. Every change goes the way of `simrun set` and
+the commands of [system.md](system.md) (`server/conditions.m`), and only a person in control can make one. The location is that of all apps of this SimRun,
+and permissions are kept in the profile, that for the location in all of them, so **Reset Run** leaves both alone. macOS and other runs change permissions too,
+so SimRun asks the app for them at every look, and a new right to the location goes to the app's runs in other profiles, also suspended ones. A new date for the app waits for its next launch.
+
+When an app fails by itself, its window stays, with the last picture and the reason (`session/stateview.m`). **Copy for Agent** copies
+what runs and how it was launched, the commands that set its conditions, and after a crash why and where, without the values of arguments and
+variables (`crash/foragent.m`). ⌘R starts the app again in it, ⌘Q and ⌘W close it.
 The next run of the same app and profile takes it over too.
 
 An app runs once in a profile. Every launch passes `prepare:otherwise:` (`server/launch.m`), which looks for another one there. `simrun run

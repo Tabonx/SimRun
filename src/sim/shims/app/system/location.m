@@ -95,11 +95,16 @@ static void SRSimulateLocation(NSDictionary *args, SRSystemReply reply) {
     [manager startLocationSimulation];
   }
   if (![manager respondsToSelector:@selector(isSimulationRunningWithReply:)]) {   // iOS 26
+    SRConditionsTell(@"location", args);
     reply(nil, nil);
     return;
   }
   [manager isSimulationRunningWithReply:^(BOOL running) {
-    reply(nil, running == (locations.count > 0) ? nil : @"locationd doesn't take the location");
+    BOOL taken = running == (locations.count > 0);
+    if (taken || !running) {
+      SRConditionsTell(@"location", running ? args : @{});   // the one before is gone either way
+    }
+    reply(nil, taken ? nil : @"locationd doesn't take the location");
   }];
 }
 
@@ -125,6 +130,9 @@ static void SRLocationAnswer(NSString *name, uint64_t response) {
     notify_post(name.UTF8String);
     notify_cancel(token);
   }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{   // once locationd has it
+    SRConditionsTellPrivacy();
+  });
 }
 static void SRLocationQuestion(NSString *name) {
   NSString *file = [@(getenv("SIMULATOR_SHARED_RESOURCES_DIRECTORY") ?: "") stringByAppendingPathComponent:[@"Library/SimRun" stringByAppendingPathComponent:name]];

@@ -9,6 +9,7 @@
 //   widgets.m     the app's widget extension, run to draw its timelines
 //   intents.m     the app's App Intents, performed
 //   tasks.m       background tasks, run on demand
+//   conditions.m  what SimRun shows of the app's settings, permissions and state
 //   icloud.m      the key-value store, and the account it is in
 //   viewservices.m  Safari's screens (SFSafariViewController, ASWebAuthenticationSession), run in the app
 //   sharesheet.m  UIActivityViewController, drawn in the app, and Save to Files

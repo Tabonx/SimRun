@@ -25,7 +25,7 @@ $(BUILD)/WebRTC.framework: $(WEBRTC_STAMP)
 # simrund, one folder per part: server/ (the process: SRServer, its menus and clients), device/ (the simulated iPhone and
 # Apple Watch: runtimes, device types, data containers, pairing), sim2host/ (the Mac-side services each simns publishes
 # to the apps), apps/ (the app library and launch options), session/ (a running app), launcher/, keychain/ (the
-# Keychain window), hub/ (the window with everything that runs), inspector/ (the layer debugger) and remote/ (remote control); imports across folders name the
+# Keychain window), hub/ (the window with everything that runs), inspector/ (a run's inspector, the layer debugger) and remote/ (remote control); imports across folders name the
 # folder. It finds WebRTC.framework in the app's Frameworks, or in vendor/ when run as build/bin/simrund.
 SIMRUND_SRC := $(wildcard src/host/simrund/*/*.m)
 ifeq ($(REMOTE),0)

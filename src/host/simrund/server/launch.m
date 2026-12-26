@@ -26,6 +26,7 @@
   [_launcher reloadState];
   [self nameWindows];
   [self updateDockIcon];
+  [self refreshInspectors];
   notify_post(SIMRUND_CHANGED);
 }
 

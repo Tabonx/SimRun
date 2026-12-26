@@ -10,6 +10,7 @@ typedef NS_ENUM(NSInteger, SRControl) { SRControlPlain, SRControlLooking, SRCont
 @protocol SRFrameDelegate <NSWindowDelegate>
 - (void)takeOver:(id)sender;
 - (void)giveBack:(id)sender;
+- (void)conditions:(id)sender;   // shows or hides the inspector
 - (void)screenshot:(id)sender;   // copies it; with Option it saves a file
 - (NSMenu *)frameMenu;           // the More button's
 @end
@@ -21,6 +22,7 @@ typedef NS_ENUM(NSInteger, SRControl) { SRControlPlain, SRControlLooking, SRCont
 - (void)say:(NSString *)text;                               // for a moment in place of the second
 @property (nonatomic) SRControl control;
 @property (nonatomic) BOOL frameHidden;
+@property (nonatomic) BOOL inspected;                  // the inspector is attached
 @property (nonatomic) NSSize screenSize;               // device screen size in points (keeps the screen's top-left and scale)
 @property (nonatomic) CGFloat scale;                   // of the screen (keeps its top-left)
 @property (readonly) NSRect screenFrame;               // the (scaled) device screen in screen coordinates

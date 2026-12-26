@@ -115,6 +115,7 @@ void SRLog(NSString *fmt, ...) {
   [self buildMenus];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(windowWillClose:) name:NSWindowWillCloseNotification object:nil];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(controlChanged:) name:SRSessionControlDidChangeNotification object:nil];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(conditionsChanged:) name:SRSessionConditionsDidChangeNotification object:nil];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
@@ -322,7 +323,7 @@ static BOOL ProcessGone(pid_t pid) {
 - (void)relaunchApp:(SRAppInfo *)app profile:(NSString *)profile {
   SRRequest *r = [self requestForApp:app profile:profile];
   if (r.session) {   // else it isn't running, or still waits for its simns
-    [self start:r.request replacing:r opening:SROpeningFront];
+    [self start:[self requestAgain:r] replacing:r opening:SROpeningFront];
   } else {
     [self launchApp:app profile:profile];
   }

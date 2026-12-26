@@ -9,6 +9,7 @@
 //   launch.m    launching an app: its environment, its namespace, its session
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
 //   system.m    what iOS does to an app: openurl, background, push… (docs/system.md)
+//   conditions.m what an app runs under, and the inspector with which a person changes it
 //   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
 //   record.m    what is kept on disk of each launch and how it ended
 //   state.m     saving and restoring an app's data: `simrun state`
@@ -24,6 +25,7 @@
 #include "session/mirrorwindow.h"
 #include "session/stateview.h"
 #include "session/template.h"
+#include "inspector/inspector.h"
 #include "device/environment.h"
 #include "device/pairing.h"
 #include "crash/crashreport.h"
@@ -104,6 +106,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property NSMutableDictionary *record;             // what record.m keeps of it
 @property NSString *endedBecause;                  // why SimRun ended it, if nobody asked for that
 @property BOOL wasQuit;                      // SimRun ended it, asked to
+@property id nextDate;                       // the app's date that a person has chosen for its next launch, NSNull: the Mac's; nil: as it was
 @property BOOL macClipboard;                 // it was launched with pasteboards of its own, and a person in control has given it the Mac's
 @end
 
@@ -119,6 +122,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 @property pid_t pid;
 @property dispatch_source_t ctlSource, exitSource;
 @property NSMutableArray<dispatch_block_t> *waiting;   // for it to be up
+@property NSDictionary *location;   // what its apps get as theirs, as in protocol.h SR_MSG_CONDITIONS; nil: none
 @end
 
 @interface SRServer : NSObject <NSApplicationDelegate, SRLauncherDelegate> {
@@ -181,6 +185,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 - (void)showEndOf:(SRRequest *)r;
 - (void)show:(NSString *)problem startingAgain:(SRRequest *)r;
 - (void)controlChanged:(NSNotification *)n;
+- (void)copyForAgentOf:(SRRequest *)r;
 @end
 
 @interface SRServer (Simns)
@@ -212,6 +217,8 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 // A client waiting for an answer that takes a while. Main thread, but for -send: and -finish:, which any may call.
 @interface SRClient : NSObject
 - (instancetype)initWithSocket:(int)sock;
+- (instancetype)initForPerson:(void (^)(NSDictionary *reply))reply;   // no program: a person in a window. Gets the last message, on the main thread
+@property (readonly, getter=isPerson) BOOL person;
 @property (copy) dispatch_block_t onGone;   // it hung up before -finish: (Ctrl-C, or it was killed)
 - (void)send:(NSDictionary *)message;
 - (void)finish:(NSDictionary *)message;     // the last one: later calls do nothing
@@ -263,10 +270,24 @@ void SRSetDisposable(NSString *container, BOOL disposable);
 @end
 NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run);   // for a `run` request with `launch`
 
+@interface SRServer (Conditions)
+- (void)conditionsRequest:(NSDictionary *)d client:(SRClient *)client;
+- (void)conditionsChanged:(NSNotification *)n;
+- (void)refreshInspectors;
+- (void)apply:(NSDictionary *)change to:(SRRequest *)r;          // as conditionrows.h has it; for a person in control
+- (NSDictionary *)conditionsOf:(SRRequest *)r;                   // as it would answer `conditions`; or its last ones
+- (void)toggleInspectorOf:(SRRequest *)r;
+- (NSDictionary *)requestAgain:(SRRequest *)r;                   // its `run` request, with what it runs under now
+- (NSDictionary *)requestAsLaunched:(SRRequest *)r;              // the one before a person started it again so
+- (void)addConditionsTo:(NSMenu *)menu;
+- (BOOL)validateConditions:(NSMenuItem *)item of:(SRRequest *)r;
+@end
+
 @interface SRServer (Clients)
 - (BOOL)startListening;
 - (NSArray<SRRequest *> *)runningInstances;
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // to use it
+- (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client error:(NSDictionary **)err;   // for the client to use it
 - (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // which is no use
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err;
 - (NSDictionary *)describeInstance:(SRRequest *)r;

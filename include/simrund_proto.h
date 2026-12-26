@@ -30,6 +30,12 @@
 //   system      { instance, profile?, name: string, args?: dictionary, timeout?: number } what iOS does to an app
 //               (system.md): openurl, background, push… replies as eval's, the result as JSON; a suspended app is woken
 //               for it. openurl of an app that has exited launches it again as it was, and replies as relaunch does.
+//   conditions  { instance: string, profile? } -> { state: foreground | background | locked, settings?: { key: value },
+//               privacy?: { service: right }, location?: { latitude, longitude } | { route, speed? }, date?: date }   what the app
+//               runs under, however it was set: `simrun set`'s settings that aren't at their default (none: it has no such
+//               settings, as a Watch app), what `simrun privacy` tells (of a suspended or busy app as it told last; none: it never has), what
+//               `simrun location` has set for all apps on its runtime, and the date it was launched at. It neither counts
+//               as using the app nor wakes it. From protocol 2 on
 //   relaunch    { instance: string, profile?, waitFor?, timeout?, owner? } -> as run with detach. Quits the app if it is
 //               still running, then repeats the request it came from, whoever made it. owner: who asks now (default: who
 //               ran it)
@@ -105,7 +111,8 @@
 // The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
 #define SIMRUND_CHANGED "dev.simrun.changed"
 // What a SimRun can do; one that says nothing is from before 1. 1: launchID, by and watched, `front`'s owner, runs/
-#define SIMRUND_PROTOCOL 1
+// 2: conditions
+#define SIMRUND_PROTOCOL 2
 
 // The real home directory, whatever $HOME says.
 static inline const char *simrund_home(void) {

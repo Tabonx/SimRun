@@ -7,6 +7,7 @@
 #include "scenes/scenes.h"
 #include "springboard/springboard.h"
 #include "statusbar/statusbar.h"
+#import "system/system.h"
 #include "protocol.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -176,6 +177,9 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
     }
     scene = scene || [@[ @"appearance", @"increase-contrast", @"orientation" ] containsObject:key];
   }
+  if (gStarted) {
+    SRConditionsTell(@"settings", gSettings);
+  }
   if (scene) {
     SRScenesSettingsChanged();
   }
@@ -206,4 +210,5 @@ void SRSettingsStart(void) {
   }
   SRLanguageApply();
   gStarted = YES;
+  SRConditionsTell(@"settings", gSettings);
 }

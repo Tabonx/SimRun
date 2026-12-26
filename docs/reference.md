@@ -126,7 +126,7 @@ them in Launch With….
 
 ## Keyboard shortcuts
 
-In an app window: ⌘R relaunch, ⌥⌘R relaunch with other launch options, ⌥⌘L log (the app's stdout/stderr), ⌥⌘S copy a screenshot, ⌥⌘O all runs, ⌘, settings, ⌥⌘Y Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌘Q quit the app, ⌘W close the window (the app goes on). Edit menu commands (undo, redo, cut, copy, paste, delete,
+In an app window: ⌘R relaunch, ⌥⌘R relaunch with other launch options, ⌥⌘L log (the app's stdout/stderr), ⌥⌘S copy a screenshot, ⌥⌘O all runs, ⌘, settings, ⌥⌘Y Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌥⌘I the run's inspector, ⌥⌘K its Conditions, ⌥⌘A light or dark, ⌥⌘↑ and ⌥⌘↓ text size, ⌥⌘← and ⌥⌘→ orientation, ⌘Q quit the app, ⌘W close the window (the app goes on). Edit menu commands (undo, redo, cut, copy, paste, delete,
 select all) and every other key with ⌘ go to the app. In SimRun's own windows: ⌘0 launcher, ⇧⌘K Keychain window, ⌘, settings.
 
 ## Known gaps

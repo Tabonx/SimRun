@@ -112,6 +112,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         [self systemRequest:d client:[[SRClient alloc] initWithSocket:c]];
         return;
       }
+      if ([action isEqual:@"conditions"]) {
+        [self conditionsRequest:d client:[[SRClient alloc] initWithSocket:c]];
+        return;
+      }
       if ([action isEqual:@"eval"]) {
         [self evalRequest:d client:[[SRClient alloc] initWithSocket:c]];
         return;
@@ -540,6 +544,14 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
   SRRequest *r = [self instanceToLookAt:spec profile:profile error:err];
   [r askedFor];
+  return r;
+}
+- (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client error:(NSDictionary **)err {
+  if (!client.isPerson) {
+    return [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:err];
+  }
+  SRRequest *r = [self instanceToLookAt:SRString(d, @"instance") profile:nil error:err];
+  [r.session used];
   return r;
 }
 - (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
