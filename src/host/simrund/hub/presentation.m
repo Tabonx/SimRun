@@ -13,18 +13,18 @@ NSString *SRTotal(NSArray<SRThing *> *runs) {
 }
 BOOL SRCanQuit(NSArray<SRThing *> *runs) {
   for (SRThing *t in runs) {
-    if (!t.canQuit) {
-      return NO;
+    if (t.canQuit) {
+      return YES;
     }
   }
-  return runs.count > 0;
+  return NO;
 }
 NSString *SRQuitLabel(NSArray<SRThing *> *runs) {
   if (runs.count == 1) {
     return runs.firstObject.quitTitle;
   }
   for (SRThing *t in runs) {
-    if (t.needsConfirmation || t.overdue) {
+    if (t.canQuit && (t.needsConfirmation || t.overdue)) {
       return @"Quit…";
     }
   }

@@ -31,7 +31,8 @@ simrun quit MyApp           # when you are done
   still work, but the screen may not be as you left it.
 - **Commands take the app's** name, bundle ID, path or pid. `simrun list` shows what runs. Other apps there may be the user's or
   another agent's. `simrun list --all` adds other SimRuns and booted simulators, with who started them and from where.
-  `simrun hub` opens the overview by checkout. Ended shows recent runs and crash reports.
+  `simrun hub` opens the overview by checkout. Ended shows the latest 50 runs across servers, crashes first.
+  A run that ended with its server has no recorded end time.
 - **`simrun logs MyApp`** shows the app's stdout and stderr, also after it has exited, and then why it did. For `NSLog` and
   `os_log`, launch it with `OS_ACTIVITY_DT_MODE=1` in the environment.
 - **`simrun crash MyApp`** says again why it crashed last, with the backtrace.

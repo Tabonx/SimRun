@@ -33,6 +33,15 @@ static NSTimeInterval Since(NSDate *date) {
 @property NSNumber *drawn;
 @property NSString *problem, *pictureProblem, *userFolder;
 @end
+// SRRunPlace looks up a missing repository on disk. Resolve the fallback once, off the main thread.
+static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
+  NSString *cwd = app[@"cwd"], *path = app[@"app"] ?: app[@"executable"];
+  NSString *folder = cwd.length > 1 ? cwd.lastPathComponent : path.stringByDeletingLastPathComponent.lastPathComponent;
+  app[@"folder"] = tree[@"folder"] ?: folder;
+  app[@"branch"] = tree[@"branch"];
+  app[@"repository"] = tree[@"repository"] ?: folder ?: @"No checkout";
+}
+
 @implementation SRThing
 - (void)dealloc {
   CGImageRelease(_picture);
@@ -57,7 +66,9 @@ static NSTimeInterval Since(NSDate *date) {
 + (instancetype)ended:(NSDictionary *)record {
   SRThing *t = [SRThing new];
   t.identifier = record[@"launchID"];
-  t.info = record;
+  NSMutableDictionary *info = [record mutableCopy];
+  SetCheckout(info, record);
+  t.info = info;
   t.state = SRThingEnded;
   t.pid = [record[@"pid"] intValue];
   t.userFolder = record[@"cwd"];
@@ -378,9 +389,7 @@ static NSTimeInterval Since(NSDate *date) {
       if (!tree) {
         tree = SRWorkTreeOf(app[@"cwd"]) ?: SRWorkTreeOf(app[@"app"]);
       }
-      app[@"folder"] = tree[@"folder"] ?: [app[@"cwd"] lastPathComponent];
-      app[@"branch"] = tree[@"branch"];
-      app[@"repository"] = tree[@"repository"];
+      SetCheckout(app, tree);
       [apps addObject:app];
     }
     SRLook *look = [SRLook now];
@@ -599,7 +608,7 @@ static NSTimeInterval Since(NSDate *date) {
   NSString *socket = group.server[@"socket"], *instance = t.instance;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSString *problem = nil;
-    BOOL timedOut = NO;
+    BOOL timedOut = NO, inUse = NO;
     if (t.simulator) {
       SRSimDevice *device = [SRSimDevice deviceOf:info error:&problem];
       if ([[[SRLook now] startOf:t.pid] isEqual:t.started]) {
@@ -613,16 +622,26 @@ static NSTimeInterval Since(NSDate *date) {
       NSDictionary *reply = SRAskServer(socket, request, kQuitTakes);
       // one that doesn't answer may still do it, and there is -force: for when it doesn't
       timedOut = [reply[@"code"] isEqual:@"no_answer"];
+      inUse = unused && [reply[@"code"] isEqual:@"in_use"];
       problem = timedOut ? nil : reply[@"error"];
     }
     dispatch_async(dispatch_get_main_queue(), ^{
-      if (completion) {
-        completion(problem == nil && !timedOut);
-      }
-      if (problem) {
+      if (inUse) {
+        if (t.state == SRThingStopping) {
+          t.state = SRThingRunning;
+          t.stopSince = nil;
+          if (self.watching) {
+            [self ask:group];
+          }
+          [self changed];
+        }
+      } else if (problem) {
         [self thing:t failed:problem];
       } else {
         [self look];
+      }
+      if (completion) {
+        completion(!inUse && !problem && !timedOut);
       }
     });
   });

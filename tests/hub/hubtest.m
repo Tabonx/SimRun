@@ -1,10 +1,31 @@
-// The overview without a window. Only sees the check's socket or its simulator.
+// Never show the window. Only the watch check talks to a server, on the check's socket.
+#import "hub.h"
+#import "sidebar.h"
+#import "details.h"
 #import "history.h"
 #import "presentation.h"
 #import "running/running.h"
 
 @interface SRWatch (Check)
+- (void)stop:(SRThing *)t ifUnused:(BOOL)unused completion:(void (^)(BOOL))completion;
 - (void)take:(SRLook *)look apps:(NSArray *)apps of:(SRThings *)group;
+@end
+
+@interface SRHub (Check)
+- (void)refresh;
+- (NSArray<SRThing *> *)selection;
+@end
+
+@interface SampleWatch : SRWatch
+@property SRThings *sample;
+@end
+@implementation SampleWatch
+- (BOOL)ready {
+  return YES;
+}
+- (NSArray *)groups {
+  return @[ _sample ];
+}
 @end
 
 static void Require(BOOL ok, NSString *what) {
@@ -46,8 +67,8 @@ static void Rules(void) {
     SRThing *t = group.all.firstObject;
     Require(t.canOpen && t.canQuit && [t.instance isEqual:item[@"launchID"]], @"The launch must be addressable");
     Require(t.needsConfirmation == (attached || (!person && idle)), @"Idle agents and waiting terminals need a question");
-    Require(SRCanQuit(@[ t ]) && !SRCanQuit(@[ t, legacy ]), @"Quit is for the whole selection");
-    Require([SRQuitLabel(@[ t, legacy ]) isEqual:@"Quit…"], @"An unknown owner also needs a question");
+    Require(SRCanQuit(@[ t ]) && SRCanQuit(@[ t, legacy ]), @"A read-only run must not block Quit for the rest");
+    Require([SRQuitLabel(@[ t, legacy ]) isEqual:SRQuitLabel(@[ t ])], @"Only runs that can quit need confirmation");
     Require([SRQuitLabel(@[ t ]) isEqual:t.needsConfirmation ? @"Quit…" : @"Quit"], @"The inspector must show when Quit asks");
     Require(t.leftBehind == (!idle && !attached && !watched), @"Only unused runs may be reviewed");
     Require((t == previous) == (!again && previous != legacy), @"A selection changed launches");
@@ -78,20 +99,72 @@ static void Places(void) {
   Require([[first subtitleAmong:@[ first, third ]] hasSuffix:@"pid 10"], @"Identical profiles and devices need the process");
 }
 
-static void History(void) {
-  SRHistory *history = [SRHistory new];
-  __block BOOL done = NO;
-  history.onChange = ^{
-    done = YES;
-  };
-  [history update:@[]];
-  while (!done) {
-    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+static void CheckLog(SRRunDetails *details, SRThing *run, NSString *tail) {
+  [details show:@[ run ]];
+  NSTextField *log = [details valueForKey:@"log"];
+  while (!log.stringValue.length) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
   }
+  Require([log.stringValue hasSuffix:tail], [NSString stringWithFormat:@"%@ log: %@", run.identifier, log.stringValue]);
+}
+
+static void Overview(void) {
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+  SampleWatch *watch = [SampleWatch new];
+  watch.sample = [SRThings new];
+  SRLook *look = [SRLook now];
+  NSMutableDictionary *solo = [@{@"pid" : @(getpid()), @"launchID" : @"first", @"repository" : @"solo", @"branch" : @"main"} mutableCopy];
+  NSDictionary *other = @{@"pid" : @(getpid()), @"launchID" : @"other", @"repository" : @"other"};
+  [watch take:look apps:@[ other, [solo copy] ] of:watch.sample];
+  SRHub *hub = [[SRHub alloc] initWithWatch:watch];
+  SRHistory *history = [hub valueForKey:@"history"];
+  [history update:@[]];
+  while (!history.ended) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  }
+  [hub refresh];
+  SRRunSidebar *sidebar = [hub valueForKey:@"sidebar"];
+  NSOutlineView *list = [sidebar valueForKey:@"list"];
+  NSCollectionView *grid = [hub valueForKey:@"grid"];
+  NSString *key = watch.sample.all.lastObject.checkoutKey;
+  NSInteger row = [list rowForItem:key];
+  Require(row >= 0, @"Missing checkout");
+  [list selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
+  [grid selectAll:nil];
+  Require(hub.selection.count == 1 && [hub.selection.firstObject.identifier isEqual:@"first"], @"Select All crossed checkouts");
+  [watch take:look apps:@[ other ] of:watch.sample];
+  [hub refresh];
+  Require([sidebar.selection isEqual:key] && [[[sidebar valueForKey:@"counts"] objectForKey:key] isEqual:@0], @"The empty checkout lost its selection");
+  Require([[hub valueForKeyPath:@"emptyTitle.stringValue"] isEqual:@"No runs in this checkout"], @"Missing empty checkout text");
+  [grid selectAll:nil];
+  Require(!hub.selection.count, @"Select All escaped the empty checkout");
+  solo[@"launchID"] = @"second";
+  [watch take:look apps:@[ other, solo ] of:watch.sample];
+  [hub refresh];
+  Require(!hub.selection.count && [hub.window.title isEqual:@"solo, main"], @"Relaunch moved the selection");
+  [grid selectAll:nil];
+  Require(hub.selection.count == 1 && [hub.selection.firstObject.identifier isEqual:@"second"], @"Select All after relaunch");
+  [watch take:look apps:@[ other ] of:watch.sample];
+  [hub refresh];
+  [list selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+  Require([list rowForItem:key] == -1, @"Unselected empty checkout stayed in the sidebar");
+
   Require(history.ended.count == 50, @"Keep only 50 ended runs");
   Require([history.ended.firstObject.identifier isEqual:@"run3"], @"Newest 50 first, then crashes first");
-  Require([history.ended[1].identifier isEqual:@"run52"], @"Newest non-crash");
-  Require([history.ended.lastObject.identifier isEqual:@"run4"], @"Oldest non-crash");
+  SRThing *lost = history.ended[1];
+  Require([lost.identifier isEqual:@"run4"] && !lost.info[@"ended"] && [lost.info[@"crashed"] isEqual:@NO], @"Lost server: sort by the last output without inventing an end time");
+  Require([history.ended[2].identifier isEqual:@"run52"] && [history.ended.lastObject.identifier isEqual:@"run5"], @"Oldest and newest recorded end");
+  SRRunDetails *details = [hub valueForKey:@"details"];
+  [details loadViewIfNeeded];
+  CheckLog(details, lost, @"řádek\nlast");
+  NSString *fields = [details valueForKeyPath:@"fields.stringValue"];
+  Require([fields containsString:@"Ended with its server"] && ![fields containsString:@"Ended\t"], @"Unknown end in inspector");
+  NSDictionary *byID = [NSDictionary dictionaryWithObjects:history.ended forKeys:[history.ended valueForKey:@"identifier"]];
+  CheckLog(details, byID[@"run5"], @"řádek\nlast!");
+  CheckLog(details, byID[@"run6"], @"The log now belongs to a newer run.");
+  CheckLog(details, byID[@"run7"], @"bad ÿ\nlast");
+  Require(!hub.window.visible && !watch.watching, @"The check must stay offscreen");
 }
 
 static void Watch(SRWatch *watch) {
@@ -137,11 +210,21 @@ static void Watch(SRWatch *watch) {
           SRThing *t = watch.leftBehind.firstObject;
           Require(t != nil, @"No unused run to check");
           NSString *socket = t.group.server[@"socket"];
-          NSDictionary *reply = SRAskServer(socket, @{@"action" : @"quit",
-                                                      @"instance" : t.instance,
-                                                      @"ifUnused" : @900},
-                                            3);
-          Require([reply[@"code"] isEqual:@"in_use"], @"Server must enforce the idle time at quit");
+          for (id guard in @[ @"900", @NO, @YES, @0, @(-1) ]) {
+            NSDictionary *reply = SRAskServer(socket, @{@"action" : @"quit", @"instance" : t.instance, @"ifUnused" : guard}, 3);
+            Require([reply[@"code"] isEqual:@"usage"], @"An invalid guard must never become an unconditional quit");
+          }
+          // The server sees a run used less than 15 minutes ago, even though the review included it.
+          NSTimeInterval threshold = kSRLeftBehind;
+          kSRLeftBehind = 900;
+          [watch stop:t
+              ifUnused:YES
+            completion:^(BOOL stopped) {
+              kSRLeftBehind = threshold;
+              Require(!stopped && t.state == SRThingRunning && !t.problem && t.canQuit, @"A kept run must return to normal");
+              puts("guard kept the run");
+              fflush(stdout);
+            }];
         } else if ([command isEqual:@"review"]) {
           review = watch.leftBehind;
         } else if ([command isEqual:@"confirm"]) {
@@ -176,7 +259,7 @@ int main(int argc, char **argv) {
     if ([what isEqual:@"rules"]) {
       Rules();
       Places();
-      History();
+      Overview();
       return 0;
     }
     NSUserDefaults *options = NSUserDefaults.standardUserDefaults;

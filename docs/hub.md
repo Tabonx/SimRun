@@ -3,14 +3,17 @@
 Open the overview with `simrun hub` or Window > Show All Runs (⌥⌘O).
 All Runs shows the apps of every SimRun, including checkouts using `tools/sandbox`, then booted simulators.
 Pick a checkout in the sidebar or search (⌘F) by app, branch, profile or device.
+The checkout stays selected even while its last run restarts.
 
 - Click to select. Double-click or press Return to open a run. Closing either window leaves it running.
 - Toggle the inspector (⌥⌘I) for the full profile, device, memory, process and last log lines.
   Select several runs to see their total memory.
-- Delete quits the selection. SimRun asks once if an agent has used a run in the last 15 minutes,
+- Delete quits the runs it can and lists any it skipped.
+  SimRun asks once if an agent has used a run in the last 15 minutes,
   a command waits for it or a program is using a selected simulator.
 - Ended shows the latest 50 across the servers the overview has seen, crashes first.
   Open an entry for its reason and crash report, when available.
+  If a server disappears, the last output helps sort the run. Its end time is unknown.
 
 An older server that can't identify individual launches can list runs only.
 A server that stops answering keeps its last known runs dimmed.

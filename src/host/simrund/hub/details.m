@@ -1,17 +1,25 @@
 #import "details.h"
 #import "running/running.h"
 
-static NSString *Tail(NSString *path, NSDate *ended) {
+static NSString *Tail(NSString *path) {
   NSFileHandle *file = [NSFileHandle fileHandleForReadingAtPath:path];
   unsigned long long size = 0;
   if (![file seekToEndReturningOffset:&size error:nil] || ![file seekToOffset:size > 8192 ? size - 8192 : 0 error:nil]) {
     return @"The log is unavailable.";
   }
   NSData *bytes = [file readDataUpToLength:8192 error:nil];
-  if (ended && [[NSFileManager.defaultManager attributesOfItemAtPath:path error:nil].fileModificationDate compare:ended] == NSOrderedDescending) {
-    return @"The log now belongs to a newer run.";
+  if (!bytes.length) {
+    return @"No output yet";
   }
-  NSString *log = bytes ? [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding] : nil;
+  if (size > 8192) {
+    const char *start = bytes.bytes;
+    const char *newline = memchr(start, '\n', bytes.length);
+    if (newline && newline + 1 < start + bytes.length) {
+      NSUInteger skip = newline + 1 - start;
+      bytes = [bytes subdataWithRange:NSMakeRange(skip, bytes.length - skip)];
+    }
+  }
+  NSString *log = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding] ?: [[NSString alloc] initWithData:bytes encoding:NSISOLatin1StringEncoding];
   NSArray *lines = [[log stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"];
   NSUInteger n = MIN(lines.count, 8);
   return log.length ? [[lines subarrayWithRange:NSMakeRange(lines.count - n, n)] componentsJoinedByString:@"\n"] : @"No output yet";
@@ -137,7 +145,7 @@ static NSString *Tail(NSString *path, NSDate *ended) {
     if (!t.simulator && (ended || !t.group.answers || !t.instance || self.showsServer)) {
       row(@"Server", [i[@"server"] ?: t.group.server[@"pid"] stringValue]);
     }
-    row(@"Ended", ended ? [NSDateFormatter localizedStringFromDate:i[@"ended"] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterMediumStyle] : nil);
+    row(@"Ended", i[@"ended"] ? [NSDateFormatter localizedStringFromDate:i[@"ended"] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterMediumStyle] : nil);
     row(@"Reason", i[@"exit"][@"why"] ?: i[@"exit"][@"reason"]);
     row(@"Source", i[@"exit"][@"where"]);
     row(@"Problem", t.problem);
@@ -150,11 +158,13 @@ static NSString *Tail(NSString *path, NSDate *ended) {
   }
   if ([i[@"attached"] boolValue]) {
     _log.stringValue = @"Its output goes to the terminal that started it.";
+  } else if ([i[@"logReused"] boolValue]) {
+    _log.stringValue = @"The log now belongs to a newer run.";
   } else if (i[@"log"] && !_reading && (!_read || -_read.timeIntervalSinceNow > 2)) {
     _read = [NSDate date];
     _reading = YES;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-      NSString *tail = Tail(i[@"log"], i[@"ended"]);
+      NSString *tail = Tail(i[@"log"]);
       dispatch_async(dispatch_get_main_queue(), ^{
         self->_reading = NO;
         if (self->_runs.firstObject == t && self->_runs.count == 1) {

@@ -40,6 +40,9 @@
       total++;
     }
   }
+  if ([_selection containsString:@"\n"] && !counts[_selection]) {
+    counts[_selection] = @0;
+  }
   NSMutableArray *rows = [@[ @"All Runs", @"Unused", @"Ended" ] mutableCopy];
   if (counts.count) {
     [rows addObject:@"Checkouts"];

@@ -91,7 +91,7 @@
     return [weakSelf visible:thing];
   };
   _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1180, 708)
-                                        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
+                                        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView
                                           backing:NSBackingStoreBuffered
                                             defer:YES];
   _window.title = @"All Runs";
@@ -211,6 +211,7 @@
     _search.searchField.placeholderString = @"Search";
     _search.searchField.delegate = self;
     _search.preferredWidthForSearchField = 180;
+    [_search.searchField.widthAnchor constraintLessThanOrEqualToConstant:200].active = YES;
     return _search;
   }
   NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:identifier];
@@ -454,7 +455,8 @@
   _emptyTitle.stringValue = !ready ? @"Looking for runs…" : search.length ? @"No matching runs"
                                                         : ended           ? @"No ended runs"
                                                         : all             ? @"Nothing is running"
-                                                                          : @"No unused runs";
+                                                        : [page isEqual:@"Unused"] ? @"No unused runs"
+                                                                                   : @"No runs in this checkout";
   _emptyText.stringValue = !ready && servers                ? [NSString stringWithFormat:@"%lu of %lu have answered", (unsigned long)answered, (unsigned long)servers]
                            : ready && all && !search.length ? @"Runs show up here by themselves, whoever starts them."
                                                             : @"";

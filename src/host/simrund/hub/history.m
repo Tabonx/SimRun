@@ -22,6 +22,7 @@
 static NSArray *Read(NSSet *folders, SRLook *look) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSMutableDictionary *byLaunch = [NSMutableDictionary dictionary];
+  NSMutableDictionary<NSString *, NSDate *> *latestStart = [NSMutableDictionary dictionary];
   for (NSString *folder in folders) {
     for (NSString *name in [fm contentsOfDirectoryAtPath:folder error:nil]) {
       if (![name.pathExtension isEqual:@"plist"]) {
@@ -33,13 +34,17 @@ static NSArray *Read(NSSet *folders, SRLook *look) {
       if (![launch isEqual:name.stringByDeletingPathExtension] || ![run[@"started"] isKindOfClass:NSDate.class]) {
         continue;
       }
+      NSString *log = run[@"log"];
+      if (log && (!latestStart[log] || [run[@"started"] compare:latestStart[log]] == NSOrderedDescending)) {
+        latestStart[log] = run[@"started"];
+      }
       if (!run[@"ended"]) {
         NSDate *server = [look startOf:[run[@"server"] intValue]];
         if (server && [server compare:run[@"started"]] != NSOrderedDescending) {
           continue;
         }
-        run[@"ended"] = [fm attributesOfItemAtPath:path error:nil].fileModificationDate ?: run[@"started"];
-        run[@"exit"] = @{@"reason" : @"The server ended"};
+        run[@"crashed"] = @NO;
+        run[@"exit"] = @{@"reason" : @"Ended with its server"};
       }
       NSString *picture = [path.stringByDeletingPathExtension stringByAppendingPathExtension:@"jpeg"];
       if ([fm fileExistsAtPath:picture]) {
@@ -48,7 +53,22 @@ static NSArray *Read(NSSet *folders, SRLook *look) {
       byLaunch[launch] = run;
     }
   }
-  NSSortDescriptor *recent = [NSSortDescriptor sortDescriptorWithKey:@"ended" ascending:NO];
+  for (NSMutableDictionary *run in byLaunch.allValues) {
+    NSString *log = run[@"log"];
+    if (log && [latestStart[log] compare:run[@"started"]] == NSOrderedDescending) {
+      run[@"logReused"] = @YES;
+    }
+    // A server can disappear without recording an end. Its last output is only a lower bound.
+    NSDate *last = run[@"ended"] ?: run[@"started"];
+    if (!run[@"ended"] && log && !run[@"logReused"]) {
+      NSDate *written = [fm attributesOfItemAtPath:log error:nil].fileModificationDate;
+      if (written) {
+        last = [last laterDate:written];
+      }
+    }
+    run[@"lastSeen"] = last;
+  }
+  NSSortDescriptor *recent = [NSSortDescriptor sortDescriptorWithKey:@"lastSeen" ascending:NO];
   NSArray *all = [byLaunch.allValues sortedArrayUsingDescriptors:@[ recent ]];
   NSArray *last = [all subarrayWithRange:NSMakeRange(0, MIN(50, all.count))];
   NSArray *order = @[ [NSSortDescriptor sortDescriptorWithKey:@"crashed" ascending:NO], recent ];

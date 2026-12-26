@@ -23,15 +23,15 @@
   }
   return self;
 }
-- (void)ask:(NSString *)question text:(NSString *)text runs:(NSArray<SRThing *> *)runs button:(NSString *)button then:(dispatch_block_t)block {
+- (void)ask:(NSString *)question text:(NSString *)text lines:(NSArray<NSString *> *)lines button:(NSString *)button then:(dispatch_block_t)block {
   if (!_window.visible || _window.attachedSheet) {
     return;
   }
   NSAlert *alert = [NSAlert new];
   alert.messageText = question;
   alert.informativeText = text;
-  if (runs.count) {
-    NSTextField *names = [NSTextField wrappingLabelWithString:[[runs valueForKey:@"details"] componentsJoinedByString:@"\n"]];
+  if (lines.count) {
+    NSTextField *names = [NSTextField wrappingLabelWithString:[lines componentsJoinedByString:@"\n"]];
     CGFloat height = ceil([names.cell cellSizeForBounds:NSMakeRect(0, 0, 436, CGFLOAT_MAX)].height);
     names.frame = NSMakeRect(4, 0, 440, height);
     SRRunList *list = [[SRRunList alloc] initWithFrame:NSMakeRect(0, 0, 444, height)];
@@ -58,7 +58,7 @@
   NSString *title = [NSString stringWithFormat:@"Force server %@ to quit?", group.server[@"pid"]];
   [self ask:title
         text:@"All its runs will end. These are the last known runs. There may be more."
-        runs:group.all
+       lines:[group.all valueForKey:@"details"]
       button:@"Force Quit"
         then:^{
           [self->_watch forceServer:group];
@@ -71,9 +71,10 @@
   [_watch recheck:runs
              then:^{
                NSUInteger agents = 0, waiting = 0, simulators = 0, force = 0;
-               NSMutableArray *live = [NSMutableArray array];
+               NSMutableArray *live = [NSMutableArray array], *skipped = [NSMutableArray array];
                for (SRThing *t in runs) {
                  if (!t.canQuit) {
+                   [skipped addObject:t.details];
                    continue;
                  }
                  [live addObject:t];
@@ -82,7 +83,7 @@
                  simulators += t.simulator && t.usedNow;
                  force += t.overdue;
                }
-               if (!live.count || !self->_window.visible || self->_window.attachedSheet) {
+               if (!self->_window.visible || self->_window.attachedSheet) {
                  return;
                }
                dispatch_block_t quit = ^{
@@ -109,9 +110,17 @@
                }
                if (lines.count) {
                  NSString *verb = force == live.count ? @"Force Quit" : SRQuitTitle(live);
-                 [self ask:[verb stringByAppendingString:@"?"] text:[lines componentsJoinedByString:@"\n"] runs:live button:verb then:quit];
+                 NSMutableArray *names = [[live valueForKey:@"details"] mutableCopy];
+                 if (skipped.count) {
+                   [names addObject:@"\nWill skip"];
+                   [names addObjectsFromArray:skipped];
+                 }
+                 [self ask:[verb stringByAppendingString:@"?"] text:[lines componentsJoinedByString:@"\n"] lines:names button:verb then:quit];
                } else {
                  quit();
+                 if (skipped.count) {
+                   [self ask:@"Couldn’t quit these runs" text:@"They may already be quitting or their server can’t quit them." lines:skipped button:nil then:nil];
+                 }
                }
              }];
 }
@@ -119,7 +128,7 @@
   [_watch stopUnused:runs
                 kept:^(NSArray *kept) {
                   if (kept.count) {
-                    [self ask:@"Kept running" text:@"These were in use again or didn’t confirm that they quit." runs:kept button:nil then:nil];
+                    [self ask:@"Kept running" text:@"These were in use again or didn’t confirm that they quit." lines:[kept valueForKey:@"details"] button:nil then:nil];
                   }
                 }];
 }

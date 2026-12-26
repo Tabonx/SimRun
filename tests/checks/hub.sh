@@ -7,16 +7,32 @@ sees() { for i in {1..180}; do tail -n +$from $TMP/log | grep -qE "$1" && return
 start() { simrun run --detach --headless --mute -p $1 $APPS/Hello.app > /dev/null || fail "launch $1"; }
 
 python3 - "$TMP" <<'PY'
-import datetime, pathlib, plistlib, sys
+import datetime, os, pathlib, plistlib, sys
 root = pathlib.Path(sys.argv[1])
-for i in range(53):
+def record(i, **fields):
     folder = root / ('runs' if i % 2 else 'other')
     folder.mkdir(exist_ok=True)
+    data = dict(launchID=f'run{i}', **fields)
+    (folder / f'run{i}.plist').write_bytes(plistlib.dumps(data, fmt=plistlib.FMT_BINARY))
+
+# Two 8 KB cuts, one inside a character. A live launch has taken over run6's log.
+for i in (4, 5):
+    (root / f'{i}.log').write_bytes(('č' * 10000 + '\nřádek\nlast' + '!' * (i - 4)).encode())
+(root / '6.log').write_bytes(b'new launch')
+os.utime(root / '6.log', (1, 1))
+(root / '7.log').write_bytes(b'bad \xff\nlast')
+for i in range(53):
+    if i == 4:
+        record(i, server=999999, started=datetime.datetime(2019, 1, 1), log=str(root / '4.log'))
+        continue
     date = datetime.datetime(2020, 1, 1) + datetime.timedelta(hours=i)
-    run = dict(launchID=f'run{i}', started=date, ended=date, crashed=i in [1, 3])
-    (folder / f'run{i}.plist').write_bytes(plistlib.dumps(run))
+    fields = dict(log=str(root / f'{i}.log')) if i in (5, 6, 7) else {}
+    record(i, started=date, ended=date, crashed=i in [1, 3], **fields)
+now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+record(53, server=os.getppid(), started=now, log=str(root / '6.log'))
 PY
-SIMRUND_LOG=$TMP/history.log $TESTS/hubtest rules -RunFolders "(\"$TMP/other\")" || exit 1
+SIMRUND_SOCKET=$TMP/history.sock SIMRUN_DATA=$TMP/history-data SIMRUND_LOG=$TMP/history.log \
+    $TESTS/hubtest rules -RunSidebar "All Runs" -RunFolders "(\"$TMP/other\")" || exit 1
 
 # Replace the bundle while its server runs.
 cp -Rc $ROOT/build/SimRun.app $TMP/SimRun.app
@@ -44,7 +60,7 @@ grep -q 'hidden .* picture' $TMP/log && fail "an invisible cell requested a pict
 
 first=$(awk '/^\+ one / { print $3; exit }' $TMP/log)
 echo race >&3
-sees 'did race'
+sees 'guard kept the run'
 echo review >&3
 sees 'did review'
 mark
@@ -57,7 +73,7 @@ simrun eval Hello -p hidden '1' > /dev/null || fail "use hidden again"
 mark
 echo confirm >&3
 sees 'checked, kept 1'
-grep -q 'stopping' $TMP/log && fail "review quit a replacement or a run used again"
+tail -n +$from $TMP/log | grep -q 'stopping' && fail "review quit a replacement or a run used again"
 mark
 echo "stop $second" >&3
 sees "\+ one $second stopping"
