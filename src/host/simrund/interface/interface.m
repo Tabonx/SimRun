@@ -3,6 +3,7 @@
 #import "crashes.h"
 #import "installed.h"
 #import "menubar.h"
+#import "phoneserver.h"
 #import "settings.h"
 #import "device/environment.h"
 #import "hub/hub.h"
@@ -49,7 +50,7 @@ NSAlert *SRAlert(NSString *title, NSString *text) {
 void SRSimrun(NSArray<NSString *> *args, void (^done)(NSString *)) {
   NSTask *task = [NSTask new];
   NSPipe *said = [NSPipe pipe];
-  task.executableURL = [SRAppBundle().bundleURL URLByAppendingPathComponent:@"Contents/Helpers/simrun"];
+  task.executableURL = [NSURL fileURLWithPath:[SRLastingApp() stringByAppendingPathComponent:@"Contents/Helpers/simrun"]];
   task.arguments = args;
   task.standardInput = task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
   task.standardError = said;
@@ -148,6 +149,7 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(windowWillClose:) name:NSWindowWillCloseNotification object:nil];
   [self settingsChanged];
   [SRLoginItem update];
+  SRKeepPhoneServer([_args containsObject:@"--login"]);
   __weak SRInterface *weakSelf = self;
   _published = SRWhenPublished(^{
     [weakSelf restartIfUnseen];

@@ -5,6 +5,7 @@
 //   SimRun [App.app...]   the interface. There is one per user: a second one hands over to it and exits.
 //     --interface         also from a checkout's build, which else opens the published SimRun
 //     --quiet             shows nothing by itself (at login, after an update)
+//     --login             starts the server for the phone also after a `simrun stop`
 //     --behind            shows the runs behind the window in front
 //     --settings          shows the settings
 #pragma once
@@ -24,5 +25,5 @@ void SROpenInterface(NSArray<NSString *> *args);
 @end
 // An alert that doesn't hold up a quit or a logout, as AppKit's do.
 NSAlert *SRAlert(NSString *title, NSString *text);
-// `simrun <args>`, which starts the server when it has to. `done`: what it printed, and nil or why it failed.
+// `simrun <args>` of the published version, which starts the server when it has to. `done`: what it printed, and nil or why it failed.
 void SRSimrun(NSArray<NSString *> *args, void (^done)(NSString *problem));

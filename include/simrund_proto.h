@@ -153,6 +153,11 @@ static inline int simrund_is_served(const char *socket_path) {
   }
   return fd >= 0 && lock.l_type != F_UNLCK;
 }
+// There from a `stop` until a SimRun serves the socket again: the interface leaves it stopped then (interface/phoneserver.m).
+static inline void simrund_stopped_path(char *buf, size_t n) {
+  simrund_socket_path(buf, n);
+  strlcat(buf, ".stopped", n);
+}
 // Where a runtime's web inspector daemon listens: webinspector-<build>.sock next to SimRun's socket.
 static inline void simrund_webinspector_path(const char *build, char *buf, size_t n) {
   simrund_socket_path(buf, n);
