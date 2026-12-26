@@ -97,7 +97,8 @@
 - (void)couldNotStart:(SRRequest *)r because:(NSString *)err told:(BOOL)told {
   LOG(@"launch failed: %@", err);
   NSString *what = [NSString stringWithFormat:@"Couldn't launch %@", r.title ?: r.replaces.title];
-  if (r.replaces.endedSession) {
+  r.showsProblem = r.replaces.endedSession != nil;
+  if (r.showsProblem) {
     [self show:err startingAgain:r.replaces];
   } else if (!told && r.opening == SROpeningFront) {
     NSAlert *al = [NSAlert new];

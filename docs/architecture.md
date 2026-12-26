@@ -145,11 +145,13 @@ with, and the run options: iOS runtime and device, Watch app, arguments and envi
 SimRun's user defaults; a new profile starts with those of the default one) and used by every run from the interface. Apps
 launched from the terminal get only what their environment says.
 
-`SRRun` (`run/run.m`) then does it with the messages a `simrun` would send: `state` with `do: empty` or `restore`, then
-`run` with the owner `SimRun`, which makes the run a person's and lets it go on without its client. `replaces` in it ends the
-run it takes over from and keeps its window. `empty` and `replaces` came with protocol 3; an older server that is still in
-use doesn't get them. Before data of a profile is replaced, one question (`run/question.m`) names the data, the app groups it shares and the
-runs that end, and offers a new profile instead.
+`SRRun` (`run/run.m`) then sends one `run`, as a `simrun` would, with the owner `SimRun`, which makes the run a person's and lets
+it go on without its client. `replaces` in it ends the run it takes over from and keeps its window. `data` gives the profile the data of a
+saved state, or none. The server first checks that the app can run as asked, so a wrong device or a deleted state ends and deletes nothing.
+Both came with protocol 3, and the sheet doesn't offer other data while an older server is in use.
+
+What goes when data is replaced is `SRDataLoss` (`apps/appdata.m`): the container, app groups and keychain items. Restoring a state deletes just that, and one
+question (`run/question.m`) names it with the runs that end, and offers a new profile instead. Only where nothing would be lost, nothing is asked.
 
 ## Runs and their windows
 

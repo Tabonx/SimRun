@@ -217,13 +217,23 @@ static NSString *LastWords(NSString *log) {
   }];
 }
 
+// A person's click in the interface isn't taken back when that quits.
+static BOOL IsAskedByOwn(NSDictionary *d) {
+  return [d[@"caller"] ?: d[@"owner"] isEqual:SR_OWN];
+}
+static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
+  NSMutableDictionary *reply = [SRError(@"launch_failed", @"%@", why) mutableCopy];
+  reply[@"shown"] = r.showsProblem ? @YES : nil;
+  return reply;
+}
+
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client after:(SRRequest *)before {
   __block BOOL gone = NO;
   client.onGone = ^{
     gone = YES;
   };
   [before afterExit:^{
-    if (gone) {
+    if (gone && !IsAskedByOwn(d)) {
       [before.endedSession closeWindow];
     } else {
       [self runDetached:d client:client replacing:before];
@@ -238,12 +248,35 @@ static NSString *LastWords(NSString *log) {
     before = [r.launchID isEqual:replaced] ? r : before;
   }
   NSMutableDictionary *run = [d mutableCopy];
-  run[@"replaces"] = nil;   // a relaunch repeats the rest
-  if (!before) {
+  run[@"replaces"] = run[@"data"] = nil;   // a relaunch repeats the rest
+  if (!before && !d[@"data"]) {
     [self runDetached:run client:client replacing:nil];
     return;
   }
+  SRRequest *r = [SRRequest new];
+  NSString *name = [d[@"data"] isKindOfClass:NSDictionary.class] ? SRString(d[@"data"], @"state") : nil;
+  NSString *problem = [self prepareClientRun:r request:run] ?: [self runtimeProblemFor:r runtime:[SRRuntime runtimeAtRoot:r.runtimeRoot]];
+  NSDictionary *state = problem ? nil : name ? SRStateNamed(name, r.identifier) : @{ @"id": r.identifier };
+  if (!state) {
+    problem = problem ?: [NSString stringWithFormat:@"%@ has no state \"%@\" any more", r.title, name];
+    LOG(@"launch failed: %@", problem);
+    [client finish:SRError(@"launch_failed", @"%@", problem)];
+    return;
+  }
   before.session.keepsWindow = YES;
+  if (d[@"data"]) {
+    [self give:state to:r.profile client:[[SRClient alloc] initForPerson:^(NSDictionary *reply) {
+      if (!reply[@"error"]) {
+        [self runDetached:run client:client replacing:before];
+        return;
+      }
+      before.session.keepsWindow = NO;   // it goes on
+      r.replaces = before;
+      [self couldNotStart:r because:reply[@"error"] told:YES];
+      [client finish:CouldNotLaunch(r, reply[@"error"])];
+    }]];
+    return;
+  }
   [self runDetached:run client:client after:before];
   [before.session terminate];
 }
@@ -254,13 +287,10 @@ static NSString *LastWords(NSString *log) {
   NSString *waitFor = SRString(d, @"waitFor"), *launch = d[@"launch"] ? @"await system.perform('launched');" : nil;
   SRRequest *r = [SRRequest new];
   r.replaces = before;
-  void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
-    [self couldNotStart:r because:error[@"error"] told:YES];
-    [client finish:error];
-  };
   NSString *err = [self prepareClientRun:r request:d];
   if (err) {
-    fail(SRError(@"launch_failed", @"%@", err));
+    [self couldNotStart:r because:err told:YES];
+    [client finish:CouldNotLaunch(r, err)];
     return;
   }
   [r askedFor];
@@ -269,7 +299,7 @@ static NSString *LastWords(NSString *log) {
   __weak SRServer *weakSelf = self;
   client.onGone = ^{
     answered = YES;
-    if (![r.owner isEqual:SR_OWN]) {
+    if (!IsAskedByOwn(d)) {
       [r giveUp:@"Its simrun went away"];
     }
   };
@@ -279,7 +309,7 @@ static NSString *LastWords(NSString *log) {
     }
     if (error) {
       answered = YES;
-      [client finish:SRError(@"launch_failed", @"%@", error)];
+      [client finish:CouldNotLaunch(r, error)];
       return;
     }
     [r afterExit:^{
@@ -360,6 +390,10 @@ static NSString *LastWords(NSString *log) {
   [self prepare:r otherwise:^(SRRequest *other) {
     answered = YES;
     NSString *profile = r.profile ?: @"default";
+    void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
+      [self couldNotStart:r because:error[@"error"] told:YES];
+      [client finish:error];
+    };
     if (other.pid <= 0) {
       fail(SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile));
       return;

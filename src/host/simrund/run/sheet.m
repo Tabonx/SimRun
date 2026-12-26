@@ -11,6 +11,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static const CGFloat kWidth = 440, kLabels = 104, kFields = kWidth - kLabels - 10;
+static const NSInteger kMissing = 1;   // the tag of what was chosen once and isn't there
 
 // ---------------------------------------------------------------- the data
 static BOOL IsTaken(NSString *profile, NSString *identifier) {
@@ -354,7 +355,6 @@ static NSMutableSet<SRRunSheet *> *shown;
     }
   }
   _start.enabled = _own;
-  _start.menu.autoenablesItems = NO;
   Select(_start, _run.empty ? @YES : _run.state);
   [self fillOptions];
 }
@@ -393,7 +393,7 @@ static NSMutableSet<SRRunSheet *> *shown;
     Add(_system, runtime.name, runtime.build);
   }
   if (_options.runtime && [_system indexOfItemWithRepresentedObject:_options.runtime] < 0) {
-    Add(_system, [NSString stringWithFormat:@"%@ %@ (Not Installed)", platform, _options.runtime], _options.runtime);
+    Add(_system, [NSString stringWithFormat:@"%@ %@ (Not Installed)", platform, _options.runtime], _options.runtime).tag = kMissing;
   }
   Select(_system, _options.runtime);
   [self fillDevices];
@@ -407,7 +407,7 @@ static NSMutableSet<SRRunSheet *> *shown;
     Add(_device, device.name, device.identifier);
   }
   if (_options.device && [_device indexOfItemWithRepresentedObject:_options.device] < 0) {
-    Add(_device, [NSString stringWithFormat:@"%@ (Not on This System)", [_options.device componentsSeparatedByString:@"."].lastObject], _options.device);
+    Add(_device, [NSString stringWithFormat:@"%@ (Not on This System)", [_options.device componentsSeparatedByString:@"."].lastObject], _options.device).tag = kMissing;
   }
   Select(_device, _options.device);
 }
@@ -503,6 +503,12 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   if (_options.problem) {
     return [NSString stringWithFormat:@"“%@” isn’t NAME=value.", _options.problem];
   }
+  if (_device.selectedItem.tag || _system.selectedItem.tag) {
+    return [NSString stringWithFormat:@"The app can’t run there: %@.", _system.selectedItem.tag ? _system.titleOfSelectedItem : _device.titleOfSelectedItem];
+  }
+  if (_protocol < 3 && _start.selectedItem.representedObject) {
+    return @"An older SimRun is still running, which can only start the app with its data as it is.";
+  }
   if (!self.isNew) {
     return nil;
   }
@@ -521,7 +527,6 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   _date.enabled = _dated.state;
   _micLoop.enabled = IsFile(_options.variables[@"AUDIO_INPUT"]);
   _cameraLoop.enabled = IsFile(_options.variables[@"CAMERA_INPUT"]);
-  [_start itemAtIndex:1].enabled = _protocol >= 3;
   _message.stringValue = problem ?: opens ? @"The app runs in this profile already. A profile has one run at a time." : @"";
   _message.textColor = problem ? NSColor.systemRedColor : NSColor.secondaryLabelColor;
   [self row:_message shown:_message.stringValue.length];

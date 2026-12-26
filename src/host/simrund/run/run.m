@@ -54,7 +54,7 @@ static void YieldFocus(void) {
   YieldFocus();
   _options = _options ?: [SRRunOptions optionsFor:_build.identifier profile:_profile];
   if (_socket) {
-    [self giveData];
+    [self run];
     return;
   }
   _socket = SROwnSocket();
@@ -62,28 +62,13 @@ static void YieldFocus(void) {
     if (problem) {
       [self failed:@{ @"error": problem }];
     } else {
-      [self giveData];
+      [self run];
     }
   });
 }
 - (void)end {
   SRInterface.shared.busy--;
   [SRInterface.shared settle];
-}
-- (void)giveData {
-  if (!_empty && !_state) {
-    [self run];
-    return;
-  }
-  NSMutableDictionary *request = [@{ @"action": @"state", @"do": _empty ? @"empty" : @"restore", @"app": _build.path, @"profile": _profile ?: @"default" } mutableCopy];
-  request[@"name"] = _state;
-  Ask(_socket, request, kDataPatience, ^(NSDictionary *reply) {
-    if (reply[@"error"]) {
-      [self failed:reply];
-    } else {
-      [self run];
-    }
-  });
 }
 - (void)run {
   NSMutableDictionary *variables = [_options.variables mutableCopy];
@@ -96,13 +81,16 @@ static void YieldFocus(void) {
   request[@"device"] = _options.device;
   request[@"insert"] = NSProcessInfo.processInfo.environment[@"SIMAPP_EXTRA_INSERT"];
   request[@"replaces"] = _replaces;
+  request[@"data"] = _state ? @{ @"state": _state } : _empty ? @{} : nil;
   Ask(_socket, request, kPatience, ^(NSDictionary *reply) {
     NSString *code = reply[@"code"];
     if ([code isEqual:@"already_running"]) {
       [self findTheOther:reply];
     } else if ([code isEqual:@"app_exited"]) {
       [self open:reply[@"launchID"] else:[reply[@"exit"][@"reason"] hasPrefix:@"was quit"] ? nil : reply];
-    } else if (code && !(self->_replaces && [code isEqual:@"launch_failed"])) {   // the window it was to have says that
+    } else if (self->_replaces && reply[@"shown"]) {
+      [self open:self->_replaces else:reply];
+    } else if (code) {
       [self failed:reply];
     } else {
       [self end];

@@ -1,6 +1,7 @@
 // appdata.m — see appdata.h.
 #import "appdata.h"
 #include <sys/xattr.h>
+#include "keychain.h"
 
 static const char kDisposable[] = "dev.simrun.disposable";
 
@@ -52,6 +53,46 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
   }
   return found;
 }
+
+@implementation SRDataLoss
+- (instancetype)initWithIdentifier:(NSString *)identifier profile:(NSString *)profile from:(NSString *)from {
+  if (!(self = [super init])) {
+    return nil;
+  }
+  NSString *container = [SREnvironment containerPathForIdentifier:identifier profile:profile];
+  _container = [NSFileManager.defaultManager fileExistsAtPath:container] ? container : nil;
+  NSSet *makers = SRMakersFor(identifier, profile);
+  NSMutableDictionary *groups = [NSMutableDictionary dictionary], *keychainItems = [NSMutableDictionary dictionary];
+  for (SRPlatform platform in SRPlatforms()) {
+    NSString *shared = [SREnvironment sharedDirectoryForIdentifier:identifier profile:profile platform:platform];
+    NSString *folder = [shared stringByAppendingPathComponent:SRAppGroupsFolder], *saved = [from stringByAppendingPathComponent:platform];
+    NSMutableDictionary *lost = [SRAppGroupsIn(folder, makers) mutableCopy], *all = [SRAppGroupsIn(folder, nil) mutableCopy];
+    for (NSString *group in SRAppGroupsIn([saved stringByAppendingPathComponent:@"Groups"], nil)) {
+      lost[group] = all[group];
+    }
+    groups[platform] = lost;
+    NSString *keychain = [shared stringByAppendingPathComponent:@SRKC_FILE];
+    if ([NSFileManager.defaultManager fileExistsAtPath:keychain]) {   // reading makes its directory
+      NSArray *again = [[NSArray arrayWithContentsOfFile:[saved stringByAppendingPathComponent:@"Keychain.plist"]] valueForKey:@"uuid"] ?: @[];
+      srkc_transact(keychain, NO, ^BOOL(NSMutableArray<NSMutableDictionary *> *items) {
+        keychainItems[platform] = makers ? [items filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"creator IN %@ OR uuid IN %@", makers, again]] : items;
+        return NO;
+      });
+    }
+  }
+  _groups = groups;
+  _keychainItems = keychainItems;
+  return self;
+}
+- (BOOL)isNothing {
+  for (SRPlatform platform in SRPlatforms()) {
+    if (_groups[platform].count || _keychainItems[platform].count) {
+      return NO;
+    }
+  }
+  return !_container;
+}
+@end
 
 BOOL SRIsDisposable(NSString *container) {
   return getxattr(container.fileSystemRepresentation, kDisposable, NULL, 0, 0, 0) >= 0;

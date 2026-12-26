@@ -531,24 +531,61 @@ class Interface(unittest.TestCase):
         self.assertNotIn("error", self.run_app(replaces=third["launchID"]))
 
     def test_the_app_starts_also_when_the_interface_goes_away(self):
-        self.run_app(self.send).close()
-        for _ in range(100):
-            if running():
-                break
-            time.sleep(0.1)
-        self.assertEqual(simrun("eval", "SUI", "1 + 1").stdout, "2\n")
+        self.run_app()
+        for asked in {"replaces": True}, {"replaces": True, "data": {}}:
+            with self.subTest(asked):
+                [before] = self.ask(action="list")["instances"]
+                self.run_app(self.send, **{**asked, "replaces": before["launchID"]}).close()
+                for _ in range(200):
+                    apps = [app["launchID"] for app in self.ask(action="list")["instances"]]
+                    if apps and apps != [before["launchID"]]:
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(simrun("eval", "SUI", "1 + 1").stdout, "2\n")
 
-    def test_empties_a_profile(self):
+    def test_starts_without_data(self):
         self.run_app()
         self.defaults("objc.send(d, 'setObject:forKey:', 'old', 'probe')")
-        self.assertEqual(self.ask(action="state", do="empty", app=SUI, profile="clicked"), {"id": "dev.cyan.sui", "profile": "clicked"})
-        self.assertEqual(running(), [])
-        self.run_app()
+        self.assertNotIn("error", self.run_app(data={}))
+        self.assertEqual(len(running()), 1)
         self.assertEqual(self.defaults("return String(objc.send(d, 'stringForKey:', 'probe'))"), "null\n")
+
+    def test_nothing_is_lost_for_a_run_that_cannot_start(self):
+        before = self.run_app()
+        self.defaults("objc.send(d, 'setObject:forKey:', 'old', 'probe')")
+        for asked in {"device": "iPhone 1", "data": {}}, {"device": "iPhone 1"}, {"runtime": "1.0", "data": {}}, {"data": {"state": "deleted"}}:
+            with self.subTest(asked):
+                refused = self.run_app(replaces=before["launchID"], **asked)
+                self.assertEqual((refused["code"], "shown" in refused), ("launch_failed", False))
+                self.assertEqual([app["launchID"] for app in self.ask(action="list")["instances"]], [before["launchID"]])
+                self.assertEqual(self.defaults("return objc.send(d, 'stringForKey:', 'probe')"), "old\n")
 
     def test_a_profile_has_one_run_whatever_the_case_of_its_name(self):
         self.run_app()
         self.assertEqual(self.ask(action="run", detach=True, headless=True, owner="SimRun", argv=[SUI], env=[], profile="Clicked")["code"], "already_running")
+
+    def test_a_state_replaces_the_groups_it_has_and_the_app_made(self):
+        self.run_app()
+        simrun("quit", "SUI")
+        self.assertEqual(simrun("state", "save", "dev.cyan.sui", "groups", "-p", "clicked").returncode, 0)
+        self.addCleanup(simrun, "state", "delete", "dev.cyan.sui", "groups")
+        data = self.environment["SIMRUN_DATA"]
+        now, saved = os.path.join(data, "Containers/Shared/AppGroup"), os.path.join(data, "States/dev.cyan.sui/groups/iOS/Groups")
+
+        def group(folder, name, creator, content):
+            path = os.path.join(folder, name)
+            os.makedirs(path)
+            self.addCleanup(shutil.rmtree, path, True)
+            with open(os.path.join(path, ".com.apple.mobile_container_manager.metadata.plist"), "wb") as file:
+                plistlib.dump({"MCMMetadataIdentifier": name, "MCMMetadataCreator": creator}, file)
+            with open(os.path.join(path, content), "w", encoding="utf-8"):
+                return path
+        shared, own, other = [group(now, name, creator, "old") for name, creator in
+                              [("group.shared", "dev.other"), ("group.own", "dev.cyan.sui"), ("group.other", "dev.other")]]
+        group(saved, "group.shared", "dev.cyan.sui", "new")
+        done = simrun("state", "restore", "dev.cyan.sui", "groups", "-p", "default")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([[name for name in os.listdir(path) if name[0] != "."] for path in (shared, own, other)], [["new"], [], ["old"]])
 
     def test_notes_the_build(self):
         started = self.run_app()["started"].replace(microsecond=0)

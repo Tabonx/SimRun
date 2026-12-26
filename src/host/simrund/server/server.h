@@ -82,6 +82,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property BOOL withWatchApp;                       // also run the Watch app it contains on the paired watch (--with-watch-app)
 @property NSArray<NSString *> *pickPresets;        // what its file pickers choose, with no panel (simrun run --pick)
 @property NSArray<NSString *> *writable;           // files and folders it may write if confined (simrun test)
+@property BOOL showsProblem;                       // why it couldn't start is in the window it was to take over
 @property SRClient *client;                        // the `simrun run` that waits for it to end
 @property int fd0, fd1, fd2;                       // the app's stdio (-1 = inherit)
 @property SRTemplate *launchTemplate;              // what to fork it from (nil: spawn it)
@@ -195,6 +196,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 - (void)appsChanged;                       // one started, got ready, got a window or ended
 - (void)launch:(SRRequest *)r;
 - (void)launchFromTemplate:(SRRequest *)r;   // its simns is up
+- (NSString *)runtimeProblemFor:(SRRequest *)r runtime:(SRRuntime *)rt;   // why it can't run on it, or nil
 // Starts what the `run` request asks for, with nobody waiting for it. `before` is quit first, and gives it its window's place.
 - (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening;
 // With `done`, which is told how that went, nothing is shown on the Mac but in the window that `before` has.
@@ -255,6 +257,8 @@ NSString *SRContainerOf(SRRequest *r);   // its data container
 - (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err;
 - (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names;
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
+// Gives the profile the data of a state (SRStateNamed()), or none if that has no name. The app's runs there end first.
+- (void)give:(NSDictionary *)state to:(NSString *)profile client:(SRClient *)client;
 @end
 
 @interface SRServer (Phone) <SRRemoteHost>

@@ -25,7 +25,9 @@
 //               frame and takes scripts) and, with waitFor (a locator, as JavaScript), once that is visible; or an
 //               error after which no app is left running, unless the reply has its pid. timeout: seconds (default 60).
 //               Closing the connection before the reply quits the app, unless SimRun itself asked (owner).
-//               replaces: a launch ID, of protocol 3: that run ends first, and this one gets its window's place.
+//               Of protocol 3: replaces, a launch ID: that run ends first, and this one gets its window's place. data: {} or
+//               { state: name }: the profile gets no data or that of the saved state first, which ends its runs. Nothing ends or is
+//               lost if the app can't run as asked. An error with shown: true is in the window that was to be taken over.
 //               launch: { name, args }: the system operation the app is launched for (system.md): openurl. With detach
 //               the reply waits for it, and is an error, the app running, if the app didn't get it.
 //   system      { instance, profile?, name: string, args?: dictionary, timeout?: number } what iOS does to an app
@@ -79,7 +81,6 @@
 //   profiles    { app? } -> { apps: [ { id, profiles: [string] } ] }   the data containers each app has ("default" first)
 //               app: a bundle ID, or the path of an .app or executable
 //   state       { do: save | restore | delete, app: string, name: string, profile? } -> { id, name, profile, savedAt: date }
-//               { do: empty, app: string, profile? } -> { id, profile }   as restore, to no data; of protocol 3
 //               { do: list, app?: string } -> { states: [ those ] }
 //               an app's data under a name (state.m). app: a running app, one that ran, a bundle ID or a path; profile:
 //               default the running app's. restore quits the app if it runs.
@@ -112,7 +113,7 @@
 // The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
 #define SIMRUND_CHANGED "dev.simrun.changed"
 // What a SimRun can do; one that says nothing is from before 1. 1: launchID, by and watched, `front`'s owner, runs/
-// 2: conditions. 3: `run`'s replaces, `state`'s empty
+// 2: conditions. 3: `run`'s replaces and data
 #define SIMRUND_PROTOCOL 3
 
 // The real home directory, whatever $HOME says.

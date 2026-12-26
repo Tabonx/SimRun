@@ -6,7 +6,9 @@
 #import "presentation.h"
 #import "running/running.h"
 #import "apppage.h"
+#import "apps/appdata.h"
 #import "device/environment.h"
+#include "keychain.h"
 #import "run/sheet.h"
 #import "run/chooser.h"
 #import "run/question.h"
@@ -24,7 +26,8 @@
 @end
 
 @interface SRDataQuestion (Check)
-- (NSString *)text;
+- (SRDataLoss *)loss;
+- (NSString *)textFor:(SRDataLoss *)loss;
 @end
 @interface SRRunSheet (Check)
 - (instancetype)initWithRun:(SRRun *)run builds:(NSArray<SRBuild *> *)builds;
@@ -218,6 +221,50 @@ static NSString *Pressing(NSAlert *alert, NSString *key) {
                                                     characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:[key isEqual:@"\r"] ? 36 : 53]];
   return pressed.title;
 }
+static void AppGroup(NSString *folder, NSString *name, NSString *creator) {
+  NSString *path = [folder stringByAppendingPathComponent:name];
+  [NSFileManager.defaultManager createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:nil];
+  [@{@"MCMMetadataIdentifier" : name, @"MCMMetadataCreator" : creator} writeToFile:[path stringByAppendingPathComponent:SRContainerMetadata] atomically:YES];
+}
+// What is asked before the data of a profile is replaced: all that goes with it, also if the app has no container.
+static void Questions(NSString *identifier) {
+  SRDataQuestion *question = [SRDataQuestion new];
+  question.identifier = identifier;
+  question.profile = @"unused";
+  question.socket = @"/nowhere";
+  __block SRDataAnswer answer = SRDataCancel;
+  [question askOn:nil then:^(SRDataAnswer a) {
+    answer = a;
+  }];
+  Require(answer == SRDataReplace, @"A profile without data needs no question");
+  question.profile = nil;
+  Require([[question textFor:question.loss] hasSuffix:@", will be deleted.\n\nThe app starts without data."], [question textFor:question.loss]);
+
+  NSString *container = question.loss.container, *data = [SREnvironment dataDirectory], *groups = [data stringByAppendingPathComponent:SRAppGroupsFolder];
+  [NSFileManager.defaultManager removeItemAtPath:container error:nil];
+  Require(question.loss.isNothing, @"Nothing is left");
+  AppGroup(groups, @"group.other", @"dev.other");
+  Require(question.loss.isNothing, @"Another app's group stays");
+  AppGroup(groups, @"group.own", identifier);
+  Require(!question.loss.isNothing && [[question textFor:question.loss] isEqual:@"What is in group.own will be deleted, also for other apps that use it.\n\nThe app starts without data."],
+          [question textFor:question.loss]);
+  NSString *state = [SRStatesOf(identifier) stringByAppendingPathComponent:@"signed-in"];
+  AppGroup([state stringByAppendingPathComponent:@"iOS/Groups"], @"group.other", identifier);
+  [@{@"savedAt" : [NSDate date], @"profile" : @"dark"} writeToFile:[state stringByAppendingPathComponent:@"Info.plist"] atomically:YES];
+  question.state = @"signed-in";
+  Require([[question textFor:question.loss] hasPrefix:@"What is in group.other, group.own will be deleted, also for other apps that use it.\n\nThe state “signed-in” from dark, saved "], [question textFor:question.loss]);
+  question.state = nil;
+  for (NSString *group in @[ @"group.other", @"group.own" ]) {
+    [NSFileManager.defaultManager removeItemAtPath:[groups stringByAppendingPathComponent:group] error:nil];
+  }
+  srkc_transact([data stringByAppendingPathComponent:@SRKC_FILE], YES, ^BOOL(NSMutableArray<NSMutableDictionary *> *items) {
+    [items addObject:[@{@"class" : @"genp", @"uuid" : @"1", @"creator" : identifier} mutableCopy]];
+    [items addObject:[@{@"class" : @"genp", @"uuid" : @"2", @"creator" : @"dev.other"} mutableCopy]];
+    return YES;
+  });
+  Require(!question.loss.isNothing && [[question textFor:question.loss] hasPrefix:@"1 keychain item will be deleted.\n\n"], [question textFor:question.loss]);
+  [NSFileManager.defaultManager removeItemAtPath:SRStatesOf(identifier) error:nil];
+}
 static void AppPage(NSString *app) {
   for (NSString *instead in @[ @"", @"Run in a New Profile" ]) {
     NSAlert *alert = SRDeletingAlert(@"Delete it?", @"All of it.", @"Delete", instead.length ? instead : nil);
@@ -261,18 +308,7 @@ static void AppPage(NSString *app) {
   [[hub valueForKey:@"grid"] selectAll:nil];
   Require([[hub.selection valueForKey:@"identifier"] isEqual:@[ @"mine" ]], @"The page has the app's own runs, and nothing else can be selected");
 
-  SRDataQuestion *question = [SRDataQuestion new];
-  question.identifier = identifier;
-  question.profile = @"unused";
-  question.socket = @"/nowhere";
-  __block SRDataAnswer answer = SRDataCancel;
-  [question askOn:nil then:^(SRDataAnswer a) {
-    answer = a;
-  }];
-  Require(answer == SRDataReplace, @"A profile without data needs no question");
-  question.profile = nil;
-  Require([[question text] hasSuffix:@", will be deleted.\n\nThe app starts without data."], question.text);
-
+  Questions(identifier);
   SRRun *run = [SRRun runOf:found.builds.firstObject];
   SRRunSheet *sheet = [[SRRunSheet alloc] initWithRun:run builds:found.builds];
   Require([Shown(sheet, @"_go") isEqual:@"Run"] && [[sheet valueForKey:@"_new"] isHidden], @"A free profile");
@@ -291,6 +327,12 @@ static void AppPage(NSString *app) {
   [[sheet valueForKey:@"name"] setStringValue:@"light"];
   [sheet update];
   Require([[sheet valueForKey:@"_go"] isEnabled], @"A new profile");
+  SRRunOptions *gone = [SRRunOptions new];
+  gone.device = @"com.example.iPhone-1";
+  run = [SRRun runOf:found.builds.firstObject];
+  run.options = gone;
+  sheet = [[SRRunSheet alloc] initWithRun:run builds:found.builds];
+  Require(![[sheet valueForKey:@"_go"] isEnabled], @"A device that the system doesn't have");
   run = [SRRun runOf:found.builds.firstObject];
   run.replaces = @"mine";
   sheet = [[SRRunSheet alloc] initWithRun:run builds:found.builds];

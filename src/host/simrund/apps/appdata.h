@@ -19,6 +19,16 @@ NSSet<NSString *> *SRMakersFor(NSString *identifier, NSString *profile);
 // The app group containers of `makers` (nil: of all) in a directory of them: group identifier -> its directory's name.
 NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<NSString *> *makers);
 
+// What an app in a profile loses when its data is replaced by that at `from`, a saved state's directory, nil: by none. Restoring a state
+// (server/state.m) deletes these files, groups and keychain items and no others, and question.h asks for them.
+@interface SRDataLoss : NSObject
+@property (readonly) NSString *container;                                                          // nil: there is none
+@property (readonly) NSDictionary<SRPlatform, NSDictionary<NSString *, NSString *> *> *groups;     // as SRAppGroupsIn()
+@property (readonly) NSDictionary<SRPlatform, NSArray<NSDictionary *> *> *keychainItems;           // as in keychain.h
+@property (readonly) BOOL isNothing;
+- (instancetype)initWithIdentifier:(NSString *)identifier profile:(NSString *)profile from:(NSString *)from;
+@end
+
 // On a profile's container that only headless runs have used, so nobody misses it: it may go once it is unused.
 BOOL SRIsDisposable(NSString *container);
 void SRSetDisposable(NSString *container, BOOL disposable);

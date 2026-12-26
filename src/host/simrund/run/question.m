@@ -18,22 +18,33 @@ static NSString *ShownProfile(NSString *profile) {
   }
   return count;
 }
-- (NSString *)text {
-  NSString *container = [SREnvironment containerPathForIdentifier:_identifier profile:_profile];
-  NSDate *used = [NSFileManager.defaultManager attributesOfItemAtPath:container error:nil].fileModificationDate;
+- (SRDataLoss *)loss {
+  return [[SRDataLoss alloc] initWithIdentifier:_identifier profile:_profile from:_state ? [SRStatesOf(_identifier) stringByAppendingPathComponent:_state] : nil];
+}
+- (NSString *)textFor:(SRDataLoss *)loss {
   NSDictionary *state = _state ? SRStateNamed(_state, _identifier) : nil;
-  NSMutableArray *text = [NSMutableArray array];
-  [text addObject:[NSString stringWithFormat:@"%@, last used %@, will be deleted.", SRDescribeMemory(SRSizeOf(container)), SRDescribeDate(used)]];
-  [text addObject:state ? [NSString stringWithFormat:@"The state “%@” from %@, saved %@, takes its place.", _state, ShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])] : @"The app starts without data."];
+  NSMutableArray *text = [NSMutableArray array], *own = [NSMutableArray array];
+  if (loss.container) {
+    NSDate *used = [NSFileManager.defaultManager attributesOfItemAtPath:loss.container error:nil].fileModificationDate;
+    [own addObject:[NSString stringWithFormat:@"%@, last used %@,", SRDescribeMemory(SRSizeOf(loss.container)), SRDescribeDate(used)]];
+  }
+  NSUInteger items = 0;
   NSMutableSet *groups = [NSMutableSet set];
-  for (SRPlatform platform in _profile ? @[] : SRPlatforms()) {
-    NSString *shared = [SREnvironment sharedDirectoryForIdentifier:_identifier profile:nil platform:platform];
-    [groups addObjectsFromArray:SRAppGroupsIn([shared stringByAppendingPathComponent:SRAppGroupsFolder], SRMakersFor(_identifier, nil)).allKeys];
+  for (SRPlatform platform in SRPlatforms()) {
+    items += loss.keychainItems[platform].count;
+    [groups addObjectsFromArray:_profile ? @[] : loss.groups[platform].allKeys];   // those of a named profile are in its container
+  }
+  if (items) {
+    [own addObject:items == 1 ? @"1 keychain item" : [NSString stringWithFormat:@"%lu keychain items", (unsigned long)items]];
+  }
+  if (own.count) {
+    [text addObject:[[own componentsJoinedByString:@" and "] stringByAppendingString:@" will be deleted."]];
   }
   if (groups.count) {
     NSArray *names = [groups.allObjects sortedArrayUsingSelector:@selector(compare:)];
-    [text addObject:[NSString stringWithFormat:@"Other apps that use %@ lose what is in there too.", [names componentsJoinedByString:@", "]]];
+    [text addObject:[NSString stringWithFormat:@"What is in %@ will be deleted, also for other apps that use it.", [names componentsJoinedByString:@", "]]];
   }
+  [text addObject:state ? [NSString stringWithFormat:@"The state “%@” from %@, saved %@, takes its place.", _state, ShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])] : @"The app starts without data."];
   NSUInteger runs = self.runs;
   if (runs) {
     [text addObject:runs == 1 ? @"The run in this profile will end." : [NSString stringWithFormat:@"The %lu runs in this profile will end.", (unsigned long)runs]];
@@ -41,12 +52,13 @@ static NSString *ShownProfile(NSString *profile) {
   return [text componentsJoinedByString:@"\n\n"];
 }
 - (void)askOn:(NSWindow *)window then:(void (^)(SRDataAnswer))done {
-  if (![NSFileManager.defaultManager fileExistsAtPath:[SREnvironment containerPathForIdentifier:_identifier profile:_profile]]) {
+  SRDataLoss *loss = self.loss;
+  if (loss.isNothing || (_state && !SRStateNamed(_state, _identifier))) {   // the server refuses a state that has gone
     done(SRDataReplace);
     return;
   }
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSString *text = self.text;
+    NSString *text = [self textFor:loss];
     dispatch_async(dispatch_get_main_queue(), ^{
       NSAlert *alert = SRDeletingAlert([NSString stringWithFormat:@"%@ the data of %@ in %@?", self->_state ? @"Replace" : @"Delete", self->_name, ShownProfile(self->_profile)], text,
                                        self->_state ? @"Replace Data" : @"Delete Data", self->_offersNewProfile ? @"Run in a New Profile" : nil);
