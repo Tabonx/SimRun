@@ -33,8 +33,14 @@ NSDictionary *SRAskServer(NSString *socket, NSDictionary *request, NSTimeInterva
 // The data container of app `ident` in a booted simulator (its UDID or name, or "booted"), and its app groups' by group.
 NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionary<NSString *, NSString *> **groups, NSError **error);
 
-// The program behind process `pid`: its closest ancestor (or itself) that isn't a shell or the like, e.g. "claude".
+// The program behind process `pid`: its closest ancestor (or itself) that isn't a shell or the like, e.g. "claude". An
+// agent that is a script goes by its own name, not by "node".
 NSString *SROwnerOf(pid_t pid);
+// Whether what `owner` starts is a person's: a terminal, or SimRun's own windows (SR_OWN). All others are agents, nil too.
+#define SR_OWN @"SimRun"
+BOOL SRIsPerson(NSString *owner);
+// The work tree `path` is in: { branch?, repository: the name of its folder, or of the one a linked work tree belongs to }.
+NSDictionary *SRWorkTreeOf(NSString *path);
 // A folder as people know it: ~ for the home directory, and the git branch checked out there.
 NSString *SRDescribeFolder(NSString *path);
 // What tells it apart in a few words: "simrun, feature/x" for a repository and its branch, else the end of the path.

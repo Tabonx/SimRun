@@ -81,15 +81,18 @@
 // while an app window is key (SimRun itself then quits with ⌥⌘Q), back to "Quit SimRun" otherwise.
 - (void)keyWindowChanged:(NSNotification *)n {
   // on resign, NSApp.keyWindow can still be the resigning window
-  SRRequest *r = [n.name isEqualToString:NSWindowDidBecomeKeyNotification] ? [self requestForWindow:n.object] : nil;
-  _quitAppItem.title = r ? [NSString stringWithFormat:@"Quit %@", r.session.title] : @"Quit App";
+  [self updateQuitItem:[n.name isEqualToString:NSWindowDidBecomeKeyNotification] ? n.object : nil];
+}
+- (void)updateQuitItem:(NSWindow *)key {
+  SRRequest *r = [self requestForWindow:key];
+  _quitAppItem.title = r.session ? [NSString stringWithFormat:@"Quit %@", r.session.title] : r ? @"Close Window" : @"Quit App";
   _quitAppItem.keyEquivalent = r ? @"q" : @"";
   _quitServerItem.keyEquivalentModifierMask = NSEventModifierFlagCommand | (r ? NSEventModifierFlagOption : 0);
 }
 
 - (SRRequest *)requestForWindow:(NSWindow *)w {
-  for (SRRequest *r in _active) {
-    if (w && r.session.window == w) {
+  for (SRRequest *r in w ? [_active arrayByAddingObjectsFromArray:_ended] : @[]) {
+    if ((r.session ?: r.endedSession).window == w) {
       return r;
     }
   }
@@ -101,14 +104,14 @@
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
   SEL a = item.action;
   SRRequest *r = [self frontRequest];
-  if (a == @selector(relaunchFrontApp:)) {
-    return r.appPath != nil;
-  }
   if (a == @selector(relaunchFrontAppWith:)) {
     return r.appPath != nil;
   }
-  if (a == @selector(quitFrontApp:) || a == @selector(showFrontAppLog:) || a == @selector(showFrontAppLayers:)) {
+  if (a == @selector(relaunchFrontApp:) || a == @selector(quitFrontApp:) || a == @selector(showFrontAppLog:)) {
     return r != nil;
+  }
+  if (a == @selector(showFrontAppLayers:)) {
+    return r.session != nil;
   }
   if (a == @selector(showFrontAppKeychain:)) {
     return r.appPath != nil;
@@ -126,47 +129,57 @@
   return YES;
 }
 - (void)addApp:(id)s {
-  _interactive = YES;
   [_launcher addAppWithPanel];
 }
 - (void)addXcodeBuilds:(id)s {
-  _interactive = YES;
   [_launcher addXcodeBuilds];
 }
 - (void)showLauncher:(id)s {
-  _interactive = YES;
   [_launcher show];
 }
-// Unlike the launcher, it doesn't keep a SimRun that was started for headless apps running, or in the Dock, once it is closed.
 - (void)showHub:(id)s {
-  [_idleTimer invalidate];
-  _idleTimer = nil;
-  __weak SRServer *weakSelf = self;
-  SRHub.shared.onClose = ^{
-    [weakSelf hubClosed];
-  };
-  [SRHub.shared show];
+  [SRHub.shared showInFront:YES];
 }
-- (void)hubClosed {
-  BOOL windows = NO;
-  for (SRRequest *r in _active) {
-    windows |= !r.session.headless;
+
+// Does `block`, which ends `r`'s app, at once if that takes it from nobody, else once the person has confirmed it.
+- (void)confirm:(NSString *)verb of:(SRRequest *)r then:(dispatch_block_t)block {
+  NSString *why = r.client ? @"The command that started it waits for it, and ends with it."
+                : !r.byPerson && (r.session.runsScript || r.inspectors || (r.lastAsked && -r.lastAsked.timeIntervalSinceNow < kSRLeftBehind)) ? @"An agent has used it in the last 15 minutes, and what it does there next will fail." : nil;
+  if (!r.session || !why) {
+    block();
+    return;
   }
-  if (_mode == SRModeServe && !_interactive && !windows) {
-    NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
+  if (r.session.window.attachedSheet) {
+    return;
   }
-  [self scheduleIdleCheck];
+  NSAlert *al = [NSAlert new];
+  al.messageText = [NSString stringWithFormat:@"%@ %@?", verb, r.title];
+  al.informativeText = why;
+  al.window.preventsApplicationTerminationWhenModal = NO;
+  [al addButtonWithTitle:verb];
+  [al addButtonWithTitle:@"Cancel"];
+  [al beginSheetModalForWindow:r.session.window completionHandler:^(NSModalResponse response) {
+    if (response == NSAlertFirstButtonReturn) {
+      block();
+    }
+  }];
 }
 - (void)quitFrontApp:(id)s {
-  [[self frontRequest].session terminate];
+  SRRequest *r = [self frontRequest];
+  [r.endedSession closeWindow];
+  [self confirm:@"Quit" of:r then:^{
+    [r.session terminate];
+  }];
 }
 - (void)showFrontAppLog:(id)s {
-  SRRequest *r = [self frontRequest];
+  [self showLogOf:[self frontRequest]];
+}
+- (void)showLogOf:(SRRequest *)r {
   if (r.logPath) {
     [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:r.logPath]];
     return;
   }
-  [r.session showLog];
+  [r.session ?: r.endedSession showLog];
 }
 - (void)showKeychain:(id)s {
   [SRKeychainWindow.shared showWithFilter:nil];
@@ -216,16 +229,15 @@
 }
 - (void)relaunchFrontApp:(id)s {
   SRRequest *r = [self frontRequest];
-  if (r.appPath) {
-    [self relaunchApp:[SRAppInfo infoWithPath:r.appPath] profile:r.profile];
-  }
+  [self confirm:@"Relaunch" of:r then:^{
+    [self start:r.request replacing:r opening:SROpeningNone];   // in the window there is
+  }];
 }
 - (void)relaunchFrontAppWith:(id)s {
   SRRequest *r = [self frontRequest];
   if (!r.appPath) {
     return;
   }
-  _interactive = YES;
   [_launcher showLaunchOptionsForApp:[SRAppInfo infoWithPath:r.appPath] profile:r.profile];
 }
 

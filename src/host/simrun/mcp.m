@@ -409,7 +409,7 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"waitFor": waitFor,
       @"timeout": patience,
       @"sandbox": Property(@"boolean", @"Keep the app out of the Mac's files: for code you don't trust."),
-      @"visible": Property(@"boolean", @"Show the app in a window on the user's screen, with sound, and leave it running afterwards. Only if the user wants to watch it."),
+      @"visible": Property(@"boolean", @"Open the app's window on the user's screen, behind the one they work in, with sound, and leave it running afterwards. Only if the user wants to watch it."),
     }, @[ @"app" ]);
     tool(@"relaunch", @"Quit an app, or take one that has exited, and launch it again as before, say after a rebuild. Returns what launch does.", NO,
          @{ @"app": app, @"waitFor": waitFor, @"timeout": patience }, @[]);

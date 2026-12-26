@@ -26,12 +26,16 @@ belongs to SimRun.
   ([crashes.md](crashes.md)).
 - A setting there is not (`--set`) is a `launch_failed` that lists those there are.
 - If the client goes away before the app is usable, the app is quit. It can be launched again at once.
-- An app doesn't run twice in one profile, nor does another build with its bundle ID. `relaunch` takes the place of a running
+- A detached app doesn't run twice in one profile, nor does another build with its bundle ID. `relaunch` takes the place of a running
   copy, or starts one that has exited, with its arguments, environment and options.
 
-A headless app that nobody has used for 30 minutes is quit: no command was given to it, no script ran in it and no one
-watched it (`SIMRUN_APP_IDLE`, in seconds, 0 for never). The next command says so, and `relaunch` starts it again. Apps
-with a window stay, and so do those whose `simrun run` still waits for them.
+The app doesn't need its window: closing it leaves the app running, and `simrun show` opens it again. Without `--headless` the
+window opens in front for a person in a terminal, and behind the others for an agent.
+
+An app that nobody has used for 30 minutes is quit: no command was given to it, no script ran in it and no one clicked or typed
+in it (`SIMRUN_APP_IDLE`, in seconds, 0 for never). The next command says so, and `relaunch` starts it again. Not while its
+`simrun run` still waits for it, nor while a person watches it and for 5 minutes after. A window that an agent opened counts
+once a person has brought it to the front.
 
 With `--while <pid>` the app is quit as soon as that process ends, however it does. A script passes itself: `--while $$`.
 
@@ -94,7 +98,8 @@ and `logs -f` go on until they are ended, so they don't.
   if it was detached, `log`.
 - **A failure** has `error`: `code`, `message`, and where they apply `app` (it is still running), `log`, `logTail` and
   `exit`. What a script printed before it failed is there too.
-- **An exit** has `reason`, `pid`, `process`, `status` or `signal` and, after a crash, `backtrace` and `report`.
+- **An exit** has `reason`, `pid`, `process`, `status` or `signal` and, after a crash, `why` in a line, `where` (file and
+  line), `backtrace` and `report`, as far as they are known.
 
 ## Screenshots
 

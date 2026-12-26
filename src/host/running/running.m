@@ -46,11 +46,52 @@ static NSString *PathOf(pid_t pid) {
   return started && *started == '/' ? @(started) : nil;
 }
 
-NSString *SROwnerOf(pid_t pid) {
-  static NSSet *passed;
+// The agent whose script a node or Python process runs, or nil: `node /opt/homebrew/bin/gemini`, `python3 -m aider`,
+// `node …/node_modules/@openai/codex/bin/start.js`, or what the script calls itself (process.title).
+static NSString *AgentRunBy(pid_t pid) {
+  static NSSet *agents;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    passed = [NSSet setWithObjects:@"sh", @"bash", @"zsh", @"fish", @"dash", @"login", @"env", @"make", @"gmake", @"xargs", @"timeout", @"perl",
+    agents = [NSSet setWithObjects:@"aider", @"amp", @"claude", @"claude-code", @"claude-agent-sdk", @"cline", @"codex", @"copilot", @"cursor-agent", @"gemini", @"gemini-cli",
+                                   @"kimi", @"openhands", @"opencode", @"qwen", @"qwen-code", nil];
+  });
+  NSData *arguments = ArgumentsOf(pid);
+  NSString *text = [[NSString alloc] initWithData:arguments ?: [NSData data] encoding:NSUTF8StringEncoding];
+  NSUInteger n = 0;
+  for (NSString *arg in [text componentsSeparatedByString:@"\0"]) {
+    BOOL script = n++ && ![arg hasPrefix:@"-"];
+    NSArray<NSString *> *path = arg.pathComponents;
+    NSUInteger package = [path indexOfObject:@"node_modules"];
+    package = package == NSNotFound ? 0 : package + 1;
+    package += package && package < path.count && [path[package] hasPrefix:@"@"];
+    for (NSString *name in @[ arg.lastPathComponent.stringByDeletingPathExtension, package && package < path.count ? path[package] : @"" ]) {
+      if ([agents containsObject:name]) {
+        return name;
+      }
+    }
+    if (script) {   // the rest are its arguments
+      break;
+    }
+  }
+  return nil;
+}
+
+BOOL SRIsPerson(NSString *owner) {
+  static NSSet *terminals;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{   // as proc_name() has them; "Code Helper" runs the terminals of Visual Studio Code, "stable" is Warp
+    terminals = [NSSet setWithObjects:SR_OWN, @"Terminal", @"iTerm2", @"ghostty", @"kitty", @"alacritty", @"wezterm-gui", @"stable", @"Hyper", @"rio", @"tmux",
+                                      @"screen", @"zellij", @"Code Helper", @"Code - Insiders Helper", @"Cursor Helper", @"zed", @"T3 Code", @"T3 Code (Beta)", nil];
+  });
+  return owner && ([terminals containsObject:owner] || [owner hasPrefix:@"iTermServer"]);
+}
+
+NSString *SROwnerOf(pid_t pid) {
+  static NSSet *passed, *interpreters;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    interpreters = [NSSet setWithObjects:@"node", @"python3", @"Python", nil];
+    passed = [NSSet setWithObjects:@"sh", @"bash", @"zsh", @"fish", @"dash", @"login", @"env", @"make", @"gmake", @"gnumake", @"xargs", @"timeout", @"perl",
                                    @"python3", @"Python", @"ruby", @"node", @"simrun", @"simctl", @"xcrun", @"xcodebuild", nil];
   });
   while (pid > 1) {
@@ -61,6 +102,10 @@ NSString *SROwnerOf(pid_t pid) {
     }
     if (![passed containsObject:@(name)]) {
       return @(name);
+    }
+    NSString *agent = [interpreters containsObject:@(name)] ? AgentRunBy(pid) : nil;
+    if (agent) {
+      return agent;
     }
     pid = (pid_t)bi.pbi_ppid;
   }
@@ -336,8 +381,7 @@ NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionar
   return [data stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
 }
 // ---------------------------------------------------------------- words
-// The work tree `path` is in: { branch?, repository: the name of its folder, or of the one a linked work tree belongs to }.
-static NSDictionary *WorkTreeOf(NSString *path) {
+NSDictionary *SRWorkTreeOf(NSString *path) {
   for (; path.length > 1; path = path.stringByDeletingLastPathComponent) {
     NSString *git = [path stringByAppendingPathComponent:@".git"], *repository = path;
     BOOL dir = NO;
@@ -363,11 +407,11 @@ static NSString *WithTilde(NSString *path) {
   return [path isEqualToString:home] || [path hasPrefix:[home stringByAppendingString:@"/"]] ? [@"~" stringByAppendingString:[path substringFromIndex:home.length]] : path;
 }
 NSString *SRDescribeFolder(NSString *path) {
-  NSString *branch = WorkTreeOf(path)[@"branch"], *shown = WithTilde(path);
+  NSString *branch = SRWorkTreeOf(path)[@"branch"], *shown = WithTilde(path);
   return branch ? [NSString stringWithFormat:@"%@ (%@)", shown, branch] : shown;
 }
 NSString *SRShortFolder(NSString *path) {
-  NSDictionary *tree = WorkTreeOf(path);
+  NSDictionary *tree = SRWorkTreeOf(path);
   if (tree) {   // no branch: a detached HEAD
     return [NSString stringWithFormat:@"%@, %@", tree[@"repository"], tree[@"branch"] ?: path.lastPathComponent];
   }

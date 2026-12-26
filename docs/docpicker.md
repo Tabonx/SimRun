@@ -84,7 +84,7 @@ make check CHECK=documents
 
 ## Choosing without a panel
 
-Headless apps (`simrun run --headless`) get no panel, and agents and tests need to pick without a user. SimRun answers
+Apps without a window get no panel, and agents and tests need to pick without a user. SimRun answers
 a picker, in this order:
 
 1. **`simrun pick`** waiting for it. `simrun pick MyApp <path>…` answers the picker open now (if its panel is up, the
@@ -97,8 +97,9 @@ a picker, in this order:
    files given and the files directly in the folders given (by name), all of them if it takes several; a save
    picker writes into the first folder given (numbered, "name 2.ext", if the name is taken). If nothing fits, the
    log says so and the picker goes on to 3.
-3. **Headless**: the picker stays open, waiting for `simrun pick` (the log says what it takes), as a panel would
-   wait for the user. The app dismissing it, or quitting, ends it.
+3. **Nobody at it**: an app without a window, or an agent's in whose window no person has clicked yet. The picker stays open,
+   waiting for `simrun pick` (the log says what it takes), as a panel would wait for the user. The app dismissing it, or
+   quitting, ends it.
 4. Otherwise the Mac's panel, as above.
 
 ```bash

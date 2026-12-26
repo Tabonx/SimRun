@@ -8,6 +8,7 @@
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
 //   system.m    what iOS does to an app: openurl, background, push… (docs/system.md)
 //   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
+//   record.m    what is kept on disk of each launch and how it ended
 //   state.m     saving and restoring an app's data: `simrun state`
 #pragma once
 #import <Cocoa/Cocoa.h>
@@ -48,6 +49,7 @@
 #include "privacy.h"
 #include "motion.h"
 #include "camera.h"
+#include "running/running.h"
 
 typedef NS_ENUM(NSInteger, SRMode) { SRModeGUI, SRModeServe };
 
@@ -55,8 +57,12 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 #define LOG SRLog
 
 @class SRClient;
-// A pending/active launch request.
+// A launch, from before its app runs until after it has ended.
 @interface SRRequest : NSObject
+@property (readonly) NSString *launchID;           // never that of another launch
+@property NSDictionary *request;                   // the `run` request it came from: a relaunch repeats it
+@property (nonatomic, readonly) NSString *owner;   // the program behind it (running.h), nil: not known
+@property (nonatomic, readonly) BOOL byPerson;     // it is a person's run, not an agent's
 @property NSArray<NSString *> *argv, *env;
 @property NSString *cwd, *title, *appPath;
 @property NSString *bundleID;                      // the app's (nil for a bare binary)
@@ -66,7 +72,9 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property SRDeviceType *device;                    // the device type it runs as
 @property (nonatomic, readonly) NSString *identifier;   // what its data goes by: the bundle ID, or a bare binary's name
 @property NSString *profile;                       // the app's profile (data container) it runs in; nil = its default one
-@property BOOL headless;                           // no window (simrun run --headless)
+@property BOOL headless;                           // launched to be driven by scripts, whether or not someone opens its window (simrun run --headless)
+@property SROpening opening;                       // its window, once it has drawn
+@property SRRequest *replaces;                     // the one it starts again, until it has a window itself
 @property BOOL withWatchApp;                       // also run the Watch app it contains on the paired watch (--with-watch-app)
 @property NSArray<NSString *> *pickPresets;        // what its file pickers choose, with no panel (simrun run --pick)
 @property NSArray<NSString *> *writable;           // files and folders it may write if confined (simrun test)
@@ -74,10 +82,11 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property int fd0, fd1, fd2;                       // the app's stdio (-1 = inherit)
 @property int captureFD;                           // read end of the app's output pipe (launcher launches), or -1
 @property SRTemplate *launchTemplate;              // what to fork it from (nil: spawn it)
-@property SRSession *session;
+@property SRSession *session;                      // nil once it has exited
+@property SRSession *endedSession;                 // that one then, for as long as its window stays open
 @property (readonly) pid_t pid;                     // the app's, also after it has exited
-@property NSDictionary *clientRequest;             // the `run` request it came from (nil: the launcher's); relaunch repeats it
-@property NSString *logPath;                       // the file its output goes to (simrun run --detach)
+@property BOOL logsToFile;                         // its output goes to a file beside the server's own log, not to a client or the log window
+@property NSString *logPath;                       // that file
 @property (copy) void (^onLaunch)(NSString *error);   // the process has been started (nil) or can't be; called once
 // Runs `block` on the main thread once the app has exited (exitStatus: raw wait(2) status) and is off the running list.
 - (void)afterExit:(dispatch_block_t)block;
@@ -86,7 +95,11 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property (readonly) NSNumber *exitStatus;
 @property SRCrash *crash;                          // set when it has exited, if it crashed
 @property (readonly) NSDate *started;
-@property NSDate *lastUsed;                         // when a client last asked for it (launched, if none has)
+@property (nonatomic) NSDate *lastUsed;             // when a client last asked for it, or a person clicked or typed in it (launched, if none has)
+@property (readonly) NSDate *lastAsked;             // when a client last did, nil: never
+- (void)askedFor;                                  // a client does
+@property int inspectors;                          // clients that watch its layers
+@property NSMutableDictionary *record;             // what record.m keeps of it
 @property NSString *endedBecause;                  // why SimRun ended it, if nobody asked for that
 @property BOOL wasQuit;                      // SimRun ended it, asked to
 @end
@@ -109,7 +122,8 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
  @package
   SRMode _mode;
   NSArray<NSString *> *_args;
-  BOOL _interactive;             // the launcher has been used: stay until quit
+  BOOL _ending;                  // asked to by a client, by a signal, or idle: a person's Quit only closes the windows
+  NSHashTable<NSWindow *> *_hidden;   // open while SimRun is hidden, when no window says so itself
   NSMutableDictionary<NSString *, SRSimns *> *_simns;   // by runtime root
   dispatch_source_t _listenSource, _sigSource;
   int _listenFd;
@@ -143,14 +157,16 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 }
 - (instancetype)initWithMode:(SRMode)mode args:(NSArray<NSString *> *)args;
 - (SRRequest *)requestForApp:(SRAppInfo *)app profile:(NSString *)profile;
-- (BOOL)inUse;
+- (BOOL)inUse;                       // by a run, or a window other than that of a run that has ended
+- (void)end;                         // every app, and this process
 - (void)scheduleIdleCheck;
 - (void)stopSimDaemonsNamed:(NSString *)name;   // they write what they hold; simns starts them again when needed
 @end
 
 @interface SRServer (Menus)
 - (void)buildMenus;
-- (void)showHub:(id)sender;
+- (void)updateQuitItem:(NSWindow *)key;
+- (void)showLogOf:(SRRequest *)r;
 @end
 
 @interface SRServer (Simns)
@@ -162,10 +178,16 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 @interface SRServer (Launch)
 - (NSArray<NSString *> *)environmentFrom:(NSArray<NSString *> *)base for:(SRRequest *)r extraLibrary:(NSString *)extra
                                overrides:(NSDictionary<NSString *, NSString *> *)overrides;
-- (void)prepare:(SRRequest *)r;
+// The way of every launch. An app runs once in a profile: if another launch of it has this one, `taken` says what then, and
+// one that is quitting is waited for. Not those a client waits for: `simrun test` runs an app side by side in one.
+- (void)prepare:(SRRequest *)r otherwise:(void (^)(SRRequest *other))taken;
 - (void)appsChanged;                       // one started, got ready, got a window or ended
 - (void)launch:(SRRequest *)r;
 - (void)launchFromTemplate:(SRRequest *)r;   // its simns is up
+// Starts what the `run` request asks for, with nobody waiting for it. `before` is quit first, and gives it its window's place.
+- (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening;
+// Says so in the window that `r` was to have, or, if nobody else has been told, in an alert.
+- (void)couldNotStart:(SRRequest *)r because:(NSString *)err told:(BOOL)told;
 @end
 
 // An error reply (simrund_proto.h): `code` is one of its stable names.
@@ -188,6 +210,8 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 - (void)evalRequest:(NSDictionary *)d client:(SRClient *)client;
 - (NSDictionary *)logsRequest:(NSDictionary *)d;
 - (NSDictionary *)describeExit:(SRRequest *)r;   // { exit, log? } (simrund_proto.h)
+- (NSString *)openLogOf:(SRRequest *)r;          // its output goes to a file from the start; or why it can't
+- (void)quit:(SRRequest *)r after:(pid_t)pid;    // when process `pid` ends (0: none)
 - (void)tell:(SRClient *)client goneApp:(SRRequest *)r when:(NSString *)when;   // once it is known why
 // The app that exited last among those `spec` names, unless one is running.
 - (SRRequest *)endedInstanceMatching:(NSString *)spec profile:(NSString *)profile;
@@ -204,6 +228,12 @@ void SRSetDisposable(NSString *container, BOOL disposable);
 - (void)deleteContainerOf:(NSString *)ident profile:(NSString *)profile;   // in which it doesn't run
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d;
 - (void)deleteUnusedProfiles;
+@end
+
+@interface SRServer (Record)
+- (void)record:(SRRequest *)r;       // as it stands: once it runs, once it has ended, once it is known why
+- (void)recordPictureOf:(SRRequest *)r;
+- (void)flushRecords;                // returns once all that is on disk
 @end
 
 @interface SRServer (State)
@@ -223,7 +253,8 @@ NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run);   //
 - (BOOL)startListening;
 - (void)forwardToRunningInstance;
 - (NSArray<SRRequest *> *)runningInstances;
-- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;
+- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // to use it
+- (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // which is no use
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err;
 - (NSDictionary *)describeInstance:(SRRequest *)r;
 - (NSString *)prepareClientRun:(SRRequest *)r request:(NSDictionary *)d;

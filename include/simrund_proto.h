@@ -4,15 +4,16 @@
 // Every message is a uint32 length (host byte order) followed by a binary property list (a dictionary). A client sends
 // one request per connection; `action` says what it is:
 //   run         { argv: [string], env: [string], cwd: string, profile?, runtime?, device?, insert?, headless?: bool,
-//                 pick?: [string], owner?: string }
+//                 pick?: [string], owner?: string, while?: int }
 //               argv[0] is an .app bundle or a sim executable (absolute, or relative to cwd); the rest are the app's
 //               arguments. env is the client's environment, which the app inherits: the server adds the simulator
 //               environment itself (runtime, device, data container, injected libraries). profile: the app's data
 //               container to use (default: its default one); runtime: an installed iOS runtime (build, version, name
 //               or RuntimeRoot; default: SimRun's); device: a device type (identifier or name; default: the runtime's);
-//               insert: an extra sim dylib to inject; headless: no window, SimRun never comes forward, the app gets
-//               pasteboards of its own and no file panels (SRSession headless); pick: files and folders its document
-//               pickers choose from, with no panel (docpickerhost.h). The message carries the client's
+//               insert: an extra sim dylib to inject; headless: no window until someone opens it, and the app gets
+//               pasteboards of its own; pick: files and folders its document pickers choose from, with no panel
+//               (docpickerhost.h); owner: the program behind the client (SROwnerOf): unless it is a terminal, the run is an
+//               agent's, whose window opens behind the others. The message carries the client's
 //               stdin/stdout/stderr as SCM_RIGHTS, so the app writes straight to the client's terminal.
 //               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status), before that
 //               { crash: string } if it crashed: why, as text (docs/crashes.md); or
@@ -28,24 +29,29 @@
 //   system      { instance, profile?, name: string, args?: dictionary, timeout?: number } what iOS does to an app
 //               (system.md): openurl, background, push… replies as eval's, the result as JSON; a suspended app is woken
 //               for it. openurl of an app that has exited launches it again as it was, and replies as relaunch does.
-//   relaunch    { instance: string, profile?, waitFor?, timeout? } -> as run with detach. Quits the app if it is still
-//               running, then repeats the request it came from.
+//   relaunch    { instance: string, profile?, waitFor?, timeout?, owner? } -> as run with detach. Quits the app if it is
+//               still running, then repeats the request it came from, whoever made it. owner: who asks now (default: who
+//               ran it)
 //   logs        { instance: string, profile? } -> the app as `list` describes it; exit as in an error reply if it isn't
 //               running any more (SimRun remembers the last 20)
-//   list        -> { instances: [ { pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log?,
-//               cwd?, owner, attached: bool, started, lastUsed } ] }   cwd and owner: the client's folder and the program behind it (run's owner)
-//               attached: a client (`simrun run`, `simrun test`) waits for the app to end
+//   list        -> { instances: [ { launchID, pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log?,
+//               cwd?, owner, by, attached: bool, watched: bool, started, lastUsed } ], runs: string, protocol: int }
+//               launchID: this launch's alone, unlike a pid; any `instance` below takes it, and then means that one
+//               or none; cwd and owner: the client's folder and the program behind it (run's owner), by: "person" or "agent"
+//               headless: it has no window now; watched: a person looks at it, here or by remote control
+//               attached: a client (`simrun run`, `simrun test`) waits for the app to end; runs: simrund_runs_dir()
 //               log: the file the app's output goes to, unless that is a client's terminal
 //   quit        { instance: string, profile? } -> { ok: true }
 //   screenshot  { instance: string, profile?, scale?: number } -> { png: data, scale: number } the app's screen, `scale` pixels a
 //               point (default, and at most, its own).
-//               instance: a pid, or an app (name, bundle ID or executable name), among the instances in `profile`
+//               instance: a launch ID, a pid, or an app (name, bundle ID or executable name), among the instances in `profile`
 //               when given; an app running in several profiles needs one.
 //   preview     { instance: string (a pid), height?: number, since?: number } -> { jpeg?: data, drawn: number }   a small
 //               screenshot, `height` pixels high, that doesn't count as using the app (none before its first frame);
 //               { unchanged: true } if the app has drawn nothing after the frame whose `drawn` is given as `since`
-//   front       { instance: string, profile? } -> { ok: true }   its window comes to the front; a headless app gets one
-//   hub         -> { ok: true }   opens the hub window (docs/hub.md)
+//   front       { instance: string, profile?, owner?: string } -> { ok: true }   its window opens and comes to the front,
+//               for an agent (run's owner) behind the others. Without an owner, from an older simrun: to the front
+//   hub         { owner?: string } -> { ok: true }   opens the hub window (docs/hub.md), as front does
 //   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number,
 //               video?: string, sheet?: string }
 //               run JavaScript in the app (the script module, scripting.md), waiting for the app first if it is still
@@ -69,7 +75,7 @@
 //               default the running app's. restore quits the app if it runs.
 //   runtimes    -> { runtimes: [ { name, version, build, root, current: bool } ] }   current: what SimRun runs on
 //   devices     { runtime? } -> { runtime: string, devices: [ { identifier, name, width, height, scale, default: bool } ] }
-//   status      -> { pid, runtime, instances: int }
+//   status      -> { pid, runtime, instances: int, protocol: int }
 //   remote      { enable?: bool, reset?: bool } -> { enabled, port, link?, localLink?, viewers? }   remote control
 //               (remote.md): turn it on or off (kept for later launches), or make a new link (reset: the access
 //               key changes, so links given out before stop working)
@@ -81,7 +87,7 @@
 // Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
 // timeout, app_exited, launch_failed, already_running, script_failed, no_log, no_such_state or failed. An app that is gone also has log
 // and exit: { pid: int, process: string, reason: string, status: int | signal: string }, and after a crash
-// explanation: string, backtrace?: [string], report?: string.
+// explanation: string, why?: string, where?: string, backtrace?: [string], report?: string.
 #pragma once
 #include <CoreFoundation/CoreFoundation.h>
 #include <fcntl.h>
@@ -96,6 +102,8 @@
 
 // The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
 #define SIMRUND_CHANGED "dev.simrun.changed"
+// What a SimRun can do; one that says nothing is from before 1. 1: launchID, by and watched, `front`'s owner, runs/
+#define SIMRUND_PROTOCOL 1
 
 // The real home directory, whatever $HOME says.
 static inline const char *simrund_home(void) {
@@ -167,12 +175,24 @@ static inline void simrund_log_path(char *buf, size_t n) {
   snprintf(buf, n, "%s/simrund.log", dir);
 }
 
-// Where SimRun keeps what it found out about apps that crashed (docs/crashes.md): crashes/ next to its log.
-static inline void simrund_crash_dir(char *buf, size_t n) {
+static inline void simrund_beside_log(const char *name, char *buf, size_t n) {
   simrund_log_path(buf, n);
   char *slash = strrchr(buf, '/');
   size_t dir = slash ? (size_t)(slash + 1 - buf) : 0;
-  snprintf(buf + dir, n - dir, "crashes");
+  snprintf(buf + dir, n - dir, "%s", name);
+}
+// Where SimRun keeps what it found out about apps that crashed (docs/crashes.md).
+static inline void simrund_crash_dir(char *buf, size_t n) {
+  simrund_beside_log("crashes", buf, n);
+}
+// Where it keeps the last 50 runs, for other processes to read, also once it has quit: <launchID>.plist, a dictionary
+// with what `list` says of the app that doesn't change, and
+//   server: its SimRun's pid; repository?, branch?: what was checked out where it was run from; built?: the date of its executable
+// and, once it has ended (a run without that whose server is gone has ended with it):
+//   ended: date; exit: as in an error reply; crashed: bool; and after a crash, a moment later, exit.why, exit.where
+// <launchID>.jpeg is the last picture of its screen, if it had drawn one and wasn't ended by its SimRun quitting.
+static inline void simrund_runs_dir(char *buf, size_t n) {
+  simrund_beside_log("runs", buf, n);
 }
 
 static inline int simrund_write_all(int fd, const void *p, size_t n) {

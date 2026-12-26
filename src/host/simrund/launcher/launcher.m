@@ -1,5 +1,6 @@
 // launcher.m — see launcher.h.
 #import "launcher.h"
+#import "window.h"
 #import "appdetail.h"
 #import "keychain/keychainwindow.h"
 #import "device/environment.h"
@@ -270,12 +271,7 @@ static NSImage *Symbol(NSString *name, NSString *description) {
   }
   [_window layoutIfNeeded];
   [_table sizeLastColumnToFit];
-  // SimRun started by simrun stays out of the Dock until it has a window to show (main() in simrund.m)
-  if (NSApp.activationPolicy != NSApplicationActivationPolicyRegular) {
-    NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
-  }
-  [_window makeKeyAndOrderFront:nil];
-  [NSApp activateIgnoringOtherApps:YES];
+  SROpenWindow(_window, YES);
 }
 
 // The library in sections: iPhone apps, each with its Watch apps as its children (its Watch/ folder; run on their own
@@ -467,7 +463,7 @@ static NSString *Profile(NSString *name) {
   __weak id<SRLauncherDelegate> delegate = _delegate;
   [SRLaunchSheet beginForApp:app profile:profile running:running window:_window launch:^{
     if (running) {
-      [delegate relaunchApp:app profile:profile];
+      [delegate relaunchAppWithItsOptions:app profile:profile];
     } else {
       [delegate launchApp:app profile:profile];
     }
@@ -608,14 +604,18 @@ static NSString *Profile(NSString *name) {
       [names addObject:[NSString stringWithFormat:@"“%@”", Profile(name) ?: @"Default"]];
     }
     al.messageText = [NSString stringWithFormat:@"Reset the data of %@ in %lu profiles?", a.name, (unsigned long)ps.count];
-    al.informativeText = [NSString stringWithFormat:@"%@: their data containers (documents, preferences, caches, everything under the "
-                          "app's home directory) are deleted, as if the app were deleted and installed again. Keychain items and app "
-                          "group containers are kept.", [NSListFormatter localizedStringByJoiningStrings:names]];
+    al.informativeText = [NSString stringWithFormat:@"%@: everything the app saved in them (documents, preferences, caches, keychain items, "
+                          "app group containers) is deleted, as if the app were deleted and installed again.%@",
+                          [NSListFormatter localizedStringByJoiningStrings:names],
+                          [ps containsObject:@"default"] ? @" The default profile keeps its keychain items and app group containers, which "
+                                                            "other apps can share." : @""];
   } else {
     al.messageText = p ? [NSString stringWithFormat:@"Reset the data of %@ in profile “%@”?", a.name, p]
                        : [NSString stringWithFormat:@"Reset the data of %@?", a.name];
-    al.informativeText = @"Its data container (documents, preferences, caches, everything under its home directory) is deleted, as if "
-                          "the app were deleted and installed again. Keychain items and app group containers are kept.";
+    al.informativeText = p ? @"Everything the app saved in this profile (documents, preferences, caches, keychain items, app group containers) "
+                              "is deleted, as if the app were deleted and installed again."
+                           : @"Its data container (documents, preferences, caches, everything under its home directory) is deleted, as if "
+                              "the app were deleted and installed again. Keychain items and app group containers, which other apps can share, are kept.";
   }
   [al addButtonWithTitle:@"Reset"].hasDestructiveAction = YES;
   [al addButtonWithTitle:@"Cancel"];

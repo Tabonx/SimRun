@@ -89,8 +89,8 @@ app's argv, the terminal's environment and stdio file descriptors; SimRun adds t
 runtime, device type, data container and injected libraries), as for launcher launches. If SimRun.app isn't open, it
 is started headless and exits after 10 idle minutes (`SIMRUND_IDLE`), responsible for itself (macOS asks for and keeps
 privacy permissions, such as the microphone's, for SimRun, not for the terminal). Each app gets its own window; `simrun run`
-exits with the app's status, and Ctrl-C (or closing the window) ends the app. An app never outlives its client, nor
-SimRun; when simns dies, its daemons and apps are ended and the next launch starts a new one (the `stress` check). An app that has
+exits with the app's status, and Ctrl-C ends the app. An app never outlives its client, nor
+SimRun, but it does its window ([below](#runs-and-their-windows)); when simns dies, its daemons and apps are ended and the next launch starts a new one (the `stress` check). An app that has
 run before is launched as a fork of a process that dyld has already loaded ([launch.md](launch.md)): a small app has
 its content in ~0.2 s, one with 1000 libraries its first layers in ~0.3 s.
 
@@ -123,6 +123,33 @@ profile (`SRLaunchOptions` in SimRun's user defaults; a profile starts with the 
 the launcher; apps launched from the
 terminal get only what their environment says.
 
+## Runs and their windows
+
+A run is one launch of an app (`SRRequest`), with an ID of its own that no other launch gets. These are separate things:
+
+- **How it was launched** never changes: the `run` request, headless or not, and whose run it is. It is a person's if the
+  launcher started it or its owner (`SROwnerOf`, the program behind the client) is a terminal (`SRIsPerson`), else an agent's.
+  A relaunch repeats the request, also ⌘R does, with what is at the app's path now.
+- **Who waits for it**: a `simrun run` or `simrun test` in a terminal.
+- **Its window.** Closing it never ends the app, and `simrun show` or the launcher opens it again. An agent's run and an agent's
+  `simrun show` open it behind the window in front. A relaunched app takes over the window's place.
+- **Who uses it.** Commands, scripts, a person's clicks and keys count as use. A window that is open, pictures and remote viewers
+  don't: they only put off the clean-up ([cli.md](cli.md#launching)).
+
+When an app fails by itself, its window stays, with the last picture and the reason. ⌘R starts the app again in it, ⌘Q and ⌘W close it.
+The next run of the same app and profile takes it over too.
+
+An app runs once in a profile. Every launch passes `prepare:otherwise:` (`server/launch.m`), which looks for another one there. `simrun run
+--detach` and `relaunch` then fail, and ⌘R in an ended window and the launcher open the window of the run there is. A launch
+that a command waits for is let through: two `simrun test` of one app run side by side in the profile `test`.
+
+⌘Q in a run's window quits that app. It asks first if a command waits for the app or, in an agent's run, a command has used it in the last 15 minutes. Quitting
+SimRun itself (⌥⌘Q, the Dock, the app switcher, a quit of all apps) only closes its windows: the apps go on, and SimRun with them, without a Dock icon.
+`simrun stop`, `retire`, SIGTERM, 10 idle minutes and logging out end it.
+
+The last 50 runs are kept in `runs/` next to SimRun's log, with the build, the checkout, the reason they ended and their last picture, for
+other processes to read (`simrund_runs_dir` in `include/simrund_proto.h`, `server/record.m`).
+
 ## Headless apps
 
 `simrun run --headless` (or `SIMRUN_HEADLESS=1` in `simrun`'s environment) runs an app with nothing on the screen, so
@@ -131,10 +158,8 @@ the keyboard focus or the clipboard from each other or from whoever is using the
 app, never through the Mac's mouse or keyboard) and `inspect` work as usual. What changes is in SimRun:
 
 - **Fewer frames.** While nobody watches, at most 20 a second are drawn ([render.md](render.md#frames-nobody-watches)).
-- **No window.** The session never shows its window (SRSession `headless`) nor activates SimRun; its frames aren't
-  put on the window's layer.
-- **No Dock icon.** SimRun started by `simrun` (`--serve`) is an accessory app until it has a window to show: an app
-  that isn't headless, or the launcher. Then it becomes a regular app, and stays one.
+- **No window** until someone opens it. SimRun isn't activated, and frames aren't put on the window's layer.
+- **No Dock icon.** SimRun is an accessory app while it has no window open.
 - **A pasteboard of its own.** UIPasteboard's general pasteboard and the named ones are private Mac pasteboards for
   that app (`dev.simrun.pboard.<pid>.<name>`, released when it exits), not the Mac's clipboard: a script that copies
   doesn't overwrite what the user copied, nor what another headless app did.
@@ -143,8 +168,8 @@ app, never through the Mac's mouse or keyboard) and `inspect` work as usual. Wha
   app's pickers their answer up front ([docpicker.md](docpicker.md#choosing-without-a-panel)). Either works for
   apps with windows too.
 
-`simrun list` marks headless apps. In the launcher they show as running; opening one there (double-click, ▶) shows
-its window after all, and it is an ordinary windowed app from then on, but for its pasteboards, which stay its own.
+`simrun list` marks apps without a window as headless. In the launcher they show as running; opening one there (double-click, ▶) shows
+its window, and changes nothing else: it keeps its pasteboards, and closing the window leaves it running.
 Sound still plays on the Mac's output; `--mute` silences an app, and `--mic` gives it a file (or what the Mac plays)
 to record instead of the Mac's microphone ([microphone.md](microphone.md)). Instances of one app running at the same time share its data container unless
 they run in different profiles (`-p`).
@@ -206,8 +231,8 @@ caches, cookies, WebKit data — and tmp) is `~/Library/Developer/SimRun/data/Co
 (`SIMULATOR_SHARED_RESOURCES_DIRECTORY`): the default profiles' [keychain](keychain.md) and app group containers
 (`Containers/Shared/AppGroup/`, served by the runtime's containermanagerd to apps entitled to the group), and the shared
 daemons' state. In the launcher, an
-app's menu (and the toolbar's ⋯ menu) has App Container ▸ Show in Finder / Reset… (deletes the container; keychain items and app group
-containers are kept). Containers are a convention, not a sandbox: apps run as you, unless run with `--sandbox` ([isolation.md](isolation.md)).
+app's menu (and the toolbar's ⋯ menu) has App Container ▸ Show in Finder / Reset… (deletes the container; the default profile's
+keychain items and app group containers, which are outside it, are kept). Containers are a convention, not a sandbox: apps run as you, unless run with `--sandbox` ([isolation.md](isolation.md)).
 
 An app can have more containers than its default one: **profiles**. `simrun run --profile <name>` runs the app with
 the container of that profile,
@@ -223,7 +248,7 @@ and the profile's launch options; not the default profile, nor while the app run
 delete` deletes some, and the commands for a running app take `--profile` to pick one of its instances.
 
 A profile that only headless runs have used goes by itself once nobody has used it for a week (`SIMRUN_PROFILE_IDLE`):
-agents make one for each thing they look at. One made in the launcher, or used once with a window, stays. The shared
+agents make one for each thing they look at. One made in the launcher, or used once by a run that wasn't headless, stays. The shared
 cfprefsd remembers the preferences of a deleted container by its path. So SimRun restarts it, but only when an app is
 about to run in a profile of the same name (`src/host/simrund/server/profiles.m`).
 

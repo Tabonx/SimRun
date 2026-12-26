@@ -11,9 +11,10 @@
 //                                serves the socket, it is asked to show its launcher (and open the given apps) and this
 //                                one exits.
 //   SimRun --serve               headless server for `simrun` clients (simrun starts it on demand); shows the launcher
-//                                when asked; exits after SIMRUND_IDLE seconds (default 600, 0 = never) without apps
-//                                unless the launcher was used. It stays out of the Dock and never comes forward until
-//                                it has a window to show, so apps run with `simrun run --headless` never touch the screen.
+//                                when asked.
+//
+// However it was started, it is in the Dock only while it has a window open, and exits after SIMRUND_IDLE seconds (default
+// 600, 0 = never) without apps and windows. A person's Quit closes the windows, and the apps go on.
 #import "server.h"
 
 void SRLog(NSString *fmt, ...) {
@@ -26,11 +27,27 @@ void SRLog(NSString *fmt, ...) {
 
 @implementation SRRequest {
   NSMutableArray<dispatch_block_t> *_afterExit;
+  NSDate *_lastUsed;
   NSString *_identifier;
   pid_t _pid;
 }
 - (pid_t)pid {
   return _session ? _session.pid : _pid;
+}
+- (NSString *)owner {
+  return SRString(_request, @"owner");
+}
+- (BOOL)byPerson {
+  return SRIsPerson(self.owner);
+}
+- (NSDate *)lastUsed {
+  return [_lastUsed laterDate:_session.lastInput ?: _lastUsed];
+}
+- (void)setLastUsed:(NSDate *)date {
+  _lastUsed = date;
+}
+- (void)askedFor {
+  _lastUsed = _lastAsked = [NSDate date];
 }
 - (NSString *)identifier {   // found once: its bundle may be gone while it runs, or later (a clean build)
   return _identifier = _identifier ?: [SREnvironment containerIdentifierForExecutable:_argv.firstObject];
@@ -54,6 +71,8 @@ void SRLog(NSString *fmt, ...) {
   _exitStatus = @(status);
   _pid = _session.pid;
   _logPath = _logPath ?: _session.logPath;
+  _lastUsed = self.lastUsed;
+  _endedSession = _session.windowOpen ? _session : nil;
   _session = nil;
   NSArray *blocks = _afterExit;
   _afterExit = nil;
@@ -65,6 +84,7 @@ void SRLog(NSString *fmt, ...) {
   if ((self = [super init])) {
     _fd0 = _fd1 = _fd2 = _captureFD = -1;
     _started = _lastUsed = [NSDate date];
+    _launchID = NSUUID.UUID.UUIDString;
   }
   return self;
 }
@@ -99,6 +119,7 @@ void SRLog(NSString *fmt, ...) {
 // ---------------------------------------------------------------- app lifecycle
 - (void)applicationWillFinishLaunching:(NSNotification *)n {
   [self buildMenus];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(windowWillClose:) name:NSWindowWillCloseNotification object:nil];
 }
 
 - (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls {   // Dock drop, "Open With", `open -a SimRun x.app`
@@ -112,7 +133,6 @@ void SRLog(NSString *fmt, ...) {
     [_openAtLaunch addObjectsFromArray:paths];
     return;
   }
-  _interactive = YES;
   [_launcher openPaths:paths];
 }
 
@@ -128,7 +148,7 @@ void SRLog(NSString *fmt, ...) {
   signal(SIGPIPE, SIG_IGN);
   _sigSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
   dispatch_source_set_event_handler(_sigSource, ^{
-    [NSApp terminate:nil];
+    [self end];
   });
   dispatch_resume(_sigSource);
 
@@ -178,7 +198,6 @@ void SRLog(NSString *fmt, ...) {
   }
 
   if (_mode == SRModeGUI) {
-    _interactive = YES;
     [_launcher show];
     if (_openAtLaunch.count) {
       [_launcher openPaths:_openAtLaunch];
@@ -191,7 +210,6 @@ void SRLog(NSString *fmt, ...) {
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {   // Dock icon click
-  _interactive = YES;
   if (!visible) {
     [_launcher show];
   }
@@ -200,7 +218,21 @@ void SRLog(NSString *fmt, ...) {
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a {
   return NO;
 }
+// Logging out ends it, as a client's `stop` does; ⌥⌘Q, its Dock icon, the app switcher and a quit of all apps don't.
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
+  NSAppleEventDescriptor *why = [NSAppleEventManager.sharedAppleEventManager.currentAppleEvent attributeDescriptorForKeyword:kAEQuitReason];
+  if (_ending || (why && why.typeCodeValue != kAEQuitAll && why.enumCodeValue != kAEQuitAll)) {
+    return NSTerminateNow;
+  }
+  [self closeWindows];
+  return NSTerminateCancel;
+}
 - (void)applicationWillTerminate:(NSNotification *)n {
+  for (SRRequest *r in [self runningInstances]) {
+    r.endedBecause = @"SimRun was stopped";
+    [self record:r];
+  }
+  [self flushRecords];
   for (SRRequest *r in [_active copy]) {
     [r.client send:@{ @"error": @"SimRun quit" }];
     [r.client flush];
@@ -267,24 +299,8 @@ void SRLog(NSString *fmt, ...) {
 - (void)quitApp:(SRAppInfo *)app profile:(NSString *)profile {
   [[self requestForApp:app profile:profile].session terminate];
 }
-- (void)relaunchApp:(SRAppInfo *)app profile:(NSString *)profile {
-  SRRequest *r = [self requestForApp:app profile:profile];
-  if (!r.session) {   // not running (or still waiting for its simns)
-    [self launchApp:app profile:profile];
-    return;
-  }
-  __weak SRServer *weakSelf = self;
-  SRSessionExitHandler old = r.session.onExit;
-  r.session.onExit = ^(SRSession *session, int status) {
-    if (old) {
-      old(session, status);
-    }
-    [weakSelf launchApp:app profile:profile];
-  };
-  [r.session terminate];
-}
 - (void)showLogForApp:(SRAppInfo *)app profile:(NSString *)profile {
-  [[self requestForApp:app profile:profile].session showLog];
+  [self showLogOf:[self requestForApp:app profile:profile]];
 }
 
 - (void)resetDataForApp:(SRAppInfo *)app profile:(NSString *)profile {
@@ -342,70 +358,72 @@ static BOOL ProcessGone(pid_t pid) {
 
 - (void)launchApp:(SRAppInfo *)app profile:(NSString *)profile {
   SRRequest *running = [self requestForApp:app profile:profile];
-  if (running) {   // no-op while it is still launching
-    [running.session bringToFront];
-    return;
+  if (running) {
+    [running.session openWindow:SROpeningFront];
+  } else {
+    [self launchApp:app profile:profile replacing:nil];
   }
-  // the app's launch options (Launch With…): its runtime, device, arguments, environment
+}
+- (void)relaunchApp:(SRAppInfo *)app profile:(NSString *)profile {
+  SRRequest *r = [self requestForApp:app profile:profile];
+  if (r.session) {   // else it isn't running, or still waits for its simns
+    [self start:r.request replacing:r opening:SROpeningFront];
+  } else {
+    [self launchApp:app profile:profile];
+  }
+}
+- (void)relaunchAppWithItsOptions:(SRAppInfo *)app profile:(NSString *)profile {
+  SRRequest *r = [self requestForApp:app profile:profile];
+  if (r.session) {
+    [self launchApp:app profile:profile replacing:r];
+  } else {
+    [self launchApp:app profile:profile];
+  }
+}
+
+// Why an app can't run as its launch options say, or nil.
+static NSString *ProblemWithOptions(SRLaunchOptions *o, SRAppInfo *app) {
+  SRRuntime *rt = [SREnvironment defaultRuntimeForPlatform:app.platform];
+  if (!rt) {
+    return [NSString stringWithFormat:@"It is a %@ app, and no %@ Simulator runtime is installed. Install one in Xcode ▸ Settings ▸ Components.",
+                                      app.platform, app.platform];
+  }
+  rt = o.runtimeBuild ? [SREnvironment installedRuntimeWithBuild:o.runtimeBuild] : rt;
+  if (![rt.platform isEqualToString:app.platform]) {
+    return [NSString stringWithFormat:@"It is set to run on %@ runtime %@, which isn't installed. Choose another runtime in its Launch Options (in the launcher).",
+                                      app.platform, o.runtimeBuild];
+  }
+  if (o.deviceType && ![SREnvironment deviceTypeWithIdentifier:o.deviceType runtime:rt]) {
+    return [NSString stringWithFormat:@"It is set to run as device type %@, which %@ doesn't support. Choose another device in its Launch Options (in the launcher).",
+                                      o.deviceType, rt.name];
+  }
+  return nil;
+}
+
+// With the app's launch options (Launch With…).
+- (void)launchApp:(SRAppInfo *)app profile:(NSString *)profile replacing:(SRRequest *)before {
   SRLaunchOptions *o = [SRLaunchOptions optionsForAppAtPath:app.path profile:profile];
-  NSString *root = [SREnvironment defaultRuntimeForPlatform:app.platform].root;
-  if (!root) {
-    NSAlert *al = [NSAlert new];
-    al.messageText = [NSString stringWithFormat:@"Couldn't launch %@", app.name];
-    al.informativeText = [NSString stringWithFormat:@"It is a %@ app, and no %@ Simulator runtime is installed. Install one in "
-                                                     "Xcode ▸ Settings ▸ Components.", app.platform, app.platform];
-    [al runModal];
+  NSString *problem = ProblemWithOptions(o, app);
+  if (problem) {
+    SRRequest *r = [SRRequest new];
+    r.title = app.name;
+    r.opening = SROpeningFront;
+    [self couldNotStart:r because:problem told:NO];
     return;
   }
-  if (o.runtimeBuild && ![o.runtimeBuild isEqualToString:[SRRuntime runtimeAtRoot:root].build]) {
-    SRRuntime *own = [SREnvironment installedRuntimeWithBuild:o.runtimeBuild];
-    root = [own.platform isEqualToString:app.platform] ? own.root : nil;
-    if (!root) {
-      NSAlert *al = [NSAlert new];
-      al.messageText = [NSString stringWithFormat:@"Couldn't launch %@", app.name];
-      al.informativeText = [NSString stringWithFormat:@"It is set to run on %@ runtime %@, which isn't installed. Choose another "
-                                                       "runtime in its Launch Options (in the launcher).", app.platform, o.runtimeBuild];
-      [al runModal];
-      return;
-    }
-  }
-  SRDeviceType *device = nil;
-  if (o.deviceType && !(device = [SREnvironment deviceTypeWithIdentifier:o.deviceType runtime:[SRRuntime runtimeAtRoot:root]])) {
-    NSAlert *al = [NSAlert new];
-    al.messageText = [NSString stringWithFormat:@"Couldn't launch %@", app.name];
-    al.informativeText = [NSString stringWithFormat:@"It is set to run as device type %@, which %@ doesn't support. Choose another "
-                                                     "device in its Launch Options (in the launcher).",
-                                                     o.deviceType, [SRRuntime runtimeAtRoot:root].name ?: @"its runtime"];
-    [al runModal];
-    return;
-  }
-  SRRequest *r = [SRRequest new];
-  r.argv = [@[ app.executablePath ] arrayByAddingObjectsFromArray:o.launchArguments];
-  r.title = app.name;
-  r.appPath = app.path;
-  r.bundleID = app.bundleIdentifier;
-  r.runtimeRoot = root;
-  r.profile = profile;
-  r.withWatchApp = o.runsWatchApp;   // Launch Options ▸ Apple Watch ▸ Run … too
-  if (app.runsAsCopy) {
-    r.copiedApp = app.path;
-  }
-  r.device = device ?: [SREnvironment defaultDeviceTypeForRuntime:[SRRuntime runtimeAtRoot:root]];
-  r.env = [self environmentFrom:[SREnvironment processEnvironment] for:r extraLibrary:NSProcessInfo.processInfo.environment[@"SIMAPP_EXTRA_INSERT"]
-                      overrides:o.environmentVariables];
-  // no terminal: stdout/stderr go to the session's log window
-  int p[2];
-  pipe(p);
-  r.fd0 = open("/dev/null", O_RDONLY);
-  r.fd1 = p[1];
-  r.fd2 = dup(p[1]);
-  r.captureFD = p[0];
-  [self prepare:r];
+  NSMutableDictionary *d = [@{ @"argv": [@[ app.path ] arrayByAddingObjectsFromArray:o.launchArguments], @"env": [SREnvironment processEnvironment],
+                               @"variables": o.environmentVariables, @"withWatchApp": @(o.runsWatchApp), @"owner": SR_OWN } mutableCopy];
+  d[@"profile"] = profile;
+  d[@"runtime"] = o.runtimeBuild;
+  d[@"device"] = o.deviceType;
+  d[@"insert"] = NSProcessInfo.processInfo.environment[@"SIMAPP_EXTRA_INSERT"];
+  [self start:d replacing:before opening:SROpeningFront];
 }
 
 // ---------------------------------------------------------------- apps left behind
-// Quits headless apps nobody has used for SIMRUN_APP_IDLE seconds (default 1800, 0 = never): an agent that is done, or
-// gone, often forgets to. An app whose `simrun run` still waits for it ends with that.
+// Quits apps nobody has used for SIMRUN_APP_IDLE seconds (default 1800, 0 = never): an agent that is done, or gone, often
+// forgets to, and so does a person who has closed the window. Not under the eyes of someone who watches, nor within 5
+// minutes after; and an app whose `simrun run` still waits for it ends with that.
 - (void)quitUnusedApps {
   const char *e = getenv("SIMRUN_APP_IDLE");
   double limit = e ? atof(e) : 1800;
@@ -414,11 +432,13 @@ static BOOL ProcessGone(pid_t pid) {
   }
   [NSTimer scheduledTimerWithTimeInterval:MIN(limit / 4, 60) repeats:YES block:^(NSTimer *t) {
     for (SRRequest *r in [self runningInstances]) {
-      if (r.session.inUse || !r.session.usable) {
+      if (r.session.runsScript || r.inspectors) {
+        [r askedFor];
+      } else if (!r.session.usable) {
         r.lastUsed = [NSDate date];
       }
-      double unused = -r.lastUsed.timeIntervalSinceNow;
-      if (r.session.headless && !r.client && !r.endedBecause && unused >= limit) {
+      double unused = -r.lastUsed.timeIntervalSinceNow, unwatched = -(r.session.lastWatched ?: NSDate.distantPast).timeIntervalSinceNow;
+      if (!r.client && !r.endedBecause && unused >= limit && unwatched >= MIN(limit, 300)) {
         r.endedBecause = [NSString stringWithFormat:@"nobody had used it for %@", unused < 120 ? [NSString stringWithFormat:@"%.0f s", unused] : [NSString stringWithFormat:@"%.0f min", unused / 60]];
         LOG(@"quitting %@ (pid %d): %@", r.title, r.pid, r.endedBecause);
         [r.session terminate];
@@ -427,26 +447,73 @@ static BOOL ProcessGone(pid_t pid) {
   }];
 }
 
-// ---------------------------------------------------------------- idle exit (headless --serve only)
+// ---------------------------------------------------------------- windows
+- (NSArray<NSWindow *> *)openWindows {
+  NSMutableArray *open = [NSMutableArray array];
+  for (NSWindow *w in NSApp.windows) {
+    if (![w isKindOfClass:NSPanel.class] && (w.styleMask & NSWindowStyleMaskTitled) && (w.visible || w.miniaturized || [_hidden containsObject:w])) {
+      [open addObject:w];
+    }
+  }
+  return open;
+}
+- (void)closeWindows {
+  for (NSWindow *w in self.openWindows) {
+    if (w.attachedSheet) {
+      [w endSheet:w.attachedSheet];
+    }
+    [w close];
+  }
+}
+- (void)applicationWillHide:(NSNotification *)n {
+  _hidden = [NSHashTable weakObjectsHashTable];
+  for (NSWindow *w in self.openWindows) {
+    [_hidden addObject:w];
+  }
+}
+- (void)applicationDidUnhide:(NSNotification *)n {
+  _hidden = nil;
+}
+- (void)windowWillClose:(NSNotification *)n {
+  [_hidden removeObject:n.object];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (!self.openWindows.count) {
+      NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
+    }
+    [self scheduleIdleCheck];
+  });
+}
+
+// ---------------------------------------------------------------- idle exit
+- (BOOL)hasRuns {
+  return _active.count || _pending.count || _preparing.count;
+}
 - (BOOL)inUse {
-  return _mode != SRModeServe || _interactive || SRHub.isOpen || _active.count || _pending.count || _preparing.count;
+  NSMutableArray *windows = [self.openWindows mutableCopy];
+  for (SRRequest *r in _ended) {
+    [windows removeObject:r.endedSession.window];
+  }
+  return self.hasRuns || windows.count;
 }
 - (void)scheduleIdleCheck {
-  if (self.inUse) {
-    return;
-  }
+  [_idleTimer invalidate];
+  _idleTimer = nil;
   const char *e = getenv("SIMRUND_IDLE");
   double idle = e ? atof(e) : 600;
-  if (idle <= 0) {
+  if (idle <= 0 || self.hasRuns || self.openWindows.count) {
     return;
   }
-  [_idleTimer invalidate];
   _idleTimer = [NSTimer scheduledTimerWithTimeInterval:idle repeats:NO block:^(NSTimer *t) {
-    if (!self.inUse) {
+    if (!self.hasRuns && !self.openWindows.count) {   // else the end of that schedules it again
       LOG(@"idle for %.0f s, exiting", idle);
-      [NSApp terminate:nil];
+      [self end];
     }
   }];
+}
+- (void)end {
+  _ending = YES;
+  [self closeWindows];   // AppKit doesn't quit under a sheet
+  [NSApp terminate:nil];
 }
 @end
 

@@ -1,0 +1,82 @@
+#!/bin/zsh -f
+# check: own-server
+# The life of a run: whose it is, what a command is checked against, what is left of it on disk, and that a person's Quit
+# ends neither it nor its SimRun, and that an app runs once in a profile (docs/architecture.md).
+fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }
+cat > $TMP/ask.py <<'P'
+import json, os, plistlib, socket, struct, sys
+s = socket.socket(socket.AF_UNIX)
+s.connect(os.environ['SIMRUND_SOCKET'])
+data = plistlib.dumps(json.loads(sys.argv[1]), fmt=plistlib.FMT_BINARY)
+s.sendall(struct.pack('=I', len(data)) + data)
+size = struct.unpack('=I', s.recv(4, socket.MSG_WAITALL))[0]
+print(json.dumps(plistlib.loads(s.recv(size, socket.MSG_WAITALL)), default=str))
+P
+ask() { python3 $TMP/ask.py $1; }
+of() { python3 -c "import json, sys; d = json.load(sys.stdin); print($1)"; }   # of <expression on the reply d>
+run() { of "next((i['$2'] for i in d['instances'] if i.get('profile') == '$1'), '')" <<< "$(ask '{"action": "list"}')"; }   # run <profile> <key>
+launch='import os, subprocess, sys; sys.exit(subprocess.call(["simrun", "run", "--detach", "--headless", "-p", sys.argv[1], os.environ["APPS"] + "/Hello.app"], stdout=subprocess.DEVNULL))'
+print -r -- $launch > $TMP/gemini
+print -r -- $launch > $TMP/build.py
+runs=$(dirname $SIMRUND_SOCKET)/runs
+waits() { for i in {1..100}; do eval $1 && return; sleep 0.1; done; fail $2; }   # what is on disk comes a moment later
+record() { plutil -extract $2 raw -o - $runs/$1.plist; }
+
+mkdir -p $runs
+for i in {1..60}; do plutil -create binary1 $runs/old-$i.plist; done
+touch -t 202001010000 $runs/old-*
+python3 $TMP/gemini agent || fail "launch by an agent's script"
+python3 $TMP/build.py plain || fail "launch by a script"
+[[ $(run agent owner) == gemini && $(run agent by) == agent ]] || fail "an agent's script isn't its run's owner: $(run agent owner)"
+mkdir -p $TMP/node_modules/@anthropic-ai/claude-agent-sdk
+print -r -- $launch > $TMP/node_modules/@anthropic-ai/claude-agent-sdk/cli.js
+python3 $TMP/node_modules/@anthropic-ai/claude-agent-sdk/cli.js sdk && [[ $(run sdk owner) == claude-agent-sdk ]] || fail "an agent's package isn't its run's owner: $(run sdk owner)"
+simrun quit Hello -p sdk || fail "quit"
+[[ $(run plain owner) != (python3|Python|build*) ]] || fail "a plain script is an owner"
+waits '(( $(ls $runs/old-* | wc -l) == 50 ))' "old runs pile up"
+
+first=$(run agent launchID)
+simrun relaunch Hello -p agent > /dev/null || fail "relaunch"
+second=$(run agent launchID)
+[[ -n $second && $second != $first && $(run agent owner) == gemini ]] || fail "the relaunched app isn't another run of the same owner"
+[[ $(ask '{"action": "quit", "instance": "'$first'"}' | of 'd["code"]') == app_exited ]] || fail "a command for the ended run"
+[[ $(run agent launchID) == $second ]] || fail "it reached the run that took its place"
+waits '[[ -s $runs/$first.jpeg && $(record $first crashed) == false && $(record $first exit.reason) == "was quit" ]]' "record of an app that was quit"
+record $second ended 2> /dev/null && fail "a running app has ended"
+
+copies() { of "len([i for i in d['instances'] if i.get('profile') == '$1'])" <<< "$(ask '{"action": "list"}')"; }   # copies <profile>
+twice() {   # twice <profile> <arguments of simrun>: at once
+  local first; simrun ${@:2} > $TMP/first 2>&1 & first=$!
+  simrun ${@:2} > $TMP/second 2>&1; local second=$?; wait $first; results="$? $second"
+  [[ $(copies $1) == 1 ]] || fail "$(copies $1) copies in one profile after two at once: $*"
+}
+twice once run --detach --headless -p once $APPS/Hello.app
+[[ $results == ("0 7"|"7 0") ]] || fail "two launches at once ended with $results"
+ended=$(run once launchID)
+simrun quit Hello -p once || fail "quit"
+twice once relaunch $ended
+holder=$(run once launchID)
+simrun relaunch $ended > /dev/null 2> $TMP/err; [[ $? == 7 && $(run once launchID) == $holder && $(copies once) == 1 ]] || { cat $TMP/err; fail "relaunch of an ended run while another has its profile"; }
+simrun quit Hello -p once || fail "quit"
+
+simrun run --headless -p attached $APPS/Hello.app > /dev/null 2>&1 &
+waits '[[ -n $(run attached launchID) ]]' "launch in a terminal"
+simrun relaunch Hello -p attached > /dev/null || fail "relaunch of a terminal's run"
+[[ $(run attached log) == ${SIMRUND_LOG:h}/apps/Hello-attached.log ]] || fail "a relaunched terminal's run logs to: $(run attached log)"
+simrun quit Hello -p attached || fail "quit"
+
+simrun run $TESTS/crashtest segv > $TMP/crash 2>&1
+rm -f "$(sed -n 's/^full report: //p' $TMP/crash)"
+crash=$(grep -l crashtest $runs/*.plist)
+waits '[[ $(record $crash:t:r exit.why) == KERN_INVALID_ADDRESS* && $(record $crash:t:r crashed) == true && $(record $crash:t:r exit.signal) == SIGSEGV ]]' "record of a crash"
+
+server=$(simrun status --json | of 'd["pid"]')
+osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($server).terminate" > /dev/null || fail "quit it as a person does"
+sleep 1
+kill -0 $server && [[ $(run agent launchID) == $second ]] || fail "a person's Quit ended SimRun or its apps"
+[[ $(ask '{"action": "retire"}' | of 'd["code"]') == in_use ]] || fail "it retired from its apps"
+simrun quit Hello -p agent && simrun quit Hello -p plain || fail "quit"
+[[ $(ask '{"action": "retire"}' | of 'd["ok"]') == True ]] || fail "it doesn't retire after a person's Quit"
+while kill -0 $server 2> /dev/null; do sleep 0.1; done
+[[ -n $(record $second ended) ]] || fail "the record didn't outlive SimRun"
+echo ok

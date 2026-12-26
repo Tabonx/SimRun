@@ -308,7 +308,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   NSString *insert;
   NSArray *env = [self environmentFor:target plan:planFile clock:clock insert:&insert];
   NSMutableDictionary *req = [@{ @"action": @"run", @"env": env, @"insert": insert, @"profile": profile,
-                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath, @"owner": SROwnerOf(getppid()) ?: @"SimRun",
+                                 @"cwd": NSFileManager.defaultManager.currentDirectoryPath, @"owner": SROwnerOf(getppid()) ?: @"",
                                  @"argv": [[@[ target.host ] arrayByAddingObjectsFromArray:target.arguments ?: @[]] arrayByAddingObjectsFromArray:self.appArguments] } mutableCopy];
   req[@"device"] = self.options[@"device"];
   req[@"runtime"] = self.options[@"runtime"];

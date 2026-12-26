@@ -201,7 +201,7 @@
           if (r.session.pid == pid) {
             SRPickerApp *a = [SRPickerApp new];
             a.window = r.session.window;
-            a.headless = r.session.headless;
+            a.headless = !r.session.windowOpen || !r.session.inControl;
             a.presets = r.pickPresets;
             return a;
           }

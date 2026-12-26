@@ -7,9 +7,7 @@
 @interface SRHub : NSObject
 + (instancetype)shared;
 - (instancetype)initWithWatch:(SRWatch *)watch;
-- (void)show;
-+ (BOOL)isOpen;                          // the shared one
-@property (copy) dispatch_block_t onClose;
+- (void)showInFront:(BOOL)front;         // else behind the window in front
 @property (readonly) SRWatch *watch;
 @property (readonly) NSWindow *window;   // tests draw it without showing it
 @property (nonatomic, copy) NSString *search;

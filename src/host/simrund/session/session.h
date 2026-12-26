@@ -7,23 +7,39 @@
 
 @class SRSession, SRLayerMirror, SRScriptRun, SRTemplate;
 typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
+typedef NS_ENUM(NSInteger, SROpening) { SROpeningNone, SROpeningBehind, SROpeningFront };   // behind the window in front, or with the focus
 
 @interface SRSession : NSObject <NSWindowDelegate>
 @property (readonly) pid_t pid;
 @property (readonly) NSString *title;
 @property (copy) SRSessionExitHandler onExit;
-// The window stays hidden until the app presents its first frame (no blank window while it launches); then it is
-// placed, shown, `ready` becomes YES and onReady runs.
+// `ready` becomes YES, the window opens and onReady runs once the app presents its first frame (no blank window while it
+// launches).
 @property (readonly, getter=isReady) BOOL ready;
 @property (copy) void (^onReady)(SRSession *session);
 // Calls `launch` with a template for a helper process that the app wants, or nil; the app then starts it itself.
 @property (copy) void (^templateForHelper)(NSArray<NSString *> *argv, NSArray<NSString *> *env, void (^launch)(SRTemplate *t));
 @property (copy) NSString *appPath;           // the .app this session runs (nil for bare binaries)
+
+// ---- its window. The app doesn't need one: it renders, and screenshots, scripts and inspection work as usual.
 @property (readonly) NSWindow *window;
-// Headless (`simrun run --headless`): the window is never shown and SimRun is never brought forward; the app still
-// renders, and screenshots, scripts and inspection work as usual. Set before -spawnArgv:…. -bringToFront shows the
-// window after all (the launcher asked for the app), and the session stops being headless.
-@property (nonatomic, getter=isHeadless) BOOL headless;
+@property (readonly) BOOL windowOpen;                 // minimized too
+@property SROpening opening;                          // how it opens with the first frame. Set before -spawnArgv:…, as the next two
+@property SRSession *predecessor;                     // the run that this one starts again: if its window is still open, this one's takes its place
+@property BOOL personal;                              // a person's run, not an agent's
+- (void)openWindow:(SROpening)how;                    // once ready; one that is open doesn't move for SROpeningBehind
+- (void)closeWindow;
+@property (copy) dispatch_block_t onWindowClose;      // the app goes on
+// It stays open after the app's end if that failed (a crash, an exit status) without -terminate, or if this is YES
+// because the app is about to be started again.
+@property BOOL keepsWindow;
+@property (nonatomic, copy) NSString *notice;         // over the last picture
+
+// ---- a person at it, here or in a browser (remote control). Watching is no use, and none of it is the app's own business.
+@property (readonly) BOOL inControl;                  // a person's run always, an agent's from their first click or key in it until its window closes
+@property (readonly) NSDate *lastInput;               // their last click or key, nil before the first
+@property (readonly) BOOL watched;                    // they have its window, its layers or its screen elsewhere before them
+@property (readonly) NSDate *lastWatched;             // nil: never
 
 // Creates the window and the session port (what the app finds in mach_ports_lookup()[0]: frames + its input port).
 // `screenSize` (points) and `cornerRadius` are the simulated device's screen; the window follows the size of the frames
@@ -33,16 +49,15 @@ typedef void (^SRSessionExitHandler)(SRSession *session, int waitStatus);
 // as a fork of `launchTemplate` if that is given and can.
 - (BOOL)spawnArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env cwd:(NSString *)cwd
         bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds from:(SRTemplate *)launchTemplate error:(NSString **)error;
-@property (readonly) BOOL inUse;          // a script is running in it, or someone watches its layers or its screen (remote control)
+@property (readonly) BOOL runsScript;
 @property (readonly) BOOL terminated;     // -terminate or -terminateUntold was called: the app's end is no crash
 @property (readonly) NSString *output;   // what -captureOutputFrom: collected (its tail); nil if it doesn't
-- (void)terminate;   // end the app (window closed / client went away / Quit App)
+- (void)terminate;   // end the app (client went away / Quit App)
 - (void)terminateUntold;   // at once, as iOS ends a suspended app and XCTest one under test
 // Stopped in the background, as iOS suspends apps: every script and command that needs it running wakes it first.
 @property (readonly, getter=isSuspended) BOOL suspended;
 @property (readonly) BOOL expired;   // ended because its background time was up
 - (void)wake;
-- (void)bringToFront;   // shows the window (once ready), and SimRun with it
 // Collect the app's stdout/stderr from `fd` (read end of a pipe; the session owns it) into the log window and
 // ~/Library/Logs/SimRun/<title>.log. Used for apps launched from the launcher (no terminal).
 - (void)captureOutputFrom:(int)fd;

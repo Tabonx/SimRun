@@ -1,5 +1,6 @@
 // keychainwindow.m — see keychainwindow.h.
 #import "keychainwindow.h"
+#import "window.h"
 #import "device/environment.h"
 #include <sys/stat.h>
 #include "keychain.h"
@@ -189,8 +190,7 @@ static NSString *Describe(NSDictionary *item) {
     [self applyFilter];
   }
   [self reloadIfChanged];
-  [_window makeKeyAndOrderFront:nil];
-  [NSApp activateIgnoringOtherApps:YES];
+  SROpenWindow(_window, YES);
 }
 
 - (NSTableColumn *)column:(NSString *)key title:(NSString *)title width:(CGFloat)w {
