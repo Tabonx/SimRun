@@ -27,6 +27,75 @@
   notify_post(SIMRUND_CHANGED);
 }
 
+- (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening {
+  if (before.session.keepsWindow) {
+    return;   // it is being started again already
+  }
+  if (before.session) {
+    before.session.keepsWindow = YES;
+    [before afterExit:^{
+      [self start:request replacing:before opening:opening];
+    }];
+    [before.session terminate];
+    return;
+  }
+  NSMutableDictionary *d = [request mutableCopy];
+  d[@"launch"] = nil;   // what it was launched for once
+  SRRequest *r = [SRRequest new];
+  r.replaces = before;
+  NSString *err = [self prepareClientRun:r request:d];
+  r.opening = opening;
+  if (!err && [d[@"detach"] isEqual:@YES]) {
+    err = [self openLogOf:r];
+  } else if (!err) {   // no terminal: stdout/stderr go to the session's log window
+    int p[2];
+    pipe(p);
+    r.fd0 = open("/dev/null", O_RDONLY);
+    r.fd1 = p[1];
+    r.fd2 = dup(p[1]);
+    r.captureFD = p[0];
+  }
+  if (err) {
+    [self couldNotStart:r because:err told:NO];
+    return;
+  }
+  [self quit:r after:(pid_t)[d[@"while"] intValue]];
+  [self prepare:r];
+}
+
+- (void)couldNotStart:(SRRequest *)r because:(NSString *)err told:(BOOL)told {
+  LOG(@"launch failed: %@", err);
+  NSString *what = [NSString stringWithFormat:@"Couldn't launch %@", r.title ?: r.replaces.title];
+  if (r.replaces.endedSession) {
+    r.replaces.endedSession.notice = [NSString stringWithFormat:@"%@\n\n%@", what, err];
+  } else if (!told && r.opening == SROpeningFront) {
+    NSAlert *al = [NSAlert new];
+    al.messageText = what;
+    al.informativeText = err;
+    [al runModal];
+  }
+  r.replaces = nil;
+}
+
+// The window that a run which has failed left open, for another run of the same app: the crash is dealt with.
+- (SRRequest *)windowLeftFor:(SRRequest *)r {
+  for (SRRequest *old in r.opening == SROpeningNone ? @[] : _ended.reverseObjectEnumerator.allObjects) {
+    if (old.endedSession && old.byPerson == r.byPerson && [old.identifier isEqual:r.identifier] && SameProfile(old.profile, r.profile)) {
+      return old;
+    }
+  }
+  return nil;
+}
+
+// What a window that outlives its app says: that of `r`, or the one it was to take over.
+- (void)showEndOf:(SRRequest *)r in:(SRSession *)window {
+  NSDictionary *exit = [self describeExit:r][@"exit"];
+  NSMutableArray *lines = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"%@ %@", r.title, exit[@"reason"]]];
+  [lines addObjectsFromArray:exit[@"why"] ? @[ exit[@"why"] ] : @[]];
+  [lines addObjectsFromArray:exit[@"where"] ? @[ exit[@"where"] ] : @[]];
+  window.notice = [lines componentsJoinedByString:@"\n\n"];
+}
+
 // A device build and an unsealed app run as a copy (devicebuild.h). Making one takes a moment, on another queue; `r`
 // waits in _preparing meanwhile. Then, or right away for any other app, it is enqueued.
 - (void)prepare:(SRRequest *)r {
@@ -39,7 +108,7 @@
   _idleTimer = nil;
   [_preparing addObject:r];
   [self appsChanged];
-  if (r.clientRequest && r.fd2 >= 0) {
+  if (r.fd2 >= 0) {
     dprintf(r.fd2, "simrun: %s can't run as it is built; converting and signing a copy\n", r.copiedApp.lastPathComponent.UTF8String);
   }
   NSString *app = r.copiedApp;
@@ -193,7 +262,7 @@
   if (!min || [min compare:rt.version options:NSNumericSearch] != NSOrderedDescending) {
     return nil;
   }
-  NSString *how = r.clientRequest
+  NSString *how = ![r.owner isEqual:SR_OWN]
       ? @"Run it on a newer runtime with simrun run --runtime (simrun runtimes lists them)."
       : [platform isEqualToString:SRPlatformIOS]
       ? @"Choose a newer runtime for it in its Launch Options (in the launcher), or for SimRun in SimRun ▸ iOS Runtime."
@@ -223,10 +292,20 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   SRSession *s = [[SRSession alloc] initWithTitle:title screenSize:ScreenSize(vars)
                                      cornerRadius:SRDeviceCornerRadius(vars[@"SIMULATOR_CAPABILITIES"])];
   s.appPath = r.appPath;
-  s.headless = r.headless;
+  s.opening = r.opening;
+  s.personal = r.byPerson;
+  r.replaces = r.replaces.endedSession ? r.replaces : [self windowLeftFor:r];
+  s.predecessor = r.replaces.endedSession;
   r.session = s;
   [_active addObject:r];
   __weak SRServer *weakSelf = self;
+  __weak SRRequest *weakRequest = r;
+  s.onWindowClose = ^{
+    [weakSelf appsChanged];
+    dispatch_async(dispatch_get_main_queue(), ^{   // the window is still closing, and the session has it
+      weakRequest.endedSession = nil;
+    });
+  };
   s.onExit = ^(SRSession *session, int status) {
     [weakSelf finish:r status:status];
   };
@@ -239,8 +318,8 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     };
   }
   s.onReady = ^(SRSession *session) {
-    SRServer *me = weakSelf;
-    [me appsChanged];
+    weakRequest.replaces = nil;
+    [weakSelf appsChanged];
   };
   NSString *err = nil;
   mach_port_t ns = MACH_PORT_NULL;
@@ -283,23 +362,17 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     [_pasteboard isolatePid:s.pid];
   }
   if (!ok) {
-    LOG(@"launch failed: %@", err ?: @"no namespace");
+    err = err ?: @"The SimRun helper (simns) did not respond.";
     if (r.captureFD >= 0) {
       close(r.captureFD);
       r.captureFD = -1;
     }
-    [r.client finish:SRError(@"launch_failed", @"%@", err ?: @"simns did not create a namespace")];
-    r.client = nil;
     [s terminate];
     [_active removeObject:r];
-    if (r.onLaunch) {
-      [self launched:r error:err ?: @"simns did not create a namespace"];
-    } else if (!r.clientRequest && !r.headless) {
-      NSAlert *al = [NSAlert new];
-      al.messageText = [NSString stringWithFormat:@"Couldn't launch %@", r.title];
-      al.informativeText = err ?: @"The SimRun helper (simns) did not respond.";
-      [al runModal];
-    }
+    [self couldNotStart:r because:err told:r.client || r.onLaunch];
+    [r.client finish:SRError(@"launch_failed", @"%@", err)];
+    r.client = nil;
+    [self launched:r error:err];
     [self appsChanged];
     [self scheduleIdleCheck];
     return;
@@ -339,28 +412,14 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     if (![app.platform isEqualToString:SRPlatformWatchOS] || [self requestForApp:app profile:nil]) {
       continue;
     }
-    SRRuntime *rt = [SREnvironment defaultRuntimeForPlatform:SRPlatformWatchOS];
-    if (!rt) {
+    if (![SREnvironment defaultRuntimeForPlatform:SRPlatformWatchOS]) {
       LOG(@"%@ has a Watch app, but no watchOS runtime is installed", r.title);
       return;
     }
-    SRRequest *w = [SRRequest new];
-    w.argv = @[ app.executablePath ];
-    w.title = app.name;
-    w.appPath = app.path;
-    w.bundleID = app.bundleIdentifier;
-    w.runtimeRoot = rt.root;
-    w.device = [SREnvironment defaultDeviceTypeForRuntime:rt];
-    w.headless = r.headless;
-    w.env = [self environmentFrom:[SREnvironment processEnvironment] for:w extraLibrary:nil overrides:nil];
-    int p[2];
-    pipe(p);
-    w.fd0 = open("/dev/null", O_RDONLY);
-    w.fd1 = p[1];
-    w.fd2 = dup(p[1]);
-    w.captureFD = p[0];
     LOG(@"running %@'s Watch app %@", r.title, app.name);
-    [self prepare:w];
+    NSMutableDictionary *d = [@{ @"argv": @[ app.path ], @"env": [SREnvironment processEnvironment], @"headless": @(r.headless) } mutableCopy];
+    d[@"owner"] = r.owner;
+    [self start:d replacing:nil opening:r.opening];
   }
 }
 
@@ -388,22 +447,37 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   [_active removeObject:r];
   [_ended addObject:r];
   if (_ended.count > 100) {
-    [_ended removeObjectAtIndex:0];
+    [_ended removeObjectAtIndex:[_ended indexOfObjectPassingTest:^BOOL(SRRequest *old, NSUInteger i, BOOL *stop) {
+      return !old.endedSession;
+    }]];
   }
+  BOOL relaunches = r.session.keepsWindow;
+  SRSession *window = r.session.windowOpen ? r.session : r.replaces.endedSession;   // the latter: it never got one
+  void (^tell)(void) = ^{
+    if (r.wasQuit && !relaunches) {
+      [window closeWindow];
+    } else if (window.windowOpen && !relaunches) {
+      [self showEndOf:r in:window];
+    }
+  };
   void (^answer)(void) = ^{
     if (r.crash) {
+      tell();
       LOG(@"%@", r.crash.text);
       [r.client send:@{ @"crash": r.crash.text }];
     }
     [r.client finish:@{ @"exit": @(status) }];
     r.client = nil;
   };
+  [r didExit:status];
+  tell();
+  r.replaces = nil;
   if (r.crash) {
     [r.crash whenExplained:answer];
   } else {
     answer();
   }
-  [r didExit:status];
+  [self updateQuitItem:NSApp.keyWindow];
   [self appsChanged];
   [self scheduleIdleCheck];
 }

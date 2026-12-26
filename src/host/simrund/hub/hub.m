@@ -2,6 +2,7 @@
 #import "hub.h"
 #import "card.h"
 #import "running/running.h"
+#import "window.h"
 
 static const CGFloat kMargin = 20, kGap = 14;
 static NSToolbarItemIdentifier const kStopItem = @"stop-unused", kSearchItem = @"search";
@@ -205,29 +206,21 @@ static SRHub *hub;
   return item;
 }
 
-- (void)show {
-  if (!_window.visible) {
+- (void)showInFront:(BOOL)front {
+  if (!_window.visible && !_window.miniaturized) {
     [_window center];
     _window.frameAutosaveName = @"SRHub";
-  }
-  if (NSApp.activationPolicy != NSApplicationActivationPolicyRegular) {
-    NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
+  } else if (!front) {
+    return;
   }
   _watch.watching = YES;
-  [_window makeKeyAndOrderFront:nil];
-  [NSApp activateIgnoringOtherApps:YES];
-}
-+ (BOOL)isOpen {
-  return hub.window.visible || hub.window.miniaturized;
+  SROpenWindow(_window, front);
 }
 - (void)windowDidChangeOcclusionState:(NSNotification *)n {
   _watch.watching = (_window.occlusionState & NSWindowOcclusionStateVisible) != 0;
 }
 - (void)windowWillClose:(NSNotification *)n {
   _watch.watching = NO;
-  if (self.onClose) {
-    dispatch_async(dispatch_get_main_queue(), self.onClose);
-  }
 }
 
 // ---------------------------------------------------------------- what it shows
@@ -315,8 +308,8 @@ static SRHub *hub;
     _stopUnused.title = title;
   }
   _stopUnused.enabled = unused > 0;
-  _stopUnused.toolTip = [NSString stringWithFormat:unused ? @"Stops what has no window and nobody has used for %@. It asks first."
-                                                          : @"Everything has a window or was used in the last %@", SRDescribeDuration(kSRLeftBehind)];
+  _stopUnused.toolTip = [NSString stringWithFormat:unused ? @"Stops what nobody watches or has used for %@. It asks first."
+                                                          : @"Somebody watches or has used everything in the last %@", SRDescribeDuration(kSRLeftBehind)];
   _empty.hidden = shown.count > 0;
   _emptyTitle.stringValue = _search.length ? [NSString stringWithFormat:@"Nothing matches “%@”", _search] : _watch.ready ? @"Nothing is running" : @"Looking around…";
   _emptyText.stringValue = _search.length || !_watch.ready ? @"" : @"The apps of every SimRun on this Mac and all booted simulators show up here by themselves.";
@@ -373,9 +366,9 @@ static SRHub *hub;
       [NSApp yieldActivationToApplication:app];
     }
   }
-  NSString *instance = @(t.pid).description;
+  NSString *instance = t.instance;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSString *problem = SRAskServer(server[@"socket"], @{ @"action": @"front", @"instance": instance }, 5)[@"error"];
+    NSString *problem = SRAskServer(server[@"socket"], @{ @"action": @"front", @"instance": instance, @"owner": SR_OWN }, 5)[@"error"];
     dispatch_async(dispatch_get_main_queue(), ^{
       if (problem) {
         [self->_watch thing:t failed:problem];

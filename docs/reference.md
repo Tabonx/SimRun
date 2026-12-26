@@ -17,7 +17,7 @@ bundle ID.
 | `simrun logs [<pid \| app>] [-p <profile>] [-n <lines>] [-f]` | The end of a detached app's output (default 100 lines), also after it has exited, and why it did; without an app, of SimRun's own log. `-f`: follow it |
 | `simrun list [--all]` | The running apps: pid, app (marked headless), profile, device, runtime. `--all`: those of every SimRun on this Mac and the booted simulators ([hub.md](hub.md)) |
 | `simrun hub` | Open the window with all of that, live |
-| `simrun show <pid \| app> [-p <profile>]` | Bring a running app's window to the front; a headless app gets one |
+| `simrun show <pid \| app> [-p <profile>]` | Open a running app's window in front; for an agent, behind the others |
 | `simrun quit <pid \| app> [-p <profile>]` | Quit a running app (`-p` picks among its profiles); returns once it has exited |
 | `simrun screenshot <pid \| app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>] [--now]` | Save the app's screen (default `./<app>.png`) at its own size or smaller, once nothing moves on it and no request is under way, after 2 s at the latest ([cli.md](cli.md#screenshots)). `--now`, and always with `--clock manual`: as it last drew it |
 | `simrun diff [--exact] [--ignore <x,y,width,height>]… [-o <file.png>] <a.png> <b.png>` | Whether two screenshots show the same, and where not; exits 1 if they don't ([cli.md](cli.md#screenshots)) |
@@ -88,9 +88,9 @@ them in Launch With….
 | `SIMRUND_MOTION=none` | SimRun is a Mac without motion sensors: apps' accelerometer, gyro and device motion are unavailable ([motion.md](motion.md)) |
 | `SIMRUND_CAMERA=none` | SimRun is a Mac without cameras: apps' `AVCaptureDevice` video discovery, MobileGestalt camera keys and `UIImagePickerController(.camera)` report unavailable ([camera.md](camera.md)) |
 | `SIMRUND_PERMISSIONS=microphone:denied,camera:denied,audio-capture:authorized` | SimRun pretends macOS has given it these permissions (`denied`, `authorized`, `restricted` or `undetermined`), never asking macOS: to test what apps do without the microphone or camera ([microphone.md](microphone.md#permission), [camera.md](camera.md#permission)) |
-| `SIMRUND_IDLE=secs` | SimRun, started headless by `simrun`, quits after this long without apps (default 600, 0 = never) |
+| `SIMRUND_IDLE=secs` | SimRun quits after this long without apps and windows (default 600, 0 = never) |
 | `SIMRUN_PROFILE_IDLE=secs` | SimRun deletes profiles that only headless runs have used once nobody has used them for this long (default a week, 0 = never) ([architecture.md](architecture.md#data-containers)) |
-| `SIMRUN_APP_IDLE=secs` | SimRun quits headless apps nobody has used for this long (default 1800, 0 = never) ([cli.md](cli.md#launching)) |
+| `SIMRUN_APP_IDLE=secs` | SimRun quits apps nobody has used for this long (default 1800, 0 = never) ([cli.md](cli.md#launching)) |
 | `SIMRUN_REMOTE_PORT=port` | Remote control's port (default 7810) ([remote.md](remote.md)) |
 | `SIMRUN_REMOTE_ICE=json` | Remote control's STUN/TURN servers, a JSON array of `{urls, username?, credential?}` (default Google's public STUN; `[]` none) |
 | `SIMRUN_REMOTE_LOG=1` | WebRTC's own log (info level) in SimRun's log |
@@ -126,8 +126,8 @@ them in Launch With….
 
 ## Keyboard shortcuts
 
-In an app window: ⌘R relaunch, ⌥⌘R relaunch with other launch options, ⌘L log (the app's stdout/stderr), ⌥⌘I Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌘Q or ⌘W quit the app, ⌘0 launcher, ⇧⌘K Keychain
-window, ⌥⌘Q quit SimRun (⌘Q in SimRun's own windows). Edit menu commands (undo, redo, cut, copy, paste, delete,
+In an app window: ⌘R relaunch, ⌥⌘R relaunch with other launch options, ⌘L log (the app's stdout/stderr), ⌥⌘I Show Layers: tree, live copy (flat or 3D) and inspector (inspect.md), ⌘Q quit the app, ⌘W close the window (the app goes on), ⌘0 launcher, ⇧⌘K Keychain
+window, ⌥⌘Q quit SimRun, which closes its windows (⌘Q in SimRun's own windows). Edit menu commands (undo, redo, cut, copy, paste, delete,
 select all) go to the app while one of its windows is key.
 
 ## Known gaps

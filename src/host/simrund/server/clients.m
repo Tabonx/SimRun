@@ -98,9 +98,6 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       }
       if ([action isEqual:@"show"]) {   // another SimRun instance handed over
         close(c);
-        self->_interactive = YES;
-        [self->_idleTimer invalidate];
-        self->_idleTimer = nil;
         [self->_launcher show];
         NSArray *open = d[@"open"];
         if ([open isKindOfClass:NSArray.class] && open.count) {
@@ -169,7 +166,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       if (retires || [action isEqual:@"stop"]) {
         SendReply(c, @{ @"ok": @YES }, ^{
           LOG(@"stopped by a client");
-          [NSApp terminate:nil];
+          [self end];
         });
         return;
       }
@@ -310,6 +307,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     return;
   }
   __weak SRSession *s = r.session;   // it holds the observer, which holds finish
+  __weak SRRequest *used = r;
   BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
   __block id token = nil;
   __block BOOL closed = NO;
@@ -320,6 +318,8 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       return;
     }
     closed = YES;
+    used.inspectors--;
+    used.lastUsed = [NSDate date];
     [s removeLayerObserver:token];
     token = nil;
     [client finish:last];
@@ -373,6 +373,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
                                   : SRError(@"timeout", @"%@ is still launching", r.title)];
     return;
   }
+  r.inspectors += !closed;
   // the client going away (Ctrl-C on --watch) stops it
   client.onGone = ^{
     finish(nil);
@@ -391,7 +392,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       return @"Bad request";
     }
   }
-  r.clientRequest = d;
+  r.request = d;
   r.cwd = SRString(d, @"cwd") ?: @"/";
   NSString *target = argv.firstObject;
   if (!target.absolutePath) {
@@ -436,6 +437,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   }
   r.profile = [SREnvironment normalizedProfile:SRString(d, @"profile")];
   r.headless = [d[@"headless"] isEqual:@YES];
+  r.opening = r.headless ? SROpeningNone : SRIsPerson(d[@"caller"] ?: r.owner) ? SROpeningFront : SROpeningBehind;
   r.withWatchApp = [d[@"withWatchApp"] isEqual:@YES];
   for (NSString *p in [d[@"writable"] isKindOfClass:NSArray.class] ? d[@"writable"] : @[]) {
     if (![p isKindOfClass:NSString.class] || !p.absolutePath) {
@@ -487,7 +489,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       }
     }
   }
-  r.env = [self environmentFrom:env for:r extraLibrary:SRString(d, @"insert") overrides:SRLaunchVariables(d)];
+  NSMutableDictionary *vars = [NSMutableDictionary dictionary];
+  [vars addEntriesFromDictionary:[d[@"variables"] isKindOfClass:NSDictionary.class] ? d[@"variables"] : @{}];
+  [vars addEntriesFromDictionary:SRLaunchVariables(d) ?: @{}];
+  r.env = [self environmentFrom:env for:r extraLibrary:SRString(d, @"insert") overrides:vars];
   return nil;
 }
 
@@ -505,15 +510,18 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   if (r.profile) {
     m[@"profile"] = r.profile;
   }
-  m[@"cwd"] = r.clientRequest ? r.cwd : nil;
+  m[@"launchID"] = r.launchID;
+  m[@"cwd"] = SRString(r.request, @"cwd");
   m[@"attached"] = @(r.client != nil);
-  m[@"owner"] = SRString(r.clientRequest, @"owner") ?: @"SimRun";
+  m[@"owner"] = r.owner ?: SR_OWN;
+  m[@"by"] = r.byPerson ? @"person" : @"agent";
+  m[@"watched"] = @(r.session.watched);
   m[@"started"] = r.started;
-  m[@"lastUsed"] = r.session.inUse ? [NSDate date] : r.lastUsed;
+  m[@"lastUsed"] = r.session.runsScript || r.inspectors ? [NSDate date] : r.lastUsed;
   if (r.device.name) {
     m[@"device"] = r.device.name;
   }
-  if (r.session ? r.session.headless : r.headless) {
+  if (r.session.isReady ? !r.session.windowOpen : r.headless) {
     m[@"headless"] = @YES;
   }
   if (r.session.suspended) {
@@ -541,9 +549,14 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
   return [names componentsJoinedByString:@", "];
 }
 
-// The running instance `spec` names: a pid, or an app (its name, bundle ID, executable name or path); among those in
+// The running instance `spec` names: a pid, a launch ID, or an app (its name, bundle ID, executable name or path); among those in
 // `profile` if one is given ("default" too). Several matching instances are an error.
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
+  SRRequest *r = [self instanceToLookAt:spec profile:profile error:err];
+  r.lastUsed = [NSDate date];
+  return r;
+}
+- (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
   NSDictionary *why = nil;
   SRRequest *r = [self instanceMatching:spec profile:profile among:[self runningInstances] error:&why];
   SRRequest *ended = r || ![why[@"code"] isEqual:@"no_such_app"] ? nil : [self endedInstanceMatching:spec profile:profile];
@@ -555,7 +568,6 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
   if (err) {
     *err = why;
   }
-  r.lastUsed = [NSDate date];
   return r;
 }
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err {
@@ -574,7 +586,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
     }
     NSString *exe = r.argv.firstObject;
     BOOL match = byPid ? r.pid == spec.intValue
-                       : [r.title caseInsensitiveCompare:spec] == NSOrderedSame ||
+                       : [r.launchID isEqualToString:spec] || [r.title caseInsensitiveCompare:spec] == NSOrderedSame ||
                          (r.bundleID && [r.bundleID caseInsensitiveCompare:spec] == NSOrderedSame) ||
                          [exe.lastPathComponent isEqualToString:spec] || [exe isEqualToString:spec] || [r.appPath isEqualToString:spec.stringByStandardizingPath];
     if (match) {
@@ -620,15 +632,15 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
     for (SRRequest *r in [self runningInstances]) {
       [list addObject:[self describeInstance:r]];
     }
-    return @{ @"instances": list };
+    return @{ @"instances": list, @"protocol": @SIMRUND_PROTOCOL };
   }
   if ([action isEqual:@"front"]) {
     NSDictionary *none = nil;
-    SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
+    SRRequest *r = [self instanceToLookAt:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];
     if (r && !r.session.isReady) {
       return SRError(@"failed", @"%@ hasn't shown anything yet", r.title);
     }
-    [r.session bringToFront];
+    [r.session openWindow:SRIsPerson(SRString(d, @"owner")) ? SROpeningFront : SROpeningBehind];
     [self appsChanged];
     return r ? @{ @"ok": @YES } : none;
   }
@@ -648,7 +660,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
     return @{ @"socket": @(path) };
   }
   if ([action isEqual:@"hub"]) {
-    [self showHub:nil];
+    [SRHub.shared showInFront:SRIsPerson(SRString(d, @"owner"))];
     return @{ @"ok": @YES };
   }
   if ([action isEqual:@"profiles"] && (d[@"delete"] || d[@"copy"])) {
@@ -705,7 +717,7 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
   }
   if ([action isEqual:@"status"]) {
     return @{ @"pid": @(getpid()), @"runtime": [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot ?: @"",
-              @"instances": @([self runningInstances].count) };
+              @"instances": @([self runningInstances].count), @"protocol": @SIMRUND_PROTOCOL };
   }
   return SRError(@"failed", @"Unknown request \"%@\" (is SimRun older than this simrun?)", action ?: @"");
 }

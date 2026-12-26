@@ -70,7 +70,7 @@ static const char kUsageText[] =
   "                             with who started them, from where, how long they run and their memory\n"
   "  hub                        open a window with all of that, live\n"
   "  show <pid | app> [-p <profile>]\n"
-  "                             bring a running app's window to the front; a headless one gets a window\n"
+  "                             open a running app's window: in front, or behind the others if an agent asks\n"
   "  test [options] <App.app | Tests.xctest | file.xctestrun> [-- args...]\n"
   "                             run a project's XCTest and Swift Testing tests; exits 1 if any fails. simrun test\n"
   "                             --help lists the options\n"
@@ -819,7 +819,7 @@ static const struct {
   { "pick", Pick, "answer an app's file picker" },
   { "inspect", Inspect, "the layer tree of an app" },
   { "webinspector", WebInspector, "the socket for WebKit's inspectors" },
-  { "show", Show, "bring an app's window to the front" },
+  { "show", Show, "open an app's window" },
   { "hub", Hub, "open a window with all apps and simulators" },
   { "remote", Remote, "use the running apps from a web browser" },
   { "mcp", MCP, "serve all this as an MCP server" },

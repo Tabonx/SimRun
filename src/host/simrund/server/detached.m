@@ -107,6 +107,18 @@ static NSString *LastWords(NSString *log) {
 
 @implementation SRServer (Detached)
 
+- (NSString *)openLogOf:(SRRequest *)r {
+  r.logPath = NewLogPath(r, [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing]);
+  int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
+  if (log < 0) {
+    return [NSString stringWithFormat:@"Can't write %@: %s", r.logPath, strerror(errno)];
+  }
+  r.fd0 = open("/dev/null", O_RDONLY | O_CLOEXEC);
+  r.fd1 = log;
+  r.fd2 = fcntl(log, F_DUPFD_CLOEXEC, 0);
+  return nil;
+}
+
 // What is known of an app that has exited: { exit: { pid, process, reason, status | signal }, log? }.
 - (NSDictionary *)describeExit:(SRRequest *)r {
   NSMutableDictionary *exit = [@{ @"pid": @(r.pid), @"process": r.argv.firstObject.lastPathComponent } mutableCopy];
@@ -193,22 +205,31 @@ static NSString *LastWords(NSString *log) {
     gone = YES;
   };
   [before afterExit:^{
-    if (!gone) {
-      [self runDetached:d client:client];
+    if (gone) {
+      [before.endedSession closeWindow];
+    } else {
+      [self runDetached:d client:client replacing:before];
     }
   }];
 }
 
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client {
+  [self runDetached:d client:client replacing:nil];
+}
+- (void)runDetached:(NSDictionary *)d client:(SRClient *)client replacing:(SRRequest *)before {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
   double timeout = SRSeconds(d, @"timeout", 60);
   // what it is launched for (`launch`) has to have worked, then `waitFor` has to be on screen
   NSString *waitFor = SRString(d, @"waitFor"), *launch = d[@"launch"] ? @"await system.perform('launched');" : nil;
   SRRequest *r = [SRRequest new];
+  r.replaces = before;
+  void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
+    [self couldNotStart:r because:error[@"error"] told:YES];
+    [client finish:error];
+  };
   NSString *err = [self prepareClientRun:r request:d];
   if (err) {
-    LOG(@"launch failed: %@", err);
-    [client finish:SRError(@"launch_failed", @"%@", err)];
+    fail(SRError(@"launch_failed", @"%@", err));
     return;
   }
   for (SRRequest *other in r.appPath ? [self launchesOf:r.identifier profile:r.profile] : @[]) {
@@ -222,22 +243,17 @@ static NSString *LastWords(NSString *log) {
     NSString *profile = r.profile ?: @"default";
     if (other.pid > 0) {
       NSString *from = [other.appPath isEqualToString:r.appPath] ? @"" : [@", from " stringByAppendingString:other.appPath ?: other.argv.firstObject];
-      [client finish:SRError(@"already_running", @"%@ is already running in profile %@ (pid %d%@). `simrun relaunch %d` starts that one again as it was, "
-                                                  "`simrun quit %d` lets it run with other options and arguments; another profile (-p) runs a second copy", r.title, profile, other.pid, from, other.pid, other.pid)];
+      fail(SRError(@"already_running", @"%@ is already running in profile %@ (pid %d%@). `simrun relaunch %d` starts that one again as it was, "
+                                                  "`simrun quit %d` lets it run with other options and arguments; another profile (-p) runs a second copy", r.title, profile, other.pid, from, other.pid, other.pid));
     } else {
-      [client finish:SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile)];
+      fail(SRError(@"already_running", @"%@ is already being launched in profile %@. Another profile (-p) runs a second copy", r.title, profile));
     }
     return;
   }
-  r.logPath = NewLogPath(r, [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing]);
-  int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
-  if (log < 0) {
-    [client finish:SRError(@"launch_failed", @"Can't write %@: %s", r.logPath, strerror(errno))];
+  if ((err = [self openLogOf:r])) {
+    fail(SRError(@"launch_failed", @"%@", err));
     return;
   }
-  r.fd0 = open("/dev/null", O_RDONLY | O_CLOEXEC);
-  r.fd1 = log;
-  r.fd2 = fcntl(log, F_DUPFD_CLOEXEC, 0);
 
   __block BOOL answered = NO;
   __weak SRServer *weakSelf = self;
@@ -341,14 +357,12 @@ static NSString *LastWords(NSString *log) {
     [client finish:err];
     return;
   }
-  if (!r.clientRequest) {
-    [client finish:SRError(@"launch_failed", @"%@ was started from SimRun's launcher: relaunch it there (⌘R in its window)", r.title)];
-    return;
-  }
-  NSMutableDictionary *again = [r.clientRequest mutableCopy];
+  NSMutableDictionary *again = [r.request mutableCopy];
+  again[@"caller"] = SRString(d, @"owner") ?: @"";
   again[@"waitFor"] = d[@"waitFor"];
   again[@"timeout"] = d[@"timeout"];
   again[@"launch"] = d[@"launch"];
+  r.session.keepsWindow = YES;
   [self runDetached:again client:client after:r];
   [r.session terminate];
 }

@@ -13,7 +13,8 @@ typedef NS_ENUM(NSInteger, SRAppState) {
 // The launcher acts on an app in one of its profiles: `profile` nil is its default data container.
 @protocol SRLauncherDelegate <NSObject>
 - (void)launchApp:(SRAppInfo *)app profile:(NSString *)profile;     // launches, or brings the running instance to the front
-- (void)relaunchApp:(SRAppInfo *)app profile:(NSString *)profile;   // quits the running instance (if any), then launches
+- (void)relaunchApp:(SRAppInfo *)app profile:(NSString *)profile;   // quits the running instance and starts it again as it was
+- (void)relaunchAppWithItsOptions:(SRAppInfo *)app profile:(NSString *)profile;   // or with the launch options it has now
 - (SRAppState)stateForApp:(SRAppInfo *)app profile:(NSString *)profile;
 - (void)quitApp:(SRAppInfo *)app profile:(NSString *)profile;
 - (void)showLogForApp:(SRAppInfo *)app profile:(NSString *)profile;

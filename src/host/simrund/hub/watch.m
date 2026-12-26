@@ -52,9 +52,12 @@ static NSTimeInterval Since(NSDate *date) {
 - (BOOL)overdue {
   return _state == SRThingStopping && Since(_stopSince) > (_simulator ? kShutdownTakes : kQuitTakes);
 }
+- (NSString *)instance {
+  return _info[@"launchID"] ?: @(_pid).description;   // a SimRun from before it had these
+}
 - (NSTimeInterval)unused {
   if (!_simulator) {
-    return [_info[@"attached"] boolValue] || !_info[@"headless"] ? 0 : MAX(Since(_info[@"lastUsed"]), 0);
+    return [_info[@"attached"] boolValue] || (!_info[@"launchID"] && !_info[@"headless"]) ? 0 : MAX(Since(_info[@"lastUsed"]), 0);
   }
   NSDate *last = _info[@"started"];
   for (NSDate *d in @[ _info[@"appStarted"] ?: last, _seenUsed ?: last ]) {
@@ -67,7 +70,7 @@ static NSTimeInterval Since(NSDate *date) {
 }
 - (BOOL)leftBehind {
   // a SimRun from before `attached` can't say whether someone waits for the app
-  BOOL sure = _simulator ? !_mayHaveWindow && !_usedNow : _info[@"attached"] != nil;
+  BOOL sure = _simulator ? !_mayHaveWindow && !_usedNow : _info[@"attached"] && ![_info[@"watched"] boolValue];
   return sure && _state == SRThingRunning && self.unused >= kSRLeftBehind;
 }
 @end
@@ -444,7 +447,7 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
 
 - (void)pictureOfApp:(SRThing *)t from:(NSString *)socket {
   pid_t pid = t.pid;
-  NSMutableDictionary *request = [@{ @"action": @"preview", @"instance": @(pid).description, @"height": @(kPictureHeight) } mutableCopy];
+  NSMutableDictionary *request = [@{ @"action": @"preview", @"instance": t.instance, @"height": @(kPictureHeight) } mutableCopy];
   request[@"since"] = t.drawn;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     NSDictionary *reply = SRAskServer(socket, request, kPictureTakes);
@@ -513,7 +516,7 @@ static NSString *Slot(NSDictionary *app) {   // what makes a relaunched app the 
   t.stopSince = [NSDate date];
   t.problem = nil;
   NSDictionary *info = t.info;
-  NSString *socket = group.server[@"socket"], *instance = @(t.pid).description;
+  NSString *socket = group.server[@"socket"], *instance = t.instance;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSString *problem = nil;
     if (t.simulator) {

@@ -17,6 +17,7 @@
 #import "mirrorwindow.h"
 #import "inspector/layermirror.h"
 #import "png/png.h"
+#import "window.h"
 
 // ---------------------------------------------------------------- content view: forwards mouse/keyboard to the app
 // Keys go to the app as keys (SR_IN_KEY_*, the hid module), except while a text input in the app has focus
@@ -26,6 +27,8 @@
 @interface SRView : NSView <NSTextInputClient>
 @property mach_port_t inputPort;
 @property NSSize pointSize;   // the app's screen in points; the view may be scaled (window resized)
+@property (copy) dispatch_block_t onInput;   // a person did something: all that is sent to the app is theirs
+- (void)releaseInput;         // of what is held down
 - (void)textInputFocused:(BOOL)focused caret:(NSRect)caret;
 - (void)post:(sr_input_msg_t *)m;
 - (void)sendText:(uint32_t)kind text:(NSString *)text selection:(NSRange)sel;
@@ -38,6 +41,8 @@
   NSString *_marked;            // the marked text, while composing
   NSRange _markedSelection;
   NSMutableIndexSet *_keysDown; // keys sent down to the app, to send up
+  BOOL _touching;
+  NSPoint _touch;
   id _keyUpMonitor;
 }
 - (BOOL)acceptsFirstResponder {
@@ -78,6 +83,7 @@
   if (!self.inputPort) {
     return;
   }
+  self.onInput();
   m->h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0);
   m->h.msgh_size = sizeof *m;
   m->h.msgh_remote_port = self.inputPort;
@@ -106,13 +112,37 @@
   [self post:&m];
 }
 - (void)mouseDown:(NSEvent *)e {
+  _touching = YES;
+  _touch = [self simPoint:e];
   [self send:SR_IN_TOUCH_BEGAN event:e];
 }
 - (void)mouseDragged:(NSEvent *)e {
-  [self send:SR_IN_TOUCH_MOVED event:e];
+  if (_touching) {
+    _touch = [self simPoint:e];
+    [self send:SR_IN_TOUCH_MOVED event:e];
+  }
 }
 - (void)mouseUp:(NSEvent *)e {
-  [self send:SR_IN_TOUCH_ENDED event:e];
+  if (_touching) {
+    _touching = NO;
+    [self send:SR_IN_TOUCH_ENDED event:e];
+  }
+}
+- (void)releaseInput {
+  if (_touching) {
+    _touching = NO;
+    sr_input_msg_t m = { .kind = SR_IN_TOUCH_ENDED, .x = _touch.x, .y = _touch.y };
+    [self post:&m];
+  }
+  [_keysDown enumerateIndexesUsingBlock:^(NSUInteger code, BOOL *stop) {
+    sr_input_msg_t m = { .kind = SR_IN_KEY_UP, .keycode = (uint32_t)code };
+    [self post:&m];
+  }];
+  [_keysDown removeAllIndexes];
+  if (_marked) {
+    [self unmarkText];
+    [self.inputContext discardMarkedText];
+  }
 }
 // Trackpad gestures become touches in the app (the hid module): a two-finger scroll is one finger dragging the content
 // (phases drive touch down/up; macOS momentum is dropped, UIKit flings from the lift velocity), magnify/rotate are a
@@ -186,6 +216,7 @@
   if (!self.inputPort) {
     return;
   }
+  self.onInput();
   sr_text_msg_t m = {0};
   m.kind = kind;
   m.sel_location = (uint32_t)sel.location;
@@ -348,6 +379,9 @@ extern int fileport_makefd(mach_port_t port);
   NSSize _contentSize;
   CGFloat _contentScale;
   BOOL _exited, _sawFrame, _takesScripts;
+  BOOL _placed, _brought, _tookOver;   // the window has had a place; a person has brought it to the front, and used it
+  NSDate *_lastWatched;
+  NSTextField *_noticeLabel;
   uint64_t _drawnAt;   // CLOCK_UPTIME_RAW ns
   NSMutableArray<dispatch_block_t> *_whenUsable;
   dispatch_source_t _outSource;
@@ -385,6 +419,10 @@ extern int fileport_makefd(mach_port_t port);
   _view.pointSize = screenSize;
   _view.wantsLayer = YES;
   _view.layer.backgroundColor = NSColor.blackColor.CGColor;
+  __weak SRSession *weakSelf = self;
+  _view.onInput = ^{
+    [weakSelf used];
+  };
   _window = [[SRMirrorWindow alloc] initWithScreenView:_view size:screenSize cornerRadius:cornerRadius];
   _window.title = title;
   _window.delegate = self;
@@ -395,12 +433,11 @@ extern int fileport_makefd(mach_port_t port);
   // No implicit animations: every frame swaps `contents`, which would otherwise cross-fade for 0.25 s.
   _surfaceLayer.actions = @{ @"contents": NSNull.null, @"contentsScale": NSNull.null, @"bounds": NSNull.null, @"position": NSNull.null };
   [_view.layer addSublayer:_surfaceLayer];
-  [_window makeFirstResponder:_view];   // shown later, by -becomeReady
+  [_window makeFirstResponder:_view];
 
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &_port);
   mach_port_insert_right(mach_task_self(), _port, _port, MACH_MSG_TYPE_MAKE_SEND);
   _portSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, _port, 0, dispatch_get_main_queue());
-  __weak SRSession *weakSelf = self;
   dispatch_source_set_event_handler(_portSource, ^{
     [weakSelf drain];
   });
@@ -498,6 +535,7 @@ extern int fileport_makefd(mach_port_t port);
   if (_view.inputPort) {
     mach_port_deallocate(mach_task_self(), _view.inputPort);
   }
+  _view.inputPort = MACH_PORT_NULL;
   if (_scriptPort) {
     mach_port_deallocate(mach_task_self(), _scriptPort);
   }
@@ -511,8 +549,10 @@ extern int fileport_makefd(mach_port_t port);
   }
   [_frameObservers removeAllObjects];
   [_textObservers removeAllObjects];
-  _window.delegate = nil;
-  [_window close];
+  if (_windowOpen && !_keepsWindow && (_terminated || !st)) {
+    [self closeWindow];
+  }
+  _predecessor = nil;
   if (_logWindow) {
     _logWindow.title = [NSString stringWithFormat:@"%@ — Log (exited)", _title];
   }
@@ -526,17 +566,57 @@ extern int fileport_makefd(mach_port_t port);
 - (NSWindow *)window {
   return _window;
 }
-- (void)bringToFront {
-  if (!_ready || _exited) {
+- (void)closeWindow {
+  if (_window.attachedSheet) {
+    [_window endSheet:_window.attachedSheet];
+  }
+  [_window close];
+}
+- (void)openWindow:(SROpening)how {
+  if (!_ready) {
+    _opening = MAX(_opening, how);
     return;
   }
-  if (_headless) {
-    _headless = NO;
-    [self showWindow];
+  if ((_exited && !_windowOpen) || how == SROpeningNone || (_windowOpen && how == SROpeningBehind)) {
     return;
   }
-  [_window makeKeyAndOrderFront:nil];
-  [NSApp activateIgnoringOtherApps:YES];
+  [self willOpenWindow];
+  if (!_placed) {
+    _placed = YES;
+    [self placeWindow];
+  }
+  _brought |= how == SROpeningFront;
+  SROpenWindow(_window, how == SROpeningFront);
+}
+- (void)willOpenWindow {
+  _windowOpen = YES;
+  if (_surface) {   // a closed window's layer is left alone; catch up with the app
+    _surfaceLayer.contents = (__bridge id)_surface;
+  }
+}
+// The window of `old`, which has ended, becomes this one: in its place, for whoever was at it.
+- (void)takePlaceOf:(SRSession *)old {
+  NSWindow *before = old->_window;
+  BOOL key = before.keyWindow, minimized = before.miniaturized;
+  [self willOpenWindow];
+  _placed = YES;
+  _brought = old->_brought;
+  _tookOver = old->_tookOver;
+  if (NSEqualSizes(_window.screenSize, old->_window.screenSize)) {
+    [_window setFrame:before.frame display:NO];
+  } else {
+    NSRect screen = old->_window.screenFrame;
+    [_window setScreenTopLeft:NSMakePoint(NSMinX(screen), NSMaxY(screen))];
+  }
+  if (minimized) {
+    [_window miniaturize:nil];
+  } else {
+    [_window orderWindow:NSWindowAbove relativeTo:before.windowNumber];
+  }
+  if (key) {
+    [_window makeKeyWindow];
+  }
+  [old closeWindow];
 }
 
 - (void)becomeReady {
@@ -544,26 +624,32 @@ extern int fileport_makefd(mach_port_t port);
     return;
   }
   _ready = YES;
-  if (!_headless) {
-    [self showWindow];
+  if (_predecessor.windowOpen) {
+    [self takePlaceOf:_predecessor];
   }
+  _predecessor = nil;
+  [self openWindow:_opening];
   if (self.onReady) {
     self.onReady(self);
   }
 }
 
-- (void)showWindow {
-  // a headless session leaves its window's layer alone (no frame is ever composited); catch up with the app
-  if (_surface) {
-    _surfaceLayer.contents = (__bridge id)_surface;
+- (void)setNotice:(NSString *)notice {
+  _notice = [notice copy];
+  if (!_noticeLabel) {
+    _surfaceLayer.opacity = 0.2;
+    _noticeLabel = [NSTextField wrappingLabelWithString:@""];
+    _noticeLabel.textColor = NSColor.whiteColor;
+    _noticeLabel.alignment = NSTextAlignmentCenter;
+    _noticeLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [_view addSubview:_noticeLabel];
+    [NSLayoutConstraint activateConstraints:@[
+      [_noticeLabel.centerYAnchor constraintEqualToAnchor:_view.centerYAnchor],
+      [_noticeLabel.leadingAnchor constraintEqualToAnchor:_view.leadingAnchor constant:20],
+      [_noticeLabel.trailingAnchor constraintEqualToAnchor:_view.trailingAnchor constant:-20],
+    ]];
   }
-  // SimRun started for headless apps only stays out of the Dock (main()); a window brings it in
-  if (NSApp.activationPolicy != NSApplicationActivationPolicyRegular) {
-    NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
-  }
-  [self placeWindow];
-  [_window makeKeyAndOrderFront:nil];
-  [NSApp activateIgnoringOtherApps:YES];
+  _noticeLabel.stringValue = notice;
 }
 
 - (void)captureOutputFrom:(int)fd {
@@ -696,7 +782,30 @@ extern int fileport_makefd(mach_port_t port);
   }
 }
 - (void)windowWillClose:(NSNotification *)n {
-  [self terminate];
+  _lastWatched = self.lastWatched;
+  [_view releaseInput];
+  _windowOpen = _brought = _tookOver = NO;
+  if (self.onWindowClose) {
+    self.onWindowClose();
+  }
+}
+- (void)windowDidBecomeKey:(NSNotification *)n {
+  _brought = YES;
+}
+
+// ---- a person at it
+- (void)used {
+  _lastInput = [NSDate date];
+  _tookOver = _windowOpen;
+}
+- (BOOL)inControl {
+  return _personal || _tookOver;
+}
+- (BOOL)watched {
+  return !_exited && ((_windowOpen && _brought) || _frameObservers.count || _layerObservers.count);
+}
+- (NSDate *)lastWatched {
+  return self.watched ? [NSDate date] : _lastWatched;
 }
 - (NSSize)windowWillResize:(NSWindow *)w toSize:(NSSize)size {
   return [_window constrainFrameSize:size];
@@ -705,8 +814,8 @@ extern int fileport_makefd(mach_port_t port);
   return [_window standardFrameIn:frame];
 }
 
-- (BOOL)watched {
-  return !_headless || _frameObservers.count;
+- (BOOL)showsFrames {
+  return _windowOpen || _frameObservers.count;
 }
 
 // Frame ownership (protocol.h): once this frame has been on screen for two refresh intervals — WindowServer
@@ -717,13 +826,13 @@ extern int fileport_makefd(mach_port_t port);
   if (!reply || MACH_MSGH_BITS_REMOTE(bits) != MACH_MSG_TYPE_PORT_SEND_ONCE) {
     return;
   }
-  double refresh = _headless ? 0 : 1.0 / (_window.screen.maximumFramesPerSecond ?: 60);
+  double refresh = !_windowOpen ? 0 : 1.0 / (_window.screen.maximumFramesPerSecond ?: 60);
   dispatch_group_t readers = _readers;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * refresh * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     dispatch_group_notify(readers, dispatch_get_main_queue(), ^{
       sr_frame_ack_msg_t a = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0), .msgh_size = sizeof a,
                                       .msgh_remote_port = reply, .msgh_id = SR_MSG_FRAME_ACK }, .on_screen_seq = seq,
-                               .watched = self.watched };
+                               .watched = self.showsFrames };
       if (mach_msg(&a.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof a, 0, 0, 0, 0) != KERN_SUCCESS) {
         mach_port_deallocate(mach_task_self(), reply);
       }
@@ -769,6 +878,7 @@ extern int fileport_makefd(mach_port_t port);
 }
 - (void)removeFrameObserver:(id)token {
   if (token) {
+    _lastWatched = self.lastWatched;
     [_frameObservers removeObjectIdenticalTo:token];
   }
 }
@@ -906,7 +1016,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
     return;
   }
   double drawnAgo = (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - _drawnAt) / (double)NSEC_PER_MSEC, wait = SR_UNWATCHED_INTERVAL + 10 - drawnAgo;
-  if (!self.watched && wait > 0) {   // the app may be holding back a newer frame
+  if (!self.showsFrames && wait > 0) {   // the app may be holding back a newer frame
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
       [self pictureAs:type scale:scale then:done];
     });
@@ -939,10 +1049,6 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
   [_scripts addObject:run];
   return run;
 }
-- (BOOL)inUse {
-  return self.runsScript || _layerObservers.count || _frameObservers.count;
-}
-
 - (BOOL)isUsable {
   return _sawFrame && !_exited && (_scriptPort || !_takesScripts);
 }
@@ -986,6 +1092,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
   if (!token) {
     return;
   }
+  _lastWatched = self.lastWatched;
   [_layerObservers removeObjectIdenticalTo:token];
   if (!_layerObservers.count) {
     [self stopInspecting];
@@ -1010,6 +1117,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
   if (_exited || !_scriptPort || !nid || !key) {
     return NO;
   }
+  [self used];
   NSMutableDictionary *edit = [@{ @"id": nid, @"key": key } mutableCopy];
   if (value) {
     edit[@"value"] = value;   // none: back to none (a color)
@@ -1230,7 +1338,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
             _frameTime = CMTimeGetSeconds(CMClockMakeHostTimeFromSystemUnits(m.f.present_time));
           }
           // Re-setting the same IOSurface makes CA pick up the new pixels (actions are disabled on this layer).
-          if (!_headless) {
+          if (_windowOpen) {
             _surfaceLayer.contents = nil;
             _surfaceLayer.contents = (__bridge id)_surface;
           }

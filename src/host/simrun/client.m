@@ -1,5 +1,6 @@
 // client.m — see client.h.
 #import "client.h"
+#import "running/running.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <libgen.h>
@@ -293,7 +294,9 @@ NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress
     opened(s);
   }
   NSDictionary *last = nil;
-  if (simrund_send(s, (__bridge CFDictionaryRef)WithAppPaths(req), NULL, 0)) {
+  NSMutableDictionary *owned = [WithAppPaths(req) mutableCopy];
+  owned[@"owner"] = req[@"owner"] ?: SROwnerOf(getppid());
+  if (simrund_send(s, (__bridge CFDictionaryRef)owned, NULL, 0)) {
     last = Error(@"not_running", @"lost connection to SimRun");
   }
   while (!last) {

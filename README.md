@@ -120,7 +120,8 @@ How your Mac maps to an iPhone:
 build/bin/simrun run build/apps/Showcase.app
 ```
 
-The app opens in a window, and its output appears in your terminal. Press Ctrl-C or close the window to quit it.
+The app opens in a window, and its output appears in your terminal. Press Ctrl-C, or ⌘Q in its window, to quit it.
+Closing the window leaves the app running, and `simrun show Showcase` opens it again. An app nobody uses for 30 minutes quits by itself.
 Anything after the app's path is passed to the app as launch arguments. `simrun` is also inside the app, at
 `SimRun.app/Contents/Helpers/simrun`. To type just `simrun`, choose **SimRun ▸ Install Command Line Tool…**: it
 links `/usr/local/bin/simrun` to the one in the app, asking for an administrator's password if it needs one.

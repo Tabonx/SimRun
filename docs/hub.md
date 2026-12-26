@@ -24,9 +24,9 @@ context menu has its log, its folder and its process ID or UDID.
 
 ## What counts as left behind
 
-Something without a window that nobody has used for 15 minutes. Never:
+Something that nobody has used for 15 minutes. Never:
 
-- an app that a `simrun run` is waiting for, or any app of a SimRun too old to say so
+- an app that a `simrun run` is waiting for or a person is watching, or any app of a SimRun too old to say so
 - any simulator while Simulator or Device Hub is open, which may be showing it.
 
 SimRun knows when an app was last used. A simulator doesn't say, so the hub goes by its boot, the start of its newest app, and
@@ -48,8 +48,8 @@ Stop Unused looks once more after you confirm, and leaves alone what has been us
   `simctl io screenshot` takes 0.2 s of CPU, and hangs for 45 s while the simulator shuts down.
 - **An ended app's card stays for 8 s**, and the same app started again in the same profile and folder takes it over. So cards
   don't jump when an agent relaunches its app.
-- **A covered or closed hub does nothing.** A SimRun that ran without a window goes back to that when its hub closes.
-- **Looking doesn't count as using.** Headless apps that nobody uses are still quit after 30 minutes
+- **A covered or closed hub does nothing.** A SimRun whose last window closes goes on without a Dock icon.
+- **Looking doesn't count as using.** Apps that nobody uses are still quit after 30 minutes
   ([cli.md](cli.md#launching)). Simulators are never shut down on their own.
 - Quitting Device Hub shuts down every booted simulator, not just the one it shows.
 

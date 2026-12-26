@@ -21,6 +21,7 @@ typedef NS_ENUM(NSInteger, SRThingState) {
 @property (readonly) NSString *identifier;   // stays the same when the app is started again in the same profile
 @property (readonly) BOOL simulator;
 @property (readonly) pid_t pid;              // the app's, or the simulator's launchd_sim's
+@property (readonly) NSString *instance;     // what its SimRun knows the app's run by
 @property (readonly) NSDictionary *info;     // as SimRun's `list` describes the app, or as running.h does the simulator with its details
 @property (readonly) uint64_t memory;
 @property (readonly) SRThingState state;

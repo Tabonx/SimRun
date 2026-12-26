@@ -1,5 +1,6 @@
 // launcher.m — see launcher.h.
 #import "launcher.h"
+#import "window.h"
 #import "appdetail.h"
 #import "keychain/keychainwindow.h"
 #import "device/environment.h"
@@ -270,12 +271,7 @@ static NSImage *Symbol(NSString *name, NSString *description) {
   }
   [_window layoutIfNeeded];
   [_table sizeLastColumnToFit];
-  // SimRun started by simrun stays out of the Dock until it has a window to show (main() in simrund.m)
-  if (NSApp.activationPolicy != NSApplicationActivationPolicyRegular) {
-    NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
-  }
-  [_window makeKeyAndOrderFront:nil];
-  [NSApp activateIgnoringOtherApps:YES];
+  SROpenWindow(_window, YES);
 }
 
 // The library in sections: iPhone apps, each with its Watch apps as its children (its Watch/ folder; run on their own
@@ -467,7 +463,7 @@ static NSString *Profile(NSString *name) {
   __weak id<SRLauncherDelegate> delegate = _delegate;
   [SRLaunchSheet beginForApp:app profile:profile running:running window:_window launch:^{
     if (running) {
-      [delegate relaunchApp:app profile:profile];
+      [delegate relaunchAppWithItsOptions:app profile:profile];
     } else {
       [delegate launchApp:app profile:profile];
     }
