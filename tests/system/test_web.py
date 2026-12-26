@@ -92,6 +92,21 @@ class Page(AppTest):
             return web.evaluate(() => [...document.body.children].map(e => e.value ?? e.textContent).join())""")
         self.assertEqual(values, "new,,new")
 
+    def test_fill_while_the_app_is_blocked(self):
+        # the first keyboard blocks the main thread for longer than the timeout on a busy Mac
+        problems = self.show("<input aria-label=Name>", """
+            const field = app.getByRole('textbox', { name: 'Name' }), problems = [];
+            await field.fill('first');
+            for (let after = 35; after <= 350; after += 35) {
+              objc.send(objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow"), "endEditing:", true);
+              await sleep(500);
+              setTimeout(() => objc.send("NSThread", "sleepForTimeInterval:", 1), after);
+              await field.fill('new', { timeout: 500 }).catch(e => problems.push(`${after}: ${e.message}`));
+              await sleep(300);
+            }
+            return problems.join()""")
+        self.assertEqual(problems, "")
+
     def test_field_is_focused_only_with_the_keyboard(self):
         focused = self.show("<input aria-label=Name>", """
             const field = app.getByRole('textbox', { name: 'Name' });
