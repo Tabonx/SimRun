@@ -67,6 +67,9 @@ class Lifecycle(AppTest):
               behind += (await system.state()).state === 'background';
             }
             return behind"""), "0")
+        self.do("background")
+        self.do("set", "orientation=landscape-left")
+        self.assertEqual(self.eval("(await system.state()).state"), "background")
 
     def test_memory_warning(self):
         self.launch()
