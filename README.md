@@ -121,6 +121,7 @@ build/bin/simrun run build/apps/Showcase.app
 ```
 
 The app opens in a window, and its output appears in your terminal. Press Ctrl-C, or ⌘Q in its window, to quit it.
+The window's frame says which checkout and branch the app is from.
 Closing the window leaves the app running, and `simrun show Showcase` opens it again. An app nobody uses for 30 minutes quits by itself.
 Anything after the app's path is passed to the app as launch arguments. `simrun` is also inside the app, at
 `SimRun.app/Contents/Helpers/simrun`. To type just `simrun`, choose **SimRun ▸ Install Command Line Tool…**: it
@@ -205,7 +206,7 @@ with no apps running.
   ```
 
   `simrun mcp` serves the same as tools over the Model Context Protocol ([cli.md](docs/cli.md#simrun-mcp)).
-- **See how your app is built, live**: App ▸ Show Layers (⌥⌘I) is a view debugger like Xcode's that doesn't pause the
+- **See how your app is built, live**: App ▸ Show Layers (⌥⌘Y) is a view debugger like Xcode's that doesn't pause the
   app. It shows the tree of views or layers, a copy of the screen made of real layers (flat, or spread out in 3D), and
   an inspector for the selected layer. `simrun inspect MyApp` prints the tree as text. See
   [inspect.md](docs/inspect.md).

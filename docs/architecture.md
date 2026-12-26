@@ -132,11 +132,21 @@ A run is one launch of an app (`SRRequest`), with an ID of its own that no other
   A relaunch repeats the request, also ⌘R does, with what is at the app's path now.
 - **Who waits for it**: a `simrun run` or `simrun test` in a terminal.
 - **Its window.** Closing it never ends the app, and `simrun show` or the launcher opens it again. An agent's run and an agent's
-  `simrun show` open it behind the window in front. A relaunched app takes over the window's place.
+  `simrun show` open it behind the window in front. A relaunched app takes over the window's place. Place and size are kept per app and device (`SRRunWindows` in
+  SimRun's user defaults). A window that was asked for comes up after 5 seconds also when the app has drawn nothing yet.
 - **Who uses it.** Commands, scripts, a person's clicks and keys count as use. A window that is open, pictures and remote viewers
   don't: they only put off the clean-up ([cli.md](cli.md#launching)).
 
-When an app fails by itself, its window stays, with the last picture and the reason. ⌘R starts the app again in it, ⌘Q and ⌘W close it.
+- **Who controls it.** An agent's run opens for looking: a click, a key and Relaunch do nothing until the person chooses **Take Over**. Commands
+  work all the while and don't notice. **Give Back**, closing the window and an ended app let go of the keys, touches and trackpad gestures held in it.
+  Input of remote viewers isn't held back.
+
+The window's frame (`session/mirrorwindow.m`) says the app's name, the checkout with its branch and, if other runs of the app are from there,
+what tells this one apart: profile, device or pid (`SRRunPlace`). **View ▸ Hide Frame** leaves the bare screen, and the frame comes back while
+the pointer is at its top. What the frame shows and does is in `server/runwindow.m`, and in the menus too.
+
+When an app fails by itself, its window stays, with the last picture and the reason (`session/stateview.m`). After a crash **Copy for Agent** copies why and
+where, how it was launched and the command that relaunches it, without the values of arguments and variables (`crash/foragent.m`). ⌘R starts the app again in it, ⌘Q and ⌘W close it.
 The next run of the same app and profile takes it over too.
 
 An app runs once in a profile. Every launch passes `prepare:otherwise:` (`server/launch.m`), which looks for another one there. `simrun run
@@ -169,7 +179,8 @@ app, never through the Mac's mouse or keyboard) and `inspect` work as usual. Wha
   apps with windows too.
 
 `simrun list` marks apps without a window as headless. In the launcher they show as running; opening one there (double-click, ▶) shows
-its window, and changes nothing else: it keeps its pasteboards, and closing the window leaves it running.
+its window, and changes nothing else: it keeps its pasteboards, and closing the window leaves it running. A person who controls it can switch it to
+the Mac's clipboard in the frame's menu, for that run and until they give it back.
 Sound still plays on the Mac's output; `--mute` silences an app, and `--mic` gives it a file (or what the Mac plays)
 to record instead of the Mac's microphone ([microphone.md](microphone.md)). Instances of one app running at the same time share its data container unless
 they run in different profiles (`-p`).
