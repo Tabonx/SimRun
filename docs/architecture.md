@@ -139,8 +139,12 @@ A run is one launch of an app (`SRRequest`), with an ID of its own that no other
 When an app fails by itself, its window stays, with the last picture and the reason. ⌘R starts the app again in it, ⌘Q and ⌘W close it.
 The next run of the same app and profile takes it over too.
 
-⌘Q in a run's window quits that app. It asks first if a command waits for the app or an agent has used it in the last 15 minutes. Quitting
-SimRun itself (⌥⌘Q, the Dock, the app switcher) only closes its windows: the apps go on, and SimRun with them, without a Dock icon.
+An app runs once in a profile. Every launch passes `prepare:otherwise:` (`server/launch.m`), which looks for another one there. `simrun run
+--detach` and `relaunch` then fail, and ⌘R in an ended window and the launcher open the window of the run there is. A launch
+that a command waits for is let through: two `simrun test` of one app run side by side in the profile `test`.
+
+⌘Q in a run's window quits that app. It asks first if a command waits for the app or, in an agent's run, a command has used it in the last 15 minutes. Quitting
+SimRun itself (⌥⌘Q, the Dock, the app switcher, a quit of all apps) only closes its windows: the apps go on, and SimRun with them, without a Dock icon.
 `simrun stop`, `retire`, SIGTERM, 10 idle minutes and logging out end it.
 
 The last 50 runs are kept in `runs/` next to SimRun's log, with the build, the checkout, the reason they ended and their last picture, for

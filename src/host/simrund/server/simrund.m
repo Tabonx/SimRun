@@ -215,9 +215,10 @@ void SRLog(NSString *fmt, ...) {
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a {
   return NO;
 }
-// Logging out ends it, as a client's `stop` does; ⌥⌘Q, its Dock icon and the app switcher don't.
+// Logging out ends it, as a client's `stop` does; ⌥⌘Q, its Dock icon, the app switcher and a quit of all apps don't.
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
-  if (_ending || [NSAppleEventManager.sharedAppleEventManager.currentAppleEvent attributeDescriptorForKeyword:kAEQuitReason]) {
+  NSAppleEventDescriptor *why = [NSAppleEventManager.sharedAppleEventManager.currentAppleEvent attributeDescriptorForKeyword:kAEQuitReason];
+  if (_ending || (why && why.typeCodeValue != kAEQuitAll && why.enumCodeValue != kAEQuitAll)) {
     return NSTerminateNow;
   }
   [self closeWindows];
