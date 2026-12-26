@@ -187,8 +187,8 @@ static inline void simrund_beside_log(const char *name, char *buf, size_t n) {
 static inline void simrund_crash_dir(char *buf, size_t n) {
   simrund_beside_log("crashes", buf, n);
 }
-// Where it keeps the last 50 runs, for other processes to read, also once it has quit: <launchID>.plist, a dictionary
-// with what `list` says of the app that doesn't change, and
+// Where it keeps the last 50 runs and the last 50 crashes of a person's before them, for other processes to read, also once
+// it has quit: <launchID>.plist, a dictionary with what `list` says of the app that doesn't change, and
 //   server: its SimRun's pid; repository?, branch?, root?, folder?: what was checked out where it was run from (SRWorkTreeOf); built?: the date of its executable
 // and, once it has ended (a run without that whose server is gone has ended with it):
 //   ended: date; exit: as in an error reply; crashed: bool; and after a crash, a moment later, exit.why, exit.where

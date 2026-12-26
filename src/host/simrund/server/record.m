@@ -20,7 +20,7 @@ static NSString *Directory(void) {
   return @(dir);
 }
 
-// Deletes all but the newest, and those in `running`.
+// Deletes all but the newest, those in `running` and, of the older ones, the newest crashes of a person: nobody may have seen them yet.
 static void Trim(NSString *dir, NSSet<NSString *> *running) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSMutableDictionary<NSString *, NSDate *> *written = [NSMutableDictionary dictionary];
@@ -30,10 +30,18 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
       written[launch] = [fm attributesOfItemAtPath:[dir stringByAppendingPathComponent:name] error:nil].fileModificationDate;
     }
   }
-  NSArray<NSString *> *old = [written keysSortedByValueUsingSelector:@selector(compare:)];
-  for (NSUInteger i = 0; i + kKept < old.count; i++) {
+  NSUInteger newer = 0, crashes = 0;
+  for (NSString *launch in [written keysSortedByValueUsingSelector:@selector(compare:)].reverseObjectEnumerator) {
+    if (newer++ < kKept) {
+      continue;
+    }
+    NSString *file = [dir stringByAppendingPathComponent:launch];
+    NSDictionary *run = [NSDictionary dictionaryWithContentsOfFile:[file stringByAppendingPathExtension:@"plist"]];
+    if ([run[@"crashed"] boolValue] && [run[@"by"] isEqual:@"person"] && crashes++ < kKept) {
+      continue;
+    }
     for (NSString *type in @[ @"plist", @"jpeg" ]) {
-      [fm removeItemAtPath:[dir stringByAppendingPathComponent:[old[i] stringByAppendingPathExtension:type]] error:nil];
+      [fm removeItemAtPath:[file stringByAppendingPathExtension:type] error:nil];
     }
   }
 }
