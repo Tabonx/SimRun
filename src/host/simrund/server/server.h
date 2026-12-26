@@ -166,6 +166,7 @@ static inline BOOL SameProfile(NSString *a, NSString *b) {
 @interface SRServer (Menus)
 - (void)buildMenus;
 - (void)updateQuitItem:(NSWindow *)key;
+- (void)showLogOf:(SRRequest *)r;
 @end
 
 @interface SRServer (Simns)

@@ -300,7 +300,7 @@ void SRLog(NSString *fmt, ...) {
   [[self requestForApp:app profile:profile].session terminate];
 }
 - (void)showLogForApp:(SRAppInfo *)app profile:(NSString *)profile {
-  [[self requestForApp:app profile:profile].session showLog];
+  [self showLogOf:[self requestForApp:app profile:profile]];
 }
 
 - (void)resetDataForApp:(SRAppInfo *)app profile:(NSString *)profile {

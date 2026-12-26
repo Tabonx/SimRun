@@ -172,7 +172,9 @@
   }];
 }
 - (void)showFrontAppLog:(id)s {
-  SRRequest *r = [self frontRequest];
+  [self showLogOf:[self frontRequest]];
+}
+- (void)showLogOf:(SRRequest *)r {
   if (r.logPath) {
     [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:r.logPath]];
     return;
