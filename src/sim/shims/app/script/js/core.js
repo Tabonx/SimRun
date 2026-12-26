@@ -107,8 +107,9 @@ internal.poll = async (probe, timeout, interval = 60) => {
     await internal.ready();
   }
   const deadline = native.clock.uptime() + timeout, patience = native.clock.real?.() + timeout;
-  let r;
-  while (!(r = await probe()).done && native.clock.uptime() < deadline) {
+  // the app may block the main thread for all of that time, as the first keyboard does: what it did then shows only later
+  let r, looks = Math.min(5, timeout / interval);
+  while (!(r = await probe()).done && (--looks > 0 || native.clock.uptime() < deadline)) {
     await sleep(interval);
   }
   // A clock that jumps can be there long before what comes from outside the app, a web page for one: it gets as much time

@@ -74,7 +74,11 @@ that out. All else is as on the Mac's clock: the app computes, draws every frame
 - **AttributeGraph** prepares SwiftUI's types on a thread of its own for a second or more after a launch. Nobody waits for
   it, so the clock doesn't.
 - **`simrun test --clock jump`** has the test runner and the app share one clock, in a file they both map
-  (`CLOCK_SHARED`). It jumps when both only wait ([xctest.md](xctest.md#skipping-the-waits)).
+  (`CLOCK_SHARED`). It jumps when both only wait ([xctest.md](xctest.md#skipping-the-waits)). It stands still while
+  SpringBoard or another helper process starts. SpringBoard is on that clock too, for the app draws its layers and says
+  when their animations end.
+- **A daemon's answer** is awaited for 30 s of real time, and a permission's for 2 s, as an alert may be up. An app that asks
+  whether it may send notifications has the clock wait the 30 s if nobody answers.
 - 14 screens of Epoch, each launched, waited for and photographed, three of them scrolled to the end: the
   waiting and scrolling takes 11 s instead of 63 s, and the pictures are the same but for the clock in the status bar.
 - Runs don't repeat to the pixel in the middle of a motion. For that take a manual clock.

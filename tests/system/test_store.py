@@ -1,5 +1,6 @@
 """simrun store: SystemTest's purchases, tested with Products.storekit (docs/system.md)."""
 import os
+import time
 import unittest
 
 from system import AppTest, simrun, simrun_json
@@ -56,6 +57,13 @@ class Purchases(AppTest):
         self.assertEqual(self.bought(), ["monthly", "monthly"])
         self.store("expire", "monthly")
         self.wait_until(lambda: self.owned() == "owned: []", 30)   # storekitd asks again after a while
+
+    def test_launched_again_at_the_same_date(self):
+        for _ in range(2):
+            self.launch("--clock", "manual", "--date", "2031-05-06T07:08:00Z", arguments=("-show", "store"))
+            start = time.time()
+            self.store()
+        self.assertLess(time.time() - start, 5, "StoreKit's check can't be seen, as it notes the same time")
 
     def test_asking_to_buy(self):
         self.store("ask-to-buy", "on")

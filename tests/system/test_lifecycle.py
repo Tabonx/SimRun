@@ -56,6 +56,21 @@ class Lifecycle(AppTest):
         self.do("unlock")
         self.assertIn("protected data is back: true", self.wait("phase active"))
 
+    def test_a_setting_leaves_it_in_front(self):
+        self.launch()
+        self.assertEqual(self.eval("""let behind = 0;
+            for (let i = 0; i < 20; i++) {
+              await system.perform('background');
+              const back = system.perform('foreground');
+              await new Promise(resolve => setTimeout(resolve, 0));   // the change comes right after it
+              await app.set({ appearance: i % 2 ? 'dark' : 'light' }); await back;
+              behind += (await system.state()).state === 'background';
+            }
+            return behind"""), "0")
+        self.do("background")
+        self.do("set", "orientation=landscape-left")
+        self.assertEqual(self.eval("(await system.state()).state"), "background")
+
     def test_memory_warning(self):
         self.launch()
         self.do("memory-warning")

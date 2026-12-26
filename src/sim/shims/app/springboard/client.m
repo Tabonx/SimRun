@@ -128,7 +128,11 @@ pid_t SRSpringBoardDaemon(NSString *label) {
   NSString *home = [Home() stringByAppendingPathComponent:label];
   [NSFileManager.defaultManager removeItemAtPath:home error:NULL];
   mach_port_t unused = MACH_PORT_NULL;
-  return Start(Load(label), SRRoleDaemon, [label isEqual:@"com.apple.runningboardd"] ? "xpcservices.dylib:runningboardd.dylib" : "xpcservices.dylib", home, @[ [@"XPC_SERVICE_NAME=" stringByAppendingString:label] ], &unused);
+  pid_t pid = Start(Load(label), SRRoleDaemon, [label isEqual:@"com.apple.runningboardd"] ? "xpcservices.dylib:runningboardd.dylib" : "xpcservices.dylib", home, @[ [@"XPC_SERVICE_NAME=" stringByAppendingString:label] ], &unused);
+  if (pid > 0) {
+    SRWatchHelper(pid, YES);
+  }
+  return pid;
 }
 
 static void SetPID(pid_t pid) {   // tells xctest/target.m
@@ -192,8 +196,14 @@ static xpc_connection_t Connect(void) {
   dispatch_group_t group = dispatch_group_create();
   dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
   dispatch_group_async(group, queue, ^{
-    pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, getenv("SIMRUN_AUTOMATION_SUPPORT") ? "xpcservices.dylib:app.dylib:xctest.dylib" : "xpcservices.dylib:app.dylib", home,
-                @[], &listener);
+    NSMutableArray *insert = [@[ @"xpcservices.dylib", @"app.dylib" ] mutableCopy];
+    if (getenv("CLOCK_SHARED")) {   // the app draws SpringBoard's layers, whose animations end by its clock
+      [insert insertObject:@"determinism.dylib" atIndex:0];
+    }
+    if (getenv("SIMRUN_AUTOMATION_SUPPORT")) {
+      [insert addObject:@"xctest.dylib"];
+    }
+    pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, [insert componentsJoinedByString:@":"].UTF8String, home, @[], &listener);
     // Now SpringBoard has registered the app. chronod lists the extensions once, and those that come later wait until it
     // has given up on the system's.
     for (NSString *label in widgets) {

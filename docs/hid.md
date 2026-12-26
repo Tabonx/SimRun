@@ -174,7 +174,7 @@ void SRHIDAfterKeys(dispatch_block_t block);                     // block on mai
   - `SR_IN_TEXT` → `SRTextInsert` (textinput.md)
   - `SR_MSG_TEXT` (the window's input methods, `sr_text_msg_t`) → `SRTextFromWindow` (textinput.md), from
     `SRHIDAfterKeys`
-  - `SR_IN_RESIZE` → `SRScenesUpdate(x, y, YES)` (the scenes module)
+  - `SR_IN_RESIZE` → `SRScenesUpdate(x, y)` (the scenes module)
   - `SR_IN_SCROLL` (`sr_scroll_payload_t`: deltas, NSEvent phase/momentumPhase, timestamp) → `SRHIDTrackpadScroll`
   - `SR_IN_GESTURE` (`sr_gesture_payload_t`: magnify or rotate delta + phase) → `SRHIDTrackpadGesture`
   - `SR_IN_SMART_MAGNIFY` → `SRHIDDoubleTap`

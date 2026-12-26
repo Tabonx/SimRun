@@ -83,6 +83,8 @@ so a mach port made in one sim process looks the surface up fine in another.
 A tap on a page that isn't drawn yet is lost: WebKit answers it with `-[WKContentView _commitPotentialTapFailed]`, in the
 Simulator too. The first page after an app is installed, or in a new profile, takes 150 to 350 ms from the end of its load
 to its first frame, later ones 60 ms or less. A test that taps as soon as the element exists has to tap again.
+For about 300 ms after a field gets the focus, UIKit animates the scroll view's bounds and gives touches to it instead of
+the page. A script's tap waits until they reach the page again (`axtap.m`).
 
 Seen in the logs and harmless so far: the WebContent process logs `XPCServiceEventHandler: … Exiting: Received XPC
 event type: XPC_ERROR_CONNECTION_INVALID` once it is set up, but it keeps running and serving the page. Also expected:

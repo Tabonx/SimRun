@@ -8,8 +8,8 @@
 #include <stddef.h>
 #include <objc/objc.h>
 
-// Resize / foreground<->background the scene.
-void SRScenesUpdate(CGFloat width, CGFloat height, BOOL foreground);
+// Resizes the scene. Only SRScenesSend moves it to the foreground or background.
+void SRScenesUpdate(CGFloat width, CGFloat height);
 #ifdef __OBJC__
 #import <Foundation/Foundation.h>
 // Moves the scene to the foreground or background, with BSActions for the app to handle (UISOpenURLAction, …); `done`

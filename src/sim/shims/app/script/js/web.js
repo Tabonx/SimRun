@@ -101,7 +101,7 @@ const web = Object.freeze(internal.named(internal.trackAll({
       return { done: !!value?.reaches, value };
     }, timeout);
     if (!done) {
-      throw new Error(`web.click: timed out after ${timeout} ms: something over the page covers ${selector}`);
+      throw new Error(`web.click: timed out after ${timeout} ms: a touch on ${selector} doesn't reach the page`);
     }
     await internal.tapAt(p.x, p.y);
     await waitForIdle();

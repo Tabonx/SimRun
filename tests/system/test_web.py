@@ -92,6 +92,34 @@ class Page(AppTest):
             return web.evaluate(() => [...document.body.children].map(e => e.value ?? e.textContent).join())""")
         self.assertEqual(values, "new,,new")
 
+    def test_fill_right_after_another_field(self):
+        problems = self.show("<input aria-label=Name><textarea aria-label=Bio></textarea><div contenteditable aria-label=Note>old</div>", """
+            const field = name => app.getByRole('textbox', { name }), problems = [];
+            for (let after = 100; after <= 350; after += 50) {
+              await field('Name').tap(); await sleep(500);
+              const tapped = field('Bio').tap();
+              await sleep(after);
+              await field('Note').fill('new', { timeout: 1500 }).catch(e => problems.push(`${after}: ${e.message}`));
+              await tapped;
+            }
+            return problems.join()""")
+        self.assertEqual(problems, "")
+
+    def test_fill_while_the_app_is_blocked(self):
+        # the first keyboard blocks the main thread for longer than the timeout on a busy Mac
+        problems = self.show("<input aria-label=Name>", """
+            const field = app.getByRole('textbox', { name: 'Name' }), problems = [];
+            await field.fill('first');
+            for (let after = 35; after <= 350; after += 35) {
+              objc.send(objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow"), "endEditing:", true);
+              await sleep(500);
+              setTimeout(() => objc.send("NSThread", "sleepForTimeInterval:", 1), after);
+              await field.fill('new', { timeout: 500 }).catch(e => problems.push(`${after}: ${e.message}`));
+              await sleep(300);
+            }
+            return problems.join()""")
+        self.assertEqual(problems, "")
+
     def test_field_is_focused_only_with_the_keyboard(self):
         focused = self.show("<input aria-label=Name>", """
             const field = app.getByRole('textbox', { name: 'Name' });
@@ -101,6 +129,20 @@ class Page(AppTest):
             await sleep(500);
             return `${before} ${(await field.info()).focused} ${await web.evaluate('document.hasFocus()')}`""")
         self.assertEqual(focused, "true false false")
+
+    def test_tap_goes_to_what_is_behind_a_page_that_takes_no_touches(self):
+        for off in "scrollView", "_currentContentView":
+            with self.subTest(off):
+                left = self.show("<p>Terms</p>", f"""
+                    const window = objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow");
+                    const card = objc.send(objc.send(window, "rootViewController"), "view");
+                    const page = objc.send(objc.send(card, "subviews"), "firstObject");
+                    objc.send(objc.send(page, "{off}"), "setUserInteractionEnabled:", false);
+                    const tap = objc.send(objc.send("UITapGestureRecognizer", "alloc"), "initWithTarget:action:", page, "removeFromSuperview");
+                    objc.send(card, "addGestureRecognizer:", tap);
+                    await app.getByText("Terms").tap({{ timeout: 1500 }});
+                    return app.getByText("Terms").count()""")
+                self.assertEqual(left, "0")
 
     def test_activate(self):
         self.assertEqual(self.show("<button id=one>One</button>", "await button('One').activate(); return hits()"), "one,")
@@ -129,7 +171,7 @@ class Page(AppTest):
             objc.send(objc.send(window, "rootViewController"), "presentViewController:animated:completion:", alert, false, null);
             await app.getByText('Over it').waitFor();
             await web.click('input', { timeout: 500 })""")
-        self.assertIn("something over the page covers input", done.stderr)
+        self.assertIn("a touch on input doesn't reach the page", done.stderr)
 
     def test_fill_selects_an_option(self):
         self.assertEqual(self.show("<select><option value=a>Apple<option value=b>Banana</select>", """

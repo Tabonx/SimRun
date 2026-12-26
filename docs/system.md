@@ -212,6 +212,11 @@ simrun store MyApp fail cancel                  # the customer cancels both
 products, and on iOS 26 can miss a purchase made outside it before that. Launch it again after `use`. It notices an
 expired subscription within half a minute.
 
+After a launch, `Transaction.updates` first asks storekitd what is new, and would never tell of a purchase made meanwhile.
+So the first `simrun store` waits until the app has asked, 10 s at most. It waits only 1 s for an app that never listened
+before, or that starts on a manual clock at the date of its last launch. If the app starts to listen only
+some time after such a launch, it waits the whole 10 s.
+
 `AppTransaction.shared` is what it is in Xcode: `originalPurchaseDate` is 1 January 1970, and `originalAppVersion` the
 app's own CFBundleVersion. StoreKit doesn't ask again after a failure, so an app that asked before `use` has to be
 launched again.
