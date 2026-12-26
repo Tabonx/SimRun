@@ -12,7 +12,7 @@ The checkout stays selected even while its last run restarts.
 - Delete quits the runs it can and lists any it skipped.
   SimRun asks once if an agent has used a run in the last 15 minutes,
   a command waits for it or a program is using a selected simulator.
-- Ended shows the latest 50 across the servers the overview has seen and all crashes of your own runs, crashes first.
+- Ended shows the latest 50 across the servers the overview has seen and every crash among your own runs that are still kept, crashes first.
   Open an entry for its reason and crash report, when available. That also takes the crash's mark from the menu bar item.
   If a server disappears, the last output helps sort the run. Its end time is unknown.
 
