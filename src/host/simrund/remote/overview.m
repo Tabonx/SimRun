@@ -18,6 +18,7 @@ static const NSUInteger kLogBytes = 64 * 1024;   // a message has to stay under 
   SRCrashes *_crashes;
   int _token;
   NSDictionary *_told;   // the last `runs`
+  NSDictionary *_opened;   // the crash a page opened last: no longer news, and the history may not have it yet
   NSMutableDictionary<NSString *, NSArray *> *_pictures;   // of a run: the picture, and its message
 }
 - (instancetype)initWithHost:(id<SRRemoteHost>)host {
@@ -80,6 +81,7 @@ static const NSUInteger kLogBytes = 64 * 1024;   // a message has to stay under 
   _watch = nil;
   _history = nil;
   _crashes = nil;
+  _opened = nil;
   _told = nil;
   [_pictures removeAllObjects];
   [_waiting removeAllObjects];
@@ -270,7 +272,7 @@ static NSString *JPEG(CGImageRef image, int size) {
 // ---------------------------------------------------------------- one run
 - (NSDictionary *)infoOf:(NSString *)launchID {
   SRThing *t = [self run:launchID among:self.runs] ?: [self run:launchID among:_history.ended ?: @[]];
-  for (NSDictionary *run in t ? @[] : _crashes.unseen) {
+  for (NSDictionary *run in t ? @[] : [_crashes.unseen arrayByAddingObjectsFromArray:_opened ? @[ _opened ] : @[]]) {
     if ([run[@"launchID"] isEqual:launchID]) {
       return run;
     }
@@ -284,6 +286,7 @@ static NSString *JPEG(CGImageRef image, int size) {
     [page send:@{ @"t": @"crash", @"id": launchID ?: @"" }];
     return;
   }
+  _opened = run;
   [_crashes saw:launchID];
   NSMutableDictionary *m = [DescribeCrash(run) mutableCopy];
   m[@"t"] = @"crash";
