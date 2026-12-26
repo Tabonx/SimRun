@@ -25,8 +25,10 @@ record() { plutil -extract $2 raw -o - $runs/$1.plist; }
 mkdir -p $runs
 for i in {1..60}; do plutil -create binary1 $runs/old-$i.plist; done
 touch -t 202001010000 $runs/old-*
-for i in {1..60}; do print '{"by": "person", "crashed": true}' | plutil -convert binary1 -o $runs/crash-$i.plist -; done
-touch -t 201901010000 $runs/crash-*
+for i in {10..69}; do   # one a minute, on the day before
+  print '{"by": "person"}' | plutil -convert binary1 -o $runs/mine-$i.plist -
+  touch -t 20191231$(( i / 60 + 10 ))$(printf %02d $(( i % 60 ))) $runs/mine-$i.plist
+done
 python3 $TMP/gemini agent || fail "launch by an agent's script"
 python3 $TMP/build.py plain || fail "launch by a script"
 [[ $(run agent owner) == gemini && $(run agent by) == agent ]] || fail "an agent's script isn't its run's owner: $(run agent owner)"
@@ -36,7 +38,7 @@ python3 $TMP/node_modules/@anthropic-ai/claude-agent-sdk/cli.js sdk && [[ $(run 
 simrun quit Hello -p sdk || fail "quit"
 [[ $(run plain owner) != (python3|Python|build*) ]] || fail "a plain script is an owner"
 waits '(( $(ls $runs/old-* | wc -l) == 50 ))' "old runs pile up"
-(( $(ls $runs/crash-* | wc -l) == 50 )) || fail "a person's crashes that newer runs may not push out: $(ls $runs/crash-* | wc -l)"
+[[ $(cd $runs; print mine-*) == $(print mine-{20..69}.plist) ]] || fail "newer runs pushed out a person's, or not the oldest first: $(cd $runs; print mine-*)"
 
 first=$(run agent launchID)
 simrun relaunch Hello -p agent > /dev/null || fail "relaunch"

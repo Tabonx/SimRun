@@ -22,12 +22,15 @@ for i in (4, 5):
 os.utime(root / '6.log', (1, 1))
 (root / '7.log').write_bytes(b'bad \xff\nlast')
 (root / '8.log').write_bytes(('č' * 9000 + '!').encode())
+(root / '9.log').write_bytes(b'of a run without a record')
 for i in range(53):
     if i == 4:
         record(i, server=999999, started=datetime.datetime(2019, 1, 1), log=str(root / '4.log'))
         continue
     date = datetime.datetime(2020, 1, 1) + datetime.timedelta(hours=i)
-    fields = dict(log=str(root / f'{i}.log')) if i in (5, 6, 7, 8) else {}
+    fields = dict(log=str(root / f'{i}.log')) if i in (5, 6, 7, 8, 9) else {}
+    if i in (5, 7, 8):
+        os.utime(root / f'{i}.log', (1, date.replace(tzinfo=datetime.timezone.utc).timestamp()))
     record(i, started=date, ended=date, crashed=i in [1, 3], **fields)
 now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 record(53, server=os.getppid(), started=now, log=str(root / '6.log'))

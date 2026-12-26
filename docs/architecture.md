@@ -185,7 +185,7 @@ that a command waits for is let through: two `simrun test` of one app run side b
 SimRun itself (the Dock, the app switcher, a quit of all apps) only closes its windows: the apps go on, and SimRun with them, without a Dock icon.
 `simrun stop`, `retire`, SIGTERM, 10 idle minutes and logging out end it.
 
-The last 50 runs, and the last 50 crashes of a person's runs before them, are kept in `runs/` next to SimRun's log, with the build, the checkout, the reason they ended and their last picture, for
+The last 50 runs, and the last 50 of a person's runs before them, are kept in `runs/` next to SimRun's log, with the build, the checkout, the reason they ended and their last picture, for
 other processes to read (`simrund_runs_dir` in `include/simrund_proto.h`, `server/record.m`).
 
 ## Headless apps

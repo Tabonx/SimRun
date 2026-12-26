@@ -209,6 +209,7 @@ static void Overview(void) {
   NSDictionary *byID = [NSDictionary dictionaryWithObjects:history.ended forKeys:[history.ended valueForKey:@"identifier"]];
   CheckLog(details, byID[@"run5"], @"řádek\nlast!");
   CheckLog(details, byID[@"run6"], @"The log now belongs to a newer run.");
+  CheckLog(details, byID[@"run9"], @"The log now belongs to a newer run.");
   CheckLog(details, byID[@"run7"], @"bad ÿ\nlast");
   CheckLog(details, byID[@"run8"], [[@"Last log lines\n" stringByPaddingToLength:15 + 4095 withString:@"č" startingAtIndex:0] stringByAppendingString:@"!"]);
   Require(!hub.window.visible && !watch.watching, @"The check must stay offscreen");

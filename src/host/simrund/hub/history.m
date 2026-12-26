@@ -60,11 +60,11 @@ static NSArray *Read(NSSet *folders, SRLook *look) {
     }
     // A server can disappear without recording an end. Its last output is only a lower bound.
     NSDate *last = run[@"ended"] ?: run[@"started"];
-    if (!run[@"ended"] && log && !run[@"logReused"]) {
-      NSDate *written = [fm attributesOfItemAtPath:log error:nil].fileModificationDate;
-      if (written) {
-        last = [last laterDate:written];
-      }
+    NSDate *written = log && !run[@"logReused"] ? [fm attributesOfItemAtPath:log error:nil].fileModificationDate : nil;
+    if (!run[@"ended"] && written) {
+      last = [last laterDate:written];
+    } else if ([written timeIntervalSinceDate:last] > 60) { // by a newer run whose record is gone
+      run[@"logReused"] = @YES;
     }
     run[@"lastSeen"] = last;
   }

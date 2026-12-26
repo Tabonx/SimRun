@@ -20,7 +20,8 @@ static NSString *Directory(void) {
   return @(dir);
 }
 
-// Deletes all but the newest, those in `running` and, of the older ones, the newest crashes of a person: nobody may have seen them yet.
+// Deletes all but the newest, those in `running` and, of the older ones, the newest runs of a person: agents' runs must not push out a
+// crash nobody has seen, nor the later run that says it no longer matters (interface/crashes.m).
 static void Trim(NSString *dir, NSSet<NSString *> *running) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSMutableDictionary<NSString *, NSDate *> *written = [NSMutableDictionary dictionary];
@@ -30,14 +31,14 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
       written[launch] = [fm attributesOfItemAtPath:[dir stringByAppendingPathComponent:name] error:nil].fileModificationDate;
     }
   }
-  NSUInteger newer = 0, crashes = 0;
+  NSUInteger newer = 0, persons = 0;
   for (NSString *launch in [written keysSortedByValueUsingSelector:@selector(compare:)].reverseObjectEnumerator) {
     if (newer++ < kKept) {
       continue;
     }
     NSString *file = [dir stringByAppendingPathComponent:launch];
     NSDictionary *run = [NSDictionary dictionaryWithContentsOfFile:[file stringByAppendingPathExtension:@"plist"]];
-    if ([run[@"crashed"] boolValue] && [run[@"by"] isEqual:@"person"] && crashes++ < kKept) {
+    if ([run[@"by"] isEqual:@"person"] && persons++ < kKept) {
       continue;
     }
     for (NSString *type in @[ @"plist", @"jpeg" ]) {
