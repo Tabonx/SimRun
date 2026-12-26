@@ -331,10 +331,10 @@ CATransform3D SRScenePerspective(CGSize size) {
     [CATransaction setDisableActions:YES];
   }
   // the scale depends on the screen, the view and the zoom only: turning the stack, or its depth changing, doesn't zoom
-  CGFloat visible = MAX(size.height - _topInset, 1);   // the view goes under a translucent toolbar: fit below it
-  CGFloat fit = MIN(size.width / screen.width, visible / screen.height) * 0.6 * _zoom;
+  CGFloat turned = 0.85 * screen.width + 0.5 * screen.height;   // its width as it starts, about as deep as the screen is tall
+  CGFloat fit = MIN(size.width / turned * 0.9, size.height / screen.height * 0.6) * _zoom;
   _camera.bounds = (CGRect){ CGPointZero, screen };
-  _camera.position = CGPointMake(size.width / 2 + _pan.x, visible / 2 + _pan.y);   // layer coordinates: y up
+  _camera.position = CGPointMake(size.width / 2 + _pan.x, size.height / 2 + _pan.y);   // layer coordinates: y up
   CATransform3D t = CATransform3DMakeScale(fit, fit, fit);
   t = CATransform3DRotate(t, _pitch, 1, 0, 0);
   t = CATransform3DRotate(t, _yaw, 0, 1, 0);
@@ -357,10 +357,6 @@ CATransform3D SRScenePerspective(CGSize size) {
 }
 - (void)setPan:(CGPoint)v {
   _pan = v;
-  [self layoutInSize:_viewSize];
-}
-- (void)setTopInset:(CGFloat)v {
-  _topInset = v;
   [self layoutInSize:_viewSize];
 }
 - (void)animate:(void (^)(void))changes {

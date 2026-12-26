@@ -42,9 +42,10 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 @property BOOL keepsWindow;
 - (void)showState:(SRStateView *)view;                // over the dimmed last picture; nil: none
 @property (readonly) SRStateView *stateView;
+- (void)showOver:(NSView *)view;                      // over the app's screen, under that. It takes itself out again
 - (void)setFrameName:(NSString *)name place:(NSString *)place;
 @property (copy) NSMenu *(^menuForFrame)(void);
-@property (copy) dispatch_block_t onConditions;       // the frame's button
+@property (copy) void (^onInspector)(BOOL conditions);   // the frame's buttons for it, and for that tab of it
 @property (nonatomic) SRInspector *inspector;         // attached to the window, and to that of the run that takes its place
 - (void)say:(NSString *)text;                         // in the frame, for a moment
 - (void)copyScreenshot;
@@ -102,7 +103,7 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 // Returns a token for -removeLayerObserver:, or nil if the app can't be inspected (it has no script channel).
 - (id)addLayerObserver:(void (^)(SRLayerMirror *mirror, NSDictionary *changes))observer;
 - (void)removeLayerObserver:(id)token;
-// The copy as it stands, given away to be kept as it is (a frozen layer window): the stream goes on into a clone of it
+// The copy as it stands, given away to be kept as it is (frozen in the inspector): the stream goes on into a clone of it
 // (SRLayerMirror -clone), which observers get with the next batch. nil if there's no copy.
 - (SRLayerMirror *)detachLayerMirror;
 @property (readonly) SRLayerMirror *layerMirror;   // the live copy (nil when not streaming)

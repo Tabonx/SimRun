@@ -104,6 +104,22 @@ void SRSetDisposable(NSString *container, BOOL disposable) {
     removexattr(container.fileSystemRepresentation, kDisposable, 0);
   }
 }
+NSArray<NSDictionary *> *SRKeychainItemsOf(NSString *identifier, NSString *profile) {
+  SRDataLoss *all = [[SRDataLoss alloc] initWithIdentifier:identifier profile:profile from:nil];
+  NSMutableArray *found = [NSMutableArray array];
+  for (SRPlatform platform in SRPlatforms()) {
+    NSString *file = [[SREnvironment sharedDirectoryForIdentifier:identifier profile:profile platform:platform] stringByAppendingPathComponent:@SRKC_FILE];
+    if (!all.keychainItems[platform] && [NSFileManager.defaultManager fileExistsAtPath:file]) {
+      return nil;
+    }
+    for (NSDictionary *item in all.keychainItems[platform]) {
+      NSMutableDictionary *with = [item mutableCopy];
+      with[@"file"] = file;
+      [found addObject:with];
+    }
+  }
+  return found;
+}
 uint64_t SRSizeOf(NSString *directory) {
   uint64_t bytes = 0;
   for (NSURL *file in [NSFileManager.defaultManager enumeratorAtURL:[NSURL fileURLWithPath:directory] includingPropertiesForKeys:@[ NSURLTotalFileAllocatedSizeKey ] options:0 errorHandler:nil]) {

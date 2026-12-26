@@ -1,7 +1,7 @@
 // kctest — the SecItem API from a sim process (exercises the keychain module; see docs/keychain.md).
 //   kctest                          self-test: passwords, return types, limits, updates, duplicates, persistent refs,
 //                                   access groups, sync, permanent keys, certificates and identities; leaves one demo
-//                                   item behind (service "dev.simrun.kctest", account "demo") for SimRun's Keychain window
+//                                   item behind (service "dev.simrun.kctest", account "demo") for SimRun's inspector
 //   kctest list                     every generic/internet password this process can see, with its password
 //   kctest set <account> <password> store a generic password (service dev.simrun.kctest)
 //   kctest get <account>            print it

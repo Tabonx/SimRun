@@ -9,7 +9,9 @@
 //   launch.m    launching an app: its environment, its namespace, its session
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
 //   system.m    what iOS does to an app: openurl, background, push… (docs/system.md)
-//   conditions.m what an app runs under, and the inspector with which a person changes it
+//   inspector.m the inspector at a run's window, with a tab for each of these:
+//   conditions.m what an app runs under, and how a person changes it
+//   data.m      what a person does with an app's data
 //   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
 //   record.m    what is kept on disk of each launch and how it ended
 //   phone.m     what the page on a phone does with the runs (remote/remote.h)
@@ -39,12 +41,10 @@
 #include "sim2host/privacyhost.h"
 #include "sim2host/motionhost.h"
 #include "sim2host/camerahost.h"
-#include "keychain/keychainwindow.h"
 #include "hub/watch.h"
 #include "interface/interface.h"
 #include "interface/settings.h"
 #include "remote/remote.h"
-#include "inspector/layerwindow.h"
 #include "inspector/layermirror.h"
 #include "inspector/layerscene.h"
 #include "simns_proto.h"
@@ -265,11 +265,18 @@ NSString *SRContainerOf(SRRequest *r);   // its data container
 - (NSString *)identifierOf:(NSString *)app error:(NSDictionary **)err;   // the bundle ID of an app given in any way, or nil
 - (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err;
 - (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names;
+- (NSDictionary *)saveState:(NSString *)name of:(NSString *)ident profile:(NSString *)profile;   // or an error
+- (void)deleteState:(NSString *)name of:(NSString *)ident;
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 - (NSString *)giveDataTo:(SRRequest *)r;   // `data`, while nothing runs in its profile; or why it can't
 @end
 
 @interface SRServer (Phone) <SRRemoteHost>
+@end
+
+@interface SRServer (Data)
+- (BOOL)mayChangeDataOf:(SRRequest *)r;                          // a person, at its window
+- (void)changeData:(NSDictionary *)change of:(SRRequest *)r;     // as inspector/data.h has it
 @end
 
 @interface SRServer (System)
@@ -280,14 +287,23 @@ NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run);   //
 @interface SRServer (Conditions)
 - (void)conditionsRequest:(NSDictionary *)d client:(SRClient *)client;
 - (void)conditionsChanged:(NSNotification *)n;
-- (void)refreshInspectors;
 - (void)apply:(NSDictionary *)change to:(SRRequest *)r;          // as conditionrows.h has it; for a person in control
+- (void)tell:(NSString *)what why:(NSString *)why in:(SRSession *)session;   // a person, at its window
 - (NSDictionary *)conditionsOf:(SRRequest *)r;                   // as it would answer `conditions`; or its last ones
-- (void)toggleInspectorOf:(SRRequest *)r;
 - (NSDictionary *)requestAgain:(SRRequest *)r;                   // its `run` request, with what it runs under now
 - (NSDictionary *)requestAsLaunched:(SRRequest *)r;              // the one before a person started it again so
 - (void)addConditionsTo:(NSMenu *)menu;
 - (BOOL)validateConditions:(NSMenuItem *)item of:(SRRequest *)r;
+@end
+
+NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name);   // of a variable, as often as it is there
+
+@interface SRServer (Inspector)
+- (void)refreshInspectors;
+- (void)toggleInspectorOf:(SRRequest *)r;                        // with the tab that was shown last
+- (void)toggle:(SRInspectorTab)tab of:(SRRequest *)r;            // closes the inspector if it shows that one
+- (void)addTabsTo:(NSMenu *)menu;
+- (void)validateTab:(NSMenuItem *)item of:(SRRequest *)r;
 @end
 
 @interface SRServer (Clients)

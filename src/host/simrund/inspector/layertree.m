@@ -3,6 +3,7 @@
 // view controller's view gets a row for the controller above it, as in Xcode; that row's item is the view's id
 // negated, so rows stay stable NSNumbers.
 #import "layertree.h"
+#import "inspector.h"
 #import "layermirror.h"
 
 @implementation SRLayerTree {
@@ -12,14 +13,14 @@
   NSButton *_allLayersButton;
   NSDictionary<NSNumber *, NSArray<NSNumber *> *> *_children;   // shown children of each shown node; @0: the top level
   NSDictionary<NSNumber *, NSNumber *> *_layerParent;           // every node's superlayer (or the layer it masks)
-  BOOL _reloadScheduled, _selecting, _expandedOnce;
+  NSNumber *_selected;   // also while the filter hides it
+  BOOL _reloadScheduled, _selecting, _expandedOnce, _filtered;
 }
 
 - (instancetype)init {
   if (!(self = [super init])) {
     return nil;
   }
-  // the outline over a filter field at the bottom, as in Xcode's navigators; the sidebar's material shows through
   _view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 260, 500)];
   NSScrollView *sv = [NSScrollView new];
   sv.hasVerticalScroller = YES;
@@ -36,7 +37,7 @@
   _outline.headerView = nil;
   _outline.style = NSTableViewStyleSourceList;
   _outline.backgroundColor = NSColor.clearColor;
-  _outline.indentationPerLevel = 12;
+  _outline.indentationPerLevel = 6;
   _outline.rowHeight = 20;
   _outline.dataSource = self;
   _outline.delegate = self;
@@ -51,6 +52,7 @@
                                         target:self action:@selector(toggleAllLayers:)];
   _allLayersButton.bordered = NO;
   _allLayersButton.buttonType = NSButtonTypeToggle;
+  _allLayersButton.accessibilityLabel = @"All layers";
   _allLayersButton.toolTip = @"Show every layer, not only those of views";
   _allLayersButton.contentTintColor = NSColor.secondaryLabelColor;
 
@@ -59,14 +61,14 @@
     [_view addSubview:v];
   }
   [NSLayoutConstraint activateConstraints:@[
-    [sv.topAnchor constraintEqualToAnchor:_view.topAnchor],
-    [sv.leadingAnchor constraintEqualToAnchor:_view.leadingAnchor],
-    [sv.trailingAnchor constraintEqualToAnchor:_view.trailingAnchor],
-    [sv.bottomAnchor constraintEqualToAnchor:_search.topAnchor constant:-8],
-    [_search.leadingAnchor constraintEqualToAnchor:_view.leadingAnchor constant:10],
+    [_search.topAnchor constraintEqualToAnchor:_view.topAnchor],
+    [_search.leadingAnchor constraintEqualToAnchor:_view.leadingAnchor constant:SRInspectorMargin],
     [_search.trailingAnchor constraintEqualToAnchor:_allLayersButton.leadingAnchor constant:-6],
-    [_search.bottomAnchor constraintEqualToAnchor:_view.bottomAnchor constant:-10],
-    [_allLayersButton.trailingAnchor constraintEqualToAnchor:_view.trailingAnchor constant:-10],
+    [sv.topAnchor constraintEqualToAnchor:_search.bottomAnchor constant:6],
+    [sv.leadingAnchor constraintEqualToAnchor:_view.leadingAnchor constant:SRInspectorMargin - 10],
+    [sv.trailingAnchor constraintEqualToAnchor:_view.trailingAnchor],
+    [sv.bottomAnchor constraintEqualToAnchor:_view.bottomAnchor],
+    [_allLayersButton.trailingAnchor constraintEqualToAnchor:_view.trailingAnchor constant:-SRInspectorMargin],
     [_allLayersButton.centerYAnchor constraintEqualToAnchor:_search.centerYAnchor],
     [_allLayersButton.widthAnchor constraintEqualToConstant:22],
   ]];
@@ -82,7 +84,7 @@
   [self reloadNow];
 }
 - (void)setShowsAllLayers:(BOOL)on {
-  NSNumber *selected = _outline.selectedRow >= 0 ? [_outline itemAtRow:_outline.selectedRow] : nil;
+  NSNumber *selected = _selected;
   _showsAllLayers = on;
   _allLayersButton.state = on ? NSControlStateValueOn : NSControlStateValueOff;
   _allLayersButton.contentTintColor = on ? NSColor.controlAccentColor : NSColor.secondaryLabelColor;
@@ -91,7 +93,9 @@
     return;
   }
   NSNumber *now = [self selectNode:selected];   // with only views listed, the nearest view above it
-  if (![now isEqual:selected] && self.onSelect) {
+  if (!now) {
+    _selected = selected;   // the filter hides it
+  } else if (![now isEqual:selected] && self.onSelect) {
     self.onSelect(now);
   }
 }
@@ -197,6 +201,9 @@ static NSNumber *NodeOf(NSNumber *item) {
 
 - (void)reloadNow {
   _reloadScheduled = NO;
+  BOOL whole = _filtered && !_search.stringValue.length;   // again
+  _filtered = _search.stringValue.length > 0;
+  _expandedOnce = _expandedOnce && !whole;
   [self rebuild];
   id selected = _outline.selectedRow >= 0 ? [_outline itemAtRow:_outline.selectedRow] : nil;
   [_outline reloadData];   // rows are NSNumber ids: expanded rows stay expanded
@@ -221,6 +228,9 @@ static NSNumber *NodeOf(NSNumber *item) {
       [_outline deselectAll:nil];
     }
     _selecting = NO;
+  }
+  if (whole && _selected) {   // where the one that was found is
+    [self selectNode:_selected];
   }
 }
 
@@ -256,18 +266,25 @@ static NSNumber *NodeOf(NSNumber *item) {
   }
   return p;
 }
+- (NSArray<NSNumber *> *)pathOf:(NSNumber *)nid {
+  NSMutableArray *path = [NSMutableArray arrayWithObject:nid];
+  for (NSNumber *a = [self shownAncestor:nid]; a; a = [self shownAncestor:a]) {
+    [path insertObject:a atIndex:0];
+  }
+  return path;
+}
 - (NSNumber *)selectNode:(NSNumber *)nid {
+  _selected = nid;
   while (nid && ![self isShown:nid]) {
     nid = _layerParent[nid];
   }
   if (_reloadScheduled) {
     [self reloadNow];   // the node may be new
   }
-  NSMutableArray *chain = [NSMutableArray array];
-  for (NSNumber *a = nid ? [self shownAncestor:nid] : nil; a; a = [self shownAncestor:a]) {
-    [chain insertObject:a atIndex:0];
-  }
-  for (NSNumber *a in chain) {
+  for (NSNumber *a in nid ? [self pathOf:nid] : @[]) {
+    if ([a isEqual:nid]) {
+      break;
+    }
     if (![[self rowItem:a] isEqual:a]) {
       [_outline expandItem:[self rowItem:a]];   // its controller's row first
     }
@@ -279,10 +296,10 @@ static NSNumber *NodeOf(NSNumber *item) {
   NSInteger row = nid ? [_outline rowForItem:nid] : -1;
   _selecting = YES;
   if (row >= 0) {
+    _selected = nid;
     [_outline selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
     [_outline scrollRowToVisible:row];
-  }
-  else {
+  } else {
     [_outline deselectAll:nil];
   }
   _selecting = NO;
@@ -292,7 +309,8 @@ static NSNumber *NodeOf(NSNumber *item) {
   if (_selecting || !self.onSelect) {
     return;
   }
-  self.onSelect(_outline.selectedRow >= 0 ? NodeOf([_outline itemAtRow:_outline.selectedRow]) : nil);   // a controller's row: its view
+  _selected = _outline.selectedRow >= 0 ? NodeOf([_outline itemAtRow:_outline.selectedRow]) : nil;
+  self.onSelect(_selected);   // a controller's row: its view
 }
 
 // ---------------------------------------------------------------- data source and rows

@@ -10,7 +10,8 @@ typedef NS_ENUM(NSInteger, SRControl) { SRControlPlain, SRControlLooking, SRCont
 @protocol SRFrameDelegate <NSWindowDelegate>
 - (void)takeOver:(id)sender;
 - (void)giveBack:(id)sender;
-- (void)conditions:(id)sender;   // shows or hides the inspector
+- (void)conditions:(id)sender;   // both show or hide the inspector, this one with that tab
+- (void)inspector:(id)sender;
 - (void)screenshot:(id)sender;   // copies it; with Option it saves a file
 - (NSMenu *)frameMenu;           // the More button's
 @end

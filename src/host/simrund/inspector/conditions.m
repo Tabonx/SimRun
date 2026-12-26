@@ -3,15 +3,7 @@
 #import "conditionrows.h"
 #import "session/stateview.h"
 
-static const CGFloat kMargin = 20, kRow = 28;
-
-static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
-  NSTextField *l = [NSTextField labelWithString:text];
-  l.font = [NSFont systemFontOfSize:size];
-  l.textColor = color;
-  l.lineBreakMode = NSLineBreakByTruncatingTail;
-  return l;
-}
+static const CGFloat kRow = 28;
 
 // ---------------------------------------------------------------- a row
 @interface SRConditionRow : NSView
@@ -50,14 +42,14 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
     slider.continuous = NO;
     [slider.widthAnchor constraintEqualToConstant:100].active = YES;
     _control = slider;
-    _value = Label(@"", 12, NSColor.secondaryLabelColor);
+    _value = SRInspectorLabel(@"", 12, NSColor.secondaryLabelColor);
   } else {
     NSPopUpButton *menu = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
     menu.autoenablesItems = NO;
     _control = menu;
   }
   _control.accessibilityLabel = name;
-  _note = Label(@"", 11, NSColor.secondaryLabelColor);
+  _note = SRInspectorLabel(@"", 11, NSColor.secondaryLabelColor);
   _relaunch = SRBlockButton(@"Relaunch Now", ^{
     weakSelf.onChange(@{ @"do": @"relaunch" });
   });
@@ -65,7 +57,7 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
   _relaunch.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
   NSStackView *right = [NSStackView stackViewWithViews:_value ? @[ _control, _value ] : @[ _control ]];
   _below = [NSStackView stackViewWithViews:@[ _note, _relaunch ]];
-  NSTextField *title = Label(name, 13, NSColor.labelColor);
+  NSTextField *title = SRInspectorLabel(name, 13, NSColor.labelColor);
   [title setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
   [_control setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
   for (NSView *v in @[ _dot, title, _reset, right, _below ]) {
@@ -78,11 +70,11 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
   close.priority = NSLayoutPriorityDefaultLow;
   [NSLayoutConstraint activateConstraints:@[
     [middle constraintEqualToAnchor:self.topAnchor constant:kRow / 2], close, [self.bottomAnchor constraintGreaterThanOrEqualToAnchor:self.topAnchor constant:kRow],
-    [_dot.centerXAnchor constraintEqualToAnchor:self.leadingAnchor constant:kMargin / 2], [_dot.centerYAnchor constraintEqualToAnchor:middle],
-    [title.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:kMargin],
+    [_dot.centerXAnchor constraintEqualToAnchor:self.leadingAnchor constant:SRInspectorMargin / 2], [_dot.centerYAnchor constraintEqualToAnchor:middle],
+    [title.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:SRInspectorMargin],
     [_reset.leadingAnchor constraintEqualToAnchor:title.trailingAnchor constant:6], [_reset.centerYAnchor constraintEqualToAnchor:middle],
     [right.leadingAnchor constraintGreaterThanOrEqualToAnchor:_reset.trailingAnchor constant:8], [right.centerYAnchor constraintEqualToAnchor:middle],
-    [right.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-kMargin],
+    [right.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-SRInspectorMargin],
     [_below.topAnchor constraintEqualToAnchor:self.topAnchor constant:kRow], [_below.trailingAnchor constraintEqualToAnchor:right.trailingAnchor],
     [_below.leadingAnchor constraintGreaterThanOrEqualToAnchor:title.leadingAnchor],
   ]];
@@ -158,9 +150,9 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
 
 // ---------------------------------------------------------------- the tab
 @implementation SRConditionsView {
-  NSStackView *_stack, *_banner;
-  NSTextField *_why, *_count;
-  NSButton *_takeOver, *_move, *_lock, *_resetRun;
+  NSStackView *_stack;
+  NSTextField *_count;
+  NSButton *_move, *_lock, *_resetRun;
   NSArray<NSButton *> *_actions;
   NSMutableDictionary<NSString *, SRConditionRow *> *_rows;
   NSMutableDictionary<NSString *, NSStackView *> *_sections;
@@ -175,22 +167,13 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
   _stack.orientation = NSUserInterfaceLayoutOrientationVertical;
   _stack.alignment = NSLayoutAttributeLeading;
   _stack.spacing = 14;
-  _stack.edgeInsets = NSEdgeInsetsMake(16, 0, kMargin, 0);
+  _stack.edgeInsets = NSEdgeInsetsMake(16, 0, SRInspectorMargin, 0);
   _stack.translatesAutoresizingMaskIntoConstraints = NO;
   [self addSubview:_stack];
   [NSLayoutConstraint activateConstraints:@[
     [_stack.topAnchor constraintEqualToAnchor:self.topAnchor], [_stack.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
     [_stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor], [_stack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
   ]];
-  NSTextField *title = Label(@"Conditions", 15, NSColor.labelColor);
-  title.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
-  [self add:@[ title ]];
-  _why = [NSTextField wrappingLabelWithString:@""];
-  _why.textColor = NSColor.secondaryLabelColor;
-  _why.selectable = NO;
-  [_why setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-  _takeOver = [self button:@"Take Over" change:@{ @"do": @"takeover" }];
-  _banner = [self add:@[ _why, _takeOver ]];
   for (NSString *section in @[ @"Look", @"World" ]) {
     NSStackView *rows = [NSStackView new];
     rows.orientation = NSUserInterfaceLayoutOrientationVertical;
@@ -209,12 +192,12 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
   NSButton *memory = [self button:@"Memory Warning" change:@{ @"perform": @"memory-warning", @"args": @{} }];
   NSButton *url = [self button:@"Open URL…" change:@{ @"ask": @"url" }], *push = [self button:@"Send Push…" change:@{ @"ask": @"push" }];
   _actions = @[ _move, _lock, memory, url, push ];
-  NSStackView *act = [NSStackView stackViewWithViews:@[ [self headed:@"Do"], [self line:@[ _move, _lock ]], [self line:@[ memory, url ]], [self line:@[ push ]] ]];
+  NSStackView *act = [NSStackView stackViewWithViews:@[ [self headed:@"Do"], SRInspectorLine(@[ _move, _lock ]), SRInspectorLine(@[ memory, url ]), SRInspectorLine(@[ push ]) ]];
   act.orientation = NSUserInterfaceLayoutOrientationVertical;
   act.alignment = NSLayoutAttributeLeading;
   act.spacing = 8;
   [self fill:act in:_stack];
-  _count = Label(@"", 12, NSColor.secondaryLabelColor);
+  _count = SRInspectorLabel(@"", 12, NSColor.secondaryLabelColor);
   _count.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular];
   [_count setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
   _resetRun = [self button:@"Reset Run" change:@{ @"do": @"reset" }];
@@ -229,20 +212,13 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
   [stack addArrangedSubview:view];
   [view.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
 }
-- (NSStackView *)line:(NSArray<NSView *> *)views {
-  NSStackView *line = [NSStackView stackViewWithViews:views];
-  line.edgeInsets = NSEdgeInsetsMake(0, kMargin, 0, kMargin);
-  return line;
-}
 - (NSStackView *)add:(NSArray<NSView *> *)views {
-  NSStackView *line = [self line:views];
+  NSStackView *line = SRInspectorLine(views);
   [self fill:line in:_stack];
   return line;
 }
 - (NSView *)headed:(NSString *)section {
-  NSTextField *head = Label(section, 11, NSColor.secondaryLabelColor);
-  head.font = [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold];
-  return [self line:@[ head ]];
+  return SRInspectorLine(@[ SRInspectorHeading(section) ]);
 }
 - (NSButton *)button:(NSString *)title change:(NSDictionary *)change {
   __weak SRConditionsView *weakSelf = self;
@@ -262,7 +238,7 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
   [self wants:@{ @"perform": sender.tag ? @"foreground" : @"lock", @"args": @{} }];
 }
 
-- (void)show:(NSDictionary *)conditions languages:(NSArray<NSString *> *)languages why:(NSString *)why looking:(BOOL)looking {
+- (void)show:(NSDictionary *)conditions languages:(NSArray<NSString *> *)languages enabled:(BOOL)enabled {
   __weak SRConditionsView *weakSelf = self;
   NSArray<NSDictionary *> *rows = SRConditionRows(conditions, languages);
   NSUInteger changed = 0, own = 0;
@@ -276,7 +252,7 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
       [self fill:view in:_sections[row[@"section"]]];
       _rows[row[@"name"]] = view;
     }
-    [view show:row enabled:!why];
+    [view show:row enabled:enabled];
     changed += [row[@"changed"] boolValue];
     own += [row[@"changed"] boolValue] && row[@"reset"] && !row[@"reset"][@"perform"];
   }
@@ -290,12 +266,9 @@ static NSTextField *Label(NSString *text, CGFloat size, NSColor *color) {
   _lock.tag = locked;
   _lock.title = locked ? @"Unlock" : @"Lock";
   for (NSButton *b in _actions) {
-    b.enabled = !why && !(b == _move && locked);
+    b.enabled = enabled && !(b == _move && locked);
   }
-  _why.stringValue = why ?: @"";
-  _takeOver.hidden = !looking;
-  _banner.hidden = !why;
   _count.stringValue = changed ? [NSString stringWithFormat:@"%lu changed", (unsigned long)changed] : @"";
-  _resetRun.enabled = !why && own;
+  _resetRun.enabled = enabled && own;
 }
 @end

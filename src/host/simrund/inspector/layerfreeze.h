@@ -1,4 +1,4 @@
-// layerfreeze.h — the layer window's freeze options, a popover from the snowflake at the end of its bar (as Xcode's
+// layerfreeze.h — the freeze options of the inspector's Layers tab, a popover from its Freeze button (as Xcode's
 // Capture Options): freeze now, after the app's next N updates, or N seconds from now. Remembered between uses.
 #pragma once
 #import <Cocoa/Cocoa.h>

@@ -2,6 +2,7 @@
 #import "server.h"
 #import "crash/foragent.h"
 #import "hub/presentation.h"
+#import "inspector/layers.h"
 
 static NSImage *Symbol(NSString *name, NSColor *color) {
   NSImage *image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
@@ -23,8 +24,13 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
     }) ] card:NO];
   };
   __weak NSWindow *window = s.window;
-  s.onConditions = ^{
-    [weakSelf toggleInspectorOf:[weakSelf requestForWindow:window]];
+  s.onInspector = ^(BOOL conditions) {
+    SRRequest *run = [weakSelf requestForWindow:window];
+    if (conditions) {
+      [weakSelf toggle:SRTabConditions of:run];
+    } else {
+      [weakSelf toggleInspectorOf:run];
+    }
   };
   s.menuForFrame = ^NSMenu * {
     return [weakSelf frameMenuFor:window];
@@ -47,11 +53,7 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
     }
   }
   [menu addItem:NSMenuItem.separatorItem];
-  [self addItem:@"Show Inspector" action:@selector(toggleInspector:) key:@"i" to:menu];
-  [self addItem:@"Show Log" action:@selector(showFrontAppLog:) key:@"l" to:menu];
-  if (r.session) {
-    [self addItem:@"Show Layers" action:@selector(showFrontAppLayers:) key:@"y" to:menu];
-  }
+  [self addTabsTo:menu];
   [self addItem:@"Hide Frame" action:@selector(toggleFrame:) key:@"" to:menu];
   [menu addItem:NSMenuItem.separatorItem];
   [self addItem:@"Relaunch" action:@selector(relaunchFrontApp:) key:@"r" to:menu];
@@ -127,9 +129,17 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
     simrund_socket_path(socket, sizeof socket);
     [self record:r];
     NSString *text = SRRunForAgent(r.record, r.request, [self conditionsOf:r], getenv("SIMRUND_SOCKET") ? @(socket) : nil);
-    [NSPasteboard.generalPasteboard clearContents];
-    [NSPasteboard.generalPasteboard setString:text forType:NSPasteboardTypeString];
-    [r.session ?: r.endedSession say:@"Copied for an agent"];
+    SRInspector *inspector = (r.session ?: r.endedSession).inspector;
+    void (^put)(NSString *) = ^(NSString *layers) {
+      [NSPasteboard.generalPasteboard clearContents];
+      [NSPasteboard.generalPasteboard setString:layers ? [text stringByAppendingFormat:@"\n%@\n", layers] : text forType:NSPasteboardTypeString];
+      [r.session ?: r.endedSession say:@"Copied for an agent"];
+    };
+    if (inspector && inspector.shows == SRTabLayers) {
+      [(SRLayersView *)inspector.tabs[SRTabLayers] describeForAgent:put];
+    } else {
+      put(nil);
+    }
   };
   if (r.crash) {
     [r.crash whenExplained:copy];

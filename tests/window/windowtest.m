@@ -1,23 +1,30 @@
 // windowtest.m — a run's window without showing it: who may use the app through it, what tells runs apart, and what Copy for Agent
-// leaves out, its inspector, and which SimRun its menus open. `windowtest draw <dir>` draws it in its states, light and dark.
+// leaves out, its inspector with all tabs, and which SimRun its menus open. `windowtest draw <dir>` draws it in its states, light and dark.
 #import <Cocoa/Cocoa.h>
+#import "apps/appdata.h"
 #import "crash/foragent.h"
 #import "hub/hub.h"
 #import "inspector/conditionrows.h"
 #import "inspector/conditions.h"
+#import "inspector/data.h"
 #import "inspector/inspector.h"
+#import "inspector/layermirror.h"
+#import "inspector/layers.h"
+#import "inspector/log.h"
 #import "interface/installed.h"
 #import "running/running.h"
 #import "server/server.h"
 #import "session/mirrorwindow.h"
 #import "session/session.h"
 #import "session/stateview.h"
+#import <objc/message.h>
 #import <objc/runtime.h>
+#include "keychain.h"
 
 static int failures;
 static void Expect(BOOL ok, NSString *what) {
   if (!ok) {
-    printf("FAIL %s\n", what.UTF8String);
+    fprintf(stderr, "FAIL %s\n", what.UTF8String);
     failures++;
   }
 }
@@ -386,13 +393,13 @@ static void TestInspector(void) {
   Expect([same isEqual:r.request], @"started again otherwise, though it has told nothing");
   Tell(s, @{ @"settings": @{ @"bold-text": @"on" }, @"state": @"foreground" });
   [server toggleInspectorOf:r];
-  NSView *view = s.inspector.view;
+  NSView *view = s.inspector.contentView;
   Expect([server requestForWindow:s.inspector] == r, @"the inspector's keys aren't its window's");
-  NSArray *may = [Enabled(view) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @"Orientation", @"Language", @"Keyboard", @"Accessibility", @"Location", @"App’s date", @"Time zone", @"Status bar" ]]];
+  NSArray *may = [Enabled(view) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @"Inspector", @"Orientation", @"Language", @"Keyboard", @"Accessibility", @"Location", @"App’s date", @"Time zone", @"Status bar" ]]];
   Expect([may isEqual:(@[ @"Take Over", @"Copy for Agent" ])], [@"while looking one can use " stringByAppendingString:[may componentsJoinedByString:@", "]]);
   [server apply:@{ @"date": [NSDate date] } to:r];
   Expect(!r.nextDate, @"a change while looking");
-  [server apply:@{ @"do": @"takeover" } to:r];
+  s.inspector.onTakeOver();
   [server controlChanged:[NSNotification notificationWithName:SRSessionControlDidChangeNotification object:s]];
   Expect([Enabled(view) containsObject:@"Reset Run"], @"in control one can't use everything");
   [server apply:@{ @"date": NSNull.null } to:r];
@@ -439,6 +446,531 @@ static void TestInspector(void) {
   [server toggleInspectorOf:r];
   [s performSelector:@selector(leaveWindow)];
   Expect(!s.inspector, @"the inspector outlives its window");
+}
+
+// ---------------------------------------------------------------- its other tabs
+static NSAlert *gSheet;   // the last one, which no window has got
+static void (^gAnswer)(NSModalResponse response);
+static void Sheets(void) {
+  method_setImplementation(class_getInstanceMethod(NSAlert.class, @selector(beginSheetModalForWindow:completionHandler:)),
+                           imp_implementationWithBlock(^(NSAlert *alert, NSWindow *window, void (^done)(NSModalResponse)) {
+    gSheet = alert;
+    gAnswer = ^(NSModalResponse response) {
+      if (done) {
+        done(response);
+      }
+    };
+  }));
+}
+static BOOL Asks(NSString *title) {
+  WaitFor(^BOOL {
+    return gSheet != nil;
+  });
+  return [gSheet.messageText hasPrefix:title];
+}
+static void Answer(NSString *button) {
+  NSArray *titles = gSheet.buttons.count ? [gSheet.buttons valueForKey:@"title"] : @[ @"OK" ];   // which it gets as it opens
+  NSUInteger i = gSheet ? [titles indexOfObject:button] : NSNotFound;
+  void (^answer)(NSModalResponse) = gAnswer;
+  Expect(answer && i != NSNotFound, [NSString stringWithFormat:@"no \"%@\" in \"%@\"", button, gSheet.messageText]);
+  gSheet = nil;
+  gAnswer = nil;
+  if (answer && i != NSNotFound) {
+    answer(NSAlertFirstButtonReturn + (NSInteger)i);
+  }
+  for (int turn = 0; turn < 2; turn++) {   // what it leads to goes through the main queue
+    __block BOOL done = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      done = YES;
+    });
+    WaitFor(^BOOL {
+      return done;
+    });
+  }
+}
+static BOOL Quiet(void) {   // no question comes
+  [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+  return !gSheet;
+}
+static NSMenuItem *Item(SRServer *server, NSWindow *window, NSString *title) {
+  NSMenu *menu = [NSMenu new];
+  [server addTabsTo:menu];
+  for (NSMenuItem *item in menu.itemArray) {
+    item.representedObject = window;
+    if ([server validateMenuItem:item] && [item.title isEqual:title]) {
+      return item;
+    }
+  }
+  return nil;
+}
+
+static NSString *gRefusal;
+static NSArray *gStarted;   // [request, the one it replaces or null]
+static SRServer *Server(void) {   // that starts nothing, but says so
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    method_setImplementation(class_getInstanceMethod(SRServer.class, @selector(start:replacing:opening:then:)),
+                             imp_implementationWithBlock(^(SRServer *server, NSDictionary *request, SRRequest *before, SROpening opening, void (^done)(SRRequest *, NSString *)) {
+      gStarted = @[ request, before ?: NSNull.null ];
+      if (gRefusal) {
+        done(nil, gRefusal);
+      }
+    }));
+  });
+  return [SRServer new];
+}
+static NSTask *gApps;   // a process to stop while its data is copied
+static SRRequest *Run(SRServer *server, BOOL personal, NSString *profile) {
+  SRRequest *r = [SRRequest new];
+  r.request = @{ @"argv": @[ @"/nowhere/Notes.app/Notes" ], @"cwd": @"/", @"owner": personal ? SR_OWN : @"claude", @"env": @[], @"headless": @YES, @"profile": profile ?: @"default" };
+  r.argv = r.request[@"argv"];
+  r.title = @"Notes";
+  r.bundleID = @"dev.test.notes";
+  [r setValue:r.bundleID forKey:@"_identifier"];
+  r.profile = profile;
+  r.session = Session(personal);
+  if (!gApps) {
+    gApps = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/bin/sleep"] arguments:@[ @"600" ] error:nil terminationHandler:nil];
+  }
+  [r.session setValue:@(gApps.processIdentifier) forKey:@"_pid"];
+  [server->_active addObject:r];
+  return r;
+}
+static NSString *Data(NSString *profile) {
+  NSString *container = [SREnvironment createContainerForIdentifier:@"dev.test.notes" profile:profile];
+  [@"kept" writeToFile:[container stringByAppendingPathComponent:@"Documents/note"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+  return [container stringByAppendingPathComponent:@"Documents/note"];
+}
+
+static void TestTabs(void) {
+  SRServer *server = Server();
+  SRRequest *r = Run(server, YES, nil);
+  SRSession *s = r.session;
+  [server toggle:SRTabLog of:r];
+  SRInspector *inspector = s.inspector;
+  Expect(inspector.shows == SRTabLog && inspector.tabs[SRTabLog].shown, @"the tab that was asked for doesn't show");
+  Expect([Item(server, s.window, @"Hide Log").keyEquivalent isEqual:@"l"] && Item(server, s.window, @"Show Layers") && Item(server, s.window, @"Hide Inspector"), @"the menu says something else than there is");
+  [NSApp sendAction:@selector(toggleTab:) to:server from:Item(server, s.window, @"Show Data")];
+  Expect(s.inspector == inspector && inspector.shows == SRTabData && inspector.tabs[SRTabData].shown && !inspector.tabs[SRTabLog].shown, @"another tab opens another inspector, or both go on");
+  [server toggle:SRTabData of:r];
+  Expect(!s.inspector && !inspector.tabs[SRTabData].shown, @"the shortcut of the tab that shows doesn't close it");
+  [server toggleInspectorOf:r];
+  Expect(s.inspector.shows == SRTabData, @"the inspector doesn't open where it was left");
+  [server toggle:SRTabLayers of:r];
+  NSArray *words = [s.inspector.tabs[SRTabLayers] valueForKeyPath:@"_status.stringValue"];
+  Expect([(NSString *)words containsString:@"SCRIPT_DISABLE"], [@"Layers of an app that takes no commands says " stringByAppendingString:(NSString *)words]);
+  s.inspector = nil;
+  [s closeWindow];
+}
+
+static void TestLog(NSString *dir) {
+  NSString *path = [dir stringByAppendingString:@"/app.log"];
+  [@"one\ntwo" writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil];
+  SRLogView *view = [SRLogView new];
+  view.shown = YES;
+  [view show:nil why:@"Its output goes to the terminal that started it."];
+  Expect([[view valueForKeyPath:@"_note.stringValue"] hasPrefix:@"Its output goes to the terminal"] && ![[view valueForKeyPath:@"_reveal.enabled"] boolValue], @"a run that a terminal waits for");
+  NSString * (^text)(void) = ^NSString * {
+    return [view valueForKeyPath:@"_text.string"];
+  };
+  BOOL (^becomes)(NSString *) = ^(NSString *what) {
+    WaitFor(^BOOL {
+      return [text() isEqual:what];
+    });
+    return [text() isEqual:what];
+  };
+  [view show:path why:nil];
+  Expect(becomes(@"one\ntwo"), @"a line without its end isn't shown");
+  NSFileHandle *file = [NSFileHandle fileHandleForWritingAtPath:path];
+  [file seekToEndOfFile];
+  [file writeData:[@" and a half: ž" dataUsingEncoding:NSUTF8StringEncoding]];
+  Expect(becomes(@"one\ntwo and a half: ž"), [@"the rest of a line: " stringByAppendingString:text()]);
+  [file writeData:[@"\nthree\n" dataUsingEncoding:NSUTF8StringEncoding]];
+  Expect(becomes(@"one\ntwo and a half: ž\nthree\n"), [@"what comes later: " stringByAppendingString:text()]);
+  NSSearchField *filter = [view valueForKey:@"_filter"];
+  filter.stringValue = @"HALF";
+  [filter sendAction:filter.action to:filter.target];
+  Expect([text() isEqual:@"two and a half: ž\n"], [@"filtered: " stringByAppendingString:text()]);
+  filter.stringValue = @"nothing has this";
+  [filter sendAction:filter.action to:filter.target];
+  Expect(!text().length && [[view valueForKeyPath:@"_note.stringValue"] isEqual:@"No line matches the filter."], @"no line matches");
+  filter.stringValue = @"";
+  [filter sendAction:filter.action to:filter.target];
+  [file truncateFileAtOffset:0];
+  [file writeData:[@"new\n" dataUsingEncoding:NSUTF8StringEncoding]];
+  Expect(becomes(@"new\n"), [@"a file that was emptied: " stringByAppendingString:text()]);
+  NSMutableString *many = [NSMutableString stringWithString:@"first\n"];
+  while (many.length < 3 << 20) {
+    [many appendString:@"a line like all the others\n"];
+  }
+  [file writeData:[many dataUsingEncoding:NSUTF8StringEncoding]];
+  WaitFor(^BOOL {
+    return text().length > 100;
+  });
+  Expect(text().length <= 1 << 20 && [text() hasPrefix:@"a line like"] && [text() hasSuffix:@"others\n"], @"the end of a long log");
+  [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+  view.shown = NO;
+  view.shown = YES;
+  Expect([[view valueForKeyPath:@"_note.stringValue"] isEqual:@"The file with its output is gone."], @"a log that is gone");
+}
+
+// An app with a window, a list and two cards in it.
+@interface Layered : NSObject
+@property SRLayerMirror *layerMirror;
+@property (copy) void (^observer)(SRLayerMirror *, NSDictionary *);
+@property BOOL takesScripts, inControl;
+@property (getter=isUsable) BOOL usable;
+@property (getter=isSuspended) BOOL suspended;
+@property NSArray *edit;
+@property NSView *over;
+@end
+@implementation Layered
+- (instancetype)init {
+  self = [super init];
+  _usable = _takesScripts = YES;
+  return self;
+}
+- (id)addLayerObserver:(void (^)(SRLayerMirror *, NSDictionary *))observer {
+  _layerMirror = [SRLayerMirror new];
+  _observer = observer;
+  return observer;
+}
+- (void)removeLayerObserver:(id)token {
+  _observer = token ? nil : _observer;
+}
+- (void)send:(NSArray *)nodes full:(BOOL)full {
+  _observer(_layerMirror, [_layerMirror applyBatch:@{ @"full": @(full), @"nodes": nodes }]);
+}
+- (void)draws {
+  NSArray *color = @[ @0.9, @0.9, @0.95, @1 ];
+  [self send:@[ @{ @"id": @1, @"class": @"Screen", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"sublayers": @[ @2 ] },
+                @{ @"id": @2, @"class": @"UIWindowLayer", @"view": @"UIWindow", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"backgroundColor": color, @"sublayers": @[ @3 ] },
+                @{ @"id": @3, @"class": @"CALayer", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"sublayers": @[ @4, @5 ] },
+                @{ @"id": @4, @"class": @"CALayer", @"view": @"Card", @"bounds": @[ @0, @0, @360, @100 ], @"position": @[ @200, @150 ], @"backgroundColor": @[ @1, @1, @1, @1 ], @"cornerRadius": @12 },
+                @{ @"id": @5, @"class": @"CALayer", @"view": @"Footer", @"bounds": @[ @0, @0, @360, @100 ], @"position": @[ @200, @700 ], @"backgroundColor": @[ @1, @1, @1, @1 ] } ] full:YES];
+}
+- (SRLayerMirror *)detachLayerMirror {
+  SRLayerMirror *held = _layerMirror;
+  _layerMirror = [held clone];
+  return held;
+}
+- (BOOL)editLayer:(NSNumber *)nid key:(NSString *)key value:(id)value {
+  _edit = _inControl ? @[ nid, key, value ?: NSNull.null ] : nil;
+  return _inControl;
+}
+- (void)showOver:(NSView *)view {
+  _over = view;
+  view.frame = NSMakeRect(0, 0, 200, 400);
+}
+- (void)whenUsable:(dispatch_block_t)block {
+}
+- (id)runScript:(NSString *)source flags:(uint32_t)flags output:(void (^)(NSString *, NSString *))output {
+  output(@"result", [source containsString:@"[20.000000, 100.000000, 360.000000, 100.000000]"] ? @"[\"\\\"The Bear\\\"\"]" : @"null");
+  return self;
+}
+- (void)cancel:(NSString *)why {
+}
+@end
+static void Press(NSControl *control, BOOL on) {
+  if ([control isKindOfClass:NSButton.class]) {
+    ((NSButton *)control).state = on ? NSControlStateValueOn : NSControlStateValueOff;
+  }
+  [control sendAction:control.action to:control.target];
+}
+static NSString *Described(SRLayersView *view) {
+  __block NSString *said = nil;
+  [view describeForAgent:^(NSString *text) {
+    said = text ?: @"";
+  }];
+  WaitFor(^BOOL {
+    return said != nil;
+  });
+  return said;
+}
+static void TestLayers(void) {
+  Layered *app = [Layered new];
+  SRLayersView *view = [SRLayersView new];
+  NSString * (^status)(void) = ^NSString * {
+    return [view valueForKeyPath:@"_status.stringValue"];
+  };
+  [view show:(SRSession *)app];
+  Expect(!app.observer, @"a tab that isn't shown has the app send its layers");
+  view.shown = YES;
+  Expect([status() isEqual:@"Waiting for the app…"], status());
+  [app draws];
+  NSView *canvas = app.over;
+  Expect(![canvas hitTest:NSMakePoint(100, 200)], @"the app's screen takes no clicks while the tab is open");
+  Expect(!Described(view).length, @"an agent gets a view though none is picked");
+  Press([view valueForKey:@"_pick"], YES);
+  Expect([canvas hitTest:NSMakePoint(100, 200)] == canvas, @"Pick takes no clicks");
+  NSEvent * (^at)(CGFloat, CGFloat) = ^(CGFloat x, CGFloat y) {
+    return [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:NSMakePoint(x, y) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+  };
+  [canvas mouseDown:at(100, 325)];
+  [canvas mouseUp:at(100, 325)];
+  Expect([[view valueForKey:@"_selected"] isEqual:@4], [NSString stringWithFormat:@"a click on the card picks %@", [view valueForKey:@"_selected"]]);
+  CGRect outline = [[canvas valueForKey:@"_outline"] frame];
+  Expect(CGRectEqualToRect(outline, CGRectMake(10, 300, 180, 50)), [@"the outline is at " stringByAppendingString:NSStringFromRect(outline)]);
+  Expect(![Enabled(view) containsObject:@"Clips to bounds"] && [Enabled(view) containsObject:@"3D"] && [Enabled(view) containsObject:@"Freeze"] && [Enabled(view) containsObject:@"Copy for Agent"],
+         [@"while looking one can use " stringByAppendingString:[Enabled(view) componentsJoinedByString:@", "]]);
+  void (^edit)(NSNumber *, NSString *, id) = [view valueForKeyPath:@"_attributes.onEdit"];
+  edit(@4, @"cornerRadius", @16);
+  NSString *text = Described(view);
+  Expect(!app.edit && ![text containsString:@"by hand"], @"an edit while looking");
+  for (NSString *has in @[ @"Card", @"#4", @"UIWindow > Card", @"x 20, y 100, 360 × 100", @"Texts in it: \"The Bear\"" ]) {
+    Expect([text containsString:has], [NSString stringWithFormat:@"Copy for Agent leaves out %@:\n%@", has, text]);
+  }
+  id tree = [view valueForKey:@"_tree"];
+  for (NSString *filter in @[ @"nothing has it", @"" ]) {
+    [[tree valueForKey:@"_search"] setStringValue:filter];
+    [tree controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:nil]];
+    Expect([[tree valueForKeyPath:@"_outline.numberOfRows"] integerValue] == (filter.length ? 0 : 3), @"the rows that the filter leaves");
+    [tree setValue:@YES forKey:@"showsAllLayers"];
+    [tree setValue:@NO forKey:@"showsAllLayers"];
+    Expect([[view valueForKey:@"_selected"] isEqual:@4], @"what the filter hides isn't selected any more");
+  }
+  Expect([[tree valueForKeyPath:@"_outline.selectedRow"] integerValue] == 1, @"the selected view isn't found again without the filter");
+  [tree setValue:@YES forKey:@"showsAllLayers"];
+  ((void (*)(id, SEL, NSNumber *, BOOL))objc_msgSend)(view, @selector(select:fromTree:), @3, NO);
+  [tree setValue:@NO forKey:@"showsAllLayers"];
+  [tree setValue:@YES forKey:@"showsAllLayers"];
+  NSOutlineView *rows = [tree valueForKey:@"_outline"];
+  Expect([[view valueForKey:@"_selected"] isEqual:@2] && [[rows itemAtRow:rows.selectedRow] isEqual:@2], @"the tree marks another layer than the one selected");
+  [tree setValue:@NO forKey:@"showsAllLayers"];
+  ((void (*)(id, SEL, NSNumber *, BOOL))objc_msgSend)(view, @selector(select:fromTree:), @4, NO);
+
+  app.inControl = YES;
+  [view show:(SRSession *)app];
+  edit(@4, @"cornerRadius", @16);
+  [app send:@[ @{ @"id": @4, @"cornerRadius": @16 } ] full:NO];
+  edit(@4, @"cornerRadius", @20);
+  Expect([Described(view) containsString:@"Card #4: cornerRadius from 12 to 20 (now 16)"], Described(view));
+
+  void (^arm)(NSInteger, NSInteger) = ^(NSInteger when, NSInteger count) {
+    ((void (*)(id, SEL, NSInteger, NSInteger))objc_msgSend)(view, @selector(arm:count:), when, count);
+  };
+  arm(1, 1);
+  Expect([status() isEqual:@"Freezes after 1 more update"], status());
+  [app send:@[ @{ @"id": @4, @"cornerRadius": @1 } ] full:NO];
+  [app send:@[ @{ @"id": @3, @"sublayers": @[ @5 ] } ] full:NO];
+  Expect([status() hasPrefix:@"Frozen at "] && [status() hasSuffix:@", 1 update since"] && [[view valueForKey:@"_selected"] isEqual:@4], status());
+  Expect([Described(view) containsString:@"The texts in it couldn’t be read."], Described(view));
+  Expect(![[view valueForKeyPath:@"_attributes.editable"] boolValue] && [canvas hitTest:NSMakePoint(100, 200)] == canvas, @"frozen layers can be edited, or their clicks go to the app");
+  Press([view valueForKey:@"_threeD"], YES);
+  Press([view valueForKey:@"_freeze"], NO);
+  Expect(![view valueForKey:@"_selected"] && [status() isEqual:@"4 layers"] && [[view valueForKeyPath:@"_attributes.editable"] boolValue], [@"after a freeze: " stringByAppendingString:status()]);
+  Expect([[[canvas valueForKey:@"scene"] cameraLayer] superlayer] == canvas.layer, @"3D doesn't go on after a freeze");
+  Expect([Described(view) containsString:@"#4: cornerRadius from 12 to 20 (the layer is gone)"], Described(view));
+
+  void (^gone)(SRLayerMirror *, NSDictionary *) = app.observer;
+  gone(app.layerMirror, nil);
+  [view show:nil];
+  Expect(!canvas.superview && ![canvas valueForKey:@"scene"] && [status() hasPrefix:@"The app has ended."], [@"after its end: " stringByAppendingString:status()]);
+  Expect([[view valueForKeyPath:@"_tree.view.hidden"] isEqual:@NO] && ![[view valueForKeyPath:@"_attributes.editable"] boolValue], @"the last layers of an app that has ended");
+  Layered *next = [Layered new];
+  [view show:(SRSession *)next];
+  Expect(next.observer && [status() isEqual:@"Waiting for the app…"] && !Described(view).length, @"the next run in the window doesn't start afresh");
+  view.frame = NSMakeRect(0, 0, 320, 800);
+  [view layoutSubtreeIfNeeded];
+  NSView *line = [view valueForKey:@"_status"], *copy = [view valueForKey:@"_copy"];
+  Expect(NSMinY([line convertRect:line.bounds toView:view]) > 700 && NSMinY([copy convertRect:copy.bounds toView:view]) > 650, @"without layers it isn't at the top");
+  view.shown = NO;
+  Expect(!next.observer, @"an app goes on sending its layers to a tab that is gone");
+}
+
+static void TestData(void) {
+  SRServer *server = Server();
+  Expect([server startListening], @"no socket");
+  NSString *note = Data(@"dark");
+  SRRequest *r = Run(server, NO, @"dark");
+  NSDictionary *reset = @{ @"do": @"reset" };
+
+  NSDictionary *reply = [server saveState:@"signed-in" of:r.identifier profile:@"dark"];
+  Expect([reply[@"name"] isEqual:@"signed-in"], reply.description);
+  NSDictionary *restore = @{ @"do": @"restore", @"state": @"signed-in" };
+
+  NSDictionary *none = @{ @"ends": @[ r.launchID ] };
+  void (^nothing)(NSString *) = ^(NSString *when) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    Expect(!gStarted, [NSString stringWithFormat:@"the data goes, or something starts, %@: %@", when, gStarted]);
+    gStarted = nil;
+  };
+  for (NSDictionary *change in @[ reset, restore, @{ @"do": @"save" }, @{ @"do": @"delete", @"state": @"signed-in" }, @{ @"do": @"forget", @"item": @{} } ]) {
+    [server changeData:change of:r];
+    Expect(Quiet(), @"one can change data while looking");
+  }
+  nothing(@"while looking");
+
+  [r.session takeOver:nil];
+  [r.session setValue:@YES forKey:@"_terminated"];
+  [server changeData:reset of:r];
+  Expect(Quiet(), @"one can change data while the app is ending for a change");
+  [r.session setValue:@NO forKey:@"_terminated"];
+  [server changeData:reset of:r];
+  Expect(Asks(@"Delete the data of Notes in dark?") && [gSheet.informativeText containsString:@"This run will end: Notes.app (an agent’s)."], [@"the question: " stringByAppendingString:gSheet.informativeText ?: @"none"]);
+  Answer(@"Cancel");
+  nothing(@"after Cancel");
+
+  [server changeData:reset of:r];
+  Asks(@"Delete");
+  [r.session giveBack:nil];
+  Answer(@"Delete Data");
+  nothing(@"though the person has given the run back");
+  [r.session takeOver:nil];
+
+  [server changeData:reset of:r];
+  Asks(@"Delete");
+  SRRequest *other = Run(server, NO, @"dark");
+  Answer(@"Delete Data");
+  Expect([gStarted[0][@"data"] isEqual:none] && [gStarted[1] isEqual:r], [NSString stringWithFormat:@"a run that started meanwhile may end: %@", gStarted]);
+  [server->_active removeObject:other];
+  gStarted = nil;
+
+  gRefusal = @"no";
+  [server changeData:reset of:r];
+  Asks(@"Delete");
+  Answer(@"Delete Data");
+  Expect(!r.session.stateView && Asks(@"Nothing was changed"), @"a run that goes on after all looks as if it had ended");
+  gStarted = nil;
+  gRefusal = nil;
+  Answer(@"OK");
+
+  [server changeData:restore of:r];
+  Expect(Asks(@"Replace the data of Notes in dark?") && [gSheet.informativeText containsString:@"The state “signed-in” from dark, saved"], @"the question before a restore");
+  sleep(1);   // what tells two states apart is in seconds
+  [server saveState:@"signed-in" of:r.identifier profile:@"dark"];
+  Answer(@"Replace Data");
+  nothing(@"with a state that is another by now");
+  Expect(Asks(@"Replace the data of Notes in dark?"), @"nobody asks about the state as it is now");
+  Answer(@"Run in a New Profile");
+  Expect([gStarted[0][@"data"][@"state"] isEqual:@"signed-in"] && [gStarted[0][@"profile"] isEqual:@"Profile 2"] && [gStarted[0][@"owner"] isEqual:SR_OWN] && !gStarted[0][@"headless"] && gStarted[1] == NSNull.null,
+         [NSString stringWithFormat:@"a new profile: %@", gStarted]);
+  gStarted = nil;
+
+  [server changeData:restore of:r];
+  Asks(@"Replace");
+  [server deleteState:@"signed-in" of:r.identifier];
+  Answer(@"Replace Data");
+  Expect([gStarted[0][@"data"][@"state"] isEqual:@"signed-in"], @"a state that is gone becomes none");
+  gStarted = nil;
+
+  [server saveState:@"clean" of:r.identifier profile:@"dark"];
+  NSDictionary *first = SRStateNamed(@"clean", r.identifier);
+  void (^name)(NSString *) = ^(NSString *name) {
+    [server changeData:@{ @"do": @"save" } of:r];
+    Asks(@"Save the data");
+    ((NSTextField *)gSheet.accessoryView).stringValue = name;
+    Answer(@"Save");
+  };
+  sleep(1);
+  name(@"clean");
+  Expect(Asks(@"Replace the state “clean”?") && [gSheet.informativeText containsString:@"from dark"], @"a state is replaced unasked");
+  Answer(@"Cancel");
+  Expect([SRStateNamed(@"clean", r.identifier) isEqual:first], @"Cancel replaces it");
+  name(@"clean");
+  Asks(@"Replace");
+  sleep(1);
+  [server saveState:@"clean" of:r.identifier profile:@"dark"];
+  NSDictionary *second = SRStateNamed(@"clean", r.identifier);
+  Answer(@"Replace");
+  Expect(Asks(@"Replace the state “clean”?") && [SRStateNamed(@"clean", r.identifier) isEqual:second], @"a state that somebody has saved meanwhile is replaced");
+  sleep(1);
+  Answer(@"Replace");
+  Expect(![SRStateNamed(@"clean", r.identifier) isEqual:second], @"it isn't replaced");
+  name(@"../up");
+  Expect(Asks(@"Nothing was saved"), @"a name that is no name");
+  Answer(@"OK");
+
+  [server changeData:reset of:r];
+  Asks(@"Delete");
+  SRSession *window = r.session;
+  [server finish:r status:SIGKILL];
+  Expect(r.endedSession == window, @"a killed app takes its window along");
+  Answer(@"Delete Data");
+  Expect([gStarted[0][@"data"] isEqual:none] && [gStarted[1] isEqual:r], @"a run that has ended while the question was open");
+  gStarted = nil;
+
+  [server changeData:reset of:r];
+  Asks(@"Delete");
+  SRRequest *next = Run(server, NO, @"light");
+  next.replaces = r;
+  [next.session setValue:@NO forKey:@"windowOpen"];
+  [server finish:next status:SIGKILL];
+  Expect(next.endedSession == window && !r.endedSession, @"the next run doesn't get the window");
+  Answer(@"Delete Data");
+  nothing(@"though the window is a later run's");
+  [server changeData:reset of:next];
+  Expect(Quiet() && [gStarted[0][@"data"] isEqual:@{ @"ends": @[] }], @"a profile without data needs no question");
+  gStarted = nil;
+
+  next.profile = @"dark";
+  [server changeData:reset of:next];
+  Asks(@"Delete");
+  [window closeWindow];
+  Answer(@"Delete Data");
+  nothing(@"though the window has been closed");
+  Expect([NSFileManager.defaultManager fileExistsAtPath:note], @"the data is gone");
+  [server flushRecords];
+}
+
+static void TestKeychain(void) {
+  NSString *file = [[SREnvironment sharedDirectoryForIdentifier:@"dev.test.notes" profile:nil platform:SRPlatformIOS] stringByAppendingPathComponent:@SRKC_FILE];
+  Expect([SRKeychainItemsOf(@"dev.test.notes", nil) isEqual:@[]] && ![NSFileManager.defaultManager fileExistsAtPath:file.stringByDeletingLastPathComponent], @"looking makes files");
+  NSDictionary * (^password)(NSString *, NSString *) = ^(NSString *uuid, NSString *creator) {
+    return @{ @"class": @"genp", @"uuid": uuid, @"creator": creator, @"attributes": @{ @"acct": @"anna@example.com", @"svce": @"sync" }, @"value": @"SECRET" };
+  };
+  srkc_transact(file, YES, ^BOOL(NSMutableArray *items) {
+    [items addObjectsFromArray:@[ password(@"mine", @"dev.test.notes"), password(@"other", @"dev.test.other"),
+                                  @{ @"class": @"keys", @"uuid": @"key", @"creator": @"dev.test.notes", @"attributes": @{ @"kcls": @"1", @"labl": @"signing" }, @"value": [NSMutableData dataWithLength:97] } ]];
+    return YES;
+  });
+  SRServer *server = Server();
+  SRRequest *r = Run(server, YES, nil);
+  Data(nil);
+  [server toggle:SRTabData of:r];
+  SRDataView *view = (SRDataView *)r.session.inspector.tabs[SRTabData];
+  NSString * (^texts)(void) = ^{
+    NSMutableArray *found = [NSMutableArray array], *views = [NSMutableArray arrayWithObject:view];
+    for (NSUInteger i = 0; i < views.count; i++) {
+      [found addObject:[views[i] isKindOfClass:NSTextField.class] ? [views[i] stringValue] : @""];
+      [found addObject:[views[i] toolTip] ?: @""];
+      [views addObjectsFromArray:[views[i] subviews]];
+    }
+    return [found componentsJoinedByString:@"\n"];
+  };
+  WaitFor(^BOOL {
+    return [texts() containsString:@"signing"];
+  });
+  NSString *shown = texts();
+  Expect([shown containsString:@"Private key  97 bytes"] && [shown containsString:@"Password  •••••"] && [shown containsString:@"shared with other apps"], [@"the keychain items:\n" stringByAppendingString:shown]);
+  Expect(![shown containsString:@"SECRET"], @"a password is shown unasked");
+  [r.session.inspector layoutIfNeeded];
+  Expect(NSHeight(view.enclosingScrollView.contentView.frame) >= NSHeight(view.frame), @"the panel stays too low for what the tab shows");
+  Expect([[view valueForKeyPath:@"_shownFacts.items"] count] == 2, @"another app's item");
+  [view performSelector:@selector(toggle:) withObject:@"mine"];
+  WaitFor(^BOOL {
+    return [texts() containsString:@"SECRET"];
+  });
+  Expect([texts() containsString:@"SECRET"], @"Show Password doesn't");
+  view.shown = NO;
+  view.shown = YES;
+  WaitFor(^BOOL {
+    return ![texts() containsString:@"SECRET"];
+  });
+  Expect(![texts() containsString:@"SECRET"], @"a password still shows when one comes back");
+  [server changeData:@{ @"do": @"forget", @"item": SRKeychainItemsOf(@"dev.test.notes", nil).firstObject } of:r];
+  Expect(Asks(@"Delete the password “anna@example.com, sync”?") && ![gSheet.informativeText containsString:@"SECRET"], @"the question before an item goes");
+  Answer(@"Delete");
+  Expect([[SRKeychainItemsOf(@"dev.test.notes", nil) valueForKey:@"uuid"] isEqual:@[ @"key" ]] && [SRKeychainItemsOf(@"dev.test.other", nil) count] == 1, @"the wrong item goes");
+  [@"no list" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+  [view refresh];
+  WaitFor(^BOOL {
+    return [texts() containsString:@"damaged"];
+  });
+  Expect([texts() containsString:@"damaged"], @"a damaged keychain file isn't told");
+  [NSFileManager.defaultManager removeItemAtPath:file error:nil];
+  r.session.inspector = nil;
+  [r.session closeWindow];
 }
 
 // ---------------------------------------------------------------- the interface it opens
@@ -513,16 +1045,53 @@ static void Draw(NSString *dir) {
       [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
       [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingFormat:@"/%@-%d-%@.png", look, i++, c[0]] atomically:YES];
     }
+    void (^draw)(SRInspector *, NSString *) = ^(SRInspector *panel, NSString *name) {
+      SRInspectorTabView *tab = panel.tabs[(NSUInteger)panel.shows];
+      [panel setContentSize:NSMakeSize(320, tab.scrolls ? 760 : tab.fittingSize.height + 90)];
+      [panel layoutIfNeeded];
+      NSView *view = panel.contentView;
+      NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
+      [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
+      [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingFormat:@"/%@-%@.png", look, name] atomically:YES];
+    };
     for (NSArray *c in @[ @[ @"conditions", plain ], @[ @"conditions-changed", changed ], @[ @"conditions-looking", changed, @"An agent uses it. You can look, or take over to change something." ],
                           @[ @"conditions-watch", @{ @"state": @"foreground" } ] ]) {
       SRConditionsView *view = [SRConditionsView new];
-      [view show:c[1] languages:@[ @"en", @"cs" ] why:c.count > 2 ? c[2] : nil looking:c.count > 2];
-      SRInspector *panel = [[SRInspector alloc] initWithView:view title:@"Conditions"];
-      [panel setContentSize:NSMakeSize(320, view.fittingSize.height)];
-      [panel layoutIfNeeded];
-      NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
-      [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
-      [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingFormat:@"/%@-%@.png", look, c[0]] atomically:YES];
+      SRInspector *panel = [[SRInspector alloc] initWithTabs:@[ view, [SRLayersView new], [SRDataView new], [SRLogView new] ]];
+      panel.shows = SRTabConditions;
+      [view show:c[1] languages:@[ @"en", @"cs" ] enabled:c.count == 2];
+      [panel say:c.count > 2 ? c[2] : nil looking:c.count > 2];
+      draw(panel, c[0]);
+    }
+    Data(nil);
+    SRServer *server = [SRServer new];
+    [server saveState:@"signed-in" of:@"dev.test.notes" profile:nil];
+    [server saveState:@"a state with a name that is much longer than its row" of:@"dev.test.notes" profile:nil];
+    NSString *log = [dir stringByAppendingString:@"/app.txt"];
+    [@"10:24:01 started\n10:24:05 GET /shows 200\n10:24:06 the image cache is full, so the oldest pictures go before the next ones come\n" writeToFile:log atomically:NO encoding:NSUTF8StringEncoding error:nil];
+    for (NSArray *c in @[ @[ @"layers", @(SRTabLayers), @YES ], @[ @"layers-looking", @(SRTabLayers), @NO ], @[ @"data", @(SRTabData), @YES ], @[ @"data-looking", @(SRTabData), @NO ], @[ @"log", @(SRTabLog), @YES ] ]) {
+      SRLayersView *layers = [SRLayersView new];
+      SRDataView *data = [SRDataView new];
+      SRLogView *output = [SRLogView new];
+      BOOL may = [c[2] boolValue];
+      SRInspector *panel = [[SRInspector alloc] initWithTabs:@[ [SRConditionsView new], layers, data, output ]];
+      panel.shows = [c[1] integerValue];
+      [panel say:may ? nil : @"An agent uses it. You can look, or take over to change something." looking:!may];
+      Layered *app = [Layered new];
+      app.inControl = may;
+      panel.tabs[(NSUInteger)panel.shows].shown = YES;
+      if (panel.shows == SRTabLayers) {
+        [layers show:(SRSession *)app];
+        [app draws];
+        [[layers valueForKey:@"_tree"] performSelector:@selector(reloadNow)];
+        ((void (*)(id, SEL, NSNumber *, BOOL))objc_msgSend)(layers, @selector(select:fromTree:), @4, NO);
+      }
+      [data show:@"dev.test.notes" name:@"Notes" profile:nil enabled:may];
+      [output show:log why:nil];
+      WaitFor(^BOOL {
+        return panel.shows != SRTabData || [data valueForKey:@"_shownFacts"];
+      });
+      draw(panel, c[0]);
     }
   }
 }
@@ -555,6 +1124,13 @@ int main(int argc, char **argv) {
       TestInterface(dir);
       TestRows();
       TestInspector();
+      Sheets();
+      TestTabs();
+      TestLog(dir);
+      TestLayers();
+      TestData();
+      TestKeychain();
+      [gApps terminate];
     }
     [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
   }

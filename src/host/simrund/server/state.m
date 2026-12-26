@@ -237,6 +237,10 @@ static NSArray<NSString *> *Called(NSString *name) {
   return [self keep:new problem:problem as:name of:ident profile:profile];
 }
 
+- (void)deleteState:(NSString *)name of:(NSString *)ident {
+  SRDiscard([SRStatesOf(ident) stringByAppendingPathComponent:name]);
+}
+
 - (NSDictionary *)keep:(NSString *)new problem:(NSString *)problem as:(NSString *)name of:(NSString *)ident profile:(NSString *)profile {
   if (!problem) {
     NSString *path = [SRStatesOf(ident) stringByAppendingPathComponent:name];
@@ -317,9 +321,8 @@ static NSArray<NSString *> *Called(NSString *name) {
     [client finish:SRError(@"no_such_state", @"%@ has no state \"%@\" (simrun state list shows them)", ident, name)];
     return;
   }
-  NSString *path = [SRStatesOf(ident) stringByAppendingPathComponent:name];
   if ([what isEqual:@"delete"]) {
-    SRDiscard(path);
+    [self deleteState:name of:ident];
     [client finish:state];
     return;
   }

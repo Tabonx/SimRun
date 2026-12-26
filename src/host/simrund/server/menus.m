@@ -47,19 +47,14 @@
   [appCmds addItem:NSMenuItem.separatorItem];
   [self addItem:@"Copy for Agent" action:@selector(copyForAgent:) key:@"" to:appCmds];
   [self addItem:@"Open Crash Report" action:@selector(openReport:) key:@"" to:appCmds];
-  [self addItem:@"Show Log" action:@selector(showFrontAppLog:) key:@"l" to:appCmds];
-  [self addItem:@"Show Keychain Items" action:@selector(showFrontAppKeychain:) key:@"" to:appCmds];
-  [self addItem:@"Show Layers" action:@selector(showFrontAppLayers:) key:@"y" to:appCmds];
 
   NSMenu *view = [[NSMenu alloc] initWithTitle:@"View"];
-  [self addItem:@"Show Inspector" action:@selector(toggleInspector:) key:@"i" to:view];
-  [self addItem:@"Show Conditions" action:@selector(showConditions:) key:@"k" to:view];
+  [self addTabsTo:view];
   [view addItem:NSMenuItem.separatorItem];
   [self addItem:@"Hide Frame" action:@selector(toggleFrame:) key:@"" to:view];
 
   NSMenu *win = [[NSMenu alloc] initWithTitle:@"Window"];
   [self addItem:@"Show All Runs" action:@selector(showAllRuns:) key:@"o" to:win];
-  [win addItemWithTitle:@"Keychain" action:@selector(showKeychain:) keyEquivalent:@"K"].target = self;   // ⇧⌘K
   [win addItem:NSMenuItem.separatorItem];
   [win addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
   [win addItemWithTitle:@"Bring All to Front" action:@selector(arrangeInFront:) keyEquivalent:@""];
@@ -161,9 +156,6 @@ static NSImage *DockIcon(NSString *appPath) {
   if (a == @selector(copyScreenshot:)) {
     return r != nil;
   }
-  if (a == @selector(showFrontAppLog:)) {
-    return r.logPath != nil;
-  }
   if (a == @selector(changeControl:)) {
     item.title = r.session.inControl && !r.byPerson ? @"Give Back" : @"Take Over";
     return r.session && !r.byPerson;
@@ -175,11 +167,8 @@ static NSImage *DockIcon(NSString *appPath) {
   if (a == @selector(copyForAgent:)) {
     return r.session || r.crash;
   }
-  if (a == @selector(toggleInspector:)) {
-    item.title = (r.session ?: r.endedSession).inspector ? @"Hide Inspector" : @"Show Inspector";
-    return r != nil;
-  }
-  if (a == @selector(showConditions:)) {
+  if (a == @selector(toggleInspector:) || a == @selector(toggleTab:)) {
+    [self validateTab:item of:r];
     return r != nil;
   }
   if (a == @selector(changeConditions:)) {
@@ -191,12 +180,6 @@ static NSImage *DockIcon(NSString *appPath) {
   if (a == @selector(toggleFrame:)) {
     item.title = [SRDefaults() boolForKey:SRFrameHidden] ? @"Show Frame" : @"Hide Frame";
     return YES;
-  }
-  if (a == @selector(showFrontAppLayers:)) {
-    return r.session != nil;
-  }
-  if (a == @selector(showFrontAppKeychain:)) {
-    return r.appPath != nil;
   }
   return YES;
 }
@@ -250,27 +233,6 @@ static NSImage *DockIcon(NSString *appPath) {
 }
 - (void)quitFrontApp:(id)s {
   [self quitRun:[self requestFor:s]];
-}
-- (void)showFrontAppLog:(id)s {
-  NSString *path = [self requestFor:s].logPath;
-  if (path) {
-    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:path]];
-  }
-}
-- (void)showKeychain:(id)s {
-  [SRKeychainWindow.shared showWithFilter:nil];
-}
-- (void)showFrontAppLayers:(id)s {
-  SRSession *session = [self requestFor:s].session;
-  if (session) {
-    [SRLayerWindow showForSession:session];
-  }
-}
-- (void)showFrontAppKeychain:(id)s {
-  NSString *path = [self requestFor:s].appPath;
-  if (path) {
-    [SRKeychainWindow.shared showWithFilter:[SRAppInfo infoWithPath:path].bundleIdentifier ?: @""];
-  }
 }
 - (void)relaunchFrontApp:(id)s {
   [self relaunchRun:[self requestFor:s]];

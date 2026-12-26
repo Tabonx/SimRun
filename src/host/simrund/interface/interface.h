@@ -26,7 +26,6 @@ void SROpenInterface(NSArray<NSString *> *args);
 - (void)runApp:(id)sender;                  // asks which
 - (void)runWith:(SRRun *)run;               // its Run sheet
 - (void)runFiles:(NSArray<NSString *> *)files;
-- (void)showKeychainOf:(NSString *)app;     // a bundle ID, nil: of all
 - (void)sayNoRuntime;
 - (void)openXcode:(id)sender;
 - (void)settingsChanged;

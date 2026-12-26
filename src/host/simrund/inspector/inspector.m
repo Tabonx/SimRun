@@ -1,6 +1,7 @@
 // inspector.m — see inspector.h.
 #import "inspector.h"
 #import "device/environment.h"
+#import "session/stateview.h"
 
 static const CGFloat kGap = 8, kWidth = 320, kMostWidth = 700;
 static NSString *const kWidthKey = @"SRInspectorWidth";
@@ -17,20 +18,59 @@ CGFloat SRInspectorSide(NSRect window, CGFloat width, NSRect area) {
 }
 @end
 
+@implementation SRInspectorTabView
+- (BOOL)scrolls {
+  return NO;
+}
+@end
+
+const CGFloat SRInspectorMargin = 20;
+NSTextField *SRInspectorLabel(NSString *text, CGFloat size, NSColor *color) {
+  NSTextField *l = [NSTextField labelWithString:text];
+  l.font = [NSFont systemFontOfSize:size];
+  l.textColor = color;
+  l.lineBreakMode = NSLineBreakByTruncatingTail;
+  return l;
+}
+NSTextField *SRInspectorNote(NSString *text) {
+  NSTextField *l = [NSTextField wrappingLabelWithString:text];
+  l.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+  l.textColor = NSColor.secondaryLabelColor;
+  l.selectable = NO;
+  [l setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  return l;
+}
+NSTextField *SRInspectorHeading(NSString *text) {
+  NSTextField *l = SRInspectorLabel(text, 11, NSColor.secondaryLabelColor);
+  l.font = [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold];
+  return l;
+}
+NSStackView *SRInspectorLine(NSArray<NSView *> *views) {
+  NSStackView *line = [NSStackView stackViewWithViews:views];
+  line.edgeInsets = NSEdgeInsetsMake(0, SRInspectorMargin, 0, SRInspectorMargin);
+  return line;
+}
+
+static SRInspectorTab gLast;
+
 @implementation SRInspector {
   NSDictionary *_given, *_put;   // the window's place: before it had to make room, and since
   BOOL _placing;
+  NSSegmentedControl *_choice;
+  NSStackView *_head, *_banner;
+  NSTextField *_why;
+  NSButton *_takeOver;
+  NSScrollView *_scroll;
 }
 
-- (instancetype)initWithView:(NSView *)view title:(NSString *)title {
+- (instancetype)initWithTabs:(NSArray<SRInspectorTabView *> *)tabs {
   CGFloat width = MAX(kWidth, MIN(kMostWidth, [SRDefaults() doubleForKey:kWidthKey]));
   if (!(self = [super initWithContentRect:NSMakeRect(0, 0, width, 400)
                                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskResizable
                                   backing:NSBackingStoreBuffered defer:YES])) {
     return nil;
   }
-  _view = view;
-  self.title = title;
+  _tabs = tabs;
   self.titleVisibility = NSWindowTitleHidden;
   self.titlebarAppearsTransparent = YES;
   for (NSNumber *button in @[ @(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton) ]) {
@@ -44,21 +84,73 @@ CGFloat SRInspectorSide(NSRect window, CGFloat width, NSRect area) {
   NSVisualEffectView *material = [NSVisualEffectView new];
   material.material = NSVisualEffectMaterialSidebar;
   material.state = NSVisualEffectStateActive;
-  NSScrollView *scroll = [NSScrollView new];
-  scroll.contentView = [SRInspectorClip new];
-  scroll.drawsBackground = NO;
-  scroll.hasVerticalScroller = YES;
-  scroll.automaticallyAdjustsContentInsets = NO;
-  scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  scroll.documentView = view;
-  view.translatesAutoresizingMaskIntoConstraints = NO;
+  _choice = [NSSegmentedControl segmentedControlWithLabels:@[ @"Conditions", @"Layers", @"Data", @"Log" ] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(chose:)];
+  _choice.segmentDistribution = NSSegmentDistributionFill;
+  _choice.accessibilityLabel = @"Inspector";
+  [_choice setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  _why = SRInspectorNote(@"");
+  _why.font = [NSFont systemFontOfSize:13];
+  __weak SRInspector *weakSelf = self;
+  _takeOver = SRBlockButton(@"Take Over", ^{
+    weakSelf.onTakeOver();
+  });
+  _banner = [NSStackView stackViewWithViews:@[ _why, _takeOver ]];
+  _banner.hidden = YES;
+  _head = [NSStackView stackViewWithViews:@[ _choice, _banner ]];
+  _head.orientation = NSUserInterfaceLayoutOrientationVertical;
+  _head.alignment = NSLayoutAttributeLeading;
+  _head.spacing = 12;
+  _head.edgeInsets = NSEdgeInsetsMake(14, SRInspectorMargin, 0, SRInspectorMargin);
+  _head.translatesAutoresizingMaskIntoConstraints = NO;
+  _scroll = [NSScrollView new];
+  _scroll.contentView = [SRInspectorClip new];
+  _scroll.drawsBackground = NO;
+  _scroll.hasVerticalScroller = YES;
+  _scroll.autohidesScrollers = YES;
+  _scroll.automaticallyAdjustsContentInsets = NO;
+  _scroll.translatesAutoresizingMaskIntoConstraints = NO;
+  [material addSubview:_head];
+  [material addSubview:_scroll];
   [NSLayoutConstraint activateConstraints:@[
-    [view.topAnchor constraintEqualToAnchor:scroll.contentView.topAnchor], [view.leadingAnchor constraintEqualToAnchor:scroll.contentView.leadingAnchor],
-    [view.trailingAnchor constraintEqualToAnchor:scroll.contentView.trailingAnchor],
+    [_head.topAnchor constraintEqualToAnchor:material.topAnchor], [_head.leadingAnchor constraintEqualToAnchor:material.leadingAnchor],
+    [_head.trailingAnchor constraintEqualToAnchor:material.trailingAnchor], [_choice.widthAnchor constraintEqualToAnchor:_head.widthAnchor constant:-2 * SRInspectorMargin],
+    [_banner.widthAnchor constraintEqualToAnchor:_choice.widthAnchor],
+    [_scroll.topAnchor constraintEqualToAnchor:_head.bottomAnchor], [_scroll.bottomAnchor constraintEqualToAnchor:material.bottomAnchor],
+    [_scroll.leadingAnchor constraintEqualToAnchor:material.leadingAnchor], [_scroll.trailingAnchor constraintEqualToAnchor:material.trailingAnchor],
   ]];
-  [material addSubview:scroll];
   self.contentView = material;
+  self.shows = gLast;
   return self;
+}
+
+// ---------------------------------------------------------------- the tabs
+- (void)setShows:(SRInspectorTab)tab {
+  _tabs[(NSUInteger)_shows].shown = NO;
+  _shows = gLast = tab;
+  _choice.selectedSegment = tab;
+  self.title = [_choice labelForSegment:tab];
+  SRInspectorTabView *view = _tabs[(NSUInteger)tab];
+  view.translatesAutoresizingMaskIntoConstraints = NO;
+  _scroll.documentView = view;
+  NSClipView *clip = _scroll.contentView;
+  [NSLayoutConstraint activateConstraints:@[
+    [view.topAnchor constraintEqualToAnchor:clip.topAnchor], [view.leadingAnchor constraintEqualToAnchor:clip.leadingAnchor],
+    [view.trailingAnchor constraintEqualToAnchor:clip.trailingAnchor],
+  ]];
+  [view.heightAnchor constraintGreaterThanOrEqualToAnchor:clip.heightAnchor].active = view.scrolls;
+  if (self.onTab) {
+    self.onTab();
+  }
+  _tabs[(NSUInteger)tab].shown = self.window != nil;
+  [self place];
+}
+- (void)chose:(id)sender {
+  self.shows = _choice.selectedSegment;
+}
+- (void)say:(NSString *)why looking:(BOOL)looking {
+  _why.stringValue = why ?: @"";
+  _takeOver.hidden = !looking;
+  _banner.hidden = !why;
 }
 
 - (SRMirrorWindow *)window {
@@ -73,6 +165,7 @@ CGFloat SRInspectorSide(NSRect window, CGFloat width, NSRect area) {
   NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
   [center addObserver:self selector:@selector(place) name:NSWindowDidResizeNotification object:window];
   [center addObserver:self selector:@selector(moved) name:NSWindowDidMoveNotification object:window];
+  _tabs[(NSUInteger)_shows].shown = YES;
   [self place];
 }
 - (void)leave {
@@ -81,6 +174,7 @@ CGFloat SRInspectorSide(NSRect window, CGFloat width, NSRect area) {
   [self.window removeChildWindow:self];
 }
 - (void)detach {
+  _tabs[(NSUInteger)_shows].shown = NO;
   SRMirrorWindow *window = self.window;
   [self leave];
   [self orderOut:nil];
@@ -124,7 +218,11 @@ CGFloat SRInspectorSide(NSRect window, CGFloat width, NSRect area) {
     _put = [self placeOf:window];
     x = NSMaxX(window.frame) + kGap;
   }
-  CGFloat height = MIN(ceil(_view.fittingSize.height), NSHeight(area));
+  SRInspectorTabView *view = _tabs[(NSUInteger)_shows];
+  _why.preferredMaxLayoutWidth = width - 2 * SRInspectorMargin - (_takeOver.hidden ? 0 : _takeOver.fittingSize.width + _banner.spacing);
+  [self layoutIfNeeded];   // a text is as high as it wraps in its width
+  CGFloat height = ceil(_head.fittingSize.height + view.fittingSize.height);
+  height = MIN(view.scrolls ? MAX(height, NSHeight(window.frame)) : height, NSHeight(area));
   self.contentMinSize = NSMakeSize(kWidth, height);
   self.contentMaxSize = NSMakeSize(kMostWidth, height);
   [self setFrame:NSMakeRect(isnan(x) ? NSMaxX(window.frame) + kGap : x, MAX(NSMinY(area), NSMaxY(window.frame) - height), width, height) display:YES];

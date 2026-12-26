@@ -7,7 +7,6 @@
 #import "settings.h"
 #import "device/environment.h"
 #import "hub/hub.h"
-#import "keychain/keychainwindow.h"
 #import "run/sheet.h"
 #import "running/running.h"
 
@@ -301,12 +300,6 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
     });
   });
 }
-- (void)showKeychainOf:(NSString *)app {
-  [SRKeychainWindow.shared showWithFilter:app];
-}
-- (void)showKeychain:(id)sender {
-  [self showKeychainOf:nil];
-}
 - (void)sayNoRuntime {
   NSAlert *alert = SRAlert(@"No iOS Simulator runtime", SRGetRuntime);
   [alert addButtonWithTitle:@"Open Xcode"];
@@ -358,7 +351,6 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
   add(edit, @"Paste", @selector(paste:), @"v", 0);
   add(edit, @"Select All", @selector(selectAll:), @"a", 0);
   add(window, @"Show All Runs", @selector(showAllRuns:), @"o", NSEventModifierFlagOption);
-  add(window, @"Keychain", @selector(showKeychain:), @"k", NSEventModifierFlagShift);
   [window addItem:NSMenuItem.separatorItem];
   add(window, @"Minimize", @selector(performMiniaturize:), @"m", 0);
   add(window, @"Bring All to Front", @selector(arrangeInFront:), @"", 0);

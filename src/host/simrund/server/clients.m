@@ -344,7 +344,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         reply[@"layers"] = m.layerList;
       }
       if (png) {
-        // 3D: turned a little to the left and tilted back, as the layer window's 3D view starts
+        // 3D: turned a little to the left and tilted back, as the 3D view in a run's window starts
         NSData *data = explode ? [SRLayerScene PNGOfMirror:m size:CGSizeMake(1400, 1400) yaw:-0.55 pitch:0.3 spacing:0] : [m PNGWithScale:2];
         if (data) {
           reply[@"png"] = data;

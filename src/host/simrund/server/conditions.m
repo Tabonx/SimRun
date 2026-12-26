@@ -1,12 +1,10 @@
-// conditions.m — what an app runs under: `conditions` for a client, the inspector for a person, and what a person changes there or with
-// the menus. All of that is done as for `simrun set` and the commands of docs/system.md.
+// conditions.m — what an app runs under: `conditions` for a client, and what a person changes in the inspector or with the menus. All of that is done as for `simrun set` and the commands of docs/system.md.
 #import "server.h"
 #import "inspector/conditionrows.h"
-#import "inspector/conditions.h"
 
 static NSNumber *const kPatience = @15;   // seconds that a person waits for a busy app
 
-static NSArray *Values(NSArray<NSString *> *env, NSString *name) {
+NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
   NSString *start = [name stringByAppendingString:@"="];
   NSMutableArray *values = [NSMutableArray array];
   for (NSString *variable in env) {
@@ -20,7 +18,7 @@ static NSArray *Values(NSArray<NSString *> *env, NSString *name) {
 @implementation SRServer (Conditions)
 - (NSDictionary *)conditionsOf:(SRRequest *)r {
   NSMutableDictionary *d = [(r.session ?: r.endedSession).conditions mutableCopy] ?: [NSMutableDictionary dictionary];
-  NSString *date = Values(r.env, @"CLOCK_DATE").lastObject;
+  NSString *date = SRValuesOf(r.env, @"CLOCK_DATE").lastObject;
   d[@"location"] = _simns[r.runtimeRoot.stringByStandardizingPath].location;
   d[@"date"] = date ? [NSDate dateWithTimeIntervalSince1970:date.doubleValue] : nil;
   d[@"state"] = d[@"state"] ?: @"foreground";
@@ -79,51 +77,11 @@ static NSArray *Values(NSArray<NSString *> *env, NSString *name) {
   return r.request[@"asLaunched"] ?: r.request;
 }
 
-// ---------------------------------------------------------------- the inspector
-- (void)toggleInspectorOf:(SRRequest *)r {
-  SRSession *s = r.session ?: r.endedSession;
-  if (s.inspector) {
-    s.inspector = nil;
-    return;
-  }
-  SRConditionsView *view = [SRConditionsView new];
-  [self show:r in:view];
-  SRInspector *inspector = [[SRInspector alloc] initWithView:view title:@"Conditions"];
-  __weak SRServer *weakSelf = self;
-  __weak SRInspector *weakInspector = inspector;
-  view.onChange = ^(NSDictionary *change) {   // its window can be that of a later run by then
-    [weakSelf apply:change to:[weakSelf requestForWindow:weakInspector]];
-  };
-  s.inspector = inspector;
-}
-- (void)show:(SRRequest *)r in:(SRConditionsView *)view {
-  NSMutableDictionary *conditions = [[self conditionsOf:r] mutableCopy];
-  conditions[@"next"] = r.nextDate;
-  conditions[@"timeZone"] = Values(r.env, @"TZ").lastObject;
-  NSString *why = !r.session ? @"It has ended. This is how it was." : !r.session.takesScripts ? @"It takes no commands (SCRIPT_DISABLE), so nothing can be changed here."
-                : !r.session.inControl ? @"An agent uses it. You can look, or take over to change something." : nil;
-  [r.session readConditions:nil];
-  [view show:conditions languages:r.appPath ? [NSBundle bundleWithPath:r.appPath].localizations : @[] why:why looking:r.session.takesScripts && !r.session.inControl];
-}
-- (void)refreshInspectors {
-  for (SRRequest *r in self.requestsWithWindow) {
-    SRInspector *inspector = (r.session ?: r.endedSession).inspector;
-    if (inspector) {
-      [self show:r in:(SRConditionsView *)inspector.view];
-      [inspector place];
-    }
-  }
-}
-
 // ---------------------------------------------------------------- changes
 - (void)apply:(NSDictionary *)change to:(SRRequest *)r {
   NSString *what = change[@"do"];
   if ([what isEqual:@"copy"]) {
     [self copyForAgentOf:r];
-    return;
-  }
-  if ([what isEqual:@"takeover"]) {
-    [r.session takeOver:nil];
     return;
   }
   if (!r.session.inControl || r.session.window.attachedSheet) {
@@ -133,7 +91,7 @@ static NSArray *Values(NSArray<NSString *> *env, NSString *name) {
   if ([what isEqual:@"relaunch"]) {
     [self relaunchRun:r];
   } else if ([what isEqual:@"reset"]) {
-    r.nextDate = Values(r.env, @"CLOCK_DATE").count ? NSNull.null : nil;
+    r.nextDate = SRValuesOf(r.env, @"CLOCK_DATE").count ? NSNull.null : nil;
     [self apply:SRConditionsAtDefault(r.session.conditions[@"settings"]) to:r];
     [self refreshInspectors];
   } else if (change[@"date"]) {
@@ -285,14 +243,5 @@ static NSDictionary *Typed(NSString *what, NSString *text) {
   SRRequest *r = [self requestFor:item];
   NSDictionary *change = item.representedObject;
   [self apply:change[@"step"] ? SRConditionStep(change[@"step"], r.session.conditions[@"settings"]) : change to:r];
-}
-- (void)toggleInspector:(id)s {
-  [self toggleInspectorOf:[self requestFor:s]];
-}
-- (void)showConditions:(id)s {
-  SRRequest *r = [self requestFor:s];
-  if (!(r.session ?: r.endedSession).inspector) {
-    [self toggleInspectorOf:r];
-  }
 }
 @end

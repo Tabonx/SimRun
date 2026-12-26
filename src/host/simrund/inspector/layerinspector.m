@@ -2,6 +2,7 @@
 // right-aligned, values left), rebuilt when the selection or the selected layer changes. Values are selectable text,
 // or controls for what can be edited; their actions call onEdit, and the change comes back from the app as a batch.
 #import "layerinspector.h"
+#import "inspector.h"
 #import "layermirror.h"
 
 @interface SRInspectorDocument : NSView   // flipped: the stack starts at the top
@@ -46,8 +47,8 @@
     [doc.trailingAnchor constraintEqualToAnchor:clip.trailingAnchor],
     [doc.topAnchor constraintEqualToAnchor:clip.topAnchor],
     [_stack.topAnchor constraintEqualToAnchor:doc.topAnchor constant:12],
-    [_stack.leadingAnchor constraintEqualToAnchor:doc.leadingAnchor constant:12],
-    [_stack.trailingAnchor constraintEqualToAnchor:doc.trailingAnchor constant:-12],
+    [_stack.leadingAnchor constraintEqualToAnchor:doc.leadingAnchor constant:SRInspectorMargin],
+    [_stack.trailingAnchor constraintEqualToAnchor:doc.trailingAnchor constant:-SRInspectorMargin],
     [_stack.bottomAnchor constraintEqualToAnchor:doc.bottomAnchor constant:-12],
   ]];
   return self;
@@ -123,6 +124,7 @@ static NSString *Hex(NSColor *c) {
     NSTextField *l = [NSTextField labelWithString:labels[i]];
     l.font = Small();
     l.textColor = NSColor.tertiaryLabelColor;
+    f.accessibilityLabel = labels[i];
     [views addObject:f];
     [views addObject:l];
   }
@@ -168,6 +170,11 @@ static NSString *Hex(NSColor *c) {
     l.font = Small();
     l.textColor = NSColor.secondaryLabelColor;
     l.alignment = NSTextAlignmentRight;
+    for (NSView *v in [r[1] isKindOfClass:NSStackView.class] ? [r[1] arrangedSubviews] : @[ r[1] ]) {
+      if ([_keys objectForKey:(NSControl *)v]) {   // one can be changed
+        v.accessibilityLabel = v.accessibilityLabel.length ? [NSString stringWithFormat:@"%@ %@", r[0], v.accessibilityLabel] : r[0];
+      }
+    }
     [gridRows addObject:@[ l, [r[1] isKindOfClass:NSView.class] ? r[1] : [self text:[r[1] description]] ]];
   }
   if (!gridRows.count) {
@@ -281,7 +288,7 @@ static NSString *Hex(NSColor *c) {
 
   SRMirrorNode *n = nid ? mirror.nodes[nid] : nil;
   if (!n) {
-    NSTextField *t = [self text:@"Click a layer, in the tree or in the view."];
+    NSTextField *t = [self text:@"Pick a view on the screen, or select one in the tree."];
     t.textColor = NSColor.tertiaryLabelColor;
     [_stack addArrangedSubview:t];
     return;
