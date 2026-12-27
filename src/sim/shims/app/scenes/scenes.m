@@ -220,7 +220,7 @@ static void SRReportStays(NSString *stays) {
   if ([stays isEqualToString:gStays]) {
     return;
   }
-  gStays = stays;
+  gStays = stays = stays.mutableCopy;   // a later one with the same words is another
   // An app can turn itself once it has seen the device turn.
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, stays.length ? NSEC_PER_SEC : 0), dispatch_get_main_queue(), ^{
     if (gStays == stays) {
@@ -232,7 +232,7 @@ static void SRReportStays(NSString *stays) {
 static void SRReportClientSettings(id clientSettings) {
   UIInterfaceOrientation orientation = gOrientation;
   BOOL known = [clientSettings respondsToSelector:@selector(supportedInterfaceOrientations)] && [clientSettings supportedInterfaceOrientations];
-  NSString *stays = known && orientation != SRDeviceOrientation() ? SRTurns()[(NSUInteger)orientation] : @"";
+  NSString *stays = known && !gRequested && orientation != SRDeviceOrientation() ? SRTurns()[(NSUInteger)orientation] : @"";
   dispatch_async(dispatch_get_main_queue(), ^{
     SRReportStays(stays);
     SRRenderSetOrientation(orientation);

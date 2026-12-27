@@ -2,7 +2,7 @@
 @interface VC : UIViewController @end
 @implementation VC
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {
-    return [NSUserDefaults.standardUserDefaults boolForKey:@"portraitOnly"] ? UIInterfaceOrientationMaskPortrait : super.supportedInterfaceOrientations;
+    return (UIInterfaceOrientationMask)[NSUserDefaults.standardUserDefaults integerForKey:@"orientations"] ?: super.supportedInterfaceOrientations;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];

@@ -79,7 +79,8 @@ while it copies it, so the window, screenshots and input see an upright picture 
   they have said. An iPhone app without upside down stays upright.
 - When the app stays as it was, the inspector says so under the row Orientation, and `simrun set` prints it: "this app
   stays in portrait: it doesn't support the orientation". Both go by the interface, not by Info.plist, and give the app
-  a second to turn. Nothing is said when the app has asked for an orientation of its own.
+  a second to turn. Nothing is said once the app has asked for an orientation of its
+  own, until the device is turned again.
 - `requestGeometryUpdate(.iOS(interfaceOrientations:))` turns it too, until the device is turned again.
 
 ## The device's metrics
