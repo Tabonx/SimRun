@@ -18,8 +18,10 @@ simrun quit MyApp                                                               
 
 - **`--snapshot` prints the screen after the script.** Don't add `app.snapshot()` to it or call it again.
 - **Actions wait by themselves:** before, for their element, and after, for page transitions and requests. Don't sleep.
-  Taps and typing can return during an animation: `expect(…)` waits for a result, `app.waitForIdle()` for a still picture.
-- **Do several steps in one script** when you know them: fill two fields, tap, and look once.
+  Taps and typing can return during an animation. A result that comes later than 0.2 s needs `expect(…)`, a still picture
+  `app.waitForIdle()`.
+- **Do several steps in one script** when you know them: fill two fields, tap, and look once. Don't act on elements of a
+  screen you haven't seen, and don't hide a failure with `.catch()`.
 - **All agents on this Mac share one SimRun.** `simrun list` shows what runs. Leave apps alone that you neither started nor
   were given. `-p my-task`, with a name of your own and in every command, gives the app data of its own.
 - **`--headless`** keeps the app off the user's screen. Leave it and `--mute` out only when they want to watch.
@@ -30,13 +32,13 @@ simrun quit MyApp                                                               
 
 | | |
 |---|---|
-| launch with other options, on another device, or it fails, crashes or you need its log | [reference/launch.md](reference/launch.md) |
+| launch with other options, on another device, a watchOS app, or it fails, crashes or you need its log | [reference/launch.md](reference/launch.md) |
 | build the app, or edited its code: `simrun build`, `simrun reload` | [reference/build.md](reference/build.md) |
 | run the project's unit or UI tests, or save a flow as a test: `simrun test` | [reference/test.md](reference/test.md) |
-| need a screenshot, an animation, a layer's color, or many states, devices and appearances before and after a change: `simrun capture` | [reference/look.md](reference/look.md) |
-| need the same run twice, a fixed date, no network or a stubbed response | [reference/repeat.md](reference/repeat.md) |
-| need a link, push, permission alert, location, widget, purchase, iCloud, web page, file picker, camera, dark mode, text size, rotation or language | [reference/ios.md](reference/ios.md) |
-| look for a function, option or matcher | [reference/api.md](reference/api.md) |
+| need a screenshot, an animation, a layer's color, the view hierarchy, or many states, devices and appearances before and after a change: `simrun capture` | [reference/look.md](reference/look.md) |
+| need the same run twice, a fixed date, no network, a stubbed response, the requests an app made, or data saved earlier or in the Simulator | [reference/repeat.md](reference/repeat.md) |
+| need a link, push, permission alert, location, widget, Live Activity, App Intent, share sheet, purchase, iCloud, web page, file picker, photos, contacts, camera, microphone, background, lock, on-screen keyboard, status bar, dark mode, text size, rotation or language | [reference/ios.md](reference/ios.md) |
+| look for a function, option or matcher, or call Objective-C | [reference/api.md](reference/api.md) |
 
 They are in `$(simrun skill path)/reference`.
 
@@ -54,7 +56,7 @@ e41 button "Mark as watched, Episode 3" #watch.3
 ```
 
 These are the accessibility elements on screen, in reading order: ref, role, name (what VoiceOver reads), value,
-`#identifier` and states. An element keeps its ref in later snapshots.
+`#identifier` and states. `selected` is a state (`toBeSelected()`), not a value. An element keeps its ref in later snapshots.
 
 - **A line indented under an element** is something else to tap within it, which only `app.ref("e42")` finds.
 - **An alert, sheet or menu** hides what is behind it. `app.press("Escape")` closes a menu or a popover.
@@ -70,7 +72,7 @@ and a SwiftUI button's often includes its subtitle.
 
 - **Actions:** `tap()`, `fill("text")`, `type("text")`, `press("Enter")`, `longPress()`, `swipe("left")`, `dragTo(other)`.
 - **Text fields** usually have no name, and an empty one shows its placeholder as its value:
-  `app.getByPlaceholder("Email")`, `app.getByRole("textbox").nth(1)`.
+  `app.getByPlaceholder("Email")`, `app.getByRole("textbox").nth(1)`. A search field is a `searchbox`.
 - **Sliders, ratings, picker wheels:** `fill("9")`, with a value as the snapshot shows it.
 - **Switches:** `check()`, `uncheck()`. A stepper is two buttons ("Count: 3, Increment").
 - **Back:** `app.getByTestId("BackButton").tap()`, whatever its name is.
