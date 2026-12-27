@@ -309,7 +309,7 @@ class Locator {
     const q = normalize(text).toLowerCase();
     const near = elements.map(e => {
       const name = normalize(e.name).toLowerCase();
-      const d = name.includes(q) ? 0 : Math.min(levenshtein(q, name), levenshtein(q, name.slice(0, q.length + 2)));
+      const d = name.includes(q) || e.id.toLowerCase().includes(q) ? 0 : Math.min(levenshtein(q, name), levenshtein(q, name.slice(0, q.length + 2)));
       return { e, d: d + (role && e.role !== role ? 0.5 : 0) };
     }).filter(c => c.d <= Math.max(2, q.length * 0.4)).sort((a, b) => a.d - b.d);
     if (!near.length) {
@@ -324,6 +324,7 @@ internal.Locator = Locator;
 internal.locators = {
   // getByRole(role, { name, exact, selected, disabled }): roles as app.snapshot() shows them
   getByRole(role, { name, exact, selected, disabled } = {}) {
+    role = role === 'searchfield' ? 'searchbox' : role;
     if (!roles.includes(role)) {
       throw new Error(`getByRole: there is no role ${show(role)}; the roles are ${roles.join(', ')}`);
     }

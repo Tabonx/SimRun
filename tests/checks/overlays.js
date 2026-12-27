@@ -172,6 +172,7 @@ await step('nested pages', async () => {
   await button('Deeper').tap();
   await button('Deeper').tap();
   await screen('button Level 2', 'heading Level 3', 'text Level 3');
+  expect(String(await button('Back').tap({ timeout: 300 }).catch(e => e))).toMatch(/Similar: e\d+ button "Level 2" #BackButton/);
   for (const level of [2, 1]) {
     await app.getByTestId('BackButton').tap();
     await expect(app.getByRole('heading', { name: `Level ${level}` })).toBeVisible();
@@ -192,7 +193,7 @@ await step('web view', async () => {
 
 await step('search', async () => {
   await button('Search').tap();
-  await app.getByRole('searchbox').fill('an');
+  await app.getByRole('searchfield').fill('an');
   await expect(app.getByText('Banana')).toBeVisible();
   await expect(app.getByText('Apple')).toHaveCount(0);
   await button('Close').tap();
