@@ -303,6 +303,7 @@ static void SRHIDSend(int finger, int phase, uint64_t ts) {
 // A lift waits until the finger has been down for UIKit for a moment, and what comes after it waits too: a UISwitch
 // ignores a touch shorter than its long press (10 ms), and a main thread that was busy meanwhile gets both at once. The
 // run loop fires timers by their dates, so UIKit's, started before ours, comes first however late both are.
+static const NSTimeInterval kShortestTouch = 0.02;
 static NSTimer *gTouchTimer;   // until then
 static NSMutableArray<dispatch_block_t> *gHeldTouches;
 bool SRHIDHoldsTouches(void) {
@@ -342,7 +343,7 @@ static void SRHIDAwaitTouch(int turns) {   // UIKit drops some touches, so not f
       SRHIDAwaitTouch(turns - 1);
       return;
     }
-    SRHIDStartTouchTimer(0.02, ^{
+    SRHIDStartTouchTimer(kShortestTouch, ^{
       gTouchTimer = nil;
       NSArray<dispatch_block_t> *held = gHeldTouches;
       gHeldTouches = nil;
@@ -374,6 +375,7 @@ static void SRHIDTouchFingerMain(int finger, int phase, float x, float y) {
 
 // A main thread that was blocked gets to UIKit's timer for a long press before a lift that came in the meantime: a tap
 // would be a long press. So a late timer lets what is queued go first, and counts only if the finger is still down.
+// Every touch is long enough for a shorter one, such as a UISwitch's, so that counts at once.
 static void (*gEnoughTimeElapsed)(id, SEL, id);
 static void SRHIDEndLongPress(UILongPressGestureRecognizer *press, SEL selector, id timer) {
   if (gHeldTouches) {
@@ -395,7 +397,7 @@ static void SRHIDEndLongPress(UILongPressGestureRecognizer *press, SEL selector,
 }
 static void sr_enoughTimeElapsed(UILongPressGestureRecognizer *self, SEL _cmd, id timer) {
   UITouch *touch = [self touches].lastObject;
-  if (!touch || CACurrentMediaTime() - touch.timestamp - self.minimumPressDuration < 0.01) {
+  if (!touch || self.minimumPressDuration <= kShortestTouch || CACurrentMediaTime() - touch.timestamp - self.minimumPressDuration < 0.01) {
     gEnoughTimeElapsed(self, _cmd, timer);
     return;
   }

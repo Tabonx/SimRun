@@ -42,6 +42,14 @@ await step('a finger down and up at once, on a main thread that is busy', async 
     await toggle.longPress({ duration: 0 });
     await expect(toggle).toHaveValue(value);
   }
+  const { x, y } = (await toggle.info()).tapPoint;
+  for (const value of ['off', 'on']) {   // busy once UIKit has the touch
+    const tap = app.tap(x, y);
+    await sleep(3);
+    objc.send('NSThread', 'sleepForTimeInterval:', 0.1);
+    await tap;
+    await expect(toggle).toHaveValue(value);
+  }
 });
 
 await step('text field', async () => {

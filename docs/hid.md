@@ -87,6 +87,7 @@ window: each scene has one, and in SpringBoard `-[UIApplication _touchesEvent]` 
 
 A main thread that was blocked gets to the timer of a `UILongPressGestureRecognizer` before a lift that came in the
 meantime. When `-enoughTimeElapsed:` is late, it therefore waits 20 ms and counts only if the finger is still down.
+One of 20 ms or less, such as the 10 ms of a `UISwitch`, counts at once, as every touch is that long.
 
 ### Keyboard events (`SRHIDKeyUsage`)
 - `IOHIDEventCreateKeyboardEvent(page 7, usage, down)` plus a fixed sender ID.
