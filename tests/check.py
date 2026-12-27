@@ -348,7 +348,8 @@ class Runner:
             missing = self.unmet(check)
             if missing:
                 raise Skipped(missing)
-            if 'own-server' in check.options:
+            own = check.options.get('own-server')
+            if own is True or own and check.env.get('PART') in own.split(','):
                 server = Server(os.path.join(self.tmp, check.label), self.env)
             tmp = os.path.join(self.tmp, check.label + '.tmp')
             os.makedirs(tmp)

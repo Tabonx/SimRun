@@ -69,8 +69,9 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 | `needs=watchos,network` | Skipped without them |
 | `min=26.0` | Skipped on an older iOS runtime |
 | `own-server` | A SimRun of its own: for a check that stops, kills or configures SimRun |
+| `own-server=a,b` | A SimRun of its own for these parts only: for those that change what a whole SimRun shares, such as the location, or that start SpringBoard, of which iOS 26.5 bears one at a time |
 | `parts=4` | A check made of Python tests: its classes run in that many groups at the same time |
-| `parts=a,b` | `.sh`, `.js`: it runs once for each part at the same time, with the part's name in `PART`. Add `own-server` if they change what a whole SimRun shares, such as the location |
+| `parts=a,b` | `.sh`, `.js`: it runs once for each part at the same time, with the part's name in `PART`. |
 
 A shell script has `simrun` on its `PATH`, talking to the checks' SimRun, and these variables: `APPS` and `TESTS` (`build/apps`,
 `build/tests`), `CHECKS` (`build/checks`), `ROOT` (the checkout), `TMP` (a directory of its own, deleted afterwards), `PROFILE` (a
