@@ -415,7 +415,7 @@ class Exits(unittest.TestCase):
         launch(SUI)
         self.addCleanup(simrun, "quit", "SUI")
         for script in ("await app.waitForIdle(); await app.snapshot()", "await app.waitForIdle()\napp.snapshot({ all: true });\n",
-                       "if (true) { app.screen(); } await page.snapshot();"):
+                       "if (true) { app.screen(); } await page.snapshot();", "await app.snapshot();", "app.snapshot();"):
             with self.subTest(script):
                 run = simrun("eval", "SUI", script)
                 self.assertIn("navigationBar:", run.stdout)

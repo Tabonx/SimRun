@@ -324,7 +324,7 @@ static JSContext *SRContext(void) {
   // errors are the script's; columns on line 1 are corrected by the wrapper's length.
   NSURL *url = [NSURL URLWithString:@"script.js"];
   NSString *statements = @"(async function (console) { ", *expression = [statements stringByAppendingString:@"return ("];
-  NSString *returning = [_source stringByReplacingOccurrencesOfString:@"([;}\n]\\s*)((await\\s+)?(app|page|springboard|web)\\.snapshot\\([^()]*\\)[;\\s]*)$"
+  NSString *returning = [_source stringByReplacingOccurrencesOfString:@"((?:^|[;}\n])\\s*)((await\\s+)?(app|page|springboard|web)\\.snapshot\\([^()]*\\)[;\\s]*)$"
                                                            withString:@"$1return $2" options:NSRegularExpressionSearch range:NSMakeRange(0, _source.length)];
   NSString *head = nil;
   JSValue *fn = nil;
