@@ -15,8 +15,8 @@ SLOTS_DIR = '/tmp/simrun-check-slots'
 FEW = 5   # failures that may be flakes; more of them are a break, and not run again
 # seconds of the long ones, until this checkout has a run of its own (build/check-times.json)
 FIRST_TIMES = {
-    'xctest-ui': 100, 'xctest-ui-jump': 80, 'xctest-bundle': 40, 'xctest-cases': 40, 'overlays': 108, 'springboard': 103, 'home': 64, 'sliders': 58,
-    'reload-solo': 50, 'reload-duo': 40, 'reload-cached': 40, 'reload-watch': 30, 'build': 48, 'capture': 43, 'widgets': 40, 'phone': 33, 'share': 29,
+    'xctest-ui-location': 45, 'xctest-ui-keyboard': 40, 'xctest-ui-around': 40, 'xctest-jump-around': 40, 'xctest-crashes': 35, 'overlays': 108, 'springboard': 103, 'home': 64, 'sliders': 58,
+    'reload-solo': 35, 'reload-views': 40, 'reload-duo': 40, 'reload-cached': 40, 'reload-watch': 30, 'build': 48, 'capture': 43, 'widgets': 40, 'phone': 33, 'share': 29,
     'launch': 29, 'stress': 28, 'window': 28, 'profiles': 26,
 }
 

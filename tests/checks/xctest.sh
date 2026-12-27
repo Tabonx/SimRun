@@ -1,6 +1,6 @@
 #!/bin/zsh
 # `simrun test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: own-server timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around
+# check: own-server timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around
 cd $ROOT
 work=$TMP
 failures=0
@@ -116,7 +116,7 @@ wait $late
 grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
 fi
 
-# ui <what> <exit status> <options> -- <expected "status test" lines>: these tests, in two processes
+# ui <what> <exit status> <options> -- <expected "status test" lines>: these tests
 ui() {
   local what=$1 want=$2 only=() options=()
   shift 2
@@ -128,33 +128,37 @@ ui() {
   for t in "${@#* }"; do
     only+=(--only ${t%'()'})
   done
-  check $what $want "${(F)@}" --jobs 2 $options $only build/xctest/SUI.xctestrun
+  check $what $want "${(F)@}" $options $only build/xctest/SUI.xctestrun
 }
 if part ui-taps; then
-ui "taps and gestures" 1 -- 'passed SUIUITests/testControlsAreThereOnceTheAppIs()' 'passed SUIUITests/testStepperCounts()' \
+ui "taps and gestures" 1 --jobs 2 -- 'passed SUIUITests/testControlsAreThereOnceTheAppIs()' 'passed SUIUITests/testStepperCounts()' \
   'passed SUIUITests/testToggleSwitches()' 'passed SUIUITests/testRowOpensAndGoesBack()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
   'failed SUIUITests/testFails()'
 fi
 
 if part ui-apps; then
-ui "apps that come and go" 0 -- 'passed SUIUITests/testTabsHaveTheirIdentifiers()' 'passed SUIUITests/testTerminatesAtOnce()' \
+ui "apps that come and go" 0 --jobs 2 -- 'passed SUIUITests/testTabsHaveTheirIdentifiers()' 'passed SUIUITests/testTerminatesAtOnce()' \
   'passed SUIUITests/testBackgroundAndBack()' 'passed SUIUITests/testWebContent()'
 fi
 
 if part ui-screen; then
-ui "the screen" 0 -- 'passed SUIUITests/testRotation()' 'passed SUIUITests/testScreenshot()' 'passed SUIUITests/testAppearance()' \
+ui "the screen" 0 --jobs 2 -- 'passed SUIUITests/testRotation()' 'passed SUIUITests/testScreenshot()' 'passed SUIUITests/testAppearance()' \
   'passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()'
 fi
 
+# one after another: SpringBoard starts for each, and two at once take a busy Mac longer than XCTest waits
+if part ui-alerts; then
+ui "alerts" 0 -- 'passed SpringBoardTests/testAlertAnsweredThroughSpringBoard()' \
+  'passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()' 'passed SpringBoardTests/testAlertOfTheAppInterrupts()'
+fi
+
 if part ui-around; then
-ui "what iOS shows around the app" 0 -- 'passed SpringBoardTests/testAlertAnsweredThroughSpringBoard()' \
-  'passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()' 'passed SpringBoardTests/testAlertOfTheAppInterrupts()' \
-  'passed SpringBoardTests/testBannerOpensTheApp()' 'passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()'
+ui "a banner and an icon" 0 -- 'passed SpringBoardTests/testBannerOpensTheApp()' 'passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()'
 fi
 
 # one of each kind of wait that the clock leaves out: for an element, an animation, a gesture, another app, another process
 if part jump; then
-ui "taps on a clock that jumps" 1 --clock jump -- 'passed SUIUITests/testStepperCounts()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
+ui "taps on a clock that jumps" 1 --jobs 2 --clock jump -- 'passed SUIUITests/testStepperCounts()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
   'passed SUIUITests/testRotation()' 'passed SUIUITests/testBackgroundAndBack()' 'failed SUIUITests/testFails()'
 python3 -c '
 import json, sys
@@ -163,8 +167,8 @@ sys.exit(took > 60)' $work/out || fail "a clock that ran ahead while XCTest slep
 fi
 
 if part jump-around; then
-ui "other processes on a clock that jumps" 0 --clock jump -- 'passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()' \
-  'passed SpringBoardTests/testBannerOpensTheApp()' 'passed SUIUITests/testWebContent()'
+ui "other processes on a clock that jumps" 0 --clock jump -- 'passed SpringBoardTests/testBannerOpensTheApp()' \
+  'passed SUIUITests/testWebContent()'
 # alone: the location is that of all processes of a run, and cleared when one of them ends
 check "a location on a clock that jumps" 0 "passed SUIUITests/testLocation()" --clock jump --only SUIUITests/testLocation build/xctest/SUI.xctestrun
 fi
