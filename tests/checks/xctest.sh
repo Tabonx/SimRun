@@ -138,7 +138,7 @@ fi
 
 if part ui-apps; then
 ui "apps that come and go" 0 --jobs 2 -- 'passed SUIUITests/testTabsHaveTheirIdentifiers()' 'passed SUIUITests/testTerminatesAtOnce()' \
-  'passed SUIUITests/testBackgroundAndBack()' 'passed SUIUITests/testWebContent()'
+  'passed SUIUITests/testBackgroundAndBack()' 'passed SUIUITests/testWebContent()' 'passed SpringBoardTests/testAlertOfTheAppInterrupts()'
 fi
 
 if part ui-screen; then
@@ -149,7 +149,7 @@ fi
 # one after another: SpringBoard starts for each, and two at once take a busy Mac longer than XCTest waits
 if part ui-alerts; then
 ui "alerts" 0 -- 'passed SpringBoardTests/testAlertAnsweredThroughSpringBoard()' \
-  'passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()' 'passed SpringBoardTests/testAlertOfTheAppInterrupts()'
+  'passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()'
 fi
 
 if part ui-around; then
@@ -159,7 +159,7 @@ fi
 # one of each kind of wait that the clock leaves out: for an element, an animation, a gesture, another app, another process
 if part jump; then
 ui "taps on a clock that jumps" 1 --jobs 2 --clock jump -- 'passed SUIUITests/testStepperCounts()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
-  'passed SUIUITests/testRotation()' 'passed SUIUITests/testBackgroundAndBack()' 'failed SUIUITests/testFails()'
+  'passed SUIUITests/testRotation()' 'passed SUIUITests/testBackgroundAndBack()' 'passed SUIUITests/testWebContent()' 'failed SUIUITests/testFails()'
 python3 -c '
 import json, sys
 [took] = [r["duration"] for r in map(json.loads, open(sys.argv[1])) if r.get("test") == "SUIUITests/testFails()"]
@@ -167,8 +167,7 @@ sys.exit(took > 60)' $work/out || fail "a clock that ran ahead while XCTest slep
 fi
 
 if part jump-around; then
-ui "other processes on a clock that jumps" 0 --clock jump -- 'passed SpringBoardTests/testBannerOpensTheApp()' \
-  'passed SUIUITests/testWebContent()'
+ui "a banner on a clock that jumps" 0 --clock jump -- 'passed SpringBoardTests/testBannerOpensTheApp()'
 # alone: the location is that of all processes of a run, and cleared when one of them ends
 check "a location on a clock that jumps" 0 "passed SUIUITests/testLocation()" --clock jump --only SUIUITests/testLocation build/xctest/SUI.xctestrun
 fi
