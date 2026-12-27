@@ -107,8 +107,8 @@ class AppTest(unittest.TestCase):
     def suspended(self):
         return self.described().get("suspended", False)
 
-    def wait_until(self, what, seconds=10):
+    def wait_until(self, what, seconds=10, every=0.05):
         start = time.time()
         while not what():
             self.assertLess(time.time() - start, seconds)
-            time.sleep(0.05)
+            time.sleep(every)

@@ -59,7 +59,7 @@ class Purchases(AppTest):
         self.store("renew", "monthly")
         self.assertEqual(self.bought(), ["monthly", "monthly"])
         self.store("expire", "monthly")
-        self.wait_until(lambda: self.owned() == "owned: []", 30)   # storekitd asks again after a while
+        self.wait_until(lambda: self.owned() == "owned: []", 30, every=1)   # storekitd asks again after a while
 
     def test_launched_again_at_the_same_date(self):
         for _ in range(2):
