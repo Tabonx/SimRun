@@ -78,8 +78,10 @@ simrun eval Around --timeout 100000 "
   if (!/covered by what iOS shows/.test(covered)) { throw new Error('a tap below an alert says: ' + covered); }
   await springboard.getByRole('button', { name: 'Allow While Using App' }).tap({ timeout: 50000 });
   await expect(springboard.getByRole('button', { name: 'Allow While Using App' })).not.toBeVisible();
-  const blocked = await app.tap(200, 300).catch(e => String(e));
-  if (!/UIKit drops a touch/.test(blocked)) { throw new Error('a tap on an animated view says: ' + blocked); }
+  for (const touch of [() => app.tap(200, 300), () => app.tap(80, 5), () => app.swipe(80, 5, 300, 5)]) {
+    const blocked = await touch().catch(e => String(e));
+    if (!/UIKit drops a touch/.test(blocked)) { throw new Error(touch + ' on an animated view says: ' + blocked); }
+  }
   await app.swipe(80, 5, 80, 600);
   await expect(springboard.getByText(/^[A-Z][a-z]+day\\b/)).toBeVisible();"
 said "event: location authorization 4"

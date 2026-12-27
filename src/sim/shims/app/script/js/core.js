@@ -187,8 +187,8 @@ const points = (...numbers) => {
 };
 
 // Waits out an animation in which UIKit drops a touch at (x, y).
-const touchable = async (x, y) => {
-  const free = () => ({ done: !native.ui.dropsTouch(x, y) });
+const touchable = async (x, y, pulls = false) => {
+  const free = () => ({ done: !native.ui.dropsTouch(x, y, pulls) });
   if (!free().done && !(await internal.poll(free, internal.defaults.timeout, 16)).done) {
     throw new Error(`UIKit drops a touch at (${x}, ${y}) while what is there is animated without .allowUserInteraction`);
   }
@@ -219,7 +219,7 @@ internal.crown = async (delta, duration = 300) => {
 // opens, and arrives slowly, for what it carries to follow.
 internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 0) => {
   points(x0, y0, x1, y1);
-  await touchable(x0, y0);
+  await touchable(x0, y0, y1 - y0 > Math.abs(x1 - x0));
   internal.stir();
   const steps = Math.max(2, Math.round(duration / 16));
   native.ui.touch(0, 1, x0, y0);

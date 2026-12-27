@@ -188,11 +188,12 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"handlingInput"] = ^BOOL(void) {
     return SRHIDHoldsTouches() || SRKeyboardWorks();
   };
-  // dropsTouch(x, y): an animation of the view there keeps it, and what is in it, from getting a touch (axtap.m). Not one
-  // for SpringBoard, which opens the Notification Center and the Control Center from the top 35 points over any app.
-  ui[@"dropsTouch"] = ^BOOL(double x, double y) {
+  // dropsTouch(x, y, pulls): an animation of the view there keeps it, and what is in it, from getting a touch (axtap.m).
+  // Not one for SpringBoard, which opens the Notification Center and the Control Center over any app, for a finger that
+  // pulls down from the top 35 points.
+  ui[@"dropsTouch"] = ^BOOL(double x, double y, BOOL pulls) {
     CGPoint p = CGPointMake(x, y);
-    BOOL systems = SRSpringBoardIsAt(p) || (SRSpringBoardPID() && y < 35);
+    BOOL systems = SRSpringBoardIsAt(p) || (pulls && SRSpringBoardPID() && y < 35);
     return !systems && SRDropsTouches(SRViewTouchedAt(p));
   };
   ui[@"screen"] = ^JSValue *(void) {
