@@ -60,7 +60,9 @@ is cached in `$TMPDIR/simrun-reload`, next to what each running app has loaded.
 
 With `COMPILATION_CACHE_ENABLE_CACHING`, debug info can call the folders of a build `/^src` and the like;
 `compilation-prefix-map.json` next to a target's object files says what they are. Its explicit modules are only in the
-cache, so the reloaded file finds its modules without them, and the first reload takes a few seconds more.
+cache, so a reload does without them: the compiler searches the build's folders, after the one with the interfaces of
+reloaded modules, and the dependency file (`.d`) of the build says which modules a module imports. The first reload takes
+a few seconds more.
 
 When an object file is newer than the app's start, somebody has built since. It is loaded as it is and nothing is
 compiled.
@@ -145,7 +147,7 @@ Nearly all of a reload is the Swift compiler. The app is blocked for the linking
 ## Checking it
 
 ```bash
-tests/reload/test.py            # solo duo sui watch build
+tests/reload/test.py            # solo duo cached sui watch build
 ```
 
 It builds Solo (one module), Duo (an app and a Swift package) and SUI (`swiftc`), runs them in `tools/sandbox`, edits

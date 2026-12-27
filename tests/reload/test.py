@@ -205,11 +205,11 @@ def solo():
     app.quit()
 
 
-def duo():
+def duo(settings=()):
     link = WORK / "link"   # a project may be there through a symbolic link, as in /tmp
     link.unlink(missing_ok=True)
     link.symlink_to(WORK)
-    app = App("Duo", link)
+    app = App("Duo", link, settings)
     books, parts, card, library = "Sources/BooksView.swift", "Sources/Parts.swift", "Kit/Sources/Kit/Card.swift", "Kit/Sources/Kit/Library.swift"
     words = "Kit/Sources/Words/Words.swift"
     app.start("--reload")
@@ -309,14 +309,8 @@ def forget(project):
 
 
 def cached():
-    """An app from Xcode's cache of compilations, which knows the folders of the build by other names."""
-    yes = ("COMPILATION_CACHE_ENABLE_CACHING", "SWIFT_ENABLE_PREFIX_MAPPING", "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING")
-    app = App("Duo", settings=[f"{setting}=YES" for setting in yes])
-    app.start()
-    app.edit("Kit/Sources/Words/Words.swift", ("good morning", "good evening"))
-    app.reload("cached build", says="Words.swift")
-    app.shows("cached build", "good evening")
-    app.quit()
+    """Duo from Xcode's cache of compilations, which knows the folders of the build by other names and keeps the modules."""
+    duo([f"{setting}=YES" for setting in ("COMPILATION_CACHE_ENABLE_CACHING", "SWIFT_ENABLE_PREFIX_MAPPING", "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING")])
 
 
 def build():

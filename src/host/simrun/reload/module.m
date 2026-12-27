@@ -7,6 +7,7 @@
   NSMutableArray<NSString *> *_sources;
   NSArray<NSString *> *_compile, *_emit;   // the compiler's commands, without their input and output files
   NSString *_map;                          // the explicit module map: where every module it imports is
+  NSString *_dependencies;                 // without a map: the build's list of the files it read
 }
 
 // The arguments of the newest build's swiftc command whose object files go to `directory`. The description is msgpack; the
@@ -170,6 +171,8 @@ static BOOL IsSwift(NSString *argument) {
       _compile = rest;
     } else {
       _emit = rest;
+      NSUInteger dependencies = [job indexOfObject:@"-emit-dependencies-path"];
+      _dependencies = dependencies == NSNotFound ? nil : job[dependencies + 1];
     }
   }
   if (!_compile || !self.sources.count) {
@@ -223,6 +226,7 @@ static BOOL IsSwift(NSString *argument) {
     module->_emit = cached[@"emit"];
     module->_sources = [cached[@"sources"] mutableCopy];
     module->_map = cached[@"map"];
+    module->_dependencies = cached[@"dependencies"];
     module->_name = cached[@"name"];
     return module;
   }
@@ -232,6 +236,7 @@ static BOOL IsSwift(NSString *argument) {
   }
   NSMutableDictionary *entry = [@{ @"key" : key, @"compile" : module->_compile, @"emit" : module->_emit ?: @[], @"sources" : module->_sources, @"name" : module->_name } mutableCopy];
   entry[@"map"] = module->_map;
+  entry[@"dependencies"] = module->_dependencies;
   [entry writeToFile:file atomically:YES];
   return module;
 }
@@ -296,7 +301,16 @@ static BOOL IsSwift(NSString *argument) {
 }
 
 - (NSSet<NSString *> *)imported {
-  _imported = _imported ?: [NSSet setWithArray:[self.modules valueForKey:@"moduleName"] ?: @[]];
+  if (!_imported) {
+    NSMutableSet<NSString *> *names = [NSMutableSet setWithArray:[self.modules valueForKey:@"moduleName"] ?: @[]];
+    NSString *files = _map || !_dependencies ? @"" : [NSString stringWithContentsOfFile:_dependencies encoding:NSUTF8StringEncoding error:nil] ?: @"";
+    NSRegularExpression *module = [NSRegularExpression regularExpressionWithPattern:@"([^/\\s]+)\\.swiftmodule" options:0 error:nil];
+    for (NSTextCheckingResult *match in [module matchesInString:files options:0 range:NSMakeRange(0, files.length)]) {
+      [names addObject:[files substringWithRange:[match rangeAtIndex:1]]];
+    }
+    [names removeObject:_name];
+    _imported = names;
+  }
   return _imported;
 }
 
@@ -323,6 +337,20 @@ static BOOL IsSwift(NSString *argument) {
 }
 
 - (void)useInterface:(NSString *)file of:(NSString *)name {
+  if (!_map) {   // the compiler looks for modules in the first -I first
+    NSArray<NSString *> *search = @[ @"-I", file.stringByDeletingLastPathComponent ];
+    if (![_compile containsObject:search[1]]) {
+      NSIndexSet *start = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(2, 2)];   // after swift-frontend -frontend
+      NSMutableArray<NSString *> *compile = [_compile mutableCopy], *emit = [_emit mutableCopy];
+      [compile insertObjects:search atIndexes:start];
+      if (emit.count) {
+        [emit insertObjects:search atIndexes:start];
+      }
+      _compile = compile;
+      _emit = emit;
+    }
+    return;
+  }
   NSMutableArray<NSMutableDictionary *> *modules = self.modules;
   for (NSMutableDictionary *entry in modules) {
     if ([entry[@"moduleName"] isEqual:name] && entry[@"modulePath"]) {
