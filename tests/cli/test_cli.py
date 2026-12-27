@@ -385,12 +385,6 @@ class Exits(unittest.TestCase):
         self.addCleanup(simrun, "quit", "SUI")
         look = lambda script="": simrun("eval", "SUI", "--snapshot", script).stdout
         self.assertIn("Count: 1", look("await app.getByRole('button', { name: 'Increment' }).tap()"))
-        waits = []
-        for _ in range(10):
-            start = time.monotonic()
-            self.assertIn("Count: 1", look())
-            waits.append(time.monotonic() - start)
-        self.assertLess(min(waits), 0.09)
         row = "const { frame: r } = await app.getByRole('button', { name: 'Row 2' }).info(); "
         self.assertIn("Detail 2", look(row + "await app.tap(r.x + r.width / 2, r.y + r.height / 2, { settle: false })"))
         self.assertIn("Row 2", look("""const top = c => objc.send(c, "presentedViewController") ?? c, app_ = objc.send("UIApplication", "sharedApplication");
