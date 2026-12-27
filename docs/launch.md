@@ -108,6 +108,11 @@ CoreAudio mutes a process by a property, and setting it loads CoreAudio and conn
 nothing needs neither. So `app/audio/mute.m` sets the property when CoreAudio connects by itself, which saves 100–160 ms of
 Epoch's launch. The `mute` check covers an app that is silent and one that plays.
 
+## What macOS does with an app
+
+Asking IconServices for an app's icon registers the app with macOS, and `siriactionsd` and Spotlight then index it. So
+SimRun asks only when it draws the icon (`SRAppInfo`), which a headless launch never does.
+
 ## Priority
 
 A process without a role runs its main thread at priority 31. Apps in the Simulator have 47. On a busy Mac SimRun's apps
