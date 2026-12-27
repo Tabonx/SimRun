@@ -73,3 +73,5 @@ for event in "shortcut bake" "url around://shelf" "activity state dismissed"; do
     exit 1
   fi
 done
+made=($SIMRUN_DATA/var/db/lsd/SystemDataOnly-*(N)) kept=(${SIMRUN_LAUNCH_SERVICES:-$HOME/Library/Caches/dev.simrun.SimRun/LaunchServices}/*/$made[1]:t(N))
+[[ -n $made && -n $kept ]] || { echo "FAIL LaunchServices' database of the runtime's apps isn't kept for the next SimRun"; exit 1; }

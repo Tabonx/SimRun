@@ -137,6 +137,7 @@ have none of these: `codesign -dvv` shows `flags=0x0(none)`, `ls -lO` no `restri
 | containermanagerd | containermanagerd.dylib |
 | cfprefsd | cfprefsd.dylib |
 | wcd | wcd.dylib |
+| lsd | lsd.dylib |
 | sharingd | sharingd.dylib |
 | notifyd, trustd, ids_simd, nanoregistryd | none, and they need none |
 

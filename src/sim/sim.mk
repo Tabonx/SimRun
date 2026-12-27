@@ -7,9 +7,9 @@
 SIM   := src/sim
 SHIMS := $(SIM)/shims
 SIMLIBS := $(LIB)/template.dylib $(LIB)/xpcservices.dylib $(LIB)/app.dylib $(LIB)/camera.dylib $(LIB)/SimFramebuffer $(LIB)/simpair $(LIB)/simshell $(LIB)/simstore $(LIB)/wcd.dylib \
-           $(LIB)/cfprefsd.dylib $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib $(LIB)/locationd.dylib $(LIB)/storekitd.dylib \
+           $(LIB)/cfprefsd.dylib $(LIB)/containermanagerd.dylib $(LIB)/determinism.dylib $(LIB)/locationd.dylib $(LIB)/lsd.dylib $(LIB)/storekitd.dylib \
            $(LIB)/runningboardd.dylib $(LIB)/sharingd.dylib $(LIB)/tccd.dylib $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
-IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/runningboardd.dylib $(LIB)/sharingd.dylib $(LIB)/simshell $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
+IOS_ONLY_LIBS := $(LIB)/camera.dylib $(LIB)/lsd.dylib $(LIB)/runningboardd.dylib $(LIB)/sharingd.dylib $(LIB)/simshell $(LIB)/webinspectord.dylib $(LIB)/widgets.dylib $(LIB)/xctest.dylib
 WATCHLIB  := $(LIB)/watchos
 WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(IOS_ONLY_LIBS),$(SIMLIBS)))
 
@@ -155,6 +155,12 @@ $(LIB)/locationd.dylib: $(LOCATIOND_OBJ) | $(LIB)
 	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
 	@$(SIGN) $@ 2>/dev/null
 
+# shims/lsd: lsd.dylib, in lsd (SIMNS_DAEMON_INSERT), a database of the runtime's apps that is made once for the Mac
+LSD_OBJ := $(call sim_objs,$(SHIMS)/lsd/lsd.m)
+$(LIB)/lsd.dylib: $(LSD_OBJ) | $(LIB)
+	$(SIM_LINK) -dynamiclib $^ -framework Foundation -o $@
+	@$(SIGN) $@ 2>/dev/null
+
 # shims/storekitd: storekitd.dylib, in storekitd (SIMNS_DAEMON_INSERT), the apps' records in LaunchServices
 STOREKITD_OBJ := $(call sim_objs,$(SHIMS)/storekitd/storekitd.m)
 $(OBJ)/sim/$(SHIMS)/storekitd/%.o: CPPFLAGS += -I$(SIM)/common
@@ -189,7 +195,7 @@ $(LIB)/webinspectord.dylib: $(WEBINSPECTORD_OBJ) | $(LIB)
 	@$(SIGN) $@ 2>/dev/null
 
 OBJS += $(COMMON_OBJ) $(TYPES_OBJ) $(SIMNS_OBJ) $(SIMPAIR_OBJ) $(SIMFB_OBJ) $(TEMPLATE_OBJ) $(XPCSERVICES_OBJ) $(APP_OBJ) $(CAMERA_OBJ) $(WCD_OBJ) \
-        $(CONTAINERMANAGERD_OBJ) $(DETERMINISM_OBJ) $(LOCATIOND_OBJ) $(STOREKITD_OBJ) $(TCCD_OBJ) $(WEBINSPECTORD_OBJ) $(WIDGETS_OBJ) $(XCTEST_OBJ)
+        $(CONTAINERMANAGERD_OBJ) $(DETERMINISM_OBJ) $(LOCATIOND_OBJ) $(LSD_OBJ) $(STOREKITD_OBJ) $(TCCD_OBJ) $(WEBINSPECTORD_OBJ) $(WIDGETS_OBJ) $(XCTEST_OBJ)
 
 # watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
 # them apart. dyld_sim skips an inserted library of another platform without a word, and the watchOS SDK can't build

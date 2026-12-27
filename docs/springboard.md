@@ -13,8 +13,8 @@ simrun eval MyApp "
 
 UI tests have it on ([xctest.md](xctest.md#ui-tests)). Elsewhere it is off by default: an app that asks is allowed at once,
 and no banner is drawn ([system.md](system.md#permissions)). Even when it is on, SpringBoard starts only when an app first
-needs it. That takes about 5 s and 4.5 s of CPU time, on a new device 17 s, since LaunchServices first learns of the system's
-apps. It works with the runtimes of iOS 26.5, 27.2 and 27.3.
+needs it. That takes about 5 s and 4.5 s of CPU time, in a new data directory 8 s and 17 s, and once per runtime on a Mac 15 s and
+33 s, since LaunchServices first learns of the system's apps. It works with the runtimes of iOS 26.5, 27.2 and 27.3.
 
 | | |
 |---|---|
@@ -74,6 +74,12 @@ SpringBoard. `content.m` passes it the touches there and asks it for its accessi
 The menu of the app's icon doesn't change while it is open, so `simrun background` returns once chronod has asked the
 extension for its widgets. That takes 1 s, and up to 7 s for a debug build on a busy Mac. It waits 15 s at most, which an
 extension that crashes at its start uses up.
+
+lsd needs 10 s of processor time to register the runtime's 700 apps and extensions, and has containermanagerd make a container
+for each. It saves what doesn't depend on the data directory as `SystemDataOnly-<database>`. `lsd.dylib` keeps the first of
+those for every SimRun on the Mac, in `~/Library/Caches/dev.simrun.SimRun/LaunchServices` (`SIMRUN_LAUNCH_SERVICES`), for
+each build of a runtime and its path. In a new data directory lsd finds a copy as its database, and the runtime's apps have
+no containers there.
 
 LaunchServices is one for all profiles and has the container of the profile that ran the app last. SpringBoard and the
 processes around it therefore take the containers from the app's own record (`xpcservices.dylib`), or two profiles would show

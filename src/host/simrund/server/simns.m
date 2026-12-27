@@ -39,12 +39,13 @@
   // storekitd and iconservicesagent find the XPC services they need (src/sim/shims/xpcservices), and storekitd the apps
   // (src/sim/shims/storekitd);
   // contactsd and assetsd are told that the apps may use the contacts and photos (src/sim/shims/tccd);
+  // lsd takes the database of the runtime's apps from the Mac's copy (src/sim/shims/lsd);
   // containermanagerd doesn't delete apps' data containers, which it has no record of, as orphans (src/sim/shims/containermanagerd)
   SRPlatform platform = [SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS;
   NSString *lib = [SREnvironment libraryDirectoryForPlatform:platform];
   NSDictionary<NSString *, NSArray *> *inserted = @{
     @"com.apple.wcd": @[ @"wcd" ], @"com.apple.containermanagerd": @[ @"containermanagerd" ],
-    @"com.apple.cfprefsd.xpc.daemon": @[ @"cfprefsd" ], @"com.apple.locationd": @[ @"locationd" ],
+    @"com.apple.cfprefsd.xpc.daemon": @[ @"cfprefsd" ], @"com.apple.locationd": @[ @"locationd" ], @"com.apple.lsd": @[ @"lsd" ],
     @"com.apple.storekitd": @[ @"xpcservices", @"storekitd" ], @"com.apple.contactsd": @[ @"tccd" ], @"com.apple.assetsd": @[ @"tccd" ],
     @"com.apple.webinspectord": @[ @"webinspectord" ], @"com.apple.sharingd": @[ @"sharingd" ], @"com.apple.iconservices.iconservicesagent": @[ @"xpcservices" ],
   };
