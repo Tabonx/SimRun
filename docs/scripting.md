@@ -223,8 +223,8 @@ On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` can return while 
 100 ms after the first new frame. A busy main thread starts these 100 ms again. A transition or a request makes them wait
 for the last frame too, as the back button still moves after the transition coordinator is gone.
 `app.snapshot()` and `--snapshot` after one of them wait on, until the picture has stood still for 100 ms or 300 ms have
-passed since that first frame. So they show what an app does up to about 250 ms after a tap, and a later result needs
-`expect`.
+passed since that first frame. A result that comes later than the app's first reaction needs `expect`: on a screen that
+stands still the wait is over before it.
 `app.waitForIdle()`, screenshots, other gestures and actions on a [virtual clock](determinism.md) always wait for
 SimFramebuffer's count of presented frames (`SimRunFBChangeCount`) to stand still.
 Frames in which only the text cursor blinks don't count.

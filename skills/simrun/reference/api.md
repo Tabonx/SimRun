@@ -80,7 +80,10 @@ Before acting, an action waits until its element:
 
 It then acts through real touches and keys. On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` wait for input,
 page transitions and requests. Animations can still be running. Use `app.waitForIdle()` for a still picture. A snapshot
-shows what the app does up to about 250 ms after the action. Use `expect(…)` for anything later.
+after an action waits until the picture has stood still for 100 ms, at most 300 ms after the first new frame. Use
+`expect(…)` for a result that comes later than the app's first reaction.
+A touch into a view that keeps blocking touches, such as one that pulses without `.allowUserInteraction`, fails at the
+timeout and says so.
 Every action takes `{ timeout }` in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 
 | Action | Effect |

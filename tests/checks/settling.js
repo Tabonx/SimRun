@@ -38,7 +38,7 @@ await step('an animation elsewhere holds up no tap', async () => {
   expect(first).toBe(true);
 });
 
-await step('a snapshot has in it what the app shows 150 and 250 ms after a tap', async () => {
+await step('a snapshot has in it what the app shows while the highlight of a button still fades', async () => {
   for (const ms of [150, 250, 150, 250]) {
     let screen, took;
     do {   // the app itself says when it was as late as a busy Mac made it

@@ -18,8 +18,8 @@ simrun quit MyApp                                                               
 
 - **`--snapshot` prints the screen after the script.** Don't add `app.snapshot()` to it or call it again.
 - **Actions wait by themselves:** before, for their element, and after, for page transitions and requests. Don't sleep.
-  Taps and typing can return during an animation. A result that comes later than 0.2 s needs `expect(…)`, a still picture
-  `app.waitForIdle()`.
+  Taps and typing can return during an animation. A result that comes later than the app's first reaction needs
+  `expect(…)`, a still picture `app.waitForIdle()`.
 - **Do several steps in one script** when you know them: fill two fields, tap, and look once. Don't act on elements of a
   screen you haven't seen, and don't hide a failure with `.catch()`.
 - **All agents on this Mac share one SimRun.** `simrun list` shows what runs. Leave apps alone that you neither started nor
