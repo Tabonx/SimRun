@@ -1,5 +1,6 @@
 // crashreport.m — see crashreport.h.
 #import "crashreport.h"
+#include <sys/stat.h>
 #include <signal.h>
 #include <libproc.h>
 #include <sys/wait.h>
@@ -122,8 +123,12 @@ static NSSet<NSNumber *> *ReportWriters(void) {
     }
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
       NSString *file = [dir stringByAppendingPathComponent:name];
-      if (![name.pathExtension isEqualToString:@"ips"] || [others containsObject:name] ||
-          [[NSFileManager.defaultManager attributesOfItemAtPath:file error:nil].fileModificationDate compare:since] == NSOrderedAscending) {
+      struct stat s;
+      if ([others containsObject:name] || ![name.pathExtension isEqualToString:@"ips"] || stat(file.fileSystemRepresentation, &s)) {
+        continue;
+      }
+      if (s.st_mtimespec.tv_sec < floor(since.timeIntervalSince1970)) {
+        [others addObject:name];
         continue;
       }
       NSString *all = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
