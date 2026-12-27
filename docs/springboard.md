@@ -70,6 +70,8 @@ linkd once the Home Screen is shown, if the extension has App Intents. They star
 draws, through runningboardd. That submits a job to launchd, so simns runs jobs ([simns.md](simns.md#jobs)), and
 `runningboardd.dylib` gives them the app's environment. WidgetRenderer draws straight into the display, inside a view of
 SpringBoard. `content.m` passes it the touches there and asks it for its accessibility elements.
+chronod keeps its database in the folder for shared resources, so it gets one of its own: SpringBoard waits for chronod, and
+the chronods of several apps would wait for each other's lock on one database.
 
 The menu of the app's icon doesn't change while it is open, so `simrun background` returns once chronod has asked the
 extension for its widgets. That takes 1 s, and up to 7 s for a debug build on a busy Mac. It waits 15 s at most, which an
