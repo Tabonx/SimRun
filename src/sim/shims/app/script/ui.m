@@ -8,6 +8,7 @@
 #include "script.h"
 #include "hid/hid.h"
 #include "keyboard/keyboard.h"
+#include "settings/settings.h"
 #include "springboard/springboard.h"
 #include "statusbar/statusbar.h"
 #include "textinput/textinput.h"
@@ -184,6 +185,10 @@ void SRInstallUIBindings(JSValue *native) {
   // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet
   ui[@"transitioning"] = ^BOOL(void) {
     return SRTransitioning() || SRStatusBarSettling() || SRWebActs();
+  };
+  // slowed(): how many times longer than normal animations take, 1 if they are faster
+  ui[@"slowed"] = ^double(void) {
+    return MAX(1, SRAnimationTimes());
   };
   ui[@"handlingInput"] = ^BOOL(void) {
     return SRHIDHoldsTouches() || SRKeyboardWorks();

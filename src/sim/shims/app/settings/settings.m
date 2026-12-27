@@ -23,6 +23,11 @@
 extern CFStringRef kAXSVoiceOverTouchEnabledNotification;
 extern int _AXSVoiceOverTouchEnabled(void);
 
+// How many times longer UIKit's and SwiftUI's animations take: 10 with the Simulator's Slow Animations.
+extern float UIAnimationDragCoefficient(void) __attribute__((weak_import));
+extern void _SetUIAnimationDragCoefficient(float times) __attribute__((weak_import));
+extern void _ResetUIAnimationDragCoefficient(void) __attribute__((weak_import));
+
 static NSMutableDictionary<NSString *, NSString *> *gSettings;
 static BOOL gStarted;
 
@@ -31,6 +36,9 @@ NSString *SRSetting(NSString *key) {
 }
 NSDictionary<NSString *, NSString *> *SRSettings(void) {
   return [gSettings copy];
+}
+double SRAnimationTimes(void) {
+  return UIAnimationDragCoefficient ? UIAnimationDragCoefficient() : 1;
 }
 
 // What apps ask for whether VoiceOver runs. The Simulator has none.
@@ -91,6 +99,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     v[@"time-zone"] = @[ @"a time zone (Europe/Prague)" ];
     v[@"layout-direction"] = @[ @"ltr", @"rtl" ];
     v[@"keyboard"] = @[ @"hardware", @"software" ];
+    v[@"animations"] = @[ @"a speed from 0.05 to 20 (0.1 is ten times slower)", @"instant" ];
     v[@"springboard"] = v[@"voiceover"] = @[ @"on", @"off" ];
     v[@"orientation"] = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
     for (NSString *key in Switches()) {
@@ -99,6 +108,17 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     values = v;
   });
   return values;
+}
+
+// 0: `value` isn't one. Why `instant` is a speed, and why there is none beyond it: docs/fidelity.md#the-speed-of-animations
+static double AnimationSpeed(NSString *value) {
+  static const double kFastest = 20;
+  if ([value isEqualToString:@"instant"]) {
+    return kFastest;
+  }
+  NSScanner *scanner = [NSScanner scannerWithString:value];
+  double speed;
+  return [scanner scanDouble:&speed] && scanner.atEnd && speed >= 0.05 && speed <= kFastest ? speed : 0;
 }
 
 static NSString *Problem(NSString *key, NSString *value) {
@@ -114,6 +134,9 @@ static NSString *Problem(NSString *key, NSString *value) {
       || ([key isEqualToString:@"time-zone"] && SRTimeZoneExists(value))) {
     return nil;
   }
+  if ([key isEqualToString:@"animations"] && AnimationSpeed(value)) {
+    return nil;
+  }
   int low, high;
   if (allowed.count == 1 && sscanf(allowed[0].UTF8String, "%d-%d", &low, &high) == 2) {
     NSScanner *scanner = [NSScanner scannerWithString:value];
@@ -126,6 +149,20 @@ static NSString *Problem(NSString *key, NSString *value) {
 }
 
 // ---------- applying them
+// Whether this iOS does it.
+static BOOL ApplyAnimations(NSString *value) {
+  if (!_SetUIAnimationDragCoefficient || !_ResetUIAnimationDragCoefficient || !UIAnimationDragCoefficient) {
+    return NO;
+  }
+  if ([value isEqualToString:@"default"]) {
+    _ResetUIAnimationDragCoefficient();
+    return YES;
+  }
+  float times = 1 / AnimationSpeed(value);
+  _SetUIAnimationDragCoefficient(times);
+  return UIAnimationDragCoefficient() == times;
+}
+
 static void ApplyTextSize(NSString *value) {
   Class c = NSClassFromString(@"UIContentSizeCategoryPreference");
   if (value) {
@@ -153,6 +190,9 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
     if (problem) {
       return problem;
     }
+  }
+  if (changes[@"animations"] && !ApplyAnimations(changes[@"animations"])) {
+    return @"this iOS has no speed of animations to set";
   }
   BOOL scene = NO;
   for (NSString *key in changes) {

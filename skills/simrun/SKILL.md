@@ -35,7 +35,7 @@ simrun quit MyApp                                                               
 | launch with other options, on another device, a watchOS app, or it fails, crashes or you need its log | [reference/launch.md](reference/launch.md) |
 | build the app, or edited its code: `simrun build`, `simrun reload` | [reference/build.md](reference/build.md) |
 | run the project's unit or UI tests, or save a flow as a test: `simrun test` | [reference/test.md](reference/test.md) |
-| need a screenshot, an animation, a layer's color, the view hierarchy, or many states, devices and appearances before and after a change: `simrun capture` | [reference/look.md](reference/look.md) |
+| need a screenshot, an animation (also slowed down or instant), a layer's color, the view hierarchy, or many states, devices and appearances before and after a change: `simrun capture` | [reference/look.md](reference/look.md) |
 | need the same run twice, a fixed date, no network, a stubbed response, the requests an app made, or data saved earlier or in the Simulator | [reference/repeat.md](reference/repeat.md) |
 | need a link, push, permission alert, location, widget, Live Activity, App Intent, share sheet, purchase, iCloud, web page, file picker, photos, contacts, camera, microphone, background, lock, on-screen keyboard, status bar, dark mode, text size, rotation or language | [reference/ios.md](reference/ios.md) |
 | look for a function, option or matcher, or call Objective-C | [reference/api.md](reference/api.md) |

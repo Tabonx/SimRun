@@ -30,25 +30,6 @@
     beforeTranslocationBundlePath:(NSString *)path executablePath:(NSString *)executable cache:(id)cache;
 @end
 
-extern bool _os_feature_enabled_impl(const char *domain, const char *feature);
-// Each of these hands a part of the keyboard to SpringBoard or to the InputUI process.
-static const char *const kOutOfProcess[][2] = {
-  { "UIKit", "keyboard_frontboard_scenes" }, { "UIKit", "kbarbiter_in_inputui" }, { "TextInputUI", "inputui_candidate_generation_flow" },
-};
-static bool sr_feature_enabled(const char *domain, const char *feature) {
-  for (size_t i = 0; SRModuleOn(SRModuleKeyboard) && i < sizeof kOutOfProcess / sizeof *kOutOfProcess; i++) {
-    if (!strcmp(domain, kOutOfProcess[i][0]) && !strcmp(feature, kOutOfProcess[i][1])) {
-      return false;
-    }
-  }
-  return _os_feature_enabled_impl(domain, feature);
-}
-__attribute__((used, section("__DATA,__interpose"))) static struct {
-  void *n, *o;
-} keyboard_interposers[] = {
-  { (void *)sr_feature_enabled, (void *)_os_feature_enabled_impl },
-};
-
 static __weak UIWindow *gWindow;
 UIWindow *SRKeyboardWindow(void) {
   return gWindow;

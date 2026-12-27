@@ -357,6 +357,8 @@ static void TestRows(void) {
   Expect([Row(@{ @"privacy": @{ @"location": @"allowed", @"location-always": @"only while in use" } }, @"Permissions")[@"value"] isEqual:@"1 allowed"], @"one permission counts twice");
   Expect(!SRConditionStep(@"larger", settings) && !SRConditionStep(@"smaller", @{ @"text-size": @"extra-small" }), @"text beyond the last size");
   Expect([SRConditionStep(@"right", @{ @"orientation": @"landscape-left" }) isEqual:@{ @"set": @{ @"orientation": @"default" } }], @"turned back");
+  Expect([SRConditionStep(@"slow", @{ @"animations": @"instant" }) isEqual:@{ @"set": @{ @"animations": @"0.1" } }]
+         && [SRConditionStep(@"slow", @{ @"animations": @"0.1" }) isEqual:@{ @"set": @{ @"animations": @"default" } }], @"slow animations switch on and off");
 }
 
 static NSArray<NSString *> *Enabled(NSView *view) {
@@ -400,7 +402,7 @@ static void TestInspector(void) {
   [server toggleInspectorOf:r];
   NSView *view = s.inspector.contentView;
   Expect([server requestForWindow:s.inspector] == r, @"the inspector's keys aren't its window's");
-  NSArray *may = [Enabled(view) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @"Inspector", @"Orientation", @"Language", @"Keyboard", @"Accessibility", @"Location", @"App’s date", @"Time zone", @"Status bar" ]]];
+  NSArray *may = [Enabled(view) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @"Inspector", @"Orientation", @"Language", @"Keyboard", @"Animations", @"Accessibility", @"Location", @"App’s date", @"Time zone", @"Status bar" ]]];
   Expect([may isEqual:(@[ @"Take Over", @"Copy for Agent" ])], [@"while looking one can use " stringByAppendingString:[may componentsJoinedByString:@", "]]);
   [server apply:@{ @"date": [NSDate date] } to:r];
   Expect(!r.nextDate, @"a change while looking");
@@ -1102,7 +1104,7 @@ static void Draw(NSString *dir) {
                                       buttons:@[ SRBlockButton(@"Quit", ^{}) ] card:NO];
   };
   NSDictionary *plain = @{ @"settings": @{}, @"state": @"foreground", @"privacy": @{ @"camera": @"not asked", @"photos": @"not asked" } };
-  NSDictionary *changed = @{ @"settings": @{ @"appearance": @"dark", @"text-size": @"extra-extra-large", @"bold-text": @"on", @"springboard": @"on" }, @"state": @"background",
+  NSDictionary *changed = @{ @"settings": @{ @"appearance": @"dark", @"text-size": @"extra-extra-large", @"animations": @"0.1", @"bold-text": @"on", @"springboard": @"on" }, @"state": @"background",
                              @"privacy": @{ @"camera": @"denied", @"photos": @"allowed" }, @"location": @{ @"latitude": @50.0875, @"longitude": @14.4213 }, @"next": [NSDate dateWithTimeIntervalSince1970:1769851800] };
   for (NSString *look in @[ @"light", @"dark" ]) {
     NSApp.appearance = [NSAppearance appearanceNamed:[look isEqual:@"dark"] ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];

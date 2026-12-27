@@ -40,7 +40,7 @@ const on = async (what, selector, body, { timeout = defaults.timeout, ...args } 
     }
   }, timeout);
   if (!r.done) {
-    throw problem ?? new Error(`web.${what}: timed out after ${timeout} ms waiting for ${selector}`);
+    throw problem ?? new Error(`web.${what}: timed out after ${r.waited} ms waiting for ${selector}`);
   }
   return r.value;
 };
@@ -92,7 +92,7 @@ const web = Object.freeze(internal.named(internal.trackAll({
   // taps it, scrolled into view first, with a real touch
   click: async (selector, options) => {
     const timeout = options?.timeout ?? defaults.timeout;
-    const { done, value: p } = await poll(async () => {
+    const { done, value: p, waited } = await poll(async () => {
       const { x, y } = await on('click', selector, `
         e.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
         const r = e.getBoundingClientRect();
@@ -101,7 +101,7 @@ const web = Object.freeze(internal.named(internal.trackAll({
       return { done: !!value?.reaches, value };
     }, timeout);
     if (!done) {
-      throw new Error(`web.click: timed out after ${timeout} ms: a touch on ${selector} doesn't reach the page`);
+      throw new Error(`web.click: timed out after ${waited} ms: a touch on ${selector} doesn't reach the page`);
     }
     await internal.tapAt(p.x, p.y);
     await waitForIdle();

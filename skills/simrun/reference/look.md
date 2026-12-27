@@ -7,6 +7,11 @@
   caret and rendering noise.
 - `simrun eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
   of what moved, each with its time. `--video push.mp4` films it. Launch with `--clock manual` to get every frame.
+- `simrun set MyApp animations=0.1` makes animations ten times slower while timers and the network keep their time, to film
+  a short motion in detail, or to touch what moves with `app.tap(x, y, { settle: false })`. Other taps then wait ten times
+  longer for a page to come in.
+  `animations=instant` makes pushes and alerts two to three times quicker in a running app, not sheets. For pictures or
+  a flow, launching with `--clock jump` saves more. `animations=default` ends it. The app's own `CAAnimation`s keep their speed.
 - `app.tap(x, y)` and `app.swipe(x0, y0, x1, y1)`, in points; `app.screen()` has the size. Swipe up to scroll down. `app.scrollToEnd()` goes
   to the end of a list.
 - `simrun inspect MyApp` prints every layer with its view, frame, colors and corner radius. `--set <id>

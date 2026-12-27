@@ -2,8 +2,6 @@
 #import "server.h"
 #import "inspector/conditionrows.h"
 
-static NSNumber *const kPatience = @15;   // seconds that a person waits for a busy app
-
 NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
   NSString *start = [name stringByAppendingString:@"="];
   NSMutableArray *values = [NSMutableArray array];
@@ -23,6 +21,17 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
   d[@"date"] = date ? [NSDate dateWithTimeIntervalSince1970:date.doubleValue] : nil;
   d[@"state"] = d[@"state"] ?: @"foreground";
   return d;
+}
+
+- (NSTimeInterval)longestWaitOf:(SRRequest *)r {
+  double seconds = 2;
+  for (NSString *speed in @[ r.session.conditions[@"settings"][@"animations"] ?: @"", SRValuesOf(r.env, @"CLOCK_RATE").lastObject ?: @"" ]) {
+    seconds /= speed.doubleValue > 0 ? MIN(speed.doubleValue, 1) : 1;
+  }
+  return MIN(seconds, 40);
+}
+- (NSNumber *)patienceWith:(SRRequest *)r {   // seconds that a person waits for a busy app
+  return @(13 + [self longestWaitOf:r]);
 }
 
 - (void)conditionsRequest:(NSDictionary *)d client:(SRClient *)client {
@@ -101,9 +110,9 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
     [self ask:change[@"ask"] for:r];
   } else if ([change[@"set"] count]) {
     NSString *settings = [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:change[@"set"] options:0 error:nil] encoding:NSUTF8StringEncoding];
-    [self evalRequest:@{ @"instance": r.launchID, @"timeout": kPatience, @"source": [NSString stringWithFormat:@"await app.set(%@)", settings] } client:[self personAt:r]];
+    [self evalRequest:@{ @"instance": r.launchID, @"timeout": [self patienceWith:r], @"source": [NSString stringWithFormat:@"await app.set(%@)", settings] } client:[self personAt:r]];
   } else if (change[@"perform"]) {
-    [self systemRequest:@{ @"instance": r.launchID, @"timeout": kPatience, @"name": change[@"perform"], @"args": change[@"args"] } client:[self personAt:r]];
+    [self systemRequest:@{ @"instance": r.launchID, @"timeout": [self patienceWith:r], @"name": change[@"perform"], @"args": change[@"args"] } client:[self personAt:r]];
   }
 }
 - (SRClient *)personAt:(SRRequest *)r {
@@ -160,6 +169,7 @@ static NSDictionary *Typed(NSString *what, NSString *text) {
     @"date": @[ @"The app’s date", @"Choose", @"It applies when the app is launched again.", @"" ],
     @"time": @[ @"Time in the status bar", @"Set", @"Hours and minutes. The app’s own date doesn’t change.", @"9:41" ],
     @"locale": @[ @"Language and region", @"Set", @"A locale, as in cs_CZ or ar_EG. The app starts again.", @"cs_CZ" ],
+    @"animations": @[ @"Speed of animations", @"Set", @"0.1 is ten times slower, 2 twice as fast.", @"0.1" ],
     @"time-zone": @[ @"Time zone", @"Set", @"Its name, as in Europe/Prague.", @"Europe/Prague" ],
   }[what];
   NSAlert *al = [NSAlert new];
@@ -213,7 +223,8 @@ static NSDictionary *Typed(NSString *what, NSString *text) {
   NSString *left = [NSString stringWithFormat:@"%C", (unichar)NSLeftArrowFunctionKey], *right = [NSString stringWithFormat:@"%C", (unichar)NSRightArrowFunctionKey];
   for (NSArray *one in @[
          @[ @"Dark Appearance", @{ @"step": @"dark" }, @"a" ], @[ @"Larger Text", @{ @"step": @"larger" }, up ], @[ @"Smaller Text", @{ @"step": @"smaller" }, down ],
-         @[ @"Rotate Left", @{ @"step": @"left" }, left ], @[ @"Rotate Right", @{ @"step": @"right" }, right ], @[],
+         @[ @"Rotate Left", @{ @"step": @"left" }, left ], @[ @"Rotate Right", @{ @"step": @"right" }, right ],
+         @[ @"Slow Animations", @{ @"step": @"slow" }, @"" ], @[],
          @[ @"Go to Background", @{ @"perform": @"background", @"args": @{} }, @"" ], @[ @"Bring to Front", @{ @"perform": @"foreground", @"args": @{} }, @"" ],
          @[ @"Lock", @{ @"perform": @"lock", @"args": @{} }, @"" ], @[ @"Memory Warning", @{ @"perform": @"memory-warning", @"args": @{} }, @"" ],
          @[ @"Open URL…", @{ @"ask": @"url" }, @"" ], @[ @"Send Push…", @{ @"ask": @"push" }, @"" ], @[], @[ @"Reset Run", @{ @"do": @"reset" }, @"" ]
@@ -232,6 +243,8 @@ static NSDictionary *Typed(NSString *what, NSString *text) {
   NSString *state = r.session.conditions[@"state"] ?: @"foreground", *operation = change[@"perform"];
   if ([change[@"step"] isEqual:@"dark"]) {
     item.state = [settings[@"appearance"] isEqual:@"dark"] ? NSControlStateValueOn : NSControlStateValueOff;
+  } else if ([change[@"step"] isEqual:@"slow"]) {
+    item.state = [settings[@"animations"] isEqual:@"0.1"] ? NSControlStateValueOn : NSControlStateValueOff;
   }
   if ([operation isEqual:@"foreground"]) {
     item.title = [state isEqual:@"locked"] ? @"Unlock" : @"Bring to Front";

@@ -225,6 +225,11 @@ for the last frame too, as the back button still moves after the transition coor
 `app.snapshot()` and `--snapshot` after one of them wait on, until the picture has stood still for 100 ms or 300 ms have
 passed since that first frame. A result that comes later than the app's first reaction needs `expect`: on a screen that
 stands still the wait is over before it.
+While the setting [`animations`](fidelity.md#the-speed-of-animations) slows them, the 300 ms and the 2 s grow by as much:
+at `0.1` to 3 s and 20 s, so a tap that opens a sheet returns after 5 s, when it is there. The timeout of an action, `waitFor`
+or `expect` starts again while a transition or the element's animation runs, up to ten times its length. So a wrong name
+still fails after 5 s. A `timeout` given to `waitForIdle` stays as it is. Faster animations change no limit.
+
 `app.waitForIdle()`, screenshots, other gestures, touches that SpringBoard takes, whose transitions the app doesn't know,
 and actions on a [virtual clock](determinism.md) always wait for SimFramebuffer's count of presented frames
 (`SimRunFBChangeCount`) to stand still.

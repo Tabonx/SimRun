@@ -252,6 +252,7 @@ static NSMutableSet<SRRunSheet *> *shown;
   for (NSString *speed in @[ @"2", @"10", @"60" ]) {
     Add(_clock, [speed stringByAppendingString:@" Times Faster"], speed);
   }
+  Add(_clock, @"10 Times Slower", @"0.1");
   Add(_clock, @"Only While a Script Runs", @"manual");
   _network = [self menu];
   Add(_network, @"As the Mac", nil);
