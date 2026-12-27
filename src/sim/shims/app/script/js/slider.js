@@ -20,8 +20,10 @@ const distance = (wanted, value) => {
 };
 
 // The thumb of a UISlider under a finger. It doesn't go exactly where the finger goes, nor is it known which value is
-// where, so each move is made from what the last ones did.
+// where, so each move is made from what the last ones did. A thumb
+// that still slides to its step would be caught on its way.
 const drag = async (look, slider) => {
+  await internal.waitForIdle();
   const { from, to } = slider();
   let { at } = slider(), way = at, { left } = await look(), slope;   // slope: how much the value changes from end to end
   const touch = (phase, off = 0) => native.ui.touch(0, phase, from.x + (to.x - from.x) * way + off, from.y + (to.y - from.y) * way);
