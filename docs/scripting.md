@@ -219,7 +219,8 @@ While a view controller has a `transitionCoordinator`, UIKit can drop touches ev
 answer `hitTest:`.
 
 On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` can return while a highlight fades or a switch animates.
-When UIKit reports a transition, they wait for the last frame too. The back button can outlive the transition coordinator.
+The first new frame restarts the wait. A busy main thread, a transition or a request makes them wait for the last
+frame too. The back button can outlive the transition coordinator.
 `app.waitForIdle()`, screenshots, other gestures and actions on a [virtual clock](determinism.md) always wait for
 SimFramebuffer's count of presented frames (`SimRunFBChangeCount`) to stand still.
 Frames in which only the text cursor blinks don't count.

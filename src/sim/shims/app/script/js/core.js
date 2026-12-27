@@ -144,23 +144,21 @@ internal.stir = () => {
 internal.waitForInput = () => native.clock.own ? internal.waitForIdle() : quietened({}, true);
 internal.waitForSnapshot = () => still?.input ? quietened({ resume: true }, true) : internal.waitForIdle({ resume: true });
 const quietened = async ({ quiet = 100, timeout = 2000, resume = false } = {}, input = false) => {
-  let last = native.ui.changeCount();
-  if (last < 0) {   // no frame count to go by
+  const first = native.ui.changeCount();
+  if (first < 0) {   // no frame count to go by
     await sleep(quiet);
     return true;
   }
   const start = native.clock.uptime();
-  const same = resume && !native.clock.own && still?.frame === last && still.input === input;
-  let since = same ? still.since : start, tick = start;
+  const same = resume && !native.clock.own && still?.frame === first && still.input === input;
+  let since = same ? still.since : start, tick = start, last = first;
   while (native.clock.uptime() - start < timeout) {
     await sleep(16);
     const now = native.clock.uptime(), n = native.ui.changeCount();
-    const moving = !input && n !== last;
-    const transition = !moving && native.ui.transitioning();
-    if (moving || transition || now - tick > 50 || native.ui.handlingInput() || native.network.inFlight()) {
-      if (transition) {
-        input = false;
-      }
+    if (now - tick > 50 || native.ui.transitioning() || native.network.inFlight()) {
+      input = false;
+      since = now;
+    } else if (native.ui.handlingInput() || (n !== last && (!input || last === first))) {
       since = now;
     } else if (now - since >= quiet) {
       still = { since, frame: n, input };
