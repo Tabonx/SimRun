@@ -698,7 +698,7 @@ class Interface(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([[name for name in os.listdir(path) if name[0] != "."] for path in (shared, own, other)], [["new"], [], ["old"]])
 
-    def test_a_damaged_keychain_file_keeps_the_data(self):
+    def test_a_keychain_file_that_cannot_be_read_keeps_the_data(self):
         self.saved("whole")
         data = self.environment["SIMRUN_DATA"]
         note, keychain = os.path.join(data, "Containers/Data/Application/dev.cyan.sui/Documents/note"), os.path.join(data, "Library/Keychains/simrun-keychain.plist")
@@ -709,6 +709,14 @@ class Interface(unittest.TestCase):
                 file.write("no list")
         self.assertIn("keychain", simrun("state", "restore", "dev.cyan.sui", "whole", "-p", "default").stderr)
         self.assertTrue(os.path.exists(note))
+        with open(keychain, "wb") as file:
+            plistlib.dump({"version": 1, "items": [{"class": "genp", "creator": "dev.other"}]}, file)
+        os.chmod(keychain, 0)
+        self.assertIn("keychain", simrun("state", "restore", "dev.cyan.sui", "whole", "-p", "default").stderr)
+        self.assertTrue(os.path.exists(note))
+        os.chmod(keychain, 0o600)
+        with open(keychain, "rb") as file:
+            self.assertEqual([item["creator"] for item in plistlib.load(file)["items"]], ["dev.other"])
 
     def test_notes_the_build(self):
         started = self.run_app()["started"].replace(microsecond=0)
