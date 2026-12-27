@@ -7,8 +7,8 @@
 #include "simrund_proto.h"
 
 static const NSUInteger kFrames = 60, kLines = 20, kKept = 50, kMacKeeps = 25;
-// Being killed outright often makes none.
-static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3;
+// Being killed outright often makes none, and there is none once macOS has enough.
+static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3, kReportWaitEnough = 0.3;
 
 static NSString *ReportsDirectory(void) {
   return [@(simrund_home()) stringByAppendingPathComponent:@"Library/Logs/DiagnosticReports"];
@@ -110,7 +110,7 @@ static NSSet<NSNumber *> *ReportWriters(void) {
   NSString *dir = ReportsDirectory();
   int status = self.status;
   NSDate *now = [NSDate date], *since = [now dateByAddingTimeInterval:-10];
-  NSDate *due = [now dateByAddingTimeInterval:WTERMSIG(status) == SIGKILL || [self macHasEnough] ? kReportWaitKilled : kReportWait], *until = due;
+  NSDate *due = [now dateByAddingTimeInterval:[self macHasEnough] ? kReportWaitEnough : WTERMSIG(status) == SIGKILL ? kReportWaitKilled : kReportWait], *until = due;
   NSSet *writers = nil;
   NSMutableSet *others = [NSMutableSet set];
   while (until.timeIntervalSinceNow > 0) {
