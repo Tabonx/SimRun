@@ -70,8 +70,18 @@ ps -axo pid=,ppid=,comm= | awk -v server=$server '
 
 # locationd asks nothing else before it has an answer, so its question comes again.
 simrun quit Around
-simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
-simrun eval Around --timeout 60000 "await springboard.getByRole('button', { name: 'Allow While Using App' }).tap({ timeout: 50000 })"
+# Over an app in an endless animation, in which it gets no touch itself, SpringBoard gets its own.
+simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app -pulse
+simrun eval Around --timeout 100000 "
+  await springboard.getByRole('button', { name: 'Allow While Using App' }).waitFor({ timeout: 50000 });
+  const covered = await app.getByRole('button', { name: 'speech' }).tap({ timeout: 300 }).catch(e => String(e));
+  if (!/covered by what iOS shows/.test(covered)) { throw new Error('a tap below an alert says: ' + covered); }
+  await springboard.getByRole('button', { name: 'Allow While Using App' }).tap({ timeout: 50000 });
+  await expect(springboard.getByRole('button', { name: 'Allow While Using App' })).not.toBeVisible();
+  const blocked = await app.tap(200, 300).catch(e => String(e));
+  if (!/UIKit drops a touch/.test(blocked)) { throw new Error('a tap on an animated view says: ' + blocked); }
+  await app.swipe(80, 5, 80, 600);
+  await expect(springboard.getByText(/^[A-Z][a-z]+day\\b/)).toBeVisible();"
 said "event: location authorization 4"
 
 # Without it nothing is drawn, and the app is allowed at once.

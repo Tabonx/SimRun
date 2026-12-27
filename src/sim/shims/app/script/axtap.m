@@ -179,13 +179,11 @@ static BOOL SRTouchReaches(UIView *v, UIView *own) {
 NSDictionary *SRTapPoint(id e) {
   id target = SRActingPart(e) ?: e;
   UIView *own = SRViewOf(e);
-  if (SRIsRemoteView(own)) {   // touches go through it, to the process that draws there
+  BOOL remote = SRIsRemoteView(own);
+  if (remote) {   // touches go through it, to the process that draws there
     while (own.superview && ![own.nextResponder isKindOfClass:UIViewController.class]) {
       own = own.superview;
     }
-  }
-  if (SRDropsTouches(own)) {
-    return @{ @"animated": @YES };
   }
   CGRect seen = SRActiveScene().coordinateSpace.bounds;
   for (UIView *v = SRViewOf(e) == e ? [e superview] : SRViewOf(e); v; v = v.superview) {
@@ -209,6 +207,9 @@ NSDictionary *SRTapPoint(id e) {
   }
   if (SRSpringBoardIsAt(p)) {
     return @{ @"covered": @"what iOS shows over the app (springboard.snapshot() has it)" };
+  }
+  if (!remote && SRDropsTouches(own)) {
+    return @{ @"animated": @YES };
   }
   NSString *cover = nil;
   const CGPoint at[] = { { .5, .5 }, { .5, .15 }, { .5, .85 }, { .15, .5 }, { .85, .5 } };
