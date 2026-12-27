@@ -120,10 +120,12 @@ static BOOL SRHidden(id e) {
 
 // The semantic container e is, if any: { kind, name? }.
 static NSDictionary *SRGroupOf(id e) {
-  static Class platter;   // Swift looks through every type for one that a runtime doesn't have
+  static Class platter, menu, popover;   // Swift looks through every type for one that a runtime doesn't have
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     platter = NSClassFromString(@"UIKit._UITabBarItemPlatterView");
+    menu = NSClassFromString(@"_UIContextMenuView");
+    popover = NSClassFromString(@"_UIPopoverView");
   });
   NSString *kind = nil;
   if ([e isKindOfClass:UINavigationBar.class]) {
@@ -133,6 +135,10 @@ static NSDictionary *SRGroupOf(id e) {
     kind = @"tabBar";
   } else if ([e isKindOfClass:UIToolbar.class]) {
     kind = @"toolbar";
+  } else if ([e isKindOfClass:menu]) {
+    kind = @"menu";
+  } else if ([e isKindOfClass:popover]) {
+    kind = @"popover";
   } else {
     switch ([e accessibilityContainerType]) {
       case UIAccessibilityContainerTypeList:
@@ -308,9 +314,10 @@ static NSHashTable<UIView *> *gRemoteViews;   // and these, which another proces
 
 // A modal view hides its siblings. A sheet's dimming view, modal too, doesn't hide the sheet next to it but what is behind
 // both: iOS 27 says so of the view they are in, iOS 26 doesn't.
+static BOOL gBehind;   // collect those too
 static BOOL SRHidesSiblings(UIView *v) {
   Class dimming = NSClassFromString(@"UIDimmingView");
-  if (SRHidden(v) || [v isKindOfClass:dimming]) {
+  if (gBehind || SRHidden(v) || [v isKindOfClass:dimming]) {
     return NO;
   }
   BOOL hides = v.accessibilityViewIsModal;
@@ -554,9 +561,13 @@ void SRInstallAXBindings(JSValue *native) {
     }
     return n;
   };
-  ax[@"collect"] = ^JSValue *(void) {
+  // collect(behind): the elements; with `behind` also those that something modal hides
+  ax[@"collect"] = ^JSValue *(BOOL behind) {
     SREnsureAX();
-    return SRToJS(SRCollectAll());
+    gBehind = behind;
+    NSArray *elements = SRCollectAll();
+    gBehind = NO;
+    return SRToJS(elements);
   };
   // refresh(source, done): ask for the elements that other processes have, for the next collect(): the pages of the web
   // views the last one came across (js/webpage.js), and who draws in its views; done() once they have answered. false if
@@ -617,6 +628,30 @@ void SRInstallAXBindings(JSValue *native) {
   ax[@"activate"] = ^BOOL(NSString *ref) {
     id e = [gElementOf objectForKey:ref];
     return e ? [e accessibilityActivate] : NO;
+  };
+  // adjust(ref, up): VoiceOver's swipe up or down on an adjustable element
+  ax[@"adjust"] = ^(NSString *ref, BOOL up) {
+    id e = [gElementOf objectForKey:ref];
+    if (up) {
+      [e accessibilityIncrement];
+    } else {
+      [e accessibilityDecrement];
+    }
+  };
+  // slider(ref): where a UISlider's thumb is at its least and at its greatest value, and how far between them it is now
+  // (0 to 1); null for other elements
+  ax[@"slider"] = ^JSValue *(NSString *ref) {
+    UISlider *slider = [gElementOf objectForKey:ref];
+    if (![slider isKindOfClass:UISlider.class] || slider.maximumValue <= slider.minimumValue) {
+      return SRToJS(nil);
+    }
+    CGRect bounds = slider.bounds, track = [slider trackRectForBounds:bounds];
+    NSDictionary * (^thumb)(float) = ^NSDictionary *(float value) {
+      CGRect r = [slider convertRect:[slider thumbRectForBounds:bounds trackRect:track value:value] toCoordinateSpace:slider.window.screen.coordinateSpace];
+      return @{ @"x": @(CGRectGetMidX(r)), @"y": @(CGRectGetMidY(r)) };
+    };
+    return SRToJS(@{ @"from": thumb(slider.minimumValue), @"to": thumb(slider.maximumValue),
+                     @"at": @((slider.value - slider.minimumValue) / (slider.maximumValue - slider.minimumValue)) });
   };
   native[@"ax"] = ax;
 }

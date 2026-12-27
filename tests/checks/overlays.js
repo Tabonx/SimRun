@@ -96,6 +96,24 @@ await step('menu, opened by its label in a wide row, and the menu in it', async 
   await status('menu: nested');
 });
 
+await step('a tap on what is behind a menu or a popover says so, and Escape closes it', async () => {
+  for (const [name, kind, inside] of [['Menu', 'menu', 'Copy'], ['Popover', 'popover', 'Popover button']]) {
+    await button(name).tap();
+    expect(await app.snapshot()).toMatch(new RegExp(`^${kind}:\\n  e\\d+ `));
+    const start = Date.now();
+    const e = await button('Alert').tap({ timeout: 20000 }).catch(e => e);
+    expect(String(e?.message)).toMatch(new RegExp(`is e\\d+ button "Alert", behind an open ${kind}\\. app\\.press\\("Escape"\\) closes the ${kind}$`));
+    expect(Date.now() - start).toBeLessThan(10000);
+    expect(String(await button('Nowhere').tap({ timeout: 300 }).catch(e => e))).toContain('no element matches');
+    await expect(button(inside)).toBeVisible();
+    await app.press('Escape');
+    await expect(button(inside)).toHaveCount(0);
+    await button('Alert').tap();
+    await button('Cancel').tap();
+    await status('alert: cancel');
+  }
+});
+
 await step('context menu', async () => {
   await app.getByText('Hold me').longPress();
   await expect(button('Mute')).toBeVisible();

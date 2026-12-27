@@ -398,6 +398,39 @@ class Exits(unittest.TestCase):
                                         if (objc.send(k, "isKindOfClass:", objc.class("UINavigationController"))) return k; const f = find(k); if (f) return f; } };
                                       objc.send(find(objc.send(objc.send(app_, "keyWindow"), "rootViewController")), "popViewControllerAnimated:", false)"""))
 
+    def test_a_snapshot_that_the_script_prints_is_not_repeated(self):
+        launch(SUI)
+        self.addCleanup(simrun, "quit", "SUI")
+        look = lambda script: simrun("eval", "SUI", "--snapshot", script).stdout
+        tap = "await app.getByRole('button', { name: 'Increment' }).tap(); "
+        for script in ("return app.snapshot()", "return app.snapshot({ all: true })", "console.log(await app.snapshot())"):
+            with self.subTest(script):
+                screen = look(tap + script)
+                self.assertEqual(screen.count("navigationBar:"), 1, screen)
+                self.assertNotIn("after the script", screen)
+        late = look("console.log(await app.snapshot()); " + tap)
+        self.assertEqual(late.count("navigationBar:"), 1, late)
+        self.assertRegex(late.split("Snapshot after the script:")[1], r"^\n\(what has changed .*\)\n~ e\d+ button \"Count: 4, Decrement\"")
+        for script in (tap, "await app.snapshot(); " + tap, "await app.snapshot(); return 'navigationBar:'"):
+            with self.subTest(script):
+                self.assertEqual(look(script).split("Snapshot after the script:")[1].count("navigationBar:"), 1)
+        reply = simrun_json("eval", "SUI", "--snapshot", "app.snapshot()")[1]
+        self.assertEqual(reply["value"], reply["snapshot"])
+
+    def test_a_last_snapshot_needs_no_return(self):
+        launch(SUI)
+        self.addCleanup(simrun, "quit", "SUI")
+        for script in ("await app.waitForIdle(); await app.snapshot()", "await app.waitForIdle()\napp.snapshot({ all: true });\n",
+                       "if (true) { app.screen(); } await page.snapshot();"):
+            with self.subTest(script):
+                run = simrun("eval", "SUI", script)
+                self.assertIn("navigationBar:", run.stdout)
+                self.assertEqual(run.stderr, "")
+        for script in ("const s = await app.snapshot()", "const s =\n  await app.snapshot()", "app.screen(); // await app.snapshot()"):
+            with self.subTest(script):
+                run = simrun("eval", "SUI", script)
+                self.assertEqual((run.stdout.count("navigationBar:"), run.stderr, run.returncode), (0, "", 0))
+
     def test_statuses(self):
         launch(SUI)
         status, reply = simrun_json("eval", "NoSuchApp", "1")
@@ -430,6 +463,15 @@ class Exits(unittest.TestCase):
         simrun("stop")
         self.assertEqual(simrun_json("eval", "SUI", "1")[0], 3)
         self.assertEqual(simrun_json("list"), (0, {"apps": []}))
+
+
+class Skill(unittest.TestCase):
+    def test_is_short_and_names_each_reference_file(self):
+        skill = os.path.join(ROOT, "skills", "simrun")
+        with open(os.path.join(skill, "SKILL.md")) as f:
+            text = f.read()
+        self.assertLess(len(text.encode()), 8000)
+        self.assertEqual(set(re.findall(r"\]\(reference/([\w.-]+)\)", text)), set(os.listdir(os.path.join(skill, "reference"))))
 
 
 class Names(unittest.TestCase):

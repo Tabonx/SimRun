@@ -38,7 +38,8 @@ await expect(app.getByRole("text", { name: "2", exact: true })).toBeVisible();
 ```
 
 `simrun eval` prints the script's console output as it happens, then its value (strings as they are, anything else
-as JSON), then with `--snapshot` the screen once the UI has settled. A thrown exception, a failed assertion included,
+as JSON), then with `--snapshot` the screen once the UI has settled. If the script has printed its last snapshot itself,
+only what has changed since follows, or nothing. A thrown exception, a failed assertion included,
 goes to stderr with where it was thrown, and the exit status is 1 ([cli.md](cli.md) has the others, and `--json`):
 
 ```
@@ -59,7 +60,7 @@ anywhere else; `--claude` also links Claude Code's `~/.claude/skills` to it), an
 ## What a script is
 
 - The body of an async function: `await` works at top level. A script that is one expression has that value; a longer
-  one returns its value with `return` (`const x = 5; return x * 2`).
+  one returns its value with `return` (`const x = 5; return x * 2`). Only a last `app.snapshot()` needs none.
 - It runs on the app's main thread, so it can touch UIKit directly. While it awaits, the app runs normally (taps get
   handled, animations play); a script that doesn't await blocks the app, for 10 s at most, then it is stopped.
 - It ends with its client: when `simrun eval` is interrupted, or after `--timeout` (60 s). The error then says what the
@@ -78,7 +79,7 @@ a script can't break the next one by accident.
 
 **The screen.** `await app.snapshot({ all, diff })` is the screen as text, as above: the accessibility elements on screen in
 reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list, table, landmark,
-labelled group, web view). Each line is `ref role "name" value= #id states`:
+labelled group, web view, menu, popover). Each line is `ref role "name" value= #id states`:
 
 - roles: `button`, `link`, `image`, `heading`, `text`, `textbox`, `searchbox`, `switch` (value `on`/`off`),
   `slider`, `tab`, `key`, `element` (anything else)
@@ -114,7 +115,7 @@ error lists elements with similar names.
 | `tap()`, `longPress({ duration })` | the element: its activation point, or the button in it that it is named after ([below](#where-a-tap-goes)) |
 | `dragTo(locator, { hold, duration, sourcePosition, targetPosition })` | press for `hold` ms (550) until iOS lifts it, then move it onto the other element ([dragdrop.md](dragdrop.md)) |
 | `swipe("left", { duration })` | a finger over the middle half of the element |
-| `fill(text)` | focus the text field, replace its text in one edit |
+| `fill(text)` | focus the text field, replace its text in one edit. A slider, a picker wheel or whatever else is adjustable: set it to a value, written as the snapshot shows it (`"9"` for `9 of 10`) |
 | `type(text)` | focus the text field, type at the cursor one character at a time (`\n`, `\t`: the Enter and Tab keys) |
 | `press(key)` | a key, Playwright's names: `"Enter"`, `"Meta+A"`, `"Shift+Tab"`, `"ArrowDown"` |
 | `scrollIntoView()` | |
@@ -208,7 +209,7 @@ The library is split by concern (`src/sim/shims/app/script/`): `script.m` (the c
 timers, running a script), `ui.m` (touches and keys through the hid module, the frame count, the view dump), `ax.m` (the
 elements: roles, states, visibility, refs, reading order, scrolling into view), `axload.m` (loading UIKit's accessibility
 support), `axtap.m` (where a tap goes, running transitions), `axweb.m` (web views' elements), `axremote.m` (those of widgets and Live Activities, which another process draws) and `objcbridge.m`; on top of them the
-API in JS, `js/core.js` (formatting, waiting), `playwright.js` (its names), `keyboard.js`, `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
+API in JS, `js/core.js` (formatting, waiting), `playwright.js` (its names), `keyboard.js`, `slider.js` (`fill` on what is adjustable), `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
 has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
 so the native functions and the modules' shared internals never become globals, and each has its own source URL
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.
@@ -338,6 +339,8 @@ How the elements become what scripts see (ax.m):
   whether it's a semantic group), UIStepper answers `accessibilityElements` without its buttons.
 - **A modal view hides its siblings** (`accessibilityViewIsModal`), as for VoiceOver. XCUITest lists what is behind an
   alert or a sheet too. UIDimmingView is modal as well, next to the sheet it belongs to, and is passed over.
+  An action on what an open menu or popover hides fails after a second, not at its timeout: nothing but a tap or Escape
+  closes them. What a sheet or an alert hides is waited for, as the app may be about to close it.
 - **Scrolling into view** uses `-[NSObject _accessibilityScrollToVisible]`, what VoiceOver does for its cursor; SwiftUI's
   AX bundle implements it for lazy stacks, whose off-screen cells report stale frames (several at the same y below the
   screen), so scrolling by frame wouldn't find them. The nearest scroll view's `scrollRectToVisible:` is the fallback.
