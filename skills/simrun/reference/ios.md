@@ -76,4 +76,4 @@ simrun set MyApp appearance=default              # back; without pairs it prints
 
 - A wrong key lists them all: contrast, motion, bold text, `voiceover=on` (the app takes VoiceOver for running), `layout-direction=rtl` and more.
 - `run --set <key>=<value>` starts the app with one. The next launch has the defaults again, except when the user relaunches it in its window. They can also change all of this there: `simrun set MyApp` prints what is set now.
-- The app turns only if it supports the orientation. After turning, points are those of the turned screen.
+- The app turns only if it supports the orientation. If it doesn't, `set` prints "this app stays in portrait": that is the app, not a bug in SimRun. After turning, points are those of the turned screen.

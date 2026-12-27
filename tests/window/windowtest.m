@@ -350,6 +350,9 @@ static void TestRows(void) {
   Expect([Row(conditions, @"Accessibility")[@"changed"] boolValue] && [Row(conditions, @"Springboard")[@"changed"] boolValue], @"a setting that a command has made isn't seen");
   Expect([Row(conditions, @"Location")[@"value"] isEqual:@"On a route"], @"a route");
   Expect([Row(conditions, @"App’s date")[@"relaunch"] boolValue] && !Row(conditions, @"App’s date")[@"reset"], @"the Mac's date waits for a relaunch");
+  NSDictionary *turned = @{ @"orientation": @"landscape-left" };
+  Expect([Row(@{ @"settings": turned, @"stays": @"portrait" }, @"Orientation")[@"note"] isEqual:@"this app stays in portrait"], @"an app that doesn't turn isn't named");
+  Expect(!Row(@{ @"settings": turned, @"stays": @"" }, @"Orientation")[@"note"] && !Row(@{ @"settings": @{}, @"stays": @"portrait" }, @"Orientation")[@"note"], @"an app that is as the device is held is said to stay");
   Expect(!Row(@{}, @"Appearance") && [Row(@{}, @"Permissions")[@"value"] isEqual:@"Not known"], @"an app that has told nothing");
   Expect([Row(@{ @"privacy": @{ @"location": @"allowed", @"location-always": @"only while in use" } }, @"Permissions")[@"value"] isEqual:@"1 allowed"], @"one permission counts twice");
   Expect(!SRConditionStep(@"larger", settings) && !SRConditionStep(@"smaller", @{ @"text-size": @"extra-small" }), @"text beyond the last size");
@@ -1129,7 +1132,7 @@ static void Draw(NSString *dir) {
       [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
       [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingFormat:@"/%@-%@.png", look, name] atomically:YES];
     };
-    for (NSArray *c in @[ @[ @"conditions", plain ], @[ @"conditions-changed", changed ], @[ @"conditions-looking", changed, @"An agent uses it. You can look, or take over to change something." ],
+    for (NSArray *c in @[ @[ @"conditions", plain ], @[ @"conditions-turned", @{ @"settings": @{ @"orientation": @"landscape-left" }, @"stays": @"portrait", @"state": @"foreground" } ], @[ @"conditions-changed", changed ], @[ @"conditions-looking", changed, @"An agent uses it. You can look, or take over to change something." ],
                           @[ @"conditions-watch", @{ @"state": @"foreground" } ] ]) {
       SRConditionsView *view = [SRConditionsView new];
       SRInspector *panel = [[SRInspector alloc] initWithTabs:@[ view, [SRLayersView new], [SRDataView new], [SRLogView new] ]];

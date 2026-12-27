@@ -1,6 +1,9 @@
 #import <UIKit/UIKit.h>
 @interface VC : UIViewController @end
 @implementation VC
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return [NSUserDefaults.standardUserDefaults boolForKey:@"portraitOnly"] ? UIInterfaceOrientationMaskPortrait : super.supportedInterfaceOrientations;
+}
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.systemTealColor;

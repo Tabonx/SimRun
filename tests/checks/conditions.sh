@@ -43,5 +43,18 @@ simrun privacy Hello -p two reset location && has one 'd["privacy"]["location"] 
 simrun lock Hello -p two && has two 'd["state"] == "locked"' "a locked app"
 simrun set Hello -p two locale=cs_CZ && has two 'd["state"] == "foreground" and d["settings"]["locale"] == "cs_CZ"' "an app that has started itself again while locked"
 simrun background Hello -p two && simrun set Hello -p two locale=default && has two 'd["state"] == "foreground"' "the same in the background"
+turns() { [[ $(simrun set Hello -p $1 orientation=$2) == "$3" ]] || fail "set orientation=$2 of $1 doesn't say \"$3\""; }
+simrun run --detach --headless -p turns $APPS/Hello.app > /dev/null && simrun run --detach --headless -p stays $APPS/Hello.app > /dev/null || fail "launch"
+only() { print "objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'setBool:forKey:', $1, 'portraitOnly');
+  const window = objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'windows'), 'firstObject');
+  objc.send(objc.send(window, 'rootViewController'), 'setNeedsUpdateOfSupportedInterfaceOrientations');"; }
+simrun eval Hello -p stays "$(only true)" || fail "forbid landscape"
+no="it doesn't support the orientation"
+turns turns landscape-left "" && has turns 'd["stays"] == ""' "an app that turns"
+turns turns portrait-upside-down "this app stays in landscape left: $no" && has turns 'd["stays"] == "landscape-left"' "an iPhone app upside down"
+turns stays landscape-left "this app stays in portrait: $no" && has stays 'd["stays"] == "portrait"' "an app that doesn't turn"
+turns stays default "" && has stays 'd["stays"] == ""' "the same held upright again"
+[[ $(simrun eval Hello -p stays "setTimeout(() => { $(only false) }, 300); return await app.set({ orientation: 'landscape-right' })") == "" ]] || fail "an app that turns a moment later"
+has stays 'd["stays"] == ""' "an app that has turned a moment later"
 SCRIPT_DISABLE=1 simrun run --detach --headless -p mute $APPS/Hello.app > /dev/null || fail "launch without scripts"
 has mute 'd["settings"] == {} and "privacy" not in d' "an app that takes no commands"
