@@ -31,8 +31,29 @@ static double Now(void) {
   return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6;
 }
 
+// A build with prefix mapping has other names for its folders (/^src). Next to a target's object files is what
+// they stand for.
+static NSString *Unmapped(NSString *source, NSString *object) {
+  static NSMutableDictionary<NSString *, NSDictionary *> *maps;
+  NSString *target = object.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+  maps = maps ?: [NSMutableDictionary dictionary];
+  if (!maps[target]) {
+    NSData *data = [NSData dataWithContentsOfFile:[target stringByAppendingPathComponent:@"compilation-prefix-map.json"]];
+    maps[target] = (data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil) ?: @{};
+  }
+  for (NSString *name in maps[target]) {
+    if ([source hasPrefix:[name stringByAppendingString:@"/"]]) {
+      return [maps[target][name] stringByAppendingString:[source substringFromIndex:name.length]];
+    }
+  }
+  return source;
+}
+
 static NSString *SourceOf(const SRLinkedObject *object) {
-  return object->directory && object->file ? [@(object->directory) stringByAppendingPathComponent:@(object->file)] : nil;
+  if (!object->directory || !object->file) {
+    return nil;
+  }
+  return Unmapped([@(object->directory) stringByAppendingPathComponent:@(object->file)], @(object->path));
 }
 
 static const char *Suffixed(const char *name, const char *const *suffixes, size_t count) {

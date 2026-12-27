@@ -2,7 +2,7 @@
 """Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
 into itself and once as a framework), and on SUI, which swiftc builds.
 
-Usage: tests/reload/test.py [solo] [duo] [sui] [watch] [build]     builds them in build/reload, runs them in tools/sandbox, headless
+Usage: tests/reload/test.py [solo] [duo] [cached] [sui] [watch] [build]     builds them in build/reload, runs them in tools/sandbox, headless
 """
 import hashlib
 import os
@@ -39,8 +39,9 @@ def check(what, ok, detail=""):
 class App:
     command = []
 
-    def __init__(self, name, folder=WORK):
+    def __init__(self, name, folder=WORK, settings=()):
         self.name = name
+        self.settings = settings
         self.project = folder / name
         shutil.rmtree(self.project, ignore_errors=True)
         shutil.copytree(ROOT / "tests/reload" / name, self.project)
@@ -48,7 +49,7 @@ class App:
 
     def arguments(self):
         return ["build", "-project", self.project / f"{self.name}.xcodeproj", "-scheme", self.name, "-configuration", "Debug",
-                "-derivedDataPath", self.project / "dd", "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"]
+                "-derivedDataPath", self.project / "dd", "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64", *self.settings]
 
     def build(self):
         name = self.name
@@ -204,11 +205,11 @@ def solo():
     app.quit()
 
 
-def duo():
+def duo(settings=()):
     link = WORK / "link"   # a project may be there through a symbolic link, as in /tmp
     link.unlink(missing_ok=True)
     link.symlink_to(WORK)
-    app = App("Duo", link)
+    app = App("Duo", link, settings)
     books, parts, card, library = "Sources/BooksView.swift", "Sources/Parts.swift", "Kit/Sources/Kit/Card.swift", "Kit/Sources/Kit/Library.swift"
     words = "Kit/Sources/Words/Words.swift"
     app.start("--reload")
@@ -305,6 +306,11 @@ def forget(project):
                     builder.send(b"q")
                     builder.recv(1)
             shutil.rmtree(command.parent)
+
+
+def cached():
+    """Duo from Xcode's cache of compilations, which knows the folders of the build by other names and keeps the modules."""
+    duo([f"{setting}=YES" for setting in ("COMPILATION_CACHE_ENABLE_CACHING", "SWIFT_ENABLE_PREFIX_MAPPING", "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING")])
 
 
 def build():
@@ -411,7 +417,7 @@ def build():
 
 
 def main():
-    tests = {"solo": solo, "duo": duo, "sui": sui, "watch": watch, "build": build}
+    tests = {"solo": solo, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "build": build}
     WORK.mkdir(parents=True, exist_ok=True)
     try:
         for name in sys.argv[1:] or tests:

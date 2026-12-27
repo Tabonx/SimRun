@@ -18,5 +18,6 @@ struct BooksView: View {
             }
             .buttonStyle(Plain())
         }
+        .padding(margin())
     }
 }
