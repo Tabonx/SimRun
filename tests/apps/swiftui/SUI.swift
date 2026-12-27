@@ -6,6 +6,8 @@ import SwiftUI
                 TabsView()
             } else if UserDefaults.standard.bool(forKey: "feed") {
                 Feed()
+            } else if CommandLine.arguments.contains("-sliders") {
+                Sliders()
             } else {
                 ContentView()
             }
@@ -66,4 +68,38 @@ struct Feed: View {
             }
         }
     }
+}
+// Each kind of slider, and the value it has set; -sliders shows them.
+struct Sliders: View {
+    @State var volume = 25.0
+    @State var level = 5.0
+    @State var native: Float = 40
+    @State var rating = 0
+    @State var fruit = "Apple"
+    var body: some View {
+        Form {
+            Slider(value: $volume, in: 0...50) { Text("Volume") }
+            Slider(value: $level, in: 0...10, step: 2) { Text("Level") }
+            NativeSlider(value: $native)
+            HStack { ForEach(0..<10) { Image(systemName: $0 < rating ? "star.fill" : "star") } }
+                .accessibilityElement()
+                .accessibilityLabel("Rating")
+                .accessibilityValue("\(rating) of 10")
+                .accessibilityAdjustableAction { rating = min(max(rating + ($0 == .increment ? 1 : -1), 0), 10) }
+            Picker("Fruit", selection: $fruit) { ForEach(["Apple", "Banana", "Cherry"], id: \.self) { Text($0) } }.pickerStyle(.wheel)
+            Text("\(volume) \(level) \(native) \(rating) \(fruit)").accessibilityIdentifier("values")
+        }
+    }
+}
+struct NativeSlider: UIViewRepresentable {
+    @Binding var value: Float
+    func makeUIView(context: Context) -> UISlider {
+        let slider = UISlider(frame: .zero, primaryAction: UIAction { value = ($0.sender as! UISlider).value })
+        slider.minimumValue = -100
+        slider.maximumValue = 100
+        slider.value = value
+        slider.accessibilityLabel = "Balance"
+        return slider
+    }
+    func updateUIView(_ slider: UISlider, context: Context) {}
 }

@@ -424,7 +424,7 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"y": Property(@"number", @"See x."),
       @"long": Property(@"boolean", @"A long press."),
     }, @[]);
-    tool(@"type", @"Type text into a text field, replacing what it has. Returns a snapshot of the result.", NO, @{
+    tool(@"type", @"Type text into a text field, replacing what it has, or set a slider or a picker wheel to a value (9). Returns a snapshot of the result.", NO, @{
       @"app": app, @"text": Property(@"string", @"The text."),
       @"target": Property(@"string", @"The text field, as for tap. Default: the one with the keyboard focus, at its cursor."),
       @"append": Property(@"boolean", @"With a target: type at the cursor instead of replacing."),

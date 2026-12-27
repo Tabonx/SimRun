@@ -161,10 +161,15 @@ class Locator {
     await internal.swipe(x - dx, y - dy, x + dx, y + dy, duration);
     await waitForIdle();
   }
-  // fill(text): focus the text field, replace what is in it with text
+  // fill(text): focus the text field, replace what is in it with text; a slider is set to it (slider.js)
   async fill(text, opts = {}) {
-    await this._focus('fill', opts);
-    await internal.fill('fill', text);
+    const e = await this._one('fill', { ...opts, reach: true });
+    if (e.role === 'slider') {
+      await internal.adjust(this, e, String(text));
+    } else {
+      await this._focus('fill', opts, e);
+      await internal.fill('fill', text);
+    }
     await waitForIdle();
   }
   // type(text): focus the text field, type text where the cursor is
@@ -253,8 +258,8 @@ class Locator {
     throw new Error(`${action}: timed out after ${timeout} ms waiting for ${this}: ${r.why}` + (r.elements ? this._suggestions(r.elements) : ''));
   }
 
-  async _focus(action, opts) {
-    const e = await this._one(action, { ...opts, reach: true });
+  async _focus(action, opts, e) {
+    e ??= await this._one(action, { ...opts, reach: true });
     if (!isTextbox(e)) {
       throw new Error(`${action}: ${this} is ${internal.describe(e)}, not a text field`);
     }

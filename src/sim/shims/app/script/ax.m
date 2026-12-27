@@ -618,5 +618,29 @@ void SRInstallAXBindings(JSValue *native) {
     id e = [gElementOf objectForKey:ref];
     return e ? [e accessibilityActivate] : NO;
   };
+  // adjust(ref, up): VoiceOver's swipe up or down on an adjustable element
+  ax[@"adjust"] = ^(NSString *ref, BOOL up) {
+    id e = [gElementOf objectForKey:ref];
+    if (up) {
+      [e accessibilityIncrement];
+    } else {
+      [e accessibilityDecrement];
+    }
+  };
+  // slider(ref): where a UISlider's thumb is at its least and at its greatest value, and how far between them it is now
+  // (0 to 1); null for other elements
+  ax[@"slider"] = ^JSValue *(NSString *ref) {
+    UISlider *slider = [gElementOf objectForKey:ref];
+    if (![slider isKindOfClass:UISlider.class] || slider.maximumValue <= slider.minimumValue) {
+      return SRToJS(nil);
+    }
+    CGRect bounds = slider.bounds, track = [slider trackRectForBounds:bounds];
+    NSDictionary * (^thumb)(float) = ^NSDictionary *(float value) {
+      CGRect r = [slider convertRect:[slider thumbRectForBounds:bounds trackRect:track value:value] toCoordinateSpace:slider.window.screen.coordinateSpace];
+      return @{ @"x": @(CGRectGetMidX(r)), @"y": @(CGRectGetMidY(r)) };
+    };
+    return SRToJS(@{ @"from": thumb(slider.minimumValue), @"to": thumb(slider.maximumValue),
+                     @"at": @((slider.value - slider.minimumValue) / (slider.maximumValue - slider.minimumValue)) });
+  };
   native[@"ax"] = ax;
 }

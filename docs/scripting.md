@@ -115,7 +115,7 @@ error lists elements with similar names.
 | `tap()`, `longPress({ duration })` | the element: its activation point, or the button in it that it is named after ([below](#where-a-tap-goes)) |
 | `dragTo(locator, { hold, duration, sourcePosition, targetPosition })` | press for `hold` ms (550) until iOS lifts it, then move it onto the other element ([dragdrop.md](dragdrop.md)) |
 | `swipe("left", { duration })` | a finger over the middle half of the element |
-| `fill(text)` | focus the text field, replace its text in one edit |
+| `fill(text)` | focus the text field, replace its text in one edit. A slider, a picker wheel or whatever else is adjustable: set it to a value, written as the snapshot shows it (`"9"` for `9 of 10`) |
 | `type(text)` | focus the text field, type at the cursor one character at a time (`\n`, `\t`: the Enter and Tab keys) |
 | `press(key)` | a key, Playwright's names: `"Enter"`, `"Meta+A"`, `"Shift+Tab"`, `"ArrowDown"` |
 | `scrollIntoView()` | |
@@ -209,7 +209,7 @@ The library is split by concern (`src/sim/shims/app/script/`): `script.m` (the c
 timers, running a script), `ui.m` (touches and keys through the hid module, the frame count, the view dump), `ax.m` (the
 elements: roles, states, visibility, refs, reading order, scrolling into view), `axload.m` (loading UIKit's accessibility
 support), `axtap.m` (where a tap goes, running transitions), `axweb.m` (web views' elements), `axremote.m` (those of widgets and Live Activities, which another process draws) and `objcbridge.m`; on top of them the
-API in JS, `js/core.js` (formatting, waiting), `playwright.js` (its names), `keyboard.js`, `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
+API in JS, `js/core.js` (formatting, waiting), `playwright.js` (its names), `keyboard.js`, `slider.js` (`fill` on what is adjustable), `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
 has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
 so the native functions and the modules' shared internals never become globals, and each has its own source URL
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.
