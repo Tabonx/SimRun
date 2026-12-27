@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the checks in tests/checks (docs/checks.md): `make check`, or tests/check.py [option...] [name...]."""
-import argparse, ast, copy, concurrent.futures, glob, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
+import argparse, ast, contextlib, copy, concurrent.futures, fcntl, glob, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
@@ -8,8 +8,10 @@ RESULTS = os.path.join(ROOT, 'build/check-results')
 TIMES = os.path.join(ROOT, 'build/check-times.json')
 SIMRUN = os.path.join(ROOT, 'build/bin/simrun')
 SKIP = 77
-KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'alone', 'parts'}
+KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts'}
 UNKNOWN_TIME = 10
+SLOTS = max(2, (os.cpu_count() or 4) * 2 // 3)   # checks at a time on this Mac, of every checkout together
+SLOTS_DIR = '/tmp/simrun-check-slots'
 FEW = 5   # failures that may be flakes; more of them are a break, and not run again
 # seconds of the long ones, until this checkout has a run of its own (build/check-times.json)
 FIRST_TIMES = {
@@ -23,7 +25,7 @@ BASICS = 'apps exit-status hello swiftui'   # after any change in src/
 TCC = 'camera conditions isolation phone share springboard system xctest'
 TEXT = 'cli determinism documents keyboard overlays phone playwright settling showcase sliders sliders-locale springboard system xctest'
 WINDOWS = 'app-page hub hub-simulator menu-bar window'
-# CHANGED=1: which checks a change in a path can break. The longest path that matches counts; all of them for a path that isn't here.
+# CHANGED=1: which checks a change in a path can break; `hub` stands for hub-simulator too. The longest path that matches counts; all of them for a path that isn't here.
 AFFECTS = {
     'LICENSE': '', 'README.md': '', 'AGENTS.md': '', 'docs/': '', 'skills/': 'cli', 'tools/publish': '', 'tools/crash.py': '',
     'resources/remote.html': 'phone',
@@ -92,7 +94,7 @@ AFFECTS = {
     'tests/apps/hello/': ALL,
     'tests/apps/keyboardtest/': 'apps keyboard',
     'tests/apps/nettest/': 'apps log network-offline network-requests opened-urls',
-    'tests/apps/overlays/': 'apps cli determinism overlays settling snapshot-wait',
+    'tests/apps/overlays/': 'animations apps cli determinism overlays settling snapshot-wait',
     'tests/apps/pickertest/': 'apps documents isolation',
     'tests/apps/repeattest/': 'apps determinism input unwatched',
     'tests/apps/sharetest/': 'apps share',
@@ -315,7 +317,27 @@ class Runner:
             return f"needs iOS {check.options['min']}"
         return None
 
+    @contextlib.contextmanager
+    def slot(self):
+        """One of the Mac's SLOTS, shared with the other check.py that run."""
+        os.makedirs(SLOTS_DIR, exist_ok=True)
+        while not self.stopping:
+            for n in range(SLOTS):
+                with open(os.path.join(SLOTS_DIR, str(n)), 'w') as f:
+                    try:
+                        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        continue
+                    yield
+                    return
+            time.sleep(0.3)
+        raise Failed('interrupted')
+
     def run(self, check):
+        with self.slot():
+            return self.run_now(check)
+
+    def run_now(self, check):
         start = time.monotonic()
         result, why = 'ok', ''
         dir = os.path.join(RESULTS, check.label)
@@ -496,7 +518,7 @@ def main():
     ap = argparse.ArgumentParser(description='Runs the checks in tests/checks (docs/checks.md).')
     ap.add_argument('names', nargs='*', help='only the checks whose name contains one of these')
     ap.add_argument('-r', '--runtime', default='', help='the iOS runtime: its version or build, or several with commas (default: the newest)')
-    ap.add_argument('-j', '--jobs', type=int, default=max(2, (os.cpu_count() or 4) * 2 // 3), help='checks at a time')
+    ap.add_argument('-j', '--jobs', type=int, default=SLOTS, help=f'checks at a time (at most {SLOTS} on this Mac, whoever runs them)')
     ap.add_argument('-n', '--repeat', type=int, default=1, metavar='N', help='run them N times, one round after another')
     ap.add_argument('-k', '--test', help='only the tests with this in their name, of the checks made of Python tests')
     ap.add_argument('-c', '--changed', action='store_true', help='only those that the changes since origin/main can break')
@@ -509,7 +531,7 @@ def main():
         raise SystemExit(f'AFFECTS names checks that are not there: {", ".join(sorted(unknown))}')
     if args.changed:
         chosen = affected(changed_files(), names)
-        checks = [c for c in checks if c.name in chosen]
+        checks = [c for c in checks if any(c.name == n or c.name.startswith(n + '-') for n in chosen)]
         if not checks:
             print('no check for what has changed')
             return 0
@@ -529,7 +551,8 @@ def main():
     runners = [Runner(args, runtime) for runtime in dict.fromkeys(args.runtime.split(','))]
     checks = [c.variant(c.label + (f"-{r.runtime['version']}" if len(runners) > 1 else ''), runner=r) for c in checks for r in runners]
     checks.sort(key=lambda c: -c.time)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    for ended in signal.SIGTERM, signal.SIGHUP:
+        signal.signal(ended, lambda number, _: sys.exit(128 + number))
     start, results = time.monotonic(), []
     rounds = [[c.variant(f'{c.label}.{n + 1}') for c in checks] for n in range(args.repeat)] if args.repeat > 1 else [checks]
     print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {' and '.join(f'{r.runtime['name']} ({r.runtime['buildversion']})' for r in runners)}, "
@@ -556,10 +579,8 @@ def main():
                 raise
     left, flaky = [], []
     try:
-        # a check that is `alone` measures the Mac: after the others, one at a time
         for round_ in rounds:
-            run([c for c in round_ if 'alone' not in c.options], args.jobs)
-            run([c for c in round_ if 'alone' in c.options], 1)
+            run(round_, args.jobs)
         failed = [r for r in results if r[1] == 'FAIL']
         if args.repeat == 1 and 0 < len(failed) <= FEW:
             print('\nWhat failed, once more and by itself:', flush=True)

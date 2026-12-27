@@ -1,0 +1,41 @@
+#!/bin/zsh
+# Runs `make check` for this checkout, uncommitted changes too, on another Mac, and at the same time here if there is a `--`.
+# Usage: tools/check-on <ssh host> [RUNTIME=26.5 CHECK="…" …] [-- [RUNTIME=27.2 …]]
+root=${0:A:h:h} host=${1:-}
+[[ -n $host && $host != -* ]] || { sed -n '3s/# //p' $0 >&2; exit 2; }
+shift
+there=("$@") here=()
+split=${argv[(i)--]}
+if (( split <= $# )); then
+  there=("${(@)argv[1,split-1]}") here=("${(@)argv[split+1,-1]}")
+fi
+if (( ${there[(I)CHANGED=*]} )); then
+  print -u2 'check-on: git is not copied, so instead of CHANGED=1 pass CHECK="$(tests/check.py --changed -l)"'
+  exit 2
+fi
+folder=simrun-checks/$(print -n $root | md5 -q | cut -c1-8)
+logs=$(mktemp -d) remote=
+trap 'kill $remote 2> /dev/null; rm -rf $logs' EXIT
+trap 'exit 130' INT TERM HUP
+slot='$(command -v build-slot) make -j$(sysctl -n hw.ncpu) check'
+
+elsewhere() {
+  ssh $host "mkdir -p $folder" && rsync -a --delete --exclude /build --exclude /.git $root/ $host:$folder/ || return
+  local command="cd ~/$folder && $slot ${(j: :)${(@q)there}}"
+  ssh -tt $host "zsh -lc ${(qq)command}" < /dev/null
+}
+said() { tee $logs/$1 | sed -l "s|^|$1: |"; }
+
+(setopt pipefail; elsewhere 2>&1 | tr -d '\r' | said $host) & remote=$!
+status_here=0
+if (( split <= $# )); then
+  (setopt pipefail; cd $root && eval "$slot \"\${here[@]}\"" 2>&1 | said here)
+  status_here=$?
+fi
+wait $remote
+status_there=$?
+print
+for log in $logs/*(N); do
+  grep -E '^(FLAKY|FAIL|PASSED|FAILED)[ :]' $log | sed "s|^|${log:t}: |"
+done
+exit $(( status_here || status_there ))

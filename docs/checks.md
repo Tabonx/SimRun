@@ -5,7 +5,7 @@ make check                                  # build everything, then run every c
 make check CHECK="keychain apps"            # only those whose name contains one of these
 make check CHANGED=1                        # only those that the changes since origin/main can break, uncommitted ones too
 make check RUNTIME=27.2,26.5                # on other installed iOS runtimes (a version or build), side by side
-make check JOBS=2                           # how many at a time (default: two thirds of the cores)
+make check JOBS=2                           # at most this many at a time
 make check CHECK=home REPEAT=10             # ten times in a row, to tell a flaky check from a broken one
 make check CHECK=system TEST=test_fill      # only the tests with this in their name, of a check made of Python tests
 tests/check.py -l                           # list them; the script takes the same options without building
@@ -17,6 +17,16 @@ app's, a screenshot and a snapshot of the screen for a script that failed.
 
 Up to five failed checks run once more at the end, one at a time (`<name>.again/`). One that then passes is reported as
 `FLAKY`, "failed, then passed", and doesn't fail the run. It still has a cause: look for it with `REPEAT`.
+
+All runs on a Mac share as many slots as two thirds of its cores, and a check takes one. So two suites at once take longer
+instead of failing. A check's time limit starts when it has its slot.
+
+`tools/check-on <host>` runs this checkout's checks on another Mac that you reach with ssh, uncommitted changes too. What
+follows `--` runs here at the same time, and the results of both come at the end:
+
+```bash
+tools/check-on my-other-mac RUNTIME=26.5 -- RUNTIME=27.2
+```
 
 The longest checks start first, by the times of the last run in `build/check-times.json`.
 
@@ -61,7 +71,6 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 | `own-server` | A SimRun of its own: for a check that stops, kills or configures SimRun |
 | `parts=4` | A check made of Python tests: its classes run in that many groups at the same time |
 | `parts=a,b` | `.sh`: it runs once for each part at the same time, with the part's name in `PART`. Add `own-server` if they change what a whole SimRun shares, such as the location |
-| `alone` | Runs after the others, one at a time: for a check that measures the Mac |
 
 A shell script has `simrun` on its `PATH`, talking to the checks' SimRun, and these variables: `APPS` and `TESTS` (`build/apps`,
 `build/tests`), `CHECKS` (`build/checks`), `ROOT` (the checkout), `TMP` (a directory of its own, deleted afterwards), `PROFILE` (a
