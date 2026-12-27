@@ -58,6 +58,10 @@ folder with other sources of the app, otherwise pass it by name. Xcode's build d
 `-driver-print-jobs` turns it into a frontend command, and only the changed files are primary files in it. The command
 is cached in `$TMPDIR/simrun-reload`, next to what each running app has loaded.
 
+With `COMPILATION_CACHE_ENABLE_CACHING`, debug info can call the folders of a build `/^src` and the like;
+`compilation-prefix-map.json` next to a target's object files says what they are. Its explicit modules are only in the
+cache, so the reloaded file finds its modules without them, and the first reload takes a few seconds more.
+
 When an object file is newer than the app's start, somebody has built since. It is loaded as it is and nothing is
 compiled.
 

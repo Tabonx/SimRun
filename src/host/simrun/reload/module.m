@@ -134,8 +134,12 @@ static BOOL IsSwift(NSString *argument) {
     return !IsSwift(argument) || !access(argument.fileSystemRepresentation, F_OK);   // the driver gives up when one is gone
   }]];
   NSMutableArray<NSString *> *command =
-      [Without(arguments, [NSSet setWithObjects:@"-incremental", @"-use-frontend-parseable-output", @"-parseable-output", @"-v", nil],
-               [NSSet setWithObjects:@"-index-store-path", @"-index-unit-output-path", nil]) mutableCopy];
+      [Without(arguments, [NSSet setWithObjects:@"-incremental", @"-use-frontend-parseable-output", @"-parseable-output", @"-v", @"-cache-compile-job", nil],
+               [NSSet setWithObjects:@"-index-store-path", @"-index-unit-output-path", @"-cas-path", @"-cas-plugin-path", @"-cas-plugin-option",
+                                     @"-scanner-prefix-map", @"-scanner-prefix-map-sdk", @"-scanner-prefix-map-toolchain", nil]) mutableCopy];
+  if ([arguments containsObject:@"-cache-compile-job"]) {   // its modules are only in the cache
+    [command removeObject:@"-explicit-module-build"];
+  }
   [command addObjectsFromArray:@[ @"-driver-print-jobs", @"-driver-batch-count", @"1", @"-driver-filelist-threshold", @"1000000" ]];
   if (![command containsObject:@"-enable-batch-mode"] && ![command containsObject:@"-whole-module-optimization"] && ![command containsObject:@"-wmo"]) {
     [command addObject:@"-enable-batch-mode"];
