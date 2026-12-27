@@ -222,6 +222,7 @@ static BOOL IsSwift(NSString *argument) {
     }
   }
   [key addObject:[SRModified(description) description]];
+  [key addObject:[SRModified(NSBundle.mainBundle.executablePath) description] ?: @""];   // another simrun can make other commands
   SRModule *module = [[SRModule alloc] init];
   NSDictionary *cached = [NSDictionary dictionaryWithContentsOfFile:file];
   if ([cached[@"key"] isEqual:key]) {
