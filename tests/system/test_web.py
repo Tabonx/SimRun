@@ -97,6 +97,7 @@ class Page(AppTest):
     def test_fill_right_after_another_field(self):
         problems = self.show("<input aria-label=Name><textarea aria-label=Bio></textarea><div contenteditable aria-label=Note>old</div>", """
             const field = name => app.getByRole('textbox', { name }), problems = [];
+            await field('Note').fill('first');
             for (let after = 100; after <= 350; after += 80) {
               await field('Name').tap(); await sleep(500);
               const tapped = field('Bio').tap();
