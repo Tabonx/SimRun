@@ -38,7 +38,8 @@ await expect(app.getByRole("text", { name: "2", exact: true })).toBeVisible();
 ```
 
 `simrun eval` prints the script's console output as it happens, then its value (strings as they are, anything else
-as JSON), then with `--snapshot` the screen once the UI has settled. A thrown exception, a failed assertion included,
+as JSON), then with `--snapshot` the screen once the UI has settled. If the script has printed its last snapshot itself,
+only what has changed since follows, or nothing. A thrown exception, a failed assertion included,
 goes to stderr with where it was thrown, and the exit status is 1 ([cli.md](cli.md) has the others, and `--json`):
 
 ```

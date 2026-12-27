@@ -181,6 +181,7 @@ static JSContext *SRContext(void) {
   NSString *_source;
   uint32_t _flags;
   void (^_emit)(uint32_t, NSString *);
+  JSValue *_printed;           // the last snapshot, if this script has printed it (js/snapshot.js)
   JSValue *_state;             // internal.run while this script's code runs (js/run.js)
   double _sliceStart;
   BOOL _ended;                 // its outcome is known: what it still prints goes to the app's stderr
@@ -307,6 +308,7 @@ static JSContext *SRContext(void) {
     if (self->_ended) {
       LOG("console (after its script finished): %s", line.UTF8String);
     } else {
+      [self printed:line];
       self->_emit(SR_SCRIPT_LOG, line);
     }
   };
@@ -385,11 +387,21 @@ static JSContext *SRContext(void) {
   }
 }
 
+// With --json the screen has a field of its own, whatever the script prints.
+- (void)printed:(NSString *)text {
+  if (!(_flags & SR_SCRIPT_FLAG_JSON)) {
+    JSValue *snapshot = [gInternal invokeMethod:@"printedSnapshot" withArguments:@[ text ]];
+    _printed = snapshot.isObject ? snapshot : _printed;
+  }
+}
+
 // The script's outcome, after what the screen looks like once the UI has settled if that was asked for. The snapshot is
 // a script of its own: this one may have been cancelled.
 - (void)end:(uint32_t)kind text:(NSString *)text {
   _ended = YES;
+  [self printed:text];
   void (^emit)(uint32_t, NSString *) = _emit;
+  JSValue *printed = _printed;
   if (!(_flags & SR_SCRIPT_FLAG_SNAPSHOT) || (_cancelled && !_cancelReason)) {
     emit(kind, text);
     return;
@@ -399,8 +411,10 @@ static JSContext *SRContext(void) {
   look->_ended = YES;
   dispatch_async(dispatch_get_main_queue(), ^{
     [look perform:^{
-      [look when:[gInternal invokeMethod:@"afterScript" withArguments:@[]] then:^(JSValue *snapshot) {
-        emit(SR_SCRIPT_SNAPSHOT, [snapshot toString]);
+      [look when:[gInternal invokeMethod:@"afterScript" withArguments:printed ? @[ printed ] : @[]] then:^(JSValue *snapshot) {
+        if (snapshot.isString) {
+          emit(SR_SCRIPT_SNAPSHOT, [snapshot toString]);
+        }
         emit(kind, text);
       } else:^(JSValue *e) {
         emit(SR_SCRIPT_SNAPSHOT, [NSString stringWithFormat:@"(no snapshot: %@)", [e toString]]);

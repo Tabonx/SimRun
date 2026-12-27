@@ -158,7 +158,8 @@ const refRanges = refs => {
   return runs.map(([a, b]) => a === b ? `e${a}` : `e${a}-e${b}`).join(' ');
 };
 
-let printed;   // the last snapshot: ref -> line
+let before;   // the last snapshot: ref -> line
+let whole;    // that one's text and `all`; undefined if it was only a diff
 
 // diff: only what is new (+) or different (~) since the last snapshot and which refs are gone, unless the whole screen is
 // shorter. While a page is being pushed or presented its elements are half there: that is waited for.
@@ -167,8 +168,7 @@ internal.snapshot = async ({ all = false, diff = false } = {}) => {
   const elements = await internal.collect();
   const onScreen = e => e.visible && { ...e, parts: e.parts?.filter(part => part.visible) };
   const shown = all ? elements : elements.map(onScreen).filter(Boolean);
-  const before = printed;
-  printed = new Map(internal.withParts(shown).map(e => [e.ref, internal.describe(e)]));
+  const old = before, now = before = new Map(internal.withParts(shown).map(e => [e.ref, internal.describe(e)]));
   const lines = layOut(shown, internal.describe);
   if (!lines.length) {
     lines.push(elements.length ? '(nothing accessible on screen)' : '(no accessibility elements)');
@@ -178,23 +178,36 @@ internal.snapshot = async ({ all = false, diff = false } = {}) => {
     lines.push(`(${hidden} more off screen: app.snapshot({ all: true }) lists them)`);
   }
   const full = lines.join('\n');
-  if (!diff || !before) {
+  whole = { text: full, all };
+  if (!diff || !old) {
     return full;
   }
   const changes = layOut(shown, e => {
-    const line = printed.get(e.ref), old = before.get(e.ref);
-    return line === old ? null : `${old === undefined ? '+' : '~'} ${line}`;
+    const line = now.get(e.ref), was = old.get(e.ref);
+    return line === was ? null : `${was === undefined ? '+' : '~'} ${line}`;
   });
-  const gone = [...before.keys()].filter(ref => !printed.has(ref));
+  const gone = [...old.keys()].filter(ref => !now.has(ref));
   if (gone.length) {
     changes.push(`no longer on screen: ${refRanges(gone)}`);
   }
   const text = changes.join('\n') || '(no change)';
-  return text.length < full.length ? text : full;
+  if (text.length >= full.length) {
+    return full;
+  }
+  whole = undefined;
+  return text;
 };
 
-// --snapshot: the screen once the UI has settled after a script.
-internal.afterScript = async () => {
+// The last snapshot if it is in what a script prints.
+internal.printedSnapshot = text => whole && text.includes(whole.text) ? whole : undefined;
+
+// --snapshot: the screen once the UI has settled after a script. If the script has printed the last snapshot itself, only
+// what has changed since, or undefined.
+internal.afterScript = async printed => {
   await internal.waitForIdle({ resume: true });
-  return internal.snapshot();
+  if (!printed || printed !== whole) {
+    return internal.snapshot();
+  }
+  const text = await internal.snapshot({ all: whole.all, diff: true });
+  return whole ? text : text === '(no change)' ? undefined : `(what has changed since the snapshot above)\n${text}`;
 };
