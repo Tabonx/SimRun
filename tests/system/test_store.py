@@ -11,9 +11,12 @@ PRODUCTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Products.st
 class Purchases(AppTest):
     def setUp(self):
         self.launch(arguments=("-show", "store"))
-        self.store("use", PRODUCTS)
+        if simrun_json("store", self.app)[0]:   # the tests before have left no file
+            self.store("use", PRODUCTS)
+            self.launch(arguments=("-show", "store"))   # one that ran before hears of purchases only after a while
+        self.store("ask-to-buy", "off")
+        self.store("fail", "off")
         self.store("clear")   # the next transaction is 0
-        self.launch(arguments=("-show", "store"))   # one that ran before hears of purchases only after a while
 
     def store(self, *args):
         status, value = simrun_json("store", self.app, *args)

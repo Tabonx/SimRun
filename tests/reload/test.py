@@ -39,13 +39,33 @@ def check(what, ok, detail=""):
 class App:
     command = []
 
-    def __init__(self, name, folder=WORK, settings=()):
+    def __init__(self, name, folder=WORK, settings=(), touched=None):
+        """Built with xcodebuild, and once more after an edit of `touched` that changes nothing. The build is kept for the next
+        run, at the same path, until its sources, its settings or Xcode change."""
         self.name = name
         self.settings = settings
         self.project = folder / name
         shutil.rmtree(self.project, ignore_errors=True)
-        shutil.copytree(ROOT / "tests/reload" / name, self.project)
-        self.build()
+        self.path = self.project / f"dd/Build/Products/Debug-iphonesimulator/{name}.app"
+        kept = WORK / f"{name}.{self.digest(touched)}.kept"
+        if not kept.exists():
+            for old in WORK.glob(f"{name}.*.kept"):
+                shutil.rmtree(old)
+            shutil.copytree(ROOT / "tests/reload" / name, self.project)
+            self.build()
+            if touched:
+                self.edit(touched)
+                self.build()
+            self.project.rename(kept)
+        subprocess.run(["cp", "-Rcp", kept, self.project], check=True)
+
+    def digest(self, touched):
+        xcode = Path(subprocess.run(["xcode-select", "-p"], capture_output=True, text=True, check=True).stdout.strip()).parent / "version.plist"
+        digest = hashlib.sha256(xcode.read_bytes() + repr((self.arguments(), touched)).encode())
+        sources = ROOT / "tests/reload" / self.name
+        for file in sorted(file for file in sources.rglob("*") if file.is_file()):
+            digest.update(str(file.relative_to(sources)).encode() + b"\0" + hashlib.sha256(file.read_bytes()).digest())
+        return digest.hexdigest()[:16]
 
     def arguments(self):
         return ["build", "-project", self.project / f"{self.name}.xcodeproj", "-scheme", self.name, "-configuration", "Debug",
@@ -59,7 +79,6 @@ class App:
             status = subprocess.run([*slot, "xcodebuild", *self.arguments()], cwd=self.project, stdout=output, stderr=output).returncode
         if status:
             sys.exit(f"{name} doesn't build, see {log}")
-        self.path = self.project / f"dd/Build/Products/Debug-iphonesimulator/{name}.app"
 
     def start(self, *options):
         simrun("quit", self.name)
@@ -114,10 +133,8 @@ class App:
 
 
 def solo():
-    app = App("Solo")
     counter, theme, store, legacy = (f"Sources/{name}.swift" for name in ("CounterView", "Theme", "Store", "Legacy"))
-    app.edit(counter)
-    app.build()   # leaves CounterView.o, older than the file: it would be the same
+    app = App("Solo", touched=counter)   # leaves CounterView.o, older than the file: it would be the same
     app.start()
     app.tap("Counter")
     app.tap("Tap")
@@ -263,11 +280,8 @@ def sui():
     app = App.__new__(App)
     app.name, app.project, app.path = "SUI", source.parent, source.parent / "SUI.app"
     shutil.rmtree(app.path, ignore_errors=True)
-    app.path.mkdir()
-    shutil.copy(ROOT / "tests/apps/swiftui/Info.plist", app.path)
+    shutil.copytree(ROOT / "build/apps/SUI.app", app.path)   # `make test-apps` ran the command below
     command = ["xcrun", "-sdk", "iphonesimulator", "swiftc", "-target", "arm64-apple-ios17.0-simulator", "-parse-as-library", str(source)]
-    subprocess.run([*command, "-o", app.path / "SUI"], check=True)
-    subprocess.run(["codesign", "-f", "-s", "-", app.path], check=True, capture_output=True)
     app.start("--reload")
     app.tap("Row 1")
     app.edit("SUI.swift", ('Text("Detail \\(i)")', 'Text("DETAIL \\(i)").bold()'))

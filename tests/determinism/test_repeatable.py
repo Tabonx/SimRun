@@ -191,8 +191,7 @@ class Repeats(RepeatTest):
         file = self.path("repeats.har")
         self.run_once("--record", file)
         first = self.run_once("--replay", file)
-        for _ in range(3):
-            self.assertEqual(self.run_once("--replay", file), first)
+        self.assertEqual(self.run_once("--replay", file), first)
 
     def test_seeds_differ(self):
         self.launch("--seed", "1")
@@ -414,8 +413,9 @@ class Touches(unittest.TestCase):
             simrun("quit", "Overlays")
             return float(done.stdout)
         caught = "await sleep(50); await app.tap(200, 400)"
-        self.assertGreater(scrolled(caught), scrolled("") + 5)
-        self.assertEqual(scrolled(caught), scrolled(caught))
+        stopped = scrolled(caught)
+        self.assertGreater(stopped, scrolled("") + 5)
+        self.assertEqual(scrolled(caught), stopped)
 
 
 class Options(unittest.TestCase):

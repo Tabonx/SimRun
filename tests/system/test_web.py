@@ -75,7 +75,9 @@ class Page(AppTest):
 
     def show(self, body, script):
         """what `script` returns with `body` on the page, whose buttons say in `document.title` that they were hit"""
-        self.launch()
+        if self.share():   # with a web view of its own
+            self.eval("""objc.send(objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow"), "setRootViewController:",
+                                   objc.send(objc.send("VC", "alloc"), "init"))""")
         return self.eval(f"""await web.waitFor('h1');
             await web.evaluate(html => {{
               document.body.innerHTML = html; document.title = '';
