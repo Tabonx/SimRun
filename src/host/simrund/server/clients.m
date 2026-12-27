@@ -1,5 +1,6 @@
 // clients.m — `simrun`'s requests, over the socket (server.h, simrund_proto.h).
 #import "server.h"
+#import "inspector/layers.h"
 #import "session/scriptrun.h"
 
 @implementation SRServer (Clients)
@@ -306,7 +307,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
   __block id token = nil;
   __block BOOL closed = NO;
-  __block int stage = 0;   // 0: waiting for the tree; 1 (check): waiting for the fresh tree; 2: watching; 3 (at): waiting for the element
+  __block int stage = 0;   // 0: waiting for the tree; 1 (check): waiting for the fresh tree; 2: watching; 3 (at): waiting for the elements
   __block NSString *before = nil;
   void (^finish)(NSDictionary *) = ^(NSDictionary *last) {
     if (closed) {
@@ -352,7 +353,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         NSArray<NSDictionary *> *layers = m.layerList;
         NSMutableArray *listed = [NSMutableArray array];
         for (NSNumber *nid in there) {
-          [listed addObjectsFromArray:[layers filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"id == %@", nid]]];
+          NSMutableDictionary *layer = [[layers filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"id == %@", nid]].firstObject mutableCopy];
+          CGRect r = [m screenRectOfNode:nid];
+          layer[@"screen"] = @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
+          [listed addObject:layer];
         }
         reply[@"layers"] = at ? listed : layers;
       }
@@ -364,8 +368,9 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       }
       if (at) {
         stage = 3;
-        SRAskApp(s, [NSString stringWithFormat:@"return { at: await app.ax.at(%f, %f), all: await app.ax.elements() }", point.x, point.y], ^(NSDictionary *there) {
-          reply[@"element"] = [there isKindOfClass:NSDictionary.class] ? [m elementSeenAt:point among:there[@"at"] all:there[@"all"]] : nil;
+        SRElementsAt(s, point, ^(NSArray *elements, NSString *text) {
+          reply[@"elements"] = elements;
+          reply[@"tree"] = [lines stringByAppendingFormat:@"%@\n", text];
           finish(reply);
         });
         return;

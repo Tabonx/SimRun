@@ -38,7 +38,7 @@ Since then:
 simrun inspect Showcase                 # the tree as text
 simrun inspect Showcase --png copy.png  # and the copy as the Mac draws it
 simrun inspect Showcase --png 3d.png --3d   # spread out in 3D
-simrun inspect Showcase --at 200,300    # the element at this point, and the layers there, front to back
+simrun inspect Showcase --at 200,300    # the layers at this point, front to back, and the elements there
 simrun inspect Showcase --watch         # then a line per update, until Ctrl-C
 simrun inspect Showcase --check         # does the live copy match a fresh one from the app?
 ```
@@ -60,8 +60,8 @@ and what isn't at its default: bounds origin (a scroll offset), hidden, alpha, t
 background, border, corner radius, shadow, contents, gradient, path, filters. Masks are listed under their layer as
 `mask:`.
 
-`--at` lists what [Pick](#what-a-click-selects) goes through: first the layers that draw something at the point, then the clear ones.
-Its first line names [the element](#which-element-it-is) one sees there, as `element: app.getByRole('button', { name: 'Play' })`.
+`--at` lists what [Pick](#what-a-click-selects) goes through: first the layers that draw something at the point, then the clear ones,
+each with its frame on the screen as `screen=`. Then come [the accessibility elements](#elements-at-a-point) there, each with its role, name, locator and frame.
 
 ## How it works
 
@@ -255,27 +255,12 @@ down, the clear ones last, so every layer can be reached.
 3D stacks its planes in the same order, and the line of sight picks among them by the same rule. With Outlines on, a clear layer
 can be picked there too.
 
-### Which element it is
+### Elements at a point
 
-The app gives the accessibility elements whose frames hold the point, the smallest first (`app.ax.at`,
-[scripting.md](scripting.md)). The first that one sees there is named (`-elementSeenAt:among:all:`): the front layer at the point
-that isn't the element's own is behind the element's picture.
-
-What is an element's own depends on the view it is in, which the app sends as `node`:
-- A UIKit view that is an element itself has all layers in it, wherever they stick out. So has a web view for the elements of
-  its page.
-- Elements that share a view, as SwiftUI's do, have only the layers in it that show within their frame. Only the part that shows
-  counts: a poster that fills its button and is clipped fits. The picture is the largest of these layers that doesn't fit into a
-  smaller element too. An element that draws nothing is seen only if nothing in its view is drawn at the point.
-
-When in doubt no element is named, since a locator of something hidden misleads more than none. Frames alone can't decide these:
-- A SwiftUI element that draws beyond its frame, such as a wide border, a rotated view or a picture that isn't clipped, looks
-  like one with a cover over it. It isn't named where that layer is in front.
-- A SwiftUI element isn't named when a smaller one that it covers has its text in the same place.
-- The selected item of a tab bar isn't named: its highlight is a layer of the bar in front of it.
-- The other way round, a cover that is no element itself and fits into the frame of a SwiftUI element counts as part of it, so
-  that element is named.
-- A web page isn't asked what covers what in it.
+`simrun inspect --at` and Copy for Agent list the accessibility elements whose frames hold the point, the smallest first
+(`app.ax.at`, [scripting.md](scripting.md)). Covered ones are among them, and nothing says which one is seen: SwiftUI doesn't tell
+which layer is whose, and layers are often larger than their element. So compare the list with the front layer: the element that is
+seen usually has about that layer's frame on the screen, or holds it. The text shows 10 at most and says how many are left out. `--json` has all.
 
 ### Moving around
 
@@ -300,9 +285,9 @@ in 2D and 3D. Selecting a layer anywhere selects it everywhere.
 - **Live, 2D, 3D.** Live is the app itself. 2D and 3D are its layers [of one moment](#one-moment).
 - **Pick** works in Live. A click then selects a layer and doesn't reach the app, while scrolling still does. In 2D and 3D a
   click always selects. The layer that a click would select is outlined under the pointer.
-- **Copy for Agent** starts with [the element](#which-element-it-is) one sees at the clicked point, with the locator that finds it in
-  `simrun eval`, its value and frame. Then come the layer with its node for `simrun inspect`, its view
-  controller, its place in the tree from that controller's view down, the texts one sees in it (up to 10), and what was changed by hand.
+- **Copy for Agent** has the clicked point, the layer with its node for `simrun inspect`, its view controller, its place in the tree
+  from that controller's view down, [the elements](#elements-at-a-point) at the point and what was changed by hand. For a layer
+  selected in the tree they are those at the middle of its part on the screen.
 - **No layers.** An app launched with `SCRIPT_DISABLE=1` can't be asked for them, and a suspended one answers once it goes on.
   The tab says so.
 - **Tree.**

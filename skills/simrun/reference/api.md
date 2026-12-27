@@ -132,8 +132,6 @@ These work too: `click`, `textContent`, `innerText`, `inputValue`, `pressSequent
   visible,                        // on screen at all
   tapPoint,                       // { x, y }: the activation point; tap() may choose a better one
   groups,                         // the containers it is in, outermost first: [{ kind, name }]
-  node,                           // { id, own }: the layer of its view in `simrun inspect`, and whether the view is its own;
-                                  // null before the first look at the layers
   parts }                         // records of the other things to tap within it, if any
 ```
 
@@ -172,7 +170,7 @@ error shows what was expected and what was found.
 | `app.screen()` | `{ width, height, scale }`, in points. |
 | `app.setDefaultTimeout(ms)` | Sets the timeout for actions, `waitFor` and `expect`. |
 | `await app.ax.elements({ all })` | The elements as records, on screen only unless `all` is set. |
-| `await app.ax.at(x, y)` | The elements at a point, covered ones too, the smallest first, each with `locator`: the code that finds it. `simrun inspect <app> --at x,y` names the one that is seen. |
+| `await app.ax.at(x, y)` | The elements at a point, covered ones too, the smallest first, each with `locator`: the code that finds it. To tell which one is seen, compare them with the front layer of `simrun inspect <app> --at x,y`. |
 | `await app.ax.tree({ all })` | The raw accessibility tree with class names. `all` includes containers. |
 | `app.views()` | The view hierarchy as indented text, with class names and frames. |
 

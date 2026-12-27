@@ -15,8 +15,9 @@
 - `app.tap(x, y)` and `app.swipe(x0, y0, x1, y1)`, in points; `app.screen()` has the size. Swipe up to scroll down. `app.scrollToEnd()` goes
   to the end of a list.
 - `simrun inspect MyApp` prints every layer with its view, frame, colors and corner radius. `--set <id>
-  'backgroundColor=[1,0,0,1]'` changes one live, to try a fix before editing code. `--at 200,300` names the element
-  one sees at a point (`element: app.getBy…`) and lists the layers there, the front one that one can see first.
+  'backgroundColor=[1,0,0,1]'` changes one live, to try a fix before editing code. `--at 200,300` lists the layers
+  at a point, the front one first, then the elements there with their locators, the smallest first. Some may be covered: the one
+  that is seen usually has about the front layer's frame (`screen=`), or holds it.
 - `app.views()` prints the view hierarchy.
 - `objc.send(target, "selector:", …args)` calls into the app, for example
   `objc.send(objc.send("NSUserDefaults", "standardUserDefaults"), "setBool:forKey:", true, "hasSeenOnboarding")`.

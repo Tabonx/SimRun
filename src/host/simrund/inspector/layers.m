@@ -9,7 +9,7 @@
 #import "session/session.h"
 #import "session/stateview.h"
 
-static const NSUInteger kTexts = 10;
+static const NSUInteger kElements = 10;
 typedef NS_ENUM(NSInteger, SRLook) { SRLookLive, SRLookFlat, SRLook3D };
 
 @implementation SRLayersView {
@@ -398,6 +398,34 @@ static NSString *Shown(id value) {
 static NSString *Place(CGRect r) {
   return [NSString stringWithFormat:@"x %@, y %@, %@ × %@", Shown(@(r.origin.x)), Shown(@(r.origin.y)), Shown(@(r.size.width)), Shown(@(r.size.height))];
 }
+static NSString *Spot(CGPoint p) {
+  return [NSString stringWithFormat:@"%@, %@", Shown(@(round(p.x))), Shown(@(round(p.y)))];
+}
+static NSString *Said(NSString *before, NSString *text) {
+  return text.length ? [NSString stringWithFormat:@"%@ “%@”", before, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "]] : @"";
+}
+void SRElementsAt(SRSession *session, CGPoint p, void (^done)(NSArray<NSDictionary *> *, NSString *)) {
+  SRAskApp(session.suspended ? nil : session, [NSString stringWithFormat:@"return await app.ax.at(%f, %f)", p.x, p.y], ^(NSArray<NSDictionary *> *elements) {
+    if (![elements isKindOfClass:NSArray.class]) {
+      done(nil, @"The accessibility elements there couldn’t be read.");
+      return;
+    }
+    if (!elements.count) {
+      done(elements, [NSString stringWithFormat:@"No accessibility element is at %@.", Spot(p)]);
+      return;
+    }
+    NSMutableArray *lines = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"Accessibility elements at %@, the smallest first. Some may be covered:", Spot(p)]];
+    for (NSDictionary *e in [elements subarrayWithRange:NSMakeRange(0, MIN(elements.count, kElements))]) {
+      NSDictionary *f = e[@"frame"];
+      CGRect frame = CGRectMake([f[@"x"] doubleValue], [f[@"y"] doubleValue], [f[@"width"] doubleValue], [f[@"height"] doubleValue]);
+      [lines addObject:[NSString stringWithFormat:@"- %@%@%@, %@, %@", e[@"role"], Said(@"", e[@"name"]), Said(@", value", e[@"value"]), e[@"locator"], Place(frame)]];
+    }
+    if (elements.count > kElements) {
+      [lines addObject:[NSString stringWithFormat:@"- and %lu larger, which `app.ax.at` lists too", (unsigned long)(elements.count - kElements)]];
+    }
+    done(elements, [lines componentsJoinedByString:@"\n"]);
+  });
+}
 - (NSString *)nameOf:(NSNumber *)nid {
   NSDictionary *p = _mirror.nodes[nid].props;
   return SRReadableClassName(p[@"view"] ?: p[@"class"]);
@@ -405,8 +433,9 @@ static NSString *Place(CGRect r) {
 - (void)describeForAgent:(void (^)(NSString *))done {
   NSDictionary *p = _selected ? _mirror.nodes[_selected].props : nil;
   NSMutableArray<NSString *> *lines = [NSMutableArray array];
-  CGRect r = p ? [_mirror screenRectOfNode:_selected] : CGRectNull;
+  CGRect r = [_mirror screenRectOfNode:_selected], seen = CGRectIntersection(r, _mirror.rootLayer.bounds);
   if (p) {
+    [lines addObject:_where ? [NSString stringWithFormat:@"A person has clicked on the app’s screen at %@.", Spot(_where.pointValue)] : @"A person has selected a layer."];
     NSMutableArray *path = [NSMutableArray array];
     NSString *controller = nil;
     for (NSNumber *nid in [_tree pathOf:_selected]) {
@@ -425,7 +454,7 @@ static NSString *Place(CGRect r) {
       [lines addObject:[@"Its place in the tree: " stringByAppendingString:[path componentsJoinedByString:@" > "]]];
     }
     if (_scene && _missed) {
-      [lines addObject:[NSString stringWithFormat:@"The layer is as it was at %@. The app has changed since, and the element is the one there now.", _heldAt]];
+      [lines addObject:[NSString stringWithFormat:@"The layer is as it was at %@. The app has changed since, and the elements are those there now.", _heldAt]];
     }
   }
   NSMutableArray *changed = [NSMutableArray array];
@@ -437,71 +466,15 @@ static NSString *Place(CGRect r) {
   if (changed.count) {
     [changed insertObject:@"Changed by hand in the running app, not in its code:" atIndex:0];
   }
-  NSString *where = _where ? [NSString stringWithFormat:@"A person has clicked on the app’s screen at %@, %@.", Shown(@(round(_where.pointValue.x))), Shown(@(round(_where.pointValue.y)))] : @"A person has selected a layer.";
-  void (^finish)(NSDictionary *) = ^(NSDictionary *there) {
-    NSDictionary *element = [there[@"element"] isKindOfClass:NSDictionary.class] ? there[@"element"] : nil;
-    NSArray<NSString *> *texts = there[@"texts"];
-    if (element) {
-      NSString *value = [element[@"value"] length] ? [NSString stringWithFormat:@", value “%@”", element[@"value"]] : @"";
-      [lines insertObject:[NSString stringWithFormat:@"The element there, for `simrun eval`: %@%@, %@", element[@"locator"], value, Place(SRFrameOf(element))] atIndex:0];
-    } else if (p && !there) {
-      [lines addObject:@"Its accessibility element couldn’t be read."];
-    }
-    if (texts.count > kTexts) {
-      [lines addObject:[NSString stringWithFormat:@"More than %lu texts are in it.", (unsigned long)kTexts]];
-    } else if (texts.count) {
-      [lines addObject:[@"Texts in it: " stringByAppendingString:[texts componentsJoinedByString:@", "]]];
-    }
-    if (p) {
-      [lines insertObject:where atIndex:0];
-    }
+  void (^finish)(NSArray *, NSString *) = ^(NSArray *elements, NSString *text) {
+    [lines addObjectsFromArray:text ? @[ text ] : @[]];
     [lines addObjectsFromArray:changed];
     done(lines.count ? [lines componentsJoinedByString:@"\n"] : nil);
   };
-  if (CGRectIsNull(r)) {
-    finish(@{});
-  } else if (!_token || _session.suspended) {
-    finish(nil);
+  if (p && (_where || !CGRectIsNull(seen))) {
+    SRElementsAt(_token ? _session : nil, _where ? _where.pointValue : CGPointMake(CGRectGetMidX(seen), CGRectGetMidY(seen)), finish);
   } else {
-    [self elementIn:r at:_where then:finish];
+    finish(nil, nil);
   }
-}
-// The accessibility element at the point, else the one that the frame is in or that is alone in it, and what others in it are
-// called: the layers have only pictures of the text.
-- (void)elementIn:(CGRect)r at:(NSValue *)where then:(void (^)(NSDictionary *there))done {
-  NSString *source = [NSString stringWithFormat:@"const [x, y, w, h] = [%f, %f, %f, %f];\n"
-                                                 "const all = await app.ax.elements(), inside = all.filter(({ frame: f }) => Math.abs(f.x + f.width / 2 - x - w / 2) <= w / 2 && Math.abs(f.y + f.height / 2 - y - h / 2) <= h / 2);\n"
-                                                 "const f = inside.length === 1 ? inside[0].visibleFrame : { x, y, width: w, height: h };\n"
-                                                 "const point = %@ ?? [f.x + f.width / 2, f.y + f.height / 2];\n"
-                                                 "return { point, all, inside, at: await app.ax.at(...point) };",
-                                                r.origin.x, r.origin.y, r.size.width, r.size.height,
-                                                where ? [NSString stringWithFormat:@"[%f, %f]", where.pointValue.x, where.pointValue.y] : @"null"];
-  SRLayerMirror *mirror = _mirror;
-  SRAskApp(_session, source, ^(NSDictionary *answer) {
-    if (![answer isKindOfClass:NSDictionary.class]) {
-      done(nil);
-      return;
-    }
-    NSArray<NSDictionary *> *inside = answer[@"inside"];
-    NSDictionary *element = [mirror elementSeenAt:CGPointMake([answer[@"point"][0] doubleValue], [answer[@"point"][1] doubleValue]) among:answer[@"at"] all:answer[@"all"]];
-    if (!where && inside.count != 1 && !CGRectContainsRect(CGRectInset(SRFrameOf(element), -1, -1), r)) {
-      element = nil;
-    }
-    NSMutableArray *texts = [NSMutableArray array];
-    for (NSDictionary *e in inside) {
-      if (texts.count > kTexts) {
-        break;
-      }
-      CGRect f = SRFrameOf(e);
-      if (![e[@"ref"] isEqual:element[@"ref"]] && [mirror elementSeenAt:CGPointMake(CGRectGetMidX(f), CGRectGetMidY(f)) among:@[ e ] all:answer[@"all"]]) {
-        for (NSString *text in @[ e[@"name"] ?: @"", e[@"value"] ?: @"" ]) {
-          if ([text isKindOfClass:NSString.class] && text.length) {
-            [texts addObject:[NSString stringWithFormat:@"“%@”", text.length > 200 ? [text substringToIndex:200] : text]];
-          }
-        }
-      }
-    }
-    done(@{ @"element": element ?: NSNull.null, @"texts": texts });
-  });
 }
 @end

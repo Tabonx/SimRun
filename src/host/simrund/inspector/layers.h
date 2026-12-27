@@ -5,6 +5,10 @@
 
 @class SRSession;
 
+// The accessibility elements at `p` as app.ax.at gives them, covered ones too, nil if the app doesn't answer, and what an agent
+// is told of them.
+void SRElementsAt(SRSession *session, CGPoint p, void (^done)(NSArray<NSDictionary *> *elements, NSString *text));
+
 @interface SRLayersView : SRInspectorTabView
 @property (copy) dispatch_block_t onCopy;
 // The run's, nil: it has ended, and its last layers stay.

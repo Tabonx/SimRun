@@ -674,35 +674,8 @@ struct SurfacesPage: UIViewControllerRepresentable {
           }
           Text("Opaque").padding(20).background(.white)
         }
-        HStack {
-          VStack { Poster(name: "Poster"); Poster(name: "Poster on gray", back: .gray) }
-          Spacer()
-          ZStack {
-            VStack { Poster(name: "Hidden poster"); Poster(name: "Hidden poster on gray", back: .gray) }
-            Button {} label: { Color.black.frame(width: 90, height: 100) }.accessibilityLabel("Player")
-          }
-        }
+        VStack { Text("Party 🎉"); Text("Slanted").italic(); Text("Čas") }.frame(maxWidth: .infinity, alignment: .leading)
       }
-    }
-  }
-  // A picture that fills its button and is cut off at its edges.
-  struct Poster: View {
-    let name: String
-    var back: Color?
-    static let wide = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 100)).image { context in
-      UIColor.systemTeal.setFill()
-      context.fill(CGRect(x: 0, y: 0, width: 400, height: 100))
-    }
-    var body: some View {
-      Button {} label: {
-        ZStack {
-          back
-          Image(uiImage: Self.wide).resizable().scaledToFill()
-        }
-        .frame(width: 80, height: 40)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-      }
-      .accessibilityLabel(name)
     }
   }
 }

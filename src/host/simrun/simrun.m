@@ -173,8 +173,8 @@ static const char kUsageText[] =
   "  inspect <pid | app> [-p <profile>] [--watch] [--at <x>,<y>] [--png <file> [--3d]] [--check]\n"
   "          [--set <id> <key>=<json>]\n"
   "                             print the app's layer tree as SimRun copies it (View > Show Layers shows it);\n"
-  "                             --watch: then a line per update until Ctrl-C; --at: the element one sees at this\n"
-  "                             point and the layers there, front to back, clear ones last; --png: save the\n"
+  "                             --watch: then a line per update until Ctrl-C; --at: the layers at this point, front to\n"
+  "                             back, clear ones last, and the elements there, covered ones too; --png: save the\n"
   "                             copy as drawn on the Mac (--3d: spread out in depth, as its 3D view); --check: compare\n"
   "                             the live copy with a fresh one (exits 1 if they differ); --set: change a layer (hidden,\n"
   "                             opacity, masksToBounds, backgroundColor, borderWidth, borderColor, cornerRadius,\n"
@@ -559,12 +559,9 @@ static int Inspect(NSArray<NSString *> *args) {
     if (tree) {
       if (gJSON) {
         NSMutableDictionary *found = [@{ @"layers": msg[@"layers"] ?: @[] } mutableCopy];
-        found[@"element"] = msg[@"element"];
+        found[@"elements"] = msg[@"elements"];
         PrintJSON(found);
       } else {
-        if ([msg[@"element"] isKindOfClass:NSDictionary.class]) {
-          Print([@"element: " stringByAppendingString:msg[@"element"][@"locator"]]);
-        }
         fputs(tree.UTF8String, stdout);
       }
       fflush(stdout);

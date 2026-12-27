@@ -101,10 +101,6 @@ static NSNumber *SRId(CALayer *layer) {
   return n;
 }
 
-NSNumber *SRInspectNodeOf(CALayer *layer) {
-  return layer ? [gIds objectForKey:layer] : nil;
-}
-
 // Whether `l` is in the tree under the screen: under one of the windows' layers, through superlayers and masks.
 static BOOL SRReachable(CALayer *l, NSSet<CALayer *> *windowLayers) {
   for (int depth = 0; l && depth < 1000; depth++) {
