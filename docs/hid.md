@@ -85,6 +85,9 @@ A finger lifts no sooner than 20 ms after UIKit has handled its touch-down. A bu
 at once, and a `UISwitch` ignores a touch shorter than 10 ms. Whether it has is in the touches event of the finger's own
 window: each scene has one, and in SpringBoard `-[UIApplication _touchesEvent]` is nil or lacks the touch.
 
+A main thread that was blocked gets to the timer of a `UILongPressGestureRecognizer` before a lift that came in the
+meantime. When `-enoughTimeElapsed:` is late, it therefore waits 20 ms and counts only if the finger is still down.
+
 ### Keyboard events (`SRHIDKeyUsage`)
 - `IOHIDEventCreateKeyboardEvent(page 7, usage, down)` plus a fixed sender ID.
 - `BKSHIDEventSetSimpleInfo(e, source = 1 externalKeyboard, 0, NULL, contextID = key window's _contextId, NO)`. Without
