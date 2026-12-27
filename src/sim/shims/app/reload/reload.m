@@ -31,7 +31,7 @@ static double Now(void) {
   return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6;
 }
 
-// Xcode's cache of compilations has other names for the folders of a build (/^src). Next to a target's object files is what
+// A build with prefix mapping has other names for its folders (/^src). Next to a target's object files is what
 // they stand for.
 static NSString *Unmapped(NSString *source, NSString *object) {
   static NSMutableDictionary<NSString *, NSDictionary *> *maps;
@@ -41,16 +41,19 @@ static NSString *Unmapped(NSString *source, NSString *object) {
     NSData *data = [NSData dataWithContentsOfFile:[target stringByAppendingPathComponent:@"compilation-prefix-map.json"]];
     maps[target] = (data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil) ?: @{};
   }
-  NSString *name = [source componentsSeparatedByString:@"/"][1], *folder = maps[target][[@"/" stringByAppendingString:name]];
-  return folder ? [folder stringByAppendingString:[source substringFromIndex:name.length + 1]] : source;
+  for (NSString *name in maps[target]) {
+    if ([source hasPrefix:[name stringByAppendingString:@"/"]]) {
+      return [maps[target][name] stringByAppendingString:[source substringFromIndex:name.length]];
+    }
+  }
+  return source;
 }
 
 static NSString *SourceOf(const SRLinkedObject *object) {
   if (!object->directory || !object->file) {
     return nil;
   }
-  NSString *source = [@(object->directory) stringByAppendingPathComponent:@(object->file)];
-  return [source hasPrefix:@"/^"] ? Unmapped(source, @(object->path)) : source;
+  return Unmapped([@(object->directory) stringByAppendingPathComponent:@(object->file)], @(object->path));
 }
 
 static const char *Suffixed(const char *name, const char *const *suffixes, size_t count) {

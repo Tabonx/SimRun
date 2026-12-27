@@ -59,10 +59,10 @@ folder with other sources of the app, otherwise pass it by name. Xcode's build d
 is cached in `$TMPDIR/simrun-reload`, next to what each running app has loaded.
 
 With `COMPILATION_CACHE_ENABLE_CACHING`, debug info can call the folders of a build `/^src` and the like;
-`compilation-prefix-map.json` next to a target's object files says what they are. Its explicit modules are only in the
-cache, so a reload does without them: the compiler searches the build's folders, after the one with the interfaces of
-reloaded modules, and the dependency file (`.d`) of the build says which modules a module imports. The first reload takes
-a few seconds more.
+`compilation-prefix-map.json` next to a target's object files says what they are. Its explicit modules and its
+precompiled bridging header are only in the cache, so a reload does without them: the compiler searches the build's
+folders, after the one with the interfaces of reloaded modules, and the dependency file (`.d`) of the build says which
+modules a module imports. The first reload takes a few seconds more.
 
 When an object file is newer than the app's start, somebody has built since. It is loaded as it is and nothing is
 compiled.

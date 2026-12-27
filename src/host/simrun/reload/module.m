@@ -141,6 +141,9 @@ static BOOL IsSwift(NSString *argument) {
   if ([arguments containsObject:@"-cache-compile-job"]) {   // its modules are only in the cache
     [command removeObject:@"-explicit-module-build"];
   }
+  if (![command containsObject:@"-explicit-module-build"]) {   // a precompiled bridging header is there too, or was a temporary file
+    [command addObject:@"-disable-bridging-pch"];
+  }
   [command addObjectsFromArray:@[ @"-driver-print-jobs", @"-driver-batch-count", @"1", @"-driver-filelist-threshold", @"1000000" ]];
   if (![command containsObject:@"-enable-batch-mode"] && ![command containsObject:@"-whole-module-optimization"] && ![command containsObject:@"-wmo"]) {
     [command addObject:@"-enable-batch-mode"];
