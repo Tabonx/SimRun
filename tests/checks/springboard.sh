@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server timeout=400
+# check: own-server parts=banners,touches timeout=400
 # The runtime's SpringBoard and daemons ask for permissions and show banners (docs/springboard.md).
 set -e
 simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
@@ -13,6 +13,7 @@ said() {
   exit 1
 }
 
+if [[ ${PART:-banners} == banners ]]; then
 simrun eval Around "expect(springboard.getByText('Nothing')).toBeVisible({ timeout: 100 })
 return 1" && { echo "FAIL an assertion on SpringBoard that isn't awaited passes"; exit 1 }
 
@@ -41,7 +42,25 @@ simrun eval Around --timeout 200000 "
     }
     await gone();
   }
+"
+said "event: notifications Optional(true)"
+said "event: speech 1"
+said "event: location authorization 2"
+said "event: response com.apple.UNNotificationDefaultActionIdentifier"
+said "event: response later"
+said "event: response reply Two more minutes"
 
+server=$(simrun status --json | sed 's/.*"pid":\([0-9]*\).*/\1/')
+ps -axo pid=,ppid=,comm= | awk -v server=$server '
+  { parent[$1] = $2 }
+  /SpringBoard.app\/SpringBoard$/ { shells[$1] }
+  END { for (pid in shells) { if (parent[parent[pid]] == server) { found = 1 } } exit !found }' || { echo "FAIL SpringBoard is no fork of a template (docs/launch.md)"; exit 1; }
+fi
+[[ ${PART:-touches} == touches ]] || exit 0
+
+simrun privacy Around grant notifications
+simrun eval Around --timeout 200000 "
+  const banner = () => springboard.getByText('The cake is ready');
   await system.background();
   // However busy SpringBoard is while the finger is down, a tap is no long press, and a long press is one.
   const done = springboard.getByRole('button', { name: 'Done', exact: true });
@@ -62,30 +81,17 @@ simrun eval Around --timeout 200000 "
 
   // The app gets the touch that follows at once on the one that closes an alert.
   await system.privacy('reset', 'notifications');
-  await system.privacy('reset', 'location');
   const middle = async locator => {
     const { x, y, width, height } = (await locator.info()).frame;
     return [x + width / 2, y + height / 2];
   };
-  const location = await middle(app.getByRole('button', { name: 'location', exact: true }));
+  const contacts = await middle(app.getByRole('button', { name: 'contacts', exact: true }));
   await app.getByRole('button', { name: 'notifications', exact: true }).tap();
   const refuse = springboard.getByRole('button', { name: 'Don’t Allow', exact: true });
   await refuse.waitFor({ timeout: 20000 });
   await app.waitForIdle();
   await app.tap(...await middle(refuse));
-  await app.tap(...location);
-  await expect(springboard.getByRole('button', { name: 'Allow Once' })).toBeVisible({ timeout: 20000 });
+  await app.tap(...contacts);
+  await expect(springboard.getByRole('button', { name: 'Continue' })).toBeVisible({ timeout: 20000 });
 "
-said "event: notifications Optional(true)"
-said "event: speech 1"
-said "event: location authorization 2"
-said "event: response com.apple.UNNotificationDefaultActionIdentifier"
-said "event: response later"
-said "event: response reply Two more minutes"
 said "event: notifications Optional(false)"
-
-server=$(simrun status --json | sed 's/.*"pid":\([0-9]*\).*/\1/')
-ps -axo pid=,ppid=,comm= | awk -v server=$server '
-  { parent[$1] = $2 }
-  /SpringBoard.app\/SpringBoard$/ { shells[$1] }
-  END { for (pid in shells) { if (parent[parent[pid]] == server) { found = 1 } } exit !found }' || { echo "FAIL SpringBoard is no fork of a template (docs/launch.md)"; exit 1; }

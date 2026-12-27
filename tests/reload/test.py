@@ -2,7 +2,7 @@
 """Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
 into itself and once as a framework), and on SUI, which swiftc builds.
 
-Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [build]     builds them in build/reload, runs them in tools/sandbox, headless
+Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [build] [rebuild]     builds them in build/reload, runs them in tools/sandbox, headless
 """
 import hashlib
 import os
@@ -324,20 +324,24 @@ def cached():
     duo([f"{setting}=YES" for setting in ("COMPILATION_CACHE_ENABLE_CACHING", "SWIFT_ENABLE_PREFIX_MAPPING", "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING")], everything=False)
 
 
+def simrun_build(app, what, status=RELOADED, says=r"^Built in [\d.]+ s\.$", arguments=()):
+    result = subprocess.run([SIMRUN, "build", *arguments], cwd=app.project, capture_output=True, text=True, timeout=600)
+    said = result.stdout + result.stderr
+    check(what, result.returncode == status and re.search(says, said, re.M) is not None, f"exit {result.returncode}, wanted {status} and /{says}/\n{said}")
+
+
+FIRST_BUILD = "with xcodebuild, for it hasn't been built with simrun yet"
+LIBRARY, MOTTO, WORDS = "Kit/Sources/Kit/Library.swift", "Kit/Sources/Kit/Motto.txt", "Kit/Sources/Words/Words.swift"
+
+
 def build():
-    """simrun build, against xcodebuild in the same build folder, and reload when it can't do without a build."""
+    """simrun build, against xcodebuild in the same build folder."""
     app = App("Duo")
     log = WORK / "Duo.log"
-    books, library, motto, words = "Sources/BooksView.swift", "Kit/Sources/Kit/Library.swift", "Kit/Sources/Kit/Motto.txt", "Kit/Sources/Words/Words.swift"
     forget(app.project)
 
     def products():
         return {str(file): hashlib.sha256(file.read_bytes()).hexdigest() for file in app.path.parent.rglob("*") if file.is_file() and not file.is_symlink()}
-
-    def simrun_build(what, status=RELOADED, says=r"^Built in [\d.]+ s\.$", arguments=()):
-        result = subprocess.run([SIMRUN, "build", *arguments], cwd=app.project, capture_output=True, text=True, timeout=600)
-        said = result.stdout + result.stderr
-        check(what, result.returncode == status and re.search(says, said, re.M) is not None, f"exit {result.returncode}, wanted {status} and /{says}/\n{said}")
 
     def same_as_xcodebuild(what):
         before = products()
@@ -347,54 +351,66 @@ def build():
         check(f"{what}: xcodebuild makes the same", not changed, "\n".join(changed))
         return compiled
 
-    simrun_build("build without a recording", 2, "pass xcodebuild's arguments the first time")
-    simrun_build("first build", says="with xcodebuild, for it hasn't been built with simrun yet", arguments=app.arguments())
+    simrun_build(app, "build without a recording", 2, "pass xcodebuild's arguments the first time")
+    simrun_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
     app.write("notes.txt", "a file next to the project")
-    simrun_build("without arguments, from the service")
-    app.edit(words, ("good morning", "good evening"))
-    simrun_build("an edit")
+    simrun_build(app, "without arguments, from the service")
+    app.edit(WORDS, ("good morning", "good evening"))
+    simrun_build(app, "an edit")
     compiled = same_as_xcodebuild("an edit")
     check("an edit: xcodebuild has nothing left to do", not compiled, "\n".join(compiled))
-    app.edit(words, ("good evening", "good night"))
+    app.edit(WORDS, ("good evening", "good night"))
     app.build()
     before = products()
-    simrun_build("after xcodebuild")
+    simrun_build(app, "after xcodebuild")
     check("after xcodebuild: nothing is built again", products() == before)
 
-    app.edit(library, ("books.count))", "books.count) + 1)"))
-    simrun_build("compile error", FAILED, r"Library.swift:\d+:\d+: error: ")
-    app.edit(library, ("books.count) + 1)", "books.count))"))
-    simrun_build("compile error, corrected")
+    app.edit(LIBRARY, ("books.count))", "books.count) + 1)"))
+    simrun_build(app, "compile error", FAILED, r"Library.swift:\d+:\d+: error: ")
+    app.edit(LIBRARY, ("books.count) + 1)", "books.count))"))
+    simrun_build(app, "compile error, corrected")
     for i, delay in enumerate((0.2, 0.5, 0.8, 1.2, 1.6)):
-        app.edit(library, ("public func title", f"public func other{i}() {{}}\n\npublic func title"))
+        app.edit(LIBRARY, ("public func title", f"public func other{i}() {{}}\n\npublic func title"))
         process = subprocess.Popen([SIMRUN, "build"], cwd=app.project, stdout=subprocess.DEVNULL)
         time.sleep(delay)
         process.send_signal(signal.SIGTERM)
         process.wait()
-    simrun_build("after builds that were cancelled")
+    simrun_build(app, "after builds that were cancelled")
     same_as_xcodebuild("after builds that were cancelled")
     app.write("Sources/Extra.swift", "let extra = 1\n")
-    simrun_build("new file", says="with xcodebuild, for Extra.swift is new")
+    simrun_build(app, "new file", says="with xcodebuild, for Extra.swift is new")
     schemes = app.project / "Duo.xcodeproj/xcshareddata/xcschemes"
     schemes.mkdir(parents=True)
     (schemes / "Other.xcscheme").write_text('<Scheme version="1.7"></Scheme>')
-    simrun_build("new scheme", says="with xcodebuild, for xcshareddata is new")
+    simrun_build(app, "new scheme", says="with xcodebuild, for xcshareddata is new")
     app.edit("Kit/Package.swift", ("import PackageDescription", "import PackageDescription\n"))
-    simrun_build("package manifest", says="with xcodebuild, for Package.swift changed")
+    simrun_build(app, "package manifest", says="with xcodebuild, for Package.swift changed")
+
+    forget(app.project)
+
+
+def rebuild():
+    """simrun reload when it can't do without a build, and builds for testing."""
+    app = App("Duo")
+    books = "Sources/BooksView.swift"
+    forget(app.project)
+    simrun_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
+    app.edit(WORDS, ("good morning", "good night"))
+    simrun_build(app, "an edit")
 
     app.start()
     app.tap("Add")
     app.shows("the app that was built", "good night", "read more", "3 books")
     app.reload("nothing to do", says="Nothing changed")
-    app.write(motto, "read less\n")
+    app.write(MOTTO, "read less\n")
     app.reload("resource", says=r"(?s)Motto.txt changed.*Built in [\d.]+ s\. Duo runs again")
     app.shows("resource", "read less", "2 books")
     app.reload("resource: once", says="Nothing changed")
-    app.edit(library, ('["Dune", "Emma"]', '["Dune", "Emma"]\n    public var place = "shelf"'), ('"book \\(number)"', '"volume \\(number)"'))
+    app.edit(LIBRARY, ('["Dune", "Emma"]', '["Dune", "Emma"]\n    public var place = "shelf"'), ('"book \\(number)"', '"volume \\(number)"'))
     app.reload("stored property added to a class", says="(?s)Library changed.*Duo runs again")
     app.tap("Add")
     app.shows("stored property added to a class", "card volume 2")
-    app.write(motto, "read on\n")
+    app.write(MOTTO, "read on\n")
     app.edit(books, ("Text(motto())", "Text(motto() + 1)"))
     app.reload("resource and a compile error", FAILED, r"(?s)BooksView.swift:\d+:\d+: error: .*goes on as it was")
     app.shows("resource and a compile error: the app goes on", "card volume 2")
@@ -403,32 +419,32 @@ def build():
     app.shows("resource and a compile error, corrected", "read on")
     watcher = subprocess.Popen([SIMRUN, "reload", "Duo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     wait_to_watch(watcher)
-    app.write(motto, "read again\n")
+    app.write(MOTTO, "read again\n")
     while "runs again" not in (line := watcher.stdout.readline()):
         if not line:
             sys.exit("--watch ended with the app it started again")
     app.shows("--watch: resource", "read again")
-    app.edit("Kit/Package.swift", ("import PackageDescription\n", "import PackageDescription"))
+    app.edit("Kit/Package.swift", ("import PackageDescription", "import PackageDescription\n"))
     while "runs again" not in (line := watcher.stdout.readline()):
         if not line:
             sys.exit("--watch ended with the app it started again")
-    app.edit(words, ("good night", "good day"))
+    app.edit(WORDS, ("good night", "good day"))
     app.shows("--watch: goes on with the new process", "good day")
     app.quit()
     check("--watch: ends with the app", watcher.wait(timeout=10) == FAILED)
 
     for_testing = ["build-for-testing", *app.arguments()[1:]]
-    app.edit(words, ('"good day"', '"good day" + 1'))
-    simrun_build("compile error in the first build for testing", FAILED, r"Words.swift:\d+:\d+: error: ", for_testing)
-    app.edit(words, ('"good day" + 1', '"good day"'))
-    simrun_build("compile error in the first build for testing, corrected", says="^Built in", arguments=for_testing)
+    app.edit(WORDS, ('"good day"', '"good day" + 1'))
+    simrun_build(app, "compile error in the first build for testing", FAILED, r"Words.swift:\d+:\d+: error: ", for_testing)
+    app.edit(WORDS, ('"good day" + 1', '"good day"'))
+    simrun_build(app, "compile error in the first build for testing, corrected", says="^Built in", arguments=for_testing)
     check("compile error in the first build for testing, corrected: there is a test run", list(app.path.parent.parent.glob("*.xctestrun")) != [])
-    simrun_build("the next build for testing", arguments=for_testing)
+    simrun_build(app, "the next build for testing", arguments=for_testing)
     forget(app.project)
 
 
 def main():
-    tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "build": build}
+    tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "build": build, "rebuild": rebuild}
     WORK.mkdir(parents=True, exist_ok=True)
     try:
         for name in sys.argv[1:] or tests:

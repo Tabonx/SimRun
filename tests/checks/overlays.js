@@ -1,11 +1,17 @@
-// check: app=Overlays timeout=300
+// check: app=Overlays timeout=300 parts=sheets,menus,pages,rows,moves
 // overlays.js — snapshots and taps with something on top of the page, in the Overlays app; exits 1 at the first step
 // that fails. What it expects is what XCUITest sees in the Simulator (tests/reference). Freshly launched:
 //
 //   simrun run build/apps/Overlays.app &
 //   simrun eval Overlays -f tests/checks/overlays.js   (or: make check CHECK=overlays)
 
+const only = typeof PART === 'undefined' ? '' : PART;
+let part = 'sheets';
+// Each step starts and ends on the first page.
 const step = async (name, f) => {
+  if (only && only !== part) {
+    return;
+  }
   const t = Date.now();
   await f();
   console.log(`ok  ${name} (${Date.now() - t} ms)`);
@@ -86,6 +92,8 @@ await step('popover', async () => {
   await button('Popover button').tap();
   await status('closed: popover');
 });
+
+part = 'menus';
 
 await step('menu, opened by its label in a wide row, and the menu in it', async () => {
   await button('Menu').tap();
@@ -171,6 +179,8 @@ await step('a window without a root view controller', async () => {
   await status('alert: cancel');
 });
 
+part = 'pages';
+
 await step('nested pages', async () => {
   await app.swipe(200, 700, 200, 200);
   await button('Nested').tap();
@@ -206,6 +216,31 @@ await step('search', async () => {
   await app.getByTestId('BackButton').tap();
 });
 
+await step('a tap on a row opens its page, not the button at its end', async () => {
+  await app.scrollToEnd();
+  await button('Links').tap();
+  const { parts } = await app.getByTestId('link').info();
+  await app.ref(parts.find(p => p.name === 'Done').ref).tap();
+  await expect(app.getByRole('heading', { name: 'mark', exact: true })).toBeVisible();
+  await app.getByTestId('link').tap();
+  await expect(app.getByText('Opened')).toBeVisible();
+  await app.getByTestId('BackButton').tap();
+  await app.getByTestId('BackButton').tap();
+});
+
+await step('a tap on what a banner covers says so', async () => {
+  await app.scrollToEnd();
+  await button('Banner').tap();
+  for (const covered of [button('Small row'), app.getByText('Small text')]) {
+    const e = await covered.tap({ timeout: 500 }).catch(e => e);
+    expect(String(e?.message)).toContain('is covered by "Banner"');
+  }
+  await expect(app.getByRole('heading', { name: 'none', exact: true })).toBeVisible();
+  await app.getByTestId('BackButton').tap();
+});
+
+part = 'rows';
+
 await step('rows below a floating tab bar', async () => {
   await app.swipe(200, 700, 200, 200);
   await button('Bar').tap();
@@ -226,10 +261,10 @@ await step('rows below a floating tab bar', async () => {
     await app.getByRole('switch', { name, exact: true }).tap();
     await expect(app.getByRole('heading', { name: name.toLowerCase(), exact: true })).toBeVisible();
   }
+  await app.getByTestId('BackButton').tap();
 });
 
 await step('taps get to rows below a button that SwiftUI draws over them', async () => {
-  await app.getByTestId('BackButton').tap();
   await app.scrollToEnd();
   await button('Pinned').tap();
   const { frame: pinned } = await button('Pinned button').info();
@@ -244,43 +279,20 @@ await step('taps get to rows below a button that SwiftUI draws over them', async
     await app.getByRole(role, { name, exact: true }).tap();
     await expect(app.getByRole('heading', { name: name.toLowerCase(), exact: true })).toBeVisible();
   }
+  await app.getByTestId('BackButton').tap();
 });
 
 await step('rows that a short list cuts off are off screen, and taps scroll to them', async () => {
-  await app.getByTestId('BackButton').tap();
   await app.scrollToEnd();
   await button('Clipped').tap();
   await expect(button('Row 2')).toBeVisible();
   await expect(button('Row 9')).toBeHidden();
   await button('Row 9').tap();
   await expect(app.getByRole('heading', { name: 'row 9', exact: true })).toBeVisible();
-});
-
-await step('a tap on a row opens its page, not the button at its end', async () => {
   await app.getByTestId('BackButton').tap();
-  await app.scrollToEnd();
-  await button('Links').tap();
-  const { parts } = await app.getByTestId('link').info();
-  await app.ref(parts.find(p => p.name === 'Done').ref).tap();
-  await expect(app.getByRole('heading', { name: 'mark', exact: true })).toBeVisible();
-  await app.getByTestId('link').tap();
-  await expect(app.getByText('Opened')).toBeVisible();
-  await app.getByTestId('BackButton').tap();
-});
-
-await step('a tap on what a banner covers says so', async () => {
-  await app.getByTestId('BackButton').tap();
-  await app.scrollToEnd();
-  await button('Banner').tap();
-  for (const covered of [button('Small row'), app.getByText('Small text')]) {
-    const e = await covered.tap({ timeout: 500 }).catch(e => e);
-    expect(String(e?.message)).toContain('is covered by "Banner"');
-  }
-  await expect(app.getByRole('heading', { name: 'none', exact: true })).toBeVisible();
 });
 
 await step('a tap on a row that has scrolled below the status bar chooses it', async () => {
-  await app.getByTestId('BackButton').tap();
   await app.scrollToEnd({ edge: 'top' });
   await app.swipe(200, 500, 200, 430, { duration: 1000 });   // the large title is gone, and no longer moves the rows
   let list = objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'hitTest:withEvent:', { x: 200, y: 450 }, null);
@@ -294,6 +306,8 @@ await step('a tap on a row that has scrolled below the status bar chooses it', a
   await button('Cancel').tap();
   await status('alert: cancel');
 });
+
+part = 'moves';
 
 await step('rows and tiles that a drag moves, and a row that a swipe opens', async () => {
   await app.scrollToEnd();
@@ -317,10 +331,10 @@ await step('rows and tiles that a drag moves, and a row that a swipe opens', asy
   await text('Row 2').swipe('left');
   await button('Delete').tap();
   await rows('Row 1, Row 3, Row 4, Row 5');
+  await app.getByTestId('BackButton').tap();
 });
 
 await step('a button and a menu on a card in a lazy stack', async () => {
-  await app.getByTestId('BackButton').tap();
   await app.scrollToEnd();
   await button('Cards').tap();
   const last = name => expect(app.getByRole('heading', { name, exact: true })).toBeVisible();
@@ -331,6 +345,7 @@ await step('a button and a menu on a card in a lazy stack', async () => {
   await last('later');
   await button('Card 1').tap();
   await last('card 1');
+  await app.getByTestId('BackButton').tap();
 });
 
 console.log('all steps passed');

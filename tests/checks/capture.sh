@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server timeout=240
+# check: own-server parts=compare,states timeout=240
 # simrun capture (docs/capture.md): the matrix, states that fail, what differs from an earlier capture, and what is left.
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
 capture() { simrun capture "$@" > $TMP/out 2>&1; }
@@ -12,6 +12,7 @@ const increment = () => app.getByRole('button', { name: 'Increment' }).tap();
   missing: { waitFor: 'Nowhere' },
 })
 JS
+if [[ ${PART:-compare} == compare ]]; then
 capture -o one -f states.js --only first --only counted --set appearance=light,dark -d 'iPhone SE (3rd generation)' $APPS/SUI.app || fail "capture"
 for name in first counted; do
   for look in light dark; do
@@ -40,6 +41,9 @@ mkdir -p blocked/simrun-capture.html
 echo keep > blocked/simrun-capture.html/file
 capture --json -o blocked $APPS/SUI.app || fail "page write failure affected capture"
 [[ -s blocked/screen.png && -s blocked/simrun-capture.html/file ]] && ! grep -q '"page"' $TMP/out || fail "unwritable page"
+
+fi
+[[ ${PART:-states} == states ]] || exit 0
 
 capture -o three -f states.js --only missing --timeout 20 $APPS/SUI.app && fail "exit status for a state that failed"
 grep -q "missing-failed.png" $TMP/out && [[ -s three/missing-failed.png ]] || fail "the screen of a state that failed"
