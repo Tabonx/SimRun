@@ -3,16 +3,26 @@
 ```bash
 make check                                  # build everything, then run every check
 make check CHECK="keychain apps"            # only those whose name contains one of these
-make check RUNTIME=26.5                     # on another installed iOS runtime (a version or build)
-make check JOBS=2                           # how many at a time (default: half the cores, 2 to 6)
+make check CHANGED=1                        # only those that the changes since origin/main can break, uncommitted ones too
+make check RUNTIME=27.2,26.5                # on other installed iOS runtimes (a version or build), side by side
+make check JOBS=2                           # how many at a time (default: two thirds of the cores)
 make check CHECK=home REPEAT=10             # ten times in a row, to tell a flaky check from a broken one
 make check CHECK=system TEST=test_fill      # only the tests with this in their name, of a check made of Python tests
 tests/check.py -l                           # list them; the script takes the same options without building
 ```
 
-It exits 1 if a check fails, and prints why with the end of its output. Everything a check left is in
-`build/check-results/<name>/` (`<name>.<round>/` with `REPEAT`): its output, the app's, a screenshot and a snapshot of
-the screen for a script that failed.
+It exits 1 if a check fails, and prints why with the end of its output as soon as it does. Everything a check left is in
+`build/check-results/<name>/` (`<name>-<runtime>/` with several runtimes, `<name>.<round>/` with `REPEAT`): its output, the
+app's, a screenshot and a snapshot of the screen for a script that failed.
+
+Up to five failed checks run once more at the end, one at a time (`<name>.again/`). One that then passes is reported as
+`FLAKY`, "failed, then passed", and doesn't fail the run. It still has a cause: look for it with `REPEAT`.
+
+The longest checks start first, by the times of the last run in `build/check-times.json`.
+
+`CHANGED=1` is for iterations; run all of them before the last commit. `AFFECTS` in `tests/check.py` says which checks a
+folder can break, and a path that isn't there runs every check. Add a new folder to it only when you know what uses it.
+`tests/check.py --changed -l` lists them.
 A check that can't run here (no watchOS runtime, no network) is reported as skipped, with the reason.
 
 The checks run in a SimRun of their own, with its own socket, data directory and log in a temporary directory, headless and
@@ -49,7 +59,9 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 | `needs=watchos,network` | Skipped without them |
 | `min=26.0` | Skipped on an older iOS runtime |
 | `own-server` | A SimRun of its own: for a check that stops, kills or configures SimRun |
-| `alone` | Runs after the others, one at a time: for a check that measures or stresses the Mac |
+| `parts=4` | A check made of Python tests: its classes run in that many groups at the same time |
+| `parts=a,b` | `.sh`: it runs once for each part at the same time, with the part's name in `PART` |
+| `alone` | Runs after the others, one at a time: for a check that measures the Mac |
 
 A shell script has `simrun` on its `PATH`, talking to the checks' SimRun, and these variables: `APPS` and `TESTS` (`build/apps`,
 `build/tests`), `CHECKS` (`build/checks`), `ROOT` (the checkout), `TMP` (a directory of its own, deleted afterwards), `PROFILE` (a

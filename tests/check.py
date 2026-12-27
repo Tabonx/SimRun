@@ -1,13 +1,132 @@
 #!/usr/bin/env python3
 """Runs the checks in tests/checks (docs/checks.md): `make check`, or tests/check.py [option...] [name...]."""
-import argparse, copy, concurrent.futures, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
+import argparse, ast, copy, concurrent.futures, glob, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
 RESULTS = os.path.join(ROOT, 'build/check-results')
+TIMES = os.path.join(ROOT, 'build/check-times.json')
 SIMRUN = os.path.join(ROOT, 'build/bin/simrun')
 SKIP = 77
-KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'alone'}
+KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'alone', 'parts'}
+UNKNOWN_TIME = 10
+FEW = 5   # failures that may be flakes; more of them are a break, and not run again
+# seconds of the long ones, until this checkout has a run of its own (build/check-times.json)
+FIRST_TIMES = {
+    'xctest-ui': 100, 'xctest-ui-jump': 80, 'xctest-bundle': 40, 'xctest-cases': 40, 'overlays': 108, 'springboard': 103, 'home': 64, 'sliders': 58,
+    'reload-solo': 50, 'reload-duo': 40, 'reload-cached': 40, 'reload-watch': 30, 'build': 48, 'capture': 43, 'widgets': 40, 'phone': 33, 'share': 29,
+    'launch': 29, 'stress': 28, 'window': 28, 'profiles': 26,
+}
+
+ALL = '*'
+BASICS = 'apps exit-status hello swiftui'   # after any change in src/
+TCC = 'camera conditions isolation phone share springboard system xctest'
+TEXT = 'cli determinism documents keyboard overlays phone playwright settling showcase sliders sliders-locale springboard system xctest'
+WINDOWS = 'app-page hub hub-simulator menu-bar window'
+# CHANGED=1: which checks a change in a path can break. The longest path that matches counts; all of them for a path that isn't here.
+AFFECTS = {
+    'LICENSE': '', 'README.md': '', 'AGENTS.md': '', 'docs/': '', 'skills/': 'cli', 'tools/publish': '', 'tools/crash.py': '',
+    'resources/remote.html': 'phone',
+
+    'src/host/simbox/': 'first-launch isolation xctest',
+    'src/host/simrun/build/': 'build reload',
+    'src/host/simrun/capture/': 'capture cli',
+    'src/host/simrun/diff': 'capture cli',
+    'src/host/simrun/mcp.m': 'cli',
+    'src/host/simrun/reload/': 'build reload',
+    'src/host/simrun/skill.m': 'cli',
+    'src/host/simrun/test/': 'xctest',
+    'src/host/simrund/crash/': 'cli crash hub menu-bar phone runs window xctest',
+    'src/host/simrund/hub/': WINDOWS,
+    'src/host/simrund/inspector/': WINDOWS + ' conditions',
+    'src/host/simrund/interface/': WINDOWS + ' cli phone runs',
+    'src/host/simrund/isolation/': 'first-launch isolation xctest',
+    'src/host/simrund/remote/': WINDOWS + ' phone',
+    'src/host/simrund/run/': WINDOWS + ' cli phone runs',
+    'src/host/simrund/sim2host/camerahost': 'camera conditions share showcase',
+    'src/host/simrund/sim2host/docpickerhost': 'documents isolation share',
+    'src/host/simrund/sim2host/motionhost': 'motion',
+    'src/host/simrund/sim2host/pasteboardhost': 'cli keyboard pasteboard share',
+
+    'src/sim/simpair/': 'watchconnectivity',
+    'src/sim/simstore/': 'system',
+    'src/sim/shims/camera/': 'camera conditions share showcase',
+    'src/sim/shims/containermanagerd/': 'containers daemons profiles system',
+    'src/sim/shims/determinism/': 'determinism springboard system xctest',
+    'src/sim/shims/locationd/': 'conditions daemons springboard system xctest',
+    'src/sim/shims/runningboardd/': 'home springboard widgets',
+    'src/sim/shims/sharingd/': 'share',
+    'src/sim/shims/storekitd/': 'daemons system',
+    'src/sim/shims/tccd/': TCC,
+    'src/sim/shims/wcd/': 'watchconnectivity',
+    'src/sim/shims/webinspectord/': 'daemons system',
+    'src/sim/shims/widgets/': 'home system widgets',
+    'src/sim/shims/xctest/': 'xctest',
+    'src/sim/shims/app/audio/': 'camera conditions mute showcase',
+    'src/sim/shims/app/camera/': 'camera conditions share showcase',
+    'src/sim/shims/app/docpicker/': 'documents isolation share',
+    'src/sim/shims/app/drag/': 'cli overlays',
+    'src/sim/shims/app/http/': 'conditions determinism input network network-offline network-requests opened-urls showcase system',
+    'src/sim/shims/app/keyboard/': TEXT,
+    'src/sim/shims/app/keychain/': 'cli determinism isolation keychain system',
+    'src/sim/shims/app/locale/': 'locale sliders-locale system',
+    'src/sim/shims/app/motion/': 'motion',
+    'src/sim/shims/app/mps/': 'mps',
+    'src/sim/shims/app/pboard/': 'cli keyboard pasteboard share',
+    'src/sim/shims/app/reload/': 'build reload',
+    'src/sim/shims/app/springboard/': 'home springboard system widgets xctest',
+    'src/sim/shims/app/statusbar/': 'metrics overlays settling share still system',
+    'src/sim/shims/app/swift/': 'conformances launch reload',
+    'src/sim/shims/app/system/': 'cli conditions containers determinism home left-behind log network-offline oslog phone runs share springboard '
+                                 'system widgets xctest',
+    'src/sim/shims/app/tcc/': TCC,
+    'src/sim/shims/app/textinput/': TEXT,
+    'src/sim/shims/app/watch/': 'watchconnectivity',
+    'src/sim/shims/app/webkit/': 'determinism network-offline system webview xctest',
+
+    'tests/apps/': 'apps',
+    'tests/apps/around/': 'apps home springboard widgets xctest',
+    'tests/apps/audioplayer/': 'apps mute',
+    'tests/apps/doctest/': 'apps documents',
+    'tests/apps/failtest/': 'apps cli launch phone',
+    'tests/apps/hello/': ALL,
+    'tests/apps/keyboardtest/': 'apps keyboard',
+    'tests/apps/nettest/': 'apps log network-offline network-requests opened-urls',
+    'tests/apps/overlays/': 'apps cli determinism overlays settling snapshot-wait',
+    'tests/apps/pickertest/': 'apps documents isolation',
+    'tests/apps/repeattest/': 'apps determinism input unwatched',
+    'tests/apps/sharetest/': 'apps share',
+    'tests/apps/showcase/': 'apps showcase',
+    'tests/apps/storyboard/': 'apps storyboard',
+    'tests/apps/swiftui/': ALL,
+    'tests/apps/systemtest/': 'apps cli isolation springboard system xctest',
+    'tests/apps/systemuikit/': 'apps system',
+    'tests/apps/wcphone/': 'apps watchconnectivity',
+    'tests/apps/wcwatch/': 'apps watchconnectivity',
+    'tests/apps/webtest/': 'apps determinism system webview xctest',
+    'tests/audio/': '', 'tests/fidelity/': '', 'tests/reference/': '',
+    'tests/camera/': 'camera',
+    'tests/cli/': 'cli determinism launch system',
+    'tests/containers/': 'containers isolation',
+    'tests/crash/': 'crash exit-status runs stress',
+    'tests/daemons/': 'daemons',
+    'tests/determinism/': 'determinism',
+    'tests/hub/': WINDOWS,
+    'tests/isolation/': 'isolation',
+    'tests/keychain/': 'exit-status isolation keychain',
+    'tests/launch/': 'launch',
+    'tests/locale/': 'locale',
+    'tests/motion/': 'motion',
+    'tests/mps/': 'mps',
+    'tests/net/': 'isolation network',
+    'tests/pboard/': 'pasteboard',
+    'tests/reload/': 'build reload',
+    'tests/remote/': 'phone',
+    'tests/swift/': 'conformances',
+    'tests/system/': 'system',
+    'tests/window/': 'window',
+    'tests/xctest/': 'xctest',
+}
 
 
 class Failed(Exception):
@@ -39,16 +158,70 @@ class Check:
         self.timeout = float(self.options.get('timeout', 120))
         if self.kind == '.js' and 'app' not in self.options:
             raise SystemExit(f'{path}: a script needs "// check: app=<name in build/apps>"')
-        self.label = self.name   # with its round, if there are more
+        self.label = self.name   # with its part, runtime and round, if there are more
+        self.runner, self.time, self.tests = None, 0, []
 
-    def in_round(self, n):
+    def variant(self, label, **values):
         check = copy.copy(self)
-        check.label = f'{self.name}.{n}'
+        check.label = label
+        vars(check).update(values)
         return check
+
+    def split(self, times):
+        """Its parts, which run at the same time: those named by parts=a,b, which the script finds in $PART, or for parts=3
+        its Python tests in three groups that take about as long; a class stays whole unless it is long."""
+        parts = str(self.options.get('parts', ''))
+        time_of = lambda label, unknown: times.get(label, FIRST_TIMES.get(label, unknown))
+        if not parts:
+            return [self.variant(self.name, time=time_of(self.name, UNKNOWN_TIME))]
+        if not parts.isdigit():
+            return [self.variant(f'{self.name}-{p}', env=dict(self.env, PART=p), time=time_of(f'{self.name}-{p}', UNKNOWN_TIME)) for p in parts.split(',')]
+        time_of_test = lambda t: time_of(f'{self.name}:{t}', 2)
+        share = sum(time_of_test(t) for tests in self.classes().values() for t in tests) / int(parts)
+        units = []
+        for name, tests in self.classes().items():
+            time = sum(map(time_of_test, tests))
+            units += [(time_of_test(t), t) for t in tests] if time > share / 2 else [(time, f'{name}.*')]
+        groups = [self.variant(f'{self.name}-{n + 1}', tests=[]) for n in range(int(parts))]
+        for time, tests in sorted(units, reverse=True):
+            group = min(groups, key=lambda g: g.time)
+            group.tests.append(tests)
+            group.time += time
+        return [g for g in groups if g.tests]
 
     def has_tests(self):
         with open(self.path, encoding='utf-8') as f:
             return 'python3 -m unittest' in f.read()
+
+    def classes(self):
+        """{class: its tests}, as unittest names them."""
+        with open(self.path, encoding='utf-8') as f:
+            folder = re.search(r'-s \$ROOT/(\S+)', f.read())[1]
+        found = {}
+        for path in sorted(glob.glob(os.path.join(ROOT, folder, 'test*.py'))):
+            module = os.path.basename(path)[:-3]
+            with open(path, encoding='utf-8') as f:
+                for c in ast.parse(f.read()).body:
+                    if isinstance(c, ast.ClassDef):
+                        inherited = [t for b in c.bases if isinstance(b, ast.Name) for t in found.get(f'{module}.{b.id}', [])]
+                        names = [t.rpartition('.')[2] for t in inherited] + [d.name for d in c.body if isinstance(d, ast.FunctionDef) and d.name.startswith('test')]
+                        found[f'{module}.{c.name}'] = [f'{module}.{c.name}.{n}' for n in dict.fromkeys(names)]
+        return found
+
+    def again(self):
+        """What to run again of it after it failed: of Python tests only those that did."""
+        found = (re.match(r'(?:FAIL|ERROR): (\w+) \((\w+\.\w+)', line) for line in tail(os.path.join(RESULTS, self.label, 'output.log'), 1000000))
+        failed = [f'{m[2]}.{m[1]}' if m[1].startswith('test') else f'{m[2]}.*' for m in found if m] if self.has_tests() else []
+        return self.variant(self.label + '.again', tests=failed or self.tests)
+
+    def test_times(self):
+        """{test: seconds}, as unittest printed them"""
+        times = {}
+        for line in tail(os.path.join(RESULTS, self.label, 'output.log'), 1000):
+            m = re.match(r'(\d+\.\d+)s\s+(test\w+) \((\w+\.\w+)', line)
+            if m:
+                times[f'{self.name}:{m[3]}.{m[2]}'] = float(m[1])
+        return times
 
 
 class Server:
@@ -82,7 +255,7 @@ class Server:
 
 
 class Runner:
-    def __init__(self, args):
+    def __init__(self, args, runtime):
         self.args = args
         self.tmp = tempfile.mkdtemp(prefix='simrun-check-', dir='/tmp')
         self.children, self.lock, self.stopping = set(), threading.Lock(), False
@@ -94,7 +267,7 @@ class Runner:
                    PATH=os.path.dirname(SIMRUN) + ':' + env['PATH'])
         self.runtimes = json.loads(subprocess.run(['xcrun', 'simctl', 'list', 'runtimes', '-j'], capture_output=True, text=True, check=True).stdout)['runtimes']
         self.runtimes = [r for r in self.runtimes if r.get('isAvailable') and r.get('runtimeRoot')]
-        self.runtime = self.pick_runtime(args.runtime)
+        self.runtime = self.pick_runtime(runtime)
         env['SIMRUN_RUNTIME_ROOT'] = self.runtime['runtimeRoot']
         env['RUNTIME_VERSION'] = self.runtime['version']
         self.env = env
@@ -178,12 +351,13 @@ class Runner:
         with open(check.path, encoding='utf-8') as f:
             shell = f.readline()
         p = self.spawn([*(shlex.split(shell[2:]) if shell.startswith('#!') else ['/bin/zsh', '-f']), check.path,
-                        *(['-k', self.args.test] if self.args.test else [])], env, out)
+                        *(['-k', self.args.test] if self.args.test else []),
+                        *(['--durations', '0'] if check.has_tests() else []), *(a for t in check.tests for a in ('-k', t))], env, out)
         try:
             status = self.wait(p, deadline, 'the script')
         finally:
             self.end(p)
-        if self.args.test and status in (0, 5) and any(l.startswith('Ran 0 tests') for l in tail(out.name, 5)):
+        if self.args.test and status in (0, 5) and any(l.startswith('Ran 0 tests') for l in tail(out.name, 10)):
             raise Skipped(f'no test "{self.args.test}"')
         if status == SKIP:
             out.flush()
@@ -244,15 +418,18 @@ class Runner:
                 simrun('quit', *target)
             self.end(run)
 
-    def close(self):
+    def end_all(self):
         with self.lock:
             self.stopping = True
             children = list(self.children)
         for p in children:
             self.end(p)
+
+    def close(self):
+        self.end_all()
         left = self.shared.stop()
         if os.path.exists(self.shared.env['SIMRUND_LOG']):
-            shutil.copy(self.shared.env['SIMRUND_LOG'], os.path.join(RESULTS, 'simrund.log'))
+            shutil.copy(self.shared.env['SIMRUND_LOG'], os.path.join(RESULTS, f"simrund-{self.runtime['version']}.log"))
         shutil.rmtree(self.tmp, ignore_errors=True)
         return left
 
@@ -275,67 +452,145 @@ def online(state={}):
     return state['ok']
 
 
+def affected(files, names):
+    """The names of the checks that a change of these files can break."""
+    chosen = set()
+    for file in files:
+        if file.startswith('tests/checks/'):
+            chosen.add(os.path.splitext(os.path.basename(file))[0])
+            continue
+        path = max((p for p in AFFECTS if file.startswith(p)), key=len, default=None)
+        if path is None or AFFECTS[path] == ALL:
+            print(f'every check, for {file} has changed')
+            return names
+        chosen.update((AFFECTS[path] + (' ' + BASICS if file.startswith('src/') else '')).split())
+    return chosen
+
+
+def changed_files():
+    git = lambda *a: subprocess.run(['git', *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split('\0')
+    base = git('merge-base', 'origin/main', 'HEAD')[0].strip()
+    return sorted({f for f in git('diff', '-z', '--name-only', '--no-renames', base) + git('ls-files', '-z', '--others', '--exclude-standard') if f})
+
+
+def explain(check, why):
+    dir = os.path.join(RESULTS, check.label)
+    print(f'======== {check.label}: {why}\n         tests/checks/{check.name}{check.kind}, everything in {os.path.relpath(dir, ROOT)}/')
+    for name, n in ('output.log', 40), ('app.log', 25), ('simrund.log', 15):
+        lines = [l for l in tail(os.path.join(dir, name), 1000) if not re.match(r'\d+\.\d+s\s+\w+ \(|Slowest test durations', l)][-n:]
+        if lines:
+            print(f'-------- {name}')
+            print('\n'.join(l[:300] for l in lines))
+    print('========', flush=True)
+
+
+def read_times():
+    try:
+        with open(TIMES, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
 def main():
     ap = argparse.ArgumentParser(description='Runs the checks in tests/checks (docs/checks.md).')
     ap.add_argument('names', nargs='*', help='only the checks whose name contains one of these')
-    ap.add_argument('-r', '--runtime', help='the iOS runtime to run on: a version or build (default: the newest installed)')
-    ap.add_argument('-j', '--jobs', type=int, default=max(2, min(6, (os.cpu_count() or 4) // 2)), help='checks at a time')
+    ap.add_argument('-r', '--runtime', default='', help='the iOS runtime: its version or build, or several with commas (default: the newest)')
+    ap.add_argument('-j', '--jobs', type=int, default=max(2, (os.cpu_count() or 4) * 2 // 3), help='checks at a time')
     ap.add_argument('-n', '--repeat', type=int, default=1, metavar='N', help='run them N times, one round after another')
     ap.add_argument('-k', '--test', help='only the tests with this in their name, of the checks made of Python tests')
+    ap.add_argument('-c', '--changed', action='store_true', help='only those that the changes since origin/main can break')
     ap.add_argument('-l', '--list', action='store_true', help='list the checks')
     args = ap.parse_args()
     checks = [Check(os.path.join(CHECKS, f)) for f in sorted(os.listdir(CHECKS)) if os.path.splitext(f)[1] in ('.js', '.sh', '.m')]
-    checks = [c for c in checks if not args.names or any(n in c.name for n in args.names)]
-    checks = [c for c in checks if not args.test or c.has_tests()]
+    names = {c.name for c in checks}
+    unknown = {n for value in (*AFFECTS.values(), BASICS) if value != ALL for n in value.split()} - names
+    if unknown:
+        raise SystemExit(f'AFFECTS names checks that are not there: {", ".join(sorted(unknown))}')
+    if args.changed:
+        chosen = affected(changed_files(), names)
+        checks = [c for c in checks if c.name in chosen]
+        if not checks:
+            print('no check for what has changed')
+            return 0
+    times = read_times()
+    if args.test:
+        checks = [c for c in checks if c.has_tests()]
+    else:
+        checks = [part for c in checks for part in c.split(times)]
+    checks = [c for c in checks if not args.names or any(n in c.label for n in args.names)]
     if args.list:
-        print('\n'.join(c.name for c in checks))
+        print('\n'.join(dict.fromkeys(c.name for c in checks)))
         return 0
     if not checks:
         print('no such check', file=sys.stderr)
         return 2
     os.makedirs(RESULTS, exist_ok=True)
-    runner = Runner(args)
+    runners = [Runner(args, runtime) for runtime in dict.fromkeys(args.runtime.split(','))]
+    checks = [c.variant(c.label + (f"-{r.runtime['version']}" if len(runners) > 1 else ''), runner=r) for c in checks for r in runners]
+    checks.sort(key=lambda c: -c.time)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     start, results = time.monotonic(), []
-    rounds = [[c.in_round(n + 1) for c in checks] for n in range(args.repeat)] if args.repeat > 1 else [checks]
-    print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {runner.runtime['name']} ({runner.runtime['buildversion']}), {args.jobs} at a time, load {os.getloadavg()[0]:.1f}", flush=True)
+    rounds = [[c.variant(f'{c.label}.{n + 1}') for c in checks] for n in range(args.repeat)] if args.repeat > 1 else [checks]
+    print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {' and '.join(f'{r.runtime['name']} ({r.runtime['buildversion']})' for r in runners)}, "
+          f"{args.jobs} at a time, load {os.getloadavg()[0]:.1f}", flush=True)
 
     def report(future):
         check, result, why, took = future.result()
         results.append((check, result, why))
         print(f"{result:4}  {check.label:28} {took:6.1f} s{'  ' + why if why else ''}", flush=True)
-    left = []
+        if result == 'FAIL':
+            explain(check, why)
+        elif result == 'ok' and not args.test and not check.label.endswith('.again'):
+            times.update(check.test_times() if check.tests else {'-'.join(filter(None, [check.name, check.env.get('PART')])): round(took, 1)})
+
+    def run(group, jobs):
+        with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+            try:
+                for f in concurrent.futures.as_completed([pool.submit(c.runner.run, c) for c in group]):
+                    report(f)
+            except BaseException:
+                pool.shutdown(wait=False, cancel_futures=True)
+                for r in runners:
+                    r.end_all()
+                raise
+    left, flaky = [], []
     try:
-        # a check that is `alone` measures or stresses the Mac: after the others, one at a time
-        for round in rounds:
-            for group, jobs in ([c for c in round if 'alone' not in c.options], args.jobs), ([c for c in round if 'alone' in c.options], 1):
-                with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-                    for f in concurrent.futures.as_completed([pool.submit(runner.run, c) for c in group]):
-                        report(f)
+        # a check that is `alone` measures the Mac: after the others, one at a time
+        for round_ in rounds:
+            run([c for c in round_ if 'alone' not in c.options], args.jobs)
+            run([c for c in round_ if 'alone' in c.options], 1)
+        failed = [r for r in results if r[1] == 'FAIL']
+        if args.repeat == 1 and 0 < len(failed) <= FEW:
+            print('\nWhat failed, once more and by itself:', flush=True)
+            for first in failed:
+                run([first[0].again()], 1)
+                if results.pop()[1] != 'FAIL':
+                    results.remove(first)
+                    flaky.append(first)
     finally:
-        left = runner.close()
+        left = [l for r in runners for l in r.close()]
+        with open(TIMES, 'w', encoding='utf-8') as f:
+            json.dump(times, f, indent=1, sort_keys=True)
 
     failed = [(c, why) for c, result, why in results if result == 'FAIL']
+    print()
+    for c, _, why in flaky:
+        print(f'FLAKY  {c.label}: failed, then passed by itself: {why}, see {os.path.relpath(os.path.join(RESULTS, c.label), ROOT)}/')
     for c, why in failed:
-        dir = os.path.join(RESULTS, c.label)
-        print(f'\n======== {c.label}: {why}\n         tests/checks/{c.name}{c.kind}, everything in {os.path.relpath(dir, ROOT)}/')
-        for name, n in ('output.log', 40), ('app.log', 25), ('simrund.log', 15):
-            lines = tail(os.path.join(dir, name), n)
-            if lines:
-                print(f'-------- {name}')
-                print('\n'.join(l[:300] for l in lines))
+        print(f'FAIL  {c.label}: {why}, see {os.path.relpath(os.path.join(RESULTS, c.label), ROOT)}/')
     if left:
-        print('\nFAIL  processes outlived SimRun:\n  ' + '\n  '.join(left))
+        print('FAIL  processes outlived SimRun:\n  ' + '\n  '.join(left))
     if args.repeat > 1:
-        print()
         for c in checks:
-            ran = [r for other, r, _ in results if other.name == c.name and r != 'skip']
-            print(f"{c.name:28} failed {ran.count('FAIL')} of {len(ran)}")
-    if args.test and all(why.startswith('no test ') for _, _, why in results):
+            ran = [r for other, r, _ in results if other.label.rpartition('.')[0] == c.label and r != 'skip']
+            print(f"{c.label:28} failed {ran.count('FAIL')} of {len(ran)}")
+    if args.test and results and all(why.startswith('no test ') for _, _, why in results):
         print(f'no such test: {args.test}', file=sys.stderr)
         return 2
     count = lambda what: sum(r == what for _, r, _ in results)
-    print(f"\n{'FAILED' if failed or left else 'PASSED'}: {count('ok')} ok, {count('FAIL')} failed, {count('skip')} skipped in {time.monotonic() - start:.0f} s (load {os.getloadavg()[0]:.1f})")
+    print(f"{'FAILED' if failed or left else 'PASSED'}: {count('ok')} ok, {count('FAIL')} failed, {len(flaky)} failed, then passed, "
+          f"{count('skip')} skipped in {time.monotonic() - start:.0f} s (load {os.getloadavg()[0]:.1f})")
     return 1 if failed or left else 0
 
 

@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server alone timeout=600
+# check: own-server timeout=600
 # Many launches, many apps at once, and every part of SimRun dying in the middle (docs/checks.md). LAUNCHES=200 for the long
 # version.
 setopt null_glob

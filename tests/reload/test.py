@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SIMRUN = "simrun" if "CHECKS" in os.environ else ROOT / "tools/sandbox"   # tests/check.py has a server of its own
-WORK = ROOT / "build/reload" / ("-".join(sys.argv[1:]) or "all")   # the checks reload and build run at the same time
+WORK = ROOT / "build/reload" / "-".join([*(sys.argv[1:] or ["all"]), *filter(None, [os.environ.get("RUNTIME_VERSION")])])
 RELOADED, FAILED, NEEDS_RELAUNCH = 0, 1, 8
 failures = []
 

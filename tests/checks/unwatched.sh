@@ -1,5 +1,4 @@
 #!/bin/zsh -f
-# check: alone
 # Without anyone watching, fewer frames are drawn, and the app doesn't notice (src/sim/shims/app/render/pace.m).
 fail() { echo "FAIL $1"; simrun quit RepeatTest -p $PROFILE >/dev/null; exit 1; }
 race() { simrun eval RepeatTest -p $PROFILE "$@" 'await app.getByText("Race").tap(); await expect(app.getByTestId("race")).toContainText("frames"); return (await app.getByTestId("race").text()).match(/(\d+) frames/)[1]' 2>&1; }

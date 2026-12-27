@@ -1,9 +1,10 @@
 #!/bin/zsh
 # `simrun test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: timeout=1500
+# check: timeout=1500 parts=bundle,cases,ui,ui-jump,ui-other
 cd $ROOT
 work=$TMP
 failures=0
+part() { [[ ${PART:-$1} == $1 ]]; }
 fail() { print "FAIL $*"; (( failures++ )); }
 
 # check <what> <exit status> <expected "status test" lines> <arguments>
@@ -51,6 +52,7 @@ skipped TogetherTests/crashes()
 passed outsideOfASuite()'
 bundle=build/xctest/UnitTests.xctest
 
+if part bundle; then
 check "a test bundle on its own" 1 "$own
 skipped DeadlyTests/test2Hangs()
 skipped LegacyTests/testWindowOfTheHost()
@@ -70,6 +72,8 @@ python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
 sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("23", "8", "7", 23))' $work/junit.xml || fail "the JUnit report"
+fi
+if part cases; then
 passing=(--only LegacyTests/testPasses --only ModernTests/passes)
 simrun test -p $PROFILE $passing $bundle | grep -q "printed by" && fail "what a passed test printed, unasked"
 simrun test -p $PROFILE -v $passing $bundle > $work/verbose
@@ -105,6 +109,8 @@ kill -CONT $late
 wait $late
 grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
 simrun test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xctest/UnitTests.swift:[0-9]*: XCTAssertEqual failed: ("2") is not equal to ("3") - sum' || fail "a failure's place"
+simrun test -p $PROFILE --json --only LegacyTests/testFails $bundle | grep -q '"symbol":"LegacyTests.testFails()"' || fail "the callers of a failure"
+fi
 
 ui='passed SUIUITests/testControlsAreThereOnceTheAppIs()
 passed SUIUITests/testStepperCounts()
@@ -128,11 +134,14 @@ passed SpringBoardTests/testAlertOfTheAppInterrupts()
 passed SpringBoardTests/testBannerOpensTheApp()
 passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()
 failed SUIUITests/testFails()'
-check "UI tests" 1 "$ui" --only SUIUITests build/xctest/SUI.xctestrun
+part ui && check "UI tests" 1 "$ui" --only SUIUITests build/xctest/SUI.xctestrun
+if part ui-jump; then
 check "UI tests on a clock that jumps" 1 "$ui" --clock jump --only SUIUITests build/xctest/SUI.xctestrun
 simrun test -p $PROFILE --json --clock jump --only SUIUITests/testFails build/xctest/SUI.xctestrun | python3 -c '
 import json, sys
 sys.exit(json.loads(sys.stdin.readline())["duration"] > 60)' || fail "a clock that ran ahead while XCTest slept after a launch"
+fi
+if part ui-other; then
 check "confined UI tests" 0 "passed SUIUITests/testBackgroundAndBack()" --sandbox --only SUIUITests/testBackgroundAndBack build/xctest/SUI.xctestrun
 check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \
   --only SUIUITests/testScreenshot --attachments $work/attachments --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app
@@ -141,13 +150,12 @@ import json, struct, sys
 [kept] = [a for a in json.loads(open(sys.argv[1]).readline())["attachments"] if a["name"] == "The app"]
 width, height = struct.unpack(">II", open(kept["path"], "rb").read()[16:24])
 sys.exit(not 0 < width < height)' $work/out || fail "a screenshot a test attached"
-unsigned=build/xctest/unsigned/SUIUITests-Runner.app   # always there: SimRun keeps a copy for each path
+unsigned=build/xctest/unsigned${RUNTIME_VERSION:-}/SUIUITests-Runner.app   # always there: SimRun keeps a copy for each path
 rm -rf $unsigned && ditto build/xctest/SUIUITests-Runner.app $unsigned && rm -r $unsigned/_CodeSignature
 cp "$(xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner" $unsigned/SUIUITests-Runner
 check "a UI test runner built with signing off" 0 "passed SUIUITests/testStepperCounts()" \
   --only SUIUITests/testStepperCounts --app build/xctest/SUI.app $unsigned
-
-simrun test -p $PROFILE --json --only LegacyTests/testFails $bundle | grep -q '"symbol":"LegacyTests.testFails()"' || fail "the callers of a failure"
+fi
 
 (( failures )) && { print "$failures failed"; exit 1; }
 print "all passed"
