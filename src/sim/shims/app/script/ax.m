@@ -6,10 +6,11 @@
 // collect() walks the windows the way an AX client does: an element (isAccessibilityElement) is a leaf; containers
 // give their children through accessibilityElements / accessibilityElementAtIndex:, else their subviews; a modal view
 // (accessibilityViewIsModal) hides its siblings. Each element becomes a record:
-//   { ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }
+//   { ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, node, parts? }
 // ref ("e12") names the element object for as long as it lives, so refs stay the same across snapshots; groups are
-// the semantic containers it is in (navigation bar, tab bar, toolbar, list, table, landmark, labelled group). Frames
-// are in screen points, which are the scene points touches take.
+// the semantic containers it is in (navigation bar, tab bar, toolbar, list, table, landmark, labelled group). node is the
+// inspector's for the layer of the view the element is, or is in (null if it hasn't looked). Frames are in screen points,
+// which are the scene points touches take.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <objc/message.h>
@@ -285,7 +286,8 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
             @"traits": SRTraitNames(t), @"selected": @((BOOL)((t & UIAccessibilityTraitSelected) != 0)),
             @"disabled": @((BOOL)((t & UIAccessibilityTraitNotEnabled) != 0)), @"focused": @(focused),
             @"frame": SRRect(f), @"visible": @(visible), @"visibleFrame": SRRect(visible ? vis : CGRectZero),
-            @"tapPoint": visible ? @{ @"x": @(p.x), @"y": @(p.y) } : NSNull.null, @"groups": groups };
+            @"tapPoint": visible ? @{ @"x": @(p.x), @"y": @(p.y) } : NSNull.null, @"groups": groups,
+            @"node": SRInspectNodeOf(SRViewOf(e).layer) ?: NSNull.null };
 }
 
 // e's record, with those of the other parts that can be tapped (a card and the button on it, merged).

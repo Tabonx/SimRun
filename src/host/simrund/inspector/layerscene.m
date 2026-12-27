@@ -239,7 +239,7 @@ static const CGFloat kYaw = 15 * M_PI / 180, kPitch = 5 * M_PI / 180;   // as Xc
   if (screen || [props[@"masksToBounds"] boolValue]) {
     childClip = CGRectIsNull(clip) ? r : CGRectIntersection(clip, r);
   }
-  for (NSNumber *c in props[@"sublayers"]) {
+  for (NSNumber *c in [_mirror backToFront:nid]) {
     [self place:c parentLevel:level opacity:p.opacity clip:childClip placed:placed];
   }
 }
@@ -405,7 +405,7 @@ static const CGFloat kYaw = 15 * M_PI / 180, kPitch = 5 * M_PI / 180;   // as Xc
     CGPoint q = [p.holder convertPoint:pt fromLayer:view];
     [[_mirror node:p.nid drawsAt:q opacity:p.opacity] ? drawn : clear addObject:p.nid];
   }
-  return [drawn arrayByAddingObjectsFromArray:clear];
+  return drawn.count || _showsWireframes ? [drawn arrayByAddingObjectsFromArray:clear] : @[];
 }
 - (CGPoint)screenPointAt:(CGPoint)p ofNode:(NSNumber *)nid {
   CALayer *root = _mirror.rootLayer;

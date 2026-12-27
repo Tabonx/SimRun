@@ -101,6 +101,10 @@ static NSNumber *SRId(CALayer *layer) {
   return n;
 }
 
+NSNumber *SRInspectNodeOf(CALayer *layer) {
+  return layer ? [gIds objectForKey:layer] : nil;
+}
+
 // Whether `l` is in the tree under the screen: under one of the windows' layers, through superlayers and masks.
 static BOOL SRReachable(CALayer *l, NSSet<CALayer *> *windowLayers) {
   for (int depth = 0; l && depth < 1000; depth++) {
@@ -529,6 +533,12 @@ static NSDictionary *SRRecord(CALayer *l) {
         anims[k] = d;
       } else {
         VLOG("inspect: can't copy animation %s of %s", k.UTF8String, NSStringFromClass(l.class).UTF8String);
+      }
+      if ([a isKindOfClass:NSClassFromString(@"CAMatchPropertyAnimation")] && [[(CAPropertyAnimation *)a keyPath] isEqual:@"bounds"]) {
+        CALayer *source = [a valueForKey:@"sourceLayer"];
+        if (source) {
+          p[@"matches"] = SRId(source);
+        }
       }
     }
     if (anims.count) {

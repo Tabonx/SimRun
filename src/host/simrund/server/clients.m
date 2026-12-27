@@ -306,7 +306,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
   __block id token = nil;
   __block BOOL closed = NO;
-  __block int stage = 0;   // 0: waiting for the tree; 1 (check): waiting for the fresh tree; 2: watching
+  __block int stage = 0;   // 0: waiting for the tree; 1 (check): waiting for the fresh tree; 2: watching; 3 (at): waiting for the element
   __block NSString *before = nil;
   void (^finish)(NSDictionary *) = ^(NSDictionary *last) {
     if (closed) {
@@ -341,7 +341,8 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     }
     if (stage == 0) {
       NSArray *at = [d[@"at"] isKindOfClass:NSArray.class] && [d[@"at"] count] == 2 ? d[@"at"] : nil;
-      NSArray<NSNumber *> *there = at ? [m nodesAtPoint:CGPointMake([at[0] doubleValue], [at[1] doubleValue])] : nil;
+      CGPoint point = CGPointMake([at.firstObject doubleValue], [at.lastObject doubleValue]);
+      NSArray<NSNumber *> *there = at ? [m nodesAtPoint:point] : nil;
       NSMutableString *lines = [NSMutableString string];
       for (NSNumber *nid in there) {
         [lines appendFormat:@"%@\n", [m describeNode:nid]];
@@ -361,6 +362,14 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
           reply[@"png"] = data;
         }
       }
+      if (at) {
+        stage = 3;
+        SRAskApp(s, [NSString stringWithFormat:@"return { at: await app.ax.at(%f, %f), all: await app.ax.elements() }", point.x, point.y], ^(NSDictionary *there) {
+          reply[@"element"] = [there isKindOfClass:NSDictionary.class] ? [m elementSeenAt:point among:there[@"at"] all:there[@"all"]] : nil;
+          finish(reply);
+        });
+        return;
+      }
       if (!watch) {
         finish(reply);
         return;
@@ -369,7 +378,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       [client send:reply];
       return;
     }
-    if (changes.count) {
+    if (stage == 2 && changes.count) {
       [client send:@{ @"changes": [m describeChanges:changes] }];
     }
   }];

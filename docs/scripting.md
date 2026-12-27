@@ -151,8 +151,8 @@ check once: `expect(n).toBe(3)`, `toEqual`, `toContain`, `toMatch`, `toBeTruthy`
 | `app.openedURLs(pattern)`, `await app.waitForOpenedURL(pattern, { timeout })` | the URLs the app has opened in other apps or itself ([system.md](system.md#urls)) |
 | `await app.screenshot({ path })` | the screen once it has settled, into a PNG. The path is relative to the folder of `simrun`, which gets missing folders. SimRun writes the file, as `--sandbox` keeps the app from it, and only one that ends in `.png` |
 | `app.screen()` | `{ width, height, scale }`, in points |
-| `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }` |
-| `await app.ax.at(x, y)` | the smallest element at a point, as such a record with `locator`, the source of the locator that finds it: `app.getByRole('button', { name: 'Play' })` |
+| `await app.ax.elements({ all })` | the elements as records: `{ ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, node, parts? }`; `node` is the layer of its view in `simrun inspect`, null before the first look at the layers |
+| `await app.ax.at(x, y)` | the elements whose frames hold a point, covered ones too, the smallest first: such records with `locator`, the source of the locator that finds it: `app.getByRole('button', { name: 'Play' })`. `simrun inspect --at` names the one that one sees |
 | `await app.ax.tree({ all })` | the raw accessibility tree with class names (`all`: with containers) |
 | `app.views()` | the view hierarchy |
 

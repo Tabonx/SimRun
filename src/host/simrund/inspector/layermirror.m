@@ -112,6 +112,11 @@ static BOOL IsForeign(NSString *kind) {
   return [s containsObject:kind] && !ClassForKind(kind);
 }
 
+CGRect SRFrameOf(NSDictionary *element) {
+  NSDictionary *f = element[@"frame"];
+  return CGRectMake([f[@"x"] doubleValue], [f[@"y"] doubleValue], [f[@"width"] doubleValue], [f[@"height"] doubleValue]);
+}
+
 CALayer *SRNewMirrorLayer(NSString *kind) {
   return [ClassForKind(kind) ?: CALayer.class layer];
 }
@@ -353,7 +358,7 @@ CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p) {
   return _nodes;
 }
 
-// Liquid Glass is as large as the glass shapes in it, where it knows their size itself.
+// Liquid Glass is as large as the glass shapes in it, and UIKit's shapes as the layers they match.
 - (BOOL)glass:(SRMirrorNode *)n isAt:(CGPoint)p {
   NSMutableArray<NSNumber *> *todo = [NSMutableArray arrayWithArray:n.props[@"sublayers"] ?: @[]];
   BOOL shaped = NO;
@@ -361,14 +366,22 @@ CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p) {
     SRMirrorNode *part = _nodes[todo.lastObject];
     [todo removeLastObject];
     [todo addObjectsFromArray:part.props[@"sublayers"] ?: @[]];
-    if ([part.props[@"kind"] isEqual:@"sdfElement"] && !CGRectIsEmpty(part.layer.bounds)) {
+    SRMirrorNode *shape = _nodes[part.props[@"matches"] ?: @0] ?: part;
+    if ([part.props[@"kind"] isEqual:@"sdfElement"] && !CGRectIsEmpty(shape.layer.bounds)) {
       shaped = YES;
-      if (CGRectContainsPoint([part.layer convertRect:part.layer.bounds toLayer:n.layer], p)) {
+      if (CGRectContainsPoint([shape.layer convertRect:shape.layer.bounds toLayer:n.layer], p)) {
         return YES;
       }
     }
   }
   return !shaped;
+}
+- (BOOL)hasLook:(SRMirrorNode *)n {
+  if ([n.props[@"kind"] isEqual:@"backdrop"]) {
+    return [n.props[@"filters"] count] && ![Extras(n.props[@"extras"])[@"captureOnly"] boolValue];
+  }
+  CGColorRef background = Color(n.props[@"backgroundColor"]);
+  return n.placeholder || (background && CGColorGetAlpha(background)) || n.props[@"borderWidth"] || n.props[@"contentsImage"] || n.props[@"path"] || n.props[@"colors"] || n.props[@"string"];
 }
 static const CGFloat kSeen = 0.02;
 static const CGFloat kNear = 4;   // points: between the letters of a text is the text
@@ -380,12 +393,12 @@ static const CGFloat kNear = 4;   // points: between the letters of a text is th
     return NO;
   }
   if ([props[@"kind"] isEqual:@"backdrop"]) {
-    return [props[@"filters"] count] && [self glass:n isAt:p];
+    return [self hasLook:n] && [self glass:n isAt:p];
   }
-  if (n.placeholder || (background && CGColorGetAlpha(background) * opacity >= kSeen)) {
+  if (n.placeholder || (background && !props[@"cornerRadius"] && CGColorGetAlpha(background) * opacity >= kSeen)) {
     return YES;
   }
-  if (!props[@"borderWidth"] && !props[@"contentsImage"] && !props[@"path"] && !props[@"colors"] && !props[@"string"]) {
+  if (![self hasLook:n]) {
     return NO;
   }
   CALayer *look = SRNewMirrorLayer(props[@"kind"]);
@@ -409,11 +422,25 @@ static const CGFloat kNear = 4;   // points: between the letters of a text is th
   }
   return NO;
 }
+- (BOOL)holdsGlass:(NSNumber *)nid {
+  for (NSNumber *part in _nodes[nid].props[@"sublayers"]) {
+    if ([_nodes[part].props[@"filters"] containsObject:@"glassBackground"]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+- (NSArray<NSNumber *> *)backToFront:(NSNumber *)nid {
+  return [_nodes[nid].props[@"sublayers"] sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) {
+    CGFloat za = self->_nodes[a].layer.zPosition, zb = self->_nodes[b].layer.zPosition;
+    return za != zb ? [@(za) compare:@(zb)] : [@([self holdsGlass:b]) compare:@([self holdsGlass:a])];
+  }];
+}
 - (void)find:(NSNumber *)nid at:(CGPoint)p opacity:(CGFloat)opacity drawn:(NSMutableArray *)drawn clear:(NSMutableArray *)clear {
   SRMirrorNode *n = _nodes[nid];
   NSDictionary *props = n.props;
   BOOL inside = CGRectContainsPoint(n.layer.bounds, p);
-  if (!n || Bool(props[@"hidden"], NO) || (Bool(props[@"masksToBounds"], NO) && !inside)) {
+  if (!n || Bool(props[@"hidden"], NO) || (n.layer.masksToBounds && !inside)) {
     return;
   }
   opacity *= Num(props[@"opacity"], 1);
@@ -427,20 +454,10 @@ static const CGFloat kNear = 4;   // points: between the letters of a text is th
       return;
     }
   }
-  NSArray<NSNumber *> *sublayers = [props[@"sublayers"] sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) {
-    return [@(self->_nodes[a].layer.zPosition) compare:@(self->_nodes[b].layer.zPosition)];
-  }];
-  NSMutableArray *glass = [NSMutableArray array];
-  for (NSNumber *c in sublayers.reverseObjectEnumerator) {
-    // SwiftUI has the glass over what is on it, and Core Animation draws that through it
-    BOOL holdsGlass = NO;
-    for (NSNumber *part in [@[ c ] arrayByAddingObjectsFromArray:_nodes[c].props[@"sublayers"] ?: @[]]) {
-      holdsGlass = holdsGlass || [_nodes[part].props[@"kind"] isEqual:@"backdrop"];
-    }
-    [self find:c at:[_nodes[c].layer convertPoint:p fromLayer:n.layer] opacity:opacity drawn:holdsGlass ? glass : drawn clear:clear];
+  for (NSNumber *c in [self backToFront:nid].reverseObjectEnumerator) {
+    [self find:c at:[_nodes[c].layer convertPoint:p fromLayer:n.layer] opacity:opacity drawn:drawn clear:clear];
   }
-  [drawn addObjectsFromArray:glass];
-  if (inside && n.layer != _rootLayer) {
+  if ((inside || props[@"path"]) && n.layer != _rootLayer) {
     [[self node:nid drawsAt:p opacity:opacity] ? drawn : clear addObject:nid];
   }
 }
@@ -448,6 +465,63 @@ static const CGFloat kNear = 4;   // points: between the letters of a text is th
   NSMutableArray *drawn = [NSMutableArray array], *clear = [NSMutableArray array];
   [self find:@1 at:p opacity:1 drawn:drawn clear:clear];
   return [drawn arrayByAddingObjectsFromArray:clear];
+}
+static CGFloat Area(CGRect r) {
+  return r.size.width * r.size.height;
+}
+- (void)listShown:(NSNumber *)nid into:(NSMutableArray<NSNumber *> *)shown {
+  SRMirrorNode *n = _nodes[nid];
+  if (!n || Bool(n.props[@"hidden"], NO) || Num(n.props[@"opacity"], 1) < kSeen) {
+    return;
+  }
+  [shown addObject:nid];
+  for (NSNumber *c in [self backToFront:nid]) {
+    [self listShown:c into:shown];
+  }
+}
+// The element's own picture among those views: the largest layer that draws in its frame and in that of no smaller element.
+- (NSNumber *)pictureOf:(NSDictionary *)element among:(NSArray<NSNumber *> *)views all:(NSArray<NSDictionary *> *)all {
+  CGRect frame = CGRectInset(SRFrameOf(element), -1, -1);
+  NSNumber *own = nil;
+  CGFloat largest = 0;
+  for (NSNumber *nid in views) {
+    CGRect r = [self screenRectOfNode:nid];
+    if (Area(r) <= largest || ![self hasLook:_nodes[nid]] || !CGRectContainsRect(frame, r)) {
+      continue;
+    }
+    BOOL others = NO;
+    for (NSDictionary *e in all) {
+      CGRect f = CGRectInset(SRFrameOf(e), -1, -1);
+      others = others || (Area(f) < Area(frame) && CGRectContainsRect(f, r));
+    }
+    if (!others) {
+      own = nid;
+      largest = Area(r);
+    }
+  }
+  return own;
+}
+- (NSDictionary *)elementSeenAt:(CGPoint)p among:(NSArray<NSDictionary *> *)elements all:(NSArray<NSDictionary *> *)all {
+  NSMutableArray<NSNumber *> *drawn = [NSMutableArray array], *shown = [NSMutableArray array];
+  [self find:@1 at:p opacity:1 drawn:drawn clear:[NSMutableArray array]];
+  [self listShown:@1 into:shown];
+  for (NSDictionary *element in elements) {
+    CGRect frame = CGRectInset(SRFrameOf(element), -1, -1);
+    NSUInteger other = [drawn indexOfObjectPassingTest:^BOOL(NSNumber *nid, NSUInteger i, BOOL *stop) {
+      return !CGRectContainsRect(frame, [self screenRectOfNode:nid]);
+    }];
+    if (other == NSNotFound) {
+      return element;
+    }
+    NSNumber *view = [shown containsObject:element[@"node"]] ? element[@"node"] : @1;
+    NSMutableArray<NSNumber *> *views = [NSMutableArray array];
+    [self listShown:view into:views];
+    NSNumber *own = [self pictureOf:element among:views all:all] ?: [views containsObject:drawn[other]] ? drawn[other] : view;
+    if ([shown indexOfObject:own] >= [shown indexOfObject:drawn[other]]) {
+      return element;
+    }
+  }
+  return nil;
 }
 - (CGRect)screenRectOfNode:(NSNumber *)nid {
   SRMirrorNode *n = _nodes[nid];

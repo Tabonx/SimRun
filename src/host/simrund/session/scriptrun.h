@@ -3,6 +3,8 @@
 #import <Foundation/Foundation.h>
 #include <mach/mach.h>
 
+@class SRSession;
+
 @interface SRScriptRun : NSObject
 // `output` is called on a background queue: with each console line ("log") and probable mistake ("warning"), with
 // SR_SCRIPT_FLAG_SNAPSHOT the screen as text once the script has ended and the UI has settled ("snapshot"), then once
@@ -17,3 +19,6 @@
 - (void)answerScreenshot:(id)ident path:(NSString *)path error:(NSString *)error;
 @property (atomic, readonly) BOOL running;   // its outcome isn't known yet
 @end
+
+// What a script returns, on the main thread: nil if it throws, or the app doesn't answer within 8 s.
+void SRAskApp(SRSession *session, NSString *source, void (^done)(id answer));

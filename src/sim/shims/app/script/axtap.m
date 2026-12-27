@@ -80,7 +80,7 @@ CGRect SRSeenIn(id e, CGRect r) {
   return CGRectIsNull(r) ? CGRectZero : r;
 }
 
-static UIView *SRViewOf(id e) {
+UIView *SRViewOf(id e) {
   while (e && ![e isKindOfClass:UIView.class]) {
     e = [e respondsToSelector:@selector(accessibilityContainer)] ? [e accessibilityContainer] : nil;
   }

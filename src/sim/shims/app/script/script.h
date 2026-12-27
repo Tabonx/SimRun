@@ -54,6 +54,8 @@ void SRInspectStart(mach_port_t host, mach_port_t notify);
 void SRInspectDeadName(mach_port_t name);
 // inspect.m (main thread): a change to a layer from SimRun's inspector (protocol.h SR_MSG_INSPECT_EDIT); why it can't be made, or nil.
 NSString *SRInspectEdit(NSDictionary *edit);
+// inspect.m (main thread): a layer's node, or nil if the inspector hasn't seen it.
+NSNumber *SRInspectNodeOf(CALayer *layer);
 
 // ui.m: the app's foreground window scene, and its windows back to front.
 @class UIWindowScene, UIWindow;
@@ -64,6 +66,8 @@ NSArray<UIWindow *> *SRWindows(void);
 // a tap on an element goes, { x, y }, { covered: what is in the way } or { animated: true }; whether a presentation, push or dismissal is
 // running (UIKit drops touches).
 NSArray *SROtherParts(id element);
+// The view `element` is, or is in.
+UIView *SRViewOf(id element);
 NSDictionary *SRTapPoint(id element);
 // The part of `r`, in the screen's coordinates, that `e` lets its content show in.
 CGRect SRSeenIn(id e, CGRect r);

@@ -33,13 +33,12 @@ Since then:
 - Editing properties from the tab (or `simrun inspect --set`).
 - View controllers in the tree.
 - Copying animations.
-- Freezing the layers as they are.
 
 ```bash
 simrun inspect Showcase                 # the tree as text
 simrun inspect Showcase --png copy.png  # and the copy as the Mac draws it
 simrun inspect Showcase --png 3d.png --3d   # spread out in 3D
-simrun inspect Showcase --at 200,300    # only the layers at this point, front to back
+simrun inspect Showcase --at 200,300    # the element at this point, and the layers there, front to back
 simrun inspect Showcase --watch         # then a line per update, until Ctrl-C
 simrun inspect Showcase --check         # does the live copy match a fresh one from the app?
 ```
@@ -62,6 +61,7 @@ background, border, corner radius, shadow, contents, gradient, path, filters. Ma
 `mask:`.
 
 `--at` lists what [Pick](#what-a-click-selects) goes through: first the layers that draw something at the point, then the clear ones.
+Its first line names [the element](#which-element-it-is) one sees there, as `element: app.getByRole('button', { name: 'Play' })`.
 
 ## How it works
 
@@ -156,6 +156,7 @@ So they're copied as themselves:
   - Portals: what they match and hide.
   
   A portal's `sourceLayer` goes as a node id (`portalSource`) and is resolved to that node's layer on the Mac.
+  So does the layer that a glass shape takes its size from (`matches`): UIKit's bars and menus animate the shape to it.
 - **`cornerRadii`**: the per-corner radii behind capsules and other corner configurations (iOS 26 uses them for list
   sections and the glass switch knob). It's a 64-byte struct, sent as its type encoding and bytes (`$type`, `$bytes`):
   secure coding refuses an `NSValue` holding an arbitrary struct.
@@ -232,7 +233,8 @@ node   = CATransformLayer   the layer's geometry (bounds, position, anchor point
   it is turned, a level is hidden or Clip is off.
 - **Camera.** It's a `CATransformLayer`: pan, scale, tilt, turn, about the middle of the stack. It has no perspective, so a
   layer is equally large in front and behind, and zoom 1 is a point for a point.
-- **`--png --3d`** draws the scene offscreen with `CARenderer` into a Metal texture: `-renderInContext:` flattens 3D.
+- **`--png --3d`** draws the scene as the tab shows it at first, turned by 15° and tilted by 5°, so texts stay readable. It is drawn
+  offscreen with `CARenderer` into a Metal texture: `-renderInContext:` flattens 3D.
 
 ### What a click selects
 
@@ -241,12 +243,28 @@ full-screen overlay for touches or menus never hides what is below it. A further
 down, the clear ones last, so every layer can be reached.
 
 `-nodesAtPoint:` (layermirror.m) decides it from the copy, without class names:
+- The layers are taken in the order one sees them in: by `zPosition`, then as they are in the tree. SwiftUI alone puts a glass
+  above what is on it, so among equals the layer that holds a Liquid Glass backdrop is the hindmost (`-backToFront:`).
 - A background, border, picture, path, gradient or text counts where it is opaque enough to see, within 4 points. So a click
-  between two letters is on the text. Hidden and masked parts don't count, a shadow neither.
-- A backdrop with filters counts in the glass shapes in it, or in its bounds if they have no size of their own.
-- SwiftUI has a button's glass above its symbol in the tree. So a layer that holds glass comes after its siblings.
+  between two letters is on the text. Hidden, masked and rounded off parts don't count, a shadow neither.
+- A backdrop with filters counts, a Liquid Glass one only in the glass shapes in it. One that only captures for others
+  (`captureOnly`) draws nothing.
+- What a portal shows doesn't count: the preview over a context menu picks what is behind it.
+- Beside the screen there is nothing to pick.
 
-In 3D the line of sight goes through the planes, and the same rule picks among them.
+3D stacks its planes in the same order, and the line of sight picks among them by the same rule. With Outlines on, a clear layer
+can be picked there too.
+
+### Which element it is
+
+An element is named only if one sees it at the point (`-elementSeenAt:among:all:`). The app gives those whose frames hold the point,
+the smallest first (`app.ax.at`, [scripting.md](scripting.md)), and the first that nothing covers is it:
+- The app says which view an element is, or is in (`node`). Its picture is the largest layer in that view that fits into its frame
+  and into no smaller element's.
+- It is covered if another layer that draws at the point is in front of that picture.
+
+SwiftUI has all elements of a screen in one view, so the frames alone decide there. A wide element that draws less than a covered
+text behind it can be taken for covered.
 
 ### Moving around
 
@@ -271,9 +289,9 @@ in 2D and 3D. Selecting a layer anywhere selects it everywhere.
 - **Live, 2D, 3D.** Live is the app itself. 2D and 3D are its layers [of one moment](#one-moment).
 - **Pick** works in Live. A click then selects a layer and doesn't reach the app, while scrolling still does. In 2D and 3D a
   click always selects. The layer that a click would select is outlined under the pointer.
-- **Copy for Agent** starts with the accessibility element at the clicked point, with the locator that finds it in `simrun eval`
-  (`app.ax.at`, [scripting.md](scripting.md)), its value and frame. Then come the layer with its node for `simrun inspect`, its view
-  controller, its place in the tree from that controller's view down, up to 10 texts in it, and what was changed by hand.
+- **Copy for Agent** starts with [the element](#which-element-it-is) one sees at the clicked point, with the locator that finds it in
+  `simrun eval`, its value and frame. Then come the layer with its node for `simrun inspect`, its view
+  controller, its place in the tree from that controller's view down, the texts one sees in it (up to 10), and what was changed by hand.
 - **No layers.** An app launched with `SCRIPT_DISABLE=1` can't be asked for them, and a suspended one answers once it goes on.
   The tab says so.
 - **Tree.**

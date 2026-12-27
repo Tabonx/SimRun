@@ -24,6 +24,11 @@
 - (NSData *)PNGWithScale:(CGFloat)scale;
 // The nodes at `p` (points on the screen, y down), front to back: those that draw something there, then the clear ones.
 - (NSArray<NSNumber *> *)nodesAtPoint:(CGPoint)p;
+// The first of the accessibility elements at `p` (app.ax.at) that nothing covers there: no other layer drawn at `p` is in front
+// of the element's own. `all` are those of the screen (app.ax.elements), to tell whose a layer is. nil: none.
+- (NSDictionary *)elementSeenAt:(CGPoint)p among:(NSArray<NSDictionary *> *)elements all:(NSArray<NSDictionary *> *)all;
+// A node's sublayers in the order one sees them in. SwiftUI has a glass in front of what is on it.
+- (NSArray<NSNumber *> *)backToFront:(NSNumber *)nid;
 // Whether the node itself, seen with `opacity`, draws something at `p` (in its own coordinates), or next to it.
 - (BOOL)node:(NSNumber *)nid drawsAt:(CGPoint)p opacity:(CGFloat)opacity;
 // A node's bounds in the screen's coordinates (points, y down); CGRectNull if there's no such node.
@@ -61,6 +66,8 @@ CALayer *SRUpdateStandIn(CALayer *layer, CALayer *standIn, NSDictionary *props);
 // `view` (frame origin 0, size in pixels) drawn by Core Animation as a window would draw it, as PNG: with CARenderer into
 // a Metal texture. -renderInContext: would leave out 3D, filters, backdrops, SDF layers and portals.
 NSData *SRRenderPNG(CALayer *view);
+
+CGRect SRFrameOf(NSDictionary *element);   // an accessibility element's, on the screen
 
 // A class name to show: Swift runtime names demangled ("_TtC7SwiftUIP33_…14CGDrawingLayer" -> "CGDrawingLayer"), the
 // system modules' prefixes and private-name qualifiers dropped, long generic arguments shortened.

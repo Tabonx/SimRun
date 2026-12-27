@@ -73,6 +73,7 @@ struct HomePage: View {
         NavigationLink("Cards") { CardsPage() }
         NavigationLink("Moving") { MovingPage().navigationTitle("Moving").navigationBarTitleDisplayMode(.inline) }
         NavigationLink("Speed") { SpeedPage().navigationTitle("Speed").navigationBarTitleDisplayMode(.inline) }
+        NavigationLink("Surfaces") { SurfacesPage().ignoresSafeArea().navigationTitle("Surfaces").navigationBarTitleDisplayMode(.inline) }
       }
       .navigationTitle("Overlays")
       .toolbar { Button("Bare window") { showBareWindow() } }
@@ -588,6 +589,92 @@ struct SpeedPage: View {
     Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in
       lapsInTime = laps
       finish("timer")
+    }
+  }
+}
+
+// Blurs, glass and opaque cards over rows, and what is on them and behind them.
+struct SurfacesPage: UIViewControllerRepresentable {
+  func makeUIViewController(context: Context) -> Controller { Controller() }
+  func updateUIViewController(_ c: Controller, context: Context) {}
+
+  final class Controller: UIViewController {
+    override func viewDidLoad() {
+      for i in 0..<9 {
+        let row = label("Behind \(i)", CGRect(x: 0, y: 110 + CGFloat(i) * 40, width: 402, height: 40), in: view)
+        row.backgroundColor = i % 2 == 0 ? .systemYellow : .systemGreen
+      }
+      let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+      surface(blur, "Blur", at: 120)
+      let vibrancy = UIVisualEffectView(effect: UIVibrancyEffect(blurEffect: UIBlurEffect(style: .systemMaterial)))
+      vibrancy.frame = CGRect(x: 180, y: 5, width: 50, height: 60)
+      blur.contentView.addSubview(vibrancy)
+      _ = label("Vibrant", vibrancy.bounds, in: vibrancy.contentView)
+      if #available(iOS 26.0, *) {
+        surface(UIVisualEffectView(effect: UIGlassEffect()), "Glass", at: 200)
+        button(.glass(), "UIKit glass", CGRect(x: 40, y: 290, width: 140, height: 50))
+        button(.prominentGlass(), "Prominent", CGRect(x: 200, y: 290, width: 140, height: 50))
+      }
+      button(.plain(), "Under", CGRect(x: 100, y: 375, width: 80, height: 30))
+      var card = UIButton.Configuration.filled()
+      card.background.cornerRadius = 0
+      button(card, "Card", CGRect(x: 40, y: 360, width: 300, height: 90))
+      label("Badge", CGRect(x: 50, y: 420, width: 60, height: 24), in: view).backgroundColor = .white
+
+      let host = UIHostingController(rootView: Surfaces())
+      addChild(host)
+      host.view.frame = CGRect(x: 0, y: 480, width: 402, height: 390)
+      view.addSubview(host.view)
+      host.didMove(toParent: self)
+    }
+
+    private func label(_ text: String, _ frame: CGRect, in container: UIView) -> UILabel {
+      let l = UILabel(frame: frame)
+      l.text = text
+      container.addSubview(l)
+      return l
+    }
+
+    private func button(_ configuration: UIButton.Configuration, _ title: String, _ frame: CGRect, in container: UIView? = nil) {
+      let b = UIButton(configuration: configuration, primaryAction: UIAction(title: title) { _ in })
+      b.frame = frame
+      (container ?? view).addSubview(b)
+    }
+
+    private func surface(_ v: UIVisualEffectView, _ name: String, at y: CGFloat) {
+      v.frame = CGRect(x: 40, y: y, width: 320, height: 70)
+      _ = label("\(name) text", CGRect(x: 20, y: 15, width: 110, height: 40), in: v.contentView)
+      button(.filled(), "\(name) button", CGRect(x: 235, y: 15, width: 80, height: 40), in: v.contentView)
+      view.addSubview(v)
+    }
+  }
+
+  struct Surfaces: View {
+    var body: some View {
+      ZStack(alignment: .top) {
+        VStack(spacing: 0) {
+          ForEach(0..<9) { i in
+            Button {} label: { Text("Line \(i)").frame(maxWidth: .infinity, minHeight: 40).background(i % 2 == 0 ? Color.yellow : .green) }
+          }
+        }
+        VStack(spacing: 20) {
+          Text("Material").padding(25).background(.regularMaterial)
+          if #available(iOS 26.0, *) {
+            HStack(spacing: 30) {
+              Button("Swift glass") {}.buttonStyle(.glass)
+              Button("Star", systemImage: "star") {}.labelStyle(.iconOnly).buttonStyle(.glassProminent)
+            }
+            Text("On glass").padding(25).glassEffect()
+            GlassEffectContainer {
+              HStack(spacing: 4) {
+                Text("One").padding(12).glassEffect()
+                Text("Two").padding(12).glassEffect()
+              }
+            }
+          }
+          Text("Opaque").padding(20).background(.white)
+        }
+      }
     }
   }
 }

@@ -656,7 +656,7 @@ static void TestLog(NSString *dir) {
                 @{ @"id": @2, @"class": @"UIWindowLayer", @"view": @"UIWindow", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"backgroundColor": color, @"sublayers": @[ @3 ] },
                 @{ @"id": @3, @"class": @"CALayer", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"sublayers": @[ @4, @5 ] },
                 @{ @"id": @4, @"class": @"CALayer", @"view": @"Card", @"bounds": @[ @0, @0, @360, @100 ], @"position": @[ @200, @150 ], @"backgroundColor": @[ @1, @1, @1, @1 ], @"cornerRadius": @12 },
-                @{ @"id": @5, @"class": @"CALayer", @"view": @"Footer", @"bounds": @[ @0, @0, @360, @100 ], @"position": @[ @200, @700 ], @"backgroundColor": @[ @1, @1, @1, @1 ] },
+                @{ @"id": @5, @"class": @"CALayer", @"view": @"Footer", @"bounds": @[ @0, @0, @460, @100 ], @"position": @[ @200, @700 ], @"backgroundColor": @[ @1, @1, @1, @1 ] },
                 @{ @"id": @6, @"class": @"UIWindowLayer", @"view": @"UIWindow", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"sublayers": @[ @7 ] },
                 @{ @"id": @7, @"class": @"CALayer", @"view": @"Overlay", @"viewController": @"OverlayController", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"backgroundColor": @[ @0, @0, @0, @0 ] } ] full:YES];
 }
@@ -682,8 +682,11 @@ static void TestLog(NSString *dir) {
     }
     return self;
   }
-  BOOL card = [source containsString:@"[20.000000, 100.000000, 360.000000, 100.000000], point = [200.000000, 150.000000]"];
-  output(@"result", card ? @"{\"element\":{\"locator\":\"app.getByRole('button', { name: 'Play' })\",\"value\":\"on\",\"frame\":{\"x\":180,\"y\":130,\"width\":40,\"height\":40}},\"texts\":[\"\\\"The Bear\\\"\"]}" : @"{\"texts\":[]}");
+  NSDictionary *play = @{ @"ref": @"e1", @"name": @"Play", @"value": @"on", @"locator": @"app.getByRole('button', { name: 'Play' })", @"frame": @{ @"x": @180, @"y": @130, @"width": @40, @"height": @40 } };
+  NSDictionary *title = @{ @"ref": @"e2", @"name": @"The Bear", @"frame": @{ @"x": @30, @"y": @110, @"width": @100, @"height": @20 } };
+  NSArray *all = [source containsString:@"[20.000000, 100.000000, 360.000000, 100.000000]"] && [source containsString:@"[200.000000, 150.000000] ??"] ? @[ play, title ] : @[];
+  NSData *json = [NSJSONSerialization dataWithJSONObject:@{ @"point": @[ @200, @150 ], @"all": all, @"inside": all, @"at": all.count ? @[ play ] : @[] } options:0 error:nil];
+  output(@"result", [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]);
   return self;
 }
 - (void)cancel:(NSString *)why {
@@ -760,11 +763,11 @@ static void TestLayers(void) {
   edit(@4, @"cornerRadius", @16);
   NSString *text = Described(view);
   Expect(!app.edit && ![text containsString:@"by hand"], @"an edit while looking");
-  for (NSString *has in @[ @"Card", @"#4", @"UIWindow > Card", @"x 20, y 100, 360 × 100", @"clicked on the app’s screen at 200, 150", @"Texts in it: \"The Bear\"",
+  for (NSString *has in @[ @"Card", @"#4", @"UIWindow > Card", @"x 20, y 100, 360 × 100", @"clicked on the app’s screen at 200, 150", @"Texts in it: “The Bear”",
                          @"app.getByRole('button', { name: 'Play' }), value “on”, x 180, y 130, 40 × 40" ]) {
     Expect([text containsString:has], [NSString stringWithFormat:@"Copy for Agent leaves out %@:\n%@", has, text]);
   }
-  for (NSArray *says in @[ @[], @[ @"exception", @"no" ], @[ @"result", @"{\"texts\":[]}" ] ]) {
+  for (NSArray *says in @[ @[], @[ @"exception", @"no" ], @[ @"result", @"{\"point\":[200,150],\"all\":[],\"inside\":[],\"at\":[]}" ] ]) {
     app.says = says;
     text = Described(view);
     Expect([text containsString:@"Its accessibility element couldn’t be read."] == ![says containsObject:@"result"] && ![text containsString:@"Texts in it"], [NSString stringWithFormat:@"after %@ an agent gets\n%@", says, text]);
@@ -838,6 +841,13 @@ static void TestLayers(void) {
   }
   Expect([zooms isEqual:@[ @1, @1.5, @1, @0.75, @0.5 ]] && CGPointEqualToPoint(scene().pan, CGPointZero), [@"the zoom buttons give " stringByAppendingString:[zooms componentsJoinedByString:@", "]]);
 
+  scene().pan = CGPointMake(60, 0);
+  [canvas mouseDown:At(50, 50, nil)];
+  [canvas mouseUp:At(50, 50, ^(Pointer *p) {
+    p.clickCount = 2;
+  })];
+  Expect(CGPointEqualToPoint(scene().pan, CGPointZero), @"a double click beside the screen, where a layer sticks out of it, doesn't put it back");
+
   void (^drag)(NSEventModifierFlags) = ^(NSEventModifierFlags flags) {
     [canvas mouseDown:At(100, 100, nil)];
     [canvas mouseDragged:At(190, 190, ^(Pointer *p) {
@@ -886,6 +896,87 @@ static void TestLayers(void) {
   Expect(NSMinY([line convertRect:line.bounds toView:view]) > 700 && NSMinY([copy convertRect:copy.bounds toView:view]) > 650, @"without layers it isn't at the top");
   view.shown = NO;
   Expect(!next.observer, @"an app goes on sending its layers to a tab that is gone");
+}
+
+static NSDictionary *Node(int nid, NSArray *frame, NSArray *sublayers, NSDictionary *more) {
+  double x = [frame[0] doubleValue], y = [frame[1] doubleValue], w = [frame[2] doubleValue], h = [frame[3] doubleValue];
+  NSMutableDictionary *node = [@{ @"id": @(nid), @"class": @"CALayer", @"bounds": @[ @0, @0, @(w), @(h) ], @"position": @[ @(x + w / 2), @(y + h / 2) ], @"sublayers": sublayers } mutableCopy];
+  [node addEntriesFromDictionary:more];
+  return node;
+}
+static NSDictionary *Element(NSString *name, NSArray *frame, int node) {
+  return @{ @"name": name, @"node": @(node), @"frame": @{ @"x": frame[0], @"y": frame[1], @"width": frame[2], @"height": frame[3] } };
+}
+// Blurs, glass as SwiftUI and as UIKit has it, and a card over a button, all over rows.
+static void TestPicking(void) {
+  NSDictionary *look = @{ @"backgroundColor": @[ @1, @1, @1, @1 ] }, *glass = @{ @"kind": @"backdrop", @"filters": @[ @"glassBackground" ] };
+  NSData *captures = [NSKeyedArchiver archivedDataWithRootObject:@{ @"captureOnly": @YES } requiringSecureCoding:YES error:nil];
+  SRLayerMirror *mirror = [SRLayerMirror new];
+  [mirror applyBatch:@{ @"full": @YES, @"nodes": @[
+    Node(1, @[ @0, @0, @400, @800 ], @[ @2 ], nil),
+    Node(2, @[ @0, @0, @400, @800 ], @[ @3, @4, @8, @14, @22, @23, @24, @30, @31 ], look),
+    Node(3, @[ @(-50), @0, @500, @300 ], @[], look),
+    Node(4, @[ @20, @10, @360, @60 ], @[ @5, @6 ], nil),   // a blur, then what is on it
+    Node(5, @[ @0, @0, @360, @60 ], @[], @{ @"kind": @"backdrop", @"filters": @[ @"gaussianBlur" ] }),
+    Node(6, @[ @0, @0, @360, @60 ], @[ @7 ], nil),
+    Node(7, @[ @300, @10, @40, @40 ], @[], look),
+    Node(8, @[ @0, @100, @200, @60 ], @[ @9, @11 ], nil),   // SwiftUI: what is on the glass, then the glass
+    Node(9, @[ @0, @0, @200, @60 ], @[ @10 ], nil),
+    Node(10, @[ @80, @20, @40, @20 ], @[], look),
+    Node(11, @[ @0, @0, @200, @60 ], @[ @12 ], nil),
+    Node(12, @[ @0, @0, @200, @60 ], @[], glass),
+    Node(14, @[ @0, @200, @400, @60 ], @[ @15, @17 ], nil),   // UIKit: a bar's glass is only as large as its button
+    Node(15, @[ @0, @0, @400, @60 ], @[ @16, @21 ], nil),
+    Node(16, @[ @180, @20, @40, @20 ], @[], look),
+    Node(17, @[ @0, @0, @400, @60 ], @[ @18 ], @{ @"zPosition": @(-1) }),
+    Node(18, @[ @0, @0, @400, @60 ], @[ @20 ], glass),
+    Node(20, @[ @0, @0, @0, @0 ], @[], @{ @"kind": @"sdfElement", @"matches": @21 }),
+    Node(21, @[ @10, @10, @40, @40 ], @[], nil),
+    Node(22, @[ @100, @320, @100, @30 ], @[], look),   // a button
+    Node(23, @[ @50, @300, @300, @100 ], @[], look),   // under a card
+    Node(24, @[ @110, @325, @20, @10 ], @[], look),
+    Node(30, @[ @150, @500, @40, @20 ], @[], look),   // a row's text, and a menu over it
+    Node(31, @[ @100, @480, @200, @60 ], @[ @32 ], look),
+    Node(32, @[ @0, @0, @200, @60 ], @[ @33 ], nil),
+    Node(33, @[ @10, @25, @20, @10 ], @[], look),
+    Node(34, @[ @0, @0, @400, @800 ], @[], @{ @"kind": @"backdrop", @"filters": @[ @"gaussianBlur" ], @"extras": captures })
+  ] }];
+  [mirror applyBatch:@{ @"nodes": @[ @{ @"id": @1, @"sublayers": @[ @2, @34 ] } ] }];
+  SRLayerScene *scene = [[SRLayerScene alloc] initWithMirror:[mirror clone]];
+  CALayer *view = [CALayer layer];
+  view.frame = CGRectMake(0, 0, 400, 800);
+  view.geometryFlipped = YES;
+  [view addSublayer:scene.cameraLayer];
+  [scene layoutInSize:view.frame.size];
+  [scene turn:YES];
+  scene.showsWireframes = NO;
+  NSDictionary<NSArray *, NSNumber *> *picks = @{
+    @[ @5, @40 ]: @3, @[ @200, @40 ]: @5, @[ @340, @40 ]: @7,
+    @[ @100, @130 ]: @10, @[ @20, @130 ]: @12,
+    @[ @200, @230 ]: @16, @[ @100, @230 ]: @3, @[ @30, @230 ]: @18,
+    @[ @180, @335 ]: @23, @[ @120, @330 ]: @24, @[ @170, @510 ]: @31,
+  };
+  for (NSArray *at in picks) {
+    NSNumber *is = picks[at];
+    CGPoint p = CGPointMake([at[0] doubleValue], [at[1] doubleValue]);
+    Expect([[mirror nodesAtPoint:p].firstObject isEqual:is], [NSString stringWithFormat:@"at %@ one sees #%@, not #%@", [at componentsJoinedByString:@", "], is, [mirror nodesAtPoint:p].firstObject]);
+    scene.yaw = scene.pitch = 0.001;
+    CALayer *plane = [[[scene valueForKey:@"_planes"] objectForKey:is] valueForKey:@"plane"];
+    CGPoint q = [plane convertPoint:[mirror.nodes[is].layer convertPoint:p fromLayer:mirror.rootLayer] toLayer:view];
+    Expect([[scene nodesAtPoint:q].firstObject isEqual:is], [NSString stringWithFormat:@"at %@ one sees #%@ in 3D, not #%@", [at componentsJoinedByString:@", "], is, [scene nodesAtPoint:q].firstObject]);
+  }
+  Expect(![mirror nodesAtPoint:CGPointMake(-5, 40)].count && ![scene nodesAtPoint:CGPointMake(-500, 40)].count, @"one picks what is beside the screen");
+
+  NSDictionary *under = Element(@"Under", @[ @100, @320, @100, @30 ], 2), *card = Element(@"Card", @[ @50, @300, @300, @100 ], 2), *badge = Element(@"Badge", @[ @110, @325, @20, @10 ], 2);
+  NSDictionary *onGlass = Element(@"On glass", @[ @80, @120, @40, @20 ], 2), *copy = Element(@"Copy", @[ @100, @480, @200, @50 ], 32), *button = Element(@"In the blur", @[ @320, @20, @40, @40 ], 7);
+  NSArray *all = @[ under, card, badge, onGlass, copy, button ];
+  NSString * (^seen)(CGFloat, CGFloat, NSArray *) = ^NSString *(CGFloat x, CGFloat y, NSArray *there) {
+    return [mirror elementSeenAt:CGPointMake(x, y) among:there all:all][@"name"];
+  };
+  Expect([seen(180, 335, @[ under, card ]) isEqual:@"Card"] && !seen(180, 335, @[ under ]), @"a button under a card counts as seen");
+  Expect([seen(120, 330, @[ badge, under, card ]) isEqual:@"Badge"], @"what is on the card doesn't");
+  Expect([seen(100, 130, @[ onGlass ]) isEqual:@"On glass"] && [seen(340, 40, @[ button ]) isEqual:@"In the blur"], @"what is on glass or a blur doesn't");
+  Expect([seen(200, 490, @[ copy ]) isEqual:@"Copy"], @"a menu's item is hidden by a text behind the menu");
 }
 
 static void TestData(void) {
@@ -1298,6 +1389,7 @@ int main(int argc, char **argv) {
       TestTabs();
       TestLog(dir);
       TestLayers();
+      TestPicking();
       TestData();
       TestKeychain();
       [gApps terminate];
