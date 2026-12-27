@@ -55,24 +55,41 @@ void *DyldSymbol(const struct mach_header_64 *h, const char *name) {
 typedef bool (*matches_fn)(const char *loader, const void *state, const char *path);
 typedef struct {
   matches_fn dyldMatches;
-  int (*compare)(const char *, const char *);   // dyld's strcmp: the paths have their first 200 characters in common
   uint64_t headerOffset, pathOffset;   // in a JustInTimeLoader: the image's address, and where its path starts
 } matches_t;
 
 #define COPIED __attribute__((section("__TEXT,__matches,regular,pure_instructions"), no_builtin, nodebug))
 
+// Eight bytes at a time where neither string can end in front of an unmapped page: the paths have their first 200 in common.
+COPIED __attribute__((always_inline)) static inline bool Same(const char *a, const char *b) {
+  for (;;) {
+    while (((uintptr_t)a & 0xfff) <= 0xff8 && ((uintptr_t)b & 0xfff) <= 0xff8) {
+      uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+      if (x != y || ((x - 0x0101010101010101) & ~x & 0x8080808080808080)) {
+        break;
+      }
+      a += 8;
+      b += 8;
+    }
+    for (int i = 0; i < 8; i++, a++, b++) {
+      if (*a != *b || !*a) {
+        return *a == *b;
+      }
+    }
+  }
+}
 COPIED __attribute__((used, noinline)) static bool Matches(const char *loader, const void *state, const char *path, const matches_t *m) {
   const struct mach_header_64 *h = *(const struct mach_header_64 *const *)(loader + m->headerOffset);
   if (!(h->flags & MH_DYLIB_IN_CACHE)) {
     return m->dyldMatches(loader, state, path);
   }
-  if (!m->compare(path, loader + *(const uint16_t *)(loader + m->pathOffset))) {
+  if (Same(path, loader + *(const uint16_t *)(loader + m->pathOffset))) {
     return true;
   }
   const struct load_command *c = (const void *)(h + 1);
   for (uint32_t i = 0; i < h->ncmds; i++, c = (const void *)((const char *)c + c->cmdsize)) {
     if (c->cmd == LC_ID_DYLIB) {
-      return !m->compare(path, (const char *)c + ((const struct dylib_command *)c)->dylib.name.offset);
+      return Same(path, (const char *)c + ((const struct dylib_command *)c)->dylib.name.offset);
     }
   }
   return false;
@@ -100,9 +117,8 @@ static void WriteJump(uint32_t *at, vm_address_t to) {
 static bool SpeedUp(mach_port_t task, vm_address_t dyld, const struct mach_header_64 *same) {
   const uint32_t *matches = DyldSymbol(same, "__ZNK5dyld416JustInTimeLoader11matchesPathERKNS_12RuntimeStateEPKc");
   const uint32_t *header = DyldSymbol(same, "__ZNK5dyld416JustInTimeLoader2mfERKNS_12RuntimeStateE");
-  const char *compare = DyldSymbol(same, "_strcmp");
   matches_t m;
-  if (!matches || !header || !compare || !IsLoad(header[0], 0, &m.headerOffset) || header[1] != 0xd65f03c0) {
+  if (!matches || !header || !IsLoad(header[0], 0, &m.headerOffset) || header[1] != 0xd65f03c0) {
     return false;
   }
   bool found = false;
@@ -135,7 +151,6 @@ static bool SpeedUp(mach_port_t task, vm_address_t dyld, const struct mach_heade
   more->enter[1] = 0xd503201f;                                                                                       // nop
   WriteJump(more->enter + 2, there + sizeof *more + ((uintptr_t)Matches - (uintptr_t)kMatches));
   m.dyldMatches = (matches_fn)there;
-  m.compare = (typeof(m.compare))(dyld + (uintptr_t)(compare - (const char *)same));
   more->m = m;
   memcpy(more + 1, kMatches, size);
   WriteJump((uint32_t *)(pages + offset), there + offsetof(typeof(*more), enter));

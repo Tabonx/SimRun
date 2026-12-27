@@ -59,9 +59,18 @@ From an app's request for a permission to the alert, with a load average of 10â€
 
 ## dyld's search
 
-Templates don't help with what an app loads later: accessibility, the keyboard, soft-linked frameworks. So a template
-also replaces `matchesPath` in its copy of dyld_sim (`SpeedUpPathSearch`, `template/dyld.c`), and its forks inherit that.
-For images of the shared cache it compares the path the loader has. All others go to the original.
+So SimRun replaces `matchesPath` in a template's dyld_sim before that runs (`SpeedUpPathSearch`, `template/dyld.c`). The
+template loads faster, and its forks inherit the change for what they load later: accessibility, the keyboard, soft-linked
+frameworks. For images of the shared cache it compares the path the loader has. All others go to the original.
+
+macOS gives SimRun no task port of an app, but a process may ask its parent to debug it. `simbox` does so and becomes the
+app. SimRun stops it once where the Mac's dyld has mapped dyld_sim, changes that and lets go (`session/loading.m`). If the
+Mac's dyld isn't as expected, the template replaces the function itself after loading.
+
+| Template | CPU time before | After |
+|---|---|---|
+| SystemTest | 1.41 s | 0.14 s |
+| SUI | 0.18 s | 0.04 s |
 
 The page is only replaced if the instructions there are the expected ones. With another dyld_sim nothing is changed, and
 the app loads as slowly as before. This works with SIP on, because Simulator apps have no hardened runtime.
@@ -135,8 +144,7 @@ Medians of 7 launches in ms since the command, the three run alternately, on an 
 | SUI: `UIApplicationMain` | 55 | 228 | 323 |
 | SUI: content | 219 | 383 | 495 |
 
-What is left of Epoch's launch is SwiftUI and its own code. The first launch after each build still makes a template and
-takes as long as one without.
+What is left of Epoch's launch is SwiftUI and its own code. The first launch after each build still makes a template.
 
 ## The very first launch
 
@@ -186,7 +194,6 @@ take 2.5 s each, sixteen 5 s.
 |---|---|
 | Clearing the bit in dyld's loaders that makes `matchesPath` parse the header | no gain: images that aren't loaded yet are compared with all others |
 | A changed copy of dyld_sim, for a template that is made faster | the kernel refuses one that Apple didn't sign |
-| Replacing `matchesPath` in a new template from SimRun | macOS gives SimRun no task port of the app |
 | `pthread_set_qos_class_self_np` and `THREAD_QOS_POLICY` in a fork | the kernel refuses both for the main thread |
 | Clearing the same bit for `dladdr` | 41 to 36 ms for 1018 images: the time goes to reading their headers from memory |
 | Warming the pages a fork will touch | nothing to gain: a launch copies 850 pages, and has 43,700 faults with a template, 48,600 without |

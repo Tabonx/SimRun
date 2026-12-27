@@ -57,6 +57,7 @@ $(LIB)/SimFramebuffer: $(SIMFB_OBJ) | $(LIB)
 # before any framework's
 TEMPLATE_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/template/*.c))
 $(OBJ)/sim/$(SHIMS)/template/%.o: CFLAGS += -Wall
+$(OBJ)/%/$(SHIMS)/template/dyld.o: CFLAGS += -O2   # what it puts into dyld runs millions of times in a launch
 $(LIB)/template.dylib: $(TEMPLATE_OBJ) | $(LIB)
 	$(SIM_CLANG) -dynamiclib $^ -o $@
 	@$(SIGN) $@ 2>/dev/null
