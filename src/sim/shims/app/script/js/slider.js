@@ -3,11 +3,13 @@
 
 // Each space, apostrophe and minus in one spelling, for an app, a snapshot and a script write them differently.
 const plain = text => text.replace(/\s/g, ' ').replaceAll('’', "'").replaceAll('−', '-');
-// "1 250,5" as the app's region writes it. JavaScriptCore's own is always en-US.
+const digits = /-?[.,]?\d+(?:[.,' ]\d+)*/;
+// "1 250,5" as the app's region writes it, NaN if the digits aren't one number: "5'10", "1.2.3". JavaScriptCore's own is
+// always en-US.
 const localized = text => {
   const group = plain(native.objc.send(native.objc.send('NSLocale', 'currentLocale'), 'groupingSeparator'));
-  const [digits = ''] = /-?[.,]?\d[\d.,' ]*/.exec(text) ?? [];
-  return parseFloat(digits.replaceAll(new RegExp(`[${group}](?=\\d{3}(?!\\d))`, 'g'), '').replace(',', '.'));
+  const [number] = digits.exec(plain(text)) ?? ['none'];
+  return Number(number.replaceAll(new RegExp(`[${group}](?=\\d{3}(?!\\d))`, 'g'), '').replace(',', '.'));
 };
 const same = (a, b) => a.replaceAll(' ', '').toLowerCase() === b.replaceAll(' ', '').toLowerCase();
 
@@ -17,7 +19,7 @@ const distance = (...texts) => {
   if (same(wanted, value)) {
     return 0;
   }
-  const isNumber = /^ *-?[\d.,' ]+%? *$/.test(wanted);
+  const isNumber = /^ *%? *$/.test(wanted.replace(digits, ''));
   const left = localized(wanted) - localized(value);
   return left || (isNumber ? left : NaN);
 };

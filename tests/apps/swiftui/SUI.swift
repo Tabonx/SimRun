@@ -77,6 +77,8 @@ struct Sliders: View {
     @State var rating = 0
     @State var fruit = "Apple"
     @State var year = 2000
+    @State var inches = 9
+    @State var day = 5
     var body: some View {
         Form {
             Slider(value: $volume, in: 0...50) { Text("Volume") }
@@ -91,6 +93,16 @@ struct Sliders: View {
             Text("Year").accessibilityElement().accessibilityLabel("Year").accessibilityValue("\(year) AD")
                 .accessibilityAdjustableAction { year += $0 == .increment ? 1 : -1 }
             Text(verbatim: "\(year)").accessibilityIdentifier("year")
+            HStack {
+                Text("Day").accessibilityElement().accessibilityLabel("Day").accessibilityValue("December \(day), 2026")
+                    .accessibilityAdjustableAction { day += $0 == .increment ? 1 : -1 }
+                Text(verbatim: "\(day)").accessibilityIdentifier("day")
+            }
+            HStack {
+                Text("Height").accessibilityElement().accessibilityLabel("Height").accessibilityValue("5'\(inches)")
+                    .accessibilityAdjustableAction { inches = min(max(inches + ($0 == .increment ? 1 : -1), 9), 11) }
+                Text(verbatim: "\(inches)").accessibilityIdentifier("inches")
+            }
             Picker("Fruit", selection: $fruit) { ForEach(["Apple", "Banana", "Cherry"], id: \.self) { Text($0) } }.pickerStyle(.wheel)
             Text("\(volume) \(level) \(native) \(rating) \(fruit)").accessibilityIdentifier("values")
         }

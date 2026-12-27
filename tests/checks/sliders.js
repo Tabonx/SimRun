@@ -63,6 +63,21 @@ await step('an adjustable element of the app\'s own', async () => {
   expect(await failure(() => slider('Rating').fill('12'))).toMatch(/slider "Rating" value="10 of 10" can't be "12"\. The nearest it takes: 10 of 10$/);
 });
 
+await step('a day before the one shown', async () => {
+  await slider('Day').fill('December 1, 2026', { timeout: 3000 });
+  await expect(app.getByTestId('day')).toHaveText('1');
+});
+
+await step('digits that are no number, as text', async () => {
+  for (const [value, inches] of [["5'10", '10'], ["5'9", '9'], ['5’11', '11']]) {
+    await slider('Height').fill(value);
+    await expect(app.getByTestId('inches')).toHaveText(inches);
+  }
+  for (const value of ["5'1", '5']) {
+    expect(await failure(() => slider('Height').fill(value))).toContain(`can't be "${value}". It takes values such as `);
+  }
+});
+
 await step('no longer than the timeout', async () => {
   expect(await failure(() => slider('Year').fill('99999', { timeout: 1000 }))).toMatch(/slider "Year" value="2\D?\d+ AD" isn't "99999" after 1000 ms/);
 });
