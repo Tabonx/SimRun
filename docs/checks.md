@@ -5,11 +5,14 @@ make check                                  # build everything, then run every c
 make check CHECK="keychain apps"            # only those whose name contains one of these
 make check RUNTIME=26.5                     # on another installed iOS runtime (a version or build)
 make check JOBS=2                           # how many at a time (default: half the cores, 2 to 6)
+make check CHECK=home REPEAT=10             # ten times in a row, to tell a flaky check from a broken one
+make check CHECK=system TEST=test_fill      # only the tests with this in their name, of a check made of Python tests
 tests/check.py -l                           # list them; the script takes the same options without building
 ```
 
 It exits 1 if a check fails, and prints why with the end of its output. Everything a check left is in
-`build/check-results/<name>/`: its output, the app's, a screenshot and a snapshot of the screen for a script that failed.
+`build/check-results/<name>/` (`<name>.<round>/` with `REPEAT`): its output, the app's, a screenshot and a snapshot of
+the screen for a script that failed.
 A check that can't run here (no watchOS runtime, no network) is reported as skipped, with the reason.
 
 The checks run in a SimRun of their own, with its own socket, data directory and log in a temporary directory, headless and

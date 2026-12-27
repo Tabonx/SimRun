@@ -12,8 +12,8 @@
 #   make test-programs  test programs (build/tests)
 #   make test-bundles   test bundles for `simrun test` (build/xctest)
 #   make tests          test apps, test programs and test bundles
-#   make check          build all of that and run the checks (tests/checks, docs/checks.md); RUNTIME=26.5, JOBS=2 and
-#                       CHECK="name ..." choose the runtime, how many at a time and which
+#   make check          build all of that and run the checks (tests/checks, docs/checks.md); RUNTIME=26.5, JOBS=2,
+#                       CHECK="name ...", TEST=name and REPEAT=5 choose the runtime, how many at a time, which and how often
 #   make install        install build/SimRun.app into /Applications
 #   make clean
 #   make REMOTE=0 …     without remote control: nothing downloads or carries WebRTC
@@ -37,7 +37,7 @@ test-programs: $(TEST_PROGS)
 test-bundles: $(XCTEST_FIXTURES)
 tests: test-apps test-programs test-bundles
 check: core tests $(CHECK_PROGS)
-	@tests/check.py $(if $(RUNTIME),--runtime "$(RUNTIME)") $(if $(JOBS),--jobs $(JOBS)) $(CHECK)
+	@tests/check.py $(if $(RUNTIME),--runtime "$(RUNTIME)") $(if $(JOBS),--jobs $(JOBS)) $(if $(TEST),--test "$(TEST)") $(if $(REPEAT),--repeat $(REPEAT)) $(CHECK)
 
 # the headers each object read (mk/common.mk)
 -include $(OBJS:.o=.d)

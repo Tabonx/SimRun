@@ -10,6 +10,7 @@
 - Run everything through `tools/sandbox` (same arguments as `simrun`). It gives this checkout its own server, data and log. Never stop, quit or script a SimRun outside it: that one is in use.
 - Always run apps with `--headless --mute`. Stop the sandbox when you are done.
 - Run `build-slot make check` before you commit. A new behavior brings a check: one file in `tests/checks/` (docs/checks.md).
+- To see whether a check is flaky, add `CHECK=<name> REPEAT=10`. `TEST=<name>` runs a single test of a check made of Python tests.
 - After a merge into `main` passes its checks, run `tools/publish` there. Agents use only the published version, so never give them the path of a checkout.
 - The Simulator is the reference. Compare against a device you created yourself, name it `simrun-<topic>`, and delete it afterwards.
 - A claim about UIKit's or a daemon's behavior needs evidence: a disassembly, a trace, or a value read from the real Simulator.
