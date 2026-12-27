@@ -158,17 +158,23 @@ const refRanges = refs => {
   return runs.map(([a, b]) => a === b ? `e${a}` : `e${a}-e${b}`).join(' ');
 };
 
-let before;   // the last snapshot: ref -> line
+let before;   // the last snapshot: its elements, and ref -> line
 let whole;    // that one's text and `all`; undefined if it was only a diff
 
+// The order and the groups of those elements that are in `lines` too.
+const structure = (elements, lines) => layOut(elements, e => lines.has(e.ref) ? e.ref : null).join('\n');
+
 // diff: only what is new (+) or different (~) since the last snapshot and which refs are gone, unless the whole screen is
-// shorter. While a page is being pushed or presented its elements are half there: that is waited for.
+// shorter or what stayed has another order or other groups. While a page is being pushed or presented its elements are
+// half there: that is waited for.
 internal.snapshot = async ({ all = false, diff = false } = {}) => {
   await internal.poll(async () => ({ done: !native.ui.transitioning() && !native.ui.handlingInput() }), 2000, 16);
   const elements = await internal.collect();
   const onScreen = e => e.visible && { ...e, parts: e.parts?.filter(part => part.visible) };
   const shown = all ? elements : elements.map(onScreen).filter(Boolean);
-  const old = before, now = before = new Map(internal.withParts(shown).map(e => [e.ref, internal.describe(e)]));
+  const now = new Map(internal.withParts(shown).map(e => [e.ref, internal.describe(e)]));
+  const { shown: last, lines: old } = before ?? {};
+  before = { shown, lines: now };
   const lines = layOut(shown, internal.describe);
   if (!lines.length) {
     lines.push(elements.length ? '(nothing accessible on screen)' : '(no accessibility elements)');
@@ -179,7 +185,7 @@ internal.snapshot = async ({ all = false, diff = false } = {}) => {
   }
   const full = lines.join('\n');
   whole = { text: full, all };
-  if (!diff || !old) {
+  if (!diff || !old || structure(last, now) !== structure(shown, old)) {
     return full;
   }
   const changes = layOut(shown, e => {

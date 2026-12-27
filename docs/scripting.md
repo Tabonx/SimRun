@@ -88,7 +88,7 @@ labelled group, web view, menu, popover). Each line is `ref role "name" value= #
   same (role, name and id, or role and id) takes the ref over
 - a line indented under an element is something else to tap within it (see [taps](#where-a-tap-goes))
 - with `diff`, only what is new (`+`) or different (`~`) since the last snapshot and the refs that are gone, or the whole
-  screen if that is shorter
+  screen if that is shorter or if elements that stayed have changed their order or their group
 
 **Locators** find elements again each time they are used, so they keep working while the UI re-renders:
 

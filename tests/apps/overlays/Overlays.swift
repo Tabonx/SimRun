@@ -443,6 +443,10 @@ struct DragPage: View {
       override func tableView(_ t: UITableView, moveRowAt from: IndexPath, to: IndexPath) {
         cells.insert(cells.remove(at: from.row), at: to.row)
       }
+      override func tableView(_ t: UITableView, didSelectRowAt path: IndexPath) {
+        t.deselectRow(at: path, animated: false)
+        t.accessibilityLabel = "Chosen: \(path.row)"
+      }
       func tableView(_ t: UITableView, itemsForBeginning session: UIDragSession, at path: IndexPath) -> [UIDragItem] {
         [UIDragItem(itemProvider: NSItemProvider())]
       }

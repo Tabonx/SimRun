@@ -44,7 +44,8 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
 - **Back:** the back button is named after the previous screen or just "Back". Its id is always `BackButton`.
 - **Between two pages:** during a transition both can be in the tree, so assert on the destination after navigating.
 - **Diff:** with `diff: true`, only the elements that are new (`+`) or different (`~`) since the last snapshot, then
-  `no longer on screen: e4 e7-e9`, or `(no change)`. The whole screen, without marks, if that is shorter.
+  `no longer on screen: e4 e7-e9`, or `(no change)`. The whole screen, without marks, if that is shorter
+  or if elements that stayed have changed their order or their group.
 
 ## Locators
 

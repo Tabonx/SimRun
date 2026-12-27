@@ -21,7 +21,7 @@ import time
 import unittest
 from unittest import mock
 
-from simrun import FAIL_TEST, ROOT, SANDBOX, SUI, running, simrun, simrun_json
+from simrun import FAIL_TEST, OVERLAYS, ROOT, SANDBOX, SUI, running, simrun, simrun_json
 
 
 def launch(*args):
@@ -410,6 +410,14 @@ class Exits(unittest.TestCase):
                 self.assertEqual(look(script).split("Snapshot after the script:")[1].count("navigationBar:"), 1)
         reply = simrun_json("eval", "SUI", "--snapshot", "app.snapshot()")[1]
         self.assertEqual(reply["value"], reply["snapshot"])
+
+    def test_rows_that_only_changed_their_order_are_printed_again(self):
+        launch(OVERLAYS)
+        self.addCleanup(simrun, "quit", "Overlays")
+        cell = "const cell = n => app.getByText(`Cell ${n}`, { exact: true }); "
+        simrun("eval", "Overlays", "const drag = app.getByRole('button', { name: 'Drag', exact: true }); await app.scrollTo(drag); await drag.tap()")
+        screen = simrun("eval", "Overlays", "--snapshot", cell + "console.log(await app.snapshot()); await cell(1).dragTo(cell(3))").stdout
+        self.assertEqual(re.findall(r"Cell \d", screen.partition("Snapshot after the script:")[2]), ["Cell 2", "Cell 3", "Cell 1", "Cell 4"], screen)
 
     def test_a_last_snapshot_needs_no_return(self):
         launch(SUI)

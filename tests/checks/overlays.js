@@ -304,7 +304,12 @@ await step('rows and tiles that a drag moves, and a row that a swipe opens', asy
   await rows('Row 2, Row 3, Row 1, Row 4');
   await text('Row 1').dragTo(text('Row 2'));
   await rows('Row 1, Row 2, Row 3, Row 4');
+  await app.snapshot();
   await text('Cell 1').dragTo(text('Cell 3'));
+  expect(await app.snapshot({ diff: true })).toMatch(/^(?![+~])[^]*Cell 2"[^]*Cell 3"[^]*Cell 1"[^]*Cell 4"/);
+  expect(await app.snapshot({ diff: true })).toBe('(no change)');
+  await text('Cell 4').tap();
+  expect(await app.snapshot({ diff: true })).toMatch(/group "Chosen: 3":\n +e\d+ text "Cell 2"/);
   const cells = (await app.ax.elements()).filter(e => /^Cell/.test(e.name)).sort((a, b) => a.frame.y - b.frame.y);
   expect(cells.map(e => e.name).join()).toBe('Cell 2,Cell 3,Cell 1,Cell 4');
   await text('Tile').dragTo(app.getByTestId('box'));
