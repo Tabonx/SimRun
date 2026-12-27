@@ -542,6 +542,10 @@ static NSString *Shared(NSString *variable, NSString *name) {
   return Shared(@"SIMRUN_METRICS", @"DeviceMetrics");
 }
 
++ (NSString *)shadersDirectoryForRuntime:(SRRuntime *)runtime {
+  return Shared(@"SIMRUN_SHADERS", [@"Shaders" stringByAppendingPathComponent:runtime.build]);
+}
+
 + (NSString *)watchAppsPath {
   return [[self dataDirectory] stringByAppendingPathComponent:@"Devices/WatchApps.plist"];
 }
@@ -671,6 +675,7 @@ static NSString *Shared(NSString *variable, NSString *name) {
     @"SIMRUN_APP_CONTAINERS": [[self dataDirectory] stringByAppendingPathComponent:@"Containers/Data/Application"],
     @"SIMRUN_WATCH_APPS": [self watchAppsPath],
     @"SIMRUN_METRICS": [self metricsDirectory], @"SIMRUN_LAUNCH_SERVICES": [self launchServicesDirectory],
+    @"SIMRUN_SHADERS": [self shadersDirectoryForRuntime:runtime],
   } mutableCopy];
   [vars addEntriesFromDictionary:device.variables];
   for (NSArray *o in @[ @[ @"SIMRUN_W", @"SIMULATOR_MAINSCREEN_WIDTH" ], @[ @"SIMRUN_H", @"SIMULATOR_MAINSCREEN_HEIGHT" ],
