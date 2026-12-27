@@ -679,7 +679,7 @@ static BOOL AsksForFront(NSDictionary *d) {
     if (!r) {
       return none;
     }
-    mach_port_t daemon = SRSimnsLookUp(_simns[r.runtimeRoot.stringByStandardizingPath].control, "com.apple.webinspector");
+    mach_port_t daemon = SRSimnsLookUp(_simns[r.runtimeRoot].control, "com.apple.webinspector");
     if (!daemon) {
       return SRError(@"failed", @"This runtime has no web inspector");
     }
