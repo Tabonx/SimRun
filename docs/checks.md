@@ -15,7 +15,7 @@ It exits 1 if a check fails, and prints why with the end of its output as soon a
 `build/check-results/<name>/` (`<name>-<runtime>/` with several runtimes, `<name>.<round>/` with `REPEAT`): its output, the
 app's, a screenshot and a snapshot of the screen for a script that failed.
 
-Up to five failed checks run once more at the end, one at a time (`<name>.again/`). One that then passes is reported as
+Up to five failed checks run once more at the end (`<name>.again/`). One that then passes is reported as
 `FLAKY`, "failed, then passed", and doesn't fail the run. It still has a cause: look for it with `REPEAT`.
 
 All runs on a Mac share as many slots as two thirds of its cores, and a check takes one. So two suites at once take longer
@@ -70,7 +70,7 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 | `min=26.0` | Skipped on an older iOS runtime |
 | `own-server` | A SimRun of its own: for a check that stops, kills or configures SimRun |
 | `parts=4` | A check made of Python tests: its classes run in that many groups at the same time |
-| `parts=a,b` | `.sh`: it runs once for each part at the same time, with the part's name in `PART`. Add `own-server` if they change what a whole SimRun shares, such as the location |
+| `parts=a,b` | `.sh`, `.js`: it runs once for each part at the same time, with the part's name in `PART`. Add `own-server` if they change what a whole SimRun shares, such as the location |
 
 A shell script has `simrun` on its `PATH`, talking to the checks' SimRun, and these variables: `APPS` and `TESTS` (`build/apps`,
 `build/tests`), `CHECKS` (`build/checks`), `ROOT` (the checkout), `TMP` (a directory of its own, deleted afterwards), `PROFILE` (a

@@ -10,7 +10,7 @@ SIMRUN = os.path.join(ROOT, 'build/bin/simrun')
 SKIP = 77
 KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts'}
 UNKNOWN_TIME = 10
-SLOTS = max(2, (os.cpu_count() or 4) * 2 // 3)   # checks at a time on this Mac, of every checkout together
+SLOTS = int(os.environ.get("CHECK_SLOTS", 0)) or max(2, (os.cpu_count() or 4) * 2 // 3)   # checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/simrun-check-slots'
 FEW = 5   # failures that may be flakes; more of them are a break, and not run again
 # seconds of the long ones, until this checkout has a run of its own (build/check-times.json)
@@ -416,7 +416,8 @@ class Runner:
                 time.sleep(0.2)
             source = os.path.join(env['TMP'], 'script.js')
             with open(check.path, encoding='utf-8') as f, open(source, 'w', encoding='utf-8') as g:
-                g.write('app.setDefaultTimeout(20000); ' + f.read())   # a loaded Mac; on line 1, so errors keep their lines
+                # a loaded Mac; on line 1, so errors keep their lines
+                g.write(f"app.setDefaultTimeout(20000); const PART = '{check.env.get('PART', '')}'; {f.read()}")
             eval_ = self.spawn([SIMRUN, 'eval', *target, '--timeout', str(check.timeout), '-f', source], env, out)
             status = self.wait(eval_, deadline, 'the script')
             if status:
@@ -584,12 +585,14 @@ def main():
             run(round_, args.jobs)
         failed = [r for r in results if r[1] == 'FAIL']
         if args.repeat == 1 and 0 < len(failed) <= FEW:
-            print('\nWhat failed, once more and by itself:', flush=True)
-            for first in failed:
-                run([first[0].again()], 1)
-                if results.pop()[1] != 'FAIL':
-                    results.remove(first)
-                    flaky.append(first)
+            print('\nWhat failed, once more:', flush=True)
+            before = {c.label: (c, r, why) for c, r, why in failed}
+            results[:] = [r for r in results if r not in failed]
+            run([c.again() for c, _, _ in failed], args.jobs)
+            for again in [r for r in results if r[0].label.endswith('.again')]:
+                results.remove(again)
+                first = before[again[0].label[:-len('.again')]]
+                (results if again[1] == 'FAIL' else flaky).append(first)
     finally:
         left = [l for r in runners for l in r.close()]
         with open(TIMES, 'w', encoding='utf-8') as f:
@@ -598,7 +601,7 @@ def main():
     failed = [(c, why) for c, result, why in results if result == 'FAIL']
     print()
     for c, _, why in flaky:
-        print(f'FLAKY  {c.label}: failed, then passed by itself: {why}, see {os.path.relpath(os.path.join(RESULTS, c.label), ROOT)}/')
+        print(f'FLAKY  {c.label}: failed, then passed: {why}, see {os.path.relpath(os.path.join(RESULTS, c.label), ROOT)}/')
     for c, why in failed:
         print(f'FAIL  {c.label}: {why}, see {os.path.relpath(os.path.join(RESULTS, c.label), ROOT)}/')
     if left:
