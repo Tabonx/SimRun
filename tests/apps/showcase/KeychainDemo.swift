@@ -1,5 +1,5 @@
 // Keychain: generic passwords through SecItemAdd / CopyMatching / Update / Delete, and a permanent P-256 signing key
-// that is found again after a relaunch. SimRun's Keychain window (⇧⌘K) shows all of it.
+// that is found again after a relaunch. The tab Data in SimRun's inspector (⌥⌘E) shows all of it.
 import SwiftUI
 import Security
 import CryptoKit
@@ -57,7 +57,7 @@ struct KeychainDemo: View {
 
       signingPanel
 
-      Hint(text: "Press **⇧⌘K** in SimRun to open the Keychain window: these items, in plaintext. Nothing here is encrypted.",
+      Hint(text: "Press **⌥⌘E** for the tab Data of the inspector: these items, in plaintext. Nothing here is encrypted.",
            symbol: "exclamationmark.lock.fill", tint: .orange)
     }
     .toast($toast)

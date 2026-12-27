@@ -25,6 +25,7 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
 @property (readonly) NSString *container;                                                          // nil: there is none
 @property (readonly) NSDictionary<SRPlatform, NSDictionary<NSString *, NSString *> *> *groups;     // as SRAppGroupsIn()
 @property (readonly) NSDictionary<SRPlatform, NSArray<NSDictionary *> *> *keychainItems;           // as in keychain.h
+@property (readonly) NSString *problem;   // why it can't be replaced, nil: it can
 @property (readonly) BOOL isNothing;
 - (instancetype)initWithIdentifier:(NSString *)identifier profile:(NSString *)profile from:(NSString *)from;
 @end
@@ -32,4 +33,6 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
 // On a profile's container that only headless runs have used, so nobody misses it: it may go once it is unused.
 BOOL SRIsDisposable(NSString *container);
 void SRSetDisposable(NSString *container, BOOL disposable);
+// The keychain items of the app in the profile, each with the `file` it is in. nil: a file is damaged.
+NSArray<NSDictionary *> *SRKeychainItemsOf(NSString *identifier, NSString *profile);
 uint64_t SRSizeOf(NSString *directory);   // takes a moment for a large one

@@ -10,7 +10,7 @@
 //   ui.m          touches, keys and text through the hid module; the frame count (has the UI settled?); the view dump
 //   ax.m          the accessibility elements a script sees: roles, states, visibility, refs, scrolling into view
 //   objcbridge.m  sending Objective-C messages from JS
-//   inspect.m     the layer tree, whole and then what changed after each commit, for SimRun's layer window
+//   inspect.m     the layer tree, whole and then what changed after each commit, for SimRun's inspector
 //   js/*.js       the API scripts use (app, expect, objc), built on those native functions; embedded at build time
 //
 // Env: SCRIPT_DISABLE (no scripts: SimRun is never told the script port), SCRIPT_VERBOSE (log timings to stderr).

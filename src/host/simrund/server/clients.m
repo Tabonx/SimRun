@@ -344,7 +344,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
         reply[@"layers"] = m.layerList;
       }
       if (png) {
-        // 3D: turned a little to the left and tilted back, as the layer window's 3D view starts
+        // 3D: turned a little to the left and tilted back, as the 3D view in a run's window starts
         NSData *data = explode ? [SRLayerScene PNGOfMirror:m size:CGSizeMake(1400, 1400) yaw:-0.55 pitch:0.3 spacing:0] : [m PNGWithScale:2];
         if (data) {
           reply[@"png"] = data;
@@ -386,7 +386,9 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       return @"Bad request";
     }
   }
-  r.request = d;
+  NSMutableDictionary *again = [d mutableCopy];
+  again[@"replaces"] = again[@"data"] = nil;
+  r.request = again;
   r.cwd = SRString(d, @"cwd") ?: @"/";
   NSString *target = argv.firstObject;
   if (!target.absolutePath) {
@@ -487,7 +489,19 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   [vars addEntriesFromDictionary:[d[@"variables"] isKindOfClass:NSDictionary.class] ? d[@"variables"] : @{}];
   [vars addEntriesFromDictionary:SRLaunchVariables(d) ?: @{}];
   r.env = [self environmentFrom:env for:r extraLibrary:SRString(d, @"insert") overrides:vars];
-  return nil;
+  return [self readDataOf:r from:d[@"data"]];
+}
+- (NSString *)readDataOf:(SRRequest *)r from:(NSDictionary *)data {
+  if (!data) {
+    return nil;
+  }
+  if (![data isKindOfClass:NSDictionary.class] || (data[@"ends"] && ![data[@"ends"] isKindOfClass:NSArray.class])) {
+    return @"Bad request";
+  }
+  NSString *name = SRString(data, @"state");
+  r.data = name ? SRStateNamed(name, r.identifier) : @{ @"id": r.identifier };
+  r.ends = data[@"ends"];
+  return r.data ? nil : [NSString stringWithFormat:@"%@ has no state \"%@\" any more", r.title, name];
 }
 
 // ---------------------------------------------------------------- client queries

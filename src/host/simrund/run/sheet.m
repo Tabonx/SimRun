@@ -17,17 +17,6 @@ static const NSInteger kMissing = 1;   // the tag of what was chosen once and is
 static BOOL IsTaken(NSString *profile, NSString *identifier) {
   return [NSFileManager.defaultManager fileExistsAtPath:[SREnvironment containerPathForIdentifier:identifier profile:profile]];
 }
-static NSString *FreeProfile(NSString *identifier) {
-  for (int i = 2;; i++) {
-    NSString *name = [NSString stringWithFormat:@"Profile %d", i];
-    if (!IsTaken(name, identifier)) {
-      return name;
-    }
-  }
-}
-static NSString *ShownProfile(NSString *profile) {
-  return [SREnvironment normalizedProfile:profile] ?: @"Default";
-}
 void SRStartOnceAgreed(SRRun *run, NSWindow *window, void (^done)(BOOL)) {
   if (!run.empty && !run.state) {
     [run start];
@@ -39,14 +28,16 @@ void SRStartOnceAgreed(SRRun *run, NSWindow *window, void (^done)(BOOL)) {
   question.name = run.build.name;
   question.profile = run.profile;
   question.state = run.state;
-  question.socket = run.socket ?: SROwnSocket();
+  NSString *socket = run.socket ?: SROwnSocket();
+  question.socket = simrund_is_served(socket.fileSystemRepresentation) ? socket : nil;
   question.offersNewProfile = !run.replaces;
   [question askOn:window then:^(SRDataAnswer answer) {
     if (answer == SRDataNewProfile) {
       run.options = run.options ?: [SRRunOptions optionsFor:run.build.identifier profile:run.profile];
-      run.profile = FreeProfile(run.build.identifier);
+      run.profile = SRFreeProfile(run.build.identifier);
       run.empty = NO;
     }
+    run.ends = question.ends;
     if (answer != SRDataCancel) {
       [run start];
     }
@@ -233,7 +224,7 @@ static NSMutableSet<SRRunSheet *> *shown;
   _device = [self menu];
   _system = [self menu];
   _start = [self menu];
-  _name = [NSTextField textFieldWithString:FreeProfile(_run.build.identifier)];
+  _name = [NSTextField textFieldWithString:SRFreeProfile(_run.build.identifier)];
   _name.delegate = self;
   [_name.widthAnchor constraintEqualToConstant:kFields].active = YES;
   _watchApp = [self box:@""];
@@ -351,7 +342,7 @@ static NSMutableSet<SRRunSheet *> *shown;
   Add(_start, @"No Data", @YES);
   if (_own) {
     for (NSDictionary *state in SRSavedStates(_run.build.identifier)) {
-      Add(_start, [NSString stringWithFormat:@"%@ (from %@, %@)", state[@"name"], ShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])], state[@"name"]);
+      Add(_start, [NSString stringWithFormat:@"%@ (from %@, %@)", state[@"name"], SRShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])], state[@"name"]);
     }
   }
   _start.enabled = _own;
@@ -506,7 +497,7 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   if (_device.selectedItem.tag || _system.selectedItem.tag) {
     return [NSString stringWithFormat:@"The app can’t run there: %@.", _system.selectedItem.tag ? _system.titleOfSelectedItem : _device.titleOfSelectedItem];
   }
-  if (_protocol < 3 && _start.selectedItem.representedObject) {
+  if (_protocol < 4 && _start.selectedItem.representedObject) {
     return @"An older SimRun is still running, which can only start the app with its data as it is.";
   }
   if (!self.isNew) {
@@ -658,7 +649,7 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   [self ask];
 }
 - (void)goInNew {
-  [self startIn:FreeProfile(_run.build.identifier)];
+  [self startIn:SRFreeProfile(_run.build.identifier)];
 }
 - (void)go {
   NSDictionary *inUse = self.inUse;

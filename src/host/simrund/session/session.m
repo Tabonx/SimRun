@@ -860,6 +860,11 @@ static const NSTimeInterval kLate = 5;
     [NSNotificationCenter.defaultCenter postNotificationName:SRSessionControlDidChangeNotification object:self];
   }
 }
+- (void)showOver:(NSView *)view {
+  view.frame = _view.bounds;
+  view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  [_view addSubview:view positioned:NSWindowBelow relativeTo:_stateView];
+}
 - (void)setInspector:(SRInspector *)inspector {
   if (!inspector) {
     [_inspector detach];
@@ -869,8 +874,13 @@ static const NSTimeInterval kLate = 5;
   _window.inspected = inspector != nil;
 }
 - (void)conditions:(id)sender {
-  if (self.onConditions) {
-    self.onConditions();
+  if (self.onInspector) {
+    self.onInspector(YES);
+  }
+}
+- (void)inspector:(id)sender {
+  if (self.onInspector) {
+    self.onInspector(NO);
   }
 }
 - (void)say:(NSString *)text {

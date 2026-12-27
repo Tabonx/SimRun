@@ -27,7 +27,7 @@
 
 @interface SRDataQuestion (Check)
 - (SRDataLoss *)loss;
-- (NSString *)textFor:(SRDataLoss *)loss;
+- (NSString *)textFor:(SRDataLoss *)loss ending:(NSArray<NSDictionary *> *)runs;
 @end
 @interface SRRunSheet (Check)
 - (instancetype)initWithRun:(SRRun *)run builds:(NSArray<SRBuild *> *)builds;
@@ -238,7 +238,7 @@ static void Questions(NSString *identifier) {
   }];
   Require(answer == SRDataReplace, @"A profile without data needs no question");
   question.profile = nil;
-  Require([[question textFor:question.loss] hasSuffix:@", will be deleted.\n\nThe app starts without data."], [question textFor:question.loss]);
+  Require([[question textFor:question.loss ending:@[]] hasSuffix:@", will be deleted.\n\nThe app starts without data."], [question textFor:question.loss ending:@[]]);
 
   NSString *container = question.loss.container, *data = [SREnvironment dataDirectory], *groups = [data stringByAppendingPathComponent:SRAppGroupsFolder];
   [NSFileManager.defaultManager removeItemAtPath:container error:nil];
@@ -246,13 +246,13 @@ static void Questions(NSString *identifier) {
   AppGroup(groups, @"group.other", @"dev.other");
   Require(question.loss.isNothing, @"Another app's group stays");
   AppGroup(groups, @"group.own", identifier);
-  Require(!question.loss.isNothing && [[question textFor:question.loss] isEqual:@"What is in group.own will be deleted, also for other apps that use it.\n\nThe app starts without data."],
-          [question textFor:question.loss]);
+  Require(!question.loss.isNothing && [[question textFor:question.loss ending:@[]] isEqual:@"What is in group.own will be deleted, also for other apps that use it.\n\nThe app starts without data."],
+          [question textFor:question.loss ending:@[]]);
   NSString *state = [SRStatesOf(identifier) stringByAppendingPathComponent:@"signed-in"];
   AppGroup([state stringByAppendingPathComponent:@"iOS/Groups"], @"group.other", identifier);
   [@{@"savedAt" : [NSDate date], @"profile" : @"dark"} writeToFile:[state stringByAppendingPathComponent:@"Info.plist"] atomically:YES];
   question.state = @"signed-in";
-  Require([[question textFor:question.loss] hasPrefix:@"What is in group.other, group.own will be deleted, also for other apps that use it.\n\nThe state “signed-in” from dark, saved "], [question textFor:question.loss]);
+  Require([[question textFor:question.loss ending:@[]] hasPrefix:@"What is in group.other, group.own will be deleted, also for other apps that use it.\n\nThe state “signed-in” from dark, saved "], [question textFor:question.loss ending:@[]]);
   question.state = nil;
   for (NSString *group in @[ @"group.other", @"group.own" ]) {
     [NSFileManager.defaultManager removeItemAtPath:[groups stringByAppendingPathComponent:group] error:nil];
@@ -262,7 +262,7 @@ static void Questions(NSString *identifier) {
     [items addObject:[@{@"class" : @"genp", @"uuid" : @"2", @"creator" : @"dev.other"} mutableCopy]];
     return YES;
   });
-  Require(!question.loss.isNothing && [[question textFor:question.loss] hasPrefix:@"1 keychain item will be deleted.\n\n"], [question textFor:question.loss]);
+  Require(!question.loss.isNothing && [[question textFor:question.loss ending:@[]] hasPrefix:@"1 keychain item will be deleted.\n\n"], [question textFor:question.loss ending:@[]]);
   [NSFileManager.defaultManager removeItemAtPath:SRStatesOf(identifier) error:nil];
 }
 static void AppPage(NSString *app) {

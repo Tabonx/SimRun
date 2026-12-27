@@ -242,14 +242,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
   NSString *waitFor = SRString(d, @"waitFor"), *launch = d[@"launch"] ? @"await system.perform('launched');" : nil;
   SRRequest *r = [SRRequest new];
   r.replaces = before;
-  NSMutableDictionary *run = [d mutableCopy];
-  run[@"replaces"] = run[@"data"] = nil;   // a relaunch repeats the rest
-  NSString *err = [self prepareClientRun:r request:run];
-  if (!err && d[@"data"]) {
-    NSString *name = [d[@"data"] isKindOfClass:NSDictionary.class] ? SRString(d[@"data"], @"state") : nil;
-    r.data = name ? SRStateNamed(name, r.identifier) : @{ @"id": r.identifier };
-    err = r.data ? nil : [NSString stringWithFormat:@"%@ has no state \"%@\" any more", r.title, name];
-  }
+  NSString *err = [self prepareClientRun:r request:d];
   if (err) {
     [self couldNotStart:r because:err told:YES];
     [client finish:CouldNotLaunch(r, err)];

@@ -25,8 +25,9 @@
 //               frame and takes scripts) and, with waitFor (a locator, as JavaScript), once that is visible; or an
 //               error after which no app is left running, unless the reply has its pid. timeout: seconds (default 60).
 //               Closing the connection before the reply quits the app, unless SimRun itself asked (owner).
-//               Of protocol 3: replaces, a launch ID: that run ends first, and this one gets its window's place. data: {} or
-//               { state: name }: the profile gets no data or that of the saved state first, which ends its runs. Nothing ends or is
+//               Of protocol 3: replaces, a launch ID: that run ends first, and this one gets its window's place. data:
+//               { state?: name, ends?: [string] }: the profile gets no data or that of the saved state first, which ends its runs;
+//               with `ends`, launch IDs, only those: if it has another, that is already_running. Nothing ends or is
 //               lost if there is no such build, device, runtime or state, or no copy can be made of a device build. From the request
 //               until the app has started, no other run gets the profile (already_running) and `retire` is refused, as with any
 //               launch. An error with shown: true is in the window that was to be taken over.
@@ -115,8 +116,8 @@
 // The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
 #define SIMRUND_CHANGED "dev.simrun.changed"
 // What a SimRun can do; one that says nothing is from before 1. 1: launchID, by and watched, `front`'s owner, runs/
-// 2: conditions. 3: `run`'s replaces and data
-#define SIMRUND_PROTOCOL 3
+// 2: conditions. 3: `run`'s replaces and data. 4: data's ends
+#define SIMRUND_PROTOCOL 4
 
 // The real home directory, whatever $HOME says.
 static inline const char *simrund_home(void) {

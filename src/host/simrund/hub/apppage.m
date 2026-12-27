@@ -246,9 +246,6 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
     }
     NSString *app = _app.identifier;
     [menu addObjectsFromArray:@[ @"Show in Finder", ^{ [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:[SREnvironment containerPathForIdentifier:app profile:own]]]; } ]];
-    if (!own) {   // the window knows no others
-      [menu addObjectsFromArray:@[ @"Show Keychain Items", ^{ [SRInterface.shared showKeychainOf:app]; } ]];
-    }
     [menu addObjectsFromArray:@[ own ? @"Delete…" : @"Delete Data…", ^{ [me deleteProfile:own]; } ]];
     row.menu = Menu(menu);
     [profiles addObject:row];

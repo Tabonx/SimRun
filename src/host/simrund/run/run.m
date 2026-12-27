@@ -81,10 +81,17 @@ static void YieldFocus(void) {
   request[@"device"] = _options.device;
   request[@"insert"] = NSProcessInfo.processInfo.environment[@"SIMAPP_EXTRA_INSERT"];
   request[@"replaces"] = _replaces;
-  request[@"data"] = _state ? @{ @"state": _state } : _empty ? @{} : nil;
+  if (_state || _empty) {
+    NSMutableDictionary *data = [NSMutableDictionary dictionary];
+    data[@"state"] = _state;
+    data[@"ends"] = _ends;
+    request[@"data"] = data;
+  }
   Ask(_socket, request, kPatience, ^(NSDictionary *reply) {
     NSString *code = reply[@"code"];
-    if ([code isEqual:@"already_running"]) {
+    if ([code isEqual:@"already_running"] && request[@"data"]) {
+      [self failed:@{ @"error": @"Another run has started in this profile in the meantime. Nothing was changed." }];
+    } else if ([code isEqual:@"already_running"]) {
       [self findTheOther:reply];
     } else if ([code isEqual:@"app_exited"]) {
       [self open:reply[@"launchID"] else:[reply[@"exit"][@"reason"] hasPrefix:@"was quit"] ? nil : reply];

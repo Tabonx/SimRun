@@ -1,4 +1,4 @@
-// inspect.m — the app's layer tree, live, for SimRun's layer window and `simrun inspect` (inspect.md).
+// inspect.m — the app's layer tree, live, for SimRun's inspector and `simrun inspect` (inspect.md).
 //
 // SimRun asks for it with SR_MSG_INSPECT_START (protocol.h). The app answers with the whole tree, then after each Core
 // Animation commit with what changed. Which layers changed comes from Core Animation itself: a commit calls

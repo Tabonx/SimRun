@@ -2,7 +2,7 @@
 // Security.framework's SecItem* calls go to securityd, which wants the client's entitlements (application-identifier,
 // keychain-access-groups) and answers -34018 (errSecMissingEntitlement) to every app SimRun runs. Instead, this dylib
 // interposes the SecItem API and keeps the items itself, in plaintext, in SimRun's keychain file (include/keychain.h),
-// where SimRun's Keychain window shows them. No encryption, no code-signing checks, no securityd.
+// where SimRun's inspector shows them. No encryption, no code-signing checks, no securityd.
 //   * classes: generic and internet passwords; keys and certificates (stored as their external representation and
 //     handed back as fresh SecKey/SecCertificate refs); identities (a stored certificate + the private key whose
 //     application label is the certificate's public key hash).
@@ -36,7 +36,7 @@ static int gVerbose, gOn;   // gOn: the store is ready; until then SecItem calls
 
 static NSString *gPath;                  // the store
 static NSArray<NSString *> *gGroups;     // access groups this app sees; [0] is where adds go
-static NSString *gCreator;               // recorded with new items (for SimRun's Keychain window)
+static NSString *gCreator;               // recorded with new items (for SimRun's inspector)
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;   // in-process; the store's flock covers other processes
 
 // ---------------------------------------------------------------- access groups

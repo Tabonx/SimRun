@@ -1,5 +1,5 @@
 // keychain.h — SimRun's fake keychain store, shared by the keychain module (every app's SecItem* calls) and SimRun.app (the
-// Keychain window). Objective-C (Foundation) code only. See docs/keychain.md.
+// inspector's tab Data). Objective-C (Foundation) code only. See docs/keychain.md.
 //
 // One XML property list, SRKC_FILE, for all apps in their default profile and one for each other profile: no
 // encryption, readable and editable by hand. Every access holds flock(2) on "<file>.lock" (shared to read, exclusive to write); writes replace the file

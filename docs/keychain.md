@@ -2,9 +2,8 @@
 
 **Status: working.** `SecItemAdd` / `SecItemCopyMatching` / `SecItemUpdate` / `SecItemDelete` work in every sim app,
 for generic and internet passwords, keys, certificates and identities. Nothing is encrypted and nothing is checked:
-items live in a property list in SimRun's data directory, and SimRun's **Keychain window** (Window ▸ Keychain, ⇧⌘K;
-or Show Keychain Items in Default's menu on the app's page and in a run's App menu) lists those of the default profiles with their passwords in
-plaintext. Each other [profile](architecture.md#data-containers) has a keychain of its own.
+items live in a property list in SimRun's data directory, and the tab **Data** in the inspector of an app's run (⌥⌘E) lists the app's.
+Each other [profile](architecture.md#data-containers) has a keychain of its own.
 
 ```bash
 make tests && build/bin/simrun run build/tests/kctest            # self-test (leaves a "demo" item behind)
@@ -29,8 +28,8 @@ a newer one's as corrupt.
 ```
 app process
   SecItem*() ──interposed──▶ keychain module ─flock + read/modify/write──▶ data/Library/Keychains/simrun-keychain.plist
-  SecKeyCreateRandomKey()                                                        ▲ watched; same lock
-  SecKeyGeneratePair()                                         SimRun.app: Keychain window (keychainwindow.m)
+  SecKeyCreateRandomKey()                                                        ▲ same lock
+  SecKeyGeneratePair()                                         SimRun.app: the tab Data (inspector/data.m)
 ```
 
 - **The keychain module** (`src/sim/shims/app/keychain/keychain.m`, in app.dylib) interposes the four SecItem functions and
@@ -40,7 +39,7 @@ app process
     in the container of any other. Format in `include/keychain.h`: per item its class, a UUID, the app that added it, the `kSecAttr*` attributes
     under their own keys (`acct`, `svce`, `agrp`, `cdat`, …) and the value — a password as a `<string>` when it is
     UTF-8, anything else as `<data>`. Every call locks the file (`flock` on `….lock`), reads it, and replaces it
-    atomically if it changed it. No cache, so hand edits and edits from the Keychain window apply at once.
+    atomically if it changed it. No cache, so hand edits and deletions in the tab Data apply at once.
   - Matching: every attribute in the query must match (a missing string/data attribute equals the empty one);
     `kSecMatchLimit` (one / all / n), `kSecReturnData` / `Attributes` / `Ref` / `PersistentRef` in any combination
     (one → the object itself, several → a dictionary; with a limit > 1 → an array), `kSecValuePersistentRef`,
@@ -66,10 +65,10 @@ app process
   `kSecPublicKeyAttrs`) adds the key from inside Security.framework, a call within one image that interposing can't
   catch. So it is interposed as well: the key is generated without permanence and then added here with the attributes
   meant for each half. `SecKeyGeneratePair` goes the same way.
-- **Keychain window** (`src/host/simrund/keychain/keychainwindow.m`): one row per item (kind, service/server/label,
-  account/tag, password, access group, app, modified) and every attribute of the selected item below. Filter by app,
-  service, account or group; double-click a password item to edit its password; ⌫ or the context menu deletes; Show
-  in Finder reveals the file. It watches the directory and reloads when apps change the file.
+- **The tab Data** (`src/host/simrund/inspector/data.m`) lists the items that the run's app and its extensions have added, in the profile of the
+  run. Passwords stay hidden until **Show Password**, and hide again when the tab goes. **Copy Password** marks the copy as concealed, so
+  clipboard managers that honor it keep none. **Delete Item…** asks first. The default profile's file is shared, so apps with a common access
+  group lose the item too. A damaged file is told as such.
 
 `KEYCHAIN_DISABLE=1` leaves the SecItem API alone (calls go to securityd, i.e. fail with -34018 as before).
 

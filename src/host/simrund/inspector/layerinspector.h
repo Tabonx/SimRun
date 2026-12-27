@@ -1,4 +1,4 @@
-// layerinspector.h — the layer window's inspector: everything about the selected layer, in sections (object, layout,
+// layerinspector.h — the attributes in the inspector's Layers tab: everything about the selected layer, in sections (object, layout,
 // appearance, contents with its picture, filters and the special classes' properties), kept up to date as it changes.
 // The properties the app can change (session.h -editLayer:…) are controls: checkboxes, number fields, color wells.
 #pragma once

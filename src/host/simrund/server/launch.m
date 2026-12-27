@@ -74,10 +74,10 @@
   }];
 }
 
-// The runs that end before `r` starts: the one it replaces, all in its profile if that gets other data, and those that are
-// quitting there.
+// The runs that end before `r` starts: the one it replaces, those in its profile that may end if that gets other data, and those
+// that are quitting there.
 - (BOOL)run:(SRRequest *)other endsFor:(SRRequest *)r {
-  return other.pid > 0 && (other == r.replaces || ([self has:other profileOf:r] && (r.data || (other.session.terminated && r.appPath && !r.client))));
+  return other.pid > 0 && (other == r.replaces || ([self has:other profileOf:r] && ((r.data && (!r.ends || [r.ends containsObject:other.launchID])) || (other.session.terminated && r.appPath && !r.client))));
 }
 - (BOOL)has:(SRRequest *)other profileOf:(SRRequest *)r {
   return [other.identifier isEqualToString:r.identifier] && [SREnvironment profile:other.profile isProfile:r.profile];
@@ -99,8 +99,10 @@
   return nil;
 }
 - (NSString *)whyNot:(SRRequest *)r besides:(SRRequest *)other {
-  return [NSString stringWithFormat:other.data ? @"The data of %@ in profile %@ is being replaced" : other.pid > 0 ? @"%@ is already running in profile %@"
-                                                                                                 : @"%@ is already being launched in profile %@", r.title, r.profile ?: @"default"];
+  return [NSString stringWithFormat:other.data       ? @"The data of %@ in profile %@ is being replaced"
+                                    : other.pid <= 0 ? @"%@ is already being launched in profile %@"
+                                    : r.data         ? @"Another run of %@ has started in profile %@"
+                                                     : @"%@ is already running in profile %@", r.title, r.profile ?: @"default"];
 }
 - (void)makeWayFor:(SRRequest *)r then:(dispatch_block_t)done {
   dispatch_group_t gone = dispatch_group_create();

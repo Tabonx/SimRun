@@ -74,10 +74,13 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
     NSString *keychain = [shared stringByAppendingPathComponent:@SRKC_FILE];
     if ([NSFileManager.defaultManager fileExistsAtPath:keychain]) {   // reading makes its directory
       NSArray *again = [[NSArray arrayWithContentsOfFile:[saved stringByAppendingPathComponent:@"Keychain.plist"]] valueForKey:@"uuid"] ?: @[];
-      srkc_transact(keychain, NO, ^BOOL(NSMutableArray<NSMutableDictionary *> *items) {
+      BOOL read = srkc_transact(keychain, NO, ^BOOL(NSMutableArray<NSMutableDictionary *> *items) {
         keychainItems[platform] = makers ? [items filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"creator IN %@ OR uuid IN %@", makers, again]] : items;
         return NO;
       });
+      if (!read && makers) {   // that of a named profile goes with its container
+        _problem = [@"The keychain file that apps in Default share can’t be read. Repair or delete it: " stringByAppendingString:keychain];
+      }
     }
   }
   _groups = groups;
@@ -90,7 +93,7 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
       return NO;
     }
   }
-  return !_container;
+  return !_container && !_problem;
 }
 @end
 
@@ -103,6 +106,22 @@ void SRSetDisposable(NSString *container, BOOL disposable) {
   } else {
     removexattr(container.fileSystemRepresentation, kDisposable, 0);
   }
+}
+NSArray<NSDictionary *> *SRKeychainItemsOf(NSString *identifier, NSString *profile) {
+  SRDataLoss *all = [[SRDataLoss alloc] initWithIdentifier:identifier profile:profile from:nil];
+  NSMutableArray *found = [NSMutableArray array];
+  for (SRPlatform platform in SRPlatforms()) {
+    NSString *file = [[SREnvironment sharedDirectoryForIdentifier:identifier profile:profile platform:platform] stringByAppendingPathComponent:@SRKC_FILE];
+    if (!all.keychainItems[platform] && [NSFileManager.defaultManager fileExistsAtPath:file]) {
+      return nil;
+    }
+    for (NSDictionary *item in all.keychainItems[platform]) {
+      NSMutableDictionary *with = [item mutableCopy];
+      with[@"file"] = file;
+      [found addObject:with];
+    }
+  }
+  return found;
 }
 uint64_t SRSizeOf(NSString *directory) {
   uint64_t bytes = 0;
