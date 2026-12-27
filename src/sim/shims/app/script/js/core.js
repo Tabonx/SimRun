@@ -99,17 +99,23 @@ internal.milliseconds = timeout => {
 };
 
 // Calls probe() every `interval` ms until it returns { done: true, … } or `timeout` ms have passed; returns its last
-// answer either way (callers say what was being waited for when it isn't done).
+// answer either way (callers say what was being waited for when it isn't done). A slowed animation (`animated` in the
+// answer, or a transition) gets as much more time as it takes, and what comes after it `timeout` ms of its own.
 internal.poll = async (probe, timeout, interval = 60) => {
   internal.milliseconds(timeout);
   // the first look at the elements in an app loads its accessibility support (seconds, once): not part of the wait
   if (internal.ready) {
     await internal.ready();
   }
-  const deadline = native.clock.uptime() + timeout, patience = native.clock.real?.() + timeout;
+  const start = native.clock.uptime(), slowed = native.ui.slowed();
+  let deadline = start + timeout;
+  const patience = native.clock.real?.() + timeout;
   // the app may block the main thread for all of that time, as the first keyboard does: what it did then shows only later
   let r, looks = Math.min(5, timeout / interval);
   while (!(r = await probe()).done && (--looks > 0 || native.clock.uptime() < deadline)) {
+    if (slowed > 1 && (r.animated || native.ui.transitioning())) {
+      deadline = Math.min(native.clock.uptime() + timeout, start + timeout * slowed);
+    }
     await sleep(interval);
   }
   // A clock that jumps can be there long before what comes from outside the app, a web page for one: it gets as much time
@@ -125,6 +131,7 @@ internal.poll = async (probe, timeout, interval = 60) => {
 // an ever-changing screen, such as a spinner (false). Time the main thread spends blocked doesn't count as quiet: a tap
 // that pushes a page can stall it for half a second building the page before the first frame of the transition.
 // A presentation or push that is still running isn't quiet either: UIKit drops the touches.
+// While animations are slowed (the setting `animations`) all limits but one given by a script grow by as much.
 internal.waitForIdle = async options => {
   const idle = await quietened(options);
   if (native.clock.own && native.clock.rate() === 0) {
@@ -145,9 +152,9 @@ internal.stir = () => {
 // unless a transition or a request asks for a still picture. A look at the screen is more patient than the next action, to
 // have in it what the app does a moment later.
 internal.waitForInput = () => native.clock.own ? internal.waitForIdle() : quietened({}, 100);
-internal.waitForLook = () => still?.shown ? quietened({ resume: true }, 300) : undefined;
+internal.waitForLook = () => still?.shown ? quietened({ resume: true }, 300 * native.ui.slowed()) : undefined;
 internal.waitForSnapshot = () => internal.waitForLook() ?? internal.waitForIdle({ resume: true });
-const quietened = async ({ quiet = 100, timeout = 2000, resume = false } = {}, patience = Infinity) => {
+const quietened = async ({ quiet = 100, timeout = 2000 * native.ui.slowed(), resume = false } = {}, patience = Infinity) => {
   const first = native.ui.changeCount();
   if (first < 0) {   // no frame count to go by
     await sleep(quiet);
@@ -188,7 +195,10 @@ const points = (...numbers) => {
 
 // Waits out an animation in which UIKit drops a touch at (x, y).
 const touchable = async (x, y, pulls = false) => {
-  const free = () => ({ done: !native.ui.dropsTouch(x, y, pulls) });
+  const free = () => {
+    const animated = native.ui.dropsTouch(x, y, pulls);
+    return { done: !animated, animated };
+  };
   if (!free().done && !(await internal.poll(free, internal.defaults.timeout, 16)).done) {
     throw new Error(`UIKit drops a touch at (${x}, ${y}) while what is there is animated without .allowUserInteraction`);
   }

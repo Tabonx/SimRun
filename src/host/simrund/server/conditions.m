@@ -160,6 +160,7 @@ static NSDictionary *Typed(NSString *what, NSString *text) {
     @"date": @[ @"The app’s date", @"Choose", @"It applies when the app is launched again.", @"" ],
     @"time": @[ @"Time in the status bar", @"Set", @"Hours and minutes. The app’s own date doesn’t change.", @"9:41" ],
     @"locale": @[ @"Language and region", @"Set", @"A locale, as in cs_CZ or ar_EG. The app starts again.", @"cs_CZ" ],
+    @"animations": @[ @"Speed of animations", @"Set", @"0.1 is ten times slower, 2 twice as fast.", @"0.1" ],
     @"time-zone": @[ @"Time zone", @"Set", @"Its name, as in Europe/Prague.", @"Europe/Prague" ],
   }[what];
   NSAlert *al = [NSAlert new];
@@ -213,7 +214,8 @@ static NSDictionary *Typed(NSString *what, NSString *text) {
   NSString *left = [NSString stringWithFormat:@"%C", (unichar)NSLeftArrowFunctionKey], *right = [NSString stringWithFormat:@"%C", (unichar)NSRightArrowFunctionKey];
   for (NSArray *one in @[
          @[ @"Dark Appearance", @{ @"step": @"dark" }, @"a" ], @[ @"Larger Text", @{ @"step": @"larger" }, up ], @[ @"Smaller Text", @{ @"step": @"smaller" }, down ],
-         @[ @"Rotate Left", @{ @"step": @"left" }, left ], @[ @"Rotate Right", @{ @"step": @"right" }, right ], @[],
+         @[ @"Rotate Left", @{ @"step": @"left" }, left ], @[ @"Rotate Right", @{ @"step": @"right" }, right ],
+         @[ @"Slow Animations", @{ @"step": @"slow" }, @"" ], @[],
          @[ @"Go to Background", @{ @"perform": @"background", @"args": @{} }, @"" ], @[ @"Bring to Front", @{ @"perform": @"foreground", @"args": @{} }, @"" ],
          @[ @"Lock", @{ @"perform": @"lock", @"args": @{} }, @"" ], @[ @"Memory Warning", @{ @"perform": @"memory-warning", @"args": @{} }, @"" ],
          @[ @"Open URL…", @{ @"ask": @"url" }, @"" ], @[ @"Send Push…", @{ @"ask": @"push" }, @"" ], @[], @[ @"Reset Run", @{ @"do": @"reset" }, @"" ]
@@ -232,6 +234,8 @@ static NSDictionary *Typed(NSString *what, NSString *text) {
   NSString *state = r.session.conditions[@"state"] ?: @"foreground", *operation = change[@"perform"];
   if ([change[@"step"] isEqual:@"dark"]) {
     item.state = [settings[@"appearance"] isEqual:@"dark"] ? NSControlStateValueOn : NSControlStateValueOff;
+  } else if ([change[@"step"] isEqual:@"slow"]) {
+    item.state = [settings[@"animations"] isEqual:@"0.1"] ? NSControlStateValueOn : NSControlStateValueOff;
   }
   if ([operation isEqual:@"foreground"]) {
     item.title = [state isEqual:@"locked"] ? @"Unlock" : @"Bring to Front";

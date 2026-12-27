@@ -62,7 +62,7 @@ const app = Object.freeze(internal.named(internal.trackAll({
   // what the Simulator's menus switch, e.g. set({ appearance: 'dark', 'text-size': 'accessibility3' }); 'default' undoes one
   set: async changes => {
     native.settings.set(changes);
-    await waitForIdle();
+    await waitForIdle({ timeout: 2000 });
     if (changes.orientation && native.settings.stays()) {
       await internal.sleep(1000);   // an app can turn itself once it has seen the device turn
       const stays = native.settings.stays();

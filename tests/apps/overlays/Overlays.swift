@@ -72,6 +72,7 @@ struct HomePage: View {
         NavigationLink("Drag") { DragPage() }
         NavigationLink("Cards") { CardsPage() }
         NavigationLink("Moving") { MovingPage().navigationTitle("Moving").navigationBarTitleDisplayMode(.inline) }
+        NavigationLink("Speed") { SpeedPage().navigationTitle("Speed").navigationBarTitleDisplayMode(.inline) }
       }
       .navigationTitle("Overlays")
       .toolbar { Button("Bare window") { showBareWindow() } }
@@ -530,5 +531,63 @@ struct MovingPage: UIViewControllerRepresentable {
     }
 
     func adaptivePresentationStyle(for c: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
+  }
+}
+
+// How long animations of half a second and a sheet take beside a timer of half a second, in ms, and the order in which
+// completion handlers run.
+struct SpeedPage: View {
+  @State private var result = "not measured"
+  @State private var moved = false
+  private let names = ["uikit", "swiftui", "sheet", "timer"]
+
+  var body: some View {
+    VStack {
+      Text(result).accessibilityIdentifier("speed")
+      Color.blue.frame(width: 40, height: 40).offset(x: moved ? 100 : 0)
+      Button("Measure", action: measure)
+    }
+  }
+
+  private func measure() {
+    guard let root = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.rootViewController else {
+      return
+    }
+    result = "measuring"
+    let start = Date()
+    let boxes = (0..<4).map { _ in UIView(frame: CGRect(x: 0, y: 0, width: 20, height: 20)) }
+    boxes.forEach(root.view.addSubview)
+    var took: [String: Int] = [:], order: [String] = [], laps = 0, lapsInTime = 0
+
+    func finish(_ name: String) {
+      took[name] = Int(Date().timeIntervalSince(start) * 1000)
+      if took.count == names.count {
+        boxes.forEach { $0.removeFromSuperview() }
+        root.dismiss(animated: false)
+        result = names.map { "\($0) \(took[$0]!)" }.joined(separator: ", ") + ", laps \(lapsInTime), \(order.joined(separator: " "))"
+      }
+    }
+    func lap() {
+      UIView.animate(withDuration: 0.1) { boxes[3].alpha = laps % 2 == 0 ? 0.5 : 1 } completion: { _ in
+        laps += 1
+        if took.count < names.count {
+          lap()
+        }
+      }
+    }
+
+    UIView.animate(withDuration: 0.5) { boxes[0].frame.origin.y = 100 } completion: { _ in finish("uikit") }
+    withAnimation(.linear(duration: 0.5)) { moved.toggle() } completion: { finish("swiftui") }
+    root.present(UIViewController(), animated: true) { finish("sheet") }
+    UIView.animate(withDuration: 0.1) { boxes[1].frame.origin.x = 100 } completion: { _ in
+      order.append("first")
+      UIView.animate(withDuration: 0.1) { boxes[2].frame.origin.x = 100 } completion: { _ in order.append("second") }
+    }
+    lap()
+    order.append("started")
+    Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in
+      lapsInTime = laps
+      finish("timer")
+    }
   }
 }

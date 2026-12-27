@@ -14,6 +14,7 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 | `appearance` | `light`, `dark` |
 | `text-size` | `extra-small` … `extra-extra-extra-large`, `accessibility-medium` … (simctl's names), or `accessibility1`–`accessibility5` |
 | `increase-contrast`, `reduce-motion`, `reduce-transparency`, `bold-text`, `button-shapes`, `on-off-labels`, `differentiate-without-color` | `on`, `off` |
+| `animations` | their speed, `0.05` to `20`: `0.1` is ten times slower, as the Simulator's Slow Animations; or `instant` ([below](#the-speed-of-animations)) |
 | `voiceover` | `on`, `off`: what the app is told. Nothing speaks and touches stay as they are |
 | `orientation` | how the device is held: `portrait`, `portrait-upside-down`, `landscape-left`, `landscape-right` |
 | `keyboard` | `hardware`: the Mac's keyboard types (default); `software`: the on-screen keyboard comes up |
@@ -37,6 +38,33 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
   date stays what `--date` and `--clock` make it. `default` is the launch's `--time-zone`, or the Mac's. A web page that is
   already open keeps the old zone.
 - Watch apps have no settings.
+
+### The speed of animations
+
+`animations` changes only how long animations take. `Date`, timers, `Task.sleep` and the network keep the real time, unlike
+with [`--clock`](determinism.md#the-clock). UIKit has the switch itself: the durations of its and SwiftUI's animations are
+multiplied by `UIAnimationDragCoefficient()`. It is 10 while the Simulator's Slow Animations is on, and
+`_SetUIAnimationDragCoefficient` sets any other. That function only works with the feature flag `UIKit/UIPreferences`,
+which the settings module answers for (`features.m`).
+
+| | `0.1` | `instant` |
+|---|---|---|
+| `UIView.animate`, `UIViewPropertyAnimator`, `withAnimation`, `.animation`, springs, phase and keyframe animators, symbol effects | 10 times longer | 10 to 150 ms |
+| push, pop, the end of a swipe back, alert, dialog, menu, popover, switch, scrolling by code, Liquid Glass | 10 times longer | 3 to 15 times shorter |
+| sheet, full screen cover | 10 times longer | **as usual**, 0.5 s: UIKit computes them frame by frame, and never faster |
+| the on-screen keyboard | 10 times longer | comes as usual, goes at once |
+| the app's own `CAAnimation` and `CATransaction` | as usual, also in the Simulator | as usual |
+| what a finger moves, how a scroll view runs out, `TimelineView` | as usual | as usual |
+
+- `instant` is 20 times faster. Any faster, SwiftUI's animations take their usual time again. With
+  `UIView.setAnimationsEnabled(false)` sheets would be instant too, but a pulse that starts again from its completion
+  handler would run 200,000 times a second and never let the main thread rest.
+- Completion handlers run as ever: later than the code that started the animation, and in the order in which they end.
+- An endless animation goes on, faster or slower, a frame at a time.
+- Scripts wait for slowed transitions ([scripting.md](scripting.md#how-it-works)).
+- `instant` makes a script that pushes, pops, opens and closes a sheet and an alert take 3.3 s instead of 5.3 s on iOS
+  27.2, and 3.6 s instead of 6.5 s on 26.5 (median of 12 each, in turns). For an app you launch anyway `--clock jump` is
+  better: 12 such rounds with some scrolling take 22 s instead of 81 s, as it skips the sheets too.
 
 ## The status bar
 

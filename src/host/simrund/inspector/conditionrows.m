@@ -214,6 +214,8 @@ NSArray<NSDictionary *> *SRConditionRows(NSDictionary *conditions, NSArray<NSStr
       Orientation(settings, conditions[@"stays"]),
       Language(settings, languages),
       Setting(@"Look", @"Keyboard", @"keyboard", settings, @[ @[ @"hardware", @"Mac" ], @[ @"software", @"On screen" ] ], nil, nil),
+      Setting(@"Look", @"Animations", @"animations", settings,
+              @[ @[ @"1", @"Normal" ], @[ @"0.5", @"Half speed" ], @[ @"0.1", @"10 times slower" ], @[ @"instant", @"Instant" ] ], @"animations", nil),
       Accessibility(settings),
     ]];
     for (NSString *key in @[ @"layout-direction", @"springboard" ]) {   // only shown once a command has set it
@@ -239,6 +241,9 @@ NSArray<NSDictionary *> *SRConditionRows(NSDictionary *conditions, NSArray<NSStr
 NSDictionary *SRConditionStep(NSString *step, SRSettings *settings) {
   if ([step isEqualToString:@"dark"]) {
     return Set(@"appearance", [settings[@"appearance"] isEqualToString:@"dark"] ? @"default" : @"dark");
+  }
+  if ([step isEqualToString:@"slow"]) {
+    return Set(@"animations", [settings[@"animations"] isEqualToString:@"0.1"] ? @"default" : @"0.1");
   }
   if ([step isEqualToString:@"larger"] || [step isEqualToString:@"smaller"]) {
     NSUInteger size = TextSize(settings) + ([step isEqualToString:@"larger"] ? 1 : -1);   // before the first is after the last

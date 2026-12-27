@@ -241,7 +241,7 @@ class Locator {
         const f = JSON.stringify(e.visibleFrame);
         if (f !== lastFrame) {
           lastFrame = f;
-          return { done: false, why: `${internal.describe(e)} keeps moving` };
+          return { done: false, animated: true, why: `${internal.describe(e)} keeps moving` };
         }
         if (native.ui.transitioning() || native.ui.handlingInput()) {
           return { done: false, why: 'the screen is in the middle of a transition' };
@@ -250,7 +250,7 @@ class Locator {
       if (reach) {
         const p = native.ax.tapPoint(e.ref);
         if (p?.animated) {
-          return { done: false, why: `${internal.describe(e)} is in an animation without .allowUserInteraction, in which UIKit drops touches` };
+          return { done: false, animated: true, why: `${internal.describe(e)} is in an animation without .allowUserInteraction, in which UIKit drops touches` };
         }
         if (!p || p.covered) {
           return { done: false, why: `${internal.describe(e)} is covered by ${p?.covered}${await scroll(e)}; activate() does its action all the same` };
