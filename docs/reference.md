@@ -70,6 +70,7 @@ SimRun's window, set them under Run With… ▸ Arguments and environment.
 | `SIMRUN_RUNTIME_ROOT=<…/RuntimeRoot>` | SimRun's own runtime, instead of the one chosen in the Settings (default: the newest installed): its shared services', and apps' unless they have their own (Run With…, `simrun run --runtime`) |
 | `SIMRUN_WATCH_RUNTIME_ROOT=<…/RuntimeRoot>` | The watchOS runtime watch apps run on unless they have their own, instead of the newest installed ([watchos.md](watchos.md)) |
 | `SIMRUN_DEVICE=<identifier or name>` | The device type apps run as unless they have their own (Run With…, `simrun run --device`), e.g. `"iPhone SE (3rd generation)"`, when their runtime supports it; else the runtime's default ([architecture.md](architecture.md#devices)). `simrun devices` lists them |
+| `SIMRUN_LAUNCH_SERVICES=dir` | Where LaunchServices' databases of the runtimes' apps are kept (default `~/Library/Caches/dev.simrun.SimRun/LaunchServices`) ([springboard.md](springboard.md#how-it-works)) |
 | `SIMRUN_METRICS=dir` | Where the devices' display metrics are kept (default `~/Library/Caches/dev.simrun.SimRun/DeviceMetrics`) ([fidelity.md](fidelity.md#the-devices-metrics)) |
 | `SIMRUN_DATA=dir` | Shared data directory (default `~/Library/Developer/SimRun/data`) |
 | `SIMNS_QUIET=1` | Hide simns's log (in SimRun's log, `simrun log`) of every service lookup (`OK` / `MISSING`) — leave it on to see what an app needs |

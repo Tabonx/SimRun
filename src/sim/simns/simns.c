@@ -1333,6 +1333,8 @@ static void handle_pipe(mach_msg_header_t *h, audit_token_t asker) {
           shell |= asks;
           hidden = !asks && (n != &gGlobal || !shell);
         }
+        // for locationd geod would load 50 MB of maps into each data directory; it gives locations without them
+        hidden |= d && !strcmp(d->label, "com.apple.geod") && !strcmp(who, "locationd");
         int here = n != &gGlobal && lookup_in(n, name, NULL);
         pthread_mutex_unlock(&gLock);
         ns_t *at = hidden || here ? n : ensure_daemon(n, name);
