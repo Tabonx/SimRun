@@ -127,7 +127,9 @@ typedef struct {
 
 // What the app runs under (app/system/conditions.m). SR_MSG_CONDITIONS (app -> host, to the host port; an sr_script_msg_t without a
 // kind): `data` is a binary property list with what has changed. settings: { key: value }, those that aren't at their default,
-// also when the app starts; state: "foreground", "background" or "locked"; location: what `simrun location` has set, for all
+// also when the app starts; stays: the orientation that the interface keeps though the device is held in another,
+// or "", also while an orientation that the app has asked for holds;
+// state: "foreground", "background" or "locked"; location: what `simrun location` has set, for all
 // apps on the runtime; privacy: { service: right }. That one takes other processes to find out and changes in
 // them too, so the host asks for it with the same message (to the script port; a bare header).
 

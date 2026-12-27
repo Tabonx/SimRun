@@ -149,15 +149,17 @@ static id SRClientSettings(void) {
 static BOOL gStatusBarHidden;   // by the app; workspace queue
 static UIInterfaceOrientation gRequested;   // by the app, until the device is turned; workspace queue
 
+// How the device is held for each UIInterfaceOrientation. A device turned to the left has its home indicator on the
+// right: the interface is "landscape right".
+static NSArray<NSString *> *SRTurns(void) {
+  return @[ @"", @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
+}
+
 static UIInterfaceOrientation SRDeviceOrientation(void) {
   if (gRequested) {
     return gRequested;
   }
-  // A device turned to the left has its home indicator on the right: the interface is "landscape right".
-  NSDictionary *orientations = @{ @"portrait-upside-down": @(UIInterfaceOrientationPortraitUpsideDown),
-                                  @"landscape-left": @(UIInterfaceOrientationLandscapeRight),
-                                  @"landscape-right": @(UIInterfaceOrientationLandscapeLeft) };
-  return [orientations[SRSetting(@"orientation") ?: @""] integerValue] ?: UIInterfaceOrientationPortrait;
+  return (UIInterfaceOrientation)[SRTurns() indexOfObject:SRSetting(@"orientation") ?: SRTurns()[1]];
 }
 
 static UIInterfaceOrientationMask SRInfoPlistOrientations(void) {
@@ -209,9 +211,30 @@ static void SRAnswerOrientationRequests(id transitionContext) {
   }
 }
 
+static NSString *gStays;   // main queue
+NSString *SRScenesStays(void) {
+  return gStays;
+}
+
+static void SRReportStays(NSString *stays) {
+  if ([stays isEqualToString:gStays]) {
+    return;
+  }
+  gStays = stays = stays.mutableCopy;   // a later one with the same words is another
+  // An app can turn itself once it has seen the device turn.
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, stays.length ? NSEC_PER_SEC : 0), dispatch_get_main_queue(), ^{
+    if (gStays == stays) {
+      SRConditionsTell(@"stays", stays);
+    }
+  });
+}
+
 static void SRReportClientSettings(id clientSettings) {
   UIInterfaceOrientation orientation = gOrientation;
+  BOOL known = [clientSettings respondsToSelector:@selector(supportedInterfaceOrientations)] && [clientSettings supportedInterfaceOrientations];
+  NSString *stays = known && !gRequested && orientation != SRDeviceOrientation() ? SRTurns()[(NSUInteger)orientation] : @"";
   dispatch_async(dispatch_get_main_queue(), ^{
+    SRReportStays(stays);
     SRRenderSetOrientation(orientation);
     if (clientSettings && gClientSettingsHandler) {
       gClientSettingsHandler(clientSettings, orientation);

@@ -31,7 +31,7 @@ int Set(NSArray<NSString *> *args) {
   }
   if (changes.count) {
     NSData *json = [NSJSONSerialization dataWithJSONObject:changes options:0 error:nil];
-    script = [NSString stringWithFormat:@"await app.set(%@);", [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
+    script = [NSString stringWithFormat:@"return await app.set(%@);", [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
   }
   NSMutableArray *eval = [@[ rest[0], script ] mutableCopy];
   [eval addObjectsFromArray:o[@"profile"] ? @[ @"-p", o[@"profile"] ] : @[]];

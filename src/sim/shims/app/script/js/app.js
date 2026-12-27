@@ -63,6 +63,11 @@ const app = Object.freeze(internal.named(internal.trackAll({
   set: async changes => {
     native.settings.set(changes);
     await waitForIdle();
+    if (changes.orientation && native.settings.stays()) {
+      await internal.sleep(1000);   // an app can turn itself once it has seen the device turn
+      const stays = native.settings.stays();
+      return stays ? `this app stays in ${stays.replaceAll('-', ' ')}: it doesn't support the orientation` : undefined;
+    }
   },
   settings: () => native.settings.get(),
 

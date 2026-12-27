@@ -60,6 +60,15 @@ static NSDictionary *Setting(NSString *section, NSString *name, NSString *key, S
   return @{ @"section": section, @"name": name, @"value": shown, @"changed": @(value != nil), @"choices": choices, @"reset": Set(key, @"default") };
 }
 
+static NSDictionary *Orientation(SRSettings *settings, NSString *stays) {
+  NSMutableDictionary *row = [Setting(@"Look", @"Orientation", @"orientation", settings,
+      @[ @[ @"portrait", @"Portrait" ], @[ @"landscape-left", @"Landscape left" ], @[ @"landscape-right", @"Landscape right" ], @[ @"portrait-upside-down", @"Upside down" ] ], nil, nil) mutableCopy];
+  if (stays.length && ![stays isEqualToString:settings[@"orientation"] ?: @"portrait"]) {   // the app tells it after the setting
+    row[@"note"] = [@"this app stays in " stringByAppendingString:[stays stringByReplacingOccurrencesOfString:@"-" withString:@" "]];
+  }
+  return row;
+}
+
 static NSDictionary *Language(SRSettings *settings, NSArray<NSString *> *languages) {
   NSMutableArray *known = [NSMutableArray arrayWithObject:@[ @"", @"As the Mac" ]];
   for (NSString *language in languages) {
@@ -202,8 +211,7 @@ NSArray<NSDictionary *> *SRConditionRows(NSDictionary *conditions, NSArray<NSStr
       Setting(@"Look", SRAppearanceRow, @"appearance", settings, @[ @[ @"light", @"Light" ], @[ @"dark", @"Dark" ] ], nil, nil),
       @{ @"section": @"Look", @"name": SRTextSizeRow, @"value": TextSizeNames()[TextSize(settings)], @"changed": @(settings[@"text-size"] != nil), @"choices": sizes,
          @"reset": Set(@"text-size", @"default"), @"index": @(TextSize(settings)) },
-      Setting(@"Look", @"Orientation", @"orientation", settings,
-              @[ @[ @"portrait", @"Portrait" ], @[ @"landscape-left", @"Landscape left" ], @[ @"landscape-right", @"Landscape right" ], @[ @"portrait-upside-down", @"Upside down" ] ], nil, nil),
+      Orientation(settings, conditions[@"stays"]),
       Language(settings, languages),
       Setting(@"Look", @"Keyboard", @"keyboard", settings, @[ @[ @"hardware", @"Mac" ], @[ @"software", @"On screen" ] ], nil, nil),
       Accessibility(settings),

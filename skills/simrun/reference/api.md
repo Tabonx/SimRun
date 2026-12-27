@@ -163,7 +163,7 @@ error shows what was expected and what was found.
 | `app.crown(delta, { duration = 300 })` | watchOS: turns the Digital Crown as a scroll of `delta` points would. Positive scrolls down; watchOS decides how far. It scrolls what the Crown scrolls (the focused list or scroll view) and turns `.digitalCrownRotation` values. Throws in an iPhone app. |
 | `app.type(text)` | Types into whatever text input has keyboard focus. |
 | `app.press(key)` | Presses a key on whatever has keyboard focus. |
-| `await app.set({ appearance: "dark" })` | Switches what `simrun set` does; `"default"` undoes one. `locale` and `layout-direction` start the app again, which ends the script, so make them a call of their own. |
+| `await app.set({ appearance: "dark" })` | Switches what `simrun set` does; `"default"` undoes one. Returns a sentence if the app doesn't turn to the `orientation`. `locale` and `layout-direction` start the app again, which ends the script, so make them a call of their own. |
 | `app.settings()` | What is set, as an object. |
 | `app.waitForIdle({ quiet = 100, timeout = 2000 })` | Waits until no frame has been drawn, and no request it can see been under way, for `quiet` ms. Returns false if that didn't happen within `timeout`, as on a screen that never stands still. |
 | `await app.screenshot({ path })` | Saves the screen as a PNG once it has settled. A relative path starts at the folder where `simrun` runs. |
