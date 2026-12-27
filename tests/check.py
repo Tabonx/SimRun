@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Runs the checks in tests/checks (docs/checks.md): `make check`, or tests/check.py [-r runtime] [-j jobs] [name...]."""
-import argparse, concurrent.futures, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
+"""Runs the checks in tests/checks (docs/checks.md): `make check`, or tests/check.py [option...] [name...]."""
+import argparse, copy, concurrent.futures, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
@@ -39,6 +39,16 @@ class Check:
         self.timeout = float(self.options.get('timeout', 120))
         if self.kind == '.js' and 'app' not in self.options:
             raise SystemExit(f'{path}: a script needs "// check: app=<name in build/apps>"')
+        self.label = self.name   # with its round, if there are more
+
+    def in_round(self, n):
+        check = copy.copy(self)
+        check.label = f'{self.name}.{n}'
+        return check
+
+    def has_tests(self):
+        with open(self.path, encoding='utf-8') as f:
+            return 'python3 -m unittest' in f.read()
 
 
 class Server:
@@ -135,7 +145,7 @@ class Runner:
     def run(self, check):
         start = time.monotonic()
         result, why = 'ok', ''
-        dir = os.path.join(RESULTS, check.name)
+        dir = os.path.join(RESULTS, check.label)
         shutil.rmtree(dir, ignore_errors=True)
         os.makedirs(dir)
         server = self.shared
@@ -144,10 +154,10 @@ class Runner:
             if missing:
                 raise Skipped(missing)
             if 'own-server' in check.options:
-                server = Server(os.path.join(self.tmp, check.name), self.env)
-            tmp = os.path.join(self.tmp, check.name + '.tmp')
+                server = Server(os.path.join(self.tmp, check.label), self.env)
+            tmp = os.path.join(self.tmp, check.label + '.tmp')
             os.makedirs(tmp)
-            env = dict(server.env, **check.env, TMP=tmp, PROFILE='check-' + check.name)
+            env = dict(server.env, **check.env, TMP=tmp, PROFILE='check-' + check.label)
             with open(os.path.join(dir, 'output.log'), 'wb') as out:
                 getattr(self, 'run_' + {'.js': 'script', '.sh': 'shell', '.m': 'program'}[check.kind])(check, env, dir, out, start + check.timeout)
         except Skipped as e:
@@ -167,11 +177,14 @@ class Runner:
     def run_shell(self, check, env, dir, out, deadline):
         with open(check.path, encoding='utf-8') as f:
             shell = f.readline()
-        p = self.spawn([*(shlex.split(shell[2:]) if shell.startswith('#!') else ['/bin/zsh', '-f']), check.path], env, out)
+        p = self.spawn([*(shlex.split(shell[2:]) if shell.startswith('#!') else ['/bin/zsh', '-f']), check.path,
+                        *(['-k', self.args.test] if self.args.test else [])], env, out)
         try:
             status = self.wait(p, deadline, 'the script')
         finally:
             self.end(p)
+        if self.args.test and status in (0, 5) and any(l.startswith('Ran 0 tests') for l in tail(out.name, 5)):
+            raise Skipped(f'no test "{self.args.test}"')
         if status == SKIP:
             out.flush()
             raise Skipped((tail(out.name, 1) or ['it says so'])[0].strip())
@@ -267,10 +280,13 @@ def main():
     ap.add_argument('names', nargs='*', help='only the checks whose name contains one of these')
     ap.add_argument('-r', '--runtime', help='the iOS runtime to run on: a version or build (default: the newest installed)')
     ap.add_argument('-j', '--jobs', type=int, default=max(2, min(6, (os.cpu_count() or 4) // 2)), help='checks at a time')
+    ap.add_argument('-n', '--repeat', type=int, default=1, metavar='N', help='run them N times, one round after another')
+    ap.add_argument('-k', '--test', help='only the tests with this in their name, of the checks made of Python tests')
     ap.add_argument('-l', '--list', action='store_true', help='list the checks')
     args = ap.parse_args()
     checks = [Check(os.path.join(CHECKS, f)) for f in sorted(os.listdir(CHECKS)) if os.path.splitext(f)[1] in ('.js', '.sh', '.m')]
     checks = [c for c in checks if not args.names or any(n in c.name for n in args.names)]
+    checks = [c for c in checks if not args.test or c.has_tests()]
     if args.list:
         print('\n'.join(c.name for c in checks))
         return 0
@@ -281,26 +297,28 @@ def main():
     runner = Runner(args)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     start, results = time.monotonic(), []
-    print(f"{len(checks)} checks on {runner.runtime['name']} ({runner.runtime['buildversion']}), {args.jobs} at a time, load {os.getloadavg()[0]:.1f}", flush=True)
+    rounds = [[c.in_round(n + 1) for c in checks] for n in range(args.repeat)] if args.repeat > 1 else [checks]
+    print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {runner.runtime['name']} ({runner.runtime['buildversion']}), {args.jobs} at a time, load {os.getloadavg()[0]:.1f}", flush=True)
 
     def report(future):
         check, result, why, took = future.result()
         results.append((check, result, why))
-        print(f"{result:4}  {check.name:28} {took:6.1f} s{'  ' + why if why else ''}", flush=True)
+        print(f"{result:4}  {check.label:28} {took:6.1f} s{'  ' + why if why else ''}", flush=True)
     left = []
     try:
         # a check that is `alone` measures or stresses the Mac: after the others, one at a time
-        for group, jobs in ([c for c in checks if 'alone' not in c.options], args.jobs), ([c for c in checks if 'alone' in c.options], 1):
-            with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-                for f in concurrent.futures.as_completed([pool.submit(runner.run, c) for c in group]):
-                    report(f)
+        for round in rounds:
+            for group, jobs in ([c for c in round if 'alone' not in c.options], args.jobs), ([c for c in round if 'alone' in c.options], 1):
+                with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+                    for f in concurrent.futures.as_completed([pool.submit(runner.run, c) for c in group]):
+                        report(f)
     finally:
         left = runner.close()
 
     failed = [(c, why) for c, result, why in results if result == 'FAIL']
     for c, why in failed:
-        dir = os.path.join(RESULTS, c.name)
-        print(f'\n======== {c.name}: {why}\n         tests/checks/{c.name}{c.kind}, everything in {os.path.relpath(dir, ROOT)}/')
+        dir = os.path.join(RESULTS, c.label)
+        print(f'\n======== {c.label}: {why}\n         tests/checks/{c.name}{c.kind}, everything in {os.path.relpath(dir, ROOT)}/')
         for name, n in ('output.log', 40), ('app.log', 25), ('simrund.log', 15):
             lines = tail(os.path.join(dir, name), n)
             if lines:
@@ -308,6 +326,14 @@ def main():
                 print('\n'.join(l[:300] for l in lines))
     if left:
         print('\nFAIL  processes outlived SimRun:\n  ' + '\n  '.join(left))
+    if args.repeat > 1:
+        print()
+        for c in checks:
+            ran = [r for other, r, _ in results if other.name == c.name and r != 'skip']
+            print(f"{c.name:28} failed {ran.count('FAIL')} of {len(ran)}")
+    if args.test and all(why.startswith('no test ') for _, _, why in results):
+        print(f'no such test: {args.test}', file=sys.stderr)
+        return 2
     count = lambda what: sum(r == what for _, r, _ in results)
     print(f"\n{'FAILED' if failed or left else 'PASSED'}: {count('ok')} ok, {count('FAIL')} failed, {count('skip')} skipped in {time.monotonic() - start:.0f} s (load {os.getloadavg()[0]:.1f})")
     return 1 if failed or left else 0

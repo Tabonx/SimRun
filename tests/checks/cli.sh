@@ -1,4 +1,4 @@
 #!/bin/zsh -f
 # check: own-server timeout=400
 # simrun's commands and `simrun mcp` as an agent uses them (docs/cli.md).
-exec python3 -m unittest discover -s $ROOT/tests/cli
+exec python3 -m unittest discover -s $ROOT/tests/cli "$@"
