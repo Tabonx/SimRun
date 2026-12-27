@@ -194,14 +194,16 @@ const touchable = async (x, y, pulls = false) => {
   }
 };
 
-// A tap at scene points: finger down, up `hold` ms later.
+// A tap at scene points: finger down, up `hold` ms later. Tells whether SpringBoard took it.
 internal.tapAt = async (x, y, hold = 50) => {
   points(x, y);
   await touchable(x, y);
+  const springBoards = native.ui.springBoardIsAt(x, y);
   internal.stir();
   native.ui.touch(0, 1, x, y);
   await sleep(hold);
   native.ui.touch(0, 3, x, y);
+  return springBoards;
 };
 
 // The Digital Crown turned as a scroll of `delta` points would turn it (> 0: down), over `duration` ms; watchOS only.

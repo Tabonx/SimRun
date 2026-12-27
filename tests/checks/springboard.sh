@@ -51,11 +51,20 @@ simrun eval Around --timeout 200000 "
   await banner().tap({ timeout: 20000 });
   await expect(app.getByRole('button', { name: 'notify', exact: true })).toBeVisible();
 
+  // The app gets the touch that follows at once on the one that closes an alert.
   await system.privacy('reset', 'notifications');
-  await answer('notifications', 'Don’t Allow');
-
   await system.privacy('reset', 'location');
-  await app.getByRole('button', { name: 'location', exact: true }).tap();
+  const middle = async locator => {
+    const { x, y, width, height } = (await locator.info()).frame;
+    return [x + width / 2, y + height / 2];
+  };
+  const location = await middle(app.getByRole('button', { name: 'location', exact: true }));
+  await app.getByRole('button', { name: 'notifications', exact: true }).tap();
+  const refuse = springboard.getByRole('button', { name: 'Don’t Allow', exact: true });
+  await refuse.waitFor({ timeout: 20000 });
+  await app.waitForIdle();
+  await app.tap(...await middle(refuse));
+  await app.tap(...location);
   await expect(springboard.getByRole('button', { name: 'Allow Once' })).toBeVisible({ timeout: 20000 });
 "
 said "event: notifications Optional(true)"

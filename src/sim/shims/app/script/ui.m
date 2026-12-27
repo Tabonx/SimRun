@@ -196,6 +196,9 @@ void SRInstallUIBindings(JSValue *native) {
     BOOL systems = SRSpringBoardIsAt(p) || (pulls && SRSpringBoardPID() && y < 35);
     return !systems && SRDropsTouches(SRViewTouchedAt(p));
   };
+  ui[@"springBoardIsAt"] = ^BOOL(double x, double y) {
+    return SRSpringBoardIsAt(CGPointMake(x, y));
+  };
   ui[@"screen"] = ^JSValue *(void) {
     UIWindowScene *scene = SRActiveScene();
     CGRect b = scene.coordinateSpace.bounds;
