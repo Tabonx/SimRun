@@ -220,7 +220,7 @@ answer `hitTest:`.
 
 On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` can return while a highlight fades or a switch animates.
 The first new frame restarts the wait. A busy main thread, a transition or a request makes them wait for the last
-frame too. The back button can outlive the transition coordinator.
+frame too, as the back button still moves after the transition coordinator is gone.
 `app.waitForIdle()`, screenshots, other gestures and actions on a [virtual clock](determinism.md) always wait for
 SimFramebuffer's count of presented frames (`SimRunFBChangeCount`) to stand still.
 Frames in which only the text cursor blinks don't count.

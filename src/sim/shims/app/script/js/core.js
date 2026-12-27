@@ -150,8 +150,7 @@ const quietened = async ({ quiet = 100, timeout = 2000, resume = false } = {}, i
     return true;
   }
   const start = native.clock.uptime();
-  const same = resume && !native.clock.own && still?.frame === first && still.input === input;
-  let since = same ? still.since : start, tick = start, last = first;
+  let since = resume && !native.clock.own && still?.frame === first ? still.since : start, tick = start, last = first;
   while (native.clock.uptime() - start < timeout) {
     await sleep(16);
     const now = native.clock.uptime(), n = native.ui.changeCount();

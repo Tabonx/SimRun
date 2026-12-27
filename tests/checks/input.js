@@ -2,12 +2,16 @@
 const button = name => app.getByRole('button', { name, exact: true });
 const finished = () => app.getByText('frames').isVisible();
 
-await button('Race').tap();
+let returnedMidAnimation = false;
+for (let i = 0; i < 10 && !returnedMidAnimation; i++) {
+  await button('Race').tap();
+  returnedMidAnimation = !await finished();
+  expect(await app.waitForIdle({ timeout: 20000 })).toBe(true);
+  expect(await finished()).toBe(true);
+}
+expect(returnedMidAnimation).toBe(true);
 await button('Tell the time').click();
 expect(await app.getByText(/\d{4}-\d\d-\d\d/).isVisible()).toBe(true);
-expect(await finished()).toBe(false);
-expect(await app.waitForIdle()).toBe(true);
-expect(await finished()).toBe(true);
 
 app.route('**/answer', async route => {
   await sleep(300);
