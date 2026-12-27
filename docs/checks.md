@@ -60,7 +60,7 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 | `min=26.0` | Skipped on an older iOS runtime |
 | `own-server` | A SimRun of its own: for a check that stops, kills or configures SimRun |
 | `parts=4` | A check made of Python tests: its classes run in that many groups at the same time |
-| `parts=a,b` | `.sh`: it runs once for each part at the same time, with the part's name in `PART` |
+| `parts=a,b` | `.sh`: it runs once for each part at the same time, with the part's name in `PART`. Add `own-server` if they change what a whole SimRun shares, such as the location |
 | `alone` | Runs after the others, one at a time: for a check that measures the Mac |
 
 A shell script has `simrun` on its `PATH`, talking to the checks' SimRun, and these variables: `APPS` and `TESTS` (`build/apps`,
