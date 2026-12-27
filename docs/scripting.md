@@ -238,7 +238,8 @@ A wait for a still picture resumes only one that ended with a still picture. If 
 touched the app or called `objc.send` since, one more look a frame later is enough.
 
 **Scrolling to an end** (`app.scrollToEnd`) moves the scroll view under the point by 0.7 of a page at a time, two frames
-each, so every row of a lazy list appears as it does under a finger. The last 120 points are a real swipe: it hides or
+each, so every row of a lazy list appears as it does under a finger. Each page is laid out and committed at once: a busy
+main thread could otherwise get to the next one first. The last 120 points are a real swipe: it hides or
 minimizes bars as a finger does. The scroll indicators go right away instead of 0.8 s later.
 
 ## JavaScriptCore
