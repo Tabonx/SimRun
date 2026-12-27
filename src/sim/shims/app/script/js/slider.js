@@ -1,10 +1,11 @@
 // slider.js — fill("9") on what is adjustable: a slider, a rating, a picker wheel. The value is meant as a snapshot shows
 // it, "9 of 10" or "70 %": what an app's own range is can't be told (inside, SwiftUI's sliders go from 0 to 1).
 
-// "1 250,5" as the app's region writes it. JavaScriptCore's own is always en-US.
+// "1 250,5" as the app's region writes it, with any space or apostrophe where it has one of its own: a snapshot shows a
+// plain space. JavaScriptCore's own is always en-US.
 const localized = text => {
-  const group = native.objc.send(native.objc.send('NSLocale', 'currentLocale'), 'groupingSeparator');
-  const [digits = ''] = /[-−]?[.,]?\d[\d.,\s]*/.exec(text) ?? [];
+  const group = native.objc.send(native.objc.send('NSLocale', 'currentLocale'), 'groupingSeparator').replace(/\s/, '\\s').replace(/['’]/, '\'’');
+  const [digits = ''] = /[-−]?[.,]?\d[\d.,'’\s]*/.exec(text) ?? [];
   return parseFloat(digits.replace('−', '-').replaceAll(new RegExp(`[${group}](?=\\d{3}(?!\\d))`, 'g'), '').replace(',', '.'));
 };
 const same = (a, b) => a.replaceAll(/\s/g, '').toLowerCase() === b.replaceAll(/\s/g, '').toLowerCase();

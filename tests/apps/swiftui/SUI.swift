@@ -90,6 +90,7 @@ struct Sliders: View {
             RemainingSlider()
             Text("Year").accessibilityElement().accessibilityLabel("Year").accessibilityValue("\(year)")
                 .accessibilityAdjustableAction { year += $0 == .increment ? 1 : -1 }
+            Text(verbatim: "\(year)").accessibilityIdentifier("year")
             Picker("Fruit", selection: $fruit) { ForEach(["Apple", "Banana", "Cherry"], id: \.self) { Text($0) } }.pickerStyle(.wheel)
             Text("\(volume) \(level) \(native) \(rating) \(fruit)").accessibilityIdentifier("values")
         }
