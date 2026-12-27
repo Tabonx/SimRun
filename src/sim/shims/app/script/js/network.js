@@ -206,14 +206,14 @@ internal.openedURLs = (pattern = '**') => {
 // The next one that no earlier call has given, so also one opened just before the call.
 internal.waitForOpenedURL = async (pattern = '**', { timeout = internal.defaults.timeout } = {}) => {
   const matches = matcher(pattern);
-  const { done, opened } = await internal.poll(() => {
+  const { done, opened, waited } = await internal.poll(() => {
     const all = native.openedURLs(), at = all.findIndex((o, i) => i >= given && matches(o.url));
     given = at < 0 ? given : at + 1;
     return { done: at >= 0, opened: all[at] };
   }, timeout);
   if (!done) {
     const others = native.openedURLs().map(o => o.url);
-    throw new Error(`waitForOpenedURL: the app opened no URL like ${pattern} within ${timeout} ms` +
+    throw new Error(`waitForOpenedURL: the app opened no URL like ${pattern} within ${waited} ms` +
                     (others.length ? `. Opened so far, each given once: ${others.join(', ')}` : ''));
   }
   return opened;

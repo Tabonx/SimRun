@@ -206,7 +206,7 @@ static NSDictionary *Image(NSData *png) {
 }
 
 - (Content *)screenshot:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
-  NSDictionary *reply = [self ask:@{ @"action": @"screenshot", @"instance": app, @"scale": a[@"scale"] ?: @1 } timeout:30 progress:nil];
+  NSDictionary *reply = [self ask:@{ @"action": @"screenshot", @"instance": app, @"scale": a[@"scale"] ?: @1 } timeout:60 progress:nil];
   if (!reply[@"png"]) {
     *error = ErrorText(reply);
     return @[];

@@ -285,6 +285,8 @@ NSString *SRContainerOf(SRRequest *r);   // its data container
 NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run);   // for a `run` request with `launch`
 
 @interface SRServer (Conditions)
+// How many of the Mac's seconds app.waitForIdle() takes in it at most: 2, more while its animations or its clock are slow (core.js).
+- (NSTimeInterval)longestWaitOf:(SRRequest *)r;
 - (void)conditionsRequest:(NSDictionary *)d client:(SRClient *)client;
 - (void)conditionsChanged:(NSNotification *)n;
 - (void)apply:(NSDictionary *)change to:(SRRequest *)r;          // as conditionrows.h has it; for a person in control

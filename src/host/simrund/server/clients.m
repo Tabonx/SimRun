@@ -206,7 +206,8 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   }
 }
 
-// Once nothing moves on the app's screen and no request is under way (app.waitForIdle()), after 3 s at the latest.
+// Once nothing moves on the app's screen and no request is under way (app.waitForIdle()), or a second after that gives up:
+// the main thread may be blocked.
 - (void)whenSettled:(SRRequest *)r do:(void (^)(BOOL gone))block {
   __block BOOL done = NO;
   __block SRScriptRun *run = nil;
@@ -222,7 +223,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       once([key isEqual:@"gone"]);
     });
   }];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, run ? 3 * NSEC_PER_SEC : 0), dispatch_get_main_queue(), ^{
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, run ? (int64_t)(([self longestWaitOf:r] + 1) * NSEC_PER_SEC) : 0), dispatch_get_main_queue(), ^{
     once(NO);
   });
 }

@@ -2,8 +2,6 @@
 #import "server.h"
 #import "inspector/conditionrows.h"
 
-static NSNumber *const kPatience = @15;   // seconds that a person waits for a busy app
-
 NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
   NSString *start = [name stringByAppendingString:@"="];
   NSMutableArray *values = [NSMutableArray array];
@@ -23,6 +21,17 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
   d[@"date"] = date ? [NSDate dateWithTimeIntervalSince1970:date.doubleValue] : nil;
   d[@"state"] = d[@"state"] ?: @"foreground";
   return d;
+}
+
+- (NSTimeInterval)longestWaitOf:(SRRequest *)r {
+  double seconds = 2;
+  for (NSString *speed in @[ r.session.conditions[@"settings"][@"animations"] ?: @"", SRValuesOf(r.env, @"CLOCK_RATE").lastObject ?: @"" ]) {
+    seconds /= speed.doubleValue > 0 ? MIN(speed.doubleValue, 1) : 1;
+  }
+  return MIN(seconds, 40);
+}
+- (NSNumber *)patienceWith:(SRRequest *)r {   // seconds that a person waits for a busy app
+  return @(13 + [self longestWaitOf:r]);
 }
 
 - (void)conditionsRequest:(NSDictionary *)d client:(SRClient *)client {
@@ -101,9 +110,9 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
     [self ask:change[@"ask"] for:r];
   } else if ([change[@"set"] count]) {
     NSString *settings = [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:change[@"set"] options:0 error:nil] encoding:NSUTF8StringEncoding];
-    [self evalRequest:@{ @"instance": r.launchID, @"timeout": kPatience, @"source": [NSString stringWithFormat:@"await app.set(%@)", settings] } client:[self personAt:r]];
+    [self evalRequest:@{ @"instance": r.launchID, @"timeout": [self patienceWith:r], @"source": [NSString stringWithFormat:@"await app.set(%@)", settings] } client:[self personAt:r]];
   } else if (change[@"perform"]) {
-    [self systemRequest:@{ @"instance": r.launchID, @"timeout": kPatience, @"name": change[@"perform"], @"args": change[@"args"] } client:[self personAt:r]];
+    [self systemRequest:@{ @"instance": r.launchID, @"timeout": [self patienceWith:r], @"name": change[@"perform"], @"args": change[@"args"] } client:[self personAt:r]];
   }
 }
 - (SRClient *)personAt:(SRRequest *)r {

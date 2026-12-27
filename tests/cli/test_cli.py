@@ -265,15 +265,19 @@ class Scripts(unittest.TestCase):
                 self.assertEqual(f.read(4), b"\x89PNG")
 
     def test_screenshot_waits_until_nothing_moves(self):
-        launch(SUI)
         self.addCleanup(simrun, "quit", "SUI")
-        with tempfile.TemporaryDirectory() as folder:
-            pushing, pushed = (os.path.join(folder, name) for name in ("pushing.png", "pushed.png"))
-            simrun("eval", "SUI", "await app.waitForIdle(); app.getByRole('button', { name: 'Row 1' }).activate(); await sleep(50)")
-            simrun("screenshot", "SUI", "-o", pushing)
-            self.assertEqual(simrun("eval", "SUI", "app.getByText('Detail 1').isVisible()").stdout, "true\n")
-            simrun("screenshot", "SUI", pushed)
-            self.assertTrue(filecmp.cmp(pushing, pushed, shallow=False))
+        for options in (), ("--set", "animations=0.1"), ("--clock", "0.1"):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as folder:
+                simrun("quit", "SUI")
+                self.assertEqual(launch(*options, SUI)[0], 0)
+                pushing, pushed = (os.path.join(folder, name) for name in ("pushing.png", "pushed.png"))
+                simrun("eval", "SUI", """
+                    const { x, y, width, height } = await app.getByRole('button', { name: 'Row 1', exact: true }).boundingBox();
+                    await app.tap(x + width / 2, y + height / 2, { settle: false })""")
+                simrun("screenshot", "SUI", "-o", pushing)
+                self.assertEqual(simrun("eval", "SUI", "app.getByText('Detail 1').isVisible()").stdout, "true\n")
+                simrun("screenshot", "SUI", pushed)
+                self.assertTrue(filecmp.cmp(pushing, pushed, shallow=False))
 
     def test_says_whose_a_name_is(self):
         self.assertIn("(it is app.waitForIdle)", simrun("eval", "FailTest", "waitForIdle()").stderr)

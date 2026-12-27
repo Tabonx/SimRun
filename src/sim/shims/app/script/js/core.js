@@ -100,7 +100,8 @@ internal.milliseconds = timeout => {
 
 // Calls probe() every `interval` ms until it returns { done: true, … } or `timeout` ms have passed; returns its last
 // answer either way (callers say what was being waited for when it isn't done). A slowed animation (`animated` in the
-// answer, or a transition) gets as much more time as it takes, and what comes after it `timeout` ms of its own.
+// answer, or a transition) gets as much more time as it takes, and what comes after it `timeout` ms of its own: `waited` in
+// the answer is that limit.
 internal.poll = async (probe, timeout, interval = 60) => {
   internal.milliseconds(timeout);
   // the first look at the elements in an app loads its accessibility support (seconds, once): not part of the wait
@@ -124,7 +125,7 @@ internal.poll = async (probe, timeout, interval = 60) => {
     await new Promise(resolve => native.clock.waitReal(interval, resolve));
     r = await probe();
   }
-  return r;
+  return { ...r, waited: Math.round(deadline - start) };
 };
 
 // Resolves once no frame has been presented and no request been under way for `quiet` ms (true), or after `timeout` ms of

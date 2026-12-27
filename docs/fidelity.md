@@ -45,7 +45,8 @@ next launch starts with the defaults. `=default` undoes one. A wrong key or valu
 with [`--clock`](determinism.md#the-clock). UIKit has the switch itself: the durations of its and SwiftUI's animations are
 multiplied by `UIAnimationDragCoefficient()`. It is 10 while the Simulator's Slow Animations is on, and
 `_SetUIAnimationDragCoefficient` sets any other. That function only works with the feature flag `UIKit/UIPreferences`,
-which the settings module answers for (`features.m`).
+which the settings module answers for (`features.m`). The flag turns on UIKit's internal preferences as a whole, in every app
+and whether or not `animations` is set. One that isn't stored keeps its default.
 
 | | `0.1` | `instant` |
 |---|---|---|
