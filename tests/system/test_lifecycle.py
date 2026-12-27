@@ -41,7 +41,7 @@ class Lifecycle(AppTest):
         self.wait_until(self.suspended)
 
     def test_background_time_is_up(self):
-        self.launch(SYSTEM_BACKGROUND_SECONDS="6")
+        self.launch(SYSTEM_BACKGROUND_SECONDS="3")
         self.tap("Background task that never ends")
         self.do("background")
         self.wait("background task expires")

@@ -1,6 +1,6 @@
 #!/bin/zsh
 # `simrun test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: own-server timeout=1500 parts=bundle,cases,ui,ui-jump,ui-other
+# check: own-server timeout=600 parts=bundle,cases,ui,ui-jump,ui-location,ui-keyboard,ui-other
 cd $ROOT
 work=$TMP
 failures=0
@@ -73,6 +73,7 @@ import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
 sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("23", "8", "7", 23))' $work/junit.xml || fail "the JUnit report"
 fi
+
 if part cases; then
 passing=(--only LegacyTests/testPasses --only ModernTests/passes)
 simrun test -p $PROFILE $passing $bundle | grep -q "printed by" && fail "what a passed test printed, unasked"
@@ -114,7 +115,6 @@ fi
 
 ui='passed SUIUITests/testControlsAreThereOnceTheAppIs()
 passed SUIUITests/testStepperCounts()
-passed SUIUITests/testTextFieldTakesText()
 passed SUIUITests/testToggleSwitches()
 passed SUIUITests/testTerminatesAtOnce()
 passed SUIUITests/testTabsHaveTheirIdentifiers()
@@ -124,8 +124,6 @@ passed SUIUITests/testBackgroundAndBack()
 passed SUIUITests/testRotation()
 passed SUIUITests/testScreenshot()
 passed SUIUITests/testAppearance()
-passed SUIUITests/testKeyboard()
-passed SUIUITests/testLocation()
 passed SUIUITests/testWebContent()
 passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()
 passed SpringBoardTests/testAlertAnsweredThroughSpringBoard()
@@ -134,13 +132,34 @@ passed SpringBoardTests/testAlertOfTheAppInterrupts()
 passed SpringBoardTests/testBannerOpensTheApp()
 passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()
 failed SUIUITests/testFails()'
-part ui && check "UI tests" 1 "$ui" --only SUIUITests build/xctest/SUI.xctestrun
+# the location is that of all processes of a run, and cleared when one of them ends
+# the first keyboard of a profile takes a busy Mac longer than XCTest or a clock that jumps waits
+several=(--jobs 3 --only SUIUITests --skip SUIUITests/testLocation --skip SUIUITests/testKeyboard --skip SUIUITests/testTextFieldTakesText)
+location=(--only SUIUITests/testLocation)
+keyboard=(--only SUIUITests/testKeyboard --only SUIUITests/testTextFieldTakesText)
+typed='passed SUIUITests/testKeyboard()
+passed SUIUITests/testTextFieldTakesText()'
+if part ui; then
+check "UI tests" 1 "$ui" $several build/xctest/SUI.xctestrun
+fi
+
 if part ui-jump; then
-check "UI tests on a clock that jumps" 1 "$ui" --clock jump --only SUIUITests build/xctest/SUI.xctestrun
+check "UI tests on a clock that jumps" 1 "$ui" --clock jump $several build/xctest/SUI.xctestrun
 simrun test -p $PROFILE --json --clock jump --only SUIUITests/testFails build/xctest/SUI.xctestrun | python3 -c '
 import json, sys
 sys.exit(json.loads(sys.stdin.readline())["duration"] > 60)' || fail "a clock that ran ahead while XCTest slept after a launch"
 fi
+
+if part ui-location; then
+check "a location" 0 "passed SUIUITests/testLocation()" $location build/xctest/SUI.xctestrun
+check "a location on a clock that jumps" 0 "passed SUIUITests/testLocation()" --clock jump $location build/xctest/SUI.xctestrun
+fi
+
+if part ui-keyboard; then
+check "the keyboard" 0 "$typed" $keyboard build/xctest/SUI.xctestrun
+check "the keyboard on a clock that jumps" 0 "$typed" --clock jump $keyboard build/xctest/SUI.xctestrun
+fi
+
 if part ui-other; then
 check "confined UI tests" 0 "passed SUIUITests/testBackgroundAndBack()" --sandbox --only SUIUITests/testBackgroundAndBack build/xctest/SUI.xctestrun
 check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \
@@ -150,7 +169,7 @@ import json, struct, sys
 [kept] = [a for a in json.loads(open(sys.argv[1]).readline())["attachments"] if a["name"] == "The app"]
 width, height = struct.unpack(">II", open(kept["path"], "rb").read()[16:24])
 sys.exit(not 0 < width < height)' $work/out || fail "a screenshot a test attached"
-unsigned=build/xctest/unsigned${RUNTIME_VERSION:-}/SUIUITests-Runner.app   # always there: SimRun keeps a copy for each path
+unsigned=build/xctest/unsigned$RUNTIME_VERSION/SUIUITests-Runner.app   # always there: SimRun keeps a copy for each path
 rm -rf $unsigned && ditto build/xctest/SUIUITests-Runner.app $unsigned && rm -r $unsigned/_CodeSignature
 cp "$(xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner" $unsigned/SUIUITests-Runner
 check "a UI test runner built with signing off" 0 "passed SUIUITests/testStepperCounts()" \

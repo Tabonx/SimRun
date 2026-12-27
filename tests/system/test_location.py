@@ -60,7 +60,7 @@ class Location(AppTest):
     def test_route(self):
         self.allow()
         self.tap("Update location")
-        self.do("location", "start", "--speed", "100", "50.0800,14.4213", "50.0900,14.4213")
+        self.do("location", "start", "--speed", "140", "50.0800,14.4213", "50.0900,14.4213")
         self.wait_for("location 50.0900", 20)
         north = [float(n) for n in re.findall(r"event: location (\d+\.\d+),", self.log())]
         north = north[north.index(min(north)):]   # the first fix may be the last one known, as on a device

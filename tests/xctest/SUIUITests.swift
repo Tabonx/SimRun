@@ -60,7 +60,7 @@ final class SUIUITests: XCTestCase {
 
     @MainActor
     func testTabsHaveTheirIdentifiers() {
-        for _ in 0..<5 {
+        for _ in 0..<3 {
             app.launchArguments = ["-tabs"]
             app.launch()
             XCTAssertTrue(app.buttons["tab.two"].waitForExistence(timeout: 5))

@@ -112,10 +112,10 @@ class Page(AppTest):
             await field.fill('first');
             for (let after = 35; after <= 350; after += 35) {
               objc.send(objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow"), "endEditing:", true);
-              await sleep(500);
-              setTimeout(() => objc.send("NSThread", "sleepForTimeInterval:", 1), after);
+              while ((await field.info()).focused) { await sleep(20); }
+              const blocked = new Promise(done => setTimeout(() => done(objc.send("NSThread", "sleepForTimeInterval:", 0.7)), after));
               await field.fill('new', { timeout: 500 }).catch(e => problems.push(`${after}: ${e.message}`));
-              await sleep(300);
+              await blocked;
             }
             return problems.join()""")
         self.assertEqual(problems, "")
