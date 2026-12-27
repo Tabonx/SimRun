@@ -60,7 +60,7 @@ anywhere else; `--claude` also links Claude Code's `~/.claude/skills` to it), an
 ## What a script is
 
 - The body of an async function: `await` works at top level. A script that is one expression has that value; a longer
-  one returns its value with `return` (`const x = 5; return x * 2`).
+  one returns its value with `return` (`const x = 5; return x * 2`). Only a last `app.snapshot()` needs none.
 - It runs on the app's main thread, so it can touch UIKit directly. While it awaits, the app runs normally (taps get
   handled, animations play); a script that doesn't await blocks the app, for 10 s at most, then it is stopped.
 - It ends with its client: when `simrun eval` is interrupted, or after `--timeout` (60 s). The error then says what the

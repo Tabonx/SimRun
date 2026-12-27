@@ -417,6 +417,20 @@ class Exits(unittest.TestCase):
         reply = simrun_json("eval", "SUI", "--snapshot", "app.snapshot()")[1]
         self.assertEqual(reply["value"], reply["snapshot"])
 
+    def test_a_last_snapshot_needs_no_return(self):
+        launch(SUI)
+        self.addCleanup(simrun, "quit", "SUI")
+        for script in ("await app.waitForIdle(); await app.snapshot()", "await app.waitForIdle()\napp.snapshot({ all: true });\n",
+                       "if (true) { app.screen(); } await page.snapshot();"):
+            with self.subTest(script):
+                run = simrun("eval", "SUI", script)
+                self.assertIn("navigationBar:", run.stdout)
+                self.assertEqual(run.stderr, "")
+        for script in ("const s = await app.snapshot()", "const s =\n  await app.snapshot()", "app.screen(); // await app.snapshot()"):
+            with self.subTest(script):
+                run = simrun("eval", "SUI", script)
+                self.assertEqual((run.stdout.count("navigationBar:"), run.stderr, run.returncode), (0, "", 0))
+
     def test_statuses(self):
         launch(SUI)
         status, reply = simrun_json("eval", "NoSuchApp", "1")

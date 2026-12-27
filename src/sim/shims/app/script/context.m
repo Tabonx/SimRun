@@ -318,16 +318,22 @@ static JSContext *SRContext(void) {
   console[@"info"] = log;
 
   // The script is the body of an async function: as `return (<script>)` when it is an expression (its value is the
-  // result), else as statements. Compiling only defines the function, so trying both has no side effects. The
-  // wrapper starts on the script's first line, so line numbers in errors are the script's; columns on line 1 are
-  // corrected by the wrapper's length.
+  // result), else as statements, of which a last one that only takes a snapshot is returned too. Compiling only defines
+  // the function, so trying them has no side effects. The wrapper starts on the script's first line, so line numbers in
+  // errors are the script's; columns on line 1 are corrected by the wrapper's length.
   NSURL *url = [NSURL URLWithString:@"script.js"];
-  NSString *head = @"(async function (console) { return (";
-  JSValue *fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n) })", head, _source] withSourceURL:url];
-  if (gLastException) {
+  NSString *statements = @"(async function (console) { ", *expression = [statements stringByAppendingString:@"return ("];
+  NSString *returning = [_source stringByReplacingOccurrencesOfString:@"([;}\n]\\s*)((await\\s+)?(app|page|springboard|web)\\.snapshot\\([^()]*\\)[;\\s]*)$"
+                                                           withString:@"$1return $2" options:NSRegularExpressionSearch range:NSMakeRange(0, _source.length)];
+  NSString *head = nil;
+  JSValue *fn = nil;
+  for (NSArray *form in @[ @[ expression, _source, @")" ], @[ statements, returning, @"" ], @[ statements, _source, @"" ] ]) {
     gLastException = nil;
-    head = @"(async function (console) { ";
-    fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n})", head, _source] withSourceURL:url];
+    head = form[0];
+    fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n%@ })", head, form[1], form[2]] withSourceURL:url];
+    if (!gLastException) {
+      break;
+    }
   }
   _state[@"prefix"] = @(head.length);
   if (gLastException) {   // a syntax error (an async function never throws when called)

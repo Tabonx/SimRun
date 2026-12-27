@@ -11,7 +11,8 @@ simrun eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [--json] [<s
 
 - **Where the script comes from:** the argument, the file (`-f -` for stdin), or stdin when there's no argument.
 - **What it prints:** `console.log`, `console.info`, `console.warn` and `console.error` print as they happen. The
-  script's value comes next: strings as they are, anything else as JSON. With `--snapshot`, the screen follows as
+  script's value comes next: strings as they are, anything else as JSON. A script of several statements has the
+  value it returns; a last `app.snapshot()` needs no `return`. With `--snapshot`, the screen follows as
   text once the UI has settled, under the heading "Snapshot after the script:". If the script
   has printed its last snapshot itself, only what has changed since follows, or nothing.
 - **With `--json`:** one object with `value`, `console`, `warnings`, `snapshot` and, if it failed, `error`.
