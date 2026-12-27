@@ -16,7 +16,7 @@ const app = Object.freeze(internal.named(internal.trackAll({
   // input at scene points, and keys; each resolves once the UI has settled, touches with `settle: false` when the finger is up
   tap: async (x, y, { settle = true } = {}) => {
     await internal.tapAt(x, y);
-    await (settle && waitForIdle());
+    await (settle && internal.waitForInput());
   },
   longPress: async (x, y, { duration = 800, settle = true } = {}) => {
     await internal.tapAt(x, y, duration);
@@ -49,11 +49,11 @@ const app = Object.freeze(internal.named(internal.trackAll({
   },
   type: async text => {
     await internal.type('type', text);
-    await waitForIdle();
+    await internal.waitForInput();
   },
   press: async key => {
     internal.press(key);
-    await waitForIdle();
+    await internal.waitForInput();
   },
 
   // what the Simulator's menus switch, e.g. set({ appearance: 'dark', 'text-size': 'accessibility3' }); 'default' undoes one

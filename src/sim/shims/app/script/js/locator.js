@@ -127,7 +127,7 @@ class Locator {
   async tap(opts = {}) {
     const e = await this._one('tap', { ...opts, reach: true });
     await internal.tapAt(...tapPoint(e));
-    await waitForIdle();
+    await internal.waitForInput();
   }
   async longPress({ duration = 800, ...opts } = {}) {
     const e = await this._one('longPress', { ...opts, reach: true });
@@ -165,13 +165,13 @@ class Locator {
   async fill(text, opts = {}) {
     await this._focus('fill', opts);
     await internal.fill('fill', text);
-    await waitForIdle();
+    await internal.waitForInput();
   }
   // type(text): focus the text field, type text where the cursor is
   async type(text, opts = {}) {
     await this._focus('type', opts);
     await internal.type('type', text);
-    await waitForIdle();
+    await internal.waitForInput();
   }
   // press(key): a key (Playwright's names: "Enter", "Meta+A"…), into the element if it is a text field
   async press(key, opts = {}) {
@@ -180,7 +180,7 @@ class Locator {
       await this._focus('press', opts);
     }
     internal.press(key);
-    await waitForIdle();
+    await internal.waitForInput();
   }
   async scrollIntoView(opts = {}) {
     await this._one('scrollIntoView', { ...opts, enabled: false, stable: false });
@@ -231,7 +231,7 @@ class Locator {
           lastFrame = f;
           return { done: false, why: `${internal.describe(e)} keeps moving` };
         }
-        if (native.ui.transitioning()) {
+        if (native.ui.transitioning() || native.ui.handlingInput()) {
           return { done: false, why: 'the screen is in the middle of a transition' };
         }
       }

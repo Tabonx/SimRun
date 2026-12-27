@@ -163,7 +163,7 @@ let printed;   // the last snapshot: ref -> line
 // diff: only what is new (+) or different (~) since the last snapshot and which refs are gone, unless the whole screen is
 // shorter. While a page is being pushed or presented its elements are half there: that is waited for.
 internal.snapshot = async ({ all = false, diff = false } = {}) => {
-  await internal.poll(async () => ({ done: !native.ui.transitioning() }), 2000, 16);
+  await internal.poll(async () => ({ done: !native.ui.transitioning() && !native.ui.handlingInput() }), 2000, 16);
   const elements = await internal.collect();
   const onScreen = e => e.visible && { ...e, parts: e.parts?.filter(part => part.visible) };
   const shown = all ? elements : elements.map(onScreen).filter(Boolean);
@@ -195,6 +195,6 @@ internal.snapshot = async ({ all = false, diff = false } = {}) => {
 
 // --snapshot: the screen once the UI has settled after a script.
 internal.afterScript = async () => {
-  await internal.waitForIdle({ resume: true });
+  await internal.waitForSnapshot();
   return internal.snapshot();
 };

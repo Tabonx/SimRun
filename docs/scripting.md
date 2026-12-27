@@ -213,17 +213,18 @@ has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd
 so the native functions and the modules' shared internals never become globals, and each has its own source URL
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.
 
-**Waiting for the UI to settle** (`app.waitForIdle`, after every action) watches SimFramebuffer's count of presented
-frames (`SimRunFBChangeCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
-doesn't count as quiet: a tap that pushes a page stalls it for about half a second while SwiftUI builds the page,
-before the first frame of the transition, and a wall-clock rule took that for the end of it. Nor is the UI settled while
-a view controller has a `transitionCoordinator`: for about 400 ms after an alert is in the tree at its final place, with
-its buttons answering `hitTest:`, UIKit drops the touches on them.
+**Waiting for the UI to settle** takes 100 ms of a responsive main thread with no pending input, transition or
+request, up to 2 s. A tap can stall the main thread while SwiftUI builds a page, before the first frame of the push.
+While a view controller has a `transitionCoordinator`, UIKit can drop touches even on an alert whose buttons already
+answer `hitTest:`.
+
+On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` can return while a highlight fades or a switch animates.
+When UIKit reports a transition, they wait for the last frame too. The back button can outlive the transition coordinator.
+`app.waitForIdle()`, screenshots, other gestures and actions on a [virtual clock](determinism.md) always wait for
+SimFramebuffer's count of presented frames (`SimRunFBChangeCount`) to stand still.
 Frames in which only the text cursor blinks don't count.
-Requests under way count as busy, and on a manual clock it is exact
-([determinism.md](determinism.md#on-a-manual-clock)).
-`--snapshot` needs no quiet of its own when the screen has stood still since the last wait and no script has touched the
-app or called `objc.send` since: one more look, a frame later, is enough. So reading a screen takes 30 ms instead of 115.
+`--snapshot` resumes the last wait. If the frame is unchanged and no script has touched the app or called
+`objc.send` since, one more look a frame later is enough.
 
 **Scrolling to an end** (`app.scrollToEnd`) moves the scroll view under the point by 0.7 of a page at a time, two frames
 each, so every row of a lazy list appears as it does under a finger. The last 120 points are a real swipe: it hides or

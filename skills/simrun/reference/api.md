@@ -70,8 +70,9 @@ Before acting, an action waits until its element:
 - and, for a tap, isn't covered at the point to tap. If it is, the tap goes to another point of the element, or the
   action scrolls.
 
-It then acts through real touches and keys, and returns once the UI has settled. Every action takes `{ timeout }`
-in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
+It then acts through real touches and keys. On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` wait for input,
+page transitions and requests. Animations can still be running. Use `app.waitForIdle()` for a still picture.
+Every action takes `{ timeout }` in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 
 | Action | Effect |
 |---|---|

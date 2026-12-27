@@ -126,8 +126,9 @@ These are the accessibility elements on screen, in reading order: ref, role, nam
 - **A script is the body of an async function.** One expression is its own value; anything longer needs `return`.
 - **Await every action and assertion.** The script goes on without those you don't, and `eval` warns about them.
 - **For more than one line,** use a quoted heredoc (`simrun eval MyApp <<'EOF'`) or `-f flow.js`.
-- **Don't sleep.** Actions wait for their element and for the UI to settle. To wait for something else, use `expect(…)`
-  or `locator.waitFor()`. `app.waitForIdle()` gives `false` on a screen that never stands still, such as one with a spinner.
+- **Don't sleep.** Actions wait for their element, page transitions and requests. Taps and typing can finish during an
+  animation. Use `expect(…)` or `locator.waitFor()` for a specific result. `app.waitForIdle()` waits for a still picture
+  and gives `false` if the screen keeps changing.
 - **After navigating,** assert on the destination. During a transition both pages can be in the tree.
 - **A script ends after 60 s** (`--timeout`), or after 10 s in which it doesn't await, as it blocks the app meanwhile. The
   app goes on.
