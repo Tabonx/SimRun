@@ -257,14 +257,25 @@ can be picked there too.
 
 ### Which element it is
 
-An element is named only if one sees it at the point (`-elementSeenAt:among:all:`). The app gives those whose frames hold the point,
-the smallest first (`app.ax.at`, [scripting.md](scripting.md)), and the first that nothing covers is it:
-- The app says which view an element is, or is in (`node`). Its picture is the largest layer in that view that fits into its frame
-  and into no smaller element's.
-- It is covered if another layer that draws at the point is in front of that picture.
+The app gives the accessibility elements whose frames hold the point, the smallest first (`app.ax.at`,
+[scripting.md](scripting.md)). The first that one sees there is named (`-elementSeenAt:among:all:`): the front layer at the point
+that isn't the element's own is behind the element's picture.
 
-SwiftUI has all elements of a screen in one view, so the frames alone decide there. A wide element that draws less than a covered
-text behind it can be taken for covered.
+What is an element's own depends on the view it is in, which the app sends as `node`:
+- A UIKit view that is an element itself has all layers in it, wherever they stick out. So has a web view for the elements of
+  its page.
+- Elements that share a view, as SwiftUI's do, have only the layers in it that show within their frame. Only the part that shows
+  counts: a poster that fills its button and is clipped fits. The picture is the largest of these layers that doesn't fit into a
+  smaller element too. An element that draws nothing is seen only if nothing in its view is drawn at the point.
+
+When in doubt no element is named, since a locator of something hidden misleads more than none. Frames alone can't decide these:
+- A SwiftUI element that draws beyond its frame, such as a wide border, a rotated view or a picture that isn't clipped, looks
+  like one with a cover over it. It isn't named where that layer is in front.
+- A SwiftUI element isn't named when a smaller one that it covers has its text in the same place.
+- The selected item of a tab bar isn't named: its highlight is a layer of the bar in front of it.
+- The other way round, a cover that is no element itself and fits into the frame of a SwiftUI element counts as part of it, so
+  that element is named.
+- A web page isn't asked what covers what in it.
 
 ### Moving around
 

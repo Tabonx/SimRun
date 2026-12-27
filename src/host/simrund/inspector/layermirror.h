@@ -24,8 +24,8 @@
 - (NSData *)PNGWithScale:(CGFloat)scale;
 // The nodes at `p` (points on the screen, y down), front to back: those that draw something there, then the clear ones.
 - (NSArray<NSNumber *> *)nodesAtPoint:(CGPoint)p;
-// The first of the accessibility elements at `p` (app.ax.at) that nothing covers there: no other layer drawn at `p` is in front
-// of the element's own. `all` are those of the screen (app.ax.elements), to tell whose a layer is. nil: none.
+// The first of the accessibility elements at `p` (app.ax.at) that one sees there: the front layer at `p` that isn't the
+// element's is behind its picture. `all` are those of the screen (app.ax.elements), to tell whose a layer is. nil: none.
 - (NSDictionary *)elementSeenAt:(CGPoint)p among:(NSArray<NSDictionary *> *)elements all:(NSArray<NSDictionary *> *)all;
 // A node's sublayers in the order one sees them in. SwiftUI has a glass in front of what is on it.
 - (NSArray<NSNumber *> *)backToFront:(NSNumber *)nid;
@@ -46,6 +46,10 @@
 @property (strong) NSMutableDictionary *props;
 @property (strong) CALayer *layer;
 @property (strong) CALayer *placeholder;   // first sublayer: drawn where the layer's contents would be
+// Of the last -look: where it is in the order of drawing (NSNotFound: hidden), where the last layer in it is, and the part of
+// the screen that it shows in, its superlayers' clipping and masks considered.
+@property NSUInteger order, last;
+@property CGRect shows;
 @end
 @interface SRLayerMirror (Nodes)
 @property (readonly) NSDictionary<NSNumber *, SRMirrorNode *> *nodes;   // by id; 1 is the screen

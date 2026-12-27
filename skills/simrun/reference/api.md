@@ -132,7 +132,8 @@ These work too: `click`, `textContent`, `innerText`, `inputValue`, `pressSequent
   visible,                        // on screen at all
   tapPoint,                       // { x, y }: the activation point; tap() may choose a better one
   groups,                         // the containers it is in, outermost first: [{ kind, name }]
-  node,                           // the layer of its view in `simrun inspect`; null before the first look at the layers
+  node,                           // { id, own }: the layer of its view in `simrun inspect`, and whether the view is its own;
+                                  // null before the first look at the layers
   parts }                         // records of the other things to tap within it, if any
 ```
 

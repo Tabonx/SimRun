@@ -682,8 +682,9 @@ static void TestLog(NSString *dir) {
     }
     return self;
   }
-  NSDictionary *play = @{ @"ref": @"e1", @"name": @"Play", @"value": @"on", @"locator": @"app.getByRole('button', { name: 'Play' })", @"frame": @{ @"x": @180, @"y": @130, @"width": @40, @"height": @40 } };
-  NSDictionary *title = @{ @"ref": @"e2", @"name": @"The Bear", @"frame": @{ @"x": @30, @"y": @110, @"width": @100, @"height": @20 } };
+  NSDictionary *node = @{ @"id": @4, @"own": @YES };
+  NSDictionary *play = @{ @"ref": @"e1", @"node": node, @"name": @"Play", @"value": @"on", @"locator": @"app.getByRole('button', { name: 'Play' })", @"frame": @{ @"x": @180, @"y": @130, @"width": @40, @"height": @40 } };
+  NSDictionary *title = @{ @"ref": @"e2", @"node": node, @"name": @"The Bear", @"frame": @{ @"x": @30, @"y": @110, @"width": @100, @"height": @20 } };
   NSArray *all = [source containsString:@"[20.000000, 100.000000, 360.000000, 100.000000]"] && [source containsString:@"[200.000000, 150.000000] ??"] ? @[ play, title ] : @[];
   NSData *json = [NSJSONSerialization dataWithJSONObject:@{ @"point": @[ @200, @150 ], @"all": all, @"inside": all, @"at": all.count ? @[ play ] : @[] } options:0 error:nil];
   output(@"result", [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]);
@@ -904,8 +905,8 @@ static NSDictionary *Node(int nid, NSArray *frame, NSArray *sublayers, NSDiction
   [node addEntriesFromDictionary:more];
   return node;
 }
-static NSDictionary *Element(NSString *name, NSArray *frame, int node) {
-  return @{ @"name": name, @"node": @(node), @"frame": @{ @"x": frame[0], @"y": frame[1], @"width": frame[2], @"height": frame[3] } };
+static NSDictionary *Element(NSString *name, NSArray *frame, int node, BOOL own) {
+  return @{ @"name": name, @"node": @{ @"id": @(node), @"own": @(own) }, @"frame": @{ @"x": frame[0], @"y": frame[1], @"width": frame[2], @"height": frame[3] } };
 }
 // Blurs, glass as SwiftUI and as UIKit has it, and a card over a button, all over rows.
 static void TestPicking(void) {
@@ -914,7 +915,7 @@ static void TestPicking(void) {
   SRLayerMirror *mirror = [SRLayerMirror new];
   [mirror applyBatch:@{ @"full": @YES, @"nodes": @[
     Node(1, @[ @0, @0, @400, @800 ], @[ @2 ], nil),
-    Node(2, @[ @0, @0, @400, @800 ], @[ @3, @4, @8, @14, @22, @23, @24, @30, @31 ], look),
+    Node(2, @[ @0, @0, @400, @800 ], @[ @3, @4, @8, @14, @22, @23, @24, @30, @31, @40, @42, @44, @46, @49, @51 ], look),
     Node(3, @[ @(-50), @0, @500, @300 ], @[], look),
     Node(4, @[ @20, @10, @360, @60 ], @[ @5, @6 ], nil),   // a blur, then what is on it
     Node(5, @[ @0, @0, @360, @60 ], @[], @{ @"kind": @"backdrop", @"filters": @[ @"gaussianBlur" ] }),
@@ -939,6 +940,17 @@ static void TestPicking(void) {
     Node(31, @[ @100, @480, @200, @60 ], @[ @32 ], look),
     Node(32, @[ @0, @0, @200, @60 ], @[ @33 ], nil),
     Node(33, @[ @10, @25, @20, @10 ], @[], look),
+    Node(40, @[ @10, @600, @80, @40 ], @[ @41 ], @{ @"masksToBounds": @YES }),   // pictures larger than what cuts them off
+    Node(41, @[ @(-40), @0, @160, @40 ], @[], look),
+    Node(42, @[ @100, @600, @80, @40 ], @[ @43 ], @{ @"masksToBounds": @YES, @"backgroundColor": @[ @0, @0, @0, @1 ] }),
+    Node(43, @[ @(-40), @0, @160, @40 ], @[], look),
+    Node(44, @[ @(-40), @0, @160, @40 ], @[], @{ @"backgroundColor": @[ @1, @1, @1, @1 ], @"position": @[ @230, @620 ], @"mask": @45 }),
+    Node(45, @[ @40, @0, @80, @40 ], @[], look),
+    Node(46, @[ @10, @660, @80, @40 ], @[ @47 ], @{ @"masksToBounds": @YES }),   // the same under a bar
+    Node(47, @[ @(-40), @0, @160, @40 ], @[], look),
+    Node(49, @[ @0, @650, @300, @60 ], @[], look),
+    Node(51, @[ @10, @720, @80, @40 ], @[ @52 ], look),   // a view with one larger than itself in it
+    Node(52, @[ @(-5), @(-5), @90, @50 ], @[], look),
     Node(34, @[ @0, @0, @400, @800 ], @[], @{ @"kind": @"backdrop", @"filters": @[ @"gaussianBlur" ], @"extras": captures })
   ] }];
   [mirror applyBatch:@{ @"nodes": @[ @{ @"id": @1, @"sublayers": @[ @2, @34 ] } ] }];
@@ -967,9 +979,13 @@ static void TestPicking(void) {
   }
   Expect(![mirror nodesAtPoint:CGPointMake(-5, 40)].count && ![scene nodesAtPoint:CGPointMake(-500, 40)].count, @"one picks what is beside the screen");
 
-  NSDictionary *under = Element(@"Under", @[ @100, @320, @100, @30 ], 2), *card = Element(@"Card", @[ @50, @300, @300, @100 ], 2), *badge = Element(@"Badge", @[ @110, @325, @20, @10 ], 2);
-  NSDictionary *onGlass = Element(@"On glass", @[ @80, @120, @40, @20 ], 2), *copy = Element(@"Copy", @[ @100, @480, @200, @50 ], 32), *button = Element(@"In the blur", @[ @320, @20, @40, @40 ], 7);
-  NSArray *all = @[ under, card, badge, onGlass, copy, button ];
+  NSDictionary *under = Element(@"Under", @[ @100, @320, @100, @30 ], 2, NO), *card = Element(@"Card", @[ @50, @300, @300, @100 ], 2, NO), *badge = Element(@"Badge", @[ @110, @325, @20, @10 ], 2, NO);
+  NSDictionary *onGlass = Element(@"On glass", @[ @80, @120, @40, @20 ], 2, NO), *copy = Element(@"Copy", @[ @100, @480, @200, @50 ], 32, NO), *button = Element(@"In the blur", @[ @320, @20, @40, @40 ], 7, YES);
+  NSDictionary *poster = Element(@"Poster", @[ @10, @600, @80, @40 ], 2, NO), *onGray = Element(@"On gray", @[ @100, @600, @80, @40 ], 2, NO), *masked = Element(@"Masked", @[ @190, @600, @80, @40 ], 2, NO);
+  NSDictionary *hidden = Element(@"Hidden", @[ @10, @660, @80, @40 ], 2, NO), *bar = Element(@"Bar", @[ @0, @650, @300, @60 ], 2, NO), *hiddenView = Element(@"Hidden view", @[ @10, @660, @80, @40 ], 46, YES);
+  NSDictionary *view51 = Element(@"View", @[ @10, @720, @80, @40 ], 51, YES), *shared = Element(@"Shared", @[ @10, @720, @80, @40 ], 2, NO);
+  NSDictionary *clear = Element(@"Clear", @[ @200, @730, @50, @40 ], 2, NO), *hiddenClear = Element(@"Hidden clear", @[ @200, @660, @50, @40 ], 2, NO);
+  NSArray *all = @[ under, card, badge, onGlass, copy, button, poster, onGray, masked, hidden, bar, view51, clear, hiddenClear ];
   NSString * (^seen)(CGFloat, CGFloat, NSArray *) = ^NSString *(CGFloat x, CGFloat y, NSArray *there) {
     return [mirror elementSeenAt:CGPointMake(x, y) among:there all:all][@"name"];
   };
@@ -977,6 +993,10 @@ static void TestPicking(void) {
   Expect([seen(120, 330, @[ badge, under, card ]) isEqual:@"Badge"], @"what is on the card doesn't");
   Expect([seen(100, 130, @[ onGlass ]) isEqual:@"On glass"] && [seen(340, 40, @[ button ]) isEqual:@"In the blur"], @"what is on glass or a blur doesn't");
   Expect([seen(200, 490, @[ copy ]) isEqual:@"Copy"], @"a menu's item is hidden by a text behind the menu");
+  Expect([seen(50, 620, @[ poster ]) isEqual:@"Poster"] && [seen(140, 620, @[ onGray ]) isEqual:@"On gray"] && [seen(230, 620, @[ masked ]) isEqual:@"Masked"], @"a picture that is cut off hides its button");
+  Expect([seen(50, 680, @[ hidden, bar ]) isEqual:@"Bar"] && !seen(50, 680, @[ hiddenView ]), @"a picture that is cut off counts as seen under a bar");
+  Expect([seen(50, 740, @[ view51 ]) isEqual:@"View"] && !seen(50, 740, @[ shared ]), @"a view is hidden by what is in it, or what is larger than an element isn't doubted");
+  Expect([seen(220, 750, @[ clear ]) isEqual:@"Clear"] && !seen(220, 680, @[ hiddenClear ]), @"a clear button counts as hidden by what is behind it, or as seen under a bar");
 }
 
 static void TestData(void) {

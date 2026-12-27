@@ -326,6 +326,7 @@ CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p) {
 @implementation SRLayerMirror {
   NSMutableDictionary<NSNumber *, SRMirrorNode *> *_nodes;
   NSMutableDictionary<NSString *, id> *_images;   // pictures by name (inspect.m): CGImages
+  BOOL _looked;
 }
 
 - (instancetype)init {
@@ -469,55 +470,81 @@ static const CGFloat kNear = 4;   // points: between the letters of a text is th
 static CGFloat Area(CGRect r) {
   return r.size.width * r.size.height;
 }
-- (void)listShown:(NSNumber *)nid into:(NSMutableArray<NSNumber *> *)shown {
+// The part of `mask`'s superlayer that it lets show, as far as its size says.
+static CGRect Uncovered(CALayer *mask) {
+  CGPathRef path = [mask isKindOfClass:CAShapeLayer.class] ? ((CAShapeLayer *)mask).path : NULL;
+  CGRect r = path ? CGPathGetBoundingBox(path) : mask.bounds;
+  return CGRectOffset(r, mask.position.x - mask.anchorPoint.x * mask.bounds.size.width - mask.bounds.origin.x, mask.position.y - mask.anchorPoint.y * mask.bounds.size.height - mask.bounds.origin.y);
+}
+- (NSUInteger)look:(NSNumber *)nid clip:(CGRect)clip order:(NSUInteger)order {
   SRMirrorNode *n = _nodes[nid];
   if (!n || Bool(n.props[@"hidden"], NO) || Num(n.props[@"opacity"], 1) < kSeen) {
+    return order;
+  }
+  CALayer *mask = _nodes[n.props[@"mask"] ?: @0].layer;
+  if (mask && !CGRectIsEmpty(Uncovered(mask))) {
+    clip = CGRectIntersection(clip, [n.layer convertRect:Uncovered(mask) toLayer:_rootLayer]);
+  }
+  n.shows = CGRectIntersection(clip, [self screenRectOfNode:nid]);
+  n.order = order++;
+  for (NSNumber *c in [self backToFront:nid]) {
+    order = [self look:c clip:n.layer.masksToBounds ? n.shows : clip order:order];
+  }
+  n.last = order - 1;
+  return order;
+}
+- (void)look {
+  if (_looked) {
     return;
   }
-  [shown addObject:nid];
-  for (NSNumber *c in [self backToFront:nid]) {
-    [self listShown:c into:shown];
+  for (SRMirrorNode *n in _nodes.allValues) {
+    n.order = NSNotFound;
   }
+  [self look:@1 clip:_rootLayer.bounds order:0];
+  _looked = YES;
 }
-// The element's own picture among those views: the largest layer that draws in its frame and in that of no smaller element.
-- (NSNumber *)pictureOf:(NSDictionary *)element among:(NSArray<NSNumber *> *)views all:(NSArray<NSDictionary *> *)all {
-  CGRect frame = CGRectInset(SRFrameOf(element), -1, -1);
-  NSNumber *own = nil;
-  CGFloat largest = 0;
-  for (NSNumber *nid in views) {
-    CGRect r = [self screenRectOfNode:nid];
-    if (Area(r) <= largest || ![self hasLook:_nodes[nid]] || !CGRectContainsRect(frame, r)) {
+static BOOL Within(SRMirrorNode *n, SRMirrorNode *view) {
+  return n.order != NSNotFound && n.order >= view.order && n.order <= view.last;
+}
+static BOOL Fits(SRMirrorNode *n, CGRect frame) {
+  return CGRectContainsRect(CGRectInset(frame, -1.5, -1.5), n.shows);   // a text's layer is rounded up to whole points
+}
+// The picture of an element that shares its view with others: the largest layer there that shows in its frame alone and in that
+// of no smaller element.
+- (SRMirrorNode *)pictureOf:(CGRect)frame in:(SRMirrorNode *)view all:(NSArray<NSDictionary *> *)all {
+  SRMirrorNode *own = nil;
+  for (SRMirrorNode *n in _nodes.allValues) {
+    CGFloat more = Area(n.shows) - Area(own ? own.shows : CGRectZero);
+    if (!Within(n, view) || more < 0 || (more == 0 && n.order >= own.order) || !Fits(n, frame) || ![self hasLook:n]) {
       continue;
     }
     BOOL others = NO;
     for (NSDictionary *e in all) {
-      CGRect f = CGRectInset(SRFrameOf(e), -1, -1);
-      others = others || (Area(f) < Area(frame) && CGRectContainsRect(f, r));
+      CGRect f = SRFrameOf(e);
+      others = others || (Area(f) < Area(frame) && Fits(n, f));
     }
-    if (!others) {
-      own = nid;
-      largest = Area(r);
-    }
+    own = others ? own : n;
   }
   return own;
 }
 - (NSDictionary *)elementSeenAt:(CGPoint)p among:(NSArray<NSDictionary *> *)elements all:(NSArray<NSDictionary *> *)all {
-  NSMutableArray<NSNumber *> *drawn = [NSMutableArray array], *shown = [NSMutableArray array];
+  NSMutableArray<NSNumber *> *drawn = [NSMutableArray array];
   [self find:@1 at:p opacity:1 drawn:drawn clear:[NSMutableArray array]];
-  [self listShown:@1 into:shown];
+  [self look];
   for (NSDictionary *element in elements) {
-    CGRect frame = CGRectInset(SRFrameOf(element), -1, -1);
-    NSUInteger other = [drawn indexOfObjectPassingTest:^BOOL(NSNumber *nid, NSUInteger i, BOOL *stop) {
-      return !CGRectContainsRect(frame, [self screenRectOfNode:nid]);
-    }];
-    if (other == NSNotFound) {
-      return element;
+    CGRect frame = SRFrameOf(element);
+    NSDictionary *node = [element[@"node"] isKindOfClass:NSDictionary.class] ? element[@"node"] : nil;
+    SRMirrorNode *view = _nodes[node[@"id"] ?: @0];
+    if (!view || view.order == NSNotFound) {
+      continue;
     }
-    NSNumber *view = [shown containsObject:element[@"node"]] ? element[@"node"] : @1;
-    NSMutableArray<NSNumber *> *views = [NSMutableArray array];
-    [self listShown:view into:views];
-    NSNumber *own = [self pictureOf:element among:views all:all] ?: [views containsObject:drawn[other]] ? drawn[other] : view;
-    if ([shown indexOfObject:own] >= [shown indexOfObject:drawn[other]]) {
+    BOOL own = [node[@"own"] isEqual:@YES];
+    NSUInteger other = [drawn indexOfObjectPassingTest:^BOOL(NSNumber *nid, NSUInteger i, BOOL *stop) {
+      SRMirrorNode *n = self->_nodes[nid];
+      return !Within(n, view) || !(own || Fits(n, frame));
+    }];
+    SRMirrorNode *picture = own ? view : [self pictureOf:frame in:view all:all] ?: view;
+    if (other == NSNotFound || _nodes[drawn[other]].order <= picture.order) {
       return element;
     }
   }
@@ -619,6 +646,7 @@ static CGImageRef NewPicture(NSDictionary *d) {
   NSMutableDictionary *summary = [NSMutableDictionary dictionary];
   NSMutableArray *added = [NSMutableArray array], *removed = [NSMutableArray array];
   NSMutableDictionary *changed = [NSMutableDictionary dictionary];
+  _looked = NO;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   if ([batch[@"full"] isEqual:@YES]) {

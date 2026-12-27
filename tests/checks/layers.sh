@@ -51,6 +51,12 @@ first Overlays "$(button Under)" bg=#0088FFFF 0.5 Card
 first Overlays "$(text Badge)" UILabel 0.5 Badge
 first Overlays "$(text Material)" CGDrawingLayer 0.5 Material
 first Overlays "$(text Surfaces)" UILabel 0.5 Surfaces
+for name in Poster "Poster on gray"; do
+  first Overlays "$(button $name)" ImageLayer 0.5 $name
+done
+for name in "Hidden poster" "Hidden poster on gray"; do
+  first Overlays "$(button $name)" bg=#000000FF 0.5 Player
+done
 if [[ $(simrun eval Overlays -p $PROFILE "return $(button 'Swift glass').count()") == 1 ]]; then
   first Overlays "$(button 'Swift glass')" CGDrawingLayer 0.5 "Swift glass"
   first Overlays "$(button 'Swift glass')" glassBackground 0.06 "Swift glass"
@@ -59,7 +65,7 @@ if [[ $(simrun eval Overlays -p $PROFILE "return $(button 'Swift glass').count()
 fi
 
 open Banner
-first Overlays "$(text 'Small text')" CGDrawingLayer 0.5 Banner
+first Overlays "$(text 'Small text')" CGDrawingLayer 0.5 "(none|*Banner)"
 open Popover
 first Overlays "$(button 'Popover button')" CGDrawingLayer 0.5 "Popover button"
 open Menu
