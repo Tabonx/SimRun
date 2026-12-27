@@ -92,6 +92,24 @@ UIView *SRViewTouchedAt(CGPoint p) {
   return SRHIDHitTest(w, [w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace]);
 }
 
+@interface NSObject (SRViewAnimationDelegate)
+- (BOOL)_allowsUserInteraction;
+@end
+
+// What -[UIView hitTest:withEvent:] asks a view with animations before it goes on to its subviews: the delegate of each.
+// If one says no, the hit is the view itself, and the touch is eaten.
+BOOL SRDropsTouches(UIView *v) {
+  for (; v; v = v.superview) {
+    for (NSString *key in v.layer.animationKeys) {
+      id delegate = [v.layer animationForKey:key].delegate;
+      if ([delegate respondsToSelector:@selector(_allowsUserInteraction)] && ![delegate _allowsUserInteraction]) {
+        return YES;
+      }
+    }
+  }
+  return NO;
+}
+
 static NSString *SRCoverName(UIView *v) {
   for (UIView *u = v; u; u = u.superview) {
     if ([u isKindOfClass:UITabBar.class]) {
@@ -161,7 +179,8 @@ static BOOL SRTouchReaches(UIView *v, UIView *own) {
 NSDictionary *SRTapPoint(id e) {
   id target = SRActingPart(e) ?: e;
   UIView *own = SRViewOf(e);
-  if (SRIsRemoteView(own)) {   // touches go through it, to the process that draws there
+  BOOL remote = SRIsRemoteView(own);
+  if (remote) {   // touches go through it, to the process that draws there
     while (own.superview && ![own.nextResponder isKindOfClass:UIViewController.class]) {
       own = own.superview;
     }
@@ -188,6 +207,9 @@ NSDictionary *SRTapPoint(id e) {
   }
   if (SRSpringBoardIsAt(p)) {
     return @{ @"covered": @"what iOS shows over the app (springboard.snapshot() has it)" };
+  }
+  if (!remote && SRDropsTouches(own)) {
+    return @{ @"animated": @YES };
   }
   NSString *cover = nil;
   const CGPoint at[] = { { .5, .5 }, { .5, .15 }, { .5, .85 }, { .15, .5 }, { .85, .5 } };

@@ -18,6 +18,7 @@ static const struct {
 } kModules[] = {
   { "core.js", core_js, &core_js_len },
   { "keyboard.js", keyboard_js, &keyboard_js_len },
+  { "slider.js", slider_js, &slider_js_len },
   { "webpage.js", webpage_js, &webpage_js_len },
   { "snapshot.js", snapshot_js, &snapshot_js_len },
   { "locator.js", locator_js, &locator_js_len },
@@ -181,6 +182,7 @@ static JSContext *SRContext(void) {
   NSString *_source;
   uint32_t _flags;
   void (^_emit)(uint32_t, NSString *);
+  JSValue *_printed;           // the last snapshot, if this script has printed it (js/snapshot.js)
   JSValue *_state;             // internal.run while this script's code runs (js/run.js)
   double _sliceStart;
   BOOL _ended;                 // its outcome is known: what it still prints goes to the app's stderr
@@ -307,6 +309,7 @@ static JSContext *SRContext(void) {
     if (self->_ended) {
       LOG("console (after its script finished): %s", line.UTF8String);
     } else {
+      [self printed:line];
       self->_emit(SR_SCRIPT_LOG, line);
     }
   };
@@ -316,16 +319,22 @@ static JSContext *SRContext(void) {
   console[@"info"] = log;
 
   // The script is the body of an async function: as `return (<script>)` when it is an expression (its value is the
-  // result), else as statements. Compiling only defines the function, so trying both has no side effects. The
-  // wrapper starts on the script's first line, so line numbers in errors are the script's; columns on line 1 are
-  // corrected by the wrapper's length.
+  // result), else as statements, of which a last one that only takes a snapshot is returned too. Compiling only defines
+  // the function, so trying them has no side effects. The wrapper starts on the script's first line, so line numbers in
+  // errors are the script's; columns on line 1 are corrected by the wrapper's length.
   NSURL *url = [NSURL URLWithString:@"script.js"];
-  NSString *head = @"(async function (console) { return (";
-  JSValue *fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n) })", head, _source] withSourceURL:url];
-  if (gLastException) {
+  NSString *statements = @"(async function (console) { ", *expression = [statements stringByAppendingString:@"return ("];
+  NSString *returning = [_source stringByReplacingOccurrencesOfString:@"((?:^|[;}\n])\\s*)((await\\s+)?(app|page|springboard|web)\\.snapshot\\([^()]*\\)[;\\s]*)$"
+                                                           withString:@"$1return $2" options:NSRegularExpressionSearch range:NSMakeRange(0, _source.length)];
+  NSString *head = nil;
+  JSValue *fn = nil;
+  for (NSArray *form in @[ @[ expression, _source, @")" ], @[ statements, returning, @"" ], @[ statements, _source, @"" ] ]) {
     gLastException = nil;
-    head = @"(async function (console) { ";
-    fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n})", head, _source] withSourceURL:url];
+    head = form[0];
+    fn = [ctx evaluateScript:[NSString stringWithFormat:@"%@%@\n%@ })", head, form[1], form[2]] withSourceURL:url];
+    if (!gLastException) {
+      break;
+    }
   }
   _state[@"prefix"] = @(head.length);
   if (gLastException) {   // a syntax error (an async function never throws when called)
@@ -385,11 +394,21 @@ static JSContext *SRContext(void) {
   }
 }
 
+// With --json the screen has a field of its own, whatever the script prints.
+- (void)printed:(NSString *)text {
+  if (!(_flags & SR_SCRIPT_FLAG_JSON)) {
+    JSValue *snapshot = [gInternal invokeMethod:@"printedSnapshot" withArguments:@[ text ]];
+    _printed = snapshot.isObject ? snapshot : _printed;
+  }
+}
+
 // The script's outcome, after what the screen looks like once the UI has settled if that was asked for. The snapshot is
 // a script of its own: this one may have been cancelled.
 - (void)end:(uint32_t)kind text:(NSString *)text {
   _ended = YES;
+  [self printed:text];
   void (^emit)(uint32_t, NSString *) = _emit;
+  JSValue *printed = _printed;
   if (!(_flags & SR_SCRIPT_FLAG_SNAPSHOT) || (_cancelled && !_cancelReason)) {
     emit(kind, text);
     return;
@@ -399,8 +418,10 @@ static JSContext *SRContext(void) {
   look->_ended = YES;
   dispatch_async(dispatch_get_main_queue(), ^{
     [look perform:^{
-      [look when:[gInternal invokeMethod:@"afterScript" withArguments:@[]] then:^(JSValue *snapshot) {
-        emit(SR_SCRIPT_SNAPSHOT, [snapshot toString]);
+      [look when:[gInternal invokeMethod:@"afterScript" withArguments:printed ? @[ printed ] : @[]] then:^(JSValue *snapshot) {
+        if (snapshot.isString) {
+          emit(SR_SCRIPT_SNAPSHOT, [snapshot toString]);
+        }
         emit(kind, text);
       } else:^(JSValue *e) {
         emit(SR_SCRIPT_SNAPSHOT, [NSString stringWithFormat:@"(no snapshot: %@)", [e toString]]);

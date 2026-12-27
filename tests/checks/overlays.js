@@ -96,6 +96,29 @@ await step('menu, opened by its label in a wide row, and the menu in it', async 
   await status('menu: nested');
 });
 
+await step('a tap on what is behind a menu or a popover says so, and Escape closes it', async () => {
+  for (const [name, kind, inside] of [['Menu', 'menu', 'Copy'], ['Popover', 'popover', 'Popover button']]) {
+    await button(name).tap();
+    expect(await app.snapshot()).toMatch(new RegExp(`^${kind}:\\n  e\\d+ `));
+    const start = Date.now();
+    const e = await button('Alert').tap(kind === 'menu' ? {} : { timeout: 300 }).catch(e => e);
+    expect(String(e?.message)).toMatch(new RegExp(`is e\\d+ button "Alert", behind an open ${kind}\\. app\\.press\\("Escape"\\) closes the ${kind}$`));
+    expect(Date.now() - start).toBeLessThan(10000);
+    if (kind === 'menu') {
+      const start = Date.now();
+      expect(String(await button('Alert').tap({ timeout: 2000 }).catch(e => e))).toContain('behind an open menu');
+      expect(Date.now() - start).toBeGreaterThan(1999);
+    }
+    expect(String(await button('Nowhere').tap({ timeout: 300 }).catch(e => e))).toContain('no element matches');
+    await expect(button(inside)).toBeVisible();
+    await app.press('Escape');
+    await expect(button(inside)).toHaveCount(0);
+    await button('Alert').tap();
+    await button('Cancel').tap();
+    await status('alert: cancel');
+  }
+});
+
 await step('context menu', async () => {
   await app.getByText('Hold me').longPress();
   await expect(button('Mute')).toBeVisible();
@@ -154,6 +177,7 @@ await step('nested pages', async () => {
   await button('Deeper').tap();
   await button('Deeper').tap();
   await screen('button Level 2', 'heading Level 3', 'text Level 3');
+  expect(String(await button('Back').tap({ timeout: 300 }).catch(e => e))).toMatch(/Similar: e\d+ button "Level 2" #BackButton/);
   for (const level of [2, 1]) {
     await app.getByTestId('BackButton').tap();
     await expect(app.getByRole('heading', { name: `Level ${level}` })).toBeVisible();
@@ -174,7 +198,7 @@ await step('web view', async () => {
 
 await step('search', async () => {
   await button('Search').tap();
-  await app.getByRole('searchbox').fill('an');
+  await app.getByRole('searchfield').fill('an');
   await expect(app.getByText('Banana')).toBeVisible();
   await expect(app.getByText('Apple')).toHaveCount(0);
   await button('Close').tap();
@@ -280,7 +304,12 @@ await step('rows and tiles that a drag moves, and a row that a swipe opens', asy
   await rows('Row 2, Row 3, Row 1, Row 4');
   await text('Row 1').dragTo(text('Row 2'));
   await rows('Row 1, Row 2, Row 3, Row 4');
+  await app.snapshot();
   await text('Cell 1').dragTo(text('Cell 3'));
+  expect(await app.snapshot({ diff: true })).toMatch(/^(?![+~])[^]*Cell 2"[^]*Cell 3"[^]*Cell 1"[^]*Cell 4"/);
+  expect(await app.snapshot({ diff: true })).toBe('(no change)');
+  await text('Cell 4').tap();
+  expect(await app.snapshot({ diff: true })).toMatch(/group "Chosen: 3":\n +e\d+ text "Cell 2"/);
   const cells = (await app.ax.elements()).filter(e => /^Cell/.test(e.name)).sort((a, b) => a.frame.y - b.frame.y);
   expect(cells.map(e => e.name).join()).toBe('Cell 2,Cell 3,Cell 1,Cell 4');
   await text('Tile').dragTo(app.getByTestId('box'));

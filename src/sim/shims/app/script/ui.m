@@ -183,7 +183,21 @@ void SRInstallUIBindings(JSValue *native) {
   };
   // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet
   ui[@"transitioning"] = ^BOOL(void) {
-    return SRTransitioning() || SRStatusBarSettling() || SRHIDHoldsTouches() || SRKeyboardWorks() || SRWebActs();
+    return SRTransitioning() || SRStatusBarSettling() || SRWebActs();
+  };
+  ui[@"handlingInput"] = ^BOOL(void) {
+    return SRHIDHoldsTouches() || SRKeyboardWorks();
+  };
+  // dropsTouch(x, y, pulls): an animation of the view there keeps it, and what is in it, from getting a touch (axtap.m).
+  // Not one for SpringBoard, which opens the Notification Center and the Control Center over any app, for a finger that
+  // pulls down from the top 35 points.
+  ui[@"dropsTouch"] = ^BOOL(double x, double y, BOOL pulls) {
+    CGPoint p = CGPointMake(x, y);
+    BOOL systems = SRSpringBoardIsAt(p) || (pulls && SRSpringBoardPID() && y < 35);
+    return !systems && SRDropsTouches(SRViewTouchedAt(p));
+  };
+  ui[@"springBoardIsAt"] = ^BOOL(double x, double y) {
+    return SRSpringBoardIsAt(CGPointMake(x, y));
   };
   ui[@"screen"] = ^JSValue *(void) {
     UIWindowScene *scene = SRActiveScene();

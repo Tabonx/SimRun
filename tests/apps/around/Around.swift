@@ -1,6 +1,6 @@
 // Around: what the system shows around an app (docs/springboard.md): permission alerts, banners, Live
 // Activities, its icon and widget on the Home Screen. Each button starts one, and each answer is a line on stdout and the
-// text at the bottom. `-do <button>` presses it at launch.
+// text at the bottom. `-do <button>` presses it at launch. With `-pulse` the whole app is in an animation without end.
 import ActivityKit
 import AppTrackingTransparency
 import AuthenticationServices
@@ -200,6 +200,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
       .onOpenURL { event("url \($0)") }
       .task {
         _ = Around.shared
+        if CommandLine.arguments.contains("-pulse") {
+          UIView.animate(withDuration: 0.8, delay: 0, options: [.repeat, .autoreverse]) { Around.shared.top.view.alpha = 0.6 }
+        }
         if let name = UserDefaults.standard.string(forKey: "do") {
           try? await Task.sleep(for: .seconds(1))
           await Around.shared.perform(name)

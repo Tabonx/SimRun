@@ -1,0 +1,19 @@
+# Building and reloading after an edit
+
+```bash
+simrun build build -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
+simrun run --detach --headless --mute --reload build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app
+simrun reload MyApp         # after an edit
+```
+
+`simrun reload MyApp` compiles the Swift files that changed and puts them into the running app in a second or two. The app
+stays on its screen with its state. It needs a Debug build whose build directory is still there, and `run --reload` for
+views that were added or removed.
+
+- **Build with `simrun build`** and `xcodebuild`'s arguments. The first build is `xcodebuild`'s, the next ones take a
+  fraction of its time. Later `simrun build` alone is enough. It prints errors and warnings only.
+- **A change that can't be reloaded** (a stored property in a model, an asset, a string catalog) is then built, and the app
+  starts again. The output says why. Go back to your screen in the app.
+- **Status 1:** the code doesn't compile. **Status 8:** the change needs a build, and the app isn't from `simrun build`.
+- **Reloading doesn't replace the build.** Run `simrun build` and the tests before you call the change done.
+- **A new file in a new folder** has to be named once: `simrun reload MyApp Sources/New/View.swift Sources/Edited.swift`.

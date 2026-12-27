@@ -38,7 +38,8 @@ await expect(app.getByRole("text", { name: "2", exact: true })).toBeVisible();
 ```
 
 `simrun eval` prints the script's console output as it happens, then its value (strings as they are, anything else
-as JSON), then with `--snapshot` the screen once the UI has settled. A thrown exception, a failed assertion included,
+as JSON), then with `--snapshot` the screen once the UI has settled. If the script has printed its last snapshot itself,
+only what has changed since follows, or nothing. A thrown exception, a failed assertion included,
 goes to stderr with where it was thrown, and the exit status is 1 ([cli.md](cli.md) has the others, and `--json`):
 
 ```
@@ -59,7 +60,7 @@ anywhere else; `--claude` also links Claude Code's `~/.claude/skills` to it), an
 ## What a script is
 
 - The body of an async function: `await` works at top level. A script that is one expression has that value; a longer
-  one returns its value with `return` (`const x = 5; return x * 2`).
+  one returns its value with `return` (`const x = 5; return x * 2`). Only a last `app.snapshot()` needs none.
 - It runs on the app's main thread, so it can touch UIKit directly. While it awaits, the app runs normally (taps get
   handled, animations play); a script that doesn't await blocks the app, for 10 s at most, then it is stopped.
 - It ends with its client: when `simrun eval` is interrupted, or after `--timeout` (60 s). The error then says what the
@@ -78,7 +79,7 @@ a script can't break the next one by accident.
 
 **The screen.** `await app.snapshot({ all, diff })` is the screen as text, as above: the accessibility elements on screen in
 reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list, table, landmark,
-labelled group, web view). Each line is `ref role "name" value= #id states`:
+labelled group, web view, menu, popover). Each line is `ref role "name" value= #id states`:
 
 - roles: `button`, `link`, `image`, `heading`, `text`, `textbox`, `searchbox`, `switch` (value `on`/`off`),
   `slider`, `tab`, `key`, `element` (anything else)
@@ -87,7 +88,7 @@ labelled group, web view). Each line is `ref role "name" value= #id states`:
   same (role, name and id, or role and id) takes the ref over
 - a line indented under an element is something else to tap within it (see [taps](#where-a-tap-goes))
 - with `diff`, only what is new (`+`) or different (`~`) since the last snapshot and the refs that are gone, or the whole
-  screen if that is shorter
+  screen if that is shorter or if elements that stayed have changed their order or their group
 
 **Locators** find elements again each time they are used, so they keep working while the UI re-renders:
 
@@ -114,7 +115,7 @@ error lists elements with similar names.
 | `tap()`, `longPress({ duration })` | the element: its activation point, or the button in it that it is named after ([below](#where-a-tap-goes)) |
 | `dragTo(locator, { hold, duration, sourcePosition, targetPosition })` | press for `hold` ms (550) until iOS lifts it, then move it onto the other element ([dragdrop.md](dragdrop.md)) |
 | `swipe("left", { duration })` | a finger over the middle half of the element |
-| `fill(text)` | focus the text field, replace its text in one edit |
+| `fill(text)` | focus the text field, replace its text in one edit. A slider, a picker wheel or whatever else is adjustable: set it to a value, written as the snapshot shows it (`"9"` for `9 of 10`) |
 | `type(text)` | focus the text field, type at the cursor one character at a time (`\n`, `\t`: the Enter and Tab keys) |
 | `press(key)` | a key, Playwright's names: `"Enter"`, `"Meta+A"`, `"Shift+Tab"`, `"ArrowDown"` |
 | `scrollIntoView()` | |
@@ -208,22 +209,28 @@ The library is split by concern (`src/sim/shims/app/script/`): `script.m` (the c
 timers, running a script), `ui.m` (touches and keys through the hid module, the frame count, the view dump), `ax.m` (the
 elements: roles, states, visibility, refs, reading order, scrolling into view), `axload.m` (loading UIKit's accessibility
 support), `axtap.m` (where a tap goes, running transitions), `axweb.m` (web views' elements), `axremote.m` (those of widgets and Live Activities, which another process draws) and `objcbridge.m`; on top of them the
-API in JS, `js/core.js` (formatting, waiting), `playwright.js` (its names), `keyboard.js`, `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
+API in JS, `js/core.js` (formatting, waiting), `playwright.js` (its names), `keyboard.js`, `slider.js` (`fill` on what is adjustable), `webpage.js` (runs in web pages), `snapshot.js`, `locator.js`, `expect.js`, `run.js` (what a script
 has going on) and `app.js` (the globals). The Makefile embeds the JS files (`xxd -i`); each loads as the body of `function (native, internal)`,
 so the native functions and the modules' shared internals never become globals, and each has its own source URL
 (`simrun/locator.js`) for its own stack traces, while a script's exception shows only `script.js` frames.
 
-**Waiting for the UI to settle** (`app.waitForIdle`, after every action) watches SimFramebuffer's count of presented
-frames (`SimRunFBChangeCount`): settled once none has been drawn for 100 ms. Time the main thread spends blocked
-doesn't count as quiet: a tap that pushes a page stalls it for about half a second while SwiftUI builds the page,
-before the first frame of the transition, and a wall-clock rule took that for the end of it. Nor is the UI settled while
-a view controller has a `transitionCoordinator`: for about 400 ms after an alert is in the tree at its final place, with
-its buttons answering `hitTest:`, UIKit drops the touches on them.
+**Waiting for the UI to settle** takes 100 ms of a responsive main thread with no pending input, transition or
+request, up to 2 s. A tap can stall the main thread while SwiftUI builds a page, before the first frame of the push.
+While a view controller has a `transitionCoordinator`, UIKit can drop touches even on an alert whose buttons already
+answer `hitTest:`.
+
+On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` can return while a highlight fades or a switch animates:
+100 ms after the first new frame. A busy main thread starts these 100 ms again. A transition or a request makes them wait
+for the last frame too, as the back button still moves after the transition coordinator is gone.
+`app.snapshot()` and `--snapshot` after one of them wait on, until the picture has stood still for 100 ms or 300 ms have
+passed since that first frame. A result that comes later than the app's first reaction needs `expect`: on a screen that
+stands still the wait is over before it.
+`app.waitForIdle()`, screenshots, other gestures, touches that SpringBoard takes, whose transitions the app doesn't know,
+and actions on a [virtual clock](determinism.md) always wait for SimFramebuffer's count of presented frames
+(`SimRunFBChangeCount`) to stand still.
 Frames in which only the text cursor blinks don't count.
-Requests under way count as busy, and on a manual clock it is exact
-([determinism.md](determinism.md#on-a-manual-clock)).
-`--snapshot` needs no quiet of its own when the screen has stood still since the last wait and no script has touched the
-app or called `objc.send` since: one more look, a frame later, is enough. So reading a screen takes 30 ms instead of 115.
+A wait for a still picture resumes only one that ended with a still picture. If the frame is unchanged and no script has
+touched the app or called `objc.send` since, one more look a frame later is enough.
 
 **Scrolling to an end** (`app.scrollToEnd`) moves the scroll view under the point by 0.7 of a page at a time, two frames
 each, so every row of a lazy list appears as it does under a finger. The last 120 points are a real swipe: it hides or
@@ -336,6 +343,8 @@ How the elements become what scripts see (ax.m):
   whether it's a semantic group), UIStepper answers `accessibilityElements` without its buttons.
 - **A modal view hides its siblings** (`accessibilityViewIsModal`), as for VoiceOver. XCUITest lists what is behind an
   alert or a sheet too. UIDimmingView is modal as well, next to the sheet it belongs to, and is passed over.
+  An action on what an open menu hides fails after a second, unless the call has a timeout of its own: only a tap or
+  Escape closes most menus. What a popover, a sheet or an alert hides is waited for, as the app may be about to close it.
 - **Scrolling into view** uses `-[NSObject _accessibilityScrollToVisible]`, what VoiceOver does for its cursor; SwiftUI's
   AX bundle implements it for lazy stacks, whose off-screen cells report stale frames (several at the same y below the
   screen), so scrolling by frame wouldn't find them. The nearest scroll view's `scrollRectToVisible:` is the fallback.
@@ -364,6 +373,10 @@ when there is no event). If a view that isn't the element's takes the touch, fou
 tried, then scrolling. So it is for a list's row whose touch goes to a view above the list: below the status bar a tap
 scrolls to the top. What SwiftUI draws over an element in the same hosting view can't be told this way, nor could
 XCUITest: it calls such elements hittable.
+
+UIKit drops a touch on a view, or on what is in it, while the view is animated without `.allowUserInteraction`:
+`-[UIView hitTest:withEvent:]` asks the delegate of each of its layer's animations. `tap()` waits for the end of such an
+animation of the element's view or of one it is in, and for no other.
 
 ## Gotchas found
 

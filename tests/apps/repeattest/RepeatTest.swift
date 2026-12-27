@@ -60,6 +60,7 @@ final class Controller: UIViewController {
     // Everything that waits, each a little longer than the one before.
     func startRace() {
         race = []
+        show("race", "")
         started = Date()
         frames = 0
         let link = CADisplayLink(target: self, selector: #selector(frame))

@@ -6,6 +6,8 @@ import SwiftUI
                 TabsView()
             } else if UserDefaults.standard.bool(forKey: "feed") {
                 Feed()
+            } else if CommandLine.arguments.contains("-sliders") {
+                Sliders()
             } else {
                 ContentView()
             }
@@ -66,4 +68,71 @@ struct Feed: View {
             }
         }
     }
+}
+// Each kind of slider, and the value it has set; -sliders shows them.
+struct Sliders: View {
+    @State var volume = 25.0
+    @State var level = 5.0
+    @State var native: Float = 40
+    @State var rating = 0
+    @State var fruit = "Apple"
+    @State var year = 2000
+    @State var inches = 9
+    @State var day = 5
+    var body: some View {
+        Form {
+            Slider(value: $volume, in: 0...50) { Text("Volume") }
+            Slider(value: $level, in: 0...10, step: 2) { Text("Level") }
+            NativeSlider(value: $native)
+            HStack { ForEach(0..<10) { Image(systemName: $0 < rating ? "star.fill" : "star") } }
+                .accessibilityElement()
+                .accessibilityLabel("Rating")
+                .accessibilityValue("\(rating) of 10")
+                .accessibilityAdjustableAction { rating = min(max(rating + ($0 == .increment ? 1 : -1), 0), 10) }
+            RemainingSlider()
+            Text("Year").accessibilityElement().accessibilityLabel("Year").accessibilityValue("\(year) AD")
+                .accessibilityAdjustableAction { year += $0 == .increment ? 1 : -1 }
+            Text(verbatim: "\(year)").accessibilityIdentifier("year")
+            HStack {
+                Text("Day").accessibilityElement().accessibilityLabel("Day").accessibilityValue("December \(day), 2026")
+                    .accessibilityAdjustableAction { day += $0 == .increment ? 1 : -1 }
+                Text(verbatim: "\(day)").accessibilityIdentifier("day")
+            }
+            HStack {
+                Text("Height").accessibilityElement().accessibilityLabel("Height").accessibilityValue("5'\(inches)")
+                    .accessibilityAdjustableAction { inches = min(max(inches + ($0 == .increment ? 1 : -1), 9), 11) }
+                Text(verbatim: "\(inches)").accessibilityIdentifier("inches")
+            }
+            Picker("Fruit", selection: $fruit) { ForEach(["Apple", "Banana", "Cherry"], id: \.self) { Text($0) } }.pickerStyle(.wheel)
+            Text("\(volume) \(level) \(native) \(rating) \(fruit)").accessibilityIdentifier("values")
+        }
+    }
+}
+// It says how much is left, which falls while the slider rises.
+struct RemainingSlider: UIViewRepresentable {
+    final class Slider: UISlider {
+        override var accessibilityValue: String? {
+            get { "\(Int((100 - value).rounded())) left" }
+            set {}
+        }
+    }
+    func makeUIView(context: Context) -> Slider {
+        let slider = Slider()
+        slider.maximumValue = 100
+        slider.accessibilityLabel = "Remaining"
+        return slider
+    }
+    func updateUIView(_ slider: Slider, context: Context) {}
+}
+struct NativeSlider: UIViewRepresentable {
+    @Binding var value: Float
+    func makeUIView(context: Context) -> UISlider {
+        let slider = UISlider(frame: .zero, primaryAction: UIAction { value = ($0.sender as! UISlider).value })
+        slider.minimumValue = -100
+        slider.maximumValue = 100
+        slider.value = value
+        slider.accessibilityLabel = "Balance"
+        return slider
+    }
+    func updateUIView(_ slider: UISlider, context: Context) {}
 }

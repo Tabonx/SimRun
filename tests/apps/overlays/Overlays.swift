@@ -71,6 +71,7 @@ struct HomePage: View {
         NavigationLink("Links") { LinksPage() }
         NavigationLink("Drag") { DragPage() }
         NavigationLink("Cards") { CardsPage() }
+        NavigationLink("Moving") { MovingPage().navigationTitle("Moving").navigationBarTitleDisplayMode(.inline) }
       }
       .navigationTitle("Overlays")
       .toolbar { Button("Bare window") { showBareWindow() } }
@@ -442,9 +443,92 @@ struct DragPage: View {
       override func tableView(_ t: UITableView, moveRowAt from: IndexPath, to: IndexPath) {
         cells.insert(cells.remove(at: from.row), at: to.row)
       }
+      override func tableView(_ t: UITableView, didSelectRowAt path: IndexPath) {
+        t.deselectRow(at: path, animated: false)
+        t.accessibilityLabel = "Chosen: \(path.row)"
+      }
       func tableView(_ t: UITableView, itemsForBeginning session: UIDragSession, at path: IndexPath) -> [UIDragItem] {
         [UIDragItem(itemProvider: NSItemProvider())]
       }
     }
+  }
+}
+
+// UIKit animations, in which it drops touches, and what an app shows a moment after a tap.
+struct MovingPage: UIViewControllerRepresentable {
+  func makeUIViewController(context: Context) -> Controller { Controller() }
+  func updateUIViewController(_ c: Controller, context: Context) {}
+
+  final class Controller: UIViewController, UIPopoverPresentationControllerDelegate {
+    private let status = UILabel()
+    private let panel = UIView()
+    private var taps = 0
+
+    override func viewDidLoad() {
+      status.text = "ready"
+      status.accessibilityIdentifier = "moving"
+      add(status, at: 100, to: view)
+      panel.frame = CGRect(x: 0, y: 150, width: 370, height: 50)
+      panel.backgroundColor = .yellow
+      view.addSubview(panel)
+      button("Inside", at: 5, in: panel) { [self] in
+        taps += 1
+        status.text = "\(taps) taps"
+      }
+      button("Colour", at: 260) { [panel] in
+        UIView.animate(withDuration: 1) { panel.backgroundColor = panel.backgroundColor == .yellow ? .green : .yellow }
+      }
+      button("Slide", at: 310) { [panel, status] in
+        UIView.animate(withDuration: 1) {
+          panel.frame.origin.y = panel.frame.origin.y == 150 ? 205 : 150
+        } completion: { _ in
+          status.text = "slid"
+        }
+      }
+      for ms in [150, 250] {
+        button("After \(ms)", at: ms == 150 ? 360 : 410) { [self] in answer(after: ms) }
+      }
+      button("Count", at: 460) { [self] in count(20) }
+      button("Connect", at: 510) { [self] in connect() }
+    }
+
+    private func add(_ v: UIView, at y: CGFloat, to container: UIView) {
+      v.frame = CGRect(x: 20, y: y, width: 200, height: 40)
+      container.addSubview(v)
+    }
+
+    private func button(_ title: String, at y: CGFloat, in container: UIView? = nil, _ action: @escaping () -> Void) {
+      add(UIButton(configuration: .filled(), primaryAction: UIAction(title: title) { _ in action() }), at: y, to: container ?? view)
+    }
+
+    private func answer(after ms: Int) {
+      let start = Date()
+      status.text = "asking"
+      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) { [status] in
+        status.text = "answered after \(Int(Date().timeIntervalSince(start) * 1000)) ms"
+      }
+    }
+
+    private func count(_ left: Int) {
+      status.text = left > 0 ? "\(left) left" : "counted"
+      if left > 0 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [self] in count(left - 1) }
+      }
+    }
+
+    // a popover that goes away by itself
+    private func connect() {
+      let c = UIViewController(), text = UILabel()
+      text.text = "Connecting"
+      add(text, at: 20, to: c.view)
+      c.preferredContentSize = CGSize(width: 240, height: 80)
+      c.modalPresentationStyle = .popover
+      c.popoverPresentationController!.sourceView = status
+      c.popoverPresentationController!.delegate = self
+      present(c, animated: true)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { c.dismiss(animated: true) }
+    }
+
+    func adaptivePresentationStyle(for c: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
   }
 }

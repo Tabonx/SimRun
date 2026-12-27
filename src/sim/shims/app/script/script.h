@@ -61,7 +61,7 @@ UIWindowScene *SRActiveScene(void);
 NSArray<UIWindow *> *SRWindows(void);
 
 // axtap.m: what else can be tapped in an element merged from several: the other buttons, and what is in its middle; where
-// a tap on an element goes, { x, y } or { covered: what is in the way }; whether a presentation, push or dismissal is
+// a tap on an element goes, { x, y }, { covered: what is in the way } or { animated: true }; whether a presentation, push or dismissal is
 // running (UIKit drops touches).
 NSArray *SROtherParts(id element);
 NSDictionary *SRTapPoint(id element);
@@ -69,6 +69,8 @@ NSDictionary *SRTapPoint(id element);
 CGRect SRSeenIn(id e, CGRect r);
 // The view a finger at p, a scene point, touches.
 UIView *SRViewTouchedAt(CGPoint p);
+// Whether UIKit drops a touch on v, for an animation of v or of a view it is in.
+BOOL SRDropsTouches(UIView *v);
 BOOL SRTransitioning(void);
 
 // axweb.m: the elements found in a web view (nil if its page was never asked), and asking the pages of web views with

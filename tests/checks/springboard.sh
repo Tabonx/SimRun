@@ -43,15 +43,28 @@ simrun eval Around --timeout 200000 "
   }
 
   await system.background();
+  // A tap is no long press, however busy SpringBoard is right after it.
+  await app.tap(200, 500, { settle: false });
+  await springboard.eval(\"objc.send('NSThread', 'sleepForTimeInterval:', 0.6); await app.waitForIdle()\");
+  await expect(springboard.getByRole('button', { name: 'Done', exact: true })).not.toBeVisible();
   await system.push({ aps: { alert: { title: 'The cake is ready' } } });
   await banner().tap({ timeout: 20000 });
   await expect(app.getByRole('button', { name: 'notify', exact: true })).toBeVisible();
 
+  // The app gets the touch that follows at once on the one that closes an alert.
   await system.privacy('reset', 'notifications');
-  await answer('notifications', 'Don’t Allow');
-
   await system.privacy('reset', 'location');
-  await app.getByRole('button', { name: 'location', exact: true }).tap();
+  const middle = async locator => {
+    const { x, y, width, height } = (await locator.info()).frame;
+    return [x + width / 2, y + height / 2];
+  };
+  const location = await middle(app.getByRole('button', { name: 'location', exact: true }));
+  await app.getByRole('button', { name: 'notifications', exact: true }).tap();
+  const refuse = springboard.getByRole('button', { name: 'Don’t Allow', exact: true });
+  await refuse.waitFor({ timeout: 20000 });
+  await app.waitForIdle();
+  await app.tap(...await middle(refuse));
+  await app.tap(...location);
   await expect(springboard.getByRole('button', { name: 'Allow Once' })).toBeVisible({ timeout: 20000 });
 "
 said "event: notifications Optional(true)"
@@ -70,8 +83,20 @@ ps -axo pid=,ppid=,comm= | awk -v server=$server '
 
 # locationd asks nothing else before it has an answer, so its question comes again.
 simrun quit Around
-simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
-simrun eval Around --timeout 60000 "await springboard.getByRole('button', { name: 'Allow While Using App' }).tap({ timeout: 50000 })"
+# Over an app in an endless animation, in which it gets no touch itself, SpringBoard gets its own.
+simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app -pulse
+simrun eval Around --timeout 100000 "
+  await springboard.getByRole('button', { name: 'Allow While Using App' }).waitFor({ timeout: 50000 });
+  const covered = await app.getByRole('button', { name: 'speech' }).tap({ timeout: 300 }).catch(e => String(e));
+  if (!/covered by what iOS shows/.test(covered)) { throw new Error('a tap below an alert says: ' + covered); }
+  await springboard.getByRole('button', { name: 'Allow While Using App' }).tap({ timeout: 50000 });
+  await expect(springboard.getByRole('button', { name: 'Allow While Using App' })).not.toBeVisible();
+  for (const touch of [() => app.tap(200, 300), () => app.tap(80, 5), () => app.swipe(80, 5, 300, 5)]) {
+    const blocked = await touch().catch(e => String(e));
+    if (!/UIKit drops a touch/.test(blocked)) { throw new Error(touch + ' on an animated view says: ' + blocked); }
+  }
+  await app.swipe(80, 5, 80, 600);
+  await expect(springboard.getByText(/^[A-Z][a-z]+day\\b/)).toBeVisible();"
 said "event: location authorization 4"
 
 # Without it nothing is drawn, and the app is allowed at once.

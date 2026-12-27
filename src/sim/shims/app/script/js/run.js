@@ -55,8 +55,9 @@ internal.named = (object, name) => {
   return Object.setPrototypeOf(object, new Proxy(Object.prototype, {
     get: (target, key, receiver) => {
       if (typeof key === 'string' && !key.startsWith('_') && !(key in target) && key !== 'then' && key !== 'toJSON') {
-        const instead = name === 'A locator' && /^getBy|^locator$/.test(key) ? ' Narrow it down with .filter({ hasText }), .first() or .nth(i).' : '';
-        throw new TypeError(`${name} has no ${key}.${instead} It has: ${names.join(', ')}`);
+        throw new TypeError(`${name} has no ${key}. ` + (name === 'A locator' && /^getBy|^locator$/.test(key)
+          ? 'A row doesn\'t contain its buttons: take the button that follows it in app.snapshot(), with app.getByTestId("its #id") or app.ref("e12")'
+          : `It has: ${names.join(', ')}`));
       }
       return Reflect.get(target, key, receiver);
     },

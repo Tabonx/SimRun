@@ -1,0 +1,41 @@
+# Seeing it: screenshots, animations, layers, many states at once
+
+- `simrun screenshot MyApp --scale 1 -o /tmp/screen.png`, for layout, colors and images. A pixel is where `app.tap(x, y)`
+  taps, leave `--scale` out for detail. It waits until nothing moves, so don't sleep before it. In a script, between
+  steps: `await app.screenshot({ path: "/tmp/after-tap.png" })`.
+- `simrun diff before.png after.png` says whether two screenshots show the same, and where not. It ignores the status bar, a
+  caret and rendering noise.
+- `simrun eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
+  of what moved, each with its time. `--video push.mp4` films it. Launch with `--clock manual` to get every frame.
+- `app.tap(x, y)` and `app.swipe(x0, y0, x1, y1)`, in points; `app.screen()` has the size. Swipe up to scroll down. `app.scrollToEnd()` goes
+  to the end of a list.
+- `simrun inspect MyApp` prints every layer with its view, frame, colors and corner radius. `--set <id>
+  'backgroundColor=[1,0,0,1]'` changes one live, to try a fix before editing code.
+- `app.views()` prints the view hierarchy.
+- `objc.send(target, "selector:", …args)` calls into the app, for example
+  `objc.send(objc.send("NSUserDefaults", "standardUserDefaults"), "setBool:forKey:", true, "hasSeenOnboarding")`.
+
+## Many states, devices and appearances: `simrun capture`
+
+`simrun capture` takes a picture of each combination at once, puts them side by side in one image, and says what differs
+from an earlier capture. Before and after a change to the UI:
+
+```bash
+cat > /tmp/states.js <<'EOF'
+({
+  home: {},
+  about: { openURL: "myapp://about", waitFor: "Version" },
+  menu: { args: ["-demo"], run: async () => { await app.getByRole("button", { name: "More" }).tap() } },
+})
+EOF
+simrun capture -o /tmp/before -f /tmp/states.js -d "iPhone SE (3rd generation)" -d "iPhone 17 Pro" \
+  --set appearance=light,dark --set text-size=large,accessibility3 path/to/MyApp.app
+simrun capture -o /tmp/after --against /tmp/before …the same…
+```
+
+Link the person to `simrun-capture.html` in the output folder (`page` in `--json`) when written.
+It opens offline beside the PNGs. Arrows step through changes and holding Space shows the earlier picture.
+
+Look at `/tmp/after/sheet.png` (many pictures: `sheet-1.png` and so on). The output lists the texts and the places that
+changed, with a picture of each. Without `-f` it takes the first screen. Each state starts with no data, or with a copy of what
+a profile has (`-p signed-in`). `--only 'menu*'` takes some. `--replay` keeps online content the same.

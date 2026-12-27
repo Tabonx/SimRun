@@ -86,6 +86,7 @@ static uint32_t kKeyboardSource = 1;
 - (UIEvent *)_touchesEvent;
 - (UIEvent *)_touchesEventForWindow:(UIWindow *)window;
 - (uint32_t)_contextId;
++ (UIWindow *)_windowWithContextId:(uint32_t)contextId;
 - (NSArray<UIWindow *> *)_allWindowsIncludingInternalWindows:(BOOL)internal onlyVisibleWindows:(BOOL)visible;
 @end
 
@@ -307,12 +308,19 @@ bool SRHIDHoldsTouches(void) {
 }
 static bool SRHIDTouchesHandled(void) {
   int down = 0, handled = 0;
+  NSMutableSet<UIEvent *> *events = [NSMutableSet set];   // one for each scene, as the keyboard and most of SpringBoard have
   for (int i = 0; i < SRHID_MAX_FINGERS; i++) {
-    down += gFingers[i].down && !gFingers[i].detached && !gFingers[i].shell;
+    if (!gFingers[i].down || gFingers[i].detached || gFingers[i].shell) {
+      continue;
+    }
+    down++;
+    UIWindow *w = [UIWindow _windowWithContextId:gFingers[i].ctx];
+    UIEvent *event = w ? [UIApplication.sharedApplication _touchesEventForWindow:w] : nil;
+    if (event) {
+      [events addObject:event];
+    }
   }
-  UIApplication *app = UIApplication.sharedApplication;
-  UIWindow *keyboard = SRKeyboardWindow();   // in a scene of its own, which has its own touches
-  for (UIEvent *event in [NSSet setWithObjects:[app _touchesEvent], keyboard ? [app _touchesEventForWindow:keyboard] : nil, nil]) {
+  for (UIEvent *event in events) {
     for (UITouch *t in event.allTouches) {
       handled += t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
     }
@@ -924,12 +932,15 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 - (id)_initWithPID:(int)pid token:(id)t;
 - (id)initWithIdentity:(id)i compatibilityDisplay:(id)cd path:(NSArray *)p;
 - (void)didUpdateDeferringChains:(NSArray *)chains;
++ (id)build:(void (^)(id))f;
+- (void)didUpdateDeferringObservations:(NSSet *)observations;   // before iOS 27, which finds them in the chains
 - (id)_FBSScene;
 - (id)ui_eventDeferringToken;
 - (id)identityToken;
 - (NSString *)stringRepresentation;
 + (id)tokenForString:(NSString *)s;
 @end
+#define SR_POLICY_TARGET 2   // -policyStatus of the last in a chain; 1 is an ancestor
 static unsigned long long gChainGeneration = 1;
 static id gLastFocusToken;
 static void SRHIDPushDeferringChains(void) {
@@ -974,7 +985,14 @@ static void SRHIDPushDeferringChains(void) {
   if ([observer respondsToSelector:@selector(didUpdateDeferringChains:withReply:)]) {
     [observer didUpdateDeferringChains:chains withReply:nil];
   } else {
-    [observer didUpdateDeferringChains:chains];   // iOS 18
+    [observer didUpdateDeferringChains:chains];   // before iOS 27
+  }
+  if ([observer respondsToSelector:@selector(didUpdateDeferringObservations:)]) {
+    id observation = [NSClassFromString(@"BKSHIDEventPolicyObservation") build:^(NSObject *o) {
+      [o setValuesForKeysWithDictionary:@{ @"pid": @(getpid()), @"display": disp, @"environment": [EnvC keyboardFocusEnvironment], @"token": token,
+                                           @"policyStatus": @(SR_POLICY_TARGET), @"finalStringToken": @YES }];
+    }];
+    [observer didUpdateDeferringObservations:[NSSet setWithObject:observation]];
   }
 }
 

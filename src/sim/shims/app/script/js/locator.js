@@ -127,7 +127,7 @@ class Locator {
   async tap(opts = {}) {
     const e = await this._one('tap', { ...opts, reach: true });
     await internal.tapAt(...tapPoint(e));
-    await waitForIdle();
+    await internal.waitForInput();
   }
   async longPress({ duration = 800, ...opts } = {}) {
     const e = await this._one('longPress', { ...opts, reach: true });
@@ -161,17 +161,22 @@ class Locator {
     await internal.swipe(x - dx, y - dy, x + dx, y + dy, duration);
     await waitForIdle();
   }
-  // fill(text): focus the text field, replace what is in it with text
+  // fill(text): focus the text field, replace what is in it with text; a slider is set to it (slider.js)
   async fill(text, opts = {}) {
-    await this._focus('fill', opts);
-    await internal.fill('fill', text);
-    await waitForIdle();
+    const e = await this._one('fill', { ...opts, reach: true });
+    if (e.role === 'slider') {
+      await internal.adjust(this, e, String(text), opts.timeout ?? defaults.timeout);
+    } else {
+      await this._focus('fill', opts, e);
+      await internal.fill('fill', text);
+    }
+    await internal.waitForInput();
   }
   // type(text): focus the text field, type text where the cursor is
   async type(text, opts = {}) {
     await this._focus('type', opts);
     await internal.type('type', text);
-    await waitForIdle();
+    await internal.waitForInput();
   }
   // press(key): a key (Playwright's names: "Enter", "Meta+A"…), into the element if it is a text field
   async press(key, opts = {}) {
@@ -180,7 +185,7 @@ class Locator {
       await this._focus('press', opts);
     }
     internal.press(key);
-    await waitForIdle();
+    await internal.waitForInput();
   }
   async scrollIntoView(opts = {}) {
     await this._one('scrollIntoView', { ...opts, enabled: false, stable: false });
@@ -201,8 +206,9 @@ class Locator {
 
   // ---- waiting for the one element this locator names, until it is ready for `action`; with reach, its tapPoint is then
   // where a touch gets to it (axtap.m)
-  async _one(action, { timeout = defaults.timeout, visible = true, enabled = true, stable = true, reach = false } = {}) {
-    let scrolls = 0, lastFrame;
+  async _one(action, { timeout: given, visible = true, enabled = true, stable = true, reach = false } = {}) {
+    const timeout = given ?? defaults.timeout;
+    let scrolls = 0, lastFrame, coveredSince;
     const scroll = async e => {
       if (scrolls < 3 && native.ax.scrollIntoView(e.ref, scrolls > 0)) {
         scrolls++;
@@ -212,6 +218,12 @@ class Locator {
     };
     const r = await poll(async () => {
       const { elements, found } = await this._find();
+      const { over, error } = !found.length && this._behind(action, elements) || {};
+      if (error) {   // a popover the app may close itself, a menu only while it is just closing: for less than a second
+        coveredSince ??= native.clock.uptime();
+        return { done: over === 'menu' && given === undefined && native.clock.uptime() - coveredSince > 1000, error };
+      }
+      coveredSince = undefined;
       if (!found.length) {
         return { done: false, why: 'no element matches', elements };
       }
@@ -231,12 +243,15 @@ class Locator {
           lastFrame = f;
           return { done: false, why: `${internal.describe(e)} keeps moving` };
         }
-        if (native.ui.transitioning()) {
+        if (native.ui.transitioning() || native.ui.handlingInput()) {
           return { done: false, why: 'the screen is in the middle of a transition' };
         }
       }
       if (reach) {
         const p = native.ax.tapPoint(e.ref);
+        if (p?.animated) {
+          return { done: false, why: `${internal.describe(e)} is in an animation without .allowUserInteraction, in which UIKit drops touches` };
+        }
         if (!p || p.covered) {
           return { done: false, why: `${internal.describe(e)} is covered by ${p?.covered}${await scroll(e)}; activate() does its action all the same` };
         }
@@ -253,8 +268,8 @@ class Locator {
     throw new Error(`${action}: timed out after ${timeout} ms waiting for ${this}: ${r.why}` + (r.elements ? this._suggestions(r.elements) : ''));
   }
 
-  async _focus(action, opts) {
-    const e = await this._one(action, { ...opts, reach: true });
+  async _focus(action, opts, e) {
+    e ??= await this._one(action, { ...opts, reach: true });
     if (!isTextbox(e)) {
       throw new Error(`${action}: ${this} is ${internal.describe(e)}, not a text field`);
     }
@@ -271,6 +286,13 @@ class Locator {
     if (!r.done) {
       throw new Error(`${action}: tapped ${this}, but it didn't get keyboard focus within ${timeout} ms`);
     }
+  }
+
+  // Why nothing matches, if the element is behind an open menu or popover: { over, error }.
+  _behind(action, elements) {
+    const over = elements.flatMap(e => e.groups).find(g => g.kind === 'menu' || g.kind === 'popover')?.kind;
+    const [e] = over ? this._select(native.ax.collect(true)) : [];
+    return e && { over, error: new Error(`${action}: ${this} is ${internal.describe(e)}, behind an open ${over}. app.press("Escape") closes the ${over}`) };
   }
 
   _strictError(action, found) {
@@ -291,7 +313,7 @@ class Locator {
     const q = normalize(text).toLowerCase();
     const near = elements.map(e => {
       const name = normalize(e.name).toLowerCase();
-      const d = name.includes(q) ? 0 : Math.min(levenshtein(q, name), levenshtein(q, name.slice(0, q.length + 2)));
+      const d = name.includes(q) || e.id.toLowerCase().includes(q) ? 0 : Math.min(levenshtein(q, name), levenshtein(q, name.slice(0, q.length + 2)));
       return { e, d: d + (role && e.role !== role ? 0.5 : 0) };
     }).filter(c => c.d <= Math.max(2, q.length * 0.4)).sort((a, b) => a.d - b.d);
     if (!near.length) {
@@ -306,6 +328,7 @@ internal.Locator = Locator;
 internal.locators = {
   // getByRole(role, { name, exact, selected, disabled }): roles as app.snapshot() shows them
   getByRole(role, { name, exact, selected, disabled } = {}) {
+    role = role === 'searchfield' ? 'searchbox' : role;
     if (!roles.includes(role)) {
       throw new Error(`getByRole: there is no role ${show(role)}; the roles are ${roles.join(', ')}`);
     }

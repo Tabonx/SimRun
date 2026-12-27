@@ -11,6 +11,7 @@ import threading
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SANDBOX = os.path.join(ROOT, "tools", "sandbox")
 SUI = os.path.join(ROOT, "build", "apps", "SUI.app")
+OVERLAYS = os.path.join(ROOT, "build", "apps", "Overlays.app")
 
 
 def fail_test():

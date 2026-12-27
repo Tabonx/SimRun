@@ -11,8 +11,10 @@ simrun eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [--json] [<s
 
 - **Where the script comes from:** the argument, the file (`-f -` for stdin), or stdin when there's no argument.
 - **What it prints:** `console.log`, `console.info`, `console.warn` and `console.error` print as they happen. The
-  script's value comes next: strings as they are, anything else as JSON. With `--snapshot`, the screen follows as
-  text once the UI has settled, under the heading "Snapshot after the script:".
+  script's value comes next: strings as they are, anything else as JSON. A script of several statements has the
+  value it returns; a last `app.snapshot()` needs no `return`. With `--snapshot`, the screen follows as
+  text once the UI has settled, under the heading "Snapshot after the script:". If the script
+  has printed its last snapshot itself, only what has changed since follows, or nothing.
 - **With `--json`:** one object with `value`, `console`, `warnings`, `snapshot` and, if it failed, `error`.
 - **Time limit:** `--timeout` seconds, 60 by default, 0 for none. A script that runs 10 s without an `await` is stopped
   sooner, as the app stands still meanwhile. The app goes on after either.
@@ -23,7 +25,7 @@ simrun eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [--json] [<s
 
 `await app.snapshot({ all = false, diff = false })` returns the screen as text. It lists the accessibility elements on screen, in
 reading order, nested under their containers: `navigationBar`, `tabBar`, `toolbar`, `list` (but not SwiftUI's `List`), `table`,
-`landmark`, `webView` and labelled groups. With `all: true`, it also lists the elements that are off screen. What an alert, sheet or
+`landmark`, `webView`, `menu`, `popover` and labelled groups. With `all: true`, it also lists the elements that are off screen. What an alert, sheet or
 menu makes unreachable is left out.
 
 Each line reads `eN role "name" value="…" #id states`. An id with spaces is in quotes: `#"Trending Shows"`.
@@ -37,8 +39,13 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
   gone, one that looks the same (role, name and id, or role and id) takes the ref over.
 - **Parts:** the lines indented under an element are other things to tap within it, which the app merged into one
   element: a card and the button on it. A part without a label is named after its accessibility action.
+- **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen:
+  `app.scrollTo(locator)` gets there, `app.scrollToEnd()` to the end.
+- **Back:** the back button is named after the previous screen or just "Back". Its id is always `BackButton`.
+- **Between two pages:** during a transition both can be in the tree, so assert on the destination after navigating.
 - **Diff:** with `diff: true`, only the elements that are new (`+`) or different (`~`) since the last snapshot, then
-  `no longer on screen: e4 e7-e9`, or `(no change)`. The whole screen, without marks, if that is shorter.
+  `no longer on screen: e4 e7-e9`, or `(no change)`. The whole screen, without marks, if that is shorter
+  or if elements that stayed have changed their order or their group.
 
 ## Locators
 
@@ -64,14 +71,21 @@ Before acting, an action waits until its element:
 
 - exists,
 - is the only match (otherwise it fails at once and lists the matches),
+- isn't behind an open menu or popover, which `app.press("Escape")` closes (behind a menu it fails after a second, unless
+  you gave a `timeout`),
 - is on screen (it scrolls the element into view, up to 3 times),
 - is enabled,
 - has stopped moving, with no page or sheet still coming in or going out,
-- and, for a tap, isn't covered at the point to tap. If it is, the tap goes to another point of the element, or the
-  action scrolls.
+- and, for a tap, isn't in an animation in which UIKit drops touches,
+- nor covered at the point to tap. If it is, the tap goes to another point of the element, or the action scrolls.
 
-It then acts through real touches and keys, and returns once the UI has settled. Every action takes `{ timeout }`
-in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
+It then acts through real touches and keys. On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` wait for input,
+page transitions and requests. Animations can still be running. Use `app.waitForIdle()` for a still picture. A snapshot
+after an action waits until the picture has stood still for 100 ms, at most 300 ms after the first new frame. Use
+`expect(…)` for a result that comes later than the app's first reaction.
+A touch into a view that keeps blocking touches, such as one that pulses without `.allowUserInteraction`, fails at the
+timeout and says so.
+Every action takes `{ timeout }` in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 
 | Action | Effect |
 |---|---|
@@ -79,12 +93,15 @@ in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 | `longPress({ duration = 800 })` | A long press at the same point. |
 | `dragTo(locator, { hold = 550, duration = 500, targetPosition })` | Presses until iOS lifts the element, then moves it onto the other one: reorders rows, moves cards. A row takes the target row's place. Both have to fit on the screen. |
 | `swipe("left", { duration = 300 })` | Swipes over the element, `"left"` for a row's actions. Also `"right"`, `"up"`, `"down"`. |
-| `fill(text)` | Focuses the text field and replaces its text, as one edit. `fill("")` clears it. |
+| `fill(text)` | Focuses the text field and replaces its text, as one edit. `fill("")` clears it. Sets a slider, a rating, a picker wheel or anything else with the role `slider` to a value as the snapshot shows it: `fill("9")` for `9 of 10`, `fill("70%")`, `fill("October")`. If it can't have that value, the error says which it can. |
 | `type(text)` | Focuses the text field and types at the cursor, one character at a time. `\n` and `\t` press Enter and Tab. |
 | `press(key)` | Presses a key, into the element if it's a text field. |
 | `scrollIntoView()` | Scrolls until the element is on screen. |
 | `scrollToEnd({ edge })` | Scrolls what the element is in, such as a carousel, to its end. |
 | `activate()` | Performs the element's accessibility action, as a VoiceOver double tap does. Use it when a tap can't reach the element. It needs no visibility. |
+
+The on-screen keyboard stays away, as with a hardware one. An app's own input view or accessory view is in the snapshot
+and takes taps. A stepper is two buttons ("Count: 3, Increment") that carry the value.
 
 ### Playwright's names
 
