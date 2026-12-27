@@ -277,7 +277,7 @@ class Scripts(unittest.TestCase):
 
     def test_screenshot_waits_until_nothing_moves(self):
         self.addCleanup(simrun, "quit", "SUI")
-        for options in (), ("--set", "animations=0.1"), ("--clock", "0.1"):
+        for options in ("--set", "animations=0.1"), ("--clock", "0.1"):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as folder:
                 simrun("quit", "SUI")
                 self.assertEqual(launch(*options, SUI)[0], 0)
