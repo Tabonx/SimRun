@@ -1,15 +1,19 @@
 #!/bin/zsh -f
 # check: timeout=180
-# fill() with a value as the snapshot prints it, in regions that group and divide numbers in other ways.
-for locale year volume balance in cs_CZ '2 001' 12,5 '13 %' fr_FR '2 001' 12,5 '13 %' de_CH "2'001" 12.5 '13%' de_DE '2.001' 12,5 '13 %'; do
+# fill() with a value as the snapshot prints it, in regions that group and divide numbers in other ways. The next year has
+# the space or the apostrophe that the snapshot doesn't.
+for locale year next volume balance in cs_CZ '2 001' $'2\u00a0002' 12,5 '13 %' fr_FR '2 001' $'2\u202f002' 12,5 '13 %' \
+    de_CH "2'001" '2’002' 12.5 '13%' de_DE '2.001' 2.002 12,5 '13 %'; do
   simrun run --detach --headless --mute -p $PROFILE $APPS/SUI.app -sliders -AppleLocale $locale || exit 1
   simrun eval SUI -p $PROFILE "
     const slider = name => app.getByRole('slider', { name });
-    await slider('Year').fill(\`$year\`, { timeout: 3000 });
-    await expect(app.getByTestId('year')).toHaveText('2001');
+    for (const [value, year] of [['$next', '2002'], [\`$year\`, '2001'], ['$next AD', '2002'], [\`$year AD\`, '2001']]) {
+      await slider('Year').fill(value, { timeout: 3000 });
+      await expect(app.getByTestId('year')).toHaveText(year);
+    }
     await slider('Volume').fill('$volume');
     await slider('Balance').fill('$balance');
-    for (const [name, value] of [['Year', \`$year\`], ['Volume', '$volume'], ['Balance', '$balance']]) {
+    for (const [name, value] of [['Year', \`$year AD\`], ['Volume', '$volume'], ['Balance', '$balance']]) {
       expect(await app.snapshot()).toContain('\"' + name + '\" value=\"' + value + '\"');
     }
     const [volume, , balance] = (await app.getByTestId('values').text()).split(' ').map(v => parseFloat(v.replace(',', '.')));

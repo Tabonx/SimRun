@@ -1,21 +1,23 @@
 // slider.js — fill("9") on what is adjustable: a slider, a rating, a picker wheel. The value is meant as a snapshot shows
 // it, "9 of 10" or "70 %": what an app's own range is can't be told (inside, SwiftUI's sliders go from 0 to 1).
 
-// "1 250,5" as the app's region writes it, with any space or apostrophe where it has one of its own: a snapshot shows a
-// plain space. JavaScriptCore's own is always en-US.
+// Each space, apostrophe and minus in one spelling, for an app, a snapshot and a script write them differently.
+const plain = text => text.replace(/\s/g, ' ').replaceAll('’', "'").replaceAll('−', '-');
+// "1 250,5" as the app's region writes it. JavaScriptCore's own is always en-US.
 const localized = text => {
-  const group = native.objc.send(native.objc.send('NSLocale', 'currentLocale'), 'groupingSeparator').replace(/\s/, '\\s').replace(/['’]/, '\'’');
-  const [digits = ''] = /[-−]?[.,]?\d[\d.,'’\s]*/.exec(text) ?? [];
-  return parseFloat(digits.replace('−', '-').replaceAll(new RegExp(`[${group}](?=\\d{3}(?!\\d))`, 'g'), '').replace(',', '.'));
+  const group = plain(native.objc.send(native.objc.send('NSLocale', 'currentLocale'), 'groupingSeparator'));
+  const [digits = ''] = /-?[.,]?\d[\d.,' ]*/.exec(text) ?? [];
+  return parseFloat(digits.replaceAll(new RegExp(`[${group}](?=\\d{3}(?!\\d))`, 'g'), '').replace(',', '.'));
 };
-const same = (a, b) => a.replaceAll(/\s/g, '').toLowerCase() === b.replaceAll(/\s/g, '').toLowerCase();
+const same = (a, b) => a.replaceAll(' ', '').toLowerCase() === b.replaceAll(' ', '').toLowerCase();
 
 // How much is left from `value` to `wanted`: 0 once it is there, NaN if they can't be compared.
-const distance = (wanted, value) => {
+const distance = (...texts) => {
+  const [wanted, value] = texts.map(plain);
   if (same(wanted, value)) {
     return 0;
   }
-  const isNumber = /^\s*[-−]?[\d.,\s]+%?\s*$/.test(wanted);
+  const isNumber = /^ *-?[\d.,' ]+%? *$/.test(wanted);
   const left = localized(wanted) - localized(value);
   return left || (isNumber ? left : NaN);
 };

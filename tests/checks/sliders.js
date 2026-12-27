@@ -64,7 +64,7 @@ await step('an adjustable element of the app\'s own', async () => {
 });
 
 await step('no longer than the timeout', async () => {
-  expect(await failure(() => slider('Year').fill('99999', { timeout: 1000 }))).toMatch(/slider "Year" value="2\D?\d+" isn't "99999" after 1000 ms/);
+  expect(await failure(() => slider('Year').fill('99999', { timeout: 1000 }))).toMatch(/slider "Year" value="2\D?\d+ AD" isn't "99999" after 1000 ms/);
 });
 
 await step('a wheel', async () => {
