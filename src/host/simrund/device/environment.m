@@ -485,7 +485,9 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
       changed = CFAbsoluteTimeGetCurrent();
     }
     if (!same || CFAbsoluteTimeGetCurrent() - changed < 10) {
-      [self reloadInstalledRuntimes];
+      if (!same || ![now isEqualToSet:[NSSet setWithArray:[[self allInstalledRuntimes] valueForKey:@"root"]]]) {
+        [self reloadInstalledRuntimes];
+      }
       NSString *pref = [self preferredRuntimeBuild];
       root = (pref ? [self installedRuntimeWithBuild:pref] : nil).root ?: [self newestRuntime].root;
     }
