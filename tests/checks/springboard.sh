@@ -43,6 +43,10 @@ simrun eval Around --timeout 200000 "
   }
 
   await system.background();
+  // A tap is no long press, however busy SpringBoard is right after it.
+  await app.tap(200, 500, { settle: false });
+  await springboard.eval(\"objc.send('NSThread', 'sleepForTimeInterval:', 0.6); await app.waitForIdle()\");
+  await expect(springboard.getByRole('button', { name: 'Done', exact: true })).not.toBeVisible();
   await system.push({ aps: { alert: { title: 'The cake is ready' } } });
   await banner().tap({ timeout: 20000 });
   await expect(app.getByRole('button', { name: 'notify', exact: true })).toBeVisible();

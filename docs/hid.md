@@ -82,7 +82,8 @@ One IOHIDEvent per change, shaped like backboardd's:
 | timestamp | `mach_absolute_time()`. Velocity and deceleration work |
 
 A finger lifts no sooner than 20 ms after UIKit has handled its touch-down. A busy main thread would otherwise see both
-at once, and a `UISwitch` ignores a touch shorter than 10 ms.
+at once, and a `UISwitch` ignores a touch shorter than 10 ms. Whether it has is in the touches event of the finger's own
+window: each scene has one, and in SpringBoard `-[UIApplication _touchesEvent]` is nil or lacks the touch.
 
 ### Keyboard events (`SRHIDKeyUsage`)
 - `IOHIDEventCreateKeyboardEvent(page 7, usage, down)` plus a fixed sender ID.
