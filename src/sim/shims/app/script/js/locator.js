@@ -207,7 +207,7 @@ class Locator {
   // ---- waiting for the one element this locator names, until it is ready for `action`; with reach, its tapPoint is then
   // where a touch gets to it (axtap.m)
   async _one(action, { timeout = defaults.timeout, visible = true, enabled = true, stable = true, reach = false } = {}) {
-    let scrolls = 0, lastFrame;
+    let scrolls = 0, lastFrame, coveredSince;
     const scroll = async e => {
       if (scrolls < 3 && native.ax.scrollIntoView(e.ref, scrolls > 0)) {
         scrolls++;
@@ -217,6 +217,12 @@ class Locator {
     };
     const r = await poll(async () => {
       const { elements, found } = await this._find();
+      const error = found.length ? undefined : this._behind(action, elements);
+      if (error) {   // a menu that is just closing is gone in less than a second
+        coveredSince ??= native.clock.uptime();
+        return { done: native.clock.uptime() - coveredSince > 1000, error };
+      }
+      coveredSince = undefined;
       if (!found.length) {
         return { done: false, why: 'no element matches', elements };
       }
@@ -276,6 +282,13 @@ class Locator {
     if (!r.done) {
       throw new Error(`${action}: tapped ${this}, but it didn't get keyboard focus within ${timeout} ms`);
     }
+  }
+
+  // Why nothing matches, if the element is behind an open menu or popover.
+  _behind(action, elements) {
+    const over = elements.flatMap(e => e.groups).find(g => g.kind === 'menu' || g.kind === 'popover')?.kind;
+    const [e] = over ? this._select(native.ax.collect(true)) : [];
+    return e && new Error(`${action}: ${this} is ${internal.describe(e)}, behind an open ${over}. app.press("Escape") closes the ${over}`);
   }
 
   _strictError(action, found) {

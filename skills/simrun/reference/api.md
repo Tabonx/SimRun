@@ -25,7 +25,7 @@ simrun eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [--json] [<s
 
 `await app.snapshot({ all = false, diff = false })` returns the screen as text. It lists the accessibility elements on screen, in
 reading order, nested under their containers: `navigationBar`, `tabBar`, `toolbar`, `list` (but not SwiftUI's `List`), `table`,
-`landmark`, `webView` and labelled groups. With `all: true`, it also lists the elements that are off screen. What an alert, sheet or
+`landmark`, `webView`, `menu`, `popover` and labelled groups. With `all: true`, it also lists the elements that are off screen. What an alert, sheet or
 menu makes unreachable is left out.
 
 Each line reads `eN role "name" value="…" #id states`. An id with spaces is in quotes: `#"Trending Shows"`.
@@ -66,6 +66,7 @@ Before acting, an action waits until its element:
 
 - exists,
 - is the only match (otherwise it fails at once and lists the matches),
+- isn't behind an open menu or popover (otherwise it fails after a second; `app.press("Escape")` closes them),
 - is on screen (it scrolls the element into view, up to 3 times),
 - is enabled,
 - has stopped moving, with no page or sheet still coming in or going out,

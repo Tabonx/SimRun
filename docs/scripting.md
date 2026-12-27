@@ -79,7 +79,7 @@ a script can't break the next one by accident.
 
 **The screen.** `await app.snapshot({ all, diff })` is the screen as text, as above: the accessibility elements on screen in
 reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list, table, landmark,
-labelled group, web view). Each line is `ref role "name" value= #id states`:
+labelled group, web view, menu, popover). Each line is `ref role "name" value= #id states`:
 
 - roles: `button`, `link`, `image`, `heading`, `text`, `textbox`, `searchbox`, `switch` (value `on`/`off`),
   `slider`, `tab`, `key`, `element` (anything else)
@@ -337,6 +337,8 @@ How the elements become what scripts see (ax.m):
   whether it's a semantic group), UIStepper answers `accessibilityElements` without its buttons.
 - **A modal view hides its siblings** (`accessibilityViewIsModal`), as for VoiceOver. XCUITest lists what is behind an
   alert or a sheet too. UIDimmingView is modal as well, next to the sheet it belongs to, and is passed over.
+  An action on what an open menu or popover hides fails after a second, not at its timeout: nothing but a tap or Escape
+  closes them. What a sheet or an alert hides is waited for, as the app may be about to close it.
 - **Scrolling into view** uses `-[NSObject _accessibilityScrollToVisible]`, what VoiceOver does for its cursor; SwiftUI's
   AX bundle implements it for lazy stacks, whose off-screen cells report stale frames (several at the same y below the
   screen), so scrolling by frame wouldn't find them. The nearest scroll view's `scrollRectToVisible:` is the fallback.
