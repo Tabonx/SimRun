@@ -5,9 +5,10 @@
 //   routines: 204 register {name,port}  206 check_in {name}->{port:recv}  207 look_up {name}->{port}  712 attrs {pid} (none)
 //             403/406 event publisher (notifyd)   804 endpoint lookup {name}->{port}   805 listener check-in {name}->{port:recv}
 // Control port (simns_proto.h): SimRun registers names (host-side sim2host services) and makes per-app namespaces.
-// Env: SIMNS_HOST_SLOT (mach_ports_lookup slot of SimRun's port; simns sends SIMNS_MSG_HELLO with the control port
+// Env: SIMNS_SIMBOX (the path of simbox, by way of which daemons start: loading.h), SIMNS_HOST_SLOT (mach_ports_lookup slot of SimRun's port; simns sends SIMNS_MSG_HELLO with the control port
 //      there and waits for SIMNS_MSG_READY), SIMNS_LOG, SIMNS_QUIET.
 #include "simns_proto.h"
+#include "loading.h"
 #include <xpc/xpc.h>
 #include <dispatch/dispatch.h>
 #include <pthread.h>
@@ -535,9 +536,14 @@ static void take_returned_ports(void) {   // caller holds gDaemonLock
   }
 }
 
+// Reaps first: a process that died is a zombie until then, on which kill(pid, 0) succeeds. waitpid() also returns one that
+// SpawnLoadingFast has stopped.
+static int runs(pid_t pid) {
+  int status = 0;
+  return (waitpid(pid, &status, WNOHANG) != pid || WIFSTOPPED(status)) && !kill(pid, 0);
+}
 static int daemon_runs(daemon_t *d) {
-  // reap first: a daemon that died is a zombie until then, on which kill(pid, 0) succeeds
-  if (d->pid > 0 && (waitpid(d->pid, NULL, WNOHANG) == d->pid || kill(d->pid, 0))) {
+  if (d->pid > 0 && !runs(d->pid)) {
     d->pid = 0;
   }
   return d->pid > 0;
@@ -624,7 +630,7 @@ static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDa
   for (int i = 0; i < 3; i++) {
     posix_spawn_file_actions_addinherit_np(&fa, i);
   }
-  int r = posix_spawn(&d->pid, d->argv[0], &fa, &attr, d->argv, env);
+  int r = SpawnLoadingFast(&d->pid, getenv("SIMNS_SIMBOX"), &fa, &attr, d->argv, env);
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&attr);
   free(env);
@@ -730,7 +736,7 @@ static void stop_daemons(void) {
     alive = 0;
     for (daemon_t *d = gDaemons; d; d = d->next) {
       if (d->pid > 0) {
-        if (waitpid(d->pid, NULL, WNOHANG) == d->pid || kill(d->pid, 0) != 0) {
+        if (!runs(d->pid)) {
           d->pid = 0;
         } else {
           alive++;
@@ -767,13 +773,8 @@ static void *stop_idle_daemons(void *arg) {
     usleep(50000);
     int alive = 0;
     for (int i = 0; i < n; i++) {
-      if (pids[i] && kill(pids[i], 0) == 0) {
-        int st;
-        if (waitpid(pids[i], &st, WNOHANG) == 0) {
-          alive++;
-        } else {
-          pids[i] = 0;
-        }
+      if (pids[i] && runs(pids[i])) {
+        alive++;
       } else {
         pids[i] = 0;
       }
@@ -1035,7 +1036,7 @@ static void job_start(job_t *j) {
   for (int i = 0; i < 3; i++) {
     posix_spawn_file_actions_addinherit_np(&fa, i);
   }
-  int r = posix_spawn(&j->pid, j->path, &fa, &attr, argv, env);
+  int r = SpawnLoadingFast(&j->pid, getenv("SIMNS_SIMBOX"), &fa, &attr, argv, env);
   mach_port_deallocate(mach_task_self(), j->ns->port);
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&attr);

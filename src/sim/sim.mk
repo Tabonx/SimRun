@@ -20,8 +20,9 @@ GROUPS_OBJ := $(call sim_objs,$(SIM)/common/groups.c)
 $(OBJ)/sim/$(SIM)/common/%.o $(OBJ)/sim/$(SIM)/simstore/%.o $(OBJ)/sim/$(SHIMS)/xpcservices/%.o: CPPFLAGS += -I$(SIM)/common
 
 # simns: the launchd_sim stand-in (docs/simns.md), run by SimRun as `simns --serve`
-SIMNS_OBJ := $(call sim_objs,$(SIM)/simns/simns.c)
+SIMNS_OBJ := $(call sim_objs,$(SIM)/simns/simns.c $(SHIMS)/template/dyld.c $(SHIMS)/template/loading.c)
 $(OBJ)/sim/$(SIM)/simns/%.o: CFLAGS += -Wall
+$(OBJ)/sim/$(SIM)/simns/%.o: CPPFLAGS += -I$(SHIMS)/template
 $(BIN)/simns: $(SIMNS_OBJ) | $(BIN)
 	$(SIM_CLANG) $^ -framework CoreFoundation -o $@
 	@$(SIGN) $@ 2>/dev/null
@@ -55,7 +56,7 @@ $(LIB)/SimFramebuffer: $(SIMFB_OBJ) | $(LIB)
 
 # shims/template: template.dylib, first in a launch template (docs/launch.md). Only libSystem: its constructor must run
 # before any framework's
-TEMPLATE_OBJ := $(call sim_objs,$(wildcard $(SHIMS)/template/*.c))
+TEMPLATE_OBJ := $(call sim_objs,$(SHIMS)/template/template.c $(SHIMS)/template/dyld.c)
 $(OBJ)/sim/$(SHIMS)/template/%.o: CFLAGS += -Wall
 $(OBJ)/%/$(SHIMS)/template/dyld.o: CFLAGS += -O2   # what it puts into dyld runs millions of times in a launch
 $(LIB)/template.dylib: $(TEMPLATE_OBJ) | $(LIB)

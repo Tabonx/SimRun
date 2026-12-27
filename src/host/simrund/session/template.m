@@ -1,6 +1,6 @@
 // template.m: see template.h; src/sim/shims/template is the other side.
 #import "template.h"
-#import "loading.h"
+#import "spawn.h"
 #include "template_proto.h"
 #include <fcntl.h>
 #include <signal.h>
@@ -87,7 +87,7 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &_port);
   mach_port_insert_right(mach_task_self(), _port, _port, MACH_MSG_TYPE_MAKE_SEND);
   int null = open("/dev/null", O_RDWR | O_CLOEXEC), fds[3] = { null, null, null };
-  int error = SRSpawnLoadingFast(argv, vars, _port, bootstrap, fds, &_pid);
+  int error = SRSpawn(argv, vars, @"/", _port, bootstrap, fds, YES, &_pid);
   close(null);
   if (error) {
     mach_port_destruct(mach_task_self(), _port, -1, 0);

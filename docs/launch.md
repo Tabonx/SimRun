@@ -64,7 +64,7 @@ template loads faster, and its forks inherit the change for what they load later
 frameworks. For images of the shared cache it compares the path the loader has. All others go to the original.
 
 macOS gives SimRun no task port of an app, but a process may ask its parent to debug it. `simbox` does so and becomes the
-app. SimRun stops it once where the Mac's dyld has mapped dyld_sim, changes that and lets go (`session/loading.m`). If the
+app. SimRun stops it once where the Mac's dyld has mapped dyld_sim, changes that and lets go (`template/loading.c`). If the
 Mac's dyld isn't as expected, the template replaces the function itself after loading.
 
 | Template | CPU time before | After |

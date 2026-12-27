@@ -32,6 +32,7 @@
   NSString *simns = [SREnvironment simnsPathForPlatform:[SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS];
   NSMutableDictionary *vars = [[SREnvironment simulatorVariablesForRoot:root] mutableCopy];
   vars[@"SIMNS_HOST_SLOT"] = @"0";
+  vars[@"SIMNS_SIMBOX"] = SREnvironment.simboxPath;
   char webInspector[1024];
   simrund_webinspector_path([SRRuntime runtimeAtRoot:root].build.UTF8String ?: "", webInspector, sizeof webInspector);
   vars[@"SIMRUN_WEBINSPECTOR"] = @(webInspector);

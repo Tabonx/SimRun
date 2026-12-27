@@ -1,17 +1,22 @@
-// loading.m: see loading.h.
+// loading.c: see loading.h.
 //
 // macOS gives nobody the task port of an app, but a process may ask its parent to debug it. simbox does and becomes the app:
 //   1. The kernel stops it at the first instruction of the Mac's dyld. We set a hardware breakpoint where that dyld
 //      announces the dyld_sim it has mapped.
 //   2. There we change dyld_sim, and send the process a signal that means nothing.
 //   3. A debugger can only leave a process that is stopped by a signal, so we leave at that one.
-#import "loading.h"
-#import "device/environment.h"
-#import "spawn.h"
+#include "loading.h"
 #include "dyld.h"
+#include <dispatch/dispatch.h>
 #include <mach-o/dyld_images.h>
+#include <pthread.h>
 #include <signal.h>
-#include <sys/ptrace.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { kLetGo = 11, kUpdate = 13 };   // PT_DETACH, PT_THUPDATE: the Simulator's SDK has no <sys/ptrace.h>
+extern int ptrace(int request, pid_t pid, char *address, int data);
 
 #pragma pack(push, 4)
 typedef struct {   // mach_exc.defs: mach_exception_raise
@@ -30,6 +35,8 @@ typedef struct {
   kern_return_t result;
 } sr_exception_reply_t;
 #pragma pack(pop)
+
+static dispatch_semaphore_t gStarted;   // the process SpawnLoadingFast waits for is done with exec
 
 enum { kEnabled = 0x1e5 };   // a breakpoint control register: any address there, in user mode
 
@@ -68,10 +75,14 @@ static void SpeedUp(const sr_exception_msg_t *m) {
     } else {
       kill(pid, SIGWINCH);
     }
-    ptrace(PT_THUPDATE, pid, (caddr_t)(uintptr_t)thread, 0);
+    ptrace(kUpdate, pid, (char *)(uintptr_t)thread, 0);
+    dispatch_semaphore_signal(gStarted);
   } else {
     task_set_exception_ports(task, EXC_MASK_SOFTWARE | EXC_MASK_BREAKPOINT, MACH_PORT_NULL, EXCEPTION_DEFAULT, THREAD_STATE_NONE);
-    ptrace(PT_DETACH, pid, (caddr_t)1, 0);
+    ptrace(kLetGo, pid, (char *)1, 0);
+    if (m->code[1] != SIGWINCH) {
+      kill(pid, (int)m->code[1]);
+    }
   }
 }
 
@@ -80,6 +91,7 @@ static mach_port_t DebuggerPort(void) {
   static dispatch_source_t source;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
+    gStarted = dispatch_semaphore_create(0);
     mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &port);
     mach_port_insert_right(mach_task_self(), port, port, MACH_MSG_TYPE_MAKE_SEND);
     dispatch_queue_t queue = dispatch_queue_create("dev.simrun.loading", dispatch_queue_attr_make_with_qos_class(NULL, QOS_CLASS_USER_INITIATED, 0));
@@ -101,11 +113,47 @@ static mach_port_t DebuggerPort(void) {
   return port;
 }
 
-int SRSpawnLoadingFast(NSArray<NSString *> *argv, NSArray<NSString *> *env, mach_port_t port, mach_port_t bootstrap, const int fds[3], pid_t *pid) {
-  NSMutableArray *kept = [NSMutableArray array];   // the app's DYLD_ variables aren't for simbox
-  for (NSString *kv in env) {
-    [kept addObject:[kv hasPrefix:@"DYLD_"] ? [@"SIMBOX_" stringByAppendingString:kv] : kv];
+int SpawnLoadingFast(pid_t *pid, const char *simbox, const posix_spawn_file_actions_t *actions, posix_spawnattr_t *attributes,
+                     char *const argv[], char *const env[]) {
+  short flags = 0;
+  sigset_t none;   // SIGWINCH must arrive, and a server started from a thread of a dispatch queue has every signal blocked
+  sigemptyset(&none);
+  posix_spawnattr_getflags(attributes, &flags);
+  posix_spawnattr_setflags(attributes, (short)(flags | POSIX_SPAWN_SETSIGMASK));
+  posix_spawnattr_setsigmask(attributes, &none);
+  posix_spawnattr_setexceptionports_np(attributes, EXC_MASK_SOFTWARE | EXC_MASK_BREAKPOINT, DebuggerPort(),
+                                       (exception_behavior_t)(EXCEPTION_DEFAULT | MACH_EXCEPTION_CODES), ARM_THREAD_STATE64);
+  int argc = 0, envc = 0;
+  while (argv[argc]) {
+    argc++;
   }
-  NSArray *box = [@[ SREnvironment.simboxPath, @"--debugged" ] arrayByAddingObjectsFromArray:argv];
-  return SRSpawn(box, kept, @"/", port, bootstrap, DebuggerPort(), fds, pid);
+  while (env[envc]) {
+    envc++;
+  }
+  char **boxed = calloc((size_t)argc + 3, sizeof *boxed), **kept = calloc((size_t)envc + 1, sizeof *kept);
+  boxed[0] = (char *)simbox;
+  boxed[1] = "--debugged";
+  memcpy(boxed + 2, argv, (size_t)argc * sizeof *argv);
+  for (int i = 0; i < envc; i++) {   // the DYLD_ variables aren't for simbox
+    asprintf(&kept[i], "%s%s", strncmp(env[i], "DYLD_", 5) ? "" : "SIMBOX_", env[i]);
+  }
+  // Nobody may learn the pid before it is the app's: the kernel stops for good what is suspended in the middle of exec, as
+  // runningboardd does, and then everyone who asks for that process, such as ps.
+  static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;
+  pid_t started = 0;
+  pthread_mutex_lock(&one);
+  while (!dispatch_semaphore_wait(gStarted, DISPATCH_TIME_NOW)) {
+  }
+  int error = posix_spawn(&started, simbox, actions, attributes, boxed, kept);
+  if (!error) {
+    dispatch_semaphore_wait(gStarted, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+  }
+  pthread_mutex_unlock(&one);
+  *pid = started;
+  for (int i = 0; i < envc; i++) {
+    free(kept[i]);
+  }
+  free(kept);
+  free(boxed);
+  return error;
 }

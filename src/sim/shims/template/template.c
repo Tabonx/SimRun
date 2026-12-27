@@ -272,7 +272,7 @@ __attribute__((constructor)) static void TemplateStart(int argc, char **argv, ch
   if (threadCount != 1 || !portCount || !ports[0] || !FindDyldPorts(dyld)) {
     _exit(1);   // a fork would have only this thread, or a dyld that can't go on: SimRun spawns the app instead
   }
-  SpeedUpPathSearch(mach_task_self(), (vm_address_t)dyld);   // if SimRun could not (session/loading.m)
+  SpeedUpPathSearch(mach_task_self(), (vm_address_t)dyld);   // if SimRun could not (loading.c)
   gSimRun = ports[0];
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &gCommands);
   struct kevent changes[2];

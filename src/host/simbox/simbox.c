@@ -1,6 +1,6 @@
 // simbox <sandbox profile> <executable> [args...]: becomes the executable, confined by the profile (docs/isolation.md).
 // A process can only sandbox itself, and dyld in the app has loaded SimRun's libraries before any of our code runs there.
-// simbox --debugged <executable> [args...]: becomes the executable, debugged by our parent (session/loading.m).
+// simbox --debugged <executable> [args...]: becomes the executable, debugged by our parent (loading.h).
 // The app's DYLD_ variables, which would apply to this Mac program too, come as SIMBOX_DYLD_ ones.
 #include <crt_externs.h>
 #include <stdbool.h>

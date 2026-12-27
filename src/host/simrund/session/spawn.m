@@ -1,6 +1,8 @@
 // spawn.m: see spawn.h.
 #import "spawn.h"
+#import "device/environment.h"
 #include "approle.h"
+#include "loading.h"
 #include <signal.h>
 
 extern int posix_spawnattr_setspecialport_np(posix_spawnattr_t *, mach_port_t, int);
@@ -15,22 +17,16 @@ static char **CStrings(NSArray<NSString *> *strings) {
 }
 
 int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, mach_port_t port, mach_port_t bootstrap,
-            mach_port_t debugger, const int fds[3], pid_t *pid) {
+            const int fds[3], BOOL loadingFast, pid_t *pid) {
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
-  posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF);
   sigset_t signals;   // not the ones we ignore: SIGTERM ends it
   sigfillset(&signals);
   posix_spawnattr_setsigdefault(&attr, &signals);
-  sigset_t none;   // a server started from a thread of a dispatch queue has every signal blocked
-  sigemptyset(&none);
-  posix_spawnattr_setsigmask(&attr, &none);
   SRSpawnAsApp(&attr);
   if (bootstrap) {
     posix_spawnattr_setspecialport_np(&attr, bootstrap, TASK_BOOTSTRAP_PORT);
-  }
-  if (debugger) {
-    posix_spawnattr_setexceptionports_np(&attr, EXC_MASK_SOFTWARE | EXC_MASK_BREAKPOINT, debugger, (exception_behavior_t)(EXCEPTION_DEFAULT | MACH_EXCEPTION_CODES), ARM_THREAD_STATE64);
   }
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
@@ -47,7 +43,8 @@ int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, 
   // registered ports are inherited by posix_spawn's children; the register is the process's, so only the main thread spawns
   mach_ports_register(mach_task_self(), &port, 1);
   char **cargv = CStrings(argv), **cenv = CStrings(env);
-  int error = posix_spawn(pid, cargv[0], &fa, &attr, cargv, cenv);
+  int error = loadingFast ? SpawnLoadingFast(pid, SREnvironment.simboxPath.fileSystemRepresentation, &fa, &attr, cargv, cenv)
+                          : posix_spawn(pid, cargv[0], &fa, &attr, cargv, cenv);
   free(cargv);
   free(cenv);
   mach_ports_register(mach_task_self(), NULL, 0);

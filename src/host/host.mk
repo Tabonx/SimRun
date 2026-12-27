@@ -42,7 +42,7 @@ RUNNING_OBJ := $(call mac_objs,src/host/running/running.m)
 # png/ (screenshots as files: png.h) too
 PNG_OBJ := $(call mac_objs,src/host/png/png.m)
 $(PNG_OBJ): CFLAGS += -O2 -Wall
-SIMRUND_OBJ := $(call mac_objs,$(SIMRUND_SRC) src/sim/shims/template/dyld.c) $(RUNNING_OBJ) $(PNG_OBJ)
+SIMRUND_OBJ := $(call mac_objs,$(SIMRUND_SRC) src/sim/shims/template/dyld.c src/sim/shims/template/loading.c) $(RUNNING_OBJ) $(PNG_OBJ)
 $(OBJ)/mac/src/host/simrund/%.o: CPPFLAGS += -Isrc/host/simrund -Isrc/host -Isrc/sim/shims/template -Fvendor
 $(filter $(OBJ)/mac/src/host/simrund/remote/%,$(SIMRUND_OBJ)): | $(REMOTE_NEEDS)
 SIMRUND_LINK := $(REMOTE_LINK) -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
