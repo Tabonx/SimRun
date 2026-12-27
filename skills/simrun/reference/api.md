@@ -39,6 +39,10 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
   gone, one that looks the same (role, name and id, or role and id) takes the ref over.
 - **Parts:** the lines indented under an element are other things to tap within it, which the app merged into one
   element: a card and the button on it. A part without a label is named after its accessibility action.
+- **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen:
+  `app.scrollTo(locator)` gets there, `app.scrollToEnd()` to the end.
+- **Back:** the back button is named after the previous screen or just "Back". Its id is always `BackButton`.
+- **Between two pages:** during a transition both can be in the tree, so assert on the destination after navigating.
 - **Diff:** with `diff: true`, only the elements that are new (`+`) or different (`~`) since the last snapshot, then
   `no longer on screen: e4 e7-e9`, or `(no change)`. The whole screen, without marks, if that is shorter.
 
@@ -88,6 +92,9 @@ in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 | `scrollIntoView()` | Scrolls until the element is on screen. |
 | `scrollToEnd({ edge })` | Scrolls what the element is in, such as a carousel, to its end. |
 | `activate()` | Performs the element's accessibility action, as a VoiceOver double tap does. Use it when a tap can't reach the element. It needs no visibility. |
+
+The on-screen keyboard stays away, as with a hardware one. An app's own input view or accessory view is in the snapshot
+and takes taps. A stepper is two buttons ("Count: 3, Increment") that carry the value.
 
 ### Playwright's names
 

@@ -465,6 +465,15 @@ class Exits(unittest.TestCase):
         self.assertEqual(simrun_json("list"), (0, {"apps": []}))
 
 
+class Skill(unittest.TestCase):
+    def test_is_short_and_names_each_reference_file(self):
+        skill = os.path.join(ROOT, "skills", "simrun")
+        with open(os.path.join(skill, "SKILL.md")) as f:
+            text = f.read()
+        self.assertLess(len(text.encode()), 8000)
+        self.assertEqual(set(re.findall(r"\]\(reference/([\w.-]+)\)", text)), set(os.listdir(os.path.join(skill, "reference"))))
+
+
 class Names(unittest.TestCase):
     """an app is known by the same names to every command, also once it has ended"""
 
