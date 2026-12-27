@@ -70,15 +70,17 @@ Before acting, an action waits until its element:
 
 - exists,
 - is the only match (otherwise it fails at once and lists the matches),
-- isn't behind an open menu or popover (otherwise it fails after a second; `app.press("Escape")` closes them),
+- isn't behind an open menu or popover, which `app.press("Escape")` closes (behind a menu it fails after a second, unless
+  you gave a `timeout`),
 - is on screen (it scrolls the element into view, up to 3 times),
 - is enabled,
 - has stopped moving, with no page or sheet still coming in or going out,
-- and, for a tap, isn't covered at the point to tap. If it is, the tap goes to another point of the element, or the
-  action scrolls.
+- and, for a tap, isn't in an animation in which UIKit drops touches,
+- nor covered at the point to tap. If it is, the tap goes to another point of the element, or the action scrolls.
 
 It then acts through real touches and keys. On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` wait for input,
-page transitions and requests. Animations can still be running. Use `app.waitForIdle()` for a still picture.
+page transitions and requests. Animations can still be running. Use `app.waitForIdle()` for a still picture. A snapshot
+shows what the app does up to about 250 ms after the action. Use `expect(…)` for anything later.
 Every action takes `{ timeout }` in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
 
 | Action | Effect |

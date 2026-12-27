@@ -92,6 +92,24 @@ UIView *SRViewTouchedAt(CGPoint p) {
   return SRHIDHitTest(w, [w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace]);
 }
 
+@interface NSObject (SRViewAnimationDelegate)
+- (BOOL)_allowsUserInteraction;
+@end
+
+// What -[UIView hitTest:withEvent:] asks a view with animations before it goes on to its subviews: the delegate of each.
+// If one says no, the hit is the view itself, and the touch is eaten.
+BOOL SRDropsTouches(UIView *v) {
+  for (; v; v = v.superview) {
+    for (NSString *key in v.layer.animationKeys) {
+      id delegate = [v.layer animationForKey:key].delegate;
+      if ([delegate respondsToSelector:@selector(_allowsUserInteraction)] && ![delegate _allowsUserInteraction]) {
+        return YES;
+      }
+    }
+  }
+  return NO;
+}
+
 static NSString *SRCoverName(UIView *v) {
   for (UIView *u = v; u; u = u.superview) {
     if ([u isKindOfClass:UITabBar.class]) {
@@ -165,6 +183,9 @@ NSDictionary *SRTapPoint(id e) {
     while (own.superview && ![own.nextResponder isKindOfClass:UIViewController.class]) {
       own = own.superview;
     }
+  }
+  if (SRDropsTouches(own)) {
+    return @{ @"animated": @YES };
   }
   CGRect seen = SRActiveScene().coordinateSpace.bounds;
   for (UIView *v = SRViewOf(e) == e ? [e superview] : SRViewOf(e); v; v = v.superview) {

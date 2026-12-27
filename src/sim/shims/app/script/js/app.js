@@ -11,7 +11,10 @@ const app = Object.freeze(internal.named(internal.trackAll({
   getByTestId: id => locators.getByTestId(id),
   ref: ref => locators.ref(ref),
   // the screen as text, with refs (snapshot.js); await it
-  snapshot: options => internal.snapshot(options),
+  snapshot: async options => {
+    await internal.waitForLook();
+    return internal.snapshot(options);
+  },
 
   // input at scene points, and keys; each resolves once the UI has settled, touches with `settle: false` when the finger is up
   tap: async (x, y, { settle = true } = {}) => {

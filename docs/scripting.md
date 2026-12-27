@@ -219,14 +219,17 @@ request, up to 2 s. A tap can stall the main thread while SwiftUI builds a page,
 While a view controller has a `transitionCoordinator`, UIKit can drop touches even on an alert whose buttons already
 answer `hitTest:`.
 
-On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` can return while a highlight fades or a switch animates.
-The first new frame restarts the wait. A busy main thread, a transition or a request makes them wait for the last
-frame too, as the back button still moves after the transition coordinator is gone.
+On the Mac's clock, `tap`, `click`, `fill`, `type` and `press` can return while a highlight fades or a switch animates:
+100 ms after the first new frame. A busy main thread starts these 100 ms again. A transition or a request makes them wait
+for the last frame too, as the back button still moves after the transition coordinator is gone.
+`app.snapshot()` and `--snapshot` after one of them wait on, until the picture has stood still for 100 ms or 300 ms have
+passed since that first frame. So they show what an app does up to about 250 ms after a tap, and a later result needs
+`expect`.
 `app.waitForIdle()`, screenshots, other gestures and actions on a [virtual clock](determinism.md) always wait for
 SimFramebuffer's count of presented frames (`SimRunFBChangeCount`) to stand still.
 Frames in which only the text cursor blinks don't count.
-`--snapshot` resumes the last wait. If the frame is unchanged and no script has touched the app or called
-`objc.send` since, one more look a frame later is enough.
+A wait for a still picture resumes only one that ended with a still picture. If the frame is unchanged and no script has
+touched the app or called `objc.send` since, one more look a frame later is enough.
 
 **Scrolling to an end** (`app.scrollToEnd`) moves the scroll view under the point by 0.7 of a page at a time, two frames
 each, so every row of a lazy list appears as it does under a finger. The last 120 points are a real swipe: it hides or
@@ -339,8 +342,8 @@ How the elements become what scripts see (ax.m):
   whether it's a semantic group), UIStepper answers `accessibilityElements` without its buttons.
 - **A modal view hides its siblings** (`accessibilityViewIsModal`), as for VoiceOver. XCUITest lists what is behind an
   alert or a sheet too. UIDimmingView is modal as well, next to the sheet it belongs to, and is passed over.
-  An action on what an open menu or popover hides fails after a second, not at its timeout: nothing but a tap or Escape
-  closes them. What a sheet or an alert hides is waited for, as the app may be about to close it.
+  An action on what an open menu hides fails after a second, unless the call has a timeout of its own: only a tap or
+  Escape closes most menus. What a popover, a sheet or an alert hides is waited for, as the app may be about to close it.
 - **Scrolling into view** uses `-[NSObject _accessibilityScrollToVisible]`, what VoiceOver does for its cursor; SwiftUI's
   AX bundle implements it for lazy stacks, whose off-screen cells report stale frames (several at the same y below the
   screen), so scrolling by frame wouldn't find them. The nearest scroll view's `scrollRectToVisible:` is the fallback.
@@ -369,6 +372,10 @@ when there is no event). If a view that isn't the element's takes the touch, fou
 tried, then scrolling. So it is for a list's row whose touch goes to a view above the list: below the status bar a tap
 scrolls to the top. What SwiftUI draws over an element in the same hosting view can't be told this way, nor could
 XCUITest: it calls such elements hittable.
+
+UIKit drops a touch on a view, or on what is in it, while the view is animated without `.allowUserInteraction`:
+`-[UIView hitTest:withEvent:]` asks the delegate of each of its layer's animations. `tap()` waits for the end of such an
+animation of the element's view or of one it is in, and for no other.
 
 ## Gotchas found
 

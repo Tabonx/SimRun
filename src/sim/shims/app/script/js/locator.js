@@ -206,7 +206,8 @@ class Locator {
 
   // ---- waiting for the one element this locator names, until it is ready for `action`; with reach, its tapPoint is then
   // where a touch gets to it (axtap.m)
-  async _one(action, { timeout = defaults.timeout, visible = true, enabled = true, stable = true, reach = false } = {}) {
+  async _one(action, { timeout: given, visible = true, enabled = true, stable = true, reach = false } = {}) {
+    const timeout = given ?? defaults.timeout;
     let scrolls = 0, lastFrame, coveredSince;
     const scroll = async e => {
       if (scrolls < 3 && native.ax.scrollIntoView(e.ref, scrolls > 0)) {
@@ -217,10 +218,10 @@ class Locator {
     };
     const r = await poll(async () => {
       const { elements, found } = await this._find();
-      const error = found.length ? undefined : this._behind(action, elements);
-      if (error) {   // a menu that is just closing is gone in less than a second
+      const { over, error } = !found.length && this._behind(action, elements) || {};
+      if (error) {   // a popover the app may close itself, a menu only while it is just closing: for less than a second
         coveredSince ??= native.clock.uptime();
-        return { done: native.clock.uptime() - coveredSince > 1000, error };
+        return { done: over === 'menu' && given === undefined && native.clock.uptime() - coveredSince > 1000, error };
       }
       coveredSince = undefined;
       if (!found.length) {
@@ -248,6 +249,9 @@ class Locator {
       }
       if (reach) {
         const p = native.ax.tapPoint(e.ref);
+        if (p?.animated) {
+          return { done: false, why: `${internal.describe(e)} is in an animation without .allowUserInteraction, in which UIKit drops touches` };
+        }
         if (!p || p.covered) {
           return { done: false, why: `${internal.describe(e)} is covered by ${p?.covered}${await scroll(e)}; activate() does its action all the same` };
         }
@@ -284,11 +288,11 @@ class Locator {
     }
   }
 
-  // Why nothing matches, if the element is behind an open menu or popover.
+  // Why nothing matches, if the element is behind an open menu or popover: { over, error }.
   _behind(action, elements) {
     const over = elements.flatMap(e => e.groups).find(g => g.kind === 'menu' || g.kind === 'popover')?.kind;
     const [e] = over ? this._select(native.ax.collect(true)) : [];
-    return e && new Error(`${action}: ${this} is ${internal.describe(e)}, behind an open ${over}. app.press("Escape") closes the ${over}`);
+    return e && { over, error: new Error(`${action}: ${this} is ${internal.describe(e)}, behind an open ${over}. app.press("Escape") closes the ${over}`) };
   }
 
   _strictError(action, found) {

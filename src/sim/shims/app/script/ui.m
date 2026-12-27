@@ -188,6 +188,10 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"handlingInput"] = ^BOOL(void) {
     return SRHIDHoldsTouches() || SRKeyboardWorks();
   };
+  // dropsTouch(x, y): an animation of the view there keeps it, and what is in it, from getting a touch (axtap.m)
+  ui[@"dropsTouch"] = ^BOOL(double x, double y) {
+    return SRDropsTouches(SRViewTouchedAt(CGPointMake(x, y)));
+  };
   ui[@"screen"] = ^JSValue *(void) {
     UIWindowScene *scene = SRActiveScene();
     CGRect b = scene.coordinateSpace.bounds;

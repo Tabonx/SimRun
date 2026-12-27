@@ -135,32 +135,43 @@ internal.waitForIdle = async options => {
   return idle;
 };
 const ROUND = 500;
-// Since when the screen has stood still, and the frame it shows, unless a script may have changed something since: then a
-// look at it (afterScript) needs no quiet of its own.
+// Since when the screen has stood still, the frame it shows and, after a wait for an input, when the first new frame came;
+// unless a script may have changed something since: then a look at it (afterScript) needs no quiet of its own.
 let still;
 internal.stir = () => {
   still = undefined;
 };
-internal.waitForInput = () => native.clock.own ? internal.waitForIdle() : quietened({}, true);
-internal.waitForSnapshot = () => still?.input ? quietened({ resume: true }, true) : internal.waitForIdle({ resume: true });
-const quietened = async ({ quiet = 100, timeout = 2000, resume = false } = {}, input = false) => {
+// After an input the frames of an animation don't count for long: `patience` ms after the first new one the wait is over,
+// unless a transition or a request asks for a still picture. A look at the screen is more patient than the next action, to
+// have in it what the app does a moment later.
+internal.waitForInput = () => native.clock.own ? internal.waitForIdle() : quietened({}, 100);
+internal.waitForLook = () => still?.shown ? quietened({ resume: true }, 300) : undefined;
+internal.waitForSnapshot = () => internal.waitForLook() ?? internal.waitForIdle({ resume: true });
+const quietened = async ({ quiet = 100, timeout = 2000, resume = false } = {}, patience = Infinity) => {
   const first = native.ui.changeCount();
   if (first < 0) {   // no frame count to go by
     await sleep(quiet);
     return true;
   }
-  const start = native.clock.uptime();
-  let since = resume && !native.clock.own && still?.frame === first ? still.since : start, tick = start, last = first;
+  const start = native.clock.uptime(), before = resume && !native.clock.own ? still : undefined;
+  let since = before?.frame === first ? before.since : start, shown = before?.shown, tick = start, last = first;
   while (native.clock.uptime() - start < timeout) {
     await sleep(16);
     const now = native.clock.uptime(), n = native.ui.changeCount();
-    if (now - tick > 50 || native.ui.transitioning() || native.network.inFlight()) {
-      input = false;
+    if (native.ui.transitioning() || native.network.inFlight()) {
+      patience = Infinity;
       since = now;
-    } else if (native.ui.handlingInput() || (n !== last && (!input || last === first))) {
+    }
+    if (n !== last) {
       since = now;
-    } else if (now - since >= quiet) {
-      still = { since, frame: n, input };
+      shown ??= now;
+    }
+    if (now - tick > 50 || native.ui.handlingInput()) {
+      since = now;
+      shown &&= now;
+    }
+    if (now - since >= quiet || now - shown >= patience) {
+      still = { since, frame: n, shown: patience < Infinity ? shown : undefined };
       return true;
     }
     last = n;
@@ -175,9 +186,18 @@ const points = (...numbers) => {
   }
 };
 
+// Waits out an animation in which UIKit drops a touch at (x, y).
+const touchable = async (x, y) => {
+  const free = () => ({ done: !native.ui.dropsTouch(x, y) });
+  if (!free().done && !(await internal.poll(free, internal.defaults.timeout, 16)).done) {
+    throw new Error(`UIKit drops a touch at (${x}, ${y}) while what is there is animated without .allowUserInteraction`);
+  }
+};
+
 // A tap at scene points: finger down, up `hold` ms later.
 internal.tapAt = async (x, y, hold = 50) => {
   points(x, y);
+  await touchable(x, y);
   internal.stir();
   native.ui.touch(0, 1, x, y);
   await sleep(hold);
@@ -199,6 +219,7 @@ internal.crown = async (delta, duration = 300) => {
 // opens, and arrives slowly, for what it carries to follow.
 internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 0) => {
   points(x0, y0, x1, y1);
+  await touchable(x0, y0);
   internal.stir();
   const steps = Math.max(2, Math.round(duration / 16));
   native.ui.touch(0, 1, x0, y0);
