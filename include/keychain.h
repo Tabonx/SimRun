@@ -30,9 +30,10 @@ static inline BOOL srkc_transact(NSString *path, BOOL write, BOOL (^body)(NSMuta
     return NO;
   }
   flock(lock, write ? LOCK_EX : LOCK_SH);
-  BOOL ok = YES;
   NSMutableArray *items = [NSMutableArray array];
-  NSData *d = [NSData dataWithContentsOfFile:path];
+  NSError *error = nil;
+  NSData *d = [NSData dataWithContentsOfFile:path options:0 error:&error];
+  BOOL ok = d || error.code == NSFileReadNoSuchFileError;
   if (d.length) {
     NSDictionary *root = [NSPropertyListSerialization propertyListWithData:d options:NSPropertyListMutableContainers format:NULL error:NULL];
     id a = [root isKindOfClass:NSDictionary.class] ? root[@"items"] : nil;

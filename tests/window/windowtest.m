@@ -1022,9 +1022,9 @@ static void TestKeychain(void) {
   [@"no list" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
   [view refresh];
   WaitFor(^BOOL {
-    return [texts() containsString:@"damaged"];
+    return [texts() containsString:@"can’t be read"];
   });
-  Expect([texts() containsString:@"damaged"], @"a damaged keychain file isn't told");
+  Expect([texts() containsString:@"can’t be read"], @"a damaged keychain file isn't told");
   [server changeData:@{ @"do": @"reset" } of:r];
   Expect(Asks(@"Nothing was changed") && [gSheet.informativeText containsString:@"keychain"], [@"what a damaged keychain file has isn't known, but it asks " stringByAppendingString:gSheet.informativeText ?: @""]);
   Answer(@"OK");

@@ -79,7 +79,7 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
         return NO;
       });
       if (!read && makers) {   // that of a named profile goes with its container
-        _problem = [@"The keychain file that apps in Default share can’t be read. Repair or delete it: " stringByAppendingString:keychain];
+        _problem = [@"The keychain file that apps in Default share can’t be read. Check its permissions, or repair it: " stringByAppendingString:keychain];
       }
     }
   }
