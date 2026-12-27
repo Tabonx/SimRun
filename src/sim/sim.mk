@@ -43,7 +43,7 @@ $(LIB)/simshell: $(SIMSHELL_OBJ) $(SIM)/simshell/Entitlements.plist | $(LIB)
 # simstore: simrun store for an app that doesn't run (docs/system.md)
 SIMSTORE_OBJ := $(call sim_objs,$(SIM)/simstore/simstore.m)
 $(LIB)/simstore: $(SIMSTORE_OBJ) $(STORE_OBJ) | $(LIB)
-	$(SIM_LINK) $^ -framework Foundation -framework UIKit -framework StoreKit -Wl,-needed_framework,UIKit -Wl,-needed_framework,StoreKit -o $@
+	$(SIM_LINK) $^ -framework Foundation -framework StoreKit -Wl,-needed_framework,StoreKit -o $@
 	@$(SIGN) $@ 2>/dev/null
 
 # SimFramebuffer: the fake SimFramebuffer.framework (SIMULATOR_FRAMEBUFFER_FRAMEWORK)

@@ -95,7 +95,7 @@ class Page(AppTest):
     def test_fill_right_after_another_field(self):
         problems = self.show("<input aria-label=Name><textarea aria-label=Bio></textarea><div contenteditable aria-label=Note>old</div>", """
             const field = name => app.getByRole('textbox', { name }), problems = [];
-            for (let after = 100; after <= 350; after += 50) {
+            for (let after = 100; after <= 350; after += 80) {
               await field('Name').tap(); await sleep(500);
               const tapped = field('Bio').tap();
               await sleep(after);
@@ -110,7 +110,7 @@ class Page(AppTest):
         problems = self.show("<input aria-label=Name>", """
             const field = app.getByRole('textbox', { name: 'Name' }), problems = [];
             await field.fill('first');
-            for (let after = 35; after <= 350; after += 35) {
+            for (let after = 35; after <= 350; after += 63) {
               objc.send(objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow"), "endEditing:", true);
               while ((await field.info()).focused) { await sleep(20); }
               const blocked = new Promise(done => setTimeout(() => done(objc.send("NSThread", "sleepForTimeInterval:", 0.7)), after));

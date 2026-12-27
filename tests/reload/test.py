@@ -2,7 +2,7 @@
 """Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
 into itself and once as a framework), and on SUI, which swiftc builds.
 
-Usage: tests/reload/test.py [solo] [duo] [cached] [sui] [watch] [build]     builds them in build/reload, runs them in tools/sandbox, headless
+Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [build]     builds them in build/reload, runs them in tools/sandbox, headless
 """
 import hashlib
 import os
@@ -153,10 +153,17 @@ def solo():
     app.shows("body of another type, not started with --reload: the app goes on", "Title two", "total is 11")
     app.quit()
 
+
+def views():
+    """What only an app started with --reload takes."""
+    app = App("Solo")
+    counter, theme, store, legacy = (f"Sources/{name}.swift" for name in ("CounterView", "Theme", "Store", "Legacy"))
+    app.edit(counter, ('Text("Title one")', 'Text("Title two").bold().padding()'))
     app.start("--reload")
     app.tap("Counter")
     app.tap("Tap")
     app.reload("edits older than the app", says="CounterView.body")
+    app.shows("edits older than the app", "Title two")
     app.edit(counter, ("            Badge(taps: taps)", "            HStack {\n                Badge(taps: taps)\n                Fancy()\n            }"))
     app.edit(theme, ("enum Theme {", 'struct Fancy: View {\n    @State private var on = true\n    var body: some View {\n        Toggle("fancy", isOn: $on)\n    }\n}\n\nenum Theme {'))
     app.reload("new view type in another file", says="Fancy.body")
@@ -172,25 +179,25 @@ def solo():
     app.shows("body of a view that came with a reload", "very fancy")
     app.edit(counter, ("var own = 100", "var own = 100\n    @State private var extra = 7"), ('own \\(own)', 'own \\(own) extra \\(extra)'))
     app.reload("@State added to a view", says="starts over: Solo.Badge")
-    app.tap("BADGE 1 own 100 extra 7")
-    app.shows("@State added to a view: the state around it stays", "BADGE 1 own 101 extra 7", "launches 2")
+    app.tap("badge 1 own 100 extra 7")
+    app.shows("@State added to a view: the state around it stays", "badge 1 own 101 extra 7", "launches 2")
     app.edit(store, ("    func increment", "    func reset() {\n        count = 0\n    }\n\n    func increment"))
     app.edit(counter, ('Button("Tap") {', 'Button("Reset") { store.reset() }\n            Button("Tap") {'))
     app.reload("method added to a class", says="Store.reset")
     app.tap("Reset")
-    app.shows("method added to a class: called", "total is 0", "launches 2")
+    app.shows("method added to a class: called", "count is 0", "launches 2")
     app.edit(store, ("        count = 0\n", "        count = 5\n"))
     app.reload("method added to a class: edited", says="Store.reset")
     app.tap("Reset")
-    app.shows("method added to a class: the edit is called", "total is 5", "launches 2")
+    app.shows("method added to a class: the edit is called", "count is 5", "launches 2")
     app.tap("Tap")
     app.edit(counter, ('Button("Reset")', 'Button("Back to 5")'))
     app.reload("method added to a class: a caller edited alone", says="CounterView.body")
     app.tap("Back to 5")
-    app.shows("method added to a class: called from a caller edited alone", "total is 5", "launches 3")
+    app.shows("method added to a class: called from a caller edited alone", "count is 5", "launches 3")
     app.edit(store, ("var count = 0", "var count = 0\n    var other = 1"))
     app.reload("stored property added to a class", NEEDS_RELAUNCH, "Store changed.*other")
-    app.shows("stored property added to a class: the app goes on", "total is 5", "launches 3")
+    app.shows("stored property added to a class: the app goes on", "count is 5", "launches 3")
     app.edit(store, ("\n    var other = 1", ""))
 
     simrun("eval", app.name, "await app.getByTestId('BackButton').tap()")   # "Solo" until iOS 27.2, "Back" since 27.3
@@ -205,7 +212,7 @@ def solo():
     app.quit()
 
 
-def duo(settings=()):
+def duo(settings=(), everything=True):
     link = WORK / "link"   # a project may be there through a symbolic link, as in /tmp
     link.unlink(missing_ok=True)
     link.symlink_to(WORK)
@@ -224,6 +231,9 @@ def duo(settings=()):
     app.edit(parts, ('Text("\\(count) books")', 'Text("\\(count) volumes").bold().padding()'), ("configuration.label", "configuration.label.padding().background(.yellow)"))
     app.reload("function that returns some View, style", says="Reloaded Parts.swift")
     app.shows("function that returns some View: in a file that wasn't edited", "3 volumes")
+    if not everything:
+        app.quit()
+        return
     app.edit(library, ("books.append(title(books.count))", 'await Task.yield()\n        books.append("async " + title(books.count))'))
     app.reload("async method", says="Library.add")
     app.tap("Add")
@@ -309,8 +319,9 @@ def forget(project):
 
 
 def cached():
-    """Duo from Xcode's cache of compilations, which knows the folders of the build by other names and keeps the modules."""
-    duo([f"{setting}=YES" for setting in ("COMPILATION_CACHE_ENABLE_CACHING", "SWIFT_ENABLE_PREFIX_MAPPING", "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING")])
+    """Duo from Xcode's cache of compilations, which knows the folders of the build by other names and keeps the modules:
+    a file of each module."""
+    duo([f"{setting}=YES" for setting in ("COMPILATION_CACHE_ENABLE_CACHING", "SWIFT_ENABLE_PREFIX_MAPPING", "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING")], everything=False)
 
 
 def build():
@@ -417,7 +428,7 @@ def build():
 
 
 def main():
-    tests = {"solo": solo, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "build": build}
+    tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "build": build}
     WORK.mkdir(parents=True, exist_ok=True)
     try:
         for name in sys.argv[1:] or tests:
