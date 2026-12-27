@@ -40,6 +40,19 @@ await step('a UISlider, by its percentage', async () => {
     await slider('Balance').fill(value);
     expect(Math.abs((await state())[2] - balance)).toBeLessThan(1.5);
   }
+  await slider('Balance').fill('80 %');
+  const before = (await state())[2];
+  for (const value of ['', ' ', 'loud']) {
+    expect(await failure(() => slider('Balance').fill(value))).toContain(`can't be ${JSON.stringify(value)}. It takes values such as `);
+  }
+  expect((await state())[2]).toBe(before);
+});
+
+await step('a UISlider whose value falls while it rises', async () => {
+  for (const value of ['60', '20 left', '90']) {
+    await slider('Remaining').fill(value);
+    expect(Math.abs(parseFloat((await slider('Remaining').info()).value) - parseFloat(value))).toBeLessThan(1.5);
+  }
 });
 
 await step('an adjustable element of the app\'s own', async () => {
@@ -50,12 +63,19 @@ await step('an adjustable element of the app\'s own', async () => {
   expect(await failure(() => slider('Rating').fill('12'))).toMatch(/slider "Rating" value="10 of 10" can't be "12"\. The nearest it takes: 10 of 10$/);
 });
 
+await step('no longer than the timeout', async () => {
+  expect(await failure(() => slider('Year').fill('99999', { timeout: 1000 }))).toMatch(/slider "Year" value="2\D?\d+" isn't "99999" after 1000 ms/);
+});
+
 await step('a wheel', async () => {
   const wheel = app.getByRole('slider').last();
   for (const fruit of ['Cherry', 'Apple', 'Banana']) {
     await wheel.fill(fruit);
     await expect(app.getByTestId('values')).toHaveText(new RegExp(`${fruit}$`));
   }
+  await app.getByRole('slider').filter({ hasText: 'Banana' }).fill('Cherry');
+  await expect(app.getByTestId('values')).toHaveText(/Cherry$/);
+  await wheel.fill('Banana');
   expect(await failure(() => wheel.fill('Plum'))).toMatch(/It takes values such as Banana, Cherry, Apple$/);
 });
 

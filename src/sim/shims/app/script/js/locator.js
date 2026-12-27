@@ -165,7 +165,7 @@ class Locator {
   async fill(text, opts = {}) {
     const e = await this._one('fill', { ...opts, reach: true });
     if (e.role === 'slider') {
-      await internal.adjust(this, e, String(text));
+      await internal.adjust(this, e, String(text), opts.timeout ?? defaults.timeout);
     } else {
       await this._focus('fill', opts, e);
       await internal.fill('fill', text);

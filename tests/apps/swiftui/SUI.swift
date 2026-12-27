@@ -76,6 +76,7 @@ struct Sliders: View {
     @State var native: Float = 40
     @State var rating = 0
     @State var fruit = "Apple"
+    @State var year = 2000
     var body: some View {
         Form {
             Slider(value: $volume, in: 0...50) { Text("Volume") }
@@ -86,10 +87,29 @@ struct Sliders: View {
                 .accessibilityLabel("Rating")
                 .accessibilityValue("\(rating) of 10")
                 .accessibilityAdjustableAction { rating = min(max(rating + ($0 == .increment ? 1 : -1), 0), 10) }
+            RemainingSlider()
+            Text("Year").accessibilityElement().accessibilityLabel("Year").accessibilityValue("\(year)")
+                .accessibilityAdjustableAction { year += $0 == .increment ? 1 : -1 }
             Picker("Fruit", selection: $fruit) { ForEach(["Apple", "Banana", "Cherry"], id: \.self) { Text($0) } }.pickerStyle(.wheel)
             Text("\(volume) \(level) \(native) \(rating) \(fruit)").accessibilityIdentifier("values")
         }
     }
+}
+// It says how much is left, which falls while the slider rises.
+struct RemainingSlider: UIViewRepresentable {
+    final class Slider: UISlider {
+        override var accessibilityValue: String? {
+            get { "\(Int((100 - value).rounded())) left" }
+            set {}
+        }
+    }
+    func makeUIView(context: Context) -> Slider {
+        let slider = Slider()
+        slider.maximumValue = 100
+        slider.accessibilityLabel = "Remaining"
+        return slider
+    }
+    func updateUIView(_ slider: Slider, context: Context) {}
 }
 struct NativeSlider: UIViewRepresentable {
     @Binding var value: Float
