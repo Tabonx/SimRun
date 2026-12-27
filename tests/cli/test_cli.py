@@ -709,6 +709,8 @@ class Interface(unittest.TestCase):
                 file.write("no list")
         self.assertIn("keychain", simrun("state", "restore", "dev.cyan.sui", "whole", "-p", "default").stderr)
         self.assertTrue(os.path.exists(note))
+        with open(os.path.join(data, "States/dev.cyan.sui/whole/iOS/Keychain.plist"), "wb") as file:
+            plistlib.dump([{"class": "genp", "creator": "dev.cyan.sui"}], file)
         with open(keychain, "wb") as file:
             plistlib.dump({"version": 1, "items": [{"class": "genp", "creator": "dev.other"}]}, file)
         os.chmod(keychain, 0)

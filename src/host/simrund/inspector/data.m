@@ -238,7 +238,7 @@ static id KeyOf(NSDictionary *item) {
     [self add:[self rowOfItem:item] to:_items];
   }
   if (!items.count) {
-    [self add:SRInspectorNote(items ? @"No items." : @"The keychain file is damaged, and apps get an error from it.") to:_items];
+    [self add:SRInspectorNote(items ? @"No items." : @"The keychain file can’t be read, and apps get an error from it.") to:_items];
   } else if (items.count > kMostItems) {
     [self add:SRInspectorNote([NSString stringWithFormat:@"%lu more", (unsigned long)(items.count - kMostItems)]) to:_items];
   }
