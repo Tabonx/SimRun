@@ -40,5 +40,5 @@ It needs no entitlement and works with SIP on.
 - A program that writes where a phone has nowhere to write, such as `/tmp`, fails with `Operation not permitted`.
 - To see what an app was refused: `/usr/bin/log show --last 5m --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "MyApp"'`.
 
-The `isolation` check ([checks.md](checks.md)) covers the table. `SANDBOX=1 make check` confines the other checks' apps too; two
+The `isolation` check ([checks.md](checks.md)) covers the table. `SANDBOX=1 make check` confines the other checks' apps too, but no Watch app; two
 fail then, as they should: `isolation`, which first shows what an unconfined app reaches, and `camera`, which writes to `/tmp`.

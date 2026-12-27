@@ -60,7 +60,8 @@ bundle ID.
 ## Environment variables
 
 SimRun reads its variables (`SIMRUN_*`, `SIMNS_*`, `SIMRUND_*`) when it starts: from `simrun`'s environment when
-`simrun` starts it. An app gets the environment of the `simrun run` that launched it, so the component variables
+`simrun` starts it, which passes on no others but the basics such as `PATH`. The window that `simrun hub` opens gets only
+those that lead to its server, and `SIMAPP_EXTRA_INSERT`. An app gets the environment of the `simrun run` that launched it, so the component variables
 (`HID_VERBOSE=1`, `PBOARD_DISABLE=1`, `OS_ACTIVITY_DT_MODE=1`, …) go before `simrun run`; for a run from
 SimRun's window, set them under Run With… ▸ Arguments and environment.
 
