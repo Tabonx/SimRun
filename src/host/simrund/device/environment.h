@@ -16,7 +16,7 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 
 // A Simulator runtime: its RuntimeRoot, platform and version.
 @interface SRRuntime : NSObject
-@property (readonly) NSString *root, *version, *build;   // ".../RuntimeRoot", "27.1", "24A94401"
+@property (readonly) NSString *root, *version, *build;   // ".../RuntimeRoot" (its real path), "27.1", "24A94401"
 @property (readonly) SRPlatform platform;                // SRPlatformIOS, SRPlatformWatchOS
 @property (readonly) NSString *name;                     // "iOS 27.1 (24A94401)", "watchOS 27.0 (24R362)"
 + (instancetype)runtimeAtRoot:(NSString *)root;          // nil if it has no SystemVersion.plist

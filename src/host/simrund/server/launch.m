@@ -246,7 +246,7 @@
   }
   [_preparing addObject:r];
   [_templates templateForArgv:r.argv env:env bootstrap:^mach_port_t {
-    return [self newNamespaceIn:self->_simns[r.runtimeRoot.stringByStandardizingPath] container:nil];
+    return [self newNamespaceIn:self->_simns[r.runtimeRoot] container:nil];
   } then:^(SRTemplate *t) {
     [self->_preparing removeObject:r];
     r.launchTemplate = t;
@@ -397,7 +397,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     s.templateForHelper = ^(NSArray<NSString *> *argv, NSArray<NSString *> *env, void (^launch)(SRTemplate *)) {
       SRServer *me = weakSelf;
       [me->_helperTemplates templateForArgv:argv env:env bootstrap:^mach_port_t {
-        return [me newNamespaceIn:me->_simns[r.runtimeRoot.stringByStandardizingPath] container:nil];
+        return [me newNamespaceIn:me->_simns[r.runtimeRoot] container:nil];
       } then:launch];
     };
   }
@@ -406,7 +406,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     [weakSelf appsChanged];
   };
   NSString *err = nil;
-  mach_port_t ns = [self newNamespaceIn:_simns[r.runtimeRoot.stringByStandardizingPath] container:SRContainerOf(r)];
+  mach_port_t ns = [self newNamespaceIn:_simns[r.runtimeRoot] container:SRContainerOf(r)];
   int fds[3] = { r.fd0, r.fd1, r.fd2 };
   NSString *exe = r.argv.firstObject;
   [self willUseContainerOf:r];

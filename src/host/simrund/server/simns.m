@@ -5,7 +5,6 @@
 // The simns for `root`, started if there is none yet; nil if it can't be started. It is usable once it has said hello
 // (`control` set); requests for it wait in _pending until then.
 - (SRSimns *)simnsForRoot:(NSString *)root {
-  root = root.stringByStandardizingPath;
   if (!root.length) {
     return nil;
   }
@@ -122,14 +121,14 @@
     mach_port_deallocate(mach_task_self(), ns.control);
   }
   for (SRRequest *r in [_active copy]) {
-    if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
+    if ([r.runtimeRoot isEqualToString:ns.root]) {
       r.endedBecause = @"SimRun's helper simns died";
       [r.client send:@{ @"crash": @"SimRun's helper simns died, which ends the apps that used it\n" }];
       [r.session terminate];
     }
   }
   for (SRRequest *r in [_pending copy]) {
-    if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
+    if ([r.runtimeRoot isEqualToString:ns.root]) {
       [_pending removeObject:r];
       r.problem = @"SimRun's helper simns died while starting";
       [self launch:r];
@@ -260,7 +259,7 @@
     mach_msg(&ready, MACH_SEND_MSG, sizeof ready, 0, 0, 0, 0);
     LOG(@"ready (%@)", [SRRuntime runtimeAtRoot:ns.root].name ?: ns.root);
     for (SRRequest *r in [_pending copy]) {
-      if ([r.runtimeRoot.stringByStandardizingPath isEqualToString:ns.root]) {
+      if ([r.runtimeRoot isEqualToString:ns.root]) {
         [_pending removeObject:r];
         [self launchFromTemplate:r];
       }
@@ -273,7 +272,7 @@
 // SimRun's iPhone (the simns of its own iOS runtime) and its Apple Watch (the first watchOS runtime's simns, which the
 // first watch app starts) are paired once both are up (pairing.h).
 - (void)pairDevices {
-  SRSimns *phone = _simns[SREnvironment.runtimeRoot.stringByStandardizingPath], *watch = nil;
+  SRSimns *phone = _simns[SREnvironment.runtimeRoot], *watch = nil;
   for (SRSimns *ns in _simns.allValues) {
     if (ns.control && [[SRRuntime runtimeAtRoot:ns.root].platform isEqualToString:SRPlatformWatchOS]) {
       watch = ns;

@@ -17,7 +17,7 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
 - (NSDictionary *)conditionsOf:(SRRequest *)r {
   NSMutableDictionary *d = [(r.session ?: r.endedSession).conditions mutableCopy] ?: [NSMutableDictionary dictionary];
   NSString *date = SRValuesOf(r.env, @"CLOCK_DATE").lastObject;
-  d[@"location"] = _simns[r.runtimeRoot.stringByStandardizingPath].location;
+  d[@"location"] = _simns[r.runtimeRoot].location;
   d[@"date"] = date ? [NSDate dateWithTimeIntervalSince1970:date.doubleValue] : nil;
   d[@"state"] = d[@"state"] ?: @"foreground";
   return d;
@@ -50,7 +50,7 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
   NSDictionary *location = n.userInfo[@"location"], *rights = n.userInfo[@"privacy"];
   SRRequest *teller = [_active filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"session == %@", n.object]].firstObject;
   if (location) {
-    _simns[teller.runtimeRoot.stringByStandardizingPath].location = location.count ? location : nil;
+    _simns[teller.runtimeRoot].location = location.count ? location : nil;
   }
   for (SRRequest *r in rights && teller.bundleID ? _active : @[]) {
     if (r != teller && [r.bundleID isEqual:teller.bundleID] && [r.runtimeRoot isEqual:teller.runtimeRoot]) {

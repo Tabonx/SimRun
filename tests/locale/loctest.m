@@ -1,5 +1,7 @@
-// loctest — the locale, languages and time zone Foundation sees, and what the formatters make of them.
+// loctest — the locale, languages and time zone Foundation sees, what the formatters make of them, and the fonts that
+// text in other scripts gets.
 // Run with `simrun run build/tests/loctest`: the result should match the Mac's language & region settings (and time zone).
+#import <CoreText/CoreText.h>
 #import <Foundation/Foundation.h>
 #include <time.h>
 
@@ -35,6 +37,20 @@ int main(void) {
     printf("description        '%s'\n", [d descriptionWithLocale:NSLocale.currentLocale].UTF8String);
     printf("measurement uses   %s\n", [[NSLocale.currentLocale objectForKey:NSLocaleUsesMetricSystem] boolValue] ? "metric" : "imperial");
     printf("relative           '%s'\n", [[NSRelativeDateTimeFormatter new] localizedStringForDate:[NSDate dateWithTimeIntervalSinceNow:-3600] relativeToDate:NSDate.date].UTF8String);
+    CTFontRef system = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 17, NULL);
+    for (NSString *text in @[ @"简体中文", @"繁體中文", @"日本語のテキスト" ]) {
+      NSAttributedString *styled = [[NSAttributedString alloc] initWithString:text attributes:@{ (id)kCTFontAttributeName: (__bridge id)system }];
+      CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)styled);
+      for (id run in (__bridge NSArray *)CTLineGetGlyphRuns(line)) {
+        CTRunRef r = (__bridge CTRunRef)run;
+        CTFontRef font = CFDictionaryGetValue(CTRunGetAttributes(r), kCTFontAttributeName);
+        CGGlyph glyph = 0;
+        CTRunGetGlyphs(r, CFRangeMake(0, 1), &glyph);
+        printf("glyph              %d of %s in '%s'\n", glyph, [CFBridgingRelease(CTFontCopyPostScriptName(font)) UTF8String], text.UTF8String);
+      }
+      CFRelease(line);
+    }
+    CFRelease(system);
   }
   return 0;
 }

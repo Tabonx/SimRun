@@ -68,7 +68,8 @@ SRPlatform const SRPlatformWatchOS = @"watchOS";
     return nil;
   }
   SRRuntime *r = [SRRuntime new];
-  r->_root = root;
+  char real[PATH_MAX];
+  r->_root = realpath(root.fileSystemRepresentation, real) ? @(real) : root;
   r->_version = sv[@"ProductVersion"];
   r->_platform = platform;
   r->_build = [sv[@"ProductBuildVersion"] isKindOfClass:NSString.class] ? sv[@"ProductBuildVersion"] : @"";
@@ -322,7 +323,7 @@ static NSMutableDictionary<NSString *, SRDeviceType *> *gDeviceTypes;   // by bu
   }
   BOOL dir = NO;
   if ([NSFileManager.defaultManager fileExistsAtPath:spec isDirectory:&dir] && dir) {
-    SRRuntime *r = [SRRuntime runtimeAtRoot:spec.stringByStandardizingPath];
+    SRRuntime *r = [SRRuntime runtimeAtRoot:spec];
     return [r.platform isEqualToString:platform] ? r : nil;
   }
   if ([spec caseInsensitiveCompare:platform] == NSOrderedSame) {
@@ -474,7 +475,7 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   static CFAbsoluteTime changed;       // CoreSimulator knows a new one a moment later
   NSString *o = NSProcessInfo.processInfo.environment[@"SIMRUN_RUNTIME_ROOT"];
   if (o.length) {
-    return o.stringByStandardizingPath;
+    return [SRRuntime runtimeAtRoot:o].root ?: o;
   }
   NSSet *now = [NSSet setWithArray:ScannedRuntimeRoots()];
   @synchronized(self) {
@@ -497,7 +498,7 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
     return [SRRuntime runtimeAtRoot:[self runtimeRoot]];
   }
   NSString *o = [platform isEqualToString:SRPlatformWatchOS] ? NSProcessInfo.processInfo.environment[@"SIMRUN_WATCH_RUNTIME_ROOT"] : nil;
-  SRRuntime *r = o.length ? [SRRuntime runtimeAtRoot:o.stringByStandardizingPath] : nil;
+  SRRuntime *r = o.length ? [SRRuntime runtimeAtRoot:o] : nil;
   return [r.platform isEqualToString:platform] ? r : [self installedRuntimesForPlatform:platform].firstObject;
 }
 
@@ -634,7 +635,6 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   if (!R) {
     return @{};
   }
-  R = R.stringByStandardizingPath;   // the same in every process: LaunchServices' database is only for processes with its root
   SRRuntime *runtime = [SRRuntime runtimeAtRoot:R];
   if (!device) {
     device = [self defaultDeviceTypeForRuntime:runtime];

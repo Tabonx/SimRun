@@ -244,7 +244,8 @@ SimRun finds the installed iOS runtimes the way Xcode does, with `xcrun simctl l
 `DEVELOPER_DIR` when xcode-select points at the Command Line Tools, which have no simctl): they can be mounted
 under `/Library/Developer/CoreSimulator/Volumes` (disk images), under `/private/var/run/com.apple.security.cryptexd/mnt`
 (cryptexes) or installed in `/Library/Developer/CoreSimulator/Profiles/Runtimes`; those places are scanned only when
-simctl can't be run. SimRun has a runtime of its own: `SIMRUN_RUNTIME_ROOT`, else the one chosen in the **Settings** (a build
+simctl can't be run. A root has one spelling everywhere, its real path (`SRRuntime`): CoreText doesn't load the Chinese and
+Japanese fonts of a cryptex by `/var/run/…`, and LaunchServices' database is only for processes with its root. SimRun has a runtime of its own: `SIMRUN_RUNTIME_ROOT`, else the one chosen in the **Settings** (a build
 version, `SRRuntimeBuild` in its user defaults), else the newest installed iOS runtime that runs an iPhone of the usual size. It is read once at start, so a
 new choice takes effect when the server restarts; the Settings say so while the two differ. Its `simns --serve`, and with
 it the shared daemons (notifyd, cfprefsd, containermanagerd, trustd, securityd, nsurlsessiond, geod, locationd, systemsoundserver-simd), runs from that runtime.
