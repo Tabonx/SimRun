@@ -548,6 +548,11 @@ static NSString *Shared(NSString *variable, NSString *name) {
   return Shared(@"SIMRUN_SHADERS", [@"Shaders" stringByAppendingPathComponent:runtime.build]);
 }
 
++ (NSString *)simboxPath {
+  NSString *box = [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"simbox"];
+  return [NSFileManager.defaultManager isExecutableFileAtPath:box] ? box : [SRAppBundle().bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simbox"];
+}
+
 + (NSString *)watchAppsPath {
   return [[self dataDirectory] stringByAppendingPathComponent:@"Devices/WatchApps.plist"];
 }

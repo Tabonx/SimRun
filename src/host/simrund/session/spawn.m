@@ -15,7 +15,7 @@ static char **CStrings(NSArray<NSString *> *strings) {
 }
 
 int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, mach_port_t port, mach_port_t bootstrap,
-            const int fds[3], pid_t *pid) {
+            mach_port_t debugger, const int fds[3], pid_t *pid) {
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
   posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF);
@@ -25,6 +25,9 @@ int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, 
   SRSpawnAsApp(&attr);
   if (bootstrap) {
     posix_spawnattr_setspecialport_np(&attr, bootstrap, TASK_BOOTSTRAP_PORT);
+  }
+  if (debugger) {
+    posix_spawnattr_setexceptionports_np(&attr, EXC_MASK_SOFTWARE | EXC_MASK_BREAKPOINT, debugger, (exception_behavior_t)(EXCEPTION_DEFAULT | MACH_EXCEPTION_CODES), ARM_THREAD_STATE64);
   }
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);

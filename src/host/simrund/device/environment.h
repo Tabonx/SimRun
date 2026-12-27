@@ -128,6 +128,7 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 
 // SimRun's sim-side pieces, built for each platform: lib/ has iOS's, lib/watchos/ the same ones marked for the watchOS
 // Simulator. The methods without a platform are iOS's.
++ (NSString *)simboxPath;
 + (NSString *)simnsPath;                 // the simns helper
 + (NSString *)simnsPathForPlatform:(SRPlatform)platform;
 + (NSString *)libraryDirectory;          // xpcservices.dylib, app.dylib + SimFramebuffer

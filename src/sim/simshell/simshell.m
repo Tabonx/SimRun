@@ -89,7 +89,7 @@ static void ExitWithApp(void) {
 
 int main(int argc, char **argv) {
   ExitWithApp();
-  if (!SpeedUpPathSearch(SimDyld(__builtin_return_address(0)))) {
+  if (!SpeedUpPathSearch(mach_task_self(), (vm_address_t)SimDyld(__builtin_return_address(0)))) {
     fprintf(stderr, "[simshell] unknown dyld_sim: loading SpringBoard takes seconds\n");
   }
   if (argc != 2 || !LoadSpringBoard()) {
