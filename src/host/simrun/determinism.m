@@ -38,7 +38,7 @@ static BOOL IsNetwork(NSString *s) {
 NSString *DeterminismVariables(NSMutableDictionary *o, NSMutableDictionary<NSString *, NSString *> *vars) {
   NSString *clock = o[@"clock"], *date = o[@"date"], *zoneName = o[@"timeZone"], *seed = o[@"seed"], *network = o[@"network"];
   if (clock && ![@[ @"manual", @"jump" ] containsObject:clock] && !(NumberFrom(clock) > 0 && NumberFrom(clock) <= 100)) {
-    return [NSString stringWithFormat:@"--clock takes manual, jump or how many times faster than real time (up to 100), not %@", clock];
+    return [NSString stringWithFormat:@"--clock takes manual, jump or how many times faster than real time (up to 100, 0.1 is ten times slower), not %@", clock];
   }
   vars[@"CLOCK_RATE"] = clock;
   NSTimeZone *zone = zoneName ? [NSTimeZone timeZoneWithName:zoneName] : NSTimeZone.localTimeZone;

@@ -44,7 +44,7 @@ static const char kUsageText[] =
   "        --set <key>=<value>    start it with this setting (repeatable), as simrun set changes it later\n"
   "        --clock <speed>        the app's time: manual, which passes only while a script waits, jump, which skips\n"
   "                               what a script and the app only wait for, or how many times faster than real\n"
-  "                               time it passes\n"
+  "                               time it passes: 10, or 0.1 for ten times slower\n"
   "        --date <date>          the date the app starts at: 2026-01-31, 2026-01-31T09:30 (in its time zone) or\n"
   "                               2026-01-31T09:30:00Z\n"
   "        --time-zone <name>     the app's time zone, e.g. Europe/Prague\n"
