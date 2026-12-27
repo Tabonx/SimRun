@@ -374,7 +374,7 @@ class Runner:
             shell = f.readline()
         p = self.spawn([*(shlex.split(shell[2:]) if shell.startswith('#!') else ['/bin/zsh', '-f']), check.path,
                         *(['-k', self.args.test] if self.args.test else []),
-                        *(['--durations', '0'] if check.has_tests() else []), *(a for t in check.tests for a in ('-k', t))], env, out)
+                        *(['--durations', '0'] if check.has_tests() and sys.version_info >= (3, 12) else []), *(a for t in check.tests for a in ('-k', t))], env, out)
         try:
             status = self.wait(p, deadline, 'the script')
         finally:
@@ -555,7 +555,8 @@ def main():
         signal.signal(ended, lambda number, _: sys.exit(128 + number))
     start, results = time.monotonic(), []
     rounds = [[c.variant(f'{c.label}.{n + 1}') for c in checks] for n in range(args.repeat)] if args.repeat > 1 else [checks]
-    print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {' and '.join(f'{r.runtime['name']} ({r.runtime['buildversion']})' for r in runners)}, "
+    runtimes = ' and '.join('{name} ({buildversion})'.format(**r.runtime) for r in runners)
+    print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {runtimes}, "
           f"{args.jobs} at a time, load {os.getloadavg()[0]:.1f}", flush=True)
 
     def report(future):
