@@ -86,7 +86,6 @@ static CGPathRef Path(id v) {
   return (__bridge CGPathRef)CFBridgingRelease(p);
 }
 
-// Kinds (inspect.m SRKind) the Mac can't draw: they get the orange stand-in.
 // The Mac's class for a kind (inspect.m SRKind): the special classes are private, but the Mac's QuartzCore has them too.
 static Class ClassForKind(NSString *kind) {
   static NSDictionary *classes;
@@ -291,11 +290,11 @@ void SRApplyAppearance(CALayer *l, NSDictionary *p, BOOL opacity) {
   ApplyExtras(l, p);
 }
 
-CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p, BOOL on) {
+CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p) {
   NSString *kind = Str(p[@"kind"], @"layer");
   BOOL foreign = IsForeign(kind);
   BOOL uncopied = p[@"contents"] && !l.contents && ![p[@"contents"] isEqual:@"backingStore (empty)"];   // copied contents need none
-  if (!on || !(uncopied || foreign)) {
+  if (!uncopied && !foreign) {
     return nil;
   }
   if (!standIn) {
@@ -322,7 +321,6 @@ CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p, BOOL on)
 @implementation SRLayerMirror {
   NSMutableDictionary<NSNumber *, SRMirrorNode *> *_nodes;
   NSMutableDictionary<NSString *, id> *_images;   // pictures by name (inspect.m): CGImages
-  NSMapTable<CALayer *, NSNumber *> *_layerNodes;   // layer (or stand-in) -> its node, for picking
 }
 
 - (instancetype)init {
@@ -330,9 +328,7 @@ CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p, BOOL on)
     return nil;
   }
   _nodes = [NSMutableDictionary dictionary];
-  _layerNodes = [NSMapTable weakToStrongObjectsMapTable];
   _images = [NSMutableDictionary dictionary];
-  _showsPlaceholders = YES;
   _rootLayer = [CALayer layer];
   _rootLayer.geometryFlipped = YES;   // y down, as the app's screen
   _rootLayer.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
@@ -347,7 +343,6 @@ CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p, BOOL on)
   screen.nid = @1;
   screen.props = [NSMutableDictionary dictionary];
   screen.layer = _rootLayer;
-  [_layerNodes setObject:@1 forKey:_rootLayer];
   _rootLayer.sublayers = nil;
   _nodes[@1] = screen;
 }
@@ -358,15 +353,101 @@ CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p, BOOL on)
   return _nodes;
 }
 
-- (NSNumber *)nodeAtPoint:(CGPoint)p fromLayer:(CALayer *)layer {
-  CALayer *hit = [_rootLayer hitTest:[_rootLayer.superlayer ?: _rootLayer convertPoint:p fromLayer:layer]];
-  for (; hit; hit = hit.superlayer) {
-    NSNumber *n = [_layerNodes objectForKey:hit];
-    if (n) {
-      return n;
+// Liquid Glass is as large as the glass shapes in it, where it knows their size itself.
+- (BOOL)glass:(SRMirrorNode *)n isAt:(CGPoint)p {
+  NSMutableArray<NSNumber *> *todo = [NSMutableArray arrayWithArray:n.props[@"sublayers"] ?: @[]];
+  BOOL shaped = NO;
+  while (todo.count) {
+    SRMirrorNode *part = _nodes[todo.lastObject];
+    [todo removeLastObject];
+    [todo addObjectsFromArray:part.props[@"sublayers"] ?: @[]];
+    if ([part.props[@"kind"] isEqual:@"sdfElement"] && !CGRectIsEmpty(part.layer.bounds)) {
+      shaped = YES;
+      if (CGRectContainsPoint([part.layer convertRect:part.layer.bounds toLayer:n.layer], p)) {
+        return YES;
+      }
     }
   }
-  return nil;
+  return !shaped;
+}
+static const CGFloat kSeen = 0.02;
+static const CGFloat kNear = 4;   // points: between the letters of a text is the text
+- (BOOL)node:(NSNumber *)nid drawsAt:(CGPoint)p opacity:(CGFloat)opacity {
+  SRMirrorNode *n = _nodes[nid];
+  NSDictionary *props = n.props;
+  CGColorRef background = Color(props[@"backgroundColor"]);
+  if (opacity < kSeen || [props[@"compositingFilter"] isEqual:@"destOut"]) {
+    return NO;
+  }
+  if ([props[@"kind"] isEqual:@"backdrop"]) {
+    return [props[@"filters"] count] && [self glass:n isAt:p];
+  }
+  if (n.placeholder || (background && CGColorGetAlpha(background) * opacity >= kSeen)) {
+    return YES;
+  }
+  if (!props[@"borderWidth"] && !props[@"contentsImage"] && !props[@"path"] && !props[@"colors"] && !props[@"string"]) {
+    return NO;
+  }
+  CALayer *look = SRNewMirrorLayer(props[@"kind"]);
+  SRApplyAppearance(look, props, NO);
+  look.bounds = n.layer.bounds;
+  look.geometryFlipped = YES;
+  look.shadowOpacity = 0;
+  look.contents = (__bridge id)[self imageNamed:props[@"contentsImage"]];
+  enum { side = 2 * (int)kNear };
+  uint8_t pixels[side * side * 4] = {0};
+  CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+  CGContextRef context = CGBitmapContextCreate(pixels, side, side, 8, side * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+  CGColorSpaceRelease(space);
+  CGContextTranslateCTM(context, kNear - p.x, kNear - p.y);
+  [look renderInContext:context];
+  CGContextRelease(context);
+  for (int i = 3; i < side * side * 4; i += 4) {
+    if (pixels[i] / 255.0 * opacity >= kSeen) {
+      return YES;
+    }
+  }
+  return NO;
+}
+- (void)find:(NSNumber *)nid at:(CGPoint)p opacity:(CGFloat)opacity drawn:(NSMutableArray *)drawn clear:(NSMutableArray *)clear {
+  SRMirrorNode *n = _nodes[nid];
+  NSDictionary *props = n.props;
+  BOOL inside = CGRectContainsPoint(n.layer.bounds, p);
+  if (!n || Bool(props[@"hidden"], NO) || (Bool(props[@"masksToBounds"], NO) && !inside)) {
+    return;
+  }
+  opacity *= Num(props[@"opacity"], 1);
+  NSNumber *mask = props[@"mask"];
+  if (_nodes[mask ?: @0]) {
+    CALayer *m = _nodes[mask].layer;
+    CGPoint q = CGPointMake(p.x - m.position.x + m.anchorPoint.x * m.bounds.size.width + m.bounds.origin.x, p.y - m.position.y + m.anchorPoint.y * m.bounds.size.height + m.bounds.origin.y);
+    NSMutableArray *shows = [NSMutableArray array];
+    [self find:mask at:q opacity:1 drawn:shows clear:[NSMutableArray array]];
+    if (!shows.count) {
+      return;
+    }
+  }
+  NSArray<NSNumber *> *sublayers = [props[@"sublayers"] sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) {
+    return [@(self->_nodes[a].layer.zPosition) compare:@(self->_nodes[b].layer.zPosition)];
+  }];
+  NSMutableArray *glass = [NSMutableArray array];
+  for (NSNumber *c in sublayers.reverseObjectEnumerator) {
+    // SwiftUI has the glass over what is on it, and Core Animation draws that through it
+    BOOL holdsGlass = NO;
+    for (NSNumber *part in [@[ c ] arrayByAddingObjectsFromArray:_nodes[c].props[@"sublayers"] ?: @[]]) {
+      holdsGlass = holdsGlass || [_nodes[part].props[@"kind"] isEqual:@"backdrop"];
+    }
+    [self find:c at:[_nodes[c].layer convertPoint:p fromLayer:n.layer] opacity:opacity drawn:holdsGlass ? glass : drawn clear:clear];
+  }
+  [drawn addObjectsFromArray:glass];
+  if (inside && n.layer != _rootLayer) {
+    [[self node:nid drawsAt:p opacity:opacity] ? drawn : clear addObject:nid];
+  }
+}
+- (NSArray<NSNumber *> *)nodesAtPoint:(CGPoint)p {
+  NSMutableArray *drawn = [NSMutableArray array], *clear = [NSMutableArray array];
+  [self find:@1 at:p opacity:1 drawn:drawn clear:clear];
+  return [drawn arrayByAddingObjectsFromArray:clear];
 }
 - (CGRect)screenRectOfNode:(NSNumber *)nid {
   SRMirrorNode *n = _nodes[nid];
@@ -406,7 +487,6 @@ static CGImageRef NewPicture(NSDictionary *d) {
   n.nid = nid;
   n.props = [NSMutableDictionary dictionary];
   n.layer = SRNewMirrorLayer(kind);
-  [_layerNodes setObject:nid forKey:n.layer];
   return n;
 }
 
@@ -425,11 +505,8 @@ static CGImageRef NewPicture(NSDictionary *d) {
   SRApplyAppearance(l, p, YES);
   l.contents = (__bridge id)[self imageNamed:p[@"contentsImage"]];
   ApplyAnimations(l, p);
-  CALayer *standIn = SRUpdateStandIn(l, n.placeholder, p, _showsPlaceholders);
+  CALayer *standIn = SRUpdateStandIn(l, n.placeholder, p);
   BOOL changed = standIn != n.placeholder;
-  if (changed && standIn) {
-    [_layerNodes setObject:n.nid forKey:standIn];
-  }
   n.placeholder = standIn;
   return changed;
 }
@@ -564,21 +641,6 @@ static CGImageRef NewPicture(NSDictionary *d) {
   summary[@"changed"] = changed;
   summary[@"removed"] = removed;
   return summary;
-}
-
-- (void)setShowsPlaceholders:(BOOL)on {
-  if (on == _showsPlaceholders) {
-    return;
-  }
-  _showsPlaceholders = on;
-  [CATransaction begin];
-  [CATransaction setDisableActions:YES];
-  for (SRMirrorNode *n in _nodes.allValues) {
-    if ([self configure:n]) {
-      [self restructure:n];
-    }
-  }
-  [CATransaction commit];
 }
 
 // ---------------------------------------------------------------- text
@@ -830,7 +892,6 @@ static BOOL IsPlain(id v) {   // what JSON can hold too
   SRLayerMirror *c = [SRLayerMirror new];
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  c->_showsPlaceholders = _showsPlaceholders;
   c->_batchCount = _batchCount;
   [c->_images addEntriesFromDictionary:_images];
   [_nodes enumerateKeysAndObjectsUsingBlock:^(NSNumber *nid, SRMirrorNode *n, BOOL *stop) {

@@ -170,11 +170,13 @@ static const char kUsageText[] =
   "                             answer the app's file picker as if these were chosen (a save picker: the file to\n"
   "                             write, or a folder to write into), or cancel it: the picker open now, else the\n"
   "                             next one within --timeout (default 10 s). Without paths: what the open one asks for\n"
-  "  inspect <pid | app> [-p <profile>] [--watch] [--png <file> [--3d]] [--check] [--set <id> <key>=<json>]\n"
+  "  inspect <pid | app> [-p <profile>] [--watch] [--at <x>,<y>] [--png <file> [--3d]] [--check]\n"
+  "          [--set <id> <key>=<json>]\n"
   "                             print the app's layer tree as SimRun copies it (View > Show Layers shows it);\n"
-  "                             --watch: then a line per update until Ctrl-C; --png: save the copy as drawn on the\n"
-  "                             Mac (--3d: spread out in depth, as its 3D view); --check: compare the\n"
-  "                             live copy with a fresh one (exits 1 if they differ); --set: change a layer (hidden,\n"
+  "                             --watch: then a line per update until Ctrl-C; --at: only the layers at this point\n"
+  "                             of the screen, front to back, those that draw nothing there last; --png: save the\n"
+  "                             copy as drawn on the Mac (--3d: spread out in depth, as its 3D view); --check: compare\n"
+  "                             the live copy with a fresh one (exits 1 if they differ); --set: change a layer (hidden,\n"
   "                             opacity, masksToBounds, backgroundColor, borderWidth, borderColor, cornerRadius,\n"
   "                             position, size), e.g. --set 21 'backgroundColor=[1,0,0,1]'\n"
   "  webinspector <pid | app> [-p <profile>]\n"
@@ -481,7 +483,7 @@ static int Inspect(NSArray<NSString *> *args) {
     assign = a[setAt + 2];
     [a removeObjectsInRange:NSMakeRange(setAt, 3)];
   }
-  if (!Parse(a, @{ @"-p": @"profile", @"--profile": @"profile", @"--png": @"png", @"--watch": @"watch", @"--check": @"check", @"--3d": @"3d" },
+  if (!Parse(a, @{ @"-p": @"profile", @"--profile": @"profile", @"--png": @"png", @"--watch": @"watch", @"--check": @"check", @"--3d": @"3d", @"--at": @"at" },
              @[ @"--watch", @"--check", @"--3d" ], 1, 1, o, rest)) {
     return kUsage;
   }
@@ -499,8 +501,11 @@ static int Inspect(NSArray<NSString *> *args) {
                 : @{ @"id": @(nid.integerValue), @"key": [assign substringToIndex:eq.location] };
   }
   BOOL watch = [o[@"watch"] isEqual:@YES], check = [o[@"check"] isEqual:@YES], explode = [o[@"3d"] isEqual:@YES];
-  if ((check && (watch || o[@"png"])) || (explode && !o[@"png"]) || (set && (watch || check || o[@"png"]))) {
+  if ((check && (watch || o[@"png"])) || (explode && !o[@"png"]) || (set && (watch || check || o[@"png"])) || (o[@"at"] && (watch || check || set))) {
     return Usage();
+  }
+  if (o[@"at"] && [o[@"at"] rangeOfString:@"^[0-9.]+,[0-9.]+$" options:NSRegularExpressionSearch].location == NSNotFound) {
+    return FailWith(Error(@"usage", @"--at: %@ isn't a point such as 200,300", o[@"at"]), nil);
   }
   if (set) {
     return Done(System(@"layer", rest[0], set, o), @"set");
@@ -511,6 +516,7 @@ static int Inspect(NSArray<NSString *> *args) {
   req[@"3d"] = o[@"3d"];
   req[@"png"] = o[@"png"] ? @YES : nil;
   req[@"layers"] = gJSON ? @YES : nil;
+  req[@"at"] = [[o[@"at"] componentsSeparatedByString:@","] valueForKey:@"doubleValue"];
   NSDictionary *err = nil;
   int s = Connect(NO, &err);
   if (s < 0) {

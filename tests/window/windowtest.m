@@ -10,6 +10,7 @@
 #import "inspector/inspector.h"
 #import "inspector/layermirror.h"
 #import "inspector/layers.h"
+#import "inspector/layerscene.h"
 #import "inspector/log.h"
 #import "interface/installed.h"
 #import "run/question.h"
@@ -621,7 +622,7 @@ static void TestLog(NSString *dir) {
   Expect([[view valueForKeyPath:@"_note.stringValue"] isEqual:@"The file with its output is gone."], @"a log that is gone");
 }
 
-// An app with a window, a list and two cards in it.
+// An app with a window, a list and two cards in it, and a clear window over it all.
 @interface Layered : NSObject
 @property SRLayerMirror *layerMirror;
 @property (copy) void (^observer)(SRLayerMirror *, NSDictionary *);
@@ -651,11 +652,13 @@ static void TestLog(NSString *dir) {
 }
 - (void)draws {
   NSArray *color = @[ @0.9, @0.9, @0.95, @1 ];
-  [self send:@[ @{ @"id": @1, @"class": @"Screen", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"sublayers": @[ @2 ] },
+  [self send:@[ @{ @"id": @1, @"class": @"Screen", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"sublayers": @[ @2, @6 ] },
                 @{ @"id": @2, @"class": @"UIWindowLayer", @"view": @"UIWindow", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"backgroundColor": color, @"sublayers": @[ @3 ] },
                 @{ @"id": @3, @"class": @"CALayer", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"sublayers": @[ @4, @5 ] },
                 @{ @"id": @4, @"class": @"CALayer", @"view": @"Card", @"bounds": @[ @0, @0, @360, @100 ], @"position": @[ @200, @150 ], @"backgroundColor": @[ @1, @1, @1, @1 ], @"cornerRadius": @12 },
-                @{ @"id": @5, @"class": @"CALayer", @"view": @"Footer", @"bounds": @[ @0, @0, @360, @100 ], @"position": @[ @200, @700 ], @"backgroundColor": @[ @1, @1, @1, @1 ] } ] full:YES];
+                @{ @"id": @5, @"class": @"CALayer", @"view": @"Footer", @"bounds": @[ @0, @0, @360, @100 ], @"position": @[ @200, @700 ], @"backgroundColor": @[ @1, @1, @1, @1 ] },
+                @{ @"id": @6, @"class": @"UIWindowLayer", @"view": @"UIWindow", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"sublayers": @[ @7 ] },
+                @{ @"id": @7, @"class": @"CALayer", @"view": @"Overlay", @"viewController": @"OverlayController", @"bounds": @[ @0, @0, @400, @800 ], @"position": @[ @200, @400 ], @"backgroundColor": @[ @0, @0, @0, @0 ] } ] full:YES];
 }
 - (SRLayerMirror *)detachLayerMirror {
   SRLayerMirror *held = _layerMirror;
@@ -679,7 +682,8 @@ static void TestLog(NSString *dir) {
     }
     return self;
   }
-  output(@"result", [source containsString:@"[20.000000, 100.000000, 360.000000, 100.000000]"] ? @"[\"\\\"The Bear\\\"\"]" : @"null");
+  BOOL card = [source containsString:@"[20.000000, 100.000000, 360.000000, 100.000000], point = [200.000000, 150.000000]"];
+  output(@"result", card ? @"{\"element\":{\"locator\":\"app.getByRole('button', { name: 'Play' })\",\"value\":\"on\",\"frame\":{\"x\":180,\"y\":130,\"width\":40,\"height\":40}},\"texts\":[\"\\\"The Bear\\\"\"]}" : @"{\"texts\":[]}");
   return self;
 }
 - (void)cancel:(NSString *)why {
@@ -701,6 +705,25 @@ static NSString *Described(SRLayersView *view) {
   });
   return said;
 }
+// A gesture of the pointer over the layers.
+@interface Pointer : NSObject
+@property NSPoint locationInWindow;
+@property NSEventModifierFlags modifierFlags;
+@property CGFloat deltaX, deltaY, scrollingDeltaX, scrollingDeltaY, magnification;
+@property BOOL hasPreciseScrollingDeltas;
+@property NSInteger clickCount;
+@end
+@implementation Pointer
+@end
+static NSEvent *At(CGFloat x, CGFloat y, void (^with)(Pointer *)) {
+  Pointer *pointer = [Pointer new];
+  pointer.locationInWindow = NSMakePoint(x, y);
+  pointer.clickCount = 1;
+  if (with) {
+    with(pointer);
+  }
+  return (NSEvent *)pointer;
+}
 static void TestLayers(void) {
   Layered *app = [Layered new];
   SRLayersView *view = [SRLayersView new];
@@ -717,47 +740,54 @@ static void TestLayers(void) {
   Expect(!Described(view).length, @"an agent gets a view though none is picked");
   Press([view valueForKey:@"_pick"], YES);
   Expect([canvas hitTest:NSMakePoint(100, 200)] == canvas, @"Pick takes no clicks");
-  NSEvent * (^at)(CGFloat, CGFloat) = ^(CGFloat x, CGFloat y) {
-    return [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:NSMakePoint(x, y) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+  NSNumber * (^click)(CGFloat, CGFloat) = ^(CGFloat x, CGFloat y) {
+    [canvas mouseDown:At(x, y, nil)];
+    [canvas mouseUp:At(x, y, nil)];
+    return (NSNumber *)[view valueForKey:@"_selected"];
   };
-  [canvas mouseDown:at(100, 325)];
-  [canvas mouseUp:at(100, 325)];
-  Expect([[view valueForKey:@"_selected"] isEqual:@4], [NSString stringWithFormat:@"a click on the card picks %@", [view valueForKey:@"_selected"]]);
+  [canvas mouseMoved:At(100, 325, nil)];
+  Expect(CGRectEqualToRect([[canvas valueForKey:@"_hover"] frame], CGRectMake(10, 300, 180, 50)), @"the pointer over the card doesn't outline it");
+  NSMutableArray *clicked = [NSMutableArray array];
+  for (int i = 0; i < 6; i++) {
+    [clicked addObject:click(100, 325)];
+  }
+  Expect([clicked isEqual:@[ @4, @2, @7, @6, @3, @4 ]], [@"clicks on the card under a clear window pick " stringByAppendingString:[clicked componentsJoinedByString:@", "]]);
   CGRect outline = [[canvas valueForKey:@"_outline"] frame];
   Expect(CGRectEqualToRect(outline, CGRectMake(10, 300, 180, 50)), [@"the outline is at " stringByAppendingString:NSStringFromRect(outline)]);
-  Expect(![Enabled(view) containsObject:@"Clips to bounds"] && [Enabled(view) containsObject:@"3D"] && [Enabled(view) containsObject:@"Freeze"] && [Enabled(view) containsObject:@"Copy for Agent"],
+  Expect(![Enabled(view) containsObject:@"Clips to bounds"] && [Enabled(view) containsObject:@"Copy for Agent"],
          [@"while looking one can use " stringByAppendingString:[Enabled(view) componentsJoinedByString:@", "]]);
   void (^edit)(NSNumber *, NSString *, id) = [view valueForKeyPath:@"_attributes.onEdit"];
   edit(@4, @"cornerRadius", @16);
   NSString *text = Described(view);
   Expect(!app.edit && ![text containsString:@"by hand"], @"an edit while looking");
-  for (NSString *has in @[ @"Card", @"#4", @"UIWindow > Card", @"x 20, y 100, 360 × 100", @"Texts in it: \"The Bear\"" ]) {
+  for (NSString *has in @[ @"Card", @"#4", @"UIWindow > Card", @"x 20, y 100, 360 × 100", @"clicked on the app’s screen at 200, 150", @"Texts in it: \"The Bear\"",
+                         @"app.getByRole('button', { name: 'Play' }), value “on”, x 180, y 130, 40 × 40" ]) {
     Expect([text containsString:has], [NSString stringWithFormat:@"Copy for Agent leaves out %@:\n%@", has, text]);
   }
-  for (NSArray *says in @[ @[], @[ @"exception", @"no" ], @[ @"result", @"[]" ] ]) {
+  for (NSArray *says in @[ @[], @[ @"exception", @"no" ], @[ @"result", @"{\"texts\":[]}" ] ]) {
     app.says = says;
     text = Described(view);
-    Expect([text containsString:@"The texts in it couldn’t be read."] == ![says containsObject:@"[]"] && ![text containsString:@"Texts in it"], [NSString stringWithFormat:@"after %@ an agent gets\n%@", says, text]);
+    Expect([text containsString:@"Its accessibility element couldn’t be read."] == ![says containsObject:@"result"] && ![text containsString:@"Texts in it"], [NSString stringWithFormat:@"after %@ an agent gets\n%@", says, text]);
   }
   app.says = nil;
   id tree = [view valueForKey:@"_tree"];
   for (NSString *filter in @[ @"nothing has it", @"" ]) {
     [[tree valueForKey:@"_search"] setStringValue:filter];
     [tree controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:nil]];
-    Expect([[tree valueForKeyPath:@"_outline.numberOfRows"] integerValue] == (filter.length ? 0 : 3), @"the rows that the filter leaves");
+    Expect([[tree valueForKeyPath:@"_outline.numberOfRows"] integerValue] == (filter.length ? 0 : 6), @"the rows that the filter leaves");
     [tree setValue:@YES forKey:@"showsAllLayers"];
     [tree setValue:@NO forKey:@"showsAllLayers"];
     Expect([[view valueForKey:@"_selected"] isEqual:@4], @"what the filter hides isn't selected any more");
   }
   Expect([[tree valueForKeyPath:@"_outline.selectedRow"] integerValue] == 1, @"the selected view isn't found again without the filter");
   [tree setValue:@YES forKey:@"showsAllLayers"];
-  ((void (*)(id, SEL, NSNumber *, BOOL))objc_msgSend)(view, @selector(select:fromTree:), @3, NO);
+  ((void (*)(id, SEL, NSNumber *, NSValue *))objc_msgSend)(view, @selector(select:at:), @3, nil);
   [tree setValue:@NO forKey:@"showsAllLayers"];
   [tree setValue:@YES forKey:@"showsAllLayers"];
   NSOutlineView *rows = [tree valueForKey:@"_outline"];
-  Expect([[view valueForKey:@"_selected"] isEqual:@2] && [[rows itemAtRow:rows.selectedRow] isEqual:@2], @"the tree marks another layer than the one selected");
+  Expect([[view valueForKey:@"_selected"] isEqual:@3] && [[rows itemAtRow:rows.selectedRow] isEqual:@3], @"the tree marks another layer than the one selected");
   [tree setValue:@NO forKey:@"showsAllLayers"];
-  ((void (*)(id, SEL, NSNumber *, BOOL))objc_msgSend)(view, @selector(select:fromTree:), @4, NO);
+  ((void (*)(id, SEL, NSNumber *, NSValue *))objc_msgSend)(view, @selector(select:at:), @4, nil);
 
   app.inControl = YES;
   [view show:(SRSession *)app];
@@ -766,21 +796,81 @@ static void TestLayers(void) {
   edit(@4, @"cornerRadius", @20);
   Expect([Described(view) containsString:@"Card #4: cornerRadius from 12 to 20 (now 16)"], Described(view));
 
-  void (^arm)(NSInteger, NSInteger) = ^(NSInteger when, NSInteger count) {
-    ((void (*)(id, SEL, NSInteger, NSInteger))objc_msgSend)(view, @selector(arm:count:), when, count);
+  NSSegmentedControl *look = [view valueForKey:@"_look"];
+  void (^lookAt)(NSInteger) = ^(NSInteger segment) {
+    look.selectedSegment = segment;
+    Press(look, YES);
   };
-  arm(1, 1);
-  Expect([status() isEqual:@"Freezes after 1 more update"], status());
-  [app send:@[ @{ @"id": @4, @"cornerRadius": @1 } ] full:NO];
+  SRLayerScene * (^scene)(void) = ^SRLayerScene * {
+    return [canvas valueForKey:@"scene"];
+  };
+  [canvas magnifyWithEvent:At(150, 300, ^(Pointer *p) {
+    p.magnification = 1;
+  })];
+  Expect(look.selectedSegment == 1 && scene().zoom == 1, @"a pinch while picking doesn't zoom into the layers in 2D");
+  Expect(CGPointEqualToPoint([scene() screenPointAt:CGPointMake(150, 300) ofNode:@1], CGPointMake(300, 200)), @"what is under the pointer moves in a pinch");
+  Expect([[canvas valueForKey:@"_outline"] isHidden] && ![[view valueForKeyPath:@"_attributes.editable"] boolValue], @"layers of a moment can be edited, or are outlined twice");
+  CGPoint pan = scene().pan;
+  [canvas scrollWheel:At(150, 300, ^(Pointer *p) {
+    p.scrollingDeltaX = 3;
+    p.scrollingDeltaY = -5;
+    p.hasPreciseScrollingDeltas = YES;
+  })];
+  Expect(CGPointEqualToPoint(scene().pan, CGPointMake(pan.x + 3, pan.y + 5)), @"two fingers don't move it with them");
+  [canvas scrollWheel:At(150, 300, ^(Pointer *p) {
+    p.scrollingDeltaY = 1;
+  })];
+  Expect(CGPointEqualToPoint(scene().pan, CGPointMake(pan.x + 3, pan.y - 5)), @"a mouse wheel doesn't move it");
+  for (NSNumber *lines in @[ @1000, @(-1000) ]) {
+    [canvas scrollWheel:At(150, 300, ^(Pointer *p) {
+      p.scrollingDeltaY = lines.doubleValue;
+      p.modifierFlags = NSEventModifierFlagOption;
+    })];
+    Expect(scene().zoom == (lines.intValue > 0 ? 16 : 0.1), [NSString stringWithFormat:@"⌥ and the wheel zoom to %g", scene().zoom]);
+  }
+  NSSegmentedControl *zoom = [view valueForKey:@"_zoom"];
+  zoom.trackingMode = NSSegmentSwitchTrackingSelectOne;   // a momentary one has a segment only while a click is on it
+  NSMutableArray *zooms = [NSMutableArray array];
+  for (NSNumber *segment in @[ @1, @2, @0, @0, @3 ]) {
+    zoom.selectedSegment = segment.integerValue;
+    Press(zoom, YES);
+    [zooms addObject:@(scene().zoom)];
+  }
+  Expect([zooms isEqual:@[ @1, @1.5, @1, @0.75, @0.5 ]] && CGPointEqualToPoint(scene().pan, CGPointZero), [@"the zoom buttons give " stringByAppendingString:[zooms componentsJoinedByString:@", "]]);
+
+  void (^drag)(NSEventModifierFlags) = ^(NSEventModifierFlags flags) {
+    [canvas mouseDown:At(100, 100, nil)];
+    [canvas mouseDragged:At(190, 190, ^(Pointer *p) {
+      p.deltaX = 90;
+      p.deltaY = 1000;
+      p.modifierFlags = flags;
+    })];
+    [canvas mouseUp:At(190, 190, nil)];
+  };
+  drag(NSEventModifierFlagShift);
+  Expect(look.selectedSegment == 2 && fabs(scene().yaw - M_PI / 6) < 0.001 && !scene().pitch, @"a drag with Shift doesn't turn it about its vertical axis alone");
+  drag(0);
+  Expect(fabs(scene().yaw - M_PI / 3) < 0.001 && scene().pitch == M_PI_2, @"a drag doesn't turn it, or turns it upside down");
+  lookAt(2);
+  NSSlider *levels = [view valueForKey:@"_levels"];
+  Expect(levels.maxValue > 1 && levels.doubleValue == levels.maxValue, @"at first not all layers show");
+  Expect(scene().yaw > 0 && scene().yaw < 0.5 && CGPointEqualToPoint(scene().pan, CGPointZero), @"3D doesn't go back to where it starts");
+  CALayer *card = [[[scene() valueForKey:@"_planes"] objectForKey:@4] valueForKey:@"plane"];
+  CGPoint seen = [card convertPoint:CGPointMake(180, 50) toLayer:canvas.layer];
+  Expect([click(seen.x, seen.y) isEqual:@4] && [click(seen.x, seen.y) isEqual:@2], [NSString stringWithFormat:@"clicks on the card in 3D pick %@", [view valueForKey:@"_selected"]]);
+  [canvas mouseUp:At(1, 1, nil)];
+  Expect([click(seen.x, seen.y) isEqual:@4] && [Described(view) containsString:@"clicked on the app’s screen at 200, 150"], Described(view));
+
+  Expect([status() hasPrefix:@"As it was at "] && ![status() containsString:@"changed"], status());
   [app send:@[ @{ @"id": @3, @"sublayers": @[ @5 ] } ] full:NO];
-  Expect([status() hasPrefix:@"Frozen at "] && [status() hasSuffix:@", 1 update since"] && [[view valueForKey:@"_selected"] isEqual:@4], status());
-  Expect([Described(view) containsString:@"The texts in it couldn’t be read."], Described(view));
-  Expect(![[view valueForKeyPath:@"_attributes.editable"] boolValue] && [canvas hitTest:NSMakePoint(100, 200)] == canvas, @"frozen layers can be edited, or their clicks go to the app");
-  Press([view valueForKey:@"_threeD"], YES);
-  Press([view valueForKey:@"_freeze"], NO);
-  Expect(![view valueForKey:@"_selected"] && [status() isEqual:@"4 layers"] && [[view valueForKeyPath:@"_attributes.editable"] boolValue], [@"after a freeze: " stringByAppendingString:status()]);
-  Expect([[[canvas valueForKey:@"scene"] cameraLayer] superlayer] == canvas.layer, @"3D doesn't go on after a freeze");
+  Expect([status() hasSuffix:@"The app has changed since."] && [[view valueForKey:@"_selected"] isEqual:@4] && [Described(view) containsString:@"The app has changed since"], status());
+  CGFloat yaw = scene().yaw = 1;
+  Press([view valueForKey:@"_refresh"], YES);
+  Expect(look.selectedSegment == 2 && scene().yaw == yaw && ![status() containsString:@"changed"] && ![view valueForKey:@"_selected"], [@"after a refresh: " stringByAppendingString:status()]);
+  lookAt(0);
+  Expect(!scene() && [status() isEqual:@"6 layers"] && [[view valueForKeyPath:@"_attributes.editable"] boolValue], [@"live again: " stringByAppendingString:status()]);
   Expect([Described(view) containsString:@"#4: cornerRadius from 12 to 20 (the layer is gone)"], Described(view));
+  lookAt(2);
 
   void (^gone)(SRLayerMirror *, NSDictionary *) = app.observer;
   gone(app.layerMirror, nil);
@@ -1164,7 +1254,7 @@ static void Draw(NSString *dir) {
         [layers show:(SRSession *)app];
         [app draws];
         [[layers valueForKey:@"_tree"] performSelector:@selector(reloadNow)];
-        ((void (*)(id, SEL, NSNumber *, BOOL))objc_msgSend)(layers, @selector(select:fromTree:), @4, NO);
+        ((void (*)(id, SEL, NSNumber *, NSValue *))objc_msgSend)(layers, @selector(select:at:), @4, nil);
       }
       [data show:@"dev.test.notes" name:@"Notes" profile:nil enabled:may];
       [output show:log why:nil];

@@ -379,3 +379,15 @@ internal.locators = {
     }, {});
   },
 };
+
+// The shortest locator that finds `e` and nothing else among `elements`; a part of one has only its ref.
+internal.locatorOf = (e, elements) => {
+  const { getByTestId, getByRole, ref } = internal.locators, { role, name, id } = e;
+  const tries = [id && getByTestId(id), name && getByRole(role, { name }), name && getByRole(role, { name, exact: true })].filter(Boolean);
+  const finds = locator => {
+    const found = locator._select(elements);
+    return found.length === 1 && found[0] === e;
+  };
+  const same = getByRole(role, name ? { name, exact: true } : {}), i = same._select(elements).indexOf(e);
+  return tries.find(finds) ?? (i < 0 ? ref(e.ref) : same.nth(i));
+};

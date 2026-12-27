@@ -340,13 +340,23 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       return;
     }
     if (stage == 0) {
-      NSMutableDictionary *reply = [NSMutableDictionary dictionaryWithObject:m.treeDescription forKey:@"tree"];
+      NSArray *at = [d[@"at"] isKindOfClass:NSArray.class] && [d[@"at"] count] == 2 ? d[@"at"] : nil;
+      NSArray<NSNumber *> *there = at ? [m nodesAtPoint:CGPointMake([at[0] doubleValue], [at[1] doubleValue])] : nil;
+      NSMutableString *lines = [NSMutableString string];
+      for (NSNumber *nid in there) {
+        [lines appendFormat:@"%@\n", [m describeNode:nid]];
+      }
+      NSMutableDictionary *reply = [NSMutableDictionary dictionaryWithObject:at ? lines : m.treeDescription forKey:@"tree"];
       if ([d[@"layers"] isEqual:@YES]) {
-        reply[@"layers"] = m.layerList;
+        NSArray<NSDictionary *> *layers = m.layerList;
+        NSMutableArray *listed = [NSMutableArray array];
+        for (NSNumber *nid in there) {
+          [listed addObjectsFromArray:[layers filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"id == %@", nid]]];
+        }
+        reply[@"layers"] = at ? listed : layers;
       }
       if (png) {
-        // 3D: turned a little to the left and tilted back, as the 3D view in a run's window starts
-        NSData *data = explode ? [SRLayerScene PNGOfMirror:m size:CGSizeMake(1400, 1400) yaw:-0.55 pitch:0.3 spacing:0] : [m PNGWithScale:2];
+        NSData *data = explode ? [SRLayerScene PNGOfMirror:m size:CGSizeMake(1400, 1400)] : [m PNGWithScale:2];
         if (data) {
           reply[@"png"] = data;
         }

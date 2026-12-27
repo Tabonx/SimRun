@@ -201,7 +201,7 @@ minutes with no apps running.
 
   `simrun mcp` serves the same as tools over the Model Context Protocol ([cli.md](docs/cli.md#simrun-mcp)).
 - **See how your app is built, live**: View ▸ Show Layers (⌥⌘Y) is a view debugger like Xcode's that doesn't pause the
-  app. Click a view on the app's screen to find it in the tree, see the screen spread out in 3D or frozen, and try other values. `simrun inspect MyApp` prints the tree as text. See
+  app. Click a view on the app's screen to find it in the tree, zoom into the screen or spread it out in 3D, and try other values. `simrun inspect MyApp` prints the tree as text. See
   [inspect.md](docs/inspect.md).
 - **Try your app under other conditions**: View ▸ Show Inspector (⌥⌘I) attaches a panel to the app's window with its appearance, text size,
   language, accessibility settings, location, date, status bar and permissions, also those that a command has set.

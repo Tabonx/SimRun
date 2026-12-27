@@ -97,6 +97,15 @@ const app = Object.freeze(internal.named(internal.trackAll({
       await internal.ready();
       return (await internal.collect()).filter(e => all || e.visible);
     },
+    // the smallest element there, with the locator that finds it
+    at: async (x, y) => {
+      await internal.ready();
+      const elements = await internal.collect(), area = ({ width, height }) => width * height;
+      const [e] = internal.withParts(elements)
+        .filter(({ visible, visibleFrame: f }) => visible && x >= f.x && x < f.x + f.width && y >= f.y && y < f.y + f.height)
+        .sort((a, b) => area(a.visibleFrame) - area(b.visibleFrame));
+      return e && { ...e, locator: `app.${internal.locatorOf(e, elements)}` };
+    },
     tree: async ({ all = false } = {}) => {
       await internal.ready();
       return native.ax.tree(!!all);
