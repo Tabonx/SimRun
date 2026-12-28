@@ -1,6 +1,6 @@
 #!/bin/zsh
 # `simrun test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,jump-around timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around
+# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around
 cd $ROOT
 work=$TMP
 failures=0
@@ -177,6 +177,7 @@ check "a location" 0 "passed SUIUITests/testLocation()" --only SUIUITests/testLo
 fi
 
 # the first keyboard of a profile takes a busy Mac longer than XCTest or a clock that jumps waits
+# a server of its own: of two apps that type at once, kbd corrects neither
 if part ui-keyboard; then
 check "the keyboard" 0 'passed SUIUITests/testKeyboard()
 passed SUIUITests/testTextFieldTakesText()' --only SUIUITests/testKeyboard --only SUIUITests/testTextFieldTakesText build/xctest/SUI.xctestrun
