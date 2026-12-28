@@ -42,7 +42,7 @@ private func page(_ groups: [SRThings], _ change: (HubInput) -> Void = { _ in })
 }
 
 private func names(_ section: HubSection) -> [String] {
-  section.items.map { ($0 as? SRThing)?.name ?? ($0 as! SRPageRow).title }
+  section.items.map { ($0 as? SRThing)?.name ?? ($0 as! SRPageRow).title! }
 }
 
 @main struct PageTest {
@@ -57,7 +57,7 @@ private func names(_ section: HubSection) -> [String] {
   static func folds() {
     let runs = server("a", runs: [run("Left", in: "old", unused: true), run("Idle", in: "busy", unused: true), run("Used", in: "busy")])
     var all = page([runs, simulator()])
-    let old = runs.all[0].checkoutKey!
+    let old = runs.all[0].checkoutKey
     expect(all.sections.map(\.key), ["grid", old, "simulators"])
     expect(all.sections.map(names), [["Idle", "Used"], [], ["iPhone"]], "a checkout folds only when all its runs are unused")
     expect(all.sections[1].folded?.count, 1)
@@ -76,7 +76,7 @@ private func names(_ section: HubSection) -> [String] {
 
   static func filters() {
     let runs = server("a", runs: [run("One", in: "x"), run("Two", in: "y")])
-    let key = runs.all[1].checkoutKey!
+    let key = runs.all[1].checkoutKey
     let checkout = page([runs, simulator()]) {
       $0.page = key
       $0.names = [key: "y (work)"]
@@ -88,7 +88,7 @@ private func names(_ section: HubSection) -> [String] {
 
     let ended = page([runs]) {
       $0.page = HubPage.ended
-      $0.ended = ["B", "A"].map { SRThing.ended(["launchID": $0, "title": $0])! }
+      $0.ended = ["B", "A"].map { SRThing.ended(["launchID": $0, "title": $0]) }
     }
     expect(ended.sections.map(names), [["B", "A"]], "ended runs keep their order")
     expect(ended.subtitle, "2 runs")
@@ -99,7 +99,7 @@ private func names(_ section: HubSection) -> [String] {
     silent.setValue(Date(timeIntervalSinceNow: -120), forKey: "lastAnswer")
     let all = page([silent, other])
     expect(all.sections.map(\.key), ["b", "grid"])
-    expect(all.sections[0].header?.text, "Server 7 doesn’t answer · Last seen \(SRDescribeDuration(120)!) ago")
+    expect(all.sections[0].header?.text, "Server 7 doesn’t answer · Last seen \(SRDescribeDuration(120)) ago")
     expect(all.sections[0].header?.action, "Force Quit…")
     expect(page([silent, other]) { $0.search = "fine" }.sections.map(\.key), ["grid"], "a server without a match")
     expect(page([silent, other]) { $0.search = "lost" }.sections.map(\.key), ["b", "grid"])

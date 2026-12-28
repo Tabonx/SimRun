@@ -2,6 +2,7 @@
 #pragma once
 #import <Cocoa/Cocoa.h>
 
+NS_ASSUME_NONNULL_BEGIN
 // `front`: with the focus. Else right behind the window in front, whichever app's that is.
 static inline void SROpenWindow(NSWindow *window, BOOL front) {
   if (NSApp.activationPolicy != NSApplicationActivationPolicyRegular) {
@@ -21,3 +22,4 @@ static inline void SROpenWindow(NSWindow *window, BOOL front) {
   }
   [window orderWindow:first ? NSWindowBelow : NSWindowAbove relativeTo:first];
 }
+NS_ASSUME_NONNULL_END

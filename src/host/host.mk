@@ -25,18 +25,26 @@ $(BIN)/simrund: $(SIMRUND_OBJ) | $(BIN)
 	$(MAC_LINK) $(SIMRUND_OBJ) $(SIMRUND_LINK) -o $@
 
 # The interface's Swift is one module, which sees the Objective-C through swift.h and is seen by it through SimRun-Swift.h.
-# That header is only replaced when it says something else, so that an edit in Swift compiles no Objective-C.
+# That header is only replaced when it says something else, so that an edit in Swift compiles no Objective-C. swiftc compiles
+# again only what an edit in Swift can change. It doesn't see one in the headers, but it compiles all when a flag changes.
 SWIFT_SRC := $(wildcard $(foreach d,interface hub run,$(SIMRUND)/$(d)/*.swift))
-SWIFT_OBJ := $(OBJ)/mac/$(SIMRUND)/SimRun.o
+SWIFT_DIR := $(OBJ)/mac/swift
+SWIFT_OBJ := $(patsubst %.swift,$(SWIFT_DIR)/%.o,$(notdir $(SWIFT_SRC)))
 SWIFT_HEADER := $(GEN)/SimRun-Swift.h
 SWIFTFLAGS := -swift-version 6 -default-isolation MainActor
-$(SWIFT_OBJ): $(SWIFT_SRC) $(wildcard $(SIMRUND)/*.h $(SIMRUND)/*/*.h src/host/running/*.h) include/simrund_proto.h $(FLAGS_STAMP)
-	@mkdir -p $(@D) $(GEN)
-	$(MACSWIFT) $(SWIFTFLAGS) -module-name SimRun -parse-as-library -wmo -emit-object $(SWIFT_SRC) -Iinclude -I$(SIMRUND) -Isrc/host \
-	  -import-objc-header $(SIMRUND)/interface/swift.h -emit-objc-header-path $(SWIFT_HEADER).new -o $@
-	@touch $@   # swiftc leaves an object that comes out the same
+SWIFT_C := $(wildcard $(SIMRUND)/*.h $(SIMRUND)/*/*.h src/host/running/*.h) include/simrund_proto.h
+# a file that has been renamed is older than what was built
+$(SWIFT_DIR)/built: $(SWIFT_SRC) $(SWIFT_C) $(FLAGS_STAMP) $(if $(filter-out $(wildcard $(SWIFT_OBJ)),$(SWIFT_OBJ)),renamed)
+	@mkdir -p $(@D) $(GEN) && touch $@.new   # as old as what it reads, for an edit that comes meanwhile
+	@{ echo '{"": {"swift-dependencies": "$(SWIFT_DIR)/module.swiftdeps"}'; for f in $(basename $(SWIFT_SRC)); do \
+	  o=$(SWIFT_DIR)/$${f##*/}; echo ",\"$$f.swift\": {\"object\": \"$$o.o\", \"swift-dependencies\": \"$$o.swiftdeps\"}"; done; echo '}'; } > $(SWIFT_DIR)/files.json
+	$(MACSWIFT) $(SWIFTFLAGS) -DC$$(cat $(SWIFT_C) | md5 -q) -module-name SimRun -parse-as-library -incremental -output-file-map $(SWIFT_DIR)/files.json \
+	  -c $(SWIFT_SRC) -Iinclude -I$(SIMRUND) -Isrc/host -import-objc-header $(SIMRUND)/interface/swift.h -emit-module-path $(SWIFT_DIR)/SimRun.swiftmodule \
+	  -emit-objc-header-path $(SWIFT_HEADER).new
 	@cmp -s $(SWIFT_HEADER).new $(SWIFT_HEADER) || cp $(SWIFT_HEADER).new $(SWIFT_HEADER)
-$(SWIFT_HEADER): $(SWIFT_OBJ) ;
+	@mv $@.new $@
+$(SWIFT_OBJ) $(SWIFT_HEADER): $(SWIFT_DIR)/built ;
+.PHONY: renamed
 
 INTERFACE_OBJ := $(call mac_objs,$(INTERFACE_ONLY) $(addprefix $(SIMRUND)/,interface/shared.m hub/watch.m hub/presentation.m \
   hub/simdevice.m run/question.m session/stateview.m sim2host/camerahost.m) $(wildcard $(SIMRUND)/apps/*.m $(SIMRUND)/device/*.m)) \

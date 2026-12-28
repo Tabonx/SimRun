@@ -1,6 +1,6 @@
 import SwiftUI
 
-private let appName = SRAppName()!
+private let appName = SRAppName()
 
 struct SettingsView: View {
   @AppStorage(SRMenuBarKey, store: SRDefaults()) private var menuBarItem = true
@@ -10,7 +10,7 @@ struct SettingsView: View {
   @State private var chosenBuild: String? = SREnvironment.preferredRuntimeBuild
   @State private var runtimeInUse: String?
 
-  private let runtimes = SREnvironment.installedRuntimes() ?? []
+  private let runtimes = SREnvironment.installedRuntimes()
   private let newest = SREnvironment.newestRuntime()
 
   var body: some View {
@@ -23,9 +23,9 @@ struct SettingsView: View {
       }
       Section {
         Picker("Default iOS", selection: $chosenBuild) {
-          Text(newest.map { "Newest, \($0.name!)" } ?? "Newest").tag(String?.none)
+          Text(newest.map { "Newest, \($0.name)" } ?? "Newest").tag(String?.none)
           Divider()
-          ForEach(runtimes, id: \.build) { Text($0.name).tag(Optional($0.build!)) }
+          ForEach(runtimes, id: \.build) { Text($0.name).tag(Optional($0.build)) }
           if let chosenBuild, chosen == nil {
             Text("\(chosenBuild) (not installed)").tag(Optional(chosenBuild))
           }
@@ -109,7 +109,7 @@ struct SettingsView: View {
     menuBar.state = .on
     login.state = .on
     checks.frame.size = checks.fittingSize
-    let alert = SRAlert("Welcome to \(appName)", "It runs your apps in Mac windows and shows what agents run.")!
+    let alert = SRAlert("Welcome to \(appName)", "It runs your apps in Mac windows and shows what agents run.")
     alert.accessoryView = checks
     alert.addButton(withTitle: "Continue")
     alert.beginSheetModal(for: window) { response in
