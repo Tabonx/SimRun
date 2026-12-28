@@ -130,6 +130,12 @@ static NSString *LastWords(NSString *log) {
   if (log < 0) {
     return [NSString stringWithFormat:@"Can't write %@: %s", r.logPath, strerror(errno)];
   }
+  for (SRRequest *old in _ended) {
+    if ([old.logPath isEqual:r.logPath]) {
+      old.logPath = nil;
+      old.logReplaced = YES;
+    }
+  }
   r.fd0 = open("/dev/null", O_RDONLY | O_CLOEXEC);
   r.fd1 = log;
   r.fd2 = fcntl(log, F_DUPFD_CLOEXEC, 0);
@@ -387,7 +393,9 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
   void (^answer)(void) = ^{
     NSMutableDictionary *reply = [[self describeInstance:r] mutableCopy];
     [reply addEntriesFromDictionary:ended ? [self describeExit:ended] : @{}];
-    if (!r.logPath) {
+    if (r.logReplaced) {
+      [reply addEntriesFromDictionary:SRError(@"no_log", @"The log of %@ (pid %d) is gone, a newer run has taken its place. This one %@", r.title, r.pid, reply[@"exit"][@"reason"])];
+    } else if (!r.logPath) {
       [reply addEntriesFromDictionary:SRError(@"no_log", @"%@'s output goes to the terminal that ran it; `simrun run --detach` keeps it in a log", r.title)];
     }
     [client finish:reply];

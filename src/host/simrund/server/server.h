@@ -94,6 +94,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property SRSession *endedSession;                 // whose window it has then, for as long as that stays open: that one's, or the one it was to take over
 @property (readonly) pid_t pid;                     // the app's, also after it has exited
 @property NSString *logPath;                       // the file its output goes to, unless that is a client's terminal
+@property BOOL logReplaced;                        // a newer run writes to that file now
 @property (copy) void (^onLaunch)(NSString *error);   // the process has been started (nil) or can't be; called once
 // Runs `block` on the main thread once the app has exited (exitStatus: raw wait(2) status) and is off the running list.
 - (void)afterExit:(dispatch_block_t)block;

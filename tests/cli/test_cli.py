@@ -570,6 +570,21 @@ class WhichRun(unittest.TestCase):
         self.assertEqual({app["pid"] for app in simrun_json("list")[1]["apps"]}, live)
         self.assertEqual(simrun_json("logs", "FailTest", "-p", "ended")[1]["exit"]["reason"], "was quit")
 
+    def test_an_ended_run_does_not_show_the_log_of_the_next(self):
+        pid = launch(FAIL_TEST, "later")[1]["pid"]
+        while str(pid) in simrun("list").stdout:
+            time.sleep(0.1)
+        newer = launch(FAIL_TEST)[1]["pid"]
+        for ended in (False, True):
+            with self.subTest(newer_has_ended=ended):
+                status, reply = simrun_json("logs", str(pid))
+                self.assertEqual((status, reply.get("error", {}).get("code")), (1, "no_log"), reply)
+                self.assertEqual(reply["error"]["exit"]["signal"], "SIGABRT")
+                self.assertIn("FailTest: later", simrun("crash", str(pid)).stdout)
+                self.assertFalse({"log", "logTail"} & set(simrun_json("eval", str(pid), "1")[1]["error"]))
+                self.assertEqual(simrun_json("logs", str(newer))[1]["lines"], ["FailTest: "])
+            simrun("quit", str(newer))
+
 
 class Interface(unittest.TestCase):
     """what a person's click in the interface asks of the server"""

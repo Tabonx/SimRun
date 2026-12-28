@@ -85,10 +85,7 @@
       break;
     case SRTabLog: {
       looking = NO;
-      BOOL reused = !r.session && [_active indexOfObjectPassingTest:^BOOL(SRRequest *other, NSUInteger i, BOOL *stop) {
-        return r.logPath && [other.logPath isEqual:r.logPath];
-      }] != NSNotFound;
-      [(SRLogView *)inspector.tabs[SRTabLog] show:reused ? nil : r.logPath why:reused ? @"The log now belongs to a newer run." : @"Its output goes to the terminal that started it."];
+      [(SRLogView *)inspector.tabs[SRTabLog] show:r.logPath why:r.logReplaced ? @"The log now belongs to a newer run." : @"Its output goes to the terminal that started it."];
       break;
     }
   }
