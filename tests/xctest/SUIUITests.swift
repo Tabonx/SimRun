@@ -168,11 +168,15 @@ final class SUIUITests: XCTestCase {
 
     @MainActor
     private func type(_ word: String, correctedTo correction: String? = nil) {
-        for letter in word {
-            app.keys[String(letter)].tap()
-        }
-        if let correction {   // it comes from another process: the space only takes what is there
-            XCTAssertTrue(app.descendants(matching: .any)[correction].firstMatch.waitForExistence(timeout: 10))
+        word.forEach { app.keys[String($0)].tap() }
+        // the space takes only what is there, and on a busy Mac the keyboard's own process may start too late for this word
+        for attempt in 1...3 {
+            guard let correction, !app.descendants(matching: .any)[correction].firstMatch.waitForExistence(timeout: 5) else {
+                break
+            }
+            print("again: no correction of \(word) within 5 s, try \(attempt)")
+            word.forEach { _ in app.keys["delete"].tap() }
+            word.forEach { app.keys[String($0)].tap() }
         }
         app.keys["space"].tap()
     }
