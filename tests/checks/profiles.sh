@@ -44,7 +44,7 @@ empty() { python3 - $APPS/SUI.app <<'P'
 import os, plistlib, socket, struct, sys
 s = socket.socket(socket.AF_UNIX)
 s.connect(os.environ['SIMRUND_SOCKET'])
-data = plistlib.dumps({'action': 'run', 'argv': sys.argv[1:], 'env': {}, 'cwd': '/tmp', 'detach': True, 'headless': True, 'data': {}}, fmt=plistlib.FMT_BINARY)
+data = plistlib.dumps({'action': 'run', 'argv': sys.argv[1:], 'env': [], 'cwd': '/tmp', 'detach': True, 'headless': True, 'data': {}}, fmt=plistlib.FMT_BINARY)
 s.sendall(struct.pack('=I', len(data)) + data)
 reply = plistlib.loads(s.recv(struct.unpack('=I', s.recv(4, socket.MSG_WAITALL))[0], socket.MSG_WAITALL))
 print(reply)

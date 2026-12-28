@@ -13,8 +13,18 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
   return @{ @"error": s, @"code": code };
 }
 
+NSString *SRString(NSDictionary *d, NSString *key) {
+  id v = d[key];
+  return [v isKindOfClass:NSString.class] && [v length] ? v : nil;
+}
+double SRSeconds(NSDictionary *d, NSString *key, double otherwise) {
+  id v = d[key];
+  return [v isKindOfClass:NSNumber.class] ? MAX([v doubleValue], 0) : otherwise;
+}
+
 @implementation SRClient {
   int _sock;
+  int _stdio[3];                // the client's, until a run has it; -1: none
   dispatch_queue_t _queue;      // writes, off the main thread: the client may read slowly
   dispatch_source_t _hangup;
   BOOL _finished;               // on _queue
@@ -22,7 +32,7 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
 }
 - (instancetype)initForPerson:(void (^)(NSDictionary *))reply {
   if ((self = [super init])) {
-    _sock = -1;
+    _sock = _stdio[0] = _stdio[1] = _stdio[2] = -1;
     _queue = dispatch_queue_create("dev.simrun.client", DISPATCH_QUEUE_SERIAL);
     _reply = [reply copy];
   }
@@ -31,9 +41,10 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
 - (BOOL)isPerson {
   return _reply != nil;
 }
-- (instancetype)initWithSocket:(int)sock {
+- (instancetype)initWithSocket:(int)sock stdio:(const int[3])fds {
   if ((self = [super init])) {
     _sock = sock;
+    memcpy(_stdio, fds, sizeof _stdio);
     _queue = dispatch_queue_create("dev.simrun.client", DISPATCH_QUEUE_SERIAL);
     _hangup = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, sock, 0, dispatch_get_main_queue());
     dispatch_source_set_event_handler(_hangup, ^{   // keeps us until the answer has been sent
@@ -57,6 +68,23 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
     dispatch_resume(_hangup);
   }
   return self;
+}
+- (void)dealloc {
+  for (int i = 0; i < 3; i++) {
+    if (_stdio[i] >= 0) {
+      close(_stdio[i]);
+    }
+  }
+}
+- (BOOL)giveStdioTo:(SRRequest *)r {
+  if (_stdio[0] < 0 || _stdio[1] < 0 || _stdio[2] < 0) {
+    return NO;
+  }
+  r.fd0 = _stdio[0];
+  r.fd1 = _stdio[1];
+  r.fd2 = _stdio[2];
+  _stdio[0] = _stdio[1] = _stdio[2] = -1;
+  return YES;
 }
 - (void)send:(NSDictionary *)message {
   dispatch_async(_queue, ^{
@@ -235,14 +263,6 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
   return reply;
 }
 
-- (void)runDetached:(NSDictionary *)d client:(SRClient *)client {
-  NSString *replaced = SRString(d, @"replaces");
-  SRRequest *before = nil;
-  for (SRRequest *r in replaced ? [_active arrayByAddingObjectsFromArray:_ended] : @[]) {
-    before = [r.launchID isEqual:replaced] ? r : before;
-  }
-  [self runDetached:d client:client replacing:before];
-}
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client replacing:(SRRequest *)before {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
   double timeout = SRSeconds(d, @"timeout", 60);
@@ -369,7 +389,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
   }];
 }
 
-- (void)relaunch:(NSDictionary *)d client:(SRClient *)client {
+- (void)relaunchRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
   SRRequest *ended = nil, *r = [self instanceToLookAt:SRString(d, @"instance") profile:SRString(d, @"profile") ended:&ended error:&err] ?: ended;
   if (!r) {
@@ -434,13 +454,11 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
 }
 
 - (void)evalRequest:(NSDictionary *)d client:(SRClient *)client {
-  NSDictionary *err = nil;
-  SRRequest *r = [self instanceFor:d client:client error:&err];
-  NSString *source = [d[@"source"] isKindOfClass:NSString.class] ? d[@"source"] : nil;
-  if (!r || !source) {
-    [client finish:r ? SRError(@"usage", @"No script") : err];
+  SRRequest *r = [self instanceFor:d client:client];
+  if (!r) {
     return;
   }
+  NSString *source = d[@"source"];
   double timeout = SRSeconds(d, @"timeout", 60);
   uint32_t flags = ([d[@"snapshot"] isEqual:@YES] ? SR_SCRIPT_FLAG_SNAPSHOT : 0) | ([d[@"json"] isEqual:@YES] ? SR_SCRIPT_FLAG_JSON : 0);
   __block SRScriptRun *run = nil;

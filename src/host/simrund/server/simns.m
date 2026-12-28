@@ -371,4 +371,20 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
   }
   return m.p.port.name;
 }
+
+- (void)webinspectorRequest:(NSDictionary *)d client:(SRClient *)client {
+  SRRequest *r = [self instanceFor:d client:client];
+  if (!r) {
+    return;
+  }
+  mach_port_t daemon = SRSimnsLookUp(_simns[r.runtimeRoot].control, "com.apple.webinspector");
+  if (!daemon) {
+    [client finish:SRError(@"failed", @"This runtime has no web inspector")];
+    return;
+  }
+  mach_port_deallocate(mach_task_self(), daemon);
+  char path[1024];
+  simrund_webinspector_path([SRRuntime runtimeAtRoot:r.runtimeRoot].build.UTF8String, path, sizeof path);
+  [client finish:@{ @"socket": @(path) }];
+}
 @end

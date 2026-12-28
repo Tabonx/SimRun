@@ -2,105 +2,12 @@
 // code only.
 //
 // Every message is a uint32 length (host byte order) followed by a binary property list (a dictionary). A client sends
-// one request per connection; `action` says what it is:
-//   run         { argv: [string], env: [string], cwd: string, profile?, runtime?, device?, insert?, headless?: bool,
-//                 pick?: [string], owner?: string, while?: int }
-//               argv[0] is an .app bundle or a sim executable (absolute, or relative to cwd); the rest are the app's
-//               arguments. env is the client's environment, which the app inherits: the server adds the simulator
-//               environment itself (runtime, device, data container, injected libraries). profile: the app's data
-//               container to use (default: its default one); runtime: an installed iOS runtime (build, version, name
-//               or RuntimeRoot; default: SimRun's); device: a device type (identifier or name; default: the runtime's);
-//               insert: an extra sim dylib to inject; headless: no window until someone opens it, and the app gets
-//               pasteboards of its own; pick: files and folders its document pickers choose from, with no panel
-//               (docpickerhost.h); owner: the program behind the client (SROwnerOf): unless it is a terminal, the run is an
-//               agent's, whose window opens behind the others. The message carries the client's
-//               stdin/stdout/stderr as SCM_RIGHTS, so the app writes straight to the client's terminal.
-//               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status), before that
-//               { crash: string } if it crashed: why, as text (docs/reference.md); or
-//               { error: string } launch failed. Closing the connection before { exit } terminates the app (this is how
-//               Ctrl-C on the client propagates).
-//               With detach: true and no descriptors, the app outlives the connection and its output goes to a log file.
-//               One reply: the app as `list` describes it, plus seconds, once it is usable (it has drawn its first
-//               frame and takes scripts) and, with waitFor (a locator, as JavaScript), once that is visible; or an
-//               error after which no app is left running, unless the reply has its pid. timeout: seconds (default 60).
-//               Closing the connection before the reply quits the app, unless SimRun itself asked (owner).
-//               replaces, a launch ID: that run ends first, and this one gets its window's place. data:
-//               { state?: name, ends?: [string] }: the profile gets no data or that of the saved state first, which ends its runs;
-//               with `ends`, launch IDs, only those: if it has another, that is already_running. Nothing ends or is
-//               lost if there is no such build, device, runtime or state, or no copy can be made of a device build. From the request
-//               until the app has started, no other run gets the profile (already_running) and `retire` is refused, as with any
-//               launch. An error with shown: true is in the window that was to be taken over.
-//               launch: { name, args }: the system operation the app is launched for (system.md): openurl. With detach
-//               the reply waits for it, and is an error, the app running, if the app didn't get it.
-//   system      { instance, profile?, name: string, args?: dictionary, timeout?: number } what iOS does to an app
-//               (system.md): openurl, background, push… replies as eval's, the result as JSON; a suspended app is woken
-//               for it. openurl of an app that has exited launches it again as it was, and replies as relaunch does.
-//   conditions  { instance: string, profile? } -> { state: foreground | background | locked, settings?: { key: value }, stays?: string,
-//               privacy?: { service: right }, location?: { latitude, longitude } | { route, speed? }, date?: date }   what the app
-//               runs under, however it was set: `simrun set`'s settings that aren't at their default (none: it has no such
-//               settings), stays: the orientation that the app keeps though the device is held in another,
-//               "" if it turns or has asked for one of its own, what `simrun privacy` tells (of a suspended or busy app as it told last; none: it never has), what
-//               `simrun location` has set for all apps on its runtime, and the date it was launched at. It neither counts
-//               as using the app nor wakes it.
-//   relaunch    { instance: string, profile?, waitFor?, timeout?, owner? } -> as run with detach. Quits the app if it is
-//               still running, then repeats the request it came from, whoever made it. owner: who asks now (default: who
-//               ran it). The last reply, also an error, has the launchID of the new run and replaced: that
-//               of the run it repeats
-//   logs        { instance: string, profile? } -> the app as `list` describes it; exit as in an error reply if it isn't
-//               running any more (SimRun remembers the last 100), and no_log once a newer run has overwritten its log
-//   list        -> { instances: [ { launchID, pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log?,
-//               cwd?, owner, by, attached: bool, watched: bool, started, lastUsed } ], runs: string, protocol: int }
-//               launchID: this launch's alone, unlike a pid; any `instance` below takes it, and then means that one
-//               or none; cwd and owner: the client's folder and the program behind it (run's owner), by: "person" or "agent"
-//               headless: it has no window now; watched: a person looks at it
-//               attached: a client (`simrun run`, `simrun test`) waits for the app to end; runs: simrund_runs_dir()
-//               log: the file the app's output goes to, unless that is a client's terminal
-//   quit        { instance: string, profile?, ifUnused?: positive seconds } -> { ok: true }
-//               ifUnused: only that launch ID, still unused for that long, unwatched and with no waiting command
-//   screenshot  { instance: string, profile?, scale?: number } -> { png: data, scale: number } the app's screen, `scale` pixels a
-//               point (default, and at most, its own).
-//               instance: a launch ID, a pid, or an app (name, bundle ID or executable name), among the instances in `profile`
-//               when given; an app running in several profiles needs one.
-//   preview     { instance: string (a pid), height?: number, since?: number } -> { jpeg?: data, drawn: number }   a small
-//               screenshot, `height` pixels high, that doesn't count as using the app (none before its first frame);
-//               { unchanged: true } if the app has drawn nothing after the frame whose `drawn` is given as `since`
-//   front       { instance: string, profile?, owner?: string } -> { ok: true }   its window opens and comes to the front,
-//               for an agent (run's owner) behind the others. The launch ID
-//               of a run that crashed brings the window it has left
-//   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number,
-//               video?: string, sheet?: string }
-//               run JavaScript in the app (the script module, scripting.md), waiting for the app first if it is still
-//               launching. replies: { log: string } for each console line, { warning: string } for a probable mistake in
-//               the script; with snapshot, { snapshot: string } (the screen as text once the script has ended and the
-//               UI has settled); then { result: string } (the script's value, "" if none; with json, as JSON),
-//               { exception: string, code } (it threw, or ran out of time: message and where) or an error. timeout:
-//               seconds for all of it (default 60, 0: none). Closing the connection ends the script.
-//               video, sheet: absolute paths of a film of the app meanwhile and of a sheet of its frames; the last reply
-//               then has recording: { video?, sheet?, frames, seconds } or { error }
-//   pick        { instance: string, profile?, paths?: [string], cancel?: bool, timeout?: number }   answer the app's
-//               document picker as if `paths` (absolute) were chosen, or cancel it: the one open now, else the next
-//               one within timeout s (default 10). -> { chosen: [string] } what the app got. Neither paths nor cancel:
-//               -> { picker?: { panel, files, directories, multiple, types, extensions, name, description } } what
-//               the open one asks for. instance and profile as for screenshot.
-//   profiles    { app? } -> { apps: [ { id, profiles: [string] } ] }   the data containers each app has ("default" first)
-//               app: a bundle ID, or the path of an .app or executable
-//   state       { do: save | restore | delete, app: string, name: string, profile? } -> { id, name, profile, savedAt: date }
-//               { do: list, app?: string } -> { states: [ those ] }
-//               an app's data under a name (state.m). app: a running app, one that ran, a bundle ID or a path; profile:
-//               default the running app's. restore quits the app if it runs, and holds the profile meanwhile.
-//   runtimes    -> { runtimes: [ { name, version, build, root, current: bool } ] }   current: what SimRun runs on
-//   devices     { runtime? } -> { runtime: string, devices: [ { identifier, name, width, height, scale, default: bool } ] }
-//   status      -> { pid, runtime, instances: int, protocol: int }
-//   webinspector { instance: string, profile? } -> { socket: string }   where WebKit's inspectors reach the web views of
-//               the apps on that one's runtime (webkit.md); starts what listens there
-//   built       { products: string } -> { ok: true }   something was built in that folder: the templates (docs/launch.md) of
-//               the apps there are loaded anew before the next launch asks for them
-//   stop        -> { ok: true }, then SimRun quits (ending every app)
-//   retire      -> { ok: true }, then SimRun quits, if nobody uses it; else an error, code in_use
-// Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,
-// timeout, app_exited, launch_failed, already_running, script_failed, no_log, no_such_state or failed. An app that is gone also has log
-// and exit: { pid: int, process: string, reason: string, status: int | signal: string }, and after a crash
-// explanation: string, why?: string, where?: string, backtrace?: [string], report?: string.
+// one request per connection; `action` says which. src/host/simrund/server/requests.m has them all, with their fields and replies.
+//
+// Any request can be answered with { error: string, code: string } instead. code: usage (a missing field or one of a wrong type, too),
+// no_such_app, ambiguous_app, timeout, app_exited, launch_failed, already_running, script_failed, no_log, no_such_state, in_use or
+// failed. An app that is gone also has log and exit: { pid: int, process: string, reason: string, status: int | signal: string }, and
+// after a crash explanation: string, why?: string, where?: string, backtrace?: [string], report?: string.
 #pragma once
 #include <CoreFoundation/CoreFoundation.h>
 #include <fcntl.h>

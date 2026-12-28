@@ -95,6 +95,28 @@ NSString *SRContainerOf(SRRequest *r) {
   return capture && capture != owner && !kill(capture, 0);
 }
 
+- (void)profilesRequest:(NSDictionary *)d client:(SRClient *)client {
+  if (d[@"delete"] || d[@"copy"]) {
+    [client finish:[self changeProfilesRequest:d]];
+    return;
+  }
+  NSArray *ids = [SREnvironment containerIdentifiers];
+  if (SRString(d, @"app")) {
+    NSDictionary *none = nil;
+    NSString *ident = [self identifierOf:SRString(d, @"app") error:&none];
+    if (!ident) {
+      [client finish:none];
+      return;
+    }
+    ids = @[ ident ];
+  }
+  NSMutableArray *apps = [NSMutableArray array];
+  for (NSString *ident in ids) {
+    [apps addObject:@{ @"id": ident, @"profiles": [SREnvironment profilesForIdentifier:ident] }];
+  }
+  [client finish:@{ @"apps": apps }];
+}
+
 // `simrun profiles delete`: { id, deleted }, with the reasons as its error if it couldn't delete all of them.
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
   NSDictionary *err = nil;
