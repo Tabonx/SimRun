@@ -7,7 +7,12 @@
 //   runwindow.m what a run's window says and does
 //   simns.m     a simns per runtime, and the Mac-side services published in each
 //   launch.m    launching an app: its environment, its namespace, its session
-//   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
+//   clients.m   the socket (simrund_proto.h)
+//   requests.m  every request a client can send; the file of its topic answers it, in -<action>Request:client:
+//   run.m       reading a `run` request
+//   runs.m      the runs there are: list, front, quit
+//   screen.m    what a client sees of an app: screenshot, inspect, pick
+//   devices.m   the runtimes and device types there are
 //   lookup.m    which run a request means
 //   system.m    what iOS does to an app: openurl, background, push… (docs/system.md)
 //   inspector.m the inspector at a run's window, with a tab for each of these:
@@ -226,7 +231,8 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 
 // A client waiting for an answer that takes a while. Main thread, but for -send: and -finish:, which any may call.
 @interface SRClient : NSObject
-- (instancetype)initWithSocket:(int)sock;
+- (instancetype)initWithSocket:(int)sock stdio:(const int[3])fds;   // the client's stdio, which it owns; -1: none
+- (BOOL)giveStdioTo:(SRRequest *)r;         // NO: it hasn't got all three
 - (instancetype)initForPerson:(void (^)(NSDictionary *reply))reply;   // no program: a person in a window. Gets the last message, on the main thread
 @property (readonly, getter=isPerson) BOOL person;
 @property (copy) dispatch_block_t onGone;   // it hung up before -finish: (Ctrl-C, or it was killed)
@@ -237,10 +243,9 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 @end
 
 @interface SRServer (Detached)
-- (void)runDetached:(NSDictionary *)d client:(SRClient *)client;
-- (void)relaunch:(NSDictionary *)d client:(SRClient *)client;
+- (void)runDetached:(NSDictionary *)d client:(SRClient *)client replacing:(SRRequest *)before;
+- (void)relaunchRequest:(NSDictionary *)d client:(SRClient *)client;
 - (void)evalRequest:(NSDictionary *)d client:(SRClient *)client;
-- (void)logsRequest:(NSDictionary *)d client:(SRClient *)client;
 - (NSDictionary *)describeExit:(SRRequest *)r;   // { exit, log? } (simrund_proto.h)
 - (NSString *)openLogOf:(SRRequest *)r;          // its output goes to a file from the start; or why it can't
 - (void)quit:(SRRequest *)r after:(pid_t)pid;    // when process `pid` ends (0: none)
@@ -257,7 +262,6 @@ NSString *SRContainerOf(SRRequest *r);   // its data container
 - (void)willUseContainerOf:(SRRequest *)r;
 - (void)didUseContainerOf:(SRRequest *)r;
 - (NSString *)deleteContainerOf:(NSString *)ident profile:(NSString *)profile;   // in which it doesn't run; or why it can't
-- (NSDictionary *)changeProfilesRequest:(NSDictionary *)d;
 - (void)deleteUnusedProfiles;
 - (void)deleteOldCaches;
 @end
@@ -275,7 +279,6 @@ NSString *SRContainerOf(SRRequest *r);   // its data container
 - (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names;
 - (NSDictionary *)saveState:(NSString *)name of:(NSString *)ident profile:(NSString *)profile;   // or an error
 - (NSString *)deleteState:(NSString *)name of:(NSString *)ident;   // or why it can't
-- (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 - (NSString *)giveDataTo:(SRRequest *)r;   // `data`, while nothing runs in its profile; or why it can't
 @end
 
@@ -292,7 +295,6 @@ NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run);   //
 @interface SRServer (Conditions)
 // How many of the Mac's seconds app.waitForIdle() takes in it at most: 2, more while its animations or its clock are slow (core.js).
 - (NSTimeInterval)longestWaitOf:(SRRequest *)r;
-- (void)conditionsRequest:(NSDictionary *)d client:(SRClient *)client;
 - (void)conditionsChanged:(NSNotification *)n;
 - (void)apply:(NSDictionary *)change to:(SRRequest *)r;          // as conditionrows.h has it; for a person in control
 - (void)tell:(NSString *)what why:(NSString *)why in:(SRSession *)session;   // a person, at its window
@@ -315,16 +317,24 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name);   // 
 
 @interface SRServer (Lookup)
 - (NSArray<SRRequest *> *)runningInstances;
-- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // to use it
-- (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client error:(NSDictionary **)err;   // for the client to use it
+- (NSArray<SRRequest *> *)runsNamed:(NSString *)spec;   // running and ended
+- (SRRequest *)runWithID:(NSString *)launchID;           // running or ended
+// The running one a request means, for the client to use it.
+- (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client;   // nil: the client has been told why
+- (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client error:(NSDictionary **)err;
 - (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // which is no use
 // `ended`: with none running, the one that exited last among those it names. Several running are ambiguous, and have none.
 - (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile ended:(SRRequest **)ended error:(NSDictionary **)err;
-- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err;
 @end
 
 @interface SRServer (Clients)
 - (BOOL)startListening;
+@end
+
+@interface SRServer (Runs)
 - (NSDictionary *)describeInstance:(SRRequest *)r;
-- (NSString *)prepareClientRun:(SRRequest *)r request:(NSDictionary *)d;
+@end
+
+@interface SRServer (Run)
+- (NSString *)prepareClientRun:(SRRequest *)r request:(NSDictionary *)d;   // whose types have been checked; why it can't run, or nil
 @end

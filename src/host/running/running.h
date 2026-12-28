@@ -36,7 +36,7 @@ NSString *SRAppKind(void);
 NSString *SRSimrunCommand(void);
 
 // These two block: call them off the main thread.
-// Every SimRun, plus { memory, apps: as `list` describes them (simrund_proto.h) plus memory, error?: why it didn't answer }.
+// Every SimRun, plus { memory, apps: as `list` describes them (server/requests.m) plus memory, error?: why it didn't answer }.
 NSArray<NSDictionary *> *SRRunningServers(void);
 // One request to the SimRun at `socket`, and its (last) answer. One that takes longer than `timeout` seconds is an error, code
 // no_answer.
@@ -54,7 +54,7 @@ BOOL SRIsPerson(NSString *owner);
 // The work tree `path` is in, or for something Xcode built, the project's: { branch?, root: its path, folder: its name,
 // repository: that too, or the name of the one a linked work tree belongs to }.
 NSDictionary *SRWorkTreeOf(NSString *path);
-// Where `run` is from and what tells it apart from `others`, all as `list` or a record describes them (simrund_proto.h):
+// Where `run` is from and what tells it apart from `others`, all as `list` or a record describes them (server/requests.m):
 // "notes, feature/sync", with its profile if another run of the app is from there too, and if that has the same, with its
 // device or pid.
 NSString *SRRunPlace(NSDictionary *run, NSArray<NSDictionary *> *others);

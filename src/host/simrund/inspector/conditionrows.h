@@ -2,7 +2,7 @@
 #pragma once
 #import <Foundation/Foundation.h>
 
-// `conditions`: as `simrund_proto.h` has them, and next: the date of the next launch, NSNull for the Mac's; `languages`: the app's.
+// `conditions`: as `server/requests.m` has them, and next: the date of the next launch, NSNull for the Mac's; `languages`: the app's.
 // A row: { section, name, value, changed: bool, choices: [choice], note?, reset?: change, relaunch?: bool, index?: the choice that is chosen }
 // A choice: { title, on: bool, change | choices | neither: only says something }, {} between two groups.
 // A change, for SRServer -apply:to:: { set: { key: value } }, { perform: operation, args }, { date: NSDate or NSNull }, { ask: for what }.

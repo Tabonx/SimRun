@@ -12,7 +12,7 @@ static NSString *JSON(id object) {
 
 NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run) {
   NSDictionary *launch = run[@"launch"];
-  return [launch isKindOfClass:NSDictionary.class] && [NSJSONSerialization isValidJSONObject:launch] ? @{ @"SYSTEM_LAUNCH": JSON(launch) } : nil;
+  return launch ? @{ @"SYSTEM_LAUNCH": JSON(launch) } : nil;
 }
 
 // A copy of simstore in a bundle that says it is the app: storekitd knows its clients by theirs. nil if the app is gone.
@@ -52,12 +52,8 @@ static NSString *StoreRuntime(NSString *container) {
 
 @implementation SRServer (System)
 - (void)systemRequest:(NSDictionary *)d client:(SRClient *)client {
-  NSString *name = SRString(d, @"name");
-  NSDictionary *args = [d[@"args"] isKindOfClass:NSDictionary.class] ? d[@"args"] : @{};
-  if (!name || ![NSJSONSerialization isValidJSONObject:args]) {
-    [client finish:SRError(@"usage", @"Bad request")];
-    return;
-  }
+  NSString *name = d[@"name"];
+  NSDictionary *args = d[@"args"] ?: @{};
   NSDictionary *err = nil;
   SRRequest *r = [self instanceFor:d client:client error:&err];
   BOOL launches = [name isEqual:@"openurl"] || [name isEqual:@"notifications-tap"] || ([name isEqual:@"push"] && [args[@"tap"] isEqual:@YES]);
@@ -68,7 +64,7 @@ static NSString *StoreRuntime(NSString *container) {
   if (launches && [err[@"code"] isEqual:@"app_exited"]) {
     NSMutableDictionary *again = [d mutableCopy];
     again[@"launch"] = @{ @"name": name, @"args": args };
-    [self relaunch:again client:client];
+    [self relaunchRequest:again client:client];
     return;
   }
   if (!r && [name isEqual:@"store"]) {

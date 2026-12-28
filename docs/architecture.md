@@ -23,7 +23,7 @@ the interface (SimRun.app) ─▶   │                             (IOSurface, 
   runs only through the servers' sockets and what is on disk. Quitting it ends nothing.
 - **The server** hosts the apps. `simrun` and the interface start it when they need one, and it exits after an idle hour. It is a
   bundle of its own (`Contents/Helpers/SimRun.app`), because with one bundle ID for both, opening SimRun reached the server.
-- **`simrun`** sends one request per connection (`include/simrund_proto.h`), with the terminal's arguments, environment and stdio.
+- **`simrun`** sends one request per connection (`include/simrund_proto.h`, the requests in `src/host/simrund/server/requests.m`), with the terminal's arguments, environment and stdio.
 - The server is spawned responsible for itself, so macOS asks for the microphone for SimRun and not for the terminal.
 
 `make` builds SimRun Dev (`dev.simrun.dev`), `make RELEASE=1` and `tools/publish` build SimRun (`dev.simrun.SimRun`). Each has its

@@ -181,10 +181,8 @@ static NSArray<NSString *> *Called(NSString *name) {
     return [SREnvironment containerIdentifierForExecutable:bundle ? [SRAppInfo infoWithPath:app].executablePath : app];
   }
   NSMutableOrderedSet<NSString *> *ran = [NSMutableOrderedSet orderedSet];
-  for (SRRequest *r in [[self runningInstances] arrayByAddingObjectsFromArray:_ended]) {
-    if ([self instanceMatching:app profile:nil among:@[ r ] error:nil]) {
-      [ran addObject:r.identifier];
-    }
+  for (SRRequest *r in [self runsNamed:app]) {
+    [ran addObject:r.identifier];
   }
   BOOL (^known)(NSString *) = ^(NSString *ident) {
     return (BOOL)([SREnvironment.containerIdentifiers containsObject:ident] || SRSavedStates(ident).count);

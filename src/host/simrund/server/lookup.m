@@ -21,56 +21,13 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
   return [names componentsJoinedByString:@", "];
 }
 
-// The running instance `spec` names: a pid, a launch ID, or an app (its name, bundle ID, executable name or path); among those in
-// `profile` if one is given ("default" too). Several matching instances are an error.
-- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
-  SRRequest *r = [self instanceToLookAt:spec profile:profile error:err];
-  [r askedFor];
-  return r;
-}
-- (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client error:(NSDictionary **)err {
-  if (!client.isPerson) {
-    return [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:err];
-  }
-  SRRequest *r = [self instanceToLookAt:SRString(d, @"instance") profile:nil error:err];
-  [r.session used];
-  return r;
-}
-- (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
-  return [self instanceToLookAt:spec profile:profile ended:NULL error:err];
-}
-- (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile ended:(SRRequest **)ended error:(NSDictionary **)err {
-  NSDictionary *why = nil;
-  SRRequest *r = [self instanceMatching:spec profile:profile among:[self runningInstances] error:&why], *last = nil;
-  if ([why[@"code"] isEqual:@"no_such_app"]) {
-    for (SRRequest *old in _ended) {
-      last = [self instanceMatching:spec profile:profile among:@[ old ] error:nil] ?: last;
-    }
-  }
-  if (last) {
-    NSMutableDictionary *d = [[self describeExit:last] mutableCopy];
-    [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ isn't running: it %@", last.title, d[@"exit"][@"reason"])];
-    why = d;
-  }
-  if (ended) {
-    *ended = last;
-  }
-  if (err) {
-    *err = why;
-  }
-  return r;
-}
-- (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err {
-  NSDictionary *__autoreleasing ignored;
-  err = err ? err : &ignored;
-  if (!spec) {
-    *err = SRError(@"usage", @"Which app? Give a pid or an app (simrun list shows them)");
-    return nil;
-  }
+// Those among `runs` that `spec` names: a pid, a launch ID, or an app (its name, bundle ID, executable name or path); in `profile`
+// if one is given ("default" too).
+static NSArray<SRRequest *> *Matching(NSString *spec, NSString *profile, NSArray<SRRequest *> *runs) {
   BOOL byPid = [spec rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound;
   NSString *want = [SREnvironment normalizedProfile:profile];
   NSMutableArray<SRRequest *> *found = [NSMutableArray array];
-  for (SRRequest *r in instances) {
+  for (SRRequest *r in spec ? runs : @[]) {
     if (profile && ![SREnvironment profile:r.profile isProfile:want]) {
       continue;
     }
@@ -83,16 +40,67 @@ static NSString *Named(NSArray<SRRequest *> *apps) {
       [found addObject:r];
     }
   }
+  return found;
+}
+
+- (NSArray<SRRequest *> *)runsNamed:(NSString *)spec {
+  return Matching(spec, nil, [[self runningInstances] arrayByAddingObjectsFromArray:_ended]);
+}
+- (SRRequest *)runWithID:(NSString *)launchID {
+  for (SRRequest *r in [_active arrayByAddingObjectsFromArray:_ended]) {
+    if ([r.launchID isEqual:launchID]) {
+      return r;
+    }
+  }
+  return nil;
+}
+
+- (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client {
+  NSDictionary *err = nil;
+  SRRequest *r = [self instanceFor:d client:client error:&err];
+  if (!r) {
+    [client finish:err];
+  }
+  return r;
+}
+- (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client error:(NSDictionary **)err {
+  SRRequest *r = [self instanceToLookAt:SRString(d, @"instance") profile:SRString(d, @"profile") error:err];
+  if (client.isPerson) {
+    [r.session used];
+  } else {
+    [r askedFor];
+  }
+  return r;
+}
+- (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err {
+  return [self instanceToLookAt:spec profile:profile ended:NULL error:err];
+}
+- (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile ended:(SRRequest **)ended error:(NSDictionary **)err {
+  NSArray<SRRequest *> *running = [self runningInstances], *found = Matching(spec, profile, running);
+  SRRequest *last = found.count ? nil : Matching(spec, profile, _ended).lastObject;
+  if (ended) {
+    *ended = last;
+  }
   if (found.count == 1) {
     return found[0];
   }
-  NSString *where = profile ? [NSString stringWithFormat:@" in profile %@", want ?: @"default"] : @"";
-  if (!found.count) {
-    *err = SRError(@"no_such_app", @"No running app matches \"%@\"%@. %@", spec, where,
-                   instances.count ? [@"There are: " stringByAppendingString:Named(instances)] : @"None is running: simrun run --detach <App.app> starts one");
+  NSString *where = profile ? [NSString stringWithFormat:@" in profile %@", [SREnvironment normalizedProfile:profile] ?: @"default"] : @"";
+  NSDictionary *why;
+  if (!spec) {
+    why = SRError(@"usage", @"Which app? Give a pid or an app (simrun list shows them)");
+  } else if (found.count) {
+    why = SRError(@"ambiguous_app", @"%@ is running %lu times%@: %@. Give a pid%@", spec, (unsigned long)found.count, where,
+                  Named(found), profile ? @"" : @" or --profile");
+  } else if (last) {
+    NSMutableDictionary *d = [[self describeExit:last] mutableCopy];
+    [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ isn't running: it %@", last.title, d[@"exit"][@"reason"])];
+    why = d;
   } else {
-    *err = SRError(@"ambiguous_app", @"%@ is running %lu times%@: %@. Give a pid%@", spec, (unsigned long)found.count, where,
-                   Named(found), profile ? @"" : @" or --profile");
+    why = SRError(@"no_such_app", @"No running app matches \"%@\"%@. %@", spec, where,
+                  running.count ? [@"There are: " stringByAppendingString:Named(running)] : @"None is running: simrun run --detach <App.app> starts one");
+  }
+  if (err) {
+    *err = why;
   }
   return nil;
 }

@@ -343,4 +343,22 @@ static BOOL ProcessGone(pid_t pid) {
   [self closeWindows];   // AppKit doesn't quit under a sheet
   [NSApp terminate:nil];
 }
+
+- (void)statusRequest:(NSDictionary *)d client:(SRClient *)client {
+  [client finish:@{ @"pid": @(getpid()), @"runtime": [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot ?: @"",
+                    @"instances": @([self runningInstances].count), @"protocol": @SIMRUND_PROTOCOL }];
+}
+- (void)stopRequest:(NSDictionary *)d client:(SRClient *)client {
+  [client finish:@{ @"ok": @YES }];
+  [client flush];
+  LOG(@"stopped by a client");
+  [self end];
+}
+- (void)retireRequest:(NSDictionary *)d client:(SRClient *)client {
+  if (self.inUse) {
+    [client finish:SRError(@"in_use", @"SimRun is in use")];
+    return;
+  }
+  [self stopRequest:d client:client];
+}
 @end

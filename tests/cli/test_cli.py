@@ -743,7 +743,7 @@ class Interface(unittest.TestCase):
         self.keep("old")
         for ends in [], ["another"]:
             self.assertEqual(self.run_app(data={"ends": ends})["code"], "already_running")
-        self.assertEqual(self.run_app(data={"ends": run})["code"], "launch_failed")
+        self.assertEqual(self.run_app(data={"ends": run})["code"], "usage")
         self.assertEqual([app["launchID"] for app in self.ask(action="list")["instances"]], [run])
         self.assertEqual(self.kept(), "old")
         self.assertNotIn("error", self.run_app(data={"ends": [run]}))
