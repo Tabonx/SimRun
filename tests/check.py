@@ -257,7 +257,7 @@ class Runner:
                 result, why = 'FAIL', 'processes outlived SimRun: ' + '; '.join(left)
             if os.path.exists(server.env['SIMRUND_LOG']):
                 shutil.copy(server.env['SIMRUND_LOG'], os.path.join(dir, 'simrund.log'))
-        if result == 'FAIL':
+        if result == 'FAIL' and not self.stopping:
             with open(os.path.join(dir, 'failed'), 'w', encoding='utf-8') as f:
                 f.write(why + '\n')
         return check, result, why, time.monotonic() - start
