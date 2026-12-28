@@ -963,7 +963,7 @@ class Interface(unittest.TestCase):
         file = os.path.join(os.path.dirname(self.environment["SIMRUND_LOG"]), "builds", "dev.cyan.sui.plist")
         for _ in range(100):
             with contextlib.suppress(FileNotFoundError), open(file, "rb") as builds:
-                if plistlib.load(builds).get(os.path.realpath(SUI)) == started:
+                if {os.path.realpath(path): ran for path, ran in plistlib.load(builds).items()}.get(os.path.realpath(SUI)) == started:
                     return
             time.sleep(0.1)
         self.fail(f"{file} doesn't have the launch at {started}")
@@ -1173,7 +1173,7 @@ class Server(unittest.TestCase):
         self.assertEqual(simrun_json("quit", "SUI")[0], 0)
         simrun("runtimes")
         after = simrun_json("status")[1]
-        self.assertEqual(after["app"], os.path.join(ROOT, "build", "SimRun.app"))
+        self.assertEqual(os.path.realpath(after["app"]), os.path.realpath(os.path.join(ROOT, "build", "SimRun.app")))
         self.assertNotEqual(after["pid"], before["pid"])
 
     def test_starts_a_new_log_when_it_has_grown_large(self):

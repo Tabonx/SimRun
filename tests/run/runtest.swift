@@ -15,6 +15,7 @@ private func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = ""
     options()
     keptOptions()
     verbs()
+    newBuild()
     problems()
     inputs()
     await dataStaysUntilAgreed()
@@ -75,6 +76,19 @@ private func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = ""
     expect(RunSheet(Run(build: build), builds: []).window.preventsApplicationTerminationWhenModal, false, "Quit works while the sheet is open")
     expect(choices { $0.profile = "default" }.profile, .existing(nil))
     expect(choices { $0.socket = "/another"; $0.profile = "light" }.profiles, ["light"], "the profiles of another SimRun aren't known")
+  }
+
+  static func newBuild() {
+    let known = SRBuild(atPath: build.path), other = SRBuild(atPath: "/Other.app"), new = SRBuild(atPath: build.path)
+    known.setValue(Date.distantPast, forKey: "built")
+    known.place = "notes, main"
+    known.setValue("notes, main\n/notes", forKey: "checkoutKey")
+    new.setValue("notes, feature\n/notes", forKey: "checkoutKey")
+    let choices = RunChoices(Run(build: new), builds: [other, known])
+    expect(choices.builds.map(\.path), ["/Other.app", build.path], "built again since the builds were read")
+    expect(choices.builds.last?.built, build.built)
+    expect(choices.builds.last?.place, "notes, feature", "on another branch")
+    expect(choices.build, choices.builds.last)
   }
 
   static func problems() {

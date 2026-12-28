@@ -59,7 +59,9 @@ import Foundation
     let identifier = run.build.identifier, own = SREnvironment.normalizedProfile(run.profile)
     title = "\(run.replaces == nil ? "Run" : "Relaunch") \(run.build.name)"
     isOwn = run.socket == nil || run.socket == ownSocket
-    self.builds = builds.contains(run.build) ? builds : [run.build] + builds
+    let isKnown = builds.contains { $0.path == run.build.path }
+    self.builds = isKnown ? builds.map { $0.path == run.build.path ? run.build : $0 } : [run.build] + builds
+    SRBuild.name(self.builds)
     let kept = isOwn ? SREnvironment.profiles(forIdentifier: identifier).filter { $0 != "default" } : []
     profiles = kept + (own.map { kept.contains($0) ? [] : [$0] } ?? [])
     states = (isOwn ? SRSavedStates(identifier) : []).map { state in

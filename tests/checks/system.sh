@@ -2,7 +2,7 @@
 # check: own-server timeout=900 needs=network parts=classes
 # check: covers=KeyValueStore:src/sim/shims/app/system/icloud.m covers=Icons:src/sim/shims/app/system/icons.m covers=src/sim/shims/app/system/system
 # check: covers=Intents:src/sim/shims/app/system/intents.m covers=NoIntents:src/sim/shims/app/system/intents.m
-# check: covers=Lifecycle:src/sim/shims/app/system/lifecycle.m,src/sim/shims/app/system/services.m,src/sim/shims/app/scenes/scenes
+# check: covers=Lifecycle:src/sim/shims/app/system/lifecycle.m,src/sim/shims/app/system/services.m,src/sim/shims/app/scenes/scenes,include/protocol.h
 # check: covers=SwiftUI:src/sim/shims/app/system/links.m covers=UIKit:src/sim/shims/app/system/links.m
 # check: covers=Location:src/sim/shims/app/system/location.m,src/sim/shims/locationd/
 # check: covers=Library:src/sim/shims/app/system/media.m,src/sim/shims/app/system/privacy.m,src/sim/shims/app/tcc/,src/sim/shims/tccd/
