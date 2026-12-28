@@ -547,6 +547,25 @@ class Names(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("dev.simrun.named.one, dev.simrun.named.two", done.stderr)
 
+    def test_one_name_of_two_apps_that_ran(self):
+        second = self.copy("two")
+        for restarted in (False, True):
+            self.run_once(self.first)
+            if restarted:
+                simrun("stop")
+            self.run_once(second)
+            for command in (["profiles", "delete", "Named", "mine"], ["state", "save", "Named", "-p", "mine", "kept"]):
+                with self.subTest(command[0], restarted=restarted):
+                    status, reply = simrun_json(*command)
+                    self.assertEqual((status, reply.get("error", {}).get("code")), (4, "ambiguous_app"), reply)
+                    for name in "one", "two":
+                        self.assertEqual(self.profiles(f"dev.simrun.named.{name}")[0]["profiles"], ["mine"])
+        launch("-p", "mine", second)
+        status, reply = simrun_json("state", "save", "Named", "kept")
+        self.addCleanup(simrun, "state", "delete", "dev.simrun.named.two", "kept")
+        simrun("quit", "Named")
+        self.assertEqual((status, reply.get("id")), (0, "dev.simrun.named.two"), reply)
+
     def test_a_relative_path(self):
         self.assertEqual(launch("-p", "mine", self.first)[0], 0)
         self.addCleanup(simrun, "quit", "dev.simrun.named.one")

@@ -168,24 +168,28 @@ static NSArray<NSString *> *Called(NSString *name) {
     BOOL bundle = [app.pathExtension isEqual:@"app"];
     return [SREnvironment containerIdentifierForExecutable:bundle ? [SRAppInfo infoWithPath:app].executablePath : app];
   }
+  NSMutableOrderedSet<NSString *> *ran = [NSMutableOrderedSet orderedSet];
   for (SRRequest *r in [[self runningInstances] arrayByAddingObjectsFromArray:_ended]) {
     if ([self instanceMatching:app profile:nil among:@[ r ] error:nil]) {
-      return r.identifier;
+      [ran addObject:r.identifier];
     }
   }
   BOOL (^known)(NSString *) = ^(NSString *ident) {
-    return (BOOL)([SREnvironment.containerIdentifiers containsObject:ident] || [NSFileManager.defaultManager fileExistsAtPath:SRStatesOf(ident)]);
+    return (BOOL)([SREnvironment.containerIdentifiers containsObject:ident] || SRSavedStates(ident).count);
   };
-  if (app && known(app)) {
+  if (!ran.count && app && known(app)) {
     return app;
   }
-  NSArray<NSString *> *called = [Called(app ?: @"") filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *ident, id bindings) {
+  NSMutableOrderedSet<NSString *> *called = [ran mutableCopy];
+  [called addObjectsFromArray:Called(app ?: @"")];
+  [called filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *ident, id bindings) {
     return known(ident);
   }]];
+  called = called.count ? called : ran;
   if (called.count == 1) {
     return called[0];
   }
-  *err = called.count ? SRError(@"ambiguous_app", @"\"%@\" is several apps: %@. Give a bundle ID", app, [called componentsJoinedByString:@", "])
+  *err = called.count ? SRError(@"ambiguous_app", @"\"%@\" is several apps: %@. Give a bundle ID", app, [called.array componentsJoinedByString:@", "])
                       : SRError(@"no_such_app", @"No app \"%@\" has any data here: give its bundle ID (simrun profiles lists them), its .app or its name", app);
   return nil;
 }
@@ -201,6 +205,9 @@ static NSArray<NSString *> *Called(NSString *name) {
       return nil;
     }
     *profile = (r ?: ended).profile;
+    if (r) {
+      return r.identifier;
+    }
   }
   NSString *ident = [self identifierOf:app error:err];
   *profile = given && ident ? [SREnvironment profile:given of:ident] : *profile;
