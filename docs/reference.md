@@ -165,4 +165,4 @@ Each document ends with what its part doesn't support. The rest:
 - watchOS apps don't run. An iPhone app runs without its Watch app, and its `WCSession` never activates.
 - MPSGraph aborts the app, and Core ML on the GPU can return zeros, as in the Simulator.
 - Of app extensions only widgets run. Embedded frameworks are untested.
-- Apps must adopt the UIScene life cycle.
+- Apps without scenes run only if they are linked with an SDK before iOS 27.

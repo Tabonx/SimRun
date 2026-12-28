@@ -1,227 +1,81 @@
 # SimRun
 
-![A SwiftUI app running in its own window, next to SimRun's page about it](docs/images/screenshot.png)
+SimRun runs iPhone and iPad apps on a Mac, each in a window of its own or in the background, where a script or a coding agent drives them.
 
-SimRun runs iPhone apps on your Mac, each in its own ordinary Mac window.
+It takes the `.app` that Xcode builds for the iOS Simulator and starts it as a Mac process, with UIKit and SwiftUI from the iOS runtime. No device boots and Simulator.app stays closed. On an Apple silicon MacBook Pro a mid-sized app is on screen 0.4 s after it is launched again, and 0.8 s after a new build.
 
-It takes the app you already build for the iOS Simulator in Xcode, unchanged, and starts it directly. There is no simulated iPhone to boot, no home screen, no device frame: just your app, in a
-window, controlled with your mouse, trackpad and keyboard.
+![An app in its window, next to SimRun's page about it](docs/images/screenshot.png)
 
-> SimRun is an experimental research project. It's useful for day-to-day work on an app's UI, but it is not a
-> replacement for testing in the Simulator or on a real device.
+SimRun is experimental. Before you ship, check your app in the Simulator and on a device too.
 
-## Why not just use the Simulator, or Mac Catalyst?
+## Build
 
-**Compared with the iOS Simulator**
+You need a Mac with Apple silicon and Xcode with an iOS Simulator runtime. System Integrity Protection can stay on. The checks run on macOS 27.3 with Xcode 27.3 and the runtimes iOS 27.3 and 26.5. Older ones may work.
 
-- **Nothing to boot.** The Simulator starts a whole virtual iPhone before your app can run. SimRun starts only your
-  app, so it's on screen in about half a second.
-- **Lighter.** None of the simulated phone's background system runs. Only your app and a few small helpers do.
-- **Apps are real windows.** Every app gets its own Mac window. Put several apps side by side, resize them, or
-  minimize them like any other window.
-- **Your trackpad works naturally.** Two-finger scrolling, pinch to zoom and rotate gestures turn into real
-  multi-touch input. No Option-dragging to fake a second finger.
-- **Fits into the terminal.** Launch an app from the command line and its output prints right there. When the app
-  exits, the command exits with the same status, which is handy in scripts.
-- **Easy to look inside.** The app's window has its views, data, keychain items and log beside it.
-
-**Compared with Mac Catalyst**
-
-- **No porting.** Catalyst means making a Mac version of your app: a new build target, Mac-specific code paths, and
-  APIs that behave differently. SimRun runs the iOS Simulator build you already have.
-- **Looks and behaves like the iPhone version.** Your app runs with the iPhone's own UIKit and SwiftUI, so layouts,
-  controls and Liquid Glass look the way they do on a phone, not the way they're adapted for the Mac.
-- **Works with apps you didn't write.** Any iOS Simulator build can be opened, including ones you received from
-  someone else, without access to the source. So can most builds for devices (see Tips).
-
-## What you need
-
-- A Mac with Apple silicon
-- Xcode, with an iOS Simulator runtime installed (SimRun uses the newest one it finds; pick another in the
-  Settings, or for one app with Run With…)
-
-System Integrity Protection (SIP) can stay on, as macOS has it by default.
-
-SimRun is developed on macOS 27.2 with Xcode 27.1 and the iOS 27.1 runtime; the iOS 27.0, 26.5 and 18.6 runtimes work too.
-Other versions may or may not work.
-
-## Install
-
-### Download a release
-
-Each [release](https://github.com/unixzii/SimRun/releases) has a `SimRun-<version>.zip` with a ready-built
-`SimRun.app`. Download it, unzip it, and move `SimRun.app` to your Applications folder.
-
-Releases after v0.1.0 are signed and notarized by Apple. v0.1.0 and earlier aren't, so macOS refuses to open them
-at first. For those, clear the quarantine flag once, after moving the app:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/SimRun.app
-```
-
-Releases contain only SimRun itself. To get the sample apps, build from source.
-
-### Build from source
-
-```bash
+```sh
 make
+make showcase
 ```
 
-This builds SimRun Dev, `build/SimRun.app` with an orange icon: an app of its own beside a SimRun you have installed, with
-its own settings, permissions and data. `make RELEASE=1` builds SimRun itself, `build/release/SimRun.app`. You can rebuild
-while SimRun is open; quit and reopen it to pick up the new version. Until you do, apps in the old SimRun can't open the
-Mac's file panels (document pickers).
+`make` builds `build/SimRun.app` and the command line tool `build/bin/simrun`. `make showcase` builds the sample app of the examples below, which needs a runtime of iOS 26 or later.
 
-To also build the sample apps into `build/apps/`, including Showcase, a tour of what SimRun can do:
+There are no releases to download. This is a fork of [unixzii/SimRun](https://github.com/unixzii/SimRun), whose releases are a different program by now.
 
-```bash
-make test-apps
-```
+Run only apps you trust. An app can read and write the same files as you, unless you start it with [`--sandbox`](docs/reference.md#sandbox), and what it stores in the keychain isn't encrypted.
 
-## Use
+## Run an app in a window
 
-### With the SimRun app
-
-Open SimRun from your Applications folder if you downloaded it, or from the build folder if you built it:
-
-```bash
+```sh
 open build/SimRun.app
 ```
 
-SimRun shows everything that runs on your Mac. The first time it also offers to stay in the menu bar, where you see how many
-apps run, reach each of them and find out when one of yours has crashed.
+Drag `build/apps/Showcase.app` onto the window, or press ⌘N to pick from the apps that you have built for the Simulator in Xcode. **Run With…** asks for the device, the iOS version, the data to start with and more.
 
-To run an app, do any of the following:
+The mouse is a finger, and the trackpad scrolls, pinches and rotates. In the app's window, View ▸ Show Inspector has the conditions it runs under, such as text size and location, its [layers](docs/inspect.md), its data and its log.
 
-- Drag its iOS Simulator `.app` onto SimRun's window, or onto SimRun in Finder or the Dock.
-- In Finder, right-click it and choose **Open With ▸ SimRun**.
-- Choose **File ▸ Run App…** (⌘N). It lists every build that has run and everything you've built for the Simulator in
-  Xcode, by app and checkout. **Choose Other…** takes any other.
+## Drive an app from the command line
 
-An app that has run has a page under **Apps** in the sidebar, with its runs, its builds, its profiles (each has data of its
-own) and its saved states. **Run** starts the newest build. **Run With…** first asks for the build, profile, device, iOS
-version, the data to start with, arguments and more, and remembers all but the data for the next run.
+If Showcase is still open from above, quit it with ⌘Q first.
 
-To see what SimRun can do, build the sample apps (`make test-apps`), then drag `build/apps/Showcase.app` onto SimRun's window.
+```sh
+export PATH="$PWD/build/bin:$PATH"
 
-How your Mac maps to an iPhone:
-
-- **Click and drag** is a tap and a finger drag.
-- **Two-finger scroll** on a trackpad is a swipe that keeps scrolling with momentum when you let go.
-- **Pinch** and **rotate** on a trackpad are two-finger pinch and rotate. A **two-finger double tap** is a double tap.
-- **Typing** goes to whichever text field has focus, as if a hardware keyboard were connected.
-- **Copy and paste** use your Mac's clipboard, so you can copy in an app and paste in any Mac app, and the other way
-  round.
-
-### From the terminal
-
-```bash
-build/bin/simrun run build/apps/Showcase.app
+simrun run --detach --headless --mute build/apps/Showcase.app
+simrun eval Showcase 'app.snapshot()'
+simrun eval Showcase --snapshot 'await app.getByRole("button", { name: "Keyboard" }).tap()'
+simrun quit Showcase
 ```
 
-The app opens in a window, and its output appears in your terminal. Press Ctrl-C, or ⌘Q in its window, to quit it.
-The window's frame says which checkout and branch the app is from.
-Closing the window leaves the app running, and `simrun show Showcase` opens it again. An app nobody uses for 30 minutes quits by itself.
-Anything after the app's path is passed to the app as launch arguments. `simrun` is also inside the app, at
-`SimRun.app/Contents/Helpers/simrun`. To type just `simrun`, link that one into a folder on your `PATH`.
+The first script prints the screen as text. The second taps a button and prints the next screen. Scripts are JavaScript, find elements through accessibility and wait for them, much like Playwright. The [API](skills/simrun/reference/api.md) has the rest.
 
-The apps run in a server that this starts in the background, whether or not SimRun is open. It quits by itself after
-an hour with no apps running.
+- `simrun build` and `simrun reload` [build an app and load edited Swift code](skills/simrun/reference/build.md) into it while it runs.
+- `simrun capture` [takes pictures](skills/simrun/reference/look.md) of many screens, devices and settings at once and compares them with an earlier run.
+- `simrun test` [runs XCTest, Swift Testing and UI tests](skills/simrun/reference/test.md).
+- `-p <name>` gives a run data of its own, so several copies of an app can run side by side.
 
-## Tips
+`simrun help` lists all commands, `simrun help <command>` their options.
 
-- **Your app keeps its data between launches**, just like on a phone. To start fresh, choose **Run With…** and
-  **Start with: No Data**, or a new profile, which leaves the data you have alone. On the app's page, a profile's menu has
-  **Show in Finder** for its Documents, Library and tmp folders.
-- **See and change what an app keeps**: View ▸ Show Data (⌥⌘E) has the profile's folder, the saved states to go back to and the keychain
-  items, passwords included. Nothing replaces or deletes the data before you have confirmed what goes.
-- **Read what an app prints** in View ▸ Show Log (⌥⌘L), with a filter.
-- **Apps follow your Mac's language and region settings**: language, date and number formats, 24-hour time, and
-  the first day of the week.
-- **Run as a different iPhone or iPad**: choose **Run With…** and pick a **Device**. You
-  can choose any device type the app's runtime supports. The app gets that model's screen size, safe areas and
-  features such as the Dynamic Island. From the terminal, set `SIMRUN_DEVICE`:
+## Install
 
-  ```bash
-  build/bin/simrun run --device "iPhone SE (3rd generation)" path/to/MyApp.app
-  ```
+```sh
+tools/publish
+```
 
-  The default is the runtime's 6.3-inch iPhone Pro (402 × 874), or its newest iPhone if it has none. Resizing a
-  window only scales the picture; it doesn't change the screen size the app sees.
-- **See your app's `NSLog` and `os_log` messages** in the terminal by adding `OS_ACTIVITY_DT_MODE=1` before
-  `simrun run`.
-- **Run an app twice with separate data** with profiles: choose **Run With…** and **Profile: New Profile…**. Each profile
-  has a data container and run options of its own. From the terminal, `simrun run --profile alice …` uses (and on first
-  use creates) profile "alice"; `simrun profiles` lists them. A profile's menu on the app's page deletes it with its data.
-- **Run a build made for iPhone or iPad devices**, such as a development or ad hoc build someone sent you, or
-  Xcode's `Debug-iphoneos` build: open it or `simrun run` it like any other app. SimRun runs a copy converted for the
-  Simulator, made in about a second the first time and again whenever the app changes (they are kept in
-  `~/Library/Caches/<SimRun's bundle ID>/DeviceBuilds`, and can be deleted). App Store builds are encrypted and can't
-  run. A converted app loses its entitlements, so its keychain items go in an access group named after its bundle ID.
-- **Manage running apps** with `simrun list`, `simrun quit <app>` and `simrun screenshot <app>`.
-- **Run apps in the background** with `simrun run --headless`: no window, nothing comes to the front, and the app gets
-  a clipboard of its own. Run as many as you like side by side (each in its own profile, `-p`), and drive them with
-  `simrun eval`, `screenshot` and `inspect`; answer their file pickers with `simrun pick`, and add `--mute` to
-  silence them. Handy for coding agents and CI working in parallel while you use the Mac.
-- **Feed the microphone**: `simrun run --mic speech.m4a` gives the app an audio file to record, from its start each
-  time it starts recording, and `--mic system` what the Mac is playing; or pick either in Run With… ▸
-  Sound, microphone, camera ([microphone.md](docs/microphone.md)). Recording from the Mac's microphone, or what it plays, takes
-  SimRun's permission on the Mac (macOS asks the first time); without it apps are denied the microphone.
-- **Use your Mac's camera, or feed an image or video**: apps capture photos, video and QR codes from your Mac's camera
-  by default (the green camera light is on only while an `AVCaptureSession` runs), or pass `simrun run --camera qr.png`
-  / `--camera clip.mov --camera-loop` (or pick the file in Run With…) for repeatable testing without camera permission
-  ([camera.md](docs/camera.md)).
-- **Tilt your MacBook** to move the app: on Apple silicon MacBooks, CoreMotion's accelerometer, gyro and device
-  motion come from the Mac's own motion sensors, and the phone is the Mac's screen, so opening and closing the lid
-  tilts it too ([motion.md](docs/motion.md)). Macs without the sensors report them unavailable.
-- **Run your tests** with `simrun test`: XCTest, Swift Testing and UI tests, from an app, a test bundle or an
-  `.xctestrun` file, without a booted simulator and several at once ([xctest.md](docs/xctest.md)).
-- **Script a running app** (experimental) with `simrun eval`: JavaScript that runs inside the app with a
-  Playwright-like API. It sees the screen through accessibility, and taps and types like a user. Handy for automating
-  UI checks, and for coding agents driving your app:
+This makes a release build from a clean checkout, puts it into `~/.local/share/simrun` and links `~/.local/bin/simrun`, which has to be on your `PATH`. It also links the [skill](skills/simrun/SKILL.md) that teaches Claude Code, Codex and Gemini to use SimRun, if you have them. The build in `build/` is another app, SimRun Dev, with settings and data of its own.
 
-  ```bash
-  simrun run --detach --headless MyApp.app
-  simrun eval MyApp --snapshot 'await app.getByRole("button", { name: "Sign In" }).tap()'
-  ```
+## What doesn't work
 
-  See [api.md](skills/simrun/reference/api.md) for what scripts can do. To teach your coding agent how to use it, install
-  the skill that comes with SimRun in `~/.agents/skills` (add `--claude` to link it into Claude Code's
-  `~/.claude/skills` too; `simrun skill` prints it):
+- Builds from the App Store, because they are encrypted. Development and ad hoc builds for a device do run.
+- Apps without scenes (`UIScene` or a SwiftUI `App`), if they are linked with the SDK of iOS 27 or later.
+- App extensions other than widgets.
+- Drag and drop between two apps, or between an app and the Mac.
 
-  ```bash
-  simrun skill install
-  ```
-- **See how your app is built, live**: View ▸ Show Layers (⌥⌘Y) is a view debugger like Xcode's that doesn't pause the
-  app. Click a view on the app's screen to find it in the tree, zoom into the screen or spread it out in 3D, and try other values. `simrun inspect MyApp` prints the tree as text. See
-  [inspect.md](docs/inspect.md).
-- **Try your app under other conditions**: View ▸ Show Inspector (⌥⌘I) attaches a panel to the app's window with its appearance, text size,
-  language, accessibility settings, location, date, status bar and permissions, also those that a command has set.
-- **Manage the background SimRun** with `simrun status`, `simrun stop` and `simrun log`. The log is the first place
-  to look when an app fails to start. `simrun help` lists every command.
+The [reference](docs/reference.md#known-gaps) lists the smaller gaps.
 
-There are many more settings for troubleshooting and debugging. See [Configuration and reference](docs/reference.md).
+## More
 
-## Known limitations
+- [Architecture](docs/architecture.md): how SimRun works and where to find what in the source.
+- [Reference](docs/reference.md): exit statuses, JSON, environment variables.
+- [Checks](docs/checks.md): how to test a change.
 
-- **Only apps that use scenes.** Apps must use the scene-based life cycle (`UIScene`, or any SwiftUI `App`). Older
-  apps built only around an app delegate won't show a window.
-- **You type with your Mac's keyboard.** `simrun set MyApp keyboard=software` shows the on-screen one. Keys are read by position as a US layout, so some
-  characters may come out differently on other keyboard layouts.
-- **Tilting a MacBook doesn't turn an app.** It reaches CoreMotion, not UIKit's orientation or shake. Turn an app with
-  `simrun set MyApp orientation=landscape-left`.
-- **Drag and drop only works within one app**, not between apps or between an app and the Mac.
-- **The keychain isn't secure.** Everything is stored unencrypted, and nothing ever asks for Face ID or a passcode.
-- **Apps aren't sandboxed** unless you ask for it. They run with your user account's full access to your files;
-  `simrun run --sandbox`, or Run With… ▸ Shared with the Mac ▸ Files, keeps one out of them.
-- **Of app extensions only widgets run,** to be drawn into images.
-
-The [technical notes](docs/reference.md#known-gaps) have the details.
-
-## Learn more
-
-[docs/architecture.md](docs/architecture.md) explains how SimRun works and which folder, check and document belongs to what.
-
-## License
-
-SimRun is available under the [MIT License](LICENSE).
+[MIT License](LICENSE)

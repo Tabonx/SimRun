@@ -33,5 +33,5 @@ build in a SimRun checkout, it may be old: `simrun status` shows which SimRun yo
 
 ## Limits
 
-- The app must use scenes: a SwiftUI `App`, or a UIKit app with a `UIScene` configuration.
+- An app linked with the SDK of iOS 27 or later must use scenes: a SwiftUI `App`, or a UIKit app with a `UIScene` configuration.
 - watchOS apps don't run. An iPhone app runs without the Watch app in it.
