@@ -17,6 +17,8 @@
 #                       and how often
 #   make install        install SimRun Dev into /Applications
 #   make RELEASE=1 …    SimRun itself, in build/release, instead of SimRun Dev in build (tools/publish)
+#   make format         clang-format the C and Objective-C lines changed since origin/main, uncommitted ones too
+#   make help           print this list
 #   make clean
 
 include mk/common.mk
@@ -26,7 +28,7 @@ include tools/tools.mk
 include tests/tests.mk
 
 .DEFAULT_GOAL := all
-.PHONY: all core host sim tools test-apps showcase test-programs test-bundles tests check install clean
+.PHONY: all core host sim tools test-apps showcase test-programs test-bundles tests check install format help clean
 all: core
 core: $(APP) $(BIN)/simrun
 host: $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox
@@ -54,6 +56,17 @@ install: $(APP)
 	@rm -rf "$(INSTALLED)"
 	@ditto $(APP) "$(INSTALLED)"
 	@echo "installed $(INSTALLED)"
+
+# Lines and not files: most files were never formatted as a whole.
+CLANG_FORMAT = $(shell xcrun -f clang-format)
+NEW_SOURCES  = $(shell git ls-files -o --exclude-standard '*.[chm]')
+format:
+	@git diff -U0 --no-color $$(git merge-base origin/main HEAD) -- '*.[chm]' | \
+	  $(dir $(CLANG_FORMAT))clang-format-diff.py -p1 -i -binary $(CLANG_FORMAT)
+	@$(if $(NEW_SOURCES),$(CLANG_FORMAT) -i $(NEW_SOURCES))
+
+help:
+	@sed -n '/^include/q; s/^#   //p' Makefile
 
 clean:
 	rm -rf $(BUILD)

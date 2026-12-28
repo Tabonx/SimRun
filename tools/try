@@ -1,0 +1,147 @@
+#!/bin/zsh
+# Builds a test app and SimRun, runs the app headless and muted in this checkout's sandbox, and collects what it did.
+# Usage: tools/try [--base] [--timeout <s>] <App | path.app> [script.js | -e <js> | -] [-- <run options> [-- <app arguments>]]
+#   App          a test app of tests/apps, built if it changed; a path.app is taken as it is
+#   script       for `simrun eval`, ended after --timeout (60 s); - reads it from stdin
+#   --base       in a build of origin/main as last fetched, kept in build/base
+#   run options  those of `simrun help run`; -p <profile> to run an app twice at once
+# Everything goes into a folder in build/try: script.txt (the output), screen.png (a pixel is a point), snapshot.txt, app.log,
+# server.log, crash.txt after a crash, and app.sample.txt and server.sample.txt when something hung.
+# Exits with the script's status, or 1 if the app didn't start.
+root=${0:A:h:h}
+tree=$root label= timeout=60 script=() run_options=() arguments=()
+usage() {
+  sed -n '3s/# //p' $root/tools/try >&2
+  exit 2
+}
+
+while [[ ${1:-} == --* ]]; do
+  case $1 in
+    --base) tree=$root/build/base label=-base; shift ;;
+    --timeout) timeout=${2:-}; [[ $timeout == <1-> ]] || usage; shift 2 ;;
+    *) usage ;;
+  esac
+done
+app=${1:-}
+[[ -n $app && $app != -* ]] || usage
+shift
+case ${1:---} in
+  --) ;;
+  -e) (( $# > 1 )) || usage; script=("$2"); shift 2 ;;
+  -) script=(-); shift ;;
+  *) [[ -f $1 ]] || { print -u2 "try: no script $1"; exit 2; }; script=(-f $1); shift ;;
+esac
+if (( $# )); then
+  [[ $1 == -- ]] || usage
+  shift
+  split=${argv[(i)--]}
+  run_options=("${(@)argv[1,split-1]}") arguments=("${(@)argv[split+1,-1]}")
+fi
+
+mkdir -p $root/build/try
+out=$(mktemp -d $root/build/try/${app:t:r}$label-$(date +%H%M%S)-XXX) || exit
+simrun=$tree/tools/sandbox pid= launcher= log_start=
+zmodload zsh/system
+# one at a time builds, and one at a time starts or stops the server
+lock() {
+  local file=$root/build/try/$1$label.lock said=
+  : >> $file
+  until zsystem flock -t 1 -f locked $file; do   # so that Ctrl-C ends the wait
+    [[ -n $said ]] || print -u2 "try: waiting for the $1 of another tools/try"
+    said=1
+  done
+}
+unlock() {
+  [[ -z ${locked:-} ]] || zsystem flock -u $locked
+  unset locked
+}
+apps() { $simrun status --json 2> /dev/null | jq '.appCount // empty'; }
+
+finish() {
+  trap '' INT TERM HUP
+  [[ -n $pid ]] && $simrun quit $pid > /dev/null 2>&1
+  [[ -n $app_log ]] && cp $app_log $out/app.log 2> /dev/null
+  if [[ -n $log_start ]]; then
+    if [[ -z $pid ]]; then   # SimRun quits an app that isn't usable yet once its client is gone
+      kill $launcher 2> /dev/null
+      for ((i = 0; i < 50; i++)); do
+        [[ $(apps) == 0 ]] && break
+        sleep 0.1
+      done
+    fi
+    unlock
+    lock server
+    [[ $(apps) == 0 ]] && $simrun stop > /dev/null
+    tail -c +$(( log_start + 1 )) $SIMRUND_LOG > $out/server.log 2> /dev/null
+  fi
+  print "$out: ${(j:, :)${(@f)$(ls $out)}}"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+hung() {
+  sample $1 1 -file $out/app.sample.txt > /dev/null 2>&1 &
+  sample $($simrun status --json | jq .pid) 1 -file $out/server.sample.txt > /dev/null 2>&1 &
+  wait
+}
+
+crash() {
+  local text
+  text=$($simrun crash ${app:t:r} 2> /dev/null) && print -r -- $text > $out/crash.txt
+}
+
+update_base() {
+  mkdir -p $tree
+  GIT_INDEX_FILE=$tree.index git --git-dir=$(git -C $root rev-parse --absolute-git-dir) --work-tree=$tree -C $tree read-tree --reset -u origin/main || return
+  git -C $root log -1 --format='base: %h %s' origin/main
+}
+
+goals=(core)
+[[ $app == *.app ]] || { goals+=(build/apps/$app.app); app=$tree/build/apps/$app.app; }
+lock build
+[[ $tree == $root ]] || update_base || exit 1
+if ! make -q -C $tree $goals > /dev/null 2>&1; then
+  if ! build-slot make -C $tree -j$(sysctl -n hw.ncpu) $goals < /dev/null > $out/build.log 2>&1; then
+    grep -E 'error|\*\*\*' $out/build.log >&2 || tail -20 $out/build.log >&2
+    exit 1
+  fi
+fi
+unlock
+
+eval "$($simrun env)"
+lock server
+# one that nobody uses may be of an earlier build
+[[ $(apps) == 0 ]] && $simrun stop > /dev/null
+[[ -f $out/build.log && -n $(apps) ]] && print -u2 'try: apps run in the sandbox, so its SimRun may be of an earlier build'
+log_start=$(stat -f %z $SIMRUND_LOG 2> /dev/null || print 0)
+exec {launch}< <(exec $simrun run --detach --headless --mute --json --while $$ "${run_options[@]}" $app "${arguments[@]}" < /dev/null)
+launcher=$!
+if ! read -r -t 55 -u $launch launched; then
+  hung $($simrun list --json | jq --arg path ${app:a} '.apps[] | select(.path == $path) | .pid')
+  read -r -u $launch launched
+fi
+unlock
+pid=$(jq '.pid // empty' <<< $launched) app_log=$(jq -r '.log // .error.log // empty' <<< $launched)
+if [[ -z $pid ]]; then
+  jq -r '.error | .message, .logTail[]?' <<< $launched >&2
+  [[ -n $(jq '.error.exit.signal // empty' <<< $launched) ]] && crash
+  exit 1
+fi
+
+result=0 alive=0 now=()
+if (( $#script )); then
+  $simrun eval $pid --timeout $timeout "${script[@]}" 2>&1 | tee $out/script.txt
+  result=$pipestatus[1]
+  (( result == 5 )) && hung $pid
+fi
+if grep -qs "can't be stopped" $out/script.txt; then
+  now=(--now)   # its main thread hangs, a snapshot would wait for it in vain
+else
+  $simrun eval $pid --snapshot --timeout 10 > $out/snapshot.txt 2>&1
+  alive=$?
+  (( result || ! alive )) || { result=$alive; cat $out/snapshot.txt >&2; }
+fi
+$simrun screenshot $pid --scale 1 $now -o $out/screen.png > /dev/null 2>&1
+(( alive == 6 )) && crash
+exit $result
