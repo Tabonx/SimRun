@@ -335,9 +335,9 @@ class Scripts(unittest.TestCase):
             with open(path, "rb") as f:
                 self.assertEqual(f.read(4), b"\x89PNG")
 
-    def test_screenshot_waits_until_nothing_moves(self):
+    def test_screenshot_waits_until_nothing_moves_or_says_that_it_does(self):
         self.addCleanup(simrun, "quit", "SUI")
-        for options in ("--set", "animations=0.2"), ("--clock", "0.2"):
+        for options, moves in (("--clock", "0.2"), False), (("--set", "animations=0.1"), True):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as folder:
                 simrun("quit", "SUI")
                 self.assertEqual(launch(*options, SUI)[0], 0)
@@ -345,7 +345,12 @@ class Scripts(unittest.TestCase):
                 simrun("eval", "SUI", """
                     const { x, y, width, height } = await app.getByRole('button', { name: 'Row 1', exact: true }).boundingBox();
                     await app.tap(x + width / 2, y + height / 2, { settle: false })""")
-                simrun("screenshot", "SUI", "-o", pushing)
+                warning = simrun("screenshot", "SUI", "-o", pushing).stderr
+                if moves:
+                    self.assertIn("hadn't come to rest", warning)
+                    self.assertNotIn("moving", simrun_json("screenshot", "SUI", "--now", "-o", pushing)[1])
+                    continue
+                self.assertEqual(warning, "")
                 self.assertEqual(simrun("eval", "SUI", "app.getByText('Detail 1').isVisible()").stdout, "true\n")
                 simrun("screenshot", "SUI", pushed)
                 self.assertTrue(filecmp.cmp(pushing, pushed, shallow=False))

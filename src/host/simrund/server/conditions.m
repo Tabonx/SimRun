@@ -24,10 +24,8 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
 }
 
 - (NSTimeInterval)longestWaitOf:(SRRequest *)r {
-  double seconds = 2;
-  for (NSString *speed in @[ r.session.conditions[@"settings"][@"animations"] ?: @"", SRValuesOf(r.env, @"CLOCK_RATE").lastObject ?: @"" ]) {
-    seconds /= speed.doubleValue > 0 ? MIN(speed.doubleValue, 1) : 1;
-  }
+  double speed = SRValuesOf(r.env, @"CLOCK_RATE").lastObject.doubleValue;
+  double seconds = 2 / (speed > 0 ? MIN(speed, 1) : 1);
   return MIN(seconds, 40);
 }
 - (NSNumber *)patienceWith:(SRRequest *)r {   // seconds that a person waits for a busy app
