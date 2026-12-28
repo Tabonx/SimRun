@@ -8,12 +8,15 @@
 #include "loading.h"
 #include "dyld.h"
 #include <dispatch/dispatch.h>
+#include <errno.h>
 #include <mach-o/dyld_images.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 
 enum { kLetGo = 11, kUpdate = 13 };   // PT_DETACH, PT_THUPDATE: the Simulator's SDK has no <sys/ptrace.h>
 extern int ptrace(int request, pid_t pid, char *address, int data);
@@ -36,7 +39,8 @@ typedef struct {
 } sr_exception_reply_t;
 #pragma pack(pop)
 
-static dispatch_semaphore_t gStarted;   // the process SpawnLoadingFast waits for is done with exec
+static dispatch_semaphore_t gStarted;   // a process is done with exec: gStartedPid, not always the one that is waited for
+static _Atomic pid_t gStartedPid;
 
 enum { kEnabled = 0x1e5 };   // a breakpoint control register: any address there, in user mode
 
@@ -61,7 +65,9 @@ static void SpeedUp(const sr_exception_msg_t *m) {
   arm_thread_state64_t state;
   arm_debug_state64_t debug = { 0 };
   mach_msg_type_number_t n = ARM_THREAD_STATE64_COUNT;
-  pid_for_task(task, &pid);
+  if (pid_for_task(task, &pid) || pid <= 0) {   // it has ended meanwhile
+    return;
+  }
   thread_get_state(thread, ARM_THREAD_STATE64, (thread_state_t)&state, &n);
   if (m->exception == EXC_BREAKPOINT) {
     SpeedUpPathSearch(task, state.__x[2]);
@@ -76,6 +82,7 @@ static void SpeedUp(const sr_exception_msg_t *m) {
       kill(pid, SIGWINCH);
     }
     ptrace(kUpdate, pid, (char *)(uintptr_t)thread, 0);
+    gStartedPid = pid;
     dispatch_semaphore_signal(gStarted);
   } else {
     task_set_exception_ports(task, EXC_MASK_SOFTWARE | EXC_MASK_BREAKPOINT, MACH_PORT_NULL, EXCEPTION_DEFAULT, THREAD_STATE_NONE);
@@ -113,6 +120,18 @@ static mach_port_t DebuggerPort(void) {
   return port;
 }
 
+static void SetExceptionPort(posix_spawnattr_t *attributes, mach_port_t port) {
+  posix_spawnattr_setexceptionports_np(attributes, EXC_MASK_SOFTWARE | EXC_MASK_BREAKPOINT, port,
+                                       (exception_behavior_t)(EXCEPTION_DEFAULT | MACH_EXCEPTION_CODES), ARM_THREAD_STATE64);
+}
+
+static void End(pid_t pid) {
+  int status = 0;
+  kill(pid, SIGKILL);
+  while (waitpid(pid, &status, 0) == pid ? WIFSTOPPED(status) : errno == EINTR) {   // it also tells of one that is debugged and stops
+  }
+}
+
 int SpawnLoadingFast(pid_t *pid, const char *simbox, const posix_spawn_file_actions_t *actions, posix_spawnattr_t *attributes,
                      char *const argv[], char *const env[]) {
   short flags = 0;
@@ -121,8 +140,7 @@ int SpawnLoadingFast(pid_t *pid, const char *simbox, const posix_spawn_file_acti
   posix_spawnattr_getflags(attributes, &flags);
   posix_spawnattr_setflags(attributes, (short)(flags | POSIX_SPAWN_SETSIGMASK));
   posix_spawnattr_setsigmask(attributes, &none);
-  posix_spawnattr_setexceptionports_np(attributes, EXC_MASK_SOFTWARE | EXC_MASK_BREAKPOINT, DebuggerPort(),
-                                       (exception_behavior_t)(EXCEPTION_DEFAULT | MACH_EXCEPTION_CODES), ARM_THREAD_STATE64);
+  SetExceptionPort(attributes, DebuggerPort());
   int argc = 0, envc = 0;
   while (argv[argc]) {
     argc++;
@@ -142,13 +160,19 @@ int SpawnLoadingFast(pid_t *pid, const char *simbox, const posix_spawn_file_acti
   static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;
   pid_t started = 0;
   pthread_mutex_lock(&one);
-  while (!dispatch_semaphore_wait(gStarted, DISPATCH_TIME_NOW)) {
-  }
+  gStartedPid = 0;
   int error = posix_spawn(&started, simbox, actions, attributes, boxed, kept);
-  if (!error) {
-    dispatch_semaphore_wait(gStarted, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+  bool late = false;
+  dispatch_time_t due = dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC);
+  while (!error && !late && gStartedPid != started) {
+    late = dispatch_semaphore_wait(gStarted, due);
   }
   pthread_mutex_unlock(&one);
+  if (late) {
+    End(started);
+    SetExceptionPort(attributes, MACH_PORT_NULL);
+    error = posix_spawn(&started, argv[0], actions, attributes, argv, env);
+  }
   *pid = started;
   for (int i = 0; i < envc; i++) {
     free(kept[i]);
