@@ -3,6 +3,7 @@
 
 @interface SRRequest ()
 @property SRRunState state;
+@property (readonly, getter=isOver) BOOL over;
 - (void)moved;
 @end
 
@@ -47,8 +48,11 @@
 - (NSString *)identifier {   // found once: its bundle may be gone while it runs, or later (a clean build)
   return super.identifier = super.identifier ?: [SREnvironment containerIdentifierForExecutable:_argv.firstObject];
 }
+- (BOOL)isOver {
+  return _state == SRRunEnded || _state == SRRunRefused;
+}
 - (void)afterExit:(dispatch_block_t)block {
-  if (_state == SRRunEnded) {
+  if (self.over) {
     block();
     return;
   }
@@ -78,13 +82,13 @@
 }
 - (void)moved {
   void (^tell)(SRRequest *) = _onMove;
-  if (_state == SRRunUsable || _state == SRRunEnded || _state == SRRunRefused) {
+  if (_state == SRRunUsable || self.over) {
     _onMove = nil;
   }
   if (tell) {
     tell(self);
   }
-  if (_state != SRRunEnded) {
+  if (!self.over) {
     return;
   }
   NSArray *blocks = _afterExit;
