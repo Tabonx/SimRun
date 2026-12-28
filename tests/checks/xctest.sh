@@ -53,10 +53,6 @@ passed outsideOfASuite()'
 bundle=build/xctest/UnitTests.xctest
 
 if part bundle; then
-check "a test bundle on its own" 1 "$own
-skipped DeadlyTests/test2Hangs()
-skipped LegacyTests/testWindowOfTheHost()
-failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" $bundle
 check "an app's tests" 1 "$own
 skipped DeadlyTests/test2Hangs()
 passed LegacyTests/testWindowOfTheHost()
@@ -64,7 +60,7 @@ failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" build/xctest/SUI.ap
 check "an .xctestrun file: its arguments, environment and skipped tests" 1 "$(print -r -- "$own" | grep -v 'ModernTests/skips')
 passed LegacyTests/testWindowOfTheHost()
 passed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --only UnitTests build/xctest/SUI.xctestrun
-check "two processes" 1 "$own
+check "a test bundle on its own, in two processes" 1 "$own
 skipped DeadlyTests/test2Hangs()
 skipped LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 --junit $work/junit.xml $bundle

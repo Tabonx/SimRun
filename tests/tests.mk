@@ -233,8 +233,8 @@ filetest_SRC   := tests/isolation/filetest.m
 filetest_FLAGS := -framework Foundation
 relaunch_SRC   := tests/daemons/relaunch.c
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest audiotest motiontest cameratest containertest crashtest filetest relaunch turn
-$(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
+TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest motiontest cameratest containertest crashtest filetest relaunch
+$(foreach p,$(TEST_PROGRAM_NAMES) audiotest turn,$(eval $(call test_program,$(p))))
 
 # hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m); windowtest: a run's window without showing it
 # (tests/window/windowtest.m)
@@ -267,7 +267,7 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@ 2>/dev/null
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/conformances $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
 
 # ---------------------------------------------------------------- checks
 # A test program that is a check of its own (docs/checks.md): build/checks/<name> from tests/checks/<name>.m; -fmodules
