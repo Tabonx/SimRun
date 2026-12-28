@@ -278,9 +278,14 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   client.onGone = ^{
     [picker withdrawPick:token];
   };
+  __weak id waiter = token;
+  __weak SRClient *waiting = client;
   [r afterExit:^{
-    [picker withdrawPick:token];
-    [self tell:client goneApp:r when:@"before it opened a file picker"];
+    if (waiter) {
+      SRClient *client = waiting;
+      [picker withdrawPick:waiter];
+      [self tell:client goneApp:r when:@"before it opened a file picker"];
+    }
   }];
 }
 
