@@ -217,14 +217,14 @@ static void use_own_containers(void) {
       return containers[[self valueForKey:@"bundleIdentifier"]] ?: original(self, plain);
     }));
   }
-  m = [class instancesRespondToSelector:get] ? NULL : SRMethod(class, persona, "@@:@^@");   // iOS 27
+  m = [class instancesRespondToSelector:persona] || ![class instancesRespondToSelector:get] ? SRMethod(class, persona, "@@:@^@") : NULL;
   if (m) {
     NSURL *(*original)(id, SEL, NSString *, NSError **) = (void *)method_getImplementation(m);
     method_setImplementation(m, imp_implementationWithBlock(^NSURL *(id self, NSString *name, NSError **error) {
       return containers[[self valueForKey:@"bundleIdentifier"]] ?: original(self, persona, name, error);
     }));
   }
-  m = [class instancesRespondToSelector:persona] ? NULL : SRMethod(class, get, "B@:^@^@");   // iOS 26
+  m = [class instancesRespondToSelector:get] ? SRMethod(class, get, "B@:^@^@") : NULL;
   if (m) {
     BOOL (*original)(id, SEL, NSURL **, NSError **) = (void *)method_getImplementation(m);
     method_setImplementation(m, imp_implementationWithBlock(^BOOL(id self, NSURL *__autoreleasing *url, NSError **error) {
