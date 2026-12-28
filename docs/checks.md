@@ -18,8 +18,8 @@ app's, a screenshot and a snapshot of the screen for a script that failed.
 Up to five failed checks run once more at the end (`<name>.again/`). One that then passes is reported as
 `FLAKY`, "failed, then passed", and doesn't fail the run. It still has a cause: look for it with `REPEAT`.
 
-All runs on a Mac share as many slots as two thirds of its cores, and a check takes one. So two suites at once take longer
-instead of failing. A check's time limit starts when it has its slot.
+All runs on a Mac share four slots for every three cores, for checks also wait, and a check takes one. So two suites at once
+take longer instead of failing. A check's time limit starts when it has its slot.
 
 `tools/check-on <host>` runs this checkout's checks on another Mac that you reach with ssh, uncommitted changes too. What
 follows `--` runs here at the same time, and the results of both come at the end:

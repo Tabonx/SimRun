@@ -10,14 +10,17 @@ SIMRUN = os.path.join(ROOT, 'build/bin/simrun')
 SKIP = 77
 KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts'}
 UNKNOWN_TIME = 10
-SLOTS = int(os.environ.get("CHECK_SLOTS", 0)) or max(2, (os.cpu_count() or 4) * 2 // 3)   # checks at a time on this Mac, of every checkout together
+SLOTS = max(2, (os.cpu_count() or 4) * 4 // 3)   # they also wait a lot. Checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/simrun-check-slots'
 FEW = 5   # failures that may be flakes; more of them are a break, and not run again
 # seconds of the long ones, until this checkout has a run of its own (build/check-times.json)
 FIRST_TIMES = {
-    'build-build': 40, 'build-rebuild': 40, 'capture-states': 30, 'home-widget': 60, 'home-activity': 60, 'launch': 29, 'profiles': 26, 'reload-cached': 40, 'reload-duo': 40,
-    'reload-solo': 35, 'reload-views': 40, 'reload-watch': 30, 'share': 29, 'springboard-banners': 60, 'springboard-touches': 50, 'widgets': 40, 'window': 28,
-    'xctest-crashes': 35, 'xctest-jump-around': 40, 'xctest-ui-around': 40, 'xctest-ui-keyboard': 40, 'xctest-ui-location': 45,
+    'animations': 26, 'build-build': 42, 'build-rebuild': 40, 'capture-states': 36, 'conditions': 28, 'home-activity': 37, 'home-widget': 30, 'launch': 38,
+    'overlays-menus': 26, 'overlays-pages': 25, 'profiles': 32, 'share': 33, 'springboard-banners': 34, 'springboard-contacts': 28, 'springboard-covered': 35,
+    'springboard-touches': 27, 'stress-launches': 31, 'widgets': 31, 'window': 37,
+    'xctest-jump-around': 32, 'xctest-ui-apps': 28, 'xctest-ui-around': 31, 'xctest-ui-keyboard': 30,
+    'system:test_location.Location.test_route': 15, 'system:test_store.Purchases.test_buying_outside': 19,
+    'system:test_store.Purchases.test_while_closed': 26, 'system:test_web.Web.test_sign_in': 16,
 }
 
 ALL = '*'
