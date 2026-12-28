@@ -70,13 +70,9 @@ uint64_t SRVirtualNow(void) {
     }
   }
 }
-uint64_t SRRealFor(uint64_t v) {
-  uint64_t now = SRVirtualNow(), real = SRRealNow();
-  double rate = atomic_load(&gRate);
-  if (v <= now) {
-    return real;
-  }
-  return rate == 0 ? UINT64_MAX : real + (uint64_t)((v - now) / rate);
+double SRRealUntil(uint64_t v) {
+  uint64_t now = SRVirtualNow();
+  return v <= now ? 0 : SRNanoseconds(v - now) / atomic_load(&gRate);
 }
 uint64_t SRBaseFor(uint64_t v) {
   return v - atomic_load(&gV0) + atomic_load(&gR0);
