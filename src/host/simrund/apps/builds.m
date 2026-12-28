@@ -3,6 +3,8 @@
 #import "running/running.h"
 #import "hub/presentation.h"
 #include "simrund_proto.h"
+#import "device/containers.h"
+#import "device/runtime.h"
 
 static const NSTimeInterval kLookEvery = 5, kKeptMissing = 30 * 24 * 3600;
 

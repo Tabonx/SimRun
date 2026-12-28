@@ -7,6 +7,7 @@
 #import "running/running.h"
 #import "apppage.h"
 #import "apps/appdata.h"
+#import "device/containers.h"
 #import "device/environment.h"
 #include "keychain.h"
 #import "run/sheet.h"

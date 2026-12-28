@@ -1,5 +1,6 @@
 // appinfo.m — see appinfo.h.
 #import "appinfo.h"
+#import "device/runtime.h"
 #import "device/environment.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <Security/Security.h>

@@ -8,6 +8,8 @@
 #import "sim2host/camerahost.h"
 #import "window.h"
 #include "simrund_proto.h"
+#import "device/containers.h"
+#import "device/runtime.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static const CGFloat kWidth = 440, kLabels = 104, kFields = kWidth - kLabels - 10;

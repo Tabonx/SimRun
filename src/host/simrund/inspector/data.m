@@ -5,6 +5,7 @@
 #import "interface/interface.h"
 #import "run/question.h"
 #import "session/stateview.h"
+#import "device/containers.h"
 
 static const NSUInteger kMostItems = 100;
 static const NSTimeInterval kSizeLasts = 10;

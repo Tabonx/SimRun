@@ -5,7 +5,7 @@
 typedef NS_ENUM(NSInteger, SRDataAnswer) { SRDataCancel, SRDataReplace, SRDataNewProfile };
 
 @interface SRDataQuestion : NSObject
-@property (copy) NSString *identifier, *name;   // the app's, the first as its data goes by (environment.h)
+@property (copy) NSString *identifier, *name;   // the app's, the first as its data goes by (containers.h)
 @property (copy) NSString *profile;             // nil: the default one
 @property (copy) NSString *state;               // the saved state whose data it gets, nil: none
 @property (copy) NSString *socket;              // of the SimRun whose runs in the profile end, nil: none runs

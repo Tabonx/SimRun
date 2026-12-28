@@ -3,6 +3,9 @@
 #import "interface/interface.h"
 #import "running/running.h"
 #include "simrund_proto.h"
+#import "device/containers.h"
+#import "device/runtime.h"
+#import "device/variables.h"
 
 static const NSTimeInterval kPatience = 24 * 3600;   // a first launch can take minutes, and a person can quit it
 static const NSTimeInterval kDataPatience = 300;

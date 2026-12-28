@@ -2,6 +2,7 @@
 #import "appdata.h"
 #include <sys/xattr.h>
 #include "keychain.h"
+#import "device/containers.h"
 
 static const char kDisposable[] = "dev.simrun.disposable";
 

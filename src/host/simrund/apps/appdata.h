@@ -1,4 +1,4 @@
-// appdata.h — an app's data as it is on disk: its profiles (environment.h), its saved states (server/state.m) and what it shares
+// appdata.h — an app's data as it is on disk: its profiles (containers.h), its saved states (server/state.m) and what it shares
 // with other apps.
 #pragma once
 #import <Foundation/Foundation.h>

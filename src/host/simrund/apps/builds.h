@@ -5,7 +5,7 @@
 
 @interface SRBuild : NSObject
 @property (readonly) SRAppInfo *app;
-@property (readonly) NSString *path, *name, *identifier;   // the last as its data goes by (environment.h)
+@property (readonly) NSString *path, *name, *identifier;   // the last as its data goes by (containers.h)
 @property (readonly) NSString *configuration;              // "Debug", from the folder Xcode builds in, or nil
 @property (readonly) NSDate *built;
 @property (readonly) NSDictionary *tree;                   // its checkout (SRWorkTreeOf), or nil
