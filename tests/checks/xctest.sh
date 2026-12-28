@@ -107,7 +107,7 @@ skipped ModernTests/skips()
 passed TogetherTests/runsMeanwhile()
 crashed TogetherTests/crashes()" --jobs 3 -o LegacyTests/testPasses -o LegacyTests/testSkips -o ModernTests/passes -o ModernTests/skips -o TogetherTests $bundle
 simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle | grep -q "UnitTests.swift:[0-9]*: Fatal error: crash on purpose" || fail "what a crashed test printed"
-simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle > $work/late & late=$!
+CRASH_LATE=1 simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle > $work/late & late=$!
 until simrun list | grep -q $PROFILE; do sleep 0.05; done
 kill -STOP $late
 while simrun list | grep -q $PROFILE; do sleep 0.2; done
