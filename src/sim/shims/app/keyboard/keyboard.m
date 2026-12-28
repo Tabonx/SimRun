@@ -25,6 +25,7 @@
 + (id)instanceWithIdentifier:(id)identifier identity:(id)identity;
 + (id)traitsWithScreen:(UIScreen *)screen orientation:(UIInterfaceOrientation)orientation ignoreRemoteKeyboard:(BOOL)ignore;
 - (NSInteger)defaultLayoutClassForScreenTraits;
+- (void)setLastTwoFingerTapTimestamp:(CFAbsoluteTime)time;
 + (UIEdgeInsets)deviceSpecificPaddingForInterfaceOrientation:(UIInterfaceOrientation)orientation layoutClass:(NSInteger)layoutClass inputMode:(id)mode;
 + (id)tokenFromAuditToken:(audit_token_t)token;
 - (id)initWithInstance:(id)instance auditToken:(id)token bundleData:(id)data manageFlags:(unsigned char)flags
@@ -77,6 +78,22 @@ static UIEdgeInsets sr_padding(Class self, SEL _cmd, UIInterfaceOrientation orie
                      : orig_padding(self, _cmd, orientation, mode);
 }
 
+// The state that goes to kbd with each key. All profiles share one kbd, and a word it learned in one, such as a typo that was
+// left in a field, it would no longer correct in the others.
+static void (*orig_setWordLearningEnabled)(id, SEL, BOOL);
+static void sr_setWordLearningEnabled(id self, SEL _cmd, BOOL enabled) {
+  orig_setWordLearningEnabled(self, _cmd, NO);
+}
+
+// The layout drops the keys of the 0.3 s after a tap with two fingers (-touchDown:executionContext:), and a new one takes its
+// own making for such a tap. No finger is that fast, but a script or a UI test is.
+static id (*orig_initLayout)(id, SEL, CGRect);
+static id sr_initLayout(id self, SEL _cmd, CGRect frame) {
+  self = orig_initLayout(self, _cmd, frame);
+  [self setLastTwoFingerTapTimestamp:0];
+  return self;
+}
+
 void SRKeyboardStart(void) {
   if (SRIsWatch()) {
     return;
@@ -88,6 +105,16 @@ void SRKeyboardStart(void) {
   }
   class_replaceMethod(NSClassFromString(@"UIKeyboardPreferencesController"), NSSelectorFromString(@"automaticMinimizationEnabled"),
       (IMP)sr_automaticMinimizationEnabled, "B@:");
+  Method learning = SRMethod(NSClassFromString(@"TIKeyboardState"), NSSelectorFromString(@"setWordLearningEnabled:"), "v@:B");
+  if (learning) {
+    orig_setWordLearningEnabled = (void *)method_setImplementation(learning, (IMP)sr_setWordLearningEnabled);
+  }
+  Class layout = NSClassFromString(@"UIKeyboardLayoutStar");
+  Method init = SRMethod(layout, @selector(initWithFrame:), "@@:{CGRect={CGPoint=dd}{CGSize=dd}}");
+  if (init && SRMethod(layout, @selector(setLastTwoFingerTapTimestamp:), "v@:d")) {
+    orig_initLayout = (void *)method_getImplementation(init);
+    class_replaceMethod(layout, @selector(initWithFrame:), (IMP)sr_initLayout, method_getTypeEncoding(init));
+  }
   Class scene = NSClassFromString(@"_UIKeyboardWindowScene");
   SEL safeArea = @selector(_safeAreaInsetsForInterfaceOrientation:statusBarHidden:);
   Method insets = NULL;

@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #include <mach-o/dyld.h>
 #include <pwd.h>
+#include <sys/sysctl.h>
 #include "simrund_proto.h"
 
 extern char **environ;
@@ -505,6 +506,25 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   return [r.platform isEqualToString:platform] ? r : [self installedRuntimesForPlatform:platform].firstObject;
 }
 
+// The runtimes since iOS 27 bring the cache of their libraries along. For older ones CoreSimulator builds it, again after an
+// update of macOS: "<build of macOS>/com.apple.CoreSimulator.SimRuntime.iOS-26-5.23F77". Without one a process loads
+// hundreds of libraries from their files.
+static NSString *SharedCacheDirectory(NSString *root, NSString *runtimeBuild) {
+  NSString *own = [root stringByAppendingPathComponent:@"System/Library/Caches/com.apple.dyld"];
+  char build[32] = "";
+  size_t size = sizeof build;
+  if ([NSFileManager.defaultManager fileExistsAtPath:own] || sysctlbyname("kern.osversion", build, &size, NULL, 0)) {
+    return own;
+  }
+  NSString *built = [@"/Library/Developer/CoreSimulator/Caches/dyld" stringByAppendingPathComponent:@(build)];
+  for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:built error:nil]) {
+    if ([name.pathExtension isEqualToString:runtimeBuild]) {
+      return [built stringByAppendingPathComponent:name];
+    }
+  }
+  return own;
+}
+
 + (NSDictionary<NSString *, NSString *> *)runtimeVariablesForRoot:(NSString *)R {
   if (!R) {
     return @{};
@@ -512,7 +532,7 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   SRRuntime *rt = [SRRuntime runtimeAtRoot:R];
   return @{
     @"DYLD_ROOT_PATH": R, @"IPHONE_SIMULATOR_ROOT": R, @"SIMULATOR_ROOT": R,
-    @"DYLD_SHARED_CACHE_DIR": [R stringByAppendingPathComponent:@"System/Library/Caches/com.apple.dyld"],
+    @"DYLD_SHARED_CACHE_DIR": SharedCacheDirectory(R, rt.build),
     @"DYLD_FALLBACK_FRAMEWORK_PATH": [R stringByAppendingPathComponent:@"System/Library/Frameworks"],
     @"DYLD_FALLBACK_LIBRARY_PATH": [R stringByAppendingPathComponent:@"usr/lib"],
     @"SIMULATOR_RUNTIME_VERSION": rt.version ?: @"", @"SIMULATOR_RUNTIME_BUILD_VERSION": rt.build ?: @"",

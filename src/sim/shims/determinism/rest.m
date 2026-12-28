@@ -220,7 +220,8 @@ bool SRIsScriptHelper(const char *name) {
   return false;
 }
 // Whoever waits for a thread without a lock lends it no priority: one of a low class, such as the one that loads UIKit's
-// accessibility, may get no processor for a minute on a busy Mac. dispatch ends what this lends when the thread's work is done.
+// accessibility, may get no processor for a minute on a busy Mac. Only a thread of dispatch takes what this lends, and gives it
+// back when its work is done.
 extern int _pthread_workqueue_override_start_direct(mach_port_t thread, unsigned long priority);
 extern unsigned long _pthread_qos_class_encode(qos_class_t class, int relative, unsigned long flags);
 enum { kDefaultPriority = 31 };

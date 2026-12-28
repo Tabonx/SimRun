@@ -48,6 +48,9 @@ final class XCTestRunTests: XCTestCase {
 final class DeadlyTests: XCTestCase {
     func test1Crashes() {
         print("about to crash")
+        if ProcessInfo.processInfo.environment["CRASH_LATE"] != nil {
+            sleep(3)
+        }
         fatalError("crash on purpose")
     }
 

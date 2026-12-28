@@ -16,8 +16,11 @@ simrun run --detach --headless -p $PROFILE $APPS/Hello.app > /dev/null || fail "
 [[ $(ours 's["apps"][0]["memory"] > 1 << 20 and s["memory"] > 1 << 20') == True ]] || fail "memory"
 sleep 2
 [[ $(ours 's["apps"][0]["unusedSeconds"] >= 2') == True ]] || fail "looking at the app counted as using it"
+zmodload zsh/datetime
+used=$EPOCHREALTIME
 simrun eval Hello true > /dev/null
-[[ $(ours 's["apps"][0]["unusedSeconds"] < 2') == True ]] || fail "a script didn't count as using the app"
+unused=$(ours 's["apps"][0]["unusedSeconds"]')   # as of now: `list --all` waits up to 3 s for a SimRun that doesn't answer
+(( unused < EPOCHREALTIME - used + 1 )) || fail "a script didn't count as using the app"
 
 server=$(ours 's["pid"]')
 kill -STOP $server

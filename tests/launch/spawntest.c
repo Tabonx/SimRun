@@ -116,9 +116,10 @@ int main(int argc, char **argv) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   survives_suspension("0", 0, 4);
 
-  pid_t missing;
+  pid_t missing = -1;
   double asked = now();
   check(start(&missing, (char *[]){ "/no/such/program", NULL }) == ENOENT && now() - asked < 2, "a program that isn't there fails at once");
+  check(!missing, "and has no pid");
 
   survives_suspension("8", 5, 8);
 

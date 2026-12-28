@@ -106,7 +106,7 @@ final class Controller: UIViewController {
 
     func fetch() {
         show("response", "…")
-        var request = URLRequest(url: URL(string: CommandLine.arguments[1])!, timeoutInterval: 5)
+        var request = URLRequest(url: URL(string: CommandLine.arguments[1])!, timeoutInterval: 30)
         request.setValue("Bearer secret-token", forHTTPHeaderField: "Authorization")
         request.setValue("secret-key", forHTTPHeaderField: "X-Service-Api-Key")
         Task {

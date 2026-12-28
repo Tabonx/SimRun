@@ -147,14 +147,8 @@ final class SUIUITests: XCTestCase {
         field.tap()
         XCTAssertTrue(app.keys["T"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.keys["T"].isHittable)
-        for attempt in 1...3 where field.value as? String != "The " {   // a busy Mac can end the word before it has the correction
-            if attempt > 1 {
-                (1...4).forEach { _ in app.keys["delete"].tap() }
-            }
-            type("Teh")
-            wait { (field.value as? String)?.hasSuffix(" ") == true }
-        }
-        XCTAssertEqual(field.value as? String, "The ")
+        type("Teh", correctedTo: "The")
+        wait { field.value as? String == "The " }
         XCUIDevice.shared.orientation = .landscapeLeft
         wait { self.app.keys["q"].exists && self.app.keys["q"].frame.height < self.app.keys["q"].frame.width }
         XCTAssertTrue(app.keys["q"].isHittable)
@@ -173,9 +167,16 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
-    private func type(_ word: String) {
-        for letter in word {
-            app.keys[String(letter)].tap()
+    private func type(_ word: String, correctedTo correction: String? = nil) {
+        word.forEach { app.keys[String($0)].tap() }
+        // the space takes only what is there, and on a busy Mac the keyboard's own process may start too late for this word
+        for attempt in 1...3 {
+            guard let correction, !app.descendants(matching: .any)[correction].firstMatch.waitForExistence(timeout: 5) else {
+                break
+            }
+            print("again: no correction of \(word) within 5 s, try \(attempt)")
+            word.forEach { _ in app.keys["delete"].tap() }
+            word.forEach { app.keys[String($0)].tap() }
         }
         app.keys["space"].tap()
     }

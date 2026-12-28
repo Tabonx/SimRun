@@ -214,12 +214,39 @@ class FirstScript(unittest.TestCase):
         self.assertEqual(len(set(looks)), 1, looks)
 
 
+class Keyboard(unittest.TestCase):
+    def test_a_word_left_in_one_profile_is_still_corrected_in_another(self):
+        script = """await app.set({ keyboard: 'software' });
+            const field = app.getByRole('textbox').first();
+            await field.tap();
+            for (let i = 0; i < 20; i++) {
+              if (i % 5 === 0) {   // kbd may have started too late for the word before
+                for (const name of [...(i ? ['delete', 'delete', 'delete'] : []), ...'Teh']) {
+                  await app.getByRole('key', { name, exact: true }).tap();
+                }
+                await expect(field).toHaveValue('Teh');   // the keyboard takes keys from the start
+              }
+              if (/ "The" selected/.test(await app.snapshot())) return;
+              await sleep(500);
+            }
+            throw new Error('Teh is not corrected')"""
+        for profile in ("keys1", "keys2"):
+            with self.subTest(profile):
+                self.assertEqual(launch("-p", profile, SUI)[0], 0)
+                self.addCleanup(simrun, "quit", "SUI", "-p", profile)
+                done = simrun("eval", "SUI", "-p", profile, script)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                simrun("quit", "SUI", "-p", profile)
+
+
 class Scripts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         status, reply = launch(FAIL_TEST)
         assert status == 0, reply
-        simrun("eval", "FailTest", "app.snapshot()")   # loads the accessibility support
+        # loads the accessibility support, and has the Objective-C runtime set up all classes: once, but in one go that can
+        # take longer than the 3 s a script has to stop
+        simrun("eval", "FailTest", "app.snapshot(); objc.classes('NSProc')")
 
     @classmethod
     def tearDownClass(cls):

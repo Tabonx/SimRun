@@ -228,8 +228,7 @@ as the child dies, instead of blocking the caller for 20 s.
 Environment difference noticed on the way, not the cause: 18.6 and 26.5 ship no dyld shared cache in the runtime.
 CoreSimulator builds one for them under
 `/Library/Developer/CoreSimulator/Caches/dyld/<host build>/com.apple.CoreSimulator.SimRuntime.iOS-26-5.23F77/`, and
-launchd_sim's children get `DYLD_SHARED_CACHE_DIR` pointing there. SimRun points it at `$R/System/Library/Caches/com.apple.dyld`,
-which only 27.1 has, so on older runtimes SimRun's processes load every dylib from disk.
+launchd_sim's children get `DYLD_SHARED_CACHE_DIR` pointing there. So do SimRun's ([launch.md](launch.md#the-shared-cache)).
 
 ## 5. Problems hit and solutions (chronological)
 

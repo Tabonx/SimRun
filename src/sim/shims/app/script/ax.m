@@ -327,7 +327,8 @@ static BOOL SRHidesSiblings(UIView *v) {
   return hides;
 }
 
-// An element around what another process draws, the Dynamic Island, is named after what is in there.
+// An element around what another process draws, the Dynamic Island, is named after what is in there, from left to right: it
+// draws the two sides of the island as they get ready and lists them in that order.
 static NSDictionary *SRNamedByRemote(NSDictionary *record, UIView *view) {
   if ([record[@"name"] length] || ![view isKindOfClass:UIView.class] || SRProcessRole() != SRRoleSpringBoard) {
     return record;
@@ -340,7 +341,10 @@ static NSDictionary *SRNamedByRemote(NSDictionary *record, UIView *view) {
   }
   [gRemoteViews addObject:view];
   NSMutableArray *names = [NSMutableArray array];
-  for (id e in SRRemoteElements(view)) {
+  NSArray *sides = [SRRemoteElements(view) sortedArrayUsingComparator:^NSComparisonResult(id a, id b) {
+    return [@([a accessibilityFrame].origin.x) compare:@([b accessibilityFrame].origin.x)];
+  }];
+  for (id e in sides) {
     if ([e accessibilityLabel].length) {
       [names addObject:[e accessibilityLabel]];
     }

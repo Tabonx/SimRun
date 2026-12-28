@@ -16,5 +16,5 @@ print -r -- $indexed
 echo "CPU for 1000 types: $fast ms, $slow ms without the index"
 [[ $indexed == $searched ]] || { echo "FAIL without the index it says:"; print -r -- $searched; exit 1; }
 [[ $indexed == $validated ]] || { echo "FAIL validated it says:"; print -r -- $validated; exit 1; }
-# before iOS 27 a runtime has no shared cache of its own, and Swift asks for no index without one
-[[ $RUNTIME_VERSION == <-26>.* ]] || (( slow > 5 * fast )) || { echo "FAIL the runtime still searches"; exit 1; }
+# Swift asks for an index only if the libraries come from a shared cache
+(( slow > 5 * fast )) || { echo "FAIL the runtime still searches, or found no shared cache (docs/launch.md)"; exit 1; }

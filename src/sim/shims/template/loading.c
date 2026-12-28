@@ -169,7 +169,8 @@ int SpawnLoadingFast(pid_t *pid, const char *simbox, const posix_spawn_file_acti
     if (dispatch_semaphore_wait(gStarted, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC))) {
       siginfo_t ended = { 0 };
       waitid(P_PID, (id_t)started, &ended, WEXITED | WNOHANG | WNOWAIT);
-      failed = ended.si_pid == started || clock_gettime_nsec_np(CLOCK_UPTIME_RAW) > due;
+      bool over = ended.si_pid == started || clock_gettime_nsec_np(CLOCK_UPTIME_RAW) > due;
+      failed = over && gStartedPid != started;   // else it was told of meanwhile, and a second start would run it twice
     }
   }
   pthread_mutex_unlock(&one);
@@ -178,7 +179,7 @@ int SpawnLoadingFast(pid_t *pid, const char *simbox, const posix_spawn_file_acti
     SetExceptionPort(attributes, MACH_PORT_NULL);
     error = posix_spawn(&started, argv[0], actions, attributes, argv, env);
   }
-  *pid = started;
+  *pid = error ? 0 : started;
   for (int i = 0; i < envc; i++) {
     free(kept[i]);
   }
