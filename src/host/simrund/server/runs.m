@@ -38,7 +38,7 @@
 
 - (void)listRequest:(NSDictionary *)d client:(SRClient *)client {
   NSMutableArray *list = [NSMutableArray array];
-  for (SRRequest *r in [self runningInstances]) {
+  for (SRRequest *r in _runs.running) {
     [list addObject:[self describeInstance:r]];
   }
   char runs[1024];

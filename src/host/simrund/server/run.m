@@ -22,9 +22,9 @@
   }
   __weak SRRequest *request = r;
   client.onGone = ^{   // Ctrl-C
-    [request giveUp:@"Its simrun went away"];
+    [self->_runs giveUp:request because:@"Its simrun went away"];
   };
-  [self prepare:r otherwise:^(SRRequest *other) {
+  [self prepare:r otherwise:^(SRClaim *other) {
     r.problem = [self whyNot:r besides:other];
     [self refuse:r];
   }];

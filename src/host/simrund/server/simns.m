@@ -33,7 +33,7 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
 
 @implementation SRServer (Simns)
 // The simns for `root`, started if there is none yet; nil if it can't be started. It is usable once it has said hello
-// (`control` set); requests for it wait in _pending until then.
+// (`control` set, -when:up:).
 - (SRSimns *)simnsForRoot:(NSString *)root {
   if (!root.length) {
     return nil;
@@ -142,18 +142,11 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
   if (ns.control) {
     mach_port_deallocate(mach_task_self(), ns.control);
   }
-  for (SRRequest *r in [_active copy]) {
+  for (SRRequest *r in _runs.running) {
     if ([r.runtimeRoot isEqualToString:ns.root]) {
       r.endedBecause = @"SimRun's helper simns died";
       [r.client send:@{ @"crash": @"SimRun's helper simns died, which ends the apps that used it\n" }];
       [r.session terminate];
-    }
-  }
-  for (SRRequest *r in [_pending copy]) {
-    if ([r.runtimeRoot isEqualToString:ns.root]) {
-      [_pending removeObject:r];
-      r.problem = @"SimRun's helper simns died while starting";
-      [self launch:r];
     }
   }
   ns.control = MACH_PORT_NULL;
@@ -218,14 +211,14 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
       _docPicker = [[SRDocumentPickerHost alloc] initWithAppForPid:^SRPickerApp *(pid_t pid) {
         SRServer *s = weakSelf;
         if (s) {
-          for (SRRequest *r in s->_active) {
-          if (r.session.pid == pid) {
-            SRPickerApp *a = [SRPickerApp new];
-            a.window = r.session.window;
-            a.headless = !r.session.attended;
-            a.presets = r.pickPresets;
-            return a;
-          }
+          for (SRRequest *r in s->_runs.running) {
+            if (r.pid == pid) {
+              SRPickerApp *a = [SRPickerApp new];
+              a.window = r.session.window;
+              a.headless = !r.session.attended;
+              a.presets = r.pickPresets;
+              return a;
+            }
           }
         }
         return nil;
@@ -280,12 +273,6 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
                                 .msgh_remote_port = ns.control, .msgh_id = SIMNS_MSG_READY };
     mach_msg(&ready, MACH_SEND_MSG, sizeof ready, 0, 0, 0, 0);
     LOG(@"ready (%@)", [SRRuntime runtimeAtRoot:ns.root].name ?: ns.root);
-    for (SRRequest *r in [_pending copy]) {
-      if ([r.runtimeRoot isEqualToString:ns.root]) {
-        [_pending removeObject:r];
-        [self launchFromTemplate:r];
-      }
-    }
     [self tellWaiting:ns];
   }
 }

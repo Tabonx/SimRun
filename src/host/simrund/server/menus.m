@@ -121,7 +121,7 @@ static NSImage *DockIcon(NSString *appPath) {
 }
 
 - (NSArray<SRRequest *> *)requestsWithWindow {
-  return [[_active arrayByAddingObjectsFromArray:_ended] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, NSDictionary *b) {
+  return [[_runs.running arrayByAddingObjectsFromArray:_runs.ended] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, NSDictionary *b) {
     return (r.session ?: r.endedSession).windowOpen;
   }]];
 }

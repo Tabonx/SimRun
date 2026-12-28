@@ -155,12 +155,12 @@ static NSString *LastWords(NSString *log) {
 @implementation SRServer (Detached)
 
 - (NSString *)openLogOf:(SRRequest *)r {
-  r.logPath = NewLogPath(r, self.launches);
+  r.logPath = NewLogPath(r, _runs.unfinished);
   int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
   if (log < 0) {
     return [NSString stringWithFormat:@"Can't write %@: %s", r.logPath, strerror(errno)];
   }
-  for (SRRequest *old in _ended) {
+  for (SRRequest *old in _runs.ended) {
     if ([old.logPath isEqual:r.logPath]) {
       old.logPath = nil;
       old.logReplaced = YES;
@@ -244,7 +244,7 @@ static NSString *LastWords(NSString *log) {
     if (!r.exitStatus) {
       r.endedBecause = r.endedBecause ?: [NSString stringWithFormat:@"process %d, which it ran for, has ended", pid];
       LOG(@"quitting %@ (pid %d): %@", r.title, r.pid, r.endedBecause);
-      [r giveUp:r.endedBecause];
+      [self->_runs giveUp:r because:r.endedBecause];
     }
   });
   dispatch_resume(ended);
@@ -284,7 +284,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
   client.onGone = ^{
     answered = YES;
     if (!IsAskedByOwn(d)) {
-      [r giveUp:@"Its simrun went away"];
+      [self->_runs giveUp:r because:@"Its simrun went away"];
     }
   };
   void (^onLaunch)(NSString *) = ^(NSString *error) {
@@ -362,7 +362,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
     answered = YES;
     NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't drawn anything within %g s, so it was quit", r.title, timeout) mutableCopy];
     reply[@"log"] = r.logPath;
-    [r giveUp:@"It took too long to start"];
+    [self->_runs giveUp:r because:@"It took too long to start"];
     if (!r.session) {
       [client finish:reply];
       return;
@@ -371,7 +371,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
       [client finish:reply];
     }];
   });
-  [self prepare:r otherwise:^(SRRequest *other) {
+  [self prepare:r otherwise:^(SRClaim *taken) {
     r.onLaunch = nil;
     answered = YES;
     NSString *profile = r.profile ?: @"default";
@@ -379,8 +379,9 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
       [self couldNotStart:r because:error[@"error"] told:YES];
       [client finish:error];
     };
-    if (other.pid <= 0) {
-      fail(SRError(@"already_running", @"%@. Another profile (-p) runs a second copy", [self whyNot:r besides:other]));
+    SRRequest *other = taken.run;
+    if (!other.running) {
+      fail(SRError(@"already_running", @"%@. Another profile (-p) runs a second copy", [self whyNot:r besides:taken]));
       return;
     }
     NSString *from = [other.appPath isEqualToString:r.appPath] ? @"" : [@", from " stringByAppendingString:other.appPath ?: other.argv.firstObject];
