@@ -117,7 +117,7 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
   NSArray<NSDictionary *> *_profiles, *_states;              // { name, size, used, agent }; as SRSavedStates describes them
   NSMutableDictionary<NSString *, NSArray *> *_sizes;        // by container: { when it was measured, bytes }
   NSString *_device;
-  BOOL _canWatch, _reading;
+  BOOL _reading;
   NSDate *_read;
   NSMutableSet<NSString *> *_expanded;
 }
@@ -168,9 +168,8 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
       [profiles insertObject:first atIndex:0];
     }
     NSArray *states = SRSavedStates(app.identifier);
-    BOOL canWatch = [SREnvironment defaultRuntimeForPlatform:SRPlatformWatchOS] != nil;
     SRRunOptions *options = [SRRunOptions optionsFor:app.identifier profile:nil];
-    SRRuntime *runtime = options.runtime ? [SREnvironment installedRuntimeWithBuild:options.runtime] : [SREnvironment defaultRuntimeForPlatform:app.builds.firstObject.app.platform ?: SRPlatformIOS];
+    SRRuntime *runtime = options.runtime ? [SREnvironment installedRuntimeWithBuild:options.runtime] : [SREnvironment defaultRuntime];
     SRDeviceType *device = options.device ? [SREnvironment deviceTypeWithIdentifier:options.device runtime:runtime] : [SREnvironment defaultDeviceTypeForRuntime:runtime];
     dispatch_async(dispatch_get_main_queue(), ^{
       self->_reading = NO;
@@ -180,10 +179,9 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
       }
       self->_read = [NSDate date];
       [self->_sizes addEntriesFromDictionary:measured];
-      BOOL news = ![profiles isEqual:self->_profiles] || ![states isEqual:self->_states] || canWatch != self->_canWatch || (device.name != self->_device && ![device.name isEqual:self->_device]);
+      BOOL news = ![profiles isEqual:self->_profiles] || ![states isEqual:self->_states] || (device.name != self->_device && ![device.name isEqual:self->_device]);
       self->_profiles = profiles;
       self->_states = states;
-      self->_canWatch = canWatch;
       self->_device = device.name;
       if (news) {
         self.onChange();
@@ -212,7 +210,7 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
   return [[rows subarrayWithRange:NSMakeRange(0, kMost)] arrayByAddingObject:more];
 }
 - (void)build {
-  NSMutableArray *builds = [NSMutableArray array], *profiles = [NSMutableArray array], *states = [NSMutableArray array], *watch = [NSMutableArray array];
+  NSMutableArray *builds = [NSMutableArray array], *profiles = [NSMutableArray array], *states = [NSMutableArray array];
   SRBuild *newest = _app.builds.firstObject;
   __weak SRAppPage *me = self;
   for (SRBuild *b in _app.builds) {
@@ -268,19 +266,10 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
     row.menu = Menu(menu);
     [states addObject:row];
   }
-  for (SRAppInfo *app in newest.app.watchApps) {
-    SRPageRow *row = [SRPageRow new];
-    row.identifier = [@"watch/" stringByAppendingString:app.path];
-    row.title = app.name;
-    row.detail = _canWatch ? @"Can run with it, from Run With…" : @"Needs a watchOS Simulator runtime";
-    row.button = _canWatch ? @"Run With…" : @"Open Xcode";
-    row.press = _canWatch ? ^{ [SRInterface.shared runWith:[SRRun runOf:newest]]; } : ^{ [SRInterface.shared openXcode:nil]; };
-    [watch addObject:row];
-  }
   _sentence = newest ? [NSString stringWithFormat:@"Run starts the newest build, in Default%@.", _device ? [@", on " stringByAppendingString:_device] : @""] : @"No build of it is on this Mac any more.";
   NSMutableArray *sections = [NSMutableArray array];
   NSMutableDictionary *rows = [NSMutableDictionary dictionary];
-  NSArray *all = @[ @"Builds", builds, @"Profiles", profiles, @"Saved States", states, @"Watch App", _states ? watch : @[] ];
+  NSArray *all = @[ @"Builds", builds, @"Profiles", profiles, @"Saved States", states ];
   for (NSUInteger i = 0; i < all.count; i += 2) {
     if ([all[i + 1] count]) {
       [sections addObject:all[i]];

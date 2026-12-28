@@ -34,7 +34,7 @@ The longest checks start first, by the times of the last run in `build/check-tim
 `CHANGED=1` is for iterations; run all of them before the last commit. `AFFECTS` in `tests/check.py` says which checks a
 folder can break, and a path that isn't there runs every check. Add a new folder to it only when you know what uses it.
 `tests/check.py --changed -l` lists them.
-A check that can't run here (no watchOS runtime, no network) is reported as skipped, with the reason.
+A check that can't run here (no network) is reported as skipped, with the reason.
 
 The checks run in a SimRun of their own, with its own socket, data directory and log in a temporary directory, headless and
 muted. So they don't touch a SimRun you use, nor this checkout's `tools/sandbox`. When they are done, nothing of that SimRun may
@@ -75,7 +75,7 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 | `args="-a b"` | Launch arguments for the app or program |
 | `env=NAME=value` | An environment variable, repeatable. Variables that SimRun itself reads (`SIMRUND_*`) need `own-server` |
 | `timeout=120` | Seconds before it counts as failed |
-| `needs=watchos,network` | Skipped without them |
+| `needs=network` | Skipped without it |
 | `min=26.0` | Skipped on an older iOS runtime |
 | `own-server` | A SimRun of its own: for a check that stops, kills or configures SimRun |
 | `own-server=a,b` | A SimRun of its own for these parts only: for those that change what a whole SimRun shares, such as the location, or that start SpringBoard, of which iOS 26.5 bears one at a time |

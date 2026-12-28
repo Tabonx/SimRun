@@ -46,10 +46,6 @@ const app = Object.freeze(internal.named(internal.trackAll({
     }
     await locator.scrollIntoView();
   },
-  crown: async (delta, { duration = 300 } = {}) => {
-    await internal.crown(delta, duration);
-    await waitForIdle();
-  },
   type: async text => {
     await internal.type('type', text);
     await internal.waitForInput();

@@ -1,4 +1,4 @@
-// appinfo.h — what an iOS- or watchOS-Simulator .app says of itself, and whether SimRun can run it.
+// appinfo.h — what an iOS Simulator .app says of itself, and whether SimRun can run it.
 #pragma once
 #import <Cocoa/Cocoa.h>
 #import "device/environment.h"
@@ -7,17 +7,10 @@
 @property (readonly) NSString *path, *name, *bundleIdentifier, *executablePath;
 @property (readonly) NSImage *icon;
 @property (readonly) BOOL runsAsCopy;   // a device build, or unsealed: SimRun runs a copy it converts and signs (devicebuild.h)
-@property (readonly) SRPlatform platform;   // the Simulator it is built for (or converted for)
-// An iPhone app's Watch apps that SimRun can run: the watchOS Simulator apps in its Watch/ folder, as Xcode embeds them.
-// SimRun runs them on the paired Apple Watch along with it (docs/pairing.md).
-@property (readonly) NSArray<SRAppInfo *> *watchApps;
-// nil if `path` is an arm64 iOS- or watchOS-Simulator app bundle, or a device build SimRun can convert; otherwise why
+// nil if `path` is an arm64 iOS Simulator app bundle, or a device build SimRun can convert; otherwise why
 // it can't be launched.
 + (NSString *)problemWithAppAtPath:(NSString *)path;
 + (instancetype)infoWithPath:(NSString *)path;
 // The minimum OS version an executable's arm64 slice was built for ("26.0"), as dyld enforces it; nil if unknown.
 + (NSString *)minimumOSVersionOfExecutable:(NSString *)path;
-// The platform it is built for: SRPlatformWatchOS for the watchOS Simulator, else SRPlatformIOS (the iOS Simulator, a
-// device build SimRun converts, or unknown).
-+ (SRPlatform)platformOfExecutable:(NSString *)path;
 @end

@@ -59,7 +59,6 @@ configuration falls back to defaults).
 
 - iOS 18: `FBSWorkspace._queue` is a plain dispatch queue, later a `BSServiceDispatchQueue`. `FBSWorkspaceScenesClient` lacks some
   ivars. `BSServiceConnectionEndpoint` holds the XPC endpoint itself, later in a `BSXPCServiceConnectionEndpoint`.
-- watchOS: the scene is Carousel's ([watchos.md](watchos.md#launch)).
 
 ## Not supported
 

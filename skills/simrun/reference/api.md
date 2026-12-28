@@ -160,7 +160,6 @@ error shows what was expected and what was found.
 | `app.swipe(x0, y0, x1, y1, { duration = 300 })` | A one-finger drag. Drag upwards to scroll down. |
 | `app.scrollToEnd({ edge = "bottom", timeout = 10000 })` | Scrolls what is in the middle of the screen to its end, with all that loads on the way. `edge` can be `"top"`, `"left"` or `"right"`. Returns false if the end keeps moving away. |
 | `{ settle: false }` for a touch | Returns when the finger is up, without waiting for the UI: to tap while a list still scrolls, `sleep(ms)` in between. |
-| `app.crown(delta, { duration = 300 })` | watchOS: turns the Digital Crown as a scroll of `delta` points would. Positive scrolls down; watchOS decides how far. It scrolls what the Crown scrolls (the focused list or scroll view) and turns `.digitalCrownRotation` values. Throws in an iPhone app. |
 | `app.type(text)` | Types into whatever text input has keyboard focus. |
 | `app.press(key)` | Presses a key on whatever has keyboard focus. |
 | `await app.set({ appearance: "dark" })` | Switches what `simrun set` does; `"default"` undoes one. Returns a sentence if the app doesn't turn to the `orientation`. `locale` and `layout-direction` start the app again, which ends the script, so make them a call of their own. |

@@ -32,7 +32,6 @@
 #include "session/template.h"
 #include "inspector/inspector.h"
 #include "device/environment.h"
-#include "device/pairing.h"
 #include "crash/crashreport.h"
 #include "isolation/isolation.h"
 #include "apps/appinfo.h"
@@ -82,7 +81,6 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property SRRequest *replaces;                     // the one it starts again, until it has a window itself
 @property NSDictionary *data;                      // the state (SRStateNamed()) its profile gets before it starts, or none if that has no name; nil: it has it, or keeps its own
 @property NSArray<NSString *> *ends;               // the launch IDs of the runs in its profile that may end for `data`, nil: all
-@property BOOL withWatchApp;                       // also run the Watch app it contains on the paired watch (--with-watch-app)
 @property NSArray<NSString *> *pickPresets;        // what its file pickers choose, with no panel (simrun run --pick)
 @property NSArray<NSString *> *writable;           // files and folders it may write if confined (simrun test)
 @property BOOL showsProblem;                       // why it couldn't start is in the window it was to take over
@@ -124,6 +122,8 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 @property NSMutableArray<dispatch_block_t> *waiting;   // for it to be up
 @property NSDictionary *location;   // what its apps get as theirs, as in protocol.h SR_MSG_CONDITIONS; nil: none
 @end
+// The send right `name` has in a simns's global namespace (launching its daemon, if it has one), or MACH_PORT_NULL.
+mach_port_t SRSimnsLookUp(mach_port_t control, const char *name);
 
 @interface SRServer : NSObject <NSApplicationDelegate> {
  @package
@@ -139,7 +139,6 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
   NSMutableDictionary<NSString *, NSNumber *> *_copiedFor;   // container -> the capture that is to run apps in it: its pid
   SRTemplates *_templates, *_helperTemplates;   // of the apps, and of what runs beside them
   NSTimer *_idleTimer;
-  SRPairing *_pairing;   // SimRun's iPhone and Apple Watch
   NSMenuItem *_quitAppItem;   // names the app whose window is key
   NSString *_dockIcon;        // the app whose icon SimRun has in the Dock
   SRPasteboardHost *_pasteboard;

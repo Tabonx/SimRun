@@ -239,9 +239,6 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
 
 void SRSettingsStart(void) {
   gSettings = [NSMutableDictionary dictionary];
-  if (SRIsWatch()) {
-    return;
-  }
   NSString *start = @(getenv("SIMRUN_SETTINGS") ?: "");
   NSMutableDictionary *changes = [NSMutableDictionary dictionary];
   for (NSString *line in [start componentsSeparatedByString:@"\n"]) {

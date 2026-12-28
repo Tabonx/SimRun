@@ -6,7 +6,6 @@ typedef enum {
   SRModuleLocale,       // locale/: the Mac's language & region; first, before the others read preferences
   SRModuleSettings,     // settings/: appearance, text size, orientation, ...; before scenes, which starts with them
   SRModuleContainer,    // container/
-  SRModuleWatch,        // watch/: WatchKit's launch without LaunchServices (watchOS apps only)
   SRModuleRender,       // render/: the in-process render server; before scenes, which UIKit asks for the display
   SRModuleSystem,       // system/: what iOS does to an app (simrun openurl, background, push…); before scenes, which asks it
                         // what the app is launched with
@@ -21,7 +20,6 @@ typedef enum {
   SRModuleKeychain,     // keychain/
   SRModuleNetwork,      // http/: HTTP requests recorded, replayed, routed by scripts
   SRModuleWebKit,       // webkit/
-  SRModuleMPS,          // mps/
   SRModuleScript,       // script/
   SRModuleTCC,          // tcc/: privacy permissions; before the modules that register services with it
   SRModuleAudio,        // audio/: muting and the microphone
@@ -40,8 +38,7 @@ SR_HIDDEN BOOL SRModuleOn(SRModuleID module);
 SR_HIDDEN void SRLocaleStart(void);
 SR_HIDDEN void SRSettingsStart(void);
 SR_HIDDEN void SRContainerStart(void);
-SR_HIDDEN void SRWatchStart(void);
-SR_HIDDEN BOOL SRInstallApplicationRecord(void);   // record.m: NO on an iOS without such records
+SR_HIDDEN BOOL SRInstallApplicationRecord(void);   // system/record.m: NO on an iOS without such records
 SR_HIDDEN void SRRenderStart(void);
 SR_HIDDEN void SRSystemStart(void);
 SR_HIDDEN void SRScenesStart(void);
@@ -55,7 +52,6 @@ SR_HIDDEN void SRDocPickerStart(void);
 SR_HIDDEN void SRKeychainStart(void);
 SR_HIDDEN void SRNetworkStart(void);
 SR_HIDDEN void SRWebKitStart(void);
-SR_HIDDEN void SRMPSStart(void);
 SR_HIDDEN void SRScriptStart(void);
 SR_HIDDEN void SRScriptWillRestart(void);   // before the app starts itself again (settings/language.m)
 SR_HIDDEN void SRTCCStart(void);

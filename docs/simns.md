@@ -64,7 +64,8 @@ the default is in `simns.c`) makes its ports, so messages wait there, and starts
 | nsurlsessiond | background URLSession, else error -1 |
 | configd_sim | `nwi_state`, which AssistantServices asks. It asserts without the Mac's configd, which the server passes in |
 | systemsoundserver-simd | system sounds and keyboard clicks |
-| ids_simd, nanoregistryd, wcd, filecoordinationd | the paired watch ([pairing.md](pairing.md)), `NSFileCoordinator` |
+| ids_simd, nanoregistryd | locationd, which hangs without them |
+| filecoordinationd | `NSFileCoordinator` |
 
 - **containermanagerd deletes containers it has no metadata for**, when it starts (`_cleanupOrphanedDataForDirectories:…`) and
   when it scans the folder (`_handleUnrecoverableCorruptContainerPath:`). SimRun's have none, so every app's data was gone.

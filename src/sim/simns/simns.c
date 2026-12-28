@@ -293,7 +293,7 @@ static int allowed(const char *label) {
   if (!list) {
     list = "com.apple.notifyd,com.apple.trustd,com.apple.securityd,com.apple.cfprefsd.xpc.daemon,com.apple.cfprefsd.xpc.agent,"
                     "com.apple.containermanagerd,com.apple.nsurlsessiond,com.apple.geod,com.apple.audio.systemsoundserver-simd,"
-                    "com.apple.ids_simd,com.apple.nanoregistryd,com.apple.wcd,com.apple.FileCoordination,com.apple.locationd,"
+                    "com.apple.ids_simd,com.apple.nanoregistryd,com.apple.FileCoordination,com.apple.locationd,"
                     "com.apple.storekitd,com.apple.contactsd,com.apple.assetsd,com.apple.webinspectord,com.apple.sharingd,com.apple.TextInput.kbd,com.apple.configd_sim";
   }
   if (!strcmp(list, "none")) {

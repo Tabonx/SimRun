@@ -3,8 +3,8 @@
 //
 //   Info.plist                     savedAt, profile
 //   Container/                     the app's data container: files, preferences, cookies, web data
-//   <platform>/Groups/<UUID>/      the app group containers it made
-//   <platform>/Keychain.plist      the keychain items it added
+//   iOS/Groups/<UUID>/             the app group containers it made
+//   iOS/Keychain.plist             the keychain items it added
 // The last two are apart from the container for every profile, so that a state fits all of them.
 #import "server.h"
 #include <sys/clonefile.h>
@@ -31,30 +31,28 @@ static NSString *Save(NSString *ident, NSString *profile, NSString *to) {
     return [NSString stringWithFormat:@"Can't leave the app groups out of its container: %s", strerror(errno)];
   }
   NSSet *makers = SRMakersFor(ident, profile);
-  for (SRPlatform platform in SRPlatforms()) {
-    NSString *shared = [SREnvironment sharedDirectoryForIdentifier:ident profile:profile platform:platform];
-    NSString *part = [to stringByAppendingPathComponent:platform];
-    [NSFileManager.defaultManager createDirectoryAtPath:part withIntermediateDirectories:YES attributes:nil error:nil];
-    NSString *groups = [shared stringByAppendingPathComponent:SRAppGroupsFolder];
-    for (NSString *name in SRAppGroupsIn(groups, makers).allValues) {
-      if (!Clone([groups stringByAppendingPathComponent:name], [[part stringByAppendingPathComponent:@"Groups"] stringByAppendingPathComponent:name])) {
-        return [NSString stringWithFormat:@"Can't clone an app group's container: %s", strerror(errno)];
-      }
+  NSString *shared = [SREnvironment sharedDirectoryForIdentifier:ident profile:profile];
+  NSString *part = [to stringByAppendingPathComponent:SRStatePart];
+  [NSFileManager.defaultManager createDirectoryAtPath:part withIntermediateDirectories:YES attributes:nil error:nil];
+  NSString *groups = [shared stringByAppendingPathComponent:SRAppGroupsFolder];
+  for (NSString *name in SRAppGroupsIn(groups, makers).allValues) {
+    if (!Clone([groups stringByAppendingPathComponent:name], [[part stringByAppendingPathComponent:@"Groups"] stringByAppendingPathComponent:name])) {
+      return [NSString stringWithFormat:@"Can't clone an app group's container: %s", strerror(errno)];
     }
-    __block NSArray *items = nil;
-    BOOL busy = NO;
-    BOOL read = srkc_transact_checked([shared stringByAppendingPathComponent:@SRKC_FILE], NO, &busy, ^BOOL(NSMutableArray<NSMutableDictionary *> *all) {
-      items = makers ? [all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"creator IN %@", makers]] : all;
-      return NO;
-    });
-    if (busy) {
-      return @"The keychain is busy. Try again.";
-    }
-    NSData *d = read ? [NSPropertyListSerialization dataWithPropertyList:items format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil] : nil;
-    NSString *file = [part stringByAppendingPathComponent:@"Keychain.plist"];
-    if (![d writeToFile:file atomically:NO] || chmod(file.fileSystemRepresentation, 0600)) {
-      return @"Can't save the app's keychain items";
-    }
+  }
+  __block NSArray *items = nil;
+  BOOL busy = NO;
+  BOOL read = srkc_transact_checked([shared stringByAppendingPathComponent:@SRKC_FILE], NO, &busy, ^BOOL(NSMutableArray<NSMutableDictionary *> *all) {
+    items = makers ? [all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"creator IN %@", makers]] : all;
+    return NO;
+  });
+  if (busy) {
+    return @"The keychain is busy. Try again.";
+  }
+  NSData *d = read ? [NSPropertyListSerialization dataWithPropertyList:items format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil] : nil;
+  NSString *file = [part stringByAppendingPathComponent:@"Keychain.plist"];
+  if (![d writeToFile:file atomically:NO] || chmod(file.fileSystemRepresentation, 0600)) {
+    return @"Can't save the app's keychain items";
   }
   return nil;
 }
@@ -72,7 +70,7 @@ static NSString *Import(NSString *ident, NSString *simulator, NSString *to) {
   }
   [NSFileManager.defaultManager removeItemAtPath:[container stringByAppendingPathComponent:SRContainerMetadata] error:nil];
   for (NSString *path in groups.allValues) {
-    NSString *copy = [[[to stringByAppendingPathComponent:SRPlatformIOS] stringByAppendingPathComponent:@"Groups"] stringByAppendingPathComponent:path.lastPathComponent];
+    NSString *copy = [[[to stringByAppendingPathComponent:SRStatePart] stringByAppendingPathComponent:@"Groups"] stringByAppendingPathComponent:path.lastPathComponent];
     NSString *file = [copy stringByAppendingPathComponent:SRContainerMetadata];
     if (!Clone(path, copy)) {
       return [NSString stringWithFormat:@"Can't clone an app group's container: %s", strerror(errno)];
@@ -103,42 +101,35 @@ static NSString *RestoreIn(NSString *work, NSString *ident, NSString *profile, N
     return [NSString stringWithFormat:@"Can't %@: %s", from ? @"clone the saved container" : @"make an empty container", strerror(errno)];
   }
   NSMutableDictionary<NSString *, NSString *> *replacements = [@{ container: newContainer } mutableCopy];
-  NSMutableDictionary<SRPlatform, NSArray *> *items = [NSMutableDictionary dictionary];
-  for (SRPlatform platform in SRPlatforms()) {
-    NSString *part = [from stringByAppendingPathComponent:platform], *savedGroups = [part stringByAppendingPathComponent:@"Groups"];
-    NSString *shared = [SREnvironment sharedDirectoryForIdentifier:ident profile:profile platform:platform];
-    NSString *newShared = profile ? [newContainer stringByAppendingString:[shared substringFromIndex:container.length]] : [work stringByAppendingPathComponent:platform];
-    NSDictionary *lost = profile ? @{} : loss.groups[platform], *saved = SRAppGroupsIn(savedGroups, nil);
-    for (NSString *group in [[NSSet setWithArray:lost.allKeys] setByAddingObjectsFromArray:saved.allKeys]) {
-      // in a named profile it is called like the group; containermanagerd knows a group by its directory's name, so one
-      // that is there keeps it
-      NSString *name = [SRAppGroupsFolder stringByAppendingPathComponent:profile ? group : lost[group] ?: NSUUID.UUID.UUIDString];
-      NSString *old = [shared stringByAppendingPathComponent:name], *new = [newShared stringByAppendingPathComponent:name];
-      BOOL cloned = saved[group] ? Clone([savedGroups stringByAppendingPathComponent:saved[group]], new)
-                                 : Clone([old stringByAppendingPathComponent:SRContainerMetadata], [new stringByAppendingPathComponent:SRContainerMetadata]);
-      if (!cloned) {
-        return [NSString stringWithFormat:@"Can't clone app group %@: %s", group, strerror(errno)];
-      }
-      if (!profile) {
-        replacements[old] = new;
-      }
+  NSString *part = [from stringByAppendingPathComponent:SRStatePart], *savedGroups = [part stringByAppendingPathComponent:@"Groups"];
+  NSString *shared = [SREnvironment sharedDirectoryForIdentifier:ident profile:profile];
+  NSString *newShared = profile ? [newContainer stringByAppendingString:[shared substringFromIndex:container.length]] : [work stringByAppendingPathComponent:SRStatePart];
+  NSDictionary *lost = profile ? @{} : loss.groups, *saved = SRAppGroupsIn(savedGroups, nil);
+  for (NSString *group in [[NSSet setWithArray:lost.allKeys] setByAddingObjectsFromArray:saved.allKeys]) {
+    // in a named profile it is called like the group; containermanagerd knows a group by its directory's name, so one
+    // that is there keeps it
+    NSString *name = [SRAppGroupsFolder stringByAppendingPathComponent:profile ? group : lost[group] ?: NSUUID.UUID.UUIDString];
+    NSString *old = [shared stringByAppendingPathComponent:name], *new = [newShared stringByAppendingPathComponent:name];
+    BOOL cloned = saved[group] ? Clone([savedGroups stringByAppendingPathComponent:saved[group]], new)
+                               : Clone([old stringByAppendingPathComponent:SRContainerMetadata], [new stringByAppendingPathComponent:SRContainerMetadata]);
+    if (!cloned) {
+      return [NSString stringWithFormat:@"Can't clone app group %@: %s", group, strerror(errno)];
     }
-    NSString *keychain = [part stringByAppendingPathComponent:@"Keychain.plist"];
-    items[platform] = [NSArray arrayWithContentsOfFile:keychain];
-    if (!items[platform] && [NSFileManager.defaultManager fileExistsAtPath:keychain ?: @""]) {
-      return @"The saved keychain items can't be read";
-    }
-    NSString *problem = profile ? PutKeychainItems(newShared, items[platform] ?: @[], @[]) : nil;
-    if (problem) {
-      return problem;
+    if (!profile) {
+      replacements[old] = new;
     }
   }
-  return SRReplace(replacements, ^NSString *{
-    NSString *problem = nil;
-    for (SRPlatform platform in profile ? @[] : SRPlatforms()) {
-      problem = problem ?: PutKeychainItems([SREnvironment sharedDirectoryForIdentifier:ident profile:nil platform:platform], items[platform] ?: @[], loss.keychainItems[platform] ?: @[]);
-    }
+  NSString *keychain = [part stringByAppendingPathComponent:@"Keychain.plist"];
+  NSArray *items = [NSArray arrayWithContentsOfFile:keychain];
+  if (!items && [NSFileManager.defaultManager fileExistsAtPath:keychain ?: @""]) {
+    return @"The saved keychain items can't be read";
+  }
+  NSString *problem = profile ? PutKeychainItems(newShared, items ?: @[], @[]) : nil;
+  if (problem) {
     return problem;
+  }
+  return SRReplace(replacements, ^NSString *{
+    return profile ? nil : PutKeychainItems(shared, items ?: @[], loss.keychainItems ?: @[]);
   });
 }
 static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
@@ -168,18 +159,16 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
 // The apps that ran here (app/system/installed.m) and are called `name`.
 static NSArray<NSString *> *Called(NSString *name) {
   NSMutableOrderedSet<NSString *> *found = [NSMutableOrderedSet orderedSet];
-  for (SRPlatform platform in SRPlatforms()) {
-    NSString *apps = [[SREnvironment deviceDataDirectoryForPlatform:platform] stringByAppendingPathComponent:@"Library/SimRun/Apps"];
-    for (NSString *ident in [NSFileManager.defaultManager contentsOfDirectoryAtPath:apps error:nil]) {
-      NSString *path = [NSDictionary dictionaryWithContentsOfFile:[apps stringByAppendingPathComponent:ident]][@"path"];
-      NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
-      NSArray *names = @[ ident, info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"", info[@"CFBundleExecutable"] ?: @"",
-                          path.lastPathComponent.stringByDeletingPathExtension ?: @"" ];
-      if ([names indexOfObjectPassingTest:^BOOL(NSString *n, NSUInteger i, BOOL *stop) {
-        return [n caseInsensitiveCompare:name] == NSOrderedSame;
-      }] != NSNotFound) {
-        [found addObject:ident];
-      }
+  NSString *apps = [[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Library/SimRun/Apps"];
+  for (NSString *ident in [NSFileManager.defaultManager contentsOfDirectoryAtPath:apps error:nil]) {
+    NSString *path = [NSDictionary dictionaryWithContentsOfFile:[apps stringByAppendingPathComponent:ident]][@"path"];
+    NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
+    NSArray *names = @[ ident, info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"", info[@"CFBundleExecutable"] ?: @"",
+                        path.lastPathComponent.stringByDeletingPathExtension ?: @"" ];
+    if ([names indexOfObjectPassingTest:^BOOL(NSString *n, NSUInteger i, BOOL *stop) {
+      return [n caseInsensitiveCompare:name] == NSOrderedSame;
+    }] != NSNotFound) {
+      [found addObject:ident];
     }
   }
   return [found.array sortedArrayUsingSelector:@selector(compare:)];

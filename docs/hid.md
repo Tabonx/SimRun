@@ -83,7 +83,6 @@ recognizer works:
 - **Pinch and rotate:** two fingers 50 pt either side of the pointer, on a diagonal, because the angle of
   `UIRotationGestureRecognizer` wraps when they are level.
 - **Smart magnify:** a double tap.
-- On watchOS scrolling turns the Digital Crown ([watchos.md](watchos.md#the-digital-crown)).
 
 A button under the pointer highlights while one scrolls, as under a finger. Each pinch finger has to land in the view that should
 get the gesture.

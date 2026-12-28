@@ -74,7 +74,7 @@ static void YieldFocus(void) {
   NSMutableDictionary *variables = [_options.variables mutableCopy];
   [variables addEntriesFromDictionary:_options.lines];
   NSMutableDictionary *request = [@{ @"action": @"run", @"detach": @YES, @"argv": [@[ _build.path ] arrayByAddingObjectsFromArray:_options.words],
-                                     @"env": SREnvironment.processEnvironment, @"variables": variables, @"withWatchApp": @(_options.watchApp),
+                                     @"env": SREnvironment.processEnvironment, @"variables": variables,
                                      @"owner": SR_OWN, @"timeout": @(kPatience) } mutableCopy];
   request[@"profile"] = _profile;
   request[@"runtime"] = _options.runtime;

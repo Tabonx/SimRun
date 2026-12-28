@@ -1,4 +1,4 @@
-// containermanagerd.dylib — loaded into containermanagerd, the container manager, on SimRun's iPhone and Apple Watch
+// containermanagerd.dylib — loaded into containermanagerd, the container manager
 // (simns inserts it: SIMNS_DAEMON_INSERT).
 //
 // SimRun keeps each app's data container in containermanagerd's folder for them (<data>/Containers/Data/Application/
@@ -9,8 +9,8 @@
 //   * when it scans a class's folder (-[MCMContainerClassCache _queue_syncWithDisk]), a container directory without its
 //     metadata (.com.apple.mobile_container_manager.metadata.plist) is corrupt: -_handleUnrecoverableCorruptContainerPath:
 //     deletes it.
-// Every app's data was deleted whenever containermanagerd started, which an app group, an NSFileCoordinator
-// (filecoordinationd) or WatchConnectivity's wcd brings about. Both are skipped.
+// Every app's data was deleted whenever containermanagerd started, which an app group or an NSFileCoordinator
+// (filecoordinationd) brings about. Both are skipped.
 //
 // Each runtime's containermanagerd also gets a database of its own (Library/MobileContainerManager/references.sqlite3, what
 // it knows of code signatures): it opens it for itself alone, and with apps on two runtimes the second crashed at every start.

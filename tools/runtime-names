@@ -87,11 +87,7 @@ def dependencies():
     names = {}
     own = set()
     for path in sorted(Path('src/sim').rglob('*.[mhc]')):
-        if set(path.parts) & {'simpair', 'wcd', 'watch', 'mps'}:
-            continue
         source = re.sub(r'//.*', '', path.read_text())
-        source = re.sub(r'SRIsWatch\(\) \? .*? : nil|if \(SRIsWatch\(\)\) {[^}]*}',
-                        lambda m: '\n' * m[0].count('\n'), source)
 
         def add(name, offset):
             line = source.count('\n', 0, offset) + 1

@@ -16,12 +16,10 @@ static const char kUsageText[] =
   "        Ctrl-C quits it, and simrun exits with its status. Arguments after the app are the app's.\n"
   "        -p, --profile <name>   run it with the data of this profile (files, app groups, keychain), created on first use\n"
   "                               (default: its default container), e.g. to run it twice with separate data\n"
-  "        -r, --runtime <spec>   on this runtime of the app's platform: a build, version or RuntimeRoot\n"
-  "                               (default: SimRun's iOS runtime, or the newest watchOS one)\n"
+  "        -r, --runtime <spec>   on this iOS runtime: a build, version or RuntimeRoot\n"
+  "                               (default: SimRun's)\n"
   "        -d, --device <name>    as this device type: a name or identifier (default: the runtime's)\n"
   "        --insert <dylib>       inject this sim dylib too\n"
-  "        --with-watch-app       also run the Watch app an iPhone app contains (its Watch/ folder) on the paired\n"
-  "                               Apple Watch\n"
   "        --headless             with no window, never bringing SimRun forward (SIMRUN_HEADLESS=1: always), for\n"
   "                               running apps in the background and side by side; drive them with eval,\n"
   "                               screenshot and inspect. They get a pasteboard of their own, and simrun pick\n"
@@ -196,7 +194,7 @@ static const char kUsageText[] =
   "                             without its keychain items\n"
   "  state list [<app>] | delete <app> <name>\n"
   "                             the saved states; or delete one\n"
-  "  runtimes                   the installed iOS and watchOS runtimes (* = what apps run on by default)\n"
+  "  runtimes                   the installed iOS runtimes (* = what apps run on by default)\n"
   "  devices [-r <runtime>]     a runtime's device types (* = the default)\n"
   "  status                     whether SimRun is running\n"
   "  stop                       quit SimRun and every app in it\n"
@@ -762,7 +760,7 @@ static const struct {
   { "state", State, "save, restore and delete an app's data" },
   { "profiles", Profiles, "the separate data containers of an app; delete them" },
   { "devices", Devices, "the device types to run as" },
-  { "runtimes", Runtimes, "the installed iOS and watchOS runtimes" },
+  { "runtimes", Runtimes, "the installed iOS runtimes" },
   { "openurl", OpenURL, "open a URL in an app" },
   { "push", Push, "push a notification to an app" },
   { "notifications", Notifications, "what an app has scheduled and got; tap one" },

@@ -2,6 +2,34 @@
 #import "server.h"
 #include "loading.h"
 
+mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
+  if (!control) {
+    return MACH_PORT_NULL;
+  }
+  mach_port_t reply;
+  mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &reply);
+  union {
+    simns_register_msg_t req;
+    struct {
+      simns_port_msg_t p;
+      mach_msg_trailer_t t;
+    } rep;
+  } m = {0};
+  m.req.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, MACH_MSG_TYPE_MAKE_SEND_ONCE);
+  m.req.h.msgh_size = sizeof m.req;
+  m.req.h.msgh_remote_port = control;
+  m.req.h.msgh_local_port = reply;
+  m.req.h.msgh_id = SIMNS_MSG_LOOKUP;
+  strlcpy(m.req.name, name, sizeof m.req.name);
+  kern_return_t kr = mach_msg(&m.req.h, MACH_SEND_MSG | MACH_RCV_MSG | MACH_RCV_TIMEOUT, sizeof m.req, sizeof m, reply, 3000, 0);
+  mach_port_mod_refs(mach_task_self(), reply, MACH_PORT_RIGHT_RECEIVE, -1);
+  if (kr || m.rep.p.h.msgh_id != SIMNS_MSG_LOOKUP_REPLY) {
+    LOG(@"look up %s: %x", name, kr);
+    return MACH_PORT_NULL;
+  }
+  return (m.rep.p.h.msgh_bits & MACH_MSGH_BITS_COMPLEX) && m.rep.p.b.msgh_descriptor_count ? m.rep.p.port.name : MACH_PORT_NULL;
+}
+
 @implementation SRServer (Simns)
 // The simns for `root`, started if there is none yet; nil if it can't be started. It is usable once it has said hello
 // (`control` set); requests for it wait in _pending until then.
@@ -30,23 +58,21 @@
   });
   dispatch_resume(ns.ctlSource);
 
-  NSString *simns = [SREnvironment simnsPathForPlatform:[SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS];
+  NSString *simns = [SREnvironment simnsPath];
   NSMutableDictionary *vars = [[SREnvironment simulatorVariablesForRoot:root] mutableCopy];
   vars[@"SIMNS_HOST_SLOT"] = @"0";
   vars[@"SIMNS_SIMBOX"] = SREnvironment.simboxPath;
   char webInspector[1024];
   simrund_webinspector_path([SRRuntime runtimeAtRoot:root].build.UTF8String ?: "", webInspector, sizeof webInspector);
   vars[@"SIMRUN_WEBINSPECTOR"] = @(webInspector);
-  // wcd, the WatchConnectivity daemon, gets SimRun's answers to what it asks LaunchServices and Carousel (pairing.h);
   // storekitd and iconservicesagent find the XPC services they need (src/sim/shims/xpcservices), and storekitd the apps
   // (src/sim/shims/storekitd);
   // contactsd and assetsd are told that the apps may use the contacts and photos (src/sim/shims/tccd);
   // lsd takes the database of the runtime's apps from the Mac's copy (src/sim/shims/lsd);
   // containermanagerd doesn't delete apps' data containers, which it has no record of, as orphans (src/sim/shims/containermanagerd)
-  SRPlatform platform = [SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS;
-  NSString *lib = [SREnvironment libraryDirectoryForPlatform:platform];
+  NSString *lib = [SREnvironment libraryDirectory];
   NSDictionary<NSString *, NSArray *> *inserted = @{
-    @"com.apple.wcd": @[ @"wcd" ], @"com.apple.containermanagerd": @[ @"containermanagerd" ],
+    @"com.apple.containermanagerd": @[ @"containermanagerd" ],
     @"com.apple.cfprefsd.xpc.daemon": @[ @"cfprefsd" ], @"com.apple.locationd": @[ @"locationd" ], @"com.apple.lsd": @[ @"lsd" ],
     @"com.apple.storekitd": @[ @"xpcservices", @"storekitd" ], @"com.apple.contactsd": @[ @"tccd" ], @"com.apple.assetsd": @[ @"tccd" ],
     @"com.apple.webinspectord": @[ @"webinspectord" ], @"com.apple.sharingd": @[ @"sharingd" ], @"com.apple.iconservices.iconservicesagent": @[ @"xpcservices" ],
@@ -268,34 +294,7 @@
       }
     }
     [self tellWaiting:ns];
-    [self pairDevices];
   }
-}
-
-// SimRun's iPhone (the simns of its own iOS runtime) and its Apple Watch (the first watchOS runtime's simns, which the
-// first watch app starts) are paired once both are up (pairing.h).
-- (void)pairDevices {
-  SRSimns *phone = _simns[SREnvironment.runtimeRoot], *watch = nil;
-  for (SRSimns *ns in _simns.allValues) {
-    if (ns.control && [[SRRuntime runtimeAtRoot:ns.root].platform isEqualToString:SRPlatformWatchOS]) {
-      watch = ns;
-      break;
-    }
-  }
-  if (!phone.control || !watch || _pairing.pairedWatchRoot) {
-    return;
-  }
-  if (!_pairing) {
-    _pairing = [SRPairing new];
-  }
-  SRPairDevice *p = [SRPairDevice new], *w = [SRPairDevice new];
-  p.root = phone.root;
-  p.control = phone.control;
-  p.nsPort = [self newNamespaceIn:phone container:nil];
-  w.root = watch.root;
-  w.control = watch.control;
-  w.nsPort = [self newNamespaceIn:watch container:nil];
-  [_pairing pairPhone:p watch:w done:nil];
 }
 
 // The Mac's CoreAudio server (coreaudiod), which sim CoreAudio talks to directly, as in Simulator.app. When coreaudiod

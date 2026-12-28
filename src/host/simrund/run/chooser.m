@@ -193,7 +193,7 @@
 - (void)chooseOther:(id)sender {
   NSOpenPanel *panel = [NSOpenPanel openPanel];
   panel.allowedContentTypes = @[ UTTypeApplicationBundle ];
-  panel.message = @"Choose an app built for the iOS or watchOS Simulator, or for a device.";
+  panel.message = @"Choose an app built for the iOS Simulator, or for a device.";
   [panel beginSheetModalForWindow:_window completionHandler:^(NSModalResponse response) {
     NSString *path = panel.URL.path;
     if (response != NSModalResponseOK || !path) {

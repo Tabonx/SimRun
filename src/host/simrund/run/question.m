@@ -41,12 +41,8 @@ NSString *SRFreeProfile(NSString *identifier) {
     NSDate *used = [NSFileManager.defaultManager attributesOfItemAtPath:loss.container error:nil].fileModificationDate;
     [own addObject:[NSString stringWithFormat:@"%@, last used %@,", [NSByteCountFormatter stringFromByteCount:(long long)SRSizeOf(loss.container) countStyle:NSByteCountFormatterCountStyleFile], SRDescribeDate(used)]];
   }
-  NSUInteger items = 0;
-  NSMutableSet *groups = [NSMutableSet set];
-  for (SRPlatform platform in SRPlatforms()) {
-    items += loss.keychainItems[platform].count;
-    [groups addObjectsFromArray:_profile ? @[] : loss.groups[platform].allKeys];   // those of a named profile are in its container
-  }
+  NSUInteger items = loss.keychainItems.count;
+  NSArray *groups = _profile ? @[] : loss.groups.allKeys;   // those of a named profile are in its container
   if (items) {
     [own addObject:items == 1 ? @"1 keychain item" : [NSString stringWithFormat:@"%lu keychain items", (unsigned long)items]];
   }
@@ -54,7 +50,7 @@ NSString *SRFreeProfile(NSString *identifier) {
     [text addObject:[[own componentsJoinedByString:@" and "] stringByAppendingString:@" will be deleted."]];
   }
   if (groups.count) {
-    NSArray *names = [groups.allObjects sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *names = [groups sortedArrayUsingSelector:@selector(compare:)];
     [text addObject:[NSString stringWithFormat:@"What is in %@ will be deleted, also for other apps that use it.", [names componentsJoinedByString:@", "]]];
   }
   [text addObject:state ? [NSString stringWithFormat:@"The state “%@” from %@, saved %@, takes its place.", _state, SRShownProfile(state[@"profile"]), SRDescribeDate(state[@"savedAt"])] : @"The app starts without data."];

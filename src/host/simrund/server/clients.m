@@ -462,7 +462,6 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   r.profile = [SREnvironment profile:SRString(d, @"profile") of:r.identifier];
   r.headless = [d[@"headless"] isEqual:@YES];
   r.opening = r.headless ? SROpeningNone : SRIsPerson(d[@"caller"] ?: r.owner) ? SROpeningFront : SROpeningBehind;
-  r.withWatchApp = [d[@"withWatchApp"] isEqual:@YES];
   for (NSString *p in [d[@"writable"] isKindOfClass:NSArray.class] ? d[@"writable"] : @[]) {
     if (![p isKindOfClass:NSString.class] || !p.absolutePath) {
       return @"Bad request";
@@ -484,17 +483,16 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     r.pickPresets = presets;
   }
   NSString *rtSpec = SRString(d, @"runtime"), *devSpec = SRString(d, @"device");
-  SRPlatform platform = [SRAppInfo platformOfExecutable:exe];
-  SRRuntime *rt = rtSpec ? [SREnvironment runtimeMatching:rtSpec platform:platform] : [SREnvironment defaultRuntimeForPlatform:platform];
+  SRRuntime *rt = rtSpec ? [SREnvironment runtimeMatching:rtSpec] : [SREnvironment defaultRuntime];
   if (!rt && rtSpec) {
-    return [NSString stringWithFormat:@"No installed %@ runtime matches \"%@\": simrun runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", platform, rtSpec];
+    return [NSString stringWithFormat:@"No installed iOS runtime matches \"%@\": simrun runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", rtSpec];
   }
   if (!rt) {
-    return [NSString stringWithFormat:@"%@ is a %@ app, and no %@ Simulator runtime is installed. If one is, mount it: xcrun simctl runtime scan-and-mount", r.title, platform, platform];
+    return @"No iOS Simulator runtime is installed. If one is, mount it: xcrun simctl runtime scan-and-mount";
   }
   r.device = devSpec ? [SREnvironment deviceTypeWithIdentifier:devSpec runtime:rt] : [SREnvironment defaultDeviceTypeForRuntime:rt];
   if (devSpec && !r.device && !rtSpec) {
-    for (SRRuntime *other in [SREnvironment installedRuntimesForPlatform:platform]) {
+    for (SRRuntime *other in [SREnvironment installedRuntimes]) {
       if ((r.device = [SREnvironment deviceTypeWithIdentifier:devSpec runtime:other])) {
         rt = other;
         break;
@@ -638,14 +636,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     SRRuntime *current = [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot];
     NSMutableArray *list = [NSMutableArray array];
     BOOL listed = NO;
-    NSArray<SRRuntime *> *all = [SREnvironment.installedRuntimes
-        arrayByAddingObjectsFromArray:[SREnvironment installedRuntimesForPlatform:SRPlatformWatchOS]];
-    NSString *watch = [SREnvironment defaultRuntimeForPlatform:SRPlatformWatchOS].build;
-    for (SRRuntime *rt in all) {
-      BOOL ios = [rt.platform isEqualToString:SRPlatformIOS], cur = [rt.build isEqualToString:ios ? current.build : watch];
-      listed |= cur && ios;
-      [list addObject:@{ @"name": rt.name, @"version": rt.version, @"build": rt.build, @"root": rt.root, @"current": @(cur),
-                         @"platform": rt.platform }];
+    for (SRRuntime *rt in SREnvironment.installedRuntimes) {
+      BOOL cur = [rt.build isEqualToString:current.build];
+      listed |= cur;
+      [list addObject:@{ @"name": rt.name, @"version": rt.version, @"build": rt.build, @"root": rt.root, @"current": @(cur) }];
     }
     if (current && !listed) {   // SIMRUN_RUNTIME_ROOT outside the installed ones
       [list addObject:@{ @"name": current.name, @"version": current.version, @"build": current.build, @"root": current.root, @"current": @YES }];
@@ -654,8 +648,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   }
   if ([action isEqual:@"devices"]) {
     NSString *spec = SRString(d, @"runtime");
-    SRRuntime *rt = !spec ? [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot]
-                          : [SREnvironment runtimeMatching:spec] ?: [SREnvironment runtimeMatching:spec platform:SRPlatformWatchOS];
+    SRRuntime *rt = spec ? [SREnvironment runtimeMatching:spec] : [SREnvironment defaultRuntime];
     if (!rt) {
       return SRError(@"failed", @"No installed runtime matches \"%@\": simrun runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", spec);
     }

@@ -5,10 +5,6 @@
 
 static const char kDisposable[] = "dev.simrun.disposable";
 
-NSArray<SRPlatform> *SRPlatforms(void) {
-  return @[ SRPlatformIOS, SRPlatformWatchOS ];
-}
-
 NSString *SRStatesOf(NSString *identifier) {
   return [[[SREnvironment dataDirectory] stringByAppendingPathComponent:@"States"] stringByAppendingPathComponent:identifier];
 }
@@ -33,13 +29,11 @@ NSSet<NSString *> *SRMakersFor(NSString *identifier, NSString *profile) {
     return nil;
   }
   NSMutableSet *makers = [NSMutableSet setWithObject:identifier];
-  for (SRPlatform platform in SRPlatforms()) {
-    NSString *record = [[SREnvironment deviceDataDirectoryForPlatform:platform] stringByAppendingFormat:@"/Library/SimRun/Apps/%@", identifier];
-    NSString *plugIns = [[NSDictionary dictionaryWithContentsOfFile:record][@"path"] stringByAppendingPathComponent:@"PlugIns"];
-    for (NSString *name in plugIns ? [NSFileManager.defaultManager contentsOfDirectoryAtPath:plugIns error:nil] : @[]) {
-      NSString *info = [[plugIns stringByAppendingPathComponent:name] stringByAppendingPathComponent:@"Info.plist"];
-      [makers addObject:[NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleIdentifier"] ?: identifier];
-    }
+  NSString *record = [[SREnvironment dataDirectory] stringByAppendingFormat:@"/Library/SimRun/Apps/%@", identifier];
+  NSString *plugIns = [[NSDictionary dictionaryWithContentsOfFile:record][@"path"] stringByAppendingPathComponent:@"PlugIns"];
+  for (NSString *name in plugIns ? [NSFileManager.defaultManager contentsOfDirectoryAtPath:plugIns error:nil] : @[]) {
+    NSString *info = [[plugIns stringByAppendingPathComponent:name] stringByAppendingPathComponent:@"Info.plist"];
+    [makers addObject:[NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleIdentifier"] ?: identifier];
   }
   return makers;
 }
@@ -62,38 +56,31 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
   NSString *container = [SREnvironment containerPathForIdentifier:identifier profile:profile];
   _container = [NSFileManager.defaultManager fileExistsAtPath:container] ? container : nil;
   NSSet *makers = SRMakersFor(identifier, profile);
-  NSMutableDictionary *groups = [NSMutableDictionary dictionary], *keychainItems = [NSMutableDictionary dictionary];
-  for (SRPlatform platform in SRPlatforms()) {
-    NSString *shared = [SREnvironment sharedDirectoryForIdentifier:identifier profile:profile platform:platform];
-    NSString *folder = [shared stringByAppendingPathComponent:SRAppGroupsFolder], *saved = [from stringByAppendingPathComponent:platform];
-    NSMutableDictionary *lost = [SRAppGroupsIn(folder, makers) mutableCopy], *all = [SRAppGroupsIn(folder, nil) mutableCopy];
-    for (NSString *group in SRAppGroupsIn([saved stringByAppendingPathComponent:@"Groups"], nil)) {
-      lost[group] = all[group];
-    }
-    groups[platform] = lost;
-    NSString *keychain = [shared stringByAppendingPathComponent:@SRKC_FILE];
-    if ([NSFileManager.defaultManager fileExistsAtPath:keychain]) {   // reading makes its directory
-      NSArray *again = [[NSArray arrayWithContentsOfFile:[saved stringByAppendingPathComponent:@"Keychain.plist"]] valueForKey:@"uuid"] ?: @[];
-      BOOL read = srkc_transact(keychain, NO, ^BOOL(NSMutableArray<NSMutableDictionary *> *items) {
-        keychainItems[platform] = makers ? [items filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"creator IN %@ OR uuid IN %@", makers, again]] : items;
-        return NO;
-      });
-      if (!read && makers) {   // that of a named profile goes with its container
-        _problem = [@"The keychain file that apps in Default share can’t be read. Check its permissions, or repair it: " stringByAppendingString:keychain];
-      }
+  NSString *shared = [SREnvironment sharedDirectoryForIdentifier:identifier profile:profile];
+  NSString *folder = [shared stringByAppendingPathComponent:SRAppGroupsFolder], *saved = [from stringByAppendingPathComponent:SRStatePart];
+  NSMutableDictionary *lost = [SRAppGroupsIn(folder, makers) mutableCopy];
+  NSDictionary *all = SRAppGroupsIn(folder, nil);
+  for (NSString *group in SRAppGroupsIn([saved stringByAppendingPathComponent:@"Groups"], nil)) {
+    lost[group] = all[group];
+  }
+  _groups = lost;
+  NSString *keychain = [shared stringByAppendingPathComponent:@SRKC_FILE];
+  if ([NSFileManager.defaultManager fileExistsAtPath:keychain]) {   // reading makes its directory
+    NSArray *again = [[NSArray arrayWithContentsOfFile:[saved stringByAppendingPathComponent:@"Keychain.plist"]] valueForKey:@"uuid"] ?: @[];
+    __block NSArray *found = nil;
+    BOOL read = srkc_transact(keychain, NO, ^BOOL(NSMutableArray<NSMutableDictionary *> *items) {
+      found = makers ? [items filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"creator IN %@ OR uuid IN %@", makers, again]] : items;
+      return NO;
+    });
+    _keychainItems = found;
+    if (!read && makers) {   // that of a named profile goes with its container
+      _problem = [@"The keychain file that apps in Default share can’t be read. Check its permissions, or repair it: " stringByAppendingString:keychain];
     }
   }
-  _groups = groups;
-  _keychainItems = keychainItems;
   return self;
 }
 - (BOOL)isNothing {
-  for (SRPlatform platform in SRPlatforms()) {
-    if (_groups[platform].count || _keychainItems[platform].count) {
-      return NO;
-    }
-  }
-  return !_container && !_problem;
+  return !_container && !_problem && !_groups.count && !_keychainItems.count;
 }
 @end
 
@@ -109,17 +96,15 @@ void SRSetDisposable(NSString *container, BOOL disposable) {
 }
 NSArray<NSDictionary *> *SRKeychainItemsOf(NSString *identifier, NSString *profile) {
   SRDataLoss *all = [[SRDataLoss alloc] initWithIdentifier:identifier profile:profile from:nil];
+  NSString *file = [[SREnvironment sharedDirectoryForIdentifier:identifier profile:profile] stringByAppendingPathComponent:@SRKC_FILE];
+  if (!all.keychainItems && [NSFileManager.defaultManager fileExistsAtPath:file]) {
+    return nil;
+  }
   NSMutableArray *found = [NSMutableArray array];
-  for (SRPlatform platform in SRPlatforms()) {
-    NSString *file = [[SREnvironment sharedDirectoryForIdentifier:identifier profile:profile platform:platform] stringByAppendingPathComponent:@SRKC_FILE];
-    if (!all.keychainItems[platform] && [NSFileManager.defaultManager fileExistsAtPath:file]) {
-      return nil;
-    }
-    for (NSDictionary *item in all.keychainItems[platform]) {
-      NSMutableDictionary *with = [item mutableCopy];
-      with[@"file"] = file;
-      [found addObject:with];
-    }
+  for (NSDictionary *item in all.keychainItems) {
+    NSMutableDictionary *with = [item mutableCopy];
+    with[@"file"] = file;
+    [found addObject:with];
   }
   return found;
 }

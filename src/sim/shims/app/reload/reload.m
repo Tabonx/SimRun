@@ -681,7 +681,7 @@ static NSDictionary *Load(NSDictionary *request) {
 
 void SRReloadStart(void) {
   gStarted = NSDate.date.timeIntervalSince1970;
-  if (getenv("RELOAD") && !SRIsWatch()) {
+  if (getenv("RELOAD")) {
     double started = Now();
     SREraseBodies();
     gErasing = YES;

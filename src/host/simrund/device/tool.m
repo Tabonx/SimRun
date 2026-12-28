@@ -6,10 +6,6 @@
 
 extern int posix_spawnattr_setspecialport_np(posix_spawnattr_t *, mach_port_t, int);
 
-NSString *SRToolPath(NSString *name, NSString *root) {
-  return [[SREnvironment libraryDirectoryForPlatform:[SRRuntime runtimeAtRoot:root].platform] stringByAppendingPathComponent:name];
-}
-
 int SRRunTool(NSString *exe, NSArray<NSString *> *args, NSString *root, NSDictionary<NSString *, NSString *> *variables,
               mach_port_t port, NSData **output) {
   NSMutableDictionary *vars = [[SREnvironment simulatorVariablesForRoot:root] mutableCopy];

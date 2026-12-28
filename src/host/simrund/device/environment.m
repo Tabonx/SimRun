@@ -47,9 +47,6 @@ static NSString *RealHome(void) {
   return pw ? @(pw->pw_dir) : NSHomeDirectory();
 }
 
-SRPlatform const SRPlatformIOS = @"iOS";
-SRPlatform const SRPlatformWatchOS = @"watchOS";
-
 @interface SRRuntime ()
 @property NSArray<NSString *> *deviceTypePaths;   // what simctl says it supports (bundle paths); nil if unknown
 @end
@@ -64,18 +61,15 @@ SRPlatform const SRPlatformWatchOS = @"watchOS";
     return nil;
   }
   // a runtime without a ProductName is taken for iOS's, as before platforms
-  SRPlatform platform = [sv[@"ProductName"] isEqual:@"Watch OS"] ? SRPlatformWatchOS
-                      : !sv[@"ProductName"] || [sv[@"ProductName"] isEqual:@"iPhone OS"] ? SRPlatformIOS : nil;
-  if (!platform) {
+  if (sv[@"ProductName"] && ![sv[@"ProductName"] isEqual:@"iPhone OS"]) {
     return nil;
   }
   SRRuntime *r = [SRRuntime new];
   char real[PATH_MAX];
   r->_root = realpath(root.fileSystemRepresentation, real) ? @(real) : root;
   r->_version = sv[@"ProductVersion"];
-  r->_platform = platform;
   r->_build = [sv[@"ProductBuildVersion"] isKindOfClass:NSString.class] ? sv[@"ProductBuildVersion"] : @"";
-  r->_name = [NSString stringWithFormat:@"%@ %@ (%@)", platform, r->_version, r->_build];
+  r->_name = [NSString stringWithFormat:@"iOS %@ (%@)", r->_version, r->_build];
   return r;
 }
 @end
@@ -97,8 +91,7 @@ static double Number(id v, double fallback) {
     return nil;
   }
   NSDictionary *screen = caps[@"ScreenDimensionsCapability"];
-  NSString *family = [caps[@"idiom"] isEqual:@"phone"] ? @"iPhone" : [caps[@"idiom"] isEqual:@"pad"] ? @"iPad"
-                   : [caps[@"idiom"] isEqual:@"watch"] ? @"Apple Watch" : nil;
+  NSString *family = [caps[@"idiom"] isEqual:@"phone"] ? @"iPhone" : [caps[@"idiom"] isEqual:@"pad"] ? @"iPad" : nil;
   if (![screen isKindOfClass:NSDictionary.class] || !family) {
     return nil;
   }
@@ -157,7 +150,7 @@ static NSString *const kRuntimeKey = @"SRRuntimeBuild";
 
 @implementation SREnvironment
 
-// The available iOS and watchOS runtimes as CoreSimulator knows them, wherever they are mounted (disk images under
+// The available iOS runtimes as CoreSimulator knows them, wherever they are mounted (disk images under
 // CoreSimulator/Volumes, cryptexes under /private/var/run/com.apple.security.cryptexd/mnt, bundles in
 // CoreSimulator/Profiles): { root: [supported device types' bundle paths] }; nil if simctl can't be run or doesn't
 // answer within 5 s. `developerDir`, if given, is the DEVELOPER_DIR xcrun runs with.
@@ -207,8 +200,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *SimctlRunning(NSString *
   }
   NSMutableDictionary *runtimes = [NSMutableDictionary dictionary];
   for (NSDictionary *r in list) {
-    if (![r isKindOfClass:NSDictionary.class] || ![@[ SRPlatformIOS, SRPlatformWatchOS ] containsObject:r[@"platform"]] ||
-        ![r[@"isAvailable"] boolValue]) {
+    if (![r isKindOfClass:NSDictionary.class] || ![r[@"platform"] isEqual:@"iOS"] || ![r[@"isAvailable"] boolValue]) {
       continue;
     }
     if (![r[@"runtimeRoot"] isKindOfClass:NSString.class]) {
@@ -245,8 +237,7 @@ static NSArray<NSString *> *ScannedRuntimeRoots(void) {
   NSMutableArray<NSString *> *dirs = [NSMutableArray arrayWithObject:@"/Library/Developer/CoreSimulator/Profiles/Runtimes"];
   for (NSString *mounts in @[ @"/Library/Developer/CoreSimulator/Volumes", @"/private/var/run/com.apple.security.cryptexd/mnt" ]) {
     for (NSString *v in [fm contentsOfDirectoryAtPath:mounts error:nil]) {
-      if ([v hasPrefix:@"iOS_"] || [v hasPrefix:@"com.apple.iPhoneOS.SimulatorRuntime"] || [v hasPrefix:@"watchOS_"] ||
-          [v hasPrefix:@"com.apple.watchOS.SimulatorRuntime"]) {
+      if ([v hasPrefix:@"iOS_"] || [v hasPrefix:@"com.apple.iPhoneOS.SimulatorRuntime"]) {
         [dirs addObject:[mounts stringByAppendingFormat:@"/%@/Library/Developer/CoreSimulator/Profiles/Runtimes", v]];
       }
     }
@@ -254,7 +245,7 @@ static NSArray<NSString *> *ScannedRuntimeRoots(void) {
   NSMutableArray *roots = [NSMutableArray array];
   for (NSString *dir in dirs) {
     for (NSString *r in [fm contentsOfDirectoryAtPath:dir error:nil]) {
-      if (([r hasPrefix:@"iOS"] || [r hasPrefix:@"watchOS"]) && [r.pathExtension isEqualToString:@"simruntime"]) {
+      if ([r hasPrefix:@"iOS"] && [r.pathExtension isEqualToString:@"simruntime"]) {
         [roots addObject:[dir stringByAppendingFormat:@"/%@/Contents/Resources/RuntimeRoot", r]];
       }
     }
@@ -275,13 +266,6 @@ static NSMutableDictionary<NSString *, SRDeviceType *> *gDeviceTypes;   // by bu
 }
 
 + (NSArray<SRRuntime *> *)installedRuntimes {
-  return [self installedRuntimesForPlatform:SRPlatformIOS];
-}
-+ (NSArray<SRRuntime *> *)installedRuntimesForPlatform:(SRPlatform)platform {
-  return [[self allInstalledRuntimes] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"platform == %@", platform]];
-}
-// Every platform's, newest first
-+ (NSArray<SRRuntime *> *)allInstalledRuntimes {
   @synchronized(self) {
     if (gRuntimes && CFAbsoluteTimeGetCurrent() - gRuntimesTime < 30) {
       return gRuntimes;
@@ -309,7 +293,7 @@ static NSMutableDictionary<NSString *, SRDeviceType *> *gDeviceTypes;   // by bu
   }
 }
 + (SRRuntime *)installedRuntimeWithBuild:(NSString *)build {
-  for (SRRuntime *r in [self allInstalledRuntimes]) {
+  for (SRRuntime *r in [self installedRuntimes]) {
     if ([r.build isEqualToString:build]) {
       return r;
     }
@@ -317,23 +301,19 @@ static NSMutableDictionary<NSString *, SRDeviceType *> *gDeviceTypes;   // by bu
   return nil;
 }
 + (SRRuntime *)runtimeMatching:(NSString *)spec {
-  return [self runtimeMatching:spec platform:SRPlatformIOS];
-}
-+ (SRRuntime *)runtimeMatching:(NSString *)spec platform:(SRPlatform)platform {
   if (!spec.length) {
     return nil;
   }
   BOOL dir = NO;
   if ([NSFileManager.defaultManager fileExistsAtPath:spec isDirectory:&dir] && dir) {
-    SRRuntime *r = [SRRuntime runtimeAtRoot:spec];
-    return [r.platform isEqualToString:platform] ? r : nil;
+    return [SRRuntime runtimeAtRoot:spec];
   }
-  if ([spec caseInsensitiveCompare:platform] == NSOrderedSame) {
-    return [self defaultRuntimeForPlatform:platform];
+  if ([spec caseInsensitiveCompare:@"iOS"] == NSOrderedSame) {
+    return [self defaultRuntime];
   }
-  for (SRRuntime *r in [self installedRuntimesForPlatform:platform]) {   // newest first
+  for (SRRuntime *r in [self installedRuntimes]) {   // newest first
     if ([r.build caseInsensitiveCompare:spec] == NSOrderedSame || [r.name caseInsensitiveCompare:spec] == NSOrderedSame ||
-        [r.version isEqualToString:spec] || [[NSString stringWithFormat:@"%@ %@", r.platform, r.version] caseInsensitiveCompare:spec] == NSOrderedSame) {
+        [r.version isEqualToString:spec] || [[@"iOS " stringByAppendingString:r.version] caseInsensitiveCompare:spec] == NSOrderedSame) {
       return r;
     }
   }
@@ -439,14 +419,6 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
     return d;
   }
   NSArray<SRDeviceType *> *types = [self deviceTypesForRuntime:runtime];
-  if ([runtime.platform isEqualToString:SRPlatformWatchOS]) {   // newest first
-    for (SRDeviceType *t in types) {
-      if ([t.family isEqualToString:@"Apple Watch"]) {
-        return t;
-      }
-    }
-    return types.firstObject;
-  }
   SRDeviceType *best = UsualPhone(types);
   if (best) {
     return best;
@@ -487,7 +459,7 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
       changed = CFAbsoluteTimeGetCurrent();
     }
     if (!same || CFAbsoluteTimeGetCurrent() - changed < 10) {
-      if (!same || ![now isEqualToSet:[NSSet setWithArray:[[self allInstalledRuntimes] valueForKey:@"root"]]]) {
+      if (!same || ![now isEqualToSet:[NSSet setWithArray:[[self installedRuntimes] valueForKey:@"root"]]]) {
         [self reloadInstalledRuntimes];
       }
       NSString *pref = [self preferredRuntimeBuild];
@@ -497,13 +469,8 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   }
 }
 
-+ (SRRuntime *)defaultRuntimeForPlatform:(SRPlatform)platform {
-  if ([platform isEqualToString:SRPlatformIOS]) {
-    return [SRRuntime runtimeAtRoot:[self runtimeRoot]];
-  }
-  NSString *o = [platform isEqualToString:SRPlatformWatchOS] ? NSProcessInfo.processInfo.environment[@"SIMRUN_WATCH_RUNTIME_ROOT"] : nil;
-  SRRuntime *r = o.length ? [SRRuntime runtimeAtRoot:o] : nil;
-  return [r.platform isEqualToString:platform] ? r : [self installedRuntimesForPlatform:platform].firstObject;
++ (SRRuntime *)defaultRuntime {
+  return [SRRuntime runtimeAtRoot:[self runtimeRoot]];
 }
 
 // The runtimes since iOS 27 bring the cache of their libraries along. For older ones CoreSimulator builds it, again after an
@@ -543,14 +510,6 @@ static NSString *SharedCacheDirectory(NSString *root, NSString *runtimeBuild) {
   return NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"] ?: [RealHome() stringByAppendingFormat:@"/Library/Developer/%s/data", simrund_folder()];
 }
 
-+ (NSString *)deviceDataDirectoryForPlatform:(SRPlatform)platform {
-  NSString *d = [self dataDirectory];
-  return [platform isEqualToString:SRPlatformWatchOS] ? [d stringByAppendingPathComponent:@"Devices/AppleWatch"] : d;
-}
-+ (NSString *)deviceUDIDForPlatform:(SRPlatform)platform {
-  return [platform isEqualToString:SRPlatformWatchOS] ? @"00000000-0000-0000-0000-00000000A7C4" : @"00000000-0000-0000-0000-000000000000";
-}
-
 // What is worked out once for every SimRun on the Mac: the folder that `variable` names, else one of the user's caches.
 static NSString *Shared(NSString *variable, NSString *name) {
   NSString *dir = NSProcessInfo.processInfo.environment[variable]
@@ -577,10 +536,6 @@ static NSString *Shared(NSString *variable, NSString *name) {
 + (NSString *)simboxPath {
   NSString *box = [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"simbox"];
   return [NSFileManager.defaultManager isExecutableFileAtPath:box] ? box : [SRAppBundle().bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simbox"];
-}
-
-+ (NSString *)watchAppsPath {
-  return [[self dataDirectory] stringByAppendingPathComponent:@"Devices/WatchApps.plist"];
 }
 
 + (NSString *)containerIdentifierForExecutable:(NSString *)executable {
@@ -629,11 +584,11 @@ static NSString *Shared(NSString *variable, NSString *name) {
   }
   return [[containers stringByAppendingPathComponent:@"Application"] stringByAppendingPathComponent:identifier];
 }
-+ (NSString *)sharedDirectoryForIdentifier:(NSString *)identifier profile:(NSString *)profile platform:(SRPlatform)platform {
++ (NSString *)sharedDirectoryForIdentifier:(NSString *)identifier profile:(NSString *)profile {
   if (![self normalizedProfile:profile]) {
-    return [self deviceDataDirectoryForPlatform:platform];
+    return [self dataDirectory];
   }
-  return [[self containerPathForIdentifier:identifier profile:profile] stringByAppendingFormat:@"/Library/SimRun/Shared/%@", platform];
+  return [[self containerPathForIdentifier:identifier profile:profile] stringByAppendingPathComponent:@"Library/SimRun/Shared/iOS"];
 }
 + (NSString *)createContainerForIdentifier:(NSString *)identifier profile:(NSString *)profile {
   NSString *c = [self containerPathForIdentifier:identifier profile:profile];
@@ -683,7 +638,7 @@ static NSString *Shared(NSString *variable, NSString *name) {
   if (!device) {
     device = [self defaultDeviceTypeForRuntime:runtime];
   }
-  NSString *D = [self deviceDataDirectoryForPlatform:runtime.platform ?: SRPlatformIOS];
+  NSString *D = [self dataDirectory];
   for (NSString *sub in @[ @"tmp", @"Library/Preferences", @"Documents" ]) {
     [NSFileManager.defaultManager createDirectoryAtPath:[D stringByAppendingPathComponent:sub] withIntermediateDirectories:YES attributes:nil error:nil];
   }
@@ -701,12 +656,9 @@ static NSString *Shared(NSString *variable, NSString *name) {
     // no device type: SimFramebuffer's default display, and no capabilities (MobileGestalt's defaults)
     @"SIMULATOR_MAINSCREEN_WIDTH": @"1206", @"SIMULATOR_MAINSCREEN_HEIGHT": @"2622",
     @"SIMULATOR_MAINSCREEN_SCALE": @"3.000000", @"SIMULATOR_MAINSCREEN_PITCH": @"460.000000",
-    @"SIMULATOR_UDID": [self deviceUDIDForPlatform:runtime.platform ?: SRPlatformIOS], @"SIMULATOR_LEGACY_ASSET_SUFFIX": @"iphone",
+    @"SIMULATOR_UDID": @"00000000-0000-0000-0000-000000000000", @"SIMULATOR_LEGACY_ASSET_SUFFIX": @"iphone",
     @"SIMULATOR_BOOT_TIME": [NSString stringWithFormat:@"%ld", (long)time(NULL)],
     @"XPC_FLAGS": @"0x0", @"LS_ENABLE_BUNDLE_LOCALIZATION_CACHING": @"1",
-    // for wcd.dylib (in the WatchConnectivity daemon): apps' containers and the watch apps SimRun knows
-    @"SIMRUN_APP_CONTAINERS": [[self dataDirectory] stringByAppendingPathComponent:@"Containers/Data/Application"],
-    @"SIMRUN_WATCH_APPS": [self watchAppsPath],
     @"SIMRUN_METRICS": [self metricsDirectory], @"SIMRUN_LAUNCH_SERVICES": [self launchServicesDirectory],
     @"SIMRUN_SHADERS": [self shadersDirectoryForRuntime:runtime],
   } mutableCopy];
@@ -764,33 +716,23 @@ static NSString *Shared(NSString *variable, NSString *name) {
 }
 
 + (NSString *)simnsPath {
-  return [self simnsPathForPlatform:SRPlatformIOS];
-}
-+ (NSString *)simnsPathForPlatform:(SRPlatform)platform {
   // Keep the Simulator-platform helper with the Simulator payload. Contents/Helpers
   // is treated as nested macOS code by Gatekeeper, but Apple does not issue a macOS
   // notarization ticket for this iOS Simulator executable.
-  if (InAppBundle() || [platform isEqualToString:SRPlatformWatchOS]) {
-    return [[self libraryDirectoryForPlatform:platform] stringByAppendingPathComponent:@"simns"];
+  if (InAppBundle()) {
+    return [[self libraryDirectory] stringByAppendingPathComponent:@"simns"];
   }
   return [ExecutableDir() stringByAppendingPathComponent:@"simns"];
 }
 + (NSString *)libraryDirectory {
-  return [self libraryDirectoryForPlatform:SRPlatformIOS];
-}
-+ (NSString *)libraryDirectoryForPlatform:(SRPlatform)platform {
-  NSString *lib = InAppBundle() ? [SRAppBundle().resourcePath stringByAppendingPathComponent:@"lib"]
-                                : [[ExecutableDir() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"lib"];
-  return [platform isEqualToString:SRPlatformWatchOS] ? [lib stringByAppendingPathComponent:@"watchos"] : lib;
+  return InAppBundle() ? [SRAppBundle().resourcePath stringByAppendingPathComponent:@"lib"]
+                        : [[ExecutableDir() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"lib"];
 }
 + (NSString *)injectedLibraries {
   return [self injectedLibrariesWithExtra:NSProcessInfo.processInfo.environment[@"SIMAPP_EXTRA_INSERT"]];
 }
 + (NSString *)injectedLibrariesWithExtra:(NSString *)extra {
-  return [self injectedLibrariesForPlatform:SRPlatformIOS extra:extra];
-}
-+ (NSString *)injectedLibrariesForPlatform:(SRPlatform)platform extra:(NSString *)extra {
-  NSString *d = [self libraryDirectoryForPlatform:platform];
+  NSString *d = [self libraryDirectory];
   NSMutableArray *libs = [NSMutableArray array];
   for (NSString *n in @[ @"xpcservices.dylib", @"app.dylib" ]) {
     [libs addObject:[d stringByAppendingPathComponent:n]];
@@ -800,18 +742,15 @@ static NSString *Shared(NSString *variable, NSString *name) {
   }
   return [libs componentsJoinedByString:@":"];
 }
-+ (NSString *)determinismLibraryForPlatform:(SRPlatform)platform environment:(NSArray<NSString *> *)env {
++ (NSString *)determinismLibraryForEnvironment:(NSArray<NSString *> *)env {
   for (NSString *kv in env) {
     if ([kv hasPrefix:@"CLOCK_RATE="] || [kv hasPrefix:@"CLOCK_DATE="] || [kv hasPrefix:@"RANDOM_SEED="]) {
-      return [[self libraryDirectoryForPlatform:platform] stringByAppendingPathComponent:@"determinism.dylib"];
+      return [[self libraryDirectory] stringByAppendingPathComponent:@"determinism.dylib"];
     }
   }
   return nil;
 }
 + (NSString *)framebufferFramework {
-  return [self framebufferFrameworkForPlatform:SRPlatformIOS];
-}
-+ (NSString *)framebufferFrameworkForPlatform:(SRPlatform)platform {
-  return [[self libraryDirectoryForPlatform:platform] stringByAppendingPathComponent:@"SimFramebuffer"];
+  return [[self libraryDirectory] stringByAppendingPathComponent:@"SimFramebuffer"];
 }
 @end

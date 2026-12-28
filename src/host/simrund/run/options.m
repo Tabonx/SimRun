@@ -26,7 +26,6 @@ static NSDictionary *Dictionary(NSDictionary *d, NSString *key) {
   SRRunOptions *o = [SRRunOptions new];
   o.runtime = Text(d, @"runtime");
   o.device = Text(d, @"device");
-  o.watchApp = [d[@"watchApp"] isEqual:@YES];
   o.arguments = Text(d, @"arguments") ?: @"";
   o.environment = Text(d, @"environment") ?: @"";
   NSDictionary *variables = Dictionary(d, @"variables");
@@ -46,7 +45,7 @@ static NSDictionary *Dictionary(NSDictionary *d, NSString *key) {
   [self set:nil for:identifier profile:profile];
 }
 - (void)keepFor:(NSString *)identifier profile:(NSString *)profile {
-  NSMutableDictionary *d = [@{ @"arguments": _arguments, @"environment": _environment, @"variables": _variables, @"watchApp": @(_watchApp) } mutableCopy];
+  NSMutableDictionary *d = [@{ @"arguments": _arguments, @"environment": _environment, @"variables": _variables } mutableCopy];
   d[@"runtime"] = _runtime;
   d[@"device"] = _device;
   [SRRunOptions set:d for:identifier profile:profile];

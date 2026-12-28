@@ -29,7 +29,7 @@ NSString *SRDescribeDate(NSDate *date) {
   b->_app = [SRAppInfo infoWithPath:path];
   b->_identifier = [SREnvironment containerIdentifierForExecutable:b->_app.executablePath];
   NSString *folder = path.stringByDeletingLastPathComponent;
-  for (NSString *suffix in @[ @"-iphonesimulator", @"-watchsimulator", @"-iphoneos" ]) {
+  for (NSString *suffix in @[ @"-iphonesimulator", @"-iphoneos" ]) {
     if ([folder hasSuffix:suffix]) {
       b->_configuration = [folder.lastPathComponent substringToIndex:folder.lastPathComponent.length - suffix.length];
     }
@@ -116,7 +116,7 @@ static NSArray<NSString *> *XcodesBuilds(void) {
   for (NSString *project in [fm contentsOfDirectoryAtPath:data error:nil]) {
     NSString *products = [data stringByAppendingFormat:@"/%@/Build/Products", project];
     for (NSString *folder in [fm contentsOfDirectoryAtPath:products error:nil]) {
-      if (![folder hasSuffix:@"-iphonesimulator"] && ![folder hasSuffix:@"-watchsimulator"]) {
+      if (![folder hasSuffix:@"-iphonesimulator"]) {
         continue;
       }
       for (NSString *name in [fm contentsOfDirectoryAtPath:[products stringByAppendingPathComponent:folder] error:nil]) {

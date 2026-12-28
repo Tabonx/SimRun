@@ -262,9 +262,6 @@ void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statu
 }
 
 void SRShellStart(void) {
-  if (SRIsWatch()) {
-    return;
-  }
   Method m = SRMethod(NSClassFromString(@"UISApplicationSupportClient"), NSSelectorFromString(@"applicationInitializationContextWithParameters:"), "@@:@");
   if (!m) {
     return;

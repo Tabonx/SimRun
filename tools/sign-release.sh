@@ -12,9 +12,8 @@ fi
 
 # Explicitly sign the Simulator payload too: --deep signing is not a substitute
 # for enumerating code in Contents/Resources, or for per-executable entitlements.
-for file in "$APP"/Contents/Resources/lib/{,watchos/}* "$APP"/Contents/Helpers/*; do
+for file in "$APP"/Contents/Resources/lib/* "$APP"/Contents/Helpers/*; do
     case $file in
-        */watchos) ;;
         */Helpers/SimRun.app) "${SIGN[@]}" --entitlements "$ROOT/resources/release-host.entitlements" "$file" ;; # the server
         *.dylib | */SimFramebuffer | */Helpers/*) "${SIGN[@]}" "$file" ;;
         *) "${SIGN[@]}" --entitlements "$ROOT/resources/release-sim.entitlements" "$file" ;;

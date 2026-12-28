@@ -9,24 +9,18 @@ NSString *SRAppID(void);
 // The settings, which the interface and the server share.
 NSUserDefaults *SRDefaults(void);
 
-// The simulator platforms SimRun runs apps for, named as simctl names them.
-typedef NSString *SRPlatform NS_TYPED_ENUM;
-extern SRPlatform const SRPlatformIOS;       // "iOS"
-extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
-
-// A Simulator runtime: its RuntimeRoot, platform and version.
+// A Simulator runtime: its RuntimeRoot and version.
 @interface SRRuntime : NSObject
 @property (readonly) NSString *root, *version, *build;   // ".../RuntimeRoot" (its real path), "27.1", "24A94401"
-@property (readonly) SRPlatform platform;                // SRPlatformIOS, SRPlatformWatchOS
-@property (readonly) NSString *name;                     // "iOS 27.1 (24A94401)", "watchOS 27.0 (24R362)"
-+ (instancetype)runtimeAtRoot:(NSString *)root;          // nil if it has no SystemVersion.plist
+@property (readonly) NSString *name;                     // "iOS 27.1 (24A94401)"
++ (instancetype)runtimeAtRoot:(NSString *)root;          // nil if it is not an iOS one
 @end
 
 // A simulated device model: a CoreSimulator device type (.simdevicetype). Its capabilities.plist is what libMobileGestalt
 // answers from in every sim process (SIMULATOR_CAPABILITIES: Dynamic Island, corner radius, home button, artwork
 // traits, ...); its screen is the display SimRun gives the app.
 @interface SRDeviceType : NSObject
-@property (readonly) NSString *identifier, *name, *family;   // "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", "iPhone 17 Pro", "iPhone" (or "iPad", "Apple Watch")
+@property (readonly) NSString *identifier, *name, *family;   // "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", "iPhone 17 Pro", "iPhone" (or "iPad")
 @property (readonly) NSString *bundlePath, *capabilitiesPath;
 @property (readonly) NSString *modelIdentifier, *productClass, *minRuntimeVersion;   // "iPhone18,1", "V53", "26.0"
 // The main screen in pixels (portrait): what apps draw, and what the display has.
@@ -39,30 +33,24 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 @end
 
 @interface SREnvironment : NSObject
-// The installed Simulator runtimes of a platform (installedRuntimes: iOS's), newest first, as CoreSimulator lists them
-// (`simctl list runtimes`; cached for 30 s, reloadInstalledRuntimes forgets that); the one with this build version
-// (any platform), or nil.
+// The installed iOS Simulator runtimes, newest first, as CoreSimulator lists them (`simctl list runtimes`; cached for
+// 30 s, reloadInstalledRuntimes forgets that); the one with this build version, or nil.
 + (NSArray<SRRuntime *> *)installedRuntimes;
-+ (NSArray<SRRuntime *> *)installedRuntimesForPlatform:(SRPlatform)platform;
 + (void)reloadInstalledRuntimes;
 // The iOS runtime used unless one is chosen: the newest installed, but one that only runs a special device (a build for
 // the iPhone Duo alone) only if there is no other.
 + (SRRuntime *)newestRuntime;
 + (SRRuntime *)installedRuntimeWithBuild:(NSString *)build;
-// The runtime of `platform` that `spec` names: a RuntimeRoot, or an installed runtime's build ("23A343"), name
-// ("iOS 26.0 (23A343)") or version ("26.0"; the newest such build), or the platform ("watchOS": its default
-// runtime); nil if none. runtimeMatching: is iOS's.
+// The runtime that `spec` names: a RuntimeRoot, or an installed runtime's build ("23A343"), name ("iOS 26.0 (23A343)")
+// or version ("26.0"; the newest such build), or "iOS": the default runtime; nil if none.
 + (SRRuntime *)runtimeMatching:(NSString *)spec;
-+ (SRRuntime *)runtimeMatching:(NSString *)spec platform:(SRPlatform)platform;
 // The runtime chosen in the Settings (its build version; nil = the newest installed). Takes effect the next
 // time SimRun starts: runtimeRoot is read once.
 @property (class, copy) NSString *preferredRuntimeBuild;
 // This process's runtime, which its shared simns and daemons run on and apps use unless they have their own:
 // SIMRUN_RUNTIME_ROOT, else the preferred runtime, else the newest installed one; nil if none.
 + (NSString *)runtimeRoot;
-// What apps of `platform` run on unless they have their own runtime: for iOS, runtimeRoot's; for watchOS,
-// SIMRUN_WATCH_RUNTIME_ROOT, else the newest installed watchOS runtime; nil if none.
-+ (SRRuntime *)defaultRuntimeForPlatform:(SRPlatform)platform;
++ (SRRuntime *)defaultRuntime;   // runtimeRoot's
 // The variables that select a runtime (DYLD_ROOT_PATH, SIMULATOR_ROOT, SIMULATOR_RUNTIME_VERSION, ...).
 + (NSDictionary<NSString *, NSString *> *)runtimeVariablesForRoot:(NSString *)root;
 // The device types `runtime` supports, as CoreSimulator lists them (newest first, iPhones before iPads); without simctl,
@@ -71,9 +59,8 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // The one of those with this identifier (or name), or nil.
 + (SRDeviceType *)deviceTypeWithIdentifier:(NSString *)identifier runtime:(SRRuntime *)runtime;
 // What an app runs as unless it is set to another one (Run With…): SIMRUN_DEVICE (identifier or name) if `runtime`
-// supports it, else for iOS the newest supported iPhone with a 1206x2622 screen (a 6.3-inch Pro, preferably), else
-// the newest supported iPhone, and for watchOS the newest supported Apple Watch; else the first supported device
-// type; nil if there is none.
+// supports it, else the newest supported iPhone with a 1206x2622 screen (a 6.3-inch Pro, preferably), else the newest
+// supported iPhone, else the first supported device type; nil if there is none.
 + (SRDeviceType *)defaultDeviceTypeForRuntime:(SRRuntime *)runtime;
 // Variables a sim process needs (DYLD_ROOT_PATH, HOME = the simulated device's data dir, SIMULATOR_*, ...), for
 // `root` or this process's runtime, simulating `deviceType` (nil: the runtime's default device type).
@@ -83,16 +70,6 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // SIMRUN_DATA, else ~/Library/Developer/<SimRun or SimRunDev>/data. Holds what is managed centrally: the keychain, device-wide
 // preferences, app group containers, daemon state.
 + (NSString *)dataDirectory;
-// The simulated device of a platform: SimRun is one iPhone (all iOS runtimes) and one Apple Watch (all watchOS
-// runtimes), paired. Its data directory is the daemons' HOME and apps' SIMULATOR_SHARED_RESOURCES_DIRECTORY (device-wide
-// preferences, keychain, app groups, pairing state): the iPhone's is dataDirectory, the watch's
-// <dataDirectory>/Devices/AppleWatch. Apps' own containers are in dataDirectory for both. Its SIMULATOR_UDID: the
-// iPhone's all zeros, the watch's another fixed one.
-+ (NSString *)deviceDataDirectoryForPlatform:(SRPlatform)platform;
-+ (NSString *)deviceUDIDForPlatform:(SRPlatform)platform;
-// The watch apps SimRun knows and their iPhone apps, which both devices' wcd take as installed (pairing.h):
-// <dataDirectory>/Devices/WatchApps.plist.
-+ (NSString *)watchAppsPath;
 // What the runtimes' SpringBoards say about the devices' displays, for every SimRun on the Mac (docs/fidelity.md):
 // SIMRUN_METRICS, else ~/Library/Caches/dev.simrun.SimRun/DeviceMetrics.
 + (NSString *)metricsDirectory;
@@ -114,9 +91,9 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 + (BOOL)profile:(NSString *)a isProfile:(NSString *)b;   // as the disk has it: whatever the case of its letters
 + (NSString *)containerIdentifierForExecutable:(NSString *)executable;
 + (NSString *)containerPathForIdentifier:(NSString *)identifier profile:(NSString *)profile;
-// Where an app in a profile has its app groups and keychain, laid out as in the device's data directory: there for the
+// Where an app in a profile has its app groups and keychain, laid out as in dataDirectory: there for the
 // default profile, in the container for another. src/sim/common/groups.c knows it too.
-+ (NSString *)sharedDirectoryForIdentifier:(NSString *)identifier profile:(NSString *)profile platform:(SRPlatform)platform;
++ (NSString *)sharedDirectoryForIdentifier:(NSString *)identifier profile:(NSString *)profile;
 + (NSString *)createContainerForIdentifier:(NSString *)identifier profile:(NSString *)profile;   // the path, with Documents/, Library/, tmp/ made
 // The apps that have a data container (identifiers, sorted), and an app's profiles: "default" (if it has its default
 // container) first, then the others by name.
@@ -129,18 +106,13 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // they can't be read.
 + (NSString *)hostInternationalSettings;
 
-// SimRun's sim-side pieces, built for each platform: lib/ has iOS's, lib/watchos/ the same ones marked for the watchOS
-// Simulator. The methods without a platform are iOS's.
+// SimRun's sim-side pieces.
 + (NSString *)simboxPath;
 + (NSString *)simnsPath;                 // the simns helper
-+ (NSString *)simnsPathForPlatform:(SRPlatform)platform;
 + (NSString *)libraryDirectory;          // xpcservices.dylib, app.dylib + SimFramebuffer
-+ (NSString *)libraryDirectoryForPlatform:(SRPlatform)platform;
 + (NSString *)injectedLibraries;         // SIMNS_INSERT value for apps (+ SIMAPP_EXTRA_INSERT)
 + (NSString *)injectedLibrariesWithExtra:(NSString *)extra;   // ... + this dylib instead
-+ (NSString *)injectedLibrariesForPlatform:(SRPlatform)platform extra:(NSString *)extra;
 + (NSString *)framebufferFramework;      // SIMULATOR_FRAMEBUFFER_FRAMEWORK value
-+ (NSString *)framebufferFrameworkForPlatform:(SRPlatform)platform;
 // determinism.dylib, if `env` asks for a clock or a random seed of the app's own (docs/determinism.md); else nil
-+ (NSString *)determinismLibraryForPlatform:(SRPlatform)platform environment:(NSArray<NSString *> *)env;
++ (NSString *)determinismLibraryForEnvironment:(NSArray<NSString *> *)env;
 @end

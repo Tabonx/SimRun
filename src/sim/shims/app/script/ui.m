@@ -138,15 +138,6 @@ void SRInstallUIBindings(JSValue *native) {
     }
     return SRToJS(@{ @"left": @(left), @"reserve": @(reserve) });
   };
-  // crown(dy): on a watch, the Digital Crown turned as a scroll of dy points would (hid.h, content-follows direction:
-  // dy < 0 scrolls down); false elsewhere
-  ui[@"crown"] = ^BOOL(double dy) {
-    if (!SRIsWatch()) {
-      return NO;
-    }
-    SRHIDScroll(0, 0, 0, (float)dy);
-    return YES;
-  };
   // key(usage, down): a key by its HID usage (page 7), e.g. 0x28 Return, 0xE3 left Command
   ui[@"key"] = ^JSValue *(uint32_t usage, BOOL down) {
     SRHIDKeyUsage(usage, down);

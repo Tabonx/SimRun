@@ -1,5 +1,5 @@
-// record — a stand-in for +[LSBundleRecord bundleRecordForCurrentProcess], which is nil without lsd: WatchKit can't start
-// an app without it (watch.m), and AppIntents finds none of the App Intents of a widget extension (system/widgets.m).
+// record — a stand-in for +[LSBundleRecord bundleRecordForCurrentProcess], which is nil without lsd: AppIntents
+// finds none of the App Intents of a widget extension without it (widgets.m).
 #import <Foundation/Foundation.h>
 #import "hook.h"
 #import <objc/runtime.h>
