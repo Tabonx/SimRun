@@ -1,4 +1,4 @@
-// What the Run sheet offers and keeps (src/host/simrund/run/), without its window. It is compiled into the interface's module.
+// What the Run sheet and Run App… offer and keep (src/host/simrund/run/), without a window. It is compiled into the interface's module.
 import AppKit
 
 private func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = "", line: Int = #line) {
@@ -18,6 +18,7 @@ private func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = ""
     problems()
     inputs()
     await dataStaysUntilAgreed()
+    foundBuilds()
   }
 
   static func options() {
@@ -126,5 +127,39 @@ private func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = ""
     choices.options.arguments = "-a"
     expect(await choices.go(in: NSWindow()), false, "a sheet that has gone can't agree")
     expect(RunOptions(of: build.identifier, profile: "dark").arguments, "")
+  }
+
+  static func app(_ name: String, _ builds: [SRBuild] = []) -> SRApp {
+    let app = SRApp(named: name, identifier: build.identifier)
+    app.setValue(builds, forKey: "builds")
+    return app
+  }
+
+  static func foundBuilds() {
+    let builds = [("Notes", "atlas"), ("Atlas", "notes"), ("Mail", "one")].map { name, place in
+      let build = SRBuild(atPath: "/\(name).app")
+      build.place = place
+      return build
+    }
+    let list = BuildList()
+    expect(list.emptyText, "Looking for builds…")
+    list.take([])
+    expect(list.emptyText?.hasPrefix("No builds yet."), true)
+    list.take([app("All", builds)])
+    expect(list.selected?.name, "Notes")
+    list.move(by: -1)
+    expect(list.selected?.name, "Notes")
+    list.move(by: 5)
+    expect(list.selected?.name, "Mail")
+    list.take([app("All", builds.reversed())])
+    expect(list.selected?.name, "Mail", "news leave the selection")
+    list.take([app("All", builds)])
+    list.search = "atlas"
+    expect(list.shown.map(\.name), ["Atlas", "Notes"], "names come first")
+    expect(list.selected?.name, "Atlas")
+    list.search = "nothing"
+    list.move(by: 1)
+    expect(list.selected == nil, true)
+    expect(list.emptyText, "No matching build")
   }
 }

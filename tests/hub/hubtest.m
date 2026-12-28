@@ -10,7 +10,6 @@
 #import "device/containers.h"
 #import "device/environment.h"
 #include "keychain.h"
-#import "run/chooser.h"
 #import "run/question.h"
 #import "interface/interface.h"
 #import "interface/menubar.h"
@@ -279,15 +278,6 @@ static void AppPage(NSString *app) {
   Require([[hub.selection valueForKey:@"identifier"] isEqual:@[ @"mine" ]], @"The page has the app's own runs, and nothing else can be selected");
 
   Questions(identifier);
-  SRRunChooser *chooser = [[SRRunChooser alloc] initWithApps:[hub valueForKey:@"apps"] choose:^(SRBuild *b, BOOL with) {
-    Require(NO, @"A search without a match must run nothing");
-  }];
-  Require(![[chooser valueForKey:@"window"] preventsApplicationTerminationWhenModal], @"Quit beeps while the list is open");
-  NSSearchField *search = [chooser valueForKey:@"search"];
-  search.stringValue = @"no such app";
-  [chooser controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:search]];
-  Require([[chooser valueForKeyPath:@"none.stringValue"] isEqual:@"No matching build"] && [search.delegate control:search textView:[NSTextView new] doCommandBySelector:@selector(insertNewline:)],
-          @"Return beeps where nothing matches");
   [watch take:[SRLook now] apps:@[] of:watch.sample];
   [[hub valueForKey:@"sidebar"] select:@"All Runs"];
   [[hub valueForKey:@"apps"] setValue:@YES forKey:@"noRuntime"];
