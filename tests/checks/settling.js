@@ -42,6 +42,9 @@ await step('a snapshot has in it what the app shows while the highlight of a but
   for (const ms of [150, 250, 150, 250]) {
     let screen = '';
     for (let i = 0; i < 5 && !/answered after \d+ ms/.test(screen); i++) {
+      if (i) {   // a busy Mac holds up the app, or only the frames of the highlight, and then the screen seems still
+        console.log(`again: a snapshot missed an answer (${await status()}, asked for ${ms})`);
+      }
       await button(`After ${ms}`).tap();
       screen = await app.snapshot();
       await expect(app.getByTestId('moving')).toHaveText(/^answered/);
