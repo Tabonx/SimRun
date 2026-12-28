@@ -126,7 +126,7 @@ static void sr_openURL(id self, SEL _cmd, NSURL *url, id configuration, void (^d
     }
   });
 }
-static BOOL sr_openURLNow(id self, SEL _cmd, NSURL *url, id configuration, NSError **error) {
+static id sr_openURLNow(id self, SEL _cmd, NSURL *url, id configuration, NSError **error) {
   __block NSError *failure = nil;
   sr_openURL(self, _cmd, url, configuration, ^(id result, NSError *e) {
     failure = e;
@@ -134,7 +134,7 @@ static BOOL sr_openURLNow(id self, SEL _cmd, NSURL *url, id configuration, NSErr
   if (error) {
     *error = failure;
   }
-  return !failure;
+  return failure ? nil : @{};
 }
 
 static void sr_openAppLink(id self, SEL _cmd, NSURL *url, id configuration, void (^done)(BOOL opened, NSError *error)) {

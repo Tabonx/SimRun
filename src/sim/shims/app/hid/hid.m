@@ -811,10 +811,10 @@ static void SRHIDKeyWatchdogMain(void) {
     SRHIDKeyWatchdogMain();
   });
 }
-typedef uintptr_t (*SRHandleKeyIMP)(id, SEL, IOHIDEventRef, id);
+typedef void (*SRHandleKeyIMP)(id, SEL, IOHIDEventRef, BOOL);
 static SRHandleKeyIMP gHandleKey;
-static uintptr_t sr_handleKeyHIDEvent(id self, SEL _cmd, IOHIDEventRef e, id synthetic) {
-  uintptr_t r = gHandleKey(self, _cmd, e, synthetic);
+static void sr_handleKeyHIDEvent(id self, SEL _cmd, IOHIDEventRef e, BOOL synthetic) {
+  gHandleKey(self, _cmd, e, synthetic);
   NSUInteger i = [gKeysInFlight indexOfObjectIdenticalTo:(__bridge id)e];
   if (i != NSNotFound) {
     [gKeysInFlight removeObjectAtIndex:i];
@@ -825,7 +825,6 @@ static uintptr_t sr_handleKeyHIDEvent(id self, SEL _cmd, IOHIDEventRef e, id syn
       });   // outside UIKit's event handling
     }
   }
-  return r;
 }
 static void SRHIDTrackKeys(void) {
   Method m = class_getInstanceMethod(UIApplication.class, NSSelectorFromString(@"_handleKeyHIDEvent:usingSyntheticEvent:"));
