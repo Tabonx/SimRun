@@ -6,7 +6,7 @@
 
 # Working on SimRun
 
-- Build with `build-slot make -j4 core`.
+- Build with `build-slot make core`.
 - Try a change with `tools/try <App> [script.js | -e 'js']`, not a script of your own. `--base` tries the same on `main`.
 - Do anything else through `tools/sandbox` (same arguments as `simrun`) with `--headless --mute`, and stop it afterwards. Never touch a SimRun outside it: that one is in use.
 - Run long commands in the background and let the harness report their end. Never poll a log.

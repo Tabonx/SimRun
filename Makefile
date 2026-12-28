@@ -12,6 +12,7 @@
 #   make test-programs  test programs (build/tests)
 #   make test-bundles   test bundles for `simrun test` (build/xctest)
 #   make tests          test apps, test programs and test bundles
+#   make core tests tools  compile everything, without running the checks
 #   make check          build all of that and run the checks (tests/checks, docs/checks.md); RUNTIME=27.2,26.5, JOBS=2,
 #                       CHECK="name ...", TEST=name, CHANGED=1, SLOW=1 and REPEAT=5 choose the runtimes, how many at a time,
 #                       which and how often
@@ -20,6 +21,7 @@
 #   make format         clang-format the C and Objective-C lines changed since origin/main, uncommitted ones too
 #   make help           print this list
 #   make clean
+#   make V=1 …          print the commands
 
 include mk/common.mk
 include src/sim/sim.mk
