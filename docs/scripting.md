@@ -237,6 +237,9 @@ Frames in which only the text cursor blinks don't count.
 A wait for a still picture resumes only one that ended with a still picture. If the frame is unchanged and no script has
 touched the app or called `objc.send` since, one more look a frame later is enough.
 
+A page can drop a tap that comes right after another, so `fill`, `type` and `press` tap a field in a web page once more if
+it has no focus after about 0.6 s.
+
 **Scrolling to an end** (`app.scrollToEnd`) moves the scroll view under the point by 0.7 of a page at a time, two frames
 each, so every row of a lazy list appears as it does under a finger. Each page is laid out and committed at once: a busy
 main thread could otherwise get to the next one first. The last 120 points are a real swipe: it hides or

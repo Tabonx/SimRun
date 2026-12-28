@@ -614,7 +614,7 @@ void SRInstallAXBindings(JSValue *native) {
     [gRefOf setObject:old forKey:e];
     return YES;
   };
-  // tapPoint(ref): where a tap on it goes, { x, y }, { covered: "what is in the way" } or { animated: true } (axtap.m)
+  // tapPoint(ref): where a tap on it goes, { x, y, page: in a web page }, { covered: "what is in the way" } or { animated: true } (axtap.m)
   ax[@"tapPoint"] = ^JSValue *(NSString *ref) {
     id e = [gElementOf objectForKey:ref];
     return SRToJS(e ? SRTapPoint(e) : nil);

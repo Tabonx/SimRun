@@ -285,7 +285,7 @@ class Locator {
       const done = found.length === 1 && found[0].focused;
       if (!done && ++looks === 10 && found.length === 1) {   // a page may drop a tap that comes right after another
         const p = native.ax.tapPoint(found[0].ref);
-        if (p && !p.covered && !p.animated) {
+        if (p?.page) {
           await internal.tapAt(p.x, p.y);
         }
       }

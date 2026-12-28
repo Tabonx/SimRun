@@ -156,6 +156,10 @@ static id SRButtonOver(id e, CGPoint p) {
   return CGRectContainsRect(other, mine) && (!name.length || [[hit accessibilityLabel] containsString:name]) ? nil : hit;
 }
 
+static BOOL SRIsPage(UIView *v) {
+  return [v isKindOfClass:NSClassFromString(@"WKContentView")];
+}
+
 // Whether a touch that UIKit gives to v is one on `own`. SwiftUI's hosting view takes those for what is drawn in it, but
 // not for the rows of a list in it: a list gets its touches itself, except below the status bar. A web page never
 // hears of those its own scroll view gets, for a third of a second after a field got the focus.
@@ -163,7 +167,7 @@ static BOOL SRTouchReaches(UIView *v, UIView *own) {
   if ([v isDescendantOfView:own]) {
     return YES;
   }
-  BOOL page = [own isKindOfClass:NSClassFromString(@"WKContentView")] && own.userInteractionEnabled;
+  BOOL page = SRIsPage(own) && own.userInteractionEnabled;
   for (UIView *u = own; u; u = u.superview) {
     BOOL scrolls = [u isKindOfClass:UIScrollView.class];
     if (u == v) {
@@ -220,7 +224,7 @@ NSDictionary *SRTapPoint(id e) {
     BOOL reaches = v && (!own || SRTouchReaches(v, own));
     id button = reaches ? SRButtonOver(e, q) : nil;
     if (reaches && !button) {
-      return @{ @"x": @(q.x), @"y": @(q.y) };
+      return @{ @"x": @(q.x), @"y": @(q.y), @"page": @(SRIsPage(own)) };
     }
     cover = cover ?: button ? [NSString stringWithFormat:@"\"%@\"", [button accessibilityLabel]] : SRCoverName(v);
   }
