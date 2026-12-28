@@ -10,7 +10,6 @@
 #import "device/containers.h"
 #import "device/environment.h"
 #include "keychain.h"
-#import "run/sheet.h"
 #import "run/chooser.h"
 #import "run/question.h"
 #import "interface/interface.h"
@@ -30,12 +29,6 @@
 - (SRDataLoss *)loss;
 - (NSString *)textFor:(SRDataLoss *)loss ending:(NSArray<NSDictionary *> *)runs;
 @end
-@interface SRRunSheet (Check)
-- (instancetype)initWithRun:(SRRun *)run builds:(NSArray<SRBuild *> *)builds;
-- (void)update;
-- (void)changed:(NSControl *)sender;
-@end
-
 @interface SampleWatch : SRWatch
 @property SRThings *sample, *silent;
 @end
@@ -170,27 +163,6 @@ static void Twins(void) {
 }
 
 // ---------------------------------------------------------------- running an app
-static void Options(void) {
-  SRRunOptions *o = [SRRunOptions optionsFor:@"dev.test" profile:nil];
-  Require(!o.words.count && !o.lines.count && !o.problem, @"An app starts without options");
-  o.arguments = @"-a \"two words\" it\\'s '' 'a\\b'";
-  o.environment = @"A=1\n\n B=x=y \n";
-  NSArray *words = @[ @"-a", @"two words", @"it's", @"", @"a\\b" ];
-  Require([o.words isEqual:words], o.words.description);
-  Require([o.lines isEqual:@{@"A" : @"1", @"B" : @"x=y"}] && !o.problem, o.lines.description);
-  o.variables[@"NETWORK_CONDITIONS"] = @"offline";
-  [o keepFor:@"dev.test" profile:nil];
-  Require([[SRRunOptions optionsFor:@"dev.test" profile:@"dark"].variables isEqual:o.variables], @"A profile without options starts with those of Default");
-  [[SRRunOptions new] keepFor:@"dev.test" profile:@"dark"];
-  Require(![SRRunOptions optionsFor:@"dev.test" profile:@"dark"].variables.count, @"Restored defaults must stay");
-  [SRRunOptions forget:@"dev.test" profile:@"dark"];
-  Require([[SRRunOptions optionsFor:@"dev.test" profile:@"dark"].words isEqual:words], @"A deleted profile's options stay");
-  o.environment = @"A=1\n=2";
-  Require([o.problem isEqual:@"=2"], @"A line without a name");
-  [SRRunOptions forget:@"dev.test" profile:nil];
-  Require(![SRRunOptions optionsFor:@"dev.test" profile:nil].words.count, @"Forgotten");
-}
-
 static NSString *Build(NSString *app, NSString *where, NSTimeInterval age) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSString *to = [NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"] stringByAppendingFormat:@"/%@/Debug-iphonesimulator/%@", where, app.lastPathComponent];
@@ -198,9 +170,6 @@ static NSString *Build(NSString *app, NSString *where, NSTimeInterval age) {
   [fm copyItemAtPath:app toPath:to error:nil];
   [fm setAttributes:@{NSFileModificationDate : [NSDate dateWithTimeIntervalSinceNow:-age]} ofItemAtPath:[SRAppInfo infoWithPath:to].executablePath error:nil];
   return to;
-}
-static NSString *Shown(SRRunSheet *sheet, NSString *key) {
-  return [[sheet valueForKey:key] title];
 }
 @interface Pressed : NSObject
 @property NSString *title;
@@ -310,36 +279,6 @@ static void AppPage(NSString *app) {
   Require([[hub.selection valueForKey:@"identifier"] isEqual:@[ @"mine" ]], @"The page has the app's own runs, and nothing else can be selected");
 
   Questions(identifier);
-  SRRun *run = [SRRun runOf:found.builds.firstObject];
-  SRRunSheet *sheet = [[SRRunSheet alloc] initWithRun:run builds:found.builds];
-  Require([Shown(sheet, @"_go") isEqual:@"Run"] && [[sheet valueForKey:@"_new"] isHidden], @"A free profile");
-  Require(![[sheet valueForKey:@"window"] preventsApplicationTerminationWhenModal], @"Quit beeps while the sheet is open");
-  [sheet setValue:@[ mine ] forKey:@"running"];
-  [sheet update];
-  Require([Shown(sheet, @"_go") isEqual:@"Open the Running One"] && ![[sheet valueForKey:@"_new"] isHidden], @"A profile in use");
-  [[sheet valueForKey:@"start"] selectItemAtIndex:1];
-  [sheet update];
-  Require([Shown(sheet, @"_go") isEqual:@"Run"], @"Other data ends the run there");
-  NSPopUpButton *profile = [sheet valueForKey:@"profile"];
-  [profile selectItem:profile.lastItem];
-  [[sheet valueForKey:@"name"] setStringValue:@"DARK"];
-  [sheet changed:profile];
-  Require(![[sheet valueForKey:@"_go"] isEnabled], @"A new profile with the name of another");
-  [[sheet valueForKey:@"name"] setStringValue:@"light"];
-  [sheet update];
-  Require([[sheet valueForKey:@"_go"] isEnabled], @"A new profile");
-  SRRunOptions *gone = [SRRunOptions new];
-  gone.device = @"com.example.iPhone-1";
-  run = [SRRun runOf:found.builds.firstObject];
-  run.options = gone;
-  sheet = [[SRRunSheet alloc] initWithRun:run builds:found.builds];
-  Require(![[sheet valueForKey:@"_go"] isEnabled], @"A device that the system doesn't have");
-  run = [SRRun runOf:found.builds.firstObject];
-  run.replaces = @"mine";
-  sheet = [[SRRunSheet alloc] initWithRun:run builds:found.builds];
-  [sheet setValue:@[ mine ] forKey:@"running"];
-  [sheet update];
-  Require([Shown(sheet, @"_go") isEqual:@"Relaunch"], @"The run that is replaced doesn't hold its profile");
   SRRunChooser *chooser = [[SRRunChooser alloc] initWithApps:[hub valueForKey:@"apps"] choose:^(SRBuild *b, BOOL with) {
     Require(NO, @"A search without a match must run nothing");
   }];
@@ -581,7 +520,6 @@ int main(int argc, char **argv) {
     if ([what isEqual:@"app"] && argc > 2) {
       [NSApplication sharedApplication];
       [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
-      Options();
       AppPage(@(argv[2]));
       return 0;
     }

@@ -1,6 +1,8 @@
 #pragma once
 #import "watch.h"
-#import "run/run.h"
+#import "apps/builds.h"
+
+@class SRRun;
 
 NS_ASSUME_NONNULL_BEGIN
 extern NSNotificationName const SRHubShowedCrash; // its details. The object is the launch ID

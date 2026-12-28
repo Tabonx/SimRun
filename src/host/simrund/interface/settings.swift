@@ -43,7 +43,7 @@ struct SettingsView: View {
     .fixedSize()
     .task {
       while !Task.isCancelled {
-        runtimeInUse = await askServer("status", for: ServerStatus.self)?.runtime
+        runtimeInUse = await askServer(["action": "status"], for: ServerStatus.self)?.runtime
         try? await Task.sleep(for: .seconds(2))
       }
     }
