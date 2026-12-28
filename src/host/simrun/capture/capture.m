@@ -84,11 +84,15 @@ static NSString *FileName(NSArray<NSString *> *parts) {
   return [[words filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@"-"];
 }
 
+static NSArray<NSString *> *Once(NSArray<NSString *> *given) {
+  return [NSOrderedSet orderedSetWithArray:given].array;
+}
+
 // Every combination of devices and of the settings that have several values: { device?, settings, parts }, where `parts`
 // tell it from the others.
 static NSArray<NSDictionary *> *Variants(NSArray<NSString *> *devices, NSArray<NSString *> *set) {
   NSMutableArray<NSDictionary *> *variants = [NSMutableArray array];
-  for (NSString *device in devices) {
+  for (NSString *device in Once(devices ?: @[])) {
     [variants addObject:@{ @"device": device, @"settings": @{}, @"parts": devices.count > 1 ? @[ device ] : @[] }];
   }
   if (!variants.count) {
@@ -100,7 +104,7 @@ static NSArray<NSDictionary *> *Variants(NSArray<NSString *> *devices, NSArray<N
     NSArray<NSString *> *values = [[pair substringFromIndex:eq + 1] componentsSeparatedByString:@","];
     NSMutableArray *more = [NSMutableArray array];
     for (NSDictionary *variant in variants) {
-      for (NSString *value in values) {
+      for (NSString *value in Once(values)) {
         NSMutableDictionary *v = [variant mutableCopy], *settings = [variant[@"settings"] mutableCopy];
         settings[key] = value;
         v[@"settings"] = settings;
@@ -117,6 +121,33 @@ static NSArray<NSDictionary *> *Variants(NSArray<NSString *> *devices, NSArray<N
 // ---------------------------------------------------------------- one picture
 static NSString *Path(NSString *folder, Shot *shot, NSString *end) {
   return [folder stringByAppendingPathComponent:[shot.name stringByAppendingString:end]];
+}
+static NSArray<NSString *> *Ends(void) {
+  return @[ @".png", @".txt", @"-failed.png", @"-diff.png" ];
+}
+static BOOL IsSheet(NSString *file) {
+  return [file rangeOfString:@"^sheet(-[0-9]+)?\\.png$" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].length > 0;
+}
+
+static NSString *NameProblem(NSArray<Shot *> *shots) {
+  NSMutableDictionary<NSString *, NSString *> *taken = [NSMutableDictionary dictionary];
+  for (Shot *shot in shots) {
+    if (!shot.name.length) {
+      return [NSString stringWithFormat:@"\"%@\" has no letter or digit to name a file by: rename it", shot.label];
+    }
+    for (NSString *end in Ends()) {
+      NSString *file = [shot.name stringByAppendingString:end];
+      NSString *same = [file.decomposedStringWithCanonicalMapping stringByFoldingWithOptions:NSCaseInsensitiveSearch locale:nil];
+      if (IsSheet(file)) {
+        return [NSString stringWithFormat:@"\"%@\" would be saved as %@, the name of the sheet with all pictures: rename it", shot.label, file];
+      }
+      if (taken[same]) {
+        return [NSString stringWithFormat:@"\"%@\" and \"%@\" would both be saved as %@: rename one or leave it out", taken[same], shot.label, file];
+      }
+      taken[same] = shot.label;
+    }
+  }
+  return nil;
 }
 
 // Runs the app and takes the picture, or sets shot.error.
@@ -321,6 +352,7 @@ int Capture(NSArray<NSString *> *args) {
   if (!problem && !shots.count) {
     problem = [NSString stringWithFormat:@"--only %@ matches no state. There are: %@", [only componentsJoinedByString:@" "], [[states valueForKey:@"name"] componentsJoinedByString:@", "]];
   }
+  problem = problem ?: NameProblem(shots);
   if (problem) {
     return FailWith(Error(@"usage", @"%@", problem), nil);
   }
@@ -328,9 +360,10 @@ int Capture(NSArray<NSString *> *args) {
   if (![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:&e]) {
     return Fail(@"%@", e.localizedDescription);
   }
-  NSArray *profiles = [shots valueForKey:@"profile"];
+  NSString *seed = [this stringByAppendingString:@"-seed"];
   if (from) {
-    NSDictionary *copied = Request(@{ @"action": @"profiles", @"app": app, @"copy": from, @"to": profiles }, YES);
+    NSArray *profiles = [[shots valueForKey:@"profile"] arrayByAddingObject:seed];
+    NSDictionary *copied = Request(@{ @"action": @"profiles", @"app": app, @"copy": from, @"to": profiles, @"while": run[@"while"] }, YES);
     if (copied[@"error"]) {
       return FailWith(copied, nil);
     }
@@ -343,13 +376,17 @@ int Capture(NSArray<NSString *> *args) {
     [queue addOperationWithBlock:^{
       for (int try = 0; try < 2; try++) {   // what comes late, such as a photo, is there the second time
         if (try) {
-          shot.changes = nil;
-          Request(@{ @"action": @"profiles", @"app": app, @"delete": @[ shot.profile ] }, NO);
-          if (from) {
-            Request(@{ @"action": @"profiles", @"app": app, @"copy": from, @"to": @[ shot.profile ] }, NO);
+          NSString *again = [shot.profile stringByAppendingString:@"-again"];
+          NSDictionary *copied = from ? Request(@{ @"action": @"profiles", @"app": app, @"copy": seed, @"to": @[ again ], @"while": run[@"while"] }, NO) : @{};
+          if (!copied || copied[@"error"]) {
+            NSString *why = [@"not taken once more: " stringByAppendingString:copied[@"error"] ?: @"no answer from SimRun"];
+            shot.notes = [shot.notes ?: @[] arrayByAddingObject:why];
+            break;
           }
+          shot.profile = again;
+          shot.changes = nil;
         }
-        for (NSString *end in @[ @".png", @".txt", @"-failed.png", @"-diff.png" ]) {
+        for (NSString *end in Ends()) {
           [NSFileManager.defaultManager removeItemAtPath:Path(folder, shot, end) error:nil];
         }
         Take(shot, run, folder);
@@ -363,7 +400,7 @@ int Capture(NSArray<NSString *> *args) {
     }];
   }
   [queue waitUntilAllOperationsAreFinished];
-  Request(@{ @"action": @"profiles", @"app": app, @"delete": @[ [this stringByAppendingString:@"-*"] ] }, NO);
+  Request(@{ @"action": @"profiles", @"app": app, @"delete": @[ [this stringByAppendingString:@"-*"] ], @"while": run[@"while"] }, NO);
 
   NSMutableArray *pictures = [NSMutableArray array], *rows = [NSMutableArray array];
   NSUInteger failed = 0, changed = 0;
@@ -374,7 +411,7 @@ int Capture(NSArray<NSString *> *args) {
     [pictures addObject:@{ @"path": Path(folder, shot, shot.error ? @"-failed.png" : @".png"), @"label": shot.error ? [@"FAILED " stringByAppendingString:shot.label] : shot.label }];
   }
   for (NSString *old in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil]) {
-    if (!fnmatch("sheet.png", old.UTF8String, 0) || !fnmatch("sheet-[0-9]*.png", old.UTF8String, 0)) {
+    if (IsSheet(old)) {
       [NSFileManager.defaultManager removeItemAtPath:[folder stringByAppendingPathComponent:old] error:nil];
     }
   }

@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server parts=compare,states timeout=240
+# check: own-server parts=compare,states,retry timeout=240
 # simrun capture (docs/capture.md): the matrix, states that fail, what differs from an earlier capture, and what is left.
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
 capture() { simrun capture "$@" > $TMP/out 2>&1; }
@@ -42,8 +42,32 @@ echo keep > blocked/simrun-capture.html/file
 capture --json -o blocked $APPS/SUI.app || fail "page write failure affected capture"
 [[ -s blocked/screen.png && -s blocked/simrun-capture.html/file ]] && ! grep -q '"page"' $TMP/out || fail "unwritable page"
 
+refused() {
+  echo "$1" > names.js
+  capture -o refused -f names.js $APPS/SUI.app
+  (( $? == 2 )) && [[ ! -e refused ]] && grep -qF -- "$2" $TMP/out || fail "states $1"
+}
+refused "({ 'Sign in': {}, 'Sign-in': {} })" '"Sign in" and "Sign-in" would both be saved as Sign-in.png'
+refused "({ Home: {}, home: {} })" '"Home" and "home" would both be saved as home.png'
+refused "({ 'Caf\\u00e9': {}, 'Cafe\\u0301': {} })" 'would both be saved as'
+refused "({ a: {}, 'a failed': {} })" '"a" and "a failed" would both be saved as a-failed.png'
+refused "({ sheet: {} })" '"sheet" would be saved as sheet.png'
+refused "({ 'Sheet 2': {} })" '"Sheet 2" would be saved as Sheet-2.png'
+refused "({ '!': {} })" 'has no letter or digit'
+capture -o refused --record $TMP/flow.har $APPS/SUI.app
+(( $? == 2 )) && [[ ! -e refused && ! -e flow.har ]] && grep -q -- "capture with --replay" $TMP/out || fail "--record"
+capture -o refused --record $TMP/flow.har --replay $TMP/flow.har $APPS/SUI.app
+(( $? == 2 )) && grep -q "a capture doesn't record" $TMP/out || fail "--record with --replay"
+NETWORK_RECORD=$TMP/flow.har capture -o refused $APPS/SUI.app
+(( $? == 2 )) && [[ ! -e refused && ! -e flow.har ]] || fail "NETWORK_RECORD"
+
+mkdir kept
+touch kept/sheet-1-details.png kept/sheet-1.png
+NETWORK_RECORD= capture -o kept -d 'iPhone 17 Pro' -d 'iPhone 17 Pro' --set appearance=dark,dark $APPS/SUI.app || fail "the same device and value twice"
+[[ $(cd kept; echo *dark*) == "iPhone-17-Pro-dark.png iPhone-17-Pro-dark.txt" ]] || fail "the names of what was given twice: $(ls kept)"
+[[ -e kept/sheet-1-details.png && ! -e kept/sheet-1.png ]] || fail "what is a sheet of an earlier capture"
 fi
-[[ ${PART:-states} == states ]] || exit 0
+if [[ ${PART:-states} == states ]]; then
 
 capture -o three -f states.js --only missing --timeout 20 $APPS/SUI.app && fail "exit status for a state that failed"
 grep -q "missing-failed.png" $TMP/out && [[ -s three/missing-failed.png ]] || fail "the screen of a state that failed"
@@ -52,6 +76,8 @@ capture -o three --only first $APPS/SUI.app
 echo '{ "a": { "tap": "x" } }' > wrong.json
 capture -o three -f wrong.json $APPS/SUI.app
 (( $? == 2 )) && grep -q "there is no tap, only args" $TMP/out || fail "a wrong state"
+fi
+[[ ${PART:-retry} == retry ]] || exit 0
 
 cat > once.js <<'JS'
 ({ first: async () => {
@@ -77,9 +103,33 @@ capture -o four -f user.js -p signed-in $APPS/SUI.app && grep -q me $TMP/out || 
 [[ $(simrun profiles $APPS/SUI.app) == *": signed-in" ]] || fail "left: $(simrun profiles $APPS/SUI.app)"
 
 echo "({ a: async () => { await sleep(60000) } })" > slow.js
-simrun capture -o five -f slow.js $APPS/SUI.app &
+simrun capture -o five -f slow.js -p signed-in $APPS/SUI.app &
 until simrun list | grep -q SUI; do kill -0 $! || fail "ended early"; sleep 0.2; done
 kill -9 $!
+wait $!
 for i in {1..50}; do simrun list | grep -q SUI || break; sleep 0.2; done
 simrun list | grep -q SUI && fail "an app outlives the capture that was killed"
+simrun profiles delete $APPS/SUI.app 'capture-*' > $TMP/out 2>&1 && [[ $(simrun profiles $APPS/SUI.app) == *": signed-in" ]] || fail "left by a killed capture: $(simrun profiles $APPS/SUI.app)"
+
+cat > wait.js <<'JS'
+({ first: async () => {
+  console.log('user ' + String(objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'stringForKey:', 'user')));
+  await app.getByRole('button', { name: 'Increment' }).tap();
+  await sleep(4000);
+} })
+JS
+without() {   # a profile that goes away during the first try
+  simrun capture -o $1 -f wait.js -p signed-in --against plain $APPS/SUI.app > $TMP/out 2>&1 &
+  until simrun list | grep -q SUI; do kill -0 $! || fail "ended early"; sleep 0.1; done
+  simrun profiles delete $APPS/SUI.app 'capture-*' > $TMP/refused 2>&1 && fail "deleted what a capture needs"
+  grep -q "running in capture-.*-1, capture-.*-seed: " $TMP/refused || { cat $TMP/refused; fail "deleted the copy that a second try needs"; }
+  rm -r $SIMRUN_DATA/Containers/Data/Profiles/dev.cyan.sui/$~2 || fail "delete $2"
+  wait $!
+  (( $? == 1 )) && [[ -s $1/first.png ]] || fail "a capture without $2"
+}
+without seedless 'capture-*-seed'
+grep -q "user me" $TMP/out && grep -q "not taken once more: " $TMP/out && grep -q "1 changed" $TMP/out || fail "a second try without its data"
+without sourceless signed-in
+grep -q "user me" $TMP/out && ! grep -q "not taken once more" $TMP/out || fail "the second try had other data"
+[[ $(simrun profiles $APPS/SUI.app) != *capture-* ]] || fail "left: $(simrun profiles $APPS/SUI.app)"
 echo ok

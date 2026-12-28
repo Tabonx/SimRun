@@ -136,6 +136,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
   NSMutableArray<SRRequest *> *_preparing, *_pending, *_active;   // not ready to launch yet (holding their profile while runs there end, device builds being converted, templates loading), waiting for simns, running
   NSMutableArray<SRRequest *> *_ended;   // the last apps that exited: their logs and why (`simrun logs`, `relaunch`)
   NSMutableSet<NSString *> *_discarded;   // containers deleted while this cfprefsd runs
+  NSMutableDictionary<NSString *, NSNumber *> *_copiedFor;   // container -> the capture that is to run apps in it: its pid
   SRTemplates *_templates, *_helperTemplates;   // of the apps, and of what runs beside them
   NSTimer *_idleTimer;
   SRPairing *_pairing;   // SimRun's iPhone and Apple Watch

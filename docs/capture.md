@@ -9,6 +9,9 @@ simrun capture -o after -f states.js --against shots MyApp.app       # what a ch
 Each state is taken on each device with each combination of the settings that have several values. `--set` with one value
 goes for all. The folder gets `<state>-<device>-<values>.png`, naming only what varies, the text of each screen
 (`app.snapshot()`, without refs) in a `.txt`, and `sheet.png` with all of them, or `sheet-1.png` and so on.
+Two states whose file names would be the same, or differ only in case, are an error before anything is written,
+as are names that a sheet or the extra picture of a failed or changed state could take: `Sheet 2`, or `login failed`
+beside `login`.
 
 Open `simrun-capture.html` in the output folder to browse the shots. Keep it with the PNGs when moving the folder.
 With `--against`, Changes shows changed and new shots first. Failed shows the errors and any pictures taken at failure.
@@ -48,12 +51,15 @@ what stands around it.
 
 - It is of a launch of its own, headless and muted, with no data. `-p <profile>` starts each with a copy of that profile's
   data. The other options of `simrun run` go for all of them: `--replay`, `--date`, `--seed` and `--clock manual` keep
-  what an app shows the same from day to day.
+  what an app shows the same from day to day. `--record` isn't one of them, not with
+  `--replay` either: record a single run, then replay it here.
 - The status bar says 9:41.
 - It is taken once the screen has stood still for 300 ms. One that never does is taken after 10 s, and the output says so.
 - `-j` run at once, by default half as many as the Mac has cores, 8 at most.
 - When a state fails there is `<state>-failed.png`, the screen at that moment.
-- The apps and their profiles are gone afterwards, also when the capture is killed.
+- The apps and their profiles are gone afterwards. When the capture is killed, the apps end with it, and SimRun deletes the
+  `capture-…` profiles once they have been unused for a week, or `simrun profiles delete MyApp 'capture-*'` does at once.
+  It leaves those of a capture that still runs, and says so with exit status 1.
 
 ## --against
 
@@ -61,7 +67,8 @@ A picture is compared with the one of the same name in that folder: the lines of
 then the pictures, as [`simrun diff`](cli.md#screenshots) does: the clock and a caret don't count. Where they differ,
 `<state>-diff.png` has before, after, and after with the changes in red.
 A state that differs or fails is taken once more, from the same data as the first time,
-as an image may just have come late. A state that ran out of time isn't.
+as an image may just have come late. If that data can't be copied, the first picture stays and the output says why.
+A state that ran out of time isn't taken again.
 
 The exit status is 1 if a state failed or differs. `--json` has all of it.
 
