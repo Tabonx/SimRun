@@ -219,7 +219,9 @@ class Scripts(unittest.TestCase):
     def setUpClass(cls):
         status, reply = launch(FAIL_TEST)
         assert status == 0, reply
-        simrun("eval", "FailTest", "app.snapshot()")   # loads the accessibility support
+        # loads the accessibility support, and has the Objective-C runtime set up all classes: once, but in one go that can
+        # take longer than the 3 s a script has to stop
+        simrun("eval", "FailTest", "app.snapshot(); objc.classes('NSProc')")
 
     @classmethod
     def tearDownClass(cls):
