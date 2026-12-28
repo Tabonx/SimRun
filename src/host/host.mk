@@ -1,12 +1,15 @@
 # src/host/host.mk — the Mac side: SimRun.app (simrund, the server and the interface, with everything it carries) and the
 # simrun command line.
 
-# simrund, one folder per part: server/ (the process: SRServer, its menus and clients), device/ (the simulated iPhone:
-# runtimes, device types, data containers), sim2host/ (the Mac-side services each simns publishes
-# to the apps), apps/ (the builds and data of apps), session/ (a running app), interface/ (the other process), hub/ (its
-# window), run/ (how a person starts an app) and inspector/ (what a person sees and changes beside a run's window);
-# imports across folders name the folder.
-SIMRUND_SRC := $(wildcard src/host/simrund/*/*.m)
+# The Mac side of SimRun is two programs: the server, simrund, and the interface, simrun-interface, which a person opens. One
+# folder per part: server/ (the process: SRServer, its menus and clients), device/ (the simulated iPhone: runtimes, device
+# types, data containers), sim2host/ (the Mac-side services each simns publishes to the apps), apps/ (the builds and data of
+# apps), session/ (a running app), inspector/ (what a person sees and changes beside a run's window), and for the interface
+# interface/, hub/ (its window) and run/ (how a person starts an app); imports across folders name the folder.
+SIMRUND := src/host/simrund
+INTERFACE_ONLY := $(filter-out %/interface/shared.m %/hub/watch.m %/hub/presentation.m %/hub/simdevice.m %/run/question.m,\
+  $(wildcard $(foreach d,interface hub run,$(SIMRUND)/$(d)/*.m)))
+SIMRUND_SRC := $(filter-out $(INTERFACE_ONLY),$(wildcard $(SIMRUND)/*/*.m))
 # running/ (what runs on this Mac: running.h) is shared with simrun
 RUNNING_OBJ := $(call mac_objs,src/host/running/running.m)
 # png/ (screenshots as files: png.h) too
@@ -20,6 +23,29 @@ SIMRUND_LINK := -framework Cocoa -framework QuartzCore -framework IOSurface -fra
   -framework SystemConfiguration -framework UserNotifications -framework CoreVideo -lz
 $(BIN)/simrund: $(SIMRUND_OBJ) | $(BIN)
 	$(MAC_LINK) $(SIMRUND_OBJ) $(SIMRUND_LINK) -o $@
+
+# The interface's Swift is one module, which sees the Objective-C through swift.h and is seen by it through SimRun-Swift.h.
+# That header is only replaced when it says something else, so that an edit in Swift compiles no Objective-C.
+SWIFT_SRC := $(wildcard $(foreach d,interface hub run,$(SIMRUND)/$(d)/*.swift))
+SWIFT_OBJ := $(OBJ)/mac/$(SIMRUND)/SimRun.o
+SWIFT_HEADER := $(GEN)/SimRun-Swift.h
+SWIFTFLAGS := -swift-version 6 -default-isolation MainActor
+$(SWIFT_OBJ): $(SWIFT_SRC) $(wildcard $(SIMRUND)/*.h $(SIMRUND)/*/*.h src/host/running/*.h) include/simrund_proto.h $(FLAGS_STAMP)
+	@mkdir -p $(@D) $(GEN)
+	$(MACSWIFT) $(SWIFTFLAGS) -module-name SimRun -parse-as-library -wmo -emit-object $(SWIFT_SRC) -Iinclude -I$(SIMRUND) -Isrc/host \
+	  -import-objc-header $(SIMRUND)/interface/swift.h -emit-objc-header-path $(SWIFT_HEADER).new -o $@
+	@touch $@   # swiftc leaves an object that comes out the same
+	@cmp -s $(SWIFT_HEADER).new $(SWIFT_HEADER) || cp $(SWIFT_HEADER).new $(SWIFT_HEADER)
+$(SWIFT_HEADER): $(SWIFT_OBJ) ;
+
+INTERFACE_OBJ := $(call mac_objs,$(INTERFACE_ONLY) $(addprefix $(SIMRUND)/,interface/shared.m hub/watch.m hub/presentation.m \
+  hub/simdevice.m run/question.m session/stateview.m sim2host/camerahost.m) $(wildcard $(SIMRUND)/apps/*.m $(SIMRUND)/device/*.m)) \
+  $(RUNNING_OBJ) $(SWIFT_OBJ)
+$(OBJ)/mac/$(SIMRUND)/interface/interface.o: $(SWIFT_HEADER)
+$(OBJ)/mac/$(SIMRUND)/interface/interface.o: CPPFLAGS += -I$(GEN)
+SWIFT_LINK = -L$(shell xcrun --sdk macosx --show-sdk-path)/usr/lib/swift
+$(BIN)/simrun-interface: $(INTERFACE_OBJ) | $(BIN)
+	$(MAC_LINK) $(INTERFACE_OBJ) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@
 
 # A build is "SimRun Dev", an app of its own beside the SimRun a person has installed. `make RELEASE=1`, for tools/publish and the
 # release workflow, makes that one, as resources/Info.plist has it, from the same programs.
@@ -51,7 +77,7 @@ $(ICON)/Assets.car: $(ICON_DOC)/icon.json
 	xcrun actool --output-format human-readable-text $(abspath $(ICON_DOC)) --compile $(abspath $(ICON)) --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
 	  --output-partial-info-plist $(abspath $(ICON))/partial.plist
 
-# SimRun.app: the executable, the simrun helper, simns, the sim-side libraries and the agent
+# SimRun.app: the interface, the server, the simrun helper, simns, the sim-side libraries and the agent
 # skill (mk/bundle.sh assembles and signs it). Made again only when one of those
 # changed: the bundle's time is when it was last made.
 APP := $(KIND)/SimRun.app
@@ -63,11 +89,11 @@ $(SERVER_INFO): $(APP_INFO)
 	@mkdir -p $(@D) && cp $< $@
 	@plutil -replace CFBundleIdentifier -string $$(plutil -extract CFBundleIdentifier raw $<).server $@ && plutil -remove CFBundleDocumentTypes $@
 	@plutil -insert LSUIElement -bool true $@   # else it flashes in the Dock at each start, before main.m says so
-$(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
+$(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun-interface $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
         $(SKILL_FILES) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
 	  Contents/Info.plist=$(APP_INFO) \
-	  Contents/MacOS/SimRun=$(BIN)/simrund \
+	  Contents/MacOS/SimRun=$(BIN)/simrun-interface \
 	  Contents/Helpers/=$(BIN)/simrun \
 	  Contents/Helpers/SimRun.app/Contents/Info.plist=$(SERVER_INFO) \
 	  Contents/Helpers/SimRun.app/Contents/MacOS/SimRun=$(BIN)/simrund \
@@ -97,5 +123,5 @@ $(GEN)/capture.h: src/host/simrun/capture/capture.html
 $(BIN)/simrun: $(SIMRUN_OBJ) | $(BIN)
 	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework CoreServices -framework CoreText -framework ImageIO -lz -o $@
 
-OBJS += $(SIMRUND_OBJ) $(SIMRUN_OBJ) $(SIMBOX_OBJ)
+OBJS += $(SIMRUND_OBJ) $(INTERFACE_OBJ) $(SIMRUN_OBJ) $(SIMBOX_OBJ)
 

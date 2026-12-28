@@ -2,7 +2,7 @@
 #import "data.h"
 #import "apps/appdata.h"
 #import "apps/builds.h"
-#import "interface/interface.h"
+#import "interface/shared.h"
 #import "run/question.h"
 #import "session/stateview.h"
 #import "device/containers.h"

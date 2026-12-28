@@ -13,6 +13,7 @@
 #import "inspector/layerscene.h"
 #import "inspector/log.h"
 #import "interface/installed.h"
+#import "interface/interface.h"
 #import "run/question.h"
 #import "running/running.h"
 #import "server/server.h"

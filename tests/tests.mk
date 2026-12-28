@@ -240,12 +240,12 @@ $(foreach p,$(TEST_PROGRAM_NAMES) audiotest turn,$(eval $(call test_program,$(p)
 
 # hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m); windowtest: a run's window without showing it
 # (tests/window/windowtest.m); launchestest: where runs stand, without an app (tests/launches/launchestest.m)
-OFFSCREEN_OBJ := $(filter-out %/server/main.o,$(SIMRUND_OBJ))
+OFFSCREEN_OBJ := $(filter-out %/main.o,$(sort $(SIMRUND_OBJ) $(INTERFACE_OBJ)))
 $(TBIN)/hubtest: tests/hub/hubtest.m
 $(TBIN)/windowtest: tests/window/windowtest.m
 $(TBIN)/launchestest: tests/launches/launchestest.m
 $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/launchestest: $(OFFSCREEN_OBJ) | $(TBIN)
-	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SIMRUND_LINK) -o $@
+	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@
 # SpawnLoadingFast with a simbox that is slow. macOS lets others suspend only a program that may be debugged
 $(TBIN)/spawntest: tests/launch/spawntest.c $(call mac_objs,src/sim/shims/template/loading.c src/sim/shims/template/dyld.c) | $(TBIN)
 	$(MACCC) -Wall -Isrc/sim/shims/template $^ -o $@
