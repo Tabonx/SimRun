@@ -733,6 +733,14 @@ class Interface(unittest.TestCase):
                     time.sleep(0.1)
                 self.assertEqual(simrun("eval", "SUI", "1 + 1").stdout, "2\n")
 
+    def test_the_app_goes_on_when_the_interface_goes_away_while_it_waits_for_its_ui(self):
+        waiting = self.run_app(self.send, waitFor="app.getByText('never')")
+        while not self.ask(action="list")["instances"]:
+            time.sleep(0.1)
+        self.assertEqual(simrun("eval", "SUI", "1 + 1").stdout, "2\n")   # now it waits for its UI
+        waiting.close()
+        self.assertEqual(simrun("eval", "SUI", "await new Promise(done => setTimeout(done, 1000)); return 2").stdout, "2\n")
+
     def test_a_profile_that_cannot_be_deleted(self):
         delete = dict(action="profiles", app="dev.cyan.sui", delete=["clicked"])
         self.run_app()

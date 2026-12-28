@@ -120,7 +120,7 @@ typedef NS_ENUM(NSInteger, SRRunState) {
 @property NSString *logPath;                       // the file its output goes to, unless that is a client's terminal
 @property BOOL logReplaced;                        // a newer run writes to that file now
 @property (copy) void (^onMove)(SRRequest *r);     // for whoever launched it: its state has changed. Until it's usable or over
-// Runs `block` on the main thread once the app has exited (exitStatus: raw wait(2) status) and is off the running list.
+// Runs `block` on the main thread once the app has exited (exitStatus: raw wait(2) status) and is off the running list, or the run is refused.
 - (void)afterExit:(dispatch_block_t)block;
 - (void)didExit:(int)status;                       // frees the session
 @property (readonly) NSNumber *exitStatus;

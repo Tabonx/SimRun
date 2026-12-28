@@ -241,11 +241,12 @@ static NSString *LastWords(NSString *log) {
   dispatch_source_t ended = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, (uintptr_t)pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
   dispatch_source_set_event_handler(ended, ^{
     dispatch_source_cancel(ended);
-    if (!r.exitStatus) {
-      r.endedBecause = r.endedBecause ?: [NSString stringWithFormat:@"process %d, which it ran for, has ended", pid];
+    NSString *why = [NSString stringWithFormat:@"process %d, which it ran for, has ended", pid];
+    if (r.running) {
+      r.endedBecause = r.endedBecause ?: why;
       LOG(@"quitting %@ (pid %d): %@", r.title, r.pid, r.endedBecause);
-      [self->_runs giveUp:r because:r.endedBecause];
     }
+    [self->_runs giveUp:r because:why];
   });
   dispatch_resume(ended);
   [r afterExit:^{
@@ -287,8 +288,8 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
   __block SRScriptRun *wait = nil;
   client.onGone = ^{
     r.onMove = nil;
-    if (wait || !IsAskedByOwn(d)) {
-      [wait cancel:nil];
+    [wait cancel:nil];
+    if (!IsAskedByOwn(d)) {
       [self->_runs giveUp:r because:@"Its simrun went away"];
     }
   };

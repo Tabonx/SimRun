@@ -101,13 +101,11 @@ static void TestAnswers(void) {
       Move(runs, r, SRRunEnded);
       Expect([told.lastObject isEqual:end], @"whoever has a usable app hears of its end as if it hadn't become so");
     }
-    Expect(exits == (r.state == SRRunEnded), @"what waits for its exit");
-    if (r.state == SRRunEnded) {
-      [r afterExit:^{
-        exits++;
-      }];
-      Expect(exits == 2, @"what asks for its exit later waits for good");
-    }
+    Expect(exits == 1, @"what waits for its exit");
+    [r afterExit:^{
+      exits++;
+    }];
+    Expect(exits == 2, @"what asks for its exit later waits for good");
   }
 
   SRLaunches *runs = [SRLaunches new];
