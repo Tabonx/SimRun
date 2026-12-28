@@ -606,7 +606,7 @@ static void SRListIntents(SRSystemReply reply) {
 
 void SRIntentsStart(void) {
   // AppIntents would ask Shortcuts' indexer (linkd) which types the app has. Without it, it reads the app's metadata.
-  Class flags = objc_getMetaClass("LNFeatureFlags");
+  Class flags = object_getClass(NSClassFromString(@"LNFeatureFlags"));
   Method viaXPC = flags ? SRMethod(flags, NSSelectorFromString(@"isAppMetadataViaXPCEnabled"), "B@:") : NULL;
   if (viaXPC) {
     method_setImplementation(viaXPC, (IMP)sr_no);
