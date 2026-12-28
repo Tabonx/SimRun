@@ -76,6 +76,7 @@ NSString *SRContainerOf(SRRequest *r) {
     LOG(@"%@", problem);
     return problem;
   }
+  [_copiedFor removeObjectForKey:container];
   _discarded = _discarded ?: [NSMutableSet set];
   [_discarded addObject:container];
   if (profile) {
@@ -89,6 +90,11 @@ NSString *SRContainerOf(SRRequest *r) {
   return nil;
 }
 
+- (BOOL)captureNeeds:(NSString *)container except:(pid_t)owner {
+  pid_t capture = _copiedFor[container].intValue;
+  return capture && capture != owner && !kill(capture, 0);
+}
+
 // `simrun profiles delete`: { id, deleted }, with the reasons as its error if it couldn't delete all of them.
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
   NSDictionary *err = nil;
@@ -97,11 +103,15 @@ NSString *SRContainerOf(SRRequest *r) {
     return err;
   }
   if (d[@"copy"]) {
+    NSDictionary *reply = [self copyProfile:SRString(d, @"copy") of:ident to:d[@"to"]];
+    if (reply[@"error"]) {
+      return reply;
+    }
     _copiedFor = _copiedFor ?: [NSMutableDictionary dictionary];
     for (NSString *name in d[@"to"]) {
       _copiedFor[[SREnvironment containerPathForIdentifier:ident profile:name]] = d[@"while"];
     }
-    return [self copyProfile:SRString(d, @"copy") of:ident to:d[@"to"]];
+    return reply;
   }
   NSArray<NSString *> *all = [SREnvironment profilesForIdentifier:ident];
   NSMutableOrderedSet<NSString *> *chosen = [NSMutableOrderedSet orderedSet];
@@ -120,9 +130,8 @@ NSString *SRContainerOf(SRRequest *r) {
   NSMutableArray *deleted = [NSMutableArray array], *running = [NSMutableArray array], *problems = [NSMutableArray array];
   for (NSString *name in chosen) {
     NSString *profile = [SREnvironment normalizedProfile:name];
-    pid_t capture = _copiedFor[[SREnvironment containerPathForIdentifier:ident profile:profile]].intValue;
-    BOOL needed = capture && capture != [d[@"while"] intValue] && !kill(capture, 0);
-    if (needed || [self launchesOf:ident profile:profile].count) {
+    NSString *path = [SREnvironment containerPathForIdentifier:ident profile:profile];
+    if ([self captureNeeds:path except:[d[@"while"] intValue]] || [self launchesOf:ident profile:profile].count) {
       [running addObject:name];
     } else {
       NSString *problem = [self deleteContainerOf:ident profile:profile];
@@ -152,7 +161,7 @@ NSString *SRContainerOf(SRRequest *r) {
         NSString *profile = [SREnvironment normalizedProfile:name], *path = [SREnvironment containerPathForIdentifier:ident profile:profile];
         struct stat st;
         if (profile && SRIsDisposable(path) && !stat(path.fileSystemRepresentation, &st) && time(NULL) - st.st_mtime >= limit &&
-            ![self launchesOf:ident profile:profile].count) {
+            ![self captureNeeds:path except:0] && ![self launchesOf:ident profile:profile].count) {
           [self deleteContainerOf:ident profile:profile];
         }
       }
