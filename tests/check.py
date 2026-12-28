@@ -14,6 +14,7 @@ SLOTS = max(2, min(os.cpu_count() or 4, os.sysconf('SC_PAGE_SIZE') * os.sysconf(
 SLOTS_DIR = '/tmp/simrun-check-slots'
 FEW = 5   # failures that may be flakes; more of them are a break, also those that then passed
 BASICS = {'exit-status', 'hello', 'runtime-names', 'swiftui'}   # after any change in src/
+READS_ALL = 'doc-links'   # after any change
 UNTESTED = re.compile(r'\.|docs/|tools/(?!sandbox)|tests/(audio|fidelity|reference|scripts)/|LICENSE|.*\.md$')
 
 
@@ -346,6 +347,7 @@ def affected(files, checks):
             print(f'only checks of its whole folder cover {file}, and others there have their own', file=sys.stderr)
         if file.startswith('src/'):
             found += [c for c in checks if c.name in BASICS]
+        found += [c for c in checks if c.name == READS_ALL]
         chosen.update((c.label, c) for c in found)
     return list(chosen.values())
 

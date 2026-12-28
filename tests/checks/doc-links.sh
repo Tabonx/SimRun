@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# check: covers=docs/,skills/,README.md,AGENTS.md
 # Links between the Markdown files lead to a file and a heading that are there, and a file named in the code is there too.
 import os, re, subprocess, sys
 
