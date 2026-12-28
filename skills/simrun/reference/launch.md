@@ -17,8 +17,7 @@
   4 no such app, 5 timed out, 6 the app exited or crashed, 7 it couldn't be started, 8 the change needs a relaunch.
 
 If `simrun` isn't on `PATH`, use `~/.local/bin/simrun` or `/Applications/SimRun.app/Contents/Helpers/simrun`. Don't use a
-build in a SimRun checkout, it may be old: `simrun status` shows which SimRun you have. If you have SimRun's MCP tools
-(`launch`, `snapshot`, `tap`, …), use them for the same steps.
+build in a SimRun checkout, it may be old: `simrun status` shows which SimRun you have.
 
 ## Options of `simrun run`
 

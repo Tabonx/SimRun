@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server env=SIMRUN_APP_IDLE=5
-# SimRun quits a headless app nobody uses any more, and only such a one (docs/cli.md).
+# SimRun quits a headless app nobody uses any more, and only such a one (docs/reference.md).
 fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }
 runs() { simrun list | grep -q "Hello.* $1 "; }
 start() { simrun run --detach --headless -p $1 $APPS/Hello.app > /dev/null || fail "launch $1"; }

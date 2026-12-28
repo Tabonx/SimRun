@@ -2,7 +2,7 @@
 //
 // No Mach services are needed.
 //
-// How it works (see SCENES.md):
+// How it works (see docs/scenes.md):
 //  * UIKit's _UIApplicationMainPreparations calls FBSWorkspaceInitialize(options{delegate=UIApp}) (cross-image ->
 //    interposable). We call the original, then register an extra "scenes source" with the FBSWorkspace: a
 //    FBSWorkspaceScenesClient whose BSServiceConnection is a local fake (SRFakeConnection). Its remoteTarget is
@@ -15,7 +15,7 @@
 //  * Later settings changes (resize, foreground/background, orientation) go through
 //    -[FBSWorkspaceScenesClient sceneID:updateWithSettingsDiff:transitionContext:completion:] (SRScenesUpdate()).
 //
-// Also (each independent, see SCENES.md):
+// Also (each independent, see docs/scenes.md):
 //  * BKSDisplayServicesStart stub + GSSetMainScreenInfo (no backboardd), and the backlight's notify state set to on.
 //  * BackBoard HID BSService endpoint ("com.apple.backboard.hid-services.xpc") -> in-process anonymous XPC sink.
 //  * No LaunchServices: UTType answers from the types' declarations (common/types.m).

@@ -71,7 +71,6 @@ This builds SimRun Dev, `build/SimRun.app` with an orange icon: an app of its ow
 its own settings, permissions and data. `make RELEASE=1` builds SimRun itself, `build/release/SimRun.app`. You can rebuild
 while SimRun is open; quit and reopen it to pick up the new version. Until you do, apps in the old SimRun can't open the
 Mac's file panels (document pickers).
-`make REMOTE=0` leaves out remote control, and with it the download of WebRTC.
 
 To also build the sample apps into `build/apps/`, including Showcase, a tour of what SimRun can do, and its Watch app:
 
@@ -124,11 +123,10 @@ The app opens in a window, and its output appears in your terminal. Press Ctrl-C
 The window's frame says which checkout and branch the app is from.
 Closing the window leaves the app running, and `simrun show Showcase` opens it again. An app nobody uses for 30 minutes quits by itself.
 Anything after the app's path is passed to the app as launch arguments. `simrun` is also inside the app, at
-`SimRun.app/Contents/Helpers/simrun`. To type just `simrun`, choose **Settings ▸ Install…**: it
-links `/usr/local/bin/simrun` to the one in the app, asking for an administrator's password if it needs one.
+`SimRun.app/Contents/Helpers/simrun`. To type just `simrun`, link that one into a folder on your `PATH`.
 
-The apps run in a server that this starts in the background, whether or not SimRun is open. It quits by itself after 10
-minutes with no apps running.
+The apps run in a server that this starts in the background, whether or not SimRun is open. It quits by itself after
+an hour with no apps running.
 
 ## Tips
 
@@ -193,23 +191,18 @@ minutes with no apps running.
   simrun eval MyApp --snapshot 'await app.getByRole("button", { name: "Sign In" }).tap()'
   ```
 
-  See [scripting.md](docs/scripting.md) for what scripts can do. To teach your coding agent how to use it, install
+  See [api.md](skills/simrun/reference/api.md) for what scripts can do. To teach your coding agent how to use it, install
   the skill that comes with SimRun in `~/.agents/skills` (add `--claude` to link it into Claude Code's
   `~/.claude/skills` too; `simrun skill` prints it):
 
   ```bash
   simrun skill install
   ```
-
-  `simrun mcp` serves the same as tools over the Model Context Protocol ([cli.md](docs/cli.md#simrun-mcp)).
 - **See how your app is built, live**: View ▸ Show Layers (⌥⌘Y) is a view debugger like Xcode's that doesn't pause the
   app. Click a view on the app's screen to find it in the tree, zoom into the screen or spread it out in 3D, and try other values. `simrun inspect MyApp` prints the tree as text. See
   [inspect.md](docs/inspect.md).
 - **Try your app under other conditions**: View ▸ Show Inspector (⌥⌘I) attaches a panel to the app's window with its appearance, text size,
   language, accessibility settings, location, date, status bar and permissions, also those that a command has set.
-- **See the runs on your phone**: with the phone switched on in the Settings (or `simrun remote on`), scan the code once. The page
-  shows what crashed and why, the runs with their logs, and any app live. Take it over to use it, or quit what isn't needed. Anyone with the
-  link can do the same, so open it only on a network you trust, or over a VPN. See [remote.md](docs/remote.md).
 - **Manage the background SimRun** with `simrun status`, `simrun stop` and `simrun log`. The log is the first place
   to look when an app fails to start. `simrun help` lists every command.
 
@@ -228,13 +221,12 @@ There are many more settings for troubleshooting and debugging. See [Configurati
 - **Apps aren't sandboxed** unless you ask for it. They run with your user account's full access to your files;
   `simrun run --sandbox`, or Run With… ▸ Shared with the Mac ▸ Files, keeps one out of them.
 - **Of app extensions only widgets run,** to be drawn into images.
-- **Untested:** apps that bundle their own frameworks, and recording from the microphone.
 
 The [technical notes](docs/reference.md#known-gaps) have the details.
 
 ## Learn more
 
-The [docs](docs/README.md) explain how SimRun works, how the project is organized, and how each part was built.
+[docs/architecture.md](docs/architecture.md) explains how SimRun works and which folder, check and document belongs to what.
 
 ## License
 

@@ -1,4 +1,4 @@
-"""`simrun screenshot` and `simrun diff` (docs/cli.md).
+"""`simrun screenshot` and `simrun diff` (docs/reference.md).
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """

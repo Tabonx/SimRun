@@ -113,7 +113,7 @@ $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrun
 	@touch $@
 	@echo "built $@"
 
-# simbox: starts an app confined by a sandbox profile (docs/isolation.md)
+# simbox: starts an app confined by a sandbox profile (docs/reference.md)
 SIMBOX_OBJ := $(call mac_objs,src/host/simbox/simbox.c)
 $(BIN)/simbox: $(SIMBOX_OBJ) | $(BIN)
 	$(MAC_LINK) $^ -o $@

@@ -1,164 +1,166 @@
-# Configuration and reference
+# Reference
 
-## Command line
+`simrun help <command>` describes a command and its options, `simrun help all` every one. How agents use them is in the skill
+(`skills/simrun`). This page has what the help leaves out.
 
-`build/bin/simrun` (also `SimRun.app/Contents/Helpers/simrun`; `simrun help` lists the commands). It talks to SimRun
-over its socket; `run`, `profiles`, `store`, `icloud`, `runtimes` and `devices` start SimRun headless if it isn't running. Exit statuses,
-`--json` and `simrun mcp` are in [cli.md](cli.md).
+## Behavior of commands
 
-Every command takes an `<app>` by its name, bundle ID, executable or path (with a `/` or ending in `.app`). `profiles`,
-`state`, `store` and `icloud` also find one that doesn't run, by where it ran last. If several apps have the name, they ask for a
-bundle ID.
+- `run` without `--detach` belongs to its terminal: the app ends with it. A client that goes away before a detached app is usable
+  ends the app too.
+- With `--detach`, an app that has drawn nothing within `--timeout` is quit. One that runs but doesn't show the `--wait-for`
+  element stays, to be looked at.
+- An app nobody has used for 30 minutes is quit (`SIMRUN_APP_IDLE`). It isn't while its `simrun run` waits, nor while a person
+  watches it and for 5 minutes after. A window that an agent opened counts once a person has brought it to the front.
+- A detached app's output is in `apps/<app>[-<profile>].log` beside SimRun's log. `app.dylib` has stdout written line by line,
+  because C would keep back what goes to a file until 4 kB are full.
+- `screenshot` waits until nothing moves, at most 2 s, or 40 s with slowed animations or a slow clock.
+- `diff` compares one pixel per point. A place has changed if a pixel differs by more than 16 %, or a line of 40 points or a block
+  of 5 by 5 by more than 5 %. Antialiasing stays below that. A caret that was left out is listed, since a lone `|` in large type
+  looks the same. `--exact` has a tolerance of 4 of 255.
+- `skill install` replaces only a directory that holds its own skill, never a symbolic link that isn't its own. A copy doesn't
+  follow SimRun's updates.
 
-| Command | Effect |
+## Exit statuses
+
+| Status | `error.code` | |
+|---|---|---|
+| 0 | | done |
+| 1 | `script_failed`, `no_log`, `no_crash`, `no_such_state`, `failed` | a script threw, two pictures differ, or something else went wrong |
+| 2 | `usage` | wrong arguments |
+| 3 | `not_running` | SimRun isn't running |
+| 4 | `no_such_app`, `ambiguous_app` | no running app matches, or several do |
+| 5 | `timeout` | out of time |
+| 6 | `app_exited` | the app exited or crashed, or had already |
+| 7 | `launch_failed`, `already_running` | it couldn't be started |
+| 8 | `needs_relaunch` | `reload`: the change needs a build, and the app isn't from `simrun build` |
+
+`run` without `--detach` exits with the app's status, 128 + the signal after a crash.
+
+## JSON
+
+With `--json` a command prints one object on stdout. `test` prints one for each test and a summary. `inspect --watch` and `logs
+-f` don't take it.
+
+| Command | Fields |
 |---|---|
-| `simrun run [options] <Sim.app \| sim-binary> [args…]` | Run an app in SimRun; output goes to the terminal, Ctrl-C quits it, exits with the app's status. `-p`/`--profile <name>`: with that profile's data container ([architecture.md](architecture.md#data-containers)); `-r`/`--runtime <build, version, RuntimeRoot or platform>`: on that runtime of the app's platform (a platform, `iOS` or `watchOS`, is its default runtime); `-d`/`--device <name or identifier>`: as that device type, without `-r` on the newest runtime that has it if the default one doesn't; `--insert <dylib>`: inject another sim dylib; `--with-watch-app`: also run the Watch app an iPhone app contains on the paired watch ([pairing.md](pairing.md#running-an-iphone-app-with-its-watch-app)); `--set <key>=<value>` (repeatable): start with this [setting](fidelity.md#settings); `--reload`: let `simrun reload` also change the structure of views; `--headless`: with no window, never bringing SimRun forward, with pasteboards of its own; its file pickers wait for `simrun pick` ([architecture.md](architecture.md#headless-apps)); `--pick <path>` (repeatable): its file pickers choose from these files and folders with no panel ([docpicker.md](docpicker.md#choosing-without-a-panel)); `--mute`: silence it (`AUDIO_MUTE=1`); `--mic <mac \| system \| file>`: what it records ([microphone.md](microphone.md)): the Mac's microphone (default), what the Mac plays, or an audio file from its start each time it starts recording (`AUDIO_INPUT=`); `--mic-loop`: the file over and over (`AUDIO_INPUT_LOOP=1`); `--camera <mac \| mac:id \| file>`: what its camera sees ([camera.md](camera.md)): the Mac's camera (default), a specific Mac camera, or an image/video file (`CAMERA_INPUT=`); `--camera-loop`: loop a video file (`CAMERA_INPUT_LOOP=1`); `--clock`, `--date`, `--time-zone`, `--seed`, `--record`, `--replay`, `--network`: runs that repeat ([determinism.md](determinism.md)); `--detach`: return once the app is usable and leave it running, `--wait-for <element>` once that is on screen, within `--timeout <s>` (default 60), and with `--while <pid>` quit it when that process ends ([cli.md](cli.md#launching)) |
-| `simrun relaunch <pid \| app> [-p <profile>] [--wait-for <element>] [--timeout <s>]` | Quit an app, if it still runs, and run it again as it was, detached |
-| `simrun logs [<pid \| app>] [-p <profile>] [-n <lines>] [-f]` | The end of a detached app's output (default 100 lines), also after it has exited, and why it did; without an app, of SimRun's own log. `-f`: follow it |
-| `simrun list [--all]` | The running apps: pid, app (marked headless), profile, device, runtime. `--all`: those of every SimRun on this Mac and the booted simulators ([hub.md](hub.md)) |
-| `simrun hub` | Open the window with all of that, live |
-| `simrun show <pid \| app> [-p <profile>]` | Open a running app's window in front; for an agent, behind the others |
-| `simrun quit <pid \| app> [-p <profile>]` | Quit a running app (`-p` picks among its profiles); returns once it has exited |
-| `simrun screenshot <pid \| app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>] [--now]` | Save the app's screen (default `./<app>.png`) at its own size or smaller, once nothing moves on it and no request is under way, after 2 s at the latest, or up to 40 s with slowed `animations` or a slow `--clock` ([cli.md](cli.md#screenshots)). `--now`, and always with `--clock manual`: as it last drew it |
-| `simrun diff [--exact] [--ignore <x,y,width,height>]… [-o <file.png>] <a.png> <b.png>` | Whether two screenshots show the same, and where not; exits 1 if they don't ([cli.md](cli.md#screenshots)) |
-| `simrun capture -o <folder> [-f <states.js>] [-d <device>]… [--set <key>=<value>,…]… [--against <folder>] [--only <state>]… [-j <n>] [run options] <Sim.app> [args…]` | Pictures of many states, devices and settings at once, in one sheet, and what differs from an earlier capture ([capture.md](capture.md)) |
-| `simrun set <pid \| app> [-p <profile>] [<key>=<value>…]` | Switch appearance, text size, accessibility settings, the speed of animations, orientation, language, time zone and the status bar while the app runs ([the keys](fidelity.md#settings)). Without pairs: what is set |
-| `simrun eval <pid \| app> [-p <profile>] [--snapshot] [--video <file.mp4>] [--sheet <file.png>] [--timeout <s>] [<script> \| - \| -f <file>]` | Run JavaScript in a running app ([scripting.md](scripting.md)), and film it meanwhile ([determinism.md](determinism.md#motion)): prints its console output as it happens, then its value; exits 1 if it throws. The script is the argument, the file, or stdin (`-`). `--snapshot`: then print the screen as text (`app.snapshot()`) once the UI has settled; it needs no script. It is stopped after `--timeout` (default 60 s, 0: never), or when `simrun` is |
-| `simrun reload <pid \| app> [-p <profile>] [--watch] [--command <swiftc command>] [<file.swift>…]` | Compile the Swift files that changed since the app was built (or the given ones) and put them into the running app ([hot-reload.md](hot-reload.md)). `--watch`: again on every change; `--command`: how an app that Xcode didn't build is compiled. An app from `simrun build` is built and started again when a change can't be reloaded, for others it exits 8 then. Exits 1 if the files don't compile |
-| `simrun build [<xcodebuild arguments>]` | Build as `xcodebuild` does with these arguments, once with `xcodebuild` itself and then by asking Xcode's build service ([build.md](build.md)). Without arguments: what was last built in this folder. Prints errors and warnings, exits 1 if the build fails |
-| `simrun openurl <pid \| app> [-p <profile>] <url>` | Open a URL in an app, its own scheme or a universal link; launches one that has exited ([system.md](system.md#urls)) |
-| `simrun background \| foreground \| lock \| unlock \| memory-warning <pid \| app> [-p <profile>]` | Move an app to the background, where it is suspended, or back; lock the device; give it a memory warning ([system.md](system.md#the-life-of-an-app)) |
-| `simrun push <pid \| app> [-p <profile>] [--tap [--action <id>] [--text <reply>]] <payload.json \| ->` | Push a notification, and tap it ([system.md](system.md#notifications)) |
-| `simrun notifications <pid \| app> [-p <profile>] [tap [<id>] [--action <id>] [--text <reply>] \| deliver <id> \| clear]` | An app's scheduled and delivered notifications |
-| `simrun privacy <pid \| app> [-p <profile>] [grant \| revoke \| reset <service \| all>]` | An app's permissions ([system.md](system.md#permissions)) |
-| `simrun location <pid \| app> [-p <profile>] set <lat,lon> \| start [--speed <m/s>] <lat,lon> <lat,lon>… \| clear` | Where the device is, for all apps ([system.md](system.md#location)) |
-| `simrun widgets <pid \| app> [-p <profile>] [--kind <kind>] [-o <directory> [--family <family>] [--limit <n>] [--dark]]` | An app's widgets, or their timelines as images ([system.md](system.md#widgets)) |
-| `simrun intents <pid \| app> [-p <profile>]` | An app's App Intents and their parameters ([system.md](system.md#app-intents)) |
-| `simrun intent <pid \| app> [-p <profile>] <name> [<parameter>=<value>...] [--options <parameter>[=<text>]]` | Perform one as Shortcuts would, and print what it returns and says. `--options`: list what a parameter's picker shows, or finds for a text |
-| `simrun background-tasks <pid \| app> [-p <profile>] [run <id> [--expire-after <s>]]` | An app's `BGTaskScheduler` requests, or run one now ([system.md](system.md#background-tasks)) |
-| `simrun store <pid \| app> [-p <profile>] [<action> [<value>]]` | Test purchases from a `.storekit` file, also of an app that doesn't run ([system.md](system.md#purchases)) |
-| `simrun icloud <pid \| app> [-p <profile>] [sign-in <account> \| sign-out]` | Which profiles share `NSUbiquitousKeyValueStore` ([system.md](system.md#the-key-value-store-of-icloud)) |
-| `simrun addmedia <pid \| app> [-p <profile>] <file>...` | Images, videos and vCards into the photo library and the contacts ([system.md](system.md#photos-and-contacts)) |
-| `simrun mcp` | Serve these commands as tools to a coding agent, over stdio ([cli.md](cli.md#simrun-mcp)) |
-| `simrun test [options] <App.app \| Tests.xctest \| file.xctestrun>` | Run XCTest, Swift Testing and UI tests ([xctest.md](xctest.md)); exits 1 if one fails |
-| `simrun pick <pid \| app> [-p <profile>] [--timeout <s>] [--cancel \| <path>…]` | Answer the app's document picker as if these were chosen (a save picker: the file to write, or a folder to write into), or cancel it: the picker open now (its panel goes away), else the next one it opens within `--timeout` (default 10 s). Prints what the app got; fails, saying why, if the picker can't take them. Without paths: what the open picker takes ([docpicker.md](docpicker.md#choosing-without-a-panel)) |
-| `simrun inspect <pid \| app> [-p <profile>] [--watch] [--at <x>,<y>] [--png <file> [--3d]] [--check] [--set <id> <key>=<json>]` | Print the app's layer tree as SimRun copies it, contents included ([inspect.md](inspect.md)); the tab Layers of a run's inspector shows it. `--watch`: then a line per update until Ctrl-C; `--at`: the layers at this point of the screen, front to back, those that draw nothing there last, and the accessibility elements there, covered ones too; `--png`: save the copy as the Mac draws it (2x; `--3d`: spread out in 3D); `--check`: compare the live copy with a fresh one from the app (exits 1, with a diff, if they differ); `--set`: change a layer's `hidden`, `opacity`, `masksToBounds`, `backgroundColor`, `borderWidth`, `borderColor`, `cornerRadius`, `position` or `size` (JSON values: `true`, `0.5`, `[r,g,b,a]`, `[x,y]`) |
-| `simrun profiles [<app>]` | Apps' data containers: `default` and their profiles |
-| `simrun profiles delete <app> <profile>…` | Delete profiles with the app's data in them; `'test-*'` names several |
-| `simrun state save \| restore \| delete <app> <name> [-p <profile>] [--relaunch]`, `simrun state import <app> <name> <simulator>`, `simrun state list [<app>]` | Keep an app's data under a name and put it back ([determinism.md](determinism.md#saved-states)) |
-| `simrun runtimes` | The installed iOS and watchOS runtimes (`*`: what apps of that platform run on by default) |
-| `simrun devices [-r <runtime>]` | A runtime's device types (`*`: the default) |
-| `simrun skill [path \| install [--project] [--claude] \| install --dir <dir>]` | The agent skill for `simrun eval` (`skills/simrun`, carried in SimRun.app): print its SKILL.md; print its directory; or copy it to `~/.agents/skills/simrun`, `--project` to `./.agents/skills/simrun`, `--dir` to `<dir>/simrun`. `--claude` also links Claude Code's `~/.claude/skills/simrun` (`$CLAUDE_CONFIG_DIR/skills` if set; with `--project`, `./.claude/skills/simrun`, a relative link) to the copy, replacing a copy an earlier install left there. A copy doesn't follow SimRun's updates: install again after updating. It replaces only a directory that holds its own skill, never a symbolic link that isn't its own |
-| `simrun webinspector <pid \| app> [-p <profile>]` | Let WebKit's inspectors at the app's web views ([webkit.md](webkit.md#web-inspector)). Prints the socket for `ios_webkit_debug_proxy -s unix:<socket>` |
-| `simrun remote [on \| off \| new-link]` | The runs on a phone or in any browser ([remote.md](remote.md)). Prints whether it's on and the link; `on`/`off` turn it on or off (kept for later launches; `on` starts SimRun, which then doesn't exit when idle); `new-link` changes the access key, so earlier links stop working |
-| `simrun status \| stop \| log` | Whether SimRun is running, and which SimRun.app; quit it and its apps; follow its log, as `logs -f` (`~/Library/Logs/SimRun/simrund.log`) |
-| `tools/sandbox <simrun arguments>` | This checkout's `simrun` with a server, socket, data directory and log of its own, so checkouts don't disturb each other or an installed SimRun |
-| `tools/publish` | Make this commit the `simrun` of this Mac: builds SimRun, not SimRun Dev, into `~/.local/share/simrun/versions/<commit>` and points `~/.local/bin/simrun` and the agents' skill there. It refuses a branch without the commit published before. While the older SimRun runs apps, `simrun` hands over to that version's own; once it runs none, the next command replaces it |
-| `simrun crash [<pid \| app>] [-p <profile>]` | Why an app crashed last ([crashes.md](crashes.md)) |
-| `tools/crash.py <procname> [n]` | The latest crash report backtrace of any process, e.g. a daemon |
+| `run --detach`, `relaunch` | an app, with `launchMs` |
+| `list` | `apps`; with `--all` `servers`: `pid`, `socket`, `folder`, `memory`, `apps`, `error`, and `simulators`: `udid`, `name`, `runtime`, `deviceSet`, `apps`, `runningSeconds`, `memory`, `owner`, `folder` |
+| `build` | `status`, `ms`, `diagnostics`: `kind`, `message`, `path`, `line`, `column`, `output`, `products`, and if it took `xcodebuild`: `xcodebuild` (why), `log` |
+| `reload` | `files`, `ms`, `compilerMs`, `changed`, `needRelaunch`, `startOver`; if it built: `relaunched`, `because`, `buildMs`, `diagnostics` |
+| `eval` | `value`, `console`, `warnings`, `snapshot`, `recording`: `video`, `sheet`, `frames`, `seconds` or `error` |
+| `crash` | `crash`: `time`, `summary`, `text`, `path`; with `--list` `crashes` |
+| `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |
+| `quit`, `screenshot`, `skill` | `quit`; `path`; `path`, `text` |
+| `diff` | `changed`, `regions`: `x`, `y`, `width`, `height` (points), `pixels`, `most` (of 255), `carets`: the same |
+| `pick` | `chosen`, `cancelled`; without paths `picker`: what the open one takes, or null |
+| `inspect` | `layers`; with `--at` those at the point, each with its `screen` frame, and `elements` |
+| `state save`, `restore`, `import`, `delete` | `id`, `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
+| `state list` | `states`: the same |
+| `capture` | `folder`, `page`, `sheets`, `pictures`: `name`, `state`, `device`, `settings`, `picture`, `moving`, `error`, `changes`, `new`, `notes`; `failed`, `changed`, `seconds` |
+| `profiles`, `profiles delete` | `apps`: `id`, `profiles`; `deleted` |
+| `runtimes` | `runtimes`: `name`, `platform`, `version`, `build`, `root`, `current` |
+| `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
+| `openurl`, `push`, `notifications tap` | an app, if it was launched for it |
+| `notifications` | `permission`, `badge`, `pending` and `delivered`: `id`, `title`, `body`, `next` or `date` |
+| `privacy` | each service: `allowed`, `denied`, `limited`, `not asked` or `only while in use` |
+| `status` | `running`, `app` (the SimRun.app this `simrun` belongs to), `pid`, `runtime`, `appCount` |
+
+- **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `device`, `runtime`, `headless`, `ready`, `owner`,
+  `folder`, `runningSeconds`, `unusedSeconds`, with `list --all` `memory`, and `log` if it was detached. `ready` stays false for
+  one that never draws.
+- **A failure** has `error`: `code`, `message`, and where they apply `app` (it still runs), `log`, `logTail` and `exit`.
+- **An exit** has `reason`, `pid`, `process`, `status` or `signal`, and after a crash `why`, `where`, `backtrace` and `report`, as
+  far as they are known.
+
+## Sandbox
+
+`--sandbox` (`SANDBOX=1`) confines an app, or tests, to what a phone would give them.
+
+| | With `--sandbox` |
+|---|---|
+| Its data container, `/dev`, the default profiles' app groups and keychain file, the display's metrics | read and write |
+| Other apps' containers and profiles | nothing |
+| `/Users`, `/Volumes`, `/tmp`, `/var/folders`, and Unix sockets in them | nothing, but whether a path exists |
+| The rest of the Mac: the system, the runtime | read |
+| Files picked in a file picker, the recording of `--record` | read and write |
+| Files named in the arguments, `--mic`, `--camera`, `--insert`, `--replay`; the products of tests | read |
+| Files named in `addmedia`, `widgets -o` and `store use` | read and write, until the command ends |
+| The network, SimRun's services | as without |
+| Signals | only to itself and the processes it started |
+
+- A process can only sandbox itself, and SimRun's libraries load before the app's code could. So SimRun starts `simbox`, which
+  applies the profile and becomes the app with `execve`. dyld would apply the app's `DYLD_` variables to `simbox` too, so they
+  travel as `SIMBOX_DYLD_`.
+- The app's helpers are its children and are confined with it. The shared daemons are not.
+- A confined app can read another app's group container in the default profile. The runner of UI tests can reach SimRun, which
+  could start others unconfined.
+- What an app was refused: `/usr/bin/log show --last 5m --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "MyApp"'`.
+- `SANDBOX=1 make check` confines the other checks' apps. `isolation` and `camera` fail then, as they should.
+
+## Crashes
+
+- The backtrace is macOS's: ReportCrash symbolicates Simulator processes too. Its report takes 0.5 s on an idle Mac and 40 s on a
+  very busy one. SimRun gives up after 20 s. macOS writes five at a time and drops what crashes meanwhile.
+- macOS stops at 25 reports for one executable name. Then run the app under another name, or under lldb.
+- An exception is shown where it was thrown. Its reason is on the app's stderr, as macOS's report leaves it out for Simulator
+  processes.
+- `os_log` messages go nowhere, there is no logd. `OS_ACTIVITY_DT_MODE=1` prints them to stderr.
+- Any signal counts but SIGTERM, SIGINT, SIGHUP, SIGPIPE and SimRun's own SIGKILL. The newest 50 are in `crashes/` beside SimRun's
+  log.
+- `tools/crash.py <process>` prints the latest report of any process, such as a daemon.
 
 ## Environment variables
 
-SimRun reads its variables (`SIMRUN_*`, `SIMNS_*`, `SIMRUND_*`) when it starts: from `simrun`'s environment when
-`simrun` starts it, which passes on no others but the basics such as `PATH`. The window that `simrun hub` opens gets only
-those that lead to its server, and `SIMAPP_EXTRA_INSERT`. An app gets the environment of the `simrun run` that launched it, so the component variables
-(`HID_VERBOSE=1`, `PBOARD_DISABLE=1`, `OS_ACTIVITY_DT_MODE=1`, …) go before `simrun run`; for a run from
-SimRun's window, set them under Run With… ▸ Arguments and environment.
+The server reads `SIMRUN_*`, `SIMRUND_*` and `SIMNS_*` when it starts, from the `simrun` that starts it. An app gets the
+environment of its `simrun run`, or of its Run sheet. Neither gets the variables of the shell that opened the interface.
 
-| Variable | Effect |
+| Server | Effect |
 |---|---|
-| `SIMRUN_RUNTIME_ROOT=<…/RuntimeRoot>` | SimRun's own runtime, instead of the one chosen in the Settings (default: the newest installed): its shared services', and apps' unless they have their own (Run With…, `simrun run --runtime`) |
-| `SIMRUN_WATCH_RUNTIME_ROOT=<…/RuntimeRoot>` | The watchOS runtime watch apps run on unless they have their own, instead of the newest installed ([watchos.md](watchos.md)) |
-| `SIMRUN_DEVICE=<identifier or name>` | The device type apps run as unless they have their own (Run With…, `simrun run --device`), e.g. `"iPhone SE (3rd generation)"`, when their runtime supports it; else the runtime's default ([architecture.md](architecture.md#devices)). `simrun devices` lists them |
-| `SIMRUN_LAUNCH_SERVICES=dir` | Where LaunchServices' databases of the runtimes' apps are kept (default `~/Library/Caches/dev.simrun.SimRun/LaunchServices`) ([springboard.md](springboard.md#how-it-works)) |
-| `SIMRUN_SHADERS=dir` | Where the shaders that Metal has compiled are kept, in a folder for each runtime's build (default `~/Library/Caches/dev.simrun.SimRun/Shaders`) ([render.md](render.md)) |
-| `SIMRUN_METRICS=dir` | Where the devices' display metrics are kept (default `~/Library/Caches/dev.simrun.SimRun/DeviceMetrics`) ([fidelity.md](fidelity.md#the-devices-metrics)) |
-| `SIMRUN_DATA=dir` | Shared data directory (default `~/Library/Developer/SimRun/data`, SimRun Dev's `SimRunDev/data`) |
-| `SIMNS_QUIET=1` | Hide simns's log (in SimRun's log, `simrun log`) of every service lookup (`OK` / `MISSING`) — leave it on to see what an app needs |
-| `SIMNS_DAEMONS=a,b` / `none` | Labels of real sim daemons simns may launch on demand |
-| `SIMNS_DAEMON_INSERT=label=lib,…` | Libraries a daemon gets as `DYLD_INSERT_LIBRARIES` (SimRun sets `com.apple.wcd=…/wcd.dylib`, [pairing.md](pairing.md#watchconnectivity), `com.apple.containermanagerd=…/containermanagerd.dylib`, and `com.apple.cfprefsd.xpc.daemon=…/cfprefsd.dylib`, [simns.md](simns.md#on-demand-sim-daemons), and `com.apple.locationd=…/locationd.dylib`, [system.md](system.md#location)) |
-| `SIMAPP_EXTRA_INSERT=x.dylib` | Inject an extra sim dylib into the apps started from SimRun's window (`simrun run --insert` for one launch) |
-| `AUDIO_MUTE=1` | The app is silent: CoreAudio's per-process switch (`kAudioHardwarePropertyProcessIsAudible`) for everything it plays, its web views' helper processes too, and its system sounds aren't played (`simrun run --mute`, Run With… ▸ Sound) |
-| `AUDIO_INPUT=mac \| system \| <file>` | What the app records ([microphone.md](microphone.md)): the Mac's default input device (default); what the Mac plays, every process but the app (a CoreAudio process tap); or the audio file, from its start each time the app starts recording, then silence (`simrun run --mic`, Run With… ▸ Microphone). The app's microphone permission takes SimRun's permission on the Mac for the source (none for a file) ([microphone.md](microphone.md#permission)) |
-| `AUDIO_INPUT_LOOP=1` | With `AUDIO_INPUT=<file>`: play the file over and over (`simrun run --mic-loop`) |
-| `CAMERA_INPUT=mac \| mac:<id-or-name> \| <file>` | What the app's camera sees ([camera.md](camera.md)): the Mac's default camera (default), a specific Mac camera by uniqueID or name, or a static image / video file (`simrun run --camera`, Run With… ▸ Camera). A Mac camera needs SimRun's camera permission on the Mac; a file needs none ([camera.md](camera.md#permission)) |
-| `CAMERA_INPUT_LOOP=1` | With `CAMERA_INPUT=<video-file>`: play the video file over and over (`simrun run --camera-loop`) |
-| `CLOCK_RATE=manual \| jump \| <speed>`, `CLOCK_DATE=<s since 1970>`, `RANDOM_SEED=<number>` | The app's clock and random numbers ([determinism.md](determinism.md)) (`simrun run --clock`, `--date`, `--seed`) |
-| `NETWORK_RECORD=<file>`, `NETWORK_REPLAY=<file>`, `NETWORK_CONDITIONS=offline \| slow \| latency=<ms>,rate=<kB/s>` | The app's HTTP requests ([determinism.md](determinism.md#the-network)) (`simrun run --record`, `--replay`, `--network`) |
-| `NETWORK_RECORD_SECRETS=1` | Recordings keep credentials |
-| `SIMRUN_HEADLESS=1` | `simrun run` runs every app headless, as with `--headless` (read by `simrun`, not SimRun) |
-| `SIMRUN_TEMPLATES=0` | `simrun run` launches the app without a launch template ([launch.md](launch.md)) |
-| `SIMRUND_MOTION=none` | SimRun is a Mac without motion sensors: apps' accelerometer, gyro and device motion are unavailable ([motion.md](motion.md)) |
-| `SIMRUND_CAMERA=none` | SimRun is a Mac without cameras: apps' `AVCaptureDevice` video discovery, MobileGestalt camera keys and `UIImagePickerController(.camera)` report unavailable ([camera.md](camera.md)) |
-| `SIMRUND_PERMISSIONS=microphone:denied,camera:denied,audio-capture:authorized` | SimRun pretends macOS has given it these permissions (`denied`, `authorized`, `restricted` or `undetermined`), never asking macOS: to test what apps do without the microphone or camera ([microphone.md](microphone.md#permission), [camera.md](camera.md#permission)) |
-| `SIMRUND_IDLE=secs` | SimRun quits after this long without apps and windows (default 3600, 0 = never) |
-| `SIMRUN_PROFILE_IDLE=secs` | SimRun deletes profiles that only headless runs have used once nobody has used them for this long (default a week, 0 = never) ([architecture.md](architecture.md#data-containers)) |
-| `SIMRUN_APP_IDLE=secs` | SimRun quits apps nobody has used for this long (default 1800, or never if the Settings say so; 0 = never) ([cli.md](cli.md#launching)) |
-| `SIMRUN_REMOTE_PORT=port` | Remote control's port (default 7810) ([remote.md](remote.md)) |
-| `SIMRUN_REMOTE_ICE=json` | Remote control's STUN/TURN servers, a JSON array of `{urls, username?, credential?}` (default Google's public STUN; `[]` none) |
-| `SIMRUN_REMOTE_LOG=1` | WebRTC's own log (info level) in SimRun's log |
-| `SIMRUND_SOCKET=path` | Use a different server socket (default `~/Library/Developer/SimRun/simrund.sock`, SimRun Dev's in `SimRunDev`). With the other one's default, `simrun` reaches it but doesn't start it ([architecture.md](architecture.md#two-processes)) |
-| `SIMRUND_LOG=path` | SimRun's log file (default `~/Library/Logs/SimRun/simrund.log`, SimRun Dev's in `SimRunDev`). A server that starts with more than 10 MB in it moves it to `simrund.log.old` |
-| `SCENES_W`, `SCENES_H`, `SCENES_SCALE` | Scene size in points / scale (default: the device type's screen); SimRun sizes the display (`SIMULATOR_MAINSCREEN_*`) and window to match |
-| `HID_VERBOSE=1`, `TEXTINPUT_VERBOSE=1`, `SIMFB_VERBOSE=1`, `SCENES_VERBOSE=1`, `PBOARD_VERBOSE=1`, `DRAG_VERBOSE=1`, `DOCPICKER_VERBOSE=1`, `KEYCHAIN_VERBOSE=1`, `SYSTEM_VERBOSE=1`, `WEBKIT_VERBOSE=1`, `MPS_VERBOSE=1`, `SCRIPT_VERBOSE=1`, `RELOAD_VERBOSE=1`, `TCC_VERBOSE=1`, `AUDIO_VERBOSE=1`, `CAMERA_VERBOSE=1`, `MOTION_VERBOSE=1`, `LOCALE_VERBOSE=1`, `CONTAINER_VERBOSE=1`, `WATCH_VERBOSE=1`, `NETWORK_VERBOSE=1`, `DETERMINISM_VERBOSE=1` (2: each step of a manual clock), `XPCSERVICES_VERBOSE=1` | Component tracing: app.dylib's modules and xpcservices.dylib (`SIMFB_VERBOSE` also reports the frame-copy latency) |
-| `SIMRUN_SETTINGS=<key>=<value>` | The settings an app starts with, one per line (`simrun run --set`) |
-| `STATUSBAR_DISABLE=1` | No status bar module in the app; `simrun set status-bar=off` hides the bar of a running one |
-| `KEYBOARD_DISABLE=1` | No keyboard module in the app: `simrun set keyboard=software` shows no keyboard |
-| `PBOARD_DISABLE=1` | No pasteboard service in the app (UIPasteboard fails, as in an app without SimRun's) |
-| `DRAG_DISABLE=1` | No drag server in the app (drags lift and then go nowhere) |
-| `DOCPICKER_DISABLE=1` | Document pickers aren't served by Mac panels (they present an empty sheet) |
-| `KEYCHAIN_DISABLE=1` | SecItem calls go to the runtime's securityd again (which answers -34018, missing entitlement) |
-| `NETWORK_DISABLE=1` | HTTP requests are left alone: no recording, replay, conditions or routes |
-| `WEBKIT_DISABLE=1` | WebKit's helper processes aren't launched (web views stay blank) |
-| `MPS_DISABLE=1` | MPSGraph's simulator bugs aren't worked around (on iOS 26 and later runtimes, graphs abort as in Simulator.app) |
-| `SYSTEM_BACKGROUND_SECONDS=secs` | How long an app in the background may finish its background tasks (default 30) ([system.md](system.md#the-life-of-an-app)) |
-| `SCRIPT_DISABLE=1` | `simrun eval` can't run scripts in the app |
-| `RELOAD=1` | The bodies of the app's own SwiftUI views, modifiers and styles are `AnyView`s, so `simrun reload` can give them other types ([hot-reload.md](hot-reload.md#run---reload)) (`simrun run --reload`) |
-| `CONFORMANCES_DISABLE=1` | The Swift runtime searches the app's protocol conformances itself, as in Simulator.app ([launch.md](launch.md#swift-conformances)) |
-| `RELOAD_DISABLE=1` | `simrun reload` can't change the app |
-| `SCRIPT_AX_FULL=1` | Load all of UIKit's accessibility support at the first snapshot, as UIKit does, instead of what the screen needs ([scripting.md](scripting.md#the-accessibility-tree)) |
-| `SCRIPT_PRELOAD=1` | Load accessibility support after the app's first frame instead of at the first script. `--headless` sets it |
-| `MOTION_DISABLE=1` | CMMotionManager doesn't get the Mac's accelerometer and gyroscope (nothing is available, as in Simulator.app) |
-| `CAMERA_DISABLE=1` | `AVCaptureSession` and `UIImagePickerController(.camera)` aren't provided by SimRun (no cameras are available, as in Simulator.app) |
-| `MOTION_POSE=screen \| upright \| flat` | Where the phone is on the MacBook ([motion.md](motion.md)): its screen, leaning as the lid does (default); the screen held at 90° whatever the lid; or lying on the desk as the base does |
-| `LOCALE_DISABLE=1` | Don't copy the Mac's language & region settings into the device's global preferences (keep what is there, e.g. to test another locale) |
-| `SIMFB_CHECK=1` | Frame diagnostics: stale pixels outside partial presents (app side), and buffers overwritten while on screen (server log) |
-| `SIMRUN_DEBUG_STALL=ms`, `SIMRUN_CHROME_DEMO=secs` | Testing: block SimRun's main thread for *ms* every 100 ms; show and hide a hidden frame (View ▸ Hide Frame) on a timer (no mouse needed) |
-| `SANDBOX=1` | Keep the app out of the Mac's files, as `--sandbox` does ([isolation.md](isolation.md)) |
-| `OS_ACTIVITY_DT_MODE=1` | Mirror os_log/NSLog to stderr |
+| `SIMRUND_SOCKET`, `SIMRUN_DATA`, `SIMRUND_LOG` | the socket, data directory and log of a server of its own, as `tools/sandbox` sets them. A log over 10 MB is moved to `.old` |
+| `SIMRUN_RUNTIME_ROOT`, `SIMRUN_WATCH_RUNTIME_ROOT` | the default runtimes, instead of the Settings' and the newest watchOS one |
+| `SIMRUN_DEVICE` | the default device type, by identifier or name |
+| `SIMRUN_LAUNCH_SERVICES`, `SIMRUN_SHADERS`, `SIMRUN_METRICS` | folders for what the runtime takes long to make (default in `~/Library/Caches/dev.simrun.SimRun`) |
+| `SIMRUND_IDLE`, `SIMRUN_APP_IDLE`, `SIMRUN_PROFILE_IDLE` | seconds until an idle server quits (3600), an unused app is quit (1800), a profile that only headless runs used is deleted (a week); 0: never |
+| `SIMRUND_PERMISSIONS=microphone:denied,camera:denied,audio-capture:authorized` | pretend macOS gave SimRun these (`denied`, `authorized`, `restricted`, `undetermined`), never asking it |
+| `SIMRUND_MOTION=none`, `SIMRUND_CAMERA=none` | a Mac without motion sensors, without cameras |
+| `SIMNS_QUIET=1` | leave simns's lookups (`OK`, `MISSING`) out of the log. They show what an app needs |
+| `SIMNS_DAEMONS=a,b` or `none` | the daemons simns may launch |
+| `SIMAPP_EXTRA_INSERT=x.dylib` | insert it into apps started from the window (`simrun run --insert` for one launch) |
+| `SIMRUN_DEBUG_STALL=ms`, `SIMRUN_CHROME_DEMO=secs` | testing: block the main thread every 100 ms; show and hide a hidden frame |
 
-## Keyboard shortcuts
+`SIMRUN_HEADLESS=1` and `SIMRUN_TEMPLATES=0` are read by `simrun run`: always headless; launch without a template.
 
-In an app window: ⌘R relaunch, ⌥⌘R relaunch with other options, ⌥⌘S copy a screenshot, ⌥⌘O all runs, ⌘, settings, ⌥⌘I the run's inspector, and in it ⌥⌘K Conditions, ⌥⌘Y Layers ([inspect.md](inspect.md)), ⌥⌘E Data, ⌥⌘L Log (the app's stdout/stderr, when SimRun keeps it), ⌥⌘A light or dark, ⌥⌘↑ and ⌥⌘↓ text size, ⌥⌘← and ⌥⌘→ orientation, ⌘Q quit the app, ⌘W close the window (the app goes on). Edit menu commands (undo, redo, cut, copy, paste, delete,
-select all) and every other key with ⌘ go to the app. In SimRun's own windows: ⌘N run an app, ⌘, settings.
+| App | Effect |
+|---|---|
+| `AUDIO_MUTE`, `AUDIO_INPUT`, `AUDIO_INPUT_LOOP`, `CAMERA_INPUT`, `CAMERA_INPUT_LOOP`, `CLOCK_RATE`, `CLOCK_DATE`, `RANDOM_SEED`, `NETWORK_RECORD`, `NETWORK_REPLAY`, `NETWORK_CONDITIONS`, `RELOAD`, `SANDBOX`, `SIMRUN_SETTINGS` (one per line) | what the options of `run` set |
+| `NETWORK_RECORD_SECRETS=1` | recordings keep credentials |
+| `MOTION_POSE=screen`, `upright` or `flat` | where the phone is on the MacBook ([motion.md](motion.md)) |
+| `SCENES_W`, `SCENES_H`, `SCENES_SCALE` | another scene size, in points |
+| `SYSTEM_BACKGROUND_SECONDS` | how long background tasks may run (30) |
+| `SCRIPT_AX_FULL=1` | load all of UIKit's accessibility, as UIKit does ([scripting.md](scripting.md#loading-only-what-the-screen-needs)) |
+| `SCRIPT_PRELOAD=1` | load accessibility after the first frame, as `--headless` does |
+| `SIMFB_CHECK=1` | report stale pixels, and buffers overwritten while on screen |
+| `OS_ACTIVITY_DT_MODE=1` | `os_log` and `NSLog` on stderr |
+
+`<MODULE>_DISABLE=1` leaves a module of `app.dylib` out: `LOCALE`, `STATUSBAR`, `KEYBOARD`, `PBOARD`, `DRAG`, `DOCPICKER`,
+`KEYCHAIN`, `NETWORK`, `WEBKIT`, `MPS`, `SCRIPT`, `CAMERA`, `MOTION`, `RELOAD`, `CONFORMANCES`. The app then behaves as in Apple's
+Simulator, or as without the daemon. `XPCSERVICES_DISABLE=1` leaves out the shader compiler.
+
+`<MODULE>_VERBOSE=1` traces one to stderr: `HID`, `TEXTINPUT`, `SIMFB`, `SCENES`, `PBOARD`, `DRAG`, `DOCPICKER`, `KEYCHAIN`,
+`SYSTEM`, `WEBKIT`, `MPS`, `SCRIPT`, `RELOAD`, `TCC`, `AUDIO`, `CAMERA`, `MOTION`, `LOCALE`, `CONTAINER`, `WATCH`, `NETWORK`,
+`XPCSERVICES`, `XCTEST`, and `DETERMINISM` (`2`: each step of a manual clock).
 
 ## Known gaps
 
-- What iOS does to an app ([system.md](system.md#not-supported)): alerts, banners and the Home Screen only with `springboard=on`, no region monitoring, no background
-  location.
-- Text fields type through the Mac's input methods ([textinput.md](textinput.md)), but keys sent as keys (shortcuts, and keys while no text field has focus) are
-  US-positional ([hid.md](hid.md)).
-- An iPhone app on an iPad fills the screen, and an iPad app has no window controls ([fidelity.md](fidelity.md#not-the-same)).
-- CoreMotion's accelerometer, gyro and device motion are the MacBook's ([motion.md](motion.md)); no magnetometer, and
-  nothing in UIKit (orientation, shake) follows them. `simrun set orientation=…` turns an app.
-- Sound plays through the Mac's default output ([architecture.md](architecture.md)); there is no volume of the app's
-  own (only muting it, `AUDIO_MUTE`). Recording works ([microphone.md](microphone.md)), but needs a Mac input device
-  even with a file or the Mac's sound as the source. A muted app is muted when it first
-  connects to coreaudiod. Once an app has played a sound, its audio output keeps running (and with
-  it coreaudiod's assertion against idle sleep) until the app exits, as in Simulator.app; for system sounds that is
-  the sound server, which SimRun stops when no apps are left ([simns.md](simns.md#on-demand-sim-daemons)).
-- Background URLSession transfers continue while the app isn't running (nsurlsessiond does them), but the app isn't
-  relaunched when they finish: it gets their events the next time it starts and makes the session. Two profiles of
-  one app running at once share its background sessions (nsurlsessiond knows apps by bundle ID).
-- Of app extensions only widgets run, to be drawn ([system.md](system.md#widgets)). Embedded frameworks are untested.
-- watchOS apps: no text input (Quickboard), no clock in the status bar, no side button ([watchos.md](watchos.md#not-supported)).
-  WatchConnectivity: one iPhone–watch pair, messages only to running apps ([pairing.md](pairing.md#not-supported)).
-- No secure paste (`UIPasteControl`) or pasteboard pattern detection ([pasteboard.md](pasteboard.md)).
-- No LaunchServices: UTType knows the types that the runtime and the app declare, not other apps' ([system.md](system.md#the-app-as-launchservices-knows-it)).
-- Drag & drop only within an app ([dragdrop.md](dragdrop.md)).
-- Document pickers show the Mac's file system, not file providers, and a document app's browser only lists its Documents
-  ([docpicker.md](docpicker.md)).
-- Keychain items have no access control: stored in plaintext, never prompt for Face ID or a passcode
-  ([keychain.md](keychain.md)).
-- Web views run their helper processes with the app's rights, unsandboxed unless it is (`--sandbox`) ([webkit.md](webkit.md)).
-- Apps must adopt the UIScene lifecycle.
+Each document ends with what its part doesn't support. The rest:
+
+- Keys sent as keys (shortcuts, and keys while no text field has focus) are US-positional ([hid.md](hid.md)).
+- An iPhone app on an iPad fills the screen, and an iPad app has no window controls.
+- Sound plays through the Mac's default output, with no volume of its own. Recording needs a Mac input device even with a file as
+  the source.
+- Once an app has played a sound its audio output runs until it exits, and coreaudiod keeps the Mac from idle sleep, as in the
+  Simulator.
+- Background URLSession transfers go on while the app isn't running, but it isn't relaunched when they finish. Two profiles of an
+  app share them, as nsurlsessiond knows apps by bundle ID.
+- Of app extensions only widgets run. Embedded frameworks are untested.
+- Apps must adopt the UIScene life cycle.

@@ -1,4 +1,4 @@
-// crash.m — `simrun crash`: what SimRun kept about apps that crashed (docs/crashes.md). It reads the files SimRun writes,
+// crash.m — `simrun crash`: what SimRun kept about apps that crashed (docs/reference.md). It reads the files SimRun writes,
 // so it works when SimRun has quit.
 #import "client.h"
 
