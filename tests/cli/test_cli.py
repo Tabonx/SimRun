@@ -513,6 +513,7 @@ class Exits(unittest.TestCase):
         overview = simrun("help").stdout
         self.assertLess(overview.count("\n"), 50)
         self.assertIn("--camera-loop", simrun("help", "all").stdout)
+        self.assertEqual(simrun("help", "state", "save", "--json").stdout, simrun("state", "save", "--help").stdout)
         open_end, stdin = socket.socketpair()   # as an agent's shell has it
         with open_end, stdin:
             screen = subprocess.run([SANDBOX, "eval", "SUI", "--snapshot"], stdin=stdin, capture_output=True, text=True, timeout=60)

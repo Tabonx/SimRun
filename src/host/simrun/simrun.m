@@ -36,7 +36,8 @@ static int Unknown(NSString *command) {
 }
 
 static int Help(NSArray<NSString *> *words) {
-  NSString *name = [words componentsJoinedByString:@" "];
+  const Command *command = FindCommand(words);
+  NSString *name = command ? command->name : words.firstObject;
   NSString *text = !words.count ? Overview() : [name isEqual:@"all"] ? HelpForAll() : HelpFor(name);
   if (!text) {
     return Unknown(name);
@@ -71,7 +72,11 @@ int main(int argc, char **argv) {
       if ([words containsObject:@"-h"] || [words containsObject:@"--help"]) {
         return Help(@[ first ]);
       }
-      return HelpFor(first) ? WrongUsage(first) : Unknown(first);
+      if (!HelpFor(first)) {
+        return Unknown(first);
+      }
+      FollowServer(argv);
+      return WrongUsage(first);
     }
     NSUInteger named = [gCommand->name componentsSeparatedByString:@" "].count;
     NSMutableDictionary *options = [NSMutableDictionary dictionary];
