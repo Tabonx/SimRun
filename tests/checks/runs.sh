@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server slow
-# check: covers=src/host/simrund/server/record.m,src/host/simrund/server/lookup.m,src/host/simrund/server/runwindow.m
+# check: covers=src/host/simrund/server/record.m,src/host/simrund/server/lookup.m,src/host/simrund/server/runwindow.m,src/host/simrund/server/runs.m,src/host/simrund/server/launches.m,src/host/simrund/server/simrund.m
 # The life of a run: whose it is, what a command is checked against, what is left of it on disk, and that a person's Quit
 # ends neither it nor its SimRun, and that an app runs once in a profile (docs/architecture.md).
 fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }

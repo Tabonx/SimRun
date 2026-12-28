@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server timeout=240 slow
-# check: covers=src/host/simrund/hub/watch,src/host/simrund/hub/hub,src/host/simrund/hub/history,src/host/simrund/server/state.m
+# check: covers=src/host/simrund/hub/watch,src/host/simrund/hub/hub,src/host/simrund/hub/history,src/host/simrund/server/record.m,src/host/simrund/server/runs.m
 # check: covers=tests/hub/
 # The overview follows launches even when the checkout, profile and app stay the same.
 fail() { echo "FAIL $1"; cat $TMP/log; exit 1; }

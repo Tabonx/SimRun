@@ -1029,10 +1029,21 @@ class Server(unittest.TestCase):
 
     def gone(self, path):
         for _ in range(200):
-            if not self.server_at(path):
+            if not self.server_at(path) and not self.is_served(path):
                 return
             time.sleep(0.05)
-        self.fail(f"{self.server_at(path)} is still there")
+        self.fail(f"{self.server_at(path) or path} is still there")
+
+    def is_served(self, path):
+        """whether a server holds its lock, which it does until it has exited"""
+        try:
+            with open(f"{path}.serving", "a") as lock:
+                fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except FileNotFoundError:
+            return False
+        except BlockingIOError:
+            return True
+        return False
 
     def serve(self, tool, path):
         subprocess.run(["sh", "-c", '"$0" --serve > /dev/null 2>&1 &', os.path.join(tool.app, "Contents", "MacOS", "SimRun")],

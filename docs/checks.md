@@ -38,6 +38,9 @@ Agents run `make check CHANGED=1`; the full `make check SLOW=1` runs on `main` a
 - in `tests/`, the checks that use it, slow ones only if no other does.
 - the default checks for a file that none covers. `tests/check.py --changed -l` lists what it picks.
 
+It says when only a whole folder in `covers=` matches a file, though others in that folder are named: name it in the check that
+tests it.
+
 A check that can't run here (no network) is reported as skipped, with the reason.
 
 The checks run in a SimRun of their own, with its own socket, data directory and log in a temporary directory, headless and
@@ -56,7 +59,7 @@ Two variables make a longer or a stricter run:
 
 ```bash
 LAUNCHES=200 make check CHECK=stress        # 200 launches in a row instead of 20
-SANDBOX=1 make check                        # every app confined (isolation.md, which says what fails then)
+SANDBOX=1 make check                        # every app confined (reference.md#sandbox, which says what fails then)
 ```
 
 ## Adding a check

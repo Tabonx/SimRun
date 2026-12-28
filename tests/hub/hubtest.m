@@ -449,7 +449,10 @@ static void Menu(NSString *runs) {
   SRCrashes *crashes = [[SRCrashes alloc] initWithRuns:runs];
   SRMenuBar *bar = [[SRMenuBar alloc] initWithWatch:watch crashes:crashes];
   void (^print)(void) = ^{
-    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1]];
+    NSArray *before = crashes.unseen;
+    while (crashes.unseen == before) {
+      [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    }
     NSMenu *menu = [NSMenu new];
     [bar fill:menu];
     printf("%s\n", bar.summary.UTF8String);

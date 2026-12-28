@@ -37,6 +37,14 @@ static const struct timeval kRequestTakes = { .tv_sec = 30 };   // between two p
   return YES;
 }
 
+- (void)stopListening {
+  if (_listenSource) {
+    unlink(_socketPath.fileSystemRepresentation);
+    dispatch_source_cancel(_listenSource);
+    _listenSource = nil;
+  }
+}
+
 - (void)readRequestFrom:(int)c {
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &kRequestTakes, sizeof kRequestTakes);

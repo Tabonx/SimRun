@@ -20,11 +20,11 @@ OBJ     := $(BUILD)/obj
 GEN     := $(BUILD)/gen
 
 SIM_CLANG := xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=17.0
-MAC_CLANG := xcrun -sdk macosx clang -arch arm64
+MAC_CLANG := xcrun -sdk macosx clang -arch arm64 -mmacosx-version-min=14.0
 SIMCC   := $(SIM_CLANG) -fobjc-arc -Wno-deprecated-declarations -Iinclude
 SIMSWIFT:= xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator
 MACCC   := $(MAC_CLANG) -fobjc-arc -Wno-deprecated-declarations -Iinclude
-MACSWIFT:= env -u DYLD_ROOT_PATH xcrun -sdk macosx swiftc -O
+MACSWIFT:= env -u DYLD_ROOT_PATH xcrun -sdk macosx swiftc -target arm64-apple-macos14.0 -O
 SIGN    := codesign -s - -f
 
 # Parallel unless make was given a -j of its own, which 3.81 shows only to recipes.

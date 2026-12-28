@@ -333,7 +333,7 @@ def online():
 
 def affected(files, checks):
     """The checks that a change of these files can break."""
-    chosen = {}
+    chosen, named = {}, [p for c in checks for _, p in c.covers if not p.endswith('/')]
     for file in files:
         found = [c for c in checks if c.runs_for(file)]
         if file.count('/') > 1 and file.startswith('tests/') and not any(file in (os.path.relpath(c.path, ROOT), c.module) for c in found):
@@ -342,6 +342,8 @@ def affected(files, checks):
         if not found and not UNTESTED.match(file):
             print(f'the default checks, for no check covers {file}', file=sys.stderr)
             found = [c for c in checks if not c.slow]
+        elif found and file.startswith('src/') and not any(map(file.startswith, named)) and os.path.dirname(file) in map(os.path.dirname, named):
+            print(f'only checks of its whole folder cover {file}, and others there have their own', file=sys.stderr)
         if file.startswith('src/'):
             found += [c for c in checks if c.name in BASICS]
         chosen.update((c.label, c) for c in found)

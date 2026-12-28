@@ -353,6 +353,7 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name);   // 
 
 @interface SRServer (Clients)
 - (BOOL)startListening;
+- (void)stopListening;
 @end
 
 @interface SRServer (Runs)

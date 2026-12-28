@@ -1,6 +1,7 @@
 #!/bin/zsh -f
 # check: own-server parts=launches,deaths timeout=600 slow
 # check: covers=src/sim/simns/,src/host/simrund/server/simns.m,src/host/simrund/session/spawn
+# check: covers=include/simns_proto.h
 # Many launches, many apps at once, and every part of SimRun dying in the middle (docs/checks.md). LAUNCHES=200 for the long
 # version.
 setopt null_glob

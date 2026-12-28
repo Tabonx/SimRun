@@ -77,6 +77,13 @@ class Requests(unittest.TestCase):
             self.assertEqual(self.ask(request)["code"], "failed")
         self.assertEqual(self.ask({"action": "run", "argv": ["/bin/ls"]})["code"], "usage")   # nor detach, nor stdio
 
+    def test_takes_no_connection_once_it_has_answered_stop(self):
+        self.assertEqual(self.ask({"action": "stop"}), {"ok": True})
+        with self.assertRaises(FileNotFoundError):
+            self.ask({"action": "list"})
+        done = simrun("profiles")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
