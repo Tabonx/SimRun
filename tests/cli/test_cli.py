@@ -4,6 +4,7 @@ make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
 import concurrent.futures
 import contextlib
+import fcntl
 import filecmp
 import glob
 import json
@@ -60,6 +61,23 @@ def tearDownModule():
 class Launching(unittest.TestCase):
     def tearDown(self):
         simrun("quit", "FailTest")
+
+    def test_refused_script_preserves_previous_video(self):
+        with mock.patch.dict(os.environ, SCRIPT_DISABLE="1"):
+            self.assertEqual(launch(FAIL_TEST)[0], 0)
+        with tempfile.TemporaryDirectory() as folder:
+            video = os.path.join(folder, "previous.mp4")
+            with open(video, "wb") as file:
+                file.write(b"previous")
+            done = simrun("eval", "FailTest", "--video", video, "1")
+            self.assertIn("SCRIPT_DISABLE", done.stderr)
+            self.assertNotEqual(done.returncode, 0)
+            simrun("quit", "FailTest")
+            self.assertEqual(launch(FAIL_TEST)[0], 0)
+            with open(video, "rb") as file:
+                self.assertEqual(file.read(), b"previous")
+            self.assertEqual(simrun("eval", "FailTest", "--video", video, "1").returncode, 0)
+            self.assertGreater(os.path.getsize(video), len(b"previous"))
 
     def failure(self, code, status, *args):
         got, reply = launch(*args)
@@ -779,6 +797,19 @@ class Interface(unittest.TestCase):
                 self.assertTrue(os.path.isdir(os.path.join(self.environment["SIMRUN_DATA"], "Containers/Data/Profiles/dev.cyan.sui/clicked/Documents")))
                 self.keep("changed")
 
+    def test_restore_by_path_uses_the_running_profile(self):
+        self.saved("by-path")
+        status, reply = simrun_json("state", "restore", SUI, "by-path")
+        self.assertEqual((status, reply.get("profile")), (0, "clicked"), reply)
+        self.assertNotIn("error", self.run_app())
+        self.assertEqual(self.kept(), "saved")
+        self.assertEqual(launch("-p", "other", SUI)[0], 0)
+        self.addCleanup(simrun, "profiles", "delete", SUI, "other")
+        self.addCleanup(simrun, "quit", SUI, "-p", "other")
+        status, reply = simrun_json("state", "restore", SUI, "by-path")
+        self.assertEqual(status, 4, reply)
+        self.assertEqual(reply["error"]["code"], "ambiguous_app")
+
     def test_a_profile_is_held_until_a_state_is_restored(self):
         self.saved("held")
         with self.hanging():
@@ -861,6 +892,20 @@ class Interface(unittest.TestCase):
         done = simrun("state", "restore", "dev.cyan.sui", "groups", "-p", "default")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([[name for name in os.listdir(path) if name[0] != "."] for path in (shared, own, other)], [["new"], [], ["old"]])
+
+    def test_save_with_a_busy_keychain(self):
+        self.saved("busy")
+        shared = os.path.join(self.environment["SIMRUN_DATA"], "Containers/Data/Profiles/dev.cyan.sui/clicked/Library/SimRun/Shared/iOS")
+        with open(os.path.join(shared, "Library/Keychains/simrun-keychain.plist.lock"), "r+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            done = subprocess.run([SANDBOX, "state", "save", "SUI", "busy"], capture_output=True, text=True, timeout=3)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("busy", done.stderr)
+        self.assertEqual(self.kept(), "changed")
+        self.assertEqual(simrun("state", "restore", "SUI", "busy").returncode, 0)
+        self.assertNotIn("error", self.run_app())
+        self.assertEqual(self.kept(), "saved")
+        self.assertEqual(simrun("state", "save", "SUI", "busy").returncode, 0)
 
     def test_a_keychain_file_that_cannot_be_read_keeps_the_data(self):
         self.saved("whole")

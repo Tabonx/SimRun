@@ -299,6 +299,10 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     [client finish:err];
     return;
   }
+  if (r.session.suspended) {
+    [client finish:SRError(@"failed", @"%@ is suspended. Run simrun foreground %d first", r.title, r.pid)];
+    return;
+  }
   __weak SRSession *s = r.session;   // it holds the observer, which holds finish
   __weak SRRequest *used = r;
   BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
@@ -390,6 +394,11 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
     return;
   }
   r.inspectors += !closed;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    if (!closed && stage != 2) {
+      finish(SRError(@"timeout", @"The app didn't answer the inspection request"));
+    }
+  });
   // the client going away (Ctrl-C on --watch) stops it
   client.onGone = ^{
     finish(nil);

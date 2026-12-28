@@ -174,7 +174,7 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
   }
   NSString *pid = [app[@"pid"] description], *error = app[@"error"];
   if (!error) {
-    NSString *script = [NSString stringWithFormat:@"%@;\nconst still = await app.waitForIdle({ quiet: 300, timeout: 10000 });\n"
+    NSString *script = [NSString stringWithFormat:@"await (async () => {%@\n})();\nconst still = await app.waitForIdle({ quiet: 300, timeout: 10000 });\n"
                                                    "return { still, text: await app.snapshot() };", shot.script ?: @""];
     NSMutableArray *notes = [NSMutableArray array];
     done = Ask(@{ @"action": @"eval", @"instance": pid, @"source": script, @"timeout": @(timeout), @"json": @YES,
@@ -183,9 +183,12 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
     }, nil);
     NSData *json = [done[@"result"] dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *seen = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
+    if (![seen isKindOfClass:NSDictionary.class] || ![seen[@"still"] isKindOfClass:NSNumber.class] || ![seen[@"text"] isKindOfClass:NSString.class]) {
+      seen = nil;
+    }
     shot.notes = notes;
     shot.moving = seen && ![seen[@"still"] boolValue];
-    error = seen ? nil : done[@"exception"] ?: ErrorText(done);
+    error = seen ? nil : done[@"exception"] ?: ErrorText(done) ?: @"Invalid capture result";
     NSString *text = [seen[@"text"] stringByReplacingOccurrencesOfString:@"(?m)^( *)e[0-9]+ " withString:@"$1" options:NSRegularExpressionSearch range:NSMakeRange(0, [seen[@"text"] length])];
     [[text stringByAppendingString:@"\n"] writeToFile:Path(folder, shot, @".txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
   }

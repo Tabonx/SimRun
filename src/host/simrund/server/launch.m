@@ -429,8 +429,9 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     [_pasteboard isolatePid:s.pid];
   }
   if (!ok) {
+    s.onExit = nil;
+    s.templateForHelper = nil;
     r.problem = err ?: @"The SimRun helper (simns) did not respond.";
-    [s terminate];
     [_active removeObject:r];
     [self refuse:r];
     return;

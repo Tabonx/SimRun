@@ -42,10 +42,14 @@ static NSString *Save(NSString *ident, NSString *profile, NSString *to) {
       }
     }
     __block NSArray *items = nil;
-    BOOL read = srkc_transact([shared stringByAppendingPathComponent:@SRKC_FILE], NO, ^BOOL(NSMutableArray<NSMutableDictionary *> *all) {
+    BOOL busy = NO;
+    BOOL read = srkc_transact_checked([shared stringByAppendingPathComponent:@SRKC_FILE], NO, &busy, ^BOOL(NSMutableArray<NSMutableDictionary *> *all) {
       items = makers ? [all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"creator IN %@", makers]] : all;
       return NO;
     });
+    if (busy) {
+      return @"The keychain is busy. Try again.";
+    }
     NSData *d = read ? [NSPropertyListSerialization dataWithPropertyList:items format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil] : nil;
     NSString *file = [part stringByAppendingPathComponent:@"Keychain.plist"];
     if (![d writeToFile:file atomically:NO] || chmod(file.fileSystemRepresentation, 0600)) {
@@ -216,14 +220,14 @@ static NSArray<NSString *> *Called(NSString *name) {
 // The app a request names, and the profile it means: that of the one instance there is, unless the request says.
 - (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err {
   NSString *app = SRString(d, @"app") ?: SRString(d, @"instance"), *given = SRString(d, @"profile");
-  if (!given && !app.absolutePath) {
+  if (!given && (!app.absolutePath || [d[@"do"] isEqual:@"save"] || [d[@"do"] isEqual:@"restore"])) {
     NSDictionary *none = nil;
     SRRequest *ended = nil, *r = [self instanceToLookAt:app profile:nil ended:&ended error:&none];
     if ([none[@"code"] isEqual:@"ambiguous_app"]) {
       *err = none;
       return nil;
     }
-    *profile = (r ?: ended).profile;
+    *profile = r ? r.profile : app.absolutePath ? nil : ended.profile;
     if (r) {
       return r.identifier;
     }

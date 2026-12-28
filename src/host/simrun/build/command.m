@@ -133,7 +133,10 @@ static NSDictionary *RunXcodebuild(SRRecording *recording) {
   posix_spawn_file_actions_addopen(&files, 1, log.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0600);
   posix_spawn_file_actions_adddup2(&files, 1, 2);
   extern char **environ;
-  int status = 1, failed = posix_spawn(&gChild, argv[0], &files, NULL, argv, environ);
+  int status = 1, failed = posix_spawn_file_actions_addchdir_np(&files, recording.directory.fileSystemRepresentation);
+  if (!failed) {
+    failed = posix_spawn(&gChild, argv[0], &files, NULL, argv, environ);
+  }
   posix_spawn_file_actions_destroy(&files);
   if (!failed) {
     signal(SIGINT, PassOn);

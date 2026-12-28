@@ -69,6 +69,13 @@ NETWORK_RECORD= capture -o kept -d 'iPhone 17 Pro' -d 'iPhone 17 Pro' --set appe
 fi
 if [[ ${PART:-states} == states ]]; then
 
+echo '({ array: "return []", object: { run: "return {}" } })' > returns.js
+capture -o returns -f returns.js $APPS/SUI.app || fail "a state that returns"
+for name in array object; do
+  [[ -s returns/$name.png && -s returns/$name.txt ]] || fail "missing snapshot for $name"
+done
+[[ $(simrun profiles $APPS/SUI.app) != *capture-* ]] || fail "left a capture profile"
+
 capture -o three -f states.js --only missing --timeout 20 $APPS/SUI.app && fail "exit status for a state that failed"
 grep -q "missing-failed.png" $TMP/out && [[ -s three/missing-failed.png ]] || fail "the screen of a state that failed"
 capture -o three --only first $APPS/SUI.app

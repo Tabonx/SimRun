@@ -324,13 +324,13 @@ void FollowServer(char **argv) {
   }
 }
 
-// An app is given by a name, a bundle ID, a pid or its path, which is one with a "/" or .app: SimRun has its own working
+// An app is given by a name, a bundle ID, a pid or its path, which contains "/" or names a local .app: SimRun has its own working
 // directory, and a folder here may be called like an app.
 NSDictionary *WithAppPaths(NSDictionary *req) {
   NSMutableDictionary *out = [req mutableCopy];
   for (NSString *key in @[ @"app", @"instance" ]) {
     NSString *app = req[key];
-    if ([app isKindOfClass:NSString.class] && ([app containsString:@"/"] || [app.pathExtension isEqual:@"app"])) {
+    if ([app isKindOfClass:NSString.class] && ([app containsString:@"/"] || ([app.pathExtension isEqual:@"app"] && [NSFileManager.defaultManager fileExistsAtPath:app]))) {
       out[key] = AbsolutePath(app);
     }
   }
