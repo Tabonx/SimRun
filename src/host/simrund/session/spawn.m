@@ -18,10 +18,13 @@ int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, 
             mach_port_t debugger, const int fds[3], pid_t *pid) {
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
-  posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
   sigset_t signals;   // not the ones we ignore: SIGTERM ends it
   sigfillset(&signals);
   posix_spawnattr_setsigdefault(&attr, &signals);
+  sigset_t none;   // a server started from a thread of a dispatch queue has every signal blocked
+  sigemptyset(&none);
+  posix_spawnattr_setsigmask(&attr, &none);
   SRSpawnAsApp(&attr);
   if (bootstrap) {
     posix_spawnattr_setspecialport_np(&attr, bootstrap, TASK_BOOTSTRAP_PORT);
