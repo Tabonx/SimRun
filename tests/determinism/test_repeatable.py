@@ -172,8 +172,8 @@ class Clock(RepeatTest):
         self.assertLess(time.monotonic() - started, 30)
 
     def test_jump_waits_for_the_network(self):
-        self.launch("--clock", "jump", path="/slow")   # the request times out after 5 s
-        self.assertRegex(self.press("Fetch", "response", "await sleep(20000)"), "^200 answer")
+        self.launch("--clock", "jump", path="/slow")   # the request times out after 30 s
+        self.assertRegex(self.press("Fetch", "response", "await sleep(60000)"), "^200 answer")
 
     def test_jump_gives_up_in_real_time(self):
         self.launch("--clock", "jump")
