@@ -48,8 +48,6 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 @property (copy) void (^onInspector)(BOOL conditions);   // the frame's buttons for it, and for that tab of it
 @property (nonatomic) SRInspector *inspector;         // attached to the window, and to that of the run that takes its place
 - (void)say:(NSString *)text;                         // in the frame, for a moment
-- (void)copyScreenshot;
-- (void)saveScreenshot;                               // asks where
 
 // ---- a person at it. Watching is no use, and none of it is the app's own business.
 // A person's run always is in their control, an agent's from -takeOver: to -giveBack: or until its window closes. Else its window is
@@ -84,9 +82,6 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 // Has the app tell its permissions too. `done` (may be nil) runs once it has, or soon if it doesn't: it is suspended, busy or gone.
 - (void)readConditions:(dispatch_block_t)done;
 - (void)shareLocationRights:(NSDictionary<NSString *, NSString *> *)rights;   // of the same app in another profile: locationd keeps one
-// The app's screen as it last presented it, as an image of this type (public.png or public.jpeg), `scale` pixels a point.
-// `done` is called on any thread, with nil before the first frame: encoding takes long enough to hold up other apps.
-- (void)takeScreenshot:(NSString *)type scale:(double)scale then:(void (^)(NSData *image))done;
 @property (readonly) BOOL takesScripts;   // it wasn't launched with SCRIPT_DISABLE
 // Runs a JavaScript `source` in the app (scriptrun.h); nil if the app can't run scripts: it isn't running, it hasn't
 // started its script channel yet, or it was launched with SCRIPT_DISABLE.
@@ -96,21 +91,6 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 @property (readonly, getter=isUsable) BOOL usable;
 - (void)whenUsable:(dispatch_block_t)block;
 
-// A live copy of the app's layer tree (layermirror.h, inspect.md), shared by everyone watching it: the first observer
-// starts it streaming from the app, removing the last one stops it. Observers run on the main thread after each batch
-// from the app has been applied, with what it changed (SRLayerMirror -applyBatch:); an observer added while the copy
-// is already there is called at once with @{} (nothing new); `changes` nil means it has ended (the app went away).
-// Returns a token for -removeLayerObserver:, or nil if the app can't be inspected (it has no script channel).
-- (id)addLayerObserver:(void (^)(SRLayerMirror *mirror, NSDictionary *changes))observer;
-- (void)removeLayerObserver:(id)token;
-// The copy as it stands, given away to be kept as it is (2D and 3D in the inspector): the stream goes on into a clone of it
-// (SRLayerMirror -clone), which observers get with the next batch. nil if there's no copy.
-- (SRLayerMirror *)detachLayerMirror;
-@property (readonly) SRLayerMirror *layerMirror;   // the live copy (nil when not streaming)
-// Asks the app for its whole tree again (`simrun inspect --check`: does the live copy match a fresh one?).
-- (void)resyncLayers;
-// Changes a property of one of the app's layers (protocol.h SR_MSG_INSPECT_EDIT) if inControl; the change comes back as a batch.
-- (BOOL)editLayer:(NSNumber *)nid key:(NSString *)key value:(id)value;
 
 // ---- for viewers other than the window
 // The app's screen as it last presented it: its size in points and its scale (zero before the first frame).

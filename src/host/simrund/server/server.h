@@ -24,6 +24,8 @@
 #include <libproc.h>
 #include <sys/proc.h>
 #include <servers/bootstrap.h>
+#include "session/layerstream.h"
+#include "session/screenshot.h"
 #include "session/session.h"
 #include "session/mirrorwindow.h"
 #include "session/stateview.h"

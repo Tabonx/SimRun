@@ -6,7 +6,7 @@
 #import "layerscene.h"
 #import "layertree.h"
 #import "session/scriptrun.h"
-#import "session/session.h"
+#import "session/layerstream.h"
 #import "session/stateview.h"
 
 static const NSUInteger kElements = 10;
