@@ -91,8 +91,11 @@ uses a window of its own, whose CAContext the render module shows above the scen
 - The window would turn its layer from the portrait display to the interface. The module keeps it from that
   (`_windowOwnsInterfaceOrientationTransform`), so its coordinates are the scene's, like every other window's.
 - The runtime's kbd decides the capital at the start of a sentence, the corrections and the suggestions. All profiles share
-  one, so it learns no words (`wordLearningEnabled`). The app asks it
-  itself once `inputui_candidate_generation_flow` is off. With the flag on, the InputUI process would.
+  one, so it learns no words (`wordLearningEnabled`). Two apps that begin to type at the same time get no
+  corrections, on iOS 26.5 and 27.2; why isn't known. The app asks it itself once `inputui_candidate_generation_flow` is
+  off. With the flag on, the InputUI process would.
+- UIKit drops the keys of the first 0.3 s of a new keyboard, as if after a tap with two fingers. A script is that fast, so
+  the module has it take them (`lastTwoFingerTapTimestamp`).
 - Tapping the dictation key does nothing, as in the Simulator. Without a network the key is dimmed.
 - In landscape UIKit's fallback puts the keys a point or two off. The module gives it the app's safe area and the padding
   UIKit looks up per device.

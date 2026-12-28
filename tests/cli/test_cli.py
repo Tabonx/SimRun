@@ -217,12 +217,14 @@ class FirstScript(unittest.TestCase):
 class Keyboard(unittest.TestCase):
     def test_a_word_left_in_one_profile_is_still_corrected_in_another(self):
         script = """await app.set({ keyboard: 'software' });
-            await app.getByRole('textbox').first().tap();
+            const field = app.getByRole('textbox').first();
+            await field.tap();
             for (let i = 0; i < 20; i++) {
               if (i % 5 === 0) {   // kbd may have started too late for the word before
                 for (const name of [...(i ? ['delete', 'delete', 'delete'] : []), ...'Teh']) {
                   await app.getByRole('key', { name, exact: true }).tap();
                 }
+                await expect(field).toHaveValue('Teh');   // the keyboard takes keys from the start
               }
               if (/ "The" selected/.test(await app.snapshot())) return;
               await sleep(500);
