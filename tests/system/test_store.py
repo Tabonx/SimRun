@@ -1,4 +1,5 @@
 """simrun store: SystemTest's purchases, tested with Products.storekit (docs/system.md)."""
+import glob
 import os
 import plistlib
 import shutil
@@ -175,7 +176,7 @@ if __name__ == "__main__":
 
 SCHEME = """<Scheme><LaunchAction>
   <BuildableProductRunnable><BuildableReference BuildableName="{app}.app"/></BuildableProductRunnable>
-  <StoreKitConfigurationFileReference identifier="../../Shop/Products.storekit"/>
+  <StoreKitConfigurationFileReference identifier="../../Shop/{file}.storekit"/>
 </LaunchAction></Scheme>"""
 
 
@@ -193,9 +194,10 @@ class SchemePurchases(AppTest):
             plistlib.dump({"WorkspacePath": project}, f)
         schemes = os.path.join(project, "xcshareddata", "xcschemes")
         os.makedirs(schemes)
-        for name, app in (("Another", "Another"), ("Test", self.app)):
+        self.scheme = os.path.join(schemes, f"{self.app}.xcscheme")
+        for name, app, file in (("Another", "Another", "Missing"), ("A", self.app, "Missing"), (self.app, self.app, "Products")):
             with open(os.path.join(schemes, f"{name}.xcscheme"), "w") as f:
-                f.write(SCHEME.format(app=app))
+                f.write(SCHEME.format(app=app, file=file))
         self.file = os.path.join(folder, "Shop", "Products.storekit")
         os.mkdir(os.path.dirname(self.file))
         shutil.copy(PRODUCTS, self.file)
@@ -229,5 +231,37 @@ class SchemePurchases(AppTest):
         self.launch_again()
         self.assertIn("pro $7.99", self.listed())
         self.do("store", "off")
+        self.launch_again()
+        self.assertEqual(self.listed(), "products: []")
+
+    def test_off_before_the_scheme_has_a_file(self):
+        os.remove(self.file)
+        simrun("quit", self.app)
+        simrun("profiles", "delete", self.app, "store-scheme")
+        self.launch_again()
+        self.do("store", "off")
+        self.price("5.99")
+        self.launch_again()
+        self.assertEqual(self.listed(), "products: []")
+
+    def test_a_file_that_storekitd_refuses(self):
+        for broken in ("{}", '{"products": 1}'):
+            with open(self.file, "w") as f:
+                f.write(broken)
+            self.launch_again()
+            self.price("5.99")
+            self.launch_again()
+            self.assertIn("pro $5.99", self.listed())
+
+    def test_a_setup_that_was_interrupted(self):
+        simrun("quit", self.app)
+        taken = glob.glob(f"{os.environ['SIMRUN_DATA']}/Containers/Data/Profiles/*/store-scheme/Library/SimRun/StoreKit/*/scheme")
+        self.assertEqual(len(taken), 1)
+        open(taken[0], "w").close()
+        self.launch_again()
+        self.assertIn("pro $7.99", self.listed())
+
+    def test_a_scheme_without_a_file_any_more(self):
+        os.remove(self.scheme)
         self.launch_again()
         self.assertEqual(self.listed(), "products: []")

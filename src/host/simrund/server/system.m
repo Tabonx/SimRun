@@ -36,7 +36,8 @@ static NSString *StoreProgram(NSString *ident) {
   return [fm copyItemAtPath:tool toPath:program error:nil] ? program : nil;
 }
 
-// The StoreKit file that a scheme of its project runs `app` with, if Xcode built it into DerivedData; or nil.
+// The StoreKit file of a scheme that runs `app`, if Xcode built it into DerivedData, or nil. Nothing says which scheme built it:
+// the one named like the app goes first, then the others by name.
 static NSString *SchemeStore(NSString *app) {
   NSString *project = nil;
   for (NSString *path = app; !project && path.length > 1; path = path.stringByDeletingLastPathComponent) {
@@ -46,9 +47,17 @@ static NSString *SchemeStore(NSString *app) {
     return nil;
   }
   NSString *query = [NSString stringWithFormat:@"//LaunchAction[.//BuildableReference/@BuildableName=\"%@\"]/StoreKitConfigurationFileReference/@identifier", app.lastPathComponent];
-  for (NSString *name in [NSFileManager.defaultManager enumeratorAtPath:project]) {
-    NSURL *scheme = [name.pathExtension isEqual:@"xcscheme"] ? [NSURL fileURLWithPath:[project stringByAppendingPathComponent:name]] : nil;
-    NSXMLDocument *document = scheme ? [[NSXMLDocument alloc] initWithContentsOfURL:scheme options:0 error:nil] : nil;
+  NSArray *files = [[NSFileManager.defaultManager enumeratorAtPath:project].allObjects pathsMatchingExtensions:@[ @"xcscheme" ]];
+  NSString *own = app.lastPathComponent.stringByDeletingPathExtension;
+  files = [files sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+    a = a.lastPathComponent.stringByDeletingPathExtension;
+    b = b.lastPathComponent.stringByDeletingPathExtension;
+    BOOL first = ![a caseInsensitiveCompare:own], second = ![b caseInsensitiveCompare:own];
+    return first != second ? (first ? NSOrderedAscending : NSOrderedDescending) : [a compare:b];
+  }];
+  for (NSString *name in files) {
+    NSURL *scheme = [NSURL fileURLWithPath:[project stringByAppendingPathComponent:name]];
+    NSXMLDocument *document = [[NSXMLDocument alloc] initWithContentsOfURL:scheme options:0 error:nil];
     NSString *file = [document nodesForXPath:query error:nil].firstObject.stringValue;
     if (file) {   // relative to project.xcworkspace in the project
       return [project stringByAppendingPathComponent:[@"project.xcworkspace" stringByAppendingPathComponent:file]].stringByStandardizingPath;
@@ -62,6 +71,8 @@ void SRCopySchemeStore(NSString *app, NSString *container) {
   if (store) {
     [NSFileManager.defaultManager createDirectoryAtPath:copy.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     [store writeToFile:copy atomically:YES];
+  } else {
+    unlink(copy.fileSystemRepresentation);
   }
 }
 

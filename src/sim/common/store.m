@@ -185,6 +185,9 @@ static NSString *SRAct(id session, NSString *action, NSString *value, NSArray *p
   return done && !error ? nil : [NSString stringWithFormat:@"%@ failed: %@", action, error ?: @"storekitd didn't say why"];
 }
 
+// Beside `on` while the file is the scheme's: what storekitd took of it, empty until it has.
+static NSString *const kScheme = @"scheme";
+
 static NSString *SRStoreDirectory(void) {
   return [NSString pathWithComponents:@[ NSHomeDirectory(), @"Library/SimRun/StoreKit", @(getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "") ]];
 }
@@ -196,6 +199,10 @@ NSDictionary *SRStore(NSDictionary *args, BOOL running, NSString **problem) {
   if (use && ![NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:value ?: @""] ?: NSData.data options:0 error:NULL]) {
     *problem = [NSString stringWithFormat:@"%@ isn't a .storekit file", value];
     return nil;
+  }
+  if ((use || off) && ![args[@"scheme"] isEqual:@YES]) {   // chosen by hand: SRStoreUseScheme leaves it alone
+    [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:NULL];
+    unlink([directory stringByAppendingPathComponent:kScheme].fileSystemRepresentation);
   }
   if (!use && access(on, F_OK)) {
     *problem = off ? nil : @"The app has no .storekit file: simrun store <app> use <file>";
@@ -218,7 +225,6 @@ NSDictionary *SRStore(NSDictionary *args, BOOL running, NSString **problem) {
     return @{};
   }
   if (use) {
-    [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:NULL];
     [NSData.data writeToFile:@(on) atomically:NO];
     session = SRStoreSession([NSURL fileURLWithPath:value], problem);
     if (session) {
@@ -249,16 +255,20 @@ NSDictionary *SRStore(NSDictionary *args, BOOL running, NSString **problem) {
 }
 
 NSString *SRStoreUseScheme(void) {
-  NSString *directory = SRStoreDirectory(), *on = [directory stringByAppendingPathComponent:@"on"];
-  NSString *file = [NSHomeDirectory() stringByAppendingPathComponent:@SR_SCHEME_STORE];
-  NSData *scheme = [NSData dataWithContentsOfFile:file], *used = [NSData dataWithContentsOfFile:on];
-  BOOL chosen = used ? !used.length : !access(directory.fileSystemRepresentation, F_OK);   // by `simrun store use` or `off`
-  if (!scheme || chosen || [scheme isEqual:used]) {
+  NSString *directory = SRStoreDirectory(), *file = [NSHomeDirectory() stringByAppendingPathComponent:@SR_SCHEME_STORE];
+  NSString *on = [directory stringByAppendingPathComponent:@"on"], *marker = [directory stringByAppendingPathComponent:kScheme];
+  NSData *scheme = [NSData dataWithContentsOfFile:file], *taken = [NSData dataWithContentsOfFile:marker];
+  BOOL chosen = !taken && !access(directory.fileSystemRepresentation, F_OK);
+  if (chosen || (!scheme && !taken) || [scheme isEqual:taken]) {
     return nil;
   }
+  [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:NULL];
+  [NSData.data writeToFile:marker atomically:NO];
   NSString *problem = nil;
-  if (SRStore(@{ @"action": @"use", @"value": file }, NO, &problem)) {
-    [scheme writeToFile:on atomically:NO];
+  if (scheme && SRStore(@{ @"action": @"use", @"value": file, @"scheme": @YES }, NO, &problem)) {
+    [scheme writeToFile:marker atomically:YES];
+  } else {
+    unlink(on.fileSystemRepresentation);
   }
   return problem;
 }
