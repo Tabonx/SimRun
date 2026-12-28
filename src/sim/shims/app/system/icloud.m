@@ -222,6 +222,10 @@ static NSString *SRAccountFile(void) {   // SimRun writes it while the app doesn
 
 // The values of a profile that signs in go to the account, but for those the account has newer ones of.
 static NSString *SRMerge(NSString *account) {   // or why it can't
+  [NSFileManager.defaultManager createDirectoryAtPath:SRStores(account) withIntermediateDirectories:YES attributes:nil error:NULL];
+  if (access(SRStores(account).fileSystemRepresentation, W_OK)) {
+    return SRFailure(nil).localizedDescription;
+  }
   if (access(SRStores(nil).fileSystemRepresentation, F_OK)) {
     return nil;
   }
@@ -255,9 +259,7 @@ static void SREnterAccount(NSString *account) {
   if (!gAccount) {
     return;
   }
-  NSFileManager *fm = NSFileManager.defaultManager;
-  [fm removeItemAtPath:SRStores(nil) error:NULL];
-  [fm createDirectoryAtPath:SRStores(gAccount) withIntermediateDirectories:YES attributes:nil error:NULL];
+  [NSFileManager.defaultManager removeItemAtPath:SRStores(nil) error:NULL];
   int directory = open(SRStores(gAccount).fileSystemRepresentation, O_EVTONLY | O_CLOEXEC);
   if (directory < 0) {
     return;
