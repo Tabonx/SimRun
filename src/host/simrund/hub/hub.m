@@ -7,7 +7,6 @@
 #import "sidebar.h"
 #import "interface/interface.h"
 #import "run/chooser.h"
-#import "run/sheet.h"
 #import "running/running.h"
 #import "window.h"
 #import "SimRun-Swift.h"
@@ -577,7 +576,7 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   [_chooser showOn:_window];
 }
 - (void)choose:(SRBuild *)build with:(BOOL)with {
-  SRRun *run = [SRRun runOf:build];
+  SRRun *run = [[SRRun alloc] initWithBuild:build];
   if (with) {
     [self runWith:run];
   } else {
@@ -589,7 +588,7 @@ NSNotificationName const SRHubShowedCrash = @"SRHubShowedCrash";
   if (here) {
     [self showInFront:YES];
   }
-  [SRRunSheet showFor:run builds:[_apps appWithIdentifier:run.build.identifier].builds on:here ? _window : nil then:nil];
+  [SRRunSheet show:run builds:[_apps appWithIdentifier:run.build.identifier].builds ?: @[] on:here ? _window : nil];
 }
 - (void)runNewest:(id)sender {
   [self choose:_app.builds.firstObject with:NO];

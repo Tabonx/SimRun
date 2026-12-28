@@ -246,10 +246,13 @@ $(TBIN)/windowtest: tests/window/windowtest.m
 $(TBIN)/launchestest: tests/launches/launchestest.m
 $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/launchestest: $(OFFSCREEN_OBJ) | $(TBIN)
 	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@
-# pagetest: what the window with all runs shows, without it (tests/hub/pagetest.swift), compiled into the interface's module
-$(TBIN)/pagetest: tests/hub/pagetest.swift tests/hub/pagetest.h $(SWIFT_SRC) $(OFFSCREEN_OBJ) | $(TBIN)
+# pagetest: what the window with all runs shows, without it (tests/hub/pagetest.swift); runtest: the Run sheet
+# (tests/run/runtest.swift). They are compiled into the interface's module
+$(TBIN)/pagetest: tests/hub/pagetest.swift tests/hub/pagetest.h
+$(TBIN)/runtest: tests/run/runtest.swift
+$(TBIN)/pagetest $(TBIN)/runtest: $(SWIFT_SRC) $(OFFSCREEN_OBJ) | $(TBIN)
 	$(MACSWIFT) $(SWIFTFLAGS) -module-name SimRun -parse-as-library -wmo -emit-object $(filter %.swift,$^) -Iinclude -I$(SIMRUND) -Isrc/host \
-	  -import-objc-header tests/hub/pagetest.h -o $@.o
+	  -import-objc-header $(or $(filter tests/%.h,$^),$(SIMRUND)/interface/swift.h) -o $@.o
 	$(MAC_LINK) $@.o $(filter-out $(SWIFT_OBJ),$(OFFSCREEN_OBJ)) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@
 # SpawnLoadingFast with a simbox that is slow. macOS lets others suspend only a program that may be debugged
 $(TBIN)/spawntest: tests/launch/spawntest.c $(call mac_objs,src/sim/shims/template/loading.c src/sim/shims/template/dyld.c) | $(TBIN)
@@ -275,4 +278,4 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))

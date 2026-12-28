@@ -4,15 +4,61 @@ nonisolated struct ServerStatus: Decodable, Sendable {
   let runtime: String
 }
 
-/// What this checkout's server answers, or nil if it doesn't or says why it can't.
-func askServer<Reply: Decodable & Sendable>(_ action: String, for reply: Reply.Type = Reply.self) async -> Reply? {
+nonisolated struct RunList: Decodable, Sendable {
+  struct Run: Decodable, Sendable {
+    var launchID: String?
+    var app: String?
+    var bundleID: String?
+    var profile: String?
+  }
+
+  var instances: [Run]?
+}
+
+/// Whether what was asked for was done, and why not.
+nonisolated struct ServerReply: Decodable, Sendable {
+  struct Exit: Decodable, Sendable {
+    var reason: String?
+  }
+
+  var error: String?
+  var code: String?
+  var launchID: String?
+  var exit: Exit?
+  var shown: Bool?   // its window says what the error is
+}
+
+/// The socket of the SimRun that the interface belongs to.
+nonisolated let ownSocket: String = {
+  var path = [CChar](repeating: 0, count: 1024)
+  simrund_socket_path(&path, path.count)
+  return path.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+}()
+
+/// What the SimRun at `socket` answers, or nil if that isn't a `Reply`.
+func askServer<Reply: Decodable & Sendable>(
+  _ request: [String: any Sendable], at socket: String = ownSocket, timeout: TimeInterval = 5, for reply: Reply.Type = Reply.self
+) async -> Reply? {
   await withCheckedContinuation { continuation in
     DispatchQueue.global(qos: .userInitiated).async {
-      var path = [CChar](repeating: 0, count: 1024)
-      simrund_socket_path(&path, path.count)
-      let answer = SRAskServer(String(cString: &path), ["action": action], 5) as Any
+      let answer = SRAskServer(socket, request, timeout)
       let data = try? PropertyListSerialization.data(fromPropertyList: answer, format: .binary, options: 0)
       continuation.resume(returning: data.flatMap { try? PropertyListDecoder().decode(Reply.self, from: $0) })
     }
+  }
+}
+
+/// The same of the own SimRun, which starts if it doesn't run.
+func askOwnServer(_ request: [String: any Sendable], timeout: TimeInterval) async -> ServerReply {
+  if let problem = await startOwnServer() {
+    return ServerReply(error: problem, code: "no_server")
+  }
+  return await askServer(request, timeout: timeout) ?? ServerReply(error: "SimRun’s answer can’t be read.", code: "no_answer")
+}
+
+/// Why it can't start, or nil.
+func startOwnServer() async -> String? {
+  await withCheckedContinuation { continuation in
+    SRSimrun(["runtimes"]) { continuation.resume(returning: $0) }
   }
 }

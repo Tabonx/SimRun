@@ -2,10 +2,9 @@
 #import "apppage.h"
 #import "apps/appdata.h"
 #import "interface/interface.h"
-#import "run/run.h"
 #import "running/running.h"
 #import "device/containers.h"
-#import "device/runtime.h"
+#import "SimRun-Swift.h"
 
 static const NSUInteger kMost = 6;
 static const NSTimeInterval kReadEvery = 5, kMeasureEvery = 30;
@@ -170,9 +169,7 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
       [profiles insertObject:first atIndex:0];
     }
     NSArray *states = SRSavedStates(app.identifier);
-    SRRunOptions *options = [SRRunOptions optionsFor:app.identifier profile:nil];
-    SRRuntime *runtime = options.runtime ? [SREnvironment installedRuntimeWithBuild:options.runtime] : [SREnvironment defaultRuntime];
-    SRDeviceType *device = options.device ? [SREnvironment deviceTypeWithIdentifier:options.device runtime:runtime] : [SREnvironment defaultDeviceTypeForRuntime:runtime];
+    NSString *device = [SRRun deviceNameFor:app.identifier];
     dispatch_async(dispatch_get_main_queue(), ^{
       self->_reading = NO;
       if (![self->_app.identifier isEqual:app.identifier]) {
@@ -181,10 +178,10 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
       }
       self->_read = [NSDate date];
       [self->_sizes addEntriesFromDictionary:measured];
-      BOOL news = ![profiles isEqual:self->_profiles] || ![states isEqual:self->_states] || (device.name != self->_device && ![device.name isEqual:self->_device]);
+      BOOL news = ![profiles isEqual:self->_profiles] || ![states isEqual:self->_states] || (device != self->_device && ![device isEqual:self->_device]);
       self->_profiles = profiles;
       self->_states = states;
-      self->_device = device.name;
+      self->_device = device;
       if (news) {
         self.onChange();
       }
@@ -223,10 +220,14 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
     row.more = b.configuration;
     row.button = @"Run";
     row.press = ^{
-      [[SRRun runOf:b] start];
+      [[[SRRun alloc] initWithBuild:b] start];
     };
-    row.menu = Menu(@[ @"Run", row.press, @"Run With…", ^{ [SRInterface.shared runWith:[SRRun runOf:b]]; },
-                       @"Show in Finder", ^{ [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:b.path] ]]; } ]);
+    row.menu = Menu(@[ @"Run", row.press, @"Run With…", ^{
+                        [SRInterface.shared runWith:[[SRRun alloc] initWithBuild:b]];
+                      },
+                       @"Show in Finder", ^{
+                         [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:b.path] ]];
+                       } ]);
     [builds addObject:row];
   }
   for (NSDictionary *profile in _profiles) {
@@ -238,7 +239,7 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
     NSMutableArray *menu = [NSMutableArray array];
     if (newest) {
       SRRun * (^run)(void) = ^{
-        SRRun *r = [SRRun runOf:newest];
+        SRRun *r = [[SRRun alloc] initWithBuild:newest];
         r.profile = own;
         return r;
       };
@@ -259,10 +260,10 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
     NSMutableArray *menu = [NSMutableArray array];
     if (newest) {
       [menu addObjectsFromArray:@[ @"Run With This State…", ^{
-        SRRun *run = [SRRun runOf:newest];
-        run.state = name;
-        [SRInterface.shared runWith:run];
-      } ]];
+                                    SRRun *run = [[SRRun alloc] initWithBuild:newest];
+                                    [run useWithState:name];
+                                    [SRInterface.shared runWith:run];
+                                  } ]];
     }
     [menu addObjectsFromArray:@[ @"Delete…", ^{ [me deleteState:name]; } ]];
     row.menu = Menu(menu);
@@ -283,7 +284,7 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
 }
 
 // ---------------------------------------------------------------- what it deletes
-- (void)ask:(NSString *)question text:(NSString *)text verb:(NSString *)verb request:(NSDictionary *)request then:(void (^)(NSDictionary *reply))done {
+- (void)ask:(NSString *)question text:(NSString *)text verb:(NSString *)verb request:(NSDictionary *)request then:(dispatch_block_t)done {
   if (_window.attachedSheet) {
     return;
   }
@@ -292,15 +293,15 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
     if (response != NSAlertFirstButtonReturn) {
       return;
     }
-    SRAskOwn(request, ^(NSDictionary *reply) {
-      NSString *problem = reply[@"error"];
-      if (problem) {
-        [SRAlert(@"It can’t be deleted", problem) beginSheetModalForWindow:self->_window completionHandler:nil];
-      } else {
-        done(reply);
-      }
-      [self readAgain];
-    });
+    [SRRun askOwnServer:request
+                   then:^(NSString *problem) {
+                     if (problem) {
+                       [SRAlert(@"It can’t be deleted", problem) beginSheetModalForWindow:self->_window completionHandler:nil];
+                     } else {
+                       done();
+                     }
+                     [self readAgain];
+                   }];
   }];
 }
 - (void)deleteProfile:(NSString *)profile {
@@ -309,9 +310,9 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
          text:profile ? @"Its files, app groups and keychain items are deleted. Saved states stay." : @"Its files and settings are deleted. App groups, keychain items and saved states stay."
          verb:@"Delete"
       request:@{@"action" : @"profiles", @"app" : app, @"delete" : @[ profile ?: @"default" ]}
-         then:^(NSDictionary *reply) {
+         then:^{
            if (profile) {
-             [SRRunOptions forget:app profile:profile];
+             [SRRun forgetOptionsOf:app profile:profile];
            }
          }];
 }
@@ -320,6 +321,7 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
          text:@"The app’s profiles stay as they are."
          verb:@"Delete"
       request:@{@"action" : @"state", @"do" : @"delete", @"app" : _app.identifier, @"name" : name}
-         then:^(NSDictionary *reply){}];
+         then:^{
+         }];
 }
 @end

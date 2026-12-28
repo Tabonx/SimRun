@@ -5,7 +5,6 @@
 #import "menubar.h"
 #import "device/environment.h"
 #import "hub/hub.h"
-#import "run/sheet.h"
 #import "running/running.h"
 #import "SimRun-Swift.h"
 
@@ -215,7 +214,7 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
     if (problem) {
       [self say:[NSString stringWithFormat:@"%@ can’t run", path.lastPathComponent] because:problem];
     } else {
-      [[SRRun runOf:[SRBuild buildAtPath:path]] start];
+      [[[SRRun alloc] initWithBuild:[SRBuild buildAtPath:path]] start];
     }
   }
   [self settle];
@@ -233,7 +232,7 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
       if (problem) {
         [self say:@"The app can’t run again" because:problem];
       } else {
-        SRRun *run = [SRRun runOf:[SRBuild buildAtPath:app]];
+        SRRun *run = [[SRRun alloc] initWithBuild:[SRBuild buildAtPath:app]];
         run.profile = record[@"profile"];
         run.replaces = launchID;
         run.socket = socket;
