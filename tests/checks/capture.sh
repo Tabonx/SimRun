@@ -54,6 +54,10 @@ refused "({ a: {}, 'a failed': {} })" '"a" and "a failed" would both be saved as
 refused "({ sheet: {} })" '"sheet" would be saved as sheet.png'
 refused "({ 'Sheet 2': {} })" '"Sheet 2" would be saved as Sheet-2.png'
 refused "({ '!': {} })" 'has no letter or digit'
+capture -o refused --record $TMP/flow.har $APPS/SUI.app
+(( $? == 2 )) && [[ ! -e refused && ! -e flow.har ]] && grep -q -- "capture with --replay" $TMP/out || fail "--record"
+NETWORK_RECORD=$TMP/flow.har capture -o refused $APPS/SUI.app
+(( $? == 2 )) && [[ ! -e refused && ! -e flow.har ]] || fail "NETWORK_RECORD"
 
 mkdir kept
 touch kept/sheet-1-details.png kept/sheet-1.png

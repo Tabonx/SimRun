@@ -49,7 +49,7 @@ what stands around it.
 
 - It is of a launch of its own, headless and muted, with no data. `-p <profile>` starts each with a copy of that profile's
   data. The other options of `simrun run` go for all of them: `--replay`, `--date`, `--seed` and `--clock manual` keep
-  what an app shows the same from day to day.
+  what an app shows the same from day to day. `--record` isn't one of them: record a single run, then replay it here.
 - The status bar says 9:41.
 - It is taken once the screen has stood still for 300 ms. One that never does is taken after 10 s, and the output says so.
 - `-j` run at once, by default half as many as the Mac has cores, 8 at most.
