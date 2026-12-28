@@ -23,6 +23,10 @@ static void ResumeOnceChecked(dispatch_queue_t queue, double before, int patienc
 }
 
 void SRStoreStart(void) {
+  NSString *problem = SRStoreUseScheme();
+  if (problem) {
+    SYSLOG("can't test purchases with the scheme's StoreKit file: %s", problem.UTF8String);
+  }
   dispatch_queue_t queue = dispatch_queue_create("dev.simrun.store", DISPATCH_QUEUE_SERIAL);   // a session waits for storekitd
   dispatch_suspend(queue);
   double checked = LastChecked();

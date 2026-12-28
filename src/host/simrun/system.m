@@ -490,7 +490,7 @@ const Command StoreCommand = {
   .name = @"store",
   .does = @"test purchases",
   .synopsis = @"[options] <pid | app> [<action> [<value>]]",
-  .help = @"Test purchases. Without an action: products and transactions. Each profile has its own; the app needn't run.\n"
+  .help = @"Test purchases. Without an action: products and transactions. Each profile has its own; the app needn't run. An app that Xcode built from a project sells what its scheme's StoreKit file says, unless you chose here.\n"
            @"  use <file.storekit>          have the app sell what this StoreKit file of Xcode says\n"
            @"  off                          until then\n"
            @"  clear                        forget the transactions\n"

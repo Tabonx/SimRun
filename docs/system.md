@@ -108,6 +108,8 @@ SimRun drives storekitd through the `SKTestSession` of the runtime's StoreKitTes
 - storekitd knows a client by the bundle around its program. So `simstore` runs as a copy in a bundle with the app's Info.plist.
 - The file and transactions are in the profile's data container, for each runtime, so a saved state has them too. `off` keeps the
   transactions, `clear` forgets them.
+- As Xcode does, a launch of an app in DerivedData uses the StoreKit file of its project's scheme (`SRCopySchemeStore`), also after the
+  file changed. `use` and `off` have the last word in their profile. Schemes in a workspace aren't read.
 - `use` and `off` end the profile's storekitd. A running app finds that when it next asks for products. On iOS 26 it can miss a
   purchase made outside it before that.
 - StoreKit doesn't ask again after a failure, so an app that asked `AppTransaction.shared` before `use` has to be launched again.

@@ -38,6 +38,7 @@ def pixel(path, x, y):
 
 class AppTest(unittest.TestCase):
     app = "SystemTest"
+    products = os.path.join(ROOT, "build", "apps")
 
     def quit(self):
         simrun("quit", self.app)
@@ -62,7 +63,7 @@ class AppTest(unittest.TestCase):
 
     def start(self, *options, arguments=(), **env):
         self.quit()
-        path = os.path.join(ROOT, "build", "apps", f"{self.app}.app")
+        path = os.path.join(self.products, f"{self.app}.app")
         done = simrun("run", "--json", "--detach", "--headless", "--mute", *(["-r", RUNTIME] if RUNTIME else []), *options, path, *arguments,
                       env={**os.environ, **env})
         self.assertEqual(done.returncode, 0, done.stdout)

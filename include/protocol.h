@@ -12,6 +12,8 @@
 #include <mach/mach.h>
 // Starts the last line an app writes when SimRun's code in it ends it: why, for who ran it.
 #define SR_LAST_WORDS "SimRun: "
+// In an app's data container: a copy of the StoreKit file of its Xcode scheme.
+#define SR_SCHEME_STORE "Library/SimRun/StoreKit/scheme.storekit"
 #define SR_PORT_SLOT_HOST 0
 #define SR_PORT_SLOT_REPLY 1   // while the app starts itself again: the script's reply port (the script module)
 enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_MSG_FRAME_ACK,

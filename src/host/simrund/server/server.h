@@ -316,6 +316,7 @@ NSString *SRContainerOf(SRClaim *c);   // its data container
 - (void)systemRequest:(NSDictionary *)d client:(SRClient *)client;
 @end
 NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run);   // for a `run` request with `launch`
+void SRCopySchemeStore(NSString *app, NSString *container);                   // to SR_SCHEME_STORE, if the app's Xcode scheme has one
 
 @interface SRServer (Conditions)
 // How many of the Mac's seconds app.waitForIdle() takes in it at most: 2, more while its clock is slow (core.js).

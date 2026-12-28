@@ -36,6 +36,35 @@ static NSString *StoreProgram(NSString *ident) {
   return [fm copyItemAtPath:tool toPath:program error:nil] ? program : nil;
 }
 
+// The StoreKit file that a scheme of its project runs `app` with, if Xcode built it into DerivedData; or nil.
+static NSString *SchemeStore(NSString *app) {
+  NSString *project = nil;
+  for (NSString *path = app; !project && path.length > 1; path = path.stringByDeletingLastPathComponent) {
+    project = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"info.plist"]][@"WorkspacePath"];
+  }
+  if (![project isKindOfClass:NSString.class] || ![project.pathExtension isEqual:@"xcodeproj"]) {
+    return nil;
+  }
+  NSString *query = [NSString stringWithFormat:@"//LaunchAction[.//BuildableReference/@BuildableName=\"%@\"]/StoreKitConfigurationFileReference/@identifier", app.lastPathComponent];
+  for (NSString *name in [NSFileManager.defaultManager enumeratorAtPath:project]) {
+    NSURL *scheme = [name.pathExtension isEqual:@"xcscheme"] ? [NSURL fileURLWithPath:[project stringByAppendingPathComponent:name]] : nil;
+    NSXMLDocument *document = scheme ? [[NSXMLDocument alloc] initWithContentsOfURL:scheme options:0 error:nil] : nil;
+    NSString *file = [document nodesForXPath:query error:nil].firstObject.stringValue;
+    if (file) {   // relative to project.xcworkspace in the project
+      return [project stringByAppendingPathComponent:[@"project.xcworkspace" stringByAppendingPathComponent:file]].stringByStandardizingPath;
+    }
+  }
+  return nil;
+}
+void SRCopySchemeStore(NSString *app, NSString *container) {
+  NSData *store = [NSData dataWithContentsOfFile:SchemeStore(app) ?: @""];
+  NSString *copy = [container stringByAppendingPathComponent:@SR_SCHEME_STORE];
+  if (store) {
+    [NSFileManager.defaultManager createDirectoryAtPath:copy.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    [store writeToFile:copy atomically:YES];
+  }
+}
+
 // The runtime whose store the app used last in `container`, or nil.
 static NSString *StoreRuntime(NSString *container) {
   NSString *stores = [container stringByAppendingPathComponent:@"Library/SimRun/StoreKit"], *root = nil;

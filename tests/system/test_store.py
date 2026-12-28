@@ -1,5 +1,8 @@
 """simrun store: SystemTest's purchases, tested with Products.storekit (docs/system.md)."""
 import os
+import plistlib
+import shutil
+import tempfile
 import time
 import unittest
 
@@ -168,3 +171,63 @@ class Purchases(AppTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SCHEME = """<Scheme><LaunchAction>
+  <BuildableProductRunnable><BuildableReference BuildableName="{app}.app"/></BuildableProductRunnable>
+  <StoreKitConfigurationFileReference identifier="../../Shop/Products.storekit"/>
+</LaunchAction></Scheme>"""
+
+
+class SchemePurchases(AppTest):
+    """An app in DerivedData whose scheme has a StoreKit file."""
+
+    def setUp(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        derived, project = os.path.join(folder, "Derived"), os.path.join(folder, "Test.xcodeproj")
+        built = self.products
+        self.products = os.path.join(derived, "Build", "Products", "Debug-iphonesimulator")
+        shutil.copytree(os.path.join(built, f"{self.app}.app"), os.path.join(self.products, f"{self.app}.app"), symlinks=True)
+        with open(os.path.join(derived, "info.plist"), "wb") as f:
+            plistlib.dump({"WorkspacePath": project}, f)
+        schemes = os.path.join(project, "xcshareddata", "xcschemes")
+        os.makedirs(schemes)
+        for name, app in (("Another", "Another"), ("Test", self.app)):
+            with open(os.path.join(schemes, f"{name}.xcscheme"), "w") as f:
+                f.write(SCHEME.format(app=app))
+        self.file = os.path.join(folder, "Shop", "Products.storekit")
+        os.mkdir(os.path.dirname(self.file))
+        shutil.copy(PRODUCTS, self.file)
+        self.addCleanup(simrun, "profiles", "delete", self.app, "store-scheme")
+        self.launch_again()
+
+    def launch_again(self):
+        self.launch("-p", "store-scheme", arguments=("-show", "store"))
+
+    def price(self, price):
+        with open(PRODUCTS) as f, open(self.file, "w") as edited:
+            edited.write(f.read().replace("7.99", price))
+
+    def listed(self):
+        self.tap("List purchases")
+        return next(line for line in self.wait("owned: []") if line.startswith("products:"))
+
+    def test_buying_at_the_first_launch(self):
+        self.tap("Buy pro")
+        self.wait("bought pro in Xcode")
+
+    def test_an_edited_file(self):
+        self.assertIn("pro $7.99", self.listed())
+        self.price("5.99")
+        self.launch_again()
+        self.assertIn("pro $5.99", self.listed())
+
+    def test_store_has_the_last_word(self):
+        self.do("store", "use", PRODUCTS)
+        self.price("5.99")
+        self.launch_again()
+        self.assertIn("pro $7.99", self.listed())
+        self.do("store", "off")
+        self.launch_again()
+        self.assertEqual(self.listed(), "products: []")
