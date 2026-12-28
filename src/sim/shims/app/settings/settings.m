@@ -32,10 +32,14 @@ static NSMutableDictionary<NSString *, NSString *> *gSettings;
 static BOOL gStarted;
 
 NSString *SRSetting(NSString *key) {
-  return gSettings[key];
+  @synchronized (gSettings) {
+    return gSettings[key];
+  }
 }
 NSDictionary<NSString *, NSString *> *SRSettings(void) {
-  return [gSettings copy];
+  @synchronized (gSettings) {
+    return [gSettings copy];
+  }
 }
 double SRAnimationTimes(void) {
   return UIAnimationDragCoefficient ? UIAnimationDragCoefficient() : 1;
@@ -43,7 +47,7 @@ double SRAnimationTimes(void) {
 
 // What apps ask for whether VoiceOver runs. The Simulator has none.
 static int my_AXSVoiceOverTouchEnabled(void) {
-  NSString *set = gSettings[@"voiceover"];
+  NSString *set = SRSetting(@"voiceover");
   return set ? [set isEqualToString:@"on"] : _AXSVoiceOverTouchEnabled();
 }
 __attribute__((used, section("__DATA,__interpose"))) static struct {
@@ -198,7 +202,9 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
   for (NSString *key in changes) {
     NSString *value = [changes[key] isEqualToString:@"default"] ? nil : changes[key];
     turned = turned || ([key isEqualToString:@"orientation"] && ![value ?: @"portrait" isEqualToString:SRSetting(key) ?: @"portrait"]);
-    gSettings[key] = value;
+    @synchronized (gSettings) {
+      gSettings[key] = value;
+    }
     if ([key isEqualToString:@"text-size"]) {
       ApplyTextSize(value);
     } else if (Switches()[key]) {
