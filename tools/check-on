@@ -17,11 +17,11 @@ folder=simrun-checks/$(print -n $root | md5 -q | cut -c1-8)
 logs=$(mktemp -d) remote=
 trap 'kill $remote 2> /dev/null; rm -rf $logs' EXIT
 trap 'exit 130' INT TERM HUP
-slot='$(command -v build-slot) make -j$(sysctl -n hw.ncpu) check'
+check='make check'
 
 elsewhere() {
   ssh $host "mkdir -p $folder" && rsync -a --delete --exclude /build --exclude /.git $root/ $host:$folder/ || return
-  local command="cd ~/$folder && $slot ${(j: :)${(@q)there}}"
+  local command="cd ~/$folder && $check ${(j: :)${(@q)there}}"
   ssh -tt $host "zsh -lc ${(qq)command}" < /dev/null
 }
 said() { tee $logs/$1 | sed -l "s|^|$1: |"; }
@@ -29,7 +29,7 @@ said() { tee $logs/$1 | sed -l "s|^|$1: |"; }
 (setopt pipefail; elsewhere 2>&1 | tr -d '\r' | said $host) & remote=$!
 status_here=0
 if (( split <= $# )); then
-  (setopt pipefail; cd $root && eval "$slot \"\${here[@]}\"" 2>&1 | said here)
+  (setopt pipefail; cd $root && eval "$check \"\${here[@]}\"" 2>&1 | said here)
   status_here=$?
 fi
 wait $remote
