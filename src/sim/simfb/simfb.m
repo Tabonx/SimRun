@@ -135,7 +135,6 @@ EXPORT void SimRunFBSetOrientation(long orientation) {
 typedef struct {
   IOSurfaceRef surf;
   uint64_t seq, sentAt;
-  mach_port_t port;
 } SRDisplayBuffer;
 static SRDisplayBuffer gDB[kDisplayBuffers];
 static IOSurfaceRef gScreen;
@@ -222,7 +221,6 @@ static IOSurfaceRef create_surface(size_t w, size_t h, OSType format) {
 static NSMutableDictionary<NSNumber *, id<MTLTexture>> *gTextures;   // by surface ID
 static void release_display_buffer(SRDisplayBuffer *b) {
   [gTextures removeObjectForKey:@(IOSurfaceGetID(b->surf))];
-  mach_port_deallocate(mach_task_self(), b->port);
   CFRelease(b->surf);
   *b = (SRDisplayBuffer){ 0 };
 }
@@ -286,7 +284,6 @@ static int take_display_buffer(IOSurfaceRef src, long orientation) {
     if (!b->surf) {
       return -1;
     }
-    b->port = IOSurfaceCreateMachPort(b->surf);
     release_unused_later();
     LOG("viewer: display buffer %d = surface %u (%zux%zu)\n", pick, IOSurfaceGetID(b->surf), w, h);
   }
@@ -568,7 +565,6 @@ static void show(IOSurfaceRef surf, MTLRegion region, uint64_t seq, float scale)
   b->sentAt = now_ms();
   gLastSent = i;   // reserved until the host acknowledges a newer frame
   IOSurfaceRef dst = (IOSurfaceRef)CFRetain(b->surf);
-  mach_port_t dstPort = b->port;
   atomic_store(&gOwed, false);
   uint64_t c0 = mach_absolute_time();
   copy_surface(dst, surf, region, orientation, ^{   // runs once `dst` holds the frame (GPU completion, or right away for the CPU path)
@@ -591,19 +587,21 @@ static void show(IOSurfaceRef surf, MTLRegion region, uint64_t seq, float scale)
     }
     BOOL sent = NO;
     if (IOSurfaceGetID(dst) != gViewerSurfaceID) {
+      mach_port_t port = IOSurfaceCreateMachPort(dst);
       sr_port_msg_t m = {0};
       m.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0) | MACH_MSGH_BITS_COMPLEX;
       m.h.msgh_size = sizeof m;
       m.h.msgh_remote_port = gViewer;
       m.h.msgh_id = SR_MSG_SURFACE;
       m.b.msgh_descriptor_count = 1;
-      m.port.name = dstPort;
+      m.port.name = port;
       m.port.disposition = MACH_MSG_TYPE_COPY_SEND;
       m.port.type = MACH_MSG_PORT_DESCRIPTOR;
       m.w = (uint32_t)IOSurfaceGetWidth(dst);
       m.h_px = (uint32_t)IOSurfaceGetHeight(dst);
       m.scale = scale;
       gViewerSurfaceID = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, 0, 100, 0) == KERN_SUCCESS ? IOSurfaceGetID(dst) : 0;
+      mach_port_deallocate(mach_task_self(), port);
     }
     if (gViewerSurfaceID == IOSurfaceGetID(dst)) {
       static int check = -1;
@@ -620,7 +618,9 @@ static void show(IOSurfaceRef surf, MTLRegion region, uint64_t seq, float scale)
       }
     }
     if (!sent) {
-      b->seq = 0;                 // never reached the host: free again
+      if (b->seq == seq) {        // not taken for a newer frame meanwhile
+        b->seq = 0;               // never reached the host: free again
+      }
       show_later(seq, scale);
     }
     CFRelease(dst);
