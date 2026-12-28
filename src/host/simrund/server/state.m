@@ -95,8 +95,8 @@ static NSString *RestoreIn(NSString *work, NSString *ident, NSString *profile, N
     return loss.problem;
   }
   NSString *container = [SREnvironment containerPathForIdentifier:ident profile:profile], *newContainer = [work stringByAppendingPathComponent:@"Container"];
-  if (from && !Clone([from stringByAppendingPathComponent:@"Container"], newContainer)) {
-    return [NSString stringWithFormat:@"Can't clone the saved container: %s", strerror(errno)];
+  if (from ? !Clone([from stringByAppendingPathComponent:@"Container"], newContainer) : mkdir(newContainer.fileSystemRepresentation, 0755)) {
+    return [NSString stringWithFormat:@"Can't %@: %s", from ? @"clone the saved container" : @"make an empty container", strerror(errno)];
   }
   NSMutableDictionary<NSString *, NSString *> *replacements = [@{ container: newContainer } mutableCopy];
   NSMutableDictionary<SRPlatform, NSArray *> *items = [NSMutableDictionary dictionary];

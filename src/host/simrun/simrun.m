@@ -640,10 +640,12 @@ static int Profiles(NSArray<NSString *> *args) {
     return FailWith(reply, nil);
   }
   if (delete) {
-    NSArray *deleted = reply[@"deleted"], *running = reply[@"running"];
+    NSArray *deleted = reply[@"deleted"], *running = reply[@"running"], *problems = reply[@"problems"] ?: @[];
     if (running.count) {
-      reply = Error(@"failed", @"%@ is running in %@: quit it there first", reply[@"id"], [running componentsJoinedByString:@", "]);
-      return FailWith(reply, @{ @"deleted": deleted });
+      problems = [problems arrayByAddingObject:[NSString stringWithFormat:@"%@ is running in %@: quit it there first", reply[@"id"], [running componentsJoinedByString:@", "]]];
+    }
+    if (problems.count) {
+      return FailWith(Error(@"failed", @"%@", [problems componentsJoinedByString:@"\n"]), @{ @"deleted": deleted });
     }
     if (gJSON) {
       PrintJSON(@{ @"deleted": deleted });

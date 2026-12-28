@@ -23,7 +23,7 @@ BOOL SRDiscard(NSString *path) {
 
 static BOOL Exchange(NSString *one, NSString *other) {
   const char *a = one.fileSystemRepresentation, *b = other.fileSystemRepresentation;
-  return !renamex_np(a, b, RENAME_SWAP) || (errno == ENOENT && (!rename(a, b) || (errno == ENOENT && (!rename(b, a) || errno == ENOENT))));
+  return !renamex_np(a, b, RENAME_SWAP) || (errno == ENOENT && (!rename(a, b) || (errno == ENOENT && !rename(b, a))));
 }
 NSString *SRReplace(NSDictionary<NSString *, NSString *> *replacements, NSString *(^last)(void)) {
   NSMutableArray<NSString *> *done = [NSMutableArray array];
@@ -89,7 +89,7 @@ NSString *SRContainerOf(SRRequest *r) {
   return nil;
 }
 
-// `simrun profiles delete`: { deleted, running }, the latter being those it can't delete now.
+// `simrun profiles delete`: { deleted, running, problems }, `running` being those it can't delete now.
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
   NSDictionary *err = nil;
   NSString *ident = [self identifierOf:SRString(d, @"app") error:&err];
@@ -113,20 +113,17 @@ NSString *SRContainerOf(SRRequest *r) {
       return SRError(@"failed", @"%@ has no profile \"%@\". It has: %@", ident, pattern, all.count ? [all componentsJoinedByString:@", "] : @"none");
     }
   }
-  NSMutableArray *deleted = [NSMutableArray array], *running = [NSMutableArray array];
+  NSMutableArray *deleted = [NSMutableArray array], *running = [NSMutableArray array], *problems = [NSMutableArray array];
   for (NSString *name in chosen) {
     NSString *profile = [SREnvironment normalizedProfile:name];
     if ([self launchesOf:ident profile:profile].count) {
       [running addObject:name];
     } else {
       NSString *problem = [self deleteContainerOf:ident profile:profile];
-      if (problem) {
-        return SRError(@"failed", @"%@", problem);
-      }
-      [deleted addObject:name];
+      [problem ? problems : deleted addObject:problem ?: name];
     }
   }
-  return @{ @"id": ident, @"deleted": deleted, @"running": running };
+  return @{ @"id": ident, @"deleted": deleted, @"running": running, @"problems": problems };
 }
 
 // Deletes the disposable profiles nobody has used for SIMRUN_PROFILE_IDLE seconds (default a week, 0 = never).
