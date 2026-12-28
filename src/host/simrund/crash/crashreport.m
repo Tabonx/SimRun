@@ -4,11 +4,12 @@
 #include <signal.h>
 #include <libproc.h>
 #include <sys/wait.h>
+#include <uuid/uuid.h>
 #include "simrund_proto.h"
 
 static const NSUInteger kFrames = 60, kLines = 20, kKept = 50, kMacKeeps = 25;
 // Being killed outright often makes none, and there is none once macOS has enough.
-static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3, kReportWaitEnough = 0.3;
+static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3, kReportWaitEnough = 0.3, kReportWaitHandled = 1;
 
 static NSString *ReportsDirectory(void) {
   return [@(simrund_home()) stringByAppendingPathComponent:@"Library/Logs/DiagnosticReports"];
@@ -21,6 +22,7 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
 
 @implementation SRCrash {
   NSMutableArray<dispatch_block_t> *_waiting;
+  BOOL _handled;   // macOS dealt with a crash of this name, and there was no report of this one
 }
 
 + (BOOL)isCrash:(int)status asked:(BOOL)asked {
@@ -72,8 +74,8 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
     details[@"where"] = Place(report);
     details[@"report"] = path;
   } else {
-    why = [@"macOS wrote no crash report for it" stringByAppendingString:[self macHasEnough]
-        ? [NSString stringWithFormat:@": it stops at %lu for one executable name", (unsigned long)kMacKeeps] : @""];
+    why = [@"macOS wrote no crash report for it" stringByAppendingString:_handled || [self macHasEnough]
+        ? [NSString stringWithFormat:@"%@ it stops at %lu for one executable name", _handled ? @", maybe because" : @":", (unsigned long)kMacKeeps] : @""];
   }
   details[@"explanation"] = why;
   int status = self.status;
@@ -106,6 +108,22 @@ static NSSet<NSNumber *> *ReportWriters(void) {
   return writers;
 }
 
+// macOS writes it for each executable name once it has saved the report of a crash, or refused to. It counts the reports
+// itself, also those deleted since, so the folder can be empty when it refuses.
+- (BOOL)handledSince:(NSDate *)crash {
+  uuid_t host;
+  uuid_string_t uuid;
+  struct timespec wait = {0};
+  if (gethostuuid(host, &wait)) {
+    return NO;
+  }
+  uuid_unparse_upper(host, uuid);
+  NSString *file = [NSString stringWithFormat:@"%s/Library/Application Support/CrashReporter/%@_%s.plist", simrund_home(),
+                    self.executable.lastPathComponent, uuid];
+  struct stat s;
+  return !stat(file.fileSystemRepresentation, &s) && s.st_mtimespec.tv_sec + s.st_mtimespec.tv_nsec / 1e9 > crash.timeIntervalSince1970;
+}
+
 - (NSDictionary *)findReport:(NSString **)path {
   NSString *dir = ReportsDirectory();
   int status = self.status;
@@ -117,7 +135,11 @@ static NSSet<NSNumber *> *ReportWriters(void) {
   struct timespec listed = {0};
   BOOL unfinished = NO;
   for (; until.timeIntervalSinceNow > 0; usleep(100000)) {
-    NSSet *writing = enough || WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
+    if (!enough && !_handled && [self handledSince:now]) {
+      _handled = YES;
+      due = until = [NSDate dateWithTimeIntervalSinceNow:kReportWaitHandled];
+    }
+    NSSet *writing = enough || _handled || WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
     if (due.timeIntervalSinceNow > 0) {   // ours may be among them, but not among those that start later
       writers = writing;
     }
@@ -153,6 +175,7 @@ static NSSet<NSNumber *> *ReportWriters(void) {
       }
       if ([d[@"pid"] isEqual:@(self.pid)]) {
         *path = file;
+        _handled = NO;
         return d;
       }
       [others addObject:name];
