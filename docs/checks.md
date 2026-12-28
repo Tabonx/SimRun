@@ -56,7 +56,7 @@ Two variables make a longer or a stricter run:
 
 ```bash
 LAUNCHES=200 make check CHECK=stress        # 200 launches in a row instead of 20
-SANDBOX=1 make check                        # every app confined (isolation.md, which says what fails then)
+SANDBOX=1 make check                        # every app confined (reference.md#sandbox, which says what fails then)
 ```
 
 ## Adding a check
