@@ -108,7 +108,7 @@ Checks are run with `make check CHECK="…"` ([checks.md](checks.md)). `CHANGED=
 | `src/host/simrund/server/` | requests, launches, profiles, records | launches runs launch profiles stress | above |
 | `src/host/simrund/session/` | an app's window, frames, input, templates | window launch | [launch.md](launch.md) |
 | `src/host/simrund/apps/`, `device/` | builds, device builds, runtimes, devices | apps first-launch | above |
-| `src/host/simrund/interface/`, `hub/`, `run/` | menu bar, settings, all runs, app pages, the Run sheet | hub app-page menu-bar runs | above |
+| `src/host/simrund/interface/`, `hub/`, `run/` | menu bar, settings, all runs, app pages, the Run sheet | hub-page hub app-page menu-bar runs | above |
 | `src/host/simrund/inspector/` | the inspector's tabs | conditions layers | [inspect.md](inspect.md) |
 | `src/host/simrund/crash/` | why an app died | crash | [reference.md](reference.md#crashes) |
 | `src/host/simrund/sim2host/` | the Mac's GPU, pasteboard, panels, sensors, cameras for apps | pasteboard camera motion documents | the module's |

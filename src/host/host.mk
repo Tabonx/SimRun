@@ -41,8 +41,9 @@ $(SWIFT_HEADER): $(SWIFT_OBJ) ;
 INTERFACE_OBJ := $(call mac_objs,$(INTERFACE_ONLY) $(addprefix $(SIMRUND)/,interface/shared.m hub/watch.m hub/presentation.m \
   hub/simdevice.m run/question.m session/stateview.m sim2host/camerahost.m) $(wildcard $(SIMRUND)/apps/*.m $(SIMRUND)/device/*.m)) \
   $(RUNNING_OBJ) $(SWIFT_OBJ)
-$(OBJ)/mac/$(SIMRUND)/interface/interface.o: $(SWIFT_HEADER)
-$(OBJ)/mac/$(SIMRUND)/interface/interface.o: CPPFLAGS += -I$(GEN)
+SEES_SWIFT := $(addprefix $(OBJ)/mac/$(SIMRUND)/,interface/interface.o hub/hub.o)
+$(SEES_SWIFT): $(SWIFT_HEADER)
+$(SEES_SWIFT): CPPFLAGS += -I$(GEN)
 SWIFT_LINK = -L$(shell xcrun --sdk macosx --show-sdk-path)/usr/lib/swift
 $(BIN)/simrun-interface: $(INTERFACE_OBJ) | $(BIN)
 	$(MAC_LINK) $(INTERFACE_OBJ) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@

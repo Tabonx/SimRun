@@ -205,7 +205,7 @@ static NSAccessibilityCustomAction *Action(NSString *title, dispatch_block_t blo
 }
 @end
 
-@implementation SRHubHeader
+@implementation SRHubHeaderView
 - (void)head:(BOOL)heading {
   _label.font = heading ? [NSFont systemFontOfSize:12 weight:NSFontWeightSemibold] : [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightRegular];
 }

@@ -4,5 +4,7 @@
 #import "window.h"
 #import "device/environment.h"
 #import "device/runtime.h"
+#import "hub/apppage.h"
+#import "hub/presentation.h"
 #import "running/running.h"
 #include "simrund_proto.h"
