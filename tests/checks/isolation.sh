@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: covers=src/host/simrund/isolation/,src/host/simbox/,src/sim/shims/app/tcc/,src/sim/shims/tccd/
 # `simrun run --sandbox` keeps an app out of the Mac's files and other apps' data (docs/reference.md).
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
 try() { FILES=${(j:|:)@} simrun run -p $PROFILE $sandbox $TESTS/filetest > $TMP/out 2>&1 || fail "filetest"; }

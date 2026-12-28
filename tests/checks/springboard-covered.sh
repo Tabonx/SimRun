@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: own-server timeout=200
+# check: own-server timeout=200 slow
+# check: covers=src/sim/shims/app/springboard/shell.m,src/sim/shims/app/springboard/content.m
 # Over an app in an endless animation, in which it gets no touch itself, SpringBoard gets its own (docs/springboard.md).
 set -e
 said() {

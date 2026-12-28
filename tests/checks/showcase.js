@@ -1,4 +1,5 @@
 // check: app=Showcase min=26.0 timeout=180
+// check: covers=src/sim/shims/app/script/js/,src/sim/shims/camera/,src/sim/shims/app/camera/,src/sim/shims/app/audio/
 // showcase.js — drives Showcase through `simrun eval`, checking the scripting API on the way; exits 1 at the first
 // step that fails. Start from Showcase's home page, freshly launched:
 //

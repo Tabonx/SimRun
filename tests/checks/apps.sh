@@ -1,5 +1,6 @@
 #!/bin/zsh -f
 # check: timeout=240
+# check: covers=tests/apps/,src/sim/shims/app/hid/,src/sim/shims/app/scenes/,src/sim/shims/app/render/,src/sim/shims/template/
 # Every iPhone test app comes up and draws something, all of them side by side.
 typeset -A runs
 for app in $APPS/*.app; do

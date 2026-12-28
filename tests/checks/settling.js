@@ -1,4 +1,5 @@
 // check: app=Overlays
+// check: covers=src/sim/shims/app/script/,src/host/simrund/session/framecopy,src/sim/shims/app/render/
 // settling.js — what an action and a look at the screen wait for, and what they don't.
 
 const step = async (name, f) => {

@@ -1,4 +1,5 @@
 // check: app=RepeatTest args=https://example.com/answer
+// check: covers=src/sim/shims/app/hid/,src/sim/shims/app/script/
 const button = name => app.getByRole('button', { name, exact: true });
 const finished = () => app.getByText('frames').isVisible();
 

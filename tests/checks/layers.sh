@@ -1,5 +1,6 @@
 #!/bin/zsh -f
 # check: timeout=180
+# check: covers=src/host/simrund/inspector/layer,src/host/simrund/session/layerstream,src/sim/shims/app/script/inspect.m,src/host/simrund/server/inspector.m
 # What one picks on an app's screen in the inspector's Layers tab (inspect.md): the layer that draws something there, also under
 # a clear window over everything and on a blur or a glass; and the accessibility elements there, covered ones too.
 fail() { print -r -- "FAIL $1"; exit 1 }

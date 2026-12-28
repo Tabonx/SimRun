@@ -1,5 +1,7 @@
 #!/bin/zsh -f
-# check: own-server
+# check: own-server slow
+# check: covers=src/host/simrund/inspector/conditions,src/host/simrund/inspector/conditionrows,src/host/simrund/server/conditions.m
+# check: covers=src/sim/shims/app/system/conditions.m
 # What SimRun knows of the conditions an app runs under (include/simrund_proto.h `conditions`): the same as its commands have set, without
 # waking it or counting as use.
 fail() { echo "FAIL $1"; print -r -- ${now:-}; tail -20 $SIMRUND_LOG; exit 1; }

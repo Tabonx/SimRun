@@ -1,5 +1,6 @@
 #!/bin/zsh -f
 # check: needs=network
+# check: covers=src/sim/shims/app/http/,src/sim/shims/app/webkit/
 # An app that is offline sees no network, in URLSession, Network.framework, SCNetworkReachability and web views, and sees it
 # again after. Connections to this Mac itself still work, as in airplane mode. What the app says it prints, without a flush.
 python3 $ROOT/tests/net/server.py > $TMP/server &

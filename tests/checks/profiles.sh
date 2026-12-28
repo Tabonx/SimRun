@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: own-server env=SIMRUN_PROFILE_IDLE=20
+# check: own-server env=SIMRUN_PROFILE_IDLE=20 slow
+# check: covers=src/host/simrund/server/profiles.m,src/host/simrund/apps/appdata
 # Deleting profiles, and those only headless runs have used going by themselves (docs/architecture.md, data containers).
 fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }
 start() { simrun run --detach --headless -p $1 $APPS/SUI.app > /dev/null || fail "launch $1"; }

@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: own-server timeout=300
+# check: own-server timeout=300 slow
+# check: covers=src/sim/shims/app/springboard/content.m,src/sim/shims/app/tcc/ask.m
 # The question about contacts: the app sees those that the user chose, also when it starts again (docs/springboard.md).
 set -e
 for name in Adam Eva; do

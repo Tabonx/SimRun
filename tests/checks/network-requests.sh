@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: covers=src/sim/shims/app/http/,src/sim/shims/app/script/network.m,src/sim/shims/app/script/js/network.js
 # app.network.requests() lists the requests of an app that was launched as usual, before any script ran.
 python3 $ROOT/tests/net/server.py > $TMP/server &
 trap "kill $!; simrun quit NetTest -p $PROFILE" EXIT

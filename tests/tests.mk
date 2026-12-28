@@ -231,9 +231,11 @@ crashtest_SRC  := tests/crash/crashtest.m
 crashtest_FLAGS := -framework Foundation
 filetest_SRC   := tests/isolation/filetest.m
 filetest_FLAGS := -framework Foundation
+oslogtest_SRC  := tests/oslog/oslogtest.m
+oslogtest_FLAGS := -framework Foundation
 relaunch_SRC   := tests/daemons/relaunch.c
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest motiontest cameratest containertest crashtest filetest relaunch
+TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest motiontest cameratest containertest crashtest filetest oslogtest relaunch
 $(foreach p,$(TEST_PROGRAM_NAMES) audiotest turn,$(eval $(call test_program,$(p))))
 
 # hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m); windowtest: a run's window without showing it
@@ -268,12 +270,3 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	@$(SIGN) $@ 2>/dev/null
 
 TEST_PROGS := $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
-
-# ---------------------------------------------------------------- checks
-# A test program that is a check of its own (docs/checks.md): build/checks/<name> from tests/checks/<name>.m; -fmodules
-# links the frameworks it imports.
-CHECK_PROGS := $(patsubst tests/checks/%.m,$(BUILD)/checks/%,$(wildcard tests/checks/*.m))
-$(BUILD)/checks/%: tests/checks/%.m
-	@mkdir -p $(@D)
-	$(SIMCC) -fmodules $< -o $@
-	@$(SIGN) $@ 2>/dev/null

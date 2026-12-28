@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: timeout=400
+# check: timeout=400 slow
+# check: covers=src/host/simrund/hub/simdevice
 # The overview sees a simulator boot, shows its screen and shuts it down (docs/architecture.md).
 name=simrun-check-hub-$$
 fail() { echo "FAIL $1"; cat $TMP/log; exit 1; }

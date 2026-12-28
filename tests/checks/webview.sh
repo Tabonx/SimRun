@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: covers=src/sim/shims/app/webkit/
 # WebKit's helper processes run: a page loads and its JavaScript ran.
 simrun run -p $PROFILE $APPS/WebTest.app > $TMP/log 2>&1 &
 run=$!

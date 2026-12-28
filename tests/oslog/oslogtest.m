@@ -1,6 +1,6 @@
 // os_log doesn't ask simns anything for a message (app/system/oslog.m).
-@import Foundation;
-@import os.log;
+#import <Foundation/Foundation.h>
+#import <os/log.h>
 #include <mach/mach.h>
 
 static int MessagesSent(void) {
