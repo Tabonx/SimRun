@@ -163,6 +163,19 @@ class Templates(unittest.TestCase):
         self.build_library(5)
         self.assertEqual(self.launch(profile="b")[1]["build"], 5)
 
+    def test_readied_while_a_library_was_missing(self):
+        app, _ = self.launch()
+        simrun("quit", str(app["pid"]))
+        old = self.templates()
+        self.library.unlink()
+        self.built(products=str(self.folder))
+        self.renewed(old)
+        self.build_library(2)
+        for profile in ("b", "c"):
+            app, report = self.launch(profile=profile)
+            self.assertEqual(report["build"], 2)
+            self.assertForked(app["pid"])
+
     def test_readied_from_a_broken_build(self):
         app, _ = self.launch()
         simrun("quit", str(app["pid"]))
