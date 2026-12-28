@@ -95,7 +95,7 @@ static const CGFloat kPictureHeight = 30;
   return [_watch.groups filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"answers == NO AND stopping == NO"]];
 }
 - (NSString *)summary {
-  NSMutableArray *parts = [@[ @"SimRun", SRCount(self.runs.count, @"run") ] mutableCopy];
+  NSMutableArray *parts = [@[ SRAppName(), SRCount(self.runs.count, @"run") ] mutableCopy];
   for (NSDictionary *run in _crashes.unseen) {
     [parts addObject:[run[@"title"] stringByAppendingString:@" crashed"]];
   }
@@ -114,7 +114,8 @@ static NSImage *PictureOf(SRThing *t) {
 - (void)update {
   BOOL trouble = _crashes.unseen.count || self.silent.count;
   _item.button.image = [NSImage imageWithSystemSymbolName:trouble ? @"iphone.badge.exclamationmark" : @"iphone" accessibilityDescription:nil];
-  _item.button.title = self.runs.count ? @(self.runs.count).stringValue : @"";
+  NSString *count = self.runs.count ? @(self.runs.count).stringValue : @"", *kind = SRAppKind();
+  _item.button.title = kind ? [NSString stringWithFormat:@"%@ %@", kind, count] : count;
   _item.button.accessibilityLabel = self.summary;
   for (SRThing *t in _open ? self.runs : @[]) {
     NSMenuItem *item = [self itemOf:t];
@@ -199,7 +200,7 @@ static NSString *Line(SRThing *run, NSArray<SRThing *> *all) {
   add(@"Show All Runs", @selector(showAllRuns:), @"o", NSEventModifierFlagOption);
   [menu addItem:NSMenuItem.separatorItem];
   add(@"Settings…", @selector(showSettings:), @",", 0);
-  [menu addItemWithTitle:@"Quit SimRun" action:@selector(terminate:) keyEquivalent:@""];
+  [menu addItemWithTitle:[@"Quit " stringByAppendingString:SRAppName()] action:@selector(terminate:) keyEquivalent:@""];
 }
 - (void)menuNeedsUpdate:(NSMenu *)menu {
   [self fill:menu];

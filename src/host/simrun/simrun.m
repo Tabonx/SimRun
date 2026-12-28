@@ -719,10 +719,10 @@ static int Status(NSArray<NSString *> *args) {
   }
   long n = [reply[@"instances"] longValue];
   if (gJSON) {
-    PrintJSON(off ? @{ @"running": @NO, @"app": OwnApp() ?: @"" } : @{ @"running": @YES, @"app": OwnApp() ?: @"", @"pid": reply[@"pid"], @"runtime": reply[@"runtime"], @"appCount": @(n) });
+    PrintJSON(off ? @{ @"running": @NO, @"app": SROwnApp() ?: @"" } : @{ @"running": @YES, @"app": SROwnApp() ?: @"", @"pid": reply[@"pid"], @"runtime": reply[@"runtime"], @"appCount": @(n) });
   } else {
     Print(off ? @"not running" : [NSString stringWithFormat:@"running (pid %@), %@, %ld app%s", reply[@"pid"], reply[@"runtime"], n, n == 1 ? "" : "s"]);
-    Print(OwnApp() ?: @"SimRun.app not found");
+    Print(SROwnApp() ?: @"SimRun.app not found");
   }
   return off ? kNotRunning : kOK;
 }

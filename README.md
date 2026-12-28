@@ -67,8 +67,10 @@ Releases contain only SimRun itself. To get the sample apps, build from source.
 make
 ```
 
-This builds `build/SimRun.app`. You can rebuild while SimRun is open; quit and reopen SimRun to pick up the new
-version. Until you do, apps in the old SimRun can't open the Mac's file panels (document pickers).
+This builds SimRun Dev, `build/SimRun.app` with an orange icon: an app of its own beside a SimRun you have installed, with
+its own settings, permissions and data. `make RELEASE=1` builds SimRun itself, `build/release/SimRun.app`. You can rebuild
+while SimRun is open; quit and reopen it to pick up the new version. Until you do, apps in the old SimRun can't open the
+Mac's file panels (document pickers).
 `make REMOTE=0` leaves out remote control, and with it the download of WebRTC.
 
 To also build the sample apps into `build/apps/`, including Showcase, a tour of what SimRun can do, and its Watch app:
@@ -162,7 +164,7 @@ minutes with no apps running.
 - **Run a build made for iPhone or iPad devices**, such as a development or ad hoc build someone sent you, or
   Xcode's `Debug-iphoneos` build: open it or `simrun run` it like any other app. SimRun runs a copy converted for the
   Simulator, made in about a second the first time and again whenever the app changes (they are kept in
-  `~/Library/Caches/dev.simrun.SimRun/DeviceBuilds`, and can be deleted). App Store builds are encrypted and can't
+  `~/Library/Caches/<SimRun's bundle ID>/DeviceBuilds`, and can be deleted). App Store builds are encrypted and can't
   run. A converted app loses its entitlements, so its keychain items go in an access group named after its bundle ID.
 - **Manage running apps** with `simrun list`, `simrun quit <app>` and `simrun screenshot <app>`.
 - **Run apps in the background** with `simrun run --headless`: no window, nothing comes to the front, and the app gets

@@ -125,13 +125,15 @@ static inline const char *simrund_home(void) {
   struct passwd *pw = getpwuid(getuid());
   return pw && pw->pw_dir ? pw->pw_dir : "/tmp";
 }
+// What this SimRun's folders in ~/Library are called, each kind having its own (host.mk). In running/running.m.
+const char *simrund_folder(void);
 static inline void simrund_socket_path(char *buf, size_t n) {
   const char *o = getenv("SIMRUND_SOCKET");
   if (o) {
     snprintf(buf, n, "%s", o);
     return;
   }
-  snprintf(buf, n, "%s/Library/Developer/SimRun/simrund.sock", simrund_home());
+  snprintf(buf, n, "%s/Library/Developer/%s/simrund.sock", simrund_home(), simrund_folder());
 }
 // The SimRun that serves a socket holds a lock on <socket>.serving for as long as it lives. A refused connection alone
 // doesn't tell that there is none: macOS refuses them too while more wait than listen() allowed.
@@ -190,7 +192,7 @@ static inline void simrund_log_path(char *buf, size_t n) {
     return;
   }
   char dir[1024];
-  snprintf(dir, sizeof dir, "%s/Library/Logs/SimRun", simrund_home());
+  snprintf(dir, sizeof dir, "%s/Library/Logs/%s", simrund_home(), simrund_folder());
   mkdir(dir, 0755);
   snprintf(buf, n, "%s/simrund.log", dir);
 }

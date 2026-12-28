@@ -94,8 +94,30 @@ SimRun is an **interface** and a **server**, two roles of one executable.
 - Both use SimRun.app's settings and caches (`SRDefaults`, `SRAppID`, `SRAppBundle` in `device/environment.h`).
 
 **One interface per user.** It listens on a message port named after its bundle ID. A second one hands over what it was asked to show
-and exits. Opened from Finder, the Dock or `open`, SimRun is the interface, and `simrun hub` opens it too. A checkout's build opens
-the published SimRun instead, if there is one, and so do the menus of its run windows. `open build/SimRun.app --args --interface` makes that build the interface.
+and exits. Opened from Finder, the Dock or `open`, SimRun is the interface, and `simrun hub` and the menus of a run's window open it too.
+
+**SimRun and SimRun Dev.** `make` builds SimRun Dev (`dev.simrun.dev`, orange icon, "Dev" in the menu bar). `make RELEASE=1`, which
+`tools/publish` and the release workflow use, builds SimRun (`dev.simrun.SimRun`) from the same programs. `src/host/host.mk` decides
+both names, and code reads them from the bundle.
+
+| | SimRun | SimRun Dev |
+|---|---|---|
+| Settings, macOS permissions, login item | `dev.simrun.SimRun` | `dev.simrun.dev` |
+| Socket and data, in `~/Library/Developer` | `SimRun` | `SimRunDev` |
+| Logs, runs and crashes, in `~/Library/Logs` | `SimRun` | `SimRunDev` |
+| Copies of device builds, in `~/Library/Caches` | `dev.simrun.SimRun` | `dev.simrun.dev`: what a changed converter makes isn't for SimRun |
+| Device metrics, LaunchServices' databases, shaders | `~/Library/Caches/dev.simrun.SimRun` | the same: expensive, and made by the runtimes and Metal |
+
+The socket decides what a `simrun` may do (`KindOfSocket` in `simrun/client.m`):
+
+| Socket | No server there | An idle server of another version | An idle server of the other kind | One in use |
+|---|---|---|---|---|
+| Its own kind's default, also without `SIMRUND_SOCKET` | starts its own | replaces it | replaces it | hands over |
+| One that is no kind's default, such as a sandbox's | starts its own | replaces it | hands over | hands over |
+| The other kind's default | says that it isn't running | hands over | hands over | hands over |
+
+To hand over is to run the `simrun` of that server's app in its place, on the same socket. **Copy for Agent** names the socket of any server but the installed SimRun's. SimRun Dev
+doesn't offer to install the `simrun` command, and a build in `build/release` leaves the login item as it is. The window with all runs shows both.
 
 Neither gets the variables of the shell or agent that opens or starts it, except those meant for SimRun ([reference.md](reference.md#environment-variables)).
 So a run from the interface has the variables of its Run sheet, not a terminal's. The Watch app run with it has neither, it gets the
@@ -133,7 +155,7 @@ older servers, and Xcode's (`~/Library/Developer/Xcode/DerivedData/*/Build/Produ
 app in another app isn't a build of its own, and one that is gone isn't listed. An app is accepted
 if it has a top-level `Info.plist` with a `CFBundleExecutable` whose arm64 slice is built for the `IOSSIMULATOR`
 platform, or for `IOS` and not encrypted: a device build. A device build runs as a copy converted for the Simulator
-(`apps/devicebuild.m`), in `~/Library/Caches/dev.simrun.SimRun/DeviceBuilds/<name>-<hash of its path>/`: an APFS
+(`apps/devicebuild.m`), in `~/Library/Caches/<bundle ID>/DeviceBuilds/<name>-<hash of its path>/`: an APFS
 clone of the bundle, without `Watch/`, whose arm64 iOS Mach-Os are thinned to arm64 and marked `IOSSIMULATOR`
 (`LC_BUILD_VERSION`; an old `LC_VERSION_MIN_IPHONEOS` becomes one), with a `__RESTRICT` segment renamed (dyld would
 ignore `DYLD_INSERT_LIBRARIES`), Info.plist platform keys made the simulator's, and the device signatures and
@@ -332,7 +354,7 @@ about to run in a profile of the same name (`src/host/simrund/server/profiles.m`
 
 ## Building
 
-Everything builds into `build/` (`SimRun.app`, `bin/`, `lib/`, `apps/`, `tests/`, and the objects in `obj/`). `make`
+Everything builds into `build/` (`SimRun.app`, which is SimRun Dev, `bin/`, `lib/`, `apps/`, `tests/`, and the objects in `obj/`). `make`
 builds SimRun.app, the `simrun` command line (`build/bin/simrun`), the tools and the test programs; `make core` only
 SimRun.app and `simrun`, `make host` simrund and `simrun`, `make sim` the sim side, `make tools` the tools,
 `make test-apps` the test apps (`build/apps/`; `make showcase` only Showcase), `make test-programs` the test programs

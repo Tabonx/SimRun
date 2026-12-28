@@ -4,12 +4,12 @@
 @implementation SRServer (Menus)
 - (void)buildMenus {
   NSMenu *bar = [NSMenu new];
-  NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"SimRun"];
-  [appMenu addItemWithTitle:@"About SimRun" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+  NSMenu *appMenu = [[NSMenu alloc] initWithTitle:SRAppName()];
+  [appMenu addItemWithTitle:[@"About " stringByAppendingString:SRAppName()] action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
   [appMenu addItem:NSMenuItem.separatorItem];
   [appMenu addItemWithTitle:@"Settings…" action:@selector(showSettings:) keyEquivalent:@","].target = self;
   [appMenu addItem:NSMenuItem.separatorItem];
-  [appMenu addItemWithTitle:@"Hide SimRun" action:@selector(hide:) keyEquivalent:@"h"];
+  [appMenu addItemWithTitle:[@"Hide " stringByAppendingString:SRAppName()] action:@selector(hide:) keyEquivalent:@"h"];
   NSMenuItem *ho = [appMenu addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
   ho.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
   [appMenu addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];

@@ -37,7 +37,7 @@ After `simrun stop` it stays stopped until the next launch, **Start Server** in 
 also when no server was running. If another program had its port when the server started, `simrun remote on` tries again. Without the
 interface (no menu bar item and no login item) nothing starts it but a launch.
 
-A server with a socket of its own (`SIMRUND_SOCKET`) shares the settings of the person's SimRun, so it serves the page only after `simrun remote on`.
+A server with a socket of its own (`SIMRUND_SOCKET`) shares the settings of the other servers of its kind, so it serves the page only after `simrun remote on`.
 
 ## Pieces
 
@@ -193,7 +193,7 @@ for it to delete.
 `tests/checks/phone.sh` runs `tests/remote/test_remote.py` against a copy of SimRun with a bundle ID, and so settings, of its own. `remotetest <link>` is the page without a browser:
 it sends its input's lines and prints what comes.
 
-To look at the page, make such a copy too. `simrun remote on`, `off` and `new-link` in `tools/sandbox` change the settings of your own SimRun, and with them your phone's link.
+To look at the page, make such a copy too. `simrun remote on`, `off` and `new-link` in `tools/sandbox` change the settings of SimRun Dev, which all checkouts share, not those of your own SimRun.
 Any browser at the size of a phone will do, also headless Chrome.
 
 The keyboard was checked (and the table above measured) in iOS WebKit with WebTest showing the page: `simrun run --headless --set keyboard=software

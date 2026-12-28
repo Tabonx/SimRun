@@ -17,9 +17,9 @@ int Connect(BOOL start, NSDictionary **err);
 NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message), void (^opened)(int sock));
 NSDictionary *Request(NSDictionary *req, BOOL start);   // Ask() for a quick answer
 NSDictionary *WithAppPaths(NSDictionary *req);   // as Ask() sends it: an app's path made absolute
-NSString *OwnApp(void);
 // When the SimRun that runs is another one than ours, such as the version before an update: it quits if nothing runs in
-// it, else its own simrun carries on with argv in our place.
+// it, else its own simrun carries on with argv in our place, on the same socket. One of another kind (SimRun Dev) quits only on our
+// kind's default socket.
 void FollowServer(char **argv);
 
 // ---- printing

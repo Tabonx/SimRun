@@ -34,7 +34,7 @@ static void Open(NSString *app, NSArray<NSString *> *args, void (^done)(BOOL ope
   }
 }
 void SROpenInterface(NSArray<NSString *> *args) {
-  Open(SRAppToOpen(args), args, ^(BOOL opened) {});
+  Open(SRAppBundle().bundlePath, args, ^(BOOL opened) {});
 }
 
 NSAlert *SRAlert(NSString *title, NSString *text) {
@@ -150,13 +150,6 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
   }
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
-  NSString *app = SRAppToOpen(_args);
-  if (![app isEqualToString:SRAppBundle().bundlePath]) {
-    Open(app, _args, ^(BOOL opened) {
-      exit(!opened);
-    });
-    return;
-  }
   if (![self claim]) {
     [self handOver];
     exit(0);
@@ -330,16 +323,16 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
     NSMenuItem *item = [menu addItemWithTitle:title action:action keyEquivalent:key];
     item.keyEquivalentModifierMask = NSEventModifierFlagCommand | more;
   };
-  NSMenu *app = titled(@"SimRun"), *file = titled(@"File"), *edit = titled(@"Edit"), *window = titled(@"Window"), *bar = [NSMenu new];
-  add(app, @"About SimRun", @selector(orderFrontStandardAboutPanel:), @"", 0);
+  NSMenu *app = titled(SRAppName()), *file = titled(@"File"), *edit = titled(@"Edit"), *window = titled(@"Window"), *bar = [NSMenu new];
+  add(app, [@"About " stringByAppendingString:SRAppName()], @selector(orderFrontStandardAboutPanel:), @"", 0);
   [app addItem:NSMenuItem.separatorItem];
   add(app, @"Settings…", @selector(showSettings:), @",", 0);
   [app addItem:NSMenuItem.separatorItem];
-  add(app, @"Hide SimRun", @selector(hide:), @"h", 0);
+  add(app, [@"Hide " stringByAppendingString:SRAppName()], @selector(hide:), @"h", 0);
   add(app, @"Hide Others", @selector(hideOtherApplications:), @"h", NSEventModifierFlagOption);
   add(app, @"Show All", @selector(unhideAllApplications:), @"", 0);
   [app addItem:NSMenuItem.separatorItem];
-  add(app, @"Quit SimRun", @selector(terminate:), @"q", 0);
+  add(app, [@"Quit " stringByAppendingString:SRAppName()], @selector(terminate:), @"q", 0);
   add(file, @"Run App…", @selector(runApp:), @"n", 0);
   [file addItem:NSMenuItem.separatorItem];
   add(file, @"Close Window", @selector(performClose:), @"w", 0);

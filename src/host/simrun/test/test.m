@@ -228,7 +228,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   env[@"DYLD_FRAMEWORK_PATH"] = join(env[@"DYLD_FRAMEWORK_PATH"], @[ [platform stringByAppendingPathComponent:@"Library/Frameworks"],
                                                                      [platform stringByAppendingPathComponent:@"Library/PrivateFrameworks"] ]);
   env[@"DYLD_LIBRARY_PATH"] = join(env[@"DYLD_LIBRARY_PATH"], @[ [platform stringByAppendingPathComponent:@"usr/lib"] ]);
-  NSMutableArray *libraries = [NSMutableArray arrayWithObject:[OwnApp() stringByAppendingPathComponent:@"Contents/Resources/lib/xctest.dylib"]];
+  NSMutableArray *libraries = [NSMutableArray arrayWithObject:[SROwnApp() stringByAppendingPathComponent:@"Contents/Resources/lib/xctest.dylib"]];
   if ([target.host hasSuffix:@".app"] && !target.isUITest) {
     [libraries addObject:[platform stringByAppendingPathComponent:@"usr/lib/libXCTestBundleInject.dylib"]];
   }

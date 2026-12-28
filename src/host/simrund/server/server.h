@@ -181,6 +181,7 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 - (void)showEndOf:(SRRequest *)r;
 - (void)show:(NSString *)problem startingAgain:(SRRequest *)r;
 - (void)controlChanged:(NSNotification *)n;
+- (NSString *)describeForAgent:(SRRequest *)r;
 - (void)copyForAgentOf:(SRRequest *)r;
 @end
 

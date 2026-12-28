@@ -123,12 +123,13 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
                                                           text:problem code:nil buttons:@[ [self relaunchButtonFor:r] ] card:YES]];
 }
 
+- (NSString *)describeForAgent:(SRRequest *)r {
+  return SRRunForAgent(r.record, r.request, [self conditionsOf:r], SRSimrunCommand());
+}
 - (void)copyForAgentOf:(SRRequest *)r {
   dispatch_block_t copy = ^{
-    char socket[1024];
-    simrund_socket_path(socket, sizeof socket);
     [self record:r];
-    NSString *text = SRRunForAgent(r.record, r.request, [self conditionsOf:r], getenv("SIMRUND_SOCKET") ? @(socket) : nil);
+    NSString *text = [self describeForAgent:r];
     SRInspector *inspector = (r.session ?: r.endedSession).inspector;
     void (^put)(NSString *) = ^(NSString *layers) {
       [NSPasteboard.generalPasteboard clearContents];

@@ -80,7 +80,7 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 + (NSDictionary<NSString *, NSString *> *)simulatorVariablesForRoot:(NSString *)root deviceType:(SRDeviceType *)deviceType;
 + (NSDictionary<NSString *, NSString *> *)simulatorVariablesForRoot:(NSString *)root;
 // The simulated device's shared data directory (the daemons' HOME, SIMULATOR_SHARED_RESOURCES_DIRECTORY for apps):
-// SIMRUN_DATA, else ~/Library/Developer/SimRun/data. Holds what is managed centrally: the keychain, device-wide
+// SIMRUN_DATA, else ~/Library/Developer/<SimRun or SimRunDev>/data. Holds what is managed centrally: the keychain, device-wide
 // preferences, app group containers, daemon state.
 + (NSString *)dataDirectory;
 // The simulated device of a platform: SimRun is one iPhone (all iOS runtimes) and one Apple Watch (all watchOS

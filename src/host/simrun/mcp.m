@@ -3,6 +3,7 @@
 // it together. Reading goes on meanwhile, so a call can be cancelled. Apps launched without a window belong to the
 // session and are quit with it.
 #import "client.h"
+#import "running/running.h"
 
 typedef NSArray<NSDictionary *> Content;   // what a tool returns: text and images
 
@@ -631,7 +632,7 @@ static NSString *Misuse(NSDictionary *tool, NSDictionary *arguments) {
 }
 
 static NSString *Version(void) {
-  NSString *app = OwnApp();
+  NSString *app = SROwnApp();
   return (app ? [NSBundle bundleWithPath:app].infoDictionary[@"CFBundleShortVersionString"] : nil) ?: @"0";
 }
 
