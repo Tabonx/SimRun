@@ -22,7 +22,8 @@
 
 // The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
 #define SIMRUND_CHANGED "dev.simrun.changed"
-// Goes up when requests or replies change. A server with another number is another version, whose runs are only listed.
+// Goes up only when an older peer would misread a message, not when a field or a request is added. A server with another number
+// is another version, whose runs are only listed.
 #define SIMRUND_PROTOCOL 4
 
 // The real home directory, whatever $HOME says.
