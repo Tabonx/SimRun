@@ -61,7 +61,11 @@ static NSString *StoreRuntime(NSString *container) {
   NSDictionary *err = nil;
   SRRequest *r = [self instanceFor:d client:client error:&err];
   BOOL launches = [name isEqual:@"openurl"] || [name isEqual:@"notifications-tap"] || ([name isEqual:@"push"] && [args[@"tap"] isEqual:@YES]);
-  if (!r && launches && [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")]) {
+  if ([err[@"code"] isEqual:@"ambiguous_app"]) {
+    [client finish:err];
+    return;
+  }
+  if (launches && [err[@"code"] isEqual:@"app_exited"]) {
     NSMutableDictionary *again = [d mutableCopy];
     again[@"launch"] = @{ @"name": name, @"args": args };
     [self relaunch:again client:client];
@@ -126,7 +130,9 @@ static NSString *StoreRuntime(NSString *container) {
 - (void)storeRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
   NSString *profile = nil, *ident = nil, *container = [self containerFor:d identifier:&ident profile:&profile error:&err];
-  NSString *root = [self endedInstanceMatching:ident profile:profile ?: @"default"].runtimeRoot ?: StoreRuntime(container) ?: SREnvironment.runtimeRoot;
+  SRRequest *ended = nil;
+  [self instanceToLookAt:ident profile:profile ?: @"default" ended:&ended error:nil];
+  NSString *root = ended.runtimeRoot ?: StoreRuntime(container) ?: SREnvironment.runtimeRoot;
   NSString *program = err ? nil : StoreProgram(ident, root);
   if (!program) {
     [client finish:err ?: SRError(@"failed", @"The bundle of %@ is gone from where it ran: run it again first", ident)];

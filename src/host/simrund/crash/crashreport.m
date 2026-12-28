@@ -61,6 +61,7 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
 }
 
 - (NSString *)explanationWithDetails:(NSMutableDictionary *)details {
+  NSString *output = self.logPath ? [NSString stringWithContentsOfFile:self.logPath encoding:NSUTF8StringEncoding error:nil] : nil;
   NSString *path = nil, *why;
   NSDictionary *report = [self findReport:&path];
   if (report) {
@@ -75,7 +76,6 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
         ? [NSString stringWithFormat:@": it stops at %lu for one executable name", (unsigned long)kMacKeeps] : @""];
   }
   details[@"explanation"] = why;
-  NSString *output = self.logPath ? [NSString stringWithContentsOfFile:self.logPath encoding:NSUTF8StringEncoding error:nil] : nil;
   int status = self.status;
   return [NSString stringWithFormat:@"%@%@ (pid %d) crashed: %s\n%@\n%@", self.title,
           self.bundleID ? [NSString stringWithFormat:@" [%@]", self.bundleID] : @"", self.pid, strsignal(WTERMSIG(status)), why,

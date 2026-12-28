@@ -1,9 +1,9 @@
 # Architecture
 
 SimRun runs unmodified **iOS-Simulator** app builds as plain macOS processes: the Simulator's own UIKit, SwiftUI and
-QuartzCore, without `launchd_sim`, `backboardd`, SpringBoard or Simulator.app. **watchOS-Simulator** apps run the same
-way, without Carousel ([watchos.md](watchos.md)). The system services those normally
-provide are reimplemented (mostly in-process), and the app appears in an ordinary Mac window with mouse/keyboard input.
+QuartzCore, without `launchd_sim`, `backboardd` or Simulator.app. The runtime's SpringBoard runs only beside an app that asks for it
+([springboard.md](springboard.md)). **watchOS-Simulator** apps run the same way, without Carousel ([watchos.md](watchos.md)).
+The system services those normally provide are reimplemented (mostly in-process), and the app appears in an ordinary Mac window with mouse/keyboard input.
 
 ## How it works
 
@@ -24,58 +24,9 @@ simrun (CLI) ───unix socket──▶ build/bin/simrund   macOS AppKit serv
                                               xpcservices.dylib  the frameworks' bundled XPC services (Metal's shader
                                                              compiler, MTLCompilerService; MapKit's SnapshotService) spawned
                                                              for the app as launchd_sim would; all of SimRun such a service gets
-                                              app.dylib      one module per folder of shims/app, started in this order by
-                                                             app/app.m, each in the processes it belongs in (the app;
-                                                             for container, tcc, audio also WebKit's extensions):
-                                                locale       the Mac's language & region (locale, languages, 24-hour
-                                                             time, first weekday...) into the device's global preferences
-                                                settings     appearance, text size, orientation, language... of this
-                                                             app, switched while it runs (fidelity.md)
-                                                container    the app's HOME as its sandbox container
-                                                             (sandbox_container_path_for_pid)
-                                                watch        watchOS apps: WatchKit's launch without LaunchServices
-                                                             (watchos.md)
-                                                render       starts the in-process CA render server (CAWindowServer) and
-                                                             hosts the scene's layers on the display (SpringBoard's job)
-                                                scenes       in-process FrontBoard host (creates/updates the UIWindowScene)
-                                                statusbar    SpringBoard's status bar above the scene (fidelity.md)
-                                                keyboard     UIKit's on-screen keyboard above the scene (fidelity.md)
-                                                hid          mouse/keyboard -> IOHIDEvents -> -[UIApplication _enqueueHIDEvent:];
-                                                             trackpad scroll/pinch/rotate as real touches (hid.md)
-                                                textinput    the input method: text into the focused UITextInput, as
-                                                             the keyboard puts it there (textinput.md)
-                                                pboard       in-process pasteboard daemon (com.apple.pasteboard.pasted)
-                                                             backed by the Mac pasteboard via simrund (pasteboard.md)
-                                                drag         in-process drag server (druid) for drag & drop within the app
-                                                             (dragdrop.md)
-                                                docpicker    UIDocumentPickerViewController picks with the Mac's open and
-                                                             save panels (docpicker.md)
-                                                accessibility  accessibility on from the start, for UI tests
-                                                             (xctest.md)
-                                                keychain     fake keychain: the SecItem API over a plaintext plist in the
-                                                             data directory (keychain.md)
-                                                network      HTTP requests recorded, replayed, or answered by scripts;
-                                                             nothing else gets out while offline (determinism.md)
-                                                webkit       launches WKWebView's helper processes (WebContent, Networking,
-                                                             GPU appexes) as children of the app (webkit.md)
-                                                mps          works around MPSGraph's simulator bugs so graphs run on the
-                                                             GPU (mps.md)
-                                                script       runs JavaScript from `simrun eval` on the app's main thread;
-                                                             loads JavaScriptCore on the first script (scripting.md);
-                                                             streams the layer tree while it is watched (inspect.md)
-                                                reload       links recompiled Swift files into the running app for
-                                                             `simrun reload` (hot-reload.md)
-                                                swift        an index of the app's protocol conformances for the Swift
-                                                             runtime (launch.md)
-                                                tcc          answers for tccd whether the app may use a resource, under SimRun's
-                                                             own permissions on the Mac (microphone.md)
-                                                audio        muting, and the microphone's source (microphone.md)
-                                                motion       CMMotionManager's accelerometer, gyro and device motion
-                                                             from the Mac's sensors via simrund (motion.md)
-                                                system       what iOS does to the app: URLs, background, notifications,
-                                                             permissions, location, web sign-in (system.md)
-                                                springboard  runs the runtime's SpringBoard around the app: alerts, banners,
-                                                             Home and Lock Screen (springboard.md)
+                                              app.dylib      what the system does for the app: one module per folder of
+                                                             shims/app. app/app.h has their order, app/app.m the
+                                                             processes each belongs in
                                             determinism.dylib  the app's own clock and seeded random numbers, only in apps
                                                              launched with one (determinism.md)
                                             SimFramebuffer   fake SimFramebuffer: the render server's display; presented
@@ -136,7 +87,7 @@ Only a crash of a person's run is notified, while SimRun isn't in front.
 
 ## The server
 
-All apps run inside one SimRun process. The `simrun` command line (`src/host/simrun/`, a Foundation-only client)
+One server hosts all apps, each a process of its own. The `simrun` command line (`src/host/simrun/`, a Foundation-only client)
 talks to it over a unix socket (`include/simrund_proto.h`): one request per connection, to run an app or to list,
 quit, screenshot or run a script in running ones, list profiles, runtimes and device types, or stop SimRun. `simrun run` passes the
 app's argv, the terminal's environment and stdio file descriptors; SimRun adds the simulator environment itself (the
@@ -343,14 +294,13 @@ about to run in a profile of the same name (`src/host/simrund/server/profiles.m`
 
 | Path | Contents |
 |---|---|
-| `include/` | Shared headers, the contracts between processes: the viewer wire protocol (`protocol.h`), the simns control protocol, the `simrun` client protocol, the sim2host services' (pasteboard, document picker, privacy, motion) and the keychain store |
-| `src/host/` | macOS side: `simrund/` (SimRun.app; one folder per part, imports across folders name the folder: `server/` the process: `simrund.m` (its life), `menus.m`, `simns.m` (its simns processes), `launch.m`, `clients.m` (requests from `simrun`), `detached.m` (what outlives or outwaits a client: detached apps, scripts), `phone.m` (what the phone page does with the runs) and `state.m` (saved states of apps' data); `interface/` the other process: one per user, menu bar item, settings, login item, the simrun command, the server for the phone; `hub/` the window with all runs and the pages of apps; `device/` the simulated iPhone and Apple Watch: runtimes, device types, data containers, where SimRun's pieces live, the pair; `sim2host/` the Mac-side services each simns publishes to the apps: IOSurface + Metal (`gpuhost`), pasteboard, file panels for document pickers, privacy permissions, motion sensors; `apps/` the builds and data of apps, device builds' simulator copies; `run/` how a person starts an app: its options, the Run sheet, Run App…; `session/` a running app: its launch, templates, session and window; `crash/` why an app died; `isolation/` the sandbox profile; `inspector/` the panel beside a run's window: conditions, layers, data, log; `remote/` the page for a phone, over WebRTC, [remote.md](remote.md)), `simrun/` (the `simrun` command line and its MCP server, [cli.md](cli.md)) |
-| `resources/` | SimRun.app's Info.plist and app icon (`AppIcon.icon`, an Icon Composer document) |
-| `src/sim/` | Simulator side, one folder per build target: `simns/` (launchd_sim stand-in), `simpair/` (pairs the iPhone and the watch), `simshell/` (asks the runtime's SpringBoard for a device's metrics), `simstore/` (`simrun store` for an app that doesn't run), `simfb/` (SimFramebuffer), and `shims/`, the dylibs inserted into sim processes, again one folder each: `xpcservices/` (xpcservices.dylib), `app/` (app.dylib: its start and module list, and a folder per module: `locale/`, `settings/`, `container/`, `watch/`, `render/`, `scenes/`, `statusbar/`, `keyboard/`, `hid/`, `textinput/`, `pboard/`, `drag/`, `docpicker/`, `keychain/`, `http/`, `webkit/`, `mps/`, `script/`, `reload/`, `swift/`, `tcc/`, `audio/`, `camera/`, `motion/`, `system/`, `springboard/`, `accessibility/`), `camera/` (camera.dylib, AVFoundation capture, which app.dylib's camera module loads into iOS processes; no watchOS copy), `determinism/` (determinism.dylib, the app's own clock and random numbers), `wcd/` (wcd.dylib, in the WatchConnectivity daemon), `containermanagerd/` (containermanagerd.dylib, which keeps containermanagerd from deleting apps' data containers), `cfprefsd/` (cfprefsd.dylib, the preferences of a profile's app groups), `template/` (template.dylib, which stops an app's process once dyld has loaded it, [launch.md](launch.md)), `runningboardd/` (runningboardd.dylib, in the runningboardd beside an app's SpringBoard, [springboard.md](springboard.md)), `xctest/` (xctest.dylib, in the processes `simrun test` runs, [xctest.md](xctest.md)); `common/` is no target: what the libraries share (the process's role, SimRun's services, spawning helpers), compiled into each; built into `lib/`, and again marked for the watchOS Simulator into `lib/watchos/` |
-| `tools/` | `hostinput.swift` (synthesize Mac clicks/typing into the viewer), `crash.py` (crash-report backtrace) |
-| `tests/` | Test apps (`hello` UIKit, `swiftui`, `hidtest`, `overlays` everything that can be on top of a page, `storyboard` a UIKit app from before scenes, `dragtest`, `webtest` WKWebView, `nettest` the network as an app sees it, `bgdownload` background URLSession, `pickertest` document pickers, `doctest` a document app, `sharetest` the share sheet, `glass` Liquid Glass, `showcase` a SwiftUI tour of everything that works, with its Watch app, `audioplayer` a music player for trying sound, `watchtest` a watchOS app, `wcphone` and `wcwatch` WatchConnectivity between them) and programs (`net/nettest`, `net/nwtest`, `pboard/pbtest`, `keychain/kctest`, `locale/loctest`, `mps/mpstest`, `audio/audiotest` playing and recording, `motion/motiontest` CoreMotion's streams, `containers/containertest` data and app group containers), test bundles for `simrun test` (`xctest/`), what the real Simulator says about an app (`reference/`), and the checks that run them (`check.py`, `checks/`, [checks.md](checks.md)), the comparison with the Simulator (`fidelity/`), launch templates' tests and the launch benchmarks (`launch/`), what the Swift runtime says about types (`swift/`), hot reload's projects and their check (`reload/test.py`), and those of [determinism.md](determinism.md) with `repeattest` (`determinism/`), and those of what iOS does to an app with `systemtest` and `systemuikit` (`system/`) |
-| `skills/` | The agent skill (`simrun/`: SKILL.md, which every agent reads whole, so only the core loop is in it, and a file per topic in `reference/`) that SimRun.app carries in `Contents/Resources/skills/` and `simrun skill` prints or installs |
-| `docs/` | These write-ups |
+| `include/` | The contracts between processes: `protocol.h` (app and server), `simrund_proto.h` (`simrun` and server), `simns_proto.h` and those of the sim2host services |
+| `src/host/simrund/` | SimRun.app, one folder per part. `server/` is the server (`server.h` lists its files), `interface/` and `hub/` the interface |
+| `src/host/simrun/` | The command line and its MCP server ([cli.md](cli.md)) |
+| `src/sim/` | What runs in Simulator processes, one folder per build target. `simns/` ([simns.md](simns.md)), `simpair/` ([pairing.md](pairing.md)), `simshell/` and `simstore/` are programs, `simfb/` is SimFramebuffer |
+| `src/sim/shims/` | The dylibs inserted into sim processes, one folder each: into apps ([above](#how-it-works)), daemons ([simns.md](simns.md#on-demand-sim-daemons)), templates ([launch.md](launch.md)), SpringBoard's `runningboardd` ([springboard.md](springboard.md)) and tests ([xctest.md](xctest.md)) |
+| `tests/` | Test apps, programs and the checks that run them ([checks.md](checks.md)) |
+| `skills/` | The agent skill that SimRun.app carries and `simrun skill` prints or installs |
 
 ## Building
 

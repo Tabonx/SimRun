@@ -547,11 +547,63 @@ class Names(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("dev.simrun.named.one, dev.simrun.named.two", done.stderr)
 
+    def test_one_name_of_two_apps_that_ran(self):
+        second = self.copy("two")
+        for restarted in (False, True):
+            self.run_once(self.first)
+            if restarted:
+                simrun("stop")
+            self.run_once(second)
+            for command in (["profiles", "delete", "Named", "mine"], ["state", "save", "Named", "-p", "mine", "kept"]):
+                with self.subTest(command[0], restarted=restarted):
+                    status, reply = simrun_json(*command)
+                    self.assertEqual((status, reply.get("error", {}).get("code")), (4, "ambiguous_app"), reply)
+                    for name in "one", "two":
+                        self.assertEqual(self.profiles(f"dev.simrun.named.{name}")[0]["profiles"], ["mine"])
+        launch("-p", "mine", second)
+        status, reply = simrun_json("state", "save", "Named", "kept")
+        self.addCleanup(simrun, "state", "delete", "dev.simrun.named.two", "kept")
+        simrun("quit", "Named")
+        self.assertEqual((status, reply.get("id")), (0, "dev.simrun.named.two"), reply)
+
     def test_a_relative_path(self):
         self.assertEqual(launch("-p", "mine", self.first)[0], 0)
         self.addCleanup(simrun, "quit", "dev.simrun.named.one")
         for command in "inspect", "quit":
             self.assertEqual(simrun(command, "one/Named.app", cwd=self.directory).returncode, 0, command)
+
+
+class WhichRun(unittest.TestCase):
+    def tearDown(self):
+        for app in simrun_json("list")[1]["apps"]:
+            simrun("quit", str(app["pid"]))
+
+    def test_a_name_of_two_runs_never_means_one_that_has_ended(self):
+        launch("-p", "ended", FAIL_TEST)
+        simrun("quit", "FailTest")
+        live = {launch("-p", profile, FAIL_TEST)[1]["pid"] for profile in ("one", "two")}
+        for command in (["logs", "FailTest"], ["relaunch", "FailTest"], ["openurl", "FailTest", "failtest://x"], ["notifications", "FailTest", "tap"]):
+            with self.subTest(command[0]):
+                status, reply = simrun_json(*command)
+                self.assertEqual((status, reply.get("error", {}).get("code")), (4, "ambiguous_app"), reply)
+        self.assertEqual({app["pid"] for app in simrun_json("list")[1]["apps"]}, live)
+        self.assertEqual(simrun_json("logs", "FailTest", "-p", "ended")[1]["exit"]["reason"], "was quit")
+
+    def test_an_ended_run_does_not_show_the_log_of_the_next(self):
+        pid = launch(FAIL_TEST, "later")[1]["pid"]
+        while str(pid) in simrun("list").stdout:
+            time.sleep(0.1)
+        newer = launch(FAIL_TEST)[1]["pid"]
+        for ended in (False, True):
+            with self.subTest(newer_has_ended=ended):
+                status, reply = simrun_json("logs", str(pid))
+                self.assertEqual((status, reply.get("error", {}).get("code")), (1, "no_log"), reply)
+                self.assertEqual(reply["error"]["exit"]["signal"], "SIGABRT")
+                self.assertIn("FailTest: later", simrun("crash", str(pid)).stdout)
+                self.assertFalse({"log", "logTail"} & set(simrun_json("eval", str(pid), "1")[1]["error"]))
+                lines = simrun_json("logs", str(newer))[1]["lines"]
+                self.assertEqual([line for line in lines if line.startswith("FailTest: ")], ["FailTest: "], lines)
+            simrun("quit", str(newer))
 
 
 class Interface(unittest.TestCase):

@@ -1,8 +1,12 @@
 """`simrun mcp` over its own protocol (docs/cli.md)."""
 import base64
 import os
+import plistlib
+import shutil
 import signal
 import struct
+import subprocess
+import tempfile
 import time
 import unittest
 
@@ -124,6 +128,68 @@ class Ending(unittest.TestCase):
         self.assertIn('"name":"SystemTest"', text)
         self.assertEqual(mcp.close(), 0)
         self.assertEqual(running(), [])
+
+    def test_an_app_started_again_by_name(self):
+        for quits in (False, True):
+            with self.subTest(quits_first=quits):
+                mcp = MCP()
+                self.assertTrue(mcp.call("launch", app=FAIL_TEST)[0])
+                if quits:
+                    self.assertTrue(mcp.call("quit", app="FailTest")[0])
+                worked, text, _ = mcp.call("relaunch", app="FailTest")
+                self.assertTrue(worked, text)
+                self.assertEqual(mcp.close(), 0)
+                self.assertEqual(running(), [])
+
+    def test_an_app_started_again_after_a_start_that_failed(self):
+        app = os.path.join(tempfile.mkdtemp(prefix="simrun-mcp-", dir="/tmp"), "FailTest.app")
+        self.addCleanup(shutil.rmtree, os.path.dirname(app))
+        shutil.copytree(FAIL_TEST, app)
+        executable = os.path.join(app, os.path.basename(plistlib.load(open(os.path.join(app, "Info.plist"), "rb"))["CFBundleExecutable"]))
+        broken = os.path.join(FAIL_TEST, os.path.basename(executable))
+
+        def build(source):
+            os.remove(executable)
+            shutil.copy(source, executable)
+            subprocess.run(["codesign", "-s", "-", "-f", app], check=True, capture_output=True)
+
+        for fails, starts in (("abort", ("launch", "relaunch", "system")), ("blank", ("launch", "relaunch"))):
+            for first in starts:
+                with self.subTest(first, fails=fails):
+                    simrun("quit", "FailTest")
+                    mcp = MCP()
+                    arguments = {"app": app, "arguments": [fails], "timeout": 10}
+                    if first != "launch":
+                        build(os.path.join(SUI, "SUI"))
+                        worked, text, _ = mcp.call("launch", **arguments)
+                        self.assertTrue(worked, text)
+                        arguments = {"app": "FailTest", "timeout": 3}
+                    if first == "system":
+                        self.assertTrue(mcp.call("quit")[0])
+                        arguments = {"app": "FailTest", "operation": "openurl", "arguments": {"url": "failtest://x"}}
+                    build(broken)
+                    self.assertFalse(mcp.call(first, **arguments)[0])
+                    self.assertEqual(running(), [])
+                    build(os.path.join(SUI, "SUI"))
+                    worked, text, _ = mcp.call("relaunch", app="FailTest")
+                    self.assertTrue(worked, text)
+                    self.assertEqual(mcp.close(), 0)
+                    self.assertEqual(running(), [])
+
+    def test_leaves_the_apps_of_others(self):
+        simrun("run", "--detach", "--headless", "--mute", os.path.join(ROOT, "build", "apps", "SystemTest.app"))
+        self.addCleanup(simrun, "quit", "SystemTest")
+        for quits, tool, arguments in ((False, "relaunch", {}), (True, "relaunch", {}),
+                                       (True, "system", {"operation": "openurl", "arguments": {"url": "systemtest://x"}})):
+            with self.subTest(tool, quits_first=quits):
+                mcp = MCP()
+                if quits:
+                    self.assertTrue(mcp.call("quit", app="SystemTest")[0])
+                worked, text, _ = mcp.call(tool, app="SystemTest", **arguments)
+                self.assertTrue(worked, text)
+                self.assertTrue(mcp.call("snapshot")[0], "what it started is what it acts on")
+                self.assertEqual(mcp.close(), 0)
+                self.assertEqual(running(), ["SystemTest"])
 
     def test_killed_or_closed_in_the_middle(self):
         for end in (MCP.close, lambda mcp: mcp.process.send_signal(signal.SIGTERM) or mcp.close()):

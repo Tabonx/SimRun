@@ -12,8 +12,8 @@ typedef NSArray<NSDictionary *> Content;   // what a tool returns: text and imag
 
 @implementation Session {
   dispatch_queue_t _calls;
-  NSString *_app;                      // the app launched last: what a tool acts on unless told otherwise
-  NSMutableSet<NSString *> *_ours;     // pids of the apps to quit at the end
+  NSString *_app;                      // the launch ID of the app launched last: what a tool acts on unless told otherwise
+  NSMutableSet<NSString *> *_ours;     // launch IDs of the apps to quit at the end
   // under @synchronized (self):
   NSMutableSet *_waiting;              // ids of the calls that haven't been answered
   id _current;                         // the one that is running
@@ -112,13 +112,18 @@ static NSDictionary *Image(NSData *png) {
 }
 
 // ---------------------------------------------------------------- the tools
-- (Content *)launched:(NSDictionary *)app ours:(BOOL)ours error:(NSString **)error {
-  if (app[@"pid"]) {   // also if it is running but doesn't show what was waited for
-    _app = [app[@"pid"] stringValue];
-    if (ours) {
-      [_ours addObject:_app];
-    }
+- (void)started:(NSDictionary *)app ours:(BOOL)ours {
+  NSString *launch = app[@"launchID"];
+  if (launch && (ours || [_ours containsObject:app[@"replaced"] ?: @""])) {   // also one that has ended: it may be started again
+    [_ours addObject:launch];
   }
+  if (app[@"pid"]) {   // also if it is running but doesn't show what was waited for
+    _app = launch;
+  }
+}
+
+- (Content *)launched:(NSDictionary *)app ours:(BOOL)ours error:(NSString **)error {
+  [self started:app ours:ours];
   if (app[@"error"]) {
     *error = ErrorText(app);
     return @[];
@@ -161,7 +166,7 @@ static NSDictionary *Image(NSData *png) {
   double timeout = a[@"timeout"] ? [a[@"timeout"] doubleValue] : 60;
   NSMutableDictionary *req = [@{ @"action": @"relaunch", @"instance": app, @"timeout": @(timeout) } mutableCopy];
   req[@"waitFor"] = a[@"waitFor"] ? Target(a[@"waitFor"]) : nil;
-  return [self launched:[self ask:req timeout:timeout + 60 progress:nil] ours:[_ours containsObject:app] error:error];
+  return [self launched:[self ask:req timeout:timeout + 60 progress:nil] ours:NO error:error];
 }
 
 - (Content *)snapshot:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
@@ -293,20 +298,19 @@ static NSDictionary *Image(NSData *png) {
     *error = ErrorText(reply);
     return @[];
   }
-  [_ours removeObject:app];
   return @[ Text(@"It has quit.") ];
 }
 
 - (Content *)system:(NSDictionary *)a app:(NSString *)app error:(NSString **)error {
   NSString *operation = [a[@"operation"] isEqual:@"unlock"] ? @"foreground" : a[@"operation"];
   NSDictionary *reply = System(operation, app, a[@"arguments"] ?: @{}, @{});
+  [self started:reply ours:NO];
   if (reply[@"error"]) {
     *error = ErrorText(reply);
     return @[];
   }
   if (reply[@"pid"]) {   // of an app launched for it
     reply = AppJSON(reply);
-    [_ours addObject:[reply[@"pid"] stringValue]];
   }
   NSData *json = [NSJSONSerialization dataWithJSONObject:reply options:NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes error:nil];
   return @[ Text(reply.count ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : @"Done.") ];

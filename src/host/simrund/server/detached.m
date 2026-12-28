@@ -65,7 +65,9 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
     }
   });
 }
-- (void)finish:(NSDictionary *)message {
+- (void)finish:(NSDictionary *)last {
+  NSMutableDictionary *message = [last mutableCopy];
+  [message addEntriesFromDictionary:self.subject ?: @{}];
   dispatch_async(_queue, ^{
     if (self->_finished) {
       return;
@@ -129,6 +131,12 @@ static NSString *LastWords(NSString *log) {
   int log = open(r.logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
   if (log < 0) {
     return [NSString stringWithFormat:@"Can't write %@: %s", r.logPath, strerror(errno)];
+  }
+  for (SRRequest *old in _ended) {
+    if ([old.logPath isEqual:r.logPath]) {
+      old.logPath = nil;
+      old.logReplaced = YES;
+    }
   }
   r.fd0 = open("/dev/null", O_RDONLY | O_CLOEXEC);
   r.fd1 = log;
@@ -249,6 +257,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
     return;
   }
   [r askedFor];
+  client.subject = before ? @{ @"launchID": r.launchID, @"replaced": before.launchID } : @{ @"launchID": r.launchID };
 
   __block BOOL answered = NO;
   __weak SRServer *weakSelf = self;
@@ -361,12 +370,12 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
 
 - (void)relaunch:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
-  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err]
-      ?: [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")];
+  SRRequest *ended = nil, *r = [self instanceToLookAt:SRString(d, @"instance") profile:SRString(d, @"profile") ended:&ended error:&err] ?: ended;
   if (!r) {
     [client finish:err];
     return;
   }
+  [r askedFor];
   NSMutableDictionary *again = [[self requestAsLaunched:r] mutableCopy];
   again[@"caller"] = d[@"owner"] ? SRString(d, @"owner") ?: @"" : nil;   // an older simrun doesn't say who asks
   again[@"waitFor"] = d[@"waitFor"];
@@ -376,31 +385,29 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
 }
 
 // ---------------------------------------------------------------- logs
-- (SRRequest *)endedInstanceMatching:(NSString *)spec profile:(NSString *)profile {
-  for (SRRequest *r in _ended.reverseObjectEnumerator) {
-    if ([self instanceMatching:spec profile:profile among:@[ r ] error:nil]) {
-      return r;
-    }
-  }
-  return nil;
-}
-
-- (NSDictionary *)logsRequest:(NSDictionary *)d {
+- (void)logsRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
-  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
-  NSMutableDictionary *reply = [NSMutableDictionary dictionary];
+  SRRequest *ended = nil, *r = [self instanceToLookAt:SRString(d, @"instance") profile:SRString(d, @"profile") ended:&ended error:&err] ?: ended;
   if (!r) {
-    r = [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")];
-    if (!r) {
-      return err;
+    [client finish:err];
+    return;
+  }
+  [r askedFor];
+  void (^answer)(void) = ^{
+    NSMutableDictionary *reply = [[self describeInstance:r] mutableCopy];
+    [reply addEntriesFromDictionary:ended ? [self describeExit:ended] : @{}];
+    if (r.logReplaced) {
+      [reply addEntriesFromDictionary:SRError(@"no_log", @"The log of %@ (pid %d) is gone, a newer run has taken its place. This one %@", r.title, r.pid, reply[@"exit"][@"reason"])];
+    } else if (!r.logPath) {
+      [reply addEntriesFromDictionary:SRError(@"no_log", @"%@'s output goes to the terminal that ran it; `simrun run --detach` keeps it in a log", r.title)];
     }
-    [reply addEntriesFromDictionary:[self describeExit:r]];
+    [client finish:reply];
+  };
+  if (r.crash) {
+    [r.crash whenExplained:answer];
+  } else {
+    answer();
   }
-  [reply addEntriesFromDictionary:[self describeInstance:r]];
-  if (!reply[@"log"]) {
-    return SRError(@"no_log", @"%@'s output goes to the terminal that ran it; `simrun run --detach` keeps it in a log", r.title);
-  }
-  return reply;
 }
 
 // ---------------------------------------------------------------- eval
