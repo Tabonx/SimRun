@@ -219,6 +219,14 @@ bool SRIsScriptHelper(const char *name) {
   }
   return false;
 }
+// Whoever waits for a thread without a lock lends it no priority: one of a low class, such as the one that loads UIKit's
+// accessibility, may get no processor for a minute on a busy Mac. dispatch ends what this lends when the thread's work is done.
+extern int _pthread_workqueue_override_start_direct(mach_port_t thread, unsigned long priority);
+extern unsigned long _pthread_qos_class_encode(qos_class_t class, int relative, unsigned long flags);
+enum { kDefaultPriority = 31 };
+static void Lend(thread_t thread) {
+  _pthread_workqueue_override_start_direct(thread, _pthread_qos_class_encode(QOS_CLASS_USER_INITIATED, 0, 0));
+}
 static char gRunner[128];   // the last thread found running, for the log
 static int RunningThreads(uint64_t *cpu) {   // for the clock's thread or the main one, which don't wait for each other
   thread_act_array_t threads;
@@ -237,6 +245,9 @@ static int RunningThreads(uint64_t *cpu) {   // for the clock's thread or the ma
       bool helper = SRIsScriptHelper(info.pth_name);
       if (!(helper && idle) && info.pth_run_state != TH_STATE_WAITING && info.pth_run_state != TH_STATE_STOPPED) {
         running++;
+        if (info.pth_curpri < kDefaultPriority) {
+          Lend(threads[i]);
+        }
         if (gDTVerbose) {
           snprintf(gRunner, sizeof gRunner, "\"%s\", priority %d, state %d", info.pth_name, info.pth_curpri, info.pth_run_state);
         }
