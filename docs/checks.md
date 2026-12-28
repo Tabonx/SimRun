@@ -32,7 +32,7 @@ tools/check-on my-other-mac RUNTIME=26.5 -- RUNTIME=27.2
 
 The longest checks start first, by the times of the last run in `build/check-times.json`.
 
-Agents run `make check CHANGED=1`; the full `make check SLOW=1` runs on `main` after merges. `CHANGED=1` picks for each file:
+`make check CHANGED=1` picks for each file that you changed:
 
 - in `src/`, `include/` and elsewhere, the checks whose `covers=` names it, slow ones too, and after a change in `src/` a few basic ones.
 - in `tests/`, the checks that use it, slow ones only if no other does.

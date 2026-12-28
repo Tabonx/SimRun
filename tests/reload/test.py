@@ -73,10 +73,9 @@ class App:
 
     def build(self):
         name = self.name
-        slot = ["build-slot"] if shutil.which("build-slot") else []
         log = WORK / f"{name}.log"
         with open(log, "w") as output:
-            status = subprocess.run([*slot, "xcodebuild", *self.arguments()], cwd=self.project, stdout=output, stderr=output).returncode
+            status = subprocess.run(["xcodebuild", *self.arguments()], cwd=self.project, stdout=output, stderr=output).returncode
         if status:
             sys.exit(f"{name} doesn't build, see {log}")
 
