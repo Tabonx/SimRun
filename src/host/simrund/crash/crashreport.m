@@ -109,12 +109,13 @@ static NSSet<NSNumber *> *ReportWriters(void) {
 - (NSDictionary *)findReport:(NSString **)path {
   NSString *dir = ReportsDirectory();
   int status = self.status;
+  BOOL enough = [self macHasEnough];
   NSDate *now = [NSDate date], *since = [now dateByAddingTimeInterval:-10];
-  NSDate *due = [now dateByAddingTimeInterval:[self macHasEnough] ? kReportWaitEnough : WTERMSIG(status) == SIGKILL ? kReportWaitKilled : kReportWait], *until = due;
+  NSDate *due = [now dateByAddingTimeInterval:enough ? kReportWaitEnough : WTERMSIG(status) == SIGKILL ? kReportWaitKilled : kReportWait], *until = due;
   NSSet *writers = nil;
   NSMutableSet *others = [NSMutableSet set];
   while (until.timeIntervalSinceNow > 0) {
-    NSSet *writing = WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
+    NSSet *writing = enough || WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
     if (due.timeIntervalSinceNow > 0) {   // ours may be among them, but not among those that start later
       writers = writing;
     }
