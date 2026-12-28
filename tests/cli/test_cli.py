@@ -14,6 +14,7 @@ import select
 import shutil
 import signal
 import socket
+import stat
 import struct
 import subprocess
 import tempfile
@@ -659,6 +660,22 @@ class Interface(unittest.TestCase):
                         break
                     time.sleep(0.1)
                 self.assertEqual(simrun("eval", "SUI", "1 + 1").stdout, "2\n")
+
+    def test_a_profile_that_cannot_be_deleted(self):
+        delete = dict(action="profiles", app="dev.cyan.sui", delete=["clicked"])
+        self.run_app()
+        refused = self.ask(**delete)
+        self.assertEqual(refused["deleted"], [])
+        self.assertIn("running in clicked", refused.get("error", ""))
+        simrun("quit", "SUI")
+        profile = f"{self.environment['SIMRUN_DATA']}/Containers/Data/Profiles/dev.cyan.sui/clicked"
+        os.chflags(profile, stat.UF_IMMUTABLE)
+        self.addCleanup(lambda: os.path.exists(profile) and os.chflags(profile, 0))
+        refused = self.ask(**delete)
+        self.assertEqual(refused["deleted"], [])
+        self.assertIn("in profile clicked: Operation not permitted", refused.get("error", ""))
+        os.chflags(profile, 0)
+        self.assertEqual(self.ask(**delete), {"id": "dev.cyan.sui", "deleted": ["clicked"]})
 
     def test_starts_without_data(self):
         self.run_app()

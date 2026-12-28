@@ -636,17 +636,11 @@ static int Profiles(NSArray<NSString *> *args) {
   req[@"delete"] = delete ? [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)] : nil;
   req[@"app"] = rest.firstObject;
   NSDictionary *reply = Request(req, YES);
+  NSArray *deleted = reply[@"deleted"];
   if (reply[@"error"]) {
-    return FailWith(reply, nil);
+    return FailWith(reply, deleted ? @{ @"deleted": deleted } : nil);
   }
   if (delete) {
-    NSArray *deleted = reply[@"deleted"], *running = reply[@"running"], *problems = reply[@"problems"] ?: @[];
-    if (running.count) {
-      problems = [problems arrayByAddingObject:[NSString stringWithFormat:@"%@ is running in %@: quit it there first", reply[@"id"], [running componentsJoinedByString:@", "]]];
-    }
-    if (problems.count) {
-      return FailWith(Error(@"failed", @"%@", [problems componentsJoinedByString:@"\n"]), @{ @"deleted": deleted });
-    }
     if (gJSON) {
       PrintJSON(@{ @"deleted": deleted });
     } else {

@@ -89,7 +89,7 @@ NSString *SRContainerOf(SRRequest *r) {
   return nil;
 }
 
-// `simrun profiles delete`: { deleted, running, problems }, `running` being those it can't delete now.
+// `simrun profiles delete`: { id, deleted }, with the reasons as its error if it couldn't delete all of them.
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
   NSDictionary *err = nil;
   NSString *ident = [self identifierOf:SRString(d, @"app") error:&err];
@@ -123,7 +123,14 @@ NSString *SRContainerOf(SRRequest *r) {
       [problem ? problems : deleted addObject:problem ?: name];
     }
   }
-  return @{ @"id": ident, @"deleted": deleted, @"running": running, @"problems": problems };
+  if (running.count) {
+    [problems addObject:[NSString stringWithFormat:@"%@ is running in %@: quit it there first", ident, [running componentsJoinedByString:@", "]]];
+  }
+  NSMutableDictionary *reply = [@{ @"id": ident, @"deleted": deleted } mutableCopy];
+  if (problems.count) {
+    [reply addEntriesFromDictionary:SRError(@"failed", @"%@", [problems componentsJoinedByString:@"\n"])];
+  }
+  return reply;
 }
 
 // Deletes the disposable profiles nobody has used for SIMRUN_PROFILE_IDLE seconds (default a week, 0 = never).

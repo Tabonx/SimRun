@@ -302,9 +302,8 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
       return;
     }
     SRAskOwn(request, ^(NSDictionary *reply) {
-      NSString *problem = reply[@"error"] ?: [reply[@"running"] count] ? @"A run is using it. Quit that run first." : nil;
-      if (problem) {
-        [SRAlert(@"It can’t be deleted", problem) beginSheetModalForWindow:self->_window completionHandler:nil];
+      if (reply[@"error"]) {
+        [SRAlert(@"It can’t be deleted", reply[@"error"]) beginSheetModalForWindow:self->_window completionHandler:nil];
       } else {
         done(reply);
       }
