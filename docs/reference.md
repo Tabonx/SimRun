@@ -57,7 +57,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `state save`, `restore`, `import`, `delete` | `id`, `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
 | `state list` | `states`: the same |
 | `capture` | `folder`, `page`, `sheets`, `pictures`: `name`, `state`, `device`, `settings`, `picture`, `moving`, `error`, `changes`, `new`, `notes`; `failed`, `changed`, `seconds` |
-| `profiles`, `profiles delete` | `apps`: `id`, `profiles`; `deleted` |
+| `profiles`, `profiles delete` | `apps`: `id`, `profiles`, `lastUsed` (a date by profile); `deleted` |
 | `runtimes` | `runtimes`: `name`, `version`, `build`, `root`, `current` |
 | `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
 | `openurl`, `push`, `notifications tap` | an app, if it was launched for it |

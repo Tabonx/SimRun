@@ -71,7 +71,7 @@ grep -q crashed $TMP/err && fail "exiting is no crash"
 # A crash is explained beside many old reports of the name, and one that is still being written
 last=last$$ written=~/Library/Logs/DiagnosticReports/last$$-2020-01-01-0000
 cp $TESTS/crashtest $TMP/$last
-reports+=($written{10..40}.ips)
+reports+=($written{10..39}.ips)
 touch -t 202001010000 $written{10..39}.ips
 beside() {   # <what>
   for (( try = 1; try <= 4; try++ )); do
@@ -82,6 +82,7 @@ beside() {   # <what>
   has "full report: " "simrun run beside $1"
 }
 beside "30 old reports"
+reports+=(${written}40.ips)
 print -n '{}\n{"pid":' > ${written}40.ips
 touch -t 203801010000 ${written}40.ips   # still new, however long a busy Mac takes until the crash
 beside "30 old reports and one that is still being written"
