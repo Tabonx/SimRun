@@ -36,6 +36,7 @@ The longest checks start first, by the times of the last run in `build/check-tim
 
 - in `src/`, `include/` and elsewhere, the checks whose `covers=` names it, slow ones too, and after a change in `src/` a few basic ones.
 - in `tests/`, the checks that use it, slow ones only if no other does.
+- `doc-links` for any file, because it reads them all.
 - the default checks for a file that none covers. `tests/check.py --changed -l` lists what it picks.
 
 It says when only a whole folder in `covers=` matches a file, though others in that folder are named: name it in the check that

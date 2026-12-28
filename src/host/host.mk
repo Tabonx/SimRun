@@ -21,30 +21,33 @@ SIMRUND_LINK := -framework Cocoa -framework QuartzCore -framework IOSurface -fra
   -framework UniformTypeIdentifiers -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreImage \
   -framework VideoToolbox -framework IOKit -framework Security \
   -framework SystemConfiguration -framework UserNotifications -framework CoreVideo -lz
-$(BIN)/simrund: $(SIMRUND_OBJ) | $(BIN)
+$(BIN)/simrund: $(SIMRUND_OBJ) $(FILES_STAMP) | $(BIN)
 	$(MAC_LINK) $(SIMRUND_OBJ) $(SIMRUND_LINK) -o $@
 
 # The interface's Swift is one module, which sees the Objective-C through swift.h and is seen by it through SimRun-Swift.h.
 # That header is only replaced when it says something else, so that an edit in Swift compiles no Objective-C. swiftc compiles
-# again only what an edit in Swift can change. It doesn't see one in the headers, but it compiles all when a flag changes.
+# again only what an edit in Swift can change. It doesn't see one in the headers, but it compiles all when a flag changes:
+# the hash of swift.pch, which is made again only when a header that swift.h reads changes.
 SWIFT_SRC := $(wildcard $(foreach d,interface hub run,$(SIMRUND)/$(d)/*.swift))
-SWIFT_DIR := $(OBJ)/mac/swift
+SWIFT_DIR := $(OBJ)/mac/swift$(if $(RELEASE),-release)
 SWIFT_OBJ := $(patsubst %.swift,$(SWIFT_DIR)/%.o,$(notdir $(SWIFT_SRC)))
 SWIFT_HEADER := $(GEN)/SimRun-Swift.h
 SWIFTFLAGS := -swift-version 6 -default-isolation MainActor
-SWIFT_C := $(wildcard $(SIMRUND)/*.h $(SIMRUND)/*/*.h src/host/running/*.h) include/simrund_proto.h
-# a file that has been renamed is older than what was built
-$(SWIFT_DIR)/built: $(SWIFT_SRC) $(SWIFT_C) $(FLAGS_STAMP) $(if $(filter-out $(wildcard $(SWIFT_OBJ)),$(SWIFT_OBJ)),renamed)
+SWIFT_PCH := $(OBJ)/mac/$(SIMRUND)/interface/swift.pch
+$(SWIFT_PCH): $(SIMRUND)/interface/swift.h $(FLAGS_STAMP)
+	@mkdir -p $(@D)
+	$(MAC_CLANG) $(OBJCFLAGS) $(CPPFLAGS) -I$(SIMRUND) -Isrc/host $(DEPFLAGS) -x objective-c-header -c $< -o $@
+-include $(SWIFT_PCH:.pch=.d)
+$(SWIFT_DIR)/built: $(SWIFT_SRC) $(SWIFT_PCH) $(FLAGS_STAMP) $(FILES_STAMP)
 	@mkdir -p $(@D) $(GEN) && touch $@.new   # as old as what it reads, for an edit that comes meanwhile
 	@{ echo '{"": {"swift-dependencies": "$(SWIFT_DIR)/module.swiftdeps"}'; for f in $(basename $(SWIFT_SRC)); do \
 	  o=$(SWIFT_DIR)/$${f##*/}; echo ",\"$$f.swift\": {\"object\": \"$$o.o\", \"swift-dependencies\": \"$$o.swiftdeps\"}"; done; echo '}'; } > $(SWIFT_DIR)/files.json
-	$(MACSWIFT) $(SWIFTFLAGS) -DC$$(cat $(SWIFT_C) | md5 -q) -module-name SimRun -parse-as-library -incremental -output-file-map $(SWIFT_DIR)/files.json \
+	$(MACSWIFT) $(SWIFTFLAGS) -DC$$(md5 -q $(SWIFT_PCH)) -module-name SimRun -parse-as-library -j8 -disable-bridging-pch -incremental -output-file-map $(SWIFT_DIR)/files.json \
 	  -c $(SWIFT_SRC) -Iinclude -I$(SIMRUND) -Isrc/host -import-objc-header $(SIMRUND)/interface/swift.h -emit-module-path $(SWIFT_DIR)/SimRun.swiftmodule \
 	  -emit-objc-header-path $(SWIFT_HEADER).new
 	@cmp -s $(SWIFT_HEADER).new $(SWIFT_HEADER) || cp $(SWIFT_HEADER).new $(SWIFT_HEADER)
 	@mv $@.new $@
 $(SWIFT_OBJ) $(SWIFT_HEADER): $(SWIFT_DIR)/built ;
-.PHONY: renamed
 
 INTERFACE_OBJ := $(call mac_objs,$(INTERFACE_ONLY) $(addprefix $(SIMRUND)/,interface/shared.m hub/watch.m hub/presentation.m \
   hub/simdevice.m run/question.m session/stateview.m sim2host/camerahost.m) $(wildcard $(SIMRUND)/apps/*.m $(SIMRUND)/device/*.m)) \
@@ -53,11 +56,12 @@ SEES_SWIFT := $(addprefix $(OBJ)/mac/$(SIMRUND)/,interface/interface.o hub/hub.o
 $(SEES_SWIFT): $(SWIFT_HEADER)
 $(SEES_SWIFT): CPPFLAGS += -I$(GEN)
 SWIFT_LINK = -L$(shell xcrun --sdk macosx --show-sdk-path)/usr/lib/swift
-$(BIN)/simrun-interface: $(INTERFACE_OBJ) | $(BIN)
+INTERFACE := $(SWIFT_DIR)/simrun-interface
+$(INTERFACE): $(INTERFACE_OBJ) $(FILES_STAMP)
 	$(MAC_LINK) $(INTERFACE_OBJ) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@
 
 # A build is "SimRun Dev", an app of its own beside the SimRun a person has installed. `make RELEASE=1`, for tools/publish and the
-# release workflow, makes that one, as resources/Info.plist has it, from the same programs.
+# release workflow, makes that one, as resources/Info.plist has it, from the same programs but for the interface's optimized Swift.
 KIND     := $(BUILD)$(if $(RELEASE),/release)
 APP_INFO := $(KIND)/Info.plist
 $(APP_INFO): resources/Info.plist src/host/host.mk
@@ -73,7 +77,7 @@ endif
 
 # App icon: the Icon Composer document compiled into Assets.car (Liquid Glass icon) and AppIcon.icns (fallback). SimRun Dev's
 # has another color, and Xcode 26's actool can't read what Xcode 27 writes in it (mk/icon.py).
-XCODE_MAJOR := $(shell $(if $(DEVELOPER_DIR),DEVELOPER_DIR=$(DEVELOPER_DIR)) xcodebuild -version | awk 'NR==1 { split($$2, v, "."); print v[1] }')
+XCODE_MAJOR = $(shell $(if $(DEVELOPER_DIR),DEVELOPER_DIR=$(DEVELOPER_DIR)) xcodebuild -version | awk 'NR==1 { split($$2, v, "."); print v[1] }')
 ICON     := $(KIND)/icon
 ICON_SRC := resources/AppIcon.icon
 ICON_DOC := $(KIND)/icon-src/AppIcon.icon
@@ -81,7 +85,7 @@ ICON_ASSETS := $(shell find $(ICON_SRC)/Assets -type f ! -name .DS_Store | sed '
 $(ICON_DOC)/icon.json: $(ICON_SRC)/icon.json $(ICON_ASSETS) mk/icon.py
 	@rm -rf $(ICON_DOC) && mkdir -p $(ICON_DOC) && cp -R $(ICON_SRC)/Assets $(ICON_DOC)/
 	@python3 mk/icon.py $< $@ $(XCODE_MAJOR) $(if $(RELEASE),,dev)
-$(ICON)/Assets.car: $(ICON_DOC)/icon.json
+$(ICON)/Assets.car: $(ICON_DOC)/icon.json $(FLAGS_STAMP)
 	@mkdir -p $(ICON)
 	xcrun actool --output-format human-readable-text $(abspath $(ICON_DOC)) --compile $(abspath $(ICON)) --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
 	  --output-partial-info-plist $(abspath $(ICON))/partial.plist
@@ -98,11 +102,11 @@ $(SERVER_INFO): $(APP_INFO)
 	@mkdir -p $(@D) && cp $< $@
 	@plutil -replace CFBundleIdentifier -string $$(plutil -extract CFBundleIdentifier raw $<).server $@ && plutil -remove CFBundleDocumentTypes $@
 	@plutil -insert LSUIElement -bool true $@   # else it flashes in the Dock at each start, before main.m says so
-$(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun-interface $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
+$(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(INTERFACE) $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
         $(SKILL_FILES) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
 	  Contents/Info.plist=$(APP_INFO) \
-	  Contents/MacOS/SimRun=$(BIN)/simrun-interface \
+	  Contents/MacOS/SimRun=$(INTERFACE) \
 	  Contents/Helpers/=$(BIN)/simrun \
 	  Contents/Helpers/SimRun.app/Contents/Info.plist=$(SERVER_INFO) \
 	  Contents/Helpers/SimRun.app/Contents/MacOS/SimRun=$(BIN)/simrund \
@@ -129,8 +133,8 @@ $(GEN)/capture.h: src/host/simrun/capture/capture.html
 	@mkdir -p $(@D)
 	@(cd $(dir $<) && xxd -i $(notdir $<)) > $@.tmp && mv $@.tmp $@
 
-$(BIN)/simrun: $(SIMRUN_OBJ) | $(BIN)
-	$(MAC_LINK) $^ -framework Foundation -framework CoreGraphics -framework CoreServices -framework CoreText -framework ImageIO -lz -o $@
+$(BIN)/simrun: $(SIMRUN_OBJ) $(FILES_STAMP) | $(BIN)
+	$(MAC_LINK) $(SIMRUN_OBJ) -framework Foundation -framework CoreGraphics -framework CoreServices -framework CoreText -framework ImageIO -lz -o $@
 
 OBJS += $(SIMRUND_OBJ) $(INTERFACE_OBJ) $(SIMRUN_OBJ) $(SIMBOX_OBJ)
 

@@ -12,6 +12,7 @@ CHECKS = {
     'flaky': '# check: covers=src/flaky\n[[ -e $ROOT/ran ]] || { touch $ROOT/ran; exit 1; }\n',
     'stuck': '# check: slow timeout=1 covers=src/stuck\nsleep 60\n',
     'skipped': '# check: slow covers=src/skipped\necho no such thing here; exit 77\n',
+    'doc-links': '',
 }
 
 
@@ -46,7 +47,7 @@ class Runner(unittest.TestCase):
     def check(self, *args):
         # slots of its own, for this check already has one of the Mac's
         run = f'import check, sys; check.SLOTS_DIR = {ROOT + "/build/slots"!r}; sys.exit(check.main())'
-        done = subprocess.run([sys.executable, '-c', run, *args], env=dict(os.environ, PYTHONPATH=os.path.join(ROOT, 'tests')),
+        done = subprocess.run([sys.executable, '-B', '-c', run, *args], env=dict(os.environ, PYTHONPATH=os.path.join(ROOT, 'tests')),
                               cwd=ROOT, capture_output=True, text=True, timeout=60)
         return done.returncode, done.stdout + done.stderr
 
@@ -54,12 +55,12 @@ class Runner(unittest.TestCase):
         self.assertEqual(self.check('--changed', '-l'), (0, 'no check for what has changed\n'))
         write('src/stuck', 'changed')
         write('tests/checks/broken.sh', 'exit 0\n')
-        write('docs/new.md', '')
-        self.assertEqual(self.check('--changed', '-l'), (0, 'stuck\nbroken\n'))
+        write('docs/checks.md', '')
+        self.assertEqual(self.check('--changed', '-l'), (0, 'doc-links\nstuck\nbroken\n'))
         write('unknown', '')
         status, output = self.check('--changed', '-l')
         self.assertIn('no check covers unknown', output)
-        self.assertEqual(output.splitlines()[:-1], ['stuck', 'broken', 'flaky', 'left', 'right'])
+        self.assertEqual(output.splitlines()[:-1], ['doc-links', 'stuck', 'broken', 'flaky', 'left', 'right'])
 
     def test_results(self):
         status, output = self.check('--slow', '-j', '2')
@@ -69,7 +70,7 @@ class Runner(unittest.TestCase):
         self.assertRegex(output, r'(?m)^FAIL  stuck: timed out')
         self.assertRegex(output, r'(?m)^FLAKY  flaky: failed, then passed')
         self.assertRegex(output, r'(?m)^skip +skipped .*no such thing here')
-        self.assertIn('FAILED: 2 ok, 2 failed, 1 failed, then passed, 1 skipped', output)
+        self.assertIn('FAILED: 3 ok, 2 failed, 1 failed, then passed, 1 skipped', output)
 
     def test_repeat_counts_the_failures(self):
         status, output = self.check('--repeat', '3', '-j', '1', 'flaky')
