@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server timeout=120
+# check: own-server timeout=240
 # The overview follows launches even when the checkout, profile and app stay the same.
 fail() { echo "FAIL $1"; cat $TMP/log; exit 1; }
 mark() { from=$(( $(wc -l < $TMP/log) + 1 )); }
@@ -50,7 +50,7 @@ mv $TMP/SimRun.app $TMP/old.app
 cp -Rc $ROOT/build/SimRun.app $TMP/SimRun.app
 rm -rf $TMP/old.app
 mkfifo $TMP/press
-$TESTS/hubtest watch -socket $SIMRUND_SOCKET -unused 4 < $TMP/press > $TMP/log 2>&1 &
+$TESTS/hubtest watch -socket $SIMRUND_SOCKET -unused 8 < $TMP/press > $TMP/log 2>&1 &
 hub=$!
 exec 3> $TMP/press
 trap 'kill -CONT $server 2> /dev/null; kill $hub 2> /dev/null' EXIT

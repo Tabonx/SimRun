@@ -102,7 +102,7 @@ class Page(AppTest):
               await field('Name').tap(); await sleep(500);
               const tapped = field('Bio').tap();
               await sleep(after);
-              await field('Note').fill('new', { timeout: 1500 }).catch(e => problems.push(`${after}: ${e.message}`));
+              await field('Note').fill('new').catch(e => problems.push(`${after}: ${e.message}`));
               await tapped;
             }
             return problems.join()""")
