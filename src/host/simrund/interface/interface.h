@@ -1,5 +1,5 @@
 // interface.h — the interface: the SimRun a person opens. It has the menu bar item (menubar.h), the window with all runs
-// (hub/hub.h) and the settings (settings.swift). It runs no app: servers do (server/simrund.m), and it knows them only by their
+// (hub/hub.swift) and the settings (settings.swift). It runs no app: servers do (server/simrund.m), and it knows them only by their
 // sockets, so quitting it ends nothing.
 //
 //   SimRun [App.app...]   the interface, which has these run. There is one per user: a second one hands over to it and exits.

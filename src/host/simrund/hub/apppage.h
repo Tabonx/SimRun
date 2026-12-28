@@ -1,4 +1,4 @@
-// apppage.h — what the page of an app (hub.h) has besides its runs: its builds and its data.
+// apppage.h — what the page of an app (hub.swift) has besides its runs: its builds and its data.
 #pragma once
 #import "apps/builds.h"
 

@@ -245,10 +245,10 @@ $(TBIN)/hubtest: tests/hub/hubtest.m
 $(TBIN)/windowtest: tests/window/windowtest.m
 $(TBIN)/launchestest: tests/launches/launchestest.m
 $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/launchestest: $(OFFSCREEN_OBJ) | $(TBIN)
-	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@
-# pagetest: what the window with all runs shows, without it (tests/hub/pagetest.swift); runtest: the Run sheet and Run App…
+	$(MACCC) -I$(GEN) -Isrc/host/simrund/hub -Isrc/host/simrund/interface -Isrc/host/simrund -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@
+# pagetest: the window with all runs, offscreen (tests/hub/*.swift); runtest: the Run sheet and Run App…
 # (tests/run/runtest.swift). They are compiled into the interface's module
-$(TBIN)/pagetest: tests/hub/pagetest.swift tests/hub/pagetest.h
+$(TBIN)/pagetest: tests/hub/pagetest.swift tests/hub/hubtest.swift tests/hub/pagetest.h
 $(TBIN)/runtest: tests/run/runtest.swift
 $(TBIN)/pagetest $(TBIN)/runtest: $(SWIFT_SRC) $(OFFSCREEN_OBJ) | $(TBIN)
 	$(MACSWIFT) $(SWIFTFLAGS) -module-name SimRun -parse-as-library -wmo -emit-object $(filter %.swift,$^) -Iinclude -I$(SIMRUND) -Isrc/host \

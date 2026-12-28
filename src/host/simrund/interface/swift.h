@@ -10,7 +10,6 @@
 #import "device/runtime.h"
 #import "device/variables.h"
 #import "hub/apppage.h"
-#import "hub/history.h"
 #import "hub/presentation.h"
 #import "hub/watch.h"
 #import "run/question.h"

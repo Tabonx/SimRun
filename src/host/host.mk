@@ -49,7 +49,7 @@ $(SWIFT_OBJ) $(SWIFT_HEADER): $(SWIFT_DIR)/built ;
 INTERFACE_OBJ := $(call mac_objs,$(INTERFACE_ONLY) $(addprefix $(SIMRUND)/,interface/shared.m hub/watch.m hub/presentation.m \
   hub/simdevice.m run/question.m session/stateview.m sim2host/camerahost.m) $(wildcard $(SIMRUND)/apps/*.m $(SIMRUND)/device/*.m)) \
   $(RUNNING_OBJ) $(SWIFT_OBJ)
-SEES_SWIFT := $(addprefix $(OBJ)/mac/$(SIMRUND)/,interface/interface.o hub/hub.o hub/apppage.o)
+SEES_SWIFT := $(addprefix $(OBJ)/mac/$(SIMRUND)/,interface/interface.o interface/menubar.o hub/apppage.o)
 $(SEES_SWIFT): $(SWIFT_HEADER)
 $(SEES_SWIFT): CPPFLAGS += -I$(GEN)
 SWIFT_LINK = -L$(shell xcrun --sdk macosx --show-sdk-path)/usr/lib/swift

@@ -1,8 +1,4 @@
 // Never show the window. Only the watch check talks to a server, on the check's socket.
-#import "hub.h"
-#import "sidebar.h"
-#import "details.h"
-#import "history.h"
 #import "presentation.h"
 #import "running/running.h"
 #import "apppage.h"
@@ -13,15 +9,12 @@
 #import "run/question.h"
 #import "interface/interface.h"
 #import "interface/menubar.h"
+#import "interface/swift.h"
+#import "SimRun-Swift.h"
 
 @interface SRWatch (Check)
 - (void)stop:(SRThing *)t ifUnused:(BOOL)unused completion:(void (^)(BOOL))completion;
 - (void)take:(SRLook *)look apps:(NSArray *)apps of:(SRThings *)group;
-@end
-
-@interface SRHub (Check)
-- (void)refresh;
-- (NSArray<SRThing *> *)selection;
 @end
 
 @interface SRDataQuestion (Check)
@@ -123,44 +116,6 @@ static NSDictionary *Clone(NSString *where) {
   return info;
 }
 
-// Has it read the ended runs and the builds, as it does in the window.
-static void Load(SRHub *hub) {
-  SRHistory *history = [hub valueForKey:@"history"];
-  SRApps *apps = [hub valueForKey:@"apps"];
-  [history update:@[]];
-  [apps lookBeside:history.folders];
-  while (!history.ended || !apps.all) {
-    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
-  }
-  [hub refresh];
-}
-
-static void Twins(void) {
-  SampleWatch *watch = [SampleWatch new];
-  watch.sample = [SRThings new];
-  SRHub *hub = [[SRHub alloc] initWithWatch:watch];
-  NSDictionary *one = Clone(@"one"), *two = Clone(@"two");
-  [watch take:[SRLook now] apps:@[ one, two ] of:watch.sample];
-  Load(hub);
-  NSOutlineView *list = [hub valueForKeyPath:@"sidebar.list"];
-  NSArray<SRThing *> *runs = watch.sample.all;
-  for (SRThing *t in runs) {
-    NSString *place = [NSString stringWithFormat:@"main (%@/atlas)", t.identifier];
-    Require([[t subtitleAmong:runs] isEqual:place] && [t.details containsString:place], @"Two clones read the same");
-    [list selectRowIndexes:[NSIndexSet indexSetWithIndex:[list rowForItem:t.checkoutKey]] byExtendingSelection:NO];
-    [[hub valueForKey:@"grid"] selectAll:nil];
-    Require([hub.selection isEqual:@[ t ]], @"Select All reached another clone");
-  }
-  NSMutableDictionary *switched = [one mutableCopy];
-  switched[@"branch"] = @"feature/longer";
-  [watch take:[SRLook now] apps:@[ switched, two ] of:watch.sample];
-  Require([[runs[0] subtitleAmong:runs] isEqual:@"feature/longer (one/atlas)"], @"A card drawn before the next refresh");
-  [list selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
-  NSDictionary *names = SRCheckoutNames([NSSet setWithArray:@[ @"a\n/x/p/a", @"a\n/y/p/a", @"a\n/p/a", @"b\n/x/p/a" ]]);
-  NSDictionary *expected = @{@"a\n/x/p/a" : @"a (x/p/a)", @"a\n/y/p/a" : @"a (y/p/a)", @"a\n/p/a" : @"a (/p/a)", @"b\n/x/p/a" : @"b"};
-  Require([names isEqual:expected], names.description);
-}
-
 // ---------------------------------------------------------------- running an app
 static NSString *Build(NSString *app, NSString *where, NSTimeInterval age) {
   NSFileManager *fm = NSFileManager.defaultManager;
@@ -251,105 +206,32 @@ static void AppPage(NSString *app) {
   NSString *runs = [data stringByAppendingPathComponent:@"older/runs"];
   [NSFileManager.defaultManager createDirectoryAtPath:runs withIntermediateDirectories:YES attributes:nil error:nil];
   [@{@"launchID" : @"x", @"app" : old, @"started" : [NSDate date], @"ended" : [NSDate date]} writeToFile:[runs stringByAppendingPathComponent:@"x.plist"] atomically:YES];
-  [SRDefaults() setObject:@[ runs ] forKey:@"RunFolders"];
   [SREnvironment createContainerForIdentifier:identifier profile:nil];
   [SREnvironment createContainerForIdentifier:identifier profile:@"dark"];
 
-  SampleWatch *watch = [SampleWatch new];
-  watch.sample = [SRThings new];
-  NSDictionary *mine = @{@"pid" : @(getpid()), @"launchID" : @"mine", @"title" : @"Mine", @"bundleID" : identifier, @"app" : old};
-  [watch take:[SRLook now] apps:@[ mine, @{@"pid" : @(getpid()), @"launchID" : @"not", @"title" : @"Other", @"bundleID" : @"dev.other"} ] of:watch.sample];
-  SRHub *hub = [[SRHub alloc] initWithWatch:watch];
-  Load(hub);
-  SRApp *found = [[hub valueForKey:@"apps"] appWithIdentifier:identifier];
+  SRApps *apps = [SRApps new];
+  apps.onChange = ^{
+  };
+  char own[1024];
+  simrund_runs_dir(own, sizeof own);
+  [apps lookBeside:[NSSet setWithObjects:@(own), runs, nil]];
+  while (!apps.all) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  }
+  SRApp *found = [apps appWithIdentifier:identifier];
   NSArray *paths = @[ new, old ], *places = @[ @"atlas, main (two/atlas)", @"atlas, main (one/atlas)" ];
   Require([[found.builds valueForKey:@"path"] isEqual:paths] && [[found.builds valueForKey:@"place"] isEqual:places], found.builds.description);
   Require([found.builds.firstObject.configuration isEqual:@"Debug"], @"Configuration");
-  Require([[hub valueForKeyPath:@"sidebar.rows"] containsObject:@"app:dev.other"], @"An app that runs without a build has a page too");
-  [[hub valueForKey:@"sidebar"] select:[@"app:" stringByAppendingString:identifier]];
-  SRAppPage *page = [hub valueForKey:@"appPage"];
+  SRAppPage *page = [[SRAppPage alloc] initWithWindow:[NSWindow new]];
+  page.onChange = apps.onChange;
+  [page show:found];
   while (!page.rows[@"Profiles"]) {
     [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
-    [hub refresh];
+    [page show:found];
   }
   Require([[page.rows[@"Builds"] valueForKey:@"title"] isEqual:places], @"The page's builds");
   Require([[page.rows[@"Profiles"] valueForKey:@"title"] isEqual:@[ @"Default", @"dark" ]], @"The page's profiles");
-  [[hub valueForKey:@"grid"] selectAll:nil];
-  Require([[hub.selection valueForKey:@"identifier"] isEqual:@[ @"mine" ]], @"The page has the app's own runs, and nothing else can be selected");
-
   Questions(identifier);
-  [watch take:[SRLook now] apps:@[] of:watch.sample];
-  [[hub valueForKey:@"sidebar"] select:@"All Runs"];
-  [[hub valueForKey:@"apps"] setValue:@YES forKey:@"noRuntime"];
-  [hub refresh];
-  Require([[hub valueForKeyPath:@"emptyTitle.stringValue"] isEqual:@"No iOS Simulator runtime"] && [[hub valueForKeyPath:@"start.title"] isEqual:@"Open Xcode"], @"Without an iOS runtime");
-  Require(!hub.window.visible, @"The check must stay offscreen");
-}
-
-static void CheckLog(SRRunDetails *details, SRThing *run, NSString *tail) {
-  [details show:@[ run ]];
-  NSTextField *log = [details valueForKey:@"log"];
-  while (!log.stringValue.length) {
-    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
-  }
-  Require([log.stringValue hasSuffix:tail], [NSString stringWithFormat:@"%@ log: %@", run.identifier, log.stringValue]);
-}
-
-static void Overview(void) {
-  [NSApplication sharedApplication];
-  [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
-  SampleWatch *watch = [SampleWatch new];
-  watch.sample = [SRThings new];
-  SRLook *look = [SRLook now];
-  NSMutableDictionary *solo = [@{@"pid" : @(getpid()), @"launchID" : @"first", @"repository" : @"solo", @"branch" : @"main"} mutableCopy];
-  NSDictionary *other = @{@"pid" : @(getpid()), @"launchID" : @"other", @"repository" : @"other"};
-  [watch take:look apps:@[ other, [solo copy] ] of:watch.sample];
-  SRHub *hub = [[SRHub alloc] initWithWatch:watch];
-  Load(hub);
-  SRHistory *history = [hub valueForKey:@"history"];
-  SRRunSidebar *sidebar = [hub valueForKey:@"sidebar"];
-  NSOutlineView *list = [sidebar valueForKey:@"list"];
-  NSCollectionView *grid = [hub valueForKey:@"grid"];
-  NSString *key = watch.sample.all.lastObject.checkoutKey;
-  NSInteger row = [list rowForItem:key];
-  Require(row >= 0, @"Missing checkout");
-  [list selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
-  [grid selectAll:nil];
-  Require(hub.selection.count == 1 && [hub.selection.firstObject.identifier isEqual:@"first"], @"Select All crossed checkouts");
-  [watch take:look apps:@[ other ] of:watch.sample];
-  [hub refresh];
-  Require([sidebar.selection isEqual:key] && [[[sidebar valueForKey:@"counts"] objectForKey:key] isEqual:@0], @"The empty checkout lost its selection");
-  Require([[hub valueForKeyPath:@"emptyTitle.stringValue"] isEqual:@"No runs in this checkout"], @"Missing empty checkout text");
-  [grid selectAll:nil];
-  Require(!hub.selection.count, @"Select All escaped the empty checkout");
-  solo[@"launchID"] = @"second";
-  [watch take:look apps:@[ other, solo ] of:watch.sample];
-  [hub refresh];
-  Require(!hub.selection.count && [hub.window.title isEqual:@"solo, main"], @"Relaunch moved the selection");
-  [grid selectAll:nil];
-  Require(hub.selection.count == 1 && [hub.selection.firstObject.identifier isEqual:@"second"], @"Select All after relaunch");
-  [watch take:look apps:@[ other ] of:watch.sample];
-  [hub refresh];
-  [list selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
-  Require([list rowForItem:key] == -1, @"Unselected empty checkout stayed in the sidebar");
-
-  Require(history.ended.count == 50, @"Keep only 50 ended runs");
-  Require([history.ended.firstObject.identifier isEqual:@"run3"], @"Newest 50 first, then crashes first");
-  SRThing *lost = history.ended[1];
-  Require([lost.identifier isEqual:@"run4"] && !lost.info[@"ended"] && [lost.info[@"crashed"] isEqual:@NO], @"Lost server: sort by the last output without inventing an end time");
-  Require([history.ended[2].identifier isEqual:@"run52"] && [history.ended.lastObject.identifier isEqual:@"run5"], @"Oldest and newest recorded end");
-  SRRunDetails *details = [hub valueForKey:@"details"];
-  [details loadViewIfNeeded];
-  CheckLog(details, lost, @"řádek\nlast");
-  NSString *fields = [details valueForKeyPath:@"fields.stringValue"];
-  Require([fields containsString:@"Ended with its server"] && ![fields containsString:@"Ended\t"], @"Unknown end in inspector");
-  NSDictionary *byID = [NSDictionary dictionaryWithObjects:history.ended forKeys:[history.ended valueForKey:@"identifier"]];
-  CheckLog(details, byID[@"run5"], @"řádek\nlast!");
-  CheckLog(details, byID[@"run6"], @"The log now belongs to a newer run.");
-  CheckLog(details, byID[@"run9"], @"The log now belongs to a newer run.");
-  CheckLog(details, byID[@"run7"], @"bad ÿ\nlast");
-  CheckLog(details, byID[@"run8"], [[@"Last log lines\n" stringByPaddingToLength:15 + 4095 withString:@"č" startingAtIndex:0] stringByAppendingString:@"!"]);
-  Require(!hub.window.visible && !watch.watching, @"The check must stay offscreen");
 }
 
 // ---------------------------------------------------------------- the menu bar item
@@ -395,20 +277,10 @@ static void Menu(NSString *runs) {
   };
   [crashes read];
   print();
-  // Its details in the overview count as looking at it.
-  [NSApplication sharedApplication];
-  [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
-  SRHub *hub = [[SRHub alloc] initWithWatch:watch];
-  Load(hub);
-  [[hub valueForKey:@"sidebar"] select:@"Ended"];
-  [hub setValue:@"Mine" forKey:@"showWhenRead"];
-  [hub refresh];
-  Require([[hub.selection valueForKey:@"identifier"] isEqual:@[ @"Mine" ]], @"The crash isn't selected");
-  Require(![[hub valueForKey:@"split"] splitViewItems].lastObject.collapsed, @"The crash has no details");
+  [NSNotificationCenter.defaultCenter postNotificationName:SRHub.showedCrash object:@"Mine"];   // its details in the window with all runs
   puts("== seen");
   print();
   [SRDefaults() removeObjectForKey:@"SeenCrashes"];
-  Require(!hub.window.visible, @"The check must stay offscreen");
 }
 
 static void Watch(SRWatch *watch) {
@@ -503,8 +375,6 @@ int main(int argc, char **argv) {
     if ([what isEqual:@"rules"]) {
       Rules();
       Places();
-      Overview();
-      Twins();
       return 0;
     }
     if ([what isEqual:@"app"] && argc > 2) {

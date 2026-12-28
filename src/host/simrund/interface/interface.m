@@ -3,8 +3,8 @@
 #import "crashes.h"
 #import "installed.h"
 #import "menubar.h"
+#import "apps/builds.h"
 #import "device/environment.h"
-#import "hub/hub.h"
 #import "running/running.h"
 #import "SimRun-Swift.h"
 

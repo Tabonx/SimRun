@@ -1,79 +1,63 @@
 import Foundation
 
 /// What `HubPage` is computed from.
-@objc(SRHubInput) final class HubInput: NSObject {
-  @objc var groups: [SRThings] = []
-  @objc var ended: [SRThing] = []
-  @objc var ready = false   // the runs, the ended ones and the apps have been read
-  @objc var noRuntime = false
+struct HubInput {
+  var groups: [SRThings] = []
+  var ended: [SRThing] = []
+  var ready = false   // the runs, the ended ones and the apps have been read
+  var noRuntime = false
 
-  @objc var page = HubPage.allRuns
-  @objc var names: [String: String] = [:]   // of the checkouts, by their key
-  @objc var search = ""
-  @objc var expanded: Set<String> = []
+  var page = HubPage.allRuns
+  var names: [String: String] = [:]   // of the checkouts, by their key
+  var search = ""
+  var expanded: Set<String> = []
 
-  @objc var app: SRApp?   // whose page it is
-  @objc var appSentence: String?
-  @objc var appSections: [String] = []
-  @objc var appRows: [String: [SRPageRow]] = [:]
+  var app: SRApp?   // whose page it is
+  var appSentence: String?
+  var appSections: [String] = []
+  var appRows: [String: [SRPageRow]] = [:]
 }
 
-@objc(SRHubHeader) final class HubHeader: NSObject {
-  @objc let text: String
-  @objc let isHeading: Bool
-  @objc let action: String?
-
-  init(_ text: String, isHeading: Bool = false, action: String? = nil) {
-    self.text = text
-    self.isHeading = isHeading
-    self.action = action
-  }
+enum HubItem: Equatable {
+  case run(SRThing)
+  case line(SRPageRow)   // of an app's page
 }
 
-@objc(SRHubSection) final class HubSection: NSObject {
-  @objc let key: String
-  @objc let items: [NSObject]   // runs, or lines of an app's page
-  @objc let header: HubHeader?
-  @objc let silent: SRThings?   // the server that doesn't answer
-  @objc let folded: [SRThing]?   // the unused runs of a checkout, which `items` has only while it is open
-
-  init(_ key: String, items: [NSObject] = [], header: HubHeader? = nil, silent: SRThings? = nil, folded: [SRThing]? = nil) {
-    self.key = key
-    self.items = items
-    self.header = header
-    self.silent = silent
-    self.folded = folded
-  }
+struct HubHeader {
+  var text: String
+  var isHeading = false
+  var action: String?
 }
 
-@objc(SRHubEmpty) final class HubEmpty: NSObject {
-  @objc let title: String
-  @objc let text: String
-  @objc let offersRun: Bool
-  @objc let offersXcode: Bool
+struct HubSection {
+  var key: String
+  var items: [HubItem] = []
+  var header: HubHeader?
+  var silent: SRThings?   // the server that doesn't answer
+  var folded: [SRThing]?   // the unused runs of a checkout, which `items` has only while it is open
+}
 
-  init(_ title: String, text: String = "", offersRun: Bool = false, offersXcode: Bool = false) {
-    self.title = title
-    self.text = text
-    self.offersRun = offersRun
-    self.offersXcode = offersXcode
-  }
+struct HubEmpty {
+  var title: String
+  var text = ""
+  var offersRun = false
+  var offersXcode = false
 }
 
 /// What the window with all runs shows beside its sidebar.
-@objc(SRHubPage) final class HubPage: NSObject {
+struct HubPage {
   static let allRuns = "All Runs", unused = "Unused", ended = "Ended"
 
-  @objc let title: String
-  @objc let subtitle: String
-  @objc let sections: [HubSection]
-  @objc let empty: HubEmpty?
-  @objc let among: [SRThing]   // what the name of a run has to tell it apart from
-  @objc let reviewTitle: String
-  @objc let canReview: Bool
-  @objc let canRunApp: Bool
+  let title: String
+  let subtitle: String
+  let sections: [HubSection]
+  let empty: HubEmpty?
+  let among: [SRThing]   // what the name of a run has to tell it apart from
+  let reviewTitle: String
+  let canReview: Bool
+  let canRunApp: Bool
 
-  @objc init(_ input: HubInput) {
+  init(_ input: HubInput) {
     let running = input.groups.flatMap { $0.all }
     let leftBehind = running.count { $0.leftBehind }
     let isEnded = input.page == Self.ended
@@ -133,23 +117,23 @@ extension HubInput {
 
     var sections = isEnded ? [] : silentServers(shown)
     if app != nil {
-      sections.append(HubSection("about", header: appSentence.map { HubHeader($0) }))
+      sections.append(HubSection(key: "about", header: appSentence.map { HubHeader(text: $0) }))
       if !shown.isEmpty {
-        sections.append(HubSection("Running", header: HubHeader("Running", isHeading: true)))
+        sections.append(HubSection(key: "Running", header: HubHeader(text: "Running", isHeading: true)))
       }
     }
     if !cards.isEmpty {
-      sections.append(HubSection("grid", items: cards))
+      sections.append(HubSection(key: "grid", items: cards.map(HubItem.run)))
     }
     for (key, runs) in checkouts.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
-      let header = HubHeader("\(runs[0].checkout)   \(runs.count) unused, \(SRTotal(runs))", action: "Quit All")
-      sections.append(HubSection(key, items: expanded.contains(key) ? runs : [], header: header, folded: runs))
+      let header = HubHeader(text: "\(runs[0].checkout)   \(runs.count) unused, \(SRTotal(runs))", action: "Quit All")
+      sections.append(HubSection(key: key, items: expanded.contains(key) ? runs.map(HubItem.run) : [], header: header, folded: runs))
     }
     if !simulators.isEmpty {
-      sections.append(HubSection("simulators", items: simulators))
+      sections.append(HubSection(key: "simulators", items: simulators.map(HubItem.run)))
     }
     if app != nil {
-      sections += appSections.map { HubSection($0, items: appRows[$0] ?? [], header: HubHeader($0, isHeading: true)) }
+      sections += appSections.map { HubSection(key: $0, items: (appRows[$0] ?? []).map(HubItem.line), header: HubHeader(text: $0, isHeading: true)) }
     }
     return sections
   }
@@ -161,8 +145,8 @@ extension HubInput {
       .sorted { $0.identifier < $1.identifier }
       .map { group in
         let seen = group.lastAnswer.map { " · Last seen \(SRDescribeDuration(-$0.timeIntervalSinceNow)) ago" } ?? ""
-        let header = HubHeader("Server \(group.server!["pid"]!) doesn’t answer\(seen)", action: "Force Quit…")
-        return HubSection(group.identifier, header: header, silent: group)
+        let header = HubHeader(text: "Server \(group.server!["pid"]!) doesn’t answer\(seen)", action: "Force Quit…")
+        return HubSection(key: group.identifier, header: header, silent: group)
       }
   }
 
@@ -170,17 +154,17 @@ extension HubInput {
     if !ready {
       let servers = groups.filter { $0.server != nil }
       let answered = servers.count { $0.answered }
-      return HubEmpty("Looking for runs…", text: servers.isEmpty ? "" : "\(answered) of \(servers.count) have answered")
+      return HubEmpty(title: "Looking for runs…", text: servers.isEmpty ? "" : "\(answered) of \(servers.count) have answered")
     }
     if !search.isEmpty {
-      return HubEmpty("No matching runs")
+      return HubEmpty(title: "No matching runs")
     }
     return switch page {
-    case HubPage.allRuns where noRuntime: HubEmpty("No iOS Simulator runtime", text: SRGetRuntime, offersXcode: true)
-    case HubPage.allRuns: HubEmpty("Nothing is running", text: "Runs show up here by themselves, whoever starts them.", offersRun: true)
-    case HubPage.ended: HubEmpty("No ended runs")
-    case HubPage.unused: HubEmpty("No unused runs")
-    default: HubEmpty("No runs in this checkout")
+    case HubPage.allRuns where noRuntime: HubEmpty(title: "No iOS Simulator runtime", text: SRGetRuntime, offersXcode: true)
+    case HubPage.allRuns: HubEmpty(title: "Nothing is running", text: "Runs show up here by themselves, whoever starts them.", offersRun: true)
+    case HubPage.ended: HubEmpty(title: "No ended runs")
+    case HubPage.unused: HubEmpty(title: "No unused runs")
+    default: HubEmpty(title: "No runs in this checkout")
     }
   }
 }

@@ -151,19 +151,19 @@ private struct SearchField: NSViewRepresentable {
 }
 
 /// Run App… (⌘N): type a few letters of an app's name, and Return runs its newest build.
-@objc(SRRunChooser) final class Chooser: NSObject {
+final class Chooser: NSObject {
   private let apps: SRApps
   private let choose: (SRBuild, Bool) -> Void
   private var builds = BuildList()
   private var window: NSWindow?   // while it is open
 
   /// `choose`: the build, and whether its Run sheet is to open first.
-  @objc init(apps: SRApps, choose: @escaping (SRBuild, Bool) -> Void) {
+  init(apps: SRApps, choose: @escaping (SRBuild, Bool) -> Void) {
     self.apps = apps
     self.choose = choose
   }
 
-  @objc func show(on parent: NSWindow) {
+  func show(on parent: NSWindow) {
     guard parent.attachedSheet == nil else {
       return
     }
@@ -187,7 +187,7 @@ private struct SearchField: NSViewRepresentable {
   }
 
   /// The apps have changed.
-  @objc func refresh() {
+  func refresh() {
     builds.take(apps.all)
   }
 

@@ -3,7 +3,8 @@
 #import <Cocoa/Cocoa.h>
 #import "apps/appdata.h"
 #import "crash/foragent.h"
-#import "hub/hub.h"
+#import "interface/swift.h"
+#import "SimRun-Swift.h"
 #import "inspector/conditionrows.h"
 #import "inspector/conditions.h"
 #import "inspector/data.h"

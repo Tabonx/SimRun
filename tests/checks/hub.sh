@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server timeout=240 slow
-# check: covers=src/host/simrund/hub/watch,src/host/simrund/hub/hub,src/host/simrund/hub/history,src/host/simrund/server/record.m,src/host/simrund/server/runs.m
+# check: covers=src/host/simrund/hub/,src/host/simrund/server/record.m,src/host/simrund/server/runs.m
 # check: covers=tests/hub/
 # The overview follows launches even when the checkout, profile and app stay the same.
 fail() { echo "FAIL $1"; cat $TMP/log; exit 1; }
@@ -38,7 +38,8 @@ now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 record(53, server=os.getppid(), started=now, log=str(root / '6.log'))
 PY
 SIMRUND_SOCKET=$TMP/history.sock SIMRUN_DATA=$TMP/history-data SIMRUND_LOG=$TMP/history.log \
-    $TESTS/hubtest rules -RunSidebar "All Runs" -RunFolders "(\"$TMP/other\")" || exit 1
+    $TESTS/pagetest history -RunFolders "(\"$TMP/other\")" || exit 1
+$TESTS/hubtest rules || exit 1
 
 # Replace the bundle while its server runs.
 cp -Rc $ROOT/build/SimRun.app $TMP/SimRun.app

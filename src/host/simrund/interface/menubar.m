@@ -2,7 +2,8 @@
 #import "menubar.h"
 #import "interface.h"
 #import "device/environment.h"
-#import "hub/hub.h"
+#import "swift.h"
+#import "SimRun-Swift.h"
 #import "hub/presentation.h"
 #import "running/running.h"
 #include "simrund_proto.h"
@@ -46,7 +47,7 @@ static const CGFloat kPictureHeight = 30;
     _crashes.onCrash = ^(NSDictionary *run) {
       [weakSelf notify:run];
     };
-    [NSNotificationCenter.defaultCenter addObserverForName:SRHubShowedCrash object:nil queue:nil usingBlock:^(NSNotification *n) {
+    [NSNotificationCenter.defaultCenter addObserverForName:SRHub.showedCrash object:nil queue:nil usingBlock:^(NSNotification *n) {
       [crashes saw:n.object];
     }];
   }

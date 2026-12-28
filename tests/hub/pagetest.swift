@@ -1,14 +1,14 @@
 // What the window with all runs shows (hub/page.swift), without a window. It is compiled into the interface's module.
 import Foundation
 
-private func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = "", line: Int = #line) {
+func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = "", file: String = #fileID, line: Int = #line) {
   if found != expected {
-    print("FAIL pagetest.swift:\(line) \(what): \(found), not \(expected)")
+    print("FAIL \(file):\(line) \(what): \(found), not \(expected)")
     exit(1)
   }
 }
 
-private func server(_ identifier: String, answers: Bool = true, runs: [[String: Any]]) -> SRThings {
+func server(_ identifier: String, answers: Bool = true, runs: [[String: Any]]) -> SRThings {
   let group = SRThings()
   let details = runs.enumerated().map { index, run in
     ["pid": Int(getpid()), "launchID": "\(identifier)-\(index)", "ready": true, "attached": false, "watched": false, "lastUsed": Date(), "by": "agent"].merging(run) { $1 }
@@ -20,7 +20,7 @@ private func server(_ identifier: String, answers: Bool = true, runs: [[String: 
   return group
 }
 
-private func run(_ title: String, in checkout: String, unused: Bool = false, app: String? = nil) -> [String: Any] {
+func run(_ title: String, in checkout: String, unused: Bool = false, app: String? = nil) -> [String: Any] {
   var run: [String: Any] = ["title": title, "repository": checkout, "root": "/\(checkout)", "lastUsed": Date(timeIntervalSinceNow: unused ? -3600 : -1)]
   run["bundleID"] = app
   return run
@@ -33,25 +33,38 @@ private func simulator() -> SRThings {
   return group
 }
 
-private func page(_ groups: [SRThings], _ change: (HubInput) -> Void = { _ in }) -> HubPage {
-  let input = HubInput()
+private func page(_ groups: [SRThings], _ change: (inout HubInput) -> Void = { _ in }) -> HubPage {
+  var input = HubInput()
   input.groups = groups
   input.ready = true
-  change(input)
+  change(&input)
   return HubPage(input)
 }
 
 private func names(_ section: HubSection) -> [String] {
-  section.items.map { ($0 as? SRThing)?.name ?? ($0 as! SRPageRow).title! }
+  section.items.map {
+    switch $0 {
+    case .run(let run): run.name
+    case .line(let row): row.title!
+    }
+  }
 }
 
 @main struct PageTest {
-  static func main() {
+  static func main() async {
+    if CommandLine.arguments.dropFirst().first == "history" {
+      await testHistory()
+      return
+    }
     folds()
     filters()
     silentServers()
     pageOfAnApp()
     emptyStates()
+    sidebar()
+    twins()
+    questions()
+    testWindow()
   }
 
   static func folds() {
@@ -132,7 +145,7 @@ private func names(_ section: HubSection) -> [String] {
   }
 
   static func emptyStates() {
-    func empty(_ groups: [SRThings] = [], _ change: (HubInput) -> Void) -> [String] {
+    func empty(_ groups: [SRThings] = [], _ change: (inout HubInput) -> Void) -> [String] {
       let empty = page(groups, change).empty!
       return [empty.title, empty.text, empty.offersXcode ? "Open Xcode" : empty.offersRun ? "Run App…" : ""]
     }
@@ -145,5 +158,57 @@ private func names(_ section: HubSection) -> [String] {
     expect(empty([fine]) { $0.page = HubPage.unused }, ["No unused runs", "", ""])
     expect(empty { $0.page = HubPage.ended }, ["No ended runs", "", ""])
     expect(empty { $0.page = "x\n/x" }, ["No runs in this checkout", "", ""])
+  }
+
+  static func sidebar() {
+    let runs = server("a", runs: [run("One", in: "x", app: "dev.one"), run("Left", in: "y", unused: true)])
+    func sidebar(_ running: [SRThing], apps: [SRApp] = [], showsAllApps: Bool = false, selection: String = HubPage.allRuns) -> HubSidebar {
+      HubSidebar(running: running, ended: 3, names: [:], apps: apps, showsAllApps: showsAllApps, selection: selection)
+    }
+    let all = sidebar(runs.all + simulator().all)
+    expect(all.runs.map(\.count), [2, 1, 3], "simulators are no runs")
+    expect(all.checkouts.map(\.count), [1, 1])
+
+    let key = runs.all[0].checkoutKey
+    let emptied = sidebar([], selection: key)
+    expect(emptied.checkouts.map(\.count), [0], "the selected checkout stays when its last run ends")
+    expect(emptied.selection, key)
+    expect(sidebar(runs.all, selection: "app:gone").selection, HubPage.allRuns)
+
+    let built = (1...10).map { SRApp(named: "App \($0)", identifier: "dev.app\($0)") }
+    let apps = HubSidebar.apps(built, running: runs.all)
+    expect(apps.last?.identifier, "dev.one", "an app that runs without a build has a page too")
+    let some = sidebar(runs.all, apps: apps, selection: "app:dev.app10")
+    expect(some.apps.map(\.title), (1...8).map { "App \($0)" } + ["App 10"], "the last used and the selected one, by name")
+    expect(some.moreApps, 2)
+    expect(sidebar(runs.all, apps: apps, showsAllApps: true).apps.count, 11)
+    let twins = sidebar([], apps: [SRApp(named: "Same", identifier: "a"), SRApp(named: "Same", identifier: "b")])
+    expect(twins.apps.map(\.title), ["Same (a)", "Same (b)"])
+  }
+
+  static func twins() {
+    let runs = server("a", runs: ["/p/one/atlas", "/p/two/atlas"].map { ["title": "Sample", "repository": "atlas", "branch": "main", "root": $0] })
+    let names = SRNameCheckouts(runs.all, nil)
+    for (run, place) in zip(runs.all, ["main (one/atlas)", "main (two/atlas)"]) {
+      expect(run.subtitleAmong(runs.all), place)
+      expect(run.details.contains(place), true)
+      let checkout = page([runs]) {
+        $0.page = run.checkoutKey
+        $0.names = names
+      }
+      expect(checkout.sections.map(\.items), [[.run(run)]], "two clones are two checkouts")
+    }
+    let expected = ["a\n/x/p/a": "a (x/p/a)", "a\n/y/p/a": "a (y/p/a)", "a\n/p/a": "a (/p/a)", "b\n/x/p/a": "b"]
+    expect(SRCheckoutNames(Set(expected.keys)), expected)
+  }
+
+  static func questions() {
+    let runs = server("a", runs: [run("Idle", in: "x", unused: true), run("Used", in: "x"), run("Waiting", in: "x").merging(["attached": true, "by": "person"]) { $1 }])
+    let silent = server("b", answers: false, runs: [run("Silent", in: "x")])
+    expect(QuitQuestion([runs.all[0]]).reasons, [], "an unused run quits without a question")
+    let question = QuitQuestion(runs.all + silent.all)
+    expect(question.reasons, ["An agent used 1 of these runs in the last 15 minutes.", "A terminal is waiting for 1. Its command will end too."])
+    expect(question.verb, "Quit 3 Runs")
+    expect(question.lines.suffix(2), ["\nWill skip", silent.all[0].details])
   }
 }
