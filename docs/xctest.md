@@ -65,5 +65,5 @@ serves the runner over it.
 
 - Device buttons but Home, `performAccessibilityAudit()`, Siri, pressure and key code events, which fail with an error that says
   so.
-- Code coverage, performance baselines, screen recordings, watchOS tests.
+- Code coverage, performance baselines, screen recordings.
 - A failed `@MainActor` async test with `continueAfterFailure = false` hangs until its timeout, in the Simulator too.

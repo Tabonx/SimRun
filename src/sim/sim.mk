@@ -1,5 +1,5 @@
 # src/sim/sim.mk — the sim side: what SimRun puts in Simulator processes, built for the iOS Simulator into build/bin and
-# build/lib, and again marked for the watchOS Simulator into build/lib/watchos.
+# build/lib.
 #
 # src/sim: one folder per build target, named after it (simfb builds SimFramebuffer); shims/ groups the dylibs that are
 # inserted into sim processes, its folders following the same rule. common/ is no target: what the sim libraries share
@@ -28,9 +28,6 @@ entitled = -Wl,-sectcreate,__TEXT,__entitlements,$(SIM)/$(1)/Entitlements.plist
 $(OBJ)/sim/$(SIM)/simns/%.o: CFLAGS += -Wall
 $(OBJ)/sim/$(SIM)/simns/%.o: CPPFLAGS += -I$(SHIMS)/template
 $(eval $(call sim_product,bin/simns,$(SIM)/simns/simns.c $(SHIMS)/template/dyld.c $(SHIMS)/template/loading.c,-framework CoreFoundation))
-# simpair: pairs the iPhone and the Apple Watch (docs/pairing.md)
-$(LIB)/simpair: $(SIM)/simpair/Entitlements.plist
-$(eval $(call sim_product,lib/simpair,$(SIM)/simpair/simpair.m,-framework Foundation $(call entitled,simpair)))
 # simshell: SpringBoard's numbers for the device's display (docs/scenes.md); SpringBoardUI loads only with its entitlement
 $(LIB)/simshell: $(SIM)/simshell/Entitlements.plist
 $(eval $(call sim_product,lib/simshell,$(SIM)/simshell/simshell.m $(SHIMS)/template/dyld.c,-framework Foundation \
@@ -98,8 +95,6 @@ OBJS += $(WIDGETS_OBJ)
 $(eval $(call shim,xctest,,-framework Foundation -framework UniformTypeIdentifiers -framework CoreGraphics -framework ImageIO -framework UIKit))
 
 # In daemons (SIMNS_DAEMON_INSERT):
-# wcd, the WatchConnectivity daemon: what it would ask LaunchServices, AppConduit and Carousel
-$(eval $(call shim,wcd,,-framework Foundation))
 # containermanagerd, which would delete apps' data containers as orphans when it starts
 $(eval $(call shim,containermanagerd,,-framework Foundation))
 # cfprefsd, where a profile has the preferences of its app groups
@@ -120,23 +115,3 @@ $(eval $(call shim,tccd,$(COMMON) $(SIM)/common/types.m,-framework Foundation -f
 $(eval $(call shim,webinspectord,,-framework Foundation))
 
 SIMLIBS := $(filter $(LIB)/%,$(SIM_PRODUCTS))
-
-IOS_ONLY  := camera.dylib lsd.dylib runningboardd.dylib sharingd.dylib simshell webinspectord.dylib widgets.dylib xctest.dylib
-WATCHLIB  := $(LIB)/watchos
-WATCHLIBS := $(WATCHLIB)/simns $(patsubst $(LIB)/%,$(WATCHLIB)/%,$(filter-out $(addprefix $(LIB)/,$(IOS_ONLY)),$(SIMLIBS)))
-# watchOS: the same simns and libraries, marked for the watchOS Simulator (LC_BUILD_VERSION), which is all that tells
-# them apart. dyld_sim skips an inserted library of another platform without a word, and the watchOS SDK can't build
-# them (it has no IOSurface, and marks mach_msg, posix_spawn and UIKit unavailable); what they call exists in the
-# watchOS runtime too. In the app, SRIsWatch() says which platform it is in.
-WATCH_SDK := $(or $(shell xcrun -sdk watchsimulator --show-sdk-version 2>/dev/null),10.0)
-define watchos_copy
-	@cp $< $@.tmp && codesign --remove-signature $@.tmp
-	xcrun vtool -set-build-version watchossim 10.0 $(WATCH_SDK) -replace -output $@ $@.tmp
-	@rm $@.tmp && $(SIGN) $@ 2>/dev/null
-endef
-$(WATCHLIB):
-	@mkdir -p $@
-$(WATCHLIB)/simns: $(BIN)/simns | $(WATCHLIB)
-	$(watchos_copy)
-$(WATCHLIB)/%: $(LIB)/% | $(WATCHLIB)
-	$(watchos_copy)

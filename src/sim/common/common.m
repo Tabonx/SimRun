@@ -6,7 +6,6 @@
 #include "protocol.h"
 #include "template_proto.h"
 #include <dlfcn.h>
-#include <mach-o/loader.h>
 #include <signal.h>
 #include <sys/wait.h>
 
@@ -34,11 +33,6 @@ SRRole SRProcessRole(void) {
     }
   });
   return role;
-}
-
-extern uint32_t dyld_get_active_platform(void);
-BOOL SRIsWatch(void) {
-  return dyld_get_active_platform() == PLATFORM_WATCHOSSIMULATOR;
 }
 
 // ---------- SimRun

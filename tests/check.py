@@ -51,7 +51,6 @@ AFFECTS = {
     'src/host/simrund/sim2host/motionhost': 'motion',
     'src/host/simrund/sim2host/pasteboardhost': 'cli keyboard pasteboard share',
 
-    'src/sim/simpair/': 'watchconnectivity',
     'src/sim/simstore/': 'system',
     'src/sim/shims/camera/': 'camera conditions share showcase',
     'src/sim/shims/containermanagerd/': 'containers daemons profiles system',
@@ -61,7 +60,6 @@ AFFECTS = {
     'src/sim/shims/sharingd/': 'share',
     'src/sim/shims/storekitd/': 'daemons system',
     'src/sim/shims/tccd/': TCC,
-    'src/sim/shims/wcd/': 'watchconnectivity',
     'src/sim/shims/webinspectord/': 'daemons system',
     'src/sim/shims/widgets/': 'home system widgets',
     'src/sim/shims/xctest/': 'xctest',
@@ -74,7 +72,6 @@ AFFECTS = {
     'src/sim/shims/app/keychain/': 'cli determinism isolation keychain system',
     'src/sim/shims/app/locale/': 'locale sliders-locale system',
     'src/sim/shims/app/motion/': 'motion',
-    'src/sim/shims/app/mps/': 'mps',
     'src/sim/shims/app/pboard/': 'cli keyboard pasteboard share',
     'src/sim/shims/app/reload/': 'build reload',
     'src/sim/shims/app/springboard/': 'home springboard system widgets xctest',
@@ -84,7 +81,6 @@ AFFECTS = {
                                  'system widgets xctest',
     'src/sim/shims/app/tcc/': TCC,
     'src/sim/shims/app/textinput/': TEXT,
-    'src/sim/shims/app/watch/': 'watchconnectivity',
     'src/sim/shims/app/webkit/': 'determinism network-offline system webview xctest',
 
     'tests/apps/': 'apps',
@@ -104,8 +100,6 @@ AFFECTS = {
     'tests/apps/swiftui/': ALL,
     'tests/apps/systemtest/': 'apps cli isolation springboard system xctest',
     'tests/apps/systemuikit/': 'apps system',
-    'tests/apps/wcphone/': 'apps watchconnectivity',
-    'tests/apps/wcwatch/': 'apps watchconnectivity',
     'tests/apps/webtest/': 'apps determinism system webview xctest',
     'tests/audio/': '', 'tests/fidelity/': '', 'tests/reference/': '',
     'tests/camera/': 'camera',
@@ -120,7 +114,6 @@ AFFECTS = {
     'tests/launch/': 'launch',
     'tests/locale/': 'locale',
     'tests/motion/': 'motion',
-    'tests/mps/': 'mps',
     'tests/net/': 'isolation network',
     'tests/pboard/': 'pasteboard',
     'tests/reload/': 'build reload',
@@ -310,11 +303,9 @@ class Runner:
 
     def unmet(self, check):
         for need in str(check.options.get('needs', '')).split(','):
-            if need == 'watchos' and not any(r.get('platform') == 'watchOS' for r in self.runtimes):
-                return 'no watchOS runtime'
             if need == 'network' and not online():
                 return 'no network'
-            if need not in ('', 'watchos', 'network'):
+            if need not in ('', 'network'):
                 raise Failed(f'unknown need "{need}"')
         if 'min' in check.options and version(self.runtime['version']) < version(check.options['min']):
             return f"needs iOS {check.options['min']}"

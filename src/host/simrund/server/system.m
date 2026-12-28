@@ -16,8 +16,8 @@ NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run) {
 }
 
 // A copy of simstore in a bundle that says it is the app: storekitd knows its clients by theirs. nil if the app is gone.
-static NSString *StoreProgram(NSString *ident, NSString *root) {
-  NSString *shared = [[SREnvironment deviceDataDirectoryForPlatform:[SRRuntime runtimeAtRoot:root].platform] stringByAppendingPathComponent:@"Library/SimRun"];
+static NSString *StoreProgram(NSString *ident) {
+  NSString *shared = [SREnvironment.dataDirectory stringByAppendingPathComponent:@"Library/SimRun"];
   NSString *app = [NSDictionary dictionaryWithContentsOfFile:[[shared stringByAppendingPathComponent:@"Apps"] stringByAppendingPathComponent:ident]][@"path"];
   NSString *info = [app stringByAppendingPathComponent:@"Info.plist"], *name = [NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleExecutable"];
   if (!name) {
@@ -25,7 +25,7 @@ static NSString *StoreProgram(NSString *ident, NSString *root) {
   }
   NSFileManager *fm = NSFileManager.defaultManager;
   NSString *bundle = [[shared stringByAppendingPathComponent:@"Stores"] stringByAppendingPathComponent:[ident stringByAppendingPathExtension:@"app"]];
-  NSString *program = [bundle stringByAppendingPathComponent:name], *tool = SRToolPath(@"simstore", root);
+  NSString *program = [bundle stringByAppendingPathComponent:name], *tool = [SREnvironment.libraryDirectory stringByAppendingPathComponent:@"simstore"];
   NSString *copy = [bundle stringByAppendingPathComponent:@"Info.plist"];
   if ([fm contentsEqualAtPath:info andPath:copy] && [fm contentsEqualAtPath:tool andPath:program]) {   // another profile's may run
     return program;
@@ -138,7 +138,7 @@ static NSString *StoreRuntime(NSString *container) {
   SRRequest *ended = nil;
   [self instanceToLookAt:ident profile:profile ?: @"default" ended:&ended error:nil];
   NSString *root = ended.runtimeRoot ?: StoreRuntime(container) ?: SREnvironment.runtimeRoot;
-  NSString *program = err ? nil : StoreProgram(ident, root);
+  NSString *program = err ? nil : StoreProgram(ident);
   if (!program) {
     [client finish:err ?: SRError(@"failed", @"The bundle of %@ is gone from where it ran: run it again first", ident)];
     return;

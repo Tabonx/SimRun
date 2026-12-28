@@ -95,9 +95,6 @@ static id sr_initLayout(id self, SEL _cmd, CGRect frame) {
 }
 
 void SRKeyboardStart(void) {
-  if (SRIsWatch()) {
-    return;
-  }
   Class handle = NSClassFromString(@"RBSProcessHandle");
   Method current = SRMethod(object_getClass(handle), NSSelectorFromString(@"currentProcess"), "@@:");
   if (current && [handle instancesRespondToSelector:@selector(initWithInstance:auditToken:bundleData:manageFlags:beforeTranslocationBundlePath:executablePath:cache:)]) {

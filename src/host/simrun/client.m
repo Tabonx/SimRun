@@ -189,8 +189,8 @@ static BOOL IsForServer(const char *variable) {
   return NO;
 }
 
-// Start `SimRun --serve` as a detached session leader, logging to ~/Library/Logs/SimRun/simrund.log. Its daemons, widgets and Watch
-// apps inherit its environment, also in later runs of others, so it gets only what is for it. It is responsible for itself, as when
+// Start `SimRun --serve` as a detached session leader, logging to ~/Library/Logs/SimRun/simrund.log. Its daemons and widgets
+// inherit its environment, also in later runs of others, so it gets only what is for it. It is responsible for itself, as when
 // it is opened from Finder: macOS asks for (and keeps) privacy permissions, the microphone's and others, for SimRun
 // and its apps, not for the terminal that ran simrun.
 static NSDictionary *StartServer(void) {

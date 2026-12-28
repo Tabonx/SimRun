@@ -60,7 +60,7 @@ Nearly all of a reload is the compiler: 0.4 s in an app of 6 files, 1.4 s in one
 
 ## Not supported
 
-- Optimized builds, app extensions and watchOS apps are untested.
+- Optimized builds and app extensions are untested.
 - Objective-C, C and resources. Macros and build phases that generate sources run only in a build.
 - A file with thread-local variables.
 - After a build with `xcodebuild` or Xcode, changes in other files than Swift aren't seen.

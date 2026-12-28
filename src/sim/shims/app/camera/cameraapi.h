@@ -1,6 +1,6 @@
 // cameraapi.h — the camera module's interface to camera.dylib (src/sim/shims/camera), which fakes AVFoundation capture
-// and UIImagePickerController(.camera). app.dylib keeps what must be in place from launch and needs no AVFoundation
-// (app.dylib is also the watchOS Simulator's library): the frames from simrund (include/camera.h), kTCCServiceCamera
+// and UIImagePickerController(.camera). app.dylib keeps what must be in place from launch and needs no AVFoundation:
+// the frames from simrund (include/camera.h), kTCCServiceCamera
 // and MobileGestalt's camera answers. Once AVFCapture is loaded (every UIKit process loads it), app.dylib loads
 // camera.dylib from its own directory and calls SRCameraInstall with SRCameraAPI. See docs/camera.md.
 #pragma once

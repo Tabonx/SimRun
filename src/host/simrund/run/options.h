@@ -4,7 +4,6 @@
 
 @interface SRRunOptions : NSObject
 @property (copy) NSString *runtime, *device;               // a build and an identifier; nil: what SimRun would choose
-@property BOOL watchApp;
 @property (copy) NSString *arguments, *environment;        // as typed: words as in a shell, and a NAME=value on each line
 @property (readonly) NSMutableDictionary<NSString *, NSString *> *variables;   // those of docs/reference.md that the sheet has controls for
 // Those of an app's profile (nil: the default one). One that has none starts with those of the default one.

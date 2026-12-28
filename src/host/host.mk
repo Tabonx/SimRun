@@ -1,8 +1,8 @@
 # src/host/host.mk — the Mac side: SimRun.app (simrund, the server and the interface, with everything it carries) and the
 # simrun command line.
 
-# simrund, one folder per part: server/ (the process: SRServer, its menus and clients), device/ (the simulated iPhone and
-# Apple Watch: runtimes, device types, data containers, pairing), sim2host/ (the Mac-side services each simns publishes
+# simrund, one folder per part: server/ (the process: SRServer, its menus and clients), device/ (the simulated iPhone:
+# runtimes, device types, data containers), sim2host/ (the Mac-side services each simns publishes
 # to the apps), apps/ (the builds and data of apps), session/ (a running app), interface/ (the other process), hub/ (its
 # window), run/ (how a person starts an app) and inspector/ (what a person sees and changes beside a run's window);
 # imports across folders name the folder.
@@ -64,7 +64,7 @@ $(SERVER_INFO): $(APP_INFO)
 	@plutil -replace CFBundleIdentifier -string $$(plutil -extract CFBundleIdentifier raw $<).server $@ && plutil -remove CFBundleDocumentTypes $@
 	@plutil -insert LSUIElement -bool true $@   # else it flashes in the Dock at each start, before main.m says so
 $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
-        $(WATCHLIBS) $(SKILL_FILES) mk/bundle.sh
+        $(SKILL_FILES) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
 	  Contents/Info.plist=$(APP_INFO) \
 	  Contents/MacOS/SimRun=$(BIN)/simrund \
@@ -75,8 +75,7 @@ $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrun
 	  $(if $(APP_NAMES),$(foreach d,Contents Contents/Helpers/SimRun.app/Contents,$(d)/Resources/en.lproj/=$(APP_NAMES))) \
 	  Contents/Helpers/=$(BIN)/simbox \
 	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns skills,Contents/Resources/=$(f)) \
-	  $(foreach f,$(BIN)/simns $(SIMLIBS),Contents/Resources/lib/=$(f)) \
-	  $(foreach f,$(WATCHLIBS),Contents/Resources/lib/watchos/=$(f))
+	  $(foreach f,$(BIN)/simns $(SIMLIBS),Contents/Resources/lib/=$(f))
 	@touch $@
 	@echo "built $@"
 

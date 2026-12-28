@@ -38,7 +38,7 @@ window, controlled with your mouse, trackpad and keyboard.
 
 - A Mac with Apple silicon
 - Xcode, with an iOS Simulator runtime installed (SimRun uses the newest one it finds; pick another in the
-  Settings, or for one app with Run With…). For Apple Watch apps, a watchOS Simulator runtime too
+  Settings, or for one app with Run With…)
 
 System Integrity Protection (SIP) can stay on, as macOS has it by default.
 
@@ -72,7 +72,7 @@ its own settings, permissions and data. `make RELEASE=1` builds SimRun itself, `
 while SimRun is open; quit and reopen it to pick up the new version. Until you do, apps in the old SimRun can't open the
 Mac's file panels (document pickers).
 
-To also build the sample apps into `build/apps/`, including Showcase, a tour of what SimRun can do, and its Watch app:
+To also build the sample apps into `build/apps/`, including Showcase, a tour of what SimRun can do:
 
 ```bash
 make test-apps
@@ -138,12 +138,6 @@ an hour with no apps running.
 - **Read what an app prints** in View ▸ Show Log (⌥⌘L), with a filter.
 - **Apps follow your Mac's language and region settings**: language, date and number formats, 24-hour time, and
   the first day of the week.
-- **Apple Watch apps run too.** Open a watchOS Simulator build (`Debug-watchsimulator`) like any app. It runs on the
-  newest watchOS runtime, in a window the size of the watch's screen. Scrolling with the mouse or trackpad turns the
-  Digital Crown. Text fields and the status bar clock aren't supported yet ([details](docs/watchos.md)).
-- **iPhone apps can bring their Watch app.** Turn on **Also run …** in **Run With…** (or pass `--with-watch-app` to
-  `simrun run`) and the Watch app in it runs on SimRun's Apple Watch with it, paired with its iPhone: WatchConnectivity
-  messages, application context and user info go between the two ([details](docs/pairing.md)).
 - **Run as a different iPhone or iPad**: choose **Run With…** and pick a **Device**. You
   can choose any device type the app's runtime supports. The app gets that model's screen size, safe areas and
   features such as the Dynamic Island. From the terminal, set `SIMRUN_DEVICE`:

@@ -4,14 +4,13 @@
 
 @implementation SRServer (Launch)
 // `base` (a client's environment) with the simulator environment for `r`'s runtime and device, the
-// libraries to inject (SIMNS_INSERT: SimRun's for the runtime's platform, then `extra`) and SimRun's framebuffer;
+// libraries to inject (SIMNS_INSERT: SimRun's, then `extra`) and SimRun's framebuffer;
 // then `overrides`.
 - (NSArray<NSString *> *)environmentFrom:(NSArray<NSString *> *)base for:(SRRequest *)r extraLibrary:(NSString *)extra
                                overrides:(NSDictionary<NSString *, NSString *> *)overrides {
-  SRPlatform platform = [SRRuntime runtimeAtRoot:r.runtimeRoot].platform ?: SRPlatformIOS;
   NSMutableDictionary *vars = [[SREnvironment simulatorVariablesForRoot:r.runtimeRoot deviceType:r.device] mutableCopy];
-  vars[@"SIMNS_INSERT"] = [SREnvironment injectedLibrariesForPlatform:platform extra:extra];
-  vars[@"SIMULATOR_FRAMEBUFFER_FRAMEWORK"] = [SREnvironment framebufferFrameworkForPlatform:platform];
+  vars[@"SIMNS_INSERT"] = [SREnvironment injectedLibrariesWithExtra:extra];
+  vars[@"SIMULATOR_FRAMEBUFFER_FRAMEWORK"] = [SREnvironment framebufferFramework];
   if (r.headless) {
     vars[@"SCRIPT_PRELOAD"] = @"1";   // it is there to be scripted: accessibility loads after its first frame (docs/scripting.md)
   }
@@ -171,7 +170,7 @@
   [self quit:r after:(pid_t)[r.request[@"while"] intValue]];
   [self copyAppOf:r then:^{
     SRRuntime *rt = [SRRuntime runtimeAtRoot:r.runtimeRoot];
-    r.problem = r.problem ?: rt ? [self runtimeProblemFor:r runtime:rt] : [NSString stringWithFormat:@"Not an iOS or watchOS Simulator runtime: %@", r.runtimeRoot];
+    r.problem = r.problem ?: rt ? [self runtimeProblemFor:r runtime:rt] : [NSString stringWithFormat:@"Not an iOS Simulator runtime: %@", r.runtimeRoot];
     [self makeWayFor:r then:^{
       r.problem = r.problem ?: r.client ? nil : [self openLogOf:r];
       r.problem = r.problem ?: [self giveDataTo:r];
@@ -283,13 +282,12 @@
 }
 
 - (NSArray<NSString *> *)appEnvironmentFrom:(NSArray<NSString *> *)env executable:(NSString *)exe profile:(NSString *)profile {
-  SRPlatform platform = [SRAppInfo platformOfExecutable:exe];
-  NSString *data = [SREnvironment deviceDataDirectoryForPlatform:platform], *ident = [SREnvironment containerIdentifierForExecutable:exe];
+  NSString *data = [SREnvironment dataDirectory], *ident = [SREnvironment containerIdentifierForExecutable:exe];
   NSString *home = [SREnvironment createContainerForIdentifier:ident profile:profile];
   env = [SREnvironment environment:env withOverrides:@{
     @"HOME": home, @"CFFIXED_USER_HOME": home, @"TMPDIR": [home stringByAppendingString:@"/tmp/"],
     @"SIMULATOR_SHARED_RESOURCES_DIRECTORY": data, @"IPHONE_SHARED_RESOURCES_DIRECTORY": data,
-    @"SIMRUN_SHARED": [SREnvironment sharedDirectoryForIdentifier:ident profile:profile platform:platform],
+    @"SIMRUN_SHARED": [SREnvironment sharedDirectoryForIdentifier:ident profile:profile],
   }];
   env = [SREnvironment environment:env withOverrides:[self displayVariablesForScene:env]];
   NSString *insert = nil;
@@ -314,7 +312,7 @@
   }
   [out addObject:@"XPC_SIMULATOR_LAUNCHD_NAME=dev.simrun.simns"];   // value unused; makes sim libxpc use our bootstrap port
   [out addObject:@"XPC_FLAGS=0x0"];
-  NSString *determinism = [SREnvironment determinismLibraryForPlatform:platform environment:out];
+  NSString *determinism = [SREnvironment determinismLibraryForEnvironment:out];
   if (insert.length && determinism) {   // first: the others start on the app's clock
     insert = [NSString stringWithFormat:@"%@:%@", determinism, insert];
   }
@@ -324,7 +322,7 @@
   return out;
 }
 
-// Why `r`'s executable can't run on `rt` (it is built for another platform's Simulator, or its minimum OS is newer:
+// Why `r`'s executable can't run on `rt` (its minimum OS is newer:
 // dyld would refuse to load it and the app would just exit), or nil.
 - (NSString *)runtimeProblemFor:(SRRequest *)r runtime:(SRRuntime *)rt {
   NSString *exe = r.argv.firstObject;
@@ -332,20 +330,14 @@
     exe = [r.cwd stringByAppendingPathComponent:exe];   // a client's path is relative to its cwd
   }
   NSString *name = r.title ?: r.argv.firstObject.lastPathComponent;
-  SRPlatform platform = [SRAppInfo platformOfExecutable:exe];
-  if (![platform isEqualToString:rt.platform]) {
-    return [NSString stringWithFormat:@"%@ is built for the %@ Simulator, and can't run on %@.", name, platform, rt.name];
-  }
   NSString *min = [SRAppInfo minimumOSVersionOfExecutable:exe];
   if (!min || [min compare:rt.version options:NSNumericSearch] != NSOrderedDescending) {
     return nil;
   }
   NSString *how = ![r.owner isEqual:SR_OWN]
       ? @"Run it on a newer runtime with simrun run --runtime (simrun runtimes lists them)."
-      : [platform isEqualToString:SRPlatformIOS]
-      ? @"Choose a newer system with Run With…, or for SimRun in its Settings."
-      : @"Choose a newer system with Run With….";
-  return [NSString stringWithFormat:@"%@ requires %@ %@ or later, but it would run on %@. %@", name, platform, min, rt.name, how];
+      : @"Choose a newer system with Run With…, or for SimRun in its Settings.";
+  return [NSString stringWithFormat:@"%@ requires iOS %@ or later, but it would run on %@. %@", name, min, rt.name, how];
 }
 
 // The screen `env` gives the app (SIMULATOR_MAINSCREEN_*), in points, for the app's window.
@@ -414,7 +406,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   if ([SRIsolation wantedBy:env]) {
     NSMutableArray *confined = [env mutableCopy];
     argv = [SRIsolation isolate:argv home:SRContainerOf(r)
-                         shared:[SREnvironment deviceDataDirectoryForPlatform:[SRAppInfo platformOfExecutable:exe]]
+                         shared:[SREnvironment dataDirectory]
                           files:[r.pickPresets ?: @[] arrayByAddingObjectsFromArray:r.writable ?: @[]] env:confined];
     env = confined;
   }
@@ -435,10 +427,6 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     [self refuse:r];
     return;
   }
-  SRNoteWatchApps(r.appPath);   // for WatchConnectivity: the watch apps SimRun knows
-  if (r.withWatchApp) {
-    [self launchWatchAppsOf:r];
-  }
   LOG(@"launched %@ pid %d%@%@", r.argv.firstObject.lastPathComponent, s.pid, r.profile ? [@" in profile " stringByAppendingString:r.profile] : @"",
       r.headless ? @", headless" : @"");
   [self record:r];
@@ -452,33 +440,6 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   r.onLaunch = nil;
   if (tell) {
     tell(err);
-  }
-}
-
-// An iPhone app's Watch apps (its Watch/ folder, as Xcode embeds them), run on the paired Apple Watch as installing the
-// app puts them there: each one that isn't running yet, with no window if the app has none, its output in its log.
-- (void)launchWatchAppsOf:(SRRequest *)r {
-  if (!r.appPath || ![[SRRuntime runtimeAtRoot:r.runtimeRoot].platform isEqualToString:SRPlatformIOS]) {
-    return;
-  }
-  NSString *dir = [r.appPath stringByAppendingPathComponent:@"Watch"];
-  for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
-    NSString *path = [dir stringByAppendingPathComponent:name];
-    if (![name.pathExtension isEqualToString:@"app"] || [SRAppInfo problemWithAppAtPath:path]) {
-      continue;
-    }
-    SRAppInfo *app = [SRAppInfo infoWithPath:path];
-    if (![app.platform isEqualToString:SRPlatformWatchOS] || [self launchesOf:app.bundleIdentifier profile:nil].count) {
-      continue;
-    }
-    if (![SREnvironment defaultRuntimeForPlatform:SRPlatformWatchOS]) {
-      LOG(@"%@ has a Watch app, but no watchOS runtime is installed", r.title);
-      return;
-    }
-    LOG(@"running %@'s Watch app %@", r.title, app.name);
-    NSMutableDictionary *d = [@{ @"argv": @[ app.path ], @"env": [SREnvironment processEnvironment], @"headless": @(r.headless) } mutableCopy];
-    d[@"owner"] = r.owner;
-    [self start:d replacing:nil opening:r.opening];
   }
 }
 

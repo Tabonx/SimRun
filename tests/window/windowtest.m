@@ -1147,7 +1147,7 @@ static void TestData(void) {
 }
 
 static void TestKeychain(void) {
-  NSString *file = [[SREnvironment sharedDirectoryForIdentifier:@"dev.test.notes" profile:nil platform:SRPlatformIOS] stringByAppendingPathComponent:@SRKC_FILE];
+  NSString *file = [[SREnvironment sharedDirectoryForIdentifier:@"dev.test.notes" profile:nil] stringByAppendingPathComponent:@SRKC_FILE];
   Expect([SRKeychainItemsOf(@"dev.test.notes", nil) isEqual:@[]] && ![NSFileManager.defaultManager fileExistsAtPath:file.stringByDeletingLastPathComponent], @"looking makes files");
   NSDictionary * (^password)(NSString *, NSString *) = ^(NSString *uuid, NSString *creator) {
     return @{ @"class": @"genp", @"uuid": uuid, @"creator": creator, @"attributes": @{ @"acct": @"anna@example.com", @"svce": @"sync" }, @"value": @"SECRET" };

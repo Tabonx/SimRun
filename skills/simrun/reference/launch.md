@@ -34,5 +34,4 @@ build in a SimRun checkout, it may be old: `simrun status` shows which SimRun yo
 ## Limits
 
 - The app must use scenes: a SwiftUI `App`, or a UIKit app with a `UIScene` configuration.
-- A watchOS app built for `generic/platform=watchOS Simulator` runs too. `app.crown(delta)` turns its Digital Crown. Its
-  text fields can't be typed into. `run --with-watch-app` runs an iPhone app together with its Watch app.
+- watchOS apps don't run. An iPhone app runs without the Watch app in it.

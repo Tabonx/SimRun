@@ -4,7 +4,7 @@
 #import <Foundation/Foundation.h>
 #import "device/environment.h"
 
-NSArray<SRPlatform> *SRPlatforms(void);
+#define SRStatePart @"iOS"   // the folder of a saved state with its app groups and keychain items
 
 // <data>/States/<bundle ID>, with a directory for each state
 NSString *SRStatesOf(NSString *identifier);
@@ -23,8 +23,8 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
 // (server/state.m) deletes these files, groups and keychain items and no others, and question.h asks for them.
 @interface SRDataLoss : NSObject
 @property (readonly) NSString *container;                                                          // nil: there is none
-@property (readonly) NSDictionary<SRPlatform, NSDictionary<NSString *, NSString *> *> *groups;     // as SRAppGroupsIn()
-@property (readonly) NSDictionary<SRPlatform, NSArray<NSDictionary *> *> *keychainItems;           // as in keychain.h
+@property (readonly) NSDictionary<NSString *, NSString *> *groups;     // as SRAppGroupsIn()
+@property (readonly) NSArray<NSDictionary *> *keychainItems;           // as in keychain.h, nil: there is no file, or it is damaged
 @property (readonly) NSString *problem;   // why it can't be replaced, nil: it can
 @property (readonly) BOOL isNothing;
 - (instancetype)initWithIdentifier:(NSString *)identifier profile:(NSString *)profile from:(NSString *)from;

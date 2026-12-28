@@ -9,12 +9,11 @@
 
 // IconServices (private): the icon pipeline SpringBoard itself renders home-screen icons with (macOS ships the same
 // framework). It reads the bundle's icon (asset catalog incl. Icon Composer layer stacks, or CFBundleIconFiles PNGs) and
-// applies the platform's recipe: for iOS a continuous-corner mask, Liquid Glass edge lighting, dark appearance; for
-// watchOS a full-bleed circle (ISwatchOSAppRecipe, as Carousel's home screen draws it).
+// applies the platform's recipe: for iOS a continuous-corner mask, Liquid Glass edge lighting, dark appearance.
 @interface ISImageDescriptor : NSObject
 - (instancetype)initWithSize:(CGSize)size scale:(double)scale;
-@property unsigned long long platformStyle;   // the recipe: 1 iOS (full-bleed squircle), 4 watchOS (full-bleed circle),
-                                              // 3 macOS; others this platform's (-[ISImageDescriptor platform])
+@property unsigned long long platformStyle;   // the recipe: 1 iOS (full-bleed squircle), 3 macOS;
+                                              // others this platform's (-[ISImageDescriptor platform])
 @property long long appearance;               // 0 light, 1 dark
 @end
 @interface ISBundleIcon : NSObject
@@ -121,17 +120,17 @@ static BOOL IsUnsealed(NSString *app) {
   BOOL encrypted;
   switch (Arm64Platform([path stringByAppendingPathComponent:exe], NULL, &encrypted)) {
     case PLATFORM_IOSSIMULATOR:
-      case PLATFORM_WATCHOSSIMULATOR:
-        return nil;
+      return nil;
     case PLATFORM_IOS:   // SimRun runs a converted copy (devicebuild.h)
       return encrypted ? @"This is an encrypted App Store build. SimRun can run builds for iPhone/iPad devices from Xcode or for "
                           "development, ad hoc or enterprise distribution, not App Store ones." : nil;
     case PLATFORM_WATCHOS:
-      return @"This is a build for Apple Watch devices. SimRun runs watchOS apps built for the watchOS Simulator.";
+    case PLATFORM_WATCHOSSIMULATOR:
+      return @"This is a watchOS app. SimRun runs iOS apps only.";
     case 0:
-      return @"The executable has no arm64 slice (SimRun needs an arm64 iOS or watchOS Simulator build).";
+      return @"The executable has no arm64 slice (SimRun needs an arm64 iOS Simulator build).";
     default:
-      return @"The executable isn't built for the iOS or watchOS Simulator.";
+      return @"The executable isn't built for the iOS Simulator.";
   }
 }
 
@@ -144,10 +143,6 @@ static BOOL IsUnsealed(NSString *app) {
                     : [NSString stringWithFormat:@"%u.%u", v >> 16, (v >> 8) & 0xff];
 }
 
-+ (SRPlatform)platformOfExecutable:(NSString *)path {
-  return Arm64Platform(path, NULL, NULL) == PLATFORM_WATCHOSSIMULATOR ? SRPlatformWatchOS : SRPlatformIOS;
-}
-
 + (instancetype)infoWithPath:(NSString *)path {
   SRAppInfo *a = [SRAppInfo new];
   NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
@@ -155,32 +150,14 @@ static BOOL IsUnsealed(NSString *app) {
   a->_name = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: path.lastPathComponent.stringByDeletingPathExtension;
   a->_bundleIdentifier = info[@"CFBundleIdentifier"] ?: @"";
   a->_executablePath = [path stringByAppendingPathComponent:info[@"CFBundleExecutable"] ?: @""];
-  uint32_t platform = Arm64Platform(a->_executablePath, NULL, NULL);
-  a->_runsAsCopy = platform == PLATFORM_IOS || IsUnsealed(path);
-  a->_platform = platform == PLATFORM_WATCHOSSIMULATOR ? SRPlatformWatchOS : SRPlatformIOS;
-  NSMutableArray *watchApps = [NSMutableArray array];
-  if ([a->_platform isEqualToString:SRPlatformIOS]) {
-    NSString *dir = [path stringByAppendingPathComponent:@"Watch"];
-    for (NSString *name in [[NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil] sortedArrayUsingSelector:@selector(compare:)]) {
-      NSString *w = [dir stringByAppendingPathComponent:name];
-      if (![name.pathExtension isEqualToString:@"app"] || [self problemWithAppAtPath:w]) {
-        continue;   // a device build's: not run
-      }
-      SRAppInfo *watch = [SRAppInfo infoWithPath:w];
-      if ([watch.platform isEqualToString:SRPlatformWatchOS]) {
-        [watchApps addObject:watch];
-      }
-    }
-  }
-  a->_watchApps = watchApps;
-  a->_icon = [self iconForBundle:path watch:[a->_platform isEqualToString:SRPlatformWatchOS]];
+  a->_runsAsCopy = Arm64Platform(a->_executablePath, NULL, NULL) == PLATFORM_IOS || IsUnsealed(path);
+  a->_icon = [self iconForBundle:path];
   return a;
 }
 
-// The app icon as SpringBoard (or a watch app's as Carousel) draws it, rendered by IconServices with the iOS (watchOS)
-// recipe. An app without an icon gets iOS's placeholder (GenericAppIcon_iOS), not macOS's generic app icon, in the
-// watch's circle for a watch app. The image renders lazily, per appearance (iOS) and pixel size.
-+ (NSImage *)iconForBundle:(NSString *)path watch:(BOOL)watch {
+// The app icon as SpringBoard draws it, rendered by IconServices with the iOS recipe. An app without an icon gets iOS's
+// placeholder (GenericAppIcon_iOS), not macOS's generic app icon. The image renders lazily, per appearance and pixel size.
++ (NSImage *)iconForBundle:(NSString *)path {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     dlopen("/System/Library/PrivateFrameworks/IconServices.framework/IconServices", RTLD_LAZY);
@@ -206,8 +183,8 @@ static BOOL IsUnsealed(NSString *app) {
         }
       }
       ISImageDescriptor *d = [[NSClassFromString(@"ISImageDescriptor") alloc] initWithSize:r.size scale:scale];
-      d.platformStyle = watch ? 4 : 1;
-      d.appearance = dark && !watch;   // a watch has no dark icons
+      d.platformStyle = 1;
+      d.appearance = dark;
       [icon prepareImageForDescriptor:d];
       img = (__bridge id)[icon CGImageForDescriptor:d];
       if (!img) {

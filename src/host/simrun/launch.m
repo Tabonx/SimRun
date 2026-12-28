@@ -29,12 +29,12 @@ NSString *RunRequest(NSArray<NSString *> *args, NSDictionary<NSString *, NSStrin
                                         @"--headless": @"headless", @"--sandbox": @"sandbox", @"--mute": @"mute", @"--pick": @"pick",
                                         @"--mic": @"mic", @"--mic-loop": @"micLoop",
                                         @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
-                                        @"--with-watch-app": @"withWatchApp", @"--reload": @"reload", @"--set": @"set", @"--detach": @"detach",
+                                        @"--reload": @"reload", @"--set": @"set", @"--detach": @"detach",
                                         @"--wait-for": @"waitFor", @"--timeout": @"timeout", @"--open-url": @"openURL", @"--while": @"while" } mutableCopy];
   [names addEntriesFromDictionary:DeterminismOptions()];
   [names addEntriesFromDictionary:capture ?: @{}];
   NSString *err = ParseOptions(args, names,
-                               [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--with-watch-app", @"--detach", nil],
+                               [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--detach", nil],
                                [NSSet setWithObjects:@"--pick", @"--set", @"-d", @"--device", capture ? @"--only" : nil, nil],
                                YES, o, rest);
   if (err || !rest.count) {

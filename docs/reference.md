@@ -58,7 +58,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `state list` | `states`: the same |
 | `capture` | `folder`, `page`, `sheets`, `pictures`: `name`, `state`, `device`, `settings`, `picture`, `moving`, `error`, `changes`, `new`, `notes`; `failed`, `changed`, `seconds` |
 | `profiles`, `profiles delete` | `apps`: `id`, `profiles`; `deleted` |
-| `runtimes` | `runtimes`: `name`, `platform`, `version`, `build`, `root`, `current` |
+| `runtimes` | `runtimes`: `name`, `version`, `build`, `root`, `current` |
 | `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
 | `openurl`, `push`, `notifications tap` | an app, if it was launched for it |
 | `notifications` | `permission`, `badge`, `pending` and `delivered`: `id`, `title`, `body`, `next` or `date` |
@@ -117,7 +117,7 @@ environment of its `simrun run`, or of its Run sheet. Neither gets the variables
 | Server | Effect |
 |---|---|
 | `SIMRUND_SOCKET`, `SIMRUN_DATA`, `SIMRUND_LOG` | the socket, data directory and log of a server of its own, as `tools/sandbox` sets them. A log over 10 MB is moved to `.old` |
-| `SIMRUN_RUNTIME_ROOT`, `SIMRUN_WATCH_RUNTIME_ROOT` | the default runtimes, instead of the Settings' and the newest watchOS one |
+| `SIMRUN_RUNTIME_ROOT` | the default runtime, instead of the Settings' |
 | `SIMRUN_DEVICE` | the default device type, by identifier or name |
 | `SIMRUN_LAUNCH_SERVICES`, `SIMRUN_SHADERS`, `SIMRUN_METRICS` | folders for what the runtime takes long to make (default in `~/Library/Caches/dev.simrun.SimRun`) |
 | `SIMRUND_IDLE`, `SIMRUN_APP_IDLE`, `SIMRUN_PROFILE_IDLE` | seconds until an idle server quits (3600), an unused app is quit (1800), a profile that only headless runs used is deleted (a week); 0: never |
@@ -143,11 +143,11 @@ environment of its `simrun run`, or of its Run sheet. Neither gets the variables
 | `OS_ACTIVITY_DT_MODE=1` | `os_log` and `NSLog` on stderr |
 
 `<MODULE>_DISABLE=1` leaves a module of `app.dylib` out: `LOCALE`, `STATUSBAR`, `KEYBOARD`, `PBOARD`, `DRAG`, `DOCPICKER`,
-`KEYCHAIN`, `NETWORK`, `WEBKIT`, `MPS`, `SCRIPT`, `CAMERA`, `MOTION`, `RELOAD`, `CONFORMANCES`. The app then behaves as in Apple's
+`KEYCHAIN`, `NETWORK`, `WEBKIT`, `SCRIPT`, `CAMERA`, `MOTION`, `RELOAD`, `CONFORMANCES`. The app then behaves as in Apple's
 Simulator, or as without the daemon. `XPCSERVICES_DISABLE=1` leaves out the shader compiler.
 
 `<MODULE>_VERBOSE=1` traces one to stderr: `HID`, `TEXTINPUT`, `SIMFB`, `SCENES`, `PBOARD`, `DRAG`, `DOCPICKER`, `KEYCHAIN`,
-`SYSTEM`, `WEBKIT`, `MPS`, `SCRIPT`, `RELOAD`, `TCC`, `AUDIO`, `CAMERA`, `MOTION`, `LOCALE`, `CONTAINER`, `WATCH`, `NETWORK`,
+`SYSTEM`, `WEBKIT`, `SCRIPT`, `RELOAD`, `TCC`, `AUDIO`, `CAMERA`, `MOTION`, `LOCALE`, `CONTAINER`, `NETWORK`,
 `XPCSERVICES`, `XCTEST`, and `DETERMINISM` (`2`: each step of a manual clock).
 
 ## Known gaps
@@ -162,5 +162,7 @@ Each document ends with what its part doesn't support. The rest:
   Simulator.
 - Background URLSession transfers go on while the app isn't running, but it isn't relaunched when they finish. Two profiles of an
   app share them, as nsurlsessiond knows apps by bundle ID.
+- watchOS apps don't run. An iPhone app runs without its Watch app, and its `WCSession` never activates.
+- MPSGraph aborts the app, and Core ML on the GPU can return zeros, as in the Simulator.
 - Of app extensions only widgets run. Embedded frameworks are untested.
 - Apps must adopt the UIScene life cycle.

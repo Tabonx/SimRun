@@ -190,7 +190,7 @@ static UIInterfaceOrientation SRResolveOrientation(void) {
   id client = SRClientSettings();
   BOOL known = [client respondsToSelector:@selector(supportedInterfaceOrientations)] && [client supportedInterfaceOrientations];
   UIInterfaceOrientationMask mask = known ? [client supportedInterfaceOrientations] : SRInfoPlistOrientations();
-  if (!NSClassFromString(@"BSCanonicalOrientationMapResolver") || !mask || SRIsWatch()) {
+  if (!NSClassFromString(@"BSCanonicalOrientationMapResolver") || !mask) {
     return SRDeviceOrientation();
   }
   return SRResolve(mask, known ? [client interfaceOrientation] : UIInterfaceOrientationUnknown);
@@ -371,34 +371,12 @@ static void SRReportLayers(void) {
 @end
 
 // ---------------------------------------------------------------- scene settings
-// watchOS: Carousel's own metrics for the display (safe area, system minimum margin, artwork subtype), which it sets on
-// every app scene; NULL off watchOS
-typedef void (*SRConfigureWatchSceneSettings)(id settings);
-static SRConfigureWatchSceneSettings SRWatchSceneMetrics(void) {
-  static SRConfigureWatchSceneSettings f;
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    if (SRIsWatch()) {
-      f = (SRConfigureWatchSceneSettings)dlsym(RTLD_DEFAULT, "CSLUIKitSceneMetricsConfigureSceneSettingsForCurrentDisplay");
-    }
-    if (SRIsWatch() && !f) {
-      LOG("no CSLUIKitSceneMetricsConfigureSceneSettingsForCurrentDisplay: the iPhone's safe area");
-    }
-  });
-  return f;
-}
-
 static void SRApplySettings(id<SRMutableSceneSettings> s) {
   UIInterfaceOrientation orient = gOrientation = SRResolveOrientation();
   [s setFrame:CGRectMake(0, 0, gW, gH)];
   [s setLevel:1];
   [s setInterfaceOrientation:orient];
-  if ([(id)s respondsToSelector:@selector(setDeactivationReasons:)] && SRWatchSceneMetrics()) {
-    [s setDeactivationReasons:0];
-    [s setCanShowAlerts:YES];
-    SRWatchSceneMetrics()(s);
-    [s setPersistenceIdentifier:gSceneID];
-  } else if ([(id)s respondsToSelector:@selector(setDeactivationReasons:)]) {
+  if ([(id)s respondsToSelector:@selector(setDeactivationReasons:)]) {
     [s setDeactivationReasons:0];
     [s setDeviceOrientation:SRDeviceOrientation()];
     Class resolver = NSClassFromString(@"BSCanonicalOrientationMapResolver");
@@ -412,18 +390,6 @@ static void SRApplySettings(id<SRMutableSceneSettings> s) {
     [s setPersistenceIdentifier:gSceneID];
     SRShellApplySettings(s, CGSizeMake(gW, gH), orient, gStatusBarHidden);
   }
-}
-
-// The scene's specification and transition contexts: UIKit's, as SpringBoard uses them; on watchOS, Carousel's
-// (CarouselUIServices' spec, whose settings are PepperUICore's PUICApplicationSceneSettings, which watch apps' UIKit
-// expects: UIKit's settings lack -keepsContextsInBackground).
-static Class SRSceneSpecificationClass(void) {
-  Class c = SRIsWatch() ? NSClassFromString(@"CUISWKApplicationSceneSpecification") : nil;
-  return c ?: NSClassFromString(@"UIApplicationSceneSpecification");
-}
-static id SRNewTransitionContext(void) {
-  Class c = SRIsWatch() ? NSClassFromString(@"PUICApplicationSceneTransitionContext") : nil;
-  return [c ?: NSClassFromString(@"UIApplicationSceneTransitionContext") new];
 }
 
 static void SRScenesFill(id transitionContext, NSSet *actions);
@@ -442,7 +408,7 @@ void SRScenesSettingsChanged(BOOL turned) {
 static void SRCreateScene(void) {
   Class ParamsC = NSClassFromString(@"FBSMutableSceneParameters");
   Class IdentityC = NSClassFromString(@"FBSSceneIdentity");
-  id spec = [SRSceneSpecificationClass() specification];
+  id spec = [NSClassFromString(@"UIApplicationSceneSpecification") specification];
   id params = [ParamsC parametersForSpecification:spec];
   // UIScreen.mainScreen is backed by the render server's FBSDisplayConfiguration; the scene must use the same display
   // identity.
@@ -456,7 +422,7 @@ static void SRCreateScene(void) {
   }];
   gCurrentSettings = [[params settings] copy];
   id identity = gIdentity = [IdentityC identityForIdentifier:gSceneID workspaceIdentifier:@"com.apple.frontboard.systemappservices"];
-  id tc = SRNewTransitionContext();
+  id tc = [NSClassFromString(@"UIApplicationSceneTransitionContext") new];
   SRScenesFill(tc, SRSystemLaunchActions());
   VLOG("createScene %s %gx%g@%g display=%s", gSceneID.UTF8String, gW, gH, gScale, dc ? "main" : "nil");
   [gScenesClient createSceneWithIdentity:identity parameters:params transitionContext:tc completion:^(id err) {
@@ -486,7 +452,7 @@ static void SRSendSettings(void (^change)(id settings), NSSet *actions, dispatch
   id newSettings = [m copy];
   id diff = [NSClassFromString(@"FBSSceneSettingsDiff") diffFromSettings:gCurrentSettings toSettings:newSettings];
   gCurrentSettings = newSettings;
-  id tc = SRNewTransitionContext();
+  id tc = [NSClassFromString(@"UIApplicationSceneTransitionContext") new];
   SRScenesFill(tc, actions);
   [gScenesClient sceneID:gIdentity updateWithSettingsDiff:diff transitionContext:tc completion:^(id err) {
     if (err) {
@@ -532,7 +498,7 @@ void SRScenesTerminate(void) {
   }
   SRWorkspaceAsync(^{
     VLOG("willTerminate");
-    [gScenesClient willTerminateWithTransitionContext:SRNewTransitionContext()];
+    [gScenesClient willTerminateWithTransitionContext:[NSClassFromString(@"UIApplicationSceneTransitionContext") new]];
   });
 }
 
@@ -739,9 +705,4 @@ void SRScenesStart(void) {
     gScale = atof(e);
   }
   gSceneID = [NSString stringWithFormat:@"sceneID:%@-default", NSBundle.mainBundle.bundleIdentifier ?: @"app"];
-  // watchOS: Carousel's scene identifier is the bundle identifier, and SPApplicationDelegate gives the scene its
-  // SPApplicationSceneDelegate (and with it the app's window) only when the session's persistent identifier is that
-  if (SRIsWatch() && NSBundle.mainBundle.bundleIdentifier) {
-    gSceneID = NSBundle.mainBundle.bundleIdentifier;
-  }
 }

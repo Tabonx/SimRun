@@ -119,7 +119,7 @@ SimRun drives storekitd through the `SKTestSession` of the runtime's StoreKitTes
 
 `NSUbiquitousKeyValueStore` never reaches iCloud. The app needs the entitlement `com.apple.developer.ubiquity-kvstore-identifier`,
 as in the Simulator. An account is a directory in `Library/SimRun/iCloud` of the shared data. A saved state has its name, not its
-values. The iPhone and the watch have accounts of their own. Signing in merges the values, the newer one of a key wins. Signing
+values. Signing in merges the values, the newer one of a key wins. Signing
 out deletes them from the profile. The change reasons are those of the runtime's own syncdefaultsd:
 
 | Reason | When |

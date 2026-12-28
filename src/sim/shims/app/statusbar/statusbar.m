@@ -264,9 +264,6 @@ void SRStatusBarUpdate(void) {
 }
 
 void SRStatusBarStart(void) {
-  if (SRIsWatch()) {
-    return;
-  }
   SRScenesSetClientSettingsHandler(^(id settings, long orientation) {
     static BOOL built;
     gClientSettings = settings;

@@ -16,9 +16,6 @@ static id RecordNil(id self, SEL _cmd) {
 static unsigned long long RecordZero(id self, SEL _cmd) {
   return 0;
 }
-static unsigned RecordWatchKitApplicationType(id self, SEL _cmd) {
-  return SRIsWatch() ? 1 : 0;
-}
 static id RecordURL(id self, SEL _cmd) {
   return RecordBundle(self).bundleURL;
 }
@@ -75,7 +72,6 @@ static Class RecordClass(void) {
   }
   Class fake = SRStubRecordClass(base, "SRApplicationRecord");
   // what is read of it, from the Info.plist
-  class_replaceMethod(fake, sel_registerName("watchKitApplicationType"), (IMP)RecordWatchKitApplicationType, "I@:");
   class_replaceMethod(fake, sel_registerName("URL"), (IMP)RecordURL, "@@:");
   class_replaceMethod(fake, sel_registerName("executableURL"), (IMP)RecordExecutableURL, "@@:");
   class_replaceMethod(fake, sel_registerName("dataContainerURL"), (IMP)RecordDataContainerURL, "@@:");

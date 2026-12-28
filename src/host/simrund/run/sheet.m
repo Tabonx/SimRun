@@ -124,7 +124,7 @@ static void Select(NSPopUpButton *menu, id value) {
   NSPopUpButton *_build, *_profile, *_device, *_system, *_start, *_clock, *_network, *_microphone, *_camera;
   NSTextField *_name, *_message;
   NSGridView *_form;
-  NSButton *_watchApp, *_dated, *_micLoop, *_cameraLoop, *_go, *_new;
+  NSButton *_dated, *_micLoop, *_cameraLoop, *_go, *_new;
   NSDatePicker *_date;
   NSTextView *_arguments, *_environment;
   NSDictionary<NSString *, NSButton *> *_switches;           // by variable: on while that isn't set
@@ -225,13 +225,12 @@ static NSMutableSet<SRRunSheet *> *shown;
   _name = [NSTextField textFieldWithString:SRFreeProfile(_run.build.identifier)];
   _name.delegate = self;
   [_name.widthAnchor constraintEqualToConstant:kFields].active = YES;
-  _watchApp = [self box:@""];
   _message = Note(@"");
   _new = SRBlockButton(@"Run in a New Profile", ^{
     [me goInNew];
   });
   _form = Form(@[ @[ Label(@"Build"), _build ], @[ Label(@"Profile"), _profile ], @[ Label(@"Name"), _name ], @[ Label(@"Device"), _device ],
-                  @[ Label(@"System"), _system ], @[ Label(@"Start with"), _start ], @[ Label(@"Watch app"), _watchApp ], @[ none, _message ], @[ none, _new ] ]);
+                  @[ Label(@"System"), _system ], @[ Label(@"Start with"), _start ], @[ none, _message ], @[ none, _new ] ]);
 
   _arguments = [SRRunField new];
   _environment = [SRRunField new];
@@ -349,12 +348,6 @@ static NSMutableSet<SRRunSheet *> *shown;
   [self fillOptions];
 }
 - (void)fillOptions {
-  NSArray<SRAppInfo *> *watch = _run.build.app.watchApps;
-  [self row:_watchApp shown:watch.count];
-  BOOL canWatch = [SREnvironment defaultRuntimeForPlatform:SRPlatformWatchOS] != nil;
-  _watchApp.title = canWatch ? [@"Also run " stringByAppendingString:watch.firstObject.name ?: @""] : @"Needs a watchOS Simulator runtime from Xcode";
-  _watchApp.enabled = canWatch;
-  _watchApp.state = canWatch && _options.watchApp;
   _arguments.string = _options.arguments;
   _environment.string = _options.environment;
   NSString *date = _options.variables[@"CLOCK_DATE"];
@@ -375,21 +368,20 @@ static NSMutableSet<SRRunSheet *> *shown;
   [self update];
 }
 - (void)fillSystems {
-  SRPlatform platform = _run.build.app.platform;
   [_system removeAllItems];
-  SRRuntime *own = [SREnvironment defaultRuntimeForPlatform:platform];
+  SRRuntime *own = [SREnvironment defaultRuntime];
   Add(_system, own ? [NSString stringWithFormat:@"%@ (Default)", own.name] : @"None Installed", nil);
-  for (SRRuntime *runtime in [SREnvironment installedRuntimesForPlatform:platform]) {
+  for (SRRuntime *runtime in [SREnvironment installedRuntimes]) {
     Add(_system, runtime.name, runtime.build);
   }
   if (_options.runtime && [_system indexOfItemWithRepresentedObject:_options.runtime] < 0) {
-    Add(_system, [NSString stringWithFormat:@"%@ %@ (Not Installed)", platform, _options.runtime], _options.runtime).tag = kMissing;
+    Add(_system, [NSString stringWithFormat:@"iOS %@ (Not Installed)", _options.runtime], _options.runtime).tag = kMissing;
   }
   Select(_system, _options.runtime);
   [self fillDevices];
 }
 - (void)fillDevices {
-  SRRuntime *runtime = _options.runtime ? [SREnvironment installedRuntimeWithBuild:_options.runtime] : [SREnvironment defaultRuntimeForPlatform:_run.build.app.platform];
+  SRRuntime *runtime = _options.runtime ? [SREnvironment installedRuntimeWithBuild:_options.runtime] : [SREnvironment defaultRuntime];
   SRDeviceType *own = [SREnvironment defaultDeviceTypeForRuntime:runtime];
   [_device removeAllItems];
   Add(_device, own ? [NSString stringWithFormat:@"%@ (Default)", own.name] : @"Default", nil);
@@ -571,8 +563,6 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
     [self fillDevices];
   } else if (sender == _device) {
     _options.device = value;
-  } else if (sender == _watchApp) {
-    _options.watchApp = _watchApp.state;
   } else if (sender == _microphone || sender == _camera) {
     BOOL camera = sender == _camera;
     if ([value isEqual:@YES]) {

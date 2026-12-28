@@ -142,7 +142,7 @@ static void ensure_host_connected(void) {
 }
 
 static BOOL camera_available(void) {
-  if (SRIsWatch() || !SRModuleOn(SRModuleCamera)) {
+  if (!SRModuleOn(SRModuleCamera)) {
     return NO;
   }
   ensure_host_connected();
@@ -316,7 +316,7 @@ static BOOL camera_copy_latest_frame(SRCameraFrame *outFrame) {
 // ---------------------------------------------------------------- MobileGestalt interposers
 
 static int gestalt_camera_override(CFStringRef question) {
-  if (!question || SRIsWatch() || !SRModuleOn(SRModuleCamera) || CFGetTypeID(question) != CFStringGetTypeID()) {
+  if (!question || !SRModuleOn(SRModuleCamera) || CFGetTypeID(question) != CFStringGetTypeID()) {
     return -1;
   }
   if (CFEqual(question, CFSTR("cameraRestriction"))) {
@@ -413,9 +413,6 @@ static void image_loaded(const struct mach_header *mh, intptr_t slide) {
 }
 
 void SRCameraStart(void) {
-  if (SRIsWatch()) {
-    return;
-  }
   gVerbose = getenv("CAMERA_VERBOSE") != NULL;
   const char *src = getenv("CAMERA_INPUT");
   if (src && *src) {

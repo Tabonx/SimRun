@@ -3,12 +3,12 @@
 # builds only what it needs, and -j works across all of it.
 #   make                equivalent to `make core`
 #   make core           SimRun.app (server + interface, simns, injected xpcservices.dylib and app.dylib, fake
-#                       SimFramebuffer, the same for watchOS) and the simrun CLI
+#                       SimFramebuffer) and the simrun CLI
 #   make host           simrund and simrun (build/bin; simrund runs from there too)
-#   make sim            the sim side, for the iOS and watchOS Simulators (build/bin/simns, build/lib)
+#   make sim            the sim side, for the iOS Simulator (build/bin/simns, build/lib)
 #   make tools          tools for working on SimRun (build/bin)
 #   make test-apps      sample/test apps (build/apps)
-#   make showcase       just the Showcase app and its Watch app (build/apps/Showcase.app)
+#   make showcase       just the Showcase app (build/apps/Showcase.app)
 #   make test-programs  test programs (build/tests)
 #   make test-bundles   test bundles for `simrun test` (build/xctest)
 #   make tests          test apps, test programs and test bundles
@@ -32,7 +32,7 @@ include tests/tests.mk
 all: core
 core: $(APP) $(BIN)/simrun
 host: $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox
-sim: $(BIN)/simns $(SIMLIBS) $(WATCHLIBS)
+sim: $(BIN)/simns $(SIMLIBS)
 tools: $(TOOLS)
 test-apps: $(TEST_APPS)
 showcase: $(APPS)/Showcase.app

@@ -69,7 +69,6 @@ static void SRAXPreload(void) {
 // ---------------------------------------------------------------- the bundles of the frameworks on the screen
 // mainbundles.axbundlemap: { items: [{ name, platforms: ["iOS"…], target: { name, type }, loadOrder? }] }
 static NSMutableDictionary *SRReadBundleMap(void) {
-  BOOL watch = [UIDevice.currentDevice.model hasPrefix:@"Apple Watch"];
   NSMutableDictionary *map = [NSMutableDictionary dictionary];
   for (NSString *file in @[ @"mainbundles", @"watchbundles" ]) {
     NSString *path = [SRBundlePath(@"x").stringByDeletingLastPathComponent stringByAppendingFormat:@"/%@.axbundlemap", file];
@@ -77,7 +76,7 @@ static NSMutableDictionary *SRReadBundleMap(void) {
     NSDictionary *root = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:NULL] : nil;
     for (NSDictionary *item in root[@"items"]) {
       NSString *target = item[@"target"][@"name"], *type = item[@"target"][@"type"], *name = item[@"name"];
-      if (target && name && [type isEqual:@"framework"] && [item[@"platforms"] containsObject:watch ? @"watchOS" : @"iOS"]) {
+      if (target && name && [type isEqual:@"framework"] && [item[@"platforms"] containsObject:@"iOS"]) {
         map[target] = [map[target] ?: @[] arrayByAddingObject:name];
       }
     }

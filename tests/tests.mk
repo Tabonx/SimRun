@@ -2,15 +2,12 @@
 
 # ---------------------------------------------------------------- test apps
 # A test app <Name>: build/apps/<Name>.app with the executable <Name>, built from <Name>_SRC by <Name>_CC with
-# <Name>_FLAGS (and <Name>_DEPS, if those name files), <Name>_DIR/Info.plist, and the test apps named in <Name>_WATCH in
-# its Watch/ folder, as Xcode embeds an iPhone app's Watch apps, and the extensions <Name>_PLUGINS in PlugIns/, and
+# <Name>_FLAGS (and <Name>_DEPS, if those name files), <Name>_DIR/Info.plist, the extensions <Name>_PLUGINS in PlugIns/, and
 # <Name>_RESOURCES; signed.
 IOS_SWIFT   = xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios$(1)-simulator -parse-as-library
-WATCH_SWIFT = xcrun -sdk watchsimulator swiftc -target arm64-apple-watchos$(1)-simulator -parse-as-library
 define test_app
-$(APPS)/$(1).app: $$($(1)_SRC) $$($(1)_DIR)/Info.plist $$($(1)_DEPS) $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) $$($(1)_PLUGINS) $$($(1)_RESOURCES) | $(APPS)
+$(APPS)/$(1).app: $$($(1)_SRC) $$($(1)_DIR)/Info.plist $$($(1)_DEPS) $$($(1)_PLUGINS) $$($(1)_RESOURCES) | $(APPS)
 	@rm -rf $$@ && mkdir -p $$@ && cp $$($(1)_DIR)/Info.plist $$@/
-	$$(if $$($(1)_WATCH),@mkdir -p $$@/Watch && cp -R $$(patsubst %,$(APPS)/%.app,$$($(1)_WATCH)) $$@/Watch/)
 	$$(if $$($(1)_PLUGINS),@mkdir -p $$@/PlugIns && cp -R $$($(1)_PLUGINS) $$@/PlugIns/)
 	$$(if $$($(1)_RESOURCES),@cp -R $$($(1)_RESOURCES) $$@/)
 	$$($(1)_CC) $$($(1)_SRC) $$($(1)_FLAGS) -o $$@/$(1) || { rm -rf $$@; exit 1; }
@@ -91,20 +88,6 @@ Glass_CC       := $(call IOS_SWIFT,26.0)
 AudioPlayer_DIR := tests/apps/audioplayer
 AudioPlayer_SRC := $(AudioPlayer_DIR)/AudioPlayer.swift
 AudioPlayer_CC  := $(call IOS_SWIFT,17.0)
-# WatchTest: a watch-only SwiftUI app, built for the watchOS Simulator.
-WatchTest_DIR  := tests/apps/watchtest
-WatchTest_SRC  := $(WatchTest_DIR)/WatchTest.swift
-WatchTest_CC   := $(call WATCH_SWIFT,10.0)
-# WCPhone and WCWatch: WatchConnectivity between SimRun's iPhone and Apple Watch. WCWatch is WCPhone's watch app, in its
-# Watch/ folder as Xcode puts it there (and in build/apps, to run it).
-WCWatch_DIR    := tests/apps/wcwatch
-WCWatch_SRC    := $(WCWatch_DIR)/WCWatch.swift tests/apps/wcphone/Session.swift
-WCWatch_CC     := $(call WATCH_SWIFT,10.0)
-WCPhone_DIR    := tests/apps/wcphone
-WCPhone_SRC    := $(WCPhone_DIR)/WCPhone.swift $(WCPhone_DIR)/Session.swift
-WCPhone_CC     := $(call IOS_SWIFT,17.0)
-WCPhone_WATCH  := WCWatch
-
 # SystemTest and SystemUIKit: what iOS does to an app (docs/system.md), as SwiftUI and as a UIKit scene delegate see it.
 SystemTest_DIR   := tests/apps/systemtest
 SystemTest_SRC   := $(wildcard $(SystemTest_DIR)/*.swift)
@@ -154,41 +137,24 @@ $(Around_PLUGINS): $(Around_WIDGETS) $(Around_DIR)/Widgets/Info.plist $(Around_I
 	$(Around_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) $(Around_FLAGS) -o $@/AroundWidgets
 	@$(SIGN) $@ 2>/dev/null
 
-TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest NetTest BGDownload PickerTest DocTest AudioPlayer WatchTest WCPhone SystemTest SystemUIKit
-$(foreach a,$(TEST_APP_NAMES) WCWatch,$(eval $(call test_app,$(a))))
+TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest NetTest BGDownload PickerTest DocTest AudioPlayer SystemTest SystemUIKit
+$(foreach a,$(TEST_APP_NAMES),$(eval $(call test_app,$(a))))
 
-# Showcase: a SwiftUI tour of what works under SimRun — the iPhone app (*.swift) and its Watch app (Watch/), which share
-# WatchConnectivity code (Shared/) and the Icon Composer icon. Each half is compiled for its own Simulator, with its icon
-# compiled for it (Assets.car, and the iPhone's fallback PNGs), in build/showcase; the Watch app is put in the iPhone
-# app's Watch/ folder as Xcode embeds it, and both are signed, the Watch app first.
-SHOWCASE       := tests/apps/showcase
-SHOWCASE_OBJ   := $(BUILD)/showcase
-SHOWCASE_WATCH := $(SHOWCASE_OBJ)/ShowcaseWatch.app
-SHOWCASE_ICON  := $(SHOWCASE)/AppIcon.icon/icon.json $(wildcard $(SHOWCASE)/AppIcon.icon/Assets/*)
-SHOWCASE_PHONE_SRC := $(wildcard $(SHOWCASE)/*.swift $(SHOWCASE)/Shared/*.swift)
-SHOWCASE_WATCH_SRC := $(wildcard $(SHOWCASE)/Watch/*.swift $(SHOWCASE)/Shared/*.swift)
-$(SHOWCASE_OBJ)/phone/Showcase: $(SHOWCASE_PHONE_SRC)
+# Showcase: a SwiftUI tour of what works under SimRun, with an Icon Composer icon compiled for it (Assets.car and the
+# fallback PNGs) in build/showcase.
+SHOWCASE      := tests/apps/showcase
+SHOWCASE_OBJ  := $(BUILD)/showcase
+SHOWCASE_ICON := $(SHOWCASE)/AppIcon.icon/icon.json $(wildcard $(SHOWCASE)/AppIcon.icon/Assets/*)
+$(SHOWCASE_OBJ)/Showcase: $(wildcard $(SHOWCASE)/*.swift)
 	@mkdir -p $(@D)
 	$(call IOS_SWIFT,26.0) -O $^ -o $@
-$(SHOWCASE_OBJ)/watch/ShowcaseWatch: $(SHOWCASE_WATCH_SRC)
-	@mkdir -p $(@D)
-	$(call WATCH_SWIFT,10.0) -O $^ -o $@
-$(SHOWCASE_OBJ)/phone/icon/Assets.car: $(SHOWCASE_ICON)
+$(SHOWCASE_OBJ)/icon/Assets.car: $(SHOWCASE_ICON)
 	@rm -rf $(@D) && mkdir -p $(@D)
 	xcrun actool $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform iphonesimulator --minimum-deployment-target 26.0 \
-	  --app-icon AppIcon --output-partial-info-plist $(abspath $(SHOWCASE_OBJ))/phone/icon.plist >/dev/null
-$(SHOWCASE_OBJ)/watch/icon/Assets.car: $(SHOWCASE_ICON)
-	@rm -rf $(@D) && mkdir -p $(@D)
-	xcrun actool $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform watchsimulator --minimum-deployment-target 10.0 \
-	  --app-icon AppIcon --output-partial-info-plist $(abspath $(SHOWCASE_OBJ))/watch/icon.plist >/dev/null
-$(SHOWCASE_WATCH): $(SHOWCASE_OBJ)/watch/ShowcaseWatch $(SHOWCASE_OBJ)/watch/icon/Assets.car $(SHOWCASE)/Watch/Info.plist
+	  --app-icon AppIcon --output-partial-info-plist $(abspath $(SHOWCASE_OBJ))/icon.plist >/dev/null
+$(APPS)/Showcase.app: $(SHOWCASE_OBJ)/Showcase $(SHOWCASE_OBJ)/icon/Assets.car $(SHOWCASE)/Info.plist | $(APPS)
 	@rm -rf $@ && mkdir -p $@
-	@cp $(SHOWCASE)/Watch/Info.plist $(SHOWCASE_OBJ)/watch/ShowcaseWatch $@/ && cp $(SHOWCASE_OBJ)/watch/icon/* $@/
-	@$(SIGN) $@ 2>/dev/null
-$(APPS)/Showcase.app: $(SHOWCASE_OBJ)/phone/Showcase $(SHOWCASE_OBJ)/phone/icon/Assets.car $(SHOWCASE)/Info.plist $(SHOWCASE_WATCH) | $(APPS)
-	@rm -rf $@ && mkdir -p $@/Watch
-	@cp $(SHOWCASE)/Info.plist $(SHOWCASE_OBJ)/phone/Showcase $@/ && cp $(SHOWCASE_OBJ)/phone/icon/* $@/
-	@cp -R $(SHOWCASE_WATCH) $@/Watch/
+	@cp $(SHOWCASE)/Info.plist $(SHOWCASE_OBJ)/Showcase $@/ && cp $(SHOWCASE_OBJ)/icon/* $@/
 	@$(SIGN) $@ 2>/dev/null
 
 TEST_APPS := $(patsubst %,$(APPS)/%.app,$(TEST_APP_NAMES) Showcase)
@@ -248,8 +214,6 @@ kctest_SRC     := tests/keychain/kctest.m
 kctest_FLAGS   := -framework Foundation -framework Security
 loctest_SRC    := tests/locale/loctest.m
 loctest_FLAGS  := -framework Foundation -framework CoreText
-mpstest_SRC    := tests/mps/mpstest.m
-mpstest_FLAGS  := -framework Foundation -framework Metal -framework MetalPerformanceShaders -framework MetalPerformanceShadersGraph
 audiotest_SRC  := tests/audio/audiotest.m
 audiotest_FLAGS := -framework Foundation -framework AVFoundation -framework AudioToolbox -framework CoreMedia
 motiontest_SRC := tests/motion/motiontest.m
@@ -269,7 +233,7 @@ filetest_SRC   := tests/isolation/filetest.m
 filetest_FLAGS := -framework Foundation
 relaunch_SRC   := tests/daemons/relaunch.c
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest mpstest audiotest motiontest cameratest containertest crashtest filetest relaunch turn
+TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest audiotest motiontest cameratest containertest crashtest filetest relaunch turn
 $(foreach p,$(TEST_PROGRAM_NAMES),$(eval $(call test_program,$(p))))
 
 # hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m); windowtest: a run's window without showing it

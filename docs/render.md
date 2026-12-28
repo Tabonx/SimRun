@@ -64,7 +64,7 @@ the client sees "Connection interrupted". `xpc_endpoint_copy_listener_port_4sim`
 
 `IOSURFACE_REMOTE_EMULATED=1` makes surfaces in the process, which the Mac's Metal can't use.
 
-An assertion of the Mac's Metal fires in SimRun and takes every app down ([mps.md](mps.md)).
+A shared `MTLHeap` makes the Mac's Metal assert in SimRun, which takes every app down.
 
 ## The shader compiler
 

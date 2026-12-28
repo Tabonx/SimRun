@@ -14,7 +14,6 @@ A wrong key lists all of them.
 - `time-zone` posts `NSSystemTimeZoneDidChange`, then `applicationSignificantTimeChange` and its notification, all on the main
   thread. A web page that is open keeps the old zone.
 - `voiceover=on` only tells the app. Nothing speaks and touches stay as they are.
-- Watch apps have no settings.
 
 ### The speed of animations
 

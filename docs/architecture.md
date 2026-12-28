@@ -1,8 +1,7 @@
 # Architecture
 
 SimRun runs unmodified iOS Simulator builds as plain macOS processes, with the Simulator's own UIKit, SwiftUI and QuartzCore.
-There is no `launchd_sim`, `backboardd` or Simulator.app. What they do for an app is reimplemented, mostly inside the app. watchOS
-Simulator apps run the same way, without Carousel ([watchos.md](watchos.md)).
+There is no `launchd_sim`, `backboardd` or Simulator.app. What they do for an app is reimplemented, mostly inside the app.
 
 It needs Apple silicon, Xcode with an iOS Simulator runtime, and apps that use the UIScene life cycle.
 
@@ -82,7 +81,6 @@ unused while Simulator or Device Hub is open. Quitting Device Hub shuts down eve
 - A device is a CoreSimulator device type. Its `capabilities.plist` (`SIMULATOR_CAPABILITIES`) is what MobileGestalt answers from.
   Without it there is no Dynamic Island, among others. Safe areas and bars are SpringBoard's for the device
   ([fidelity.md](fidelity.md#the-devices-metrics)).
-- An iPhone and an Apple Watch are paired once a watch app runs ([pairing.md](pairing.md)).
 
 ## Data containers
 
@@ -109,7 +107,7 @@ Checks are run with `make check CHECK="…"` ([checks.md](checks.md)). `CHANGED=
 | `src/host/simbox/`, `simrund/isolation/` | `--sandbox` | isolation | [reference.md](reference.md#sandbox) |
 | `src/host/simrund/server/` | requests, launches, profiles, records | runs launch profiles stress | above |
 | `src/host/simrund/session/` | an app's window, frames, input, templates | window launch | [launch.md](launch.md) |
-| `src/host/simrund/apps/`, `device/` | builds, device builds, runtimes, devices, pairing | apps first-launch | above |
+| `src/host/simrund/apps/`, `device/` | builds, device builds, runtimes, devices | apps first-launch | above |
 | `src/host/simrund/interface/`, `hub/`, `run/` | menu bar, settings, all runs, app pages, the Run sheet | hub app-page menu-bar runs | above |
 | `src/host/simrund/inspector/` | the inspector's tabs | conditions layers | [inspect.md](inspect.md) |
 | `src/host/simrund/crash/` | why an app died | crash | [reference.md](reference.md#crashes) |
@@ -118,19 +116,17 @@ Checks are run with `make check CHECK="…"` ([checks.md](checks.md)). `CHANGED=
 | `src/sim/simfb/`, `shims/app/render/`, `shims/xpcservices/` | display, render server, shader compiler | still unwatched | [render.md](render.md) |
 | `src/sim/simshell/` | asks SpringBoard for a device's metrics | metrics | [fidelity.md](fidelity.md#the-devices-metrics) |
 | `src/sim/simstore/`, `shims/storekitd/` | test purchases | system | [system.md](system.md#purchases) |
-| `src/sim/simpair/`, `shims/wcd/` | the paired watch | watchconnectivity | [pairing.md](pairing.md) |
 | `src/sim/shims/template/` | launch templates | launch conformances | [launch.md](launch.md) |
 | `src/sim/shims/determinism/`, `app/http/` | clock, seeds, recorded network | determinism network | [determinism.md](determinism.md) |
 | `src/sim/shims/widgets/`, `app/springboard/`, `runningboardd/`, `lsd/` | widgets and the runtime's SpringBoard | springboard home widgets | [springboard.md](springboard.md) |
 | `src/sim/shims/locationd/`, `tccd/`, `sharingd/`, `app/system/` | what iOS does to an app | system share | [system.md](system.md) |
 | `src/sim/shims/containermanagerd/`, `cfprefsd/` | app groups, preferences | containers | [simns.md](simns.md) |
-| `src/sim/shims/app/scenes/`, `watch/` | the app's scene | hello | [scenes.md](scenes.md), [watchos.md](watchos.md) |
+| `src/sim/shims/app/scenes/` | the app's scene | hello | [scenes.md](scenes.md) |
 | `src/sim/shims/app/hid/`, `textinput/` | touches, keys, text | input keyboard | [hid.md](hid.md), [textinput.md](textinput.md) |
 | `src/sim/shims/app/settings/`, `statusbar/`, `keyboard/` | `simrun set`, status bar, on-screen keyboard | animations keyboard | [fidelity.md](fidelity.md) |
 | `src/sim/shims/app/script/` | `simrun eval` | showcase swiftui overlays | [scripting.md](scripting.md) |
 | `src/sim/shims/app/reload/`, `swift/` | code into a running app, conformances | reload conformances | [hot-reload.md](hot-reload.md) |
 | `src/sim/shims/app/webkit/`, `webinspectord/` | web views | webview | [webkit.md](webkit.md) |
-| `src/sim/shims/app/mps/` | MPSGraph | mps | [mps.md](mps.md) |
 | `src/sim/shims/app/pboard/`, `drag/`, `docpicker/` | pasteboard, drags, file pickers | pasteboard documents overlays | [pasteboard.md](pasteboard.md), [dragdrop.md](dragdrop.md), [docpicker.md](docpicker.md) |
 | `src/sim/shims/app/audio/`, `tcc/`, `camera/`, `motion/` | sound, permissions, sensors | mute camera motion | [microphone.md](microphone.md), [camera.md](camera.md), [motion.md](motion.md) |
 | `src/sim/shims/app/keychain/` | the fake keychain | keychain | [keychain.md](keychain.md) |
