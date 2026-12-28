@@ -39,7 +39,7 @@ __attribute__((constructor)) static void Init(void) {
   SEL open = sel_registerName("initWithURL:queue:error:");
   __block id (*original)(id, SEL, NSURL *, id, NSError **) = NULL;
   if (build) {
-    original = (void *)SRReplace(objc_getClass("MCMSQLiteDB"), open, ^id(id db, NSURL *url, id queue, NSError **error) {
+    SRInstall(objc_getClass("MCMSQLiteDB"), open, SRSave(original), ^id(id db, NSURL *url, id queue, NSError **error) {
       NSString *name = [NSString stringWithFormat:@"%@-%@", url.lastPathComponent.stringByDeletingPathExtension, build];
       NSURL *own = [[url.URLByDeletingLastPathComponent URLByAppendingPathComponent:name] URLByAppendingPathExtension:url.pathExtension];
       return original(db, open, own, queue, error);

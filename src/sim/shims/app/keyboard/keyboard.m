@@ -82,8 +82,7 @@ static void CorrectInsets(void) {
     return;
   }
   SEL padding = sel_registerName("deviceSpecificPaddingForInterfaceOrientation:inputMode:");
-  __block UIEdgeInsets (*original)(Class, SEL, UIInterfaceOrientation, id);
-  original = (void *)SRReplace(object_getClass(impl), padding, ^UIEdgeInsets(Class self, UIInterfaceOrientation orientation, id mode) {
+  SRForward(object_getClass(impl), padding, original, UIEdgeInsets (*)(Class, SEL, UIInterfaceOrientation, id), ^UIEdgeInsets(Class self, UIInterfaceOrientation orientation, id mode) {
     id traits = [screenTraits traitsWithScreen:UIScreen.mainScreen orientation:orientation ignoreRemoteKeyboard:YES];
     NSInteger layoutClass = [traits defaultLayoutClassForScreenTraits];
     return layoutClass ? [self deviceSpecificPaddingForInterfaceOrientation:orientation layoutClass:layoutClass inputMode:mode]
@@ -95,7 +94,7 @@ static void CorrectInsets(void) {
 // left in a field, it would no longer correct in the others.
 static void LearnNoWords(void) {
   SEL set = sel_registerName("setWordLearningEnabled:");
-  __block void (*original)(id, SEL, BOOL) = (void *)SRReplace(NSClassFromString(@"TIKeyboardState"), set, ^(id self, BOOL enabled) {
+  SRForward(NSClassFromString(@"TIKeyboardState"), set, original, void (*)(id, SEL, BOOL), ^(id self, BOOL enabled) {
     original(self, set, NO);
   });
 }
@@ -107,7 +106,7 @@ static void TakeKeysAtOnce(void) {
   if (!SRMethod(layout, @selector(setLastTwoFingerTapTimestamp:), "v@:d")) {
     return;
   }
-  __block id (*original)(id, SEL, CGRect) = (void *)SRReplace(layout, @selector(initWithFrame:), ^id(id self, CGRect frame) {
+  SRForward(layout, @selector(initWithFrame:), original, id (*)(id, SEL, CGRect), ^id(id self, CGRect frame) {
     self = original(self, @selector(initWithFrame:), frame);
     [self setLastTwoFingerTapTimestamp:0];
     return self;

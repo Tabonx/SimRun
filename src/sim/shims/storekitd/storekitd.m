@@ -51,7 +51,7 @@ static void KeepSettings(Class manager) {
   };
   for (NSString *call in @[ @"setIntegerValue:forIdentifier:withContext:", @"setStoreKitError:forCategory:bundleID:" ]) {   // one takes a context
     BOOL context = [call hasSuffix:@"withContext:"];
-    __block void *(*set)(id, SEL, NSInteger, NSInteger, id) = (void *)SRReplace(manager, NSSelectorFromString(call), ^void *(id self, NSInteger value, NSInteger what, id app) {
+    SRForward(manager, NSSelectorFromString(call), set, void *(*)(id, SEL, NSInteger, NSInteger, id), ^void *(id self, NSInteger value, NSInteger what, id app) {
       NSString *identifier = context ? [app bundleID] : app;
       NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithDictionary:all[identifier]];
       settings[[NSString stringWithFormat:@"%@ %ld", call, what]] = @(value);
@@ -70,7 +70,7 @@ static void KeepSettings(Class manager) {
       }
     }
   }
-  __block void *(*clear)(id, SEL, id) = (void *)SRReplace(manager, sel_registerName("clearOverridesWithContext:"), ^void *(id self, id context) {
+  SRForward(manager, sel_registerName("clearOverridesWithContext:"), clear, void *(*)(id, SEL, id), ^void *(id self, id context) {
     keep([context bundleID], nil);
     return clear(self, sel_registerName("clearOverridesWithContext:"), context);
   });

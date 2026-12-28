@@ -243,7 +243,7 @@ __attribute__((constructor)) static void Init(void) {
   });
   // what Settings may do, and `simrun privacy` does from the app itself (location.m)
   SEL entitlement = sel_registerName("valueForEntitlement:");
-  __block id (*original)(id, SEL, NSString *) = (void *)SRReplace(NSXPCConnection.class, entitlement, ^id(id connection, NSString *name) {
+  SRForward(NSXPCConnection.class, entitlement, original, id (*)(id, SEL, NSString *), ^id(id connection, NSString *name) {
     return [@[ @"com.apple.locationd.authorizeapplications", @"com.apple.locationd.effective_bundle" ] containsObject:name]
                ? @YES
                : original(connection, entitlement, name);

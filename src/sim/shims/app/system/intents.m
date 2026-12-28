@@ -464,7 +464,7 @@ static BOOL SRContinueInApp(void) {
                [request respondWithSuccess];
              });
            });
-         }) != NULL;
+         });
 }
 
 // ---------------------------------------------------------------- in a widget extension

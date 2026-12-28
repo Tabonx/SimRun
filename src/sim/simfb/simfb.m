@@ -134,7 +134,8 @@ EXPORT void SimRunFBSetOrientation(long orientation) {
 #define kDisplayBuffers 4
 typedef struct {
   IOSurfaceRef surf;
-  uint64_t seq, sentAt;
+  _Atomic uint64_t seq;
+  uint64_t sentAt;
 } SRDisplayBuffer;
 static SRDisplayBuffer gDB[kDisplayBuffers];
 static IOSurfaceRef gScreen;
@@ -222,7 +223,9 @@ static NSMutableDictionary<NSNumber *, id<MTLTexture>> *gTextures;   // by surfa
 static void release_display_buffer(SRDisplayBuffer *b) {
   [gTextures removeObjectForKey:@(IOSurfaceGetID(b->surf))];
   CFRelease(b->surf);
-  *b = (SRDisplayBuffer){ 0 };
+  b->surf = NULL;
+  b->seq = 0;
+  b->sentAt = 0;
 }
 static BOOL is_off_screen(const SRDisplayBuffer *b, uint64_t now) {
   return b->seq < atomic_load(&gOnScreenSeq) || now - b->sentAt > 250;   // 250 ms: a lost ack must not stall us
@@ -461,7 +464,8 @@ static void empty(IOSurfaceRef surf) {
   IOSurfaceSetPurgeable(surf, kIOSurfacePurgeableNonVolatile, NULL);
 }
 static void free_spare_surfaces(void) {
-  if (gLastSent < 0 || atomic_load(&gOwed) || atomic_load(&gOnScreenSeq) < gDB[gLastSent].seq) {
+  // A failed send marks the retry owed before clearing seq. Read in the opposite order.
+  if (gLastSent < 0 || atomic_load(&gOnScreenSeq) < gDB[gLastSent].seq || atomic_load(&gOwed)) {
     return;
   }
   empty(gScreen);
@@ -601,6 +605,9 @@ static void show(IOSurfaceRef surf, MTLRegion region, uint64_t seq, float scale)
       m.h_px = (uint32_t)IOSurfaceGetHeight(dst);
       m.scale = scale;
       gViewerSurfaceID = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, 0, 100, 0) == KERN_SUCCESS ? IOSurfaceGetID(dst) : 0;
+      if (!gViewerSurfaceID) {
+        mach_msg_destroy(&m.h);
+      }
       mach_port_deallocate(mach_task_self(), port);
     }
     if (gViewerSurfaceID == IOSurfaceGetID(dst)) {
@@ -618,10 +625,9 @@ static void show(IOSurfaceRef surf, MTLRegion region, uint64_t seq, float scale)
       }
     }
     if (!sent) {
-      if (b->seq == seq) {        // not taken for a newer frame meanwhile
-        b->seq = 0;               // never reached the host: free again
-      }
       show_later(seq, scale);
+      uint64_t expected = seq;
+      atomic_compare_exchange_strong(&b->seq, &expected, 0);   // a newer frame may have reclaimed the slot
     }
     CFRelease(dst);
   });

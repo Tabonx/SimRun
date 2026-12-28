@@ -116,7 +116,7 @@ static void SRRunTask(NSDictionary *args, SRSystemReply reply) {
 
 static void SRReplaceScheduler(Class scheduler) {
   SEL submit = @selector(submitTaskRequest:error:);
-  __block BOOL (*submitOriginal)(id, SEL, BGTaskRequest *, NSError **) = (void *)SRReplace(scheduler, submit, ^BOOL(id self, BGTaskRequest *request, NSError **error) {
+  SRForward(scheduler, submit, submitOriginal, BOOL (*)(id, SEL, BGTaskRequest *, NSError **), ^BOOL(id self, BGTaskRequest *request, NSError **error) {
     if (!SRKeeps(request)) {
       return submitOriginal(self, submit, request, error);
     }
@@ -128,8 +128,7 @@ static void SRReplaceScheduler(Class scheduler) {
   });
   if (@available(iOS 27, *)) {
     SEL submitAsync = sel_registerName("submitTaskRequest:completionHandler:");
-    __block void (*asyncOriginal)(id, SEL, BGTaskRequest *, void (^)(NSError *));
-    asyncOriginal = (void *)SRReplace(scheduler, submitAsync, ^(id self, BGTaskRequest *request, void (^done)(NSError *)) {
+    SRForward(scheduler, submitAsync, asyncOriginal, void (*)(id, SEL, BGTaskRequest *, void (^)(NSError *)), ^(id self, BGTaskRequest *request, void (^done)(NSError *)) {
       if (!SRKeeps(request)) {
         asyncOriginal(self, submitAsync, request, done);
         return;

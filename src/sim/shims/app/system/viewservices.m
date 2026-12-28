@@ -68,7 +68,7 @@ static void SRTalkTo(Class c, SEL proxy, SEL proxyWithErrorHandler) {
 }
 static void SRShowService(Class c) {
   SRTalkTo(c, sel_registerName("serviceViewControllerProxy"), sel_registerName("serviceViewControllerProxyWithErrorHandler:"));
-  __block void (*viewDidLoad)(id, SEL) = (void *)SRReplace(c, @selector(viewDidLoad), ^(UIViewController *self) {
+  SRForward(c, @selector(viewDidLoad), viewDidLoad, void (*)(id, SEL), ^(UIViewController *self) {
     viewDidLoad(self, @selector(viewDidLoad));
     UIViewController *service = objc_getAssociatedObject(self, &kService);
     [self addChildViewController:service];
@@ -165,8 +165,7 @@ static id SRRunService(Class remote, Class class, void (^handler)(id remote, NSE
 
 void SRViewServicesStart(void) {
   SEL request = sel_registerName("requestViewController:fromServiceWithBundleIdentifier:connectionHandler:");
-  __block id (*original)(id, SEL, NSString *, NSString *, id);
-  original = (void *)SRReplace(object_getClass(NSClassFromString(@"_UIRemoteViewController")), request, ^id(Class self, NSString *name, NSString *bundleID, void (^handler)(id remote, NSError *error)) {
+  SRForward(object_getClass(NSClassFromString(@"_UIRemoteViewController")), request, original, id (*)(id, SEL, NSString *, NSString *, id), ^id(Class self, NSString *name, NSString *bundleID, void (^handler)(id remote, NSError *error)) {
     Class class = [bundleID isEqual:@"com.apple.SafariViewService"] ? NSClassFromString(name) : nil;
     return class ? SRRunService(self, class, handler) : original(self, request, name, bundleID, handler);
   });
