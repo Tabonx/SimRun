@@ -7,7 +7,7 @@
 // Each iOS app is still its own process: it gets a private simns namespace layered over the global one of its
 // runtime's simns and a window (SRSession). Its clients come on the Unix socket (simrund_proto.h).
 //
-// It is in the Dock only while it has a window open, and exits after SIMRUND_IDLE seconds (default 600, 0 = never) without
+// It is in the Dock only while it has a window open, and exits after SIMRUND_IDLE seconds (default 3600, 0 = never) without
 // apps and windows, unless remote control is on. A person's Quit closes the windows, and the apps go on.
 #import "server.h"
 
@@ -332,7 +332,7 @@ static BOOL ProcessGone(pid_t pid) {
   [_idleTimer invalidate];
   _idleTimer = nil;
   const char *e = getenv("SIMRUND_IDLE");
-  double idle = e ? atof(e) : 600;
+  double idle = e ? atof(e) : 3600;
   if (idle <= 0 || self.isNeeded) {
     return;
   }

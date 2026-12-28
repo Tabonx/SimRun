@@ -92,7 +92,7 @@ talks to it over a unix socket (`include/simrund_proto.h`): one request per conn
 quit, screenshot or run a script in running ones, list profiles, runtimes and device types, or stop SimRun. `simrun run` passes the
 app's argv, the terminal's environment and stdio file descriptors; SimRun adds the simulator environment itself (the
 runtime, device type, data container and injected libraries). If no server runs, one
-is started, and it exits after 10 idle minutes (`SIMRUND_IDLE`), responsible for itself (macOS asks for and keeps
+is started, and it exits after an idle hour (`SIMRUND_IDLE`), responsible for itself (macOS asks for and keeps
 privacy permissions, such as the microphone's, for SimRun, not for the terminal). It doesn't exit while the phone may see the runs ([remote.md](remote.md#when-the-server-runs)). Each app gets its own window; `simrun run`
 exits with the app's status, and Ctrl-C ends the app. An app never outlives its client, nor
 SimRun, but it does its window ([below](#runs-and-their-windows)); when simns dies, its daemons and apps are ended and the next launch starts a new one (the `stress` check). An app that has

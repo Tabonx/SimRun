@@ -10,7 +10,7 @@
 
 extern int fileport_makeport(int fd, mach_port_t *port);
 
-static const NSTimeInterval kIdle = 600;     // how long one is kept after its last launch
+static const NSTimeInterval kIdle = 3600;    // how long one is kept after its last launch
 static const NSUInteger kSpareVariables = 64;   // more environment variables than the first launch had
 
 // Everything that is read before a template stops: by dyld, libobjc and libSystem's parts (malloc, dispatch, pthread, xpc,

@@ -43,8 +43,9 @@ If a template can't be made or doesn't answer, the app is spawned as before.
 
 ### How many are kept
 
-The four used last, each for 10 minutes after its last launch. None is kept when macOS reports critical memory pressure
-or SimRun quits. A template whose apps still run stays until they have quit.
+The four used last, each for an hour after its last launch. One takes 5–7 MB, the server and its daemons 80 MB. None is
+kept when macOS reports critical memory pressure or SimRun quits. A template whose apps still run stays until they have
+quit.
 
 ### What runs beside an app
 
