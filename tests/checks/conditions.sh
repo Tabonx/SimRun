@@ -1,6 +1,7 @@
 #!/bin/zsh -f
 # check: own-server slow
 # check: covers=src/host/simrund/inspector/conditions,src/host/simrund/inspector/conditionrows,src/host/simrund/server/conditions.m
+# check: covers=src/host/simrun/set.m,include/protocol.h
 # check: covers=src/sim/shims/app/system/conditions.m
 # What SimRun knows of the conditions an app runs under (server/requests.m `conditions`): the same as its commands have set, without
 # waking it or counting as use.

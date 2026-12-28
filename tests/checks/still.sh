@@ -1,6 +1,7 @@
 #!/bin/zsh -f
 # check: own-server timeout=300 slow
 # check: covers=src/host/simrund/session/framecopy,src/sim/simfb/,src/sim/shims/app/render/
+# check: covers=include/protocol.h
 # A screen that is still keeps one surface in memory, and shows the right picture when it changes again.
 fail() { echo "FAIL $1"; exit 1; }
 resident() {

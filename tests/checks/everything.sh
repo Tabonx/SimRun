@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server
-# check: covers=src/host/running/,src/host/simrund/server/state.m
+# check: covers=src/host/running/,src/host/simrund/server/runs.m,src/host/simrun/apps.m
 # `simrun list --all` finds this SimRun without being told about it, and says when it hangs (docs/architecture.md).
 fail() { echo "FAIL $1"; cat $TMP/all.json; exit 1; }
 # what `list --all` says of this SimRun: the value of a Python expression over it
