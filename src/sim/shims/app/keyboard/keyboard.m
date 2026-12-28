@@ -77,6 +77,13 @@ static UIEdgeInsets sr_padding(Class self, SEL _cmd, UIInterfaceOrientation orie
                      : orig_padding(self, _cmd, orientation, mode);
 }
 
+// The state that goes to kbd with each key. All profiles share one kbd, and a word it learned in one, such as a typo that was
+// left in a field, it would no longer correct in the others.
+static void (*orig_setWordLearningEnabled)(id, SEL, BOOL);
+static void sr_setWordLearningEnabled(id self, SEL _cmd, BOOL enabled) {
+  orig_setWordLearningEnabled(self, _cmd, NO);
+}
+
 void SRKeyboardStart(void) {
   if (SRIsWatch()) {
     return;
@@ -88,6 +95,10 @@ void SRKeyboardStart(void) {
   }
   class_replaceMethod(NSClassFromString(@"UIKeyboardPreferencesController"), NSSelectorFromString(@"automaticMinimizationEnabled"),
       (IMP)sr_automaticMinimizationEnabled, "B@:");
+  Method learning = class_getInstanceMethod(NSClassFromString(@"TIKeyboardState"), NSSelectorFromString(@"setWordLearningEnabled:"));
+  if (learning) {
+    orig_setWordLearningEnabled = (void *)method_setImplementation(learning, (IMP)sr_setWordLearningEnabled);
+  }
   Class scene = NSClassFromString(@"_UIKeyboardWindowScene");
   SEL safeArea = @selector(_safeAreaInsetsForInterfaceOrientation:statusBarHidden:);
   Method insets = NULL;
