@@ -77,26 +77,47 @@ static ns_t *ns_for_port(mach_port_t port) {   // caller holds gLock
   }
   return &gGlobal;
 }
+// A PID can already belong to another app. The kernel checks the process generation in the audit token too.
+static int still_running(audit_token_t *token) {
+  char path[4096];
+  return proc_pidpath_audittoken(token, path, sizeof path) > 0;
+}
 ns_t *ns_for_pid(pid_t pid) {   // caller holds gLock
   for (ns_t *n = gApps; n; n = n->next) {
-    for (int i = 0; i < 64 && n->pids[i]; i++) {
-      if (n->pids[i] == pid) {
+    for (size_t i = 0; i < n->count; i++) {
+      if (audit_token_to_pid(n->members[i]) == pid && still_running(&n->members[i])) {
         return n;
       }
     }
   }
   return NULL;
 }
-static void ns_note(ns_t *n, pid_t pid) {   // caller holds gLock
-  for (int i = 0; i < 64; i++) {
-    if (n->pids[i] == pid) {
-      return;
-    }
-    if (!n->pids[i]) {
-      n->pids[i] = pid;
+static void ns_note(ns_t *n, audit_token_t asker) {   // caller holds gLock
+  for (size_t i = 0; i < n->count; i++) {
+    if (audit_token_to_pid(n->members[i]) == audit_token_to_pid(asker)) {
+      n->members[i] = asker;
       return;
     }
   }
+  // Prune only when a new process joins, not on every lookup.
+  size_t live = 0;
+  for (size_t i = 0; i < n->count; i++) {
+    if (still_running(&n->members[i])) {
+      n->members[live++] = n->members[i];
+    }
+  }
+  if (!audit_token_to_pid(n->app)) {
+    n->app = asker;
+  }
+  if (live == n->count) {
+    audit_token_t *members = realloc(n->members, (live + 1) * sizeof *members);
+    if (!members) {
+      return;
+    }
+    n->members = members;
+  }
+  n->members[live] = asker;
+  n->count = live + 1;
 }
 // Register a send right (consumes one user ref of `send`).
 static void reg(ns_t *n, const char *name, mach_port_t send, uint32_t flags) {
@@ -250,7 +271,7 @@ static void handle_pipe(mach_msg_header_t *h, audit_token_t asker) {
   pthread_mutex_lock(&gLock);
   ns_t *n = ns_for_port(h->msgh_local_port);
   if (n != &gGlobal) {
-    ns_note(n, pid);
+    ns_note(n, asker);
   }
   pthread_mutex_unlock(&gLock);
   xpc_object_t reply = wants_reply ? xpc_dictionary_create_reply(msg) : NULL;
@@ -418,6 +439,7 @@ static void leave_container(ns_t *c) {
   pthread_mutex_unlock(&gLock);
   mach_port_mod_refs(mach_task_self(), c->port, MACH_PORT_RIGHT_RECEIVE, -1);
   mach_port_deallocate(mach_task_self(), c->port);
+  free(c->members);
   free(c->home);
   free(c);
 }
@@ -519,6 +541,7 @@ static void destroy_ns(mach_port_t port) {
   free_entries(n->entries);
   mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_RECEIVE, -1);
   L("namespace %x destroyed", port);
+  free(n->members);
   free(n);
   pthread_mutex_lock(&gLock);
   int last = gApps == NULL;

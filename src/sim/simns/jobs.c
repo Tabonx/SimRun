@@ -291,14 +291,16 @@ static job_t *job_adopt(ns_t *asker, pid_t pid) {
   job_t *j = job_new(n, 1, label, path, spec);
   xpc_release(spec);
   j->pid = pid;
-  j->app = n->pids[0];
+  j->app = audit_token_to_pid(n->app);
   job_run(j);
   return j;
 }
 // chronod wants the widgets of every app there is.
 static int in_app(ns_t *n, const char *path) {
   char app[4096] = "", real[PATH_MAX] = "";
-  proc_pidpath(n->pids[0], app, sizeof app);
+  if (proc_pidpath_audittoken(&n->app, app, sizeof app) <= 0) {
+    return 0;
+  }
   char *name = strrchr(app, '/');
   return name && realpath(path, real) && !strncmp(real, app, name + 1 - app);
 }
@@ -366,7 +368,7 @@ int handle_job(uint32_t routine, xpc_object_t msg, xpc_object_t reply, ns_t *ns,
       }
       j = job_new(ns, 4, label, path, plist);
       j->creator = asker;
-      j->app = ns->pids[0];
+      j->app = audit_token_to_pid(ns->app);
       if (routine == 1000) {
         job_start(j);
       }
@@ -391,7 +393,7 @@ int handle_job(uint32_t routine, xpc_object_t msg, xpc_object_t reply, ns_t *ns,
       j = job_new(n, 6, label, path, service);
       j->host = host;
       j->creator = asker;
-      j->app = n->pids[0];
+      j->app = audit_token_to_pid(n->app);
       xpc_dictionary_set_uuid(reply, "job-handle", j->handle);
       job_info(j, reply);
       return 0;

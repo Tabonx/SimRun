@@ -13,6 +13,7 @@ extern void xpc_dictionary_set_mach_send(xpc_object_t, const char *, mach_port_t
 extern void xpc_dictionary_set_mach_recv(xpc_object_t, const char *, mach_port_t);
 extern mach_port_t xpc_dictionary_copy_mach_send(xpc_object_t, const char *);
 extern int posix_spawnattr_setspecialport_np(posix_spawnattr_t *, mach_port_t, int);
+extern int proc_pidpath_audittoken(audit_token_t *token, void *buf, uint32_t size);
 extern int proc_name(int pid, void *buf, uint32_t size);
 
 typedef struct entry {
@@ -29,7 +30,9 @@ typedef struct entry {
 typedef struct ns {
   mach_port_t port;
   entry_t *entries;
-  pid_t pids[64];         // who asked here, the app first
+  audit_token_t app;      // the first caller, never replaced by one of its helpers
+  audit_token_t *members;
+  size_t count;
   struct ns *outer;       // where to look next
   char *home;             // a container's: its path
   int apps;               // a container's: how many namespaces are in it
