@@ -2,8 +2,6 @@
 // mirror's flat layers (where each one is on the screen: -convertRect:toLayer:, which knows every transform).
 #import "layerscene.h"
 #import "layermirror.h"
-#import <Metal/Metal.h>
-#import <ImageIO/ImageIO.h>
 
 @interface SRScenePlane : NSObject
 @property (copy) NSNumber *nid;
@@ -13,17 +11,15 @@
 @property (strong) CALayer *standIn;
 @property (strong) CALayer *outline;
 @property (strong) CALayer *clip;              // the plane's mask while a superlayer clips it
-@property NSInteger level, order;              // order: drawing order in the last layout; -1 if not laid out (hidden)
-@property BOOL hasLevel;                       // laid out before: its level holds until things are quiet
+@property NSInteger level, order;              // order: drawing order; -1 if not laid out (hidden)
+@property CGFloat opacity;
+@property BOOL clippedAway;
 @end
 @implementation SRScenePlane
 @end
 
-CATransform3D SRScenePerspective(CGSize size) {
-  CATransform3D t = CATransform3DIdentity;
-  t.m34 = -1.0 / (4 * MAX(MAX(size.width, size.height), 1));
-  return t;
-}
+static const CGFloat kLeastZoom = 0.1, kMostZoom = 16;
+static const CGFloat kYaw = 15 * M_PI / 180, kPitch = 5 * M_PI / 180;   // as Xcode turns it at first
 
 @implementation SRLayerScene {
   SRLayerMirror *_mirror;
@@ -32,11 +28,6 @@ CATransform3D SRScenePerspective(CGSize size) {
   CGSize _viewSize;
   NSInteger _order;
   BOOL _animating;          // inside -animate:
-  BOOL _autoSpacing;        // spacing not set: chosen when the scene is built
-  BOOL _animateDepth;       // level changes slide (live updates) rather than jump (building, the spacing slider)
-  BOOL _holding;            // some plane is above the level it needs: settle once things are quiet
-  NSUInteger _settleGeneration;
-  CGFloat _pivot;           // the depth the camera turns about: the middle of the stack when it was built or respaced
 }
 
 - (instancetype)initWithMirror:(SRLayerMirror *)mirror {
@@ -48,11 +39,8 @@ CATransform3D SRScenePerspective(CGSize size) {
   _camera = [CATransformLayer layer];
   _zoom = 1;
   _clipsContent = YES;
-  _spacing = 12;
-  _autoSpacing = YES;
   _showsWireframes = YES;
-  _showsPlaceholders = YES;
-  [self rebuild];
+  [self build];
   return self;
 }
 - (CALayer *)cameraLayer {
@@ -116,7 +104,7 @@ CATransform3D SRScenePerspective(CGSize size) {
   // on a plane of their own they would draw their raw distance field
   NSString *kind = props[@"kind"];
   p.skin.hidden = [kind isEqual:@"sdf"] || [kind isEqual:@"sdfElement"];
-  CALayer *standIn = SRUpdateStandIn(p.skin, p.standIn, props, _showsPlaceholders && !screen);
+  CALayer *standIn = SRUpdateStandIn(p.skin, p.standIn, props);
   if (standIn != p.standIn) {
     p.standIn = standIn;
     p.skin.sublayers = standIn ? @[ standIn ] : nil;
@@ -126,10 +114,10 @@ CATransform3D SRScenePerspective(CGSize size) {
 }
 
 - (void)styleOutline:(SRScenePlane *)p {
-  BOOL selected = [p.nid isEqual:_selectedNode];
-  p.outline.hidden = !_showsWireframes && !selected;
-  p.outline.borderWidth = selected ? 2 : 0.5;
-  p.outline.borderColor = selected ? NSColor.systemBlueColor.CGColor : [NSColor colorWithWhite:0.45 alpha:0.7].CGColor;
+  BOOL selected = [p.nid isEqual:_selectedNode], marked = selected || [p.nid isEqual:_hoveredNode];
+  p.outline.hidden = !_showsWireframes && !marked;
+  p.outline.borderWidth = selected ? 2 : marked ? 1 : 0.5;
+  p.outline.borderColor = marked ? NSColor.systemBlueColor.CGColor : [NSColor colorWithWhite:0.45 alpha:0.7].CGColor;
   p.outline.backgroundColor = selected ? [NSColor.systemBlueColor colorWithAlphaComponent:0.15].CGColor : nil;
 }
 
@@ -146,100 +134,52 @@ CATransform3D SRScenePerspective(CGSize size) {
   }
 }
 
-- (void)rebuild {
+- (void)build {
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  for (SRScenePlane *p in _planes.allValues) {
-    [p.holder removeFromSuperlayer];
-  }
-  [_planes removeAllObjects];
   for (NSNumber *nid in _mirror.nodes) {
     [self configure:[self planeFor:nid]];
   }
   for (SRScenePlane *p in _planes.allValues) {
     [self restructure:p];
   }
-  SRScenePlane *screen = _planes[@1];
-  _camera.sublayers = screen ? @[ screen.holder ] : nil;
-  [self relayoutSettling:YES];
-  if (_autoSpacing) {   // the whole stack about as deep as the screen is tall: deep trees get thin slices
-    CGFloat h = _mirror.rootLayer.bounds.size.height ?: 800;
-    _spacing = MAX(3, MIN(30, h / MAX(_levels, 1)));
-    [self relayoutSettling:YES];
-  }
-  _pivot = MAX(_levels - 1, 0) * _spacing / 2;
-  [self layoutInSize:_viewSize];
-  [CATransaction commit];
-}
-
-- (void)updateWithChanges:(NSDictionary *)changes {
-  if ([changes[@"full"] isEqual:@YES]) {
-    [self rebuild];
-    return;
-  }
-  [CATransaction begin];
-  [CATransaction setDisableActions:YES];
-  NSMutableArray *touched = [NSMutableArray arrayWithArray:changes[@"added"] ?: @[]];
-  [touched addObjectsFromArray:[changes[@"changed"] allKeys] ?: @[]];
-  for (NSNumber *nid in touched) {
-    SRScenePlane *p = [self planeFor:nid];
-    if (p) {
-      [self configure:p];
-    }
-  }
-  for (NSNumber *nid in changes[@"added"]) {
-    [self restructure:_planes[nid]];
-  }
-  [changes[@"changed"] enumerateKeysAndObjectsUsingBlock:^(NSNumber *nid, NSArray *keys, BOOL *stop) {
-    if ([keys containsObject:@"sublayers"]) {
-      [self restructure:self->_planes[nid]];
-    }
-  }];
-  for (NSNumber *nid in changes[@"removed"]) {
-    [_planes[nid].holder removeFromSuperlayer];
-    [_planes removeObjectForKey:nid];
-  }
-  if (touched.count || [changes[@"removed"] count]) {
-    _animateDepth = YES;
-    [self relayoutSettling:NO];
-    _animateDepth = NO;
-  }
+  _camera.sublayers = @[ _planes[@1].holder ];
+  [self placeAll];
+  CGFloat h = _mirror.rootLayer.bounds.size.height ?: 800;
+  _spacing = MAX(3, MIN(30, h / MAX(_levels, 1)));   // deep trees get thin slices
+  _topLevel = _levels - 1;
+  [self placeAll];
   [CATransaction commit];
 }
 
 // ---------------------------------------------------------------- depth, opacity and clipping
-// Levels go up at once when they must, and down only with `settle`: without it a plane keeps the level it had if
-// that is still high enough, so layers that keep changing near each other don't make the stack jitter. A layout that
-// kept some plane higher than it needs schedules one that settles, 1.5 s after the last change.
-- (void)relayoutSettling:(BOOL)settle {
+- (void)placeAll {
+  _order = 0;
+  _levels = 0;
   for (SRScenePlane *p in _planes.allValues) {
     p.order = -1;
   }
-  _order = 0;
-  _levels = 0;
-  _holding = NO;
-  NSMutableArray<NSArray *> *placed = [NSMutableArray array];   // [rect, level] of the planes so far, in drawing order
-  [self place:@1 parentLevel:0 opacity:1 clip:CGRectNull placed:placed settle:settle];
-  if (_holding) {
-    NSUInteger generation = ++_settleGeneration;
-    __weak SRLayerScene *weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-      SRLayerScene *s = weakSelf;
-      if (!s || generation != s->_settleGeneration) {
-        return;
-      }
-      [CATransaction begin];
-      [CATransaction setDisableActions:YES];
-      s->_animateDepth = YES;
-      [s relayoutSettling:YES];
-      s->_animateDepth = NO;
-      [CATransaction commit];
-    });
+  [self place:@1 parentLevel:0 opacity:1 clip:CGRectNull placed:[NSMutableArray array]];
+  [self showPlanes];
+}
+- (BOOL)showsCopy {
+  return !_yaw && !_pitch && _clipsContent && _topLevel >= _levels - 1;
+}
+- (void)showPlanes {
+  BOOL copy = self.showsCopy;
+  if (!copy) {
+    [_mirror.rootLayer removeFromSuperlayer];
+  } else if (_mirror.rootLayer.superlayer != _camera) {
+    [_camera insertSublayer:_mirror.rootLayer atIndex:0];
+  }
+  for (SRScenePlane *p in _planes.allValues) {
+    p.plane.hidden = p.clippedAway || p.level > _topLevel;
+    p.skin.opacity = copy ? 0 : p.opacity;
   }
 }
 
 - (void)place:(NSNumber *)nid parentLevel:(NSInteger)parentLevel opacity:(CGFloat)opacity clip:(CGRect)clip
-       placed:(NSMutableArray<NSArray *> *)placed settle:(BOOL)settle {
+       placed:(NSMutableArray<NSArray *> *)placed {
   SRScenePlane *p = _planes[nid];
   SRMirrorNode *n = _mirror.nodes[nid];
   if (!p || !n) {
@@ -265,38 +205,23 @@ CATransform3D SRScenePerspective(CGSize size) {
       }
     }
   }
-  if (!settle && p.hasLevel && p.level > level) {   // down only once things are quiet
-    level = p.level;
-    _holding = YES;
-  }
   if (!CGRectIsEmpty(test)) {
     [placed addObject:@[ [NSValue valueWithRect:test], @(level) ]];
   }
   p.level = level;
-  p.hasLevel = YES;
   p.order = _order++;
   _levels = MAX(_levels, level + 1);
-  CGFloat z = screen ? 0 : (level - parentLevel) * _spacing;
-  if (_animateDepth && fabs(p.holder.zPosition - z) > 0.01) {   // slide to the new level
-    CABasicAnimation *a = [CABasicAnimation animationWithKeyPath:@"zPosition"];
-    a.fromValue = @(((CALayer *)p.holder.presentationLayer ?: p.holder).zPosition);
-    a.toValue = @(z);
-    a.duration = 0.3;
-    a.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-    [p.holder addAnimation:a forKey:@"depth"];
-  }
-  p.holder.zPosition = z;
+  p.holder.zPosition = screen ? 0 : (level - parentLevel) * _spacing;
 
   // opacity, multiplied down the tree (the planes aren't flattened into their superlayers)
-  CGFloat o = opacity * (props[@"opacity"] ? [props[@"opacity"] doubleValue] : 1);
-  p.skin.opacity = o;
+  p.opacity = opacity * (props[@"opacity"] ? [props[@"opacity"] doubleValue] : 1);
 
   // a superlayer's masksToBounds, by hand: the plane masked to the part of it that shows
-  p.plane.hidden = NO;
+  p.clippedAway = NO;
   p.plane.mask = nil;
   if (_clipsContent && !CGRectIsNull(clip)) {
     if (CGRectIsEmpty(CGRectIntersection(clip, r))) {
-      p.plane.hidden = YES;
+      p.clippedAway = YES;
     } else {
       CGRect local = [n.layer convertRect:clip fromLayer:root];
       local = CGRectOffset(local, -n.layer.bounds.origin.x, -n.layer.bounds.origin.y);   // plane coordinates
@@ -314,154 +239,192 @@ CATransform3D SRScenePerspective(CGSize size) {
   if (screen || [props[@"masksToBounds"] boolValue]) {
     childClip = CGRectIsNull(clip) ? r : CGRectIntersection(clip, r);
   }
-  for (NSNumber *c in props[@"sublayers"]) {
-    [self place:c parentLevel:level opacity:o clip:childClip placed:placed settle:settle];
+  for (NSNumber *c in [_mirror backToFront:nid]) {
+    [self place:c parentLevel:level opacity:p.opacity clip:childClip placed:placed];
   }
 }
 
 // ---------------------------------------------------------------- camera
 - (void)layoutInSize:(CGSize)size {
-  _viewSize = size;
-  CGSize screen = _mirror.rootLayer.bounds.size;
-  if (!screen.width || !screen.height || !size.width || !size.height) {
-    return;
+  if (_viewSize.width && size.width && _viewSize.width != size.width) {   // the window has another size
+    CGFloat grown = size.width / _viewSize.width;
+    _zoom *= grown;
+    _pan = CGPointMake(_pan.x * grown, _pan.y * grown);
   }
+  _viewSize = size;
   [CATransaction begin];
   if (!_animating) {
     [CATransaction setDisableActions:YES];
   }
-  // the scale depends on the screen, the view and the zoom only: turning the stack, or its depth changing, doesn't zoom
-  CGFloat turned = 0.85 * screen.width + 0.5 * screen.height;   // its width as it starts, about as deep as the screen is tall
-  CGFloat fit = MIN(size.width / turned * 0.9, size.height / screen.height * 0.6) * _zoom;
-  _camera.bounds = (CGRect){ CGPointZero, screen };
+  _camera.bounds = (CGRect){ CGPointZero, _mirror.rootLayer.bounds.size };
   _camera.position = CGPointMake(size.width / 2 + _pan.x, size.height / 2 + _pan.y);   // layer coordinates: y up
-  CATransform3D t = CATransform3DMakeScale(fit, fit, fit);
+  CATransform3D t = CATransform3DMakeScale(_zoom, _zoom, _zoom);
   t = CATransform3DRotate(t, _pitch, 1, 0, 0);
   t = CATransform3DRotate(t, _yaw, 0, 1, 0);
   _camera.transform = t;
-  _camera.sublayerTransform = CATransform3DMakeTranslation(0, 0, -_pivot);   // turn about the middle of the stack
+  _camera.sublayerTransform = CATransform3DMakeTranslation(0, 0, -self.depth / 2);   // turn about the middle of the stack
   [CATransaction commit];
 }
-
-- (void)setYaw:(CGFloat)v {
-  _yaw = v;
+- (CGFloat)depth {
+  return MAX(_levels - 1, 0) * _spacing;
+}
+- (void)fit {
+  CGSize screen = _mirror.rootLayer.bounds.size;
+  CGFloat width = fabs(cos(_yaw)) * screen.width + fabs(sin(_yaw)) * self.depth;
+  CGFloat behind = fabs(sin(_yaw)) * screen.width + fabs(cos(_yaw)) * self.depth;
+  CGFloat height = fabs(cos(_pitch)) * screen.height + fabs(sin(_pitch)) * behind;
+  if (width && height && _viewSize.width && _viewSize.height) {
+    _zoom = MIN(_viewSize.width / width, _viewSize.height / height) * (_yaw || _pitch ? 0.9 : 1);
+  }
+  _pan = CGPointZero;
   [self layoutInSize:_viewSize];
+}
+- (void)turn:(BOOL)turned {
+  self.yaw = turned ? kYaw : 0;
+  self.pitch = turned ? kPitch : 0;
+  [self fit];
+}
+- (void)zoomTo:(CGFloat)zoom at:(CGPoint)p {
+  zoom = MAX(kLeastZoom, MIN(kMostZoom, zoom));
+  CGFloat grown = zoom / _zoom;
+  CGPoint middle = CGPointMake(_viewSize.width / 2, _viewSize.height / 2);
+  _zoom = zoom;
+  self.pan = CGPointMake(p.x + (middle.x + _pan.x - p.x) * grown - middle.x, p.y + (middle.y + _pan.y - p.y) * grown - middle.y);
+}
+- (void)lookAs:(SRLayerScene *)other {
+  _viewSize = other->_viewSize;
+  _zoom = other.zoom;
+  self.spacing = other.spacing;
+  self.yaw = other.yaw;
+  self.pitch = other.pitch;
+  self.pan = other.pan;
+}
+
+- (void)look:(void (^)(void))change {
+  [CATransaction begin];
+  if (!_animating) {
+    [CATransaction setDisableActions:YES];
+  }
+  BOOL copy = self.showsCopy;
+  change();
+  if (copy != self.showsCopy) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self showPlanes];
+    [CATransaction commit];
+  }
+  [self layoutInSize:_viewSize];
+  [CATransaction commit];
+}
+- (void)setYaw:(CGFloat)v {
+  [self look:^{
+    self->_yaw = v;
+  }];
 }
 - (void)setPitch:(CGFloat)v {
-  _pitch = MAX(-M_PI_2, MIN(M_PI_2, v));
-  [self layoutInSize:_viewSize];
-}
-- (void)setZoom:(CGFloat)v {
-  _zoom = MAX(0.1, MIN(20, v));
-  [self layoutInSize:_viewSize];
+  [self look:^{
+    self->_pitch = MAX(-M_PI_2, MIN(M_PI_2, v));
+  }];
 }
 - (void)setPan:(CGPoint)v {
   _pan = v;
   [self layoutInSize:_viewSize];
 }
+- (void)setSpacing:(CGFloat)v {
+  [self look:^{
+    self->_spacing = MAX(1, v);
+    [self placeAll];
+  }];
+}
+- (void)setClipsContent:(BOOL)on {
+  [self look:^{
+    self->_clipsContent = on;
+    [self placeAll];
+  }];
+}
+- (void)setTopLevel:(NSInteger)v {
+  [self look:^{
+    self->_topLevel = v;
+    [self showPlanes];
+  }];
+}
 - (void)animate:(void (^)(void))changes {
   [CATransaction begin];
-  [CATransaction setAnimationDuration:0.45];
+  [CATransaction setAnimationDuration:0.3];
   [CATransaction setAnimationTimingFunction:[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut]];
   _animating = YES;
   changes();
   _animating = NO;
   [CATransaction commit];
 }
-- (void)setSpacing:(CGFloat)v {
-  _spacing = MAX(1, v);
-  _autoSpacing = NO;
-  [CATransaction begin];
-  if (!_animating) {
-    [CATransaction setDisableActions:YES];
-  }
-  [self relayoutSettling:NO];
-  _pivot = MAX(_levels - 1, 0) * _spacing / 2;
-  [self layoutInSize:_viewSize];
-  [CATransaction commit];
-}
-- (void)setClipsContent:(BOOL)on {
-  _clipsContent = on;
+- (void)style:(NSArray<SRScenePlane *> *)planes {
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  [self relayoutSettling:NO];
-  [CATransaction commit];
-}
-- (void)setShowsWireframes:(BOOL)on {
-  _showsWireframes = on;
-  [CATransaction begin];
-  [CATransaction setDisableActions:YES];
-  for (SRScenePlane *p in _planes.allValues) {
+  for (SRScenePlane *p in planes) {
     [self styleOutline:p];
   }
   [CATransaction commit];
 }
-- (void)setShowsPlaceholders:(BOOL)on {
-  _showsPlaceholders = on;
-  [CATransaction begin];
-  [CATransaction setDisableActions:YES];
-  for (SRScenePlane *p in _planes.allValues) {
-    [self configure:p];
-  }
-  [CATransaction commit];
+- (void)setShowsWireframes:(BOOL)on {
+  _showsWireframes = on;
+  [self style:_planes.allValues];
 }
 - (void)setSelectedNode:(NSNumber *)nid {
   NSNumber *old = _selectedNode;
   _selectedNode = [nid copy];
-  [CATransaction begin];
-  [CATransaction setDisableActions:YES];
-  if (old) {
-    [self styleOutline:_planes[old]];
-  }
-  if (nid) {
-    [self styleOutline:_planes[nid]];
-  }
-  [CATransaction commit];
+  [self style:[_planes objectsForKeys:@[ old ?: @0, nid ?: @0 ] notFoundMarker:[SRScenePlane new]]];
+}
+- (void)setHoveredNode:(NSNumber *)nid {
+  NSNumber *old = _hoveredNode;
+  _hoveredNode = [nid copy];
+  [self style:[_planes objectsForKeys:@[ old ?: @0, nid ?: @0 ] notFoundMarker:[SRScenePlane new]]];
 }
 
 // ---------------------------------------------------------------- picking
-- (NSNumber *)nodeAtPoint:(CGPoint)pt fromLayer:(CALayer *)layer {
-  SRScenePlane *best = nil;
+- (NSArray<NSNumber *> *)nodesAtPoint:(CGPoint)pt {
+  CALayer *view = _camera.superlayer;
+  if (self.showsCopy) {
+    return [_mirror nodesAtPoint:[_mirror.rootLayer convertPoint:pt fromLayer:view]];
+  }
+  NSMutableArray<SRScenePlane *> *hit = [NSMutableArray array];
   for (SRScenePlane *p in _planes.allValues) {
-    if (p.order < 0 || p.plane.hidden || !p.plane.superlayer) {
+    if (p.order < 0 || p.plane.hidden || [p.nid isEqual:@1]) {
       continue;
     }
-    CGPoint q = [p.plane convertPoint:pt fromLayer:layer];   // where the line of sight meets the plane
-    if (![p.plane containsPoint:q]) {
-      continue;
-    }
-    if (p.plane.mask && !CGRectContainsPoint(p.plane.mask.frame, q)) {
-      continue;
-    }
-    if (!best || p.level > best.level || (p.level == best.level && p.order > best.order)) {
-      best = p;
+    CGPoint q = [p.plane convertPoint:pt fromLayer:view];   // where the line of sight meets the plane
+    if ([p.plane containsPoint:q] && (!p.plane.mask || CGRectContainsPoint(p.plane.mask.frame, q))) {
+      [hit addObject:p];
     }
   }
-  return best.nid;
+  int side = cos(_yaw) < 0 ? -1 : 1;   // seen from behind the lowest is in front
+  [hit sortUsingComparator:^NSComparisonResult(SRScenePlane *a, SRScenePlane *b) {
+    return [a.level != b.level ? @((b.level - a.level) * side) : @((b.order - a.order) * side) compare:@0];
+  }];
+  NSMutableArray *drawn = [NSMutableArray array], *clear = [NSMutableArray array];
+  for (SRScenePlane *p in hit) {
+    CGPoint q = [p.holder convertPoint:pt fromLayer:view];
+    [[_mirror node:p.nid drawsAt:q opacity:p.opacity] ? drawn : clear addObject:p.nid];
+  }
+  return drawn.count || _showsWireframes ? [drawn arrayByAddingObjectsFromArray:clear] : @[];
+}
+- (CGPoint)screenPointAt:(CGPoint)p ofNode:(NSNumber *)nid {
+  CALayer *root = _mirror.rootLayer;
+  CGPoint q = [_planes[nid].holder convertPoint:p fromLayer:_camera.superlayer];
+  return [_mirror.nodes[nid].layer convertPoint:q toLayer:root];
 }
 
 // ---------------------------------------------------------------- offscreen
-+ (NSData *)PNGOfMirror:(SRLayerMirror *)mirror size:(CGSize)size yaw:(CGFloat)yaw pitch:(CGFloat)pitch spacing:(CGFloat)spacing {
-  size_t w = (size_t)size.width, h = (size_t)size.height;
-  if (!w || !h) {
-    return nil;
-  }
++ (NSData *)PNGOfMirror:(SRLayerMirror *)mirror size:(CGSize)size {
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   SRLayerScene *scene = [[SRLayerScene alloc] initWithMirror:mirror];
-  if (spacing > 0) {
-    scene.spacing = spacing;
-  }
-  scene.yaw = yaw;
-  scene.pitch = pitch;
   CALayer *view = [CALayer layer];
-  view.frame = CGRectMake(0, 0, w, h);
+  view.frame = (CGRect){ CGPointZero, size };
   view.backgroundColor = [NSColor colorWithWhite:0.93 alpha:1].CGColor;
-  view.sublayerTransform = SRScenePerspective(size);
   [view addSublayer:scene.cameraLayer];
   [scene layoutInSize:size];
+  [scene turn:YES];
   [CATransaction commit];
-
   return SRRenderPNG(view);
 }
 @end

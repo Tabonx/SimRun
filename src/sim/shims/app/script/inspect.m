@@ -530,6 +530,12 @@ static NSDictionary *SRRecord(CALayer *l) {
       } else {
         VLOG("inspect: can't copy animation %s of %s", k.UTF8String, NSStringFromClass(l.class).UTF8String);
       }
+      if ([a isKindOfClass:NSClassFromString(@"CAMatchPropertyAnimation")] && [[(CAPropertyAnimation *)a keyPath] isEqual:@"bounds"]) {
+        CALayer *source = [a valueForKey:@"sourceLayer"];
+        if (source) {
+          p[@"matches"] = SRId(source);
+        }
+      }
     }
     if (anims.count) {
       p[@"animations"] = anims;

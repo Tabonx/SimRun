@@ -14,6 +14,7 @@
   NSDictionary<NSNumber *, NSArray<NSNumber *> *> *_children;   // shown children of each shown node; @0: the top level
   NSDictionary<NSNumber *, NSNumber *> *_layerParent;           // every node's superlayer (or the layer it masks)
   NSNumber *_selected;   // also while the filter hides it
+  NSNumber *_extra;      // listed only because it was picked
   BOOL _reloadScheduled, _selecting, _expandedOnce, _filtered;
 }
 
@@ -84,20 +85,12 @@
   [self reloadNow];
 }
 - (void)setShowsAllLayers:(BOOL)on {
-  NSNumber *selected = _selected;
   _showsAllLayers = on;
   _allLayersButton.state = on ? NSControlStateValueOn : NSControlStateValueOff;
   _allLayersButton.contentTintColor = on ? NSColor.controlAccentColor : NSColor.secondaryLabelColor;
+  _extra = _selected;
   [self reloadNow];
-  if (!selected) {
-    return;
-  }
-  NSNumber *now = [self selectNode:selected];   // with only views listed, the nearest view above it
-  if (!now) {
-    _selected = selected;   // the filter hides it
-  } else if (![now isEqual:selected] && self.onSelect) {
-    self.onSelect(now);
-  }
+  [self selectNode:_selected];
 }
 - (void)toggleAllLayers:(NSButton *)b {
   self.showsAllLayers = !_showsAllLayers;
@@ -106,7 +99,7 @@
 // ---------------------------------------------------------------- the shape of the tree
 - (BOOL)isShown:(NSNumber *)nid {
   SRMirrorNode *n = _mirror.nodes[nid];
-  return n && (_showsAllLayers || n.props[@"view"]);
+  return n && (_showsAllLayers || n.props[@"view"] || [nid isEqual:_extra]);
 }
 - (NSString *)label:(NSNumber *)nid {
   if (nid.longLongValue < 0) {
@@ -259,51 +252,44 @@ static NSNumber *NodeOf(NSNumber *item) {
 }
 
 // ---------------------------------------------------------------- selection
-- (NSNumber *)shownAncestor:(NSNumber *)nid {
-  NSNumber *p = _layerParent[nid];
-  while (p && ![self isShown:p]) {
-    p = _layerParent[p];
-  }
-  return p;
-}
 - (NSArray<NSNumber *> *)pathOf:(NSNumber *)nid {
   NSMutableArray *path = [NSMutableArray arrayWithObject:nid];
-  for (NSNumber *a = [self shownAncestor:nid]; a; a = [self shownAncestor:a]) {
-    [path insertObject:a atIndex:0];
+  for (NSNumber *a = _layerParent[nid]; a; a = _layerParent[a]) {
+    if (_mirror.nodes[a].props[@"view"]) {
+      [path insertObject:a atIndex:0];
+    }
   }
   return path;
 }
-- (NSNumber *)selectNode:(NSNumber *)nid {
+- (void)selectNode:(NSNumber *)nid {
   _selected = nid;
-  while (nid && ![self isShown:nid]) {
-    nid = _layerParent[nid];
+  BOOL listed = !nid || [self isShown:nid];
+  if (!listed) {
+    _extra = nid;
   }
-  if (_reloadScheduled) {
+  if (_reloadScheduled || !listed) {
     [self reloadNow];   // the node may be new
   }
-  for (NSNumber *a in nid ? [self pathOf:nid] : @[]) {
-    if ([a isEqual:nid]) {
-      break;
-    }
-    if (![[self rowItem:a] isEqual:a]) {
-      [_outline expandItem:[self rowItem:a]];   // its controller's row first
-    }
+  NSMutableArray<NSNumber *> *above = [NSMutableArray array];
+  for (NSNumber *a = nid ? _layerParent[nid] : nil; a; a = _layerParent[a]) {
+    [above insertObject:a atIndex:0];
+  }
+  for (NSNumber *a in above) {
+    [_outline expandItem:[self rowItem:a]];   // its controller's row first
     [_outline expandItem:a];
   }
-  if (nid && ![[self rowItem:nid] isEqual:nid]) {
+  if (nid) {
     [_outline expandItem:[self rowItem:nid]];
   }
   NSInteger row = nid ? [_outline rowForItem:nid] : -1;
   _selecting = YES;
   if (row >= 0) {
-    _selected = nid;
     [_outline selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
     [_outline scrollRowToVisible:row];
   } else {
     [_outline deselectAll:nil];
   }
   _selecting = NO;
-  return row >= 0 ? nid : nil;
 }
 - (void)outlineViewSelectionDidChange:(NSNotification *)n {
   if (_selecting || !self.onSelect) {

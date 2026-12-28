@@ -1,7 +1,6 @@
 // layers.m — see layers.h.
 #import "layers.h"
 #import "layercanvas.h"
-#import "layerfreeze.h"
 #import "layerinspector.h"
 #import "layermirror.h"
 #import "layerscene.h"
@@ -10,43 +9,33 @@
 #import "session/session.h"
 #import "session/stateview.h"
 
-static const NSTimeInterval kTextsTake = 8;
+static const NSUInteger kElements = 10;
+typedef NS_ENUM(NSInteger, SRLook) { SRLookLive, SRLookFlat, SRLook3D };
 
 @implementation SRLayersView {
   __weak SRSession *_session;
   BOOL _ended;
   id _token;
-  SRLayerMirror *_mirror;      // the live copy, or the frozen one
-  SRLayerScene *_scene;        // in 3D
+  SRLayerMirror *_mirror;      // the live copy, or the one held in 2D and 3D
+  SRLayerScene *_scene;        // in 2D and 3D
+  NSDate *_heldAt;
+  NSUInteger _missed;          // updates since then
   NSNumber *_selected;
+  NSValue *_where;             // on the screen, if it was picked there
   SRLayerCanvas *_canvas;
   SRLayerTree *_tree;
   SRLayerInspector *_attributes;
-  NSButton *_pick, *_threeD, *_freeze, *_clip, *_outlines, *_standIns, *_copy;
-  NSSlider *_spacing;
-  NSStackView *_switches;
+  NSSegmentedControl *_look, *_zoom;
+  NSButton *_pick, *_refresh, *_clip, *_outlines, *_copy;
+  NSSlider *_spacing, *_levels;
+  NSArray<NSView *> *_switches;
   NSTextField *_status;
   NSView *_last;
   NSArray<NSView *> *_content;   // of a copy, live or not
   NSLayoutConstraint *_filled;   // to the bottom, by a copy
   NSMutableArray<NSMutableDictionary *> *_edits;   // { id, key, from, to }
-  // Freezing (layerfreeze.h): armed, it counts down updates or time; frozen, the tab keeps the copy it had (the session
-  // streams into a clone of it) until the freeze ends.
-  NSPopover *_options;
-  BOOL _frozen;
-  NSInteger _updatesLeft;    // armed by updates: how many more (0: not armed by updates)
-  NSTimer *_countdown;       // armed by time
-  NSDate *_freezeAt, *_frozenAt;
-  NSUInteger _missed;        // updates since it was frozen
 }
 
-- (NSButton *)toggle:(NSString *)title symbol:(NSString *)symbol action:(SEL)action tip:(NSString *)tip {
-  NSButton *b = [NSButton buttonWithTitle:title image:[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil] target:self action:action];
-  b.buttonType = NSButtonTypePushOnPushOff;
-  b.accessibilityLabel = title;   // not the symbol's
-  b.toolTip = tip;
-  return b;
-}
 - (NSButton *)check:(NSString *)title action:(SEL)action tip:(NSString *)tip {
   NSButton *b = [NSButton checkboxWithTitle:title target:self action:action];
   b.state = NSControlStateValueOn;
@@ -54,6 +43,12 @@ static const NSTimeInterval kTextsTake = 8;
   b.controlSize = NSControlSizeSmall;
   b.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
   return b;
+}
+- (NSSlider *)slider:(NSString *)label action:(SEL)action {
+  NSSlider *slider = [NSSlider sliderWithTarget:self action:action];
+  slider.controlSize = NSControlSizeSmall;
+  slider.toolTip = slider.accessibilityLabel = label;
+  return slider;
 }
 - (instancetype)initWithFrame:(NSRect)frame {
   if (!(self = [super initWithFrame:frame])) {
@@ -63,17 +58,36 @@ static const NSTimeInterval kTextsTake = 8;
   _canvas = [SRLayerCanvas new];
   _tree = [SRLayerTree new];
   _attributes = [SRLayerInspector new];
-  _pick = [self toggle:@"Pick" symbol:@"scope" action:@selector(pickChanged:) tip:@"Select views by clicking them on the screen"];
-  _threeD = [self toggle:@"3D" symbol:@"cube" action:@selector(threeDChanged:) tip:@"Drag to turn, pinch to zoom, scroll to move, double-click to go back"];
-  _freeze = [self toggle:@"Freeze" symbol:@"snowflake" action:@selector(freezeClicked:) tip:nil];
-  _spacing = [NSSlider sliderWithValue:12 minValue:2 maxValue:60 target:self action:@selector(spacingChanged:)];
-  _spacing.controlSize = NSControlSizeSmall;
-  _spacing.toolTip = _spacing.accessibilityLabel = @"Space between the planes";
+  _look = [NSSegmentedControl segmentedControlWithLabels:@[ @"Live", @"2D", @"3D" ] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(lookChanged:)];
+  _look.accessibilityLabel = @"Look at";
+  _look.selectedSegment = SRLookLive;
+  [_look setToolTip:@"The app itself, as it runs" forSegment:SRLookLive];
+  [_look setToolTip:@"The layers as they are now, to zoom into. The app goes on" forSegment:SRLookFlat];
+  [_look setToolTip:@"The layers as they are now, spread out. The app goes on" forSegment:SRLook3D];
+  _pick = [NSButton buttonWithTitle:@"Pick" image:[NSImage imageWithSystemSymbolName:@"scope" accessibilityDescription:nil] target:self action:@selector(pickChanged:)];
+  _pick.buttonType = NSButtonTypePushOnPushOff;
+  _pick.accessibilityLabel = @"Pick";   // not the symbol's
+  _pick.toolTip = @"Select layers by clicking them on the screen, once more for the next one below";
+  _refresh = [NSButton buttonWithTitle:@"Refresh" target:self action:@selector(refresh:)];
+  _refresh.toolTip = @"The layers as they are now";
+  NSMutableArray *images = [NSMutableArray array];
+  NSArray *zooms = @[ @[ @"minus.magnifyingglass", @"Zoom Out" ], @[ @"1.magnifyingglass", @"Actual Size" ], @[ @"plus.magnifyingglass", @"Zoom In" ], @[ @"arrow.up.left.and.down.right.magnifyingglass", @"Fit" ] ];
+  for (NSArray<NSString *> *zoom in zooms) {
+    [images addObject:[NSImage imageWithSystemSymbolName:zoom[0] accessibilityDescription:zoom[1]]];
+  }
+  _zoom = [NSSegmentedControl segmentedControlWithImages:images trackingMode:NSSegmentSwitchTrackingMomentary target:self action:@selector(zoomed:)];
+  _zoom.accessibilityLabel = @"Zoom";
+  _zoom.controlSize = NSControlSizeSmall;
+  for (NSUInteger i = 0; i < zooms.count; i++) {
+    [_zoom setToolTip:zooms[i][1] forSegment:(NSInteger)i];
+  }
+  _spacing = [self slider:@"Space between the layers" action:@selector(spacingChanged:)];
+  _spacing.minValue = 2;
+  _spacing.maxValue = 60;
+  _levels = [self slider:@"Hide the layers in front" action:@selector(levelsChanged:)];
   _clip = [self check:@"Clip" action:@selector(clipChanged:) tip:@"Hide what a superlayer clips (masksToBounds)"];
   _outlines = [self check:@"Outlines" action:@selector(outlinesChanged:) tip:@"An outline around every layer"];
-  _standIns = [self check:@"Stand-ins" action:@selector(standInsChanged:)
-                      tip:@"Blue: contents that didn’t come across. Orange: layers the Mac can’t draw (other processes’, Metal, video)."];
-  _switches = SRInspectorLine(@[ _spacing, _clip, _outlines, _standIns ]);
+  _switches = @[ SRInspectorLine(@[ _zoom, _clip, _outlines ]), SRInspectorLine(@[ SRInspectorNote(@"Space"), _spacing, SRInspectorNote(@"Layers"), _levels ]) ];
   _status = SRInspectorNote(@"");
   _last = SRInspectorLine(@[ SRInspectorNote(@"Changes last until the app draws it again.") ]);
   __weak SRLayersView *weakSelf = self;
@@ -83,7 +97,7 @@ static const NSTimeInterval kTextsTake = 8;
   NSBox *line = [NSBox new];
   line.boxType = NSBoxSeparator;
   _content = @[ _tree.view, line, _attributes.view, _last ];
-  NSStackView *stack = [NSStackView stackViewWithViews:@[ SRInspectorLine(@[ _pick, _threeD, _freeze ]), _switches, SRInspectorLine(@[ _status ]), _tree.view, line, _attributes.view, _last, SRInspectorLine(@[ _copy ]) ]];
+  NSStackView *stack = [NSStackView stackViewWithViews:@[ SRInspectorLine(@[ _look, _pick, _refresh ]), _switches[0], _switches[1], SRInspectorLine(@[ _status ]), _tree.view, line, _attributes.view, _last, SRInspectorLine(@[ _copy ]) ]];
   stack.orientation = NSUserInterfaceLayoutOrientationVertical;
   stack.alignment = NSLayoutAttributeLeading;
   stack.spacing = 10;
@@ -97,17 +111,24 @@ static const NSTimeInterval kTextsTake = 8;
     [stack.topAnchor constraintEqualToAnchor:self.topAnchor], [stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
     [stack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor], [stack.bottomAnchor constraintLessThanOrEqualToAnchor:self.bottomAnchor], share,
     [_tree.view.heightAnchor constraintGreaterThanOrEqualToConstant:160], [_attributes.view.heightAnchor constraintGreaterThanOrEqualToConstant:200],
-    [_spacing.widthAnchor constraintGreaterThanOrEqualToConstant:50],
+    [_spacing.widthAnchor constraintEqualToAnchor:_levels.widthAnchor],
   ] mutableCopy];
   for (NSView *view in stack.arrangedSubviews) {
     [constraints addObject:[view.widthAnchor constraintEqualToAnchor:stack.widthAnchor]];
   }
   [NSLayoutConstraint activateConstraints:constraints];
-  _canvas.onSelect = ^(NSNumber *nid) {
-    [weakSelf select:nid fromTree:NO];
+  _canvas.onSelect = ^(NSNumber *nid, CGPoint where) {
+    [weakSelf select:nid at:[NSValue valueWithPoint:where]];
+  };
+  _canvas.onZoom = ^{
+    [weakSelf hold];
+    [weakSelf turned];
+  };
+  _canvas.onTurn = ^{
+    [weakSelf turned];
   };
   _tree.onSelect = ^(NSNumber *nid) {
-    [weakSelf select:nid fromTree:YES];
+    [weakSelf show:nid at:nil];
   };
   _attributes.onEdit = ^(NSNumber *nid, NSString *key, id value) {
     [weakSelf set:key to:value of:nid];
@@ -172,13 +193,9 @@ static const NSTimeInterval kTextsTake = 8;
   _token = nil;
 }
 - (void)leaveModes {
-  [self disarm];
-  [_options close];
-  _frozen = NO;
-  _frozenAt = nil;
-  _pick.state = _threeD.state = NSControlStateValueOff;
-  _canvas.picks = _canvas.showsCopy = NO;
-  _canvas.scene = _scene = nil;
+  _pick.state = NSControlStateValueOff;
+  _canvas.picks = NO;
+  [self letGo];
   [_canvas removeFromSuperview];
 }
 
@@ -189,7 +206,7 @@ static const NSTimeInterval kTextsTake = 8;
     [self showState];
     return;
   }
-  if (_frozen) {   // kept for when the freeze ends
+  if (_scene) {
     _missed += changes.count > 0;
     [self showState];
     return;
@@ -197,65 +214,101 @@ static const NSTimeInterval kTextsTake = 8;
   if (mirror != _mirror) {
     [self take:mirror];
   } else {
-    [_scene updateWithChanges:changes];
-    _spacing.doubleValue = _scene ? _scene.spacing : _spacing.doubleValue;   // the whole tree again may choose a new one
     [_tree mirrorChanged:changes];
     if (_selected && !mirror.nodes[_selected]) {
-      [self select:nil fromTree:NO];
+      [self select:nil at:nil];
     } else if (_selected && ([changes[@"full"] isEqual:@YES] || changes[@"changed"][_selected])) {
       [_attributes showNode:_selected of:_mirror];
     }
     [_canvas refit];
   }
-  if (_updatesLeft && changes.count && --_updatesLeft == 0) {
-    [self freezeNow];
-  }
   [self showState];
 }
-// Shows another copy: the first one, or the live one again after a freeze.
+// Shows another copy: the first one, or the live one again.
 - (void)take:(SRLayerMirror *)mirror {
   _mirror = mirror;
-  _mirror.showsPlaceholders = _standIns.state == NSControlStateValueOn;
   _canvas.mirror = mirror;
   _tree.mirror = mirror;
-  if (_scene) {
-    [self showSceneFrom:_scene];
-  }
-  [self select:mirror.nodes[_selected ?: @0] ? _selected : nil fromTree:NO];
+  BOOL there = _selected && mirror.nodes[_selected];
+  [self select:there ? _selected : nil at:there ? _where : nil];
 }
 
-// ---------------------------------------------------------------- the switches
-- (void)pickChanged:(id)sender {
-  _canvas.picks = _pick.state == NSControlStateValueOn;
+// ---------------------------------------------------------------- looking around in the layers of one moment
+- (void)lookChanged:(id)sender {
+  [self look:_look.selectedSegment];
 }
-- (void)threeDChanged:(id)sender {
-  if (_threeD.state == NSControlStateValueOn) {
-    [self showSceneFrom:nil];
-    [_canvas turnScene];
+- (void)look:(SRLook)look {
+  if (look == SRLookLive) {
+    [self letGo];
+    [self take:_session.layerMirror];
   } else {
-    _canvas.scene = _scene = nil;
+    [self hold];
+    [_canvas turn:look == SRLook3D];
   }
+  [self turned];
+}
+- (void)turned {
+  _look.selectedSegment = !_scene ? SRLookLive : _scene.yaw || _scene.pitch ? SRLook3D : SRLookFlat;
   [self showState];
 }
-// `old`: a scene of another copy, which this one is seen as
-- (void)showSceneFrom:(SRLayerScene *)old {
+// The session is given a clone to stream into, so this copy stays as it is; its animations are paused where they are.
+- (void)hold {
+  if (_scene || !_mirror || !_token) {
+    return;
+  }
+  [_session detachLayerMirror];
+  _missed = 0;
+  _heldAt = [NSDate date];
+  CALayer *root = _mirror.rootLayer;
+  CFTimeInterval now = [root convertTime:CACurrentMediaTime() fromLayer:nil];
+  root.speed = 0;
+  root.timeOffset = now;
   _scene = [[SRLayerScene alloc] initWithMirror:_mirror];
   _scene.clipsContent = _clip.state == NSControlStateValueOn;
   _scene.showsWireframes = _outlines.state == NSControlStateValueOn;
-  _scene.showsPlaceholders = _standIns.state == NSControlStateValueOn;
   _scene.selectedNode = _selected;
-  if (old) {
-    _scene.spacing = old.spacing;
-    _scene.yaw = old.yaw;
-    _scene.pitch = old.pitch;
-    _scene.zoom = old.zoom;
-    _scene.pan = old.pan;
-  }
   _spacing.doubleValue = _scene.spacing;
+  _levels.maxValue = _scene.levels - 1;
+  _levels.doubleValue = _levels.maxValue;
   _canvas.scene = _scene;
+  [_scene fit];
+}
+- (void)letGo {
+  _canvas.scene = _scene = nil;
+  _look.selectedSegment = SRLookLive;
+}
+- (void)refresh:(id)sender {
+  SRLayerScene *before = _scene;
+  [self letGo];
+  [self take:_session.layerMirror];
+  [self hold];
+  [_scene lookAs:before];
+  _spacing.doubleValue = _scene.spacing;
+  [self turned];
+}
+- (void)pickChanged:(id)sender {
+  _canvas.picks = _pick.state == NSControlStateValueOn;
+}
+- (void)zoomed:(id)sender {
+  switch (_zoom.selectedSegment) {
+    case 0:
+      [_canvas zoomOut];
+      break;
+    case 1:
+      [_canvas actualSize];
+      break;
+    case 2:
+      [_canvas zoomIn];
+      break;
+    default:
+      [_canvas fit];
+  }
 }
 - (void)spacingChanged:(id)sender {
   _scene.spacing = _spacing.doubleValue;
+}
+- (void)levelsChanged:(id)sender {
+  _scene.topLevel = lround(_levels.doubleValue);
 }
 - (void)clipChanged:(id)sender {
   _scene.clipsContent = _clip.state == NSControlStateValueOn;
@@ -263,18 +316,15 @@ static const NSTimeInterval kTextsTake = 8;
 - (void)outlinesChanged:(id)sender {
   _scene.showsWireframes = _outlines.state == NSControlStateValueOn;
 }
-- (void)standInsChanged:(id)sender {
-  _mirror.showsPlaceholders = _scene.showsPlaceholders = _standIns.state == NSControlStateValueOn;
-}
 
 // ---------------------------------------------------------------- selection and edits
-// From the screen the tree selects the row for it (the nearest layer above it with a row, when only views are listed), and that is
-// the selection.
-- (void)select:(NSNumber *)nid fromTree:(BOOL)fromTree {
-  if (!fromTree) {
-    nid = [_tree selectNode:nid] ?: nid;   // one that the filter hides stays selected
-  }
+- (void)select:(NSNumber *)nid at:(NSValue *)where {
+  [_tree selectNode:nid];
+  [self show:nid at:where];
+}
+- (void)show:(NSNumber *)nid at:(NSValue *)where {
   _selected = _canvas.selected = nid;
+  _where = where;
   [_attributes showNode:nid of:_mirror];
 }
 - (id)value:(NSString *)key of:(NSNumber *)nid {
@@ -301,103 +351,30 @@ static const NSTimeInterval kTextsTake = 8;
   });
 }
 
-// ---------------------------------------------------------------- freezing
-- (void)freezeClicked:(id)sender {
-  if (_frozen) {
-    [self unfreeze];
-  } else if (_updatesLeft || _countdown) {
-    [self disarm];
-  } else if (_options.shown) {
-    [_options close];
-  } else {
-    SRFreezeOptions *options = [SRFreezeOptions new];
-    __weak SRLayersView *weakSelf = self;
-    options.onFreeze = ^(SRFreezeWhen when, NSInteger count) {
-      [weakSelf arm:when count:count];
-    };
-    _options = [NSPopover new];
-    _options.contentViewController = options;
-    _options.behavior = NSPopoverBehaviorTransient;
-    [_options showRelativeToRect:_freeze.bounds ofView:_freeze preferredEdge:NSRectEdgeMaxY];
-  }
-  [self showState];
-}
-- (void)arm:(SRFreezeWhen)when count:(NSInteger)count {
-  [_options close];
-  [self disarm];
-  if (when == SRFreezeNow || count < 1) {
-    [self freezeNow];
-  } else if (when == SRFreezeAfterUpdates) {
-    _updatesLeft = count;
-  } else {
-    _freezeAt = [NSDate dateWithTimeIntervalSinceNow:count];
-    __weak SRLayersView *weakSelf = self;
-    _countdown = [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *t) {
-      SRLayersView *s = weakSelf;
-      if (s->_freezeAt.timeIntervalSinceNow <= 0) {
-        [s freezeNow];
-      }
-      [s showState];
-    }];
-  }
-  [self showState];
-}
-- (void)disarm {
-  [_countdown invalidate];
-  _countdown = nil;
-  _freezeAt = nil;
-  _updatesLeft = 0;
-}
-// The session is given a clone to stream into, so this copy stays as it is; its animations are paused where they are.
-- (void)freezeNow {
-  [self disarm];
-  if (!_mirror || !_token) {
-    return;
-  }
-  [_session detachLayerMirror];
-  _frozen = YES;
-  _missed = 0;
-  _frozenAt = [NSDate date];
-  CALayer *root = _mirror.rootLayer;
-  CFTimeInterval now = [root convertTime:CACurrentMediaTime() fromLayer:nil];
-  root.speed = 0;
-  root.timeOffset = now;
-  _canvas.showsCopy = YES;
-}
-- (void)unfreeze {
-  _frozen = NO;
-  _frozenAt = nil;
-  _canvas.showsCopy = NO;
-  [self take:_session.layerMirror];
-}
-
 // ---------------------------------------------------------------- what it says
 - (void)showState {
   SRSession *s = _session;
-  BOOL live = _token && _mirror, armed = _updatesLeft || _countdown;
-  _attributes.editable = live && !_frozen && s.inControl;
+  BOOL live = _token && _mirror;
+  _attributes.editable = live && !_scene && s.inControl;
   _last.hidden = !_attributes.editable;
   for (NSView *v in _content) {
     v.hidden = !_mirror || (v == _last && _last.hidden);
   }
   _filled.active = _mirror != nil;
-  _pick.enabled = live && !_frozen && !_scene;
-  _threeD.enabled = _freeze.enabled = live;
-  _switches.hidden = !_scene && !_frozen;
-  _spacing.hidden = _clip.hidden = _outlines.hidden = !_scene;
-  _freeze.state = _frozen || armed ? NSControlStateValueOn : NSControlStateValueOff;
-  _freeze.toolTip = _frozen ? @"Back to the live layers" : armed ? @"Cancel the freeze" : @"Hold the layers as they are";
+  _look.enabled = _pick.enabled = live;
+  _pick.hidden = _scene != nil;
+  _refresh.hidden = !_scene;
+  _spacing.enabled = _look.selectedSegment == SRLook3D;
+  for (NSView *v in _switches) {
+    v.hidden = !_scene;
+  }
   NSString *text = _ended || !s ? @"The app has ended." : !s.takesScripts ? @"It takes no commands (SCRIPT_DISABLE), so its layers can’t be read." : s.suspended ? @"The app is suspended. Its layers show once it goes on."
                  : @"Waiting for the app…";
-  if (_frozen) {
-    text = [@"Frozen at " stringByAppendingString:[NSDateFormatter localizedStringFromDate:_frozenAt dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterMediumStyle]];
+  if (_scene) {
+    text = [@"As it was at " stringByAppendingString:[NSDateFormatter localizedStringFromDate:_heldAt dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterMediumStyle]];
     if (_missed) {
-      text = [text stringByAppendingFormat:@", %lu update%@ since", (unsigned long)_missed, _missed == 1 ? @"" : @"s"];
+      text = [text stringByAppendingString:@". The app has changed since."];
     }
-  } else if (_updatesLeft) {
-    text = [NSString stringWithFormat:@"Freezes after %ld more update%@", (long)_updatesLeft, _updatesLeft == 1 ? @"" : @"s"];
-  } else if (_countdown) {
-    text = [NSString stringWithFormat:@"Freezes in %.0f s", ceil(MAX(_freezeAt.timeIntervalSinceNow, 0))];
   } else if (live) {
     text = [NSString stringWithFormat:@"%lu layers", (unsigned long)_mirror.nodeCount];
   } else if (_mirror && _ended) {
@@ -421,6 +398,34 @@ static NSString *Shown(id value) {
 static NSString *Place(CGRect r) {
   return [NSString stringWithFormat:@"x %@, y %@, %@ × %@", Shown(@(r.origin.x)), Shown(@(r.origin.y)), Shown(@(r.size.width)), Shown(@(r.size.height))];
 }
+static NSString *Spot(CGPoint p) {
+  return [NSString stringWithFormat:@"%@, %@", Shown(@(round(p.x))), Shown(@(round(p.y)))];
+}
+static NSString *Said(NSString *before, NSString *text) {
+  return text.length ? [NSString stringWithFormat:@"%@ “%@”", before, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "]] : @"";
+}
+void SRElementsAt(SRSession *session, CGPoint p, void (^done)(NSArray<NSDictionary *> *, NSString *)) {
+  SRAskApp(session.suspended ? nil : session, [NSString stringWithFormat:@"return await app.ax.at(%f, %f)", p.x, p.y], ^(NSArray<NSDictionary *> *elements) {
+    if (![elements isKindOfClass:NSArray.class]) {
+      done(nil, @"The accessibility elements there couldn’t be read.");
+      return;
+    }
+    if (!elements.count) {
+      done(elements, [NSString stringWithFormat:@"No accessibility element is at %@.", Spot(p)]);
+      return;
+    }
+    NSMutableArray *lines = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"Accessibility elements at %@, the smallest first. Some may be covered:", Spot(p)]];
+    for (NSDictionary *e in [elements subarrayWithRange:NSMakeRange(0, MIN(elements.count, kElements))]) {
+      NSDictionary *f = e[@"frame"];
+      CGRect frame = CGRectMake([f[@"x"] doubleValue], [f[@"y"] doubleValue], [f[@"width"] doubleValue], [f[@"height"] doubleValue]);
+      [lines addObject:[NSString stringWithFormat:@"- %@%@%@, %@, %@", e[@"role"], Said(@"", e[@"name"]), Said(@", value", e[@"value"]), e[@"locator"], Place(frame)]];
+    }
+    if (elements.count > kElements) {
+      [lines addObject:[NSString stringWithFormat:@"- and %lu larger, which `app.ax.at` lists too", (unsigned long)(elements.count - kElements)]];
+    }
+    done(elements, [lines componentsJoinedByString:@"\n"]);
+  });
+}
 - (NSString *)nameOf:(NSNumber *)nid {
   NSDictionary *p = _mirror.nodes[nid].props;
   return SRReadableClassName(p[@"view"] ?: p[@"class"]);
@@ -428,19 +433,29 @@ static NSString *Place(CGRect r) {
 - (void)describeForAgent:(void (^)(NSString *))done {
   NSDictionary *p = _selected ? _mirror.nodes[_selected].props : nil;
   NSMutableArray<NSString *> *lines = [NSMutableArray array];
-  CGRect r = p ? [_mirror screenRectOfNode:_selected] : CGRectNull;
+  CGRect r = [_mirror screenRectOfNode:_selected], seen = CGRectIntersection(r, _mirror.rootLayer.bounds);
   if (p) {
+    [lines addObject:_where ? [NSString stringWithFormat:@"A person has clicked on the app’s screen at %@.", Spot(_where.pointValue)] : @"A person has selected a layer."];
     NSMutableArray *path = [NSMutableArray array];
+    NSString *controller = nil;
     for (NSNumber *nid in [_tree pathOf:_selected]) {
+      NSString *of = _mirror.nodes[nid].props[@"viewController"];
+      if (of) {   // above its view there is only what holds it
+        controller = SRReadableClassName(of);
+        [path removeAllObjects];
+      }
       [path addObject:[self nameOf:nid]];
     }
-    [lines addObject:[NSString stringWithFormat:@"A person has picked this view%@: %@", _frozen ? [@", in the layers as they were at " stringByAppendingString:_frozenAt.description] : @"", [self nameOf:_selected]]];
-    [lines addObject:[NSString stringWithFormat:@"Its layer in `simrun inspect`: #%@, %@", _selected, p[@"class"]]];
-    if (p[@"viewController"]) {
-      [lines addObject:[@"The view of: " stringByAppendingString:SRReadableClassName(p[@"viewController"])]];
+    [lines addObject:[NSString stringWithFormat:@"The layer: %@, #%@ in `simrun inspect`, %@", [self nameOf:_selected], _selected, Place(r)]];
+    if (controller) {
+      [lines addObject:[@"Its view controller: " stringByAppendingString:controller]];
     }
-    [lines addObject:[@"Its place in the tree: " stringByAppendingString:[path componentsJoinedByString:@" > "]]];
-    [lines addObject:[@"Its frame on the screen, in points: " stringByAppendingString:Place(r)]];
+    if (path.count > 1) {
+      [lines addObject:[@"Its place in the tree: " stringByAppendingString:[path componentsJoinedByString:@" > "]]];
+    }
+    if (_scene && _missed) {
+      [lines addObject:[NSString stringWithFormat:@"The layer is as it was at %@. The app has changed since, and the elements are those there now.", _heldAt]];
+    }
   }
   NSMutableArray *changed = [NSMutableArray array];
   for (NSDictionary *edit in _edits) {
@@ -451,48 +466,15 @@ static NSString *Place(CGRect r) {
   if (changed.count) {
     [changed insertObject:@"Changed by hand in the running app, not in its code:" atIndex:0];
   }
-  void (^finish)(NSArray<NSString *> *) = ^(NSArray<NSString *> *texts) {
-    if (!texts) {
-      [lines addObject:@"The texts in it couldn’t be read."];
-    } else if (texts.count) {
-      [lines addObject:[@"Texts in it: " stringByAppendingString:[texts componentsJoinedByString:@", "]]];
-    }
+  void (^finish)(NSArray *, NSString *) = ^(NSArray *elements, NSString *text) {
+    [lines addObjectsFromArray:text ? @[ text ] : @[]];
     [lines addObjectsFromArray:changed];
     done(lines.count ? [lines componentsJoinedByString:@"\n"] : nil);
   };
-  if (CGRectIsNull(r)) {
-    finish(@[]);
-  } else if (!_token || _frozen || _session.suspended) {
-    finish(nil);
+  if (p && (_where || !CGRectIsNull(seen))) {
+    SRElementsAt(_token ? _session : nil, _where ? _where.pointValue : CGPointMake(CGRectGetMidX(seen), CGRectGetMidY(seen)), finish);
   } else {
-    [self textsIn:r then:finish];
+    finish(nil, nil);
   }
-}
-// What the accessibility elements there are called: the layers have only pictures of the text.
-- (void)textsIn:(CGRect)r then:(void (^)(NSArray<NSString *> *texts))done {
-  NSString *source = [NSString stringWithFormat:@"const [x, y, w, h] = [%f, %f, %f, %f];\n"
-                                                 "return (await app.ax.elements()).filter(({ frame: f }) => { const a = f.x + f.width / 2, b = f.y + f.height / 2; return a >= x && a <= x + w && b >= y && b <= y + h; })\n"
-                                                 "  .flatMap(e => [e.name, e.value]).filter(t => typeof t === 'string' && t).slice(0, 20).map(t => JSON.stringify(t.slice(0, 200)));",
-                                                r.origin.x, r.origin.y, r.size.width, r.size.height];
-  __block BOOL answered = NO;
-  void (^answer)(NSString *) = ^(NSString *result) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-      if (answered) {
-        return;
-      }
-      answered = YES;
-      id texts = result ? [NSJSONSerialization JSONObjectWithData:[result dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil] : nil;
-      done([texts isKindOfClass:NSArray.class] ? texts : nil);
-    });
-  };
-  SRScriptRun *run = [_session runScript:source flags:SR_SCRIPT_FLAG_JSON output:^(NSString *key, NSString *text) {
-    if (![@[ @"log", @"warning" ] containsObject:key]) {
-      answer([key isEqual:@"result"] ? text : nil);
-    }
-  }];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, run ? (int64_t)(kTextsTake * NSEC_PER_SEC) : 0), dispatch_get_main_queue(), ^{
-    [run cancel:nil];
-    answer(nil);
-  });
 }
 @end

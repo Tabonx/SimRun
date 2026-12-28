@@ -5,7 +5,7 @@ pausing the app. The copy is made of real Mac `CALayer`s with the app's geometry
 masks, gradients and shapes, so the Mac's Core Animation draws it as the app's does. The tab Layers of a run's
 inspector (⌥⌘Y) is a view debugger like Xcode's, but live:
 - the tree of views (or of all layers) and the attributes of the selected one,
-- the app's own screen to pick on, or the copy spread out in 3D or frozen in its place.
+- the app's own screen to pick on, or its layers of one moment in 2D or 3D, to zoom into.
 
 `simrun inspect` prints the tree as text.
 
@@ -33,12 +33,12 @@ Since then:
 - Editing properties from the tab (or `simrun inspect --set`).
 - View controllers in the tree.
 - Copying animations.
-- Freezing the layers as they are.
 
 ```bash
 simrun inspect Showcase                 # the tree as text
 simrun inspect Showcase --png copy.png  # and the copy as the Mac draws it
 simrun inspect Showcase --png 3d.png --3d   # spread out in 3D
+simrun inspect Showcase --at 200,300    # the layers at this point, front to back, and the elements there
 simrun inspect Showcase --watch         # then a line per update, until Ctrl-C
 simrun inspect Showcase --check         # does the live copy match a fresh one from the app?
 ```
@@ -59,6 +59,9 @@ Each line: the layer's class and node id, the view it belongs to, its frame in i
 and what isn't at its default: bounds origin (a scroll offset), hidden, alpha, transform, clips (`masksToBounds`),
 background, border, corner radius, shadow, contents, gradient, path, filters. Masks are listed under their layer as
 `mask:`.
+
+`--at` lists what [Pick](#what-a-click-selects) goes through: first the layers that draw something at the point, then the clear ones,
+each with its frame on the screen as `screen=`. Then come [the accessibility elements](#elements-at-a-point) there, each with its role, name, locator and frame.
 
 ## How it works
 
@@ -153,6 +156,7 @@ So they're copied as themselves:
   - Portals: what they match and hide.
   
   A portal's `sourceLayer` goes as a node id (`portalSource`) and is resolved to that node's layer on the Mac.
+  So does the layer that a glass shape takes its size from (`matches`): UIKit's bars and menus animate the shape to it.
 - **`cornerRadii`**: the per-corner radii behind capsules and other corner configurations (iOS 26 uses them for list
   sections and the glass switch knob). It's a 64-byte struct, sent as its type encoding and bytes (`$type`, `$bytes`):
   secure coding refuses an `NSValue` holding an arbitrary struct.
@@ -219,43 +223,71 @@ node   = CATransformLayer   the layer's geometry (bounds, position, anchor point
   overlaps on the screen. So siblings side by side share a level, as in Xcode. Screen rectangles come from the flat
   copy (`-convertRect:toLayer:` knows every transform). Each node's `zPosition` is its level minus its superlayer's,
   times the spacing.
-- **Spacing.** Unless you set it, the spacing is chosen once, when the scene is built: the whole stack about as deep
-  as the screen is tall, so deep trees get thinner slices. Showcase's home screen has about 40 levels. It isn't
-  recomputed as levels come and go. When it was (screen height ÷ levels after every update), one plane changing
-  level moved every plane in the stack.
-- **Holding still.** Live updates shouldn't make the stack jitter:
-  - Overlaps of half a point or less don't count. Fractional frames and separators make neighboring cells "overlap"
-    by a fraction of a point, and that flips back and forth.
-  - A plane goes up a level at once when it must. It comes back down only after the app has been quiet for 1.5 s,
-    when a settling layout runs. Until then it keeps any level that is still high enough.
-  - Level changes slide over 0.3 s (an explicit `zPosition` animation), rather than jump.
+- **Spacing.** At first the whole stack is about as deep as the screen is tall, so deep trees get thinner slices. Showcase's
+  home screen has about 40 levels.
 - **What flattening did, done by hand.** Nothing in a 3D tree is flattened into its superlayer. So opacity is
   multiplied down the tree onto each skin. A superlayer's `masksToBounds` becomes a mask on each plane under it,
   clipped to what shows (and the plane is hidden when nothing does). Corner-radius clipping and `mask` layers aren't
   applied in 3D, and neither is a superlayer's `sublayerTransform`.
-- **Camera.** It's a `CATransformLayer`: scale, tilt, turn. It sits in the canvas layer, whose `sublayerTransform` has
-  the perspective. The scale depends only on the screen, the view's size and the zoom, so turning the stack doesn't
-  zoom it (it once fit the turned stack). The camera turns about the middle of the stack as it was when built or
-  respaced, so planes moving between levels don't shift the view either.
-- **Picking.** Each plane converts the click with `-convertPoint:fromLayer:`, which goes through the camera, the
-  perspective and every node: the point where the line of sight meets the plane. Among the planes that contain it,
-  the highest level wins (then the later one in drawing order). On the app's screen, `-hitTest:` on the flat copy picks.
-- **In the window.** It takes the place of the app's screen. Drag to turn, pinch to zoom, scroll to pan, double-click to
-  go back to the starting angle (turned left, tilted back; switching to 3D swings round to it from straight on, unless
-  macOS is to reduce motion). The tab has switches for spacing, Clip, Outlines and Stand-ins. A click selects a layer.
-- **`--png --3d`** draws the scene offscreen with `CARenderer` into a Metal texture: `-renderInContext:` flattens 3D.
+- **Straight on** it shows the flat copy itself, with its filters, masks and glass, under the outlines. The planes take over once
+  it is turned, a level is hidden or Clip is off.
+- **Camera.** It's a `CATransformLayer`: pan, scale, tilt, turn, about the middle of the stack. It has no perspective, so a
+  layer is equally large in front and behind, and zoom 1 is a point for a point.
+- **`--png --3d`** draws the scene as the tab shows it at first, turned by 15° and tilted by 5°, so texts stay readable. It is drawn
+  offscreen with `CARenderer` into a Metal texture: `-renderInContext:` flattens 3D.
+
+### What a click selects
+
+What the person sees: the front layer that draws something at the point. A clear layer comes after all that draw, so a
+full-screen overlay for touches or menus never hides what is below it. A further click at the same place selects the next layer
+down, the clear ones last, so every layer can be reached.
+
+`-nodesAtPoint:` (layermirror.m) decides it from the copy, without class names:
+- The layers are taken in the order one sees them in: by `zPosition`, then as they are in the tree. SwiftUI alone puts a glass
+  above what is on it, so among equals the layer that holds a Liquid Glass backdrop is the hindmost (`-backToFront:`).
+- A background, border, picture, path, gradient or text counts where it is opaque enough to see, within 4 points. So a click
+  between two letters is on the text. Hidden, masked and rounded off parts don't count, a shadow neither.
+- A backdrop with filters counts, a Liquid Glass one only in the glass shapes in it. One that only captures for others
+  (`captureOnly`) draws nothing.
+- What a portal shows doesn't count: the preview over a context menu picks what is behind it.
+- Beside the screen there is nothing to pick.
+
+3D stacks its planes in the same order, and the line of sight picks among them by the same rule. With Outlines on, a clear layer
+can be picked there too.
+
+### Elements at a point
+
+`simrun inspect --at` and Copy for Agent list the accessibility elements whose frames hold the point, the smallest first
+(`app.ax.at`, [scripting.md](scripting.md)). Covered ones are among them, and nothing says which one is seen: SwiftUI doesn't tell
+which layer is whose, and layers are often larger than their element. So compare the list with the front layer: the element that is
+seen usually has about that layer's frame on the screen, or holds it. The text shows 10 at most and says how many are left out. `--json` has all.
+
+### Moving around
+
+The gestures are those of Xcode's view debugger, in 2D and in 3D:
+
+| Gesture | Effect |
+|---|---|
+| Drag | Turns it, 1/3° for a point. From 2D it goes on in 3D. With ⇧ only about the vertical axis |
+| Two fingers, or the wheel | Moves it. ⇧ and the wheel: sideways |
+| Pinch, or ⌥ and scrolling | Zooms towards the pointer, 0.1 to 16 times |
+| Double-click beside the layers | Back to where it started |
+
+Zoom Out, Actual Size, Zoom In and Fit are buttons. **Space** sets the distance between the levels, **Layers** hides them from the
+front. A pinch over the app while Pick is on opens 2D at that place.
 
 ### The tab
 
 `SRLayersView` (layers.m) is a tab of the inspector: the tree (layertree.m) above the attributes (layerinspector.m).
-`SRLayerCanvas` (layercanvas.m) lies over the app's screen in the run's window. It outlines the selected view, and holds the 3D
-scene or the frozen copy when they are on. Selecting a view anywhere selects it everywhere.
+`SRLayerCanvas` (layercanvas.m) lies over the app's screen in the run's window. It outlines the selected layer, and holds the scene
+in 2D and 3D. Selecting a layer anywhere selects it everywhere.
 
-- **Pick.** A click on the app's screen selects the view there and doesn't reach the app. Scrolling still does. It stays on until it is
-  clicked again.
-- **Copy for Agent** adds the selected view, its node for `simrun inspect`, its place in the tree, its frame, the texts in it and
-  what was changed by hand to what it copies elsewhere. The texts come from the accessibility elements inside its frame, because
-  the layers have only pictures of them.
+- **Live, 2D, 3D.** Live is the app itself. 2D and 3D are its layers [of one moment](#one-moment).
+- **Pick** works in Live. A click then selects a layer and doesn't reach the app, while scrolling still does. In 2D and 3D a
+  click always selects. The layer that a click would select is outlined under the pointer.
+- **Copy for Agent** has the clicked point, the layer with its node for `simrun inspect`, its view controller, its place in the tree
+  from that controller's view down, [the elements](#elements-at-a-point) at the point and what was changed by hand. For a layer
+  selected in the tree they are those at the middle of its part on the screen.
 - **No layers.** An app launched with `SCRIPT_DISABLE=1` can't be asked for them, and a suspended one answers once it goes on.
   The tab says so.
 - **Tree.**
@@ -264,7 +296,7 @@ scene or the frozen copy when they are on. Selecting a view anywhere selects it 
     `sublayers`, `hidden`, `mask` or `view` changed.
   - By default it lists views, as Xcode does: a view's children are the nearest view-backed layers under it, through
     the layers between. The toggle at the end of the filter field lists every layer.
-  - Clicking a layer in the view selects its row: the nearest row above it, when only views are listed.
+  - A picked layer that isn't a view's gets a row of its own under its view.
   - The filter field keeps the rows whose class, view, name or `#id` match, and the rows above them.
   - Icons say what a layer is: window, view, text (a backing store), image, gradient, shape, glass, portal.
 - **Attributes.** Rebuilt when the selection or the selected layer changes.
@@ -293,8 +325,8 @@ color). `simrun inspect <app> --set <id> <key>=<json>` makes the same changes fr
   `backgroundColor`, `center`, `bounds`), so UIKit's idea of the view agrees. Other layers are changed directly.
 - The change commits like any other and comes back as a batch. So the tree and the attributes show what the
   app really did: UIKit's layout may change it back.
-- Only a person in control of the run can edit ([architecture.md](architecture.md#runs-and-their-windows)). Looking, picking, 3D, freezing and
-  copying need no control.
+- Only a person in control of the run can edit ([architecture.md](architecture.md#runs-and-their-windows)). Looking, picking, 2D, 3D and
+  copying need no control. Layers of a moment can't be edited: it would reach the app but not show.
 - The attributes don't rebuild while a field is being typed in, or while a color well's panel is open. It refreshes
   once that ends.
 
@@ -319,18 +351,16 @@ script showed half-faded in the copy one second in.
 - SwiftUI mostly animates by committing new values every frame, which the copy follows anyway.
 - Animations aren't applied in the 3D view: it shows model values.
 
-### Freezing
+### One moment
 
-**Freeze** opens options (layerfreeze.m), a popover like Xcode's Capture
-Options. It freezes now, after the app's next N updates (batches), or N seconds from now; the choice is remembered.
-- Armed, the line under the buttons counts down. Clicking Freeze again cancels.
-- Frozen, the flat copy or the 3D scene takes the place of the app's screen and stays as it is. The app runs on. The session hands that copy over (`-detachLayerMirror`) and streams on into a clone of it. Other observers,
-  like `simrun inspect --watch`, carry on live.
-- The frozen copy's root layer has speed 0, so animations in flight stop where they were.
-- The controls are disabled while frozen: an edit would reach the app but not show.
-- The line says when it froze and how many updates have come since. Clicking Freeze again shows the live app, and
-  keeps the selection, the 3D camera and the spacing.
-- An app that quits ends the freeze. Its last tree and attributes stay to read.
+2D and 3D show the layers as they were when one switched to them, as Xcode does, but the app runs on. Under a pointer that aims at a
+layer nothing may move.
+- The session hands its copy over (`-detachLayerMirror`) and streams on into a clone of it. Other observers, like
+  `simrun inspect --watch`, carry on live.
+- The held copy's root layer has speed 0, so animations in flight stop where they were.
+- The tab says when that was, and whether the app has changed since. **Refresh** takes the layers as they are now and keeps the
+  selection and the camera. **Live** goes back to the app.
+- An app that quits ends it. Its last tree and attributes stay to read.
 
 ## Findings
 
@@ -364,9 +394,8 @@ Options. It freezes now, after the app's next N updates (batches), or N seconds 
 
 ## Next steps
 
-- In 3D: corner-radius clipping and `mask` layers, a range slider (show only some levels), focus on a subtree.
-- Depth layout is O(n²) in the number of layers and runs after every batch while 3D is showing. That's fine for
-  a few hundred layers; a grid of the placed rectangles would make it cheaper.
+- In 3D: corner-radius clipping and `mask` layers, hiding levels from the back too, focus on a subtree.
+- Depth layout is O(n²) in the number of layers. That's fine for a few hundred layers; a grid of the placed rectangles would make it cheaper.
 - Contents: draw pictures off the main thread (a page push can spend 12 ms on them). Send IOSurfaces instead of
   bytes, if the copies ever matter. Wide color (pictures are sRGB).
 - Demangling SwiftUI class names in the tree.

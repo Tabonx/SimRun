@@ -14,8 +14,8 @@
 @property (copy) void (^onSelect)(NSNumber *nid);   // the user picked a row (nil: none)
 // After a batch (SRLayerMirror -applyBatch:'s result): reloads, at most ~8 times a second, when the tree's shape changed.
 - (void)mirrorChanged:(NSDictionary *)changes;
-// Selects the row of `nid` (or, if it has none, of the nearest node above it that has), expanding down to it; returns
-// the node selected. Doesn't call onSelect.
-- (NSNumber *)selectNode:(NSNumber *)nid;
-- (NSArray<NSNumber *> *)pathOf:(NSNumber *)nid;   // from a window down to it: the listed ones above it, and itself
+// Selects the row of `nid`, expanding down to it. A layer that isn't listed gets a row of its own under its view.
+// Doesn't call onSelect.
+- (void)selectNode:(NSNumber *)nid;
+- (NSArray<NSNumber *> *)pathOf:(NSNumber *)nid;   // from a window down to it: the views above it, and itself
 @end

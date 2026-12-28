@@ -416,13 +416,15 @@ class Touches(unittest.TestCase):
         def scrolled(after):
             simrun("run", "--detach", "--headless", "--mute", *MANUAL, self.APP)
             done = simrun("eval", "Overlays", f"await app.swipe(200, 500, 200, 350, {{ duration: 100, settle: false }}); {after}; await app.waitForIdle(); "
-                                              "return (await app.ax.elements({ all: true })).find(e => e.name === 'Popover').frame.y")
+                                              "let list = objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'hitTest:withEvent:', { x: 200, y: 400 }, null); "
+                                              "while (!objc.send(list, 'isKindOfClass:', objc.class('UIScrollView'))) { list = objc.send(list, 'superview') } "
+                                              "return objc.send(list, 'contentOffset').y")
             self.assertEqual(done.returncode, 0, done.stderr)
             simrun("quit", "Overlays")
             return float(done.stdout)
         caught = "await sleep(50); await app.tap(200, 400)"
         stopped = scrolled(caught)
-        self.assertGreater(stopped, scrolled("") + 5)
+        self.assertLess(stopped, scrolled("") - 5)
         self.assertEqual(scrolled(caught), stopped)
 
 

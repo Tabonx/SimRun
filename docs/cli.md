@@ -79,7 +79,7 @@ and `logs -f` go on until they are ended, so they don't.
 | `screenshot` | `path` |
 | `diff` | `changed`, `regions`: `x`, `y`, `width`, `height` (points), `pixels`, `most` (the clearest difference, of 255), `carets`: the same |
 | `pick` | `chosen`: paths, `cancelled`; without paths `picker`: what the open one takes, or null |
-| `inspect` | `layers` |
+| `inspect` | `layers`; with `--at` those at the point, each with its `screen` frame, and `elements`, unless the app doesn't answer |
 | `state save`, `restore`, `import`, `delete` | `id` (the bundle ID), `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
 | `state list` | `states`: the same |
 | `capture` | `folder`, `sheets`, `pictures`: `name`, `state`, `device`, `settings`, `picture`, `moving`, `error`, `changes`, `new`, `notes`; `failed`, `changed`, `seconds` |

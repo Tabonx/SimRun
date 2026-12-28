@@ -1,5 +1,6 @@
 // clients.m — `simrun`'s requests, over the socket (server.h, simrund_proto.h).
 #import "server.h"
+#import "inspector/layers.h"
 #import "session/scriptrun.h"
 
 @implementation SRServer (Clients)
@@ -306,7 +307,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
   __block id token = nil;
   __block BOOL closed = NO;
-  __block int stage = 0;   // 0: waiting for the tree; 1 (check): waiting for the fresh tree; 2: watching
+  __block int stage = 0;   // 0: waiting for the tree; 1 (check): waiting for the fresh tree; 2: watching; 3 (at): waiting for the elements
   __block NSString *before = nil;
   void (^finish)(NSDictionary *) = ^(NSDictionary *last) {
     if (closed) {
@@ -340,16 +341,39 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       return;
     }
     if (stage == 0) {
-      NSMutableDictionary *reply = [NSMutableDictionary dictionaryWithObject:m.treeDescription forKey:@"tree"];
+      NSArray *at = [d[@"at"] isKindOfClass:NSArray.class] && [d[@"at"] count] == 2 ? d[@"at"] : nil;
+      CGPoint point = CGPointMake([at.firstObject doubleValue], [at.lastObject doubleValue]);
+      NSArray<NSNumber *> *there = at ? [m nodesAtPoint:point] : nil;
+      NSMutableString *lines = [NSMutableString string];
+      for (NSNumber *nid in there) {
+        [lines appendFormat:@"%@\n", [m describeNode:nid]];
+      }
+      NSMutableDictionary *reply = [NSMutableDictionary dictionaryWithObject:at ? lines : m.treeDescription forKey:@"tree"];
       if ([d[@"layers"] isEqual:@YES]) {
-        reply[@"layers"] = m.layerList;
+        NSArray<NSDictionary *> *layers = m.layerList;
+        NSMutableArray *listed = [NSMutableArray array];
+        for (NSNumber *nid in there) {
+          NSMutableDictionary *layer = [[layers filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"id == %@", nid]].firstObject mutableCopy];
+          CGRect r = [m screenRectOfNode:nid];
+          layer[@"screen"] = @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
+          [listed addObject:layer];
+        }
+        reply[@"layers"] = at ? listed : layers;
       }
       if (png) {
-        // 3D: turned a little to the left and tilted back, as the 3D view in a run's window starts
-        NSData *data = explode ? [SRLayerScene PNGOfMirror:m size:CGSizeMake(1400, 1400) yaw:-0.55 pitch:0.3 spacing:0] : [m PNGWithScale:2];
+        NSData *data = explode ? [SRLayerScene PNGOfMirror:m size:CGSizeMake(1400, 1400)] : [m PNGWithScale:2];
         if (data) {
           reply[@"png"] = data;
         }
+      }
+      if (at) {
+        stage = 3;
+        SRElementsAt(s, point, ^(NSArray *elements, NSString *text) {
+          reply[@"elements"] = elements;
+          reply[@"tree"] = [lines stringByAppendingFormat:@"%@\n", text];
+          finish(reply);
+        });
+        return;
       }
       if (!watch) {
         finish(reply);
@@ -359,7 +383,7 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
       [client send:reply];
       return;
     }
-    if (changes.count) {
+    if (stage == 2 && changes.count) {
       [client send:@{ @"changes": [m describeChanges:changes] }];
     }
   }];

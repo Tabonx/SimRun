@@ -1,5 +1,6 @@
 // scriptrun.m — see scriptrun.h.
 #import "scriptrun.h"
+#import "session.h"
 #include "protocol.h"
 
 // How long a cancelled script gets to say so: with a snapshot, what the UI and the accessibility support may take.
@@ -158,3 +159,24 @@ static const double kGrace = 3, kSnapshotGrace = 15;
   }
 }
 @end
+
+void SRAskApp(SRSession *session, NSString *source, void (^done)(id answer)) {
+  __block BOOL answered = NO;
+  void (^answer)(NSString *) = ^(NSString *result) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (!answered) {
+        answered = YES;
+        done(result ? [NSJSONSerialization JSONObjectWithData:[result dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil] : nil);
+      }
+    });
+  };
+  SRScriptRun *run = [session runScript:source flags:SR_SCRIPT_FLAG_JSON output:^(NSString *key, NSString *text) {
+    if (![@[ @"log", @"warning" ] containsObject:key]) {
+      answer([key isEqual:@"result"] ? text : nil);
+    }
+  }];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, run ? 8 * NSEC_PER_SEC : 0), dispatch_get_main_queue(), ^{
+    [run cancel:nil];
+    answer(nil);
+  });
+}

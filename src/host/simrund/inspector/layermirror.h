@@ -10,9 +10,6 @@
 // bounds are the screen in points.
 @property (readonly) CALayer *rootLayer;
 @property (readonly) NSUInteger nodeCount, batchCount;
-// Stand-ins for what isn't copied: a blue tint where a layer has contents that didn't come across, frosted white on
-// blurs (backdrop layers), orange on other layers the Mac can't draw (portals, SDF, Metal, video…). On by default.
-@property (nonatomic) BOOL showsPlaceholders;
 // Applies a batch (a dictionary from the app). Returns what changed: { full: YES (it replaced everything),
 // added: [ids], changed: { id: [properties] }, removed: [ids] }.
 - (NSDictionary *)applyBatch:(NSDictionary *)batch;
@@ -25,11 +22,15 @@
 - (NSString *)describeChanges:(NSDictionary *)changes;
 // The copy drawn by Core Animation, offscreen (SRRenderPNG), at `scale` pixels per point; nil before the first batch.
 - (NSData *)PNGWithScale:(CGFloat)scale;
-// The node drawn at `p` (in `layer`'s coordinates; the flat copy, hit-tested by Core Animation); nil for none.
-- (NSNumber *)nodeAtPoint:(CGPoint)p fromLayer:(CALayer *)layer;
+// The nodes at `p` (points on the screen, y down), front to back: those that draw something there, then the clear ones.
+- (NSArray<NSNumber *> *)nodesAtPoint:(CGPoint)p;
+// A node's sublayers in the order one sees them in. SwiftUI has a glass in front of what is on it.
+- (NSArray<NSNumber *> *)backToFront:(NSNumber *)nid;
+// Whether the node itself, seen with `opacity`, draws something at `p` (in its own coordinates), or next to it.
+- (BOOL)node:(NSNumber *)nid drawsAt:(CGPoint)p opacity:(CGFloat)opacity;
 // A node's bounds in the screen's coordinates (points, y down); CGRectNull if there's no such node.
 - (CGRect)screenRectOfNode:(NSNumber *)nid;
-// One line about a node, as in -treeDescription.
+// One line about a node, as in -treeDescription, and its frame on the screen.
 - (NSString *)describeNode:(NSNumber *)nid;
 // A separate copy of this copy, with layers of its own (a layer can only be in one tree); the pictures are shared.
 - (SRLayerMirror *)clone;
@@ -55,9 +56,10 @@ CALayer *SRNewMirrorLayer(NSString *kind);
 // with `opacity` its opacity). Defaults for what `props` leaves out.
 void SRApplyGeometry(CALayer *layer, NSDictionary *props, BOOL depth);
 void SRApplyAppearance(CALayer *layer, NSDictionary *props, BOOL opacity);
-// The stand-in sublayer for what `layer` would draw but isn't copied (nil when there's none to show, or `on` is NO):
+// The stand-in sublayer for what `layer` would draw but isn't copied (nil when there's none to show): a blue tint for
+// contents that didn't come across, frosted white for blurs, orange for other layers the Mac can't draw (Metal, video…).
 // `standIn` updated, or a new one. Set the layer's contents first: copied contents need no stand-in.
-CALayer *SRUpdateStandIn(CALayer *layer, CALayer *standIn, NSDictionary *props, BOOL on);
+CALayer *SRUpdateStandIn(CALayer *layer, CALayer *standIn, NSDictionary *props);
 // `view` (frame origin 0, size in pixels) drawn by Core Animation as a window would draw it, as PNG: with CARenderer into
 // a Metal texture. -renderInContext: would leave out 3D, filters, backdrops, SDF layers and portals.
 NSData *SRRenderPNG(CALayer *view);
