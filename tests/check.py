@@ -239,7 +239,7 @@ class Server:
                         SIMRUND_LOG=os.path.join(dir, 'simrund.log'))
 
     def processes(self):
-        out = subprocess.run(['ps', '-axEww', '-o', 'pid=,command='], capture_output=True, text=True, errors='replace').stdout
+        out = subprocess.run(['ps', '-axEww', '-o', 'pid=,command='], capture_output=True, text=True, errors='replace', timeout=20).stdout
         mark = f' SIMRUN_DATA={self.dir}/data '
         return {int(l.split(None, 1)[0]): l.split(None, 1)[1].split(' SIMRUN')[0][:160] for l in out.splitlines() if mark in l + ' '}
 
@@ -247,7 +247,10 @@ class Server:
         """Stops it; returns what outlived it (and is then killed)."""
         subprocess.run([SIMRUN, 'stop'], env=self.env, capture_output=True, timeout=60)
         for _ in range(100):
-            left = self.processes()
+            try:
+                left = self.processes()
+            except subprocess.TimeoutExpired:
+                return ["unknown, for macOS's ps doesn't answer"]
             if not left:
                 return []
             time.sleep(0.1)
