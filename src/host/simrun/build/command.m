@@ -222,10 +222,7 @@ static NSString *Unsupported(NSArray<NSString *> *arguments) {
   return nil;
 }
 
-int Build(NSArray<NSString *> *args) {
-  NSMutableArray<NSString *> *arguments = [args mutableCopy];
-  gJSON = [arguments containsObject:@"--json"];
-  [arguments removeObject:@"--json"];
+static int Build(NSMutableDictionary *options, NSMutableArray<NSString *> *arguments) {
   NSString *here = NSFileManager.defaultManager.currentDirectoryPath, *problem = Unsupported(arguments);
   if (problem) {
     return FailWith(Error(@"usage", @"%@", problem), nil);
@@ -254,3 +251,12 @@ int Build(NSArray<NSString *> *args) {
   Print([NSString stringWithFormat:@"%@ %@%@.", failed ? @"The build failed after" : @"Built in", seconds, how]);
   return failed ? kFailed : kOK;
 }
+const Command BuildCommand = {
+  .name = @"build",
+  .does = @"build as xcodebuild does, in a fraction of the time",
+  .synopsis = @"[<xcodebuild arguments>]",
+  .help = @"Build as xcodebuild does with these arguments (build or build-for-testing), but only once with xcodebuild itself: after that Xcode's build service is asked directly, which takes a fraction of the time. Prints errors and warnings only. Without arguments: what was last built in this directory.",
+  .most = kAny,
+  .passesAll = YES,
+  .run = Build,
+};

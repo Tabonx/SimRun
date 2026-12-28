@@ -2,11 +2,6 @@
 // determinism.dylib and app.dylib's network module read.
 #import "client.h"
 
-NSDictionary *DeterminismOptions(void) {
-  return @{ @"--clock": @"clock", @"--date": @"date", @"--time-zone": @"timeZone", @"--seed": @"seed",
-            @"--record": @"record", @"--replay": @"replay", @"--network": @"network" };
-}
-
 // "2026-01-31", "2026-01-31T09:30[:00]", also with a zone (Z, +01:00); without one it is meant in `zone`.
 static NSDate *DateFrom(NSString *s, NSTimeZone *zone) {
   NSDateFormatter *f = [NSDateFormatter new];
@@ -35,8 +30,17 @@ static BOOL IsNetwork(NSString *s) {
   return YES;
 }
 
+static NSString *Take(NSMutableDictionary *options, NSString *key) {
+  NSString *value = options[key];
+  [options removeObjectForKey:key];
+  return value;
+}
+
 NSString *DeterminismVariables(NSMutableDictionary *o, NSMutableDictionary<NSString *, NSString *> *vars) {
-  NSString *clock = o[@"clock"], *date = o[@"date"], *zoneName = o[@"timeZone"], *seed = o[@"seed"], *network = o[@"network"];
+  NSString *clock = Take(o, @"clock"), *date = Take(o, @"date"), *zoneName = Take(o, @"timeZone"), *seed = Take(o, @"seed"), *network = Take(o, @"network");
+  NSString *record = Take(o, @"record"), *replay = Take(o, @"replay");
+  record = record ? AbsolutePath(record) : nil;
+  replay = replay ? AbsolutePath(replay) : nil;
   if (clock && ![@[ @"manual", @"jump" ] containsObject:clock] && !(NumberFrom(clock) > 0 && NumberFrom(clock) <= 100)) {
     return [NSString stringWithFormat:@"--clock takes manual, jump or how many times faster than real time (up to 100, 0.1 is ten times slower), not %@", clock];
   }
@@ -61,28 +65,21 @@ NSString *DeterminismVariables(NSMutableDictionary *o, NSMutableDictionary<NSStr
     vars[@"RANDOM_SEED"] = seed;
     vars[@"SWIFT_DETERMINISTIC_HASHING"] = @"1";
   }
-  BOOL adds = o[@"record"] && o[@"replay"] && [AbsolutePath(o[@"record"]) isEqualToString:AbsolutePath(o[@"replay"])];
-  if (o[@"record"] && o[@"replay"] && !adds) {
+  BOOL adds = record && [record isEqualToString:replay];
+  if (record && replay && !adds) {
     return @"--record and --replay go together only on the same file, which then gets the requests it doesn't have yet";
   }
-  if (o[@"record"]) {
-    NSString *path = AbsolutePath(o[@"record"]);
-    if (![NSFileManager.defaultManager isWritableFileAtPath:path.stringByDeletingLastPathComponent]) {
-      return [NSString stringWithFormat:@"--record can't write %@", path];
-    }
-    vars[@"NETWORK_RECORD"] = path;
+  if (record && ![NSFileManager.defaultManager isWritableFileAtPath:record.stringByDeletingLastPathComponent]) {
+    return [NSString stringWithFormat:@"--record can't write %@", record];
   }
-  if (o[@"replay"]) {
-    NSString *path = AbsolutePath(o[@"replay"]);
-    if (!adds && ![NSFileManager.defaultManager isReadableFileAtPath:path]) {
-      return [NSString stringWithFormat:@"--replay takes a recording; there is no file at %@", path];
-    }
-    vars[@"NETWORK_REPLAY"] = path;
+  vars[@"NETWORK_RECORD"] = record;
+  if (replay && !adds && ![NSFileManager.defaultManager isReadableFileAtPath:replay]) {
+    return [NSString stringWithFormat:@"--replay takes a recording; there is no file at %@", replay];
   }
+  vars[@"NETWORK_REPLAY"] = replay;
   if (network && !IsNetwork(network)) {
     return [NSString stringWithFormat:@"--network takes offline, slow or latency=<ms>,rate=<kB/s>, not %@", network];
   }
   vars[@"NETWORK_CONDITIONS"] = network;
-  [o removeObjectsForKeys:DeterminismOptions().allValues];
   return nil;
 }

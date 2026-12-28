@@ -1,7 +1,9 @@
 // system.m — what iOS does to an app, as commands: openurl, background, foreground, lock, memory-warning, push,
 // notifications, privacy, location, widgets, intents, background-tasks, store, icloud,
-// addmedia (docs/system.md).
+// addmedia, pick (docs/system.md).
 #import "client.h"
+
+#define SYSTEM_OPTIONS PROFILE_OPTION, { @"--timeout", @"<s>", @"timeout", @"how long it may take (default 60)", kNumber }
 
 // The operation's outcome: its value ({} if it has none), or an error reply.
 NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictionary *options) {
@@ -24,12 +26,6 @@ NSDictionary *System(NSString *name, NSString *app, NSDictionary *args, NSDictio
   return [value isKindOfClass:NSDictionary.class] ? value : @{};
 }
 
-static NSDictionary *Options(NSDictionary *more) {
-  NSMutableDictionary *names = [@{ @"-p": @"profile", @"--profile": @"profile", @"--timeout": @"timeout" } mutableCopy];
-  [names addEntriesFromDictionary:more ?: @{}];
-  return names;
-}
-
 // Prints what an operation did: with --json its value, or that it did.
 int Done(NSDictionary *reply, NSString *what) {
   if (reply[@"error"]) {
@@ -43,37 +39,87 @@ int Done(NSDictionary *reply, NSString *what) {
   return kOK;
 }
 
-int OpenURL(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, Options(nil), nil, 2, 2, o, rest)) {
-    return kUsage;
-  }
+static int OpenURL(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   return Done(System(@"openurl", rest[0], @{ @"url": rest[1] }, o), @"opened");
 }
+const Command OpenURLCommand = {
+  .name = @"openurl",
+  .does = @"open a URL in an app",
+  .synopsis = @"[options] <pid | app> <url>",
+  .help = @"Open a URL in an app: a scheme it declares, or a universal link of an associated domain. An app that has exited is launched for it, as it was run before.",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 2,
+  .most = 2,
+  .run = OpenURL,
+};
 
-static int Move(NSArray<NSString *> *args, NSString *operation, NSString *done) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, Options(nil), nil, 1, 1, o, rest)) {
-    return kUsage;
-  }
+static int Move(NSString *operation, NSMutableDictionary *o, NSMutableArray<NSString *> *rest, NSString *done) {
   return Done(System(operation, rest[0], @{}, o), done);
 }
-int Background(NSArray<NSString *> *args) {
-  return Move(args, @"background", @"background");
+
+static int Background(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  return Move(@"background", o, rest, @"background");
 }
-int Foreground(NSArray<NSString *> *args) {   // also `unlock`
-  return Move(args, @"foreground", @"foreground");
+static int Foreground(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  return Move(@"foreground", o, rest, @"foreground");
 }
-int Lock(NSArray<NSString *> *args) {
-  return Move(args, @"lock", @"locked");
+static int Lock(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  return Move(@"lock", o, rest, @"locked");
 }
-int MemoryWarning(NSArray<NSString *> *args) {
-  return Move(args, @"memory-warning", @"warned");
+static int MemoryWarning(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  return Move(@"memory-warning", o, rest, @"warned");
 }
+const Command BackgroundCommand = {
+  .name = @"background",
+  .does = @"move an app to the background; also foreground, lock, unlock",
+  .synopsis = @"[options] <pid | app>",
+  .help = @"Move an app to the background, where iOS suspends it once it has nothing left to do.",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 1,
+  .most = 1,
+  .run = Background,
+};
+const Command ForegroundCommand = {
+  .name = @"foreground",
+  .synopsis = @"[options] <pid | app>",
+  .help = @"Move an app back from the background.",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 1,
+  .most = 1,
+  .run = Foreground,
+};
+
+const Command LockCommand = {
+  .name = @"lock",
+  .synopsis = @"[options] <pid | app>",
+  .help = @"Move an app to the background as if the device were locked (protected data).",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 1,
+  .most = 1,
+  .run = Lock,
+};
+const Command UnlockCommand = {
+  .name = @"unlock",
+  .synopsis = @"[options] <pid | app>",
+  .help = @"Move an app back, with the device unlocked.",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 1,
+  .most = 1,
+  .run = Foreground,
+};
+const Command MemoryWarningCommand = {
+  .name = @"memory-warning",
+  .does = @"send an app a memory warning",
+  .synopsis = @"[options] <pid | app>",
+  .help = @"Have an app get a memory warning.",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 1,
+  .most = 1,
+  .run = MemoryWarning,
+};
 
 // ---- notifications
+
 static NSString *Titled(NSDictionary *n) {
   NSMutableArray *parts = [NSMutableArray array];
   for (NSString *key in @[ @"title", @"subtitle", @"body" ]) {
@@ -84,12 +130,7 @@ static NSString *Titled(NSDictionary *n) {
   return [parts componentsJoinedByString:@" | "];
 }
 
-int Push(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, Options(@{ @"--action": @"action", @"--text": @"text", @"--tap": @"tap" }), @[ @"--tap" ], 2, 2, o, rest)) {
-    return kUsage;
-  }
+static int Push(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSData *data = [rest[1] isEqual:@"-"] ? [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile] : [NSData dataWithContentsOfFile:rest[1]];
   NSError *error = nil;
   id payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&error] : nil;
@@ -116,13 +157,21 @@ int Push(NSArray<NSString *> *args) {
   }
   return kOK;
 }
+const Command PushCommand = {
+  .name = @"push",
+  .does = @"push a notification to an app",
+  .synopsis = @"[options] <pid | app> <payload.json | ->",
+  .help = @"Push a notification to an app, the payload an { \"aps\": … } as a server sends it.",
+  .options = OPTIONS(SYSTEM_OPTIONS,
+                     { @"--tap", nil, @"tap", @"and tap it, which launches an app that has exited" },
+                     { @"--action", @"<id>", @"action", @"tap this action of it" },
+                     { @"--text", @"<reply>", @"text", @"tap it with this reply" }),
+  .least = 2,
+  .most = 2,
+  .run = Push,
+};
 
-int Notifications(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, Options(@{ @"--action": @"action", @"--text": @"text" }), nil, 1, 3, o, rest)) {
-    return kUsage;
-  }
+static int Notifications(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSString *verb = rest.count > 1 ? rest[1] : nil;
   if (verb && ![@[ @"tap", @"deliver", @"clear" ] containsObject:verb]) {
     return FailWith(Error(@"usage", @"notifications: %@ isn't tap, deliver or clear", verb), nil);
@@ -148,13 +197,20 @@ int Notifications(NSArray<NSString *> *args) {
   }
   return kOK;
 }
+const Command NotificationsCommand = {
+  .name = @"notifications",
+  .does = @"what an app has scheduled and got; tap one",
+  .synopsis = @"[options] <pid | app> [tap [<id>] | deliver <id> | clear]",
+  .help = @"The notifications an app has scheduled and got; or tap one (default: the latest), have a scheduled one arrive now, or forget them all.",
+  .options = OPTIONS(SYSTEM_OPTIONS,
+                     { @"--action", @"<id>", @"action", @"with tap: choose this action of it" },
+                     { @"--text", @"<reply>", @"text", @"with tap: reply this to it" }),
+  .least = 1,
+  .most = 3,
+  .run = Notifications,
+};
 
-int Privacy(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, Options(nil), nil, 1, 3, o, rest)) {
-    return kUsage;
-  }
+static int Privacy(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *a = [NSMutableDictionary dictionary];
   a[@"action"] = rest.count > 1 ? rest[1] : nil;
   a[@"service"] = rest.count > 2 ? rest[2] : nil;
@@ -172,6 +228,16 @@ int Privacy(NSArray<NSString *> *args) {
   PrintTable(rows);
   return kOK;
 }
+const Command PrivacyCommand = {
+  .name = @"privacy",
+  .does = @"an app's permissions",
+  .synopsis = @"[options] <pid | app> [grant | revoke | reset <service | all>]",
+  .help = @"An app's permissions, or change one: notifications, camera, microphone, location, location-always, contacts, photos, photos-add. An app that asks is allowed, unless revoked.",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 1,
+  .most = 3,
+  .run = Privacy,
+};
 
 static NSDictionary *Place(NSString *text) {
   NSScanner *s = [NSScanner scannerWithString:text];
@@ -180,12 +246,7 @@ static NSDictionary *Place(NSString *text) {
       ? @{ @"latitude": @(latitude), @"longitude": @(longitude) } : nil;
 }
 
-int Location(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, Options(@{ @"--speed": @"speed" }), nil, 2, NSUIntegerMax, o, rest)) {
-    return kUsage;
-  }
+static int Location(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSString *verb = rest[1];
   NSMutableArray *places = [NSMutableArray array];
   for (NSString *text in [rest subarrayWithRange:NSMakeRange(2, rest.count - 2)]) {
@@ -208,14 +269,19 @@ int Location(NSArray<NSString *> *args) {
   }
   return FailWith(Error(@"usage", @"location: set takes a place, start two or more, clear none"), nil);
 }
+const Command LocationCommand = {
+  .name = @"location",
+  .does = @"where the device is",
+  .synopsis = @"[options] <pid | app> set <lat,lon> | start <lat,lon> <lat,lon>... | clear",
+  .help = @"Where the device is, for every app that runs: at a place, or moving along a route, as an app that may know it is told.",
+  .options = OPTIONS(SYSTEM_OPTIONS,
+                     { @"--speed", @"<m/s>", @"speed", @"with start (default 20)", kNumber }),
+  .least = 2,
+  .most = kAny,
+  .run = Location,
+};
 
-int Widgets(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, Options(@{ @"--kind": @"kind", @"--family": @"family", @"--limit": @"limit", @"--dark": @"dark", @"-o": @"output", @"--output": @"output" }),
-             @[ @"--dark" ], 1, 1, o, rest)) {
-    return kUsage;
-  }
+static int Widgets(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *a = [NSMutableDictionary dictionary];
   a[@"kind"] = o[@"kind"];
   NSError *error = nil;
@@ -261,13 +327,23 @@ int Widgets(NSArray<NSString *> *args) {
   PrintTable(rows);
   return status;
 }
+const Command WidgetsCommand = {
+  .name = @"widgets",
+  .does = @"an app's widgets; draw their timelines",
+  .synopsis = @"[options] <pid | app>",
+  .help = @"The widgets of an app.",
+  .options = OPTIONS(SYSTEM_OPTIONS,
+                     { @"--kind", @"<kind>", @"kind", @"only this one" },
+                     { @"-o, --output", @"<directory>", @"output", @"draw their timelines, each entry into a PNG" },
+                     { @"--family", @"<family>", @"family", @"with -o: small, medium, large, circular, rectangular or inline" },
+                     { @"--limit", @"<n>", @"limit", @"with -o: only the first <n> entries", kNumber },
+                     { @"--dark", nil, @"dark", @"with -o: in the dark appearance" }),
+  .least = 1,
+  .most = 1,
+  .run = Widgets,
+};
 
-int Intents(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, Options(@{}), @[], 1, 1, o, rest)) {
-    return kUsage;
-  }
+static int Intents(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSDictionary *reply = System(@"intents", rest[0], @{}, o);
   if (reply[@"error"] || gJSON) {
     return Done(reply, @"listed");
@@ -283,13 +359,18 @@ int Intents(NSArray<NSString *> *args) {
   PrintTable(rows);
   return kOK;
 }
+const Command IntentsCommand = {
+  .name = @"intents",
+  .does = @"an app's App Intents",
+  .synopsis = @"[options] <pid | app>",
+  .help = @"The App Intents of an app, with their parameters.",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 1,
+  .most = 1,
+  .run = Intents,
+};
 
-int Intent(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, Options(@{ @"--options": @"options" }), @[], 2, NSUIntegerMax, o, rest)) {
-    return kUsage;
-  }
+static int Intent(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *parameters = [NSMutableDictionary dictionary];
   for (NSString *argument in [rest subarrayWithRange:NSMakeRange(2, rest.count - 2)]) {
     NSRange equals = [argument rangeOfString:@"="];
@@ -321,13 +402,19 @@ int Intent(NSArray<NSString *> *args) {
   }
   return Done(reply, @"performed");
 }
+const Command IntentCommand = {
+  .name = @"intent",
+  .does = @"perform an App Intent",
+  .synopsis = @"[options] <pid | app> <name> [<parameter>=<value>...]",
+  .help = @"Perform one as Shortcuts would, and print what it returns and says. A date is ISO 8601, an entity its id or a text that finds only it, a list JSON.",
+  .options = OPTIONS(SYSTEM_OPTIONS,
+                     { @"--options", @"<parameter>[=<text>]", @"options", @"only list what the parameter's picker shows, or finds for a text" }),
+  .least = 2,
+  .most = kAny,
+  .run = Intent,
+};
 
-int BackgroundTasks(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, Options(@{ @"--expire-after": @"expireAfter" }), nil, 1, 3, o, rest)) {
-    return kUsage;
-  }
+static int BackgroundTasks(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (rest.count == 3 && [rest[1] isEqualToString:@"run"]) {
     if (o[@"expireAfter"] && [o[@"expireAfter"] doubleValue] <= 0) {
       return FailWith(Error(@"usage", @"background-tasks: --expire-after has to be above 0"), nil);
@@ -356,13 +443,19 @@ int BackgroundTasks(NSArray<NSString *> *args) {
   PrintTable(rows);
   return kOK;
 }
+const Command BackgroundTasksCommand = {
+  .name = @"background-tasks",
+  .does = @"an app's BGTaskScheduler requests; run one",
+  .synopsis = @"[options] <pid | app> [run <id>]",
+  .help = @"The requests an app has submitted to BGTaskScheduler, or run one now and wait for it to end.",
+  .options = OPTIONS(SYSTEM_OPTIONS,
+                     { @"--expire-after", @"<s>", @"expireAfter", @"with run (default 30)", kNumber }),
+  .least = 1,
+  .most = 3,
+  .run = BackgroundTasks,
+};
 
-int Store(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, Options(nil), nil, 1, 3, o, rest)) {
-    return kUsage;
-  }
+static int Store(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSString *action = rest.count > 1 ? rest[1] : nil;
   if (action && rest.count != ([@[ @"off", @"clear" ] containsObject:action] ? 2 : 3)) {
     return FailWith(Error(@"usage", @"store: %@ %@", action, rest.count == 2 ? @"what?" : @"takes nothing"), nil);
@@ -393,13 +486,25 @@ int Store(NSArray<NSString *> *args) {
   }
   return kOK;
 }
+const Command StoreCommand = {
+  .name = @"store",
+  .does = @"test purchases",
+  .synopsis = @"[options] <pid | app> [<action> [<value>]]",
+  .help = @"Test purchases. Without an action: products and transactions. Each profile has its own; the app needn't run.\n"
+           @"  use <file.storekit>          have the app sell what this StoreKit file of Xcode says\n"
+           @"  off                          until then\n"
+           @"  clear                        forget the transactions\n"
+           @"  buy, expire, renew, refund, approve, decline <product | transaction>\n"
+           @"                               do what a customer or the App Store would\n"
+           @"  ask-to-buy <on | off>        whether a purchase waits for approval\n"
+           @"  fail <on | cancel | off>     whether purchases fail, or are cancelled",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 1,
+  .most = 3,
+  .run = Store,
+};
 
-int ICloud(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, Options(nil), nil, 1, 3, o, rest)) {
-    return kUsage;
-  }
+static int ICloud(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *a = [NSMutableDictionary dictionary];
   a[@"action"] = rest.count > 1 ? rest[1] : nil;
   a[@"value"] = rest.count > 2 ? rest[2] : nil;
@@ -410,16 +515,86 @@ int ICloud(NSArray<NSString *> *args) {
   }
   return Done(reply, @"signedOut");
 }
+const Command ICloudCommand = {
+  .name = @"icloud",
+  .does = @"sign a profile in to an account of the key-value store",
+  .synopsis = @"[options] <pid | app> [sign-in <account> | sign-out]",
+  .help = @"Profiles signed in to one account, any name, share NSUbiquitousKeyValueStore as devices of one iCloud account do. Each starts signed out; the app needn't run.",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 1,
+  .most = 3,
+  .run = ICloud,
+};
 
-int AddMedia(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, Options(nil), nil, 2, NSUIntegerMax, o, rest)) {
-    return kUsage;
-  }
+static int AddMedia(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableArray *paths = [NSMutableArray array];
   for (NSString *path in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
     [paths addObject:AbsolutePath(path)];
   }
   return Done(System(@"addmedia", rest[0], @{ @"paths": paths }, o), @"added");
 }
+const Command AddMediaCommand = {
+  .name = @"addmedia",
+  .does = @"add photos, videos and contacts",
+  .synopsis = @"[options] <pid | app> <file>...",
+  .help = @"Put images, videos and contacts (.vcf) in the photo library and the contacts, which all apps share.",
+  .options = OPTIONS(SYSTEM_OPTIONS),
+  .least = 2,
+  .most = kAny,
+  .run = AddMedia,
+};
+
+static int Pick(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  BOOL cancel = [o[@"cancel"] isEqual:@YES];
+  if (cancel && rest.count > 1) {
+    return Usage();
+  }
+  double timeout = o[@"timeout"] ? [o[@"timeout"] doubleValue] : 10;
+  NSMutableDictionary *req = About(@"pick", rest[0], o);
+  req[@"timeout"] = @(timeout);
+  req[@"cancel"] = o[@"cancel"];
+  NSMutableArray *paths = [NSMutableArray array];
+  for (NSString *p in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
+    [paths addObject:AbsolutePath(p)];
+  }
+  if (paths.count) {
+    req[@"paths"] = paths;
+  }
+  NSDictionary *reply = Ask(req, NO, timeout + 30, nil);
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
+  }
+  if (paths.count || cancel) {
+    if (gJSON) {
+      PrintJSON(@{ @"chosen": reply[@"chosen"] ?: @[], @"cancelled": @(cancel) });
+      return kOK;
+    }
+    for (NSString *p in reply[@"chosen"]) {
+      Print(p);
+    }
+    if (cancel) {
+      Print(@"cancelled");
+    }
+    return kOK;
+  }
+  NSDictionary *picker = reply[@"picker"];
+  if (gJSON) {
+    PrintJSON(@{ @"picker": picker ?: NSNull.null });
+  } else {
+    Print(picker ? [NSString stringWithFormat:@"%@ has a file picker open: it %@", rest[0], picker[@"description"]]
+                 : [NSString stringWithFormat:@"%@ has no file picker open", rest[0]]);
+  }
+  return picker ? kOK : kFailed;
+}
+const Command PickCommand = {
+  .name = @"pick",
+  .does = @"answer an app's file picker",
+  .synopsis = @"[options] <pid | app> [<path>...]",
+  .help = @"Answer the app's file picker as if these were chosen (a save picker: the file to write, or a folder to write into): the picker open now, else the next one within --timeout. Without paths: what the open one asks for.",
+  .options = OPTIONS(PROFILE_OPTION,
+                     { @"--timeout", @"<s>", @"timeout", @"(default 10)", kNumber },
+                     { @"--cancel", nil, @"cancel", @"cancel it" }),
+  .least = 1,
+  .most = kAny,
+  .run = Pick,
+};

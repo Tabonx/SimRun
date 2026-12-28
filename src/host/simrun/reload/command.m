@@ -565,15 +565,8 @@ static void OnFiles(ConstFSEventStreamRef stream, void *info, size_t count, void
 }
 @end
 
-int Reload(NSArray<NSString *> *args) {
-  NSMutableDictionary *options = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  NSString *error = ParseOptions(args, @{ @"-p" : @"profile", @"--profile" : @"profile", @"--watch" : @"watch", @"--command" : @"command" },
-                                 [NSSet setWithObject:@"--watch"], nil, NO, options, rest);
-  if (error) {
-    return FailWith(Error(@"usage", @"%@", error), nil);
-  }
-  if (!rest.count || (gJSON && options[@"watch"])) {
+static int Reload(NSMutableDictionary *options, NSMutableArray<NSString *> *rest) {
+  if (gJSON && options[@"watch"]) {
     return Usage();
   }
   SRReloader *reloader = [[SRReloader alloc] init];
@@ -591,3 +584,15 @@ int Reload(NSArray<NSString *> *args) {
   reloader->_files = files.count ? files : nil;
   return options[@"watch"] ? [reloader watch] : [reloader reload];
 }
+const Command ReloadCommand = {
+  .name = @"reload",
+  .does = @"put edited Swift files into a running app",
+  .synopsis = @"[options] <pid | app> [<file.swift>...]",
+  .help = @"Compile the Swift files that changed since the app was built (or these) the way its last Xcode build did, and put them into the running app, which keeps its state and draws again. An app from `simrun build` is built and started again when a change can't be reloaded.",
+  .options = OPTIONS(PROFILE_OPTION,
+                     { @"--watch", nil, @"watch", @"again on every change" },
+                     { @"--command", @"<swiftc command>", @"command", @"how an app that Xcode didn't build is compiled" }),
+  .least = 1,
+  .most = kAny,
+  .run = Reload,
+};

@@ -278,6 +278,10 @@ int Connect(BOOL start, NSDictionary **err) {
   return s;
 }
 
+NSDictionary *Receive(int s) {
+  return CFBridgingRelease(simrund_recv(s, NULL, NULL));
+}
+
 static NSString *OtherSimrun(void) {
   char path[1024], own[PATH_MAX], wanted[PATH_MAX], running[PATH_MAX];
   simrund_socket_path(path, sizeof path);
@@ -307,7 +311,7 @@ static NSString *OtherSimrun(void) {
   struct timeval patience = { .tv_sec = 10 };
   setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
   simrund_send(s, (__bridge CFDictionaryRef) @{ @"action": @"retire" }, NULL, 0);
-  NSDictionary *reply = CFBridgingRelease(simrund_recv(s, NULL, NULL));
+  NSDictionary *reply = Receive(s);
   close(s);
   if (!reply[@"error"]) {
     for (int i = 0; i < 400 && !kill(pid, 0); i++) {
@@ -326,7 +330,7 @@ void FollowServer(char **argv) {
 
 // An app is given by a name, a bundle ID, a pid or its path, which contains "/" or names a local .app: SimRun has its own working
 // directory, and a folder here may be called like an app.
-NSDictionary *WithAppPaths(NSDictionary *req) {
+static NSDictionary *WithAppPaths(NSDictionary *req) {
   NSMutableDictionary *out = [req mutableCopy];
   for (NSString *key in @[ @"app", @"instance" ]) {
     NSString *app = req[key];
@@ -337,7 +341,7 @@ NSDictionary *WithAppPaths(NSDictionary *req) {
   return out;
 }
 
-NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message)) {
+NSDictionary *Converse(NSDictionary *req, BOOL start, double timeout, const int *fds, BOOL (^goesOn)(NSDictionary *message)) {
   NSDictionary *err = nil;
   int s = Connect(start, &err);
   if (s < 0) {
@@ -347,28 +351,37 @@ NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress
     struct timeval tv = { .tv_sec = (time_t)ceil(timeout) };
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
   }
-  NSDictionary *last = nil;
   NSMutableDictionary *owned = [WithAppPaths(req) mutableCopy];
   owned[@"owner"] = req[@"owner"] ?: SROwnerOf(getppid()) ?: @"";
-  if (simrund_send(s, (__bridge CFDictionaryRef)owned, NULL, 0)) {
-    last = Error(@"not_running", @"lost connection to SimRun");
-  }
-  while (!last) {
+  BOOL more = !simrund_send(s, (__bridge CFDictionaryRef)owned, fds, fds ? 3 : 0);
+  NSDictionary *message = nil;
+  while (more) {
     errno = 0;
-    NSDictionary *msg = CFBridgingRelease(simrund_recv(s, NULL, NULL));
-    if (!msg) {
-      last = errno == EAGAIN ? Error(@"timeout", @"SimRun hasn't answered for %.0f s", ceil(timeout)) : Error(@"not_running", @"lost connection to SimRun");
-    } else if (progress && (msg[@"log"] || msg[@"warning"] || msg[@"snapshot"]) && msg.count == 1) {
-      progress(msg);
-    } else {
-      last = msg;
+    message = Receive(s);
+    if (!message && errno == EAGAIN) {
+      message = Error(@"timeout", @"SimRun hasn't answered for %.0f s", ceil(timeout));
     }
+    more = message && goesOn(message) && !message[@"error"];
   }
   close(s);
-  return last;
+  return message;
+}
+NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message)) {
+  return Converse(req, start, timeout, NULL, ^BOOL(NSDictionary *message) {
+    BOOL more = progress && (message[@"log"] || message[@"warning"] || message[@"snapshot"]) && message.count == 1;
+    if (more) {
+      progress(message);
+    }
+    return more;
+  }) ?: Error(@"not_running", @"lost connection to SimRun");
 }
 NSDictionary *Request(NSDictionary *req, BOOL start) {
   return Ask(req, start, 60, nil);
+}
+NSMutableDictionary *About(NSString *action, NSString *app, NSDictionary *options) {
+  NSMutableDictionary *req = [@{ @"action": action, @"instance": app } mutableCopy];
+  req[@"profile"] = options[@"profile"];
+  return req;
 }
 
 // ---------------------------------------------------------------- arguments
@@ -376,88 +389,6 @@ double NumberFrom(NSString *s) {
   NSScanner *scanner = [NSScanner scannerWithString:s];
   double d;
   return [scanner scanDouble:&d] && scanner.atEnd ? d : NAN;
-}
-
-// Splits `args` into options (taking a value each, but for the `flags` among `names`' keys, which are set to @YES; the
-// `lists` ones may be repeated, their values collected in an array) and positional arguments. Stops at the first
-// positional argument when `stopAtPositional` (run: the rest are the app's). Returns an error message or nil.
-static NSString *Split(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
-                       NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional) {
-  for (NSUInteger i = 0; i < args.count; i++) {
-    NSString *a = args[i];
-    if ([a isEqualToString:@"--"]) {
-      [positional addObjectsFromArray:[args subarrayWithRange:NSMakeRange(i + 1, args.count - i - 1)]];
-      break;
-    }
-    if ([a isEqualToString:@"--json"]) {   // every command takes it
-      gJSON = YES;
-      continue;
-    }
-    if (![a hasPrefix:@"-"] || a.length == 1 || isdigit([a characterAtIndex:1])) {   // -33.86,151.21 is a place
-      if (stopAtPositional) {
-        [positional addObjectsFromArray:[args subarrayWithRange:NSMakeRange(i, args.count - i)]];
-        break;
-      }
-      [positional addObject:a];
-      continue;
-    }
-    NSString *value = nil;
-    NSRange eq = [a rangeOfString:@"="];
-    if ([a hasPrefix:@"--"] && eq.location != NSNotFound) {
-      value = [a substringFromIndex:NSMaxRange(eq)];
-      a = [a substringToIndex:eq.location];
-    }
-    NSString *key = names[a];
-    if (!key) {
-      return [NSString stringWithFormat:@"unknown option %@", a];
-    }
-    if ([flags containsObject:a]) {
-      if (value) {
-        return [NSString stringWithFormat:@"%@ takes no value", a];
-      }
-      options[key] = @YES;
-      continue;
-    }
-    if (!value) {
-      if (i + 1 >= args.count) {
-        return [NSString stringWithFormat:@"%@ needs a value", a];
-      }
-      value = args[++i];
-    }
-    if ([@[ @"timeout", @"lines", @"jobs", @"scale", @"limit", @"speed", @"expireAfter" ] containsObject:key] && !(NumberFrom(value) >= 0)) {
-      return [NSString stringWithFormat:@"%@ takes a number, not %@", a, value];
-    }
-    if ([lists containsObject:a]) {
-      if (!options[key]) {
-        options[key] = [NSMutableArray array];
-      }
-      [options[key] addObject:value];
-    } else {
-      options[key] = value;
-    }
-  }
-  return nil;
-}
-NSString *ParseOptions(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSSet<NSString *> *flags,
-                       NSSet<NSString *> *lists, BOOL stopAtPositional, NSMutableDictionary *options, NSMutableArray *positional) {
-  NSString *problem = Split(args, names, flags, lists, stopAtPositional, options, positional);
-  gJSON = gJSON || (problem && [args containsObject:@"--json"]);   // it may come after what is wrong
-  return problem;
-}
-
-BOOL Parse(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *names, NSArray<NSString *> *flags, NSUInteger least,
-           NSUInteger most, NSMutableDictionary *options, NSMutableArray *positional) {
-  NSMutableArray *rest = positional ?: [NSMutableArray array];
-  NSString *err = ParseOptions(args, names, [NSSet setWithArray:flags ?: @[]], nil, NO, options ?: [NSMutableDictionary dictionary], rest);
-  if (err) {
-    FailWith(Error(@"usage", @"%@", err), nil);
-    return NO;
-  }
-  if (rest.count < least || rest.count > most) {
-    Usage();
-    return NO;
-  }
-  return YES;
 }
 
 NSString *AbsolutePath(NSString *p) {

@@ -10,32 +10,6 @@
 
 extern char **environ;
 
-static const char kTestUsage[] =
-  "usage: simrun test [options] <App.app | Tests.xctest | file.xctestrun> [-- args...]\n"
-  "\n"
-  "  Runs XCTest and Swift Testing tests, in the app that hosts them or on their own, without a booted simulator.\n"
-  "  xcodebuild build-for-testing makes what it takes. Arguments after -- are the app's.\n"
-  "\n"
-  "  -o, --only <test>       only these: Target, Suite, Suite/test or Target/Suite/test (repeatable)\n"
-  "  --skip <test>           all but these (repeatable)\n"
-  "  --list                  print the tests instead of running them\n"
-  "  -j, --jobs <n>          divide each target's tests among n processes, each with a profile of its own\n"
-  "  -p, --profile <name>    run in this data container (default: test). Repeated: one process for each\n"
-  "  --timeout <s>           stop a test that takes longer (default: 120, 0: never)\n"
-  "  --serial                Swift Testing: one test at a time\n"
-  "  --app <App.app>         the app that UI tests test, when given their runner app\n"
-  "  -d, --device <name>, -r, --runtime <spec>\n"
-  "                          as in simrun run\n"
-  "  --sandbox               keep the tests and their app out of the Mac's files, as simrun run does\n"
-  "  --clock jump            skip the time in which the tests and the app only wait\n"
-  "  --replay <file.har>     answer the HTTP requests from a recording; with --record <the same file> too, the ones\n"
-  "                          it doesn't have yet come from the network and are added\n"
-  "  --window                show the app, with sound\n"
-  "  --json                  print a line of JSON for each test, and one for the whole run\n"
-  "  --junit <file.xml>      write a JUnit report too\n"
-  "  --attachments <folder>  keep what the tests attach, such as screenshots; --json gives each one's name and path\n"
-  "  -v, --verbose           print what the tests and the app print, also of tests that pass; with --json on stderr\n";
-
 // One launch of a test process.
 @interface TestLaunch : NSObject
 @property int status;          // wait(2)'s
@@ -340,7 +314,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
     struct pollfd p[2] = { { server, POLLIN }, { fifo, POLLIN } };
     poll(p, 2, 500);
     if (p[0].revents) {
-      NSDictionary *msg = CFBridgingRelease(simrund_recv(server, NULL, NULL));
+      NSDictionary *msg = Receive(server);
       pid = [msg[@"pid"] intValue] ?: pid;
       if (msg[@"exit"]) {
         launch.status = [msg[@"exit"] intValue];
@@ -672,29 +646,10 @@ static BOOL Select(TestTarget *target, NSArray<NSString *> *only, NSArray<NSStri
   return wanted.count > 0;
 }
 
-int Test(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  NSArray *appArguments = @[];
-  NSUInteger dashes = [args indexOfObject:@"--"];
-  if (dashes != NSNotFound) {
-    appArguments = [args subarrayWithRange:NSMakeRange(dashes + 1, args.count - dashes - 1)];
-    args = [args subarrayWithRange:NSMakeRange(0, dashes)];
-  }
-  NSString *err = ParseOptions(args, @{ @"-o": @"only", @"--only": @"only", @"--skip": @"skip", @"--list": @"list", @"-j": @"jobs", @"--jobs": @"jobs",
-                                        @"-p": @"profile", @"--profile": @"profile", @"--timeout": @"timeout", @"--serial": @"serial", @"--app": @"app",
-                                        @"-d": @"device", @"--device": @"device", @"-r": @"runtime", @"--runtime": @"runtime",
-                                        @"--window": @"window", @"--sandbox": @"sandbox", @"--junit": @"junit", @"--attachments": @"attachments",
-                                        @"--clock": @"clock", @"--record": @"record", @"--replay": @"replay", @"-v": @"verbose", @"--verbose": @"verbose",
-                                        @"-h": @"help", @"--help": @"help" },
-                               [NSSet setWithObjects:@"--list", @"--serial", @"--window", @"--sandbox", @"-v", @"--verbose", @"-h", @"--help", nil],
-                               [NSSet setWithObjects:@"-o", @"--only", @"--skip", @"-p", @"--profile", nil], NO, o, rest);
-  if (o[@"help"]) {
-    fputs(kTestUsage, stdout);
-    return 0;
-  }
+static int Test(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  NSString *err = nil;
   NSMutableDictionary *variables = [NSMutableDictionary dictionary];
-  if (!err && o[@"clock"] && ![o[@"clock"] isEqual:@"jump"]) {
+  if (o[@"clock"] && ![o[@"clock"] isEqual:@"jump"]) {
     err = @"--clock takes jump here: nothing would let time pass on another clock";
   }
   if (!err && o[@"record"] && !o[@"replay"]) {   // the app starts anew for each test, and with it a plain recording
@@ -702,15 +657,9 @@ int Test(NSArray<NSString *> *args) {
   }
   err = err ?: DeterminismVariables(o, variables);
   NSInteger jobs = o[@"jobs"] ? [o[@"jobs"] integerValue] : 1;
-  if (err || rest.count != 1 || jobs < 1) {
-    if (err || gJSON) {
-      err = err ?: jobs < 1 ? @"--jobs takes a number from 1" : [NSString stringWithFormat:@"one app, test bundle or .xctestrun file is needed, not %lu", rest.count];
-      FailWith(Error(@"usage", @"%@", err), nil);
-    }
-    if (!gJSON) {
-      fputs(kTestUsage, stderr);
-    }
-    return kUsage;
+  err = err ?: jobs < 1 ? @"--jobs takes a number from 1" : nil;
+  if (err) {
+    return FailWith(Error(@"usage", @"%@", err), nil);
   }
   NSArray<TestTarget *> *all = [TestTarget targetsAtPath:AbsolutePath(rest[0]) app:o[@"app"] ? AbsolutePath(o[@"app"]) : nil error:&err];
   if (!all) {
@@ -733,7 +682,7 @@ int Test(NSArray<NSString *> *args) {
   TestRun *run = [TestRun new];
   run.options = o;
   run.variables = variables;
-  run.appArguments = appArguments;
+  run.appArguments = o[@"arguments"] ?: @[];
   run.timeout = o[@"timeout"] ? [o[@"timeout"] doubleValue] : 120;
   run.verbose = o[@"verbose"] != nil;
   run.list = o[@"list"] != nil;
@@ -762,3 +711,31 @@ int Test(NSArray<NSString *> *args) {
   [run cleanUp];
   return status;
 }
+const Command TestCommand = {
+  .name = @"test",
+  .does = @"run XCTest, Swift Testing and UI tests",
+  .synopsis = @"[options] <App.app | Tests.xctest | file.xctestrun> [-- args...]",
+  .help = @"Run a project's XCTest and Swift Testing tests, in the app that hosts them or on their own, without a booted simulator; exits 1 if any fails. xcodebuild build-for-testing makes what it takes. With --json: a line of JSON for each test, and one for the whole run.",
+  .options = OPTIONS({ @"-o, --only", @"<test>", @"only", @"only these: Target, Suite, Suite/test or Target/Suite/test (repeatable)", kRepeated },
+                     { @"--skip", @"<test>", @"skip", @"all but these (repeatable)", kRepeated },
+                     { @"--list", nil, @"list", @"print the tests instead of running them" },
+                     { @"-j, --jobs", @"<n>", @"jobs", @"divide each target's tests among n processes, each with a profile of its own", kNumber },
+                     { @"-p, --profile", @"<name>", @"profile", @"run in this data container (default: test). Repeated: one process for each", kRepeated },
+                     { @"--timeout", @"<s>", @"timeout", @"stop a test that takes longer (default: 120, 0: never)", kNumber },
+                     { @"--serial", nil, @"serial", @"Swift Testing: one test at a time" },
+                     { @"--app", @"<App.app>", @"app", @"the app that UI tests test, when given their runner app" },
+                     { @"-d, --device", @"<name>", @"device", @"as in simrun run" },
+                     { @"-r, --runtime", @"<spec>", @"runtime", @"as in simrun run" },
+                     { @"--sandbox", nil, @"sandbox", @"keep the tests and their app out of the Mac's files, as simrun run does" },
+                     { @"--clock", @"jump", @"clock", @"skip the time in which the tests and the app only wait" },
+                     { @"--replay", @"<file.har>", @"replay", @"answer the HTTP requests from a recording" },
+                     { @"--record", @"<file.har>", @"record", @"with --replay of the same file: the requests it doesn't have yet come from the network and are added" },
+                     { @"--window", nil, @"window", @"show the app, with sound" },
+                     { @"--junit", @"<file.xml>", @"junit", @"write a JUnit report too" },
+                     { @"--attachments", @"<folder>", @"attachments", @"keep what the tests attach, such as screenshots; --json gives each one's name and path" },
+                     { @"-v, --verbose", nil, @"verbose", @"print what the tests and the app print, also of tests that pass; with --json on stderr" },
+                     { @"--", @"args...", @"arguments", @"the app's arguments", kRest }),
+  .least = 1,
+  .most = 1,
+  .run = Test,
+};
