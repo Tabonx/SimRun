@@ -203,6 +203,10 @@ static JSContext *SRContext(void) {
 
 // done(path, error)
 - (void)screenshotTo:(NSString *)path then:(JSValue *)done {
+  if (_ended) {   // so has the channel that carries the request
+    [done callWithArguments:@[ @"", @"the script has finished" ]];
+    return;
+  }
   _asked = _asked ?: [NSMutableArray array];
   [_asked addObject:^(NSDictionary *answer) {
     [done callWithArguments:@[ answer[@"path"] ?: @"", answer[@"error"] ?: @"" ]];
