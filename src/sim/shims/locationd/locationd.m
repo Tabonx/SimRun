@@ -9,7 +9,8 @@
 //   * the home directory, which would be /var/root's.
 //   * the entitlements of Settings, which `simrun privacy` needs in the app's own process.
 #import <Foundation/Foundation.h>
-#import "../../common/hook.h"
+#import "common.h"
+#import "hook.h"
 #import <objc/runtime.h>
 #include <notify.h>
 #include <signal.h>
@@ -118,14 +119,6 @@ __attribute__((used, section("__DATA,__interpose"))) static struct { const void 
   { cancel, UserNotificationCancel },
 };
 
-static void Swizzle(Class class, const char *sel, id block) {
-  Method m = SRMethod(class, sel_registerName(sel), SRBlockTypes(block));
-  if (!m) {
-    return;
-  }
-  method_setImplementation(m, imp_implementationWithBlock(block));
-}
-
 static NSBundle *App(NSString *identifier);
 
 // ---------------------------------------------------------------- whether an app is in use
@@ -221,43 +214,23 @@ static NSBundle *App(NSString *identifier) {
   return bundle;
 }
 
-@interface SRAppRecord : NSObject
-@property NSBundle *bundle;
-@end
-@implementation SRAppRecord
-- (NSString *)bundleIdentifier {
-  return self.bundle.bundleIdentifier;
+static id Record(NSString *identifier) {
+  static char key;
+  NSBundle *bundle = App(identifier);
+  id record = objc_getAssociatedObject(bundle, &key);
+  if (bundle && !record) {
+    record = SRApplicationRecord(bundle, nil, nil);
+    objc_setAssociatedObject(bundle, &key, record, OBJC_ASSOCIATION_RETAIN);
+  }
+  return record;
 }
-- (NSURL *)URL {
-  return self.bundle.bundleURL;
-}
-- (NSURL *)executableURL {
-  return self.bundle.executableURL;
-}
-- (NSString *)localizedName {
-  return [self.bundle objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [self.bundle objectForInfoDictionaryKey:@"CFBundleName"] ?: self.bundleIdentifier;
-}
-- (NSString *)localizedNameWithPreferredLocalizations:(NSArray *)localizations {
-  return self.localizedName;
-}
-- (id)appClipMetadata {
-  return nil;
-}
-- (NSSet *)applicationExtensionRecords {
-  return [NSSet set];
-}
-- (id)forwardingTargetForSelector:(SEL)sel {
-  LOG("asked for %s", sel_getName(sel));
-  return nil;
-}
-@end
 
 __attribute__((constructor)) static void Init(void) {
   gQueue = dispatch_queue_create("dev.simrun.locationd", DISPATCH_QUEUE_SERIAL);
   gMonitors = [NSMutableArray array];
   gUpdates = [NSMutableDictionary dictionary];
   gUnanswered = [NSMutableDictionary dictionary];
-  Swizzle(object_getClass(objc_getClass("RBSProcessMonitor")), "monitorWithConfiguration:", ^id(id class, void (^configure)(id monitor)) {
+  SRReplace(object_getClass(objc_getClass("RBSProcessMonitor")), sel_registerName("monitorWithConfiguration:"), ^id(id class, void (^configure)(id monitor)) {
     id monitor = [class monitor];
     [monitor updateConfiguration:configure];
     dispatch_async(gQueue, ^{
@@ -269,24 +242,23 @@ __attribute__((constructor)) static void Init(void) {
     return monitor;
   });
   // what Settings may do, and `simrun privacy` does from the app itself (location.m)
-  Method entitlement = class_getInstanceMethod(NSXPCConnection.class, sel_registerName("valueForEntitlement:"));
-  IMP original = method_getImplementation(entitlement);
-  Swizzle(NSXPCConnection.class, "valueForEntitlement:", ^id(id connection, NSString *name) {
+  SEL entitlement = sel_registerName("valueForEntitlement:");
+  __block id (*original)(id, SEL, NSString *) = (void *)SRReplace(NSXPCConnection.class, entitlement, ^id(id connection, NSString *name) {
     return [@[ @"com.apple.locationd.authorizeapplications", @"com.apple.locationd.effective_bundle" ] containsObject:name]
-        ? @YES : ((id (*)(id, SEL, id))original)(connection, sel_registerName("valueForEntitlement:"), name);
+               ? @YES
+               : original(connection, entitlement, name);
   });
-  Swizzle(objc_getClass("LSApplicationWorkspace"), "applicationIsInstalled:", ^BOOL(id workspace, NSString *identifier) {
+  SRReplace(objc_getClass("LSApplicationWorkspace"), sel_registerName("applicationIsInstalled:"), ^BOOL(id workspace, NSString *identifier) {
     return App(identifier) != nil;
   });
-  Swizzle(object_getClass(objc_getClass("STStatusDomainPublisherXPCServerHandle")), "sharedMachServiceServerHandle", ^id(id class) {
+  SRReplace(object_getClass(objc_getClass("STStatusDomainPublisherXPCServerHandle")), sel_registerName("sharedMachServiceServerHandle"), ^id(id class) {
     return nil;
   });
   // an init: takes the caller's reference to self, and gives one to what it returns
-  Swizzle(objc_getClass("LSApplicationRecord"), "initWithBundleIdentifier:allowPlaceholder:error:",
-    ^const void *(__unsafe_unretained id self, NSString *identifier, BOOL placeholder, NSError **error) {
-      CFBridgingRelease((__bridge const void *)self);
-      SRAppRecord *record = [SRAppRecord new];
-      record.bundle = App(identifier);
-      return record.bundle ? CFBridgingRetain(record) : NULL;
-    });
+  SRReplace(objc_getClass("LSApplicationRecord"), sel_registerName("initWithBundleIdentifier:allowPlaceholder:error:"),
+            ^const void *(__unsafe_unretained id self, NSString *identifier, BOOL placeholder, NSError **error) {
+              CFBridgingRelease((__bridge const void *)self);
+              id record = Record(identifier);
+              return record ? CFBridgingRetain(record) : NULL;
+            });
 }

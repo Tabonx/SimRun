@@ -210,31 +210,24 @@ static void use_own_containers(void) {
   }
   Class class = objc_getClass("LSBundleRecord");
   SEL plain = sel_registerName("dataContainerURL"), persona = sel_registerName("dataContainerURLForPersonaWithUniqueString:error:"), get = sel_registerName("getDataContainerURL:error:");
-  Method m = SRMethod(class, plain, "@@:");
-  if (m) {
-    NSURL *(*original)(id, SEL) = (void *)method_getImplementation(m);
-    method_setImplementation(m, imp_implementationWithBlock(^NSURL *(id self) {
-      return containers[[self valueForKey:@"bundleIdentifier"]] ?: original(self, plain);
-    }));
-  }
-  m = [class instancesRespondToSelector:persona] || ![class instancesRespondToSelector:get] ? SRMethod(class, persona, "@@:@^@") : NULL;
-  if (m) {
-    NSURL *(*original)(id, SEL, NSString *, NSError **) = (void *)method_getImplementation(m);
-    method_setImplementation(m, imp_implementationWithBlock(^NSURL *(id self, NSString *name, NSError **error) {
+  __block NSURL *(*plainOriginal)(id, SEL) = (void *)SRReplace(class, plain, ^NSURL *(id self) {
+    return containers[[self valueForKey:@"bundleIdentifier"]] ?: plainOriginal(self, plain);
+  });
+  BOOL gets = [class instancesRespondToSelector:get];
+  if (!gets || [class instancesRespondToSelector:persona]) {
+    __block NSURL *(*original)(id, SEL, NSString *, NSError **) = (void *)SRReplace(class, persona, ^NSURL *(id self, NSString *name, NSError **error) {
       return containers[[self valueForKey:@"bundleIdentifier"]] ?: original(self, persona, name, error);
-    }));
+    });
   }
-  m = [class instancesRespondToSelector:get] ? SRMethod(class, get, "B@:^@^@") : NULL;
-  if (m) {
-    BOOL (*original)(id, SEL, NSURL **, NSError **) = (void *)method_getImplementation(m);
-    method_setImplementation(m, imp_implementationWithBlock(^BOOL(id self, NSURL *__autoreleasing *url, NSError **error) {
+  if (gets) {
+    __block BOOL (*original)(id, SEL, NSURL **, NSError **) = (void *)SRReplace(class, get, ^BOOL(id self, NSURL *__autoreleasing *url, NSError **error) {
       NSURL *own = containers[[self valueForKey:@"bundleIdentifier"]];
       if (!own || !url) {
         return original(self, get, url, error);
       }
       *url = own;
       return YES;
-    }));
+    });
   }
 }
 
@@ -253,11 +246,12 @@ __attribute__((constructor)) static void xpcservices_init(void) {
   use_own_containers();
   if (SRProcessRole() == SRRoleDaemon) {
     // iOS 26 leaves the start of an app extension to extensionkitservice, iOS 27 to the process that asks.
-    Method launches = class_getInstanceMethod(objc_getClass("_EXDefaults"), sel_registerName("inProcessLaunch"));
-    if (launches) {
-      method_setImplementation(launches, imp_implementationWithBlock(^BOOL(id self) {
+    Class defaults = objc_getClass("_EXDefaults");
+    SEL launches = sel_registerName("inProcessLaunch");
+    if ([defaults instancesRespondToSelector:launches]) {
+      SRReplace(defaults, launches, ^BOOL(id self) {
         return YES;
-      }));
+      });
     }
     xpc_connection_t unused = sr_xpc_connection_create(NULL, NULL);
     xpc_connection_set_event_handler(unused, ^(xpc_object_t peer) {});

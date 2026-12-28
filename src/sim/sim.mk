@@ -100,7 +100,7 @@ $(eval $(call shim,containermanagerd,,-framework Foundation))
 # cfprefsd, where a profile has the preferences of its app groups
 $(eval $(call shim,cfprefsd,$(SIM)/common/groups.c,))
 # locationd: what it would ask LaunchServices and SpringBoard
-$(eval $(call shim,locationd,,-framework Foundation))
+$(eval $(call shim,locationd,$(SIM)/common/record.m,-framework Foundation))
 # lsd: a database of the runtime's apps that is made once for the Mac
 $(eval $(call shim,lsd,,-framework Foundation))
 # storekitd: the apps' records in LaunchServices

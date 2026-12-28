@@ -456,19 +456,21 @@ static void SRSaid(id dialog, void (^done)(NSString *text)) {
 @end
 
 // Opening the app is left to a daemon's entitlement and FrontBoard.
-static void sr_requestContinueInApp(id self, SEL _cmd, id request, id completion) {
-  [request setCompletionHandler:completion];
-  dispatch_async(dispatch_get_main_queue(), ^{
-    SRDeliverAction(nil, YES, ^{
-      [request respondWithSuccess];
-    });
-  });
+static BOOL SRContinueInApp(void) {
+  return SRReplace(NSClassFromString(@"LNActionExecutor"), sel_registerName("requestContinueInApp:completionHandler:"), ^(id executor, id request, id completion) {
+           [request setCompletionHandler:completion];
+           dispatch_async(dispatch_get_main_queue(), ^{
+             SRDeliverAction(nil, YES, ^{
+               [request respondWithSuccess];
+             });
+           });
+         }) != NULL;
 }
 
 // ---------------------------------------------------------------- in a widget extension
 // The configuration intent of a widget gets its action from Shortcuts' daemon. With no values, for the intent's defaults.
-static id sr_linkAction(id self, SEL _cmd) {
-  NSString *intent = [self appIntentIdentifier], *problem = nil;
+static id SRLinkActionOf(id configuration) {
+  NSString *intent = [configuration appIntentIdentifier], *problem = nil;
   id action = [SRIntentMetadata(&problem) actions][intent];
   if (!action) {
     SYSLOG("the widget isn't configured: %s", (problem ?: [intent stringByAppendingString:@" isn't in the extension's metadata"]).UTF8String);
@@ -477,27 +479,20 @@ static id sr_linkAction(id self, SEL _cmd) {
   return [[NSClassFromString(@"LNAction") alloc] initWithMetadata:action bundleIdentifier:NSBundle.mainBundle.bundleIdentifier parameters:@[]];
 }
 void SRExtensionIntents(void) {
-  Method m = SRMethod(NSClassFromString(@"INAppIntent"), NSSelectorFromString(@"linkAction"), "@@:");
-  if (m) {
-    method_setImplementation(m, (IMP)sr_linkAction);
-  }
+  SRReplace(NSClassFromString(@"INAppIntent"), sel_registerName("linkAction"), ^id(id self) {
+    return SRLinkActionOf(self);
+  });
 }
 
-static BOOL sr_validateEntitlement(id self, SEL _cmd, id entitlement, id validator) {
-  return YES;
-}
-static BOOL sr_no(id self, SEL _cmd) {
-  return NO;
-}
 static void SRPrepare(void) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     SRInstallApplicationRecord();   // AppIntents looks for the app's types only if it has one
-    Method validate = SRMethod(object_getClass(NSClassFromString(@"LNEntitlementsValidator")), NSSelectorFromString(@"validateEntitlement:forCurrentTaskWithValidator:"), "B@:@@");
-    Method open = SRMethod(NSClassFromString(@"LNActionExecutor"), NSSelectorFromString(@"requestContinueInApp:completionHandler:"), "v@:@@?");
-    if (validate && open) {
-      method_setImplementation(validate, (IMP)sr_validateEntitlement);
-      method_setImplementation(open, (IMP)sr_requestContinueInApp);
+    if (SRContinueInApp()) {
+      SRReplace(object_getClass(NSClassFromString(@"LNEntitlementsValidator")), sel_registerName("validateEntitlement:forCurrentTaskWithValidator:"),
+                ^BOOL(id self, id entitlement, id validator) {
+                  return YES;
+                });
     }
   });
 }
@@ -607,9 +602,10 @@ static void SRListIntents(SRSystemReply reply) {
 void SRIntentsStart(void) {
   // AppIntents would ask Shortcuts' indexer (linkd) which types the app has. Without it, it reads the app's metadata.
   Class flags = object_getClass(NSClassFromString(@"LNFeatureFlags"));
-  Method viaXPC = flags ? SRMethod(flags, NSSelectorFromString(@"isAppMetadataViaXPCEnabled"), "B@:") : NULL;
-  if (viaXPC) {
-    method_setImplementation(viaXPC, (IMP)sr_no);
+  if (flags) {
+    SRReplace(flags, sel_registerName("isAppMetadataViaXPCEnabled"), ^BOOL(id self) {
+      return NO;
+    });
   }
   SRSystemOn(@"intents", ^(NSDictionary *args, SRSystemReply reply) {
     SRListIntents(reply);

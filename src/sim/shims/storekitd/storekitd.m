@@ -33,14 +33,6 @@ static id Record(NSString *identifier) {
   }
 }
 
-static IMP Swizzle(Class class, const char *sel, id block) {
-  Method m = SRMethod(class, sel_registerName(sel), SRBlockTypes(block));
-  if (!m) {
-    return NULL;
-  }
-  return method_setImplementation(m, imp_implementationWithBlock(block));
-}
-
 @interface NSObject (SROctane)
 + (id)sharedInstance;
 + (id)contextWithBundleID:(NSString *)identifier;
@@ -59,7 +51,7 @@ static void KeepSettings(Class manager) {
   };
   for (NSString *call in @[ @"setIntegerValue:forIdentifier:withContext:", @"setStoreKitError:forCategory:bundleID:" ]) {   // one takes a context
     BOOL context = [call hasSuffix:@"withContext:"];
-    __block void *(*set)(id, SEL, NSInteger, NSInteger, id) = (void *)Swizzle(manager, call.UTF8String, ^void *(id self, NSInteger value, NSInteger what, id app) {
+    __block void *(*set)(id, SEL, NSInteger, NSInteger, id) = (void *)SRReplace(manager, NSSelectorFromString(call), ^void *(id self, NSInteger value, NSInteger what, id app) {
       NSString *identifier = context ? [app bundleID] : app;
       NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithDictionary:all[identifier]];
       settings[[NSString stringWithFormat:@"%@ %ld", call, what]] = @(value);
@@ -78,7 +70,7 @@ static void KeepSettings(Class manager) {
       }
     }
   }
-  __block void *(*clear)(id, SEL, id) = (void *)Swizzle(manager, "clearOverridesWithContext:", ^void *(id self, id context) {
+  __block void *(*clear)(id, SEL, id) = (void *)SRReplace(manager, sel_registerName("clearOverridesWithContext:"), ^void *(id self, id context) {
     keep([context bundleID], nil);
     return clear(self, sel_registerName("clearOverridesWithContext:"), context);
   });
@@ -103,14 +95,14 @@ __attribute__((constructor)) static void Init(void) {
   if (SRProcessRole() != SRRoleApp) {
     return;
   }
-  Swizzle(object_getClass(objc_getClass("LSBundleRecord")), "bundleRecordWithBundleIdentifier:allowPlaceholder:error:",
-    ^id(id class, NSString *identifier, BOOL placeholder, NSError **error) {
-      return Record(identifier);
-    });
-  Swizzle(NSXPCConnection.class, "sk_getTaskAllowed", ^BOOL(id connection) {   // iOS 26 tests no app that isn't signed so
+  SRReplace(object_getClass(objc_getClass("LSBundleRecord")), sel_registerName("bundleRecordWithBundleIdentifier:allowPlaceholder:error:"),
+            ^id(id class, NSString *identifier, BOOL placeholder, NSError **error) {
+              return Record(identifier);
+            });
+  SRReplace(NSXPCConnection.class, sel_registerName("sk_getTaskAllowed"), ^BOOL(id connection) { // iOS 26 tests no app that isn't signed so
     return YES;
   });
-  Swizzle(NSFileManager.class, "containerURLForSecurityApplicationGroupIdentifier:", ^NSURL *(id manager, NSString *group) {
+  SRReplace(NSFileManager.class, sel_registerName("containerURLForSecurityApplicationGroupIdentifier:"), ^NSURL *(id manager, NSString *group) {
     return [NSURL fileURLWithPath:GroupContainer(group) isDirectory:YES];
   });
   ForgetReceipts();
@@ -123,12 +115,12 @@ __attribute__((constructor)) static void Init(void) {
     return record ? CFBridgingRetain(record) : NULL;
   };
   Class application = objc_getClass("LSApplicationRecord");
-  Swizzle(application, "initWithBundleIdentifier:allowPlaceholder:error:",
-    ^const void *(const void *self, NSString *identifier, BOOL placeholder, NSError **error) {
-      return replace(self, Record(identifier));
-    });
-  Swizzle(application, "initWithURL:allowPlaceholder:error:",
-    ^const void *(const void *self, NSURL *url, BOOL placeholder, NSError **error) {
-      return replace(self, Record([NSBundle bundleWithURL:url].bundleIdentifier));
-    });
+  SRReplace(application, sel_registerName("initWithBundleIdentifier:allowPlaceholder:error:"),
+            ^const void *(const void *self, NSString *identifier, BOOL placeholder, NSError **error) {
+              return replace(self, Record(identifier));
+            });
+  SRReplace(application, sel_registerName("initWithURL:allowPlaceholder:error:"),
+            ^const void *(const void *self, NSURL *url, BOOL placeholder, NSError **error) {
+              return replace(self, Record([NSBundle bundleWithURL:url].bundleIdentifier));
+            });
 }

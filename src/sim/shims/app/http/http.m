@@ -7,6 +7,7 @@
 // this Mac, which fail here. WebSockets, background sessions, web views and connections made with Network.framework or
 // sockets aren't seen.
 #import "http.h"
+#import "hook.h"
 #include <dlfcn.h>
 #include <objc/runtime.h>
 #include <os/lock.h>
@@ -168,9 +169,7 @@ static void NoteOutcome(NSURLSessionTask *task) {
 }
 static void WatchTasks(void) {
   Class class = NSClassFromString(@"__NSCFLocalSessionTask") ?: NSURLSessionTask.class;
-  Method set = class_getInstanceMethod(class, @selector(setState:));
-  void (*setState)(id, SEL, NSInteger) = (void *)method_getImplementation(set);
-  class_replaceMethod(class, @selector(setState:), imp_implementationWithBlock(^(NSURLSessionTask *task, NSInteger state) {
+  __block void (*setState)(id, SEL, NSInteger) = (void *)SRReplace(class, @selector(setState:), ^(NSURLSessionTask *task, NSInteger state) {
     setState(task, @selector(setState:), state);
     if (state == NSURLSessionTaskStateCompleted) {
       NoteOutcome(task);
@@ -180,10 +179,8 @@ static void WatchTasks(void) {
       objc_setAssociatedObject(task, &kHold, nil, OBJC_ASSOCIATION_COPY);
       done();
     }
-  }), method_getTypeEncoding(set));
-  Method m = class_getInstanceMethod(class, @selector(resume));
-  void (*resume)(id, SEL) = (void *)method_getImplementation(m);
-  IMP mine = imp_implementationWithBlock(^(NSURLSessionTask *task) {
+  });
+  __block void (*resume)(id, SEL) = (void *)SRReplace(class, @selector(resume), ^(NSURLSessionTask *task) {
     if (![task isKindOfClass:NSURLSessionWebSocketTask.class] && !objc_getAssociatedObject(task, &kStarted)) {
       objc_setAssociatedObject(task, &kStarted, @(Now()), OBJC_ASSOCIATION_RETAIN);
       if (![SRURLProtocol canInitWithTask:task] && ![NSURLProtocol propertyForKey:kOurs inRequest:task.currentRequest]) {
@@ -198,7 +195,6 @@ static void WatchTasks(void) {
     }
     resume(task, @selector(resume));
   });
-  class_replaceMethod(class, @selector(resume), mine, method_getTypeEncoding(m));
 }
 
 // ---------------------------------------------------------------- the protocol
@@ -540,13 +536,10 @@ void SRNetworkFetch(NSURLRequest *request, void (^done)(NSHTTPURLResponse *, NSD
 // ---------------------------------------------------------------- start
 static void WatchConfigurations(void) {
   Class class = NSClassFromString(@"__NSCFURLSessionConfiguration") ?: NSURLSessionConfiguration.class;
-  Method m = class_getInstanceMethod(class, @selector(protocolClasses));
-  NSArray *(*classes)(id, SEL) = (void *)method_getImplementation(m);
-  IMP mine = imp_implementationWithBlock(^NSArray *(NSURLSessionConfiguration *c) {
+  __block NSArray *(*classes)(id, SEL) = (void *)SRReplace(class, @selector(protocolClasses), ^NSArray *(NSURLSessionConfiguration *c) {
     NSArray *own = classes(c, @selector(protocolClasses)) ?: @[];
     return [own containsObject:SRURLProtocol.class] ? own : [@[ SRURLProtocol.class ] arrayByAddingObjectsFromArray:own];
   });
-  class_replaceMethod(class, @selector(protocolClasses), mine, method_getTypeEncoding(m));
   [NSURLProtocol registerClass:SRURLProtocol.class];
 }
 

@@ -20,39 +20,32 @@
 
 #define LOG(fmt, ...) fprintf(stderr, "[containermanagerd.dylib] " fmt "\n", ##__VA_ARGS__)
 
-// Replaces `sel` of `cls` with `block` (which takes self first). Without that method nothing would keep containermanagerd from
-// deleting apps' data: it doesn't run then, and app groups don't work.
-static void Swizzle(const char *cls, const char *sel, id block) {
-  Method m = SRMethod(objc_getClass(cls), sel_registerName(sel), SRBlockTypes(block));
-  if (!m) {
-    LOG("no -[%s %s] in this runtime: containermanagerd would delete apps' data, so it is not run", cls, sel);
+__attribute__((constructor)) static void Init(void) {
+  // Without these methods nothing would keep containermanagerd from deleting apps' data: it doesn't run then, and app groups don't work.
+  if (!SRReplace(objc_getClass("MCMClientConnection"), sel_registerName("_cleanupOrphanedDataForDirectories:containerClass:forUserIdentity:"),
+                 ^id(id connection, id directories, unsigned long long containerClass, id user) {
+                   LOG("not cleaning up orphaned data (container class %llu): SimRun's app containers are there", containerClass);
+                   return nil;
+                 }) ||
+      !SRReplace(objc_getClass("MCMContainerClassCache"), sel_registerName("_handleUnrecoverableCorruptContainerPath:"), ^id(id cache, id path) {
+        LOG("not deleting %s, which has no container metadata: a SimRun app container", [[path description] UTF8String]);
+        return nil;
+      })) {
+    LOG("containermanagerd would delete apps' data, so it is not run");
     _exit(1);
   }
-  method_setImplementation(m, imp_implementationWithBlock(block));
-}
 
-__attribute__((constructor)) static void Init(void) {
-  Swizzle("MCMClientConnection", "_cleanupOrphanedDataForDirectories:containerClass:forUserIdentity:",
-    ^id(id connection, id directories, unsigned long long containerClass, id user) {
-      LOG("not cleaning up orphaned data (container class %llu): SimRun's app containers are there", containerClass);
-      return nil;
+  NSString *build = NSProcessInfo.processInfo.environment[@"SIMULATOR_RUNTIME_BUILD_VERSION"];
+  SEL open = sel_registerName("initWithURL:queue:error:");
+  __block id (*original)(id, SEL, NSURL *, id, NSError **) = NULL;
+  if (build) {
+    original = (void *)SRReplace(objc_getClass("MCMSQLiteDB"), open, ^id(id db, NSURL *url, id queue, NSError **error) {
+      NSString *name = [NSString stringWithFormat:@"%@-%@", url.lastPathComponent.stringByDeletingPathExtension, build];
+      NSURL *own = [[url.URLByDeletingLastPathComponent URLByAppendingPathComponent:name] URLByAppendingPathExtension:url.pathExtension];
+      return original(db, open, own, queue, error);
     });
-  Swizzle("MCMContainerClassCache", "_handleUnrecoverableCorruptContainerPath:", ^id(id cache, id path) {
-    LOG("not deleting %s, which has no container metadata: a SimRun app container", [[path description] UTF8String]);
-    return nil;
-  });
-
-  Method open = SRMethod(objc_getClass("MCMSQLiteDB"), sel_registerName("initWithURL:queue:error:"), "@@:@@^@");
-  const char *build = getenv("SIMULATOR_RUNTIME_BUILD_VERSION");
-  if (!open || !build) {
-    LOG("no database for this runtime alone: containermanagerd doesn't run on two runtimes at once");
-    return;
   }
-  id (*original)(id, SEL, NSURL *, id, NSError **) = (void *)method_getImplementation(open);
-  NSString *suffix = [@"-" stringByAppendingString:@(build)];
-  method_setImplementation(open, imp_implementationWithBlock(^id(id db, NSURL *url, id queue, NSError **error) {
-    NSString *name = [url.lastPathComponent.stringByDeletingPathExtension stringByAppendingString:suffix];
-    NSURL *own = [[url.URLByDeletingLastPathComponent URLByAppendingPathComponent:name] URLByAppendingPathExtension:url.pathExtension];
-    return original(db, sel_registerName("initWithURL:queue:error:"), own, queue, error);
-  }));
+  if (!original) {
+    LOG("no database for this runtime alone: containermanagerd doesn't run on two runtimes at once");
+  }
 }

@@ -35,14 +35,6 @@
 - (BOOL)declineAskToBuyTransactionWithIdentifier:(NSUInteger)transaction error:(NSError **)error;
 @end
 
-static id sr_bundleID(id self, SEL _cmd) {   // the original asks XCTest
-  return NSBundle.mainBundle.bundleIdentifier;
-}
-static BOOL (*gOrigConfigure)(id, SEL, NSURL *, NSError **);
-static BOOL sr_configure(id self, SEL _cmd, NSURL *url, NSError **error) {   // a session with no file goes on with the last
-  return [url isEqual:NSBundle.mainBundle.executableURL] || gOrigConfigure(self, _cmd, url, error);
-}
-
 static id SRStoreSession(NSURL *file, NSString **problem) {
   static Class class;
   NSError *error = nil;
@@ -50,15 +42,20 @@ static id SRStoreSession(NSURL *file, NSString **problem) {
     NSString *root = NSProcessInfo.processInfo.environment[@"SIMULATOR_ROOT"];
     [[NSBundle bundleWithPath:[root stringByAppendingPathComponent:@"Developer/Library/Frameworks/StoreKitTest.framework"]] loadAndReturnError:&error];
     class = NSClassFromString(@"SKTestSession");
-    Method bundleID = SRMethod(class, NSSelectorFromString(@"bundleID"), "@@:");
-    Method configure = SRMethod(class, NSSelectorFromString(@"_configureWithURL:error:"), "B@:@^@");
-    if (!bundleID || !configure) {
+    SEL configure = sel_registerName("_configureWithURL:error:");
+    __block BOOL (*original)(id, SEL, NSURL *, NSError **) = NULL;
+    if (SRReplace(class, sel_registerName("bundleID"), ^NSString *(id session) { // the original asks XCTest
+          return NSBundle.mainBundle.bundleIdentifier;
+        })) {
+      original = (void *)SRReplace(class, configure, ^BOOL(id session, NSURL *url, NSError **error) { // a session with no file goes on with the last
+        return [url isEqual:NSBundle.mainBundle.executableURL] || original(session, configure, url, error);
+      });
+    }
+    if (!original) {
       class = nil;
       *problem = [@"This runtime can't test purchases: " stringByAppendingString:error.localizedDescription ?: @"its SKTestSession is another one"];
       return nil;
     }
-    method_setImplementation(bundleID, (IMP)sr_bundleID);
-    gOrigConfigure = (void *)method_setImplementation(configure, (IMP)sr_configure);
   }
   id session = [[class alloc] initWithContentsOfURL:file ?: NSBundle.mainBundle.executableURL error:&error];
   if (!session) {

@@ -77,35 +77,26 @@ static NSURL *SRFileOf(id item, BOOL write) {
 }
 @end
 
-static IMP gOrigActivities, gOrigTypes, gOrigUpdateSize;
-static id sr_initWithActivities(id self, SEL _cmd, NSString *session, NSArray *activities) {
-  activities = [activities ?: @[] arrayByAddingObject:[SRSaveToFilesActivity new]];
-  return ((id (*)(id, SEL, id, id))gOrigActivities)(self, _cmd, session, activities);
-}
-// The sheet lists the app's activities before the system's, and this one is iOS's.
-static NSArray *sr_applicationActivityTypes(id self, SEL _cmd) {
-  NSArray *types = ((NSArray *(*)(id, SEL))gOrigTypes)(self, _cmd);
-  return [types filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", kSaveToFiles]];
-}
-// The sheet's margins for its new size wait for the service to change its height, which has happened already here.
-static void sr_updateWithCompactSize(id self, SEL _cmd, BOOL compact, BOOL immediately) {
-  ((void (*)(id, SEL, BOOL, BOOL))gOrigUpdateSize)(self, _cmd, compact, YES);
-}
-static IMP SRReplace(NSString *class, NSString *selector, IMP imp, const char *types) {
-  Method m = SRMethod(NSClassFromString(class), NSSelectorFromString(selector), types);
-  return m ? method_setImplementation(m, imp) : NULL;
-}
-
-static BOOL sr_useRemoteUIService(id self, SEL _cmd) {
-  return NO;
-}
-
 void SRShareSheetStart(void) {
-  if (!SRReplace(@"SHSheetSession", @"useRemoteUIService", (IMP)sr_useRemoteUIService, "B@:")) {
+  if (!SRReplace(NSClassFromString(@"SHSheetSession"), sel_registerName("useRemoteUIService"), ^BOOL(id self) {
+        return NO;
+      })) {
     return;
   }
-  gOrigActivities = SRReplace(@"SHSheetActivitiesManager", @"initWithSessionIdentifier:applicationActivities:", (IMP)sr_initWithActivities, "@@:@@");
-  gOrigTypes = SRReplace(@"SHSheetContentDataSourceManager", @"applicationActivityTypes", (IMP)sr_applicationActivityTypes, "@@:");
-  gOrigUpdateSize = SRReplace(@"_UIActivityViewControllerPresentationController", @"updateWithCompactSize:applyImmediately:",
-                              (IMP)sr_updateWithCompactSize, "v@:BB");
+  SEL activities = sel_registerName("initWithSessionIdentifier:applicationActivities:");
+  __block id (*initWithActivities)(id, SEL, NSString *, NSArray *);
+  initWithActivities = (void *)SRReplace(NSClassFromString(@"SHSheetActivitiesManager"), activities, ^id(id self, NSString *session, NSArray *own) {
+    return initWithActivities(self, activities, session, [own ?: @[] arrayByAddingObject:[SRSaveToFilesActivity new]]);
+  });
+  // The sheet lists the app's activities before the system's, and this one is iOS's.
+  SEL types = sel_registerName("applicationActivityTypes");
+  __block NSArray *(*applicationTypes)(id, SEL) = (void *)SRReplace(NSClassFromString(@"SHSheetContentDataSourceManager"), types, ^NSArray *(id self) {
+    return [applicationTypes(self, types) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", kSaveToFiles]];
+  });
+  // The sheet's margins for its new size wait for the service to change its height, which has happened already here.
+  SEL update = sel_registerName("updateWithCompactSize:applyImmediately:");
+  __block void (*updateSize)(id, SEL, BOOL, BOOL);
+  updateSize = (void *)SRReplace(NSClassFromString(@"_UIActivityViewControllerPresentationController"), update, ^(id self, BOOL compact, BOOL immediately) {
+    updateSize(self, update, compact, YES);
+  });
 }

@@ -50,3 +50,13 @@ static inline Method SRMethod(Class class, SEL selector, const char *types) {
 static inline const char *SRBlockTypes(id block) {
   return _Block_signature((__bridge void *)block);
 }
+// Returns the original, or NULL if nothing was replaced. A method that `class` inherits stays as it is for its superclass.
+static inline IMP SRReplace(Class class, SEL selector, id block) {
+  Method m = SRMethod(class, selector, SRBlockTypes(block));
+  if (!m) {
+    return NULL;
+  }
+  IMP original = method_getImplementation(m);
+  class_replaceMethod(class, selector, imp_implementationWithBlock(block), method_getTypeEncoding(m));
+  return original;
+}

@@ -94,7 +94,7 @@ static NSError *SRNothingOpens(NSURL *url) {
   }];
 }
 
-static BOOL sr_isApplicationAvailable(id self, SEL _cmd, NSURL *url, BOOL private, NSError **error) {
+static BOOL SRIsOpened(NSURL *url, NSError **error) {
   if (url.scheme && (SRDeclaresScheme(url.scheme) || SRSystemOpens(url))) {
     return YES;
   }
@@ -104,9 +104,9 @@ static BOOL sr_isApplicationAvailable(id self, SEL _cmd, NSURL *url, BOOL privat
   return NO;
 }
 
-static void sr_openURL(id self, SEL _cmd, NSURL *url, id configuration, void (^done)(id result, NSError *error)) {
+static void SROpen(NSURL *url, void (^done)(id result, NSError *error)) {
   NSError *error = nil;
-  BOOL opens = sr_isApplicationAvailable(self, _cmd, url, NO, &error);
+  BOOL opens = SRIsOpened(url, &error);
   SRNoteOpened(url, opens);
   if (!opens) {
     SYSLOG("the app opened %s, which no app takes", url.absoluteString.UTF8String);
@@ -127,36 +127,30 @@ static void sr_openURL(id self, SEL _cmd, NSURL *url, id configuration, void (^d
     }
   });
 }
-static id sr_openURLNow(id self, SEL _cmd, NSURL *url, id configuration, NSError **error) {
-  __block NSError *failure = nil;
-  sr_openURL(self, _cmd, url, configuration, ^(id result, NSError *e) {
-    failure = e;
-  });
-  if (error) {
-    *error = failure;
-  }
-  return failure ? nil : @{};
-}
-
-static void sr_openAppLink(id self, SEL _cmd, NSURL *url, id configuration, void (^done)(BOOL opened, NSError *error)) {
-  SRNoteOpened(url, NO);
-  SYSLOG("the app opened %s as a universal link only, which no app takes", url.absoluteString.UTF8String);
-  done(NO, SRNothingOpens(url));
-}
-
-static void SRReplace(Class class, NSString *name, IMP with, const char *types) {
-  Method method = SRMethod(class, NSSelectorFromString(name), types);
-  if (method) {
-    method_setImplementation(method, with);
-  }
-}
-
 void SRLinksStart(void) {
   Class workspace = NSClassFromString(@"LSApplicationWorkspace");
-  SRReplace(workspace, @"isApplicationAvailableToOpenURL:includePrivateURLSchemes:error:", (IMP)sr_isApplicationAvailable, "B@:@B^@");
-  SRReplace(workspace, @"openURL:configuration:completionHandler:", (IMP)sr_openURL, "v@:@@@?");
-  SRReplace(workspace, @"openURL:configuration:error:", (IMP)sr_openURLNow, "@@:@@^@");
-  SRReplace(object_getClass(NSClassFromString(@"LSAppLink")), @"openWithURL:configuration:completionHandler:", (IMP)sr_openAppLink, "v@:@@@?");
+  SRReplace(workspace, sel_registerName("isApplicationAvailableToOpenURL:includePrivateURLSchemes:error:"), ^BOOL(id self, NSURL *url, BOOL private, NSError **error) {
+    return SRIsOpened(url, error);
+  });
+  SRReplace(workspace, sel_registerName("openURL:configuration:completionHandler:"), ^(id self, NSURL *url, id configuration, void (^done)(id result, NSError *error)) {
+    SROpen(url, done);
+  });
+  SRReplace(workspace, sel_registerName("openURL:configuration:error:"), ^NSDictionary *(id self, NSURL *url, id configuration, NSError **error) {
+    __block NSError *failure = nil;
+    SROpen(url, ^(id result, NSError *e) {
+      failure = e;
+    });
+    if (error) {
+      *error = failure;
+    }
+    return failure ? nil : @{};
+  });
+  SRReplace(object_getClass(NSClassFromString(@"LSAppLink")), sel_registerName("openWithURL:configuration:completionHandler:"),
+            ^(id self, NSURL *url, id configuration, void (^done)(BOOL opened, NSError *error)) {
+              SRNoteOpened(url, NO);
+              SYSLOG("the app opened %s as a universal link only, which no app takes", url.absoluteString.UTF8String);
+              done(NO, SRNothingOpens(url));
+            });
   SRSystemOnLaunch(@"openurl", ^(NSDictionary *args, SRSystemMade made) {
     SRLinkAction(args[@"url"], made);
   });

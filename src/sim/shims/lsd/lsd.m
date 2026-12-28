@@ -6,6 +6,7 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <Foundation/Foundation.h>
 #import <copyfile.h>
+#import "hook.h"
 #import <objc/runtime.h>
 
 static NSString *const kSystem = @"SystemDataOnly-";
@@ -77,14 +78,12 @@ __attribute__((constructor)) static void Init(void) {
     return;
   }
   SEL replace = @selector(replaceItemAtURL:withItemAtURL:backupItemName:options:resultingItemURL:error:);   // how lsd saves it
-  Method m = class_getInstanceMethod(NSFileManager.class, replace);
-  BOOL (*original)(id, SEL, NSURL *, NSURL *, NSString *, NSFileManagerItemReplacementOptions, NSURL **, NSError **) = (void *)method_getImplementation(m);
-  method_setImplementation(m, imp_implementationWithBlock(
-    ^BOOL(id files, NSURL *item, NSURL *new, NSString *backup, NSFileManagerItemReplacementOptions options, NSURL **result, NSError **error) {
-      BOOL replaced = original(files, replace, item, new, backup, options, result, error);
-      if (replaced && [item.lastPathComponent hasPrefix:kSystem]) {
-        Keep(database, kept);
-      }
-      return replaced;
-    }));
+  __block BOOL (*original)(id, SEL, NSURL *, NSURL *, NSString *, NSFileManagerItemReplacementOptions, NSURL **, NSError **);
+  original = (void *)SRReplace(NSFileManager.class, replace, ^BOOL(id files, NSURL *item, NSURL *new, NSString *backup, NSFileManagerItemReplacementOptions options, NSURL **result, NSError **error) {
+    BOOL replaced = original(files, replace, item, new, backup, options, result, error);
+    if (replaced && [item.lastPathComponent hasPrefix:kSystem]) {
+      Keep(database, kept);
+    }
+    return replaced;
+  });
 }

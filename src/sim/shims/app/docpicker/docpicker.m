@@ -11,6 +11,7 @@
 // The URLs are plain Mac paths: an app reaches them, with --sandbox through the tokens that come with them, and -startAccessingSecurityScopedResource returns YES for them.
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <mach/mach.h>
@@ -254,38 +255,36 @@ static void patch_picker(void) {
   // These set up the remote UI (the child view controller hosting DocumentManager's picker): only UIViewController's
   // part runs. The view stays an empty sheet.
   IMP didLoad = super_imp(@selector(viewDidLoad));
-  class_replaceMethod(C, @selector(viewDidLoad), imp_implementationWithBlock(^(UIViewController *self) {
+  SRReplace(C, @selector(viewDidLoad), ^(UIViewController *self) {
     ((void (*)(id, SEL))didLoad)(self, @selector(viewDidLoad));
     self.view.backgroundColor = UIColor.systemBackgroundColor;
-  }), "v@:");
+  });
   IMP willAppear = super_imp(@selector(viewWillAppear:));
-  class_replaceMethod(C, @selector(viewWillAppear:), imp_implementationWithBlock(^(UIViewController *self, BOOL animated) {
+  SRReplace(C, @selector(viewWillAppear:), ^(UIViewController *self, BOOL animated) {
     ((void (*)(id, SEL, BOOL))willAppear)(self, @selector(viewWillAppear:), animated);
-  }), "v@:B");
+  });
   SEL initiate = sel_registerName("_viewControllerPresentationDidInitiate");
   IMP initiateSuper = super_imp(initiate);
-  if (class_getInstanceMethod(C, initiate)) {
-    class_replaceMethod(C, initiate, imp_implementationWithBlock(^(UIViewController *self) {
+  if ([C instancesRespondToSelector:initiate]) {
+    SRReplace(C, initiate, ^(UIViewController *self) {
       if (initiateSuper) {
         ((void (*)(id, SEL))initiateSuper)(self, initiate);
       }
-    }), "v@:");
+    });
   }
 
   // On screen: pick on the Mac (once).
-  IMP didAppear = class_getMethodImplementation(C, @selector(viewDidAppear:));
-  class_replaceMethod(C, @selector(viewDidAppear:), imp_implementationWithBlock(^(UIDocumentPickerViewController *self, BOOL animated) {
+  __block IMP didAppear = SRReplace(C, @selector(viewDidAppear:), ^(UIDocumentPickerViewController *self, BOOL animated) {
     ((void (*)(id, SEL, BOOL))didAppear)(self, @selector(viewDidAppear:), animated);
     if (objc_getAssociatedObject(self, kStarted)) {
       return;
     }
     objc_setAssociatedObject(self, kStarted, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     choose(self);
-  }), "v@:B");
+  });
 
   // Dismissed by the app while its panel is up: take the panel down too.
-  IMP didDisappear = class_getMethodImplementation(C, @selector(viewDidDisappear:));
-  class_replaceMethod(C, @selector(viewDidDisappear:), imp_implementationWithBlock(^(UIDocumentPickerViewController *self, BOOL animated) {
+  __block IMP didDisappear = SRReplace(C, @selector(viewDidDisappear:), ^(UIDocumentPickerViewController *self, BOOL animated) {
     ((void (*)(id, SEL, BOOL))didDisappear)(self, @selector(viewDidDisappear:), animated);
     if (gActive != self || !(self.isBeingDismissed || !self.presentingViewController)) {
       return;
@@ -295,7 +294,7 @@ static void patch_picker(void) {
     xpc_object_t m = xpc_dictionary_create(NULL, NULL, 0);
     xpc_dictionary_set_string(m, "op", "cancel");
     xpc_connection_send_message(gHost, m);
-  }), "v@:B");
+  });
 }
 
 void SRDocPickerStart(void) {

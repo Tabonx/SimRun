@@ -220,14 +220,6 @@ static void Reload(UIDocumentBrowserViewController *browser) {
   }
 }
 
-static void Replace(Class c, NSString *selector, id block) {
-  SEL s = NSSelectorFromString(selector);
-  Method m = SRMethod(c, s, SRBlockTypes(block));
-  if (m) {
-    class_replaceMethod(c, s, imp_implementationWithBlock(block), method_getTypeEncoding(m));
-  }
-}
-
 void SRDocBrowserStart(void) {
   Class c = UIDocumentBrowserViewController.class;
   for (NSString *selector in @[ @"_embedDocumentBrowserViewController", @"_embedViewController:", @"_initiateDocumentCreationWithIntent:", @"documentCreationController",
@@ -238,25 +230,25 @@ void SRDocBrowserStart(void) {
       return;
     }
   }
-  Replace(c, @"_embedDocumentBrowserViewController", ^(UIDocumentBrowserViewController *self) {
+  SRReplace(c, sel_registerName("_embedDocumentBrowserViewController"), ^(UIDocumentBrowserViewController *self) {
     SRDocumentList *list = [[SRDocumentList alloc] initWithBrowser:self folder:Documents()];
     [self _embedViewController:[[UINavigationController alloc] initWithRootViewController:list]];
   });
-  Replace(c, @"_initiateDocumentCreationWithIntent:", ^(UIDocumentBrowserViewController *self, NSString *intent) {
+  SRReplace(c, sel_registerName("_initiateDocumentCreationWithIntent:"), ^(UIDocumentBrowserViewController *self, NSString *intent) {
     [self.documentCreationController setActiveDocumentCreationIntent:intent];
     Create(self, Documents());
   });
   // Presenting anything from the browser first asks the extension to dismiss what it presents.
-  Replace(c, @"dismissAllPresentedViewControllers:completion:", ^(id self, BOOL animated, void (^done)(void)) {
+  SRReplace(c, sel_registerName("dismissAllPresentedViewControllers:completion:"), ^(id self, BOOL animated, void (^done)(void)) {
     done();
   });
   // The document grows out of its icon in the extension's list: here it fades in.
-  Replace(c, @"_requestAnimationInfoForDocumentAtURL:completion:", ^(id self, NSURL *url, void (^done)(id)) {
+  SRReplace(c, sel_registerName("_requestAnimationInfoForDocumentAtURL:completion:"), ^(id self, NSURL *url, void (^done)(id)) {
     dispatch_async(dispatch_get_main_queue(), ^{
       done(nil);
     });
   });
-  Replace(UIDocumentBrowserTransitionController.class, @"animateTransition:", ^(id self, id<UIViewControllerContextTransitioning> transition) {
+  SRReplace(UIDocumentBrowserTransitionController.class, sel_registerName("animateTransition:"), ^(id self, id<UIViewControllerContextTransitioning> transition) {
     UIView *to = [transition viewForKey:UITransitionContextToViewKey];
     UIView *from = [transition viewForKey:UITransitionContextFromViewKey];
     if (to) {
@@ -273,29 +265,29 @@ void SRDocBrowserStart(void) {
     }];
   });
   // The extension answers these on a queue that waits for it.
-  Replace(c, @"importDocumentAtURL:nextToDocumentAtURL:mode:completionHandler:",
-          ^(UIDocumentBrowserViewController *self, NSURL *url, NSURL *neighbour, UIDocumentBrowserImportMode mode, void (^done)(NSURL *, NSError *)) {
-    NSError *error;
-    NSURL *imported = Import(url, neighbour.URLByDeletingLastPathComponent, mode, &error);
-    Reload(self);
-    done(imported, error);
-  });
-  Replace(c, @"revealDocumentAtURL:importIfNeeded:completion:",
-          ^(UIDocumentBrowserViewController *self, NSURL *url, BOOL import, void (^done)(NSURL *, NSError *)) {
-    NSError *error;
-    NSURL *revealed = import ? Import(url, Documents(), UIDocumentBrowserImportModeCopy, &error) : url;
-    Reload(self);
-    if (done) {
-      done(revealed, error);
-    }
-  });
-  Replace(c, @"renameDocumentAtURL:proposedName:completionHandler:",
-          ^(UIDocumentBrowserViewController *self, NSURL *url, NSString *name, void (^done)(NSURL *, NSError *)) {
-    NSError *error;
-    NSString *file = [name.pathExtension isEqual:url.pathExtension] || !url.pathExtension.length ? name : [name stringByAppendingPathExtension:url.pathExtension];
-    NSURL *renamed = SRUniqueURL(url.URLByDeletingLastPathComponent, file);
-    BOOL ok = [NSFileManager.defaultManager moveItemAtURL:url toURL:renamed error:&error];
-    Reload(self);
-    done(ok ? renamed : nil, error);
-  });
+  SRReplace(c, sel_registerName("importDocumentAtURL:nextToDocumentAtURL:mode:completionHandler:"),
+            ^(UIDocumentBrowserViewController *self, NSURL *url, NSURL *neighbour, UIDocumentBrowserImportMode mode, void (^done)(NSURL *, NSError *)) {
+              NSError *error;
+              NSURL *imported = Import(url, neighbour.URLByDeletingLastPathComponent, mode, &error);
+              Reload(self);
+              done(imported, error);
+            });
+  SRReplace(c, sel_registerName("revealDocumentAtURL:importIfNeeded:completion:"),
+            ^(UIDocumentBrowserViewController *self, NSURL *url, BOOL import, void (^done)(NSURL *, NSError *)) {
+              NSError *error;
+              NSURL *revealed = import ? Import(url, Documents(), UIDocumentBrowserImportModeCopy, &error) : url;
+              Reload(self);
+              if (done) {
+                done(revealed, error);
+              }
+            });
+  SRReplace(c, sel_registerName("renameDocumentAtURL:proposedName:completionHandler:"),
+            ^(UIDocumentBrowserViewController *self, NSURL *url, NSString *name, void (^done)(NSURL *, NSError *)) {
+              NSError *error;
+              NSString *file = [name.pathExtension isEqual:url.pathExtension] || !url.pathExtension.length ? name : [name stringByAppendingPathExtension:url.pathExtension];
+              NSURL *renamed = SRUniqueURL(url.URLByDeletingLastPathComponent, file);
+              BOOL ok = [NSFileManager.defaultManager moveItemAtURL:url toURL:renamed error:&error];
+              Reload(self);
+              done(ok ? renamed : nil, error);
+            });
 }

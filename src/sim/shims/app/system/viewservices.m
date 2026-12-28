@@ -47,37 +47,8 @@
 
 static char kService, kProxy;
 
-static id sr_proxy(UIViewController *self, SEL _cmd) {
-  return objc_getAssociatedObject(self, &kProxy);
-}
-static id sr_proxyWithErrorHandler(UIViewController *self, SEL _cmd, id handler) {
-  return objc_getAssociatedObject(self, &kProxy);
-}
-static id sr_hostBundleIdentifier(UIViewController *self, SEL _cmd) {
-  return NSBundle.mainBundle.bundleIdentifier;
-}
-static pid_t sr_hostPid(UIViewController *self, SEL _cmd) {
-  return getpid();
-}
-static audit_token_t sr_hostAuditToken(UIViewController *self, SEL _cmd) {
-  audit_token_t token = {0};
-  mach_msg_type_number_t n = TASK_AUDIT_TOKEN_COUNT;
-  task_info(mach_task_self(), TASK_AUDIT_TOKEN, (task_info_t)&token, &n);
-  return token;
-}
-static void sr_remoteViewDidLoad(UIViewController *self, SEL _cmd) {
-  struct objc_super up = { self, class_getSuperclass(object_getClass(self)) };
-  ((void (*)(struct objc_super *, SEL))objc_msgSendSuper)(&up, _cmd);
-  UIViewController *service = objc_getAssociatedObject(self, &kService);
-  [self addChildViewController:service];
-  service.view.frame = self.view.bounds;
-  service.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-  [self.view addSubview:service.view];
-  [service didMoveToParentViewController:self];
-}
-
 // `base` with these methods, as a class of its own, so other remote view controllers keep theirs.
-static Class SRSubclass(Class base, void (^add)(Class c)) {
+static Class SRSubclass(Class base, void (*add)(Class c)) {
   NSString *name = [@"SimRun_" stringByAppendingString:NSStringFromClass(base)];
   Class c = NSClassFromString(name);
   if (!c) {
@@ -87,18 +58,45 @@ static Class SRSubclass(Class base, void (^add)(Class c)) {
   }
   return c;
 }
-static void SRAdd(Class c, NSString *selector, IMP imp, const char *types) {
-  SEL sel = NSSelectorFromString(selector);
-  Method m = SRMethod(c, sel, types);
-  if (m) {
-    class_addMethod(c, sel, imp, method_getTypeEncoding(m));
-  }
+static void SRTalkTo(Class c, SEL proxy, SEL proxyWithErrorHandler) {
+  SRReplace(c, proxy, ^id(id self) {
+    return objc_getAssociatedObject(self, &kProxy);
+  });
+  SRReplace(c, proxyWithErrorHandler, ^id(id self, id handler) {
+    return objc_getAssociatedObject(self, &kProxy);
+  });
 }
-
+static void SRShowService(Class c) {
+  SRTalkTo(c, sel_registerName("serviceViewControllerProxy"), sel_registerName("serviceViewControllerProxyWithErrorHandler:"));
+  __block void (*viewDidLoad)(id, SEL) = (void *)SRReplace(c, @selector(viewDidLoad), ^(UIViewController *self) {
+    viewDidLoad(self, @selector(viewDidLoad));
+    UIViewController *service = objc_getAssociatedObject(self, &kService);
+    [self addChildViewController:service];
+    service.view.frame = self.view.bounds;
+    service.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:service.view];
+    [service didMoveToParentViewController:self];
+  });
+}
+static void SRHostService(Class c) {
+  SRTalkTo(c, sel_registerName("_remoteViewControllerProxy"), sel_registerName("_remoteViewControllerProxyWithErrorHandler:"));
+  SRReplace(c, sel_registerName("_hostApplicationBundleIdentifier"), ^NSString *(id self) {
+    return NSBundle.mainBundle.bundleIdentifier;
+  });
+  SRReplace(c, sel_registerName("_hostProcessIdentifier"), ^pid_t(id self) {
+    return getpid();
+  });
+  SRReplace(c, sel_registerName("_hostAuditToken"), ^audit_token_t(id self) {
+    audit_token_t token = {0};
+    mach_msg_type_number_t n = TASK_AUDIT_TOKEN_COUNT;
+    task_info(mach_task_self(), TASK_AUDIT_TOKEN, (task_info_t)&token, &n);
+    return token;
+  });
+}
 // Safari asks through SpringBoard whether an app may sign in with a website; here it is an alert in the app.
 // Its responses are CFUserNotification's: 0 for the default button, 1 for the alternate one, 2 for the other.
 static char kWindow;
-static void sr_scheduleAlert(id self, SEL _cmd, void (^completion)(NSUInteger response)) {
+static void SRScheduleAlert(id self, void (^completion)(NSUInteger response)) {
   NSString *(^text)(NSString *) = ^(NSString *key) {
     return (NSString *)[self valueForKey:key];
   };
@@ -127,68 +125,49 @@ static void sr_scheduleAlert(id self, SEL _cmd, void (^completion)(NSUInteger re
     }
   }
 }
-static NSString *sr_displayName(Class self, SEL _cmd, NSString *bundleID) {   // LaunchServices knows no apps here
-  NSBundle *app = NSBundle.mainBundle;
-  return [app objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [app objectForInfoDictionaryKey:@"CFBundleName"] ?: bundleID;
-}
-
-// swcd knows this on iOS: an https callback is only for a domain the app is associated with.
-static BOOL sr_approvedForDomain(Class self, SEL _cmd, audit_token_t token, NSString *host) {
-  return SRIsAssociated(@"webcredentials", host);
-}
-
 static void SRSafariLoaded(void) {
-  Method m = SRMethod(NSClassFromString(@"SFSystemAlert"), NSSelectorFromString(@"scheduleWithCompletionBlock:"), "v@:@?");
-  if (m && method_getImplementation(m) != (IMP)sr_scheduleAlert) {
-    method_setImplementation(m, (IMP)sr_scheduleAlert);
-    [[NSUserDefaults safari_browserDefaults] safari_registerMobileSafariDefaults];   // as its service's main does: JavaScript is on…
-    Method name = SRMethod(object_getClass(NSClassFromString(@"SFSystemAlert")), NSSelectorFromString(@"_displayNameForBundleID:"), "@@:@");
-    if (name) {
-      method_setImplementation(name, (IMP)sr_displayName);
-    }
-    Method approved = SRMethod(object_getClass(NSXPCConnection.class), NSSelectorFromString(@"safari_applicationWithAuditToken:hasApprovedWebCredentialsDomainAssociationForDomain:"), "B@:{?=[8I]}@");
-    if (approved) {
-      method_setImplementation(approved, (IMP)sr_approvedForDomain);
-    }
+  static BOOL loaded;
+  if (loaded || !SRReplace(NSClassFromString(@"SFSystemAlert"), sel_registerName("scheduleWithCompletionBlock:"), ^(id self, void (^completion)(NSUInteger response)) {
+        SRScheduleAlert(self, completion);
+      })) {
+    return;
   }
+  loaded = YES;
+  [[NSUserDefaults safari_browserDefaults] safari_registerMobileSafariDefaults];   // as its service's main does: JavaScript is on…
+  SRReplace(object_getClass(NSClassFromString(@"SFSystemAlert")), sel_registerName("_displayNameForBundleID:"), ^NSString *(Class self, NSString *bundleID) { // LaunchServices knows no apps here
+    NSBundle *app = NSBundle.mainBundle;
+    id name = [app objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [app objectForInfoDictionaryKey:@"CFBundleName"];
+    return name ?: bundleID;
+  });
+  // swcd knows this on iOS: an https callback is only for a domain the app is associated with.
+  SRReplace(object_getClass(NSXPCConnection.class), sel_registerName("safari_applicationWithAuditToken:hasApprovedWebCredentialsDomainAssociationForDomain:"),
+            ^BOOL(Class self, audit_token_t token, NSString *host) {
+              return SRIsAssociated(@"webcredentials", host);
+            });
 }
 
-static IMP gOrigRequest;
-static id sr_requestViewController(Class self, SEL _cmd, NSString *name, NSString *bundleID, void (^handler)(id remote, NSError *error)) {
-  Class class = [bundleID isEqual:@"com.apple.SafariViewService"] ? NSClassFromString(name) : nil;
-  if (!class) {
-    return ((id (*)(id, SEL, id, id, id))gOrigRequest)(self, _cmd, name, bundleID, handler);
-  }
+static id SRRunService(Class remote, Class class, void (^handler)(id remote, NSError *error)) {
   SRSafariLoaded();
-  Class remoteClass = SRSubclass(self, ^(Class c) {
-    SRAdd(c, @"serviceViewControllerProxy", (IMP)sr_proxy, "@@:");
-    SRAdd(c, @"serviceViewControllerProxyWithErrorHandler:", (IMP)sr_proxyWithErrorHandler, "@@:@?");
-    SRAdd(c, @"viewDidLoad", (IMP)sr_remoteViewDidLoad, "v@:");
-  });
-  Class serviceClass = SRSubclass(class, ^(Class c) {
-    SRAdd(c, @"_remoteViewControllerProxy", (IMP)sr_proxy, "@@:");
-    SRAdd(c, @"_remoteViewControllerProxyWithErrorHandler:", (IMP)sr_proxyWithErrorHandler, "@@:@?");
-    SRAdd(c, @"_hostApplicationBundleIdentifier", (IMP)sr_hostBundleIdentifier, "@@:");
-    SRAdd(c, @"_hostProcessIdentifier", (IMP)sr_hostPid, "i@:");
-    SRAdd(c, @"_hostAuditToken", (IMP)sr_hostAuditToken, "{?=[8I]}@:");
-  });
+  Class remoteClass = SRSubclass(remote, SRShowService);
+  Class serviceClass = SRSubclass(class, SRHostService);
   dispatch_async(dispatch_get_main_queue(), ^{
     UIViewController *service = [[serviceClass alloc] initWithNibName:nil bundle:nil];
     [service loadViewIfNeeded];   // as UIKit does in a service before the app can send it anything
-    UIViewController *remote = [[remoteClass alloc] initWithNibName:nil bundle:nil];
-    objc_setAssociatedObject(remote, &kService, service, OBJC_ASSOCIATION_RETAIN);
-    objc_setAssociatedObject(remote, &kProxy, [SRSide of:service], OBJC_ASSOCIATION_RETAIN);
-    objc_setAssociatedObject(service, &kProxy, [SRSide of:remote], OBJC_ASSOCIATION_RETAIN);
-    SYSVLOG("%s runs in the app", name.UTF8String);
-    handler(remote, nil);
+    UIViewController *controller = [[remoteClass alloc] initWithNibName:nil bundle:nil];
+    objc_setAssociatedObject(controller, &kService, service, OBJC_ASSOCIATION_RETAIN);
+    objc_setAssociatedObject(controller, &kProxy, [SRSide of:service], OBJC_ASSOCIATION_RETAIN);
+    objc_setAssociatedObject(service, &kProxy, [SRSide of:controller], OBJC_ASSOCIATION_RETAIN);
+    SYSVLOG("%s runs in the app", class_getName(class));
+    handler(controller, nil);
   });
   return [NSClassFromString(@"_UIAsyncInvocation") emptyInvocation];   // would cancel the request
 }
 
 void SRViewServicesStart(void) {
-  Method m = SRMethod(object_getClass(NSClassFromString(@"_UIRemoteViewController")),
-                      NSSelectorFromString(@"requestViewController:fromServiceWithBundleIdentifier:connectionHandler:"), "@@:@@@?");
-  if (m) {
-    gOrigRequest = method_setImplementation(m, (IMP)sr_requestViewController);
-  }
+  SEL request = sel_registerName("requestViewController:fromServiceWithBundleIdentifier:connectionHandler:");
+  __block id (*original)(id, SEL, NSString *, NSString *, id);
+  original = (void *)SRReplace(object_getClass(NSClassFromString(@"_UIRemoteViewController")), request, ^id(Class self, NSString *name, NSString *bundleID, void (^handler)(id remote, NSError *error)) {
+    Class class = [bundleID isEqual:@"com.apple.SafariViewService"] ? NSClassFromString(name) : nil;
+    return class ? SRRunService(self, class, handler) : original(self, request, name, bundleID, handler);
+  });
 }

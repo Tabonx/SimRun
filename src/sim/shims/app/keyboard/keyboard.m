@@ -42,7 +42,7 @@ static BOOL sr_no(id self, SEL _cmd) {
 }
 
 // The bar above the keys starts FrontBoard, which asserts that this process has a pid. Without runningboardd its handle has none.
-static id sr_currentProcess(Class self, SEL _cmd) {
+static id CurrentProcess(void) {
   static id handle;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -67,69 +67,68 @@ static BOOL sr_automaticMinimizationEnabled(id self, SEL _cmd) {
 
 // In landscape the keyboard would stand a point or two off. The window's scene has no settings from SpringBoard, so it takes
 // the display's insets instead of the app's, and only with the arbiter's scenes does UIKit look the padding up per device.
-static UIEdgeInsets sr_safeAreaInsets(UIWindowScene *self, SEL _cmd, UIInterfaceOrientation orientation, BOOL hidden) {
-  return [[self _settingsScene] _safeAreaInsetsForInterfaceOrientation:orientation statusBarHidden:hidden];
-}
-static UIEdgeInsets (*orig_padding)(Class, SEL, UIInterfaceOrientation, id);
-static UIEdgeInsets sr_padding(Class self, SEL _cmd, UIInterfaceOrientation orientation, id mode) {
-  id traits = [NSClassFromString(@"UIKBScreenTraits") traitsWithScreen:UIScreen.mainScreen orientation:orientation ignoreRemoteKeyboard:YES];
-  NSInteger layoutClass = [traits defaultLayoutClassForScreenTraits];
-  return layoutClass ? [self deviceSpecificPaddingForInterfaceOrientation:orientation layoutClass:layoutClass inputMode:mode]
-                     : orig_padding(self, _cmd, orientation, mode);
+static void CorrectInsets(void) {
+  Class scene = NSClassFromString(@"_UIKeyboardWindowScene");
+  if (@available(iOS 27, *)) {
+    if (SRMethod(scene, @selector(_settingsScene), "@@:")) {
+      SRReplace(scene, @selector(_safeAreaInsetsForInterfaceOrientation:statusBarHidden:),
+                ^UIEdgeInsets(UIWindowScene *self, UIInterfaceOrientation orientation, BOOL hidden) {
+                  return [[self _settingsScene] _safeAreaInsetsForInterfaceOrientation:orientation statusBarHidden:hidden];
+                });
+    }
+  }
+  Class impl = NSClassFromString(@"UIKeyboardImpl"), screenTraits = NSClassFromString(@"UIKBScreenTraits");
+  if (![impl respondsToSelector:@selector(deviceSpecificPaddingForInterfaceOrientation:layoutClass:inputMode:)] || ![screenTraits instancesRespondToSelector:@selector(defaultLayoutClassForScreenTraits)]) {
+    return;
+  }
+  SEL padding = sel_registerName("deviceSpecificPaddingForInterfaceOrientation:inputMode:");
+  __block UIEdgeInsets (*original)(Class, SEL, UIInterfaceOrientation, id);
+  original = (void *)SRReplace(object_getClass(impl), padding, ^UIEdgeInsets(Class self, UIInterfaceOrientation orientation, id mode) {
+    id traits = [screenTraits traitsWithScreen:UIScreen.mainScreen orientation:orientation ignoreRemoteKeyboard:YES];
+    NSInteger layoutClass = [traits defaultLayoutClassForScreenTraits];
+    return layoutClass ? [self deviceSpecificPaddingForInterfaceOrientation:orientation layoutClass:layoutClass inputMode:mode]
+                       : original(self, padding, orientation, mode);
+  });
 }
 
 // The state that goes to kbd with each key. All profiles share one kbd, and a word it learned in one, such as a typo that was
 // left in a field, it would no longer correct in the others.
-static void (*orig_setWordLearningEnabled)(id, SEL, BOOL);
-static void sr_setWordLearningEnabled(id self, SEL _cmd, BOOL enabled) {
-  orig_setWordLearningEnabled(self, _cmd, NO);
+static void LearnNoWords(void) {
+  SEL set = sel_registerName("setWordLearningEnabled:");
+  __block void (*original)(id, SEL, BOOL) = (void *)SRReplace(NSClassFromString(@"TIKeyboardState"), set, ^(id self, BOOL enabled) {
+    original(self, set, NO);
+  });
 }
 
 // The layout drops the keys of the 0.3 s after a tap with two fingers (-touchDown:executionContext:), and a new one takes its
 // own making for such a tap. No finger is that fast, but a script or a UI test is.
-static id (*orig_initLayout)(id, SEL, CGRect);
-static id sr_initLayout(id self, SEL _cmd, CGRect frame) {
-  self = orig_initLayout(self, _cmd, frame);
-  [self setLastTwoFingerTapTimestamp:0];
-  return self;
+static void TakeKeysAtOnce(void) {
+  Class layout = NSClassFromString(@"UIKeyboardLayoutStar");
+  if (!SRMethod(layout, @selector(setLastTwoFingerTapTimestamp:), "v@:d")) {
+    return;
+  }
+  __block id (*original)(id, SEL, CGRect) = (void *)SRReplace(layout, @selector(initWithFrame:), ^id(id self, CGRect frame) {
+    self = original(self, @selector(initWithFrame:), frame);
+    [self setLastTwoFingerTapTimestamp:0];
+    return self;
+  });
 }
 
 void SRKeyboardStart(void) {
   Class handle = NSClassFromString(@"RBSProcessHandle");
-  Method current = SRMethod(object_getClass(handle), NSSelectorFromString(@"currentProcess"), "@@:");
-  if (current && [handle instancesRespondToSelector:@selector(initWithInstance:auditToken:bundleData:manageFlags:beforeTranslocationBundlePath:executablePath:cache:)]) {
-    method_setImplementation(current, (IMP)sr_currentProcess);
+  if ([handle instancesRespondToSelector:@selector(initWithInstance:auditToken:bundleData:manageFlags:beforeTranslocationBundlePath:executablePath:cache:)]) {
+    SRReplace(object_getClass(handle), sel_registerName("currentProcess"), ^id(Class self) {
+      return CurrentProcess();
+    });
   }
   class_replaceMethod(NSClassFromString(@"UIKeyboardPreferencesController"), NSSelectorFromString(@"automaticMinimizationEnabled"),
       (IMP)sr_automaticMinimizationEnabled, "B@:");
-  Method learning = SRMethod(NSClassFromString(@"TIKeyboardState"), NSSelectorFromString(@"setWordLearningEnabled:"), "v@:B");
-  if (learning) {
-    orig_setWordLearningEnabled = (void *)method_setImplementation(learning, (IMP)sr_setWordLearningEnabled);
-  }
-  Class layout = NSClassFromString(@"UIKeyboardLayoutStar");
-  Method init = SRMethod(layout, @selector(initWithFrame:), "@@:{CGRect={CGPoint=dd}{CGSize=dd}}");
-  if (init && SRMethod(layout, @selector(setLastTwoFingerTapTimestamp:), "v@:d")) {
-    orig_initLayout = (void *)method_getImplementation(init);
-    class_replaceMethod(layout, @selector(initWithFrame:), (IMP)sr_initLayout, method_getTypeEncoding(init));
-  }
-  Class scene = NSClassFromString(@"_UIKeyboardWindowScene");
-  SEL safeArea = @selector(_safeAreaInsetsForInterfaceOrientation:statusBarHidden:);
-  Method insets = NULL;
-  if (@available(iOS 27, *)) {
-    insets = SRMethod(scene, safeArea, "{UIEdgeInsets=dddd}@:qB");
-  }
-  if (insets && SRMethod(scene, @selector(_settingsScene), "@@:")) {
-    class_replaceMethod(scene, safeArea, (IMP)sr_safeAreaInsets, method_getTypeEncoding(insets));
-  }
+  LearnNoWords();
+  TakeKeysAtOnce();
+  CorrectInsets();
   // The window would turn its layer from the portrait display to the interface's orientation. The display is turned already.
   class_addMethod(NSClassFromString(@"UIRemoteKeyboardWindow"), NSSelectorFromString(@"_windowOwnsInterfaceOrientationTransform"),
       (IMP)sr_no, "B@:");
-  Class impl = NSClassFromString(@"UIKeyboardImpl");
-  Method padding = SRMethod(object_getClass(impl), NSSelectorFromString(@"deviceSpecificPaddingForInterfaceOrientation:inputMode:"), "{UIEdgeInsets=dddd}@:q@");
-  if (padding && [impl respondsToSelector:@selector(deviceSpecificPaddingForInterfaceOrientation:layoutClass:inputMode:)]
-      && [NSClassFromString(@"UIKBScreenTraits") instancesRespondToSelector:@selector(defaultLayoutClassForScreenTraits)]) {
-    orig_padding = (void *)method_setImplementation(padding, (IMP)sr_padding);
-  }
   [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
     UIWindow *window = note.object;
     if ([window respondsToSelector:@selector(_isRemoteKeyboardWindow)] && [window _isRemoteKeyboardWindow]) {

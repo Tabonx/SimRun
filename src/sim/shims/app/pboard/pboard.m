@@ -447,12 +447,9 @@ static SRPasteServer *gServer;
 // before its action runs: Paste looks enabled but does nothing. Without authentication, UIKit treats Paste like any
 // other menu item (our server doesn't check authentication anyway).
 static void disable_paste_touch_authentication(void) {
-  Method m = SRMethod(NSClassFromString(@"_UIEditMenuContentPresentation"), sel_registerName("wantsPasteTouchAuthenticationInEditMenuListView:"), "B@:@");
-  if (m) {
-    method_setImplementation(m, imp_implementationWithBlock(^BOOL(id self, id listView) {
-      return NO;
-    }));
-  }
+  SRReplace(NSClassFromString(@"_UIEditMenuContentPresentation"), sel_registerName("wantsPasteTouchAuthenticationInEditMenuListView:"), ^BOOL(id self, id listView) {
+    return NO;
+  });
 }
 
 void SRPasteboardStart(void) {

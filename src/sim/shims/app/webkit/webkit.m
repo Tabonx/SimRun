@@ -188,14 +188,14 @@ static void launch(NSString *bundleID, void (^interruption)(void), void (^comple
   });
 }
 
-static void replace(const char *cls, NSString *defaultID, SEL plain, SEL withID) {
-  Class meta = object_getClass(objc_getClass(cls));
-  method_setImplementation(SRMethod(meta, plain, "v@:@?@?"), imp_implementationWithBlock(^(id c, void (^i)(void), void (^done)(id, NSError *)) {
+static void redirect(Class class, NSString *defaultID, SEL plain, SEL withID) {
+  Class meta = object_getClass(class);
+  SRReplace(meta, plain, ^(id c, void (^i)(void), void (^done)(id, NSError *)) {
     launch(defaultID, i, done);
-  }));
-  method_setImplementation(SRMethod(meta, withID, "v@:@@?@?"), imp_implementationWithBlock(^(id c, NSString *bundleID, void (^i)(void), void (^done)(id, NSError *)) {
+  });
+  SRReplace(meta, withID, ^(id c, NSString *bundleID, void (^i)(void), void (^done)(id, NSError *)) {
     launch(bundleID ?: defaultID, i, done);
-  }));
+  });
 }
 // What a clock that jumps waits for: a page that loads, when the web processes may only wait for the network, and what they
 // do for one that has. Only pages on the screen count. That is looked up each time the main thread has nothing more to do,
@@ -213,13 +213,11 @@ static void watch_pages(void) {
   pages = [NSHashTable weakObjectsHashTable];
   gProcesses = [NSMutableSet set];
   SEL sel = @selector(initWithFrame:configuration:);
-  Method m = class_getInstanceMethod(objc_getClass("WKWebView"), sel);
-  id (*init)(id, SEL, CGRect, id) = (void *)method_getImplementation(m);
-  method_setImplementation(m, imp_implementationWithBlock(^(id web, CGRect frame, id configuration) {
+  __block id (*init)(id, SEL, CGRect, id) = (void *)SRReplace(objc_getClass("WKWebView"), sel, ^id(id web, CGRect frame, id configuration) {
     web = init(web, sel, frame, configuration);
     [pages addObject:web];
     return web;
-  }));
+  });
   __block dispatch_block_t loaded;
   CFRunLoopObserverRef idle = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopBeforeWaiting, true, LONG_MAX, ^(CFRunLoopObserverRef o, CFRunLoopActivity a) {
     BOOL shown = NO, loading = NO;
@@ -255,12 +253,12 @@ static void image_loaded(const struct mach_header *mh, intptr_t slide) {
     return;
   }
   done = 1;
-  replace("BEWebContentProcess", @"com.apple.WebKit.WebContent",
-          @selector(webContentProcessWithInterruptionHandler:completion:), @selector(webContentProcessWithBundleID:interruptionHandler:completion:));
-  replace("BENetworkingProcess", @"com.apple.WebKit.Networking",
-          @selector(networkProcessWithInterruptionHandler:completion:), @selector(networkProcessWithBundleID:interruptionHandler:completion:));
-  replace("BERenderingProcess", @"com.apple.WebKit.GPU",
-          @selector(renderingProcessWithInterruptionHandler:completion:), @selector(renderingProcessWithBundleID:interruptionHandler:completion:));
+  redirect(objc_getClass("BEWebContentProcess"), @"com.apple.WebKit.WebContent",
+           @selector(webContentProcessWithInterruptionHandler:completion:), @selector(webContentProcessWithBundleID:interruptionHandler:completion:));
+  redirect(objc_getClass("BENetworkingProcess"), @"com.apple.WebKit.Networking",
+           @selector(networkProcessWithInterruptionHandler:completion:), @selector(networkProcessWithBundleID:interruptionHandler:completion:));
+  redirect(objc_getClass("BERenderingProcess"), @"com.apple.WebKit.GPU",
+           @selector(renderingProcessWithInterruptionHandler:completion:), @selector(renderingProcessWithBundleID:interruptionHandler:completion:));
   LOG("BrowserEngineKit process launches redirected to %s", gExtensionsDir.UTF8String);
 }
 
@@ -275,15 +273,17 @@ static void fake_launch_services_database(void) {
   if (!c) {
     return;
   }
-  method_setImplementation(SRMethod(c, @selector(addDatabaseChangeObserver4WebKit:), "@@:@?"), imp_implementationWithBlock(^id(id ctx, void (^change)(xpc_object_t)) {
+  SRReplace(c, @selector(addDatabaseChangeObserver4WebKit:), ^id(id ctx, void (^change)(xpc_object_t)) {
     change(xpc_dictionary_create(NULL, NULL, 0));
     return [NSObject new];
-  }));
-  method_setImplementation(SRMethod(c, @selector(removeDatabaseChangeObserver4WebKit:), "v@:@"), imp_implementationWithBlock(^(id ctx, id observer) {}));
-  method_setImplementation(SRMethod(c, @selector(getSystemContentDatabaseObject4WebKit:), "v@:@?"), imp_implementationWithBlock(^(id ctx, void (^done)(xpc_object_t, NSError *)) {
+  });
+  SRReplace(c, @selector(removeDatabaseChangeObserver4WebKit:), ^(id ctx, id observer){
+               });
+  SRReplace(c, @selector(getSystemContentDatabaseObject4WebKit:), ^(id ctx, void (^done)(xpc_object_t, NSError *)) {
     done(xpc_dictionary_create(NULL, NULL, 0), nil);
-  }));
-  method_setImplementation(SRMethod(c, @selector(observeDatabaseChange4WebKit:), "v@:@"), imp_implementationWithBlock(^(id ctx, xpc_object_t db) {}));
+  });
+  SRReplace(c, @selector(observeDatabaseChange4WebKit:), ^(id ctx, xpc_object_t db){
+               });
 }
 
 static void extension_main(void) {
