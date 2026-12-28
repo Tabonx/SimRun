@@ -227,6 +227,9 @@ class Runner:
         start = time.monotonic()
         result, why = 'ok', ''
         dir = os.path.join(RESULTS, check.label)
+        if os.path.exists(os.path.join(dir, 'failed')):
+            shutil.rmtree(dir + '.failed', ignore_errors=True)
+            os.rename(dir, dir + '.failed')
         shutil.rmtree(dir, ignore_errors=True)
         os.makedirs(dir)
         server = self.shared
@@ -254,6 +257,9 @@ class Runner:
                 result, why = 'FAIL', 'processes outlived SimRun: ' + '; '.join(left)
             if os.path.exists(server.env['SIMRUND_LOG']):
                 shutil.copy(server.env['SIMRUND_LOG'], os.path.join(dir, 'simrund.log'))
+        if result == 'FAIL':
+            with open(os.path.join(dir, 'failed'), 'w', encoding='utf-8') as f:
+                f.write(why + '\n')
         return check, result, why, time.monotonic() - start
 
     def run_shell(self, check, env, dir, out, deadline):
@@ -379,10 +385,14 @@ def main():
             return 0
     elif not (args.slow or args.names or args.test):
         checks = [c for c in checks if not c.slow]
-    if args.test:
-        checks = [c.variant(c.label, tests=[t for t in c.tests if args.test in t]) for c in checks]
-        checks = [c for c in checks if c.tests]
     checks = [c for c in checks if not args.names or any(n in c.label for n in args.names)]
+    if args.test:
+        python = [c for c in checks if c.tests]
+        if checks and not python:
+            print(f'TEST only works for checks made of Python tests, not for {", ".join(c.label for c in checks)}', file=sys.stderr)
+            return 2
+        checks = [c.variant(c.label, tests=[t for t in c.tests if args.test in t]) for c in python]
+        checks = [c for c in checks if c.tests]
     if args.list:
         print('\n'.join(c.label for c in checks))
         return 0

@@ -26,9 +26,12 @@ static int Screenshot(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) 
     return Fail(@"cannot write %@: %@", out, e.localizedDescription);
   }
   if (gJSON) {
-    PrintJSON(@{ @"path": AbsolutePath(out) });
+    PrintJSON(@{ @"path": AbsolutePath(out), @"moving": reply[@"moving"] });
   } else {
     Print(out);
+    if ([reply[@"moving"] boolValue]) {
+      fputs("warning: the screen was still moving when the picture was taken\n", stderr);
+    }
   }
   return kOK;
 }

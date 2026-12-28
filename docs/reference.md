@@ -13,7 +13,7 @@
   watches it and for 5 minutes after. A window that an agent opened counts once a person has brought it to the front.
 - A detached app's output is in `apps/<app>[-<profile>].log` beside SimRun's log. `app.dylib` has stdout written line by line,
   because C would keep back what goes to a file until 4 kB are full.
-- `screenshot` waits until nothing moves, at most 2 s, or 40 s with a slow clock.
+- `screenshot` waits until nothing moves, at most 2 s, or 40 s with a slow clock, and warns if something still did.
 - `diff` compares one pixel per point. A place has changed if a pixel differs by more than 16 %, or a line of 40 points or a block
   of 5 by 5 by more than 5 %. Antialiasing stays below that. A caret that was left out is listed, since a lone `|` in large type
   looks the same. `--exact` has a tolerance of 4 of 255.
@@ -50,7 +50,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `eval` | `value`, `console`, `warnings`, `snapshot`, `recording`: `video`, `sheet`, `frames`, `seconds` or `error` |
 | `crash` | `crash`: `time`, `summary`, `text`, `path`; with `--list` `crashes` |
 | `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |
-| `quit`, `screenshot`, `skill` | `quit`; `path`; `path`, `text` |
+| `quit`, `screenshot`, `skill` | `quit`; `path`, `moving`; `path`, `text` |
 | `diff` | `changed`, `regions`: `x`, `y`, `width`, `height` (points), `pixels`, `most` (of 255), `carets`: the same |
 | `pick` | `chosen`, `cancelled`; without paths `picker`: what the open one takes, or null |
 | `inspect` | `layers`; with `--at` those at the point, each with its `screen` frame, and `elements` |
