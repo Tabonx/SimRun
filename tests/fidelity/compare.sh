@@ -8,7 +8,7 @@
 # -s takes what simrun set does; the time is 9:41 unless it is set. -i leaves a rectangle (points) out. The folder
 # (default build/fidelity) gets simrun.png, simulator.png and diff.png. The Simulator is one of its own, called
 # simrun-fidelity <checkout> <device type> <build>; -k keeps it for the next comparison, else it is deleted. SimRun runs through
-# tools/sandbox. Needs `make core` and `make test-programs`.
+# tools/sandbox. Needs `make core` and `make build/tests/turn`.
 cd "${0:A:h}/../.." || exit 2
 device="iPhone 18 Pro" build= out=build/fidelity keep= settings=(time=9:41) ignore=()
 while getopts d:r:s:i:o:k option; do

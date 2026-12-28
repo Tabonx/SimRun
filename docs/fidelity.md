@@ -89,7 +89,7 @@ loads the runtime's SpringBoard, asks it, and keeps the answers, UIKit's own res
 ## Comparing
 
 ```sh
-make core test-apps test-programs
+make core test-apps build/tests/turn
 tests/fidelity/compare.sh -d "iPhone 17e" -s appearance=dark build/apps/SUI.app   # one screen
 tests/fidelity/all.sh                                                             # apps × devices × settings, 20 minutes
 ```

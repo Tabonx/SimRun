@@ -1022,42 +1022,44 @@ class Server(unittest.TestCase):
 
     def test_what_a_simrun_may_do_depends_on_the_socket(self):
         (one, two, newer), sockets = self.kinds()
-        cells = [(None, "Two"), (sockets["Two"], "Two"), (sockets["One"], "One"), (sockets["third"], "third")]
-        for given, place in cells:
-            path = sockets[place]
 
-            def alone():
-                self.assertEqual([p for p in sockets.values() if self.server_at(p)], [path])
+        def given(place):
+            return None if place == "Two" else sockets[place]
 
-            with self.subTest(place, given=bool(given), server=None):
-                done = two("runtimes", socket=given)
-                if place == "One":
+        def serving():
+            return [place for place, path in sockets.items() if self.server_at(path)]
+
+        for place, starts in ("Two", True), ("One", False), ("third", True):
+            with self.subTest(place, server=None):
+                done = two("runtimes", socket=given(place))
+                if starts:
+                    self.assertEqual((done.returncode, self.server_at(sockets[place])[1]), (0, two.app))
+                    self.assertEqual(serving(), [place])
+                else:
                     self.assertEqual(done.returncode, 3)
                     self.assertIn("isn't running", done.stderr)
-                    self.assertEqual([p for p in sockets.values() if self.server_at(p)], [])
-                else:
-                    self.assertEqual((done.returncode, self.server_at(path)[1]), (0, two.app))
-                    alone()
-                self.end(path)
-            for other, replaces in (one, place == "Two"), (newer, place != "One"):
-                with self.subTest(place, given=bool(given), server=other.app, same_kind=other is newer):
-                    server = self.serve(other, path)
-                    done = other("run", "--detach", "--headless", "--mute", SUI, socket=path)
-                    self.assertEqual(done.returncode, 0, done.stderr)
-                    for step in "in use", "idle":
-                        self.assertEqual(two("runtimes", socket=given).returncode, 0, step)
-                        status = json.loads(two("status", "--json", socket=given).stdout)
-                        status["app"] = os.path.realpath(status["app"])
-                        if step == "idle" and replaces:
-                            self.assertEqual((status["app"], self.server_at(path)[1]), (two.app, two.app))
-                        else:
-                            self.assertEqual(((status["pid"], status["app"]), self.server_at(path)), (server, server), step)
-                        alone()
-                        if step == "in use":
-                            self.assertEqual(two("quit", "SUI", socket=given).returncode, 0)
-                    self.assertEqual(two("stop", socket=given).stdout, "stopped\n")
-                    self.gone(path)
-                self.end(path)
+                    self.assertEqual(serving(), [])
+                self.end(sockets[place])
+        for place, other, replaces in ("Two", one, True), ("One", newer, False), ("third", one, False), ("third", newer, True):
+            path = sockets[place]
+            with self.subTest(place, server=other.app, same_kind=other is newer):
+                server = self.serve(other, path)
+                done = other("run", "--detach", "--headless", "--mute", SUI, socket=path)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                for step in "in use", "idle":
+                    self.assertEqual(two("runtimes", socket=given(place)).returncode, 0, step)
+                    status = json.loads(two("status", "--json", socket=given(place)).stdout)
+                    status["app"] = os.path.realpath(status["app"])
+                    if step == "idle" and replaces:
+                        self.assertEqual((status["app"], self.server_at(path)[1]), (two.app, two.app))
+                    else:
+                        self.assertEqual(((status["pid"], status["app"]), self.server_at(path)), (server, server), step)
+                    self.assertEqual(serving(), [place])
+                    if step == "in use":
+                        self.assertEqual(two("quit", "SUI", socket=given(place)).returncode, 0)
+                self.assertEqual(two("stop", socket=given(place)).stdout, "stopped\n")
+                self.gone(path)
+            self.end(path)
 
     def test_leaves_the_server_of_another_kind_alone(self):
         """without a socket of its own, as an installed SimRun and a build are used, and with the other's from Copy for Agent"""

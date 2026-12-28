@@ -6,7 +6,7 @@ from system import AppTest
 
 class SwiftUI(AppTest):
     def test_running(self):
-        self.launch()
+        self.share()
         self.do("openurl", "systemtest://a/b?c=d%20e")
         self.assertIn("url systemtest://a/b?c=d%20e", self.events())
         self.do("openurl", "https://example.com/path?x=1")
@@ -29,12 +29,12 @@ class SwiftUI(AppTest):
         self.wait("url systemtest://again")
 
     def test_from_a_script(self):
-        self.launch()
+        self.share()
         self.eval("system.openURL('systemtest://script')")
         self.wait("url systemtest://script")
 
     def test_refused(self):
-        self.launch()
+        self.share()
         for url, why in (("mailto:a@example.com", "doesn't declare the scheme mailto"),
                          ("https://example.net/", "no associated domain applinks:example.net"),
                          ("https://example.org/", "no associated domain applinks:example.org"),

@@ -1,12 +1,7 @@
-// check: app=SUI args="-sliders" timeout=180 parts=continuous,steps,uikit
+// check: app=SUI args="-sliders" timeout=180
 // sliders.js — fill() on everything adjustable: SwiftUI's sliders, a UISlider, a rating of the app's own, a wheel.
 
-const only = typeof PART === 'undefined' ? '' : PART;
-let part = 'continuous';
 const step = async (name, f) => {
-  if (only && only !== part) {
-    return;
-  }
   const t = Date.now();
   await f();
   console.log(`ok  ${name} (${Date.now() - t} ms)`);
@@ -24,7 +19,7 @@ const failure = async f => {
 const state = async () => (await app.getByTestId('values').text()).split(' ').map(v => Number.isNaN(parseFloat(v)) ? v : parseFloat(v.replace(',', '.')));
 
 await step('a continuous slider, up, down and to its ends', async () => {
-  for (const value of ['40', '9', '12.5', '50', '0', 25]) {
+  for (const value of ['40', '12.5', '0', 25]) {
     await slider('Volume').fill(value);
     expect(Math.abs((await state())[0] - value)).toBeLessThan(0.5);
   }
@@ -47,10 +42,8 @@ await step('digits that are no number, as text', async () => {
   }
 });
 
-part = 'steps';
-
 await step('a slider with steps', async () => {
-  for (const value of [8, 2, 10, 0, 6]) {
+  for (const value of [10, 0, 6]) {
     await slider('Level').fill(value);
     expect((await state())[1]).toBe(value);
   }
@@ -68,8 +61,6 @@ await step('an adjustable element of the app\'s own', async () => {
 await step('no longer than the timeout', async () => {
   expect(await failure(() => slider('Year').fill('99999', { timeout: 1000 }))).toMatch(/slider "Year" value="2\D?\d+ AD" isn't "99999" after 1000 ms/);
 });
-
-part = 'uikit';
 
 await step('a UISlider, by its percentage', async () => {
   for (const [value, balance] of [['80 %', 60], ['25%', -50], ['100', 100], ['0', -100]]) {

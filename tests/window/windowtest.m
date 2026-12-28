@@ -986,6 +986,14 @@ static void TestPicking(void) {
   Expect(![mirror nodesAtPoint:CGPointMake(-5, 40)].count && ![scene nodesAtPoint:CGPointMake(-500, 40)].count, @"one picks what is beside the screen");
 }
 
+// What tells two states apart is the second they were saved in.
+static void MakeOlder(NSString *name, NSString *identifier, NSTimeInterval seconds) {
+  NSString *file = [NSString pathWithComponents:@[ SRStatesOf(identifier), name, @"Info.plist" ]];
+  NSMutableDictionary *info = [NSMutableDictionary dictionaryWithContentsOfFile:file];
+  info[@"savedAt"] = [info[@"savedAt"] dateByAddingTimeInterval:-seconds];
+  Expect([info writeToFile:file atomically:YES], @"a state can't be made older");
+}
+
 static void TestData(void) {
   SRServer *server = Server();
   Expect([server startListening], @"no socket");
@@ -995,6 +1003,7 @@ static void TestData(void) {
 
   NSDictionary *reply = [server saveState:@"signed-in" of:r.identifier profile:@"dark"];
   Expect([reply[@"name"] isEqual:@"signed-in"], reply.description);
+  MakeOlder(@"signed-in", r.identifier, 60);
   NSDictionary *restore = @{ @"do": @"restore", @"state": @"signed-in" };
 
   NSDictionary *none = @{ @"ends": @[ r.launchID ] };
@@ -1045,7 +1054,6 @@ static void TestData(void) {
 
   [server changeData:restore of:r];
   Expect(Asks(@"Replace the data of Notes in dark?") && [gSheet.informativeText containsString:@"The state “signed-in” from dark, saved"], @"the question before a restore");
-  sleep(1);   // what tells two states apart is in seconds
   [server saveState:@"signed-in" of:r.identifier profile:@"dark"];
   Answer(@"Replace Data");
   nothing(@"with a state that is another by now");
@@ -1063,6 +1071,7 @@ static void TestData(void) {
   gStarted = nil;
 
   [server saveState:@"clean" of:r.identifier profile:@"dark"];
+  MakeOlder(@"clean", r.identifier, 60);
   NSDictionary *first = SRStateNamed(@"clean", r.identifier);
   void (^name)(NSString *) = ^(NSString *name) {
     [server changeData:@{ @"do": @"save" } of:r];
@@ -1070,19 +1079,17 @@ static void TestData(void) {
     ((NSTextField *)gSheet.accessoryView).stringValue = name;
     Answer(@"Save");
   };
-  sleep(1);
   name(@"clean");
   Expect(Asks(@"Replace the state “clean”?") && [gSheet.informativeText containsString:@"from dark"], @"a state is replaced unasked");
   Answer(@"Cancel");
   Expect([SRStateNamed(@"clean", r.identifier) isEqual:first], @"Cancel replaces it");
   name(@"clean");
   Asks(@"Replace");
-  sleep(1);
   [server saveState:@"clean" of:r.identifier profile:@"dark"];
+  MakeOlder(@"clean", r.identifier, 30);
   NSDictionary *second = SRStateNamed(@"clean", r.identifier);
   Answer(@"Replace");
   Expect(Asks(@"Replace the state “clean”?") && [SRStateNamed(@"clean", r.identifier) isEqual:second], @"a state that somebody has saved meanwhile is replaced");
-  sleep(1);
   Answer(@"Replace");
   Expect(![SRStateNamed(@"clean", r.identifier) isEqual:second], @"it isn't replaced");
   name(@"../up");

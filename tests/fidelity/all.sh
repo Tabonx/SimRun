@@ -1,7 +1,7 @@
 #!/bin/zsh
 # all.sh — compare.sh for the test apps on an iPhone with a Dynamic Island, one with a notch, one with a home button and an
 # iPad, in both orientations and with some settings. Exits 1 if any screen differs. Takes about 20 minutes, and makes one
-# Simulator per device, deleted at the end. Needs `make core`, `make test-apps` and `make test-programs`.
+# Simulator per device, deleted at the end. Needs `make core`, `make test-apps` and `make build/tests/turn`.
 #
 #   tests/fidelity/all.sh [<runtime build>]    (default: the newest each device runs)
 cd "${0:A:h}/../.." || exit 2
