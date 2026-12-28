@@ -45,7 +45,7 @@
 //               as using the app nor wakes it. From protocol 2 on
 //   relaunch    { instance: string, profile?, waitFor?, timeout?, owner? } -> as run with detach. Quits the app if it is
 //               still running, then repeats the request it came from, whoever made it. owner: who asks now (default: who
-//               ran it)
+//               ran it). The reply has replaced: the launch ID of the run it repeats
 //   logs        { instance: string, profile? } -> the app as `list` describes it; exit as in an error reply if it isn't
 //               running any more (SimRun remembers the last 100), and no_log once a newer run has overwritten its log
 //   list        -> { instances: [ { launchID, pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, log?,

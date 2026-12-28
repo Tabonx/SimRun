@@ -284,6 +284,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
         return;
       }
       NSMutableDictionary *app = [[weakSelf describeInstance:r] mutableCopy];
+      app[@"replaced"] = before.launchID;
       void (^succeed)(void) = ^{
         app[@"seconds"] = @(round(-r.started.timeIntervalSinceNow * 1000) / 1000);
         [client finish:app];
