@@ -352,6 +352,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
     }];
   });
   [self prepare:r otherwise:^(SRRequest *other) {
+    r.onLaunch = nil;
     answered = YES;
     NSString *profile = r.profile ?: @"default";
     void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
