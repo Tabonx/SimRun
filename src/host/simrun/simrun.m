@@ -49,7 +49,7 @@ static const char kUsageText[] =
   "                               2026-01-31T09:30:00Z\n"
   "        --time-zone <name>     the app's time zone, e.g. Europe/Prague\n"
   "        --seed <number>        random numbers and UUIDs that are the same in every run\n"
-  "        --record <file.har>    record the app's HTTP requests and their responses, without credentials\n"
+  "        --record <file.har>    record the app's HTTP requests and their responses; it may hold secrets\n"
   "        --replay <file.har>    answer its HTTP requests from a recording, offline; with --record of the\n"
   "                               same file too, the ones it lacks come from the network and are added\n"
   "        --network <condition>  offline, slow or latency=<ms>,rate=<kB/s>\n"

@@ -22,7 +22,7 @@ MANUAL = ["--clock", "manual", "--date", "2031-05-06T07:08:00Z", "--time-zone", 
 
 
 class Server(http.server.BaseHTTPRequestHandler):
-    """/count: how many requests there were; /slow: the same after 2 s; /moved: a redirect to it; /busy: 503; anything
+    """/count: how many requests there were; /slow: the same after 2 s; /moved: a redirect to it; /signed-in: one with a token; /busy: 503; anything
     else: 404. A POST: what was sent, as compressed JSON."""
     count = 0
 
@@ -30,9 +30,11 @@ class Server(http.server.BaseHTTPRequestHandler):
         Server.count += 1
         if self.path == "/slow":
             time.sleep(2)
-        self.send_response({"/count": 200, "/slow": 200, "/moved": 302, "/busy": 503}.get(self.path, 404))
+        self.send_response({"/count": 200, "/slow": 200, "/count?access_token=secret-query": 200, "/moved": 302, "/signed-in": 302, "/busy": 503}.get(self.path, 404))
         if self.path == "/moved":
             self.send_header("Location", "/count")
+        if self.path == "/signed-in":
+            self.send_header("Location", "/count?access_token=secret-query#id_token=secret-fragment")
         self.send_header("Set-Cookie", "session=secret-cookie")
         body = f"answer {Server.count}".encode()
         self.send_header("Content-Length", str(len(body)))
@@ -230,6 +232,21 @@ class Network(RepeatTest):
         self.launch("--replay", file, path="/other")
         self.assertIn("error", self.fetch())
         self.assertEqual(Server.count, asked)
+
+    def test_a_recorded_redirect_has_no_credentials(self):
+        file = self.path("signed-in.har")
+        self.launch("--record", file, path="/signed-in")
+        answer = self.fetch()
+        self.assertRegex(answer, r"^200 answer")
+        simrun("quit", "RepeatTest")
+        with open(file) as f:
+            text = f.read()
+        self.assertNotIn("secret", text)
+        moved = json.loads(text)["log"]["entries"][0]["response"]
+        self.assertEqual(moved["redirectURL"], "/count?access_token=REDACTED#id_token=REDACTED")
+        self.assertIn({"name": "Location", "value": moved["redirectURL"]}, moved["headers"])
+        self.launch("--replay", file, path="/signed-in")
+        self.assertEqual(self.fetch(), answer)
 
     def test_replays_and_records_the_rest(self):
         both = ["--record", self.path("cache.har"), "--replay", self.path("cache.har")]
