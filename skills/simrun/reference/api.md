@@ -158,7 +158,7 @@ error shows what was expected and what was found.
 | `app.tap(x, y)`, `app.longPress(x, y, { duration })` | A touch at screen points. |
 | `app.scrollTo(locator, { edge })` | Scrolls until the element is on screen, also a row of a long list that doesn't exist yet. |
 | `app.swipe(x0, y0, x1, y1, { duration = 300 })` | A one-finger drag. Drag upwards to scroll down. |
-| `app.scrollToEnd({ edge = "bottom", timeout = 10000 })` | Scrolls what is in the middle of the screen to its end, with all that loads on the way. `edge` can be `"top"`, `"left"` or `"right"`. Returns false if the end keeps moving away. |
+| `app.scrollToEnd({ edge = "bottom", timeout = 10000 })` | Scrolls what is in the middle of the screen to its end, with all that loads on the way. `edge` can be `"top"`, `"left"` or `"right"`. Returns false if it still moves away or loads by then; a request that has run for 10 s no longer counts as loading. |
 | `{ settle: false }` for a touch | Returns when the finger is up, without waiting for the UI: to tap while a list still scrolls, `sleep(ms)` in between. |
 | `app.type(text)` | Types into whatever text input has keyboard focus. |
 | `app.press(key)` | Presses a key on whatever has keyboard focus. |

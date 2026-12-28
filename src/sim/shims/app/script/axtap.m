@@ -97,7 +97,21 @@ BOOL SRDropsTouches(UIView *v) {
   return NO;
 }
 
-static NSString *SRCoverName(UIView *v) {
+@interface UIView (SRAccessibilityHitTest)
+- (id)_accessibilityHitTest:(CGPoint)point withEvent:(UIEvent *)event;
+@end
+
+// What VoiceOver finds at p.
+static id SRElementAt(CGPoint p) {
+  UIWindow *w = SRHIDWindowAt(p);
+  if (![w respondsToSelector:@selector(_accessibilityHitTest:withEvent:)]) {
+    return nil;
+  }
+  return [w _accessibilityHitTest:[w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace] withEvent:nil];
+}
+
+// v takes a touch at p instead of e.
+static NSString *SRCoverName(UIView *v, CGPoint p, id e) {
   for (UIView *u = v; u; u = u.superview) {
     if ([u isKindOfClass:UITabBar.class]) {
       return @"the tab bar";
@@ -106,12 +120,12 @@ static NSString *SRCoverName(UIView *v) {
       return [NSString stringWithFormat:@"\"%@\"", u.accessibilityLabel];
     }
   }
+  id drawn = v ? SRElementAt(p) : nil;   // by SwiftUI, in v
+  if (drawn != e && [drawn accessibilityLabel].length) {
+    return [NSString stringWithFormat:@"\"%@\"", [drawn accessibilityLabel]];
+  }
   return v ? [@"a " stringByAppendingString:[NSStringFromClass(v.class) componentsSeparatedByString:@"GVS_"][0]] : @"nothing that takes touches";
 }
-
-@interface UIView (SRAccessibilityHitTest)
-- (id)_accessibilityHitTest:(CGPoint)point withEvent:(UIEvent *)event;
-@end
 
 static BOOL SRIsIn(id e, id container) {
   for (int i = 0; e && i < 100; i++) {
@@ -125,11 +139,7 @@ static BOOL SRIsIn(id e, id container) {
 
 // The button or the like that takes a tap at p instead of e.
 static id SRButtonOver(id e, CGPoint p) {
-  UIWindow *w = SRHIDWindowAt(p);
-  if (![w respondsToSelector:@selector(_accessibilityHitTest:withEvent:)]) {
-    return nil;
-  }
-  id hit = [w _accessibilityHitTest:[w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace] withEvent:nil];
+  id hit = SRElementAt(p);
   if (!hit || !SRActs(hit) || SRIsIn(hit, e) || SRIsIn(e, hit) || [SRParts(e) containsObject:hit]) {
     return nil;
   }
@@ -213,7 +223,7 @@ NSDictionary *SRTapPoint(id e) {
     if (reaches && !button) {
       return @{ @"x": @(q.x), @"y": @(q.y), @"page": @(SRIsPage(own)) };
     }
-    cover = cover ?: button ? [NSString stringWithFormat:@"\"%@\"", [button accessibilityLabel]] : SRCoverName(v);
+    cover = cover ?: button ? [NSString stringWithFormat:@"\"%@\"", [button accessibilityLabel]] : SRCoverName(v, q, e);
   }
   return @{ @"covered": cover };
 }
