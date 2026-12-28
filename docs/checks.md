@@ -40,6 +40,10 @@ The checks run in a SimRun of their own, with its own socket, data directory and
 muted. So they don't touch a SimRun you use, nor this checkout's `tools/sandbox`. When they are done, nothing of that SimRun may
 still be running: a process that outlives it fails the run.
 
+SimRun replaces methods of the runtime (`src/sim/common/hook.h`). One that is gone, or takes its arguments another way, is left
+alone and written to `hooks.log` in the data directory, and that fails the run too. So run all checks on a new iOS runtime
+first.
+
 Two variables make a longer or a stricter run:
 
 ```bash

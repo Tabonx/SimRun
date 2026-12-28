@@ -2,6 +2,7 @@
 // an app with an associated domain. Running or not, the app gets them through its scene, as UIKit makes of the action.
 // And URLs the app opens itself, which UIKit hands to LaunchServices: there is none here, and this app is the only one.
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import "app.h"
 #import "system/system.h"
@@ -143,8 +144,8 @@ static void sr_openAppLink(id self, SEL _cmd, NSURL *url, id configuration, void
   done(NO, SRNothingOpens(url));
 }
 
-static void SRReplace(Class class, NSString *name, IMP with) {
-  Method method = class_getInstanceMethod(class, NSSelectorFromString(name));
+static void SRReplace(Class class, NSString *name, IMP with, const char *types) {
+  Method method = SRMethod(class, NSSelectorFromString(name), types);
   if (method) {
     method_setImplementation(method, with);
   }
@@ -152,10 +153,10 @@ static void SRReplace(Class class, NSString *name, IMP with) {
 
 void SRLinksStart(void) {
   Class workspace = NSClassFromString(@"LSApplicationWorkspace");
-  SRReplace(workspace, @"isApplicationAvailableToOpenURL:includePrivateURLSchemes:error:", (IMP)sr_isApplicationAvailable);
-  SRReplace(workspace, @"openURL:configuration:completionHandler:", (IMP)sr_openURL);
-  SRReplace(workspace, @"openURL:configuration:error:", (IMP)sr_openURLNow);
-  SRReplace(object_getClass(NSClassFromString(@"LSAppLink")), @"openWithURL:configuration:completionHandler:", (IMP)sr_openAppLink);
+  SRReplace(workspace, @"isApplicationAvailableToOpenURL:includePrivateURLSchemes:error:", (IMP)sr_isApplicationAvailable, "B@:@B^@");
+  SRReplace(workspace, @"openURL:configuration:completionHandler:", (IMP)sr_openURL, "v@:@@@?");
+  SRReplace(workspace, @"openURL:configuration:error:", (IMP)sr_openURLNow, "@@:@@^@");
+  SRReplace(object_getClass(NSClassFromString(@"LSAppLink")), @"openWithURL:configuration:completionHandler:", (IMP)sr_openAppLink, "v@:@@@?");
   SRSystemOnLaunch(@"openurl", ^(NSDictionary *args, SRSystemMade made) {
     SRLinkAction(args[@"url"], made);
   });

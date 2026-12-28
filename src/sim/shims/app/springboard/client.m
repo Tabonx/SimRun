@@ -1,4 +1,5 @@
 #import "clock.h"
+#import "hook.h"
 #import "springboard.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -365,7 +366,7 @@ void SRSpringBoardStart(void) {
     return;
   }
   gQueue = dispatch_queue_create("dev.simrun.springboard", DISPATCH_QUEUE_SERIAL);
-  Method endpoint = class_getClassMethod(NSClassFromString(@"BSServiceConnectionEndpoint"), NSSelectorFromString(@"endpointForMachName:service:instance:"));
+  Method endpoint = SRMethod(object_getClass(NSClassFromString(@"BSServiceConnectionEndpoint")), NSSelectorFromString(@"endpointForMachName:service:instance:"), "@@:@@@");
   if (endpoint) {
     gOrigEndpoint = method_setImplementation(endpoint, (IMP)sr_endpointForMachName);
   }

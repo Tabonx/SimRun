@@ -11,6 +11,7 @@
 // has focus and where its caret is (SR_MSG_TEXT_STATE), checked each time the main run loop is about to sleep.
 // Env: TEXTINPUT_VERBOSE=1.
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #include "textinput.h"
 #include "protocol.h"
@@ -259,8 +260,11 @@ static void SRTextReportState(void) {
 // taken.
 static void StopBlinking(void) {
   const char *rate = getenv("CLOCK_RATE");
-  Method m = class_getInstanceMethod(NSClassFromString(@"_UITextCursorBlinkAnimation"), NSSelectorFromString(@"setEnabled:"));
-  if (!rate || strcmp(rate, "manual") || !m) {
+  if (!rate || strcmp(rate, "manual")) {
+    return;
+  }
+  Method m = SRMethod(NSClassFromString(@"_UITextCursorBlinkAnimation"), NSSelectorFromString(@"setEnabled:"), "v@:B");
+  if (!m) {
     return;
   }
   void (*setEnabled)(id, SEL, BOOL) = (void *)method_getImplementation(m);

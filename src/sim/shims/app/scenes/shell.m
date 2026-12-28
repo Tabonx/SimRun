@@ -1,6 +1,7 @@
 // shell — see shell.h. simshell reads the values from the runtime's SpringBoard once per runtime and device; its files
 // are the same for every SimRun on the Mac (docs/fidelity.md).
 #import "shell.h"
+#import "hook.h"
 #import "../statusbar/statusbar.h"
 #import "../../../simshell/shell.h"
 #import <UIKit/UIKit.h>
@@ -261,9 +262,11 @@ void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statu
 }
 
 void SRShellStart(void) {
-  Method m = class_getInstanceMethod(NSClassFromString(@"UISApplicationSupportClient"),
-                                     NSSelectorFromString(@"applicationInitializationContextWithParameters:"));
-  if (!m || SRIsWatch()) {
+  if (SRIsWatch()) {
+    return;
+  }
+  Method m = SRMethod(NSClassFromString(@"UISApplicationSupportClient"), NSSelectorFromString(@"applicationInitializationContextWithParameters:"), "@@:@");
+  if (!m) {
     return;
   }
   AskSimshell();

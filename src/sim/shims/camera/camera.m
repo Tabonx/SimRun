@@ -1,6 +1,7 @@
 // camera.m — camera.dylib's entry point (SRCameraInstall, called by app.dylib's camera module), the runtime helpers
 // its files patch AVFoundation with, and the app's camera permission. See capture.h.
 #import "capture.h"
+#import "hook.h"
 #include <os/lock.h>
 
 const SRCameraAPI *gCamera;
@@ -35,10 +36,9 @@ id SRCaptureAlloc(Class cls, Class base, Class replacement) {
 }
 
 void SRCaptureSwizzle(Class cls, SEL sel, SEL replacement) {
-  Method orig = class_getInstanceMethod(cls, sel);
   Method repl = class_getInstanceMethod(cls, replacement);
-  if (!orig || !repl) {
-    CAM_LOG("can't swizzle -[%s %s]\n", class_getName(cls), sel_getName(sel));
+  Method orig = SRMethod(cls, sel, method_getTypeEncoding(repl));
+  if (!orig) {
     return;
   }
   // a method cls only inherits becomes its own first, so that the exchange leaves its superclass alone

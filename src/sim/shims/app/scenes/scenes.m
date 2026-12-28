@@ -22,6 +22,7 @@
 // Exported API (scenes.h): SRScenesUpdate, SRScenesSend, SRScenesTerminate, SRScenesSetLayersCallback, SRScenesGetMainContextID.
 // Env: SCENES_W/SCENES_H/SCENES_SCALE (default: the display, SIMULATOR_MAINSCREEN_*), SCENES_VERBOSE, SCENES_NO_SINK.
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -713,7 +714,7 @@ void SRScenesStart(void) {
     SRShellStart();
   }
   {
-    Method m = class_getClassMethod(NSClassFromString(@"BSServiceConnectionEndpoint"), NSSelectorFromString(@"endpointForMachName:service:instance:"));
+    Method m = SRMethod(object_getClass(NSClassFromString(@"BSServiceConnectionEndpoint")), NSSelectorFromString(@"endpointForMachName:service:instance:"), "@@:@@@");
     gOrigEndpointForMachName = method_setImplementation(m, (IMP)sr_endpointForMachName);
     SRTypesStart();
   }

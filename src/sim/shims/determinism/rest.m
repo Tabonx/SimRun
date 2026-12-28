@@ -1,6 +1,7 @@
 // rest.m — whether the app is at rest (internal.h): all its threads wait, and so does nothing that answers from outside:
 // the network, the GPU, a daemon. Then what it does next depends on the clock alone, and a manual clock may go on.
 #import "internal.h"
+#import "../../common/hook.h"
 #import <Metal/Metal.h>
 #include <dlfcn.h>
 #include <objc/runtime.h>
@@ -157,9 +158,8 @@ static void WatchGPU(void) {
     class = [[queue commandBuffer] class];
   }
   VLOG("the GPU's command buffers are of class %s", class_getName(class));
-  Method m = class_getInstanceMethod(class, @selector(commit));
+  Method m = SRMethod(class, @selector(commit), "v@:");
   if (!m) {
-    VLOG("they have no -commit: a manual clock won't wait for the GPU");
     return;
   }
   void (*commit)(id, SEL) = (void *)method_getImplementation(m);
@@ -177,7 +177,7 @@ static void WatchGPU(void) {
   }));
   // CoreAnimation plans its next frames by how long the last ones took. On a manual clock they take no time.
   for (NSString *name in @[ @"GPUStartTime", @"GPUEndTime", @"kernelStartTime", @"kernelEndTime" ]) {
-    Method time = class_getInstanceMethod(class, NSSelectorFromString(name));
+    Method time = SRMethod(class, NSSelectorFromString(name), "d@:");
     if (!time) {
       continue;
     }

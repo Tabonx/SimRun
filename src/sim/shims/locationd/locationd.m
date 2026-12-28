@@ -9,6 +9,7 @@
 //   * the home directory, which would be /var/root's.
 //   * the entitlements of Settings, which `simrun privacy` needs in the app's own process.
 #import <Foundation/Foundation.h>
+#import "../../common/hook.h"
 #import <objc/runtime.h>
 #include <notify.h>
 #include <signal.h>
@@ -118,9 +119,8 @@ __attribute__((used, section("__DATA,__interpose"))) static struct { const void 
 };
 
 static void Swizzle(Class class, const char *sel, id block) {
-  Method m = class_getInstanceMethod(class, sel_registerName(sel));
+  Method m = SRMethod(class, sel_registerName(sel), SRBlockTypes(block));
   if (!m) {
-    LOG("%s has no %s", class_getName(class), sel);
     return;
   }
   method_setImplementation(m, imp_implementationWithBlock(block));

@@ -2,6 +2,7 @@
 // Simulator's BackgroundTasks refuses every request. Here a request waits until `simrun background-tasks` runs it:
 // iOS decides when by the user's habits, which there are none of (docs/system.md).
 #import <BackgroundTasks/BackgroundTasks.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import "app.h"
 #import "system/system.h"
@@ -156,21 +157,25 @@ static void SRRunTask(NSDictionary *args, SRSystemReply reply) {
   });
 }
 
-static IMP SRReplace(Class class, SEL selector, IMP with) {
-  Method m = class_getInstanceMethod(class, selector);
+static IMP SRReplace(Class class, SEL selector, IMP with, const char *types) {
+  Method m = SRMethod(class, selector, types);
   return m ? method_setImplementation(m, with) : NULL;
 }
 
 void SRTasksStart(void) {
   Class scheduler = NSClassFromString(@"BGTaskScheduler");
   gRequests = [NSMutableDictionary dictionary];
-  gOrigSubmit = (void *)SRReplace(scheduler, @selector(submitTaskRequest:error:), (IMP)sr_submit);
-  gOrigSubmitAsync = (void *)SRReplace(scheduler, NSSelectorFromString(@"submitTaskRequest:completionHandler:"), (IMP)sr_submitAsync);
-  SRReplace(scheduler, @selector(getPendingTaskRequestsWithCompletionHandler:), (IMP)sr_getPending);
-  SRReplace(scheduler, @selector(cancelTaskRequestWithIdentifier:), (IMP)sr_cancel);
-  SRReplace(scheduler, @selector(cancelAllTaskRequests), (IMP)sr_cancelAll);
-  for (NSString *task in @[ @"BGTask", @"BGAppRefreshTask", @"BGProcessingTask" ]) {
-    SRReplace(NSClassFromString(task), @selector(setTaskCompletedWithSuccess:), (IMP)sr_complete);
+  if (scheduler) {
+    gOrigSubmit = (void *)SRReplace(scheduler, @selector(submitTaskRequest:error:), (IMP)sr_submit, "B@:@^@");
+    if (@available(iOS 27, *)) {
+      gOrigSubmitAsync = (void *)SRReplace(scheduler, NSSelectorFromString(@"submitTaskRequest:completionHandler:"), (IMP)sr_submitAsync, "v@:@@?");
+    }
+    SRReplace(scheduler, @selector(getPendingTaskRequestsWithCompletionHandler:), (IMP)sr_getPending, "v@:@?");
+    SRReplace(scheduler, @selector(cancelTaskRequestWithIdentifier:), (IMP)sr_cancel, "v@:@");
+    SRReplace(scheduler, @selector(cancelAllTaskRequests), (IMP)sr_cancelAll, "v@:");
+    for (NSString *task in @[ @"BGTask", @"BGAppRefreshTask", @"BGProcessingTask" ]) {
+      SRReplace(NSClassFromString(task), @selector(setTaskCompletedWithSuccess:), (IMP)sr_complete, "v@:B");
+    }
   }
   SRSystemOn(@"background-tasks", ^(NSDictionary *args, SRSystemReply reply) {
     NSMutableArray *tasks = [NSMutableArray array];

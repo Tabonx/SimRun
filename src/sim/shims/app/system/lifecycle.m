@@ -7,6 +7,7 @@
 // tells it, and fires the expiration handlers. An app that holds none, or none any more, asks SimRun to suspend it
 // (SIGSTOP); one that holds on is ended. While a script runs in it, it isn't suspended (docs/system.md).
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <os/lock.h>
@@ -311,14 +312,14 @@ void SRLifecycleStart(void) {
     gLimit = atof(limit);
   }
   Class connection = NSClassFromString(@"RBSConnection");
-  Method acquire = class_getInstanceMethod(connection, NSSelectorFromString(@"acquireAssertion:error:"));
-  Method invalidate = class_getInstanceMethod(connection, NSSelectorFromString(@"invalidateAssertionWithIdentifier:error:"));
+  Method acquire = SRMethod(connection, NSSelectorFromString(@"acquireAssertion:error:"), "@@:@^@");
+  Method invalidate = SRMethod(connection, NSSelectorFromString(@"invalidateAssertionWithIdentifier:error:"), "B@:@^@");
   if (acquire && invalidate) {
     gOrigAcquireAssertion = method_setImplementation(acquire, (IMP)sr_acquireAssertion);
     gOrigInvalidateAssertion = method_setImplementation(invalidate, (IMP)sr_invalidateAssertion);
   }
   gTasks = [NSHashTable weakObjectsHashTable];
-  Method task = class_getInstanceMethod(NSClassFromString(@"_UIBackgroundTaskInfo"), NSSelectorFromString(@"initWithProcessAssertion:taskName:expirationHandler:"));
+  Method task = SRMethod(NSClassFromString(@"_UIBackgroundTaskInfo"), NSSelectorFromString(@"initWithProcessAssertion:taskName:expirationHandler:"), "@@:@@@?");
   if (task) {
     gOrigInitTask = method_setImplementation(task, (IMP)sr_initTask);
   }

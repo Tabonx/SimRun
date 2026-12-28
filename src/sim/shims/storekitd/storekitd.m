@@ -3,6 +3,7 @@
 // of an app, from its bundle, whose path the app leaves in Library/SimRun/Apps (app/system/installed.m).
 // It keeps what it knows in its home: that of a data container (SIMRUN_CONTAINER, simns.c) or the one all apps share.
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #include <sqlite3.h>
 #import "common.h"
@@ -33,9 +34,8 @@ static id Record(NSString *identifier) {
 }
 
 static IMP Swizzle(Class class, const char *sel, id block) {
-  Method m = class_getInstanceMethod(class, sel_registerName(sel));
+  Method m = SRMethod(class, sel_registerName(sel), SRBlockTypes(block));
   if (!m) {
-    LOG("%s has no %s", class_getName(class), sel);
     return NULL;
   }
   return method_setImplementation(m, imp_implementationWithBlock(block));

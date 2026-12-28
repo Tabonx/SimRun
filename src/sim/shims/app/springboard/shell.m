@@ -1,5 +1,6 @@
 // shell — in SpringBoard's process: does what the app asks of it, and keeps out of the app's way.
 #import "springboard.h"
+#import "hook.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #include "hid/hid.h"
@@ -12,20 +13,19 @@
 @end
 
 void SRShellReplace(NSString *class, NSString *selector, id block) {
-  Method m = class_getInstanceMethod(NSClassFromString(class), NSSelectorFromString(selector));
+  Method m = SRMethod(NSClassFromString(class), NSSelectorFromString(selector), SRBlockTypes(block));
   if (m) {
     method_setImplementation(m, imp_implementationWithBlock(block));
-  } else {
-    SYSLOG("SpringBoard has no -[%s %s]", class.UTF8String, selector.UTF8String);
   }
 }
 
 void SRShellAround(NSString *class, NSString *selector, id (^make)(IMP original, SEL selector)) {
-  Method m = class_getInstanceMethod(NSClassFromString(class), NSSelectorFromString(selector));
+  Class of = NSClassFromString(class);
+  SEL named = NSSelectorFromString(selector);
+  id block = make(class_getMethodImplementation(of, named), named);
+  Method m = SRMethod(of, named, SRBlockTypes(block));
   if (m) {
-    method_setImplementation(m, imp_implementationWithBlock(make(method_getImplementation(m), method_getName(m))));
-  } else {
-    SYSLOG("SpringBoard has no -[%s %s]", class.UTF8String, selector.UTF8String);
+    method_setImplementation(m, imp_implementationWithBlock(block));
   }
 }
 
@@ -181,7 +181,9 @@ extern SInt32 UserNotificationReceiveResponse(CFTypeRef question, CFTimeInterval
 
 void SRShellProcessStart(void) {
   // What SpringBoard starts again and again, since it never comes up here.
-  SRShellReplace(@"_UIKeyboardArbiterHostInputUISceneImpl", @"sceneWillDeactivate:withContext:", ^(id self, id scene, id context) {});
+  if (@available(iOS 27, *)) {
+    SRShellReplace(@"_UIKeyboardArbiterHostInputUISceneImpl", @"sceneWillDeactivate:withContext:", ^(id self, id scene, id context) {});
+  }
   SRShellReplace(@"SBFSceneWorkspaceDefaultDelegate", @"sceneDidDeactivate:withContext:", ^(id self, id scene, id context) {});
   SRShellReplace(@"HKSPXPCConnectionProvider", @"_retryPendingMessages", ^(id self) {});
   // The app forgets its former permission before it asks, as its own record says.

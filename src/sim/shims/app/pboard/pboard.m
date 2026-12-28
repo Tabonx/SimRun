@@ -11,6 +11,7 @@
 //             re-posts as the NSNotification "com.apple.pasteboard.changed" {state}. There is no notifyd, so when
 //             simrund reports a change we post that notification ourselves.
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <dlfcn.h>
@@ -446,14 +447,11 @@ static SRPasteServer *gServer;
 // before its action runs: Paste looks enabled but does nothing. Without authentication, UIKit treats Paste like any
 // other menu item (our server doesn't check authentication anyway).
 static void disable_paste_touch_authentication(void) {
-  Method m = class_getInstanceMethod(NSClassFromString(@"_UIEditMenuContentPresentation"),
-                                     sel_registerName("wantsPasteTouchAuthenticationInEditMenuListView:"));
+  Method m = SRMethod(NSClassFromString(@"_UIEditMenuContentPresentation"), sel_registerName("wantsPasteTouchAuthenticationInEditMenuListView:"), "B@:@");
   if (m) {
     method_setImplementation(m, imp_implementationWithBlock(^BOOL(id self, id listView) {
       return NO;
     }));
-  } else {
-    LOG("no -[_UIEditMenuContentPresentation wantsPasteTouchAuthenticationInEditMenuListView:]; edit menu Paste may not respond\n");
   }
 }
 

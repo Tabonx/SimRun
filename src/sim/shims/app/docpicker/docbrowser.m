@@ -2,6 +2,7 @@
 // extension (docs/docpicker.md). The browser's remote UI is replaced with a list of the app's Documents; other files
 // are chosen with a document picker. What the user does goes to DocumentManager's own methods, as from the extension.
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -221,7 +222,7 @@ static void Reload(UIDocumentBrowserViewController *browser) {
 
 static void Replace(Class c, NSString *selector, id block) {
   SEL s = NSSelectorFromString(selector);
-  Method m = class_getInstanceMethod(c, s);
+  Method m = SRMethod(c, s, SRBlockTypes(block));
   if (m) {
     class_replaceMethod(c, s, imp_implementationWithBlock(block), method_getTypeEncoding(m));
   }
@@ -233,7 +234,7 @@ void SRDocBrowserStart(void) {
                                 @"_core_didRequestDocumentCreationWithHandler:", @"_core_didImportDocumentAtURL:toDestinationURL:", @"_core_failedToImportDocumentAtURL:error:",
                                 @"_canSendDocumentLandingDidPickDocumentsAtURLs", @"_sendDocumentLandingDidPickDocumentsAtURLs:" ]) {
     if (![c instancesRespondToSelector:NSSelectorFromString(selector)]) {
-      fprintf(stderr, "[docpicker] UIDocumentBrowserViewController has no %s; document browsers stay empty\n", selector.UTF8String);
+      SRNoHook(c, NSSelectorFromString(selector), NULL);
       return;
     }
   }

@@ -14,6 +14,7 @@
 //    against (docs/system.md).
 // Env: XPCSERVICES_VERBOSE=1, XPCSERVICES_DISABLE=1 (no compiler service: Metal compiles nothing, CA aborts).
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #include <mach/mach.h>
 #include <xpc/xpc.h>
 #include <dlfcn.h>
@@ -209,21 +210,21 @@ static void use_own_containers(void) {
   }
   Class class = objc_getClass("LSBundleRecord");
   SEL plain = sel_registerName("dataContainerURL"), persona = sel_registerName("dataContainerURLForPersonaWithUniqueString:error:"), get = sel_registerName("getDataContainerURL:error:");
-  Method m = class_getInstanceMethod(class, plain);
+  Method m = SRMethod(class, plain, "@@:");
   if (m) {
     NSURL *(*original)(id, SEL) = (void *)method_getImplementation(m);
     method_setImplementation(m, imp_implementationWithBlock(^NSURL *(id self) {
       return containers[[self valueForKey:@"bundleIdentifier"]] ?: original(self, plain);
     }));
   }
-  m = class_getInstanceMethod(class, persona);   // iOS 27
+  m = [class instancesRespondToSelector:get] ? NULL : SRMethod(class, persona, "@@:@^@");   // iOS 27
   if (m) {
     NSURL *(*original)(id, SEL, NSString *, NSError **) = (void *)method_getImplementation(m);
     method_setImplementation(m, imp_implementationWithBlock(^NSURL *(id self, NSString *name, NSError **error) {
       return containers[[self valueForKey:@"bundleIdentifier"]] ?: original(self, persona, name, error);
     }));
   }
-  m = class_getInstanceMethod(class, get);   // iOS 26
+  m = [class instancesRespondToSelector:persona] ? NULL : SRMethod(class, get, "B@:^@^@");   // iOS 26
   if (m) {
     BOOL (*original)(id, SEL, NSURL **, NSError **) = (void *)method_getImplementation(m);
     method_setImplementation(m, imp_implementationWithBlock(^BOOL(id self, NSURL *__autoreleasing *url, NSError **error) {
