@@ -12,6 +12,9 @@ simrun relaunch MyApp       # after a rebuild
 simrun quit MyApp
 ```
 
+`--clock jump` skips the time in which the app only waits. [determinism.md](determinism.md#on-a-clock-that-jumps) says when
+to leave it out.
+
 ## Launching
 
 `simrun run` belongs to its terminal: the app's output goes there and the app ends with it. With `--detach` the app

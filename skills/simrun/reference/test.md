@@ -14,7 +14,7 @@ simrun test --clock jump --only MyAppTests/LoginTests --only OtherTests/testOne 
 - `-v` also shows what passing tests print, between the lines "Test Case … started" and "passed". It is long, so narrow it
   with `--only`. With `--json` it goes to stderr.
 - Give your run its own profile (`-p`) when other agents may be running tests too.
-- `-j 4` divides a target's tests among four processes. Leave it out when they share a server or an account.
+- `-j 4` divides a target's tests among four processes. Leave it out when they share a server, a port or an account.
 - `--clock jump` skips the time in which tests and app only wait. Leave it out for tests of an animation, a WebSocket,
   Network.framework or a script in a web page: they may give up early.
 - `--list` lists the tests, `--json` prints a line for each result.
