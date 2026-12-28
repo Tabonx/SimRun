@@ -4,6 +4,7 @@ make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
 import concurrent.futures
 import contextlib
+import fcntl
 import filecmp
 import glob
 import json
@@ -874,6 +875,20 @@ class Interface(unittest.TestCase):
         done = simrun("state", "restore", "dev.cyan.sui", "groups", "-p", "default")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([[name for name in os.listdir(path) if name[0] != "."] for path in (shared, own, other)], [["new"], [], ["old"]])
+
+    def test_save_with_a_busy_keychain(self):
+        self.saved("busy")
+        shared = os.path.join(self.environment["SIMRUN_DATA"], "Containers/Data/Profiles/dev.cyan.sui/clicked/Library/SimRun/Shared/iOS")
+        with open(os.path.join(shared, "Library/Keychains/simrun-keychain.plist.lock"), "r+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            done = subprocess.run([SANDBOX, "state", "save", "SUI", "busy"], capture_output=True, text=True, timeout=3)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("busy", done.stderr)
+        self.assertEqual(self.kept(), "changed")
+        self.assertEqual(simrun("state", "restore", "SUI", "busy").returncode, 0)
+        self.assertNotIn("error", self.run_app())
+        self.assertEqual(self.kept(), "saved")
+        self.assertEqual(simrun("state", "save", "SUI", "busy").returncode, 0)
 
     def test_a_keychain_file_that_cannot_be_read_keeps_the_data(self):
         self.saved("whole")

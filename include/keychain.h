@@ -14,6 +14,7 @@
 //                                                                   UTF-8, key/cert data is the external representation)
 #pragma once
 #import <Foundation/Foundation.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -23,13 +24,20 @@
 
 // Loads the items, runs `body` on them (mutable) and, if `write` and body returns YES, saves them. The whole call
 // holds the store's lock. Returns NO if the file exists but can't be read (it is then left alone) or can't be saved.
-static inline BOOL srkc_transact(NSString *path, BOOL write, BOOL (^body)(NSMutableArray<NSMutableDictionary *> *items)) {
+// With busy, report contention instead of waiting for a possibly stopped writer.
+static inline BOOL srkc_transact_checked(NSString *path, BOOL write, BOOL *busy, BOOL (^body)(NSMutableArray<NSMutableDictionary *> *items)) {
   [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
   int lock = open([path stringByAppendingString:@".lock"].fileSystemRepresentation, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
   if (lock < 0) {
     return NO;
   }
-  flock(lock, write ? LOCK_EX : LOCK_SH);
+  if (flock(lock, (write ? LOCK_EX : LOCK_SH) | (busy ? LOCK_NB : 0))) {
+    if (busy) {
+      *busy = errno == EWOULDBLOCK;
+    }
+    close(lock);
+    return NO;
+  }
   NSMutableArray *items = [NSMutableArray array];
   NSError *error = nil;
   NSData *d = [NSData dataWithContentsOfFile:path options:0 error:&error];
@@ -57,4 +65,8 @@ static inline BOOL srkc_transact(NSString *path, BOOL write, BOOL (^body)(NSMuta
   flock(lock, LOCK_UN);
   close(lock);
   return ok;
+}
+
+static inline BOOL srkc_transact(NSString *path, BOOL write, BOOL (^body)(NSMutableArray<NSMutableDictionary *> *items)) {
+  return srkc_transact_checked(path, write, NULL, body);
 }
