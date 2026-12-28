@@ -136,8 +136,11 @@ static NSSet<NSNumber *> *ReportWriters(void) {
       NSRange eol = [all rangeOfString:@"\n"];
       NSData *body = eol.length ? [[all substringFromIndex:NSMaxRange(eol)] dataUsingEncoding:NSUTF8StringEncoding] : nil;
       NSDictionary *d = body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
-      if (!d) {
-        continue;   // still being written
+      if (!d) {   // still being written, and ours may be the last one that macOS writes
+        if ([name hasPrefix:[self.executable.lastPathComponent stringByAppendingString:@"-"]]) {
+          until = [until laterDate:[[NSDate dateWithTimeIntervalSinceNow:kReportWaitKilled] earlierDate:[now dateByAddingTimeInterval:kReportWait]]];
+        }
+        continue;
       }
       if ([d[@"pid"] isEqual:@(self.pid)]) {
         *path = file;
