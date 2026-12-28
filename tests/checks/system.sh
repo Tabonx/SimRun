@@ -15,7 +15,7 @@
 # check: covers=WithoutWidgets:src/sim/shims/app/system/widgets.m covers=src/host/simrun/system.m,src/host/simrund/server/system.m
 # check: covers=Intents:src/sim/common/record.m,src/sim/shims/app/system/record.m covers=Widgets:src/sim/common/record.m,src/sim/shims/app/system/record.m
 # check: covers=Location:src/sim/common/record.m,src/sim/shims/app/system/installed.m
-# check: covers=Purchases:src/sim/common/store.m,src/sim/common/record.m,src/sim/shims/app/system/installed.m
+# check: covers=SchemePurchases:src/sim/common/store.m,src/host/simrund/server/system.m covers=Purchases:src/sim/common/store.m,src/sim/common/record.m,src/sim/shims/app/system/installed.m
 # check: covers=WebInspector:src/host/simrund/server/simns.m
 # check: covers=tests/cli/simrun.py
 # What the system does for an app: links, notifications, tasks, widgets, purchases, places (docs/system.md).

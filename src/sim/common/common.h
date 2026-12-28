@@ -60,5 +60,8 @@ SR_HIDDEN id SRApplicationRecord(NSBundle *bundle, NSURL *container, NSUUID *ven
 // Does `simrun store` for the app that this process is, or stands in for if it isn't `running` (store.m): what it answers,
 // or nil and why. Waits for storekitd.
 SR_HIDDEN NSDictionary *SRStore(NSDictionary *args, BOOL running, NSString **problem);
+// Has the app sell what the file of its Xcode scheme says, unless `simrun store` chose another or none. Returns why it can't, or
+// nil. Before the app first asks StoreKit.
+SR_HIDDEN NSString *SRStoreUseScheme(void);
 // Has UTType answer from the declarations of the runtime and the app (types.m).
 SR_HIDDEN void SRTypesStart(void);

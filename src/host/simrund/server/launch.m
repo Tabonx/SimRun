@@ -367,6 +367,9 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   NSString *exe = r.argv.firstObject;
   [self willUseContainerOf:r];
   NSArray<NSString *> *argv = r.argv, *env = [self appEnvironmentFrom:r.env executable:exe profile:r.profile];
+  if (r.appPath) {
+    SRCopySchemeStore(r.appPath, SRContainerOf(r));
+  }
   if ([SRIsolation wantedBy:env]) {
     NSMutableArray *confined = [env mutableCopy];
     argv = [SRIsolation isolate:argv home:SRContainerOf(r)

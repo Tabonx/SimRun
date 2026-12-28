@@ -13,7 +13,7 @@ simrun widgets MyApp -o widgets --family small   # draws its widgets' timelines 
 simrun intent MyApp OrderCake cake=Opera    # performs an App Intent, prints its result; simrun intents lists them
 simrun intent MyApp OrderCake --options cake   # the entities to choose from, with their ids; cake=op searches
 simrun background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
-simrun store MyApp use Products.storekit    # the app sells its products, without dialogs; then buy, refund, fail on | cancel (also of AppStore.sync). Per profile, also while it is closed; relaunch a running app after `use`
+simrun store MyApp use Products.storekit    # the app sells its products, without dialogs (one built from an .xcodeproj sells those of its scheme by itself); then buy, refund, fail on | cancel (also of AppStore.sync). Per profile, also while it is closed; relaunch a running app after `use`
 simrun icloud MyApp -p phone sign-in ada    # profiles signed in as one share NSUbiquitousKeyValueStore; the default is signed out
 simrun addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```
