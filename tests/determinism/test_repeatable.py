@@ -22,7 +22,7 @@ MANUAL = ["--clock", "manual", "--date", "2031-05-06T07:08:00Z", "--time-zone", 
 
 
 class Server(http.server.BaseHTTPRequestHandler):
-    """/count: how many requests there were; /slow: the same after 2 s; /moved: a redirect to it; /signed-in: one with a token; /busy: 503; anything
+    """/count: how many requests there were; /slow: the same after 2 s; /moved: a redirect to it; /signed-in: one with a token; /pages: links to others; /busy: 503; anything
     else: 404. A POST: what was sent, as compressed JSON."""
     count = 0
 
@@ -30,9 +30,11 @@ class Server(http.server.BaseHTTPRequestHandler):
         Server.count += 1
         if self.path == "/slow":
             time.sleep(2)
-        self.send_response({"/count": 200, "/slow": 200, "/count?access_token=secret-query": 200, "/moved": 302, "/signed-in": 302, "/busy": 503}.get(self.path, 404))
+        self.send_response({"/count": 200, "/slow": 200, "/count?access_token=secret-query": 200, "/pages": 200, "/moved": 302, "/signed-in": 302, "/busy": 503}.get(self.path, 404))
         if self.path == "/moved":
             self.send_header("Location", "/count")
+        if self.path == "/pages":
+            self.send_header("Link", '<http://a/b?api_key=secret-key>; rel="next", <http://a/b?page=9&sig=secret-sig>; rel="last"')
         if self.path == "/signed-in":
             self.send_header("Location", "/count?access_token=secret-query#id_token=secret-fragment")
         self.send_header("Set-Cookie", "session=secret-cookie")
@@ -247,6 +249,25 @@ class Network(RepeatTest):
         self.assertIn({"name": "Location", "value": moved["redirectURL"]}, moved["headers"])
         self.launch("--replay", file, path="/signed-in")
         self.assertEqual(self.fetch(), answer)
+
+    def test_replays_links_without_their_credentials(self):
+        file = self.path("pages.har")
+        self.launch("--record", file, path="/pages")
+        answer = self.fetch()
+        self.assertIn("secret-key", answer)
+        simrun("quit", "RepeatTest")
+        with open(file) as f:
+            self.assertNotIn("secret", f.read())
+        self.launch("--replay", file, path="/pages")
+        self.assertEqual(self.fetch(), answer.replace("secret-key", "REDACTED").replace("secret-sig", "REDACTED"))
+
+    def test_replays_a_url_that_another_tool_wrote_unescaped(self):
+        file = self.path("raw.har")
+        with open(file, "w") as f:
+            json.dump({"log": {"entries": [{"request": {"method": "GET", "url": self.url + "/a|b?c={d}"},
+                                            "response": {"status": 200, "headers": [], "content": {"text": "raw"}}}]}}, f)
+        self.launch("--replay", file, path="/a|b?c={d}")
+        self.assertEqual(self.fetch(), "200 raw")
 
     def test_replays_and_records_the_rest(self):
         both = ["--record", self.path("cache.har"), "--replay", self.path("cache.har")]

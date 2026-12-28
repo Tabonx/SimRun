@@ -21,19 +21,19 @@ static NSString *Replace(NSString *s, NSString *pattern, NSString *with) {
   return [re stringByReplacingMatchesInString:s options:0 range:NSMakeRange(0, s.length) withTemplate:with];
 }
 // In a URL's query and in a form: name=value; there `key` and `token` are credentials as well.
-static NSString *RedactQuery(NSString *s) {
-  return KeepsSecrets() ? s : Replace(s, [NSString stringWithFormat:@"(^|[?&#])(%@|key|token|sig|signature)=[^&#]*", kSecretFields],
+static NSString *RedactQuery(NSString *s, NSString *end) {
+  return KeepsSecrets() ? s : Replace(s, [NSString stringWithFormat:@"(^|[?&#])(%@|key|token|sig|signature)=[^&#%@]*", kSecretFields, end],
                                       [NSString stringWithFormat:@"$1$2=%@", kRedacted]);
 }
 static NSString *RedactURL(NSString *s) {
-  return KeepsSecrets() ? s : RedactQuery(Replace(s, @"^((?:[a-z][a-z0-9+.-]*:)?//)[^/@?#]*@", @"$1"));
+  return KeepsSecrets() ? s : RedactQuery(Replace(s, @"^((?:[a-z][a-z0-9+.-]*:)?//)[^/@?#]*@", @"$1"), @"");
 }
 static NSString *RedactBody(NSString *s, NSString *type) {
   if (KeepsSecrets()) {
     return s;
   }
   if ([type containsString:@"form-urlencoded"]) {
-    return RedactQuery(s);
+    return RedactQuery(s, @"");
   }
   return Replace(s, [NSString stringWithFormat:@"(\"(?:%@)\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"", kSecretFields],
                  [NSString stringWithFormat:@"$1\"%@\"", kRedacted]);
@@ -73,7 +73,13 @@ static NSArray *Headers(NSDictionary<NSString *, NSString *> *headers, BOOL resp
     if (!KeepsSecrets() && response && [name.lowercaseString hasPrefix:@"set-cookie"]) {
       continue;   // the app would store and send a redacted one
     }
-    [out addObject:@{ @"name": name, @"value": secret ? kRedacted : RedactURL([headers[name] description]) }];
+    NSString *value = secret ? kRedacted : [headers[name] description];
+    if ([@[ @"location", @"content-location", @"referer" ] containsObject:name.lowercaseString]) {
+      value = RedactURL(value);
+    } else if ([name.lowercaseString isEqual:@"link"]) {   // <URL>; rel="next", <URL>; rel="last"
+      value = RedactQuery(value, @">");
+    }
+    [out addObject:@{ @"name": name, @"value": value }];
   }
   return out;
 }
@@ -218,7 +224,7 @@ SRNetworkAnswer *SRNetworkRecorded(NSURLRequest *request, NSData *body) {
     }
     for (NSDictionary *e in entries) {
       NSDictionary *q = e[@"request"], *post = q[@"postData"];
-      NSString *url = RedactURL(q[@"url"] ?: @"");
+      NSString *url = RedactURL([NSURL URLWithString:q[@"url"] ?: @""].absoluteString ?: @"");
       for (NSString *key in @[ Key(q[@"method"], url, post[@"text"] ?: @""), Key(q[@"method"], url, nil) ]) {
         answers[key] = answers[key] ?: [NSMutableArray array];
         [answers[key] addObject:e[@"response"]];
