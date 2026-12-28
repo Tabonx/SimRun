@@ -591,6 +591,14 @@ static BOOL AsksForFront(NSDictionary *d) {
     simrund_runs_dir(runs, sizeof runs);
     return @{ @"instances": list, @"runs": @(runs), @"protocol": @SIMRUND_PROTOCOL };
   }
+  if ([action isEqual:@"built"]) {
+    NSString *products = SRString(d, @"products");
+    if (!products) {
+      return SRError(@"usage", @"products is missing");
+    }
+    [_templates renewIn:products];
+    return @{ @"ok": @YES };
+  }
   if ([action isEqual:@"front"]) {
     NSDictionary *none = nil;
     SRRequest *r = [self instanceToLookAt:SRString(d, @"instance") profile:SRString(d, @"profile") error:&none];

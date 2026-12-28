@@ -245,8 +245,9 @@
     return;
   }
   [_preparing addObject:r];
+  NSString *root = r.runtimeRoot;
   [_templates templateForArgv:r.argv env:env bootstrap:^mach_port_t {
-    return [self newNamespaceIn:self->_simns[r.runtimeRoot] container:nil];
+    return [self newNamespaceIn:self->_simns[root] container:nil];
   } then:^(SRTemplate *t) {
     [self->_preparing removeObject:r];
     r.launchTemplate = t;

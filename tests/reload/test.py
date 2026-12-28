@@ -344,6 +344,11 @@ def simrun_build(app, what, status=RELOADED, says=r"^Built in [\d.]+ s\.$", argu
     check(what, result.returncode == status and re.search(says, said, re.M) is not None, f"exit {result.returncode}, wanted {status} and /{says}/\n{said}")
 
 
+def templates(name):
+    lines = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True).stdout.splitlines()
+    return {line.split()[0] for line in lines if line.endswith(f"simrun: ready to launch {name}")}
+
+
 FIRST_BUILD = "with xcodebuild, for it hasn't been built with simrun yet"
 LIBRARY, MOTTO, WORDS = "Kit/Sources/Kit/Library.swift", "Kit/Sources/Kit/Motto.txt", "Kit/Sources/Words/Words.swift"
 
@@ -409,8 +414,16 @@ def rebuild():
     books = "Sources/BooksView.swift"
     forget(app.project)
     simrun_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
+    app.start()
+    app.quit()
+    old = templates("Duo")
     app.edit(WORDS, ("good morning", "good night"))
     simrun_build(app, "an edit")
+    for _ in range(100):
+        if templates("Duo") - old:
+            break
+        time.sleep(0.1)
+    check("the build has its template before it is run", len(old) == 1 and len(templates("Duo") - old) == 1)
 
     app.start()
     app.tap("Add")

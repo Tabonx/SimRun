@@ -17,5 +17,6 @@
 // spawn the app. `bootstrap` makes a namespace for a new template.
 - (void)templateForArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env bootstrap:(mach_port_t (^)(void))bootstrap
                    then:(void (^)(SRTemplate *t))then;
+- (void)renewIn:(NSString *)folder;   // what was built there: loads its templates anew
 - (void)removeAll;   // SimRun quits
 @end

@@ -97,6 +97,8 @@
 //               key changes, so links given out before stop working)
 //   webinspector { instance: string, profile? } -> { socket: string }   where WebKit's inspectors reach the web views of
 //               the apps on that one's runtime (webkit.md); starts what listens there
+//   built       { products: string } -> { ok: true }   something was built in that folder: the templates (docs/launch.md) of
+//               the apps there are loaded anew before the next launch asks for them
 //   stop        -> { ok: true }, then SimRun quits (ending every app)
 //   retire      -> { ok: true }, then SimRun quits, if nobody uses it; else an error, code in_use
 // Any request can be answered with { error: string, code: string } instead. code: usage, no_such_app, ambiguous_app,

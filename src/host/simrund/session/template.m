@@ -47,6 +47,8 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
 
 @interface SRTemplate ()
 @property (copy) NSString *key;
+@property (copy) mach_port_t (^bootstrap)(void);
+@property (readonly) NSArray<NSString *> *argv, *env;
 @property (copy) void (^onState)(void);   // it became ready, or has gone
 @property (readonly) BOOL ready, gone, isUsed;   // used: apps it forked are running
 @property (readonly) NSDate *lastUsed;
@@ -69,6 +71,8 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   }
   _apps = [NSMutableDictionary dictionary];
   _started = _lastUsed = NSDate.date;
+  _argv = argv;
+  _env = env;
   NSMutableArray *vars = [NSMutableArray arrayWithObject:@SR_TEMPLATE_VARIABLE "=1"];
   for (NSString *kv in env) {
     if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {
@@ -338,6 +342,7 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
     return;
   }
   t.key = key;
+  t.bootstrap = bootstrap;
   _templates[key] = t;
   _waiting[key] = [NSMutableArray arrayWithObject:[then copy]];
   __weak SRTemplates *weakSelf = self;
@@ -365,6 +370,15 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   [_waiting removeObjectForKey:t.key];
   for (void (^then)(SRTemplate *) in waiting) {
     then(usable ? t : nil);
+  }
+}
+
+- (void)renewIn:(NSString *)folder {
+  NSString *inside = [folder.stringByResolvingSymlinksInPath stringByAppendingString:@"/"];
+  for (SRTemplate *t in _templates.allValues) {
+    if (t.ready && !t.isCurrent && [t.argv.firstObject.stringByResolvingSymlinksInPath hasPrefix:inside]) {
+      [self templateForArgv:t.argv env:t.env bootstrap:t.bootstrap then:^(SRTemplate *renewed) {}];
+    }
   }
 }
 
