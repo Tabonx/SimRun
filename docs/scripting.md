@@ -228,6 +228,7 @@ passed since that first frame. A result that comes later than the app's first re
 stands still the wait is over before it.
 While the setting [`animations`](fidelity.md#the-speed-of-animations) slows them, the 300 ms and the 2 s grow by as much:
 at `0.1` to 3 s and 20 s, and so do the 100 ms of `waitForIdle` and a screenshot, for a pause in an animation is longer too.
+With a `timeout` of its own `waitForIdle` waits for at most half of it to be still, else it could never say so.
 So a tap that opens a sheet returns after 5 s, when it is there. The timeout of an action, `waitFor`
 or `expect` starts again while a transition or the element's animation runs, up to ten times its length. So a wrong name
 still fails after 5 s. A `quiet` or `timeout` given to `waitForIdle` stays as it is. Faster animations change no limit.

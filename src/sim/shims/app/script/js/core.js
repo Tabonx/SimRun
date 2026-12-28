@@ -134,7 +134,8 @@ internal.poll = async (probe, timeout, interval = 60) => {
 // A presentation or push that is still running isn't quiet either: UIKit drops the touches.
 // While animations are slowed (the setting `animations`) all limits but one given by a script grow by as much.
 internal.waitForIdle = async options => {
-  const idle = await quietened({ quiet: 100 * native.ui.slowed(), ...options });
+  const quiet = Math.max(100, Math.min(100 * native.ui.slowed(), (options?.timeout ?? Infinity) / 2));
+  const idle = await quietened({ quiet, ...options });
   if (native.clock.own && native.clock.rate() === 0) {
     // What comes from outside the app, a web view's processes for one, comes when it likes and may hold up the last
     // frame. On to a round time, so that what the script does next still falls on the same frame in each run.

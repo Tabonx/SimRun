@@ -52,5 +52,7 @@ app.setDefaultTimeout(2000);
 const { x, y, width, height } = await button('Close sheet').boundingBox();
 await app.tap(x + width / 2, y + height / 2, { settle: false });
 await expect(button('Close sheet')).toHaveCount(0);
+await app.waitForIdle();
+expect(await app.waitForIdle({ timeout: 500 })).toBe(true);   // less than the second in which a slowed animation may pause
 
 return 'all steps passed';
