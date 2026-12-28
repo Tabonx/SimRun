@@ -4,7 +4,7 @@
 #import <Foundation/Foundation.h>
 
 @interface TestTarget : NSObject
-@property(copy) NSString *name;      // EpochTests
+@property(copy) NSString *name;      // MyAppTests
 @property(copy) NSString *module;    // its Swift module
 @property(copy) NSString *bundle;    // .xctest
 @property(copy) NSString *host;      // the app or xctest tool that runs it

@@ -46,8 +46,8 @@ durations and timeouts read as without it ([determinism.md](determinism.md#on-a-
 simrun test --clock jump --record api.har --replay api.har MyApp.xctestrun   # and the network answers once
 ```
 
-Epoch's 23 UI tests take 153 s instead of 292 s, with the same results (`-j 2`, load 10 to 25). One of them, which rates a
-movie, takes 7.3 s instead of 19.7 s with its network answered from a file.
+The 23 UI tests of a large app take 153 s instead of 292 s, with the same results (`-j 2`, load 10 to 25). One of them
+takes 7.3 s instead of 19.7 s with its network answered from a file.
 
 - A launch, the end of an app and a screenshot are awaited in real time, and so is the network.
 - A test that waits for a WebSocket, Network.framework, a script in a web page or another process than the app under test may give up early.

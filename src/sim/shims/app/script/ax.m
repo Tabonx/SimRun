@@ -298,7 +298,7 @@ static NSDictionary *SRRecordWithParts(id e, NSArray *groups, CGRect screen) {
   NSMutableArray *parts = [NSMutableArray array];
   for (id part in others) {
     NSMutableDictionary *p = [SRRecord(part, groups, screen) mutableCopy];
-    if (![p[@"name"] length]) {   // a card only says what it does in its action, "Show Episode Details"
+    if (![p[@"name"] length]) {   // a card only says what it does in its action, "Show Details"
       p[@"name"] = [part accessibilityCustomActions].firstObject.name ?: @"";
     }
     [parts addObject:p];

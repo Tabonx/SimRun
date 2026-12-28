@@ -53,8 +53,8 @@ navigationBar:
   e35 heading "Keyboard"
 e22 textbox value="Type something…"
 e40 switch "Wi-Fi" value="on"
-e41 button "Mark as watched, Episode 3" #watch.3
-  e42 element "Show Episode Details"
+e41 button "Mark as done, Buy milk" #todo.3
+  e42 element "Show Details"
 (2 more off screen: app.snapshot({ all: true }) lists them)
 ```
 

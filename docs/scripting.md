@@ -375,7 +375,7 @@ by the name (axtap.m). The parts an element was merged from are its `automationE
 
 - the button the element has its identifier from, or whose label is in its label, is what gets tapped
 - if nothing in the element's middle takes taps, its first button (a `Menu` in a list row opens only from its label)
-- otherwise the middle: a poster named after the show opens it, whatever small button is on it
+- otherwise the middle: a picture named after a page opens it, whatever small button is on it
 
 The other parts that can be tapped are in the snapshot below the element. Checked against XCUITest in the Simulator with
 the Overlays app: raw touches at the same points do the same there.

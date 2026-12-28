@@ -376,7 +376,7 @@ struct TapsPage: View {
   private func card(_ id: String, @ViewBuilder _ card: () -> some View) -> some View {
     ZStack(alignment: .bottomTrailing) {
       card()
-      Button { log = "mark" } label: { Image(systemName: "circle").padding(8) }.accessibilityLabel("Mark as watched")
+      Button { log = "mark" } label: { Image(systemName: "circle").padding(8) }.accessibilityLabel("Mark as done")
     }
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier(id)
