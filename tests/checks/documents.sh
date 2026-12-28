@@ -1,6 +1,7 @@
 #!/bin/zsh
 # The document browser (docs/docpicker.md): documents made, opened, renamed and picked from the Mac.
 # check: timeout=180
+# check: covers=src/sim/shims/app/docpicker/,src/host/simrund/sim2host/docpickerhost,include/docpicker.h
 fail() { print "$*"; exit 1; }
 evaluate() { simrun eval DocTest -p $PROFILE "app.setDefaultTimeout(20000); $1" || fail "$2"; }
 

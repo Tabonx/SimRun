@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: own-server parts=banners,touches timeout=400
+# check: own-server parts=banners,touches timeout=400 slow
+# check: covers=src/sim/shims/app/springboard/
 # The runtime's SpringBoard and daemons ask for permissions and show banners (docs/springboard.md).
 set -e
 simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app

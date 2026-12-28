@@ -1,4 +1,5 @@
-// check: app=Overlays
+// check: app=Overlays slow
+// check: covers=src/sim/shims/app/settings/,src/sim/shims/app/render/
 // animations.js — the setting `animations`: what it slows and shortens, what it leaves alone, a script's limits too.
 
 const button = name => app.getByRole('button', { name, exact: true });

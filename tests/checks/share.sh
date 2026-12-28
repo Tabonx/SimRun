@@ -1,7 +1,8 @@
 #!/bin/zsh
 # The share sheet (docs/system.md): what it lists and in which order, the app's activity, Copy, Save Image, Save to Files
 # and closing it.
-# check: timeout=180
+# check: timeout=180 slow
+# check: covers=src/sim/shims/sharingd/,src/sim/shims/app/system/sharesheet.m,src/sim/shims/app/system/viewservices.m
 fail() { print "$*"; exit 1; }
 evaluate() { simrun eval ShareTest -p $PROFILE "
   app.setDefaultTimeout(20000);

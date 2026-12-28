@@ -1,4 +1,5 @@
 // check: app=Overlays timeout=300 parts=sheets,menus,pages,rows,moves
+// check: covers=src/sim/shims/app/script/,src/sim/shims/app/accessibility/,src/sim/shims/app/drag/,src/sim/shims/app/scenes/
 // overlays.js — snapshots and taps with something on top of the page, in the Overlays app; exits 1 at the first step
 // that fails. What it expects is what XCUITest sees in the Simulator (tests/reference). Freshly launched:
 //

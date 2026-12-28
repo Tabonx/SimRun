@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: covers=src/sim/shims/app/locale/,src/sim/shims/app/settings/language
 # The app's language and region are the Mac's, and Chinese and Japanese text has glyphs.
 want=$(defaults read -g AppleLocale)
 got=$(simrun run -p $PROFILE $TESTS/loctest) || exit 1

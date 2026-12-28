@@ -1,5 +1,6 @@
 #!/bin/zsh -f
 # check: own-server
+# check: covers=src/sim/shims/app/audio/
 # A muted app that plays nothing doesn't connect to the Mac's audio server, and one that plays is muted before it starts.
 fail() { echo "FAIL $1"; exit 1; }
 connected() { grep -q " $1 .*com.apple.audio.audiohald" $SIMRUND_LOG; }

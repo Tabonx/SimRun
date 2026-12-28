@@ -1,4 +1,6 @@
 #!/bin/zsh -f
+# check: slow
+# check: covers=src/sim/shims/app/render/,src/sim/simfb/
 # An app takes no more memory regions with each pass of its run loop.
 fail() { echo "FAIL $1"; exit 1; }
 regions() {   # but those of 64 KB: Metal's pool of command buffers

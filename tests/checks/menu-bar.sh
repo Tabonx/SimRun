@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check:
+# check: covers=src/host/simrund/interface/,src/host/simrund/crash/,src/host/simrund/hub/
 # The menu of the menu bar item: what needs the person comes first, which crashes do, and that looking at one
 # in the overview counts (docs/architecture.md).
 fail() { echo "FAIL $1"; cat $TMP/menu; exit 1; }

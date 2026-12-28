@@ -1,4 +1,5 @@
-// check: app=SUI args="-feed YES" timeout=180
+// check: app=SUI args="-feed YES" timeout=180 slow
+// check: covers=src/sim/shims/app/script/js/locator.js
 // scrollToEnd goes to the end as a finger would: every row of a lazy list appears, however busy the main thread is, and
 // what loads on the way is scrolled too.
 let busy = true;

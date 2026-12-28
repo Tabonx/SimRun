@@ -10,7 +10,7 @@ if (( split <= $# )); then
   there=("${(@)argv[1,split-1]}") here=("${(@)argv[split+1,-1]}")
 fi
 if (( ${there[(I)CHANGED=*]} )); then
-  print -u2 'check-on: git is not copied, so instead of CHANGED=1 pass CHECK="$(tests/check.py --changed -l)"'
+  print -u2 'check-on: git is not copied, so instead of CHANGED=1 pass CHECK="$(tests/check.py --changed -l | xargs)"'
   exit 2
 fi
 folder=simrun-checks/$(print -n $root | md5 -q | cut -c1-8)

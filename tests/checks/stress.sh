@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: own-server parts=launches,deaths timeout=600
+# check: own-server parts=launches,deaths timeout=600 slow
+# check: covers=src/sim/simns/,src/host/simrund/server/simns.m,src/host/simrund/session/spawn
 # Many launches, many apps at once, and every part of SimRun dying in the middle (docs/checks.md). LAUNCHES=200 for the long
 # version.
 setopt null_glob
@@ -29,7 +30,7 @@ echo "$n launches: SimRun's memory $before -> $after MB, open files $((open)) ->
 (( after - before < 15 )) || fail "SimRun grows with every launch"
 (( $(files) - open < 10 )) || fail "SimRun leaves files open"
 
-simrun run $CHECKS/../../README.md > $TMP/program.log 2>&1 && fail "a text file ran"
+simrun run $ROOT/README.md > $TMP/program.log 2>&1 && fail "a text file ran"
 program "SimRun after a launch that failed"
 
 for i in {1..16}; do simrun run -p many-$i $hello > /dev/null 2>&1 & done

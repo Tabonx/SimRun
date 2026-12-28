@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: own-server env=SIMRUN_APP_IDLE=5
+# check: own-server env=SIMRUN_APP_IDLE=5 slow
+# check: covers=src/host/simrund/server/detached.m
 # SimRun quits a headless app nobody uses any more, and only such a one (docs/reference.md).
 fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }
 runs() { simrun list | grep -q "Hello.* $1 "; }

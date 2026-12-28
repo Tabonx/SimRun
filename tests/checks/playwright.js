@@ -1,4 +1,5 @@
 // check: app=SUI min=26.0 timeout=120
+// check: covers=src/sim/shims/app/script/js/
 // playwright.js — what agents write from memory of Playwright: its names work, and an error names the right one.
 
 const throwsMatching = async (f, re) => {

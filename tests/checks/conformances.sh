@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: covers=src/sim/shims/app/swift/,tests/swift/
 # The index of Swift conformances (docs/launch.md) answers as the runtime's own search does: the runtime compares the two
 # itself when told to, and aborts at a difference. And it is used: what the search takes tens of times longer for.
 run() {

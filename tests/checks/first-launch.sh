@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: own-server
+# check: own-server slow
+# check: covers=src/sim/simshell/,src/host/simrund/device/
 # What the first launch on a device works out is kept for every SimRun on the Mac (docs/fidelity.md).
 fail() { echo "FAIL $1"; cat $TMP/*.log; exit 1; }
 export SIMRUN_METRICS=$TMP/metrics

@@ -1,5 +1,7 @@
 #!/bin/zsh -f
-# check: own-server
+# check: own-server slow
+# check: covers=src/host/simrund/device/containers,src/sim/shims/containermanagerd/,src/sim/shims/app/container/
+# check: covers=tests/containers/
 # Apps' data outlives containermanagerd, which deletes containers it has no record of whenever it starts unless
 # containermanagerd.dylib is loaded into it (docs/simns.md): the data of an app that never ran here, and that of the app
 # that starts containermanagerd, also after containermanagerd was killed.

@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: own-server env=SIMRUND_PERMISSIONS=camera:denied,microphone:denied timeout=180
+# check: own-server env=SIMRUND_PERMISSIONS=camera:denied,microphone:denied timeout=180 slow
+# check: covers=src/sim/shims/camera/,src/sim/shims/app/camera/,src/sim/shims/app/audio/,src/host/simrund/sim2host/camerahost,include/camera.h
 set -e
 simrun run -p $PROFILE $TESTS/cameratest gen-assets $TMP
 ls $TMP

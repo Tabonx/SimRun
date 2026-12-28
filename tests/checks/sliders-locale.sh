@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: timeout=180
+# check: timeout=180 slow
+# check: covers=src/sim/shims/app/script/js/slider.js
 # fill() with a value as the snapshot prints it, in regions that group and divide numbers in other ways. The next year has
 # the space or the apostrophe that the snapshot doesn't.
 for locale year next volume balance in cs_CZ '2 001' $'2\u00a0002' 12,5 '13 %' fr_FR '2 001' $'2\u202f002' 12,5 '13 %' \

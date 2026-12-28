@@ -1,6 +1,11 @@
 #!/bin/zsh
 # `simrun test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around
+# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around
+# check: covers=src/host/simrun/test/,src/sim/shims/xctest/ covers=crashes:src/host/simrund/crash/
+# check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/ covers=ui-apps:src/sim/shims/app/springboard/
+# check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m
+# check: covers=jump-around:src/sim/shims/determinism/jump.m
+# check: covers=ui-alerts:src/sim/shims/app/springboard/content.m
 cd $ROOT
 work=$TMP
 failures=0

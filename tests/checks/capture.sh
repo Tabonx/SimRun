@@ -1,5 +1,6 @@
 #!/bin/zsh -f
-# check: own-server parts=compare,states,retry timeout=240
+# check: own-server parts=compare,states,retry timeout=240 slow=states,retry
+# check: covers=src/host/simrun/capture/,src/host/simrun/diff covers=states:src/host/simrun/capture/ covers=retry:src/host/simrun/capture/
 # simrun capture (docs/capture.md): the matrix, states that fail, what differs from an earlier capture, and what is left.
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
 capture() { simrun capture "$@" > $TMP/out 2>&1; }

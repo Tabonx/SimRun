@@ -1,4 +1,7 @@
 #!/bin/zsh -f
+# check: slow
+# check: covers=src/host/simrund/crash/,src/host/simrun/crash.m
+# check: covers=tests/crash/
 # When an app dies, `simrun run` says why, and so does `simrun crash` afterwards (docs/reference.md).
 fail() { echo "FAIL $1"; cat $TMP/err; exit 1; }
 # macOS stops writing reports at 25 for one name, so the program has another one each time, and the reports are removed

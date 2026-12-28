@@ -1,4 +1,5 @@
 # check: min=26.0
+# check: covers=src/host/simrund/device/,src/sim/shims/app/statusbar/
 # The device's safe areas are SpringBoard's own, on a device where UIKit's defaults differ from them.
 simrun run --detach --headless --mute -p $PROFILE -d "iPad Pro 11-inch (M5)" $APPS/SUI.app || exit 1
 insets=$(simrun eval SUI -p $PROFILE '

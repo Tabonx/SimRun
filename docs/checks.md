@@ -1,7 +1,8 @@
 # Checks
 
 ```bash
-make check                                  # build everything, then run every check
+make check                                  # build everything, then run every check but the slow ones
+make check SLOW=1                           # the slow ones too
 make check CHECK="keychain apps"            # only those whose name contains one of these
 make check CHANGED=1                        # only those that the changes since origin/main can break, uncommitted ones too
 make check RUNTIME=27.2,26.5                # on other installed iOS runtimes (a version or build), side by side
@@ -19,8 +20,8 @@ A check that fails runs once more at once (`<name>.again/`). If it then passes, 
 passed", and doesn't fail the run. It still has a cause: look for it with `REPEAT`. From the sixth failure on nothing runs
 again, and all of them count as failed.
 
-All runs on a Mac share three slots for every two cores, for checks also wait, and a check takes one. So two suites at once
-take longer instead of failing. A check's time limit starts when it has its slot.
+All runs on a Mac share its slots, one for each core and at most one for every 2 GB of memory, and a check takes one. So two
+suites at once take longer instead of failing. A check's time limit starts when it has its slot.
 
 `tools/check-on <host>` runs this checkout's checks on another Mac that you reach with ssh, uncommitted changes too. What
 follows `--` runs here at the same time, and the results of both come at the end:
@@ -29,11 +30,14 @@ follows `--` runs here at the same time, and the results of both come at the end
 tools/check-on my-other-mac RUNTIME=26.5 -- RUNTIME=27.2
 ```
 
-The longest checks start first, by the times of the last run in `build/check-times.json`. A script (`.js`) counts for a fifth more: it mostly waits, and at the end it would leave the Mac idle.
+The longest checks start first, by the times of the last run in `build/check-times.json`.
 
-`CHANGED=1` is for iterations; run all of them before the last commit. `AFFECTS` in `tests/check.py` says which checks a
-folder can break, and a path that isn't there runs every check. Add a new folder to it only when you know what uses it.
-`tests/check.py --changed -l` lists them.
+Agents run `make check CHANGED=1`; the full `make check SLOW=1` runs on `main` after merges. `CHANGED=1` picks for each file:
+
+- in `src/`, `include/` and elsewhere, the checks whose `covers=` names it, slow ones too, and after a change in `src/` a few basic ones.
+- in `tests/`, the checks that use it, slow ones only if no other does.
+- the default checks for a file that none covers. `tests/check.py --changed -l` lists what it picks.
+
 A check that can't run here (no network) is reported as skipped, with the reason.
 
 The checks run in a SimRun of their own, with its own socket, data directory and log in a temporary directory, headless and
@@ -63,27 +67,28 @@ Drop one file in `tests/checks/`. Its name is the check's name, its kind is what
 |---|---|---|
 | `name.js` | A script for `simrun eval` ([scripting.md](scripting.md)). The app is launched before it and quit after it | it doesn't throw, and the app is still running |
 | `name.sh` | A shell script (zsh, or what its `#!` line says) | it exits 0 |
-| `name.m` | A test program for the Simulator, built with `-fmodules` (importing a framework links it) and run with `simrun run` | it exits 0 |
 
-A `.sh` or `.m` check that exits 77 is skipped, its last line of output being the reason.
+A `.sh` check that exits 77 is skipped, its last line of output being the reason.
 
 Options go on `check:` lines in a comment near the top (`// check: app=SUI timeout=180`, `# check: own-server`):
 
 | Option | Effect |
 |---|---|
 | `app=Name` | `.js`: the app in `build/apps` to run it in |
-| `args="-a b"` | Launch arguments for the app or program |
+| `args="-a b"` | Launch arguments for the app |
 | `env=NAME=value` | An environment variable, repeatable. Variables that SimRun itself reads (`SIMRUND_*`) need `own-server` |
 | `timeout=120` | Seconds before it counts as failed |
 | `needs=network` | Skipped without it |
 | `min=26.0` | Skipped on an older iOS runtime |
 | `own-server` | A SimRun of its own: for a check that stops, kills or configures SimRun |
 | `own-server=a,b` | A SimRun of its own for these parts only: for those that change what a whole SimRun shares, such as the location, or that start SpringBoard, of which iOS 26.5 bears one at a time |
-| `parts=4` | A check made of Python tests: its classes run in that many groups at the same time |
+| `parts=classes` | A check made of Python tests: each class runs on its own, a long one in chunks, as `<check>-<class>-<chunk>` |
 | `parts=a,b` | `.sh`, `.js`: it runs once for each part at the same time, with the part's name in `PART`. |
+| `slow`, `slow=a,b` | It, or these parts, run only with `SLOW=1`, by name, or when a file changes that they cover |
+| `covers=src/a/,src/b/c` | What `CHANGED=1` runs it for: paths that start with one of these. `covers=part:src/a/` for one part, and a slow part has only its own |
 
 A shell script has `simrun` on its `PATH`, talking to the checks' SimRun, and these variables: `APPS` and `TESTS` (`build/apps`,
-`build/tests`), `CHECKS` (`build/checks`), `ROOT` (the checkout), `TMP` (a directory of its own, deleted afterwards), `PROFILE` (a
+`build/tests`), `ROOT` (the checkout), `TMP` (a directory of its own, deleted afterwards), `PROFILE` (a
 profile name of its own: pass it to `simrun run -p`), `RUNTIME_VERSION`, `SIMRUN_DATA` and `SIMRUND_LOG`.
 
 The Mac may be busy with other work. Wait for a condition, never for a time; actions and assertions in scripts wait 20 s.
