@@ -54,6 +54,7 @@ cp $TESTS/crashtest $TMP/$last
 reports+=($written{10..34}.ips)
 touch -t 202001010000 $written{10..33}.ips
 print -n '{}\n{"pid":' > ${written}34.ips
+touch -t 203801010000 ${written}34.ips   # still new, however long a busy Mac takes until the crash
 simrun run $TMP/$last segv 2> $TMP/err
 report
 has "full report: " "simrun run beside 24 reports and one that is still being written"
