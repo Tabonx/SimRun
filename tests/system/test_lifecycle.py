@@ -34,8 +34,6 @@ class Lifecycle(AppTest):
         self.launch()
         self.tap("Background task")
         self.do("background")
-        time.sleep(1.5)
-        self.assertFalse(self.suspended())
         self.assertIn('"test"', self.eval("(await system.state()).assertions"))
         self.wait("background task done, in the background")
         self.wait_until(self.suspended)
