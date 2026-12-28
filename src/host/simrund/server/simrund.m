@@ -96,6 +96,7 @@ void SRLog(NSString *fmt, ...) {
   return NSTerminateCancel;
 }
 - (void)applicationWillTerminate:(NSNotification *)n {
+  [self stopListening];
   for (SRRequest *r in _runs.running) {
     r.endedBecause = @"SimRun was stopped";
     [self record:r];
@@ -115,9 +116,6 @@ void SRLog(NSString *fmt, ...) {
     if (ns.pid > 0) {
       kill(ns.pid, SIGTERM);
     }
-  }
-  if (_listenFd >= 0 && _socketPath) {
-    unlink(_socketPath.fileSystemRepresentation);
   }
 }
 
@@ -263,6 +261,7 @@ static BOOL ProcessGone(pid_t pid) {
                     @"instances": @(_runs.running.count), @"protocol": @SIMRUND_PROTOCOL }];
 }
 - (void)stopRequest:(NSDictionary *)d client:(SRClient *)client {
+  [self stopListening];
   [client finish:@{ @"ok": @YES }];
   [client flush];
   LOG(@"stopped by a client");
