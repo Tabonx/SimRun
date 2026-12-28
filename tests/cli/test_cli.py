@@ -347,7 +347,8 @@ class Scripts(unittest.TestCase):
                     await app.tap(x + width / 2, y + height / 2, { settle: false })""")
                 warning = simrun("screenshot", "SUI", "-o", pushing).stderr
                 if moves:
-                    self.assertIn("still moving", warning)
+                    self.assertIn("hadn't come to rest", warning)
+                    self.assertNotIn("moving", simrun_json("screenshot", "SUI", "--now", "-o", pushing)[1])
                     continue
                 self.assertEqual(warning, "")
                 self.assertEqual(simrun("eval", "SUI", "app.getByText('Detail 1').isVisible()").stdout, "true\n")

@@ -142,7 +142,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       // which doesn't count as using it. settings: those not at their default. stays: the orientation it keeps though the device is
       // held in another, "" if it turns or has asked for one. privacy: as it told last.
       @"conditions": Action(@selector(conditionsRequest:client:), @{ @"instance": String, @"profile?": String }),
-      // { png, scale } once nothing moves, or at once with now. scale: pixels a point, at most and by default its own.
+      // { png, scale, moving? } once nothing moves or the wait for it ends, or at once with now. scale: pixels a point, at most and by default its own.
       @"screenshot": Action(@selector(screenshotRequest:client:), @{
         @"instance": String, @"profile?": String, @"scale?": Number, @"now?": Bool,
       }),

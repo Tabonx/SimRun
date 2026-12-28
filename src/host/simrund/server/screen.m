@@ -28,19 +28,24 @@
   }
   double own = r.session.screenScale ?: 1, asked = preview ? SRSeconds(d, @"height", 600) / (r.session.screenSize.height ?: 600) : SRSeconds(d, @"scale", own);
   double scale = asked > 0 ? MIN(asked, own) : own;
-  void (^take)(BOOL, BOOL) = ^(BOOL gone, BOOL still) {
+  void (^take)(BOOL, NSNumber *) = ^(BOOL gone, NSNumber *moving) {
     if (gone || r.exitStatus) {
       [self tell:client goneApp:r when:@"before its picture was taken"];
       return;
     }
     [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:scale then:^(NSData *image) {
-      [client finish:preview ? (image ? @{ @"jpeg": image, @"drawn": @(drawn) } : @{}) : image ? @{ @"png": image, @"scale": @(scale), @"moving": @(!still) }
-                           : SRError(@"failed", @"%@ hasn't shown anything yet", r.title)];
+      if (preview) {
+        [client finish:image ? @{ @"jpeg": image, @"drawn": @(drawn) } : @{}];
+        return;
+      }
+      NSMutableDictionary *reply = image ? [@{ @"png": image, @"scale": @(scale) } mutableCopy] : nil;
+      reply[@"moving"] = moving;
+      [client finish:reply ?: SRError(@"failed", @"%@ hasn't shown anything yet", r.title)];
     }];
   };
   // A manual clock stands still between scripts: what there is to see is what the last one left.
   if (preview || [d[@"now"] isEqual:@YES] || r.session.suspended || [r.env containsObject:@"CLOCK_RATE=manual"]) {
-    take(NO, YES);
+    take(NO, nil);
   } else {
     [self whenSettled:r do:take];
   }
@@ -48,23 +53,23 @@
 
 // Once nothing moves on the app's screen and no request is under way (app.waitForIdle()), or a second after that gives up:
 // the main thread may be blocked.
-- (void)whenSettled:(SRRequest *)r do:(void (^)(BOOL gone, BOOL still))block {
+- (void)whenSettled:(SRRequest *)r do:(void (^)(BOOL gone, NSNumber *moving))block {
   __block BOOL done = NO;
   __block SRScriptRun *run = nil;
-  void (^once)(BOOL, BOOL) = ^(BOOL gone, BOOL still) {
+  void (^once)(BOOL, BOOL) = ^(BOOL gone, BOOL moving) {
     if (!done) {
       done = YES;
       run = nil;
-      block(gone, still);
+      block(gone, @(moving));
     }
   };
   run = [r.session runScript:@"return await app.waitForIdle({ resume: true })" flags:0 output:^(NSString *key, NSString *text) {
     dispatch_async(dispatch_get_main_queue(), ^{
-      once([key isEqual:@"gone"], [key isEqual:@"result"] && [text isEqual:@"true"]);
+      once([key isEqual:@"gone"], ![key isEqual:@"result"] || ![text isEqual:@"true"]);
     });
   }];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, run ? (int64_t)(([self longestWaitOf:r] + 1) * NSEC_PER_SEC) : 0), dispatch_get_main_queue(), ^{
-    once(NO, NO);
+    once(NO, YES);
   });
 }
 
