@@ -63,11 +63,11 @@ static NSString *Unwritable(NSString *path) {
     return nil;
   }
   NSString *problem = (video ? Unwritable(video) : nil) ?: (sheet ? Unwritable(sheet) : nil);
-  _file = video ?: [NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingString:@".mp4"]];
+  NSString *folder = video.stringByDeletingLastPathComponent ?: NSTemporaryDirectory();
+  BOOL mov = video && [video.pathExtension caseInsensitiveCompare:@"mov"] == NSOrderedSame;
+  _file = [folder stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingPathExtension:mov ? @"mov" : @"mp4"]];
   if (!problem) {
-    [NSFileManager.defaultManager removeItemAtPath:_file error:nil];
     NSError *e = nil;
-    BOOL mov = [_file.pathExtension caseInsensitiveCompare:@"mov"] == NSOrderedSame;
     _writer = [AVAssetWriter assetWriterWithURL:[NSURL fileURLWithPath:_file] fileType:mov ? AVFileTypeQuickTimeMovie : AVFileTypeMPEG4 error:&e];
     problem = _writer ? nil : e.localizedDescription;
   }
@@ -139,6 +139,7 @@ static NSString *Unwritable(NSString *path) {
   dispatch_async(_queue, ^{
     if (!self->_times.count) {
       [self->_writer cancelWriting];
+      [NSFileManager.defaultManager removeItemAtPath:self->_file error:nil];
       done(@{ @"error": self->_writer.error.localizedDescription ?: @"The app has drawn nothing" });
       return;
     }
@@ -147,12 +148,14 @@ static NSString *Unwritable(NSString *path) {
     [self->_writer endSessionAtSourceTime:end];
     [self->_writer finishWritingWithCompletionHandler:^{
       NSString *problem = self->_writer.status == AVAssetWriterStatusCompleted ? nil : self->_writer.error.localizedDescription ?: @"unknown";
-      if (!problem && self->_sheet) {
-        problem = [self drawSheet];
+      NSString *sheetProblem = !problem && self->_sheet ? [self drawSheet] : nil;
+      if (!problem && self->_video && rename(self->_file.fileSystemRepresentation, self->_video.fileSystemRepresentation)) {
+        problem = [NSString stringWithFormat:@"Can't write %@: %s", self->_video, strerror(errno)];
       }
-      if (!self->_video) {
+      if (problem || !self->_video) {
         [NSFileManager.defaultManager removeItemAtPath:self->_file error:nil];
       }
+      problem = problem ?: sheetProblem;
       NSMutableDictionary *recording = [@{ @"frames": @(self->_times.count), @"seconds": @(CMTimeGetSeconds(end)) } mutableCopy];
       recording[@"video"] = self->_video;
       recording[@"sheet"] = self->_sheet;

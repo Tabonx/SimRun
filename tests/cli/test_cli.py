@@ -62,6 +62,23 @@ class Launching(unittest.TestCase):
     def tearDown(self):
         simrun("quit", "FailTest")
 
+    def test_refused_script_preserves_previous_video(self):
+        with mock.patch.dict(os.environ, SCRIPT_DISABLE="1"):
+            self.assertEqual(launch(FAIL_TEST)[0], 0)
+        with tempfile.TemporaryDirectory() as folder:
+            video = os.path.join(folder, "previous.mp4")
+            with open(video, "wb") as file:
+                file.write(b"previous")
+            done = simrun("eval", "FailTest", "--video", video, "1")
+            self.assertIn("SCRIPT_DISABLE", done.stderr)
+            self.assertNotEqual(done.returncode, 0)
+            simrun("quit", "FailTest")
+            self.assertEqual(launch(FAIL_TEST)[0], 0)
+            with open(video, "rb") as file:
+                self.assertEqual(file.read(), b"previous")
+            self.assertEqual(simrun("eval", "FailTest", "--video", video, "1").returncode, 0)
+            self.assertGreater(os.path.getsize(video), len(b"previous"))
+
     def failure(self, code, status, *args):
         got, reply = launch(*args)
         self.assertEqual((reply["error"]["code"], got), (code, status), reply)
