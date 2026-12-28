@@ -288,11 +288,6 @@ class Runner:
             raise SystemExit(f'no installed iOS runtime {spec or ""}: there is ' + (', '.join(f"{r['name']} ({r['buildversion']})" for r in ios) or 'none'))
         return max(found, key=lambda r: version(r['version']))
 
-    def stop(self, server):
-        left = server.stop()
-        self.hooks.update(tail(os.path.join(server.env['SIMRUN_DATA'], 'hooks.log'), 1000000))
-        return left
-
     def spawn(self, argv, env, out):
         with self.lock:
             if self.stopping:
@@ -374,7 +369,7 @@ class Runner:
         except Exception as e:
             result, why = 'FAIL', f'{type(e).__name__}: {e}'
         if server is not self.shared:
-            left = self.stop(server)
+            left = server.stop()
             if left and result == 'ok':
                 result, why = 'FAIL', 'processes outlived SimRun: ' + '; '.join(left)
             if os.path.exists(server.env['SIMRUND_LOG']):
@@ -462,7 +457,9 @@ class Runner:
 
     def close(self):
         self.end_all()
-        left = self.stop(self.shared)
+        left = self.shared.stop()
+        for log in glob.glob(os.path.join(self.tmp, '*', '*', 'hooks.log')):
+            self.hooks.update(tail(log, 1000000))
         if os.path.exists(self.shared.env['SIMRUND_LOG']):
             shutil.copy(self.shared.env['SIMRUND_LOG'], os.path.join(RESULTS, f"simrund-{self.runtime['version']}.log"))
         shutil.rmtree(self.tmp, ignore_errors=True)
