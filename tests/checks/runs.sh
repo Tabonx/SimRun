@@ -39,7 +39,7 @@ python3 $TMP/node_modules/@anthropic-ai/claude-agent-sdk/cli.js sdk && [[ $(run 
 simrun quit Hello -p sdk || fail "quit"
 [[ $(run plain owner) != (python3|Python|build*) ]] || fail "a plain script is an owner"
 waits '(( $(ls $runs/old-* | wc -l) == 50 ))' "old runs pile up"
-[[ $(cd $runs; print mine-*) == $(print mine-{20..69}.plist) ]] || fail "newer runs pushed out a person's, or not the oldest first: $(cd $runs; print mine-*)"
+waits '[[ $(cd $runs; print mine-*) == $(print mine-{20..69}.plist) ]]' "newer runs pushed out a person's, or not the oldest first"
 
 first=$(run agent launchID)
 simrun relaunch Hello -p agent > /dev/null || fail "relaunch"
