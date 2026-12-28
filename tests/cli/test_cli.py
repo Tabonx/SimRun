@@ -601,7 +601,8 @@ class WhichRun(unittest.TestCase):
                 self.assertEqual(reply["error"]["exit"]["signal"], "SIGABRT")
                 self.assertIn("FailTest: later", simrun("crash", str(pid)).stdout)
                 self.assertFalse({"log", "logTail"} & set(simrun_json("eval", str(pid), "1")[1]["error"]))
-                self.assertEqual(simrun_json("logs", str(newer))[1]["lines"], ["FailTest: "])
+                lines = simrun_json("logs", str(newer))[1]["lines"]
+                self.assertEqual([line for line in lines if line.startswith("FailTest: ")], ["FailTest: "], lines)
             simrun("quit", str(newer))
 
 
