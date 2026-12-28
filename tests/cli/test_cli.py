@@ -39,7 +39,7 @@ def block(app, seconds):
 
 @contextlib.contextmanager
 def hanging(pid):
-    """The app doesn't answer in here; SimRun kills it 5 s after it asked it to quit."""
+    """The app doesn't answer in here; SimRun kills it 2 s after it asked it to quit."""
     os.kill(pid, signal.SIGSTOP)
     try:
         yield
@@ -82,6 +82,22 @@ class Launching(unittest.TestCase):
         self.assertEqual((reply["error"]["code"], got), (code, status), reply)
         self.assertNotIn("FailTest", running())
         return reply["error"]
+
+    def test_keeps_to_its_limits_when_the_app_hangs(self):
+        launch(FAIL_TEST)
+        script = block("FailTest", 30)
+        self.addCleanup(script.wait)
+        start = time.time()
+        status, reply = simrun_json("eval", "FailTest", "--timeout", "1", "--snapshot", "1")
+        self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
+        self.assertIn("FailTest hangs", reply["error"]["message"])
+        self.assertLess(time.time() - start, 3)
+        start = time.time()
+        done = simrun("quit", "FailTest")
+        self.assertLess(time.time() - start, 4)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("FailTest hangs", done.stderr)
+        self.assertNotIn("FailTest", running())
 
     def test_usable_and_outlives_the_client(self):
         status, app = launch(FAIL_TEST)

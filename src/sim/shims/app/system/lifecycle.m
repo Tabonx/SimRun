@@ -152,6 +152,10 @@ static void SRTellSimRun(uint32_t what) {
   mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL);
 }
 
+void SRLifecycleEnding(void) {
+  SRTellSimRun(SR_APP_ENDING);
+}
+
 // An app that plays sound in the background goes on for as long as it plays.
 static BOOL SRPlaysInBackground(void) {
   if (![[NSBundle.mainBundle objectForInfoDictionaryKey:@"UIBackgroundModes"] containsObject:@"audio"]) {

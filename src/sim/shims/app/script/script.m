@@ -159,7 +159,10 @@ static void SRReceive(void) {
       continue;
     }
     if (h->msgh_id == SR_MSG_APP_TERMINATE) {   // system/
-      SRScenesTerminate();
+      dispatch_async(dispatch_get_main_queue(), ^{
+        SRLifecycleEnding();
+        SRScenesTerminate();
+      });
       continue;
     }
     if (h->msgh_id == SR_MSG_CONDITIONS) {   // system/

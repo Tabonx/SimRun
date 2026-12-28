@@ -86,8 +86,11 @@ static int Tell(NSString *action, NSString *app, NSDictionary *options, NSString
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }
+  NSString *warning = reply[@"warning"];
   if (gJSON) {
-    PrintJSON(@{ done: @YES });
+    PrintJSON(warning ? @{ done: @YES, @"warning": warning } : @{ done: @YES });
+  } else if (warning) {
+    fprintf(stderr, "warning: %s\n", warning.UTF8String);
   }
   return kOK;
 }

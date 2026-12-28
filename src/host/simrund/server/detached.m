@@ -523,8 +523,8 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
           [recorder stop:^(NSDictionary *recording) {}];
           [weakSelf tell:client goneApp:r when:@"before the script finished"];
         } else if ([key isEqual:@"stuck"]) {
-          finish(SRError(@"timeout", @"%@, and can't be stopped: %@'s main thread is busy with something else. If it stays so, "
-                                              "quit the app", text, r.title));
+          finish(SRError(@"timeout", @"%@, and can't be stopped: %@ hangs, its main thread is busy with something else. If it stays "
+                                              "so, quit the app", text, r.title));
         } else if (timedOut && [key isEqual:@"exception"]) {
           finish(@{ key: text, @"code": @"timeout" });
         } else {

@@ -26,6 +26,7 @@ SR_HIDDEN NSString *SRStateFile(NSString *name);   // a file of SimRun's in the 
 // lifecycle.m: a script runs in the app, or no longer does. The app isn't suspended meanwhile.
 void SRLifecycleScriptStarted(void);
 SR_HIDDEN void SRLifecycleScriptEnded(void);
+SR_HIDDEN void SRLifecycleEnding(void);       // the main thread has taken SimRun's request to end
 SR_HIDDEN void SRLifecycleSceneMade(void);   // the app's first scene is being made, in front
 SR_HIDDEN BOOL SRIsForeground(void);
 // Moves the app to the foreground (or leaves it where it is) and has UIKit handle `action`.

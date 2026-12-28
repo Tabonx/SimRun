@@ -392,6 +392,9 @@ static JSContext *SRContext(void) {
     }
   }
   _cancelled = YES;
+  if (text) {
+    _emit(SR_SCRIPT_CANCELLING, @"");
+  }
   SRCancelTouches();
   if (!_ended) {
     [self end:SR_SCRIPT_EXCEPTION text:text ?: @"cancelled"];

@@ -45,6 +45,7 @@ static const NSTimeInterval kLate = 5;
   BOOL _forgetting;
   NSSize _contentSize;
   BOOL _takesScripts;
+  BOOL _ending;                        // its main thread has taken SR_MSG_APP_TERMINATE
   BOOL _late;                          // it has had its time to draw something
   BOOL _placed, _brought, _tookOver;   // the window has had a place; a person has brought it to the front, and taken over
   BOOL _attended;                      // as last told
@@ -369,12 +370,19 @@ static const NSTimeInterval kLate = 5;
   }
   pid_t pid = _pid;
   __weak SRSession *weakSelf = self;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((told ? 5 : 1.5) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-    SRSession *s = weakSelf;
-    if (s && !s->_exited && s->_pid == pid) {
-      kill(pid, SIGKILL);
-    }
-  });
+  void (^killAfter)(double, BOOL) = ^(double seconds, BOOL onlyHung) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      SRSession *s = weakSelf;
+      if (s && !s->_exited && s->_pid == pid && !(onlyHung && s->_ending)) {
+        s->_hung |= onlyHung;
+        kill(pid, SIGKILL);
+      }
+    });
+  };
+  if (told) {
+    killAfter(2, YES);
+  }
+  killAfter(told ? 5 : 1.5, NO);
 }
 
 // ---- suspension (protocol.h SR_MSG_APP_STATE, docs/system.md)
@@ -387,7 +395,9 @@ static const NSTimeInterval kLate = 5;
   return NO;
 }
 - (void)appWants:(uint32_t)what {
-  if (what == SR_APP_EXPIRED) {
+  if (what == SR_APP_ENDING) {
+    _ending = YES;
+  } else if (what == SR_APP_EXPIRED) {
     _expired = YES;
     kill(_pid, SIGKILL);
   } else if (what == SR_APP_SUSPEND && !_terminated && !self.runsScript) {
