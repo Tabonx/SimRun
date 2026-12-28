@@ -93,6 +93,10 @@ ns_t *ns_for_pid(pid_t pid) {   // caller holds gLock
   return NULL;
 }
 static void ns_note(ns_t *n, audit_token_t asker) {   // caller holds gLock
+  pid_t app = audit_token_to_pid(n->app);
+  if (!app || app == audit_token_to_pid(asker)) {   // exec changes the token
+    n->app = asker;
+  }
   for (size_t i = 0; i < n->count; i++) {
     if (audit_token_to_pid(n->members[i]) == audit_token_to_pid(asker)) {
       n->members[i] = asker;
@@ -105,9 +109,6 @@ static void ns_note(ns_t *n, audit_token_t asker) {   // caller holds gLock
     if (still_running(&n->members[i])) {
       n->members[live++] = n->members[i];
     }
-  }
-  if (!audit_token_to_pid(n->app)) {
-    n->app = asker;
   }
   if (live == n->count) {
     audit_token_t *members = realloc(n->members, (live + 1) * sizeof *members);
@@ -453,7 +454,6 @@ static void handle_ctl(mach_msg_header_t *h) {
       ensure_daemon(&gGlobal, m->name);
       pthread_mutex_lock(&gLock);
       mach_port_t p = lookup_in(&gGlobal, m->name, NULL);
-      pthread_mutex_unlock(&gLock);
       simns_port_msg_t r = {0};
       r.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0) | (p ? MACH_MSGH_BITS_COMPLEX : 0);
       r.h.msgh_size = sizeof r;
@@ -464,6 +464,7 @@ static void handle_ctl(mach_msg_header_t *h) {
       r.port.disposition = MACH_MSG_TYPE_COPY_SEND;
       r.port.type = MACH_MSG_PORT_DESCRIPTOR;
       kern_return_t kr = mach_msg(&r.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof r, 0, 0, 1000, 0);
+      pthread_mutex_unlock(&gLock);
       L("ctl lookup %s -> %s (reply kr=%x)", m->name, p ? "OK" : "MISSING", kr);
       break;
     }

@@ -30,7 +30,7 @@ typedef struct entry {
 typedef struct ns {
   mach_port_t port;
   entry_t *entries;
-  audit_token_t app;      // the first caller, never replaced by one of its helpers
+  audit_token_t app;      // the first caller
   audit_token_t *members;
   size_t count;
   struct ns *outer;       // where to look next

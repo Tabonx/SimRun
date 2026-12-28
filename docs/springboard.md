@@ -26,7 +26,7 @@ shows the Home Screen, the Lock Screen or the app.
    with the app.
 
 - SpringBoard wants daemons that would confuse an app, such as lsd and installd. simns shows them to it and its helpers only
-  (`kShellDaemons`).
+  (`ShellOnly` in `daemons.h`).
 - The app starts tccd and usernotificationsd itself, with empty records each time.
 - launchd knows the services of a job before it runs, and SpringBoard looks up its own while it starts. The app declares them
   first (`SIMNS_MSG_DECLARE`).
