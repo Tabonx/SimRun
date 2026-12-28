@@ -12,9 +12,6 @@
 - (void)show:(SRPageRow *)row;
 @end
 
-// nil if `reply` says that what `request` names is deleted. A server from before an update answers a running profile without `error`.
-NSString *SRWhyNotDeleted(NSDictionary *request, NSDictionary *reply);
-
 @interface SRAppPage : NSObject
 - (instancetype)initWithWindow:(NSWindow *)window;
 @property(copy) dispatch_block_t onChange;

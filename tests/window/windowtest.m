@@ -12,7 +12,6 @@
 #import "inspector/layers.h"
 #import "inspector/layerscene.h"
 #import "inspector/log.h"
-#import "interface/clitool.h"
 #import "interface/installed.h"
 #import "run/question.h"
 #import "running/running.h"
@@ -110,9 +109,6 @@ static void TestControl(void) {
   [view insertText:@"typed" replacementRange:NSMakeRange(NSNotFound, 0)];
   [view tryToPerform:@selector(paste:) with:nil];
   Expect(!Got().length && !s.attended && !s.lastInput, @"an agent's app gets what a person does while they only look");
-  sr_input_msg_t remote = { .kind = SR_IN_TOUCH_BEGAN };
-  [s sendInput:&remote];
-  Expect([Got() isEqual:@"touch"] && !s.inControl, @"a remote viewer's input is lost, or takes over the window");
   [s takeOver:nil];
   [view mouseUp:Mouse(NSEventTypeLeftMouseUp)];
   Expect(!Got().length && s.attended && told == 1, @"taking over lifts a touch that never began");
@@ -301,8 +297,8 @@ static void TestAgent(void) {
   NSDictionary *run = @{ @"launchID": @"ID-1", @"title": @"Showcase", @"bundleID": @"a.b", @"app": @"/x/Showcase.app", @"cwd": @"/x", @"branch": @"main", @"profile": @"dark",
                          @"device": @"iPhone 17", @"runtime": @"iOS 27.3", @"log": @"/x/s.log",
                          @"exit": @{ @"reason": @"crashed (SIGTRAP)", @"why": @"Index out of range", @"where": @"Feed.swift:88", @"report": @"/r/S.ips", @"explanation": @"SECRET" } };
-  NSDictionary *request = @{ @"argv": @[ @"/x/Showcase.app", @"-mock", @"--token=SECRET", @"-key", @"SECRET", @"-with space SECRET" ], @"env": @[ @"INHERITED=SECRET", @"API=SECRET" ],
-                             @"named": @[ @"API" ], @"variables": @{ @"TOKEN": @"SECRET" }, @"launch": @{ @"name": @"openurl", @"args": @{ @"url": @"app://SECRET" } } };
+  NSDictionary *request = @{ @"argv": @[ @"/x/Showcase.app", @"-mock", @"--token=SECRET", @"-key", @"SECRET", @"-with space SECRET" ], @"env": @[ @"INHERITED=SECRET" ],
+                             @"variables": @{ @"TOKEN": @"SECRET", @"API": @"SECRET" }, @"launch": @{ @"name": @"openurl", @"args": @{ @"url": @"app://SECRET" } } };
   NSDictionary *conditions = @{ @"settings": @{ @"appearance": @"dark", @"operator-name": @"O'Two $HOME" }, @"location": @{ @"latitude": @-33.8688, @"longitude": @151.2093 },
                                 @"privacy": @{ @"camera": @"denied", @"photos": @"not asked", @"location": @"allowed" }, @"date": [NSDate dateWithTimeIntervalSince1970:1769851800] };
   NSString *text = SRRunForAgent(run, request, conditions, @"SIMRUND_SOCKET='/tmp/s.sock' simrun");
@@ -1271,7 +1267,7 @@ static void TestInterface(NSString *dir) {
   Expect([opened isEqual:@[ @"-n", own, @"--args", @"--settings" ]], @"a run's window opens another SimRun than its own, such as the published one");
   Expect([environment isEqual:@{ @"SIMRUN_PUBLISH_HOME": dir }], @"the SimRun it opens gets none of the server's variables");
 
-  NSString *agent = [dir stringByAppendingFormat:@"/Library/LaunchAgents/%@.plist", SRAppID()], *helper = [published stringByAppendingPathComponent:@"Contents/Helpers/simrun"];
+  NSString *agent = [dir stringByAppendingFormat:@"/Library/LaunchAgents/%@.plist", SRAppID()];
   NSString * (^starts)(void) = ^{
     return [[NSDictionary dictionaryWithContentsOfFile:agent][@"ProgramArguments"] firstObject];
   };
@@ -1283,11 +1279,6 @@ static void TestInterface(NSString *dir) {
   own = @"/elsewhere/SimRun.app";
   [SRLoginItem update];
   Expect([starts() isEqual:@"/elsewhere/SimRun.app/Contents/MacOS/SimRun"], @"the login item starts a SimRun that has moved");
-
-  own = published;
-  [NSFileManager.defaultManager createDirectoryAtPath:helper.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-  [NSFileManager.defaultManager createFileAtPath:helper contents:nil attributes:@{ NSFilePosixPermissions: @0755 }];
-  Expect(!SRCommandLineTool.canInstall, @"SimRun Dev offers to install the simrun command");
   method_setImplementation(path, realPath);
   method_setImplementation(open, realOpen);
 }

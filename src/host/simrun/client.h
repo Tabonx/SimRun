@@ -13,8 +13,8 @@ NSDictionary *Error(NSString *code, NSString *fmt, ...) NS_FORMAT_FUNCTION(2, 3)
 int Connect(BOOL start, NSDictionary **err);
 // Sends `req` over one and waits for its outcome: the last message SimRun sends, or an Error().
 // `timeout` (s, 0: none) is how long SimRun may stay silent. The messages before the last (a script's console
-// lines, say) go to `progress`. `opened` gets the socket: shutdown() on it, from another thread, ends the wait.
-NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message), void (^opened)(int sock));
+// lines, say) go to `progress`.
+NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message));
 NSDictionary *Request(NSDictionary *req, BOOL start);   // Ask() for a quick answer
 NSDictionary *WithAppPaths(NSDictionary *req);   // as Ask() sends it: an app's path made absolute
 // When the SimRun that runs is another one than ours, such as the version before an update: it quits if nothing runs in
@@ -89,5 +89,4 @@ int BackgroundTasks(NSArray<NSString *> *args);
 int Store(NSArray<NSString *> *args);
 int ICloud(NSArray<NSString *> *args);
 int AddMedia(NSArray<NSString *> *args);
-int MCP(NSArray<NSString *> *args);        // mcp.m
 int Skill(NSArray<NSString *> *args);      // skill.m

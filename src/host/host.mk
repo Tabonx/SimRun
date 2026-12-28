@@ -1,57 +1,25 @@
 # src/host/host.mk — the Mac side: SimRun.app (simrund, the server and the interface, with everything it carries) and the
 # simrun command line.
 
-# make REMOTE=0 leaves out remote control, and so the download of WebRTC. The stamp relinks simrund after a switch.
-REMOTE       ?= 1
-REMOTE_STAMP := $(OBJ)/remote-$(REMOTE)
-$(REMOTE_STAMP):
-	@mkdir -p $(@D) && rm -f $(OBJ)/remote-* && touch $@
-
-# Google's WebRTC, for remote control (remote.md): prebuilt for macOS by github.com/stasel/WebRTC, downloaded into
-# vendor/ and checked against its checksum (mk/fetch-webrtc.sh). SimRun links it, and carries it, without its headers,
-# in Contents/Frameworks.
-WEBRTC_VERSION := 154.0.0
-WEBRTC_ZIP     := WebRTC-M154.xcframework.zip
-WEBRTC_SHA256  := a2bcdda93578c82452ceb6e49d54a2746e1bcb4caf7c2fa601ffac8028b58c16
-WEBRTC         := vendor/WebRTC.framework
-WEBRTC_STAMP   := vendor/.webrtc-$(WEBRTC_VERSION)
-$(WEBRTC_STAMP): mk/fetch-webrtc.sh
-	@rm -f vendor/.webrtc-*
-	@mk/fetch-webrtc.sh $(WEBRTC_VERSION) $(WEBRTC_ZIP) $(WEBRTC_SHA256) $(WEBRTC) && touch $@
-$(BUILD)/WebRTC.framework: $(WEBRTC_STAMP)
-	@rm -rf $@ && ditto $(WEBRTC) $@
-	@cd $@ && rm -rf Headers Modules Versions/A/Headers Versions/A/Modules
-
 # simrund, one folder per part: server/ (the process: SRServer, its menus and clients), device/ (the simulated iPhone and
 # Apple Watch: runtimes, device types, data containers, pairing), sim2host/ (the Mac-side services each simns publishes
 # to the apps), apps/ (the builds and data of apps), session/ (a running app), interface/ (the other process), hub/ (its
-# window), run/ (how a person starts an app), inspector/ (what a person sees and changes beside a run's window) and
-# remote/ (remote control); imports across folders name the folder. It finds WebRTC.framework in the app's Frameworks, or in
-# vendor/ when run as build/bin/simrund.
+# window), run/ (how a person starts an app) and inspector/ (what a person sees and changes beside a run's window);
+# imports across folders name the folder.
 SIMRUND_SRC := $(wildcard src/host/simrund/*/*.m)
-ifeq ($(REMOTE),0)
-SIMRUND_SRC := $(filter-out src/host/simrund/remote/%,$(SIMRUND_SRC)) src/host/simrund/remote/none.m
-else
-SIMRUND_SRC := $(filter-out %/remote/none.m,$(SIMRUND_SRC))
-REMOTE_NEEDS := $(WEBRTC_STAMP)
-REMOTE_LINK  := -Fvendor -framework WebRTC
-REMOTE_PARTS := Contents/Resources/=resources/remote.html Contents/Frameworks/=$(BUILD)/WebRTC.framework
-endif
 # running/ (what runs on this Mac: running.h) is shared with simrun
 RUNNING_OBJ := $(call mac_objs,src/host/running/running.m)
 # png/ (screenshots as files: png.h) too
 PNG_OBJ := $(call mac_objs,src/host/png/png.m)
 $(PNG_OBJ): CFLAGS += -O2 -Wall
 SIMRUND_OBJ := $(call mac_objs,$(SIMRUND_SRC) src/sim/shims/template/dyld.c src/sim/shims/template/loading.c) $(RUNNING_OBJ) $(PNG_OBJ)
-$(OBJ)/mac/src/host/simrund/%.o: CPPFLAGS += -Isrc/host/simrund -Isrc/host -Isrc/sim/shims/template -Fvendor
-$(filter $(OBJ)/mac/src/host/simrund/remote/%,$(SIMRUND_OBJ)): | $(REMOTE_NEEDS)
-SIMRUND_LINK := $(REMOTE_LINK) -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
+$(OBJ)/mac/src/host/simrund/%.o: CPPFLAGS += -Isrc/host/simrund -Isrc/host -Isrc/sim/shims/template
+SIMRUND_LINK := -framework Cocoa -framework QuartzCore -framework IOSurface -framework Metal \
   -framework UniformTypeIdentifiers -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreImage \
   -framework VideoToolbox -framework IOKit -framework Security \
-  -framework SystemConfiguration -framework Network -framework UserNotifications -framework CoreVideo -lz
-$(BIN)/simrund: $(SIMRUND_OBJ) $(REMOTE_STAMP) $(REMOTE_NEEDS) | $(BIN)
-	$(MAC_LINK) $(SIMRUND_OBJ) $(SIMRUND_LINK) \
-	  -Wl,-rpath,@executable_path/../Frameworks -Wl,-rpath,@executable_path/../../../../Frameworks -Wl,-rpath,@executable_path/../../vendor -o $@
+  -framework SystemConfiguration -framework UserNotifications -framework CoreVideo -lz
+$(BIN)/simrund: $(SIMRUND_OBJ) | $(BIN)
+	$(MAC_LINK) $(SIMRUND_OBJ) $(SIMRUND_LINK) -o $@
 
 # A build is "SimRun Dev", an app of its own beside the SimRun a person has installed. `make RELEASE=1`, for tools/publish and the
 # release workflow, makes that one, as resources/Info.plist has it, from the same programs.
@@ -83,8 +51,8 @@ $(ICON)/Assets.car: $(ICON_DOC)/icon.json
 	xcrun actool $(abspath $(ICON_DOC)) --compile $(abspath $(ICON)) --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
 	  --output-partial-info-plist $(abspath $(ICON))/partial.plist >/dev/null
 
-# SimRun.app: the executable, the simrun helper, simns, the sim-side libraries, the agent skill, the
-# remote-control page and WebRTC.framework (mk/bundle.sh assembles and signs it). Made again only when one of those
+# SimRun.app: the executable, the simrun helper, simns, the sim-side libraries and the agent
+# skill (mk/bundle.sh assembles and signs it). Made again only when one of those
 # changed: the bundle's time is when it was last made.
 APP := $(KIND)/SimRun.app
 SKILL_FILES := $(shell find skills -type f ! -name .DS_Store)
@@ -96,7 +64,7 @@ $(SERVER_INFO): $(APP_INFO)
 	@plutil -replace CFBundleIdentifier -string $$(plutil -extract CFBundleIdentifier raw $<).server $@ && plutil -remove CFBundleDocumentTypes $@
 	@plutil -insert LSUIElement -bool true $@   # else it flashes in the Dock at each start, before main.m says so
 $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
-        $(WATCHLIBS) $(SKILL_FILES) $(foreach p,$(REMOTE_PARTS),$(lastword $(subst =, ,$(p)))) mk/bundle.sh
+        $(WATCHLIBS) $(SKILL_FILES) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
 	  Contents/Info.plist=$(APP_INFO) \
 	  Contents/MacOS/SimRun=$(BIN)/simrund \
@@ -108,8 +76,7 @@ $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrun
 	  Contents/Helpers/=$(BIN)/simbox \
 	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns skills,Contents/Resources/=$(f)) \
 	  $(foreach f,$(BIN)/simns $(SIMLIBS),Contents/Resources/lib/=$(f)) \
-	  $(foreach f,$(WATCHLIBS),Contents/Resources/lib/watchos/=$(f)) \
-	  $(REMOTE_PARTS)
+	  $(foreach f,$(WATCHLIBS),Contents/Resources/lib/watchos/=$(f))
 	@touch $@
 	@echo "built $@"
 

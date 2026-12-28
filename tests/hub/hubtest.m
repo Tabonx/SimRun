@@ -67,11 +67,11 @@ static void Rules(void) {
                                  @"watched" : @NO,
                                  @"lastUsed" : [NSDate date]} mutableCopy];
   [watch take:look apps:@[ [item copy] ] of:group];
-  SRThing *legacy = group.all.firstObject;
-  Require(!legacy.canQuit && !legacy.canOpen && !legacy.leftBehind, @"A server without launch IDs is read only");
-  Require(!SRCanQuit(@[]) && !SRCanQuit(@[ legacy ]), @"No quit for empty or read-only selections");
+  SRThing *listed = group.all.firstObject;
+  Require(!listed.canQuit && !listed.canOpen && !listed.leftBehind, @"A run of another version is read only");
+  Require(!SRCanQuit(@[]) && !SRCanQuit(@[ listed ]), @"No quit for empty or read-only selections");
   unsigned int seed = 41;
-  SRThing *previous = legacy;
+  SRThing *previous = listed;
   int launch = 1;
   for (int i = 0; i < 250; i++) {
     int flags = rand_r(&seed);
@@ -86,11 +86,11 @@ static void Rules(void) {
     SRThing *t = group.all.firstObject;
     Require(t.canOpen && t.canQuit && [t.instance isEqual:item[@"launchID"]], @"The launch must be addressable");
     Require(t.needsConfirmation == (attached || (!person && idle)), @"Idle agents and waiting terminals need a question");
-    Require(SRCanQuit(@[ t ]) && SRCanQuit(@[ t, legacy ]), @"A read-only run must not block Quit for the rest");
-    Require([SRQuitLabel(@[ t, legacy ]) isEqual:SRQuitLabel(@[ t ])], @"Only runs that can quit need confirmation");
+    Require(SRCanQuit(@[ t ]) && SRCanQuit(@[ t, listed ]), @"A read-only run must not block Quit for the rest");
+    Require([SRQuitLabel(@[ t, listed ]) isEqual:SRQuitLabel(@[ t ])], @"Only runs that can quit need confirmation");
     Require([SRQuitLabel(@[ t ]) isEqual:t.needsConfirmation ? @"Quit…" : @"Quit"], @"The inspector must show when Quit asks");
     Require(t.leftBehind == (!idle && !attached && !watched), @"Only unused runs may be reviewed");
-    Require((t == previous) == (!again && previous != legacy), @"A selection changed launches");
+    Require((t == previous) == (!again && previous != listed), @"A selection changed launches");
     Require(previous == t || (!previous.canQuit && !previous.canOpen), @"A replaced launch still takes commands");
     previous = t;
   }
@@ -188,20 +188,6 @@ static void Options(void) {
   Require([o.problem isEqual:@"=2"], @"A line without a name");
   [SRRunOptions forget:@"dev.test" profile:nil];
   Require(![SRRunOptions optionsFor:@"dev.test" profile:nil].words.count, @"Forgotten");
-}
-
-static void Deleted(void) {
-  NSDictionary *profile = @{@"action" : @"profiles", @"app" : @"dev.test", @"delete" : @[ @"dark" ]};
-  NSDictionary *state = @{@"action" : @"state", @"do" : @"delete", @"app" : @"dev.test", @"name" : @"signed-in"};
-  Require(!SRWhyNotDeleted(profile, @{@"id" : @"dev.test", @"deleted" : @[ @"dark" ]}), @"A deleted profile");
-  Require(!SRWhyNotDeleted(state, @{@"id" : @"dev.test", @"name" : @"signed-in"}), @"A deleted state");
-  for (NSDictionary *asked in @[ profile, state ]) {
-    NSString *why = SRWhyNotDeleted(asked, @{@"error" : @"No", @"code" : @"failed", @"deleted" : @[]});
-    Require([why isEqual:@"No"], why);
-    Require(SRWhyNotDeleted(asked, @{}) && SRWhyNotDeleted(asked, nil), @"A reply that doesn't say it is deleted");
-  }
-  NSString *why = SRWhyNotDeleted(profile, @{@"id" : @"dev.test", @"deleted" : @[], @"running" : @[ @"dark" ]});
-  Require([why containsString:@"A run is using it"], @"A server from before the update has no error for a running profile");
 }
 
 static NSString *Build(NSString *app, NSString *where, NSTimeInterval age) {
@@ -592,7 +578,6 @@ int main(int argc, char **argv) {
       [NSApplication sharedApplication];
       [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
       Options();
-      Deleted();
       AppPage(@(argv[2]));
       return 0;
     }

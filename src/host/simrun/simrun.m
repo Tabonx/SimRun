@@ -1,7 +1,7 @@
 // simrun — SimRun's command line: run iOS-Simulator apps in SimRun and manage them. A client of SimRun.app over its Unix
 // socket (simrund_proto.h); `run` starts SimRun, headless, when it isn't running. `simrun help` lists the commands.
 //
-// The commands with more to them have files of their own: launch.m, determinism.m, eval.m, state.m, mcp.m, skill.m.
+// The commands with more to them have files of their own: launch.m, determinism.m, eval.m, state.m, skill.m.
 //
 // `simrun run` behaves like running the app directly: its stdout/stderr go to this terminal, the exit status is the
 // app's, and Ctrl-C (or killing simrun) terminates the app.
@@ -164,8 +164,6 @@ static const char kUsageText[] =
   "  addmedia <pid | app> [-p <profile>] <file>...\n"
   "                             put images, videos and contacts (.vcf) in the photo library and the contacts, which all\n"
   "                             apps share\n"
-  "  mcp                        serve these commands as tools to a coding agent: a Model Context Protocol server on\n"
-  "                             stdin and stdout\n"
   "  pick <pid | app> [-p <profile>] [--timeout <s>] [--cancel | <path>...]\n"
   "                             answer the app's file picker as if these were chosen (a save picker: the file to\n"
   "                             write, or a folder to write into), or cancel it: the picker open now, else the\n"
@@ -200,10 +198,6 @@ static const char kUsageText[] =
   "                             the saved states; or delete one\n"
   "  runtimes                   the installed iOS and watchOS runtimes (* = what apps run on by default)\n"
   "  devices [-r <runtime>]     a runtime's device types (* = the default)\n"
-  "  remote [on | off | new-link]\n"
-  "                             the runs on a phone or in any browser: what crashed, logs, and the apps live.\n"
-  "                             Prints whether it's on and the link (anyone who has it can use the apps);\n"
-  "                             new-link makes the old ones stop working\n"
   "  status                     whether SimRun is running\n"
   "  stop                       quit SimRun and every app in it\n"
   "  crash [<pid | app>] [-p <profile>] [--list]\n"
@@ -215,7 +209,7 @@ static const char kUsageText[] =
   "                             (--project: ./.agents/skills/simrun; --dir: <dir>/simrun); --claude also links\n"
   "                             Claude Code's ~/.claude/skills/simrun (./.claude/skills/simrun) to it\n"
   "\n"
-  "Every command but mcp takes --json (run: with --detach): one JSON object on stdout, errors included.\n"
+  "Every command takes --json (run: with --detach): one JSON object on stdout, errors included.\n"
   "Exit status: 0 done, 1 failed (a script threw, say), 2 wrong arguments, 3 SimRun isn't running, 4 no such app,\n"
   "5 timed out, 6 the app exited or crashed, 7 it couldn't be started, 8 reload: the change needs a rebuild and a\n"
   "relaunch. run without --detach: the app's own.\n";
@@ -439,7 +433,7 @@ static int Pick(NSArray<NSString *> *args) {
   if (paths.count) {
     req[@"paths"] = paths;
   }
-  NSDictionary *reply = Ask(req, NO, timeout + 30, nil, nil);
+  NSDictionary *reply = Ask(req, NO, timeout + 30, nil);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }
@@ -723,51 +717,10 @@ static int Status(NSArray<NSString *> *args) {
   return off ? kNotRunning : kOK;
 }
 
-static int Remote(NSArray<NSString *> *args) {
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{}, nil, 0, 1, nil, rest)) {
+static int Stop(NSArray<NSString *> *args) {
+  if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
     return kUsage;
   }
-  NSString *sub = rest.firstObject;
-  NSMutableDictionary *req = [@{ @"action": @"remote" } mutableCopy];
-  if ([sub isEqualToString:@"on"]) {
-    req[@"enable"] = @YES;
-  } else if ([sub isEqualToString:@"off"]) {
-    req[@"enable"] = @NO;
-  } else if ([sub isEqualToString:@"new-link"]) {
-    req[@"reset"] = @YES;
-  } else if (sub) {
-    return Usage();
-  }
-  NSDictionary *reply = Request(req, [sub isEqualToString:@"on"]);   // turning it on starts SimRun
-  if (reply[@"error"]) {
-    return FailWith(reply, nil);
-  }
-  if (gJSON) {
-    PrintJSON(reply);
-    return kOK;
-  }
-  if (![reply[@"enabled"] boolValue]) {
-    Print(@"off");
-    return kOK;
-  }
-  long n = [reply[@"viewers"] longValue];
-  Print([NSString stringWithFormat:@"on, port %@, %ld viewer%s\n%@\n%@ (on this Mac)", reply[@"port"], n, n == 1 ? "" : "s",
-                                   reply[@"link"], reply[@"localLink"]]);
-  return kOK;
-}
-
-// Also when no server runs, or an older one is retired first: the interface then doesn't start one for the phone (docs/remote.md).
-static BOOL KeepStopped(NSArray<NSString *> *args) {
-  if (!Parse(args, @{}, nil, 0, 0, nil, nil)) {
-    return NO;
-  }
-  char stopped[1024];
-  simrund_stopped_path(stopped, sizeof stopped);
-  close(open(stopped, O_CREAT | O_WRONLY | O_CLOEXEC, 0600));
-  return YES;
-}
-static int Stop(NSArray<NSString *> *args) {
   NSDictionary *reply = Request(@{ @"action": @"stop" }, NO);
   BOOL off = [reply[@"code"] isEqual:@"not_running"];
   if (reply[@"error"] && !off) {
@@ -832,8 +785,6 @@ static const struct {
   { "webinspector", WebInspector, "the socket for WebKit's inspectors" },
   { "show", Show, "open an app's window" },
   { "hub", Hub, "open a window with all apps and simulators" },
-  { "remote", Remote, "use the running apps from a web browser" },
-  { "mcp", MCP, "serve all this as an MCP server" },
   { "skill", Skill, "print or install the skill for coding agents" },
   { "status", Status, "whether SimRun is running" },
   { "stop", Stop, "quit SimRun and every app in it" },
@@ -897,9 +848,6 @@ int main(int argc, char **argv) {
         BOOL help = [args isEqual:@[ @"--help" ]] || [args isEqual:@[ @"-h" ]];
         if (help && kCommands[i].run != Test) {   // which has a page of its own
           return Help(@[ cmd ]);
-        }
-        if (kCommands[i].run == Stop && !KeepStopped(args)) {
-          return kUsage;
         }
         FollowServer(argv);
         return kCommands[i].run(args);

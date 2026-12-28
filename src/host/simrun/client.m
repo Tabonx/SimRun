@@ -337,7 +337,7 @@ NSDictionary *WithAppPaths(NSDictionary *req) {
   return out;
 }
 
-NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message), void (^opened)(int sock)) {
+NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message)) {
   NSDictionary *err = nil;
   int s = Connect(start, &err);
   if (s < 0) {
@@ -346,9 +346,6 @@ NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress
   if (timeout > 0) {
     struct timeval tv = { .tv_sec = (time_t)ceil(timeout) };
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-  }
-  if (opened) {
-    opened(s);
   }
   NSDictionary *last = nil;
   NSMutableDictionary *owned = [WithAppPaths(req) mutableCopy];
@@ -367,14 +364,11 @@ NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress
       last = msg;
     }
   }
-  if (opened) {
-    opened(-1);
-  }
   close(s);
   return last;
 }
 NSDictionary *Request(NSDictionary *req, BOOL start) {
-  return Ask(req, start, 60, nil, nil);
+  return Ask(req, start, 60, nil);
 }
 
 // ---------------------------------------------------------------- arguments

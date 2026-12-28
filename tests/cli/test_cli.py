@@ -682,6 +682,15 @@ class Interface(unittest.TestCase):
     def defaults(self, script):
         return simrun("eval", "SUI", f"const d = objc.send('NSUserDefaults', 'standardUserDefaults'); {script}").stdout
 
+    def test_an_owner_behind_a_wrapper(self):
+        launching = [SANDBOX, "run", "--detach", "--headless", "--mute", "-p", "clicked", SUI]
+        owners = []
+        for wrapper in [], ["/usr/bin/lockf", "-k", self.environment["SIMRUND_SOCKET"] + ".wrapper"]:
+            subprocess.run(wrapper + launching, check=True, capture_output=True)
+            owners.append(self.ask(action="list")["instances"][0]["owner"])
+            simrun("quit", "SUI")
+        self.assertEqual(owners[0], owners[1])
+
     def test_a_run_replaces_another(self):
         first = self.run_app()
         self.assertEqual(self.run_app()["code"], "already_running")
@@ -1063,7 +1072,7 @@ class Server(unittest.TestCase):
         folder = os.path.dirname(sockets["One"])
         os.symlink(folder, os.path.join(two.environment["SIMRUN_DATA"], "link"))
         for path in sockets["One"], folder.replace("SimRun", "simrun") + "//simrund.sock", os.path.join(two.environment["SIMRUN_DATA"], "link", "simrund.sock"):
-            for command in ["runtimes"], ["run", "--detach", "--headless", "--mute", SUI], ["profiles"], ["relaunch", "SUI"], ["remote", "on"]:
+            for command in ["runtimes"], ["run", "--detach", "--headless", "--mute", SUI], ["profiles"], ["relaunch", "SUI"]:
                 done = two(*command, socket=path)
                 self.assertEqual((done.returncode, "its own simrun" in done.stderr), (3, True), (path, command, done.stderr))
             self.assertFalse(json.loads(two("status", "--json", socket=path).stdout)["running"])

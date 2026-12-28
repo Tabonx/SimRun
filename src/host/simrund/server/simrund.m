@@ -8,7 +8,7 @@
 // runtime's simns and a window (SRSession). Its clients come on the Unix socket (simrund_proto.h).
 //
 // It is in the Dock only while it has a window open, and exits after SIMRUND_IDLE seconds (default 3600, 0 = never) without
-// apps and windows, unless remote control is on. A person's Quit closes the windows, and the apps go on.
+// apps and windows. A person's Quit closes the windows, and the apps go on.
 #import "server.h"
 
 void SRLog(NSString *fmt, ...) {
@@ -152,11 +152,6 @@ void SRLog(NSString *fmt, ...) {
     LOG(@"cannot start simns");
     exit(1);
   }
-  _remote = [[SRRemoteControl alloc] initWithHost:self];
-  if (!getenv("SIMRUND_SOCKET")) {
-    [_remote startIfEnabled];
-  }
-
   [self scheduleIdleCheck];
   [self quitUnusedApps];
   [self deleteUnusedProfiles];
@@ -325,8 +320,8 @@ static BOOL ProcessGone(pid_t pid) {
   }
   return self.hasRuns || windows.count;
 }
-- (BOOL)isNeeded {   // a phone may connect at any time
-  return self.hasRuns || self.openWindows.count || _remote.enabled;
+- (BOOL)isNeeded {
+  return self.hasRuns || self.openWindows.count;
 }
 - (void)scheduleIdleCheck {
   [_idleTimer invalidate];

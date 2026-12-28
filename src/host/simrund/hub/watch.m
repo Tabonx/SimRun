@@ -385,7 +385,7 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
     NSMutableArray *apps = [NSMutableArray array];
     for (NSDictionary *info in reply[@"instances"]) {
       NSMutableDictionary *app = [info mutableCopy];
-      if ([reply[@"protocol"] integerValue] < 1) {
+      if ([reply[@"protocol"] integerValue] != SIMRUND_PROTOCOL) {
         [app removeObjectForKey:@"launchID"];
       }
       NSString *launch = app[@"launchID"];
@@ -444,7 +444,7 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
     }
     if (!t) {
       t = [SRThing new];
-      t.identifier = app[@"launchID"] ?: [NSString stringWithFormat:@"legacy-%d", ++_made];
+      t.identifier = app[@"launchID"] ?: [NSString stringWithFormat:@"listed-%d", ++_made];
       t.group = group;
       t.pid = pid;
       t.started = started;

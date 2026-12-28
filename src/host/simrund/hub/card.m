@@ -146,7 +146,7 @@ static NSAccessibilityCustomAction *Action(NSString *title, dispatch_block_t blo
 - (void)show:(SRThing *)t among:(NSArray *)runs select:(dispatch_block_t)selectRun open:(dispatch_block_t)open quit:(dispatch_block_t)quit {
   _thing = t;
   BOOL ended = t.state == SRThingEnded;
-  BOOL legacy = !ended && !t.simulator && !t.instance;
+  BOOL otherVersion = !ended && !t.simulator && !t.instance;
   _box.alphaValue = !ended && !t.group.answers ? 0.55 : 1;
   if (ended && t.info[@"picture"]) {
     if (![_picturePath isEqual:t.info[@"picture"]]) {
@@ -158,8 +158,8 @@ static NSAccessibilityCustomAction *Action(NSString *title, dispatch_block_t blo
     _picturePath = nil;
     _screen.picture = t.picture;
   }
-  Say(_noPicture, _screen.picture ? @"" : legacy ? @"Older server"
-                                      : ended    ? @"No picture"
+  Say(_noPicture, _screen.picture ? @"" : otherVersion ? @"Another version"
+                                      : ended          ? @"No picture"
                                                  : t.noPicture);
   Say(_name, t.name);
   NSString *line = [t subtitleAmong:runs];

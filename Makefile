@@ -18,7 +18,6 @@
 #   make install        install SimRun Dev into /Applications
 #   make RELEASE=1 …    SimRun itself, in build/release, instead of SimRun Dev in build (tools/publish)
 #   make clean
-#   make REMOTE=0 …     without remote control: nothing downloads or carries WebRTC
 
 include mk/common.mk
 include src/sim/sim.mk

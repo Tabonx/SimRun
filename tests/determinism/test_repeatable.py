@@ -15,7 +15,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cli"))
-from simrun import MCP, ROOT, simrun, simrun_json  # noqa: E402
+from simrun import ROOT, simrun, simrun_json  # noqa: E402
 
 APP = os.path.join(ROOT, "build", "apps", "RepeatTest.app")
 MANUAL = ["--clock", "manual", "--date", "2031-05-06T07:08:00Z", "--time-zone", "UTC", "--seed", "5"]
@@ -509,22 +509,6 @@ class Options(unittest.TestCase):
             self.assertIn(option, reply["error"]["message"])
         status, reply = simrun_json("run", "--detach", "--record", "/tmp/a.har", "--replay", "/tmp/b.har", APP)
         self.assertEqual((status, reply["error"]["code"]), (2, "usage"), reply)
-
-
-class Tools(unittest.TestCase):
-    def test_launch_and_states(self):
-        client = MCP()
-        self.addCleanup(client.close)
-        client.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}})
-        client.notify("notifications/initialized", {})
-        worked, text, _ = client.call("launch", app=APP, profile="tools", clock="manual", date="2031-05-06", timeZone="UTC", seed=5)
-        self.assertTrue(worked, text)
-        self.assertTrue(client.call("save_state", name="tools")[0])
-        self.assertIn("2031-05-06", client.call("tap", target="Tell the time")[1])
-        worked, text, _ = client.call("restore_state", name="tools")
-        self.assertTrue(worked, text)
-        self.assertNotIn("2031-05-06", text)
-        simrun("state", "delete", APP, "tools")
 
 
 def tearDownModule():

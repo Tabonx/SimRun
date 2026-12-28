@@ -193,13 +193,13 @@ int Run(NSArray<NSString *> *args) {
   if (err) {
     return FailWith(Error(@"usage", @"%@", err), nil);
   }
-  return req[@"detach"] ? Launched(Ask(req, YES, Patience(req), nil, nil)) : RunHere(req);
+  return req[@"detach"] ? Launched(Ask(req, YES, Patience(req), nil)) : RunHere(req);
 }
 
 int RelaunchApp(NSString *app, NSString *profile) {
   NSMutableDictionary *req = [@{ @"action": @"relaunch", @"instance": app } mutableCopy];
   req[@"profile"] = profile;
-  return Launched(Ask(req, NO, Patience(req), nil, nil));
+  return Launched(Ask(req, NO, Patience(req), nil));
 }
 
 int Relaunch(NSArray<NSString *> *args) {
@@ -212,7 +212,7 @@ int Relaunch(NSArray<NSString *> *args) {
   req[@"profile"] = o[@"profile"];
   req[@"waitFor"] = o[@"waitFor"] ? Target(o[@"waitFor"]) : nil;
   req[@"timeout"] = o[@"timeout"] ? @([o[@"timeout"] doubleValue]) : nil;
-  return Launched(Ask(req, NO, Patience(req), nil, nil));
+  return Launched(Ask(req, NO, Patience(req), nil));
 }
 
 // ---------------------------------------------------------------- logs

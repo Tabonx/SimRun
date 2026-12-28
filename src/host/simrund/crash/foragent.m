@@ -56,7 +56,6 @@ static NSArray<NSString *> *Commands(NSDictionary *run, NSDictionary *conditions
 NSString *SRRunForAgent(NSDictionary *run, NSDictionary *request, NSDictionary *conditions, NSString *simrun) {
   NSDictionary *exit = run[@"exit"];
   NSArray<NSString *> *argv = request[@"argv"];
-  NSArray *named = [request[@"named"] ?: @[] arrayByAddingObjectsFromArray:[request[@"variables"] allKeys] ?: @[]];
   NSMutableArray<NSString *> *lines = [NSMutableArray array];
   void (^say)(NSString *, NSString *) = ^(NSString *what, NSString *text) {
     if (text.length) {
@@ -81,7 +80,7 @@ NSString *SRRunForAgent(NSDictionary *run, NSDictionary *request, NSDictionary *
   say(@"Files for its pickers", [request[@"pick"] componentsJoinedByString:@", "]);
   say(@"Launched to", request[@"launch"][@"name"]);
   say(@"Arguments", argv.count > 1 ? Arguments([argv subarrayWithRange:NSMakeRange(1, argv.count - 1)]) : nil);
-  named = [named filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @"SIMRUN_SETTINGS", @"CLOCK_DATE" ]]];   // see below
+  NSArray *named = [[request[@"variables"] allKeys] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @"SIMRUN_SETTINGS", @"CLOCK_DATE" ]]];   // see below
   say(@"Variables set for it", [[named sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]);
   NSDateFormatter *utc = [NSDateFormatter new];
   utc.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];

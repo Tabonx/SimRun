@@ -4,7 +4,7 @@
 // Every message is a uint32 length (host byte order) followed by a binary property list (a dictionary). A client sends
 // one request per connection; `action` says what it is:
 //   run         { argv: [string], env: [string], cwd: string, profile?, runtime?, device?, insert?, headless?: bool,
-//                 pick?: [string], owner?: string, while?: int, named?: [string] }
+//                 pick?: [string], owner?: string, while?: int }
 //               argv[0] is an .app bundle or a sim executable (absolute, or relative to cwd); the rest are the app's
 //               arguments. env is the client's environment, which the app inherits: the server adds the simulator
 //               environment itself (runtime, device, data container, injected libraries). profile: the app's data
@@ -13,8 +13,7 @@
 //               insert: an extra sim dylib to inject; headless: no window until someone opens it, and the app gets
 //               pasteboards of its own; pick: files and folders its document pickers choose from, with no panel
 //               (docpickerhost.h); owner: the program behind the client (SROwnerOf): unless it is a terminal, the run is an
-//               agent's, whose window opens behind the others; named: the names in env
-//               that come from the `environment` of the MCP server's `launch`. The message carries the client's
+//               agent's, whose window opens behind the others. The message carries the client's
 //               stdin/stdout/stderr as SCM_RIGHTS, so the app writes straight to the client's terminal.
 //               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status), before that
 //               { crash: string } if it crashed: why, as text (docs/reference.md); or
@@ -25,7 +24,7 @@
 //               frame and takes scripts) and, with waitFor (a locator, as JavaScript), once that is visible; or an
 //               error after which no app is left running, unless the reply has its pid. timeout: seconds (default 60).
 //               Closing the connection before the reply quits the app, unless SimRun itself asked (owner).
-//               Of protocol 3: replaces, a launch ID: that run ends first, and this one gets its window's place. data:
+//               replaces, a launch ID: that run ends first, and this one gets its window's place. data:
 //               { state?: name, ends?: [string] }: the profile gets no data or that of the saved state first, which ends its runs;
 //               with `ends`, launch IDs, only those: if it has another, that is already_running. Nothing ends or is
 //               lost if there is no such build, device, runtime or state, or no copy can be made of a device build. From the request
@@ -42,7 +41,7 @@
 //               settings, as a Watch app), stays: the orientation that the app keeps though the device is held in another,
 //               "" if it turns or has asked for one of its own, what `simrun privacy` tells (of a suspended or busy app as it told last; none: it never has), what
 //               `simrun location` has set for all apps on its runtime, and the date it was launched at. It neither counts
-//               as using the app nor wakes it. From protocol 2 on
+//               as using the app nor wakes it.
 //   relaunch    { instance: string, profile?, waitFor?, timeout?, owner? } -> as run with detach. Quits the app if it is
 //               still running, then repeats the request it came from, whoever made it. owner: who asks now (default: who
 //               ran it). The last reply, also an error, has the launchID of the new run and replaced: that
@@ -53,7 +52,7 @@
 //               cwd?, owner, by, attached: bool, watched: bool, started, lastUsed } ], runs: string, protocol: int }
 //               launchID: this launch's alone, unlike a pid; any `instance` below takes it, and then means that one
 //               or none; cwd and owner: the client's folder and the program behind it (run's owner), by: "person" or "agent"
-//               headless: it has no window now; watched: a person looks at it, here or by remote control
+//               headless: it has no window now; watched: a person looks at it
 //               attached: a client (`simrun run`, `simrun test`) waits for the app to end; runs: simrund_runs_dir()
 //               log: the file the app's output goes to, unless that is a client's terminal
 //   quit        { instance: string, profile?, ifUnused?: positive seconds } -> { ok: true }
@@ -66,7 +65,7 @@
 //               screenshot, `height` pixels high, that doesn't count as using the app (none before its first frame);
 //               { unchanged: true } if the app has drawn nothing after the frame whose `drawn` is given as `since`
 //   front       { instance: string, profile?, owner?: string } -> { ok: true }   its window opens and comes to the front,
-//               for an agent (run's owner) behind the others. Without an owner, from an older simrun: to the front. The launch ID
+//               for an agent (run's owner) behind the others. The launch ID
 //               of a run that crashed brings the window it has left
 //   eval        { instance: string, profile?, source: string, snapshot?: bool, json?: bool, timeout?: number,
 //               video?: string, sheet?: string }
@@ -92,9 +91,6 @@
 //   runtimes    -> { runtimes: [ { name, version, build, root, current: bool } ] }   current: what SimRun runs on
 //   devices     { runtime? } -> { runtime: string, devices: [ { identifier, name, width, height, scale, default: bool } ] }
 //   status      -> { pid, runtime, instances: int, protocol: int }
-//   remote      { enable?: bool, reset?: bool } -> { enabled, port, link?, localLink?, viewers? }   remote control
-//               (remote.md): turn it on or off (kept for later launches), or make a new link (reset: the access
-//               key changes, so links given out before stop working)
 //   webinspector { instance: string, profile? } -> { socket: string }   where WebKit's inspectors reach the web views of
 //               the apps on that one's runtime (webkit.md); starts what listens there
 //   built       { products: string } -> { ok: true }   something was built in that folder: the templates (docs/launch.md) of
@@ -119,8 +115,7 @@
 
 // The Darwin notification (notify(3)) a SimRun posts when what it answers to `list` has changed.
 #define SIMRUND_CHANGED "dev.simrun.changed"
-// What a SimRun can do; one that says nothing is from before 1. 1: launchID, by and watched, `front`'s owner, runs/
-// 2: conditions. 3: `run`'s replaces and data. 4: data's ends
+// Goes up when requests or replies change. A server with another number is another version, whose runs are only listed.
 #define SIMRUND_PROTOCOL 4
 
 // The real home directory, whatever $HOME says.
@@ -163,11 +158,6 @@ static inline int simrund_is_served(const char *socket_path) {
     close(fd);
   }
   return fd >= 0 && lock.l_type != F_UNLCK;
-}
-// There from a `simrun stop` until a SimRun serves the socket again: the interface leaves it stopped then (interface/phoneserver.m).
-static inline void simrund_stopped_path(char *buf, size_t n) {
-  simrund_socket_path(buf, n);
-  strlcat(buf, ".stopped", n);
 }
 // Where a runtime's web inspector daemon listens: webinspector-<build>.sock next to SimRun's socket.
 static inline void simrund_webinspector_path(const char *build, char *buf, size_t n) {

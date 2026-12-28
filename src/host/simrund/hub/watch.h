@@ -17,7 +17,7 @@ typedef NS_ENUM(NSInteger, SRThingState) {
 @property(readonly, weak) SRThings *group;
 @property(readonly) BOOL simulator;
 @property(readonly) pid_t pid;
-@property(readonly) NSString *instance; // nil when the server can't address a launch
+@property(readonly) NSString *instance; // nil in a SimRun of another version, whose runs are only listed
 @property(readonly) NSDictionary *info;
 @property(readonly) uint64_t memory;
 @property(readonly) SRThingState state;

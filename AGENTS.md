@@ -6,7 +6,7 @@
 
 # Working on SimRun
 
-- Build with `build-slot make -j4 core`. A new worktree starts faster with `cp -Rc ~/Developer/simrun/vendor .`.
+- Build with `build-slot make -j4 core`.
 - Run everything through `tools/sandbox` (same arguments as `simrun`). It gives this checkout its own server, data and log. Never stop, quit or script a SimRun outside it: that one is in use.
 - Always run apps with `--headless --mute`. Stop the sandbox when you are done.
 - While you work, `build-slot make check CHANGED=1` runs only what your change can break. Run `build-slot make check` before the last commit. A new behavior brings a check: one file in `tests/checks/` (docs/checks.md).

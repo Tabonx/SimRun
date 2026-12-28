@@ -378,7 +378,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
   }
   [r askedFor];
   NSMutableDictionary *again = [[self requestAsLaunched:r] mutableCopy];
-  again[@"caller"] = d[@"owner"] ? SRString(d, @"owner") ?: @"" : nil;   // an older simrun doesn't say who asks
+  again[@"caller"] = SRString(d, @"owner") ?: @"";
   again[@"waitFor"] = d[@"waitFor"];
   again[@"timeout"] = d[@"timeout"];
   again[@"launch"] = d[@"launch"];

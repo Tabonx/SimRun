@@ -15,7 +15,6 @@
 //   data.m      what a person does with an app's data
 //   detached.m  the requests that take a while: run --detach, relaunch, eval; and the apps' logs
 //   record.m    what is kept on disk of each launch and how it ended
-//   phone.m     what the page on a phone does with the runs (remote/remote.h)
 //   state.m     saving and restoring an app's data: `simrun state`
 #pragma once
 #import <Cocoa/Cocoa.h>
@@ -45,7 +44,6 @@
 #include "hub/watch.h"
 #include "interface/interface.h"
 #include "interface/settings.h"
-#include "remote/remote.h"
 #include "inspector/layermirror.h"
 #include "inspector/layerscene.h"
 #include "simns_proto.h"
@@ -156,7 +154,6 @@ void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
   mach_port_t _iosurfacePort, _metalPort;
   mach_port_t _audioPort;
   dispatch_source_t _audioDeath;
-  SRRemoteControl *_remote;
 }
 - (BOOL)inUse;                       // by a run, or a window other than that of a run that has ended
 - (void)end;                         // every app, and this process
@@ -276,9 +273,6 @@ NSString *SRContainerOf(SRRequest *r);   // its data container
 - (NSString *)deleteState:(NSString *)name of:(NSString *)ident;   // or why it can't
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 - (NSString *)giveDataTo:(SRRequest *)r;   // `data`, while nothing runs in its profile; or why it can't
-@end
-
-@interface SRServer (Phone) <SRRemoteHost>
 @end
 
 @interface SRServer (Data)

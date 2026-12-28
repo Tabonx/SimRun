@@ -25,30 +25,27 @@ FIRST_TIMES = {
 
 ALL = '*'
 BASICS = 'apps exit-status hello swiftui'   # after any change in src/
-TCC = 'camera conditions isolation phone share springboard system xctest'
-TEXT = 'cli determinism documents keyboard overlays phone playwright settling showcase sliders sliders-locale springboard system xctest'
+TCC = 'camera conditions isolation share springboard system xctest'
+TEXT = 'cli determinism documents keyboard overlays playwright settling showcase sliders sliders-locale springboard system xctest'
 WINDOWS = 'app-page hub hub-simulator menu-bar window'
 # CHANGED=1: which checks a change in a path can break; `hub` stands for hub-simulator too. The longest path that matches counts; all of them for a path that isn't here.
 AFFECTS = {
     'LICENSE': '', 'README.md': '', 'AGENTS.md': '', 'docs/': '', 'skills/': 'cli', 'tools/publish': '', 'tools/crash.py': '',
     'tools/runtime-names': 'runtime-names',
-    'resources/remote.html': 'phone',
 
     'src/host/simbox/': 'first-launch isolation xctest',
     'src/host/simrun/build/': 'build reload',
     'src/host/simrun/capture/': 'capture cli',
     'src/host/simrun/diff': 'capture cli',
-    'src/host/simrun/mcp.m': 'cli',
     'src/host/simrun/reload/': 'build reload',
     'src/host/simrun/skill.m': 'cli',
     'src/host/simrun/test/': 'xctest',
-    'src/host/simrund/crash/': 'cli crash hub menu-bar phone runs window xctest',
+    'src/host/simrund/crash/': 'cli crash hub menu-bar runs window xctest',
     'src/host/simrund/hub/': WINDOWS,
     'src/host/simrund/inspector/': WINDOWS + ' conditions',
-    'src/host/simrund/interface/': WINDOWS + ' cli phone runs',
+    'src/host/simrund/interface/': WINDOWS + ' cli runs',
     'src/host/simrund/isolation/': 'first-launch isolation xctest',
-    'src/host/simrund/remote/': WINDOWS + ' phone',
-    'src/host/simrund/run/': WINDOWS + ' cli phone runs',
+    'src/host/simrund/run/': WINDOWS + ' cli runs',
     'src/host/simrund/sim2host/camerahost': 'camera conditions share showcase',
     'src/host/simrund/sim2host/docpickerhost': 'documents isolation share',
     'src/host/simrund/sim2host/motionhost': 'motion',
@@ -83,7 +80,7 @@ AFFECTS = {
     'src/sim/shims/app/springboard/': 'home springboard system widgets xctest',
     'src/sim/shims/app/statusbar/': 'metrics overlays settling share still system',
     'src/sim/shims/app/swift/': 'conformances launch reload',
-    'src/sim/shims/app/system/': 'cli conditions containers determinism home left-behind log network-offline oslog phone runs share springboard '
+    'src/sim/shims/app/system/': 'cli conditions containers determinism home left-behind log network-offline oslog runs share springboard '
                                  'system widgets xctest',
     'src/sim/shims/app/tcc/': TCC,
     'src/sim/shims/app/textinput/': TEXT,
@@ -94,7 +91,7 @@ AFFECTS = {
     'tests/apps/around/': 'apps home springboard widgets xctest',
     'tests/apps/audioplayer/': 'apps mute',
     'tests/apps/doctest/': 'apps documents',
-    'tests/apps/failtest/': 'apps cli launch phone',
+    'tests/apps/failtest/': 'apps cli launch',
     'tests/apps/hello/': ALL,
     'tests/apps/keyboardtest/': 'apps keyboard',
     'tests/apps/nettest/': 'apps log network-offline network-requests opened-urls',
@@ -127,7 +124,6 @@ AFFECTS = {
     'tests/net/': 'isolation network',
     'tests/pboard/': 'pasteboard',
     'tests/reload/': 'build reload',
-    'tests/remote/': 'phone',
     'tests/swift/': 'conformances',
     'tests/system/': 'system',
     'tests/window/': 'window',
