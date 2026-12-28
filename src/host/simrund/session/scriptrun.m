@@ -3,12 +3,14 @@
 #import "session.h"
 #include "protocol.h"
 
-// How long a cancelled script gets to say so: with a snapshot, what the UI and the accessibility support may take.
-static const double kGrace = 3, kSnapshotGrace = 15;
+// How long a cancelled script gets to say so: with a snapshot, what the UI and the accessibility support may take. One
+// whose main thread doesn't take the request within kHangs gets no more.
+static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
 
 @implementation SRScriptRun {
   mach_port_t _app, _reply;    // send right to the app's script port; receive right for this script's output
   uint32_t _flags;
+  BOOL _cancelling;   // the app's main thread has taken the request
   dispatch_queue_t _queue;
   dispatch_source_t _source;
   void (^_output)(NSString *, NSString *);   // nil once the outcome is known
@@ -83,6 +85,13 @@ static const double kGrace = 3, kSnapshotGrace = 15;
       self->_output = ^(NSString *key, NSString *text) {
       };
     }
+    if (reason) {
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kHangs * NSEC_PER_SEC)), self->_queue, ^{
+        if (!self->_cancelling) {
+          [self end:@"stuck" text:reason];
+        }
+      });
+    }
     double grace = reason && self->_flags & SR_SCRIPT_FLAG_SNAPSHOT ? kSnapshotGrace : kGrace;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(grace * NSEC_PER_SEC)), self->_queue, ^{
       [self end:@"stuck" text:reason];
@@ -149,6 +158,9 @@ static const double kGrace = 3, kSnapshotGrace = 15;
         break;
       case SR_SCRIPT_SCREENSHOT:
         _output(@"screenshot", text);
+        break;
+      case SR_SCRIPT_CANCELLING:
+        _cancelling = YES;
         break;
       case SR_SCRIPT_RESULT:
         [self end:@"result" text:text];

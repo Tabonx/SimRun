@@ -159,6 +159,11 @@ static void SRReceive(void) {
       continue;
     }
     if (h->msgh_id == SR_MSG_APP_TERMINATE) {   // system/
+      // not the main queue: a nested run loop in one of its blocks doesn't serve it, and the app does answer
+      CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+        SRLifecycleEnding();
+      });
+      CFRunLoopWakeUp(CFRunLoopGetMain());
       SRScenesTerminate();
       continue;
     }

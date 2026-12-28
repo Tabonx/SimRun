@@ -76,8 +76,11 @@
     [client finish:SRError(@"in_use", @"This run is in use again.")];
     return;
   }
+  SRSession *session = r.session;
+  NSString *title = r.title;
   [r afterExit:^{
-    [client finish:@{ @"ok": @YES }];
+    [client finish:session.hung ? @{ @"ok": @YES, @"warning": [title stringByAppendingString:@" hangs: its main thread didn't answer, so it was killed"] }
+                                : @{ @"ok": @YES }];
   }];
   if ([d[@"untold"] isEqual:@YES]) {
     [r.session terminateUntold];

@@ -71,6 +71,7 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
         bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds from:(SRTemplate *)launchTemplate error:(NSString **)error;
 @property (readonly) BOOL runsScript;
 @property (readonly) BOOL terminated;     // -terminate or -terminateUntold was called: the app's end is no crash
+@property (readonly) BOOL hung;   // -terminate killed it because its main thread didn't answer
 - (void)terminate;   // end the app (client went away / Quit App)
 - (void)terminateUntold;   // at once, as iOS ends a suspended app and XCTest one under test
 // Stopped in the background, as iOS suspends apps: every script and command that needs it running wakes it first.
