@@ -1,5 +1,6 @@
 // simns.m — a simns per runtime in use, and the Mac-side services each one publishes to its apps (server.h).
 #import "server.h"
+#include "loading.h"
 
 @implementation SRServer (Simns)
 // The simns for `root`, started if there is none yet; nil if it can't be started. It is usable once it has said hello
@@ -85,7 +86,7 @@
     posix_spawn_file_actions_addinherit_np(&fa, i);
   }
   pid_t pid = 0;
-  int r = posix_spawn(&pid, argv[0], &fa, &at, argv, cenv);
+  int r = SpawnLoadingFast(&pid, SREnvironment.simboxPath.fileSystemRepresentation, &fa, &at, argv, cenv);
   mach_ports_register(mach_task_self(), NULL, 0);
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&at);
