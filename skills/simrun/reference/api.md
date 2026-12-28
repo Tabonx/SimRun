@@ -250,12 +250,12 @@ expect((await app.waitForOpenedURL()).url).toBe("https://example.com/privacy");
 `springboard` has the locators and `snapshot()` of `app`, for what iOS shows around an app launched with
 `--set springboard=on`: permission alerts, banners, the Home Screen with widgets, Live Activities, the Lock Screen.
 
-`web` drives the page in the web view in front. A selector is CSS, or `text=Sign in`.
+The locators and `snapshot()` of `app` also work on a web page, in Safari's screen and a web sign-in too. `web` reads the page
+in front and runs JavaScript in it. A selector is CSS, or `text=Sign in`.
 
 | | |
 |---|---|
-| `web.snapshot()` | The page as text, with a selector for each control. |
-| `web.click(selector)`, `web.fill(selector, text)`, `web.waitFor(selector)` | They wait for the element. `fill` takes an option of a `<select>` by its value or label. None of them reaches into an `<iframe>`, `app` does if it is of the same site. |
+| `web.waitFor(selector)`, `web.text(selector)` | They wait for the element, but don't reach into an `<iframe>`. `app` does if it is of the same site. |
 | `web.evaluate(code or function, ...args)` | Runs in the page. |
 | `web.url()`, `web.title()` | |
 

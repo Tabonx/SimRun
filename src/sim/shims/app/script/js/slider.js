@@ -68,7 +68,7 @@ const step = async (look, deadline) => {
 
 internal.adjust = async (locator, element, wanted, timeout) => {
   if (element.groups.some(g => g.kind === 'webView')) {
-    throw new Error(`fill: ${locator} is in a web page: web.fill(selector, ${internal.formatJSON(wanted)}) sets it`);
+    throw new Error(`fill: ${locator} is in a web page: set its value with web.evaluate() and send its input event`);
   }
   internal.stir();
   const seen = new Set(), deadline = native.clock.uptime() + timeout;

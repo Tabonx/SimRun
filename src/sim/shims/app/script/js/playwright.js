@@ -60,8 +60,8 @@ page.locator = selector => {
   if (text) {
     return locators.getByText(text);
   }
-  throw new Error(`locator: an app has no CSS, only "#identifier" and "text=…". Use getByRole, getByText or getByTestId, and ` +
-                  'web.click(selector) in a web page');
+  throw new Error(`locator: an app has no CSS, only "#identifier" and "text=…". Use getByRole, getByText or getByTestId, ` +
+                  'on a web page too');
 };
 page.getByPlaceholder = (text, options) => locators.getByPlaceholder(text, options);
 page.waitForTimeout = ms => internal.sleep(ms);
