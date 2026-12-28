@@ -779,6 +779,19 @@ class Interface(unittest.TestCase):
                 self.assertTrue(os.path.isdir(os.path.join(self.environment["SIMRUN_DATA"], "Containers/Data/Profiles/dev.cyan.sui/clicked/Documents")))
                 self.keep("changed")
 
+    def test_restore_by_path_uses_the_running_profile(self):
+        self.saved("by-path")
+        status, reply = simrun_json("state", "restore", SUI, "by-path")
+        self.assertEqual((status, reply.get("profile")), (0, "clicked"), reply)
+        self.assertNotIn("error", self.run_app())
+        self.assertEqual(self.kept(), "saved")
+        self.assertEqual(launch("-p", "other", SUI)[0], 0)
+        self.addCleanup(simrun, "profiles", "delete", SUI, "other")
+        self.addCleanup(simrun, "quit", SUI, "-p", "other")
+        status, reply = simrun_json("state", "restore", SUI, "by-path")
+        self.assertEqual(status, 4, reply)
+        self.assertEqual(reply["error"]["code"], "ambiguous_app")
+
     def test_a_profile_is_held_until_a_state_is_restored(self):
         self.saved("held")
         with self.hanging():
