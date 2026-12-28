@@ -194,9 +194,10 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
   if (changes[@"animations"] && !ApplyAnimations(changes[@"animations"])) {
     return @"this iOS has no speed of animations to set";
   }
-  BOOL scene = NO;
+  BOOL scene = NO, turned = NO;
   for (NSString *key in changes) {
     NSString *value = [changes[key] isEqualToString:@"default"] ? nil : changes[key];
+    turned = turned || ([key isEqualToString:@"orientation"] && ![value ?: @"portrait" isEqualToString:SRSetting(key) ?: @"portrait"]);
     gSettings[key] = value;
     if ([key isEqualToString:@"text-size"]) {
       ApplyTextSize(value);
@@ -221,7 +222,7 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
     SRConditionsTell(@"settings", gSettings);
   }
   if (scene) {
-    SRScenesSettingsChanged();
+    SRScenesSettingsChanged(turned);
   }
   SRSpringBoardSettings(changes);
   if (gStarted && (changes[@"locale"] || changes[@"layout-direction"])) {

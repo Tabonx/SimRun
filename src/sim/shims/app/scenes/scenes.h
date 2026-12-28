@@ -31,7 +31,7 @@ void SRScenesSetClientSettingsHandler(void (^handler)(id clientSettings, long or
 // because the app doesn't support that one; "" if it has followed, or has asked for its own.
 NSString *SRScenesStays(void);
 // Applies the settings a scene has: appearance, contrast and orientation (settings/settings.h).
-void SRScenesSettingsChanged(void);
+void SRScenesSettingsChanged(BOOL turned);
 // render/: shows this CAContext above the scene's layers. It is in points and in the scene's orientation, as they are.
 void SRRenderSetOverlay(uint32_t contextID);
 // render/, main thread: the same for the keyboard's, above all of them.

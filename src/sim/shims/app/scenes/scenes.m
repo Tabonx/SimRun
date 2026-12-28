@@ -428,16 +428,12 @@ static id SRNewTransitionContext(void) {
 
 static void SRScenesFill(id transitionContext, NSSet *actions);
 static void SRUpdate(void);
-void SRScenesSettingsChanged(void) {
+void SRScenesSettingsChanged(BOOL turned) {
   if (gCurrentSettings) {
-    static NSString *orientation;
-    if (orientation != SRSetting(@"orientation")) {
-      orientation = SRSetting(@"orientation");
-      SRWorkspaceAsync(^{
-        gRequested = UIInterfaceOrientationUnknown;
-      });
-    }
     SRWorkspaceAsync(^{
+      if (turned) {
+        gRequested = UIInterfaceOrientationUnknown;
+      }
       SRUpdate();
     });
   }
