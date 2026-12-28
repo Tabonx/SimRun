@@ -236,8 +236,8 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name);
 @interface SRServer (Launch)
 - (NSArray<NSString *> *)environmentFrom:(NSArray<NSString *> *)base for:(SRRequest *)r extraLibrary:(NSString *)extra
                                overrides:(NSDictionary<NSString *, NSString *> *)overrides;
-// The way of every launch, unless something is in its way (-[SRLaunches hold:]): returns that. It moves only after this has
-// returned, and nothing ends or is lost before `r` can run.
+// The way of every launch, unless something is in its way (-[SRLaunches hold:]): returns that. It goes on only after
+// this has returned, and nothing ends or is lost before `r` can run.
 - (SRClaim *)prepare:(SRRequest *)r;
 - (NSString *)whyNot:(SRClaim *)c besides:(SRClaim *)other;   // which is in its way
 - (void)makeWayFor:(SRClaim *)c then:(dispatch_block_t)done;   // which has its profile

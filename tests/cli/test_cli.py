@@ -169,6 +169,7 @@ class Launching(unittest.TestCase):
         client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
         while "FailTest" not in running():
             time.sleep(0.1)
+        self.assertEqual(simrun("eval", "FailTest", "1 + 1").stdout, "2\n")   # now the client waits for its UI
         client.kill()
         client.wait()
         for _ in range(100):

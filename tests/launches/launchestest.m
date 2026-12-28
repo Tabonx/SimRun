@@ -102,6 +102,12 @@ static void TestAnswers(void) {
       Expect([told.lastObject isEqual:end], @"whoever has a usable app hears of its end as if it hadn't become so");
     }
     Expect(exits == (r.state == SRRunEnded), @"what waits for its exit");
+    if (r.state == SRRunEnded) {
+      [r afterExit:^{
+        exits++;
+      }];
+      Expect(exits == 2, @"what asks for its exit later waits for good");
+    }
   }
 
   SRLaunches *runs = [SRLaunches new];
@@ -178,6 +184,7 @@ static void TestWhatEnds(void) {
   runs = [SRLaunches new];
   old = Bring(runs, Run(Detached, nil), SRRunUsable);
   [old.session terminate];
+  Expect(![runs endingFor:Run(Attached, nil)].count, @"a run beside the one that quits waits for it");
   SRRequest *next = Run(Detached, nil);
   Expect(![runs hold:next] && [[runs endingFor:next] isEqual:@[ old ]], @"a run doesn't wait for the one that quits in its profile");
 }
