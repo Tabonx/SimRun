@@ -42,6 +42,23 @@ echo keep > blocked/simrun-capture.html/file
 capture --json -o blocked $APPS/SUI.app || fail "page write failure affected capture"
 [[ -s blocked/screen.png && -s blocked/simrun-capture.html/file ]] && ! grep -q '"page"' $TMP/out || fail "unwritable page"
 
+refused() {
+  echo "$1" > names.js
+  capture -o refused -f names.js $APPS/SUI.app
+  (( $? == 2 )) && [[ ! -e refused ]] && grep -qF -- "$2" $TMP/out || fail "states $1"
+}
+refused "({ 'Sign in': {}, 'Sign-in': {} })" '"Sign in" and "Sign-in" would both be saved as Sign-in.png'
+refused "({ Home: {}, home: {} })" '"Home" and "home" would both be saved as home.png'
+refused "({ 'Caf\\u00e9': {}, 'Cafe\\u0301': {} })" 'would both be saved as'
+refused "({ a: {}, 'a failed': {} })" '"a" and "a failed" would both be saved as a-failed.png'
+refused "({ sheet: {} })" '"sheet" would be saved as sheet.png'
+refused "({ 'Sheet 2': {} })" '"Sheet 2" would be saved as Sheet-2.png'
+refused "({ '!': {} })" 'has no letter or digit'
+
+mkdir kept
+touch kept/sheet-1-details.png kept/sheet-1.png
+capture -o kept $APPS/SUI.app || fail "capture"
+[[ -e kept/sheet-1-details.png && ! -e kept/sheet-1.png ]] || fail "what is a sheet of an earlier capture"
 fi
 [[ ${PART:-states} == states ]] || exit 0
 

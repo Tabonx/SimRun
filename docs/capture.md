@@ -9,6 +9,7 @@ simrun capture -o after -f states.js --against shots MyApp.app       # what a ch
 Each state is taken on each device with each combination of the settings that have several values. `--set` with one value
 goes for all. The folder gets `<state>-<device>-<values>.png`, naming only what varies, the text of each screen
 (`app.snapshot()`, without refs) in a `.txt`, and `sheet.png` with all of them, or `sheet-1.png` and so on.
+Two states whose file names would be the same, or differ only in case, are an error before anything is written.
 
 Open `simrun-capture.html` in the output folder to browse the shots. Keep it with the PNGs when moving the folder.
 With `--against`, Changes shows changed and new shots first. Failed shows the errors and any pictures taken at failure.
