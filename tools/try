@@ -102,7 +102,7 @@ goals=(core)
 lock build
 [[ $tree == $root ]] || update_base || exit 1
 if ! make -q -C $tree $goals > /dev/null 2>&1; then
-  if ! build-slot make -C $tree -j$(sysctl -n hw.ncpu) $goals < /dev/null > $out/build.log 2>&1; then
+  if ! $(command -v build-slot) make -C $tree -j$(sysctl -n hw.ncpu) $goals < /dev/null > $out/build.log 2>&1; then
     grep -E 'error|\*\*\*' $out/build.log >&2 || tail -20 $out/build.log >&2
     exit 1
   fi
