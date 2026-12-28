@@ -108,8 +108,15 @@ both names, and code reads them from the bundle.
 | Copies of device builds, in `~/Library/Caches` | `dev.simrun.SimRun` | `dev.simrun.dev`: what a changed converter makes isn't for SimRun |
 | Device metrics, LaunchServices' databases, shaders | `~/Library/Caches/dev.simrun.SimRun` | the same: expensive, and made by the runtimes and Metal |
 
-So a `simrun` command reaches only the server of its own kind, unless `SIMRUND_SOCKET` says otherwise. Then it hands over to the
-`simrun` of that server and never replaces it. **Copy for Agent** names the socket of any server but the installed SimRun's. SimRun Dev
+The socket decides what a `simrun` may do (`KindOfSocket` in `simrun/client.m`):
+
+| Socket | No server there | An idle server of another version | An idle server of the other kind | One in use |
+|---|---|---|---|---|
+| Its own kind's default, also without `SIMRUND_SOCKET` | starts its own | replaces it | replaces it | hands over |
+| One that is no kind's default, such as a sandbox's | starts its own | replaces it | hands over | hands over |
+| The other kind's default | says that it isn't running | hands over | hands over | hands over |
+
+To hand over is to run the `simrun` of that server's app in its place, on the same socket. **Copy for Agent** names the socket of any server but the installed SimRun's. SimRun Dev
 doesn't offer to install the `simrun` command, and a build in `build/release` leaves the login item as it is. The window with all runs shows both.
 
 Neither gets the variables of the shell or agent that opens or starts it, except those meant for SimRun ([reference.md](reference.md#environment-variables)).

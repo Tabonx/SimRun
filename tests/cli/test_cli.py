@@ -815,35 +815,125 @@ class Server(unittest.TestCase):
             self.assertEqual((info["CFBundleIdentifier"], info["CFBundleName"]), ("dev.simrun.dev" + suffix, "SimRun Dev"))
             self.assertFalse(info["CFBundleIdentifier"].startswith(installed["CFBundleIdentifier"]))
 
-    def test_leaves_the_server_of_another_kind_alone(self):
-        """without a socket of its own, as an installed SimRun and a build are used"""
-        tools, folders = [], []
-        for kind in "One", "Two":
-            name = f"SimRun Check {kind} {os.getpid()}"
-            app, environment = self.copy(lambda app: self.rename(app, name))
-            environment = {k: v for k, v in environment.items() if k not in ("SIMRUND_SOCKET", "SIMRUND_LOG", "SIMRUN_DATA", "SIMRUN_SERVER")}
-            tools.append(lambda *args, app=app, environment=environment, **more: subprocess.run(
-                [os.path.join(app, "Contents", "Helpers", "simrun"), *args], env={**environment, **more}, capture_output=True, text=True))
-            self.addCleanup(tools[-1], "stop")
+    def kinds(self):
+        """SimRuns called One, Two and, another version, Two: their simrun with SIMRUND_SOCKET, and the default sockets of One and Two"""
+        directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, directory)
+        folders = {kind: f"SimRunCheck{kind}{os.getpid()}" for kind in ("One", "Two")}
+        for folder in folders.values():
             for parent in "Developer", "Logs":
-                folders.append(os.path.expanduser(f"~/Library/{parent}/{name.replace(' ', '')}"))
-        one, two = tools
-        try:
-            self.assertEqual(one("runtimes").stderr, "")
-            pid = json.loads(one("status", "--json").stdout)["pid"]
-            self.assertFalse(json.loads(two("status", "--json").stdout)["running"])
-            two("stop")
-            self.assertEqual(two("runtimes").stderr, "")
-            self.assertNotEqual(json.loads(two("status", "--json").stdout)["pid"], pid)
-            self.assertEqual(json.loads(one("status", "--json").stdout)["pid"], pid)
-            other = two("runtimes", SIMRUND_SOCKET=os.path.join(folders[0], "simrund.sock"))
-            self.assertEqual((other.returncode, other.stderr), (0, ""))
-            self.assertEqual(json.loads(one("status", "--json").stdout)["pid"], pid)
-        finally:
-            one("stop")
-            two("stop")
-            for folder in folders:
-                shutil.rmtree(folder, ignore_errors=True)
+                self.addCleanup(shutil.rmtree, os.path.expanduser(f"~/Library/{parent}/{folder}"), ignore_errors=True)
+        sockets = {kind: os.path.expanduser(f"~/Library/Developer/{folder}/simrund.sock") for kind, folder in folders.items()}
+        sockets["third"] = os.path.join(directory, "s.sock")
+        tools = []
+        for kind in "One", "Two", "Two":
+            app, environment = self.copy(lambda app: self.rename(app, f"SimRun Check {kind} {os.getpid()}"))
+            environment = {k: v for k, v in environment.items() if k not in ("SIMRUND_SOCKET", "SIMRUND_LOG", "SIMRUN_SERVER")}
+            environment["SIMRUN_DATA"] = os.path.join(directory, "data")
+            tools.append(lambda *args, socket=None, app=app, environment=environment: subprocess.run(
+                [os.path.join(app, "Contents", "Helpers", "simrun"), *args], capture_output=True, text=True,
+                env={**environment, **({"SIMRUND_SOCKET": socket} if socket else {})}))
+            tools[-1].app, tools[-1].environment = app, environment
+        for path in sockets.values():
+            self.addCleanup(self.end, path)
+        return tools, sockets
+
+    def server_at(self, path):
+        """(pid, app) of what serves it, however it got there"""
+        with socket.socket(socket.AF_UNIX) as s:
+            if s.connect_ex(path):
+                return None
+            pid = s.getsockopt(0, 2)   # SOL_LOCAL, LOCAL_PEERPID
+        command = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+        return pid, os.path.realpath(command.partition("/Contents/")[0])
+
+    def end(self, path):
+        server = self.server_at(path)
+        if server:
+            os.kill(server[0], signal.SIGTERM)
+        self.gone(path)
+
+    def gone(self, path):
+        for _ in range(200):
+            if not self.server_at(path):
+                return
+            time.sleep(0.05)
+        self.fail(f"{self.server_at(path)} is still there")
+
+    def serve(self, tool, path):
+        subprocess.run(["sh", "-c", '"$0" --serve > /dev/null 2>&1 &', os.path.join(tool.app, "Contents", "MacOS", "SimRun")],
+                       env={**tool.environment, "SIMRUND_SOCKET": path}, check=True)
+        for _ in range(600):
+            server = self.server_at(path)
+            if server:
+                return server
+            time.sleep(0.05)
+        self.fail(f"no server at {path}")
+
+    def test_what_a_simrun_may_do_depends_on_the_socket(self):
+        (one, two, newer), sockets = self.kinds()
+        cells = [(None, "Two"), (sockets["Two"], "Two"), (sockets["One"], "One"), (sockets["third"], "third")]
+        for given, place in cells:
+            path = sockets[place]
+
+            def alone():
+                self.assertEqual([p for p in sockets.values() if self.server_at(p)], [path])
+
+            with self.subTest(place, given=bool(given), server=None):
+                done = two("runtimes", socket=given)
+                if place == "One":
+                    self.assertEqual(done.returncode, 3)
+                    self.assertIn("isn't running", done.stderr)
+                    self.assertEqual([p for p in sockets.values() if self.server_at(p)], [])
+                else:
+                    self.assertEqual((done.returncode, self.server_at(path)[1]), (0, two.app))
+                    alone()
+                self.end(path)
+            for other, replaces in (one, place == "Two"), (newer, place != "One"):
+                with self.subTest(place, given=bool(given), server=other.app, same_kind=other is newer):
+                    server = self.serve(other, path)
+                    done = other("run", "--detach", "--headless", "--mute", SUI, socket=path)
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    for step in "in use", "idle":
+                        self.assertEqual(two("runtimes", socket=given).returncode, 0, step)
+                        status = json.loads(two("status", "--json", socket=given).stdout)
+                        status["app"] = os.path.realpath(status["app"])
+                        if step == "idle" and replaces:
+                            self.assertEqual((status["app"], self.server_at(path)[1]), (two.app, two.app))
+                        else:
+                            self.assertEqual(((status["pid"], status["app"]), self.server_at(path)), (server, server), step)
+                        alone()
+                        if step == "in use":
+                            self.assertEqual(two("quit", "SUI", socket=given).returncode, 0)
+                    self.assertEqual(two("stop", socket=given).stdout, "stopped\n")
+                    self.gone(path)
+                self.end(path)
+
+    def test_leaves_the_server_of_another_kind_alone(self):
+        """without a socket of its own, as an installed SimRun and a build are used, and with the other's from Copy for Agent"""
+        (one, two, _), sockets = self.kinds()
+        self.assertEqual((one("runtimes").stderr, two("runtimes").stderr), ("", ""))
+        mine, others = self.server_at(sockets["Two"]), self.server_at(sockets["One"])
+        self.assertEqual((mine[1], others[1]), (two.app, one.app))
+        self.assertEqual(two("runtimes", socket=sockets["One"]).returncode, 0)
+        self.assertEqual((self.server_at(sockets["Two"]), self.server_at(sockets["One"])), (mine, others))
+        one("stop")
+        self.gone(sockets["One"])
+        folder = os.path.dirname(sockets["One"])
+        os.symlink(folder, os.path.join(two.environment["SIMRUN_DATA"], "link"))
+        for path in sockets["One"], folder.replace("SimRun", "simrun") + "//simrund.sock", os.path.join(two.environment["SIMRUN_DATA"], "link", "simrund.sock"):
+            for command in ["runtimes"], ["run", "--detach", "--headless", "--mute", SUI], ["profiles"], ["relaunch", "SUI"], ["remote", "on"]:
+                done = two(*command, socket=path)
+                self.assertEqual((done.returncode, "its own simrun" in done.stderr), (3, True), (path, command, done.stderr))
+            self.assertFalse(json.loads(two("status", "--json", socket=path).stdout)["running"])
+        two.environment["SIMRUN_SERVER"] = "/nowhere/SimRun.app/Contents/MacOS/SimRun"   # so that nothing opens
+        self.assertEqual(two("hub", socket=sockets["One"]).returncode, 3)
+        del two.environment["SIMRUN_SERVER"]
+        self.assertIsNone(self.server_at(sockets["One"]))
+        one("stop")
+        self.assertEqual(self.server_at(sockets["Two"]), mine)
+        self.assertEqual(one("runtimes").returncode, 0)
+        self.assertEqual(self.server_at(sockets["One"])[1], one.app)
 
     def rename(self, app, name):
         subprocess.run(["plutil", "-replace", "CFBundleName", "-string", name, os.path.join(app, "Contents", "Info.plist")], check=True)

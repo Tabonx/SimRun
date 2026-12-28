@@ -114,6 +114,22 @@ static int TryConnect(const char *path) {
   return -1;
 }
 
+// ~/Library/Developer/<folder>/simrund.sock is the default socket of the kind with that folder (simrund_folder). A simrun starts
+// and replaces servers on that of its own kind and on any that is no kind's. On another kind's it only follows the server there.
+static NSString *KindOfSocket(const char *path) {
+  NSString *(^resolved)(NSString *) = ^(NSString *file) {
+    return [NSURL fileURLWithPath:file].URLByStandardizingPath.URLByResolvingSymlinksInPath.path;
+  };
+  NSString *folder = resolved(@(path).stringByDeletingLastPathComponent), *all = resolved([@(simrund_home()) stringByAppendingPathComponent:@"Library/Developer"]);
+  BOOL isDefault = ![@(path).lastPathComponent caseInsensitiveCompare:@"simrund.sock"] && ![folder.stringByDeletingLastPathComponent caseInsensitiveCompare:all];
+  return isDefault ? folder.lastPathComponent : nil;
+}
+static NSDictionary *NotOurs(const char *path) {
+  NSString *kind = KindOfSocket(path);
+  return !kind || ![kind caseInsensitiveCompare:@(simrund_folder())] ? nil
+      : Error(@"not_running", @"%@ isn't running, and this is the simrun of another SimRun: start it with its own simrun, or open that app", kind);
+}
+
 // The SimRun.app executable: $SIMRUN_SERVER, else our SimRun.app's.
 static int FindServer(char *server, size_t n) {
   const char *o = getenv("SIMRUN_SERVER");
@@ -130,7 +146,12 @@ static int FindServer(char *server, size_t n) {
 }
 
 NSDictionary *OpenInterface(BOOL front) {
-  char server[PATH_MAX];
+  char server[PATH_MAX], path[1024];
+  simrund_socket_path(path, sizeof path);
+  NSDictionary *notOurs = NotOurs(path);
+  if (notOurs) {
+    return notOurs;
+  }
   if (FindServer(server, sizeof server)) {
     return Error(@"failed", @"SimRun.app not found (set SIMRUN_SERVER)");
   }
@@ -223,6 +244,10 @@ int Connect(BOOL start, NSDictionary **err) {
   if (s >= 0) {
     return s;
   }
+  *err = NotOurs(path);
+  if (*err) {
+    return -1;
+  }
   if (!start) {
     *err = Error(@"not_running", @"SimRun isn't running: it quits after 10 minutes without an app, and `simrun run` starts it");
     return -1;
@@ -271,7 +296,11 @@ static NSString *OtherSimrun(void) {
     return nil;
   }
   NSString *name = SRNameOf(SRAppOf(running));
-  if (name && ![name isEqualToString:SRNameOf(SRAppOf(wanted))]) {
+  BOOL otherKind = name && ![name isEqualToString:SRNameOf(SRAppOf(wanted))];
+  if (otherKind) {
+    setenv("SIMRUND_SOCKET", path, 1);   // theirs has another default
+  }
+  if (NotOurs(path) || (otherKind && !KindOfSocket(path))) {
     close(s);
     return theirs;
   }
