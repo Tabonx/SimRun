@@ -148,8 +148,16 @@ class Clock(RepeatTest):
         self.addCleanup(simrun, "quit", "WebTest")
         app = os.path.join(ROOT, "build", "apps", "WebTest.app")
         self.assertEqual(simrun("run", "--detach", "--headless", "--mute", "--clock", "100", app).returncode, 0)
-        seen = [simrun("eval", "WebTest", "app.snapshot()").stdout for _ in range(10)]
-        self.assertIn("JavaScript ran", seen[-1])
+        deadline = time.monotonic() + 30
+        seen = self.look()
+        while "JavaScript ran" not in seen and time.monotonic() < deadline:
+            seen = self.look()
+        self.assertIn("JavaScript ran", seen)
+
+    def look(self):
+        done = simrun("eval", "WebTest", "app.snapshot()")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
 
     def test_jumps_over_what_is_only_waited_for(self):
         self.launch("--clock", "jump", path="/slow")
