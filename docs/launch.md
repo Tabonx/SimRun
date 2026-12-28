@@ -66,6 +66,13 @@ From an app's request for a permission to the alert, with a load average of 10�
 | Spawned at once | 7.0–8.7 s | 10.8 s |
 | Forked | 4.9–5.2 s | 4.5 s |
 
+## The shared cache
+
+A runtime since iOS 27 has a shared cache of its libraries. For older ones CoreSimulator builds one per build of macOS,
+in `/Library/Developer/CoreSimulator/Caches/dyld`, and SimRun uses that (`SharedCacheDirectory`, `device/environment.m`).
+Without one, each process loads its libraries from their files: on iOS 26.5 Hello then takes 0.71 s of CPU time instead
+of 0.23 s, and so does every daemon. After an update of macOS that lasts until CoreSimulator has built the cache again.
+
 ## dyld's search
 
 So SimRun replaces `matchesPath` in a template's dyld_sim before that runs (`SpeedUpPathSearch`, `template/dyld.c`). The
@@ -108,7 +115,7 @@ imported from C.
 
 With `SWIFT_DEBUG_VALIDATE_SHARED_CACHE_PROTOCOL_CONFORMANCES=1` in the app's environment the runtime compares each answer
 with its own search and aborts at a difference. The `conformances` check does that, and Epoch's launch passes it.
-`CONFORMANCES_DISABLE=1` turns the index off. Runtimes before iOS 27 have no shared cache here and don't ask for an index.
+`CONFORMANCES_DISABLE=1` turns the index off. The runtime asks for an index only if its libraries come from a shared cache.
 
 | Epoch's show detail, until it is idle | Before | After |
 |---|---|---|
