@@ -95,7 +95,7 @@ void SRKeyboardStart(void) {
   }
   class_replaceMethod(NSClassFromString(@"UIKeyboardPreferencesController"), NSSelectorFromString(@"automaticMinimizationEnabled"),
       (IMP)sr_automaticMinimizationEnabled, "B@:");
-  Method learning = class_getInstanceMethod(NSClassFromString(@"TIKeyboardState"), NSSelectorFromString(@"setWordLearningEnabled:"));
+  Method learning = SRMethod(NSClassFromString(@"TIKeyboardState"), NSSelectorFromString(@"setWordLearningEnabled:"), "v@:B");
   if (learning) {
     orig_setWordLearningEnabled = (void *)method_setImplementation(learning, (IMP)sr_setWordLearningEnabled);
   }
