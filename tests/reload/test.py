@@ -345,8 +345,11 @@ def simrun_build(app, what, status=RELOADED, says=r"^Built in [\d.]+ s\.$", argu
 
 
 def templates(name):
-    lines = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True).stdout.splitlines()
-    return {line.split()[0] for line in lines if line.endswith(f"simrun: ready to launch {name}")}
+    """Those of this SimRun: other checks and checkouts run the same app."""
+    ps = lambda *options: subprocess.run(["ps", *options], capture_output=True, text=True, errors="replace").stdout.splitlines()
+    ours = {line.split()[0] for line in ps("-axEww", "-o", "pid=,command=") if f" SIMRUN_DATA={os.environ.get('SIMRUN_DATA', '')}" in line}
+    found = [line.split(None, 2) for line in ps("-axo", "pid=,ppid=,comm=")]
+    return {pid for pid, parent, command in found if parent in ours and command == f"simrun: ready to launch {name}"}
 
 
 FIRST_BUILD = "with xcodebuild, for it hasn't been built with simrun yet"
