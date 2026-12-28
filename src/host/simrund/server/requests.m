@@ -161,7 +161,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       // { socket }: where WebKit's inspectors reach the web views on its runtime (docs/webkit.md).
       @"webinspector": Action(@selector(webinspectorRequest:client:), @{ @"instance": String, @"profile?": String }),
 
-      // { apps: [ { id, profiles } ] }. With delete (patterns): { id, deleted }, also in an error. With copy, a profile whose data new ones, `to`,
+      // { apps: [ { id, profiles, lastUsed: { <profile>: date } } ] }. With delete (patterns): { id, deleted }, also in an error. With copy, a profile whose data new ones, `to`,
       // get: { id }. while: the pid of the capture that needs those.
       @"profiles": Action(@selector(profilesRequest:client:), @{
         @"app?": String, @"delete?": Strings, @"copy?": String, @"to?": Strings, @"while?": Number,

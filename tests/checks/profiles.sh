@@ -5,11 +5,12 @@
 fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }
 start() { simrun run --detach --headless -p $1 $APPS/SUI.app > /dev/null || fail "launch $1"; }
 defaults() { simrun eval SUI -p $1 "const d = objc.send('NSUserDefaults', 'standardUserDefaults'); $2"; }
-profiles() { simrun profiles $APPS/SUI.app; }
+profiles() { simrun profiles $APPS/SUI.app | sed 's/ (used [^)]* ago)//g'; }
 daemon() { ps -axEww -o pid=,command= | grep "SIMRUN_DATA=$SIMRUN_DATA " | awk '$2 ~ /\/cfprefsd$/ || /RuntimeRoot\/usr\/sbin\/cfprefsd/ {print $1; exit}'; }
 
 start kept-running
 start again
+[[ $(simrun profiles $APPS/SUI.app) == *": again (used "*" ago), kept-running (used "*" ago)" ]] || fail "when they were used: $(simrun profiles $APPS/SUI.app)"
 defaults again "objc.send(d, 'setObject:forKey:', 'old', 'probe')"
 simrun profiles delete SUI again && fail "deleted the data of a running app"
 simrun quit SUI -p again

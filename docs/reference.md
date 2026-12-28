@@ -101,7 +101,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 
 - The backtrace is macOS's: ReportCrash symbolicates Simulator processes too. Its report takes 0.5 s on an idle Mac and 40 s on a
   very busy one. SimRun gives up after 20 s. macOS writes five at a time and drops what crashes meanwhile.
-- macOS stops at 25 reports for one executable name. Then run the app under another name, or under lldb.
+- macOS can stop at 25 reports for one executable name. Then run the app under another name, or under lldb.
 - An exception is shown where it was thrown. Its reason is on the app's stderr, as macOS's report leaves it out for Simulator
   processes.
 - `os_log` messages go nowhere, there is no logd. `OS_ACTIVITY_DT_MODE=1` prints them to stderr.

@@ -68,17 +68,21 @@ simrun run -p $PROFILE $TMP/$name exit 2> $TMP/err
 (( $? == 3 )) || fail "exit status of a program that exits"
 grep -q crashed $TMP/err && fail "exiting is no crash"
 
-# The last report that macOS writes for a name may be half written when SimRun counts them
+# A crash is explained beside many old reports of the name, and one that is still being written
 last=last$$ written=~/Library/Logs/DiagnosticReports/last$$-2020-01-01-0000
 cp $TESTS/crashtest $TMP/$last
-reports+=($written{10..34}.ips)
-touch -t 202001010000 $written{10..33}.ips
-print -n '{}\n{"pid":' > ${written}34.ips
-touch -t 203801010000 ${written}34.ips   # still new, however long a busy Mac takes until the crash
-for (( try = 1; try <= 4; try++ )); do
-  simrun run $TMP/$last segv 2> $TMP/err
-  report
-  reported $last && break
-done
-has "full report: " "simrun run beside 24 reports and one that is still being written"
+reports+=($written{10..40}.ips)
+touch -t 202001010000 $written{10..39}.ips
+beside() {   # <what>
+  for (( try = 1; try <= 4; try++ )); do
+    simrun run $TMP/$last segv 2> $TMP/err
+    report
+    reported $last && break
+  done
+  has "full report: " "simrun run beside $1"
+}
+beside "30 old reports"
+print -n '{}\n{"pid":' > ${written}40.ips
+touch -t 203801010000 ${written}40.ips   # still new, however long a busy Mac takes until the crash
+beside "30 old reports and one that is still being written"
 echo ok

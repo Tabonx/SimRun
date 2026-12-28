@@ -5,7 +5,7 @@
 # (docs/springboard.md).
 set -e
 widget() {   # profile, cakes, what is done first
-  simrun eval Around -p $1 --timeout 120000 "
+  simrun eval Around -p $1 --timeout 120 "
     const button = name => springboard.getByRole('button', { name });
     await system.background();
     $3

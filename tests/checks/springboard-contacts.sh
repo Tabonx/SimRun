@@ -9,7 +9,7 @@ done > $TMP/two.vcf
 simrun run --detach -p $PROFILE --set springboard=on $APPS/SystemTest.app -show library
 simrun addmedia SystemTest $TMP/two.vcf
 ask="await app.getByRole('button', { name: 'Contacts', exact: true }).tap()"
-simrun eval SystemTest --timeout 150000 "
+simrun eval SystemTest --timeout 150 "
   const next = name => springboard.getByRole('button', { name }).tap({ timeout: 50000 });
   $ask;
   await next('Continue');
@@ -41,7 +41,7 @@ simrun privacy SystemTest reset contacts
 simrun quit SystemTest
 simrun run --detach -p $PROFILE --clock jump --set springboard=on $APPS/SystemTest.app -show library
 simrun eval SystemTest "$ask"
-simrun eval SystemTest --timeout 150000 "await springboard.getByRole('button', { name: 'Continue' }).waitFor({ timeout: 50000 })"
+simrun eval SystemTest --timeout 150 "await springboard.getByRole('button', { name: 'Continue' }).waitFor({ timeout: 50000 })"
 start=$SECONDS
 simrun eval SystemTest "await sleep(60000)"
 (( SECONDS - start < 50 )) || { echo "FAIL a minute beside an open alert took $(( SECONDS - start )) s"; exit 1 }

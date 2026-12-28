@@ -14,7 +14,7 @@ said() {
 }
 
 simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app -pulse -do location
-simrun eval Around --timeout 100000 "
+simrun eval Around --timeout 100 "
   await springboard.getByRole('button', { name: 'Allow While Using App' }).waitFor({ timeout: 50000 });
   const covered = await app.getByRole('button', { name: 'speech' }).tap({ timeout: 300 }).catch(e => String(e));
   if (!/covered by what iOS shows/.test(covered)) { throw new Error('a tap below an alert says: ' + covered); }
