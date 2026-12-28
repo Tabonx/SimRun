@@ -1,312 +1,95 @@
-# hid/ — touch and keyboard input without backboardd
+# Touches and keys
 
-**Status: working.** app.dylib's hid module (`src/sim/shims/app/hid/hid.m`) makes UIKit deliver real input in a sim app process
-that has no backboardd or SpringBoard. All of the following were verified:
-- UIButton `touchUpInside` actions, UISwitch, UITapGestureRecognizer, UITableView row selection.
-- UIScrollView/UITableView panning, deceleration and tap-to-stop.
-- Two-finger pinch (UIPinchGestureRecognizer).
-- Typing into UITextField: shift, backspace, arrows, cmd-A, Return/`textFieldShouldReturn`. Text no key types goes
-  through the textinput module (textinput.md).
-- `pressesBegan`/UIKey, UIKeyCommand (arrow keys, cmd-K).
-- SwiftUI: Stepper, TextField, NavigationLink push, interactive edge-swipe back.
-- Landscape scenes.
-- Trackpad gestures as touches: two-finger scroll (drag + UIKit's own fling), magnify/rotate (two-finger pinch and
-  rotation), smart magnify (double tap). See §4a.
+The hid module (`shims/app/hid/`) gives UIKit the IOHIDEvents that backboardd would, at the method that receives them:
+`-[UIApplication _enqueueHIDEvent:]`. Everything after that is UIKit's own: touches, gestures, scrolling, key commands. The
+window's mouse, trackpad and keys come in here, and scripts' touches and keys too.
 
-It runs in every app SimRun starts: the app window's mouse, trackpad and keyboard come in through it, and so do
-`simrun eval`'s taps and keys (the script module calls the API below; its text goes through textinput.md). `build/apps/HIDTest.app` logs every input
-callback with an "[app]" prefix; `HID_VERBOSE=1` logs every injected event.
+Synthesizing `UITouch` and `UIEvent` objects, as KIF does, bypasses the gesture environment and does nothing for keys. XCTest's
+event records need testmanagerd and backboardd.
 
-Proof screenshots (from the workstream, not in the repository):
-- `viewer_sui_1.png`: Count 3 after three clicks on "+", and "hello SwiftUI" typed.
-- `viewer_sui_2.png`: backspace, left arrow and "-" give "hello Swi-ft".
-- `viewer_sui_3.png`: NavigationLink pushed (Detail 2).
-- `viewer_sui_4.png`: edge-swipe back.
-- `viewer_hello.png`: "Tapped at …".
-- `landscape_input.png`: landscape-scene run.
-
-## 1. How a sim app receives HID events (iOS 27.1 sim UIKit, verified in IDA and at runtime)
+## The way of an event
 
 ```
-backboardd ──(mach, BKSHIDEventRegisterEventCallbackOnQueue port)──► _UIEventFetcherReceiveHIDEventCallback
--[UIApplication _enqueueHIDEvent:]  ==  [UIApp->_eventFetcher _receiveHIDEvent:]   (async onto "com.apple.uikit.eventfetch")
-   └► -[UIEventFetcher ingestHIDEvent:] -> filter chain (_receiveBlock: hover memory, drag extraction, edge-swipe discard,
-      wake-on-touch sync, _UIHIDTransformer (iOSMac), pencil...) -> addFilteredHIDEvent: -> eventFetcherDidReceiveEvents:
-      -> UIEventDispatcher signals a main-runloop source
-   └► main thread: __dispatchPreprocessedEventFromEventQueue
-        -[UIEventEnvironment UIKitEventForHIDEvent:]
-           digitizer (type 11)  -> UITouchesEvent of _UIEventHIDUIWindowForHIDEvent(e)'s scene
-           keyboard  (type 3)   -> UIPhysicalKeyboardEvent (-_physicalKeyboardEventForHIDEvent:)
-        _UIEventHIDUIWindowForHIDEvent(e) = +[UIWindow _windowWithContextId: BKSHIDEventGetBaseAttributes(e).contextID]
-        touches: _UIEventHIDEnumerateChildren -> UITouch per finger child (identity/index), hit-test in that window,
-                 -[UIApplication sendEvent:] -> UIWindow -> UIGestureEnvironment (gesture recognizers) + touches*
-        keys:    -[UIApplication _handleKeyHIDEvent:usingSyntheticEvent:] -> handleKeyUIEvent: -> UIPressesEvent through the
-                 responder chain (pressesBegan) -> unhandled presses end at -[UIApplication pressesBegan:withEvent:]
-                 (_UIPressesContainsExternalKeyboardSource) -> _handleKeyboardPressEvent: -> UIKeyboardImpl handleKeyEvent:
-                 -> _UIKeyboardStateManager handleKeyEvent:executionContext: -> handleKeyWithString: -> insertText on
-                 inputDelegateManager.keyInputDelegate (the focused text input)
+-[UIApplication _enqueueHIDEvent:] → UIEventFetcher (its filters, off the main thread) → UIEventDispatcher
+ main thread: -[UIEventEnvironment UIKitEventForHIDEvent:]
+   digitizer (type 11) → UITouchesEvent of the scene whose window has the event's contextID → hit test → gestures, touches
+   keyboard (type 3)   → -_handleKeyHIDEvent:usingSyntheticEvent: → presses through the responder chain
+                         → unhandled: UIKeyboardImpl → _UIKeyboardStateManager → insertText: on the keyInputDelegate
 ```
-BKS attributes travel in the IOHIDEvent attribute data (`BKSHIDEventSetAttributes` / `BKSHIDEventGet*Attributes`,
-cached as the attachment "backboardd-attr-cache-21000331"):
-- `BKSHIDEventDigitizerAttributes` holds the token (CAContext id), the display, `systemGesturesPossible`,
-  `systemGestureStateChange` and per-path attributes.
-- `BKSHIDEventBaseAttributes` holds the token/contextID, environment, display, source and options.
 
-## 2. Injection point: `-[UIApplication _enqueueHIDEvent:]` with backboardd-shaped IOHIDEvents
+BackBoard's attributes travel in the event's attribute data (`BKSHIDEventSetDigitizerInfo`, `BKSHIDEventSetSimpleInfo`). **Without
+a contextID UIKit drops the event silently.**
 
-**Why this point.** It is the exact entry point of backboardd-delivered events. The whole UIKit pipeline runs for
-real: the fetcher filter chain, UITouch creation and tracking, gesture environment, the UIScrollView pan physics, press
-and key-command handling, and the text-input system. SwiftUI works unchanged.
-
-**Alternatives considered:**
-- **KIF/EarlGrey-style UITouch + UIEvent synthesis.** It bypasses the fetcher and gesture environment. It is fragile
-  against SwiftUI and the new Gestures framework, and it does nothing for keyboard input.
-- **XCTest `XCSynthesizedEventRecord`.** It goes through testmanagerd → backboardd's `IOHIDEventSystem`, so it needs
-  the daemons.
-- **A complete in-process BKHIDEventDeliveryManager BSService** (BSXPC over the anonymous listener). It is not needed
-  for delivery, because the app only consumes events from its fetcher. Only the focus *observation* half was needed,
-  and §4 delivers that message in-process.
-
-### Touch events (`SRHIDTouchFinger`)
-One IOHIDEvent per change, shaped like backboardd's:
+## Touches
 
 | Field | Value |
 |---|---|
-| parent | `IOHIDEventCreateDigitizerEvent(type = 3 Hand, index 0, identity 0, mask, x, y, range = touch = anyFingerStillDown)` with `kIOHIDEventFieldDigitizerIsDisplayIntegrated` = 1 |
-| children | one `IOHIDEventCreateDigitizerFingerEvent(index = finger+1, identity = unique per touch, mask, x, y, pressure 1/0, range = touch)` for **every finger currently down**. Major and minor radius are 5 |
-| event mask | began/ended: Range\|Touch\|Identity (0x23). moved: Position (0x4). cancelled: \|Cancel (0x80). Unchanged fingers: 0 |
-| sender ID | a fixed fake (UIKit migrates touch maps per sender) |
-| BKS | `BKSHIDEventSetDigitizerInfo(e, contextID, systemGesturesPossible = NO, stateChange = NO, display = NULL, 0, 0)` |
-| contextID | `-[UIWindow _contextId]` of the topmost visible window in the active UIWindowScene, including UIKit's own ones that `UIWindowScene.windows` leaves out (`UIAlertView`'s), whose `-hitTest:` hits at touch-down. This replaces backboardd's `contextIdAtPosition`. It is fixed for the whole touch, and all fingers share it |
-| coordinates | **scene points** (UIWindowScene coordinate space, top left). Verified in portrait and in landscape: (600,300) lands at view (600,300) |
-| timestamp | `mach_absolute_time()`. Velocity and deceleration work |
+| parent | a digitizer event of type hand, `kIOHIDEventFieldDigitizerIsDisplayIntegrated` = 1, range and touch while any finger is down |
+| children | a finger event for **every finger that is down**: index, an identity of its own per touch, pressure |
+| event mask | began, ended: range, touch, identity (0x23). Moved: position (0x4). Cancelled: with 0x80. Fingers that didn't change: 0 |
+| sender ID | fixed, as UIKit keeps touches per sender |
+| contextID | of the topmost visible window that hits at touch-down, also UIKit's own that `windows` leaves out. It stays for the whole touch |
+| coordinates | points of the scene, also in landscape |
 
-A finger lifts no sooner than 20 ms after UIKit has handled its touch-down. A busy main thread would otherwise see both
-at once, and a `UISwitch` ignores a touch shorter than 10 ms. Whether it has is in the touches event of the finger's own
-window: each scene has one, and in SpringBoard `-[UIApplication _touchesEvent]` is nil or lacks the touch.
+- A finger lifts no sooner than 20 ms after UIKit has handled its touch-down. A busy main thread would see both at once, and
+  `UISwitch` ignores a touch under 10 ms. Each scene has its own touches event. In SpringBoard `-[UIApplication _touchesEvent]` is
+  nil or lacks the touch.
+- A blocked main thread gets to the timer of a `UILongPressGestureRecognizer` before a lift that came meanwhile. When
+  `-enoughTimeElapsed:` is late, it waits 20 ms and counts only if the finger is still down.
 
-A main thread that was blocked gets to the timer of a `UILongPressGestureRecognizer` before a lift that came in the
-meantime. When `-enoughTimeElapsed:` is late, it therefore waits 20 ms and counts only if the finger is still down.
-One of 20 ms or less, such as the 10 ms of a `UISwitch`, counts at once, as every touch is that long.
+## Keys
 
-### Keyboard events (`SRHIDKeyUsage`)
-- `IOHIDEventCreateKeyboardEvent(page 7, usage, down)` plus a fixed sender ID.
-- `BKSHIDEventSetSimpleInfo(e, source = 1 externalKeyboard, 0, NULL, contextID = key window's _contextId, NO)`. Without
-  a contextID, `_UIEventHIDUIWindowForHIDEvent` returns nil and **UIKit silently drops the event**.
-- Modifiers are real key events (0xE0–0xE7), as from a real keyboard. GSKeyboard tracks the modifier state from them.
+A key is a keyboard event of page 7 with the key window's context. Modifiers are key events too, as GSKeyboard tracks them.
 
-## 3. Keyboard and text input: what else UIKit needs from backboardd and SpringBoard
+- Mapping is by position, like the Simulator's: UIKit translates with its own US layout.
+- AppKit doesn't send key ups to a window while ⌘ is held. The window catches them with an event monitor, or UIKit would ignore
+  the next press of that key.
+- Text isn't typed as keys. Keys are handled on a later turn of the run loop, text goes in at once. `SRHIDAfterKeys` runs a block
+  once the keys sent before it are handled ([textinput.md](textinput.md#keys-and-text-in-order)).
+- "failed to fetch device property for senderID" is logged per key and harmless.
 
-Each item below was found by tracing why typed keys arrived as `pressesBegan` but never reached the text field.
+## What typing needs from the missing daemons
 
-| # | Missing piece | Symptom | Fix in the hid module |
-|---|---|---|---|
-| 1 | `GSEventIsHardwareKeyboardAttached()` reads notifyd state that backboardd sets | software-keyboard mode. On first focus, the keyboard dock runs the dictation livelock (#4) | `__interpose` → YES, unless `simrun set keyboard=software` asks for the on-screen keyboard ([fidelity.md](fidelity.md#the-on-screen-keyboard)) |
-| 2 | **Keyboard focus.** `_UIKeyboardFocusAssistant` attaches the keyboard (`UIKeyboardImpl` delegate = first responder) only if a `BKSHIDEventDeliveryPolicyObserver` reports that the scene's `FBSScene.ui_eventDeferringToken` is the final target of the keyboardFocus deferring chain. backboardd pushes the chains over the hid-services BSService by calling the client method `-[BKSHIDEventObserver didUpdateDeferringChains:withReply:]` | `keyInputDelegate == nil`. Keys reach `_UIKeyboardStateManager handleKeyEvent:executionContext:` and are dropped | On scene activation or key-window change we call that method in-process on `+[BKSHIDEventObserver sharedInstance]`. There is one `BKSHIDEventDeliveryChain` per environment (keyboardFocus, system), with identity `BKSEventDeferringChainIdentity(builtinDisplay, env)` and path `[BKSHIDEventDeferringTarget(getpid(), sceneToken)]`, `containsEndOfChain` YES and `finalStringTargetIndex` 0. iOS 27 reads its `deferringObservations` off the chains. iOS 26 is sent them, in `didUpdateDeferringObservations:`: without, the focus system stays off, and with it Escape in a menu. Disable with `HID_NO_FOCUS=1`, which stops typing |
-| 3 | `_UIRemoteKeyboards` (SpringBoard's keyboard arbiter `com.apple.UIKit.KeyboardManagement.hosted`) connection fails, and UIKit of iOS 26 logs it to the app's output → `-queue_failedConnection:` posts a "keyboard down" change | the focused text field resigns first responder about 100 ms after focus | Swizzle `-queue_failedConnection:` to a no-op and `-proxy` to nil, so that it never connects. Setting `+[_UIRemoteKeyboards enabled]` = NO was tried and makes UIKit host the keyboard in a local FrontBoard scene, which asserts in `FBWorkspaceEventDispatcher` (invalid pid). `HID_KEEP_REMOTE_KEYBOARDS=1` turns the fix off |
-| 4 | Without a network, AssistantServices asks assistantd whether dictation works offline. Nothing answers, `_tellSpeechDelegateAvailabilityChanged` follows, and `UISystemKeyboardDockController` asks again | **main-thread livelock** on first text focus (thousands of "AFPreferences _languageCodeWithFallback" lines per second) | `-[AFDictationConnection forcedOfflineDictationIsAvailableForLanguage:synchronous:]` → NO, set once UIKit has loaded AssistantServices (`-[UIDictationConnection connection]`). Whether there is a network comes from configd_sim ([simns.md](simns.md)) |
-| 5 | backboardd tells accessibility whose context is at a point | without it an element asks `+[UIWindow _findWithDisplayPoint:]`, which takes pixels and gets points: XCTest finds no key of the on-screen keyboard hittable | that method → the window a touch would go to |
+| Missing | Symptom | SimRun |
+|---|---|---|
+| `GSEventIsHardwareKeyboardAttached()` reads a notify state of backboardd | the on-screen keyboard | YES, unless `keyboard=software` |
+| **Keyboard focus.** `_UIKeyboardFocusAssistant` attaches the keyboard only if a `BKSHIDEventDeliveryPolicyObserver` hears that the scene's token ends the keyboardFocus deferring chain | keys arrive as presses but type nothing | on activation and a new key window it calls `didUpdateDeferringChains:withReply:` on `+[BKSHIDEventObserver sharedInstance]`, with a chain for keyboardFocus and one for system |
+| the same on iOS 26, which wants `didUpdateDeferringObservations:` | Escape doesn't close a menu | sent too |
+| SpringBoard's keyboard arbiter (`_UIRemoteKeyboards`) | the field loses focus 100 ms after it got it | it never connects: `-queue_failedConnection:` does nothing, `-proxy` is nil. `+enabled` = NO asserts instead |
+| assistantd, without a network | AssistantServices asks about offline dictation in a loop that blocks the main thread | `forcedOfflineDictationIsAvailableForLanguage:synchronous:` → NO |
+| backboardd's context at a point | `+[UIWindow _findWithDisplayPoint:]` takes pixels and gets points, so XCTest finds no key hittable | the window a touch would go to |
 
-Notes:
-- The **first** text focus loads `UIKBAutofillController` → `AFUITargetDetectionController` (a soft-linked dlopen of
-  a large framework tree), which blocks the main thread for about 0.1 s, or 0.3 s without a launch template
-  ([launch.md](launch.md#dylds-search)). Keys typed during that time are lost. Later focuses are instant.
-- "failed to fetch device property for senderID" (`getKeyboardDevicePropertiesForSenderID`, a BKSHIDKeyboard call to
-  backboardd) is logged per key and is harmless. UIKit falls back to the default US layout.
+- iOS 18 has older forms: `+[BKSHIDEventDeferringToken tokenForString:]` with the scene's identity token, and
+  `didUpdateDeferringChains:` without a reply.
+- UIKit's own deferring rules are swallowed by the sink in [scenes.md](scenes.md#what-else-a-launch-needs). With one scene the
+  chains here are what backboardd would compute.
+- The first focus of a text field loads a tree of frameworks for the autofill controller and blocks the main thread for 0.1 s.
+  Keys typed then are lost.
 
-### The app's own input views
+**Input views.** An `inputView` or `inputAccessoryView` is in `UIRemoteKeyboardWindow`, in a scene of its own. The keyboard module
+finds it for touches and snapshots. On iOS 27.2 the frame in `UIKeyboardDidChangeFrameNotification` leaves the accessory view out:
+240 for an input view of 240 with an accessory of 50, where the Simulator says 290. The layout guide is right.
 
-An `inputView` or `inputAccessoryView` is in UIKit's `UIRemoteKeyboardWindow`. That window is in a scene of its own, so it
-isn't among the windows of the app's scene. The keyboard module finds it, and touches, snapshots and `inspect` include it
-([fidelity.md](fidelity.md#the-on-screen-keyboard)).
+## The trackpad
 
-`tests/checks/keyboard.js` checks the insets, with KeyboardTest. They match the Simulator with its hardware keyboard
-connected, on iOS 26.5 and 27.2: 34 pt for a plain field (the safe area), 50 for an accessory view of 50, 240 for an input
-view of 240, 290 for both. On iOS 27.2 the frame in `UIKeyboardDidChangeFrameNotification` leaves the accessory view out:
-240 for both, the Simulator says 290. The layout guide is right.
+The Simulator doesn't turn scrolling into touches: SimulatorKit sends it only to the Digital Crown. iPadOS gets a scroll event
+(type 6 with a pointer child), which becomes a `UIScrollEvent` that only some recognizers take. SimRun uses real touches, so every
+recognizer works:
 
-### Key mapping
-- `SRHIDKeyMac(keyCode, down, NSEventModifierFlags)` maps kVK_* to HID usages with a full ANSI/ISO/JIS table: letters,
-  digits, punctuation, Return/Tab/Space/Delete/Escape, F1–F20, the keypad, Home/End/PgUp/PgDn/ForwardDelete, arrows,
-  modifiers and Eisu/Kana.
-- Before each non-modifier key, the synthesized shift/control/option/command keys are pressed or released to match the
-  flags. This is needed because the viewer sends no `flagsChanged:`. Caps lock (0x39) is ignored.
-- Key ups while ⌘ is held: `-[NSApplication sendEvent:]` doesn't send them to the window, so the viewer catches them
-  with a local `NSEvent` monitor. Without them, UIKit thinks the key is still held and ignores its next key down, so a
-  ⌘ shortcut (⌘V pasting, a UIKeyCommand) worked once per process.
-- Mapping is **positional**, like Simulator.app's hardware keyboard: UIKit translates with its own HW layout (US by
-  default), so a non-US host layout produces US characters.
-- Text isn't typed as keys: the textinput module puts it in (textinput.md). Keys are queued and handled on a later
-  turn of the run loop, while text goes in at once, so text that comes after a key goes in from a block given to
-  `SRHIDAfterKeys`. The block runs once the keys sent before it are handled, and keys sent after it wait for it to
-  run. hid records each key event it passes to UIKit until `-[UIApplication _handleKeyHIDEvent:usingSyntheticEvent:]`
-  has returned for it. Keys UIKit drops (no window with
-  keyboard focus) are forgotten after a second in which the main thread was free and UIKit handled none of them.
+- **Scroll:** one finger follows the deltas. Resting two fingers is a touch-down, which stops a fling. UIKit computes the fling
+  itself, so momentum events are dropped. Samples carry the Mac's timestamps, so a pause before lifting gives no fling. UIKit's
+  own rule is 0.13 s.
+- **Mouse wheel:** the finger lifts 120 ms after the last tick, without a fling.
+- **Pinch and rotate:** two fingers 50 pt either side of the pointer, on a diagonal, because the angle of
+  `UIRotationGestureRecognizer` wraps when they are level.
+- **Smart magnify:** a double tap.
+- On watchOS scrolling turns the Digital Crown ([watchos.md](watchos.md#the-digital-crown)).
 
-### iOS 18 runtime differences
+A button under the pointer highlights while one scrolls, as under a finger. Each pinch finger has to land in the view that should
+get the gesture.
 
-The keyboard focus chains (row 2 above) use iOS 18.6's older forms where the 27.1 ones are missing: the scene token is
-`+[BKSHIDEventDeferringToken tokenForString:]` of the scene's `identityToken.stringRepresentation` (what
-`FBSScene.ui_eventDeferringToken` returns on 27.1, and what iOS 18 UIKit gives its `BKSHIDEventDeliveryPolicyObserver`),
-`-[BKSHIDEventDeferringTarget _initWithPID:token:]`, `-[BKSHIDEventDeliveryChain initWithIdentity:compatibilityDisplay:path:]`
-and `-[BKSHIDEventObserver didUpdateDeferringChains:]` (no reply).
+## Not supported
 
-## 4. API (hid.h) and the viewer receiver
-
-```c
-void SRHIDTouch(int phase, float x, float y);                    // finger 0; SRHID_TOUCH_BEGAN/MOVED/ENDED/CANCELLED = 1..4
-void SRHIDTouchFinger(int finger, int phase, float x, float y);  // multitouch, finger 0..9 (9: scroll, 7-8: pinch)
-bool SRHIDDetachTouches(SRHIDDetachedTouchHandler h, void *ctx); // drag began: cancel the app's touches, send their
-                                                                 // moves/lift to h (the drag module, docs/dragdrop.md)
-void SRHIDDragEvent(uint32_t session, int locus, float x, float y, bool touching); // a drag HID event
-void SRHIDScroll(float x, float y, float dx, float dy);          // mouse wheel, emulated drag without fling (§4a)
-void SRHIDTrackpadScroll(float x, float y, float dx, float dy, int phase, int momentumPhase, double ts); // §4a
-void SRHIDTrackpadGesture(int type, float x, float y, float magnification, float degrees, int phase);   // §4a
-void SRHIDDoubleTap(float x, float y);
-void SRHIDKeyUsage(uint32_t hidUsage, bool down);                // USB HID page 7
-void SRHIDKeyMac(uint16_t macKeyCode, bool down, uint32_t macModifierFlags);
-void SRHIDReleaseModifiers(void);
-void SRHIDAfterKeys(dispatch_block_t block);                     // block on main once the keys before it are handled
-```
-- All functions are thread-safe. They run on the main thread, asynchronously when called from elsewhere, in call
-  order. Coordinates are scene points.
-- **Receiver:** the module's start (only in processes whose main bundle is a `.app`, see §5) allocates a receive port. It
-  sends `SR_MSG_HELLO` {port} to `mach_ports_lookup()[SR_PORT_SLOT_HOST]` and serves `SR_MSG_INPUT` on a serial dispatch
-  queue:
-  - `SR_IN_TOUCH_*` → `SRHIDTouch`
-  - `SR_IN_KEY_DOWN/UP` → `SRHIDKeyMac(keycode, modifiers)`. The characters field is not used, because keys are
-    positional.
-  - `SR_IN_TEXT` → `SRTextInsert` (textinput.md)
-  - `SR_MSG_TEXT` (the window's input methods, `sr_text_msg_t`) → `SRTextFromWindow` (textinput.md), from
-    `SRHIDAfterKeys`
-  - `SR_IN_RESIZE` → `SRScenesUpdate(x, y)` (the scenes module)
-  - `SR_IN_SCROLL` (`sr_scroll_payload_t`: deltas, NSEvent phase/momentumPhase, timestamp) → `SRHIDTrackpadScroll`
-  - `SR_IN_GESTURE` (`sr_gesture_payload_t`: magnify or rotate delta + phase) → `SRHIDTrackpadGesture`
-  - `SR_IN_SMART_MAGNIFY` → `SRHIDDoubleTap`
-- No viewer change is needed for touches or keys; this was tested.
-- **Testing:** `simrun eval` (scripting.md) drives the same calls; `HID_VERBOSE=1` logs every injected event. (A
-  `HID_SCRIPT` command list, run at the first scene activation, did this before `simrun eval`; the checks below were
-  made with it.)
-
-On watchOS, scrolling (`SRHIDScroll`, `SRHIDTrackpadScroll`) turns the Digital Crown instead: scroll IOHIDEvents to
-the key window, not the virtual finger ([watchos.md](watchos.md#the-digital-crown)).
-
-## 4a. Trackpad gestures → touches
-
-### What the real systems do (investigated in IDA, Xcode 27.1 / iOS 27.1)
-- **Simulator does not turn trackpad scrolls into touches.** In SimulatorKit, `SimDigitizerInputView` passes a
-  `scrollWheel:` (momentum events dropped) to `SimDeviceLegacyHIDClient.simDigitizerInputView(_:scrollEvent:)`, which
-  only sends Digital Crown / dial messages. In the new DeviceKit (DeviceHub.app) a scroll either pans the zoomed device
-  canvas (`DeviceCanvas`) or goes out as `HIDScroll.send(point:phase:momentum:target:)`, whose `CoreDevice.ScrollTarget`
-  has two cases only: `digitalCrown` and `dial`. Only the pointer-capture mode (`CaptureViewController`) forwards Mac
-  mouse/trackpad events as pointer HID (`IndigoHIDMessageForScrollEventFromHIDEventRef`: pointer event type 17 with a
-  scroll child, type 6, carrying phase and momentum), which on iPadOS becomes a UIScrollEvent.
-- **UIKit's own trackpad mapping (iPadOS):** a scroll HID event (type 6, with a child pointer event whose
-  BKSHIDEventPointerAttributes say what device it came from) becomes a `UIScrollEvent` (`UIEventTypeScroll` = 10,
-  `-[UIEventEnvironment UIKitEventForHIDEvent:]`). `-[UIScrollEvent _setHIDEvent:]` maps the IOHIDEvent phase to
-  UIScrollPhase: mayBegin(0x80)→1, began(1)→2, changed(2)→3, ended(4)→4, cancelled(8)→5. Momentum is not used: after
-  the end UIKit decelerates itself (`-[UIScrollEvent _simulateMomentumWithDelta:inView:]`, UIScrollView's physics).
-- **How that reaches UIPanGestureRecognizer** (`-[UIPanGestureRecognizer _scrollingChangedWithEvent:]`): only
-  recognizers whose `allowedScrollTypesMask` allows it get scroll events (default 0; UIScrollView's pan allows all).
-  - began: the cursor becomes the starting centroid, and the timestamp is recorded.
-  - changed (`_processScrollPhaseChanged:`): the accelerated, natural-direction delta moves a virtual centroid through
-    `_centroidMovedTo:atTime:affectingTranslation:`, the same path finger centroids take. The recognizer goes to
-    `.began` once `_shouldTryToBeginWithEvent:` passes (hysteresis).
-  - ended: `.ended`, but the velocity samples are dropped if more than 0.13 s passed since the last change
-    (`DurationBetweenScrollChangeAndEndEventsToResetVelocity`), so a pause before lifting gives no fling.
-  - cancelled: the recognizer fails.
-  - `numberOfTouches` is 0 throughout, and no UITouch exists.
-
-### What SimRun does
-iPhone apps get real touches instead: every recognizer works (custom pans, SwiftUI `DragGesture`, sheets), as with a
-finger on the glass, not just those that opt into scroll events.
-- **Scroll** (`SRHIDTrackpadScroll`, virtual finger 9): the NSEvent phases drive the finger, mirroring UIKit's phase
-  handling above.
-  - mayBegin: touch down at the cursor. Resting two fingers stops a deceleration, like touching the screen.
-  - began/changed: move by the deltas (scene points, content follows the fingers).
-  - ended: lift. UIKit computes the release velocity from the moves and flings with its own deceleration.
-  - cancelled (fingers rested but never scrolled): touch cancelled, so nothing gets tapped.
-  - momentum events: dropped, as UIKit does.
-
-  Samples carry the host event timestamps (NSEvent.timestamp is mach-based uptime), so the fling speed and the
-  pause-then-lift behavior follow the gesture, not the delivery jitter. Mouse wheels (no phases) keep the old
-  emulation: lift 120 ms after the last tick, without fling.
-- **Magnify / rotate** (`SRHIDTrackpadGesture`, fingers 7 and 8): the fingers sit 50 pt either side of the cursor on
-  a 45° diagonal, spread by the accumulated magnification and turned by the accumulated rotation. They are never
-  level, because UIRotationGestureRecognizer's angle wraps at ±180°. The two host streams can overlap: the fingers go
-  down with the first and lift with the last.
-- **Smart magnify** → a double tap at the cursor.
-- Verified with `HID_SCRIPT` (the scripted input of the time) in HIDTest:
-  - `tpscroll` ends with `didEndDragging decelerate=1` and a natural deceleration.
-  - A touch during the fling stops it.
-  - `wheel` still gives `decelerate=0`.
-  - `tpmag … 0.8 30` gives pinch scale 1.67 and rotation −23° (UIKit is clockwise-positive).
-  - `dtap` fires a 2-tap recognizer.
-- Limitations:
-  - The finger lands on whatever is under the cursor. A button there highlights while you rest or scroll, then gets
-    cancelled, exactly as with a real finger.
-  - A long scroll can carry the virtual finger past the screen edge.
-  - Both pinch fingers must land in the view that should get the gesture: each touch is hit-tested.
-
-## 5. In app.dylib
-
-- It is a module of app.dylib (`src/sim/shims/app/app.h`), started after render and scenes. It calls the scenes module's
-  `SRScenesUpdate` directly, and the drag module calls `SRHIDDetachTouches`/`SRHIDDragEvent`; it includes
-  `include/protocol.h`. The API stays exported (test apps look up `SRHIDTouch` with `dlsym`).
-- **Interposers:** only one, `GSEventIsHardwareKeyboardAttached`; no other module interposes it. It answers only where
-  the module runs (`SRModuleOn`). Everything else is ObjC swizzling with `method_setImplementation`:
-  - `UIDictationConnection -connection`, `AFDictationConnection` ×1
-  - `+[UIWindow _findWithDisplayPoint:]`
-  - `_UIRemoteKeyboards -queue_failedConnection:`
-
-  None of these overlap with the scenes module, which swizzles BSServiceConnectionEndpoint, RBSConnection and UTType.
-- **The scenes module's** hid-services "sink" endpoint must stay: BKSHIDEventDeliveryManager and BKSHIDEventObserver
-  need a live connection or they assert or exit. The keyboard-focus chains are pushed directly to the client object, so
-  nothing has to be answered on the sink.
-- **Helper processes:** `DYLD_INSERT_LIBRARIES` leaks into processes the app spawns. hid once loaded in
-  MTLCompilerService and sent its own SR_MSG_HELLO, which stole the viewer's input port. Now no app.dylib module starts
-  in the services SimRun spawns for the app (they get only xpcservices.dylib), nor in WebKit's extensions, and the hid
-  module also returns early unless the main bundle is an `.app` (a program the app runs inherits the variable).
-
-## 6. Open issues
-
-- **Trackpad scroll as a UIScrollEvent:** the iPadOS mapping in §4a could be fed instead of touches. It would
-  need a scroll IOHIDEvent with a child pointer event and BKSHIDEventPointerAttributes. Only opted-in recognizers would
-  react, and nothing would be grabbed under the cursor. Not done: touches match what the iPhone apps expect.
-- **Pointer / hover:** not implemented. Hover (UIHoverGestureRecognizer, iPad pointer effects) needs digitizer
-  range-without-touch or pointer events with BKSHIDEventPointerAttributes, plus an iPad device profile.
-- **Text input / IME:**
-  - While a text input has focus, the window types through the Mac's input methods (textinput.md): marked text,
-    commits and any layout.
-  - Keys that go as keys (shortcuts, and all keys while no text input has focus) are positional and US: the host
-    layout is not mirrored. Mirroring it would mean setting the HW layout (`BKSHIDKeyboardSetLayout` / GSKeyboard) from
-    the host's input source.
-  - Caps lock is not mirrored.
-  - Key repeat: we send one down/up per host event. Host autorepeat arrives as repeated keyDowns without keyUp, which
-    UIKit accepts as repeats.
-- **Event deferring:** UIKit's own deferring rules (sent to BKSHIDEventDeliveryManager) are swallowed by the sink. With
-  one app scene, the chains we push are what backboardd would compute. Multiple scenes, remote view controllers, or
-  focus moving between windows would need a real rule evaluator (an in-process BKHIDEventDeliveryManager BSService
-  that answers `setObservesDeferringChanges:` and turns the rules into chains). Keyboard events always target the key
-  window's context.
-- **Touch routing across windows:** the window is picked with UIKit's own hit-test, not CA's
-  `contextIdAtPosition`. That is equivalent for normal UIWindows. A render-server-based lookup is possible now
-  (`[CAWindowServer server].displays[0]`) but is not needed.
-- **Physical keyboard device properties / layout** (`BKSHIDKeyboardGetDeviceProperties`,
-  `BKSHIDServicesGetHardwareKeyboardLanguage`) fail softly. They could be answered by the same future hid-services
-  service.
-
-## Files
-- `src/sim/shims/app/hid/hid.m`: the hid module of app.dylib, with `hid.h` (the API).
-- `app.m` → `HIDTest.app`: a UIButton, UITextField with delegate logging, UISwitch, a 100-row UITableView, tap,
-  double-tap, pinch and rotation recognizers, touches/presses logging and UIKeyCommands. All of its logs carry the
-  "[app]" prefix. The Table | Zoom switch swaps the table for a pannable, pinch-zoomable tile map (0.33–4×, double tap
-  zooms in or back out), for trying trackpad scroll, pinch and smart zoom (logs "ZOOM ...").
-- `hostinput.swift` (→ `hostinput`): a host-side event synthesizer for the viewer window. `viewer_demo.sh` and
-  `viewer_*.png` are the end-to-end proof.
-- `re/`: IDA decompilations (`uik_*.c`), made by `re/decre.py db out.c regex` with the idalib venv; `re/xsel.py` finds the callers of a selector.
-  - UIKitCore: UIEventFetcher, `__dispatchPreprocessedEventFromEventQueue`, `UIKitEventForHIDEvent:`,
-    `_handleKeyHIDEvent`, `_UIKeyboardStateManager handleKeyEvent:executionContext:`, `_UIKeyboardFocusAssistant`,
-    `_UIRemoteKeyboards`.
-  - BackBoardServices: `bbs_all.c`, covering `BKSHIDEventSetDigitizerInfo`, `BKSHIDEventSetSimpleInfo`,
-    `BKSHIDEventObserver didUpdateDeferringChains:`, `_observationsFromChains:` and `BKSHIDEventDeliveryPolicyObserver`.
+- Hover and pointer effects.
+- The Mac's keyboard layout for keys that go as keys, and caps lock.
+- Focus that moves between several scenes or remote view controllers.

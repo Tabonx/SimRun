@@ -1,5 +1,5 @@
 // running.h — what runs on this Mac for iOS development, whoever started it: every SimRun (each checkout and sandbox has
-// its own) with its apps, and the booted simulators. For `simrun list --all` and the hub window (docs/hub.md).
+// its own) with its apps, and the booted simulators. For `simrun list --all` and the hub window (docs/architecture.md).
 //
 // All of it is read from the processes themselves, so nothing needs to be registered and nothing goes stale.
 #pragma once

@@ -1,4 +1,4 @@
-"""`simrun mcp` over its own protocol (docs/cli.md)."""
+"""`simrun mcp` over its own protocol (docs/reference.md)."""
 import base64
 import os
 import plistlib

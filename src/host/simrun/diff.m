@@ -1,4 +1,4 @@
-// diff.m — `simrun diff`: whether two screenshots show the same, and where they don't (docs/cli.md).
+// diff.m — `simrun diff`: whether two screenshots show the same, and where they don't (docs/reference.md).
 #import "diff.h"
 #import "client.h"
 #import "png/png.h"

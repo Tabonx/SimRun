@@ -17,7 +17,7 @@
 //               that come from the `environment` of the MCP server's `launch`. The message carries the client's
 //               stdin/stdout/stderr as SCM_RIGHTS, so the app writes straight to the client's terminal.
 //               replies: { pid: int } app started, then { exit: int } app finished (raw wait(2) status), before that
-//               { crash: string } if it crashed: why, as text (docs/crashes.md); or
+//               { crash: string } if it crashed: why, as text (docs/reference.md); or
 //               { error: string } launch failed. Closing the connection before { exit } terminates the app (this is how
 //               Ctrl-C on the client propagates).
 //               With detach: true and no descriptors, the app outlives the connection and its output goes to a log file.
@@ -206,7 +206,7 @@ static inline void simrund_beside_log(const char *name, char *buf, size_t n) {
   size_t dir = slash ? (size_t)(slash + 1 - buf) : 0;
   snprintf(buf + dir, n - dir, "%s", name);
 }
-// Where SimRun keeps what it found out about apps that crashed (docs/crashes.md).
+// Where SimRun keeps what it found out about apps that crashed (docs/reference.md).
 static inline void simrund_crash_dir(char *buf, size_t n) {
   simrund_beside_log("crashes", buf, n);
 }

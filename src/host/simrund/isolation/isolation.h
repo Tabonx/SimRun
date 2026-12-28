@@ -1,4 +1,4 @@
-// isolation.h — keeps an app out of the Mac's files (`simrun run --sandbox`, SANDBOX=1), as a phone would: docs/isolation.md.
+// isolation.h — keeps an app out of the Mac's files (`simrun run --sandbox`, SANDBOX=1), as a phone would: docs/reference.md.
 #pragma once
 #import <Foundation/Foundation.h>
 

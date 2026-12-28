@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# `simrun run --sandbox` keeps an app out of the Mac's files and other apps' data (docs/isolation.md).
+# `simrun run --sandbox` keeps an app out of the Mac's files and other apps' data (docs/reference.md).
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
 try() { FILES=${(j:|:)@} simrun run -p $PROFILE $sandbox $TESTS/filetest > $TMP/out 2>&1 || fail "filetest"; }
 is() { grep -qxF -- "$1 $2" $TMP/out || fail "$1 isn't \"$2\" ${sandbox:-without --sandbox}"; }

@@ -1,5 +1,5 @@
 // crashreport.h — why an app died: macOS's crash report on it, made readable, with the last lines it printed. Kept in
-// crashes/ next to SimRun's log, where `simrun crash` finds it (docs/crashes.md).
+// crashes/ next to SimRun's log, where `simrun crash` finds it (docs/reference.md).
 #pragma once
 #import <Foundation/Foundation.h>
 

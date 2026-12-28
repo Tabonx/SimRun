@@ -1,4 +1,4 @@
-// diff.h — comparing two screenshots, for `simrun diff` and `simrun capture` (docs/cli.md).
+// diff.h — comparing two screenshots, for `simrun diff` and `simrun capture` (docs/reference.md).
 #pragma once
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>

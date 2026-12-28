@@ -4,7 +4,7 @@
 #import <Foundation/Foundation.h>
 #include "simrund_proto.h"
 
-// simrun's exit statuses (docs/cli.md); `run` without --detach exits with the app's.
+// simrun's exit statuses (docs/reference.md); `run` without --detach exits with the app's.
 enum { kOK = 0, kFailed = 1, kUsage = 2, kNotRunning = 3, kNoSuchApp = 4, kTimedOut = 5, kAppExited = 6, kNotLaunched = 7, kNeedsRelaunch = 8 };
 
 // ---- talking to SimRun

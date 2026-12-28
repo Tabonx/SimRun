@@ -1,4 +1,4 @@
-"""simrun's commands as an agent uses them: launching, time limits, exit statuses and --json (docs/cli.md).
+"""simrun's commands as an agent uses them: launching, time limits, exit statuses and --json (docs/reference.md).
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """

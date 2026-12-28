@@ -1,4 +1,4 @@
-// hid.h — in-process HID injection API exported by the hid module (see HID.md).
+// hid.h — in-process HID injection API exported by the hid module (see docs/hid.md).
 // All functions are thread-safe: they hop to the main thread (asynchronously, in call order) when called elsewhere.
 // Coordinates are window-scene points (the coordinate space of the UIWindowScene, e.g. 402x874 portrait, origin top-left;
 // after a rotation the scene's rotated space) — exactly what the viewer sends in sr_input_msg_t.x/y.

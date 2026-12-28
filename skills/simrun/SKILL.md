@@ -29,7 +29,6 @@ simrun quit MyApp                                                               
   were given. `-p my-task`, with a name of your own and in every command, gives the app data of its own.
 - **`--headless`** keeps the app off the user's screen. Leave it and `--mute` out only when they want to watch.
 - **If `simrun` isn't on `PATH`,** it is `~/.local/bin/simrun`. Never use a build in a SimRun checkout, it may be old.
-- **SimRun's MCP tools** (`launch`, `snapshot`, `tap`, …), if you have them, do the same steps.
 
 ## Read the next file when you
 
