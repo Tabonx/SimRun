@@ -7,6 +7,7 @@
 // both ends are stood in for here, in the process: nothing is serialized, and an event is on its way to `simrun test`
 // before the test that caused it goes on.
 #import "xctest.h"
+#import "../../common/hook.h"
 #import "spi.h"
 #import <objc/runtime.h>
 #include <dlfcn.h>
@@ -46,7 +47,7 @@ void SREmit(NSDictionary *event) {
 }
 
 void SRReplaceMethod(Class cls, SEL sel, id block) {
-  Method m = class_getInstanceMethod(cls, sel);
+  Method m = SRMethod(cls, sel, SRBlockTypes(block));
   if (!m) {
     SREmit(@{ @"event": @"error", @"message": [NSString stringWithFormat:@"this Xcode's XCTest has no [%s %s]", class_getName(cls), sel_getName(sel)] });
     _exit(70);

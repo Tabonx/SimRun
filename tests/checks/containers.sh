@@ -39,6 +39,10 @@ simrun run -p own $TESTS/containertest write own || fail "write in a profile"
 simrun run -p own $TESTS/containertest read own || fail "read in a profile"
 simrun run $TESTS/containertest read $text || fail "a profile wrote into the default one's group"
 
+# SpringBoard and those it works with take their own app's container, whichever way they ask for it
+print '{"CFBundleIdentifier": "dev.simrun.containertest", "Container": "/tmp/own", "_LSBundlePlugins": {}}' | plutil -convert binary1 -o $TMP/app.plist -
+SIMRUN_SHELL_APP=$TMP/app.plist simrun run $TESTS/containertest record /tmp/own || fail "a record's container"
+
 # each runtime runs its own containermanagerd over the same data, at once
 for build in $(simrun runtimes | sed -nE 's/.* iOS [0-9.]+ \(([^)]+)\).*/\1/p'); do
   simrun run -r $build $TESTS/containertest read $text || fail "read on $build, with containermanagerd of other runtimes running"

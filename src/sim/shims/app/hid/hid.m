@@ -21,6 +21,7 @@
 // Exports: hid.h. Env: HID_VERBOSE, HID_NO_FOCUS, HID_KEEP_REMOTE_KEYBOARDS,
 // HID_KB_SOURCE.
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -168,7 +169,7 @@ static UIWindow *sr_findWithDisplayPoint(id self, SEL _cmd, CGPoint p) {
   return SRHIDWindowAt(p);
 }
 static void SRHIDAnswerAccessibility(void) {
-  Method m = class_getClassMethod(UIWindow.class, NSSelectorFromString(@"_findWithDisplayPoint:"));
+  Method m = SRMethod(object_getClass(UIWindow.class), NSSelectorFromString(@"_findWithDisplayPoint:"), "@@:{CGPoint=dd}");
   if (m) {
     method_setImplementation(m, (IMP)sr_findWithDisplayPoint);
   }
@@ -406,7 +407,7 @@ static void sr_enoughTimeElapsed(UILongPressGestureRecognizer *self, SEL _cmd, i
   });
 }
 static void SRHIDDelayLongPresses(void) {
-  Method m = class_getInstanceMethod(UILongPressGestureRecognizer.class, NSSelectorFromString(@"enoughTimeElapsed:"));
+  Method m = SRMethod(UILongPressGestureRecognizer.class, NSSelectorFromString(@"enoughTimeElapsed:"), "v@:@");
   if (m) {
     gEnoughTimeElapsed = (void (*)(id, SEL, id))method_setImplementation(m, (IMP)sr_enoughTimeElapsed);
   }
@@ -811,10 +812,10 @@ static void SRHIDKeyWatchdogMain(void) {
     SRHIDKeyWatchdogMain();
   });
 }
-typedef uintptr_t (*SRHandleKeyIMP)(id, SEL, IOHIDEventRef, id);
+typedef void (*SRHandleKeyIMP)(id, SEL, IOHIDEventRef, BOOL);
 static SRHandleKeyIMP gHandleKey;
-static uintptr_t sr_handleKeyHIDEvent(id self, SEL _cmd, IOHIDEventRef e, id synthetic) {
-  uintptr_t r = gHandleKey(self, _cmd, e, synthetic);
+static void sr_handleKeyHIDEvent(id self, SEL _cmd, IOHIDEventRef e, BOOL synthetic) {
+  gHandleKey(self, _cmd, e, synthetic);
   NSUInteger i = [gKeysInFlight indexOfObjectIdenticalTo:(__bridge id)e];
   if (i != NSNotFound) {
     [gKeysInFlight removeObjectAtIndex:i];
@@ -825,12 +826,10 @@ static uintptr_t sr_handleKeyHIDEvent(id self, SEL _cmd, IOHIDEventRef e, id syn
       });   // outside UIKit's event handling
     }
   }
-  return r;
 }
 static void SRHIDTrackKeys(void) {
-  Method m = class_getInstanceMethod(UIApplication.class, NSSelectorFromString(@"_handleKeyHIDEvent:usingSyntheticEvent:"));
+  Method m = SRMethod(UIApplication.class, NSSelectorFromString(@"_handleKeyHIDEvent:usingSyntheticEvent:"), "v@:^vB");
   if (!m) {
-    LOG("no -[UIApplication _handleKeyHIDEvent:usingSyntheticEvent:]: text may go in ahead of keys sent before it");
     return;
   }
   gKeysInFlight = [NSMutableArray array];
@@ -1049,7 +1048,7 @@ static id sr_dictationConnection(id self, SEL _cmd) {   // UIKit loads Assistant
   id connection = orig_dictationConnection(self, _cmd);
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    Method m = class_getInstanceMethod([connection class], NSSelectorFromString(@"forcedOfflineDictationIsAvailableForLanguage:synchronous:"));
+    Method m = SRMethod([connection class], NSSelectorFromString(@"forcedOfflineDictationIsAvailableForLanguage:synchronous:"), "B@:@B");
     if (m) {
       method_setImplementation(m, (IMP)sr_offlineDictation);
     }
@@ -1057,7 +1056,7 @@ static id sr_dictationConnection(id self, SEL _cmd) {   // UIKit loads Assistant
   return connection;
 }
 static void SRHIDNoOfflineDictation(void) {
-  Method m = class_getInstanceMethod(NSClassFromString(@"UIDictationConnection"), NSSelectorFromString(@"connection"));
+  Method m = SRMethod(NSClassFromString(@"UIDictationConnection"), NSSelectorFromString(@"connection"), "@@:");
   if (m) {
     orig_dictationConnection = (void *)method_setImplementation(m, (IMP)sr_dictationConnection);
   }
@@ -1073,7 +1072,7 @@ static void SRHIDNoOfflineDictation(void) {
 static id sr_none(id self, SEL _cmd, ...) { return nil; }
 static void SRHIDNeutralizeRemoteKeyboards(void) {
   for (NSString *name in @[ @"queue_failedConnection:", @"proxy" ]) {
-    Method m = class_getInstanceMethod(NSClassFromString(@"_UIRemoteKeyboards"), NSSelectorFromString(name));
+    Method m = SRMethod(NSClassFromString(@"_UIRemoteKeyboards"), NSSelectorFromString(name), "@@:");
     if (m) {
       method_setImplementation(m, (IMP)sr_none);
     }
@@ -1083,7 +1082,7 @@ static void SRHIDNeutralizeRemoteKeyboards(void) {
 // ---------------------------------------------------------------- gestures from the edge of the screen
 // They fail when the finger moves over 100 points between two samples, which it does on a main thread that was busy.
 static void SRHIDAllowJumps(void) {
-  Method m = class_getInstanceMethod(NSClassFromString(@"_UISETeleportFailGestureFeature"), NSSelectorFromString(@"_incorporateSample:"));
+  Method m = SRMethod(NSClassFromString(@"_UISETeleportFailGestureFeature"), NSSelectorFromString(@"_incorporateSample:"), "@@:");
   if (m) {
     method_setImplementation(m, (IMP)sr_none);
   }

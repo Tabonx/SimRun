@@ -2,6 +2,7 @@
 // Shortcuts' daemon (siriactionsd), which has indexed the installed apps, and connect to the app over XPC. Here they come
 // from the app's own Metadata.appintents, and LinkServices, which Shortcuts uses too, performs them within the process.
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import "app.h"
 #import "system/system.h"
@@ -476,7 +477,7 @@ static id sr_linkAction(id self, SEL _cmd) {
   return [[NSClassFromString(@"LNAction") alloc] initWithMetadata:action bundleIdentifier:NSBundle.mainBundle.bundleIdentifier parameters:@[]];
 }
 void SRExtensionIntents(void) {
-  Method m = class_getInstanceMethod(NSClassFromString(@"INAppIntent"), NSSelectorFromString(@"linkAction"));
+  Method m = SRMethod(NSClassFromString(@"INAppIntent"), NSSelectorFromString(@"linkAction"), "@@:");
   if (m) {
     method_setImplementation(m, (IMP)sr_linkAction);
   }
@@ -492,8 +493,8 @@ static void SRPrepare(void) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     SRInstallApplicationRecord();   // AppIntents looks for the app's types only if it has one
-    Method validate = class_getClassMethod(NSClassFromString(@"LNEntitlementsValidator"), NSSelectorFromString(@"validateEntitlement:forCurrentTaskWithValidator:"));
-    Method open = class_getInstanceMethod(NSClassFromString(@"LNActionExecutor"), NSSelectorFromString(@"requestContinueInApp:completionHandler:"));
+    Method validate = SRMethod(object_getClass(NSClassFromString(@"LNEntitlementsValidator")), NSSelectorFromString(@"validateEntitlement:forCurrentTaskWithValidator:"), "B@:@@");
+    Method open = SRMethod(NSClassFromString(@"LNActionExecutor"), NSSelectorFromString(@"requestContinueInApp:completionHandler:"), "v@:@@?");
     if (validate && open) {
       method_setImplementation(validate, (IMP)sr_validateEntitlement);
       method_setImplementation(open, (IMP)sr_requestContinueInApp);
@@ -605,7 +606,8 @@ static void SRListIntents(SRSystemReply reply) {
 
 void SRIntentsStart(void) {
   // AppIntents would ask Shortcuts' indexer (linkd) which types the app has. Without it, it reads the app's metadata.
-  Method viaXPC = class_getClassMethod(NSClassFromString(@"LNFeatureFlags"), NSSelectorFromString(@"isAppMetadataViaXPCEnabled"));
+  Class flags = object_getClass(NSClassFromString(@"LNFeatureFlags"));
+  Method viaXPC = flags ? SRMethod(flags, NSSelectorFromString(@"isAppMetadataViaXPCEnabled"), "B@:") : NULL;
   if (viaXPC) {
     method_setImplementation(viaXPC, (IMP)sr_no);
   }

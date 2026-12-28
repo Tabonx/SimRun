@@ -3,6 +3,7 @@
 // app has loaded, so it is made here and put into the remote view controller, and the two are each other's proxies.
 // What a script or a snapshot sees of it is then like the app's own screens.
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "app.h"
@@ -86,13 +87,11 @@ static Class SRSubclass(Class base, void (^add)(Class c)) {
   }
   return c;
 }
-static void SRAdd(Class c, NSString *selector, IMP imp) {
+static void SRAdd(Class c, NSString *selector, IMP imp, const char *types) {
   SEL sel = NSSelectorFromString(selector);
-  Method m = class_getInstanceMethod(c, sel);
+  Method m = SRMethod(c, sel, types);
   if (m) {
     class_addMethod(c, sel, imp, method_getTypeEncoding(m));
-  } else {
-    SYSLOG("%s has no %s", class_getName(c), selector.UTF8String);
   }
 }
 
@@ -139,15 +138,15 @@ static BOOL sr_approvedForDomain(Class self, SEL _cmd, audit_token_t token, NSSt
 }
 
 static void SRSafariLoaded(void) {
-  Method m = class_getInstanceMethod(NSClassFromString(@"SFSystemAlert"), NSSelectorFromString(@"scheduleWithCompletionBlock:"));
+  Method m = SRMethod(NSClassFromString(@"SFSystemAlert"), NSSelectorFromString(@"scheduleWithCompletionBlock:"), "v@:@?");
   if (m && method_getImplementation(m) != (IMP)sr_scheduleAlert) {
     method_setImplementation(m, (IMP)sr_scheduleAlert);
     [[NSUserDefaults safari_browserDefaults] safari_registerMobileSafariDefaults];   // as its service's main does: JavaScript is on…
-    Method name = class_getClassMethod(NSClassFromString(@"SFSystemAlert"), NSSelectorFromString(@"_displayNameForBundleID:"));
+    Method name = SRMethod(object_getClass(NSClassFromString(@"SFSystemAlert")), NSSelectorFromString(@"_displayNameForBundleID:"), "@@:@");
     if (name) {
       method_setImplementation(name, (IMP)sr_displayName);
     }
-    Method approved = class_getClassMethod(NSXPCConnection.class, NSSelectorFromString(@"safari_applicationWithAuditToken:hasApprovedWebCredentialsDomainAssociationForDomain:"));
+    Method approved = SRMethod(object_getClass(NSXPCConnection.class), NSSelectorFromString(@"safari_applicationWithAuditToken:hasApprovedWebCredentialsDomainAssociationForDomain:"), "B@:{?=[8I]}@");
     if (approved) {
       method_setImplementation(approved, (IMP)sr_approvedForDomain);
     }
@@ -162,16 +161,16 @@ static id sr_requestViewController(Class self, SEL _cmd, NSString *name, NSStrin
   }
   SRSafariLoaded();
   Class remoteClass = SRSubclass(self, ^(Class c) {
-    SRAdd(c, @"serviceViewControllerProxy", (IMP)sr_proxy);
-    SRAdd(c, @"serviceViewControllerProxyWithErrorHandler:", (IMP)sr_proxyWithErrorHandler);
-    SRAdd(c, @"viewDidLoad", (IMP)sr_remoteViewDidLoad);
+    SRAdd(c, @"serviceViewControllerProxy", (IMP)sr_proxy, "@@:");
+    SRAdd(c, @"serviceViewControllerProxyWithErrorHandler:", (IMP)sr_proxyWithErrorHandler, "@@:@?");
+    SRAdd(c, @"viewDidLoad", (IMP)sr_remoteViewDidLoad, "v@:");
   });
   Class serviceClass = SRSubclass(class, ^(Class c) {
-    SRAdd(c, @"_remoteViewControllerProxy", (IMP)sr_proxy);
-    SRAdd(c, @"_remoteViewControllerProxyWithErrorHandler:", (IMP)sr_proxyWithErrorHandler);
-    SRAdd(c, @"_hostApplicationBundleIdentifier", (IMP)sr_hostBundleIdentifier);
-    SRAdd(c, @"_hostProcessIdentifier", (IMP)sr_hostPid);
-    SRAdd(c, @"_hostAuditToken", (IMP)sr_hostAuditToken);
+    SRAdd(c, @"_remoteViewControllerProxy", (IMP)sr_proxy, "@@:");
+    SRAdd(c, @"_remoteViewControllerProxyWithErrorHandler:", (IMP)sr_proxyWithErrorHandler, "@@:@?");
+    SRAdd(c, @"_hostApplicationBundleIdentifier", (IMP)sr_hostBundleIdentifier, "@@:");
+    SRAdd(c, @"_hostProcessIdentifier", (IMP)sr_hostPid, "i@:");
+    SRAdd(c, @"_hostAuditToken", (IMP)sr_hostAuditToken, "{?=[8I]}@:");
   });
   dispatch_async(dispatch_get_main_queue(), ^{
     UIViewController *service = [[serviceClass alloc] initWithNibName:nil bundle:nil];
@@ -187,8 +186,8 @@ static id sr_requestViewController(Class self, SEL _cmd, NSString *name, NSStrin
 }
 
 void SRViewServicesStart(void) {
-  Method m = class_getClassMethod(NSClassFromString(@"_UIRemoteViewController"),
-                                  NSSelectorFromString(@"requestViewController:fromServiceWithBundleIdentifier:connectionHandler:"));
+  Method m = SRMethod(object_getClass(NSClassFromString(@"_UIRemoteViewController")),
+                      NSSelectorFromString(@"requestViewController:fromServiceWithBundleIdentifier:connectionHandler:"), "@@:@@@?");
   if (m) {
     gOrigRequest = method_setImplementation(m, (IMP)sr_requestViewController);
   }

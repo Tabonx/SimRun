@@ -2,6 +2,7 @@
 // storekitd.dylib) find an app by its identifier in Library/SimRun/Apps, and the app itself is told its vendor's
 // identifier of the device: UIDevice.identifierForVendor, which purchases are signed for too.
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import "app.h"
 #import "system/system.h"
@@ -36,7 +37,7 @@ void SRInstalledStart(void) {
   gVendor = SRVendorIdentifier(directory, app.bundleIdentifier);
   [@{ @"path": app.bundlePath, @"container": NSHomeDirectory(), @"vendor": gVendor }
       writeToFile:[directory stringByAppendingPathComponent:app.bundleIdentifier] atomically:YES];
-  Method vendor = class_getInstanceMethod(objc_getClass("LSApplicationWorkspace"), sel_registerName("deviceIdentifierForVendor"));
+  Method vendor = SRMethod(objc_getClass("LSApplicationWorkspace"), sel_registerName("deviceIdentifierForVendor"), "@@:");
   if (vendor) {
     method_setImplementation(vendor, (IMP)sr_deviceIdentifierForVendor);
   }

@@ -2,6 +2,7 @@
 // arbiter gives it. Without that feature it uses a window of its own, whose CAContext SpringBoard shows above the app: here
 // the render module does. The keyboard comes up when no hardware keyboard is attached (keyboard=software, hid).
 #import "keyboard.h"
+#import "hook.h"
 #import "app.h"
 #include "scenes/scenes.h"
 #import <objc/message.h>
@@ -81,7 +82,7 @@ void SRKeyboardStart(void) {
     return;
   }
   Class handle = NSClassFromString(@"RBSProcessHandle");
-  Method current = class_getClassMethod(handle, NSSelectorFromString(@"currentProcess"));
+  Method current = SRMethod(object_getClass(handle), NSSelectorFromString(@"currentProcess"), "@@:");
   if (current && [handle instancesRespondToSelector:@selector(initWithInstance:auditToken:bundleData:manageFlags:beforeTranslocationBundlePath:executablePath:cache:)]) {
     method_setImplementation(current, (IMP)sr_currentProcess);
   }
@@ -89,14 +90,18 @@ void SRKeyboardStart(void) {
       (IMP)sr_automaticMinimizationEnabled, "B@:");
   Class scene = NSClassFromString(@"_UIKeyboardWindowScene");
   SEL safeArea = @selector(_safeAreaInsetsForInterfaceOrientation:statusBarHidden:);
-  if ([scene instancesRespondToSelector:safeArea] && [scene instancesRespondToSelector:@selector(_settingsScene)]) {
-    class_replaceMethod(scene, safeArea, (IMP)sr_safeAreaInsets, method_getTypeEncoding(class_getInstanceMethod(scene, safeArea)));
+  Method insets = NULL;
+  if (@available(iOS 27, *)) {
+    insets = SRMethod(scene, safeArea, "{UIEdgeInsets=dddd}@:qB");
+  }
+  if (insets && SRMethod(scene, @selector(_settingsScene), "@@:")) {
+    class_replaceMethod(scene, safeArea, (IMP)sr_safeAreaInsets, method_getTypeEncoding(insets));
   }
   // The window would turn its layer from the portrait display to the interface's orientation. The display is turned already.
   class_addMethod(NSClassFromString(@"UIRemoteKeyboardWindow"), NSSelectorFromString(@"_windowOwnsInterfaceOrientationTransform"),
       (IMP)sr_no, "B@:");
   Class impl = NSClassFromString(@"UIKeyboardImpl");
-  Method padding = class_getClassMethod(impl, NSSelectorFromString(@"deviceSpecificPaddingForInterfaceOrientation:inputMode:"));
+  Method padding = SRMethod(object_getClass(impl), NSSelectorFromString(@"deviceSpecificPaddingForInterfaceOrientation:inputMode:"), "{UIEdgeInsets=dddd}@:q@");
   if (padding && [impl respondsToSelector:@selector(deviceSpecificPaddingForInterfaceOrientation:layoutClass:inputMode:)]
       && [NSClassFromString(@"UIKBScreenTraits") instancesRespondToSelector:@selector(defaultLayoutClassForScreenTraits)]) {
     orig_padding = (void *)method_setImplementation(padding, (IMP)sr_padding);

@@ -1,6 +1,7 @@
 // icons — UIApplication's alternate icons, which lsd and SpringBoard would keep: the app is told of its choice, and the
 // alert iOS shows about it is left out.
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import "app.h"
 #import "system/system.h"
@@ -51,11 +52,12 @@ void SRIconsStart(void) {
   const struct {
     const char *name;
     IMP answer;
-  } answers[] = { { "supportsAlternateIcons", (IMP)sr_supportsAlternateIcons },
-                  { "alternateIconName", (IMP)sr_alternateIconName },
-                  { "_setAlternateIconName:completionHandler:", (IMP)sr_setAlternateIconName } };
+    const char *types;
+  } answers[] = { { "supportsAlternateIcons", (IMP)sr_supportsAlternateIcons, "B@:" },
+                  { "alternateIconName", (IMP)sr_alternateIconName, "@@:" },
+                  { "_setAlternateIconName:completionHandler:", (IMP)sr_setAlternateIconName, "v@:@@?" } };
   for (size_t i = 0; i < sizeof answers / sizeof *answers; i++) {
-    Method m = class_getInstanceMethod(app, sel_registerName(answers[i].name));
+    Method m = SRMethod(app, sel_registerName(answers[i].name), answers[i].types);
     if (m) {
       method_setImplementation(m, answers[i].answer);
     }

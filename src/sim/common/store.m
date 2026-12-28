@@ -3,6 +3,7 @@
 // from simstore, which stands in for one that doesn't run. The app's data container has a storekitd
 // of its own on a runtime while there is Library/SimRun/StoreKit/<build>/on, and it keeps the file and the transactions there (simns.c).
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #include <signal.h>
 #include <sys/event.h>
@@ -49,8 +50,8 @@ static id SRStoreSession(NSURL *file, NSString **problem) {
     NSString *root = NSProcessInfo.processInfo.environment[@"SIMULATOR_ROOT"];
     [[NSBundle bundleWithPath:[root stringByAppendingPathComponent:@"Developer/Library/Frameworks/StoreKitTest.framework"]] loadAndReturnError:&error];
     class = NSClassFromString(@"SKTestSession");
-    Method bundleID = class_getInstanceMethod(class, NSSelectorFromString(@"bundleID"));
-    Method configure = class_getInstanceMethod(class, NSSelectorFromString(@"_configureWithURL:error:"));
+    Method bundleID = SRMethod(class, NSSelectorFromString(@"bundleID"), "@@:");
+    Method configure = SRMethod(class, NSSelectorFromString(@"_configureWithURL:error:"), "B@:@^@");
     if (!bundleID || !configure) {
       class = nil;
       *problem = [@"This runtime can't test purchases: " stringByAppendingString:error.localizedDescription ?: @"its SKTestSession is another one"];

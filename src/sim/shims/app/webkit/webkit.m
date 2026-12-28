@@ -15,6 +15,7 @@
 //     WebContentExtension.handle(xpcConnection:) calls).
 // Env: WEBKIT_VERBOSE=1, WEBKIT_DISABLE=1.
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #include <mach/mach.h>
 #include <xpc/xpc.h>
@@ -189,10 +190,10 @@ static void launch(NSString *bundleID, void (^interruption)(void), void (^comple
 
 static void replace(const char *cls, NSString *defaultID, SEL plain, SEL withID) {
   Class meta = object_getClass(objc_getClass(cls));
-  method_setImplementation(class_getInstanceMethod(meta, plain), imp_implementationWithBlock(^(id c, void (^i)(void), void (^done)(id, NSError *)) {
+  method_setImplementation(SRMethod(meta, plain, "v@:@?@?"), imp_implementationWithBlock(^(id c, void (^i)(void), void (^done)(id, NSError *)) {
     launch(defaultID, i, done);
   }));
-  method_setImplementation(class_getInstanceMethod(meta, withID), imp_implementationWithBlock(^(id c, NSString *bundleID, void (^i)(void), void (^done)(id, NSError *)) {
+  method_setImplementation(SRMethod(meta, withID, "v@:@@?@?"), imp_implementationWithBlock(^(id c, NSString *bundleID, void (^i)(void), void (^done)(id, NSError *)) {
     launch(bundleID ?: defaultID, i, done);
   }));
 }
@@ -274,15 +275,15 @@ static void fake_launch_services_database(void) {
   if (!c) {
     return;
   }
-  method_setImplementation(class_getInstanceMethod(c, @selector(addDatabaseChangeObserver4WebKit:)), imp_implementationWithBlock(^id(id ctx, void (^change)(xpc_object_t)) {
+  method_setImplementation(SRMethod(c, @selector(addDatabaseChangeObserver4WebKit:), "@@:@?"), imp_implementationWithBlock(^id(id ctx, void (^change)(xpc_object_t)) {
     change(xpc_dictionary_create(NULL, NULL, 0));
     return [NSObject new];
   }));
-  method_setImplementation(class_getInstanceMethod(c, @selector(removeDatabaseChangeObserver4WebKit:)), imp_implementationWithBlock(^(id ctx, id observer) {}));
-  method_setImplementation(class_getInstanceMethod(c, @selector(getSystemContentDatabaseObject4WebKit:)), imp_implementationWithBlock(^(id ctx, void (^done)(xpc_object_t, NSError *)) {
+  method_setImplementation(SRMethod(c, @selector(removeDatabaseChangeObserver4WebKit:), "v@:@"), imp_implementationWithBlock(^(id ctx, id observer) {}));
+  method_setImplementation(SRMethod(c, @selector(getSystemContentDatabaseObject4WebKit:), "v@:@?"), imp_implementationWithBlock(^(id ctx, void (^done)(xpc_object_t, NSError *)) {
     done(xpc_dictionary_create(NULL, NULL, 0), nil);
   }));
-  method_setImplementation(class_getInstanceMethod(c, @selector(observeDatabaseChange4WebKit:)), imp_implementationWithBlock(^(id ctx, xpc_object_t db) {}));
+  method_setImplementation(SRMethod(c, @selector(observeDatabaseChange4WebKit:), "v@:@"), imp_implementationWithBlock(^(id ctx, xpc_object_t db) {}));
 }
 
 static void extension_main(void) {

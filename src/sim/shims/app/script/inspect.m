@@ -19,6 +19,7 @@
 // returning the same CGImage for a backing store until the layer draws again, so a new name means new pixels, and
 // layers showing the same image share one picture. Both sides drop pictures no node names any more.
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -78,15 +79,11 @@ static void *SRCopyRenderLayer(CALayer *self, SEL cmd, void *transaction, uint32
 // Swizzles the commit hook if the method is there with the arguments it is known to take (pointer, int, pointer:
 // iOS 18–27). NO without it: then the tree is compared whole on a timer.
 static BOOL SRHookCommits(void) {
-  Method m = class_getInstanceMethod(CALayer.class, NSSelectorFromString(@"_copyRenderLayer:layerFlags:commitFlags:"));
-  const char *types = m ? method_getTypeEncoding(m) : NULL;
-  // e.g. "^v32@0:8^v16I24^I28": no floating point or struct arguments, so the IMP above can pass them through
-  if (!types || types[0] != '^' || strpbrk(types, "fd{")) {
-    LOG("inspect: no commit hook (%s); comparing the whole tree 4 times a second", types ?: "no method");
+  Method m = SRMethod(CALayer.class, NSSelectorFromString(@"_copyRenderLayer:layerFlags:commitFlags:"), "^v@:^vI^I");
+  if (!m) {
     return NO;
   }
   gCopyRenderLayer = (SRCopyRenderLayerIMP)method_setImplementation(m, (IMP)SRCopyRenderLayer);
-  VLOG("inspect: commit hook installed (%s)", types);
   return YES;
 }
 

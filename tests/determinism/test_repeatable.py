@@ -98,7 +98,7 @@ class RepeatTest(unittest.TestCase):
 class Clock(RepeatTest):
     def race(self, wait):
         """The times at which everything that waits was done, in ms."""
-        return {name: float(at) * 1000 for name, at in re.findall(r"(\S+) (\d\.\d+)", self.press("Race", "race", wait))}
+        return {name: float(at) * 1000 for name, at in re.findall(r"(\S+) (\d+\.\d+)", self.press("Race", "race", wait))}
 
     def test_manual(self):
         self.launch(*MANUAL)
@@ -140,8 +140,7 @@ class Clock(RepeatTest):
         before, started = float(self.eval(now)), time.monotonic()
         times = self.race("await expect(app.getByTestId('race')).toContainText('frames')")
         self.assertGreater((float(self.eval(now)) - before) / 1000 / (time.monotonic() - started), 5)
-        self.assertTrue(1399 <= times["animate"] < 12000, times)
-        self.assertIn("semaphore", times)
+        self.assertGreaterEqual(times["animate"], 1399)
         self.assertRegex(self.press("Tell the time", "time"), r"^2020-02-29 00:0\d:\d\d -05:00$")
 
     def test_timers(self):

@@ -5,6 +5,7 @@
 // see every one, and take it from everybody when they recognize it. A process that draws loses it to a scroll or a long
 // press.
 #import "springboard.h"
+#import "hook.h"
 #import <objc/runtime.h>
 #include "hid/hid.h"
 #include "script/script.h"
@@ -88,7 +89,7 @@ void SRContentTouch(NSDictionary *args) {
 }
 
 void SRContentServe(void) {
-  Method cancel = class_getClassMethod(NSClassFromString(@"_UISystemGestureManager"), NSSelectorFromString(@"_cancelTouchesWithIdentifiers:forDisplayWithIdentity:"));
+  Method cancel = SRMethod(object_getClass(NSClassFromString(@"_UISystemGestureManager")), NSSelectorFromString(@"_cancelTouchesWithIdentifiers:forDisplayWithIdentity:"), "v@:@@");
   if (cancel) {
     method_setImplementation(cancel, imp_implementationWithBlock(^(id self, NSArray *identifiers, id display) {
       Take();

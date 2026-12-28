@@ -7,6 +7,7 @@
 // seconds. Here UIKit.axbundle and the libraries it needs are loaded off the main thread, and then only the bundles of
 // frameworks whose classes are on the screen (SRAXNeed), when they first are.
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #include <dlfcn.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
@@ -163,8 +164,8 @@ static void SRInstallCategoriesNow(id self, SEL _cmd, void (^install)(id manager
 }
 
 BOOL SRAXInstallCategoriesAtOnce(void) {
-  Method delayed = class_getInstanceMethod(NSClassFromString(@"AXValidationManager"),
-                                           NSSelectorFromString(@"installSafeCategories:afterDelay:validationTargetName:overrideProcessName:"));
+  Method delayed = SRMethod(NSClassFromString(@"AXValidationManager"),
+                            NSSelectorFromString(@"installSafeCategories:afterDelay:validationTargetName:overrideProcessName:"), "v@:@?d@@");
   if (delayed) {
     method_setImplementation(delayed, (IMP)SRInstallCategoriesNow);
   }

@@ -2,6 +2,7 @@
 // app (it evaluates the queries, and knows when the app is idle), and what SpringBoard and backboardd would do to it:
 // touches and keys, through app.dylib's input modules, its scene, and URLs.
 #import "xctest.h"
+#import "../../common/hook.h"
 #import "spi.h"
 #import "peer.h"
 #import <UIKit/UIKit.h>
@@ -354,7 +355,7 @@ static void StartInSpringBoard(NSString *support) {
 // SwiftUI names its tabs when accessibility is first used. UIKit.axbundle hands a label that comes this late on to the
 // tab's button, but no identifier: in the Simulator bundles are still loading then, and the last one makes up for it.
 static void NameTabButtons(void) {
-  Method method = class_getInstanceMethod(NSClassFromString(@"UITab"), @selector(setAccessibilityIdentifier:));
+  Method method = SRMethod(NSClassFromString(@"UITab"), @selector(setAccessibilityIdentifier:), "v@:@");
   if (!method) {
     return;
   }

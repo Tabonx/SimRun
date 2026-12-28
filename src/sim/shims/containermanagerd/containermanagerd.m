@@ -15,6 +15,7 @@
 // Each runtime's containermanagerd also gets a database of its own (Library/MobileContainerManager/references.sqlite3, what
 // it knows of code signatures): it opens it for itself alone, and with apps on two runtimes the second crashed at every start.
 #import <Foundation/Foundation.h>
+#import "../../common/hook.h"
 #import <objc/runtime.h>
 
 #define LOG(fmt, ...) fprintf(stderr, "[containermanagerd.dylib] " fmt "\n", ##__VA_ARGS__)
@@ -22,7 +23,7 @@
 // Replaces `sel` of `cls` with `block` (which takes self first). Without that method nothing would keep containermanagerd from
 // deleting apps' data: it doesn't run then, and app groups don't work.
 static void Swizzle(const char *cls, const char *sel, id block) {
-  Method m = class_getInstanceMethod(objc_getClass(cls), sel_registerName(sel));
+  Method m = SRMethod(objc_getClass(cls), sel_registerName(sel), SRBlockTypes(block));
   if (!m) {
     LOG("no -[%s %s] in this runtime: containermanagerd would delete apps' data, so it is not run", cls, sel);
     _exit(1);
@@ -41,7 +42,7 @@ __attribute__((constructor)) static void Init(void) {
     return nil;
   });
 
-  Method open = class_getInstanceMethod(objc_getClass("MCMSQLiteDB"), sel_registerName("initWithURL:queue:error:"));
+  Method open = SRMethod(objc_getClass("MCMSQLiteDB"), sel_registerName("initWithURL:queue:error:"), "@@:@@^@");
   const char *build = getenv("SIMULATOR_RUNTIME_BUILD_VERSION");
   if (!open || !build) {
     LOG("no database for this runtime alone: containermanagerd doesn't run on two runtimes at once");

@@ -85,7 +85,6 @@ final class Controller: UIViewController {
             self.box.frame.origin.x = 16
             link.invalidate()
             self.arrive("animate")
-            self.show("race", self.race.joined(separator: "\n") + "\n\(self.frames) frames")
         }
     }
 
@@ -95,6 +94,9 @@ final class Controller: UIViewController {
 
     func arrive(_ name: String) {
         race.append(name + String(format: " %.3f", Date().timeIntervalSince(started)))
+        if race.count == 6 {
+            show("race", race.joined(separator: "\n") + "\n\(frames) frames")
+        }
     }
 
     func drawLots() {

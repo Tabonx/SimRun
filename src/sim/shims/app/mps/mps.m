@@ -13,6 +13,7 @@
 // Nothing changes on runtimes without MPSGraphDeviceDescriptor (iOS 18).
 // Env: MPS_VERBOSE=1, MPS_DISABLE=1.
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <Metal/Metal.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -52,8 +53,8 @@ static void patch_descriptor(Class c) {
     LOG("MPSGraphDeviceDescriptor has no -initMetalDeviceWithGPUCoreCount:architecture:, left alone");
     return;
   }
-  gDescriptorInit = method_setImplementation(class_getInstanceMethod(c, @selector(initWithMPSGraphDevice:)), (IMP)descriptor_init);
-  method_setImplementation(class_getInstanceMethod(c, @selector(hasANE)), (IMP)descriptor_has_ane);
+  gDescriptorInit = method_setImplementation(SRMethod(c, @selector(initWithMPSGraphDevice:), "@@:@"), (IMP)descriptor_init);
+  method_setImplementation(SRMethod(c, @selector(hasANE), "B@:"), (IMP)descriptor_has_ane);
   LOG("MPSGraph devices described as %s without a Neural Engine", kArchitecture.UTF8String);
 }
 
@@ -105,8 +106,8 @@ static id heap_texture_at(id self, SEL _cmd, MTLTextureDescriptor *d, NSUInteger
   }
   return ((id (*)(id, SEL, id, NSUInteger))gHeapTextureAt)(self, _cmd, d, offset);
 }
-static IMP replace(Class c, SEL sel, IMP imp) {
-  Method m = class_getInstanceMethod(c, sel);
+static IMP replace(Class c, SEL sel, IMP imp, const char *types) {
+  Method m = SRMethod(c, sel, types);
   return m ? method_setImplementation(m, imp) : NULL;
 }
 
@@ -121,10 +122,10 @@ __attribute__((noinline)) static id new_heap(id self, SEL _cmd, MTLHeapDescripto
     static dispatch_once_t once;
     dispatch_once(&once, ^{
       Class hc = object_getClass(heap);
-      gHeapBuffer = replace(hc, @selector(newBufferWithLength:options:), (IMP)heap_buffer);
-      gHeapBufferAt = replace(hc, @selector(newBufferWithLength:options:offset:), (IMP)heap_buffer_at);
-      gHeapTexture = replace(hc, @selector(newTextureWithDescriptor:), (IMP)heap_texture);
-      gHeapTextureAt = replace(hc, @selector(newTextureWithDescriptor:offset:), (IMP)heap_texture_at);
+      gHeapBuffer = replace(hc, @selector(newBufferWithLength:options:), (IMP)heap_buffer, "@@:QQ");
+      gHeapBufferAt = replace(hc, @selector(newBufferWithLength:options:offset:), (IMP)heap_buffer_at, "@@:QQQ");
+      gHeapTexture = replace(hc, @selector(newTextureWithDescriptor:), (IMP)heap_texture, "@@:@");
+      gHeapTextureAt = replace(hc, @selector(newTextureWithDescriptor:offset:), (IMP)heap_texture_at, "@@:@Q");
     });
     objc_setAssociatedObject(heap, kPrivateHeap, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     LOG("private heap %p (%lu bytes) for MPS", heap, (unsigned long)d.size);
@@ -139,7 +140,7 @@ static void patch_heaps(void) {
   Class c = done ? Nil : objc_getClass("MTLSimDevice");
   if (c) {
     done = 1;
-    gNewHeap = replace(c, @selector(newHeapWithDescriptor:), (IMP)new_heap);
+    gNewHeap = replace(c, @selector(newHeapWithDescriptor:), (IMP)new_heap, "@@:@");
     LOG("MTLSimDevice heaps for MPS made private");
   }
   os_unfair_lock_unlock(&lock);

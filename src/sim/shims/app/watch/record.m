@@ -1,6 +1,7 @@
 // record — a stand-in for +[LSBundleRecord bundleRecordForCurrentProcess], which is nil without lsd: WatchKit can't start
 // an app without it (watch.m), and AppIntents finds none of the App Intents of a widget extension (system/widgets.m).
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import "app.h"
 #import "common.h"
@@ -15,7 +16,7 @@ BOOL SRInstallApplicationRecord(void) {
     return YES;
   }
   Class bundle = objc_getClass("LSBundleRecord");
-  Method current = bundle ? class_getClassMethod(bundle, sel_registerName("bundleRecordForCurrentProcess")) : NULL;
+  Method current = bundle ? SRMethod(object_getClass(bundle), sel_registerName("bundleRecordForCurrentProcess"), "@@:") : NULL;
   gRecord = current ? SRApplicationRecord(NSBundle.mainBundle, nil, nil) : nil;
   if (!gRecord) {
     return NO;

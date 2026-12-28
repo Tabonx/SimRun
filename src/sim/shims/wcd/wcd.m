@@ -24,6 +24,7 @@
 //     take its resource path (-...incomingResourceAtURL:metadata:fromID:context:, which wcd implements). wcd has no
 //     message method, and IDS skips a delegate without one: transfers vanished. Added: it passes the resource on.
 #import <Foundation/Foundation.h>
+#import "../../common/hook.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <mach-o/loader.h>
@@ -39,9 +40,8 @@ static BOOL IsWatch(void) {
 
 // Replaces `sel` of `cls` with `block` (which takes self first), returning the original; NULL if there is no such method.
 static IMP Swizzle(const char *cls, const char *sel, id block) {
-  Method m = class_getInstanceMethod(objc_getClass(cls), sel_registerName(sel));
+  Method m = SRMethod(objc_getClass(cls), sel_registerName(sel), SRBlockTypes(block));
   if (!m) {
-    LOG("no -[%s %s]", cls, sel);
     return NULL;
   }
   return method_setImplementation(m, imp_implementationWithBlock(block));

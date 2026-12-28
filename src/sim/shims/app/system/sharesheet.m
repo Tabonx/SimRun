@@ -2,6 +2,7 @@
 // can do it in the app too, with what sharingd tells it to list. Save to Files, an extension on iOS, is an activity here
 // that exports with the document picker (docpicker).
 #import <UIKit/UIKit.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import "app.h"
 #import "system/system.h"
@@ -90,13 +91,9 @@ static NSArray *sr_applicationActivityTypes(id self, SEL _cmd) {
 static void sr_updateWithCompactSize(id self, SEL _cmd, BOOL compact, BOOL immediately) {
   ((void (*)(id, SEL, BOOL, BOOL))gOrigUpdateSize)(self, _cmd, compact, YES);
 }
-static IMP SRReplace(NSString *class, NSString *selector, IMP imp) {
-  Method m = class_getInstanceMethod(NSClassFromString(class), NSSelectorFromString(selector));
-  if (!m) {
-    SYSVLOG("%s has no %s", class.UTF8String, selector.UTF8String);
-    return NULL;
-  }
-  return method_setImplementation(m, imp);
+static IMP SRReplace(NSString *class, NSString *selector, IMP imp, const char *types) {
+  Method m = SRMethod(NSClassFromString(class), NSSelectorFromString(selector), types);
+  return m ? method_setImplementation(m, imp) : NULL;
 }
 
 static BOOL sr_useRemoteUIService(id self, SEL _cmd) {
@@ -104,11 +101,11 @@ static BOOL sr_useRemoteUIService(id self, SEL _cmd) {
 }
 
 void SRShareSheetStart(void) {
-  if (!SRReplace(@"SHSheetSession", @"useRemoteUIService", (IMP)sr_useRemoteUIService)) {
+  if (!SRReplace(@"SHSheetSession", @"useRemoteUIService", (IMP)sr_useRemoteUIService, "B@:")) {
     return;
   }
-  gOrigActivities = SRReplace(@"SHSheetActivitiesManager", @"initWithSessionIdentifier:applicationActivities:", (IMP)sr_initWithActivities);
-  gOrigTypes = SRReplace(@"SHSheetContentDataSourceManager", @"applicationActivityTypes", (IMP)sr_applicationActivityTypes);
+  gOrigActivities = SRReplace(@"SHSheetActivitiesManager", @"initWithSessionIdentifier:applicationActivities:", (IMP)sr_initWithActivities, "@@:@@");
+  gOrigTypes = SRReplace(@"SHSheetContentDataSourceManager", @"applicationActivityTypes", (IMP)sr_applicationActivityTypes, "@@:");
   gOrigUpdateSize = SRReplace(@"_UIActivityViewControllerPresentationController", @"updateWithCompactSize:applyImmediately:",
-                              (IMP)sr_updateWithCompactSize);
+                              (IMP)sr_updateWithCompactSize, "v@:BB");
 }

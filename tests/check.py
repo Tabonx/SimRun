@@ -279,7 +279,7 @@ class Runner:
         env['SIMRUN_RUNTIME_ROOT'] = self.runtime['runtimeRoot']
         env['RUNTIME_VERSION'] = self.runtime['version']
         self.env = env
-        self.shared = Server(os.path.join(self.tmp, 'shared'), env)
+        self.shared, self.hooks = Server(os.path.join(self.tmp, 'shared'), env), set()
 
     def pick_runtime(self, spec):
         ios = [r for r in self.runtimes if r.get('platform', 'iOS') == 'iOS']
@@ -458,6 +458,8 @@ class Runner:
     def close(self):
         self.end_all()
         left = self.shared.stop()
+        for log in glob.glob(os.path.join(self.tmp, '*', '*', 'hooks.log')):
+            self.hooks.update(tail(log, 1000000))
         if os.path.exists(self.shared.env['SIMRUND_LOG']):
             shutil.copy(self.shared.env['SIMRUND_LOG'], os.path.join(RESULTS, f"simrund-{self.runtime['version']}.log"))
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -618,6 +620,9 @@ def main():
         print(f'FAIL  {c.label}: {why}, see {os.path.relpath(os.path.join(RESULTS, c.label), ROOT)}/')
     if left:
         print('FAIL  processes outlived SimRun:\n  ' + '\n  '.join(left))
+    hooks = sorted({h for r in runners for h in r.hooks})
+    if hooks:
+        print('FAIL  hooks that could not be installed (src/sim/common/hook.h):\n  ' + '\n  '.join(hooks))
     if args.repeat > 1:
         for c in checks:
             ran = [r for other, r, _ in results if other.label.rpartition('.')[0] == c.label and r != 'skip']
@@ -626,9 +631,9 @@ def main():
         print(f'no such test: {args.test}', file=sys.stderr)
         return 2
     count = lambda what: sum(r == what for _, r, _ in results)
-    print(f"{'FAILED' if failed or left else 'PASSED'}: {count('ok')} ok, {count('FAIL')} failed, {len(flaky)} failed, then passed, "
+    print(f"{'FAILED' if failed or left or hooks else 'PASSED'}: {count('ok')} ok, {count('FAIL')} failed, {len(flaky)} failed, then passed, "
           f"{count('skip')} skipped in {time.monotonic() - start:.0f} s (load {os.getloadavg()[0]:.1f})")
-    return 1 if failed or left else 0
+    return 1 if failed or left or hooks else 0
 
 
 if __name__ == '__main__':

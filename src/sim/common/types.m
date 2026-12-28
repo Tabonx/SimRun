@@ -3,6 +3,7 @@
 //
 // The types are those that MobileCoreTypes.bundle of the runtime and the app's Info.plist declare.
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 #import "common.h"
@@ -119,7 +120,7 @@ static id SRTypeOfFile(NSURL *url, NSURLResourceKey key) {
 }
 
 static void SRReplace(Class class, SEL selector, id with) {
-  Method m = class_getInstanceMethod(class, selector);
+  Method m = SRMethod(class, selector, SRBlockTypes(with));
   if (m) {
     method_setImplementation(m, imp_implementationWithBlock(with));
   }

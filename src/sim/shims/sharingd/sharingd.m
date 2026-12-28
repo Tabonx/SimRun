@@ -1,15 +1,14 @@
 // sharingd.dylib — loaded into sharingd, which fills in the apps' share sheets (docs/system.md).
 #import <Foundation/Foundation.h>
+#import "../../common/hook.h"
 #import <objc/runtime.h>
 #include <dlfcn.h>
 #include <unistd.h>
 
 static void Replace(Class class, const char *selector, id block) {
-  Method m = class_getInstanceMethod(class, sel_registerName(selector));
+  Method m = SRMethod(class, sel_registerName(selector), SRBlockTypes(block));
   if (m) {
     method_setImplementation(m, imp_implementationWithBlock(block));
-  } else {
-    fprintf(stderr, "[sharingd.dylib] no %s %s in this runtime\n", class_getName(class), selector);
   }
 }
 

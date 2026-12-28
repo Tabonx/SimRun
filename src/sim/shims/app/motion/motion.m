@@ -11,6 +11,7 @@
 // they have had in iOS 18.5 to 27.1: if they change again, CoreMotion is left alone.
 // Env: MOTION_VERBOSE=1, MOTION_DISABLE=1, MOTION_POSE=screen (default) | upright | flat.
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <CoreMotion/CoreMotion.h>   // types only: CoreMotion isn't linked, its classes are looked up when it loads
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -83,8 +84,7 @@ static BOOL samples_known(void) {
       continue;
     }
     if (!m || strcmp(method_getTypeEncoding(m), inits[i].types)) {
-      fprintf(stderr, "[motion] -[%s %s] isn't what it was (%s): CoreMotion left as it is, without sensors\n", inits[i].name,
-              inits[i].selName, m ? method_getTypeEncoding(m) : "missing");
+      SRNoHook(*inits[i].cls, *inits[i].sel, m ? method_getTypeEncoding(m) : NULL);
       return NO;
     }
   }
@@ -625,9 +625,8 @@ static id stream_latest(id manager, int stream) {
 
 static void replace(Class c, const char *name, id block) {
   SEL sel = sel_registerName(name);
-  Method m = class_getInstanceMethod(c, sel);
+  Method m = SRMethod(c, sel, SRBlockTypes(block));
   if (!m) {
-    LOG("no -[%s %s]\n", class_getName(c), name);
     return;
   }
   class_replaceMethod(c, sel, imp_implementationWithBlock(block), method_getTypeEncoding(m));
