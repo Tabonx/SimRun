@@ -41,8 +41,7 @@ showcase: $(APPS)/Showcase.app
 test-programs: $(TEST_PROGS)
 test-bundles: $(XCTEST_FIXTURES)
 tests: test-apps test-programs test-bundles
-check:
-	@$$(command -v build-slot) $(MAKE) --no-print-directory core tests
+check: core tests
 	@tests/check.py $(if $(RUNTIME),--runtime "$(RUNTIME)") $(if $(JOBS),--jobs $(JOBS)) $(if $(TEST),--test "$(TEST)") $(if $(REPEAT),--repeat $(REPEAT)) $(if $(CHANGED),--changed) $(if $(SLOW),--slow) $(CHECK)
 
 # the headers each object read (mk/common.mk)
