@@ -3,7 +3,7 @@
 // sockets, so quitting it ends nothing.
 //
 //   SimRun [App.app...]   the interface, which has these run. There is one per user: a second one hands over to it and exits.
-//     --interface         also from a checkout's build, which else opens the published SimRun
+//     --interface         nothing: login items have it
 //     --quiet             shows nothing by itself (at login, after an update)
 //     --login             starts the server for the phone also after a `simrun stop`
 //     --behind            shows the runs behind the window in front

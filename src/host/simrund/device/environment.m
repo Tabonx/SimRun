@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #include <mach-o/dyld.h>
 #include <pwd.h>
+#include "simrund_proto.h"
 
 extern char **environ;
 
@@ -27,7 +28,7 @@ NSBundle *SRAppBundle(void) {
   return app;
 }
 NSString *SRAppID(void) {
-  return SRAppBundle().bundleIdentifier ?: @"dev.simrun.SimRun";
+  return SRAppBundle().bundleIdentifier ?: @"simrund";
 }
 NSUserDefaults *SRDefaults(void) {
   static NSUserDefaults *defaults;
@@ -519,7 +520,7 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
 }
 
 + (NSString *)dataDirectory {
-  return NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"] ?: [RealHome() stringByAppendingPathComponent:@"Library/Developer/SimRun/data"];
+  return NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"] ?: [RealHome() stringByAppendingFormat:@"/Library/Developer/%s/data", simrund_folder()];
 }
 
 + (NSString *)deviceDataDirectoryForPlatform:(SRPlatform)platform {

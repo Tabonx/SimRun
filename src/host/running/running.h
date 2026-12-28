@@ -23,6 +23,13 @@
 @property (readonly) BOOL showsSimulators;   // Simulator or Xcode's Device Hub is open, so any of them may have a window
 @end
 
+// The SimRun.app this program is in, or the one beside build/bin, else nil.
+NSString *SROwnApp(void);
+// The app that `executable` is part of. The server's own bundle is inside it, and its files in Contents/Helpers.
+NSString *SRAppOf(const char *executable);
+// "SimRun" or "SimRun Dev" (host.mk): what the app is called whose server this program is or starts.
+NSString *SRAppName(void);
+
 // These two block: call them off the main thread.
 // Every SimRun, plus { memory, apps: as `list` describes them (simrund_proto.h) plus memory, error?: why it didn't answer }.
 NSArray<NSDictionary *> *SRRunningServers(void);

@@ -114,25 +114,6 @@ static int TryConnect(const char *path) {
   return -1;
 }
 
-// Our SimRun.app: the bundle we live in (Contents/Helpers/simrun), else build/SimRun.app next to build/bin/simrun.
-// nil if there is neither.
-NSString *OwnApp(void) {
-  char exe[PATH_MAX], real[PATH_MAX];
-  uint32_t len = sizeof exe;
-  _NSGetExecutablePath(exe, &len);
-  if (!realpath(exe, real)) {
-    strlcpy(real, exe, sizeof real);
-  }
-  NSString *dir = @(dirname(real));
-  for (NSString *rel in @[ @"../..", @"../SimRun.app" ]) {
-    NSString *app = [dir stringByAppendingPathComponent:rel].stringByStandardizingPath;
-    if (access([app stringByAppendingPathComponent:@"Contents/MacOS/SimRun"].fileSystemRepresentation, X_OK) == 0) {
-      return app;
-    }
-  }
-  return nil;
-}
-
 // The SimRun.app executable: $SIMRUN_SERVER, else our SimRun.app's.
 static int FindServer(char *server, size_t n) {
   const char *o = getenv("SIMRUN_SERVER");
@@ -140,7 +121,7 @@ static int FindServer(char *server, size_t n) {
     snprintf(server, n, "%s", o);
     return access(server, X_OK);
   }
-  NSString *app = OwnApp();
+  NSString *app = SROwnApp();
   if (!app) {
     return -1;
   }
@@ -148,19 +129,12 @@ static int FindServer(char *server, size_t n) {
   return 0;
 }
 
-// The app that `executable` is part of. The server's own bundle is inside it, and its files in Contents/Helpers.
-static NSString *AppOf(const char *executable) {
-  NSString *path = @(executable);
-  NSUInteger end = [path rangeOfString:@"/Contents/"].location;
-  return end == NSNotFound ? path : [path substringToIndex:end];
-}
-
 NSDictionary *OpenInterface(BOOL front) {
   char server[PATH_MAX];
   if (FindServer(server, sizeof server)) {
     return Error(@"failed", @"SimRun.app not found (set SIMRUN_SERVER)");
   }
-  NSMutableArray *args = [@[ @"-n", AppOf(server) ] mutableCopy];
+  NSMutableArray *args = [@[ @"-n", SRAppOf(server) ] mutableCopy];
   NSMutableDictionary *environment = [NSMutableDictionary dictionary];
   for (NSString *name in @[ @"SIMRUND_SOCKET", @"SIMRUN_DATA", @"SIMRUND_LOG", @"SIMRUN_SERVER", @"SIMRUN_PUBLISH_HOME", @"SIMAPP_EXTRA_INSERT" ]) {
     environment[name] = NSProcessInfo.processInfo.environment[name];
@@ -177,7 +151,7 @@ NSDictionary *OpenInterface(BOOL front) {
     return Error(@"failed", @"cannot open SimRun: %@", error.localizedDescription);
   }
   [open waitUntilExit];
-  return open.terminationStatus ? Error(@"failed", @"cannot open %@", AppOf(server)) : nil;
+  return open.terminationStatus ? Error(@"failed", @"cannot open %@", SRAppOf(server)) : nil;
 }
 
 // libSystem (libquarantine): the child is responsible for itself, not the app that ran us
@@ -289,8 +263,8 @@ static NSString *OtherSimrun(void) {
   pid_t pid = 0;
   socklen_t size = sizeof pid;
   BOOL known = s >= 0 && !getsockopt(s, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) && proc_pidpath(pid, running, sizeof running) > 0;
-  NSString *theirs = known ? [AppOf(running) stringByAppendingPathComponent:@"Contents/Helpers/simrun"] : nil;
-  if (!known || [AppOf(running) isEqualToString:AppOf(wanted)] || proc_pidpath(getpid(), own, sizeof own) <= 0 || [theirs isEqualToString:@(own)]) {
+  NSString *theirs = known ? [SRAppOf(running) stringByAppendingPathComponent:@"Contents/Helpers/simrun"] : nil;
+  if (!known || [SRAppOf(running) isEqualToString:SRAppOf(wanted)] || proc_pidpath(getpid(), own, sizeof own) <= 0 || [theirs isEqualToString:@(own)]) {
     if (s >= 0) {
       close(s);
     }

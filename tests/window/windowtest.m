@@ -1236,13 +1236,12 @@ static void TestKeychain(void) {
 
 // ---------------------------------------------------------------- the interface it opens
 @interface SRServer (Shows)
-- (void)showAllRuns:(id)s;
 - (void)showSettings:(id)s;
 @end
 static void TestInterface(NSString *dir) {
   NSString *published = [dir stringByAppendingPathComponent:@".local/share/simrun/current/SimRun.app"], *program = [published stringByAppendingPathComponent:@"Contents/MacOS/SimRun"];
   setenv("SIMRUN_PUBLISH_HOME", dir.UTF8String, 1);
-  __block NSString *own = @"/checkout/build/SimRun.app";
+  NSString *own = @"/checkout/build/SimRun.app";
   __block NSArray *opened = nil;
   __block NSDictionary *environment = nil;
   Method path = class_getInstanceMethod(NSBundle.class, @selector(bundlePath));
@@ -1255,21 +1254,11 @@ static void TestInterface(NSString *dir) {
     environment = task.environment;
     return YES;
   }));
-  SRServer *server = [SRServer new];
-  [server showAllRuns:nil];
-  Expect([opened isEqual:@[ @"-n", own, @"--args" ]], @"without a published SimRun a checkout's opens itself");
   [NSFileManager.defaultManager createDirectoryAtPath:program.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
   [NSFileManager.defaultManager createFileAtPath:program contents:nil attributes:@{ NSFilePosixPermissions: @0755 }];
-  [server showAllRuns:nil];
-  Expect([opened isEqual:@[ @"-n", published, @"--args" ]], @"a checkout's run window shows all runs in the published SimRun");
+  [[SRServer new] showSettings:nil];
+  Expect([opened isEqual:@[ @"-n", own, @"--args", @"--settings" ]], @"a run's window opens another SimRun than its own, such as the published one");
   Expect([environment isEqual:@{ @"SIMRUN_PUBLISH_HOME": dir }], @"the SimRun it opens gets none of the server's variables");
-  [server showSettings:nil];
-  Expect([opened isEqual:@[ @"-n", published, @"--args", @"--settings" ]], @"a checkout's run window shows the published SimRun's settings");
-  Expect([SRAppToOpen(@[ @"--settings" ]) isEqual:published], @"a checkout's build opened by itself gives way to the published SimRun");
-  Expect([SRAppToOpen(@[ @"--interface" ]) isEqual:own], @"a checkout's build is the interface when told to");
-  own = @"/Applications/SimRun.app";
-  [server showSettings:nil];
-  Expect([opened isEqual:@[ @"-n", own, @"--args", @"--settings" ]], @"any other SimRun opens itself");
   method_setImplementation(path, realPath);
   method_setImplementation(open, realOpen);
 }

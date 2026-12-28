@@ -53,24 +53,32 @@ $(BIN)/simrund: $(SIMRUND_OBJ) $(REMOTE_STAMP) $(REMOTE_NEEDS) | $(BIN)
 	$(MAC_LINK) $(SIMRUND_OBJ) $(SIMRUND_LINK) \
 	  -Wl,-rpath,@executable_path/../Frameworks -Wl,-rpath,@executable_path/../../../../Frameworks -Wl,-rpath,@executable_path/../../vendor -o $@
 
-# App icon: the Icon Composer document compiled into Assets.car (Liquid Glass icon) and AppIcon.icns (fallback). Xcode
-# 26's actool can't read what Xcode 27 writes in it, so on 26 the document is rewritten first (mk/downgrade-icon.py).
-XCODE_MAJOR := $(shell $(if $(DEVELOPER_DIR),DEVELOPER_DIR=$(DEVELOPER_DIR)) xcodebuild -version | awk 'NR==1 { split($$2, v, "."); print v[1] }')
-ICON     := $(BUILD)/icon
-ICON_SRC := resources/AppIcon.icon
-ifeq ($(shell test "$(XCODE_MAJOR)" -ge 27 && echo y),y)
-ICON_DOC    := $(ICON_SRC)
-ICON_INPUTS := $(ICON_SRC)/icon.json $(ICON_SRC)/Assets
-else
-ICON_DOC    := $(BUILD)/icon-src/AppIcon.icon
-ICON_INPUTS := $(ICON_DOC)/icon.json
-ICON_ASSETS := $(shell find $(ICON_SRC)/Assets -type f ! -name .DS_Store | sed 's/ /\\ /g')
-$(ICON_DOC)/icon.json: $(ICON_SRC)/icon.json $(ICON_ASSETS) mk/downgrade-icon.py
-	@rm -rf $(ICON_DOC) && mkdir -p $(ICON_DOC) && cp -R $(ICON_SRC)/Assets $(ICON_DOC)/
-	@python3 mk/downgrade-icon.py $< $@
-	@echo "downgraded AppIcon.icon for Xcode $(XCODE_MAJOR)"
+# A build is "SimRun Dev", an app of its own beside the SimRun a person has installed. `make RELEASE=1`, for tools/publish and the
+# release workflow, makes that one, as resources/Info.plist has it, from the same programs.
+KIND     := $(BUILD)$(if $(RELEASE),/release)
+APP_INFO := $(KIND)/Info.plist
+$(APP_INFO): resources/Info.plist src/host/host.mk
+	@mkdir -p $(@D) && cp $< $@
+ifndef RELEASE
+	@plutil -replace CFBundleIdentifier -string dev.simrun.dev $@ && plutil -replace CFBundleName -string "SimRun Dev" $@
+	@plutil -insert SRKind -string Dev $@ && plutil -insert LSHasLocalizedDisplayName -bool true $@
+# Finder and the Dock show another name than the folder's only when it is a localized one.
+APP_NAMES := $(KIND)/InfoPlist.strings
+$(APP_NAMES): $(APP_INFO)
+	@echo "CFBundleDisplayName = \"$$(plutil -extract CFBundleName raw $<)\";" > $@
 endif
-$(ICON)/Assets.car: $(ICON_INPUTS)
+
+# App icon: the Icon Composer document compiled into Assets.car (Liquid Glass icon) and AppIcon.icns (fallback). SimRun Dev's
+# has another color, and Xcode 26's actool can't read what Xcode 27 writes in it (mk/icon.py).
+XCODE_MAJOR := $(shell $(if $(DEVELOPER_DIR),DEVELOPER_DIR=$(DEVELOPER_DIR)) xcodebuild -version | awk 'NR==1 { split($$2, v, "."); print v[1] }')
+ICON     := $(KIND)/icon
+ICON_SRC := resources/AppIcon.icon
+ICON_DOC := $(KIND)/icon-src/AppIcon.icon
+ICON_ASSETS := $(shell find $(ICON_SRC)/Assets -type f ! -name .DS_Store | sed 's/ /\\ /g')
+$(ICON_DOC)/icon.json: $(ICON_SRC)/icon.json $(ICON_ASSETS) mk/icon.py
+	@rm -rf $(ICON_DOC) && mkdir -p $(ICON_DOC) && cp -R $(ICON_SRC)/Assets $(ICON_DOC)/
+	@python3 mk/icon.py $< $@ $(XCODE_MAJOR) $(if $(RELEASE),,dev)
+$(ICON)/Assets.car: $(ICON_DOC)/icon.json
 	@mkdir -p $(ICON)
 	xcrun actool $(abspath $(ICON_DOC)) --compile $(abspath $(ICON)) --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
 	  --output-partial-info-plist $(abspath $(ICON))/partial.plist >/dev/null
@@ -78,24 +86,25 @@ $(ICON)/Assets.car: $(ICON_INPUTS)
 # SimRun.app: the executable, the simrun helper, simns, the sim-side libraries, the agent skill, the
 # remote-control page and WebRTC.framework (mk/bundle.sh assembles and signs it). Made again only when one of those
 # changed: the bundle's time is when it was last made.
-APP := $(BUILD)/SimRun.app
+APP := $(KIND)/SimRun.app
 SKILL_FILES := $(shell find skills -type f ! -name .DS_Store)
 # The server is an app of its own inside SimRun.app, so that opening SimRun never reaches it, and it has the Dock icon of the
 # app it runs. The Dock calls it by its folder's name.
-SERVER_INFO := $(BUILD)/server/Info.plist
-$(SERVER_INFO): resources/Info.plist src/host/host.mk
+SERVER_INFO := $(KIND)/server/Info.plist
+$(SERVER_INFO): $(APP_INFO)
 	@mkdir -p $(@D) && cp $< $@
-	@plutil -replace CFBundleIdentifier -string dev.simrun.SimRun.server $@ && plutil -remove CFBundleDocumentTypes $@
+	@plutil -replace CFBundleIdentifier -string $$(plutil -extract CFBundleIdentifier raw $<).server $@ && plutil -remove CFBundleDocumentTypes $@
 	@plutil -insert LSUIElement -bool true $@   # else it flashes in the Dock at each start, before main.m says so
-$(APP): resources/Info.plist $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
+$(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrund $(BIN)/simrun $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
         $(WATCHLIBS) $(SKILL_FILES) $(foreach p,$(REMOTE_PARTS),$(lastword $(subst =, ,$(p)))) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
-	  Contents/Info.plist=resources/Info.plist \
+	  Contents/Info.plist=$(APP_INFO) \
 	  Contents/MacOS/SimRun=$(BIN)/simrund \
 	  Contents/Helpers/=$(BIN)/simrun \
 	  Contents/Helpers/SimRun.app/Contents/Info.plist=$(SERVER_INFO) \
 	  Contents/Helpers/SimRun.app/Contents/MacOS/SimRun=$(BIN)/simrund \
 	  Contents/Helpers/SimRun.app/Contents/Resources/=$(ICON)/AppIcon.icns \
+	  $(if $(APP_NAMES),$(foreach d,Contents Contents/Helpers/SimRun.app/Contents,$(d)/Resources/en.lproj/=$(APP_NAMES))) \
 	  Contents/Helpers/=$(BIN)/simbox \
 	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns skills,Contents/Resources/=$(f)) \
 	  $(foreach f,$(BIN)/simns $(SIMLIBS),Contents/Resources/lib/=$(f)) \

@@ -53,7 +53,7 @@ bundle ID.
 | `simrun remote [on \| off \| new-link]` | The runs on a phone or in any browser ([remote.md](remote.md)). Prints whether it's on and the link; `on`/`off` turn it on or off (kept for later launches; `on` starts SimRun, which then doesn't exit when idle); `new-link` changes the access key, so earlier links stop working |
 | `simrun status \| stop \| log` | Whether SimRun is running, and which SimRun.app; quit it and its apps; follow its log, as `logs -f` (`~/Library/Logs/SimRun/simrund.log`) |
 | `tools/sandbox <simrun arguments>` | This checkout's `simrun` with a server, socket, data directory and log of its own, so checkouts don't disturb each other or an installed SimRun |
-| `tools/publish` | Make this commit the `simrun` of this Mac: builds it into `~/.local/share/simrun/versions/<commit>` and points `~/.local/bin/simrun` and the agents' skill there. It refuses a branch without the commit published before. While the older SimRun runs apps, `simrun` hands over to that version's own; once it runs none, the next command replaces it |
+| `tools/publish` | Make this commit the `simrun` of this Mac: builds SimRun, not SimRun Dev, into `~/.local/share/simrun/versions/<commit>` and points `~/.local/bin/simrun` and the agents' skill there. It refuses a branch without the commit published before. While the older SimRun runs apps, `simrun` hands over to that version's own; once it runs none, the next command replaces it |
 | `simrun crash [<pid \| app>] [-p <profile>]` | Why an app crashed last ([crashes.md](crashes.md)) |
 | `tools/crash.py <procname> [n]` | The latest crash report backtrace of any process, e.g. a daemon |
 
@@ -73,7 +73,7 @@ SimRun's window, set them under Run With… ▸ Arguments and environment.
 | `SIMRUN_LAUNCH_SERVICES=dir` | Where LaunchServices' databases of the runtimes' apps are kept (default `~/Library/Caches/dev.simrun.SimRun/LaunchServices`) ([springboard.md](springboard.md#how-it-works)) |
 | `SIMRUN_SHADERS=dir` | Where the shaders that Metal has compiled are kept, in a folder for each runtime's build (default `~/Library/Caches/dev.simrun.SimRun/Shaders`) ([render.md](render.md)) |
 | `SIMRUN_METRICS=dir` | Where the devices' display metrics are kept (default `~/Library/Caches/dev.simrun.SimRun/DeviceMetrics`) ([fidelity.md](fidelity.md#the-devices-metrics)) |
-| `SIMRUN_DATA=dir` | Shared data directory (default `~/Library/Developer/SimRun/data`) |
+| `SIMRUN_DATA=dir` | Shared data directory (default `~/Library/Developer/SimRun/data`, SimRun Dev's `SimRunDev/data`) |
 | `SIMNS_QUIET=1` | Hide simns's log (in SimRun's log, `simrun log`) of every service lookup (`OK` / `MISSING`) — leave it on to see what an app needs |
 | `SIMNS_DAEMONS=a,b` / `none` | Labels of real sim daemons simns may launch on demand |
 | `SIMNS_DAEMON_INSERT=label=lib,…` | Libraries a daemon gets as `DYLD_INSERT_LIBRARIES` (SimRun sets `com.apple.wcd=…/wcd.dylib`, [pairing.md](pairing.md#watchconnectivity), `com.apple.containermanagerd=…/containermanagerd.dylib`, and `com.apple.cfprefsd.xpc.daemon=…/cfprefsd.dylib`, [simns.md](simns.md#on-demand-sim-daemons), and `com.apple.locationd=…/locationd.dylib`, [system.md](system.md#location)) |
@@ -97,8 +97,8 @@ SimRun's window, set them under Run With… ▸ Arguments and environment.
 | `SIMRUN_REMOTE_PORT=port` | Remote control's port (default 7810) ([remote.md](remote.md)) |
 | `SIMRUN_REMOTE_ICE=json` | Remote control's STUN/TURN servers, a JSON array of `{urls, username?, credential?}` (default Google's public STUN; `[]` none) |
 | `SIMRUN_REMOTE_LOG=1` | WebRTC's own log (info level) in SimRun's log |
-| `SIMRUND_SOCKET=path` | Use a different server socket (default `~/Library/Developer/SimRun/simrund.sock`) |
-| `SIMRUND_LOG=path` | SimRun's log file (default `~/Library/Logs/SimRun/simrund.log`). A server that starts with more than 10 MB in it moves it to `simrund.log.old` |
+| `SIMRUND_SOCKET=path` | Use a different server socket (default `~/Library/Developer/SimRun/simrund.sock`, SimRun Dev's in `SimRunDev`) |
+| `SIMRUND_LOG=path` | SimRun's log file (default `~/Library/Logs/SimRun/simrund.log`, SimRun Dev's in `SimRunDev`). A server that starts with more than 10 MB in it moves it to `simrund.log.old` |
 | `SCENES_W`, `SCENES_H`, `SCENES_SCALE` | Scene size in points / scale (default: the device type's screen); SimRun sizes the display (`SIMULATOR_MAINSCREEN_*`) and window to match |
 | `HID_VERBOSE=1`, `TEXTINPUT_VERBOSE=1`, `SIMFB_VERBOSE=1`, `SCENES_VERBOSE=1`, `PBOARD_VERBOSE=1`, `DRAG_VERBOSE=1`, `DOCPICKER_VERBOSE=1`, `KEYCHAIN_VERBOSE=1`, `SYSTEM_VERBOSE=1`, `WEBKIT_VERBOSE=1`, `MPS_VERBOSE=1`, `SCRIPT_VERBOSE=1`, `RELOAD_VERBOSE=1`, `TCC_VERBOSE=1`, `AUDIO_VERBOSE=1`, `CAMERA_VERBOSE=1`, `MOTION_VERBOSE=1`, `LOCALE_VERBOSE=1`, `CONTAINER_VERBOSE=1`, `WATCH_VERBOSE=1`, `NETWORK_VERBOSE=1`, `DETERMINISM_VERBOSE=1` (2: each step of a manual clock), `XPCSERVICES_VERBOSE=1` | Component tracing: app.dylib's modules and xpcservices.dylib (`SIMFB_VERBOSE` also reports the frame-copy latency) |
 | `SIMRUN_SETTINGS=<key>=<value>` | The settings an app starts with, one per line (`simrun run --set`) |

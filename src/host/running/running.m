@@ -1,6 +1,8 @@
 // running.m — see running.h.
 #import "running.h"
+#include <libgen.h>
 #include <libproc.h>
+#include <mach-o/dyld.h>
 #include <sys/proc_info.h>
 #include <sys/sysctl.h>
 #include "simrund_proto.h"
@@ -113,6 +115,41 @@ NSString *SROwnerOf(pid_t pid) {
 }
 
 // ---------------------------------------------------------------- SimRuns
+NSString *SROwnApp(void) {
+  char exe[PATH_MAX], real[PATH_MAX];
+  uint32_t len = sizeof exe;
+  _NSGetExecutablePath(exe, &len);
+  if (!realpath(exe, real)) {
+    strlcpy(real, exe, sizeof real);
+  }
+  NSString *dir = @(dirname(real));
+  for (NSString *rel in @[ @"../..", @"../SimRun.app" ]) {
+    NSString *app = [dir stringByAppendingPathComponent:rel].stringByStandardizingPath;
+    if (access([app stringByAppendingPathComponent:@"Contents/MacOS/SimRun"].fileSystemRepresentation, X_OK) == 0) {
+      return app;
+    }
+  }
+  return nil;
+}
+NSString *SRAppOf(const char *executable) {
+  NSString *path = @(executable);
+  NSUInteger end = [path rangeOfString:@"/Contents/"].location;
+  return end == NSNotFound ? path : [path substringToIndex:end];
+}
+NSString *SRAppName(void) {
+  static NSString *name;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSString *app = SRAppOf(getenv("SIMRUN_SERVER") ?: SROwnApp().fileSystemRepresentation ?: "");
+    NSString *info = [app stringByAppendingPathComponent:@"Contents/Info.plist"];
+    name = [NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleName"] ?: @"simrund";
+  });
+  return name;
+}
+const char *simrund_folder(void) {
+  return [SRAppName() stringByReplacingOccurrencesOfString:@" " withString:@""].UTF8String;
+}
+
 NSDictionary *SRAskServer(NSString *path, NSDictionary *request, NSTimeInterval timeout) {
   struct sockaddr_un a;
   int s = simrund_socket_addr(path.fileSystemRepresentation, &a) ? -1 : socket(AF_UNIX, SOCK_STREAM, 0);

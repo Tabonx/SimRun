@@ -24,7 +24,7 @@ P
 SIMRUND_LOG=$TMP/simrund.log SIMRUND_SOCKET=$TMP/s.sock SIMRUN_DATA=$TMP/data $TESTS/hubtest menu $TMP/runs -RunFolders "(\"$TMP/agents\")" > $TMP/menu || fail "hubtest"
 has() { grep -qxF -- "$1" $TMP/menu || fail "not in the menu: $1"; }
 line() { [[ $(sed -n $1p $TMP/menu) == $2 ]] || fail "$3"; }
-line 1 "SimRun, 11 runs, Mine crashed, Unexplained crashed, a server doesn’t answer" "the summary"
+line 1 "SimRun Dev, 11 runs, Mine crashed, Unexplained crashed, a server doesn’t answer" "the summary"
 line 2 "Mine crashed | Yours · Index out of range, FeedStore.swift:88" "the newest crash isn't first"
 line 3 "Unexplained crashed | Yours · crashed (SIGSEGV)" "a crash without a report"
 line 4 "SimRun doesn’t answer | /tmp/two" "a server that hangs"
@@ -37,5 +37,5 @@ has "App1 | one, main (b/one) · Agent"
 has "Show 3 More | "
 has "Review 1 Unused… | "
 sed '1,/^== seen/d' $TMP/menu > $TMP/seen
-[[ $(head -1 $TMP/seen) == "SimRun, 11 runs, Unexplained crashed, a server doesn’t answer" ]] || fail "the crash seen in the overview keeps its mark"
+[[ $(head -1 $TMP/seen) == "SimRun Dev, 11 runs, Unexplained crashed, a server doesn’t answer" ]] || fail "the crash seen in the overview keeps its mark"
 echo ok

@@ -1,5 +1,6 @@
 // skill.m — `simrun skill`.
 #import "client.h"
+#import "running/running.h"
 
 // A directory holds SimRun's skill if its SKILL.md says `name: simrun` (so `skill install` replaces only its own).
 static BOOL IsSimRunSkill(NSString *dir) {
@@ -11,7 +12,7 @@ static BOOL IsSimRunSkill(NSString *dir) {
 // coding agents look for skills. A copy doesn't follow SimRun's updates, so install says to run it again.
 int Skill(NSArray<NSString *> *args) {
   NSFileManager *fm = NSFileManager.defaultManager;
-  NSString *app = OwnApp();
+  NSString *app = SROwnApp();
   NSString *src = [app stringByAppendingPathComponent:@"Contents/Resources/skills/simrun"];
   if (!src || !IsSimRunSkill(src)) {
     return Fail(@"the skill isn't in %@", app ?: @"SimRun.app (not found)");

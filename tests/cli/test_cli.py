@@ -734,7 +734,7 @@ class Interface(unittest.TestCase):
                     self.assertIn("Couldn't make a copy", self.run_app(argv=[app], **asked)["error"])
                     self.assertEqual([run["launchID"] for run in self.ask(action="list")["instances"]], [before["launchID"]])
                     self.assertEqual(self.kept(), "old")
-        for left in glob.glob(os.path.expanduser(f"~/Library/Caches/dev.simrun.SimRun/DeviceBuilds/Device{os.getpid()}-*")):
+        for left in glob.glob(os.path.expanduser(f"~/Library/Caches/dev.simrun.*/DeviceBuilds/Device{os.getpid()}-*")):
             os.rmdir(left)
 
     def test_a_profile_has_one_run_whatever_the_case_of_its_name(self):
@@ -805,6 +805,46 @@ class Server(unittest.TestCase):
 
     def test_gives_way_to_one_whose_server_was_the_app_itself(self):
         self.gives_way(lambda app: shutil.rmtree(os.path.join(app, "Contents", "Helpers", "SimRun.app")))
+
+    def test_a_build_is_an_app_of_its_own(self):
+        with open(os.path.join(ROOT, "resources", "Info.plist"), "rb") as file:
+            installed = plistlib.load(file)
+        for app, suffix in ("SimRun.app", ""), ("SimRun.app/Contents/Helpers/SimRun.app", ".server"):
+            with open(os.path.join(ROOT, "build", app, "Contents", "Info.plist"), "rb") as file:
+                info = plistlib.load(file)
+            self.assertEqual((info["CFBundleIdentifier"], info["CFBundleName"]), ("dev.simrun.dev" + suffix, "SimRun Dev"))
+            self.assertFalse(info["CFBundleIdentifier"].startswith(installed["CFBundleIdentifier"]))
+
+    def test_leaves_the_server_of_another_kind_alone(self):
+        """without a socket of its own, as an installed SimRun and a build are used"""
+        tools, folders = [], []
+        for kind in "One", "Two":
+            name = f"SimRun Check {kind} {os.getpid()}"
+            app, environment = self.copy(lambda app: self.rename(app, name))
+            environment = {k: v for k, v in environment.items() if k not in ("SIMRUND_SOCKET", "SIMRUND_LOG", "SIMRUN_DATA", "SIMRUN_SERVER")}
+            tools.append(lambda *args, app=app, environment=environment: subprocess.run(
+                [os.path.join(app, "Contents", "Helpers", "simrun"), *args], env=environment, capture_output=True, text=True))
+            self.addCleanup(tools[-1], "stop")
+            for parent in "Developer", "Logs":
+                folders.append(os.path.expanduser(f"~/Library/{parent}/{name.replace(' ', '')}"))
+        one, two = tools
+        try:
+            self.assertEqual(one("runtimes").stderr, "")
+            pid = json.loads(one("status", "--json").stdout)["pid"]
+            self.assertFalse(json.loads(two("status", "--json").stdout)["running"])
+            two("stop")
+            self.assertEqual(two("runtimes").stderr, "")
+            self.assertNotEqual(json.loads(two("status", "--json").stdout)["pid"], pid)
+            self.assertEqual(json.loads(one("status", "--json").stdout)["pid"], pid)
+        finally:
+            one("stop")
+            two("stop")
+            for folder in folders:
+                shutil.rmtree(folder, ignore_errors=True)
+
+    def rename(self, app, name):
+        subprocess.run(["plutil", "-replace", "CFBundleName", "-string", name, os.path.join(app, "Contents", "Info.plist")], check=True)
+        subprocess.run(["codesign", "-f", "-s", "-", app], check=True, capture_output=True)
 
     def test_an_older_one_that_is_in_use_carries_on(self):
         directory = tempfile.mkdtemp(prefix="simrun-cli-", dir="/tmp")

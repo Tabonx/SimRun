@@ -15,7 +15,8 @@
 #   make check          build all of that and run the checks (tests/checks, docs/checks.md); RUNTIME=27.2,26.5, JOBS=2,
 #                       CHECK="name ...", TEST=name, CHANGED=1 and REPEAT=5 choose the runtimes, how many at a time, which
 #                       and how often
-#   make install        install build/SimRun.app into /Applications
+#   make install        install SimRun Dev into /Applications
+#   make RELEASE=1 …    SimRun itself, in build/release, instead of SimRun Dev in build (tools/publish)
 #   make clean
 #   make REMOTE=0 …     without remote control: nothing downloads or carries WebRTC
 
@@ -45,14 +46,15 @@ check: core tests $(CHECK_PROGS)
 
 # Install the built bundle into /Applications. ditto keeps the ad-hoc signature.
 # A running SimRun must be quit first; the installed bundle is replaced in place.
+INSTALLED = /Applications/$(shell plutil -extract CFBundleName raw $(APP_INFO)).app
 install: $(APP)
-	@if pgrep -qx SimRun; then \
-	  echo "SimRun is running. Quit it, then run make install again." >&2; \
+	@if pgrep -qf "^$(INSTALLED)/"; then \
+	  echo "$(INSTALLED) is running. Quit it, then run make install again." >&2; \
 	  exit 1; \
 	fi
-	@rm -rf /Applications/SimRun.app
-	@ditto $(APP) /Applications/SimRun.app
-	@echo "installed /Applications/SimRun.app"
+	@rm -rf "$(INSTALLED)"
+	@ditto $(APP) "$(INSTALLED)"
+	@echo "installed $(INSTALLED)"
 
 clean:
 	rm -rf $(BUILD)

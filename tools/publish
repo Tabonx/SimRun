@@ -13,11 +13,11 @@ if [[ -L $share/current ]]; then
   before=$(readlink $share/current)
   git merge-base --is-ancestor ${before:t} HEAD || fail "${before:t} is published and not part of this branch: merge it first"
 fi
-make -j4 core
+make -j4 core RELEASE=1
 if [[ ! -d $share/versions/$version ]]; then
   rm -rf $share/versions/$version.partial
   mkdir -p $share/versions
-  ditto build/SimRun.app $share/versions/$version.partial/SimRun.app
+  ditto build/release/SimRun.app $share/versions/$version.partial/SimRun.app
   mv $share/versions/$version.partial $share/versions/$version
 fi
 ln -sfn versions/$version $share/current.next
