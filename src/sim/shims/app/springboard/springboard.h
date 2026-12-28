@@ -16,6 +16,9 @@ typedef enum { SRShownApp, SRShownHome, SRShownLock } SRShown;   // what is on t
 SR_HIDDEN void SRSpringBoardShow(SRShown what, dispatch_block_t done);
 SR_HIDDEN BOOL SRSpringBoardIsShown(void);   // not the app
 SR_HIDDEN void SRSpringBoardSettings(NSDictionary<NSString *, NSString *> *changes);   // as SRSettingsChange takes them
+// ActivityKit connects to liveactivitiesd the first time the app asks for its activities. liveactivitiesd turns down those of
+// an app that can't be seen, and SpringBoard is who says that it can: waits until it has.
+SR_HIDDEN void SRSpringBoardAwaitForActivities(void);
 SR_HIDDEN void SRSpringBoardAsks(BOOL asks);   // the app asks the user something, or has the answer
 SR_HIDDEN pid_t SRSpringBoardPID(void);   // 0: not started
 SR_HIDDEN BOOL SRSpringBoardIsAt(CGPoint point);   // over the app there

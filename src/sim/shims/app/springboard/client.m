@@ -1,5 +1,4 @@
 #import "clock.h"
-#import "hook.h"
 #import "springboard.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -342,18 +341,15 @@ void SRSpringBoardTouch(int finger, int phase, float x, float y, BOOL own) {
                                 @"pid": @(pid), @"context": @(context), @"ownX": @(at.x), @"ownY": @(at.y) }, ^(id value, NSString *error) {});
 }
 
-// ActivityKit gets to liveactivitiesd by this, the first time the app asks for its activities. liveactivitiesd turns down
-// those of an app that can't be seen, and SpringBoard is who says that it can.
-static IMP gOrigEndpoint;
-static id sr_endpointForMachName(Class self, SEL _cmd, NSString *name, NSString *service, NSString *instance) {
-  if ([name isEqual:@"com.apple.sessionservices"] && SRSpringBoardOn() && SRWidgetExtension()) {
-    dispatch_semaphore_t ready = dispatch_semaphore_create(0);
-    SRSpringBoardAsk(@"ready", @{}, ^(id value, NSString *error) {
-      dispatch_semaphore_signal(ready);
-    });
-    dispatch_semaphore_wait(ready, DISPATCH_TIME_FOREVER);
+void SRSpringBoardAwaitForActivities(void) {
+  if (!SRSpringBoardOn() || !SRWidgetExtension()) {
+    return;
   }
-  return ((id (*)(Class, SEL, NSString *, NSString *, NSString *))gOrigEndpoint)(self, _cmd, name, service, instance);
+  dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+  SRSpringBoardAsk(@"ready", @{}, ^(id value, NSString *error) {
+    dispatch_semaphore_signal(ready);
+  });
+  dispatch_semaphore_wait(ready, DISPATCH_TIME_FOREVER);
 }
 
 void SRSpringBoardStart(void) {
@@ -366,10 +362,6 @@ void SRSpringBoardStart(void) {
     return;
   }
   gQueue = dispatch_queue_create("dev.simrun.springboard", DISPATCH_QUEUE_SERIAL);
-  Method endpoint = SRMethod(object_getClass(NSClassFromString(@"BSServiceConnectionEndpoint")), NSSelectorFromString(@"endpointForMachName:service:instance:"), "@@:@@@");
-  if (endpoint) {
-    gOrigEndpoint = method_setImplementation(endpoint, (IMP)sr_endpointForMachName);
-  }
   SRSystemOn(@"touches-taken", ^(NSDictionary *args, SRSystemReply reply) {
     SRHIDTakeTouches();
     reply(nil, nil);

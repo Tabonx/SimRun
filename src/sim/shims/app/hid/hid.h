@@ -16,6 +16,7 @@ enum { SRHID_TOUCH_BEGAN = 1, SRHID_TOUCH_MOVED = 2, SRHID_TOUCH_ENDED = 3, SRHI
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CGGeometry.h>
 @class UIView, UIWindow, UIWindowScene;
+UIWindowScene *SRHIDScene(void);   // the active one, else any
 // The visible windows of a scene, with those UIWindowScene.windows leaves out as UIKit's own, such as UIAlertView's.
 NSArray<UIWindow *> *SRHIDWindows(UIWindowScene *scene);
 // The window a touch beginning at p goes to, and the view of a window that takes one at p, in its coordinates (main thread).

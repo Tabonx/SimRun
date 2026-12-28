@@ -1,5 +1,5 @@
 // check: app=KeyboardTest timeout=180
-// check: covers=src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,src/host/simrund/sim2host/pasteboardhost
+// check: covers=src/sim/shims/app/backboard/keyboard.m,src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,src/host/simrund/sim2host/pasteboardhost
 // check: covers=src/sim/shims/app/script/js/keyboard.js
 // An iPhone with a hardware keyboard: focusing a text field brings up no keyboard, no inset and nothing that takes the
 // touches below it, while the app's own inputView and inputAccessoryView show and work. The numbers are the Simulator's,

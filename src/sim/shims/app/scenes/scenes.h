@@ -7,9 +7,12 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <objc/objc.h>
+#include "common.h"
 
 // Resizes the scene. Only SRScenesSend moves it to the foreground or background.
 void SRScenesUpdate(CGFloat width, CGFloat height);
+SR_HIDDEN CGSize SRScenesSize(void);
+SR_HIDDEN CGFloat SRScenesScale(void);
 #ifdef __OBJC__
 #import <Foundation/Foundation.h>
 // Moves the scene to the foreground or background, with BSActions for the app to handle (UISOpenURLAction, …); `done`
@@ -32,6 +35,8 @@ void SRScenesSetClientSettingsHandler(void (^handler)(id clientSettings, long or
 NSString *SRScenesStays(void);
 // Applies the settings a scene has: appearance, contrast and orientation (settings/settings.h).
 void SRScenesSettingsChanged(BOOL turned);
+// Sets an ivar that the runtime must have: without it, the app ends with a message.
+SR_HIDDEN void SRSetIvar(id obj, const char *name, id value);
 // render/: shows this CAContext above the scene's layers. It is in points and in the scene's orientation, as they are.
 void SRRenderSetOverlay(uint32_t contextID);
 // render/, main thread: the same for the keyboard's, above all of them.

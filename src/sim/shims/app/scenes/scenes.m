@@ -15,10 +15,7 @@
 //  * Later settings changes (resize, foreground/background, orientation) go through
 //    -[FBSWorkspaceScenesClient sceneID:updateWithSettingsDiff:transitionContext:completion:] (SRScenesUpdate()).
 //
-// Also (each independent, see docs/scenes.md):
-//  * BKSDisplayServicesStart stub + GSSetMainScreenInfo (no backboardd), and the backlight's notify state set to on.
-//  * BackBoard HID BSService endpoint ("com.apple.backboard.hid-services.xpc") -> in-process anonymous XPC sink.
-//  * No LaunchServices: UTType answers from the types' declarations (common/types.m).
+// What backboardd would do is in backboard/.
 // Exported API (scenes.h): SRScenesUpdate, SRScenesSend, SRScenesTerminate, SRScenesSetLayersCallback, SRScenesGetMainContextID.
 // Env: SCENES_W/SCENES_H/SCENES_SCALE (default: the display, SIMULATOR_MAINSCREEN_*), SCENES_VERBOSE, SCENES_NO_SINK.
 #import <Foundation/Foundation.h>
@@ -28,8 +25,8 @@
 #import <objc/message.h>
 #include <mach/mach.h>
 #include <dlfcn.h>
-#include <notify.h>
 #import "app.h"
+#include "backboard/backboard.h"
 #include "scenes.h"
 #include "shell.h"
 #include "settings/settings.h"
@@ -103,7 +100,6 @@ static BOOL gVerbose;
 - (void)setPersistenceIdentifier:(NSString *)p;
 @end
 
-static void SRSetIvar(id obj, const char *name, id value);
 static BOOL SRSetIvarIfPresent(id obj, const char *name, id value);
 static void SRWorkspaceAsync(dispatch_block_t block);
 
@@ -111,6 +107,12 @@ static void SRWorkspaceAsync(dispatch_block_t block);
 
 // ---------------------------------------------------------------- config
 static CGFloat gW = 402, gH = 874, gScale = 3;
+CGSize SRScenesSize(void) {
+  return CGSizeMake(gW, gH);
+}
+CGFloat SRScenesScale(void) {
+  return gScale;
+}
 static NSString *gSceneID;
 static id gWorkspace, gScenesClient, gHost, gConn, gIdentity;
 static id gCurrentSettings; // last settings we sent (immutable FBSSceneSettings subclass)
@@ -502,7 +504,7 @@ void SRScenesTerminate(void) {
   });
 }
 
-static void SRSetIvar(id obj, const char *name, id value) {
+void SRSetIvar(id obj, const char *name, id value) {
   if (!SRSetIvarIfPresent(obj, name, value)) {
     LOG("missing ivar %s on %s", name, object_getClassName(obj));
     abort();
@@ -575,115 +577,19 @@ static id my_FBSWorkspaceInitialize(id options) {
   return ws;
 }
 
-// ---------------------------------------------------------------- BackBoard display services stub
-extern Boolean BKSDisplayServicesStart(void);
-extern void GSSetMainScreenInfo(double pixelW, double pixelH, float scale, float orientation);
-// backboardd publishes the backlight in this notify state (100 in a booted Simulator). At 0, the backlight is off,
-// and on iOS 26.5 almost no animation is drawn: UIKit and SwiftUI still run them, but their frames aren't rendered, so
-// views jump to their end state. With no notifyd every read failed and the default applied; now that simns runs
-// notifyd, the state needs an owner. The registration is kept for the app's life, as backboardd keeps its own:
-// notifyd drops a name's state when its last registration goes.
-static void SRSetBacklightOn(void) {
-  static const char *name = "com.apple.backboardd.backlight.changed";
-  int token;
-  uint32_t r = notify_register_check(name, &token);
-  if (r == NOTIFY_STATUS_OK) {
-    uint64_t state = 0;
-    notify_get_state(token, &state);
-    if (state != 100 && (r = notify_set_state(token, 100)) == NOTIFY_STATUS_OK) {
-      notify_post(name);
-    }
-  }
-  if (r != NOTIFY_STATUS_OK) {
-    LOG("backlight state not set (notify status %u)", r);
-  }
-}
-static Boolean my_BKSDisplayServicesStart(void) {
-  if (!SRModuleOn(SRModuleScenes)) {
-    return BKSDisplayServicesStart();
-  }
-  GSSetMainScreenInfo(gW * gScale, gH * gScale, (float)gScale, 0.0f);
-  SRSetBacklightOn();
-  VLOG("BKSDisplayServicesStart stubbed (main screen %gx%g px @%g)", gW * gScale, gH * gScale, gScale);
-  return 1;
-}
-
 __attribute__((used, section("__DATA,__interpose"))) static struct {
   void *n, *o;
 } interposers[] = {
-  { (void *)my_BKSDisplayServicesStart, (void *)BKSDisplayServicesStart },
   { (void *)my_FBSWorkspaceInitialize, (void *)FBSWorkspaceInitialize },
 };
-
-// BKSHIDEventDeliveryManager / BKSHIDEventObserver (used by UIKit's key-window / event-deferring code during
-// -makeKeyAndVisible) need a live BSServiceConnection to "com.apple.backboard.hid-services.xpc": a nil endpoint is a
-// hard assert, and an invalidated connection makes BKSHIDEventObserver exit() ("backboardd must have unloaded").
-// When the Mach service can't be resolved we hand out an endpoint for an in-process *anonymous* XPC listener that
-// accepts connections and swallows every message ("sink"). The HID/input workstream replaces this with a real
-// in-process BackBoard HID service.
-#include <xpc/xpc.h>
-static NSMutableArray *gSinkPeers;
-static id SRSinkEndpoint(NSString *mach, NSString *service, NSString *instance) {
-  static xpc_connection_t listener;
-  static dispatch_queue_t q;
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    gSinkPeers = [NSMutableArray array];
-    q = dispatch_queue_create("dev.simrun.scenes.sink", DISPATCH_QUEUE_SERIAL);
-    listener = xpc_connection_create(NULL, q); // anonymous listener, no launchd needed
-    xpc_connection_set_event_handler(listener, ^(xpc_object_t peer) {
-      if (xpc_get_type(peer) != XPC_TYPE_CONNECTION) {
-        return;
-      }
-      [gSinkPeers addObject:peer];
-      xpc_connection_set_event_handler(peer, ^(xpc_object_t msg) {
-        if (gVerbose) {
-          char *d = xpc_copy_description(msg);
-          LOG("sink <- %.300s", d);
-          free(d);
-        }
-      });
-      xpc_connection_resume(peer);
-    });
-    xpc_connection_resume(listener);
-  });
-  id e = class_createInstance(NSClassFromString(@"BSServiceConnectionEndpoint"), 0);
-  SRSetIvar(e, "_service", service);
-  SRSetIvar(e, "_instance", instance);
-  id xpcEndpoint = (id)xpc_endpoint_create(listener);
-  NSString *target = [@"sink:" stringByAppendingString:mach];
-  Class X = NSClassFromString(@"BSXPCServiceConnectionEndpoint");
-  if (X) {   // iOS 26+: the XPC endpoint lives in an underlying BSXPCServiceConnectionEndpoint
-    id x = class_createInstance(X, 0);
-    SRSetIvar(x, "_xpcEndpoint", xpcEndpoint);
-    SRSetIvar(x, "_targetDescription", target);
-    SRSetIvar(e, "_underlyingEndpoint", x);
-  } else {   // iOS 18: on the endpoint itself
-    SRSetIvar(e, "_endpoint", xpcEndpoint);
-    SRSetIvar(e, "_targetDescription", target);
-  }
-  return e;
-}
-static IMP gOrigEndpointForMachName;
-static id sr_endpointForMachName(id self, SEL _cmd, NSString *mach, NSString *service, NSString *instance) {
-  id e = ((id (*)(id, SEL, id, id, id))gOrigEndpointForMachName)(self, _cmd, mach, service, instance);
-  if (!e && [mach isEqualToString:@"com.apple.backboard.hid-services.xpc"] && !getenv("SCENES_NO_SINK")) {
-    VLOG("no %s: in-process sink endpoint for BS service %s", mach.UTF8String, service.UTF8String);
-    e = SRSinkEndpoint(mach, service, instance);
-  }
-  return e;
-}
 
 void SRScenesStart(void) {
   gVerbose = getenv("SCENES_VERBOSE") != NULL;
   if (SRProcessRole() == SRRoleApp) {
     SRShellStart();
   }
-  {
-    Method m = SRMethod(object_getClass(NSClassFromString(@"BSServiceConnectionEndpoint")), NSSelectorFromString(@"endpointForMachName:service:instance:"), "@@:@@@");
-    gOrigEndpointForMachName = method_setImplementation(m, (IMP)sr_endpointForMachName);
-    SRTypesStart();
-  }
+  SRBackBoardEndpointStart();
+  SRTypesStart();
   const char *e;
   // the display's size (the device type's screen, in pixels), unless SCENES_* say otherwise
   if ((e = getenv("SIMULATOR_MAINSCREEN_SCALE")) && atof(e) > 0) {

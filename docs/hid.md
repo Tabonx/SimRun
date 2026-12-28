@@ -1,6 +1,6 @@
 # Touches and keys
 
-The hid module (`shims/app/hid/`) gives UIKit the IOHIDEvents that backboardd would, at the method that receives them:
+The hid module (`shims/app/hid/`: `touches.m`, `trackpad.m`, `keys.m`) gives UIKit the IOHIDEvents that backboardd would, at the method that receives them:
 `-[UIApplication _enqueueHIDEvent:]`. Everything after that is UIKit's own: touches, gestures, scrolling, key commands. The
 window's mouse, trackpad and keys come in here, and scripts' touches and keys too.
 
@@ -50,6 +50,8 @@ A key is a keyboard event of page 7 with the key window's context. Modifiers are
 
 ## What typing needs from the missing daemons
 
+All but the last are in `shims/app/backboard/keyboard.m`.
+
 | Missing | Symptom | SimRun |
 |---|---|---|
 | `GSEventIsHardwareKeyboardAttached()` reads a notify state of backboardd | the on-screen keyboard | YES, unless `keyboard=software` |
@@ -59,7 +61,7 @@ A key is a keyboard event of page 7 with the key window's context. Modifiers are
 | assistantd, without a network | AssistantServices asks about offline dictation in a loop that blocks the main thread | `forcedOfflineDictationIsAvailableForLanguage:synchronous:` → NO |
 | backboardd's context at a point | `+[UIWindow _findWithDisplayPoint:]` takes pixels and gets points, so XCTest finds no key hittable | the window a touch would go to |
 
-- iOS 18 has older forms: `+[BKSHIDEventDeferringToken tokenForString:]` with the scene's identity token, and
+- Before iOS 27 there are older forms: `+[BKSHIDEventDeferringToken tokenForString:]` with the scene's identity token, and
   `didUpdateDeferringChains:` without a reply.
 - UIKit's own deferring rules are swallowed by the sink in [scenes.md](scenes.md#what-else-a-launch-needs). With one scene the
   chains here are what backboardd would compute.
