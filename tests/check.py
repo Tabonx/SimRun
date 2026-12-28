@@ -31,6 +31,7 @@ WINDOWS = 'app-page hub hub-simulator menu-bar window'
 # CHANGED=1: which checks a change in a path can break; `hub` stands for hub-simulator too. The longest path that matches counts; all of them for a path that isn't here.
 AFFECTS = {
     'LICENSE': '', 'README.md': '', 'AGENTS.md': '', 'docs/': '', 'skills/': 'cli', 'tools/publish': '', 'tools/crash.py': '',
+    'tools/runtime-names': 'runtime-names',
     'resources/remote.html': 'phone',
 
     'src/host/simbox/': 'first-launch isolation xctest',
@@ -495,6 +496,8 @@ def affected(files, names):
         if path is None or AFFECTS[path] == ALL:
             print(f'every check, for {file} has changed')
             return names
+        if file.startswith('src/sim/'):
+            chosen.add('runtime-names')
         chosen.update((AFFECTS[path] + (' ' + BASICS if file.startswith('src/') else '')).split())
     return chosen
 
