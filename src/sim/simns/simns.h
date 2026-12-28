@@ -25,7 +25,7 @@ typedef struct entry {
 // A namespace = one bootstrap port with its own registrations. The global one (gNS) holds daemons, host services and
 // the control port; each app launched by a shared server gets a private one layered on top (lookups fall back to global),
 // so per-app check-ins such as the in-process com.apple.CARenderServer never leak between apps. Between the two is that of
-// the app's data container, with the daemons the container has to itself (kContainerDaemons).
+// the app's data container, with the daemons the container has to itself.
 typedef struct ns {
   mach_port_t port;
   entry_t *entries;

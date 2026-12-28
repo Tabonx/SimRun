@@ -2,6 +2,7 @@
 // lookup of one of those names pre-creates the port (callers get a send right at once; messages queue), and spawns
 // the daemon with our namespace as its bootstrap; its check-in then receives the queued receive right.
 #include "simns.h"
+#include "daemons.h"
 #include "loading.h"
 #include <dispatch/dispatch.h>
 #include <stdio.h>
@@ -18,6 +19,7 @@ static mach_port_t gIdle;       // port set, watched by idle_watch: gReturned, a
 typedef struct daemon daemon_t;
 struct daemon {
   char *label;
+  const daemon_spec_t *spec;
   char **argv;
   char **env;
   char **services;
@@ -29,31 +31,27 @@ struct daemon {
 static daemon_t *gDaemons;
 static char *gRoot;
 
-// SpringBoard's daemons (docs/springboard.md): they are missing for an app, whose frameworks would use them, and found
-// by SpringBoard and what runs beside it, and from then on by the daemons that all apps share.
-static int listed(const char *const *list, const char *name) {
-  while (*list && strcmp(*list, name)) {
-    list++;
+static const daemon_spec_t *daemon_spec(const char *label) {
+  const daemon_spec_t *spec = kDaemons;
+  while (spec->label && strcmp(spec->label, label)) {
+    spec++;
   }
-  return *list != NULL;
+  return spec;   // the empty entry also covers labels added by SIMNS_DAEMONS
 }
-static const char *const kShellDaemons[] = {
-  "com.apple.lsd", "com.apple.mobile.installd", "com.apple.runningboardd", "com.apple.containermanagerd.system",
-  "com.apple.systemstatusd", "com.apple.iconservices.iconservicesagent", NULL,
-};
-static const char *const kShell[] = { "SpringBoard", "tccd", "usernotificationsd", "liveactivitiesd", "chronod", "linkd", "runningboardd", NULL };
 
 int is_shell(const char *name) {
-  return listed(kShell, name);
+  char label[96];
+  snprintf(label, sizeof label, "com.apple.%s", name);
+  return daemon_spec(label)->flags & ShellClient;
 }
 
-static int allowed(const char *label) {
+static int allowed(const char *label, const daemon_spec_t *spec) {
+  if (spec->flags & ShellOnly) {
+    return 1;
+  }
   const char *list = getenv("SIMNS_DAEMONS");
   if (!list) {
-    list = "com.apple.notifyd,com.apple.trustd,com.apple.securityd,com.apple.cfprefsd.xpc.daemon,com.apple.cfprefsd.xpc.agent,"
-                    "com.apple.containermanagerd,com.apple.nsurlsessiond,com.apple.geod,com.apple.audio.systemsoundserver-simd,"
-                    "com.apple.ids_simd,com.apple.nanoregistryd,com.apple.FileCoordination,com.apple.locationd,"
-                    "com.apple.storekitd,com.apple.contactsd,com.apple.assetsd,com.apple.webinspectord,com.apple.sharingd,com.apple.TextInput.kbd,com.apple.configd_sim";
+    return spec->label && !(spec->flags & ShellClient);
   }
   if (!strcmp(list, "none")) {
     return 0;
@@ -81,13 +79,13 @@ static char *daemon_insert(const char *label) {
   return NULL;
 }
 // An older runtime's securityd can't read a newer one's database and marks it corrupt: a home for each runtime
-static char *securityd_home(void) {
+static char *securityd_home(const char *directory) {
   const char *home = getenv("CFFIXED_USER_HOME"), *build = getenv("SIMULATOR_RUNTIME_BUILD_VERSION");
   if (!home || !build) {
     return NULL;
   }
   char *var;
-  asprintf(&var, "CFFIXED_USER_HOME=%s/Library/SimRun/securityd/%s/Library/Keychains", home, build);
+  asprintf(&var, "CFFIXED_USER_HOME=%s/%s/%s/Library/Keychains", home, directory, build);
   char *dir = strchr(var, '=') + 1;
   mkpath_np(dir, 0700);
   dir[strlen(dir) - strlen("/Library/Keychains")] = 0;
@@ -123,9 +121,11 @@ static void load_plist(const char *path) {
   CFDictionaryRef ms = CFDictionaryGetValue(pl, CFSTR("MachServices"));
   CFArrayRef args = CFDictionaryGetValue(pl, CFSTR("ProgramArguments"));
   char *prog = cfstr(CFDictionaryGetValue(pl, CFSTR("Program")));
-  if (label && (allowed(label) || listed(kShellDaemons, label)) && ms && CFGetTypeID(ms) == CFDictionaryGetTypeID() && (args || prog)) {
+  const daemon_spec_t *spec = label ? daemon_spec(label) : NULL;
+  if (label && allowed(label, spec) && ms && CFGetTypeID(ms) == CFDictionaryGetTypeID() && (args || prog)) {
     daemon_t *d = calloc(1, sizeof *d);
     d->label = label;
+    d->spec = spec;
     CFIndex na = args ? CFArrayGetCount(args) : 0;
     d->argv = calloc(na + 2, sizeof(char *));
     for (CFIndex i = 0; i < na; i++) {
@@ -151,8 +151,7 @@ static void load_plist(const char *path) {
     d->services = calloc(ns, sizeof(char *));
     for (CFIndex i = 0; i < ns; i++) {
       char *service = cfstr(keys[i]);
-      // sharingd is for share sheets: every app with a text field looks up another service of its
-      if (service && (strcmp(label, "com.apple.sharingd") || !strcmp(service, "com.apple.sharing.sharesheet"))) {
+      if (service && (!spec->service || !strcmp(service, spec->service))) {
         d->services[d->nservices++] = service;
       } else {
         free(service);
@@ -196,15 +195,15 @@ static daemon_t *daemon_in(ns_t *n, const char *name) {
 int daemon_hidden(ns_t *n, const char *name, const char *who, pid_t pid) {
   daemon_t *d = daemon_in(&gGlobal, name);
   static int shell;   // SpringBoard has run here
-  int hidden = 0;
-  if (d && listed(kShellDaemons, d->label)) {
+  if (!d) {
+    return 0;
+  }
+  if (d->spec->flags & ShellOnly) {
     int asks = is_shell(who) || job_with_pid(n, pid);
     shell |= asks;
-    hidden = !asks && (n != &gGlobal || !shell);
+    return !asks && (n != &gGlobal || !shell);
   }
-  // for locationd geod would load 50 MB of maps into each data directory; it gives locations without them
-  hidden |= d && !strcmp(d->label, "com.apple.geod") && !strcmp(who, "locationd");
-  return hidden;
+  return d->spec->hideFrom && !strcmp(who, d->spec->hideFrom);
 }
 
 void daemon_checkin(ns_t *n, const char *name, mach_port_t r) {
@@ -220,26 +219,20 @@ void daemon_checkin(ns_t *n, const char *name, mach_port_t r) {
 // Daemons that keep something for each app where apps have a container for each profile. One of its own starts for a
 // container that has a file `on` in its directory (made by `simrun store use`), which is its home; the others share one.
 // A directory is of one runtime: another's daemon can't read its databases.
-static const struct {
-  const char *label, *directory;
-} kContainerDaemons[] = {
-  { "com.apple.storekitd", "Library/SimRun/StoreKit" },
-};
-static char *container_home(const daemon_t *d, const ns_t *n) {   // NULL: it has none there
-  for (size_t i = 0; n->home && i < sizeof kContainerDaemons / sizeof *kContainerDaemons; i++) {
-    if (!strcmp(d->label, kContainerDaemons[i].label)) {
-      char *home, *on;
-      asprintf(&home, "%s/%s/%s", n->home, kContainerDaemons[i].directory, getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "");
-      asprintf(&on, "%s/on", home);
-      int missing = access(on, F_OK);
-      free(on);
-      if (!missing) {
-        return home;
-      }
-      free(home);
-    }
+static char *container_home(const daemon_t *d, const ns_t *n) {
+  if (!n->home || !d->spec->home || (d->spec->flags & RuntimeHome)) {
+    return NULL;
   }
-  return NULL;
+  char *home, *on;
+  asprintf(&home, "%s/%s/%s", n->home, d->spec->home, getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "");
+  asprintf(&on, "%s/on", home);
+  int missing = access(on, F_OK);
+  free(on);
+  if (missing) {
+    free(home);
+    return NULL;
+  }
+  return home;
 }
 static daemon_t *daemon_for(ns_t *n, const char *name) {
   daemon_t *shared = daemon_in(&gGlobal, name);
@@ -353,8 +346,8 @@ static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDa
     own[1] = variable("HOME", home);
     own[2] = variable("SIMRUN_CONTAINER", d->ns->home);
     free(home);
-  } else if (!strcmp(d->label, "com.apple.securityd")) {
-    own[0] = securityd_home();
+  } else if (d->spec->flags & RuntimeHome) {
+    own[0] = securityd_home(d->spec->home);
   }
   int k = 0;
   while (k < 3 && own[k]) {
@@ -515,17 +508,14 @@ void stop_daemons(void) {
 // coreaudiod's assertion against idle sleep) from its first sound until it exits, as sim CoreAudio does in any process
 // that has played sound; Simulator.app ends that at shutdown, a shared simns only when SimRun quits. A later app's
 // first system sound brings it back (its service port returns to us).
-static const char *kStopWhenIdle[] = { "com.apple.audio.systemsoundserver-simd", NULL };
 void *stop_idle_daemons(void *arg) {
   pid_t pids[8];
   int n = 0;
   pthread_mutex_lock(&gDaemonLock);
   for (daemon_t *d = gDaemons; d && n < 8; d = d->next) {
-    for (const char **l = kStopWhenIdle; *l; l++) {
-      if (!strcmp(d->label, *l) && daemon_runs(d) && kill(d->pid, SIGTERM) == 0) {
-        L("no apps: stopping %s (pid %d)", d->label, d->pid);
-        pids[n++] = d->pid;
-      }
+    if ((d->spec->flags & StopWhenIdle) && daemon_runs(d) && kill(d->pid, SIGTERM) == 0) {
+      L("no apps: stopping %s (pid %d)", d->label, d->pid);
+      pids[n++] = d->pid;
     }
   }
   pthread_mutex_unlock(&gDaemonLock);
