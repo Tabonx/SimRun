@@ -228,7 +228,7 @@ static NSImage *DockIcon(NSString *appPath) {
 - (void)relaunchRun:(SRRequest *)r {
   [self confirm:@"Relaunch" of:r then:^{
     [r.endedSession showState:[[SRStateView alloc] initWithImage:nil title:[NSString stringWithFormat:@"Starting %@…", r.title] text:nil code:nil buttons:@[] card:YES]];
-    [self start:[self requestAgain:r] replacing:r opening:SROpeningNone];   // in the window there is
+    [self start:[self requestAgain:r] replacing:r opening:SROpeningNone then:nil];   // in the window there is
   }];
 }
 - (void)quitFrontApp:(id)s {

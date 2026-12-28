@@ -266,104 +266,56 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client replacing:(SRRequest *)before {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
   double timeout = SRSeconds(d, @"timeout", 60);
-  // what it is launched for (`launch`) has to have worked, then `waitFor` has to be on screen
-  NSString *waitFor = SRString(d, @"waitFor"), *launch = d[@"launch"] ? @"await system.perform('launched');" : nil;
   SRRequest *r = [SRRequest new];
   r.replaces = before;
   NSString *err = [self prepareClientRun:r request:d];
   if (err) {
-    [self couldNotStart:r because:err told:YES];
+    [self couldNotStart:r because:err];
     [client finish:CouldNotLaunch(r, err)];
     return;
   }
   [r askedFor];
   client.subject = before ? @{ @"launchID": r.launchID, @"replaced": before.launchID } : @{ @"launchID": r.launchID };
+  SRClaim *other = [self prepare:r];
+  if (other) {
+    NSDictionary *error = [self alreadyRunning:other besides:r];
+    [self couldNotStart:r because:error[@"error"]];
+    [client finish:error];
+    return;
+  }
 
-  __block BOOL answered = NO;
-  __weak SRServer *weakSelf = self;
+  __block SRScriptRun *wait = nil;
   client.onGone = ^{
-    answered = YES;
-    if (!IsAskedByOwn(d)) {
+    r.onMove = nil;
+    if (wait || !IsAskedByOwn(d)) {
+      [wait cancel:nil];
       [self->_runs giveUp:r because:@"Its simrun went away"];
     }
   };
-  void (^onLaunch)(NSString *) = ^(NSString *error) {
-    if (answered) {
-      return;
-    }
-    if (error) {
-      answered = YES;
-      [client finish:CouldNotLaunch(r, error)];
-      return;
-    }
-    [r afterExit:^{
-      if (!answered) {
-        answered = YES;
-        [weakSelf tell:client goneApp:r when:@"before it was usable"];
-      }
-    }];
-    [r.session whenUsable:^{
-      if (answered) {
-        return;
-      }
-      NSMutableDictionary *app = [[weakSelf describeInstance:r] mutableCopy];
-      void (^succeed)(void) = ^{
-        app[@"seconds"] = @(round(-r.started.timeIntervalSinceNow * 1000) / 1000);
-        [client finish:app];
-      };
-      if (!waitFor && !launch) {
-        answered = YES;
-        succeed();
-        return;
-      }
-      // from here on the app is there to look at, whatever becomes of the wait
-      answered = YES;
-      __block SRScriptRun *run = nil;
-      double left = MAX(timeout - (CFAbsoluteTimeGetCurrent() - start), 1);
-      NSString *script = [NSString stringWithFormat:@"%@ %@", launch ?: @"",
-                                                    waitFor ? [NSString stringWithFormat:@"await (%@).first().waitFor({ timeout: %.0f })", waitFor, left * 1000] : @""];
-      run = [r.session runScript:script flags:0 output:^(NSString *key, NSString *text) {
-        if ([key isEqual:@"log"] || [key isEqual:@"warning"]) {
-          return;
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-          run = nil;
-          if ([key isEqual:@"result"]) {
-            succeed();
-          } else if ([key isEqual:@"gone"]) {
-            [weakSelf tell:client goneApp:r when:@"while waiting for its UI"];
-          } else {
-            NSString *first = [text componentsSeparatedByString:@"\n"].firstObject;
-            [app addEntriesFromDictionary:SRError([text containsString:@"timed out"] ? @"timeout" : @"script_failed",
-                                                  @"%@ is running (pid %d), but %@", r.title, r.session.pid, first)];
-            [client finish:app];
-          }
-        });
+  r.onMove = ^(SRRequest *moved) {
+    if (moved.state == SRRunRefused) {
+      [client finish:CouldNotLaunch(moved, moved.problem)];
+    } else if (moved.state == SRRunEnded) {
+      [self tell:client goneApp:moved when:@"before it was usable"];
+    } else if (moved.state == SRRunUsable) {
+      wait = [self waitFor:d in:moved seconds:MAX(timeout - (CFAbsoluteTimeGetCurrent() - start), 1) then:^(NSDictionary *reply) {
+        wait = nil;
+        [client finish:reply];
+      } gone:^{
+        wait = nil;
+        [self tell:client goneApp:moved when:@"while waiting for its UI"];
       }];
-      if (!run) {
-        [app addEntriesFromDictionary:SRError(@"script_failed", @"%@ is running (pid %d), but can't take scripts to wait for its UI", r.title, r.session.pid)];
-        [client finish:app];
-        return;
-      }
-      client.onGone = ^{
-        [run cancel:nil];
-        [r.session terminate];
-      };
-      After(left + 15, ^{   // the wait's own clock starts once the accessibility support has loaded
-        [run cancel:[NSString stringWithFormat:@"timed out after %g s", timeout]];
-      });
-    }];
+    }
   };
-  r.onLaunch = onLaunch;
   After(timeout, ^{
-    if (answered) {
+    if (!r.onMove) {   // answered, or nobody waits any more
       return;
     }
-    answered = YES;
+    r.onMove = nil;
     NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't drawn anything within %g s, so it was quit", r.title, timeout) mutableCopy];
     reply[@"log"] = r.logPath;
     [self->_runs giveUp:r because:@"It took too long to start"];
-    if (!r.session) {
+    if (!r.running) {
       [client finish:reply];
       return;
     }
@@ -371,23 +323,58 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
       [client finish:reply];
     }];
   });
-  [self prepare:r otherwise:^(SRClaim *taken) {
-    r.onLaunch = nil;
-    answered = YES;
-    NSString *profile = r.profile ?: @"default";
-    void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
-      [self couldNotStart:r because:error[@"error"] told:YES];
-      [client finish:error];
-    };
-    SRRequest *other = taken.run;
-    if (!other.running) {
-      fail(SRError(@"already_running", @"%@. Another profile (-p) runs a second copy", [self whyNot:r besides:taken]));
+}
+- (NSDictionary *)alreadyRunning:(SRClaim *)taken besides:(SRRequest *)r {
+  SRRequest *other = taken.run;
+  if (!other.running) {
+    return SRError(@"already_running", @"%@. Another profile (-p) runs a second copy", [self whyNot:r besides:taken]);
+  }
+  NSString *from = [other.appPath isEqualToString:r.appPath] ? @"" : [@", from " stringByAppendingString:other.appPath ?: other.argv.firstObject];
+  return SRError(@"already_running", @"%@ is already running in profile %@ (pid %d%@). `simrun relaunch %d` starts that one again as it was, "
+                                      "`simrun quit %d` lets it run with other options and arguments; another profile (-p) runs a second copy", r.title, r.profile ?: @"default", other.pid, from, other.pid, other.pid);
+}
+// Has an app that is usable do what it is launched for (`launch`), then waits for `waitFor` to be on screen. It is there to look
+// at, whatever becomes of that. nil: there is nothing to wait for, or it can't, and `done` has been called.
+- (SRScriptRun *)waitFor:(NSDictionary *)d in:(SRRequest *)r seconds:(double)left then:(void (^)(NSDictionary *reply))done gone:(dispatch_block_t)gone {
+  NSString *waitFor = SRString(d, @"waitFor"), *launch = d[@"launch"] ? @"await system.perform('launched');" : nil;
+  NSMutableDictionary *app = [[self describeInstance:r] mutableCopy];
+  void (^succeed)(void) = ^{
+    app[@"seconds"] = @(round(-r.started.timeIntervalSinceNow * 1000) / 1000);
+    done(app);
+  };
+  void (^fail)(NSString *, NSString *) = ^(NSString *code, NSString *why) {
+    [app addEntriesFromDictionary:SRError(code, @"%@ is running (pid %d), but %@", r.title, r.pid, why)];
+    done(app);
+  };
+  if (!waitFor && !launch) {
+    succeed();
+    return nil;
+  }
+  NSString *script = [NSString stringWithFormat:@"%@ %@", launch ?: @"",
+                                                waitFor ? [NSString stringWithFormat:@"await (%@).first().waitFor({ timeout: %.0f })", waitFor, left * 1000] : @""];
+  SRScriptRun *run = [r.session runScript:script flags:0 output:^(NSString *key, NSString *text) {
+    if ([key isEqual:@"log"] || [key isEqual:@"warning"]) {
       return;
     }
-    NSString *from = [other.appPath isEqualToString:r.appPath] ? @"" : [@", from " stringByAppendingString:other.appPath ?: other.argv.firstObject];
-    fail(SRError(@"already_running", @"%@ is already running in profile %@ (pid %d%@). `simrun relaunch %d` starts that one again as it was, "
-                                      "`simrun quit %d` lets it run with other options and arguments; another profile (-p) runs a second copy", r.title, profile, other.pid, from, other.pid, other.pid));
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if ([key isEqual:@"result"]) {
+        succeed();
+      } else if ([key isEqual:@"gone"]) {
+        gone();
+      } else {
+        fail([text containsString:@"timed out"] ? @"timeout" : @"script_failed", [text componentsSeparatedByString:@"\n"].firstObject);
+      }
+    });
   }];
+  if (!run) {
+    fail(@"script_failed", @"can't take scripts to wait for its UI");
+    return nil;
+  }
+  __weak SRScriptRun *late = run;
+  After(left + 15, ^{   // the wait's own clock starts once the accessibility support has loaded
+    [late cancel:[NSString stringWithFormat:@"timed out after %g s", SRSeconds(d, @"timeout", 60)]];
+  });
+  return run;
 }
 
 - (void)relaunchRequest:(NSDictionary *)d client:(SRClient *)client {

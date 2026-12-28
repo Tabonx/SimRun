@@ -24,10 +24,10 @@
   client.onGone = ^{   // Ctrl-C
     [self->_runs giveUp:request because:@"Its simrun went away"];
   };
-  [self prepare:r otherwise:^(SRClaim *other) {
-    r.problem = [self whyNot:r besides:other];
-    [self refuse:r];
-  }];
+  SRClaim *other = [self prepare:r];
+  if (other) {
+    [self refuse:r because:[self whyNot:r besides:other]];
+  }
 }
 
 // Something was built: its templates are loaded anew before the next launch asks for them.

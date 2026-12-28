@@ -77,6 +77,13 @@
   _session = nil;
 }
 - (void)moved {
+  void (^tell)(SRRequest *) = _onMove;
+  if (_state == SRRunUsable || _state == SRRunEnded || _state == SRRunRefused) {
+    _onMove = nil;
+  }
+  if (tell) {
+    tell(self);
+  }
   if (_state != SRRunEnded) {
     return;
   }

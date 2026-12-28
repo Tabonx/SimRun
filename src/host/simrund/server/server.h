@@ -120,7 +120,7 @@ typedef NS_ENUM(NSInteger, SRRunState) {
 @property (readonly) pid_t pid;                     // the app's, also after it has exited
 @property NSString *logPath;                       // the file its output goes to, unless that is a client's terminal
 @property BOOL logReplaced;                        // a newer run writes to that file now
-@property (copy) void (^onLaunch)(NSString *error);   // the process has been started (nil) or can't be; called once
+@property (copy) void (^onMove)(SRRequest *r);     // for whoever launched it: its state has changed. Until it's usable or over
 // Runs `block` on the main thread once the app has exited (exitStatus: raw wait(2) status) and is off the running list.
 - (void)afterExit:(dispatch_block_t)block;
 - (void)didExit:(int)status;                       // frees the session
@@ -236,21 +236,19 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name);
 @interface SRServer (Launch)
 - (NSArray<NSString *> *)environmentFrom:(NSArray<NSString *> *)base for:(SRRequest *)r extraLibrary:(NSString *)extra
                                overrides:(NSDictionary<NSString *, NSString *> *)overrides;
-// The way of every launch. If something is in its way (-[SRLaunches hold:]), `taken` says what then. Nothing ends or is lost
-// before `r` can run.
-- (void)prepare:(SRRequest *)r otherwise:(void (^)(SRClaim *other))taken;
+// The way of every launch, unless something is in its way (-[SRLaunches hold:]): returns that. It moves only after this has
+// returned, and nothing ends or is lost before `r` can run.
+- (SRClaim *)prepare:(SRRequest *)r;
 - (NSString *)whyNot:(SRClaim *)c besides:(SRClaim *)other;   // which is in its way
 - (void)makeWayFor:(SRClaim *)c then:(dispatch_block_t)done;   // which has its profile
-- (void)refuse:(SRRequest *)r;              // tells everyone its problem
 - (void)appsChanged;                       // one started, got ready, got a window or ended
 - (void)launch:(SRRequest *)r from:(SRTemplate *)launchTemplate;   // nil: spawns it
 - (NSString *)runtimeProblemFor:(SRRequest *)r runtime:(SRRuntime *)rt;   // why it can't run on it, or nil
-// Starts what the `run` request asks for, with nobody waiting for it. `before` is quit first, and gives it its window's place.
-- (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening;
-// With `done`, which is told how that went, nothing is shown on the Mac but in the window that `before` has.
+- (void)refuse:(SRRequest *)r because:(NSString *)why;   // one that is new or given up
+// Starts what the `run` request asks for. `before` is quit first, and gives it its window's place. `done` is told how that went;
+// without one a person is, on the Mac.
 - (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening then:(void (^)(SRRequest *r, NSString *problem))done;
-// Says so in the window that `r` was to have, or, if nobody else has been told, in an alert.
-- (void)couldNotStart:(SRRequest *)r because:(NSString *)err told:(BOOL)told;
+- (void)couldNotStart:(SRRequest *)r because:(NSString *)err;   // says so in the window that `r` was to have
 @end
 
 // An error reply (simrund_proto.h): `code` is one of its stable names.
