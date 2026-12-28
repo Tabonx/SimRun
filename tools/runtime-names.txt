@@ -1,14 +1,9 @@
 26.5 BKSDisplayTraits
-26.5 MCMClientConnection
-26.5 MCMContainerClassCache
-26.5 MCMSQLiteDB
 27.2,27.3 OctaneManager
 26.5 SBSafeAreaResolverUtility
 26.5 SBSceneBarPositionResolverUtility
 26.5 UIKit._UITabBarItemPlatterView
 26.5 _UISceneRegion
-26.5 _cleanupOrphanedDataForDirectories:containerClass:forUserIdentity:
-26.5 _handleUnrecoverableCorruptContainerPath:
 27.2,27.3 _initWithPID:token:
 26.5 _safeAreaInsetsForInterfaceOrientation:statusBarHidden:
 26.5 barAlignmentsResolverForWindowControlsLayout:supportsSolariumSafeAreas:screenType:
@@ -25,7 +20,6 @@
 26.5 initWithIdentity:compatibilityDisplay:selectionPath:path:modalities:constraints:containsSubset:containsEndOfChain:finalStringTargetIndex:generation:
 26.5 initWithNotificationState:changeCount:sharingToken:removedItemUUIDs:
 26.5 initWithPID:token:
-26.5 initWithURL:queue:error:
 26.5 isSimulationRunningWithReply:
 27.2,27.3 notificationTextInputView:didConfirmText:forAction:
 26.5 regionWithIdentifier:referenceFrame:type:active:margins:metadata:

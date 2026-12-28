@@ -27,7 +27,7 @@ def binaries(runtime, platform):
     yield root / 'System/Cryptexes/App/usr/libexec/webinspectord'
     for framework in (library / 'PrivateFrameworks').glob('SpringBoard*.framework'):
         yield framework / framework.stem
-    for name in ('ASOctaneSupport', 'SystemStatusUI'):
+    for name in ('ASOctaneSupport', 'ContainerManagerCommon', 'SystemStatusUI'):
         yield library / f'PrivateFrameworks/{name}.framework/{name}'
     for framework in root.glob('Developer/Library/*Frameworks/*.framework'):
         yield framework / framework.stem
@@ -39,7 +39,7 @@ def index(runtime, platform):
     cache = Path.home() / 'Library/Caches/SimRun/runtime-names'
     cache.mkdir(parents=True, exist_ok=True)
     xctest = platform / 'Developer/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore'
-    target = cache / f"{runtime['buildversion']}-{xctest.stat().st_mtime_ns}"
+    target = cache / f"v2-{runtime['buildversion']}-{xctest.stat().st_mtime_ns}"
     if not target.exists():
         names = set()
         for path in binaries(runtime, platform):
@@ -109,7 +109,7 @@ def dependencies():
             r'(?:NSSelectorFromString|NSClassFromString|objc_getClass|objc_lookUpClass|sel_registerName)\(@?"([^"]+)"',
             r'@selector\(([\w:]+)\)',
             r'(?:SRSetIvar(?:IfPresent)?|class_getInstanceVariable|replace)\([^,;]+,\s*"([^"]+)"',
-            r'valueForKey:@"(_\w+)"',
+            r'\b(?:valueForKey|setValue:[^;]*?\sforKey):\s*@"(_\w+)"',
         ):
             for match in re.finditer(pattern, source):
                 add(match[1], match.start())
