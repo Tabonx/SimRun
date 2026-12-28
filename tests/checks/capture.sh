@@ -56,12 +56,15 @@ refused "({ 'Sheet 2': {} })" '"Sheet 2" would be saved as Sheet-2.png'
 refused "({ '!': {} })" 'has no letter or digit'
 capture -o refused --record $TMP/flow.har $APPS/SUI.app
 (( $? == 2 )) && [[ ! -e refused && ! -e flow.har ]] && grep -q -- "capture with --replay" $TMP/out || fail "--record"
+capture -o refused --record $TMP/flow.har --replay $TMP/flow.har $APPS/SUI.app
+(( $? == 2 )) && grep -q "a capture doesn't record" $TMP/out || fail "--record with --replay"
 NETWORK_RECORD=$TMP/flow.har capture -o refused $APPS/SUI.app
 (( $? == 2 )) && [[ ! -e refused && ! -e flow.har ]] || fail "NETWORK_RECORD"
 
 mkdir kept
 touch kept/sheet-1-details.png kept/sheet-1.png
-capture -o kept $APPS/SUI.app || fail "capture"
+NETWORK_RECORD= capture -o kept -d 'iPhone 17 Pro' -d 'iPhone 17 Pro' --set appearance=dark,dark $APPS/SUI.app || fail "the same device and value twice"
+[[ -s kept/screen.png ]] || fail "a name for what doesn't vary: $(ls kept)"
 [[ -e kept/sheet-1-details.png && ! -e kept/sheet-1.png ]] || fail "what is a sheet of an earlier capture"
 fi
 if [[ ${PART:-states} == states ]]; then

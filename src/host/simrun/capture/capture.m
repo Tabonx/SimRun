@@ -84,10 +84,15 @@ static NSString *FileName(NSArray<NSString *> *parts) {
   return [[words filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@"-"];
 }
 
+static NSArray<NSString *> *Once(NSArray<NSString *> *given) {
+  return [NSOrderedSet orderedSetWithArray:given].array;
+}
+
 // Every combination of devices and of the settings that have several values: { device?, settings, parts }, where `parts`
 // tell it from the others.
 static NSArray<NSDictionary *> *Variants(NSArray<NSString *> *devices, NSArray<NSString *> *set) {
   NSMutableArray<NSDictionary *> *variants = [NSMutableArray array];
+  devices = Once(devices ?: @[]);
   for (NSString *device in devices) {
     [variants addObject:@{ @"device": device, @"settings": @{}, @"parts": devices.count > 1 ? @[ device ] : @[] }];
   }
@@ -97,7 +102,7 @@ static NSArray<NSDictionary *> *Variants(NSArray<NSString *> *devices, NSArray<N
   for (NSString *pair in set) {
     NSUInteger eq = [pair rangeOfString:@"="].location;
     NSString *key = [pair substringToIndex:eq];
-    NSArray<NSString *> *values = [[pair substringFromIndex:eq + 1] componentsSeparatedByString:@","];
+    NSArray<NSString *> *values = Once([[pair substringFromIndex:eq + 1] componentsSeparatedByString:@","]);
     NSMutableArray *more = [NSMutableArray array];
     for (NSDictionary *variant in variants) {
       for (NSString *value in values) {
@@ -138,7 +143,7 @@ static NSString *NameProblem(NSArray<Shot *> *shots) {
         return [NSString stringWithFormat:@"\"%@\" would be saved as %@, the name of the sheet with all pictures: rename it", shot.label, file];
       }
       if (taken[same]) {
-        return [NSString stringWithFormat:@"\"%@\" and \"%@\" would both be saved as %@: rename one", taken[same], shot.label, file];
+        return [NSString stringWithFormat:@"\"%@\" and \"%@\" would both be saved as %@: rename one or leave it out", taken[same], shot.label, file];
       }
       taken[same] = shot.label;
     }

@@ -9,7 +9,9 @@ simrun capture -o after -f states.js --against shots MyApp.app       # what a ch
 Each state is taken on each device with each combination of the settings that have several values. `--set` with one value
 goes for all. The folder gets `<state>-<device>-<values>.png`, naming only what varies, the text of each screen
 (`app.snapshot()`, without refs) in a `.txt`, and `sheet.png` with all of them, or `sheet-1.png` and so on.
-Two states whose file names would be the same, or differ only in case, are an error before anything is written.
+Two states whose file names would be the same, or differ only in case, are an error before anything is written,
+as are names that a sheet or the extra picture of a failed or changed state could take: `Sheet 2`, or `login failed`
+beside `login`.
 
 Open `simrun-capture.html` in the output folder to browse the shots. Keep it with the PNGs when moving the folder.
 With `--against`, Changes shows changed and new shots first. Failed shows the errors and any pictures taken at failure.
@@ -49,7 +51,8 @@ what stands around it.
 
 - It is of a launch of its own, headless and muted, with no data. `-p <profile>` starts each with a copy of that profile's
   data. The other options of `simrun run` go for all of them: `--replay`, `--date`, `--seed` and `--clock manual` keep
-  what an app shows the same from day to day. `--record` isn't one of them: record a single run, then replay it here.
+  what an app shows the same from day to day. `--record` isn't one of them, not with
+  `--replay` either: record a single run, then replay it here.
 - The status bar says 9:41.
 - It is taken once the screen has stood still for 300 ms. One that never does is taken after 10 s, and the output says so.
 - `-j` run at once, by default half as many as the Mac has cores, 8 at most.
