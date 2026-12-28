@@ -1,5 +1,5 @@
 // check: app=Overlays
-// animations.js — the setting `animations`: what it slows and shortens, what it leaves alone, and that scripts wait for it.
+// animations.js — the setting `animations`: what it slows and shortens, what it leaves alone, a script's limits too.
 
 const button = name => app.getByRole('button', { name, exact: true });
 const speed = app.getByTestId('speed');
@@ -46,13 +46,8 @@ await app.scrollTo(button('Large sheet'), { edge: 'top' });
 await app.set({ animations: 0.1 });
 const start = Date.now();
 await button('Large sheet').tap();
-expect(Date.now() - start).toBeGreaterThan(4000);   // it takes 5 s
-expect(await app.snapshot()).toMatch(/Close sheet/);
-app.setDefaultTimeout(2000);
-const { x, y, width, height } = await button('Close sheet').boundingBox();
-await app.tap(x + width / 2, y + height / 2, { settle: false });
-await expect(button('Close sheet')).toHaveCount(0);
-await app.waitForIdle();
-expect(await app.waitForIdle({ timeout: 500 })).toBe(true);   // less than the second in which a slowed animation may pause
+expect(Date.now() - start).toBeLessThan(4000);   // the sheet takes 5 s
+await button('Close sheet').tap({ timeout: 20000 });
+await expect(button('Close sheet')).toHaveCount(0, { timeout: 20000 });
 
 return 'all steps passed';

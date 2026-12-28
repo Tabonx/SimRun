@@ -49,7 +49,7 @@ const expectLocator = (locator, negated) => {
       if (r.done) {
         return;
       }
-      throw new Error(`expect(${locator})${negated ? '.not' : ''}.${name}(${args.map(show).join(', ')}) failed after ${r.waited} ms\n` +
+      throw new Error(`expect(${locator})${negated ? '.not' : ''}.${name}(${args.map(show).join(', ')}) failed after ${timeout} ms\n` +
                       `  expected: ${negated ? 'not ' : ''}${expected}\n  received: ${negated && !last.unsure ? expected : last.received}`);
     };
   }

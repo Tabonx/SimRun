@@ -35,8 +35,7 @@ transition or request, up to 2 s.
   gone.
 - `waitForIdle`, screenshots, gestures and everything on a [virtual clock](determinism.md) wait until SimFramebuffer's count of
   frames stands still. A blinking caret doesn't count.
-- While `animations` slows the app, these times grow by as much. The timeout of an action or `expect` starts again while a
-  transition or the element's animation runs, up to ten times.
+- No limit grows while `animations` slows the app: a tap that opens a sheet then returns after 2 s, before the sheet is there.
 - While a view controller has a `transitionCoordinator`, UIKit can drop touches even on an alert whose buttons already answer
   `hitTest:`.
 - A web page can drop a tap that comes right after another. So `fill`, `type` and `press` tap a field there again if it has no
