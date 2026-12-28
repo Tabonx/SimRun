@@ -14,6 +14,9 @@ if [[ -L $share/current ]]; then
   git merge-base --is-ancestor ${before:t} HEAD || fail "${before:t} is published and not part of this branch: merge it first"
 fi
 make -j4 core RELEASE=1
+is() { plutil -extract $1 raw build/release/SimRun.app/Contents/Info.plist; }
+[[ $(is CFBundleIdentifier) == dev.simrun.SimRun && $(is CFBundleName) == SimRun ]] ||
+  fail "this is $(is CFBundleIdentifier), called $(is CFBundleName): the settings, permissions and data of dev.simrun.SimRun, called SimRun, would be lost"
 if [[ ! -d $share/versions/$version ]]; then
   rm -rf $share/versions/$version.partial
   mkdir -p $share/versions

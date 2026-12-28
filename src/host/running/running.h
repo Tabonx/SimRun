@@ -29,6 +29,11 @@ NSString *SROwnApp(void);
 NSString *SRAppOf(const char *executable);
 // "SimRun" or "SimRun Dev" (host.mk): what the app is called whose server this program is or starts.
 NSString *SRAppName(void);
+NSString *SRNameOf(NSString *app);   // the same of any app, or nil
+// "Dev", nil for the SimRun that people install.
+NSString *SRAppKind(void);
+// How somebody else's `simrun`, which is the installed one, reaches the server that this program is.
+NSString *SRSimrunCommand(void);
 
 // These two block: call them off the main thread.
 // Every SimRun, plus { memory, apps: as `list` describes them (simrund_proto.h) plus memory, error?: why it didn't answer }.

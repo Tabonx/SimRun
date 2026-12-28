@@ -60,7 +60,7 @@ static NSString *Agent(void) {
   [agent writeToURL:[NSURL fileURLWithPath:Agent()] error:nil];
 }
 + (void)update {
-  if (self.on) {
+  if (self.on && ![SRAppBundle().bundlePath hasSuffix:@"/build/release/SimRun.app"]) {
     self.on = YES;
   }
 }

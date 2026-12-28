@@ -12,6 +12,7 @@
 #import "inspector/layers.h"
 #import "inspector/layerscene.h"
 #import "inspector/log.h"
+#import "interface/clitool.h"
 #import "interface/installed.h"
 #import "run/question.h"
 #import "running/running.h"
@@ -304,7 +305,7 @@ static void TestAgent(void) {
                              @"named": @[ @"API" ], @"variables": @{ @"TOKEN": @"SECRET" }, @"launch": @{ @"name": @"openurl", @"args": @{ @"url": @"app://SECRET" } } };
   NSDictionary *conditions = @{ @"settings": @{ @"appearance": @"dark", @"operator-name": @"O'Two $HOME" }, @"location": @{ @"latitude": @-33.8688, @"longitude": @151.2093 },
                                 @"privacy": @{ @"camera": @"denied", @"photos": @"not asked", @"location": @"allowed" }, @"date": [NSDate dateWithTimeIntervalSince1970:1769851800] };
-  NSString *text = SRRunForAgent(run, request, conditions, @"/tmp/s.sock");
+  NSString *text = SRRunForAgent(run, request, conditions, @"SIMRUND_SOCKET='/tmp/s.sock' simrun");
   for (NSString *has in @[ @"Index out of range", @"Feed.swift:88", @"/r/S.ips", @"/x/Showcase.app", @"branch main", @"dark", @"iPhone 17, iOS 27.3", @"-mock --token=… -key … …", @"API, TOKEN",
                            @"SIMRUND_SOCKET='/tmp/s.sock' simrun relaunch ID-1",
                            @"simrun set a.b -p dark appearance=dark 'operator-name=O'\\''Two $HOME'\n", @"simrun location a.b -p dark set -33.8688,151.2093   # for all apps of this SimRun",
@@ -313,10 +314,20 @@ static void TestAgent(void) {
   }
   Expect(![text containsString:@"photos"] && ![text containsString:@"simrun show"], [@"Copy for Agent has a command for nothing:\n" stringByAppendingString:text]);
   Expect(![text containsString:@"SECRET"] && ![text containsString:@"INHERITED"], [@"Copy for Agent tells a secret:\n" stringByAppendingString:text]);
-  text = SRRunForAgent(@{ @"title": @"bare", @"executable": @"/x/bare", @"launchID": @"ID-2", @"crashed": @YES, @"exit": @{ @"reason": @"crashed (SIGKILL)" } }, @{ @"argv": @[ @"/x/bare" ] }, @{}, nil);
+  text = SRRunForAgent(@{ @"title": @"bare", @"executable": @"/x/bare", @"launchID": @"ID-2", @"crashed": @YES, @"exit": @{ @"reason": @"crashed (SIGKILL)" } }, @{ @"argv": @[ @"/x/bare" ] }, @{}, @"simrun");
   Expect([text containsString:@"macOS wrote none"] && ![text containsString:@"null"], [@"after a crash without a report:\n" stringByAppendingString:text]);
-  text = SRRunForAgent(@{ @"title": @"Showcase", @"launchID": @"ID-3" }, @{ @"argv": @[ @"/x/Showcase.app" ] }, @{ @"settings": @{} }, nil);
+  text = SRRunForAgent(@{ @"title": @"Showcase", @"launchID": @"ID-3" }, @{ @"argv": @[ @"/x/Showcase.app" ] }, @{ @"settings": @{} }, @"simrun");
   Expect([text containsString:@"\nsimrun show ID-3"] && ![text containsString:@"rash"] && ![text containsString:@"simrun set"], [@"for a live run:\n" stringByAppendingString:text]);
+  Expect(![text containsString:@"SOCKET"] && ![text containsString:@"another SimRun"], [@"for a run in the installed SimRun:\n" stringByAppendingString:text]);
+
+  NSString *socket = @(getenv("SIMRUND_SOCKET"));
+  SRRequest *r = [SRRequest new];
+  r.title = @"Showcase";
+  r.argv = @[ @"/x/Showcase.app" ];
+  unsetenv("SIMRUND_SOCKET");
+  text = [[SRServer new] describeForAgent:r];
+  setenv("SIMRUND_SOCKET", socket.UTF8String, 1);
+  Expect([text containsString:@"/Library/Developer/SimRunDev/simrund.sock' simrun relaunch "], [@"the commands for a run in SimRun Dev reach another SimRun:\n" stringByAppendingString:text]);
 }
 
 // ---------------------------------------------------------------- the inspector
@@ -1241,7 +1252,7 @@ static void TestKeychain(void) {
 static void TestInterface(NSString *dir) {
   NSString *published = [dir stringByAppendingPathComponent:@".local/share/simrun/current/SimRun.app"], *program = [published stringByAppendingPathComponent:@"Contents/MacOS/SimRun"];
   setenv("SIMRUN_PUBLISH_HOME", dir.UTF8String, 1);
-  NSString *own = @"/checkout/build/SimRun.app";
+  __block NSString *own = @"/checkout/build/SimRun.app";
   __block NSArray *opened = nil;
   __block NSDictionary *environment = nil;
   Method path = class_getInstanceMethod(NSBundle.class, @selector(bundlePath));
@@ -1259,6 +1270,24 @@ static void TestInterface(NSString *dir) {
   [[SRServer new] showSettings:nil];
   Expect([opened isEqual:@[ @"-n", own, @"--args", @"--settings" ]], @"a run's window opens another SimRun than its own, such as the published one");
   Expect([environment isEqual:@{ @"SIMRUN_PUBLISH_HOME": dir }], @"the SimRun it opens gets none of the server's variables");
+
+  NSString *agent = [dir stringByAppendingFormat:@"/Library/LaunchAgents/%@.plist", SRAppID()], *helper = [published stringByAppendingPathComponent:@"Contents/Helpers/simrun"];
+  NSString * (^starts)(void) = ^{
+    return [[NSDictionary dictionaryWithContentsOfFile:agent][@"ProgramArguments"] firstObject];
+  };
+  own = @"/Applications/SimRun.app";
+  SRLoginItem.on = YES;
+  own = @"/checkout/build/release/SimRun.app";
+  [SRLoginItem update];
+  Expect([starts() isEqual:@"/Applications/SimRun.app/Contents/MacOS/SimRun"], @"a build for tools/publish takes over the login item");
+  own = @"/elsewhere/SimRun.app";
+  [SRLoginItem update];
+  Expect([starts() isEqual:@"/elsewhere/SimRun.app/Contents/MacOS/SimRun"], @"the login item starts a SimRun that has moved");
+
+  own = published;
+  [NSFileManager.defaultManager createDirectoryAtPath:helper.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+  [NSFileManager.defaultManager createFileAtPath:helper contents:nil attributes:@{ NSFilePosixPermissions: @0755 }];
+  Expect(!SRCommandLineTool.canInstall, @"SimRun Dev offers to install the simrun command");
   method_setImplementation(path, realPath);
   method_setImplementation(open, realOpen);
 }

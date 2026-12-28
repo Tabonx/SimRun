@@ -357,7 +357,7 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
   // 4. the Mac's panel
   if ([self bundleReplaced]) {
     static const char *why = "SimRun.app was rebuilt or replaced after this SimRun started, and macOS no longer shows its "
-                             "open and save panels: quit and reopen SimRun (simrun stop), or pick with simrun pick";
+                             "open and save panels: quit and reopen it, or run the app with --headless and pick with simrun pick";
     fprintf(stderr, "[simrund] no file panel for pid %d: %s\n", pid, why);
     [_requests removeObjectForKey:@(pid)];
     xpc_dictionary_set_string(reply, "error", why);

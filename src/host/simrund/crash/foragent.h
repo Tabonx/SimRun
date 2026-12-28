@@ -4,5 +4,5 @@
 #import <Foundation/Foundation.h>
 
 // `run`: its record (simrund_runs_dir), with the crash; `request`: the one it came from; `conditions`: as simrund_proto.h has them;
-// `socket`: of its SimRun, nil: the usual one.
-NSString *SRRunForAgent(NSDictionary *run, NSDictionary *request, NSDictionary *conditions, NSString *socket);
+// `simrun`: the command that reaches its SimRun (SRSimrunCommand).
+NSString *SRRunForAgent(NSDictionary *run, NSDictionary *request, NSDictionary *conditions, NSString *simrun);

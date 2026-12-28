@@ -5,7 +5,7 @@
 
 @interface SRCommandLineTool : NSObject
 @property (class, readonly) BOOL installed;    // of some SimRun.app
-@property (class, readonly) BOOL canInstall;   // SimRun.app has its simrun, and no install is underway
+@property (class, readonly) BOOL canInstall;   // it is no SimRun Dev, has its simrun, and no install is underway
 // Asks before replacing whatever is at /usr/local/bin/simrun, links it, and says why if that fails. When the user can't
 // write /usr/local/bin, macOS asks for an administrator's name and password in its own dialog.
 + (void)installThen:(dispatch_block_t)done;

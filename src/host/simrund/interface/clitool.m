@@ -10,6 +10,7 @@
 #include "installed.h"
 #include "interface.h"
 #import "device/environment.h"
+#import "running/running.h"
 #include "simrund_proto.h"
 
 static NSString *const kBinDir = @"/usr/local/bin", *const kLink = @"/usr/local/bin/simrun";
@@ -99,7 +100,7 @@ static void Report(NSString *title, NSString *text) {
 @implementation SRCommandLineTool
 
 + (BOOL)canInstall {
-  return !gInstalling && Helper() != nil;
+  return !SRAppKind() && !gInstalling && Helper() != nil;
 }
 
 // From a terminal: a link there or where tools/publish makes one.

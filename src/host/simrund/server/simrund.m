@@ -153,7 +153,7 @@ void SRLog(NSString *fmt, ...) {
     exit(1);
   }
   _remote = [[SRRemoteControl alloc] initWithHost:self];
-  if (!getenv("SIMRUND_SOCKET")) {   // a SimRun beside the user's, whose settings it shares, leaves the port to that one
+  if (!getenv("SIMRUND_SOCKET")) {
     [_remote startIfEnabled];
   }
 

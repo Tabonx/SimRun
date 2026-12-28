@@ -270,6 +270,11 @@ static NSString *OtherSimrun(void) {
     }
     return nil;
   }
+  NSString *name = SRNameOf(SRAppOf(running));
+  if (name && ![name isEqualToString:SRNameOf(SRAppOf(wanted))]) {
+    close(s);
+    return theirs;
+  }
   struct timeval patience = { .tv_sec = 10 };
   setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
   simrund_send(s, (__bridge CFDictionaryRef) @{ @"action": @"retire" }, NULL, 0);

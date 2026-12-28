@@ -72,7 +72,7 @@ static NSImage *CodeOf(NSString *link) {
     return nil;
   }
   NSUserInterfaceLayoutOrientation down = NSUserInterfaceLayoutOrientationVertical, across = NSUserInterfaceLayoutOrientationHorizontal;
-  _menuBar = [self check:@"Show SimRun in the menu bar" action:@selector(changeMenuBar:)];
+  _menuBar = [self check:[NSString stringWithFormat:@"Show %@ in the menu bar", SRAppName()] action:@selector(changeMenuBar:)];
   _login = [self check:@"Open at login" action:@selector(changeLogin:)];
   _quitUnused = [self check:@"Quit runs that nobody has used for 30 minutes" action:@selector(changeQuitUnused:)];
   _runtime = [NSPopUpButton new];
@@ -99,9 +99,10 @@ static NSImage *CodeOf(NSString *link) {
   };
   NSStackView *phone = Stack(down, 10, @[ Stack(across, 8, @[ _phone, _phoneState ]), _stopped, _link ]);
   phone.hidden = ![SRAppBundle() pathForResource:@"remote" ofType:@"html"];   // make REMOTE=0
-  _all = Stack(down, 12, @[ _menuBar, _login, _quitUnused, line(), Stack(across, 8, @[ Label(@"Default iOS", NO), _runtime ]), _runtimeNote, line(), phone, line(),
-                                        Stack(across, 8, @[ Label(@"The simrun command, for terminals and agents", NO), _command ]) ]);
-  if (phone.hidden) {
+  NSStackView *command = Stack(across, 8, @[ Label(@"The simrun command, for terminals and agents", NO), _command ]);
+  command.hidden = SRAppKind() != nil;
+  _all = Stack(down, 12, @[ _menuBar, _login, _quitUnused, line(), Stack(across, 8, @[ Label(@"Default iOS", NO), _runtime ]), _runtimeNote, line(), phone, line(), command ]);
+  if (phone.hidden || command.hidden) {
     [_all.arrangedSubviews[8] setHidden:YES];
   }
   _all.edgeInsets = NSEdgeInsetsMake(20, 24, 20, 24);
@@ -290,9 +291,10 @@ static NSDictionary *Ask(NSDictionary *request) {
     button.state = NSControlStateValueOn;
     return button;
   };
-  NSButton *menuBar = check(@"Keep SimRun in the menu bar"), *login = check(@"Open at login"), *command = check(@"Install the simrun command");
+  NSButton *menuBar = check([NSString stringWithFormat:@"Keep %@ in the menu bar", SRAppName()]), *login = check(@"Open at login"), *command = check(@"Install the simrun command");
   command.enabled = SRCommandLineTool.canInstall && !SRCommandLineTool.installed;
-  NSAlert *alert = SRAlert(@"Welcome to SimRun", @"It runs your apps in Mac windows and shows what agents run.");
+  command.hidden = SRAppKind() != nil;
+  NSAlert *alert = SRAlert([@"Welcome to " stringByAppendingString:SRAppName()], @"It runs your apps in Mac windows and shows what agents run.");
   NSStackView *checks = Stack(NSUserInterfaceLayoutOrientationVertical, 8, @[ menuBar, login, command ]);
   checks.frame = (NSRect){ NSZeroPoint, checks.fittingSize };
   alert.accessoryView = checks;

@@ -136,15 +136,38 @@ NSString *SRAppOf(const char *executable) {
   NSUInteger end = [path rangeOfString:@"/Contents/"].location;
   return end == NSNotFound ? path : [path substringToIndex:end];
 }
+static id InfoOf(NSString *app, NSString *key) {
+  return [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"]][key];
+}
+static NSString *ServersApp(void) {
+  return SRAppOf(getenv("SIMRUN_SERVER") ?: SROwnApp().fileSystemRepresentation ?: "");
+}
+NSString *SRNameOf(NSString *app) {
+  return InfoOf(app, @"CFBundleName");
+}
 NSString *SRAppName(void) {
   static NSString *name;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    NSString *app = SRAppOf(getenv("SIMRUN_SERVER") ?: SROwnApp().fileSystemRepresentation ?: "");
-    NSString *info = [app stringByAppendingPathComponent:@"Contents/Info.plist"];
-    name = [NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleName"] ?: @"simrund";
+    name = SRNameOf(ServersApp()) ?: @"simrund";
   });
   return name;
+}
+NSString *SRAppKind(void) {
+  static NSString *kind;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    kind = InfoOf(ServersApp(), @"SRKind");
+  });
+  return kind;
+}
+NSString *SRSimrunCommand(void) {
+  if (!getenv("SIMRUND_SOCKET") && !SRAppKind()) {
+    return @"simrun";
+  }
+  char socket[1024];
+  simrund_socket_path(socket, sizeof socket);
+  return [NSString stringWithFormat:@"SIMRUND_SOCKET='%s' simrun", socket];
 }
 const char *simrund_folder(void) {
   return [SRAppName() stringByReplacingOccurrencesOfString:@" " withString:@""].UTF8String;

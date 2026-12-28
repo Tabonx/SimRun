@@ -822,8 +822,8 @@ class Server(unittest.TestCase):
             name = f"SimRun Check {kind} {os.getpid()}"
             app, environment = self.copy(lambda app: self.rename(app, name))
             environment = {k: v for k, v in environment.items() if k not in ("SIMRUND_SOCKET", "SIMRUND_LOG", "SIMRUN_DATA", "SIMRUN_SERVER")}
-            tools.append(lambda *args, app=app, environment=environment: subprocess.run(
-                [os.path.join(app, "Contents", "Helpers", "simrun"), *args], env=environment, capture_output=True, text=True))
+            tools.append(lambda *args, app=app, environment=environment, **more: subprocess.run(
+                [os.path.join(app, "Contents", "Helpers", "simrun"), *args], env={**environment, **more}, capture_output=True, text=True))
             self.addCleanup(tools[-1], "stop")
             for parent in "Developer", "Logs":
                 folders.append(os.path.expanduser(f"~/Library/{parent}/{name.replace(' ', '')}"))
@@ -835,6 +835,9 @@ class Server(unittest.TestCase):
             two("stop")
             self.assertEqual(two("runtimes").stderr, "")
             self.assertNotEqual(json.loads(two("status", "--json").stdout)["pid"], pid)
+            self.assertEqual(json.loads(one("status", "--json").stdout)["pid"], pid)
+            other = two("runtimes", SIMRUND_SOCKET=os.path.join(folders[0], "simrund.sock"))
+            self.assertEqual((other.returncode, other.stderr), (0, ""))
             self.assertEqual(json.loads(one("status", "--json").stdout)["pid"], pid)
         finally:
             one("stop")

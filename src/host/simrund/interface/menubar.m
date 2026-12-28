@@ -114,7 +114,7 @@ static NSImage *PictureOf(SRThing *t) {
 - (void)update {
   BOOL trouble = _crashes.unseen.count || self.silent.count;
   _item.button.image = [NSImage imageWithSystemSymbolName:trouble ? @"iphone.badge.exclamationmark" : @"iphone" accessibilityDescription:nil];
-  NSString *count = self.runs.count ? @(self.runs.count).stringValue : @"", *kind = [SRAppBundle() objectForInfoDictionaryKey:@"SRKind"];
+  NSString *count = self.runs.count ? @(self.runs.count).stringValue : @"", *kind = SRAppKind();
   _item.button.title = kind ? [NSString stringWithFormat:@"%@ %@", kind, count] : count;
   _item.button.accessibilityLabel = self.summary;
   for (SRThing *t in _open ? self.runs : @[]) {

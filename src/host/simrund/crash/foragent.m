@@ -53,7 +53,7 @@ static NSArray<NSString *> *Commands(NSDictionary *run, NSDictionary *conditions
   return commands;
 }
 
-NSString *SRRunForAgent(NSDictionary *run, NSDictionary *request, NSDictionary *conditions, NSString *socket) {
+NSString *SRRunForAgent(NSDictionary *run, NSDictionary *request, NSDictionary *conditions, NSString *simrun) {
   NSDictionary *exit = run[@"exit"];
   NSArray<NSString *> *argv = request[@"argv"];
   NSArray *named = [request[@"named"] ?: @[] arrayByAddingObjectsFromArray:[request[@"variables"] allKeys] ?: @[]];
@@ -83,23 +83,25 @@ NSString *SRRunForAgent(NSDictionary *run, NSDictionary *request, NSDictionary *
   say(@"Arguments", argv.count > 1 ? Arguments([argv subarrayWithRange:NSMakeRange(1, argv.count - 1)]) : nil);
   named = [named filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @"SIMRUN_SETTINGS", @"CLOCK_DATE" ]]];   // see below
   say(@"Variables set for it", [[named sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]);
-  NSString *server = socket ? [NSString stringWithFormat:@"SIMRUND_SOCKET='%@' ", socket] : @"";
   NSDateFormatter *utc = [NSDateFormatter new];
   utc.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
   utc.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
   utc.dateFormat = @"yyyy-MM-dd'T'HH:mm:ss'Z'";
-  say(@"The app’s date when it was launched", conditions[@"date"] ? [NSString stringWithFormat:@"simrun run --date %@", [utc stringFromDate:conditions[@"date"]]] : nil);
+  say(@"The app’s date when it was launched", conditions[@"date"] ? [NSString stringWithFormat:@"%@ run --date %@", simrun, [utc stringFromDate:conditions[@"date"]]] : nil);
   NSArray<NSString *> *commands = Commands(run, conditions);
   if (commands.count) {
     [lines addObject:@"\nIt runs under these conditions. In another run of it, these commands set them:"];
     for (NSString *command in commands) {
-      [lines addObject:[NSString stringWithFormat:@"%@simrun %@", server, command]];
+      [lines addObject:[NSString stringWithFormat:@"%@ %@", simrun, command]];
     }
   }
   if (!exit) {
-    [lines addObject:[NSString stringWithFormat:@"\nThis shows it:\n%@simrun show %@", server, run[@"launchID"]]];
+    [lines addObject:[NSString stringWithFormat:@"\nThis shows it:\n%@ show %@", simrun, run[@"launchID"]]];
   }
-  [lines addObject:[NSString stringWithFormat:@"\nThe values of arguments and variables are left out. This starts it again as it was first launched, with all of them, and with the build now at that path:\n%@simrun relaunch %@",
-                                              server, run[@"launchID"]]];
+  [lines addObject:[NSString stringWithFormat:@"\nThe values of arguments and variables are left out. This starts it again as it was first launched, with all of them, and with the build now at that path:\n%@ relaunch %@",
+                                              simrun, run[@"launchID"]]];
+  if (![simrun isEqual:@"simrun"]) {
+    [lines addObject:[NSString stringWithFormat:@"\nIt runs in another SimRun than yours, so begin every command for it with: %@", simrun]];
+  }
   return [[lines componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"];
 }
