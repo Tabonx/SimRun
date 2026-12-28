@@ -122,7 +122,8 @@ Checks are run with `make check CHECK="…"` ([checks.md](checks.md)). `CHANGED=
 | `src/sim/shims/locationd/`, `tccd/`, `sharingd/`, `app/system/` | what iOS does to an app | system share | [system.md](system.md) |
 | `src/sim/shims/containermanagerd/`, `cfprefsd/` | app groups, preferences | containers | [simns.md](simns.md) |
 | `src/sim/shims/app/scenes/` | the app's scene | hello | [scenes.md](scenes.md) |
-| `src/sim/shims/app/hid/`, `textinput/` | touches, keys, text | input keyboard | [hid.md](hid.md), [textinput.md](textinput.md) |
+| `src/sim/shims/app/backboard/` | what backboardd and FrontBoard tell UIKit: display, endpoints, keyboard focus | hello input keyboard springboard | [scenes.md](scenes.md#what-else-a-launch-needs), [hid.md](hid.md#what-typing-needs-from-the-missing-daemons) |
+| `src/sim/shims/app/hid/`, `textinput/` | touches, trackpad, keys, text | input keyboard | [hid.md](hid.md), [textinput.md](textinput.md) |
 | `src/sim/shims/app/settings/`, `statusbar/`, `keyboard/` | `simrun set`, status bar, on-screen keyboard | animations keyboard | [fidelity.md](fidelity.md) |
 | `src/sim/shims/app/script/` | `simrun eval` | showcase swiftui overlays | [scripting.md](scripting.md) |
 | `src/sim/shims/app/reload/`, `swift/` | code into a running app, conformances | reload conformances | [hot-reload.md](hot-reload.md) |
