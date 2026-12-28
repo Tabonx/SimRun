@@ -26,10 +26,12 @@ void SRStoreStart(void) {
   dispatch_queue_t queue = dispatch_queue_create("dev.simrun.store", DISPATCH_QUEUE_SERIAL);   // a session waits for storekitd
   dispatch_suspend(queue);
   double checked = LastChecked();
-  // On a clock that starts at the same date each time, StoreKit notes the same time again, and nobody sees that it did
-  BOOL told = checked && fabs(checked - NSDate.date.timeIntervalSinceReferenceDate) > 1e-3;
+  if (checked) {   // on a clock that starts at the same date each time StoreKit may note the same time again: make it differ
+    checked = nextafter(checked, 0);
+    [NSUserDefaults.standardUserDefaults setDouble:checked forKey:kLastChecked];
+  }
   dispatch_async(dispatch_get_main_queue(), ^{
-    ResumeOnceChecked(queue, checked, told ? kListenerPatience : kPatience);
+    ResumeOnceChecked(queue, checked, checked ? kListenerPatience : kPatience);
   });
   SRSystemOn(@"store", ^(NSDictionary *args, SRSystemReply reply) {
     dispatch_async(queue, ^{
