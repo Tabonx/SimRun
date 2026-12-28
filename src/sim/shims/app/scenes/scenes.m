@@ -598,7 +598,7 @@ static id my_FBSWorkspaceInitialize(id options) {
   SRSetIvarIfPresent(c, "_hostEvent_pendingEvents", [NSMutableArray array]);   // iOS 26+
   SRSetIvar(c, "_reportingLock_scenesByIdentity", [NSMutableDictionary dictionary]);
   SRSetIvar(c, "_handshakeLock_remoteTarget", gHost);
-  *(BOOL *)((char *)(__bridge void *)c + ivar_getOffset(class_getInstanceVariable(object_getClass(c), "_activated"))) = YES;
+  [c setValue:@YES forKey:@"_activated"];
   gScenesClient = c;
   [ws _registerSource:c]; // -> -[FBSWorkspace _queue_registerSource:] on the workspace queue
   [gHost handshakeWithRemnants:nil];
