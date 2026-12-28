@@ -21,7 +21,8 @@ sys.argv[1] += '/../agents'
 for i in range(60):
     run(f'Newer{i}', 1, False, by='agent', reason='was quit')
 P
-SIMRUND_LOG=$TMP/simrund.log SIMRUND_SOCKET=$TMP/s.sock SIMRUN_DATA=$TMP/data $TESTS/hubtest menu $TMP/runs -RunFolders "(\"$TMP/agents\")" > $TMP/menu || fail "hubtest"
+# one at a time on this Mac: what was seen is in the settings of every hubtest
+lockf -k /tmp/simrun-menu-bar.lock env SIMRUND_LOG=$TMP/simrund.log SIMRUND_SOCKET=$TMP/s.sock SIMRUN_DATA=$TMP/data $TESTS/hubtest menu $TMP/runs -RunFolders "(\"$TMP/agents\")" > $TMP/menu || fail "hubtest"
 has() { grep -qxF -- "$1" $TMP/menu || fail "not in the menu: $1"; }
 line() { [[ $(sed -n $1p $TMP/menu) == $2 ]] || fail "$3"; }
 line 1 "SimRun Dev, 11 runs, Mine crashed, Unexplained crashed, a server doesn’t answer" "the summary"
