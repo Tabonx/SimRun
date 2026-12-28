@@ -217,7 +217,7 @@ void daemon_checkin(ns_t *n, const char *name, mach_port_t r) {
   }
 }
 // Daemons that keep something for each app where apps have a container for each profile. One of its own starts for a
-// container that has a file `on` in its directory (made by `simrun store use`), which is its home; the others share one.
+// container that has a file `on` in its directory (common/store.m), which is its home; the others share one.
 // A directory is of one runtime: another's daemon can't read its databases.
 static char *container_home(const daemon_t *d, const ns_t *n) {
   if (!n->home || !d->spec->home || (d->spec->flags & RuntimeHome)) {
