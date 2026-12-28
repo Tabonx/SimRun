@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server alone timeout=600
+# check: own-server parts=launches,deaths timeout=600
 # Many launches, many apps at once, and every part of SimRun dying in the middle (docs/checks.md). LAUNCHES=200 for the long
 # version.
 setopt null_glob
@@ -19,6 +19,7 @@ memory() { top -l1 -pid $(pid_of SimRun) -stats mem | tail -1 | tr -dc 0-9; }
 screens() { vmmap $(pid_of SimRun) | grep -cE 'SurfaceID.*(1206x2622|2622x1206)'; }
 files() { lsof -p $(pid_of SimRun) 2> /dev/null | wc -l; }
 
+if [[ ${PART:-launches} == launches ]]; then
 n=${LAUNCHES:-20}
 for i in {1..5}; do program "first launches"; done
 before=$(memory) open=$(files)
@@ -53,6 +54,8 @@ simrun run $program connect-late > $TMP/program.log 2>&1 || { cat $TMP/program.l
 simrun eval Hello -p one true > /dev/null || fail "a late connection to Metal ends SimRun"
 simrun quit Hello -p one; wait $client
 echo "ok   late connection to Metal"
+fi
+[[ ${PART:-deaths} == deaths ]] || exit 0
 
 launch
 daemons=($(processes | awk '$2 ~ /\/iOS$|RuntimeRoot/ {print $1}'))

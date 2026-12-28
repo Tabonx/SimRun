@@ -23,7 +23,8 @@ simrun test Package.xctest                                                  # a 
   Swift Testing's own lines for the start and the end of each test. With `--json` it goes to stderr. Swift Testing
   tests run at once unless `--serial` is given, so their output mixes.
 - When several Swift Testing tests ran at once as the process crashed, they run again one by one to find which did it.
-- `--timeout` ends a test that takes longer (120 s by default).
+- `--timeout` ends a test that takes longer (120 s by default). Apart from that the app gets two minutes to start, or as long as
+  `--timeout` if that is longer.
 - `-j 4` divides a target's tests among four processes, each with a profile of its own. `-p a -p b` names the
   profiles. A suite stays in one process unless it is larger than a process's share.
 - The profile is `test` unless `-p` says otherwise, so tests don't touch the app's usual data.

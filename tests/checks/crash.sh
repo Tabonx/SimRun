@@ -47,4 +47,14 @@ has "ReadNull + " "simrun eval"
 simrun run -p $PROFILE $TMP/$name exit 2> $TMP/err
 (( $? == 3 )) || fail "exit status of a program that exits"
 grep -q crashed $TMP/err && fail "exiting is no crash"
+
+# The last report that macOS writes for a name may be half written when SimRun counts them
+last=last$$ written=~/Library/Logs/DiagnosticReports/last$$-2020-01-01-0000
+cp $TESTS/crashtest $TMP/$last
+reports+=($written{10..34}.ips)
+touch -t 202001010000 $written{10..33}.ips
+print -n '{}\n{"pid":' > ${written}34.ips
+simrun run $TMP/$last segv 2> $TMP/err
+report
+has "full report: " "simrun run beside 24 reports and one that is still being written"
 echo ok

@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server
+# check: own-server timeout=300
 # A screen that is still keeps one surface in memory, and shows the right picture when it changes again.
 fail() { echo "FAIL $1"; exit 1; }
 resident() {

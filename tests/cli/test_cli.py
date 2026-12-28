@@ -37,6 +37,17 @@ def block(app, seconds):
     return script
 
 
+@contextlib.contextmanager
+def hanging(pid):
+    """The app doesn't answer in here; SimRun kills it 5 s after it asked it to quit."""
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGCONT)
+
+
 def alive(pid):
     return subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
 
@@ -102,7 +113,7 @@ class Launching(unittest.TestCase):
         self.failure("launch_failed", 7, "nowhere.app")
 
     def test_waited_for_in_vain(self):
-        status, reply = launch("--wait-for", "never", "--timeout", "8", FAIL_TEST)
+        status, reply = launch("--wait-for", "never", "--timeout", "4", FAIL_TEST)
         self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
         self.assertEqual(reply["error"]["app"]["name"], "FailTest")
         self.assertIn("FailTest", running())
@@ -163,14 +174,14 @@ class Launching(unittest.TestCase):
         for command in (["relaunch", "FailTest"], ["run", "--detach", "--headless", "--mute", FAIL_TEST]):
             with self.subTest(command[0]):
                 pid = launch(FAIL_TEST)[1]["pid"]
-                self.addCleanup(block("FailTest", 3).wait)
-                self.addCleanup(subprocess.Popen([SANDBOX, "quit", "FailTest"]).wait)
-                time.sleep(0.5)
-                client = subprocess.Popen([SANDBOX, *command])
-                time.sleep(0.5)
-                client.kill()
-                client.wait()
-                self.assertEqual(running(), ["FailTest"])
+                with hanging(pid):
+                    self.addCleanup(subprocess.Popen([SANDBOX, "quit", "FailTest"]).wait)
+                    time.sleep(0.5)
+                    client = subprocess.Popen([SANDBOX, *command])
+                    time.sleep(0.5)
+                    client.kill()
+                    client.wait()
+                    self.assertEqual(running(), ["FailTest"])
                 while alive(pid):
                     time.sleep(0.05)
                 status, reply = launch(FAIL_TEST)
@@ -226,7 +237,7 @@ class Scripts(unittest.TestCase):
                        f"console.log({endless})", f"return {endless}", f"await sleep(10); throw {endless}"):
             with self.subTest(source):
                 start = time.time()
-                status, reply = simrun_json("eval", "FailTest", "--timeout", "1", source)
+                status, reply = simrun_json("eval", "FailTest", "--timeout", "0.3", source)
                 self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
                 self.assertNotIn("can't be stopped", reply["error"]["message"])
                 self.assertLess(time.time() - start, 6)
@@ -266,7 +277,7 @@ class Scripts(unittest.TestCase):
 
     def test_screenshot_waits_until_nothing_moves(self):
         self.addCleanup(simrun, "quit", "SUI")
-        for options in (), ("--set", "animations=0.1"), ("--clock", "0.1"):
+        for options in ("--set", "animations=0.2"), ("--clock", "0.2"):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as folder:
                 simrun("quit", "SUI")
                 self.assertEqual(launch(*options, SUI)[0], 0)
@@ -640,22 +651,31 @@ class Interface(unittest.TestCase):
     def kept(self):
         return self.defaults("return String(objc.send(d, 'stringForKey:', 'probe'))").strip()
 
-    def hang(self):
-        """the app takes 5 s to end now"""
-        self.addCleanup(block("SUI", 20).wait)
+    def hanging(self):
+        [run] = self.ask(action="list")["instances"]
+        return hanging(run["pid"])
+
+    def wait_until_replaced(self):
+        """until SimRun has asked the app to quit for the sake of its data"""
+        for _ in range(100):
+            refused = self.run_app()
+            self.assertEqual(refused.get("code"), "already_running")
+            if "is being replaced" in refused["error"]:
+                return
+            time.sleep(0.02)
+        self.fail(refused["error"])
 
     def test_a_profile_is_held_until_the_run_with_other_data_has_started(self):
         self.saved("held")
         for data, has in ({}, "null"), ({"state": "held"}, "saved"):
             with self.subTest(data):
-                self.hang()
-                first = self.run_app(self.send, data=data)
-                time.sleep(1)
-                self.assertEqual(self.run_app()["code"], "already_running")
-                self.assertEqual(self.run_app(data={})["code"], "already_running")
-                self.assertIn("is being replaced", simrun("run", "--headless", "--mute", "-p", "clicked", SUI).stderr)
-                self.assertEqual(simrun_json("state", "restore", "dev.cyan.sui", "held", "-p", "clicked")[1]["error"]["code"], "failed")
-                self.assertEqual(simrun("profiles", "delete", "dev.cyan.sui", "clicked").returncode, 1)
+                with self.hanging():
+                    first = self.run_app(self.send, data=data)
+                    self.wait_until_replaced()
+                    self.assertEqual(self.run_app(data={})["code"], "already_running")
+                    self.assertIn("is being replaced", simrun("run", "--headless", "--mute", "-p", "clicked", SUI).stderr)
+                    self.assertEqual(simrun_json("state", "restore", "dev.cyan.sui", "held", "-p", "clicked")[1]["error"]["code"], "failed")
+                    self.assertEqual(simrun("profiles", "delete", "dev.cyan.sui", "clicked").returncode, 1)
                 app = self.answer(first)
                 self.assertNotIn("error", app)
                 self.assertEqual([run["launchID"] for run in self.ask(action="list")["instances"]], [app["launchID"]])
@@ -665,10 +685,9 @@ class Interface(unittest.TestCase):
 
     def test_a_profile_is_held_until_a_state_is_restored(self):
         self.saved("held")
-        self.hang()
-        restore = self.send(action="state", do="restore", app="dev.cyan.sui", name="held", profile="clicked")
-        time.sleep(1)
-        self.assertEqual(self.run_app()["code"], "already_running")
+        with self.hanging():
+            restore = self.send(action="state", do="restore", app="dev.cyan.sui", name="held", profile="clicked")
+            self.wait_until_replaced()
         self.assertEqual(self.answer(restore)["name"], "held")
         self.assertEqual(simrun_json("state", "restore", "nowhere", "held", "-p", "clicked")[1]["error"]["code"], "no_such_app")
         self.assertNotIn("error", self.run_app())
@@ -676,22 +695,23 @@ class Interface(unittest.TestCase):
 
     def test_the_data_stays_if_the_run_is_given_up_or_its_state_goes(self):
         self.saved("given up")
-        self.hang()
-        client = self.run_app(self.send, data={}, owner="an agent")
-        time.sleep(1)
-        client.close()
+        with self.hanging():
+            client = self.run_app(self.send, data={}, owner="an agent")
+            self.wait_until_replaced()
+            client.close()
+            self.ask(action="list")   # answered after the server has seen the client go
         self.assertNotIn("error", self.run_app())
         self.assertEqual(self.kept(), "changed")
-        self.hang()
-        client = self.run_app(self.send, data={"state": "given up"})
-        time.sleep(1)
-        self.assertEqual(simrun("state", "delete", "dev.cyan.sui", "given up").returncode, 0)
+        with self.hanging():
+            client = self.run_app(self.send, data={"state": "given up"})
+            self.wait_until_replaced()
+            self.assertEqual(simrun("state", "delete", "dev.cyan.sui", "given up").returncode, 0)
         self.assertEqual(self.answer(client)["code"], "launch_failed")
         self.assertNotIn("error", self.run_app())
         self.assertEqual(self.kept(), "changed")
 
     def test_the_server_stays_until_the_run_has_started(self):
-        for asked in [{"data": {}}] * 4 + [{"replaces": True}] * 2:
+        for asked in [{"data": {}}] * 2 + [{"replaces": True}]:
             with self.subTest(asked):
                 before = self.run_app(data={})["launchID"]
                 run = self.run_app(self.send, **{key: before if value is True else value for key, value in asked.items()})

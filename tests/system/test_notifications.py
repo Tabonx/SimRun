@@ -14,7 +14,8 @@ SILENT = {"aps": {"content-available": 1}, "id": "silent"}
 
 class Notifications(AppTest):
     def setUp(self):
-        self.launch()
+        if self.share():
+            self.do("foreground")
         self.eval("system.privacy('reset', 'notifications')")
         self.do("notifications", "clear")
 
@@ -182,7 +183,7 @@ class Notifications(AppTest):
         self.do("quit")
         self.push(ALERT, status=6)
         self.push(ALERT, "--tap")
-        self.seen = 0
+        self.log_start = self.seen = 0   # launched again, with a new log
         events = self.wait("phase active")
         self.assertIn('response com.apple.UNNotificationDefaultActionIdentifier to a UUID "Hello" (UNPushNotificationTrigger)', events)
 

@@ -8,7 +8,7 @@ from system import AppTest, pixel, simrun, simrun_json
 
 class Widgets(AppTest):
     def setUp(self):
-        self.launch("-d", "iPhone 17 Pro")
+        self.share("-d", "iPhone 17 Pro")
         self.images = tempfile.TemporaryDirectory()
         self.addCleanup(self.images.cleanup)
 

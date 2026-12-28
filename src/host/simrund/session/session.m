@@ -584,7 +584,7 @@ static const NSTimeInterval kLate = 5;
   }];
   if (!pid) {
     // The app's components find this session's port in mach_ports_lookup()[0].
-    int r = SRSpawn(argv, env, cwd, _port, bootstrap, fds, &pid);
+    int r = SRSpawn(argv, env, cwd, _port, bootstrap, fds, NO, &pid);
     if (r) {
       if (error) {
         *error = [NSString stringWithFormat:@"spawn %@: %s", argv.firstObject, strerror(r)];

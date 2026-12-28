@@ -1,4 +1,4 @@
-// check: app=RepeatTest args=https://example.com/answer alone
+// check: app=RepeatTest args=https://example.com/answer
 const button = name => app.getByRole('button', { name, exact: true });
 const finished = () => app.getByText('frames').isVisible();
 

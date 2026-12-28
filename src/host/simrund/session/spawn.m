@@ -1,6 +1,8 @@
 // spawn.m: see spawn.h.
 #import "spawn.h"
+#import "device/environment.h"
 #include "approle.h"
+#include "loading.h"
 #include <signal.h>
 
 extern int posix_spawnattr_setspecialport_np(posix_spawnattr_t *, mach_port_t, int);
@@ -15,7 +17,7 @@ static char **CStrings(NSArray<NSString *> *strings) {
 }
 
 int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, mach_port_t port, mach_port_t bootstrap,
-            const int fds[3], pid_t *pid) {
+            const int fds[3], BOOL loadingFast, pid_t *pid) {
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
   posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF);
@@ -41,7 +43,8 @@ int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, 
   // registered ports are inherited by posix_spawn's children; the register is the process's, so only the main thread spawns
   mach_ports_register(mach_task_self(), &port, 1);
   char **cargv = CStrings(argv), **cenv = CStrings(env);
-  int error = posix_spawn(pid, cargv[0], &fa, &attr, cargv, cenv);
+  int error = loadingFast ? SpawnLoadingFast(pid, SREnvironment.simboxPath.fileSystemRepresentation, &fa, &attr, cargv, cenv)
+                          : posix_spawn(pid, cargv[0], &fa, &attr, cargv, cenv);
   free(cargv);
   free(cenv);
   mach_ports_register(mach_task_self(), NULL, 0);

@@ -194,10 +194,16 @@ child, the `xpc_main()` replacement turns the service's handler into an anonymou
 back through that special port (`SRHelperCheckIn`). The child exits when the parent dies. The app's connection is
 created from that endpoint. Both sides are sim processes, so no sim2host flag is involved.
 
-Every runtime uses it. Even on 27.1, CA compiles shaders from AIR the first time: a fresh app makes two connections,
-both before its first frame. After that the results are in the app's Metal cache
-(`<container>/Library/Caches/<bundle id>/com.apple.metal/`), and later launches don't connect at all. So test changes
-here with that directory removed. A warm cache hides compiler problems.
+Every runtime uses it. CA compiles UIKit's shaders from AIR before the first frame, for 0.3 s of CPU time and more on a busy
+Mac, and Metal keeps the results in the app's container. A new profile would compile them all again, so xpcservices.dylib
+sets one folder for all apps, profiles and servers on the Mac (`MTLSetShaderCachePath`):
+`~/Library/Caches/dev.simrun.SimRun/Shaders/<runtime's build>/`. Metal locks a pair of files for each process that runs, so
+apps at the same time get files with other numbers. SimRun starts a folder of more than 500 MB afresh when it starts, and
+deletes those of runtimes that are gone. An app confined by `--sandbox` keeps its own cache, as others would run
+what it writes.
+
+A launch with a warm cache doesn't connect to the compiler at all, which hides its problems: test changes here with that
+folder removed.
 
 **One process for all connections, but serialized.** The bundle's Info.plist says `XPCService._MultipleInstances = true`.
 launchd_sim then starts one compiler process per connection: a booted 26.5 device shows several MTLCompilerService

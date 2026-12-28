@@ -485,7 +485,9 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
       changed = CFAbsoluteTimeGetCurrent();
     }
     if (!same || CFAbsoluteTimeGetCurrent() - changed < 10) {
-      [self reloadInstalledRuntimes];
+      if (!same || ![now isEqualToSet:[NSSet setWithArray:[[self allInstalledRuntimes] valueForKey:@"root"]]]) {
+        [self reloadInstalledRuntimes];
+      }
       NSString *pref = [self preferredRuntimeBuild];
       root = (pref ? [self installedRuntimeWithBuild:pref] : nil).root ?: [self newestRuntime].root;
     }
@@ -528,11 +530,32 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
   return [platform isEqualToString:SRPlatformWatchOS] ? @"00000000-0000-0000-0000-00000000A7C4" : @"00000000-0000-0000-0000-000000000000";
 }
 
-+ (NSString *)metricsDirectory {
-  NSString *dir = NSProcessInfo.processInfo.environment[@"SIMRUN_METRICS"]
-      ?: [RealHome() stringByAppendingPathComponent:@"Library/Caches/dev.simrun.SimRun/DeviceMetrics"];
+// What is worked out once for every SimRun on the Mac: the folder that `variable` names, else one of the user's caches.
+static NSString *Shared(NSString *variable, NSString *name) {
+  NSString *dir = NSProcessInfo.processInfo.environment[variable]
+      ?: [[RealHome() stringByAppendingPathComponent:@"Library/Caches/dev.simrun.SimRun"] stringByAppendingPathComponent:name];
   [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   return dir;
+}
++ (NSString *)launchServicesDirectory {
+  return Shared(@"SIMRUN_LAUNCH_SERVICES", @"LaunchServices");
+}
++ (NSString *)metricsDirectory {
+  return Shared(@"SIMRUN_METRICS", @"DeviceMetrics");
+}
+
++ (NSString *)shadersDirectory {
+  return Shared(@"SIMRUN_SHADERS", @"Shaders");
+}
++ (NSString *)shadersDirectoryForRuntime:(SRRuntime *)runtime {
+  NSString *dir = [[self shadersDirectory] stringByAppendingPathComponent:runtime.build];
+  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  return dir;
+}
+
++ (NSString *)simboxPath {
+  NSString *box = [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"simbox"];
+  return [NSFileManager.defaultManager isExecutableFileAtPath:box] ? box : [SRAppBundle().bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simbox"];
 }
 
 + (NSString *)watchAppsPath {
@@ -663,7 +686,8 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
     // for wcd.dylib (in the WatchConnectivity daemon): apps' containers and the watch apps SimRun knows
     @"SIMRUN_APP_CONTAINERS": [[self dataDirectory] stringByAppendingPathComponent:@"Containers/Data/Application"],
     @"SIMRUN_WATCH_APPS": [self watchAppsPath],
-    @"SIMRUN_METRICS": [self metricsDirectory],
+    @"SIMRUN_METRICS": [self metricsDirectory], @"SIMRUN_LAUNCH_SERVICES": [self launchServicesDirectory],
+    @"SIMRUN_SHADERS": [self shadersDirectoryForRuntime:runtime],
   } mutableCopy];
   [vars addEntriesFromDictionary:device.variables];
   for (NSArray *o in @[ @[ @"SIMRUN_W", @"SIMULATOR_MAINSCREEN_WIDTH" ], @[ @"SIMRUN_H", @"SIMULATOR_MAINSCREEN_HEIGHT" ],

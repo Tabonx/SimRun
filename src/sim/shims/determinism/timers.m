@@ -609,10 +609,9 @@ static void Pass(void) {   // a clock that runs; gLock held, released while wait
     pthread_cond_wait(&gChanged, &gLock);
     return;
   }
-  uint64_t real = SRRealNow(), at = SRRealFor(next->due);
-  if (at > real) {
-    double ns = SRNanoseconds(at - real);
-    struct timespec wait = { (time_t)MIN(ns / 1e9, 1e6), (long)fmod(ns, 1e9) };
+  double ns = MIN(SRRealUntil(next->due), 1e15);
+  if (ns > 0) {
+    struct timespec wait = { (time_t)(ns / 1e9), (long)fmod(ns, 1e9) };
     pthread_cond_timedwait_relative_np(&gChanged, &gLock, &wait);
     return;
   }

@@ -1,13 +1,14 @@
 // crashreport.m — see crashreport.h.
 #import "crashreport.h"
+#include <sys/stat.h>
 #include <signal.h>
 #include <libproc.h>
 #include <sys/wait.h>
 #include "simrund_proto.h"
 
 static const NSUInteger kFrames = 60, kLines = 20, kKept = 50, kMacKeeps = 25;
-// Being killed outright often makes none.
-static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3;
+// Being killed outright often makes none, and there is none once macOS has enough.
+static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3, kReportWaitEnough = 0.3;
 
 static NSString *ReportsDirectory(void) {
   return [@(simrund_home()) stringByAppendingPathComponent:@"Library/Logs/DiagnosticReports"];
@@ -108,30 +109,47 @@ static NSSet<NSNumber *> *ReportWriters(void) {
 - (NSDictionary *)findReport:(NSString **)path {
   NSString *dir = ReportsDirectory();
   int status = self.status;
+  BOOL enough = [self macHasEnough];
   NSDate *now = [NSDate date], *since = [now dateByAddingTimeInterval:-10];
-  NSDate *due = [now dateByAddingTimeInterval:WTERMSIG(status) == SIGKILL || [self macHasEnough] ? kReportWaitKilled : kReportWait], *until = due;
+  NSDate *due = [now dateByAddingTimeInterval:enough ? kReportWaitEnough : WTERMSIG(status) == SIGKILL ? kReportWaitKilled : kReportWait], *until = due;
   NSSet *writers = nil;
   NSMutableSet *others = [NSMutableSet set];
-  while (until.timeIntervalSinceNow > 0) {
-    NSSet *writing = WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
+  struct timespec listed = {0};
+  BOOL unfinished = NO;
+  for (; until.timeIntervalSinceNow > 0; usleep(100000)) {
+    NSSet *writing = enough || WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
     if (due.timeIntervalSinceNow > 0) {   // ours may be among them, but not among those that start later
       writers = writing;
     }
     if ([writers intersectsSet:writing]) {
       until = [until laterDate:[NSDate dateWithTimeIntervalSinceNow:kReportWaitKilled]];
     }
+    struct stat folder;
+    if (stat(dir.fileSystemRepresentation, &folder) || (!unfinished && !memcmp(&listed, &folder.st_mtimespec, sizeof listed))) {
+      continue;   // thousands of reports, and none is new
+    }
+    listed = folder.st_mtimespec;
+    unfinished = NO;
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
       NSString *file = [dir stringByAppendingPathComponent:name];
-      if (![name.pathExtension isEqualToString:@"ips"] || [others containsObject:name] ||
-          [[NSFileManager.defaultManager attributesOfItemAtPath:file error:nil].fileModificationDate compare:since] == NSOrderedAscending) {
+      struct stat s;
+      if ([others containsObject:name] || ![name.pathExtension isEqualToString:@"ips"] || stat(file.fileSystemRepresentation, &s)) {
+        continue;
+      }
+      if (s.st_mtimespec.tv_sec < floor(since.timeIntervalSince1970)) {
+        [others addObject:name];
         continue;
       }
       NSString *all = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
       NSRange eol = [all rangeOfString:@"\n"];
       NSData *body = eol.length ? [[all substringFromIndex:NSMaxRange(eol)] dataUsingEncoding:NSUTF8StringEncoding] : nil;
       NSDictionary *d = body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
-      if (!d) {
-        continue;   // still being written
+      if (!d) {   // still being written, and ours may be the last one that macOS writes
+        unfinished = YES;
+        if ([name hasPrefix:[self.executable.lastPathComponent stringByAppendingString:@"-"]]) {
+          until = [until laterDate:[[NSDate dateWithTimeIntervalSinceNow:kReportWaitKilled] earlierDate:[now dateByAddingTimeInterval:kReportWait]]];
+        }
+        continue;
       }
       if ([d[@"pid"] isEqual:@(self.pid)]) {
         *path = file;
@@ -139,7 +157,6 @@ static NSSet<NSNumber *> *ReportWriters(void) {
       }
       [others addObject:name];
     }
-    usleep(100000);
   }
   return nil;
 }

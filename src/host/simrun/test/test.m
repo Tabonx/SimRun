@@ -359,7 +359,8 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
     if ([self handle:pending launch:launch target:target profile:profile]) {
       progress = NSDate.date;
     }
-    NSTimeInterval limit = launch.ended ? 10 : self.timeout;   // an app may keep running after its tests
+    // an app may keep running after its tests, and its start is no test that takes too long
+    NSTimeInterval limit = launch.ended ? 10 : launch.began || !self.timeout ? self.timeout : MAX(self.timeout, 120);
     if (alive && limit > 0 && !launch.timedOut && -progress.timeIntervalSinceNow > limit) {
       if (pid) {
         launch.timedOut = YES;

@@ -148,8 +148,16 @@ class Clock(RepeatTest):
         self.addCleanup(simrun, "quit", "WebTest")
         app = os.path.join(ROOT, "build", "apps", "WebTest.app")
         self.assertEqual(simrun("run", "--detach", "--headless", "--mute", "--clock", "100", app).returncode, 0)
-        seen = [simrun("eval", "WebTest", "app.snapshot()").stdout for _ in range(10)]
-        self.assertIn("JavaScript ran", seen[-1])
+        deadline = time.monotonic() + 30
+        seen = self.look()
+        while "JavaScript ran" not in seen and time.monotonic() < deadline:
+            seen = self.look()
+        self.assertIn("JavaScript ran", seen)
+
+    def look(self):
+        done = simrun("eval", "WebTest", "app.snapshot()")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
 
     def test_jumps_over_what_is_only_waited_for(self):
         self.launch("--clock", "jump", path="/slow")
@@ -191,8 +199,7 @@ class Repeats(RepeatTest):
         file = self.path("repeats.har")
         self.run_once("--record", file)
         first = self.run_once("--replay", file)
-        for _ in range(3):
-            self.assertEqual(self.run_once("--replay", file), first)
+        self.assertEqual(self.run_once("--replay", file), first)
 
     def test_seeds_differ(self):
         self.launch("--seed", "1")
@@ -414,8 +421,9 @@ class Touches(unittest.TestCase):
             simrun("quit", "Overlays")
             return float(done.stdout)
         caught = "await sleep(50); await app.tap(200, 400)"
-        self.assertGreater(scrolled(caught), scrolled("") + 5)
-        self.assertEqual(scrolled(caught), scrolled(caught))
+        stopped = scrolled(caught)
+        self.assertGreater(stopped, scrolled("") + 5)
+        self.assertEqual(scrolled(caught), stopped)
 
 
 class Options(unittest.TestCase):

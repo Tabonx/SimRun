@@ -115,7 +115,7 @@ void SRInstallUIBindings(JSValue *native) {
     return [V valueWithUndefinedInContext:SRCurrentContext()];
   };
   // scroll(x, y, edge): what a finger there would scroll goes on toward "top", "left", "bottom" or "right" by most of a
-  // page, but no closer to the end than `reserve`. { left, reserve }: how far it still is; undefined: nothing scrolls there
+  // page, which is laid out at once, but no closer to the end than `reserve`. { left, reserve }: how far it still is; undefined: nothing scrolls there
   ui[@"scroll"] = ^JSValue *(double x, double y, NSString *name) {
     UIRectEdge edge = 1u << [@[ @"top", @"left", @"bottom", @"right" ] indexOfObject:name];
     BOOL vertical = edge & (UIRectEdgeTop | UIRectEdgeBottom);
@@ -129,6 +129,7 @@ void SRInstallUIBindings(JSValue *native) {
     if (by > 0) {
       CGPoint at = s.contentOffset;
       [s setContentOffset:vertical ? CGPointMake(at.x, at.y + sign * by) : CGPointMake(at.x + sign * by, at.y) animated:NO];
+      [CATransaction flush];
       left -= by;
     }
     SEL hide = NSSelectorFromString(@"_hideScrollIndicators");   // UIKit does it too, but almost a second later

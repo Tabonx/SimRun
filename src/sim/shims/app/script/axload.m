@@ -43,7 +43,9 @@ static void SRAXPreload(void);
 
 void SRAXPreloadAfterFirstFrame(void) {
   if (SRFrames()) {
-    SRAXPreload();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{   // out of the way of the rest of the app's launch
+      SRAXPreload();
+    });
     return;
   }
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
@@ -51,19 +53,15 @@ void SRAXPreloadAfterFirstFrame(void) {
   });
 }
 
-static dispatch_block_t gPreload;
-
+// Whoever comes first loads it, and SRAXStart lends the main thread's priority to a load in the background that it waits
+// for: dispatch_once does that, dispatch_block_wait doesn't.
 static void SRAXPreload(void) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    // out of the way of the rest of the app's launch, until SRAXStart waits for it and lends it the main thread's priority
-    gPreload = dispatch_block_create(0, ^{
-      double t = SRNowMS();
-      SRLoadJavaScriptCore();   // first: a script that only asks something needs no more
-      void *h = dlopen([SRBundlePath(@"UIKit") stringByAppendingString:@"/UIKit"].fileSystemRepresentation, RTLD_NOW);
-      VLOG("accessibility preloaded in %.1f ms%s", SRNowMS() - t, h ? "" : " (failed)");
-    });
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), gPreload);
+    double t = SRNowMS();
+    SRLoadJavaScriptCore();   // first: a script that only asks something needs no more
+    void *h = dlopen([SRBundlePath(@"UIKit") stringByAppendingString:@"/UIKit"].fileSystemRepresentation, RTLD_NOW);
+    VLOG("accessibility preloaded in %.1f ms%s", SRNowMS() - t, h ? "" : " (failed)");
   });
 }
 
@@ -189,7 +187,6 @@ BOOL SRAXStart(void) {
     return NO;
   }
   SRAXPreload();
-  dispatch_block_wait(gPreload, DISPATCH_TIME_FOREVER);
   gLoader = SRSend(app, @"_accessibilityBundlePrincipalClass");
   if (![gLoader respondsToSelector:NSSelectorFromString(@"_accessibilityStartServer")] ||
       !SRResponds(@"AXCodeLoader", YES, @"defaultLoader") ||

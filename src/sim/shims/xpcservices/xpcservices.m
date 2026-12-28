@@ -16,6 +16,7 @@
 #import <Foundation/Foundation.h>
 #include <mach/mach.h>
 #include <xpc/xpc.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <objc/runtime.h>
 #include <sys/wait.h>
@@ -236,8 +237,18 @@ static void use_own_containers(void) {
   }
 }
 
+// Metal keeps compiled shaders in each app's container, so every new profile compiles UIKit's again. One folder serves all.
+static void share_shaders(void) {
+  void (*set_path)(NSString *) = dlsym(RTLD_DEFAULT, "MTLSetShaderCachePath");
+  const char *path = getenv("SIMRUN_SHADERS");
+  if (set_path && path && strcmp(getenv("SANDBOX") ?: "", "1")) {   // a confined app writes nothing that others read
+    set_path(@(path));
+  }
+}
+
 __attribute__((constructor)) static void xpcservices_init(void) {
   gVerbose = getenv("XPCSERVICES_VERBOSE") != NULL;
+  share_shaders();
   use_own_containers();
   if (SRProcessRole() == SRRoleDaemon) {
     // iOS 26 leaves the start of an app extension to extensionkitservice, iOS 27 to the process that asks.

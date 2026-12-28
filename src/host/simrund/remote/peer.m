@@ -196,12 +196,12 @@ static NSString *RaiseH264Level(NSString *sdp) {
   }
 }
 - (void)peerConnection:(RTCPeerConnection *)pc didOpenDataChannel:(RTCDataChannel *)channel {
+  channel.delegate = self;   // at once: what the page says before there is one is lost
   dispatch_async(dispatch_get_main_queue(), ^{
     if (self->_closed || self->_channel) {
       return;
     }
     self->_channel = channel;
-    channel.delegate = self;
     if (channel.readyState == RTCDataChannelStateOpen) {
       [self channelOpened];
     }

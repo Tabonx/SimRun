@@ -19,7 +19,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 APPS = os.path.join(ROOT, "build", "apps")
-SETTINGS = "dev.simrun.test.remote"   # its own, not those of the person's SimRun
+SETTINGS = f"dev.simrun.test.remote{os.getpid()}"   # its own, not those of the person's SimRun
 IDLE = 3
 
 

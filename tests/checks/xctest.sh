@@ -1,9 +1,10 @@
 #!/bin/zsh
 # `simrun test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: timeout=1500
+# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,jump-around timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around
 cd $ROOT
 work=$TMP
 failures=0
+part() { [[ ${PART:-$1} == $1 ]]; }
 fail() { print "FAIL $*"; (( failures++ )); }
 
 # check <what> <exit status> <expected "status test" lines> <arguments>
@@ -51,6 +52,7 @@ skipped TogetherTests/crashes()
 passed outsideOfASuite()'
 bundle=build/xctest/UnitTests.xctest
 
+if part bundle; then
 check "a test bundle on its own" 1 "$own
 skipped DeadlyTests/test2Hangs()
 skipped LegacyTests/testWindowOfTheHost()
@@ -70,6 +72,9 @@ python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
 sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("23", "8", "7", 23))' $work/junit.xml || fail "the JUnit report"
+fi
+
+if part cases; then
 passing=(--only LegacyTests/testPasses --only ModernTests/passes)
 simrun test -p $PROFILE $passing $bundle | grep -q "printed by" && fail "what a passed test printed, unasked"
 simrun test -p $PROFILE -v $passing $bundle > $work/verbose
@@ -80,9 +85,20 @@ simrun test -p $PROFILE -v --json $passing $bundle 2> $work/verbose | python3 -c
 print secret > $work/secret
 SECRET=$work/secret check "confined tests" 0 "passed ConfinedTests/testCannotReadTheMac()
 passed LegacyTests/testPasses()" --sandbox --only ConfinedTests --only LegacyTests/testPasses $bundle
+NAP=60 check "a minute that only passes, skipped" 0 "passed LegacyTests/testAwaits()" --timeout 30 --clock jump --only LegacyTests/testAwaits $bundle
+check "tests by name" 0 "passed LegacyTests/testPasses()
+passed ModernTests/passes()
+passed outsideOfASuite()" -o LegacyTests/testPasses -o "UnitTests/ModernTests/passes()" -o outsideOfASuite $bundle
+check "no test by that name" 1 "" --only Nothing $bundle
+check "--list" 0 "listed DeadlyTests/test1Crashes()
+listed DeadlyTests/test3RunsAfterACrash()" --list --only DeadlyTests --skip DeadlyTests/test2Hangs $bundle
+simrun test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xctest/UnitTests.swift:[0-9]*: XCTAssertEqual failed: ("2") is not equal to ("3") - sum' || fail "a failure's place"
+simrun test -p $PROFILE --json --only LegacyTests/testFails $bundle | grep -q '"symbol":"LegacyTests.testFails()"' || fail "the callers of a failure"
+fi
+
+if part crashes; then
 HANG=1 check "a test that hangs" 1 "timed out DeadlyTests/test2Hangs()
 passed DeadlyTests/test3RunsAfterACrash()" --timeout 5 --only DeadlyTests --skip DeadlyTests/test1Crashes $bundle
-NAP=60 check "a minute that only passes, skipped" 0 "passed LegacyTests/testAwaits()" --timeout 30 --clock jump --only LegacyTests/testAwaits $bundle
 # TogetherTests are the share of the last process
 CRASH_TOGETHER=1 check "which of the tests that ran at once crashed" 1 "passed LegacyTests/testPasses()
 skipped LegacyTests/testSkips()
@@ -90,12 +106,6 @@ passed ModernTests/passes()
 skipped ModernTests/skips()
 passed TogetherTests/runsMeanwhile()
 crashed TogetherTests/crashes()" --jobs 3 -o LegacyTests/testPasses -o LegacyTests/testSkips -o ModernTests/passes -o ModernTests/skips -o TogetherTests $bundle
-check "tests by name" 0 "passed LegacyTests/testPasses()
-passed ModernTests/passes()
-passed outsideOfASuite()" -o LegacyTests/testPasses -o "UnitTests/ModernTests/passes()" -o outsideOfASuite $bundle
-check "no test by that name" 1 "" --only Nothing $bundle
-check "--list" 0 "listed DeadlyTests/test1Crashes()
-listed DeadlyTests/test3RunsAfterACrash()" --list --only DeadlyTests --skip DeadlyTests/test2Hangs $bundle
 simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle | grep -q "UnitTests.swift:[0-9]*: Fatal error: crash on purpose" || fail "what a crashed test printed"
 simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle > $work/late & late=$!
 until simrun list | grep -q $PROFILE; do sleep 0.05; done
@@ -104,35 +114,76 @@ while simrun list | grep -q $PROFILE; do sleep 0.2; done
 kill -CONT $late
 wait $late
 grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
-simrun test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xctest/UnitTests.swift:[0-9]*: XCTAssertEqual failed: ("2") is not equal to ("3") - sum' || fail "a failure's place"
+fi
 
-ui='passed SUIUITests/testControlsAreThereOnceTheAppIs()
-passed SUIUITests/testStepperCounts()
-passed SUIUITests/testTextFieldTakesText()
-passed SUIUITests/testToggleSwitches()
-passed SUIUITests/testTerminatesAtOnce()
-passed SUIUITests/testTabsHaveTheirIdentifiers()
-passed SUIUITests/testRowOpensAndGoesBack()
-passed SUIUITests/testSwipeFromTheEdgeGoesBack()
-passed SUIUITests/testBackgroundAndBack()
-passed SUIUITests/testRotation()
-passed SUIUITests/testScreenshot()
-passed SUIUITests/testAppearance()
-passed SUIUITests/testKeyboard()
-passed SUIUITests/testLocation()
-passed SUIUITests/testWebContent()
-passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()
-passed SpringBoardTests/testAlertAnsweredThroughSpringBoard()
-passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()
-passed SpringBoardTests/testAlertOfTheAppInterrupts()
-passed SpringBoardTests/testBannerOpensTheApp()
-passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()
-failed SUIUITests/testFails()'
-check "UI tests" 1 "$ui" --only SUIUITests build/xctest/SUI.xctestrun
-check "UI tests on a clock that jumps" 1 "$ui" --clock jump --only SUIUITests build/xctest/SUI.xctestrun
-simrun test -p $PROFILE --json --clock jump --only SUIUITests/testFails build/xctest/SUI.xctestrun | python3 -c '
+# ui <what> <exit status> <options> -- <expected "status test" lines>: these tests
+ui() {
+  local what=$1 want=$2 only=() options=()
+  shift 2
+  while [[ $1 != -- ]]; do
+    options+=$1
+    shift
+  done
+  shift
+  for t in "${@#* }"; do
+    only+=(--only ${t%'()'})
+  done
+  check $what $want "${(F)@}" $options $only build/xctest/SUI.xctestrun
+}
+if part ui-taps; then
+ui "taps and gestures" 1 --jobs 2 -- 'passed SUIUITests/testControlsAreThereOnceTheAppIs()' 'passed SUIUITests/testStepperCounts()' \
+  'passed SUIUITests/testToggleSwitches()' 'passed SUIUITests/testRowOpensAndGoesBack()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
+  'failed SUIUITests/testFails()'
+fi
+
+if part ui-apps; then
+ui "apps that come and go" 0 --jobs 2 -- 'passed SUIUITests/testTabsHaveTheirIdentifiers()' 'passed SUIUITests/testTerminatesAtOnce()' \
+  'passed SUIUITests/testBackgroundAndBack()' 'passed SUIUITests/testWebContent()' 'passed SpringBoardTests/testAlertOfTheAppInterrupts()'
+fi
+
+if part ui-screen; then
+ui "the screen" 0 --jobs 2 -- 'passed SUIUITests/testRotation()' 'passed SUIUITests/testScreenshot()' 'passed SUIUITests/testAppearance()' \
+  'passed ScreenshotTests/testScreenOfTheRunnerAsItStarts()'
+fi
+
+# one after another: SpringBoard starts for each, and two at once take a busy Mac longer than XCTest waits
+if part ui-alerts; then
+ui "alerts" 0 -- 'passed SpringBoardTests/testAlertAnsweredThroughSpringBoard()' \
+  'passed SpringBoardTests/testAlertAnsweredByAnInterruptionMonitor()'
+fi
+
+if part ui-around; then
+ui "a banner and an icon" 0 -- 'passed SpringBoardTests/testBannerOpensTheApp()' 'passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()'
+fi
+
+# one of each kind of wait that the clock leaves out: for an element, an animation, a gesture, another app, another process
+if part jump; then
+ui "taps on a clock that jumps" 1 --jobs 2 --clock jump -- 'passed SUIUITests/testStepperCounts()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
+  'passed SUIUITests/testRotation()' 'passed SUIUITests/testBackgroundAndBack()' 'passed SUIUITests/testWebContent()' 'failed SUIUITests/testFails()'
+python3 -c '
 import json, sys
-sys.exit(json.loads(sys.stdin.readline())["duration"] > 60)' || fail "a clock that ran ahead while XCTest slept after a launch"
+[took] = [r["duration"] for r in map(json.loads, open(sys.argv[1])) if r.get("test") == "SUIUITests/testFails()"]
+sys.exit(took > 60)' $work/out || fail "a clock that ran ahead while XCTest slept after a launch"
+fi
+
+if part jump-around; then
+ui "a banner on a clock that jumps" 0 --clock jump -- 'passed SpringBoardTests/testBannerOpensTheApp()'
+# alone: the location is that of all processes of a run, and cleared when one of them ends
+check "a location on a clock that jumps" 0 "passed SUIUITests/testLocation()" --clock jump --only SUIUITests/testLocation build/xctest/SUI.xctestrun
+fi
+
+if part ui-location; then
+check "a location" 0 "passed SUIUITests/testLocation()" --only SUIUITests/testLocation build/xctest/SUI.xctestrun
+fi
+
+# the first keyboard of a profile takes a busy Mac longer than XCTest or a clock that jumps waits
+if part ui-keyboard; then
+check "the keyboard" 0 'passed SUIUITests/testKeyboard()
+passed SUIUITests/testTextFieldTakesText()' --only SUIUITests/testKeyboard --only SUIUITests/testTextFieldTakesText build/xctest/SUI.xctestrun
+check "the keyboard on a clock that jumps" 0 "passed SUIUITests/testKeyboard()" --clock jump --only SUIUITests/testKeyboard build/xctest/SUI.xctestrun
+fi
+
+if part ui-other; then
 check "confined UI tests" 0 "passed SUIUITests/testBackgroundAndBack()" --sandbox --only SUIUITests/testBackgroundAndBack build/xctest/SUI.xctestrun
 check "a UI test runner without an .xctestrun file" 0 "passed SUIUITests/testScreenshot()" \
   --only SUIUITests/testScreenshot --attachments $work/attachments --app build/xctest/SUI.app build/xctest/SUIUITests-Runner.app
@@ -141,13 +192,12 @@ import json, struct, sys
 [kept] = [a for a in json.loads(open(sys.argv[1]).readline())["attachments"] if a["name"] == "The app"]
 width, height = struct.unpack(">II", open(kept["path"], "rb").read()[16:24])
 sys.exit(not 0 < width < height)' $work/out || fail "a screenshot a test attached"
-unsigned=build/xctest/unsigned/SUIUITests-Runner.app   # always there: SimRun keeps a copy for each path
+unsigned=build/xctest/unsigned$RUNTIME_VERSION/SUIUITests-Runner.app   # always there: SimRun keeps a copy for each path
 rm -rf $unsigned && ditto build/xctest/SUIUITests-Runner.app $unsigned && rm -r $unsigned/_CodeSignature
 cp "$(xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner" $unsigned/SUIUITests-Runner
 check "a UI test runner built with signing off" 0 "passed SUIUITests/testStepperCounts()" \
   --only SUIUITests/testStepperCounts --app build/xctest/SUI.app $unsigned
-
-simrun test -p $PROFILE --json --only LegacyTests/testFails $bundle | grep -q '"symbol":"LegacyTests.testFails()"' || fail "the callers of a failure"
+fi
 
 (( failures )) && { print "$failures failed"; exit 1; }
 print "all passed"

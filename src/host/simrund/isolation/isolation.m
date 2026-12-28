@@ -84,11 +84,7 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
        "(deny signal)\n(allow signal (target same-sandbox))\n",
       Quoted(shared), Quoted([[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Containers/Data"]),
       Quoted([[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Containers/Data"]), Subpaths(readable), Subpaths(writable), kExtension];
-  NSString *box = [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"simbox"];
-  if (![NSFileManager.defaultManager isExecutableFileAtPath:box]) {
-    box = [SRAppBundle().bundlePath stringByAppendingPathComponent:@"Contents/Helpers/simbox"];
-  }
-  return [@[ box, profile ] arrayByAddingObjectsFromArray:argv];
+  return [@[ SREnvironment.simboxPath, profile ] arrayByAddingObjectsFromArray:argv];
 }
 
 + (NSString *)tokenForPath:(NSString *)path {

@@ -189,11 +189,7 @@ static BOOL IsUnsealed(NSString *app) {
   if (!C || !NSClassFromString(@"ISImageDescriptor")) {
     return [NSWorkspace.sharedWorkspace iconForContentType:UTTypeApplicationBundle];
   }
-  ISBundleIcon *icon = [[C alloc] initWithBundleURL:[NSURL fileURLWithPath:path]];
-  NSURL *generic;
-  if ([icon.makeResourceProvider placeholder] && (generic = [self genericIconBundle])) {
-    icon = [[C alloc] initWithBundleURL:generic];
-  }
+  __block ISBundleIcon *icon;
   NSMutableDictionary<NSString *, id> *cache = [NSMutableDictionary dictionary];   // "appearance/pixels" -> CGImage
   return [NSImage imageWithSize:NSMakeSize(64, 64) flipped:NO drawingHandler:^BOOL(NSRect r) {
     BOOL dark = [[NSAppearance.currentDrawingAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]]
@@ -202,6 +198,13 @@ static BOOL IsUnsealed(NSString *app) {
     NSString *key = [NSString stringWithFormat:@"%d/%.0f", dark, r.size.width * scale];
     id img = cache[key];
     if (!img) {
+      if (!icon) {   // not before it is drawn: asking registers the app with macOS, which then indexes it for Siri and Spotlight
+        icon = [[C alloc] initWithBundleURL:[NSURL fileURLWithPath:path]];
+        NSURL *generic;
+        if ([icon.makeResourceProvider placeholder] && (generic = [self genericIconBundle])) {
+          icon = [[C alloc] initWithBundleURL:generic];
+        }
+      }
       ISImageDescriptor *d = [[NSClassFromString(@"ISImageDescriptor") alloc] initWithSize:r.size scale:scale];
       d.platformStyle = watch ? 4 : 1;
       d.appearance = dark && !watch;   // a watch has no dark icons

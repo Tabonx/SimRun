@@ -35,7 +35,7 @@ SR_HIDDEN uint64_t SRRealNow(void);
 SR_HIDDEN uint64_t SRVirtualNow(void);
 SR_HIDDEN uint64_t SRVirtualContinuousOffset(void);   // mach_continuous_time - mach_absolute_time
 SR_HIDDEN int64_t SRVirtualWallNow(void);             // ns since 1970, passing even while Date() is held
-SR_HIDDEN uint64_t SRRealFor(uint64_t virtualTime);   // UINT64_MAX on a manual clock
+SR_HIDDEN double SRRealUntil(uint64_t virtualTime);   // real ns from now, 0 once it has come; infinite on a manual clock
 SR_HIDDEN uint64_t SRBaseFor(uint64_t virtualTime);   // at rate 1: that time on the clock that processes share (jump.m)
 SR_HIDDEN void SRVirtualSet(uint64_t virtualTime);    // a manual clock's step
 SR_HIDDEN bool SRDateIsVirtual(const void *caller);   // whether that caller is given the app's date

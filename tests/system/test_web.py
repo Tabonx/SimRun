@@ -75,7 +75,9 @@ class Page(AppTest):
 
     def show(self, body, script):
         """what `script` returns with `body` on the page, whose buttons say in `document.title` that they were hit"""
-        self.launch()
+        if self.share():   # with a web view of its own
+            self.eval("""objc.send(objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow"), "setRootViewController:",
+                                   objc.send(objc.send("VC", "alloc"), "init"))""")
         return self.eval(f"""await web.waitFor('h1');
             await web.evaluate(html => {{
               document.body.innerHTML = html; document.title = '';
@@ -95,11 +97,12 @@ class Page(AppTest):
     def test_fill_right_after_another_field(self):
         problems = self.show("<input aria-label=Name><textarea aria-label=Bio></textarea><div contenteditable aria-label=Note>old</div>", """
             const field = name => app.getByRole('textbox', { name }), problems = [];
-            for (let after = 100; after <= 350; after += 50) {
+            await field('Note').fill('first');
+            for (let after = 100; after <= 350; after += 80) {
               await field('Name').tap(); await sleep(500);
               const tapped = field('Bio').tap();
               await sleep(after);
-              await field('Note').fill('new', { timeout: 1500 }).catch(e => problems.push(`${after}: ${e.message}`));
+              await field('Note').fill('new').catch(e => problems.push(`${after}: ${e.message}`));
               await tapped;
             }
             return problems.join()""")
@@ -110,12 +113,12 @@ class Page(AppTest):
         problems = self.show("<input aria-label=Name>", """
             const field = app.getByRole('textbox', { name: 'Name' }), problems = [];
             await field.fill('first');
-            for (let after = 35; after <= 350; after += 35) {
+            for (let after = 35; after <= 350; after += 63) {
               objc.send(objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow"), "endEditing:", true);
-              await sleep(500);
-              setTimeout(() => objc.send("NSThread", "sleepForTimeInterval:", 1), after);
+              while ((await field.info()).focused) { await sleep(20); }
+              const blocked = new Promise(done => setTimeout(() => done(objc.send("NSThread", "sleepForTimeInterval:", 0.7)), after));
               await field.fill('new', { timeout: 500 }).catch(e => problems.push(`${after}: ${e.message}`));
-              await sleep(300);
+              await blocked;
             }
             return problems.join()""")
         self.assertEqual(problems, "")

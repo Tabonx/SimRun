@@ -19,7 +19,7 @@ class Device(AppTest):
         test.addCleanup(simrun, "profiles", "delete", self.app, profile)
         test.addCleanup(self.doCleanups)
 
-    def start(self):
+    def open(self):
         self.launch("-p", self.profile)
         self.eval(f"objc.send({STORE}, 'synchronize')")
 
@@ -46,27 +46,27 @@ class KeyValueStore(unittest.TestCase):
         self.phone, self.pad = Device(self, "cloud-phone"), Device(self, "cloud-pad")
 
     def test_signed_out(self):
-        self.phone.start()
+        self.phone.open()
         self.phone.set("name", "Ada")
         self.assertEqual(self.phone.get("name"), "Ada")
         self.assertEqual(self.phone.do("icloud"), "signed out\n")
-        self.phone.start()
+        self.phone.open()
         self.assertEqual(self.phone.get("name"), "Ada")
         self.phone.remove("name")
-        self.pad.start()
+        self.pad.open()
         self.assertIsNone(self.pad.get("name"))
-        self.phone.start()
+        self.phone.open()
         self.assertIsNone(self.phone.get("name"))
         self.assertNotIn("cloud", self.phone.log())
 
     def test_two_devices(self):
-        self.phone.start()
+        self.phone.open()
         self.phone.set("name", "Ada")
         self.assertEqual(self.phone.do("icloud", "sign-in", self.account), f"signed in as {self.account}\n")
         self.phone.wait("cloud reason 3: []")
         self.assertEqual(self.phone.get("name"), "Ada")
 
-        self.pad.start()
+        self.pad.open()
         self.pad.set("name", "Eve")
         self.pad.set("color", "red")
         self.phone.set("name", "Grace")   # the newer one
@@ -89,26 +89,26 @@ class KeyValueStore(unittest.TestCase):
 
     def test_while_closed(self):
         for device in (self.phone, self.pad):
-            device.start()
+            device.open()
             device.quit()
             self.assertEqual(device.do("icloud", "sign-in", self.account), f"signed in as {self.account}\n")
-        self.phone.start()
+        self.phone.open()
         self.phone.set("name", "Ada")
-        self.pad.start()
+        self.pad.open()
         self.pad.wait('cloud reason 0: ["name"]')
         self.assertEqual(self.pad.get("name"), "Ada")
-        self.pad.start()
+        self.pad.open()
         self.assertEqual(self.pad.get("name"), "Ada")
         self.assertNotIn("cloud", self.pad.log())   # it has heard of it
 
     def test_full(self):
-        self.phone.start()
+        self.phone.open()
         self.phone.eval(f"objc.send({STORE}, 'setObject:forKey:', 'x'.repeat(2 << 20), 'big')")
         self.phone.wait('cloud reason 2: ["big"]')
         self.assertIsNone(self.phone.get("big"))
 
     def test_mistakes(self):
-        self.phone.start()
+        self.phone.open()
         self.phone.do("icloud", "sign-in", self.account)
         for wrong in (["sign-in"], ["sign-in", ""], ["signin", self.account]):
             self.assertIn("sign-in <account>, or sign-out", self.phone.do("icloud", *wrong, status=2))

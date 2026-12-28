@@ -1,5 +1,4 @@
 #!/bin/zsh -f
-# check: alone
 # --snapshot of a screen that stands still doesn't wait the 100 ms again that the last one waited (docs/scripting.md).
 # After an input it waits for what the app shows a moment later.
 zmodload zsh/datetime

@@ -1,7 +1,12 @@
-// check: app=SUI args="-sliders" timeout=180
+// check: app=SUI args="-sliders" timeout=180 parts=continuous,steps,uikit
 // sliders.js — fill() on everything adjustable: SwiftUI's sliders, a UISlider, a rating of the app's own, a wheel.
 
+const only = typeof PART === 'undefined' ? '' : PART;
+let part = 'continuous';
 const step = async (name, f) => {
+  if (only && only !== part) {
+    return;
+  }
   const t = Date.now();
   await f();
   console.log(`ok  ${name} (${Date.now() - t} ms)`);
@@ -27,6 +32,23 @@ await step('a continuous slider, up, down and to its ends', async () => {
   expect(await failure(() => slider('Volume').fill('loud'))).toMatch(/can't be "loud"\. It takes values such as /);
 });
 
+await step('a day before the one shown', async () => {
+  await slider('Day').fill('December 1, 2026', { timeout: 3000 });
+  await expect(app.getByTestId('day')).toHaveText('1');
+});
+
+await step('digits that are no number, as text', async () => {
+  for (const [value, inches] of [["5'10", '10'], ["5'9", '9'], ['5’11', '11']]) {
+    await slider('Height').fill(value);
+    await expect(app.getByTestId('inches')).toHaveText(inches);
+  }
+  for (const value of ["5'1", '5']) {
+    expect(await failure(() => slider('Height').fill(value))).toContain(`can't be "${value}". It takes values such as `);
+  }
+});
+
+part = 'steps';
+
 await step('a slider with steps', async () => {
   for (const value of [8, 2, 10, 0, 6]) {
     await slider('Level').fill(value);
@@ -34,6 +56,20 @@ await step('a slider with steps', async () => {
   }
   expect(await failure(() => slider('Level').fill('3'))).toMatch(/can't be "3"\. The nearest it takes: 2 and 4$/);
 });
+
+await step('an adjustable element of the app\'s own', async () => {
+  for (const [value, rating] of [['9', 9], ['4 of 10', 4], ['0', 0], ['10', 10]]) {
+    await slider('Rating').fill(value);
+    expect((await state())[3]).toBe(rating);
+  }
+  expect(await failure(() => slider('Rating').fill('12'))).toMatch(/slider "Rating" value="10 of 10" can't be "12"\. The nearest it takes: 10 of 10$/);
+});
+
+await step('no longer than the timeout', async () => {
+  expect(await failure(() => slider('Year').fill('99999', { timeout: 1000 }))).toMatch(/slider "Year" value="2\D?\d+ AD" isn't "99999" after 1000 ms/);
+});
+
+part = 'uikit';
 
 await step('a UISlider, by its percentage', async () => {
   for (const [value, balance] of [['80 %', 60], ['25%', -50], ['100', 100], ['0', -100]]) {
@@ -53,33 +89,6 @@ await step('a UISlider whose value falls while it rises', async () => {
     await slider('Remaining').fill(value);
     expect(Math.abs(parseFloat((await slider('Remaining').info()).value) - parseFloat(value))).toBeLessThan(1.5);
   }
-});
-
-await step('an adjustable element of the app\'s own', async () => {
-  for (const [value, rating] of [['9', 9], ['4 of 10', 4], ['0', 0], ['10', 10]]) {
-    await slider('Rating').fill(value);
-    expect((await state())[3]).toBe(rating);
-  }
-  expect(await failure(() => slider('Rating').fill('12'))).toMatch(/slider "Rating" value="10 of 10" can't be "12"\. The nearest it takes: 10 of 10$/);
-});
-
-await step('a day before the one shown', async () => {
-  await slider('Day').fill('December 1, 2026', { timeout: 3000 });
-  await expect(app.getByTestId('day')).toHaveText('1');
-});
-
-await step('digits that are no number, as text', async () => {
-  for (const [value, inches] of [["5'10", '10'], ["5'9", '9'], ['5’11', '11']]) {
-    await slider('Height').fill(value);
-    await expect(app.getByTestId('inches')).toHaveText(inches);
-  }
-  for (const value of ["5'1", '5']) {
-    expect(await failure(() => slider('Height').fill(value))).toContain(`can't be "${value}". It takes values such as `);
-  }
-});
-
-await step('no longer than the timeout', async () => {
-  expect(await failure(() => slider('Year').fill('99999', { timeout: 1000 }))).toMatch(/slider "Year" value="2\D?\d+ AD" isn't "99999" after 1000 ms/);
 });
 
 await step('a wheel', async () => {

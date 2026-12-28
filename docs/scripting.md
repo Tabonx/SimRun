@@ -226,9 +226,10 @@ for the last frame too, as the back button still moves after the transition coor
 passed since that first frame. A result that comes later than the app's first reaction needs `expect`: on a screen that
 stands still the wait is over before it.
 While the setting [`animations`](fidelity.md#the-speed-of-animations) slows them, the 300 ms and the 2 s grow by as much:
-at `0.1` to 3 s and 20 s, so a tap that opens a sheet returns after 5 s, when it is there. The timeout of an action, `waitFor`
+at `0.1` to 3 s and 20 s, and so do the 100 ms of `waitForIdle` and a screenshot, for a pause in an animation is longer too.
+So a tap that opens a sheet returns after 5 s, when it is there. The timeout of an action, `waitFor`
 or `expect` starts again while a transition or the element's animation runs, up to ten times its length. So a wrong name
-still fails after 5 s. A `timeout` given to `waitForIdle` stays as it is. Faster animations change no limit.
+still fails after 5 s. A `quiet` or `timeout` given to `waitForIdle` stays as it is. Faster animations change no limit.
 
 `app.waitForIdle()`, screenshots, other gestures, touches that SpringBoard takes, whose transitions the app doesn't know,
 and actions on a [virtual clock](determinism.md) always wait for SimFramebuffer's count of presented frames
@@ -237,8 +238,12 @@ Frames in which only the text cursor blinks don't count.
 A wait for a still picture resumes only one that ended with a still picture. If the frame is unchanged and no script has
 touched the app or called `objc.send` since, one more look a frame later is enough.
 
+A page can drop a tap that comes right after another, so `fill`, `type` and `press` tap a field in a web page once more if
+it has no focus after about 0.6 s.
+
 **Scrolling to an end** (`app.scrollToEnd`) moves the scroll view under the point by 0.7 of a page at a time, two frames
-each, so every row of a lazy list appears as it does under a finger. The last 120 points are a real swipe: it hides or
+each, so every row of a lazy list appears as it does under a finger. Each page is laid out and committed at once: a busy
+main thread could otherwise get to the next one first. The last 120 points are a real swipe: it hides or
 minimizes bars as a finger does. The scroll indicators go right away instead of 0.8 s later.
 
 ## JavaScriptCore

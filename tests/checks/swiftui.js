@@ -42,12 +42,38 @@ await step('a finger down and up at once, on a main thread that is busy', async 
     await toggle.longPress({ duration: 0 });
     await expect(toggle).toHaveValue(value);
   }
+  const { x, y } = (await toggle.info()).tapPoint;
+  for (const value of ['off', 'on']) {   // busy once UIKit has the touch
+    const tap = app.tap(x, y);
+    await sleep(3);
+    objc.send('NSThread', 'sleepForTimeInterval:', 0.1);
+    await tap;
+    await expect(toggle).toHaveValue(value);
+  }
 });
 
 await step('text field', async () => {
   await app.getByRole('textbox').fill('typed by swiftui.js');
   await expect(app.getByRole('textbox')).toHaveValue('typed by swiftui.js');
   await expect(app.getByRole('textbox')).toBeFocused();
+});
+
+await step('a text field that does not take the focus is tapped once', async () => {
+  const window = objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow');
+  objc.send(window, 'endEditing:', true);
+  await app.waitForIdle();
+  const field = app.getByRole('textbox');
+  const { x, y } = (await field.info()).tapPoint;
+  const view = objc.send(window, 'hitTest:withEvent:', { x, y }, null);
+  const taps = objc.send('NSCountedSet', 'set');
+  const tap = objc.send(objc.send('UITapGestureRecognizer', 'alloc'), 'initWithTarget:action:', taps, 'addObject:');
+  objc.send(window, 'addGestureRecognizer:', tap);
+  objc.send(view, 'setUserInteractionEnabled:', false);
+  const error = await field.fill('x', { timeout: 2000 }).then(() => 'filled', e => e.message);
+  objc.send(view, 'setUserInteractionEnabled:', true);
+  objc.send(window, 'removeGestureRecognizer:', tap);
+  expect(error).toContain("didn't get keyboard focus");
+  expect(Number(objc.send(taps, 'countForObject:', tap))).toBe(1);
 });
 
 await step('navigation link and back', async () => {

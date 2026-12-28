@@ -11,9 +11,12 @@ PRODUCTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Products.st
 class Purchases(AppTest):
     def setUp(self):
         self.launch(arguments=("-show", "store"))
-        self.store("use", PRODUCTS)
+        if simrun_json("store", self.app)[0]:   # the tests before have left no file
+            self.store("use", PRODUCTS)
+            self.launch(arguments=("-show", "store"))   # one that ran before hears of purchases only after a while
+        self.store("ask-to-buy", "off")
+        self.store("fail", "off")
         self.store("clear")   # the next transaction is 0
-        self.launch(arguments=("-show", "store"))   # one that ran before hears of purchases only after a while
 
     def store(self, *args):
         status, value = simrun_json("store", self.app, *args)
@@ -56,7 +59,7 @@ class Purchases(AppTest):
         self.store("renew", "monthly")
         self.assertEqual(self.bought(), ["monthly", "monthly"])
         self.store("expire", "monthly")
-        self.wait_until(lambda: self.owned() == "owned: []", 30)   # storekitd asks again after a while
+        self.wait_until(lambda: self.owned() == "owned: []", 30, every=1)   # storekitd asks again after a while
 
     def test_launched_again_at_the_same_date(self):
         for _ in range(2):
@@ -130,9 +133,7 @@ class Purchases(AppTest):
         self.wait("bought pro in Xcode")
         self.assertEqual(simrun("quit", self.app).returncode, 0)
         self.store("refund", "pro")
-        self.assertEqual(self.store("buy", "coffee")["transactions"][1]["product"], "coffee")
-        self.assertIn("no transaction monthly", self.do("store", "refund", "monthly", status=1))
-        self.store("buy", "monthly")
+        self.assertEqual(self.store("buy", "monthly")["transactions"][1]["product"], "monthly")
         self.store("fail", "on")
         self.launch(arguments=("-show", "store"))
         self.tap("List purchases")

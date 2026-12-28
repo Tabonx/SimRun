@@ -1,4 +1,4 @@
 #!/bin/zsh -f
-# check: own-server timeout=900
+# check: own-server parts=solo,views,duo,cached,sui,watch timeout=900
 # `simrun reload` (docs/hot-reload.md).
-exec $ROOT/tests/reload/test.py
+exec $ROOT/tests/reload/test.py $PART

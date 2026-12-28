@@ -43,14 +43,31 @@ class AppTest(unittest.TestCase):
         simrun("quit", self.app)
 
     def launch(self, *options, arguments=(), **env):
+        self.start(*options, arguments=arguments, **env)
+        self.addCleanup(self.quit)
+
+    def share(self, *options):
+        """The app as the tests of this class before left it, or launched if it ended; whether it is the one from before."""
+        cls = type(self)
+        running = self.described()
+        again = running is not None and running["pid"] == getattr(cls, "shared", None)
+        if not again:
+            self.start(*options)
+            cls.shared = self.described()["pid"]
+            cls.shared_log = self.log_path
+            cls.addClassCleanup(simrun, "quit", self.app)
+        self.log_path = cls.shared_log
+        self.log_start, self.seen = os.path.getsize(self.log_path), 0
+        return again
+
+    def start(self, *options, arguments=(), **env):
         self.quit()
         path = os.path.join(ROOT, "build", "apps", f"{self.app}.app")
         done = simrun("run", "--json", "--detach", "--headless", "--mute", *(["-r", RUNTIME] if RUNTIME else []), *options, path, *arguments,
                       env={**os.environ, **env})
         self.assertEqual(done.returncode, 0, done.stdout)
-        self.addCleanup(self.quit)
         self.log_path = json.loads(done.stdout)["log"]
-        self.seen = 0
+        self.log_start = self.seen = 0
 
     def do(self, command, *args, status=0):
         done = simrun(command, self.app, *args)
@@ -65,6 +82,7 @@ class AppTest(unittest.TestCase):
 
     def log(self):
         with open(self.log_path, errors="replace") as f:
+            f.seek(self.log_start)
             return f.read()
 
     def events(self):
@@ -89,8 +107,8 @@ class AppTest(unittest.TestCase):
     def suspended(self):
         return self.described().get("suspended", False)
 
-    def wait_until(self, what, seconds=10):
+    def wait_until(self, what, seconds=10, every=0.05):
         start = time.time()
         while not what():
             self.assertLess(time.time() - start, seconds)
-            time.sleep(0.05)
+            time.sleep(every)

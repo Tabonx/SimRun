@@ -1,5 +1,6 @@
 // simns.m — a simns per runtime in use, and the Mac-side services each one publishes to its apps (server.h).
 #import "server.h"
+#include "loading.h"
 
 @implementation SRServer (Simns)
 // The simns for `root`, started if there is none yet; nil if it can't be started. It is usable once it has said hello
@@ -32,6 +33,7 @@
   NSString *simns = [SREnvironment simnsPathForPlatform:[SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS];
   NSMutableDictionary *vars = [[SREnvironment simulatorVariablesForRoot:root] mutableCopy];
   vars[@"SIMNS_HOST_SLOT"] = @"0";
+  vars[@"SIMNS_SIMBOX"] = SREnvironment.simboxPath;
   char webInspector[1024];
   simrund_webinspector_path([SRRuntime runtimeAtRoot:root].build.UTF8String ?: "", webInspector, sizeof webInspector);
   vars[@"SIMRUN_WEBINSPECTOR"] = @(webInspector);
@@ -39,12 +41,13 @@
   // storekitd and iconservicesagent find the XPC services they need (src/sim/shims/xpcservices), and storekitd the apps
   // (src/sim/shims/storekitd);
   // contactsd and assetsd are told that the apps may use the contacts and photos (src/sim/shims/tccd);
+  // lsd takes the database of the runtime's apps from the Mac's copy (src/sim/shims/lsd);
   // containermanagerd doesn't delete apps' data containers, which it has no record of, as orphans (src/sim/shims/containermanagerd)
   SRPlatform platform = [SRRuntime runtimeAtRoot:root].platform ?: SRPlatformIOS;
   NSString *lib = [SREnvironment libraryDirectoryForPlatform:platform];
   NSDictionary<NSString *, NSArray *> *inserted = @{
     @"com.apple.wcd": @[ @"wcd" ], @"com.apple.containermanagerd": @[ @"containermanagerd" ],
-    @"com.apple.cfprefsd.xpc.daemon": @[ @"cfprefsd" ], @"com.apple.locationd": @[ @"locationd" ],
+    @"com.apple.cfprefsd.xpc.daemon": @[ @"cfprefsd" ], @"com.apple.locationd": @[ @"locationd" ], @"com.apple.lsd": @[ @"lsd" ],
     @"com.apple.storekitd": @[ @"xpcservices", @"storekitd" ], @"com.apple.contactsd": @[ @"tccd" ], @"com.apple.assetsd": @[ @"tccd" ],
     @"com.apple.webinspectord": @[ @"webinspectord" ], @"com.apple.sharingd": @[ @"sharingd" ], @"com.apple.iconservices.iconservicesagent": @[ @"xpcservices" ],
   };
@@ -83,7 +86,7 @@
     posix_spawn_file_actions_addinherit_np(&fa, i);
   }
   pid_t pid = 0;
-  int r = posix_spawn(&pid, argv[0], &fa, &at, argv, cenv);
+  int r = SpawnLoadingFast(&pid, SREnvironment.simboxPath.fileSystemRepresentation, &fa, &at, argv, cenv);
   mach_ports_register(mach_task_self(), NULL, 0);
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&at);

@@ -279,6 +279,10 @@ $(TBIN)/hubtest: tests/hub/hubtest.m
 $(TBIN)/windowtest: tests/window/windowtest.m
 $(TBIN)/hubtest $(TBIN)/windowtest: $(OFFSCREEN_OBJ) $(REMOTE_STAMP) | $(TBIN) $(REMOTE_NEEDS)
 	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SIMRUND_LINK) -Wl,-rpath,$(abspath vendor) -o $@
+# SpawnLoadingFast with a simbox that is slow. macOS lets others suspend only a program that may be debugged
+$(TBIN)/spawntest: tests/launch/spawntest.c $(call mac_objs,src/sim/shims/template/loading.c src/sim/shims/template/dyld.c) | $(TBIN)
+	$(MACCC) -Wall -Isrc/sim/shims/template $^ -o $@
+	@$(SIGN) --entitlements tests/launch/spawntest.entitlements $@ 2>/dev/null
 $(TBIN)/oldserver: tests/cli/oldserver.m | $(TBIN)
 	$(MACCC) $< -framework Foundation -o $@
 # a viewer without a browser (tests/remote): the same WebRTC, from vendor/
@@ -302,7 +306,7 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@ 2>/dev/null
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/oldserver $(TBIN)/conformances $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/conformances $(TBIN)/probe.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES)) $(if $(REMOTE_NEEDS),$(TBIN)/remotetest)
 
 # ---------------------------------------------------------------- checks
 # A test program that is a check of its own (docs/checks.md): build/checks/<name> from tests/checks/<name>.m; -fmodules

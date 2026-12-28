@@ -86,6 +86,8 @@ static uint32_t kKeyboardSource = 1;
 - (UIEvent *)_touchesEvent;
 - (UIEvent *)_touchesEventForWindow:(UIWindow *)window;
 - (uint32_t)_contextId;
+- (long)_pathIndex;
+- (NSArray<UITouch *> *)touches;
 + (UIWindow *)_windowWithContextId:(uint32_t)contextId;
 - (NSArray<UIWindow *> *)_allWindowsIncludingInternalWindows:(BOOL)internal onlyVisibleWindows:(BOOL)visible;
 @end
@@ -301,6 +303,7 @@ static void SRHIDSend(int finger, int phase, uint64_t ts) {
 // A lift waits until the finger has been down for UIKit for a moment, and what comes after it waits too: a UISwitch
 // ignores a touch shorter than its long press (10 ms), and a main thread that was busy meanwhile gets both at once. The
 // run loop fires timers by their dates, so UIKit's, started before ours, comes first however late both are.
+static const NSTimeInterval kShortestTouch = 0.02;
 static NSTimer *gTouchTimer;   // until then
 static NSMutableArray<dispatch_block_t> *gHeldTouches;
 bool SRHIDHoldsTouches(void) {
@@ -340,7 +343,7 @@ static void SRHIDAwaitTouch(int turns) {   // UIKit drops some touches, so not f
       SRHIDAwaitTouch(turns - 1);
       return;
     }
-    SRHIDStartTouchTimer(0.02, ^{
+    SRHIDStartTouchTimer(kShortestTouch, ^{
       gTouchTimer = nil;
       NSArray<dispatch_block_t> *held = gHeldTouches;
       gHeldTouches = nil;
@@ -368,6 +371,45 @@ static void SRHIDTouchFingerAt(int finger, int phase, float x, float y, uint64_t
 }
 static void SRHIDTouchFingerMain(int finger, int phase, float x, float y) {
   SRHIDTouchFingerAt(finger, phase, x, y, 0);
+}
+
+// A main thread that was blocked gets to UIKit's timer for a long press before a lift that came in the meantime: a tap
+// would be a long press. So a late timer lets what is queued go first, and counts only if the same touch still goes on.
+// Every touch is long enough for a shorter one, such as a UISwitch's, so that counts at once.
+static void (*gEnoughTimeElapsed)(id, SEL, id);
+static void SRHIDEndLongPress(UILongPressGestureRecognizer *press, UITouch *touch, SEL selector, id timer) {
+  if (gHeldTouches) {
+    [gHeldTouches addObject:^{
+      SRHIDEndLongPress(press, touch, selector, timer);
+    }];
+    return;
+  }
+  NSArray<UITouch *> *touches = [press touches];
+  for (UITouch *t in touches) {
+    long finger = [t _pathIndex] - 1;
+    if (finger >= 0 && finger < SRHID_MAX_FINGERS && gFingers[finger].identity && !gFingers[finger].down) {
+      return;   // UIKit has yet to hear of it
+    }
+  }
+  if ([touches containsObject:touch] && press.state == UIGestureRecognizerStatePossible) {
+    gEnoughTimeElapsed(press, selector, timer);
+  }
+}
+static void sr_enoughTimeElapsed(UILongPressGestureRecognizer *self, SEL _cmd, id timer) {
+  UITouch *touch = [self touches].lastObject;
+  if (!touch || self.minimumPressDuration <= kShortestTouch || CACurrentMediaTime() - touch.timestamp - self.minimumPressDuration < 0.01) {
+    gEnoughTimeElapsed(self, _cmd, timer);
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    SRHIDEndLongPress(self, touch, _cmd, timer);
+  });
+}
+static void SRHIDDelayLongPresses(void) {
+  Method m = class_getInstanceMethod(UILongPressGestureRecognizer.class, NSSelectorFromString(@"enoughTimeElapsed:"));
+  if (m) {
+    gEnoughTimeElapsed = (void (*)(id, SEL, id))method_setImplementation(m, (IMP)sr_enoughTimeElapsed);
+  }
 }
 
 void SRHIDTakeTouches(void) {
@@ -1165,6 +1207,7 @@ void SRHIDStart(void) {
   }
   SRHIDNoOfflineDictation();
   SRHIDAnswerAccessibility();
+  SRHIDDelayLongPresses();
   if (!getenv("HID_KEEP_REMOTE_KEYBOARDS")) {
     SRHIDNeutralizeRemoteKeyboards();
   }

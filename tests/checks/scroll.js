@@ -1,8 +1,18 @@
 // check: app=SUI args="-feed YES" timeout=180
-// scrollToEnd goes to the end as a finger would: every row of a lazy list appears, and what loads on the way is scrolled too.
-if (!await app.scrollToEnd()) {
+// scrollToEnd goes to the end as a finger would: every row of a lazy list appears, however busy the main thread is, and
+// what loads on the way is scrolled too.
+let busy = true;
+const work = (async () => {
+  while (busy) {
+    objc.send('NSThread', 'sleepForTimeInterval:', 0.06);
+    await sleep(1);
+  }
+})();
+if (!await app.scrollToEnd({ timeout: 40000 })) {
   throw new Error('the end was not reached');
 }
+busy = false;
+await work;
 await expect(app.getByText('Item 119', { exact: true })).toBeVisible();
 await expect(app.getByText('Seen 120', { exact: true })).toBeVisible();
 

@@ -7,7 +7,7 @@ from system import AppTest, simrun_json
 
 class Intents(AppTest):
     def setUp(self):
-        self.launch()
+        self.share()
 
     def perform(self, *args):
         return json.loads(self.do("intent", *args) or "null")

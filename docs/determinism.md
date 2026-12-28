@@ -113,6 +113,8 @@ sets off happens before the next one is due. The frameworks needed more than tha
   queues, and through a serial queue of each class, shows when it has started.
 - UIKit's animation thread waits for the main thread with a timeout of a few milliseconds. Timeouts are up by the app's
   time.
+- A thread of a low class, such as the one that loads UIKit's accessibility, may get no processor for a minute on a busy Mac.
+  The clock lends one that it waits for a higher priority.
 - A timer fires 0.5 us late. Run loops keep dates in doubles, and Core Animation ignores an animation's end that comes a
   rounding error too early.
 
