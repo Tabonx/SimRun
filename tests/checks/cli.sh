@@ -11,7 +11,7 @@
 # check: covers=WhichRun:src/host/simrun/apps.m,src/host/simrund/server/detached.m,src/host/simrund/server/lookup.m,src/host/simrund/server/record.m,src/host/simrund/server/runs.m
 # check: covers=Interface:src/host/simrun/simrun.m,src/host/simrun/set.m,src/host/simrun/state.m,src/host/simrund/server/,src/host/simrund/run/,src/host/simrund/interface/,src/host/running/,include/simrund_proto.h
 # check: covers=Server:src/host/simrun/client,src/host/simrun/devices.m,include/simrund_proto.h,src/host/simrund/server/main.m,src/host/simrund/server/simrund.m,src/host/simrund/server/clients.m,src/host/simrund/server/devices.m
-# check: covers=Requests:src/host/simrund/server/requests
+# check: covers=Requests:src/host/simrund/server/requests,tests/check.py
 # check: covers=Scripts:src/host/simrun/eval.m,src/host/simrun/inspect.m,src/host/simrund/session/scriptrun,src/host/simrund/session/session,src/host/simrund/session/recorder,src/sim/shims/app/script/
 # check: covers=Scripts:include/protocol.h,src/host/simrund/server/detached.m,src/host/simrund/server/screen.m
 # check: covers=FirstScript:src/sim/shims/app/script/script.m,src/sim/shims/app/script/ax,src/sim/shims/app/accessibility/

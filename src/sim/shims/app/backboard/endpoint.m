@@ -62,23 +62,20 @@ static id SRSinkEndpoint(NSString *mach, NSString *service, NSString *instance) 
   }
   return e;
 }
-static IMP gOrigEndpointForMachName;
-static id sr_endpointForMachName(id self, SEL _cmd, NSString *mach, NSString *service, NSString *instance) {
-  if ([mach isEqualToString:@"com.apple.sessionservices"] && SRProcessRole() == SRRoleApp) {
-    SRSpringBoardAwaitForActivities();
-  }
-  id e = ((id (*)(id, SEL, id, id, id))gOrigEndpointForMachName)(self, _cmd, mach, service, instance);
-  if (!e && [mach isEqualToString:@"com.apple.backboard.hid-services.xpc"] && !getenv("SCENES_NO_SINK")) {
-    VLOG("no %s: in-process sink endpoint for BS service %s", mach.UTF8String, service.UTF8String);
-    e = SRSinkEndpoint(mach, service, instance);
-  }
-  return e;
-}
 
 void SRBackBoardEndpointStart(void) {
   gVerbose = getenv("SCENES_VERBOSE") != NULL;
-  Method m = SRMethod(object_getClass(NSClassFromString(@"BSServiceConnectionEndpoint")), NSSelectorFromString(@"endpointForMachName:service:instance:"), "@@:@@@");
-  if (m) {
-    gOrigEndpointForMachName = method_setImplementation(m, (IMP)sr_endpointForMachName);
-  }
+  SEL sel = NSSelectorFromString(@"endpointForMachName:service:instance:");
+  SRForward(object_getClass(NSClassFromString(@"BSServiceConnectionEndpoint")), sel, original, id (*)(id, SEL, id, id, id),
+            ^id(id self, NSString *mach, NSString *service, NSString *instance) {
+              if ([mach isEqualToString:@"com.apple.sessionservices"] && SRProcessRole() == SRRoleApp) {
+                SRSpringBoardAwaitForActivities();
+              }
+              id e = original(self, sel, mach, service, instance);
+              if (!e && [mach isEqualToString:@"com.apple.backboard.hid-services.xpc"] && !getenv("SCENES_NO_SINK")) {
+                VLOG("no %s: in-process sink endpoint for BS service %s", mach.UTF8String, service.UTF8String);
+                e = SRSinkEndpoint(mach, service, instance);
+              }
+              return e;
+            });
 }

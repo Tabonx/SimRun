@@ -67,24 +67,17 @@ static NSMutableDictionary<NSString *, id> *gImages;
 static NSMutableDictionary<NSString *, NSArray *> *gPendingImages;   // name -> @[ image, tint or NSNull, multiply or NSNull ]
 
 // ---------------------------------------------------------------- the commit hook
-typedef void *(*SRCopyRenderLayerIMP)(id, SEL, void *, uint32_t, uint32_t *);
-static SRCopyRenderLayerIMP gCopyRenderLayer;
-static void *SRCopyRenderLayer(CALayer *self, SEL cmd, void *transaction, uint32_t layerFlags, uint32_t *commitFlags) {
-  if (gHost) {
-    SRNote(self);   // gHost is read without a lock: at worst one commit too many or too few is noted
-  }
-  return gCopyRenderLayer(self, cmd, transaction, layerFlags, commitFlags);
-}
-
+static void *(*gCopyRenderLayer)(id, SEL, void *, uint32_t, uint32_t *);
 // Swizzles the commit hook if the method is there with the arguments it is known to take (pointer, int, pointer:
 // iOS 18–27). NO without it: then the tree is compared whole on a timer.
 static BOOL SRHookCommits(void) {
-  Method m = SRMethod(CALayer.class, NSSelectorFromString(@"_copyRenderLayer:layerFlags:commitFlags:"), "^v@:^vI^I");
-  if (!m) {
-    return NO;
-  }
-  gCopyRenderLayer = (SRCopyRenderLayerIMP)method_setImplementation(m, (IMP)SRCopyRenderLayer);
-  return YES;
+  SEL sel = NSSelectorFromString(@"_copyRenderLayer:layerFlags:commitFlags:");
+  return SRInstall(CALayer.class, sel, SRSave(gCopyRenderLayer), ^void *(CALayer *self, void *transaction, uint32_t layerFlags, uint32_t *commitFlags) {
+    if (gHost) {
+      SRNote(self); // gHost is read without a lock: at worst one commit too many or too few is noted
+    }
+    return gCopyRenderLayer(self, sel, transaction, layerFlags, commitFlags);
+  });
 }
 
 // ---------------------------------------------------------------- reading a layer

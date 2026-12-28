@@ -120,23 +120,19 @@ static void SRPushDeferringChains(void) {
 static BOOL sr_offlineDictation(id self, SEL _cmd, NSString *language, BOOL synchronous) {
   return NO;
 }
-static id (*orig_dictationConnection)(id, SEL);
-static id sr_dictationConnection(id self, SEL _cmd) {   // UIKit loads AssistantServices here
-  id connection = orig_dictationConnection(self, _cmd);
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    Method m = SRMethod([connection class], NSSelectorFromString(@"forcedOfflineDictationIsAvailableForLanguage:synchronous:"), "B@:@B");
-    if (m) {
-      method_setImplementation(m, (IMP)sr_offlineDictation);
-    }
-  });
-  return connection;
-}
 static void SRNoOfflineDictation(void) {
-  Method m = SRMethod(NSClassFromString(@"UIDictationConnection"), NSSelectorFromString(@"connection"), "@@:");
-  if (m) {
-    orig_dictationConnection = (void *)method_setImplementation(m, (IMP)sr_dictationConnection);
-  }
+  SEL sel = NSSelectorFromString(@"connection");
+  SRForward(NSClassFromString(@"UIDictationConnection"), sel, original, id (*)(id, SEL), ^id(id self) { // UIKit loads AssistantServices here
+    id connection = original(self, sel);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+      Method m = SRMethod([connection class], NSSelectorFromString(@"forcedOfflineDictationIsAvailableForLanguage:synchronous:"), "B@:@B");
+      if (m) {
+        method_setImplementation(m, (IMP)sr_offlineDictation);
+      }
+    });
+    return connection;
+  });
 }
 
 // ---------------------------------------------------------------- remote keyboard arbiter

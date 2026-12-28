@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# check: covers=tests/check.py
+# tests/check.py itself, in a checkout with checks of its own and a simrun that does nothing.
+import os, shutil, subprocess, sys, unittest
+
+ROOT = os.path.join(os.environ['TMP'], 'checkout')
+MEET = 'touch $ROOT/{0}; until [[ -e $ROOT/{1} ]]; do sleep 0.05; done\n'
+CHECKS = {
+    'left': '# check: timeout=20 covers=src/pair\n' + MEET.format('left', 'right'),
+    'right': '# check: timeout=20 covers=src/pair\n' + MEET.format('right', 'left'),
+    'broken': '# check: covers=src/broken\necho the reason; exit 3\n',
+    'flaky': '# check: covers=src/flaky\n[[ -e $ROOT/ran ]] || { touch $ROOT/ran; exit 1; }\n',
+    'stuck': '# check: slow timeout=1 covers=src/stuck\nsleep 60\n',
+    'skipped': '# check: slow covers=src/skipped\necho no such thing here; exit 77\n',
+}
+
+
+def write(path, text):
+    path = os.path.join(ROOT, path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        f.write(text)
+    return path
+
+
+def git(*args):
+    return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+
+class Runner(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(shutil.rmtree, ROOT)
+        for name, script in CHECKS.items():
+            write(f'tests/checks/{name}.sh', script)
+            write(f'src/{name}', '')
+        write('src/pair', '')
+        write('.gitignore', '/build/\n')
+        os.chmod(write('build/bin/simrun', '#!/bin/sh\n'), 0o755)
+        shutil.copy(os.path.join(os.environ['ROOT'], 'tests/check.py'), os.path.join(ROOT, 'tests'))
+        git('init', '-q')
+        git('add', '.')
+        base = git('commit-tree', git('write-tree'), '-m', 'base')
+        git('update-ref', 'HEAD', base)
+        git('update-ref', 'refs/remotes/origin/main', base)
+
+    def check(self, *args):
+        # slots of its own, for this check already has one of the Mac's
+        run = f'import check, sys; check.SLOTS_DIR = {ROOT + "/build/slots"!r}; sys.exit(check.main())'
+        done = subprocess.run([sys.executable, '-c', run, *args], env=dict(os.environ, PYTHONPATH=os.path.join(ROOT, 'tests')),
+                              cwd=ROOT, capture_output=True, text=True, timeout=60)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_changed_paths_choose_the_checks(self):
+        self.assertEqual(self.check('--changed', '-l'), (0, 'no check for what has changed\n'))
+        write('src/stuck', 'changed')
+        write('tests/checks/broken.sh', 'exit 0\n')
+        write('docs/new.md', '')
+        self.assertEqual(self.check('--changed', '-l'), (0, 'stuck\nbroken\n'))
+        write('unknown', '')
+        status, output = self.check('--changed', '-l')
+        self.assertIn('no check covers unknown', output)
+        self.assertEqual(output.splitlines()[:-1], ['stuck', 'broken', 'flaky', 'left', 'right'])
+
+    def test_results(self):
+        status, output = self.check('--slow', '-j', '2')
+        self.assertEqual(status, 1, output)
+        self.assertRegex(output, r'the reason')
+        self.assertRegex(output, r'(?m)^FAIL  broken: exit status 3')
+        self.assertRegex(output, r'(?m)^FAIL  stuck: timed out')
+        self.assertRegex(output, r'(?m)^FLAKY  flaky: failed, then passed')
+        self.assertRegex(output, r'(?m)^skip +skipped .*no such thing here')
+        self.assertIn('FAILED: 2 ok, 2 failed, 1 failed, then passed, 1 skipped', output)
+
+    def test_repeat_counts_the_failures(self):
+        status, output = self.check('--repeat', '3', '-j', '1', 'flaky')
+        self.assertEqual(status, 1, output)
+        self.assertRegex(output, r'(?m)^flaky +failed 1 of 3$')
+
+
+unittest.main()
