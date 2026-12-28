@@ -279,9 +279,17 @@ class Locator {
     await internal.tapAt(...tapPoint(e));
     // the first text focus in an app can block its main thread for seconds (hid.md): wait for the focus to land
     const timeout = opts.timeout ?? defaults.timeout;
+    let looks = 0;
     const r = await poll(async () => {
       const { found } = await this._find();
-      return { done: found.length === 1 && found[0].focused };
+      const done = found.length === 1 && found[0].focused;
+      if (!done && ++looks === 10 && found.length === 1) {   // a page may drop a tap that comes right after another
+        const p = native.ax.tapPoint(found[0].ref);
+        if (p && !p.covered && !p.animated) {
+          await internal.tapAt(p.x, p.y);
+        }
+      }
+      return { done };
     }, timeout);
     if (!r.done) {
       throw new Error(`${action}: tapped ${this}, but it didn't get keyboard focus within ${r.waited} ms`);
