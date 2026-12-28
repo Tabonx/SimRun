@@ -119,7 +119,7 @@ class Locator {
       throw r.error;
     }
     if (!r.done) {
-      throw new Error(`waitFor: timed out after ${r.waited} ms waiting for ${this} to be ${state}`);
+      throw new Error(`waitFor: timed out after ${timeout} ms waiting for ${this} to be ${state}`);
     }
   }
 
@@ -241,7 +241,7 @@ class Locator {
         const f = JSON.stringify(e.visibleFrame);
         if (f !== lastFrame) {
           lastFrame = f;
-          return { done: false, animated: true, why: `${internal.describe(e)} keeps moving` };
+          return { done: false, why: `${internal.describe(e)} keeps moving` };
         }
         if (native.ui.transitioning() || native.ui.handlingInput()) {
           return { done: false, why: 'the screen is in the middle of a transition' };
@@ -250,7 +250,7 @@ class Locator {
       if (reach) {
         const p = native.ax.tapPoint(e.ref);
         if (p?.animated) {
-          return { done: false, animated: true, why: `${internal.describe(e)} is in an animation without .allowUserInteraction, in which UIKit drops touches` };
+          return { done: false, why: `${internal.describe(e)} is in an animation without .allowUserInteraction, in which UIKit drops touches` };
         }
         if (!p || p.covered) {
           return { done: false, why: `${internal.describe(e)} is covered by ${p?.covered}${await scroll(e)}; activate() does its action all the same` };
@@ -265,7 +265,7 @@ class Locator {
     if (r.done) {
       return r.element;
     }
-    throw new Error(`${action}: timed out after ${r.waited} ms waiting for ${this}: ${r.why}` + (r.elements ? this._suggestions(r.elements) : ''));
+    throw new Error(`${action}: timed out after ${timeout} ms waiting for ${this}: ${r.why}` + (r.elements ? this._suggestions(r.elements) : ''));
   }
 
   async _focus(action, opts, e) {
@@ -292,7 +292,7 @@ class Locator {
       return { done };
     }, timeout);
     if (!r.done) {
-      throw new Error(`${action}: tapped ${this}, but it didn't get keyboard focus within ${r.waited} ms`);
+      throw new Error(`${action}: tapped ${this}, but it didn't get keyboard focus within ${timeout} ms`);
     }
   }
 

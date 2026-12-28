@@ -42,9 +42,9 @@ simrun eval MyApp "await springboard.getByRole('element', { name: 'MyApp' }).lon
   await springboard.getByRole('button', { name: 'Small widget' }).tap()"   # turns the icon into the widget
 ```
 
-The page of a `WKWebView` is in the snapshot like the rest of the screen, and `getByRole` finds what is in it. With CSS
-selectors, and for Safari's screen or a web sign-in, there is `web`: `web.snapshot()` reads the page,
-`web.fill("#email", "me@example.com")` and `web.click("text=Sign in")` act on it.
+A web page, in a `WKWebView`, Safari's screen or a web sign-in, is in the snapshot like the rest of the screen, and `getByRole`
+finds, taps and fills what is on it. A `<select>` is a button that opens a menu with its options. `web.evaluate(…)` runs
+JavaScript in the page.
 
 Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright's, work too. Give it
 `-s unix:$(simrun webinspector MyApp)` instead of the simulator's `RWI_LISTEN_SOCKET`.

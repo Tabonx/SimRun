@@ -35,8 +35,7 @@ transition or request, up to 2 s.
   gone.
 - `waitForIdle`, screenshots, gestures and everything on a [virtual clock](determinism.md) wait until SimFramebuffer's count of
   frames stands still. A blinking caret doesn't count.
-- While `animations` slows the app, these times grow by as much. The timeout of an action or `expect` starts again while a
-  transition or the element's animation runs, up to ten times.
+- No limit grows while `animations` slows the app: a tap that opens a sheet then returns after 2 s, before the sheet is there.
 - While a view controller has a `transitionCoordinator`, UIKit can drop touches even on an alert whose buttons already answer
   `hitTest:`.
 - A web page can drop a tap that comes right after another. So `fill`, `type` and `press` tap a field there again if it has no
@@ -88,12 +87,9 @@ bundles, a timer applies them 0.5 s after the last, and 189 of 410 categories co
 
 ### Where a tap goes
 
-SwiftUI merges a card and the button on it into one element. A finger and XCUITest tap its middle, VoiceOver does what the button
-does, whose name the element has. `tap()` goes by the name (`axtap.m`). The parts are the element's `automationElements`:
-
-- the button that the element has its identifier from, or whose label is in its label,
-- the first button, if nothing in the middle takes taps, as with a `Menu` in a list row,
-- else the middle.
+SwiftUI merges a card and the button on it into one element. `tap()`, like a finger and XCUITest, taps its middle (`axtap.m`),
+`activate()` does what the button does, as VoiceOver. If nothing in the middle takes taps, the tap goes to the first button without
+a name among the element's `automationElements`, as with a `Menu` in a list row.
 
 The point is hit-tested with UIKit's touches event, as a window that lets touches through may claim them when there is none. If
 another view takes the touch, four other points are tried, then scrolling. What SwiftUI draws over an element in the same hosting

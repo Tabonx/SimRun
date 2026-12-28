@@ -49,13 +49,14 @@ internal.trackAll = (object, name) => {
   return object;
 };
 
-// Tells who guesses at a name, say Playwright's, which there are, where `undefined` would only tell that it's none.
-internal.named = (object, name) => {
+// Tells who guesses at a name, say Playwright's, what to use `instead` or which there are, where `undefined` would only tell
+// that it's none.
+internal.named = (object, name, instead = {}) => {
   const names = Object.getOwnPropertyNames(object).filter(key => !key.startsWith('_') && !(key in Object.prototype));
   return Object.setPrototypeOf(object, new Proxy(Object.prototype, {
     get: (target, key, receiver) => {
       if (typeof key === 'string' && !key.startsWith('_') && !(key in target) && key !== 'then' && key !== 'toJSON') {
-        throw new TypeError(`${name} has no ${key}. ` + (name === 'A locator' && /^getBy|^locator$/.test(key)
+        throw new TypeError(`${name} has no ${key}. ` + (Object.hasOwn(instead, key) ? `Use ${instead[key]}` : name === 'A locator' && /^getBy|^locator$/.test(key)
           ? 'A row doesn\'t contain its buttons: take the button that follows it in app.snapshot(), with app.getByTestId("its #id") or app.ref("e12")'
           : `It has: ${names.join(', ')}`));
       }

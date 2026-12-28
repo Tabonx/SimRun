@@ -19,7 +19,7 @@ const failure = async f => {
 const state = async () => (await app.getByTestId('values').text()).split(' ').map(v => Number.isNaN(parseFloat(v)) ? v : parseFloat(v.replace(',', '.')));
 
 await step('a continuous slider, up, down and to its ends', async () => {
-  for (const value of ['40', '12.5', '0', 25]) {
+  for (const value of ['40', '12.5', '0', '2', 25]) {
     await slider('Volume').fill(value);
     expect(Math.abs((await state())[0] - value)).toBeLessThan(0.5);
   }
@@ -43,7 +43,7 @@ await step('digits that are no number, as text', async () => {
 });
 
 await step('a slider with steps', async () => {
-  for (const value of [10, 0, 6]) {
+  for (const value of [10, 0, 2, 6]) {
     await slider('Level').fill(value);
     expect((await state())[1]).toBe(value);
   }
@@ -63,7 +63,7 @@ await step('no longer than the timeout', async () => {
 });
 
 await step('a UISlider, by its percentage', async () => {
-  for (const [value, balance] of [['80 %', 60], ['25%', -50], ['100', 100], ['0', -100]]) {
+  for (const [value, balance] of [['80 %', 60], ['25%', -50], ['100', 100], ['97', 94], ['0', -100], ['2', -96], ['4', -92]]) {
     await slider('Balance').fill(value);
     expect(Math.abs((await state())[2] - balance)).toBeLessThan(1.5);
   }
@@ -76,9 +76,9 @@ await step('a UISlider, by its percentage', async () => {
 });
 
 await step('a UISlider whose value falls while it rises', async () => {
-  for (const value of ['60', '20 left', '90']) {
+  for (const value of ['60', '20 left', '90', '100', '99', '97']) {
     await slider('Remaining').fill(value);
-    expect(Math.abs(parseFloat((await slider('Remaining').info()).value) - parseFloat(value))).toBeLessThan(1.5);
+    expect(Math.abs(parseFloat((await slider('Remaining').info()).value) - parseFloat(value))).toBe(0);
   }
 });
 

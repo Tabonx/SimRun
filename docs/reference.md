@@ -13,7 +13,7 @@
   watches it and for 5 minutes after. A window that an agent opened counts once a person has brought it to the front.
 - A detached app's output is in `apps/<app>[-<profile>].log` beside SimRun's log. `app.dylib` has stdout written line by line,
   because C would keep back what goes to a file until 4 kB are full.
-- `screenshot` waits until nothing moves, at most 2 s, or 40 s with slowed animations or a slow clock.
+- `screenshot` waits until nothing moves, at most 2 s, or 40 s with a slow clock.
 - `diff` compares one pixel per point. A place has changed if a pixel differs by more than 16 %, or a line of 40 points or a block
   of 5 by 5 by more than 5 %. Antialiasing stays below that. A caret that was left out is listed, since a lone `|` in large type
   looks the same. `--exact` has a tolerance of 4 of 255.

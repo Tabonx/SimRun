@@ -89,7 +89,7 @@ Every action takes `{ timeout }` in ms. The default is 5000, changed with `app.s
 
 | Action | Effect |
 |---|---|
-| `tap()` | Taps the element: its activation point (where VoiceOver taps), or the button in it that it is named after. |
+| `tap()` | Taps the element's activation point, mostly its middle. For a button on a card that is one element with it, tap the button's own ref from the snapshot. |
 | `longPress({ duration = 800 })` | A long press at the same point. |
 | `dragTo(locator, { hold = 550, duration = 500, targetPosition })` | Presses until iOS lifts the element, then moves it onto the other one: reorders rows, moves cards. A row takes the target row's place. Both have to fit on the screen. |
 | `swipe("left", { duration = 300 })` | Swipes over the element, `"left"` for a row's actions. Also `"right"`, `"up"`, `"down"`. |
@@ -250,12 +250,12 @@ expect((await app.waitForOpenedURL()).url).toBe("https://example.com/privacy");
 `springboard` has the locators and `snapshot()` of `app`, for what iOS shows around an app launched with
 `--set springboard=on`: permission alerts, banners, the Home Screen with widgets, Live Activities, the Lock Screen.
 
-`web` drives the page in the web view in front. A selector is CSS, or `text=Sign in`.
+The locators and `snapshot()` of `app` also work on a web page, in Safari's screen and a web sign-in too. `web` reads the page
+in front and runs JavaScript in it. A selector is CSS, or `text=Sign in`.
 
 | | |
 |---|---|
-| `web.snapshot()` | The page as text, with a selector for each control. |
-| `web.click(selector)`, `web.fill(selector, text)`, `web.waitFor(selector)` | They wait for the element. `fill` takes an option of a `<select>` by its value or label. None of them reaches into an `<iframe>`, `app` does if it is of the same site. |
+| `web.waitFor(selector)`, `web.text(selector)` | They wait for the element, but don't reach into an `<iframe>`. `app` does if it is of the same site. |
 | `web.evaluate(code or function, ...args)` | Runs in the page. |
 | `web.url()`, `web.title()` | |
 

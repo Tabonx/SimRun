@@ -41,9 +41,6 @@ NSDictionary<NSString *, NSString *> *SRSettings(void) {
     return [gSettings copy];
   }
 }
-double SRAnimationTimes(void) {
-  return UIAnimationDragCoefficient ? UIAnimationDragCoefficient() : 1;
-}
 
 // What apps ask for whether VoiceOver runs. The Simulator has none.
 static int my_AXSVoiceOverTouchEnabled(void) {

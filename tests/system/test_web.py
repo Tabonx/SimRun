@@ -24,7 +24,8 @@ class Web(AppTest):
         self.launch(arguments=["-url", f"http://localhost:{self.server.server_port}/authorize?state=xyz"])
 
     def sign_in(self, name):
-        self.eval(f"await web.fill('text=Name', {name!r}); await web.click('text=Allow')")
+        self.eval(f"""await app.getByRole('textbox', {{ name: 'Name' }}).fill({name!r});
+                      await app.getByRole('button', {{ name: 'Allow', exact: true }}).tap()""")
         self.wait(f"signed in: systemtest-auth://callback?code=code-for-{name}&state=xyz")
 
     def test_sign_in(self):
@@ -32,8 +33,8 @@ class Web(AppTest):
         alert = self.eval("await app.getByRole('button', { name: 'Continue' }).waitFor(); return app.snapshot()")
         self.assertIn("“SystemTest” Wants to Use “localhost” to Sign In", alert)
         self.tap("Continue")
-        page = self.eval("await web.waitFor('h1'); return web.snapshot()")
-        self.assertIn('- textbox "Name" value="" [input[name="user"]]', page)
+        page = self.eval("await app.getByRole('heading', { name: 'Who are you?' }).waitFor(); return app.snapshot()")
+        self.assertRegex(page, r'(?s)textbox "Name".*button "Allow"')
         self.sign_in("joe")
         # Safari's cookies: another session knows the user, a private one doesn't
         self.tap("Sign in on the web")
@@ -65,7 +66,7 @@ class Web(AppTest):
                                       return web.evaluate("document.querySelector('[name=user]').value")"""), "joe")
         self.tap("Close")
         self.wait("page closed")
-        done = simrun("eval", self.app, "web.click('text=Allow', { timeout: 300 })")
+        done = simrun("eval", self.app, "web.text('h1', { timeout: 300 })")
         self.assertEqual((done.returncode, "no web view is on the screen" in done.stderr), (1, True), done.stderr)
 
 
@@ -158,28 +159,20 @@ class Page(AppTest):
             return `${seen} ${await hits()}`""")
         self.assertEqual(seen, "true,false b20,after,")
 
-    def test_click(self):
-        far = "<style>html { scroll-behavior: smooth }</style><input id=small style='font-size:10px'><div style='height:3000px'></div>"
-        self.assertEqual(self.show(far + "<p id=line><button id=far>Far</button></p>", """
-            await web.click('#far'); await web.click('text=Far');
-            await web.click('#small'); await sleep(1000);   // iOS zooms in to it
-            await web.click('#far');
-            return hits()"""), "far,far,small,far,")
+    def test_tap_scrolls_and_follows_the_zoom(self):
+        far = "<style>html { scroll-behavior: smooth }</style><input id=small aria-label=Small style='font-size:10px'><div style='height:3000px'></div>"
+        self.assertEqual(self.show(far + "<p><button id=far>Far</button></p>", """
+            await button('Far').tap();
+            await app.getByRole('textbox', { name: 'Small' }).tap(); await sleep(1000);   // iOS zooms in to it
+            await button('Far').tap();
+            return hits()"""), "far,small,far,")
 
-    def test_click_waits_for_what_covers_the_page(self):
-        self.launch()
-        done = simrun("eval", self.app, """await web.waitFor('h1');
-            const alert = objc.send("UIAlertController", "alertControllerWithTitle:message:preferredStyle:", "Over it", null, 1);
-            const window = objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow");
-            objc.send(objc.send(window, "rootViewController"), "presentViewController:animated:completion:", alert, false, null);
-            await app.getByText('Over it').waitFor();
-            await web.click('input', { timeout: 500 })""")
-        self.assertIn("a touch on input doesn't reach the page", done.stderr)
-
-    def test_fill_selects_an_option(self):
+    def test_an_option_is_chosen_in_the_menu(self):
         self.assertEqual(self.show("<select><option value=a>Apple<option value=b>Banana</select>", """
-            await web.fill('select', 'Banana');
-            return `${await web.evaluate("document.querySelector('select').value")} ${await app.getByRole('button', { name: 'Apple' }).count()}`"""), "b 0")
+            await app.getByRole('button').filter({ hasText: 'Apple' }).tap();
+            await button('Banana').tap();
+            await expect(app.getByRole('button').filter({ hasText: 'Banana' })).toBeVisible();
+            return web.evaluate("document.querySelector('select').value")"""), "b")
 
 
 class WebInspector(AppTest):

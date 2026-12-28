@@ -34,6 +34,7 @@ await throwsMatching(() => page.getByRole('button').getByText('x'), /no getByTex
 await throwsMatching(() => page.locator('div > a'), /no CSS.*getByRole/);
 await throwsMatching(() => page.snapshot().includes('x'), /gives a promise.*\(await app\.snapshot\(…\)\)\.includes/);
 await throwsMatching(() => expect(page.snapshot()).toContain('x'), /got a promise from app\.snapshot\(\)/);
+await throwsMatching(() => web.click('#save'), /web has no click\. Use app\.getByRole/);
 await throwsMatching(() => expect(toggle).toBeGone(), /has no toBeGone\. It has: toBeVisible/);
 await throwsMatching(() => page.screenshot({ path: 'screen.txt' }), /has to end in \.png/);
 await throwsMatching(() => expect(page.getByRole('button')).not.toBeVisible({ timeout: 100 }), /received: \d+ elements/);
