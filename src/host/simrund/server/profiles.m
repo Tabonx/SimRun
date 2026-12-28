@@ -5,15 +5,42 @@
 static NSString *Trash(void) {
   return [[SREnvironment dataDirectory] stringByAppendingPathComponent:@"States/.trash"];
 }
-void SRDiscard(NSString *path) {
+BOOL SRDiscard(NSString *path) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSString *trash = [Trash() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
   [fm createDirectoryAtPath:Trash() withIntermediateDirectories:YES attributes:nil error:nil];
-  if (rename(path.fileSystemRepresentation, trash.fileSystemRepresentation) == 0) {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-      [fm removeItemAtPath:trash error:nil];
-    });
+  if (rename(path.fileSystemRepresentation, trash.fileSystemRepresentation)) {
+    int why = errno;
+    BOOL gone = access(path.fileSystemRepresentation, F_OK) && errno == ENOENT;
+    errno = why;
+    return gone;
   }
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    [fm removeItemAtPath:trash error:nil];
+  });
+  return YES;
+}
+
+static BOOL Exchange(NSString *one, NSString *other) {
+  const char *a = one.fileSystemRepresentation, *b = other.fileSystemRepresentation;
+  return !renamex_np(a, b, RENAME_SWAP) || (errno == ENOENT && (!rename(a, b) || (errno == ENOENT && !rename(b, a))));
+}
+NSString *SRReplace(NSDictionary<NSString *, NSString *> *replacements, NSString *(^last)(void)) {
+  NSMutableArray<NSString *> *done = [NSMutableArray array];
+  NSString *problem = nil;
+  for (NSString *path in replacements) {
+    [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    if (!Exchange(path, replacements[path])) {
+      problem = [NSString stringWithFormat:@"Can't replace %@: %s", path, strerror(errno)];
+      break;
+    }
+    [done addObject:path];
+  }
+  problem = problem ?: last ? last() : nil;
+  for (NSString *path in problem ? done : @[]) {
+    Exchange(path, replacements[path]);
+  }
+  return problem;
 }
 
 NSString *SRContainerOf(SRRequest *r) {
@@ -42,11 +69,15 @@ NSString *SRContainerOf(SRRequest *r) {
 
 // The cfprefsd that all apps share keeps the preferences of a container by its path, also of one that is gone, and would
 // give them to a new one there: willUseContainerOf: stops it then, not now, as few names are used again.
-- (void)deleteContainerOf:(NSString *)ident profile:(NSString *)profile {
+- (NSString *)deleteContainerOf:(NSString *)ident profile:(NSString *)profile {
   NSString *container = [SREnvironment containerPathForIdentifier:ident profile:profile];
+  if (!SRDiscard(container)) {
+    NSString *problem = [NSString stringWithFormat:@"Can't delete the data of %@ in profile %@: %s", ident, profile ?: @"default", strerror(errno)];
+    LOG(@"%@", problem);
+    return problem;
+  }
   _discarded = _discarded ?: [NSMutableSet set];
   [_discarded addObject:container];
-  SRDiscard(container);
   if (profile) {
     rmdir(container.stringByDeletingLastPathComponent.fileSystemRepresentation);   // fails while there are others
   } else {
@@ -55,9 +86,10 @@ NSString *SRContainerOf(SRRequest *r) {
     [NSFileManager.defaultManager removeItemAtPath:[[SREnvironment dataDirectory] stringByAppendingFormat:@"/Library/Preferences/%@.plist", ident] error:nil];
   }
   LOG(@"deleted the data of %@ in profile %@", ident, profile ?: @"default");
+  return nil;
 }
 
-// `simrun profiles delete`: { deleted, running }, the latter being those it can't delete now.
+// `simrun profiles delete`: { id, deleted }, with the reasons as its error if it couldn't delete all of them.
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
   NSDictionary *err = nil;
   NSString *ident = [self identifierOf:SRString(d, @"app") error:&err];
@@ -81,17 +113,24 @@ NSString *SRContainerOf(SRRequest *r) {
       return SRError(@"failed", @"%@ has no profile \"%@\". It has: %@", ident, pattern, all.count ? [all componentsJoinedByString:@", "] : @"none");
     }
   }
-  NSMutableArray *deleted = [NSMutableArray array], *running = [NSMutableArray array];
+  NSMutableArray *deleted = [NSMutableArray array], *running = [NSMutableArray array], *problems = [NSMutableArray array];
   for (NSString *name in chosen) {
     NSString *profile = [SREnvironment normalizedProfile:name];
     if ([self launchesOf:ident profile:profile].count) {
       [running addObject:name];
     } else {
-      [self deleteContainerOf:ident profile:profile];
-      [deleted addObject:name];
+      NSString *problem = [self deleteContainerOf:ident profile:profile];
+      [problem ? problems : deleted addObject:problem ?: name];
     }
   }
-  return @{ @"id": ident, @"deleted": deleted, @"running": running };
+  if (running.count) {
+    [problems addObject:[NSString stringWithFormat:@"%@ is running in %@: quit it there first", ident, [running componentsJoinedByString:@", "]]];
+  }
+  NSMutableDictionary *reply = [@{ @"id": ident, @"deleted": deleted } mutableCopy];
+  if (problems.count) {
+    [reply addEntriesFromDictionary:SRError(@"failed", @"%@", [problems componentsJoinedByString:@"\n"])];
+  }
+  return reply;
 }
 
 // Deletes the disposable profiles nobody has used for SIMRUN_PROFILE_IDLE seconds (default a week, 0 = never).

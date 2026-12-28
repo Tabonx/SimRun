@@ -110,7 +110,8 @@ final class Controller: UIViewController {
         Task {
             do {
                 let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
-                show("response", "\((response as! HTTPURLResponse).statusCode) \(String(decoding: data, as: UTF8.self))")
+                let http = response as! HTTPURLResponse
+                show("response", "\(http.statusCode) \(String(decoding: data, as: UTF8.self))" + (http.value(forHTTPHeaderField: "Link") ?? ""))
             } catch {
                 show("response", "error \((error as NSError).code)")
             }

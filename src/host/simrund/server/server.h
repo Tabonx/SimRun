@@ -246,12 +246,15 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 @end
 
 // profiles.m
-void SRDiscard(NSString *path);   // moves what is there out of the way and deletes it in its own time
+BOOL SRDiscard(NSString *path);   // moves what is there out of the way and deletes it in its own time; NO, with errno, if it is still there
+// Puts what is at each value at its key and the other way round, nothing for what isn't there, and then runs `last`. All of
+// it, or why not: then everything is where it was.
+NSString *SRReplace(NSDictionary<NSString *, NSString *> *replacements, NSString *(^last)(void));
 NSString *SRContainerOf(SRRequest *r);   // its data container
 @interface SRServer (Profiles)
 - (void)willUseContainerOf:(SRRequest *)r;
 - (void)didUseContainerOf:(SRRequest *)r;
-- (void)deleteContainerOf:(NSString *)ident profile:(NSString *)profile;   // in which it doesn't run
+- (NSString *)deleteContainerOf:(NSString *)ident profile:(NSString *)profile;   // in which it doesn't run; or why it can't
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d;
 - (void)deleteUnusedProfiles;
 - (void)deleteOldCaches;
@@ -269,7 +272,7 @@ NSString *SRContainerOf(SRRequest *r);   // its data container
 - (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err;
 - (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names;
 - (NSDictionary *)saveState:(NSString *)name of:(NSString *)ident profile:(NSString *)profile;   // or an error
-- (void)deleteState:(NSString *)name of:(NSString *)ident;
+- (NSString *)deleteState:(NSString *)name of:(NSString *)ident;   // or why it can't
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client;
 - (NSString *)giveDataTo:(SRRequest *)r;   // `data`, while nothing runs in its profile; or why it can't
 @end

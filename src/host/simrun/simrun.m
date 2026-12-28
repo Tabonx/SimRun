@@ -49,7 +49,7 @@ static const char kUsageText[] =
   "                               2026-01-31T09:30:00Z\n"
   "        --time-zone <name>     the app's time zone, e.g. Europe/Prague\n"
   "        --seed <number>        random numbers and UUIDs that are the same in every run\n"
-  "        --record <file.har>    record the app's HTTP requests and their responses, without credentials\n"
+  "        --record <file.har>    record the app's HTTP requests and their responses; it may hold secrets\n"
   "        --replay <file.har>    answer its HTTP requests from a recording, offline; with --record of the\n"
   "                               same file too, the ones it lacks come from the network and are added\n"
   "        --network <condition>  offline, slow or latency=<ms>,rate=<kB/s>\n"
@@ -636,15 +636,11 @@ static int Profiles(NSArray<NSString *> *args) {
   req[@"delete"] = delete ? [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)] : nil;
   req[@"app"] = rest.firstObject;
   NSDictionary *reply = Request(req, YES);
+  NSArray *deleted = reply[@"deleted"];
   if (reply[@"error"]) {
-    return FailWith(reply, nil);
+    return FailWith(reply, deleted ? @{ @"deleted": deleted } : nil);
   }
   if (delete) {
-    NSArray *deleted = reply[@"deleted"], *running = reply[@"running"];
-    if (running.count) {
-      reply = Error(@"failed", @"%@ is running in %@: quit it there first", reply[@"id"], [running componentsJoinedByString:@", "]);
-      return FailWith(reply, @{ @"deleted": deleted });
-    }
     if (gJSON) {
       PrintJSON(@{ @"deleted": deleted });
     } else {

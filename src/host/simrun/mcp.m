@@ -410,7 +410,7 @@ static NSArray<NSDictionary *> *Tools(void) {
       @"date": Property(@"string", @"The date the app starts at: 2026-01-31, 2026-01-31T09:30 or with a zone. HTTPS keeps working."),
       @"timeZone": Property(@"string", @"The app's time zone, such as America/New_York."),
       @"seed": Property(@"integer", @"Makes the app's random numbers and UUIDs the same in every run."),
-      @"record": Property(@"string", @"Record the app's HTTP traffic into this .har file, without credentials."),
+      @"record": Property(@"string", @"Record the app's HTTP traffic into this .har file. Usual credentials are redacted, others may remain: treat it as sensitive."),
       @"replay": Property(@"string", @"Answer the app's HTTP requests from this recording, offline."),
       @"network": Property(@"string", @"offline, slow, or latency=<ms>,rate=<kB/s>."),
       @"waitFor": waitFor,

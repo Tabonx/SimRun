@@ -42,20 +42,28 @@ static NSString *SRDevice(void) {   // of whom a change is
 }
 
 // Opens a store, { count: of its changes, keys: { key: { value, date, count: when it changed, by } } }. A key without a value
-// was removed. `edit` says whether it changed it.
+// was removed. `edit` says whether it changed it. nil if it can't be read or written.
 static NSMutableDictionary *SROpenStore(NSString *account, NSString *identifier, BOOL (^edit)(NSMutableDictionary *store)) {
   NSString *directory = SRStores(account), *name = [identifier stringByReplacingOccurrencesOfString:@"/" withString:@":"];
   [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:NULL];
   NSString *file = [directory stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"plist"]];
   int lock = open([directory stringByAppendingPathComponent:@".lock"].fileSystemRepresentation, O_CREAT | O_RDWR | O_EXLOCK | O_CLOEXEC, 0644);
-  NSData *data = [NSData dataWithContentsOfFile:file];
-  NSMutableDictionary *store = data ? [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListMutableContainers format:NULL error:NULL] : nil;
-  store = store ?: [@{ @"count": @0, @"keys": [NSMutableDictionary dictionary] } mutableCopy];
-  if (edit && edit(store)) {
-    [[NSPropertyListSerialization dataWithPropertyList:store format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL] writeToFile:file atomically:YES];
+  if (lock < 0) {
+    return nil;
+  }
+  NSError *error = nil;
+  NSData *data = [NSData dataWithContentsOfFile:file options:0 error:&error];
+  NSMutableDictionary *store = data ? [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListMutableContainers format:NULL error:NULL]
+                             : error.code == NSFileReadNoSuchFileError ? [@{ @"count": @0, @"keys": [NSMutableDictionary dictionary] } mutableCopy] : nil;
+  if (store && edit && edit(store) &&
+      ![[NSPropertyListSerialization dataWithPropertyList:store format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL] writeToFile:file atomically:YES]) {
+    store = nil;
   }
   close(lock);
   return store;
+}
+static NSError *SRFailure(NSDictionary *store) {
+  return store ? nil : [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteUnknownError userInfo:@{ NSLocalizedDescriptionKey: @"Can't read or write the simulated iCloud's values" }];
 }
 static void SRPut(NSMutableDictionary *store, NSString *key, id value, NSDate *date) {
   store[@"count"] = @([store[@"count"] integerValue] + 1);
@@ -113,7 +121,11 @@ static NSString *SRTokens(void) {
 @implementation SRKeyValueService
 - (void)tellChanges {
   for (NSString *identifier in self.storeIDs) {
-    NSDictionary *changes = SRChangesSince(self.heard[identifier], SROpenStore(gAccount, identifier, nil));
+    NSDictionary *store = SROpenStore(gAccount, identifier, nil);
+    if (!store) {
+      continue;
+    }
+    NSDictionary *changes = SRChangesSince(self.heard[identifier], store);
     self.heard[identifier] = changes[kToken];
     if (changes[kChange]) {
       [self.connection.remoteObjectProxy storeDidChangeWithStoreID:self.storeIDs[identifier] changeDictionary:changes];
@@ -136,18 +148,20 @@ static NSString *SRTokens(void) {
 }
 - (void)objectForKey:(NSString *)key inStoreWithConfiguration:(id)c reply:(void (^)(id, NSError *))reply {
   dispatch_async(gQueue, ^{
-    reply(SROpenStore(gAccount, [[c storeID] identifier], nil)[@"keys"][key][@"value"], nil);
+    NSDictionary *store = SROpenStore(gAccount, [[c storeID] identifier], nil);
+    reply(store[@"keys"][key][@"value"], SRFailure(store));
   });
 }
 - (void)dictionaryRepresentationForStoreWithConfiguration:(id)c reply:(void (^)(NSDictionary *, NSError *))reply {
   dispatch_async(gQueue, ^{
-    reply(SRValues(SROpenStore(gAccount, [[c storeID] identifier], nil)), nil);
+    NSDictionary *store = SROpenStore(gAccount, [[c storeID] identifier], nil);
+    reply(SRValues(store), SRFailure(store));
   });
 }
 - (void)setObject:(id)value forKey:(NSString *)key inStoreWithConfiguration:(id)c reply:(void (^)(NSError *))reply {
   dispatch_async(gQueue, ^{
     __block BOOL fits = YES;
-    SROpenStore(gAccount, [[c storeID] identifier], ^BOOL(NSMutableDictionary *store) {
+    NSDictionary *written = SROpenStore(gAccount, [[c storeID] identifier], ^BOOL(NSMutableDictionary *store) {
       NSMutableDictionary *values = [SRValues(store) mutableCopy];
       if ([values[key] isEqual:value]) {
         return NO;
@@ -159,19 +173,19 @@ static NSString *SRTokens(void) {
       }
       return fits;
     });
-    reply(fits ? nil : [NSError errorWithDomain:@"SyncedDefaults" code:6666 userInfo:@{ NSLocalizedDescriptionKey: @"The store is full" }]);
+    reply(fits ? SRFailure(written) : [NSError errorWithDomain:@"SyncedDefaults" code:6666 userInfo:@{ NSLocalizedDescriptionKey: @"The store is full" }]);
   });
 }
 - (void)removeObjectForKey:(NSString *)key inStoreWithConfiguration:(id)c reply:(void (^)(NSError *))reply {
   dispatch_async(gQueue, ^{
-    SROpenStore(gAccount, [[c storeID] identifier], ^BOOL(NSMutableDictionary *store) {
+    NSDictionary *written = SROpenStore(gAccount, [[c storeID] identifier], ^BOOL(NSMutableDictionary *store) {
       BOOL there = store[@"keys"][key][@"value"] != nil;
       if (there) {
         SRPut(store, key, nil, NSDate.date);
       }
       return there;
     });
-    reply(nil);
+    reply(SRFailure(written));
   });
 }
 - (void)synchronizeStoreWithConfiguration:(id)c completionHandler:(void (^)(NSError *))reply {
@@ -194,9 +208,9 @@ static NSString *SRTokens(void) {
 - (void)changeDictionarySinceChangeToken:(NSData *)token inStoreWithConfiguration:(id)c reply:(void (^)(NSDictionary *, NSError *))reply {
   dispatch_async(gQueue, ^{
     NSString *identifier = [[c storeID] identifier];
-    NSDictionary *changes = SRChangesSince(token, SROpenStore(gAccount, identifier, nil));
-    self.heard[identifier] = changes[kToken];
-    reply(changes, nil);
+    NSDictionary *store = SROpenStore(gAccount, identifier, nil), *changes = store ? SRChangesSince(token, store) : nil;
+    self.heard[identifier] = changes[kToken] ?: self.heard[identifier];
+    reply(changes, SRFailure(store));
   });
 }
 @end
@@ -207,22 +221,20 @@ static NSString *SRAccountFile(void) {   // SimRun writes it while the app doesn
 }
 
 // The values of a profile that signs in go to the account, but for those the account has newer ones of.
-static void SREnterAccount(void) {
-  gAccount = [NSString stringWithContentsOfFile:SRAccountFile() encoding:NSUTF8StringEncoding error:NULL];
-  if (gWatch) {
-    dispatch_source_cancel(gWatch);
-    gWatch = nil;
+static NSString *SRMerge(NSString *account) {   // or why it can't
+  if (!SROpenStore(account, @"none", nil) || access(SRStores(account).fileSystemRepresentation, W_OK)) {
+    return SRFailure(nil).localizedDescription;
   }
-  if (!gAccount) {
-    return;
+  if (access(SRStores(nil).fileSystemRepresentation, F_OK)) {
+    return nil;
   }
-  NSFileManager *fm = NSFileManager.defaultManager;
-  for (NSString *file in [fm contentsOfDirectoryAtPath:SRStores(nil) error:NULL]) {
+  NSArray<NSString *> *files = [NSFileManager.defaultManager contentsOfDirectoryAtPath:SRStores(nil) error:NULL];
+  for (NSString *file in files) {
     if (![file.pathExtension isEqual:@"plist"]) {
       continue;
     }
     NSDictionary *own = SROpenStore(nil, file.stringByDeletingPathExtension, nil)[@"keys"];
-    SROpenStore(gAccount, file.stringByDeletingPathExtension, ^BOOL(NSMutableDictionary *store) {
+    NSDictionary *merged = own ? SROpenStore(account, file.stringByDeletingPathExtension, ^BOOL(NSMutableDictionary *store) {
       for (NSString *key in own) {
         NSDate *theirs = store[@"keys"][key][@"date"];
         if (own[key][@"value"] && (!theirs || [theirs compare:own[key][@"date"]] == NSOrderedAscending)) {
@@ -230,10 +242,23 @@ static void SREnterAccount(void) {
         }
       }
       return YES;
-    });
+    }) : nil;
+    if (!merged) {
+      return SRFailure(nil).localizedDescription;
+    }
   }
-  [fm removeItemAtPath:SRStores(nil) error:NULL];
-  [fm createDirectoryAtPath:SRStores(gAccount) withIntermediateDirectories:YES attributes:nil error:NULL];
+  return files ? nil : SRFailure(nil).localizedDescription;
+}
+static void SREnterAccount(NSString *account) {
+  gAccount = account;
+  if (gWatch) {
+    dispatch_source_cancel(gWatch);
+    gWatch = nil;
+  }
+  if (!gAccount) {
+    return;
+  }
+  [NSFileManager.defaultManager removeItemAtPath:SRStores(nil) error:NULL];
   int directory = open(SRStores(gAccount).fileSystemRepresentation, O_EVTONLY | O_CLOEXEC);
   if (directory < 0) {
     return;
@@ -248,26 +273,36 @@ static void SREnterAccount(void) {
   dispatch_resume(gWatch);
 }
 
-static void SRSignIn(NSString *account) {   // nil: out
-  if (account == gAccount || [account isEqual:gAccount]) {
-    return;
+static NSString *SRSignIn(NSString *account) {   // nil: out. Or why it can't
+  if (account ? [account isEqual:gAccount] : !gAccount && access(SRAccountFile().fileSystemRepresentation, F_OK)) {
+    return nil;
   }
   [NSFileManager.defaultManager createDirectoryAtPath:SROwnDirectory() withIntermediateDirectories:YES attributes:nil error:NULL];
-  if (account) {
-    [account writeToFile:SRAccountFile() atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-  } else {
-    unlink(SRAccountFile().fileSystemRepresentation);
+  NSString *problem = account ? SRMerge(account) : nil;
+  if (!problem && !(account ? [account writeToFile:SRAccountFile() atomically:YES encoding:NSUTF8StringEncoding error:NULL]
+                            : !unlink(SRAccountFile().fileSystemRepresentation) || errno == ENOENT)) {
+    problem = @"Can't write the simulated iCloud's account";
   }
-  SREnterAccount();
+  if (problem) {
+    return problem;
+  }
+  SREnterAccount(account);
   [gServices.allObjects makeObjectsPerformSelector:@selector(tellAccount)];
   [gServices.allObjects makeObjectsPerformSelector:@selector(tellChanges)];
+  return nil;
 }
 
 void SRiCloudStart(void) {
   gQueue = dispatch_queue_create("dev.simrun.icloud", DISPATCH_QUEUE_SERIAL);
   gServices = [NSHashTable weakObjectsHashTable];
   dispatch_async(gQueue, ^{
-    SREnterAccount();
+    NSString *account = [NSString stringWithContentsOfFile:SRAccountFile() encoding:NSUTF8StringEncoding error:NULL];
+    NSString *problem = account ? SRMerge(account) : nil;
+    if (problem) {
+      fprintf(stderr, "[icloud] not signed in as %s: %s\n", account.UTF8String, problem.UTF8String);
+    } else {
+      SREnterAccount(account);
+    }
   });
   SRStandInFor(@"com.apple.kvsd", ^(NSXPCConnection *connection) {
     SRKeyValueService *service = [SRKeyValueService new];
@@ -289,12 +324,9 @@ void SRiCloudStart(void) {
       return;
     }
     dispatch_async(gQueue, ^{
-      if (action) {
-        SRSignIn(account);
-      }
-      NSString *now = gAccount;
+      NSString *problem = action ? SRSignIn(account) : nil, *now = gAccount;
       dispatch_async(dispatch_get_main_queue(), ^{
-        reply(now ? @{ @"account": now } : @{}, nil);
+        reply(problem ? nil : now ? @{ @"account": now } : @{}, problem);
       });
     });
   });
