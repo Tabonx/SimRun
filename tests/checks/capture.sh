@@ -64,7 +64,7 @@ NETWORK_RECORD=$TMP/flow.har capture -o refused $APPS/SUI.app
 mkdir kept
 touch kept/sheet-1-details.png kept/sheet-1.png
 NETWORK_RECORD= capture -o kept -d 'iPhone 17 Pro' -d 'iPhone 17 Pro' --set appearance=dark,dark $APPS/SUI.app || fail "the same device and value twice"
-[[ -s kept/screen.png ]] || fail "a name for what doesn't vary: $(ls kept)"
+[[ $(cd kept; echo *dark*) == "iPhone-17-Pro-dark.png iPhone-17-Pro-dark.txt" ]] || fail "the names of what was given twice: $(ls kept)"
 [[ -e kept/sheet-1-details.png && ! -e kept/sheet-1.png ]] || fail "what is a sheet of an earlier capture"
 fi
 if [[ ${PART:-states} == states ]]; then

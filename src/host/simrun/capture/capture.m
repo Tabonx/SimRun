@@ -92,8 +92,7 @@ static NSArray<NSString *> *Once(NSArray<NSString *> *given) {
 // tell it from the others.
 static NSArray<NSDictionary *> *Variants(NSArray<NSString *> *devices, NSArray<NSString *> *set) {
   NSMutableArray<NSDictionary *> *variants = [NSMutableArray array];
-  devices = Once(devices ?: @[]);
-  for (NSString *device in devices) {
+  for (NSString *device in Once(devices ?: @[])) {
     [variants addObject:@{ @"device": device, @"settings": @{}, @"parts": devices.count > 1 ? @[ device ] : @[] }];
   }
   if (!variants.count) {
@@ -102,10 +101,10 @@ static NSArray<NSDictionary *> *Variants(NSArray<NSString *> *devices, NSArray<N
   for (NSString *pair in set) {
     NSUInteger eq = [pair rangeOfString:@"="].location;
     NSString *key = [pair substringToIndex:eq];
-    NSArray<NSString *> *values = Once([[pair substringFromIndex:eq + 1] componentsSeparatedByString:@","]);
+    NSArray<NSString *> *values = [[pair substringFromIndex:eq + 1] componentsSeparatedByString:@","];
     NSMutableArray *more = [NSMutableArray array];
     for (NSDictionary *variant in variants) {
-      for (NSString *value in values) {
+      for (NSString *value in Once(values)) {
         NSMutableDictionary *v = [variant mutableCopy], *settings = [variant[@"settings"] mutableCopy];
         settings[key] = value;
         v[@"settings"] = settings;
