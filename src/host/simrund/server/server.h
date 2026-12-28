@@ -8,6 +8,7 @@
 //   simns.m     a simns per runtime, and the Mac-side services published in each
 //   launch.m    launching an app: its environment, its namespace, its session
 //   clients.m   the socket: `simrun`'s requests (simrund_proto.h)
+//   lookup.m    which run a request means
 //   system.m    what iOS does to an app: openurl, background, push… (docs/system.md)
 //   inspector.m the inspector at a run's window, with a tab for each of these:
 //   conditions.m what an app runs under, and how a person changes it
@@ -235,13 +236,11 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 - (void)runDetached:(NSDictionary *)d client:(SRClient *)client;
 - (void)relaunch:(NSDictionary *)d client:(SRClient *)client;
 - (void)evalRequest:(NSDictionary *)d client:(SRClient *)client;
-- (NSDictionary *)logsRequest:(NSDictionary *)d;
+- (void)logsRequest:(NSDictionary *)d client:(SRClient *)client;
 - (NSDictionary *)describeExit:(SRRequest *)r;   // { exit, log? } (simrund_proto.h)
 - (NSString *)openLogOf:(SRRequest *)r;          // its output goes to a file from the start; or why it can't
 - (void)quit:(SRRequest *)r after:(pid_t)pid;    // when process `pid` ends (0: none)
 - (void)tell:(SRClient *)client goneApp:(SRRequest *)r when:(NSString *)when;   // once it is known why
-// The app that exited last among those `spec` names, unless one is running.
-- (SRRequest *)endedInstanceMatching:(NSString *)spec profile:(NSString *)profile;
 @end
 
 // profiles.m
@@ -310,13 +309,18 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name);   // 
 - (void)validateTab:(NSMenuItem *)item of:(SRRequest *)r;
 @end
 
-@interface SRServer (Clients)
-- (BOOL)startListening;
+@interface SRServer (Lookup)
 - (NSArray<SRRequest *> *)runningInstances;
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // to use it
 - (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client error:(NSDictionary **)err;   // for the client to use it
 - (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile error:(NSDictionary **)err;   // which is no use
+// `ended`: with none running, the one that exited last among those it names. Several running are ambiguous, and have none.
+- (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile ended:(SRRequest **)ended error:(NSDictionary **)err;
 - (SRRequest *)instanceMatching:(NSString *)spec profile:(NSString *)profile among:(NSArray<SRRequest *> *)instances error:(NSDictionary **)err;
+@end
+
+@interface SRServer (Clients)
+- (BOOL)startListening;
 - (NSDictionary *)describeInstance:(SRRequest *)r;
 - (NSString *)prepareClientRun:(SRRequest *)r request:(NSDictionary *)d;
 @end

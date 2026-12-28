@@ -554,6 +554,23 @@ class Names(unittest.TestCase):
             self.assertEqual(simrun(command, "one/Named.app", cwd=self.directory).returncode, 0, command)
 
 
+class WhichRun(unittest.TestCase):
+    def tearDown(self):
+        for app in simrun_json("list")[1]["apps"]:
+            simrun("quit", str(app["pid"]))
+
+    def test_a_name_of_two_runs_never_means_one_that_has_ended(self):
+        launch("-p", "ended", FAIL_TEST)
+        simrun("quit", "FailTest")
+        live = {launch("-p", profile, FAIL_TEST)[1]["pid"] for profile in ("one", "two")}
+        for command in (["logs", "FailTest"], ["relaunch", "FailTest"], ["openurl", "FailTest", "failtest://x"], ["notifications", "FailTest", "tap"]):
+            with self.subTest(command[0]):
+                status, reply = simrun_json(*command)
+                self.assertEqual((status, reply.get("error", {}).get("code")), (4, "ambiguous_app"), reply)
+        self.assertEqual({app["pid"] for app in simrun_json("list")[1]["apps"]}, live)
+        self.assertEqual(simrun_json("logs", "FailTest", "-p", "ended")[1]["exit"]["reason"], "was quit")
+
+
 class Interface(unittest.TestCase):
     """what a person's click in the interface asks of the server"""
 

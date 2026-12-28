@@ -195,12 +195,12 @@ static NSArray<NSString *> *Called(NSString *name) {
   NSString *app = SRString(d, @"app") ?: SRString(d, @"instance"), *given = SRString(d, @"profile");
   if (!given && !app.absolutePath) {
     NSDictionary *none = nil;
-    SRRequest *r = [self instanceMatching:app profile:nil among:[self runningInstances] error:&none];
-    if (!r && [none[@"code"] isEqual:@"ambiguous_app"]) {
+    SRRequest *ended = nil, *r = [self instanceToLookAt:app profile:nil ended:&ended error:&none];
+    if ([none[@"code"] isEqual:@"ambiguous_app"]) {
       *err = none;
       return nil;
     }
-    *profile = (r ?: [self endedInstanceMatching:app profile:nil]).profile;
+    *profile = (r ?: ended).profile;
   }
   NSString *ident = [self identifierOf:app error:err];
   *profile = given && ident ? [SREnvironment profile:given of:ident] : *profile;

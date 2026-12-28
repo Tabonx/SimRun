@@ -361,12 +361,12 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
 
 - (void)relaunch:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
-  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err]
-      ?: [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")];
+  SRRequest *ended = nil, *r = [self instanceToLookAt:SRString(d, @"instance") profile:SRString(d, @"profile") ended:&ended error:&err] ?: ended;
   if (!r) {
     [client finish:err];
     return;
   }
+  [r askedFor];
   NSMutableDictionary *again = [[self requestAsLaunched:r] mutableCopy];
   again[@"caller"] = d[@"owner"] ? SRString(d, @"owner") ?: @"" : nil;   // an older simrun doesn't say who asks
   again[@"waitFor"] = d[@"waitFor"];
@@ -376,31 +376,27 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
 }
 
 // ---------------------------------------------------------------- logs
-- (SRRequest *)endedInstanceMatching:(NSString *)spec profile:(NSString *)profile {
-  for (SRRequest *r in _ended.reverseObjectEnumerator) {
-    if ([self instanceMatching:spec profile:profile among:@[ r ] error:nil]) {
-      return r;
-    }
-  }
-  return nil;
-}
-
-- (NSDictionary *)logsRequest:(NSDictionary *)d {
+- (void)logsRequest:(NSDictionary *)d client:(SRClient *)client {
   NSDictionary *err = nil;
-  SRRequest *r = [self instanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile") error:&err];
-  NSMutableDictionary *reply = [NSMutableDictionary dictionary];
+  SRRequest *ended = nil, *r = [self instanceToLookAt:SRString(d, @"instance") profile:SRString(d, @"profile") ended:&ended error:&err] ?: ended;
   if (!r) {
-    r = [self endedInstanceMatching:SRString(d, @"instance") profile:SRString(d, @"profile")];
-    if (!r) {
-      return err;
+    [client finish:err];
+    return;
+  }
+  [r askedFor];
+  void (^answer)(void) = ^{
+    NSMutableDictionary *reply = [[self describeInstance:r] mutableCopy];
+    [reply addEntriesFromDictionary:ended ? [self describeExit:ended] : @{}];
+    if (!r.logPath) {
+      [reply addEntriesFromDictionary:SRError(@"no_log", @"%@'s output goes to the terminal that ran it; `simrun run --detach` keeps it in a log", r.title)];
     }
-    [reply addEntriesFromDictionary:[self describeExit:r]];
+    [client finish:reply];
+  };
+  if (r.crash) {
+    [r.crash whenExplained:answer];
+  } else {
+    answer();
   }
-  [reply addEntriesFromDictionary:[self describeInstance:r]];
-  if (!reply[@"log"]) {
-    return SRError(@"no_log", @"%@'s output goes to the terminal that ran it; `simrun run --detach` keeps it in a log", r.title);
-  }
-  return reply;
 }
 
 // ---------------------------------------------------------------- eval
