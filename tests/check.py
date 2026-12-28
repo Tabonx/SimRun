@@ -12,7 +12,7 @@ KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts'}
 UNKNOWN_TIME = 10
 SLOTS = max(2, (os.cpu_count() or 4) * 4 // 3)   # they also wait a lot. Checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/simrun-check-slots'
-FEW = 5   # failures that may be flakes; more of them are a break, and not run again
+FEW = 5   # failures that may be flakes; more of them are a break, also those that then passed
 # seconds of the long ones, until this checkout has a run of its own (build/check-times.json)
 FIRST_TIMES = {
     'animations': 26, 'build-build': 42, 'build-rebuild': 40, 'capture-states': 36, 'conditions': 28, 'home-activity': 37, 'home-widget': 30, 'launch': 38,
@@ -567,39 +567,44 @@ def main():
     print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {runtimes}, "
           f"{args.jobs} at a time, load {os.getloadavg()[0]:.1f}", flush=True)
 
-    def report(future):
-        check, result, why, took = future.result()
-        results.append((check, result, why))
-        print(f"{result:4}  {check.label:28} {took:6.1f} s{'  ' + why if why else ''}", flush=True)
-        if result == 'FAIL':
-            explain(check, why)
-        elif result == 'ok' and not args.test and not check.label.endswith('.again'):
-            times.update(check.test_times() if check.tests else {'-'.join(filter(None, [check.name, check.env.get('PART')])): round(took, 1)})
+    failed, flaky, left, lock = [], [], [], threading.Lock()
 
-    def run(group, jobs):
-        with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-            try:
-                for f in concurrent.futures.as_completed([pool.submit(c.runner.run, c) for c in group]):
-                    report(f)
-            except BaseException:
-                pool.shutdown(wait=False, cancel_futures=True)
-                for r in runners:
-                    r.end_all()
-                raise
-    left, flaky = [], []
+    def report(check, result, why, took):
+        with lock:
+            print(f"{result:4}  {check.label:28} {took:6.1f} s{'  ' + why if why else ''}", flush=True)
+            if result == 'FAIL':
+                explain(check, why)
+            elif result == 'ok' and not args.test and not check.label.endswith('.again'):
+                times.update(check.test_times() if check.tests else {'-'.join(filter(None, [check.name, check.env.get('PART')])): round(took, 1)})
+
+    def run(check):
+        ran = check.runner.run(check)
+        if check.runner.stopping:
+            return
+        report(*ran)
+        results.append(ran[:3])
+        if ran[1] == 'FAIL':
+            failed.append(ran[0])
+            if args.repeat == 1 and len(failed) <= FEW:   # at once, in the same place of the pool
+                again = check.runner.run(check.again())
+                report(*again)
+                if again[1] != 'FAIL':
+                    flaky.append(ran[:3])
+
     try:
         for round_ in rounds:
-            run(round_, args.jobs)
-        failed = [r for r in results if r[1] == 'FAIL']
-        if args.repeat == 1 and 0 < len(failed) <= FEW:
-            print('\nWhat failed, once more:', flush=True)
-            before = {c.label: (c, r, why) for c, r, why in failed}
-            results[:] = [r for r in results if r not in failed]
-            run([c.again() for c, _, _ in failed], args.jobs)
-            for again in [r for r in results if r[0].label.endswith('.again')]:
-                results.remove(again)
-                first = before[again[0].label[:-len('.again')]]
-                (results if again[1] == 'FAIL' else flaky).append(first)
+            with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+                try:
+                    for f in concurrent.futures.as_completed([pool.submit(run, c) for c in round_]):
+                        f.result()
+                except BaseException:
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    for r in runners:
+                        r.end_all()
+                    raise
+        if len(failed) > FEW:
+            flaky = []
+        results = [r for r in results if r not in flaky]
     finally:
         left = [l for r in runners for l in r.close()]
         with open(TIMES, 'w', encoding='utf-8') as f:

@@ -15,8 +15,9 @@ It exits 1 if a check fails, and prints why with the end of its output as soon a
 `build/check-results/<name>/` (`<name>-<runtime>/` with several runtimes, `<name>.<round>/` with `REPEAT`): its output, the
 app's, a screenshot and a snapshot of the screen for a script that failed.
 
-Up to five failed checks run once more at the end (`<name>.again/`). One that then passes is reported as
-`FLAKY`, "failed, then passed", and doesn't fail the run. It still has a cause: look for it with `REPEAT`.
+A check that fails runs once more at once (`<name>.again/`). If it then passes, it is reported as `FLAKY`, "failed, then
+passed", and doesn't fail the run. It still has a cause: look for it with `REPEAT`. From the sixth failure on nothing runs
+again, and all of them count as failed.
 
 All runs on a Mac share four slots for every three cores, for checks also wait, and a check takes one. So two suites at once
 take longer instead of failing. A check's time limit starts when it has its slot.
