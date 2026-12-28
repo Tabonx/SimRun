@@ -24,52 +24,28 @@ const distance = (...texts) => {
   return left || (isNumber ? left : NaN);
 };
 
-// The thumb of a UISlider under a finger. It doesn't go exactly where the finger goes, nor is it known which value is
-// where, so each move is made from what the last ones did. A thumb that still slides to its step would be caught on its
-// way, and one in a list lets go of a finger that starts with a leap (iOS 26).
-const drag = async (look, slider, deadline) => {
-  await internal.waitForIdle();
-  const { from, to, at: start } = slider(), length = Math.hypot(to.x - from.x, to.y - from.y);
-  let at = start, way = at, { left } = await look(), slope;   // slope: how much the value changes from end to end
-  let part = 1;   // of the way that is left: half as much each time it was too much, as "80 %" is rounded
-  let lost = false;   // the finger is as far as it goes, the thumb isn't
-  const touch = (phase, way, off = 0) => native.ui.touch(0, phase, from.x + (to.x - from.x) * way + off, from.y + (to.y - from.y) * way);
-  const spare = 60 / length;   // the thumb stays behind the finger by the way that made it a drag
-  const first = at <= 0 ? 0.1 : at >= 1 ? -0.1 : Math.sign(left) * 0.1;
-  touch(1, way);
-  try {
-    for (let moves = 0; left && moves < 20 && native.clock.uptime() < deadline; moves++) {
-      const ahead = slope ? left / slope * part : first, last = way;
-      if (ahead > 0 ? at >= 1 : at <= 0) {
-        break;
-      }
-      way = Math.min(Math.max(way + Math.min(Math.max(at + ahead, 0), 1) - at, -spare), 1 + spare);
-      lost = way === last;
-      if (lost) {
-        break;
-      }
-      const steps = moves ? 1 : 10;
-      for (let i = 1; i <= steps; i++) {
-        touch(2, last + (way - last) * i / steps);
-        await internal.sleep(i < steps ? 16 : 50);
-      }
-      const before = { at, left };
-      ({ at } = slider());
-      ({ left } = await look());
-      if (Math.abs(at - before.at) > 0.02 && left !== before.left) {
-        slope = (before.left - left) / (at - before.at);
-      }
-      part /= left * before.left < 0 ? 2 : 1;
+// A UISlider, set to where its value should be. Which value is where isn't known: each try goes as far as the last one says
+// is left, until there is one on each side of the value, then between the two. A slider with steps goes to the nearest by itself.
+const slide = async (look, deadline) => {
+  let { ref, left } = await look(), at = native.ax.slider(ref), by = at < 0.5 ? 0.1 : -0.1, halve = false;
+  const sides = { [left > 0]: { at, left } };
+  while (left && native.clock.uptime() < deadline) {
+    const { true: a, false: b } = sides, between = a && b, before = { at, left };
+    halve = between && !halve;   // the shown value is rounded, so its proportion alone may never get there
+    const to = between ? a.at + (b.at - a.at) * (halve ? 0.5 : a.left / (a.left - b.left)) : Math.min(Math.max(at + by, 0), 1);
+    if (between ? Math.abs(a.at - b.at) < 1e-6 : to === at) {
+      break;
     }
-    for (let i = 1; i <= 12; i++) {   // UIKit lets it fly on after a finger that moved a lot in its last touches
-      touch(2, way, i % 2 ? 0.01 : 0);
-      await internal.sleep(16);
+    native.ax.slide(ref, to);
+    await internal.sleep(50);   // SwiftUI shows the value a frame later
+    ({ ref, left } = await look());
+    at = native.ax.slider(ref) ?? to;
+    if (halve && (at === a.at || at === b.at)) {   // no step between them
+      break;
     }
-  } finally {
-    touch(3, way);
+    sides[left > 0] = { at, left };
+    by = left === before.left || at === before.at ? by * 2 : (at - before.at) * left / (before.left - left);
   }
-  // a point of the finger more or less
-  return { near: Math.abs(slope) / length || 0, lost };
 };
 
 // VoiceOver's swipes up and down, until the value is there, was passed, or comes again (a wheel that goes around).
@@ -88,7 +64,6 @@ const step = async (look, deadline) => {
       break;
     }
   }
-  return { near: 0 };
 };
 
 internal.adjust = async (locator, element, wanted, timeout) => {
@@ -107,17 +82,15 @@ internal.adjust = async (locator, element, wanted, timeout) => {
     throw new Error(`fill: ${internal.describe(element)} ${why}`);
   };
   const values = () => `It takes values such as ${[...seen].filter(Boolean).slice(0, 20).join(', ')}`;
-  const { ref, left, value } = await look(), slider = () => native.ax.slider(ref);
-  if (!wanted.trim() || (slider() && Number.isNaN(localized(wanted)) && !Number.isNaN(localized(value)) && left !== 0)) {
+  const { ref, left, value } = await look(), slides = native.ax.slider(ref) !== undefined;
+  if (!wanted.trim() || (slides && Number.isNaN(localized(wanted)) && !Number.isNaN(localized(value)) && left !== 0)) {
     fail(`can't be ${internal.formatJSON(wanted)}. ${values()}`);
   }
-  const { near, lost } = left === 0 ? { near: 0 } : left && slider() ? await drag(look, slider, deadline) : await step(look, deadline);
-  const { done } = await internal.poll(async () => ({ done: Math.abs((await look()).left) <= near }), 500);
-  if (done) {
-    return;
+  if (left !== 0) {
+    await (left && slides ? slide : step)(look, deadline);
   }
-  if (lost) {
-    fail('doesn\'t follow a finger on its thumb');
+  if ((await internal.poll(async () => ({ done: (await look()).left === 0 }), 500)).done) {
+    return;
   }
   if (native.clock.uptime() > deadline) {
     fail(`isn't ${internal.formatJSON(wanted)} after ${timeout} ms. ${values()}`);

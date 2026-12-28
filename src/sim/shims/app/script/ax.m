@@ -548,6 +548,11 @@ static BOOL SRScrollIntoView(id e, BOOL again) {
   return around.count > 0;
 }
 
+static UISlider *SRSliderOf(NSString *ref) {
+  UISlider *slider = [gElementOf objectForKey:ref];
+  return [slider isKindOfClass:UISlider.class] && slider.maximumValue > slider.minimumValue ? slider : nil;
+}
+
 void SRInstallAXBindings(JSValue *native) {
   Class V = SRJSValueClass();
   JSValue *ax = [V valueWithNewObjectInContext:native.context];
@@ -642,20 +647,18 @@ void SRInstallAXBindings(JSValue *native) {
       [e accessibilityDecrement];
     }
   };
-  // slider(ref): where a UISlider's thumb is at its least and at its greatest value, and how far between them it is now
-  // (0 to 1); null for other elements
+  // slider(ref): how far a UISlider is between its least and its greatest value, 0 to 1; undefined for other elements
   ax[@"slider"] = ^JSValue *(NSString *ref) {
-    UISlider *slider = [gElementOf objectForKey:ref];
-    if (![slider isKindOfClass:UISlider.class] || slider.maximumValue <= slider.minimumValue) {
-      return SRToJS(nil);
-    }
-    CGRect bounds = slider.bounds, track = [slider trackRectForBounds:bounds];
-    NSDictionary * (^thumb)(float) = ^NSDictionary *(float value) {
-      CGRect r = [slider convertRect:[slider thumbRectForBounds:bounds trackRect:track value:value] toCoordinateSpace:slider.window.screen.coordinateSpace];
-      return @{ @"x": @(CGRectGetMidX(r)), @"y": @(CGRectGetMidY(r)) };
-    };
-    return SRToJS(@{ @"from": thumb(slider.minimumValue), @"to": thumb(slider.maximumValue),
-                     @"at": @((slider.value - slider.minimumValue) / (slider.maximumValue - slider.minimumValue)) });
+    UISlider *slider = SRSliderOf(ref);
+    return SRToJS(slider ? @((slider.value - slider.minimumValue) / (slider.maximumValue - slider.minimumValue)) : nil);
+  };
+  // slide(ref, at): sets it, with the events that a finger sends
+  ax[@"slide"] = ^(NSString *ref, double at) {
+    UISlider *slider = SRSliderOf(ref);
+    [slider sendActionsForControlEvents:UIControlEventTouchDown];
+    slider.value = slider.minimumValue + (float)at * (slider.maximumValue - slider.minimumValue);
+    [slider sendActionsForControlEvents:UIControlEventValueChanged];
+    [slider sendActionsForControlEvents:UIControlEventTouchUpInside];
   };
   native[@"ax"] = ax;
 }
