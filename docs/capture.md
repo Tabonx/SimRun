@@ -56,6 +56,7 @@ what stands around it.
 - When a state fails there is `<state>-failed.png`, the screen at that moment.
 - The apps and their profiles are gone afterwards. When the capture is killed, the apps end with it, and SimRun deletes the
   `capture-…` profiles once they have been unused for a week, or `simrun profiles delete MyApp 'capture-*'` does at once.
+  It leaves those of a capture that still runs, and says so with exit status 1.
 
 ## --against
 

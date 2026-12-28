@@ -359,7 +359,7 @@ int Capture(NSArray<NSString *> *args) {
   NSString *seed = [this stringByAppendingString:@"-seed"];
   if (from) {
     NSArray *profiles = [[shots valueForKey:@"profile"] arrayByAddingObject:seed];
-    NSDictionary *copied = Request(@{ @"action": @"profiles", @"app": app, @"copy": from, @"to": profiles }, YES);
+    NSDictionary *copied = Request(@{ @"action": @"profiles", @"app": app, @"copy": from, @"to": profiles, @"while": run[@"while"] }, YES);
     if (copied[@"error"]) {
       return FailWith(copied, nil);
     }
@@ -373,7 +373,7 @@ int Capture(NSArray<NSString *> *args) {
       for (int try = 0; try < 2; try++) {   // what comes late, such as a photo, is there the second time
         if (try) {
           NSString *again = [shot.profile stringByAppendingString:@"-again"];
-          NSDictionary *copied = from ? Request(@{ @"action": @"profiles", @"app": app, @"copy": seed, @"to": @[ again ] }, NO) : @{};
+          NSDictionary *copied = from ? Request(@{ @"action": @"profiles", @"app": app, @"copy": seed, @"to": @[ again ], @"while": run[@"while"] }, NO) : @{};
           if (!copied || copied[@"error"]) {
             NSString *why = [@"not taken once more: " stringByAppendingString:copied[@"error"] ?: @"no answer from SimRun"];
             shot.notes = [shot.notes ?: @[] arrayByAddingObject:why];
@@ -396,7 +396,7 @@ int Capture(NSArray<NSString *> *args) {
     }];
   }
   [queue waitUntilAllOperationsAreFinished];
-  Request(@{ @"action": @"profiles", @"app": app, @"delete": @[ [this stringByAppendingString:@"-*"] ] }, NO);
+  Request(@{ @"action": @"profiles", @"app": app, @"delete": @[ [this stringByAppendingString:@"-*"] ], @"while": run[@"while"] }, NO);
 
   NSMutableArray *pictures = [NSMutableArray array], *rows = [NSMutableArray array];
   NSUInteger failed = 0, changed = 0;

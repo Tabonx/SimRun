@@ -97,6 +97,10 @@ NSString *SRContainerOf(SRRequest *r) {
     return err;
   }
   if (d[@"copy"]) {
+    _copiedFor = _copiedFor ?: [NSMutableDictionary dictionary];
+    for (NSString *name in d[@"to"]) {
+      _copiedFor[[SREnvironment containerPathForIdentifier:ident profile:name]] = d[@"while"];
+    }
     return [self copyProfile:SRString(d, @"copy") of:ident to:d[@"to"]];
   }
   NSArray<NSString *> *all = [SREnvironment profilesForIdentifier:ident];
@@ -116,7 +120,9 @@ NSString *SRContainerOf(SRRequest *r) {
   NSMutableArray *deleted = [NSMutableArray array], *running = [NSMutableArray array], *problems = [NSMutableArray array];
   for (NSString *name in chosen) {
     NSString *profile = [SREnvironment normalizedProfile:name];
-    if ([self launchesOf:ident profile:profile].count) {
+    pid_t capture = _copiedFor[[SREnvironment containerPathForIdentifier:ident profile:profile]].intValue;
+    BOOL needed = capture && capture != [d[@"while"] intValue] && !kill(capture, 0);
+    if (needed || [self launchesOf:ident profile:profile].count) {
       [running addObject:name];
     } else {
       NSString *problem = [self deleteContainerOf:ident profile:profile];
@@ -124,7 +130,7 @@ NSString *SRContainerOf(SRRequest *r) {
     }
   }
   if (running.count) {
-    [problems addObject:[NSString stringWithFormat:@"%@ is running in %@: quit it there first", ident, [running componentsJoinedByString:@", "]]];
+    [problems addObject:[NSString stringWithFormat:@"%@ is running in %@: quit it, or end its capture, first", ident, [running componentsJoinedByString:@", "]]];
   }
   NSMutableDictionary *reply = [@{ @"id": ident, @"deleted": deleted } mutableCopy];
   if (problems.count) {

@@ -73,13 +73,6 @@ capture -o three --only first $APPS/SUI.app
 echo '{ "a": { "tap": "x" } }' > wrong.json
 capture -o three -f wrong.json $APPS/SUI.app
 (( $? == 2 )) && grep -q "there is no tap, only args" $TMP/out || fail "a wrong state"
-
-echo "({ a: async () => { await sleep(60000) } })" > slow.js
-simrun capture -o five -f slow.js $APPS/SUI.app &
-until simrun list | grep -q SUI; do kill -0 $! || fail "ended early"; sleep 0.2; done
-kill -9 $!
-for i in {1..50}; do simrun list | grep -q SUI || break; sleep 0.2; done
-simrun list | grep -q SUI && fail "an app outlives the capture that was killed"
 fi
 [[ ${PART:-retry} == retry ]] || exit 0
 
@@ -106,6 +99,15 @@ echo "export default { a: async () => console.log(String(objc.send(objc.send('NS
 capture -o four -f user.js -p signed-in $APPS/SUI.app && grep -q me $TMP/out || fail "the data of a profile"
 [[ $(simrun profiles $APPS/SUI.app) == *": signed-in" ]] || fail "left: $(simrun profiles $APPS/SUI.app)"
 
+echo "({ a: async () => { await sleep(60000) } })" > slow.js
+simrun capture -o five -f slow.js -p signed-in $APPS/SUI.app &
+until simrun list | grep -q SUI; do kill -0 $! || fail "ended early"; sleep 0.2; done
+kill -9 $!
+wait $!
+for i in {1..50}; do simrun list | grep -q SUI || break; sleep 0.2; done
+simrun list | grep -q SUI && fail "an app outlives the capture that was killed"
+simrun profiles delete $APPS/SUI.app 'capture-*' > $TMP/out 2>&1 && [[ $(simrun profiles $APPS/SUI.app) == *": signed-in" ]] || fail "left by a killed capture: $(simrun profiles $APPS/SUI.app)"
+
 cat > wait.js <<'JS'
 ({ first: async () => {
   console.log('user ' + String(objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'stringForKey:', 'user')));
@@ -116,7 +118,9 @@ JS
 without() {   # a profile that goes away during the first try
   simrun capture -o $1 -f wait.js -p signed-in --against plain $APPS/SUI.app > $TMP/out 2>&1 &
   until simrun list | grep -q SUI; do kill -0 $! || fail "ended early"; sleep 0.1; done
-  simrun profiles delete $APPS/SUI.app $2 > /dev/null || fail "delete $2"
+  simrun profiles delete $APPS/SUI.app 'capture-*' > $TMP/refused 2>&1 && fail "deleted what a capture needs"
+  grep -q "running in capture-.*-1, capture-.*-seed: " $TMP/refused || { cat $TMP/refused; fail "deleted the copy that a second try needs"; }
+  rm -r $SIMRUN_DATA/Containers/Data/Profiles/dev.cyan.sui/$~2 || fail "delete $2"
   wait $!
   (( $? == 1 )) && [[ -s $1/first.png ]] || fail "a capture without $2"
 }
