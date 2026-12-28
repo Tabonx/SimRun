@@ -169,7 +169,7 @@ static void NoteOutcome(NSURLSessionTask *task) {
 }
 static void WatchTasks(void) {
   Class class = NSClassFromString(@"__NSCFLocalSessionTask") ?: NSURLSessionTask.class;
-  __block void (*setState)(id, SEL, NSInteger) = (void *)SRReplace(class, @selector(setState:), ^(NSURLSessionTask *task, NSInteger state) {
+  SRForward(class, @selector(setState:), setState, void (*)(id, SEL, NSInteger), ^(NSURLSessionTask *task, NSInteger state) {
     setState(task, @selector(setState:), state);
     if (state == NSURLSessionTaskStateCompleted) {
       NoteOutcome(task);
@@ -180,7 +180,7 @@ static void WatchTasks(void) {
       done();
     }
   });
-  __block void (*resume)(id, SEL) = (void *)SRReplace(class, @selector(resume), ^(NSURLSessionTask *task) {
+  SRForward(class, @selector(resume), resume, void (*)(id, SEL), ^(NSURLSessionTask *task) {
     if (![task isKindOfClass:NSURLSessionWebSocketTask.class] && !objc_getAssociatedObject(task, &kStarted)) {
       objc_setAssociatedObject(task, &kStarted, @(Now()), OBJC_ASSOCIATION_RETAIN);
       if (![SRURLProtocol canInitWithTask:task] && ![NSURLProtocol propertyForKey:kOurs inRequest:task.currentRequest]) {
@@ -536,7 +536,7 @@ void SRNetworkFetch(NSURLRequest *request, void (^done)(NSHTTPURLResponse *, NSD
 // ---------------------------------------------------------------- start
 static void WatchConfigurations(void) {
   Class class = NSClassFromString(@"__NSCFURLSessionConfiguration") ?: NSURLSessionConfiguration.class;
-  __block NSArray *(*classes)(id, SEL) = (void *)SRReplace(class, @selector(protocolClasses), ^NSArray *(NSURLSessionConfiguration *c) {
+  SRForward(class, @selector(protocolClasses), classes, NSArray *(*)(id, SEL), ^NSArray *(NSURLSessionConfiguration *c) {
     NSArray *own = classes(c, @selector(protocolClasses)) ?: @[];
     return [own containsObject:SRURLProtocol.class] ? own : [@[ SRURLProtocol.class ] arrayByAddingObjectsFromArray:own];
   });

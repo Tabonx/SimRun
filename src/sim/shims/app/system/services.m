@@ -36,7 +36,7 @@ void SRStandInFor(NSString *service, void (^accept)(NSXPCConnection *connection)
     gListeners = [NSMutableDictionary dictionary];
     delegates = [NSMutableArray array];
     SEL init = @selector(initWithMachServiceName:options:);
-    gOrigInitWithMachService = (void *)SRReplace(NSXPCConnection.class, init, ^id(NSXPCConnection *connection, NSString *name, NSXPCConnectionOptions options) {
+    SRInstall(NSXPCConnection.class, init, SRSave(gOrigInitWithMachService), ^id(NSXPCConnection *connection, NSString *name, NSXPCConnectionOptions options) {
       NSXPCListener *listener = name ? gListeners[name] : nil;
       if (listener) {
         SYSVLOG("%s: SimRun's", name.UTF8String);

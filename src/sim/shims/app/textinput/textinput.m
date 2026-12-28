@@ -263,7 +263,7 @@ static void StopBlinking(void) {
   if (!rate || strcmp(rate, "manual")) {
     return;
   }
-  __block void (*setEnabled)(id, SEL, BOOL) = (void *)SRReplace(NSClassFromString(@"_UITextCursorBlinkAnimation"), @selector(setEnabled:), ^(id animation, BOOL enabled) {
+  SRForward(NSClassFromString(@"_UITextCursorBlinkAnimation"), @selector(setEnabled:), setEnabled, void (*)(id, SEL, BOOL), ^(id animation, BOOL enabled) {
     setEnabled(animation, @selector(setEnabled:), NO);
   });
 }

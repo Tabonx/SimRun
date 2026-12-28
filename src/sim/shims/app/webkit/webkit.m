@@ -213,7 +213,7 @@ static void watch_pages(void) {
   pages = [NSHashTable weakObjectsHashTable];
   gProcesses = [NSMutableSet set];
   SEL sel = @selector(initWithFrame:configuration:);
-  __block id (*init)(id, SEL, CGRect, id) = (void *)SRReplace(objc_getClass("WKWebView"), sel, ^id(id web, CGRect frame, id configuration) {
+  SRForward(objc_getClass("WKWebView"), sel, init, id (*)(id, SEL, CGRect, id), ^id(id web, CGRect frame, id configuration) {
     web = init(web, sel, frame, configuration);
     [pages addObject:web];
     return web;

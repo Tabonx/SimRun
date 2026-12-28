@@ -47,7 +47,7 @@ static id SRStoreSession(NSURL *file, NSString **problem) {
     if (SRReplace(class, sel_registerName("bundleID"), ^NSString *(id session) { // the original asks XCTest
           return NSBundle.mainBundle.bundleIdentifier;
         })) {
-      original = (void *)SRReplace(class, configure, ^BOOL(id session, NSURL *url, NSError **error) { // a session with no file goes on with the last
+      SRInstall(class, configure, SRSave(original), ^BOOL(id session, NSURL *url, NSError **error) { // a session with no file goes on with the last
         return [url isEqual:NSBundle.mainBundle.executableURL] || original(session, configure, url, error);
       });
     }

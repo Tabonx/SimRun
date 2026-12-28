@@ -210,17 +210,17 @@ static void use_own_containers(void) {
   }
   Class class = objc_getClass("LSBundleRecord");
   SEL plain = sel_registerName("dataContainerURL"), persona = sel_registerName("dataContainerURLForPersonaWithUniqueString:error:"), get = sel_registerName("getDataContainerURL:error:");
-  __block NSURL *(*plainOriginal)(id, SEL) = (void *)SRReplace(class, plain, ^NSURL *(id self) {
+  SRForward(class, plain, plainOriginal, NSURL *(*)(id, SEL), ^NSURL *(id self) {
     return containers[[self valueForKey:@"bundleIdentifier"]] ?: plainOriginal(self, plain);
   });
   BOOL gets = [class instancesRespondToSelector:get];
   if (!gets || [class instancesRespondToSelector:persona]) {
-    __block NSURL *(*original)(id, SEL, NSString *, NSError **) = (void *)SRReplace(class, persona, ^NSURL *(id self, NSString *name, NSError **error) {
+    SRForward(class, persona, original, NSURL *(*)(id, SEL, NSString *, NSError **), ^NSURL *(id self, NSString *name, NSError **error) {
       return containers[[self valueForKey:@"bundleIdentifier"]] ?: original(self, persona, name, error);
     });
   }
   if (gets) {
-    __block BOOL (*original)(id, SEL, NSURL **, NSError **) = (void *)SRReplace(class, get, ^BOOL(id self, NSURL *__autoreleasing *url, NSError **error) {
+    SRForward(class, get, original, BOOL (*)(id, SEL, NSURL **, NSError **), ^BOOL(id self, NSURL *__autoreleasing *url, NSError **error) {
       NSURL *own = containers[[self valueForKey:@"bundleIdentifier"]];
       if (!own || !url) {
         return original(self, get, url, error);

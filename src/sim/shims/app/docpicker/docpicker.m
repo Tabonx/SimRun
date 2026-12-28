@@ -274,7 +274,7 @@ static void patch_picker(void) {
   }
 
   // On screen: pick on the Mac (once).
-  __block IMP didAppear = SRReplace(C, @selector(viewDidAppear:), ^(UIDocumentPickerViewController *self, BOOL animated) {
+  SRForward(C, @selector(viewDidAppear:), didAppear, IMP, ^(UIDocumentPickerViewController *self, BOOL animated) {
     ((void (*)(id, SEL, BOOL))didAppear)(self, @selector(viewDidAppear:), animated);
     if (objc_getAssociatedObject(self, kStarted)) {
       return;
@@ -284,7 +284,7 @@ static void patch_picker(void) {
   });
 
   // Dismissed by the app while its panel is up: take the panel down too.
-  __block IMP didDisappear = SRReplace(C, @selector(viewDidDisappear:), ^(UIDocumentPickerViewController *self, BOOL animated) {
+  SRForward(C, @selector(viewDidDisappear:), didDisappear, IMP, ^(UIDocumentPickerViewController *self, BOOL animated) {
     ((void (*)(id, SEL, BOOL))didDisappear)(self, @selector(viewDidDisappear:), animated);
     if (gActive != self || !(self.isBeingDismissed || !self.presentingViewController)) {
       return;

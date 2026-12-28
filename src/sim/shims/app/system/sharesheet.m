@@ -84,19 +84,17 @@ void SRShareSheetStart(void) {
     return;
   }
   SEL activities = sel_registerName("initWithSessionIdentifier:applicationActivities:");
-  __block id (*initWithActivities)(id, SEL, NSString *, NSArray *);
-  initWithActivities = (void *)SRReplace(NSClassFromString(@"SHSheetActivitiesManager"), activities, ^id(id self, NSString *session, NSArray *own) {
+  SRForward(NSClassFromString(@"SHSheetActivitiesManager"), activities, initWithActivities, id (*)(id, SEL, NSString *, NSArray *), ^id(id self, NSString *session, NSArray *own) {
     return initWithActivities(self, activities, session, [own ?: @[] arrayByAddingObject:[SRSaveToFilesActivity new]]);
   });
   // The sheet lists the app's activities before the system's, and this one is iOS's.
   SEL types = sel_registerName("applicationActivityTypes");
-  __block NSArray *(*applicationTypes)(id, SEL) = (void *)SRReplace(NSClassFromString(@"SHSheetContentDataSourceManager"), types, ^NSArray *(id self) {
+  SRForward(NSClassFromString(@"SHSheetContentDataSourceManager"), types, applicationTypes, NSArray *(*)(id, SEL), ^NSArray *(id self) {
     return [applicationTypes(self, types) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", kSaveToFiles]];
   });
   // The sheet's margins for its new size wait for the service to change its height, which has happened already here.
   SEL update = sel_registerName("updateWithCompactSize:applyImmediately:");
-  __block void (*updateSize)(id, SEL, BOOL, BOOL);
-  updateSize = (void *)SRReplace(NSClassFromString(@"_UIActivityViewControllerPresentationController"), update, ^(id self, BOOL compact, BOOL immediately) {
+  SRForward(NSClassFromString(@"_UIActivityViewControllerPresentationController"), update, updateSize, void (*)(id, SEL, BOOL, BOOL), ^(id self, BOOL compact, BOOL immediately) {
     updateSize(self, update, compact, YES);
   });
 }

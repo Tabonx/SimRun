@@ -78,8 +78,7 @@ __attribute__((constructor)) static void Init(void) {
     return;
   }
   SEL replace = @selector(replaceItemAtURL:withItemAtURL:backupItemName:options:resultingItemURL:error:);   // how lsd saves it
-  __block BOOL (*original)(id, SEL, NSURL *, NSURL *, NSString *, NSFileManagerItemReplacementOptions, NSURL **, NSError **);
-  original = (void *)SRReplace(NSFileManager.class, replace, ^BOOL(id files, NSURL *item, NSURL *new, NSString *backup, NSFileManagerItemReplacementOptions options, NSURL **result, NSError **error) {
+  SRForward(NSFileManager.class, replace, original, BOOL (*)(id, SEL, NSURL *, NSURL *, NSString *, NSFileManagerItemReplacementOptions, NSURL **, NSError **), ^BOOL(id files, NSURL *item, NSURL *new, NSString *backup, NSFileManagerItemReplacementOptions options, NSURL **result, NSError **error) {
     BOOL replaced = original(files, replace, item, new, backup, options, result, error);
     if (replaced && [item.lastPathComponent hasPrefix:kSystem]) {
       Keep(database, kept);

@@ -13,7 +13,7 @@ BOOL SRInstallApplicationRecord(void) {
   if (record) {
     installed = SRReplace(object_getClass(bundle), sel_registerName("bundleRecordForCurrentProcess"), ^id(id class) {
                   return record;
-                }) != NULL;
+                });
   }
   return installed;
 }

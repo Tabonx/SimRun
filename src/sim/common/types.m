@@ -121,7 +121,7 @@ static id SRTypeOfFile(NSURL *url, NSURLResourceKey key) {
 
 void SRTypesStart(void) {
   Class type = NSClassFromString(@"UTType"), meta = object_getClass(type);
-  __block UTType *(*constant)(Class, SEL, NSString *) = (void *)SRReplace(meta, @selector(typeWithIdentifier:), ^UTType *(Class self, NSString *identifier) {
+  SRForward(meta, @selector(typeWithIdentifier:), constant, UTType *(*)(Class, SEL, NSString *), ^UTType *(Class self, NSString *identifier) {
     SRLoadTypes();
     return constant(self, @selector(typeWithIdentifier:), identifier) ?: gByID[identifier.lowercaseString] ? SRMakeType(identifier) : nil;
   });
@@ -175,14 +175,14 @@ void SRTypesStart(void) {
     });
   }
   SEL one = @selector(getResourceValue:forKey:error:), many = @selector(resourceValuesForKeys:error:);
-  __block BOOL (*getOne)(NSURL *, SEL, id *, NSURLResourceKey, NSError **) = (void *)SRReplace(NSURL.class, one, ^BOOL(NSURL *self, id *value, NSURLResourceKey key, NSError **error) {
+  SRForward(NSURL.class, one, getOne, BOOL (*)(NSURL *, SEL, id *, NSURLResourceKey, NSError **), ^BOOL(NSURL *self, id *value, NSURLResourceKey key, NSError **error) {
     id type = SRTypeOfFile(self, key);
     if (type && value) {
       *value = type;
     }
     return type ? YES : getOne(self, one, value, key, error);
   });
-  __block NSDictionary *(*getMany)(NSURL *, SEL, NSArray *, NSError **) = (void *)SRReplace(NSURL.class, many, ^NSDictionary *(NSURL *self, NSArray *keys, NSError **error) {
+  SRForward(NSURL.class, many, getMany, NSDictionary *(*)(NSURL *, SEL, NSArray *, NSError **), ^NSDictionary *(NSURL *self, NSArray *keys, NSError **error) {
     NSMutableDictionary *types = [NSMutableDictionary dictionary];
     for (NSURLResourceKey key in keys) {
       types[key] = SRTypeOfFile(self, key);

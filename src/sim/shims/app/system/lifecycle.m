@@ -67,7 +67,7 @@ static BOOL SRRunningBoardMissing(void) {
 static void SRKeepAssertions(void) {
   Class connection = NSClassFromString(@"RBSConnection");
   SEL acquire = sel_registerName("acquireAssertion:error:"), invalidate = sel_registerName("invalidateAssertionWithIdentifier:error:");
-  __block BOOL (*invalidateOriginal)(id, SEL, id, NSError **) = (void *)SRReplace(connection, invalidate, ^BOOL(id self, id identifier, NSError **error) {
+  SRForward(connection, invalidate, invalidateOriginal, BOOL (*)(id, SEL, id, NSError **), ^BOOL(id self, id identifier, NSError **error) {
     if (!SRRunningBoardMissing()) {
       return invalidateOriginal(self, invalidate, identifier, error);
     }
@@ -81,7 +81,7 @@ static void SRKeepAssertions(void) {
   if (!invalidateOriginal) {
     return;
   }
-  __block id (*acquireOriginal)(id, SEL, id, NSError **) = (void *)SRReplace(connection, acquire, ^id(id self, id assertion, NSError **error) {
+  SRForward(connection, acquire, acquireOriginal, id (*)(id, SEL, id, NSError **), ^id(id self, id assertion, NSError **error) {
     if (!SRRunningBoardMissing()) {
       return acquireOriginal(self, acquire, assertion, error);
     }
@@ -99,7 +99,7 @@ static id (*gOrigInitTask)(id, SEL, id, NSString *, id);
 static NSHashTable *gTasks;          // _UIBackgroundTaskInfo, which UIKit lets go of when the task ends (weak)
 static void SRKeepTasks(void) {
   SEL init = sel_registerName("initWithProcessAssertion:taskName:expirationHandler:");
-  gOrigInitTask = (void *)SRReplace(NSClassFromString(@"_UIBackgroundTaskInfo"), init, ^id(id self, id assertion, NSString *name, id expirationHandler) {
+  SRInstall(NSClassFromString(@"_UIBackgroundTaskInfo"), init, SRSave(gOrigInitTask), ^id(id self, id assertion, NSString *name, id expirationHandler) {
     id task = gOrigInitTask(self, init, assertion, name, expirationHandler);
     os_unfair_lock_lock(&gLock);
     [gTasks addObject:task];
