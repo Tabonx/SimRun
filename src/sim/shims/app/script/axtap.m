@@ -1,11 +1,11 @@
 // axtap.m — where a script's tap on an accessibility element goes, and when the app takes taps at all.
 //
-// A touch at an element's activation point isn't always the element's own action. SwiftUI merges a card and the button
-// on it into one element that is named after the button and does the button's action, while its middle is the card; a
-// Menu in a list row is as wide as the row, but opens only from its label. The parts an element was merged from are its
-// automationElements (what XCUITest lists below it), so the tap goes to the part that acts. A point something else covers
-// is moved to one that isn't: another view (a floating tab bar, the keyboard) by UIKit's hit test, a button SwiftUI draws
-// over the element inside the same hosting view by VoiceOver's.
+// A tap goes to an element's activation point, as a finger and XCUITest do, not to a part with its name: the middle of a
+// card with a button on it is the card. Only if nothing there takes taps it goes to a part without a name, as a Menu's,
+// which is as wide as its row but opens only from its label. The parts an element was merged from are its
+// automationElements (what XCUITest lists below it). A point something else covers is moved to one that isn't: another
+// view (a floating tab bar, the keyboard) by UIKit's hit test, a button SwiftUI draws over the element inside the same
+// hosting view by VoiceOver's.
 #import <UIKit/UIKit.h>
 #include "script.h"
 #include "hid/hid.h"
@@ -27,45 +27,32 @@ static NSArray *SRParts(id e) {
   return nil;
 }
 
-static NSString *SRIdentifier(id e) {
-  return [e respondsToSelector:@selector(accessibilityIdentifier)] ? [e accessibilityIdentifier] : nil;
-}
-
 static BOOL SRTakesTapAt(id part, CGPoint p) {
   return (SRActs(part) || [part accessibilityRespondsToUserInteraction]) && CGRectContainsPoint([part accessibilityFrame], p);
 }
 
-// The part a tap on e is meant for: the button e has its identifier from or is named after, or one without a name, as a
-// Menu's, when e's middle takes no taps. nil: e's middle, as for a row that opens a page and has a button at its end.
+// The part without a name that acts, as a Menu's, when e's middle takes no taps. nil: e's middle, as for a row that opens
+// a page and has a button at its end.
 static id SRActingPart(id e) {
-  id first = nil, unnamed = nil;
-  BOOL middle = NO;
+  id unnamed = nil;
   for (id part in SRParts(e)) {
-    middle = middle || SRTakesTapAt(part, [e accessibilityActivationPoint]);
-    if (!SRActs(part)) {
-      continue;
+    if (SRTakesTapAt(part, [e accessibilityActivationPoint])) {
+      return nil;
     }
-    if (SRIdentifier(e).length && [SRIdentifier(part) isEqual:SRIdentifier(e)]) {
-      return part;
-    }
-    NSString *name = [part accessibilityLabel];
-    first = first ?: name.length && [[e accessibilityLabel] containsString:name] ? part : nil;
-    unnamed = unnamed ?: name.length ? nil : part;
+    unnamed = unnamed ?: SRActs(part) && ![part accessibilityLabel].length ? part : nil;
   }
-  return first ?: middle ? nil : unnamed;
+  return unnamed;
 }
 
 NSArray *SROtherParts(id e) {
-  if (!SRParts(e)) {
+  NSArray *parts = SRParts(e);
+  if (!parts) {
     return nil;
   }
   NSMutableArray *others = [NSMutableArray array];
   id acting = SRActingPart(e);
-  CGPoint middle = [e accessibilityActivationPoint];
-  BOOL actsInTheMiddle = !acting || SRTakesTapAt(acting, middle);
-  for (id part in SRParts(e)) {
-    BOOL inTheMiddle = SRTakesTapAt(part, middle);
-    if (part != acting && ![others containsObject:part] && (actsInTheMiddle ? SRActs(part) && !inTheMiddle : SRActs(part) || inTheMiddle)) {
+  for (id part in parts) {
+    if (part != acting && ![others containsObject:part] && SRActs(part) && !SRTakesTapAt(part, [e accessibilityActivationPoint])) {
       [others addObject:part];
     }
   }

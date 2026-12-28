@@ -89,7 +89,7 @@ Every action takes `{ timeout }` in ms. The default is 5000, changed with `app.s
 
 | Action | Effect |
 |---|---|
-| `tap()` | Taps the element: its activation point (where VoiceOver taps), or the button in it that it is named after. |
+| `tap()` | Taps the element's activation point, mostly its middle. For a button on a card that is one element with it, tap the button's own ref from the snapshot. |
 | `longPress({ duration = 800 })` | A long press at the same point. |
 | `dragTo(locator, { hold = 550, duration = 500, targetPosition })` | Presses until iOS lifts the element, then moves it onto the other one: reorders rows, moves cards. A row takes the target row's place. Both have to fit on the screen. |
 | `swipe("left", { duration = 300 })` | Swipes over the element, `"left"` for a row's actions. Also `"right"`, `"up"`, `"down"`. |

@@ -88,12 +88,9 @@ bundles, a timer applies them 0.5 s after the last, and 189 of 410 categories co
 
 ### Where a tap goes
 
-SwiftUI merges a card and the button on it into one element. A finger and XCUITest tap its middle, VoiceOver does what the button
-does, whose name the element has. `tap()` goes by the name (`axtap.m`). The parts are the element's `automationElements`:
-
-- the button that the element has its identifier from, or whose label is in its label,
-- the first button, if nothing in the middle takes taps, as with a `Menu` in a list row,
-- else the middle.
+SwiftUI merges a card and the button on it into one element. `tap()`, like a finger and XCUITest, taps its middle (`axtap.m`),
+`activate()` does what the button does, as VoiceOver. If nothing in the middle takes taps, the tap goes to the first button without
+a name among the element's `automationElements`, as with a `Menu` in a list row.
 
 The point is hit-tested with UIKit's touches event, as a window that lets touches through may claim them when there is none. If
 another view takes the touch, four other points are tried, then scrolling. What SwiftUI draws over an element in the same hosting

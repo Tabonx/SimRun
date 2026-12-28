@@ -135,22 +135,22 @@ await step('context menu', async () => {
   await status('context: pin');
 });
 
-await step('taps go to the part of an element that acts', async () => {
+await step('a tap goes to the middle of a card, and to a button on it by its ref', async () => {
   const last = text => expect(app.getByTestId('last')).toHaveText(`Last: ${text}`);
   await button('Taps').tap();
-  // iOS 27 names it "Title, Mark as done", iOS 26 only "Title"
-  const [named, other] = (await app.getByTestId('tappable').info()).name.includes('Mark') ? ['mark', 'card'] : ['card', 'mark'];
-  for (const [id, what] of [['merged', 'card'], ['named', 'card'], ['tappable', named], ['poster', 'card'], ['plain', 'plain'], ['gesture', 'gesture']]) {
+  for (const [id, what] of [['merged', 'card'], ['named', 'card'], ['tappable', 'card'], ['poster', 'card'], ['plain', 'plain'], ['gesture', 'gesture']]) {
     await app.getByTestId(id).tap();
     await last(what);
   }
   const card = await app.getByTestId('merged').info();
   await app.ref(card.parts.find(p => p.name === 'Mark as done').ref).tap();
   await last('mark');
-  await app.ref((await app.getByTestId('tappable').info()).parts[0].ref).tap();
-  await last(other);
-  await app.ref((await app.getByTestId('poster').info()).parts[0].ref).tap();
-  await last('mark');
+  for (const id of ['tappable', 'poster']) {
+    await app.getByTestId(id).tap();
+    await last('card');
+    await app.ref((await app.getByTestId(id).info()).parts[0].ref).tap();
+    await last('mark');
+  }
   await app.getByTestId('BackButton').tap();
 });
 

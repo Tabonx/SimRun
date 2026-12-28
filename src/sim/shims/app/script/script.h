@@ -60,7 +60,7 @@ NSString *SRInspectEdit(NSDictionary *edit);
 UIWindowScene *SRActiveScene(void);
 NSArray<UIWindow *> *SRWindows(void);
 
-// axtap.m: what else can be tapped in an element merged from several: the other buttons, and what is in its middle; where
+// axtap.m: what else can be tapped in an element merged from several: the buttons beside its middle; where
 // a tap on an element goes, { x, y }, { covered: what is in the way } or { animated: true }; whether a presentation, push or dismissal is
 // running (UIKit drops touches).
 NSArray *SROtherParts(id element);
