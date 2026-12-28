@@ -2,6 +2,7 @@
 #import "settings.h"
 #import "installed.h"
 #import "interface.h"
+#import "device/runtime.h"
 #import "device/environment.h"
 #import "running/running.h"
 #import "window.h"

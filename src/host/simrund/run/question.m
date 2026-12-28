@@ -4,6 +4,7 @@
 #import "apps/builds.h"
 #import "interface/interface.h"
 #import "running/running.h"
+#import "device/containers.h"
 
 NSString *SRShownProfile(NSString *profile) {
   return [SREnvironment normalizedProfile:profile] ?: @"Default";

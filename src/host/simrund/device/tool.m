@@ -1,6 +1,6 @@
 // tool.m — see tool.h.
 #import "tool.h"
-#import "environment.h"
+#import "variables.h"
 #include <spawn.h>
 #include <sys/wait.h>
 
