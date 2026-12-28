@@ -168,6 +168,7 @@ static mach_port_t checkin(ns_t *n, const char *name) {
   daemon_checkin(n, name, r);
   return r;
 }
+// The lookup helpers borrow the send right while the caller holds gLock.
 static mach_port_t lookup_in(ns_t *n, const char *name, uint32_t *flags) {
   entry_t *e = find(n, name);
   if (e && e->send) {
@@ -184,11 +185,9 @@ static mach_port_t lookup_in(ns_t *n, const char *name, uint32_t *flags) {
 }
 static mach_port_t lookup(ns_t *n, const char *name, uint32_t *flags) {
   mach_port_t p = MACH_PORT_NULL;
-  pthread_mutex_lock(&gLock);
   for (; n && !p; n = n->outer) {
     p = lookup_in(n, name, flags);
   }
-  pthread_mutex_unlock(&gLock);
   return p;
 }
 // A per-PID service (BOOTSTRAP_PER_PID_SERVICE), which many processes check in under one name, e.g. every app's
@@ -197,12 +196,10 @@ static void per_pid_name(char *out, size_t size, const char *name, pid_t pid) {
   snprintf(out, size, "%s#%d", name, pid);
 }
 static mach_port_t lookup_per_pid(const char *name) {
-  pthread_mutex_lock(&gLock);
   mach_port_t p = lookup_in(&gGlobal, name, NULL);
   for (ns_t *n = gApps; n && !p; n = n->next) {
     p = lookup_in(n, name, NULL);
   }
-  pthread_mutex_unlock(&gLock);
   return p;
 }
 void free_entries(entry_t *e) {
@@ -294,8 +291,11 @@ static void handle_pipe(mach_msg_header_t *h, audit_token_t asker) {
         const uint8_t *instance = xpc_dictionary_get_uuid(msg, "instance");
         pthread_mutex_lock(&gLock);
         entry_t *own = instance ? job_entry(0, instance, name) : NULL;
-        pthread_mutex_unlock(&gLock);
         mach_port_t p = own ? own->send : hidden ? MACH_PORT_NULL : per_pid[0] ? lookup_per_pid(name) : lookup(at, name, &fl);
+        if (p && reply) {
+          xpc_dictionary_set_mach_send(reply, "port", p);
+        }
+        pthread_mutex_unlock(&gLock);
         static char seen[64][128];
         static unsigned nseen;   // log each missing name once
         int dup = 0;
@@ -312,16 +312,10 @@ static void handle_pipe(mach_msg_header_t *h, audit_token_t asker) {
         if (!dup) {
           L("%-16s %d  %s %-60s -> %s%s", who, pid, routine == 207 ? "lookup  " : "endpoint", name, p ? "OK" : "MISSING", (fl & SIMNS_F_HOST_SIDE) ? " (host)" : "");
         }
-        if (reply) {
-          if (p) {
-            xpc_dictionary_set_mach_send(reply, "port", p);
-            if (routine == 804) {
-              xpc_dictionary_set_bool(reply, "non-launching", false);
-            }
-          }
-          else {
-            xpc_dictionary_set_int64(reply, "error", routine == 207 ? 1102 : 3);
-          }
+        if (reply && !p) {
+          xpc_dictionary_set_int64(reply, "error", routine == 207 ? 1102 : 3);
+        } else if (reply && routine == 804) {
+          xpc_dictionary_set_bool(reply, "non-launching", false);
         }
         break;
       }
@@ -457,7 +451,9 @@ static void handle_ctl(mach_msg_header_t *h) {
       simns_register_msg_t *m = (simns_register_msg_t *)h;
       m->name[SIMNS_NAME_MAX - 1] = 0;
       ensure_daemon(&gGlobal, m->name);
-      mach_port_t p = lookup(&gGlobal, m->name, NULL);
+      pthread_mutex_lock(&gLock);
+      mach_port_t p = lookup_in(&gGlobal, m->name, NULL);
+      pthread_mutex_unlock(&gLock);
       simns_port_msg_t r = {0};
       r.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0) | (p ? MACH_MSGH_BITS_COMPLEX : 0);
       r.h.msgh_size = sizeof r;

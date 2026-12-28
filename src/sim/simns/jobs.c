@@ -104,6 +104,9 @@ static void job_free(job_t *j) {   // caller holds gLock
   *p = j->next;
   free_entries(j->services);
   xpc_release(j->spec);
+  if (j->monitor) {
+    mach_port_deallocate(mach_task_self(), j->monitor);
+  }
   if (j->rearm) {
     xpc_release(j->rearm);
   }
@@ -181,15 +184,14 @@ static void *job_watch(void *arg) {
   j->status = status;
   xpc_object_t d = xpc_dictionary_create(NULL, NULL, 0);
   job_info(j, d);
-  mach_port_t monitor = j->monitor;
+  // Another request can replace the monitor or restart the job as soon as we unlock.
+  xpc_pipe_t pipe = j->monitor ? xpc_pipe_create_from_port(j->monitor, 0) : NULL;
+  pid_t pid = j->pid;
   pthread_mutex_unlock(&gLock);
-  L("job %s (pid %d) ended, status 0x%x", j->label, j->pid, status);
-  if (monitor) {
-    xpc_pipe_t pipe = xpc_pipe_create_from_port(monitor, 0);
-    if (pipe) {   // or who asked has ended too
-      xpc_pipe_simpleroutine(pipe, d);
-      xpc_release(pipe);
-    }
+  L("job %s (pid %d) ended, status 0x%x", j->label, pid, status);
+  if (pipe) {
+    xpc_pipe_simpleroutine(pipe, d);
+    xpc_release(pipe);
   }
   xpc_release(d);
   pthread_mutex_lock(&gLock);
@@ -259,6 +261,11 @@ static void job_start(job_t *j) {
   mach_port_deallocate(mach_task_self(), j->ns->port);
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&attr);
+  for (int i = 0; i < own; i++) {
+    free(env[i]);
+  }
+  free(env);
+  free(argv);
   j->state = 2;
   j->status = r;
   L("job %s: pid %d (%s)", j->label, j->pid, r ? strerror(r) : "runs");
@@ -270,6 +277,9 @@ static void job_monitor(job_t *j, xpc_object_t reply) {
   mach_port_t r;
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &r);
   mach_port_insert_right(mach_task_self(), r, r, MACH_MSG_TYPE_MAKE_SEND);
+  if (j->monitor) {
+    mach_port_deallocate(mach_task_self(), j->monitor);
+  }
   j->monitor = r;
   xpc_dictionary_set_mach_recv(reply, "monitor", r);
 }

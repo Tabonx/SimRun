@@ -417,13 +417,8 @@ ns_t *ensure_daemon(ns_t *n, const char *name) {
   pthread_mutex_unlock(&gDaemonLock);
   return d ? d->ns : n;
 }
-// A message waits in a port of a daemon that has exited: launches it again.
-static void wake_daemon(mach_port_t port) {   // caller holds gDaemonLock
-  mach_port_status_t st;
-  mach_msg_type_number_t count = MACH_PORT_RECEIVE_STATUS_COUNT;
-  if (mach_port_get_attributes(mach_task_self(), port, MACH_PORT_RECEIVE_STATUS, (mach_port_info_t)&st, &count) || !st.mps_msgcount) {
-    return;
-  }
+// Caller holds both locks. The name belongs to the namespace, kept alive by gDaemonLock through launch.
+static daemon_t *take_idle_port(mach_port_t port, const char **name) {
   for (daemon_t *d = gDaemons; d && !gStopping; d = d->next) {
     entry_t *e = d->ns->entries;
     while (e && (e->recv != port || !daemon_in(d->ns, e->name))) {
@@ -438,13 +433,27 @@ static void wake_daemon(mach_port_t port) {   // caller holds gDaemonLock
     if (d->ns->home && !home) {   // it is off: who has the port finds the shared one
       mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_RECEIVE, -1);
       e->recv = MACH_PORT_NULL;
-      return;
+      return NULL;
     }
     free(home);
-    if (!daemon_runs(d)) {
-      launch_daemon(d, e->name);
-    }
+    *name = e->name;
+    return d;
+  }
+  return NULL;
+}
+// A message waits in a port of a daemon that has exited: launches it again.
+static void wake_daemon(mach_port_t port) {   // caller holds gDaemonLock
+  mach_port_status_t st;
+  mach_msg_type_number_t count = MACH_PORT_RECEIVE_STATUS_COUNT;
+  if (mach_port_get_attributes(mach_task_self(), port, MACH_PORT_RECEIVE_STATUS, (mach_port_info_t)&st, &count) || !st.mps_msgcount) {
     return;
+  }
+  const char *name;
+  pthread_mutex_lock(&gLock);
+  daemon_t *d = take_idle_port(port, &name);
+  pthread_mutex_unlock(&gLock);
+  if (d && !daemon_runs(d)) {
+    launch_daemon(d, name);
   }
 }
 
