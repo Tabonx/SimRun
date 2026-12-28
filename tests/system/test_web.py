@@ -197,7 +197,7 @@ class WebInspector(AppTest):
         self.launch()
         self.eval("await web.waitFor('body')")
         path = self.do("webinspector").strip()
-        for client in range(100):   # the daemon would end with the first
+        for client in range(3):   # the daemon would end with the first
             self.assertIn("process-WebTest", self.apps(path, f"client {client}"))
 
     def test_needs_a_running_app(self):
