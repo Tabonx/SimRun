@@ -936,7 +936,11 @@ class Server(unittest.TestCase):
         self.gives_way()
 
     def test_gives_way_to_one_whose_server_was_the_app_itself(self):
-        self.gives_way(lambda app: shutil.rmtree(os.path.join(app, "Contents", "Helpers", "SimRun.app")))
+        def put_outside(app):
+            nested = os.path.join(app, "Contents", "Helpers", "SimRun.app")
+            os.replace(os.path.join(nested, "Contents", "MacOS", "SimRun"), os.path.join(app, "Contents", "MacOS", "SimRun"))
+            shutil.rmtree(nested)
+        self.gives_way(put_outside)
 
     def test_a_build_is_an_app_of_its_own(self):
         with open(os.path.join(ROOT, "resources", "Info.plist"), "rb") as file:
