@@ -526,6 +526,10 @@ void SRScenesSend(BOOL foreground, NSSet *actions, dispatch_block_t done) {
 }
 
 void SRScenesTerminate(void) {
+  if (!gScenesClient) {   // it has started itself again and has no scene yet
+    kill(getpid(), SIGTERM);
+    return;
+  }
   SRWorkspaceAsync(^{
     VLOG("willTerminate");
     [gScenesClient willTerminateWithTransitionContext:SRNewTransitionContext()];
