@@ -17,7 +17,7 @@ SIM_PRODUCTS += $(BUILD)/$(1)
 OBJS += $(call sim_objs,$(2))
 $(BUILD)/$(1): $(call sim_objs,$(2)) | $(BUILD)/$(patsubst %/,%,$(dir $(1)))
 	$(if $(filter %.m,$(2)),$(SIM_LINK),$(SIM_CLANG)) $(call sim_objs,$(2)) $(3) -o $$@
-	@$(SIGN) $$@ 2>/dev/null
+	@$(SIGN) $$@
 endef
 # $(call shim,<name>,<sources outside its folder>,<link flags>): build/lib/<name>.dylib of all sources in shims/<name>.
 shim = $(call sim_product,lib/$(1).dylib,$(wildcard $(SHIMS)/$(1)/*.m $(SHIMS)/$(1)/*.c) $(2),-dynamiclib $(3))
@@ -87,7 +87,7 @@ $(LIB)/widgets.dylib: $(WIDGETS_DIR)/widgets.swift $(WIDGETS_KIT) $(wildcard $(W
 	$(SIMSWIFT) -swift-version 5 -O -parse-as-library -emit-library -module-name SimRunWidgets -I $(GEN)/widgets -I $(WIDGETS_DIR)/include \
 	  $< $(WIDGETS_OBJ) -framework ExtensionFoundation \
 	  -Xlinker -U -Xlinker '_OBJC_CLASS_$$_CHSWidgetMetrics' -o $@
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 SIM_PRODUCTS += $(LIB)/widgets.dylib
 OBJS += $(WIDGETS_OBJ)
 

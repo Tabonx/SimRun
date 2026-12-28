@@ -21,7 +21,7 @@ for part in "$@"; do
   if [ -d "$source" ]; then ditto "$source" "$dest"; else cp "$source" "$dest"; fi
 done
 find "$new" -name .DS_Store -delete
-${SIGN:-codesign -s - -f} --deep "$new" 2>/dev/null
+${SIGN:-codesign -s - -f} --deep "$new"
 if [ -d "$bundle" ]; then mv "$bundle" "$old"; fi
 mv "$new" "$bundle"
 rm -rf "$old"

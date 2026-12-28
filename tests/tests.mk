@@ -11,7 +11,7 @@ $(APPS)/$(1).app: $$($(1)_SRC) $$($(1)_DIR)/Info.plist $$($(1)_DEPS) $$($(1)_PLU
 	$$(if $$($(1)_PLUGINS),@mkdir -p $$@/PlugIns && cp -R $$($(1)_PLUGINS) $$@/PlugIns/)
 	$$(if $$($(1)_RESOURCES),@cp -R $$($(1)_RESOURCES) $$@/)
 	$$($(1)_CC) $$($(1)_SRC) $$($(1)_FLAGS) -o $$@/$(1) || { rm -rf $$@; exit 1; }
-	@$$(SIGN) $$@ 2>/dev/null
+	@$$(SIGN) $$@
 endef
 
 Hello_DIR      := tests/apps/hello
@@ -98,7 +98,7 @@ SystemTest_PLUGINS := $(BUILD)/plugins/SystemWidgets.appex
 $(SystemTest_PLUGINS): $(wildcard $(SystemTest_DIR)/Widgets/*) $(SystemTest_DIR)/Shared.swift $(SystemTest_DEPS)
 	@mkdir -p $@ && cp $(SystemTest_DIR)/Widgets/Info.plist $@/
 	$(SystemTest_CC) $(SystemTest_FLAGS) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/SystemWidgets
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 # What Xcode extracts of the App Intents of an app or its extension: the constant values of its types, as the compiler knows
 # them. $(1) is the module, $(2) its compiler and $(3) its sources.
 INTENT_PROTOCOLS := $(SystemTest_DIR)/IntentProtocols.json
@@ -135,7 +135,7 @@ $(Around_INTENTS): $(Around_WIDGETS) $(INTENT_PROTOCOLS)
 $(Around_PLUGINS): $(Around_WIDGETS) $(Around_DIR)/Widgets/Info.plist $(Around_INTENTS) $(Around_DEPS)
 	@mkdir -p $@ && cp -R $(Around_INTENTS) $(Around_DIR)/Widgets/Info.plist $@/
 	$(Around_CC) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) $(Around_FLAGS) -o $@/AroundWidgets
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 
 TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest NetTest BGDownload PickerTest DocTest AudioPlayer SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES),$(eval $(call test_app,$(a))))
@@ -150,12 +150,12 @@ $(SHOWCASE_OBJ)/Showcase: $(wildcard $(SHOWCASE)/*.swift)
 	$(call IOS_SWIFT,26.0) -O $^ -o $@
 $(SHOWCASE_OBJ)/icon/Assets.car: $(SHOWCASE_ICON)
 	@rm -rf $(@D) && mkdir -p $(@D)
-	xcrun actool $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform iphonesimulator --minimum-deployment-target 26.0 \
-	  --app-icon AppIcon --output-partial-info-plist $(abspath $(SHOWCASE_OBJ))/icon.plist >/dev/null
+	xcrun actool --output-format human-readable-text $(abspath $(SHOWCASE)/AppIcon.icon) --compile $(abspath $(@D)) --platform iphonesimulator --minimum-deployment-target 26.0 \
+	  --app-icon AppIcon --output-partial-info-plist $(abspath $(SHOWCASE_OBJ))/icon.plist
 $(APPS)/Showcase.app: $(SHOWCASE_OBJ)/Showcase $(SHOWCASE_OBJ)/icon/Assets.car $(SHOWCASE)/Info.plist | $(APPS)
 	@rm -rf $@ && mkdir -p $@
 	@cp $(SHOWCASE)/Info.plist $(SHOWCASE_OBJ)/Showcase $@/ && cp $(SHOWCASE_OBJ)/icon/* $@/
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 
 TEST_APPS := $(patsubst %,$(APPS)/%.app,$(TEST_APP_NAMES) Showcase)
 
@@ -171,7 +171,7 @@ define test_bundle
 	@mkdir -p $@
 	$(XCTEST_SWIFT) -module-name $(basename $(@F)) $< -o $@/$(basename $(@F))
 	@cp tests/xctest/$(basename $(@F)).plist $@/Info.plist
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 	@touch $@
 endef
 $(XCTESTS)/UnitTests.xctest: tests/xctest/UnitTests.swift tests/xctest/UnitTests.plist
@@ -181,13 +181,13 @@ $(XCTESTS)/SUIUITests.xctest: tests/xctest/SUIUITests.swift tests/xctest/SUIUITe
 $(XCTESTS)/SUI.app: $(APPS)/SUI.app $(XCTESTS)/UnitTests.xctest
 	@ditto $< $@
 	@ditto $(XCTESTS)/UnitTests.xctest $@/PlugIns/UnitTests.xctest
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 	@touch $@
 $(XCTESTS)/SUIUITests-Runner.app: $(XCTESTS)/SUIUITests.xctest tests/xctest/Runner.plist
 	@ditto $< $@/PlugIns/SUIUITests.xctest
 	@cp $(XCTEST_PLATFORM)/Library/Xcode/Agents/XCTRunner.app/XCTRunner $@/SUIUITests-Runner
 	@cp tests/xctest/Runner.plist $@/Info.plist
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 	@touch $@
 $(XCTESTS)/SystemTest.app $(XCTESTS)/WebTest.app $(XCTESTS)/Around.app: $(XCTESTS)/%: $(APPS)/%
 	@ditto $< $@
@@ -201,7 +201,7 @@ XCTEST_FIXTURES := $(XCTESTS)/SUI.xctestrun
 define test_program
 $(TBIN)/$(1): $$($(1)_SRC) | $(TBIN)
 	$$(SIMCC) $$< $$($(1)_FLAGS) -o $$@
-	@$$(SIGN) $$@ 2>/dev/null
+	@$$(SIGN) $$@
 endef
 
 nettest_SRC    := tests/net/nettest.m
@@ -248,25 +248,25 @@ $(TBIN)/hubtest $(TBIN)/windowtest: $(OFFSCREEN_OBJ) | $(TBIN)
 # SpawnLoadingFast with a simbox that is slow. macOS lets others suspend only a program that may be debugged
 $(TBIN)/spawntest: tests/launch/spawntest.c $(call mac_objs,src/sim/shims/template/loading.c src/sim/shims/template/dyld.c) | $(TBIN)
 	$(MACCC) -Wall -Isrc/sim/shims/template $^ -o $@
-	@$(SIGN) --entitlements tests/launch/spawntest.entitlements $@ 2>/dev/null
+	@$(SIGN) --entitlements tests/launch/spawntest.entitlements $@
 $(TBIN)/oldserver: tests/cli/oldserver.m | $(TBIN)
 	$(MACCC) $< -framework Foundation -o $@
 
 # tests/launch/bench.py's timeline, inserted into the app it measures
 $(TBIN)/probe.dylib: tests/launch/probe.m | $(TBIN)
 	$(SIMCC) -dynamiclib $< -framework UIKit -framework QuartzCore -o $@
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 
 # conformances: what the Swift runtime says about types, those of a library too (tests/swift)
 $(TBIN)/libShapes.dylib: tests/swift/Shapes.swift | $(TBIN)
 	$(call IOS_SWIFT,17.0) -module-name Shapes -emit-library -emit-module -emit-module-path $(TBIN)/Shapes.swiftmodule $< \
 	  -Xlinker -install_name -Xlinker @rpath/libShapes.dylib -o $@
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 $(TBIN)/libLate.dylib: tests/swift/Late.swift | $(TBIN)
 	$(call IOS_SWIFT,17.0) -emit-library $< -o $@
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/libLate.dylib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
-	@$(SIGN) $@ 2>/dev/null
+	@$(SIGN) $@
 
 TEST_PROGS := $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))

@@ -48,8 +48,8 @@ $(ICON_DOC)/icon.json: $(ICON_SRC)/icon.json $(ICON_ASSETS) mk/icon.py
 	@python3 mk/icon.py $< $@ $(XCODE_MAJOR) $(if $(RELEASE),,dev)
 $(ICON)/Assets.car: $(ICON_DOC)/icon.json
 	@mkdir -p $(ICON)
-	xcrun actool $(abspath $(ICON_DOC)) --compile $(abspath $(ICON)) --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
-	  --output-partial-info-plist $(abspath $(ICON))/partial.plist >/dev/null
+	xcrun actool --output-format human-readable-text $(abspath $(ICON_DOC)) --compile $(abspath $(ICON)) --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
+	  --output-partial-info-plist $(abspath $(ICON))/partial.plist
 
 # SimRun.app: the executable, the simrun helper, simns, the sim-side libraries and the agent
 # skill (mk/bundle.sh assembles and signs it). Made again only when one of those
@@ -77,7 +77,6 @@ $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/simrun
 	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns skills,Contents/Resources/=$(f)) \
 	  $(foreach f,$(BIN)/simns $(SIMLIBS),Contents/Resources/lib/=$(f))
 	@touch $@
-	@echo "built $@"
 
 # simbox: starts an app confined by a sandbox profile (docs/reference.md)
 SIMBOX_OBJ := $(call mac_objs,src/host/simbox/simbox.c)

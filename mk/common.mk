@@ -27,6 +27,16 @@ MACCC   := $(MAC_CLANG) -fobjc-arc -Wno-deprecated-declarations -Iinclude
 MACSWIFT:= env -u DYLD_ROOT_PATH xcrun -sdk macosx swiftc -O
 SIGN    := codesign -s - -f
 
+# Parallel unless make was given a -j of its own, which 3.81 shows only to recipes.
+ifeq ($(MAKELEVEL)$(filter clean,$(MAKECMDGOALS))$(filter -j% --jobs%,$(shell ps -o args= -p $$PPID)),0)
+MAKEFLAGS += -j$(shell sysctl -n hw.ncpu)
+endif
+
+# A line per product and what its commands say (mk/run.sh), and with V=1 the commands. `check` runs as it is, so that its
+# output comes as it goes, and so does $(shell).
+.SILENT:
+SHELL = $(if $(filter-out check $(BIN) $(LIB) $(APPS) $(TBIN),$@),$(if $(SAID_$@),,$(eval SAID_$@ := 1)$(info $@))mk/run.sh,/bin/sh)
+
 # Compiling: each source into its own object, $(OBJ)/sim/<its path>.o for the Simulator and $(OBJ)/mac/<its path>.o for
 # the Mac, with the headers it read noted next to it (.d, from -MMD), so a change recompiles only the objects it touches.
 # A part adds its folder's flags to these, by object path:
