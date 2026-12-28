@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server parts=compare,states timeout=240
+# check: own-server parts=compare,states,retry timeout=240
 # simrun capture (docs/capture.md): the matrix, states that fail, what differs from an earlier capture, and what is left.
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
 capture() { simrun capture "$@" > $TMP/out 2>&1; }
@@ -64,7 +64,7 @@ touch kept/sheet-1-details.png kept/sheet-1.png
 capture -o kept $APPS/SUI.app || fail "capture"
 [[ -e kept/sheet-1-details.png && ! -e kept/sheet-1.png ]] || fail "what is a sheet of an earlier capture"
 fi
-[[ ${PART:-states} == states ]] || exit 0
+if [[ ${PART:-states} == states ]]; then
 
 capture -o three -f states.js --only missing --timeout 20 $APPS/SUI.app && fail "exit status for a state that failed"
 grep -q "missing-failed.png" $TMP/out && [[ -s three/missing-failed.png ]] || fail "the screen of a state that failed"
@@ -73,6 +73,15 @@ capture -o three --only first $APPS/SUI.app
 echo '{ "a": { "tap": "x" } }' > wrong.json
 capture -o three -f wrong.json $APPS/SUI.app
 (( $? == 2 )) && grep -q "there is no tap, only args" $TMP/out || fail "a wrong state"
+
+echo "({ a: async () => { await sleep(60000) } })" > slow.js
+simrun capture -o five -f slow.js $APPS/SUI.app &
+until simrun list | grep -q SUI; do kill -0 $! || fail "ended early"; sleep 0.2; done
+kill -9 $!
+for i in {1..50}; do simrun list | grep -q SUI || break; sleep 0.2; done
+simrun list | grep -q SUI && fail "an app outlives the capture that was killed"
+fi
+[[ ${PART:-retry} == retry ]] || exit 0
 
 cat > once.js <<'JS'
 ({ first: async () => {
@@ -97,10 +106,23 @@ echo "export default { a: async () => console.log(String(objc.send(objc.send('NS
 capture -o four -f user.js -p signed-in $APPS/SUI.app && grep -q me $TMP/out || fail "the data of a profile"
 [[ $(simrun profiles $APPS/SUI.app) == *": signed-in" ]] || fail "left: $(simrun profiles $APPS/SUI.app)"
 
-echo "({ a: async () => { await sleep(60000) } })" > slow.js
-simrun capture -o five -f slow.js $APPS/SUI.app &
-until simrun list | grep -q SUI; do kill -0 $! || fail "ended early"; sleep 0.2; done
-kill -9 $!
-for i in {1..50}; do simrun list | grep -q SUI || break; sleep 0.2; done
-simrun list | grep -q SUI && fail "an app outlives the capture that was killed"
+cat > wait.js <<'JS'
+({ first: async () => {
+  console.log('user ' + String(objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'stringForKey:', 'user')));
+  await app.getByRole('button', { name: 'Increment' }).tap();
+  await sleep(4000);
+} })
+JS
+without() {   # a profile that goes away during the first try
+  simrun capture -o $1 -f wait.js -p signed-in --against plain $APPS/SUI.app > $TMP/out 2>&1 &
+  until simrun list | grep -q SUI; do kill -0 $! || fail "ended early"; sleep 0.1; done
+  simrun profiles delete $APPS/SUI.app $2 > /dev/null || fail "delete $2"
+  wait $!
+  (( $? == 1 )) && [[ -s $1/first.png ]] || fail "a capture without $2"
+}
+without seedless 'capture-*-seed'
+grep -q "user me" $TMP/out && grep -q "not taken once more: " $TMP/out && grep -q "1 changed" $TMP/out || fail "a second try without its data"
+without sourceless signed-in
+grep -q "user me" $TMP/out && ! grep -q "not taken once more" $TMP/out || fail "the second try had other data"
+[[ $(simrun profiles $APPS/SUI.app) != *capture-* ]] || fail "left: $(simrun profiles $APPS/SUI.app)"
 echo ok

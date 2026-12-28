@@ -356,8 +356,9 @@ int Capture(NSArray<NSString *> *args) {
   if (![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:&e]) {
     return Fail(@"%@", e.localizedDescription);
   }
-  NSArray *profiles = [shots valueForKey:@"profile"];
+  NSString *seed = [this stringByAppendingString:@"-seed"];
   if (from) {
+    NSArray *profiles = [[shots valueForKey:@"profile"] arrayByAddingObject:seed];
     NSDictionary *copied = Request(@{ @"action": @"profiles", @"app": app, @"copy": from, @"to": profiles }, YES);
     if (copied[@"error"]) {
       return FailWith(copied, nil);
@@ -371,11 +372,15 @@ int Capture(NSArray<NSString *> *args) {
     [queue addOperationWithBlock:^{
       for (int try = 0; try < 2; try++) {   // what comes late, such as a photo, is there the second time
         if (try) {
-          shot.changes = nil;
-          Request(@{ @"action": @"profiles", @"app": app, @"delete": @[ shot.profile ] }, NO);
-          if (from) {
-            Request(@{ @"action": @"profiles", @"app": app, @"copy": from, @"to": @[ shot.profile ] }, NO);
+          NSString *again = [shot.profile stringByAppendingString:@"-again"];
+          NSDictionary *copied = from ? Request(@{ @"action": @"profiles", @"app": app, @"copy": seed, @"to": @[ again ] }, NO) : @{};
+          if (!copied || copied[@"error"]) {
+            NSString *why = [@"not taken once more: " stringByAppendingString:copied[@"error"] ?: @"no answer from SimRun"];
+            shot.notes = [shot.notes ?: @[] arrayByAddingObject:why];
+            break;
           }
+          shot.profile = again;
+          shot.changes = nil;
         }
         for (NSString *end in Ends()) {
           [NSFileManager.defaultManager removeItemAtPath:Path(folder, shot, end) error:nil];

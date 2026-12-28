@@ -54,7 +54,8 @@ what stands around it.
 - It is taken once the screen has stood still for 300 ms. One that never does is taken after 10 s, and the output says so.
 - `-j` run at once, by default half as many as the Mac has cores, 8 at most.
 - When a state fails there is `<state>-failed.png`, the screen at that moment.
-- The apps and their profiles are gone afterwards, also when the capture is killed.
+- The apps and their profiles are gone afterwards. When the capture is killed, the apps end with it, and SimRun deletes the
+  `capture-…` profiles once they have been unused for a week, or `simrun profiles delete MyApp 'capture-*'` does at once.
 
 ## --against
 
@@ -62,7 +63,8 @@ A picture is compared with the one of the same name in that folder: the lines of
 then the pictures, as [`simrun diff`](cli.md#screenshots) does: the clock and a caret don't count. Where they differ,
 `<state>-diff.png` has before, after, and after with the changes in red.
 A state that differs or fails is taken once more, from the same data as the first time,
-as an image may just have come late. A state that ran out of time isn't.
+as an image may just have come late. If that data can't be copied, the first picture stays and the output says why.
+A state that ran out of time isn't taken again.
 
 The exit status is 1 if a state failed or differs. `--json` has all of it.
 
