@@ -24,7 +24,7 @@ MAC_CLANG := xcrun -sdk macosx clang -arch arm64 -mmacosx-version-min=14.0
 SIMCC   := $(SIM_CLANG) -fobjc-arc -Wno-deprecated-declarations -Iinclude
 SIMSWIFT:= xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator
 MACCC   := $(MAC_CLANG) -fobjc-arc -Wno-deprecated-declarations -Iinclude
-MACSWIFT:= env -u DYLD_ROOT_PATH xcrun -sdk macosx swiftc -target arm64-apple-macos14.0 -O
+MACSWIFT:= env -u DYLD_ROOT_PATH xcrun -sdk macosx swiftc -target arm64-apple-macos14.0 $(if $(RELEASE),-O,-Onone)
 SIGN    := codesign -s - -f
 
 # Parallel unless make was given a -j of its own, which 3.81 shows only to recipes.
@@ -48,10 +48,13 @@ OBJCFLAGS := -fobjc-arc
 DEPFLAGS  := -MMD -MP
 SIM_LINK  := $(SIM_CLANG) $(OBJCFLAGS)
 MAC_LINK  := $(MAC_CLANG) $(OBJCFLAGS)
-# Every object is compiled again when a line with flags changes in a fragment, but not when anything else does.
+# Every object is compiled again when a line that is no comment changes in a fragment of mk or src, and the app's programs
+# and libraries are linked again when a file is added, renamed or deleted.
 FLAGS_STAMP := $(OBJ)/flags
-$(shell mkdir -p $(OBJ); grep -hE 'FLAGS|CLANG' mk/*.mk src/*/*.mk tests/*.mk tools/*.mk > $(FLAGS_STAMP).new; \
-  cmp -s $(FLAGS_STAMP).new $(FLAGS_STAMP) || cp $(FLAGS_STAMP).new $(FLAGS_STAMP))
+FILES_STAMP := $(OBJ)/files
+$(shell mkdir -p $(OBJ); grep -hv '^#' mk/*.mk src/*/*.mk > $(FLAGS_STAMP).new; \
+  find src skills -type f ! -name .DS_Store > $(FILES_STAMP).new; \
+  for f in $(FLAGS_STAMP) $(FILES_STAMP); do cmp -s $$f.new $$f || cp $$f.new $$f; done)
 sim_objs = $(patsubst %,$(OBJ)/sim/%.o,$(basename $(1)))
 mac_objs = $(patsubst %,$(OBJ)/mac/%.o,$(basename $(1)))
 

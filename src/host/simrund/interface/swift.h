@@ -1,5 +1,4 @@
 // swift.h — what the Swift files see of the Objective-C ones.
-#import "crashes.h"
 #import "installed.h"
 #import "interface.h"
 #import "window.h"
@@ -10,11 +9,9 @@
 #import "device/runtime.h"
 #import "device/variables.h"
 #import "hub/apppage.h"
-#import "hub/history.h"
 #import "hub/presentation.h"
 #import "hub/watch.h"
 #import "run/question.h"
 #import "running/running.h"
-#import "session/stateview.h"
 #import "sim2host/camerahost.h"
 #include "simrund_proto.h"

@@ -14,10 +14,10 @@ mkdir -p "$new"
 for part in "$@"; do
   path=${part%%=*} source=${part#*=}
   case $path in
-    */) dest=$new/$path$(basename "$source") ;;
+    */) dest=$new/$path${source##*/} ;;
     *)  dest=$new/$path ;;
   esac
-  mkdir -p "$(dirname "$dest")"
+  [ -d "${dest%/*}" ] || mkdir -p "${dest%/*}"
   if [ -d "$source" ]; then ditto "$source" "$dest"; else cp "$source" "$dest"; fi
 done
 find "$new" -name .DS_Store -delete

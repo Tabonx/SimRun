@@ -15,7 +15,7 @@ $(OBJ)/sim/$(SIM)/%.o: CPPFLAGS += -I$(SIM)/common
 define sim_product
 SIM_PRODUCTS += $(BUILD)/$(1)
 OBJS += $(call sim_objs,$(2))
-$(BUILD)/$(1): $(call sim_objs,$(2)) | $(BUILD)/$(patsubst %/,%,$(dir $(1)))
+$(BUILD)/$(1): $(call sim_objs,$(2)) $(FILES_STAMP) | $(BUILD)/$(patsubst %/,%,$(dir $(1)))
 	$(if $(filter %.m,$(2)),$(SIM_LINK),$(SIM_CLANG)) $(call sim_objs,$(2)) $(3) -o $$@
 	@$(SIGN) $$@
 endef
@@ -53,7 +53,7 @@ $(eval $(call shim,xpcservices,$(COMMON),-framework Foundation))
 # are answered by shims/tccd/server.m. The private frameworks' symbols (FrontBoardServices, GraphicsServices,
 # BackBoardServices...) are looked up at load.
 $(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(APP_DIR) -I$(SHIMS)/tccd -I$(GEN)
-$(GEN)/script_js.h: $(wildcard $(APP_DIR)/script/js/*.js)
+$(GEN)/script_js.h: $(wildcard $(APP_DIR)/script/js/*.js) $(FILES_STAMP)
 	@mkdir -p $(@D)
 	@(cd $(APP_DIR)/script/js && for f in *.js; do xxd -i $$f; done) > $@.tmp && mv $@.tmp $@
 $(OBJ)/sim/$(APP_DIR)/script/context.o: $(GEN)/script_js.h
