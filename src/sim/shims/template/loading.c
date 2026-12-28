@@ -179,7 +179,7 @@ int SpawnLoadingFast(pid_t *pid, const char *simbox, const posix_spawn_file_acti
     SetExceptionPort(attributes, MACH_PORT_NULL);
     error = posix_spawn(&started, argv[0], actions, attributes, argv, env);
   }
-  *pid = started;
+  *pid = error ? 0 : started;
   for (int i = 0; i < envc; i++) {
     free(kept[i]);
   }
