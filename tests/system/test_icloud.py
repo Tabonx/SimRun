@@ -101,6 +101,29 @@ class KeyValueStore(unittest.TestCase):
         self.assertEqual(self.pad.get("name"), "Ada")
         self.assertNotIn("cloud", self.pad.log())   # it has heard of it
 
+    def test_an_account_that_cannot_be_written(self):
+        accounts = f"{os.environ['SIMRUN_DATA']}/Library/SimRun/iCloud"
+        os.makedirs(accounts, exist_ok=True)
+        self.addCleanup(os.chmod, accounts, 0o755)
+        self.phone.open()
+        self.phone.set("name", "Ada")
+        os.chmod(accounts, 0o555)
+        self.assertIn("iCloud", self.phone.do("icloud", "sign-in", self.account, status=1))
+        self.assertEqual(self.phone.do("icloud"), "signed out\n")
+        self.assertEqual(self.phone.get("name"), "Ada")
+        self.phone.quit()
+        self.phone.do("icloud", "sign-in", self.account)
+        self.phone.open()
+        self.assertEqual(self.phone.get("name"), "Ada")
+        self.phone.do("icloud", "sign-out")
+        self.phone.quit()
+        self.assertEqual(self.phone.do("icloud"), "signed out\n")
+        self.phone.do("icloud", "sign-in", self.account)
+        os.chmod(accounts, 0o755)
+        self.phone.open()
+        self.assertEqual(self.phone.do("icloud"), f"signed in as {self.account}\n")
+        self.assertEqual(self.phone.get("name"), "Ada")
+
     def test_full(self):
         self.phone.open()
         self.phone.eval(f"objc.send({STORE}, 'setObject:forKey:', 'x'.repeat(2 << 20), 'big')")

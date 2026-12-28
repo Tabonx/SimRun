@@ -116,11 +116,16 @@ static NSString *StoreRuntime(NSString *container) {
     return;
   }
   NSString *file = [container stringByAppendingPathComponent:@"Library/SimRun/iCloud/account"];
+  BOOL done = YES;
   if ([args[@"action"] isEqual:@"sign-in"]) {
     [NSFileManager.defaultManager createDirectoryAtPath:file.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-    [args[@"value"] writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    done = [args[@"value"] writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
   } else if (args[@"action"]) {
-    unlink(file.fileSystemRepresentation);
+    done = !unlink(file.fileSystemRepresentation) || errno == ENOENT;
+  }
+  if (!done) {
+    [client finish:SRError(@"failed", @"Can't write the simulated iCloud's account of %@", ident)];
+    return;
   }
   NSString *account = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
   [client finish:@{ @"result": JSON(account ? @{ @"account": account } : @{}) }];
