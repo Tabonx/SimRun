@@ -351,7 +351,7 @@ static OSStatus wrapped_io(AudioObjectID dev, const AudioTimeStamp *now, const A
       pull(w->scratch, n, w->rate);
       for (UInt32 b = 0; b < l->mNumberBuffers; b++) {
         UInt32 ch = l->mBuffers[b].mNumberChannels ?: 1, size = l->mBuffers[b].mDataByteSize / (4 * ch);
-        if (at >= size) {
+        if (at >= size || !l->mBuffers[b].mData) {   // NULL: a stream the app has switched off
           continue;
         }
         UInt32 k = MIN(n, size - at);

@@ -62,6 +62,8 @@ simrun eval Hello -p stays "$window
   const ask = objc.send(objc.send('UIWindowSceneGeometryPreferencesIOS', 'alloc'), 'initWithInterfaceOrientations:', $portrait);
   objc.send(objc.send(window, 'windowScene'), 'requestGeometryUpdateWithPreferences:errorHandler:', ask, null);
   while (wide()) { await sleep(50); }
+  await app.set({ orientation: 'landscape-right', appearance: 'dark' });
+  if (wide()) { throw new Error('the same orientation set again has undone what the app asked for'); }
   { $(only $landscapes) }
   while (!wide()) { await sleep(50); }
   await sleep(1500);" || fail "an app that asks for portrait and then allows only landscape"

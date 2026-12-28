@@ -428,16 +428,12 @@ static id SRNewTransitionContext(void) {
 
 static void SRScenesFill(id transitionContext, NSSet *actions);
 static void SRUpdate(void);
-void SRScenesSettingsChanged(void) {
+void SRScenesSettingsChanged(BOOL turned) {
   if (gCurrentSettings) {
-    static NSString *orientation;
-    if (orientation != SRSetting(@"orientation")) {
-      orientation = SRSetting(@"orientation");
-      SRWorkspaceAsync(^{
-        gRequested = UIInterfaceOrientationUnknown;
-      });
-    }
     SRWorkspaceAsync(^{
+      if (turned) {
+        gRequested = UIInterfaceOrientationUnknown;
+      }
       SRUpdate();
     });
   }
@@ -530,6 +526,10 @@ void SRScenesSend(BOOL foreground, NSSet *actions, dispatch_block_t done) {
 }
 
 void SRScenesTerminate(void) {
+  if (!gScenesClient) {   // it has started itself again and has no scene yet
+    kill(getpid(), SIGTERM);
+    return;
+  }
   SRWorkspaceAsync(^{
     VLOG("willTerminate");
     [gScenesClient willTerminateWithTransitionContext:SRNewTransitionContext()];
@@ -598,7 +598,7 @@ static id my_FBSWorkspaceInitialize(id options) {
   SRSetIvarIfPresent(c, "_hostEvent_pendingEvents", [NSMutableArray array]);   // iOS 26+
   SRSetIvar(c, "_reportingLock_scenesByIdentity", [NSMutableDictionary dictionary]);
   SRSetIvar(c, "_handshakeLock_remoteTarget", gHost);
-  *(BOOL *)((char *)(__bridge void *)c + ivar_getOffset(class_getInstanceVariable(object_getClass(c), "_activated"))) = YES;
+  [c setValue:@YES forKey:@"_activated"];
   gScenesClient = c;
   [ws _registerSource:c]; // -> -[FBSWorkspace _queue_registerSource:] on the workspace queue
   [gHost handshakeWithRemnants:nil];
