@@ -198,7 +198,8 @@ Every runtime uses it. CA compiles UIKit's shaders from AIR before the first fra
 Mac, and Metal keeps the results in the app's container. A new profile would compile them all again, so xpcservices.dylib
 sets one folder for all apps, profiles and servers on the Mac (`MTLSetShaderCachePath`):
 `~/Library/Caches/dev.simrun.SimRun/Shaders/<runtime's build>/`. Metal locks a pair of files for each process that runs, so
-apps at the same time get files with other numbers. An app confined by `--sandbox` keeps its own cache, as others would run
+apps at the same time get files with other numbers. SimRun starts a folder of more than 500 MB afresh when it starts, and
+deletes those of runtimes that are gone. An app confined by `--sandbox` keeps its own cache, as others would run
 what it writes.
 
 A launch with a warm cache doesn't connect to the compiler at all, which hides its problems: test changes here with that

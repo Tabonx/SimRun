@@ -122,4 +122,33 @@ NSString *SRContainerOf(SRRequest *r) {
   [NSTimer scheduledTimerWithTimeInterval:MIN(limit / 4, 10) repeats:NO block:clean];
   [NSTimer scheduledTimerWithTimeInterval:MIN(limit / 4, 3600) repeats:YES block:clean];
 }
+
+static const unsigned long long kShadersAtMost = 500 << 20;
+
+// The caches that are kept by runtime (<build>, <build>-<hash>): those of runtimes that are gone, and shaders once they take too
+// much, since Metal adds files for each app that runs at the same time. Apps keep what they have open.
+- (void)deleteOldCaches {
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    NSFileManager *fm = NSFileManager.defaultManager;
+    if (!SREnvironment.installedRuntimes.count) {   // simctl didn't answer
+      return;
+    }
+    NSString *ours = [SRRuntime runtimeAtRoot:[SREnvironment runtimeRoot]].build, *shaders = [SREnvironment shadersDirectory];
+    for (NSString *cache in @[ shaders, [SREnvironment launchServicesDirectory] ]) {
+      for (NSString *name in [fm contentsOfDirectoryAtPath:cache error:nil]) {
+        NSString *build = [name componentsSeparatedByString:@"-"].firstObject, *path = [cache stringByAppendingPathComponent:name];
+        if ([build rangeOfString:@"^[0-9]+[A-Z][0-9]+[a-z]?$" options:NSRegularExpressionSearch].location == NSNotFound) {
+          continue;
+        }
+        unsigned long long size = 0;
+        for (NSString *file in cache == shaders ? [fm contentsOfDirectoryAtPath:path error:nil] : nil) {
+          size += [fm attributesOfItemAtPath:[path stringByAppendingPathComponent:file] error:nil].fileSize;
+        }
+        if (size > kShadersAtMost || !([build isEqualToString:ours] || [SREnvironment installedRuntimeWithBuild:build])) {
+          SRDiscard(path);
+        }
+      }
+    }
+  });
+}
 @end

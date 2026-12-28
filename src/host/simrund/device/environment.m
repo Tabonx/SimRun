@@ -544,8 +544,13 @@ static NSString *Shared(NSString *variable, NSString *name) {
   return Shared(@"SIMRUN_METRICS", @"DeviceMetrics");
 }
 
++ (NSString *)shadersDirectory {
+  return Shared(@"SIMRUN_SHADERS", @"Shaders");
+}
 + (NSString *)shadersDirectoryForRuntime:(SRRuntime *)runtime {
-  return Shared(@"SIMRUN_SHADERS", [@"Shaders" stringByAppendingPathComponent:runtime.build]);
+  NSString *dir = [[self shadersDirectory] stringByAppendingPathComponent:runtime.build];
+  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  return dir;
 }
 
 + (NSString *)simboxPath {

@@ -252,6 +252,7 @@ NSString *SRContainerOf(SRRequest *r);   // its data container
 - (void)deleteContainerOf:(NSString *)ident profile:(NSString *)profile;   // in which it doesn't run
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d;
 - (void)deleteUnusedProfiles;
+- (void)deleteOldCaches;
 @end
 
 @interface SRServer (Record)

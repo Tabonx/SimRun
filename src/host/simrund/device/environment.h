@@ -99,7 +99,10 @@ extern SRPlatform const SRPlatformWatchOS;   // "watchOS"
 // lsd's databases of the runtimes' apps, for every SimRun on the Mac (docs/springboard.md): SIMRUN_LAUNCH_SERVICES, else
 // ~/Library/Caches/dev.simrun.SimRun/LaunchServices.
 + (NSString *)launchServicesDirectory;
-+ (NSString *)shadersDirectoryForRuntime:(SRRuntime *)runtime;   // what Metal has compiled, for all apps on the Mac (docs/render.md)
+// What Metal has compiled, for all apps on the Mac (docs/render.md), in a folder for each runtime's build: SIMRUN_SHADERS,
+// else ~/Library/Caches/dev.simrun.SimRun/Shaders.
++ (NSString *)shadersDirectory;
++ (NSString *)shadersDirectoryForRuntime:(SRRuntime *)runtime;
 // Each app's own data container — its HOME, like an iOS sandbox container: <data>/Containers/Data/Application/<id>,
 // <id> being the app's bundle identifier (the executable's name for a bare binary). An app can also run in other
 // profiles, each its own container of that app (<data>/Containers/Data/Profiles/<id>/<profile>), so it can run several

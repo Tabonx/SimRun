@@ -160,6 +160,7 @@ void SRLog(NSString *fmt, ...) {
   [self scheduleIdleCheck];
   [self quitUnusedApps];
   [self deleteUnusedProfiles];
+  [self deleteOldCaches];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {   // Dock icon click
