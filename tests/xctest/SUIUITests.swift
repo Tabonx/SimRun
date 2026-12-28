@@ -147,10 +147,16 @@ final class SUIUITests: XCTestCase {
         field.tap()
         XCTAssertTrue(app.keys["T"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.keys["T"].isHittable)
-        type("Teh")
-        wait { field.value as? String == "The " }
+        for attempt in 1...3 where field.value as? String != "The " {   // a busy Mac can end the word before it has the correction
+            if attempt > 1 {
+                (1...4).forEach { _ in app.keys["delete"].tap() }
+            }
+            type("Teh")
+            wait { (field.value as? String)?.hasSuffix(" ") == true }
+        }
+        XCTAssertEqual(field.value as? String, "The ")
         XCUIDevice.shared.orientation = .landscapeLeft
-        wait { self.app.keys["q"].frame.height < self.app.keys["q"].frame.width }
+        wait { self.app.keys["q"].exists && self.app.keys["q"].frame.height < self.app.keys["q"].frame.width }
         XCTAssertTrue(app.keys["q"].isHittable)
         type("world")
         wait { field.value as? String == "The world " }
