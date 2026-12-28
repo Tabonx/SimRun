@@ -91,7 +91,7 @@ SimRun's window, set them under Run With… ▸ Arguments and environment.
 | `SIMRUND_MOTION=none` | SimRun is a Mac without motion sensors: apps' accelerometer, gyro and device motion are unavailable ([motion.md](motion.md)) |
 | `SIMRUND_CAMERA=none` | SimRun is a Mac without cameras: apps' `AVCaptureDevice` video discovery, MobileGestalt camera keys and `UIImagePickerController(.camera)` report unavailable ([camera.md](camera.md)) |
 | `SIMRUND_PERMISSIONS=microphone:denied,camera:denied,audio-capture:authorized` | SimRun pretends macOS has given it these permissions (`denied`, `authorized`, `restricted` or `undetermined`), never asking macOS: to test what apps do without the microphone or camera ([microphone.md](microphone.md#permission), [camera.md](camera.md#permission)) |
-| `SIMRUND_IDLE=secs` | SimRun quits after this long without apps and windows (default 600, 0 = never) |
+| `SIMRUND_IDLE=secs` | SimRun quits after this long without apps and windows (default 3600, 0 = never) |
 | `SIMRUN_PROFILE_IDLE=secs` | SimRun deletes profiles that only headless runs have used once nobody has used them for this long (default a week, 0 = never) ([architecture.md](architecture.md#data-containers)) |
 | `SIMRUN_APP_IDLE=secs` | SimRun quits apps nobody has used for this long (default 1800, or never if the Settings say so; 0 = never) ([cli.md](cli.md#launching)) |
 | `SIMRUN_REMOTE_PORT=port` | Remote control's port (default 7810) ([remote.md](remote.md)) |

@@ -92,7 +92,7 @@ talks to it over a unix socket (`include/simrund_proto.h`): one request per conn
 quit, screenshot or run a script in running ones, list profiles, runtimes and device types, or stop SimRun. `simrun run` passes the
 app's argv, the terminal's environment and stdio file descriptors; SimRun adds the simulator environment itself (the
 runtime, device type, data container and injected libraries). If no server runs, one
-is started, and it exits after 10 idle minutes (`SIMRUND_IDLE`), responsible for itself (macOS asks for and keeps
+is started, and it exits after an idle hour (`SIMRUND_IDLE`), responsible for itself (macOS asks for and keeps
 privacy permissions, such as the microphone's, for SimRun, not for the terminal). It doesn't exit while the phone may see the runs ([remote.md](remote.md#when-the-server-runs)). Each app gets its own window; `simrun run`
 exits with the app's status, and Ctrl-C ends the app. An app never outlives its client, nor
 SimRun, but it does its window ([below](#runs-and-their-windows)); when simns dies, its daemons and apps are ended and the next launch starts a new one (the `stress` check). An app that has
@@ -181,7 +181,7 @@ that a command waits for is let through: two `simrun test` of one app run side b
 
 ⌘Q in a run's window quits that app. It asks first if a command waits for the app or, in an agent's run, a command has used it in the last 15 minutes. Quitting
 SimRun itself (the Dock, the app switcher, a quit of all apps) only closes its windows: the apps go on, and SimRun with them, without a Dock icon.
-`simrun stop`, `retire`, SIGTERM, 10 idle minutes and logging out end it.
+`simrun stop`, `retire`, SIGTERM, an idle hour and logging out end it.
 
 The last 50 runs, and the last 50 of a person's runs before them, are kept in `runs/` next to SimRun's log, with the build, the checkout, the reason they ended and their last picture, for
 other processes to read (`simrund_runs_dir` in `include/simrund_proto.h`, `server/record.m`).

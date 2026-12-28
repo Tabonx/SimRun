@@ -9,7 +9,7 @@ SimRun runs an app built for the iOS Simulator as a plain Mac process, with no S
 `simrun eval` runs JavaScript inside it, with an API modeled on Playwright's.
 
 ```bash
-simrun run --detach --headless --mute Debug-iphonesimulator/MyApp.app           # returns when it is usable
+simrun run --detach --headless --mute --clock jump Debug-iphonesimulator/MyApp.app       # returns when it is usable
 simrun eval MyApp 'app.snapshot()'                                                       # look
 simrun eval MyApp --snapshot 'await app.getByRole("button", { name: "Sign In" }).tap()'  # act, and see the result
 simrun eval MyApp 'await expect(app.getByText("Welcome")).toBeVisible()'                 # check
@@ -20,6 +20,9 @@ simrun quit MyApp                                                               
 - **Actions wait by themselves:** before, for their element, and after, for page transitions and requests. Don't sleep.
   Taps and typing can return during an animation. A result that comes later than the app's first reaction needs
   `expect(…)`, a still picture `app.waitForIdle()`.
+- **`--clock jump` skips the time in which the app only waits,** animations above all. Leave it out to judge an animation,
+  and when the app waits for a web page's script, a WebSocket or Network.framework: its own timeouts may be up early.
+  If the app reports a timeout, launch it again without the option before you call that a bug.
 - **Do several steps in one script** when you know them: fill two fields, tap, and look once. Don't act on elements of a
   screen you haven't seen, and don't hide a failure with `.catch()`.
 - **All agents on this Mac share one SimRun.** `simrun list` shows what runs. Leave apps alone that you neither started nor

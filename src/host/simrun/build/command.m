@@ -174,6 +174,9 @@ NSDictionary *SRBuild(SRRecording *recording) {
   [recording used];
   if (![result[@"status"] intValue]) {
     [recording builtSince:began];
+    if (recording.products.length) {
+      Ask(@{ @"action" : @"built", @"products" : recording.products }, NO, 2, nil, nil);
+    }
   }
   close(lock);
   NSMutableDictionary *answer = [result mutableCopy];

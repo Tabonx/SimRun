@@ -6,6 +6,7 @@
 ```bash
 xcodebuild build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
 simrun test build/DerivedData/Build/Products/*.xctestrun                    # every target, as the scheme says
+simrun test -j 4 --clock jump build/DerivedData/Build/Products/*.xctestrun  # the same, sooner (see Skipping the waits)
 simrun test build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app   # the tests in the app's PlugIns
 simrun test --app MyApp.app MyAppUITests-Runner.app                         # UI tests
 simrun test Package.xctest                                                  # a bundle without an app
@@ -49,7 +50,7 @@ Epoch's 23 UI tests take 153 s instead of 292 s, with the same results (`-j 2`, 
 movie, takes 7.3 s instead of 19.7 s with its network answered from a file.
 
 - A launch, the end of an app and a screenshot are awaited in real time, and so is the network.
-- A test that waits for a WebSocket, a script in a web page or another process than the app under test may give up early.
+- A test that waits for a WebSocket, Network.framework, a script in a web page or another process than the app under test may give up early.
 
 ## How the tests run
 

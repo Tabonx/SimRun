@@ -4,8 +4,8 @@
 
 ```bash
 simrun build build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData &&
-  simrun test build/DerivedData/Build/Products/*.xctestrun   # after a failed build it would run the old one
-simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/DerivedData/Build/Products/*.xctestrun
+  simrun test -j 4 --clock jump build/DerivedData/Build/Products/*.xctestrun   # after a failed build it would run the old one
+simrun test --clock jump --only MyAppTests/LoginTests --only OtherTests/testOne build/DerivedData/Build/Products/*.xctestrun
 ```
 
 - Only `build-for-testing` makes an `.xctestrun`. After another build, unit tests run from the app:
@@ -14,7 +14,10 @@ simrun test --only MyAppTests/LoginTests --only OtherTests/testOne build/Derived
 - `-v` also shows what passing tests print, between the lines "Test Case … started" and "passed". It is long, so narrow it
   with `--only`. With `--json` it goes to stderr.
 - Give your run its own profile (`-p`) when other agents may be running tests too.
-- `-j 4` divides a target's tests among four processes. `--list` lists the tests, `--json` prints a line for each result.
+- `-j 4` divides a target's tests among four processes. Leave it out when they share a server, a port or an account.
+- `--clock jump` skips the time in which tests and app only wait. Leave it out for tests of an animation, a WebSocket,
+  Network.framework or a script in a web page: they may give up early.
+- `--list` lists the tests, `--json` prints a line for each result.
 - `--attachments <folder>` keeps the screenshots and files the tests attach.
 - `--sandbox` keeps the tests and the app out of the Mac's files, as with `simrun run`. Use it for code you don't trust.
 - UI tests can answer permission alerts, tap banners and use the Home Screen through `com.apple.springboard`, but not

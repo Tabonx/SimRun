@@ -5,12 +5,15 @@ without a limit, and each says why it failed. [reference.md](reference.md#comman
 [scripting.md](scripting.md) describes scripts, and the skill (`skills/simrun`) teaches agents the flow.
 
 ```bash
-simrun run --detach --headless --mute --wait-for "Sign In" MyApp.app
+simrun run --detach --headless --mute --clock jump --wait-for "Sign In" MyApp.app
 simrun eval MyApp --snapshot 'await app.getByText("Sign In").tap()'
 simrun logs MyApp
 simrun relaunch MyApp       # after a rebuild
 simrun quit MyApp
 ```
+
+`--clock jump` skips the time in which the app only waits. [determinism.md](determinism.md#on-a-clock-that-jumps) says when
+to leave it out.
 
 ## Launching
 

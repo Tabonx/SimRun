@@ -7,8 +7,11 @@ import json
 import os
 import pathlib
 import plistlib
+import re
 import shutil
 import signal
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -118,6 +121,87 @@ class Templates(unittest.TestCase):
         self.assertEqual(self.launch()[1]["build"], 1)
         self.build_library(2)
         self.assertEqual(self.launch(profile="b")[1]["build"], 2)
+
+    def built(self, **request):
+        environment = dict(re.findall(r"export (\w+)=(.*)", simrun("env").stdout))
+        with socket.socket(socket.AF_UNIX) as server:
+            server.settimeout(10)
+            server.connect(environment["SIMRUND_SOCKET"])
+            message = plistlib.dumps({"action": "built", **request}, fmt=plistlib.FMT_BINARY)
+            server.sendall(struct.pack("=I", len(message)) + message)
+            size, = struct.unpack("=I", server.recv(4, socket.MSG_WAITALL))
+            return plistlib.loads(server.recv(size, socket.MSG_WAITALL))
+
+    def renewed(self, old):
+        self.assertTrue(until(lambda: self.templates() and not self.templates() & old), "no new template")
+        return self.templates()
+
+    def test_build_readies_the_next_launch(self):
+        app, report = self.launch()
+        old = self.templates()
+        self.assertEqual(self.built(products=str(self.folder)), {"ok": True})
+        self.assertEqual(self.templates(), old)   # nothing changed
+        simrun("quit", str(app["pid"]))
+        self.build_library(2)
+        for folder in (f"{self.folder}/Other", str(self.folder)[:-1]):
+            self.assertEqual(self.built(products=folder), {"ok": True})
+        self.assertEqual(self.built()["code"], "usage")
+        time.sleep(0.5)
+        self.assertEqual(self.templates(), old)
+        self.built(products=str(self.folder))
+        ready = self.renewed(old)
+        app, report = self.launch()
+        self.assertEqual(report["build"], 2)
+        self.assertEqual(self.templates(), ready)
+        self.assertForked(app["pid"])
+
+    def test_build_after_the_template_was_readied(self):
+        self.launch()
+        for build in (2, 3, 4):
+            self.build_library(build)
+            self.built(products=str(self.folder))
+        self.build_library(5)
+        self.assertEqual(self.launch(profile="b")[1]["build"], 5)
+
+    def test_readied_while_a_library_was_missing(self):
+        app, _ = self.launch()
+        simrun("quit", str(app["pid"]))
+        old = self.templates()
+        self.library.unlink()
+        self.built(products=str(self.folder))
+        self.renewed(old)
+        self.build_library(2)
+        for profile in ("b", "c"):
+            app, report = self.launch(profile=profile)
+            self.assertEqual(report["build"], 2)
+            self.assertForked(app["pid"])
+
+    def test_libraries_that_are_not_loaded_from_their_path(self):
+        for library in ("/usr/lib/libRPAC.dylib", "/usr/lib/libMainThreadChecker.dylib", f"{self.folder}/Unmounted/libNone.dylib"):
+            with self.subTest(library):
+                parents = []
+                for _ in range(2):
+                    _, reply = simrun_json("run", "--detach", "--headless", "--mute", "--insert", library, str(self.app))
+                    parents.append(processes()[reply["pid"]][0])
+                    self.assertForked(reply["pid"])
+                    simrun("quit", str(reply["pid"]))
+                self.assertEqual(*parents)
+
+    def test_readied_from_a_broken_build(self):
+        app, _ = self.launch()
+        simrun("quit", str(app["pid"]))
+        old, binary = self.templates(), self.app / self.binary
+        code = binary.read_bytes()
+        binary.write_bytes(code[:4096])
+        self.built(products=str(self.folder))
+        self.assertTrue(until(lambda: not self.templates() & old))
+        binary.unlink()
+        binary.write_bytes(code)
+        binary.chmod(0o755)
+        self.build_library(2)
+        app, report = self.launch()
+        self.assertEqual(report["build"], 2)
+        self.assertForked(app["pid"])
 
     def test_many_at_once(self):
         with concurrent.futures.ThreadPoolExecutor(6) as pool:

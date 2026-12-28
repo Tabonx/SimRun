@@ -32,22 +32,31 @@ An app must never start as an older build. SimRun keeps the device, inode, size,
 template was loaded from outside the shared cache, and of the folders they are in. It compares them before each launch.
 A file that changed while the template was loading makes it unusable too.
 
+For an inserted library that dyld didn't load from its path it keeps what is at that path, if only that there is nothing.
+Xcode inserts libraries that are only in the runtime, or in a disk image that is no longer mounted, and those don't
+change. A library that was missing is noticed when it comes back. One that is weakly linked, or inserted by an `@rpath`,
+isn't, unless one of the files or folders above changed with it. Signing the app again does that.
+
 What dyld, libobjc and libSystem read before the template stops can't be changed in a fork. So a template is only for
 the same executable, the same number of arguments and the same values of those variables (`ReadBeforeFork`). Another
 launch gets another template.
+
+After a build with `simrun build` SimRun makes the templates of the apps in its products folder anew, while nobody waits for
+them. The first launch of a large app then takes 0.3 s instead of 1.1 s.
 
 If a template can't be made or doesn't answer, the app is spawned as before.
 
 ### How many are kept
 
-The four used last, each for 10 minutes after its last launch. None is kept when macOS reports critical memory pressure
-or SimRun quits. A template whose apps still run stays until they have quit.
+The four used last, each for an hour after the app's last launch, also when a build has made it anew since. One takes
+5–7 MB, the server and its daemons 80 MB. None is kept when macOS reports critical memory pressure or SimRun quits. A
+template whose apps still run stays until they have quit.
 
 ### What runs beside an app
 
-SpringBoard and its daemons ([springboard.md](springboard.md)) have templates too, eight at most, 4–14 MB each. The app
-asks SimRun for a fork (`SR_MSG_HELPER`, `SRSpawnHelper`) and spawns the process itself if there is none. A confined app
-([isolation.md](isolation.md)) always does, because a fork of a template would be outside its sandbox.
+SpringBoard and its daemons ([springboard.md](springboard.md)) have templates too, eight at most, 4–14 MB each, kept as
+long. The app asks SimRun for a fork (`SR_MSG_HELPER`, `SRSpawnHelper`) and spawns the process itself if there is none. A
+confined app ([isolation.md](isolation.md)) always does, because a fork of a template would be outside its sandbox.
 
 From an app's request for a permission to the alert, with a load average of 10–20 on an M5 Pro:
 
@@ -145,7 +154,8 @@ Medians of 7 launches in ms since the command, the three run alternately, on an 
 | SUI: `UIApplicationMain` | 55 | 228 | 323 |
 | SUI: content | 219 | 383 | 495 |
 
-What is left of Epoch's launch is SwiftUI and its own code. The first launch after each build still makes a template.
+What is left of Epoch's launch is SwiftUI and its own code. The first launch after a build still makes a template,
+unless `simrun build` has.
 
 ## The very first launch
 

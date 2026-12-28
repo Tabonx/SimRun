@@ -10,7 +10,7 @@
 
 extern int fileport_makeport(int fd, mach_port_t *port);
 
-static const NSTimeInterval kIdle = 600;     // how long one is kept after its last launch
+static const NSTimeInterval kIdle = 3600;    // how long one is kept after its last launch
 static const NSUInteger kSpareVariables = 64;   // more environment variables than the first launch had
 
 // Everything that is read before a template stops: by dyld, libobjc and libSystem's parts (malloc, dispatch, pthread, xpc,
@@ -47,9 +47,11 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
 
 @interface SRTemplate ()
 @property (copy) NSString *key;
+@property (copy) mach_port_t (^bootstrap)(void);
+@property (readonly) NSArray<NSString *> *argv, *env;
 @property (copy) void (^onState)(void);   // it became ready, or has gone
 @property (readonly) BOOL ready, gone, isUsed;   // used: apps it forked are running
-@property (readonly) NSDate *lastUsed;
+@property NSDate *lastUsed;
 @end
 
 @implementation SRTemplate {
@@ -69,6 +71,8 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   }
   _apps = [NSMutableDictionary dictionary];
   _started = _lastUsed = NSDate.date;
+  _argv = argv;
+  _env = env;
   NSMutableArray *vars = [NSMutableArray arrayWithObject:@SR_TEMPLATE_VARIABLE "=1"];
   for (NSString *kv in env) {
     if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {
@@ -111,6 +115,15 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   return self;
 }
 
+- (NSArray<NSString *> *)inserted {
+  for (NSString *kv in _env) {
+    if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {
+      return [[kv substringFromIndex:22] componentsSeparatedByString:@":"];
+    }
+  }
+  return @[];
+}
+
 - (void)drain {
   union {
     mach_msg_header_t h;
@@ -130,6 +143,12 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
         }
       }
       vm_deallocate(mach_task_self(), (vm_address_t)m.ready.files.address, m.ready.files.size);
+      for (NSString *library in self.inserted) {
+        if (!files[library]) {
+          NSString *stamp = Stamp(library);
+          files[library] = stamp.length && ChangedSince(_started, library) ? @"changed while it loaded" : stamp;
+        }
+      }
       _files = files;
       _ready = YES;
       if (self.onState) {
@@ -338,6 +357,7 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
     return;
   }
   t.key = key;
+  t.bootstrap = bootstrap;
   _templates[key] = t;
   _waiting[key] = [NSMutableArray arrayWithObject:[then copy]];
   __weak SRTemplates *weakSelf = self;
@@ -365,6 +385,16 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   [_waiting removeObjectForKey:t.key];
   for (void (^then)(SRTemplate *) in waiting) {
     then(usable ? t : nil);
+  }
+}
+
+- (void)renewIn:(NSString *)folder {
+  NSString *inside = [folder.stringByResolvingSymlinksInPath stringByAppendingString:@"/"];
+  for (SRTemplate *t in _templates.allValues) {
+    if (t.ready && !t.isCurrent && [t.argv.firstObject.stringByResolvingSymlinksInPath hasPrefix:inside]) {
+      [self templateForArgv:t.argv env:t.env bootstrap:t.bootstrap then:^(SRTemplate *renewed) {}];
+      _templates[t.key].lastUsed = t.lastUsed;
+    }
   }
 }
 
