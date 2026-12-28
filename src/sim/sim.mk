@@ -27,7 +27,7 @@ entitled = -Wl,-sectcreate,__TEXT,__entitlements,$(SIM)/$(1)/Entitlements.plist
 # simns: the launchd_sim stand-in (docs/simns.md), run by SimRun as `simns --serve`
 $(OBJ)/sim/$(SIM)/simns/%.o: CFLAGS += -Wall
 $(OBJ)/sim/$(SIM)/simns/%.o: CPPFLAGS += -I$(SHIMS)/template
-$(eval $(call sim_product,bin/simns,$(SIM)/simns/simns.c $(SHIMS)/template/dyld.c $(SHIMS)/template/loading.c,-framework CoreFoundation))
+$(eval $(call sim_product,bin/simns,$(wildcard $(SIM)/simns/*.c) $(SHIMS)/template/dyld.c $(SHIMS)/template/loading.c,-framework CoreFoundation))
 # simshell: SpringBoard's numbers for the device's display (docs/scenes.md); SpringBoardUI loads only with its entitlement
 $(LIB)/simshell: $(SIM)/simshell/Entitlements.plist
 $(eval $(call sim_product,lib/simshell,$(SIM)/simshell/simshell.m $(SHIMS)/template/dyld.c,-framework Foundation \
