@@ -111,6 +111,14 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
   };
 }
 
+NSString *SRWhyNotDeleted(NSDictionary *request, NSDictionary *reply) {
+  NSString *state = request[@"name"];
+  if (state ? [reply[@"name"] isEqual:state] : [reply[@"deleted"] containsObject:[request[@"delete"] firstObject]]) {
+    return nil;
+  }
+  return reply[@"error"] ?: ([reply[@"running"] count] ? @"A run is using it. Quit that run first." : @"SimRun didn’t delete it.");
+}
+
 @implementation SRAppPage {
   NSWindow *_window;
   SRApp *_app;
@@ -302,8 +310,9 @@ static NSMenu * (^Menu(NSArray *what))(void) {   // titles and blocks in turn
       return;
     }
     SRAskOwn(request, ^(NSDictionary *reply) {
-      if (reply[@"error"]) {
-        [SRAlert(@"It can’t be deleted", reply[@"error"]) beginSheetModalForWindow:self->_window completionHandler:nil];
+      NSString *problem = SRWhyNotDeleted(request, reply);
+      if (problem) {
+        [SRAlert(@"It can’t be deleted", problem) beginSheetModalForWindow:self->_window completionHandler:nil];
       } else {
         done(reply);
       }

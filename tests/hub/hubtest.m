@@ -190,6 +190,20 @@ static void Options(void) {
   Require(![SRRunOptions optionsFor:@"dev.test" profile:nil].words.count, @"Forgotten");
 }
 
+static void Deleted(void) {
+  NSDictionary *profile = @{@"action" : @"profiles", @"app" : @"dev.test", @"delete" : @[ @"dark" ]};
+  NSDictionary *state = @{@"action" : @"state", @"do" : @"delete", @"app" : @"dev.test", @"name" : @"signed-in"};
+  Require(!SRWhyNotDeleted(profile, @{@"id" : @"dev.test", @"deleted" : @[ @"dark" ]}), @"A deleted profile");
+  Require(!SRWhyNotDeleted(state, @{@"id" : @"dev.test", @"name" : @"signed-in"}), @"A deleted state");
+  for (NSDictionary *asked in @[ profile, state ]) {
+    NSString *why = SRWhyNotDeleted(asked, @{@"error" : @"No", @"code" : @"failed", @"deleted" : @[]});
+    Require([why isEqual:@"No"], why);
+    Require(SRWhyNotDeleted(asked, @{}) && SRWhyNotDeleted(asked, nil), @"A reply that doesn't say it is deleted");
+  }
+  NSString *why = SRWhyNotDeleted(profile, @{@"id" : @"dev.test", @"deleted" : @[], @"running" : @[ @"dark" ]});
+  Require([why containsString:@"A run is using it"], @"A server from before the update has no error for a running profile");
+}
+
 static NSString *Build(NSString *app, NSString *where, NSTimeInterval age) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSString *to = [NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"] stringByAppendingFormat:@"/%@/Debug-iphonesimulator/%@", where, app.lastPathComponent];
@@ -578,6 +592,7 @@ int main(int argc, char **argv) {
       [NSApplication sharedApplication];
       [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
       Options();
+      Deleted();
       AppPage(@(argv[2]));
       return 0;
     }
