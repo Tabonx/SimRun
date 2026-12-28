@@ -176,6 +176,17 @@ class Templates(unittest.TestCase):
             self.assertEqual(report["build"], 2)
             self.assertForked(app["pid"])
 
+    def test_libraries_that_are_not_loaded_from_their_path(self):
+        for library in ("/usr/lib/libRPAC.dylib", "/usr/lib/libMainThreadChecker.dylib", f"{self.folder}/Unmounted/libNone.dylib"):
+            with self.subTest(library):
+                parents = []
+                for _ in range(2):
+                    _, reply = simrun_json("run", "--detach", "--headless", "--mute", "--insert", library, str(self.app))
+                    parents.append(processes()[reply["pid"]][0])
+                    self.assertForked(reply["pid"])
+                    simrun("quit", str(reply["pid"]))
+                self.assertEqual(*parents)
+
     def test_readied_from_a_broken_build(self):
         app, _ = self.launch()
         simrun("quit", str(app["pid"]))

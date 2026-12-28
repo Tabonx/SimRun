@@ -144,8 +144,9 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
       }
       vm_deallocate(mach_task_self(), (vm_address_t)m.ready.files.address, m.ready.files.size);
       for (NSString *library in self.inserted) {
-        if (![files.allValues containsObject:Stamp(library)]) {
-          files[library] = @"not loaded";
+        if (!files[library]) {
+          NSString *stamp = Stamp(library);
+          files[library] = stamp.length && ChangedSince(_started, library) ? @"changed while it loaded" : stamp;
         }
       }
       _files = files;

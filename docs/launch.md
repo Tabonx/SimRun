@@ -30,9 +30,12 @@ For each app that has run, SimRun keeps a process of it that stopped right after
 
 An app must never start as an older build. SimRun keeps the device, inode, size, mtime and ctime of every file the
 template was loaded from outside the shared cache, and of the folders they are in. It compares them before each launch.
-A file that changed while the template was loading makes it unusable too, and so does an inserted library that dyld didn't
-load. A weakly linked library that was missing isn't noticed when it comes back, unless one of the files or folders
-above changed with it. Signing the app again does that.
+A file that changed while the template was loading makes it unusable too.
+
+For an inserted library that dyld didn't load from its path it keeps what is at that path, if only that there is nothing.
+Xcode inserts libraries that are only in the runtime, or in a disk image that is no longer mounted, and those don't
+change. A library that was missing is noticed when it comes back. One that is weakly linked, or inserted by an `@rpath`,
+isn't, unless one of the files or folders above changed with it. Signing the app again does that.
 
 What dyld, libobjc and libSystem read before the template stops can't be changed in a fork. So a template is only for
 the same executable, the same number of arguments and the same values of those variables (`ReadBeforeFork`). Another
