@@ -14,7 +14,7 @@ said() {
 }
 
 if [[ ${PART:-widget} == widget ]]; then
-simrun eval Around --timeout 200000 "
+simrun eval Around --timeout 200 "
   const icon = springboard.getByRole('element', { name: 'Around', exact: true });
   const small = springboard.getByRole('button', { name: 'Small widget' });
   const state = async expected => {
@@ -50,7 +50,7 @@ said "url around://shelf"
 fi
 if [[ ${PART:-activity} == activity ]]; then
 simrun set Around -p $PROFILE layout-direction=ltr   # the app replaces itself with exec, and its extensions must still start
-simrun eval Around --timeout 200000 "
+simrun eval Around --timeout 200 "
   const here = name => app.getByRole('button', { name, exact: true });
   const state = async expected => {
     for (let i = 0; i < 50 && (await system.state()).state !== expected; i++) {

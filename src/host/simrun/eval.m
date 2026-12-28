@@ -61,6 +61,14 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   req[@"sheet"] = o[@"sheet"] ? AbsolutePath(o[@"sheet"]) : nil;
 
   NSMutableArray *console = [NSMutableArray array], *warnings = [NSMutableArray array];
+  if (timeout >= 1000) {   // said before the script runs that long
+    NSString *w = [NSString stringWithFormat:@"--timeout is in seconds, unlike the timeouts in a script: this is %.0f minutes", timeout / 60];
+    if (gJSON) {
+      [warnings addObject:w];
+    } else {
+      fprintf(stderr, "warning: %s\n", w.UTF8String);
+    }
+  }
   __block NSString *screen = nil;   // printed after the outcome
   NSDictionary *last = Ask(req, NO, timeout > 0 ? timeout + 30 : 0, ^(NSDictionary *msg) {
     screen = msg[@"snapshot"] ?: screen;

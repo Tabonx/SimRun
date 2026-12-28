@@ -8,8 +8,8 @@
 #include "simrund_proto.h"
 
 static const NSUInteger kFrames = 60, kLines = 20, kKept = 50, kMacKeeps = 25;
-// Being killed outright often makes none, and there is none once macOS has enough.
-static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3, kReportWaitEnough = 0.3, kReportWaitHandled = 1;
+// Being killed outright often makes none.
+static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3, kReportWaitHandled = 1;
 
 static NSString *ReportsDirectory(void) {
   return [@(simrund_home()) stringByAppendingPathComponent:@"Library/Logs/DiagnosticReports"];
@@ -74,8 +74,9 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
     details[@"where"] = Place(report);
     details[@"report"] = path;
   } else {
-    why = [@"macOS wrote no crash report for it" stringByAppendingString:_handled || [self macHasEnough]
-        ? [NSString stringWithFormat:@"%@ it stops at %lu for one executable name", _handled ? @", maybe because" : @":", (unsigned long)kMacKeeps] : @""];
+    why = [@"macOS wrote no crash report for it" stringByAppendingString:_handled
+        ? [NSString stringWithFormat:@", maybe because it stops at %lu for one executable name (they are in ~/Library/Logs/DiagnosticReports). "
+                                     @"It writes them again for a copy of the app whose executable has another name", (unsigned long)kMacKeeps] : @""];
   }
   details[@"explanation"] = why;
   int status = self.status;
@@ -85,15 +86,6 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
 }
 
 // ---------------------------------------------------------------- the crash report (.ips: a line of JSON, then JSON)
-- (BOOL)macHasEnough {
-  NSString *prefix = [self.executable.lastPathComponent stringByAppendingString:@"-"];
-  NSUInteger n = 0;
-  for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:ReportsDirectory() error:nil]) {
-    n += [name hasPrefix:prefix] && [name.pathExtension isEqualToString:@"ips"];
-  }
-  return n >= kMacKeeps;
-}
-
 // The processes that write reports, one per crash: half a second on an idle Mac, 40 s on a busy one.
 static NSSet<NSNumber *> *ReportWriters(void) {
   NSMutableSet *writers = [NSMutableSet set];
@@ -109,7 +101,7 @@ static NSSet<NSNumber *> *ReportWriters(void) {
 }
 
 // macOS writes it for each executable name once it has saved the report of a crash, or refused to. It counts the reports
-// itself, also those deleted since, so the folder can be empty when it refuses.
+// itself: the folder can be empty when it refuses, and hold more than that when it doesn't.
 - (BOOL)handledSince:(NSDate *)crash {
   uuid_t host;
   uuid_string_t uuid;
@@ -127,19 +119,18 @@ static NSSet<NSNumber *> *ReportWriters(void) {
 - (NSDictionary *)findReport:(NSString **)path {
   NSString *dir = ReportsDirectory();
   int status = self.status;
-  BOOL enough = [self macHasEnough];
   NSDate *now = [NSDate date], *since = [now dateByAddingTimeInterval:-10];
-  NSDate *due = [now dateByAddingTimeInterval:enough ? kReportWaitEnough : WTERMSIG(status) == SIGKILL ? kReportWaitKilled : kReportWait], *until = due;
+  NSDate *due = [now dateByAddingTimeInterval:WTERMSIG(status) == SIGKILL ? kReportWaitKilled : kReportWait], *until = due;
   NSSet *writers = nil;
   NSMutableSet *others = [NSMutableSet set];
   struct timespec listed = {0};
   BOOL unfinished = NO;
   for (; until.timeIntervalSinceNow > 0; usleep(100000)) {
-    if (!enough && !_handled && [self handledSince:now]) {
+    if (!_handled && [self handledSince:now]) {
       _handled = YES;
       due = until = [NSDate dateWithTimeIntervalSinceNow:kReportWaitHandled];
     }
-    NSSet *writing = enough || _handled || WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
+    NSSet *writing = _handled || WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
     if (due.timeIntervalSinceNow > 0) {   // ours may be among them, but not among those that start later
       writers = writing;
     }

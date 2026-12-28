@@ -112,7 +112,14 @@ NSString *SRContainerOf(SRClaim *c) {
   }
   NSMutableArray *apps = [NSMutableArray array];
   for (NSString *ident in ids) {
-    [apps addObject:@{ @"id": ident, @"profiles": [SREnvironment profilesForIdentifier:ident] }];
+    NSArray<NSString *> *profiles = [SREnvironment profilesForIdentifier:ident];
+    NSMutableDictionary<NSString *, NSDate *> *used = [NSMutableDictionary dictionary];
+    for (NSString *p in profiles) {
+      NSString *container = [SREnvironment containerPathForIdentifier:ident profile:p];
+      used[p] = [_runs isUsed:p of:ident] ? [NSDate date]
+              : [NSFileManager.defaultManager attributesOfItemAtPath:container error:nil].fileModificationDate;   // didUseContainerOf:
+    }
+    [apps addObject:@{ @"id": ident, @"profiles": profiles, @"lastUsed": used }];
   }
   [client finish:@{ @"apps": apps }];
 }

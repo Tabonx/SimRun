@@ -1,10 +1,14 @@
 // state.m — an app's data: `simrun state` saves it under a name and goes back to it (docs/determinism.md), `profiles` lists
 // and deletes its containers.
 #import "client.h"
+#import "running/running.h"
 
+static NSString *ISODate(NSDate *date) {
+  return [NSISO8601DateFormatter stringFromDate:date timeZone:[NSTimeZone timeZoneForSecondsFromGMT:0]
+                                  formatOptions:NSISO8601DateFormatWithInternetDateTime];
+}
 static NSDictionary *StateJSON(NSDictionary *s) {
-  return @{ @"id": s[@"id"], @"name": s[@"name"], @"profile": s[@"profile"], @"savedAt": [NSISO8601DateFormatter stringFromDate:s[@"savedAt"]
-      timeZone:[NSTimeZone timeZoneForSecondsFromGMT:0] formatOptions:NSISO8601DateFormatWithInternetDateTime] };
+  return @{ @"id": s[@"id"], @"name": s[@"name"], @"profile": s[@"profile"], @"savedAt": ISODate(s[@"savedAt"]) };
 }
 
 NSDictionary *StateRequest(NSString *what, NSString *app, NSString *name, NSString *profile) {
@@ -127,13 +131,22 @@ static int Profiles(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }
-  if (gJSON) {
-    PrintJSON(@{ @"apps": reply[@"apps"] });
-    return kOK;
-  }
+  NSMutableArray *apps = [NSMutableArray array];
   for (NSDictionary *a in reply[@"apps"]) {
-    NSArray *p = a[@"profiles"];
-    Print([NSString stringWithFormat:@"%@: %@", a[@"id"], p.count ? [p componentsJoinedByString:@", "] : @"(none)"]);
+    NSMutableDictionary *used = [NSMutableDictionary dictionary];
+    NSMutableArray *profiles = [NSMutableArray array];
+    for (NSString *p in a[@"profiles"]) {
+      NSDate *date = a[@"lastUsed"][p];
+      used[p] = date ? ISODate(date) : nil;
+      [profiles addObject:date ? [NSString stringWithFormat:@"%@ (used %@ ago)", p, SRDescribeDuration(-date.timeIntervalSinceNow)] : p];
+    }
+    [apps addObject:@{ @"id": a[@"id"], @"profiles": a[@"profiles"], @"lastUsed": used }];
+    if (!gJSON) {
+      Print([NSString stringWithFormat:@"%@: %@", a[@"id"], profiles.count ? [profiles componentsJoinedByString:@", "] : @"(none)"]);
+    }
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"apps": apps });
   }
   return kOK;
 }
@@ -141,7 +154,7 @@ const Command ProfilesCommand = {
   .name = @"profiles",
   .does = @"the separate data containers of an app; delete them",
   .synopsis = @"[<app>]",
-  .help = @"Apps' data containers: their default one and their profiles.",
+  .help = @"Apps' data containers, their default one and their profiles, and when each was last used.",
   .most = 1,
   .run = Profiles,
 };

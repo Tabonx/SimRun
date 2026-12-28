@@ -108,7 +108,7 @@ simrun eval SUI "objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 
 simrun quit SUI
 echo "export default { a: async () => console.log(String(objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'stringForKey:', 'user'))) }" > user.js
 capture -o four -f user.js -p signed-in $APPS/SUI.app && grep -q me $TMP/out || fail "the data of a profile"
-[[ $(simrun profiles $APPS/SUI.app) == *": signed-in" ]] || fail "left: $(simrun profiles $APPS/SUI.app)"
+[[ $(simrun profiles $APPS/SUI.app) == *": signed-in (used "*" ago)" ]] || fail "left: $(simrun profiles $APPS/SUI.app)"
 
 echo "({ a: async () => { await sleep(60000) } })" > slow.js
 simrun capture -o five -f slow.js -p signed-in $APPS/SUI.app &
@@ -117,7 +117,7 @@ kill -9 $!
 wait $!
 for i in {1..50}; do simrun list | grep -q SUI || break; sleep 0.2; done
 simrun list | grep -q SUI && fail "an app outlives the capture that was killed"
-simrun profiles delete $APPS/SUI.app 'capture-*' > $TMP/out 2>&1 && [[ $(simrun profiles $APPS/SUI.app) == *": signed-in" ]] || fail "left by a killed capture: $(simrun profiles $APPS/SUI.app)"
+simrun profiles delete $APPS/SUI.app 'capture-*' > $TMP/out 2>&1 && [[ $(simrun profiles $APPS/SUI.app) == *": signed-in (used "*" ago)" ]] || fail "left by a killed capture: $(simrun profiles $APPS/SUI.app)"
 
 cat > wait.js <<'JS'
 ({ first: async () => {

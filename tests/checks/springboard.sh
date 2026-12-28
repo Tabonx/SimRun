@@ -18,7 +18,7 @@ if [[ ${PART:-banners} == banners ]]; then
 simrun eval Around "expect(springboard.getByText('Nothing')).toBeVisible({ timeout: 100 })
 return 1" && { echo "FAIL an assertion on SpringBoard that isn't awaited passes"; exit 1 }
 
-simrun eval Around --timeout 200000 "
+simrun eval Around --timeout 200 "
   const answer = async (button, name) => {
     await app.getByRole('button', { name: button, exact: true }).tap();
     await springboard.getByRole('button', { name, exact: true }).tap({ timeout: 120000 });
@@ -60,7 +60,7 @@ fi
 [[ ${PART:-touches} == touches ]] || exit 0
 
 simrun privacy Around grant notifications
-simrun eval Around --timeout 200000 "
+simrun eval Around --timeout 200 "
   const banner = () => springboard.getByText('The cake is ready');
   await system.background();
   // However busy SpringBoard is while the finger is down, a tap is no long press, and a long press is one.

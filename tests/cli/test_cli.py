@@ -232,6 +232,9 @@ class FirstScript(unittest.TestCase):
         self.addCleanup(simrun, "quit", "FailTest")
         status, reply = simrun_json("eval", "FailTest", "--timeout", "1", "app.ax.elements(); while (true) {}")
         self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
+        status, reply = simrun_json("eval", "FailTest", "--timeout", "2000", "1 + 1")
+        self.assertEqual((status, reply["value"]), (0, 2), reply)
+        self.assertRegex(reply["warnings"][0], "seconds.* 33 minutes")
         status, reply = simrun_json("eval", "FailTest", "--timeout", "20", "(await app.ax.elements()).length")
         self.assertEqual(status, 0, reply)
 
@@ -586,7 +589,8 @@ class Names(unittest.TestCase):
     def profiles(self, name):
         status, reply = simrun_json("profiles", name)
         self.assertEqual(status, 0, reply)
-        return reply["apps"]
+        self.assertTrue(all(app["profiles"] == sorted(app["lastUsed"]) for app in reply["apps"]), reply)
+        return [{"id": app["id"], "profiles": app["profiles"]} for app in reply["apps"]]
 
     def test_a_folder_called_like_the_app(self):
         self.run_once(self.first)
