@@ -91,7 +91,10 @@ static SRSession *WindowOf(SRRequest *r) {
   }
   [self ask:SRDeletingAlert([NSString stringWithFormat:@"Delete the state “%@”?", name], [self describe:state], @"Delete", nil) of:r then:^{
     if ([SRStateNamed(name, r.identifier) isEqual:state]) {
-      [self deleteState:name of:r.identifier];
+      NSString *why = [self deleteState:name of:r.identifier];
+      if (why) {
+        [self tell:@"The state wasn’t deleted" why:why in:WindowOf(r)];
+      }
     } else {
       [self askToDelete:name of:r];
     }

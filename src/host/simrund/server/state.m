@@ -11,11 +11,9 @@
 #include "keychain.h"
 #import "running/running.h"
 
-// Makes `to` a clone of `from`, which may be nil or not exist: then neither does `to`. NO, with errno, if it can't.
 static BOOL Clone(NSString *from, NSString *to) {
-  SRDiscard(to);
   [NSFileManager.defaultManager createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-  return !from || clonefile(from.fileSystemRepresentation, to.fileSystemRepresentation, CLONE_NOFOLLOW) == 0 || errno == ENOENT;
+  return clonefile(from.fileSystemRepresentation, to.fileSystemRepresentation, CLONE_NOFOLLOW) == 0;
 }
 
 // An empty directory for a state to be put together in.
@@ -29,7 +27,9 @@ static NSString *Save(NSString *ident, NSString *profile, NSString *to) {
   if (!Clone([SREnvironment containerPathForIdentifier:ident profile:profile], [to stringByAppendingPathComponent:@"Container"])) {
     return [NSString stringWithFormat:@"Can't clone the app's container: %s", strerror(errno)];
   }
-  SRDiscard([to stringByAppendingPathComponent:@"Container/Library/SimRun/Shared"]);
+  if (!SRDiscard([to stringByAppendingPathComponent:@"Container/Library/SimRun/Shared"])) {
+    return [NSString stringWithFormat:@"Can't leave the app groups out of its container: %s", strerror(errno)];
+  }
   NSSet *makers = SRMakersFor(ident, profile);
   for (SRPlatform platform in SRPlatforms()) {
     NSString *shared = [SREnvironment sharedDirectoryForIdentifier:ident profile:profile platform:platform];
@@ -80,54 +80,73 @@ static NSString *Import(NSString *ident, NSString *simulator, NSString *to) {
   return nil;
 }
 
-static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
-  if (from && access(from.fileSystemRepresentation, F_OK)) {
-    return @"The saved state is gone";
-  }
+static NSString *PutKeychainItems(NSString *shared, NSArray *items, NSArray *lost) {
+  BOOL written = srkc_transact([shared stringByAppendingPathComponent:@SRKC_FILE], YES, ^BOOL(NSMutableArray<NSMutableDictionary *> *all) {
+    [all removeObjectsInArray:lost];
+    [all addObjectsFromArray:items];
+    return lost.count || items.count;
+  });
+  return written ? nil : @"Can't write the keychain";
+}
+
+static NSString *RestoreIn(NSString *work, NSString *ident, NSString *profile, NSString *from) {
   SRDataLoss *loss = [[SRDataLoss alloc] initWithIdentifier:ident profile:profile from:from];
   if (loss.problem) {
     return loss.problem;
   }
-  if (!Clone([from stringByAppendingPathComponent:@"Container"], [SREnvironment containerPathForIdentifier:ident profile:profile])) {
+  NSString *container = [SREnvironment containerPathForIdentifier:ident profile:profile], *newContainer = [work stringByAppendingPathComponent:@"Container"];
+  if (from && !Clone([from stringByAppendingPathComponent:@"Container"], newContainer)) {
     return [NSString stringWithFormat:@"Can't clone the saved container: %s", strerror(errno)];
   }
-  // cfprefsd takes a domain a container lacks from here
-  [NSFileManager.defaultManager removeItemAtPath:[[SREnvironment dataDirectory] stringByAppendingFormat:@"/Library/Preferences/%@.plist", ident] error:nil];
+  NSMutableDictionary<NSString *, NSString *> *replacements = [@{ container: newContainer } mutableCopy];
+  NSMutableDictionary<SRPlatform, NSArray *> *items = [NSMutableDictionary dictionary];
   for (SRPlatform platform in SRPlatforms()) {
     NSString *part = [from stringByAppendingPathComponent:platform], *savedGroups = [part stringByAppendingPathComponent:@"Groups"];
     NSString *shared = [SREnvironment sharedDirectoryForIdentifier:ident profile:profile platform:platform];
-    NSString *groups = [shared stringByAppendingPathComponent:SRAppGroupsFolder];
-    NSDictionary *lost = loss.groups[platform], *saved = SRAppGroupsIn(savedGroups, nil);
+    NSString *newShared = profile ? [newContainer stringByAppendingString:[shared substringFromIndex:container.length]] : [work stringByAppendingPathComponent:platform];
+    NSDictionary *lost = profile ? @{} : loss.groups[platform], *saved = SRAppGroupsIn(savedGroups, nil);
     for (NSString *group in [[NSSet setWithArray:lost.allKeys] setByAddingObjectsFromArray:saved.allKeys]) {
       // in a named profile it is called like the group; containermanagerd knows a group by its directory's name, so one
       // that is there keeps it
-      NSString *at = [groups stringByAppendingPathComponent:profile ? group : lost[group] ?: NSUUID.UUID.UUIDString];
-      if (saved[group]) {
-        if (!Clone([savedGroups stringByAppendingPathComponent:saved[group]], at)) {
-          return [NSString stringWithFormat:@"Can't clone app group %@: %s", group, strerror(errno)];
-        }
-        continue;
+      NSString *name = [SRAppGroupsFolder stringByAppendingPathComponent:profile ? group : lost[group] ?: NSUUID.UUID.UUIDString];
+      NSString *old = [shared stringByAppendingPathComponent:name], *new = [newShared stringByAppendingPathComponent:name];
+      BOOL cloned = saved[group] ? Clone([savedGroups stringByAppendingPathComponent:saved[group]], new)
+                                 : Clone([old stringByAppendingPathComponent:SRContainerMetadata], [new stringByAppendingPathComponent:SRContainerMetadata]);
+      if (!cloned) {
+        return [NSString stringWithFormat:@"Can't clone app group %@: %s", group, strerror(errno)];
       }
-      for (NSString *file in [NSFileManager.defaultManager contentsOfDirectoryAtPath:at error:nil]) {   // made since
-        if (![file isEqualToString:SRContainerMetadata]) {
-          SRDiscard([at stringByAppendingPathComponent:file]);
-        }
+      if (!profile) {
+        replacements[old] = new;
       }
     }
-    NSArray *items = [NSArray arrayWithContentsOfFile:[part stringByAppendingPathComponent:@"Keychain.plist"]] ?: @[];
-    BOOL written = srkc_transact([shared stringByAppendingPathComponent:@SRKC_FILE], YES, ^BOOL(NSMutableArray<NSMutableDictionary *> *all) {
-      if (!loss.keychainItems[platform].count && !items.count) {
-        return NO;
-      }
-      [all removeObjectsInArray:loss.keychainItems[platform] ?: @[]];
-      [all addObjectsFromArray:items];
-      return YES;
-    });
-    if (!written) {
-      return @"Can't write the keychain";
+    NSString *keychain = [part stringByAppendingPathComponent:@"Keychain.plist"];
+    items[platform] = [NSArray arrayWithContentsOfFile:keychain];
+    if (!items[platform] && [NSFileManager.defaultManager fileExistsAtPath:keychain ?: @""]) {
+      return @"The saved keychain items can't be read";
+    }
+    NSString *problem = profile ? PutKeychainItems(newShared, items[platform] ?: @[], @[]) : nil;
+    if (problem) {
+      return problem;
     }
   }
-  return nil;
+  return SRReplace(replacements, ^NSString *{
+    NSString *problem = nil;
+    for (SRPlatform platform in profile ? @[] : SRPlatforms()) {
+      problem = problem ?: PutKeychainItems([SREnvironment sharedDirectoryForIdentifier:ident profile:nil platform:platform], items[platform] ?: @[], loss.keychainItems[platform] ?: @[]);
+    }
+    return problem;
+  });
+}
+static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
+  if (from && access(from.fileSystemRepresentation, F_OK)) {
+    return @"The saved state is gone";
+  }
+  NSString *work = NewState(), *problem = RestoreIn(work, ident, profile, from);
+  SRDiscard(work);
+  if (!problem) {   // cfprefsd takes a domain a container lacks from here
+    [NSFileManager.defaultManager removeItemAtPath:[[SREnvironment dataDirectory] stringByAppendingFormat:@"/Library/Preferences/%@.plist", ident] error:nil];
+  }
+  return problem;
 }
 
 @implementation SRServer (State)
@@ -247,21 +266,16 @@ static NSArray<NSString *> *Called(NSString *name) {
   return [self keep:new problem:problem as:name of:ident profile:profile];
 }
 
-- (void)deleteState:(NSString *)name of:(NSString *)ident {
-  SRDiscard([SRStatesOf(ident) stringByAppendingPathComponent:name]);
+- (NSString *)deleteState:(NSString *)name of:(NSString *)ident {
+  return SRDiscard([SRStatesOf(ident) stringByAppendingPathComponent:name]) ? nil : [NSString stringWithFormat:@"Can't delete the state %@: %s", name, strerror(errno)];
 }
 
 - (NSDictionary *)keep:(NSString *)new problem:(NSString *)problem as:(NSString *)name of:(NSString *)ident profile:(NSString *)profile {
-  if (!problem) {
-    NSString *path = [SRStatesOf(ident) stringByAppendingPathComponent:name];
-    [@{ @"savedAt": NSDate.date, @"profile": profile ?: @"default" } writeToFile:[new stringByAppendingPathComponent:@"Info.plist"] atomically:NO];
-    [NSFileManager.defaultManager createDirectoryAtPath:SRStatesOf(ident) withIntermediateDirectories:YES attributes:nil error:nil];
-    SRDiscard(path);
-    problem = rename(new.fileSystemRepresentation, path.fileSystemRepresentation) ? @(strerror(errno)) : nil;
+  if (!problem && ![@{ @"savedAt": NSDate.date, @"profile": profile ?: @"default" } writeToFile:[new stringByAppendingPathComponent:@"Info.plist"] atomically:NO]) {
+    problem = @"Can't write the state's Info.plist";
   }
-  if (problem) {
-    SRDiscard(new);
-  }
+  problem = problem ?: SRReplace(@{ [SRStatesOf(ident) stringByAppendingPathComponent:name]: new }, nil);
+  SRDiscard(new);
   return problem ? SRError(@"failed", @"%@", problem) : SRStateNamed(name, ident);
 }
 
@@ -332,8 +346,8 @@ static NSArray<NSString *> *Called(NSString *name) {
     return;
   }
   if ([what isEqual:@"delete"]) {
-    [self deleteState:name of:ident];
-    [client finish:state];
+    NSString *why = [self deleteState:name of:ident];
+    [client finish:why ? SRError(@"failed", @"%@", why) : state];
     return;
   }
   SRRequest *r = [SRRequest new];

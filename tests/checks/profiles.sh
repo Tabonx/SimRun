@@ -21,6 +21,15 @@ simrun profiles delete SUI again 'other-*' || fail "delete"
 [[ $before == $(daemon) ]] || fail "stopped cfprefsd under a running app"
 start again
 [[ $(defaults again "return String(objc.send(d, 'stringForKey:', 'probe'))") == null ]] || fail "a new profile has a deleted one's preferences"
+simrun quit SUI -p again
+trash=$SIMRUN_DATA/States/.trash
+chmod 555 $trash
+simrun profiles delete SUI again 2> $TMP/err && fail "said it deleted what it couldn't"
+[[ $(profiles) == *again* ]] || fail "not deleted, but gone: $(profiles)"
+simrun state save SUI kept -p again > /dev/null || fail "save"
+simrun state delete SUI kept 2> $TMP/err && fail "said it deleted a state it couldn't"
+chmod 755 $trash
+start again
 simrun profiles delete SUI nope 2> $TMP/err && fail "deleted a profile there is not"
 grep -q "It has: again, kept-running" $TMP/err || { cat $TMP/err; fail "which profiles there are"; }
 

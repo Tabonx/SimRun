@@ -414,6 +414,41 @@ class State(RepeatTest):
         done = simrun("capture", "-p", "default", "-f", self.path("state.js"), "-o", self.path("captured"), APP, self.url)
         self.assertIn(self.memory("one"), done.stdout + done.stderr)
 
+    def test_a_restore_that_fails_leaves_the_data(self):
+        self.addCleanup(simrun, "profiles", "delete", APP, "state")
+        self.launch("-p", "state")
+        self.remember("one")
+        simrun("quit", "RepeatTest")
+        self.assertEqual(simrun_json("state", "save", APP, "one", "-p", "state")[0], 0)
+        self.launch("-p", "state")
+        self.remember("two")
+        simrun("quit", "RepeatTest")
+        saved = os.path.join(os.environ["SIMRUN_DATA"], "States/dev.cyan.repeattest/one")
+        container, keychain = os.path.join(saved, "Container"), os.path.join(saved, "ios/Keychain.plist")
+        groups = os.path.join(saved, "ios/Groups")
+
+        def fails(what):
+            status, reply = simrun_json("state", "restore", APP, "one", "-p", "state")
+            self.assertEqual((status, reply.get("error", {}).get("code")), (1, "failed"), what)
+            self.launch("-p", "state")
+            self.assertEqual(self.recalled(), self.memory("two"), what)
+            simrun("quit", "RepeatTest")
+        for closed in container, os.path.join(groups, os.listdir(groups)[0]):
+            inside = os.path.join(closed, "closed")
+            os.mkdir(inside, 0)
+            fails(inside)
+            os.rmdir(inside)
+        for gone in container, keychain:
+            os.rename(gone, gone + ".away")
+            if gone == keychain:
+                with open(keychain, "w") as f:
+                    f.write("damaged")
+            fails(gone)
+            os.rename(gone + ".away", gone)
+        done = simrun("state", "restore", APP, "one", "-p", "state", "--relaunch")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.recalled(), self.memory("one"))
+
     def test_failures(self):
         for status, code, *args in [(1, "no_such_state", "restore", APP, "nowhere"), (4, "no_such_app", "save", "dev.cyan.nothing", "x"),
                                     (2, "usage", "save", APP, "../x"), (2, "usage", "rename", APP, "x"),
