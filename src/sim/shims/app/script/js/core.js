@@ -227,7 +227,7 @@ internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 0) => {
 // Scrolls what a finger at (x, y) would to its end. By pages first, each drawn, so that every row of a lazy list appears as
 // it does under a finger, and more is loaded where the app loads it on the way. The last stretch is a real swipe, which
 // leaves the bars as a finger does. Stops before the end once `until`, asked after each page, says so. Resolves to false if
-// the end keeps moving away for `timeout` ms.
+// the end still moves away, or requests still run there, after `timeout` ms.
 internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until } = {}) => {
   const direction = { top: [0, 1], left: [1, 0], bottom: [0, -1], right: [-1, 0] }[edge];
   if (!direction) {
@@ -235,7 +235,8 @@ internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until } 
   }
   internal.milliseconds(timeout);
   const deadline = native.clock.uptime() + timeout;
-  while (native.clock.uptime() < deadline) {
+  let ended = false;
+  while (ended || native.clock.uptime() < deadline) {   // it takes another look to tell that it is the end
     if (until && await until()) {
       return true;
     }
@@ -244,9 +245,14 @@ internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until } 
       throw new Error(`scrollToEnd: nothing at (${x}, ${y}) scrolls`);
     }
     if (at.left === 0) {
-      await internal.waitForIdle();
-      return true;
+      if (ended) {
+        return true;
+      }
+      const loading = native.network.inFlight();   // what comes may go on below
+      ended = await internal.waitForIdle() || !(loading || native.network.inFlight());
+      continue;
     }
+    ended = false;
     if (at.left > at.reserve) {
       await (until ? internal.waitForIdle() : sleep(32));
       continue;

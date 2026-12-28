@@ -31,6 +31,8 @@ enum { kMaskRange = 0x1, kMaskTouch = 0x2, kMaskPosition = 0x4, kMaskIdentity = 
 static const uint64_t kDigitizerSenderID = 0x000000010000AB1DULL;
 
 @interface NSObject (SRHIDTouches)
+- (UIEvent *)_init;
+- (void)_setTimestamp:(NSTimeInterval)timestamp;
 - (UIEvent *)_touchesEvent;
 - (UIEvent *)_touchesEventForWindow:(UIWindow *)window;
 - (long)_pathIndex;
@@ -55,12 +57,17 @@ UIWindowScene *SRHIDScene(void) {
   }
   return best;
 }
-// With the touches event, as UIKit asks: a window that lets touches through may answer otherwise without one.
+// With a touches event, as UIKit asks: a window that lets touches through may answer otherwise without one. One of its own
+// and of now, as for a new touch: asked again with the same event and time, SwiftUI answers with the view it found before,
+// which may be gone.
 UIView *SRHIDHitTest(UIWindow *w, CGPoint p) {
-  return [w hitTest:p withEvent:[UIApplication.sharedApplication _touchesEvent]];
+  UIEvent *event = [[NSClassFromString(@"UITouchesEvent") alloc] _init];
+  [event _setTimestamp:CACurrentMediaTime()];
+  return [w hitTest:p withEvent:event];
 }
+// Back to front among those of the same level. UIKit has the one that came to the front last first.
 NSArray<UIWindow *> *SRHIDWindows(UIWindowScene *scene) {
-  return [scene _allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES];
+  return [scene _allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES].reverseObjectEnumerator.allObjects;
 }
 UIWindow *SRHIDWindowAt(CGPoint p) {
   if (SRProcessRole() == SRRoleSpringBoard) {

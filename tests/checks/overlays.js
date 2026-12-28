@@ -240,6 +240,38 @@ await step('a tap on what a banner covers says so', async () => {
   await app.getByTestId('BackButton').tap();
 });
 
+await step('a tap waits for a panel in another window to go, and says so if it stays', async () => {
+  await app.scrollTo(button('Panel'));
+  await button('Panel').tap();
+  const last = name => expect(app.getByRole('heading', { name, exact: true })).toBeVisible();
+  await button('Panel for a second').tap();
+  await button('Below').tap();
+  await last('below');
+  await button('Panel that stays').tap();
+  const e = await button('Below').tap({ timeout: 500 }).catch(e => e);
+  expect(String(e?.message)).toContain('is covered by "Notice"');
+  await last('none');
+  await button('Close panel').tap();
+  await button('Below').tap();
+  await last('below');
+  await app.getByTestId('BackButton').tap();
+});
+
+await step('the end of a page that is still loading is where it ends then', async () => {
+  await app.scrollTo(button('Loading'));
+  await button('Loading').tap();
+  await app.route('**/lines', async route => {
+    await sleep(3000);   // longer than an action waits for the screen to stand still
+    await route.fulfill({ body: '' });
+  });
+  const { x, y, width, height } = await button('Load').boundingBox();
+  await app.tap(x + width / 2, y + height / 2, { settle: false });
+  expect(await app.scrollToEnd()).toBe(true);
+  expect(await app.getByText('Line 59').isVisible()).toBe(true);
+  expect(await app.scrollToEnd({ timeout: 50 })).toBe(true);   // there already
+  await app.getByTestId('BackButton').tap();
+});
+
 part = 'rows';
 
 await step('rows below a floating tab bar', async () => {

@@ -68,6 +68,8 @@ struct HomePage: View {
         NavigationLink("Pinned") { PinnedPage() }
         NavigationLink("Clipped") { ClippedPage() }
         NavigationLink("Banner") { BannerPage() }
+        NavigationLink("Panel") { PanelPage() }
+        NavigationLink("Loading") { LoadingPage() }
         NavigationLink("Links") { LinksPage() }
         NavigationLink("Drag") { DragPage() }
         NavigationLink("Cards") { CardsPage() }
@@ -286,6 +288,77 @@ struct BannerPage: View {
     }
     .navigationTitle(last)
     .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+// A panel in a window of its own, which lets touches beside the panel through, over the lower button.
+struct PanelPage: View {
+  @State private var last = "none"
+  @State private var panel: UIWindow?
+  var body: some View {
+    VStack {
+      Button("Panel for a second") { show(for: 1) }
+      Button("Panel that stays") { show(for: .infinity) }
+      Button("Close panel") { close() }
+      Spacer()
+      Button("Below") { last = "below" }.frame(height: 60)
+    }
+    .navigationTitle(last)
+    .navigationBarTitleDisplayMode(.inline)
+    .onDisappear { close() }
+  }
+
+  private func show(for seconds: Double) {
+    guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
+      return
+    }
+    last = "none"
+    let window = PanelWindow(windowScene: scene)
+    window.rootViewController = UIHostingController(rootView: VStack {
+      Spacer()
+      Button { last = "panel" } label: { Text("Notice").frame(maxWidth: .infinity).frame(height: 160).background(.orange) }
+    })
+    window.rootViewController?.view.backgroundColor = .clear
+    window.isHidden = false
+    panel = window
+    if seconds.isFinite {
+      DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { close() }
+    }
+  }
+
+  private func close() {
+    panel?.isHidden = true
+    panel = nil
+  }
+
+  final class PanelWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+      point.y > bounds.height - 200 ? super.hitTest(point, with: event) : nil
+    }
+  }
+}
+
+// A page that is shorter than the screen, with a carousel in its middle, until it has loaded.
+struct LoadingPage: View {
+  @State private var loaded = false
+  var body: some View {
+    ScrollView {
+      if loaded {
+        ForEach(0..<60) { Text("Line \($0)").frame(height: 40) }
+      } else {
+        Button("Load") { Task { await load() } }.frame(height: 200)
+        ScrollView(.horizontal) {
+          HStack { ForEach(0..<9) { Text("Card \($0)").frame(width: 150, height: 300).background(.yellow) } }
+        }
+      }
+    }
+    .navigationTitle("Loading")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+
+  private func load() async {
+    _ = try? await URLSession.shared.data(from: URL(string: "http://overlays.test/lines")!)
+    loaded = true
   }
 }
 
