@@ -239,11 +239,12 @@ TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest motiontest cameratest
 $(foreach p,$(TEST_PROGRAM_NAMES) audiotest turn,$(eval $(call test_program,$(p))))
 
 # hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m); windowtest: a run's window without showing it
-# (tests/window/windowtest.m)
+# (tests/window/windowtest.m); launchestest: where runs stand, without an app (tests/launches/launchestest.m)
 OFFSCREEN_OBJ := $(filter-out %/server/main.o,$(SIMRUND_OBJ))
 $(TBIN)/hubtest: tests/hub/hubtest.m
 $(TBIN)/windowtest: tests/window/windowtest.m
-$(TBIN)/hubtest $(TBIN)/windowtest: $(OFFSCREEN_OBJ) | $(TBIN)
+$(TBIN)/launchestest: tests/launches/launchestest.m
+$(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/launchestest: $(OFFSCREEN_OBJ) | $(TBIN)
 	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SIMRUND_LINK) -o $@
 # SpawnLoadingFast with a simbox that is slow. macOS lets others suspend only a program that may be debugged
 $(TBIN)/spawntest: tests/launch/spawntest.c $(call mac_objs,src/sim/shims/template/loading.c src/sim/shims/template/dyld.c) | $(TBIN)
@@ -269,4 +270,4 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
