@@ -146,16 +146,6 @@ static NSString *Restore(NSString *ident, NSString *profile, NSString *from) {
 
 @implementation SRServer (State)
 
-- (NSArray<SRRequest *> *)launchesOf:(NSString *)ident profile:(NSString *)profile {
-  NSMutableArray *found = [NSMutableArray array];
-  for (SRRequest *r in self.launches) {
-    if ([SREnvironment profile:r.profile isProfile:profile] && [r.identifier isEqualToString:ident]) {
-      [found addObject:r];
-    }
-  }
-  return found;
-}
-
 // The apps that ran here (app/system/installed.m) and are called `name`.
 static NSArray<NSString *> *Called(NSString *name) {
   NSMutableOrderedSet<NSString *> *found = [NSMutableOrderedSet orderedSet];
@@ -241,18 +231,16 @@ static NSArray<NSString *> *Called(NSString *name) {
   }
   // An app that runs stands still meanwhile, so its files fit together as they would after a crash. Its preferences are
   // with cfprefsd, which writes them when it ends; simns starts it again when it is needed (docs/simns.md).
-  NSArray<SRRequest *> *running = [self launchesOf:ident profile:profile];
+  NSArray<SRRequest *> *running = [_runs.running filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, id bindings) {
+    return [r isIn:profile of:ident] && !r.session.suspended;
+  }]];
   for (SRRequest *r in running) {
-    if (r.session.pid > 0 && !r.session.suspended) {
-      kill(r.session.pid, SIGSTOP);
-    }
+    kill(r.pid, SIGSTOP);
   }
   [self stopSimDaemonsNamed:@"cfprefsd"];
   NSString *new = NewState(), *problem = Save(ident, profile, new);
   for (SRRequest *r in running) {
-    if (r.session.pid > 0 && !r.session.suspended) {
-      kill(r.session.pid, SIGCONT);
-    }
+    kill(r.pid, SIGCONT);
   }
   return [self keep:new problem:problem as:name of:ident profile:profile];
 }
@@ -341,18 +329,18 @@ static NSArray<NSString *> *Called(NSString *name) {
     [client finish:why ? SRError(@"failed", @"%@", why) : state];
     return;
   }
-  SRRequest *r = [SRRequest new];
-  r.title = r.identifier = ident;
-  r.profile = profile;
-  r.data = state;
-  SRRequest *other = [self hold:r];
+  SRClaim *restore = [SRClaim new];
+  restore.title = restore.identifier = ident;
+  restore.profile = profile;
+  restore.data = state;
+  SRClaim *other = [_runs hold:restore];
   if (other) {
-    [client finish:SRError(@"failed", @"%@", [self whyNot:r besides:other])];
+    [client finish:SRError(@"failed", @"%@", [self whyNot:restore besides:other])];
     return;
   }
-  [self makeWayFor:r then:^{
-    NSString *why = [self giveDataTo:r];
-    [self->_preparing removeObject:r];
+  [self makeWayFor:restore then:^{
+    NSString *why = [self giveDataTo:restore];
+    [self->_runs letGo:restore];
     [self scheduleIdleCheck];
     NSMutableDictionary *reply = [state mutableCopy];
     reply[@"profile"] = profile ?: @"default";
@@ -360,17 +348,17 @@ static NSArray<NSString *> *Called(NSString *name) {
   }];
 }
 
-- (NSString *)giveDataTo:(SRRequest *)r {
-  if (!r.data) {
+- (NSString *)giveDataTo:(SRClaim *)c {
+  if (!c.data) {
     return nil;
   }
-  NSString *name = r.data[@"name"], *container = SRContainerOf(r);
+  NSString *name = c.data[@"name"], *container = SRContainerOf(c);
   [self stopSimDaemonsNamed:@"cfprefsd"];   // it has the app's preferences in memory
   BOOL disposable = access(container.fileSystemRepresentation, F_OK) || SRIsDisposable(container);
-  NSString *why = Restore(r.identifier, r.profile, name ? [SRStatesOf(r.identifier) stringByAppendingPathComponent:name] : nil);
+  NSString *why = Restore(c.identifier, c.profile, name ? [SRStatesOf(c.identifier) stringByAppendingPathComponent:name] : nil);
   SRSetDisposable(container, disposable);
-  LOG(@"restored state %@ of %@ in profile %@%@", name ?: @"(empty)", r.identifier, r.profile ?: @"default", why ? [@": " stringByAppendingString:why] : @"");
-  r.data = nil;
+  LOG(@"restored state %@ of %@ in profile %@%@", name ?: @"(empty)", c.identifier, c.profile ?: @"default", why ? [@": " stringByAppendingString:why] : @"");
+  c.data = nil;
   return why;
 }
 @end

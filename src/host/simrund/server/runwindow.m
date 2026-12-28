@@ -68,9 +68,9 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
 }
 
 - (void)nameWindows {
-  NSMutableOrderedSet<SRRequest *> *runs = [NSMutableOrderedSet orderedSetWithArray:_active];
+  NSMutableOrderedSet<SRRequest *> *runs = [NSMutableOrderedSet orderedSetWithArray:_runs.running];
   [runs addObjectsFromArray:self.requestsWithWindow];
-  for (SRRequest *r in _active) {
+  for (SRRequest *r in _runs.running) {
     if (r.replaces) {   // about to give it its window
       [runs removeObject:r.replaces];
     }
@@ -196,8 +196,8 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
 
 // A person has come to a run or left it.
 - (void)controlChanged:(NSNotification *)n {
-  for (SRRequest *r in _active) {
-    if (r.session == n.object && r.pid > 0) {
+  for (SRRequest *r in _runs.running) {
+    if (r.session == n.object) {
       if (r.macClipboard && !r.session.inControl) {
         r.macClipboard = NO;
         [_pasteboard setPid:r.pid usesMac:NO];

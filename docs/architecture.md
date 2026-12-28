@@ -105,7 +105,7 @@ Checks are run with `make check CHECK="…"` ([checks.md](checks.md)). `CHANGED=
 | `src/host/simrun/test/`, `src/sim/shims/xctest/` | `simrun test` | xctest | [xctest.md](xctest.md) |
 | `src/host/running/` | finding every SimRun and simulator | everything hub | above |
 | `src/host/simbox/`, `simrund/isolation/` | `--sandbox` | isolation | [reference.md](reference.md#sandbox) |
-| `src/host/simrund/server/` | requests, launches, profiles, records | runs launch profiles stress | above |
+| `src/host/simrund/server/` | requests, launches, profiles, records | launches runs launch profiles stress | above |
 | `src/host/simrund/session/` | an app's window, frames, input, templates | window launch | [launch.md](launch.md) |
 | `src/host/simrund/apps/`, `device/` | builds, device builds, runtimes, devices | apps first-launch | above |
 | `src/host/simrund/interface/`, `hub/`, `run/` | menu bar, settings, all runs, app pages, the Run sheet | hub app-page menu-bar runs | above |

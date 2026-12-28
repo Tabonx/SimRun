@@ -20,9 +20,6 @@
   return [SREnvironment environment:base withOverrides:vars];
 }
 
-- (NSArray<SRRequest *> *)launches {
-  return [[_active arrayByAddingObjectsFromArray:_pending] arrayByAddingObjectsFromArray:_preparing];
-}
 - (void)appsChanged {
   [self nameWindows];
   [self updateDockIcon];
@@ -30,130 +27,102 @@
   notify_post(SIMRUND_CHANGED);
 }
 
-- (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening {
-  [self start:request replacing:before opening:opening then:nil];
-}
 - (void)start:(NSDictionary *)request replacing:(SRRequest *)before opening:(SROpening)opening then:(void (^)(SRRequest *, NSString *))done {
   NSMutableDictionary *d = [request mutableCopy];
   d[@"launch"] = nil;   // what it was launched for once
   SRRequest *r = [SRRequest new];
   r.replaces = before;
+  void (^failed)(NSString *) = ^(NSString *why) {
+    if (done) {
+      done(nil, why);
+    } else if (!r.showsProblem) {
+      NSAlert *al = [NSAlert new];
+      al.messageText = [NSString stringWithFormat:@"Couldn't launch %@", r.title ?: before.title];
+      al.informativeText = why;
+      [al performSelector:@selector(runModal) withObject:nil afterDelay:0];   // in a block of the main queue it would hold up all others, and every client
+    }
+  };
   NSString *err = [self prepareClientRun:r request:d];
   r.opening = opening;
   if (err) {
-    [self couldNotStart:r because:err told:done != nil];
-    if (done) {
-      done(nil, err);
-    }
+    [self couldNotStart:r because:err];
+    failed(err);
     return;
   }
-  __weak SRRequest *weakRequest = r;
-  r.onLaunch = !done ? nil : ^(NSString *problem) {
-    done(problem ? nil : weakRequest, problem);
-  };
-  [self prepare:r otherwise:^(SRRequest *other) {
-    if (done) {
-      done(nil, [[self whyNot:r besides:other] stringByAppendingString:@"."]);
-      return;
-    }
-    if (before && other.replaces == before) {
-      return;
-    }
-    NSString *why = other.data ? [[self whyNot:r besides:other] stringByAppendingString:@"."]
-        : before || [other.appPath isEqualToString:r.appPath] ? nil
-        : [NSString stringWithFormat:@"%@ already runs in this profile. Quit it first, or choose another profile.", other.appPath ?: other.argv.firstObject];
-    if (why) {
-      [self couldNotStart:r because:why told:NO];
-      return;
-    }
-    other.opening = MAX(other.opening, before ? SROpeningFront : opening);
-    [other.session openWindow:before ? SROpeningFront : opening];
+  SRClaim *other = [self prepare:r];
+  if (!other) {
+    r.onMove = ^(SRRequest *moved) {
+      if (moved.state == SRRunRefused) {
+        failed(moved.problem);
+      } else if (moved.state == SRRunRunning && done) {
+        done(moved, nil);
+      }
+    };
+    return;
+  }
+  NSString *why = [[self whyNot:r besides:other] stringByAppendingString:@"."];
+  if (done) {
+    done(nil, why);
+  } else if (before && other.run.replaces == before) {
+    return;
+  } else if (other.data) {
+    [self couldNotStart:r because:why];
+    failed(why);
+  } else {
+    other.run.opening = SROpeningFront;
+    [other.run.session openWindow:SROpeningFront];
     [before.endedSession closeWindow];
-  }];
+  }
 }
 
-// The runs that end before `r` starts: the one it replaces, those in its profile that may end if that gets other data, and those
-// that are quitting there.
-- (BOOL)run:(SRRequest *)other endsFor:(SRRequest *)r {
-  return other.pid > 0 && (other == r.replaces || ([self has:other profileOf:r] && ((r.data && (!r.ends || [r.ends containsObject:other.launchID])) || (other.session.terminated && r.appPath && !r.client))));
+- (NSString *)whyNot:(SRClaim *)c besides:(SRClaim *)other {
+  return [NSString stringWithFormat:other.data           ? @"The data of %@ in profile %@ is being replaced"
+                                    : !other.run.running ? @"%@ is already being launched in profile %@"
+                                    : c.data             ? @"Another run of %@ has started in profile %@"
+                                                         : @"%@ is already running in profile %@", c.title, c.profile ?: @"default"];
 }
-- (BOOL)has:(SRRequest *)other profileOf:(SRRequest *)r {
-  return [other.identifier isEqualToString:r.identifier] && [SREnvironment profile:other.profile isProfile:r.profile];
-}
-- (SRRequest *)hold:(SRRequest *)r {
-  for (SRRequest *other in self.launches) {
-    if (other.problem) {   // it won't start
-      continue;
-    }
-    BOOL alone = r.data || (r.appPath && !r.client);
-    if ((r.replaces && other.replaces == r.replaces) ||
-        ([self has:other profileOf:r] && (other.data || (alone && ![self run:other endsFor:r])))) {
-      return other;
-    }
-  }
-  [_idleTimer invalidate];
-  _idleTimer = nil;
-  [_preparing addObject:r];
-  return nil;
-}
-- (NSString *)whyNot:(SRRequest *)r besides:(SRRequest *)other {
-  return [NSString stringWithFormat:other.data       ? @"The data of %@ in profile %@ is being replaced"
-                                    : other.pid <= 0 ? @"%@ is already being launched in profile %@"
-                                    : r.data         ? @"Another run of %@ has started in profile %@"
-                                                     : @"%@ is already running in profile %@", r.title, r.profile ?: @"default"];
-}
-- (void)makeWayFor:(SRRequest *)r then:(dispatch_block_t)done {
+- (void)makeWayFor:(SRClaim *)c then:(dispatch_block_t)done {
   dispatch_group_t gone = dispatch_group_create();
-  BOOL waits = NO;
-  for (SRRequest *other in r.problem ? @[] : self.launches) {
-    if (![self run:other endsFor:r]) {
-      continue;
-    }
-    waits = YES;
+  NSArray<SRRequest *> *ending = [_runs endingFor:c];
+  for (SRRequest *other in ending) {
     dispatch_group_enter(gone);
     [other afterExit:^{
       dispatch_group_leave(gone);
     }];
-    other.session.keepsWindow |= other == r.replaces;
+    other.session.keepsWindow |= other == c.run.replaces;
     if (!other.session.terminated) {
       [other.session terminate];
     }
   }
   dispatch_group_notify(gone, dispatch_get_main_queue(), ^{
-    r.started = waits ? NSDate.date : r.started;
+    c.run.started = ending.count ? NSDate.date : c.run.started;
     done();
   });
 }
 
-- (void)couldNotStart:(SRRequest *)r because:(NSString *)err told:(BOOL)told {
+- (void)couldNotStart:(SRRequest *)r because:(NSString *)err {
   LOG(@"launch failed: %@", err);
-  NSString *what = [NSString stringWithFormat:@"Couldn't launch %@", r.title ?: r.replaces.title];
   r.showsProblem = r.replaces.endedSession != nil;
   if (r.showsProblem) {
     [self show:err startingAgain:r.replaces];
-  } else if (!told && (r.replaces || r.opening == SROpeningFront)) {
-    NSAlert *al = [NSAlert new];
-    al.messageText = what;
-    al.informativeText = err;
-    [al performSelector:@selector(runModal) withObject:nil afterDelay:0];   // in a block of the main queue it would hold up all others, and every client
   }
   r.replaces = nil;
 }
-- (void)refuse:(SRRequest *)r {
+- (void)refuse:(SRRequest *)r because:(NSString *)why {
+  r.problem = why;
   [r closeOutput];
-  r.launchTemplate = nil;
   r.replaces = r.replaces ?: [self windowLeftFor:r];
-  [self couldNotStart:r because:r.problem told:r.client || r.onLaunch];
-  [r.client finish:SRError(@"launch_failed", @"%@", r.problem)];
+  [self couldNotStart:r because:why];
+  [r.client finish:SRError(@"launch_failed", @"%@", why)];
   r.client = nil;
-  [self launched:r error:r.problem];
+  [_runs move:r to:SRRunRefused];
   [self appsChanged];
   [self scheduleIdleCheck];
 }
 
 // The window that a run which has failed left open, for another run of the same app: the crash is dealt with.
 - (SRRequest *)windowLeftFor:(SRRequest *)r {
-  for (SRRequest *old in r.opening == SROpeningNone ? @[] : _ended.reverseObjectEnumerator.allObjects) {
+  for (SRRequest *old in r.opening == SROpeningNone ? @[] : _runs.ended.reverseObjectEnumerator.allObjects) {
     if (old.endedSession && old.byPerson == r.byPerson && [old.identifier isEqual:r.identifier] && [SREnvironment profile:old.profile isProfile:r.profile]) {
       return old;
     }
@@ -161,27 +130,27 @@
   return nil;
 }
 
-- (void)prepare:(SRRequest *)r otherwise:(void (^)(SRRequest *other))taken {
-  SRRequest *other = [self hold:r];
+- (SRClaim *)prepare:(SRRequest *)r {
+  SRClaim *other = [_runs hold:r];
   if (other) {
-    taken(other);
-    return;
+    return other;
   }
   [self quit:r after:(pid_t)[r.request[@"while"] intValue]];
   [self copyAppOf:r then:^{
     SRRuntime *rt = [SRRuntime runtimeAtRoot:r.runtimeRoot];
-    r.problem = r.problem ?: rt ? [self runtimeProblemFor:r runtime:rt] : [NSString stringWithFormat:@"Not an iOS Simulator runtime: %@", r.runtimeRoot];
+    [self->_runs giveUp:r because:rt ? [self runtimeProblemFor:r runtime:rt] : [NSString stringWithFormat:@"Not an iOS Simulator runtime: %@", r.runtimeRoot]];
     [self makeWayFor:r then:^{
-      r.problem = r.problem ?: r.client ? nil : [self openLogOf:r];
-      r.problem = r.problem ?: [self giveDataTo:r];
-      [self->_preparing removeObject:r];
-      if (r.problem) {
-        [self refuse:r];
+      if (r.state == SRRunWaiting) {
+        [self->_runs giveUp:r because:(r.client ? nil : [self openLogOf:r]) ?: [self giveDataTo:r]];
+      }
+      if (r.state == SRRunWaiting) {
+        [self start:r];
       } else {
-        [self enqueue:r];
+        [self refuse:r because:r.problem];
       }
     }];
   }];
+  return nil;
 }
 // A device build and an unsealed app run as a copy (devicebuild.h). Making one takes a moment, on another queue.
 - (void)copyAppOf:(SRRequest *)r then:(dispatch_block_t)done {
@@ -198,7 +167,7 @@
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSString *err, *made = [SRDeviceBuild simulatorCopyOfApp:app error:&err];
     dispatch_async(dispatch_get_main_queue(), ^{
-      r.problem = r.problem ?: made ? nil : err;
+      [self->_runs giveUp:r because:made ? nil : err];
       [self run:r inCopy:made];
       done();
     });
@@ -217,39 +186,35 @@
     }
   }
 }
-- (void)enqueue:(SRRequest *)r {
+- (void)start:(SRRequest *)r {
+  [_runs move:r to:SRRunStarting];
   SRSimns *ns = [SRRuntime runtimeAtRoot:r.runtimeRoot] ? [self simnsForRoot:r.runtimeRoot] : nil;
-  if (!ns) {
-    [self launch:r];   // it reports the failure
-  } else if (ns.control) {
+  [self when:ns up:^{
+    if (ns && !ns.control) {
+      [self->_runs giveUp:r because:@"SimRun's helper simns died while starting"];
+    }
     [self launchFromTemplate:r];
-  } else {
-    [_pending addObject:r];
-    [self appsChanged];
-  }
+  }];
 }
 
 // Launches `r` as a fork of the app's template (template.h), which its first launch waits for. Not a sandboxed app: the
 // sandbox is there before dyld, and a template has none.
 - (void)launchFromTemplate:(SRRequest *)r {
-  if (r.problem || !r.argv.firstObject.absolutePath || [r.env containsObject:@"SIMRUN_TEMPLATES=0"]) {
-    [self launch:r];
+  if (r.state == SRRunGivenUp || !_simns[r.runtimeRoot] || !r.argv.firstObject.absolutePath || [r.env containsObject:@"SIMRUN_TEMPLATES=0"]) {
+    [self launch:r from:nil];
     return;
   }
   [self willUseContainerOf:r];
   NSArray *env = [self appEnvironmentFrom:r.env executable:r.argv.firstObject profile:r.profile];
   if ([SRIsolation wantedBy:env]) {
-    [self launch:r];
+    [self launch:r from:nil];
     return;
   }
-  [_preparing addObject:r];
   NSString *root = r.runtimeRoot;
   [_templates templateForArgv:r.argv env:env bootstrap:^mach_port_t {
     return [self newNamespaceIn:self->_simns[root] container:nil];
   } then:^(SRTemplate *t) {
-    [self->_preparing removeObject:r];
-    r.launchTemplate = t;
-    [self launch:r];
+    [self launch:r from:t];
   }];
 }
 
@@ -347,9 +312,9 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   return w > 0 && h > 0 && scale > 0 ? NSMakeSize(round(w / scale), round(h / scale)) : NSMakeSize(402, 874);
 }
 
-- (void)launch:(SRRequest *)r {
-  if (r.problem) {
-    [self refuse:r];
+- (void)launch:(SRRequest *)r from:(SRTemplate *)launchTemplate {
+  if (r.state == SRRunGivenUp) {
+    [self refuse:r because:r.problem];
     return;
   }
   NSMutableDictionary<NSString *, NSString *> *vars = [NSMutableDictionary dictionary];
@@ -372,7 +337,6 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   s.predecessor = r.replaces.endedSession;
   r.session = s;
   [self prepareWindowOf:r];
-  [_active addObject:r];
   __weak SRServer *weakSelf = self;
   __weak SRRequest *weakRequest = r;
   __weak SRSession *weakSession = s;
@@ -410,8 +374,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
                           files:[r.pickPresets ?: @[] arrayByAddingObjectsFromArray:r.writable ?: @[]] env:confined];
     env = confined;
   }
-  BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.appPath ? @"/" : r.cwd bootstrap:ns fds:fds from:r.launchTemplate error:&err];
-  r.launchTemplate = nil;
+  BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.appPath ? @"/" : r.cwd bootstrap:ns fds:fds from:launchTemplate error:&err];
   if (ns) {
     mach_port_deallocate(mach_task_self(), ns);   // the app holds its own send right; simns frees the namespace after it
   }
@@ -422,29 +385,24 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   if (!ok) {
     s.onExit = nil;
     s.templateForHelper = nil;
-    r.problem = err ?: @"The SimRun helper (simns) did not respond.";
-    [_active removeObject:r];
-    [self refuse:r];
+    [_runs giveUp:r because:err ?: @"The SimRun helper (simns) did not respond."];
+    [self refuse:r because:r.problem];
     return;
   }
   LOG(@"launched %@ pid %d%@%@", r.argv.firstObject.lastPathComponent, s.pid, r.profile ? [@" in profile " stringByAppendingString:r.profile] : @"",
       r.headless ? @", headless" : @"");
   [self record:r];
   [r.client send:@{ @"pid": @(s.pid) }];
-  [self launched:r error:nil];
+  [_runs move:r to:SRRunRunning];
+  SRLaunches *runs = _runs;
+  [s whenUsable:^{
+    [runs move:weakRequest to:SRRunUsable];
+  }];
   [self appsChanged];
 }
 
-- (void)launched:(SRRequest *)r error:(NSString *)err {
-  void (^tell)(NSString *) = r.onLaunch;
-  r.onLaunch = nil;
-  if (tell) {
-    tell(err);
-  }
-}
-
 - (void)forgetWindowOf:(SRSession *)s {
-  for (SRRequest *r in _ended) {
+  for (SRRequest *r in _runs.ended) {
     if (r.endedSession == s) {
       r.endedSession = nil;
     }
@@ -471,16 +429,10 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     r.crash.status = status;
     [r.crash explain];
   }
-  [_active removeObject:r];
-  [_ended addObject:r];
-  if (_ended.count > 100) {
-    [_ended removeObjectAtIndex:[_ended indexOfObjectPassingTest:^BOOL(SRRequest *old, NSUInteger i, BOOL *stop) {
-      return !old.endedSession;
-    }]];
-  }
   [self recordPictureOf:r];
   BOOL relaunches = r.session.keepsWindow;
   [r didExit:status];
+  [_runs move:r to:SRRunEnded];
   [self record:r];
   SRStateView *card = nil;
   if (r.wasQuit && !relaunches) {

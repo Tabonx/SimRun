@@ -19,84 +19,6 @@ void SRLog(NSString *fmt, ...) {
   fprintf(stderr, "[simrund] %s\n", s.UTF8String);
 }
 
-@implementation SRRequest {
-  NSMutableArray<dispatch_block_t> *_afterExit;
-  NSDate *_lastUsed;
-  NSString *_identifier;
-  pid_t _pid;
-}
-- (pid_t)pid {
-  return _session ? _session.pid : _pid;
-}
-- (NSString *)owner {
-  return SRString(_request, @"owner");
-}
-- (BOOL)byPerson {
-  return SRIsPerson(self.owner);
-}
-- (NSDate *)lastUsed {
-  return [_lastUsed laterDate:_session.lastInput ?: _lastUsed];
-}
-- (void)setLastUsed:(NSDate *)date {
-  _lastUsed = date;
-}
-- (void)askedFor {
-  _lastUsed = _lastAsked = [NSDate date];
-}
-- (NSString *)identifier {   // found once: its bundle may be gone while it runs, or later (a clean build)
-  return _identifier = _identifier ?: [SREnvironment containerIdentifierForExecutable:_argv.firstObject];
-}
-- (void)afterExit:(dispatch_block_t)block {
-  if (_exitStatus) {
-    block();
-    return;
-  }
-  _afterExit = _afterExit ?: [NSMutableArray array];
-  [_afterExit addObject:[block copy]];
-}
-- (void)giveUp:(NSString *)why {
-  if (_session) {
-    [_session terminate];
-  } else {
-    _problem = why;
-  }
-}
-- (void)closeOutput {
-  for (NSNumber *fd in @[ @(_fd0), @(_fd1), @(_fd2) ]) {
-    if (fd.intValue >= 0) {
-      close(fd.intValue);
-    }
-  }
-  _fd0 = _fd1 = _fd2 = -1;
-}
-- (void)didExit:(int)status {
-  _exitStatus = @(status);
-  _pid = _session.pid;
-  _lastUsed = self.lastUsed;
-  if (_session.windowOpen) {
-    _endedSession = _session;
-  } else {
-    _endedSession = _replaces.endedSession;
-    _replaces.endedSession = nil;
-  }
-  _replaces = nil;
-  _session = nil;
-  NSArray *blocks = _afterExit;
-  _afterExit = nil;
-  for (dispatch_block_t b in blocks) {
-    b();
-  }
-}
-- (instancetype)init {
-  if ((self = [super init])) {
-    _fd0 = _fd1 = _fd2 = -1;
-    _started = _lastUsed = [NSDate date];
-    _launchID = NSUUID.UUID.UUIDString;
-  }
-  return self;
-}
-@end
-
 @implementation SRSimns
 @end
 
@@ -105,10 +27,7 @@ void SRLog(NSString *fmt, ...) {
 - (instancetype)init {
   if ((self = [super init])) {
     _listenFd = -1;
-    _preparing = [NSMutableArray array];
-    _pending = [NSMutableArray array];
-    _active = [NSMutableArray array];
-    _ended = [NSMutableArray array];
+    _runs = [SRLaunches new];
     _simns = [NSMutableDictionary dictionary];
     _templates = [[SRTemplates alloc] initWithMost:4];
     _helperTemplates = [[SRTemplates alloc] initWithMost:8];
@@ -177,20 +96,18 @@ void SRLog(NSString *fmt, ...) {
   return NSTerminateCancel;
 }
 - (void)applicationWillTerminate:(NSNotification *)n {
-  for (SRRequest *r in [self runningInstances]) {
+  for (SRRequest *r in _runs.running) {
     r.endedBecause = @"SimRun was stopped";
     [self record:r];
   }
   [self flushRecords];
-  for (SRRequest *r in [_active copy]) {
+  for (SRRequest *r in _runs.running) {
     [r.client send:@{ @"error": @"SimRun quit" }];
     [r.client flush];
     [r.session terminate];
   }
-  for (SRRequest *r in _active) {
-    if (r.session.pid > 0) {
-      kill(r.session.pid, SIGKILL);   // no time for the SIGTERM grace period
-    }
+  for (SRRequest *r in _runs.running) {
+    kill(r.pid, SIGKILL);   // no time for the SIGTERM grace period
   }
   [_templates removeAll];
   [_helperTemplates removeAll];
@@ -252,7 +169,7 @@ static BOOL ProcessGone(pid_t pid) {
     if (!e && !SRIsOn(SRQuitUnusedKey)) {
       return;
     }
-    for (SRRequest *r in [self runningInstances]) {
+    for (SRRequest *r in _runs.running) {
       if (r.session.runsScript || r.inspectors) {
         [r askedFor];
       } else if (!r.session.usable) {
@@ -310,18 +227,15 @@ static BOOL ProcessGone(pid_t pid) {
 }
 
 // ---------------------------------------------------------------- idle exit
-- (BOOL)hasRuns {
-  return _active.count || _pending.count || _preparing.count;
-}
 - (BOOL)inUse {
   NSMutableArray *windows = [self.openWindows mutableCopy];
-  for (SRRequest *r in _ended) {
+  for (SRRequest *r in _runs.ended) {
     [windows removeObject:r.endedSession.window];
   }
-  return self.hasRuns || windows.count;
+  return _runs.busy || windows.count;
 }
 - (BOOL)isNeeded {
-  return self.hasRuns || self.openWindows.count;
+  return _runs.busy || self.openWindows.count;
 }
 - (void)scheduleIdleCheck {
   [_idleTimer invalidate];
@@ -346,7 +260,7 @@ static BOOL ProcessGone(pid_t pid) {
 
 - (void)statusRequest:(NSDictionary *)d client:(SRClient *)client {
   [client finish:@{ @"pid": @(getpid()), @"runtime": [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot ?: @"",
-                    @"instances": @([self runningInstances].count), @"protocol": @SIMRUND_PROTOCOL }];
+                    @"instances": @(_runs.running.count), @"protocol": @SIMRUND_PROTOCOL }];
 }
 - (void)stopRequest:(NSDictionary *)d client:(SRClient *)client {
   [client finish:@{ @"ok": @YES }];

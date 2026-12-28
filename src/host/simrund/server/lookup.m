@@ -2,16 +2,6 @@
 #import "server.h"
 
 @implementation SRServer (Lookup)
-- (NSArray<SRRequest *> *)runningInstances {
-  NSMutableArray *a = [NSMutableArray array];
-  for (SRRequest *r in _active) {
-    if (r.session.pid > 0) {
-      [a addObject:r];
-    }
-  }
-  return a;
-}
-
 // "Showcase (pid 12), Showcase (pid 14, profile dark)"
 static NSString *Named(NSArray<SRRequest *> *apps) {
   NSMutableArray *names = [NSMutableArray array];
@@ -44,10 +34,10 @@ static NSArray<SRRequest *> *Matching(NSString *spec, NSString *profile, NSArray
 }
 
 - (NSArray<SRRequest *> *)runsNamed:(NSString *)spec {
-  return Matching(spec, nil, [[self runningInstances] arrayByAddingObjectsFromArray:_ended]);
+  return Matching(spec, nil, [_runs.running arrayByAddingObjectsFromArray:_runs.ended]);
 }
 - (SRRequest *)runWithID:(NSString *)launchID {
-  for (SRRequest *r in [_active arrayByAddingObjectsFromArray:_ended]) {
+  for (SRRequest *r in [_runs.running arrayByAddingObjectsFromArray:_runs.ended]) {
     if ([r.launchID isEqual:launchID]) {
       return r;
     }
@@ -76,8 +66,8 @@ static NSArray<SRRequest *> *Matching(NSString *spec, NSString *profile, NSArray
   return [self instanceToLookAt:spec profile:profile ended:NULL error:err];
 }
 - (SRRequest *)instanceToLookAt:(NSString *)spec profile:(NSString *)profile ended:(SRRequest **)ended error:(NSDictionary **)err {
-  NSArray<SRRequest *> *running = [self runningInstances], *found = Matching(spec, profile, running);
-  SRRequest *last = found.count ? nil : Matching(spec, profile, _ended).lastObject;
+  NSArray<SRRequest *> *running = _runs.running, *found = Matching(spec, profile, running);
+  SRRequest *last = found.count ? nil : Matching(spec, profile, _runs.ended).lastObject;
   if (ended) {
     *ended = last;
   }

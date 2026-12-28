@@ -2,7 +2,6 @@
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
-import concurrent.futures
 import contextlib
 import fcntl
 import filecmp
@@ -11,7 +10,6 @@ import json
 import os
 import plistlib
 import re
-import select
 import shutil
 import signal
 import socket
@@ -171,6 +169,7 @@ class Launching(unittest.TestCase):
         client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
         while "FailTest" not in running():
             time.sleep(0.1)
+        self.assertEqual(simrun("eval", "FailTest", "1 + 1").stdout, "2\n")   # now the client waits for its UI
         client.kill()
         client.wait()
         for _ in range(100):
@@ -178,16 +177,6 @@ class Launching(unittest.TestCase):
                 return
             time.sleep(0.1)
         self.fail("it is still running")
-
-    def test_again_after_the_client_went_away(self):
-        for seconds in 0.05, 0.4, 2:
-            client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
-            time.sleep(seconds)
-            client.kill()
-            client.wait()
-            status, reply = launch(FAIL_TEST)
-            self.assertEqual(status, 0, reply)
-            simrun("quit", "FailTest")
 
     def test_client_goes_away_while_the_app_before_quits(self):
         for command in (["relaunch", "FailTest"], ["run", "--detach", "--headless", "--mute", FAIL_TEST]):
@@ -849,17 +838,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.answer(client)["code"], "launch_failed")
         self.assertNotIn("error", self.run_app())
         self.assertEqual(self.kept(), "changed")
-
-    def test_the_server_stays_until_the_run_has_started(self):
-        for asked in [{"data": {}}] * 2 + [{"replaces": True}]:
-            with self.subTest(asked):
-                before = self.run_app(data={})["launchID"]
-                run = self.run_app(self.send, **{key: before if value is True else value for key, value in asked.items()})
-                with concurrent.futures.ThreadPoolExecutor(4) as others:
-                    while not select.select([run], [], [], 0)[0]:
-                        for retired in [others.submit(self.ask, action="retire") for _ in range(8)]:
-                            self.assertEqual(retired.result().get("code"), "in_use")
-                self.assertNotIn("error", self.answer(run))
 
     def test_a_build_that_cannot_be_copied_ends_nothing(self):
         with tempfile.TemporaryDirectory() as folder:

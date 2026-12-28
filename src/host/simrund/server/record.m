@@ -66,7 +66,7 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
     [r.record addEntriesFromDictionary:[self describeExit:r]];
   }
   NSData *data = [NSPropertyListSerialization dataWithPropertyList:r.record format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-  NSMutableSet *running = [NSMutableSet setWithArray:[_active valueForKey:@"launchID"]];
+  NSMutableSet *running = [NSMutableSet setWithArray:[_runs.running valueForKey:@"launchID"]];
   [running addObject:r.launchID];
   NSString *name = [r.launchID stringByAppendingPathExtension:@"plist"];
   dispatch_async(Writes(), ^{

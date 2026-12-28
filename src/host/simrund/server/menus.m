@@ -121,7 +121,7 @@ static NSImage *DockIcon(NSString *appPath) {
 }
 
 - (NSArray<SRRequest *> *)requestsWithWindow {
-  return [[_active arrayByAddingObjectsFromArray:_ended] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, NSDictionary *b) {
+  return [[_runs.running arrayByAddingObjectsFromArray:_runs.ended] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, NSDictionary *b) {
     return (r.session ?: r.endedSession).windowOpen;
   }]];
 }
@@ -228,7 +228,7 @@ static NSImage *DockIcon(NSString *appPath) {
 - (void)relaunchRun:(SRRequest *)r {
   [self confirm:@"Relaunch" of:r then:^{
     [r.endedSession showState:[[SRStateView alloc] initWithImage:nil title:[NSString stringWithFormat:@"Starting %@…", r.title] text:nil code:nil buttons:@[] card:YES]];
-    [self start:[self requestAgain:r] replacing:r opening:SROpeningNone];   // in the window there is
+    [self start:[self requestAgain:r] replacing:r opening:SROpeningNone then:nil];   // in the window there is
   }];
 }
 - (void)quitFrontApp:(id)s {

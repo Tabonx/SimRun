@@ -243,6 +243,11 @@ static NSButton *Button(SRSession *s, NSString *title) {
 @interface SRServer (Ends)
 - (void)finish:(SRRequest *)r status:(int)status;
 @end
+static void Start(SRServer *server, SRRequest *r) {
+  for (SRRunState state = SRRunWaiting; state <= SRRunRunning; state++) {
+    [server->_runs move:r to:state];
+  }
+}
 static void TestCrashAgain(void) {
   SRServer *server = [SRServer new];
   SRRequest *(^run)(SRRequest *) = ^(SRRequest *before) {
@@ -256,7 +261,7 @@ static void TestCrashAgain(void) {
   SRRequest *(^crash)(SRSession *, SRRequest *) = ^(SRSession *s, SRRequest *before) {
     SRRequest *r = run(before);
     r.session = s;
-    [server->_active addObject:r];
+    Start(server, r);
     [server finish:r status:SIGABRT];
     return r;
   };
@@ -275,15 +280,16 @@ static void TestCrashAgain(void) {
   Expect([window.stateView.summary hasPrefix:@"Couldn’t start Showcase"], @"a crash report that comes late hides what came after the crash");
 
   SRRequest *third = run(second);
-  [server launch:third];
+  [server->_runs move:third to:SRRunWaiting];
+  [server->_runs move:third to:SRRunStarting];
+  [server launch:third from:nil];
   Expect(third.session.predecessor == window, @"the third run doesn't take the window");
   [window closeWindow];
 
   SRSession *last = third.session;
   last.placeName = nil;
   [last setValue:@YES forKey:@"windowOpen"];
-  [server finish:third status:SIGABRT];
-  SRRequest *fourth = crash([[SRSession alloc] initWithTitle:@"Showcase" screenSize:NSMakeSize(402, 874) cornerRadius:55], third);
+  SRRequest *fourth = crash([[SRSession alloc] initWithTitle:@"Showcase" screenSize:NSMakeSize(402, 874) cornerRadius:55], crash(last, nil));
   Expect(fourth.endedSession == last && server.requestsWithWindow.count == 1, @"the fourth run hasn't got the window");
   [last closeWindow];
   WaitFor(^BOOL {
@@ -402,7 +408,7 @@ static void TestInspector(void) {
   r.title = @"Showcase";
   SRSession *s = r.session = Session(NO);
   [s setValue:@YES forKey:@"_takesScripts"];
-  [[server valueForKey:@"_active"] addObject:r];
+  Start(server, r);
   NSMutableDictionary *same = [[server requestAgain:r] mutableCopy];
   same[@"asLaunched"] = nil;
   Expect([same isEqual:r.request], @"started again otherwise, though it has told nothing");
@@ -548,7 +554,7 @@ static SRRequest *Run(SRServer *server, BOOL personal, NSString *profile) {
     gApps = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/bin/sleep"] arguments:@[ @"600" ] error:nil terminationHandler:nil];
   }
   [r.session setValue:@(gApps.processIdentifier) forKey:@"_pid"];
-  [server->_active addObject:r];
+  Start(server, r);
   return r;
 }
 static NSString *Data(NSString *profile) {
@@ -1040,7 +1046,8 @@ static void TestData(void) {
   SRRequest *other = Run(server, NO, @"dark");
   Answer(@"Delete Data");
   Expect([gStarted[0][@"data"] isEqual:none] && [gStarted[1] isEqual:r], [NSString stringWithFormat:@"a run that started meanwhile may end: %@", gStarted]);
-  [server->_active removeObject:other];
+  [other didExit:0];
+  [server->_runs move:other to:SRRunEnded];
   gStarted = nil;
 
   gRefusal = @"no";
