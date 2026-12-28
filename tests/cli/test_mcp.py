@@ -1,8 +1,12 @@
 """`simrun mcp` over its own protocol (docs/cli.md)."""
 import base64
 import os
+import plistlib
+import shutil
 import signal
 import struct
+import subprocess
+import tempfile
 import time
 import unittest
 
@@ -136,6 +140,41 @@ class Ending(unittest.TestCase):
                 self.assertTrue(worked, text)
                 self.assertEqual(mcp.close(), 0)
                 self.assertEqual(running(), [])
+
+    def test_an_app_started_again_after_a_start_that_failed(self):
+        app = os.path.join(tempfile.mkdtemp(prefix="simrun-mcp-", dir="/tmp"), "FailTest.app")
+        self.addCleanup(shutil.rmtree, os.path.dirname(app))
+        shutil.copytree(FAIL_TEST, app)
+        executable = os.path.join(app, os.path.basename(plistlib.load(open(os.path.join(app, "Info.plist"), "rb"))["CFBundleExecutable"]))
+        broken = os.path.join(FAIL_TEST, os.path.basename(executable))
+
+        def build(source):
+            os.remove(executable)
+            shutil.copy(source, executable)
+            subprocess.run(["codesign", "-s", "-", "-f", app], check=True, capture_output=True)
+
+        for fails, starts in (("abort", ("launch", "relaunch", "system")), ("blank", ("launch", "relaunch"))):
+            for first in starts:
+                with self.subTest(first, fails=fails):
+                    simrun("quit", "FailTest")
+                    mcp = MCP()
+                    arguments = {"app": app, "arguments": [fails], "timeout": 10}
+                    if first != "launch":
+                        build(os.path.join(SUI, "SUI"))
+                        worked, text, _ = mcp.call("launch", **arguments)
+                        self.assertTrue(worked, text)
+                        arguments = {"app": "FailTest", "timeout": 3}
+                    if first == "system":
+                        self.assertTrue(mcp.call("quit")[0])
+                        arguments = {"app": "FailTest", "operation": "openurl", "arguments": {"url": "failtest://x"}}
+                    build(broken)
+                    self.assertFalse(mcp.call(first, **arguments)[0])
+                    self.assertEqual(running(), [])
+                    build(os.path.join(SUI, "SUI"))
+                    worked, text, _ = mcp.call("relaunch", app="FailTest")
+                    self.assertTrue(worked, text)
+                    self.assertEqual(mcp.close(), 0)
+                    self.assertEqual(running(), [])
 
     def test_leaves_the_apps_of_others(self):
         simrun("run", "--detach", "--headless", "--mute", os.path.join(ROOT, "build", "apps", "SystemTest.app"))

@@ -113,11 +113,12 @@ static NSDictionary *Image(NSData *png) {
 
 // ---------------------------------------------------------------- the tools
 - (void)started:(NSDictionary *)app ours:(BOOL)ours {
+  NSString *launch = app[@"launchID"];
+  if (launch && (ours || [_ours containsObject:app[@"replaced"] ?: @""])) {   // also one that has ended: it may be started again
+    [_ours addObject:launch];
+  }
   if (app[@"pid"]) {   // also if it is running but doesn't show what was waited for
-    _app = app[@"launchID"];
-    if (ours || [_ours containsObject:app[@"replaced"] ?: @""]) {
-      [_ours addObject:_app];
-    }
+    _app = launch;
   }
 }
 

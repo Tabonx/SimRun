@@ -65,7 +65,9 @@ NSDictionary *SRError(NSString *code, NSString *fmt, ...) {
     }
   });
 }
-- (void)finish:(NSDictionary *)message {
+- (void)finish:(NSDictionary *)last {
+  NSMutableDictionary *message = [last mutableCopy];
+  [message addEntriesFromDictionary:self.subject ?: @{}];
   dispatch_async(_queue, ^{
     if (self->_finished) {
       return;
@@ -255,6 +257,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
     return;
   }
   [r askedFor];
+  client.subject = before ? @{ @"launchID": r.launchID, @"replaced": before.launchID } : @{ @"launchID": r.launchID };
 
   __block BOOL answered = NO;
   __weak SRServer *weakSelf = self;
@@ -284,7 +287,6 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
         return;
       }
       NSMutableDictionary *app = [[weakSelf describeInstance:r] mutableCopy];
-      app[@"replaced"] = before.launchID;
       void (^succeed)(void) = ^{
         app[@"seconds"] = @(round(-r.started.timeIntervalSinceNow * 1000) / 1000);
         [client finish:app];

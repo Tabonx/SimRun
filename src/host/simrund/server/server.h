@@ -228,6 +228,7 @@ double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 - (instancetype)initForPerson:(void (^)(NSDictionary *reply))reply;   // no program: a person in a window. Gets the last message, on the main thread
 @property (readonly, getter=isPerson) BOOL person;
 @property (copy) dispatch_block_t onGone;   // it hung up before -finish: (Ctrl-C, or it was killed)
+@property (copy) NSDictionary *subject;     // is in the last message, whatever that says: the run made for the client
 - (void)send:(NSDictionary *)message;
 - (void)finish:(NSDictionary *)message;     // the last one: later calls do nothing
 - (void)flush;                              // returns once all that has been sent
