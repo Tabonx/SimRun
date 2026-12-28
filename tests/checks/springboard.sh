@@ -72,6 +72,12 @@ simrun eval Around --timeout 200000 "
   };
   await busy(app.tap(200, 500, { settle: false }));
   await expect(done).not.toBeVisible();
+  await busy((async () => {
+    await app.tap(200, 500, { settle: false });
+    await sleep(500);
+    await app.longPress(200, 500, { duration: 400, settle: false });
+  })());
+  await expect(done).not.toBeVisible();
   await busy(app.longPress(200, 500, { duration: 1500, settle: false }));
   await done.tap();
   await expect(done).not.toBeVisible();

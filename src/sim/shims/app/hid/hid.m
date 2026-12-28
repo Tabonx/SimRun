@@ -374,13 +374,13 @@ static void SRHIDTouchFingerMain(int finger, int phase, float x, float y) {
 }
 
 // A main thread that was blocked gets to UIKit's timer for a long press before a lift that came in the meantime: a tap
-// would be a long press. So a late timer lets what is queued go first, and counts only if the finger is still down.
+// would be a long press. So a late timer lets what is queued go first, and counts only if the same touch still goes on.
 // Every touch is long enough for a shorter one, such as a UISwitch's, so that counts at once.
 static void (*gEnoughTimeElapsed)(id, SEL, id);
-static void SRHIDEndLongPress(UILongPressGestureRecognizer *press, SEL selector, id timer) {
+static void SRHIDEndLongPress(UILongPressGestureRecognizer *press, UITouch *touch, SEL selector, id timer) {
   if (gHeldTouches) {
     [gHeldTouches addObject:^{
-      SRHIDEndLongPress(press, selector, timer);
+      SRHIDEndLongPress(press, touch, selector, timer);
     }];
     return;
   }
@@ -391,7 +391,7 @@ static void SRHIDEndLongPress(UILongPressGestureRecognizer *press, SEL selector,
       return;   // UIKit has yet to hear of it
     }
   }
-  if (touches.count && press.state == UIGestureRecognizerStatePossible) {
+  if ([touches containsObject:touch] && press.state == UIGestureRecognizerStatePossible) {
     gEnoughTimeElapsed(press, selector, timer);
   }
 }
@@ -402,7 +402,7 @@ static void sr_enoughTimeElapsed(UILongPressGestureRecognizer *self, SEL _cmd, i
     return;
   }
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-    SRHIDEndLongPress(self, _cmd, timer);
+    SRHIDEndLongPress(self, touch, _cmd, timer);
   });
 }
 static void SRHIDDelayLongPresses(void) {
