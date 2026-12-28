@@ -7,11 +7,6 @@
 #import "app.h"
 #import "system/system.h"
 
-static NSString *gVendor;
-static id sr_deviceIdentifierForVendor(id self, SEL _cmd) {
-  return [[NSUUID alloc] initWithUUIDString:gVendor];
-}
-
 // Apps that aren't from the App Store are of one vendor if their identifiers differ in the last component only.
 static NSString *SRVendorIdentifier(NSString *directory, NSString *identifier) {
   NSString *vendor = identifier.stringByDeletingPathExtension;
@@ -34,11 +29,11 @@ void SRInstalledStart(void) {
   }
   NSString *directory = [shared stringByAppendingPathComponent:@"Library/SimRun/Apps"];
   [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:NULL];
-  gVendor = SRVendorIdentifier(directory, app.bundleIdentifier);
-  [@{ @"path": app.bundlePath, @"container": NSHomeDirectory(), @"vendor": gVendor }
-      writeToFile:[directory stringByAppendingPathComponent:app.bundleIdentifier] atomically:YES];
-  Method vendor = SRMethod(objc_getClass("LSApplicationWorkspace"), sel_registerName("deviceIdentifierForVendor"), "@@:");
-  if (vendor) {
-    method_setImplementation(vendor, (IMP)sr_deviceIdentifierForVendor);
-  }
+  NSString *vendor = SRVendorIdentifier(directory, app.bundleIdentifier);
+  [@{@"path" : app.bundlePath, @"container" : NSHomeDirectory(), @"vendor" : vendor}
+      writeToFile:[directory stringByAppendingPathComponent:app.bundleIdentifier]
+       atomically:YES];
+  SRReplace(objc_getClass("LSApplicationWorkspace"), sel_registerName("deviceIdentifierForVendor"), ^NSUUID *(id workspace) {
+    return [[NSUUID alloc] initWithUUIDString:vendor];
+  });
 }

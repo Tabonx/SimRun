@@ -11,14 +11,6 @@ static id SRAlternateIcons(void) {   // a dictionary by name, or an array of nam
   return [icons isKindOfClass:NSDictionary.class] ? icons[@"CFBundleAlternateIcons"] : nil;
 }
 
-static BOOL sr_supportsAlternateIcons(id self, SEL _cmd) {
-  return SRAlternateIcons() != nil;
-}
-
-static NSString *sr_alternateIconName(id self, SEL _cmd) {
-  return [NSString stringWithContentsOfFile:SRStateFile(@"AlternateIcon") encoding:NSUTF8StringEncoding error:NULL];
-}
-
 static NSError *SRSetAlternateIcon(NSString *name) {
   id icons = SRAlternateIcons();
   if (name && ![icons isKindOfClass:NSDictionary.class] ? ![icons containsObject:name] : name && !icons[name]) {
@@ -36,10 +28,10 @@ static NSError *SRSetAlternateIcon(NSString *name) {
   return error;
 }
 
-static void sr_setAlternateIconName(UIApplication *self, SEL _cmd, NSString *name, void (^completion)(NSError *)) {
-  NSError *error = !SRAlternateIcons() ? [NSError errorWithDomain:NSCocoaErrorDomain code:NSFeatureUnsupportedError userInfo:nil]
-                   : self.applicationState != UIApplicationStateActive ? [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]
-                                                                       : SRSetAlternateIcon(name);
+static void SRChooseIcon(UIApplication *app, NSString *name, void (^completion)(NSError *)) {
+  NSError *error = !SRAlternateIcons()                                ? [NSError errorWithDomain:NSCocoaErrorDomain code:NSFeatureUnsupportedError userInfo:nil]
+                   : app.applicationState != UIApplicationStateActive ? [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]
+                                                                      : SRSetAlternateIcon(name);
   if (completion) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       completion(error);
@@ -48,18 +40,13 @@ static void sr_setAlternateIconName(UIApplication *self, SEL _cmd, NSString *nam
 }
 
 void SRIconsStart(void) {
-  Class app = objc_getClass("UIApplication");
-  const struct {
-    const char *name;
-    IMP answer;
-    const char *types;
-  } answers[] = { { "supportsAlternateIcons", (IMP)sr_supportsAlternateIcons, "B@:" },
-                  { "alternateIconName", (IMP)sr_alternateIconName, "@@:" },
-                  { "_setAlternateIconName:completionHandler:", (IMP)sr_setAlternateIconName, "v@:@@?" } };
-  for (size_t i = 0; i < sizeof answers / sizeof *answers; i++) {
-    Method m = SRMethod(app, sel_registerName(answers[i].name), answers[i].types);
-    if (m) {
-      method_setImplementation(m, answers[i].answer);
-    }
-  }
+  SRReplace(UIApplication.class, @selector(supportsAlternateIcons), ^BOOL(id app) {
+    return SRAlternateIcons() != nil;
+  });
+  SRReplace(UIApplication.class, @selector(alternateIconName), ^NSString *(id app) {
+    return [NSString stringWithContentsOfFile:SRStateFile(@"AlternateIcon") encoding:NSUTF8StringEncoding error:NULL];
+  });
+  SRReplace(UIApplication.class, sel_registerName("_setAlternateIconName:completionHandler:"), ^(UIApplication *app, NSString *name, void (^completion)(NSError *)) {
+    SRChooseIcon(app, name, completion);
+  });
 }

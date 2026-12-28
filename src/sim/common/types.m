@@ -119,20 +119,11 @@ static id SRTypeOfFile(NSURL *url, NSURLResourceKey key) {
   return typed ? type : type.identifier;
 }
 
-static void SRReplace(Class class, SEL selector, id with) {
-  Method m = SRMethod(class, selector, SRBlockTypes(with));
-  if (m) {
-    method_setImplementation(m, imp_implementationWithBlock(with));
-  }
-}
-
 void SRTypesStart(void) {
   Class type = NSClassFromString(@"UTType"), meta = object_getClass(type);
-  Method named = class_getClassMethod(type, @selector(typeWithIdentifier:));
-  UTType *(*constant)(Class, SEL, NSString *) = (void *)method_getImplementation(named);
-  SRReplace(meta, method_getName(named), ^UTType *(Class self, NSString *identifier) {
+  __block UTType *(*constant)(Class, SEL, NSString *) = (void *)SRReplace(meta, @selector(typeWithIdentifier:), ^UTType *(Class self, NSString *identifier) {
     SRLoadTypes();
-    return constant(self, method_getName(named), identifier) ?: gByID[identifier.lowercaseString] ? SRMakeType(identifier) : nil;
+    return constant(self, @selector(typeWithIdentifier:), identifier) ?: gByID[identifier.lowercaseString] ? SRMakeType(identifier) : nil;
   });
   SRReplace(type, @selector(conformsToType:), ^BOOL(UTType *self, UTType *other) {   // UIKit asks for types that nobody declares, nil
     return other && SRConforms(self.identifier, other.identifier);
@@ -183,25 +174,22 @@ void SRTypesStart(void) {
       return SRTypesWithTag(tag, by[1], supertype).firstObject;
     });
   }
-  Method one = class_getInstanceMethod(NSURL.class, @selector(getResourceValue:forKey:error:));
-  BOOL (*getOne)(NSURL *, SEL, id *, NSURLResourceKey, NSError **) = (void *)method_getImplementation(one);
-  SRReplace(NSURL.class, method_getName(one), ^BOOL(NSURL *self, id *value, NSURLResourceKey key, NSError **error) {
+  SEL one = @selector(getResourceValue:forKey:error:), many = @selector(resourceValuesForKeys:error:);
+  __block BOOL (*getOne)(NSURL *, SEL, id *, NSURLResourceKey, NSError **) = (void *)SRReplace(NSURL.class, one, ^BOOL(NSURL *self, id *value, NSURLResourceKey key, NSError **error) {
     id type = SRTypeOfFile(self, key);
     if (type && value) {
       *value = type;
     }
-    return type ? YES : getOne(self, method_getName(one), value, key, error);
+    return type ? YES : getOne(self, one, value, key, error);
   });
-  Method many = class_getInstanceMethod(NSURL.class, @selector(resourceValuesForKeys:error:));
-  NSDictionary *(*getMany)(NSURL *, SEL, NSArray *, NSError **) = (void *)method_getImplementation(many);
-  SRReplace(NSURL.class, method_getName(many), ^NSDictionary *(NSURL *self, NSArray *keys, NSError **error) {
+  __block NSDictionary *(*getMany)(NSURL *, SEL, NSArray *, NSError **) = (void *)SRReplace(NSURL.class, many, ^NSDictionary *(NSURL *self, NSArray *keys, NSError **error) {
     NSMutableDictionary *types = [NSMutableDictionary dictionary];
     for (NSURLResourceKey key in keys) {
       types[key] = SRTypeOfFile(self, key);
     }
     NSMutableArray *others = [keys mutableCopy];
     [others removeObjectsInArray:types.allKeys];   // the original fails for all of them
-    NSMutableDictionary *values = [getMany(self, method_getName(many), others, error) mutableCopy];
+    NSMutableDictionary *values = [getMany(self, many, others, error) mutableCopy];
     [values addEntriesFromDictionary:types];
     return values;
   });

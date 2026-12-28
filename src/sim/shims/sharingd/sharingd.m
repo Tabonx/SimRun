@@ -5,25 +5,18 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
-static void Replace(Class class, const char *selector, id block) {
-  Method m = SRMethod(class, sel_registerName(selector), SRBlockTypes(block));
-  if (m) {
-    method_setImplementation(m, imp_implementationWithBlock(block));
-  }
-}
-
 __attribute__((constructor)) static void Init(void) {
   // It looks for other apps' extensions once the device's data is migrated, and again as soon as that fails, which it
   // does without LaunchServices. So the migration never ends.
   dlopen("/System/Library/PrivateFrameworks/DataMigration.framework/DataMigration", RTLD_NOW);
-  Replace(objc_getClass("DMClientAPIController"), "_migrateWithConnection:checkNecessity:lastRelevantPlugin:testMigrationInfrastructureOnly:", ^BOOL(id controller) {
+  SRReplace(objc_getClass("DMClientAPIController"), sel_registerName("_migrateWithConnection:checkNecessity:lastRelevantPlugin:testMigrationInfrastructureOnly:"), ^BOOL(id controller) {
     while (YES) {
       pause();
     }
   });
   // UIScreen asks for the displays, and QuartzCore looks for a render server for 5 s. Only apps have one.
   for (NSString *displays in @[ @"displays", @"mainDisplay" ]) {
-    Replace(object_getClass(objc_getClass("CADisplay")), displays.UTF8String, ^id(id class) {
+    SRReplace(object_getClass(objc_getClass("CADisplay")), NSSelectorFromString(displays), ^id(id class) {
       return nil;
     });
   }

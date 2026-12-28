@@ -108,8 +108,7 @@ def dependencies():
         for pattern in (
             r'(?:NSSelectorFromString|NSClassFromString|objc_getClass|objc_lookUpClass|sel_registerName)\(@?"([^"]+)"',
             r'@selector\(([\w:]+)\)',
-            r'(?:SRSetIvar(?:IfPresent)?|class_getInstanceVariable|Swizzle|Replace|replace)\([^,;]+,\s*"([^"]+)"',
-            r'(?:Swizzle|Replace|replace)\("([^"]+)"',
+            r'(?:SRSetIvar(?:IfPresent)?|class_getInstanceVariable|replace)\([^,;]+,\s*"([^"]+)"',
             r'valueForKey:@"(_\w+)"',
         ):
             for match in re.finditer(pattern, source):

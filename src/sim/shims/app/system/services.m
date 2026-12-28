@@ -2,6 +2,7 @@
 // service name is connected to an object in this process instead. The framework in front of it doesn't notice: messages
 // are still encoded, checked and answered as they would be across processes.
 #import <Foundation/Foundation.h>
+#import "hook.h"
 #import <objc/runtime.h>
 #import "app.h"
 #import "system/system.h"
@@ -18,21 +19,15 @@
 @end
 
 static NSMutableDictionary<NSString *, NSXPCListener *> *gListeners;
-static IMP gOrigInitWithMachService;
-
-static id sr_initWithMachServiceName(NSXPCConnection *self, SEL _cmd, NSString *name, NSXPCConnectionOptions options) {
-  NSXPCListener *listener = name ? gListeners[name] : nil;
-  if (listener) {
-    SYSVLOG("%s: SimRun's", name.UTF8String);
-    return [self initWithListenerEndpoint:listener.endpoint];
-  }
-  return ((id (*)(id, SEL, id, NSXPCConnectionOptions))gOrigInitWithMachService)(self, _cmd, name, options);
-}
+static id (*gOrigInitWithMachService)(id, SEL, NSString *, NSXPCConnectionOptions);
 
 NSXPCConnection *SRServiceConnection(NSString *service) {
   SEL init = @selector(initWithMachServiceName:options:);
-  IMP original = gOrigInitWithMachService ?: class_getMethodImplementation(NSXPCConnection.class, init);
-  return ((id (*)(id, SEL, id, NSXPCConnectionOptions))original)([NSXPCConnection alloc], init, service, 0);
+  id (*original)(id, SEL, NSString *, NSXPCConnectionOptions) = gOrigInitWithMachService;
+  if (!original) {
+    original = (void *)class_getMethodImplementation(NSXPCConnection.class, init);
+  }
+  return original([NSXPCConnection alloc], init, service, 0);
 }
 
 void SRStandInFor(NSString *service, void (^accept)(NSXPCConnection *connection)) {
@@ -40,8 +35,15 @@ void SRStandInFor(NSString *service, void (^accept)(NSXPCConnection *connection)
   if (!gListeners) {
     gListeners = [NSMutableDictionary dictionary];
     delegates = [NSMutableArray array];
-    Method m = class_getInstanceMethod(NSXPCConnection.class, @selector(initWithMachServiceName:options:));
-    gOrigInitWithMachService = method_setImplementation(m, (IMP)sr_initWithMachServiceName);
+    SEL init = @selector(initWithMachServiceName:options:);
+    gOrigInitWithMachService = (void *)SRReplace(NSXPCConnection.class, init, ^id(NSXPCConnection *connection, NSString *name, NSXPCConnectionOptions options) {
+      NSXPCListener *listener = name ? gListeners[name] : nil;
+      if (listener) {
+        SYSVLOG("%s: SimRun's", name.UTF8String);
+        return [connection initWithListenerEndpoint:listener.endpoint];
+      }
+      return gOrigInitWithMachService(connection, init, name, options);
+    });
   }
   SRStandInDelegate *delegate = [SRStandInDelegate new];
   delegate.accept = accept;

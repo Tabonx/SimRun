@@ -42,57 +42,14 @@ static BOOL SRKeeps(BGTaskRequest *request) {
   return SRIsProcessing(request) || [request isKindOfClass:NSClassFromString(@"BGAppRefreshTaskRequest")];
 }
 
-static BOOL (*gOrigSubmit)(id, SEL, BGTaskRequest *, NSError **);
-static BOOL sr_submit(id self, SEL _cmd, BGTaskRequest *request, NSError **error) {
-  if (!SRKeeps(request)) {
-    return gOrigSubmit(self, _cmd, request, error);
-  }
-  NSError *problem = SRSubmit(request);
-  if (problem && error) {
-    *error = problem;
-  }
-  return !problem;
-}
-static void (*gOrigSubmitAsync)(id, SEL, BGTaskRequest *, void (^)(NSError *));
-static void sr_submitAsync(id self, SEL _cmd, BGTaskRequest *request, void (^done)(NSError *)) {
-  if (!SRKeeps(request)) {
-    gOrigSubmitAsync(self, _cmd, request, done);
-    return;
-  }
-  NSError *problem = SRSubmit(request);
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
-    if (done) {
-      done(problem);
-    }
-  });
-}
 static NSArray<BGTaskRequest *> *SRRequests(void) {
   @synchronized(gRequests) {
     return gRequests.allValues;
   }
 }
-static void sr_getPending(id self, SEL _cmd, void (^done)(NSArray<BGTaskRequest *> *)) {
-  NSArray *requests = SRRequests();
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
-    done(requests);
-  });
-}
-static void sr_cancel(id self, SEL _cmd, NSString *identifier) {
+static void SRCancel(NSString *identifier) {
   @synchronized(gRequests) {
     [gRequests removeObjectForKey:identifier];
-  }
-}
-static void sr_cancelAll(id self, SEL _cmd) {
-  @synchronized(gRequests) {
-    [gRequests removeAllObjects];
-  }
-}
-
-// The Simulator's would tell the activity of a task, which there is none of.
-static void sr_complete(id self, SEL _cmd, BOOL success) {
-  void (^ended)(BOOL) = objc_getAssociatedObject(self, &kEndedKey);
-  if (ended) {
-    ended(success);
   }
 }
 
@@ -123,7 +80,7 @@ static void SRRunTask(NSDictionary *args, SRSystemReply reply) {
     reply(nil, [@"The app has registered no launch handler for " stringByAppendingString:identifier]);
     return;
   }
-  sr_cancel(nil, NULL, identifier);   // the handler may submit the next one
+  SRCancel(identifier); // the handler may submit the next one
   Class class = NSClassFromString(SRIsProcessing(request) ? @"BGProcessingTask" : @"BGAppRefreshTask");
   BGTask *task = [[class alloc] _initWithIdentifier:identifier activity:nil];
   NSDate *start = NSDate.now;
@@ -157,25 +114,64 @@ static void SRRunTask(NSDictionary *args, SRSystemReply reply) {
   });
 }
 
-static IMP SRReplace(Class class, SEL selector, IMP with, const char *types) {
-  Method m = SRMethod(class, selector, types);
-  return m ? method_setImplementation(m, with) : NULL;
+static void SRReplaceScheduler(Class scheduler) {
+  SEL submit = @selector(submitTaskRequest:error:);
+  __block BOOL (*submitOriginal)(id, SEL, BGTaskRequest *, NSError **) = (void *)SRReplace(scheduler, submit, ^BOOL(id self, BGTaskRequest *request, NSError **error) {
+    if (!SRKeeps(request)) {
+      return submitOriginal(self, submit, request, error);
+    }
+    NSError *problem = SRSubmit(request);
+    if (problem && error) {
+      *error = problem;
+    }
+    return !problem;
+  });
+  if (@available(iOS 27, *)) {
+    SEL submitAsync = sel_registerName("submitTaskRequest:completionHandler:");
+    __block void (*asyncOriginal)(id, SEL, BGTaskRequest *, void (^)(NSError *));
+    asyncOriginal = (void *)SRReplace(scheduler, submitAsync, ^(id self, BGTaskRequest *request, void (^done)(NSError *)) {
+      if (!SRKeeps(request)) {
+        asyncOriginal(self, submitAsync, request, done);
+        return;
+      }
+      NSError *problem = SRSubmit(request);
+      dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+        if (done) {
+          done(problem);
+        }
+      });
+    });
+  }
+  SRReplace(scheduler, @selector(getPendingTaskRequestsWithCompletionHandler:), ^(id self, void (^done)(NSArray<BGTaskRequest *> *)) {
+    NSArray *requests = SRRequests();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+      done(requests);
+    });
+  });
+  SRReplace(scheduler, @selector(cancelTaskRequestWithIdentifier:), ^(id self, NSString *identifier) {
+    SRCancel(identifier);
+  });
+  SRReplace(scheduler, @selector(cancelAllTaskRequests), ^(id self) {
+    @synchronized(gRequests) {
+      [gRequests removeAllObjects];
+    }
+  });
+  // The Simulator's would tell the activity of a task, which there is none of.
+  for (NSString *task in @[ @"BGTask", @"BGAppRefreshTask", @"BGProcessingTask" ]) {
+    SRReplace(NSClassFromString(task), @selector(setTaskCompletedWithSuccess:), ^(id self, BOOL success) {
+      void (^ended)(BOOL) = objc_getAssociatedObject(self, &kEndedKey);
+      if (ended) {
+        ended(success);
+      }
+    });
+  }
 }
 
 void SRTasksStart(void) {
   Class scheduler = NSClassFromString(@"BGTaskScheduler");
   gRequests = [NSMutableDictionary dictionary];
   if (scheduler) {
-    gOrigSubmit = (void *)SRReplace(scheduler, @selector(submitTaskRequest:error:), (IMP)sr_submit, "B@:@^@");
-    if (@available(iOS 27, *)) {
-      gOrigSubmitAsync = (void *)SRReplace(scheduler, NSSelectorFromString(@"submitTaskRequest:completionHandler:"), (IMP)sr_submitAsync, "v@:@@?");
-    }
-    SRReplace(scheduler, @selector(getPendingTaskRequestsWithCompletionHandler:), (IMP)sr_getPending, "v@:@?");
-    SRReplace(scheduler, @selector(cancelTaskRequestWithIdentifier:), (IMP)sr_cancel, "v@:@");
-    SRReplace(scheduler, @selector(cancelAllTaskRequests), (IMP)sr_cancelAll, "v@:");
-    for (NSString *task in @[ @"BGTask", @"BGAppRefreshTask", @"BGProcessingTask" ]) {
-      SRReplace(NSClassFromString(task), @selector(setTaskCompletedWithSuccess:), (IMP)sr_complete, "v@:B");
-    }
+    SRReplaceScheduler(scheduler);
   }
   SRSystemOn(@"background-tasks", ^(NSDictionary *args, SRSystemReply reply) {
     NSMutableArray *tasks = [NSMutableArray array];

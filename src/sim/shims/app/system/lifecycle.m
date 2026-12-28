@@ -64,39 +64,48 @@ static BOOL SRRunningBoardMissing(void) {
   return missing;
 }
 
-static IMP gOrigAcquireAssertion, gOrigInvalidateAssertion;
-static id sr_acquireAssertion(id self, SEL _cmd, id assertion, NSError **error) {
-  if (!SRRunningBoardMissing()) {
-    return ((id (*)(id, SEL, id, NSError **))gOrigAcquireAssertion)(self, _cmd, assertion, error);
+static void SRKeepAssertions(void) {
+  Class connection = NSClassFromString(@"RBSConnection");
+  SEL acquire = sel_registerName("acquireAssertion:error:"), invalidate = sel_registerName("invalidateAssertionWithIdentifier:error:");
+  __block BOOL (*invalidateOriginal)(id, SEL, id, NSError **) = (void *)SRReplace(connection, invalidate, ^BOOL(id self, id identifier, NSError **error) {
+    if (!SRRunningBoardMissing()) {
+      return invalidateOriginal(self, invalidate, identifier, error);
+    }
+    if (identifier) {
+      os_unfair_lock_lock(&gLock);
+      [gAssertions removeObjectForKey:identifier];
+      os_unfair_lock_unlock(&gLock);
+    }
+    return YES;
+  });
+  if (!invalidateOriginal) {
+    return;
   }
-  id identifier = [NSClassFromString(@"RBSAssertionIdentifier") identifierWithClientPid:getpid()];
-  SYSVLOG("assertion \"%s\" for %s", [assertion explanation].UTF8String, [[assertion target] description].UTF8String);
-  os_unfair_lock_lock(&gLock);
-  [gAssertions setObject:assertion forKey:identifier];
-  os_unfair_lock_unlock(&gLock);
-  return identifier;
-}
-static BOOL sr_invalidateAssertion(id self, SEL _cmd, id identifier, NSError **error) {
-  if (!SRRunningBoardMissing()) {
-    return ((BOOL (*)(id, SEL, id, NSError **))gOrigInvalidateAssertion)(self, _cmd, identifier, error);
-  }
-  if (identifier) {
+  __block id (*acquireOriginal)(id, SEL, id, NSError **) = (void *)SRReplace(connection, acquire, ^id(id self, id assertion, NSError **error) {
+    if (!SRRunningBoardMissing()) {
+      return acquireOriginal(self, acquire, assertion, error);
+    }
+    id identifier = [NSClassFromString(@"RBSAssertionIdentifier") identifierWithClientPid:getpid()];
+    SYSVLOG("assertion \"%s\" for %s", [assertion explanation].UTF8String, [[assertion target] description].UTF8String);
     os_unfair_lock_lock(&gLock);
-    [gAssertions removeObjectForKey:identifier];
+    [gAssertions setObject:assertion forKey:identifier];
     os_unfair_lock_unlock(&gLock);
-  }
-  return YES;
+    return identifier;
+  });
 }
 
 // UIKit's background tasks share an assertion that doesn't name them.
-static IMP gOrigInitTask;
+static id (*gOrigInitTask)(id, SEL, id, NSString *, id);
 static NSHashTable *gTasks;          // _UIBackgroundTaskInfo, which UIKit lets go of when the task ends (weak)
-static id sr_initTask(id self, SEL _cmd, id assertion, NSString *name, id expirationHandler) {
-  id task = ((id (*)(id, SEL, id, id, id))gOrigInitTask)(self, _cmd, assertion, name, expirationHandler);
-  os_unfair_lock_lock(&gLock);
-  [gTasks addObject:task];
-  os_unfair_lock_unlock(&gLock);
-  return task;
+static void SRKeepTasks(void) {
+  SEL init = sel_registerName("initWithProcessAssertion:taskName:expirationHandler:");
+  gOrigInitTask = (void *)SRReplace(NSClassFromString(@"_UIBackgroundTaskInfo"), init, ^id(id self, id assertion, NSString *name, id expirationHandler) {
+    id task = gOrigInitTask(self, init, assertion, name, expirationHandler);
+    os_unfair_lock_lock(&gLock);
+    [gTasks addObject:task];
+    os_unfair_lock_unlock(&gLock);
+    return task;
+  });
 }
 
 // What keeps the app running: its background tasks and the other assertions on itself, by name.
@@ -279,10 +288,6 @@ void SRDeliverAction(id action, BOOL foreground, dispatch_block_t done) {
   }
 }
 
-// The Simulator's UIKit has no data protection, so its state is ours: whether files are readable doesn't change.
-static BOOL sr_isProtectedDataAvailable(id self, SEL _cmd) {
-  return !gLocked;
-}
 static void SRSetLocked(BOOL locked) {
   if (gLocked == locked) {
     return;
@@ -311,20 +316,13 @@ void SRLifecycleStart(void) {
   if (limit && atof(limit) > 0) {
     gLimit = atof(limit);
   }
-  Class connection = NSClassFromString(@"RBSConnection");
-  Method acquire = SRMethod(connection, NSSelectorFromString(@"acquireAssertion:error:"), "@@:@^@");
-  Method invalidate = SRMethod(connection, NSSelectorFromString(@"invalidateAssertionWithIdentifier:error:"), "B@:@^@");
-  if (acquire && invalidate) {
-    gOrigAcquireAssertion = method_setImplementation(acquire, (IMP)sr_acquireAssertion);
-    gOrigInvalidateAssertion = method_setImplementation(invalidate, (IMP)sr_invalidateAssertion);
-  }
+  SRKeepAssertions();
   gTasks = [NSHashTable weakObjectsHashTable];
-  Method task = SRMethod(NSClassFromString(@"_UIBackgroundTaskInfo"), NSSelectorFromString(@"initWithProcessAssertion:taskName:expirationHandler:"), "@@:@@@?");
-  if (task) {
-    gOrigInitTask = method_setImplementation(task, (IMP)sr_initTask);
-  }
-  Method protected = class_getInstanceMethod(UIApplication.class, @selector(isProtectedDataAvailable));
-  method_setImplementation(protected, (IMP)sr_isProtectedDataAvailable);
+  SRKeepTasks();
+  // The Simulator's UIKit has no data protection, so its state is ours: whether files are readable doesn't change.
+  SRReplace(UIApplication.class, @selector(isProtectedDataAvailable), ^BOOL(id app) {
+    return !gLocked;
+  });
 
   SRSystemOn(@"background", ^(NSDictionary *args, SRSystemReply reply) {
     SRSetLocked(NO);

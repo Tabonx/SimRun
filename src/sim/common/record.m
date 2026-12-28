@@ -39,7 +39,12 @@ static id RecordShortVersion(id self, SEL _cmd) {
 }
 static id RecordLocalizedName(id self, SEL _cmd) {
   NSBundle *b = RecordBundle(self);
-  return [b objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [b objectForInfoDictionaryKey:@"CFBundleName"];
+  id name = [b objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [b objectForInfoDictionaryKey:@"CFBundleName"];
+  return name ?: b.bundleIdentifier;
+}
+
+static id RecordLocalizedNameFor(id self, SEL _cmd, NSArray *localizations) {
+  return RecordLocalizedName(self, _cmd);
 }
 
 Class SRStubRecordClass(Class base, const char *name) {
@@ -81,6 +86,7 @@ static Class RecordClass(void) {
   class_replaceMethod(fake, sel_registerName("exactBundleVersion"), (IMP)RecordBundleVersion, "@@:");
   class_replaceMethod(fake, sel_registerName("shortVersionString"), (IMP)RecordShortVersion, "@@:");
   class_replaceMethod(fake, sel_registerName("localizedName"), (IMP)RecordLocalizedName, "@@:");
+  class_replaceMethod(fake, sel_registerName("localizedNameWithPreferredLocalizations:"), (IMP)RecordLocalizedNameFor, "@@:@");
   objc_registerClassPair(fake);
   return fake;
 }

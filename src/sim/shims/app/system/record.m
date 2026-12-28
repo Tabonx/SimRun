@@ -6,21 +6,14 @@
 #import "app.h"
 #import "common.h"
 
-static id gRecord;
-static id CurrentProcessRecord(id cls, SEL _cmd) {
-  return gRecord;
-}
-
 BOOL SRInstallApplicationRecord(void) {
-  if (gRecord) {
-    return YES;
-  }
+  static BOOL installed;
   Class bundle = objc_getClass("LSBundleRecord");
-  Method current = bundle ? SRMethod(object_getClass(bundle), sel_registerName("bundleRecordForCurrentProcess"), "@@:") : NULL;
-  gRecord = current ? SRApplicationRecord(NSBundle.mainBundle, nil, nil) : nil;
-  if (!gRecord) {
-    return NO;
+  id record = bundle && !installed ? SRApplicationRecord(NSBundle.mainBundle, nil, nil) : nil;
+  if (record) {
+    installed = SRReplace(object_getClass(bundle), sel_registerName("bundleRecordForCurrentProcess"), ^id(id class) {
+                  return record;
+                }) != NULL;
   }
-  method_setImplementation(current, (IMP)CurrentProcessRecord);
-  return YES;
+  return installed;
 }
