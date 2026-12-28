@@ -326,21 +326,18 @@ static void SRHIDEndLongPress(UILongPressGestureRecognizer *press, UITouch *touc
     gEnoughTimeElapsed(press, selector, timer);
   }
 }
-static void sr_enoughTimeElapsed(UILongPressGestureRecognizer *self, SEL _cmd, id timer) {
-  UITouch *touch = [self touches].lastObject;
-  if (!touch || self.minimumPressDuration <= kShortestTouch || CACurrentMediaTime() - touch.timestamp - self.minimumPressDuration < 0.01) {
-    gEnoughTimeElapsed(self, _cmd, timer);
-    return;
-  }
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-    SRHIDEndLongPress(self, touch, _cmd, timer);
-  });
-}
 static void SRHIDDelayLongPresses(void) {
-  Method m = SRMethod(UILongPressGestureRecognizer.class, NSSelectorFromString(@"enoughTimeElapsed:"), "v@:@");
-  if (m) {
-    gEnoughTimeElapsed = (void (*)(id, SEL, id))method_setImplementation(m, (IMP)sr_enoughTimeElapsed);
-  }
+  SEL sel = NSSelectorFromString(@"enoughTimeElapsed:");
+  SRInstall(UILongPressGestureRecognizer.class, sel, SRSave(gEnoughTimeElapsed), ^(UILongPressGestureRecognizer *self, id timer) {
+    UITouch *touch = [self touches].lastObject;
+    if (!touch || self.minimumPressDuration <= kShortestTouch || CACurrentMediaTime() - touch.timestamp - self.minimumPressDuration < 0.01) {
+      gEnoughTimeElapsed(self, sel, timer);
+      return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      SRHIDEndLongPress(self, touch, sel, timer);
+    });
+  });
 }
 
 void SRHIDTakeTouches(void) {

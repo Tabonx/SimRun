@@ -77,10 +77,7 @@ static void SRHIDKeyWatchdogMain(void) {
     SRHIDKeyWatchdogMain();
   });
 }
-typedef void (*SRHandleKeyIMP)(id, SEL, IOHIDEventRef, BOOL);
-static SRHandleKeyIMP gHandleKey;
-static void sr_handleKeyHIDEvent(id self, SEL _cmd, IOHIDEventRef e, BOOL synthetic) {
-  gHandleKey(self, _cmd, e, synthetic);
+static void SRHIDKeyHandled(IOHIDEventRef e) {
   NSUInteger i = [gKeysInFlight indexOfObjectIdenticalTo:(__bridge id)e];
   if (i != NSNotFound) {
     [gKeysInFlight removeObjectAtIndex:i];
@@ -96,13 +93,16 @@ void SRHIDKeysStart(void) {
   if (getenv("HID_KB_SOURCE")) {
     kKeyboardSource = atoi(getenv("HID_KB_SOURCE"));
   }
-  Method m = SRMethod(UIApplication.class, NSSelectorFromString(@"_handleKeyHIDEvent:usingSyntheticEvent:"), "v@:^vB");
-  if (!m) {
-    return;
-  }
   gKeysInFlight = [NSMutableArray array];
   gAfterKeys = [NSMutableArray array];
-  gHandleKey = (SRHandleKeyIMP)method_setImplementation(m, (IMP)sr_handleKeyHIDEvent);
+  SEL sel = NSSelectorFromString(@"_handleKeyHIDEvent:usingSyntheticEvent:");
+  SRForward(UIApplication.class, sel, original, void (*)(id, SEL, IOHIDEventRef, BOOL), ^(id self, IOHIDEventRef e, BOOL synthetic) {
+    original(self, sel, e, synthetic);
+    SRHIDKeyHandled(e);
+  });
+  if (!original) {
+    gKeysInFlight = gAfterKeys = nil;
+  }
 }
 
 static void SRHIDPostKeyMain(uint32_t usage, bool down) {
