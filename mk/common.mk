@@ -38,19 +38,23 @@ OBJCFLAGS := -fobjc-arc
 DEPFLAGS  := -MMD -MP
 SIM_LINK  := $(SIM_CLANG) $(OBJCFLAGS)
 MAC_LINK  := $(MAC_CLANG) $(OBJCFLAGS)
+# Every object is compiled again when a line with flags changes in a fragment, but not when anything else does.
+FLAGS_STAMP := $(OBJ)/flags
+$(shell mkdir -p $(OBJ); grep -hE 'FLAGS|CLANG' mk/*.mk src/*/*.mk tests/*.mk tools/*.mk > $(FLAGS_STAMP).new; \
+  cmp -s $(FLAGS_STAMP).new $(FLAGS_STAMP) || cp $(FLAGS_STAMP).new $(FLAGS_STAMP))
 sim_objs = $(patsubst %,$(OBJ)/sim/%.o,$(basename $(1)))
 mac_objs = $(patsubst %,$(OBJ)/mac/%.o,$(basename $(1)))
 
-$(OBJ)/sim/%.o: %.m
+$(OBJ)/sim/%.o: %.m $(FLAGS_STAMP)
 	@mkdir -p $(@D)
 	$(SIM_CLANG) $(OBJCFLAGS) $(CFLAGS) $(CPPFLAGS) $(DEPFLAGS) -c $< -o $@
-$(OBJ)/sim/%.o: %.c
+$(OBJ)/sim/%.o: %.c $(FLAGS_STAMP)
 	@mkdir -p $(@D)
 	$(SIM_CLANG) $(CFLAGS) $(CPPFLAGS) $(DEPFLAGS) -c $< -o $@
-$(OBJ)/mac/%.o: %.m
+$(OBJ)/mac/%.o: %.m $(FLAGS_STAMP)
 	@mkdir -p $(@D)
 	$(MAC_CLANG) $(OBJCFLAGS) $(CFLAGS) $(CPPFLAGS) $(DEPFLAGS) -c $< -o $@
-$(OBJ)/mac/%.o: %.c
+$(OBJ)/mac/%.o: %.c $(FLAGS_STAMP)
 	@mkdir -p $(@D)
 	$(MAC_CLANG) $(CFLAGS) $(CPPFLAGS) $(DEPFLAGS) -c $< -o $@
 
