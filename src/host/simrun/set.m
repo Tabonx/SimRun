@@ -18,12 +18,7 @@ NSString *SettingsVariable(NSArray<NSString *> *pairs, NSString **problem) {
   return pairs && Changes(pairs, problem) ? [pairs componentsJoinedByString:@"\n"] : nil;
 }
 
-int Set(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile" }, nil, 1, NSUIntegerMax, o, rest)) {
-    return kUsage;
-  }
+static int Set(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSString *problem = nil, *script = gJSON ? @"app.settings()" : @"Object.entries(app.settings()).map(([k, v]) => `${k}=${v}`).sort().join('\\n')";
   NSDictionary *changes = Changes([rest subarrayWithRange:NSMakeRange(1, rest.count - 1)], &problem);
   if (problem) {
@@ -33,8 +28,15 @@ int Set(NSArray<NSString *> *args) {
     NSData *json = [NSJSONSerialization dataWithJSONObject:changes options:0 error:nil];
     script = [NSString stringWithFormat:@"return await app.set(%@);", [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
   }
-  NSMutableArray *eval = [@[ rest[0], script ] mutableCopy];
-  [eval addObjectsFromArray:o[@"profile"] ? @[ @"-p", o[@"profile"] ] : @[]];
-  [eval addObjectsFromArray:gJSON ? @[ @"--json" ] : @[]];
-  return Eval(eval);
+  return Eval(o, [@[ rest[0], script ] mutableCopy]);
 }
+const Command SetCommand = {
+  .name = @"set",
+  .does = @"change appearance, text size, orientation, time zone, status bar and more",
+  .synopsis = @"[options] <pid | app> [<key>=<value>...]",
+  .help = @"Switch what the Simulator's menus and simctl ui do while the app runs, e.g. appearance=dark text-size=accessibility3 orientation=landscape-left time=9:41 animations=0.1 (ten times slower, or instant); =default undoes one, a wrong key prints them all. Without pairs: what is set.",
+  .options = OPTIONS(PROFILE_OPTION),
+  .least = 1,
+  .most = kAny,
+  .run = Set,
+};

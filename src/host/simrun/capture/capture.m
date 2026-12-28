@@ -299,11 +299,9 @@ static NSDictionary *ShotJSON(Shot *shot, NSString *folder) {
   return d;
 }
 
-int Capture(NSArray<NSString *> *args) {
-  NSDictionary *own = @{ @"-o": @"folder", @"--output": @"folder", @"-f": @"states", @"--file": @"states", @"--only": @"only", @"-j": @"jobs", @"--jobs": @"jobs",
-                         @"--against": @"against" };
+static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *run = nil;
-  NSString *problem = RunRequest(args, own, &run);
+  NSString *problem = RunRequest(o, rest, YES, &run);
   if (!problem && !run[@"folder"]) {
     problem = @"-o <folder> says where the pictures go";
   }
@@ -455,3 +453,22 @@ int Capture(NSArray<NSString *> *args) {
   Print([NSString stringWithFormat:@"%lu pictures in %.1f s, %lu failed%@: %@", shots.count, seconds, failed, compared, [shown componentsJoinedByString:@", "]]);
   return status;
 }
+const Command CaptureCommand = {
+  .name = @"capture",
+  .does = @"pictures of many states, devices and settings at once; compare with earlier ones",
+  .synopsis = @"-o <folder> [options] <App.app> [args...]",
+  .help = @"A picture of each state on each device (-d, repeatable) with each combination of settings (--set <key>=<value>,<value>..., repeatable), every one of a run of its own, headless and with no data (-p: with a copy of this profile's). Exits 1 if a state failed or differs.\n"
+          @"Without -f there is one state, the first screen. The file has them as an object:\n"
+          @"  ({ home: {},\n"
+          @"     about: { openURL: 'app://about', waitFor: 'Version' },\n"
+          @"     menu: { args: ['-demo'], run: async () => { await app.getByText('More').tap() } } })",
+  .options = OPTIONS({ @"-o, --output", @"<folder>", @"folder", @"gets <state>.png, its text <state>.txt, sheet.png (or sheet-1.png and so on) with them all, and simrun-capture.html to browse them" },
+                     { @"-f, --file", @"<states.js>", @"states", @"the states" },
+                     { @"--only", @"<state>", @"only", @"just these ('menu-*', repeatable)", kRepeated },
+                     { @"--against", @"<folder>", @"against", @"what differs from an earlier capture, in text and picture, with <state>-diff.png" },
+                     { @"-j, --jobs", @"<n>", @"jobs", @"this many at once (default: 8 at most)", kNumber }),
+  .extends = &RunCommand,
+  .most = kAny,
+  .stopsAtFirst = YES,
+  .run = Capture,
+};

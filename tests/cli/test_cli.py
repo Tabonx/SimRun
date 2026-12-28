@@ -513,14 +513,18 @@ class Exits(unittest.TestCase):
         overview = simrun("help").stdout
         self.assertLess(overview.count("\n"), 50)
         self.assertIn("--camera-loop", simrun("help", "all").stdout)
+        self.assertEqual(simrun("help", "state", "save", "--json").stdout, simrun("state", "save", "--help").stdout)
         open_end, stdin = socket.socketpair()   # as an agent's shell has it
         with open_end, stdin:
             screen = subprocess.run([SANDBOX, "eval", "SUI", "--snapshot"], stdin=stdin, capture_output=True, text=True, timeout=60)
         self.assertIn("button", screen.stdout)
         wrong = simrun("screenshot", "SUI", "shot.png", "other.png")
         self.assertEqual(wrong.returncode, 2)
-        self.assertIn("screenshot <pid | app> [-p <profile>] [--scale <pixels per point>] [-o <file.png>] [--now]", wrong.stderr)
-        self.assertLess(len(wrong.stderr), 500)
+        self.assertIn("screenshot [options] <pid | app>", wrong.stderr)
+        self.assertIn("--scale <pixels per point>", wrong.stderr)
+        self.assertLess(len(wrong.stderr), 800)
+        self.assertIn("state restore [options] <app> <name>", simrun("state", "rename", "SUI").stderr)
+        self.assertNotIn("state save", simrun("state", "restore").stderr)
         self.assertIn("--junit", simrun("test", "--help").stdout)
         self.assertEqual(simrun_json("quit", "SUI"), (0, {"quit": True}))
         simrun("stop")

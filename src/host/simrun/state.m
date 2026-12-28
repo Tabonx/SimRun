@@ -1,4 +1,5 @@
-// state.m — `simrun state`: saving an app's data under a name, and going back to it (docs/determinism.md).
+// state.m — an app's data: `simrun state` saves it under a name and goes back to it (docs/determinism.md), `profiles` lists
+// and deletes its containers.
 #import "client.h"
 
 static NSDictionary *StateJSON(NSDictionary *s) {
@@ -14,60 +15,156 @@ NSDictionary *StateRequest(NSString *what, NSString *app, NSString *name, NSStri
   return req;
 }
 
-int State(NSArray<NSString *> *args) {
-  NSString *what = args.firstObject;
-  BOOL list = [what isEqualToString:@"list"], restore = [what isEqualToString:@"restore"], import = [what isEqualToString:@"import"];
-  if (!list && !restore && !import && ![@[ @"save", @"delete" ] containsObject:what ?: @""]) {
-    gJSON = [args containsObject:@"--json"];
-    return Usage();
+static NSDictionary *Asked(NSString *what, NSDictionary *o, NSArray<NSString *> *rest) {
+  NSMutableDictionary *req = [StateRequest(what, rest.firstObject, rest.count > 1 ? rest[1] : nil, o[@"profile"]) mutableCopy];
+  req[@"simulator"] = rest.count > 2 ? rest[2] : nil;
+  return Request(req, YES);
+}
+
+static int Report(NSDictionary *state, NSString *done) {
+  if (state[@"error"]) {
+    return FailWith(state, nil);
   }
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  NSMutableDictionary *names = [NSMutableDictionary dictionary];
-  if (restore || [what isEqualToString:@"save"]) {
-    [names addEntriesFromDictionary:@{ @"-p": @"profile", @"--profile": @"profile" }];
+  if (gJSON) {
+    PrintJSON(StateJSON(state));
+  } else {
+    Print(done);
   }
-  if (restore) {
-    names[@"--relaunch"] = @"relaunch";
+  return kOK;
+}
+
+static int Save(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  NSDictionary *s = Asked(@"save", o, rest);
+  return Report(s, [NSString stringWithFormat:@"saved %@'s data (profile %@) as %@", s[@"id"], s[@"profile"], s[@"name"]]);
+}
+const Command StateSaveCommand = {
+  .name = @"state save",
+  .does = @"save, restore and delete an app's data",
+  .synopsis = @"[options] <app> <name>",
+  .help = @"Keep the app's data as it is now under this name: files, preferences, keychain, app groups. It takes no time and no space.",
+  .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"the data of this profile" }),
+  .least = 2,
+  .most = 2,
+  .run = Save,
+};
+
+static int Restore(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  NSDictionary *s = Asked(@"restore", o, rest);
+  if (o[@"relaunch"] && !s[@"error"]) {
+    return RelaunchApp(s[@"id"], s[@"profile"]);
   }
-  if (!Parse([args subarrayWithRange:NSMakeRange(1, args.count - 1)], names, @[ @"--relaunch" ], list ? 0 : import ? 3 : 2, list ? 1 : import ? 3 : 2, o, rest)) {
-    return kUsage;
+  return Report(s, [NSString stringWithFormat:@"%@'s data (profile %@) is as in %@ again", s[@"id"], s[@"profile"], s[@"name"]]);
+}
+const Command StateRestoreCommand = {
+  .name = @"state restore",
+  .synopsis = @"[options] <app> <name>",
+  .help = @"Make the app's data exactly that again, quitting the app if it runs.",
+  .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"the data of this profile" },
+                     { @"--relaunch", nil, @"relaunch", @"then run it again as it was" }),
+  .least = 2,
+  .most = 2,
+  .run = Restore,
+};
+
+static int Import(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  NSDictionary *s = Asked(@"import", o, rest);
+  return Report(s, [NSString stringWithFormat:@"saved %@'s data in the simulator as %@", s[@"id"], s[@"name"]]);
+}
+const Command StateImportCommand = {
+  .name = @"state import",
+  .synopsis = @"<app> <name> <simulator>",
+  .help = @"Keep the data the app has in a booted simulator (its UDID, or booted) as a state here, without its keychain items.",
+  .least = 3,
+  .most = 3,
+  .run = Import,
+};
+
+static int ListStates(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  NSDictionary *reply = Asked(@"list", o, rest);
+  if (reply[@"error"]) {
+    return FailWith(reply, nil);
   }
-  NSString *app = rest.firstObject, *name = list ? nil : rest[1];
-  NSMutableDictionary *req = [StateRequest(what, app, name, o[@"profile"]) mutableCopy];
-  req[@"simulator"] = import ? rest[2] : nil;
+  NSMutableArray *states = [NSMutableArray array];
+  NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ @"APP", @"STATE", @"PROFILE", @"SAVED" ]];
+  for (NSDictionary *s in reply[@"states"]) {
+    NSDictionary *state = StateJSON(s);
+    [states addObject:state];
+    [rows addObject:@[ state[@"id"], state[@"name"], state[@"profile"], state[@"savedAt"] ]];
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"states": states });
+  } else if (states.count) {
+    PrintTable(rows);
+  }
+  return kOK;
+}
+const Command StateListCommand = {
+  .name = @"state list",
+  .synopsis = @"[<app>]",
+  .help = @"The saved states.",
+  .most = 1,
+  .run = ListStates,
+};
+
+static int DeleteState(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  NSDictionary *s = Asked(@"delete", o, rest);
+  return Report(s, [NSString stringWithFormat:@"deleted a state of %@ (from profile %@): %@", s[@"id"], s[@"profile"], s[@"name"]]);
+}
+const Command StateDeleteCommand = {
+  .name = @"state delete",
+  .synopsis = @"<app> <name>",
+  .help = @"Delete a saved state.",
+  .least = 2,
+  .most = 2,
+  .run = DeleteState,
+};
+
+// ---------------------------------------------------------------- profiles
+static int Profiles(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  NSMutableDictionary *req = [@{ @"action": @"profiles" } mutableCopy];
+  req[@"app"] = rest.firstObject;
   NSDictionary *reply = Request(req, YES);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }
-  if (o[@"relaunch"]) {
-    return RelaunchApp(reply[@"id"], reply[@"profile"]);
-  }
-  if (list) {
-    NSMutableArray *states = [NSMutableArray array];
-    NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ @"APP", @"STATE", @"PROFILE", @"SAVED" ]];
-    for (NSDictionary *s in reply[@"states"]) {
-      NSDictionary *state = StateJSON(s);
-      [states addObject:state];
-      [rows addObject:@[ state[@"id"], state[@"name"], state[@"profile"], state[@"savedAt"] ]];
-    }
-    if (gJSON) {
-      PrintJSON(@{ @"states": states });
-    } else if (states.count) {
-      PrintTable(rows);
-    }
-    return kOK;
-  }
   if (gJSON) {
-    PrintJSON(StateJSON(reply));
+    PrintJSON(@{ @"apps": reply[@"apps"] });
     return kOK;
   }
-  if (import) {
-    Print([NSString stringWithFormat:@"saved %@'s data in the simulator as %@", reply[@"id"], reply[@"name"]]);
-    return kOK;
+  for (NSDictionary *a in reply[@"apps"]) {
+    NSArray *p = a[@"profiles"];
+    Print([NSString stringWithFormat:@"%@: %@", a[@"id"], p.count ? [p componentsJoinedByString:@", "] : @"(none)"]);
   }
-  NSDictionary *done = @{ @"save": @"saved %@'s data (profile %@) as %@", @"restore": @"%@'s data (profile %@) is as in %@ again",
-                          @"delete": @"deleted a state of %@ (from profile %@): %@" };
-  Print([NSString stringWithFormat:done[what], reply[@"id"], reply[@"profile"], reply[@"name"]]);
   return kOK;
 }
+const Command ProfilesCommand = {
+  .name = @"profiles",
+  .does = @"the separate data containers of an app; delete them",
+  .synopsis = @"[<app>]",
+  .help = @"Apps' data containers: their default one and their profiles.",
+  .most = 1,
+  .run = Profiles,
+};
+
+static int DeleteProfiles(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  NSArray *profiles = [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)];
+  NSDictionary *reply = Request(@{ @"action": @"profiles", @"app": rest[0], @"delete": profiles }, YES);
+  NSArray *deleted = reply[@"deleted"];
+  if (reply[@"error"]) {
+    return FailWith(reply, deleted ? @{ @"deleted": deleted } : nil);
+  }
+  if (gJSON) {
+    PrintJSON(@{ @"deleted": deleted });
+  } else {
+    Print([@"deleted " stringByAppendingString:[deleted componentsJoinedByString:@", "]]);
+  }
+  return kOK;
+}
+const Command ProfilesDeleteCommand = {
+  .name = @"profiles delete",
+  .synopsis = @"<app> <profile>...",
+  .help = @"Delete these, with all the app's data in them; 'test-*' names several. A profile that only headless runs have used goes by itself after a week.",
+  .least = 2,
+  .most = kAny,
+  .run = DeleteProfiles,
+};

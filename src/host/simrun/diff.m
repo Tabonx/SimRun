@@ -261,17 +261,7 @@ NSString *SRPlace(NSDictionary *region) {
   return [NSString stringWithFormat:@"%g,%g %gx%g", Round(region[@"x"]), Round(region[@"y"]), Round(region[@"width"]), Round(region[@"height"])];
 }
 
-int Diff(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *files = [NSMutableArray array];
-  NSString *wrong = ParseOptions(args, @{ @"--exact": @"exact", @"--ignore": @"ignore", @"-o": @"output", @"--output": @"output" },
-                                 [NSSet setWithObject:@"--exact"], [NSSet setWithObject:@"--ignore"], NO, o, files);
-  if (wrong) {
-    return FailWith(Error(@"usage", @"%@", wrong), nil);
-  }
-  if (files.count != 2) {
-    return Usage();
-  }
+static int Diff(NSMutableDictionary *o, NSMutableArray<NSString *> *files) {
   NSDictionary *found = SRDifference(files[0], files[1], [o[@"exact"] boolValue], o[@"ignore"]);
   if (found[@"error"]) {
     return FailWith(Error(@"usage", @"%@", found[@"error"]), nil);
@@ -293,3 +283,15 @@ int Diff(NSArray<NSString *> *args) {
   }
   return changes.count ? kFailed : kOK;
 }
+const Command DiffCommand = {
+  .name = @"diff",
+  .does = @"whether two screenshots show the same, and where not",
+  .synopsis = @"[options] <a.png> <b.png>",
+  .help = @"Whether two screenshots show the same, and where (in points) not; exits 1 if they don't. Leaves out the status bar, the home indicator, a caret and faint noise.",
+  .options = OPTIONS({ @"--exact", nil, @"exact", @"leave out only what --ignore says" },
+                     { @"--ignore", @"<x,y,width,height>", @"ignore", @"leave this out (repeatable)", kRepeated },
+                     { @"-o, --output", @"<file.png>", @"output", @"the second one with the changes in red" }),
+  .least = 2,
+  .most = 2,
+  .run = Diff,
+};

@@ -25,12 +25,7 @@ static BOOL Fits(NSDictionary *crash, NSString *app, NSString *profile) {
          [part(4) isEqualToString:app] || [crash[@"text"] containsString:[NSString stringWithFormat:@"/DiagnosticReports/%@-20", app]];   // its executable
 }
 
-int Crash(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"--list": @"list" }, @[ @"--list" ], 0, 1, o, rest)) {
-    return kUsage;
-  }
+static int Crash(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   char dir[1024];
   simrund_crash_dir(dir, sizeof dir);
   NSString *app = rest.firstObject, *named = app;
@@ -65,6 +60,16 @@ int Crash(NSArray<NSString *> *args) {
   }
   return kOK;
 }
+const Command CrashCommand = {
+  .name = @"crash",
+  .does = @"why an app crashed last",
+  .synopsis = @"[options] [<pid | app>]",
+  .help = @"Why an app crashed last, also when SimRun has quit.",
+  .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"the app that ran with this profile" },
+                     { @"--list", nil, @"list", @"all that are kept" }),
+  .most = 1,
+  .run = Crash,
+};
 
 NSString *CrashText(NSDictionary *exit) {
   return exit[@"explanation"] ? [@"\n" stringByAppendingString:exit[@"explanation"]] : @"";

@@ -26,13 +26,7 @@ static BOOL ScriptOnStdin(void) {
   return !fstat(0, &st) && (S_ISFIFO(st.st_mode) || S_ISREG(st.st_mode));
 }
 
-int Eval(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-f": @"file", @"--file": @"file", @"--timeout": @"timeout",
-                      @"--snapshot": @"snapshot", @"--video": @"video", @"--sheet": @"sheet" }, @[ @"--snapshot" ], 1, 2, o, rest)) {
-    return kUsage;
-  }
+int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (rest.count == 2 && [rest[1] isEqual:@"-"] && !o[@"file"]) {
     [rest removeLastObject];
     o[@"file"] = @"-";
@@ -126,3 +120,18 @@ int Eval(NSArray<NSString *> *args) {
   }
   return status;
 }
+const Command EvalCommand = {
+  .name = @"eval",
+  .does = @"run a script in an app: read the screen, tap, type, expect; --snapshot prints the screen",
+  .synopsis = @"[options] <pid | app> [<script> | -]",
+  .help = @"Run JavaScript in a running app: prints its console output, then its value; exits 1 if it throws. The script is the argument, the file of -f, or stdin (-).",
+  .options = OPTIONS(PROFILE_OPTION,
+                     { @"-f, --file", @"<file>", @"file", @"the script is in this file" },
+                     { @"--snapshot", nil, @"snapshot", @"then print the screen as text (app.snapshot()) once the UI has settled; it needs no script" },
+                     { @"--video", @"<file.mp4>", @"video", @"film the app meanwhile, from the first change on screen to the last" },
+                     { @"--sheet", @"<file.png>", @"sheet", @"up to 24 frames of that in one image, each with its time" },
+                     { @"--timeout", @"<s>", @"timeout", @"when to end the script (default 60, 0: never); it also ends when simrun does", kNumber }),
+  .least = 1,
+  .most = 2,
+  .run = Eval,
+};

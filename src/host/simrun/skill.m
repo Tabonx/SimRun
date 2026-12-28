@@ -10,17 +10,12 @@ static BOOL IsSimRunSkill(NSString *dir) {
 
 // `skill`: the agent skill in SimRun.app (skills/simrun in the repo): print it, say where it is, or copy it to where
 // coding agents look for skills. A copy doesn't follow SimRun's updates, so install says to run it again.
-int Skill(NSArray<NSString *> *args) {
+static int Skill(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSFileManager *fm = NSFileManager.defaultManager;
   NSString *app = SROwnApp();
   NSString *src = [app stringByAppendingPathComponent:@"Contents/Resources/skills/simrun"];
   if (!src || !IsSimRunSkill(src)) {
     return Fail(@"the skill isn't in %@", app ?: @"SimRun.app (not found)");
-  }
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray<NSString *> *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"--project": @"project", @"--claude": @"claude", @"--dir": @"dir" }, @[ @"--project", @"--claude" ], 0, 1, o, rest)) {
-    return kUsage;
   }
   NSString *sub = rest.firstObject ?: @"print";
 
@@ -110,3 +105,14 @@ int Skill(NSArray<NSString *> *args) {
   Print([done stringByAppendingString:@". Run this again after updating SimRun to keep it in step."]);
   return 0;
 }
+const Command SkillCommand = {
+  .name = @"skill",
+  .does = @"print or install the skill for coding agents",
+  .synopsis = @"[path | install [options]]",
+  .help = @"The skill that teaches coding agents to drive apps with simrun eval: print it, print its directory, or install it for agents in ~/.agents/skills/simrun.",
+  .options = OPTIONS({ @"--project", nil, @"project", @"install it in ./.agents/skills/simrun" },
+                     { @"--dir", @"<dir>", @"dir", @"install it in <dir>/simrun" },
+                     { @"--claude", nil, @"claude", @"also link Claude Code's ~/.claude/skills/simrun (./.claude/skills/simrun) to it" }),
+  .most = 1,
+  .run = Skill,
+};

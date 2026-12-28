@@ -19,33 +19,18 @@ NSDictionary *Opening(NSString *url) {
   return @{ @"name": @"openurl", @"args": @{ @"url": url } };
 }
 
-// The request `run`'s arguments make, or what is wrong with them. `capture`: the options it has on top, which stay in the
-// request under these names; it chooses devices and settings itself.
-NSString *RunRequest(NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *capture, NSMutableDictionary **request) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  NSMutableDictionary *names = [@{ @"-p": @"profile", @"--profile": @"profile", @"-r": @"runtime", @"--runtime": @"runtime",
-                                        @"-d": @"device", @"--device": @"device", @"--insert": @"insert",
-                                        @"--headless": @"headless", @"--sandbox": @"sandbox", @"--mute": @"mute", @"--pick": @"pick",
-                                        @"--mic": @"mic", @"--mic-loop": @"micLoop",
-                                        @"--camera": @"camera", @"--camera-loop": @"cameraLoop",
-                                        @"--reload": @"reload", @"--set": @"set", @"--detach": @"detach",
-                                        @"--wait-for": @"waitFor", @"--timeout": @"timeout", @"--open-url": @"openURL", @"--while": @"while" } mutableCopy];
-  [names addEntriesFromDictionary:DeterminismOptions()];
-  [names addEntriesFromDictionary:capture ?: @{}];
-  NSString *err = ParseOptions(args, names,
-                               [NSSet setWithObjects:@"--headless", @"--sandbox", @"--mute", @"--reload", @"--mic-loop", @"--camera-loop", @"--detach", nil],
-                               [NSSet setWithObjects:@"--pick", @"--set", @"-d", @"--device", capture ? @"--only" : nil, nil],
-                               YES, o, rest);
-  if (err || !rest.count) {
-    return err ?: @"which app? Give an .app";
+// The request `run`'s options and arguments make, or what is wrong with them. `capture`: those of `capture`, whose own options
+// stay in the request under their keys; it chooses devices and settings itself.
+NSString *RunRequest(NSMutableDictionary *o, NSMutableArray<NSString *> *rest, BOOL capture, NSMutableDictionary **request) {
+  if (!rest.count) {
+    return @"which app? Give an .app";
   }
   const char *record = getenv("NETWORK_RECORD");
   if (capture && (o[@"record"] || (record && *record))) {
     return @"a capture doesn't record: record a run with simrun run --record <file.har>, then capture with --replay <file.har>";
   }
   for (NSString *arg in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
-    if (names[arg] && ([arg hasPrefix:@"--"] || capture)) {
+    if (FindOption(gCommand, arg) && ([arg hasPrefix:@"--"] || capture)) {
       fprintf(stderr, "simrun: %s comes after the app, so the app gets it. Options of simrun go before the app\n", arg.UTF8String);
     }
   }
@@ -102,8 +87,8 @@ NSString *RunRequest(NSArray<NSString *> *args, NSDictionary<NSString *, NSStrin
   NSArray *devices = o[@"device"], *set = o[@"set"];
   o[@"device"] = devices.lastObject;
   NSMutableDictionary<NSString *, NSString *> *vars = [NSMutableDictionary dictionary];   // the app's own variables
-  if ((err = DeterminismVariables(o, vars))) {
-    return err;
+  if ((problem = DeterminismVariables(o, vars))) {
+    return problem;
   }
   vars[@"SANDBOX"] = [o[@"sandbox"] isEqual:@YES] ? @"1" : nil;
   vars[@"RELOAD"] = o[@"reload"] ? @"1" : nil;
@@ -141,34 +126,21 @@ NSString *RunRequest(NSArray<NSString *> *args, NSDictionary<NSString *, NSStrin
   return nil;
 }
 
-// `run` as if the app ran in this terminal: with our stdio, for as long as we do.
+// `run` as if the app ran in this terminal: with our stdio, for as long as we do. Ctrl-C / SIGTERM: exiting closes the
+// socket, which makes SimRun terminate the app.
 static int RunHere(NSDictionary *req) {
-  NSDictionary *err = nil;
-  int s = Connect(YES, &err);
-  if (s < 0) {
-    return FailWith(err, nil);
-  }
   int fds[3] = { 0, 1, 2 };
-  if (simrund_send(s, (__bridge CFDictionaryRef)req, fds, 3)) {
-    return Fail(@"send failed");
+  NSDictionary *last = Converse(req, YES, 0, fds, ^BOOL(NSDictionary *message) {
+    if (message[@"crash"]) {
+      fprintf(stderr, "\nsimrun: %s", [message[@"crash"] UTF8String]);
+    }
+    return !message[@"exit"];
+  });
+  if (last[@"exit"]) {
+    int st = [last[@"exit"] intValue];
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
   }
-  // Ctrl-C / SIGTERM: exiting closes the socket, which makes SimRun terminate the app.
-  for (;;) {
-    NSDictionary *msg = CFBridgingRelease(simrund_recv(s, NULL, NULL));
-    if (!msg) {
-      return Fail(@"lost connection to SimRun");
-    }
-    if ([msg[@"crash"] isKindOfClass:NSString.class]) {
-      fprintf(stderr, "\nsimrun: %s", [msg[@"crash"] UTF8String]);
-    }
-    if ([msg[@"exit"] isKindOfClass:NSNumber.class]) {
-      int st = [msg[@"exit"] intValue];
-      return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
-    }
-    if (msg[@"error"]) {
-      return FailWith(msg, nil);
-    }
-  }
+  return last ? FailWith(last, nil) : Fail(@"lost connection to SimRun");
 }
 
 static int Launched(NSDictionary *app) {
@@ -187,14 +159,49 @@ static double Patience(NSDictionary *req) {   // SimRun gives up first, and says
   return (req[@"timeout"] ? [req[@"timeout"] doubleValue] : 60) + 60;
 }
 
-int Run(NSArray<NSString *> *args) {
+static int Run(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *req = nil;
-  NSString *err = RunRequest(args, nil, &req);
-  if (err) {
-    return FailWith(Error(@"usage", @"%@", err), nil);
+  NSString *problem = RunRequest(o, rest, NO, &req);
+  if (problem) {
+    return FailWith(Error(@"usage", @"%@", problem), nil);
   }
   return req[@"detach"] ? Launched(Ask(req, YES, Patience(req), nil)) : RunHere(req);
 }
+const Command RunCommand = {
+  .name = @"run",
+  .does = @"run an app; --detach leaves it running, --headless without a window",
+  .synopsis = @"[options] <App.app | sim-binary> [args...]",
+  .help = @"Run an app in SimRun (started in the background if it isn't open). Its output goes to this terminal, Ctrl-C quits it, and simrun exits with its status. Arguments after the app are the app's.",
+  .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"run it with the data of this profile (files, app groups, keychain), created on first use (default: its default container), e.g. to run it twice with separate data" },
+                     { @"-r, --runtime", @"<spec>", @"runtime", @"on this iOS runtime: a build, version or RuntimeRoot (default: SimRun's)" },
+                     { @"-d, --device", @"<name>", @"device", @"as this device type: a name or identifier (default: the runtime's)", kRepeated },
+                     { @"--insert", @"<dylib>", @"insert", @"inject this sim dylib too" },
+                     { @"--headless", nil, @"headless", @"with no window, never bringing SimRun forward (SIMRUN_HEADLESS=1: always), for running apps in the background and side by side; drive them with eval, screenshot and inspect. They get a pasteboard of their own, and simrun pick answers their file pickers" },
+                     { @"--pick", @"<path>", @"pick", @"answer its file pickers with this file or folder's files (repeatable): an open picker gets the first that fits (all, if it takes several), a save picker writes into the folder. No panel comes up", kRepeated },
+                     { @"--sandbox", nil, @"sandbox", @"keep the app out of the Mac's files: it can use its own data and what apps share, the files you name or pick, and nothing else of yours (SANDBOX=1 does the same)" },
+                     { @"--mute", nil, @"mute", @"silence the app: everything it plays, web views' media and its system sounds (AUDIO_MUTE=1 does the same)" },
+                     { @"--mic", @"<source>", @"mic", @"what the app records: mac (the Mac's microphone, the default), system (what the Mac plays, but the app itself) or an audio file, played from its start each time the app starts recording, then silence (AUDIO_INPUT=<source>)" },
+                     { @"--mic-loop", nil, @"micLoop", @"play the --mic file over and over (AUDIO_INPUT_LOOP=1)" },
+                     { @"--camera", @"<source>", @"camera", @"what the app's camera sees: mac (the Mac's camera, the default; or mac:<device>) or an image or video file (CAMERA_INPUT=<source>)" },
+                     { @"--camera-loop", nil, @"cameraLoop", @"play the --camera video file over and over (CAMERA_INPUT_LOOP=1)" },
+                     { @"--reload", nil, @"reload", @"let simrun reload also replace views' bodies with views of other types (RELOAD=1)" },
+                     { @"--set", @"<key>=<value>", @"set", @"start it with this setting (repeatable), as simrun set changes it later", kRepeated },
+                     { @"--clock", @"<speed>", @"clock", @"the app's time: manual, which passes only while a script waits, jump, which skips what a script and the app only wait for, or how many times faster than real time it passes: 10, or 0.1 for ten times slower" },
+                     { @"--date", @"<date>", @"date", @"the date the app starts at: 2026-01-31, 2026-01-31T09:30 (in its time zone) or 2026-01-31T09:30:00Z" },
+                     { @"--time-zone", @"<name>", @"timeZone", @"the app's time zone, e.g. Europe/Prague" },
+                     { @"--seed", @"<number>", @"seed", @"random numbers and UUIDs that are the same in every run" },
+                     { @"--record", @"<file.har>", @"record", @"record the app's HTTP requests and their responses; it may hold secrets" },
+                     { @"--replay", @"<file.har>", @"replay", @"answer its HTTP requests from a recording, offline; with --record of the same file too, the ones it lacks come from the network and are added" },
+                     { @"--network", @"<condition>", @"network", @"offline, slow or latency=<ms>,rate=<kB/s>" },
+                     { @"--detach", nil, @"detach", @"return as soon as the app is usable (it has drawn its first frame and takes scripts) and leave it running, its output in a log (simrun logs). If it can't start or crashes, say why, with the end of its log" },
+                     { @"--wait-for", @"<element>", @"waitFor", @"with --detach: return only once this is on screen: a text, or a locator such as 'getByRole(\"button\", { name: \"Save\" })'" },
+                     { @"--while", @"<pid>", @"while", @"with --detach: quit it when this process ends. In a script: --while $$" },
+                     { @"--open-url", @"<url>", @"openURL", @"launch it with this URL, as openurl opens one" },
+                     { @"--timeout", @"<s>", @"timeout", @"with --detach: how long to wait for all that (default 60)", kNumber }),
+  .most = kAny,
+  .stopsAtFirst = YES,
+  .run = Run,
+};
 
 int RelaunchApp(NSString *app, NSString *profile) {
   NSMutableDictionary *req = [@{ @"action": @"relaunch", @"instance": app } mutableCopy];
@@ -202,18 +209,25 @@ int RelaunchApp(NSString *app, NSString *profile) {
   return Launched(Ask(req, NO, Patience(req), nil));
 }
 
-int Relaunch(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"--wait-for": @"waitFor", @"--timeout": @"timeout" }, nil, 1, 1, o, rest)) {
-    return kUsage;
-  }
+static int Relaunch(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *req = [@{ @"action": @"relaunch", @"instance": rest[0] } mutableCopy];
   req[@"profile"] = o[@"profile"];
   req[@"waitFor"] = o[@"waitFor"] ? Target(o[@"waitFor"]) : nil;
   req[@"timeout"] = o[@"timeout"] ? @([o[@"timeout"] doubleValue]) : nil;
   return Launched(Ask(req, NO, Patience(req), nil));
 }
+const Command RelaunchCommand = {
+  .name = @"relaunch",
+  .does = @"quit an app and run it again as it was",
+  .synopsis = @"[options] <pid | app>",
+  .help = @"Quit an app (if it still runs) and run it again as it was, detached: after a rebuild.",
+  .options = OPTIONS(PROFILE_OPTION,
+                     { @"--wait-for", @"<element>", @"waitFor", @"return only once this is on screen, as in simrun run" },
+                     { @"--timeout", @"<s>", @"timeout", @"how long to wait for all that (default 60)", kNumber }),
+  .least = 1,
+  .most = 1,
+  .run = Relaunch,
+};
 
 // ---------------------------------------------------------------- logs
 NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines) {
@@ -229,13 +243,7 @@ NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines) {
   return all.count > lines ? [all subarrayWithRange:NSMakeRange(all.count - lines, lines)] : all;
 }
 
-int Logs(NSArray<NSString *> *args) {
-  NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  NSMutableArray *rest = [NSMutableArray array];
-  if (!Parse(args, @{ @"-p": @"profile", @"--profile": @"profile", @"-n": @"lines", @"--lines": @"lines", @"-f": @"follow", @"--follow": @"follow" },
-             @[ @"-f", @"--follow" ], 0, 1, o, rest)) {
-    return kUsage;
-  }
+static int Logs(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (gJSON && o[@"follow"]) {
     return Usage();
   }
@@ -277,3 +285,23 @@ int Logs(NSArray<NSString *> *args) {
   }
   return kOK;
 }
+const Command LogsCommand = {
+  .name = @"logs",
+  .does = @"what an app has written, and why it exited",
+  .synopsis = @"[options] [<pid | app>]",
+  .help = @"The end of the log of a detached app, also after it has exited, and then why it did; without an app, of SimRun's own log.",
+  .options = OPTIONS(PROFILE_OPTION,
+                     { @"-n, --lines", @"<lines>", @"lines", @"(default 100)", kNumber },
+                     { @"-f, --follow", nil, @"follow", @"follow it until Ctrl-C" }),
+  .most = 1,
+  .run = Logs,
+};
+
+static int Log(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
+  return Logs([@{ @"lines": @"50", @"follow": @YES } mutableCopy], rest);
+}
+const Command LogCommand = {
+  .name = @"log",
+  .help = @"Follow SimRun's own log, as logs -n 50 -f does.",
+  .run = Log,
+};
