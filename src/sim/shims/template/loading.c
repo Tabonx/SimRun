@@ -85,6 +85,7 @@ static void SpeedUp(const sr_exception_msg_t *m) {
     gStartedPid = pid;
     dispatch_semaphore_signal(gStarted);
   } else {
+    thread_set_state(thread, ARM_DEBUG_STATE64, (thread_state_t)&debug, ARM_DEBUG_STATE64_COUNT);
     task_set_exception_ports(task, EXC_MASK_SOFTWARE | EXC_MASK_BREAKPOINT, MACH_PORT_NULL, EXCEPTION_DEFAULT, THREAD_STATE_NONE);
     ptrace(kLetGo, pid, (char *)1, 0);
     if (m->code[1] != SIGWINCH) {
