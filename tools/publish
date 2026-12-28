@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Makes this commit the `simrun` that everyone on this Mac runs, and its skill the one that agents read.
-# A SimRun in use keeps its version until its last app quits (FollowServer in src/host/simrun/client.m).
+# A SimRun in use keeps its version until its last app quits (FollowServer in src/host/simrun/client.m), and `previous` is
+# the version before this one, to go back to.
 set -e
 root=${0:A:h:h}
 share=${SIMRUN_PUBLISH_HOME:-$HOME}/.local/share/simrun
@@ -23,6 +24,10 @@ if [[ ! -d $share/versions/$version ]]; then
   ditto build/release/SimRun.app $share/versions/$version.partial/SimRun.app
   mv $share/versions/$version.partial $share/versions/$version
 fi
+if [[ -n $before && ${before:t} != $version ]]; then
+  ln -sfn $before $share/previous
+fi
+previous=${${:-$share/previous}:A:t}
 ln -sfn versions/$version $share/current.next
 mv -fh $share/current.next $share/current
 mkdir -p $home/.local/bin
@@ -33,6 +38,9 @@ for agent in .claude .codex .gemini/config; do
   ln -sfn $share/current/SimRun.app/Contents/Resources/skills/simrun $home/$agent/skills/simrun
 done
 for old in $share/versions/*(/N); do
-  [[ ${old:t} == $version ]] || pgrep -qf $old/ || rm -rf $old
+  [[ ${old:t} == ($version|$previous) ]] || pgrep -qf $old/ || rm -rf $old
 done
 print "published $version: $home/.local/bin/simrun"
+if [[ -d $share/previous && $previous != $version ]]; then
+  print -r "to go back to $previous: ln -sfn versions/$previous ${(q)share}/current"
+fi
