@@ -114,7 +114,9 @@ static NSSet<NSNumber *> *ReportWriters(void) {
   NSDate *due = [now dateByAddingTimeInterval:enough ? kReportWaitEnough : WTERMSIG(status) == SIGKILL ? kReportWaitKilled : kReportWait], *until = due;
   NSSet *writers = nil;
   NSMutableSet *others = [NSMutableSet set];
-  while (until.timeIntervalSinceNow > 0) {
+  struct timespec listed = {0};
+  BOOL unfinished = NO;
+  for (; until.timeIntervalSinceNow > 0; usleep(100000)) {
     NSSet *writing = enough || WTERMSIG(status) == SIGKILL ? nil : ReportWriters();
     if (due.timeIntervalSinceNow > 0) {   // ours may be among them, but not among those that start later
       writers = writing;
@@ -122,6 +124,12 @@ static NSSet<NSNumber *> *ReportWriters(void) {
     if ([writers intersectsSet:writing]) {
       until = [until laterDate:[NSDate dateWithTimeIntervalSinceNow:kReportWaitKilled]];
     }
+    struct stat folder;
+    if (stat(dir.fileSystemRepresentation, &folder) || (!unfinished && !memcmp(&listed, &folder.st_mtimespec, sizeof listed))) {
+      continue;   // thousands of reports, and none is new
+    }
+    listed = folder.st_mtimespec;
+    unfinished = NO;
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
       NSString *file = [dir stringByAppendingPathComponent:name];
       struct stat s;
@@ -137,6 +145,7 @@ static NSSet<NSNumber *> *ReportWriters(void) {
       NSData *body = eol.length ? [[all substringFromIndex:NSMaxRange(eol)] dataUsingEncoding:NSUTF8StringEncoding] : nil;
       NSDictionary *d = body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
       if (!d) {   // still being written, and ours may be the last one that macOS writes
+        unfinished = YES;
         if ([name hasPrefix:[self.executable.lastPathComponent stringByAppendingString:@"-"]]) {
           until = [until laterDate:[[NSDate dateWithTimeIntervalSinceNow:kReportWaitKilled] earlierDate:[now dateByAddingTimeInterval:kReportWait]]];
         }
@@ -148,7 +157,6 @@ static NSSet<NSNumber *> *ReportWriters(void) {
       }
       [others addObject:name];
     }
-    usleep(100000);
   }
   return nil;
 }
