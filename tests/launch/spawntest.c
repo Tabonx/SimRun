@@ -4,6 +4,7 @@
 //   spawntest quick    starts a program without delay, as another SimRun would
 //   spawntest --debugged <program> [args...]   simbox, which takes SPAWNTEST_DELAY seconds
 #include "loading.h"
+#include <errno.h>
 #include <mach-o/dyld.h>
 #include <pthread.h>
 #include <signal.h>
@@ -114,6 +115,10 @@ int main(int argc, char **argv) {
   }
   setvbuf(stdout, NULL, _IOLBF, 0);
   survives_suspension("0", 0, 4);
+
+  pid_t missing;
+  double asked = now();
+  check(start(&missing, (char *[]){ "/no/such/program", NULL }) == ENOENT && now() - asked < 2, "a program that isn't there fails at once");
 
   survives_suspension("8", 5, 8);
 

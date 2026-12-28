@@ -163,13 +163,17 @@ int SpawnLoadingFast(pid_t *pid, const char *simbox, const posix_spawn_file_acti
   pthread_mutex_lock(&one);
   gStartedPid = 0;
   int error = posix_spawn(&started, simbox, actions, attributes, boxed, kept);
-  bool late = false;
-  dispatch_time_t due = dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC);
-  while (!error && !late && gStartedPid != started) {
-    late = dispatch_semaphore_wait(gStarted, due);
+  bool failed = false;   // it takes too long, or simbox has ended because it couldn't become the program
+  uint64_t due = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + 5 * NSEC_PER_SEC;
+  while (!error && !failed && gStartedPid != started) {
+    if (dispatch_semaphore_wait(gStarted, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC))) {
+      siginfo_t ended = { 0 };
+      waitid(P_PID, (id_t)started, &ended, WEXITED | WNOHANG | WNOWAIT);
+      failed = ended.si_pid == started || clock_gettime_nsec_np(CLOCK_UPTIME_RAW) > due;
+    }
   }
   pthread_mutex_unlock(&one);
-  if (late) {
+  if (failed) {
     End(started);
     SetExceptionPort(attributes, MACH_PORT_NULL);
     error = posix_spawn(&started, argv[0], actions, attributes, argv, env);
