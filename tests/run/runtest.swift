@@ -71,6 +71,7 @@ private func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = ""
     expect(replacing.verb, "Relaunch", "the run that is replaced doesn't hold its profile")
     replacing.profile = .new
     expect(replacing.verb, "Run")
+    expect(RunSheet(Run(build: build), builds: []).window.preventsApplicationTerminationWhenModal, false, "Quit works while the sheet is open")
     expect(choices { $0.profile = "default" }.profile, .existing(nil))
     expect(choices { $0.socket = "/another"; $0.profile = "light" }.profiles, ["light"], "the profiles of another SimRun aren't known")
   }

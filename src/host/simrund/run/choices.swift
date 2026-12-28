@@ -148,7 +148,7 @@ extension RunChoices {
       return false
     }
     if isOwn {
-      options.keep(for: identifier, profile: next.profile)
+      next.options?.keep(for: identifier, profile: next.profile)
     }
     return true
   }
