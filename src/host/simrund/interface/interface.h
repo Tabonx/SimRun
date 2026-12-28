@@ -7,7 +7,7 @@
 //     --quiet             shows nothing by itself (at login, after an update)
 //     --behind            shows the runs behind the window in front
 //     --settings          shows the settings
-//     --run               asks which app to run (run/chooser.h)
+//     --run               asks which app to run (run/chooser.swift)
 //     --relaunch=<launch ID>,<socket>   the Run sheet of that run, which its SimRun then replaces
 #pragma once
 #import "shared.h"

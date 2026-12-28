@@ -6,7 +6,6 @@
 #import "history.h"
 #import "sidebar.h"
 #import "interface/interface.h"
-#import "run/chooser.h"
 #import "running/running.h"
 #import "window.h"
 #import "SimRun-Swift.h"
