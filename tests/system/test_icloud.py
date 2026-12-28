@@ -140,6 +140,10 @@ class KeyValueStore(unittest.TestCase):
         self.assertIn("iCloud", self.phone.do("icloud", "sign-in", self.account + "-other", status=1))
         self.assertEqual(self.phone.do("icloud"), f"signed in as {self.account}\n")
         self.assertEqual(self.phone.get("name"), "Ada")
+        self.phone.do("icloud", "sign-out")
+        os.chmod(f"{accounts}/{self.account}.account/.lock", 0o444)
+        self.assertIn("iCloud", self.phone.do("icloud", "sign-in", self.account, status=1))
+        self.assertEqual(self.phone.do("icloud"), "signed out\n")
 
     def test_full(self):
         self.phone.open()
