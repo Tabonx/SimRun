@@ -5,7 +5,7 @@ without a limit, and each says why it failed. [reference.md](reference.md#comman
 [scripting.md](scripting.md) describes scripts, and the skill (`skills/simrun`) teaches agents the flow.
 
 ```bash
-simrun run --detach --headless --mute --wait-for "Sign In" MyApp.app
+simrun run --detach --headless --mute --clock jump --wait-for "Sign In" MyApp.app
 simrun eval MyApp --snapshot 'await app.getByText("Sign In").tap()'
 simrun logs MyApp
 simrun relaunch MyApp       # after a rebuild
