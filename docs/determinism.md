@@ -14,9 +14,8 @@ simrun run --detach --headless --mute --clock manual --date 2026-01-01T12:00:00Z
 simrun eval MyApp -f flow.js
 ```
 
-`tests/determinism/epoch.py` does this with Epoch, a large SwiftUI app: 11 screens in each run, offline. In 36 runs (four
-batches, load average 4 to 37) 395 of 396 screenshots were the same bytes as in the batch's other runs. In the last one,
-185 pixels of glass were off by 1 of 255.
+This was tried on a large SwiftUI app: 11 screens in each run, offline. In 36 runs (four batches, load average 4 to 37)
+395 of 396 screenshots were the same bytes as in the batch's other runs. In the last one, 185 pixels of glass were off by 1 of 255.
 
 The script takes no longer than on the Mac's clock: 17.9 s against 20.9 s (median of 3, load 20 to 54). The launch takes
 3.7 s instead of 2.0 s.
@@ -79,7 +78,7 @@ that out. All else is as on the Mac's clock: the app computes, draws every frame
   when their animations end.
 - **A daemon's answer** is awaited for 30 s of real time, and a permission's for 2 s, as an alert may be up. An app that asks
   whether it may send notifications has the clock wait the 30 s if nobody answers.
-- 14 screens of Epoch, each launched, waited for and photographed, three of them scrolled to the end: the
+- 14 screens of a large app, each launched, waited for and photographed, three of them scrolled to the end: the
   waiting and scrolling takes 11 s instead of 63 s, and the pictures are the same but for the clock in the status bar.
 - Runs don't repeat to the pixel in the middle of a motion. For that take a manual clock.
 - **A web view's processes** count as the app's, and the clock waits while a page loads. What the page itself waits for
@@ -224,9 +223,9 @@ launch sees exactly that. It can be restored into another profile (`-p`).
 
 ## Why not a checkpoint of the process
 
-`fork` is the only way to copy a running process that macOS offers without root. Tried on Epoch from inside:
+`fork` is the only way to copy a running process that macOS offers without root. Tried on a large app from inside:
 
-| | Epoch | its copy, 7.5 ms later |
+| | App | its copy, 7.5 ms later |
 |---|---|---|
 | threads | 16 | 1 |
 | Mach receive rights | 101 | 3 |
@@ -236,11 +235,10 @@ launch sees exactly that. It can be restored into another profile (`-p`).
 UIKit, Core Animation and Metal live in what is lost: their threads, ports and connections to the window server, the GPU
 and daemons. Nothing in user space can recreate those under the same names in another process.
 
-The closest useful thing is `state restore --relaunch` with an argument or URL that opens the right screen. Epoch is
-usable again after 3.0 s, and a script has found an element of its show page after 6.0 s (median of 5, load 4). About
+The closest useful thing is `state restore --relaunch` with an argument or URL that opens the right screen. A large app was
+usable again after 3.0 s, and a script had found an element of that screen after 6.0 s (median of 5, load 4). About
 half of that is UIKit loading its accessibility support, once per launch.
 
 ## Tests
 
 - `python3 -m unittest discover -s tests/determinism`, after `make core build/apps/RepeatTest.app`.
-- `python3 tests/determinism/epoch.py <Epoch.app> --runs 4` compares its screenshots. It exits 1 if any two runs differ.

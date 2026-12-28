@@ -72,4 +72,4 @@ A state that ran out of time isn't taken again.
 
 The exit status is 1 if a state failed or differs. `--json` has all of it.
 
-Epoch's 14 main screens take 20 s with `-j 8` and 31 s with `-j 4`, on a Mac with 15 cores that was busy with other work.
+The 14 main screens of a large app take 20 s with `-j 8` and 31 s with `-j 4`, on a Mac with 15 cores that was busy with other work.

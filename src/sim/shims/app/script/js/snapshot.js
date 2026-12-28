@@ -4,19 +4,19 @@
 //     e1 button "Showcase"
 //     e2 heading "Keyboard"
 //   e3 textbox value="Type something…" focused
-//   e4 button "Mark as watched, Episode 3" #episode.3
-//     e5 button "Episode 3"
+//   e4 button "Mark as done, Buy milk" #todo.3
+//     e5 button "Buy milk"
 //   (6 more off screen: app.snapshot({ all: true }) lists them)
 //
 // Elements come in reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list,
 // table, landmark, labelled group, web view). Below an element merged from several are the others of them that can be
-// tapped (here e4 marks the episode, e5 opens it). A ref names the same element in later snapshots; an element that
+// tapped (here e4 marks the task, e5 opens it). A ref names the same element in later snapshots; an element that
 // replaces one that is gone and looks the same (SwiftUI rebuilding a view, a page opened again) takes over its ref.
 
 // What a ref was last seen as: ref -> { role, name, id }.
 const seen = new Map();
 const signature = e => `${e.role}\0${e.name}\0${e.id}`;
-const kin = e => e.id && `${e.role}\0${e.id}`;   // looks different but has the same identifier: "Mark as (not) watched"
+const kin = e => e.id && `${e.role}\0${e.id}`;   // looks different but has the same identifier: "Mark as (not) done"
 internal.signatureOf = ref => seen.has(ref) ? signature(seen.get(ref)) : undefined;
 internal.signature = signature;
 

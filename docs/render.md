@@ -336,7 +336,7 @@ The first frame after a still screen isn't held. The app's animations and displa
 The host's answer to a frame says whether someone watches: a window, a film, or a browser. A screenshot taken within 60 ms of the
 last frame waits that time out, so that it shows what is being held. On a manual clock (`CLOCK_RATE`) every frame is drawn.
 
-Twelve swipes in Epoch's movie detail took 5.2 to 6.0 s of the server's CPU before, and 1.8 to 2.1 s with this.
+Twelve swipes in a detail screen of a large app took 5.2 to 6.0 s of the server's CPU before, and 1.8 to 2.1 s with this.
 
 ### Memory of a still screen
 A surface of an iPhone 18 Pro's screen takes 12 MB, and an app has seven: CA's three framebuffers, the screen's picture and

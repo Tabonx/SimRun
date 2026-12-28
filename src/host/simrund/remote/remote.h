@@ -11,7 +11,7 @@ extern NSString *const SRRemoteEnabledKey;
 // The server, whose runs the page shows. A run goes by its launch ID.
 @protocol SRRemoteHost <NSObject>
 - (SRSession *)sessionOf:(NSString *)launchID;       // nil: it doesn't run
-- (NSString *)endOf:(NSString *)launchID;            // "Epoch crashed (SIGTRAP)."
+- (NSString *)endOf:(NSString *)launchID;            // "MyApp crashed (SIGTRAP)."
 - (NSString *)costOfEnding:(NSString *)launchID;     // what a person has to confirm first, nil: nothing
 - (BOOL)canRelaunch:(NSString *)launchID;            // also one that has ended, if it was this server's
 - (void)relaunch:(NSString *)launchID then:(void (^)(NSString *launched, NSString *problem))done;
