@@ -10,7 +10,7 @@ SIMRUN = os.path.join(ROOT, 'build/bin/simrun')
 SKIP = 77
 KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts'}
 UNKNOWN_TIME = 10
-SLOTS = max(2, (os.cpu_count() or 4) * 4 // 3)   # they also wait a lot. Checks at a time on this Mac, of every checkout together
+SLOTS = max(2, (os.cpu_count() or 4) * 3 // 2)   # they also wait a lot. Checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/simrun-check-slots'
 FEW = 5   # failures that may be flakes; more of them are a break, also those that then passed
 # seconds of the long ones, until this checkout has a run of its own (build/check-times.json)
@@ -558,7 +558,7 @@ def main():
     os.makedirs(RESULTS, exist_ok=True)
     runners = [Runner(args, runtime) for runtime in dict.fromkeys(args.runtime.split(','))]
     checks = [c.variant(c.label + (f"-{r.runtime['version']}" if len(runners) > 1 else ''), runner=r) for c in checks for r in runners]
-    checks.sort(key=lambda c: -c.time)
+    checks.sort(key=lambda c: -c.time * (1.2 if c.kind == '.js' else 1))
     for ended in signal.SIGTERM, signal.SIGHUP:
         signal.signal(ended, lambda number, _: sys.exit(128 + number))
     start, results = time.monotonic(), []

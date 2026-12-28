@@ -19,7 +19,7 @@ A check that fails runs once more at once (`<name>.again/`). If it then passes, 
 passed", and doesn't fail the run. It still has a cause: look for it with `REPEAT`. From the sixth failure on nothing runs
 again, and all of them count as failed.
 
-All runs on a Mac share four slots for every three cores, for checks also wait, and a check takes one. So two suites at once
+All runs on a Mac share three slots for every two cores, for checks also wait, and a check takes one. So two suites at once
 take longer instead of failing. A check's time limit starts when it has its slot.
 
 `tools/check-on <host>` runs this checkout's checks on another Mac that you reach with ssh, uncommitted changes too. What
@@ -29,7 +29,7 @@ follows `--` runs here at the same time, and the results of both come at the end
 tools/check-on my-other-mac RUNTIME=26.5 -- RUNTIME=27.2
 ```
 
-The longest checks start first, by the times of the last run in `build/check-times.json`.
+The longest checks start first, by the times of the last run in `build/check-times.json`. A script (`.js`) counts for a fifth more: it mostly waits, and at the end it would leave the Mac idle.
 
 `CHANGED=1` is for iterations; run all of them before the last commit. `AFFECTS` in `tests/check.py` says which checks a
 folder can break, and a path that isn't there runs every check. Add a new folder to it only when you know what uses it.
