@@ -40,8 +40,9 @@ NSString *RunRequest(NSArray<NSString *> *args, NSDictionary<NSString *, NSStrin
   if (err || !rest.count) {
     return err ?: @"which app? Give an .app";
   }
-  if (capture && (o[@"record"] || getenv("NETWORK_RECORD"))) {
-    return @"a recording is of one run: record it with simrun run --record <file.har>, then capture with --replay <file.har>";
+  const char *record = getenv("NETWORK_RECORD");
+  if (capture && (o[@"record"] || (record && *record))) {
+    return @"a capture doesn't record: record a run with simrun run --record <file.har>, then capture with --replay <file.har>";
   }
   for (NSString *arg in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
     if (names[arg] && ([arg hasPrefix:@"--"] || capture)) {
