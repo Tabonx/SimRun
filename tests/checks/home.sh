@@ -48,6 +48,7 @@ said "shortcut bake"
 said "url around://shelf"
 fi
 if [[ ${PART:-activity} == activity ]]; then
+simrun set Around -p $PROFILE layout-direction=ltr   # the app replaces itself with exec, and its extensions must still start
 simrun eval Around --timeout 200000 "
   const here = name => app.getByRole('button', { name, exact: true });
   const state = async expected => {

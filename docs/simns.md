@@ -40,7 +40,7 @@ the audit trailer.
 ## Daemons
 
 simns reads the runtime's `LaunchDaemons` and `LaunchAgents`. The first lookup of a service of an allowed daemon (`SIMNS_DAEMONS`,
-the default is in `simns.c`) makes its ports, so messages wait there, and starts it.
+the default is in `daemons.h`) makes its ports, so messages wait there, and starts it.
 
 - **They come back.** simns asks for a port-destroyed notification before it hands over a service port. When the daemon dies, the
   receive right returns with the queued messages, clients' rights stay good, and the next message starts the daemon again. SimRun
@@ -48,9 +48,9 @@ the default is in `simns.c`) makes its ports, so messages wait there, and starts
 - An exiting daemon gives its ports back one by one. simns waits for all of them, or the next one would get new ports while
   clients keep the old.
 - simns ends its daemons when the server goes away. Those that ignore SIGTERM are killed after 1 s.
-- **SpringBoard's own** (`kShellDaemons`) are found only by SpringBoard and its helpers. `SIMNS_MSG_DECLARE` has an app own a name
+- **SpringBoard's own** (`ShellOnly`) are found only by SpringBoard and its helpers. `SIMNS_MSG_DECLARE` has an app own a name
   before the process that will check it in runs ([springboard.md](springboard.md)).
-- **A container's own** (`kContainerDaemons`, so far storekitd): some daemons keep records by app only, but each profile has a
+- **A container's own** (`home`, so far storekitd): some daemons keep records by app only, but each profile has a
   container. If the container has a file `on` in the daemon's directory (`Library/SimRun/StoreKit/<runtime build>`), one runs
   there with that as its home, until its last app ends.
 

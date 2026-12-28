@@ -1,7 +1,7 @@
 // storekitd.dylib — loaded into the runtime's own storekitd (simns inserts it: SIMNS_DAEMON_INSERT), with
 // xpcservices.dylib. It answers what storekitd asks LaunchServices when it tests purchases (docs/system.md): the record
 // of an app, from its bundle, whose path the app leaves in Library/SimRun/Apps (app/system/installed.m).
-// It keeps what it knows in its home: that of a data container (SIMRUN_CONTAINER, simns.c) or the one all apps share.
+// It keeps what it knows in its home: that of a data container (SIMRUN_CONTAINER, simns/daemons.c) or the one all apps share.
 #import <Foundation/Foundation.h>
 #import "hook.h"
 #import <objc/runtime.h>

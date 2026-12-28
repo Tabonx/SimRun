@@ -58,7 +58,7 @@ typedef struct {
   uint32_t flags;
 } simns_port_msg_t;
 
-// simns's environment (src/sim/simns/simns.c):
+// simns's environment (src/sim/simns):
 //   SIMNS_HOST_SLOT     n: mach_ports_lookup() slot holding SimRun's port; simns sends it SIMNS_MSG_HELLO and waits
 //                        (SIMNS_HOST_WAIT ms, default 5000) for SIMNS_MSG_READY
 //   SIMNS_LOG           path: also append the log there

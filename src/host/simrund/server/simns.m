@@ -1,6 +1,7 @@
 // simns.m — a simns per runtime in use, and the Mac-side services each one publishes to its apps (server.h).
 #import "server.h"
 #include "loading.h"
+#include "../../../sim/simns/daemons.h"
 
 mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
   if (!control) {
@@ -65,26 +66,18 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
   char webInspector[1024];
   simrund_webinspector_path([SRRuntime runtimeAtRoot:root].build.UTF8String ?: "", webInspector, sizeof webInspector);
   vars[@"SIMRUN_WEBINSPECTOR"] = @(webInspector);
-  // storekitd and iconservicesagent find the XPC services they need (src/sim/shims/xpcservices), and storekitd the apps
-  // (src/sim/shims/storekitd);
-  // contactsd and assetsd are told that the apps may use the contacts and photos (src/sim/shims/tccd);
-  // lsd takes the database of the runtime's apps from the Mac's copy (src/sim/shims/lsd);
-  // containermanagerd doesn't delete apps' data containers, which it has no record of, as orphans (src/sim/shims/containermanagerd)
   NSString *lib = [SREnvironment libraryDirectory];
-  NSDictionary<NSString *, NSArray *> *inserted = @{
-    @"com.apple.containermanagerd": @[ @"containermanagerd" ],
-    @"com.apple.cfprefsd.xpc.daemon": @[ @"cfprefsd" ], @"com.apple.locationd": @[ @"locationd" ], @"com.apple.lsd": @[ @"lsd" ],
-    @"com.apple.storekitd": @[ @"xpcservices", @"storekitd" ], @"com.apple.contactsd": @[ @"tccd" ], @"com.apple.assetsd": @[ @"tccd" ],
-    @"com.apple.webinspectord": @[ @"webinspectord" ], @"com.apple.sharingd": @[ @"sharingd" ], @"com.apple.iconservices.iconservicesagent": @[ @"xpcservices" ],
-  };
   NSMutableArray<NSString *> *inserts = [NSMutableArray array];
-  [inserted enumerateKeysAndObjectsUsingBlock:^(NSString *daemon, NSArray<NSString *> *names, BOOL *stop) {
+  for (const daemon_spec_t *d = kDaemons; d->label; d++) {
+    if (!d->insert) {
+      continue;
+    }
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
-    for (NSString *name in names) {
+    for (NSString *name in [@(d->insert) componentsSeparatedByString:@":"]) {
       [paths addObject:[lib stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"dylib"]]];
     }
-    [inserts addObject:[NSString stringWithFormat:@"%@=%@", daemon, [paths componentsJoinedByString:@":"]]];
-  }];
+    [inserts addObject:[NSString stringWithFormat:@"%s=%@", d->label, [paths componentsJoinedByString:@":"]]];
+  }
   vars[@"SIMNS_DAEMON_INSERT"] = [inserts componentsJoinedByString:@","];
   NSMutableArray *env = [NSMutableArray array];
   for (NSString *kv in [SREnvironment environment:[SREnvironment processEnvironment] withOverrides:vars]) {
