@@ -3,7 +3,7 @@
 SimRun runs unmodified iOS Simulator builds as plain macOS processes, with the Simulator's own UIKit, SwiftUI and QuartzCore.
 There is no `launchd_sim`, `backboardd` or Simulator.app. What they do for an app is reimplemented, mostly inside the app.
 
-It needs Apple silicon, Xcode with an iOS Simulator runtime, and apps that use the UIScene life cycle.
+It needs Apple silicon and Xcode with an iOS Simulator runtime.
 
 ## Processes
 
