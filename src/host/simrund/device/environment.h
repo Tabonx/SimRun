@@ -3,6 +3,9 @@
 #pragma once
 #import <Foundation/Foundation.h>
 
+NS_ASSUME_NONNULL_BEGIN
+@class SRRuntime;
+
 // SimRun.app, also in the server, whose own bundle is inside it (Contents/Helpers/SimRun.app).
 NSBundle *SRAppBundle(void);
 NSString *SRAppID(void);
@@ -11,7 +14,6 @@ NSUserDefaults *SRDefaults(void);
 // The user's, also when HOME is the simulated device's.
 NSString *RealHome(void);
 
-@class SRRuntime;
 
 @interface SREnvironment : NSObject
 // The simulated device's shared data directory (the daemons' HOME, SIMULATOR_SHARED_RESOURCES_DIRECTORY for apps):
@@ -33,8 +35,9 @@ NSString *RealHome(void);
 + (NSString *)simnsPath;                 // the simns helper
 + (NSString *)libraryDirectory;          // xpcservices.dylib, app.dylib + SimFramebuffer
 + (NSString *)injectedLibraries;         // SIMNS_INSERT value for apps (+ SIMAPP_EXTRA_INSERT)
-+ (NSString *)injectedLibrariesWithExtra:(NSString *)extra;   // ... + this dylib instead
++ (NSString *)injectedLibrariesWithExtra:(nullable NSString *)extra; // ... + this dylib instead
 + (NSString *)framebufferFramework;      // SIMULATOR_FRAMEBUFFER_FRAMEWORK value
 // determinism.dylib, if `env` asks for a clock or a random seed of the app's own (docs/determinism.md); else nil
-+ (NSString *)determinismLibraryForEnvironment:(NSArray<NSString *> *)env;
++ (nullable NSString *)determinismLibraryForEnvironment:(nullable NSArray<NSString *> *)env;
 @end
+NS_ASSUME_NONNULL_END

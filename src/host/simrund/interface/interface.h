@@ -12,23 +12,25 @@
 #pragma once
 #import "shared.h"
 
-int SRRunInterface(int argc, char **argv);
+NS_ASSUME_NONNULL_BEGIN
+int SRRunInterface(int argc, char *_Nonnull *_Nonnull argv);
 
 // For the parts of the interface.
 @class SRRun;
 @interface SRInterface : NSObject <NSApplicationDelegate>
 @property (class, readonly) SRInterface *shared;
-- (void)showAllRuns:(id)sender;
-- (void)showSettings:(id)sender;
-- (void)runApp:(id)sender;                  // asks which
+- (void)showAllRuns:(nullable id)sender;
+- (void)showSettings:(nullable id)sender;
+- (void)runApp:(nullable id)sender;         // asks which
 - (void)runWith:(SRRun *)run;               // its Run sheet
 - (void)runFiles:(NSArray<NSString *> *)files;
 - (void)sayNoRuntime;
-- (void)openXcode:(id)sender;
+- (void)openXcode:(nullable id)sender;
 - (void)settingsChanged;
 @property int busy;                         // with something that a person waits for: it doesn't quit
 - (void)settle;                             // quits if there is nothing to show
 @end
 extern NSString *const SRGetRuntime;          // how to get a missing iOS runtime
 // `simrun <args>` of the published version, which starts the server when it has to. `done`: what it printed, and nil or why it failed.
-void SRSimrun(NSArray<NSString *> *args, void (^done)(NSString *problem));
+void SRSimrun(NSArray<NSString *> *args, void (^done)(NSString *_Nullable problem));
+NS_ASSUME_NONNULL_END

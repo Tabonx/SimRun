@@ -3,8 +3,10 @@
 #import <Foundation/Foundation.h>
 #include <mach/mach.h>
 
+NS_ASSUME_NONNULL_BEGIN
 @interface SRCameraHost : NSObject
 - (mach_port_t)start;
 // Connected video capture devices on this Mac: [{id: uniqueID, name: localizedName}], default device first.
 + (NSArray<NSDictionary<NSString *, NSString *> *> *)macCameras;
 @end
+NS_ASSUME_NONNULL_END

@@ -74,7 +74,7 @@ import Foundation
   @objc let canRunApp: Bool
 
   @objc init(_ input: HubInput) {
-    let running = input.groups.flatMap { $0.all! }
+    let running = input.groups.flatMap { $0.all }
     let leftBehind = running.count { $0.leftBehind }
     let isEnded = input.page == Self.ended
     among = isEnded ? input.ended : SRSortedRuns(running)
@@ -116,20 +116,20 @@ extension HubInput {
     if let app {
       return app.identifier
     }
-    var count = SRCount(UInt(shown.count - simulators), "run")!
+    var count = SRCount(UInt(shown.count - simulators), "run")
     if simulators > 0 {
       count += " and " + SRCount(UInt(simulators), "simulator")
     }
-    return isEnded || shown.isEmpty ? count : "\(count), \(SRTotal(shown)!)"
+    return isEnded || shown.isEmpty ? count : "\(count), \(SRTotal(shown))"
   }
 
   fileprivate func sections(_ shown: [SRThing], simulators: [SRThing], running: [SRThing]) -> [HubSection] {
-    let inUse = Set(running.filter { !$0.leftBehind }.map { $0.checkoutKey! })
+    let inUse = Set(running.filter { !$0.leftBehind }.map { $0.checkoutKey })
     let folds = (isAll || app != nil) && search.isEmpty
     let isFolded = { (run: SRThing) in folds && run.leftBehind && !inUse.contains(run.checkoutKey) }
     let runs = shown.filter { !$0.simulator }
     let cards = runs.filter { !isFolded($0) }
-    let checkouts = Dictionary(grouping: runs.filter(isFolded)) { $0.checkoutKey! }
+    let checkouts = Dictionary(grouping: runs.filter(isFolded)) { $0.checkoutKey }
 
     var sections = isEnded ? [] : silentServers(shown)
     if app != nil {
@@ -142,7 +142,7 @@ extension HubInput {
       sections.append(HubSection("grid", items: cards))
     }
     for (key, runs) in checkouts.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
-      let header = HubHeader("\(runs[0].checkout!)   \(runs.count) unused, \(SRTotal(runs)!)", action: "Quit All")
+      let header = HubHeader("\(runs[0].checkout)   \(runs.count) unused, \(SRTotal(runs))", action: "Quit All")
       sections.append(HubSection(key, items: expanded.contains(key) ? runs : [], header: header, folded: runs))
     }
     if !simulators.isEmpty {
@@ -160,8 +160,8 @@ extension HubInput {
       .filter { group in isAll && search.isEmpty || group.all.contains { shown.contains($0) } }
       .sorted { $0.identifier < $1.identifier }
       .map { group in
-        let seen = group.lastAnswer.map { " · Last seen \(SRDescribeDuration(-$0.timeIntervalSinceNow)!) ago" } ?? ""
-        let header = HubHeader("Server \(group.server["pid"]!) doesn’t answer\(seen)", action: "Force Quit…")
+        let seen = group.lastAnswer.map { " · Last seen \(SRDescribeDuration(-$0.timeIntervalSinceNow)) ago" } ?? ""
+        let header = HubHeader("Server \(group.server!["pid"]!) doesn’t answer\(seen)", action: "Force Quit…")
         return HubSection(group.identifier, header: header, silent: group)
       }
   }

@@ -5,12 +5,14 @@
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 
+NS_ASSUME_NONNULL_BEGIN
 @interface SRSimDevice : NSObject
 // `simulator`: { set, udid } (running.h). nil if CoreSimulator can't be reached or doesn't have it. This one and the
 // methods may block for as long as CoreSimulator's service does: call them off the main thread.
-+ (instancetype)deviceOf:(NSDictionary *)simulator error:(NSString **)error;
++ (nullable instancetype)deviceOf:(NSDictionary *)simulator error:(NSString *_Nullable *_Nullable)error;
 @property (readonly) BOOL booting, shuttingDown;
 // Its screen, `height` pixels high; NULL if there is none, or if it is what the last call returned (`unchanged`).
-- (CGImageRef)newPictureOfHeight:(size_t)height unchanged:(BOOL *)unchanged CF_RETURNS_RETAINED;
-- (NSString *)shutDown;   // returns once it is; what went wrong, or nil
+- (nullable CGImageRef)newPictureOfHeight:(size_t)height unchanged:(BOOL *)unchanged CF_RETURNS_RETAINED;
+- (nullable NSString *)shutDown; // returns once it is; what went wrong, or nil
 @end
+NS_ASSUME_NONNULL_END

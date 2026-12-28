@@ -7,9 +7,11 @@
 #import "crashes.h"
 #import "hub/watch.h"
 
+NS_ASSUME_NONNULL_BEGIN
 @interface SRMenuBar : NSObject
 - (instancetype)initWithWatch:(SRWatch *)watch crashes:(SRCrashes *)crashes;   // tests: their own
 @property (nonatomic) BOOL shown;
 @property (readonly) NSString *summary;   // what VoiceOver says of the item
 - (void)fill:(NSMenu *)menu;
 @end
+NS_ASSUME_NONNULL_END

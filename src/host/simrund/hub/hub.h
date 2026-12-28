@@ -2,6 +2,7 @@
 #import "watch.h"
 #import "run/run.h"
 
+NS_ASSUME_NONNULL_BEGIN
 extern NSNotificationName const SRHubShowedCrash; // its details. The object is the launch ID
 
 @interface SRHub : NSObject
@@ -15,3 +16,4 @@ extern NSNotificationName const SRHubShowedCrash; // its details. The object is 
 @property(readonly) SRWatch *watch;
 @property(readonly) NSWindow *window;
 @end
+NS_ASSUME_NONNULL_END
