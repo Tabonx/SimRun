@@ -80,7 +80,7 @@ int Eval(NSArray<NSString *> *args) {
     if (msg[@"warning"]) {
       [warnings addObject:msg[@"warning"]];
     }
-  }, nil);
+  });
 
   NSString *value = last[@"result"];
   NSDictionary *recording = last[@"recording"];

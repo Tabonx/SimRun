@@ -155,7 +155,7 @@ static NSString *Tail(NSString *path) {
     row(@"Source", i[@"exit"][@"where"]);
     row(@"Problem", t.problem);
     if (!ended && !t.simulator && !t.instance) {
-      row(@"", @"This older server can only list runs.");
+      row(@"", @"Another version of SimRun has it. Its runs are only listed.");
     }
   }
   if (![body isEqualToAttributedString:_fields.attributedStringValue]) {

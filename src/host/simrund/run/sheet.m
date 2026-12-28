@@ -131,7 +131,6 @@ static void Select(NSPopUpButton *menu, id value) {
   NSArray<SRRunSection *> *_sections;
   NSArray<NSDictionary *> *_running;                         // in the server that is to have the run
   NSString *_replaces, *_replacedProfile;
-  int _protocol;
   BOOL _own;
 }
 static NSMutableSet<SRRunSheet *> *shown;
@@ -157,7 +156,6 @@ static NSMutableSet<SRRunSheet *> *shown;
   _replaces = run.replaces;
   _replacedProfile = run.profile;
   _own = !run.socket || [run.socket isEqual:SROwnSocket()];
-  _protocol = SIMRUND_PROTOCOL;
   _options = run.options ?: [SRRunOptions optionsFor:run.build.identifier profile:run.profile];
   _builds = [builds containsObject:run.build] ? builds : [@[ run.build ] arrayByAddingObjectsFromArray:builds ?: @[]];
   _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, kWidth + 40, 400) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
@@ -498,9 +496,6 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
   if (_device.selectedItem.tag || _system.selectedItem.tag) {
     return [NSString stringWithFormat:@"The app can’t run there: %@.", _system.selectedItem.tag ? _system.titleOfSelectedItem : _device.titleOfSelectedItem];
   }
-  if (_protocol < 4 && _start.selectedItem.representedObject) {
-    return @"An older SimRun is still running, which can only start the app with its data as it is.";
-  }
   if (!self.isNew) {
     return nil;
   }
@@ -641,7 +636,6 @@ static void AddFile(NSPopUpButton *menu, NSString *input) {
     NSDictionary *list = SRAskServer(socket, @{ @"action": @"list" }, 3);
     dispatch_async(dispatch_get_main_queue(), ^{
       self->_running = list[@"instances"];
-      self->_protocol = list[@"instances"] ? [list[@"protocol"] intValue] : SIMRUND_PROTOCOL;   // none runs: ours will
       [self update];
     });
   });

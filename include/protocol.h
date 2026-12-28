@@ -36,7 +36,7 @@ typedef struct {
   uint64_t present_time;
 } sr_frame_msg_t;
 // host -> sim reply to an SR_MSG_FRAME: frames older than on_screen_seq are no longer on screen. watched: someone sees
-// each frame (a window, a film, a browser), not just the one a screenshot finds.
+// each frame (a window, a film), not just the one a screenshot finds.
 typedef struct {
   mach_msg_header_t h;
   uint64_t on_screen_seq;

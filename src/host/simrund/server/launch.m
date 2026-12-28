@@ -28,7 +28,6 @@
   [self nameWindows];
   [self updateDockIcon];
   [self refreshInspectors];
-  [_remote runsChanged];
   notify_post(SIMRUND_CHANGED);
 }
 

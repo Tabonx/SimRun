@@ -93,7 +93,7 @@ NSString *SROwnerOf(pid_t pid) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     interpreters = [NSSet setWithObjects:@"node", @"python3", @"Python", nil];
-    passed = [NSSet setWithObjects:@"sh", @"bash", @"zsh", @"fish", @"dash", @"login", @"env", @"make", @"gmake", @"gnumake", @"xargs", @"timeout", @"perl",
+    passed = [NSSet setWithObjects:@"sh", @"bash", @"zsh", @"fish", @"dash", @"login", @"env", @"make", @"gmake", @"gnumake", @"xargs", @"timeout", @"lockf", @"nice", @"perl",
                                    @"python3", @"Python", @"ruby", @"node", @"simrun", @"simctl", @"xcrun", @"xcodebuild", nil];
   });
   while (pid > 1) {

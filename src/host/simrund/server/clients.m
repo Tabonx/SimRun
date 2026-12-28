@@ -18,9 +18,6 @@
     return NO;
   }
   unlink(path);
-  char stopped[1024];
-  simrund_stopped_path(stopped, sizeof stopped);
-  unlink(stopped);
   _listenFd = socket(AF_UNIX, SOCK_STREAM, 0);
   if (bind(_listenFd, (struct sockaddr *)&a, sizeof a) || listen(_listenFd, SOMAXCONN)) {
     LOG(@"bind %s: %s", path, strerror(errno));
@@ -570,32 +567,8 @@ static void SendReply(int c, NSDictionary *reply, dispatch_block_t then) {
   return m;
 }
 
-// A simrun from before `owner` doesn't say who asks, and means the front.
-static BOOL AsksForFront(NSDictionary *d) {
-  return !d[@"owner"] || SRIsPerson(SRString(d, @"owner"));
-}
-
 // The reply to a request that needs no waiting.
 - (NSDictionary *)answer:(NSString *)action request:(NSDictionary *)d {
-  NSString *err = nil;
-  if ([action isEqual:@"remote"]) {
-    if (!_remote) {
-      return SRError(@"failed", @"This SimRun was built without remote control (make REMOTE=0)");
-    }
-    id enable = d[@"enable"];
-    if ([enable isKindOfClass:NSNumber.class] && ![_remote setEnabled:[enable boolValue] error:&err]) {
-      return SRError(@"failed", @"%@", err ?: @"failed");
-    }
-    [self scheduleIdleCheck];
-    if ([d[@"reset"] boolValue] && _remote.enabled) {
-      [_remote resetAccessKey];
-    }
-    if (!_remote.enabled) {
-      return @{ @"enabled": @NO, @"port": @(_remote.port) };
-    }
-    return @{ @"enabled": @YES, @"port": @(_remote.port), @"link": _remote.link, @"localLink": _remote.localLink,
-              @"viewers": @(_remote.viewerCount) };
-  }
   if ([action isEqual:@"list"]) {
     NSMutableArray *list = [NSMutableArray array];
     for (SRRequest *r in [self runningInstances]) {
@@ -623,7 +596,7 @@ static BOOL AsksForFront(NSDictionary *d) {
     for (SRRequest *ended in _ended) {
       left = [ended.launchID isEqual:d[@"instance"]] ? ended.endedSession : left;
     }
-    [r.session ?: left openWindow:AsksForFront(d) ? SROpeningFront : SROpeningBehind];
+    [r.session ?: left openWindow:SRIsPerson(SRString(d, @"owner")) ? SROpeningFront : SROpeningBehind];
     [self appsChanged];
     return r || left.windowOpen ? @{ @"ok": @YES } : none;
   }
@@ -698,6 +671,6 @@ static BOOL AsksForFront(NSDictionary *d) {
     return @{ @"pid": @(getpid()), @"runtime": [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot ?: @"",
               @"instances": @([self runningInstances].count), @"protocol": @SIMRUND_PROTOCOL };
   }
-  return SRError(@"failed", @"Unknown request \"%@\" (is SimRun older than this simrun?)", action ?: @"");
+  return SRError(@"failed", @"Unknown request \"%@\"", action ?: @"");
 }
 @end

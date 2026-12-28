@@ -456,10 +456,8 @@ static const NSTimeInterval kLate = 5;
   SRLayerMirror *_mirror;
   NSMutableArray *_layerObservers;
   NSHashTable<SRScriptRun *> *_scripts;    // the latest ones
-  NSMutableArray *_frameObservers, *_textObservers;                    // other viewers (remote control)
+  NSMutableArray *_frameObservers;                                     // other viewers
   dispatch_group_t _readers;                                           // frame observers still reading a surface
-  BOOL _textFocused;
-  NSRect _caret;
   NSMutableDictionary<NSString *, id> *_conditions;
   NSMutableArray<dispatch_block_t> *_whenRead;   // the conditions
   BOOL _asked;                                   // for them
@@ -474,7 +472,6 @@ static const NSTimeInterval kLate = 5;
   _usedSurfaces = [NSMutableSet set];
   _scripts = [NSHashTable weakObjectsHashTable];
   _frameObservers = [NSMutableArray array];
-  _textObservers = [NSMutableArray array];
   _conditions = [NSMutableDictionary dictionary];
   _whenRead = [NSMutableArray array];
   _readers = dispatch_group_create();
@@ -639,7 +636,6 @@ static const NSTimeInterval kLate = 5;
     o(mirror, nil);
   }
   [_frameObservers removeAllObjects];
-  [_textObservers removeAllObjects];
   if (_windowOpen && !_keepsWindow && (_terminated || !st)) {
     [self closeWindow];
   }
@@ -977,7 +973,7 @@ static const NSTimeInterval kLate = 5;
   });
 }
 
-// ---------------------------------------------------------------- other viewers (session.h; remote control)
+// ---------------------------------------------------------------- other viewers (session.h)
 - (NSSize)screenSize {
   return _contentSize;
 }
@@ -1019,28 +1015,6 @@ static const NSTimeInterval kLate = 5;
     [_frameObservers removeObjectIdenticalTo:token];
   }
 }
-- (id)addTextStateObserver:(void (^)(BOOL, NSRect))observer {
-  id token = [observer copy];
-  [_textObservers addObject:token];
-  observer(_textFocused, _caret);
-  return token;
-}
-- (void)removeTextStateObserver:(id)token {
-  if (token) {
-    [_textObservers removeObjectIdenticalTo:token];
-  }
-}
-- (void)sendInput:(sr_input_msg_t *)m {
-  if (!_exited) {
-    [_view deliver:m];
-  }
-}
-- (void)sendText:(uint32_t)kind text:(NSString *)text selection:(NSRange)selection {
-  if (!_exited) {
-    [_view deliverText:kind text:text selection:selection];
-  }
-}
-
 - (void)forgetUnusedSurfacesLater {
   if (_forgetting) {
     return;
@@ -1457,12 +1431,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
         break;
       case SR_MSG_TEXT_STATE:
         if (m.h.msgh_size >= sizeof(sr_text_state_msg_t)) {
-          _textFocused = m.t.focused != 0;
-          _caret = NSMakeRect(m.t.x, m.t.y, m.t.width, m.t.height);
-          [_view textInputFocused:_textFocused caret:_caret];
-          for (void (^o)(BOOL, NSRect) in [_textObservers copy]) {
-            o(_textFocused, _caret);
-          }
+          [_view textInputFocused:m.t.focused != 0 caret:NSMakeRect(m.t.x, m.t.y, m.t.width, m.t.height)];
         }
         break;
       case SR_MSG_HELPER:

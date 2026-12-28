@@ -166,7 +166,7 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
   req[@"waitFor"] = shot.waitFor ? Target(shot.waitFor) : run[@"waitFor"];
   double timeout = run[@"timeout"] ? [run[@"timeout"] doubleValue] : 60;
   shot.error = nil;
-  NSDictionary *app = Ask(req, YES, timeout + 60, nil, nil), *done = app;
+  NSDictionary *app = Ask(req, YES, timeout + 60, nil), *done = app;
   if (!app[@"pid"]) {
     shot.timedOut = [app[@"code"] isEqual:@"timeout"];
     shot.error = [app[@"error"] stringByAppendingString:app[@"exit"] ? CrashText(app[@"exit"]) : @""];
@@ -180,7 +180,7 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
     done = Ask(@{ @"action": @"eval", @"instance": pid, @"source": script, @"timeout": @(timeout), @"json": @YES,
                                 @"cwd": run[@"cwd"] }, NO, timeout + 30, ^(NSDictionary *said) {
       [notes addObject:said[@"log"] ?: said[@"warning"] ?: @""];
-    }, nil);
+    });
     NSData *json = [done[@"result"] dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *seen = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
     if (![seen isKindOfClass:NSDictionary.class] || ![seen[@"still"] isKindOfClass:NSNumber.class] || ![seen[@"text"] isKindOfClass:NSString.class]) {

@@ -3,7 +3,6 @@
 #import "crashes.h"
 #import "installed.h"
 #import "menubar.h"
-#import "phoneserver.h"
 #import "settings.h"
 #import "device/environment.h"
 #import "hub/hub.h"
@@ -159,7 +158,6 @@ static CFDataRef Asked(CFMessagePortRef port, SInt32 message, CFDataRef data, vo
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(windowWillClose:) name:NSWindowWillCloseNotification object:nil];
   [self settingsChanged];
   [SRLoginItem update];
-  SRKeepPhoneServer([_args containsObject:@"--login"]);
   __weak SRInterface *weakSelf = self;
   _published = SRWhenPublished(^{
     [weakSelf restartIfUnseen];

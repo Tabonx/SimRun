@@ -20,9 +20,6 @@ for file in "$APP"/Contents/Resources/lib/{,watchos/}* "$APP"/Contents/Helpers/*
         *) "${SIGN[@]}" --entitlements "$ROOT/resources/release-sim.entitlements" "$file" ;;
     esac
 done
-if [[ -d $APP/Contents/Frameworks/WebRTC.framework ]]; then # not in a build with REMOTE=0
-    "${SIGN[@]}" "$APP/Contents/Frameworks/WebRTC.framework"
-fi
 "${SIGN[@]}" "$APP"
 
 # Verify every Mach-O, including code outside standard nested-code locations.

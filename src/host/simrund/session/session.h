@@ -51,9 +51,9 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 - (void)copyScreenshot;
 - (void)saveScreenshot;                               // asks where
 
-// ---- a person at it, here or in a browser (remote control). Watching is no use, and none of it is the app's own business.
+// ---- a person at it. Watching is no use, and none of it is the app's own business.
 // A person's run always is in their control, an agent's from -takeOver: to -giveBack: or until its window closes. Else its window is
-// only for looking. Input from elsewhere (-sendInput:) isn't held back.
+// only for looking.
 @property (readonly) BOOL inControl;
 @property (readonly) BOOL attended;                   // and the window is open, so the app can ask them something
 - (void)takeOver:(id)sender;
@@ -112,7 +112,7 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 // Changes a property of one of the app's layers (protocol.h SR_MSG_INSPECT_EDIT) if inControl; the change comes back as a batch.
 - (BOOL)editLayer:(NSNumber *)nid key:(NSString *)key value:(id)value;
 
-// ---- for viewers other than the window (remote control, remote.md)
+// ---- for viewers other than the window
 // The app's screen as it last presented it: its size in points and its scale (zero before the first frame).
 @property (readonly) NSSize screenSize;
 @property (readonly) CGFloat screenScale;
@@ -124,11 +124,4 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 - (void)removeFrameObserver:(id)token;
 @property (readonly) uint64_t drawnAt;   // when its newest frame came: CLOCK_UPTIME_RAW ns, 0 before the first
 @property (readonly) double frameTime;   // when the app presented the newest frame: seconds on its own clock (docs/determinism.md)
-// Observers of the app's focused text input (SR_MSG_TEXT_STATE): whether one has keyboard focus, and where its
-// marked text or caret is in points (empty: not known). Main thread; called at once with the current state.
-- (id)addTextStateObserver:(void (^)(BOOL focused, NSRect caret))observer;
-- (void)removeTextStateObserver:(id)token;
-// Input to the app from a viewer, as the window sends its own: an SR_MSG_INPUT (`m`'s header is filled in) and an SR_MSG_TEXT.
-- (void)sendInput:(sr_input_msg_t *)m;
-- (void)sendText:(uint32_t)kind text:(NSString *)text selection:(NSRange)selection;
 @end

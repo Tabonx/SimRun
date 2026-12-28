@@ -178,7 +178,7 @@ NSDictionary *SRBuild(SRRecording *recording) {
   if (![result[@"status"] intValue]) {
     [recording builtSince:began];
     if (recording.products.length) {
-      Ask(@{ @"action" : @"built", @"products" : recording.products }, NO, 2, nil, nil);
+      Ask(@{ @"action" : @"built", @"products" : recording.products }, NO, 2, nil);
     }
   }
   close(lock);
