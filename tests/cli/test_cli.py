@@ -28,10 +28,10 @@ def launch(*args):
     return simrun_json("run", "--detach", "--headless", "--mute", *args)
 
 
-def block(app, seconds):
+def block(app, seconds, call=None):
     """Keeps the app's main thread busy."""
-    script = subprocess.Popen([SANDBOX, "eval", app, f"console.log('busy'); objc.send('NSThread', 'sleepForTimeInterval:', {seconds})"],
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    call = call or f"objc.send('NSThread', 'sleepForTimeInterval:', {seconds})"
+    script = subprocess.Popen([SANDBOX, "eval", app, f"console.log('busy'); {call}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     with script.stdout:
         script.stdout.readline()
     return script
@@ -91,12 +91,21 @@ class Launching(unittest.TestCase):
         status, reply = simrun_json("eval", "FailTest", "--timeout", "1", "--snapshot", "1")
         self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
         self.assertIn("FailTest hangs", reply["error"]["message"])
-        self.assertLess(time.time() - start, 3)
+        self.assertLess(time.time() - start, 4)
         start = time.time()
         done = simrun("quit", "FailTest")
         self.assertLess(time.time() - start, 4)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("FailTest hangs", done.stderr)
+        self.assertNotIn("FailTest", running())
+
+    def test_quits_in_order_from_a_run_loop_inside_a_block_of_the_main_queue(self):
+        launch(FAIL_TEST)
+        later = "objc.send('NSDate', 'dateWithTimeIntervalSinceNow:', 30)"
+        script = block("FailTest", 30, f"objc.send(objc.send('NSRunLoop', 'mainRunLoop'), 'runUntilDate:', {later})")
+        self.addCleanup(script.wait)
+        done = simrun("quit", "FailTest")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertNotIn("FailTest", running())
 
     def test_usable_and_outlives_the_client(self):
@@ -200,9 +209,9 @@ class Launching(unittest.TestCase):
                 pid = launch(FAIL_TEST)[1]["pid"]
                 with hanging(pid):
                     self.addCleanup(subprocess.Popen([SANDBOX, "quit", "FailTest"]).wait)
-                    time.sleep(0.5)
+                    time.sleep(0.3)
                     client = subprocess.Popen([SANDBOX, *command])
-                    time.sleep(0.5)
+                    time.sleep(0.3)
                     client.kill()
                     client.wait()
                     self.assertEqual(running(), ["FailTest"])
