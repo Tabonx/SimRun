@@ -80,6 +80,7 @@ class Templates(unittest.TestCase):
         self.assertEqual(len(self.templates()), 1)
         self.assertEqual([(r["last"], r["word"]) for r in (first, second)], [("one", "alpha"), ("two", "beta")])
         self.assertNotEqual(first["home"], second["home"])
+        self.assertEqual([r["temporary"] for r in (first, second)], [r["home"] + "/tmp/" for r in (first, second)])
 
     def test_ps_tells_them_apart(self):
         self.launch("one")
@@ -93,7 +94,7 @@ class Templates(unittest.TestCase):
         self.assertForked(forked["pid"])
         spawned = self.launch("same", profile="b", SIMRUN_TEMPLATES="0")[1]
         self.assertNotIn(processes()[spawned["pid"]][0], self.templates())
-        for differs in ("pid", "home"):
+        for differs in ("pid", "home", "temporary"):
             del forked[differs], spawned[differs]
         spawned["variables"] -= 1   # SIMRUN_TEMPLATES
         self.assertEqual(forked, spawned)

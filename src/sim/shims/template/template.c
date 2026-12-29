@@ -77,9 +77,23 @@ static void Die(void) {
   kill(getpid(), SIGKILL);
 }
 
-// In the fork: becomes the app. dyld goes on to pass main() and the initializers the vectors on the stack, so arguments
-// and environment are replaced in place.
-static void BecomeApp(const sr_template_launch_msg_t *m, char *strings, const int fds[3], mach_port_t handover) {
+// dyld goes on to pass main() and the initializers the vectors on the stack, so arguments and environment are replaced in
+// place. Before the fork, in which libSystem reads TMPDIR and keeps it. Returns the folder to start in.
+static const char *ReplaceArguments(const sr_template_launch_msg_t *m) {
+  char *s = m->strings.address;
+  for (int i = 0; i < gArgc; i++, s += strlen(s) + 1) {
+    gArgv[i] = s;
+  }
+  for (uint32_t i = 0; i < m->envc; i++, s += strlen(s) + 1) {
+    gEnvironment[i] = s;
+  }
+  gEnvironment[m->envc] = NULL;
+  *_NSGetEnviron() = gEnvironment;
+  return s;
+}
+
+// In the fork: becomes the app.
+static void BecomeApp(const char *folder, const int fds[3], mach_port_t handover) {
   *gDyldPorts[0] = *gDyldPorts[1] = mach_task_self();
   *gDyldPorts[2] = mach_reply_port();
   setpriority(SR_PRIO_DARWIN_ROLE, 0, SR_ROLE_UI_NON_FOCAL);
@@ -118,17 +132,9 @@ static void BecomeApp(const sr_template_launch_msg_t *m, char *strings, const in
   for (int i = 0; i < 3; i++) {
     close(fds[i]);
   }
-  char *s = strings;
-  for (int i = 0; i < gArgc; i++, s += strlen(s) + 1) {
-    gArgv[i] = s;
-  }
-  ShowArguments(strings, (size_t)(s - strings));
-  for (uint32_t i = 0; i < m->envc; i++, s += strlen(s) + 1) {
-    gEnvironment[i] = s;
-  }
-  gEnvironment[m->envc] = NULL;
-  *_NSGetEnviron() = gEnvironment;
-  if (*s && chdir(s)) {
+  const char *last = gArgv[gArgc - 1];
+  ShowArguments(gArgv[0], (size_t)(last + strlen(last) + 1 - gArgv[0]));
+  if (*folder && chdir(folder)) {
     // as for a spawn into a directory that is gone; the app finds out by itself
   }
 }
@@ -181,11 +187,12 @@ static int Launch(sr_template_launch_msg_t *m) {
     mach_port_allocate(me, MACH_PORT_RIGHT_RECEIVE, &handover);
     mach_port_insert_right(me, handover, handover, MACH_MSG_TYPE_MAKE_SEND);
     task_set_special_port(me, TASK_BOOTSTRAP_PORT, handover);
+    const char *folder = ReplaceArguments(m);
     pid = fork();
     if (pid == 0) {
       mach_port_t mine = MACH_PORT_NULL;
       task_get_special_port(mach_task_self(), TASK_BOOTSTRAP_PORT, &mine);
-      BecomeApp(m, m->strings.address, fds, mine);
+      BecomeApp(folder, fds, mine);
       return 1;
     }
     error = pid < 0 ? errno : 0;
