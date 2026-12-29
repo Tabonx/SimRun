@@ -189,6 +189,8 @@ await step('nested pages', async () => {
   await button('Deeper').tap();
   await screen('button Level 2', 'heading Level 3', 'text Level 3');
   expect(String(await button('Back').tap({ timeout: 300 }).catch(e => e))).toMatch(/Similar: e\d+ button "Level 2" #BackButton/);
+  expect(String(await app.getByTestId('zq').tap({ timeout: 300 }).catch(e => e))).toContain('Nothing on screen has a similar identifier');
+  expect(String(await app.getByTestId('BckButton').tap({ timeout: 300 }).catch(e => e))).toMatch(/Similar: e\d+ button "Level 2" #BackButton/);
   for (const level of [2, 1]) {
     await app.getByTestId('BackButton').tap();
     await expect(app.getByRole('heading', { name: `Level ${level}` })).toBeVisible();

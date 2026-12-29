@@ -1,11 +1,17 @@
 // inspect.m — looking at a running app from outside: `simrun screenshot`, `inspect` (docs/inspect.md) and `webinspector`.
 #import "client.h"
+#import "diff.h"
 
 static int Screenshot(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *req = About(@"screenshot", rest[0], o);
   if (o[@"scale"] && [o[@"scale"] doubleValue] <= 0) {
     return FailWith(Error(@"usage", @"--scale takes the pixels per point, such as 1"), nil);
   }
+  CGRect clip;
+  if (o[@"clip"] && !SRReadArea(o[@"clip"], &clip)) {
+    return FailWith(Error(@"usage", @"--clip takes x,y,width,height in points"), nil);
+  }
+  req[@"clip"] = o[@"clip"] ? NSStringFromRect(clip) : nil;
   req[@"now"] = o[@"now"];
   req[@"scale"] = o[@"scale"] ? @([o[@"scale"] doubleValue]) : nil;
   NSDictionary *reply = Request(req, NO);
@@ -44,6 +50,7 @@ const Command ScreenshotCommand = {
   .help = @"Save a running app's screen once nothing moves on it, after 2 s at the latest.",
   .options = OPTIONS(PROFILE_OPTION,
                      { @"--scale", @"<pixels per point>", @"scale", @"at 1 it costs an agent least, and a pixel is where app.tap(x, y) points", kNumber },
+                     { @"--clip", @"<x,y,width,height>", @"clip", @"only this part of the screen, in points" },
                      { @"-o, --output", @"<file.png>", @"output", @"(default: ./<app>.png)" },
                      { @"--now", nil, @"now", @"as it is, moving or not" }),
   .least = 1,

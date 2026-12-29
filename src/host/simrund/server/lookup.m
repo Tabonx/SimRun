@@ -83,7 +83,7 @@ static NSArray<SRRequest *> *Matching(NSString *spec, NSString *profile, NSArray
                   Named(found), profile ? @"" : @" or --profile");
   } else if (last) {
     NSMutableDictionary *d = [[self describeExit:last] mutableCopy];
-    [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ isn't running: it %@", last.title, d[@"exit"][@"reason"])];
+    [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ isn't running: it %@. `simrun relaunch %d` starts it again", last.title, d[@"exit"][@"reason"], last.pid)];
     why = d;
   } else {
     why = SRError(@"no_such_app", @"No running app matches \"%@\"%@. %@", spec, where,

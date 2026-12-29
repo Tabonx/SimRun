@@ -46,7 +46,7 @@ static const double kMaxSliceMS = 10000;
 // awaits what `body` settles runs in here too. Nothing happens once the script has been cancelled.
 - (void)perform:(void (^)(void))body;
 - (BOOL)shouldStop;
-- (void)screenshotTo:(NSString *)path clip:(NSString *)clip then:(JSValue *)done;
+- (void)screenshotTo:(NSString *)path as:(NSDictionary *)options then:(JSValue *)done;
 @end
 
 void (^SRScriptScope(void))(dispatch_block_t body) {
@@ -156,8 +156,8 @@ static JSContext *SRContext(void) {
   SRInstallNetworkBindings(native);
   SRInstallSystemBindings(native);
   SRInstallWebBindings(native);
-  native[@"screenshot"] = ^(NSString *path, NSString *clip, JSValue *done) {
-    [gScript screenshotTo:path clip:clip then:done];
+  native[@"screenshot"] = ^(NSString *path, NSDictionary *options, JSValue *done) {
+    [gScript screenshotTo:path as:options then:done];
   };
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
     NSString *body = [[NSString alloc] initWithBytes:kModules[i].source length:*kModules[i].length encoding:NSUTF8StringEncoding];
@@ -202,7 +202,7 @@ static JSContext *SRContext(void) {
 }
 
 // done(path, error)
-- (void)screenshotTo:(NSString *)path clip:(NSString *)clip then:(JSValue *)done {
+- (void)screenshotTo:(NSString *)path as:(NSDictionary *)options then:(JSValue *)done {
   if (_ended) {   // so has the channel that carries the request
     [done callWithArguments:@[ @"", @"the script has finished" ]];
     return;
@@ -211,7 +211,9 @@ static JSContext *SRContext(void) {
   [_asked addObject:^(NSDictionary *answer) {
     [done callWithArguments:@[ answer[@"path"] ?: @"", answer[@"error"] ?: @"" ]];
   }];
-  NSData *ask = [NSJSONSerialization dataWithJSONObject:@{ @"id": @(_asked.count - 1), @"path": path, @"clip": clip } options:0 error:nil];
+  NSMutableDictionary *picture = [options mutableCopy];
+  [picture addEntriesFromDictionary:@{ @"id": @(_asked.count - 1), @"path": path }];
+  NSData *ask = [NSJSONSerialization dataWithJSONObject:picture options:0 error:nil];
   _emit(SR_SCRIPT_SCREENSHOT, [[NSString alloc] initWithData:ask encoding:NSUTF8StringEncoding]);
 }
 - (void)answer:(NSString *)json {

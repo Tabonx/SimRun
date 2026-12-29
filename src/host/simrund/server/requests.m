@@ -144,7 +144,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       @"conditions": Action(@selector(conditionsRequest:client:), @{ @"instance": String, @"profile?": String }),
       // { png, scale, moving? } once nothing moves or the wait for it ends, or at once with now. scale: pixels a point, at most and by default its own.
       @"screenshot": Action(@selector(screenshotRequest:client:), @{
-        @"instance": String, @"profile?": String, @"scale?": Number, @"now?": Bool,
+        @"instance": String, @"profile?": String, @"scale?": Number, @"now?": Bool, @"clip?": String,
       }),
       // { jpeg?, drawn }: a picture `height` pixels high that doesn't count as using the app. { unchanged } if it is still the one drawn at `since`.
       @"preview": Action(@selector(previewRequest:client:), @{ @"instance": String, @"height?": Number, @"since?": Number }),

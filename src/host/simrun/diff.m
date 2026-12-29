@@ -182,11 +182,11 @@ NSDictionary *SRDifference(NSString *before, NSString *after, BOOL exact, NSArra
     }
   };
   for (NSString *rect in ignore) {
-    double x, y, w, h;
-    if (sscanf(rect.UTF8String, "%lf,%lf,%lf,%lf", &x, &y, &w, &h) != 4) {
+    CGRect r;
+    if (!SRReadArea(rect, &r)) {
       return Wrong(loaded, @"--ignore takes x,y,width,height in points");
     }
-    leave(x, y, w, h);
+    leave(r.origin.x, r.origin.y, r.size.width, r.size.height);
   }
   if (!exact) {
     BOOL phone = MIN(a.width, a.height) < 600, homeButton = phone && MAX(a.width, a.height) < 700;
@@ -252,6 +252,15 @@ BOOL SRWriteImage(CGImageRef image, NSString *path) {
   BOOL written = CGImageDestinationFinalize(file);
   CFRelease(file);
   return written;
+}
+
+BOOL SRReadArea(NSString *text, CGRect *area) {
+  double x, y, w, h;
+  if (sscanf(text.UTF8String, "%lf,%lf,%lf,%lf", &x, &y, &w, &h) != 4) {
+    return NO;
+  }
+  *area = CGRectMake(x, y, w, h);
+  return YES;
 }
 
 static double Round(NSNumber *n) {

@@ -67,6 +67,11 @@ NSString *SRContainerOf(SRClaim *c) {
   utimes(SRContainerOf(r).fileSystemRepresentation, NULL);
 }
 
+- (NSDictionary *)noProfile:(NSString *)name of:(NSString *)ident {
+  NSArray<NSString *> *all = [SREnvironment profilesForIdentifier:ident];
+  return SRError(@"failed", @"%@ has no profile \"%@\". It has: %@", ident, name, all.count ? [all componentsJoinedByString:@", "] : @"none");
+}
+
 // The cfprefsd that all apps share keeps the preferences of a container by its path, also of one that is gone, and would
 // give them to a new one there: willUseContainerOf: stops it then, not now, as few names are used again.
 - (NSString *)deleteContainerOf:(NSString *)ident profile:(NSString *)profile {
@@ -153,7 +158,7 @@ NSString *SRContainerOf(SRClaim *c) {
       }
     }
     if (chosen.count == before) {
-      return SRError(@"failed", @"%@ has no profile \"%@\". It has: %@", ident, pattern, all.count ? [all componentsJoinedByString:@", "] : @"none");
+      return [self noProfile:pattern of:ident];
     }
   }
   NSMutableArray *deleted = [NSMutableArray array], *running = [NSMutableArray array], *problems = [NSMutableArray array];

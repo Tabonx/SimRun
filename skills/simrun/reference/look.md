@@ -1,10 +1,12 @@
 # Seeing it: screenshots, animations, layers, many states at once
 
 - `simrun screenshot MyApp --scale 1 -o /tmp/screen.png`, for layout, colors and images. A pixel is where `app.tap(x, y)`
-  taps, leave `--scale` out for detail. It waits until nothing moves, so don't sleep before it. In a script, between
-  steps: `await app.screenshot({ path: "/tmp/after-tap.png" })`.
+  taps. For detail leave `--scale` out and take a part with `--clip x,y,width,height`, in points. It waits until nothing
+  moves, so don't sleep before it. In a script, between steps: `await app.screenshot({ path: "/tmp/after-tap.png" })`.
 - `simrun diff before.png after.png` says whether two screenshots show the same, and where not. It ignores the status bar, a
   caret and rendering noise.
+- `simrun sheet -o /tmp/both.png before=a.png after=b.png` puts pictures side by side in one, to look at them together.
+  `--clip` takes the same part of each, in their pixels, and `--height` enlarges it.
 - `simrun eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
   of what moved, each with its time. `--video push.mp4` films it. Launch with `--clock manual` to get every frame.
 - `simrun set MyApp animations=0.1` makes animations ten times slower while timers and the network keep their time, to film

@@ -8,6 +8,9 @@ enum { kDiffGap = 20 };
 // changes marked.
 NSString *PictureDifference(NSString *before, NSString *after, NSString *diff, BOOL exact);
 
-// Draws the pictures, each { path, label }, smaller if they are large, into as few sheets as they fit, <path>.png or <path>-1.png and so on,
-// `columns` in a row at most. Returns their paths; nil if they can't be written.
-NSArray<NSString *> *WriteSheets(NSArray<NSDictionary *> *pictures, NSUInteger columns, NSString *path);
+enum { kSheetSide = 2000 };   // pixels at most: what a model sees without scaling it down
+
+// Draws the pictures, each { path, label, clip: a part of it, as an NSValue }, into as few sheets as they fit, <path>.png or
+// <path>-1.png and so on, `columns` in a row at most. Each is `height` pixels high, 0: smaller if it is large. Returns their
+// paths; nil if they can't be written.
+NSArray<NSString *> *WriteSheets(NSArray<NSDictionary *> *pictures, NSUInteger columns, double height, NSString *path);

@@ -145,8 +145,9 @@ class Launching(unittest.TestCase):
         self.assertEqual(simrun("logs", "FailTest").stdout, "FailTest: \n")
 
     def test_says_that_options_go_before_the_app(self):
-        done = simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "--detach")
-        self.assertIn("--detach comes after the app", done.stderr)
+        done = simrun("run", "--headless", "--mute", FAIL_TEST, "exit", "--detach", "-p", "other", "-x")
+        for option, warned in (("--detach", True), ("-p", True), ("-x", False)):
+            self.assertEqual(f"{option} comes after the app" in done.stderr, warned, done.stderr)
 
     def test_never_draws(self):
         self.failure("timeout", 5, "--timeout", "2", FAIL_TEST, "blank")
@@ -349,6 +350,25 @@ class Scripts(unittest.TestCase):
             self.assertIn("nothing of the screen is in the clip", clip("{ x: 5000, y: 0, width: 30, height: 30 }").stderr)
             self.assertIn("screenshot takes", clip("{ x: 5, y: 0, width: 30 }").stderr)
 
+    def test_saves_the_screen_at_a_scale(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def width(scale):
+                done = simrun("eval", "FailTest", f"await app.screenshot({{ path: 'small.png', scale: {scale} }}); return app.screen()", "--json", cwd=folder)
+                with open(os.path.join(folder, "small.png"), "rb") as f:
+                    return struct.unpack(">I", f.read(20)[16:])[0], json.loads(done.stdout).get("value")
+            pixels, screen = width(1)
+            self.assertEqual(pixels, screen["width"])
+            self.assertEqual(width(99)[0], screen["width"] * screen["scale"])
+            for wrong in ("0", "Infinity", "'1'"):
+                self.assertIn("screenshot takes", simrun("eval", "FailTest", f"app.screenshot({{ path: 'x.png', scale: {wrong} }})", cwd=folder).stderr)
+
+    def test_measures_how_long_something_takes(self):
+        took = float(simrun("eval", "FailTest", "const start = performance.now(); await sleep(200); return performance.now() - start").stdout)
+        self.assertTrue(200 <= took < 2000, took)
+
+    def test_lists_the_classes_there_are(self):
+        self.assertIn("UIButton", simrun_json("eval", "FailTest", "objc.classes('UIButton')")[1]["value"])
+
     def test_screenshot_waits_until_nothing_moves_or_says_that_it_does(self):
         self.addCleanup(simrun, "quit", "SUI")
         for options, moves in (("--clock", "0.2"), False), (("--set", "animations=0.1"), True):
@@ -362,6 +382,8 @@ class Scripts(unittest.TestCase):
                 warning = simrun("screenshot", "SUI", "-o", pushing).stderr
                 if moves:
                     self.assertIn("hadn't come to rest", warning)
+                    from_script = simrun("eval", "SUI", f"app.screenshot({{ path: '{pushed}' }})")
+                    self.assertEqual((from_script.stdout.strip(), "hadn't come to rest" in from_script.stderr), (pushed, True))
                     self.assertNotIn("moving", simrun_json("screenshot", "SUI", "--now", "-o", pushing)[1])
                     continue
                 self.assertEqual(warning, "")
@@ -371,6 +393,15 @@ class Scripts(unittest.TestCase):
 
     def test_says_whose_a_name_is(self):
         self.assertIn("(it is app.waitForIdle)", simrun("eval", "FailTest", "waitForIdle()").stderr)
+
+    def test_suggests_nothing_for_an_element_without_a_name(self):
+        view = "const v = objc.send(objc.send('UIButton', 'alloc'), 'init'); objc.send(v, 'setFrame:', { x: 20, y: 300, width: 90, height: 40 });"
+        add = "objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'addSubview:', v);"
+        find = "const why = await app.getByText('zq').tap({ timeout: 100 }).catch(String); objc.send(v, 'removeFromSuperview'); return [before, why]"
+        status, reply = simrun_json("eval", "FailTest", f"{view} {add} const before = await app.snapshot(); {find}")
+        self.assertEqual(status, 0, reply)
+        self.assertRegex(reply["value"][0], r"(?m)^ *e\d+ button$")
+        self.assertIn("Nothing on screen has a similar name", reply["value"][1])
 
     def test_result(self):
         status, reply = simrun_json("eval", "FailTest", "console.log('a', 1); return { list: [1, null], text: 'x' }")
@@ -454,6 +485,11 @@ class Exits(unittest.TestCase):
             for script in scripts:
                 said = script.communicate(timeout=30)[1]
                 self.assertEqual(script.returncode, 6, said)
+
+    def test_says_how_to_start_an_app_again_that_has_quit(self):
+        pid = launch(FAIL_TEST)[1]["pid"]
+        simrun("quit", "FailTest")
+        self.assertIn(f"`simrun relaunch {pid}` starts it again", simrun("eval", str(pid), "1").stderr)
 
     def test_says_that_an_app_has_gone_that_a_command_waits_for(self):
         picture = os.path.join(os.path.dirname(FAIL_TEST), "screen.png")
@@ -546,6 +582,7 @@ class Exits(unittest.TestCase):
         overview = simrun("help").stdout
         self.assertLess(overview.count("\n"), 50)
         self.assertIn("--camera-loop", simrun("help", "all").stdout)
+        self.assertRegex(simrun("--version").stdout, r"^SimRun \d+\.\d+.*, /.*/SimRun\.app\n$")
         self.assertEqual(simrun("help", "state", "save", "--json").stdout, simrun("state", "save", "--help").stdout)
         open_end, stdin = socket.socketpair()   # as an agent's shell has it
         with open_end, stdin:

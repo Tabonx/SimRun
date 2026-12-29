@@ -30,7 +30,7 @@ NSString *RunRequest(NSMutableDictionary *o, NSMutableArray<NSString *> *rest, B
     return @"a capture doesn't record: record a run with simrun run --record <file.har>, then capture with --replay <file.har>";
   }
   for (NSString *arg in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
-    if (FindOption(gCommand, arg) && ([arg hasPrefix:@"--"] || capture)) {
+    if (FindOption(gCommand, arg)) {
       fprintf(stderr, "simrun: %s comes after the app, so the app gets it. Options of simrun go before the app\n", arg.UTF8String);
     }
   }

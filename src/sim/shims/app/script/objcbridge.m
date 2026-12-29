@@ -217,8 +217,8 @@ void SRInstallObjCBindings(JSValue *native) {
     Class *cs = objc_copyClassList(&n);
     NSMutableArray *r = [NSMutableArray array];
     for (unsigned i = 0; i < n; i++) {
-      NSString *s = NSStringFromClass(cs[i]);
-      if (!f.length || [s rangeOfString:f options:NSCaseInsensitiveSearch].location != NSNotFound) {
+      NSString *s = NSStringFromClass(cs[i]);   // nil for one of SpringBoard's on iOS 26.5
+      if (s && (!f.length || [s rangeOfString:f options:NSCaseInsensitiveSearch].location != NSNotFound)) {
         [r addObject:s];
       }
     }

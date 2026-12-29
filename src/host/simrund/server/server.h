@@ -287,6 +287,7 @@ NSString *SRContainerOf(SRClaim *c);   // its data container
 @interface SRServer (Profiles)
 - (void)willUseContainerOf:(SRRequest *)r;
 - (void)didUseContainerOf:(SRRequest *)r;
+- (NSDictionary *)noProfile:(NSString *)name of:(NSString *)ident;   // the error, with those there are
 - (NSString *)deleteContainerOf:(NSString *)ident profile:(NSString *)profile;   // in which it doesn't run; or why it can't
 - (void)deleteUnusedProfiles;
 - (void)deleteOldCaches;
