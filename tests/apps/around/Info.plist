@@ -7,6 +7,10 @@
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>CFBundleVersion</key><string>1</string>
+<key>CFBundleIcons</key><dict>
+  <key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconName</key><string>Cake</string></dict>
+  <key>CFBundleAlternateIcons</key><dict><key>Night</key><dict><key>CFBundleIconName</key><string>Night</string></dict></dict>
+</dict>
 <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 <key>UILaunchScreen</key><dict/>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>

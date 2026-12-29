@@ -366,6 +366,9 @@ void SRSpringBoardStart(void) {
     SRHIDTakeTouches();
     reply(nil, nil);
   });
+  SRSystemOn(@"settings", ^(NSDictionary *args, SRSystemReply reply) {
+    reply(nil, SRSettingsChange(args));
+  });
   SRSystemOn(@"display-names", ^(NSDictionary *args, SRSystemReply reply) {
     [[[SRRenderServer() displays] firstObject] setSystemIdentifiers:[NSSet setWithArray:args[@"names"]]];
     reply(nil, nil);

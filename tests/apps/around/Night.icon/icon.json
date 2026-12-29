@@ -1,0 +1,28 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.12,0.16,0.35,1"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.02,0.02,0.05,1"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "shape.svg",
+          "name": "shape"
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

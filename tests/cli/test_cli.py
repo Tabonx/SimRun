@@ -338,6 +338,17 @@ class Scripts(unittest.TestCase):
             with open(path, "rb") as f:
                 self.assertEqual(f.read(4), b"\x89PNG")
 
+    def test_saves_a_part_of_the_screen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def clip(area):
+                return simrun("eval", "FailTest", f"await app.screenshot({{ path: 'part.png', clip: {area} }}); return app.screen().scale", cwd=folder)
+            for area, size in (("{ x: 10, y: 20, width: 30, height: 40 }", (30, 40)), ("{ x: -20, y: -10, width: 30, height: 30 }", (10, 20))):
+                scale = float(clip(area).stdout)
+                with open(os.path.join(folder, "part.png"), "rb") as f:
+                    self.assertEqual(struct.unpack(">II", f.read(24)[16:]), tuple(n * scale for n in size))
+            self.assertIn("nothing of the screen is in the clip", clip("{ x: 5000, y: 0, width: 30, height: 30 }").stderr)
+            self.assertIn("screenshot takes", clip("{ x: 5, y: 0, width: 30 }").stderr)
+
     def test_screenshot_waits_until_nothing_moves_or_says_that_it_does(self):
         self.addCleanup(simrun, "quit", "SUI")
         for options, moves in (("--clock", "0.2"), False), (("--set", "animations=0.1"), True):

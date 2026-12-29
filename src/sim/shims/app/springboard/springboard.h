@@ -40,7 +40,12 @@ SR_HIDDEN void SRShellReplace(NSString *class, NSString *selector, id block);
 SR_HIDDEN void SRShellAround(NSString *class, NSString *selector, id (^make)(IMP original, SEL selector));
 SR_HIDDEN NSString *SRShellAppID(void);
 SR_HIDDEN void SRShellAskApp(NSString *operation, NSDictionary *args);
+SR_HIDDEN void SRShellQuestion(NSDictionary *question, SRSystemReply reply);   // an alert: a CFUserNotification's keys, the response's number
 SR_HIDDEN void SRHomeStart(void);   // home.m
+
+// look.m: the app's own icon, and how the Home Screen looks.
+SR_HIDDEN void SRLookServe(void);
+SR_HIDDEN void SRLookChanged(NSDictionary<NSString *, NSString *> *settings);
 
 // content.m: the processes that draw in SpringBoard's windows.
 SR_HIDDEN extern NSString *const SRContentService;

@@ -34,8 +34,8 @@ static CGContextRef Canvas(size_t w, size_t h, double gray) CF_RETURNS_RETAINED 
 }
 
 // ---------------------------------------------------------------- comparing
-NSString *PictureDifference(NSString *before, NSString *after, NSString *diff) {
-  NSDictionary *found = SRDifference(before, after, NO, nil);
+NSString *PictureDifference(NSString *before, NSString *after, NSString *diff, BOOL exact) {
+  NSDictionary *found = SRDifference(before, after, exact, nil);
   NSArray<NSDictionary *> *regions = found[@"regions"];
   if (found[@"error"] || !regions.count) {
     return found[@"error"];
@@ -88,7 +88,7 @@ NSArray<NSString *> *WriteSheets(NSArray<NSDictionary *> *pictures, NSUInteger c
     if (!image) {
       continue;
     }
-    double shrink = MIN((double)kTall / CGImageGetHeight(image), (double)(kMost - 2 * kGap) / CGImageGetWidth(image));
+    double shrink = MIN(MIN((double)kTall / CGImageGetHeight(image), (double)(kMost - 2 * kGap) / CGImageGetWidth(image)), 1);
     double w = round(CGImageGetWidth(image) * shrink), h = round(CGImageGetHeight(image) * shrink);
     if (column == columns || x + w + kGap > kMost) {
       x = kGap;

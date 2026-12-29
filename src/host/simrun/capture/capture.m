@@ -14,6 +14,7 @@
 @property NSDictionary<NSString *, NSString *> *settings;
 @property NSArray<NSString *> *args;
 @property NSString *openURL, *waitFor, *script;
+@property NSString *icon;                   // the alternate icon in the picture, "" for the primary one; nil: the picture is of a screen
 @property NSString *error;                  // why there is no picture
 @property BOOL timedOut;
 @property BOOL moving, isNew;               // it never stood still; the earlier capture doesn't have it
@@ -125,6 +126,11 @@ static NSString *Path(NSString *folder, Shot *shot, NSString *end) {
 static NSArray<NSString *> *Ends(void) {
   return @[ @".png", @".txt", @"-failed.png", @"-diff.png" ];
 }
+static void RemoveFiles(NSString *folder, Shot *shot) {
+  for (NSString *end in Ends()) {
+    [NSFileManager.defaultManager removeItemAtPath:Path(folder, shot, end) error:nil];
+  }
+}
 static BOOL IsSheet(NSString *file) {
   return [file rangeOfString:@"^sheet(-[0-9]+)?\\.png$" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].length > 0;
 }
@@ -150,8 +156,8 @@ static NSString *NameProblem(NSArray<Shot *> *shots) {
   return nil;
 }
 
-// Runs the app and takes the picture, or sets shot.error.
-static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
+// Runs the app for the picture. SimRun's answer
+static NSDictionary *Launch(Shot *shot, NSDictionary *run, double timeout) {
   NSMutableDictionary *req = [run mutableCopy];
   NSMutableArray *env = [run[@"env"] mutableCopy], *settings = [NSMutableArray array];
   for (NSString *key in shot.settings) {
@@ -164,9 +170,17 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
   req[@"profile"] = shot.profile;
   req[@"launch"] = shot.openURL ? Opening(shot.openURL) : run[@"launch"];
   req[@"waitFor"] = shot.waitFor ? Target(shot.waitFor) : run[@"waitFor"];
-  double timeout = run[@"timeout"] ? [run[@"timeout"] doubleValue] : 60;
+  return Ask(req, YES, timeout + 60, nil);
+}
+static double Timeout(NSDictionary *run) {
+  return run[@"timeout"] ? [run[@"timeout"] doubleValue] : 60;
+}
+
+// Runs the app and takes the picture, or sets shot.error.
+static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
+  double timeout = Timeout(run);
   shot.error = nil;
-  NSDictionary *app = Ask(req, YES, timeout + 60, nil), *done = app;
+  NSDictionary *app = Launch(shot, run, timeout), *done = app;
   if (!app[@"pid"]) {
     shot.timedOut = [app[@"code"] isEqual:@"timeout"];
     shot.error = [app[@"error"] stringByAppendingString:app[@"exit"] ? CrashText(app[@"exit"]) : @""];
@@ -201,6 +215,74 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
   shot.timedOut = [done[@"code"] isEqual:@"timeout"];
   shot.error = error;
   Request(@{ @"action": @"quit", @"instance": pid }, NO);
+}
+
+// ---------------------------------------------------------------- icons
+static NSArray<NSDictionary *> *ReadIcons(NSString *app, NSString **problem) {   // as states, but with an icon and a look
+  NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Info.plist"]];
+  NSString *primary = nil;
+  NSMutableSet<NSString *> *others = [NSMutableSet set];
+  for (NSString *key in @[ @"CFBundleIcons", @"CFBundleIcons~ipad" ]) {
+    NSDictionary *icons = [info[key] isKindOfClass:NSDictionary.class] ? info[key] : nil, *first = icons[@"CFBundlePrimaryIcon"];
+    if ([first isKindOfClass:NSDictionary.class]) {
+      primary = first[@"CFBundleIconName"] ?: primary ?: @"AppIcon";
+    }
+    for (NSString *name in icons[@"CFBundleAlternateIcons"]) {   // a dictionary by name, or an array of names
+      [others addObject:name];
+    }
+  }
+  if (!primary) {
+    *problem = [NSString stringWithFormat:@"%@ has no icon", app.lastPathComponent];
+    return nil;
+  }
+  NSMutableArray *states = [NSMutableArray array];
+  NSArray *names = [others.allObjects sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
+  for (NSString *icon in [@[ @"" ] arrayByAddingObjectsFromArray:names]) {
+    for (NSString *look in @[ @"default", @"dark", @"clear-light", @"clear-dark", @"tinted-light", @"tinted-dark" ]) {
+      NSString *shown = icon.length ? icon : primary;
+      [states addObject:@{ @"name": [NSString stringWithFormat:@"%@ %@", shown, look], @"icon": icon, @"set": @{ @"home-icons": look } }];
+    }
+  }
+  return states;
+}
+
+static NSString *const kIcons = @"await system.background();"
+  "const bundle = objc.send('NSBundle', 'mainBundle');"
+  "const name = ['CFBundleDisplayName', 'CFBundleName'].map(key => objc.send(bundle, 'objectForInfoDictionaryKey:', key)).find(Boolean);"
+  "const icon = springboard.getByRole('element', { name, exact: true }).first();"
+  "const place = async () => { const { x, y, width } = (await icon.info({ timeout: 60000 })).frame; return [x, y, width] };"
+  "let shown;"
+  "for (const { name, look, path } of shots) {"
+  "  if (name !== shown) { await system.perform('icon', name ? { name } : {}); shown = name }"
+  "  await app.set({ 'home-icons': look });"
+  "  for (let at, now = await place(); String(at) !== String(now); now = await place()) {"   // SpringBoard may still lay out
+  "    at = now;"
+  "    await app.waitForIdle({ quiet: 500, timeout: 10000 });"
+  "    await app.screenshot({ path, clip: { x: at[0] - 4, y: at[1] - 4, width: at[2] + 8, height: at[2] + 8 } });"
+  "  }"
+  "}";
+
+// One run of the app shows them all, one after another: SpringBoard takes seconds to start.
+static void TakeIcons(NSArray<Shot *> *shots, NSDictionary *run, NSString *folder) {
+  double timeout = Timeout(run) + 5 * shots.count;
+  NSDictionary *app = Launch(shots[0], run, timeout), *done = app;
+  if (app[@"pid"] && !app[@"error"]) {
+    NSMutableArray *wanted = [NSMutableArray array];
+    for (Shot *shot in shots) {
+      [wanted addObject:@{ @"name": shot.icon, @"look": shot.settings[@"home-icons"], @"path": Path(folder, shot, @".png") }];
+    }
+    NSData *json = [NSJSONSerialization dataWithJSONObject:wanted options:0 error:nil];
+    NSString *script = [NSString stringWithFormat:@"const shots = %@;\n%@", [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding], kIcons];
+    done = Ask(@{ @"action": @"eval", @"instance": [app[@"pid"] description], @"source": script, @"timeout": @(timeout) }, NO, timeout + 30, nil);
+  }
+  for (Shot *shot in shots) {
+    if (![NSFileManager.defaultManager fileExistsAtPath:Path(folder, shot, @".png")]) {
+      shot.error = done[@"exception"] ?: ErrorText(done) ?: @"no picture";
+    }
+  }
+  if (app[@"pid"]) {
+    Request(@{ @"action": @"quit", @"instance": [app[@"pid"] description] }, NO);
+  }
 }
 
 // ---------------------------------------------------------------- an earlier capture
@@ -251,7 +333,7 @@ static void Compare(Shot *shot, NSString *folder, NSString *earlier) {
     NSString *more = [NSString stringWithFormat:@"and %lu more", changes.count - 12];
     [changes replaceObjectsInRange:NSMakeRange(12, changes.count - 12) withObjectsFromArray:@[ more ]];
   }
-  NSString *where = PictureDifference(before, after, Path(folder, shot, @"-diff.png"));
+  NSString *where = PictureDifference(before, after, Path(folder, shot, @"-diff.png"), shot.icon != nil);
   if (where) {
     [changes addObject:[@"the picture " stringByAppendingString:where]];
   }
@@ -308,7 +390,14 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (!problem && run[@"only"] && !run[@"states"]) {
     problem = @"--only goes with -f <states.js>, which names the states";
   }
-  NSArray<NSDictionary *> *states = problem ? nil : run[@"states"] ? ReadStates(run[@"states"], &problem) : @[ @{ @"name": NSNull.null } ];
+  BOOL icons = [run[@"icons"] boolValue];
+  if (!problem && icons && (run[@"states"] || run[@"profile"])) {
+    problem = @"--icons takes the icons that the app declares: it goes with neither -f nor -p";
+  }
+  if (!problem && icons && [[run[@"set"] componentsJoinedByString:@"\n"] rangeOfString:@"(?m)^(home-icons|springboard)=" options:NSRegularExpressionSearch].length) {
+    problem = @"--icons sets how the Home Screen looks and comes up: it goes with neither --set home-icons nor --set springboard";
+  }
+  NSArray<NSDictionary *> *states = problem ? nil : icons ? ReadIcons([run[@"argv"] firstObject], &problem) : run[@"states"] ? ReadStates(run[@"states"], &problem) : @[ @{ @"name": NSNull.null } ];
   NSString *given = run[@"folder"], *folder = problem ? nil : AbsolutePath(given), *earlier = run[@"against"] ? AbsolutePath(run[@"against"]) : nil;
   if (earlier && [earlier isEqual:folder]) {
     problem = @"--against takes the folder of an earlier capture, not that of this one";
@@ -320,7 +409,7 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSUInteger jobs = run[@"jobs"] ? (NSUInteger)MAX([run[@"jobs"] integerValue], 1) : MIN(MAX(NSProcessInfo.processInfo.activeProcessorCount / 2, 1), 8);
   NSArray *variants = problem ? nil : Variants(devices, run[@"set"]);
   NSString *app = [run[@"argv"] firstObject], *from = run[@"profile"];
-  [run removeObjectsForKeys:@[ @"folder", @"states", @"only", @"devices", @"jobs", @"against", @"set", @"profile", @"device" ]];
+  [run removeObjectsForKeys:@[ @"folder", @"icons", @"states", @"only", @"devices", @"jobs", @"against", @"set", @"profile", @"device" ]];
   run[@"while"] = @(getpid());   // also when it is killed
 
   NSString *this = [@"capture-" stringByAppendingString:[NSUUID.UUID.UUIDString substringToIndex:8].lowercaseString];
@@ -339,9 +428,13 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
       shot.state = name;
       shot.device = variant[@"device"];
       NSMutableDictionary *settings = [@{ @"time": @"9:41" } mutableCopy];   // or no two pictures are the same
+      if (icons) {
+        settings[@"home-wallpaper"] = @"#AFAEB3";
+      }
       [settings addEntriesFromDictionary:state[@"set"] ?: @{}];
       [settings addEntriesFromDictionary:variant[@"settings"]];
       shot.settings = settings;
+      shot.icon = state[@"icon"];
       shot.args = state[@"args"];
       shot.openURL = state[@"openURL"] == NSNull.null ? nil : state[@"openURL"];
       shot.waitFor = state[@"waitFor"] == NSNull.null ? nil : state[@"waitFor"];
@@ -373,7 +466,24 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
   NSOperationQueue *queue = [NSOperationQueue new];
   queue.maxConcurrentOperationCount = (NSInteger)jobs;
-  for (Shot *shot in shots) {
+  if (icons) {
+    for (NSUInteger v = 0; v < variants.count; v++) {
+      NSIndexSet *of = [shots indexesOfObjectsPassingTest:^BOOL(Shot *shot, NSUInteger i, BOOL *stop) {
+        return i % variants.count == v;
+      }];
+      NSArray<Shot *> *taken = [shots objectsAtIndexes:of];
+      for (Shot *shot in taken) {
+        RemoveFiles(folder, shot);
+      }
+      TakeIcons(taken, run, folder);
+      for (Shot *shot in taken) {
+        if (!shot.error && earlier) {
+          Compare(shot, folder, earlier);
+        }
+      }
+    }
+  }
+  for (Shot *shot in icons ? @[] : shots) {
     [queue addOperationWithBlock:^{
       for (int try = 0; try < 2; try++) {   // what comes late, such as a photo, is there the second time
         if (try) {
@@ -387,9 +497,7 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
           shot.profile = again;
           shot.changes = nil;
         }
-        for (NSString *end in Ends()) {
-          [NSFileManager.defaultManager removeItemAtPath:Path(folder, shot, end) error:nil];
-        }
+        RemoveFiles(folder, shot);
         Take(shot, run, folder);
         if (!shot.error && earlier) {
           Compare(shot, folder, earlier);
@@ -416,7 +524,7 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
       [NSFileManager.defaultManager removeItemAtPath:[folder stringByAppendingPathComponent:old] error:nil];
     }
   }
-  NSArray *sheets = WriteSheets(pictures, variants.count > 1 ? variants.count : NSUIntegerMax, [folder stringByAppendingPathComponent:@"sheet"]) ?: @[];
+  NSArray *sheets = WriteSheets(pictures, icons ? 6 : variants.count > 1 ? variants.count : NSUIntegerMax, [folder stringByAppendingPathComponent:@"sheet"]) ?: @[];
   double seconds = round((CFAbsoluteTimeGetCurrent() - start) * 10) / 10;
   int status = failed || changed ? kFailed : kOK;
   NSString *page = WritePage(folder, app, earlier, shots);
@@ -464,6 +572,7 @@ const Command CaptureCommand = {
           @"     menu: { args: ['-demo'], run: async () => { await app.getByText('More').tap() } } })",
   .options = OPTIONS({ @"-o, --output", @"<folder>", @"folder", @"gets <state>.png, its text <state>.txt, sheet.png (or sheet-1.png and so on) with them all, and simrun-capture.html to browse them" },
                      { @"-f, --file", @"<states.js>", @"states", @"the states" },
+                     { @"--icons", nil, @"icons", @"instead of states: the app's icon and its alternate icons on the Home Screen, each default, dark, clear and tinted" },
                      { @"--only", @"<state>", @"only", @"just these ('menu-*', repeatable)", kRepeated },
                      { @"--against", @"<folder>", @"against", @"what differs from an earlier capture, in text and picture, with <state>-diff.png" },
                      { @"-j, --jobs", @"<n>", @"jobs", @"this many at once (default: 8 at most)", kNumber }),
