@@ -1,8 +1,8 @@
 # Code style
 
 - Always use braces around control-flow bodies (`if`, `else`, `for`, `while`, and `do`), even for a single statement. Conventional `else if` chains are allowed.
-- `make format` formats the lines you changed, but not macro definitions and JavaScript. Follow the rules there by hand.
 - Put each statement on its own line.
+- Write the rest like the code around it. No formatter knows this style.
 
 # Working on SimRun
 
