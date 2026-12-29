@@ -55,6 +55,7 @@ void SRLog(NSString *fmt, ...) {
   signal(SIGPIPE, SIG_IGN);
   _sigSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
   dispatch_source_set_event_handler(_sigSource, ^{
+    LOG(@"stopped by SIGTERM");
     [self end];
   });
   dispatch_resume(_sigSource);

@@ -11,7 +11,10 @@
   `simrun hub` opens the overview by checkout. Ended shows the latest 50 runs across servers, crashes first.
   A run that ended with its server has no recorded end time.
 - **`simrun logs MyApp`** shows the app's stdout and stderr, also after it has exited, and then why it did. For `NSLog` and
-  `os_log`, launch it with `OS_ACTIVITY_DT_MODE=1` in the environment.
+  `os_log`, launch it with `OS_ACTIVITY_DT_MODE=1` in the environment, and for the level debug also with
+  `OS_ACTIVITY_MODE=debug`.
+- **To profile an app,** record with `xcrun xctrace record --template 'Time Profiler' --all-processes --time-limit 10s` and look
+  at its process. `--attach` finds no app in SimRun, neither by pid nor by name.
 - **`simrun crash MyApp`** says again why it crashed last, with the backtrace.
 - **`--json`** works with every command. Exit statuses: 0 done, 1 script failed, 2 wrong arguments, 3 SimRun isn't running,
   4 no such app, 5 timed out, 6 the app exited or crashed, 7 it couldn't be started, 8 the change needs a relaunch.

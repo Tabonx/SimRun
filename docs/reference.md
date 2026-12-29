@@ -105,7 +105,8 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 - macOS can stop at 25 reports for one executable name. Then run the app under another name, or under lldb.
 - An exception is shown where it was thrown. Its reason is on the app's stderr, as macOS's report leaves it out for Simulator
   processes.
-- `os_log` messages go nowhere, there is no logd. `OS_ACTIVITY_DT_MODE=1` prints them to stderr.
+- `os_log` messages go nowhere, there is no logd. `OS_ACTIVITY_DT_MODE=1` prints them to stderr,
+  with `OS_ACTIVITY_MODE=debug` also those of the level debug.
 - Any signal counts but SIGTERM, SIGINT, SIGHUP, SIGPIPE and SimRun's own SIGKILL. The newest 50 are in `crashes/` beside SimRun's
   log.
 - `tools/crash.py <process>` prints the latest report of any process, such as a daemon.
@@ -142,6 +143,7 @@ environment of its `simrun run`, or of its Run sheet. Neither gets the variables
 | `SCRIPT_PRELOAD=1` | load accessibility after the first frame, as `--headless` does |
 | `SIMFB_CHECK=1` | report stale pixels, and buffers overwritten while on screen |
 | `OS_ACTIVITY_DT_MODE=1` | `os_log` and `NSLog` on stderr |
+| `OS_ACTIVITY_MODE=debug` | with it, the level debug too |
 
 `<MODULE>_DISABLE=1` leaves a module of `app.dylib` out: `LOCALE`, `STATUSBAR`, `KEYBOARD`, `PBOARD`, `DRAG`, `DOCPICKER`,
 `KEYCHAIN`, `NETWORK`, `WEBKIT`, `SCRIPT`, `CAMERA`, `MOTION`, `RELOAD`, `CONFORMANCES`. The app then behaves as in Apple's

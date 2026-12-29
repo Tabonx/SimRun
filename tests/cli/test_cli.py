@@ -1032,6 +1032,24 @@ class Server(unittest.TestCase):
             shutil.rmtree(nested)
         self.gives_way(put_outside)
 
+    def test_is_no_child_of_the_client_that_starts_it_and_logs_a_sigterm(self):
+        simrun("stop")
+        client = subprocess.Popen([SANDBOX, "run", "--headless", "--mute", "-p", "no-child", SUI], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(client.wait)
+        self.addCleanup(client.kill)
+        deadline = time.time() + 30
+        while (status := simrun_json("status")[1]).get("appCount") != 1:
+            self.assertLess(time.time(), deadline)
+            time.sleep(0.1)
+        self.assertIsNone(client.poll())
+        parent = subprocess.run(["ps", "-o", "ppid=", "-p", str(status["pid"])], capture_output=True, text=True).stdout
+        self.assertEqual(parent.strip(), "1")
+        os.kill(status["pid"], signal.SIGTERM)
+        client.wait(30)
+        environment = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout
+        with open(re.search(r"SIMRUND_LOG=(\S+)", environment)[1], errors="replace") as log:
+            self.assertIn("[simrund] stopped by SIGTERM", log.read())
+
     def test_a_build_is_an_app_of_its_own(self):
         with open(os.path.join(ROOT, "resources", "Info.plist"), "rb") as file:
             installed = plistlib.load(file)
