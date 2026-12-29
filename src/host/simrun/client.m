@@ -9,6 +9,7 @@
 #include <mach-o/dyld.h>
 #include <spawn.h>
 #include <sys/file.h>
+#include <sys/wait.h>
 
 extern char **environ;
 
@@ -193,6 +194,8 @@ static BOOL IsForServer(const char *variable) {
 // inherit its environment, also in later runs of others, so it gets only what is for it. It is responsible for itself, as when
 // it is opened from Finder: macOS asks for (and keeps) privacy permissions, the microphone's and others, for SimRun
 // and its apps, not for the terminal that ran simrun.
+// It is never our child: what runs an agent may kill all it has seen among the agent's descendants when the session ends, and
+// the apps of all others would go with it.
 static NSDictionary *StartServer(void) {
   char server[PATH_MAX];
   if (FindServer(server, sizeof server)) {
@@ -225,8 +228,16 @@ static NSDictionary *StartServer(void) {
     }
   }
   char *argv[] = { server, "--serve", NULL };
-  pid_t pid;
-  int r = posix_spawn(&pid, server, &fa, &at, argv, env);
+  int r, status;
+  pid_t between = fork();
+  if (between == 0) {
+    _exit(posix_spawn(NULL, server, &fa, &at, argv, env));
+  }
+  if (between < 0) {
+    r = errno;
+  } else {
+    r = waitpid(between, &status, 0) == between && WIFEXITED(status) ? WEXITSTATUS(status) : ECHILD;
+  }
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&at);
   free(env);
