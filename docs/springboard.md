@@ -50,13 +50,15 @@ shows the Home Screen, the Lock Screen or the app.
 ## The app's icon
 
 `look.m` gives SpringBoard the alternate icon and the look of all icons (`simrun set home-…`). Over the same wallpaper, the
-pictures are the Simulator's pixel for pixel on iOS 27.3. Only in Tinted Light, 0.6 % of the pixels differ, by 3 of 255 at most.
+pictures are the Simulator's pixel for pixel on iOS 27.3. Only in Tinted Light, 0.2 % of the pixels differ, by 2 of 255 at most.
 
 - lsd keeps one alternate icon for all profiles. So the name stays in the app's container (`Library/SimRun/AlternateIcon`), and
   SpringBoard draws that icon itself instead of asking iconservicesagent, which would ask lsd.
 - iOS changes the icon, then tells the user. The app's call returns once they tap OK. Without `springboard=on` it returns at once.
 - PosterBoard would keep the look and the wallpaper. `look.m` answers for it from the settings, and what the user chooses in
   Customise becomes settings of the app, until it ends.
+- Tinted icons are white without `home-tint`. iOS takes the color the wallpaper suggests, and for a photo that is the color of the
+  Lock Screen's clock, not one of the picture. An Apple wallpaper can bring its own: that of iOS 26.5 is blue.
 - `capture --icons` takes all pictures of one run, as each run would start its own SpringBoard.
 
 ## LaunchServices

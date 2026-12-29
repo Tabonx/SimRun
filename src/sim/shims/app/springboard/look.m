@@ -9,7 +9,6 @@
 + (id)stateWithTintColorStyle:(id)color suggestedTintColor:(id)suggested tintSource:(id)source isHomeScreenDimmed:(BOOL)dimmed
                      iconSize:(NSString *)size iconStyle:(NSString *)style iconStyleVariant:(NSString *)variant
     lastUserSelectedVariantForStyleTypeOption:(id)last;
-- (instancetype)initWithHue:(double)hue saturation:(double)saturation luminanceValue:(double)luminance;
 - (id)copyWithVariatedColor:(UIColor *)color NS_RETURNS_RETAINED;
 - (instancetype)initWithStyle:(NSInteger)style;
 - (void)_postersStyleStateDidChange;
@@ -18,7 +17,6 @@
 - (void)reloadIconImage;
 - (NSString *)displayName;
 - (id)generateImage;
-- (void)fetchWallpaperProminentColor:(void (^)(UIColor *))done;
 @end
 
 // ---------- the app's icon
@@ -89,17 +87,14 @@ static void ServeIcon(void) {
 }
 
 // ---------- the look of all icons
-static id Tint(void) {   // iOS suggests this one for its own wallpaper
-  id tint = [[NSClassFromString(@"PUIDiscreteGradientVariatedCustomStyle") alloc] initWithHue:0.5505383062317223 saturation:0.8596232714514571 luminanceValue:0.5809595363848128];
-  UIColor *color = SRSettingColor(SRSetting(@"home-tint"));
-  return color ? [tint copyWithVariatedColor:color] : tint;
-}
-
 static id StyleState(void) {
   NSArray<NSString *> *look = [SRSetting(@"home-icons") componentsSeparatedByString:@"-"];
   NSString *style = @{ @"clear": @"clear", @"tinted": @"accent" }[look[0] ?: @""] ?: @"color";
   NSString *variant = !look ? @"light" : look.count > 1 ? look[1] : [look[0] isEqual:@"dark"] ? @"dark" : @"auto";
-  return [NSClassFromString(@"PBUIHomeVariantStyleState") stateWithTintColorStyle:[style isEqual:@"accent"] ? Tint() : nil suggestedTintColor:nil tintSource:nil
+  UIColor *own = SRSettingColor(SRSetting(@"home-tint")), *suggested = UIColor.whiteColor;
+  id tint = [[[NSClassFromString(@"PUIDiscreteGradientVariatedCustomStyle") alloc] init] copyWithVariatedColor:own ?: suggested];
+  return [NSClassFromString(@"PBUIHomeVariantStyleState") stateWithTintColorStyle:[style isEqual:@"accent"] ? tint : nil suggestedTintColor:suggested
+                                                                       tintSource:own ? @"custom" : @"wallpaperSuggestion"
                                                               isHomeScreenDimmed:look != nil iconSize:SRSetting(@"home-icon-size").uppercaseString ?: @"SMALL"
                                                                        iconStyle:style iconStyleVariant:variant lastUserSelectedVariantForStyleTypeOption:nil];
 }
@@ -173,15 +168,12 @@ static NSString *Hex(UIColor *color) {
 
 static void ServeCustomise(void) {
   NSString *panel = @"SBWallpaperIconStyleCoordinator";
-  SRShellReplace(panel, @"fetchWallpaperProminentColor:", ^(id self, void (^done)(UIColor *)) {
-    done(gWallpaper.backgroundColor ?: UIColor.systemBlueColor);
-  });
   SRShellReplace(panel, @"setCurrentStyleConfiguration:", ^(id self, id chosen) {
     NSUInteger tone = MIN([[chosen valueForKey:@"styleVariant"] unsignedIntegerValue], 2);
     NSString *of = @{ @3: @"tinted", @4: @"clear" }[[chosen valueForKey:@"styleType"]];
     NSString *look = of ? [of stringByAppendingString:@[ @"", @"-dark", @"-light" ][tone]] : @[ @"dark-auto", @"dark", @"default" ][tone];
-    BOOL tinted = [of isEqual:@"tinted"];
-    SRShellAskApp(@"settings", @{ @"home-icons": look, @"home-tint": tinted ? Hex([chosen valueForKey:@"accentColor"]) : @"default" });
+    BOOL own = [of isEqual:@"tinted"] && ![[chosen valueForKey:@"iconTintSource"] isEqual:@2];   // 2 is the wallpaper's
+    SRShellAskApp(@"settings", @{ @"home-icons": look, @"home-tint": own ? Hex([chosen valueForKey:@"accentColor"]) : @"default" });
   });
   SRShellReplace(panel, @"setShouldUseLargeHomeScreenIcons:", ^(id self, BOOL large) {
     SRShellAskApp(@"settings", @{ @"home-icon-size": large ? @"large" : @"small" });

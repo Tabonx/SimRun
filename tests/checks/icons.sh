@@ -106,7 +106,9 @@ simrun eval Around --timeout 200 "
   await system.background();
   expect(await customise('Dark')).toBe('{\"home-icons\":\"dark\"}');
   expect(await customise('Clear', 'Light')).toBe('{\"home-icons\":\"clear-light\"}');
-  expect(await customise('Tinted', 'Dark')).toMatch(/^{(?=.*\"home-tint\":\"#[0-9A-F]{6}\")(?=.*\"home-icons\":\"tinted-dark\")/);
+  expect(await customise('Tinted', 'Dark')).toBe('{\"home-icons\":\"tinted-dark\"}');
+  expect(await customise(/^Use case colou?r$/)).toMatch(/^{(?=.*\"home-tint\":\"#[0-9A-F]{6}\")(?=.*\"home-icons\":\"tinted-dark\")/);
+  expect(await customise(/^Use wallpaper colou?r$/)).toBe('{\"home-icons\":\"tinted-dark\"}');
   expect(await customise('Large app icons', 'Default')).toBe('{\"home-icon-size\":\"large\"}');"
 simrun quit Around
 fi
