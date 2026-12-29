@@ -4,10 +4,10 @@
 
 enum { kDiffGap = 20 };
 
-// Where `after` differs from `before`, as `simrun diff` sees it. nil: nowhere. Then `diff` gets both, and after with the
+// Where `after` differs from `before`, as `simrun diff` (--exact) sees it. nil: nowhere. Then `diff` gets both, and after with the
 // changes marked.
-NSString *PictureDifference(NSString *before, NSString *after, NSString *diff);
+NSString *PictureDifference(NSString *before, NSString *after, NSString *diff, BOOL exact);
 
-// Draws the pictures, each { path, label }, smaller, into as few sheets as they fit, <path>.png or <path>-1.png and so on,
+// Draws the pictures, each { path, label }, smaller if they are large, into as few sheets as they fit, <path>.png or <path>-1.png and so on,
 // `columns` in a row at most. Returns their paths; nil if they can't be written.
 NSArray<NSString *> *WriteSheets(NSArray<NSDictionary *> *pictures, NSUInteger columns, NSString *path);

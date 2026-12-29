@@ -434,11 +434,12 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
     [run answerScreenshot:ask[@"id"] path:nil error:@"the path has to end in .png"];
     return;
   }
-  [session takeScreenshot:@"public.png" scale:session.screenScale ?: 1 then:^(NSData *png) {
+  NSString *clip = SRString(ask, @"clip");
+  [session takeScreenshot:@"public.png" scale:session.screenScale ?: 1 clip:clip ? NSRectFromString(clip) : CGRectNull then:^(NSData *png) {
     NSError *e = nil;
     [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     BOOL saved = [png writeToFile:path options:NSDataWritingAtomic error:&e];
-    [run answerScreenshot:ask[@"id"] path:path error:saved ? nil : e.localizedDescription ?: @"the app hasn't shown anything yet"];
+    [run answerScreenshot:ask[@"id"] path:path error:saved ? nil : e.localizedDescription ?: clip ? @"nothing of the screen is in the clip" : @"the app hasn't shown anything yet"];
   }];
 }
 

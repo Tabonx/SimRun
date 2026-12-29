@@ -46,3 +46,11 @@ It opens offline beside the PNGs. Arrows step through changes and holding Space 
 Look at `/tmp/after/sheet.png` (many pictures: `sheet-1.png` and so on). The output lists the texts and the places that
 changed, with a picture of each. Without `-f` it takes the first screen. Each state starts with no data, or with a copy of what
 a profile has (`-p signed-in`). `--only 'menu*'` takes some. `--replay` keeps online content the same.
+
+After a change to the app's icon, `--icons` takes the primary and the alternate icons as the Home Screen shows them, each in the
+default, dark, clear and tinted look:
+
+```bash
+simrun capture --icons -o /tmp/icons-before path/to/MyApp.app
+simrun capture --icons -o /tmp/icons --against /tmp/icons-before path/to/MyApp.app   # says which look of which icon changed
+```

@@ -44,12 +44,20 @@ nonisolated func event(_ line: String) {
   }
 
   static let names = ["notifications", "camera", "microphone", "contacts", "photos", "photos-add", "calendar", "reminders", "tracking", "speech", "location",
-                      "location-always", "notify", "notify-actions", "activity", "activity-update", "activity-end", "sign-in", "review", "subscriptions", "region", "alert"]
+                      "location-always", "notify", "notify-actions", "activity", "activity-update", "activity-end", "sign-in", "review", "subscriptions", "region", "alert", "icon-night", "icon-cake"]
 
   func perform(_ name: String) async {
     switch name {
     case "notifications":
       event("notifications \(String(describing: try? await center.requestAuthorization(options: [.alert, .sound, .badge])))")
+    case "icon-night", "icon-cake":
+      let app = UIApplication.shared
+      do {
+        try await app.setAlternateIconName(name == "icon-night" ? "Night" : nil)
+        event("icon \(app.alternateIconName ?? "none")")
+      } catch {
+        event("icon \(error)")
+      }
     case "camera":
       event("camera \(await AVCaptureDevice.requestAccess(for: .video))")
     case "microphone":

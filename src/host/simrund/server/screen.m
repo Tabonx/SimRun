@@ -33,7 +33,7 @@
       [self tell:client goneApp:r when:@"before its picture was taken"];
       return;
     }
-    [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:scale then:^(NSData *image) {
+    [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:scale clip:CGRectNull then:^(NSData *image) {
       if (preview) {
         [client finish:image ? @{ @"jpeg": image, @"drawn": @(drawn) } : @{}];
         return;

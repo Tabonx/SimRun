@@ -47,6 +47,18 @@ shows the Home Screen, the Lock Screen or the app.
   for its widgets, 1 to 7 s, 15 s at most.
 - iOS 26 starts an extension without a container, so `runningboardd.dylib` names it.
 
+## The app's icon
+
+`look.m` gives SpringBoard the alternate icon and the look of all icons (`simrun set home-…`). Pictures of the Default look are the
+Simulator's pixel for pixel on iOS 27.3, those of the others differ by 3 of 255 at most.
+
+- lsd keeps one alternate icon for all profiles. So the name stays in the app's container (`Library/SimRun/AlternateIcon`), and
+  SpringBoard draws that icon itself instead of asking iconservicesagent, which would ask lsd.
+- iOS changes the icon, then tells the user. The app's call returns once they tap OK. Without `springboard=on` it returns at once.
+- PosterBoard would keep the look and the wallpaper. `look.m` answers for it from the settings, and what the user chooses in
+  Customise becomes settings of the app, until it ends.
+- `capture --icons` takes all pictures of one run, as each run would start its own SpringBoard.
+
 ## LaunchServices
 
 - lsd needs 10 s of processor time for the runtime's 700 apps, and has containermanagerd make a container for each. What doesn't
@@ -69,7 +81,9 @@ shows the Home Screen, the Lock Screen or the app.
 
 - Calendars, reminders and tracking: answered as without SpringBoard.
 - The photo alert has no preview of the library, the location alert no map.
-- The wallpaper is black: PosterBoard would take 300 MB and 30 s of CPU time.
+- The alert about a new icon has no picture of it: CoreServicesUIAgent draws that one.
+- The wallpaper is a color or a picture (`home-wallpaper`), black by default, and is behind the Home Screen only: PosterBoard
+  would take 300 MB and 30 s of CPU time. "Dim wallpaper" in Customise does nothing.
 - Changing a widget's configuration.
 - Other apps on the Home Screen, Spotlight, the app switcher, and the swipe up from the app's bottom.
 - Notification service and content extensions.

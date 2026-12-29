@@ -9,6 +9,7 @@
 #include "statusbar/statusbar.h"
 #import "system/system.h"
 #include "protocol.h"
+#import <ImageIO/ImageIO.h>
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
@@ -103,6 +104,10 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     v[@"animations"] = @[ @"a speed from 0.05 to 20 (0.1 is ten times slower)", @"instant" ];
     v[@"springboard"] = v[@"voiceover"] = @[ @"on", @"off" ];
     v[@"orientation"] = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
+    v[@"home-icons"] = @[ @"dark", @"dark-auto", @"clear", @"clear-light", @"clear-dark", @"tinted", @"tinted-light", @"tinted-dark" ];
+    v[@"home-icon-size"] = @[ @"small", @"large" ];
+    v[@"home-tint"] = @[ @"a color (#3478F6)" ];
+    v[@"home-wallpaper"] = @[ @"a color (#3478F6)", @"the full path of a picture" ];
     for (NSString *key in Switches()) {
       v[key] = @[ @"on", @"off" ];
     }
@@ -122,6 +127,24 @@ static double AnimationSpeed(NSString *value) {
   return [scanner scanDouble:&speed] && scanner.atEnd && speed >= 0.05 && speed <= kFastest ? speed : 0;
 }
 
+UIColor *SRSettingColor(NSString *value) {
+  unsigned int r, g, b;
+  int end = 0;
+  if (value.length != 7 || sscanf(value.UTF8String, "#%2x%2x%2x%n", &r, &g, &b, &end) != 3 || end != 7) {
+    return nil;
+  }
+  return [UIColor colorWithRed:r / 255.0 green:g / 255.0 blue:b / 255.0 alpha:1];
+}
+
+static BOOL IsPicture(NSString *path) {
+  CGImageSourceRef file = path.absolutePath ? CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL) : NULL;
+  BOOL is = file && CGImageSourceGetCount(file);
+  if (file) {
+    CFRelease(file);
+  }
+  return is;
+}
+
 static NSString *Problem(NSString *key, NSString *value) {
   NSArray<NSString *> *allowed = Values()[key];
   if (!allowed) {
@@ -136,6 +159,9 @@ static NSString *Problem(NSString *key, NSString *value) {
     return nil;
   }
   if ([key isEqualToString:@"animations"] && AnimationSpeed(value)) {
+    return nil;
+  }
+  if (([key isEqualToString:@"home-tint"] && SRSettingColor(value)) || ([key isEqualToString:@"home-wallpaper"] && (SRSettingColor(value) || IsPicture(value) || SRProcessRole() == SRRoleSpringBoard))) {
     return nil;
   }
   int low, high;

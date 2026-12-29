@@ -165,7 +165,7 @@ error shows what was expected and what was found.
 | `await app.set({ appearance: "dark" })` | Switches what `simrun set` does; `"default"` undoes one. Returns a sentence if the app doesn't turn to the `orientation`. `locale` and `layout-direction` start the app again, which ends the script, so make them a call of their own. |
 | `app.settings()` | What is set, as an object. |
 | `app.waitForIdle({ quiet = 100, timeout = 2000 })` | Waits until no frame has been drawn, and no request it can see been under way, for `quiet` ms. Returns false if that didn't happen within `timeout`, as on a screen that never stands still. |
-| `await app.screenshot({ path })` | Saves the screen as a PNG once it has settled. A relative path starts at the folder where `simrun` runs. |
+| `await app.screenshot({ path, clip })` | Saves the screen, or the part `clip: { x, y, width, height }` of it in points, as a PNG once it has settled. A relative path starts at the folder where `simrun` runs. |
 | `app.screen()` | `{ width, height, scale }`, in points. |
 | `app.setDefaultTimeout(ms)` | Sets the timeout for actions, `waitFor` and `expect`. |
 | `await app.ax.elements({ all })` | The elements as records, on screen only unless `all` is set. |

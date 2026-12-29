@@ -6,7 +6,7 @@
 
 @implementation SRSession (Screenshot)
 - (void)screenshotThen:(void (^)(NSData *png))done {
-  [self takeScreenshot:@"public.png" scale:_contentScale ?: 1 then:^(NSData *png) {
+  [self takeScreenshot:@"public.png" scale:_contentScale ?: 1 clip:CGRectNull then:^(NSData *png) {
     dispatch_async(dispatch_get_main_queue(), ^{
       if (png) {
         done(png);
@@ -91,7 +91,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
   return data;
 }
 
-- (void)takeScreenshot:(NSString *)type scale:(double)scale then:(void (^)(NSData *))done {
+- (void)takeScreenshot:(NSString *)type scale:(double)scale clip:(CGRect)clip then:(void (^)(NSData *))done {
   if (!_sawFrame || !_surface) {
     done(nil);
     return;
@@ -99,19 +99,22 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
   double drawnAgo = (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - _drawnAt) / (double)NSEC_PER_MSEC, wait = SR_UNWATCHED_INTERVAL + 10 - drawnAgo;
   if (!self.showsFrames && wait > 0) {   // the app may be holding back a newer frame
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
-      [self pictureAs:type scale:scale then:done];
+      [self pictureAs:type scale:scale clip:clip then:done];
     });
     return;
   }
-  [self pictureAs:type scale:scale then:done];
+  [self pictureAs:type scale:scale clip:clip then:done];
 }
-- (void)pictureAs:(NSString *)type scale:(double)scale then:(void (^)(NSData *))done {
+- (void)pictureAs:(NSString *)type scale:(double)scale clip:(CGRect)clip then:(void (^)(NSData *))done {
   double own = _contentScale ?: 1;
   [self notifyFrameObserver:^(IOSurfaceRef surface, CGSize size, dispatch_block_t release) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       NSData *data = nil;
-      if (IOSurfaceGetPixelFormat(surface) == 'BGRA' && IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL) == kIOReturnSuccess) {
-        data = image_of(IOSurfaceGetBaseAddress(surface), size, IOSurfaceGetBytesPerRow(surface), type, own, scale);
+      CGRect all = { CGPointZero, size }, in = CGRectIsNull(clip) ? all : CGRectIntersection(all, CGRectIntegral(CGRectApplyAffineTransform(clip, CGAffineTransformMakeScale(own, own))));
+      if (!CGRectIsEmpty(in) && IOSurfaceGetPixelFormat(surface) == 'BGRA' && IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL) == kIOReturnSuccess) {
+        size_t rowBytes = IOSurfaceGetBytesPerRow(surface);
+        uint8_t *first = (uint8_t *)IOSurfaceGetBaseAddress(surface) + (size_t)in.origin.y * rowBytes + (size_t)in.origin.x * 4;
+        data = image_of(first, in.size, rowBytes, type, own, scale);
         IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
       }
       release();

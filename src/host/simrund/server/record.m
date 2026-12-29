@@ -84,7 +84,7 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
   SRSession *s = r.session;
   NSString *name = [r.launchID stringByAppendingPathExtension:@"jpeg"];
   double scale = MIN(s.screenScale ?: 1, 640 / (s.screenSize.height ?: 640));
-  [s takeScreenshot:@"public.jpeg" scale:scale then:^(NSData *jpeg) {
+  [s takeScreenshot:@"public.jpeg" scale:scale clip:CGRectNull then:^(NSData *jpeg) {
     dispatch_async(Writes(), ^{
       [jpeg writeToFile:[Directory() stringByAppendingPathComponent:name] options:NSDataWritingAtomic error:nil];
       notify_post(SIMRUND_CHANGED);

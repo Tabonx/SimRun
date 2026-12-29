@@ -69,14 +69,16 @@ const app = Object.freeze(internal.named(internal.trackAll({
 
   // waitForIdle({ quiet, timeout }): until no frame has been drawn for `quiet` ms (true), or `timeout` ms (false)
   waitForIdle: options => waitForIdle(options),
-  // screenshot({ path }): the screen once it has settled, into a PNG; a relative path is relative to simrun's directory
-  screenshot: async ({ path, ...rest } = {}) => {
-    if (typeof path !== 'string' || Object.keys(rest).length) {
-      throw new TypeError('screenshot takes { path: "screen.png" }: the whole screen as it is');
+  // screenshot({ path, clip }): the screen once it has settled, or the part { x, y, width, height } of it, into a PNG; a
+  // relative path is relative to simrun's directory
+  screenshot: async ({ path, clip, ...rest } = {}) => {
+    const part = clip && [clip.x, clip.y, clip.width, clip.height];
+    if (typeof path !== 'string' || Object.keys(rest).length || (clip !== undefined && !part?.every(Number.isFinite))) {
+      throw new TypeError('screenshot takes { path: "screen.png" }, and clip: { x, y, width, height } in points for a part of the screen');
     }
     await waitForIdle();
     return new Promise((resolve, reject) => {
-      native.screenshot(path, (saved, error) => error ? reject(new Error(`screenshot: ${error}`)) : resolve(saved));
+      native.screenshot(path, part ? `{{${part[0]}, ${part[1]}}, {${part[2]}, ${part[3]}}}` : '', (saved, error) => error ? reject(new Error(`screenshot: ${error}`)) : resolve(saved));
     });
   },
   // the screen in points: { width, height, scale }

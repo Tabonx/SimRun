@@ -137,7 +137,8 @@ out deletes them from the profile. The change reasons are those of the runtime's
   the same for bundle identifiers that differ in the last component only.
 - `UTType` gets the declarations of the runtime's MobileCoreTypes.bundle and the app's Info.plist (`common/types.m`). A file's
   type is told by its extension.
-- An app can switch to its alternate icons. iOS's alert about it doesn't come up, and SimRun's own list keeps the primary one.
+- An app can switch to its alternate icons, as [springboard.md](springboard.md#the-apps-icon) says. SimRun's own list keeps the
+  primary one.
 
 ## Tests
 

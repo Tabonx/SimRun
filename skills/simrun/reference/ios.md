@@ -40,7 +40,11 @@ simrun eval MyApp "await springboard.getByRole('button', { name: 'Allow' }).tap(
 simrun background MyApp                          # the Home Screen, with a Live Activity in the island; lock: the Lock Screen
 simrun eval MyApp "await springboard.getByRole('element', { name: 'MyApp' }).longPress();
   await springboard.getByRole('button', { name: 'Small widget' }).tap()"   # turns the icon into the widget
+simrun set MyApp home-icons=tinted-dark home-tint=#FF9500 home-wallpaper=/tmp/beach.jpg   # how the Home Screen looks
 ```
+
+`setAlternateIconName` changes the icon there, and with `springboard=on` returns only once "OK" is tapped in iOS's alert about
+it. For pictures of all icons in all looks: `simrun capture --icons` ([look.md](look.md)).
 
 A web page, in a `WKWebView`, Safari's screen or a web sign-in, is in the snapshot like the rest of the screen, and `getByRole`
 finds, taps and fills what is on it. A `<select>` is a button that opens a menu with its options. `web.evaluate(…)` runs
