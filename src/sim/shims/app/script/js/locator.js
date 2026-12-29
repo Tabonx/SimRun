@@ -38,7 +38,7 @@ const levenshtein = (a, b) => {
 };
 
 class Locator {
-  // select(elements) -> the matching elements, in reading order. query: what was asked for ({ role, text }), to
+  // select(elements) -> the matching elements, in reading order. query: what was asked for ({ role, text, id }), to
   // suggest near matches when nothing matches.
   constructor(description, select, query = {}) {
     this._description = description;
@@ -312,20 +312,20 @@ class Locator {
                      `or use app.ref():\n${list.join('\n')}`);
   }
 
-  // ". Similar: …" — elements whose name is close to what was asked for (any role), closest first.
+  // ". Similar: …" — elements whose name or identifier is close to what was asked for (any role), closest first.
   _suggestions(elements) {
-    const { role, text } = this._query;
+    const { role, id } = this._query, text = id ?? this._query.text;
     if (typeof text !== 'string' || !text) {
       return '. app.snapshot() shows what is on screen';
     }
     const q = normalize(text).toLowerCase();
     const near = elements.map(e => {
-      const name = normalize(e.name).toLowerCase();
-      const d = name.includes(q) || e.id.toLowerCase().includes(q) ? 0 : Math.min(levenshtein(q, name), levenshtein(q, name.slice(0, q.length + 2)));
+      const name = normalize(id ? e.id : e.name).toLowerCase();
+      const d = name.includes(q) || e.id.toLowerCase().includes(q) ? 0 : name ? Math.min(levenshtein(q, name), levenshtein(q, name.slice(0, q.length + 2))) : Infinity;
       return { e, d: d + (role && e.role !== role ? 0.5 : 0) };
     }).filter(c => c.d <= Math.max(2, q.length * 0.4)).sort((a, b) => a.d - b.d);
     if (!near.length) {
-      return '. Nothing on screen has a similar name; app.snapshot() shows what is there';
+      return `. Nothing on screen has a similar ${id ? 'identifier' : 'name'}; app.snapshot() shows what is there`;
     }
     return `. Similar: ${near.slice(0, 5).map(c => internal.describe(c.e)).join(', ')}`;
   }
@@ -361,7 +361,7 @@ internal.locators = {
   },
   // getByTestId(id): the element with this accessibility identifier (a string, exactly, or a RegExp)
   getByTestId(id) {
-    return new Locator(`getByTestId(${show(id)})`, els => els.filter(e => id instanceof RegExp ? id.test(e.id) : e.id === id), {});
+    return new Locator(`getByTestId(${show(id)})`, els => els.filter(e => id instanceof RegExp ? id.test(e.id) : e.id === id), { id });
   },
   // ref("e4"): the element a snapshot showed with that ref; if it has been replaced, the one that looks the same
   ref(ref) {

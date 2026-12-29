@@ -106,6 +106,33 @@ class Diff(Pictures):
             self.assertEqual(simrun("diff", a, wrong).returncode, 2)
 
 
+class Sheet(Pictures):
+    def sheet(self, *arguments):
+        """The size of each sheet."""
+        status, reply = simrun_json("sheet", "-o", self.path("sheet.png"), *arguments)
+        self.assertEqual(status, 0, reply)
+        for sheet in reply["sheets"]:
+            with open(sheet, "rb") as file:
+                yield struct.unpack(">II", file.read(24)[16:])
+
+    def test_puts_pictures_side_by_side(self):
+        a, b = picture(self.path("a.png"), width=600, height=1240), picture(self.path("b.png"), width=150, height=90)
+        self.assertEqual(list(self.sheet(a, "small=" + b)), [(20 + 300 + 20 + 150 + 20, 20 + 26 + 620 + 20)])
+        self.assertEqual(list(self.sheet("--height", "180", b)), [(20 + 300 + 20, 20 + 26 + 180 + 20)])
+        self.assertEqual(list(self.sheet("--clip", "100,50,900,20", a, b)), [(20 + 500 + 20 + 50 + 20, 20 + 26 + 20 + 20)])
+
+    def test_starts_another_when_one_is_full(self):
+        a = picture(self.path("a.png"), width=900, height=620)
+        self.assertEqual(len(list(self.sheet(*[a] * 7))), 2)
+
+    def test_what_it_cannot_do(self):
+        a = picture(self.path("a.png"), width=60, height=60)
+        for wrong in (["-o", "x.png"], ["-o", "x.jpg", a], [a], ["-o", "x.png", a, "/nonexistent.png"], ["-o", "x.png", __file__],
+                      ["-o", "x.png", "--clip", "70,0,10,10", a], ["-o", "x.png", "--clip", "1,2", a], ["-o", "x.png", "--height", "0", a]):
+            with self.subTest(wrong):
+                self.assertEqual(simrun("sheet", *wrong).returncode, 2)
+
+
 class Screenshot(Pictures):
     def test_any_reader_sees_the_same(self):
         self.addCleanup(simrun, "quit", "SUI")
@@ -121,6 +148,11 @@ class Screenshot(Pictures):
         self.assertEqual((same.returncode, same.stdout), (0, "same\n"), same.stderr)
         simrun("screenshot", "SUI", "--scale", "1", "-o", small)
         self.assertEqual(simrun("diff", shot, small).stdout, "same\n")
+        for area, status in (("10,20,30,40", 0), ("5000,0,30,30", 1), ("1,2", 2)):
+            clipped = simrun("screenshot", "SUI", "--scale", "1", "--clip", area, "-o", cut)
+            self.assertEqual(clipped.returncode, status, clipped.stderr)
+        with open(cut, "rb") as file:
+            self.assertEqual(struct.unpack(">II", file.read(24)[16:]), (30, 40))
 
         painted = simrun("eval", "SUI", red)
         self.assertEqual(painted.returncode, 0, painted.stderr)

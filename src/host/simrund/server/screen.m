@@ -33,14 +33,15 @@
       [self tell:client goneApp:r when:@"before its picture was taken"];
       return;
     }
-    [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:scale clip:CGRectNull then:^(NSData *image) {
+    NSString *clip = SRString(d, @"clip");
+    [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:scale clip:clip ? NSRectFromString(clip) : CGRectNull then:^(NSData *image) {
       if (preview) {
         [client finish:image ? @{ @"jpeg": image, @"drawn": @(drawn) } : @{}];
         return;
       }
       NSMutableDictionary *reply = image ? [@{ @"png": image, @"scale": @(scale) } mutableCopy] : nil;
       reply[@"moving"] = moving;
-      [client finish:reply ?: SRError(@"failed", @"%@ hasn't shown anything yet", r.title)];
+      [client finish:reply ?: clip ? SRError(@"failed", @"nothing of the screen is in the clip") : SRError(@"failed", @"%@ hasn't shown anything yet", r.title)];
     }];
   };
   // A manual clock stands still between scripts: what there is to see is what the last one left.

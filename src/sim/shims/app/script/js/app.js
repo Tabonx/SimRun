@@ -1,5 +1,5 @@
-// app.js — the globals scripts see: app, expect, objc and sleep (plus setTimeout, clearTimeout and console from
-// context.m). They can't be reassigned, so a script can't break the next one by accident.
+// app.js — the globals scripts see: app, expect, objc, sleep and performance (plus setTimeout, clearTimeout and console
+// from context.m). They can't be reassigned, so a script can't break the next one by accident.
 
 const { locators, waitForIdle, defaults } = internal;
 
@@ -69,16 +69,19 @@ const app = Object.freeze(internal.named(internal.trackAll({
 
   // waitForIdle({ quiet, timeout }): until no frame has been drawn for `quiet` ms (true), or `timeout` ms (false)
   waitForIdle: options => waitForIdle(options),
-  // screenshot({ path, clip }): the screen once it has settled, or the part { x, y, width, height } of it, into a PNG; a
-  // relative path is relative to simrun's directory
-  screenshot: async ({ path, clip, ...rest } = {}) => {
+  // screenshot({ path, clip, scale }): the screen once it has settled, or the part { x, y, width, height } of it, into a PNG
+  // with `scale` pixels per point; a relative path is relative to simrun's directory
+  screenshot: async ({ path, clip, scale, ...rest } = {}) => {
     const part = clip && [clip.x, clip.y, clip.width, clip.height];
-    if (typeof path !== 'string' || Object.keys(rest).length || (clip !== undefined && !part?.every(Number.isFinite))) {
-      throw new TypeError('screenshot takes { path: "screen.png" }, and clip: { x, y, width, height } in points for a part of the screen');
+    if (typeof path !== 'string' || Object.keys(rest).length || (clip !== undefined && !part?.every(Number.isFinite)) || (scale !== undefined && !(Number.isFinite(scale) && scale > 0))) {
+      throw new TypeError('screenshot takes { path: "screen.png" }, clip: { x, y, width, height } in points for a part of the screen, and scale: 1 for one pixel per point');
     }
-    await waitForIdle();
+    if (!await waitForIdle()) {
+      internal.run.warnings.push(`the screen hadn't come to rest when ${path} was taken`);
+    }
+    const options = { ...(part && { clip: `{{${part[0]}, ${part[1]}}, {${part[2]}, ${part[3]}}}` }), ...(scale && { scale }) };
     return new Promise((resolve, reject) => {
-      native.screenshot(path, part ? `{{${part[0]}, ${part[1]}}, {${part[2]}, ${part[3]}}}` : '', (saved, error) => error ? reject(new Error(`screenshot: ${error}`)) : resolve(saved));
+      native.screenshot(path, options, (saved, error) => error ? reject(new Error(`screenshot: ${error}`)) : resolve(saved));
     });
   },
   // the screen in points: { width, height, scale }
@@ -136,6 +139,8 @@ const objc = Object.freeze({
   classes: filter => native.objc.classes(filter ?? ''),
 });
 
-for (const [name, value] of Object.entries({ app, page: app, expect: internal.expect, objc, sleep: internal.trackedSleep })) {
+const performance = Object.freeze({ now: () => native.clock.uptime() });
+
+for (const [name, value] of Object.entries({ app, page: app, expect: internal.expect, objc, sleep: internal.trackedSleep, performance })) {
   Object.defineProperty(globalThis, name, { value, writable: false, enumerable: false, configurable: false });
 }

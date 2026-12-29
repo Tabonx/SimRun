@@ -4,9 +4,10 @@
 // A command is a Command next to its code (command.h) and a name here, in the order of `simrun help`.
 #import "client.h"
 #import "build/build.h"
+#import "running/running.h"
 
 #define COMMANDS(X) \
-  X(Run) X(Eval) X(Screenshot) X(Diff) X(Capture) X(Set) X(Logs) X(Crash) X(List) X(Relaunch) X(Build) X(Reload) \
+  X(Run) X(Eval) X(Screenshot) X(Diff) X(Sheet) X(Capture) X(Set) X(Logs) X(Crash) X(List) X(Relaunch) X(Build) X(Reload) \
   X(Quit) X(Test) X(StateSave) X(StateRestore) X(StateImport) X(StateList) X(StateDelete) X(Profiles) \
   X(ProfilesDelete) X(Devices) X(Runtimes) X(OpenURL) X(Push) X(Notifications) X(Privacy) X(Location) \
   X(Background) X(Foreground) X(Lock) X(Unlock) X(MemoryWarning) X(BackgroundTasks) X(Widgets) X(Intents) \
@@ -26,7 +27,7 @@ static NSString *Meant(NSString *command) {
     @"tap": script, @"click": script, @"type": script, @"fill": script, @"press": script, @"swipe": script, @"scroll": script, @"wait": script,
     @"snapshot": @"simrun eval <app> --snapshot", @"launch": run, @"install": run, @"boot": run, @"open": run,
     @"terminate": @"simrun quit <app>", @"kill": @"simrun quit <app>", @"uninstall": @"simrun profiles", @"ui": @"simrun set <app>",
-    @"record": @"simrun eval <app> --video <file.mp4>", @"version": @"simrun status", @"--version": @"simrun status",
+    @"record": @"simrun eval <app> --video <file.mp4>", @"version": @"simrun --version",
   };
   return meant[command] ? [@"do that with " stringByAppendingString:meant[command]] : @"simrun help lists them";
 }
@@ -63,6 +64,12 @@ int main(int argc, char **argv) {
       [words addObject:@(argv[i])];
     }
     NSString *first = words[0];
+    if ([first isEqual:@"--version"]) {
+      FollowServer(argv);
+      NSString *app = SROwnApp();
+      Print([NSString stringWithFormat:@"SimRun %@, %@", [NSBundle bundleWithPath:app].infoDictionary[@"CFBundleShortVersionString"] ?: @"?", app ?: @"without its SimRun.app"]);
+      return kOK;
+    }
     if ([@[ @"help", @"-h", @"--help" ] containsObject:first]) {
       return Help([words subarrayWithRange:NSMakeRange(1, words.count - 1)]);
     }

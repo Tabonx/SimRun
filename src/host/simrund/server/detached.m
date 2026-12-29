@@ -435,7 +435,8 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
     return;
   }
   NSString *clip = SRString(ask, @"clip");
-  [session takeScreenshot:@"public.png" scale:session.screenScale ?: 1 clip:clip ? NSRectFromString(clip) : CGRectNull then:^(NSData *png) {
+  double own = session.screenScale ?: 1;
+  [session takeScreenshot:@"public.png" scale:MIN(SRSeconds(ask, @"scale", own), own) clip:clip ? NSRectFromString(clip) : CGRectNull then:^(NSData *png) {
     NSError *e = nil;
     [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     BOOL saved = [png writeToFile:path options:NSDataWritingAtomic error:&e];

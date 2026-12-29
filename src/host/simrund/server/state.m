@@ -261,7 +261,7 @@ static NSArray<NSString *> *Called(NSString *name) {
 // New profiles with the data of another, for `simrun capture -p`.
 - (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names {
   if (access([SREnvironment containerPathForIdentifier:ident profile:profile].fileSystemRepresentation, F_OK)) {
-    return SRError(@"failed", @"%@ has no profile \"%@\"", ident, profile);
+    return [self noProfile:profile of:ident];
   }
   [self stopSimDaemonsNamed:@"cfprefsd"];   // it writes what it holds
   NSString *state = NewState(), *problem = Save(ident, profile, state);

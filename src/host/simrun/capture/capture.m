@@ -524,7 +524,7 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
       [NSFileManager.defaultManager removeItemAtPath:[folder stringByAppendingPathComponent:old] error:nil];
     }
   }
-  NSArray *sheets = WriteSheets(pictures, icons ? 6 : variants.count > 1 ? variants.count : NSUIntegerMax, [folder stringByAppendingPathComponent:@"sheet"]) ?: @[];
+  NSArray *sheets = WriteSheets(pictures, icons ? 6 : variants.count > 1 ? variants.count : NSUIntegerMax, 0, [folder stringByAppendingPathComponent:@"sheet"]) ?: @[];
   double seconds = round((CFAbsoluteTimeGetCurrent() - start) * 10) / 10;
   int status = failed || changed ? kFailed : kOK;
   NSString *page = WritePage(folder, app, earlier, shots);

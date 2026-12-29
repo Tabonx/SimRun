@@ -7,4 +7,5 @@
 // red. Or { error }. `ignore`: x,y,width,height in points.
 NSDictionary *SRDifference(NSString *before, NSString *after, BOOL exact, NSArray<NSString *> *ignore);
 NSString *SRPlace(NSDictionary *region);   // "16,120 343x44"
+BOOL SRReadArea(NSString *text, CGRect *area);   // "x,y,width,height"
 BOOL SRWriteImage(CGImageRef image, NSString *path);

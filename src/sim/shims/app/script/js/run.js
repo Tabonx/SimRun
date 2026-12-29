@@ -3,7 +3,7 @@
 // it has finished and the script has looked at its outcome. So an action without `await`, which would silently race with
 // the rest of the script, is reported, and a script that runs out of time can say what it was waiting for.
 
-internal.newRun = () => ({ calls: new Set() });
+internal.newRun = () => ({ calls: new Set(), warnings: [] });
 
 // A promise that knows whether anyone waits for it: `await`, Promise.all and returning it all go through then().
 class Call extends Promise {
@@ -94,8 +94,8 @@ internal.trackedSleep = tracked('sleep', internal.sleep);
 
 const describe = call => call.what + (call.at ? ` at ${call.at}` : '');
 
-// Once the script has ended: { warnings, error } about the calls it didn't await. If it ended well they are waited for
-// first; error is the first one's failure, which nothing else would tell.
+// Once the script has ended: { warnings, error }, the calls it didn't await among them. If it ended well those are waited
+// for first; error is the first one's failure, which nothing else would tell.
 internal.looseCalls = async succeeded => {
   const { run } = internal;
   if (run.calls.size) {
@@ -105,7 +105,8 @@ internal.looseCalls = async succeeded => {
   for (const c of succeeded ? loose : []) {
     await c.catch(e => failures.push(e));
   }
-  return { warnings: loose.map(c => `${describe(c)} was not awaited: the script went on before it had finished`), error: failures[0] };
+  const unawaited = loose.map(c => `${describe(c)} was not awaited: the script went on before it had finished`);
+  return { warnings: [...run.warnings, ...unawaited], error: failures[0] };
 };
 
 // What a script is in the middle of, outermost call first; '' if nothing.

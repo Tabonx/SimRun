@@ -3,6 +3,7 @@
 #import "../diff.h"
 #import <CoreGraphics/CoreGraphics.h>
 #import <CoreText/CoreText.h>
+#import <Foundation/NSGeometry.h>
 #import <ImageIO/ImageIO.h>
 
 static CGImageRef Read(NSString *path, size_t longest) CF_RETURNS_RETAINED {   // longest: 0 for all its pixels
@@ -61,7 +62,7 @@ NSString *PictureDifference(NSString *before, NSString *after, NSString *diff, B
 }
 
 // ---------------------------------------------------------------- sheets
-enum { kMost = 2000, kTall = 620, kGap = 20, kLabel = 26 };   // pixels: what a model sees without scaling it down
+enum { kMost = kSheetSide, kTall = 620, kGap = 20, kLabel = 26 };   // pixels
 
 static void Label(CGContextRef c, NSString *text, CGRect in) {
   CTFontRef font = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 15, NULL);
@@ -79,17 +80,27 @@ static void Label(CGContextRef c, NSString *text, CGRect in) {
   CFRelease(font);
 }
 
-NSArray<NSString *> *WriteSheets(NSArray<NSDictionary *> *pictures, NSUInteger columns, NSString *path) {
+static CGImageRef ReadPart(NSString *path, NSValue *clip) CF_RETURNS_RETAINED {
+  if (!clip) {
+    return Read(path, kMost);
+  }
+  CGImageRef all = Read(path, 0), part = CGImageCreateWithImageInRect(all, clip.rectValue);
+  CGImageRelease(all);
+  return part;
+}
+
+NSArray<NSString *> *WriteSheets(NSArray<NSDictionary *> *pictures, NSUInteger columns, double height, NSString *path) {
   NSMutableArray<NSMutableArray *> *sheets = [NSMutableArray arrayWithObject:[NSMutableArray array]];   // of { image, label, x, y, w, h }
   double x = kGap, y = kGap, tallest = 0;
   NSUInteger column = 0;
   for (NSDictionary *p in pictures) {
-    CGImageRef image = Read(p[@"path"], kMost);
+    CGImageRef image = ReadPart(p[@"path"], p[@"clip"]);
     if (!image) {
       continue;
     }
-    double shrink = MIN(MIN((double)kTall / CGImageGetHeight(image), (double)(kMost - 2 * kGap) / CGImageGetWidth(image)), 1);
-    double w = round(CGImageGetWidth(image) * shrink), h = round(CGImageGetHeight(image) * shrink);
+    double tall = MIN(height ?: MIN(kTall, CGImageGetHeight(image)), kMost - 2 * kGap - kLabel);
+    double scale = MIN(tall / CGImageGetHeight(image), (double)(kMost - 2 * kGap) / CGImageGetWidth(image));
+    double w = MAX(round(CGImageGetWidth(image) * scale), 1), h = MAX(round(CGImageGetHeight(image) * scale), 1);
     if (column == columns || x + w + kGap > kMost) {
       x = kGap;
       y += tallest + kLabel + kGap;
@@ -124,7 +135,9 @@ NSArray<NSString *> *WriteSheets(NSArray<NSDictionary *> *pictures, NSUInteger c
       NSArray<NSNumber *> *at = cell[@"at"];
       double cx = at[0].doubleValue, top = h - at[1].doubleValue, cw = at[2].doubleValue, ch = at[3].doubleValue;
       Label(c, cell[@"label"], CGRectMake(cx, top - kLabel, cw, kLabel));
-      CGContextDrawImage(c, CGRectMake(cx, top - kLabel - ch, cw, ch), (__bridge CGImageRef)cell[@"image"]);
+      CGImageRef image = (__bridge CGImageRef)cell[@"image"];
+      CGContextSetInterpolationQuality(c, cw > CGImageGetWidth(image) ? kCGInterpolationNone : kCGInterpolationHigh);
+      CGContextDrawImage(c, CGRectMake(cx, top - kLabel - ch, cw, ch), image);
     }
     NSString *file = [path stringByAppendingString:sheets.count > 1 ? [NSString stringWithFormat:@"-%lu.png", paths.count + 1] : @".png"];
     BOOL written = Write(c, file);
