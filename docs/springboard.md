@@ -49,8 +49,8 @@ shows the Home Screen, the Lock Screen or the app.
 
 ## The app's icon
 
-`look.m` gives SpringBoard the alternate icon and the look of all icons (`simrun set home-…`). Pictures of the Default look are the
-Simulator's pixel for pixel on iOS 27.3, those of the others differ by 3 of 255 at most.
+`look.m` gives SpringBoard the alternate icon and the look of all icons (`simrun set home-…`). Over the same wallpaper, the
+pictures are the Simulator's pixel for pixel on iOS 27.3. Only in Tinted Light, 0.6 % of the pixels differ, by 3 of 255 at most.
 
 - lsd keeps one alternate icon for all profiles. So the name stays in the app's container (`Library/SimRun/AlternateIcon`), and
   SpringBoard draws that icon itself instead of asking iconservicesagent, which would ask lsd.

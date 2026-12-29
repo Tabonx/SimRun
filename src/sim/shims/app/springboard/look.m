@@ -90,7 +90,7 @@ static void ServeIcon(void) {
 
 // ---------- the look of all icons
 static id Tint(void) {   // iOS suggests this one for its own wallpaper
-  id tint = [[NSClassFromString(@"PUIDiscreteGradientVariatedCustomStyle") alloc] initWithHue:0.55 saturation:0.86 luminanceValue:0.58];
+  id tint = [[NSClassFromString(@"PUIDiscreteGradientVariatedCustomStyle") alloc] initWithHue:0.5505383062317223 saturation:0.8596232714514571 luminanceValue:0.5809595363848128];
   UIColor *color = SRSettingColor(SRSetting(@"home-tint"));
   return color ? [tint copyWithVariatedColor:color] : tint;
 }
