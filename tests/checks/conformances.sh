@@ -3,7 +3,7 @@
 # The index of Swift conformances (docs/launch.md) answers as the runtime's own search does: the runtime compares the two
 # itself when told to, and aborts at a difference. And it is used: what the search takes tens of times longer for.
 run() {
-  simrun run -p $PROFILE $TESTS/conformances $TESTS/libLate.dylib 2>$TMP/errors || { cat $TMP/errors; exit 1; }
+  skyroom run -p $PROFILE $TESTS/conformances $TESTS/libLate.dylib 2>$TMP/errors || { cat $TMP/errors; exit 1; }
 }
 cpu() {
   awk '/^CPU/ {print $2}' $TMP/errors

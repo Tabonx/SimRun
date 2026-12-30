@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks simrun reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
+"""Checks skyroom reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
 into itself and once as a framework), and on SUI, which swiftc builds.
 
 Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [build] [rebuild]     builds them in build/reload, runs them in tools/sandbox, headless
@@ -18,14 +18,14 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SIMRUN = "simrun" if "CHECKS" in os.environ else ROOT / "tools/sandbox"   # tests/check.py has a server of its own
+SKYROOM = "skyroom" if "CHECKS" in os.environ else ROOT / "tools/sandbox"   # tests/check.py has a server of its own
 WORK = ROOT / "build/reload" / "-".join([*(sys.argv[1:] or ["all"]), *filter(None, [os.environ.get("RUNTIME_VERSION")])])
 RELOADED, FAILED, NEEDS_RELAUNCH = 0, 1, 8
 failures = []
 
 
-def simrun(*arguments):
-    result = subprocess.run([SIMRUN, *arguments], capture_output=True, text=True, timeout=120)
+def skyroom(*arguments):
+    result = subprocess.run([SKYROOM, *arguments], capture_output=True, text=True, timeout=120)
     return result.returncode, result.stdout + result.stderr
 
 
@@ -80,30 +80,30 @@ class App:
             sys.exit(f"{name} doesn't build, see {log}")
 
     def start(self, *options):
-        simrun("quit", self.name)
-        self.process = subprocess.Popen([SIMRUN, "run", "--headless", "--mute", *options, self.path],
+        skyroom("quit", self.name)
+        self.process = subprocess.Popen([SKYROOM, "run", "--headless", "--mute", *options, self.path],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(120):
-            if simrun("eval", self.name, "1")[0] == 0:
+            if skyroom("eval", self.name, "1")[0] == 0:
                 return
             time.sleep(0.25)
         sys.exit(f"{self.name} doesn't start")
 
     def quit(self):
-        simrun("quit", self.name)
+        skyroom("quit", self.name)
         self.process.wait()
 
     def tap(self, name, role="button"):
-        status, said = simrun("eval", self.name, f"await app.getByRole('{role}', {{ name: '{name}' }}).tap()")
+        status, said = skyroom("eval", self.name, f"await app.getByRole('{role}', {{ name: '{name}' }}).tap()")
         if status:
             check(f"tap {name}", False, said)
 
     def screen(self):
-        return simrun("eval", self.name, "--snapshot", "1")[1]
+        return skyroom("eval", self.name, "--snapshot", "1")[1]
 
     def picture(self):
         file = WORK / "screen.png"
-        simrun("screenshot", self.name, "-o", str(file))
+        skyroom("screenshot", self.name, "-o", str(file))
         return file.read_bytes()
 
     def shows(self, what, *wanted, gone=()):
@@ -127,7 +127,7 @@ class App:
         path.write_text(text)
 
     def reload(self, what, status=RELOADED, says="", files=()):
-        code, said = simrun("reload", self.name, *self.command, *files)
+        code, said = skyroom("reload", self.name, *self.command, *files)
         check(what, code == status and re.search(says, said) is not None and "could not be replaced" not in said, f"exit {code}, wanted {status} and /{says}/\n{said}")
 
 
@@ -165,7 +165,7 @@ def solo():
     app.reload("compile error", FAILED, r"CounterView.swift:9:\d+: error: ")
     app.shows("compile error: the app goes on", "Title two", "total is 11")
     app.edit(counter, ('Text("Title two" + 1)', 'Text("Title two").bold().padding()'))
-    app.reload("body of another type, not started with --reload", NEEDS_RELAUNCH, "simrun run --reload")
+    app.reload("body of another type, not started with --reload", NEEDS_RELAUNCH, "skyroom run --reload")
     app.shows("body of another type, not started with --reload: the app goes on", "Title two", "total is 11")
     app.quit()
 
@@ -216,7 +216,7 @@ def views():
     app.shows("stored property added to a class: the app goes on", "count is 5", "launches 3")
     app.edit(store, ("\n    var other = 1", ""))
 
-    simrun("eval", app.name, "await app.getByTestId('BackButton').tap()")   # "Solo" until iOS 27.2, "Back" since 27.3
+    skyroom("eval", app.name, "await app.getByTestId('BackButton').tap()")   # "Solo" until iOS 27.2, "Back" since 27.3
     app.tap("UIKit")
     app.shows("UIKit screen", "legacy caption", "row 1")
     app.edit(legacy, ('"legacy caption"', '"new caption"'), ('"row \\(', '"ROW \\('), ("        2\n", "        3\n"))
@@ -301,7 +301,7 @@ def watch():
     app = App("Solo")
     app.start("--reload")
     app.tap("Counter")
-    watcher = subprocess.Popen([SIMRUN, "reload", "Solo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    watcher = subprocess.Popen([SKYROOM, "reload", "Solo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     wait_to_watch(watcher)
     app.edit("Sources/CounterView.swift", ("Title one", "Title two"))
     app.shows("--watch: an edit", "Title two")
@@ -322,7 +322,7 @@ def watch():
 
 def forget(project):
     """Ends the build service of a project and drops what was recorded."""
-    for command in Path(tempfile.gettempdir()).glob("simrun-reload/*/command.plist"):
+    for command in Path(tempfile.gettempdir()).glob("skyroom-reload/*/command.plist"):
         if plistlib.loads(command.read_bytes())["directory"] == str(project):
             with socket.socket(socket.AF_UNIX) as builder:
                 if builder.connect_ex(str(command.with_name("socket"))) == 0:
@@ -337,26 +337,26 @@ def cached():
     duo([f"{setting}=YES" for setting in ("COMPILATION_CACHE_ENABLE_CACHING", "SWIFT_ENABLE_PREFIX_MAPPING", "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING")], everything=False)
 
 
-def simrun_build(app, what, status=RELOADED, says=r"^Built in [\d.]+ s\.$", arguments=()):
-    result = subprocess.run([SIMRUN, "build", *arguments], cwd=app.project, capture_output=True, text=True, timeout=600)
+def skyroom_build(app, what, status=RELOADED, says=r"^Built in [\d.]+ s\.$", arguments=()):
+    result = subprocess.run([SKYROOM, "build", *arguments], cwd=app.project, capture_output=True, text=True, timeout=600)
     said = result.stdout + result.stderr
     check(what, result.returncode == status and re.search(says, said, re.M) is not None, f"exit {result.returncode}, wanted {status} and /{says}/\n{said}")
 
 
 def templates(name):
-    """Those of this SimRun: other checks and checkouts run the same app."""
+    """Those of this SkyRoom: other checks and checkouts run the same app."""
     ps = lambda *options: subprocess.run(["ps", *options], capture_output=True, text=True, errors="replace").stdout.splitlines()
-    ours = {line.split()[0] for line in ps("-axEww", "-o", "pid=,command=") if f" SIMRUN_DATA={os.environ.get('SIMRUN_DATA', '')}" in line}
+    ours = {line.split()[0] for line in ps("-axEww", "-o", "pid=,command=") if f" SKYROOM_DATA={os.environ.get('SKYROOM_DATA', '')}" in line}
     found = [line.split(None, 2) for line in ps("-axo", "pid=,ppid=,comm=")]
-    return {pid for pid, parent, command in found if parent in ours and command == f"simrun: ready to launch {name}"}
+    return {pid for pid, parent, command in found if parent in ours and command == f"skyroom: ready to launch {name}"}
 
 
-FIRST_BUILD = "with xcodebuild, for it hasn't been built with simrun yet"
+FIRST_BUILD = "with xcodebuild, for it hasn't been built with skyroom yet"
 LIBRARY, MOTTO, WORDS = "Kit/Sources/Kit/Library.swift", "Kit/Sources/Kit/Motto.txt", "Kit/Sources/Words/Words.swift"
 
 
 def build():
-    """simrun build, against xcodebuild in the same build folder."""
+    """skyroom build, against xcodebuild in the same build folder."""
     app = App("Duo")
     log = WORK / "Duo.log"
     forget(app.project)
@@ -372,55 +372,55 @@ def build():
         check(f"{what}: xcodebuild makes the same", not changed, "\n".join(changed))
         return compiled
 
-    simrun_build(app, "build without a recording", 2, "pass xcodebuild's arguments the first time")
-    simrun_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
+    skyroom_build(app, "build without a recording", 2, "pass xcodebuild's arguments the first time")
+    skyroom_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
     app.write("notes.txt", "a file next to the project")
-    simrun_build(app, "without arguments, from the service")
+    skyroom_build(app, "without arguments, from the service")
     app.edit(WORDS, ("good morning", "good evening"))
-    simrun_build(app, "an edit")
+    skyroom_build(app, "an edit")
     compiled = same_as_xcodebuild("an edit")
     check("an edit: xcodebuild has nothing left to do", not compiled, "\n".join(compiled))
     app.edit(WORDS, ("good evening", "good night"))
     app.build()
     before = products()
-    simrun_build(app, "after xcodebuild")
+    skyroom_build(app, "after xcodebuild")
     check("after xcodebuild: nothing is built again", products() == before)
 
     app.edit(LIBRARY, ("books.count))", "books.count) + 1)"))
-    simrun_build(app, "compile error", FAILED, r"Library.swift:\d+:\d+: error: ")
+    skyroom_build(app, "compile error", FAILED, r"Library.swift:\d+:\d+: error: ")
     app.edit(LIBRARY, ("books.count) + 1)", "books.count))"))
-    simrun_build(app, "compile error, corrected")
+    skyroom_build(app, "compile error, corrected")
     for i, delay in enumerate((0.2, 0.5, 0.8, 1.2, 1.6)):
         app.edit(LIBRARY, ("public func title", f"public func other{i}() {{}}\n\npublic func title"))
-        process = subprocess.Popen([SIMRUN, "build"], cwd=app.project, stdout=subprocess.DEVNULL)
+        process = subprocess.Popen([SKYROOM, "build"], cwd=app.project, stdout=subprocess.DEVNULL)
         time.sleep(delay)
         process.send_signal(signal.SIGTERM)
         process.wait()
-    simrun_build(app, "after builds that were cancelled")
+    skyroom_build(app, "after builds that were cancelled")
     same_as_xcodebuild("after builds that were cancelled")
     app.write("Sources/Extra.swift", "let extra = 1\n")
-    simrun_build(app, "new file", says="with xcodebuild, for Extra.swift is new")
+    skyroom_build(app, "new file", says="with xcodebuild, for Extra.swift is new")
     schemes = app.project / "Duo.xcodeproj/xcshareddata/xcschemes"
     schemes.mkdir(parents=True)
     (schemes / "Other.xcscheme").write_text('<Scheme version="1.7"></Scheme>')
-    simrun_build(app, "new scheme", says="with xcodebuild, for xcshareddata is new")
+    skyroom_build(app, "new scheme", says="with xcodebuild, for xcshareddata is new")
     app.edit("Kit/Package.swift", ("import PackageDescription", "import PackageDescription\n"))
-    simrun_build(app, "package manifest", says="with xcodebuild, for Package.swift changed")
+    skyroom_build(app, "package manifest", says="with xcodebuild, for Package.swift changed")
 
     forget(app.project)
 
 
 def rebuild():
-    """simrun reload when it can't do without a build, and builds for testing."""
+    """skyroom reload when it can't do without a build, and builds for testing."""
     app = App("Duo")
     books = "Sources/BooksView.swift"
     forget(app.project)
-    simrun_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
+    skyroom_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
     app.start()
     app.quit()
     old = templates("Duo")
     app.edit(WORDS, ("good morning", "good night"))
-    simrun_build(app, "an edit")
+    skyroom_build(app, "an edit")
     for _ in range(100):
         if templates("Duo") - old:
             break
@@ -446,7 +446,7 @@ def rebuild():
     app.edit(books, ("Text(motto() + 1)", "Text(motto())"))
     app.reload("resource and a compile error, corrected", says="Duo runs again")
     app.shows("resource and a compile error, corrected", "read on")
-    watcher = subprocess.Popen([SIMRUN, "reload", "Duo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    watcher = subprocess.Popen([SKYROOM, "reload", "Duo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     wait_to_watch(watcher)
     app.write(MOTTO, "read again\n")
     while "runs again" not in (line := watcher.stdout.readline()):
@@ -464,11 +464,11 @@ def rebuild():
 
     for_testing = ["build-for-testing", *app.arguments()[1:]]
     app.edit(WORDS, ('"good day"', '"good day" + 1'))
-    simrun_build(app, "compile error in the first build for testing", FAILED, r"Words.swift:\d+:\d+: error: ", for_testing)
+    skyroom_build(app, "compile error in the first build for testing", FAILED, r"Words.swift:\d+:\d+: error: ", for_testing)
     app.edit(WORDS, ('"good day" + 1', '"good day"'))
-    simrun_build(app, "compile error in the first build for testing, corrected", says="^Built in", arguments=for_testing)
+    skyroom_build(app, "compile error in the first build for testing, corrected", says="^Built in", arguments=for_testing)
     check("compile error in the first build for testing, corrected: there is a test run", list(app.path.parent.parent.glob("*.xctestrun")) != [])
-    simrun_build(app, "the next build for testing", arguments=for_testing)
+    skyroom_build(app, "the next build for testing", arguments=for_testing)
     forget(app.project)
 
 
@@ -480,7 +480,7 @@ def main():
             print(f"-- {name}")
             tests[name]()
     finally:
-        simrun("stop")
+        skyroom("stop")
     print(f"{len(failures)} failed" if failures else "all passed")
     return bool(failures)
 

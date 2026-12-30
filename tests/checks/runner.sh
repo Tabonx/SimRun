@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # check: covers=tests/check.py
-# tests/check.py itself, in a checkout with checks of its own and a simrun that does nothing.
+# tests/check.py itself, in a checkout with checks of its own and a skyroom that does nothing.
 import os, shutil, subprocess, sys, unittest
 
 ROOT = os.path.join(os.environ['TMP'], 'checkout')
@@ -36,7 +36,7 @@ class Runner(unittest.TestCase):
             write(f'src/{name}', '')
         write('src/pair', '')
         write('.gitignore', '/build/\n')
-        os.chmod(write('build/bin/simrun', '#!/bin/sh\n'), 0o755)
+        os.chmod(write('build/bin/skyroom', '#!/bin/sh\n'), 0o755)
         shutil.copy(os.path.join(os.environ['ROOT'], 'tests/check.py'), os.path.join(ROOT, 'tests'))
         git('init', '-q')
         git('add', '.')

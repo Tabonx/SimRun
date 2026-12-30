@@ -1,7 +1,7 @@
-"""simrun background-tasks: SystemTest's BGTaskScheduler requests, run on demand (docs/system.md)."""
+"""skyroom background-tasks: SystemTest's BGTaskScheduler requests, run on demand (docs/system.md)."""
 import unittest
 
-from system import AppTest, simrun_json
+from system import AppTest, skyroom_json
 
 
 class BackgroundTasks(AppTest):
@@ -12,10 +12,10 @@ class BackgroundTasks(AppTest):
         self.assertIn("no task undeclared: 3", self.wait("tasks submitted: [\"cleanup\", \"refresh\", \"slow\", \"stuck\"]"))
 
     def pending(self):
-        return sorted(simrun_json("background-tasks", self.app)[1]["tasks"], key=lambda task: task["id"])
+        return sorted(skyroom_json("background-tasks", self.app)[1]["tasks"], key=lambda task: task["id"])
 
     def run_task(self, *args):
-        return simrun_json("background-tasks", self.app, "run", *args)
+        return skyroom_json("background-tasks", self.app, "run", *args)
 
     def test_list(self):
         self.assertEqual(self.pending(), [

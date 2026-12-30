@@ -7,9 +7,9 @@ regions() {   # but those of 64 KB: Metal's pool of command buffers
   vmmap $pid 2>/dev/null | awk '/^(Untagged|VM_ALLOCATE)/ && !/\[ *64K/ {n++} END {print n + 0}'
 }
 work() {
-  simrun eval $pid "for (let i = 0; i < $1; i++) { await app.getByTestId('Increment').tap(); } await app.waitForIdle()" > /dev/null || fail "tap"
+  skyroom eval $pid "for (let i = 0; i < $1; i++) { await app.getByTestId('Increment').tap(); } await app.waitForIdle()" > /dev/null || fail "tap"
 }
-pid=$(simrun run -p $PROFILE --detach --json $APPS/SUI.app | python3 -c 'import json, sys; print(json.load(sys.stdin)["pid"])')
+pid=$(skyroom run -p $PROFILE --detach --json $APPS/SUI.app | python3 -c 'import json, sys; print(json.load(sys.stdin)["pid"])')
 work 3
 before=$(regions)
 work 20

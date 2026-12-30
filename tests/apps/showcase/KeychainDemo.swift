@@ -1,11 +1,11 @@
 // Keychain: generic passwords through SecItemAdd / CopyMatching / Update / Delete, and a permanent P-256 signing key
-// that is found again after a relaunch. The tab Data in SimRun's inspector (⌥⌘E) shows all of it.
+// that is found again after a relaunch. The tab Data in SkyRoom's inspector (⌥⌘E) shows all of it.
 import SwiftUI
 import Security
 import CryptoKit
 
-private let service = "dev.simrun.showcase"
-private let keyTag = Data("dev.simrun.showcase.signing".utf8)
+private let service = "com.tabonx.skyroom.showcase"
+private let keyTag = Data("com.tabonx.skyroom.showcase.signing".utf8)
 
 struct KeychainDemo: View {
   @State private var account = ""
@@ -14,7 +14,7 @@ struct KeychainDemo: View {
   @State private var revealed: Set<String> = []
   @State private var toast: String?
   @State private var key: SecKey?
-  @State private var message = "Signed on iOS, inside SimRun"
+  @State private var message = "Signed on iOS, inside SkyRoom"
   @State private var signature: (Data, Bool)?
 
   var body: some View {

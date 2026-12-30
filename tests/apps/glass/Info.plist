@@ -5,7 +5,7 @@
 	<key>CFBundleExecutable</key>
 	<string>Glass</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.simrun.glass</string>
+	<string>com.tabonx.skyroom.glass</string>
 	<key>CFBundleName</key>
 	<string>Glass</string>
 	<key>CFBundlePackageType</key>

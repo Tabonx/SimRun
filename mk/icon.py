@@ -1,4 +1,4 @@
-# icon.py <icon.json> <output> <Xcode's major version> [dev]: an Icon Composer document's icon.json for this build. SimRun
+# icon.py <icon.json> <output> <Xcode's major version> [dev]: an Icon Composer document's icon.json for this build. SkyRoom
 # Dev's is orange. Xcode 27 reads "features" and a string specular (outside/inside/...); Xcode 26's actool crashes on
 # "features" and only accepts a boolean specular.
 import json, sys

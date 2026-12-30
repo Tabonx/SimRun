@@ -5,7 +5,7 @@
 #include <mach-o/dyld.h>
 #include <sys/proc_info.h>
 #include <sys/sysctl.h>
-#include "simrund_proto.h"
+#include "skyroomd_proto.h"
 
 // ---------------------------------------------------------------- processes
 static uint64_t Memory(pid_t pid) {
@@ -94,7 +94,7 @@ NSString *SROwnerOf(pid_t pid) {
   dispatch_once(&once, ^{
     interpreters = [NSSet setWithObjects:@"node", @"python3", @"Python", nil];
     passed = [NSSet setWithObjects:@"sh", @"bash", @"zsh", @"fish", @"dash", @"login", @"env", @"make", @"gmake", @"gnumake", @"xargs", @"timeout", @"lockf", @"nice", @"perl",
-                                   @"python3", @"Python", @"ruby", @"node", @"simrun", @"simctl", @"xcrun", @"xcodebuild", nil];
+                                   @"python3", @"Python", @"ruby", @"node", @"skyroom", @"simctl", @"xcrun", @"xcodebuild", nil];
   });
   while (pid > 1) {
     char name[2 * MAXCOMLEN + 1] = {0};
@@ -114,7 +114,7 @@ NSString *SROwnerOf(pid_t pid) {
   return nil;
 }
 
-// ---------------------------------------------------------------- SimRuns
+// ---------------------------------------------------------------- SkyRooms
 NSString *SROwnApp(void) {
   char exe[PATH_MAX], real[PATH_MAX];
   uint32_t len = sizeof exe;
@@ -123,9 +123,9 @@ NSString *SROwnApp(void) {
     strlcpy(real, exe, sizeof real);
   }
   NSString *dir = @(dirname(real));
-  for (NSString *rel in @[ @"../..", @"../SimRun.app" ]) {
+  for (NSString *rel in @[ @"../..", @"../SkyRoom.app" ]) {
     NSString *app = [dir stringByAppendingPathComponent:rel].stringByStandardizingPath;
-    if (access([app stringByAppendingPathComponent:@"Contents/MacOS/SimRun"].fileSystemRepresentation, X_OK) == 0) {
+    if (access([app stringByAppendingPathComponent:@"Contents/MacOS/SkyRoom"].fileSystemRepresentation, X_OK) == 0) {
       return app;
     }
   }
@@ -140,7 +140,7 @@ static id InfoOf(NSString *app, NSString *key) {
   return [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"]][key];
 }
 static NSString *ServersApp(void) {
-  return SRAppOf(getenv("SIMRUN_SERVER") ?: SROwnApp().fileSystemRepresentation ?: "");
+  return SRAppOf(getenv("SKYROOM_SERVER") ?: SROwnApp().fileSystemRepresentation ?: "");
 }
 NSString *SRNameOf(NSString *app) {
   return InfoOf(app, @"CFBundleName");
@@ -149,7 +149,7 @@ NSString *SRAppName(void) {
   static NSString *name;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    name = SRNameOf(ServersApp()) ?: @"simrund";
+    name = SRNameOf(ServersApp()) ?: @"skyroomd";
   });
   return name;
 }
@@ -161,34 +161,34 @@ NSString *SRAppKind(void) {
   });
   return kind;
 }
-NSString *SRSimrunCommand(void) {
-  if (!getenv("SIMRUND_SOCKET") && !SRAppKind()) {
-    return @"simrun";
+NSString *SRSkyroomCommand(void) {
+  if (!getenv("SKYROOMD_SOCKET") && !SRAppKind()) {
+    return @"skyroom";
   }
   char socket[1024];
-  simrund_socket_path(socket, sizeof socket);
-  return [NSString stringWithFormat:@"SIMRUND_SOCKET='%s' simrun", socket];
+  skyroomd_socket_path(socket, sizeof socket);
+  return [NSString stringWithFormat:@"SKYROOMD_SOCKET='%s' skyroom", socket];
 }
-const char *simrund_folder(void) {
+const char *skyroomd_folder(void) {
   return [SRAppName() stringByReplacingOccurrencesOfString:@" " withString:@""].UTF8String;
 }
 
 NSDictionary *SRAskServer(NSString *path, NSDictionary *request, NSTimeInterval timeout) {
   struct sockaddr_un a;
-  int s = simrund_socket_addr(path.fileSystemRepresentation, &a) ? -1 : socket(AF_UNIX, SOCK_STREAM, 0);
+  int s = skyroomd_socket_addr(path.fileSystemRepresentation, &a) ? -1 : socket(AF_UNIX, SOCK_STREAM, 0);
   struct timeval patience = { .tv_sec = (time_t)timeout };
   setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
   setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &patience, sizeof patience);
   int on = 1;
   setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
   NSDictionary *reply = nil;
-  if (s >= 0 && connect(s, (struct sockaddr *)&a, sizeof a) == 0 && simrund_send(s, (__bridge CFDictionaryRef)request, NULL, 0) == 0) {
-    reply = CFBridgingRelease(simrund_recv(s, NULL, NULL));
+  if (s >= 0 && connect(s, (struct sockaddr *)&a, sizeof a) == 0 && skyroomd_send(s, (__bridge CFDictionaryRef)request, NULL, 0) == 0) {
+    reply = CFBridgingRelease(skyroomd_recv(s, NULL, NULL));
   }
   if (s >= 0) {
     close(s);
   }
-  return reply ?: @{ @"error": @"This SimRun doesn't answer", @"code": @"no_answer" };
+  return reply ?: @{ @"error": @"This SkyRoom doesn't answer", @"code": @"no_answer" };
 }
 
 // The Unix socket process `pid` listens on.
@@ -299,7 +299,7 @@ NSArray<NSDictionary *> *SRRunningServers(void) {
 - (NSArray<NSDictionary *> *)servers {
   NSMutableArray *servers = [NSMutableArray array];
   [self each:^(pid_t pid, pid_t parent, const char *name, time_t started) {
-    NSString *socket = !strcmp(name, "SimRun") || !strcmp(name, "simrund") ? ListeningSocketOf(pid) : nil, *path = socket ? PathOf(pid) : nil;
+    NSString *socket = !strcmp(name, "SkyRoom") || !strcmp(name, "skyroomd") ? ListeningSocketOf(pid) : nil, *path = socket ? PathOf(pid) : nil;
     if (path) {
       NSRange build = [path rangeOfString:@"/build/"], bundle = [path rangeOfString:@"/Contents/"];
       NSString *place = build.length ? [path substringToIndex:build.location] : bundle.length ? [path substringToIndex:bundle.location] : path;
@@ -495,7 +495,7 @@ NSString *SRRunPlace(NSDictionary *run, NSArray<NSDictionary *> *others) {
   return place;
 }
 static NSString *WithTilde(NSString *path) {
-  NSString *home = @(simrund_home());
+  NSString *home = @(skyroomd_home());
   return [path isEqualToString:home] || [path hasPrefix:[home stringByAppendingString:@"/"]] ? [@"~" stringByAppendingString:[path substringFromIndex:home.length]] : path;
 }
 NSString *SRDescribeFolder(NSString *path) {

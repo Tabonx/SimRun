@@ -5,8 +5,8 @@
 # the space or the apostrophe that the snapshot doesn't.
 for locale year next volume balance in cs_CZ '2 001' $'2\u00a0002' 12,5 '13 %' fr_FR '2 001' $'2\u202f002' 12,5 '13 %' \
     de_CH "2'001" '2’002' 12.5 '13%' de_DE '2.001' 2.002 12,5 '13 %'; do
-  simrun run --detach --headless --mute -p $PROFILE $APPS/SUI.app -sliders -AppleLocale $locale || exit 1
-  simrun eval SUI -p $PROFILE "
+  skyroom run --detach --headless --mute -p $PROFILE $APPS/SUI.app -sliders -AppleLocale $locale || exit 1
+  skyroom eval SUI -p $PROFILE "
     const slider = name => app.getByRole('slider', { name });
     for (const [value, year] of [['$next', '2002'], [\`$year\`, '2001'], ['$next AD', '2002'], [\`$year AD\`, '2001']]) {
       await slider('Year').fill(value, { timeout: 3000 });
@@ -20,5 +20,5 @@ for locale year next volume balance in cs_CZ '2 001' $'2\u00a0002' 12,5 '13 %' f
     const [volume, , balance] = (await app.getByTestId('values').text()).split(' ').map(v => parseFloat(v.replace(',', '.')));
     expect(Math.abs(volume - 12.5)).toBeLessThan(0.5);
     expect(Math.abs(balance + 74)).toBeLessThan(1.5);" || { print "FAIL in $locale"; exit 1 }
-  simrun quit SUI -p $PROFILE
+  skyroom quit SUI -p $PROFILE
 done

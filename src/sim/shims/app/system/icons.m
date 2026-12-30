@@ -68,7 +68,7 @@ static void SRChooseIcon(UIApplication *app, NSString *name, void (^completion)(
 
 void SRIconsStart(void) {
   gName = [NSString stringWithContentsOfFile:SRStateFile(@"AlternateIcon") encoding:NSUTF8StringEncoding error:NULL];
-  // For simrun capture --icons: also shows the Home Screen, without springboard=on, as the app's alerts would dim it.
+  // For skyroom capture --icons: also shows the Home Screen, without springboard=on, as the app's alerts would dim it.
   SRSystemOn(@"icon", ^(NSDictionary *args, SRSystemReply reply) {
     NSError *error = SRSetAlternateIcon(args[@"name"]);
     if (error) {

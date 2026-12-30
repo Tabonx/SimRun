@@ -52,7 +52,7 @@ A key is a keyboard event of page 7 with the key window's context. Modifiers are
 
 All but the last are in `shims/app/backboard/keyboard.m`.
 
-| Missing | Symptom | SimRun |
+| Missing | Symptom | SkyRoom |
 |---|---|---|
 | `GSEventIsHardwareKeyboardAttached()` reads a notify state of backboardd | the on-screen keyboard | YES, unless `keyboard=software` |
 | **Keyboard focus.** `_UIKeyboardFocusAssistant` attaches the keyboard only if a `BKSHIDEventDeliveryPolicyObserver` hears that the scene's token ends the keyboardFocus deferring chain | keys arrive as presses but type nothing | on activation and a new key window it calls `didUpdateDeferringChains:withReply:` on `+[BKSHIDEventObserver sharedInstance]`, with a chain for keyboardFocus and one for system |
@@ -75,7 +75,7 @@ finds it for touches and snapshots. On iOS 27.2 the frame in `UIKeyboardDidChang
 ## The trackpad
 
 The Simulator doesn't turn scrolling into touches: SimulatorKit sends it only to the Digital Crown. iPadOS gets a scroll event
-(type 6 with a pointer child), which becomes a `UIScrollEvent` that only some recognizers take. SimRun uses real touches, so every
+(type 6 with a pointer child), which becomes a `UIScrollEvent` that only some recognizers take. SkyRoom uses real touches, so every
 recognizer works:
 
 - **Scroll:** one finger follows the deltas. Resting two fingers is a touch-down, which stops a fling. UIKit computes the fling

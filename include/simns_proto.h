@@ -1,4 +1,4 @@
-// simns_proto.h — wire protocol of the SimRun namespace server ("simns") for messages that are NOT
+// simns_proto.h — wire protocol of the SkyRoom namespace server ("simns") for messages that are NOT
 // launchd/XPC-pipe messages. Plain Mach messages, usable from host (macOS) and sim code alike.
 //
 // The namespace port (= the sim process' TASK_BOOTSTRAP_PORT, called NS below) accepts:
@@ -14,8 +14,8 @@
 enum {
   SIMNS_MSG_BASE = 0x534e5300,        // 'SNS\0'
   SIMNS_MSG_REGISTER,                 // simns_register_msg_t: a name in the global namespace
-  SIMNS_MSG_HELLO,                    // simns_port_msg_t sent BY simns to SimRun: port = send right to its control port
-  SIMNS_MSG_READY,                    // header only, SimRun -> control port: "host-side registrations done"
+  SIMNS_MSG_HELLO,                    // simns_port_msg_t sent BY simns to SkyRoom: port = send right to its control port
+  SIMNS_MSG_READY,                    // header only, SkyRoom -> control port: "host-side registrations done"
   SIMNS_MSG_DUMP,                     // header only: server prints its registry to its log
   SIMNS_MSG_NEW_NS,                   // simns_path_msg_t (the app's data container, or empty), reply port in msgh_local_port:
                                       // create a per-app namespace
@@ -59,7 +59,7 @@ typedef struct {
 } simns_port_msg_t;
 
 // simns's environment (src/sim/simns):
-//   SIMNS_HOST_SLOT     n: mach_ports_lookup() slot holding SimRun's port; simns sends it SIMNS_MSG_HELLO and waits
+//   SIMNS_HOST_SLOT     n: mach_ports_lookup() slot holding SkyRoom's port; simns sends it SIMNS_MSG_HELLO and waits
 //                        (SIMNS_HOST_WAIT ms, default 5000) for SIMNS_MSG_READY
 //   SIMNS_LOG           path: also append the log there
 //   SIMNS_QUIET         1: don't log to stderr

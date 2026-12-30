@@ -1,4 +1,4 @@
-// Language & Region: what the app sees after SimRun copies the Mac's settings into the device's preferences — locale,
+// Language & Region: what the app sees after SkyRoom copies the Mac's settings into the device's preferences — locale,
 // languages, calendar, first weekday, 12/24-hour clock — and how dates, numbers and units format with them.
 import SwiftUI
 
@@ -47,7 +47,7 @@ struct LocaleDemo: View {
         InfoRow(label: "Distance", value: Measurement(value: 42.195, unit: UnitLength.kilometers).formatted(.measurement(width: .abbreviated, usage: .road).locale(locale)))
         InfoRow(label: "Date", value: Date().formatted(.dateTime.year().month(.wide).day().weekday(.wide).locale(locale)))
         InfoRow(label: "Relative", value: Date().addingTimeInterval(-3 * 3600).formatted(.relative(presentation: .named).locale(locale)))
-        InfoRow(label: "List", value: ["SimRun", "UIKit", "SwiftUI"].formatted(.list(type: .and).locale(locale)))
+        InfoRow(label: "List", value: ["SkyRoom", "UIKit", "SwiftUI"].formatted(.list(type: .and).locale(locale)))
       }
 
       Hint(text: "Change the Mac's **Language & Region** in System Settings, then relaunch with **⌘R**.",

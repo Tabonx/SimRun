@@ -1,4 +1,4 @@
-// simrund resolves the library names into SIMNS_DAEMON_INSERT. simns applies the same table to the runtime's plists.
+// skyroomd resolves the library names into SIMNS_DAEMON_INSERT. simns applies the same table to the runtime's plists.
 #pragma once
 
 enum {
@@ -20,7 +20,7 @@ typedef struct {
 static const daemon_spec_t kDaemons[] = {
   { "com.apple.notifyd" },
   { "com.apple.trustd" },
-  { "com.apple.securityd", .flags = RuntimeHome, .home = "Library/SimRun/securityd" },
+  { "com.apple.securityd", .flags = RuntimeHome, .home = "Library/SkyRoom/securityd" },
   { "com.apple.cfprefsd.xpc.daemon", "cfprefsd" },
   { "com.apple.cfprefsd.xpc.agent" },
   { "com.apple.containermanagerd", "containermanagerd" },
@@ -31,7 +31,7 @@ static const daemon_spec_t kDaemons[] = {
   { "com.apple.nanoregistryd" },
   { "com.apple.FileCoordination" },
   { "com.apple.locationd", "locationd" },
-  { "com.apple.storekitd", "xpcservices:storekitd", .home = "Library/SimRun/StoreKit" },
+  { "com.apple.storekitd", "xpcservices:storekitd", .home = "Library/SkyRoom/StoreKit" },
   { "com.apple.contactsd", "tccd" },
   { "com.apple.assetsd", "tccd" },
   { "com.apple.webinspectord", "webinspectord" },

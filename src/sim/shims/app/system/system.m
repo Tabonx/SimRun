@@ -1,4 +1,4 @@
-// system — app.dylib module: what iOS does to an app or for it, when `simrun` or a script asks (docs/system.md).
+// system — app.dylib module: what iOS does to an app or for it, when `skyroom` or a script asks (docs/system.md).
 //
 //   system.m      this overview, the operations' registry, the app's launch actions
 //   links.m       URLs and universal links into the app
@@ -9,13 +9,13 @@
 //   widgets.m     the app's widget extension, run to draw its timelines
 //   intents.m     the app's App Intents, performed
 //   tasks.m       background tasks, run on demand
-//   conditions.m  what SimRun shows of the app's settings, permissions and state
+//   conditions.m  what SkyRoom shows of the app's settings, permissions and state
 //   icloud.m      the key-value store, and the account it is in
 //   viewservices.m  Safari's screens (SFSafariViewController, ASWebAuthenticationSession), run in the app
 //   sharesheet.m  UIActivityViewController, drawn in the app, and Save to Files
 //   services.m    the daemons' XPC services the others stand in for
 //
-// An operation runs in the app, on its main thread, and hands UIKit what SpringBoard would send. SimRun reaches it with a
+// An operation runs in the app, on its main thread, and hands UIKit what SpringBoard would send. SkyRoom reaches it with a
 // script (script/js/system.js), so a command and a script do the same thing.
 //
 // Env: SYSTEM_VERBOSE, SYSTEM_LAUNCH ({ name, args }: the operation the app is launched for).
@@ -139,7 +139,7 @@ NSDictionary *SRAppEntitlements(void) {
 }
 
 NSString *SRStateFile(NSString *name) {
-  NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/SimRun"];
+  NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/SkyRoom"];
   [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   return [dir stringByAppendingPathComponent:name];
 }

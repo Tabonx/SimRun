@@ -183,7 +183,7 @@ final class SUIUITests: XCTestCase {
 
     @MainActor
     func testLocation() {
-        let systemTest = XCUIApplication(bundleIdentifier: "dev.simrun.systemtest")
+        let systemTest = XCUIApplication(bundleIdentifier: "com.tabonx.skyroom.systemtest")
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 50.0875, longitude: 14.4213))
         XCTAssertEqual(XCUIDevice.shared.location?.location.coordinate.latitude, 50.0875)
         systemTest.resetAuthorizationStatus(for: .location)
@@ -244,7 +244,7 @@ final class SpringBoardTests: XCTestCase {
     @MainActor
     override func setUp() async throws {
         continueAfterFailure = false
-        app = XCUIApplication(bundleIdentifier: "dev.simrun.around")
+        app = XCUIApplication(bundleIdentifier: "com.tabonx.skyroom.around")
         app.resetAuthorizationStatus(for: .camera)
         app.resetAuthorizationStatus(for: .photos)
         app.launch()

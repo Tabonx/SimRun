@@ -44,9 +44,9 @@ static void selftest(void) {
   pb.image = img;
   check(pb.hasImages && pb.image.size.width > 0, [NSString stringWithFormat:@"image round trip (%@)", NSStringFromCGSize(pb.image.size)]);
 
-  UIPasteboard *named = [UIPasteboard pasteboardWithName:@"dev.simrun.pbtest" create:YES];
+  UIPasteboard *named = [UIPasteboard pasteboardWithName:@"com.tabonx.skyroom.pbtest" create:YES];
   named.string = @"named";
-  check([[UIPasteboard pasteboardWithName:@"dev.simrun.pbtest" create:NO].string isEqual:@"named"], @"named pasteboard");
+  check([[UIPasteboard pasteboardWithName:@"com.tabonx.skyroom.pbtest" create:NO].string isEqual:@"named"], @"named pasteboard");
 
   int kept = 0;
   for (int i = 0; i < 50; i++) {

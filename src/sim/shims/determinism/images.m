@@ -43,7 +43,7 @@ static SRImageKind KindOf(const char *path) {
     return SRImageScripts;
   }
   if (name && !strcmp(name, "/app.dylib")) {
-    return SRImageSimRun;
+    return SRImageSkyRoom;
   }
   for (size_t i = 0; name && i < sizeof kOutside / sizeof *kOutside; i++) {
     if (!strcmp(name, kOutside[i])) {

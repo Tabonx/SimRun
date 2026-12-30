@@ -1,4 +1,4 @@
-// camera.m — app.dylib's camera module: the frames of the camera source simrund serves (SRCM_SERVICE, include/camera.h),
+// camera.m — app.dylib's camera module: the frames of the camera source skyroomd serves (SRCM_SERVICE, include/camera.h),
 // kTCCServiceCamera, MobileGestalt's camera answers, and camera.dylib, loaded once AVFCapture is (cameraapi.h). See
 // docs/camera.md.
 #import "camera/cameraapi.h"
@@ -50,7 +50,7 @@ static BOOL camera_allowed(void) {
   return atomic_load(&gCameraAllowed) || SRTCCCurrentRight(kCameraTCCService.service) == SRTCCAllowed;
 }
 
-// ---------------------------------------------------------------- simrund's frames
+// ---------------------------------------------------------------- skyroomd's frames
 
 typedef struct {
   uint32_t id;
@@ -112,12 +112,12 @@ static IOSurfaceRef black_surface(size_t w, size_t h) {
 static void ensure_host_connected(void) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    gHostQ = dispatch_queue_create("dev.simrun.camera.client", DISPATCH_QUEUE_SERIAL);
+    gHostQ = dispatch_queue_create("com.tabonx.skyroom.camera.client", DISPATCH_QUEUE_SERIAL);
     gHostConn = SRHostConnect(SRCM_SERVICE, gHostQ, ^(xpc_object_t event) {
       handle_host_event(event);
     });
     if (!gHostConn) {
-      CAM_LOG("no %s service in simrund\n", SRCM_SERVICE);
+      CAM_LOG("no %s service in skyroomd\n", SRCM_SERVICE);
       return;
     }
     xpc_object_t req = xpc_dictionary_create(NULL, NULL, 0);

@@ -5,7 +5,7 @@ import struct
 import unittest
 
 import oauth
-from system import AppTest, simrun
+from system import AppTest, skyroom
 
 CANCELLED = "signed in: no, com.apple.AuthenticationServices.WebAuthenticationSession 1"
 
@@ -66,7 +66,7 @@ class Web(AppTest):
                                       return web.evaluate("document.querySelector('[name=user]').value")"""), "joe")
         self.tap("Close")
         self.wait("page closed")
-        done = simrun("eval", self.app, "web.text('h1', { timeout: 300 })")
+        done = skyroom("eval", self.app, "web.text('h1', { timeout: 300 })")
         self.assertEqual((done.returncode, "no web view is on the screen" in done.stderr), (1, True), done.stderr)
 
 
@@ -201,7 +201,7 @@ class WebInspector(AppTest):
             self.assertIn("process-WebTest", self.apps(path, f"client {client}"))
 
     def test_needs_a_running_app(self):
-        simrun("quit", self.app)
+        skyroom("quit", self.app)
         self.do("webinspector", status=6)
 
 

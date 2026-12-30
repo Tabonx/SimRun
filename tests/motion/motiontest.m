@@ -1,7 +1,7 @@
 // motiontest: CMMotionManager's accelerometer, gyro and device motion, as an app uses them, and reports what fails.
 //   motiontest [all|info|accel|gyro|motion|pull|frames|unavailable|watch] [seconds] [watch's interval]
 // all (the default) runs info, accel, gyro, motion, pull and frames on a Mac with motion sensors, unavailable on one
-// without (or with SIMRUND_MOTION=none in SimRun's environment). watch prints device motion 5 times a second, to tilt
+// without (or with SKYROOMD_MOTION=none in SkyRoom's environment). watch prints device motion 5 times a second, to tilt
 // the Mac and see it. The checks expect the Mac at rest on a desk, its lid open: the phone is its screen (MOTION_POSE=
 // upright: upright whatever the lid; flat: lying on the desk as the base does).
 #import <CoreMotion/CoreMotion.h>

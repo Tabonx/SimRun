@@ -1,13 +1,13 @@
 // locationd.dylib — loaded into the runtime's own locationd (simns inserts it: SIMNS_DAEMON_INSERT). It answers what
-// locationd would ask the parts of iOS that SimRun doesn't run (docs/system.md):
+// locationd would ask the parts of iOS that SkyRoom doesn't run (docs/system.md):
 //
-//   * LaunchServices: the record of an app, from its bundle, whose path the app leaves in Library/SimRun/Apps
+//   * LaunchServices: the record of an app, from its bundle, whose path the app leaves in Library/SkyRoom/Apps
 //     (app/system/installed.m).
 //   * runningboardd: whether an app runs and is in front, from the notifyd state that the app posts.
 //   * SpringBoard: the question whether an app may use the location goes to the app (app/system/location.m). The status
 //     bar's arrow is nobody's business: without its server, publishing it calls itself until the stack ends.
 //   * the home directory, which would be /var/root's.
-//   * the entitlements of Settings, which `simrun privacy` needs in the app's own process.
+//   * the entitlements of Settings, which `skyroom privacy` needs in the app's own process.
 #import <Foundation/Foundation.h>
 #import "common.h"
 #import "hook.h"
@@ -59,7 +59,7 @@ static dispatch_queue_t gQueue;
     done(2);
     return;
   }
-  NSString *name = [NSString stringWithFormat:@"dev.simrun.location.%d", pid];
+  NSString *name = [NSString stringWithFormat:@"com.tabonx.skyroom.location.%d", pid];
   int token;
   dispatch_source_t exit = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, gQueue);
   notify_register_dispatch([name stringByAppendingString:@".answer"].UTF8String, &token, gQueue, ^(int token) {
@@ -77,7 +77,7 @@ static dispatch_queue_t gQueue;
     };
   });
   dispatch_resume(exit);
-  [self.text writeToFile:[@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SimRun" stringByAppendingPathComponent:name]] atomically:YES];
+  [self.text writeToFile:[@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SkyRoom" stringByAppendingPathComponent:name]] atomically:YES];
   notify_post(name.UTF8String);
 }
 @end
@@ -196,14 +196,14 @@ static void Watch(NSString *identifier) {
     dispatch_resume(exit);
     Tell(identifier, pid, YES, state & 1);
   };
-  notify_register_dispatch([@"dev.simrun.app." stringByAppendingString:identifier].UTF8String, &token, gQueue, changed);
+  notify_register_dispatch([@"com.tabonx.skyroom.app." stringByAppendingString:identifier].UTF8String, &token, gQueue, changed);
   watched[identifier] = @(token);
   changed(token);
 }
 
 // ---------------------------------------------------------------- the apps
 static NSBundle *App(NSString *identifier) {
-  NSString *file = [@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SimRun/Apps" stringByAppendingPathComponent:identifier]];
+  NSString *file = [@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SkyRoom/Apps" stringByAppendingPathComponent:identifier]];
   NSString *path = [NSDictionary dictionaryWithContentsOfFile:file][@"path"];
   NSBundle *bundle = path ? [NSBundle bundleWithPath:path] : nil;
   if (bundle) {
@@ -226,7 +226,7 @@ static id Record(NSString *identifier) {
 }
 
 __attribute__((constructor)) static void Init(void) {
-  gQueue = dispatch_queue_create("dev.simrun.locationd", DISPATCH_QUEUE_SERIAL);
+  gQueue = dispatch_queue_create("com.tabonx.skyroom.locationd", DISPATCH_QUEUE_SERIAL);
   gMonitors = [NSMutableArray array];
   gUpdates = [NSMutableDictionary dictionary];
   gUnanswered = [NSMutableDictionary dictionary];
@@ -241,7 +241,7 @@ __attribute__((constructor)) static void Init(void) {
     });
     return monitor;
   });
-  // what Settings may do, and `simrun privacy` does from the app itself (location.m)
+  // what Settings may do, and `skyroom privacy` does from the app itself (location.m)
   SEL entitlement = sel_registerName("valueForEntitlement:");
   SRForward(NSXPCConnection.class, entitlement, original, id (*)(id, SEL, NSString *), ^id(id connection, NSString *name) {
     return [@[ @"com.apple.locationd.authorizeapplications", @"com.apple.locationd.effective_bundle" ] containsObject:name]

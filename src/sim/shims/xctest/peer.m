@@ -38,8 +38,8 @@ static void WriteAll(int fd, const void *p, size_t n) {
     _fd = fd;
     _handler = handler;
     _waiting = [NSMutableDictionary dictionary];
-    _writing = dispatch_queue_create("dev.simrun.xctest.write", DISPATCH_QUEUE_SERIAL);
-    _handling = dispatch_queue_create("dev.simrun.xctest.handle", DISPATCH_QUEUE_CONCURRENT);
+    _writing = dispatch_queue_create("com.tabonx.skyroom.xctest.write", DISPATCH_QUEUE_SERIAL);
+    _handling = dispatch_queue_create("com.tabonx.skyroom.xctest.handle", DISPATCH_QUEUE_CONCURRENT);
     int on = 1;
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
     [NSThread detachNewThreadWithBlock:^{
@@ -98,7 +98,7 @@ static void WriteAll(int fd, const void *p, size_t n) {
 }
 
 static NSDictionary *Gone(void) {
-  return @{ @"error": [NSError errorWithDomain:@"SimRun" code:1 userInfo:@{ NSLocalizedDescriptionKey: @"the app isn't running" }] };
+  return @{ @"error": [NSError errorWithDomain:@"SkyRoom" code:1 userInfo:@{ NSLocalizedDescriptionKey: @"the app isn't running" }] };
 }
 
 - (void)close {

@@ -1,7 +1,7 @@
 // locale — app.dylib module: the Mac's language & region in the app (SIM platform).
 // The device's language & region settings (AppleLocale, AppleLanguages, AppleFirstWeekday, 24-hour time, ...) live
 // in the global preferences domain, .GlobalPreferences.plist in the app's container; Simulator.app's devices get theirs
-// copied from the Mac. SimRun passes the Mac's in SIMRUN_HOST_INTL (JSON, null = not set on the Mac) and each app
+// copied from the Mac. SkyRoom passes the Mac's in SKYROOM_HOST_INTL (JSON, null = not set on the Mac) and each app
 // writes the ones that differ through cfprefsd here, before anything reads them. (Writing the plist from the host
 // wouldn't do: the shared cfprefsd caches the domain and never sees later edits.) The time zone needs nothing: sim
 // libc/CF/ICU read the Mac's /etc/localtime, as in Simulator.app.
@@ -19,7 +19,7 @@ static int gVerbose;
 
 void SRLocaleStart(void) {
   gVerbose = getenv("LOCALE_VERBOSE") != NULL;
-  const char *json = getenv("SIMRUN_HOST_INTL");
+  const char *json = getenv("SKYROOM_HOST_INTL");
   if (!json) {
     return;
   }

@@ -1,13 +1,13 @@
-// containertest: an app's data where SimRun and containermanagerd keep it: a file in its data container, written and read through
+// containertest: an app's data where SkyRoom and containermanagerd keep it: a file in its data container, written and read through
 // NSFileCoordinator (filecoordinationd), one in its app group's container (containermanagerd) and the group's defaults.
 //   containertest write <text>    writes them
 //   containertest read <text>     exits 1 unless they hold <text>
-//   containertest record <path>   exits 1 unless LaunchServices' record of the app (SIMRUN_SHELL_APP) has <path> as its container
+//   containertest record <path>   exits 1 unless LaunchServices' record of the app (SKYROOM_SHELL_APP) has <path> as its container
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-static NSString *const kGroup = @"group.dev.simrun.containertest";
+static NSString *const kGroup = @"group.com.tabonx.skyroom.containertest";
 
 static int gFailures;
 static void check(BOOL ok, NSString *what) {
@@ -16,7 +16,7 @@ static void check(BOOL ok, NSString *what) {
 }
 
 static id Identifier(id self, SEL _cmd) {
-  return @"dev.simrun.containertest";
+  return @"com.tabonx.skyroom.containertest";
 }
 static void checkRecord(NSString *path) {
   Class class = objc_allocateClassPair(objc_getClass("LSBundleRecord"), "Record", 0);

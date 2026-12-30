@@ -19,7 +19,7 @@ int proc_pidpath(int pid, void *buffer, uint32_t buffersize);
 static const char *kServices[] = { "com.apple.storekitd", "com.apple.storekit.configuration.xpc", "com.apple.aps.storekitservice" };
 enum { kCount = sizeof kServices / sizeof *kServices };
 
-static dev_t gRuntime;   // the volume of this program's runtime: SimRun has a simns for each
+static dev_t gRuntime;   // the volume of this program's runtime: SkyRoom has a simns for each
 
 static pid_t child(pid_t parent, const char *name) {
   pid_t all[4096];
@@ -39,7 +39,7 @@ static pid_t child(pid_t parent, const char *name) {
   return 0;
 }
 
-static pid_t find_storekitd(void) {   // of SimRun, whose child or grandchild this is
+static pid_t find_storekitd(void) {   // of SkyRoom, whose child or grandchild this is
   pid_t found = 0;
   for (pid_t p = getpid(); p > 1 && !found; ) {
     uint32_t info[16] = {0};   // proc_bsdshortinfo: pid, parent...

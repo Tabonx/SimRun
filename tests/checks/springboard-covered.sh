@@ -5,16 +5,16 @@
 set -e
 said() {
   for i in {1..50}; do
-    simrun logs Around -p $PROFILE -n 1000 | grep -qF -- "$1" && return
+    skyroom logs Around -p $PROFILE -n 1000 | grep -qF -- "$1" && return
     sleep 0.2
   done
   echo "FAIL the app didn't say: $1"
-  simrun logs Around -p $PROFILE -n 1000 | grep "event:"
+  skyroom logs Around -p $PROFILE -n 1000 | grep "event:"
   exit 1
 }
 
-simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app -pulse -do location
-simrun eval Around --timeout 100 "
+skyroom run --detach -p $PROFILE --set springboard=on $APPS/Around.app -pulse -do location
+skyroom eval Around --timeout 100 "
   await springboard.getByRole('button', { name: 'Allow While Using App' }).waitFor({ timeout: 50000 });
   const covered = await app.getByRole('button', { name: 'speech' }).tap({ timeout: 300 }).catch(e => String(e));
   if (!/covered by what iOS shows/.test(covered)) { throw new Error('a tap below an alert says: ' + covered); }

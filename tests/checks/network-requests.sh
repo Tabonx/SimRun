@@ -2,12 +2,12 @@
 # check: covers=src/sim/shims/app/http/,src/sim/shims/app/script/network.m,src/sim/shims/app/script/js/network.js
 # app.network.requests() lists the requests of an app that was launched as usual, before any script ran.
 python3 $ROOT/tests/net/server.py > $TMP/server &
-trap "kill $!; simrun quit NetTest -p $PROFILE" EXIT
+trap "kill $!; skyroom quit NetTest -p $PROFILE" EXIT
 fail() { echo "FAIL $1"; exit 1; }
 until [[ -s $TMP/server ]]; do sleep 0.1; done
 url=http://127.0.0.1:${$(head -1 $TMP/server)##*:}
-simrun run --detach -p $PROFILE $APPS/NetTest.app || fail "launch"
-simrun eval NetTest -p $PROFILE <<JS || fail "requests"
+skyroom run --detach -p $PROFILE $APPS/NetTest.app || fail "launch"
+skyroom eval NetTest -p $PROFILE <<JS || fail "requests"
 const load = (url, how = "load:") => objc.send("Net", how, url);
 const ended = async (pattern, n) => {
   const requests = () => app.network.requests(pattern).filter(r => r.from);
@@ -36,16 +36,16 @@ expect(app.network.requests("**/routed").length).toBe(1);
 load("$url/redirect", "loadUnredirected:");
 expect(await ended("**/redirect", 2)).toBe("GET /redirect 302 network,GET /redirect 302 network");
 JS
-until simrun logs NetTest -p $PROFILE | grep -qE "^(loaded 302|failed NSCocoa)"; do sleep 0.1; done
-simrun logs NetTest -p $PROFILE | grep -q "^loaded 302" || fail "a redirect that the app declines"
+until skyroom logs NetTest -p $PROFILE | grep -qE "^(loaded 302|failed NSCocoa)"; do sleep 0.1; done
+skyroom logs NetTest -p $PROFILE | grep -q "^loaded 302" || fail "a redirect that the app declines"
 
-simrun eval NetTest -p $PROFILE --timeout 1 <<JS
+skyroom eval NetTest -p $PROFILE --timeout 1 <<JS
 app.route("**/held", () => {});
 objc.send("Net", "load:", "$url/held");
 await new Promise(() => {});
 JS
 (( $? == 5 )) || fail "exit status of a script that takes too long"
-simrun eval NetTest -p $PROFILE <<JS || fail "requests after a script that was cancelled"
+skyroom eval NetTest -p $PROFILE <<JS || fail "requests after a script that was cancelled"
 const ended = async pattern => {
   for (let i = 0; i < 200 && !app.network.requests(pattern).at(-1)?.from; i++) {
     await sleep(50);
@@ -64,14 +64,14 @@ expect(await ended("**/routed")).toBe("route");
 JS
 
 # A request is answered by the script whose route it is, whatever other scripts do meanwhile.
-simrun eval NetTest -p $PROFILE <<JS || fail "a route that answers later"
+skyroom eval NetTest -p $PROFILE <<JS || fail "a route that answers later"
 app.unroute();
 app.route("**/later", async route => {
   await sleep(1500);
   await route.fulfill({ response: await route.fetch(), status: 299 });
 });
 JS
-simrun eval NetTest -p $PROFILE --timeout 1 <<JS
+skyroom eval NetTest -p $PROFILE --timeout 1 <<JS
 app.route("**/dropped", async route => {
   app.unroute("**/dropped");
   await route.fetch({ url: "$url/slow" });
@@ -80,7 +80,7 @@ objc.send("Net", "load:", "$url/later");
 objc.send("Net", "load:", "$url/dropped");
 await new Promise(() => {});
 JS
-simrun eval NetTest -p $PROFILE <<JS || fail "requests of two scripts, one cancelled"
+skyroom eval NetTest -p $PROFILE <<JS || fail "requests of two scripts, one cancelled"
 const answer = async pattern => {
   for (let i = 0; i < 200 && !app.network.requests(pattern).at(-1)?.from; i++) {
     await sleep(50);

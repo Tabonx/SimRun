@@ -1,4 +1,4 @@
-// determinism.h — determinism.dylib, which SimRun inserts into an app launched with a clock or a random seed of its own
+// determinism.h — determinism.dylib, which SkyRoom inserts into an app launched with a clock or a random seed of its own
 // (docs/determinism.md). app.dylib looks these functions up when it runs: they are there only in such an app.
 #pragma once
 #import <Foundation/Foundation.h>

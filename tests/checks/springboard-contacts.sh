@@ -6,10 +6,10 @@ set -e
 for name in Adam Eva; do
   printf 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Novak;%s;;;\r\nFN:%s Novak\r\nEND:VCARD\r\n' $name $name
 done > $TMP/two.vcf
-simrun run --detach -p $PROFILE --set springboard=on $APPS/SystemTest.app -show library
-simrun addmedia SystemTest $TMP/two.vcf
+skyroom run --detach -p $PROFILE --set springboard=on $APPS/SystemTest.app -show library
+skyroom addmedia SystemTest $TMP/two.vcf
 ask="await app.getByRole('button', { name: 'Contacts', exact: true }).tap()"
-simrun eval SystemTest --timeout 150 "
+skyroom eval SystemTest --timeout 150 "
   const next = name => springboard.getByRole('button', { name }).tap({ timeout: 50000 });
   $ask;
   await next('Continue');
@@ -24,32 +24,32 @@ simrun eval SystemTest --timeout 150 "
 "
 only_eva() {
   for i in {1..50}; do
-    names=$(simrun logs SystemTest -p $PROFILE -n 1000 | grep "event: contacts: " || true)
+    names=$(skyroom logs SystemTest -p $PROFILE -n 1000 | grep "event: contacts: " || true)
     [[ $names ]] && break
     sleep 0.2
   done
   [[ $names == *'contacts: ["Eva"]' ]] || { echo "FAIL the app sees other contacts than Eva: $names"; exit 1; }
 }
 only_eva
-simrun quit SystemTest
-simrun run --detach -p $PROFILE $APPS/SystemTest.app -show library
-simrun eval SystemTest "$ask"
+skyroom quit SystemTest
+skyroom run --detach -p $PROFILE $APPS/SystemTest.app -show library
+skyroom eval SystemTest "$ask"
 only_eva
 
 # An alert that nobody answers doesn't keep a clock that jumps from skipping waits.
-simrun privacy SystemTest reset contacts
-simrun quit SystemTest
-simrun run --detach -p $PROFILE --clock jump --set springboard=on $APPS/SystemTest.app -show library
-simrun eval SystemTest "$ask"
-simrun eval SystemTest --timeout 150 "await springboard.getByRole('button', { name: 'Continue' }).waitFor({ timeout: 50000 })"
+skyroom privacy SystemTest reset contacts
+skyroom quit SystemTest
+skyroom run --detach -p $PROFILE --clock jump --set springboard=on $APPS/SystemTest.app -show library
+skyroom eval SystemTest "$ask"
+skyroom eval SystemTest --timeout 150 "await springboard.getByRole('button', { name: 'Continue' }).waitFor({ timeout: 50000 })"
 start=$SECONDS
-simrun eval SystemTest "await sleep(60000)"
+skyroom eval SystemTest "await sleep(60000)"
 (( SECONDS - start < 50 )) || { echo "FAIL a minute beside an open alert took $(( SECONDS - start )) s"; exit 1 }
 
 # Without it nothing is drawn, and the app is allowed at once.
-simrun run --detach -p $PROFILE-off $APPS/Around.app -do contacts
+skyroom run --detach -p $PROFILE-off $APPS/Around.app -do contacts
 for i in {1..50}; do
-  simrun logs Around -p $PROFILE-off -n 1000 | grep -qF 'event: contacts Optional(true) 3' && break
+  skyroom logs Around -p $PROFILE-off -n 1000 | grep -qF 'event: contacts Optional(true) 3' && break
   (( i < 50 )) || { echo "FAIL without SpringBoard the app isn't allowed at once"; exit 1; }
   sleep 0.2
 done

@@ -1,4 +1,4 @@
-// hook.h — finds a method of the runtime that SimRun replaces. One that is gone, or that passes its arguments another way
+// hook.h — finds a method of the runtime that SkyRoom replaces. One that is gone, or that passes its arguments another way
 // than the replacement takes them, is left alone and told, on stderr
 // and in hooks.log of the data directory, which fails a run of the checks.
 #pragma once
@@ -18,10 +18,10 @@ static inline NSString *SRPassedAs(const char *type) {
 }
 
 static inline void SRNoHook(Class class, SEL selector, const char *types) {
-  const char *data = getenv("SIMRUN_DATA");
+  const char *data = getenv("SKYROOM_DATA");
   FILE *record = data ? fopen([@(data) stringByAppendingPathComponent:@"hooks.log"].fileSystemRepresentation, "a") : NULL;
   for (FILE *f = stderr; f; f = f == stderr ? record : NULL) {
-    fprintf(f, "[hooks] iOS %s (%s) has no %c[%s %s] that SimRun knows, in %s: %s\n", getenv("SIMULATOR_RUNTIME_VERSION") ?: "?",
+    fprintf(f, "[hooks] iOS %s (%s) has no %c[%s %s] that SkyRoom knows, in %s: %s\n", getenv("SIMULATOR_RUNTIME_VERSION") ?: "?",
             getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "?", class_isMetaClass(class) ? '+' : '-', class ? class_getName(class) : "?",
             sel_getName(selector), getprogname(), types ?: "missing");
   }

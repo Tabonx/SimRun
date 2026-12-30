@@ -1,7 +1,7 @@
 #!/bin/zsh
-# `simrun test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
+# `skyroom test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
 # check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around
-# check: covers=src/host/simrun/test/,src/sim/shims/xctest/ covers=crashes:src/host/simrund/crash/
+# check: covers=src/host/skyroom/test/,src/sim/shims/xctest/ covers=crashes:src/host/skyroomd/crash/
 # check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/ covers=ui-apps:src/sim/shims/app/springboard/
 # check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m
 # check: covers=jump-around:src/sim/shims/determinism/jump.m
@@ -16,7 +16,7 @@ fail() { print "FAIL $*"; (( failures++ )); }
 check() {
   local what=$1 want=$2 expected=$3 got exit
   shift 3
-  simrun test -p $PROFILE --json "$@" > $work/out
+  skyroom test -p $PROFILE --json "$@" > $work/out
   exit=$?
   got=$(python3 -c '
 import json, sys
@@ -77,11 +77,11 @@ fi
 
 if part cases; then
 passing=(--only LegacyTests/testPasses --only ModernTests/passes)
-simrun test -p $PROFILE $passing $bundle | grep -q "printed by" && fail "what a passed test printed, unasked"
-simrun test -p $PROFILE -v $passing $bundle > $work/verbose
+skyroom test -p $PROFILE $passing $bundle | grep -q "printed by" && fail "what a passed test printed, unasked"
+skyroom test -p $PROFILE -v $passing $bundle > $work/verbose
 [[ $(grep -c "^printed by " $work/verbose) == 2 ]] || fail "what passed tests printed"
 [[ $(< $work/verbose) == *"testPasses]' started."$'\n'"printed by a test that passes"$'\n'"Test Case "* ]] || fail "between which lines it is"
-simrun test -p $PROFILE -v --json $passing $bundle 2> $work/verbose | python3 -c 'import json, sys; [json.loads(l) for l in sys.stdin]' \
+skyroom test -p $PROFILE -v --json $passing $bundle 2> $work/verbose | python3 -c 'import json, sys; [json.loads(l) for l in sys.stdin]' \
   && [[ $(grep -c "^printed by " $work/verbose) == 2 ]] || fail "what passed tests printed, with --json"
 print secret > $work/secret
 SECRET=$work/secret check "confined tests" 0 "passed ConfinedTests/testCannotReadTheMac()
@@ -93,8 +93,8 @@ passed outsideOfASuite()" -o LegacyTests/testPasses -o "UnitTests/ModernTests/pa
 check "no test by that name" 1 "" --only Nothing $bundle
 check "--list" 0 "listed DeadlyTests/test1Crashes()
 listed DeadlyTests/test3RunsAfterACrash()" --list --only DeadlyTests --skip DeadlyTests/test2Hangs $bundle
-simrun test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xctest/UnitTests.swift:[0-9]*: XCTAssertEqual failed: ("2") is not equal to ("3") - sum' || fail "a failure's place"
-simrun test -p $PROFILE --json --only LegacyTests/testFails $bundle | grep -q '"symbol":"LegacyTests.testFails()"' || fail "the callers of a failure"
+skyroom test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xctest/UnitTests.swift:[0-9]*: XCTAssertEqual failed: ("2") is not equal to ("3") - sum' || fail "a failure's place"
+skyroom test -p $PROFILE --json --only LegacyTests/testFails $bundle | grep -q '"symbol":"LegacyTests.testFails()"' || fail "the callers of a failure"
 fi
 
 if part crashes; then
@@ -107,11 +107,11 @@ passed ModernTests/passes()
 skipped ModernTests/skips()
 passed TogetherTests/runsMeanwhile()
 crashed TogetherTests/crashes()" --jobs 3 -o LegacyTests/testPasses -o LegacyTests/testSkips -o ModernTests/passes -o ModernTests/skips -o TogetherTests $bundle
-simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle | grep -q "UnitTests.swift:[0-9]*: Fatal error: crash on purpose" || fail "what a crashed test printed"
-CRASH_LATE=1 simrun test -p $PROFILE --only DeadlyTests/test1Crashes $bundle > $work/late & late=$!
-until simrun list | grep -q $PROFILE; do sleep 0.05; done
+skyroom test -p $PROFILE --only DeadlyTests/test1Crashes $bundle | grep -q "UnitTests.swift:[0-9]*: Fatal error: crash on purpose" || fail "what a crashed test printed"
+CRASH_LATE=1 skyroom test -p $PROFILE --only DeadlyTests/test1Crashes $bundle > $work/late & late=$!
+until skyroom list | grep -q $PROFILE; do sleep 0.05; done
 kill -STOP $late
-while simrun list | grep -q $PROFILE; do sleep 0.2; done
+while skyroom list | grep -q $PROFILE; do sleep 0.2; done
 kill -CONT $late
 wait $late
 grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
@@ -194,7 +194,7 @@ import json, struct, sys
 [kept] = [a for a in json.loads(open(sys.argv[1]).readline())["attachments"] if a["name"] == "The app"]
 width, height = struct.unpack(">II", open(kept["path"], "rb").read()[16:24])
 sys.exit(not 0 < width < height)' $work/out || fail "a screenshot a test attached"
-unsigned=build/xctest/unsigned$RUNTIME_VERSION/SUIUITests-Runner.app   # always there: SimRun keeps a copy for each path
+unsigned=build/xctest/unsigned$RUNTIME_VERSION/SUIUITests-Runner.app   # always there: SkyRoom keeps a copy for each path
 rm -rf $unsigned && ditto build/xctest/SUIUITests-Runner.app $unsigned && rm -r $unsigned/_CodeSignature
 cp "$(xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner" $unsigned/SUIUITests-Runner
 check "a UI test runner built with signing off" 0 "passed SUIUITests/testStepperCounts()" \

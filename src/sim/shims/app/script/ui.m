@@ -67,7 +67,7 @@ uint64_t (*SRFrameCountFunction(void))(void) {
   static uint64_t (*f)(void);
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    f = SRFramebufferFunction("SimRunFBFrameCount");
+    f = SRFramebufferFunction("SkyRoomFBFrameCount");
   });
   return f;
 }
@@ -163,13 +163,13 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"fill"] = ^BOOL(NSString *text) {
     return SRTextReplaceAll(text);
   };
-  // changeCount(): frames presented so far, but for those in which only the text cursor blinked; -1 if SimRun's
+  // changeCount(): frames presented so far, but for those in which only the text cursor blinked; -1 if SkyRoom's
   // SimFramebuffer isn't there to ask
   ui[@"changeCount"] = ^double(void) {
     static uint64_t (*count)(CGRect);
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-      count = SRFramebufferFunction("SimRunFBChangeCount");
+      count = SRFramebufferFunction("SkyRoomFBChangeCount");
     });
     return count ? (double)count(SRTextBlink()) : -1;
   };

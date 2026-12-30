@@ -1,12 +1,12 @@
 #!/bin/zsh -f
 # check: own-server timeout=240 slow
-# check: covers=src/host/simrund/hub/watch,src/host/simrund/hub/hub,src/host/simrund/hub/history,src/host/simrund/server/record.m,src/host/simrund/server/runs.m
+# check: covers=src/host/skyroomd/hub/watch,src/host/skyroomd/hub/hub,src/host/skyroomd/hub/history,src/host/skyroomd/server/record.m,src/host/skyroomd/server/runs.m
 # check: covers=tests/hub/
 # The overview follows launches even when the checkout, profile and app stay the same.
 fail() { echo "FAIL $1"; cat $TMP/log; exit 1; }
 mark() { from=$(( $(wc -l < $TMP/log) + 1 )); }
 sees() { for i in {1..180}; do tail -n +$from $TMP/log | grep -qE "$1" && return; sleep 0.1; done; fail "missing: $1"; }
-start() { simrun run --detach --headless --mute -p $1 $APPS/Hello.app > /dev/null || fail "launch $1"; }
+start() { skyroom run --detach --headless --mute -p $1 $APPS/Hello.app > /dev/null || fail "launch $1"; }
 
 python3 - "$TMP" <<'PY'
 import datetime, os, pathlib, plistlib, sys
@@ -37,22 +37,22 @@ for i in range(53):
 now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 record(53, server=os.getppid(), started=now, log=str(root / '6.log'))
 PY
-SIMRUND_SOCKET=$TMP/history.sock SIMRUN_DATA=$TMP/history-data SIMRUND_LOG=$TMP/history.log \
+SKYROOMD_SOCKET=$TMP/history.sock SKYROOM_DATA=$TMP/history-data SKYROOMD_LOG=$TMP/history.log \
     $TESTS/hubtest rules -RunSidebar "All Runs" -RunFolders "(\"$TMP/other\")" || exit 1
 
 # Replace the bundle while its server runs.
-cp -Rc $ROOT/build/SimRun.app $TMP/SimRun.app
-export SIMRUN_SERVER=$TMP/SimRun.app/Contents/MacOS/SimRun
-$SIMRUN_SERVER --serve >> $SIMRUND_LOG 2>&1 &
+cp -Rc $ROOT/build/SkyRoom.app $TMP/SkyRoom.app
+export SKYROOM_SERVER=$TMP/SkyRoom.app/Contents/MacOS/SkyRoom
+$SKYROOM_SERVER --serve >> $SKYROOMD_LOG 2>&1 &
 server=$!
-for i in {1..100}; do [[ -S $SIMRUND_SOCKET ]] && break; sleep 0.1; done
-[[ -S $SIMRUND_SOCKET ]] || fail "server didn't start"
+for i in {1..100}; do [[ -S $SKYROOMD_SOCKET ]] && break; sleep 0.1; done
+[[ -S $SKYROOMD_SOCKET ]] || fail "server didn't start"
 start one
-mv $TMP/SimRun.app $TMP/old.app
-cp -Rc $ROOT/build/SimRun.app $TMP/SimRun.app
+mv $TMP/SkyRoom.app $TMP/old.app
+cp -Rc $ROOT/build/SkyRoom.app $TMP/SkyRoom.app
 rm -rf $TMP/old.app
 mkfifo $TMP/press
-$TESTS/hubtest watch -socket $SIMRUND_SOCKET -unused 8 < $TMP/press > $TMP/log 2>&1 &
+$TESTS/hubtest watch -socket $SKYROOMD_SOCKET -unused 8 < $TMP/press > $TMP/log 2>&1 &
 hub=$!
 exec 3> $TMP/press
 trap 'kill -CONT $server 2> /dev/null; kill $hub 2> /dev/null' EXIT
@@ -74,12 +74,12 @@ done
 echo review >&3
 sees 'did review'
 mark
-simrun relaunch Hello -p one > /dev/null || fail "relaunch"
+skyroom relaunch Hello -p one > /dev/null || fail "relaunch"
 sees "\- one $first running"
 sees '\+ one .* running .* unused'
 second=$(awk '/^\+ one / { id = $3 } END { print id }' $TMP/log)
 [[ -n $second && $first != $second ]] || fail "selection followed the new launch"
-simrun eval Hello -p hidden '1' > /dev/null || fail "use hidden again"
+skyroom eval Hello -p hidden '1' > /dev/null || fail "use hidden again"
 mark
 echo confirm >&3
 sees 'checked, kept 1'

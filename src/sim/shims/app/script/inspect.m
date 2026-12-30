@@ -1,6 +1,6 @@
-// inspect.m — the app's layer tree, live, for SimRun's inspector and `simrun inspect` (inspect.md).
+// inspect.m — the app's layer tree, live, for SkyRoom's inspector and `skyroom inspect` (inspect.md).
 //
-// SimRun asks for it with SR_MSG_INSPECT_START (protocol.h). The app answers with the whole tree, then after each Core
+// SkyRoom asks for it with SR_MSG_INSPECT_START (protocol.h). The app answers with the whole tree, then after each Core
 // Animation commit with what changed. Which layers changed comes from Core Animation itself: a commit calls
 // -[CALayer _copyRenderLayer:layerFlags:commitFlags:] on every layer whose state it sends to the render server (and on
 // the layers above it), so that method is swizzled, on the first START, to note the layer. What changed is worked out
@@ -807,14 +807,14 @@ static void SRSendBatch(NSDictionary *batch) {
   m.data.copy = MACH_MSG_VIRTUAL_COPY;
   m.data.type = MACH_MSG_OOL_DESCRIPTOR;
   m.kind = SR_INSPECT_BATCH;
-  // never wait on the main thread: if SimRun has fallen behind, drop this and send it the whole tree again soon
+  // never wait on the main thread: if SkyRoom has fallen behind, drop this and send it the whole tree again soon
   kern_return_t kr = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL);
   if (kr == MACH_SEND_INVALID_DEST) {
     SRInspectStop();
     return;
   }
   if (kr != KERN_SUCCESS && !gResyncScheduled) {
-    VLOG("inspect: SimRun is behind (0x%x); resending the whole tree", kr);
+    VLOG("inspect: SkyRoom is behind (0x%x); resending the whole tree", kr);
     [gSent removeAllObjects];
     [gImages removeAllObjects];
     gResyncScheduled = YES;
@@ -941,14 +941,14 @@ void SRInspectDeadName(mach_port_t name) {
 
 // ---------------------------------------------------------------- edits from the inspector
 // A view's layer is changed through the view (hidden, alpha, backgroundColor, center, bounds), so UIKit's idea of it
-// stays the same; other layers directly. The change commits like any other and comes back to SimRun as a batch.
+// stays the same; other layers directly. The change commits like any other and comes back to SkyRoom as a batch.
 NSString *SRInspectEdit(NSDictionary *edit) {
   NSNumber *nid = edit[@"id"];
   NSString *key = edit[@"key"];
   id v = edit[@"value"];
   CALayer *l = [nid isKindOfClass:NSNumber.class] ? [gLayers objectForKey:nid] : nil;
   if (!l || ![key isKindOfClass:NSString.class]) {
-    return [NSString stringWithFormat:@"There is no layer %@: simrun inspect lists those there are now", nid];
+    return [NSString stringWithFormat:@"There is no layer %@: skyroom inspect lists those there are now", nid];
   }
   UIView *view = [l.delegate isKindOfClass:UIView.class] ? (UIView *)l.delegate : nil;
   NSArray *a = [v isKindOfClass:NSArray.class] ? v : nil;

@@ -1,4 +1,4 @@
-// settings.m — app.set() and app.settings(): the settings module for scripts and `simrun set`.
+// settings.m — app.set() and app.settings(): the settings module for scripts and `skyroom set`.
 #include "script.h"
 #include "scenes/scenes.h"
 #include "settings/settings.h"

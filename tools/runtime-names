@@ -36,7 +36,7 @@ def binaries(runtime, platform):
 
 
 def index(runtime, platform):
-    cache = Path.home() / 'Library/Caches/SimRun/runtime-names'
+    cache = Path.home() / 'Library/Caches/SkyRoom/runtime-names'
     cache.mkdir(parents=True, exist_ok=True)
     xctest = platform / 'Developer/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore'
     target = cache / f"v2-{runtime['buildversion']}-{xctest.stat().st_mtime_ns}"
@@ -113,7 +113,7 @@ def dependencies():
         ):
             for match in re.finditer(pattern, source):
                 add(match[1], match.start())
-        for symbol in re.finditer(r'dlsym\([^,;]+,\s*"(?!SR|SimRun)([^"]+)"', source):
+        for symbol in re.finditer(r'dlsym\([^,;]+,\s*"(?!SR|SkyRoom)([^"]+)"', source):
             add('_' + symbol[1], symbol.start())
     return {name: loc for name, loc in names.items() if name not in own}
 

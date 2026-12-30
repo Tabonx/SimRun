@@ -1,9 +1,9 @@
 // clock.js — app.clock: the app's time, after Playwright's page.clock. Only an app launched with a clock of its own
-// (`simrun run --date`, `--clock`) has one to set.
+// (`skyroom run --date`, `--clock`) has one to set.
 
 const own = f => (...args) => {
   if (!native.clock.own) {
-    throw new Error('This app runs on the Mac\'s clock. Launch it with `simrun run --clock manual`, `--clock <speed>` or `--date <date>`');
+    throw new Error('This app runs on the Mac\'s clock. Launch it with `skyroom run --clock manual`, `--clock <speed>` or `--date <date>`');
   }
   return f(...args);
 };

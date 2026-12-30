@@ -1,8 +1,8 @@
-"""simrun location, and the app's right to know it: the runtime's own locationd answers (docs/system.md)."""
+"""skyroom location, and the app's right to know it: the runtime's own locationd answers (docs/system.md)."""
 import re
 import unittest
 
-from system import AppTest, simrun_json
+from system import AppTest, skyroom_json
 
 PRAGUE = "50.0875, 14.4213 ±5 at 0.0 m/s, course -1, altitude 0, simulated yes"
 
@@ -16,7 +16,7 @@ class Location(AppTest):
         self.events()
 
     def right(self):
-        services = simrun_json("privacy", self.app)[1]
+        services = skyroom_json("privacy", self.app)[1]
         return services["location"], services["location-always"]
 
     def allow(self):

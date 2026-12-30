@@ -1,4 +1,4 @@
-// app.dylib — what SimRun puts in the app process (DYLD_INSERT_LIBRARIES, after xpcservices.dylib), one module per
+// app.dylib — what SkyRoom puts in the app process (DYLD_INSERT_LIBRARIES, after xpcservices.dylib), one module per
 // folder of shims/app (app.h). Its one constructor starts them in order, each only in the processes it belongs in: the
 // app, and for some the WebKit extensions the app spawns with this library (webkit/). Each module's *_DISABLE variable
 // turns it off (docs/reference.md).

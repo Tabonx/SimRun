@@ -72,7 +72,7 @@ NSArray<UIWindow *> *SRShellWindows(void) {
                                               requestContext:(id)context saveObserver:(id)observer registrationError:(NSError **)error;
 @end
 static NSDictionary *Record(void) {
-  return [NSDictionary dictionaryWithContentsOfFile:@(getenv("SIMRUN_SHELL_APP") ?: "")];
+  return [NSDictionary dictionaryWithContentsOfFile:@(getenv("SKYROOM_SHELL_APP") ?: "")];
 }
 NSString *SRShellAppID(void) {
   static NSString *app;
@@ -115,7 +115,7 @@ static void NameDisplay(void) {
 }
 
 static void Serve(void) {
-  dispatch_queue_t ready = dispatch_queue_create_with_target("dev.simrun.springboard", DISPATCH_QUEUE_SERIAL, dispatch_get_main_queue());
+  dispatch_queue_t ready = dispatch_queue_create_with_target("com.tabonx.skyroom.springboard", DISPATCH_QUEUE_SERIAL, dispatch_get_main_queue());
   dispatch_suspend(ready);
   xpc_connection_t listener = xpc_connection_create(NULL, ready);
   xpc_connection_set_event_handler(listener, ^(xpc_object_t peer) {

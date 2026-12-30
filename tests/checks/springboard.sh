@@ -3,22 +3,22 @@
 # check: covers=src/sim/shims/app/script/js/springboard.js,src/sim/shims/app/springboard/,src/sim/shims/app/backboard/
 # The runtime's SpringBoard and daemons ask for permissions and show banners (docs/springboard.md).
 set -e
-simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
+skyroom run --detach -p $PROFILE --set springboard=on $APPS/Around.app
 said() {
   for i in {1..50}; do
-    simrun logs Around -p $PROFILE -n 1000 | grep -qF -- "$1" && return
+    skyroom logs Around -p $PROFILE -n 1000 | grep -qF -- "$1" && return
     sleep 0.2
   done
   echo "FAIL the app didn't say: $1"
-  simrun logs Around -p $PROFILE -n 1000 | grep "event:"
+  skyroom logs Around -p $PROFILE -n 1000 | grep "event:"
   exit 1
 }
 
 if [[ ${PART:-banners} == banners ]]; then
-simrun eval Around "expect(springboard.getByText('Nothing')).toBeVisible({ timeout: 100 })
+skyroom eval Around "expect(springboard.getByText('Nothing')).toBeVisible({ timeout: 100 })
 return 1" && { echo "FAIL an assertion on SpringBoard that isn't awaited passes"; exit 1 }
 
-simrun eval Around --timeout 200 "
+skyroom eval Around --timeout 200 "
   const answer = async (button, name) => {
     await app.getByRole('button', { name: button, exact: true }).tap();
     await springboard.getByRole('button', { name, exact: true }).tap({ timeout: 120000 });
@@ -51,7 +51,7 @@ said "event: response com.apple.UNNotificationDefaultActionIdentifier"
 said "event: response later"
 said "event: response reply Two more minutes"
 
-server=$(simrun status --json | sed 's/.*"pid":\([0-9]*\).*/\1/')
+server=$(skyroom status --json | sed 's/.*"pid":\([0-9]*\).*/\1/')
 ps -axo pid=,ppid=,comm= | awk -v server=$server '
   { parent[$1] = $2 }
   /SpringBoard.app\/SpringBoard$/ { shells[$1] }
@@ -59,8 +59,8 @@ ps -axo pid=,ppid=,comm= | awk -v server=$server '
 fi
 [[ ${PART:-touches} == touches ]] || exit 0
 
-simrun privacy Around grant notifications
-simrun eval Around --timeout 200 "
+skyroom privacy Around grant notifications
+skyroom eval Around --timeout 200 "
   const banner = () => springboard.getByText('The cake is ready');
   await system.background();
   // However busy SpringBoard is while the finger is down, a tap is no long press, and a long press is one.

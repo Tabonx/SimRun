@@ -1,9 +1,9 @@
 // check: app=SUI timeout=180
 // swiftui.js — drives the SwiftUI test app (a List with a stepper, a text field, a toggle and navigation links) through
-// `simrun eval`; exits 1 at the first step that fails. Start from a fresh launch:
+// `skyroom eval`; exits 1 at the first step that fails. Start from a fresh launch:
 //
-//   simrun run build/apps/SUI.app &
-//   simrun eval SUI -f tests/checks/swiftui.js   (or: make check CHECK=swiftui)
+//   skyroom run build/apps/SUI.app &
+//   skyroom eval SUI -f tests/checks/swiftui.js   (or: make check CHECK=swiftui)
 
 const step = async (name, f) => {
   const t = Date.now();

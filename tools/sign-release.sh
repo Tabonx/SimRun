@@ -2,7 +2,7 @@
 # Sign an assembled bundle, without changing local development's ad-hoc signing.
 set -euo pipefail
 
-APP=${1:?Usage: sign-release.sh path/to/SimRun.app}
+APP=${1:?Usage: sign-release.sh path/to/SkyRoom.app}
 : "${SIGNING_IDENTITY:?Set SIGNING_IDENTITY to a Developer ID Application identity}"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SIGN=(/usr/bin/codesign --force --sign "$SIGNING_IDENTITY" --timestamp --options runtime)
@@ -14,7 +14,7 @@ fi
 # for enumerating code in Contents/Resources, or for per-executable entitlements.
 for file in "$APP"/Contents/Resources/lib/* "$APP"/Contents/Helpers/*; do
     case $file in
-        */Helpers/SimRun.app) "${SIGN[@]}" --entitlements "$ROOT/resources/release-host.entitlements" "$file" ;; # the server
+        */Helpers/SkyRoom.app) "${SIGN[@]}" --entitlements "$ROOT/resources/release-host.entitlements" "$file" ;; # the server
         *.dylib | */SimFramebuffer | */Helpers/*) "${SIGN[@]}" "$file" ;;
         *) "${SIGN[@]}" --entitlements "$ROOT/resources/release-sim.entitlements" "$file" ;;
     esac

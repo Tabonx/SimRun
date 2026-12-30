@@ -1,6 +1,6 @@
 // loctest — the locale, languages and time zone Foundation sees, what the formatters make of them, and the fonts that
 // text in other scripts gets.
-// Run with `simrun run build/tests/loctest`: the result should match the Mac's language & region settings (and time zone).
+// Run with `skyroom run build/tests/loctest`: the result should match the Mac's language & region settings (and time zone).
 #import <CoreText/CoreText.h>
 #import <Foundation/Foundation.h>
 #include <time.h>

@@ -1,4 +1,4 @@
-// ide.m — Xcode's end of the test session: hands XCTest its configuration, and passes what it reports on to `simrun test`.
+// ide.m — Xcode's end of the test session: hands XCTest its configuration, and passes what it reports on to `skyroom test`.
 // Its methods return DTXRemoteInvocationReceipts, as the proxy of a remote object does.
 #import "xctest.h"
 #import "spi.h"

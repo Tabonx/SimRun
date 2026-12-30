@@ -1,4 +1,4 @@
-// SimRun host<->sim wire protocol (plain Mach messages).
+// SkyRoom host<->sim wire protocol (plain Mach messages).
 // Host registers [0]=host receive port (sim -> host) via mach_ports_register before spawning.
 // Sim sends SR_MSG_HELLO carrying its own receive port (host -> sim, for input), then SR_MSG_SURFACE with an IOSurface port,
 // then SR_MSG_FRAME whenever new content is presented.
@@ -10,10 +10,10 @@
 // showing it). The sim side only rewrites a display buffer older than the newest acknowledged frame.
 #pragma once
 #include <mach/mach.h>
-// Starts the last line an app writes when SimRun's code in it ends it: why, for who ran it.
-#define SR_LAST_WORDS "SimRun: "
+// Starts the last line an app writes when SkyRoom's code in it ends it: why, for who ran it.
+#define SR_LAST_WORDS "SkyRoom: "
 // In an app's data container: a copy of the StoreKit file of its Xcode scheme.
-#define SR_SCHEME_STORE "Library/SimRun/StoreKit/scheme.storekit"
+#define SR_SCHEME_STORE "Library/SkyRoom/StoreKit/scheme.storekit"
 #define SR_PORT_SLOT_HOST 0
 #define SR_PORT_SLOT_REPLY 1   // while the app starts itself again: the script's reply port (the script module)
 enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_MSG_FRAME_ACK,
@@ -132,7 +132,7 @@ typedef struct {
 // kind): `data` is a binary property list with what has changed. settings: { key: value }, those that aren't at their default,
 // also when the app starts; stays: the orientation that the interface keeps though the device is held in another,
 // or "", also while an orientation that the app has asked for holds;
-// state: "foreground", "background" or "locked"; location: what `simrun location` has set, for all
+// state: "foreground", "background" or "locked"; location: what `skyroom location` has set, for all
 // apps on the runtime; privacy: { service: right }. That one takes other processes to find out and changes in
 // them too, so the host asks for it with the same message (to the script port; a bare header).
 

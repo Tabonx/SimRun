@@ -46,7 +46,7 @@ Rejected: running FrontBoard's server in the app, which needs RunningBoard ident
 
 The first three are in `shims/app/backboard/`.
 
-| What | Without it | SimRun |
+| What | Without it | SkyRoom |
 |---|---|---|
 | `BKSDisplayServicesStart` | the app exits: "unable to communicate with backboardd" | interposed: `GSSetMainScreenInfo`, returns true |
 | the notify state `com.apple.backboardd.backlight.changed` | reads 0, backlight off: on iOS 26.5 almost no animation is drawn | set to 100 |

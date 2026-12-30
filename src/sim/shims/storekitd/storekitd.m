@@ -1,7 +1,7 @@
 // storekitd.dylib — loaded into the runtime's own storekitd (simns inserts it: SIMNS_DAEMON_INSERT), with
 // xpcservices.dylib. It answers what storekitd asks LaunchServices when it tests purchases (docs/system.md): the record
-// of an app, from its bundle, whose path the app leaves in Library/SimRun/Apps (app/system/installed.m).
-// It keeps what it knows in its home: that of a data container (SIMRUN_CONTAINER, simns/daemons.c) or the one all apps share.
+// of an app, from its bundle, whose path the app leaves in Library/SkyRoom/Apps (app/system/installed.m).
+// It keeps what it knows in its home: that of a data container (SKYROOM_CONTAINER, simns/daemons.c) or the one all apps share.
 #import <Foundation/Foundation.h>
 #import "hook.h"
 #import <objc/runtime.h>
@@ -13,7 +13,7 @@
 static id Record(NSString *identifier) {
   static NSMutableDictionary<NSDictionary *, id> *records;
   NSString *shared = @(getenv("SIMULATOR_SHARED_RESOURCES_DIRECTORY") ?: "");
-  NSString *file = [shared stringByAppendingPathComponent:[@"Library/SimRun/Apps" stringByAppendingPathComponent:identifier ?: @""]];
+  NSString *file = [shared stringByAppendingPathComponent:[@"Library/SkyRoom/Apps" stringByAppendingPathComponent:identifier ?: @""]];
   NSDictionary *app = [NSDictionary dictionaryWithContentsOfFile:file];
   NSBundle *bundle = app ? [NSBundle bundleWithPath:app[@"path"]] : nil;
   if (!bundle) {
@@ -25,7 +25,7 @@ static id Record(NSString *identifier) {
       records = [NSMutableDictionary dictionary];
     }
     if (!records[app]) {
-      NSString *container = NSProcessInfo.processInfo.environment[@"SIMRUN_CONTAINER"] ?: app[@"container"];
+      NSString *container = NSProcessInfo.processInfo.environment[@"SKYROOM_CONTAINER"] ?: app[@"container"];
       records[app] = SRApplicationRecord(bundle, [NSURL fileURLWithPath:container isDirectory:YES],
                                          [[NSUUID alloc] initWithUUIDString:app[@"vendor"]]);
     }

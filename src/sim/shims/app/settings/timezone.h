@@ -1,4 +1,4 @@
-// timezone.h — the time zone of the app's process, which `simrun set` changes as moving to another one does.
+// timezone.h — the time zone of the app's process, which `skyroom set` changes as moving to another one does.
 #pragma once
 #import <Foundation/Foundation.h>
 #include "common.h"

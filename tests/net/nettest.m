@@ -1,4 +1,4 @@
-// nettest: which layer of networking works in a SimRun process?
+// nettest: which layer of networking works in a SkyRoom process?
 #import <Foundation/Foundation.h>
 #include <sys/socket.h>
 #include <netinet/in.h>

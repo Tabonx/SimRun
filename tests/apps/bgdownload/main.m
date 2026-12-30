@@ -1,7 +1,7 @@
 // BGDownload: a background URLSession download (nsurlsessiond does the transfer), with progress and the result on
 // screen and on stdout. Launch arguments: an URL to download instead of the default.
 #import <UIKit/UIKit.h>
-static NSString *const kSession = @"dev.simrun.bgdownload.session";
+static NSString *const kSession = @"com.tabonx.skyroom.bgdownload.session";
 @interface VC : UIViewController <NSURLSessionDownloadDelegate> @property UILabel *label;
 @property NSURLSession *session;
 @end

@@ -273,7 +273,7 @@ static void PassQueues(void) {
   dispatch_group_t group = dispatch_group_create();
   for (size_t i = 0; i < sizeof classes / sizeof *classes; i++) {
     if (!serial[i]) {
-      serial[i] = dispatch_queue_create("dev.simrun.clock", dispatch_queue_attr_make_with_qos_class(NULL, classes[i], 0));
+      serial[i] = dispatch_queue_create("com.tabonx.skyroom.clock", dispatch_queue_attr_make_with_qos_class(NULL, classes[i], 0));
     }
     dispatch_group_async(group, serial[i], ^{});
     for (size_t k = 0; k < sizeof kinds / sizeof *kinds; k++) {

@@ -49,7 +49,7 @@ static char kService, kProxy;
 
 // `base` with these methods, as a class of its own, so other remote view controllers keep theirs.
 static Class SRSubclass(Class base, void (*add)(Class c)) {
-  NSString *name = [@"SimRun_" stringByAppendingString:NSStringFromClass(base)];
+  NSString *name = [@"SkyRoom_" stringByAppendingString:NSStringFromClass(base)];
   Class c = NSClassFromString(name);
   if (!c) {
     c = objc_allocateClassPair(base, name.UTF8String, 0);

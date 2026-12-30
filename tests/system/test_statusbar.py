@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 
-from system import AppTest, pixel, simrun
+from system import AppTest, pixel, skyroom
 
 BATTERY = (0.885, 0.0366)
 
@@ -47,10 +47,10 @@ class StatusBar(AppTest):
 
         with tempfile.TemporaryDirectory() as directory:
             there, moved, before = screen(zone="Asia/Tokyo"), screen("time-zone=Asia/Tokyo", zone="UTC"), screen(zone="UTC")
-            self.assertEqual(simrun("diff", "--exact", there, moved).returncode, 0)
-            self.assertEqual(simrun("diff", "--exact", there, before).returncode, 1)
+            self.assertEqual(skyroom("diff", "--exact", there, moved).returncode, 0)
+            self.assertEqual(skyroom("diff", "--exact", there, before).returncode, 1)
             changing, other = (screen("time=9:41", zone="Europe/Prague", date=date) for date in ("2031-03-30T00:30:00Z", "2031-05-06T07:08:00Z"))
-            self.assertEqual(simrun("diff", "--exact", changing, other).returncode, 0, "summer time began that day")
+            self.assertEqual(skyroom("diff", "--exact", changing, other).returncode, 0, "summer time began that day")
 
     def test_tells_the_app_how_high_it_is(self):
         manager = ("objc.send(objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'connectedScenes'), 'anyObject'),"

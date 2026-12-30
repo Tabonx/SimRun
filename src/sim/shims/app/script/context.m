@@ -135,7 +135,7 @@ static JSContext *SRContext(void) {
   double t1 = SRNowMS();
   Class V = SRJSValueClass();
   JSContext *ctx = [NSClassFromString(@"JSContext") new];
-  ctx.name = [NSString stringWithFormat:@"SimRun script (%s)", getprogname()];
+  ctx.name = [NSString stringWithFormat:@"SkyRoom script (%s)", getprogname()];
   ctx.exceptionHandler = ^(JSContext *c, JSValue *e) {
     gLastException = e;
   };
@@ -161,7 +161,7 @@ static JSContext *SRContext(void) {
   };
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
     NSString *body = [[NSString alloc] initWithBytes:kModules[i].source length:*kModules[i].length encoding:NSUTF8StringEncoding];
-    NSURL *url = [NSURL URLWithString:[@"simrun/" stringByAppendingString:@(kModules[i].name)]];
+    NSURL *url = [NSURL URLWithString:[@"skyroom/" stringByAppendingString:@(kModules[i].name)]];
     gLastException = nil;
     JSValue *module = [ctx evaluateScript:[NSString stringWithFormat:@"(function (native, internal) { %@\n})", body] withSourceURL:url];
     if (!gLastException) {
@@ -189,7 +189,7 @@ static JSContext *SRContext(void) {
   BOOL _cancelled;             // nothing of it runs any more
   NSString *_cancelReason;     // under @synchronized
   BOOL _cancelRequested;
-  NSMutableArray<void (^)(NSDictionary *)> *_asked;   // what waits for SimRun's answers; main thread
+  NSMutableArray<void (^)(NSDictionary *)> *_asked;   // what waits for SkyRoom's answers; main thread
 }
 
 - (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags emit:(void (^)(uint32_t kind, NSString *text))emit {
@@ -291,7 +291,7 @@ static JSContext *SRContext(void) {
   JSContext *ctx = SRContext();
   SRAXPreloadAfterFirstFrame();   // most scripts look at the screen
   if (!ctx) {
-    _emit(SR_SCRIPT_EXCEPTION, @"Scripts can't run in this app: JavaScriptCore or SimRun's script library didn't load (see the app's stderr)");
+    _emit(SR_SCRIPT_EXCEPTION, @"Scripts can't run in this app: JavaScriptCore or SkyRoom's script library didn't load (see the app's stderr)");
     return;
   }
   _state = [gInternal invokeMethod:@"newRun" withArguments:@[]];

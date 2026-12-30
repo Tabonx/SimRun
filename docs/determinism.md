@@ -2,8 +2,8 @@
 
 An app can run at a chosen date on a clock that stands still until a script lets time pass, with random numbers from a seed and
 its requests answered from a recording. Two such runs draw the same pixels. How to use it is in the skill's
-[repeat.md](../skills/simrun/reference/repeat.md), `app.clock` and `app.route` in
-[api.md](../skills/simrun/reference/api.md#time).
+[repeat.md](../skills/skyroom/reference/repeat.md), `app.clock` and `app.route` in
+[api.md](../skills/skyroom/reference/api.md#time).
 
 ## The clock
 
@@ -40,7 +40,7 @@ All is as on the Mac's clock, but while a script waits, no thread runs and no an
 - AttributeGraph prepares SwiftUI's types on a thread of its own for a second or more after a launch. The clock doesn't wait for
   it.
 - A daemon's answer is awaited for 30 s of real time, a permission's for 2 s, as an alert may be up.
-- `simrun test` has the runner and the app share a clock in a file they both map (`CLOCK_SHARED`). It stands still while a helper
+- `skyroom test` has the runner and the app share a clock in a file they both map (`CLOCK_SHARED`). It stands still while a helper
   starts. SpringBoard is on it too, as the app draws its layers.
 - A web view's processes count as the app's while a page loads. Later a page's `setTimeout` and `fetch` take real time and aren't
   seen. A WebSocket and Network.framework aren't watched.

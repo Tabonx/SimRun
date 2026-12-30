@@ -13,7 +13,7 @@ if (( ${there[(I)CHANGED=*]} )); then
   print -u2 'check-on: git is not copied, so instead of CHANGED=1 pass CHECK="$(tests/check.py --changed -l | xargs)"'
   exit 2
 fi
-folder=simrun-checks/$(print -n $root | md5 -q | cut -c1-8)
+folder=skyroom-checks/$(print -n $root | md5 -q | cut -c1-8)
 logs=$(mktemp -d) remote=
 trap 'kill $remote 2> /dev/null; rm -rf $logs' EXIT
 trap 'exit 130' INT TERM HUP

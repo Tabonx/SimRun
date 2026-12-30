@@ -1,50 +1,50 @@
 #!/bin/zsh -f
-# check: own-server env=SIMRUN_PROFILE_IDLE=20 slow
-# check: covers=src/host/simrund/server/profiles.m,src/host/simrund/apps/appdata
+# check: own-server env=SKYROOM_PROFILE_IDLE=20 slow
+# check: covers=src/host/skyroomd/server/profiles.m,src/host/skyroomd/apps/appdata
 # Deleting profiles, and those only headless runs have used going by themselves (docs/architecture.md, data containers).
-fail() { echo "FAIL $1"; tail -20 $SIMRUND_LOG; exit 1; }
-start() { simrun run --detach --headless -p $1 $APPS/SUI.app > /dev/null || fail "launch $1"; }
-defaults() { simrun eval SUI -p $1 "const d = objc.send('NSUserDefaults', 'standardUserDefaults'); $2"; }
-profiles() { simrun profiles $APPS/SUI.app | sed 's/ (used [^)]* ago)//g'; }
-daemon() { ps -axEww -o pid=,command= | grep "SIMRUN_DATA=$SIMRUN_DATA " | awk '$2 ~ /\/cfprefsd$/ || /RuntimeRoot\/usr\/sbin\/cfprefsd/ {print $1; exit}'; }
+fail() { echo "FAIL $1"; tail -20 $SKYROOMD_LOG; exit 1; }
+start() { skyroom run --detach --headless -p $1 $APPS/SUI.app > /dev/null || fail "launch $1"; }
+defaults() { skyroom eval SUI -p $1 "const d = objc.send('NSUserDefaults', 'standardUserDefaults'); $2"; }
+profiles() { skyroom profiles $APPS/SUI.app | sed 's/ (used [^)]* ago)//g'; }
+daemon() { ps -axEww -o pid=,command= | grep "SKYROOM_DATA=$SKYROOM_DATA " | awk '$2 ~ /\/cfprefsd$/ || /RuntimeRoot\/usr\/sbin\/cfprefsd/ {print $1; exit}'; }
 
 start kept-running
 start again
-[[ $(simrun profiles $APPS/SUI.app) == *": again (used "*" ago), kept-running (used "*" ago)" ]] || fail "when they were used: $(simrun profiles $APPS/SUI.app)"
+[[ $(skyroom profiles $APPS/SUI.app) == *": again (used "*" ago), kept-running (used "*" ago)" ]] || fail "when they were used: $(skyroom profiles $APPS/SUI.app)"
 defaults again "objc.send(d, 'setObject:forKey:', 'old', 'probe')"
-simrun profiles delete SUI again && fail "deleted the data of a running app"
-simrun quit SUI -p again
+skyroom profiles delete SUI again && fail "deleted the data of a running app"
+skyroom quit SUI -p again
 start other-1; start other-2
-simrun quit SUI -p other-1; simrun quit SUI -p other-2
+skyroom quit SUI -p other-1; skyroom quit SUI -p other-2
 before=$(daemon)
 [[ -n $before ]] || fail "no cfprefsd, so this checked nothing"
-simrun profiles delete SUI again 'other-*' || fail "delete"
+skyroom profiles delete SUI again 'other-*' || fail "delete"
 [[ $(profiles) == *": kept-running" ]] || fail "left: $(profiles)"
 [[ $before == $(daemon) ]] || fail "stopped cfprefsd under a running app"
 start again
 [[ $(defaults again "return String(objc.send(d, 'stringForKey:', 'probe'))") == null ]] || fail "a new profile has a deleted one's preferences"
-simrun quit SUI -p again
-trash=$SIMRUN_DATA/States/.trash
+skyroom quit SUI -p again
+trash=$SKYROOM_DATA/States/.trash
 chmod 555 $trash
-simrun profiles delete SUI again 2> $TMP/err && fail "said it deleted what it couldn't"
+skyroom profiles delete SUI again 2> $TMP/err && fail "said it deleted what it couldn't"
 [[ $(profiles) == *again* ]] || fail "not deleted, but gone: $(profiles)"
-simrun state save SUI kept -p again > /dev/null || fail "save"
-simrun state delete SUI kept 2> $TMP/err && fail "said it deleted a state it couldn't"
+skyroom state save SUI kept -p again > /dev/null || fail "save"
+skyroom state delete SUI kept 2> $TMP/err && fail "said it deleted a state it couldn't"
 chmod 755 $trash
-data=$SIMRUN_DATA/Containers/Data
-for p in many-1 many-2 many-3; do start $p; simrun quit SUI -p $p; done
+data=$SKYROOM_DATA/Containers/Data
+for p in many-1 many-2 many-3; do start $p; skyroom quit SUI -p $p; done
 chflags uchg $data/Profiles/dev.cyan.sui/many-2
-simrun profiles delete SUI 'many-*' 2> $TMP/err && fail "said it deleted all of them"
+skyroom profiles delete SUI 'many-*' 2> $TMP/err && fail "said it deleted all of them"
 chflags nouchg $data/Profiles/dev.cyan.sui/many-2
 [[ $(grep -o "many-." $TMP/err | sort -u) == many-2 && $(profiles) != *many-[13]* ]] || { cat $TMP/err; fail "one that can't be deleted keeps others: $(profiles)"; }
-simrun profiles delete SUI many-2 || fail "delete it later"
+skyroom profiles delete SUI many-2 || fail "delete it later"
 
-start default; simrun quit SUI -p default
+start default; skyroom quit SUI -p default
 echo mine > $data/Application/dev.cyan.sui/Documents/mine
 empty() { python3 - $APPS/SUI.app <<'P'
 import os, plistlib, socket, struct, sys
 s = socket.socket(socket.AF_UNIX)
-s.connect(os.environ['SIMRUND_SOCKET'])
+s.connect(os.environ['SKYROOMD_SOCKET'])
 data = plistlib.dumps({'action': 'run', 'argv': sys.argv[1:], 'env': [], 'cwd': '/tmp', 'detach': True, 'headless': True, 'data': {}}, fmt=plistlib.FMT_BINARY)
 s.sendall(struct.pack('=I', len(data)) + data)
 reply = plistlib.loads(s.recv(struct.unpack('=I', s.recv(4, socket.MSG_WAITALL))[0], socket.MSG_WAITALL))
@@ -52,21 +52,21 @@ print(reply)
 sys.exit('error' in reply)
 P
 }
-chmod 555 $SIMRUN_DATA/States/.new
+chmod 555 $SKYROOM_DATA/States/.new
 empty > $TMP/reply && fail "a run says its data is empty, which it couldn't make: $(cat $TMP/reply)"
-chmod 755 $SIMRUN_DATA/States/.new
+chmod 755 $SKYROOM_DATA/States/.new
 [[ $(cat $data/Application/dev.cyan.sui/Documents/mine) == mine ]] || fail "lost the data"
 empty > $TMP/reply || { cat $TMP/reply; fail "a run with empty data"; }
 [[ ! -e $data/Application/dev.cyan.sui/Documents/mine ]] || fail "the data isn't empty"
-simrun quit SUI -p default
-simrun profiles delete SUI default || fail "delete the default one"
+skyroom quit SUI -p default
+skyroom profiles delete SUI default || fail "delete the default one"
 start again
-simrun profiles delete SUI nope 2> $TMP/err && fail "deleted a profile there is not"
+skyroom profiles delete SUI nope 2> $TMP/err && fail "deleted a profile there is not"
 grep -q "It has: again, kept-running" $TMP/err || { cat $TMP/err; fail "which profiles there are"; }
 
-simrun quit SUI -p again
-mkdir -p $SIMRUN_DATA/Containers/Data/Profiles/dev.cyan.sui/of-the-user
-touch -t 202001010000 $SIMRUN_DATA/Containers/Data/Profiles/dev.cyan.sui/of-the-user
+skyroom quit SUI -p again
+mkdir -p $SKYROOM_DATA/Containers/Data/Profiles/dev.cyan.sui/of-the-user
+touch -t 202001010000 $SKYROOM_DATA/Containers/Data/Profiles/dev.cyan.sui/of-the-user
 for i in {1..120}; do [[ $(profiles) == *again* ]] || break; sleep 0.5; done
 [[ $(profiles) == *": kept-running, of-the-user" ]] || fail "after a while: $(profiles)"
 echo ok

@@ -44,15 +44,15 @@ tests it.
 
 A check that can't run here (no network) is reported as skipped, with the reason.
 
-The checks run in a SimRun of their own, with its own socket, data directory and log in a temporary directory, headless and
-muted. So they don't touch a SimRun you use, nor this checkout's `tools/sandbox`. When they are done, nothing of that SimRun may
+The checks run in a SkyRoom of their own, with its own socket, data directory and log in a temporary directory, headless and
+muted. So they don't touch a SkyRoom you use, nor this checkout's `tools/sandbox`. When they are done, nothing of that SkyRoom may
 still be running: a process that outlives it fails the run.
 
 `tools/runtime-names [version or build ...]` lists missing names from `src/sim` on all or selected installed iOS runtimes.
-It caches strings per build in `~/Library/Caches/SimRun/runtime-names`. A name can exist on a different class.
+It caches strings per build in `~/Library/Caches/SkyRoom/runtime-names`. A name can exist on a different class.
 Only gaps listed for that version in `tools/runtime-names.txt` pass the check.
 
-SimRun replaces methods of the runtime (`src/sim/common/hook.h`). One that is gone, or takes its arguments another way, is left
+SkyRoom replaces methods of the runtime (`src/sim/common/hook.h`). One that is gone, or takes its arguments another way, is left
 alone and written to `hooks.log` in the data directory, and that fails the run too. So run all checks on a new iOS runtime
 first.
 
@@ -69,7 +69,7 @@ Drop one file in `tests/checks/`. Its name is the check's name, its kind is what
 
 | File | What it is | Passes when |
 |---|---|---|
-| `name.js` | A script for `simrun eval` ([scripting.md](scripting.md)). The app is launched before it and quit after it | it doesn't throw, and the app is still running |
+| `name.js` | A script for `skyroom eval` ([scripting.md](scripting.md)). The app is launched before it and quit after it | it doesn't throw, and the app is still running |
 | `name.sh` | A shell script (zsh, or what its `#!` line says) | it exits 0 |
 
 A `.sh` check that exits 77 is skipped, its last line of output being the reason.
@@ -80,19 +80,19 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 |---|---|
 | `app=Name` | `.js`: the app in `build/apps` to run it in |
 | `args="-a b"` | Launch arguments for the app |
-| `env=NAME=value` | An environment variable, repeatable. Variables that SimRun itself reads (`SIMRUND_*`) need `own-server` |
+| `env=NAME=value` | An environment variable, repeatable. Variables that SkyRoom itself reads (`SKYROOMD_*`) need `own-server` |
 | `timeout=120` | Seconds before it counts as failed |
 | `needs=network` | Skipped without it |
 | `min=26.0` | Skipped on an older iOS runtime |
-| `own-server` | A SimRun of its own: for a check that stops, kills or configures SimRun |
-| `own-server=a,b` | A SimRun of its own for these parts only: for those that change what a whole SimRun shares, such as the location, or that start SpringBoard, of which iOS 26.5 bears one at a time |
+| `own-server` | A SkyRoom of its own: for a check that stops, kills or configures SkyRoom |
+| `own-server=a,b` | A SkyRoom of its own for these parts only: for those that change what a whole SkyRoom shares, such as the location, or that start SpringBoard, of which iOS 26.5 bears one at a time |
 | `parts=classes` | A check made of Python tests: each class runs on its own, a long one in chunks, as `<check>-<class>-<chunk>` |
 | `parts=a,b` | `.sh`, `.js`: it runs once for each part at the same time, with the part's name in `PART`. |
 | `slow`, `slow=a,b` | It, or these parts, run only with `SLOW=1`, by name, or when a file changes that they cover |
 | `covers=src/a/,src/b/c` | What `CHANGED=1` runs it for: paths that start with one of these. `covers=part:src/a/` for one part, and a slow part has only its own |
 
-A shell script has `simrun` on its `PATH`, talking to the checks' SimRun, and these variables: `APPS` and `TESTS` (`build/apps`,
+A shell script has `skyroom` on its `PATH`, talking to the checks' SkyRoom, and these variables: `APPS` and `TESTS` (`build/apps`,
 `build/tests`), `ROOT` (the checkout), `TMP` (a directory of its own, deleted afterwards), `PROFILE` (a
-profile name of its own: pass it to `simrun run -p`), `RUNTIME_VERSION`, `SIMRUN_DATA` and `SIMRUND_LOG`.
+profile name of its own: pass it to `skyroom run -p`), `RUNTIME_VERSION`, `SKYROOM_DATA` and `SKYROOMD_LOG`.
 
 The Mac may be busy with other work. Wait for a condition, never for a time; actions and assertions in scripts wait 20 s.

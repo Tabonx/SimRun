@@ -1,4 +1,4 @@
-// Showcase: a tour of what an unmodified Simulator app can do under SimRun — touch and trackpad gestures, the hardware
+// Showcase: a tour of what an unmodified Simulator app can do under SkyRoom — touch and trackpad gestures, the hardware
 // keyboard, its own data container, the Mac pasteboard, the keychain, drag & drop, WKWebView, networking, the Mac's
 // language & region, and Liquid Glass. Each demo is a page reached from the home screen's grid.
 // SHOWCASE_PAGE=<feature> (touch, keyboard, container, pasteboard, keychain, dragDrop, web, network, locale, glass)
@@ -178,7 +178,7 @@ struct HomeView: View {
 private struct Intro: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("What an iOS Simulator app can do when SimRun runs it as a plain Mac app. Pick a demo.")
+      Text("What an iOS Simulator app can do when SkyRoom runs it as a plain Mac app. Pick a demo.")
         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {

@@ -123,7 +123,7 @@ static void SROpen(NSURL *url, void (^done)(id result, NSError *error)) {
       SRDeliverAction([[NSClassFromString(@"UISOpenURLAction") alloc] initWithURL:url workspaceOriginatingProcess:process], YES, nil);
     } else {
       SYSLOG("the app opened %s: another app would be in front now, so this one is in the background", url.absoluteString.UTF8String);
-      SRSystemPerform(@"background", @{ @"home": @(!getenv("SIMRUN_AUTOMATION_SUPPORT")) }, ^(id value, NSString *failure) {});
+      SRSystemPerform(@"background", @{ @"home": @(!getenv("SKYROOM_AUTOMATION_SUPPORT")) }, ^(id value, NSString *failure) {});
     }
   });
 }

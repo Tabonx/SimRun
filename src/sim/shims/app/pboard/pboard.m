@@ -2,14 +2,14 @@
 // UIKit reaches the pasteboard daemon (pasted, "com.apple.pasteboard.pasted") through Pasteboard.framework's
 // PBServerConnection: an NSXPCConnection speaking PBClientToServerProtocol. The real pasted wants SpringBoard, TCC,
 // RunningBoard and friends, so this module checks in its own listener under that name in the app's simns namespace and
-// implements the protocol, keeping the contents in simrund's NSPasteboard (include/pboard.h).
+// implements the protocol, keeping the contents in skyroomd's NSPasteboard (include/pboard.h).
 //   * read:   a PBItemCollection that lists the Mac items' types only; UIKit loads a representation when it is
 //             pasted (-requestItemFromPasteboardWithName:...) -> "data" from the host.
 //   * save:   replied to once connected to the app's data provider; then every representation is pulled from it and
 //             the lot is written to the host.
 //   * change: UIKit caches pasteboards until notify(3) "com.apple.pasteboard.notify.changed", which PBServerConnection
 //             re-posts as the NSNotification "com.apple.pasteboard.changed" {state}. There is no notifyd, so when
-//             simrund reports a change we post that notification ourselves.
+//             skyroomd reports a change we post that notification ourselves.
 #import <Foundation/Foundation.h>
 #import "hook.h"
 #import <objc/runtime.h>
@@ -48,10 +48,10 @@ static int gVerbose;
   } while (0)
 
 static NSError *SRError(NSString *what) {
-  return [NSError errorWithDomain:@"dev.simrun.pboard" code:1 userInfo:@{ NSLocalizedDescriptionKey: what }];
+  return [NSError errorWithDomain:@"com.tabonx.skyroom.pboard" code:1 userInfo:@{ NSLocalizedDescriptionKey: what }];
 }
 
-// ---------------------------------------------------------------- store: simrund's NSPasteboard
+// ---------------------------------------------------------------- store: skyroomd's NSPasteboard
 // items: one array per item; read -> type names, write -> [type, data] pairs (in the item's preference order)
 static dispatch_queue_t gQ;          // serializes all pasteboard state and store access
 static xpc_connection_t gHost;       // SRPB_SERVICE
@@ -69,7 +69,7 @@ static BOOL store_open(void) {
     }
   });
   if (!gHost) {
-    fprintf(stderr, "[pboard] no %s in this SimRun; pasteboard unavailable\n", SRPB_SERVICE);
+    fprintf(stderr, "[pboard] no %s in this SkyRoom; pasteboard unavailable\n", SRPB_SERVICE);
   }
   return gHost != NULL;
 }
@@ -462,7 +462,7 @@ void SRPasteboardStart(void) {
   }
   class_addProtocol(SRPasteServer.class, p);
   disable_paste_touch_authentication();
-  gQ = dispatch_queue_create("dev.simrun.pboard", DISPATCH_QUEUE_SERIAL);
+  gQ = dispatch_queue_create("com.tabonx.skyroom.pboard", DISPATCH_QUEUE_SERIAL);
   gBoards = [NSMutableDictionary dictionary];
   if (!store_open()) {
     return;

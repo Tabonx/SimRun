@@ -1,5 +1,5 @@
-// settings — see settings.h. SIMRUN_SETTINGS (simrun run --set) has the ones to start with, one key=value per line;
-// app.set() in a script (simrun set) changes them later. Nothing is stored: each launch starts with the defaults.
+// settings — see settings.h. SKYROOM_SETTINGS (skyroom run --set) has the ones to start with, one key=value per line;
+// app.set() in a script (skyroom set) changes them later. Nothing is stored: each launch starts with the defaults.
 #import "settings.h"
 #import "app.h"
 #import "language.h"
@@ -262,7 +262,7 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
 
 void SRSettingsStart(void) {
   gSettings = [NSMutableDictionary dictionary];
-  NSString *start = @(getenv("SIMRUN_SETTINGS") ?: "");
+  NSString *start = @(getenv("SKYROOM_SETTINGS") ?: "");
   NSMutableDictionary *changes = [NSMutableDictionary dictionary];
   for (NSString *line in [start componentsSeparatedByString:@"\n"]) {
     NSRange eq = [line rangeOfString:@"="];

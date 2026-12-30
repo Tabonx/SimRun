@@ -1,7 +1,7 @@
 """What iOS does to an app, from the command line and in the app: SystemTest (SwiftUI) and SystemUIKit print an
 "event: …" line for each thing that happens to them (docs/system.md).
 
-make -j4 core test-apps && python3 -m unittest discover -s tests/system   (SIMRUN_TEST_RUNTIME: another runtime)
+make -j4 core test-apps && python3 -m unittest discover -s tests/system   (SKYROOM_TEST_RUNTIME: another runtime)
 """
 import atexit
 import json
@@ -14,12 +14,12 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cli"))
-from simrun import ROOT, simrun, simrun_json  # noqa: E402
+from skyroom import ROOT, skyroom, skyroom_json  # noqa: E402
 
-RUNTIME = os.environ.get("SIMRUN_TEST_RUNTIME")
+RUNTIME = os.environ.get("SKYROOM_TEST_RUNTIME")
 
-simrun("stop")   # one of an older build
-atexit.register(simrun, "stop")
+skyroom("stop")   # one of an older build
+atexit.register(skyroom, "stop")
 
 
 def pixel(path, x, y):
@@ -41,7 +41,7 @@ class AppTest(unittest.TestCase):
     products = os.path.join(ROOT, "build", "apps")
 
     def quit(self):
-        simrun("quit", self.app)
+        skyroom("quit", self.app)
 
     def launch(self, *options, arguments=(), **env):
         self.start(*options, arguments=arguments, **env)
@@ -56,7 +56,7 @@ class AppTest(unittest.TestCase):
             self.start(*options)
             cls.shared = self.described()["pid"]
             cls.shared_log = self.log_path
-            cls.addClassCleanup(simrun, "quit", self.app)
+            cls.addClassCleanup(skyroom, "quit", self.app)
         self.log_path = cls.shared_log
         self.log_start, self.seen = os.path.getsize(self.log_path), 0
         return again
@@ -64,14 +64,14 @@ class AppTest(unittest.TestCase):
     def start(self, *options, arguments=(), **env):
         self.quit()
         path = os.path.join(self.products, f"{self.app}.app")
-        done = simrun("run", "--json", "--detach", "--headless", "--mute", *(["-r", RUNTIME] if RUNTIME else []), *options, path, *arguments,
+        done = skyroom("run", "--json", "--detach", "--headless", "--mute", *(["-r", RUNTIME] if RUNTIME else []), *options, path, *arguments,
                       env={**os.environ, **env})
         self.assertEqual(done.returncode, 0, done.stdout)
         self.log_path = json.loads(done.stdout)["log"]
         self.log_start = self.seen = 0
 
     def do(self, command, *args, status=0):
-        done = simrun(command, self.app, *args)
+        done = skyroom(command, self.app, *args)
         self.assertEqual(done.returncode, status, done.stdout + done.stderr)
         return done.stdout + done.stderr
 
@@ -97,13 +97,13 @@ class AppTest(unittest.TestCase):
         got, start = [], time.time()
         while event not in got:
             if time.time() - start > seconds:
-                self.fail(f"no {event!r} in {got}, on the screen:\n{simrun('eval', self.app, 'app.snapshot()').stdout}\nits log:\n{self.log()[-1500:]}")
+                self.fail(f"no {event!r} in {got}, on the screen:\n{skyroom('eval', self.app, 'app.snapshot()').stdout}\nits log:\n{self.log()[-1500:]}")
             got += self.events()
             time.sleep(0.05)
         return got
 
     def described(self):
-        return next((app for app in simrun_json("list")[1]["apps"] if app["name"] == self.app), None)
+        return next((app for app in skyroom_json("list")[1]["apps"] if app["name"] == self.app), None)
 
     def suspended(self):
         return self.described().get("suspended", False)

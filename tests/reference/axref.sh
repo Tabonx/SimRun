@@ -15,7 +15,7 @@ if [[ ! -d $runner || $here/Reference.swift -nt $runner ]]; then
   mv $runner/XCTRunner $runner/Reference-Runner
   plutil -replace CFBundleExecutable -string Reference-Runner $runner/Info.plist
   plutil -replace CFBundleName -string Reference-Runner $runner/Info.plist
-  plutil -replace CFBundleIdentifier -string dev.simrun.reference.xctrunner $runner/Info.plist
+  plutil -replace CFBundleIdentifier -string com.tabonx.skyroom.reference.xctrunner $runner/Info.plist
   bundle=$runner/PlugIns/Reference.xctest
   mkdir -p $bundle
   xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator -module-name Reference -emit-library -Xlinker -bundle \
@@ -23,7 +23,7 @@ if [[ ! -d $runner || $here/Reference.swift -nt $runner ]]; then
     $here/Reference.swift -o $bundle/Reference
   plutil -create xml1 $bundle/Info.plist
   plutil -insert CFBundleExecutable -string Reference $bundle/Info.plist
-  plutil -insert CFBundleIdentifier -string dev.simrun.reference $bundle/Info.plist
+  plutil -insert CFBundleIdentifier -string com.tabonx.skyroom.reference $bundle/Info.plist
   plutil -insert CFBundlePackageType -string BNDL $bundle/Info.plist
   plutil -insert CFBundleName -string Reference $bundle/Info.plist
   codesign -s - -f --deep $bundle $runner 2>/dev/null
@@ -37,7 +37,7 @@ identifier = plistlib.load(open(app + '/Info.plist', 'rb'))['CFBundleIdentifier'
 env = {'AXREF_APP': identifier, 'AXREF_ARGS': args, 'AXREF_STEPS': open(steps).read()}
 plistlib.dump({'__xctestrun_metadata__': {'FormatVersion': 1}, 'Reference': {
   'TestBundlePath': '__TESTHOST__/PlugIns/Reference.xctest', 'TestHostPath': runner, 'UITargetAppPath': app,
-  'TestHostBundleIdentifier': 'dev.simrun.reference.xctrunner', 'IsUITestBundle': True, 'IsXCTRunnerHostedTestBundle': True,
+  'TestHostBundleIdentifier': 'com.tabonx.skyroom.reference.xctrunner', 'IsUITestBundle': True, 'IsXCTRunnerHostedTestBundle': True,
   'ProductModuleName': 'Reference', 'EnvironmentVariables': env, 'TestingEnvironmentVariables': {
     'DYLD_FRAMEWORK_PATH': developer + '/Library/Frameworks:' + developer + '/Library/PrivateFrameworks',
     'DYLD_LIBRARY_PATH': developer + '/usr/lib'},

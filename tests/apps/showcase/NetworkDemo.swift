@@ -93,7 +93,7 @@ struct NetworkDemo: View {
     }
     withAnimation(.snappy) { probes[i].state = .running }
     var req = URLRequest(url: probes[i].url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 15)
-    req.setValue("SimRun-Showcase/1.0", forHTTPHeaderField: "User-Agent")
+    req.setValue("SkyRoom-Showcase/1.0", forHTTPHeaderField: "User-Agent")
     let t0 = CACurrentMediaTime()
     do {
       let (data, resp) = try await URLSession.shared.data(for: req)

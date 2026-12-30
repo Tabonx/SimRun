@@ -2,6 +2,6 @@
 #pragma once
 #import "app.h"
 
-// SimRunFBNextFrame (simfb.h).
+// SkyRoomFBNextFrame (simfb.h).
 typedef uint64_t (*NextFrame)(CFRunLoopRef display);
 SR_HIDDEN void SRRenderPace(NextFrame next);

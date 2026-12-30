@@ -1,15 +1,15 @@
 // kctest — the SecItem API from a sim process (exercises the keychain module; see docs/keychain.md).
 //   kctest                          self-test: passwords, return types, limits, updates, duplicates, persistent refs,
 //                                   access groups, sync, permanent keys, certificates and identities; leaves one demo
-//                                   item behind (service "dev.simrun.kctest", account "demo") for SimRun's inspector
+//                                   item behind (service "com.tabonx.skyroom.kctest", account "demo") for SkyRoom's inspector
 //   kctest list                     every generic/internet password this process can see, with its password
-//   kctest set <account> <password> store a generic password (service dev.simrun.kctest)
+//   kctest set <account> <password> store a generic password (service com.tabonx.skyroom.kctest)
 //   kctest get <account>            print it
 //   kctest rm <account>             delete it
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 
-#define SERVICE @"dev.simrun.kctest"
+#define SERVICE @"com.tabonx.skyroom.kctest"
 
 static int gFail;
 static void check(BOOL ok, NSString *what) {
@@ -43,9 +43,9 @@ static NSString *const kCert = @"MIIBeTCCAR+gAwIBAgIUMrBxhUapFjU63QpPQs0lJ744qBA
 
 static void cleanup(void) {
   SecItemDelete((__bridge CFDictionaryRef)@{ (id)kSecClass: (id)kSecClassGenericPassword, (id)kSecAttrService: SERVICE, (id)kSecAttrSynchronizable: (id)kSecAttrSynchronizableAny });
-  SecItemDelete((__bridge CFDictionaryRef)@{ (id)kSecClass: (id)kSecClassGenericPassword, (id)kSecAttrService: SERVICE, (id)kSecAttrAccessGroup: @"dev.simrun.kctest.other" });
+  SecItemDelete((__bridge CFDictionaryRef)@{ (id)kSecClass: (id)kSecClassGenericPassword, (id)kSecAttrService: SERVICE, (id)kSecAttrAccessGroup: @"com.tabonx.skyroom.kctest.other" });
   SecItemDelete((__bridge CFDictionaryRef)@{ (id)kSecClass: (id)kSecClassInternetPassword, (id)kSecAttrServer: @"kctest.example.com" });
-  SecItemDelete((__bridge CFDictionaryRef)@{ (id)kSecClass: (id)kSecClassKey, (id)kSecAttrApplicationTag: utf8(@"dev.simrun.kctest") });
+  SecItemDelete((__bridge CFDictionaryRef)@{ (id)kSecClass: (id)kSecClassKey, (id)kSecAttrApplicationTag: utf8(@"com.tabonx.skyroom.kctest") });
   SecItemDelete((__bridge CFDictionaryRef)@{ (id)kSecClass: (id)kSecClassKey, (id)kSecAttrLabel: @"kctest identity" });
   SecItemDelete((__bridge CFDictionaryRef)@{ (id)kSecClass: (id)kSecClassCertificate, (id)kSecAttrLabel: @"kctest" });
 }
@@ -108,11 +108,11 @@ static void passwords(void) {
   // a group the app isn't entitled to: allowed (no checks), but only queries that name it see the item
   add = genp(@"grouped");
   add[(id)kSecValueData] = utf8(@"g");
-  add[(id)kSecAttrAccessGroup] = @"dev.simrun.kctest.other";
+  add[(id)kSecAttrAccessGroup] = @"com.tabonx.skyroom.kctest.other";
   check_status(SecItemAdd((__bridge CFDictionaryRef)add, NULL), errSecSuccess, @"add to another access group");
   check_status(SecItemCopyMatching((__bridge CFDictionaryRef)genp(@"grouped"), NULL), errSecItemNotFound, @"not in the default groups");
   q = genp(@"grouped");
-  q[(id)kSecAttrAccessGroup] = @"dev.simrun.kctest.other";
+  q[(id)kSecAttrAccessGroup] = @"com.tabonx.skyroom.kctest.other";
   check_status(SecItemCopyMatching((__bridge CFDictionaryRef)q, NULL), errSecSuccess, @"found when the query names the group");
 
   NSDictionary *inet = @{ (id)kSecClass: (id)kSecClassInternetPassword, (id)kSecAttrServer: @"kctest.example.com", (id)kSecAttrAccount: @"alice",
@@ -125,15 +125,15 @@ static void passwords(void) {
   check_status(SecItemDelete((__bridge CFDictionaryRef)genp(@"bob")), errSecItemNotFound, @"delete again -> not found");
 
   // the file holds the password as text
-  NSString *data = NSProcessInfo.processInfo.environment[@"SIMRUN_SHARED"];
-  NSString *file = [data stringByAppendingPathComponent:@"Library/Keychains/simrun-keychain.plist"];
+  NSString *data = NSProcessInfo.processInfo.environment[@"SKYROOM_SHARED"];
+  NSString *file = [data stringByAppendingPathComponent:@"Library/Keychains/skyroom-keychain.plist"];
   NSString *text = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:NULL];
   check([text containsString:@"<string>s3cret</string>"], [NSString stringWithFormat:@"stored in plaintext (%@)", file]);
 }
 
 static void keys(void) {
   OSStatus st;
-  NSData *tag = utf8(@"dev.simrun.kctest");
+  NSData *tag = utf8(@"com.tabonx.skyroom.kctest");
   CFErrorRef e = NULL;
   SecKeyRef priv = SecKeyCreateRandomKey((__bridge CFDictionaryRef)@{
     (id)kSecAttrKeyType: (id)kSecAttrKeyTypeECSECPrimeRandom, (id)kSecAttrKeySizeInBits: @256, (id)kSecAttrLabel: @"kctest key",
@@ -201,7 +201,7 @@ static void selftest(void) {
   identities();
   cleanup();
   NSMutableDictionary *demo = genp(@"demo");
-  demo[(id)kSecValueData] = utf8(@"visible in SimRun ▸ Window ▸ Keychain");
+  demo[(id)kSecValueData] = utf8(@"visible in SkyRoom ▸ Window ▸ Keychain");
   demo[(id)kSecAttrLabel] = @"kctest demo";
   SecItemAdd((__bridge CFDictionaryRef)demo, NULL);
   printf("%s\n", gFail ? "FAILED" : "PASSED");

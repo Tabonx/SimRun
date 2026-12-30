@@ -2,7 +2,7 @@
 //   await expect(app.getByText("Saved")).toBeVisible()
 //   await expect(app.getByRole("textbox")).toHaveValue("hello", { timeout: 10000 })
 //   await expect(app.getByRole("button", { name: "Delete" })).not.toBeVisible()
-// On any other value they check once: expect(n).toBe(3). A failed assertion throws, so `simrun eval` exits 1.
+// On any other value they check once: expect(n).toBe(3). A failed assertion throws, so `skyroom eval` exits 1.
 
 const { poll, defaults, Locator } = internal;
 

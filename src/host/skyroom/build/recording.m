@@ -1,0 +1,380 @@
+#import "build.h"
+#import "../test/testtarget.h"
+#include <CommonCrypto/CommonDigest.h>
+#include <dirent.h>
+#include <sys/stat.h>
+
+NSString *SRServicePath(void) {
+  return [[TestTarget developerDirectory].stringByDeletingLastPathComponent
+      stringByAppendingPathComponent:@"SharedFrameworks/SwiftBuild.framework/Versions/A/PlugIns/SWBBuildService.bundle/Contents/MacOS/SWBBuildService"];
+}
+
+static NSString *Digest(NSString *path) {
+  NSData *data = [NSData dataWithContentsOfFile:path];
+  uint8_t digest[CC_SHA256_DIGEST_LENGTH];
+  CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+  return [[NSData dataWithBytes:digest length:sizeof digest] base64EncodedStringWithOptions:0];
+}
+
+static NSDate *Changed(NSString *path) {
+  struct stat info;
+  return stat(path.fileSystemRepresentation, &info) ? nil : [NSDate dateWithTimeIntervalSince1970:info.st_ctimespec.tv_sec + info.st_ctimespec.tv_nsec / 1e9];
+}
+
+static NSArray<NSString *> *Names(NSString *directory) {
+  NSArray<NSString *> *all = [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil];
+  return [[all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF BEGINSWITH '.'"]] sortedArrayUsingSelector:@selector(compare:)];
+}
+
+static NSString *Real(NSString *path) {
+  char real[PATH_MAX];
+  return realpath(path.fileSystemRepresentation, real) ? @(real) : path.stringByStandardizingPath;
+}
+
+static id Object(NSString *cache, NSString *kind, NSString *signature) {
+  NSData *data = [NSData dataWithContentsOfFile:[cache stringByAppendingFormat:@"/%@/%@-json", kind, signature]];
+  return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+}
+
+static void CollectFiles(NSDictionary *group, NSString *parent, NSString *root, NSMutableSet<NSString *> *files) {
+  NSString *path = group[@"path"] ?: @"", *tree = group[@"sourceTree"];
+  if ([path containsString:@"$("] || !([tree isEqual:@"<group>"] || [tree isEqual:@"<absolute>"] || [tree isEqual:@"SOURCE_ROOT"])) {
+    return;
+  }
+  path = path.absolutePath ? path : [[tree isEqual:@"<group>"] ? parent : root stringByAppendingPathComponent:path];
+  if (![group[@"type"] isEqual:@"file"]) {
+    for (NSDictionary *child in group[@"children"]) {
+      CollectFiles(child, path, root, files);
+    }
+  } else {
+    [files addObject:Real(path)];
+  }
+}
+
+// The names in `directory` and in the folders in it that the project knows nothing about: a file there can be a new one.
+static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSString *except, NSMutableDictionary<NSString *, NSArray *> *listings) {
+  if (listings[directory]) {
+    return;
+  }
+  NSArray<NSString *> *names = Names(directory);
+  listings[directory] = names;
+  for (NSString *name in deep ? names : @[]) {
+    NSString *path = [directory stringByAppendingPathComponent:name];
+    BOOL folder = NO;
+    if (![known containsObject:path] && ![path isEqualToString:except] && [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&folder] && folder) {
+      List(path, known, YES, except, listings);
+    }
+  }
+}
+
+@implementation SRRecording {
+  NSDictionary *_state, *_session;
+}
+
+- (NSString *)file:(NSString *)name {
+  return [_folder stringByAppendingPathComponent:name];
+}
+
+- (void)readMessages {
+  _messages = [NSDictionary dictionaryWithContentsOfFile:[self file:@"messages.plist"]];
+  _session = _messages ? [NSJSONSerialization JSONObjectWithData:_messages[@"session"] options:0 error:nil] : nil;
+  _request = _messages ? [NSJSONSerialization JSONObjectWithData:_messages[@"create"] options:0 error:nil][@"request"] : nil;
+}
+
+- (instancetype)initWithFolder:(NSString *)folder {
+  self = [super init];
+  _folder = folder;
+  NSDictionary *command = [NSDictionary dictionaryWithContentsOfFile:[self file:@"command.plist"]];
+  _arguments = command[@"arguments"];
+  _directory = command[@"directory"];
+  _state = [NSDictionary dictionaryWithContentsOfFile:[self file:@"state.plist"]];
+  if (_state) {
+    [self readMessages];
+  }
+  return command ? self : nil;
+}
+
++ (instancetype)recordingOf:(NSArray<NSString *> *)arguments in:(NSString *)directory {
+  NSMutableArray<NSString *> *key = [@[ @"build", directory ] mutableCopy];
+  for (NSString *name in @[ @"DEVELOPER_DIR", @"TOOLCHAINS", @"XCODE_XCCONFIG_FILE" ]) {
+    [key addObject:NSProcessInfo.processInfo.environment[name] ?: @""];
+  }
+  NSString *folder = SRCacheDirectory([[key arrayByAddingObjectsFromArray:arguments] componentsJoinedByString:@"\n"]);
+  [@{ @"arguments" : arguments, @"directory" : directory } writeToFile:[folder stringByAppendingPathComponent:@"command.plist"] atomically:NO];
+  return [[self alloc] initWithFolder:folder];
+}
+
++ (instancetype)recordingFor:(BOOL (^)(SRRecording *))suits {
+  NSString *all = [NSTemporaryDirectory() stringByAppendingPathComponent:@"skyroom-reload"];
+  SRRecording *best = nil;
+  NSDate *latest = nil;
+  for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:all error:nil]) {
+    SRRecording *recording = [[SRRecording alloc] initWithFolder:[all stringByAppendingPathComponent:name]];
+    NSDate *built = recording ? SRModified([recording file:@"used"]) : nil;
+    if (built && (!latest || [built compare:latest] == NSOrderedDescending) && suits(recording)) {
+      best = recording;
+      latest = built;
+    }
+  }
+  return best;
+}
+
+- (void)builtSince:(NSDate *)started {
+  [NSData.data writeToFile:[self file:@"built"] atomically:NO];
+  [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate : started } ofItemAtPath:[self file:@"built"] error:nil];
+}
+
+- (void)used {
+  [NSData.data writeToFile:[self file:@"used"] atomically:NO];
+}
+
+- (NSArray<NSString *> *)inputs {
+  return _state[@"inputs"];
+}
+
+- (NSArray<NSString *> *)projectFiles {
+  return [_state[@"project"][@"contents"] allKeys];
+}
+
+- (NSString *)products {
+  return _state[@"products"];
+}
+
+- (NSString *)database {
+  return [_session[@"cachePath"] stringByAppendingPathComponent:@"build.db"];
+}
+
+- (void)forget {
+  [NSFileManager.defaultManager removeItemAtPath:[self file:@"state.plist"] error:nil];
+  [NSFileManager.defaultManager removeItemAtPath:[self file:@"messages.plist"] error:nil];
+  _state = nil;
+  _messages = nil;
+}
+
+// The settings that xcodebuild reads itself; the service reads those of the project.
+- (NSArray<NSString *> *)settingsFiles {
+  NSMutableArray<NSString *> *files = [NSMutableArray array];
+  NSString *environment = NSProcessInfo.processInfo.environment[@"XCODE_XCCONFIG_FILE"];
+  NSUInteger option = [_arguments indexOfObject:@"-xcconfig"];
+  if (environment.length) {
+    [files addObject:environment];
+  }
+  if (option != NSNotFound && option + 1 < _arguments.count) {
+    [files addObject:_arguments[option + 1]];
+  }
+  for (NSUInteger i = 0; i < files.count; i++) {
+    files[i] = files[i].absolutePath ? files[i] : [_directory stringByAppendingPathComponent:files[i]];
+  }
+  return files;
+}
+
+// What xcodebuild makes its description of the project from: files by their contents, folders by the names in them.
+- (NSDictionary *)project {
+  NSString *cache = [_session[@"cachePath"] stringByAppendingPathComponent:@"PIFCache"];
+  NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/");
+  NSDictionary *workspace = Object(cache, @"workspace", _messages[@"workspace"]);
+  NSMutableDictionary<NSString *, NSString *> *contents = [NSMutableDictionary dictionary];
+  NSMutableDictionary<NSString *, NSArray *> *listings = [NSMutableDictionary dictionary];
+  NSMutableSet<NSString *> *headers = [NSMutableSet set], *mine = [NSMutableSet set];
+  NSMutableArray<NSString *> *containers = [NSMutableArray arrayWithObject:Real(_request[@"containerPath"] ?: @"/")];
+  if (!workspace) {
+    return nil;
+  }
+  for (NSString *file in self.settingsFiles) {
+    contents[file] = Digest(file);
+  }
+  for (NSString *signature in workspace[@"projects"]) {
+    NSDictionary *project = Object(cache, @"project", signature);
+    NSString *root = Real(project[@"projectDirectory"] ?: @"/");
+    if (!project) {
+      return nil;
+    }
+    if ([root hasPrefix:[derived stringByAppendingString:@"/"]]) {   // packages that Xcode has checked out
+      continue;
+    }
+    NSMutableSet<NSString *> *files = [NSMutableSet set], *folders = [NSMutableSet setWithObject:root];
+    CollectFiles(project[@"groupTree"], root, root, files);
+    for (NSString *file in files) {
+      NSString *folder = file.stringByDeletingLastPathComponent;
+      while (![folders containsObject:folder]) {
+        [folders addObject:folder];
+        if (![folder hasPrefix:[root stringByAppendingString:@"/"]]) {
+          break;
+        }
+        folder = folder.stringByDeletingLastPathComponent;
+      }
+      if ([file.pathExtension isEqualToString:@"xctestplan"]) {
+        contents[file] = Digest(file);
+      } else if ([file.pathExtension isEqualToString:@"h"]) {
+        [headers addObject:file];
+      }
+    }
+    NSSet<NSString *> *known = [files setByAddingObjectsFromSet:folders];
+    for (NSString *folder in folders) {
+      List(folder, known, ![folder isEqualToString:root], derived, listings);
+    }
+    [mine unionSet:known];
+    // Notes and logs come and go in the root, so it counts only if there are sources in it.
+    NSPredicate *source = [NSPredicate predicateWithFormat:@"stringByDeletingLastPathComponent == %@ AND pathExtension == 'swift' AND NOT lastPathComponent BEGINSWITH 'Package'", root];
+    if (![files filteredSetUsingPredicate:source].count) {
+      listings[root] = nil;
+    }
+    for (NSString *name in Names(root)) {
+      if ([name hasPrefix:@"Package"] && ([name.pathExtension isEqualToString:@"swift"] || [name.pathExtension isEqualToString:@"resolved"])) {
+        NSString *file = [root stringByAppendingPathComponent:name];
+        contents[file] = Digest(file);
+      }
+    }
+    if ([[project[@"path"] pathExtension] isEqualToString:@"xcodeproj"]) {
+      [containers addObject:Real(project[@"path"])];
+    }
+  }
+  for (NSString *container in containers) {
+    listings[container] = Names(container);
+    for (NSString *name in [NSFileManager.defaultManager enumeratorAtPath:container]) {
+      NSString *file = [container stringByAppendingPathComponent:name];
+      BOOL folder = NO, scheme = [name hasSuffix:@"xcschemes"] || [name hasSuffix:@".xcscheme"];
+      if (![NSFileManager.defaultManager fileExistsAtPath:file isDirectory:&folder] || ([name containsString:@"xcuserdata"] && !scheme)) {
+        continue;
+      }
+      if (folder) {
+        listings[file] = Names(file);
+      } else {
+        contents[file] = Digest(file);
+      }
+    }
+  }
+  return @{ @"contents" : contents, @"listings" : listings, @"headers" : headers, @"known" : mine };
+}
+
+- (NSString *)changedInProject:(BOOL)allowingNewSwift {
+  NSDictionary<NSString *, NSArray *> *listings = _state[@"project"][@"listings"];
+  NSDictionary<NSString *, NSString *> *contents = _state[@"project"][@"contents"];
+  for (NSString *file in contents) {
+    if (![contents[file] isEqual:Digest(file)]) {
+      return [file.lastPathComponent stringByAppendingString:@" changed"];
+    }
+  }
+  for (NSString *directory in listings) {
+    NSSet<NSString *> *before = [NSSet setWithArray:listings[directory]], *now = [NSSet setWithArray:Names(directory)];
+    for (NSString *name in [before setByAddingObjectsFromSet:now]) {
+      BOOL new = ![before containsObject:name], swift = [name.pathExtension isEqualToString:@"swift"];
+      if ((new || ![now containsObject:name]) && !(new && swift && allowingNewSwift)) {
+        return [NSString stringWithFormat:@"%@ is %@", name, new ? @"new" : @"gone"];
+      }
+    }
+  }
+  return nil;
+}
+
+- (NSString *)outdated {
+  if (!_messages) {
+    return @"it hasn't been built with skyroom yet";
+  }
+  if ([_state[@"unrepeatable"] length]) {
+    return _state[@"unrepeatable"];
+  }
+  if (![_state[@"service"] isEqual:SRServicePath()] || ![_state[@"serviceModified"] isEqual:SRModified(SRServicePath())]) {
+    return @"another Xcode is selected";
+  }
+  for (NSString *file in [_state[@"testRuns"] arrayByAddingObject:self.database]) {
+    if (access(file.fileSystemRepresentation, F_OK)) {
+      return [file.lastPathComponent stringByAppendingString:@" is gone from the build folder"];
+    }
+  }
+  return [self changedInProject:NO];
+}
+
+- (NSString *)changedBesidesSwiftSince:(NSDate *)started {
+  NSDate *built = SRModified([self file:@"built"]) ?: started, *seen = [built earlierDate:started];
+  for (NSString *input in self.inputs) {
+    NSMutableArray<NSString *> *files = [NSMutableArray arrayWithObject:input];
+    [files addObjectsFromArray:[input stringsByAppendingPaths:[NSFileManager.defaultManager enumeratorAtPath:input].allObjects ?: @[]]];
+    for (NSString *file in files) {
+      if ([SRModified(file) compare:seen] == NSOrderedDescending) {
+        return [input.lastPathComponent stringByAppendingString:@" changed"];
+      }
+    }
+  }
+  return [self changedInProject:YES];
+}
+
+// The project's files that aren't Swift, from the description the service has just built from.
+- (NSArray<NSString *> *)inputsIn:(NSDictionary *)project derived:(NSString *)derived {
+  NSString *folder = _session[@"cachePath"];
+  NSString *used = [NSString stringWithContentsOfFile:[folder stringByAppendingPathComponent:@"prior-build-descriptions.txt"] encoding:NSUTF8StringEncoding error:nil];
+  used = [[used stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"].lastObject;
+  NSData *data = [NSData dataWithContentsOfFile:[folder stringByAppendingFormat:@"/%@.xcbuilddata/manifest.json", used]];
+  NSDictionary<NSString *, NSDictionary *> *commands = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil][@"commands"] : nil;
+  NSMutableSet<NSString *> *inputs = [NSMutableSet set];
+  for (NSDictionary *command in commands.allValues) {
+    if ([command[@"tool"] isEqual:@"code-sign-task"] || [command[@"tool"] isEqual:@"phony"]) {
+      continue;
+    }
+    for (NSString *input in command[@"inputs"]) {
+      if (input.absolutePath && ![input.stringByStandardizingPath.pathExtension isEqualToString:@"swift"]) {
+        [inputs addObject:input.stringByStandardizingPath];
+      }
+    }
+  }
+  NSMutableSet<NSString *> *mine = [NSMutableSet setWithSet:project[@"headers"]];
+  for (NSString *input in inputs) {
+    NSString *path = Real(input);
+    if ([project[@"known"] containsObject:path.stringByDeletingLastPathComponent] && ![path hasPrefix:[derived stringByAppendingString:@"/"]]) {
+      [mine addObject:path];
+    }
+  }
+  return mine.allObjects;
+}
+
+- (NSString *)unrepeatableIn:(NSDictionary *)project {
+  NSString *derived = _request[@"parameters"][@"arenaInfo"][@"derivedDataPath"];
+  NSUInteger scheme = [_arguments indexOfObject:@"-scheme"];
+  for (NSString *plugins in @[ @"SourcePackages/plugins", @"Build/Intermediates.noindex/BuildToolPluginIntermediates" ]) {
+    if ([NSFileManager.defaultManager contentsOfDirectoryAtPath:[derived stringByAppendingPathComponent:plugins] error:nil].count) {
+      return @"a package has a plugin that runs in xcodebuild";
+    }
+  }
+  for (NSString *file in self.settingsFiles) {
+    if ([[NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil] containsString:@"#include"]) {
+      return [file.lastPathComponent stringByAppendingString:@" includes other files"];
+    }
+  }
+  if (scheme == NSNotFound || scheme + 1 >= _arguments.count) {
+    return nil;
+  }
+  NSString *name = [_arguments[scheme + 1] stringByAppendingPathExtension:@"xcscheme"];
+  for (NSString *file in project[@"contents"]) {
+    NSXMLDocument *document = [file.lastPathComponent isEqualToString:name] ? [[NSXMLDocument alloc] initWithContentsOfURL:[NSURL fileURLWithPath:file] options:0 error:nil] : nil;
+    if ([document nodesForXPath:@"//BuildAction/PreActions | //BuildAction/PostActions" error:nil].count) {
+      return @"the scheme runs scripts before or after a build";
+    }
+  }
+  return nil;
+}
+
+- (void)finishSince:(NSDate *)started {
+  [self readMessages];
+  NSDictionary *project = _messages ? self.project : nil;
+  if (!project) {
+    [self forget];
+    return;
+  }
+  NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/");
+  for (NSString *path in [[project[@"contents"] allKeys] arrayByAddingObjectsFromArray:[project[@"listings"] allKeys]]) {
+    // The build itself makes folders in the project file, and maybe its own in the project's.
+    BOOL itself = [derived hasPrefix:[path stringByAppendingString:@"/"]] || (project[@"listings"][path] && [path containsString:@".xcodeproj"]);
+    if (!itself && [Changed(path) compare:started] != NSOrderedAscending) {
+      [self forget];
+      return;
+    }
+  }
+  NSString *products = _request[@"parameters"][@"arenaInfo"][@"buildProductsPath"] ?: @"";
+  NSArray<NSString *> *testRuns = [Names(products) pathsMatchingExtensions:@[ @"xctestrun" ]];   // written by xcodebuild itself
+  NSDictionary *seen = @{ @"contents" : project[@"contents"], @"listings" : project[@"listings"] };
+  _state = @{ @"project" : seen, @"inputs" : [self inputsIn:project derived:derived], @"service" : SRServicePath(), @"serviceModified" : SRModified(SRServicePath()),
+              @"products" : products, @"testRuns" : [products stringsByAppendingPaths:testRuns],
+              @"unrepeatable" : [self unrepeatableIn:project] ?: @"" };
+  [_state writeToFile:[self file:@"state.plist"] atomically:YES];
+}
+@end

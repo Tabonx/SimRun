@@ -15,7 +15,7 @@
 - (uint32_t)_contextId;
 @end
 
-NSString *const SRContentService = @"dev.simrun.springboard.content";
+NSString *const SRContentService = @"com.tabonx.skyroom.springboard.content";
 static const CGFloat kSlop = 10;
 static const NSTimeInterval kLongPress = 0.4;
 

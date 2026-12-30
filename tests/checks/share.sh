@@ -4,13 +4,13 @@
 # check: timeout=180 slow
 # check: covers=src/sim/shims/sharingd/,src/sim/shims/app/system/sharesheet.m,src/sim/shims/app/system/viewservices.m
 fail() { print "$*"; exit 1; }
-evaluate() { simrun eval ShareTest -p $PROFILE "
+evaluate() { skyroom eval ShareTest -p $PROFILE "
   app.setDefaultTimeout(20000);
   const button = (name) => app.getByRole('button', { name, exact: true });
   const status = (text) => expect(app.getByTestId('status')).toHaveText(text);
   $1" || fail "$2"; }
 
-simrun run --detach --timeout 150 -p $PROFILE $APPS/ShareTest.app || fail "ShareTest doesn't launch"
+skyroom run --detach --timeout 150 -p $PROFILE $APPS/ShareTest.app || fail "ShareTest doesn't launch"
 evaluate '
 await button("Link").tap();
 await button("Copy").tap();
@@ -24,7 +24,7 @@ await button("Copy").tap();
 await status("com.apple.UIKit.activity.CopyToPasteboard completed");
 await button("Text").tap();
 await button("Stamp").tap();
-await status("dev.simrun.stamp completed");' "an activity of the sheet doesn't reach the app"
+await status("com.tabonx.skyroom.stamp completed");' "an activity of the sheet doesn't reach the app"
 evaluate '
 await button("Toolbar").tap();
 const link = (await app.getByText("example.com").first().info()).frame.y;
@@ -54,20 +54,20 @@ await status("none cancelled");
 await button("Image").tap();
 await button("View More").tap();
 await button("Stamp").tap();
-await status("dev.simrun.stamp completed");
+await status("com.tabonx.skyroom.stamp completed");
 await button("Without Copy").tap();
 await expect(button("Stamp")).toBeVisible();
 await expect(button("Copy")).toHaveCount(0);' "the sheet doesn't close, or lists an excluded activity"
-simrun quit ShareTest -p $PROFILE
+skyroom quit ShareTest -p $PROFILE
 
-simrun run --detach --timeout 150 -p $PROFILE $APPS/ShareTest.app || fail "ShareTest doesn't launch again"
+skyroom run --detach --timeout 150 -p $PROFILE $APPS/ShareTest.app || fail "ShareTest doesn't launch again"
 evaluate 'await button("File").tap(); await button("Save to Files").tap();' "a file can't be saved"
-simrun pick ShareTest -p $PROFILE --cancel || fail "saving can't be cancelled"
+skyroom pick ShareTest -p $PROFILE --cancel || fail "saving can't be cancelled"
 evaluate '
 await expect(button("Copy")).toBeVisible();
 await button("Save to Files").tap();' "the sheet doesn't come back after a cancelled save"
 mkdir $TMP/saved
-simrun pick ShareTest -p $PROFILE $TMP/saved || fail "a file can't be saved to a folder of the Mac"
+skyroom pick ShareTest -p $PROFILE $TMP/saved || fail "a file can't be saved to a folder of the Mac"
 evaluate 'await status("com.apple.DocumentManagerUICore.SaveToFiles completed");' "a finished save doesn't reach the app"
 [[ $(<$TMP/saved/Report.txt) == numbers ]] || fail "the saved file isn't in the folder"
-simrun quit ShareTest -p $PROFILE
+skyroom quit ShareTest -p $PROFILE

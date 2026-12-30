@@ -1,4 +1,4 @@
-# src/sim/sim.mk — the sim side: what SimRun puts in Simulator processes, built for the iOS Simulator into build/bin and
+# src/sim/sim.mk — the sim side: what SkyRoom puts in Simulator processes, built for the iOS Simulator into build/bin and
 # build/lib.
 #
 # src/sim: one folder per build target, named after it (simfb builds SimFramebuffer); shims/ groups the dylibs that are
@@ -24,7 +24,7 @@ shim = $(call sim_product,lib/$(1).dylib,$(wildcard $(SHIMS)/$(1)/*.m $(SHIMS)/$
 # A program's entitlements go in __TEXT,__entitlements, where a sim process's entitlements are read from.
 entitled = -Wl,-sectcreate,__TEXT,__entitlements,$(SIM)/$(1)/Entitlements.plist
 
-# simns: the launchd_sim stand-in (docs/simns.md), run by SimRun as `simns --serve`
+# simns: the launchd_sim stand-in (docs/simns.md), run by SkyRoom as `simns --serve`
 $(OBJ)/sim/$(SIM)/simns/%.o: CFLAGS += -Wall
 $(OBJ)/sim/$(SIM)/simns/%.o: CPPFLAGS += -I$(SHIMS)/template
 $(eval $(call sim_product,bin/simns,$(wildcard $(SIM)/simns/*.c) $(SHIMS)/template/dyld.c $(SHIMS)/template/loading.c,-framework CoreFoundation))
@@ -32,7 +32,7 @@ $(eval $(call sim_product,bin/simns,$(wildcard $(SIM)/simns/*.c) $(SHIMS)/templa
 $(LIB)/simshell: $(SIM)/simshell/Entitlements.plist
 $(eval $(call sim_product,lib/simshell,$(SIM)/simshell/simshell.m $(SHIMS)/template/dyld.c,-framework Foundation \
   -framework CoreGraphics $(call entitled,simshell)))
-# simstore: simrun store for an app that doesn't run (docs/system.md)
+# simstore: skyroom store for an app that doesn't run (docs/system.md)
 $(eval $(call sim_product,lib/simstore,$(SIM)/simstore/simstore.m $(SIM)/common/store.m,-framework Foundation \
   -framework StoreKit -Wl$(comma)-needed_framework$(comma)StoreKit))
 # SimFramebuffer: the fake SimFramebuffer.framework (SIMULATOR_FRAMEBUFFER_FRAMEWORK)
@@ -48,7 +48,7 @@ $(eval $(call sim_product,lib/template.dylib,$(SHIMS)/template/template.c $(SHIM
 # xpcservices.dylib, in the app and every helper it spawns, so Foundation only
 $(eval $(call shim,xpcservices,$(COMMON),-framework Foundation))
 
-# app.dylib, the modules SimRun puts in the app (app.h), one folder each, which include each other's headers by folder
+# app.dylib, the modules SkyRoom puts in the app (app.h), one folder each, which include each other's headers by folder
 # ("hid/hid.h"); script/'s JS modules (js/*.js) are embedded as C arrays (xxd -i: core.js -> core_js[]). tccd's questions
 # are answered by shims/tccd/server.m. The private frameworks' symbols (FrontBoardServices, GraphicsServices,
 # BackBoardServices...) are looked up at load.
@@ -84,14 +84,14 @@ $(WIDGETS_KIT): $(WIDGETS_DIR)/WidgetKit.swiftinterface
 	@mkdir -p $(@D)
 	@cat $(WIDGETS_SDK_KIT)/$(@F) $< > $@
 $(LIB)/widgets.dylib: $(WIDGETS_DIR)/widgets.swift $(WIDGETS_KIT) $(wildcard $(WIDGETS_DIR)/include/*) $(WIDGETS_OBJ) | $(LIB)
-	$(SIMSWIFT) -swift-version 5 -O -parse-as-library -emit-library -module-name SimRunWidgets -I $(GEN)/widgets -I $(WIDGETS_DIR)/include \
+	$(SIMSWIFT) -swift-version 5 -O -parse-as-library -emit-library -module-name SkyRoomWidgets -I $(GEN)/widgets -I $(WIDGETS_DIR)/include \
 	  $< $(WIDGETS_OBJ) -framework ExtensionFoundation \
 	  -Xlinker -U -Xlinker '_OBJC_CLASS_$$_CHSWidgetMetrics' -o $@
 	@$(SIGN) $@
 SIM_PRODUCTS += $(LIB)/widgets.dylib
 OBJS += $(WIDGETS_OBJ)
 
-# xctest.dylib, in the processes `simrun test` runs tests in (docs/xctest.md)
+# xctest.dylib, in the processes `skyroom test` runs tests in (docs/xctest.md)
 $(eval $(call shim,xctest,,-framework Foundation -framework UniformTypeIdentifiers -framework CoreGraphics -framework ImageIO -framework UIKit))
 
 # In daemons (SIMNS_DAEMON_INSERT):

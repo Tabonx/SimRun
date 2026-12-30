@@ -1,4 +1,4 @@
-// services — the system's daemons that SimRun stands in for: an XPC connection the app makes to one of them by its Mach
+// services — the system's daemons that SkyRoom stands in for: an XPC connection the app makes to one of them by its Mach
 // service name is connected to an object in this process instead. The framework in front of it doesn't notice: messages
 // are still encoded, checked and answered as they would be across processes.
 #import <Foundation/Foundation.h>
@@ -39,7 +39,7 @@ void SRStandInFor(NSString *service, void (^accept)(NSXPCConnection *connection)
     SRInstall(NSXPCConnection.class, init, SRSave(gOrigInitWithMachService), ^id(NSXPCConnection *connection, NSString *name, NSXPCConnectionOptions options) {
       NSXPCListener *listener = name ? gListeners[name] : nil;
       if (listener) {
-        SYSVLOG("%s: SimRun's", name.UTF8String);
+        SYSVLOG("%s: SkyRoom's", name.UTF8String);
         return [connection initWithListenerEndpoint:listener.endpoint];
       }
       return gOrigInitWithMachService(connection, init, name, options);

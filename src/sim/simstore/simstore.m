@@ -1,4 +1,4 @@
-// simstore — `simrun store` of an app that doesn't run (docs/system.md): SimRun runs a copy of it in a bundle that has the
+// simstore — `skyroom store` of an app that doesn't run (docs/system.md): SkyRoom runs a copy of it in a bundle that has the
 // app's Info.plist, as storekitd tells its clients by theirs. `simstore <arguments, JSON>` prints { result } or
 // { exception }, as a script in the app would answer.
 #import <Foundation/Foundation.h>

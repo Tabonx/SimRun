@@ -1,4 +1,4 @@
-// SystemWidgets: SystemTest's widget extension, for `simrun widgets` (tests/system/test_widgets.py).
+// SystemWidgets: SystemTest's widget extension, for `skyroom widgets` (tests/system/test_widgets.py).
 import SwiftUI
 import WidgetKit
 

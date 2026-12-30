@@ -5,16 +5,16 @@
 # pulled down over the app (docs/springboard.md). The first menu on a new device already has the sizes of the
 # widget, whose extension takes its time to start.
 set -e
-WIDGETS_START=3 simrun run --detach -p $PROFILE --set springboard=on $APPS/Around.app
+WIDGETS_START=3 skyroom run --detach -p $PROFILE --set springboard=on $APPS/Around.app
 said() {
-  simrun logs Around -p $PROFILE -n 1000 | grep -qF "event: $1" && return
+  skyroom logs Around -p $PROFILE -n 1000 | grep -qF "event: $1" && return
   echo "FAIL the app didn't say: $1"
-  simrun logs Around -p $PROFILE -n 1000 | grep "event:"
+  skyroom logs Around -p $PROFILE -n 1000 | grep "event:"
   exit 1
 }
 
 if [[ ${PART:-widget} == widget ]]; then
-simrun eval Around --timeout 200 "
+skyroom eval Around --timeout 200 "
   const icon = springboard.getByRole('element', { name: 'Around', exact: true });
   const small = springboard.getByRole('button', { name: 'Small widget' });
   const state = async expected => {
@@ -49,8 +49,8 @@ said "shortcut bake"
 said "url around://shelf"
 fi
 if [[ ${PART:-activity} == activity ]]; then
-simrun set Around -p $PROFILE layout-direction=ltr   # the app replaces itself with exec, and its extensions must still start
-simrun eval Around --timeout 200 "
+skyroom set Around -p $PROFILE layout-direction=ltr   # the app replaces itself with exec, and its extensions must still start
+skyroom eval Around --timeout 200 "
   const here = name => app.getByRole('button', { name, exact: true });
   const state = async expected => {
     for (let i = 0; i < 50 && (await system.state()).state !== expected; i++) {
@@ -89,5 +89,5 @@ simrun eval Around --timeout 200 "
 said "activity state dismissed"
 fi
 
-made=($SIMRUN_DATA/var/db/lsd/SystemDataOnly-*(N)) kept=(${SIMRUN_LAUNCH_SERVICES:-$HOME/Library/Caches/dev.simrun.SimRun/LaunchServices}/*/$made[1]:t(N))
-[[ -n $made && -n $kept ]] || { echo "FAIL LaunchServices' database of the runtime's apps isn't kept for the next SimRun"; exit 1; }
+made=($SKYROOM_DATA/var/db/lsd/SystemDataOnly-*(N)) kept=(${SKYROOM_LAUNCH_SERVICES:-$HOME/Library/Caches/com.tabonx.skyroom/LaunchServices}/*/$made[1]:t(N))
+[[ -n $made && -n $kept ]] || { echo "FAIL LaunchServices' database of the runtime's apps isn't kept for the next SkyRoom"; exit 1; }

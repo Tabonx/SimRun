@@ -1,4 +1,4 @@
-// App Intents, for `simrun intents` and `simrun intent`.
+// App Intents, for `skyroom intents` and `skyroom intent`.
 import AppIntents
 import Foundation
 

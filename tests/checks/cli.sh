@@ -1,20 +1,20 @@
 #!/bin/zsh -f
 # check: own-server timeout=400 parts=classes
-# check: covers=Diff:src/host/png/,src/host/simrun/diff
-# check: covers=Screenshot:src/host/png/,src/host/simrund/session/screenshot,src/host/simrund/server/screen.m
-# check: covers=Skill:src/host/simrun/skill.m,skills/
-# check: covers=Launching:src/host/simrun/client,src/host/simrun/launch.m,src/host/simrund/session/,src/host/simrund/device/,include/protocol.h,include/simrund_proto.h,include/approle.h
-# check: covers=Launching:src/host/simrund/server/server.h,src/host/simrund/server/clients.m,src/host/simrund/server/detached.m,src/host/simrund/server/launch.m,src/host/simrund/server/launches.m,src/host/simrund/server/requests.m,src/host/simrund/server/run.m,src/host/simrund/server/runs.m
-# check: covers=Exits:src/host/simrun/client,src/host/simrun/command,src/host/simrun/crash.m,src/host/simrund/crash/,include/simrund_proto.h
-# check: covers=Exits:src/host/simrund/server/clients.m,src/host/simrund/server/detached.m,src/host/simrund/server/record.m,src/host/simrund/server/run.m
-# check: covers=Names:src/host/simrun/client,src/host/simrun/command,src/host/simrun/simrun.m,src/host/simrund/apps/,src/host/simrund/server/lookup.m
-# check: covers=WhichRun:src/host/simrun/apps.m,src/host/simrund/server/detached.m,src/host/simrund/server/lookup.m,src/host/simrund/server/record.m,src/host/simrund/server/runs.m
-# check: covers=Interface:src/host/simrun/simrun.m,src/host/simrun/set.m,src/host/simrun/state.m,src/host/simrund/server/,src/host/simrund/run/,src/host/simrund/interface/,src/host/running/,include/simrund_proto.h
-# check: covers=Server:src/host/simrun/client,src/host/simrun/devices.m,include/simrund_proto.h,src/host/simrund/server/main.m,src/host/simrund/server/simrund.m,src/host/simrund/server/clients.m,src/host/simrund/server/devices.m
-# check: covers=Requests:src/host/simrund/server/requests,src/host/simrund/server/simrund.m,src/host/simrund/server/clients.m,tests/check.py
-# check: covers=Scripts:src/host/simrun/eval.m,src/host/simrun/inspect.m,src/host/simrund/session/scriptrun,src/host/simrund/session/session,src/host/simrund/session/recorder,src/sim/shims/app/script/
-# check: covers=Scripts:include/protocol.h,src/host/simrund/server/conditions.m,src/host/simrund/server/detached.m,src/host/simrund/server/screen.m
+# check: covers=Diff:src/host/png/,src/host/skyroom/diff
+# check: covers=Screenshot:src/host/png/,src/host/skyroomd/session/screenshot,src/host/skyroomd/server/screen.m
+# check: covers=Skill:src/host/skyroom/skill.m,skills/
+# check: covers=Launching:src/host/skyroom/client,src/host/skyroom/launch.m,src/host/skyroomd/session/,src/host/skyroomd/device/,include/protocol.h,include/skyroomd_proto.h,include/approle.h
+# check: covers=Launching:src/host/skyroomd/server/server.h,src/host/skyroomd/server/clients.m,src/host/skyroomd/server/detached.m,src/host/skyroomd/server/launch.m,src/host/skyroomd/server/launches.m,src/host/skyroomd/server/requests.m,src/host/skyroomd/server/run.m,src/host/skyroomd/server/runs.m
+# check: covers=Exits:src/host/skyroom/client,src/host/skyroom/command,src/host/skyroom/crash.m,src/host/skyroomd/crash/,include/skyroomd_proto.h
+# check: covers=Exits:src/host/skyroomd/server/clients.m,src/host/skyroomd/server/detached.m,src/host/skyroomd/server/record.m,src/host/skyroomd/server/run.m
+# check: covers=Names:src/host/skyroom/client,src/host/skyroom/command,src/host/skyroom/skyroom.m,src/host/skyroomd/apps/,src/host/skyroomd/server/lookup.m
+# check: covers=WhichRun:src/host/skyroom/apps.m,src/host/skyroomd/server/detached.m,src/host/skyroomd/server/lookup.m,src/host/skyroomd/server/record.m,src/host/skyroomd/server/runs.m
+# check: covers=Interface:src/host/skyroom/skyroom.m,src/host/skyroom/set.m,src/host/skyroom/state.m,src/host/skyroomd/server/,src/host/skyroomd/run/,src/host/skyroomd/interface/,src/host/running/,include/skyroomd_proto.h
+# check: covers=Server:src/host/skyroom/client,src/host/skyroom/devices.m,include/skyroomd_proto.h,src/host/skyroomd/server/main.m,src/host/skyroomd/server/skyroomd.m,src/host/skyroomd/server/clients.m,src/host/skyroomd/server/devices.m
+# check: covers=Requests:src/host/skyroomd/server/requests,src/host/skyroomd/server/skyroomd.m,src/host/skyroomd/server/clients.m,tests/check.py
+# check: covers=Scripts:src/host/skyroom/eval.m,src/host/skyroom/inspect.m,src/host/skyroomd/session/scriptrun,src/host/skyroomd/session/session,src/host/skyroomd/session/recorder,src/sim/shims/app/script/
+# check: covers=Scripts:include/protocol.h,src/host/skyroomd/server/conditions.m,src/host/skyroomd/server/detached.m,src/host/skyroomd/server/screen.m
 # check: covers=FirstScript:src/sim/shims/app/script/script.m,src/sim/shims/app/script/ax,src/sim/shims/app/accessibility/
 # check: covers=Keyboard:src/sim/shims/app/textinput/,src/sim/shims/app/keyboard/
-# simrun's commands as an agent uses them (docs/reference.md).
+# skyroom's commands as an agent uses them (docs/reference.md).
 exec python3 -m unittest discover -s $ROOT/tests/cli "$@"

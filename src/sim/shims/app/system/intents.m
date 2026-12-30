@@ -8,7 +8,7 @@
 #import "system/system.h"
 
 enum {
-  kIntentSeconds = 50,   // less than `simrun intent` waits
+  kIntentSeconds = 50,   // less than `skyroom intent` waits
   kListed = 20,   // entities an error lists
   kSearchableOptions = 2,   // LNActionParameterMetadata's dynamicOptionsSupport
   kStringQuery = 1 << 2,   // LNQueryMetadata's capabilities: an EntityStringQuery
@@ -444,7 +444,7 @@ static void SRSaid(id dialog, void (^done)(NSString *text)) {
 - (void)refuse:(id)request {
   SRSaid([request dialog], ^(NSString *text) {
     NSString *why = [NSString stringWithFormat:@"it asks for the parameter %@%@", [request parameterName], text ? [@": " stringByAppendingString:text] : @""];
-    [request respondWithError:[NSError errorWithDomain:@"SimRun" code:1 userInfo:@{ NSLocalizedDescriptionKey: why }]];
+    [request respondWithError:[NSError errorWithDomain:@"SkyRoom" code:1 userInfo:@{ NSLocalizedDescriptionKey: why }]];
   });
 }
 - (void)executor:(id)executor needsValueWithRequest:(id)request {

@@ -2,7 +2,7 @@
 //
 // In a new data directory lsd registers the 700 apps and extensions of the runtime, which takes 10 s of processor time. It
 // then saves what doesn't depend on the directory, SystemDataOnly-<database>, and goes on with the database itself. The first
-// of those is kept for every SimRun on the Mac, and lsd finds it as its database in a new data directory (docs/springboard.md).
+// of those is kept for every SkyRoom on the Mac, and lsd finds it as its database in a new data directory (docs/springboard.md).
 #import <CommonCrypto/CommonDigest.h>
 #import <Foundation/Foundation.h>
 #import <copyfile.h>
@@ -16,7 +16,7 @@ static NSString *Build(void) {
 }
 // The database is full of the runtime's path, so it is good for this build at this path.
 static NSString *Kept(void) {
-  const char *folder = getenv("SIMRUN_LAUNCH_SERVICES"), *root = getenv("SIMULATOR_ROOT");
+  const char *folder = getenv("SKYROOM_LAUNCH_SERVICES"), *root = getenv("SIMULATOR_ROOT");
   if (!folder || !root || !Build().length) {
     return nil;
   }

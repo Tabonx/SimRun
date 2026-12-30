@@ -1,4 +1,4 @@
-// imagepicker.m — UIImagePickerController(.camera): an in-process camera screen on SimRun's capture session, with the
+// imagepicker.m — UIImagePickerController(.camera): an in-process camera screen on SkyRoom's capture session, with the
 // picker's controls, review and retake, square crop for allowsEditing, cameraOverlayView and cameraViewTransform, and
 // programmatic capture (-takePicture, -startVideoCapture, -stopVideoCapture). Other source types are UIKit's.
 #import "capture.h"
@@ -68,7 +68,7 @@ static NSURL *write_temp_jpeg(NSData *jpegData, UIImage *fallbackImage) {
   if (!data) {
     return nil;
   }
-  NSString *name = [NSString stringWithFormat:@"simrun-photo-%@.jpg", NSUUID.UUID.UUIDString];
+  NSString *name = [NSString stringWithFormat:@"skyroom-photo-%@.jpg", NSUUID.UUID.UUIDString];
   NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
   if ([data writeToURL:url atomically:YES]) {
     return url;
@@ -577,7 +577,7 @@ static NSURL *write_temp_jpeg(NSData *jpegData, UIImage *fallbackImage) {
     self.movieOutput.maxRecordedDuration = CMTimeMakeWithSeconds(st.videoMaximumDuration, 600);
   }
   self.recordingImmediateDelivery = immediate;
-  NSString *name = [NSString stringWithFormat:@"simrun-movie-%@.mov", NSUUID.UUID.UUIDString];
+  NSString *name = [NSString stringWithFormat:@"skyroom-movie-%@.mov", NSUUID.UUID.UUIDString];
   NSURL *outURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
   [NSFileManager.defaultManager removeItemAtURL:outURL error:NULL];
   [self.movieOutput startRecordingToOutputFileURL:outURL recordingDelegate:self];

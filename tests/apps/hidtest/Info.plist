@@ -5,7 +5,7 @@
 	<key>CFBundleExecutable</key>
 	<string>HIDTest</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.simrun.hidtest</string>
+	<string>com.tabonx.skyroom.hidtest</string>
 	<key>CFBundleName</key>
 	<string>HIDTest</string>
 	<key>CFBundlePackageType</key>

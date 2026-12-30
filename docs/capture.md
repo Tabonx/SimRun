@@ -1,11 +1,11 @@
 # Capture
 
-`simrun help capture` has the options, the skill's [look.md](../skills/simrun/reference/look.md) shows a use. This is what they
+`skyroom help capture` has the options, the skill's [look.md](../skills/skyroom/reference/look.md) shows a use. This is what they
 leave out.
 
 - A state's fields are `args`, `openURL`, `waitFor`, `set` (below the command's settings) and `run`, a function or its source. A
   function alone is a `run`.
-- The states file is evaluated twice: by `simrun`, where there is no `app`, and in the app, so a `run` can use what stands around
+- The states file is evaluated twice: by `skyroom`, where there is no `app`, and in the app, so a `run` can use what stands around
   it.
 - File names have only what varies. Two that would be the same, or differ only in case, are an error before anything is written.
   So are names that a sheet or the extra picture of a failed or changed state could take.
@@ -18,7 +18,7 @@ leave out.
 - `-j` is half the Mac's cores by default, 8 at most.
 - A state that differs from `--against` or fails is taken once more from the same data, as an image may have come late. One that
   ran out of time isn't.
-- A capture that is killed leaves `capture-…` profiles, which go after a week, or with `simrun profiles delete MyApp 'capture-*'`.
-- `simrun-capture.html` needs the PNGs beside it. The earlier folder can go away.
+- A capture that is killed leaves `capture-…` profiles, which go after a week, or with `skyroom profiles delete MyApp 'capture-*'`.
+- `skyroom-capture.html` needs the PNGs beside it. The earlier folder can go away.
 - A missing earlier folder is exit status 2 before anything is written. A page that can't be written changes neither the result
   nor the status.

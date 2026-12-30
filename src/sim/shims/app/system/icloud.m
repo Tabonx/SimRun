@@ -33,7 +33,7 @@ static NSString *SRStores(NSString *account) {
   }
   NSString *shared = NSProcessInfo.processInfo.environment[@"SIMULATOR_SHARED_RESOURCES_DIRECTORY"];
   NSString *name = [[account stringByReplacingOccurrencesOfString:@"/" withString:@":"] stringByAppendingString:@".account"];
-  return [NSString pathWithComponents:@[ shared, @"Library/SimRun/iCloud", name ]];
+  return [NSString pathWithComponents:@[ shared, @"Library/SkyRoom/iCloud", name ]];
 }
 static NSString *SRDevice(void) {   // of whom a change is
   struct stat st = {0};
@@ -216,7 +216,7 @@ static NSString *SRTokens(void) {
 @end
 
 // ---------------------------------------------------------------- the account
-static NSString *SRAccountFile(void) {   // SimRun writes it while the app doesn't run (server/system.m)
+static NSString *SRAccountFile(void) {   // SkyRoom writes it while the app doesn't run (server/system.m)
   return [SROwnDirectory() stringByAppendingPathComponent:@"account"];
 }
 
@@ -293,7 +293,7 @@ static NSString *SRSignIn(NSString *account) {   // nil: out. Or why it can't
 }
 
 void SRiCloudStart(void) {
-  gQueue = dispatch_queue_create("dev.simrun.icloud", DISPATCH_QUEUE_SERIAL);
+  gQueue = dispatch_queue_create("com.tabonx.skyroom.icloud", DISPATCH_QUEUE_SERIAL);
   gServices = [NSHashTable weakObjectsHashTable];
   dispatch_async(gQueue, ^{
     NSString *account = [NSString stringWithContentsOfFile:SRAccountFile() encoding:NSUTF8StringEncoding error:NULL];

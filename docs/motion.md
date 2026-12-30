@@ -12,7 +12,7 @@ phone at 90° whatever the lid, `flat` lays it on the desk.
 | lift the hinge side | leans its top towards you |
 | turn it on the desk | turns with you |
 
-`build/bin/simrun run --headless build/tests/motiontest watch 30` shows the values.
+`build/bin/skyroom run --headless build/tests/motiontest watch 30` shows the values.
 
 ## The sensors
 
@@ -33,7 +33,7 @@ They are in the base, behind the always-on processor, and macOS has no API for t
 - The sensors also post `IOHIDEvent`s, but only to entitled clients (`motionRestrictedService`). Others see the services and get
   no events.
 
-## SimRun's version
+## SkyRoom's version
 
 - **The server** (`sim2host/motionhost.m`) runs the sensors at 100 Hz while any app wants them. It starts them again if they go
   quiet, as another reader may stop them.
@@ -53,4 +53,4 @@ They are in the base, behind the always-on processor, and macOS has no API for t
 - `UIDevice.orientation`, rotation and shake don't follow the Mac. Neither do the altimeter, pedometer, activity and headphone
   motion.
 - Scripts can't give an app a tilt.
-- SimRun turns the sensors off when no app uses them, also if another program had them on.
+- SkyRoom turns the sensors off when no app uses them, also if another program had them on.

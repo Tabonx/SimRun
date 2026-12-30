@@ -14,16 +14,16 @@ and kept off the Mac's. A headless app has private ones.
 - Without a server every save takes seconds and the pasteboard is empty. The real daemon needs TCC, FrontBoard, RunningBoard and
   SpringBoard.
 
-## SimRun's version
+## SkyRoom's version
 
-The pboard module checks in the service in the app's namespace. It passes contents to the server over `dev.simrun.pasteboard`,
+The pboard module checks in the service in the app's namespace. It passes contents to the server over `com.tabonx.skyroom.pasteboard`,
 which has the `NSPasteboard`.
 
 - On a save it connects to the data provider before it replies, or the client may drop the provider and lose the copy. It pulls
   the data after the reply, because the client's main thread may be waiting while its provider needs that thread.
 - `public.url` is a binary property list `[string, base]` on iOS and plain UTF-8 on the Mac.
 - `UIPasteboardChangedNotification` fires only for the app's own changes, as on iOS. Others show as a new `changeCount`.
-- The Mac has no notification for a changed pasteboard. SimRun looks when it becomes active, and every 0.5 s while it is.
+- The Mac has no notification for a changed pasteboard. SkyRoom looks when it becomes active, and every 0.5 s while it is.
 - **Paste in the edit menu** counts a tap only if backboardd signed the touch, so it did nothing here.
   `-[_UIEditMenuContentPresentation wantsPasteTouchAuthenticationInEditMenuListView:]` → NO.
 

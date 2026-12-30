@@ -124,7 +124,7 @@ static BOOL Jumping(void) {   // not while a script has given the clock another 
 }
 static bool IsVirtual(const void *caller) {
   SRImageKind kind = gClockOn ? SRImageOf(caller) : SRImageOutside;
-  return kind == SRImageOther || kind == SRImageSimRun || kind == SRImageApp;
+  return kind == SRImageOther || kind == SRImageSkyRoom || kind == SRImageApp;
 }
 
 // ---------------------------------------------------------------- mk_timer
@@ -319,14 +319,14 @@ static bool WaitUntilDue(dispatch_semaphore_t wake, uint64_t due, const void *ca
     return at != NSNotFound;
   }
 }
-// Waits with a timeout, which are up when the app's time says so; SimRun's own in real time.
+// Waits with a timeout, which are up when the app's time says so; SkyRoom's own in real time.
 static bool TimesOutByHand(dispatch_time_t *when, const void *caller) {
   if (*when == DISPATCH_TIME_NOW || *when == DISPATCH_TIME_FOREVER || !IsVirtual(caller)) {
     return false;
   }
   int64_t wall;
   uint64_t due = Decode(*when, &wall), now = SRVirtualNow();
-  if (due > now && SRImageOf(caller) != SRImageSimRun) {
+  if (due > now && SRImageOf(caller) != SRImageSkyRoom) {
     *when = due;
     return true;
   }
@@ -525,7 +525,7 @@ static uint64_t FrameCount(void) {
   if (!count) {
     const char *framework = getenv("SIMULATOR_FRAMEBUFFER_FRAMEWORK");
     void *h = framework ? dlopen(framework, RTLD_NOW | RTLD_NOLOAD) : NULL;
-    count = h ? dlsym(h, "SimRunFBFrameCount") : NULL;
+    count = h ? dlsym(h, "SkyRoomFBFrameCount") : NULL;
   }
   return count ? count() : 0;
 }
@@ -638,7 +638,7 @@ static void Leap(void) {   // a clock that jumps; gLock held, released while wai
   pthread_mutex_lock(&gLock);
 }
 static void *Serve(void *unused) {
-  pthread_setname_np("dev.simrun.clock");
+  pthread_setname_np("com.tabonx.skyroom.clock");
   pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
   pthread_mutex_lock(&gLock);
   for (;;) {

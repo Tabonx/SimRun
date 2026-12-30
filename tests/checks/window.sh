@@ -1,8 +1,8 @@
 #!/bin/zsh -f
-# check: covers=src/host/simrund/run/,src/host/simrund/inspector/,src/host/simrund/server/runwindow.m,src/host/simrund/server/menus.m
-# check: covers=src/host/simrund/window.h,src/host/simrund/session/session,src/host/simrund/session/private.h,src/host/simrund/server/data.m,src/host/simrund/server/inspector.m
-# check: covers=src/host/simrund/session/mirrorwindow,src/host/simrund/session/inputview,src/host/simrund/session/stateview,src/host/simrund/session/recorder
+# check: covers=src/host/skyroomd/run/,src/host/skyroomd/inspector/,src/host/skyroomd/server/runwindow.m,src/host/skyroomd/server/menus.m
+# check: covers=src/host/skyroomd/window.h,src/host/skyroomd/session/session,src/host/skyroomd/session/private.h,src/host/skyroomd/server/data.m,src/host/skyroomd/server/inspector.m
+# check: covers=src/host/skyroomd/session/mirrorwindow,src/host/skyroomd/session/inputview,src/host/skyroomd/session/stateview,src/host/skyroomd/session/recorder
 # A run's window without showing it (tests/window/windowtest.m): looking and control, the frame, what tells runs apart, what
-# Copy for Agent leaves out, which SimRun its menus open, and its inspector: every tab, and the questions before data goes.
+# Copy for Agent leaves out, which SkyRoom its menus open, and its inspector: every tab, and the questions before data goes.
 $TESTS/windowtest || exit 1
 echo ok

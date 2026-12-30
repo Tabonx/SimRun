@@ -102,7 +102,7 @@ static mach_port_t DebuggerPort(void) {
     gStarted = dispatch_semaphore_create(0);
     mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &port);
     mach_port_insert_right(mach_task_self(), port, port, MACH_MSG_TYPE_MAKE_SEND);
-    dispatch_queue_t queue = dispatch_queue_create("dev.simrun.loading", dispatch_queue_attr_make_with_qos_class(NULL, QOS_CLASS_USER_INITIATED, 0));
+    dispatch_queue_t queue = dispatch_queue_create("com.tabonx.skyroom.loading", dispatch_queue_attr_make_with_qos_class(NULL, QOS_CLASS_USER_INITIATED, 0));
     source = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, port, 0, queue);
     dispatch_source_set_event_handler(source, ^{
       sr_exception_msg_t m;

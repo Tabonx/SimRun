@@ -1,4 +1,4 @@
-// Background tasks, for `simrun background-tasks`: each says that it started, then ends in its own way.
+// Background tasks, for `skyroom background-tasks`: each says that it started, then ends in its own way.
 import BackgroundTasks
 import Foundation
 

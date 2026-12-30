@@ -1,19 +1,19 @@
-// conditions — tells SimRun what an app runs under, when it starts and when that changes (protocol.h SR_MSG_CONDITIONS).
+// conditions — tells SkyRoom what an app runs under, when it starts and when that changes (protocol.h SR_MSG_CONDITIONS).
 #import <Foundation/Foundation.h>
 #import "app.h"
 #include "protocol.h"
 #import "system/system.h"
 
 void SRConditionsTell(NSString *what, id value) {
-  mach_port_t simrun = SRSessionPort();
-  if (!simrun || !SRModuleOn(SRModuleSystem)) {
+  mach_port_t skyroom = SRSessionPort();
+  if (!skyroom || !SRModuleOn(SRModuleSystem)) {
     return;
   }
   NSData *d = [NSPropertyListSerialization dataWithPropertyList:@{ what: value } format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
   sr_script_msg_t m = {0};
   m.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0) | MACH_MSGH_BITS_COMPLEX;
   m.h.msgh_size = sizeof m;
-  m.h.msgh_remote_port = simrun;
+  m.h.msgh_remote_port = skyroom;
   m.h.msgh_id = SR_MSG_CONDITIONS;
   m.b.msgh_descriptor_count = 1;
   m.data.address = (void *)d.bytes;

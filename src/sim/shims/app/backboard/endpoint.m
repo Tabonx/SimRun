@@ -27,7 +27,7 @@ static id SRSinkEndpoint(NSString *mach, NSString *service, NSString *instance) 
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     gSinkPeers = [NSMutableArray array];
-    q = dispatch_queue_create("dev.simrun.scenes.sink", DISPATCH_QUEUE_SERIAL);
+    q = dispatch_queue_create("com.tabonx.skyroom.scenes.sink", DISPATCH_QUEUE_SERIAL);
     listener = xpc_connection_create(NULL, q); // anonymous listener, no launchd needed
     xpc_connection_set_event_handler(listener, ^(xpc_object_t peer) {
       if (xpc_get_type(peer) != XPC_TYPE_CONNECTION) {

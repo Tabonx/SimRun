@@ -1,4 +1,4 @@
-// Purchases, for `simrun store`: what StoreKit tells the app about its products and transactions.
+// Purchases, for `skyroom store`: what StoreKit tells the app about its products and transactions.
 import StoreKit
 import SwiftUI
 import UIKit

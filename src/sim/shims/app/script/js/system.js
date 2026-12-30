@@ -1,5 +1,5 @@
 // system.js — what iOS does to the app or for it (docs/system.md): the `system` global. An operation resolves once
-// the app has handled it, and `simrun openurl`, `background`, `push`… run the same ones.
+// the app has handled it, and `skyroom openurl`, `background`, `push`… run the same ones.
 
 const perform = (name, args = {}) => new Promise((resolve, reject) => {
   if (typeof args !== 'object') {

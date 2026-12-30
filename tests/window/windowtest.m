@@ -1,5 +1,5 @@
 // windowtest.m — a run's window without showing it: who may use the app through it, what tells runs apart, and what Copy for Agent
-// leaves out, its inspector with all tabs, and which SimRun its menus open. `windowtest draw <dir>` draws it in its states, light and dark.
+// leaves out, its inspector with all tabs, and which SkyRoom its menus open. `windowtest draw <dir>` draws it in its states, light and dark.
 #import <Cocoa/Cocoa.h>
 #import "apps/appdata.h"
 #import "crash/foragent.h"
@@ -23,7 +23,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include "keychain.h"
-#include "simrund_proto.h"
+#include "skyroomd_proto.h"
 
 static int failures;
 static void Expect(BOOL ok, NSString *what) {
@@ -145,7 +145,7 @@ static void TestControl(void) {
   NSEventModifierFlags command = NSEventModifierFlagCommand;
   Expect([view performKeyEquivalent:Key(NSEventTypeKeyDown, @"0", 29, command)] && [Got() isEqual:@"press 29"], @"⌘0 isn't the app's");
   for (NSArray *own in @[ @[ @"q", @12, @(command) ], @[ @"r", @15, @(command) ], @[ @"s", @1, @(command | NSEventModifierFlagOption) ] ]) {
-    Expect(![view performKeyEquivalent:Key(NSEventTypeKeyDown, own[0], [own[1] intValue], [own[2] unsignedIntegerValue])], [@"the app takes SimRun's ⌘" stringByAppendingString:own[0]]);
+    Expect(![view performKeyEquivalent:Key(NSEventTypeKeyDown, own[0], [own[1] intValue], [own[2] unsignedIntegerValue])], [@"the app takes SkyRoom's ⌘" stringByAppendingString:own[0]]);
   }
 }
 
@@ -308,29 +308,29 @@ static void TestAgent(void) {
                              @"variables": @{ @"TOKEN": @"SECRET", @"API": @"SECRET" }, @"launch": @{ @"name": @"openurl", @"args": @{ @"url": @"app://SECRET" } } };
   NSDictionary *conditions = @{ @"settings": @{ @"appearance": @"dark", @"operator-name": @"O'Two $HOME" }, @"location": @{ @"latitude": @-33.8688, @"longitude": @151.2093 },
                                 @"privacy": @{ @"camera": @"denied", @"photos": @"not asked", @"location": @"allowed" }, @"date": [NSDate dateWithTimeIntervalSince1970:1769851800] };
-  NSString *text = SRRunForAgent(run, request, conditions, @"SIMRUND_SOCKET='/tmp/s.sock' simrun");
+  NSString *text = SRRunForAgent(run, request, conditions, @"SKYROOMD_SOCKET='/tmp/s.sock' skyroom");
   for (NSString *has in @[ @"Index out of range", @"Feed.swift:88", @"/r/S.ips", @"/x/Showcase.app", @"branch main", @"dark", @"iPhone 17, iOS 27.3", @"-mock --token=… -key … …", @"API, TOKEN",
-                           @"SIMRUND_SOCKET='/tmp/s.sock' simrun relaunch ID-1",
-                           @"simrun set a.b -p dark appearance=dark 'operator-name=O'\\''Two $HOME'\n", @"simrun location a.b -p dark set -33.8688,151.2093   # for all apps of this SimRun",
-                           @"simrun privacy a.b -p dark revoke camera   # kept in this profile", @"simrun privacy a.b -p dark grant location   # kept, for all profiles", @"--date 2026-01-31T09:30:00Z" ]) {
+                           @"SKYROOMD_SOCKET='/tmp/s.sock' skyroom relaunch ID-1",
+                           @"skyroom set a.b -p dark appearance=dark 'operator-name=O'\\''Two $HOME'\n", @"skyroom location a.b -p dark set -33.8688,151.2093   # for all apps of this SkyRoom",
+                           @"skyroom privacy a.b -p dark revoke camera   # kept in this profile", @"skyroom privacy a.b -p dark grant location   # kept, for all profiles", @"--date 2026-01-31T09:30:00Z" ]) {
     Expect([text containsString:has], [@"Copy for Agent leaves out " stringByAppendingString:has]);
   }
-  Expect(![text containsString:@"photos"] && ![text containsString:@"simrun show"], [@"Copy for Agent has a command for nothing:\n" stringByAppendingString:text]);
+  Expect(![text containsString:@"photos"] && ![text containsString:@"skyroom show"], [@"Copy for Agent has a command for nothing:\n" stringByAppendingString:text]);
   Expect(![text containsString:@"SECRET"] && ![text containsString:@"INHERITED"], [@"Copy for Agent tells a secret:\n" stringByAppendingString:text]);
-  text = SRRunForAgent(@{ @"title": @"bare", @"executable": @"/x/bare", @"launchID": @"ID-2", @"crashed": @YES, @"exit": @{ @"reason": @"crashed (SIGKILL)" } }, @{ @"argv": @[ @"/x/bare" ] }, @{}, @"simrun");
+  text = SRRunForAgent(@{ @"title": @"bare", @"executable": @"/x/bare", @"launchID": @"ID-2", @"crashed": @YES, @"exit": @{ @"reason": @"crashed (SIGKILL)" } }, @{ @"argv": @[ @"/x/bare" ] }, @{}, @"skyroom");
   Expect([text containsString:@"macOS wrote none"] && ![text containsString:@"null"], [@"after a crash without a report:\n" stringByAppendingString:text]);
-  text = SRRunForAgent(@{ @"title": @"Showcase", @"launchID": @"ID-3" }, @{ @"argv": @[ @"/x/Showcase.app" ] }, @{ @"settings": @{} }, @"simrun");
-  Expect([text containsString:@"\nsimrun show ID-3"] && ![text containsString:@"rash"] && ![text containsString:@"simrun set"], [@"for a live run:\n" stringByAppendingString:text]);
-  Expect(![text containsString:@"SOCKET"] && ![text containsString:@"another SimRun"], [@"for a run in the installed SimRun:\n" stringByAppendingString:text]);
+  text = SRRunForAgent(@{ @"title": @"Showcase", @"launchID": @"ID-3" }, @{ @"argv": @[ @"/x/Showcase.app" ] }, @{ @"settings": @{} }, @"skyroom");
+  Expect([text containsString:@"\nskyroom show ID-3"] && ![text containsString:@"rash"] && ![text containsString:@"skyroom set"], [@"for a live run:\n" stringByAppendingString:text]);
+  Expect(![text containsString:@"SOCKET"] && ![text containsString:@"another SkyRoom"], [@"for a run in the installed SkyRoom:\n" stringByAppendingString:text]);
 
-  NSString *socket = @(getenv("SIMRUND_SOCKET"));
+  NSString *socket = @(getenv("SKYROOMD_SOCKET"));
   SRRequest *r = [SRRequest new];
   r.title = @"Showcase";
   r.argv = @[ @"/x/Showcase.app" ];
-  unsetenv("SIMRUND_SOCKET");
+  unsetenv("SKYROOMD_SOCKET");
   text = [[SRServer new] describeForAgent:r];
-  setenv("SIMRUND_SOCKET", socket.UTF8String, 1);
-  Expect([text containsString:@"/Library/Developer/SimRunDev/simrund.sock' simrun relaunch "], [@"the commands for a run in SimRun Dev reach another SimRun:\n" stringByAppendingString:text]);
+  setenv("SKYROOMD_SOCKET", socket.UTF8String, 1);
+  Expect([text containsString:@"/Library/Developer/SkyRoomDev/skyroomd.sock' skyroom relaunch "], [@"the commands for a run in SkyRoom Dev reach another SkyRoom:\n" stringByAppendingString:text]);
 }
 
 // ---------------------------------------------------------------- the inspector
@@ -404,7 +404,7 @@ static void TestInspector(void) {
 
   SRServer *server = [[SRServer alloc] init];
   SRRequest *r = [SRRequest new];
-  r.request = @{ @"argv": @[ @"/x/Showcase.app" ], @"owner": @"claude", @"env": @[ @"CLOCK_DATE=5", @"SIMRUN_SETTINGS=keyboard=software", @"PATH=/bin" ], @"variables": @{ @"TOKEN": @"1", @"SIMRUN_SETTINGS": @"appearance=dark" } };
+  r.request = @{ @"argv": @[ @"/x/Showcase.app" ], @"owner": @"claude", @"env": @[ @"CLOCK_DATE=5", @"SKYROOM_SETTINGS=keyboard=software", @"PATH=/bin" ], @"variables": @{ @"TOKEN": @"1", @"SKYROOM_SETTINGS": @"appearance=dark" } };
   r.env = @[ @"CLOCK_DATE=5" ];
   r.title = @"Showcase";
   SRSession *s = r.session = Session(NO);
@@ -427,11 +427,11 @@ static void TestInspector(void) {
   [server apply:@{ @"date": NSNull.null } to:r];
   Expect([Enabled(view) containsObject:@"Relaunch Now"], @"no relaunch for a new date");
   NSDictionary *again = [server requestAgain:r];
-  Expect([again[@"env"] isEqual:@[ @"PATH=/bin" ]] && [again[@"variables"] isEqual:(@{ @"TOKEN": @"1", @"SIMRUN_SETTINGS": @"bold-text=on" })], [@"started again with " stringByAppendingString:again.description]);
+  Expect([again[@"env"] isEqual:@[ @"PATH=/bin" ]] && [again[@"variables"] isEqual:(@{ @"TOKEN": @"1", @"SKYROOM_SETTINGS": @"bold-text=on" })], [@"started again with " stringByAppendingString:again.description]);
   NSDictionary *first = r.request;
   r.request = again;
   r.request = [server requestAgain:r];
-  Expect([[server requestAsLaunched:r] isEqual:first], @"simrun relaunch starts it as a person has changed it");
+  Expect([[server requestAsLaunched:r] isEqual:first], @"skyroom relaunch starts it as a person has changed it");
   r.request = first;
 
   NSSegmentedControl *look = (NSSegmentedControl *)Control(view, @"Appearance");
@@ -1128,8 +1128,8 @@ static void TestData(void) {
 
   int silent = socket(AF_UNIX, SOCK_STREAM, 0);
   struct sockaddr_un at;
-  NSString *path = [@(getenv("SIMRUN_DATA")) stringByAppendingPathComponent:@"silent"];
-  Expect(!simrund_socket_addr(path.fileSystemRepresentation, &at) && !bind(silent, (struct sockaddr *)&at, sizeof at) && !listen(silent, 8), @"no silent socket");
+  NSString *path = [@(getenv("SKYROOM_DATA")) stringByAppendingPathComponent:@"silent"];
+  Expect(!skyroomd_socket_addr(path.fileSystemRepresentation, &at) && !bind(silent, (struct sockaddr *)&at, sizeof at) && !listen(silent, 8), @"no silent socket");
   for (NSString *asked in @[ path, @"" ]) {
     SRDataQuestion *question = [SRDataQuestion new];
     question.identifier = @"dev.test.notes";
@@ -1145,7 +1145,7 @@ static void TestData(void) {
       Answer(@"OK");
       Expect(answer == SRDataCancel, @"the data goes though nobody knows which runs end");
     } else {
-      Expect(Asks(@"Delete the data of Notes in dark?") && ![gSheet.informativeText containsString:@"will end"], @"without a SimRun there is no question");
+      Expect(Asks(@"Delete the data of Notes in dark?") && ![gSheet.informativeText containsString:@"will end"], @"without a SkyRoom there is no question");
       Answer(@"Cancel");
     }
   }
@@ -1261,9 +1261,9 @@ static void TestKeychain(void) {
 - (void)showSettings:(id)s;
 @end
 static void TestInterface(NSString *dir) {
-  NSString *published = [dir stringByAppendingPathComponent:@".local/share/simrun/current/SimRun.app"], *program = [published stringByAppendingPathComponent:@"Contents/MacOS/SimRun"];
-  setenv("SIMRUN_PUBLISH_HOME", dir.UTF8String, 1);
-  __block NSString *own = @"/checkout/build/SimRun.app";
+  NSString *published = [dir stringByAppendingPathComponent:@".local/share/skyroom/current/SkyRoom.app"], *program = [published stringByAppendingPathComponent:@"Contents/MacOS/SkyRoom"];
+  setenv("SKYROOM_PUBLISH_HOME", dir.UTF8String, 1);
+  __block NSString *own = @"/checkout/build/SkyRoom.app";
   __block NSArray *opened = nil;
   __block NSDictionary *environment = nil;
   Method path = class_getInstanceMethod(NSBundle.class, @selector(bundlePath));
@@ -1279,21 +1279,21 @@ static void TestInterface(NSString *dir) {
   [NSFileManager.defaultManager createDirectoryAtPath:program.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
   [NSFileManager.defaultManager createFileAtPath:program contents:nil attributes:@{ NSFilePosixPermissions: @0755 }];
   [[SRServer new] showSettings:nil];
-  Expect([opened isEqual:@[ @"-n", own, @"--args", @"--settings" ]], @"a run's window opens another SimRun than its own, such as the published one");
-  Expect([environment isEqual:@{ @"SIMRUN_PUBLISH_HOME": dir }], @"the SimRun it opens gets none of the server's variables");
+  Expect([opened isEqual:@[ @"-n", own, @"--args", @"--settings" ]], @"a run's window opens another SkyRoom than its own, such as the published one");
+  Expect([environment isEqual:@{ @"SKYROOM_PUBLISH_HOME": dir }], @"the SkyRoom it opens gets none of the server's variables");
 
   NSString *agent = [dir stringByAppendingFormat:@"/Library/LaunchAgents/%@.plist", SRAppID()];
   NSString * (^starts)(void) = ^{
     return [[NSDictionary dictionaryWithContentsOfFile:agent][@"ProgramArguments"] firstObject];
   };
-  own = @"/Applications/SimRun.app";
+  own = @"/Applications/SkyRoom.app";
   SRLoginItem.on = YES;
-  own = @"/checkout/build/release/SimRun.app";
+  own = @"/checkout/build/release/SkyRoom.app";
   [SRLoginItem update];
-  Expect([starts() isEqual:@"/Applications/SimRun.app/Contents/MacOS/SimRun"], @"a build for tools/publish takes over the login item");
-  own = @"/elsewhere/SimRun.app";
+  Expect([starts() isEqual:@"/Applications/SkyRoom.app/Contents/MacOS/SkyRoom"], @"a build for tools/publish takes over the login item");
+  own = @"/elsewhere/SkyRoom.app";
   [SRLoginItem update];
-  Expect([starts() isEqual:@"/elsewhere/SimRun.app/Contents/MacOS/SimRun"], @"the login item starts a SimRun that has moved");
+  Expect([starts() isEqual:@"/elsewhere/SkyRoom.app/Contents/MacOS/SkyRoom"], @"the login item starts a SkyRoom that has moved");
   method_setImplementation(path, realPath);
   method_setImplementation(open, realOpen);
 }
@@ -1318,7 +1318,7 @@ static void Draw(NSString *dir) {
                           @[ @"crashed", @(SRControlPlain), @1, crash ], @[ @"crashed-narrow", @(SRControlPlain), @0.45, crash ], @[ @"starting", @(SRControlPlain), @1, start ] ]) {
       SRSession *s = Session(YES);
       SRMirrorWindow *w = (SRMirrorWindow *)s.window;
-      [s setFrameName:@"Showcase" place:@"simrun, feature/run-window · list-dark"];
+      [s setFrameName:@"Showcase" place:@"skyroom, feature/run-window · list-dark"];
       w.control = [c[1] integerValue];
       w.scale = [c[2] doubleValue];
       if (c.count > 3) {
@@ -1383,15 +1383,15 @@ static void Draw(NSString *dir) {
 
 int main(int argc, char **argv) {
   @autoreleasepool {
-    char own[] = "/tmp/simrun-windowtest-XXXXXX";
+    char own[] = "/tmp/skyroom-windowtest-XXXXXX";
     if (!mkdtemp(own)) {
       perror(own);
       return 1;
     }
     NSString *dir = @(own);
-    setenv("SIMRUND_LOG", [dir stringByAppendingString:@"/simrund.log"].UTF8String, 1);
-    setenv("SIMRUND_SOCKET", [dir stringByAppendingString:@"/s.sock"].UTF8String, 1);
-    setenv("SIMRUN_DATA", [dir stringByAppendingString:@"/data"].UTF8String, 1);
+    setenv("SKYROOMD_LOG", [dir stringByAppendingString:@"/skyroomd.log"].UTF8String, 1);
+    setenv("SKYROOMD_SOCKET", [dir stringByAppendingString:@"/s.sock"].UTF8String, 1);
+    setenv("SKYROOM_DATA", [dir stringByAppendingString:@"/data"].UTF8String, 1);
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
     // It beeps for a key that nothing takes, on the Mac of whoever runs the checks.

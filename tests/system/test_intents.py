@@ -1,8 +1,8 @@
-"""simrun intents and simrun intent: SystemTest's App Intents, performed as Shortcuts would (docs/system.md)."""
+"""skyroom intents and skyroom intent: SystemTest's App Intents, performed as Shortcuts would (docs/system.md)."""
 import json
 import unittest
 
-from system import AppTest, simrun_json
+from system import AppTest, skyroom_json
 
 
 class Intents(AppTest):
@@ -13,7 +13,7 @@ class Intents(AppTest):
         return json.loads(self.do("intent", *args) or "null")
 
     def test_list(self):
-        _, value = simrun_json("intents", self.app)
+        _, value = skyroom_json("intents", self.app)
         intents = {i["name"]: i for i in value["intents"]}
         self.assertEqual(sorted(intents), ["BurnCake", "DecorateCake", "FindCakes", "OpenCakes", "OrderCake", "ServeCake"])
         self.assertEqual(intents["OrderCake"]["title"], "Order Cake")

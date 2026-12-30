@@ -4,7 +4,7 @@
 // There is no runningboardd: it needs launchd to know the processes it manages. What it does for one app is done here.
 // Assertions are granted and counted (background tasks, Core Data opening a store in an app group). An app in the
 // background has kLimit seconds as long as it holds one; shortly before they are up UIKit is told, as runningboardd
-// tells it, and fires the expiration handlers. An app that holds none, or none any more, asks SimRun to suspend it
+// tells it, and fires the expiration handlers. An app that holds none, or none any more, asks SkyRoom to suspend it
 // (SIGSTOP); one that holds on is ended. While a script runs in it, it isn't suspended (docs/system.md).
 #import <UIKit/UIKit.h>
 #import "hook.h"
@@ -142,7 +142,7 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 };
 
 // ---------------------------------------------------------------- suspension
-static void SRTellSimRun(uint32_t what) {
+static void SRTellSkyRoom(uint32_t what) {
   sr_app_state_msg_t m = {0};
   m.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0);
   m.h.msgh_size = sizeof m;
@@ -153,7 +153,7 @@ static void SRTellSimRun(uint32_t what) {
 }
 
 void SRLifecycleEnding(void) {
-  SRTellSimRun(SR_APP_ENDING);
+  SRTellSkyRoom(SR_APP_ENDING);
 }
 
 // An app that plays sound in the background goes on for as long as it plays.
@@ -191,14 +191,14 @@ static void SRTick(void) {
   if (held.count && gTimeLeft <= 0 && !gScripts) {
     SYSLOG("ended: background time is up and these haven't been ended: %s", [held componentsJoinedByString:@", "].UTF8String);
     SRStopTimer();
-    SRTellSimRun(SR_APP_EXPIRED);
+    SRTellSkyRoom(SR_APP_EXPIRED);
     return;
   }
   if (now - gIdleSince >= kGrace) {
     SRStopTimer();
     gAsleep = YES;
     SYSVLOG("suspended");
-    SRTellSimRun(SR_APP_SUSPEND);   // the process stops in here until SimRun continues it
+    SRTellSkyRoom(SR_APP_SUSPEND);   // the process stops in here until SkyRoom continues it
   }
 }
 
@@ -314,7 +314,7 @@ static void SRSetLocked(BOOL locked) {
 }
 
 void SRLifecycleStart(void) {
-  gQueue = dispatch_queue_create("dev.simrun.system.lifecycle", DISPATCH_QUEUE_SERIAL);
+  gQueue = dispatch_queue_create("com.tabonx.skyroom.system.lifecycle", DISPATCH_QUEUE_SERIAL);
   gAssertions = [NSMapTable strongToWeakObjectsMapTable];
   const char *limit = getenv("SYSTEM_BACKGROUND_SECONDS");
   if (limit && atof(limit) > 0) {

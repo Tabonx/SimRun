@@ -6,10 +6,10 @@
 #define SR_HIDDEN __attribute__((visibility("hidden")))
 #define LOG(fmt, ...) fprintf(stderr, "[xctest] " fmt "\n", ##__VA_ARGS__)
 
-// What `simrun test` asked for: the JSON in the file $SIMRUN_TEST names (docs/xctest.md).
+// What `skyroom test` asked for: the JSON in the file $SKYROOM_TEST names (docs/xctest.md).
 SR_HIDDEN NSDictionary *SRTestPlan(void);
 
-// One line of JSON to `simrun test`, written before this returns: what was reported survives a crash right after it.
+// One line of JSON to `skyroom test`, written before this returns: what was reported survives a crash right after it.
 SR_HIDDEN void SREmit(NSDictionary *event);
 
 // Replaces -[cls sel] with `block` (which takes the receiver first). Ends the run when there is no such method: this

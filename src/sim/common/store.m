@@ -1,7 +1,7 @@
 // store — purchases from a .storekit file, as Xcode tests them (docs/system.md). The runtime's own storekitd plays the
 // App Store, and StoreKitTest.framework's SKTestSession tells it what to sell and what to do: from the app itself, or
 // from simstore, which stands in for one that doesn't run. The app's data container has a storekitd
-// of its own on a runtime while there is Library/SimRun/StoreKit/<build>/on, and it keeps the file and the transactions there (simns/daemons.c).
+// of its own on a runtime while there is Library/SkyRoom/StoreKit/<build>/on, and it keeps the file and the transactions there (simns/daemons.c).
 #import <Foundation/Foundation.h>
 #import "hook.h"
 #import <objc/runtime.h>
@@ -189,7 +189,7 @@ static NSString *SRAct(id session, NSString *action, NSString *value, NSArray *p
 static NSString *const kScheme = @"scheme";
 
 static NSString *SRStoreDirectory(void) {
-  return [NSString pathWithComponents:@[ NSHomeDirectory(), @"Library/SimRun/StoreKit", @(getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "") ]];
+  return [NSString pathWithComponents:@[ NSHomeDirectory(), @"Library/SkyRoom/StoreKit", @(getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "") ]];
 }
 
 NSDictionary *SRStore(NSDictionary *args, BOOL running, NSString **problem) {
@@ -205,7 +205,7 @@ NSDictionary *SRStore(NSDictionary *args, BOOL running, NSString **problem) {
     unlink([directory stringByAppendingPathComponent:kScheme].fileSystemRepresentation);
   }
   if (!use && access(on, F_OK)) {
-    *problem = off ? nil : @"The app has no .storekit file: simrun store <app> use <file>";
+    *problem = off ? nil : @"The app has no .storekit file: skyroom store <app> use <file>";
     return off ? @{} : nil;
   }
   id session = nil;

@@ -1,9 +1,9 @@
 // docpicker — app.dylib's UIDocumentPickerViewController with the Mac's open and save panels (SIM platform; see
 // docs/docpicker.md). SwiftUI's fileImporter and fileExporter are built on it.
 // On a device the picker's UI is a remote view controller from DocumentManager's extension, found through PlugInKit
-// (pkd). Under SimRun there is neither, so the picker presents an empty sheet that never fills. This dylib keeps the
+// (pkd). Under SkyRoom there is neither, so the picker presents an empty sheet that never fills. This dylib keeps the
 // picker from setting up its remote UI, so it presents as a blank placeholder sheet, and once it is on screen asks
-// simrund (include/docpicker.h) to pick on the Mac: an open panel to import or open files (or folders), a save panel
+// skyroomd (include/docpicker.h) to pick on the Mac: an open panel to import or open files (or folders), a save panel
 // or a folder to export or move them to. Then it does what the extension would have done with the result (copies
 // imports into the app's tmp/<bundle id>-Inbox, copies or moves exports) and hands the URLs to the picker's own
 // completion (-documentBrowser:didPickDocumentURLs:, -documentManagerWasCancelled:), which tells the delegate and
@@ -38,7 +38,7 @@ static int gVerbose;
     } \
   } while (0)
 
-static xpc_connection_t gHost;                         // SRDP_SERVICE; NULL: a SimRun without it, pickers cancel at once
+static xpc_connection_t gHost;                         // SRDP_SERVICE; NULL: a SkyRoom without it, pickers cancel at once
 static __weak UIDocumentPickerViewController *gActive; // the picker whose panel is up
 
 static void host_open(void) {
@@ -307,5 +307,5 @@ void SRDocPickerStart(void) {
   patch_picker();
   host_open();
   SRDocBrowserStart();
-  LOG("document pickers pick on the Mac%s\n", gHost ? "" : " (no file panels in this SimRun: they cancel at once)");
+  LOG("document pickers pick on the Mac%s\n", gHost ? "" : " (no file panels in this SkyRoom: they cancel at once)");
 }

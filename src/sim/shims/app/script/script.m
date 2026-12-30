@@ -1,19 +1,19 @@
-// script — app.dylib module: runs JavaScript inside the app, on its main thread, for `simrun eval` (see scripting.md), and
-// streams the app's layer tree to SimRun while it is being watched (inspect.md).
+// script — app.dylib module: runs JavaScript inside the app, on its main thread, for `skyroom eval` (see scripting.md), and
+// streams the app's layer tree to SkyRoom while it is being watched (inspect.md).
 //
-// SimRun sends a script over the app's session channel (protocol.h, SR_MSG_SCRIPT_*); console output and then the
+// SkyRoom sends a script over the app's session channel (protocol.h, SR_MSG_SCRIPT_*); console output and then the
 // result or exception go back as they happen. JavaScriptCore isn't linked: it is loaded on the first script, so apps
 // that never run one don't pay for it. Likewise UIKit's accessibility support, on the first look at the screen.
 //
-//   script.m      this overview, shared helpers, the channel to SimRun
+//   script.m      this overview, shared helpers, the channel to SkyRoom
 //   context.m     the JSContext: timers, loading the JS modules, compiling and running a script
 //   ui.m          touches, keys and text through the hid module; the frame count (has the UI settled?); the view dump
 //   ax.m          the accessibility elements a script sees: roles, states, visibility, refs, scrolling into view
 //   objcbridge.m  sending Objective-C messages from JS
-//   inspect.m     the layer tree, whole and then what changed after each commit, for SimRun's inspector
+//   inspect.m     the layer tree, whole and then what changed after each commit, for SkyRoom's inspector
 //   js/*.js       the API scripts use (app, expect, objc), built on those native functions; embedded at build time
 //
-// Env: SCRIPT_DISABLE (no scripts: SimRun is never told the script port), SCRIPT_VERBOSE (log timings to stderr).
+// Env: SCRIPT_DISABLE (no scripts: SkyRoom is never told the script port), SCRIPT_VERBOSE (log timings to stderr).
 #import <UIKit/UIKit.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
@@ -53,7 +53,7 @@ JSValue *SRThrow(NSString *msg) {
   return [SRJSValueClass() valueWithUndefinedInContext:c];
 }
 
-// ---------------------------------------------------------------- the channel to SimRun (protocol.h, SR_MSG_SCRIPT_*)
+// ---------------------------------------------------------------- the channel to SkyRoom (protocol.h, SR_MSG_SCRIPT_*)
 static mach_port_t gScriptPort;
 static mach_port_t gReply;   // the last script's, while it runs; main thread
 static NSMutableDictionary<NSNumber *, SRScript *> *gScripts;   // the running ones, by the port their output goes to
@@ -72,7 +72,7 @@ static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
   m.data.copy = MACH_MSG_VIRTUAL_COPY;
   m.data.type = MACH_MSG_OOL_DESCRIPTOR;
   m.kind = kind;
-  // SimRun drains replies off its main thread; the timeout only guards against a SimRun that stopped reading
+  // SkyRoom drains replies off its main thread; the timeout only guards against a SkyRoom that stopped reading
   kern_return_t kr = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 5000, MACH_PORT_NULL);
   if (kr != KERN_SUCCESS) {
     LOG("couldn't send script output (kind %u): 0x%x", kind, kr);
@@ -203,7 +203,7 @@ static void SRReceive(void) {
   }
 }
 
-// An app started again (settings/language.h) keeps its registered ports: SimRun's, and the reply port of the script that
+// An app started again (settings/language.h) keeps its registered ports: SkyRoom's, and the reply port of the script that
 // did it, which gets its answer once the new screen has settled.
 void SRScriptWillRestart(void) {
   mach_port_t ports[] = { SRSessionPort(), gReply };
@@ -220,7 +220,7 @@ static void SRAnswerRestart(void) {
   SRAnswer(@"await app.waitForIdle();", 0, reply);
 }
 
-// Says hello to SimRun with our script port, as the hid module does with its input port. Only the app does: the helper
+// Says hello to SkyRoom with our script port, as the hid module does with its input port. Only the app does: the helper
 // processes it spawns would say hello in its place.
 void SRScriptStart(void) {
   gSRVerbose = getenv("SCRIPT_VERBOSE") != NULL;
@@ -230,11 +230,11 @@ void SRScriptStart(void) {
     return;
   }
   gScripts = [NSMutableDictionary dictionary];
-  SRSystemOn(@"layer", ^(NSDictionary *args, SRSystemReply reply) {   // simrun inspect --set
+  SRSystemOn(@"layer", ^(NSDictionary *args, SRSystemReply reply) {   // skyroom inspect --set
     reply(nil, SRInspectEdit(args));
   });
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &gScriptPort);
-  dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, gScriptPort, 0, dispatch_queue_create("dev.simrun.script", DISPATCH_QUEUE_SERIAL));
+  dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, gScriptPort, 0, dispatch_queue_create("com.tabonx.skyroom.script", DISPATCH_QUEUE_SERIAL));
   dispatch_source_set_event_handler(src, ^{
     SRReceive();
   });

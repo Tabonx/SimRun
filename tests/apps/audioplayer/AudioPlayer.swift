@@ -1,5 +1,5 @@
-// AudioPlayer: a small music player for trying sound under SimRun.
-//   simrun run build/apps/AudioPlayer.app [file or folder…]
+// AudioPlayer: a small music player for trying sound under SkyRoom.
+//   skyroom run build/apps/AudioPlayer.app [file or folder…]
 // Add files with the Mac's open panel (Add Files…) or on the command line; anything AVAudioPlayer reads plays (MP3, AAC/M4A,
 // ALAC, WAV, AIFF, CAF, FLAC…). Tap a track to play it; the player goes on to the next one when it ends.
 import SwiftUI
@@ -209,7 +209,7 @@ struct ContentView: View {
                     ContentUnavailableView {
                         Label("No Music", systemImage: "music.note.list")
                     } description: {
-                        Text("Add audio files from your Mac, or pass them to simrun run.")
+                        Text("Add audio files from your Mac, or pass them to skyroom run.")
                     } actions: {
                         Button("Add Files…") { importing = true }.buttonStyle(.borderedProminent)
                     }
@@ -319,7 +319,7 @@ struct NowPlaying: View {
     }
 }
 
-// By extension first: without LaunchServices (SimRun), UTType knows only the core types, not m4a, aiff or flac.
+// By extension first: without LaunchServices (SkyRoom), UTType knows only the core types, not m4a, aiff or flac.
 private let audioExtensions: Set<String> = ["mp3", "m4a", "m4b", "aac", "adts", "wav", "wave", "aif", "aiff", "aifc", "caf", "flac", "mp4", "3gp", "amr", "au", "snd"]
 private func isAudioFile(_ url: URL) -> Bool {
     audioExtensions.contains(url.pathExtension.lowercased()) || (UTType(filenameExtension: url.pathExtension)?.conforms(to: .audio) ?? false)

@@ -1,12 +1,12 @@
 // daemon.m — testmanagerd's end of the test session, as the NSXPCConnection XCTRunnerDaemonSession talks to it through.
-// For UI tests it does what testmanagerd does for the runner: launches the app and follows its state (through SimRun's
-// socket, as the simrun command does), asks its accessibility server for snapshots and attributes, and has target.m in
+// For UI tests it does what testmanagerd does for the runner: launches the app and follows its state (through SkyRoom's
+// socket, as the skyroom command does), asks its accessibility server for snapshots and attributes, and has target.m in
 // the app play touches and keys.
 #import "xctest.h"
 #import "spi.h"
 #import "peer.h"
 #import "clock.h"
-#import "simrund_proto.h"
+#import "skyroomd_proto.h"
 #import <CoreLocation/CoreLocation.h>
 #import <objc/runtime.h>
 #include <dlfcn.h>
@@ -16,7 +16,7 @@
 enum { SRNotRunning = 1, SRBackground = 3, SRForeground = 4 };
 
 static NSError *Error(NSString *message) {
-  return [NSError errorWithDomain:@"SimRun" code:1 userInfo:@{ NSLocalizedDescriptionKey: message }];
+  return [NSError errorWithDomain:@"SkyRoom" code:1 userInfo:@{ NSLocalizedDescriptionKey: message }];
 }
 @class SRConnection;
 static SRConnection *Connection(void);
@@ -30,7 +30,7 @@ static SRConnection *Connection(void);
 @property id found;   // by the last query: XCTest keeps an element without the tree it is in, and then asks for its app
 @property int springBoard;   // the process ID of its own, 0: it has none
 @property(copy) NSArray<NSString *> *forgotten;   // the permissions it asks for anew when it is launched
-@property int server;   // the connection to SimRun that keeps it running
+@property int server;   // the connection to SkyRoom that keeps it running
 @end
 @implementation SRTarget
 @end
@@ -220,21 +220,21 @@ static void Set(NSString *key, NSString *value, void (^done)(NSError *)) {
   }];
 }
 
-// Launches the app through SimRun; `done` when it is on screen and answers, or couldn't be launched.
+// Launches the app through SkyRoom; `done` when it is on screen and answers, or couldn't be launched.
 static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
   NSDictionary *plan = SRTestPlan();
   NSMutableDictionary *request = [plan[@"launch"] mutableCopy];
   NSMutableDictionary *env = [NSMutableDictionary dictionaryWithDictionary:request[@"env"]];
   [env addEntriesFromDictionary:environment];
-  env[@"SIMRUN_ACCESSIBILITY"] = @"1";
-  env[@"SIMRUN_AUTOMATION_SUPPORT"] = plan[@"automationSupport"];
-  env[@"SIMRUN_PRIVACY_RESET"] = [t.forgotten componentsJoinedByString:@","];
+  env[@"SKYROOM_ACCESSIBILITY"] = @"1";
+  env[@"SKYROOM_AUTOMATION_SUPPORT"] = plan[@"automationSupport"];
+  env[@"SKYROOM_PRIVACY_RESET"] = [t.forgotten componentsJoinedByString:@","];
   t.forgotten = nil;
   NSMutableArray *settings = [NSMutableArray array];
   for (NSString *k in DeviceSettings()) {
     [settings addObject:[NSString stringWithFormat:@"%@=%@", k, DeviceSettings()[k]]];
   }
-  env[@"SIMRUN_SETTINGS"] = [settings componentsJoinedByString:@"\n"];
+  env[@"SKYROOM_SETTINGS"] = [settings componentsJoinedByString:@"\n"];
   NSMutableArray *list = [NSMutableArray array];
   for (NSString *k in env) {
     [list addObject:[NSString stringWithFormat:@"%@=%@", k, env[k]]];
@@ -246,15 +246,15 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
 
   struct sockaddr_un address;
   int server = socket(AF_UNIX, SOCK_STREAM, 0), pair[2];
-  if (simrund_socket_addr([plan[@"server"] fileSystemRepresentation], &address) || connect(server, (struct sockaddr *)&address, sizeof address) ||
+  if (skyroomd_socket_addr([plan[@"server"] fileSystemRepresentation], &address) || connect(server, (struct sockaddr *)&address, sizeof address) ||
       socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
-    done(Error(@"can't reach SimRun"));
+    done(Error(@"can't reach SkyRoom"));
     return;
   }
   fcntl(server, F_SETFD, FD_CLOEXEC);
   fcntl(pair[0], F_SETFD, FD_CLOEXEC);
   int fds[3] = { pair[1], 1, 2 };
-  simrund_send(server, (__bridge CFDictionaryRef)request, fds, 3);
+  skyroomd_send(server, (__bridge CFDictionaryRef)request, fds, 3);
   t.server = server;
   int appEnd = pair[1];   // open until the app has it: macOS shuts down a socket whose only reference is a message
   dispatch_block_t release = SRHoldClock("a launch", 60);
@@ -280,7 +280,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   } closed:^{}];
   [NSThread detachNewThreadWithBlock:^{
     NSString *failure = @"the app quit as it launched";
-    for (NSDictionary *m; (m = CFBridgingRelease(simrund_recv(server, NULL, NULL)));) {
+    for (NSDictionary *m; (m = CFBridgingRelease(skyroomd_recv(server, NULL, NULL)));) {
       if (m[@"pid"]) {
         t.pid = [m[@"pid"] intValue];
         continue;
@@ -296,19 +296,19 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   }];
 }
 
-// What SimRun answers a request like the simrun command's.
-static NSDictionary *AskSimRun(NSDictionary *request) {
-  dispatch_block_t release = SRHoldClock("SimRun", 60);
+// What SkyRoom answers a request like the skyroom command's.
+static NSDictionary *AskSkyRoom(NSDictionary *request) {
+  dispatch_block_t release = SRHoldClock("SkyRoom", 60);
   struct sockaddr_un address;
   int server = socket(AF_UNIX, SOCK_STREAM, 0);
   NSDictionary *answer;
-  if (!simrund_socket_addr([SRTestPlan()[@"server"] fileSystemRepresentation], &address) && !connect(server, (struct sockaddr *)&address, sizeof address) &&
-      !simrund_send(server, (__bridge CFDictionaryRef)request, NULL, 0)) {
-    answer = CFBridgingRelease(simrund_recv(server, NULL, NULL));
+  if (!skyroomd_socket_addr([SRTestPlan()[@"server"] fileSystemRepresentation], &address) && !connect(server, (struct sockaddr *)&address, sizeof address) &&
+      !skyroomd_send(server, (__bridge CFDictionaryRef)request, NULL, 0)) {
+    answer = CFBridgingRelease(skyroomd_recv(server, NULL, NULL));
   }
   close(server);
   release();
-  return answer ?: @{ @"error": @"can't reach SimRun" };
+  return answer ?: @{ @"error": @"can't reach SkyRoom" };
 }
 
 static void Terminate(SRTarget *t, void (^done)(NSError *)) {
@@ -318,7 +318,7 @@ static void Terminate(SRTarget *t, void (^done)(NSError *)) {
   }
   dispatch_block_t release = SRHoldClock("the app's end", 60);
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    AskSimRun(@{ @"action": @"quit", @"instance": @(t.pid).stringValue, @"untold": @YES });
+    AskSkyRoom(@{ @"action": @"quit", @"instance": @(t.pid).stringValue, @"untold": @YES });
     while (t.state != SRNotRunning) {
       usleep(5000);
     }
@@ -341,7 +341,7 @@ void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDicti
   if (t == SpringBoard()) {
     WithSpringBoard(YES, done);
   } else if (!t.path) {
-    done(Error([NSString stringWithFormat:@"simrun test doesn't know where the app %@ is", bundleID]));
+    done(Error([NSString stringWithFormat:@"skyroom test doesn't know where the app %@ is", bundleID]));
   } else if (t.state == SRNotRunning) {
     Launch(t, arguments, environment, done);
   } else {
@@ -396,7 +396,7 @@ static NSArray *EventsOf(id record, NSError **error) {
           [events addObject:@{ @"offset": @([e offset]), @"text": [e string] }];
           break;
         default:
-          *error = Error([NSString stringWithFormat:@"simrun test can't play the event %@", e]);
+          *error = Error([NSString stringWithFormat:@"skyroom test can't play the event %@", e]);
           return nil;
       }
       offset = [e offset];
@@ -419,7 +419,7 @@ static void WithAccessibility(void (^use)(id session)) {
   static dispatch_queue_t queue;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    queue = dispatch_queue_create("simrun.accessibility", DISPATCH_QUEUE_SERIAL);
+    queue = dispatch_queue_create("skyroom.accessibility", DISPATCH_QUEUE_SERIAL);
     // what AXRuntime tells the apps testmanagerd is, by its name: they show XCTest more than others
     void (*setClientType)(int client) = dlsym(RTLD_DEFAULT, "AXOverrideRequestingClientType");
     setClientType(2);
@@ -644,7 +644,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 }
 - (void)_XCT_performDeviceEvent:(id)event completion:(void (^)(NSError *))completion {
   if ([event eventPage] != 0x0C || [event usage] != 0x40) {
-    completion(Error([NSString stringWithFormat:@"simrun test has no such button: %@", event]));
+    completion(Error([NSString stringWithFormat:@"skyroom test has no such button: %@", event]));
     return;
   }
   SRTarget *t = Foreground();   // Home
@@ -686,7 +686,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       NSDictionary *answer;
       NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
-      while (!(answer = AskSimRun(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
+      while (!(answer = AskSkyRoom(@{ @"action": @"screenshot", @"instance": @(t ? t.pid : getpid()).stringValue }))[@"png"] &&
              t.state != SRNotRunning && end.timeIntervalSinceNow > 0) {
         usleep(50000);
       }
@@ -747,7 +747,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     return [resource isEqual:[NSString stringWithFormat:@"XCTProtectedResource%@Identifier", name]];
   }];
   if (i == NSNotFound) {
-    reply(NO, Error([NSString stringWithFormat:@"simrun test can't reset %@, only contacts, photos, microphone, camera and location", resource]));
+    reply(NO, Error([NSString stringWithFormat:@"skyroom test can't reset %@, only contacts, photos, microphone, camera and location", resource]));
     return;
   }
   SRTarget *t = TargetFor(bundleID, nil);
@@ -794,7 +794,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 }
 extern const char *_Block_signature(void *block);
 - (void)forwardInvocation:(NSInvocation *)inv {
-  NSString *message = [NSString stringWithFormat:@"simrun test doesn't support %s", sel_getName(inv.selector)];
+  NSString *message = [NSString stringWithFormat:@"skyroom test doesn't support %s", sel_getName(inv.selector)];
   LOG("%s", message.UTF8String);
   NSUInteger last = inv.methodSignature.numberOfArguments - 1;
   if (strcmp([inv.methodSignature getArgumentTypeAtIndex:last], "@?")) {

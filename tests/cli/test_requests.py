@@ -1,4 +1,4 @@
-"""What the server answers to requests that aren't as its table has them (src/host/simrund/server/requests.m)."""
+"""What the server answers to requests that aren't as its table has them (src/host/skyroomd/server/requests.m)."""
 import ast
 import os
 import plistlib
@@ -8,7 +8,7 @@ import struct
 import subprocess
 import unittest
 
-from simrun import ROOT, SANDBOX, simrun
+from skyroom import ROOT, SANDBOX, skyroom
 
 # of each type: a value, and some that aren't
 VALUES = {
@@ -23,7 +23,7 @@ VALUES = {
 
 
 def table():
-    with open(os.path.join(ROOT, "src/host/simrund/server/requests.m")) as file:
+    with open(os.path.join(ROOT, "src/host/skyroomd/server/requests.m")) as file:
         text = re.sub(r"(?m)//.*$", "", file.read())
     actions = re.findall(r'@"(\w+)": Action\(@selector\(\w+:client:\), (@\{.*?\})\)', text, re.S)
     return {name: ast.literal_eval(re.sub(r": (\w+)", r': "\1"', fields.replace("@", ""))) for name, fields in actions}
@@ -48,10 +48,10 @@ def wrong(kind):
 
 class Requests(unittest.TestCase):
     def setUp(self):
-        simrun("runtimes")   # starts it
-        self.addCleanup(simrun, "stop")
+        skyroom("runtimes")   # starts it
+        self.addCleanup(skyroom, "stop")
         environment = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout
-        self.socket = re.search("SIMRUND_SOCKET=(.*)", environment)[1]
+        self.socket = re.search("SKYROOMD_SOCKET=(.*)", environment)[1]
 
     def ask(self, request):
         with socket.socket(socket.AF_UNIX) as connection:
@@ -81,7 +81,7 @@ class Requests(unittest.TestCase):
         self.assertEqual(self.ask({"action": "stop"}), {"ok": True})
         with self.assertRaises(FileNotFoundError):
             self.ask({"action": "list"})
-        done = simrun("profiles")
+        done = skyroom("profiles")
         self.assertEqual(done.returncode, 0, done.stderr)
 
 

@@ -43,7 +43,7 @@ simns reads the runtime's `LaunchDaemons` and `LaunchAgents`. The first lookup o
 the default is in `daemons.h`) makes its ports, so messages wait there, and starts it.
 
 - **They come back.** simns asks for a port-destroyed notification before it hands over a service port. When the daemon dies, the
-  receive right returns with the queued messages, clients' rights stay good, and the next message starts the daemon again. SimRun
+  receive right returns with the queued messages, clients' rights stay good, and the next message starts the daemon again. SkyRoom
   restarts cfprefsd so when it resets an app's data.
 - An exiting daemon gives its ports back one by one. simns waits for all of them, or the next one would get new ports while
   clients keep the old.
@@ -51,7 +51,7 @@ the default is in `daemons.h`) makes its ports, so messages wait there, and star
 - **SpringBoard's own** (`ShellOnly`) are found only by SpringBoard and its helpers. `SIMNS_MSG_DECLARE` has an app own a name
   before the process that will check it in runs ([springboard.md](springboard.md)).
 - **A container's own** (`home`, so far storekitd): some daemons keep records by app only, but each profile has a
-  container. If the container has a file `on` in the daemon's directory (`Library/SimRun/StoreKit/<runtime build>`), one runs
+  container. If the container has a file `on` in the daemon's directory (`Library/SkyRoom/StoreKit/<runtime build>`), one runs
   there with that as its home, until its last app ends.
 
 | Daemon | What needs it |
@@ -68,7 +68,7 @@ the default is in `daemons.h`) makes its ports, so messages wait there, and star
 | filecoordinationd | `NSFileCoordinator` |
 
 - **containermanagerd deletes containers it has no metadata for**, when it starts (`_cleanupOrphanedDataForDirectories:…`) and
-  when it scans the folder (`_handleUnrecoverableCorruptContainerPath:`). SimRun's have none, so every app's data was gone.
+  when it scans the folder (`_handleUnrecoverableCorruptContainerPath:`). SkyRoom's have none, so every app's data was gone.
   `containermanagerd.dylib` skips both. If a runtime lacks one of these methods it ends the daemon: no app groups rather than no
   data. It also gives each runtime its own database, which the daemon opens for itself alone.
 - **App groups of a profile:** the app and cfprefsd turn the group's path into the profile's where they get it from
@@ -89,8 +89,8 @@ would take another app's chronod for its own.
 
 ## System Integrity Protection
 
-SimRun works with SIP on. macOS drops `DYLD_INSERT_LIBRARIES` for a program with SIP's file flag, the hardened runtime, `restrict`
+SkyRoom works with SIP on. macOS drops `DYLD_INSERT_LIBRARIES` for a program with SIP's file flag, the hardened runtime, `restrict`
 in its signature or a `__RESTRICT` segment. The runtime's programs have none of these, nor do Xcode's Simulator builds.
 
 An app signed with the hardened runtime ends with `DYLD_ROOT_PATH not set for simulator program`. One with library validation is
-killed when SimRun's libraries load.
+killed when SkyRoom's libraries load.

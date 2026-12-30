@@ -1,6 +1,6 @@
 // cameraapi.h — the camera module's interface to camera.dylib (src/sim/shims/camera), which fakes AVFoundation capture
 // and UIImagePickerController(.camera). app.dylib keeps what must be in place from launch and needs no AVFoundation:
-// the frames from simrund (include/camera.h), kTCCServiceCamera
+// the frames from skyroomd (include/camera.h), kTCCServiceCamera
 // and MobileGestalt's camera answers. Once AVFCapture is loaded (every UIKit process loads it), app.dylib loads
 // camera.dylib from its own directory and calls SRCameraInstall with SRCameraAPI. See docs/camera.md.
 #pragma once
@@ -9,7 +9,7 @@
 #import <IOSurface/IOSurfaceRef.h>
 #import "tcc/tcc.h"
 
-// One frame from simrund: a 'BGRA' IOSurface from simrund's pool, and its host-clock timestamp.
+// One frame from skyroomd: a 'BGRA' IOSurface from skyroomd's pool, and its host-clock timestamp.
 typedef struct {
   IOSurfaceRef surface;
   size_t width;
@@ -38,7 +38,7 @@ typedef struct {
 #define SRCAMERA_INSTALL "SRCameraInstall"
 typedef void (*SRCameraInstallFn)(const SRCameraAPI *api);
 
-// Keep an IOSurface across threads: retain it and count the use, so simrund doesn't reuse it meanwhile.
+// Keep an IOSurface across threads: retain it and count the use, so skyroomd doesn't reuse it meanwhile.
 static inline void SRCameraRetainSurface(IOSurfaceRef surface) {
   if (surface) {
     CFRetain(surface);

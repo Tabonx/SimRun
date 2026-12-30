@@ -1,4 +1,4 @@
-// cameratest: exercises SimRun's virtual camera stack end-to-end (MobileGestalt, AVCaptureDevice & DiscoverySession,
+// cameratest: exercises SkyRoom's virtual camera stack end-to-end (MobileGestalt, AVCaptureDevice & DiscoverySession,
 // 4-layer stateful configuration compatibility, AVCaptureVideoDataOutput BGRA/NV12, AVCapturePhotoOutput,
 // AVCaptureMetadataOutput QR scanning, AVCaptureMovieFileOutput + AVCaptureAudioDataOutput, UIImagePickerController,
 // permission denial, and camera unavailability).
@@ -765,7 +765,7 @@ static void testUnavailable(void) {
                              position:AVCaptureDevicePositionUnspecified];
   check(back == nil && disc.devices.count == 0, "no video AVCaptureDevice when camera unavailable");
   if (!getenv("CAMERA_DISABLE")) {
-    check(!MGGetBoolAnswer(CFSTR("still-camera")), "MGGetBoolAnswer(still-camera) == false when SIMRUND_CAMERA=none");
+    check(!MGGetBoolAnswer(CFSTR("still-camera")), "MGGetBoolAnswer(still-camera) == false when SKYROOMD_CAMERA=none");
     check(![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera],
           "UIImagePickerController(.camera) unavailable");
   }
@@ -780,7 +780,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: cameratest gen-assets <dir> [qr-payload]\n");
         return 2;
       }
-      NSString *payload = argc > 3 ? @(argv[3]) : @"https://simrun.dev/camera-test-42";
+      NSString *payload = argc > 3 ? @(argv[3]) : @"https://skyroom.dev/camera-test-42";
       return generateAssets(@(argv[2]), payload);
     }
 

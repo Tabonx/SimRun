@@ -1,6 +1,6 @@
 # Camera
 
-Apps capture video, photos, codes, faces and movies from the Mac's camera, an image or a video file (`simrun help run`:
+Apps capture video, photos, codes, faces and movies from the Mac's camera, an image or a video file (`skyroom help run`:
 `--camera`). The Simulator has no camera: neither `cameracaptured` nor a sensor driver exists in the runtime, so `AVCaptureDevice`
 finds none, whatever MobileGestalt says.
 
@@ -23,8 +23,8 @@ finds none, whatever MobileGestalt says.
 
 ## Permission
 
-As for the microphone ([microphone.md](microphone.md#permission)): SimRun's on the Mac for a Mac camera, none for a file, and the
-app's own. Without it `AVCaptureDeviceInput` fails with -11852 and a running stream is black. `SIMRUND_PERMISSIONS=camera:denied`
+As for the microphone ([microphone.md](microphone.md#permission)): SkyRoom's on the Mac for a Mac camera, none for a file, and the
+app's own. Without it `AVCaptureDeviceInput` fails with -11852 and a running stream is black. `SKYROOMD_PERMISSIONS=camera:denied`
 tests that.
 
 ## Not supported

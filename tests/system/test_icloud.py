@@ -1,11 +1,11 @@
-"""simrun icloud: NSUbiquitousKeyValueStore of SystemTest's profiles, as devices of an account (docs/system.md)."""
+"""skyroom icloud: NSUbiquitousKeyValueStore of SystemTest's profiles, as devices of an account (docs/system.md)."""
 import json
 import os
 import shutil
 import unittest
 import uuid
 
-from system import AppTest, simrun
+from system import AppTest, skyroom
 
 STORE = "objc.send('NSUbiquitousKeyValueStore', 'defaultStore')"
 
@@ -16,7 +16,7 @@ class Device(AppTest):
     def __init__(self, test, profile):
         super().__init__()
         self.profile = profile
-        test.addCleanup(simrun, "profiles", "delete", self.app, profile)
+        test.addCleanup(skyroom, "profiles", "delete", self.app, profile)
         test.addCleanup(self.doCleanups)
 
     def open(self):
@@ -24,7 +24,7 @@ class Device(AppTest):
         self.eval(f"objc.send({STORE}, 'synchronize')")
 
     def quit(self):
-        simrun("quit", self.app, "-p", self.profile)
+        skyroom("quit", self.app, "-p", self.profile)
 
     def do(self, command, *args, status=0):
         return super().do(command, "-p", self.profile, *args, status=status)
@@ -42,7 +42,7 @@ class Device(AppTest):
 class KeyValueStore(unittest.TestCase):
     def setUp(self):
         self.account = f"test-{uuid.uuid4()}"
-        self.addCleanup(shutil.rmtree, f"{os.environ['SIMRUN_DATA']}/Library/SimRun/iCloud/{self.account}.account", ignore_errors=True)
+        self.addCleanup(shutil.rmtree, f"{os.environ['SKYROOM_DATA']}/Library/SkyRoom/iCloud/{self.account}.account", ignore_errors=True)
         self.phone, self.pad = Device(self, "cloud-phone"), Device(self, "cloud-pad")
 
     def test_signed_out(self):
@@ -102,7 +102,7 @@ class KeyValueStore(unittest.TestCase):
         self.assertNotIn("cloud", self.pad.log())   # it has heard of it
 
     def test_an_account_that_cannot_be_written(self):
-        accounts = f"{os.environ['SIMRUN_DATA']}/Library/SimRun/iCloud"
+        accounts = f"{os.environ['SKYROOM_DATA']}/Library/SkyRoom/iCloud"
         os.makedirs(accounts, exist_ok=True)
         self.addCleanup(os.chmod, accounts, 0o755)
         self.phone.open()
@@ -125,7 +125,7 @@ class KeyValueStore(unittest.TestCase):
         self.assertEqual(self.phone.get("name"), "Ada")
 
     def test_no_values_and_an_account_that_cannot_be_written(self):
-        accounts = f"{os.environ['SIMRUN_DATA']}/Library/SimRun/iCloud"
+        accounts = f"{os.environ['SKYROOM_DATA']}/Library/SkyRoom/iCloud"
         os.makedirs(accounts, exist_ok=True)
         self.addCleanup(os.chmod, accounts, 0o755)
         self.phone.open()
@@ -158,7 +158,7 @@ class KeyValueStore(unittest.TestCase):
             self.assertIn("sign-in <account>, or sign-out", self.phone.do("icloud", *wrong, status=2))
         self.assertIn("icloud takes", self.phone.eval("system.icloud('sign-in', 5).catch(String)"))
         self.assertEqual(self.phone.do("icloud"), f"signed in as {self.account}\n")
-        self.assertIn("No app", simrun("icloud", "NoSuchApp").stderr)
+        self.assertIn("No app", skyroom("icloud", "NoSuchApp").stderr)
 
 
 if __name__ == "__main__":

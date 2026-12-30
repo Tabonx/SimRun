@@ -9,9 +9,9 @@
 #include <signal.h>
 #include <sys/wait.h>
 
-#define ENV_ROLE      "SIMRUN_ROLE"        // the helper's SRRole, by its name in kRoles
-#define ENV_HANDSHAKE "SIMRUN_HANDSHAKE"   // the name the helper sends its listener to; unset: its bootstrap port
-#define ENV_PARENT    "SIMRUN_PARENT"      // the app's pid
+#define ENV_ROLE      "SKYROOM_ROLE"        // the helper's SRRole, by its name in kRoles
+#define ENV_HANDSHAKE "SKYROOM_HANDSHAKE"   // the name the helper sends its listener to; unset: its bootstrap port
+#define ENV_PARENT    "SKYROOM_PARENT"      // the app's pid
 
 extern int fileport_makeport(int fd, mach_port_t *port);
 
@@ -35,7 +35,7 @@ SRRole SRProcessRole(void) {
   return role;
 }
 
-// ---------- SimRun
+// ---------- SkyRoom
 mach_port_t SRSessionPort(void) {
   static mach_port_t port;
   static dispatch_once_t once;   // each lookup allocates 112 KB
@@ -88,10 +88,10 @@ static BOOL named(const char *kv, NSArray<NSString *> *names) {
   return NO;
 }
 
-// The pid, 0: SimRun has no template for it.
+// The pid, 0: SkyRoom has no template for it.
 static pid_t AskForHelper(const char *path, char **env) {
-  mach_port_t simrun = SRSessionPort(), reply = MACH_PORT_NULL;
-  if (!simrun || !strcmp(getenv("SIMRUN_TEMPLATES") ?: "", "0")) {
+  mach_port_t skyroom = SRSessionPort(), reply = MACH_PORT_NULL;
+  if (!skyroom || !strcmp(getenv("SKYROOM_TEMPLATES") ?: "", "0")) {
     return 0;
   }
   NSMutableData *strings = [NSMutableData dataWithBytes:path length:strlen(path) + 1];
@@ -107,7 +107,7 @@ static pid_t AskForHelper(const char *path, char **env) {
     char buf[512];
   } u = { .m = {
     .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, MACH_MSG_TYPE_MAKE_SEND_ONCE) | MACH_MSGH_BITS_COMPLEX, .msgh_size = sizeof u.m,
-           .msgh_remote_port = simrun, .msgh_local_port = reply, .msgh_id = SR_MSG_HELPER },
+           .msgh_remote_port = skyroom, .msgh_local_port = reply, .msgh_id = SR_MSG_HELPER },
     .b = { 6 },
     .session = { .disposition = MACH_MSG_TYPE_COPY_SEND, .type = MACH_MSG_PORT_DESCRIPTOR },
     .bootstrap = { .name = bootstrap_port, .disposition = MACH_MSG_TYPE_COPY_SEND, .type = MACH_MSG_PORT_DESCRIPTOR },
@@ -150,7 +150,7 @@ pid_t SRSpawnHelper(const SRHelper *h, mach_port_t *listener) {
   char name[128] = "";
   if (h->inNamespace) {
     static int seq;
-    snprintf(name, sizeof name, "dev.simrun.helper.%d.%d", getpid(), __sync_add_and_fetch(&seq, 1));
+    snprintf(name, sizeof name, "com.tabonx.skyroom.helper.%d.%d", getpid(), __sync_add_and_fetch(&seq, 1));
     kern_return_t kr = bootstrap_register(bootstrap_port, name, hs);
     if (kr) {
       fprintf(stderr, "[%s] register %s: %s\n", h->tag, name, mach_error_string(kr));

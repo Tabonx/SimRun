@@ -410,7 +410,7 @@ static void deliver_photo(AVCapturePhotoOutput *output, id<AVCapturePhotoCapture
 
 // ---------------------------------------------------------------- AVCaptureMetadataOutput
 
-// What a metadata object of SimRun's says.
+// What a metadata object of SkyRoom's says.
 @interface SRMetadataInfo : NSObject <NSCopying>
 @property(nonatomic, copy) AVMetadataObjectType type;
 @property(nonatomic) CMTime time;
@@ -685,7 +685,7 @@ static NSArray<AVMetadataObject *> *scan_frame(SRCameraFrame frame, NSSet<AVMeta
   if ((self = [super init])) {
     _metadataObjectTypes = @[];
     _rectOfInterest = CGRectMake(0.0, 0.0, 1.0, 1.0);
-    _visionQueue = dispatch_queue_create("dev.simrun.camera.vision", DISPATCH_QUEUE_SERIAL);
+    _visionQueue = dispatch_queue_create("com.tabonx.skyroom.camera.vision", DISPATCH_QUEUE_SERIAL);
   }
   return self;
 }
@@ -950,7 +950,7 @@ static void set_audio_consumer(AVCaptureOutput *output, SRAudioHandler handler) 
 @implementation SRMovieOutState
 - (instancetype)init {
   if ((self = [super init])) {
-    _writerQueue = dispatch_queue_create("dev.simrun.camera.moviewriter", DISPATCH_QUEUE_SERIAL);
+    _writerQueue = dispatch_queue_create("com.tabonx.skyroom.camera.moviewriter", DISPATCH_QUEUE_SERIAL);
     _maxDuration = kCMTimeInvalid;
     _fragmentInterval = CMTimeMake(10, 1);
     _startPTS = kCMTimeInvalid;

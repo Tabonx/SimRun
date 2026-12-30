@@ -1,13 +1,13 @@
 #!/bin/zsh
-# compare.sh — runs an app in SimRun and in a Simulator with the same settings, takes a screenshot of each once the
-# screen stands still, and prints where they differ (simrun diff --exact). Exits 0 if they don't, 1 if they do, 2 if it can't tell.
+# compare.sh — runs an app in SkyRoom and in a Simulator with the same settings, takes a screenshot of each once the
+# screen stands still, and prints where they differ (skyroom diff --exact). Exits 0 if they don't, 1 if they do, 2 if it can't tell.
 #
 #   tests/fidelity/compare.sh [-d <device type>] [-r <runtime build>] [-s <key>=<value>]... [-i <x,y,w,h>]...
 #                             [-o <folder>] [-k] <App.app> [<app argument>...]
 #
-# -s takes what simrun set does; the time is 9:41 unless it is set. -i leaves a rectangle (points) out. The folder
-# (default build/fidelity) gets simrun.png, simulator.png and diff.png. The Simulator is one of its own, called
-# simrun-fidelity <checkout> <device type> <build>; -k keeps it for the next comparison, else it is deleted. SimRun runs through
+# -s takes what skyroom set does; the time is 9:41 unless it is set. -i leaves a rectangle (points) out. The folder
+# (default build/fidelity) gets skyroom.png, simulator.png and diff.png. The Simulator is one of its own, called
+# skyroom-fidelity <checkout> <device type> <build>; -k keeps it for the next comparison, else it is deleted. SkyRoom runs through
 # tools/sandbox. Needs `make core` and `make build/tests/turn`.
 cd "${0:A:h}/../.." || exit 2
 device="iPhone 18 Pro" build= out=build/fidelity keep= settings=(time=9:41) ignore=()
@@ -36,14 +36,14 @@ wanted = [r for r in runtimes if sys.argv[1] in ("", r["buildversion"], r["versi
 print(*(wanted[-1]["identifier"], wanted[-1]["buildversion"]) if wanted else "")' "$build" "$device")
 read -r runtime build <<<$runtime
 [[ -n $build ]] || fail "no such iOS runtime for $device"
-name="simrun-fidelity ${PWD:t} $device $build"
+name="skyroom-fidelity ${PWD:t} $device $build"
 [[ " $settings " == *\ (locale|layout-direction)=* ]] && { name+=" language"; keep=; }   # one to spoil: it is for the whole device
 sim=$(xcrun simctl list devices | grep -F "    $name (" | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -1)
 [[ -n $sim ]] || sim=$(xcrun simctl create "$name" "$device" "$runtime") || fail "can't make a Simulator"
 bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 profile=fidelity-$$
 mkdir -p "$out"
-rm -f "${out:?}"/{simrun,simulator,diff}.png
+rm -f "${out:?}"/{skyroom,simulator,diff}.png
 cleanup() {
   [[ -n $pid ]] && tools/sandbox quit $pid >/dev/null 2>&1
   xcrun simctl terminate $sim $bundle >/dev/null 2>&1
@@ -64,7 +64,7 @@ settled() {
   [[ -f $shot ]] && echo "compare: ${shot:t} never stood still" >&2
   [[ -f $shot ]]
 }
-simrun_shot() { tools/sandbox screenshot $pid -o "$1"; }
+skyroom_shot() { tools/sandbox screenshot $pid -o "$1"; }
 simulator_shot() { xcrun simctl io $sim screenshot --type=png --display=1 "$1"; }
 
 set_simulator() {
@@ -110,7 +110,7 @@ set_simulator() {
 
 xcrun simctl boot $sim 2>/dev/null
 xcrun simctl bootstatus $sim >/dev/null || fail "the Simulator didn't boot"
-# an iPad's apps full screen, as SimRun shows them, not in windows
+# an iPad's apps full screen, as SkyRoom shows them, not in windows
 for key in SBMedusaMultitaskingEnabled SBChamoisWindowingEnabled; do
   xcrun simctl spawn $sim defaults write com.apple.springboard $key -bool false
 done
@@ -127,19 +127,19 @@ xcrun simctl launch --terminate-running-process $sim $bundle "$@" >/dev/null || 
 
 sets=()
 for setting in "${settings[@]}"; do sets+=(--set "$setting"); done
-tools/sandbox run --headless --mute -r $build -d "$device" -p $profile "${sets[@]}" "$app" "$@" >"$out/simrun.log" 2>&1 &
+tools/sandbox run --headless --mute -r $build -d "$device" -p $profile "${sets[@]}" "$app" "$@" >"$out/skyroom.log" 2>&1 &
 for i in {1..60}; do
   pid=$(tools/sandbox list | awk -v p=$profile '$0 ~ p {print $1}')
   [[ -n $pid ]] && break
   sleep 0.5
 done
-[[ -n $pid ]] || fail "$app doesn't start in SimRun: see $out/simrun.log"
+[[ -n $pid ]] || fail "$app doesn't start in SkyRoom: see $out/skyroom.log"
 
 settled "$out/simulator.png" simulator_shot || fail "no screenshot of the Simulator"
-settled "$out/simrun.png" simrun_shot || fail "no screenshot of SimRun"
+settled "$out/skyroom.png" skyroom_shot || fail "no screenshot of SkyRoom"
 read -r width height <<<$(tools/sandbox eval $pid 'const s = app.screen(); return [s.width, s.height].join(" ")')
 for x in 0 $((width - 1.4)); do   # the Simulator leaves a few dark pixels in one corner
   for y in 0 $((height - 1.4)); do ignore+=(--ignore $x,$y,1.4,1.4); done
 done
 echo "${app:t} on $device, $build ${settings[2,-1]}"
-tools/sandbox diff --exact "${ignore[@]}" -o "$out/diff.png" "$out/simulator.png" "$out/simrun.png"
+tools/sandbox diff --exact "${ignore[@]}" -o "$out/diff.png" "$out/simulator.png" "$out/skyroom.png"
