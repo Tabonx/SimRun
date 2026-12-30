@@ -1,4 +1,4 @@
-// WebKit: a WKWebView (its WebContent, Networking and GPU processes are launched by SimRun) showing either a local
+// WebKit: a WKWebView (its WebContent, Networking and GPU processes are launched by SkyRoom) showing either a local
 // page that talks to Swift through a script message handler, or any web site.
 import SwiftUI
 import WebKit

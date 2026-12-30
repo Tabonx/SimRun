@@ -1,15 +1,15 @@
 # Builds without xcodebuild
 
-`simrun build` makes what `xcodebuild` makes, in the same build folder. `xcodebuild` spends seconds on starting, resolving the
+`skyroom build` makes what `xcodebuild` makes, in the same build folder. `xcodebuild` spends seconds on starting, resolving the
 package graph and describing the project to `SWBBuildService`, the process that builds. The service itself needs a few tenths of a
 second.
 
 ## How it works
 
-- The first build is `xcodebuild`'s, with `SWBBUILDSERVICE_PATH` set to a link to `simrun`. That starts the real service, passes
+- The first build is `xcodebuild`'s, with `SWBBUILDSERVICE_PATH` set to a link to `skyroom`. That starts the real service, passes
   everything on and keeps what `xcodebuild` said: the session, the project's signature, the build request and the answers about
   signing (`recording.m`).
-- After that a process of `simrun` keeps a service running and sends it the recorded request again (`service.m`). The service
+- After that a process of `skyroom` keeps a service running and sends it the recorded request again (`service.m`). The service
   finds the changed files itself.
 - The protocol is in the source of [swift-build](https://github.com/swiftlang/swift-build). A frame is a channel, a length and
   msgpack. The service refuses a length that isn't in its shortest form.

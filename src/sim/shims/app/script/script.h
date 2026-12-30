@@ -28,7 +28,7 @@ JSValue *SRThrow(NSString *msg);
 // context.m: what a native function returns to JS. An array, a dictionary or an unknown object has to go through this.
 JSValue *SRToJS(id object);
 
-// context.m: one script from SimRun. Made on any thread; -start runs it on the main thread, -cancel: ends it from any
+// context.m: one script from SkyRoom. Made on any thread; -start runs it on the main thread, -cancel: ends it from any
 // thread, wherever it is, with `reason` as its exception (nil: nobody is listening any more). emit(kind, text) gets each
 // console line and warning, then, with SR_SCRIPT_FLAG_SNAPSHOT, a snapshot of the screen once the UI has settled, then
 // the result or exception (protocol.h SR_SCRIPT_*), once.
@@ -36,10 +36,10 @@ JSValue *SRToJS(id object);
 - (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags emit:(void (^)(uint32_t kind, NSString *text))emit;
 - (void)start;
 - (void)cancel:(NSString *)reason;
-- (void)answer:(NSString *)json;   // SimRun's, to SR_SCRIPT_SCREENSHOT; any thread
+- (void)answer:(NSString *)json;   // SkyRoom's, to SR_SCRIPT_SCREENSHOT; any thread
 @end
 
-// script.m: runs a script SimRun didn't send; its reply is its result as the text `simrun eval` prints.
+// script.m: runs a script SkyRoom didn't send; its reply is its result as the text `skyroom eval` prints.
 void SRScriptRun(NSString *source, void (^reply)(id value, NSString *error));
 
 // context.m: `body`, a call into JS to make later, as part of the script running now. Every callback from native code
@@ -52,7 +52,7 @@ void (^SRScriptScope(void))(dispatch_block_t body);
 // its dead-name notification goes to `notify`, and is handed to SRInspectDeadName.
 void SRInspectStart(mach_port_t host, mach_port_t notify);
 void SRInspectDeadName(mach_port_t name);
-// inspect.m (main thread): a change to a layer from SimRun's inspector (protocol.h SR_MSG_INSPECT_EDIT); why it can't be made, or nil.
+// inspect.m (main thread): a change to a layer from SkyRoom's inspector (protocol.h SR_MSG_INSPECT_EDIT); why it can't be made, or nil.
 NSString *SRInspectEdit(NSDictionary *edit);
 
 // ui.m: the app's foreground window scene, and its windows back to front.

@@ -1,4 +1,4 @@
-// What the Run sheet and Run App… offer and keep (src/host/simrund/run/), without a window. It is compiled into the interface's module.
+// What the Run sheet and Run App… offer and keep (src/host/skyroomd/run/), without a window. It is compiled into the interface's module.
 import AppKit
 
 private func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = "", line: Int = #line) {
@@ -75,7 +75,7 @@ private func expect<T: Equatable>(_ found: T, _ expected: T, _ what: String = ""
     expect(replacing.verb, "Run")
     expect(RunSheet(Run(build: build), builds: []).window.preventsApplicationTerminationWhenModal, false, "Quit works while the sheet is open")
     expect(choices { $0.profile = "default" }.profile, .existing(nil))
-    expect(choices { $0.socket = "/another"; $0.profile = "light" }.profiles, ["light"], "the profiles of another SimRun aren't known")
+    expect(choices { $0.socket = "/another"; $0.profile = "light" }.profiles, ["light"], "the profiles of another SkyRoom aren't known")
   }
 
   static func newBuild() {

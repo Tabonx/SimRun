@@ -1,4 +1,4 @@
-// mute.m — part of app.dylib's audio module: AUDIO_MUTE=1 (simrun run --mute). The process is
+// mute.m — part of app.dylib's audio module: AUDIO_MUTE=1 (skyroom run --mute). The process is
 // inaudible (CoreAudio's own per-process switch, kAudioHardwarePropertyProcessIsAudible), and its system sounds aren't
 // played. WebKit's extensions get the variable and the module, so web media is muted too.
 #import <Foundation/Foundation.h>

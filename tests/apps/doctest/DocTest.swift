@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension UTType {
-    static let note = UTType(exportedAs: "dev.simrun.doctest.note", conformingTo: .plainText)
+    static let note = UTType(exportedAs: "com.tabonx.skyroom.doctest.note", conformingTo: .plainText)
 }
 
 struct Note: FileDocument {

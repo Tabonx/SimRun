@@ -17,7 +17,7 @@ char *SRGroupContainer(const char *in, const char *path, const char *group) {
   }
   size_t profile = name + 1 + strcspn(name + 1, "/") - in;
   char *own, *from, *to;
-  asprintf(&own, "%.*s/Library/SimRun/Shared/iOS/Containers/Shared/AppGroup/%s", (int)profile, in, group);
+  asprintf(&own, "%.*s/Library/SkyRoom/Shared/iOS/Containers/Shared/AppGroup/%s", (int)profile, in, group);
   static const char *const kMade[] = { "Caches", "Preferences" };   // as containermanagerd does
   for (size_t i = 0; i < sizeof kMade / sizeof *kMade; i++) {
     asprintf(&to, "%s/Library/%s", own, kMade[i]);

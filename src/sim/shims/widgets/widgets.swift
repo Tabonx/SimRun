@@ -117,7 +117,7 @@ let kFamilies = [1: "small", 2: "medium", 3: "large", 4: "extraLarge", 10: "circ
                                              contentMargins: margins, supportsDynamicText: true)
     values._showsWidgetBackground = true
 
-    let archive = FileManager.default.temporaryDirectory.appendingPathComponent("timeline.simrun")
+    let archive = FileManager.default.temporaryDirectory.appendingPathComponent("timeline.skyroom")
     guard FileManager.default.createFile(atPath: archive.path, contents: nil) else {   // empties the one of the last timeline
       throw Failure("\(archive.path) can't be written")
     }

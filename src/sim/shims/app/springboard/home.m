@@ -146,7 +146,7 @@ void SRHomeStart(void) {
     };
   });
   // Spotlight would find nothing: the daemons behind it don't run.
-  [[IconManager() valueForKey:@"searchGesture"] setDisabled:YES forReason:@"SimRun"];
+  [[IconManager() valueForKey:@"searchGesture"] setDisabled:YES forReason:@"SkyRoom"];
   SRShellReplace(@"SBRootFolderController", @"presentSpotlightAnimated:completionHandler:", ^(id self, BOOL animated, dispatch_block_t done) {});
   // Every way to an app ends here: its icon, a widget, the island, a link. It would start one of its own.
   SRShellAround(@"SBMainWorkspace", @"_executeTransitionRequest:options:validator:", ^id(IMP original, SEL selector) {

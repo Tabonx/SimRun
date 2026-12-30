@@ -2,7 +2,7 @@
 // WebKit runs pages in separate processes: WebContent, Networking and GPU. On iOS they are ExtensionKit extensions
 // (System/Library/ExtensionKit/Extensions/{WebContent,Networking,GPU}Extension.appex) that WebKit asks
 // BrowserEngineKit for: +[BEWebContentProcess webContentProcessWithInterruptionHandler:completion:] and friends.
-// BrowserEngineKit finds the appex through LaunchServices (lsd) and has RunningBoard launch it; SimRun has neither,
+// BrowserEngineKit finds the appex through LaunchServices (lsd) and has RunningBoard launch it; SkyRoom has neither,
 // so every launch fails ("com.apple.browserEngineKit error 1") and the web view stays blank.
 //   * app side: those class methods are replaced. We spawn the appex executable ourselves, as a child of the app,
 //     with the app's simns namespace as its bootstrap port (so it reaches the app's in-process render server, the
@@ -175,7 +175,7 @@ static void launch(NSString *bundleID, void (^interruption)(void), void (^comple
       if (!exe) {
         fprintf(stderr, "[webkit] no extension for %s in %s\n", bundleID.UTF8String, gExtensionsDir.UTF8String);
       }
-      completion(nil, [NSError errorWithDomain:@"com.apple.browserEngineKit" code:1 userInfo:@{ NSLocalizedFailureReasonErrorKey: @"SimRun could not start the extension" }]);
+      completion(nil, [NSError errorWithDomain:@"com.apple.browserEngineKit" code:1 userInfo:@{ NSLocalizedFailureReasonErrorKey: @"SkyRoom could not start the extension" }]);
       return;
     }
     SRWebKitProcess *p = [SRWebKitProcess new];

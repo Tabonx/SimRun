@@ -16,7 +16,7 @@ static int Problem(const char *path) {
 
 static int ActivateSocket(const char *name, int **fds, size_t *count) {
   struct sockaddr_un address = { .sun_family = AF_UNIX };
-  const char *path = getenv("SIMRUN_WEBINSPECTOR") ?: "";
+  const char *path = getenv("SKYROOM_WEBINSPECTOR") ?: "";
   if (strlcpy(address.sun_path, path, sizeof address.sun_path) >= sizeof address.sun_path) {
     errno = ENAMETOOLONG;
     return Problem(path);
@@ -30,7 +30,7 @@ static int ActivateSocket(const char *name, int **fds, size_t *count) {
     return Problem(path);
   }
   NSData *hello = [NSPropertyListSerialization dataWithPropertyList:@{
-    @"__selector": @"_rpc_reportIdentifier:", @"__argument": @{ @"WIRConnectionIdentifierKey": @"dev.simrun.stay" },
+    @"__selector": @"_rpc_reportIdentifier:", @"__argument": @{ @"WIRConnectionIdentifierKey": @"com.tabonx.skyroom.stay" },
   } format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
   uint32_t length = htonl(hello.length);
   write(stay, &length, sizeof length);

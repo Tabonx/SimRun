@@ -45,7 +45,7 @@ static NSDictionary *Record(NSBundle *bundle, NSString *type, NSString *containe
   };
 }
 static NSString *Home(void) {
-  return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/SimRun/SpringBoard"];
+  return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/SkyRoom/SpringBoard"];
 }
 static NSString *RecordFile(void) {
   return [Home() stringByAppendingPathComponent:@"App.plist"];
@@ -77,8 +77,8 @@ static NSArray<NSString *> *Environment(NSString *home) {
     [settings addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
   }];
   return @[ [@"HOME=" stringByAppendingString:home], [@"CFFIXED_USER_HOME=" stringByAppendingString:home],
-            [@"TMPDIR=" stringByAppendingString:tmp], [@"SIMRUN_SHELL_APP=" stringByAppendingString:RecordFile()],
-            [@"SIMRUN_SETTINGS=" stringByAppendingString:[settings componentsJoinedByString:@"\n"]] ];
+            [@"TMPDIR=" stringByAppendingString:tmp], [@"SKYROOM_SHELL_APP=" stringByAppendingString:RecordFile()],
+            [@"SKYROOM_SETTINGS=" stringByAppendingString:[settings componentsJoinedByString:@"\n"]] ];
 }
 
 // SpringBoard's settings and Home Screen, the first time: the app comes first, before the apps of the system. Their widgets,
@@ -204,7 +204,7 @@ static xpc_connection_t Connect(void) {
     if (getenv("CLOCK_SHARED")) {   // the app draws SpringBoard's layers, whose animations end by its clock
       [insert insertObject:@"determinism.dylib" atIndex:0];
     }
-    if (getenv("SIMRUN_AUTOMATION_SUPPORT")) {
+    if (getenv("SKYROOM_AUTOMATION_SUPPORT")) {
       [insert addObject:@"xctest.dylib"];
     }
     pid = Start(Load(@"com.apple.SpringBoard"), SRRoleSpringBoard, [insert componentsJoinedByString:@":"].UTF8String, home, @[], &listener);
@@ -361,7 +361,7 @@ void SRSpringBoardStart(void) {
     SRContentProcessStart();
     return;
   }
-  gQueue = dispatch_queue_create("dev.simrun.springboard", DISPATCH_QUEUE_SERIAL);
+  gQueue = dispatch_queue_create("com.tabonx.skyroom.springboard", DISPATCH_QUEUE_SERIAL);
   SRSystemOn(@"touches-taken", ^(NSDictionary *args, SRSystemReply reply) {
     SRHIDTakeTouches();
     reply(nil, nil);

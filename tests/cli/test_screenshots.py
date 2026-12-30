@@ -1,4 +1,4 @@
-"""`simrun screenshot` and `simrun diff` (docs/reference.md).
+"""`skyroom screenshot` and `skyroom diff` (docs/reference.md).
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/cli
 """
@@ -11,7 +11,7 @@ import tempfile
 import unittest
 import zlib
 
-from simrun import SUI, simrun, simrun_json
+from skyroom import SUI, skyroom, skyroom_json
 
 
 def picture(path, *marks, width=1206, height=2622, noise=0):
@@ -33,7 +33,7 @@ def picture(path, *marks, width=1206, height=2622, noise=0):
 
 
 def tearDownModule():
-    simrun("stop")
+    skyroom("stop")
 
 
 def chunks(png):
@@ -50,7 +50,7 @@ def chunks(png):
 
 class Pictures(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.mkdtemp(prefix="simrun-diff-", dir="/tmp")
+        self.folder = tempfile.mkdtemp(prefix="skyroom-diff-", dir="/tmp")
         self.addCleanup(shutil.rmtree, self.folder)
 
     def path(self, name):
@@ -59,7 +59,7 @@ class Pictures(unittest.TestCase):
 
 class Diff(Pictures):
     def diff(self, *marks, before=(), options=(), **more):
-        status, reply = simrun_json("diff", *options, picture(self.path("a.png"), *before), picture(self.path("b.png"), *marks, **more))
+        status, reply = skyroom_json("diff", *options, picture(self.path("a.png"), *before), picture(self.path("b.png"), *marks, **more))
         self.assertEqual(status, int(reply["changed"]), reply)
         return tuple([tuple(round(r[side]) for side in ("x", "y", "width", "height")) for r in reply[kind]] for kind in ("regions", "carets"))
 
@@ -84,14 +84,14 @@ class Diff(Pictures):
             bar = {"width": width * 3, "height": height * 3}
             before = picture(self.path("a.png"), **bar)
             after = picture(self.path("b.png"), (0, 0, width, top + 12, 0), **bar)
-            _, reply = simrun_json("diff", before, after)
+            _, reply = skyroom_json("diff", before, after)
             self.assertEqual([(r["y"], r["height"]) for r in reply["regions"]], [(top, 12)], (width, height))
 
     def test_ignores_what_it_is_told_to(self):
         button = (200, 400, 100, 44, 0)
         self.assertEqual(self.diff(button, options=["--ignore", "200,400,100,44"]), ([], []))
         self.assertEqual(self.diff(button, options=["--ignore", "200,400,100,43", "--exact"])[0], [(200, 443, 100, 1)])
-        self.assertEqual(simrun("diff", "--ignore", "1,2", self.path("a.png"), self.path("b.png")).returncode, 2)
+        self.assertEqual(skyroom("diff", "--ignore", "1,2", self.path("a.png"), self.path("b.png")).returncode, 2)
 
     def test_marks_the_changes(self):
         marked = self.path("marked.png")
@@ -101,15 +101,15 @@ class Diff(Pictures):
 
     def test_what_cannot_be_compared(self):
         a, other = picture(self.path("a.png")), picture(self.path("b.png"), width=1320, height=2868)
-        self.assertIn("different screens", simrun("diff", a, other).stderr)
+        self.assertIn("different screens", skyroom("diff", a, other).stderr)
         for wrong in (other, "/nonexistent.png", __file__):
-            self.assertEqual(simrun("diff", a, wrong).returncode, 2)
+            self.assertEqual(skyroom("diff", a, wrong).returncode, 2)
 
 
 class Sheet(Pictures):
     def sheet(self, *arguments):
         """The size of each sheet."""
-        status, reply = simrun_json("sheet", "-o", self.path("sheet.png"), *arguments)
+        status, reply = skyroom_json("sheet", "-o", self.path("sheet.png"), *arguments)
         self.assertEqual(status, 0, reply)
         for sheet in reply["sheets"]:
             with open(sheet, "rb") as file:
@@ -130,33 +130,33 @@ class Sheet(Pictures):
         for wrong in (["-o", "x.png"], ["-o", "x.jpg", a], [a], ["-o", "x.png", a, "/nonexistent.png"], ["-o", "x.png", __file__],
                       ["-o", "x.png", "--clip", "70,0,10,10", a], ["-o", "x.png", "--clip", "1,2", a], ["-o", "x.png", "--height", "0", a]):
             with self.subTest(wrong):
-                self.assertEqual(simrun("sheet", *wrong).returncode, 2)
+                self.assertEqual(skyroom("sheet", *wrong).returncode, 2)
 
 
 class Screenshot(Pictures):
     def test_any_reader_sees_the_same(self):
-        self.addCleanup(simrun, "quit", "SUI")
-        simrun("run", "--detach", "--headless", "--mute", SUI)
+        self.addCleanup(skyroom, "quit", "SUI")
+        skyroom("run", "--detach", "--headless", "--mute", SUI)
         shot, small, again, cut = (self.path(name) for name in ("shot.png", "small.png", "again.png", "cut.png"))
         red = """const w = objc.send(objc.send("UIApplication", "sharedApplication"), "keyWindow");
                  const v = objc.send(objc.send("UIView", "alloc"), "init"), color = objc.send("UIColor", "colorWithRed:green:blue:alpha:", 1, 0.2, 0, 1);
                  objc.send(v, "setBackgroundColor:", color); objc.send(v, "setFrame:", { x: 0, y: 0, width: 402, height: 874 });
                  objc.send(w, "addSubview:", v); await app.waitForIdle()"""
-        self.assertEqual(simrun("screenshot", "SUI", "-o", shot).returncode, 0)
+        self.assertEqual(skyroom("screenshot", "SUI", "-o", shot).returncode, 0)
         subprocess.run(["sips", "-s", "format", "png", shot, "--out", again], check=True, capture_output=True)
-        same = simrun("diff", "--exact", shot, again)
+        same = skyroom("diff", "--exact", shot, again)
         self.assertEqual((same.returncode, same.stdout), (0, "same\n"), same.stderr)
-        simrun("screenshot", "SUI", "--scale", "1", "-o", small)
-        self.assertEqual(simrun("diff", shot, small).stdout, "same\n")
+        skyroom("screenshot", "SUI", "--scale", "1", "-o", small)
+        self.assertEqual(skyroom("diff", shot, small).stdout, "same\n")
         for area, status in (("10,20,30,40", 0), ("5000,0,30,30", 1), ("1,2", 2)):
-            clipped = simrun("screenshot", "SUI", "--scale", "1", "--clip", area, "-o", cut)
+            clipped = skyroom("screenshot", "SUI", "--scale", "1", "--clip", area, "-o", cut)
             self.assertEqual(clipped.returncode, status, clipped.stderr)
         with open(cut, "rb") as file:
             self.assertEqual(struct.unpack(">II", file.read(24)[16:]), (30, 40))
 
-        painted = simrun("eval", "SUI", red)
+        painted = skyroom("eval", "SUI", red)
         self.assertEqual(painted.returncode, 0, painted.stderr)
-        simrun("screenshot", "SUI", "--scale", "1", "-o", small)
+        skyroom("screenshot", "SUI", "--scale", "1", "-o", small)
         bmp = self.path("small.bmp")
         subprocess.run(["sips", "-s", "format", "bmp", small, "--out", bmp], check=True, capture_output=True)
         with open(bmp, "rb") as file:
@@ -172,10 +172,10 @@ class Screenshot(Pictures):
         for length in (8, 40, len(whole) // 2, len(whole) - 20):
             with open(cut, "wb") as file:
                 file.write(whole[:length])
-            self.assertIn(simrun("diff", shot, cut).returncode, (1, 2), "a file cut off")
+            self.assertIn(skyroom("diff", shot, cut).returncode, (1, 2), "a file cut off")
 
     def test_wrong_scale(self):
-        self.assertEqual(simrun("screenshot", "SUI", "--scale", "0").returncode, 2)
+        self.assertEqual(skyroom("screenshot", "SUI", "--scale", "0").returncode, 2)
 
 
 if __name__ == "__main__":

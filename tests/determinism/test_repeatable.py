@@ -15,7 +15,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cli"))
-from simrun import ROOT, simrun, simrun_json  # noqa: E402
+from skyroom import ROOT, skyroom, skyroom_json  # noqa: E402
 
 APP = os.path.join(ROOT, "build", "apps", "RepeatTest.app")
 MANUAL = ["--clock", "manual", "--date", "2031-05-06T07:08:00Z", "--time-zone", "UTC", "--seed", "5"]
@@ -71,17 +71,17 @@ class RepeatTest(unittest.TestCase):
         cls.files.cleanup()
 
     def tearDown(self):
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
 
     def path(self, name):
         return os.path.join(self.files.name, name)
 
     def launch(self, *options, path="/count"):
-        status, app = simrun_json("run", "--detach", "--headless", "--mute", *options, APP, self.url + path)
+        status, app = skyroom_json("run", "--detach", "--headless", "--mute", *options, APP, self.url + path)
         self.assertEqual(status, 0, app)
 
     def eval(self, script):
-        done = simrun("eval", "RepeatTest", script)
+        done = skyroom("eval", "RepeatTest", script)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout.rstrip("\n")
 
@@ -90,7 +90,7 @@ class RepeatTest(unittest.TestCase):
 
     def screen(self):
         file = self.path("screen.png")
-        self.assertEqual(simrun("screenshot", "RepeatTest", "-o", file).returncode, 0)
+        self.assertEqual(skyroom("screenshot", "RepeatTest", "-o", file).returncode, 0)
         with open(file, "rb") as f:
             return hashlib.sha256(f.read()).hexdigest()
 
@@ -125,7 +125,7 @@ class Clock(RepeatTest):
     def test_films_every_frame(self):
         self.launch(*MANUAL)
         video, sheet = self.path("race.mp4"), self.path("race.png")
-        status, reply = simrun_json("eval", "RepeatTest", "--video", video, "--sheet", sheet,
+        status, reply = skyroom_json("eval", "RepeatTest", "--video", video, "--sheet", sheet,
                                     "await app.getByRole('button', { name: 'Race' }).tap(); await app.clock.runFor('00:02')")
         self.assertEqual(status, 0, reply)
         film = reply["recording"]
@@ -148,9 +148,9 @@ class Clock(RepeatTest):
         self.assertEqual(self.eval("return app.clock.timers('02:00:00').filter(t => t.in > 3000000).length"), "0", "one was cancelled")
 
     def test_web_views_keep_real_time(self):
-        self.addCleanup(simrun, "quit", "WebTest")
+        self.addCleanup(skyroom, "quit", "WebTest")
         app = os.path.join(ROOT, "build", "apps", "WebTest.app")
-        self.assertEqual(simrun("run", "--detach", "--headless", "--mute", "--clock", "100", app).returncode, 0)
+        self.assertEqual(skyroom("run", "--detach", "--headless", "--mute", "--clock", "100", app).returncode, 0)
         deadline = time.monotonic() + 30
         seen = self.look()
         while "JavaScript ran" not in seen and time.monotonic() < deadline:
@@ -158,7 +158,7 @@ class Clock(RepeatTest):
         self.assertIn("JavaScript ran", seen)
 
     def look(self):
-        done = simrun("eval", "WebTest", "app.snapshot()")
+        done = skyroom("eval", "WebTest", "app.snapshot()")
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
@@ -183,7 +183,7 @@ class Clock(RepeatTest):
 
     def test_needs_a_clock_of_its_own(self):
         self.launch()
-        done = simrun("eval", "RepeatTest", "app.clock.now()")
+        done = skyroom("eval", "RepeatTest", "app.clock.now()")
         self.assertEqual(done.returncode, 1)
         self.assertIn("--clock manual", done.stderr)
 
@@ -195,7 +195,7 @@ class Repeats(RepeatTest):
         for button, label, wait in [("Draw lots", "lots", ""), ("Fetch", "response", "await app.waitForIdle()"),
                                     ("Race", "race", "await app.clock.runFor(700)"), ("Tell the time", "time", "await app.clock.runFor(1000)")]:
             seen += [self.press(button, label, wait), self.screen()]
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
         return seen
 
     def test_same_pixels(self):
@@ -207,7 +207,7 @@ class Repeats(RepeatTest):
     def test_seeds_differ(self):
         self.launch("--seed", "1")
         one = self.press("Draw lots", "lots")
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
         self.launch("--seed", "2")
         self.assertNotEqual(self.press("Draw lots", "lots"), one)
 
@@ -220,7 +220,7 @@ class Network(RepeatTest):
         file = self.path("moved.har")
         self.launch("--record", file, path="/moved")
         answers = [self.fetch(), self.fetch()]
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
         with open(file) as f:
             text = f.read()
         self.assertNotIn("secret", text)
@@ -229,7 +229,7 @@ class Network(RepeatTest):
         self.launch("--replay", file, path="/moved")
         self.assertEqual([self.fetch(), self.fetch()], answers)
         self.assertEqual(Server.count, asked)
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
         self.launch("--replay", file, path="/other")
         self.assertIn("error", self.fetch())
         self.assertEqual(Server.count, asked)
@@ -239,7 +239,7 @@ class Network(RepeatTest):
         self.launch("--record", file, path="/signed-in")
         answer = self.fetch()
         self.assertRegex(answer, r"^200 answer")
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
         with open(file) as f:
             text = f.read()
         self.assertNotIn("secret", text)
@@ -254,7 +254,7 @@ class Network(RepeatTest):
         self.launch("--record", file, path="/pages")
         answer = self.fetch()
         self.assertIn("secret-key", answer)
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
         with open(file) as f:
             self.assertNotIn("secret", f.read())
         self.launch("--replay", file, path="/pages")
@@ -274,7 +274,7 @@ class Network(RepeatTest):
         def ask(path):
             self.launch(*both, path=path)
             answer = self.fetch()
-            simrun("quit", "RepeatTest")
+            skyroom("quit", "RepeatTest")
             return answer, Server.count
         first = ask("/count")
         self.assertRegex(first[0], "^200")
@@ -294,7 +294,7 @@ class Network(RepeatTest):
                 f.write(text)
             self.launch("--record", file, "--replay", file)
             self.assertRegex(self.fetch(), "^200")
-            simrun("quit", "RepeatTest")
+            skyroom("quit", "RepeatTest")
             with open(file) as f:
                 self.assertEqual(len(json.load(f)["log"]["entries"]), before + 1)
 
@@ -302,9 +302,9 @@ class Network(RepeatTest):
         route = "app.route('**/x', async route => { await sleep(4000); await route.abort(); })"
         fetch = "await app.getByRole('button', { name: 'Fetch' }).tap(); return await app.waitForIdle({ quiet: 200, timeout: 2000 })"
         for url, idle in [("https://api.example.com/x", "false"), ("https://firebaselogging-pa.googleapis.com/x", "true")]:
-            self.assertEqual(simrun("run", "--detach", "--headless", "--mute", APP, url).returncode, 0)
+            self.assertEqual(skyroom("run", "--detach", "--headless", "--mute", APP, url).returncode, 0)
             self.assertEqual(self.eval(f"{route}; {fetch}"), idle, url)
-            simrun("quit", "RepeatTest")
+            skyroom("quit", "RepeatTest")
 
     def test_routes(self):
         self.launch()
@@ -329,7 +329,7 @@ class Network(RepeatTest):
         self.eval("app.route('**', async route => { const response = await route.fetch({ method: 'POST', postData: { a: 1 }, headers: {} }); "
                   "const json = await response.json(); json.more = true; await route.fulfill({ response, json }); })")
         self.assertEqual(self.fetch(), '201 {"sent":"{\\"a\\":1}","type":"application/json","token":null,"more":true}')
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
         asked = Server.count
         self.launch("--replay", file, path="/moved")
         self.eval(change)
@@ -380,79 +380,79 @@ class State(RepeatTest):
     def tearDown(self):
         super().tearDown()
         for name in ["one", "two"]:
-            simrun("state", "delete", APP, name)
+            skyroom("state", "delete", APP, name)
 
     def test_save_and_restore(self):
         self.launch("-p", "state")
         self.remember("one")
-        self.assertEqual(simrun_json("state", "save", "RepeatTest", "one")[0], 0)   # while it runs
+        self.assertEqual(skyroom_json("state", "save", "RepeatTest", "one")[0], 0)   # while it runs
         self.remember("two")
-        simrun("quit", "RepeatTest")
-        self.assertEqual(simrun_json("state", "save", "RepeatTest", "two")[1]["profile"], "state")
+        skyroom("quit", "RepeatTest")
+        self.assertEqual(skyroom_json("state", "save", "RepeatTest", "two")[1]["profile"], "state")
         for word in ["one", "two", "one"]:
-            done = simrun("state", "restore", "RepeatTest", word, "--relaunch")
+            done = skyroom("state", "restore", "RepeatTest", word, "--relaunch")
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertEqual(self.recalled(), self.memory(word))
-        names = [s["name"] for s in simrun_json("state", "list", "dev.cyan.repeattest")[1]["states"]]
+        names = [s["name"] for s in skyroom_json("state", "list", "dev.cyan.repeattest")[1]["states"]]
         self.assertLessEqual({"one", "two"}, set(names))
 
     def test_a_profile_has_its_own(self):
         for profile in ["default", "first", "second"]:
             self.launch("-p", profile)
             if profile != "default":
-                self.addCleanup(simrun, "profiles", "delete", APP, profile)
+                self.addCleanup(skyroom, "profiles", "delete", APP, profile)
                 self.assertEqual(self.recalled(), self.memory("-"))
             self.remember(profile)
-            simrun("quit", "RepeatTest")
+            skyroom("quit", "RepeatTest")
         for profile in ["default", "first", "second"]:
             self.launch("-p", profile)
             self.assertEqual(self.recalled(), self.memory(profile))
-            simrun("quit", "RepeatTest")
+            skyroom("quit", "RepeatTest")
 
     def test_from_profile_to_profile(self):
         def restore(state, profile):
-            self.addCleanup(simrun, "profiles", "delete", APP, profile)
-            done = simrun("state", "restore", APP, state, "-p", profile)
+            self.addCleanup(skyroom, "profiles", "delete", APP, profile)
+            done = skyroom("state", "restore", APP, state, "-p", profile)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.launch("-p", profile)
             self.assertEqual(self.recalled(), self.memory(state))
         self.launch()
         self.remember("one")
-        self.assertEqual(simrun_json("state", "save", "RepeatTest", "one")[0], 0)
-        simrun("quit", "RepeatTest")
+        self.assertEqual(skyroom_json("state", "save", "RepeatTest", "one")[0], 0)
+        skyroom("quit", "RepeatTest")
         restore("one", "other")
         self.remember("two")
-        self.assertEqual(simrun_json("state", "save", "RepeatTest", "two")[0], 0)
-        simrun("quit", "RepeatTest")
+        self.assertEqual(skyroom_json("state", "save", "RepeatTest", "two")[0], 0)
+        skyroom("quit", "RepeatTest")
         restore("two", "default")
         self.remember("two")   # in the same files, not in new ones beside them
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
         restore("one", "default")
-        simrun("quit", "RepeatTest")
+        skyroom("quit", "RepeatTest")
         with open(self.path("state.js"), "w") as f:
             f.write("({ a: async () => console.log(await app.getByTestId('memory').text()) })")
-        done = simrun("capture", "-p", "default", "-f", self.path("state.js"), "-o", self.path("captured"), APP, self.url)
+        done = skyroom("capture", "-p", "default", "-f", self.path("state.js"), "-o", self.path("captured"), APP, self.url)
         self.assertIn(self.memory("one"), done.stdout + done.stderr)
 
     def test_a_restore_that_fails_leaves_the_data(self):
-        self.addCleanup(simrun, "profiles", "delete", APP, "state")
+        self.addCleanup(skyroom, "profiles", "delete", APP, "state")
         self.launch("-p", "state")
         self.remember("one")
-        simrun("quit", "RepeatTest")
-        self.assertEqual(simrun_json("state", "save", APP, "one", "-p", "state")[0], 0)
+        skyroom("quit", "RepeatTest")
+        self.assertEqual(skyroom_json("state", "save", APP, "one", "-p", "state")[0], 0)
         self.launch("-p", "state")
         self.remember("two")
-        simrun("quit", "RepeatTest")
-        saved = os.path.join(os.environ["SIMRUN_DATA"], "States/dev.cyan.repeattest/one")
+        skyroom("quit", "RepeatTest")
+        saved = os.path.join(os.environ["SKYROOM_DATA"], "States/dev.cyan.repeattest/one")
         container, keychain = os.path.join(saved, "Container"), os.path.join(saved, "ios/Keychain.plist")
         groups = os.path.join(saved, "ios/Groups")
 
         def fails(what):
-            status, reply = simrun_json("state", "restore", APP, "one", "-p", "state")
+            status, reply = skyroom_json("state", "restore", APP, "one", "-p", "state")
             self.assertEqual((status, reply.get("error", {}).get("code")), (1, "failed"), what)
             self.launch("-p", "state")
             self.assertEqual(self.recalled(), self.memory("two"), what)
-            simrun("quit", "RepeatTest")
+            skyroom("quit", "RepeatTest")
         for closed in container, os.path.join(groups, os.listdir(groups)[0]):
             inside = os.path.join(closed, "closed")
             os.mkdir(inside, 0)
@@ -465,7 +465,7 @@ class State(RepeatTest):
                     f.write("damaged")
             fails(gone)
             os.rename(gone + ".away", gone)
-        done = simrun("state", "restore", APP, "one", "-p", "state", "--relaunch")
+        done = skyroom("state", "restore", APP, "one", "-p", "state", "--relaunch")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.recalled(), self.memory("one"))
 
@@ -474,7 +474,7 @@ class State(RepeatTest):
                                     (2, "usage", "save", APP, "../x"), (2, "usage", "rename", APP, "x"),
                                     (2, "usage", "import", APP, "x"), (1, "failed", "import", APP, "x", "no-such-simulator"),
                                     (4, "no_such_app", "import", "../dev.cyan.nothing", "x", "booted")]:
-            got, reply = simrun_json("state", *args)
+            got, reply = skyroom_json("state", *args)
             self.assertEqual((got, reply["error"]["code"]), (status, code), reply)
 
 
@@ -482,17 +482,17 @@ class Touches(unittest.TestCase):
     APP = os.path.join(ROOT, "build", "apps", "Overlays.app")
 
     def tearDown(self):
-        simrun("quit", "Overlays")
+        skyroom("quit", "Overlays")
 
     def test_tap_stops_a_moving_list(self):
         def scrolled(after):
-            simrun("run", "--detach", "--headless", "--mute", *MANUAL, self.APP)
-            done = simrun("eval", "Overlays", f"await app.swipe(200, 500, 200, 350, {{ duration: 100, settle: false }}); {after}; await app.waitForIdle(); "
+            skyroom("run", "--detach", "--headless", "--mute", *MANUAL, self.APP)
+            done = skyroom("eval", "Overlays", f"await app.swipe(200, 500, 200, 350, {{ duration: 100, settle: false }}); {after}; await app.waitForIdle(); "
                                               "let list = objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'hitTest:withEvent:', { x: 200, y: 400 }, null); "
                                               "while (!objc.send(list, 'isKindOfClass:', objc.class('UIScrollView'))) { list = objc.send(list, 'superview') } "
                                               "return objc.send(list, 'contentOffset').y")
             self.assertEqual(done.returncode, 0, done.stderr)
-            simrun("quit", "Overlays")
+            skyroom("quit", "Overlays")
             return float(done.stdout)
         caught = "await sleep(50); await app.tap(200, 400)"
         stopped = scrolled(caught)
@@ -504,15 +504,15 @@ class Options(unittest.TestCase):
     def test_wrong_values(self):
         for option, value in [("--clock", "0"), ("--clock", "fast"), ("--date", "tomorrow"), ("--time-zone", "Mars/Base"), ("--seed", "-1"),
                               ("--replay", "/nowhere.har"), ("--record", "/nowhere/x.har"), ("--network", "latency=x"), ("--clock", "leap")]:
-            status, reply = simrun_json("run", "--detach", "--headless", option, value, APP)
+            status, reply = skyroom_json("run", "--detach", "--headless", option, value, APP)
             self.assertEqual((status, reply["error"]["code"]), (2, "usage"), reply)
             self.assertIn(option, reply["error"]["message"])
-        status, reply = simrun_json("run", "--detach", "--record", "/tmp/a.har", "--replay", "/tmp/b.har", APP)
+        status, reply = skyroom_json("run", "--detach", "--record", "/tmp/a.har", "--replay", "/tmp/b.har", APP)
         self.assertEqual((status, reply["error"]["code"]), (2, "usage"), reply)
 
 
 def tearDownModule():
-    simrun("stop")
+    skyroom("stop")
 
 
 if __name__ == "__main__":

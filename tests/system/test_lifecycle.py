@@ -3,7 +3,7 @@ import subprocess
 import time
 import unittest
 
-from system import AppTest, simrun
+from system import AppTest, skyroom
 
 
 class Lifecycle(AppTest):
@@ -21,7 +21,7 @@ class Lifecycle(AppTest):
         self.events()
         time.sleep(1)
         self.assertEqual(self.events(), [])
-        self.assertEqual(simrun("state", "save", self.app, "asleep").returncode, 0)
+        self.assertEqual(skyroom("state", "save", self.app, "asleep").returncode, 0)
         self.assertEqual(self.process_state(), "T")
         # a script wakes it for as long as it runs
         self.assertEqual(self.eval("(await system.state()).state"), "background")

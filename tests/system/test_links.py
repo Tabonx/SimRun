@@ -1,4 +1,4 @@
-"""simrun openurl: custom schemes and universal links, in a running app, a suspended one and one that isn't running."""
+"""skyroom openurl: custom schemes and universal links, in a running app, a suspended one and one that isn't running."""
 import unittest
 
 from system import AppTest
@@ -68,8 +68,8 @@ class UIKit(AppTest):
         self.launch()
         self.wait("did become active")
         self.open("SystemUIKit://self")
-        self.assertEqual(self.wait("open url SystemUIKit://self from dev.simrun.systemuikit"),
-                         ["opened 1", "open url SystemUIKit://self from dev.simrun.systemuikit"])
+        self.assertEqual(self.wait("open url SystemUIKit://self from com.tabonx.skyroom.systemuikit"),
+                         ["opened 1", "open url SystemUIKit://self from com.tabonx.skyroom.systemuikit"])
         self.open("tel:123")
         self.wait("opened 0")
         self.open("systemuikit://self", only_universal="true")

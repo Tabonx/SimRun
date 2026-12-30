@@ -23,8 +23,8 @@ SR_HIDDEN extern int gDTVerbose;
 // images.m: who is asking. What talks to the world outside the app (the network and TLS, audio, logging, dispatch's own
 // kernel timers) keeps real time and real randomness. JavaScriptCore has the app's Date() but times itself, its garbage
 // collector for one, in real time.
-// SimRun's app.dylib lives in the app's time, but waits for the world outside.
-typedef enum { SRImageOther, SRImageOutside, SRImageScripts, SRImageSimRun, SRImageApp } SRImageKind;
+// SkyRoom's app.dylib lives in the app's time, but waits for the world outside.
+typedef enum { SRImageOther, SRImageOutside, SRImageScripts, SRImageSkyRoom, SRImageApp } SRImageKind;
 SR_HIDDEN void SRImagesStart(void);
 SR_HIDDEN SRImageKind SRImageOf(const void *address);
 

@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 enum Shared {
-  private static let group = "group.dev.simrun.systemtest"
+  private static let group = "group.com.tabonx.skyroom.systemtest"
   private static let file = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)!.appending(path: "word")
   private static let item: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "word"]
 

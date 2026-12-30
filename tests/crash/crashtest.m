@@ -15,7 +15,7 @@ __attribute__((noinline)) static void Throw(void) {
 }
 
 // What the Mac's Metal gets of an app that is killed while it connects: a second connection of a process whose first one
-// has ended. SimRun's libraries would open a first one, so it is a process without them.
+// has ended. SkyRoom's libraries would open a first one, so it is a process without them.
 static void SpawnConnectLate(const char *program) {
   unsetenv("DYLD_INSERT_LIBRARIES");
   pid_t pid;

@@ -5,7 +5,7 @@
 // of it, and there are none here. This stands in for its XPC service, for this one app, and keeps the state in the app's
 // container, so notifications outlive the app. What is due while the app is suspended or not running is delivered as of
 // its time once the app runs again. The app is asked for its presentation options when it is in front (nothing is drawn).
-// Asking for permission is answered as the tcc module answers: allowed, unless `simrun privacy` said no.
+// Asking for permission is answered as the tcc module answers: allowed, unless `skyroom privacy` said no.
 #import <UIKit/UIKit.h>
 #import <UserNotifications/UserNotifications.h>
 #import <CommonCrypto/CommonDigest.h>
@@ -87,7 +87,7 @@ static UNAuthorizationStatus SRStatus(void) {
       return gOptions & UNAuthorizationOptionProvisional ? UNAuthorizationStatusProvisional : UNAuthorizationStatusNotDetermined;
   }
 }
-// Settings can allow or deny an app only once it has asked. `simrun privacy` can before: as if it had asked for the usual.
+// Settings can allow or deny an app only once it has asked. `skyroom privacy` can before: as if it had asked for the usual.
 static UNAuthorizationOptions SROptions(void) {
   return gOptions ?: UNAuthorizationOptionAlert | UNAuthorizationOptionBadge | UNAuthorizationOptionSound;
 }
@@ -437,7 +437,7 @@ static void SRTimeZoneChanged(void) {
 }
 @end
 
-// ---------------------------------------------------------------- simrun push, notifications
+// ---------------------------------------------------------------- skyroom push, notifications
 static NSArray<NSString *> *SRNames(NSUInteger options) {
   NSMutableArray *names = [NSMutableArray array];
   NSArray *all = @[ @"badge", @"sound", @"alert", @"list", @"banner" ];
@@ -575,7 +575,7 @@ static void SRTap(UNNotification *n, NSDictionary *args, SRSystemReply reply) {
 static NSString *const kHidden = @"There is nothing to tap: the app was in front and didn't have the notification shown as a banner or in the list. Put it in the background first";
 static NSString *const kNoAlert = @"The payload has no alert to tap";
 static NSString *SRNotShown(void) {   // why nothing of a notification is shown, nil if it is
-  return SRAllowed() ? nil : [NSString stringWithFormat:@"Not shown: notifications are %@. Allow them with: simrun privacy %@ grant notifications",
+  return SRAllowed() ? nil : [NSString stringWithFormat:@"Not shown: notifications are %@. Allow them with: skyroom privacy %@ grant notifications",
                                                         SRStatus() == UNAuthorizationStatusDenied ? @"denied" : @"not allowed yet (the app hasn't asked)", NSBundle.mainBundle.bundleIdentifier];
 }
 static NSString *const kNothing = @"The payload has nothing to show and isn't content-available: iOS would drop it";
@@ -678,7 +678,7 @@ static void SRPush(NSDictionary *args, SRSystemReply reply) {
     }]);
     return;
   }
-  // made up, but the same for an app and profile each time. No push service knows it: `simrun push` takes none
+  // made up, but the same for an app and profile each time. No push service knows it: `skyroom push` takes none
   NSData *who = [NSHomeDirectory() dataUsingEncoding:NSUTF8StringEncoding];
   NSMutableData *token = [NSMutableData dataWithLength:CC_SHA256_DIGEST_LENGTH];
   CC_SHA256(who.bytes, (CC_LONG)who.length, token.mutableBytes);
@@ -693,7 +693,7 @@ static void SRPush(NSDictionary *args, SRSystemReply reply) {
 @end
 
 void SRNotificationsStart(void) {
-  gQueue = dispatch_queue_create("dev.simrun.system.notifications", DISPATCH_QUEUE_SERIAL);
+  gQueue = dispatch_queue_create("com.tabonx.skyroom.system.notifications", DISPATCH_QUEUE_SERIAL);
   SRTCCRegister(&kNotifications);
   dispatch_async(gQueue, ^{
     SRLoad();

@@ -1,4 +1,4 @@
-// media — `simrun addmedia`: puts photos, videos and contacts in the device's libraries, which all its apps share. The
+// media — `skyroom addmedia`: puts photos, videos and contacts in the device's libraries, which all its apps share. The
 // runtime's own assetsd and contactsd keep them (docs/system.md); the app adds them, whether or not it may itself.
 #import <Contacts/Contacts.h>
 #import <Photos/Photos.h>
@@ -65,7 +65,7 @@ static void SRAddMedia(NSArray *paths, SRSystemReply reply) {
 }
 
 void SRMediaStart(void) {
-  dispatch_queue_t queue = dispatch_queue_create("dev.simrun.media", DISPATCH_QUEUE_SERIAL);
+  dispatch_queue_t queue = dispatch_queue_create("com.tabonx.skyroom.media", DISPATCH_QUEUE_SERIAL);
   SRSystemOn(@"addmedia", ^(NSDictionary *args, SRSystemReply reply) {
     dispatch_async(queue, ^{
       SRTCCAllowAll(YES);

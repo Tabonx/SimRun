@@ -1,14 +1,14 @@
 #!/bin/zsh -f
 # check: own-server parts=home,customise,capture timeout=400 slow
-# check: covers=home:src/sim/shims/app/springboard/look.m,src/sim/shims/app/system/icons.m covers=customise:src/sim/shims/app/springboard/look.m covers=capture:src/host/simrun/capture/,src/host/simrund/session/screenshot.m
+# check: covers=home:src/sim/shims/app/springboard/look.m,src/sim/shims/app/system/icons.m covers=customise:src/sim/shims/app/springboard/look.m covers=capture:src/host/skyroom/capture/,src/host/skyroomd/session/screenshot.m
 # The app's icon on SpringBoard's Home Screen (docs/springboard.md): its alternate one, how iOS lets all of them look, and
-# simrun capture --icons.
+# skyroom capture --icons.
 set -e
 cd $TMP
 fail() { echo "FAIL $1"; exit 1 }
-same() { simrun diff --exact $1.png $2.png > /dev/null || fail "$1 differs from $2: ${3:-}" }
-differ() { simrun diff --exact $1.png $2.png > /dev/null && fail "$1 looks like $2: ${3:-}"; true }
-launch() { simrun run --detach -p $1 --set springboard=on --set home-wallpaper=#AFAEB3 $APPS/Around.app }
+same() { skyroom diff --exact $1.png $2.png > /dev/null || fail "$1 differs from $2: ${3:-}" }
+differ() { skyroom diff --exact $1.png $2.png > /dev/null && fail "$1 looks like $2: ${3:-}"; true }
+launch() { skyroom run --detach -p $1 --set springboard=on --set home-wallpaper=#AFAEB3 $APPS/Around.app }
 icon='const icon = async path => {
   const { x, y, width } = (await springboard.getByRole("element", { name: "Around", exact: true }).info({ timeout: 60000 })).frame;
   await app.waitForIdle({ quiet: 700, timeout: 10000 });
@@ -17,7 +17,7 @@ icon='const icon = async path => {
 
 if [[ ${PART:-home} == home ]]; then
 launch $PROFILE
-simrun eval Around --timeout 200 "$icon
+skyroom eval Around --timeout 200 "$icon
   await system.background();
   await icon('cake.png');
   await system.foreground();
@@ -28,10 +28,10 @@ simrun eval Around --timeout 200 "$icon
   await expect(app.getByText('icon Night')).toBeVisible();
   await system.background();
   await icon('night.png');"
-simrun quit Around
+skyroom quit Around
 
 launch $PROFILE
-simrun eval Around --timeout 200 "$icon
+skyroom eval Around --timeout 200 "$icon
   expect(objc.send(objc.send('UIApplication', 'sharedApplication'), 'alternateIconName')).toBe('Night');
   await system.background();
   await icon('relaunched.png');
@@ -47,19 +47,19 @@ simrun eval Around --timeout 200 "$icon
   await icon('black.png');
   await app.set({ 'home-wallpaper': '$PWD/night.png' });
   await icon('pictured.png');"
-simrun quit Around
-simrun run --detach -p $PROFILE-other --set springboard=on --set home-wallpaper=#AFAEB3 $APPS/Around.app
-simrun eval Around "$icon
+skyroom quit Around
+skyroom run --detach -p $PROFILE-other --set springboard=on --set home-wallpaper=#AFAEB3 $APPS/Around.app
+skyroom eval Around "$icon
   await system.background();
   await icon('other.png')"
-simrun quit Around
+skyroom quit Around
 
 cp night.png gone.png
-simrun run --detach -p $PROFILE-other --set home-wallpaper=$PWD/gone.png --set springboard=on $APPS/Around.app
+skyroom run --detach -p $PROFILE-other --set home-wallpaper=$PWD/gone.png --set springboard=on $APPS/Around.app
 rm gone.png
-simrun eval Around "await system.background(); await springboard.getByRole('element', { name: 'Around', exact: true }).waitFor({ timeout: 60000 })" ||
+skyroom eval Around "await system.background(); await springboard.getByRole('element', { name: 'Around', exact: true }).waitFor({ timeout: 60000 })" ||
   fail "a wallpaper that is gone"
-simrun quit Around
+skyroom quit Around
 
 differ cake night "the alternate icon"
 differ cake relaunched "the choice lasts"
@@ -81,13 +81,13 @@ differ black night "the wallpaper"
 differ black pictured "a picture as the wallpaper"
 
 for setting in home-wallpaper=nowhere.png home-wallpaper=/etc/hosts home-tint=orange home-tint=#FF950 home-icons=light; do
-  simrun run --detach --set $setting $APPS/SUI.app 2>&1 | grep -q "${setting%%=*} can't be ${setting#*=}; it is " || fail "$setting"
+  skyroom run --detach --set $setting $APPS/SUI.app 2>&1 | grep -q "${setting%%=*} can't be ${setting#*=}; it is " || fail "$setting"
 done
 fi
 
 if [[ ${PART:-customise} == customise ]]; then
 launch $PROFILE
-simrun eval Around --timeout 200 "
+skyroom eval Around --timeout 200 "
   const button = name => springboard.getByRole('button', { name, exact: true }).last();
   const customise = async (...choices) => {
     await app.longPress(200, 560, { duration: 1500 });
@@ -110,32 +110,32 @@ simrun eval Around --timeout 200 "
   expect(await customise(/^Use case colou?r$/)).toMatch(/^{(?=.*\"home-tint\":\"#[0-9A-F]{6}\")(?=.*\"home-icons\":\"tinted-dark\")/);
   expect(await customise(/^Use wallpaper colou?r$/)).toBe('{\"home-icons\":\"tinted-dark\"}');
   expect(await customise('Large app icons', 'Default')).toBe('{\"home-icon-size\":\"large\"}');"
-simrun quit Around
+skyroom quit Around
 fi
 
 [[ ${PART:-capture} == capture ]] || exit 0
-simrun capture --icons -o one $APPS/Around.app > out || { cat out; fail "capture --icons" }
+skyroom capture --icons -o one $APPS/Around.app > out || { cat out; fail "capture --icons" }
 names=(one/(Cake|Night)*.png(:t))
 [[ $names == "Cake-clear-dark.png Cake-clear-light.png Cake-dark.png Cake-default.png Cake-tinted-dark.png Cake-tinted-light.png Night-clear-dark.png Night-clear-light.png Night-dark.png Night-default.png Night-tinted-dark.png Night-tinted-light.png" ]] || fail "the pictures: $names"
-[[ -s one/sheet.png && -s one/simrun-capture.html ]] || fail "the sheet and the page"
+[[ -s one/sheet.png && -s one/skyroom-capture.html ]] || fail "the sheet and the page"
 differ one/Cake-default one/Night-default
-simrun capture --icons -o two --against one $APPS/Around.app -do notifications > out || { cat out; fail "dimmed by an alert" }
+skyroom capture --icons -o two --against one $APPS/Around.app -do notifications > out || { cat out; fail "dimmed by an alert" }
 cp -R $APPS/Around.app .
 plutil -replace CFBundleIcons.CFBundleAlternateIcons.Night.CFBundleIconName -string Cake Around.app/Info.plist
 codesign -f -s - Around.app 2> /dev/null
-simrun capture --icons -o two --against one Around.app > out && fail "exit status for a changed icon"
+skyroom capture --icons -o two --against one Around.app > out && fail "exit status for a changed icon"
 [[ $(print two/*-diff.png(:t)) == "Night-clear-dark-diff.png Night-clear-light-diff.png Night-dark-diff.png Night-default-diff.png Night-tinted-dark-diff.png Night-tinted-light-diff.png" ]] || { cat out; fail "what changed: $(print two/*-diff.png)" }
 
 plutil -replace CFBundleIcons.CFBundleAlternateIcons.Night.CFBundleIconName -string Night Around.app/Info.plist
 plutil -insert CFBundleIcons~ipad -json "$(plutil -extract CFBundleIcons json -o - Around.app/Info.plist)" Around.app/Info.plist
 plutil -replace CFBundleIcons -json '{ "CFBundlePrimaryIcon": { "CFBundleIconFiles": [ "Cake60x60" ] } }' Around.app/Info.plist
 codesign -f -s - Around.app 2> /dev/null
-simrun capture --icons -o pad -d 'iPad mini (A17 Pro)' Around.app > out || { cat out; fail "icons for an iPad only" }
+skyroom capture --icons -o pad -d 'iPad mini (A17 Pro)' Around.app > out || { cat out; fail "icons for an iPad only" }
 differ pad/Cake-default pad/Night-default
 differ pad/Cake-default pad/Cake-dark
 
 refused() {
-  simrun capture -o refused --icons "$@" > out 2>&1 && fail "$*"
+  skyroom capture -o refused --icons "$@" > out 2>&1 && fail "$*"
   [[ ! -e refused ]] || fail "$* left a folder"
 }
 refused $APPS/SUI.app

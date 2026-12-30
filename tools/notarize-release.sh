@@ -4,7 +4,7 @@ set -euo pipefail
 set +x
 umask 077
 
-APP=${1:?Usage: notarize-release.sh path/to/SimRun.app output.zip}
+APP=${1:?Usage: notarize-release.sh path/to/SkyRoom.app output.zip}
 OUTPUT=${2:?Supply the final zip path}
 : "${DEVELOPER_ID_P12_BASE64:?Missing signing certificate}"
 : "${DEVELOPER_ID_P12_PASSWORD:?Missing certificate password}"
@@ -16,7 +16,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LOG_DIR="$ROOT/build/notarization"
 mkdir -p "$LOG_DIR"
 rm -f "$LOG_DIR/submission.json" "$LOG_DIR/result.json" "$LOG_DIR/log.json"
-PRIVATE_DIR=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/simrun-signing.XXXXXX")
+PRIVATE_DIR=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/skyroom-signing.XXXXXX")
 SIGNING_KEYCHAIN="$PRIVATE_DIR/release.keychain-db"
 export SIGNING_KEYCHAIN
 cleanup() {

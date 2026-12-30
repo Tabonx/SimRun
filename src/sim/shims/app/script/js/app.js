@@ -70,7 +70,7 @@ const app = Object.freeze(internal.named(internal.trackAll({
   // waitForIdle({ quiet, timeout }): until no frame has been drawn for `quiet` ms (true), or `timeout` ms (false)
   waitForIdle: options => waitForIdle(options),
   // screenshot({ path, clip, scale }): the screen once it has settled, or the part { x, y, width, height } of it, into a PNG
-  // with `scale` pixels per point; a relative path is relative to simrun's directory
+  // with `scale` pixels per point; a relative path is relative to skyroom's directory
   screenshot: async ({ path, clip, scale, ...rest } = {}) => {
     const part = clip && [clip.x, clip.y, clip.width, clip.height];
     if (typeof path !== 'string' || Object.keys(rest).length || (clip !== undefined && !part?.every(Number.isFinite)) || (scale !== undefined && !(Number.isFinite(scale) && scale > 0))) {

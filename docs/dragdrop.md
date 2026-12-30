@@ -21,7 +21,7 @@ protocols. druid needs backboardd and SpringBoard, so it can't run here.
 4. **Drop.** The destination calls `requestDropWithOperation:layerContext:`, druid `performDropWithItemCollection:…` there and
    `dragEndedWithOperation:` on the source.
 
-## SimRun's version
+## SkyRoom's version
 
 The drag module (`app/drag/drag.m`) checks in both names in the app's namespace and plays druid.
 

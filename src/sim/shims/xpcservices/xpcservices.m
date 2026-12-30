@@ -1,6 +1,6 @@
 // xpcservices.dylib — the XPC services bundled in the simulator's frameworks, started for the app as launchd_sim would
-// (SIM platform). SimRun injects it first, into the app; the app's WebKit extensions and the services themselves get
-// it too, and nothing else of SimRun's: it links only Foundation.
+// (SIM platform). SkyRoom injects it first, into the app; the app's WebKit extensions and the services themselves get
+// it too, and nothing else of SkyRoom's: it links only Foundation.
 //  * com.apple.MTLCompilerService (Metal's shader compiler): launchd_sim launches
 //    Metal.framework/XPCServices/MTLCompilerService.xpc on demand. We spawn it ourselves (lazily; again after it dies)
 //    with this dylib injected (SRSpawnHelper): our xpc_main() replacement turns it into an anonymous listener and sends
@@ -73,7 +73,7 @@ static dispatch_queue_t service_queue(void) {
   static dispatch_queue_t q;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    q = dispatch_queue_create("dev.simrun.xpcservices", DISPATCH_QUEUE_SERIAL);
+    q = dispatch_queue_create("com.tabonx.skyroom.xpcservices", DISPATCH_QUEUE_SERIAL);
   });
   return q;
 }
@@ -149,7 +149,7 @@ static void my_xpc_main(void (*handler)(xpc_connection_t)) {
   // One serial queue for all peers: under launchd_sim a _MultipleInstances service (MTLCompilerService) has one
   // connection per process. Run concurrently, the iOS 26.5 compiler's LLVM crashes at random (EXC_BAD_ACCESS in
   // Specializer::specialize, EarlyCSE, PredicateInfo, ErrorHandler::reset ...).
-  dispatch_queue_t peers = dispatch_queue_create("dev.simrun.xpcservices.peers", DISPATCH_QUEUE_SERIAL);
+  dispatch_queue_t peers = dispatch_queue_create("com.tabonx.skyroom.xpcservices.peers", DISPATCH_QUEUE_SERIAL);
   xpc_connection_set_event_handler(l, ^(xpc_object_t peer) {
     if (xpc_get_type(peer) != XPC_TYPE_CONNECTION) {
       return;
@@ -169,7 +169,7 @@ static char *my_container_system_path(const char *identifier, uint64_t *error) {
   if (SRProcessRole() != SRRoleXPCService) {
     return container_system_path_for_identifier(identifier, error);
   }
-  NSString *path = [@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SimRun/Services" stringByAppendingPathComponent:@(getprogname())]];
+  NSString *path = [@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SkyRoom/Services" stringByAppendingPathComponent:@(getprogname())]];
   [NSFileManager.defaultManager createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:NULL];
   return strdup(path.fileSystemRepresentation);
 }
@@ -200,7 +200,7 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
 // LaunchServices is every profile's and has the containers of the one that ran the app last. SpringBoard and
 // those it works with take their own app's.
 static void use_own_containers(void) {
-  NSDictionary *app = [NSDictionary dictionaryWithContentsOfFile:@(getenv("SIMRUN_SHELL_APP") ?: "")];
+  NSDictionary *app = [NSDictionary dictionaryWithContentsOfFile:@(getenv("SKYROOM_SHELL_APP") ?: "")];
   if (!app) {
     return;
   }
@@ -234,7 +234,7 @@ static void use_own_containers(void) {
 // Metal keeps compiled shaders in each app's container, so every new profile compiles UIKit's again. One folder serves all.
 static void share_shaders(void) {
   void (*set_path)(NSString *) = dlsym(RTLD_DEFAULT, "MTLSetShaderCachePath");
-  const char *path = getenv("SIMRUN_SHADERS");
+  const char *path = getenv("SKYROOM_SHADERS");
   if (set_path && path && strcmp(getenv("SANDBOX") ?: "", "1")) {   // a confined app writes nothing that others read
     set_path(@(path));
   }

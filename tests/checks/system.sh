@@ -6,17 +6,17 @@
 # check: covers=SwiftUI:src/sim/shims/app/system/links.m covers=UIKit:src/sim/shims/app/system/links.m
 # check: covers=Location:src/sim/shims/app/system/location.m,src/sim/shims/locationd/
 # check: covers=Library:src/sim/shims/app/system/media.m,src/sim/shims/app/system/privacy.m,src/sim/shims/app/tcc/,src/sim/shims/tccd/
-# check: covers=Library:src/host/simrund/sim2host/privacyhost,include/privacy.h covers=Notifications:src/sim/shims/app/system/notifications.m
-# check: covers=Settings:src/sim/shims/app/settings/ covers=StatusBar:src/sim/shims/app/statusbar/,src/host/simrund/device/environment
+# check: covers=Library:src/host/skyroomd/sim2host/privacyhost,include/privacy.h covers=Notifications:src/sim/shims/app/system/notifications.m
+# check: covers=Settings:src/sim/shims/app/settings/ covers=StatusBar:src/sim/shims/app/statusbar/,src/host/skyroomd/device/environment
 # check: covers=Purchases:src/sim/shims/app/system/store.m,src/sim/simstore/,src/sim/shims/storekitd/
 # check: covers=BackgroundTasks:src/sim/shims/app/system/tasks.m covers=Web:src/sim/shims/app/webkit/,src/sim/shims/app/system/viewservices.m
 # check: covers=Page:src/sim/shims/app/webkit/,src/sim/shims/app/script/web.m,src/sim/shims/app/script/axweb.m,src/sim/shims/app/script/js/web
 # check: covers=WebInspector:src/sim/shims/webinspectord/ covers=Widgets:src/sim/shims/app/system/widgets.m,src/sim/shims/widgets/
-# check: covers=WithoutWidgets:src/sim/shims/app/system/widgets.m covers=src/host/simrun/system.m,src/host/simrund/server/system.m
+# check: covers=WithoutWidgets:src/sim/shims/app/system/widgets.m covers=src/host/skyroom/system.m,src/host/skyroomd/server/system.m
 # check: covers=Intents:src/sim/common/record.m,src/sim/shims/app/system/record.m covers=Widgets:src/sim/common/record.m,src/sim/shims/app/system/record.m
 # check: covers=Location:src/sim/common/record.m,src/sim/shims/app/system/installed.m
-# check: covers=SchemePurchases:src/sim/common/store.m,src/host/simrund/server/system.m covers=Purchases:src/sim/common/store.m,src/sim/common/record.m,src/sim/shims/app/system/installed.m
-# check: covers=WebInspector:src/host/simrund/server/simns.m
-# check: covers=tests/cli/simrun.py
+# check: covers=SchemePurchases:src/sim/common/store.m,src/host/skyroomd/server/system.m covers=Purchases:src/sim/common/store.m,src/sim/common/record.m,src/sim/shims/app/system/installed.m
+# check: covers=WebInspector:src/host/skyroomd/server/simns.m
+# check: covers=tests/cli/skyroom.py
 # What the system does for an app: links, notifications, tasks, widgets, purchases, places (docs/system.md).
 exec python3 -m unittest discover -s $ROOT/tests/system "$@"

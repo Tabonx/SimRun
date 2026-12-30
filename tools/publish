@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Makes this commit the `simrun` that everyone on this Mac runs, and its skill the one that agents read.
-# A SimRun in use keeps its version until its last app quits (FollowServer in src/host/simrun/client.m), and `previous` is
+# Makes this commit the `skyroom` that everyone on this Mac runs, and its skill the one that agents read.
+# A SkyRoom in use keeps its version until its last app quits (FollowServer in src/host/skyroom/client.m), and `previous` is
 # the version before this one, to go back to.
 set -e
 root=${0:A:h:h}
-share=${SIMRUN_PUBLISH_HOME:-$HOME}/.local/share/simrun
+share=${SKYROOM_PUBLISH_HOME:-$HOME}/.local/share/skyroom
 home=${share:h:h:h}
 cd $root
 fail() { print -u2 "publish: $*"; exit 1; }
@@ -15,13 +15,13 @@ if [[ -L $share/current ]]; then
   git merge-base --is-ancestor ${before:t} HEAD || fail "${before:t} is published and not part of this branch: merge it first"
 fi
 make -j4 core RELEASE=1
-is() { plutil -extract $1 raw build/release/SimRun.app/Contents/Info.plist; }
-[[ $(is CFBundleIdentifier) == dev.simrun.SimRun && $(is CFBundleName) == SimRun ]] ||
-  fail "this is $(is CFBundleIdentifier), called $(is CFBundleName): the settings, permissions and data of dev.simrun.SimRun, called SimRun, would be lost"
+is() { plutil -extract $1 raw build/release/SkyRoom.app/Contents/Info.plist; }
+[[ $(is CFBundleIdentifier) == com.tabonx.skyroom && $(is CFBundleName) == SkyRoom ]] ||
+  fail "this is $(is CFBundleIdentifier), called $(is CFBundleName): the settings, permissions and data of com.tabonx.skyroom, called SkyRoom, would be lost"
 if [[ ! -d $share/versions/$version ]]; then
   rm -rf $share/versions/$version.partial
   mkdir -p $share/versions
-  ditto build/release/SimRun.app $share/versions/$version.partial/SimRun.app
+  ditto build/release/SkyRoom.app $share/versions/$version.partial/SkyRoom.app
   mv $share/versions/$version.partial $share/versions/$version
 fi
 if [[ -n $before && ${before:t} != $version ]]; then
@@ -31,16 +31,16 @@ previous=${${:-$share/previous}:A:t}
 ln -sfn versions/$version $share/current.next
 mv -fh $share/current.next $share/current
 mkdir -p $home/.local/bin
-ln -sf ../share/simrun/current/SimRun.app/Contents/Helpers/simrun $home/.local/bin/simrun
+ln -sf ../share/skyroom/current/SkyRoom.app/Contents/Helpers/skyroom $home/.local/bin/skyroom
 for agent in .claude .codex .gemini/config; do
   [[ -d $home/$agent ]] || continue
   mkdir -p $home/$agent/skills
-  ln -sfn $share/current/SimRun.app/Contents/Resources/skills/simrun $home/$agent/skills/simrun
+  ln -sfn $share/current/SkyRoom.app/Contents/Resources/skills/skyroom $home/$agent/skills/skyroom
 done
 for old in $share/versions/*(/N); do
   [[ ${old:t} == ($version|$previous) ]] || pgrep -qf $old/ || rm -rf $old
 done
-print "published $version: $home/.local/bin/simrun"
+print "published $version: $home/.local/bin/skyroom"
 if [[ -d $share/previous && $previous != $version ]]; then
   print -r "to go back to $previous: ln -sfn versions/$previous ${(q)share}/current"
 fi

@@ -1,8 +1,8 @@
 # SpringBoard around an app
 
-With `springboard=on` SimRun runs the runtime's own SpringBoard for the app: permission alerts, banners, the Home Screen with
+With `springboard=on` SkyRoom runs the runtime's own SpringBoard for the app: permission alerts, banners, the Home Screen with
 widgets, Live Activities, the Lock Screen, Notification Center and Control Center. How to use them is in the skill's
-[ios.md](../skills/simrun/reference/ios.md). UI tests have it on.
+[ios.md](../skills/skyroom/reference/ios.md). UI tests have it on.
 
 It starts only when the app first needs it. That takes about 5 s, 8 s in a new data directory, and 15 s once per runtime on a Mac.
 It works on iOS 26.5, 27.2 and 27.3.
@@ -22,7 +22,7 @@ shows the Home Screen, the Lock Screen or the app.
    in which SpringBoard restarts processes that never come up here.
 3. A touch goes to whoever drew the topmost context under it. SpringBoard's system gestures see every touch and take it when they
    recognize one (`content.m`).
-4. Its data is in the app's container (`Library/SimRun/SpringBoard`), so each app and profile has its own SpringBoard, which ends
+4. Its data is in the app's container (`Library/SkyRoom/SpringBoard`), so each app and profile has its own SpringBoard, which ends
    with the app.
 
 - SpringBoard wants daemons that would confuse an app, such as lsd and installd. simns shows them to it and its helpers only
@@ -43,16 +43,16 @@ shows the Home Screen, the Lock Screen or the app.
   it for its accessibility elements.
 - chronod keeps its database among the shared resources. It gets one of its own, or the chronods of several apps would wait for
   each other's lock, and SpringBoard for them.
-- The menu of the app's icon doesn't change while it is open. So `simrun background` returns once chronod has asked the extension
+- The menu of the app's icon doesn't change while it is open. So `skyroom background` returns once chronod has asked the extension
   for its widgets, 1 to 7 s, 15 s at most.
 - iOS 26 starts an extension without a container, so `runningboardd.dylib` names it.
 
 ## The app's icon
 
-`look.m` gives SpringBoard the alternate icon and the look of all icons (`simrun set home-…`). Over the same wallpaper, the
+`look.m` gives SpringBoard the alternate icon and the look of all icons (`skyroom set home-…`). Over the same wallpaper, the
 pictures are the Simulator's pixel for pixel on iOS 27.3. Only in Tinted Light, 0.2 % of the pixels differ, by 2 of 255 at most.
 
-- lsd keeps one alternate icon for all profiles. So the name stays in the app's container (`Library/SimRun/AlternateIcon`), and
+- lsd keeps one alternate icon for all profiles. So the name stays in the app's container (`Library/SkyRoom/AlternateIcon`), and
   SpringBoard draws that icon itself instead of asking iconservicesagent, which would ask lsd.
 - iOS changes the icon, then tells the user. The app's call returns once they tap OK. Without `springboard=on` it returns at once.
 - PosterBoard would keep the look and the wallpaper. `look.m` answers for it from the settings, and what the user chooses in
@@ -65,7 +65,7 @@ pictures are the Simulator's pixel for pixel on iOS 27.3. Only in Tinted Light, 
 
 - lsd needs 10 s of processor time for the runtime's 700 apps, and has containermanagerd make a container for each. What doesn't
   depend on the data directory it saves as `SystemDataOnly-<database>`. `lsd.dylib` keeps the first of those for the Mac
-  (`SIMRUN_LAUNCH_SERVICES`), for each build of a runtime and its path.
+  (`SKYROOM_LAUNCH_SERVICES`), for each build of a runtime and its path.
 - It is one for all profiles and has the container of the profile that ran last. SpringBoard and its helpers therefore take
   containers from the app's own record (`xpcservices.dylib`).
 

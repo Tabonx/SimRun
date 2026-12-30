@@ -5,7 +5,7 @@
 	<key>CFBundleExecutable</key>
 	<string>Showcase</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.simrun.showcase</string>
+	<string>com.tabonx.skyroom.showcase</string>
 	<key>CFBundleName</key>
 	<string>Showcase</string>
 	<key>CFBundleDisplayName</key>

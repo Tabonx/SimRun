@@ -1,4 +1,4 @@
-// The photo library and the contacts, for `simrun addmedia` and `simrun privacy`, and the types of files.
+// The photo library and the contacts, for `skyroom addmedia` and `skyroom privacy`, and the types of files.
 import Contacts
 import Photos
 import SwiftUI
@@ -53,7 +53,7 @@ enum Library {
 
   static func types() {
     let jpg = UTType(filenameExtension: "jpg")
-    let own = UTType("dev.simrun.cake")
+    let own = UTType("com.tabonx.skyroom.cake")
     let file = URL.temporaryDirectory.appending(path: "a.PDF")
     try? Data().write(to: file)
     let read = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType

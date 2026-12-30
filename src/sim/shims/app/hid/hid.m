@@ -84,7 +84,7 @@ static void SRHIDStartReceiver(void) {
     }
     mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &gRecvPort);
     mach_port_insert_right(mach_task_self(), gRecvPort, gRecvPort, MACH_MSG_TYPE_MAKE_SEND);
-    dispatch_queue_t q = dispatch_queue_create("dev.simrun.hid.receiver", DISPATCH_QUEUE_SERIAL);
+    dispatch_queue_t q = dispatch_queue_create("com.tabonx.skyroom.hid.receiver", DISPATCH_QUEUE_SERIAL);
     dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, gRecvPort, 0, q);
     dispatch_source_set_event_handler(src, ^{
       union {

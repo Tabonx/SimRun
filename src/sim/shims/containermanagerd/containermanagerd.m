@@ -1,7 +1,7 @@
 // containermanagerd.dylib — loaded into containermanagerd, the container manager
 // (simns inserts it: SIMNS_DAEMON_INSERT).
 //
-// SimRun keeps each app's data container in containermanagerd's folder for them (<data>/Containers/Data/Application/
+// SkyRoom keeps each app's data container in containermanagerd's folder for them (<data>/Containers/Data/Application/
 // <bundle ID>, environment.m), none of them made by containermanagerd, which deletes such a directory (moves it to
 // Library/Caches/com.apple.containermanagerd/Dead/, then removes it) in two places:
 //   * when it starts (-[MCMClientConnection rebootContainerManagerSetup]), -_cleanupOrphanedDataForDirectories:
@@ -24,11 +24,11 @@ __attribute__((constructor)) static void Init(void) {
   // Without these methods nothing would keep containermanagerd from deleting apps' data: it doesn't run then, and app groups don't work.
   if (!SRReplace(objc_getClass("MCMClientConnection"), sel_registerName("_cleanupOrphanedDataForDirectories:containerClass:forUserIdentity:"),
                  ^id(id connection, id directories, unsigned long long containerClass, id user) {
-                   LOG("not cleaning up orphaned data (container class %llu): SimRun's app containers are there", containerClass);
+                   LOG("not cleaning up orphaned data (container class %llu): SkyRoom's app containers are there", containerClass);
                    return nil;
                  }) ||
       !SRReplace(objc_getClass("MCMContainerClassCache"), sel_registerName("_handleUnrecoverableCorruptContainerPath:"), ^id(id cache, id path) {
-        LOG("not deleting %s, which has no container metadata: a SimRun app container", [[path description] UTF8String]);
+        LOG("not deleting %s, which has no container metadata: a SkyRoom app container", [[path description] UTF8String]);
         return nil;
       })) {
     LOG("containermanagerd would delete apps' data, so it is not run");

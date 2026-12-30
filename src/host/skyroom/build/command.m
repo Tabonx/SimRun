@@ -1,0 +1,262 @@
+// skyroom build: which way to build, xcodebuild when the project itself changed, and what came of it.
+#import "build.h"
+#include <mach-o/dyld.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/file.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+
+static NSString *OwnExecutable(void) {
+  char path[PATH_MAX], real[PATH_MAX];
+  uint32_t length = sizeof path;
+  _NSGetExecutablePath(path, &length);
+  return @(realpath(path, real) ?: path);
+}
+
+static BOOL Address(SRRecording *recording, struct sockaddr_un *address) {
+  *address = (struct sockaddr_un){.sun_family = AF_UNIX};
+  return strlcpy(address->sun_path, [recording.folder stringByAppendingPathComponent:@"socket"].fileSystemRepresentation, sizeof address->sun_path) < sizeof address->sun_path;
+}
+
+static int ConnectBuilder(SRRecording *recording) {
+  struct sockaddr_un address;
+  int fd = Address(recording, &address) ? socket(AF_UNIX, SOCK_STREAM, 0) : -1;
+  if (fd >= 0 && connect(fd, (struct sockaddr *)&address, sizeof address)) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+// The process that keeps the build service; it can be asked at once, for its socket is made here.
+static void StartBuilder(SRRecording *recording) {
+  struct sockaddr_un address;
+  if (!Address(recording, &address)) {
+    return;
+  }
+  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  unlink(address.sun_path);
+  if (bind(fd, (struct sockaddr *)&address, sizeof address) || listen(fd, 8)) {
+    return;
+  }
+  posix_spawn_file_actions_t files;
+  posix_spawnattr_t attributes;
+  posix_spawn_file_actions_init(&files);
+  posix_spawn_file_actions_adddup2(&files, fd, 0);
+  posix_spawn_file_actions_addopen(&files, 1, "/dev/null", O_WRONLY, 0);
+  posix_spawn_file_actions_addopen(&files, 2, [recording.folder stringByAppendingPathComponent:@"builder.log"].fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  posix_spawnattr_init(&attributes);
+  posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSID);
+  extern char **environ;
+  char *argv[] = {"skyroom", "build-server", (char *)recording.folder.fileSystemRepresentation, NULL};
+  pid_t pid;
+  posix_spawn(&pid, OwnExecutable().fileSystemRepresentation, &files, &attributes, argv, environ);
+  posix_spawn_file_actions_destroy(&files);
+  posix_spawnattr_destroy(&attributes);
+  close(fd);
+}
+
+static NSDictionary *AskBuilder(SRRecording *recording) {
+  for (int attempt = 0; attempt < 2; attempt++) {
+    int fd = ConnectBuilder(recording);
+    if (fd < 0) {
+      StartBuilder(recording);
+      fd = ConnectBuilder(recording);
+    }
+    if (fd < 0) {
+      break;
+    }
+    NSData *answer = write(fd, "b", 1) == 1 ? [[[NSFileHandle alloc] initWithFileDescriptor:fd] readDataToEndOfFile] : nil;
+    close(fd);
+    if (answer.length) {   // none: it ended just now, for it had nothing to do
+      return [NSJSONSerialization JSONObjectWithData:answer options:0 error:nil];
+    }
+  }
+  return @{ @"problem" : @"the process that keeps the build service doesn't start" };
+}
+
+static void EndBuilder(SRRecording *recording) {
+  int fd = ConnectBuilder(recording);
+  char end;
+  if (fd >= 0) {
+    write(fd, "q", 1);
+    read(fd, &end, 1);
+    close(fd);
+  }
+}
+
+// ---------------------------------------------------------------- xcodebuild
+static pid_t gChild;
+
+static void PassOn(int signal) {
+  kill(gChild, signal);
+}
+
+static NSArray<NSDictionary *> *DiagnosticsIn(NSString *log) {
+  NSMutableOrderedSet<NSDictionary *> *found = [NSMutableOrderedSet orderedSet];
+  NSRegularExpression *line = [NSRegularExpression regularExpressionWithPattern:@"^(?:(/.*?):(?:(\\d+):(?:(\\d+):)?)? |(?:xcodebuild|ld|clang|clang\\+\\+): )?(error|warning): (.*)$"
+                                                                        options:NSRegularExpressionAnchorsMatchLines
+                                                                          error:nil];
+  for (NSTextCheckingResult *match in [line matchesInString:log options:0 range:NSMakeRange(0, log.length)]) {
+    NSString * (^part)(NSUInteger) = ^(NSUInteger i) {
+      return [match rangeAtIndex:i].location == NSNotFound ? nil : [log substringWithRange:[match rangeAtIndex:i]];
+    };
+    NSMutableDictionary *diagnostic = [@{ @"kind" : part(4), @"message" : part(5) } mutableCopy];
+    diagnostic[@"path"] = part(1);
+    diagnostic[@"line"] = part(2) ? @(part(2).integerValue) : nil;
+    diagnostic[@"column"] = part(3) ? @(part(3).integerValue) : nil;
+    [found addObject:diagnostic];
+  }
+  return found.array;
+}
+
+static NSDictionary *RunXcodebuild(SRRecording *recording) {
+  NSString *recorder = [recording.folder stringByAppendingPathComponent:SRRecorderName];
+  NSString *log = [recording.folder stringByAppendingPathComponent:@"xcodebuild.log"];
+  [NSFileManager.defaultManager removeItemAtPath:recorder error:nil];
+  [NSFileManager.defaultManager createSymbolicLinkAtPath:recorder withDestinationPath:OwnExecutable() error:nil];
+  [recording forget];
+  NSDate *started = NSDate.date;
+  NSMutableArray<NSString *> *command = [NSMutableArray arrayWithObject:@"/usr/bin/xcodebuild"];
+  [command addObjectsFromArray:recording.arguments];
+  char *argv[command.count + 1];
+  for (NSUInteger i = 0; i < command.count; i++) {
+    argv[i] = strdup(command[i].UTF8String);
+  }
+  argv[command.count] = NULL;
+  setenv("SWBBUILDSERVICE_PATH", recorder.fileSystemRepresentation, 1);
+  setenv("SWIFT_DETERMINISTIC_HASHING", "1", 1);   // else xcodebuild orders the project's files in another way each time and plans again
+  posix_spawn_file_actions_t files;
+  posix_spawn_file_actions_init(&files);
+  posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0);
+  posix_spawn_file_actions_addopen(&files, 1, log.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  posix_spawn_file_actions_adddup2(&files, 1, 2);
+  extern char **environ;
+  int status = 1, failed = posix_spawn_file_actions_addchdir_np(&files, recording.directory.fileSystemRepresentation);
+  if (!failed) {
+    failed = posix_spawn(&gChild, argv[0], &files, NULL, argv, environ);
+  }
+  posix_spawn_file_actions_destroy(&files);
+  if (!failed) {
+    signal(SIGINT, PassOn);
+    signal(SIGTERM, PassOn);
+    while (waitpid(gChild, &status, 0) < 0 && errno == EINTR) {
+    }
+    signal(SIGINT, SIG_DFL);
+    signal(SIGTERM, SIG_DFL);
+  }
+  unsetenv("SWBBUILDSERVICE_PATH");
+  BOOL lacksTestRun = status && [recording.arguments containsObject:@"build-for-testing"];   // xcodebuild itself writes it, at the end
+  if (!lacksTestRun) {
+    [recording finishSince:started];
+  }
+  NSString *said = [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil] ?: @"";
+  NSArray<NSDictionary *> *diagnostics = DiagnosticsIn(said);
+  BOOL explained = [[diagnostics valueForKey:@"kind"] containsObject:@"error"];
+  return @{ @"status" : @(status != 0), @"diagnostics" : diagnostics, @"log" : log,
+            @"failed" : status && !explained ? @[ [LogTail(log, 30) componentsJoinedByString:@"\n"] ] : @[] };
+}
+
+// ---------------------------------------------------------------- the command
+NSDictionary *SRBuild(SRRecording *recording) {
+  NSDate *began = NSDate.date;
+  int lock = open([recording.folder stringByAppendingPathComponent:@"lock"].fileSystemRepresentation, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+  flock(lock, LOCK_EX);
+  recording = [SRRecording recordingOf:recording.arguments in:recording.directory];   // another one may have built while we waited
+  NSString *reason = recording.outdated;
+  NSDictionary *result = reason ? nil : AskBuilder(recording);
+  reason = reason ?: result[@"problem"];
+  if (reason) {
+    EndBuilder(recording);
+    result = RunXcodebuild(recording);
+    if (!recording.outdated) {
+      StartBuilder(recording);
+    }
+  }
+  [recording used];
+  if (![result[@"status"] intValue]) {
+    [recording builtSince:began];
+    if (recording.products.length) {
+      Ask(@{ @"action" : @"built", @"products" : recording.products }, NO, 2, nil);
+    }
+  }
+  close(lock);
+  NSMutableDictionary *answer = [result mutableCopy];
+  answer[@"seconds"] = @(-began.timeIntervalSinceNow);
+  answer[@"xcodebuild"] = reason;
+  return answer;
+}
+
+void SRPrintDiagnostics(NSDictionary *result) {
+  NSMutableOrderedSet<NSString *> *lines = [NSMutableOrderedSet orderedSet];
+  BOOL explained = NO;
+  for (NSDictionary *diagnostic in result[@"diagnostics"]) {
+    NSString *path = diagnostic[@"path"], *place = path ? [path stringByAppendingString:@":"] : @"";
+    if ([path containsString:@"/SourcePackages/"] && ![diagnostic[@"kind"] isEqual:@"error"]) {
+      continue;
+    }
+    for (NSString *key in @[ @"line", @"column" ]) {
+      place = diagnostic[key] ? [place stringByAppendingFormat:@"%@:", diagnostic[key]] : place;
+    }
+    explained = explained || [diagnostic[@"kind"] isEqual:@"error"];
+    [lines addObject:[NSString stringWithFormat:@"%@%@%@: %@", place, place.length ? @" " : @"", diagnostic[@"kind"], diagnostic[@"message"]]];
+  }
+  if (!explained) {
+    [lines addObjectsFromArray:result[@"failed"]];
+  }
+  if (lines.count) {
+    Print([lines.array componentsJoinedByString:@"\n"]);
+  }
+}
+
+// What xcodebuild can do and the service alone can't.
+static NSString *Unsupported(NSArray<NSString *> *arguments) {
+  NSSet *actions = [NSSet setWithObjects:@"test", @"test-without-building", @"archive", @"analyze", @"install", @"installsrc", @"installapi", @"clean", @"docbuild", nil];
+  for (NSUInteger i = 0; i < arguments.count; i++) {
+    BOOL value = i && [arguments[i - 1] hasPrefix:@"-"];
+    if ((!value && [actions containsObject:arguments[i]]) || [arguments[i] isEqualToString:@"-resultBundlePath"]) {
+      return [NSString stringWithFormat:@"skyroom build only builds (build, build-for-testing), use xcodebuild for %@", arguments[i]];
+    }
+  }
+  return nil;
+}
+
+static int Build(NSMutableDictionary *options, NSMutableArray<NSString *> *arguments) {
+  NSString *here = NSFileManager.defaultManager.currentDirectoryPath, *problem = Unsupported(arguments);
+  if (problem) {
+    return FailWith(Error(@"usage", @"%@", problem), nil);
+  }
+  SRRecording *recording = arguments.count ? [SRRecording recordingOf:arguments in:here] : [SRRecording recordingFor:^BOOL(SRRecording *other) {
+    NSString *project = [other.request[@"containerPath"] stringByDeletingLastPathComponent];
+    return [other.directory isEqualToString:here] || (project && [[AbsolutePath(here) stringByAppendingString:@"/"] hasPrefix:[AbsolutePath(project) stringByAppendingString:@"/"]]);
+  }];
+  if (!recording) {
+    return FailWith(Error(@"usage", @"nothing was built here with skyroom yet: pass xcodebuild's arguments the first time, as in\n"
+                                    @"  skyroom build -project App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator'"), nil);
+  }
+  NSDictionary *result = SRBuild(recording);
+  BOOL failed = [result[@"status"] intValue] != 0;
+  NSString *seconds = [NSString stringWithFormat:@"%.1f s", [result[@"seconds"] doubleValue]];
+  if (gJSON) {
+    NSMutableDictionary *answer = [@{ @"status" : failed ? @"failed" : @"succeeded", @"ms" : @(lround([result[@"seconds"] doubleValue] * 1000)),
+                                      @"diagnostics" : result[@"diagnostics"], @"output" : result[@"failed"], @"products" : recording.products ?: @"" } mutableCopy];
+    answer[@"xcodebuild"] = result[@"xcodebuild"];
+    answer[@"log"] = result[@"log"];
+    PrintJSON(answer);
+    return failed ? kFailed : kOK;
+  }
+  SRPrintDiagnostics(result);
+  NSString *how = result[@"xcodebuild"] ? [NSString stringWithFormat:@" with xcodebuild, for %@ (log: %@)", result[@"xcodebuild"], result[@"log"]] : @"";
+  Print([NSString stringWithFormat:@"%@ %@%@.", failed ? @"The build failed after" : @"Built in", seconds, how]);
+  return failed ? kFailed : kOK;
+}
+const Command BuildCommand = {
+  .name = @"build",
+  .does = @"build as xcodebuild does, in a fraction of the time",
+  .synopsis = @"[<xcodebuild arguments>]",
+  .help = @"Build as xcodebuild does with these arguments (build or build-for-testing), but only once with xcodebuild itself: after that Xcode's build service is asked directly, which takes a fraction of the time. Prints errors and warnings only. Without arguments: what was last built in this directory.",
+  .most = kAny,
+  .passesAll = YES,
+  .run = Build,
+};

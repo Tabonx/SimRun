@@ -1,9 +1,9 @@
-"""simrun widgets: SystemTest's widget extension, SystemWidgets, drawn into images (docs/system.md)."""
+"""skyroom widgets: SystemTest's widget extension, SystemWidgets, drawn into images (docs/system.md)."""
 import os
 import tempfile
 import unittest
 
-from system import AppTest, pixel, simrun, simrun_json
+from system import AppTest, pixel, skyroom, skyroom_json
 
 
 class Widgets(AppTest):
@@ -13,12 +13,12 @@ class Widgets(AppTest):
         self.addCleanup(self.images.cleanup)
 
     def draw(self, *options, status=0):
-        got, value = simrun_json("widgets", self.app, "-o", self.images.name, *options)
+        got, value = skyroom_json("widgets", self.app, "-o", self.images.name, *options)
         self.assertEqual(got, status, value)
         return value
 
     def test_list(self):
-        _, value = simrun_json("widgets", self.app)
+        _, value = skyroom_json("widgets", self.app)
         colors, broken, _ = value["widgets"]
         self.assertEqual((colors["kind"], colors["name"], colors["description"]), ("colors", "Colors", "Red, then blue"))
         self.assertEqual((colors["families"], broken["families"]), (["small", "medium", "extraLarge", "circular"], ["large"]))
@@ -42,11 +42,11 @@ class Widgets(AppTest):
         self.assertEqual(pixel(timeline["entries"][0]["path"], 0.2, 0.2)[0], (1431, 684))
 
     def test_shares_the_profile_of_the_app(self):
-        self.addCleanup(simrun, "profiles", "delete", self.app, "other")
+        self.addCleanup(skyroom, "profiles", "delete", self.app, "other")
         for write in [True, False]:
             for profile in ["default", "other"]:
                 self.launch("-p", profile, **({"WORD": profile} if write else {}))
-                shared = simrun_json("widgets", self.app)[1]["widgets"][2]["description"]
+                shared = skyroom_json("widgets", self.app)[1]["widgets"][2]["description"]
                 self.assertEqual(shared, f"file {profile}, defaults {profile}, keychain {profile}")
 
     def test_the_clock_of_the_app(self):
@@ -64,7 +64,7 @@ class Widgets(AppTest):
 
     def test_extension_crashes(self):
         self.assertIn("exited (Trace/BPT trap", self.do("widgets", "-o", self.images.name, "--kind", "broken", status=1))
-        self.assertEqual(simrun_json("widgets", self.app, "-o", self.images.name, "--kind", "broken")[0], 1)
+        self.assertEqual(skyroom_json("widgets", self.app, "-o", self.images.name, "--kind", "broken")[0], 1)
         self.assertEqual(self.draw("--kind", "colors", "--limit", "1")["widgets"][0]["kind"], "colors")
 
 

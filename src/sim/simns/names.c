@@ -1,11 +1,11 @@
-// simns — minimal launchd_sim replacement (SIM platform). SimRun runs it as `simns --serve`.
+// simns — minimal launchd_sim replacement (SIM platform). SkyRoom runs it as `simns --serve`.
 // Serves the launchd XPC-pipe protocol on namespace ports that become the apps' TASK_BOOTSTRAP_PORT.
 // Sim libxpc only checks that XPC_SIMULATOR_LAUNCHD_NAME is set and then uses the bootstrap special port.
 //   request: msgh_id 0x40000000|routine (wants reply) / 0x10000000|routine, body = serialized xpc dictionary
 //   routines: 204 register {name,port}  206 check_in {name}->{port:recv}  207 look_up {name}->{port}  712 attrs {pid} (none)
 //             403/406 event publisher (notifyd)   804 endpoint lookup {name}->{port}   805 listener check-in {name}->{port:recv}
-// Control port (simns_proto.h): SimRun registers names (host-side sim2host services) and makes per-app namespaces.
-// Env: SIMNS_SIMBOX (the path of simbox, by way of which daemons start: loading.h), SIMNS_HOST_SLOT (mach_ports_lookup slot of SimRun's port; simns sends SIMNS_MSG_HELLO with the control port
+// Control port (simns_proto.h): SkyRoom registers names (host-side sim2host services) and makes per-app namespaces.
+// Env: SIMNS_SIMBOX (the path of simbox, by way of which daemons start: loading.h), SIMNS_HOST_SLOT (mach_ports_lookup slot of SkyRoom's port; simns sends SIMNS_MSG_HELLO with the control port
 //      there and waits for SIMNS_MSG_READY), SIMNS_LOG, SIMNS_QUIET.
 #include "simns.h"
 #include <dispatch/dispatch.h>
@@ -589,9 +589,9 @@ static void *serve(void *arg) {
 }
 
 int main(int argc, char **argv) {
-  // shared server: apps are spawned by SimRun with SIMNS_MSG_NEW_NS namespaces
+  // shared server: apps are spawned by SkyRoom with SIMNS_MSG_NEW_NS namespaces
   if (argc != 2 || strcmp(argv[1], "--serve")) {
-    fprintf(stderr, "usage: simns --serve (run by SimRun)\n");
+    fprintf(stderr, "usage: simns --serve (run by SkyRoom)\n");
     return 2;
   }
   pid_t parent = getppid();
@@ -614,7 +614,7 @@ int main(int argc, char **argv) {
   pthread_t th;
   pthread_create(&th, NULL, serve, NULL);
 
-  // the daemons' environment: ours, in the namespace. Loaded before saying hello: SimRun may look a daemon's service up
+  // the daemons' environment: ours, in the namespace. Loaded before saying hello: SkyRoom may look a daemon's service up
   // (SIMNS_MSG_LOOKUP) as soon as it is ready
   int envc = 0;
   while (environ[envc]) {
@@ -628,13 +628,13 @@ int main(int argc, char **argv) {
     }
     gChildEnv[k++] = environ[i];
   }
-  gChildEnv[k++] = "XPC_SIMULATOR_LAUNCHD_NAME=dev.simrun.simns";
+  gChildEnv[k++] = "XPC_SIMULATOR_LAUNCHD_NAME=com.tabonx.skyroom.simns";
   gChildEnv[k++] = "XPC_FLAGS=0x0";  // sim posix_spawn would add XPC_FLAGS=0x2 (null-bootstrap mode) otherwise
   load_daemons();
 
   const char *slot = getenv("SIMNS_HOST_SLOT");
   if (!slot) {
-    fprintf(stderr, "simns: no SIMNS_HOST_SLOT (run by SimRun)\n");
+    fprintf(stderr, "simns: no SIMNS_HOST_SLOT (run by SkyRoom)\n");
     return 2;
   }
   {

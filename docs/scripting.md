@@ -1,6 +1,6 @@
-# How `simrun eval` works
+# How `skyroom eval` works
 
-The API is described once, in the skill: [api.md](../skills/simrun/reference/api.md). This is what is behind it, in
+The API is described once, in the skill: [api.md](../skills/skyroom/reference/api.md). This is what is behind it, in
 `shims/app/script/`.
 
 ## The way of a script

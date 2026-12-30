@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleName</key><string>SimRun</string>
-	<key>CFBundleDisplayName</key><string>SimRun</string>
-	<key>CFBundleIdentifier</key><string>dev.simrun.SimRun</string>
-	<key>CFBundleExecutable</key><string>SimRun</string>
+	<key>CFBundleName</key><string>SkyRoom</string>
+	<key>CFBundleDisplayName</key><string>SkyRoom</string>
+	<key>CFBundleIdentifier</key><string>com.tabonx.skyroom</string>
+	<key>CFBundleExecutable</key><string>SkyRoom</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>0.1</string>
 	<key>CFBundleVersion</key><string>1</string>
@@ -15,9 +15,9 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key><string>Run iOS Simulator apps directly on your Mac.</string>
-	<key>NSCameraUsageDescription</key><string>Apps running in SimRun capture photos and video from the Mac's camera.</string>
-	<key>NSMicrophoneUsageDescription</key><string>Apps running in SimRun record from the Mac's microphone.</string>
-	<key>NSAudioCaptureUsageDescription</key><string>Apps running in SimRun can record what the Mac plays, when their microphone is set to Mac System Audio.</string>
+	<key>NSCameraUsageDescription</key><string>Apps running in SkyRoom capture photos and video from the Mac's camera.</string>
+	<key>NSMicrophoneUsageDescription</key><string>Apps running in SkyRoom record from the Mac's microphone.</string>
+	<key>NSAudioCaptureUsageDescription</key><string>Apps running in SkyRoom can record what the Mac plays, when their microphone is set to Mac System Audio.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

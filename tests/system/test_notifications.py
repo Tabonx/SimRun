@@ -1,4 +1,4 @@
-"""Local notifications, simrun push, notifications and privacy. What the app is told, and the settings and errors it
+"""Local notifications, skyroom push, notifications and privacy. What the app is told, and the settings and errors it
 sees, are what the Simulator gave the same app on iOS 27.2."""
 import json
 import os
@@ -6,7 +6,7 @@ import tempfile
 import time
 import unittest
 
-from system import AppTest, simrun, simrun_json
+from system import AppTest, skyroom, skyroom_json
 
 ALERT = {"aps": {"alert": {"title": "Hello", "body": "there"}, "badge": 5, "category": "message"}, "id": "alert"}
 SILENT = {"aps": {"content-available": 1}, "id": "silent"}
@@ -30,7 +30,7 @@ class Notifications(AppTest):
             return self.do("push", f.name, *args, status=status)
 
     def listed(self):
-        return simrun_json("notifications", self.app)[1]
+        return skyroom_json("notifications", self.app)[1]
 
     def test_not_allowed(self):
         self.tap("List notifications")
@@ -41,14 +41,14 @@ class Notifications(AppTest):
         time.sleep(0.3)
         self.assertIn("Code=2003", "\n".join(events + self.events()))
         self.assertEqual(self.listed()["delivered"], [])
-        self.assertIn("simrun privacy dev.simrun.systemtest grant notifications", self.push(ALERT))
+        self.assertIn("skyroom privacy com.tabonx.skyroom.systemtest grant notifications", self.push(ALERT))
         self.assertIn("not allowed yet", self.push(ALERT, "--tap", status=1))
 
     def test_revoked(self):
         self.do("privacy", "revoke", "notifications")
         self.tap("Allow notifications")
         self.wait("notifications allowed: false")
-        self.assertEqual(simrun_json("privacy", self.app)[1]["notifications"], "denied")
+        self.assertEqual(skyroom_json("privacy", self.app)[1]["notifications"], "denied")
 
     def test_granted_before_the_app_asks(self):
         self.do("privacy", "grant", "notifications")
@@ -101,7 +101,7 @@ class Notifications(AppTest):
         self.assertEqual(listed["delivered"], [])
 
     def test_time_zone(self):
-        simrun("quit", self.app)
+        skyroom("quit", self.app)
         self.launch("--clock", "manual", "--date", "2031-05-06T08:00", "--time-zone", "UTC")
         self.allow()
         self.tap("Notify at noon")

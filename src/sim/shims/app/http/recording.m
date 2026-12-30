@@ -149,7 +149,7 @@ static void Prepare(void) {
   if (there && [there rangeOfData:end options:NSDataSearchBackwards | NSDataSearchAnchored range:NSMakeRange(0, there.length)].length) {
     return;
   }
-  NSMutableData *d = [[@"{\"log\":{\"version\":\"1.2\",\"creator\":{\"name\":\"SimRun\",\"version\":\"1\"},\"entries\":[" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
+  NSMutableData *d = [[@"{\"log\":{\"version\":\"1.2\",\"creator\":{\"name\":\"SkyRoom\",\"version\":\"1\"},\"entries\":[" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
   const char *separator = "\n";
   for (NSDictionary *entry in there ? EntriesIn(RecordPath()) : nil) {
     [d appendBytes:separator length:strlen(separator)];
@@ -165,7 +165,7 @@ void SRNetworkRecord(NSURLRequest *request, NSData *body, SRNetworkAnswer *answe
   static NSFileHandle *file;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    queue = dispatch_queue_create("dev.simrun.network.record", DISPATCH_QUEUE_SERIAL);
+    queue = dispatch_queue_create("com.tabonx.skyroom.network.record", DISPATCH_QUEUE_SERIAL);
     [NSFileManager.defaultManager createDirectoryAtPath:RecordPath().stringByDeletingLastPathComponent withIntermediateDirectories:YES
                                              attributes:nil error:NULL];
     Prepare();

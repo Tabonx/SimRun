@@ -20,7 +20,7 @@ import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "cli"))
-from simrun import FAIL_TEST, SANDBOX, simrun, simrun_json  # noqa: E402
+from skyroom import FAIL_TEST, SANDBOX, skyroom, skyroom_json  # noqa: E402
 
 
 def processes():
@@ -46,7 +46,7 @@ class Templates(unittest.TestCase):
         self.executable = str(self.app / self.binary).removeprefix("/private")
         self.library = self.folder / "report.dylib"
         self.build_library(1)
-        self.addCleanup(simrun, "stop")
+        self.addCleanup(skyroom, "stop")
 
     def build_library(self, build):
         subprocess.run(["xcrun", "-sdk", "iphonesimulator", "clang", "-target", "arm64-apple-ios15.0-simulator", "-dynamiclib", "-framework", "CoreFoundation",
@@ -64,13 +64,13 @@ class Templates(unittest.TestCase):
         return reply, report
 
     def templates(self):
-        return {pid for pid, (_, command) in processes().items() if command == f"simrun: ready to launch {self.binary}"}
+        return {pid for pid, (_, command) in processes().items() if command == f"skyroom: ready to launch {self.binary}"}
 
     def assertForked(self, pid):
         self.assertIn(processes()[pid][0], self.templates())
 
     def text(self, pid):
-        return simrun("eval", str(pid), "app.snapshot()").stdout
+        return skyroom("eval", str(pid), "app.snapshot()").stdout
 
     def test_each_app_gets_its_own(self):
         first = self.launch("one", profile="a", LAUNCH_WORD="alpha")[1]
@@ -92,11 +92,11 @@ class Templates(unittest.TestCase):
     def test_same_as_a_spawned_app(self):
         forked = self.launch("same", profile="a", nice=5)[1]   # starts the server, which stays nice
         self.assertForked(forked["pid"])
-        spawned = self.launch("same", profile="b", SIMRUN_TEMPLATES="0")[1]
+        spawned = self.launch("same", profile="b", SKYROOM_TEMPLATES="0")[1]
         self.assertNotIn(processes()[spawned["pid"]][0], self.templates())
         for differs in ("pid", "home", "temporary"):
             del forked[differs], spawned[differs]
-        spawned["variables"] -= 1   # SIMRUN_TEMPLATES
+        spawned["variables"] -= 1   # SKYROOM_TEMPLATES
         self.assertEqual(forked, spawned)
         self.assertEqual(forked["priority"], 46)   # approle.h: less, and it waits behind everything on a busy Mac
 
@@ -113,7 +113,7 @@ class Templates(unittest.TestCase):
             binary.write_bytes(replacement)
             binary.chmod(0o755)
             subprocess.run(["codesign", "-fs", "-", str(self.app)], check=True, capture_output=True)
-            simrun("quit", str(old["pid"]))
+            skyroom("quit", str(old["pid"]))
             old, _ = self.launch()
             self.assertIn(text[:10].decode(), self.text(old["pid"]))
             self.assertForked(old["pid"])
@@ -124,10 +124,10 @@ class Templates(unittest.TestCase):
         self.assertEqual(self.launch(profile="b")[1]["build"], 2)
 
     def built(self, **request):
-        environment = dict(re.findall(r"export (\w+)=(.*)", simrun("env").stdout))
+        environment = dict(re.findall(r"export (\w+)=(.*)", skyroom("env").stdout))
         with socket.socket(socket.AF_UNIX) as server:
             server.settimeout(10)
-            server.connect(environment["SIMRUND_SOCKET"])
+            server.connect(environment["SKYROOMD_SOCKET"])
             message = plistlib.dumps({"action": "built", **request}, fmt=plistlib.FMT_BINARY)
             server.sendall(struct.pack("=I", len(message)) + message)
             size, = struct.unpack("=I", server.recv(4, socket.MSG_WAITALL))
@@ -142,7 +142,7 @@ class Templates(unittest.TestCase):
         old = self.templates()
         self.assertEqual(self.built(products=str(self.folder)), {"ok": True})
         self.assertEqual(self.templates(), old)   # nothing changed
-        simrun("quit", str(app["pid"]))
+        skyroom("quit", str(app["pid"]))
         self.build_library(2)
         for folder in (f"{self.folder}/Other", str(self.folder)[:-1]):
             self.assertEqual(self.built(products=folder), {"ok": True})
@@ -166,7 +166,7 @@ class Templates(unittest.TestCase):
 
     def test_readied_while_a_library_was_missing(self):
         app, _ = self.launch()
-        simrun("quit", str(app["pid"]))
+        skyroom("quit", str(app["pid"]))
         old = self.templates()
         self.library.unlink()
         self.built(products=str(self.folder))
@@ -182,15 +182,15 @@ class Templates(unittest.TestCase):
             with self.subTest(library):
                 parents = []
                 for _ in range(2):
-                    _, reply = simrun_json("run", "--detach", "--headless", "--mute", "--insert", library, str(self.app))
+                    _, reply = skyroom_json("run", "--detach", "--headless", "--mute", "--insert", library, str(self.app))
                     parents.append(processes()[reply["pid"]][0])
                     self.assertForked(reply["pid"])
-                    simrun("quit", str(reply["pid"]))
+                    skyroom("quit", str(reply["pid"]))
                 self.assertEqual(*parents)
 
     def test_readied_from_a_broken_build(self):
         app, _ = self.launch()
-        simrun("quit", str(app["pid"]))
+        skyroom("quit", str(app["pid"]))
         old, binary = self.templates(), self.app / self.binary
         code = binary.read_bytes()
         binary.write_bytes(code[:4096])
@@ -214,9 +214,9 @@ class Templates(unittest.TestCase):
     def test_few_are_kept(self):
         for n in range(7):
             pid = self.launch(*["x"] * n)[0]["pid"]
-            simrun("quit", str(pid))
+            skyroom("quit", str(pid))
         self.assertTrue(until(lambda: len(self.templates()) <= 4), self.templates())
-        simrun("stop")
+        skyroom("stop")
         self.assertTrue(until(lambda: not [c for _, c in processes().values() if self.binary in c]))
 
     def test_template_dies(self):
@@ -225,11 +225,11 @@ class Templates(unittest.TestCase):
             os.kill(pid, signal.SIGKILL)
         self.assertIn("Still here", self.text(app))
         self.assertForked(self.launch(profile="b")[0]["pid"])
-        self.assertEqual(simrun("quit", str(app)).returncode, 0)
+        self.assertEqual(skyroom("quit", str(app)).returncode, 0)
         self.assertTrue(until(lambda: app not in processes()))
 
     def test_app_killed_while_it_loads_accessibility(self):
-        app = self.launch(SIMRUN_TEMPLATES="0")[0]["pid"]
+        app = self.launch(SKYROOM_TEMPLATES="0")[0]["pid"]
         look = subprocess.Popen([SANDBOX, "eval", str(app), "app.snapshot()"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.4)
         os.kill(app, signal.SIGKILL)

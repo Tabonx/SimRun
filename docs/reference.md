@@ -1,7 +1,7 @@
 # Reference
 
-`simrun help <command>` describes a command and its options, `simrun help all` every one. How agents use them is in the skill
-(`skills/simrun`). This page has what the help leaves out.
+`skyroom help <command>` describes a command and its options, `skyroom help all` every one. How agents use them is in the skill
+(`skills/skyroom`). This page has what the help leaves out.
 
 ## Behavior of commands
 
@@ -9,16 +9,16 @@
   ends the app too.
 - With `--detach`, an app that has drawn nothing within `--timeout` is quit. One that runs but doesn't show the `--wait-for`
   element stays, to be looked at.
-- An app nobody has used for 30 minutes is quit (`SIMRUN_APP_IDLE`). It isn't while its `simrun run` waits, nor while a person
+- An app nobody has used for 30 minutes is quit (`SKYROOM_APP_IDLE`). It isn't while its `skyroom run` waits, nor while a person
   watches it and for 5 minutes after. A window that an agent opened counts once a person has brought it to the front.
-- A detached app's output is in `apps/<app>[-<profile>].log` beside SimRun's log. `app.dylib` has stdout written line by line,
+- A detached app's output is in `apps/<app>[-<profile>].log` beside SkyRoom's log. `app.dylib` has stdout written line by line,
   because C would keep back what goes to a file until 4 kB are full.
 - `screenshot` waits until nothing moves, at most 2 s, or 40 s with a slow clock, and warns if something still did. With `--now` it doesn't look, and `moving` is left out.
 - `diff` compares one pixel per point. A place has changed if a pixel differs by more than 16 %, or a line of 40 points or a block
   of 5 by 5 by more than 5 %. Antialiasing stays below that. A caret that was left out is listed, since a lone `|` in large type
   looks the same. `--exact` has a tolerance of 4 of 255.
 - `skill install` replaces only a directory that holds its own skill, never a symbolic link that isn't its own. A copy doesn't
-  follow SimRun's updates.
+  follow SkyRoom's updates.
 
 ## Exit statuses
 
@@ -27,12 +27,12 @@
 | 0 | | done |
 | 1 | `script_failed`, `no_log`, `no_crash`, `no_such_state`, `failed` | a script threw, two pictures differ, or something else went wrong |
 | 2 | `usage` | wrong arguments |
-| 3 | `not_running` | SimRun isn't running |
+| 3 | `not_running` | SkyRoom isn't running |
 | 4 | `no_such_app`, `ambiguous_app` | no running app matches, or several do |
 | 5 | `timeout` | out of time |
 | 6 | `app_exited` | the app exited or crashed, or had already |
 | 7 | `launch_failed`, `already_running` | it couldn't be started |
-| 8 | `needs_relaunch` | `reload`: the change needs a build, and the app isn't from `simrun build` |
+| 8 | `needs_relaunch` | `reload`: the change needs a build, and the app isn't from `skyroom build` |
 
 `run` without `--detach` exits with the app's status, 128 + the signal after a crash.
 
@@ -64,7 +64,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `openurl`, `push`, `notifications tap` | an app, if it was launched for it |
 | `notifications` | `permission`, `badge`, `pending` and `delivered`: `id`, `title`, `body`, `next` or `date` |
 | `privacy` | each service: `allowed`, `denied`, `limited`, `not asked` or `only while in use` |
-| `status` | `running`, `app` (the SimRun.app this `simrun` belongs to), `pid`, `runtime`, `appCount` |
+| `status` | `running`, `app` (the SkyRoom.app this `skyroom` belongs to), `pid`, `runtime`, `appCount` |
 
 - **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `device`, `runtime`, `headless`, `ready`, `owner`,
   `folder`, `runningSeconds`, `unusedSeconds`, with `list --all` `memory`, and `log` if it was detached. `ready` stays false for
@@ -86,14 +86,14 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | Files picked in a file picker, the recording of `--record` | read and write |
 | Files named in the arguments, `--mic`, `--camera`, `--insert`, `--replay`; the products of tests | read |
 | Files named in `addmedia`, `widgets -o` and `store use` | read and write, until the command ends |
-| The network, SimRun's services | as without |
+| The network, SkyRoom's services | as without |
 | Signals | only to itself and the processes it started |
 
-- A process can only sandbox itself, and SimRun's libraries load before the app's code could. So SimRun starts `simbox`, which
+- A process can only sandbox itself, and SkyRoom's libraries load before the app's code could. So SkyRoom starts `simbox`, which
   applies the profile and becomes the app with `execve`. dyld would apply the app's `DYLD_` variables to `simbox` too, so they
   travel as `SIMBOX_DYLD_`.
 - The app's helpers are its children and are confined with it. The shared daemons are not.
-- A confined app can read another app's group container in the default profile. The runner of UI tests can reach SimRun, which
+- A confined app can read another app's group container in the default profile. The runner of UI tests can reach SkyRoom, which
   could start others unconfined.
 - What an app was refused: `/usr/bin/log show --last 5m --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "MyApp"'`.
 - `SANDBOX=1 make check` confines the other checks' apps. `isolation` and `camera` fail then, as they should.
@@ -101,40 +101,40 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 ## Crashes
 
 - The backtrace is macOS's: ReportCrash symbolicates Simulator processes too. Its report takes 0.5 s on an idle Mac and 40 s on a
-  very busy one. SimRun gives up after 20 s. macOS writes five at a time and drops what crashes meanwhile.
+  very busy one. SkyRoom gives up after 20 s. macOS writes five at a time and drops what crashes meanwhile.
 - macOS can stop at 25 reports for one executable name. Then run the app under another name, or under lldb.
 - An exception is shown where it was thrown. Its reason is on the app's stderr, as macOS's report leaves it out for Simulator
   processes.
 - `os_log` messages go nowhere, there is no logd. `OS_ACTIVITY_DT_MODE=1` prints them to stderr,
   with `OS_ACTIVITY_MODE=debug` also those of the level debug.
-- Any signal counts but SIGTERM, SIGINT, SIGHUP, SIGPIPE and SimRun's own SIGKILL. The newest 50 are in `crashes/` beside SimRun's
+- Any signal counts but SIGTERM, SIGINT, SIGHUP, SIGPIPE and SkyRoom's own SIGKILL. The newest 50 are in `crashes/` beside SkyRoom's
   log.
 - `tools/crash.py <process>` prints the latest report of any process, such as a daemon.
 
 ## Environment variables
 
-The server reads `SIMRUN_*`, `SIMRUND_*` and `SIMNS_*` when it starts, from the `simrun` that starts it. An app gets the
-environment of its `simrun run`, or of its Run sheet. Neither gets the variables of the shell that opened the interface.
+The server reads `SKYROOM_*`, `SKYROOMD_*` and `SIMNS_*` when it starts, from the `skyroom` that starts it. An app gets the
+environment of its `skyroom run`, or of its Run sheet. Neither gets the variables of the shell that opened the interface.
 
 | Server | Effect |
 |---|---|
-| `SIMRUND_SOCKET`, `SIMRUN_DATA`, `SIMRUND_LOG` | the socket, data directory and log of a server of its own, as `tools/sandbox` sets them. A log over 10 MB is moved to `.old` |
-| `SIMRUN_RUNTIME_ROOT` | the default runtime, instead of the Settings' |
-| `SIMRUN_DEVICE` | the default device type, by identifier or name |
-| `SIMRUN_LAUNCH_SERVICES`, `SIMRUN_SHADERS`, `SIMRUN_METRICS` | folders for what the runtime takes long to make (default in `~/Library/Caches/dev.simrun.SimRun`) |
-| `SIMRUND_IDLE`, `SIMRUN_APP_IDLE`, `SIMRUN_PROFILE_IDLE` | seconds until an idle server quits (3600), an unused app is quit (1800), a profile that only headless runs used is deleted (a week); 0: never |
-| `SIMRUND_PERMISSIONS=microphone:denied,camera:denied,audio-capture:authorized` | pretend macOS gave SimRun these (`denied`, `authorized`, `restricted`, `undetermined`), never asking it |
-| `SIMRUND_MOTION=none`, `SIMRUND_CAMERA=none` | a Mac without motion sensors, without cameras |
+| `SKYROOMD_SOCKET`, `SKYROOM_DATA`, `SKYROOMD_LOG` | the socket, data directory and log of a server of its own, as `tools/sandbox` sets them. A log over 10 MB is moved to `.old` |
+| `SKYROOM_RUNTIME_ROOT` | the default runtime, instead of the Settings' |
+| `SKYROOM_DEVICE` | the default device type, by identifier or name |
+| `SKYROOM_LAUNCH_SERVICES`, `SKYROOM_SHADERS`, `SKYROOM_METRICS` | folders for what the runtime takes long to make (default in `~/Library/Caches/com.tabonx.skyroom`) |
+| `SKYROOMD_IDLE`, `SKYROOM_APP_IDLE`, `SKYROOM_PROFILE_IDLE` | seconds until an idle server quits (3600), an unused app is quit (1800), a profile that only headless runs used is deleted (a week); 0: never |
+| `SKYROOMD_PERMISSIONS=microphone:denied,camera:denied,audio-capture:authorized` | pretend macOS gave SkyRoom these (`denied`, `authorized`, `restricted`, `undetermined`), never asking it |
+| `SKYROOMD_MOTION=none`, `SKYROOMD_CAMERA=none` | a Mac without motion sensors, without cameras |
 | `SIMNS_QUIET=1` | leave simns's lookups (`OK`, `MISSING`) out of the log. They show what an app needs |
 | `SIMNS_DAEMONS=a,b` or `none` | the daemons simns may launch |
-| `SIMAPP_EXTRA_INSERT=x.dylib` | insert it into apps started from the window (`simrun run --insert` for one launch) |
-| `SIMRUN_DEBUG_STALL=ms`, `SIMRUN_CHROME_DEMO=secs` | testing: block the main thread every 100 ms; show and hide a hidden frame |
+| `SIMAPP_EXTRA_INSERT=x.dylib` | insert it into apps started from the window (`skyroom run --insert` for one launch) |
+| `SKYROOM_DEBUG_STALL=ms`, `SKYROOM_CHROME_DEMO=secs` | testing: block the main thread every 100 ms; show and hide a hidden frame |
 
-`SIMRUN_HEADLESS=1` and `SIMRUN_TEMPLATES=0` are read by `simrun run`: always headless; launch without a template.
+`SKYROOM_HEADLESS=1` and `SKYROOM_TEMPLATES=0` are read by `skyroom run`: always headless; launch without a template.
 
 | App | Effect |
 |---|---|
-| `AUDIO_MUTE`, `AUDIO_INPUT`, `AUDIO_INPUT_LOOP`, `CAMERA_INPUT`, `CAMERA_INPUT_LOOP`, `CLOCK_RATE`, `CLOCK_DATE`, `RANDOM_SEED`, `NETWORK_RECORD`, `NETWORK_REPLAY`, `NETWORK_CONDITIONS`, `RELOAD`, `SANDBOX`, `SIMRUN_SETTINGS` (one per line) | what the options of `run` set |
+| `AUDIO_MUTE`, `AUDIO_INPUT`, `AUDIO_INPUT_LOOP`, `CAMERA_INPUT`, `CAMERA_INPUT_LOOP`, `CLOCK_RATE`, `CLOCK_DATE`, `RANDOM_SEED`, `NETWORK_RECORD`, `NETWORK_REPLAY`, `NETWORK_CONDITIONS`, `RELOAD`, `SANDBOX`, `SKYROOM_SETTINGS` (one per line) | what the options of `run` set |
 | `NETWORK_RECORD_SECRETS=1` | recordings keep credentials |
 | `MOTION_POSE=screen`, `upright` or `flat` | where the phone is on the MacBook ([motion.md](motion.md)) |
 | `SCENES_W`, `SCENES_H`, `SCENES_SCALE` | another scene size, in points |

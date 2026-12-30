@@ -1,5 +1,5 @@
 // tasks — the app's background tasks (BGTaskScheduler), kept and run in place of the system's scheduler (dasd). The
-// Simulator's BackgroundTasks refuses every request. Here a request waits until `simrun background-tasks` runs it:
+// Simulator's BackgroundTasks refuses every request. Here a request waits until `skyroom background-tasks` runs it:
 // iOS decides when by the user's habits, which there are none of (docs/system.md).
 #import <BackgroundTasks/BackgroundTasks.h>
 #import "hook.h"

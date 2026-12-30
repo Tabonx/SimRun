@@ -10,7 +10,7 @@
 static BOOL limited(pid_t app) {
   uint64_t right = 0;
   int token;
-  if (app && !notify_register_check([NSString stringWithFormat:@"dev.simrun.contacts.%d", app].UTF8String, &token)) {
+  if (app && !notify_register_check([NSString stringWithFormat:@"com.tabonx.skyroom.contacts.%d", app].UTF8String, &token)) {
     notify_get_state(token, &right);
     notify_cancel(token);
   }

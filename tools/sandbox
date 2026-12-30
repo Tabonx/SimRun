@@ -1,17 +1,17 @@
 #!/bin/zsh
-# Runs this checkout's simrun against a SimRun server, socket and data directory of its own, so several checkouts can
-# work at the same time without touching each other or the SimRun you use.
+# Runs this checkout's skyroom against a SkyRoom server, socket and data directory of its own, so several checkouts can
+# work at the same time without touching each other or the SkyRoom you use.
 # Usage: tools/sandbox run --headless --mute App.app
 #        tools/sandbox env     prints the variables, for `eval "$(tools/sandbox env)"`
 root=${0:A:h:h}
-if [[ -z ${CHECKS:-} ]]; then   # tests/check.py has a SimRun of its own
+if [[ -z ${CHECKS:-} ]]; then   # tests/check.py has a SkyRoom of its own
   id=$(print -n $root | md5 -q | cut -c1-8)
-  export SIMRUND_SOCKET=/tmp/simrun-$id/simrund.sock SIMRUN_DATA=/tmp/simrun-$id/data SIMRUND_LOG=/tmp/simrun-$id/simrund.log
-  export SIMRUN_SERVER=$root/build/SimRun.app/Contents/MacOS/SimRun LLVM_PROFILE_FILE=/dev/null
-  mkdir -p $SIMRUN_DATA
+  export SKYROOMD_SOCKET=/tmp/skyroom-$id/skyroomd.sock SKYROOM_DATA=/tmp/skyroom-$id/data SKYROOMD_LOG=/tmp/skyroom-$id/skyroomd.log
+  export SKYROOM_SERVER=$root/build/SkyRoom.app/Contents/MacOS/SkyRoom LLVM_PROFILE_FILE=/dev/null
+  mkdir -p $SKYROOM_DATA
 fi
 if [[ ${1:-} == env ]]; then
-  for v in SIMRUND_SOCKET SIMRUN_DATA SIMRUND_LOG SIMRUN_SERVER LLVM_PROFILE_FILE; do print "export $v=${(q)${(P)v}}"; done
+  for v in SKYROOMD_SOCKET SKYROOM_DATA SKYROOMD_LOG SKYROOM_SERVER LLVM_PROFILE_FILE; do print "export $v=${(q)${(P)v}}"; done
   exit
 fi
-exec $root/build/bin/simrun "$@"
+exec $root/build/bin/skyroom "$@"

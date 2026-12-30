@@ -551,7 +551,7 @@ static id my_FBSWorkspaceInitialize(id options) {
   id ep = [NSClassFromString(@"BSServiceConnectionEndpoint")
       nullEndpointForService:[NSClassFromString(@"FBSWorkspaceServiceSpecification") identifier] instance:nil];
   SRSetIvar(ident, "_hostEndpoint", ep);
-  SRSetIvar(ident, "_description", @"simrun-local-host");
+  SRSetIvar(ident, "_description", @"skyroom-local-host");
   id c = class_createInstance(NSClassFromString(@"FBSWorkspaceScenesClient"), 0);
   SRSetIvar(c, "_workspace", ws);
   SRSetIvar(c, "_workspaceDelegate", [ws delegate]);

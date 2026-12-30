@@ -1,6 +1,6 @@
 # The layer tree
 
-SimRun keeps a live copy of an app's layer tree on the Mac, for the inspector's tab Layers and `simrun inspect`. The copy is made
+SkyRoom keeps a live copy of an app's layer tree on the Mac, for the inspector's tab Layers and `skyroom inspect`. The copy is made
 of the Mac's own `CALayer`s, so the Mac's CoreAnimation draws it as the app's does. Layers of other processes, Metal and video get
 an orange stand-in, contents that didn't come across a blue one.
 
@@ -12,7 +12,7 @@ an orange stand-in, contents that didn't come across a blue one.
 - **What changed** is worked out from the properties. CoreAnimation's flags are private and may differ between runtimes.
 - **Forgetting.** The Mac drops every node the screen can no longer reach, and the app must forget exactly the same. It works that
   out in **the tree as it was sent**, not its current one: they differ when a layer leaves together with its superlayer. A mistake
-  shows as `(missing #12)`, and `simrun inspect --check` finds it.
+  shows as `(missing #12)`, and `skyroom inspect --check` finds it.
 - If the Mac falls behind, the app drops the batch and sends the whole tree again. Sending never waits on the main thread.
 - A batch is a property list, node 1 is the screen. Only changed properties are sent, and `unset` for those back at their default.
 

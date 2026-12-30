@@ -1,4 +1,4 @@
-// template.dylib: makes the process it is inserted into a template that SimRun forks the app from (include/template_proto.h).
+// template.dylib: makes the process it is inserted into a template that SkyRoom forks the app from (include/template_proto.h).
 //
 // It links only libSystem and is inserted first, so its constructor runs before every initializer but libSystem's: dyld
 // has loaded and bound everything (over a second for a big app on a Simulator runtime, which has no prebuilt loaders),
@@ -31,7 +31,7 @@ typedef struct {
   mach_msg_port_descriptor_t session, bootstrap;
 } ports_msg_t;
 
-static mach_port_t gSimRun, gCommands;
+static mach_port_t gSkyRoom, gCommands;
 static int gEvents;
 static int gArgc, gEnvironmentSize;
 static char **gArgv, **gEnvironment;
@@ -166,7 +166,7 @@ static void HandOver(mach_port_t handover, const sr_template_launch_msg_t *launc
 static void Reap(pid_t pid) {
   int status;
   if (waitpid(pid, &status, 0) == pid) {
-    Tell(gSimRun, MACH_MSG_TYPE_COPY_SEND, SR_MSG_TEMPLATE_EXIT, pid, status);
+    Tell(gSkyRoom, MACH_MSG_TYPE_COPY_SEND, SR_MSG_TEMPLATE_EXIT, pid, status);
   }
 }
 
@@ -247,7 +247,7 @@ static int SayReady(void) {
     if (pass) {
       sr_template_ready_msg_t m = {
         .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0) | MACH_MSGH_BITS_COMPLEX, .msgh_size = sizeof m,
-               .msgh_remote_port = gSimRun, .msgh_id = SR_MSG_TEMPLATE_READY },
+               .msgh_remote_port = gSkyRoom, .msgh_id = SR_MSG_TEMPLATE_READY },
         .b = { 2 },
         .commands = { .name = gCommands, .disposition = MACH_MSG_TYPE_MAKE_SEND, .type = MACH_MSG_PORT_DESCRIPTOR },
         .files = { .address = paths, .size = (mach_msg_size_t)used, .copy = MACH_MSG_VIRTUAL_COPY, .type = MACH_MSG_OOL_DESCRIPTOR },
@@ -277,10 +277,10 @@ __attribute__((constructor)) static void TemplateStart(int argc, char **argv, ch
   mach_ports_lookup(mach_task_self(), &ports, &portCount);
   const struct mach_header_64 *dyld = SimDyld(__builtin_return_address(0));
   if (threadCount != 1 || !portCount || !ports[0] || !FindDyldPorts(dyld)) {
-    _exit(1);   // a fork would have only this thread, or a dyld that can't go on: SimRun spawns the app instead
+    _exit(1);   // a fork would have only this thread, or a dyld that can't go on: SkyRoom spawns the app instead
   }
-  SpeedUpPathSearch(mach_task_self(), (vm_address_t)dyld);   // if SimRun could not (loading.c)
-  gSimRun = ports[0];
+  SpeedUpPathSearch(mach_task_self(), (vm_address_t)dyld);   // if SkyRoom could not (loading.c)
+  gSkyRoom = ports[0];
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &gCommands);
   struct kevent changes[2];
   EV_SET(&changes[0], gCommands, EVFILT_MACHPORT, EV_ADD, 0, 0, NULL);
@@ -291,17 +291,17 @@ __attribute__((constructor)) static void TemplateStart(int argc, char **argv, ch
   }
   const char *name = strrchr(argv[0], '/');
   char title[256];
-  int length = snprintf(title, sizeof title, "simrun: ready to launch %.200s", name ? name + 1 : argv[0]);
+  int length = snprintf(title, sizeof title, "skyroom: ready to launch %.200s", name ? name + 1 : argv[0]);
   gArguments = argv[0];
   gArgumentsSize = (size_t)(argv[argc - 1] + strlen(argv[argc - 1]) + 1 - argv[0]);
   ShowArguments(title, (size_t)length + 1);
-  pid_t simrun = getppid();
+  pid_t skyroom = getppid();
   for (;;) {
     struct kevent e;
     if (kevent(gEvents, NULL, 0, &e, 1, NULL) != 1) {
       continue;
     }
-    if (e.filter == EVFILT_PROC && e.ident == (uintptr_t)simrun) {
+    if (e.filter == EVFILT_PROC && e.ident == (uintptr_t)skyroom) {
       _exit(0);
     }
     if (e.filter == EVFILT_PROC) {

@@ -6,12 +6,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
 RESULTS = os.path.join(ROOT, 'build/check-results')
 TIMES = os.path.join(ROOT, 'build/check-times.json')
-SIMRUN = os.path.join(ROOT, 'build/bin/simrun')
+SKYROOM = os.path.join(ROOT, 'build/bin/skyroom')
 SKIP = 77
 KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 'slow', 'covers'}
 CHUNK = 8   # tests of one Python class that run in one go
 SLOTS = max(2, min(os.cpu_count() or 4, os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 31))   # checks at a time on this Mac, of every checkout together
-SLOTS_DIR = '/tmp/simrun-check-slots'
+SLOTS_DIR = '/tmp/skyroom-check-slots'
 FEW = 5   # failures that may be flakes; more of them are a break, also those that then passed
 BASICS = {'exit-status', 'hello', 'runtime-names', 'swiftui'}   # after any change in src/
 READS_ALL = 'doc-links'   # after any change
@@ -118,22 +118,22 @@ class Check:
 
 
 class Server:
-    """A SimRun of our own: its socket, data and log are in `dir`, which its processes' environment names."""
+    """A SkyRoom of our own: its socket, data and log are in `dir`, which its processes' environment names."""
 
     def __init__(self, dir, env):
         self.dir = dir
         os.makedirs(os.path.join(dir, 'data'))
-        self.env = dict(env, SIMRUND_SOCKET=os.path.join(dir, 's.sock'), SIMRUN_DATA=os.path.join(dir, 'data'),
-                        SIMRUND_LOG=os.path.join(dir, 'simrund.log'))
+        self.env = dict(env, SKYROOMD_SOCKET=os.path.join(dir, 's.sock'), SKYROOM_DATA=os.path.join(dir, 'data'),
+                        SKYROOMD_LOG=os.path.join(dir, 'skyroomd.log'))
 
     def processes(self):
         out = subprocess.run(['ps', '-axEww', '-o', 'pid=,command='], capture_output=True, text=True, errors='replace', timeout=20).stdout
-        mark = f' SIMRUN_DATA={self.dir}/data '
-        return {int(l.split(None, 1)[0]): l.split(None, 1)[1].split(' SIMRUN')[0][:160] for l in out.splitlines() if mark in l + ' '}
+        mark = f' SKYROOM_DATA={self.dir}/data '
+        return {int(l.split(None, 1)[0]): l.split(None, 1)[1].split(' SKYROOM')[0][:160] for l in out.splitlines() if mark in l + ' '}
 
     def stop(self):
         """Stops it; returns what outlived it (and is then killed)."""
-        subprocess.run([SIMRUN, 'stop'], env=self.env, capture_output=True, timeout=60)
+        subprocess.run([SKYROOM, 'stop'], env=self.env, capture_output=True, timeout=60)
         for _ in range(100):
             try:
                 left = self.processes()
@@ -150,18 +150,18 @@ class Server:
 
 class Runner:
     def __init__(self, runtime):
-        self.tmp = tempfile.mkdtemp(prefix='simrun-check-', dir='/tmp')
+        self.tmp = tempfile.mkdtemp(prefix='skyroom-check-', dir='/tmp')
         self.children, self.lock, self.stopping = set(), threading.Lock(), False
-        env = {k: v for k, v in os.environ.items() if not re.match(r'(SIMRUN|SIMRUND|SIMNS|DYLD|MAKE|MFLAGS|SCENES)', k)}
-        env.update(SIMRUN_SERVER=os.path.join(ROOT, 'build/SimRun.app/Contents/MacOS/SimRun'), SIMRUND_IDLE='120', SIMRUN_HEADLESS='1',
-                   AUDIO_MUTE='1', LLVM_PROFILE_FILE='/dev/null', SIMRUN=SIMRUN, ROOT=ROOT, APPS=os.path.join(ROOT, 'build/apps'),
-                   SIMRUND_PERMISSIONS='camera:undetermined,microphone:undetermined,audio-capture:undetermined',   # macOS isn't asked
+        env = {k: v for k, v in os.environ.items() if not re.match(r'(SKYROOM|SKYROOMD|SIMNS|DYLD|MAKE|MFLAGS|SCENES)', k)}
+        env.update(SKYROOM_SERVER=os.path.join(ROOT, 'build/SkyRoom.app/Contents/MacOS/SkyRoom'), SKYROOMD_IDLE='120', SKYROOM_HEADLESS='1',
+                   AUDIO_MUTE='1', LLVM_PROFILE_FILE='/dev/null', SKYROOM=SKYROOM, ROOT=ROOT, APPS=os.path.join(ROOT, 'build/apps'),
+                   SKYROOMD_PERMISSIONS='camera:undetermined,microphone:undetermined,audio-capture:undetermined',   # macOS isn't asked
                    TESTS=os.path.join(ROOT, 'build/tests'), CHECKS=CHECKS,
-                   PATH=os.path.dirname(SIMRUN) + ':' + env['PATH'])
+                   PATH=os.path.dirname(SKYROOM) + ':' + env['PATH'])
         self.runtimes = json.loads(subprocess.run(['xcrun', 'simctl', 'list', 'runtimes', '-j'], capture_output=True, text=True, check=True).stdout)['runtimes']
         self.runtimes = [r for r in self.runtimes if r.get('isAvailable') and r.get('runtimeRoot')]
         self.runtime = self.pick_runtime(runtime)
-        env['SIMRUN_RUNTIME_ROOT'] = self.runtime['runtimeRoot']
+        env['SKYROOM_RUNTIME_ROOT'] = self.runtime['runtimeRoot']
         env['RUNTIME_VERSION'] = self.runtime['version']
         self.env = env
         self.shared, self.hooks = Server(os.path.join(self.tmp, 'shared'), env), set()
@@ -255,9 +255,9 @@ class Runner:
         if server is not self.shared:
             left = server.stop()
             if left and result == 'ok':
-                result, why = 'FAIL', 'processes outlived SimRun: ' + '; '.join(left)
-            if os.path.exists(server.env['SIMRUND_LOG']):
-                shutil.copy(server.env['SIMRUND_LOG'], os.path.join(dir, 'simrund.log'))
+                result, why = 'FAIL', 'processes outlived SkyRoom: ' + '; '.join(left)
+            if os.path.exists(server.env['SKYROOMD_LOG']):
+                shutil.copy(server.env['SKYROOMD_LOG'], os.path.join(dir, 'skyroomd.log'))
         if result == 'FAIL' and not self.stopping:
             with open(os.path.join(dir, 'failed'), 'w', encoding='utf-8') as f:
                 f.write(why + '\n')
@@ -269,12 +269,12 @@ class Runner:
 
     def run_script(self, check, env, dir, out, deadline):
         app, target = check.options['app'], ['-p', env['PROFILE'], check.options['app']]
-        simrun = lambda *a, to=subprocess.DEVNULL: subprocess.run([SIMRUN, *a], env=env, cwd=ROOT, stdout=to, stderr=subprocess.DEVNULL, timeout=60).returncode
+        skyroom = lambda *a, to=subprocess.DEVNULL: subprocess.run([SKYROOM, *a], env=env, cwd=ROOT, stdout=to, stderr=subprocess.DEVNULL, timeout=60).returncode
         with open(os.path.join(dir, 'app.log'), 'wb') as log:
-            run = self.spawn([SIMRUN, 'run', '--headless', '--mute', '-p', env['PROFILE'], os.path.join(env['APPS'], app + '.app')] +
+            run = self.spawn([SKYROOM, 'run', '--headless', '--mute', '-p', env['PROFILE'], os.path.join(env['APPS'], app + '.app')] +
                              shlex.split(str(check.options.get('args', ''))), env, log)
         try:
-            while simrun('eval', *target, 'true'):
+            while skyroom('eval', *target, 'true'):
                 if run.poll() is not None or time.monotonic() > deadline:
                     raise Failed(f'{app} never took a script')
                 time.sleep(0.2)
@@ -282,17 +282,17 @@ class Runner:
             with open(source, 'w', encoding='utf-8') as f:
                 # a loaded Mac; on line 1, so errors keep their lines
                 f.write(f"app.setDefaultTimeout(20000); const PART = '{check.env.get('PART', '')}'; {check.text}")
-            self.finish(self.spawn([SIMRUN, 'eval', *target, '--timeout', str(check.timeout), '-f', source], env, out), deadline, out)
+            self.finish(self.spawn([SKYROOM, 'eval', *target, '--timeout', str(check.timeout), '-f', source], env, out), deadline, out)
             if run.poll() is not None:
                 raise Failed(f'{app} exited with status {run.returncode}')
         except Failed:
             with contextlib.suppress(subprocess.TimeoutExpired), open(os.path.join(dir, 'snapshot.txt'), 'w') as f:
-                simrun('screenshot', *target, '-o', os.path.join(dir, 'screen.png'))
-                simrun('eval', *target, 'app.snapshot({ all: true })', to=f)
+                skyroom('screenshot', *target, '-o', os.path.join(dir, 'screen.png'))
+                skyroom('eval', *target, 'app.snapshot({ all: true })', to=f)
             raise
         finally:
             if run.poll() is None:
-                simrun('quit', *target)
+                skyroom('quit', *target)
             self.end(run)
 
     def end_all(self):
@@ -307,8 +307,8 @@ class Runner:
         left = self.shared.stop()
         for log in glob.glob(os.path.join(self.tmp, '*', '*', 'hooks.log')):
             self.hooks.update(tail(log, 1000000))
-        if os.path.exists(self.shared.env['SIMRUND_LOG']):
-            shutil.copy(self.shared.env['SIMRUND_LOG'], os.path.join(RESULTS, f"simrund-{self.runtime['version']}.log"))
+        if os.path.exists(self.shared.env['SKYROOMD_LOG']):
+            shutil.copy(self.shared.env['SKYROOMD_LOG'], os.path.join(RESULTS, f"skyroomd-{self.runtime['version']}.log"))
         shutil.rmtree(self.tmp, ignore_errors=True)
         return left
 
@@ -361,7 +361,7 @@ def changed_files():
 def explain(check, why):
     dir = os.path.join(RESULTS, check.label)
     print(f'======== {check.label}: {why}\n         tests/checks/{check.name}{check.kind}, everything in {os.path.relpath(dir, ROOT)}/')
-    for name, n in ('output.log', 40), ('app.log', 25), ('simrund.log', 15):
+    for name, n in ('output.log', 40), ('app.log', 25), ('skyroomd.log', 15):
         lines = tail(os.path.join(dir, name), n)
         if lines:
             print(f'-------- {name}')
@@ -467,7 +467,7 @@ def main():
     for what, c, why in [('FLAKY', c, f'failed, then passed: {why}') for c, _, why in flaky] + [('FAIL', *f) for f in failed]:
         print(f'{what}  {c.label}: {why}, see {os.path.relpath(os.path.join(RESULTS, c.label), ROOT)}/')
     if left:
-        print('FAIL  processes outlived SimRun:\n  ' + '\n  '.join(left))
+        print('FAIL  processes outlived SkyRoom:\n  ' + '\n  '.join(left))
     hooks = sorted({h for r in runners for h in r.hooks})
     if hooks:
         print('FAIL  hooks that could not be installed (src/sim/common/hook.h):\n  ' + '\n  '.join(hooks))

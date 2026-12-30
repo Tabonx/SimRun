@@ -2,11 +2,11 @@
 
 The four `SecItem` functions work for passwords, keys, certificates and identities, over a property list that nothing encrypts and
 nothing guards. The runtime's securityd isn't used for apps: it serves only clients with entitlements it can read, and fails
-SimRun's with -34018. An encrypted database couldn't be inspected either.
+SkyRoom's with -34018. An encrypted database couldn't be inspected either.
 
 ## The store (`app/keychain/keychain.m`)
 
-- `Library/Keychains/simrun-keychain.plist` in `SIMRUN_SHARED`: one for all default profiles, one for each other. The format is in
+- `Library/Keychains/skyroom-keychain.plist` in `SKYROOM_SHARED`: one for all default profiles, one for each other. The format is in
   `include/keychain.h`. Every call locks the file, reads it, and replaces it atomically, so edits by hand and in the inspector's
   tab Data apply at once.
 - An attribute missing in the item equals an empty one. Unset `kSecAttrSynchronizable` matches only items that don't sync, as on

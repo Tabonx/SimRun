@@ -1,5 +1,5 @@
 // simbox <sandbox profile> <executable> [args...]: becomes the executable, confined by the profile (docs/reference.md).
-// A process can only sandbox itself, and dyld in the app has loaded SimRun's libraries before any of our code runs there.
+// A process can only sandbox itself, and dyld in the app has loaded SkyRoom's libraries before any of our code runs there.
 // simbox --debugged <executable> [args...]: becomes the executable, debugged by our parent (loading.h).
 // The app's DYLD_ variables, which would apply to this Mac program too, come as SIMBOX_DYLD_ ones.
 #include <crt_externs.h>
@@ -26,7 +26,7 @@ int main(int argc, char **argv) {
   char *error = NULL;
   const char *const none[] = { NULL };
   if (!debugged && sandbox_init_with_parameters(argv[1], 0, none, &error)) {
-    fprintf(stderr, "simrun: the sandbox profile was refused, so the app isn't run: %s\n", error);
+    fprintf(stderr, "skyroom: the sandbox profile was refused, so the app isn't run: %s\n", error);
     return 126;
   }
   char **env = *_NSGetEnviron();

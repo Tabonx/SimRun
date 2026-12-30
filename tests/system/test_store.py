@@ -1,4 +1,4 @@
-"""simrun store: SystemTest's purchases, tested with Products.storekit (docs/system.md)."""
+"""skyroom store: SystemTest's purchases, tested with Products.storekit (docs/system.md)."""
 import glob
 import os
 import plistlib
@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 
-from system import AppTest, simrun, simrun_json
+from system import AppTest, skyroom, skyroom_json
 
 PRODUCTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Products.storekit")
 
@@ -15,7 +15,7 @@ PRODUCTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Products.st
 class Purchases(AppTest):
     def setUp(self):
         self.launch(arguments=("-show", "store"))
-        if simrun_json("store", self.app)[0]:   # the tests before have left no file
+        if skyroom_json("store", self.app)[0]:   # the tests before have left no file
             self.store("use", PRODUCTS)
             self.launch(arguments=("-show", "store"))   # one that ran before hears of purchases only after a while
         self.store("ask-to-buy", "off")
@@ -23,7 +23,7 @@ class Purchases(AppTest):
         self.store("clear")   # the next transaction is 0
 
     def store(self, *args):
-        status, value = simrun_json("store", self.app, *args)
+        status, value = skyroom_json("store", self.app, *args)
         self.assertEqual(status, 0, value)
         return value
 
@@ -123,7 +123,7 @@ class Purchases(AppTest):
     def test_profiles(self):
         self.store("buy", "pro")
         self.launch("-p", "store-other", arguments=("-show", "store"))
-        self.addCleanup(simrun, "profiles", "delete", self.app, "store-other")
+        self.addCleanup(skyroom, "profiles", "delete", self.app, "store-other")
         self.assertIn("has no .storekit file", self.do("store", status=1))
         self.store("use", PRODUCTS)
         self.assertEqual(self.owned(), "owned: []")
@@ -135,7 +135,7 @@ class Purchases(AppTest):
     def test_while_closed(self):
         self.tap("Buy pro")
         self.wait("bought pro in Xcode")
-        self.assertEqual(simrun("quit", self.app).returncode, 0)
+        self.assertEqual(skyroom("quit", self.app).returncode, 0)
         self.store("refund", "pro")
         self.assertEqual(self.store("buy", "monthly")["transactions"][1]["product"], "monthly")
         self.store("fail", "on")
@@ -146,10 +146,10 @@ class Purchases(AppTest):
         self.wait("pro failed")
         self.tap("Restore purchases")
         self.wait("restore failed")
-        simrun("quit", self.app)
+        skyroom("quit", self.app)
         self.store("off")
         self.assertIn("has no .storekit file", self.do("store", status=1))
-        self.assertIn("No app", simrun("store", "NoSuchApp").stderr)
+        self.assertIn("No app", skyroom("store", "NoSuchApp").stderr)
 
     def test_mistakes(self):
         self.assertIn("no product tea, only coffee, pro, monthly", self.do("store", "buy", "tea", status=1))
@@ -201,7 +201,7 @@ class SchemePurchases(AppTest):
         self.file = os.path.join(folder, "Shop", "Products.storekit")
         os.mkdir(os.path.dirname(self.file))
         shutil.copy(PRODUCTS, self.file)
-        self.addCleanup(simrun, "profiles", "delete", self.app, "store-scheme")
+        self.addCleanup(skyroom, "profiles", "delete", self.app, "store-scheme")
         self.launch_again()
 
     def launch_again(self):
@@ -236,8 +236,8 @@ class SchemePurchases(AppTest):
 
     def test_off_before_the_scheme_has_a_file(self):
         os.remove(self.file)
-        simrun("quit", self.app)
-        simrun("profiles", "delete", self.app, "store-scheme")
+        skyroom("quit", self.app)
+        skyroom("profiles", "delete", self.app, "store-scheme")
         self.launch_again()
         self.do("store", "off")
         self.price("5.99")
@@ -254,8 +254,8 @@ class SchemePurchases(AppTest):
             self.assertIn("pro $5.99", self.listed())
 
     def test_a_setup_that_was_interrupted(self):
-        simrun("quit", self.app)
-        taken = glob.glob(f"{os.environ['SIMRUN_DATA']}/Containers/Data/Profiles/*/store-scheme/Library/SimRun/StoreKit/*/scheme")
+        skyroom("quit", self.app)
+        taken = glob.glob(f"{os.environ['SKYROOM_DATA']}/Containers/Data/Profiles/*/store-scheme/Library/SkyRoom/StoreKit/*/scheme")
         self.assertEqual(len(taken), 1)
         open(taken[0], "w").close()
         self.launch_again()

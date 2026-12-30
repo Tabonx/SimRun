@@ -1,5 +1,5 @@
 // shell — see shell.h. simshell reads the values from the runtime's SpringBoard once per runtime and device; its files
-// are the same for every SimRun on the Mac (docs/fidelity.md).
+// are the same for every SkyRoom on the Mac (docs/fidelity.md).
 #import "shell.h"
 #import "hook.h"
 #import "../statusbar/statusbar.h"
@@ -96,7 +96,7 @@ static id Answer(NSString *key, NSString *className) {
 
 static void AskSimshell(void) {
   const char *build = getenv("SIMULATOR_RUNTIME_BUILD_VERSION"), *model = getenv("SIMULATOR_MODEL_IDENTIFIER");
-  const char *metrics = getenv("SIMRUN_METRICS");
+  const char *metrics = getenv("SKYROOM_METRICS");
   Dl_info self;
   if (!build || !model || !metrics || !dladdr((void *)AskSimshell, &self)) {
     return;

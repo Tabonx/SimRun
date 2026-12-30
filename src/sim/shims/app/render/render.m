@@ -123,7 +123,7 @@ void SRRenderSetOrientation(long orientation) {
     return;
   }
   gOrientation = orientation;
-  void (*turnFrames)(long) = framebuffer_function("SimRunFBSetOrientation");
+  void (*turnFrames)(long) = framebuffer_function("SkyRoomFBSetOrientation");
   if (turnFrames) {
     turnFrames(orientation);
   }
@@ -136,7 +136,7 @@ void SRRenderSetOrientation(long orientation) {
 
 void SRRenderStart(void) {
   gServer = [NSClassFromString(@"CAWindowServer") serverWithOptions:@{}];
-  SRRenderPace(framebuffer_function("SimRunFBNextFrame"));
+  SRRenderPace(framebuffer_function("SkyRoomFBNextFrame"));
   id md = [NSClassFromString(@"CADisplay") valueForKey:@"mainDisplay"];
   CGRect b = CGRectZero;
   [(NSValue *)[md valueForKey:@"bounds"] getValue:&b size:sizeof b];

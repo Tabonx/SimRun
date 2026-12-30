@@ -25,7 +25,7 @@ const jsonReplacer = (key, v) => {
   return v;
 };
 
-// A value as `simrun eval` prints it: strings as they are, undefined as nothing, the rest as JSON.
+// A value as `skyroom eval` prints it: strings as they are, undefined as nothing, the rest as JSON.
 internal.formatValue = v => {
   if (v === undefined) {
     return '';
@@ -48,7 +48,7 @@ internal.formatValue = v => {
   return String(v);
 };
 
-// A value for `simrun eval --json`: always JSON.
+// A value for `skyroom eval --json`: always JSON.
 internal.formatJSON = v => {
   try {
     return JSON.stringify(v, jsonReplacer) ?? 'null';

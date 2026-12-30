@@ -1,4 +1,4 @@
-// privacy — `simrun privacy`: the app's permissions, as the user would change them in Settings. The tcc module keeps
+// privacy — `skyroom privacy`: the app's permissions, as the user would change them in Settings. The tcc module keeps
 // them, but for the location's, which are locationd's; services nobody here answers for can't be changed.
 #import <Foundation/Foundation.h>
 #include <notify.h>
@@ -12,7 +12,7 @@ static void SRTellContactsd(SRTCCRight right) {   // tccd/tccd.m
   static int token = NOTIFY_TOKEN_INVALID;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    notify_register_check([NSString stringWithFormat:@"dev.simrun.contacts.%d", getpid()].UTF8String, &token);
+    notify_register_check([NSString stringWithFormat:@"com.tabonx.skyroom.contacts.%d", getpid()].UTF8String, &token);
   });
   notify_set_state(token, right);
 }
@@ -56,7 +56,7 @@ void SRPrivacyStart(void) {
     @"location": SRLocationPrivacy(4),
     @"location-always": SRLocationPrivacy(3),
   };
-  char *forgotten = getenv("SIMRUN_PRIVACY_RESET");   // xctest/daemon.m
+  char *forgotten = getenv("SKYROOM_PRIVACY_RESET");   // xctest/daemon.m
   for (NSString *service in [@(forgotten ?: "") componentsSeparatedByString:@","]) {
     if (services[service]) {
       services[service](kReset);
@@ -65,7 +65,7 @@ void SRPrivacyStart(void) {
   if (forgotten) {
     SRConditionsTellPrivacy();
   }
-  unsetenv("SIMRUN_PRIVACY_RESET");
+  unsetenv("SKYROOM_PRIVACY_RESET");
   SRSystemOn(@"privacy", ^(NSDictionary *args, SRSystemReply reply) {
     NSString *service = args[@"service"], *asked = args[@"action"], *action = nil;
     if (service && ![service isEqual:@"all"] && !services[service]) {

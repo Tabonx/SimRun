@@ -1,17 +1,17 @@
 #!/bin/zsh
-# settings.sh — what simrun set switches in a running app (docs/reference.md), and what it refuses: runs Showcase through
+# settings.sh — what skyroom set switches in a running app (docs/reference.md), and what it refuses: runs Showcase through
 # tools/sandbox and checks what the app itself sees. Exits 1 at the first check that fails. Needs `make core` and
 # `make showcase`.
 cd "${0:A:h}/../.." || exit 2
-simrun=tools/sandbox profile=settings-$$
-cleanup() { $simrun quit Showcase -p $profile >/dev/null 2>&1; }
+skyroom=tools/sandbox profile=settings-$$
+cleanup() { $skyroom quit Showcase -p $profile >/dev/null 2>&1; }
 trap cleanup EXIT
 fail() { echo "FAIL $*"; exit 1; }
-js() { $simrun eval Showcase -p $profile "$1" </dev/null 2>&1; }
-change() { $simrun set Showcase -p $profile "$@" 2>&1; }
+js() { $skyroom eval Showcase -p $profile "$1" </dev/null 2>&1; }
+change() { $skyroom set Showcase -p $profile "$@" 2>&1; }
 is() { local what=$1 want=$2 got=$3; [[ $got == ${~want} ]] || fail "$what: $got, not $want"; echo "ok  $what"; }
 start() {
-  $simrun run --headless --mute -p $profile "$@" build/apps/Showcase.app >/dev/null 2>&1 &
+  $skyroom run --headless --mute -p $profile "$@" build/apps/Showcase.app >/dev/null 2>&1 &
   for i in {1..60}; do [[ $(js 'await app.waitForIdle(); app.screen().width' 2>/dev/null) == <-> ]] && return; sleep 0.5; done
   [[ $(js '1') == 1 ]] || fail "Showcase doesn't start"
 }
@@ -58,7 +58,7 @@ is "and the settings it had" "*text-size=accessibility3*" "$(change)"
 is "undoes them" "" "$(change locale=default layout-direction=default text-size=default)"
 [[ $(js "$locale") == ar_EG ]] && fail "the locale stayed"
 
-$simrun quit Showcase -p $profile
+$skyroom quit Showcase -p $profile
 is "doesn't start with a wrong setting" "*no setting colour*" \
-  "$($simrun run --headless --mute -p $profile --set colour=red build/apps/Showcase.app 2>&1)"
+  "$($skyroom run --headless --mute -p $profile --set colour=red build/apps/Showcase.app 2>&1)"
 echo "all ok"

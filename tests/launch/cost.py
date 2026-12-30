@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What a launch and an idle app cost: CPU time, instructions and memory of the app and of every process SimRun runs.
+"""What a launch and an idle app cost: CPU time, instructions and memory of the app and of every process SkyRoom runs.
 
     tests/launch/cost.py build/apps/SUI.app                       relaunches of one app
     tests/launch/cost.py --apps 8 --idle 20 App.app -- -Arg value  also 8 of them at once, and what they do for 20 s
@@ -34,7 +34,7 @@ def usage(pid):
 
 
 def processes():
-    """Those of the sandbox's SimRun: {pid: name}."""
+    """Those of the sandbox's SkyRoom: {pid: name}."""
     server = json.loads(subprocess.run([SANDBOX, "status", "--json"], capture_output=True, text=True).stdout).get("pid")
     rows = [line.split(None, 2) for line in subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, text=True).stdout.splitlines()]
     found = {}
@@ -52,7 +52,7 @@ def snapshot():
     return {pid: (name, u) for pid, name in processes().items() if (u := usage(pid))}
 
 
-def simrun(*command):
+def skyroom(*command):
     answer = json.loads(subprocess.run([SANDBOX, command[0], "--json", *command[1:]], capture_output=True, text=True).stdout)
     if "error" in answer:
         raise SystemExit(json.dumps(answer, indent=1))
@@ -60,11 +60,11 @@ def simrun(*command):
 
 
 def launch(a, profile):
-    app = simrun("run", "--headless", "--mute", "--detach", "-p", profile, *a.option, a.app, *a.args)
+    app = skyroom("run", "--headless", "--mute", "--detach", "-p", profile, *a.option, a.app, *a.args)
     where = [str(app["pid"])]
     if a.wait:
-        simrun("eval", *where, f"await app.{a.wait}.first().waitFor({{state: 'attached', timeout: 30000}})")
-    simrun("eval", *where, "await app.waitForIdle({quiet: 800, timeout: 20000})")
+        skyroom("eval", *where, f"await app.{a.wait}.first().waitFor({{state: 'attached', timeout: 30000}})")
+    skyroom("eval", *where, "await app.waitForIdle({quiet: 800, timeout: 20000})")
     return app["pid"]
 
 
@@ -98,18 +98,18 @@ def main():
     p.add_argument("--apps", type=int, default=0, help="also this many at once, each in a profile of its own")
     p.add_argument("--idle", type=float, default=0, help="and what they use in so many seconds")
     p.add_argument("--wait", help="a locator each launch waits for, such as 'getByText(\"Hello\")'")
-    p.add_argument("--option", action="append", default=[], help="an option for `simrun run`")
+    p.add_argument("--option", action="append", default=[], help="an option for `skyroom run`")
     p.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
     a.app, a.args = os.path.abspath(a.app), args
     for _ in range(2):   # not counted: the template, and caches
-        simrun("quit", str(launch(a, "cost")))
+        skyroom("quit", str(launch(a, "cost")))
     runs = []
     for _ in range(a.runs):
         before = snapshot()
         pid = launch(a, "cost")
         runs.append(added(before, snapshot(), {pid}))
-        simrun("quit", str(pid))
+        skyroom("quit", str(pid))
     names = {n for r in runs for n in r}
     launches = {n: [statistics.median(r[n][i] if n in r else 0 for r in runs) for i in range(3)] for n in names}
     table(f"a relaunch until it is idle, median of {a.runs}", launches)
@@ -134,7 +134,7 @@ def main():
         print(f"  {'all':28}{whole / 1e6:9.1f} MB, {start / 1e6:.1f} MB before them, {(whole - start) / a.apps / 1e6:.1f} MB for each")
         result["memory"] = memory
         for pid in apps:
-            simrun("quit", str(pid))
+            skyroom("quit", str(pid))
     if a.json:
         print(json.dumps(result))
 

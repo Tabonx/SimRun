@@ -1,7 +1,7 @@
-// tcc — app.dylib module: privacy permissions for the resources SimRun fakes (SIM platform; see tcc.h).
+// tcc — app.dylib module: privacy permissions for the resources SkyRoom fakes (SIM platform; see tcc.h).
 // Frameworks ask the device's tccd whether the app may use a protected resource. For the services other modules register
 // we answer instead, as iOS would: not determined until the app asks, then allowed (as if the user tapped Allow; or by
-// their answer, ask.m) and remembered in its data container. The app's permission rests on SimRun's own on the Mac
+// their answer, ask.m) and remembered in its data container. The app's permission rests on SkyRoom's own on the Mac
 // (include/privacy.h): without that one the app is denied.
 // Frameworks ask through TCC.framework, whose messages to tccd are answered in this process (shims/tccd/server.h).
 // Env: TCC_VERBOSE=1.
@@ -59,19 +59,19 @@ static const SRTCCService *service_named(const char *name) {
   return found;
 }
 
-// ---------- SimRun's side (SRPV_SERVICE in simrund): its permission on the Mac, and asking macOS for it
+// ---------- SkyRoom's side (SRPV_SERVICE in skyroomd): its permission on the Mac, and asking macOS for it
 static xpc_connection_t privacy_host(void) {
   static xpc_connection_t c;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     c = SRHostConnect(SRPV_SERVICE, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), nil);
     if (!c) {
-      fprintf(stderr, "[tcc] no %s: SimRun's permissions can't be checked, the app is denied\n", SRPV_SERVICE);
+      fprintf(stderr, "[tcc] no %s: SkyRoom's permissions can't be checked, the app is denied\n", SRPV_SERVICE);
     }
   });
   return c;
 }
-// SimRun's permission, from its reply (one of privacy.h's strings, which outlive the reply); denied if there is none.
+// SkyRoom's permission, from its reply (one of privacy.h's strings, which outlive the reply); denied if there is none.
 static const char *host_status(xpc_object_t reply) {
   const char *st = reply && xpc_get_type(reply) == XPC_TYPE_DICTIONARY ? xpc_dictionary_get_string(reply, "status") : NULL;
   if (!st) {
@@ -95,7 +95,7 @@ static NSDictionary<NSString *, NSNumber *> *answers(void) {
 }
 static NSString *decisions_path(void) {
   const char *home = getenv("HOME");
-  return home ? [@(home) stringByAppendingPathComponent:@"Library/SimRun/Permissions.plist"] : nil;
+  return home ? [@(home) stringByAppendingPathComponent:@"Library/SkyRoom/Permissions.plist"] : nil;
 }
 static NSDictionary *decisions(void) {
   NSString *p = decisions_path();
@@ -133,7 +133,7 @@ static BOOL usage_missing(const SRTCCService *s) {
   [warned ?: (warned = [NSMutableSet set]) addObject:@(s->service)];
   os_unfair_lock_unlock(&lock);
   if (first) {
-    fprintf(stderr, "[tcc] %s asked for %s without %s in its Info.plist: iOS would end the app here; SimRun denies it\n",
+    fprintf(stderr, "[tcc] %s asked for %s without %s in its Info.plist: iOS would end the app here; SkyRoom denies it\n",
                      getprogname(), s->service, s->usageKey);
   }
   return YES;
@@ -213,7 +213,7 @@ static void request_right(const SRTCCService *s, BOOL sync, xpc_object_t message
       right = own == SRTCCUndetermined ? SRTCCAllowed : own;
       remember(s, right);
     }
-    LOG("%s: SimRun's permission %s; the app is %s\n", s->service, mac, right == SRTCCDenied ? "denied" : "allowed");
+    LOG("%s: SkyRoom's permission %s; the app is %s\n", s->service, mac, right == SRTCCDenied ? "denied" : "allowed");
     settled(s, right);
     if (s->macPermission) {   // macOS may have answered, though the app's own right is what it was
       SRConditionsTellPrivacy();

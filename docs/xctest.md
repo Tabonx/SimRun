@@ -1,7 +1,7 @@
 # Running tests
 
-`simrun test` runs XCTest, Swift Testing and UI tests without a booted simulator. `simrun test --help` has the options, the
-skill's [test.md](../skills/simrun/reference/test.md) shows how to use them. `make check CHECK=xctest` runs the bundles in
+`skyroom test` runs XCTest, Swift Testing and UI tests without a booted simulator. `skyroom test --help` has the options, the
+skill's [test.md](../skills/skyroom/reference/test.md) shows how to use them. `make check CHECK=xctest` runs the bundles in
 `tests/xctest`.
 
 - A selection by tags in an `.xctestrun` isn't followed.
@@ -21,7 +21,7 @@ tests' process, plays both:
 | UI tests | the target's `…-Runner.app` | itself |
 
 - The frameworks are the installed Xcode's, found with `DYLD_FRAMEWORK_PATH`.
-- `ide.m` is Xcode: it hands XCTest the configuration, asks for the list of tests and says which to run. Results go to `simrun
+- `ide.m` is Xcode: it hands XCTest the configuration, asks for the list of tests and says which to run. Results go to `skyroom
   test` as lines of JSON over a FIFO, each before the test goes on.
 - `daemon.m` is testmanagerd, as an object with NSXPCConnection's methods. Nothing leaves the process.
 - The process of a test that fails with `continueAfterFailure = false` ends with status 75, and another goes on.
@@ -30,7 +30,7 @@ tests' process, plays both:
 
 ## UI tests
 
-The runner launches the app through SimRun's socket, with one end of a socket pair as the app's stdin. `target.m` in the app
+The runner launches the app through SkyRoom's socket, with one end of a socket pair as the app's stdin. `target.m` in the app
 serves the runner over it.
 
 | Request | Answered by |
@@ -43,7 +43,7 @@ serves the runner over it.
 | SpringBoard's elements | XCTAutomationSupport in the app's SpringBoard, by way of the app |
 
 - **Accessibility across processes.** A web view's content comes from its own process. Each checks in its accessibility port as a
-  per-process service ([simns.md](simns.md#wire-protocol)). The app starts with accessibility on (`SIMRUN_ACCESSIBILITY`), without
+  per-process service ([simns.md](simns.md#wire-protocol)). The app starts with accessibility on (`SKYROOM_ACCESSIBILITY`), without
   a setting that others share. Tests wait for `-[AXCodeLoader isInitialLoadFinished]`: before, a stepper has no buttons.
 - **The client.** UIKit gives XCTest more than others, such as every identifier. AXRuntime tells who asks by the name of the
   process, testmanagerd, so the runner and the app say so themselves (`AXOverrideRequestingClientType(2)`,
@@ -59,7 +59,7 @@ serves the runner over it.
   reference is a message on its way, as soon as any process closes another Unix socket.
 - The location is the same in all processes of a run with `-j`, and is cleared when the runner exits.
 
-`XCTEST_VERBOSE=1 simrun test -v …` prints every request and XCTest's own debug log.
+`XCTEST_VERBOSE=1 skyroom test -v …` prints every request and XCTest's own debug log.
 
 ## Not supported
 

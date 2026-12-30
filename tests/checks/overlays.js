@@ -3,8 +3,8 @@
 // overlays.js — snapshots and taps with something on top of the page, in the Overlays app; exits 1 at the first step
 // that fails. What it expects is what XCUITest sees in the Simulator (tests/reference). Freshly launched:
 //
-//   simrun run build/apps/Overlays.app &
-//   simrun eval Overlays -f tests/checks/overlays.js   (or: make check CHECK=overlays)
+//   skyroom run build/apps/Overlays.app &
+//   skyroom eval Overlays -f tests/checks/overlays.js   (or: make check CHECK=overlays)
 
 const only = typeof PART === 'undefined' ? '' : PART;
 let part = 'sheets';

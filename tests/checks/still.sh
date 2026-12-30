@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server timeout=300 slow
-# check: covers=src/host/simrund/session/framecopy,src/sim/simfb/,src/sim/shims/app/render/
+# check: covers=src/host/skyroomd/session/framecopy,src/sim/simfb/,src/sim/shims/app/render/
 # check: covers=include/protocol.h
 # A screen that is still keeps one surface in memory, and shows the right picture when it changes again.
 fail() { echo "FAIL $1"; exit 1; }
@@ -15,21 +15,21 @@ wait_until_still() {
   fail "$(resident) surfaces of a still screen are in memory"
 }
 same() {
-  simrun screenshot SUI -p $PROFILE -o $TMP/$1.png > /dev/null || fail "screenshot"
-  simrun diff --exact $TMP/first.png $TMP/$1.png || fail "$1: the picture differs"
+  skyroom screenshot SUI -p $PROFILE -o $TMP/$1.png > /dev/null || fail "screenshot"
+  skyroom diff --exact $TMP/first.png $TMP/$1.png || fail "$1: the picture differs"
 }
-log=$(SIMFB_CHECK=1 simrun run -p $PROFILE --detach --json $APPS/SUI.app | python3 -c 'import json, sys; print(json.load(sys.stdin)["log"])') || fail "launch"
-server=$(simrun status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["pid"])')
-simrun set SUI -p $PROFILE time=9:41 > /dev/null || fail "status bar"   # its clock changes the screen every minute
-simrun eval SUI -p $PROFILE 'await app.waitForIdle({ quiet: 700 })' || fail "idle"
-simrun screenshot SUI -p $PROFILE -o $TMP/first.png > /dev/null || fail "screenshot"
+log=$(SIMFB_CHECK=1 skyroom run -p $PROFILE --detach --json $APPS/SUI.app | python3 -c 'import json, sys; print(json.load(sys.stdin)["log"])') || fail "launch"
+server=$(skyroom status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["pid"])')
+skyroom set SUI -p $PROFILE time=9:41 > /dev/null || fail "status bar"   # its clock changes the screen every minute
+skyroom eval SUI -p $PROFILE 'await app.waitForIdle({ quiet: 700 })' || fail "idle"
+skyroom screenshot SUI -p $PROFILE -o $TMP/first.png > /dev/null || fail "screenshot"
 echo "$(resident) surfaces after the launch"
 for round in 1 2; do
   wait_until_still
-  waited=$(simrun eval SUI -p $PROFILE 'const start = Date.now(); await app.waitForIdle({ resume: true }); return Date.now() - start') || fail "wait"
+  waited=$(skyroom eval SUI -p $PROFILE 'const start = Date.now(); await app.waitForIdle({ resume: true }); return Date.now() - start') || fail "wait"
   [[ -n $waited ]] && (( waited < 90 )) || fail "the redraw counts as a change: ${waited} ms until the screen is idle"
   same still-$round
-  simrun eval SUI -p $PROFILE '
+  skyroom eval SUI -p $PROFILE '
     for (const button of ["Increment", "Decrement", "Increment", "Decrement"]) {
       await app.getByTestId(button).tap()
       await app.waitForIdle()

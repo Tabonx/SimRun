@@ -70,7 +70,7 @@ struct PasteboardDemo: View {
         }
       }
 
-      Hint(text: "Named pasteboards are shared by all SimRun apps but stay off the Mac's clipboard.",
+      Hint(text: "Named pasteboards are shared by all SkyRoom apps but stay off the Mac's clipboard.",
            symbol: "info.circle.fill", tint: Feature.pasteboard.tint)
     }
     .toast($toast)
@@ -156,7 +156,7 @@ private struct StickerCard: View {
                      startPoint: .topLeading, endPoint: .bottomTrailing)
       VStack(spacing: 2) {
         Image(systemName: "play.fill").font(.title2)
-        Text("SimRun").font(.system(.title3, design: .rounded, weight: .heavy))
+        Text("SkyRoom").font(.system(.title3, design: .rounded, weight: .heavy))
       }
       .foregroundStyle(.white)
     }

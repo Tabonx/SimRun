@@ -7,7 +7,7 @@ typedef enum {
   SRModuleSettings,     // settings/: appearance, text size, orientation, ...; before scenes, which starts with them
   SRModuleContainer,    // container/
   SRModuleRender,       // render/: the in-process render server; before scenes, which UIKit asks for the display
-  SRModuleSystem,       // system/: what iOS does to an app (simrun openurl, background, push…); before scenes, which asks it
+  SRModuleSystem,       // system/: what iOS does to an app (skyroom openurl, background, push…); before scenes, which asks it
                         // what the app is launched with
   SRModuleScenes,       // scenes/
   SRModuleStatusBar,    // statusbar/: SpringBoard's status bar, above the scene

@@ -1,10 +1,10 @@
-// xctest.dylib — runs a project's tests without Xcode, testmanagerd or a booted simulator (docs/xctest.md). `simrun test`
+// xctest.dylib — runs a project's tests without Xcode, testmanagerd or a booted simulator (docs/xctest.md). `skyroom test`
 // inserts it into the process the tests run in: the app (with Apple's libXCTestBundleInject.dylib, as Xcode does), the
 // platform's xctest tool, or an XCUITest runner app.
 //
 // XCTest has one way to run tests as Xcode does, reporting everything, XCTest's and Swift Testing's results alike: a
 // session with the IDE, over a connection testmanagerd brokers. Both are objects XCTestCore reaches through a proxy, so
-// both ends are stood in for here, in the process: nothing is serialized, and an event is on its way to `simrun test`
+// both ends are stood in for here, in the process: nothing is serialized, and an event is on its way to `skyroom test`
 // before the test that caused it goes on.
 #import "xctest.h"
 #import "../../common/hook.h"
@@ -18,7 +18,7 @@ NSDictionary *SRTestPlan(void) {
   static NSDictionary *plan;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    const char *path = getenv("SIMRUN_TEST");
+    const char *path = getenv("SKYROOM_TEST");
     NSData *data = path ? [NSData dataWithContentsOfFile:@(path)] : nil;
     NSMutableDictionary *read = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil] : nil;
     // an app that runs as a copy (devicebuild.h) has its tests in the copy
@@ -42,7 +42,7 @@ void SREmit(NSDictionary *event) {
   NSMutableData *line = [[NSJSONSerialization dataWithJSONObject:e options:NSJSONWritingWithoutEscapingSlashes error:nil] mutableCopy];
   [line appendBytes:"\n" length:1];
   if (write(fd, line.bytes, line.length) < 0) {
-    _exit(70);   // simrun test is gone
+    _exit(70);   // skyroom test is gone
   }
 }
 
@@ -90,7 +90,7 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
   if (!SRTestPlan()) {
     return;
   }
-  unsetenv("SIMRUN_TEST");   // for this process, not for ones it starts
+  unsetenv("SKYROOM_TEST");   // for this process, not for ones it starts
   void (*alwaysSkip)(void) = dlsym(RTLD_DEFAULT, "SRClockAlwaysSkip");
   if (alwaysSkip) {
     alwaysSkip();
@@ -106,7 +106,7 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
                   ^(id self, NSUUID *identifier, id daemon, id delegate, void (^completion)(id, NSError *)) {
     completion(MakeIDESession(delegate), nil);
   });
-  // A test that can't go on ends the process, once Xcode has what it reported: simrun test has it already.
+  // A test that can't go on ends the process, once Xcode has what it reported: skyroom test has it already.
   SRReplaceMethod(ideSession, @selector(flushOutgoingMessagesWithIDEConfirmationTimeout:), ^(id self, double timeout) {});
   if (SRTestPlan()[@"app"]) {
     SRReplaceMethod(daemonSession, @selector(requestAutomationSessionForTestTargetWithPID:preferredBackendPath:reply:),

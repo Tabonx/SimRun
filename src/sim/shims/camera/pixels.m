@@ -27,7 +27,7 @@ static CVPixelBufferRef wrap_surface(IOSurfaceRef surface) {
   if (CVPixelBufferCreateWithIOSurface(kCFAllocatorDefault, surface, NULL, &pb) != kCVReturnSuccess) {
     return NULL;
   }
-  CVBufferSetAttachment(pb, CFSTR("dev.simrun.surface_holder"), (__bridge CFTypeRef)[[SRSurfaceHolder alloc] initWithSurface:surface],
+  CVBufferSetAttachment(pb, CFSTR("com.tabonx.skyroom.surface_holder"), (__bridge CFTypeRef)[[SRSurfaceHolder alloc] initWithSurface:surface],
                         kCVAttachmentMode_ShouldNotPropagate);
   return pb;
 }

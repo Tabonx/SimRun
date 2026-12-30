@@ -36,7 +36,7 @@ void SRLanguageRestart(void) {
   [SRSettings() enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *value, BOOL *stop) {
     [lines addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
   }];
-  setenv("SIMRUN_SETTINGS", [lines componentsJoinedByString:@"\n"].UTF8String, 1);
+  setenv("SKYROOM_SETTINGS", [lines componentsJoinedByString:@"\n"].UTF8String, 1);
   SRTimeZoneSet(nil);
   char path[4 * MAXPATHLEN];
   uint32_t size = sizeof path;

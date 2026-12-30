@@ -1,4 +1,4 @@
-"""simrun addmedia and privacy: the photo library and the contacts, which the runtime's own daemons keep, and what an app
+"""skyroom addmedia and privacy: the photo library and the contacts, which the runtime's own daemons keep, and what an app
 is told about the types of files (docs/system.md)."""
 import os
 import re
@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import zlib
 
-from system import AppTest, simrun_json
+from system import AppTest, skyroom_json
 
 VCARD = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Novak;{0};;;\r\nFN:{0} Novak\r\nEND:VCARD\r\n"
 
@@ -54,7 +54,7 @@ class Library(AppTest):
         return count
 
     def test_contacts(self):
-        status, added = simrun_json("addmedia", self.app, self.file("two.vcf", (VCARD.format("Eva") + VCARD.format("Adam")).encode()))
+        status, added = skyroom_json("addmedia", self.app, self.file("two.vcf", (VCARD.format("Eva") + VCARD.format("Adam")).encode()))
         self.assertEqual((status, added), (0, {"contacts": 2, "photos": 0, "videos": 0}))
         said = self.tell("Contacts", "contacts: ")
         self.assertEqual(said[0], "contacts status 0")   # adding them wasn't the app's doing
@@ -71,7 +71,7 @@ class Library(AppTest):
 
     def test_photos(self):
         before = self.photos()
-        self.assertEqual(simrun_json("addmedia", self.app, self.file("a.png", png(30, 20)))[1]["photos"], 1)
+        self.assertEqual(skyroom_json("addmedia", self.app, self.file("a.png", png(30, 20)))[1]["photos"], 1)
         said = self.tell("Photos", "image: ")
         self.assertRegex(said[2], f"^photos: {before + 1}, ")
         self.assertIn("last: 30 x 20", said)
@@ -95,10 +95,10 @@ class Library(AppTest):
         self.assertIn("a.vcf wasn't added", self.do("addmedia", self.file("a.vcf", b"a"), status=1))
 
     def test_types(self):
-        self.assertEqual(self.tell("Types", "types: dev"), [
+        self.assertEqual(self.tell("Types", "types: com.tabonx.skyroom"), [
             "types: public.jpeg image/jpeg image true audio false",
             "types: com.adobe.pdf public.html true",
-            "types: dev.simrun.cake -"])
+            "types: com.tabonx.skyroom.cake -"])
 
 
 if __name__ == "__main__":

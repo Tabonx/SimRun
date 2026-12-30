@@ -9,7 +9,7 @@
 
 void SRLocationTellState(BOOL foreground) {
   static int token = NOTIFY_TOKEN_INVALID;
-  const char *name = [@"dev.simrun.app." stringByAppendingString:NSBundle.mainBundle.bundleIdentifier ?: @""].UTF8String;
+  const char *name = [@"com.tabonx.skyroom.app." stringByAppendingString:NSBundle.mainBundle.bundleIdentifier ?: @""].UTF8String;
   if (token != NOTIFY_TOKEN_INVALID || !notify_register_check(name, &token)) {
     notify_set_state(token, (uint64_t)getpid() << 1 | foreground);
     notify_post(name);
@@ -135,7 +135,7 @@ static void SRLocationAnswer(NSString *name, uint64_t response) {
   });
 }
 static void SRLocationQuestion(NSString *name) {
-  NSString *file = [@(getenv("SIMULATOR_SHARED_RESOURCES_DIRECTORY") ?: "") stringByAppendingPathComponent:[@"Library/SimRun" stringByAppendingPathComponent:name]];
+  NSString *file = [@(getenv("SIMULATOR_SHARED_RESOURCES_DIRECTORY") ?: "") stringByAppendingPathComponent:[@"Library/SkyRoom" stringByAppendingPathComponent:name]];
   NSDictionary *question = [NSDictionary dictionaryWithContentsOfFile:file];
   [NSFileManager.defaultManager removeItemAtPath:file error:NULL];
   if (!question || !SRSpringBoardOn()) {
@@ -154,7 +154,7 @@ static void SRLocationQuestion(NSString *name) {
 
 void SRLocationStart(void) {
   static int token;
-  NSString *question = [NSString stringWithFormat:@"dev.simrun.location.%d", getpid()];
+  NSString *question = [NSString stringWithFormat:@"com.tabonx.skyroom.location.%d", getpid()];
   notify_register_dispatch(question.UTF8String, &token, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(int token) {
     SRLocationQuestion(question);
   });

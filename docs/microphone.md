@@ -1,6 +1,6 @@
 # Microphone
 
-Apps record from the Mac's input device, from what the Mac plays, or from an audio file (`simrun help run`: `--mic`), with
+Apps record from the Mac's input device, from what the Mac plays, or from an audio file (`skyroom help run`: `--mic`), with
 AudioQueue, RemoteIO, AVAudioEngine and AVAudioRecorder.
 
 ## How recording works in a Simulator process
@@ -12,7 +12,7 @@ records, not when the app starts to record.
 The permission is tccd's. TCC.framework sends it a `service` and whether it is only a check (`preflight`, or a prompt policy of
 2). The reply's `auth_value` is 0 denied, 1 not determined, 2 allowed.
 
-## SimRun's version (`app/audio/mic.m`)
+## SkyRoom's version (`app/audio/mic.m`)
 
 - The IO proc is wrapped: before AudioToolbox's runs, the input buffers are silenced while the app may not record, and overwritten
   with the file or the Mac's sound.
@@ -26,22 +26,22 @@ The permission is tccd's. TCC.framework sends it a `service` and whether it is o
 
 ## Permission
 
-**SimRun's** is macOS's, for the microphone or for recording what the Mac plays (`kTCCServiceAudioCapture`, which has no API but
-libTCC's `TCCAccessPreflight` and `TCCAccessRequest`). Apps ask for it over `dev.simrun.privacy`. SimRun is signed ad hoc, so to
+**SkyRoom's** is macOS's, for the microphone or for recording what the Mac plays (`kTCCServiceAudioCapture`, which has no API but
+libTCC's `TCCAccessPreflight` and `TCCAccessRequest`). Apps ask for it over `com.tabonx.skyroom.privacy`. SkyRoom is signed ad hoc, so to
 macOS each build is a new app, which has to be allowed again.
 
 **The app's** is answered by the tcc module, through a listener in the app (`shims/tccd/server.m`):
 
-| SimRun's permission for the source | The app's status | When the app asks |
+| SkyRoom's permission for the source | The app's status | When the app asks |
 |---|---|---|
 | denied or restricted | denied | denied |
-| not determined | not determined | SimRun asks macOS, and the answer is the user's |
+| not determined | not determined | SkyRoom asks macOS, and the answer is the user's |
 | allowed, or a file, which needs none | not determined until it has asked | allowed |
 
-- The answer is in the container (`Library/SimRun/Permissions.plist`). Denials aren't kept, they follow SimRun's.
+- The answer is in the container (`Library/SkyRoom/Permissions.plist`). Denials aren't kept, they follow SkyRoom's.
 - An app that records without having asked is asked then, as on iOS, and records silence until then.
 - An app without `NSMicrophoneUsageDescription` is denied with a message, where iOS would end it.
-- `SIMRUND_PERMISSIONS=microphone:denied` tests an app without a microphone.
+- `SKYROOMD_PERMISSIONS=microphone:denied` tests an app without a microphone.
 
 ## Not supported
 

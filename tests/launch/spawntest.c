@@ -1,7 +1,7 @@
 // spawntest — SpawnLoadingFast when simbox is slow to become the program (docs/launch.md). A pid that is told before that lets
 // runningboardd suspend the process in the middle of exec, and then the kernel stops everyone who asks for it, such as ps.
 //   spawntest          the test
-//   spawntest quick    starts a program without delay, as another SimRun would
+//   spawntest quick    starts a program without delay, as another SkyRoom would
 //   spawntest --debugged <program> [args...]   simbox, which takes SPAWNTEST_DELAY seconds
 #include "loading.h"
 #include <errno.h>
@@ -129,7 +129,7 @@ int main(int argc, char **argv) {
   pid_t other;
   double before = now();
   posix_spawn(&other, gSelf, NULL, NULL, (char *[]){ gSelf, "quick", NULL }, environ);
-  check(ends(other, 10, &status) && !status && now() - before < 4, "another SimRun doesn't wait for this one's slow start");
+  check(ends(other, 10, &status) && !status && now() - before < 4, "another SkyRoom doesn't wait for this one's slow start");
   check(!pid, "whose pid isn't told yet");
   pthread_join(slow, NULL);
   check(ends(pid, 10, &status) && WIFSIGNALED(status) && WTERMSIG(status) == SIGTRAP, "a program started without simbox crashes by itself, not in our debugger");

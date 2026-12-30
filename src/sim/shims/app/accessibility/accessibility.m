@@ -2,17 +2,17 @@
 // tests run (docs/xctest.md). UIKit loads its accessibility support at launch, WebKit's web content process its own; the
 // process then answers other processes' accessibility requests. In the app and its WebKit extensions. The settings are
 // every app's (com.apple.Accessibility), so they are answered here instead of set.
-// Env: SIMRUN_ACCESSIBILITY=1 (set by `simrun test`), else nothing.
+// Env: SKYROOM_ACCESSIBILITY=1 (set by `skyroom test`), else nothing.
 #include <stdlib.h>
 
 extern int _AXSApplicationAccessibilityEnabled(void);
 extern int _AXSAutomationEnabled(void);
 
 static int my_AXSApplicationAccessibilityEnabled(void) {
-  return getenv("SIMRUN_ACCESSIBILITY") ? 1 : _AXSApplicationAccessibilityEnabled();
+  return getenv("SKYROOM_ACCESSIBILITY") ? 1 : _AXSApplicationAccessibilityEnabled();
 }
 static int my_AXSAutomationEnabled(void) {
-  return getenv("SIMRUN_ACCESSIBILITY") ? 1 : _AXSAutomationEnabled();
+  return getenv("SKYROOM_ACCESSIBILITY") ? 1 : _AXSAutomationEnabled();
 }
 
 __attribute__((used, section("__DATA,__interpose"))) static struct {

@@ -1,25 +1,25 @@
 # Launching apps
 
 Half of a large app's launch was dyld looking for libraries that were already loaded, and most of the rest the Swift runtime
-looking up conformances. This is what SimRun does about both. "The large app" is the same SwiftUI app throughout.
+looking up conformances. This is what SkyRoom does about both. "The large app" is the same SwiftUI app throughout.
 
 ## Templates
 
-For each app that has run, SimRun keeps a process that stopped right after dyld had loaded it (`shims/template/`,
+For each app that has run, SkyRoom keeps a process that stopped right after dyld had loaded it (`shims/template/`,
 `session/template.m`). A launch is a fork of it.
 
 - `template.dylib` is the first inserted library, so its constructor runs while there is only one thread, before any code of the
   app.
 - A fork gets its own arguments, environment, stdio, session port and namespace. dyld's port variables still have the template's
   values and are set again.
-- The template is the app's parent and reports the exit status. `ps` shows it as `simrun: ready to launch <App>`.
+- The template is the app's parent and reports the exit status. `ps` shows it as `skyroom: ready to launch <App>`.
 - What dyld, libobjc and libSystem read before the template stops can't be changed in a fork. So a template serves only the same
   executable, number of arguments and values of those variables (`ReadBeforeFork`).
-- **An app must never start as an older build.** SimRun compares device, inode, size, mtime and ctime of every file loaded from
+- **An app must never start as an older build.** SkyRoom compares device, inode, size, mtime and ctime of every file loaded from
   outside the shared cache, and of their folders. For an inserted library that dyld didn't load from its path it keeps what is at
   that path, even if that is nothing. A missing library that is weakly linked, or inserted by an `@rpath`, isn't noticed when it
   comes back, unless another of the files changed.
-- The four used last are kept, for an hour after the app's last launch, 5 to 7 MB each. `simrun build` makes them anew. None is
+- The four used last are kept, for an hour after the app's last launch, 5 to 7 MB each. `skyroom build` makes them anew. None is
   kept under critical memory pressure.
 - SpringBoard and its daemons have templates too, eight at most (`SR_MSG_HELPER`). A confined app spawns them itself, as a fork
   would be outside its sandbox.
@@ -28,7 +28,7 @@ For each app that has run, SimRun keeps a process that stopped right after dyld 
 ## The shared cache
 
 A runtime since iOS 27 has a shared cache. For older ones CoreSimulator builds one per build of macOS, in
-`/Library/Developer/CoreSimulator/Caches/dyld`, and SimRun points `DYLD_SHARED_CACHE_DIR` there. After an update of macOS there is
+`/Library/Developer/CoreSimulator/Caches/dyld`, and SkyRoom points `DYLD_SHARED_CACHE_DIR` there. After an update of macOS there is
 none until CoreSimulator has built it again. Then every process loads its libraries from files, and Hello takes 0.71 s of CPU time
 instead of 0.23 s.
 
@@ -38,10 +38,10 @@ dyld_sim has no prebuilt loaders. For each dependency of each image it asks each
 from the shared cache has another path than its install name, so `JustInTimeLoader::matchesPath` parses its header each time, for
 400 ns. With 1,004 images that is 1.2 s of CPU time before `main`.
 
-- SimRun replaces `matchesPath` in a template's dyld_sim (`SpeedUpPathSearch`, `template/dyld.c`), and forks inherit it for what
+- SkyRoom replaces `matchesPath` in a template's dyld_sim (`SpeedUpPathSearch`, `template/dyld.c`), and forks inherit it for what
   they load later.
-- macOS gives SimRun no task port of an app, but a process may ask its parent to debug it. `simbox` does so and becomes the app.
-  SimRun stops it once dyld has mapped dyld_sim, changes that and lets go (`template/loading.c`). It works with SIP on, because
+- macOS gives SkyRoom no task port of an app, but a process may ask its parent to debug it. `simbox` does so and becomes the app.
+  SkyRoom stops it once dyld has mapped dyld_sim, changes that and lets go (`template/loading.c`). It works with SIP on, because
   Simulator apps have no hardened runtime.
 - The page is replaced only if its instructions are the expected ones. Otherwise the app loads as slowly as before.
 
@@ -72,9 +72,9 @@ at a difference. The `conformances` check does that. A detail screen of the larg
   `app/system/oslog.m` answers in the app.
 - **Muting.** Setting CoreAudio's mute property loads CoreAudio and connects to coreaudiod, 100 to 160 ms. `app/audio/mute.m` sets
   it when CoreAudio connects by itself.
-- **Icons.** Asking IconServices for an app's icon registers the app with macOS, and `siriactionsd` and Spotlight index it. SimRun
+- **Icons.** Asking IconServices for an app's icon registers the app with macOS, and `siriactionsd` and Spotlight index it. SkyRoom
   asks only when it draws one.
-- **Priority.** A process without a role runs its main thread at priority 31, the Simulator's apps at 47. SimRun's are spawned as
+- **Priority.** A process without a role runs its main thread at priority 31, the Simulator's apps at 47. SkyRoom's are spawned as
   apps with the role `UI_NON_FOCAL`, 46. The kernel refuses to give a fork's main thread a QoS class. So the fork sets the
   thread's precedence, and restores the class that libpthread remembers.
 
@@ -82,7 +82,7 @@ at a difference. The `conformances` check does that. A detail screen of the larg
 
 Medians of 7 launches in ms on an M5 Pro, load average 5 to 10. "Content" is when the windows first had 90 % of their layers.
 
-| | SimRun | `SIMRUN_TEMPLATES=0` | Simulator |
+| | SkyRoom | `SKYROOM_TEMPLATES=0` | Simulator |
 |---|---|---|---|
 | Large app: `UIApplicationMain` | 92 | 1288 | 1394 |
 | Large app: content | 1377 | 2505 | 2432 |
@@ -92,8 +92,8 @@ Medians of 7 launches in ms on an M5 Pro, load average 5 to 10. "Content" is whe
   server, 4.1 s on a new runtime.
 - The 4.1 s are mostly the device's metrics, which `simshell` asks SpringBoard for once per Mac
   ([fidelity.md](fidelity.md#the-devices-metrics)).
-- Each further large app takes 135 MB: 84 in the app and 51 in SimRun, which accounts for surfaces and GPU memory. 48 idle copies
-  ran on 16 GB without swapping. CPU time runs out first, so SimRun neither queues launches nor quits idle apps for memory.
+- Each further large app takes 135 MB: 84 in the app and 51 in SkyRoom, which accounts for surfaces and GPU memory. 48 idle copies
+  ran on 16 GB without swapping. CPU time runs out first, so SkyRoom neither queues launches nor quits idle apps for memory.
 
 ## What didn't work
 
@@ -112,7 +112,7 @@ Medians of 7 launches in ms on an M5 Pro, load average 5 to 10. "Content" is whe
 ```sh
 make -j4 core test-apps build/tests/probe.dylib
 tests/launch/bench.py --spawned --simulator <udid> --runs 7 build/apps/SUI.app
-tests/launch/cost.py --apps 8 --idle 10 build/apps/SUI.app   # CPU and memory, of the app and of each process of SimRun
+tests/launch/cost.py --apps 8 --idle 10 build/apps/SUI.app   # CPU and memory, of the app and of each process of SkyRoom
 ```
 
 If an app suddenly takes much longer between `UIApplicationMain` and `didFinishLaunching`, look whether it loads accessibility at

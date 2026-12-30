@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>dev.simrun.systemuikit</string>
+<key>CFBundleIdentifier</key><string>com.tabonx.skyroom.systemuikit</string>
 <key>CFBundleExecutable</key><string>SystemUIKit</string>
 <key>CFBundleName</key><string>SystemUIKit</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -11,7 +11,7 @@
 <key>UILaunchScreen</key><dict/>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 <key>CFBundleURLTypes</key><array><dict>
-  <key>CFBundleURLName</key><string>dev.simrun.systemuikit</string>
+  <key>CFBundleURLName</key><string>com.tabonx.skyroom.systemuikit</string>
   <key>CFBundleURLSchemes</key><array><string>systemuikit</string></array>
 </dict></array>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>

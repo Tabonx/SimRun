@@ -33,7 +33,7 @@ static NSDictionary *PadIcons(void) {
   static NSDictionary *icons;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    NSString *app = [NSDictionary dictionaryWithContentsOfFile:@(getenv("SIMRUN_SHELL_APP") ?: "")][@"Path"];
+    NSString *app = [NSDictionary dictionaryWithContentsOfFile:@(getenv("SKYROOM_SHELL_APP") ?: "")][@"Path"];
     icons = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Info.plist"]][@"CFBundleIcons~ipad"];
   });
   return icons;

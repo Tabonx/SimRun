@@ -1,6 +1,6 @@
 // mic.m — part of app.dylib's audio module: the app's microphone (the module's start is at the end).
 //  * Permission: AVAudioSession / AVAudioApplication (AudioSession.framework) and AVCaptureDevice (CMCapture) ask the
-//    device's tccd for kTCCServiceMicrophone. The tcc module answers for us, under SimRun's own permission on the Mac
+//    device's tccd for kTCCServiceMicrophone. The tcc module answers for us, under SkyRoom's own permission on the Mac
 //    for what the app records (include/privacy.h): the microphone's for the Mac's microphone, recording what the Mac
 //    plays for AUDIO_INPUT=system, none for a file. Until the app is allowed it records silence.
 //  * Input (AUDIO_INPUT): sim CoreAudio is a client of the Mac's coreaudiod, so recording takes the Mac's default input
@@ -49,7 +49,7 @@ extern OSStatus AudioHardwareDestroyAggregateDevice(AudioObjectID);
 
 // ---------- sources: stereo float32 frames at the rate the app's input runs at ----------
 enum { kInputMac, kInputSystem, kInputFile };   // gMode
-// SimRun's permission the source needs (privacy.h), or NULL
+// SkyRoom's permission the source needs (privacy.h), or NULL
 static const char *mac_service(void) {
   return gMode == kInputMac ? SRPV_MICROPHONE : gMode == kInputSystem ? SRPV_AUDIO_CAPTURE : NULL;
 }
@@ -254,7 +254,7 @@ static void system_open(void) {
   AudioObjectGetPropertyData(1 /* kAudioObjectSystemObject */, &a, sizeof pid, &pid, &sz, &me);
   id d = [[desc alloc] initStereoGlobalTapButExcludeProcesses:me ? @[ @(me) ] : @[]];
   [d setValue:@YES forKey:@"privateTap"];
-  [d setValue:[NSString stringWithFormat:@"SimRun microphone (%s %d)", getprogname(), pid] forKey:@"name"];
+  [d setValue:[NSString stringWithFormat:@"SkyRoom microphone (%s %d)", getprogname(), pid] forKey:@"name"];
   NSString *tapUID = [[d valueForKey:@"UUID"] UUIDString];
   OSStatus st = createTap(d, &gTap);
   if (st) {
@@ -417,7 +417,7 @@ static void tap_update(void) {
 }
 
 static void source_open(void);
-// The app's permission settled: its input is heard, or silenced. The source (a tap needs SimRun's permission, and
+// The app's permission settled: its input is heard, or silenced. The source (a tap needs SkyRoom's permission, and
 // making one without it would have macOS ask) is opened the first time it is allowed.
 static void input_allowed(BOOL allowed) {
   if (atomic_exchange(&gInputAllowed, allowed) == allowed) {

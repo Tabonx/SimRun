@@ -224,9 +224,9 @@ static void after_adjusting(void (^completion)(CMTime syncTime));
 
 + (instancetype)cameraAtPosition:(AVCaptureDevicePosition)position formats:(NSArray<AVCaptureDeviceFormat *> *)formats {
   BOOL front = position == AVCaptureDevicePositionFront;
-  SRCaptureVideoDevice *dev = [self deviceWithID:front ? @"dev.simrun.camera.front" : @"dev.simrun.camera.back"
+  SRCaptureVideoDevice *dev = [self deviceWithID:front ? @"com.tabonx.skyroom.camera.front" : @"com.tabonx.skyroom.camera.back"
                                             name:front ? @"Front Camera" : @"Back Camera"
-                                           model:@"SimRun Virtual Camera"
+                                           model:@"SkyRoom Virtual Camera"
                                             type:AVCaptureDeviceTypeBuiltInWideAngleCamera
                                        mediaType:AVMediaTypeVideo
                                         position:position
@@ -466,9 +466,9 @@ static void make_devices(void) {
       gFrontCamera = [SRCaptureVideoDevice cameraAtPosition:AVCaptureDevicePositionFront formats:formats];
     }
     SRCaptureDeviceFormat *format = [SRCaptureDeviceFormat audioFormat];
-    gMicrophone = [SRCaptureAudioDevice deviceWithID:@"dev.simrun.microphone"
+    gMicrophone = [SRCaptureAudioDevice deviceWithID:@"com.tabonx.skyroom.microphone"
                                                 name:@"Built-in Microphone"
-                                               model:@"SimRun Virtual Microphone"
+                                               model:@"SkyRoom Virtual Microphone"
                                                 type:AVCaptureDeviceTypeMicrophone
                                            mediaType:AVMediaTypeAudio
                                             position:AVCaptureDevicePositionUnspecified
@@ -499,7 +499,7 @@ static BOOL device_type_matches(AVCaptureDevice *dev, AVCaptureDeviceType type) 
   return dev == gMicrophone && ([type containsString:@"Microphone"] || [type containsString:@"Audio"]);
 }
 
-// AVCaptureDevice's class methods: SimRun's devices, and the app's camera permission
+// AVCaptureDevice's class methods: SkyRoom's devices, and the app's camera permission
 @interface SRCaptureDevicePatch : AVCaptureDevice
 @end
 

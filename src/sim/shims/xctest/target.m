@@ -25,11 +25,11 @@ static SRPeer *gRunner;
 static NSDictionary *Answer(id value, NSError *error) {
   NSMutableDictionary *d = [NSMutableDictionary dictionary];
   d[@"value"] = value;
-  d[@"error"] = value ? nil : error ?: [NSError errorWithDomain:@"SimRun" code:2 userInfo:@{ NSLocalizedDescriptionKey: @"the app gave no answer" }];
+  d[@"error"] = value ? nil : error ?: [NSError errorWithDomain:@"SkyRoom" code:2 userInfo:@{ NSLocalizedDescriptionKey: @"the app gave no answer" }];
   return d;
 }
 static NSDictionary *Done(NSString *problem) {
-  return problem ? Answer(nil, [NSError errorWithDomain:@"SimRun" code:4 userInfo:@{ NSLocalizedDescriptionKey: problem }]) : @{};
+  return problem ? Answer(nil, [NSError errorWithDomain:@"SkyRoom" code:4 userInfo:@{ NSLocalizedDescriptionKey: problem }]) : @{};
 }
 
 // ---------------------------------------------------------------- the app and its scene
@@ -265,7 +265,7 @@ static void Serve(NSDictionary *q, SRReply reply) {
   } else if ([op isEqual:@"set"]) {
     Set(q[@"settings"], reply);
   } else {
-    reply(Answer(nil, [NSError errorWithDomain:@"SimRun" code:3 userInfo:@{ NSLocalizedDescriptionKey: [@"unknown request " stringByAppendingString:op] }]));
+    reply(Answer(nil, [NSError errorWithDomain:@"SkyRoom" code:3 userInfo:@{ NSLocalizedDescriptionKey: [@"unknown request " stringByAppendingString:op] }]));
   }
 }
 
@@ -368,7 +368,7 @@ static void NameTabButtons(void) {
 
 // The socket to the runner is this process's standard input.
 __attribute__((constructor)) static void SRXCTestTargetStart(void) {
-  const char *path = getenv("SIMRUN_AUTOMATION_SUPPORT");
+  const char *path = getenv("SKYROOM_AUTOMATION_SUPPORT");
   if (!path) {
     return;
   }

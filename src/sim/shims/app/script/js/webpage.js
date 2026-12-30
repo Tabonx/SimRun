@@ -5,7 +5,7 @@
 // page's points. `seen` is the part of the box that what it scrolls in doesn't cut off. n names the DOM node for as long as
 // it exists. With `act`, clicks the element with that n or scrolls it into view.
 const read = (n, act) => {
-  const nodes = globalThis.simrunNodes ??= { number: new WeakMap(), byNumber: new Map(), last: 0 };
+  const nodes = globalThis.skyroomNodes ??= { number: new WeakMap(), byNumber: new Map(), last: 0 };
   if (act) {
     const node = nodes.byNumber.get(n)?.deref(), e = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
     if (act === 'click') {

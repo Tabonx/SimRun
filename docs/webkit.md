@@ -1,7 +1,7 @@
 # Web views
 
 A `WKWebView` needs three helper processes: WebContent, Networking and GPU. On iOS they are ExtensionKit extensions, which
-LaunchServices finds and RunningBoard launches. SimRun has neither, so the webkit module (`shims/app/webkit/`) starts them itself.
+LaunchServices finds and RunningBoard launches. SkyRoom has neither, so the webkit module (`shims/app/webkit/`) starts them itself.
 
 ## How WebKit starts them
 
@@ -15,7 +15,7 @@ They are in the runtime's `System/Library/ExtensionKit/Extensions`. Of the retur
 `makeLibXPCConnectionError:`, `grantCapability:error:`, `invalidate` and `createVisibilityPropagationInteraction`. The
 executable's entry point is `NSExtensionMain`, `main` never runs.
 
-## SimRun's way
+## SkyRoom's way
 
 - Once BrowserEngineKit is loaded, which is often late, the launchers are replaced. A launch spawns the extension's executable in
   the app's own simns namespace, so it reaches the app's render server and the host's services.
@@ -40,7 +40,7 @@ and fontservicesd.
 
 ## Web inspector
 
-`simrun webinspector` starts the runtime's webinspectord and prints its Unix socket, which is what `RWI_LISTEN_SOCKET` names in a
+`skyroom webinspector` starts the runtime's webinspectord and prints its Unix socket, which is what `RWI_LISTEN_SOCKET` names in a
 booted Simulator. launchd_sim listens on it and starts webinspectord with the first client. Here `webinspectord.dylib` answers
 `launch_activate_socket`. webinspectord ends when its last client leaves, so the library stays connected as one. Safari's Develop
 menu is untried.

@@ -1,4 +1,4 @@
-// ask — springboard=on (simrun set): the runtime's own tccd puts the question to the user, in the app's SpringBoard
+// ask — springboard=on (skyroom set): the runtime's own tccd puts the question to the user, in the app's SpringBoard
 // (docs/springboard.md). It only asks: what the answer is worth later is for tcc.m to say.
 #import <Foundation/Foundation.h>
 #include <signal.h>
@@ -17,7 +17,7 @@ static dispatch_queue_t Queue(void) {
   static dispatch_queue_t queue;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    queue = dispatch_queue_create("dev.simrun.tcc.ask", DISPATCH_QUEUE_SERIAL);
+    queue = dispatch_queue_create("com.tabonx.skyroom.tcc.ask", DISPATCH_QUEUE_SERIAL);
   });
   return queue;
 }
@@ -47,7 +47,7 @@ static xpc_object_t Question(NSString *service) {
   xpc_dictionary_set_uint64(subject, "TCCD_MSG_CREDENTIAL_AUTHENTICATOR_TYPE_KEY", 0);
   xpc_dictionary_set_string(message, "function", "TCCAccessRequest");
   xpc_dictionary_set_string(message, "service", service.UTF8String);
-  xpc_dictionary_set_string(message, "TCCD_MSG_ID", "simrun");
+  xpc_dictionary_set_string(message, "TCCD_MSG_ID", "skyroom");
   xpc_dictionary_set_uint64(message, "TCCD_MSG_SPI_VERSION", 2);
   xpc_dictionary_set_uint64(message, "TCCD_MSG_REQUEST_TYPE_KEY", 0);
   xpc_dictionary_set_value(message, "TCC_MSG_REQUEST_AUTHORIZATION_SUBJECT_CREDENTIAL_DICTIONARY_KEY", subject);

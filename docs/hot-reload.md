@@ -1,7 +1,7 @@
 # Hot reload
 
-`simrun reload` puts changed Swift code into a running app, which keeps its process, its navigation and its state. It needs only
-the products of the last Debug build. How to use it is in the skill's [build.md](../skills/simrun/reference/build.md).
+`skyroom reload` puts changed Swift code into a running app, which keeps its process, its navigation and its state. It needs only
+the products of the last Debug build. How to use it is in the skill's [build.md](../skills/skyroom/reference/build.md).
 
 ## What can change
 

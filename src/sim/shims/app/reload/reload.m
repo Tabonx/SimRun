@@ -1,4 +1,4 @@
-// reload — app.dylib module: replaces code in the running app with newly compiled object files, for `simrun reload`
+// reload — app.dylib module: replaces code in the running app with newly compiled object files, for `skyroom reload`
 // (docs/hot-reload.md).
 //
 //   symbols.m   every symbol of the app's images, the private ones included, and the object files they came from
@@ -10,9 +10,9 @@
 //   erase.m     letting `body` become any view (RELOAD=1 only)
 //   redraw.m    drawing the app again
 //
-// `simrun reload` calls SRReload through a script (objc.send), so there is no protocol of its own.
+// `skyroom reload` calls SRReload through a script (objc.send), so there is no protocol of its own.
 //
-// Env: RELOAD (started for reloading: `simrun run --reload`), RELOAD_VERBOSE (log timings to stderr).
+// Env: RELOAD (started for reloading: `skyroom run --reload`), RELOAD_VERBOSE (log timings to stderr).
 #import "app.h"
 #include "reload.h"
 #include <dlfcn.h>

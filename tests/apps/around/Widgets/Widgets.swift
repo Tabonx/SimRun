@@ -48,7 +48,7 @@ struct ChooseShelf: WidgetConfigurationIntent {
 }
 
 struct Shelf: TimelineEntry {
-  static let groupName = "group.dev.simrun.around"
+  static let groupName = "group.com.tabonx.skyroom.around"
   static let group = UserDefaults(suiteName: groupName)!
   static let file = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupName)!.appending(path: "crumbs")
   static var cakes: Int { UserDefaults.standard.integer(forKey: "cakes") }

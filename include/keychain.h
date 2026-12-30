@@ -1,14 +1,14 @@
-// keychain.h — SimRun's fake keychain store, shared by the keychain module (every app's SecItem* calls) and SimRun.app (the
+// keychain.h — SkyRoom's fake keychain store, shared by the keychain module (every app's SecItem* calls) and SkyRoom.app (the
 // inspector's tab Data). Objective-C (Foundation) code only. See docs/keychain.md.
 //
 // One XML property list, SRKC_FILE, for all apps in their default profile and one for each other profile: no
 // encryption, readable and editable by hand. Every access holds flock(2) on "<file>.lock" (shared to read, exclusive to write); writes replace the file
-// atomically. The file is the only state: apps don't cache it, so changes made by SimRun (or an editor) apply at once.
+// atomically. The file is the only state: apps don't cache it, so changes made by SkyRoom (or an editor) apply at once.
 //
 //   { version: 1,
 //     items: [ { class:      "genp" | "inet" | "keys" | "cert"    (kSecClass value; identities are a cert + its key)
 //                uuid:       string                               (our id; persistent refs carry it)
-//                creator:    string                               (bundle id of the app that added it; SimRun only)
+//                creator:    string                               (bundle id of the app that added it; SkyRoom only)
 //                attributes: { acct, svce, agrp, pdmn, sync, cdat, mdat, labl, ... }   (kSecAttr* keys, plist values)
 //                value:      string | data }, ... ] }             (kSecValueData; a password is a string when it is
 //                                                                   UTF-8, key/cert data is the external representation)
@@ -20,7 +20,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define SRKC_FILE "Library/Keychains/simrun-keychain.plist"   // relative to SIMRUN_SHARED of the apps
+#define SRKC_FILE "Library/Keychains/skyroom-keychain.plist"   // relative to SKYROOM_SHARED of the apps
 
 // Loads the items, runs `body` on them (mutable) and, if `write` and body returns YES, saves them. The whole call
 // holds the store's lock. Returns NO if the file exists but can't be read (it is then left alone) or can't be saved.

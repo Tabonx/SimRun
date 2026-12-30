@@ -1,10 +1,10 @@
 #!/bin/zsh -f
 # check: own-server timeout=600 slow=State parts=classes
-# check: covers=src/sim/shims/determinism/,src/host/simrun/determinism.m
+# check: covers=src/sim/shims/determinism/,src/host/skyroom/determinism.m
 # check: covers=src/sim/common/clock.h
 # check: covers=Network:src/sim/shims/app/http/,src/sim/shims/app/script/network.m,src/sim/shims/app/script/js/network.js
 # check: covers=Clock:src/sim/shims/app/script/clock.m,src/sim/shims/app/script/js/clock.js
-# check: covers=State:src/host/simrund/apps/appdata,src/host/simrund/server/data.m,src/host/simrund/server/state.m,src/host/simrund/server/profiles.m,src/host/simrun/state.m
-# check: covers=tests/cli/simrun.py
+# check: covers=State:src/host/skyroomd/apps/appdata,src/host/skyroomd/server/data.m,src/host/skyroomd/server/state.m,src/host/skyroomd/server/profiles.m,src/host/skyroom/state.m
+# check: covers=tests/cli/skyroom.py
 # The same run twice (docs/determinism.md).
 exec python3 -m unittest discover -s $ROOT/tests/determinism "$@"

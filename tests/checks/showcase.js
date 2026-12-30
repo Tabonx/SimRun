@@ -1,10 +1,10 @@
 // check: app=Showcase min=26.0 timeout=180
 // check: covers=src/sim/shims/app/script/js/,src/sim/shims/camera/,src/sim/shims/app/camera/,src/sim/shims/app/audio/
-// showcase.js — drives Showcase through `simrun eval`, checking the scripting API on the way; exits 1 at the first
+// showcase.js — drives Showcase through `skyroom eval`, checking the scripting API on the way; exits 1 at the first
 // step that fails. Start from Showcase's home page, freshly launched:
 //
-//   simrun run build/apps/Showcase.app &
-//   simrun eval Showcase -f tests/checks/showcase.js   (or: make check CHECK=showcase)
+//   skyroom run build/apps/Showcase.app &
+//   skyroom eval Showcase -f tests/checks/showcase.js   (or: make check CHECK=showcase)
 
 const step = async (name, f) => {
   const t = Date.now();

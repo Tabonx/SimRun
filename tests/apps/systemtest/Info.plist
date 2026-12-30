@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>dev.simrun.systemtest</string>
+<key>CFBundleIdentifier</key><string>com.tabonx.skyroom.systemtest</string>
 <key>CFBundleExecutable</key><string>SystemTest</string>
 <key>CFBundleName</key><string>SystemTest</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -14,7 +14,7 @@
   <key>Night</key><dict><key>CFBundleIconFiles</key><array><string>Night</string></array></dict>
 </dict></dict>
 <key>CFBundleURLTypes</key><array><dict>
-  <key>CFBundleURLName</key><string>dev.simrun.systemtest</string>
+  <key>CFBundleURLName</key><string>com.tabonx.skyroom.systemtest</string>
   <key>CFBundleURLSchemes</key><array><string>systemtest</string></array>
 </dict></array>
 <key>UIBackgroundModes</key><array><string>remote-notification</string><string>fetch</string><string>processing</string></array>
@@ -32,7 +32,7 @@
 <key>NSPhotoLibraryAddUsageDescription</key>
   <string>To test it</string>
 <key>UTExportedTypeDeclarations</key><array><dict>
-  <key>UTTypeIdentifier</key><string>dev.simrun.cake</string>
+  <key>UTTypeIdentifier</key><string>com.tabonx.skyroom.cake</string>
   <key>UTTypeConformsTo</key><string>public.json</string>
   <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><string>cake</string></dict>
 </dict></array>

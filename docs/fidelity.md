@@ -1,6 +1,6 @@
 # Looking like the Simulator
 
-A SimRun screenshot is the Simulator's, pixel for pixel, and `simrun set` switches what the Simulator's menus and `simctl ui` do.
+A SkyRoom screenshot is the Simulator's, pixel for pixel, and `skyroom set` switches what the Simulator's menus and `simctl ui` do.
 A wrong key lists all of them.
 
 ## Settings
@@ -44,7 +44,7 @@ view's height: UIKit's own answer is that of the older `_UIStatusBar`, 24 instea
 
 - By default it shows what a booted Simulator does. The overrides mean what they do for simctl: a battery level alone is a charged
   battery, any cellular setting but the operator's name turns the service on.
-- With a fixed `time` in Arabic, simctl writes Latin digits, SimRun Arabic ones.
+- With a fixed `time` in Arabic, simctl writes Latin digits, SkyRoom Arabic ones.
 - The Dynamic Island and the home indicator aren't drawn, because they aren't in the Simulator's screenshots either.
 
 ## The on-screen keyboard
@@ -78,7 +78,7 @@ copies it.
 
 Safe areas, corner radius and where bars go are in SpringBoard's code. Guesses put the floating tab bar 13 pt too high. `simshell`
 loads the runtime's SpringBoard, asks it, and keeps the answers, UIKit's own resolver objects, in
-`~/Library/Caches/dev.simrun.SimRun/DeviceMetrics`, once per runtime and device. The first launch on a device waits for it.
+`~/Library/Caches/com.tabonx.skyroom/DeviceMetrics`, once per runtime and device. The first launch on a device waits for it.
 
 - If it fails, the log says so and the metrics are UIKit's defaults. Without the app's display SpringBoard answers for a small
   phone, so nothing is written once the app has quit.

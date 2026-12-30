@@ -1,5 +1,5 @@
 // installed — what LaunchServices would know of the app if there were lsd. The daemons' libraries (locationd.dylib and
-// storekitd.dylib) find an app by its identifier in Library/SimRun/Apps, and the app itself is told its vendor's
+// storekitd.dylib) find an app by its identifier in Library/SkyRoom/Apps, and the app itself is told its vendor's
 // identifier of the device: UIDevice.identifierForVendor, which purchases are signed for too.
 #import <Foundation/Foundation.h>
 #import "hook.h"
@@ -27,7 +27,7 @@ void SRInstalledStart(void) {
   if (!app.bundleIdentifier || !shared) {
     return;
   }
-  NSString *directory = [shared stringByAppendingPathComponent:@"Library/SimRun/Apps"];
+  NSString *directory = [shared stringByAppendingPathComponent:@"Library/SkyRoom/Apps"];
   [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:NULL];
   NSString *vendor = SRVendorIdentifier(directory, app.bundleIdentifier);
   [@{@"path" : app.bundlePath, @"container" : NSHomeDirectory(), @"vendor" : vendor}

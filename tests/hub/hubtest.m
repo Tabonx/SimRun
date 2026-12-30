@@ -111,9 +111,9 @@ static void Places(void) {
   Require([[first subtitleAmong:@[ first, third ]] hasSuffix:@"pid 10"], @"Identical profiles and devices need the process");
 }
 
-// A run in a subfolder of <where>/atlas, a clone on main, as a record from before SimRun wrote its root.
+// A run in a subfolder of <where>/atlas, a clone on main, as a record from before SkyRoom wrote its root.
 static NSDictionary *Clone(NSString *where) {
-  NSString *root = [NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"] stringByAppendingPathComponent:[where stringByAppendingPathComponent:@"atlas"]];
+  NSString *root = [NSProcessInfo.processInfo.environment[@"SKYROOM_DATA"] stringByAppendingPathComponent:[where stringByAppendingPathComponent:@"atlas"]];
   NSString *git = [root stringByAppendingPathComponent:@".git"], *sub = [root stringByAppendingPathComponent:@"app"];
   [NSFileManager.defaultManager createDirectoryAtPath:git withIntermediateDirectories:YES attributes:nil error:nil];
   [@"ref: refs/heads/main\n" writeToFile:[git stringByAppendingPathComponent:@"HEAD"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
@@ -164,7 +164,7 @@ static void Twins(void) {
 // ---------------------------------------------------------------- running an app
 static NSString *Build(NSString *app, NSString *where, NSTimeInterval age) {
   NSFileManager *fm = NSFileManager.defaultManager;
-  NSString *to = [NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"] stringByAppendingFormat:@"/%@/Debug-iphonesimulator/%@", where, app.lastPathComponent];
+  NSString *to = [NSProcessInfo.processInfo.environment[@"SKYROOM_DATA"] stringByAppendingFormat:@"/%@/Debug-iphonesimulator/%@", where, app.lastPathComponent];
   [fm createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
   [fm copyItemAtPath:app toPath:to error:nil];
   [fm setAttributes:@{NSFileModificationDate : [NSDate dateWithTimeIntervalSinceNow:-age]} ofItemAtPath:[SRAppInfo infoWithPath:to].executablePath error:nil];
@@ -243,7 +243,7 @@ static void AppPage(NSString *app) {
   Clone(@"one");
   Clone(@"two");
   NSString *old = Build(app, @"one/atlas", 500), *new = Build(app, @"two/atlas", 50);
-  NSString *identifier = [SRAppInfo infoWithPath:app].bundleIdentifier, *data = NSProcessInfo.processInfo.environment[@"SIMRUN_DATA"];
+  NSString *identifier = [SRAppInfo infoWithPath:app].bundleIdentifier, *data = NSProcessInfo.processInfo.environment[@"SKYROOM_DATA"];
   for (NSString *path in @[ new, [old stringByAppendingPathComponent:@"Watch/Inner.app"], [data stringByAppendingPathComponent:@"Gone.app"] ]) {
     SRNoteBuild(@{@"app" : path, @"bundleID" : identifier, @"started" : [NSDate date]});
   }

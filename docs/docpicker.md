@@ -1,12 +1,12 @@
 # File pickers
 
-`UIDocumentPickerViewController`, and SwiftUI's `fileImporter` and `fileExporter`, choose with the Mac's panels or with `simrun
+`UIDocumentPickerViewController`, and SwiftUI's `fileImporter` and `fileExporter`, choose with the Mac's panels or with `skyroom
 pick`. On iOS the picker is a shell: its UI is an extension that PlugInKit finds, which copies files and calls
 `-documentBrowser:didPickDocumentURLs:`. Here nothing finds the extension, and the sheet stays empty.
 
-## SimRun's version
+## SkyRoom's version
 
-- The docpicker module gives the picker a plain empty sheet and asks the server to choose (`dev.simrun.docpicker`). Then it does
+- The docpicker module gives the picker a plain empty sheet and asks the server to choose (`com.tabonx.skyroom.docpicker`). Then it does
   the extension's work: imports are copied into `tmp/<bundle id>-Inbox`, exports copied or moved. The URLs go to the picker's own
   method, so UIKit tells the delegate.
 - Types that conform to `public.directory` but not to `com.apple.package` choose folders. For the app's own types the panel allows
@@ -17,7 +17,7 @@ pick`. On iOS the picker is a shell: its UI is an extension that PlugInKit finds
 
 ## Who answers
 
-1. `simrun pick` that waits for it. It also answers a picker whose panel is up. Paths that don't fit fail, and the picker carries
+1. `skyroom pick` that waits for it. It also answers a picker whose panel is up. Paths that don't fit fail, and the picker carries
    on.
 2. The files of `run --pick`: the first that fits, all if the picker takes several. A save picker writes into the first folder.
 3. Nobody, if the app has no window or is an agent's that no person has taken over. The picker waits.
@@ -30,8 +30,8 @@ pick`. On iOS the picker is a shell: its UI is an extension that PlugInKit finds
 
 ## macOS
 
-macOS runs the panels in a service that checks the app against its bundle on disk. It turns away a SimRun whose bundle was
-replaced since it started. The server notices and says to reopen SimRun.
+macOS runs the panels in a service that checks the app against its bundle on disk. It turns away a SkyRoom whose bundle was
+replaced since it started. The server notices and says to reopen SkyRoom.
 
 ## Not supported
 

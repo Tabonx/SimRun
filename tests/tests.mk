@@ -145,7 +145,7 @@ $(Around_PLUGINS): $(Around_WIDGETS) $(Around_DIR)/Widgets/Info.plist $(Around_I
 TEST_APP_NAMES := Around Hello FailTest RepeatTest SUI Overlays StoryboardTest ShareTest HIDTest KeyboardTest Glass DragTest WebTest NetTest BGDownload PickerTest DocTest AudioPlayer SystemTest SystemUIKit
 $(foreach a,$(TEST_APP_NAMES),$(eval $(call test_app,$(a))))
 
-# Showcase: a SwiftUI tour of what works under SimRun, with an Icon Composer icon compiled for it (Assets.car and the
+# Showcase: a SwiftUI tour of what works under SkyRoom, with an Icon Composer icon compiled for it (Assets.car and the
 # fallback PNGs) in build/showcase.
 SHOWCASE      := tests/apps/showcase
 SHOWCASE_OBJ  := $(BUILD)/showcase
@@ -164,7 +164,7 @@ $(APPS)/Showcase.app: $(SHOWCASE_OBJ)/Showcase $(SHOWCASE_OBJ)/icon/Assets.car $
 
 TEST_APPS := $(patsubst %,$(APPS)/%.app,$(TEST_APP_NAMES) Showcase)
 
-# ---------------------------------------------------------------- tests for `simrun test` (tests/checks/xctest.sh)
+# ---------------------------------------------------------------- tests for `skyroom test` (tests/checks/xctest.sh)
 # UnitTests.xctest on its own and in SUI's PlugIns, SUIUITests in a copy of Xcode's runner, as Xcode embeds them, and an
 # .xctestrun file of both, which xcodebuild test-without-building takes too.
 XCTESTS        := $(BUILD)/xctest
@@ -245,20 +245,20 @@ $(foreach p,$(TEST_PROGRAM_NAMES) audiotest turn,$(eval $(call test_program,$(p)
 
 # hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m); windowtest: a run's window without showing it
 # (tests/window/windowtest.m); launchestest: where runs stand, without an app (tests/launches/launchestest.m)
-OFFSCREEN_OBJ := $(filter-out %/main.o,$(sort $(SIMRUND_OBJ) $(INTERFACE_OBJ)))
+OFFSCREEN_OBJ := $(filter-out %/main.o,$(sort $(SKYROOMD_OBJ) $(INTERFACE_OBJ)))
 $(TBIN)/hubtest: tests/hub/hubtest.m
 $(TBIN)/windowtest: tests/window/windowtest.m
 $(TBIN)/launchestest: tests/launches/launchestest.m
 $(TBIN)/hubtest $(TBIN)/windowtest $(TBIN)/launchestest: $(OFFSCREEN_OBJ) $(FILES_STAMP) | $(TBIN)
-	$(MACCC) -Isrc/host/simrund/hub -Isrc/host/simrund -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@
+	$(MACCC) -Isrc/host/skyroomd/hub -Isrc/host/skyroomd -Isrc/host $(filter tests/%,$^) $(OFFSCREEN_OBJ) $(SKYROOMD_LINK) $(SWIFT_LINK) -o $@
 # pagetest: what the window with all runs shows, without it (tests/hub/pagetest.swift); runtest: the Run sheet and Run App…
 # (tests/run/runtest.swift). They are compiled into the interface's module
 $(TBIN)/pagetest: tests/hub/pagetest.swift tests/hub/pagetest.h
 $(TBIN)/runtest: tests/run/runtest.swift
 $(TBIN)/pagetest $(TBIN)/runtest: $(SWIFT_SRC) $(OFFSCREEN_OBJ) $(FILES_STAMP) tests/tests.mk | $(TBIN)
-	$(MACSWIFT) $(SWIFTFLAGS) -module-name SimRun -parse-as-library -wmo -emit-object $(filter %.swift,$^) -Iinclude -I$(SIMRUND) -Isrc/host \
-	  -import-objc-header $(or $(filter tests/%.h,$^),$(SIMRUND)/interface/swift.h) -o $@.o
-	$(MAC_LINK) $@.o $(filter-out $(SWIFT_OBJ),$(OFFSCREEN_OBJ)) $(SIMRUND_LINK) $(SWIFT_LINK) -o $@
+	$(MACSWIFT) $(SWIFTFLAGS) -module-name SkyRoom -parse-as-library -wmo -emit-object $(filter %.swift,$^) -Iinclude -I$(SKYROOMD) -Isrc/host \
+	  -import-objc-header $(or $(filter tests/%.h,$^),$(SKYROOMD)/interface/swift.h) -o $@.o
+	$(MAC_LINK) $@.o $(filter-out $(SWIFT_OBJ),$(OFFSCREEN_OBJ)) $(SKYROOMD_LINK) $(SWIFT_LINK) -o $@
 # SpawnLoadingFast with a simbox that is slow. macOS lets others suspend only a program that may be debugged
 $(TBIN)/spawntest: tests/launch/spawntest.c $(call mac_objs,src/sim/shims/template/loading.c src/sim/shims/template/dyld.c) | $(TBIN)
 	$(MACCC) -Wall -Isrc/sim/shims/template $^ -o $@

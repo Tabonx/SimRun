@@ -87,8 +87,8 @@ NSArray<NSDictionary *> *SRNetworkRequests(void) {
 @end
 
 // ---------------------------------------------------------------- what is on its way
-static NSString *const kOurs = @"dev.simrun.network.ours";   // a request SRURLProtocol makes
-static NSString *const kFetched = @"dev.simrun.network.fetched";   // one of SRNetworkFetch
+static NSString *const kOurs = @"com.tabonx.skyroom.network.ours";   // a request SRURLProtocol makes
+static NSString *const kFetched = @"com.tabonx.skyroom.network.fetched";   // one of SRNetworkFetch
 static const char kStarted, kHold, kNote;
 static const NSTimeInterval kPatience = 10;   // a request that takes longer is one that waits for events
 static double Now(void) {   // real time, also in an app with a clock of its own

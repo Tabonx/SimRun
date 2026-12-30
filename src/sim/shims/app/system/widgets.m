@@ -35,7 +35,7 @@ NSBundle *SRWidgetExtension(void) {
 
 // An extension has a data container of its own, next to the app's; what it shares with the app is in an app group.
 NSString *SRExtensionHome(NSBundle *extension) {
-  NSString *home = [NSHomeDirectory() stringByAppendingPathComponent:[@"Library/SimRun/Extensions" stringByAppendingPathComponent:extension.bundleIdentifier]];
+  NSString *home = [NSHomeDirectory() stringByAppendingPathComponent:[@"Library/SkyRoom/Extensions" stringByAppendingPathComponent:extension.bundleIdentifier]];
   for (NSString *dir in @[ @"tmp", @"Documents", @"Library/Caches", @"SystemData" ]) {
     [NSFileManager.defaultManager createDirectoryAtPath:[home stringByAppendingPathComponent:dir] withIntermediateDirectories:YES attributes:nil error:NULL];
   }
@@ -100,7 +100,7 @@ static NSDictionary *SRWidgetRequest(NSDictionary *args, NSString **error) {
   return request;
 }
 
-enum { kTimelineSeconds = 50 };   // less than `simrun widgets` waits
+enum { kTimelineSeconds = 50 };   // less than `skyroom widgets` waits
 
 static void SRAskWidgets(NSDictionary *args, SRSystemReply reply) {
   NSBundle *extension = SRWidgetExtension();

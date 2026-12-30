@@ -59,7 +59,7 @@ static const char *Name(void) {
   static char name[64];
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    snprintf(name, sizeof name, "dev.simrun.offline.%d", SRProcessRole() == SRRoleApp ? getpid() : SRHelpedApp());
+    snprintf(name, sizeof name, "com.tabonx.skyroom.offline.%d", SRProcessRole() == SRRoleApp ? getpid() : SRHelpedApp());
   });
   return name;
 }

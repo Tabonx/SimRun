@@ -344,7 +344,7 @@ static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDa
   if (home) {
     own[0] = variable("CFFIXED_USER_HOME", home);
     own[1] = variable("HOME", home);
-    own[2] = variable("SIMRUN_CONTAINER", d->ns->home);
+    own[2] = variable("SKYROOM_CONTAINER", d->ns->home);
     free(home);
   } else if (d->spec->flags & RuntimeHome) {
     own[0] = securityd_home(d->spec->home);
@@ -515,7 +515,7 @@ void stop_daemons(void) {
 }
 // Daemons stopped when the last app goes away. systemsoundserver-simd keeps the Mac's audio output running (and with it
 // coreaudiod's assertion against idle sleep) from its first sound until it exits, as sim CoreAudio does in any process
-// that has played sound; Simulator.app ends that at shutdown, a shared simns only when SimRun quits. A later app's
+// that has played sound; Simulator.app ends that at shutdown, a shared simns only when SkyRoom quits. A later app's
 // first system sound brings it back (its service port returns to us).
 void *stop_idle_daemons(void *arg) {
   pid_t pids[8];

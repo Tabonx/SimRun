@@ -1,4 +1,4 @@
-// system.h — what iOS does to an app or for it, on demand (docs/system.md): the operations behind `simrun openurl`,
+// system.h — what iOS does to an app or for it, on demand (docs/system.md): the operations behind `skyroom openurl`,
 // `background`, `push`… and the `system` object in scripts. Each file here adds its own with SRSystemOn.
 #pragma once
 #import "common.h"
@@ -16,17 +16,17 @@ SR_HIDDEN void SRInstallSystemBindings(JSValue *native);   // native.system(name
 // What launches an app that isn't running, too: makes the BSAction its first scene gets, or says why there is none.
 typedef void (^SRSystemMade)(id action, NSString *error);
 SR_HIDDEN void SRSystemOnLaunch(NSString *name, void (^make)(NSDictionary *args, SRSystemMade made));
-// The BSActions the app is launched with (`simrun openurl` of an app that isn't running); waits for them to be made.
+// The BSActions the app is launched with (`skyroom openurl` of an app that isn't running); waits for them to be made.
 SR_HIDDEN NSSet *SRSystemLaunchActions(void);
 
 // The app's own files and declarations.
 SR_HIDDEN NSDictionary *SRAppEntitlements(void);
-SR_HIDDEN NSString *SRStateFile(NSString *name);   // a file of SimRun's in the app's container (Library/SimRun)
+SR_HIDDEN NSString *SRStateFile(NSString *name);   // a file of SkyRoom's in the app's container (Library/SkyRoom)
 
 // lifecycle.m: a script runs in the app, or no longer does. The app isn't suspended meanwhile.
 void SRLifecycleScriptStarted(void);
 SR_HIDDEN void SRLifecycleScriptEnded(void);
-SR_HIDDEN void SRLifecycleEnding(void);       // the main thread has taken SimRun's request to end
+SR_HIDDEN void SRLifecycleEnding(void);       // the main thread has taken SkyRoom's request to end
 SR_HIDDEN void SRLifecycleSceneMade(void);   // the app's first scene is being made, in front
 SR_HIDDEN BOOL SRIsForeground(void);
 // Moves the app to the foreground (or leaves it where it is) and has UIKit handle `action`.
@@ -38,7 +38,7 @@ SR_HIDDEN NSArray<NSDictionary *> *SROpenedURLs(void);   // links.m: those the a
 SR_HIDDEN BOOL SRIsAssociated(NSString *service, NSString *host);   // links.m: com.apple.developer.associated-domains
 
 // notifications.m: as the tcc module knows the permission for them
-#define SR_NOTIFICATIONS_SERVICE "SimRunNotifications"
+#define SR_NOTIFICATIONS_SERVICE "SkyRoomNotifications"
 SR_HIDDEN void SRNotificationsStart(void);
 SR_HIDDEN void SRPrivacyStart(void);
 SR_HIDDEN void SRInstalledStart(void);
@@ -57,7 +57,7 @@ SR_HIDDEN NSString *SRExtensionHome(NSBundle *extension);    // its data contain
 SR_HIDDEN int SRLocationAuthorization(void);   // location.m: CLAuthorizationStatus
 SR_HIDDEN void SRAuthorizeLocation(int status);
 SR_HIDDEN void SRLocationTellState(BOOL foreground);   // location.m: for locationd, which asks whether the app is in use
-// conditions.m: `what` SimRun shows of the app has changed (protocol.h SR_MSG_CONDITIONS). Any thread.
+// conditions.m: `what` SkyRoom shows of the app has changed (protocol.h SR_MSG_CONDITIONS). Any thread.
 SR_HIDDEN void SRConditionsTell(NSString *what, id value);
 SR_HIDDEN void SRConditionsTellPrivacy(void);
 SR_HIDDEN void SRViewServicesStart(void);

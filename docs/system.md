@@ -2,11 +2,11 @@
 
 The system module (`shims/app/system/`) opens URLs in an app, suspends it, delivers its notifications and more. Each is an
 operation with a name and a dictionary, registered with `SRSystemOn`. The commands and scripts (`system.openURL(…)`) perform the
-same ones. How to use them is in `simrun help` and the skill's [ios.md](../skills/simrun/reference/ios.md).
+same ones. How to use them is in `skyroom help` and the skill's [ios.md](../skills/skyroom/reference/ios.md).
 
 ## Which daemons run
 
-A daemon of the runtime runs under simns when it works alone. Where it needs half of iOS, SimRun stands in for it. A stand-in
+A daemon of the runtime runs under simns when it works alone. Where it needs half of iOS, SkyRoom stands in for it. A stand-in
 speaks the daemon's XPC protocol (`SRStandInFor` in `services.m`), so the frameworks above it are Apple's.
 
 | | | Why |
@@ -45,7 +45,7 @@ With `springboard=on` the runtime's own usernotificationsd, runningboardd, chron
 
 ## Notifications
 
-- The records are SimRun's, in the app's container. A request whose time comes while the app is suspended or closed is delivered
+- The records are SkyRoom's, in the app's container. A request whose time comes while the app is suspended or closed is delivered
   at the next launch.
 - As on iOS, a request whose time has passed when it is added isn't kept, without an error. A calendar trigger without a time zone
   follows the app's. An hour that a change skips isn't delivered late.
@@ -54,15 +54,15 @@ With `springboard=on` the runtime's own usernotificationsd, runningboardd, chron
 ## Permissions
 
 - They are in the app's container, but for the location's, which is locationd's and the same in all profiles.
-- The camera and the microphone also need SimRun's own permission on the Mac.
+- The camera and the microphone also need SkyRoom's own permission on the Mac.
 
 ## Location
 
-- locationd simulates it with `CLSimulationManager`, as for `simctl location`. It is one location for all apps, until SimRun
+- locationd simulates it with `CLSimulationManager`, as for `simctl location`. It is one location for all apps, until SkyRoom
   quits. Before there is one an app gets `kCLErrorLocationUnknown`.
 - locationd follows a route only for an app that already listens. One that starts later gets the end of the route.
-- An app leaves its bundle's path in `Library/SimRun/Apps/<bundle ID>` of the device's data, and posts whether it is in front as
-  the state of the notifyd name `dev.simrun.app.<bundle ID>`.
+- An app leaves its bundle's path in `Library/SkyRoom/Apps/<bundle ID>` of the device's data, and posts whether it is in front as
+  the state of the notifyd name `com.tabonx.skyroom.app.<bundle ID>`.
 - locationd looks up nanoregistryd and ids_simd as it starts, and hangs without them.
 
 ## Web sign-in and the share sheet
@@ -84,7 +84,7 @@ the runtime's chronod does instead.
    draws the entries with `ImageRenderer`.
 
 The private Swift API is declared in `WidgetKit.swiftinterface`, which the build adds to the SDK's. A configurable widget gets the
-defaults of its intent. The extension has a container of its own (`Library/SimRun/Extensions/<bundle ID>`) and the app's groups
+defaults of its intent. The extension has a container of its own (`Library/SkyRoom/Extensions/<bundle ID>`) and the app's groups
 and keychain. On a clock of the app's it starts from the app's time and runs at the Mac's speed.
 
 ## App Intents
@@ -102,7 +102,7 @@ run` runs it, whatever its earliest date. An identifier that isn't in `BGTaskSch
 
 ## Purchases
 
-SimRun drives storekitd through the `SKTestSession` of the runtime's StoreKitTest.framework (`common/store.m`): in the app, or in
+SkyRoom drives storekitd through the `SKTestSession` of the runtime's StoreKitTest.framework (`common/store.m`): in the app, or in
 `simstore` when the app doesn't run.
 
 - storekitd knows a client by the bundle around its program. So `simstore` runs as a copy in a bundle with the app's Info.plist.
@@ -115,13 +115,13 @@ SimRun drives storekitd through the `SKTestSession` of the runtime's StoreKitTes
   purchase made outside it before that.
 - StoreKit doesn't ask again after a failure, so an app that asked `AppTransaction.shared` before `use` has to be launched again.
 - After a launch `Transaction.updates` first asks storekitd what is new, and would never tell of a purchase made meanwhile. So the
-  first `simrun store` waits until the app has asked, 10 s at most, 1 s for an app that never listened before.
+  first `skyroom store` waits until the app has asked, 10 s at most, 1 s for an app that never listened before.
 - `AppTransaction.shared` has 1 January 1970 as `originalPurchaseDate` and the app's own version, as in Xcode.
 
 ## The key-value store of iCloud
 
 `NSUbiquitousKeyValueStore` never reaches iCloud. The app needs the entitlement `com.apple.developer.ubiquity-kvstore-identifier`,
-as in the Simulator. An account is a directory in `Library/SimRun/iCloud` of the shared data. A saved state has its name, not its
+as in the Simulator. An account is a directory in `Library/SkyRoom/iCloud` of the shared data. A saved state has its name, not its
 values. Signing in merges the values, the newer one of a key wins. Signing
 out deletes them from the profile. The change reasons are those of the runtime's own syncdefaultsd:
 
@@ -133,11 +133,11 @@ out deletes them from the profile. The change reasons are those of the runtime's
 
 ## The app as LaunchServices knows it
 
-- `Library/SimRun/Apps/<bundle id>` has the app's path, its data container and its vendor's identifier. `identifierForVendor` is
+- `Library/SkyRoom/Apps/<bundle id>` has the app's path, its data container and its vendor's identifier. `identifierForVendor` is
   the same for bundle identifiers that differ in the last component only.
 - `UTType` gets the declarations of the runtime's MobileCoreTypes.bundle and the app's Info.plist (`common/types.m`). A file's
   type is told by its extension.
-- An app can switch to its alternate icons, as [springboard.md](springboard.md#the-apps-icon) says. SimRun's own list keeps the
+- An app can switch to its alternate icons, as [springboard.md](springboard.md#the-apps-icon) says. SkyRoom's own list keeps the
   primary one.
 
 ## Tests
@@ -150,7 +150,7 @@ iOS 27.2, measured with the same app.
 - Notification service and content extensions, VoIP pushes, location triggers. The device token is made up.
 - `startMonitoring(for:)` fails with `kCLErrorRegionMonitoringFailure`, for a reason not found yet. An app with the `location`
   background mode is suspended like any other.
-- `simrun widgets`: tinted and clear appearances, and controls. The sizes are those of the Human Interface Guidelines.
+- `skyroom widgets`: tinted and clear appearances, and controls. The sizes are those of the Human Interface Guidelines.
 - App Intents: snippets, a choice between values, App Shortcuts' phrases, intents of an extension.
 - `BGContinuedProcessingTask` and health research, refused as in the Simulator.
 - The App Store's own sheets and a promoted purchase are untested. No dialog confirms a purchase.

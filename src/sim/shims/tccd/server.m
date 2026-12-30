@@ -65,7 +65,7 @@ static void answer(xpc_connection_t peer, xpc_object_t message) {
 
 void SRTCCServe(SRTCCAnswer how) {
   gAnswer = how;
-  dispatch_queue_t queue = dispatch_queue_create("dev.simrun.tccd", DISPATCH_QUEUE_CONCURRENT);
+  dispatch_queue_t queue = dispatch_queue_create("com.tabonx.skyroom.tccd", DISPATCH_QUEUE_CONCURRENT);
   xpc_connection_t listener = xpc_connection_create(NULL, queue);
   xpc_connection_set_event_handler(listener, ^(xpc_object_t peer) {
     if (xpc_get_type(peer) != XPC_TYPE_CONNECTION) {

@@ -54,7 +54,7 @@ struct ShareTestApp: App {
 
 final class StampActivity: UIActivity {
   override class var activityCategory: UIActivity.Category { .action }
-  override var activityType: UIActivity.ActivityType? { .init("dev.simrun.stamp") }
+  override var activityType: UIActivity.ActivityType? { .init("com.tabonx.skyroom.stamp") }
   override var activityTitle: String? { "Stamp" }
   override var activityImage: UIImage? { UIImage(systemName: "seal") }
   override func canPerform(withActivityItems items: [Any]) -> Bool { true }

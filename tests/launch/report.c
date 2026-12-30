@@ -1,4 +1,4 @@
-// Inserted into an app (simrun run --insert) by tests/launch/test_launch.py: says what the process it runs in was given.
+// Inserted into an app (skyroom run --insert) by tests/launch/test_launch.py: says what the process it runs in was given.
 #include <CoreFoundation/CoreFoundation.h>
 #include <mach/mach.h>
 #include <pthread.h>
@@ -34,6 +34,6 @@ __attribute__((constructor)) static void Report(int argc, char **argv, char **en
              "\"files\": %d, \"variables\": %d, \"spare\": %s, \"bootstrap\": %s, \"priority\": %d, "
              "\"qos\": %d, \"accessibility\": %s}\n",
           BUILD, getpid(), argc, argv[argc - 1], getenv("HOME"), temporary, cwd, getenv("LAUNCH_WORD") ?: "", files, variables,
-          getenv("SIMRUN_SPARE_0") || getenv("SIMRUN_TEMPLATE") ? "true" : "false", bootstrap ? "true" : "false", thread.pth_priority, qos_class_self(),
+          getenv("SKYROOM_SPARE_0") || getenv("SKYROOM_TEMPLATE") ? "true" : "false", bootstrap ? "true" : "false", thread.pth_priority, qos_class_self(),
           accessibility ? "true" : "false");
 }

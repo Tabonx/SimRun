@@ -1,9 +1,9 @@
 // motion — app.dylib module: CMMotionManager's accelerometer, gyro and device motion from the Mac's motion sensors
 // (SIM platform; see docs/motion.md, include/motion.h).
-// CoreMotion in the simulator runtimes has no sensors: every is…Available is NO and nothing is ever delivered. simrund
+// CoreMotion in the simulator runtimes has no sensors: every is…Available is NO and nothing is ever delivered. skyroomd
 // serves an Apple silicon MacBook's accelerometer and gyroscope as SRMO_SERVICE; we take CMMotionManager's methods for
 // those three streams over and serve them, device motion fused here from the two. Where the Mac has no sensors (or
-// SimRun no such service) they stay unavailable, as before. The magnetometer, and with it the north-referenced
+// SkyRoom no such service) they stay unavailable, as before. The magnetometer, and with it the north-referenced
 // attitude frames, stays unavailable: the Mac has none.
 // The device is the Mac's screen, in portrait: it stands in front of whoever sits at the Mac, facing them, and leans as
 // the lid does (the lid angle sensor's hinge turn joins the base's sensors).
@@ -359,7 +359,7 @@ static SRMotionState *state_of(id manager) {
   return s;
 }
 
-// ---------------------------------------------------------------- SimRun's side (SRMO_SERVICE in simrund)
+// ---------------------------------------------------------------- SkyRoom's side (SRMO_SERVICE in skyroomd)
 static dispatch_queue_t gHostQ;     // the connection, the fusion, delivery
 static xpc_connection_t gHost;
 static BOOL gHas[kStreams];         // what this Mac has (device motion: both sensors)
@@ -373,11 +373,11 @@ static void connect_host(void) {
       if (xpc_get_type(e) == XPC_TYPE_DICTIONARY) {
         host_samples(e);
       } else if (e == XPC_ERROR_CONNECTION_INTERRUPTED) {
-        gSubscribed = NO;   // SimRun went away; nothing comes back
+        gSubscribed = NO;   // SkyRoom went away; nothing comes back
       }
     });
     if (!gHost) {
-      fprintf(stderr, "[motion] no %s in this SimRun: no motion sensors\n", SRMO_SERVICE);
+      fprintf(stderr, "[motion] no %s in this SkyRoom: no motion sensors\n", SRMO_SERVICE);
       return;
     }
     xpc_object_t m = xpc_dictionary_create(NULL, NULL, 0);
@@ -702,6 +702,6 @@ void SRMotionStart(void) {
   gVerbose = getenv("MOTION_VERBOSE") != NULL;
   const char *pose = getenv("MOTION_POSE");
   gPose = !pose ? kPoseScreen : !strcmp(pose, "flat") ? kPoseFlat : !strcmp(pose, "upright") ? kPoseUpright : kPoseScreen;
-  gHostQ = dispatch_queue_create("dev.simrun.motion", DISPATCH_QUEUE_SERIAL);
+  gHostQ = dispatch_queue_create("com.tabonx.skyroom.motion", DISPATCH_QUEUE_SERIAL);
   _dyld_register_func_for_add_image(image_loaded);
 }

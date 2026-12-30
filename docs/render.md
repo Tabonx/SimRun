@@ -1,11 +1,11 @@
 # The render server and the display
 
 The app runs QuartzCore's render server (`CAWindowServer`) in its own process. Its display is a fake `SimFramebuffer`, and the GPU
-work happens in SimRun:
+work happens in SkyRoom:
 
 ```
 app: CAWindowServer ─▶ SimFramebuffer (simfb.m) ─▶ frames as IOSurfaces ─▶ the window
-     Metal, IOSurface ── sim2host XPC ─▶ SimRun: MTLSimImplementation, IOSurfaceRemoteServer (gpuhost.m)
+     Metal, IOSurface ── sim2host XPC ─▶ SkyRoom: MTLSimImplementation, IOSurfaceRemoteServer (gpuhost.m)
      shader compiles ── XPC ─▶ MTLCompilerService, a Simulator process that xpcservices.dylib starts
 ```
 
@@ -64,7 +64,7 @@ the client sees "Connection interrupted". `xpc_endpoint_copy_listener_port_4sim`
 
 `IOSURFACE_REMOTE_EMULATED=1` makes surfaces in the process, which the Mac's Metal can't use.
 
-A shared `MTLHeap` makes the Mac's Metal assert in SimRun, which takes every app down.
+A shared `MTLHeap` makes the Mac's Metal assert in SkyRoom, which takes every app down.
 
 ## The shader compiler
 
@@ -73,17 +73,17 @@ in `create_fragment_shader`. `xpcservices.dylib` starts it on the first connecti
 service's handler into an anonymous listener and sends the port back.
 
 - **One request at a time.** launchd_sim starts a compiler per connection (`_MultipleInstances`), because the service can't bear
-  two in one process: that of iOS 26.5 crashes in LLVM, at a different place each time. SimRun's single process puts all peers on
+  two in one process: that of iOS 26.5 crashes in LLVM, at a different place each time. SkyRoom's single process puts all peers on
   one serial queue.
 - **It is started again** after it dies, on the next connection.
-- **Shaders are kept once for the Mac**, in `~/Library/Caches/dev.simrun.SimRun/Shaders/<runtime build>`
+- **Shaders are kept once for the Mac**, in `~/Library/Caches/com.tabonx.skyroom/Shaders/<runtime build>`
   (`MTLSetShaderCachePath`). Metal would keep them in each app's container, and compiling UIKit's takes 0.3 s of CPU time. A
   folder over 500 MB starts afresh. A confined app has its own cache, as others would run what it writes.
 - A launch with a warm cache never connects to the compiler, which hides its problems. Remove the folder to test a change here.
 
 ## Frames nobody watches
 
-A frame costs SimRun 3.5 ms of CPU time, for some 105 render passes with Liquid Glass. A headless app that nobody watches is
+A frame costs SkyRoom 3.5 ms of CPU time, for some 105 render passes with Liquid Glass. A headless app that nobody watches is
 therefore drawn at most 20 times a second.
 
 - CoreAnimation draws in a block that its timer puts on the display thread's run loop. `pace.m` interposes `CFRunLoopPerformBlock`

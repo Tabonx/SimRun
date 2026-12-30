@@ -1,4 +1,4 @@
-// probe.dylib: a launch timeline, the same in SimRun (`simrun run --insert`) and in the Simulator
+// probe.dylib: a launch timeline, the same in SkyRoom (`skyroom run --insert`) and in the Simulator
 // (SIMCTL_CHILD_DYLD_INSERT_LIBRARIES). Each line of the file LAUNCH_PROBE names is an event as JSON: when, in seconds
 // since 1970, the CPU time of the process and of its main thread so far, page-ins, and for "layers" how many layers
 // its windows have. bench.py reads them.

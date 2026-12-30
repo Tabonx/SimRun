@@ -3,7 +3,7 @@
 // SimFramebufferClient dlsym()s ALL 58 symbols below at first use (abort if one is missing), so every one is exported,
 // even though QuartzCore (CAWindowServer / CA::WindowServer::SimDisplay) only calls ~21 of them.
 // Instead of talking to CoreSimulator's SimFramebufferServer, this exposes ONE local display and sends every presented
-// frame to SimRun (the session port in mach_ports_lookup()[SR_PORT_SLOT_HOST]), which shows it in the app's window.
+// frame to SkyRoom (the session port in mach_ports_lookup()[SR_PORT_SLOT_HOST]), which shows it in the app's window.
 //
 // Objects are plain NSObjects: QuartzCore only CFRetain/CFRelease/CFArray them, which works on ObjC objects.
 // Layouts/semantics reverse engineered from the real SimFramebuffer (CoreSimulator-1174.9.2) and QuartzCore (sim 27.1).
@@ -93,7 +93,7 @@ typedef void (^SFBSwapCallback)(CFErrorRef err, id swapchain, uint64_t t0, uint6
 
 static atomic_uint_fast64_t gSeq;
 static SFBDisp *gMain;
-EXPORT uint64_t SimRunFBFrameCount(void) {
+EXPORT uint64_t SkyRoomFBFrameCount(void) {
   return atomic_load(&gSeq);
 }
 // The same without the redraw of a still screen, and without the frames that drew nothing outside `blink`, a rect in
@@ -101,7 +101,7 @@ EXPORT uint64_t SimRunFBFrameCount(void) {
 static uint64_t gChanges;
 static CGRect gBlink;
 static os_unfair_lock gChangesLock = OS_UNFAIR_LOCK_INIT;
-EXPORT uint64_t SimRunFBChangeCount(CGRect blink) {
+EXPORT uint64_t SkyRoomFBChangeCount(CGRect blink) {
   os_unfair_lock_lock(&gChangesLock);
   gBlink = blink;
   uint64_t n = gChanges;
@@ -114,7 +114,7 @@ static void count_change(CGRect rect) {
   os_unfair_lock_unlock(&gChangesLock);
 }
 static _Atomic long gOrientation = 1;
-EXPORT void SimRunFBSetOrientation(long orientation) {
+EXPORT void SkyRoomFBSetOrientation(long orientation) {
   atomic_store(&gOrientation, orientation);
 }
 
@@ -208,7 +208,7 @@ static mach_timebase_info_data_t timebase(void) {
 static uint64_t now_ms(void) {
   return mach_absolute_time() * timebase().numer / timebase().denom / 1000000;
 }
-EXPORT uint64_t SimRunFBNextFrame(CFRunLoopRef display) {
+EXPORT uint64_t SkyRoomFBNextFrame(CFRunLoopRef display) {
   if (display != atomic_load(&gDisplayLoop) || !atomic_load(&gUnwatched) || getenv("CLOCK_RATE")) {
     return 0;
   }
@@ -653,7 +653,7 @@ static SFBDisp *main_display(void) {
     d->dot_pitch = envu("SIMULATOR_MAINSCREEN_PITCH", 460);
     uint32_t w = envu("SIMULATOR_MAINSCREEN_WIDTH", 1206), h = envu("SIMULATOR_MAINSCREEN_HEIGHT", 2622);
     d->canvas = (SimSize){ w, h };
-    d->device = (SimSize){ envu("SIMRUN_NATIVE_WIDTH", w), envu("SIMRUN_NATIVE_HEIGHT", h) };
+    d->device = (SimSize){ envu("SKYROOM_NATIVE_WIDTH", w), envu("SKYROOM_NATIVE_HEIGHT", h) };
     d->mode = (SimDisplayMode){ .mode_id = 0, .size = { w, h }, .scale = envu("SIMULATOR_MAINSCREEN_SCALE", 3),
       .pixel_format = 'BGRA', .colorspace = 1, .refresh_centihz = envu("SIMFB_REFRESH_CENTIHZ", 6000), .preferred = 1, .current = 1 };
     gMain = d;

@@ -1,4 +1,4 @@
-// store — `simrun store` of the app itself (common/store.m).
+// store — `skyroom store` of the app itself (common/store.m).
 #import <Foundation/Foundation.h>
 #import "app.h"
 #import "script/script.h"
@@ -27,7 +27,7 @@ void SRStoreStart(void) {
   if (problem) {
     SYSLOG("can't test purchases with the scheme's StoreKit file: %s", problem.UTF8String);
   }
-  dispatch_queue_t queue = dispatch_queue_create("dev.simrun.store", DISPATCH_QUEUE_SERIAL);   // a session waits for storekitd
+  dispatch_queue_t queue = dispatch_queue_create("com.tabonx.skyroom.store", DISPATCH_QUEUE_SERIAL);   // a session waits for storekitd
   dispatch_suspend(queue);
   double checked = LastChecked();
   if (checked) {   // on a clock that starts at the same date each time StoreKit may note the same time again: make it differ

@@ -3,7 +3,7 @@
 // (app/camera/cameraapi.h). See docs/camera.md.
 //
 // How it stands in for AVFoundation:
-//   - What SimRun makes (devices, formats, ports, inputs, connections, photos, metadata objects) are instances of its
+//   - What SkyRoom makes (devices, formats, ports, inputs, connections, photos, metadata objects) are instances of its
 //     own subclasses of AVFoundation's classes (SRCapture*), made with +alloc alone and freed with NSObject's -dealloc
 //     (SRCaptureAdoptRootDealloc): AVFoundation's initializers and -dealloc work on capture hardware there isn't.
 //   - What the app makes of AVFoundation's own classes (sessions, outputs, preview layers) keeps its class, whose
@@ -35,7 +35,7 @@ SR_HIDDEN void SRCapturePatch(Class patch);
 SR_HIDDEN void SRCapturePatchOnto(Class patch, Class target);
 // Exchange `cls`'s `sel` and `replacement` (a patch's), so that the replacement calls the original as `replacement`.
 SR_HIDDEN void SRCaptureSwizzle(Class cls, SEL sel, SEL replacement);
-// Give a class of SimRun's NSObject's -dealloc instead of AVFoundation's.
+// Give a class of SkyRoom's NSObject's -dealloc instead of AVFoundation's.
 SR_HIDDEN void SRCaptureAdoptRootDealloc(Class cls);
 
 // What a stubbed method answers: NO, 0, nil, zero dimensions (SRStubNo); YES; an empty array; or nothing (a setter that
@@ -49,7 +49,7 @@ SR_HIDDEN void SRCaptureStub(Class cls, SRStubKind kind, const char *const *sele
 #define SR_STUB(cls, kind, ...) SRCaptureStub((cls), (kind), (const char *const[]){__VA_ARGS__, NULL})
 // A patch class, by name: messaging it would run its AVFoundation superclass's +initialize for it.
 #define SR_PATCH(name) SRCapturePatch(objc_getClass(#name))
-// +allocWithZone: for an AVFoundation class whose instances are always SimRun's subclass (inputs, connections...).
+// +allocWithZone: for an AVFoundation class whose instances are always SkyRoom's subclass (inputs, connections...).
 SR_HIDDEN id SRCaptureAlloc(Class cls, Class base, Class replacement) NS_RETURNS_RETAINED;
 
 // `obj`'s state: the instance of `Type` associated with it, made on first use.
@@ -77,7 +77,7 @@ SR_HIDDEN void SRDevicesInstall(void);
 SR_HIDDEN AVCaptureSession *SRCaptureOutputSession(AVCaptureOutput *output);
 // `videoSize` placed in `bounds` by an AVLayerVideoGravity.
 SR_HIDDEN CGRect SRCaptureVideoRect(CGSize videoSize, CGRect bounds, AVLayerVideoGravity gravity);
-// A copy of a metadata object of SimRun's in `targetRect`: its normalized bounds and corners rotated and mirrored.
+// A copy of a metadata object of SkyRoom's in `targetRect`: its normalized bounds and corners rotated and mirrored.
 SR_HIDDEN AVMetadataObject *SRCaptureTransformMetadataObject(AVMetadataObject *obj, CGRect targetRect,
                                                              CGFloat rotationAngle, BOOL mirrored);
 
@@ -91,7 +91,7 @@ SR_HIDDEN void SRSessionInstall(void);
 
 // ---------------------------------------------------------------- outputs (outputs.m, pixels.m)
 
-// A copy of a metadata object of SimRun's with other bounds and corners (nil: its own).
+// A copy of a metadata object of SkyRoom's with other bounds and corners (nil: its own).
 SR_HIDDEN AVMetadataObject *SRMetadataObjectCopy(AVMetadataObject *obj, CGRect bounds, NSArray<NSDictionary *> *corners);
 
 // A pixel buffer of `format` from a frame: center-cropped by `zoom`, rotated by `rotationAngle` (a multiple of 90),

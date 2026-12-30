@@ -13,13 +13,13 @@ static void SetEnvironment(xpc_object_t job, SRRole role) {
     environment = xpc_dictionary_create(NULL, NULL, 0);
     xpc_dictionary_set_value(job, "EnvironmentVariables", environment);
   }
-  NSSet *own = [NSSet setWithArray:@[ @"HOME", @"CFFIXED_USER_HOME", @"TMPDIR", @"XPC_SERVICE_NAME", @"SIMRUN_HANDSHAKE", @"DYLD_INSERT_LIBRARIES" ]];
+  NSSet *own = [NSSet setWithArray:@[ @"HOME", @"CFFIXED_USER_HOME", @"TMPDIR", @"XPC_SERVICE_NAME", @"SKYROOM_HANDSHAKE", @"DYLD_INSERT_LIBRARIES" ]];
   [NSProcessInfo.processInfo.environment enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
     if (![own containsObject:name] && !xpc_dictionary_get_string(environment, name.UTF8String)) {
       xpc_dictionary_set_string(environment, name.UTF8String, value.UTF8String);
     }
   }];
-  xpc_dictionary_set_string(environment, "SIMRUN_ROLE", SRRoleName(role));
+  xpc_dictionary_set_string(environment, "SKYROOM_ROLE", SRRoleName(role));
   Dl_info me;
   dladdr((void *)SetEnvironment, &me);
   NSString *libraries = @(me.dli_fname).stringByDeletingLastPathComponent;
@@ -29,7 +29,7 @@ static void SetEnvironment(xpc_object_t job, SRRole role) {
 
 // iOS 26 starts an extension without its container, so with the home of the device, which all profiles share.
 static void SetContainer(xpc_object_t job, const char *program) {
-  NSDictionary *app = [NSDictionary dictionaryWithContentsOfFile:@(getenv("SIMRUN_SHELL_APP") ?: "")];
+  NSDictionary *app = [NSDictionary dictionaryWithContentsOfFile:@(getenv("SKYROOM_SHELL_APP") ?: "")];
   NSString *bundle = @(program ?: "").stringByDeletingLastPathComponent;
   for (NSDictionary *extension in [app[@"_LSBundlePlugins"] allValues]) {
     if ([extension[@"Path"] isEqualToString:bundle]) {

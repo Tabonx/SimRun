@@ -4,8 +4,8 @@
 # An app that is offline sees no network, in URLSession, Network.framework, SCNetworkReachability and web views, and sees it
 # again after. Connections to this Mac itself still work, as in airplane mode. What the app says it prints, without a flush.
 python3 $ROOT/tests/net/server.py > $TMP/server &
-trap "kill $!; simrun quit NetTest -p $PROFILE" EXIT
-fail() { echo "FAIL $1"; cat $TMP/server; simrun logs NetTest -p $PROFILE; exit 1; }
+trap "kill $!; skyroom quit NetTest -p $PROFILE" EXIT
+fail() { echo "FAIL $1"; cat $TMP/server; skyroom logs NetTest -p $PROFILE; exit 1; }
 wait_for() {   # a line of the app's log after those `forget` has left behind
   for i in {1..200}; do
     tail -n +$seen $log | grep -qxF -- "$1" && return
@@ -14,9 +14,9 @@ wait_for() {   # a line of the app's log after those `forget` has left behind
   fail "no \"$1\""
 }
 forget() { seen=$(($(wc -l < $log) + 1)); }
-eval_() { simrun eval NetTest -p $PROFILE "$1" || fail "$1"; }
+eval_() { skyroom eval NetTest -p $PROFILE "$1" || fail "$1"; }
 launch() {
-  log=$(simrun run --detach --json -p $PROFILE "$@" $APPS/NetTest.app | python3 -c 'import json, sys; print(json.load(sys.stdin)["log"])')
+  log=$(skyroom run --detach --json -p $PROFILE "$@" $APPS/NetTest.app | python3 -c 'import json, sys; print(json.load(sys.stdin)["log"])')
   seen=1
 }
 until [[ -s $TMP/server ]]; do sleep 0.1; done
@@ -66,7 +66,7 @@ grep -q /patient $TMP/server || fail "the request that waited didn't go out"
 eval_ "objc.send('Net', 'show:', '$url/again')"
 wait_for "page loaded"
 
-simrun quit NetTest -p $PROFILE
+skyroom quit NetTest -p $PROFILE
 launch --network offline
 wait_for $offline
 eval_ "objc.send('Net', 'show:', '$url/refused')"
