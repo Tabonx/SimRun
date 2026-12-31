@@ -277,6 +277,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
     task_get_special_port(mach_task_self_, TASK_BOOTSTRAP_PORT, &bootstrap)
     return unsafeBitCast(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "bootstrap_look_up"), to: LookUp.self)(bootstrap, service, &port) == KERN_SUCCESS
   }
+  @objc static func tellOtherApps() {
+    let center = DistributedNotificationCenter.default(), name = Notification.Name("com.example.skyroom.mactest.said")
+    center.postNotificationName(name, object: "name", deliverImmediately: true)
+    center.postNotificationName(name, object: "name and more", userInfo: ["more": "text"], deliverImmediately: true)
+  }
   @objc static func kill(_ process: Int32) -> String {
     "terminated \(NSRunningApplication(processIdentifier: process)?.forceTerminate() ?? false), killed \(Darwin.kill(process, SIGKILL) == 0)"
   }

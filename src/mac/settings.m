@@ -2,7 +2,6 @@
 // launch starts with those again.
 #import "mac.h"
 #include "script/script.h"
-#import <objc/runtime.h>
 
 // What HIToolbox tells this process of the appearance of the Mac: 0 is the user's. AppKit asks it at its start and hears of each change, so
 // an app that follows the Mac follows this, and one with an appearance of its own keeps that.
@@ -14,13 +13,9 @@ extern void _HIMenuBarSetAppearanceOverride(int appearance);
 
 static NSString *gAppearance;   // nil: the user's
 
-// AppKit would tell each app on the Mac of it.
 static void Set(int appearance) {
-  Method post = class_getInstanceMethod(NSDistributedNotificationCenter.class, @selector(postNotificationName:object:userInfo:options:));
-  IMP posts = method_setImplementation(post, (IMP)SRNothing);
   _HIMenuBarSetAppearanceOverride(appearance);
-  method_setImplementation(post, posts);
-  if (NSApp) {
+  if (NSApp) {   // it tells AppKit by a distributed notification, which the sandbox denies
     [NSAppearance._systemAppearanceProxy _menuBarAppearanceChanged:[NSNotification notificationWithName:@"AppearanceChanged" object:nil]];
   }
 }

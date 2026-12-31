@@ -62,6 +62,8 @@ is "'showInFinder'" true; logged "asked Finder to show /bin/ls, /bin/sh"; logged
 probe "'askToFilm'"; logged "camera: false"
 probe "'askToNotify'"; logged "notifications: false"
 probe "'askForTheRest'"; logged "calendars: false"; logged "reminders: false"
+is "'reaches:', 'com.apple.distributed_notifications@Uv3'" false
+probe "'tellOtherApps'"
 is "'authentication'" "password false, biometry false"
 is "'shortcut:', $key" 0; sleep 0.5
 
