@@ -16,7 +16,7 @@ answer() { python3 -c "import json, sys; print(json.load(sys.stdin)$1)"; }
 runs() {
   app=$APPS/MacTest.app server=$(skyroom status --json | answer '["pid"]')
   start $app || fail "launch"
-  for text in "MacTest is running: pid" "runs without: extensions and XPC services" Service.xpc com.apple.developer.icloud-services; do says $text "run"; done
+  for text in "MacTest is running: pid" "runs without: extensions and XPC services" Service.xpc; do says $text "run"; done
   skyroom list --json > $TMP/out
   says '"platform":"macOS"' "list"; says '"device":"Mac"' "list"
   skyroom eval MacTest 'console.log("told"); await app.waitForIdle(); return { a: [1, "b"] }' > $TMP/out 2>&1 || fail "eval"

@@ -12,7 +12,10 @@ Each run gets a copy of the app in the user's temporary folder, signed ad hoc wi
 nothing. The copy is deleted when the run has ended, so a relaunch always runs what was built last.
 
 - macOS kills an ad hoc signed app at its start if it has an entitlement that takes a provisioning profile
-  (`com.apple.developer.*`, `keychain-access-groups`). The copy has no entitlements. `run` and the log name those that it lacks.
+  (`com.apple.developer.*`, `keychain-access-groups`). So the copy has no entitlements. Whoever asks in the app's process gets those
+  of the original: `entitlements.m` answers for the kernel (`csops`), which `SecTask` and XPC ask, and in `SecCode`. A program that
+  the app starts gets none. Services of macOS see the copy, so an entitlement opens none of them. The signature itself doesn't pass
+  as Apple's or the developer's.
 - Extensions and XPC services of the app are left out. launchd would start them outside of SkyRoom's sandbox, and those would see
   the user's data.
 - Not run: Mac Catalyst, Intel only, arm64e, and an executable with a `__RESTRICT` segment.
@@ -54,6 +57,19 @@ appears.
 - Each run has pasteboards of its own, which are gone after it.
 - `nsurlsessiond` and the font registry would keep files of the app in the user's home. A background download is an ordinary one,
   that of an `AVAssetDownloadURLSession` fails, and a font is registered only for the app.
+
+## iCloud
+
+Nobody is signed in to iCloud. The sandbox keeps the app from `cloudd`, `kvsd` and the services that know the accounts, so nothing gets
+to the user's. `icloud.m` has CloudKit answer with the errors of a Simulator that is signed out. Without it CloudKit says that the
+service is unavailable, and apps try again.
+
+- `accountStatus` is `noAccount`, and what needs an account fails with `CKError.notAuthenticated`. `NSPersistentCloudKitContainer` opens
+  its store and doesn't mirror it.
+- The public database fails with `CKError.serviceUnavailable`. A Mac that is signed out can read it.
+- `allLongLivedOperationIDs()` fails too, where it would be empty.
+- `NSUbiquitousKeyValueStore` keeps its values in the profile. `ubiquityIdentityToken` is nil.
+- An app that registers for push hears nothing.
 
 ## What is not isolated
 

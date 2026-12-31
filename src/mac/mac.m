@@ -50,6 +50,8 @@ __attribute__((constructor)) static void Start(void) {
   @autoreleasepool {
     setvbuf(stdout, NULL, _IOLBF, 0);
     SRMacMoveHome();
+    SRMacTakeEntitlements();
+    SRMacSignOutOfICloud();
     SRMacHide();
     SRMacFocus();
     Connect();
