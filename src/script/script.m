@@ -8,6 +8,7 @@
 //   script.m      this overview, shared helpers, the channel to SkyRoom
 //   context.m     the JSContext: timers, loading the JS modules, compiling and running a script
 //   clock.m       the clock scripts wait by
+//   refs.m        the refs of the elements in a snapshot
 //   objcbridge.m  sending Objective-C messages from JS
 //   js/*.js       the API scripts use (app, expect, objc), built on the native functions; embedded at build time
 //
