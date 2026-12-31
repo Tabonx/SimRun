@@ -8,6 +8,7 @@ typedef struct {
   size_t width, height;
   double scale;      // pixels per point
   uint8_t *pixels;   // RGBX, sRGB; one a point once shrunk
+  BOOL windows;      // of a macOS app, all of which count
 } Picture;
 
 typedef struct {
@@ -24,7 +25,7 @@ static double Scale(double dpi, size_t width, size_t height) {
 
 static BOOL Load(NSString *path, Picture *p) {
   NSData *file = [NSData dataWithContentsOfFile:path] ?: NSData.data;
-  p->pixels = SRPNGPixels(file, &p->width, &p->height, &p->scale);
+  p->pixels = SRPNGPixels(file, &p->width, &p->height, &p->scale, &p->windows);
   if (p->pixels) {
     p->scale = round(p->scale * 100) / 100;
     return YES;
@@ -55,7 +56,7 @@ static void Shrink(Picture *p) {
   size_t n = MAX((size_t)lround(p->scale), 1);
   uint8_t *small = SRShrunk(p->pixels, p->width, p->height, p->width * 4, n);
   free(p->pixels);
-  *p = (Picture){ p->width / n, p->height / n, 1, small };
+  *p = (Picture){ p->width / n, p->height / n, 1, small, p->windows };
 }
 
 static int Difference(Picture a, Picture b, size_t i) {
@@ -188,7 +189,7 @@ NSDictionary *SRDifference(NSString *before, NSString *after, BOOL exact, NSArra
     }
     leave(r.origin.x, r.origin.y, r.size.width, r.size.height);
   }
-  if (!exact) {
+  if (!exact && !a.windows && !b.windows) {
     BOOL phone = MIN(a.width, a.height) < 600, homeButton = phone && MAX(a.width, a.height) < 700;
     leave(0, 0, a.width, !phone ? 32 : a.width > a.height ? 0 : homeButton ? 20 : 62);   // the status bar and the home indicator
     leave(0, a.height - 16.0, a.width, homeButton ? 0 : 16);

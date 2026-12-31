@@ -10,7 +10,7 @@
 
 @interface Shot : NSObject
 @property NSString *name, *label;           // its files are called <name>; the label is for people
-@property NSString *state, *device, *profile;
+@property NSString *state, *device, *size, *profile;
 @property NSDictionary<NSString *, NSString *> *settings;
 @property NSArray<NSString *> *args;
 @property NSString *openURL, *waitFor, *script;
@@ -89,12 +89,12 @@ static NSArray<NSString *> *Once(NSArray<NSString *> *given) {
   return [NSOrderedSet orderedSetWithArray:given].array;
 }
 
-// Every combination of devices and of the settings that have several values: { device?, settings, parts }, where `parts`
-// tell it from the others.
-static NSArray<NSDictionary *> *Variants(NSArray<NSString *> *devices, NSArray<NSString *> *set) {
+// Every combination of the screens, by `kind` devices or sizes of a window, and of the settings that have several values:
+// { <kind>?, settings, parts }, where `parts` tell it from the others.
+static NSArray<NSDictionary *> *Variants(NSString *kind, NSArray<NSString *> *screens, NSArray<NSString *> *set) {
   NSMutableArray<NSDictionary *> *variants = [NSMutableArray array];
-  for (NSString *device in Once(devices ?: @[])) {
-    [variants addObject:@{ @"device": device, @"settings": @{}, @"parts": devices.count > 1 ? @[ device ] : @[] }];
+  for (NSString *screen in Once(screens ?: @[])) {
+    [variants addObject:@{ kind: screen, @"settings": @{}, @"parts": screens.count > 1 ? @[ screen ] : @[] }];
   }
   if (!variants.count) {
     [variants addObject:@{ @"settings": @{}, @"parts": @[] }];
@@ -188,8 +188,10 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
   }
   NSString *pid = [app[@"pid"] description], *error = app[@"error"];
   if (!error) {
-    NSString *script = [NSString stringWithFormat:@"await (async () => {%@\n})();\nconst still = await app.waitForIdle({ quiet: 300, timeout: 10000 });\n"
-                                                   "return { still, text: await app.snapshot() };", shot.script ?: @""];
+    NSArray *size = [shot.size componentsSeparatedByString:@"x"];
+    NSString *resize = size ? [NSString stringWithFormat:@"await app.getByRole('window').first().resize({ width: %@, height: %@ });", size[0], size[1]] : @"";
+    NSString *script = [NSString stringWithFormat:@"%@await (async () => {%@\n})();\nconst still = await app.waitForIdle({ quiet: 300, timeout: 10000 });\n"
+                                                   "return { still, text: await app.snapshot() };", resize, shot.script ?: @""];
     NSMutableArray *notes = [NSMutableArray array];
     done = Ask(@{ @"action": @"eval", @"instance": pid, @"source": script, @"timeout": @(timeout), @"json": @YES,
                                 @"cwd": run[@"cwd"] }, NO, timeout + 30, ^(NSDictionary *said) {
@@ -206,11 +208,12 @@ static void Take(Shot *shot, NSDictionary *run, NSString *folder) {
     NSString *text = [seen[@"text"] stringByReplacingOccurrencesOfString:@"(?m)^( *)e[0-9]+ " withString:@"$1" options:NSRegularExpressionSearch range:NSMakeRange(0, [seen[@"text"] length])];
     [[text stringByAppendingString:@"\n"] writeToFile:Path(folder, shot, @".txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
   }
-  NSData *png = Request(@{ @"action": @"screenshot", @"instance": pid, @"now": @YES }, NO)[@"png"];
+  NSDictionary *picture = Request(@{ @"action": @"screenshot", @"instance": pid, @"now": @YES }, NO);
+  NSData *png = picture[@"png"];
   NSString *path = Path(folder, shot, error ? @"-failed.png" : @".png");
   NSError *e = nil;
   if (![png writeToFile:path options:NSDataWritingAtomic error:&e] && !error) {
-    error = e.localizedDescription ?: @"the app has shown nothing";
+    error = e.localizedDescription ?: picture[@"error"] ?: @"the app has shown nothing";
   }
   shot.timedOut = [done[@"code"] isEqual:@"timeout"];
   shot.error = error;
@@ -382,6 +385,7 @@ static NSDictionary *ShotJSON(Shot *shot, NSString *folder) {
   NSMutableDictionary *d = [@{ @"name": shot.name, @"settings": shot.settings, @"moving": @(shot.moving) } mutableCopy];
   d[@"state"] = shot.state;
   d[@"device"] = shot.device;
+  d[@"size"] = shot.size;
   d[@"error"] = shot.error;
   d[@"picture"] = Path(folder, shot, shot.error ? @"-failed.png" : @".png");
   d[@"changes"] = shot.changes;
@@ -406,7 +410,24 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (!problem && icons && [[run[@"set"] componentsJoinedByString:@"\n"] rangeOfString:@"(?m)^(home-icons|springboard)=" options:NSRegularExpressionSearch].length) {
     problem = @"--icons sets how the Home Screen looks and comes up: it goes with neither --set home-icons nor --set springboard";
   }
-  NSArray<NSDictionary *> *states = problem ? nil : icons ? ReadIcons([run[@"argv"] firstObject], &problem) : run[@"states"] ? ReadStates(run[@"states"], &problem) : @[ @{ @"name": NSNull.null } ];
+  NSArray<NSString *> *sizes = run[@"sizes"], *devices = run[@"devices"];
+  NSString *app = [run[@"argv"] firstObject];
+  BOOL mac = [app containsString:@".app/Contents/MacOS/"] || [NSFileManager.defaultManager fileExistsAtPath:[app stringByAppendingPathComponent:@"Contents/Info.plist"]];
+  if (!problem && mac && icons) {
+    problem = @"--icons is for iOS apps: a macOS app is on no Home Screen";
+  }
+  if (!problem && mac && devices) {
+    problem = @"-d is for iOS apps: --size is for the window of a macOS app";
+  }
+  if (!problem && !mac && sizes) {
+    problem = @"--size is for the window of a macOS app: -d picks a device";
+  }
+  for (NSString *size in problem ? nil : sizes) {
+    if (![size rangeOfString:@"^[1-9][0-9]*x[1-9][0-9]*$" options:NSRegularExpressionSearch].length) {
+      problem = [NSString stringWithFormat:@"--size takes <width>x<height> in points, not %@", size];
+    }
+  }
+  NSArray<NSDictionary *> *states = problem ? nil : icons ? ReadIcons(app, &problem) : run[@"states"] ? ReadStates(run[@"states"], &problem) : @[ @{ @"name": NSNull.null } ];
   NSString *given = run[@"folder"], *folder = problem ? nil : AbsolutePath(given), *earlier = run[@"against"] ? AbsolutePath(run[@"against"]) : nil;
   if (earlier && [earlier isEqual:folder]) {
     problem = @"--against takes the folder of an earlier capture, not that of this one";
@@ -414,11 +435,11 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (earlier && access(earlier.fileSystemRepresentation, R_OK)) {
     problem = [NSString stringWithFormat:@"there is no capture in %@", earlier];
   }
-  NSArray<NSString *> *only = run[@"only"], *devices = run[@"devices"];
+  NSArray<NSString *> *only = run[@"only"];
   NSUInteger jobs = run[@"jobs"] ? (NSUInteger)MAX([run[@"jobs"] integerValue], 1) : MIN(MAX(NSProcessInfo.processInfo.activeProcessorCount / 2, 1), 8);
-  NSArray *variants = problem ? nil : Variants(devices, run[@"set"]);
-  NSString *app = [run[@"argv"] firstObject], *from = run[@"profile"];
-  [run removeObjectsForKeys:@[ @"folder", @"icons", @"states", @"only", @"devices", @"jobs", @"against", @"set", @"profile", @"device" ]];
+  NSArray *variants = problem ? nil : Variants(mac ? @"size" : @"device", mac ? sizes : devices, run[@"set"]);
+  NSString *from = run[@"profile"];
+  [run removeObjectsForKeys:@[ @"folder", @"icons", @"states", @"only", @"devices", @"jobs", @"against", @"set", @"sizes", @"profile", @"device" ]];
   run[@"while"] = @(getpid());   // also when it is killed
 
   NSString *this = [@"capture-" stringByAppendingString:[NSUUID.UUID.UUIDString substringToIndex:8].lowercaseString];
@@ -436,7 +457,8 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
       shot.label = [parts componentsJoinedByString:@"  "];
       shot.state = name;
       shot.device = variant[@"device"];
-      NSMutableDictionary *settings = [@{ @"time": @"9:41" } mutableCopy];   // or no two pictures are the same
+      shot.size = variant[@"size"];
+      NSMutableDictionary *settings = [mac ? @{} : @{ @"time": @"9:41" } mutableCopy];   // or no two pictures are the same
       if (icons) {
         settings[@"home-wallpaper"] = @"#AFAEB3";
       }
@@ -574,13 +596,14 @@ const Command CaptureCommand = {
   .name = @"capture",
   .does = @"pictures of many states, devices and settings at once; compare with earlier ones",
   .synopsis = @"-o <folder> [options] <App.app> [args...]",
-  .help = @"A picture of each state on each device (-d, repeatable) with each combination of settings (--set <key>=<value>,<value>..., repeatable), every one of a run of its own, headless and with no data (-p: with a copy of this profile's). Exits 1 if a state failed or differs.\n"
+  .help = @"A picture of each state on each device (-d, repeatable), or of a macOS app in each size of its window (--size, repeatable), with each combination of settings (--set <key>=<value>,<value>..., repeatable), every one of a run of its own, headless and with no data (-p: with a copy of this profile's). Exits 1 if a state failed or differs.\n"
           @"Without -f there is one state, the first screen. The file has them as an object:\n"
           @"  ({ home: {},\n"
           @"     about: { openURL: 'app://about', waitFor: 'Version' },\n"
           @"     menu: { args: ['-demo'], run: async () => { await app.getByText('More').tap() } } })",
   .options = OPTIONS({ @"-o, --output", @"<folder>", @"folder", @"gets <state>.png, its text <state>.txt, sheet.png (or sheet-1.png and so on) with them all, and skyroom-capture.html to browse them" },
                      { @"-f, --file", @"<states.js>", @"states", @"the states" },
+                     { @"--size", @"<width>x<height>", @"sizes", @"of a macOS app: its front window has this size, in points, before a state's run", kRepeated },
                      { @"--icons", nil, @"icons", @"instead of states: the app's icon and its alternate icons on the Home Screen, each default, dark, clear and tinted" },
                      { @"--only", @"<state>", @"only", @"just these ('menu-*', repeatable)", kRepeated },
                      { @"--against", @"<folder>", @"against", @"what differs from an earlier capture, in text and picture, with <state>-diff.png" },

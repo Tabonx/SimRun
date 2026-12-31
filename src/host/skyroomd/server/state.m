@@ -260,13 +260,24 @@ static NSArray<NSString *> *Called(NSString *name) {
   return problem ? SRError(@"failed", @"%@", problem) : SRStateNamed(name, ident);
 }
 
+- (NSDictionary *)copyMacProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names {
+  for (NSString *name in names) {
+    NSString *to = [SREnvironment containerPathForIdentifier:ident profile:name];
+    if (!Clone([SREnvironment containerPathForIdentifier:ident profile:profile], to)) {
+      return SRError(@"failed", @"Can't copy profile %@: %s", profile, strerror(errno));
+    }
+    SRSetDisposable(to, YES);
+  }
+  return @{ @"id": ident };
+}
+
 // New profiles with the data of another, for `skyroom capture -p`.
 - (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names {
   if (access([SREnvironment containerPathForIdentifier:ident profile:profile].fileSystemRepresentation, F_OK)) {
     return [self noProfile:profile of:ident];
   }
-  if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {
-    return [self onlyForIOS:@"copying its data" app:ident];
+  if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {   // all its data is in there, also the keychain, and the app itself writes its preferences
+    return [self copyMacProfile:profile of:ident to:names];
   }
   [self stopSimDaemonsNamed:@"cfprefsd"];   // it writes what it holds
   NSString *state = NewState(), *problem = Save(ident, profile, state);

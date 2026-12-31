@@ -54,6 +54,8 @@ Scripts have the elements from `ax.m`, the pictures come from `picture.m`. Both 
   Gray is what no window covers. If there is no picture, an error says why. The app's main thread isn't needed.
 - **Idle:** the app is idle once `commitId` of its `CAContext`s stands still and no layer has a running animation. The blinking text
   cursor doesn't count. What another process draws, such as a web page, isn't in it.
+- **Appearance:** `_HIMenuBarSetAppearanceOverride` is HIToolbox's own switch for one process. AppKit asks HIToolbox for the appearance of the
+  Mac and hears of a change, so nothing in the app is set. The default `AppleInterfaceStyle` stays the user's.
 - **Sleeping displays:** they stop every `CADisplayLink`, and AppKit's and SwiftUI's animations would never end. `ticks.m` runs such
   links by a timer.
 - **Hidden and minimized:** an app that hides itself has no windows for a script. The Dock would minimize a window, and the app can't

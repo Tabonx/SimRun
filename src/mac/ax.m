@@ -807,20 +807,25 @@ void SRMacInstallAX(JSValue *ax) {
     });
     return YES;
   };
-  // resize(ref, width, height): as if the lower right corner were dragged; false if the window can't be resized
+  // resize(ref, width, height): as if the lower right corner were dragged, but the window stays on its display, as there is no picture of the
+  // rest; false if the window can't be resized
   ax[@"resize"] = ^BOOL(NSString *ref, double width, double height) {
     NSWindow *window = SRElementFor(ref);
     if (!(window.styleMask & NSWindowStyleMaskResizable)) {
       return NO;
     }
     SRMacNothingCame(nil);
+    NSRect display = (window.screen ?: NSScreen.mainScreen).frame;
+    width = MIN(width, display.size.width);
+    height = MIN(height, display.size.height);
     NSSize least = [window frameRectForContentRect:(NSRect){ .size = window.contentMinSize }].size, most = window.maxSize, all = window.contentMaxSize;
     NSSize size = NSMakeSize(MIN(MAX(width, MAX(least.width, window.minSize.width)), MIN(most.width, all.width)),
                              MIN(MAX(height, MAX(least.height, window.minSize.height)), MIN(most.height, all.height)));
     if ([window.delegate respondsToSelector:@selector(windowWillResize:toSize:)]) {
       size = [window.delegate windowWillResize:window toSize:size];
     }
-    [window setFrame:NSMakeRect(window.frame.origin.x, NSMaxY(window.frame) - size.height, size.width, size.height) display:YES];
+    CGFloat x = MAX(MIN(window.frame.origin.x, NSMaxX(display) - size.width), display.origin.x);
+    [window setFrame:NSMakeRect(x, MAX(NSMaxY(window.frame) - size.height, display.origin.y), size.width, size.height) display:YES];
     return YES;
   };
   ax[@"tapPoint"] = ^JSValue *(NSString *ref, CGRect seen) {

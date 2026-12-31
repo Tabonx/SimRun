@@ -10,8 +10,8 @@ skyroom eval MyApp -p my-task --snapshot 'await app.press("Meta+,")'      # open
 skyroom build && skyroom relaunch MyApp -p my-task                        # after an edit
 ```
 
-- **Leave out `--clock`, `--set`, `--device` and `--wait-for`.** They are for iOS apps, and so are `skyroom set`, `capture`,
-  `reload`, `inspect` and `eval --video`. The error says so.
+- **Leave out `--clock` and `--device`.** They are for iOS apps, and so are `skyroom reload`, `inspect`, `eval --video`, and all
+  settings but the appearance. The error says so.
 - **A relaunch** keeps the data, but not the screen: go back to it.
 - **What the app doesn't get:** an iCloud account, permissions, its extensions, sound. Everything it asks of these fails at once.
 - **Data:** a new profile starts empty, never with the user's data.
@@ -38,28 +38,14 @@ skyroom build && skyroom relaunch MyApp -p my-task                        # afte
 
 ## Sizes, light and dark
 
-`skyroom screenshot` takes all windows in one picture. This takes each window alone, in two sizes and appearances. A
-window that refuses a size is taken at the size it has:
-
 ```bash
-mkdir -p /tmp/my-task && cat > /tmp/my-task/looks.js <<'EOF'
-const windows = await app.getByRole("window").count();
-for (let i = 1; i <= windows; i++) {
-  await app.getByRole("window").last().tap();   // the last one comes to the front
-  const window = app.getByRole("window").first();
-  for (const look of ["Aqua", "DarkAqua"]) {
-    objc.send(objc.send("NSApplication", "sharedApplication"), "setAppearance:", objc.send("NSAppearance", "appearanceNamed:", `NSAppearanceName${look}`));
-    for (const width of [800, 1200]) {
-      await window.resize({ width, height: 700 }).catch(e => console.log(`${e}`));   // the size is fixed, or too small for the app
-      await app.screenshot({ path: `/tmp/my-task/${i}-${look}-${width}.png`, scale: 1, clip: await window.boundingBox() });
-    }
-  }
-}
-EOF
-skyroom eval MyApp -p my-task -f /tmp/my-task/looks.js && skyroom sheet --height 440 -o /tmp/my-task/looks.png /tmp/my-task/*Aqua-*.png
+skyroom set MyApp -p my-task appearance=dark      # or run --set appearance=dark; without it the app looks as the user's Mac does
+skyroom capture -o /tmp/my-task/before --size 800x600 --size 1200x800 --set appearance=light,dark -f states.js -p my-task path/to/MyApp.app
+skyroom capture -o /tmp/my-task/after --against /tmp/my-task/before …the same…
 ```
 
-The appearance stays until the app is relaunched.
+`capture` takes a picture of each state, size and appearance, and says what a change to the UI has changed: [look.md](look.md). Its `-p` starts
+each run with a copy of that profile's data.
 
 ## The log
 

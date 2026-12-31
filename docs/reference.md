@@ -57,7 +57,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `inspect` | `layers`; with `--at` those at the point, each with its `screen` frame, and `elements` |
 | `state save`, `restore`, `import`, `delete` | `id`, `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
 | `state list` | `states`: the same |
-| `capture` | `folder`, `page`, `sheets`, `pictures`: `name`, `state`, `device`, `settings`, `picture`, `moving`, `error`, `changes`, `new`, `notes`; `failed`, `changed`, `seconds` |
+| `capture` | `folder`, `page`, `sheets`, `pictures`: `name`, `state`, `device`, `size`, `settings`, `picture`, `moving`, `error`, `changes`, `new`, `notes`; `failed`, `changed`, `seconds` |
 | `profiles`, `profiles delete` | `apps`: `id`, `profiles`, `lastUsed` (a date by profile); `deleted` |
 | `runtimes` | `runtimes`: `name`, `version`, `build`, `root`, `current` |
 | `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
