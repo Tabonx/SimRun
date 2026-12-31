@@ -110,7 +110,8 @@ SkyRoom drives storekitd through the `SKTestSession` of the runtime's StoreKitTe
   transactions, `clear` forgets them.
 - A launch of an app in DerivedData uses the StoreKit file that its project's scheme names at that moment (`SRCopySchemeStore`), or
   none. Of several schemes the one named like the app goes first. `use` and `off` have the last word in their profile, on that
-  runtime. Schemes in a workspace aren't read.
+  runtime. Schemes in a workspace aren't read, nor those of a project in a folder that SkyRoom needs access to
+  ([macos.md](macos.md#data)).
 - `use` and `off` end the profile's storekitd. A running app finds that when it next asks for products. On iOS 26 it can miss a
   purchase made outside it before that.
 - StoreKit doesn't ask again after a failure, so an app that asked `AppTransaction.shared` before `use` has to be launched again.

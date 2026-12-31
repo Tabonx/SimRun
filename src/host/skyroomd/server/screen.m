@@ -1,5 +1,6 @@
 // screen.m — what a client sees of an app: its screen, its layers, and the file picker it has open (requests.m).
 #import "server.h"
+#import "closed/closed.h"
 #import "inspector/layers.h"
 #import "session/scriptrun.h"
 
@@ -90,6 +91,11 @@
       [client finish:SRError(@"usage", @"%@ isn't an absolute path", p)];
       return;
     }
+  }
+  NSString *closed = SRProblemWithPaths(paths);
+  if (closed) {
+    [client finish:SRError(@"failed", @"%@", closed)];
+    return;
   }
   if (!paths.count && ![d[@"cancel"] isEqual:@YES]) {   // what is open?
     NSDictionary *picker = [_docPicker pickerOfPid:pid];

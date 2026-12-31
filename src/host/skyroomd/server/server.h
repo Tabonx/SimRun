@@ -255,6 +255,7 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name);
 - (void)couldNotStart:(SRRequest *)r because:(NSString *)err;   // says so in the window that `r` was to have
 @end
 
+BOOL SRIsAskedByOwn(NSDictionary *run);   // by a person in SkyRoom's windows
 BOOL SRHasTests(NSDictionary *run);   // whether the `run` request is one of `skyroom test`
 @interface SRServer (Mac)
 - (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d;   // why it can't run, or nil

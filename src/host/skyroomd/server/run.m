@@ -1,9 +1,31 @@
 // run.m — reading a `run` request (requests.m).
 #import "server.h"
+#import "closed/closed.h"
 
 NSString *SRNoRuntime(NSString *spec) {
   return spec ? [NSString stringWithFormat:@"No installed iOS runtime matches \"%@\": skyroom runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", spec]
               : @"No iOS Simulator runtime is installed. If one is, mount it: xcrun simctl runtime scan-and-mount";
+}
+
+BOOL SRIsAskedByOwn(NSDictionary *run) {
+  return [run[@"caller"] ?: run[@"owner"] isEqual:SR_OWN];
+}
+// The files that a `run` request has SkyRoom or an iOS app open. A macOS app can't reach what its arguments name there.
+static NSArray<NSString *> *FilesOf(NSDictionary *d) {
+  NSMutableArray *files = [NSMutableArray arrayWithArray:d[@"pick"] ?: @[]];
+  [files addObjectsFromArray:d[@"writable"] ?: @[]];
+  [files addObjectsFromArray:[SRString(d, @"insert") componentsSeparatedByString:@":"] ?: @[]];
+  for (NSString *name in @[ @"AUDIO_INPUT", @"CAMERA_INPUT", @"NETWORK_RECORD", @"NETWORK_REPLAY" ]) {
+    NSString *file = d[@"variables"][name] ?: SRValuesOf(d[@"env"], name).lastObject;
+    [files addObjectsFromArray:file ? @[ file ] : @[]];
+  }
+  NSString *runtime = SRString(d, @"runtime");
+  [files addObjectsFromArray:runtime ? @[ runtime ] : @[]];
+  NSString *plan = SRValuesOf(d[@"env"], @"SKYROOM_TEST").lastObject;
+  NSData *json = plan ? [NSData dataWithContentsOfFile:plan] : nil;
+  NSString *tests = json ? SRString([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], @"bundle") : nil;
+  [files addObjectsFromArray:tests ? @[ tests ] : @[]];
+  return files;
 }
 
 @implementation SRServer (Run)
@@ -57,6 +79,10 @@ NSString *SRNoRuntime(NSString *spec) {
     target = [r.cwd stringByAppendingPathComponent:target];
   }
   target = target.stringByStandardizingPath;
+  NSString *closed = SRIsAskedByOwn(d) ? nil : SRProblemWithPaths([@[ target ] arrayByAddingObjectsFromArray:FilesOf(d)]);
+  if (closed) {
+    return closed;
+  }
   BOOL dir = NO;
   if (![NSFileManager.defaultManager fileExistsAtPath:target isDirectory:&dir]) {
     return [NSString stringWithFormat:@"No such file: %@", target];
@@ -119,6 +145,10 @@ NSString *SRNoRuntime(NSString *spec) {
 }
 // The part of iOS: files, runtime and device.
 - (NSString *)prepareSimulatorRun:(SRRequest *)r request:(NSDictionary *)d {
+  NSString *closed = SRIsAskedByOwn(d) ? nil : SRProblemWithPaths([r.argv subarrayWithRange:NSMakeRange(1, r.argv.count - 1)]);
+  if (closed) {
+    return closed;
+  }
   for (NSString *p in d[@"writable"]) {
     if (!p.absolutePath) {
       return [NSString stringWithFormat:@"%@ isn't an absolute path", p];

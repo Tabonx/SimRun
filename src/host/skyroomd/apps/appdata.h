@@ -13,6 +13,11 @@ NSString *SRStatesOf(NSString *identifier);
 NSDictionary *_Nullable SRStateNamed(NSString *name, NSString *identifier);
 NSArray<NSDictionary *> *SRSavedStates(NSString *identifier);   // by name
 
+// Where the app was when it last ran, which may be where macOS would ask the user (closed.h). nil: it never did
+NSString *_Nullable SRPathOfApp(NSString *identifier);
+// Why nobody can say what is the app's among what apps share, or nil: its extensions are in a folder that macOS guards.
+NSString *_Nullable SRProblemWithMakers(NSString *identifier, NSString *_Nullable profile);
+
 // Whose app groups and keychain items are the app's: its own and its extensions'. nil, everyone's: in a named profile there are no others.
 NSSet<NSString *> *_Nullable SRMakersFor(NSString *identifier, NSString *_Nullable profile);
 #define SRAppGroupsFolder @"Containers/Shared/AppGroup"
