@@ -140,6 +140,7 @@ The checks of a folder name it in `covers=`, by which `make check CHANGED=1` pic
 | `src/sim/shims/app/pboard/`, `drag/`, `docpicker/` | pasteboard, drags, file pickers | [pasteboard.md](pasteboard.md), [dragdrop.md](dragdrop.md), [docpicker.md](docpicker.md) |
 | `src/sim/shims/app/audio/`, `tcc/`, `camera/`, `motion/` | sound, permissions, sensors | [microphone.md](microphone.md), [camera.md](camera.md), [motion.md](motion.md) |
 | `src/keychain/` | the fake keychain, for iOS and macOS apps | [keychain.md](keychain.md) |
+| `src/log/` | what an app writes with `Logger`, in its log, for iOS and macOS apps | [reference.md](reference.md#crashes) |
 | `tests/`, `tools/` | checks and test apps; `sandbox`, `publish`, `crash.py` | [checks.md](checks.md) |
 
 Every inserted library is loaded in more processes than the app. Interposers are live wherever it is loaded, so each asks

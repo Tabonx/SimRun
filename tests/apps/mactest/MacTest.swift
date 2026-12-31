@@ -9,6 +9,7 @@ import LocalAuthentication
 import Nested
 import SwiftUI
 import UserNotifications
+import os
 
 let skyLight = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
 
@@ -57,6 +58,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
 }
 
 @objc(Probe) @MainActor final class Probe: NSObject {
+  @objc static func log(_ value: String) {
+    Logger(subsystem: "com.example.skyroom.mactest", category: "probe").debug("by Logger with \(value)")
+  }
   static var refusesToQuit = false
   static var kept: [Any] = []
 

@@ -61,17 +61,6 @@ skyroom eval MyApp -p my-task -f /tmp/my-task/looks.js && skyroom sheet --height
 
 The appearance stays until the app is relaunched.
 
-## The log
-
-`skyroom logs` has what the app prints, among lines such as `Connection invalid` from services of macOS that it doesn't get. They are no bugs of
-the app. What it writes with `Logger` is in the Mac's log, by the pid that `skyroom list` shows:
-
-```bash
-/usr/bin/log show --last 5m --info --style compact --predicate 'processID == 1234 AND subsystem == "com.example.myapp"'
-```
-
-Values are `<private>` there and the level debug is missing. [launch.md](launch.md) says how to launch the app to get both.
-
 ## Tests
 
 `skyroom test` runs XCTest and Swift Testing tests hidden, in the app or without one, as [test.md](test.md) says:

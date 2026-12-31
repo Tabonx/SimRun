@@ -3,6 +3,7 @@
 // app, and for some the WebKit extensions the app spawns with this library (webkit/). Each module's *_DISABLE variable
 // turns it off (docs/reference.md).
 #import "app.h"
+#include "log/log.h"
 
 enum { APP = 1u << SRRoleApp, EXTENSION = 1u << SRRoleExtension, SHELL = 1u << SRRoleSpringBoard, SYSTEM = 1u << SRRoleSystemApp, APPEX = 1u << SRRoleAppExtension };
 
@@ -51,6 +52,7 @@ BOOL SRModuleOn(SRModuleID module) {
 
 __attribute__((constructor)) static void SRAppStart(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);   // in the log as it is printed, though that is a file
+  SRLogStart();
   for (int m = 0; m < SRModuleCount; m++) {
     if (SRModuleOn(m)) {
       kModules[m].start();
