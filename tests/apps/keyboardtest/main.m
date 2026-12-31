@@ -1,7 +1,7 @@
 // KeyboardTest.app — text fields with the system keyboard, an inputView, an inputAccessoryView and both, over a button
 // at the bottom that a keyboard would cover. The status label tells what the app sees of the keyboard: how far
 // UIView.keyboardLayoutGuide reaches up from the bottom, and the height in the last keyboard frame notification.
-// `-focus plain|inputView|accessory|both` focuses a field at launch.
+// `-focus plain|inputView|accessory|both` focuses a field at launch, `-hold <s>` holds the keyboard after its first letter.
 #import <UIKit/UIKit.h>
 
 @interface NSObject (KeyboardTasks)
@@ -74,6 +74,12 @@
         [field resignFirstResponder];
       }]];
     }
+    [f addAction:[UIAction actionWithHandler:^(UIAction *a) {
+      double hold = [NSUserDefaults.standardUserDefaults doubleForKey:@"hold"];
+      if (hold > 0 && field.text.length == 1) {
+        [Probe holdKeyboardFor:hold];
+      }
+    }] forControlEvents:UIControlEventEditingChanged];
     self.fields[name] = f;
     [stack addArrangedSubview:f];
   }

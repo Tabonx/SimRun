@@ -2,7 +2,7 @@
 # `skyroom test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
 # check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around
 # check: covers=src/host/skyroom/test/,src/sim/shims/xctest/ covers=crashes:src/host/skyroomd/crash/
-# check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/ covers=ui-apps:src/sim/shims/app/springboard/
+# check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,tests/apps/keyboardtest/ covers=ui-apps:src/sim/shims/app/springboard/
 # check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m
 # check: covers=jump-around:src/sim/shims/determinism/jump.m
 # check: covers=ui-alerts:src/sim/shims/app/springboard/content.m
@@ -183,6 +183,9 @@ if part ui-keyboard; then
 check "the keyboard" 0 'passed SUIUITests/testKeyboard()
 passed SUIUITests/testTextFieldTakesText()' --only SUIUITests/testKeyboard --only SUIUITests/testTextFieldTakesText build/xctest/SUI.xctestrun
 check "the keyboard on a clock that jumps" 0 "passed SUIUITests/testKeyboard()" --clock jump --only SUIUITests/testKeyboard build/xctest/SUI.xctestrun
+check "a keyboard that is slow, and one that never answers" 1 "passed SlowKeyboardTests/testTapWaitsForItsLetter()
+failed SlowKeyboardTests/testTapFailsWithoutItsLetter()" --clock jump --only SlowKeyboardTests build/xctest/SUI.xctestrun
+grep -q "Timed out while synthesizing event" $work/out || fail "why a tap failed whose letter never came"
 fi
 
 if part ui-other; then

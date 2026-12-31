@@ -137,22 +137,23 @@ static void Type(NSString *text) {
 
 // UIKit handles a lift on a later turn of the run loop and presents an alert after that, and the keyboard puts a tapped
 // key's letter in from a queue of its own, with an idle main thread meanwhile. One step of that may start the next only
-// later, so it has to stay quiet.
+// later, so it has to stay quiet. A touch that never ends holds it up for `turns` only, but a letter that isn't there yet for as
+// long as it takes: XCTest fails the event itself after 30 s.
 static void AfterKeyboard(int turns, int quiet, dispatch_block_t then) {
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-    BOOL busy = NO;
+    BOOL touching = NO;
     UIApplication *app = UIApplication.sharedApplication;
     id keyboard = [NSClassFromString(@"UIKeyboardImpl") activeInstance];
     UIWindow *window = [keyboard window];   // in a scene of its own, which has its own touches
     for (UIEvent *event in [NSSet setWithObjects:[app _touchesEvent], window ? [app _touchesEventForWindow:window] : nil, nil]) {
       for (UITouch *t in event.allTouches) {
-        busy |= t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
+        touching |= t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled;
       }
     }
-    busy |= keyboard && ![[keyboard taskQueue] isEmpty];
-    int left = busy ? 3 : quiet - 1;
-    if (turns > 0 && (busy || left > 0)) {
-      AfterKeyboard(turns - 1, left, then);
+    BOOL typing = keyboard && ![[keyboard taskQueue] isEmpty];
+    int left = typing || touching ? 3 : quiet - 1;
+    if (typing || (turns > 0 && left > 0)) {
+      AfterKeyboard(turns - !typing, left, then);
       return;
     }
     then();

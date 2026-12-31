@@ -8,6 +8,30 @@ final class ScreenshotTests: XCTestCase {
     }
 }
 
+final class SlowKeyboardTests: XCTestCase {
+    @MainActor
+    private func tapTwoKeys(heldFor seconds: Int) {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "com.tabonx.skyroom.keyboardtest")
+        app.launchArguments = ["-focus", "plain", "-hold", "\(seconds)"]
+        app.launch()
+        XCTAssertTrue(app.keys["q"].waitForExistence(timeout: 20))
+        app.keys["q"].tap()
+        app.keys["w"].tap()
+        XCTAssertEqual(app.textFields["plain"].value as? String, "qw")
+    }
+
+    @MainActor
+    func testTapWaitsForItsLetter() {
+        tapTwoKeys(heldFor: 10)
+    }
+
+    @MainActor
+    func testTapFailsWithoutItsLetter() {
+        tapTwoKeys(heldFor: 1000)
+    }
+}
+
 final class SUIUITests: XCTestCase {
     private var app: XCUIApplication!
 
