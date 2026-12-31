@@ -79,11 +79,11 @@ const takeOverRefs = fresh => {
   }
 };
 
-// Every element, on screen or not (records as ax.m describes them), or the items of a macOS app's menu bar. Call
-// internal.ready() first.
-internal.collect = async ({ menuBar = false } = {}) => {
-  let elements = menuBar ? native.ax.menuBar() : native.ax.collect();
-  if (!menuBar && await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
+// Every element, on screen or not (records as ax.m describes them), or of a macOS app the items of its menu bar or its
+// windows. Call internal.ready() first.
+internal.collect = async ({ menuBar = false, windows = false } = {}) => {
+  let elements = menuBar ? native.ax.menuBar() : windows ? native.ax.windows() : native.ax.collect();
+  if (!menuBar && !windows && await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
     elements = native.ax.collect();
   }
   const all = internal.withParts(elements), fresh = all.filter(e => !seen.has(e.ref));

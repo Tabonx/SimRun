@@ -21,7 +21,7 @@ const showOptions = o => {
   return parts.length ? `, { ${parts.join(', ')} }` : '';
 };
 const tapPoint = e => [e.tapPoint.x, e.tapPoint.y];
-const isTextbox = e => e.role === 'textbox' || e.role === 'searchbox';
+const isTextbox = e => e.role === 'textbox' || e.role === 'searchbox' || e.traits.includes('AXComboBox');   // one of AppKit's to type into
 
 const levenshtein = (a, b) => {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -49,6 +49,9 @@ class Locator {
   async _find() {
     await internal.ready();
     let elements = await internal.collect();
+    if (this._query.role === 'window') {
+      elements = await internal.collect({ windows: true });
+    }
     if (this._query.role === 'menuitem' && !elements.some(e => e.role === 'menuitem')) {   // no menu is open
       elements = await internal.collect({ menuBar: true });
     }
@@ -127,7 +130,7 @@ class Locator {
   // ---- acting
   async tap(opts = {}) {
     const e = await this._one('tap', { ...opts, reach: true });
-    await internal.tapAt(...tapPoint(e));
+    await internal.tap(e, opts);
     await internal.waitForInput();
   }
   async longPress({ duration = 800, ...opts } = {}) {
@@ -165,7 +168,7 @@ class Locator {
   // fill(text): focus the text field, replace what is in it with text; a slider is set to it (slider.js)
   async fill(text, opts = {}) {
     const e = await this._one('fill', { ...opts, reach: true });
-    if (e.role === 'slider') {
+    if (e.role === 'slider' || e.role === 'spinbutton' || e.traits.includes('AXDateTimeArea')) {
       await internal.adjust(this, e, String(text), opts.timeout ?? defaults.timeout);
     } else {
       await this._focus('fill', opts, e);
@@ -193,8 +196,8 @@ class Locator {
   }
   // scrollToEnd({ edge }): what the element is in, a carousel for one, to its end
   async scrollToEnd({ edge, ...opts } = {}) {
-    const { visibleFrame: f } = await this._one('scrollToEnd', { ...opts, enabled: false });
-    return internal.scrollToEnd(f.x + f.width / 2, f.y + f.height / 2, { edge, timeout: opts.timeout });
+    const { visibleFrame: f, tapPoint } = await this._one('scrollToEnd', { ...opts, enabled: false }), p = opts.reach && tapPoint;
+    return internal.scrollToEnd(p?.x ?? f.x + f.width / 2, p?.y ?? f.y + f.height / 2, { edge, timeout: opts.timeout });
   }
   // activate(): the element's accessibility action (what a VoiceOver double tap does), for when a tap can't reach it
   async activate(opts = {}) {
@@ -209,7 +212,7 @@ class Locator {
   // where a touch gets to it (axtap.m)
   async _one(action, { timeout: given, visible = true, enabled = true, stable = true, reach = false } = {}) {
     const timeout = given ?? defaults.timeout;
-    let scrolls = 0, lastFrame, coveredSince;
+    let scrolls = 0, lastFrame, coveredSince, raised;
     const scroll = async e => {
       if (scrolls < 3 && native.ax.scrollIntoView(e.ref, scrolls > 0)) {
         scrolls++;
@@ -218,7 +221,10 @@ class Locator {
       return scrolls ? ' (scrolling didn\'t help)' : '';
     };
     const r = await poll(async () => {
-      const { elements, found } = await this._find();
+      let { elements, found } = await this._find();
+      if (raised) {   // now in another place among the others: .nth() would give another one
+        found = elements.filter(e => e.ref === raised);
+      }
       const { over, error } = !found.length && this._behind(action, elements) || {};
       if (error) {   // a popover the app may close itself, a menu only while it is just closing: for less than a second
         coveredSince ??= native.clock.uptime();
@@ -248,8 +254,12 @@ class Locator {
           return { done: false, why: 'the screen is in the middle of a transition' };
         }
       }
+      if (reach && native.ax.raise?.(e.ref)) {
+        raised = e.ref;
+        return { done: false, why: 'its window is coming to the front' };
+      }
       if (reach) {
-        const p = native.ax.tapPoint(e.ref);
+        const p = native.ax.tapPoint(e.ref, e.visibleFrame);
         if (p?.animated) {
           return { done: false, why: `${internal.describe(e)} is in an animation without .allowUserInteraction, in which UIKit drops touches` };
         }
@@ -282,7 +292,8 @@ class Locator {
     const timeout = opts.timeout ?? defaults.timeout;
     let looks = 0;
     const r = await poll(async () => {
-      const { found } = await this._find();
+      const { elements, found: now } = await this._find(), same = elements.filter(({ ref }) => ref === e.ref);
+      const found = same.length ? same : now;   // its window may have moved it among the others
       const done = found.length === 1 && found[0].focused;
       if (!done && ++looks === 10 && found.length === 1) {   // a page may drop a tap that comes right after another
         const p = native.ax.tapPoint(found[0].ref);
@@ -327,13 +338,15 @@ class Locator {
       const d = name.includes(q) || e.id.toLowerCase().includes(q) ? 0 : name ? Math.min(levenshtein(q, name), levenshtein(q, name.slice(0, q.length + 2))) : Infinity;
       return { e, d: d + (role && e.role !== role ? 0.5 : 0) };
     }).filter(c => c.d <= Math.max(2, q.length * 0.4)).sort((a, b) => a.d - b.d);
+    const more = elements.some(e => e.groups.some(g => / of \d+ rows$/.test(g.note))) ? '. app.scrollTo(locator) finds a row further down in a list' : '';
     if (!near.length) {
-      return `. Nothing on screen has a similar ${id ? 'identifier' : 'name'}; ${look} shows what is there`;
+      return `. Nothing on screen has a similar ${id ? 'identifier' : 'name'}; ${look} shows what is there${more}`;
     }
-    return `. Similar: ${near.slice(0, 5).map(c => internal.describe(c.e)).join(', ')}`;
+    return `. Similar: ${near.slice(0, 5).map(c => internal.describe(c.e)).join(', ')}${more}`;
   }
 }
 internal.Locator = Locator;
+internal.tap = e => internal.tapAt(...tapPoint(e));
 
 // The ways to make a locator (app.getByRole and so on).
 internal.locators = {

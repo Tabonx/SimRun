@@ -13,6 +13,12 @@ void SRMacFocus(void) {
   method_setImplementation(class_getInstanceMethod(NSWindow.class, sel_registerName("_isInSomeVisibleSpace")), imp_implementationWithBlock(^BOOL(NSWindow *w) {
     return w.isVisible;
   }));
+  // the window server would hide each panel of an app that it calls inactive
+  Method hides = class_getInstanceMethod(NSWindow.class, @selector(setHidesOnDeactivate:));
+  void (*hide)(id, SEL, BOOL) = (void *)method_getImplementation(hides);
+  method_setImplementation(hides, imp_implementationWithBlock(^(NSWindow *w, BOOL on) {
+    hide(w, @selector(setHidesOnDeactivate:), NO);
+  }));
   // AppKit looks for the next key window among those on the screen
   NSPointerArray *recent = [NSPointerArray weakObjectsPointerArray];
   [center addObserverForName:NSWindowDidBecomeKeyNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
@@ -29,4 +35,30 @@ void SRMacFocus(void) {
       }
     });
   }];
+}
+
+static NSWindow *BaseOf(NSWindow *window) {
+  while (window.sheetParent ?: window.parentWindow) {
+    window = window.sheetParent ?: window.parentWindow;
+  }
+  return window;
+}
+BOOL SRMacIsKey(NSWindow *window) {
+  return BaseOf(window) == BaseOf(NSApp.keyWindow);
+}
+BOOL SRMacRaise(NSWindow *window) {
+  NSWindow *base = BaseOf(window);
+  if (NSApp.modalWindow && base != BaseOf(NSApp.modalWindow)) {
+    return NO;
+  }
+  for (NSWindow *front in SRMacWindows()) {   // one can be in front that isn't key
+    if (front.level == base.level && !front.ignoresMouseEvents) {
+      if (!base.canBecomeKeyWindow || (BaseOf(front) == base && SRMacIsKey(base))) {
+        return NO;
+      }
+      [base makeKeyAndOrderFront:nil];
+      return YES;
+    }
+  }
+  return NO;
 }

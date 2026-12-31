@@ -129,6 +129,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
        "(deny file-write* (subpath %@))\n(deny file-read* file-write*%@)\n(allow file-read-metadata)\n"
        "(allow file-read*%@)\n(allow file-write* (subpath %@))\n"
        "(deny lsopen appleevent-send device-microphone device-camera)\n"
+       "(deny network-outbound (literal \"/private/var/run/cupsd\") (remote tcp \"localhost:631\"))\n"
        "(deny iokit-open (iokit-user-client-class-regex #\"HID|Multitouch|Actuator\"))\n"   // the keyboard, the mouse, the trackpad and every other input device
        "(deny signal)\n(allow signal (target same-sandbox))\n"
        "(deny mach-lookup (global-name-regex #\"^com\\.apple\\.|^org\\.h5l\\.|_OpenStep$\") (xpc-service-name-regex #\"^com\\.apple\\.\"))\n"

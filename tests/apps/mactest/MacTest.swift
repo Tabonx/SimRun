@@ -352,8 +352,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
 struct MacTest: App {
   @NSApplicationDelegateAdaptor(Delegate.self) var delegate
   var body: some Scene {
-    WindowGroup("MacTest") { ContentView() }.commands { ScreenCommands() }
+    WindowGroup("MacTest") { ContentView() }.commands {
+      ScreenCommands()
+      KeyCommands()
+    }
     Window("Library", id: "library") { LibraryView() }.windowResizability(.contentSize)
+    Window("Input", id: "input") { InputView() }
+    Window("Covered", id: "covered") { CoveredView() }
     Window("Controls", id: "controls") { ControlsView() }.windowResizability(.contentSize)
     Window("Glass", id: "glass") { GlassView() }.windowResizability(.contentSize)
     Window("Values", id: "values") { ValuesView() }.windowResizability(.contentSize)

@@ -94,7 +94,7 @@ static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
     gScripts[@(reply)] = script;
   }
   SRLifecycleScriptStarted();
-  dispatch_async(dispatch_get_main_queue(), ^{
+  SRRunOnMain(0, ^{
     SRScriptWhenAtRest(^{
       gReply = reply;
       [script start];
@@ -111,7 +111,7 @@ void SRScriptRun(NSString *source, void (^reply)(id value, NSString *error)) {
       return;
     }
     reply(kind == SR_SCRIPT_RESULT ? text : nil, kind == SR_SCRIPT_EXCEPTION ? text : nil);
-    dispatch_async(dispatch_get_main_queue(), ^{
+    SRRunOnMain(0, ^{
       [running removeObject:weak];
     });
   }];

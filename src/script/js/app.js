@@ -31,18 +31,24 @@ const app = Object.freeze(internal.named(internal.trackAll({
   },
   // scrollToEnd({ edge, timeout }): what is in the middle of the screen, to its end (true), however much loads on the way
   scrollToEnd: options => {
-    const { width, height } = native.ui.screen();
-    return internal.scrollToEnd(width / 2, height / 2, options);
+    const [[x, y]] = internal.scrollable();
+    return internal.scrollToEnd(x, y, options);
   },
   // scrollTo(locator, { edge, timeout }): the same, but only until the element is there: far rows of a list don't exist yet
   scrollTo: async (target, { edge, timeout = 30000 } = {}) => {
     if (!(target instanceof internal.Locator)) {
       throw new TypeError('scrollTo takes a locator; app.scrollToEnd goes to the end');
     }
-    const { width, height } = native.ui.screen(), locator = target.first();
-    const reached = await internal.scrollToEnd(width / 2, height / 2, { edge, timeout, until: () => locator.count() });
+    const locator = target.first();
+    let reached;
+    for (const [x, y, to] of internal.scrollable()) {
+      reached = await internal.scrollToEnd(x, y, { edge: edge ?? to, timeout, until: () => locator.count() });
+      if (!reached || await locator.count()) {
+        break;
+      }
+    }
     if (!await locator.count()) {
-      throw new Error(`scrollTo: ${locator} ${reached ? "isn't on the way to the end" : `didn't appear within ${timeout} ms`}`);
+      throw new Error(`scrollTo: ${locator} ${reached ? `isn't on the way to the end${internal.ofWhat ?? ''}` : `didn't appear within ${timeout} ms`}`);
     }
     await locator.scrollIntoView();
   },

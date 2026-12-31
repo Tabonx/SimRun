@@ -55,7 +55,15 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
 - More roles: `checkbox`, `radio`, `combobox`, `spinbutton`, `progressbar`, `disclosure`, `row`, `columnheader`, `menuitem`.
 - A `row` is named after its texts, and its other controls are below it. Only visible rows are listed: `table (20 of 500 rows):`.
 - `app.snapshot({ menuBar: true })` lists the menu bar instead: `menuitem "Send" shortcut=Meta+Shift+S disabled`.
-  `app.getByRole("menuitem")` finds the items of an open menu or, if none is open, of the menu bar.
+  `app.getByRole("menuitem")` finds the items of an open menu or, if none is open, of the menu bar. `tap()` on one of the menu bar,
+  also in a submenu, needs no menu opened first.
+- `click({ button: "right" })` opens a context menu. `click` also takes `modifiers: ["Shift"]` and `clickCount`, and there is `dblclick()`.
+- `press` takes the shortcuts of the menus: `app.press("Meta+,")`. A key that nothing in the app takes is an error, but for `Escape`.
+- An action on an element behind another window brings its window to the front first. `app.getByRole("window", { name })` has `tap()`,
+  which does only that, `close()` and `resize({ width, height })`.
+- `fill` sets a slider, a stepper and a date (`fill("2027-01-02 13:45")`) too. A pop-up button opens a menu: tap it, then its item.
+- There are no swipes and no drags: `scrollTo(locator)` and `scrollToEnd()` scroll. File panels don't open, and an action that asks
+  for one fails, as does one that would act on the rest of the Mac, such as "Hide Others". A link is in `app.openedURLs()`.
 
 ## Locators
 

@@ -12,6 +12,7 @@
 //   focus.m      which of its windows is key
 //   ticks.m      its animations while the display sleeps
 //   ui.m         how large its screen is and whether it still draws, for a script
+//   input.m      the mouse and the keyboard of a script
 //   ax.m         its accessibility elements, for a script
 //   picture.m    a picture of its windows
 //   platform.m   the platform of the script engine (script/platform.h), and quitting
@@ -50,6 +51,7 @@ void SRMacTick(void);
 void SRMacSilenceWebViews(void);
 void SRMacLoadItself(void);
 void SRMacRefuseWhatLeaves(void);
+NSArray<NSString *> *SRMacOpenedURLs(void);
 void SRMacServe(mach_port_t host);  // once the app has launched
 
 @class JSValue;
@@ -57,5 +59,21 @@ NSArray<NSWindow *> *SRMacWindows(void);   // those in front, front to back
 CGRect SRMacBounds(void);                  // the rectangle around them: where it begins is 0, 0 for a script
 void SRMacPicture(mach_port_t reply);      // to a send-once right, which this uses up; any thread
 void SRMacInstallUI(JSValue *ui);
+void SRMacInstallInput(JSValue *ui);
+void SRMacTakeInput(void);
+void SRMacNothingCame(NSString *why);      // of the last input
+void SRMacTakeShortcuts(void);
+void SRMacReleaseInput(void);
+void SRMacPressReturn(void);
+NSMenu *SRMacOpenMenu(void);
+NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled);
+NSString *SRMacShortcut(NSString *character, NSEventModifierFlags flags);
+// What a click at a point of a script's gets to.
+NSWindow *SRMacWindowAt(CGPoint p);
+NSView *SRMacViewAt(NSWindow *window, CGPoint p);
+BOOL SRMacRaise(NSWindow *window);         // to the front and key, as a click on it does; NO if it is
+BOOL SRMacIsKey(NSWindow *window);         // or what belongs to it is
+NSPoint SRMacOnScreen(CGPoint p);
+BOOL SRMacIsChoosing(void);                // an item of a menu, which hasn't done yet what it does
 void SRMacInstallAX(JSValue *ax);
 void SRMacWake(void);                      // before the app has a window

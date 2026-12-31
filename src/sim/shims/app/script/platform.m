@@ -23,6 +23,10 @@ void SRInstallPlatformBindings(JSValue *native) {
   SRInstallWebBindings(native);
 }
 
+void SRRunOnMain(double ms, dispatch_block_t block) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(ms, 0) * NSEC_PER_MSEC)), dispatch_get_main_queue(), block);
+}
+
 BOOL SRHandleMessage(mach_msg_header_t *h) {
   if (h->msgh_id == SR_MSG_INSPECT_START && MACH_PORT_VALID(h->msgh_remote_port)) {   // inspect.m
     mach_port_t host = h->msgh_remote_port, notify = h->msgh_local_port;

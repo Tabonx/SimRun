@@ -235,6 +235,12 @@ internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 0) => {
   native.ui.touch(0, 3, x1, y1);
 };
 
+// Where app.scrollTo looks for its element: points, each with the edge to go to.
+internal.scrollable = () => {
+  const { width, height } = native.ui.screen();
+  return [[width / 2, height / 2]];
+};
+
 // Scrolls what a finger at (x, y) would to its end. By pages first, each drawn, so that every row of a lazy list appears as
 // it does under a finger, and more is loaded where the app loads it on the way. The last stretch is a real swipe, which
 // leaves the bars as a finger does. Stops before the end once `until`, asked after each page, says so. Resolves to false if

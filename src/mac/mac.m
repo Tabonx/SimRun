@@ -57,6 +57,8 @@ __attribute__((constructor)) static void Start(void) {
     SRKeychainOpen([NSHomeDirectory() stringByAppendingPathComponent:@SRKC_FILE], SRMacEntitlements());
     SRMacHide();
     SRMacFocus();
+    SRMacTakeInput();
+    SRMacTakeShortcuts();
     SRMacTick();
     Connect();
     SRMacSilenceWebViews();

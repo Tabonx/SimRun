@@ -1,6 +1,7 @@
 // clock.m — the app's clock as scripts see it (native.clock, used by js/clock.js): determinism.dylib's, when the app was
 // launched with a clock of its own (docs/determinism.md), else the Mac's.
 #include <dlfcn.h>
+#include "platform.h"
 #import "script.h"
 
 typedef struct {
@@ -47,7 +48,7 @@ void SRScriptAfter(double ms, dispatch_block_t block) {
     clock->after(MAX(ms, 0) / 1e3, block);
     return;
   }
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(ms, 0) * NSEC_PER_MSEC)), dispatch_get_main_queue(), block);
+  SRRunOnMain(ms, block);
 }
 void SRScriptAfterReal(double ms, dispatch_block_t block) {
   if (Clock()) {
