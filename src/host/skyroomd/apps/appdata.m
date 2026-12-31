@@ -2,6 +2,7 @@
 #import "appdata.h"
 #include <sys/xattr.h>
 #include "keychain.h"
+#import "closed/closed.h"
 #import "device/containers.h"
 
 static const char kDisposable[] = "com.tabonx.skyroom.disposable";
@@ -25,13 +26,23 @@ NSArray<NSDictionary *> *SRSavedStates(NSString *identifier) {
   return states;
 }
 
+NSString *SRPathOfApp(NSString *identifier) {
+  NSString *record = [[SREnvironment dataDirectory] stringByAppendingFormat:@"/Library/SkyRoom/Apps/%@", identifier];
+  return [NSDictionary dictionaryWithContentsOfFile:record][@"path"];
+}
+NSString *SRProblemWithMakers(NSString *identifier, NSString *profile) {
+  NSString *closed = [SREnvironment normalizedProfile:profile] ? nil : SRProblemWithPaths(@[ SRPathOfApp(identifier) ?: @"" ]);
+  return [closed stringByAppendingString:@". If the app has moved, run it once from its new place"];
+}
 NSSet<NSString *> *SRMakersFor(NSString *identifier, NSString *profile) {
   if ([SREnvironment normalizedProfile:profile]) {
     return nil;
   }
   NSMutableSet *makers = [NSMutableSet setWithObject:identifier];
-  NSString *record = [[SREnvironment dataDirectory] stringByAppendingFormat:@"/Library/SkyRoom/Apps/%@", identifier];
-  NSString *plugIns = [[NSDictionary dictionaryWithContentsOfFile:record][@"path"] stringByAppendingPathComponent:@"PlugIns"];
+  if (SRProblemWithMakers(identifier, profile)) {
+    return makers;
+  }
+  NSString *plugIns = [SRPathOfApp(identifier) stringByAppendingPathComponent:@"PlugIns"];
   for (NSString *name in plugIns ? [NSFileManager.defaultManager contentsOfDirectoryAtPath:plugIns error:nil] : @[]) {
     NSString *info = [[plugIns stringByAppendingPathComponent:name] stringByAppendingPathComponent:@"Info.plist"];
     [makers addObject:[NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleIdentifier"] ?: identifier];
@@ -56,6 +67,7 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
   }
   NSString *container = [SREnvironment containerPathForIdentifier:identifier profile:profile];
   _container = [NSFileManager.defaultManager fileExistsAtPath:container] ? container : nil;
+  _problem = SRProblemWithMakers(identifier, profile);
   NSSet *makers = SRMakersFor(identifier, profile);
   NSString *shared = [SREnvironment sharedDirectoryForIdentifier:identifier profile:profile];
   NSString *folder = [shared stringByAppendingPathComponent:SRAppGroupsFolder], *saved = [from stringByAppendingPathComponent:SRStatePart];

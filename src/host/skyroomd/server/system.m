@@ -1,6 +1,7 @@
 // system.m — `skyroom openurl`, `background`, `push`…: what iOS does to an app (docs/system.md). The app's system module
 // does it, asked by a script; what is here is what the app can't do itself: being launched for it.
 #import "server.h"
+#import "closed/closed.h"
 #import "device/tool.h"
 #import "isolation/isolation.h"
 #include <sys/stat.h>
@@ -18,8 +19,7 @@ NSDictionary<NSString *, NSString *> *SRLaunchVariables(NSDictionary *run) {
 // A copy of simstore in a bundle that says it is the app: storekitd knows its clients by theirs. nil if the app is gone.
 static NSString *StoreProgram(NSString *ident) {
   NSString *shared = [SREnvironment.dataDirectory stringByAppendingPathComponent:@"Library/SkyRoom"];
-  NSString *app = [NSDictionary dictionaryWithContentsOfFile:[[shared stringByAppendingPathComponent:@"Apps"] stringByAppendingPathComponent:ident]][@"path"];
-  NSString *info = [app stringByAppendingPathComponent:@"Info.plist"], *name = [NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleExecutable"];
+  NSString *info = [SRPathOfApp(ident) stringByAppendingPathComponent:@"Info.plist"], *name = [NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleExecutable"];
   if (!name) {
     return nil;
   }
@@ -43,7 +43,7 @@ static NSString *SchemeStore(NSString *app) {
   for (NSString *path = app; !project && path.length > 1; path = path.stringByDeletingLastPathComponent) {
     project = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"info.plist"]][@"WorkspacePath"];
   }
-  if (![project isKindOfClass:NSString.class] || ![project.pathExtension isEqual:@"xcodeproj"]) {
+  if (![project isKindOfClass:NSString.class] || ![project.pathExtension isEqual:@"xcodeproj"] || SRNeedsConsent(project)) {
     return nil;
   }
   NSString *query = [NSString stringWithFormat:@"//LaunchAction[.//BuildableReference/@BuildableName=\"%@\"]/StoreKitConfigurationFileReference/@identifier", app.lastPathComponent];
@@ -66,7 +66,8 @@ static NSString *SchemeStore(NSString *app) {
   return nil;
 }
 void SRCopySchemeStore(NSString *app, NSString *container) {
-  NSData *store = [NSData dataWithContentsOfFile:SchemeStore(app) ?: @""];
+  NSString *file = SchemeStore(app);
+  NSData *store = file && !SRNeedsConsent(file) ? [NSData dataWithContentsOfFile:file] : nil;
   NSString *copy = [container stringByAppendingPathComponent:@SR_SCHEME_STORE];
   if (store) {
     [NSFileManager.defaultManager createDirectoryAtPath:copy.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
@@ -94,6 +95,17 @@ static NSString *StoreRuntime(NSString *container) {
 - (void)systemRequest:(NSDictionary *)d client:(SRClient *)client {
   NSString *name = d[@"name"];
   NSDictionary *args = d[@"args"] ?: @{};
+  // files that the app has to reach for it, also one run with --sandbox
+  id paths = args[@"paths"] ?: args[@"directory"] ?: ([name isEqual:@"store"] ? args[@"value"] : nil);
+  paths = [paths isKindOfClass:NSArray.class] ? paths : paths ? @[ paths ] : @[];
+  paths = [paths filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id path, id b) {
+    return [path isKindOfClass:NSString.class] && [path isAbsolutePath];
+  }]];
+  NSString *closed = SRProblemWithPaths(paths);
+  if (closed) {
+    [client finish:SRError(@"failed", @"%@", closed)];
+    return;
+  }
   NSDictionary *err = nil;
   SRRequest *r = [self instanceFor:d client:client error:&err];
   BOOL launches = [name isEqual:@"openurl"] || [name isEqual:@"notifications-tap"] || ([name isEqual:@"push"] && [args[@"tap"] isEqual:@YES]);
@@ -115,11 +127,9 @@ static NSString *StoreRuntime(NSString *container) {
     [self iCloudRequest:d client:client];
     return;
   }
-  // files that the app has to reach for it, also one run with --sandbox
-  id paths = args[@"paths"] ?: args[@"directory"] ?: ([name isEqual:@"store"] ? args[@"value"] : nil);
   NSMutableArray *tokens = [NSMutableArray array];
-  for (id path in [paths isKindOfClass:NSArray.class] ? paths : paths ? @[ paths ] : @[]) {
-    NSString *token = [path isKindOfClass:NSString.class] && [path isAbsolutePath] ? [SRIsolation tokenForPath:path] : nil;
+  for (NSString *path in paths) {
+    NSString *token = [SRIsolation tokenForPath:path];
     [tokens addObjectsFromArray:token ? @[ token ] : @[]];
   }
   if (tokens.count) {
@@ -178,6 +188,8 @@ static NSString *StoreRuntime(NSString *container) {
   SRRequest *ended = nil;
   [self instanceToLookAt:ident profile:profile ?: @"default" ended:&ended error:nil];
   NSString *root = ended.runtimeRoot ?: StoreRuntime(container) ?: SREnvironment.runtimeRoot;
+  NSString *closed = err ? nil : SRProblemWithPaths(@[ SRPathOfApp(ident) ?: @"" ]);
+  err = closed ? SRError(@"failed", @"%@", closed) : err;
   NSString *program = err ? nil : StoreProgram(ident);
   if (!program) {
     [client finish:err ?: SRError(@"failed", @"The bundle of %@ is gone from where it ran: run it again first", ident)];

@@ -1,6 +1,7 @@
 // detached.m — the requests that take a while, and whose client may give up or go away meanwhile: `run --detach`,
 // `relaunch` and `eval`; and what is left of an app once it has exited: its log, and why (server.h, skyroomd_proto.h).
 #import "server.h"
+#import "closed/closed.h"
 #import "session/recorder.h"
 #import "session/scriptrun.h"
 #include "protocol.h"
@@ -254,10 +255,6 @@ static NSString *LastWords(NSString *log) {
   }];
 }
 
-// A person's click in the interface isn't taken back when that quits.
-static BOOL IsAskedByOwn(NSDictionary *d) {
-  return [d[@"caller"] ?: d[@"owner"] isEqual:SR_OWN];
-}
 static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
   NSMutableDictionary *reply = [SRError(@"launch_failed", @"%@", why) mutableCopy];
   reply[@"shown"] = r.showsProblem ? @YES : nil;
@@ -289,7 +286,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
   client.onGone = ^{
     r.onMove = nil;
     [wait cancel:nil];
-    if (!IsAskedByOwn(d)) {
+    if (!SRIsAskedByOwn(d)) {   // a person's click isn't taken back when the interface quits
       [self->_runs giveUp:r because:@"Its skyroom went away"];
     }
   };
@@ -434,6 +431,11 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
     [run answerScreenshot:ask[@"id"] path:nil error:@"the path has to end in .png"];
     return;
   }
+  NSString *closed = SRProblemWithPaths(@[ path ]);
+  if (closed) {
+    [run answerScreenshot:ask[@"id"] path:nil error:closed];
+    return;
+  }
   NSString *clip = SRString(ask, @"clip");
   [session takeScreenshot:@"public.png" scale:SRSeconds(ask, @"scale", 0) clip:clip ? NSRectFromString(clip) : CGRectNull then:^(NSData *png, double scale, NSString *why) {
     NSError *e = nil;
@@ -451,6 +453,11 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
   NSString *ofIOS = d[@"video"] || d[@"sheet"] ? @"a video" : SRString(d, @"ofIOS");
   if (r.mac && ofIOS) {
     [client finish:[self onlyForIOS:ofIOS app:r.title]];
+    return;
+  }
+  NSString *closed = SRProblemWithPaths(@[ SRString(d, @"video") ?: @"", SRString(d, @"sheet") ?: @"" ]);
+  if (closed) {
+    [client finish:SRError(@"failed", @"%@", closed)];
     return;
   }
   NSString *source = d[@"source"];

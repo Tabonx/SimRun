@@ -13,7 +13,7 @@ skyroom widgets MyApp -o widgets --family small   # draws its widgets' timelines
 skyroom intent MyApp OrderCake cake=Opera    # performs an App Intent, prints its result; skyroom intents lists them
 skyroom intent MyApp OrderCake --options cake   # the entities to choose from, with their ids; cake=op searches
 skyroom background-tasks MyApp run com.me.sync   # runs a BGTaskScheduler request now; without run lists them
-skyroom store MyApp use Products.storekit    # the app sells its products, without dialogs (one built from an .xcodeproj sells those of its scheme by itself); then buy, refund, fail on | cancel (also of AppStore.sync). Per profile, also while it is closed; relaunch a running app after `use`
+skyroom store MyApp use Products.storekit    # the app sells its products, without dialogs (one built from an .xcodeproj sells those of its scheme by itself, but not if the project is in Documents or another guarded folder that SkyRoom has no access to); then buy, refund, fail on | cancel (also of AppStore.sync). Per profile, also while it is closed; relaunch a running app after `use`
 skyroom icloud MyApp -p phone sign-in ada    # profiles signed in as one share NSUbiquitousKeyValueStore; the default is signed out
 skyroom addmedia MyApp cat.heic ann.vcf      # into the photo library and the contacts, which start empty
 ```

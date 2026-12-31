@@ -6,3 +6,7 @@
 NSString *SRRealPath(NSString *path);   // as the kernel sees it (/private/tmp, not /tmp), also that of a file yet to be made
 NSArray<NSString *> *SRClosedFolders(void);
 BOOL SRIsClosed(NSString *path);   // looks at no file but for its name
+// Whether macOS would ask the user, or has been told no, if this process read or wrote `path`. It asks nobody itself.
+BOOL SRNeedsConsent(NSString *path);
+// Why SkyRoom leaves alone what a client named by one of these paths, or nil: macOS would ask the user in a dialog that takes the keyboard.
+NSString *SRProblemWithPaths(NSArray<NSString *> *paths);

@@ -442,8 +442,8 @@ NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionar
   return [data stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
 }
 // ---------------------------------------------------------------- words
-static NSDictionary *WorkTree(NSString *path, BOOL closedToo) {
-  if (!closedToo && SRIsClosed(path)) {
+NSDictionary *SRWorkTreeOf(NSString *path) {
+  if (path.length > 1 && SRNeedsConsent(path)) {
     return nil;
   }
   for (; path.length > 1; path = path.stringByDeletingLastPathComponent) {
@@ -453,7 +453,7 @@ static NSDictionary *WorkTree(NSString *path, BOOL closedToo) {
       NSString *project = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"info.plist"]][@"WorkspacePath"];   // in DerivedData
       if ([project isKindOfClass:NSString.class] && ![project hasPrefix:path]) {
         NSString *folder = project.stringByDeletingLastPathComponent.lastPathComponent;
-        return WorkTree(project, closedToo) ?: @{ @"repository": folder, @"folder": folder, @"root": project.stringByDeletingLastPathComponent };
+        return SRWorkTreeOf(project) ?: @{ @"repository": folder, @"folder": folder, @"root": project.stringByDeletingLastPathComponent };
       }
       continue;
     }
@@ -464,7 +464,7 @@ static NSDictionary *WorkTree(NSString *path, BOOL closedToo) {
       repository = main.length ? [git substringToIndex:main.location] : path;
     }
     NSString *head = nil;
-    if (closedToo || !SRIsClosed(git)) {
+    if (!SRNeedsConsent(git)) {
       head = [NSString stringWithContentsOfFile:[git stringByAppendingPathComponent:@"HEAD"] encoding:NSUTF8StringEncoding error:nil];
     }
     head = [head stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
@@ -474,12 +474,8 @@ static NSDictionary *WorkTree(NSString *path, BOOL closedToo) {
   }
   return nil;
 }
-NSDictionary *SRWorkTreeOf(NSString *path) {
-  return WorkTree(path, YES);
-}
 NSDictionary *SRWorkTreeOfRun(NSDictionary *run) {
-  BOOL closedToo = ![run[@"platform"] isEqual:@"macOS"];
-  return WorkTree(run[@"cwd"], closedToo) ?: WorkTree(run[@"app"] ?: run[@"executable"], closedToo);
+  return SRWorkTreeOf(run[@"cwd"]) ?: SRWorkTreeOf(run[@"app"] ?: run[@"executable"]);
 }
 static NSString *CheckoutOf(NSDictionary *run) {
   NSString *cwd = run[@"cwd"], *app = run[@"app"] ?: run[@"executable"];

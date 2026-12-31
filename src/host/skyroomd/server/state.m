@@ -7,6 +7,7 @@
 //   iOS/Keychain.plist             the keychain items it added
 // The last two are apart from the container for every profile, so that a state fits all of them.
 #import "server.h"
+#import "closed/closed.h"
 #include <sys/clonefile.h>
 #include "keychain.h"
 #import "running/running.h"
@@ -24,6 +25,10 @@ static NSString *NewState(void) {
 }
 
 static NSString *Save(NSString *ident, NSString *profile, NSString *to) {
+  NSString *problem = SRProblemWithMakers(ident, profile);
+  if (problem) {
+    return problem;
+  }
   if (!Clone([SREnvironment containerPathForIdentifier:ident profile:profile], [to stringByAppendingPathComponent:@"Container"])) {
     return [NSString stringWithFormat:@"Can't clone the app's container: %s", strerror(errno)];
   }
@@ -151,8 +156,8 @@ static NSArray<NSString *> *Called(NSString *name) {
   NSMutableOrderedSet<NSString *> *found = [NSMutableOrderedSet orderedSet];
   NSString *apps = [[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Library/SkyRoom/Apps"];
   for (NSString *ident in [NSFileManager.defaultManager contentsOfDirectoryAtPath:apps error:nil]) {
-    NSString *path = [NSDictionary dictionaryWithContentsOfFile:[apps stringByAppendingPathComponent:ident]][@"path"];
-    NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
+    NSString *path = SRPathOfApp(ident);
+    NSDictionary *info = SRProblemWithPaths(@[ path ?: @"" ]) ? nil : [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
     NSArray *names = @[ ident, info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"", info[@"CFBundleExecutable"] ?: @"",
                         path.lastPathComponent.stringByDeletingPathExtension ?: @"" ];
     if ([names indexOfObjectPassingTest:^BOOL(NSString *n, NSUInteger i, BOOL *stop) {
@@ -166,6 +171,11 @@ static NSArray<NSString *> *Called(NSString *name) {
 
 // The app that is at a path, that a running one or one that ran is called, or that has data under this bundle ID.
 - (NSString *)identifierOf:(NSString *)app error:(NSDictionary **)err {
+  NSString *closed = app ? SRProblemWithPaths(@[ app ]) : nil;
+  if (closed) {
+    *err = SRError(@"failed", @"%@", closed);
+    return nil;
+  }
   if (app.absolutePath && [NSFileManager.defaultManager fileExistsAtPath:app]) {
     BOOL bundle = [app.pathExtension isEqual:@"app"];
     return [SREnvironment containerIdentifierForExecutable:bundle ? [SRAppInfo infoWithPath:app].executablePath : app];

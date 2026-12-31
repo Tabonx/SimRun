@@ -77,6 +77,13 @@ class Requests(unittest.TestCase):
             self.assertEqual(self.ask(request)["code"], "failed")
         self.assertEqual(self.ask({"action": "run", "argv": ["/bin/ls"]})["code"], "usage")   # nor detach, nor stdio
 
+    def test_looks_into_a_guarded_folder_only_for_a_person_in_its_window(self):
+        environment = subprocess.run([SANDBOX, "env"], capture_output=True, text=True).stdout
+        app = os.path.join(re.search("SKYROOM_DATA=(.*)", environment)[1], "guarded", "None.app")
+        run = {"action": "run", "argv": [app], "detach": True}
+        self.assertIn("a folder that macOS guards", self.ask({**run, "owner": "claude"})["error"])
+        self.assertIn("No such file", self.ask({**run, "owner": "SkyRoom"})["error"])
+
     def test_takes_no_connection_once_it_has_answered_stop(self):
         self.assertEqual(self.ask({"action": "stop"}), {"ok": True})
         with self.assertRaises(FileNotFoundError):

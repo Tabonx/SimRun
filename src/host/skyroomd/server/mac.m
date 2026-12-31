@@ -2,7 +2,6 @@
 // mac.dylib and a sandbox. Nothing here may start an app that could be seen or that has the user's data.
 #import "server.h"
 #import "apps/maccopy.h"
-#import "closed/closed.h"
 
 static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
   NSDictionary<NSString *, NSString *> *fields = @{
@@ -40,11 +39,6 @@ BOOL SRHasTests(NSDictionary *run) {
     return [self onlyForIOS:[unknown componentsJoinedByString:@", "] app:r.title][@"error"];
   }
   r.opening = SROpeningNone;
-  for (NSString *library in [SRString(d, @"insert") componentsSeparatedByString:@":"]) {
-    if (SRIsClosed(library)) {
-      return [NSString stringWithFormat:@"%@ is in a folder that macOS guards, such as Documents. Put it into another one", library];
-    }
-  }
   NSMutableArray *libraries = [NSMutableArray arrayWithObject:[SREnvironment.libraryDirectory stringByAppendingPathComponent:@"mac.dylib"]];
   [libraries addObjectsFromArray:[SRString(d, @"insert") componentsSeparatedByString:@":"] ?: @[]];
   for (NSString *library in libraries) {

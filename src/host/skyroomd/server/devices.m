@@ -1,5 +1,6 @@
 // devices.m — the runtimes and device types an app can run as (requests.m).
 #import "server.h"
+#import "closed/closed.h"
 
 @implementation SRServer (Devices)
 - (void)runtimesRequest:(NSDictionary *)d client:(SRClient *)client {
@@ -18,7 +19,11 @@
 }
 
 - (void)devicesRequest:(NSDictionary *)d client:(SRClient *)client {
-  NSString *spec = SRString(d, @"runtime");
+  NSString *spec = SRString(d, @"runtime"), *closed = SRProblemWithPaths(@[ spec ?: @"" ]);
+  if (closed) {
+    [client finish:SRError(@"failed", @"%@", closed)];
+    return;
+  }
   SRRuntime *rt = spec ? [SREnvironment runtimeMatching:spec] : [SREnvironment defaultRuntime];
   if (!rt) {
     [client finish:SRError(@"failed", @"%@", SRNoRuntime(spec))];

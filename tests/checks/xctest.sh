@@ -70,6 +70,11 @@ check "a test bundle on its own, in two processes" 1 "$own
 skipped DeadlyTests/test2Hangs()
 skipped LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 --junit $work/junit.xml $bundle
+guarded=$SKYROOM_DATA/guarded/$PROFILE
+trap 'rm -rf $guarded' EXIT
+mkdir -p $guarded && cp -Rc $bundle $guarded
+skyroom test -p $PROFILE $guarded/UnitTests.xctest > $work/refused 2>&1 && fail "a test bundle ran in a guarded folder"
+grep -q "UnitTests.xctest is in a folder that macOS guards" $work/refused || fail "why a test bundle doesn't run in a guarded folder: $(<$work/refused)"
 python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
@@ -118,10 +123,10 @@ wait $late
 grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
 fi
 
-# macOS apps: hidden, and in a folder that macOS guards from a copy. The data directory stands for one, as nobody is asked about it
+# macOS apps: hidden, and in a folder that macOS guards from a copy. A folder of the data directory stands for one, as nobody is asked about it
 if part mac; then
 mac=build/xctest/mac
-trap 'kill $watchers 2> /dev/null; rm -rf $SKYROOM_DATA/guarded; for app in MacTest xctest; do for p in $PROFILE $PROFILE-2; do
+trap 'kill $watchers 2> /dev/null; rm -rf $SKYROOM_DATA/guarded/$PROFILE; for app in MacTest xctest; do for p in $PROFILE $PROFILE-2; do
   skyroom crash $app -p $p 2> /dev/null; done; done | sed -n "s/^ *full report: //p" | while read -r report; do rm -f $report; done' EXIT
 watchers=()
 for app in com.example.skyroom.mactest com.apple.dt.xctest.tool; do
@@ -145,7 +150,7 @@ for app in com.example.skyroom.mactest com.apple.dt.xctest.tool; do
 done
 watchers=()
 
-guarded=$SKYROOM_DATA/guarded some=(--only LegacyTests/testPasses --only XCTestRunTests --only MacTests)
+guarded=$SKYROOM_DATA/guarded/$PROFILE some=(--only LegacyTests/testPasses --only XCTestRunTests --only MacTests)
 ditto $mac $guarded/Products
 passed='passed LegacyTests/testPasses()
 passed MacTests/testShowsAWindow()
