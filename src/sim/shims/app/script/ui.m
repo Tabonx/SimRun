@@ -183,9 +183,12 @@ void SRInstallUIBindings(JSValue *native) {
   };
   // dropsTouch(x, y, pulls): an animation of the view there keeps it, and what is in it, from getting a touch (axtap.m).
   // Not one for SpringBoard, which opens the Notification Center and the Control Center over any app, for a finger that
-  // pulls down from the top 35 points.
+  // pulls down from the top 35 points. SpringBoard drops one itself while an alert or the like comes or goes.
   ui[@"dropsTouch"] = ^BOOL(double x, double y, BOOL pulls) {
     CGPoint p = CGPointMake(x, y);
+    if (SRSpringBoardIsAt(p) && SRSpringBoardTransitioning()) {
+      return YES;
+    }
     BOOL systems = SRSpringBoardIsAt(p) || (pulls && SRSpringBoardPID() && y < 35);
     return !systems && SRDropsTouches(SRViewTouchedAt(p));
   };

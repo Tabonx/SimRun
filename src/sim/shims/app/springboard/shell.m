@@ -4,6 +4,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #include "hid/hid.h"
+#include "script/bindings.h"
 #include "script/script.h"
 #include "settings/settings.h"
 #include "spi.h"
@@ -230,6 +231,9 @@ void SRShellProcessStart(void) {
   });
   SRSystemOn(@"alert", ^(NSDictionary *args, SRSystemReply reply) {
     WaitForAlert(5, reply);
+  });
+  SRSystemOn(@"transitioning", ^(NSDictionary *args, SRSystemReply reply) {
+    reply(@(SRTransitioning()), nil);
   });
   SRSystemOn(@"question", ^(NSDictionary *args, SRSystemReply reply) {
     SRShellQuestion(args, reply);
