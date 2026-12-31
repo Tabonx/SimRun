@@ -177,11 +177,13 @@ static NSArray<NSString *> *Called(NSString *name) {
   BOOL (^known)(NSString *) = ^(NSString *ident) {
     return (BOOL)([SREnvironment.containerIdentifiers containsObject:ident] || SRSavedStates(ident).count);
   };
-  if (!ran.count && app && known(app)) {
-    return app;
+  NSString *mac = [SR_MAC_IDENTIFIER stringByAppendingString:app ?: @""];
+  if (!ran.count && app && known(app) != known(mac)) {
+    return known(app) ? app : mac;
   }
   NSMutableOrderedSet<NSString *> *called = [ran mutableCopy];
   [called addObjectsFromArray:Called(app ?: @"")];
+  [called addObjectsFromArray:ran.count ? @[] : @[ app ?: @"", mac ]];
   [called filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *ident, id bindings) {
     return known(ident);
   }]];
@@ -263,6 +265,9 @@ static NSArray<NSString *> *Called(NSString *name) {
   if (access([SREnvironment containerPathForIdentifier:ident profile:profile].fileSystemRepresentation, F_OK)) {
     return [self noProfile:profile of:ident];
   }
+  if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {
+    return [self onlyForIOS:@"copying its data" app:ident];
+  }
   [self stopSimDaemonsNamed:@"cfprefsd"];   // it writes what it holds
   NSString *state = NewState(), *problem = Save(ident, profile, state);
   for (NSString *name in names) {
@@ -300,6 +305,10 @@ static NSArray<NSString *> *Called(NSString *name) {
   }
   if ([what isEqual:@"list"]) {
     [client finish:[self listStatesOf:ident]];
+    return;
+  }
+  if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {
+    [client finish:[self onlyForIOS:@"saving and restoring its data" app:ident]];
     return;
   }
   if (!name || [SREnvironment problemWithProfileName:name]) {   // as with a profile, it names a directory

@@ -10,6 +10,7 @@
 // It is in the Dock only while it has a window open, and exits after SKYROOMD_IDLE seconds (default 3600, 0 = never) without
 // apps and windows. A person's Quit closes the windows, and the apps go on.
 #import "server.h"
+#import "apps/maccopy.h"
 
 void SRLog(NSString *fmt, ...) {
   va_list ap;
@@ -60,18 +61,18 @@ void SRLog(NSString *fmt, ...) {
   });
   dispatch_resume(_sigSource);
 
-  if (![SREnvironment runtimeRoot]) {
-    LOG(@"no iOS Simulator runtime found");
-    exit(1);
-  }
   if (![self startListening]) {
     exit(0);
   }
-  LOG(@"runtime %@", [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot);
-  if (![self simnsForRoot:SREnvironment.runtimeRoot]) {
+  SRRuntime *runtime = SREnvironment.defaultRuntime;
+  LOG(@"runtime %@", runtime.name ?: @"none found: only macOS apps run");
+  if (runtime && ![self simnsForRoot:runtime.root]) {
     LOG(@"cannot start simns");
     exit(1);
   }
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    SRDeleteMacRunsLeftBehind();
+  });
   [self scheduleIdleCheck];
   [self quitUnusedApps];
   [self deleteUnusedProfiles];
@@ -110,6 +111,7 @@ void SRLog(NSString *fmt, ...) {
   }
   for (SRRequest *r in _runs.running) {
     kill(r.pid, SIGKILL);   // no time for the SIGTERM grace period
+    SRDeleteMacRun(r.macFolder);
   }
   [_templates removeAll];
   [_helperTemplates removeAll];

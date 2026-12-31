@@ -1,0 +1,277 @@
+// A macOS app for tests/checks/mac.sh: a SwiftUI window, and in Probe what an app does that a user would see or lose. Scripts call it with objc.send.
+import AVFoundation
+import AppKit
+import Carbon
+import CoreBluetooth
+import CoreLocation
+import EventKit
+import LocalAuthentication
+import Nested
+import SwiftUI
+import UserNotifications
+
+let skyLight = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
+
+struct ContentView: View {
+  @AppStorage("note") var note = "none"
+  var body: some View {
+    VStack {
+      Text("Note: \(note), \(nestedGreeting())")
+      TextField("Note", text: $note)
+    }.padding().frame(width: 320, height: 160)
+  }
+}
+
+struct SettingsView: View {
+  @AppStorage("flag") var flag = false
+  var body: some View {
+    Toggle("Flag", isOn: $flag).padding().frame(width: 260, height: 90)
+  }
+}
+
+final class Delegate: NSObject, NSApplicationDelegate {
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    if ProcessInfo.processInfo.environment["MACTEST_EARLY"] != nil {
+      Probe.window(["level": NSWindow.Level.screenSaver.rawValue])
+      NSApp.setActivationPolicy(.regular)
+      NSApp.activate(ignoringOtherApps: true)
+    }
+    if ProcessInfo.processInfo.environment["MACTEST_ALONE"] != nil {
+      let connection = unsafeBitCast(dlsym(dlopen(skyLight, RTLD_NOW), "SLSMainConnectionID"), to: (@convention(c) () -> Int32).self)()
+      print("alone: connection \(connection), window \(Probe.bareWindow()), pasted \(Probe.pasted())")
+      exit(0)
+    }
+    if ProcessInfo.processInfo.environment["MACTEST_CRASH"] != nil {
+      fatalError("asked to crash at launch")
+    }
+    if ProcessInfo.processInfo.environment["MACTEST_HANG"] != nil {
+      sleep(1000)
+    }
+  }
+  func applicationWillTerminate(_ notification: Notification) {
+    UserDefaults.standard.set("written while quitting", forKey: "last")
+    print("quitting")
+  }
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    Probe.refusesToQuit ? .terminateCancel : .terminateNow
+  }
+}
+
+@objc(Probe) @MainActor final class Probe: NSObject {
+  static var refusesToQuit = false
+  static var kept: [Any] = []
+
+  // ---- what a user would see
+  @objc static func window(_ options: [String: Any]) {
+    let w = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.titled, .resizable, .closable], backing: .buffered, defer: false)
+    w.isReleasedWhenClosed = false
+    w.level = NSWindow.Level(rawValue: options["level"] as? Int ?? 0)
+    w.collectionBehavior = NSWindow.CollectionBehavior(rawValue: options["behavior"] as? UInt ?? 0)
+    w.backgroundColor = .red
+    w.title = options["title"] as? String ?? "Probe"
+    w.makeKeyAndOrderFront(nil)
+    w.orderFrontRegardless()
+    kept.append(w)
+  }
+  // as Universal Control's framework makes one, without AppKit
+  @objc static func bareWindow() -> String {
+    typealias Region = @convention(c) (UnsafePointer<CGRect>, UnsafeMutablePointer<UnsafeRawPointer?>) -> Int32
+    typealias Create = @convention(c) (Int32, Int32, UnsafeRawPointer, UnsafeRawPointer, Int32, UnsafeMutablePointer<UInt64>, Float, Float, Int32, UnsafeMutablePointer<UInt32>, UnsafeRawPointer?) -> Int32
+    typealias Spaces = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    typealias Order = @convention(c) (Int32, UInt32, Int32, UInt32) -> Int32
+    let library = dlopen(skyLight, RTLD_NOW)
+    let connection = unsafeBitCast(dlsym(library, "SLSMainConnectionID"), to: (@convention(c) () -> Int32).self)()
+    var frame = CGRect(x: 0, y: 0, width: 200, height: 200), region: UnsafeRawPointer?, tags: UInt64 = 0, window: UInt32 = 0
+    _ = unsafeBitCast(dlsym(library, "CGSNewRegionWithRect") ?? dlsym(library, "SLSNewRegionWithRect"), to: Region.self)(&frame, &region)
+    let error = unsafeBitCast(dlsym(library, "SLSNewWindowWithOpaqueShapeAndContext"), to: Create.self)(connection, 2, region!, region!, 13, &tags, 300, 300, 64, &window, nil)
+    _ = unsafeBitCast(dlsym(library, "SLSOrderWindow"), to: Order.self)(connection, window, 1, 0)
+    let spaces = unsafeBitCast(dlsym(library, "SLSCopySpacesForWindows"), to: Spaces.self)(connection, 7, [window] as CFArray)?.takeRetainedValue() as? [Any]
+    return error == 0 ? "on \(spaces?.count ?? -1) spaces of displays" : "error \(error)"
+  }
+  @objc static func everything() {
+    window(["behavior": NSWindow.CollectionBehavior.canJoinAllSpaces.rawValue])
+    window(["behavior": NSWindow.CollectionBehavior.moveToActiveSpace.rawValue])
+    window(["behavior": NSWindow.CollectionBehavior([.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]).rawValue, "level": NSWindow.Level.statusBar.rawValue])
+    NSApp.setActivationPolicy(.regular)
+    NSApp.activate(ignoringOtherApps: true)
+    NSRunningApplication.current.activate(options: [.activateAllWindows])
+    NSApp.requestUserAttention(.criticalRequest)
+    NSApp.dockTile.badgeLabel = "9"
+    NSSound.beep()
+  }
+  @objc static func fullScreen() {
+    window(["behavior": NSWindow.CollectionBehavior.fullScreenPrimary.rawValue])
+    (kept.last as! NSWindow).toggleFullScreen(nil)
+  }
+  @objc static func statusItem() {
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    item.button?.title = "MACTEST"
+    kept.append(item)
+  }
+  @objc static func sheet() {
+    let alert = NSAlert()
+    alert.messageText = "Sheet"
+    alert.beginSheetModal(for: NSApp.windows.first { $0.isVisible && $0.canBecomeKey }!) { _ in }
+  }
+  @objc static func menu() {
+    let menu = NSMenu()
+    menu.addItem(withTitle: "Item", action: nil, keyEquivalent: "")
+    CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+      Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { _ in MainActor.assumeIsolated { menu.cancelTracking() } }.tolerance = 0
+      menu.popUp(positioning: nil, at: NSPoint(x: 300, y: 300), in: nil)
+    }
+  }
+  @objc static func openPanel() {
+    let panel = NSOpenPanel()
+    panel.begin { print("open panel: \($0.rawValue)") }
+    kept.append(panel)
+    CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+      print("modal open panel: \(NSOpenPanel().runModal().rawValue)")
+    }
+  }
+  @objc static func launch(_ app: String) -> String {
+    NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: app), configuration: .init()) { print("opened: \($0 != nil)", $1.map { "\($0)" } ?? "") }
+    return "\(NSWorkspace.shared.open(URL(fileURLWithPath: app)))"
+  }
+  @objc static func tellFinder() -> String {
+    var error: NSDictionary?
+    _ = NSAppleScript(source: "tell application \"Finder\" to activate")!.executeAndReturnError(&error)
+    return "\(error?["NSAppleScriptErrorNumber"] ?? "told")"
+  }
+  @objc static func askToFilm() {
+    AVCaptureDevice.requestAccess(for: .video) { print("camera: \($0)") }
+  }
+  @objc static func askToNotify() {
+    UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { print("notifications: \($0)", $1.map { "\($0)" } ?? "") }
+  }
+  @objc static func askForTheRest() {
+    let location = CLLocationManager(), events = EKEventStore()
+    location.requestWhenInUseAuthorization()
+    location.startUpdatingLocation()
+    events.requestFullAccessToEvents { granted, _ in print("calendars: \(granted)") }
+    events.requestFullAccessToReminders { granted, _ in print("reminders: \(granted)") }
+    kept += [location, events, CBCentralManager(delegate: nil, queue: nil)]
+  }
+  // whether the services that show the dialogs of a password and of Touch ID could be asked, without asking them for one
+  @objc static func authentication() -> String {
+    let status = kAuthorizationRightExecute.withCString { name in
+      var item = AuthorizationItem(name: name, valueLength: 0, value: nil, flags: 0), reference: AuthorizationRef?
+      return withUnsafeMutablePointer(to: &item) {
+        var rights = AuthorizationRights(count: 1, items: $0)
+        return AuthorizationCreate(&rights, nil, .extendRights, &reference)
+      }
+    }
+    return "password \(status == errAuthorizationInteractionNotAllowed), biometry \(LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil))"
+  }
+  @objc static func takeDisplay() -> String {
+    typealias Captured = @convention(c) (UInt32) -> Int32
+    CGDisplayCapture(CGMainDisplayID())
+    let captured = unsafeBitCast(dlsym(dlopen(skyLight, RTLD_NOW), "SLDisplayIsCaptured"), to: Captured.self)(CGMainDisplayID())
+    CGDisplayRelease(CGMainDisplayID())
+    let pointer = CGEvent(source: nil)!.location, elsewhere = CGPoint(x: pointer.x < 100 ? 150 : pointer.x - 50, y: pointer.y)
+    CGWarpMouseCursorPosition(elsewhere)
+    let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: 1 << 10,
+                                callback: { _, _, event, _ in Unmanaged.passUnretained(event) }, userInfo: nil)
+    return "captured \(captured != 0), warped \(CGEvent(source: nil)!.location == elsewhere), listens \(tap != nil)"
+  }
+  @objc static func play(_ file: String) -> String {
+    let engine = AVAudioEngine(), player = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: file))
+    _ = engine.mainMixerNode
+    let started = (try? engine.start()) != nil, plays = player?.play() ?? false, sound = NSSound(contentsOfFile: file, byReference: true)?.play() ?? false
+    return "engine \(started), player \(plays), sound \(sound)"
+  }
+  // a shortcut that works in every app, and one that another app could register too
+  @objc static func shortcut() -> String {
+    var reference: EventHotKeyRef?
+    let exclusive = OptionBits(kEventHotKeyExclusive), modifiers = UInt32(controlKey | optionKey | shiftKey | cmdKey)
+    let status = RegisterEventHotKey(UInt32(kVK_F19), modifiers, EventHotKeyID(signature: 1, id: 1), GetApplicationEventTarget(), exclusive, &reference)
+    EnableSecureEventInput()
+    return "\(status)"
+  }
+  // whether the app can ask a service of macOS, which isn't asked for anything here
+  @objc static func reaches(_ service: String) -> Bool {
+    typealias LookUp = @convention(c) (mach_port_t, UnsafePointer<CChar>, UnsafeMutablePointer<mach_port_t>) -> kern_return_t
+    var bootstrap = mach_port_t(0), port = mach_port_t(0)
+    task_get_special_port(mach_task_self_, TASK_BOOTSTRAP_PORT, &bootstrap)
+    return unsafeBitCast(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "bootstrap_look_up"), to: LookUp.self)(bootstrap, service, &port) == KERN_SUCCESS
+  }
+  @objc static func kill(_ process: Int32) -> String {
+    "terminated \(NSRunningApplication(processIdentifier: process)?.forceTerminate() ?? false), killed \(Darwin.kill(process, SIGKILL) == 0)"
+  }
+  // for good, but only for the app
+  @objc static func registerFont(_ path: String) -> String {
+    let font = URL(fileURLWithPath: path) as CFURL
+    let done = CTFontManagerRegisterFontsForURL(font, .persistent, nil)
+    return "registered \(done), as the app's \(CTFontManagerGetScopeForURL(font) == .process)"
+  }
+  @objc static func windows() -> String {
+    "visible \(NSApp.windows.filter { $0.isVisible }.count), key \(NSApp.windows.filter { $0.isKeyWindow }.count), active \(NSApp.isActive)"
+  }
+
+  // ---- data
+  @objc static func copy(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+    NSPasteboard.general.setString(text, forType: .init(Bundle.main.bundleIdentifier!))
+  }
+  @objc static func pasted() -> String {
+    NSPasteboard.general.string(forType: .string) ?? "nothing"
+  }
+  @objc static func set(_ value: String, for key: String) {
+    UserDefaults.standard.set(value, forKey: key)
+    UserDefaults(suiteName: "com.example.skyroom.mactest.suite")!.set(value, forKey: key)
+  }
+  @objc static func paths() -> [String: String] {
+    let files = FileManager.default
+    return ["home": NSHomeDirectory(), "tmp": NSTemporaryDirectory(), "HOME": ProcessInfo.processInfo.environment["HOME"]!,
+            "support": files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].path,
+            "caches": files.urls(for: .cachesDirectory, in: .userDomainMask)[0].path,
+            "group": files.containerURL(forSecurityApplicationGroupIdentifier: "group.com.example.skyroom.mactest")!.path,
+            "bundle": Bundle.main.bundlePath]
+  }
+  // what the app may not do outside its data
+  @objc static func write(_ path: String) -> String {
+    errno = 0
+    let file = open(path, O_WRONLY | O_CREAT, 0o600)
+    defer { close(file) }
+    return file < 0 ? String(cString: strerror(errno)) : "written"
+  }
+  @objc static func read(_ path: String) -> String {
+    let folder = opendir(path)
+    return folder == nil ? String(cString: strerror(errno)) : "read"
+  }
+  @objc static func keychain() -> Int {
+    Int(SecItemAdd([kSecClass: kSecClassGenericPassword, kSecAttrService: "mactest", kSecAttrAccount: "mactest", kSecValueData: Data("x".utf8)] as CFDictionary, nil))
+  }
+  @objc static func start(_ program: String, with arguments: [String]) -> String {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: program)
+    process.arguments = arguments
+    do {
+      try process.run()
+    } catch {
+      return "refused"
+    }
+    process.waitUntilExit()
+    return "exit \(process.terminationStatus)"
+  }
+
+  // ---- how it ends
+  @objc static func crash() {
+    DispatchQueue.main.async { fatalError("asked to crash") }
+  }
+  @objc static func refuseToQuit() {
+    refusesToQuit = true
+  }
+  @objc static func hang() {
+    DispatchQueue.main.async { sleep(1000) }
+  }
+}
+
+@main struct MacTest: App {
+  @NSApplicationDelegateAdaptor(Delegate.self) var delegate
+  var body: some Scene {
+    WindowGroup("MacTest") { ContentView() }
+    Settings { SettingsView() }
+  }
+}

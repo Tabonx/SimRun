@@ -2,8 +2,9 @@
 
 SkyRoom runs unmodified iOS Simulator builds as plain macOS processes, with the Simulator's own UIKit, SwiftUI and QuartzCore.
 There is no `launchd_sim`, `backboardd` or Simulator.app. What they do for an app is reimplemented, mostly inside the app.
+macOS apps run too, hidden and with data of their own ([macos.md](macos.md)). This page is about iOS apps where it doesn't say so.
 
-It needs Apple silicon and Xcode with an iOS Simulator runtime.
+It needs Apple silicon, and for iOS apps Xcode with an iOS Simulator runtime.
 
 ## Processes
 
@@ -12,11 +13,12 @@ skyroom ───── unix socket ──▶ the server (SkyRoom --serve)    ho
 the interface (SkyRoom.app) ─▶  │                             (IOSurface, Metal, pasteboard, file panels, privacy, motion, camera)
                                 ├─ simns --serve              stands in for launchd_sim, one per runtime in use
                                 │    └─ trustd, cfprefsd, …   the runtime's daemons, started on demand, shared by all apps
-                                └─ app                        its bootstrap port is a simns namespace of its own; inserted:
-                                     xpcservices.dylib        starts the frameworks' bundled XPC services
-                                     app.dylib                a module per folder of shims/app, their order is in app.h
-                                     determinism.dylib        only with a clock, a date or a seed
-                                     SimFramebuffer           the render server's display, sends frames to the window
+                                ├─ app                        its bootstrap port is a simns namespace of its own; inserted:
+                                │    xpcservices.dylib        starts the frameworks' bundled XPC services
+                                │    app.dylib                a module per folder of shims/app, their order is in app.h
+                                │    determinism.dylib        only with a clock, a date or a seed
+                                │    SimFramebuffer           the render server's display, sends frames to the window
+                                └─ macOS app                  in a sandbox, with no simns; inserted: mac.dylib
 ```
 
 - **The interface** is what a person opens: the menu bar item, the window with all runs, the settings. It hosts no app and knows
@@ -48,6 +50,9 @@ the path of the version that registered it.
 4. In the app, `app.dylib` starts the render server ([render.md](render.md)) and gives UIKit its scene ([scenes.md](scenes.md)).
 5. Frames go to the window as IOSurfaces. Mouse and keys come back as HID events ([hid.md](hid.md)), text through an input method
    ([textinput.md](textinput.md)).
+
+A macOS app is copied, signed and spawned in its sandbox (`server/mac.m`). It is usable once it has launched and takes scripts, and
+sends no frames.
 
 An app never outlives SkyRoom, nor a `skyroom run` that waits for it. If simns dies, its apps end and the next launch starts
 another.
@@ -86,6 +91,7 @@ unused while Simulator or Device Hub is open. Quitting Device Hub shuts down eve
 
 - An app's `HOME` is `data/Containers/Data/Application/<bundle id>`. Containers are a convention, only `--sandbox` confines an
   app.
+- Those of macOS apps are in `data/Containers/Data/Mac`, laid out the same, and their sandbox is always on.
 - A profile is another container, `data/Containers/Data/Profiles/<bundle id>/<name>`. Its app groups and keychain are in its
   `Library/SkyRoom/Shared`, which `SKYROOM_SHARED` names. The default profiles of all apps share theirs, as on a device.
 - The permission for the location is the same in all profiles, because it is locationd's.
@@ -104,7 +110,7 @@ Checks are run with `make check CHECK="…"` ([checks.md](checks.md)). `CHANGED=
 | `src/host/skyroom/capture/` | `skyroom capture` | capture | [capture.md](capture.md) |
 | `src/host/skyroom/test/`, `src/sim/shims/xctest/` | `skyroom test` | xctest | [xctest.md](xctest.md) |
 | `src/host/running/` | finding every SkyRoom and simulator | everything hub | above |
-| `src/host/simbox/`, `skyroomd/isolation/` | `--sandbox` | isolation | [reference.md](reference.md#sandbox) |
+| `src/host/simbox/`, `skyroomd/isolation/` | `--sandbox`, the sandbox of macOS apps | isolation mac | [reference.md](reference.md#sandbox) |
 | `src/host/skyroomd/server/` | requests, launches, profiles, records | launches runs launch profiles stress | above |
 | `src/host/skyroomd/session/` | an app's window, frames, input, templates | window launch | [launch.md](launch.md) |
 | `src/host/skyroomd/apps/`, `device/` | builds, device builds, runtimes, devices | apps first-launch | above |
@@ -125,6 +131,7 @@ Checks are run with `make check CHECK="…"` ([checks.md](checks.md)). `CHANGED=
 | `src/sim/shims/app/backboard/` | what backboardd and FrontBoard tell UIKit: display, endpoints, keyboard focus | hello input keyboard springboard | [scenes.md](scenes.md#what-else-a-launch-needs), [hid.md](hid.md#what-typing-needs-from-the-missing-daemons) |
 | `src/sim/shims/app/hid/`, `textinput/` | touches, trackpad, keys, text | input keyboard | [hid.md](hid.md), [textinput.md](textinput.md) |
 | `src/sim/shims/app/settings/`, `statusbar/`, `keyboard/` | `skyroom set`, status bar, on-screen keyboard | animations keyboard | [fidelity.md](fidelity.md) |
+| `src/mac/` | what is inserted into a macOS app: hides it, moves its data, runs scripts | mac | [macos.md](macos.md) |
 | `src/script/` | `skyroom eval`: the engine and its JavaScript, for any platform | cli showcase playwright determinism | [scripting.md](scripting.md) |
 | `src/sim/shims/app/script/` | what it does in an iOS app | showcase swiftui overlays | [scripting.md](scripting.md) |
 | `src/sim/shims/app/reload/`, `swift/` | code into a running app, conformances | reload conformances | [hot-reload.md](hot-reload.md) |

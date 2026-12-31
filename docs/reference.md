@@ -25,7 +25,7 @@
 | Status | `error.code` | |
 |---|---|---|
 | 0 | | done |
-| 1 | `script_failed`, `no_log`, `no_crash`, `no_such_state`, `failed` | a script threw, two pictures differ, or something else went wrong |
+| 1 | `script_failed`, `no_log`, `no_crash`, `no_such_state`, `ios_only`, `failed` | a script threw, a macOS app can't do that yet, two pictures differ, or something else went wrong |
 | 2 | `usage` | wrong arguments |
 | 3 | `not_running` | SkyRoom isn't running |
 | 4 | `no_such_app`, `ambiguous_app` | no running app matches, or several do |
@@ -66,9 +66,9 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `privacy` | each service: `allowed`, `denied`, `limited`, `not asked` or `only while in use` |
 | `status` | `running`, `app` (the SkyRoom.app this `skyroom` belongs to), `pid`, `runtime`, `appCount` |
 
-- **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `device`, `runtime`, `headless`, `ready`, `owner`,
-  `folder`, `runningSeconds`, `unusedSeconds`, with `list --all` `memory`, and `log` if it was detached. `ready` stays false for
-  one that never draws.
+- **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `platform`, `device`, `runtime`, `headless`, `ready`,
+  `owner`, `folder`, `runningSeconds`, `unusedSeconds`, with `list --all` `memory`, `log` if it was detached, and `lacks`: what a
+  macOS app runs without ([macos.md](macos.md)). `ready` stays false for one that never draws.
 - **A failure** has `error`: `code`, `message`, and where they apply `app` (it still runs), `log`, `logTail` and `exit`.
 - **An exit** has `reason`, `pid`, `process`, `status` or `signal`, and after a crash `why`, `where`, `backtrace` and `report`, as
   far as they are known.

@@ -11,6 +11,5 @@ SCRIPT_CONTEXT := $(call sim_objs,$(SCRIPT_DIR)/context.m) $(call mac_objs,$(SCR
 $(SCRIPT_CONTEXT): $(GEN)/script_js.h
 $(SCRIPT_CONTEXT): CPPFLAGS += -I$(GEN)
 
-# Linked into nothing on the Mac yet. Compiled there so that it stays free of iOS.
+# For src/mac/mac.mk.
 SCRIPT_MAC := $(call mac_objs,$(SCRIPT_SRC))
-OBJS += $(SCRIPT_MAC)

@@ -31,7 +31,7 @@ enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
     return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed error:nil] encoding:NSUTF8StringEncoding];
   };
   NSString *source = [NSString stringWithFormat:@"objc.send('SRReload', '%@'%@)", method, argument ? [@", " stringByAppendingString:quoted(quoted(argument))] : @""];
-  NSMutableDictionary *request = [@{ @"action" : @"eval", @"instance" : _app, @"source" : source, @"timeout" : @60 } mutableCopy];
+  NSMutableDictionary *request = [@{ @"action" : @"eval", @"instance" : _app, @"source" : source, @"timeout" : @60, @"ofIOS" : @"skyroom reload" } mutableCopy];
   request[@"profile"] = _profile;
   NSDictionary *answer = Request(request, NO);
   NSDictionary *result = nil;

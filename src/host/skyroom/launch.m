@@ -152,6 +152,9 @@ static int Launched(NSDictionary *app) {
   } else {
     Print([NSString stringWithFormat:@"%@ is running: pid %@, profile %@, usable after %.1f s\nlog: %@", app[@"title"], app[@"pid"],
                                      app[@"profile"] ?: @"default", [app[@"seconds"] doubleValue], app[@"log"]]);
+    for (NSString *lack in app[@"lacks"]) {
+      Print([@"runs without: " stringByAppendingString:lack]);
+    }
   }
   return kOK;
 }
@@ -171,7 +174,7 @@ const Command RunCommand = {
   .name = @"run",
   .does = @"run an app; --detach leaves it running, --headless without a window",
   .synopsis = @"[options] <App.app | sim-binary> [args...]",
-  .help = @"Run an app in SkyRoom (started in the background if it isn't open). Its output goes to this terminal, Ctrl-C quits it, and skyroom exits with its status. Arguments after the app are the app's.",
+  .help = @"Run an app in SkyRoom (started in the background if it isn't open). Its output goes to this terminal, Ctrl-C quits it, and skyroom exits with its status. Arguments after the app are the app's. A macOS app runs too, always hidden and silent, with data and pasteboards of its own; so far relaunch, quit, list, logs, crash, profiles and eval work with it, in a script objc, app.waitForIdle, sleep and console.",
   .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"run it with the data of this profile (files, app groups, keychain), created on first use (default: its default container), e.g. to run it twice with separate data" },
                      { @"-r, --runtime", @"<spec>", @"runtime", @"on this iOS runtime: a build, version or RuntimeRoot (default: SkyRoom's)" },
                      { @"-d, --device", @"<name>", @"device", @"as this device type: a name or identifier (default: the runtime's)", kRepeated },

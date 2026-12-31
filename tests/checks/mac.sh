@@ -1,0 +1,130 @@
+#!/bin/zsh -f
+# check: own-server=runs,alone parts=runs,refused,alone
+# check: covers=src/mac/platform.m,src/mac/mac,src/script/context.m,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/appinfo,src/host/skyroomd/apps/maccopy
+# check: covers=tests/apps/mactest/
+# A macOS app from `skyroom run` to its end, as an agent has it: what the commands answer, a crash, and what is refused (docs/macos.md).
+fail() { echo "FAIL $1"; cat $TMP/out; tail -20 $SKYROOMD_LOG; exit 1; }
+says() { grep -qF -- "$1" $TMP/out || fail "$2 doesn't say \"$1\""; }
+start() { skyroom run --detach --headless --mute "$@" > $TMP/out 2>&1; }
+copies() { print -l $(getconf DARWIN_USER_TEMP_DIR)/*skyroom*.mac/$1-*(N); }
+# macOS stops writing reports at 25 for one name
+reports=()
+trap '(( $#reports )) && rm -f $reports' EXIT
+report() { reports+=($(sed -n 's/^ *full report: //p' $TMP/out)); }
+answer() { python3 -c "import json, sys; print(json.load(sys.stdin)$1)"; }
+
+runs() {
+  app=$APPS/MacTest.app server=$(skyroom status --json | answer '["pid"]')
+  start $app || fail "launch"
+  for text in "MacTest is running: pid" "runs without: extensions and XPC services" Service.xpc com.apple.developer.icloud-services; do says $text "run"; done
+  skyroom list --json > $TMP/out
+  says '"platform":"macOS"' "list"; says '"device":"Mac"' "list"
+  skyroom eval MacTest 'console.log("told"); await app.waitForIdle(); return { a: [1, "b"] }' > $TMP/out 2>&1 || fail "eval"
+  says told "eval"; says '"b"' "eval"
+  skyroom eval MacTest 'throw new Error("no such thing")' > $TMP/out 2>&1; (( $? == 1 )) || fail "status of a script that throws"
+  says "no such thing" "eval"
+  skyroom eval MacTest --timeout 1 'await sleep(20000)' > $TMP/out 2>&1; (( $? == 5 )) || fail "status of a script that timed out"
+  skyroom eval MacTest --timeout 1 'for (;;) {}' > $TMP/out 2>&1; (( $? == 5 )) || fail "status of a script that never awaits"
+  # web content runs in processes of WebKit's, which the sandbox has to leave to it
+  skyroom eval MacTest "objc.send(objc.send('NSBundle', 'bundleWithPath:', '/System/Library/Frameworks/WebKit.framework'), 'load');
+    const web = objc.send(objc.send('WKWebView', 'alloc'), 'init');
+    objc.send(web, 'loadHTMLString:baseURL:', '<title>page</title><script>document.title += 1 + 1</script>', null);
+    while (objc.send(web, 'title') != 'page2') await sleep(50);" > $TMP/out 2>&1 || fail "a web view"
+  # a text field with the keyboard's focus: AppKit has a service of macOS for it, and could ask for that one without end
+  skyroom eval MacTest "const window = objc.send(objc.send(objc.send('NSApplication', 'sharedApplication'), 'windows'), 'firstObject');
+    const field = view => objc.send(view, 'isKindOfClass:', objc.send('NSTextField', 'class')) && objc.send(view, 'isEditable') ? view
+      : [...objc.send(view, 'subviews')].map(field).find(Boolean);
+    objc.send(window, 'makeFirstResponder:', field(objc.send(window, 'contentView')));
+    await sleep(2000);
+    return String(objc.send(objc.send(window, 'firstResponder'), 'isKindOfClass:', objc.send('NSTextView', 'class')))" > $TMP/out 2>&1
+  [[ $(<$TMP/out) == true ]] || fail "focus a text field"
+  skyroom logs MacTest > $TMP/out
+  (( $(grep -c . $TMP/out) < 50 )) || fail "the log fills up"
+  start $app && fail "two in one profile"
+  says "already running in profile default" "run"
+
+  # what works only with iOS apps so far
+  for command in "screenshot MacTest $TMP/a.png" "inspect MacTest" "pick MacTest $TMP" "reload MacTest $ROOT/tests/apps/mactest/MacTest.swift" \
+      "eval MacTest --video $TMP/a.mov 1" "state save MacTest kept" "relaunch MacTest --wait-for x"; do
+    skyroom ${=command} > $TMP/out 2>&1 && fail "skyroom $command works"
+    says "macOS app" "skyroom $command"; says "iOS apps so far" "skyroom $command"
+  done
+  for script in 'await app.screenshot({ path: "a.png" })' 'await app.getByText("Note").click()' 'app.settings()' 'await app.type("a")' 'app.clock.now()'; do
+    skyroom eval MacTest $script > $TMP/out 2>&1 && fail "$script works"
+    says "iOS apps so far" $script
+  done
+  start -p other --device "iPhone 17" --clock 10 $app && fail "run with options of iOS"
+  says "--clock" "run"; says "--device" "run"
+
+  # how it ends
+  skyroom logs MacTest > $TMP/out || fail "logs"
+  says "runs without entitlements" "logs"
+  skyroom quit MacTest || fail "quit"
+  skyroom logs MacTest > $TMP/out 2>&1
+  says quitting "logs"; says "was quit" "logs"
+  skyroom relaunch MacTest > $TMP/out 2>&1 || fail "relaunch one that has ended"
+  skyroom eval MacTest "objc.send('Probe', 'refuseToQuit')" > /dev/null
+  skyroom quit MacTest > $TMP/out 2>&1 || fail "quit one that refuses"
+  MACTEST_HANG=1 start --timeout 3 $app; (( $? == 5 )) || fail "status of one that hangs at its start"
+  says "hasn't finished launching within 3 s" "run"
+  start $app || fail "launch again"
+  skyroom eval MacTest "objc.send('Probe', 'hang')" > /dev/null
+  skyroom quit MacTest > $TMP/out 2>&1 || fail "quit one that hangs"
+
+  start $app || fail "launch once more"
+  skyroom eval MacTest "objc.send('Probe', 'crash')" > /dev/null 2>&1
+  for i in {1..150}; do skyroom crash MacTest > $TMP/out 2>&1 && break; sleep 0.2; done
+  says "crashed: " "skyroom crash"; report
+  # macOS makes only a few reports at a time (tests/checks/crash.sh)
+  grep -q "macOS wrote no crash report" $TMP/out || says "MacTest.swift" "skyroom crash"
+  skyroom eval MacTest 1 > $TMP/out 2>&1; (( $? == 6 )) || fail "status of eval after a crash"
+  MACTEST_CRASH=1 start $app; (( $? == 6 )) || fail "status of a crash at launch"
+  says "asked to crash at launch" "run"; report
+  MACTEST_CRASH=1 skyroom run --headless --mute $app > $TMP/out 2>&1; (( $? > 128 )) || fail "status of an attached crash"
+  report
+  for i in {1..50}; do [[ -z $(copies $server) ]] && break; sleep 0.1; done
+  [[ -z $(copies $server) ]] || fail "left copies: $(copies $server)"
+}
+
+refused() {
+  variant() {   # <name> <flags for clang>: MacTest with another executable
+    cp -Rc $APPS/MacTest.app $TMP/$1.app
+    print 'int main(void) { return 0; }' > $TMP/main.c
+    xcrun --sdk macosx clang $TMP/main.c -o $TMP/$1.app/Contents/MacOS/MacTest ${@:2} > $TMP/out 2>&1 || fail "compile $1"
+  }
+  refuses() {   # <app> <what it says>
+    start -p $PROFILE $1; (( $? == 7 )) || fail "status for $1"
+    says $2 $1
+  }
+  variant intel -arch x86_64; refuses $TMP/intel.app "no arm64 slice"
+  variant restricted -Wl,-sectcreate,__RESTRICT,__restrict,/dev/null; refuses $TMP/restricted.app "__RESTRICT"
+  variant for-apple -arch arm64e; refuses $TMP/for-apple.app "arm64e"
+  variant newer -mmacosx-version-min=99.0; refuses $TMP/newer.app "requires macOS 99.0 or later"
+  variant catalyst -target arm64-apple-ios17.0-macabi; refuses $TMP/catalyst.app "Mac Catalyst"
+  variant missing; plutil -replace CFBundleExecutable -string Missing $TMP/missing.app/Contents/Info.plist; refuses $TMP/missing.app "executable"
+  cp -Rc $APPS/MacTest.app $TMP/helper.app; cp $TMP/helper.app/Contents/MacOS/{MacTest,helper}
+  refuses $TMP/helper.app/Contents/MacOS/helper "is a program inside a macOS app"
+  refuses /bin/ls "is a macOS program and no app"
+  variant exits; start -p $PROFILE $TMP/exits.app; (( $? == 6 )) || fail "status for an app that exits at once"
+  skyroom list | grep -q $PROFILE && fail "one of them runs"
+  start -p $PROFILE $APPS/MacTest.app/Contents/MacOS/MacTest || fail "named by its executable"
+  skyroom quit MacTest -p $PROFILE
+}
+
+# Without an iOS runtime, and when SkyRoom is killed: the app ends, and the next SkyRoom removes its copy.
+alone() {
+  skyroom stop > /dev/null
+  export SKYROOM_RUNTIME_ROOT=/nowhere
+  start $APPS/MacTest.app || fail "launch without an iOS runtime"
+  start $APPS/Hello.app && fail "launched an iOS app without a runtime"
+  server=$(skyroom status --json | answer '["pid"]') pid=$(skyroom list --json | answer '["apps"][0]["pid"]')
+  [[ -n $(copies $server) ]] || fail "no copy, so this checked nothing"
+  kill -9 $server
+  for i in {1..100}; do kill -0 $pid 2> /dev/null || break; sleep 0.1; done
+  kill -0 $pid 2> /dev/null && fail "the app outlived SkyRoom"
+  start $APPS/MacTest.app || fail "launch after SkyRoom was killed"
+  for i in {1..50}; do [[ -z $(copies $server) ]] && break; sleep 0.1; done
+  [[ -z $(copies $server) ]] || fail "its copy is still there"
+}
+$PART
+echo ok

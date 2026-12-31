@@ -1,0 +1,97 @@
+// mac.m — what is different for a run of a macOS app (server.h, docs/macos.md): it needs no runtime, device or simns, but a copy of the app,
+// mac.dylib and a sandbox. Nothing here may start an app that could be seen or that has the user's data.
+#import "server.h"
+#import "apps/maccopy.h"
+
+static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
+  NSDictionary<NSString *, NSString *> *fields = @{
+    @"runtime": @"--runtime", @"device": @"--device", @"pick": @"--pick", @"writable": @"writable", @"launch": @"--open-url", @"waitFor": @"--wait-for",
+    @"data": @"a saved state",
+  }, *variables = @{
+    @"SANDBOX": @"--sandbox", @"RELOAD": @"--reload", @"SKYROOM_SETTINGS": @"--set", @"AUDIO_INPUT": @"--mic", @"CAMERA_INPUT": @"--camera",
+    @"CLOCK_RATE": @"--clock", @"CLOCK_DATE": @"--date", @"RANDOM_SEED": @"--seed", @"NETWORK_RECORD": @"--record", @"NETWORK_REPLAY": @"--replay",
+    @"NETWORK_CONDITIONS": @"--network",
+  };
+  NSMutableSet *found = [NSMutableSet set];
+  for (NSString *field in fields) {
+    [found addObjectsFromArray:run[field] ? @[ fields[field] ] : @[]];
+  }
+  for (NSString *name in variables) {
+    NSString *value = run[@"variables"][name] ?: SRValuesOf(run[@"env"], name).lastObject;
+    [found addObjectsFromArray:value.length ? @[ [NSString stringWithFormat:@"%@ (%@)", variables[name], name] ] : @[]];
+  }
+  return [found.allObjects sortedArrayUsingSelector:@selector(compare:)];
+}
+
+@implementation SRServer (Mac)
+- (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app {
+  return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: run, relaunch, quit, list, logs, crash, profiles, and "
+                               "eval of JavaScript with objc, app.waitForIdle, sleep and console", app, what);
+}
+
+- (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d {
+  NSArray<NSString *> *unknown = IOSOnly(d);
+  if (unknown.count) {
+    return [self onlyForIOS:[unknown componentsJoinedByString:@", "] app:r.title][@"error"];
+  }
+  r.opening = SROpeningNone;
+  NSMutableArray *libraries = [NSMutableArray arrayWithObject:[SREnvironment.libraryDirectory stringByAppendingPathComponent:@"mac.dylib"]];
+  [libraries addObjectsFromArray:SRString(d, @"insert") ? @[ d[@"insert"] ] : @[]];
+  for (NSString *library in libraries) {
+    if (![NSFileManager.defaultManager isReadableFileAtPath:library]) {
+      return [NSString stringWithFormat:@"No such file: %@", library];
+    }
+  }
+  NSArray *own = [d[@"env"] ?: @[] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *kv, id b) {
+    for (NSString *prefix in @[ @"DYLD_", @"SIMBOX_", @"SIMNS_", @"SIMULATOR_", @"SKYROOM_", @"XPC_", @"__XPC_" ]) {
+      if ([kv hasPrefix:prefix]) {
+        return NO;
+      }
+    }
+    return YES;
+  }]];
+  NSMutableDictionary *vars = [NSMutableDictionary dictionaryWithDictionary:d[@"variables"] ?: @{}];
+  vars[@"DYLD_INSERT_LIBRARIES"] = [libraries componentsJoinedByString:@":"];
+  r.env = [SREnvironment environment:own withOverrides:vars];
+  return nil;
+}
+
+- (void)copyMacAppOf:(SRRequest *)r then:(dispatch_block_t)done {
+  [self appsChanged];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSString *problem = nil;
+    NSArray<NSString *> *lacks = nil;
+    NSString *folder = SRMacCopy(r.appPath, r.launchID, &lacks, &problem);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [self->_runs giveUp:r because:problem];
+      r.macFolder = folder;
+      r.lacks = lacks;
+      [self run:r inCopy:[folder stringByAppendingPathComponent:r.appPath.lastPathComponent]];
+      done();
+    });
+  });
+}
+
+- (void)endMac:(SRRequest *)r {
+  NSString *folder = r.macFolder;
+  r.macFolder = nil;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    SRDeleteMacRun(folder);
+  });
+}
+
+- (NSString *)spawnMac:(SRRequest *)r {
+  for (NSString *lack in r.lacks) {
+    dprintf(r.fd2, "skyroom: the app runs without %s\n", lack.UTF8String);
+  }
+  [self willUseContainerOf:r];
+  NSString *home = [SREnvironment createContainerForIdentifier:r.identifier profile:r.profile];
+  NSMutableArray *env = [[SREnvironment environment:r.env withOverrides:@{
+    @"HOME": home, @"CFFIXED_USER_HOME": home, @"TMPDIR": [home stringByAppendingString:@"/tmp/"], @"SKYROOM_RUN": r.macFolder,
+  }] mutableCopy];
+  NSArray *argv = [SRIsolation isolateMacApp:r.argv home:home env:env];
+  int fds[3] = { r.fd0, r.fd1, r.fd2 };
+  NSString *problem = nil;
+  return [r.session spawnArgv:argv env:env cwd:@"/" bootstrap:MACH_PORT_NULL fds:fds from:nil error:&problem] ? nil : problem;
+}
+@end

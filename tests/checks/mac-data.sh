@@ -1,0 +1,68 @@
+#!/bin/zsh -f
+# check: covers=src/mac/home.m,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/skyroomd/device/containers
+# check: covers=src/host/skyroomd/apps/maccopy,src/host/skyroomd/apps/appcopy,tests/apps/mactest/
+# A macOS app has the data of its profile and never the user's, and it runs as it is now, however often it is rebuilt (docs/macos.md).
+fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
+id=com.example.skyroom.mactest app=$TMP/MacTest.app
+user_home=$(dscl . -read /Users/$(id -un) NFSHomeDirectory | cut -d' ' -f2)
+cp -Rc $APPS/MacTest.app $app
+trap 'for p in $PROFILE $PROFILE-2; do skyroom quit MacTest -p $p 2> /dev/null; done' EXIT
+start() { skyroom run --detach --headless --mute -p $1 $app > $TMP/out 2>&1 || fail "launch $1"; }
+probe() { skyroom eval MacTest -p $1 "return String(objc.send('Probe', $2))" > $TMP/out 2>&1; }
+is() { probe $1 $2; [[ $(<$TMP/out) == $3 ]] || fail "$2 in $1 isn't $3"; }
+kept() { skyroom eval MacTest -p $1 "const all = objc.send('NSUserDefaults', 'standardUserDefaults'), own = objc.send(objc.send('NSUserDefaults', 'alloc'), 'initWithSuiteName:', '$id.suite');
+  return [all, own].map(d => objc.send(d, 'stringForKey:', '$2')).join()" 2>&1; }
+
+start $PROFILE; start $PROFILE-2
+data=$SKYROOM_DATA/Containers/Data/Mac/Profiles/$id
+for p in $PROFILE $PROFILE-2; do
+  skyroom eval MacTest -p $p "return Object.entries(objc.send('Probe', 'paths')).map(([k, v]) => k + '=' + v).join('\n')" > $TMP/out
+  for folder in home HOME tmp support caches group; do
+    grep -q "^$folder=.*$data/$p" $TMP/out || fail "$folder isn't in the data of $p"
+  done
+done
+
+# preferences, also those of a suite, are kept and kept apart
+probe $PROFILE "'set:for:', 'one', 'mine'"; probe $PROFILE-2 "'set:for:', 'two', 'mine'"
+[[ $(kept $PROFILE mine) == one,one && $(kept $PROFILE-2 mine) == two,two ]] || fail "preferences of two profiles"
+skyroom quit MacTest -p $PROFILE || fail "quit"
+start $PROFILE
+[[ $(kept $PROFILE mine) == one,one && $(kept $PROFILE last) == "written while quitting," ]] || fail "preferences after quitting: $(kept $PROFILE mine) $(kept $PROFILE last)"
+probe $PROFILE "'set:for:', 'before the kill', 'mine'"
+kill -9 $(skyroom list --json | python3 -c "import json, sys; print(next(a['pid'] for a in json.load(sys.stdin)['apps'] if a['profile'] == '$PROFILE'))")
+while skyroom list | grep -q " $PROFILE "; do sleep 0.1; done
+
+# relaunched as it was rebuilt
+plutil -replace CFBundleShortVersionString -string 2.0 $app/Contents/Info.plist
+skyroom relaunch MacTest -p $PROFILE > $TMP/out 2>&1 || fail "relaunch"
+[[ $(kept $PROFILE mine) == "before the kill,before the kill" ]] || fail "preferences after a kill: $(kept $PROFILE mine)"
+version="objc.send(objc.send(objc.send('NSBundle', 'mainBundle'), 'infoDictionary'), 'objectForKey:', 'CFBundleShortVersionString')"
+[[ $(skyroom eval MacTest -p $PROFILE "$version") == 2.0 && $(skyroom eval MacTest -p $PROFILE-2 "$version") == 1.0 ]] || fail "not the rebuilt app"
+
+# what is the user's, or another profile's, it can neither read nor change
+for folder in $user_home/{Desktop,Documents,Pictures,Library/Preferences,Library/Containers} /Volumes; do
+  is $PROFILE "'read:', '$folder'" "Operation not permitted"
+done
+is $PROFILE "'read:', '$data/$PROFILE-2'" "Operation not permitted"
+is $PROFILE "'write:', '$user_home/.skyroom-check'" "Operation not permitted"
+
+# what services of macOS would keep in the user's home
+cp /System/Library/Fonts/Supplemental/Arial.ttf $TMP/font.ttf
+is $PROFILE "'registerFont:', '$TMP/font.ttf'" "registered true, as the app's true"
+background="objc.send('NSURLSessionConfiguration', 'backgroundSessionConfigurationWithIdentifier:', 'mactest')"
+[[ $(skyroom eval MacTest -p $PROFILE "return String(objc.send($background, 'identifier'))") == null ]] || fail "macOS would load files for it"
+is $PROFILE "'write:', '$data/$PROFILE/Documents/mine'" written
+probe $PROFILE "'start:with:', '/usr/bin/defaults', ['write', '$id.child', 'a', 'b']"
+probe $PROFILE "'keychain'"; [[ $(<$TMP/out) == -* ]] || fail "wrote into the user's keychain"
+# find exits 1 for the folders that macOS keeps from this check
+[[ -z $(find $user_home/Library -maxdepth 3 -name "*skyroom.mactest*" 2> /dev/null) ]] || fail "left something in the user's Library"
+for domain in $id $id.suite $id.child; do defaults read $domain > $TMP/out 2>&1 && fail "wrote the user's preferences of $domain"; done
+
+# its profiles
+skyroom profiles MacTest > $TMP/out 2>&1; grep -q $PROFILE-2 $TMP/out || fail "profiles"
+skyroom quit MacTest -p $PROFILE-2
+skyroom profiles delete MacTest $PROFILE-2 > $TMP/out 2>&1 || fail "profiles delete"
+[[ ! -e $data/$PROFILE-2 && -e $data/$PROFILE ]] || fail "deleted another profile"
+start $PROFILE-2
+[[ $(kept $PROFILE-2 mine) == "," ]] || fail "a new profile has a deleted one's preferences"
+echo ok

@@ -1,0 +1,71 @@
+#import "mac.h"
+#include "protocol.h"
+#include <dlfcn.h>
+#import <objc/runtime.h>
+
+extern int64_t sandbox_extension_consume(const char *token);
+extern int sandbox_extension_release(int64_t handle);
+extern int SLSMainConnectionID(void);
+
+void SRMacEnd(NSString *why) {
+  fprintf(stderr, "\n" SR_LAST_WORDS "%s\n", why.UTF8String);
+  SRMacWritePreferences();
+  _exit(1);
+}
+
+// WebKit takes an assertion for each of its processes, and puts them to sleep, with the page, when it gets none. runningboardd isn't
+// there for the app, as it also launches apps, so the app is told that it has them.
+static void HoldAssertions(void) {
+  Method method = class_getInstanceMethod(NSClassFromString(@"RBSAssertion"), sel_registerName("acquireWithError:"));
+  if (method) {
+    method_setImplementation(method, imp_implementationWithBlock(^BOOL(id assertion, NSError **error) {
+      return YES;
+    }));
+  }
+}
+
+// AppKit offers the user's passwords in a list below a focused text field, drawn by a service that the sandbox denies. It would ask for
+// that one again at once, over and over.
+static void LeaveOutPasswords(void) {
+  dlopen("/System/Library/PrivateFrameworks/SafariPlatformSupport.framework/SafariPlatformSupport", RTLD_NOW);
+  Method method = class_getClassMethod(NSClassFromString(@"SPSafariPlatformSupport"), sel_registerName("sharedPlatformSupport"));
+  if (method) {
+    method_setImplementation(method, imp_implementationWithBlock(^id(id support) {
+      return nil;
+    }));
+  }
+}
+
+// The sandbox lets nobody look up the window server and the pasteboards without the pass. It is given back once both are connected, or
+// each program that the app starts would have it too, also those of Apple's that load no library of ours.
+static void Connect(void) {
+  const char *pass = getenv("SKYROOM_PASS");
+  int64_t handle = pass ? sandbox_extension_consume(pass) : -1;
+  if (handle < 0 || !SLSMainConnectionID() || !NSPasteboard.generalPasteboard.clearContents || sandbox_extension_release(handle)) {
+    SRMacEnd(@"it can't connect to the window server and the pasteboards from its sandbox");
+  }
+}
+
+__attribute__((constructor)) static void Start(void) {
+  @autoreleasepool {
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    SRMacMoveHome();
+    SRMacHide();
+    SRMacFocus();
+    Connect();
+    SRMacSilenceWebViews();
+    HoldAssertions();
+    LeaveOutPasswords();
+    SRMacLoadItself();
+    // else macOS slows down an app that nobody sees, and quits it, also with a SIGKILL
+    static id activity;
+    activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"SkyRoom runs it"];
+
+    mach_port_array_t ports = NULL;
+    mach_msg_type_number_t count = 0;
+    if (mach_ports_lookup(mach_task_self(), &ports, &count) == KERN_SUCCESS && count > SR_PORT_SLOT_HOST && MACH_PORT_VALID(ports[SR_PORT_SLOT_HOST])) {
+      SRMacServe(ports[SR_PORT_SLOT_HOST]);
+      mach_ports_register(mach_task_self(), NULL, 0);   // a program that the app starts would speak for it
+    }
+  }
+}

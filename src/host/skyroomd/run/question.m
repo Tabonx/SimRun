@@ -26,7 +26,7 @@ NSString *SRFreeProfile(NSString *identifier) {
   NSMutableArray *runs = all ? [NSMutableArray array] : nil;
   for (NSDictionary *run in all) {
     NSString *identifier = [run[@"bundleID"] ?: [run[@"executable"] lastPathComponent] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
-    if ([identifier isEqual:_identifier] && [SREnvironment profile:run[@"profile"] isProfile:_profile]) {
+    if (![run[@"platform"] isEqual:@"macOS"] && [identifier isEqual:_identifier] && [SREnvironment profile:run[@"profile"] isProfile:_profile]) {
       [runs addObject:run];
     }
   }

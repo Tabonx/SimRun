@@ -136,6 +136,10 @@ static NSString *StoreRuntime(NSString *container) {
 // The data container of an app that doesn't run, whose request this is.
 - (NSString *)containerFor:(NSDictionary *)d identifier:(NSString **)ident profile:(NSString **)profile error:(NSDictionary **)err {
   *ident = [self identifierFor:d profile:profile error:err];
+  if ([*ident hasPrefix:SR_MAC_IDENTIFIER]) {
+    *err = [self onlyForIOS:[NSString stringWithFormat:@"skyroom %@", d[@"name"]] app:*ident];
+    return nil;
+  }
   NSString *container = *ident ? [SREnvironment containerPathForIdentifier:*ident profile:*profile] : nil;
   if (container && access(container.fileSystemRepresentation, F_OK)) {
     *err = SRError(@"failed", @"%@ has no data in profile %@: run it there first", *ident, *profile ?: @"default");

@@ -1,17 +1,25 @@
 #import "containers.h"
 
+static NSString *Containers(NSString *identifier) {
+  NSString *all = [[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Containers/Data"];
+  return [identifier hasPrefix:SR_MAC_IDENTIFIER] ? [all stringByAppendingPathComponent:@"Mac"] : all;
+}
+static NSString *FolderName(NSString *identifier) {
+  return [identifier hasPrefix:SR_MAC_IDENTIFIER] ? [identifier substringFromIndex:SR_MAC_IDENTIFIER.length] : identifier;
+}
+
 @implementation SREnvironment (Containers)
 
 + (NSString *)containerIdentifierForExecutable:(NSString *)executable {
   NSString *dir = executable.stringByDeletingLastPathComponent;
-  NSString *ident = nil;
-  if ([dir.pathExtension isEqualToString:@"app"]) {
-    ident = [NSDictionary dictionaryWithContentsOfFile:[dir stringByAppendingPathComponent:@"Info.plist"]][@"CFBundleIdentifier"];
-  }
+  BOOL mac = [dir hasSuffix:@".app/Contents/MacOS"];
+  NSString *info = mac ? [dir.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Info.plist"]
+                   : [dir.pathExtension isEqualToString:@"app"] ? [dir stringByAppendingPathComponent:@"Info.plist"] : nil;
+  NSString *ident = info ? [NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleIdentifier"] : nil;
   if (![ident isKindOfClass:NSString.class] || !ident.length) {
     ident = executable.lastPathComponent;
   }
-  return [ident stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
+  return [mac ? SR_MAC_IDENTIFIER : @"" stringByAppendingString:[ident stringByReplacingOccurrencesOfString:@"/" withString:@"_"]];
 }
 + (NSString *)normalizedProfile:(NSString *)name {
   return !name.length || [name isEqualToString:@"default"] ? nil : name;
@@ -42,11 +50,11 @@
   return nil;
 }
 + (NSString *)containerPathForIdentifier:(NSString *)identifier profile:(NSString *)profile {
-  NSString *containers = [[self dataDirectory] stringByAppendingPathComponent:@"Containers/Data"];
+  NSString *containers = Containers(identifier), *name = FolderName(identifier);
   if ((profile = [self normalizedProfile:profile])) {
-    return [[[containers stringByAppendingPathComponent:@"Profiles"] stringByAppendingPathComponent:identifier] stringByAppendingPathComponent:profile];
+    return [[[containers stringByAppendingPathComponent:@"Profiles"] stringByAppendingPathComponent:name] stringByAppendingPathComponent:profile];
   }
-  return [[containers stringByAppendingPathComponent:@"Application"] stringByAppendingPathComponent:identifier];
+  return [[containers stringByAppendingPathComponent:@"Application"] stringByAppendingPathComponent:name];
 }
 + (NSString *)sharedDirectoryForIdentifier:(NSString *)identifier profile:(NSString *)profile {
   if (![self normalizedProfile:profile]) {
@@ -59,16 +67,25 @@
   for (NSString *sub in @[ @"Documents", @"Library/Caches", @"Library/Preferences", @"tmp" ]) {
     [NSFileManager.defaultManager createDirectoryAtPath:[c stringByAppendingPathComponent:sub] withIntermediateDirectories:YES attributes:nil error:nil];
   }
+  if ([identifier hasPrefix:SR_MAC_IDENTIFIER]) {
+    for (NSString *sub in @[ @"Desktop", @"Downloads", @"Library/Application Support" ]) {
+      [NSFileManager.defaultManager createDirectoryAtPath:[c stringByAppendingPathComponent:sub] withIntermediateDirectories:YES attributes:nil error:nil];
+    }
+    // the user's language, appearance…, as they are now
+    NSString *global = @"Library/Preferences/.GlobalPreferences.plist";
+    [[NSData dataWithContentsOfFile:[RealHome() stringByAppendingPathComponent:global]] writeToFile:[c stringByAppendingPathComponent:global] atomically:YES];
+  }
   return c;
 }
 
 + (NSArray<NSString *> *)containerIdentifiers {
-  NSString *containers = [[self dataDirectory] stringByAppendingPathComponent:@"Containers/Data"];
   NSMutableSet *ids = [NSMutableSet set];
-  for (NSString *sub in @[ @"Application", @"Profiles" ]) {
-    for (NSString *d in [NSFileManager.defaultManager contentsOfDirectoryAtPath:[containers stringByAppendingPathComponent:sub] error:nil]) {
-      if (![d hasPrefix:@"."]) {
-        [ids addObject:d];
+  for (NSString *platform in @[ @"", SR_MAC_IDENTIFIER ]) {
+    for (NSString *sub in @[ @"Application", @"Profiles" ]) {
+      for (NSString *d in [NSFileManager.defaultManager contentsOfDirectoryAtPath:[Containers(platform) stringByAppendingPathComponent:sub] error:nil]) {
+        if (![d hasPrefix:@"."]) {
+          [ids addObject:[platform stringByAppendingString:d]];
+        }
       }
     }
   }
@@ -81,7 +98,7 @@
   if ([fm fileExistsAtPath:[self containerPathForIdentifier:identifier profile:nil] isDirectory:&dir] && dir) {
     [out addObject:@"default"];
   }
-  NSString *profiles = [[[self dataDirectory] stringByAppendingPathComponent:@"Containers/Data/Profiles"] stringByAppendingPathComponent:identifier];
+  NSString *profiles = [[Containers(identifier) stringByAppendingPathComponent:@"Profiles"] stringByAppendingPathComponent:FolderName(identifier)];
   for (NSString *p in [[fm contentsOfDirectoryAtPath:profiles error:nil] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
     if (![p hasPrefix:@"."] && [fm fileExistsAtPath:[profiles stringByAppendingPathComponent:p] isDirectory:&dir] && dir) {
       [out addObject:p];

@@ -120,9 +120,10 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       }),
       // { ok }: its window is in front. A launch ID also brings the window that a run which crashed has left.
       @"front": Action(@selector(frontRequest:client:), @{ @"instance": String, @"profile?": String, @"owner?": String }),
-      // { instances: [ { launchID, pid, title, executable, app?, bundleID?, profile?, runtime, device?, ready, headless?, suspended?, log?, cwd?,
-      //   owner, by: person | agent, attached, watched, started, lastUsed } ], runs, protocol }. headless: it has no window now. attached: a client
-      // waits for its end. watched: a person looks at it. log: its output, unless that goes to a terminal. runs: skyroomd_runs_dir().
+      // { instances: [ { launchID, pid, title, executable, app?, bundleID?, profile?, platform: iOS | macOS, runtime, device?, ready, headless?,
+      //   suspended?, log?, cwd?, lacks?, owner, by: person | agent, attached, watched, started, lastUsed } ], runs, protocol }.
+      // headless: it has no window now. attached: a client waits for its end. watched: a person looks at it. log: its output, unless
+      // that goes to a terminal. lacks: what a macOS app has and the copy that runs doesn't. runs: skyroomd_runs_dir().
       @"list": Action(@selector(listRequest:client:), @{}),
       // What `list` says of it, and `exit` as in an error if it has ended. no_log once a newer run has overwritten its log.
       @"logs": Action(@selector(logsRequest:client:), @{ @"instance": String, @"profile?": String }),
@@ -130,9 +131,10 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       // Runs JavaScript in the app, once that is usable: { log } and { warning } as they come, { snapshot } the screen as text at the end,
       // then { result: string }, as JSON with json, or { exception, code }. timeout 0: none. Hanging up ends the script. video, sheet: where to
       // put a film of it and a sheet of its frames; the last reply then has recording: { video?, sheet?, frames, seconds } or { error }.
+      // ofIOS: what of SkyRoom the script does, if a macOS app doesn't have that.
       @"eval": Action(@selector(evalRequest:client:), @{
         @"instance": String, @"profile?": String, @"source": String, @"cwd?": String, @"timeout?": Number,
-        @"json?": Bool, @"snapshot?": Bool, @"video?": String, @"sheet?": String,
+        @"json?": Bool, @"snapshot?": Bool, @"video?": String, @"sheet?": String, @"ofIOS?": String,
       }),
       // What iOS does to an app (docs/system.md): as eval, the result as JSON. As relaunch, if it is one that launches an app that has exited.
       @"system": Action(@selector(systemRequest:client:), @{
@@ -189,6 +191,14 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
   return actions;
 }
 
+// The actions on an app that work only with an iOS one, as an error calls them.
+static NSDictionary<NSString *, NSString *> *OfIOS(void) {
+  return @{
+    @"front": @"a window in SkyRoom", @"system": @"what iOS does to an app", @"conditions": @"what an app runs under", @"screenshot": @"a screenshot",
+    @"inspect": @"the layer tree", @"pick": @"answering file pickers", @"webinspector": @"the web inspector",
+  };
+}
+
 @implementation SRServer (Requests)
 - (void)answer:(NSDictionary *)request client:(SRClient *)client {
   NSString *name = SRString(request, @"action");
@@ -202,6 +212,14 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
   if (!fields) {
     [client finish:SRError(@"usage", @"%@: %@", name, problem)];
     return;
+  }
+  NSString *ofIOS = OfIOS()[name];
+  if (ofIOS) {
+    SRRequest *ended = nil, *r = [self instanceToLookAt:SRString(fields, @"instance") profile:SRString(fields, @"profile") ended:&ended error:nil] ?: ended;
+    if (r.mac) {
+      [client finish:[self onlyForIOS:ofIOS app:r.title]];
+      return;
+    }
   }
   void (*handle)(id, SEL, NSDictionary *, SRClient *) = (void *)[self methodForSelector:action->_handler];
   handle(self, action->_handler, fields, client);

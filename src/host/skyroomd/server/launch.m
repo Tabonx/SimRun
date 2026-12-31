@@ -111,6 +111,7 @@
 - (void)refuse:(SRRequest *)r because:(NSString *)why {
   r.problem = why;
   [r closeOutput];
+  [self endMac:r];
   r.replaces = r.replaces ?: [self windowLeftFor:r];
   [self couldNotStart:r because:why];
   [r.client finish:SRError(@"launch_failed", @"%@", why)];
@@ -137,8 +138,7 @@
   }
   [self quit:r after:(pid_t)[r.request[@"while"] intValue]];
   [self copyAppOf:r then:^{
-    SRRuntime *rt = [SRRuntime runtimeAtRoot:r.runtimeRoot];
-    [self->_runs giveUp:r because:rt ? [self runtimeProblemFor:r runtime:rt] : [NSString stringWithFormat:@"Not an iOS Simulator runtime: %@", r.runtimeRoot]];
+    [self->_runs giveUp:r because:[self runtimeProblemFor:r]];
     [self makeWayFor:r then:^{
       if (r.state == SRRunWaiting) {
         [self->_runs giveUp:r because:(r.client ? nil : [self openLogOf:r]) ?: [self giveDataTo:r]];
@@ -154,6 +154,10 @@
 }
 // A device build and an unsealed app run as a copy (devicebuild.h). Making one takes a moment, on another queue.
 - (void)copyAppOf:(SRRequest *)r then:(dispatch_block_t)done {
+  if (r.mac) {
+    [self copyMacAppOf:r then:done];
+    return;
+  }
   NSString *app = r.copiedApp, *current = app ? [SRDeviceBuild currentCopyOfApp:app] : nil;
   if (!app || current) {
     [self run:r inCopy:current];
@@ -287,9 +291,16 @@
   return out;
 }
 
-// Why `r`'s executable can't run on `rt` (its minimum OS is newer:
+// Why `r`'s executable can't run on its runtime (its minimum OS is newer:
 // dyld would refuse to load it and the app would just exit), or nil.
-- (NSString *)runtimeProblemFor:(SRRequest *)r runtime:(SRRuntime *)rt {
+- (NSString *)runtimeProblemFor:(SRRequest *)r {
+  if (r.mac) {
+    return nil;
+  }
+  SRRuntime *rt = [SRRuntime runtimeAtRoot:r.runtimeRoot];
+  if (!rt) {
+    return [NSString stringWithFormat:@"Not an iOS Simulator runtime: %@", r.runtimeRoot];
+  }
   NSString *exe = r.argv.firstObject;
   if (!exe.absolutePath && r.cwd) {
     exe = [r.cwd stringByAppendingPathComponent:exe];   // a client's path is relative to its cwd
@@ -317,6 +328,30 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     [self refuse:r because:r.problem];
     return;
   }
+  SRSession *s = [self sessionFor:r];
+  NSString *problem = r.mac ? [self spawnMac:r] : [self spawn:r from:launchTemplate];
+  [r closeOutput];
+  if (problem) {
+    s.onExit = nil;
+    s.templateForHelper = nil;
+    [_runs giveUp:r because:problem];
+    [self refuse:r because:r.problem];
+    return;
+  }
+  LOG(@"launched %@ pid %d%@%@", r.argv.firstObject.lastPathComponent, s.pid, r.profile ? [@" in profile " stringByAppendingString:r.profile] : @"",
+      r.headless ? @", headless" : @"");
+  [self record:r];
+  [r.client send:@{ @"pid": @(s.pid) }];
+  [_runs move:r to:SRRunRunning];
+  SRLaunches *runs = _runs;
+  __weak SRRequest *weakRequest = r;
+  [s whenUsable:^{
+    [runs move:weakRequest to:SRRunUsable];
+  }];
+  [self appsChanged];
+}
+
+- (SRSession *)sessionFor:(SRRequest *)r {
   NSMutableDictionary<NSString *, NSString *> *vars = [NSMutableDictionary dictionary];
   for (NSString *kv in [SREnvironment environment:r.env withOverrides:[self displayVariablesForScene:r.env]]) {
     NSRange eq = [kv rangeOfString:@"="];
@@ -331,6 +366,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   SRSession *s = [[SRSession alloc] initWithTitle:title screenSize:ScreenSize(vars)
                                      cornerRadius:SRDeviceCornerRadius(vars[@"SIMULATOR_CAPABILITIES"])];
   s.appPath = r.appPath;
+  s.drawsItself = r.mac;
   s.opening = r.opening;
   s.personal = r.byPerson;
   r.replaces = r.replaces.endedSession ? r.replaces : [self windowLeftFor:r];
@@ -361,6 +397,11 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     weakRequest.replaces = nil;
     [weakSelf appsChanged];
   };
+  return s;
+}
+
+// Starts the app of `r`, which has its session. Why it can't, or nil.
+- (NSString *)spawn:(SRRequest *)r from:(SRTemplate *)launchTemplate {
   NSString *err = nil;
   mach_port_t ns = [self newNamespaceIn:_simns[r.runtimeRoot] container:SRContainerOf(r)];
   int fds[3] = { r.fd0, r.fd1, r.fd2 };
@@ -377,31 +418,14 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
                           files:[r.pickPresets ?: @[] arrayByAddingObjectsFromArray:r.writable ?: @[]] env:confined];
     env = confined;
   }
-  BOOL ok = ns && [s spawnArgv:argv env:env cwd:r.appPath ? @"/" : r.cwd bootstrap:ns fds:fds from:launchTemplate error:&err];
+  BOOL ok = ns && [r.session spawnArgv:argv env:env cwd:r.appPath ? @"/" : r.cwd bootstrap:ns fds:fds from:launchTemplate error:&err];
   if (ns) {
     mach_port_deallocate(mach_task_self(), ns);   // the app holds its own send right; simns frees the namespace after it
   }
-  [r closeOutput];
   if (ok && r.headless) {
-    [_pasteboard isolatePid:s.pid];
+    [_pasteboard isolatePid:r.session.pid];
   }
-  if (!ok) {
-    s.onExit = nil;
-    s.templateForHelper = nil;
-    [_runs giveUp:r because:err ?: @"The SkyRoom helper (simns) did not respond."];
-    [self refuse:r because:r.problem];
-    return;
-  }
-  LOG(@"launched %@ pid %d%@%@", r.argv.firstObject.lastPathComponent, s.pid, r.profile ? [@" in profile " stringByAppendingString:r.profile] : @"",
-      r.headless ? @", headless" : @"");
-  [self record:r];
-  [r.client send:@{ @"pid": @(s.pid) }];
-  [_runs move:r to:SRRunRunning];
-  SRLaunches *runs = _runs;
-  [s whenUsable:^{
-    [runs move:weakRequest to:SRRunUsable];
-  }];
-  [self appsChanged];
+  return ok ? nil : err ?: @"The SkyRoom helper (simns) did not respond.";
 }
 
 - (void)forgetWindowOf:(SRSession *)s {
@@ -453,6 +477,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
       LOG(@"%@", r.crash.text);
       [r.client send:@{ @"crash": r.crash.text }];
     }
+    [self endMac:r];
     [r.client finish:@{ @"exit": @(status) }];
     r.client = nil;
   };

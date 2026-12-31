@@ -3,6 +3,7 @@
 
 const own = f => (...args) => {
   if (!native.clock.own) {
+    native.clock.missing?.();
     throw new Error('This app runs on the Mac\'s clock. Launch it with `skyroom run --clock manual`, `--clock <speed>` or `--date <date>`');
   }
   return f(...args);

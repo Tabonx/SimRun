@@ -10,6 +10,7 @@ nonisolated struct RunList: Decodable, Sendable {
     var app: String?
     var bundleID: String?
     var profile: String?
+    var platform: String?
   }
 
   var instances: [Run]?
