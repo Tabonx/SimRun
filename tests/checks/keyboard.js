@@ -58,8 +58,16 @@ for (const letter of 'wertyuio') {
   expect(await field('plain').value()).toBe(typed);   // at once: the tap waits for its letter
 }
 const { x, y, width, height } = await key('p').boundingBox();
-objc.send('Probe', 'holdKeyboardFor:', 4);   // app.tap, as a locator waits for the keyboard before it taps
-await app.tap(x + width / 2, y + height / 2);
+const tapWhileHeld = seconds => {   // app.tap, as a locator waits for the keyboard before it taps
+  objc.send('Probe', 'holdKeyboardFor:', seconds);
+  return app.tap(x + width / 2, y + height / 2);
+};
+await tapWhileHeld(4);
 expect(await field('plain').value()).toBe(typed + 'p');
+app.setDefaultTimeout(500);
+const late = await tapWhileHeld(6).catch(String);
+app.setDefaultTimeout(20000);
+expect(late).toContain('still handling the input after 500 ms');
+await expect(field('plain')).toHaveValue(typed + 'pp');
 await expect(key('Dictate')).toHaveCount(1);
 return 'no keyboard, the app\'s own input views work, and so does the on-screen keyboard';
