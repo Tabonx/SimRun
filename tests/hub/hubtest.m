@@ -47,6 +47,10 @@ static void Require(BOOL ok, NSString *what) {
   }
 }
 
+static void RequireEqual(NSArray<NSString *> *found, NSArray<NSString *> *expected, NSString *what) {
+  Require([found isEqual:expected], [NSString stringWithFormat:@"%@: expected %@, got %@", what, [expected componentsJoinedByString:@" | "], [found componentsJoinedByString:@" | "]]);
+}
+
 static void Rules(void) {
   SRThings *group = [SRThings new];
   SRWatch *watch = [SRWatch new];
@@ -251,7 +255,6 @@ static void AppPage(NSString *app) {
   NSString *runs = [data stringByAppendingPathComponent:@"older/runs"];
   [NSFileManager.defaultManager createDirectoryAtPath:runs withIntermediateDirectories:YES attributes:nil error:nil];
   [@{@"launchID" : @"x", @"app" : old, @"started" : [NSDate date], @"ended" : [NSDate date]} writeToFile:[runs stringByAppendingPathComponent:@"x.plist"] atomically:YES];
-  [SRDefaults() setObject:@[ runs ] forKey:@"RunFolders"];
   [SREnvironment createContainerForIdentifier:identifier profile:nil];
   [SREnvironment createContainerForIdentifier:identifier profile:@"dark"];
 
@@ -263,7 +266,8 @@ static void AppPage(NSString *app) {
   Load(hub);
   SRApp *found = [[hub valueForKey:@"apps"] appWithIdentifier:identifier];
   NSArray *paths = @[ new, old ], *places = @[ @"atlas, main (two/atlas)", @"atlas, main (one/atlas)" ];
-  Require([[found.builds valueForKey:@"path"] isEqual:paths] && [[found.builds valueForKey:@"place"] isEqual:places], found.builds.description);
+  RequireEqual([found.builds valueForKey:@"path"], paths, @"The app's builds");
+  RequireEqual([found.builds valueForKey:@"place"], places, @"Their places");
   Require([found.builds.firstObject.configuration isEqual:@"Debug"], @"Configuration");
   Require([[hub valueForKeyPath:@"sidebar.rows"] containsObject:@"app:dev.other"], @"An app that runs without a build has a page too");
   [[hub valueForKey:@"sidebar"] select:[@"app:" stringByAppendingString:identifier]];
@@ -272,8 +276,8 @@ static void AppPage(NSString *app) {
     [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
     [hub refresh];
   }
-  Require([[page.rows[@"Builds"] valueForKey:@"title"] isEqual:places], @"The page's builds");
-  Require([[page.rows[@"Profiles"] valueForKey:@"title"] isEqual:@[ @"Default", @"dark" ]], @"The page's profiles");
+  RequireEqual([page.rows[@"Builds"] valueForKey:@"title"], places, @"The page's builds");
+  RequireEqual([page.rows[@"Profiles"] valueForKey:@"title"], @[ @"Default", @"dark" ], @"The page's profiles");
   [[hub valueForKey:@"grid"] selectAll:nil];
   Require([[hub.selection valueForKey:@"identifier"] isEqual:@[ @"mine" ]], @"The page has the app's own runs, and nothing else can be selected");
 
