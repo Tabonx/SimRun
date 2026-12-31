@@ -81,7 +81,7 @@ static void send_drag_event(SRDragSession *s) {
   SRHIDDragEvent(s.sessionID, locus, s.location.x, s.location.y, !s.lifted);   // UIKit -> destination -> our server methods
   if (s.lifted) {   // UIKit answers a lift with a drop request or a drag-end; if it doesn't, end the drag ourselves
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-      if (!s.ended) {
+      if (!s.ended && !s.dropRequested) {
         LOG(@"session %u: no answer to the lift; ending it", s.sessionID);
         [s finishWithOperation:0];
       }
@@ -171,14 +171,18 @@ static void touch_handler(int phase, float x, float y, void *ctx) {
   }
   self.stack.center = [self.overlay convertPoint:p fromCoordinateSpace:self.overlay.windowScene.coordinateSpace];
 }
-- (void)hidePreview {
+- (void)hidePreview:(void (^)(void))gone {
   UIWindow *w = self.overlay;
   self.overlay = nil;
+  BOOL animations = UIView.areAnimationsEnabled;
+  [UIView setAnimationsEnabled:YES];   // the app may have turned them off, which would end the drag at once
   [UIView animateWithDuration:0.15 animations:^{
     w.alpha = 0;
   } completion:^(BOOL f) {
     w.hidden = YES;
+    gone();
   }];
+  [UIView setAnimationsEnabled:animations];
 }
 
 - (void)finishWithOperation:(NSUInteger)op {
@@ -192,7 +196,7 @@ static void touch_handler(int phase, float x, float y, void *ctx) {
   [self.source dragEndedWithOperation:op];
   [self.destination dragEnded];
   dispatch_async(dispatch_get_main_queue(), ^{
-    [self hidePreview];
+    [self hidePreview:^{}];
   });
   @synchronized (gSessions) {
     [gSessions removeObjectForKey:@(self.sessionID)];
@@ -228,9 +232,13 @@ static void touch_handler(int phase, float x, float y, void *ctx) {
   id cfg = self.configuration, source = self.source;
   [self.destination performDropWithItemCollection:[cfg valueForKey:@"itemCollection"] dataProviderEndpoint:[cfg valueForKey:@"dataProviderEndpoint"]
                               visibleDroppedItems:@[] completion:^(id target) {
-    [source dataTransferSessionFinished];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [self hidePreview:^{
+        [self finishWithOperation:op];
+        [source dataTransferSessionFinished];
+      }];
+    });
   }];
-  [self finishWithOperation:op];
 }
 - (void)sawDragEndEvent {   // the finger lifted; without a drop request nothing accepted the drag
   if (!self.dropRequested) {
