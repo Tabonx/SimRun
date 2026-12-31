@@ -9,7 +9,7 @@
 //   (6 more off screen: app.snapshot({ all: true }) lists them)
 //
 // Elements come in reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list,
-// table, landmark, labelled group, web view). Below an element merged from several are the others of them that can be
+// table, landmark, labelled group, web view, alert, sheet). Below an element merged from several are the others of them that can be
 // tapped (here e4 marks the task, e5 opens it). A ref names the same element in later snapshots; an element that
 // replaces one that is gone and looks the same (SwiftUI rebuilding a view, a page opened again) takes over its ref.
 //
@@ -82,12 +82,12 @@ const takeOverRefs = fresh => {
   }
 };
 
-// Every element, on screen or not (records as ax.m describes them), or of a macOS app the items of its menu bar or its
-// windows. Call internal.ready() first.
-internal.collect = async ({ menuBar = false, windows = false } = {}) => {
-  let elements = menuBar ? native.ax.menuBar() : windows ? native.ax.windows() : native.ax.collect();
-  if (!menuBar && !windows && await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
-    elements = native.ax.collect();
+// Every element, on screen or not (records as ax.m describes them), or of a macOS app the items of its menu bar;
+// with `behind` also those that something modal hides. Call internal.ready() first.
+internal.collect = async ({ menuBar = false, behind = false } = {}) => {
+  let elements = menuBar ? native.ax.menuBar() : native.ax.collect(behind);
+  if (!menuBar && await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
+    elements = native.ax.collect(behind);
   }
   const all = internal.withParts(elements), fresh = all.filter(e => !seen.has(e.ref));
   if (fresh.length && seen.size) {
@@ -98,6 +98,46 @@ internal.collect = async ({ menuBar = false, windows = false } = {}) => {
   }
   return elements;
 };
+
+// What a locator looks through: the elements in reading order, and before what is in it each container, as a record like
+// theirs. internal.inside(e): what a snapshot shows indented below e.
+const contents = new WeakMap();
+internal.inside = e => contents.get(e) ?? [];
+internal.nodes = elements => {
+  const nodes = [], containers = new Map();
+  let last, above = [];   // the container of the element before, and the elements there that the next one may be below
+  const add = (e, around) => {
+    around.forEach(outer => contents.get(outer).push(e));
+    contents.set(e, [...(e.parts ?? [])]);
+    nodes.push(e);
+  };
+  for (const e of elements) {
+    const around = [];
+    for (const { ref, kind, name, frame, visibleFrame } of e.groups) {
+      if (!containers.has(ref)) {
+        containers.set(ref, { ref, role: kind, name, value: '', id: '', traits: [], selected: false, disabled: false, focused: false, frame, visibleFrame,
+                              visible: kind === 'menu' || (visibleFrame.width >= 1 && visibleFrame.height >= 1), groups: e.groups.slice(0, around.length), container: true });
+        add(containers.get(ref), around);
+      }
+      around.push(containers.get(ref));
+    }
+    above = last === around.at(-1) ? above.filter(({ depth = 0 }) => depth < (e.depth ?? 0)) : [];
+    last = around.at(-1);
+    if (native.ax.containers.includes(e.role)) {   // a window with nothing in it, but perhaps with a popover
+      if (containers.has(e.ref)) {
+        continue;
+      }
+      containers.set(e.ref, e);
+    }
+    add(e, [...around, ...above]);
+    above.push(e);
+  }
+  for (const { ref, role, name, id, groups } of containers.values()) {
+    seen.set(ref, { role, name, id, window: groups[0]?.window });
+  }
+  return nodes;
+};
+internal.textOf = e => e.container ? internal.inside(e).filter(e => !e.container).map(e => e.name).filter(Boolean).join(' ') : e.name;
 
 const truncate = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 const quote = s => JSON.stringify(truncate(s.replace(/\s+/g, ' ').trim(), 160));
@@ -129,7 +169,6 @@ internal.describe = e => {
 };
 
 const groupLine = g => `${g.kind}${g.name ? ` ${quote(g.name)}` : ''}${g.note ? ` (${g.note})` : ''}:`;
-const sameGroup = (a, b) => a.kind === b.kind && a.name === b.name && a.window === b.window;
 
 // Elements as lines, below the headers of the groups they are in. line(e) is an element's text, or null to leave it out.
 const layOut = (elements, line) => {
@@ -141,7 +180,7 @@ const layOut = (elements, line) => {
       continue;
     }
     let common = 0;
-    while (common < open.length && common < e.groups.length && sameGroup(open[common], e.groups[common])) {
+    while (common < open.length && common < e.groups.length && open[common].ref === e.groups[common].ref) {
       common++;
     }
     open = open.slice(0, common);

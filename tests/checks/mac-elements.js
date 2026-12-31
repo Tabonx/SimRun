@@ -78,6 +78,32 @@ const letter = app.getByRole('row', { name: 'Letter' }), { ref } = await letter.
 const { width, height } = app.screen(), box = await letter.boundingBox();
 expect(box.x > 0 && box.y > 0 && box.x + box.width <= width && box.y + box.height <= height).toBe(true);
 
+// ---- what is inside a window, a container and a row, and nothing else
+const inbox = app.getByRole('window', { name: 'Inbox' }), table = inbox.getByRole('table'), row = name => table.getByRole('row', { name });
+expect(await inbox.getByRole('list', { name: 'Sidebar' }).getByRole('row').allTextContents()).toEqual(['Inbox, 3', 'Sent', 'Work', 'Home']);
+await expect(inbox.getByRole('textbox')).toHaveCount(0);
+await expect(app.getByRole('window', { name: 'MacTest' }).getByRole('textbox')).toHaveCount(1);
+for (const own of [inbox.getByRole('window'), row('Letter').getByRole('row'), row('Letter').getByRole('table'), app.getByRole('list').getByRole('list')]) {
+  await expect(own).toHaveCount(0);
+}
+await row('Letter').getByRole('checkbox').check();
+await expect(row('Report').getByRole('checkbox')).not.toBeChecked();
+await expect(app.getByRole('row').filter({ has: app.getByText('3 KB') })).toHaveText('Letter');
+await expect(table.filter({ hasText: '3 KB' })).toHaveCount(1);
+await expect(app.getByRole('window').filter({ hasText: 'MacTest' })).toHaveCount(1);   // by its title
+await expect(app.getByRole('window').filter({ hasNotText: 'MacTest' })).toHaveCount(1);
+await expect(app.getByRole('row').filter({ has: app.getByTestId('size.Photo') })).toHaveText('Photo');
+await expect(table).toContainText('Letter 3 KB Star Letter Photo');
+await expect(table).not.toBeDisabled();
+await expect(table).not.toBeChecked();
+await row('Letter').getByRole('checkbox').uncheck();
+await throwsMatching(() => table.getByRole('checkbox', { name: 'Star Lettr' }).tap({ timeout: 100 }), /in e\d+ table. Similar: e\d+ checkbox "Star Letter"/);
+await throwsMatching(() => table.getByRole('button', { name: 'Add' }).tap({ timeout: 100 }), /in e\d+ table\. Nothing in it has a similar name/);
+await throwsMatching(() => app.getByRole('list', { name: 'Sidebars' }).getByRole('row').tap({ timeout: 100 }), /there is no getByRole\('list', .*Similar: e\d+ list "Sidebar"/);
+await throwsMatching(() => table.tap({ timeout: 100 }), /act on one of them/);
+expect((await app.ref((await table.info()).ref).info()).role).toBe('table');
+await expect(app.getByRole('menu', { name: 'Order' }).getByRole('menu').getByRole('menuitem')).toHaveCount(2);
+
 // ---- controls, and what opens over them
 await open('putAway::', 'MacTest', 'close');
 await open('openWindow:', 'controls');
@@ -143,6 +169,10 @@ window "Controls":
     text "It can't be undone."
     button "Cancel" #action-button-2
     button "Delete" #action-button-1`);
+await expect(app.getByRole('dialog')).toContainText('Delete the order?');
+await expect(app.getByRole('dialog').getByRole('button')).toHaveCount(2);
+await expect(app.getByRole('window')).toHaveCount(1);
+await throwsMatching(() => app.getByRole('window').getByTestId('name').click({ timeout: 100 }), /textbox "Name".* behind an open dialog$/);
 await open('show::', 'alert', false);
 await shows('the controls after all that', controls(''));
 
@@ -246,6 +276,11 @@ expect(await places()).toBe(before);
 await open('expandAll');
 expect(await text()).toMatch(/^  list \(\d+ of 54 rows\):\n    row "Fruit"/m);
 expect(await app.getByText('Roll 50').count()).toBe(0);
+await expect(app.getByRole('row').filter({ hasText: 'Apple' })).toHaveText('Apple');   // and not the row that it is in
+await app.getByRole('list').scrollToEnd();
+await expect(app.getByText('Roll 50')).toBeVisible();
+await expect(app.getByText('In First').getByRole('row')).toHaveCount(0);   // though the first row in sight is indented
+await app.getByRole('list').scrollToEnd({ edge: 'top' });
 probe('openMenu:', true);
 await expect(app.getByRole('menuitem')).toHaveCount(2);
 expect(await text()).toMatch(/^menu:\n  menuitem "Red" selected.*\n  menuitem "Green"$/);

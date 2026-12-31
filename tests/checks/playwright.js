@@ -31,7 +31,9 @@ await expect(toggle).toBeVisible();
 await throwsMatching(() => page.goBack(), /no back button/);
 
 await throwsMatching(() => toggle.hover(), /A locator has no hover\. It has: .*tap/);
-await throwsMatching(() => page.getByRole('button').getByText('x'), /no getByText\. .*app\.getByTestId\(.*app\.ref\(/);
+await throwsMatching(() => toggle.getByText('x').click({ timeout: 100 }), /nothing is inside e\d+ switch "A toggle".*app\.ref\(/);
+await throwsMatching(() => toggle.filter({ hasNot: toggle }), /filter takes hasText/);
+await throwsMatching(() => toggle.screenshot({ path: 'a.png', clip: {} }), /screenshot of a locator takes/);
 await throwsMatching(() => page.locator('div > a'), /no CSS.*getByRole/);
 await throwsMatching(() => page.snapshot().includes('x'), /gives a promise.*\(await app\.snapshot\(…\)\)\.includes/);
 await throwsMatching(() => expect(page.snapshot()).toContain('x'), /got a promise from app\.snapshot\(\)/);

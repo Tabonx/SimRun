@@ -8,8 +8,8 @@
 // (accessibilityViewIsModal) hides its siblings. Each element becomes a record:
 //   { ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }
 // ref ("e12") names the element object for as long as it lives, so refs stay the same across snapshots; groups are
-// the semantic containers it is in (navigation bar, tab bar, toolbar, list, table, landmark, labelled group). Frames
-// are in screen points, which are the scene points touches take.
+// the semantic containers it is in, outermost first: { ref, kind, name, frame, visibleFrame }. Frames are in screen
+// points, which are the scene points touches take.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <objc/message.h>
@@ -98,8 +98,23 @@ static BOOL SRHidden(id e) {
   return NO;
 }
 
-// The semantic container e is, if any: { kind, name? }.
-static NSDictionary *SRGroupOf(id e) {
+@interface UIView (SRController)
+- (UIViewController *)_viewDelegate;   // the controller whose view it is
+@end
+static NSDictionary *SRRect(CGRect r) {
+  return @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
+}
+
+static NSMutableArray<NSArray *> *gContainers;   // [group, container], of the elements that are being collected
+static NSDictionary *SRGroup(id e, NSString *kind, NSString *name, CGRect screen) {
+  CGRect f = [e accessibilityFrame], seen = CGRectIntersection(f, screen);
+  NSMutableDictionary *group = [@{ @"kind": kind, @"name": name ?: @"", @"frame": SRRect(f), @"visibleFrame": SRRect(CGRectIsNull(seen) ? CGRectZero : seen) } mutableCopy];
+  [gContainers addObject:@[ group, e ]];
+  return group;
+}
+
+// The semantic container e is, if any.
+static NSDictionary *SRGroupOf(id e, NSArray *groups, CGRect screen) {
   static Class platter, menu, popover;   // Swift looks through every type for one that a runtime doesn't have
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -107,8 +122,17 @@ static NSDictionary *SRGroupOf(id e) {
     menu = NSClassFromString(@"_UIContextMenuView");
     popover = NSClassFromString(@"_UIPopoverView");
   });
-  NSString *kind = nil;
-  if ([e isKindOfClass:UINavigationBar.class]) {
+  NSString *kind = nil, *name = [e accessibilityLabel], *outer = groups.lastObject[@"kind"];
+  UIViewController *shown = [e isKindOfClass:UIView.class] ? [e _viewDelegate] : nil;
+  if (shown.presentingViewController.presentedViewController != shown) {
+    shown = nil;
+  }
+  if ([shown isKindOfClass:UIAlertController.class] && ![outer isEqual:@"popover"]) {
+    kind = @"dialog";
+    name = shown.title;
+  } else if (shown && [shown.presentationController isKindOfClass:UISheetPresentationController.class]) {
+    kind = @"sheet";
+  } else if ([e isKindOfClass:UINavigationBar.class]) {
     kind = @"navigationBar";
   } else if ([e isKindOfClass:UITabBar.class] || ([e accessibilityTraits] & UIAccessibilityTraitTabBar) ||
              [e isKindOfClass:platter]) {   // the iPhone Duo's vertical bar has the tabs only
@@ -131,7 +155,7 @@ static NSDictionary *SRGroupOf(id e) {
         kind = @"landmark";
         break;
       case UIAccessibilityContainerTypeSemanticGroup:
-        if ([e accessibilityLabel].length) {
+        if (name.length) {
           kind = @"group";
         }
         break;
@@ -139,11 +163,7 @@ static NSDictionary *SRGroupOf(id e) {
         break;
     }
   }
-  if (!kind) {
-    return nil;
-  }
-  NSString *name = [e accessibilityLabel];
-  return name.length ? @{ @"kind": kind, @"name": name } : @{ @"kind": kind };
+  return kind && !([kind isEqual:@"tabBar"] && [outer isEqual:kind]) ? SRGroup(e, kind, name, screen) : nil;
 }
 
 static NSString *SRRoleOf(id e, UIAccessibilityTraits t, NSArray *groups) {
@@ -210,10 +230,6 @@ static NSArray<NSString *> *SRTraitNames(UIAccessibilityTraits t) {
     [r addObject:@"toggleButton"];
   }
   return r;
-}
-
-static NSDictionary *SRRect(CGRect r) {
-  return @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
 }
 
 // What a back button outside a navigation bar goes back to: UIKit only names those in one, not the iPhone Duo's.
@@ -352,9 +368,9 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
   Class webView = NSClassFromString(@"WKWebView");
   if (webView && [e isKindOfClass:webView]) {
     [gWebViews addObject:e];
-    NSArray *elements = SRWebElements(e);
+    NSArray *elements = SRWebElements(e), *page = elements ? [groups arrayByAddingObject:SRGroup(e, @"webView", nil, screen)] : nil;
     for (id k in elements) {
-      SRCollect(k, [groups arrayByAddingObject:@{ @"kind": @"webView" }], CGRectIntersection(screen, SRWebSeen(k)), out);
+      SRCollect(k, page, CGRectIntersection(screen, SRWebSeen(k)), out);
     }
     if (elements) {
       return;
@@ -370,10 +386,8 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
   // children before anything else: asked for its label or traits first, UIStepper answers without its buttons
   BOOL geometric;
   NSArray *kids = SRChildren(e, &geometric);
-  NSDictionary *g = SRGroupOf(e);
-  if (g && !([g[@"kind"] isEqual:@"tabBar"] && [groups.lastObject[@"kind"] isEqual:@"tabBar"])) {
-    groups = [groups arrayByAddingObject:g];
-  }
+  NSDictionary *g = SRGroupOf(e, groups, screen);
+  groups = g ? [groups arrayByAddingObject:g] : groups;
   for (id k in kids) {
     if ([k isKindOfClass:UIView.class] && SRHidesSiblings(k)) {
       kids = @[ k ];
@@ -396,9 +410,10 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
     }
   }
   NSUInteger depth = groups.count;
-  int (^rank)(NSArray *) = ^int(NSArray *part) {   // by the first group the part is in below this container
+  int (^rank)(NSArray *) = ^int(NSArray *part) {   // by the first group the part is in below this container, or in a sheet there
     NSArray *g = part[0][@"groups"];
-    NSString *kind = g.count > depth ? g[depth][@"kind"] : nil;
+    NSUInteger at = g.count > depth && [g[depth][@"kind"] isEqual:@"sheet"] ? depth + 1 : depth;
+    NSString *kind = g.count > at ? g[at][@"kind"] : nil;
     return [kind isEqual:@"navigationBar"] ? 0 : [kind isEqual:@"tabBar"] || [kind isEqual:@"toolbar"] ? 2 : 1;
   };
   [parts sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
@@ -425,6 +440,7 @@ static NSArray *SRCollectWindows(NSArray<UIWindow *> *windows, CGRect screen) {
     [out removeAllObjects];
     gWebViews = [NSHashTable weakObjectsHashTable];
     gRemoteViews = [NSHashTable weakObjectsHashTable];
+    gContainers = [NSMutableArray array];
     SRAXUpdateInformation();
     for (UIWindow *w in windows) {
       NSMutableArray *records = [NSMutableArray array];
@@ -435,6 +451,10 @@ static NSArray *SRCollectWindows(NSArray<UIWindow *> *windows, CGRect screen) {
       [out addObjectsFromArray:records];
     }
   } while (gNewBundles);
+  for (NSArray *container in gContainers) {   // last, as a snapshot shows no refs of them
+    container[0][@"ref"] = SRRefFor(container[1]);
+  }
+  gContainers = nil;
   return out;
 }
 
@@ -537,6 +557,7 @@ void SRInstallAXBindings(JSValue *native) {
   Class V = SRJSValueClass();
   JSValue *ax = [V valueWithNewObjectInContext:native.context];
   ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"switch", @"slider", @"tab", @"key", @"element" ];
+  ax[@"containers"] = @[ @"dialog", @"sheet", @"popover", @"menu", @"navigationBar", @"tabBar", @"toolbar", @"list", @"table", @"landmark", @"webView", @"group" ];
   // ensure(): turn on UIKit's accessibility support if it isn't yet; true if UIKit goes on loading it in the background
   ax[@"ensure"] = ^BOOL(void) {
     return SREnsureAX();

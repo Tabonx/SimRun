@@ -21,7 +21,7 @@ return 1" && { echo "FAIL an assertion on SpringBoard that isn't awaited passes"
 skyroom eval Around --timeout 200 "
   const answer = async (button, name) => {
     await app.getByRole('button', { name: button, exact: true }).tap();
-    await springboard.getByRole('button', { name, exact: true }).tap({ timeout: 120000 });
+    await springboard.getByRole('dialog').getByRole('button', { name, exact: true }).tap({ timeout: 120000 });
   };
   const banner = () => springboard.getByText('The cake is ready');
   const gone = () => expect(banner()).not.toBeVisible();

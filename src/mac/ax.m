@@ -86,12 +86,14 @@ static CGRect Frame(id e) {
 // look at their window, in which one that looks the same goes on with the ref.
 static NSMapTable<NSWindow *, NSArray<NSArray *> *> *gMade;   // [looks, element]
 static NSMutableArray<NSArray *> *gFound;                     // in the window that is looked at: [looks, element, record]
-static void Found(NSMutableDictionary *record, id e) {
+static NSMutableArray<NSArray *> *gContainers;                // the same of what they are in
+static void Found(NSMutableDictionary *record, id e, NSMutableArray *found) {
   BOOL lasts = [e isKindOfClass:NSView.class] || [e isKindOfClass:NSCell.class] || [e isKindOfClass:NSWindow.class] ||
                [NSBundle bundleForClass:[e class]] != [NSBundle bundleForClass:NSView.class];
-  [gFound addObject:@[ lasts ? @"" : [@[ record[@"role"], record[@"name"], record[@"id"] ] componentsJoinedByString:@"\n"], e, record ]];
+  [found addObject:@[ lasts ? @"" : [@[ record[@"role"] ?: record[@"kind"], record[@"name"], record[@"id"] ?: @"" ] componentsJoinedByString:@"\n"], e, record ]];
 }
 static void GiveRefs(NSWindow *window) {
+  [gFound addObjectsFromArray:gContainers];   // last, as a snapshot shows no refs of them
   NSHashTable *now = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];
   for (NSArray *found in gFound) {
     [now addObject:found[1]];
@@ -115,6 +117,15 @@ static void GiveRefs(NSWindow *window) {
     }
   }
   [gMade setObject:made forKey:window];
+}
+
+// What a snapshot shows as the header of the elements in it.
+static NSMutableDictionary *Group(id e, NSString *kind, NSString *name, CGRect clip) {
+  CGRect frame = Frame(e), seen = CGRectIntersection(frame, clip);
+  NSMutableDictionary *group = [@{ @"kind": kind, @"name": name, @"frame": Box(CGRectIsNull(frame) ? CGRectZero : frame),
+                                   @"visibleFrame": Box(CGRectIsNull(seen) ? CGRectZero : seen) } mutableCopy];
+  Found(group, e, gContainers);
+  return group;
 }
 
 static NSString *RoleOf(NSString *role, NSString *subrole) {
@@ -317,7 +328,7 @@ static void CollectRow(id row, NSArray *groups, CGRect clip, NSUInteger depth, N
       r[@"id"] = @"";   // the same in each row
     }
   }
-  Found(record, row);
+  Found(record, row, gFound);
   [out addObject:record];
   [out addObjectsFromArray:inside];
 }
@@ -325,8 +336,8 @@ static void CollectRow(id row, NSArray *groups, CGRect clip, NSUInteger depth, N
 static void CollectTable(id table, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out) {
   NSArray *rows = List(table, NSAccessibilityVisibleRowsAttribute);
   NSUInteger count = List(table, NSAccessibilityRowsAttribute).count;
-  NSMutableDictionary *group = [@{ @"kind": List(table, NSAccessibilityColumnsAttribute).count > 1 ? @"table" : @"list" } mutableCopy];
-  group[@"name"] = First(@[ Text(table, NSAccessibilityDescriptionAttribute), TitleOf(table) ]);
+  NSString *kind = List(table, NSAccessibilityColumnsAttribute).count > 1 ? @"table" : @"list";
+  NSMutableDictionary *group = Group(table, kind, First(@[ Text(table, NSAccessibilityDescriptionAttribute), TitleOf(table) ]), clip);
   if (rows.count < count) {
     group[@"note"] = [NSString stringWithFormat:@"%lu of %lu rows", rows.count, count];
   }
@@ -367,7 +378,7 @@ static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMuta
     NSMutableDictionary *record = Record(e, groups, clip, depth);
     record[@"name"] = First(@[ record[@"name"], [e valueForKey:@"title"] ?: @"" ]);
     record[@"value"] = @"a web page, which isn't read in macOS apps so far";
-    Found(record, e);
+    Found(record, e, gFound);
     [out addObject:record];
     return;
   }
@@ -380,7 +391,7 @@ static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMuta
     BOOL says = [record[@"name"] length] || [record[@"value"] length] || [record[@"id"] length];
     BOOL shown = says || (known && ![@[ @"text", @"heading", @"image" ] containsObject:record[@"role"]]);
     if (shown && !IsLabel(e)) {
-      Found(record, e);
+      Found(record, e, gFound);
       [out addObject:record];
     }
     CollectAll(children, groups, clip, depth + 1, out);
@@ -391,7 +402,7 @@ static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMuta
   }
   NSString *name = First(@[ Text(e, NSAccessibilityDescriptionAttribute), Text(e, NSAccessibilityTitleAttribute), TitleOf(e) ]);
   NSString *kind = [role isEqual:NSAccessibilityToolbarRole] ? @"toolbar" : [role isEqual:NSAccessibilityListRole] ? @"list" : name.length ? @"group" : nil;
-  CollectAll(children, kind ? [groups arrayByAddingObject:@{ @"kind": kind, @"name": name }] : groups, clip, depth, out);
+  CollectAll(children, kind ? [groups arrayByAddingObject:Group(e, kind, name, clip)] : groups, clip, depth, out);
 }
 
 // ---------------------------------------------------------------- menus
@@ -452,6 +463,14 @@ void SRMacTakeShortcuts(void) {
   }));
 }
 
+static NSDictionary *GroupOfMenu(NSMenu *menu, NSString *title) {
+  CGRect frame = CGRectZero;
+  for (NSMenuItem *item in menu.itemArray) {
+    CGRect f = NSIsEmptyRect(menu._boundsIfOpen) || item.hidden ? CGRectNull : Frame(item);
+    frame = CGRectIsNull(f) ? frame : CGRectIsEmpty(frame) ? f : CGRectUnion(frame, f);
+  }
+  return @{ @"ref": SRRefFor(menu), @"kind": @"menu", @"name": title, @"frame": Box(frame), @"visibleFrame": Box(frame) };
+}
 // The items of a menu with those of its submenus, open or not.
 static void CollectMenu(NSMenu *menu, NSArray *groups, NSMutableArray *out) {
   BOOL open = Prepare(menu);
@@ -460,7 +479,7 @@ static void CollectMenu(NSMenu *menu, NSArray *groups, NSMutableArray *out) {
       continue;
     }
     if (item.submenu) {
-      CollectMenu(item.submenu, [groups arrayByAddingObject:@{ @"kind": @"menu", @"name": item.title }], out);
+      CollectMenu(item.submenu, [groups arrayByAddingObject:GroupOfMenu(item.submenu, item.title)], out);
     } else {
       [out addObject:RecordOfItem(item, groups, open)];
     }
@@ -483,6 +502,7 @@ static NSString *KindOf(NSWindow *window) {
 
 static NSArray *GroupsOf(NSWindow *window, BOOL alone) {
   NSString *kind = KindOf(window);
+  NSMutableDictionary *group = Group(window, kind, window.title ?: @"", CGRectInfinite);
   CGRect f = Frame(window);
   NSMutableArray *note = [NSMutableArray array];
   if (window == NSApp.keyWindow) {   // a popover says it is too
@@ -491,7 +511,8 @@ static NSArray *GroupsOf(NSWindow *window, BOOL alone) {
   if (!alone && [kind isEqual:@"window"]) {
     [note addObject:[NSString stringWithFormat:@"%gx%g at %g,%g", f.size.width, f.size.height, f.origin.x, f.origin.y]];
   }
-  NSDictionary *group = @{ @"kind": kind, @"name": window.title ?: @"", @"window": @(window.windowNumber), @"note": [note componentsJoinedByString:@", "] };
+  group[@"window"] = @(window.windowNumber);
+  group[@"note"] = [note componentsJoinedByString:@", "];
   NSWindow *parent = window.sheetParent ?: [kind isEqual:@"popover"] ? window.parentWindow : nil;
   return [parent ? GroupsOf(parent, alone) : @[] arrayByAddingObject:group];
 }
@@ -519,8 +540,8 @@ static NSArray *ToolbarFirst(NSArray *children) {
 // One in which there is nothing else
 static NSDictionary *WindowItself(NSWindow *window, NSArray *groups) {
   NSMutableDictionary *record = Record(window, [groups subarrayWithRange:NSMakeRange(0, groups.count - 1)], CGRectInfinite, 0);
-  [record addEntriesFromDictionary:@{ @"role": @"window", @"name": window.title, @"value": @"", @"id": @"" }];
-  Found(record, window);
+  [record addEntriesFromDictionary:@{ @"role": KindOf(window), @"name": window.title, @"value": @"", @"id": @"" }];
+  Found(record, window, gFound);
   return record;
 }
 
@@ -530,7 +551,7 @@ static NSArray *CollectWindows(BOOL behind) {
   gFocused = Get(NSApp, NSAccessibilityFocusedUIElementAttribute);
   NSMutableArray *out = [NSMutableArray array];
   if (gOpenMenu) {
-    CollectMenu(gOpenMenu, @[ @{ @"kind": @"menu" } ], out);
+    CollectMenu(gOpenMenu, @[ GroupOfMenu(gOpenMenu, @"") ], out);
     if (!behind) {
       return out;
     }
@@ -550,6 +571,7 @@ static NSArray *CollectWindows(BOOL behind) {
       continue;
     }
     gFound = [NSMutableArray array];
+    gContainers = [NSMutableArray array];
     NSMutableArray *inside = [NSMutableArray array];
     NSArray *groups = GroupsOf(window, count == 1), *children = List(window, NSAccessibilityChildrenAttribute);
     for (id e in ToolbarFirst(children)) {
@@ -742,7 +764,8 @@ void SRMacInstallAX(JSValue *ax) {
     gOpenMenu = nil;
   }];
   ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"checkbox", @"switch", @"radio", @"tab", @"combobox", @"slider", @"spinbutton",
-                    @"progressbar", @"disclosure", @"row", @"columnheader", @"menuitem", @"window", @"element" ];
+                    @"progressbar", @"disclosure", @"row", @"columnheader", @"menuitem", @"element" ];
+  ax[@"containers"] = @[ @"window", @"sheet", @"dialog", @"popover", @"toolbar", @"list", @"table", @"menu", @"group" ];
   ax[@"ensure"] = ^BOOL(void) {
     return NO;
   };
@@ -773,19 +796,6 @@ void SRMacInstallAX(JSValue *ax) {
   // open(): the numbers of its windows, also of those behind a dialog that blocks them
   ax[@"open"] = ^JSValue *(void) {
     return SRToJS([SRMacWindows() valueForKey:@"windowNumber"]);
-  };
-  // windows(): all of them, front to back
-  ax[@"windows"] = ^JSValue *(void) {
-    NSMutableArray *out = [NSMutableArray array];
-    gOrigin = SRMacBounds().origin;
-    for (NSWindow *window in SRMacWindows()) {
-      if ([KindOf(window) isEqual:@"window"] && ![window isKindOfClass:NSClassFromString(@"NSPopupMenuWindow")]) {
-        NSMutableDictionary *record = (id)WindowItself(window, GroupsOf(window, NO));
-        record[@"ref"] = SRRefFor(window);
-        [out addObject:record];
-      }
-    }
-    return SRToJS(out);
   };
   // raise(ref): the window of the element comes to the front if another one is there; whether it did
   ax[@"raise"] = ^BOOL(NSString *ref) {

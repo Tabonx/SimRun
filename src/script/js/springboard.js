@@ -52,12 +52,16 @@ for (const name of ['count', 'isVisible', 'isEnabled', 'info', 'text', 'value', 
     return inSpringBoard(`${this._source}.${name}(${args.map(json).join(', ')})`);
   };
 }
-internal.named(internal.trackAll(RemoteLocator.prototype, String), 'A locator of springboard');
-
 for (const [name, make] of Object.entries(internal.locators)) {
   // a locator says how it was made; a ref is SpringBoard's own
   locators[name] = (...args) => new RemoteLocator(`app.${name === 'ref' ? `ref(${json(args[0])})` : make(...args)}`);
+  if (name !== 'ref') {
+    RemoteLocator.prototype[name] = function (...args) {
+      return new RemoteLocator(`${this._source}.${make(...args)}`);
+    };
+  }
 }
+internal.named(internal.trackAll(RemoteLocator.prototype, String), 'A locator of springboard');
 
 const expectHere = internal.expect;
 internal.expect = target => {

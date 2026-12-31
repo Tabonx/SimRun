@@ -30,6 +30,9 @@ const screen = async (...expected) => {
 await step('alert: only the alert is there', async () => {
   await button('Alert').tap();
   await screen('text Remove it?', "text This can't be undone.", 'button Cancel', 'button Remove');
+  const alert = app.getByRole('dialog', { name: 'Remove it?' });
+  expect(await alert.getByRole('button').allTextContents()).toEqual(['Cancel', 'Remove']);
+  await expect(alert).toContainText("can't be undone");
   await button('Cancel').tap();
   await status('alert: cancel');
 });
@@ -63,8 +66,36 @@ await step('sheet that leaves the page usable', async () => {
   await button('Interactive sheet').tap();
   await expect(button('Close sheet')).toBeVisible();
   await expect(button('Alert')).toBeVisible();
+  const sheet = app.getByRole('sheet');
+  expect(await sheet.getByRole('button').allTextContents()).toEqual(['Close sheet']);
+  await expect(sheet.getByRole('navigationBar').getByRole('heading')).toHaveText('Interactive sheet');
+  await expect(app.getByRole('navigationBar')).toHaveCount(2);
+  const barIn = view => objc.send(view, 'isKindOfClass:', objc.class('UINavigationBar')) ? view :
+    [...Array(Number(objc.send(objc.send(view, 'subviews'), 'count'))).keys()].map(i => barIn(objc.send(objc.send(view, 'subviews'), 'objectAtIndex:', i))).find(Boolean);
+  const bar = barIn(objc.send(objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'rootViewController'), 'view'));
+  objc.send(bar, 'setHidden:', true);
+  expect(await app.snapshot()).toMatch(/^sheet:\n  navigationBar:/);   // its bar comes first, as a page's does
+  objc.send(bar, 'setHidden:', false);
   await button('Close sheet').tap();
   await expect(button('Close sheet')).toHaveCount(0);
+});
+
+await step('two lists side by side', async () => {
+  const window = objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow');
+  const lists = ['Left', 'Right'].map((name, i) => {
+    const list = objc.send(objc.send('UIView', 'alloc'), 'initWithFrame:', { x: 200 * i, y: 100, width: 200, height: 60 });
+    objc.send(list, 'setAccessibilityContainerType:', 2);
+    for (const [j, row] of ['first', 'second'].entries()) {
+      const label = objc.send(objc.send('UILabel', 'alloc'), 'initWithFrame:', { x: 0, y: 30 * j, width: 100, height: 30 });
+      objc.send(label, 'setText:', `${name} ${row}`);
+      objc.send(list, 'addSubview:', label);
+    }
+    objc.send(window, 'addSubview:', list);
+    return list;
+  });
+  expect(await app.getByRole('list').nth(1).getByText('').allTextContents()).toEqual(['Right first', 'Right second']);
+  expect(await app.snapshot()).toMatch(/list:\n.*Left first.*\n.*Left second.*\nlist:\n.*Right first/);
+  lists.forEach(list => objc.send(list, 'removeFromSuperview'));
 });
 
 await step('an alert on a sheet on a sheet', async () => {

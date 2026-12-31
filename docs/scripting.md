@@ -81,6 +81,8 @@ bundles, a timer applies them 0.5 s after the last, and 189 of 410 categories co
 - **Reading order** is a container's `accessibilityElements`. Plain subviews are in stacking order, so there VoiceOver's order is
   used: the navigation bar first, tab bars and toolbars last, the rest by position.
 - **Ask a container for its children before anything else.** Asked for its label first, `UIStepper` answers without its buttons.
+- **What presents a page** is known by the view's controller, `-[UIView _viewDelegate]`: `nextResponder` isn't it in SwiftUI. The `dialog` of a
+  snapshot is a `UIAlertController`'s, a `sheet` one that a `UISheetPresentationController` presents.
 - **A modal view hides its siblings.** UIDimmingView is modal too, next to its sheet, and is passed over.
 - **Scrolling into view** is `_accessibilityScrollToVisible`, which SwiftUI implements for lazy stacks. Their off-screen cells
   report stale frames.

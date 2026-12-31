@@ -4,7 +4,7 @@
 //   await expect(app.getByRole("button", { name: "Delete" })).not.toBeVisible()
 // On any other value they check once: expect(n).toBe(3). A failed assertion throws, so `skyroom eval` exits 1.
 
-const { poll, defaults, Locator } = internal;
+const { poll, defaults, textOf, Locator } = internal;
 
 const normalize = s => String(s).replace(/\s+/g, ' ').trim();
 const textMatches = (actual, expected, substring) => {
@@ -25,8 +25,8 @@ const locatorMatchers = {
   toBeDisabled: () => ({ expected: 'disabled', check: found => one(found, e => ({ pass: e.disabled, received: 'enabled' })) }),
   toBeSelected: () => ({ expected: 'selected', check: found => one(found, e => ({ pass: e.selected, received: 'not selected' })) }),
   toBeFocused: () => ({ expected: 'focused', check: found => one(found, e => ({ pass: e.focused, received: 'not focused' })) }),
-  toHaveText: t => ({ expected: `text ${show(t)}`, check: found => one(found, e => ({ pass: textMatches(e.name, t), received: show(e.name) })) }),
-  toContainText: t => ({ expected: `text containing ${show(t)}`, check: found => one(found, e => ({ pass: textMatches(e.name, t, true), received: show(e.name) })) }),
+  toHaveText: t => ({ expected: `text ${show(t)}`, check: found => one(found, e => ({ pass: textMatches(textOf(e), t), received: show(textOf(e)) })) }),
+  toContainText: t => ({ expected: `text containing ${show(t)}`, check: found => one(found, e => ({ pass: textMatches(textOf(e), t, true), received: show(textOf(e)) })) }),
   toHaveValue: v => ({ expected: `value ${show(v)}`, check: found => one(found, e => ({ pass: textMatches(e.value, v), received: show(e.value) })) }),
   toBeChecked: () => ({ expected: 'on', check: found => one(found, e => ({ pass: e.value === 'on' || e.selected, received: 'off' })) }),
   toBeAttached: () => ({ expected: 'an element', check: found => ({ pass: found.length > 0, received: 'no element' }) }),

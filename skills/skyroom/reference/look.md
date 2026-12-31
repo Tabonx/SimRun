@@ -2,7 +2,8 @@
 
 - `skyroom screenshot MyApp --scale 1 -o /tmp/screen.png`, for layout, colors and images. A pixel is where `app.tap(x, y)`
   taps. For detail leave `--scale` out and take a part with `--clip x,y,width,height`, in points. It waits until nothing
-  moves, so don't sleep before it. In a script, between steps: `await app.screenshot({ path: "/tmp/after-tap.png" })`.
+  moves, so don't sleep before it. In a script, between steps: `await app.screenshot({ path: "/tmp/after-tap.png" })`,
+  or of one part `await app.getByRole("dialog").screenshot({ path: "/tmp/alert.png" })`.
 - `skyroom diff before.png after.png` says whether two screenshots show the same, and where not. It ignores the status bar, a
   caret and rendering noise.
 - `skyroom sheet -o /tmp/both.png before=a.png after=b.png` puts pictures side by side in one, to look at them together.

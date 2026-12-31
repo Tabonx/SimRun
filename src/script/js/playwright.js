@@ -45,7 +45,7 @@ const methods = {
     return this.setChecked(false, opts);
   },
   async allTextContents() {
-    return (await this._find()).found.map(e => e.name);
+    return (await this._find()).found.map(internal.textOf);
   },
 };
 for (const [name, value] of Object.entries(methods)) {
