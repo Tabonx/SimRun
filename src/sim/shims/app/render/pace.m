@@ -2,6 +2,7 @@
 // loop (CA::WindowServer::Server::timer_callback), showing whatever has changed by then. So the block can wait, and one
 // waiting stands for those that would follow it. The app doesn't notice: its animations and display links have their own time.
 #include "pace.h"
+#include "protocol.h"
 #include <mach/mach_time.h>
 #include <os/lock.h>
 #include <stdatomic.h>
@@ -15,9 +16,28 @@ typedef struct {
 static os_unfair_lock gLock = OS_UNFAIR_LOCK_INIT;
 static void *gHeld;   // the code of the block that waits
 
+static int gDue;      // frames that aren't drawn yet
+static uint64_t gSince;   // when the first of them was asked for, or the last one drawn
+
 static _Atomic(NextFrame) gNextFrame;
-void SRRenderPace(NextFrame next) {
+static _Atomic(DrawsOn) gDrawsOn;
+void SRRenderPace(NextFrame next, DrawsOn drawsOn) {
   atomic_store(&gNextFrame, next);
+  atomic_store(&gDrawsOn, drawsOn);
+}
+static void count_due(int change) {
+  os_unfair_lock_lock(&gLock);
+  if (!gDue || change < 0) {
+    gSince = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+  }
+  gDue += change;
+  os_unfair_lock_unlock(&gLock);
+}
+BOOL SRRenderIsLate(void) {
+  os_unfair_lock_lock(&gLock);
+  BOOL late = gDue && clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - gSince > (SR_UNWATCHED_INTERVAL + 10) * NSEC_PER_MSEC;
+  os_unfair_lock_unlock(&gLock);
+  return late;
 }
 static BOOL is_due(CFRunLoopRef loop) {
   NextFrame next = atomic_load(&gNextFrame);
@@ -48,6 +68,15 @@ static void perform_block(CFRunLoopRef loop, CFTypeRef mode, dispatch_block_t bl
     gHeld = code;
   }
   os_unfair_lock_unlock(&gLock);
+  DrawsOn drawsOn = atomic_load(&gDrawsOn);
+  if (!covered && drawsOn && drawsOn(loop)) {
+    dispatch_block_t draw = block;
+    block = ^{
+      draw();
+      count_due(-1);
+    };
+    count_due(1);
+  }
   if (hold) {
     draw_when_due(loop, mode, [block copy]);
   } else if (!covered) {

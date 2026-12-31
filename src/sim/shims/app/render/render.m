@@ -136,7 +136,7 @@ void SRRenderSetOrientation(long orientation) {
 
 void SRRenderStart(void) {
   gServer = [NSClassFromString(@"CAWindowServer") serverWithOptions:@{}];
-  SRRenderPace(framebuffer_function("SkyRoomFBNextFrame"));
+  SRRenderPace(framebuffer_function("SkyRoomFBNextFrame"), framebuffer_function("SkyRoomFBDrawsOn"));
   id md = [NSClassFromString(@"CADisplay") valueForKey:@"mainDisplay"];
   CGRect b = CGRectZero;
   [(NSValue *)[md valueForKey:@"bounds"] getValue:&b size:sizeof b];

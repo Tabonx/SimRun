@@ -35,7 +35,7 @@ transition or request, up to 2 s.
   A transition or a request makes them wait for the last frame, as the back button moves on after the transition coordinator is
   gone.
 - `waitForIdle`, screenshots, gestures and everything on a [virtual clock](determinism.md) wait until SimFramebuffer's count of
-  frames stands still. A blinking caret doesn't count.
+  frames stands still, and none is more than 60 ms late. A blinking caret doesn't count.
 - No limit grows while `animations` slows the app: a tap that opens a sheet then returns after 2 s, before the sheet is there.
 - While a view controller has a `transitionCoordinator`, UIKit can drop touches even on an alert whose buttons already answer
   `hitTest:`.

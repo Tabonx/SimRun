@@ -1,6 +1,6 @@
 // check: app=Overlays
 // check: covers=src/script/,src/sim/shims/app/script/,src/host/skyroomd/session/framecopy,src/sim/shims/app/render/
-// check: covers=include/protocol.h
+// check: covers=include/protocol.h,src/sim/simfb/simfb.m
 // settling.js — what an action and a look at the screen wait for, and what they don't.
 
 const step = async (name, f) => {
@@ -74,6 +74,13 @@ await step('waitForIdle goes on from the wait of a tap only to a still screen', 
     await expect(app.getByTestId('moving')).toHaveText('counted');
   }
   expect(counted).toBe(true);
+});
+
+await step('the screen is not still while a frame of it is being drawn', async () => {
+  const start = Date.now();
+  await button('Slow frame').tap();
+  expect(await app.waitForIdle()).toBe(true);
+  expect(Date.now() - start).toBeGreaterThan(1000);
 });
 
 await step('a tap on what is behind a popover waits for the app to close it', async () => {

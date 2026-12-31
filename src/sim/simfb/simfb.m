@@ -214,6 +214,17 @@ EXPORT uint64_t SkyRoomFBNextFrame(CFRunLoopRef display) {
   }
   return atomic_load(&gPresentedAt) + SR_UNWATCHED_INTERVAL * NSEC_PER_MSEC * timebase().denom / timebase().numer;
 }
+static BOOL manual_clock(void) {   // docs/determinism.md
+  static int manual = -1;
+  if (manual < 0) {
+    const char *rate = getenv("CLOCK_RATE");
+    manual = rate && !strcmp(rate, "manual");
+  }
+  return manual;
+}
+EXPORT bool SkyRoomFBDrawsOn(CFRunLoopRef loop) {
+  return loop == atomic_load(&gDisplayLoop) && !manual_clock();
+}
 static IOSurfaceRef create_surface(size_t w, size_t h, OSType format) {
   return IOSurfaceCreate((__bridge CFDictionaryRef)@{
     (id)kIOSurfaceWidth: @(w), (id)kIOSurfaceHeight: @(h), (id)kIOSurfaceBytesPerElement: @4,
@@ -439,14 +450,6 @@ static void copy_surface(IOSurfaceRef dst, IOSurfaceRef src, MTLRegion rect, lon
   IOSurfaceUnlock(dst, 0, NULL);
   IOSurfaceUnlock(src, kIOSurfaceLockReadOnly, NULL);
   done();
-}
-static BOOL manual_clock(void) {   // docs/determinism.md
-  static int manual = -1;
-  if (manual < 0) {
-    const char *rate = getenv("CLOCK_RATE");
-    manual = rate && !strcmp(rate, "manual");
-  }
-  return manual;
 }
 static void show(IOSurfaceRef surf, MTLRegion region, uint64_t seq, float scale);
 static void show_later(uint64_t seq, float scale) {

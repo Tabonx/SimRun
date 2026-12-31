@@ -1,6 +1,7 @@
 // Public in-process API of the fake SimFramebuffer (src/sim/simfb, sim platform).
 #pragma once
 #include <CoreFoundation/CoreFoundation.h>
+#include <stdbool.h>
 #include <stdint.h>
 // How many frames have been presented so far (any thread). It stays put while nothing on screen changes, which is how
 // the script module tells that the UI has settled.
@@ -11,3 +12,5 @@ void SkyRoomFBSetOrientation(long orientation);
 // When CoreAnimation, which draws on `display`, should draw its next frame (mach_absolute_time): 0 at once, or later while
 // nobody watches. Another run loop is no display: 0.
 uint64_t SkyRoomFBNextFrame(CFRunLoopRef display);
+// Whether CoreAnimation draws on this run loop, and in its own time: not on a manual clock.
+bool SkyRoomFBDrawsOn(CFRunLoopRef loop);
