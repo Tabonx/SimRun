@@ -59,10 +59,19 @@ static id CurrentProcess(void) {
   return handle;
 }
 
-// Whether a hardware keyboard keeps the on-screen one away. UIKit forwards it to TextInput's preferences, where it is off until
-// a keyboard is attached to a running app.
-static BOOL sr_automaticMinimizationEnabled(id self, SEL _cmd) {
-  return YES;
+// Whether a hardware keyboard keeps the on-screen one away. TextInput has it in the preferences that all apps share, where it is
+// off until a keyboard is attached to a running app, and UIKit reads it again whenever one of them changes. Here each app has
+// its own, which is on until the user asks for the on-screen keyboard.
+static void KeepAwayPerApp(void) {
+  static _Atomic BOOL away = YES;
+  Class preferences = NSClassFromString(@"TIPreferencesController");
+  SEL read = sel_registerName("boolForPreferenceKey:");
+  SRForward(preferences, read, original, BOOL (*)(id, SEL, NSString *), ^BOOL(id self, NSString *key) {
+    return [key isEqualToString:@"AutomaticMinimizationEnabled"] ? away : original(self, read, key);
+  });
+  SRReplace(preferences, sel_registerName("setAutomaticMinimizationEnabled:"), ^(id self, BOOL enabled) {
+    away = enabled;
+  });
 }
 
 // In landscape the keyboard would stand a point or two off. The window's scene has no settings from SpringBoard, so it takes
@@ -120,8 +129,7 @@ void SRKeyboardStart(void) {
       return CurrentProcess();
     });
   }
-  class_replaceMethod(NSClassFromString(@"UIKeyboardPreferencesController"), NSSelectorFromString(@"automaticMinimizationEnabled"),
-      (IMP)sr_automaticMinimizationEnabled, "B@:");
+  KeepAwayPerApp();
   LearnNoWords();
   TakeKeysAtOnce();
   CorrectInsets();

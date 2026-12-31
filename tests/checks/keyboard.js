@@ -31,6 +31,16 @@ await focus('both', 290);
 await button('Insert 7').tap();
 await expect(field('both')).toHaveValue('7');
 
+// UIKit reads them again when one changes, as happens soon after the first start in a new data folder
+const impl = objc.send('UIKeyboardImpl', 'activeInstance');
+const readPreferences = async () => {
+  objc.send(impl, 'defaultsDidChange');
+  while (objc.send(impl, 'updatingPreferences')) {
+    await app.waitForTimeout(50);
+  }
+};
+await readPreferences();
+
 // last: right after a plain field, iOS 27.2's layout guide leaves the accessory out, in the Simulator too
 await focus('accessory', 50);
 await button('Done').tap();
@@ -48,6 +58,13 @@ if (!await app.waitForIdle({ quiet: 1200, timeout: 6000 })) {
 }
 
 const key = name => app.getByRole('key', { name, exact: true });
+objc.send(impl, 'toggleSoftwareKeyboard');
+await expect(key('q')).toBeVisible();
+await readPreferences();
+await expect(key('q')).toBeVisible();
+objc.send(impl, 'toggleSoftwareKeyboard');
+await expect(app.getByRole('key')).toHaveCount(0);
+
 await app.set({ keyboard: 'software' });
 await key('q').tap();
 await expect(field('plain')).toHaveValue('typedxq');
