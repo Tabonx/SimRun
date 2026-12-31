@@ -1,12 +1,14 @@
 #!/bin/zsh -f
-# check: covers=src/mac/hide.m,src/mac/focus.m,src/mac/pasteboard.m,src/mac/mac,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/simbox/
+# check: covers=src/mac/hide.m,src/mac/leave.m,src/mac/focus.m,src/mac/pasteboard.m,src/mac/mac,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/simbox/
 # check: covers=src/host/skyroomd/device/containers,tests/mac/,tests/apps/mactest/
-# Whatever a macOS app does, a user sees none of its windows, it isn't in front or in the Dock, and their pasteboard stays (docs/macos.md).
+# Whatever a macOS app does, a user sees none of its windows, it isn't in front or in the Dock, and their keyboard, mouse and pasteboard stay theirs (docs/macos.md).
 fail() { echo "FAIL $1"; cat $TMP/watched $TMP/out; exit 1; }
 app=$APPS/MacTest.app
 user_home=$(dscl . -read /Users/$(id -un) NFSHomeDirectory | cut -d' ' -f2)
 probe() { skyroom eval MacTest -p $PROFILE "return String(objc.send('Probe', $1))" > $TMP/out 2>&1; }
 is() { probe $1; [[ $(<$TMP/out) == ${~2} ]] || fail "$1 isn't $2"; }
+# how often an app had the trackpad click
+clicks() { hidutil dump system | grep -c "<string>AppKitActuateWithID<"; }
 logged() {
   for i in {1..100}; do skyroom logs MacTest -p $PROFILE > $TMP/out; grep -q -- "$1" $TMP/out && return; sleep 0.1; done
   fail "the log doesn't say \"$1\""
@@ -23,8 +25,15 @@ plutil -insert CFBundleIdentifier -string com.example.skyroom.other $TMP/Other.a
 plutil -insert LSUIElement -bool true $TMP/Other.app/Contents/Info.plist
 $register -f $TMP/Other.app
 
-$TESTS/macwatch com.example.skyroom.mactest $TMP/watched & watcher=$!
-trap 'kill $watcher 2> /dev/null; $register -u $TMP/Other.app; skyroom quit MacTest -p $PROFILE 2> /dev/null' EXIT
+# for the app to bring to the front
+mkdir -p $TMP/Front.app/Contents/MacOS
+print '#import <AppKit/AppKit.h>\nint main(void) { [NSApplication.sharedApplication setActivationPolicy:NSApplicationActivationPolicyAccessory]; [NSApp run]; }' > $TMP/front.m
+xcrun --sdk macosx clang $TMP/front.m -framework AppKit -o $TMP/Front.app/Contents/MacOS/Front || fail "compile the app for the front"
+sed 's/Other/Front/; s/skyroom.other/skyroom.front/' $TMP/Other.app/Contents/Info.plist > $TMP/Front.app/Contents/Info.plist
+$TMP/Front.app/Contents/MacOS/Front & front=$!
+
+$TESTS/macwatch com.example.skyroom.mactest $TMP/watched $front & watcher=$!
+trap 'kill $watcher $front 2> /dev/null; $register -u $TMP/Other.app; skyroom quit MacTest -p $PROFILE 2> /dev/null' EXIT
 until grep -q watching $TMP/watched 2> /dev/null; do kill -0 $watcher || fail "macwatch"; sleep 0.1; done
 key=$(sed -n 's/^watching //p' $TMP/watched)
 
@@ -36,8 +45,15 @@ probe "'everything'"; probe "'fullScreen'"; probe "'statusItem'"; probe "'sheet'
 logged "modal open panel: 0"
 skyroom eval MacTest -p $PROFILE "await app.waitForIdle(); await sleep(2000)" > /dev/null
 probe "'menu'"
+skyroom eval MacTest -p $PROFILE "await sleep(500)" > /dev/null
+clicked=$(clicks)
+is "'eavesdrop'" "helper false, mask 0, touches false, keyboards false, settings false, services 0, cursor false"
 skyroom eval MacTest -p $PROFILE "await sleep(1500)" > /dev/null
+[[ $(clicks) == $clicked ]] || fail "the trackpad clicked under the user's finger"
 is "'windows'" "visible <6->, key 1, active true"
+
+probe "'drag'"; logged "dragged: 0"
+probe "'bringForward:', $front"
 
 # what others would show for it
 is "'launch:', '$TMP/Other.app'" false; logged "opened: false"

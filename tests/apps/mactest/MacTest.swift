@@ -173,6 +173,76 @@ final class Delegate: NSObject, NSApplicationDelegate {
                                 callback: { _, _, event, _ in Unmanaged.passUnretained(event) }, userInfo: nil)
     return "captured \(captured != 0), warped \(CGEvent(source: nil)!.location == elsewhere), listens \(tap != nil)"
   }
+  // every way to the user's keys and clicks in other apps; the mask is that of the events the window server sends for them
+  @objc static func eavesdrop() -> String {
+    typealias Steal = @convention(c) (UnsafeMutableRawPointer?) -> Int32
+    typealias Mask = @convention(c) (Int32, UnsafeMutablePointer<UInt32>) -> Int32
+    kept.append(NSEvent.addGlobalMonitorForEvents(matching: .any) { print("the user did \($0.type.rawValue)") } as Any)
+    let library = dlopen(skyLight, RTLD_NOW)
+    _ = unsafeBitCast(dlsym(library, "SLPSStealKeyFocus"), to: Steal.self)(nil)
+    let connection = unsafeBitCast(dlsym(library, "SLSMainConnectionID"), to: (@convention(c) () -> Int32).self)()
+    var mask: UInt32 = 0
+    _ = unsafeBitCast(dlsym(library, "SLSGetBackgroundEventMask"), to: Mask.self)(connection, &mask)
+    let devices = IOHIDManagerCreate(nil, 0)
+    IOHIDManagerSetDeviceMatching(devices, [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop, kIOHIDDeviceUsageKey: kHIDUsage_GD_Keyboard] as CFDictionary)
+    let opened = IOHIDManagerOpen(devices, 0)
+    let system = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
+    var settings = io_connect_t(0)
+    let sets = IOServiceOpen(system, mach_task_self_, UInt32(kIOHIDParamConnectType), &settings) == KERN_SUCCESS
+    typealias Client = @convention(c) (CFAllocator?, Int32, CFDictionary?) -> Unmanaged<CFTypeRef>?
+    typealias Services = @convention(c) (CFTypeRef) -> Unmanaged<CFArray>?
+    let kit = UnsafeMutableRawPointer(bitPattern: -2)
+    let client = unsafeBitCast(dlsym(kit, "IOHIDEventSystemClientCreateWithType"), to: Client.self)(nil, 1, nil)?.takeRetainedValue()
+    let services = client.flatMap { unsafeBitCast(dlsym(kit, "IOHIDEventSystemClientCopyServices"), to: Services.self)($0)?.takeRetainedValue() }
+    let touch = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW)
+    let trackpad = unsafeBitCast(dlsym(touch, "MTDeviceCreateDefault"), to: (@convention(c) () -> UnsafeMutableRawPointer?).self)()
+    let touches = trackpad.map { unsafeBitCast(dlsym(touch, "MTDeviceStart"), to: (@convention(c) (UnsafeMutableRawPointer, Int32) -> Int32).self)($0, 0) == 0 } ?? false
+    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    // of the service that sets Caps Lock and shows files in Finder for apps that may not
+    let helper = unsafeBitCast(dlsym(kit, "HIS_XPC_CopyPrimaryKeyboardLanguage"), to: (@convention(c) () -> Unmanaged<CFTypeRef>?).self)()?.takeRetainedValue()
+    return "helper \(helper != nil), mask \(mask), touches \(touches), keyboards \(opened == kIOReturnSuccess), settings \(sets), services \(services.map(CFArrayGetCount) ?? 0), cursor \(cursor(connection, library))"
+  }
+  // whether the user's cursor becomes the app's, which it may ask for from the background; the user may change it meanwhile
+  static func cursor(_ connection: Int32, _ library: UnsafeMutableRawPointer?) -> Bool {
+    typealias Property = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+    _ = unsafeBitCast(dlsym(library, "SLSSetConnectionProperty"), to: Property.self)(connection, connection, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+    let seed = unsafeBitCast(dlsym(library, "SLSCurrentCursorSeed"), to: (@convention(c) () -> Int32).self)
+    return (1...5).allSatisfy { size in
+      let before = seed()
+      NSCursor(image: NSImage(size: NSSize(width: 9 + size, height: 9), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }, hotSpot: .zero).set()
+      usleep(50_000)
+      return seed() != before
+    }
+  }
+  // each way to bring another app to the front, also the one that AppKit takes before there is an NSApp
+  @objc static func bringForward(_ process: Int32) {
+    let other = NSRunningApplication(processIdentifier: process)!, app = NSApp
+    other.activate(options: .activateAllWindows)
+    NSApp = nil
+    other.activate(options: .activateAllWindows)
+    NSApp = app
+    var number = ProcessSerialNumber()
+    typealias Find = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
+    typealias Bring = @convention(c) (UnsafePointer<ProcessSerialNumber>) -> OSStatus
+    let carbon = UnsafeMutableRawPointer(bitPattern: -2)
+    _ = unsafeBitCast(dlsym(carbon, "GetProcessForPID"), to: Find.self)(process, &number)
+    _ = unsafeBitCast(dlsym(carbon, "SetFrontProcess"), to: Bring.self)(&number)
+  }
+  // from the run loop, as a drag may hold up what began it
+  @objc static func drag() {
+    final class Source: NSObject, NSDraggingSource {
+      func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
+      func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) { print("dragged: \(operation.rawValue)") }
+    }
+    let window = NSApp.keyWindow!, source = Source(), item = NSDraggingItem(pasteboardWriter: "dragged" as NSString)
+    kept.append(source)
+    item.setDraggingFrame(NSRect(x: 0, y: 0, width: 20, height: 20), contents: NSImage(named: NSImage.cautionName))
+    let press = NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 9, y: 9), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+    RunLoop.main.perform(inModes: [.common]) {
+      window.contentView!.beginDraggingSession(with: [item], event: press, source: source)
+    }
+  }
   @objc static func play(_ file: String) -> String {
     let engine = AVAudioEngine(), player = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: file))
     _ = engine.mainMixerNode

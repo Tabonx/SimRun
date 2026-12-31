@@ -1,5 +1,6 @@
 #import "mac.h"
 #include <Carbon/Carbon.h>
+#include <IOKit/hidsystem/event_status_driver.h>
 #import <objc/runtime.h>
 
 // What an app would do to the rest of the Mac, where somebody works.
@@ -24,6 +25,117 @@ SR_LEAVE_OUT(SLDisplayRestoreColorSyncSettings)
 SR_LEAVE_OUT(SLWarpMouseCursorPosition)
 SR_LEAVE_OUT(SLDisplayMoveCursorToPoint)
 SR_LEAVE_OUT(SLAssociateMouseAndMouseCursorPosition)
+SR_LEAVE_OUT(SLSCaptureDisplay)
+SR_LEAVE_OUT(SLSWarpCursorPosition)
+SR_LEAVE_OUT(SLSWarpCursorPositionAndKeepObscured)
+SR_LEAVE_OUT(SLSAssociateMouseAndMouseCursorPosition)
+SR_LEAVE_OUT(SLDisplayHideCursor)
+SR_LEAVE_OUT(SLDisplayShowCursor)
+SR_LEAVE_OUT(SLSHideCursor)
+SR_LEAVE_OUT(SLSShowCursor)
+SR_LEAVE_OUT(SLSObscureCursor)
+SR_LEAVE_OUT(SLSRevealCursor)
+SR_LEAVE_OUT(SLSForceShowCursor)
+SR_LEAVE_OUT(SLSForceWaitCursorActive)
+SR_LEAVE_OUT(SLSShieldCursor)
+SR_LEAVE_OUT(SLSUnshieldCursor)
+SR_LEAVE_OUT(SLSCosmeticShieldCursor)
+SR_LEAVE_OUT(SLSSetCursorScale)
+SR_LEAVE_OUT(SLSSetCursorDragLock)
+SR_LEAVE_OUT(SLSSetCursorRegionLock)
+SR_LEAVE_OUT(SLSSetCursorRestrictionMode)
+SR_LEAVE_OUT(SLSSetCursorRestrictionOptions)
+SR_LEAVE_OUT(SLSSetDockCursorOverride)
+SR_LEAVE_OUT(SLSSetRegisteredCursor)
+SR_LEAVE_OUT(SLSSetSystemDefinedCursor)
+SR_LEAVE_OUT(SLSSetSystemDefinedCursorWithSeed)
+SR_LEAVE_OUT(SLSRegisterCursorWithData)
+SR_LEAVE_OUT(SLSRegisterCursorWithImage)
+SR_LEAVE_OUT(SLSRegisterCursorWithImages)
+SR_LEAVE_OUT(SLSRegisterCursorWithImages2)
+SR_LEAVE_OUT(SLSRemoveRegisteredCursor)
+SR_LEAVE_OUT(SLSSetCursorFromData)
+SR_LEAVE_OUT(SLSSetCursorFromPremultipliedDataWithSeed)
+SR_LEAVE_OUT(SLSPackagesSetFindCursorPrefs)
+SR_LEAVE_OUT(SLSPackagesDisableFindCursor)
+
+// The keyboard and the mouse belong to the app the user is in. AppKit takes the keyboard for as long as a menu is open, and asks for the
+// clicks into other apps. The app gets its events from its own queue and needs neither.
+SR_LEAVE_OUT(SLPSStealKeyFocus)
+SR_LEAVE_OUT(SLPSStealKeyFocusOnConnection)
+SR_LEAVE_OUT(SLPSStealKeyFocusReturningID)
+SR_LEAVE_OUT(SLPSReleaseKeyFocus)
+SR_LEAVE_OUT(SLPSReleaseKeyFocusOnConnection)
+SR_LEAVE_OUT(SLPSReleaseKeyFocusWithID)
+SR_LEAVE_OUT(SLPSOverrideKeyRegistration)
+SR_LEAVE_OUT(SLPSUnoverrideKeyRegistration)
+SR_LEAVE_OUT(SLPSRegisterForKey)
+SR_LEAVE_OUT(SLPSRegisterForKeyOnConnection)
+SR_LEAVE_OUT(SLPSBringNextToFront)
+SR_LEAVE_OUT(SLSSetMouseFocusWindow)
+SR_LEAVE_OUT(SLSTakeMouseFocusTracking)
+SR_LEAVE_OUT(SLSSetEventCapture)
+SR_LEAVE_OUT(SLSSetEventCaptureWindowAndMask)
+SR_LEAVE_OUT(SLSTransactionSetEventCapture)
+SR_LEAVE_OUT(SLSSetBackgroundEventMask)
+SR_LEAVE_OUT(SLSSetBackgroundEventMaskAndShape)
+// the trackpad under the user's finger: its clicks and its pressure
+SR_LEAVE_OUT(SLSActuateDeviceWithPattern)
+SR_LEAVE_OUT(SLSSetPressureConfigurationOverride)
+// The sandbox keeps the app from the drivers, where these times come from. They are those of a Mac on which nobody has changed them.
+static double HalfASecond(void) {
+  return 0.5;
+}
+static double Repeat(void) {
+  return 1 / 12.0;
+}
+static NXEventHandle Settings(void) {
+  return 1;
+}
+SR_INTERPOSE(Settings, NXOpenEventStatus)
+SR_INTERPOSE(SRNothing, NXCloseEventStatus)
+SR_INTERPOSE(SRNothing, NXSetKeyRepeatInterval)
+SR_INTERPOSE(SRNothing, NXSetKeyRepeatThreshold)
+SR_INTERPOSE(SRNothing, NXSetClickTime)
+SR_INTERPOSE(HalfASecond, NXClickTime)
+SR_INTERPOSE(HalfASecond, NXKeyRepeatThreshold)
+SR_INTERPOSE(Repeat, NXKeyRepeatInterval)
+
+// A drag follows the user's pointer and ends in the window under it, whosever that is. Here it is cancelled at once.
+typedef void (*DragEnd)(void *drag, OSStatus status, void *context);
+extern OSStatus CoreDragStartDragging(void);
+extern OSStatus CoreDragStartDraggingAsync(void *drag, uint64_t modifiers, uint64_t options, DragEnd end, void *context);
+static OSStatus Drag(void) {
+  return userCanceledErr;
+}
+static OSStatus DragAsync(void *drag, uint64_t modifiers, uint64_t options, DragEnd end, void *context) {
+  CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+    end(drag, userCanceledErr, context);
+  });
+  return noErr;
+}
+SR_INTERPOSE(Drag, CoreDragStartDragging)
+SR_INTERPOSE(DragAsync, CoreDragStartDraggingAsync)
+// what is held down, which anybody can ask
+SR_LEAVE_OUT(SLEventSourceKeyState)
+SR_LEAVE_OUT(SLEventSourceButtonState)
+SR_LEAVE_OUT(SLEventSourceFlagsState)
+SR_LEAVE_OUT(SLSInputKeyState)
+SR_LEAVE_OUT(SLSInputButtonState)
+SR_LEAVE_OUT(SLSInputModifierKeyState)
+extern void SLSGetKeys(uint8_t keys[16]);
+static void NoKeys(uint8_t keys[16]) {
+  if (keys) {
+    memset(keys, 0, 16);
+  }
+}
+SR_INTERPOSE(NoKeys, SLSGetKeys)
+extern int SLSGetCurrentMouseButtonState(int cid, uint32_t *events);
+static int NoButtons(int cid, uint32_t *events) {
+  *events = 1 << kCGEventLeftMouseUp | 1 << kCGEventRightMouseUp;
+  return 0;
+}
+SR_INTERPOSE(NoButtons, SLSGetCurrentMouseButtonState)
 
 // the keyboard: presses in other apps, shortcuts wherever the user is, secure input, the keyboard layout
 SR_LEAVE_OUT(SLEventPost)
@@ -34,6 +146,20 @@ SR_LEAVE_OUT(SLPostMouseEvent)
 SR_LEAVE_OUT(SLPostKeyboardEvent)
 SR_LEAVE_OUT(SLPostScrollWheelEvent)
 SR_LEAVE_OUT(SLInhibitLocalEvents)
+SR_LEAVE_OUT(SLSEventPostEventToPSN)
+SR_LEAVE_OUT(SLPSPostEventRecordTo)
+SR_LEAVE_OUT(SLSPostEvent)
+SR_LEAVE_OUT(SLSPostEventRecord)
+SR_LEAVE_OUT(SLSPostMouseEvent)
+SR_LEAVE_OUT(SLSPostMouseEvents)
+SR_LEAVE_OUT(SLSPostKeyboardEvent)
+SR_LEAVE_OUT(SLSHIDEventRecordReplay)
+SR_LEAVE_OUT(SLSInhibitLocalEvents)
+SR_LEAVE_OUT(SLSSetHotKeyEnabled)
+SR_LEAVE_OUT(SLSSetHotModifierWithExclusion)
+SR_LEAVE_OUT(SLSSetHotModifierWithOptions)
+SR_LEAVE_OUT(SLSSetUnifiedKeyMapping)
+SR_LEAVE_OUT(SLSSetKeyTranslationTableFromPtr)
 SR_LEAVE_OUT(SLSSetHotKey)
 SR_LEAVE_OUT(SLSSetHotKeyWithOptions)
 SR_LEAVE_OUT(SLSSetHotKeyWithExclusion)
@@ -54,6 +180,8 @@ SR_INTERPOSE(SRNothing, TISDisableInputSource)
 
 // what the user types and what is on the screen, for which the window server itself would ask them
 SR_LEAVE_OUT(SLEventTapCreate)
+SR_LEAVE_OUT(SLSEventTapCreate)
+SR_LEAVE_OUT(SLEventTapPostEvent)
 SR_LEAVE_OUT(SLEventTapCreateForPid)
 SR_LEAVE_OUT(SLEventTapCreateForPSN)
 SR_LEAVE_OUT(SLDisplayStreamCreate)
@@ -66,7 +194,12 @@ SR_LEAVE_OUT(SLRequestScreenCaptureAccess)
 SR_LEAVE_OUT(SLRequestListenEventAccess)
 SR_LEAVE_OUT(SLRequestPostEventAccess)
 
-// hiding other apps
+// other apps: which one is in front, and hiding them. AppKit has LaunchServices bring one to the front as long as there is no NSApp.
+SR_LEAVE_OUT(_LSRequestProcessBecomeFrontmost)
+SR_LEAVE_OUT(_LSSetFrontApplication)
+SR_LEAVE_OUT(_LSSetFrontApplicationLong)
+SR_LEAVE_OUT(_LSSetFrontApplicationLongWithCompletion)
+SR_LEAVE_OUT(_LSDonateActivationToken)
 extern CFTypeRef _LSGetCurrentApplicationASN(void);
 extern OSStatus _LSSendNotification(int session, int notification, CFDictionaryRef data, CFTypeRef app, void *more);
 static OSStatus Notify(int session, int notification, CFDictionaryRef data, CFTypeRef app, void *more) {

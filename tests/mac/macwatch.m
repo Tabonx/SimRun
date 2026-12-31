@@ -1,4 +1,5 @@
-// macwatch <bundle ID> <file>: what a user could notice of an app and the services macOS runs for it, looked at all the time until SIGTERM (tests/checks/mac*.sh).
+// macwatch <bundle ID> <file> [<pid>]: what a user could notice of an app and the services macOS runs for it, looked at all the time until SIGTERM (tests/checks/mac*.sh).
+// The process with the pid is an app that only the watched one could bring to the front.
 // The file begins with "watching <key>", the key of a shortcut that no app has for itself. Each line after it is something noticed; the last
 // one tells how often it looked: "samples=<n> gap=<ms>".
 #import <AppKit/AppKit.h>
@@ -38,16 +39,20 @@ static UInt32 FreeKey(void) {
 }
 int main(int argc, char **argv) {
   if (argc < 3) {
-    fprintf(stderr, "usage: macwatch <bundle ID> <file>\n");
+    fprintf(stderr, "usage: macwatch <bundle ID> <file> [<pid>]\n");
     return 2;
   }
   signal(SIGTERM, Stop);
   FILE *out = fopen(argv[2], "w");
   setvbuf(out, NULL, _IOLBF, 0);
   NSString *app = @(argv[1]);
+  pid_t bystander = argc > 3 ? atoi(argv[3]) : -1;
   CFTypeRef (*asnOf)(CFAllocatorRef, pid_t) = dlsym(RTLD_DEFAULT, "_LSASNCreateWithPid");
   CFTypeRef (*about)(int, CFTypeRef, CFStringRef) = dlsym(RTLD_DEFAULT, "_LSCopyApplicationInformationItem");
   CFTypeRef (*front)(int) = dlsym(RTLD_DEFAULT, "_LSCopyFrontApplication");
+  void *skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW);
+  int (*keyboard)(ProcessSerialNumber *, bool *) = dlsym(skyLight, "SLPSGetKeyFocusProcess");
+  OSStatus (*pidOf)(const ProcessSerialNumber *, pid_t *) = dlsym(RTLD_DEFAULT, "GetProcessPID");
   NSInteger pasteboard = NSPasteboard.generalPasteboard.changeCount;
   NSMutableSet<NSNumber *> *before = nil;   // questions of macOS that were there already
   NSMutableDictionary<NSNumber *, NSNumber *> *ours = [NSMutableDictionary dictionary];
@@ -112,6 +117,12 @@ int main(int argc, char **argv) {
           tell(@"in front");
         }
         CFRelease(first);
+      }
+      ProcessSerialNumber typing = { 0 };
+      bool stolen = NO;
+      pid_t typist = 0;
+      if (keyboard(&typing, &stolen) == 0 && pidOf(&typing, &typist) == 0 && (typist == bystander || ours[@(typist)].boolValue)) {
+        tell(typist == bystander ? @"it gives another app what the user types" : @"it gets what the user types");
       }
       if (NSPasteboard.generalPasteboard.changeCount != pasteboard) {   // the user may copy something meanwhile
         pasteboard = NSPasteboard.generalPasteboard.changeCount;
