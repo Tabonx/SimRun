@@ -57,5 +57,9 @@ for (const letter of 'wertyuio') {
   typed += letter;
   expect(await field('plain').value()).toBe(typed);   // at once: the tap waits for its letter
 }
+const { x, y, width, height } = await key('p').boundingBox();
+objc.send('Probe', 'holdKeyboardFor:', 4);   // app.tap, as a locator waits for the keyboard before it taps
+await app.tap(x + width / 2, y + height / 2);
+expect(await field('plain').value()).toBe(typed + 'p');
 await expect(key('Dictate')).toHaveCount(1);
 return 'no keyboard, the app\'s own input views work, and so does the on-screen keyboard';

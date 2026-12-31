@@ -29,7 +29,8 @@ that is in `src/mac`, as [macos.md](macos.md#looking-at-the-app) describes.
 ## Waiting
 
 An action waits for its element, acts, and waits for the UI to settle: 100 ms of a responsive main thread with no pending input,
-transition or request, up to 2 s.
+transition or request, up to 2 s. If the app is still handling the input then, as when the on-screen keyboard is slow to answer,
+the action goes on waiting for the default timeout, and fails after it.
 
 - On the Mac's clock `tap`, `fill`, `type` and `press` return 100 ms after the first new frame, while a highlight may still fade.
   A transition or a request makes them wait for the last frame, as the back button moves on after the transition coordinator is

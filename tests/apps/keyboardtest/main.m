@@ -4,6 +4,25 @@
 // `-focus plain|inputView|accessory|both` focuses a field at launch.
 #import <UIKit/UIKit.h>
 
+@interface NSObject (KeyboardTasks)
++ (id)activeInstance;
+- (id)taskQueue;
+- (void)addTask:(void (^)(id context))task;
+- (void)returnExecutionToParent;
+@end
+@interface Probe : NSObject
+@end
+@implementation Probe
+// The keyboard handles nothing else meanwhile, as when its daemon is slow to answer.
++ (void)holdKeyboardFor:(double)seconds {
+  [[[NSClassFromString(@"UIKeyboardImpl") activeInstance] taskQueue] addTask:^(id context) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      [context returnExecutionToParent];
+    });
+  }];
+}
+@end
+
 @interface VC : UIViewController
 @property UILabel *status, *taps;
 @property NSMutableDictionary<NSString *, UITextField *> *fields;
