@@ -145,7 +145,18 @@ internal.stir = () => {
 // After an input the frames of an animation don't count for long: `patience` ms after the first new one the wait is over,
 // unless a transition or a request asks for a still picture. A look at the screen is more patient than the next action, to
 // have in it what the app does a moment later.
-internal.waitForInput = () => native.clock.own ? internal.waitForIdle() : quietened({}, 100);
+// But it never ends before the app has handled the input: a key's letter comes only once the keyboard's daemon has answered.
+internal.waitForInput = async () => {
+  const settle = () => native.clock.own ? internal.waitForIdle() : quietened({}, 100);
+  if (await settle() || !native.ui.handlingInput()) {
+    return;
+  }
+  const { timeout } = internal.defaults;
+  if (!(await internal.poll(() => ({ done: !native.ui.handlingInput() }), timeout, 16)).done) {
+    throw new Error(`the app is still handling the input after ${timeout} ms`);
+  }
+  await settle();
+};
 internal.waitForLook = () => still?.shown ? quietened({ resume: true }, 300) : undefined;
 internal.waitForSnapshot = () => internal.waitForLook() ?? internal.waitForIdle({ resume: true });
 const quietened = async ({ quiet = 100, timeout = 2000, resume = false } = {}, patience = Infinity) => {
