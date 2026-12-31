@@ -103,6 +103,8 @@ $(eval $(call shim,lsd,,-framework Foundation))
 $(eval $(call shim,storekitd,$(COMMON),-framework Foundation -lsqlite3))
 # runningboardd, beside an app's SpringBoard (docs/springboard.md)
 $(eval $(call shim,runningboardd,$(COMMON),-framework Foundation))
+# linkd, beside an app's SpringBoard: an index of only that app
+$(eval $(call shim,linkd,,-framework Foundation))
 # sharingd, which would look for extensions without an end
 $(eval $(call shim,sharingd,,-framework Foundation))
 # contactsd and assetsd: what they would ask tccd

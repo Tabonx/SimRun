@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: slow
-# check: covers=src/sim/shims/widgets/,src/sim/shims/runningboardd/,src/sim/shims/app/system/widgets.m
+# check: covers=src/sim/shims/widgets/,src/sim/shims/runningboardd/,src/sim/shims/linkd/,src/sim/shims/app/system/widgets.m
 # Two profiles of an app side by side: each Home Screen has the widget of its own profile, and the extension its app's groups
 # (docs/springboard.md).
 set -e

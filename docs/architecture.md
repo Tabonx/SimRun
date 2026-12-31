@@ -125,7 +125,7 @@ The checks of a folder name it in `covers=`, by which `make check CHANGED=1` pic
 | `src/sim/simstore/`, `shims/storekitd/` | test purchases | [system.md](system.md#purchases) |
 | `src/sim/shims/template/` | launch templates | [launch.md](launch.md) |
 | `src/sim/shims/determinism/`, `app/http/` | clock, seeds, recorded network | [determinism.md](determinism.md) |
-| `src/sim/shims/widgets/`, `app/springboard/`, `runningboardd/`, `lsd/` | widgets and the runtime's SpringBoard | [springboard.md](springboard.md) |
+| `src/sim/shims/widgets/`, `app/springboard/`, `runningboardd/`, `linkd/`, `lsd/` | widgets and the runtime's SpringBoard | [springboard.md](springboard.md) |
 | `src/sim/shims/locationd/`, `tccd/`, `sharingd/`, `app/system/` | what iOS does to an app | [system.md](system.md) |
 | `src/sim/shims/containermanagerd/`, `cfprefsd/` | app groups, preferences | [simns.md](simns.md) |
 | `src/sim/shims/app/scenes/` | the app's scene | [scenes.md](scenes.md) |

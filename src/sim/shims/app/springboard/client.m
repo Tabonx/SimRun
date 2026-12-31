@@ -129,10 +129,11 @@ pid_t SRSpringBoardDaemon(NSString *label) {
   [NSFileManager.defaultManager removeItemAtPath:home error:NULL];
   mach_port_t unused = MACH_PORT_NULL;
   NSMutableArray *environment = [NSMutableArray arrayWithObject:[@"XPC_SERVICE_NAME=" stringByAppendingString:label]];
+  NSString *insert = @{ @"com.apple.runningboardd": @"xpcservices.dylib:runningboardd.dylib", @"com.apple.linkd": @"xpcservices.dylib:linkd.dylib" }[label];
   if ([label isEqual:@"com.apple.chronod"]) {
     [environment addObject:[@"SIMULATOR_SHARED_RESOURCES_DIRECTORY=" stringByAppendingString:home]];
   }
-  pid_t pid = Start(Load(label), SRRoleDaemon, [label isEqual:@"com.apple.runningboardd"] ? "xpcservices.dylib:runningboardd.dylib" : "xpcservices.dylib", home, environment, &unused);
+  pid_t pid = Start(Load(label), SRRoleDaemon, (insert ?: @"xpcservices.dylib").UTF8String, home, environment, &unused);
   if (pid > 0) {
     SRWatchHelper(pid, YES);
   }

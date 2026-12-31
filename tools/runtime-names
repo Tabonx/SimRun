@@ -20,7 +20,7 @@ def binaries(runtime, platform):
         dyld = Path('/Library/Developer/CoreSimulator/Caches/dyld') / host / (runtime['identifier'] + '.' + runtime['buildversion'])
     yield dyld / base
     yield from dyld.glob(base + '.[0-9]*')
-    for daemon in 'backboardd containermanagerd locationd lsd runningboardd sharingd'.split():
+    for daemon in 'backboardd containermanagerd linkd locationd lsd runningboardd sharingd'.split():
         yield root / 'usr/libexec' / daemon
     yield library / 'Frameworks/StoreKit.framework/Support/storekitd'
     yield library / 'PrivateFrameworks/TCC.framework/Support/tccd'
