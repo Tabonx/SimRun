@@ -117,7 +117,7 @@ The sandbox is there for mistakes, not for apps you don't trust.
 - Every permission is denied without a question: camera, microphone, location, calendars, notifications and so on.
 - A service of macOS that `isolateMacApp` doesn't list isn't there for the app. If one shows nothing, asks nothing and keeps nothing
   for the user, add it. `log show --predicate 'sender == "Sandbox"'` names what an app was denied.
-- Links, documents and Apple events for other apps go nowhere.
+- Links, documents and Apple events for other apps go nowhere. The log has what the app asked Finder to show.
 - Media of a web view plays, muted, once the app itself resumes it with `setAllMediaPlaybackSuspended(false)` more often than it has
   suspended it. The page then gets the media keys.
 - WebKit's processes keep folders named after the app in the user's temporary folder.

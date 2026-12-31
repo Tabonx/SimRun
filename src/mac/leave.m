@@ -209,6 +209,23 @@ static OSStatus Notify(int session, int notification, CFDictionaryRef data, CFTy
 SR_INTERPOSE(Notify, _LSSendNotification)
 SR_LEAVE_OUT(SLPSPostHideReq)
 
+// AppKit asks Finder through a service. The sandbox denies it, and AppKit would say so in an alert that holds up the app.
+static void AskedFinder(NSArray<NSString *> *files) {
+  fprintf(stderr, "skyroom: the app asked Finder to show %s\n", [files componentsJoinedByString:@", "].UTF8String);
+}
+void SRMacRefuseWhatLeaves(void) {
+  Method show = class_getInstanceMethod(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:));
+  method_setImplementation(show, imp_implementationWithBlock(^(NSWorkspace *workspace, NSArray<NSURL *> *files) {
+    AskedFinder([files valueForKey:@"path"]);
+  }));
+  Method select = class_getInstanceMethod(NSWorkspace.class, @selector(selectFile:inFileViewerRootedAtPath:));
+  method_setImplementation(select, imp_implementationWithBlock(^BOOL(NSWorkspace *workspace, NSString *file, NSString *folder) {
+    NSString *path = (file ?: folder).stringByExpandingTildeInPath;
+    AskedFinder(@[ path ?: @"nothing" ]);
+    return path && [NSFileManager.defaultManager fileExistsAtPath:path];
+  }));
+}
+
 // Downloads that go on without the app: nsurlsessiond would put their files into the user's home. The app loads them itself. WebKit's
 // processes start only for an app that may reach nsurlsessiond, so the sandbox can't keep it away.
 void SRMacLoadItself(void) {

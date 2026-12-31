@@ -63,6 +63,7 @@ __attribute__((constructor)) static void Start(void) {
     HoldAssertions();
     LeaveOutPasswords();
     SRMacLoadItself();
+    SRMacRefuseWhatLeaves();
     // else macOS slows down an app that nobody sees, and quits it, also with a SIGKILL
     static id activity;
     activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"SkyRoom runs it"];

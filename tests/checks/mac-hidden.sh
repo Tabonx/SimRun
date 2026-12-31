@@ -58,6 +58,7 @@ probe "'bringForward:', $front"
 # what others would show for it
 is "'launch:', '$TMP/Other.app'" false; logged "opened: false"
 is "'tellFinder'" "-*"
+is "'showInFinder'" true; logged "asked Finder to show /bin/ls, /bin/sh"; logged "asked Finder to show /bin/cat"; logged "asked Finder to show /bin$"
 probe "'askToFilm'"; logged "camera: false"
 probe "'askToNotify'"; logged "notifications: false"
 probe "'askForTheRest'"; logged "calendars: false"; logged "reminders: false"

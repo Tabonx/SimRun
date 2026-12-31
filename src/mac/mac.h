@@ -49,6 +49,7 @@ void SRMacFocus(void);
 void SRMacTick(void);
 void SRMacSilenceWebViews(void);
 void SRMacLoadItself(void);
+void SRMacRefuseWhatLeaves(void);
 void SRMacServe(mach_port_t host);  // once the app has launched
 
 @class JSValue;

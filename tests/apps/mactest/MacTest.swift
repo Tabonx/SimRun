@@ -132,6 +132,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
     NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: app), configuration: .init()) { print("opened: \($0 != nil)", $1.map { "\($0)" } ?? "") }
     return "\(NSWorkspace.shared.open(URL(fileURLWithPath: app)))"
   }
+  @objc static func showInFinder() -> Bool {
+    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: "/bin/ls"), URL(fileURLWithPath: "/bin/sh")])
+    return NSWorkspace.shared.selectFile("/bin/cat", inFileViewerRootedAtPath: "") && NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: "/bin")
+      && !NSWorkspace.shared.selectFile("/bin/missing", inFileViewerRootedAtPath: "")
+  }
   @objc static func tellFinder() -> String {
     var error: NSDictionary?
     _ = NSAppleScript(source: "tell application \"Finder\" to activate")!.executeAndReturnError(&error)
