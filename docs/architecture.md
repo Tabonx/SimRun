@@ -100,46 +100,46 @@ unused while Simulator or Device Hub is open. Quitting Device Hub shuts down eve
 
 ## Where things are
 
-Checks are run with `make check CHECK="…"` ([checks.md](checks.md)). `CHANGED=1` picks them for you.
+The checks of a folder name it in `covers=`, by which `make check CHANGED=1` picks them ([checks.md](checks.md)).
 
-| Folder | Purpose | Checks | Doc |
-|---|---|---|---|
-| `include/` | the protocols between the processes | all | the headers |
-| `src/host/skyroom/` | the command line | cli | [reference.md](reference.md) |
-| `src/host/skyroom/build/`, `reload/` | `skyroom build`, `skyroom reload` | build reload | [build.md](build.md), [hot-reload.md](hot-reload.md) |
-| `src/host/skyroom/capture/` | `skyroom capture` | capture | [capture.md](capture.md) |
-| `src/host/skyroom/test/`, `src/sim/shims/xctest/` | `skyroom test` | xctest | [xctest.md](xctest.md) |
-| `src/host/running/` | finding every SkyRoom and simulator | everything hub | above |
-| `src/host/simbox/`, `skyroomd/isolation/` | `--sandbox`, the sandbox of macOS apps | isolation mac | [reference.md](reference.md#sandbox) |
-| `src/host/skyroomd/server/` | requests, launches, profiles, records | launches runs launch profiles stress | above |
-| `src/host/skyroomd/session/` | an app's window, frames, input, templates | window launch | [launch.md](launch.md) |
-| `src/host/skyroomd/apps/`, `device/` | builds, device builds, runtimes, devices | apps first-launch | above |
-| `src/host/skyroomd/interface/`, `hub/`, `run/` | menu bar, settings, all runs, app pages, the Run sheet | hub-page hub run-sheet app-page menu-bar runs | above |
-| `src/host/skyroomd/inspector/` | the inspector's tabs | conditions layers | [inspect.md](inspect.md) |
-| `src/host/skyroomd/crash/` | why an app died | crash | [reference.md](reference.md#crashes) |
-| `src/host/skyroomd/sim2host/` | the Mac's GPU, pasteboard, panels, sensors, cameras for apps | pasteboard camera motion documents | the module's |
-| `src/sim/simns/` | the stand-in for launchd_sim | daemons containers | [simns.md](simns.md) |
-| `src/sim/simfb/`, `shims/app/render/`, `shims/xpcservices/` | display, render server, shader compiler | still unwatched | [render.md](render.md) |
-| `src/sim/simshell/` | asks SpringBoard for a device's metrics | metrics | [fidelity.md](fidelity.md#the-devices-metrics) |
-| `src/sim/simstore/`, `shims/storekitd/` | test purchases | system | [system.md](system.md#purchases) |
-| `src/sim/shims/template/` | launch templates | launch conformances | [launch.md](launch.md) |
-| `src/sim/shims/determinism/`, `app/http/` | clock, seeds, recorded network | determinism network | [determinism.md](determinism.md) |
-| `src/sim/shims/widgets/`, `app/springboard/`, `runningboardd/`, `lsd/` | widgets and the runtime's SpringBoard | springboard home widgets | [springboard.md](springboard.md) |
-| `src/sim/shims/locationd/`, `tccd/`, `sharingd/`, `app/system/` | what iOS does to an app | system share | [system.md](system.md) |
-| `src/sim/shims/containermanagerd/`, `cfprefsd/` | app groups, preferences | containers | [simns.md](simns.md) |
-| `src/sim/shims/app/scenes/` | the app's scene | hello | [scenes.md](scenes.md) |
-| `src/sim/shims/app/backboard/` | what backboardd and FrontBoard tell UIKit: display, endpoints, keyboard focus | hello input keyboard springboard | [scenes.md](scenes.md#what-else-a-launch-needs), [hid.md](hid.md#what-typing-needs-from-the-missing-daemons) |
-| `src/sim/shims/app/hid/`, `textinput/` | touches, trackpad, keys, text | input keyboard | [hid.md](hid.md), [textinput.md](textinput.md) |
-| `src/sim/shims/app/settings/`, `statusbar/`, `keyboard/` | `skyroom set`, status bar, on-screen keyboard | animations keyboard | [fidelity.md](fidelity.md) |
-| `src/mac/` | what is inserted into a macOS app: hides it, moves its data, runs scripts | mac | [macos.md](macos.md) |
-| `src/script/` | `skyroom eval`: the engine and its JavaScript, for any platform | cli showcase playwright determinism | [scripting.md](scripting.md) |
-| `src/sim/shims/app/script/` | what it does in an iOS app | showcase swiftui overlays | [scripting.md](scripting.md) |
-| `src/sim/shims/app/reload/`, `swift/` | code into a running app, conformances | reload conformances | [hot-reload.md](hot-reload.md) |
-| `src/sim/shims/app/webkit/`, `webinspectord/` | web views | webview | [webkit.md](webkit.md) |
-| `src/sim/shims/app/pboard/`, `drag/`, `docpicker/` | pasteboard, drags, file pickers | pasteboard documents overlays | [pasteboard.md](pasteboard.md), [dragdrop.md](dragdrop.md), [docpicker.md](docpicker.md) |
-| `src/sim/shims/app/audio/`, `tcc/`, `camera/`, `motion/` | sound, permissions, sensors | mute camera motion | [microphone.md](microphone.md), [camera.md](camera.md), [motion.md](motion.md) |
-| `src/sim/shims/app/keychain/` | the fake keychain | keychain | [keychain.md](keychain.md) |
-| `tests/`, `tools/` | checks and test apps; `sandbox`, `publish`, `crash.py` | | [checks.md](checks.md) |
+| Folder | Purpose | Doc |
+|---|---|---|
+| `include/` | the protocols between the processes | the headers |
+| `src/host/skyroom/` | the command line | [reference.md](reference.md) |
+| `src/host/skyroom/build/`, `reload/` | `skyroom build`, `skyroom reload` | [build.md](build.md), [hot-reload.md](hot-reload.md) |
+| `src/host/skyroom/capture/` | `skyroom capture` | [capture.md](capture.md) |
+| `src/host/skyroom/test/`, `src/sim/shims/xctest/` | `skyroom test` | [xctest.md](xctest.md) |
+| `src/host/running/` | finding every SkyRoom and simulator | above |
+| `src/host/simbox/`, `skyroomd/isolation/` | `--sandbox`, the sandbox of macOS apps | [reference.md](reference.md#sandbox) |
+| `src/host/skyroomd/server/` | requests, launches, profiles, records | above |
+| `src/host/skyroomd/session/` | an app's window, frames, input, templates | [launch.md](launch.md) |
+| `src/host/skyroomd/apps/`, `device/` | builds, device builds, runtimes, devices | above |
+| `src/host/skyroomd/interface/`, `hub/`, `run/` | menu bar, settings, all runs, app pages, the Run sheet | above |
+| `src/host/skyroomd/inspector/` | the inspector's tabs | [inspect.md](inspect.md) |
+| `src/host/skyroomd/crash/` | why an app died | [reference.md](reference.md#crashes) |
+| `src/host/skyroomd/sim2host/` | the Mac's GPU, pasteboard, panels, sensors, cameras for apps | the module's |
+| `src/sim/simns/` | the stand-in for launchd_sim | [simns.md](simns.md) |
+| `src/sim/simfb/`, `shims/app/render/`, `shims/xpcservices/` | display, render server, shader compiler | [render.md](render.md) |
+| `src/sim/simshell/` | asks SpringBoard for a device's metrics | [fidelity.md](fidelity.md#the-devices-metrics) |
+| `src/sim/simstore/`, `shims/storekitd/` | test purchases | [system.md](system.md#purchases) |
+| `src/sim/shims/template/` | launch templates | [launch.md](launch.md) |
+| `src/sim/shims/determinism/`, `app/http/` | clock, seeds, recorded network | [determinism.md](determinism.md) |
+| `src/sim/shims/widgets/`, `app/springboard/`, `runningboardd/`, `lsd/` | widgets and the runtime's SpringBoard | [springboard.md](springboard.md) |
+| `src/sim/shims/locationd/`, `tccd/`, `sharingd/`, `app/system/` | what iOS does to an app | [system.md](system.md) |
+| `src/sim/shims/containermanagerd/`, `cfprefsd/` | app groups, preferences | [simns.md](simns.md) |
+| `src/sim/shims/app/scenes/` | the app's scene | [scenes.md](scenes.md) |
+| `src/sim/shims/app/backboard/` | what backboardd and FrontBoard tell UIKit: display, endpoints, keyboard focus | [scenes.md](scenes.md#what-else-a-launch-needs), [hid.md](hid.md#what-typing-needs-from-the-missing-daemons) |
+| `src/sim/shims/app/hid/`, `textinput/` | touches, trackpad, keys, text | [hid.md](hid.md), [textinput.md](textinput.md) |
+| `src/sim/shims/app/settings/`, `statusbar/`, `keyboard/` | `skyroom set`, status bar, on-screen keyboard | [fidelity.md](fidelity.md) |
+| `src/mac/` | what is inserted into a macOS app: hides it, moves its data, runs scripts | [macos.md](macos.md) |
+| `src/script/` | `skyroom eval`: the engine and its JavaScript, for any platform | [scripting.md](scripting.md) |
+| `src/sim/shims/app/script/` | what it does in an iOS app | [scripting.md](scripting.md) |
+| `src/sim/shims/app/reload/`, `swift/` | code into a running app, conformances | [hot-reload.md](hot-reload.md) |
+| `src/sim/shims/app/webkit/`, `webinspectord/` | web views | [webkit.md](webkit.md) |
+| `src/sim/shims/app/pboard/`, `drag/`, `docpicker/` | pasteboard, drags, file pickers | [pasteboard.md](pasteboard.md), [dragdrop.md](dragdrop.md), [docpicker.md](docpicker.md) |
+| `src/sim/shims/app/audio/`, `tcc/`, `camera/`, `motion/` | sound, permissions, sensors | [microphone.md](microphone.md), [camera.md](camera.md), [motion.md](motion.md) |
+| `src/sim/shims/app/keychain/` | the fake keychain | [keychain.md](keychain.md) |
+| `tests/`, `tools/` | checks and test apps; `sandbox`, `publish`, `crash.py` | [checks.md](checks.md) |
 
 Every inserted library is loaded in more processes than the app. Interposers are live wherever it is loaded, so each asks
 `SRModuleOn` first. Rebuilding while SkyRoom is open is safe, but the old server shows no file panels until it is restarted
