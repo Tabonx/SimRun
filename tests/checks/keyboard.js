@@ -14,6 +14,9 @@ const focus = async (name, guide) => {
 
 // before any key is pressed: the first hardware key makes UIKit put the keyboard away by itself
 await focus('plain', 34);
+await app.waitForTimeout(1000);   // or the next tap would make it a double tap
+await focus('plain', 34);
+await expect(app.getByRole('key')).toHaveCount(0);
 await button('Bottom').tap();
 await expect(app.getByTestId('taps')).toHaveText('1 taps');
 await field('plain').fill('typed');
