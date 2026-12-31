@@ -47,6 +47,14 @@ await throwsMatching(() => page.setDefaultTimeout(), /a timeout is a number of m
 await throwsMatching(() => expect(toggle).toHaveCount('1', { timeout: 100 }), /expected: "1" elements/);
 await throwsMatching(() => page.tap('A toggle'), /takes points on the screen, not "A toggle"/);
 await throwsMatching(() => page.swipe(200, 600), /takes points on the screen/);
+const dark = async () => objc.send(objc.send(objc.send('UIScreen', 'mainScreen'), 'traitCollection'), 'userInterfaceStyle') === 2;
+await page.emulateMedia({ colorScheme: 'dark' });
+expect(await dark()).toBe(true);
+await page.emulateMedia({ colorScheme: null });
+expect(await dark()).toBe(false);
+for (const media of [undefined, {}, { colorScheme: 'blue' }, { colorScheme: 'dark', media: 'print' }]) {
+  await throwsMatching(() => page.emulateMedia(media), /emulateMedia takes/);
+}
 for (const settings of ['appearance=dark', null, undefined, {}]) {
   await throwsMatching(() => page.set(settings), /takes the settings and their values/);
 }

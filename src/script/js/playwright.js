@@ -64,6 +64,12 @@ page.locator = selector => {
                   'on a web page too');
 };
 page.getByPlaceholder = (text, options) => locators.getByPlaceholder(text, options);
+page.emulateMedia = async ({ colorScheme, ...rest } = {}) => {
+  if (![null, 'light', 'dark'].includes(colorScheme) || Object.keys(rest).length) {
+    throw new TypeError('emulateMedia takes { colorScheme: "light" }, "dark" or null for what it was. app.set has the rest');
+  }
+  await page.app.set({ appearance: colorScheme ?? 'default' });
+};
 page.waitForTimeout = ms => internal.sleep(ms);
 page.goBack = async () => {
   const button = locators.getByTestId('BackButton').first();

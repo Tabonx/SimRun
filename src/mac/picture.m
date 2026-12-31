@@ -42,7 +42,7 @@ static NSDictionary *Capture(void) {
     }
     usleep(50000);
   }
-  return @{ @"error": @"the window server gives no picture of its windows" };
+  return @{ @"error": @"the window server gives no picture of its windows: one reaches over the edge of the display or doesn't stop moving" };
 }
 
 void SRMacPicture(mach_port_t reply) {

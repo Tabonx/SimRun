@@ -50,7 +50,7 @@ static CGContextRef bitmap(void *pixels, size_t width, size_t height, size_t row
   CGColorSpaceRelease(srgb);
   return context;
 }
-static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString *type, double own, double scale) {
+static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString *type, double own, double scale, BOOL windows) {
   size_t width = size.width, height = size.height, n = lround(own / scale);
   uint8_t *small = NULL;
   if (n > 1 && fabs(own / scale - n) < 0.01) {
@@ -75,7 +75,7 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
   }
   NSData *data;
   if ([type isEqualToString:@"public.png"]) {
-    data = SRPNG(pixels, width, height, rowBytes, scale);
+    data = SRPNG(pixels, width, height, rowBytes, scale, windows);
   } else {
     CGContextRef context = bitmap(pixels, width, height, rowBytes);
     CGImageRef image = CGBitmapContextCreateImage(context);
@@ -92,14 +92,14 @@ static NSData *image_of(uint8_t *pixels, CGSize size, size_t rowBytes, NSString 
 }
 
 // The part of the picture that `clip` leaves, or why there is none.
-static NSData *part_of(uint8_t *pixels, CGSize size, size_t rowBytes, double own, NSString *type, double *scale, CGRect clip, NSString **why) {
+static NSData *part_of(uint8_t *pixels, CGSize size, size_t rowBytes, double own, NSString *type, double *scale, CGRect clip, BOOL windows, NSString **why) {
   CGRect all = { CGPointZero, size }, in = CGRectIsNull(clip) ? all : CGRectIntersection(all, CGRectIntegral(CGRectApplyAffineTransform(clip, CGAffineTransformMakeScale(own, own))));
   if (CGRectIsEmpty(in)) {
     *why = @"nothing of the screen is in the clip";
     return nil;
   }
   *scale = *scale > 0 ? MIN(*scale, own) : own;
-  return image_of(pixels + (size_t)in.origin.y * rowBytes + (size_t)in.origin.x * 4, in.size, rowBytes, type, own, *scale);
+  return image_of(pixels + (size_t)in.origin.y * rowBytes + (size_t)in.origin.x * 4, in.size, rowBytes, type, own, *scale, windows);
 }
 
 - (void)takeScreenshot:(NSString *)type scale:(double)scale clip:(CGRect)clip then:(void (^)(NSData *, double, NSString *))done {
@@ -128,7 +128,7 @@ static NSData *part_of(uint8_t *pixels, CGSize size, size_t rowBytes, double own
       NSString *why = @"its frame can't be read";
       double scale = asked;
       if (IOSurfaceGetPixelFormat(surface) == 'BGRA' && IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL) == kIOReturnSuccess) {
-        data = part_of(IOSurfaceGetBaseAddress(surface), size, IOSurfaceGetBytesPerRow(surface), own, type, &scale, clip, &why);
+        data = part_of(IOSurfaceGetBaseAddress(surface), size, IOSurfaceGetBytesPerRow(surface), own, type, &scale, clip, NO, &why);
         IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
       }
       release();
@@ -169,7 +169,7 @@ static NSDictionary *ask_for_picture(mach_port_t app) {
     NSMutableData *pixels = [picture[@"pixels"] mutableCopy];
     double width = [picture[@"width"] doubleValue], height = [picture[@"height"] doubleValue], scale = asked;
     NSString *why = picture[@"error"];
-    NSData *image = why ? nil : part_of(pixels.mutableBytes, CGSizeMake(width, height), (size_t)width * 4, [picture[@"scale"] doubleValue], type, &scale, clip, &why);
+    NSData *image = why ? nil : part_of(pixels.mutableBytes, CGSizeMake(width, height), (size_t)width * 4, [picture[@"scale"] doubleValue], type, &scale, clip, YES, &why);
     done(image, scale, why);
   });
 }

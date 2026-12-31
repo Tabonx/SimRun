@@ -7,7 +7,7 @@ static mach_port_t gHost;
 
 static NSString *const kNative = @"((native, there) => {"
   "  const missing = () => {"
-  "    throw new Error('This works only in iOS apps so far. In a macOS app a script has no settings, clock, network and web pages');"
+  "    throw new Error('This works only in iOS apps so far. In a macOS app a script has no clock, network and web pages');"
   "  };"
   "  there.network = { available: true, inFlight: () => false, router: ask => ask && missing() };"
   "  native.openedURLs = there.openedURLs;"
@@ -20,9 +20,11 @@ void SRInstallPlatformBindings(JSValue *native) {
   JSValue *there = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   there[@"ax"] = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   there[@"ui"] = [SRJSValueClass() valueWithNewObjectInContext:native.context];
+  there[@"settings"] = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   SRMacInstallAX(there[@"ax"]);
   SRMacInstallUI(there[@"ui"]);
   SRMacInstallInput(there[@"ui"]);
+  SRMacInstallSettings(there[@"settings"]);
   there[@"openedURLs"] = ^JSValue *(void) {
     NSMutableArray *opened = [NSMutableArray array];
     for (NSString *url in SRMacOpenedURLs()) {

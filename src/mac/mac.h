@@ -11,6 +11,7 @@
 //   icloud.m     iCloud, signed out
 //   focus.m      which of its windows is key
 //   ticks.m      its animations while the display sleeps
+//   settings.m   its appearance
 //   ui.m         how large its screen is and whether it still draws, for a script
 //   input.m      the mouse and the keyboard of a script
 //   ax.m         its accessibility elements, for a script
@@ -48,6 +49,7 @@ NSDictionary *SRMacEntitlements(void);   // the app's, not those of the copy tha
 void SRMacSignOutOfICloud(void);
 void SRMacFocus(void);
 void SRMacTick(void);
+void SRMacStartSettings(void);
 void SRMacSilenceWebViews(void);
 void SRMacLoadItself(void);
 void SRMacRefuseWhatLeaves(void);
@@ -60,6 +62,7 @@ CGRect SRMacBounds(void);                  // the rectangle around them: where i
 void SRMacPicture(mach_port_t reply);      // to a send-once right, which this uses up; any thread
 void SRMacInstallUI(JSValue *ui);
 void SRMacInstallInput(JSValue *ui);
+void SRMacInstallSettings(JSValue *settings);
 void SRMacTakeInput(void);
 void SRMacNothingCame(NSString *why);      // of the last input
 void SRMacTakeShortcuts(void);

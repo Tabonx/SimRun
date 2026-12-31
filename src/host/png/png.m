@@ -16,6 +16,7 @@ typedef struct __attribute__((packed)) {
   uint8_t metres;
 } Density;
 #define kStripsChunk "stRP"   // ours: each IDAT is a strip that can be read without the others. Editors have to drop it
+#define kWindowsChunk "wiND"  // ours: the picture is of windows
 static const Header kKind = { .depth = 8, .color = 2 };
 
 static size_t strip_start(size_t height, size_t i) {
@@ -58,7 +59,7 @@ static void append_chunk(NSMutableData *png, const char *type, NSData *data) {
   [png appendBytes:&crc length:4];
 }
 
-NSData *SRPNG(const uint8_t *bgra, size_t width, size_t height, size_t rowBytes, double scale) {
+NSData *SRPNG(const uint8_t *bgra, size_t width, size_t height, size_t rowBytes, double scale, BOOL windows) {
   size_t line = 1 + width * 3;
   uint8_t *blank = calloc(width, 4);
   NSMutableArray<NSMutableData *> *strips = [NSMutableArray array];
@@ -106,6 +107,9 @@ NSData *SRPNG(const uint8_t *bgra, size_t width, size_t height, size_t rowBytes,
   append_chunk(png, "sRGB", [NSData dataWithBytes:"\0" length:1]);
   append_chunk(png, "pHYs", [NSData dataWithBytes:&density length:sizeof density]);
   append_chunk(png, kStripsChunk, NSData.data);
+  if (windows) {
+    append_chunk(png, kWindowsChunk, NSData.data);
+  }
   for (NSData *strip in strips) {
     append_chunk(png, "IDAT", strip);
   }
@@ -113,12 +117,12 @@ NSData *SRPNG(const uint8_t *bgra, size_t width, size_t height, size_t rowBytes,
   return png;
 }
 
-uint8_t *SRPNGPixels(NSData *png, size_t *width, size_t *height, double *scale) {
+uint8_t *SRPNGPixels(NSData *png, size_t *width, size_t *height, double *scale, BOOL *windows) {
   const uint8_t *bytes = png.bytes, *strips[kStrips] = {}, **stripAt = strips;
   size_t lengths[kStrips] = {}, *lengthOf = lengths, found = 0;
   Header header = {};
   Density density = {};
-  BOOL ours = NO;
+  BOOL ours = NO, ofWindows = NO;
   for (size_t at = 8; at + 12 <= png.length;) {
     uint32_t length;
     memcpy(&length, bytes + at, 4);
@@ -133,6 +137,8 @@ uint8_t *SRPNGPixels(NSData *png, size_t *width, size_t *height, double *scale) 
       memcpy(&density, data, length);
     } else if (!memcmp(type, kStripsChunk, 4)) {
       ours = YES;
+    } else if (!memcmp(type, kWindowsChunk, 4)) {
+      ofWindows = YES;
     } else if (!memcmp(type, "IDAT", 4) && found < kStrips) {
       strips[found] = data;
       lengths[found++] = length;
@@ -169,6 +175,7 @@ uint8_t *SRPNGPixels(NSData *png, size_t *width, size_t *height, double *scale) 
   *width = w;
   *height = h;
   *scale = ntohl(density.x) * 0.0254 / 72;
+  *windows = ofWindows;
   return pixels;
 }
 

@@ -3,12 +3,16 @@
 #import "server.h"
 #import "apps/maccopy.h"
 
+static NSString *Variable(NSDictionary *run, NSString *name) {
+  return run[@"variables"][name] ?: SRValuesOf(run[@"env"], name).lastObject;
+}
+
 static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
   NSDictionary<NSString *, NSString *> *fields = @{
-    @"runtime": @"--runtime", @"device": @"--device", @"pick": @"--pick", @"launch": @"--open-url", @"waitFor": @"--wait-for",
+    @"runtime": @"--runtime", @"device": @"--device", @"pick": @"--pick", @"launch": @"--open-url",
     @"data": @"a saved state",
   }, *variables = @{
-    @"SANDBOX": @"--sandbox", @"RELOAD": @"--reload", @"SKYROOM_SETTINGS": @"--set", @"AUDIO_INPUT": @"--mic", @"CAMERA_INPUT": @"--camera",
+    @"SANDBOX": @"--sandbox", @"RELOAD": @"--reload", @"AUDIO_INPUT": @"--mic", @"CAMERA_INPUT": @"--camera",
     @"CLOCK_RATE": @"--clock", @"CLOCK_DATE": @"--date", @"RANDOM_SEED": @"--seed", @"NETWORK_RECORD": @"--record", @"NETWORK_REPLAY": @"--replay",
     @"NETWORK_CONDITIONS": @"--network",
   };
@@ -17,8 +21,7 @@ static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
     [found addObjectsFromArray:run[field] ? @[ fields[field] ] : @[]];
   }
   for (NSString *name in variables) {
-    NSString *value = run[@"variables"][name] ?: SRValuesOf(run[@"env"], name).lastObject;
-    [found addObjectsFromArray:value.length ? @[ [NSString stringWithFormat:@"%@ (%@)", variables[name], name] ] : @[]];
+    [found addObjectsFromArray:Variable(run, name).length ? @[ [NSString stringWithFormat:@"%@ (%@)", variables[name], name] ] : @[]];
   }
   return [found.allObjects sortedArrayUsingSelector:@selector(compare:)];
 }
@@ -30,7 +33,7 @@ BOOL SRHasTests(NSDictionary *run) {
 @implementation SRServer (Mac)
 - (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app {
   return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: build, run, relaunch, quit, list, logs, "
-                               "crash, profiles, screenshot, eval and test. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
+                               "crash, profiles, set, screenshot, capture, eval and test. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
 }
 
 - (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d {
@@ -61,6 +64,7 @@ BOOL SRHasTests(NSDictionary *run) {
     return YES;
   }]];
   NSMutableDictionary *vars = [NSMutableDictionary dictionaryWithDictionary:d[@"variables"] ?: @{}];
+  vars[@"SKYROOM_SETTINGS"] = Variable(d, @"SKYROOM_SETTINGS");
   vars[@"DYLD_INSERT_LIBRARIES"] = [libraries componentsJoinedByString:@":"];
   r.env = [SREnvironment environment:own withOverrides:vars];
   return nil;

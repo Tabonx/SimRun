@@ -120,7 +120,7 @@ const methods = {
       throw new Error(`close: the app keeps ${internal.describe(e)} open. app.snapshot() shows whether it asks something`);
     }
   },
-  // resize({ width, height }): the whole window, in points; its upper left corner stays
+  // resize({ width, height }): the whole window, in points; its upper left corner stays if it then fits on the display
   async resize({ width, height, ...opts } = {}) {
     if (![width, height].every(n => Number.isFinite(n) && n > 0)) {
       throw new TypeError('resize takes { width, height } in points');

@@ -64,6 +64,7 @@ __attribute__((constructor)) static void Start(void) {
     SRMacSilenceWebViews();
     HoldAssertions();
     LeaveOutPasswords();
+    SRMacStartSettings();
     SRMacLoadItself();
     SRMacRefuseWhatLeaves();
     // else macOS slows down an app that nobody sees, and quits it, also with a SIGKILL
