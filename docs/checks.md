@@ -13,7 +13,7 @@ tests/check.py -l                           # list them; the script takes the sa
 ```
 
 It exits 1 if a check fails, and prints why with the end of its output as soon as it does. Everything a check left is in
-`build/check-results/<name>/` (`<name>-<runtime>/` with several runtimes, `<name>.<round>/` with `REPEAT`): its output, the
+`build/check-results/<name>/` (`<name>-<runtime>/` if it ran on several runtimes, `<name>.<round>/` with `REPEAT`): its output, the
 app's, a screenshot and a snapshot of the screen for a script that failed.
 
 A check that fails runs once more at once (`<name>.again/`). If it then passes, it is reported as `FLAKY`, "failed, then
@@ -90,6 +90,7 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 | `parts=classes` | A check made of Python tests: each class runs on its own, a long one in chunks, as `<check>-<class>-<chunk>` |
 | `parts=a,b` | `.sh`, `.js`: it runs once for each part at the same time, with the part's name in `PART`. |
 | `slow`, `slow=a,b` | It, or these parts, run only with `SLOW=1`, by name, or when a file changes that they cover |
+| `any-runtime`, `any-runtime=a,b` | It, or these parts, launch no iOS app, and run once however many runtimes `RUNTIME` names |
 | `covers=src/a/,src/b/c` | What `CHANGED=1` runs it for: paths that start with one of these. `covers=part:src/a/` for one part, and a slow part has only its own |
 
 A shell script has `skyroom` on its `PATH`, talking to the checks' SkyRoom, and these variables: `APPS` and `TESTS` (`build/apps`,

@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: any-runtime
 # check: covers=src/host/skyroomd/run/,src/host/skyroomd/interface/server,tests/run/
 # What the Run sheet and Run App… offer and keep, without a window (tests/run/runtest.swift).
 mkdir -p $TMP/data

@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: any-runtime
 # check: covers=src/mac/home.m,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/skyroomd/device/containers
 # check: covers=src/host/skyroomd/apps/maccopy,src/host/skyroomd/apps/appcopy,tests/apps/mactest/
 # A macOS app has the data of its profile and never the user's, and it runs as it is now, however often it is rebuilt (docs/macos.md).

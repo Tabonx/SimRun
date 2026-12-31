@@ -1,4 +1,4 @@
-// check: app=MacTest timeout=120
+// check: app=MacTest timeout=120 any-runtime
 // check: covers=src/mac/status.m,src/mac/ax.m,src/mac/input.m,src/mac/ui.m,src/script/js/,tests/apps/mactest/
 // The app's items in the right of the menu bar: a script sees them, and opens what is behind each.
 

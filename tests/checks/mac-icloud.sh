@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: any-runtime
 # check: covers=src/mac/entitlements.m,src/mac/icloud.m,src/host/skyroomd/apps/maccopy,src/host/skyroomd/isolation/,tests/apps/mactest/
 # A macOS app that keeps its library in iCloud: it finds the entitlements of its own signature, iCloud is signed out, and nothing gets
 # to the user's account (docs/macos.md). The answers are those of a Simulator on iOS 27.3 that is signed out, for the same code.

@@ -9,7 +9,7 @@ TIMES = os.path.join(ROOT, 'build/check-times.json')
 FLAKY = os.path.join(ROOT, 'build/flaky-checks.log')
 SKYROOM = os.path.join(ROOT, 'build/bin/skyroom')
 SKIP = 77
-KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 'slow', 'covers'}
+KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 'slow', 'any-runtime', 'covers'}
 CHUNK = 8   # tests of one Python class that run in one go
 SLOTS = max(2, min(os.cpu_count() or 4, os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 31))   # checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/skyroom-check-slots'
@@ -53,13 +53,20 @@ class Check:
         self.label = self.unit = self.name   # its label also has its runtime and round, if there are more
         self.runner, self.module, self.tests = None, None, []
         self.slow = self.options.get('slow') is True
-        self.slow_parts = self.options['slow'].split(',') if 'slow' in self.options and not self.slow else []
 
     def variant(self, label, **values):
         check = copy.copy(self)
         check.label = label
         vars(check).update(values)
         return check
+
+    def parts_with(self, option):
+        value = self.options.get(option, True)
+        return [] if value is True else value.split(',')
+
+    def has(self, option):
+        """Whether it has this option, itself or as one of the parts that the option names."""
+        return self.options.get(option) is True or self.env.get('PART') in self.parts_with(option)
 
     def split(self):
         """Its parts, which run at the same time: those named by parts=a,b, which the script finds in $PART, or for
@@ -69,11 +76,12 @@ class Check:
             return [self]
         classes = self.classes() if parts == 'classes' else {}
         names = list(classes) or parts.split(',')
-        unknown = {*self.slow_parts, *(p for p, _ in self.covers if p)} - set(names)
+        unknown = {p for option in ('slow', 'any-runtime', 'own-server') for p in self.parts_with(option)} | {p for p, _ in self.covers if p}
+        unknown -= set(names)
         if unknown:
             raise SystemExit(f'{self.path}: there is no part {", ".join(sorted(unknown))}')
         if not classes:
-            return [self.part(p, f'{self.name}-{p}', env=dict(self.env, PART=p)) for p in names]
+            return [self.part(p, f'{self.name}-{p}') for p in names]
         found = []
         for name, (module, tests) in classes.items():
             chunks = [tests[i:i + CHUNK] for i in range(0, len(tests), CHUNK)]
@@ -83,9 +91,9 @@ class Check:
         return found
 
     def part(self, part, label, **values):
-        slow = part in self.slow_parts
+        slow = part in self.parts_with('slow')
         covers = [(p, path) for p, path in self.covers if p == part or not p and not slow]
-        return self.variant(label, unit=label, slow=slow or self.slow, covers=covers, **values)
+        return self.variant(label, unit=label, env=dict(self.env, PART=part), slow=slow or self.slow, covers=covers, **values)
 
     def classes(self):
         """{class: (its file, its tests as unittest names them)}"""
@@ -244,8 +252,7 @@ class Runner:
             missing = self.unmet(check)
             if missing:
                 raise Skipped(missing)
-            own = check.options.get('own-server')
-            if own is True or own and check.env.get('PART') in own.split(','):
+            if check.has('own-server'):
                 server = Server(os.path.join(self.tmp, check.label), self.env)
             tmp = os.path.join(self.tmp, check.label + '.tmp')
             os.makedirs(tmp)
@@ -421,7 +428,8 @@ def main():
     checks.sort(key=lambda c: -times.get(c.label, c.timeout / 10))
     os.makedirs(RESULTS, exist_ok=True)
     runners = [Runner(runtime) for runtime in dict.fromkeys(args.runtime.split(','))]
-    checks = [c.variant(c.label + (f"-{r.runtime['version']}" if len(runners) > 1 else ''), runner=r) for c in checks for r in runners]
+    runners_of = lambda check: runners[:1] if check.has('any-runtime') else runners
+    checks = [c.variant(c.label + (f"-{r.runtime['version']}" if len(runners_of(c)) > 1 else ''), runner=r) for c in checks for r in runners_of(c)]
     for ended in signal.SIGTERM, signal.SIGHUP:
         signal.signal(ended, lambda number, _: sys.exit(128 + number))
     start, results = time.monotonic(), []

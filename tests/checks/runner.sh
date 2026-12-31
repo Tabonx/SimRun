@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
+# check: any-runtime
 # check: covers=tests/check.py
 # tests/check.py itself, in a checkout with checks of its own and a skyroom that does nothing.
-import os, shutil, subprocess, sys, unittest, unittest.mock
+import os, re, shutil, subprocess, sys, unittest, unittest.mock
 
 sys.path.insert(0, os.path.join(os.environ['ROOT'], 'tests'))
 import check
@@ -25,7 +26,7 @@ unittest.main()
 """,
     'stuck': '# check: slow timeout=1 covers=src/stuck\nsleep 60\n',
     'skipped': '# check: slow covers=src/skipped\necho no such thing here; exit 77\n',
-    'doc-links': '',
+    'doc-links': '# check: any-runtime\n',
 }
 
 
@@ -57,9 +58,9 @@ class Runner(unittest.TestCase):
         git('update-ref', 'HEAD', base)
         git('update-ref', 'refs/remotes/origin/main', base)
 
-    def check(self, *args):
+    def check(self, *args, runtimes=''):
         # slots of its own, for this check already has one of the Mac's
-        run = f'import check, sys; check.SLOTS_DIR = {ROOT + "/build/slots"!r}; sys.exit(check.main())'
+        run = f'import check, sys; check.SLOTS_DIR = {ROOT + "/build/slots"!r}; {runtimes}\nsys.exit(check.main())'
         done = subprocess.run([sys.executable, '-B', '-c', run, *args], env=dict(os.environ, PYTHONPATH=os.path.join(ROOT, 'tests')),
                               cwd=ROOT, capture_output=True, text=True, timeout=60)
         return done.returncode, done.stdout + done.stderr
@@ -85,6 +86,18 @@ class Runner(unittest.TestCase):
         self.assertRegex(output, r'(?m)^skip +skipped .*no such thing here')
         self.assertIn('FAILED: 3 ok, 2 failed, 1 failed, then passed, 1 skipped', output)
         self.assertRegex(self.flaky(), r'\A[-\d]+ [:\d]+  load [.\d]+  flaky: exit status 1: ERROR: test_it .*; subprocess\.TimeoutExpired: Command .* timed out after 1 seconds\n\Z')
+
+    def test_runs_once_what_needs_no_runtime(self):
+        runtimes = "check.Runner.pick_runtime = lambda self, version: dict(version=version, name=version, buildversion='', runtimeRoot='')"
+        write('tests/two/test_two.py', 'import unittest\n' + ''.join(f'class {name}(unittest.TestCase):\n    def test(self): pass\n' for name in 'AB'))
+        script = '# check: parts=classes any-runtime={}\nexec python3 -m unittest discover -s $ROOT/tests/two "$@"\n'
+        write('tests/checks/two.sh', script.format('A'))
+        status, output = self.check('-r', '1.0,2.0', 'left', 'right', 'doc-links', 'two', runtimes=runtimes)
+        self.assertEqual(status, 0, output)
+        self.assertEqual(sorted(re.findall(r'(?m)^ok +(\S+)', output)),
+                         ['doc-links', 'left-1.0', 'left-2.0', 'right-1.0', 'right-2.0', 'two-A', 'two-B-1.0', 'two-B-2.0'])
+        write('tests/checks/two.sh', script.format('C'))
+        self.assertIn('there is no part C', self.check('-l')[1])
 
     def test_finds_what_outlives_skyroom_while_ps_is_slow(self):
         os.chmod(write('build/slow/ps', '#!/bin/sh\nsleep 30\n'), 0o755)

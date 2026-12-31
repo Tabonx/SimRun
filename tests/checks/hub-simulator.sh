@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: timeout=400 slow
+# check: timeout=400 slow any-runtime
 # check: covers=src/host/skyroomd/hub/simdevice
 # The overview sees a simulator boot, shows its screen and shuts it down (docs/architecture.md).
 name=skyroom-check-hub-$$

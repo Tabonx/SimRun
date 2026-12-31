@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server timeout=400 parts=classes
+# check: own-server timeout=400 parts=classes any-runtime=Requests,Skill,Diff,Sheet
 # check: covers=Diff:src/host/png/,src/host/skyroom/diff
 # check: covers=Screenshot:src/script/js/locator.js,src/host/png/,src/host/skyroomd/session/screenshot,src/host/skyroomd/server/screen.m
 # check: covers=Skill:src/host/skyroom/skill.m,skills/
