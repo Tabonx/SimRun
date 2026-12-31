@@ -48,6 +48,12 @@ final class Delegate: NSObject, NSApplicationDelegate {
       sleep(1000)
     }
   }
+  func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+    Cloud.answers["push"] = "registered"
+  }
+  func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    Cloud.answers["push"] = "\((error as NSError).domain) \((error as NSError).code)"
+  }
   func applicationWillTerminate(_ notification: Notification) {
     UserDefaults.standard.set("written while quitting", forKey: "last")
     print("quitting")
@@ -268,7 +274,17 @@ final class Delegate: NSObject, NSApplicationDelegate {
   }
 }
 
-@main struct MacTest: App {
+@main enum Main {
+  static func main() {
+    if CommandLine.arguments.dropFirst().first == "--entitlement" {
+      print(Cloud.entitlement(CommandLine.arguments[2]))
+    } else {
+      MacTest.main()
+    }
+  }
+}
+
+struct MacTest: App {
   @NSApplicationDelegateAdaptor(Delegate.self) var delegate
   var body: some Scene {
     WindowGroup("MacTest") { ContentView() }

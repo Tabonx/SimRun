@@ -13,17 +13,28 @@ static NSString *Runs(void) {
   return [@(realpath(temporary, real) ?: temporary) stringByAppendingPathComponent:[SRAppID() stringByAppendingString:@".mac"]];
 }
 
-// Those that take a provisioning profile, which a copy signed here can't have: macOS would kill it at its start.
-static NSArray<NSString *> *RestrictedEntitlements(NSString *app) {
+// What the app has in its signature and the copy signed here can't: macOS would kill it at its start for an entitlement that takes a
+// provisioning profile. src/mac/entitlements.m answers with it. Returns the entitlements for a service that the app doesn't get.
+static NSArray<NSString *> *KeepSignature(NSString *app, NSString *file) {
+  extern const CFStringRef kSecCodeInfoEntitlementsDER;
   SecStaticCodeRef code = NULL;
   CFDictionaryRef info = NULL;
   if (SecStaticCodeCreateWithPath((__bridge CFURLRef)[NSURL fileURLWithPath:app], kSecCSDefaultFlags, &code) == errSecSuccess) {
-    SecCodeCopySigningInformation(code, kSecCSSigningInformation, &info);
+    SecCodeCopySigningInformation(code, kSecCSSigningInformation | kSecCSInternalInformation, &info);
     CFRelease(code);
   }
-  NSDictionary *signature = CFBridgingRelease(info), *entitlements = signature[(__bridge id)kSecCodeInfoEntitlementsDict];
+  NSDictionary *signature = CFBridgingRelease(info);
+  NSArray *kept = @[ (__bridge id)kSecCodeInfoTeamIdentifier, (__bridge id)kSecCodeInfoEntitlements, (__bridge id)kSecCodeInfoEntitlementsDict, (__bridge id)kSecCodeInfoEntitlementsDER ];
+  NSMutableDictionary *found = [NSMutableDictionary dictionary];
+  for (NSString *key in kept) {
+    found[key] = signature[key];
+  }
+  [found writeToFile:file atomically:NO];
   NSPredicate *restricted = [NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'com.apple.developer.' OR SELF == 'keychain-access-groups' OR SELF BEGINSWITH 'com.apple.private.'"];
-  return [[entitlements.allKeys filteredArrayUsingPredicate:restricted] sortedArrayUsingSelector:@selector(compare:)];
+  NSPredicate *answered = [NSPredicate predicateWithFormat:@"SELF MATCHES 'com.apple.developer.(icloud|ubiquity|aps|team)-.*'"];
+  NSPredicate *missing = [NSCompoundPredicate andPredicateWithSubpredicates:@[ restricted, [NSCompoundPredicate notPredicateWithSubpredicate:answered] ]];
+  NSDictionary *entitlements = signature[(__bridge id)kSecCodeInfoEntitlementsDict];
+  return [[entitlements.allKeys filteredArrayUsingPredicate:missing] sortedArrayUsingSelector:@selector(compare:)];
 }
 
 NSString *SRMacCopy(NSString *app, NSString *name, NSArray<NSString *> **lacks, NSString **error) {
@@ -48,7 +59,7 @@ NSString *SRMacCopy(NSString *app, NSString *name, NSArray<NSString *> **lacks, 
     *error = [NSString stringWithFormat:@"Couldn't make a copy of this app that runs here: %@", problem];
     return nil;
   }
-  NSArray<NSString *> *entitlements = RestrictedEntitlements(app);
+  NSArray<NSString *> *entitlements = KeepSignature(app, [folder stringByAppendingPathComponent:@"signature"]);
   NSMutableArray *all = [NSMutableArray array];
   if (left.count) {
     [all addObject:[@"extensions and XPC services, which macOS would run outside SkyRoom: " stringByAppendingString:[left componentsJoinedByString:@", "]]];

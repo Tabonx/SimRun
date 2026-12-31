@@ -7,6 +7,8 @@
 //   web.m        the sound and the microphone of its web views
 //   home.m       its home, preferences and app groups
 //   pasteboard.m its pasteboards
+//   entitlements.m the entitlements that it has where it came from
+//   icloud.m     iCloud, signed out
 //   focus.m      which of its windows is key
 //   platform.m   the platform of the script engine (script/platform.h), and quitting
 //
@@ -33,6 +35,9 @@ void SRMacEnd(NSString *why) __attribute__((noreturn));
 void SRMacHide(void);
 void SRMacMoveHome(void);
 void SRMacWritePreferences(void);   // returns once all changes so far are on disk
+void SRMacTakeEntitlements(void);
+NSDictionary *SRMacEntitlements(void);   // the app's, not those of the copy that runs
+void SRMacSignOutOfICloud(void);
 void SRMacFocus(void);
 void SRMacSilenceWebViews(void);
 void SRMacLoadItself(void);
