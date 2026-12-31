@@ -12,9 +12,9 @@
 # check: covers=Interface:src/host/skyroom/skyroom.m,src/host/skyroom/set.m,src/host/skyroom/state.m,src/host/skyroomd/server/,src/host/skyroomd/run/,src/host/skyroomd/interface/,src/host/running/,include/skyroomd_proto.h
 # check: covers=Server:src/host/skyroom/client,src/host/skyroom/devices.m,include/skyroomd_proto.h,src/host/skyroomd/server/main.m,src/host/skyroomd/server/skyroomd.m,src/host/skyroomd/server/clients.m,src/host/skyroomd/server/devices.m
 # check: covers=Requests:src/host/skyroomd/server/requests,src/host/skyroomd/server/skyroomd.m,src/host/skyroomd/server/clients.m,tests/check.py
-# check: covers=Scripts:src/host/skyroom/eval.m,src/host/skyroom/inspect.m,src/host/skyroomd/session/scriptrun,src/host/skyroomd/session/session,src/host/skyroomd/session/recorder,src/sim/shims/app/script/
+# check: covers=Scripts:src/host/skyroom/eval.m,src/host/skyroom/inspect.m,src/host/skyroomd/session/scriptrun,src/host/skyroomd/session/session,src/host/skyroomd/session/recorder,src/script/,src/sim/shims/app/script/
 # check: covers=Scripts:include/protocol.h,src/host/skyroomd/server/conditions.m,src/host/skyroomd/server/detached.m,src/host/skyroomd/server/screen.m
-# check: covers=FirstScript:src/sim/shims/app/script/script.m,src/sim/shims/app/script/ax,src/sim/shims/app/accessibility/
+# check: covers=FirstScript:src/script/script.m,src/sim/shims/app/script/platform.m,src/sim/shims/app/script/ax,src/sim/shims/app/accessibility/
 # check: covers=Keyboard:src/sim/shims/app/textinput/,src/sim/shims/app/keyboard/
 # skyroom's commands as an agent uses them (docs/reference.md).
 exec python3 -m unittest discover -s $ROOT/tests/cli "$@"

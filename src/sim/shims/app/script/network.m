@@ -1,6 +1,5 @@
 // network.m — the app's HTTP requests as scripts see them (native.network, used by js/network.js): http/http.h.
-#import "script.h"
-#import "app.h"
+#import "bindings.h"
 #import "http/http.h"
 
 // A request as JS has it, with its body as text.

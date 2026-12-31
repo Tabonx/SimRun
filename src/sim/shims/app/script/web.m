@@ -1,6 +1,6 @@
 // web.m — the pages in the app's web views, for js/web.js: running JavaScript in one.
 #import <UIKit/UIKit.h>
-#include "script.h"
+#include "bindings.h"
 
 @interface UIView (SRWebView)
 - (void)callAsyncJavaScript:(NSString *)source arguments:(NSDictionary *)arguments inFrame:(id)frame inContentWorld:(id)world completionHandler:(void (^)(id value, NSError *error))done;

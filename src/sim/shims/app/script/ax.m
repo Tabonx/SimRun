@@ -13,7 +13,7 @@
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <objc/message.h>
-#include "script.h"
+#include "bindings.h"
 #include "keyboard/keyboard.h"
 
 // ---------------------------------------------------------------- turning on UIKit's accessibility support

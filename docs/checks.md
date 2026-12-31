@@ -48,8 +48,8 @@ The checks run in a SkyRoom of their own, with its own socket, data directory an
 muted. So they don't touch a SkyRoom you use, nor this checkout's `tools/sandbox`. When they are done, nothing of that SkyRoom may
 still be running: a process that outlives it fails the run.
 
-`tools/runtime-names [version or build ...]` lists missing names from `src/sim` on all or selected installed iOS runtimes.
-It caches strings per build in `~/Library/Caches/SkyRoom/runtime-names`. A name can exist on a different class.
+`tools/runtime-names [version or build ...]` lists missing names from `src/sim` and `src/script` on all or selected installed
+iOS runtimes. It caches strings per build in `~/Library/Caches/SkyRoom/runtime-names`. A name can exist on a different class.
 Only gaps listed for that version in `tools/runtime-names.txt` pass the check.
 
 SkyRoom replaces methods of the runtime (`src/sim/common/hook.h`). One that is gone, or takes its arguments another way, is left

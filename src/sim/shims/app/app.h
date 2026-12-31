@@ -53,7 +53,6 @@ SR_HIDDEN void SRKeychainStart(void);
 SR_HIDDEN void SRNetworkStart(void);
 SR_HIDDEN void SRWebKitStart(void);
 SR_HIDDEN void SRScriptStart(void);
-SR_HIDDEN void SRScriptWillRestart(void);   // before the app starts itself again (settings/language.m)
 SR_HIDDEN void SRTCCStart(void);
 SR_HIDDEN void SRAudioStart(void);
 SR_HIDDEN void SRCameraStart(void);

@@ -3,10 +3,9 @@
 #import "settings.h"
 #import "timezone.h"
 #import "app.h"
+#import "script/script.h"
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
-
-#define LOG(fmt, ...) fprintf(stderr, "[settings] " fmt "\n", ##__VA_ARGS__)
 
 BOOL SRLocaleExists(NSString *identifier) {
   return [NSLocale.availableLocaleIdentifiers containsObject:[NSLocale canonicalLocaleIdentifierFromString:identifier]];
@@ -41,7 +40,7 @@ void SRLanguageRestart(void) {
   char path[4 * MAXPATHLEN];
   uint32_t size = sizeof path;
   _NSGetExecutablePath(path, &size);
-  SRScriptWillRestart();
+  SRScriptWillRestart(SRSessionPort());
   execve(path, *_NSGetArgv(), *_NSGetEnviron());
-  LOG("can't start %s again: %s", path, strerror(errno));
+  fprintf(stderr, "[settings] can't start %s again: %s\n", path, strerror(errno));
 }

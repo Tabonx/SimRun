@@ -3,7 +3,7 @@
 // them (springboard/content.m), and its answer becomes accessibility elements of the view.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
-#include "script.h"
+#include "bindings.h"
 #include "springboard/springboard.h"
 
 @interface NSObject (SRRemoteElement)

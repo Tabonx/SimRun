@@ -5,12 +5,13 @@
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <objc/message.h>
-#include "script.h"
+#include "bindings.h"
 #include "hid/hid.h"
 #include "keyboard/keyboard.h"
 #include "springboard/springboard.h"
 #include "statusbar/statusbar.h"
 #include "textinput/textinput.h"
+#include "script/platform.h"
 #import "common.h"
 
 UIWindowScene *SRActiveScene(void) {

@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: covers=src/sim/shims/app/script/js/snapshot.js,src/sim/shims/app/script/ui.m,src/host/skyroom/eval.m
+# check: covers=src/script/js/snapshot.js,src/sim/shims/app/script/ui.m,src/host/skyroom/eval.m
 # --snapshot of a screen that stands still doesn't wait the 100 ms again that the last one waited (docs/scripting.md).
 # After an input it waits for what the app shows a moment later.
 zmodload zsh/datetime

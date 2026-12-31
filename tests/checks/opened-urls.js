@@ -1,5 +1,5 @@
 // check: app=NetTest
-// check: covers=src/sim/shims/app/system/links.m,src/sim/shims/app/script/js/system.js
+// check: covers=src/sim/shims/app/system/links.m,src/script/js/system.js
 // What the app opens in other apps, to be read and waited for.
 const open = (url, seconds) => objc.send('Net', 'open:after:', url, seconds);
 expect(app.openedURLs()).toEqual([]);

@@ -7,7 +7,7 @@
 // view (a floating tab bar, the keyboard) by UIKit's hit test, a button SwiftUI draws over the element inside the same
 // hosting view by VoiceOver's.
 #import <UIKit/UIKit.h>
-#include "script.h"
+#include "bindings.h"
 #include "hid/hid.h"
 #include "springboard/springboard.h"
 

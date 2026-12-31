@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check literal runtime dependencies in src/sim against installed iOS builds."""
+"""Check literal runtime dependencies in src/sim and src/script against installed iOS builds."""
 import json
 import mmap
 import os
@@ -86,7 +86,7 @@ def selector(declaration):
 def dependencies():
     names = {}
     own = set()
-    for path in sorted(Path('src/sim').rglob('*.[mhc]')):
+    for path in sorted(p for root in ('src/sim', 'src/script') for p in Path(root).rglob('*.[mhc]')):
         source = re.sub(r'//.*', '', path.read_text())
 
         def add(name, offset):

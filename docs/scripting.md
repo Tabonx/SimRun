@@ -1,7 +1,8 @@
 # How `skyroom eval` works
 
-The API is described once, in the skill: [api.md](../skills/skyroom/reference/api.md). This is what is behind it, in
-`shims/app/script/`.
+The API is described once, in the skill: [api.md](../skills/skyroom/reference/api.md). This is what is behind it:
+the engine in `src/script/`, which knows no platform and is compiled for the Mac too, and what it takes from iOS
+(`platform.h`) in `shims/app/script/`.
 
 ## The way of a script
 

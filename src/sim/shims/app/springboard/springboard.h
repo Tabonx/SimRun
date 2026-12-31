@@ -51,5 +51,5 @@ SR_HIDDEN void SRLookChanged(NSDictionary<NSString *, NSString *> *settings);
 SR_HIDDEN extern NSString *const SRContentService;
 SR_HIDDEN void SRContentServe(void);
 SR_HIDDEN void SRContentTouch(NSDictionary *args);
-SR_HIDDEN void SRContentElements(pid_t pid, uint32_t context, void (^found)(NSArray *));   // script.h; nil: it has no answer
+SR_HIDDEN void SRContentElements(pid_t pid, uint32_t context, void (^found)(NSArray *));   // script/bindings.h; nil: it has no answer
 SR_HIDDEN void SRContentProcessStart(void);   // in the process that draws there
