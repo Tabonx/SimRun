@@ -34,3 +34,4 @@
 26.5 submitTaskRequest:completionHandler:
 26.5,27.2 systemProvidesVerticalBarsForApplication:screenType:
 26.5 ui_eventDeferringToken
+26.5 wallpaperControllerCoordinator

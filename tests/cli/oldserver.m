@@ -1,5 +1,5 @@
 // oldserver <socket>: a SkyRoom from before the interface. Its app runs, so it doesn't retire.
-// Prints what it was asked, one JSON object per line.
+// Prints what it was asked, one JSON object per line, before it answers.
 #import <Foundation/Foundation.h>
 #include "skyroomd_proto.h"
 
@@ -11,9 +11,9 @@ int main(int argc, char **argv) {
       perror("oldserver");
       return 1;
     }
+    setvbuf(stdout, NULL, _IOLBF, 0);
     puts("ready");
     for (;;) {
-      fflush(stdout);
       int client = accept(listener, NULL, NULL);
       NSDictionary *asked = CFBridgingRelease(skyroomd_recv(client, NULL, NULL));
       if (asked) {

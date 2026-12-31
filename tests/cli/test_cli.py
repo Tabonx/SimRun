@@ -1216,10 +1216,10 @@ class Server(unittest.TestCase):
             environment = {**os.environ, **environment, "SKYROOMD_SOCKET": address}
             done = subprocess.run([os.path.join(ROOT, "build", "bin", "skyroom"), "runtimes"], env=environment, capture_output=True, text=True)
             self.assertEqual((done.returncode, done.stderr), (2, "skyroom: unknown command runtimes\n"))
-            self.assertEqual(json.loads(older.stdout.readline())["action"], "retire")
         finally:
             older.kill()
-            older.communicate()
+            printed = older.communicate()[0]
+        self.assertIn("retire", [json.loads(line)["action"] for line in printed.splitlines()])
 
     def copy(self, change=lambda app: None):
         """another SkyRoom.app for the sandbox, and its environment"""
