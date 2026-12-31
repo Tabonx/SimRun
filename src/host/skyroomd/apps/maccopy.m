@@ -30,7 +30,7 @@ static NSArray<NSString *> *KeepSignature(NSString *app, NSString *file) {
     found[key] = signature[key];
   }
   [found writeToFile:file atomically:NO];
-  NSPredicate *restricted = [NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'com.apple.developer.' OR SELF == 'keychain-access-groups' OR SELF BEGINSWITH 'com.apple.private.'"];
+  NSPredicate *restricted = [NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'com.apple.developer.' OR SELF BEGINSWITH 'com.apple.private.'"];
   NSPredicate *answered = [NSPredicate predicateWithFormat:@"SELF MATCHES 'com.apple.developer.(icloud|ubiquity|aps|team)-.*'"];
   NSPredicate *missing = [NSCompoundPredicate andPredicateWithSubpredicates:@[ restricted, [NSCompoundPredicate notPredicateWithSubpredicate:answered] ]];
   NSDictionary *entitlements = signature[(__bridge id)kSecCodeInfoEntitlementsDict];

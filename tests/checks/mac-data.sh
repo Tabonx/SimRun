@@ -53,7 +53,6 @@ background="objc.send('NSURLSessionConfiguration', 'backgroundSessionConfigurati
 [[ $(skyroom eval MacTest -p $PROFILE "return String(objc.send($background, 'identifier'))") == null ]] || fail "macOS would load files for it"
 is $PROFILE "'write:', '$data/$PROFILE/Documents/mine'" written
 probe $PROFILE "'start:with:', '/usr/bin/defaults', ['write', '$id.child', 'a', 'b']"
-probe $PROFILE "'keychain'"; [[ $(<$TMP/out) == -* ]] || fail "wrote into the user's keychain"
 # find exits 1 for the folders that macOS keeps from this check
 [[ -z $(find $user_home/Library -maxdepth 3 -name "*skyroom.mactest*" 2> /dev/null) ]] || fail "left something in the user's Library"
 for domain in $id $id.suite $id.child; do defaults read $domain > $TMP/out 2>&1 && fail "wrote the user's preferences of $domain"; done

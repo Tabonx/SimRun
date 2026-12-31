@@ -20,7 +20,7 @@ answers() {   # <profile> <question=answer>...
 }
 
 start $PROFILE
-[[ $(<$TMP/out) == *"signature: keychain-access-groups"* ]] || fail "run names other entitlements as missing"
+grep -q entitlement $TMP/out && fail "run names entitlements as missing"
 is $PROFILE Cloud "'entitlement:', 'com.apple.developer.icloud-container-environment'" Development
 is $PROFILE Cloud "'entitlement:', 'com.apple.security.application-groups'" "*group.com.example.skyroom.mactest*"
 is $PROFILE Cloud "'entitlement:', 'com.apple.developer.no-such-thing'" nil

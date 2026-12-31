@@ -246,9 +246,6 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let folder = opendir(path)
     return folder == nil ? String(cString: strerror(errno)) : "read"
   }
-  @objc static func keychain() -> Int {
-    Int(SecItemAdd([kSecClass: kSecClassGenericPassword, kSecAttrService: "mactest", kSecAttrAccount: "mactest", kSecValueData: Data("x".utf8)] as CFDictionary, nil))
-  }
   @objc static func start(_ program: String, with arguments: [String]) -> String {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: program)

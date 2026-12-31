@@ -1,4 +1,4 @@
-# SkyRoom — build everything into build/. Each part's rules are in a fragment next to it (src/script/script.mk,
+# SkyRoom — build everything into build/. Each part's rules are in a fragment next to it (src/script/script.mk, src/keychain/keychain.mk,
 # src/mac/mac.mk, src/sim/sim.mk, src/host/host.mk, tools/tools.mk, tests/tests.mk), sharing mk/common.mk. They are one dependency graph, so a goal
 # builds only what it needs, and -j works across all of it.
 #   make                equivalent to `make core`
@@ -24,6 +24,7 @@
 
 include mk/common.mk
 include src/script/script.mk
+include src/keychain/keychain.mk
 include src/mac/mac.mk
 include src/sim/sim.mk
 include src/host/host.mk
