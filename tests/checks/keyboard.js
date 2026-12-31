@@ -1,6 +1,6 @@
 // check: app=KeyboardTest timeout=180
 // check: covers=src/sim/shims/app/backboard/keyboard.m,src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,src/host/skyroomd/sim2host/pasteboardhost
-// check: covers=src/sim/shims/app/script/js/keyboard.js
+// check: covers=src/script/js/keyboard.js
 // An iPhone with a hardware keyboard: focusing a text field brings up no keyboard, no inset and nothing that takes the
 // touches below it, while the app's own inputView and inputAccessoryView show and work. The numbers are the Simulator's,
 // iPhone 17 Pro on iOS 26.5 and iPhone 18 Pro on iOS 27.2 with the hardware keyboard connected. Then the on-screen one.

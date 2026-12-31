@@ -1,13 +1,12 @@
 // context.m — the app's one JSContext (made on the first script) and running scripts in it, on the main thread.
 //
-// The JS modules (js/*.js, embedded by the Makefile as script_js.h) are loaded in order, each as the body of
-// `function (native, internal)`: `native` has the native functions (ui.m, ax.m, objcbridge.m), `internal` is what the
+// The JS modules (js/*.js, embedded by script.mk as script_js.h) are loaded in order, each as the body of
+// `function (native, internal)`: `native` has the native functions (objcbridge.m, clock.m, the platform's), `internal` is what the
 // modules share with each other and with this file (formatValue, formatError, afterScript, run). Neither is a global:
 // scripts see only what js/app.js installs (app, expect, objc) and the timers and console set up here.
-#import <UIKit/UIKit.h>
 #include <dlfcn.h>
+#include "platform.h"
 #include "script.h"
-#import "system/system.h"
 #include "protocol.h"
 #include "script_js.h"   // generated: xxd -i of each js/*.js
 
@@ -148,14 +147,9 @@ static JSContext *SRContext(void) {
     LOG("no JSContextGroupSetExecutionTimeLimit: a script that never awaits can't be stopped");
   }
   JSValue *native = [V valueWithNewObjectInContext:ctx], *internal = [V valueWithNewObjectInContext:ctx];
-  SRInstallUIBindings(native);
-  SRInstallAXBindings(native);
   SRInstallObjCBindings(native);
-  SRInstallSettingsBindings(native);
   SRInstallClockBindings(native);
-  SRInstallNetworkBindings(native);
-  SRInstallSystemBindings(native);
-  SRInstallWebBindings(native);
+  SRInstallPlatformBindings(native);
   native[@"screenshot"] = ^(NSString *path, NSDictionary *options, JSValue *done) {
     [gScript screenshotTo:path as:options then:done];
   };
@@ -289,7 +283,7 @@ static JSContext *SRContext(void) {
 
 - (void)start {
   JSContext *ctx = SRContext();
-  SRAXPreloadAfterFirstFrame();   // most scripts look at the screen
+  SRPreloadAccessibility();   // most scripts look at the screen
   if (!ctx) {
     _emit(SR_SCRIPT_EXCEPTION, @"Scripts can't run in this app: JavaScriptCore or SkyRoom's script library didn't load (see the app's stderr)");
     return;

@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: timeout=180
-# check: covers=src/host/skyroomd/inspector/layer,src/host/skyroomd/session/layerstream,src/host/skyroom/inspect.m,src/host/skyroomd/server/screen.m,src/sim/shims/app/script/inspect.m,src/host/skyroomd/server/inspector.m
+# check: covers=src/host/skyroomd/inspector/layer,src/host/skyroomd/session/layerstream,src/host/skyroom/inspect.m,src/host/skyroomd/server/screen.m,src/sim/shims/app/script/inspect.m,src/sim/shims/app/script/platform.m,src/host/skyroomd/server/inspector.m
 # What one picks on an app's screen in the inspector's Layers tab (inspect.md): the layer that draws something there, also under
 # a clear window over everything and on a blur or a glass; and the accessibility elements there, covered ones too.
 fail() { print -r -- "FAIL $1"; exit 1 }

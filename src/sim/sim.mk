@@ -49,15 +49,11 @@ $(eval $(call sim_product,lib/template.dylib,$(SHIMS)/template/template.c $(SHIM
 $(eval $(call shim,xpcservices,$(COMMON),-framework Foundation))
 
 # app.dylib, the modules SkyRoom puts in the app (app.h), one folder each, which include each other's headers by folder
-# ("hid/hid.h"); script/'s JS modules (js/*.js) are embedded as C arrays (xxd -i: core.js -> core_js[]). tccd's questions
-# are answered by shims/tccd/server.m. The private frameworks' symbols (FrontBoardServices, GraphicsServices,
+# ("hid/hid.h"), and the script engine (src/script: "script/script.h"). tccd's questions are answered by
+# shims/tccd/server.m. The private frameworks' symbols (FrontBoardServices, GraphicsServices,
 # BackBoardServices...) are looked up at load.
-$(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(APP_DIR) -I$(SHIMS)/tccd -I$(GEN)
-$(GEN)/script_js.h: $(wildcard $(APP_DIR)/script/js/*.js) $(FILES_STAMP)
-	@mkdir -p $(@D)
-	@(cd $(APP_DIR)/script/js && for f in *.js; do xxd -i $$f; done) > $@.tmp && mv $@.tmp $@
-$(OBJ)/sim/$(APP_DIR)/script/context.o: $(GEN)/script_js.h
-$(eval $(call shim,app,$(wildcard $(APP_DIR)/*/*.m) $(SHIMS)/tccd/server.m $(COMMON) $(addprefix $(SIM)/common/,types.m store.m groups.c),\
+$(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(APP_DIR) -Isrc -I$(SHIMS)/tccd
+$(eval $(call shim,app,$(wildcard $(APP_DIR)/*/*.m) $(SCRIPT_SRC) $(SHIMS)/tccd/server.m $(COMMON) $(addprefix $(SIM)/common/,types.m store.m groups.c),\
   -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework IOKit \
   -framework UniformTypeIdentifiers -framework Security -framework Metal -framework AudioToolbox -framework CoreAudio \
   -framework IOSurface -framework CoreMedia -framework CoreVideo -framework ImageIO -lMobileGestalt \

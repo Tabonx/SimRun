@@ -4,7 +4,6 @@
 // next. Arguments and return values are converted by the method's type encoding: objects (NSString/NSNumber/
 // NSArray/NSDictionary become JS values), classes, selectors (as strings), booleans, numbers, and CGPoint, CGSize and
 // CGRect ({x, y}, {width, height}, {x, y, width, height}).
-#import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #include "script.h"
 

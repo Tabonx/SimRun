@@ -14,6 +14,7 @@
 #import "app.h"
 #include "protocol.h"
 #include "scenes/scenes.h"
+#include "script/platform.h"
 #include "springboard/springboard.h"
 #import "system/system.h"
 

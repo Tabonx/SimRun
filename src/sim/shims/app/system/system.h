@@ -23,9 +23,7 @@ SR_HIDDEN NSSet *SRSystemLaunchActions(void);
 SR_HIDDEN NSDictionary *SRAppEntitlements(void);
 SR_HIDDEN NSString *SRStateFile(NSString *name);   // a file of SkyRoom's in the app's container (Library/SkyRoom)
 
-// lifecycle.m: a script runs in the app, or no longer does. The app isn't suspended meanwhile.
-void SRLifecycleScriptStarted(void);
-SR_HIDDEN void SRLifecycleScriptEnded(void);
+// lifecycle.m
 SR_HIDDEN void SRLifecycleEnding(void);       // the main thread has taken SkyRoom's request to end
 SR_HIDDEN void SRLifecycleSceneMade(void);   // the app's first scene is being made, in front
 SR_HIDDEN BOOL SRIsForeground(void);

@@ -1,28 +1,21 @@
-// script — app.dylib module: runs JavaScript inside the app, on its main thread, for `skyroom eval` (see scripting.md), and
-// streams the app's layer tree to SkyRoom while it is being watched (inspect.md).
+// script — the engine of `skyroom eval`: runs JavaScript inside the app, on its main thread (see scripting.md). It is compiled
+// into the library that SkyRoom inserts, and knows nothing of the platform but platform.h.
 //
 // SkyRoom sends a script over the app's session channel (protocol.h, SR_MSG_SCRIPT_*); console output and then the
 // result or exception go back as they happen. JavaScriptCore isn't linked: it is loaded on the first script, so apps
-// that never run one don't pay for it. Likewise UIKit's accessibility support, on the first look at the screen.
+// that never run one don't pay for it. Likewise accessibility support, on the first look at the screen.
 //
 //   script.m      this overview, shared helpers, the channel to SkyRoom
 //   context.m     the JSContext: timers, loading the JS modules, compiling and running a script
-//   ui.m          touches, keys and text through the hid module; the frame count (has the UI settled?); the view dump
-//   ax.m          the accessibility elements a script sees: roles, states, visibility, refs, scrolling into view
+//   clock.m       the clock scripts wait by
 //   objcbridge.m  sending Objective-C messages from JS
-//   inspect.m     the layer tree, whole and then what changed after each commit, for SkyRoom's inspector
-//   js/*.js       the API scripts use (app, expect, objc), built on those native functions; embedded at build time
+//   js/*.js       the API scripts use (app, expect, objc), built on the native functions; embedded at build time
 //
-// Env: SCRIPT_DISABLE (no scripts: SkyRoom is never told the script port), SCRIPT_VERBOSE (log timings to stderr).
-#import <UIKit/UIKit.h>
-#include <mach/mach.h>
+// Env: SCRIPT_VERBOSE (log timings to stderr).
 #include <mach/mach_time.h>
-#include <mach/notify.h>
-#include "script.h"
+#include "platform.h"
 #include "protocol.h"
-#import "app.h"
-#include "scenes/scenes.h"
-#import "system/system.h"
+#include "script.h"
 
 int gSRVerbose;
 
@@ -126,67 +119,34 @@ void SRScriptRun(NSString *source, void (^reply)(id value, NSString *error)) {
   [script start];
 }
 
+NSData *SRMessageData(mach_msg_header_t *h) {
+  sr_script_msg_t *m = (sr_script_msg_t *)h;
+  if (!(h->msgh_bits & MACH_MSGH_BITS_COMPLEX) || h->msgh_size < sizeof *m || m->b.msgh_descriptor_count != 1 || m->data.type != MACH_MSG_OOL_DESCRIPTOR) {
+    return nil;
+  }
+  NSData *d = [NSData dataWithBytes:m->data.address length:m->data.size];
+  if (m->data.size) {
+    vm_deallocate(mach_task_self(), (vm_address_t)m->data.address, m->data.size);
+  }
+  return d;
+}
+
 static void SRReceive(void) {
   union {
     sr_script_msg_t m;
-    mach_dead_name_notification_t dead;
     char buf[sizeof(sr_script_msg_t) + MAX_TRAILER_SIZE];
   } u;
   while (mach_msg(&u.m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof u, gScriptPort, 0, MACH_PORT_NULL) == KERN_SUCCESS) {
     mach_msg_header_t *h = &u.m.h;
-    if (h->msgh_id == SR_MSG_INSPECT_START && MACH_PORT_VALID(h->msgh_remote_port)) {   // inspect.m
-      mach_port_t host = h->msgh_remote_port;
-      dispatch_async(dispatch_get_main_queue(), ^{
-        SRInspectStart(host, gScriptPort);
-      });
-      continue;
-    }
-    if (h->msgh_id == SR_MSG_INSPECT_EDIT && (h->msgh_bits & MACH_MSGH_BITS_COMPLEX) && h->msgh_size >= sizeof u.m &&
-        u.m.b.msgh_descriptor_count == 1 && u.m.data.type == MACH_MSG_OOL_DESCRIPTOR) {   // inspect.m: change a layer
-      NSData *d = [NSData dataWithBytes:u.m.data.address length:u.m.data.size];
-      if (u.m.data.size) {
-        vm_deallocate(mach_task_self(), (vm_address_t)u.m.data.address, u.m.data.size);
-      }
-      NSDictionary *edit = [NSPropertyListSerialization propertyListWithData:d options:0 format:NULL error:NULL];
-      if ([edit isKindOfClass:NSDictionary.class]) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-          NSString *problem = SRInspectEdit(edit);
-          if (problem) {
-            LOG("inspect: %s", problem.UTF8String);
-          }
-        });
+    BOOL isScript = h->msgh_id == SR_MSG_SCRIPT_EVAL || h->msgh_id == SR_MSG_SCRIPT_CANCEL || h->msgh_id == SR_MSG_SCRIPT_ANSWER;
+    NSData *d = isScript && MACH_PORT_VALID(h->msgh_remote_port) ? SRMessageData(h) : nil;
+    if (!d) {
+      if (isScript || !SRHandleMessage(h)) {
+        mach_msg_destroy(h);
       }
       continue;
     }
-    if (h->msgh_id == SR_MSG_APP_TERMINATE) {   // system/
-      // not the main queue: a nested run loop in one of its blocks doesn't serve it, and the app does answer
-      CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
-        SRLifecycleEnding();
-      });
-      CFRunLoopWakeUp(CFRunLoopGetMain());
-      SRScenesTerminate();
-      continue;
-    }
-    if (h->msgh_id == SR_MSG_CONDITIONS) {   // system/
-      SRConditionsTellPrivacy();
-      continue;
-    }
-    if (h->msgh_id == MACH_NOTIFY_DEAD_NAME) {   // the port of an inspect watcher that has gone
-      mach_port_t name = u.dead.not_port;
-      dispatch_async(dispatch_get_main_queue(), ^{
-        SRInspectDeadName(name);
-      });
-      continue;
-    }
-    if ((h->msgh_id != SR_MSG_SCRIPT_EVAL && h->msgh_id != SR_MSG_SCRIPT_CANCEL && h->msgh_id != SR_MSG_SCRIPT_ANSWER) || !(h->msgh_bits & MACH_MSGH_BITS_COMPLEX) || h->msgh_size < sizeof u.m ||
-        u.m.b.msgh_descriptor_count != 1 || u.m.data.type != MACH_MSG_OOL_DESCRIPTOR || !MACH_PORT_VALID(h->msgh_remote_port)) {
-      mach_msg_destroy(h);
-      continue;
-    }
-    NSString *src = [[NSString alloc] initWithBytes:u.m.data.address length:u.m.data.size encoding:NSUTF8StringEncoding] ?: @"";
-    if (u.m.data.size) {
-      vm_deallocate(mach_task_self(), (vm_address_t)u.m.data.address, u.m.data.size);
-    }
+    NSString *src = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] ?: @"";
     mach_port_t reply = h->msgh_remote_port;   // our send right for this script's output; its name says which script
     if (h->msgh_id != SR_MSG_SCRIPT_EVAL) {
       @synchronized (gScripts) {
@@ -205,8 +165,8 @@ static void SRReceive(void) {
 
 // An app started again (settings/language.h) keeps its registered ports: SkyRoom's, and the reply port of the script that
 // did it, which gets its answer once the new screen has settled.
-void SRScriptWillRestart(void) {
-  mach_port_t ports[] = { SRSessionPort(), gReply };
+void SRScriptWillRestart(mach_port_t host) {
+  mach_port_t ports[] = { host, gReply };
   mach_ports_register(mach_task_self(), ports, 2);
 }
 static void SRAnswerRestart(void) {
@@ -220,19 +180,13 @@ static void SRAnswerRestart(void) {
   SRAnswer(@"await app.waitForIdle();", 0, reply);
 }
 
-// Says hello to SkyRoom with our script port, as the hid module does with its input port. Only the app does: the helper
-// processes it spawns would say hello in its place.
-void SRScriptStart(void) {
+BOOL SRScriptServe(mach_port_t host) {
   gSRVerbose = getenv("SCRIPT_VERBOSE") != NULL;
-  mach_port_t host = SRSessionPort();
   if (!host) {
     VLOG("no host port: scripts can't be run");
-    return;
+    return NO;
   }
   gScripts = [NSMutableDictionary dictionary];
-  SRSystemOn(@"layer", ^(NSDictionary *args, SRSystemReply reply) {   // skyroom inspect --set
-    reply(nil, SRInspectEdit(args));
-  });
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &gScriptPort);
   dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, gScriptPort, 0, dispatch_queue_create("com.tabonx.skyroom.script", DISPATCH_QUEUE_SERIAL));
   dispatch_source_set_event_handler(src, ^{
@@ -251,8 +205,6 @@ void SRScriptStart(void) {
   m.port.type = MACH_MSG_PORT_DESCRIPTOR;
   kern_return_t kr = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL);
   VLOG("script port 0x%x, SR_MSG_SCRIPT_HELLO kr=0x%x", gScriptPort, kr);
-  if (getenv("SCRIPT_PRELOAD")) {
-    SRAXPreloadAfterFirstFrame();
-  }
   SRAnswerRestart();
+  return YES;
 }

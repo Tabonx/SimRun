@@ -8,7 +8,7 @@
 #import "hook.h"
 #import <objc/runtime.h>
 #include "hid/hid.h"
-#include "script/script.h"
+#include "script/bindings.h"
 #include "spi.h"
 
 @interface UIWindow (SRContent)

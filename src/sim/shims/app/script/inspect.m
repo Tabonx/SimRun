@@ -26,7 +26,7 @@
 #include <os/lock.h>
 #include <dlfcn.h>
 #include <mach/mach.h>
-#include "script.h"
+#include "bindings.h"
 #include "protocol.h"
 
 static mach_port_t gHost;   // where batches go; MACH_PORT_NULL while nobody watches (main thread)

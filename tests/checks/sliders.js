@@ -1,5 +1,5 @@
 // check: app=SUI args="-sliders" timeout=180
-// check: covers=src/sim/shims/app/script/js/slider.js,src/sim/shims/app/script/axtap.m
+// check: covers=src/script/js/slider.js,src/sim/shims/app/script/axtap.m
 // sliders.js — fill() on everything adjustable: SwiftUI's sliders, a UISlider, a rating of the app's own, a wheel.
 
 const step = async (name, f) => {

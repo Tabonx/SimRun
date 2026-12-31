@@ -11,7 +11,8 @@
 #include <dlfcn.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
-#include "script.h"
+#include "bindings.h"
+#include "script/platform.h"
 
 static NSString *const kBundleDir = @"/System/Library/AccessibilityBundles";
 
@@ -42,7 +43,7 @@ static uint64_t SRFrames(void) {
 
 static void SRAXPreload(void);
 
-void SRAXPreloadAfterFirstFrame(void) {
+void SRPreloadAccessibility(void) {
   if (SRFrames()) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{   // out of the way of the rest of the app's launch
       SRAXPreload();
@@ -50,7 +51,7 @@ void SRAXPreloadAfterFirstFrame(void) {
     return;
   }
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-    SRAXPreloadAfterFirstFrame();
+    SRPreloadAccessibility();
   });
 }
 

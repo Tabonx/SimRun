@@ -1,5 +1,5 @@
-# SkyRoom — build everything into build/. Each part's rules are in a fragment next to it (src/sim/sim.mk,
-# src/host/host.mk, tools/tools.mk, tests/tests.mk), sharing mk/common.mk. They are one dependency graph, so a goal
+# SkyRoom — build everything into build/. Each part's rules are in a fragment next to it (src/script/script.mk,
+# src/sim/sim.mk, src/host/host.mk, tools/tools.mk, tests/tests.mk), sharing mk/common.mk. They are one dependency graph, so a goal
 # builds only what it needs, and -j works across all of it.
 #   make                equivalent to `make core`
 #   make core           SkyRoom.app (server + interface, simns, injected xpcservices.dylib and app.dylib, fake
@@ -23,6 +23,7 @@
 #   make V=1 …          print the commands
 
 include mk/common.mk
+include src/script/script.mk
 include src/sim/sim.mk
 include src/host/host.mk
 include tools/tools.mk
@@ -31,7 +32,7 @@ include tests/tests.mk
 .DEFAULT_GOAL := all
 .PHONY: all core host sim tools test-apps showcase test-programs test-bundles tests check install help clean
 all: core
-core: $(APP) $(BIN)/skyroom
+core: $(APP) $(BIN)/skyroom $(SCRIPT_MAC)
 host: $(BIN)/skyroomd $(BIN)/skyroom $(BIN)/simbox
 sim: $(BIN)/simns $(SIMLIBS)
 tools: $(TOOLS)

@@ -1,0 +1,64 @@
+// bindings.h — what the iOS side of scripts shares: the native functions the engine (src/script) gives to JS.
+#pragma once
+#import <UIKit/UIKit.h>
+#import "app.h"
+#import "script/script.h"
+
+// Accessibility traits UIKit doesn't name publicly.
+enum { kSRTraitTextEntry = 1ull << 18, kSRTraitIsEditing = 1ull << 21, kSRTraitBackButton = 1ull << 27 };
+
+// inspect.m (main thread): stream the layer tree to `host` (a send right, now ours), replacing any earlier watcher;
+// its dead-name notification goes to `notify`, and is handed to SRInspectDeadName.
+void SRInspectStart(mach_port_t host, mach_port_t notify);
+void SRInspectDeadName(mach_port_t name);
+// inspect.m (main thread): a change to a layer from SkyRoom's inspector (protocol.h SR_MSG_INSPECT_EDIT); why it can't be made, or nil.
+NSString *SRInspectEdit(NSDictionary *edit);
+
+// ui.m: the app's foreground window scene, and its windows back to front.
+UIWindowScene *SRActiveScene(void);
+NSArray<UIWindow *> *SRWindows(void);
+
+// axtap.m: what else can be tapped in an element merged from several: the buttons beside its middle; where
+// a tap on an element goes, { x, y }, { covered: what is in the way } or { animated: true }; whether a presentation, push or dismissal is
+// running (UIKit drops touches).
+NSArray *SROtherParts(id element);
+NSDictionary *SRTapPoint(id element);
+// The part of `r`, in the screen's coordinates, that `e` lets its content show in.
+CGRect SRSeenIn(id e, CGRect r);
+// The view a finger at p, a scene point, touches.
+UIView *SRViewTouchedAt(CGPoint p);
+// Whether UIKit drops a touch on v, for an animation of v or of a view it is in.
+BOOL SRDropsTouches(UIView *v);
+BOOL SRTransitioning(void);
+
+// axweb.m: the elements found in a web view (nil if its page was never asked), and asking the pages of web views with
+// js/webpage.js.
+NSArray *SRWebElements(UIView *webView);
+BOOL SRWebActs(void);   // a page is still to show what was done with one
+CGRect SRWebSeen(id element);   // the part of one on the screen that nothing it scrolls in cuts off
+void SRWebRefresh(NSArray<UIView *> *webViews, NSString *source, void (^done)(void));
+
+// axremote.m: whether another process draws in this view, the elements found there, and asking it for them.
+BOOL SRIsRemoteView(id element);
+NSArray *SRRemoteElements(UIView *view);
+void SRRemoteRefresh(UIView *view, void (^done)(void));
+
+// ax.m: the elements of one window, for the process that shows it: { ref, name, value, id, traits, x, y, width, height }.
+NSArray<NSDictionary *> *SRElementsOfWindow(UIWindow *window);
+
+// Each part's native functions, which platform.m adds to `native`.
+void SRInstallUIBindings(JSValue *native);        // ui.m: touches, keys, text, frame count, screen, view dump
+void SRInstallAXBindings(JSValue *native);        // ax.m: accessibility elements, refs, scrolling into view
+void SRInstallSettingsBindings(JSValue *native);   // settings.m: app.set()
+void SRInstallNetworkBindings(JSValue *native);   // network.m: the app's HTTP requests
+void SRInstallWebBindings(JSValue *native);       // web.m: JavaScript in the app's web views
+
+// axload.m: UIKit's accessibility support. SRPreloadAccessibility (script/platform.h) loads its libraries (and
+// JavaScriptCore) in the background after the first frame; SRAXStart turns it on (NO: it can't in this runtime, or
+// SCRIPT_AX_FULL is set). SRAXNeed loads the bundles of the frameworks an object's classes come from (YES if there were any), and
+// SRAXUpdateInformation applies what was loaded to the views there are. SRAXInstallCategoriesAtOnce has UIKit's bundle
+// give UIKit's classes their accessibility as it loads, not a second later (NO: it can't in this runtime).
+BOOL SRAXStart(void);
+BOOL SRAXInstallCategoriesAtOnce(void);
+BOOL SRAXNeed(id object);
+void SRAXUpdateInformation(void);

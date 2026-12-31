@@ -125,7 +125,8 @@ Checks are run with `make check CHECK="…"` ([checks.md](checks.md)). `CHANGED=
 | `src/sim/shims/app/backboard/` | what backboardd and FrontBoard tell UIKit: display, endpoints, keyboard focus | hello input keyboard springboard | [scenes.md](scenes.md#what-else-a-launch-needs), [hid.md](hid.md#what-typing-needs-from-the-missing-daemons) |
 | `src/sim/shims/app/hid/`, `textinput/` | touches, trackpad, keys, text | input keyboard | [hid.md](hid.md), [textinput.md](textinput.md) |
 | `src/sim/shims/app/settings/`, `statusbar/`, `keyboard/` | `skyroom set`, status bar, on-screen keyboard | animations keyboard | [fidelity.md](fidelity.md) |
-| `src/sim/shims/app/script/` | `skyroom eval` | showcase swiftui overlays | [scripting.md](scripting.md) |
+| `src/script/` | `skyroom eval`: the engine and its JavaScript, for any platform | cli showcase playwright determinism | [scripting.md](scripting.md) |
+| `src/sim/shims/app/script/` | what it does in an iOS app | showcase swiftui overlays | [scripting.md](scripting.md) |
 | `src/sim/shims/app/reload/`, `swift/` | code into a running app, conformances | reload conformances | [hot-reload.md](hot-reload.md) |
 | `src/sim/shims/app/webkit/`, `webinspectord/` | web views | webview | [webkit.md](webkit.md) |
 | `src/sim/shims/app/pboard/`, `drag/`, `docpicker/` | pasteboard, drags, file pickers | pasteboard documents overlays | [pasteboard.md](pasteboard.md), [dragdrop.md](dragdrop.md), [docpicker.md](docpicker.md) |

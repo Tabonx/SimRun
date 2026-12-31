@@ -5,7 +5,7 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
-#include "script.h"
+#include "bindings.h"
 
 @interface SRWebElement : UIAccessibilityElement
 @property (nonatomic, weak) WKWebView *web;
