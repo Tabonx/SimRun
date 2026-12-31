@@ -1,14 +1,40 @@
 // macwatch <bundle ID> <file>: what a user could notice of an app and the services macOS runs for it, looked at all the time until SIGTERM (tests/checks/mac*.sh).
-// Each line of the file is something noticed; the last one tells how often it looked: "samples=<n> gap=<ms>".
+// The file begins with "watching <key>", the key of a shortcut that no app has. Each line after it is something noticed; the last
+// one tells how often it looked: "samples=<n> gap=<ms>".
 #import <AppKit/AppKit.h>
 #include <Carbon/Carbon.h>
 #import <dlfcn.h>
+#include <sys/file.h>
 
 extern pid_t responsibility_get_pid_responsible_for_pid(pid_t pid);
 
 static volatile sig_atomic_t gStop;
 static void Stop(int signal) {
   gStop = 1;
+}
+// Whether another app has the shortcut of `key` with all modifiers: nobody can register it then.
+static BOOL IsTaken(UInt32 key) {
+  EventHotKeyRef shortcut = NULL;
+  OSStatus status = RegisterEventHotKey(key, controlKey | optionKey | shiftKey | cmdKey, (EventHotKeyID){ 1, 1 }, GetApplicationEventTarget(),
+                                        kEventHotKeyExclusive, &shortcut);
+  if (shortcut) {
+    UnregisterEventHotKey(shortcut);
+  }
+  return status == eventHotKeyExistsErr;
+}
+// A key whose shortcut is free. Its lock, held until the process ends, keeps it from other macwatches, which would take it for moments.
+static UInt32 FreeKey(void) {
+  const UInt32 keys[] = { kVK_F19, kVK_F18, kVK_F17, kVK_F16, kVK_F15, kVK_F14, kVK_F13, kVK_F20 };
+  for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
+    NSString *path = [NSString stringWithFormat:@"/tmp/skyroom-shortcut-%u.lock", keys[i]];
+    int lock = open(path.fileSystemRepresentation, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
+    if (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) == 0 && !IsTaken(keys[i])) {
+      return keys[i];
+    }
+    close(lock);
+  }
+  fprintf(stderr, "macwatch: other apps have every shortcut it could watch\n");
+  exit(1);
 }
 int main(int argc, char **argv) {
   if (argc < 3) {
@@ -34,7 +60,8 @@ int main(int argc, char **argv) {
   };
   int samples = 0, windows = 0;
   CFAbsoluteTime last = CFAbsoluteTimeGetCurrent(), gap = 0;
-  fprintf(out, "watching\n");
+  UInt32 key = FreeKey();
+  fprintf(out, "watching %u\n", key);
   while (!gStop) {
     @autoreleasepool {
       int count = 0;
@@ -93,14 +120,8 @@ int main(int argc, char **argv) {
           tell(@"the user's pasteboard changed");
         }
       }
-      // one of Probe.shortcut's, which nobody can register while another has it
-      EventHotKeyRef shortcut = NULL;
-      if (samples % 50 == 0 && RegisterEventHotKey(kVK_F19, controlKey | optionKey | shiftKey | cmdKey, (EventHotKeyID){ 1, 1 }, GetApplicationEventTarget(),
-                                                   kEventHotKeyExclusive, &shortcut) == eventHotKeyExistsErr) {
+      if (samples % 50 == 0 && IsTaken(key)) {
         tell(@"a shortcut is taken");
-      }
-      if (shortcut) {
-        UnregisterEventHotKey(shortcut);
       }
       CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
       gap = MAX(gap, now - last);
