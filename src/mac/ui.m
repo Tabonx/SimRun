@@ -15,7 +15,7 @@ NSArray<NSWindow *> *SRMacWindows(void) {
   NSArray<NSNumber *> *numbers = SRMacWindowsInFront(&around);
   for (NSNumber *number in numbers) {
     NSWindow *window = [NSApp windowWithWindowNumber:number.integerValue], *parent = window.parentWindow;
-    if (parent && ![numbers containsObject:@(parent.windowNumber)]) {   // an alert is drawn in a window of glass, which is all that is in front
+    if (parent && !SRMacIsStatusItem(parent) && ![numbers containsObject:@(parent.windowNumber)]) {   // an alert is drawn in a window of glass, which is all that is in front
       window = parent;
     }
     if (window.visible) {   // one that has just closed is still there for the window server

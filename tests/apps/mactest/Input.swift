@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 @MainActor @Observable final class Did {
   static let shared = Did()
   var last = "nothing"
+  var inMenuBar = false
 }
 @MainActor private func did(_ what: String) {
   Did.shared.last = what
@@ -87,6 +88,34 @@ struct InputView: View {
       Canvas().frame(width: 200, height: 40)
       List(1..<80) { Text("Line \($0)") }.frame(height: 90)
     }.padding().frame(width: 360)
+  }
+}
+
+// In the right of the menu bar
+struct MailMenu: View {
+  var body: some View {
+    Button("Send") {}.disabled(true)
+    Button("Check Now") { did("checked") }.keyboardShortcut("k")
+    Menu("Accounts") { Button("Work") { did("work") } }
+  }
+}
+struct DiskPanel: View {
+  @Environment(\.openWindow) var openWindow
+  var body: some View {
+    VStack {
+      Text("120 GB free")
+      Button("Clean") { did("cleaned") }
+      Button("Details") { openWindow(id: "controls") }
+    }.padding().frame(width: 200)
+  }
+}
+@MainActor final class Clock: NSObject {
+  static let popover = NSPopover()
+  @objc static func clicked(_ button: NSButton) {
+    did("timer \(NSApp.currentEvent!.type == .rightMouseUp ? "right click" : "click")")
+    popover.behavior = .transient
+    popover.contentViewController = NSHostingController(rootView: Button("Start") { did("started") }.padding())
+    popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
   }
 }
 

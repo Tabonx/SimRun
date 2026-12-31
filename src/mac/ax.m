@@ -513,7 +513,7 @@ static NSArray *GroupsOf(NSWindow *window, BOOL alone) {
   }
   group[@"window"] = @(window.windowNumber);
   group[@"note"] = [note componentsJoinedByString:@", "];
-  NSWindow *parent = window.sheetParent ?: [kind isEqual:@"popover"] ? window.parentWindow : nil;
+  NSWindow *parent = window.sheetParent ?: [kind isEqual:@"popover"] && !SRMacIsStatusItem(window.parentWindow) ? window.parentWindow : nil;
   return [parent ? GroupsOf(parent, alone) : @[] arrayByAddingObject:group];
 }
 
@@ -586,6 +586,21 @@ static NSArray *CollectWindows(BOOL behind) {
     GiveRefs(window);
     [out addObjectsFromArray:inside];
   }
+  NSArray<NSWindow *> *items = SRMacStatusItems();
+  if (!items.count) {
+    return out;
+  }
+  CGRect around = CGRectNull;
+  for (NSWindow *window in items) {
+    around = CGRectUnion(around, Frame(window));
+  }
+  NSDictionary *bar = @{ @"ref": SRRefFor(NSStatusBar.systemStatusBar), @"kind": @"menubar", @"name": @"", @"frame": Box(around), @"visibleFrame": Box(around) };
+  for (NSWindow *window in items) {
+    gFound = [NSMutableArray array];
+    gContainers = [NSMutableArray array];
+    Collect(NSAccessibilityUnignoredDescendant(window.contentView), @[ bar ], Frame(window), 0, out);
+    GiveRefs(window);
+  }
   return out;
 }
 
@@ -650,6 +665,11 @@ static NSString *CoverAt(CGPoint p, id e) {
 static NSDictionary *TapPoint(id e, CGRect seen) {
   if ([e isKindOfClass:NSMenuItem.class] || [e isKindOfClass:NSWindow.class]) {   // nothing is clicked there
     return @{};
+  }
+  if (SRMacIsStatusItem(WindowOf(e))) {
+    CGPoint p = CGPointMake(CGRectGetMidX(seen), CGRectGetMidY(seen));
+    SRMacAimAt(WindowOf(e), p);
+    return @{ @"x": @(p.x), @"y": @(p.y) };
   }
   NSString *covered = nil, *role = RoleOf(Text(e, NSAccessibilityRoleAttribute), @"");
   CGFloat box = MIN(8 / MAX(seen.size.width, 1), 0.5);   // of a radio button or a checkbox: between it and its title SwiftUI takes no click
@@ -765,7 +785,7 @@ void SRMacInstallAX(JSValue *ax) {
   }];
   ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"checkbox", @"switch", @"radio", @"tab", @"combobox", @"slider", @"spinbutton",
                     @"progressbar", @"disclosure", @"row", @"columnheader", @"menuitem", @"element" ];
-  ax[@"containers"] = @[ @"window", @"sheet", @"dialog", @"popover", @"toolbar", @"list", @"table", @"menu", @"group" ];
+  ax[@"containers"] = @[ @"window", @"sheet", @"dialog", @"popover", @"toolbar", @"list", @"table", @"menu", @"menubar", @"group" ];
   ax[@"ensure"] = ^BOOL(void) {
     return NO;
   };

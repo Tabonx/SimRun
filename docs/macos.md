@@ -61,7 +61,10 @@ Scripts have the elements from `ax.m`, the pictures come from `picture.m`. Both 
   links by a timer.
 - **Hidden and minimized:** an app that hides itself has no windows for a script. The Dock would minimize a window, and the app can't
   reach it, so `miniaturize:` does nothing, and a script that asks for it gets an error.
-- **Not read:** web pages, which are an element that says so, status items, and what a view draws without telling accessibility.
+- **Items of the menu bar** (`NSStatusItem`, `MenuBarExtra`) are drawn by Control Center and have no window. The library turns off the
+  default `NSStatusItemUseControlCenter`, so each has one, in the hidden space and transparent. `status.m` lays them out where the menu
+  bar is, so that menus and popovers open below them. Control Center would also open the window of a `MenuBarExtra`: the library does.
+- **Not read:** web pages, which are an element that says so, and what a view draws without telling accessibility.
 
 ## Clicks and keys
 

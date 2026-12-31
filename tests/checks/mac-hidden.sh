@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: covers=src/mac/hide.m,src/mac/leave.m,src/mac/input.m,src/mac/focus.m,src/mac/pasteboard.m,src/mac/mac,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/simbox/
+# check: covers=src/mac/hide.m,src/mac/status.m,src/mac/leave.m,src/mac/input.m,src/mac/focus.m,src/mac/pasteboard.m,src/mac/mac,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/simbox/
 # check: covers=src/host/skyroomd/device/containers,tests/mac/,tests/apps/mactest/
 # Whatever a macOS app does, a user sees none of its windows, it isn't in front or in the Dock, and their keyboard, mouse and pasteboard stay theirs (docs/macos.md).
 fail() { echo "FAIL $1"; cat $TMP/watched $TMP/out; exit 1; }
@@ -41,7 +41,7 @@ MACTEST_EARLY=1 skyroom run --detach --headless --mute -p $PROFILE $app > $TMP/o
 is "'windows'" "visible 1, key 1, active true"
 is "'bareWindow'" "on 0 spaces of displays"
 is "'takeDisplay'" "captured false, warped false, listens false"
-probe "'everything'"; probe "'fullScreen'"; probe "'statusItem'"; probe "'sheet'"; probe "'openPanel'"
+probe "'everything'"; probe "'fullScreen'"; probe "'menuBar:', true"; probe "'sheet'"; probe "'openPanel'"
 logged "modal open panel: 0"
 skyroom eval MacTest -p $PROFILE "await app.waitForIdle(); await sleep(2000)" > /dev/null
 probe "'menu'"
@@ -105,6 +105,8 @@ skyroom eval MacTest -p $PROFILE-2 "const get = (role, name) => app.getByRole(ro
   await get('image', 'Canvas').click({ button: 'right' });
   await get('textbox', 'Text').fill('typed'); await app.press('Meta+a'); await app.press('Meta+c');
   await get('link', 'Terms').tap();
+  objc.send('Probe', 'menuBar:', true); await app.waitForIdle();
+  await get('button', 'Mail').tap(); await app.press('Escape'); await get('button', 'Disk').tap(); await get('button', 'MACTEST').tap();
   for (const name of ['Hide Others', 'Start Dictation…', 'Emoji & Symbols', 'Minimize']) await fails(get('menuitem', name));
   const nsapp = objc.send('NSApplication', 'sharedApplication');
   objc.send(nsapp, 'orderFrontColorPanel:', null); await app.waitForIdle();

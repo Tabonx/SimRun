@@ -8,6 +8,10 @@ void SRMacFocus(void) {
     // posted, not sent: -[NSApplication onFirstEvent] still takes the key state from an app that the window server calls inactive
     [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeAppKitDefined location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                                     windowNumber:0 context:nil subtype:NSEventSubtypeApplicationActivated data1:0 data2:0] atStart:NO];
+    // asked when a panel that needs no active app closes: AppKit would then have the app inactive
+    method_setImplementation(class_getInstanceMethod(NSApplication.class, sel_registerName("_isActiveApp")), imp_implementationWithBlock(^BOOL(NSApplication *app) {
+      return YES;
+    }));
   }];
   // else a window that is no longer key goes on looking as if it were, like one on another space
   method_setImplementation(class_getInstanceMethod(NSWindow.class, sel_registerName("_isInSomeVisibleSpace")), imp_implementationWithBlock(^BOOL(NSWindow *w) {
