@@ -96,7 +96,8 @@ static NSString *StoreRuntime(NSString *container) {
   NSString *name = d[@"name"];
   NSDictionary *args = d[@"args"] ?: @{};
   // files that the app has to reach for it, also one run with --sandbox
-  id paths = args[@"paths"] ?: args[@"directory"] ?: ([name isEqual:@"store"] ? args[@"value"] : nil);
+  NSURL *url = [name isEqual:@"openurl"] ? [NSURL URLWithString:SRString(args, @"url") ?: @""] : nil;
+  id paths = args[@"paths"] ?: args[@"directory"] ?: ([name isEqual:@"store"] ? args[@"value"] : url.fileURL ? url.path : nil);
   paths = [paths isKindOfClass:NSArray.class] ? paths : paths ? @[ paths ] : @[];
   paths = [paths filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id path, id b) {
     return [path isKindOfClass:NSString.class] && [path isAbsolutePath];

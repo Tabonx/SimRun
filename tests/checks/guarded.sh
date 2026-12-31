@@ -26,11 +26,12 @@ refuses state delete $guarded/None.app $PROFILE
 refuses store -p $PROFILE $guarded/None.app
 refuses devices --runtime $guarded
 refuses $run --runtime $guarded $APPS/SystemTest.app
+refuses $run --open-url file://$guarded/none $APPS/SystemTest.app
+skyroom $run --open-url file:///%ff $APPS/MacTest.app > $TMP/out 2>&1; grep -q "iOS" $TMP/out || fail "a URL of no file"
 refuses icloud -p $PROFILE $guarded/None.app
 ln -s $guarded $TMP/link
 refuses $run $TMP/link/None.app
-for app in $APPS/{SystemTest,MacTest}.app; do refuses $run --insert $guarded/none.dylib $app; done
-refuses $run --pick $guarded/none $APPS/SystemTest.app
+for app in $APPS/{SystemTest,MacTest}.app; do refuses $run --insert $guarded/none.dylib $app; refuses $run --pick $guarded/none $app; done
 refuses $run --mic $guarded/there $APPS/SystemTest.app
 refuses $run --camera $guarded/there $APPS/SystemTest.app
 refuses $run --record $guarded/none.har $APPS/SystemTest.app
@@ -42,7 +43,8 @@ for app in SystemTest MacTest; do
   mkdir $TMP/$app && cp -Rc $APPS/$app.app $TMP/$app
   skyroom $run $TMP/$app/$app.app > $TMP/out 2>&1 || fail "run $app"
 done
-refuses pick SystemTest -p $PROFILE $guarded/none
+for app in SystemTest MacTest; do refuses pick $app -p $PROFILE $guarded/none; done
+refuses openurl SystemTest -p $PROFILE file://$guarded/none
 refuses addmedia SystemTest -p $PROFILE $guarded/there
 refuses store SystemTest -p $PROFILE use $guarded/there
 refuses eval SystemTest -p $PROFILE "await app.screenshot({ path: '$guarded/none.png' })"

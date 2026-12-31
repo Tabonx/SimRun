@@ -237,52 +237,6 @@ NSArray<NSString *> *SRMacOpenedURLs(void) {
     return [gOpened copy] ?: @[];
   }
 }
-// A file panel is a window of a service that the sandbox denies, so AppKit gives the app none, and none answers nothing. This one is cancelled
-// as soon as it opens. Whatever else the app does with it comes to nothing.
-@interface SRNoPanel : NSObject
-@end
-@implementation SRNoPanel {
-  Class _class;
-}
-- (instancetype)initFor:(Class)class {
-  self = [super init];
-  _class = class;
-  return self;
-}
-- (NSModalResponse)runModal {
-  Tell(@"a panel that opens or saves files");
-  return NSModalResponseCancel;
-}
-- (void)beginWithCompletionHandler:(void (^)(NSModalResponse))done {
-  Tell(@"a panel that opens or saves files");
-  CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
-    done(NSModalResponseCancel);
-  });
-}
-- (void)beginSheetModalForWindow:(NSWindow *)window completionHandler:(void (^)(NSModalResponse))done {
-  [self beginWithCompletionHandler:done];
-}
-- (BOOL)isKindOfClass:(Class)class {
-  return [_class isSubclassOfClass:class] || [super isKindOfClass:class];
-}
-- (BOOL)respondsToSelector:(SEL)selector {
-  return [_class instancesRespondToSelector:selector] || [super respondsToSelector:selector];
-}
-- (NSMethodSignature *)methodSignatureForSelector:(SEL)selector {
-  return [_class instanceMethodSignatureForSelector:selector] ?: [super methodSignatureForSelector:selector];
-}
-- (void)forwardInvocation:(NSInvocation *)call {
-  NSMutableData *none = [NSMutableData dataWithLength:MAX(call.methodSignature.methodReturnLength, 1)];
-  if (call.methodSignature.methodReturnLength) {
-    [call setReturnValue:none.mutableBytes];
-  }
-}
-- (void)setValue:(id)value forUndefinedKey:(NSString *)key {}
-- (id)valueForUndefinedKey:(NSString *)key {
-  return nil;
-}
-@end
-
 // AppKit asks Finder through a service. The sandbox denies it, and AppKit would say so in an alert that holds up the app.
 static void AskedFinder(NSArray<NSString *> *paths) {
   NSString *files = [paths componentsJoinedByString:@", "];
@@ -325,16 +279,6 @@ void SRMacRefuseWhatLeaves(void) {
     AskedFinder(@[ path ?: @"nothing" ]);
     return path && [NSFileManager.defaultManager fileExistsAtPath:path];
   }));
-  for (Class class in @[ NSSavePanel.class, NSOpenPanel.class ]) {
-    Method make = class_getInstanceMethod(class, @selector(init));   // the same for both
-    method_setImplementation(make, imp_implementationWithBlock(^void *(NSSavePanel *panel) {
-      return (void *)CFBridgingRetain([[SRNoPanel alloc] initFor:[panel isKindOfClass:NSOpenPanel.class] ? NSOpenPanel.class : NSSavePanel.class]);
-    }));
-    Method shared = class_getClassMethod(class, class == NSOpenPanel.class ? @selector(openPanel) : @selector(savePanel));
-    method_setImplementation(shared, imp_implementationWithBlock(^id(Class c) {
-      return [[SRNoPanel alloc] initFor:class];
-    }));
-  }
   Method sampler = class_getInstanceMethod(NSColorSampler.class, sel_registerName("_showSamplerFromScreenPoint:selectionHandler:"));   // the color panel's too
   method_setImplementation(sampler, imp_implementationWithBlock(^(id self, NSPoint from, void (^chosen)(NSColor *)) {
     Tell(@"the magnifier that takes a color from the screen");

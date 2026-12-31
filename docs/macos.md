@@ -35,7 +35,8 @@ appears.
   which dyld inserts nothing.
 - Services of macOS draw for an app: file panels, the dialogs of a password and of Touch ID, permissions, notifications. They run as
   the user, and the open panel's also writes the app's preferences into the user's. So the app reaches only the services listed in
-  `isolateMacApp`, which do none of that. A file panel answers that it was cancelled, the others with an error.
+  `isolateMacApp`, which do none of that. The library puts a file panel of its own in their
+  place ([docpicker.md](docpicker.md#macos-apps)), the others answer with an error.
 - Every app on the Mac hears a distributed notification. AppKit posts some for each menu, beep and change of appearance, so the app
   reaches no `distnoted`: it neither sends nor hears any, not even its own. The sandbox's `distributed-notification-post` would let
   those without `userInfo` through.
@@ -142,6 +143,7 @@ The sandbox is there for mistakes, not for apps you don't trust.
 
 - The app can't write to the home folder, nor read the data of other apps, Desktop, Documents, Downloads, Pictures, Movies, Music and
   other disks. It can read the rest of the home folder, and read and write what is outside of it, such as `/tmp` and `/Users/Shared`.
+  It can also write what was chosen in a file panel ([docpicker.md](docpicker.md#macos-apps)).
 - Services of other apps on this Mac can be reached, also a helper of an installed copy of the app.
 - The network is the Mac's. Whether macOS asks for access to the local network is untested.
 - Every permission is denied without a question: camera, microphone, location, calendars, notifications and so on.

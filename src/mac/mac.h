@@ -4,6 +4,7 @@
 //   mac.m        the order in which that is set up, before any code of the app runs
 //   hide.m       its windows, the menu bar and the Dock
 //   status.m     its items in the menu bar
+//   panels.m     its panels that open and save files
 //   leave.m      what it may not do to the displays, the keyboard, other apps, fonts and downloads
 //   web.m        the sound and the microphone of its web views
 //   home.m       its home, preferences and app groups
@@ -58,8 +59,10 @@ void SRMacStartSettings(void);
 void SRMacSilenceWebViews(void);
 void SRMacLoadItself(void);
 void SRMacRefuseWhatLeaves(void);
+void SRMacTakePanels(void);
 NSArray<NSString *> *SRMacOpenedURLs(void);
 void SRMacServe(mach_port_t host);  // once the app has launched
+void SRMacSend(int message, mach_port_t reply, NSDictionary *what);   // to SkyRoom, as an sr_script_msg_t; reply: a receive right, or 0
 
 @class JSValue;
 NSArray<NSWindow *> *SRMacWindows(void);   // those in front, front to back

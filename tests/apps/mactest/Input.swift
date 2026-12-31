@@ -82,8 +82,19 @@ struct InputView: View {
           }
         }
       Menu("Export") { Menu("Image") { Button("PNG") { did("exported a PNG") } } }.fixedSize()
-      Button("Open") { NSOpenPanel().begin { did("opened \($0.rawValue)") } }
-      Button("Save") { did("saved \(NSSavePanel().runModal().rawValue)") }
+      Button("Open") {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.message = "Which notes?"
+        panel.begin { did("opened \($0.rawValue)" + panel.urls.map { " \($0.lastPathComponent): \((try? String(contentsOf: $0, encoding: .utf8)) ?? "unread")" }.joined()) }
+      }
+      Button("Save") {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Notes 7/8"
+        panel.allowedContentTypes = [.png]
+        panel.accessoryView = NSButton(checkboxWithTitle: "Draft", target: nil, action: nil)
+        did("saved \(panel.runModal().rawValue)" + (panel.url.map { " " + Picked.save(to: $0) } ?? ""))
+      }
       Link("Terms", destination: URL(string: "https://example.com/terms")!)
       Canvas().frame(width: 200, height: 40)
       List(1..<80) { Text("Line \($0)") }.frame(height: 90)
@@ -150,6 +161,56 @@ struct Recognizer: NSGestureRecognizerRepresentable {
   func handleNSGestureRecognizerAction(_ recognizer: NSClickGestureRecognizer, context: Context) { did("recognized") }
 }
 
+struct Picked: FileDocument {
+  static let readableContentTypes = [UTType.plainText]
+  init() {}
+  init(configuration: ReadConfiguration) throws {}
+  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: Data("exported".utf8)) }
+  // An image, text in place of it, and a file beside the folder, which nobody has chosen
+  static func save(to url: URL) -> String {
+    let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    let image = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil).map { CGImageDestinationAddImage($0, context.makeImage()!, nil); return CGImageDestinationFinalize($0) }
+    let text = (try? "saved".write(to: url, atomically: true, encoding: .utf8)) != nil
+    let beside = (try? "saved".write(to: url.deletingLastPathComponent().appendingPathExtension("other"), atomically: false, encoding: .utf8)) != nil
+    return "\(url.lastPathComponent) image \(image ?? false) text \(text) beside \(beside)"
+  }
+}
+
+// Panels that the app itself takes away, and then one whose file has no name yet
+@MainActor func abandonPanels() {
+  var said: [String] = []
+  func panel(_ name: String) -> (NSOpenPanel, (NSApplication.ModalResponse) -> Void) { (NSOpenPanel(), { said.append("\(name) \($0.rawValue)") }) }
+  let (closed, closes) = panel("closed"), (sheet, ends) = panel("sheet"), (orphan, loses) = panel("orphan"), (modal, aborts) = panel("modal")
+  closed.begin(completionHandler: closes)
+  closed.close()
+  let window = NSApp.windows.first { $0.title == "Covered" }!
+  sheet.beginSheetModal(for: window, completionHandler: ends)
+  window.endSheet(sheet)
+  let parent = NSWindow(contentRect: window.frame, styleMask: [.titled], backing: .buffered, defer: false)
+  parent.isReleasedWhenClosed = false
+  parent.orderFront(nil)
+  orphan.beginSheetModal(for: parent, completionHandler: loses)
+  parent.close()
+  let abort = Timer(timeInterval: 0.1, repeats: false) { _ in MainActor.assumeIsolated { NSApp.abortModal() } }
+  RunLoop.main.add(abort, forMode: .modalPanel)
+  aborts(modal.runModal())
+  let last = NSSavePanel()
+  last.nameFieldStringValue = ""
+  last.allowedContentTypes = [.plainText]
+  last.begin { did((said.sorted() + ["last \($0.rawValue) \(last.url?.lastPathComponent ?? "")"]).joined(separator: ", ")) }
+}
+
+final class Note: NSDocument {
+  override func writableTypes(for operation: NSDocument.SaveOperationType) -> [String] { [UTType.plainText.identifier] }
+  override func data(ofType type: String) throws -> Data { Data("a note".utf8) }
+  override func save(to url: URL, ofType type: String, for operation: NSDocument.SaveOperationType, completionHandler: @escaping (Error?) -> Void) {
+    super.save(to: url, ofType: type, for: operation) { error in
+      did("document \(url.lastPathComponent) \(error == nil)")
+      completionHandler(error)
+    }
+  }
+}
+
 // What takes no click or key although it looks as if it did.
 struct CoveredView: View {
   static let panel = NSOpenPanel()
@@ -157,6 +218,7 @@ struct CoveredView: View {
   @State var checked = false
   @State var size = ""
   @State var importing = false
+  @State var exporting = false
   @State var date = Calendar.current.date(from: DateComponents(year: 2026, month: 7, day: 1))!
   let dates = Calendar.current.date(from: DateComponents(year: 2026, month: 6, day: 1))!...Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31))!
   var body: some View {
@@ -167,7 +229,21 @@ struct CoveredView: View {
       DatePicker("Due", selection: $date, in: dates, displayedComponents: .date)
       Button("Kept") { did("kept \(Self.panel.runModal().rawValue)") }
       Button("Import") { importing = true }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.text], allowsMultipleSelection: false, onCompletion: { _ in }, onCancellation: { did("imported nothing") })
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.text], allowsMultipleSelection: true,
+                      onCompletion: { did("imported " + ((try? $0.get()) ?? []).map { "\($0.lastPathComponent) \($0.startAccessingSecurityScopedResource())" }.joined(separator: ", ")) }, onCancellation: { did("imported nothing") })
+      Button("Document") { Note().runModalSavePanel(for: .saveAsOperation, delegate: nil, didSave: nil, contextInfo: nil) }
+      Button("Abandon") { abandonPanels() }
+      Button("Interrupt") {
+        let panel = NSOpenPanel(), alert = Timer(timeInterval: 0.1, repeats: false) { _ in MainActor.assumeIsolated { _ = NSAlert().runModal() } }
+        RunLoop.main.add(alert, forMode: .modalPanel)
+        did("interrupted \(panel.runModal().rawValue) \(panel.url?.lastPathComponent ?? "")")
+      }
+      Button("Withdraw") {
+        importing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { importing = false; did("withdrew") }
+      }
+      Button("Publish") { exporting = true }
+        .fileExporter(isPresented: $exporting, document: Picked(), contentType: .plainText, defaultFilename: "Exported") { did("exported \((try? $0.get())?.lastPathComponent ?? "nothing")") }
       Toggle("Cover", isOn: $covered)
       ZStack {
         VStack {

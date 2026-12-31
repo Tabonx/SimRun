@@ -756,6 +756,32 @@ static const NSTimeInterval kLate = 5;
   }
 }
 
+static NSDictionary *Told(sr_script_msg_t *m) {
+  NSData *data = [NSData dataWithBytes:m->data.address length:m->data.size];
+  vm_deallocate(mach_task_self(), (vm_address_t)m->data.address, m->data.size);
+  NSDictionary *told = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:NULL];
+  return [told isKindOfClass:NSDictionary.class] ? told : nil;
+}
+// SR_MSG_PICK
+- (void)appPicks:(NSDictionary *)asked reply:(mach_port_t)reply {
+  if (!self.choose) {
+    return;
+  }
+  if (!MACH_PORT_VALID(reply)) {
+    self.choose(nil, nil);
+    return;
+  }
+  self.choose(asked, ^(NSDictionary *chosen) {
+    NSData *d = [NSPropertyListSerialization dataWithPropertyList:chosen format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
+    sr_script_msg_t m = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0) | MACH_MSGH_BITS_COMPLEX, .msgh_size = sizeof m, .msgh_remote_port = reply, .msgh_id = SR_MSG_PICK },
+                          .b.msgh_descriptor_count = 1,
+                          .data = { .address = (void *)d.bytes, .size = (mach_msg_size_t)d.length, .copy = MACH_MSG_VIRTUAL_COPY, .type = MACH_MSG_OOL_DESCRIPTOR } };
+    if (mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL) != KERN_SUCCESS) {
+      mach_msg_destroy(&m.h);
+    }
+  });
+}
+
 - (void)drain {
   union {
     sr_template_launch_msg_t helper;
@@ -787,14 +813,15 @@ static const NSTimeInterval kLate = 5;
         [self appWants:m.a.state];
         break;
       case SR_MSG_CONDITIONS: {
-        NSData *data = [NSData dataWithBytes:m.s.data.address length:m.s.data.size];
-        vm_deallocate(mach_task_self(), (vm_address_t)m.s.data.address, m.s.data.size);
-        NSDictionary *told = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:NULL];
-        if ([told isKindOfClass:NSDictionary.class]) {
+        NSDictionary *told = Told(&m.s);
+        if (told) {
           [self appTold:told];
         }
         break;
       }
+      case SR_MSG_PICK:
+        [self appPicks:Told(&m.s) reply:m.h.msgh_remote_port];
+        break;
       case SR_MSG_SCRIPT_HELLO:
         if (_scriptPort) {
           mach_port_deallocate(mach_task_self(), _scriptPort);

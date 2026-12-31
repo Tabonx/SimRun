@@ -14,6 +14,8 @@ BOOL SRIsAskedByOwn(NSDictionary *run) {
 static NSArray<NSString *> *FilesOf(NSDictionary *d) {
   NSMutableArray *files = [NSMutableArray arrayWithArray:d[@"pick"] ?: @[]];
   [files addObjectsFromArray:d[@"writable"] ?: @[]];
+  NSURL *url = [NSURL URLWithString:d[@"launch"][@"args"][@"url"] ?: @""];
+  [files addObjectsFromArray:url.fileURL && url.path ? @[ url.path ] : @[]];
   [files addObjectsFromArray:[SRString(d, @"insert") componentsSeparatedByString:@":"] ?: @[]];
   for (NSString *name in @[ @"AUDIO_INPUT", @"CAMERA_INPUT", @"NETWORK_RECORD", @"NETWORK_REPLAY" ]) {
     NSString *file = d[@"variables"][name] ?: SRValuesOf(d[@"env"], name).lastObject;
@@ -138,6 +140,17 @@ static NSArray<NSString *> *FilesOf(NSDictionary *d) {
   r.profile = [SREnvironment profile:SRString(d, @"profile") of:r.identifier];
   r.headless = [d[@"headless"] isEqual:@YES];
   r.opening = r.headless ? SROpeningNone : SRIsPerson(d[@"caller"] ?: r.owner) ? SROpeningFront : SROpeningBehind;
+  if (d[@"pick"]) {
+    NSMutableArray *presets = [NSMutableArray array];
+    for (NSString *p in d[@"pick"]) {
+      NSString *path = (p.absolutePath ? p : [r.cwd stringByAppendingPathComponent:p]).stringByStandardizingPath;
+      if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
+        return [NSString stringWithFormat:@"No such file (--pick): %@", path];
+      }
+      [presets addObject:path];
+    }
+    r.pickPresets = presets;
+  }
   if (r.mac) {
     return [self prepareMacRun:r request:d];
   }
@@ -155,17 +168,6 @@ static NSArray<NSString *> *FilesOf(NSDictionary *d) {
     }
   }
   r.writable = d[@"writable"];
-  if (d[@"pick"]) {
-    NSMutableArray *presets = [NSMutableArray array];
-    for (NSString *p in d[@"pick"]) {
-      NSString *path = (p.absolutePath ? p : [r.cwd stringByAppendingPathComponent:p]).stringByStandardizingPath;
-      if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
-        return [NSString stringWithFormat:@"No such file (--pick): %@", path];
-      }
-      [presets addObject:path];
-    }
-    r.pickPresets = presets;
-  }
   NSString *rtSpec = SRString(d, @"runtime"), *devSpec = SRString(d, @"device");
   SRRuntime *rt = rtSpec ? [SREnvironment runtimeMatching:rtSpec] : [SREnvironment defaultRuntime];
   if (!rt) {

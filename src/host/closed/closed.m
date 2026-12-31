@@ -25,7 +25,8 @@ NSString *SRRealPath(NSString *path) {
   return [SRRealPath(path.stringByDeletingLastPathComponent) stringByAppendingPathComponent:path.lastPathComponent];
 }
 static NSString *Folder(NSString *path) {
-  return [SRRealPath(path) stringByAppendingString:@"/"].lowercaseString;
+  NSString *real = SRRealPath(path).lowercaseString;
+  return [real hasSuffix:@"/"] ? real : [real stringByAppendingString:@"/"];
 }
 static NSString *FolderOf(NSString *path, NSArray<NSString *> *folders) {
   NSString *real = Folder(path);
@@ -38,6 +39,14 @@ static NSString *FolderOf(NSString *path, NSArray<NSString *> *folders) {
 }
 BOOL SRIsClosed(NSString *path) {
   return FolderOf(path, SRClosedFolders()) != nil;
+}
+BOOL SRHoldsClosed(NSString *path) {
+  for (NSString *folder in SRClosedFolders()) {
+    if (FolderOf(folder, @[ path ])) {
+      return YES;
+    }
+  }
+  return NO;
 }
 
 static BOOL Allowed(NSString *service) {

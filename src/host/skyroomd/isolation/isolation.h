@@ -13,4 +13,7 @@
 + (NSArray<NSString *> *)isolateMacApp:(NSArray<NSString *> *)argv home:(NSString *)home env:(NSMutableArray<NSString *> *)env;
 // Lets a confined app use `path`, which the user chose in a file picker: a token it exchanges for access.
 + (NSString *)tokenForPath:(NSString *)path;
+// The same for a macOS app: a token for each, then those for the folders of the files, without which AppKit saves no document. "" for a closed
+// folder and one that holds it, such as the user's home (closed.h).
++ (NSArray<NSString *> *)tokensForMacAppToUse:(NSArray<NSString *> *)paths;
 @end

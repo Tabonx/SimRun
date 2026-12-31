@@ -28,6 +28,20 @@ pick`. On iOS the picker is a shell: its UI is an extension that PlugInKit finds
 `UIDocumentBrowserViewController` and `DocumentGroup` wait for the same extension's UI, and a document app stays blank without it.
 `docbrowser.m` puts a list of the app's Documents in its place. **Browse** there is a document picker.
 
+## macOS apps
+
+`NSOpenPanel` and `NSSavePanel`, on which SwiftUI and `NSDocument` build, are windows of a service that the app can't reach
+([macos.md](macos.md)). `panels.m` puts a small window in their place, with the app's message and accessory view and a Cancel button. It
+asks the server through the app's port (`SR_MSG_PICK`), and the same three answer: `skyroom pick`, `run --pick`, or nobody.
+
+- A chosen file comes with sandbox extensions for itself and for its folder. AppKit saves no document into a folder that it can't
+  write, and ImageIO and SQLite write files beside theirs.
+- A closed folder, such as Documents, and one that holds it, such as the user's home, get none. A file chosen right in Documents can be
+  written, but AppKit saves no document there.
+- `-startAccessingSecurityScopedResource` returns YES, as after a real panel. A bookmark with a security scope can't be made: a service
+  does that, and the app can't reach it. One without works.
+- The panel's delegate isn't asked whether a file is allowed. An app shows one panel at a time.
+
 ## macOS
 
 macOS runs the panels in a service that checks the app against its bundle on disk. It turns away a SkyRoom whose bundle was

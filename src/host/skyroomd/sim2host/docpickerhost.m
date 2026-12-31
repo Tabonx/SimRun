@@ -1,5 +1,6 @@
 // docpickerhost.m — host side of the document picker bridge (see include/docpicker.h, docs/docpicker.md).
 #import "docpickerhost.h"
+#import "closed/closed.h"
 #import "isolation/isolation.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <xpc/xpc.h>
@@ -11,18 +12,34 @@ mach_port_t xpc_endpoint_copy_listener_port_4sim(xpc_endpoint_t);
 void xpc_connection_enable_sim2host_4sim(xpc_connection_t);   // sim clients speak the sim2host wire format (gpuhost.m)
 pid_t xpc_connection_get_pid(xpc_connection_t);
 
-static NSArray<NSString *> *Strings(xpc_object_t m, const char *key) {
-  NSMutableArray *out = [NSMutableArray array];
-  xpc_object_t a = xpc_dictionary_get_value(m, key);
-  if (a && xpc_get_type(a) == XPC_TYPE_ARRAY) {
-    xpc_array_apply(a, ^bool(size_t i, xpc_object_t s) {
-      if (xpc_get_type(s) == XPC_TYPE_STRING) {
-        [out addObject:@(xpc_string_get_string_ptr(s))];
-      }
-      return true;
-    });
+static id Object(xpc_object_t value) {
+  xpc_type_t type = xpc_get_type(value);
+  if (type == XPC_TYPE_STRING) {
+    return @(xpc_string_get_string_ptr(value));
   }
-  return out;
+  if (type == XPC_TYPE_BOOL) {
+    return @(xpc_bool_get_value(value));
+  }
+  if (type != XPC_TYPE_ARRAY) {
+    return nil;
+  }
+  NSMutableArray *all = [NSMutableArray array];
+  for (size_t i = 0; i < xpc_array_get_count(value); i++) {
+    id one = Object(xpc_array_get_value(value, i));
+    [all addObjectsFromArray:one ? @[ one ] : @[]];
+  }
+  return all;
+}
+static NSDictionary *Asked(xpc_object_t m) {
+  NSMutableDictionary *asked = [NSMutableDictionary dictionary];
+  xpc_dictionary_apply(m, ^bool(const char *key, xpc_object_t value) {
+    [asked setValue:Object(value) forKey:@(key)];
+    return true;
+  });
+  return asked;
+}
+static BOOL Saves(NSDictionary *asked) {
+  return [asked[@"panel"] isEqual:@"save"];
 }
 
 // What an open panel may choose for the app's types: nil = any file. A type that stands for any file (public.item,
@@ -56,22 +73,22 @@ static BOOL IsFolder(NSString *path) {   // a directory that isn't a package (wh
   return [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&dir] && dir && ![NSWorkspace.sharedWorkspace isFilePackageAtPath:path];
 }
 
-// Why an open picker asking `m` can't take `path` (one item), or nil.
-static NSString *OpenProblem(xpc_object_t m, NSString *path) {
+// Why an open picker can't take `path` (one item), or nil.
+static NSString *OpenProblem(NSDictionary *asked, NSString *path) {
   if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
     return [NSString stringWithFormat:@"No such file: %@", path];
   }
   if (IsFolder(path)) {
-    return xpc_dictionary_get_bool(m, "directories") ? nil : [NSString stringWithFormat:@"%@ is a folder, and the picker takes files", path];
+    return [asked[@"directories"] boolValue] ? nil : [NSString stringWithFormat:@"%@ is a folder, and the picker takes files", path];
   }
-  if (!xpc_dictionary_get_bool(m, "files")) {
+  if (![asked[@"files"] boolValue]) {
     return [NSString stringWithFormat:@"%@ is a file, and the picker takes folders", path];
   }
-  NSArray<UTType *> *allowed = AllowedTypes(Strings(m, "types"), Strings(m, "extensions"));
+  NSArray<UTType *> *allowed = AllowedTypes(asked[@"types"], asked[@"extensions"]);
   if (!allowed) {
     return nil;
   }
-  for (NSString *e in Strings(m, "extensions")) {
+  for (NSString *e in asked[@"extensions"]) {
     if ([path.pathExtension caseInsensitiveCompare:e] == NSOrderedSame) {
       return nil;
     }
@@ -99,27 +116,25 @@ static NSString *UniquePath(NSString *dir, NSString *name) {
   }
   return p;
 }
-static NSString *SaveName(xpc_object_t m) {
-  const char *n = xpc_dictionary_get_string(m, "name");
-  return n && *n ? @(n) : @"Untitled";
+static NSString *SaveName(NSDictionary *asked) {
+  return [asked[@"name"] length] ? asked[@"name"] : @"Untitled";
 }
 
-// What the app gets when `paths` are chosen for picker `m` (as a user could in its panel), or why they can't be: a save
+// What the app gets when `paths` are chosen (as a user could in its panel), or why they can't be: a save
 // panel takes one path (a folder: the suggested name in it), an open panel what it can choose.
-static NSArray<NSString *> *Answer(xpc_object_t m, NSArray<NSString *> *paths, NSString **why) {
+static NSArray<NSString *> *Answer(NSDictionary *asked, NSArray<NSString *> *paths, NSString **why) {
   NSMutableArray<NSString *> *out = [NSMutableArray array];
   for (NSString *p in paths) {
     [out addObject:p.stringByStandardizingPath];
   }
-  const char *kind = xpc_dictionary_get_string(m, "panel");
-  if (kind && !strcmp(kind, "save")) {
+  if (Saves(asked)) {
     if (out.count != 1) {
       *why = @"A save picker takes one path: a file to write, or a folder to write into";
       return nil;
     }
     NSString *p = out[0];
     if (IsFolder(p)) {
-      return @[ [p stringByAppendingPathComponent:SaveName(m)] ];
+      return @[ [p stringByAppendingPathComponent:SaveName(asked)] ];
     }
     if (!IsFolder(p.stringByDeletingLastPathComponent)) {
       *why = [NSString stringWithFormat:@"No such folder: %@", p.stringByDeletingLastPathComponent];
@@ -131,28 +146,27 @@ static NSArray<NSString *> *Answer(xpc_object_t m, NSArray<NSString *> *paths, N
     *why = @"Nothing to choose";
     return nil;
   }
-  if (out.count > 1 && !xpc_dictionary_get_bool(m, "multiple")) {
+  if (out.count > 1 && ![asked[@"multiple"] boolValue]) {
     *why = @"The picker takes one item";
     return nil;
   }
   for (NSString *p in out) {
-    if ((*why = OpenProblem(m, p))) {
+    if ((*why = OpenProblem(asked, p))) {
       return nil;
     }
   }
   return out;
 }
 
-// What picker `m` gets from the app's presets (skyroom run --pick): an open picker the files it can take (the files
+// What a picker gets from the app's presets (skyroom run --pick): an open picker the files it can take (the files
 // given, and those directly in the folders given, by name), or the folders; just the first unless it takes several. A
 // save picker writes into the first folder (numbered if the name is taken). nil (and why) if nothing fits.
-static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *presets, NSString **why) {
-  const char *kind = xpc_dictionary_get_string(m, "panel");
+static NSArray<NSString *> *FromPresets(NSDictionary *asked, NSArray<NSString *> *presets, NSString **why) {
   NSFileManager *fm = NSFileManager.defaultManager;
-  if (kind && !strcmp(kind, "save")) {
+  if (Saves(asked)) {
     for (NSString *p in presets) {
       if (IsFolder(p)) {
-        return @[ UniquePath(p, SaveName(m)) ];
+        return @[ UniquePath(p, SaveName(asked)) ];
       }
     }
     *why = @"no folder to save into among the files given with --pick";
@@ -166,14 +180,15 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
     }
     [folders addObject:p];
     for (NSString *name in [[fm contentsOfDirectoryAtPath:p error:NULL] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
-      if (![name hasPrefix:@"."] && !IsFolder([p stringByAppendingPathComponent:name])) {
-        [files addObject:[p stringByAppendingPathComponent:name]];
+      NSString *file = [p stringByAppendingPathComponent:name];
+      if (![name hasPrefix:@"."] && !SRNeedsConsent(file) && !IsFolder(file)) {
+        [files addObject:file];
       }
     }
   }
   NSMutableArray<NSString *> *fit = [NSMutableArray array];
   for (NSString *p in [files arrayByAddingObjectsFromArray:folders]) {
-    if (!OpenProblem(m, p)) {
+    if (!OpenProblem(asked, p)) {
       [fit addObject:p];
     }
   }
@@ -181,7 +196,7 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
     *why = @"none of the files given with --pick is of a kind the picker takes";
     return nil;
   }
-  return xpc_dictionary_get_bool(m, "multiple") ? fit : @[ fit[0] ];
+  return [asked[@"multiple"] boolValue] ? fit : @[ fit[0] ];
 }
 
 // ---------------------------------------------------------------- picks
@@ -190,8 +205,9 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
 
 // A picker the app has open: answered once, from its panel, the presets or skyroom pick.
 @interface SRPickRequest : NSObject
-@property xpc_object_t message, reply;
-@property xpc_connection_t peer;
+@property pid_t pid;
+@property NSDictionary *asked;
+@property (copy) void (^answer)(NSDictionary *reply);
 @property NSSavePanel *panel;   // nil: none shown
 @property BOOL answered;
 @end
@@ -255,12 +271,7 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
   xpc_connection_set_event_handler(peer, ^(xpc_object_t m) {
     if (xpc_get_type(m) == XPC_TYPE_ERROR) {   // the app is gone: so is its picker, and no picker will come
       if (m == XPC_ERROR_CONNECTION_INVALID) {
-        [self finish:self->_requests[@(pid)] paths:@[]];
-        SRPickWaiter *w = self->_waiters[@(pid)];
-        if (w) {
-          [self->_waiters removeObjectForKey:@(pid)];
-          w.done(nil, @"the app went away");
-        }
+        [self forgetPid:pid];
         xpc_connection_cancel(peer);
       }
       return;
@@ -270,7 +281,7 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
     }
     const char *op = xpc_dictionary_get_string(m, "op");
     if (op && !strcmp(op, "cancel")) {   // the app dismissed its picker
-      [self finish:self->_requests[@(pid)] paths:@[]];
+      [self cancelForPid:pid];
       return;
     }
     xpc_object_t reply = xpc_dictionary_create_reply(m);
@@ -282,9 +293,33 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
       xpc_connection_send_message(peer, reply);
       return;
     }
-    [self choose:m reply:reply peer:peer pid:pid];
+    [self choose:Asked(m) forPid:pid answer:^(NSDictionary *answer) {
+      if (answer[@"error"]) {
+        xpc_dictionary_set_string(reply, "error", [answer[@"error"] UTF8String]);
+      }
+      for (NSString *key in @[ @"paths", @"tokens" ]) {
+        xpc_object_t all = xpc_array_create(NULL, 0);
+        for (NSString *one in answer[key]) {
+          xpc_array_set_string(all, XPC_ARRAY_APPEND, one.UTF8String);
+        }
+        xpc_dictionary_set_value(reply, key.UTF8String, all);
+      }
+      xpc_connection_send_message(peer, reply);
+    }];
   });
   xpc_connection_activate(peer);
+}
+
+- (void)cancelForPid:(pid_t)pid {
+  [self finish:_requests[@(pid)] paths:@[]];
+}
+- (void)forgetPid:(pid_t)pid {
+  [self cancelForPid:pid];
+  SRPickWaiter *w = _waiters[@(pid)];
+  if (w) {
+    [_waiters removeObjectForKey:@(pid)];
+    w.done(nil, @"the app went away");
+  }
 }
 
 // Gives the app what was chosen (empty: cancelled), once, and takes its panel down if it is still up.
@@ -293,43 +328,36 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
     return;
   }
   r.answered = YES;
-  pid_t pid = xpc_connection_get_pid(r.peer);
-  if (_requests[@(pid)] == r) {
-    [_requests removeObjectForKey:@(pid)];
+  if (_requests[@(r.pid)] == r) {
+    [_requests removeObjectForKey:@(r.pid)];
   }
-  xpc_object_t a = xpc_array_create(NULL, 0), tokens = xpc_array_create(NULL, 0);
+  NSMutableArray<NSString *> *tokens = [NSMutableArray array];
   for (NSString *p in paths) {
-    xpc_array_set_string(a, XPC_ARRAY_APPEND, p.fileSystemRepresentation);
     NSString *token = [SRIsolation tokenForPath:p];
-    if (token) {
-      xpc_array_set_string(tokens, XPC_ARRAY_APPEND, token.UTF8String);
-    }
+    [tokens addObjectsFromArray:token ? @[ token ] : @[]];
   }
-  xpc_dictionary_set_value(r.reply, "paths", a);
-  xpc_dictionary_set_value(r.reply, "tokens", tokens);
-  xpc_connection_send_message(r.peer, r.reply);
+  r.answer(@{ @"paths": paths, @"tokens": tokens });
   [r.panel cancel:nil];   // its completion then finds the picker answered
 }
 
-- (void)choose:(xpc_object_t)m reply:(xpc_object_t)reply peer:(xpc_connection_t)peer pid:(pid_t)pid {
+- (void)choose:(NSDictionary *)asked forPid:(pid_t)pid answer:(void (^)(NSDictionary *))answer {
   if (_requests[@(pid)]) {
-    xpc_dictionary_set_string(reply, "error", "a panel is already open");
-    xpc_connection_send_message(peer, reply);
+    answer(@{ @"error": @"a panel is already open" });
     return;
   }
   SRPickRequest *r = [SRPickRequest new];
-  r.message = m;
-  r.reply = reply;
-  r.peer = peer;
+  r.pid = pid;
+  r.asked = asked;
+  r.answer = answer;
   _requests[@(pid)] = r;
-  NSString *desc = [self describe:m];
+  NSString *desc = [self describe:asked];
 
   // 1. a skyroom pick waiting for it
   SRPickWaiter *w = _waiters[@(pid)];
   if (w) {
     [_waiters removeObjectForKey:@(pid)];
     NSString *why = nil;
-    NSArray *chosen = w.paths ? Answer(m, w.paths, &why) : @[];
+    NSArray *chosen = w.paths ? Answer(asked, w.paths, &why) : @[];
     w.done(chosen, why);
     if (chosen) {
       fprintf(stderr, "[skyroomd] pid %d: picker (%s) answered by skyroom pick\n", pid, desc.UTF8String);
@@ -341,7 +369,7 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
   SRPickerApp *app = _appForPid ? _appForPid(pid) : nil;
   if (app.presets.count) {
     NSString *why = nil;
-    NSArray *chosen = FromPresets(m, app.presets, &why);
+    NSArray *chosen = FromPresets(asked, app.presets, &why);
     if (chosen) {
       fprintf(stderr, "[skyroomd] pid %d: picker (%s) gets %s (--pick)\n", pid, desc.UTF8String, [chosen componentsJoinedByString:@", "].UTF8String);
       [self finish:r paths:chosen];
@@ -356,12 +384,11 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
   }
   // 4. the Mac's panel
   if ([self bundleReplaced]) {
-    static const char *why = "SkyRoom.app was rebuilt or replaced after this SkyRoom started, and macOS no longer shows its "
-                             "open and save panels: quit and reopen it, or run the app with --headless and pick with skyroom pick";
-    fprintf(stderr, "[skyroomd] no file panel for pid %d: %s\n", pid, why);
+    NSString *why = @"SkyRoom.app was rebuilt or replaced after this SkyRoom started, and macOS no longer shows its "
+                     "open and save panels: quit and reopen it, or run the app with --headless and pick with skyroom pick";
+    fprintf(stderr, "[skyroomd] no file panel for pid %d: %s\n", pid, why.UTF8String);
     [_requests removeObjectForKey:@(pid)];
-    xpc_dictionary_set_string(reply, "error", why);
-    xpc_connection_send_message(peer, reply);
+    answer(@{ @"error": why });
     return;
   }
   // The user is choosing for this app: bring it forward.
@@ -383,37 +410,35 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
   }
 }
 - (void)showPanelFor:(SRPickRequest *)r of:(SRPickerApp *)app {
-  xpc_object_t m = r.message;
-  const char *kind = xpc_dictionary_get_string(m, "panel"), *prompt = xpc_dictionary_get_string(m, "prompt");
-  const char *directory = xpc_dictionary_get_string(m, "directory"), *message = xpc_dictionary_get_string(m, "message");
+  NSDictionary *asked = r.asked;
   NSSavePanel *panel;
-  if (kind && !strcmp(kind, "save")) {
+  if (Saves(asked)) {
     panel = [NSSavePanel savePanel];
-    panel.nameFieldStringValue = SaveName(m);
+    panel.nameFieldStringValue = SaveName(asked);
     panel.canCreateDirectories = YES;
   } else {
     NSOpenPanel *open = [NSOpenPanel openPanel];
-    open.canChooseFiles = xpc_dictionary_get_bool(m, "files");
-    open.canChooseDirectories = xpc_dictionary_get_bool(m, "directories");
-    open.allowsMultipleSelection = xpc_dictionary_get_bool(m, "multiple");
+    open.canChooseFiles = [asked[@"files"] boolValue];
+    open.canChooseDirectories = [asked[@"directories"] boolValue];
+    open.allowsMultipleSelection = [asked[@"multiple"] boolValue];
     open.canCreateDirectories = open.canChooseDirectories;
     open.resolvesAliases = YES;
     if (open.canChooseFiles) {
-      NSArray<UTType *> *types = AllowedTypes(Strings(m, "types"), Strings(m, "extensions"));
+      NSArray<UTType *> *types = AllowedTypes(asked[@"types"], asked[@"extensions"]);
       if (types) {
         open.allowedContentTypes = types;
       }
     }
     panel = open;
   }
-  if (prompt) {
-    panel.prompt = @(prompt);
+  if (asked[@"prompt"]) {
+    panel.prompt = asked[@"prompt"];
   }
-  if (message) {
-    panel.message = @(message);
+  if (asked[@"message"]) {
+    panel.message = asked[@"message"];
   }
-  if (directory) {
-    panel.directoryURL = [NSURL fileURLWithPath:@(directory) isDirectory:YES];
+  if (asked[@"directory"]) {
+    panel.directoryURL = [NSURL fileURLWithPath:asked[@"directory"] isDirectory:YES];
   }
   r.panel = panel;
 
@@ -439,9 +464,9 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
 }
 
 // What the picker takes, for people: "one file of type public.plain-text, com.adobe.pdf", "saves \"Notes.txt\"".
-- (NSString *)describe:(xpc_object_t)m {
-  NSDictionary *d = [self pickerFromMessage:m];
-  if ([d[@"panel"] isEqual:@"save"]) {
+- (NSString *)describe:(NSDictionary *)asked {
+  NSDictionary *d = [self pickerFrom:asked];
+  if (Saves(d)) {
     return [NSString stringWithFormat:@"saves \"%@\"", d[@"name"]];
   }
   BOOL files = [d[@"files"] boolValue], folders = [d[@"directories"] boolValue], multiple = [d[@"multiple"] boolValue];
@@ -451,21 +476,20 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
   return [NSString stringWithFormat:@"takes %@ %@%@", multiple ? @"any number of" : @"one", what,
           files && types.count ? [@" of type " stringByAppendingString:[types componentsJoinedByString:@", "]] : @""];
 }
-- (NSDictionary *)pickerFromMessage:(xpc_object_t)m {
-  const char *kind = xpc_dictionary_get_string(m, "panel");
-  if (kind && !strcmp(kind, "save")) {
-    return @{ @"panel": @"save", @"name": SaveName(m) };
+- (NSDictionary *)pickerFrom:(NSDictionary *)asked {
+  if (Saves(asked)) {
+    return @{ @"panel": @"save", @"name": SaveName(asked) };
   }
-  return @{ @"panel": @"open", @"files": @(xpc_dictionary_get_bool(m, "files")), @"directories": @(xpc_dictionary_get_bool(m, "directories")),
-            @"multiple": @(xpc_dictionary_get_bool(m, "multiple")), @"types": Strings(m, "types"), @"extensions": Strings(m, "extensions") };
+  return @{ @"panel": @"open", @"files": @([asked[@"files"] boolValue]), @"directories": @([asked[@"directories"] boolValue]),
+            @"multiple": @([asked[@"multiple"] boolValue]), @"types": asked[@"types"] ?: @[], @"extensions": asked[@"extensions"] ?: @[] };
 }
 - (NSDictionary *)pickerOfPid:(pid_t)pid {
   SRPickRequest *r = _requests[@(pid)];
   if (!r) {
     return nil;
   }
-  NSMutableDictionary *d = [[self pickerFromMessage:r.message] mutableCopy];
-  d[@"description"] = [self describe:r.message];
+  NSMutableDictionary *d = [[self pickerFrom:r.asked] mutableCopy];
+  d[@"description"] = [self describe:r.asked];
   return d;
 }
 
@@ -474,7 +498,7 @@ static NSArray<NSString *> *FromPresets(xpc_object_t m, NSArray<NSString *> *pre
   SRPickRequest *r = _requests[@(pid)];
   if (r) {   // open now: answer it (its panel, if any, goes away)
     NSString *why = nil;
-    NSArray *chosen = paths ? Answer(r.message, paths, &why) : @[];
+    NSArray *chosen = paths ? Answer(r.asked, paths, &why) : @[];
     if (chosen) {
       [self finish:r paths:chosen];
     }

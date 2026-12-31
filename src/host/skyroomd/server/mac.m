@@ -9,7 +9,7 @@ static NSString *Variable(NSDictionary *run, NSString *name) {
 
 static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
   NSDictionary<NSString *, NSString *> *fields = @{
-    @"runtime": @"--runtime", @"device": @"--device", @"pick": @"--pick", @"launch": @"--open-url",
+    @"runtime": @"--runtime", @"device": @"--device", @"launch": @"--open-url",
     @"data": @"a saved state",
   }, *variables = @{
     @"SANDBOX": @"--sandbox", @"RELOAD": @"--reload", @"AUDIO_INPUT": @"--mic", @"CAMERA_INPUT": @"--camera",
@@ -33,7 +33,7 @@ BOOL SRHasTests(NSDictionary *run) {
 @implementation SRServer (Mac)
 - (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app {
   return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: build, run, relaunch, quit, list, logs, "
-                               "crash, profiles, set, screenshot, capture, eval and test. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
+                               "crash, profiles, set, pick, screenshot, capture, eval and test. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
 }
 
 - (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d {
