@@ -29,6 +29,13 @@ for first second in light dark dark light; do
 done
 start -p looks --set appearance=dark || fail "launch"
 script "await app.emulateMedia({ colorScheme: 'light' }); return app.settings()"; says '"light"'
+# no other app hears of it, which would have the open menu of this one lose its highlight
+start -p other || fail "launch another"
+in_other() { skyroom eval MacTest -p other "const report = app.getByText('Report', { exact: true }); $1" > $TMP/out 2>&1 || fail "a menu of another app"; }
+in_other "objc.send('Probe', 'openWindow:', 'input'); await app.waitForIdle(); await report.click({ button: 'right' }); await app.press('ArrowDown')"
+for look in dark light; do skyroom set MacTest -p looks appearance=$look > $TMP/out 2>&1 || fail "set"; done
+in_other "await app.press('Enter'); await expect(app.getByTestId('did')).toHaveText('renamed')"
+skyroom quit MacTest -p other
 # an app with an appearance of its own keeps it
 script "objc.send('Probe', 'appearance:', 'dark'); await app.waitForIdle()"; looks DarkAqua
 script "await app.emulateMedia({ colorScheme: null }); return app.settings()"; [[ $(<$TMP/out) == "{}" ]] || fail "back to the Mac's"
