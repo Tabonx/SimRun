@@ -48,7 +48,9 @@ NSString *RealHome(void) {
 @implementation SREnvironment
 
 + (NSString *)dataDirectory {
-  return NSProcessInfo.processInfo.environment[@"SKYROOM_DATA"] ?: [RealHome() stringByAppendingFormat:@"/Library/Developer/%s/data", skyroomd_folder()];
+  char path[1024];
+  skyroomd_data_path(path, sizeof path);
+  return @(path);
 }
 
 // What is worked out once for every SkyRoom on the Mac: the folder that `variable` names, else one of the user's caches.

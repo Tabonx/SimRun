@@ -181,7 +181,7 @@
 - (void)run:(SRRequest *)r inCopy:(NSString *)copy {
   if (copy) {
     NSString *exe = r.argv.firstObject;
-    if ([exe hasPrefix:[r.copiedApp stringByAppendingString:@"/"]]) {
+    if ([exe isEqualToString:r.copiedApp] || [exe hasPrefix:[r.copiedApp stringByAppendingString:@"/"]]) {
       exe = [copy stringByAppendingString:[exe substringFromIndex:r.copiedApp.length]];
     }
     r.argv = [@[ exe ] arrayByAddingObjectsFromArray:[r.argv subarrayWithRange:NSMakeRange(1, r.argv.count - 1)]];

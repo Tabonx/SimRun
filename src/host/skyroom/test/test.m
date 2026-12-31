@@ -1,8 +1,10 @@
 // test.m — `skyroom test` (docs/xctest.md): runs the tests of an app, a test bundle or an .xctestrun file in SkyRoom, with
 // xctest.dylib in the process they run in, which reports each test over a FIFO as it starts and ends.
 #import "../client.h"
+#import "closed/closed.h"
 #import "running/running.h"
 #import "testtarget.h"
+#include <copyfile.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/stat.h>
@@ -107,8 +109,42 @@ extern char **environ;
   }
   return self;
 }
+static NSString *ClosedPath(NSArray<TestTarget *> *targets) {
+  for (TestTarget *t in targets) {
+    for (NSString *path in t.isMac ? @[ t.platform, t.host, t.bundle ] : @[]) {
+      if (SRIsClosed(path)) {
+        return path;
+      }
+    }
+  }
+  return nil;
+}
+// The targets at `path`, or nil and why not. An .xctestrun file of a macOS app that is in a closed folder runs from a copy of all
+// products beside it, which this process may make. An app or a bundle doesn't say what it needs from beside it.
+- (NSArray<TestTarget *> *)targetsAt:(NSString *)path app:(NSString *)app error:(NSString **)error {
+  NSArray<TestTarget *> *targets = [TestTarget targetsAtPath:path app:app error:error];
+  if ([path hasSuffix:@".xctestrun"] && ClosedPath(targets) && !SRIsClosed(TestTarget.developerDirectory)) {
+    NSString *whole = path.stringByDeletingLastPathComponent;
+    NSString *copy = [_directory stringByAppendingPathComponent:whole.lastPathComponent];
+    @synchronized(_directory) {
+      if (copyfile(whole.fileSystemRepresentation, copy.fileSystemRepresentation, NULL, COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_CLONE)) {
+        *error = [NSString stringWithFormat:@"can't copy %@: %s", whole, strerror(errno)];
+        return nil;
+      }
+    }
+    targets = [TestTarget targetsAtPath:[copy stringByAppendingPathComponent:path.lastPathComponent] app:app error:error];
+  }
+  NSString *closed = ClosedPath(targets);
+  if (closed) {
+    *error = [NSString stringWithFormat:@"%@ is in a folder that macOS guards, such as Documents, and the tests can't read it there. Put it into another one", closed];
+    return nil;
+  }
+  return targets;
+}
 - (void)cleanUp {
-  [NSFileManager.defaultManager removeItemAtPath:_directory error:nil];
+  @synchronized(_directory) {
+    [NSFileManager.defaultManager removeItemAtPath:_directory error:nil];
+  }
 }
 
 // ---------------------------------------------------------------- what it prints
@@ -194,15 +230,19 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
       env[[[NSString alloc] initWithBytes:*e length:eq - *e encoding:NSUTF8StringEncoding]] = @(eq + 1);
     }
   }
-  [env addEntriesFromDictionary:target.environment];
-  NSString *platform = TestTarget.platform;
+  NSMutableDictionary *given = [target.environment mutableCopy];
+  if (target.isMac) {
+    given[@"OS_ACTIVITY_DT_MODE"] = nil;   // has macOS print what each of its libraries logs, hundreds of lines
+  }
+  [env addEntriesFromDictionary:given];
+  NSString *platform = target.platform;
   NSString *(^join)(NSString *, NSArray *) = ^(NSString *first, NSArray *more) {
     return [first.length ? [@[ first ] arrayByAddingObjectsFromArray:more] : more componentsJoinedByString:@":"];
   };
   env[@"DYLD_FRAMEWORK_PATH"] = join(env[@"DYLD_FRAMEWORK_PATH"], @[ [platform stringByAppendingPathComponent:@"Library/Frameworks"],
                                                                      [platform stringByAppendingPathComponent:@"Library/PrivateFrameworks"] ]);
   env[@"DYLD_LIBRARY_PATH"] = join(env[@"DYLD_LIBRARY_PATH"], @[ [platform stringByAppendingPathComponent:@"usr/lib"] ]);
-  NSMutableArray *libraries = [NSMutableArray arrayWithObject:[SROwnApp() stringByAppendingPathComponent:@"Contents/Resources/lib/xctest.dylib"]];
+  NSMutableArray *libraries = [NSMutableArray arrayWithObject:[SROwnApp() stringByAppendingFormat:@"/Contents/Resources/lib/%@.dylib", target.isMac ? @"xctest-mac" : @"xctest"]];
   if ([target.host hasSuffix:@".app"] && !target.isUITest) {
     [libraries addObject:[platform stringByAppendingPathComponent:@"usr/lib/libXCTestBundleInject.dylib"]];
   }
@@ -252,7 +292,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   char server[1024];
   skyroomd_socket_path(server, sizeof server);
   NSMutableDictionary *plan = [@{ @"app": target.app, @"launch": launch, @"server": @(server),
-                                  @"automationSupport": [TestTarget.platform stringByAppendingPathComponent:@"Library/PrivateFrameworks/XCTAutomationSupport.framework/XCTAutomationSupport"] } mutableCopy];
+                                  @"automationSupport": [target.platform stringByAppendingPathComponent:@"Library/PrivateFrameworks/XCTAutomationSupport.framework/XCTAutomationSupport"] } mutableCopy];
   plan[@"appArguments"] = target.appArguments;
   plan[@"appEnvironment"] = target.appEnvironment;
   plan[@"products"] = target.products;
@@ -268,7 +308,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   NSMutableDictionary *plan = [[self planFor:target] mutableCopy];
   [plan addEntriesFromDictionary:overrides];
   plan[@"events"] = events;
-  plan[@"attachments"] = self.options[@"attachments"];
+  plan[@"attachments"] = self.options[@"attachments"] && target.isMac ? _directory : self.options[@"attachments"];   // where a macOS app may write
   if (target.isUITest) {
     [plan addEntriesFromDictionary:[self automationFor:target profile:profile clock:clock]];
   }
@@ -296,7 +336,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   if (plan[@"server"]) {
     [writable addObject:plan[@"server"]];
   }
-  req[@"writable"] = writable;
+  req[@"writable"] = target.isMac ? nil : writable;
   NSDictionary *problem = nil;
   int server = Connect(YES, &problem), null = open("/dev/null", O_RDONLY | O_CLOEXEC);
   int fds[3] = { null, written, written };
@@ -412,7 +452,10 @@ static void Drain(int fd, NSMutableData *data) {
       [self add:@{ @"target": target.name, @"test": test, @"profile": profile, @"status": @"failed", @"issues": @[ issue ] }];
     }
   } else if ([event isEqual:@"attachment"] && r) {
-    r[@"attachments"] = [r[@"attachments"] ?: @[] arrayByAddingObject:@{ @"name": e[@"name"], @"path": e[@"path"] }];
+    NSString *path = [self.options[@"attachments"] stringByAppendingPathComponent:[e[@"path"] lastPathComponent]];
+    if (!target.isMac || [NSFileManager.defaultManager moveItemAtPath:e[@"path"] toPath:path error:nil]) {
+      r[@"attachments"] = [r[@"attachments"] ?: @[] arrayByAddingObject:@{ @"name": e[@"name"], @"path": path }];
+    }
   } else if ([event isEqual:@"skip"] && r) {
     [r[@"issues"] addObject:@{ @"message": e[@"message"] }];
   } else if ([event isEqual:@"finish"] && r) {
@@ -436,6 +479,11 @@ static void Drain(int fd, NSMutableData *data) {
 // that hadn't run. When several were running, which one did it takes running those again, one at a time.
 - (void)runWork:(NSDictionary *)work profile:(NSString *)profile {
   TestTarget *target = work[@"target"];
+  if (target.isMac && (target.isUITest || self.options[@"window"])) {
+    [self failTarget:target message:target.isUITest ? [NSString stringWithFormat:@"UI tests of macOS apps don't run in SkyRoom. Leave them out with --skip %@", target.name]
+                                                    : @"tests of macOS apps run only hidden: leave out --window" output:nil];
+    return;
+  }
   NSMutableArray *done = [NSMutableArray arrayWithArray:target.skip ?: @[]];
   NSArray *suspects = nil;
   NSString *unexplained = nil;   // how the process with the suspects died, until one of them does it again
@@ -661,8 +709,30 @@ static int Test(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (err) {
     return FailWith(Error(@"usage", @"%@", err), nil);
   }
-  NSArray<TestTarget *> *all = [TestTarget targetsAtPath:AbsolutePath(rest[0]) app:o[@"app"] ? AbsolutePath(o[@"app"]) : nil error:&err];
+  if (o[@"attachments"]) {
+    NSError *error = nil;
+    o[@"attachments"] = AbsolutePath(o[@"attachments"]);
+    if (![NSFileManager.defaultManager createDirectoryAtPath:o[@"attachments"] withIntermediateDirectories:YES attributes:nil error:&error]) {
+      return Fail(@"%@", error.localizedDescription);
+    }
+  }
+  TestRun *run = [TestRun new];
+  // Ctrl-C: SkyRoom ends the tests' processes when we're gone
+  signal(SIGINT, SIG_IGN);
+  signal(SIGTERM, SIG_IGN);
+  NSMutableArray *sources = [NSMutableArray array];
+  for (NSNumber *sig in @[ @(SIGINT), @(SIGTERM) ]) {
+    dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, sig.intValue, 0, dispatch_get_global_queue(0, 0));
+    dispatch_source_set_event_handler(source, ^{
+      [run cleanUp];
+      _exit(128 + sig.intValue);
+    });
+    dispatch_resume(source);
+    [sources addObject:source];
+  }
+  NSArray<TestTarget *> *all = [run targetsAt:AbsolutePath(rest[0]) app:o[@"app"] ? AbsolutePath(o[@"app"]) : nil error:&err];
   if (!all) {
+    [run cleanUp];
     return Fail(@"%@", err);
   }
   NSArray *names = [all valueForKey:@"name"];
@@ -672,14 +742,6 @@ static int Test(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
       [targets addObject:t];
     }
   }
-  if (o[@"attachments"]) {
-    NSError *error = nil;
-    o[@"attachments"] = AbsolutePath(o[@"attachments"]);
-    if (![NSFileManager.defaultManager createDirectoryAtPath:o[@"attachments"] withIntermediateDirectories:YES attributes:nil error:&error]) {
-      return Fail(@"%@", error.localizedDescription);
-    }
-  }
-  TestRun *run = [TestRun new];
   run.options = o;
   run.variables = variables;
   run.appArguments = o[@"arguments"] ?: @[];
@@ -693,19 +755,6 @@ static int Test(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   }
   for (NSInteger i = profiles.count; i < jobs; i++) {
     [profiles addObject:[NSString stringWithFormat:@"%@-%ld", profiles[0], (long)i + 1]];
-  }
-  // Ctrl-C: SkyRoom ends the tests' processes when we're gone
-  signal(SIGINT, SIG_IGN);
-  signal(SIGTERM, SIG_IGN);
-  NSMutableArray *sources = [NSMutableArray array];
-  for (NSNumber *sig in @[ @(SIGINT), @(SIGTERM) ]) {
-    dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, sig.intValue, 0, dispatch_get_global_queue(0, 0));
-    dispatch_source_set_event_handler(source, ^{
-      [run cleanUp];
-      _exit(128 + sig.intValue);
-    });
-    dispatch_resume(source);
-    [sources addObject:source];
   }
   int status = [run run:targets profiles:profiles];
   [run cleanUp];

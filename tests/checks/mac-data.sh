@@ -6,8 +6,8 @@ fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
 id=com.example.skyroom.mactest app=$TMP/MacTest.app
 user_home=$(dscl . -read /Users/$(id -un) NFSHomeDirectory | cut -d' ' -f2)
 cp -Rc $APPS/MacTest.app $app
-trap 'for p in $PROFILE $PROFILE-2; do skyroom quit MacTest -p $p 2> /dev/null; done' EXIT
-start() { skyroom run --detach --headless --mute -p $1 $app > $TMP/out 2>&1 || fail "launch $1"; }
+trap 'for p in $PROFILE $PROFILE-2 $PROFILE-3; do skyroom quit MacTest -p $p 2> /dev/null; done' EXIT
+start() { skyroom run --detach --headless --mute -p $1 $app ${@:2} > $TMP/out 2>&1 || fail "launch $1"; }
 probe() { skyroom eval MacTest -p $1 "return String(objc.send('Probe', $2))" > $TMP/out 2>&1; }
 is() { probe $1 $2; [[ $(<$TMP/out) == $3 ]] || fail "$2 in $1 isn't $3"; }
 kept() { skyroom eval MacTest -p $1 "const all = objc.send('NSUserDefaults', 'standardUserDefaults'), own = objc.send(objc.send('NSUserDefaults', 'alloc'), 'initWithSuiteName:', '$id.suite');
@@ -45,6 +45,10 @@ for folder in $user_home/{Desktop,Documents,Pictures,Library/Preferences,Library
 done
 is $PROFILE "'read:', '$data/$PROFILE-2'" "Operation not permitted"
 is $PROFILE "'write:', '$user_home/.skyroom-check'" "Operation not permitted"
+# also if it is told to: macOS would ask the user about their documents, not about this one
+start $PROFILE-3 $user_home/Library/Preferences $TMP
+is $PROFILE-3 "'read:', '$user_home/Library/Preferences'" "Operation not permitted"
+is $PROFILE-3 "'read:', '$TMP'" "read"
 
 # what services of macOS would keep in the user's home
 cp /System/Library/Fonts/Supplemental/Arial.ttf $TMP/font.ttf

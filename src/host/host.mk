@@ -10,8 +10,8 @@ SKYROOMD := src/host/skyroomd
 INTERFACE_ONLY := $(filter-out %/interface/shared.m %/hub/watch.m %/hub/presentation.m %/hub/simdevice.m %/run/question.m,\
   $(wildcard $(foreach d,interface hub run,$(SKYROOMD)/$(d)/*.m)))
 SKYROOMD_SRC := $(filter-out $(INTERFACE_ONLY),$(wildcard $(SKYROOMD)/*/*.m))
-# running/ (what runs on this Mac: running.h) is shared with skyroom
-RUNNING_OBJ := $(call mac_objs,src/host/running/running.m)
+# running/ (what runs on this Mac: running.h) and closed/ (folders that macOS guards: closed.h) are shared with skyroom
+RUNNING_OBJ := $(call mac_objs,src/host/running/running.m src/host/closed/closed.m)
 # png/ (screenshots as files: png.h) too
 PNG_OBJ := $(call mac_objs,src/host/png/png.m)
 $(PNG_OBJ): CFLAGS += -O2 -Wall
@@ -103,7 +103,7 @@ $(SERVER_INFO): $(APP_INFO)
 	@plutil -replace CFBundleIdentifier -string $$(plutil -extract CFBundleIdentifier raw $<).server $@ && plutil -remove CFBundleDocumentTypes $@
 	@plutil -insert LSUIElement -bool true $@   # else it flashes in the Dock at each start, before main.m says so
 $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/skyroomd $(INTERFACE) $(BIN)/skyroom $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
-        $(LIB)/mac.dylib $(SKILL_FILES) mk/bundle.sh
+        $(LIB)/mac.dylib $(LIB)/xctest-mac.dylib $(SKILL_FILES) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
 	  Contents/Info.plist=$(APP_INFO) \
 	  Contents/MacOS/SkyRoom=$(INTERFACE) \
@@ -114,7 +114,7 @@ $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/skyroo
 	  $(if $(APP_NAMES),$(foreach d,Contents Contents/Helpers/SkyRoom.app/Contents,$(d)/Resources/en.lproj/=$(APP_NAMES))) \
 	  Contents/Helpers/=$(BIN)/simbox \
 	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns skills,Contents/Resources/=$(f)) \
-	  $(foreach f,$(BIN)/simns $(SIMLIBS) $(LIB)/mac.dylib,Contents/Resources/lib/=$(f))
+	  $(foreach f,$(BIN)/simns $(SIMLIBS) $(LIB)/mac.dylib $(LIB)/xctest-mac.dylib,Contents/Resources/lib/=$(f))
 	@touch $@
 
 # simbox: starts an app confined by a sandbox profile (docs/reference.md)

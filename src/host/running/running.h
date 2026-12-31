@@ -55,6 +55,8 @@ BOOL SRIsPerson(NSString *_Nullable owner);
 // The work tree `path` is in, or for something Xcode built, the project's: { branch?, root: its path, folder: its name,
 // repository: that too, or the name of the one a linked work tree belongs to }.
 NSDictionary *_Nullable SRWorkTreeOf(NSString *_Nullable path);
+// That of a run as `list` describes it: where it was run from, or what it runs. For a macOS app without a look into a closed folder.
+NSDictionary *_Nullable SRWorkTreeOfRun(NSDictionary *run);
 // Where `run` is from and what tells it apart from `others`, all as `list` or a record describes them (server/requests.m):
 // "notes, feature/sync", with its profile if another run of the app is from there too, and if that has the same, with its
 // device or pid.

@@ -2,10 +2,11 @@
 // mac.dylib and a sandbox. Nothing here may start an app that could be seen or that has the user's data.
 #import "server.h"
 #import "apps/maccopy.h"
+#import "closed/closed.h"
 
 static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
   NSDictionary<NSString *, NSString *> *fields = @{
-    @"runtime": @"--runtime", @"device": @"--device", @"pick": @"--pick", @"writable": @"skyroom test", @"launch": @"--open-url", @"waitFor": @"--wait-for",
+    @"runtime": @"--runtime", @"device": @"--device", @"pick": @"--pick", @"launch": @"--open-url", @"waitFor": @"--wait-for",
     @"data": @"a saved state",
   }, *variables = @{
     @"SANDBOX": @"--sandbox", @"RELOAD": @"--reload", @"SKYROOM_SETTINGS": @"--set", @"AUDIO_INPUT": @"--mic", @"CAMERA_INPUT": @"--camera",
@@ -23,10 +24,14 @@ static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
   return [found.allObjects sortedArrayUsingSelector:@selector(compare:)];
 }
 
+BOOL SRHasTests(NSDictionary *run) {
+  return SRValuesOf(run[@"env"], @"SKYROOM_TEST").count > 0;
+}
+
 @implementation SRServer (Mac)
 - (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app {
   return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: build, run, relaunch, quit, list, logs, "
-                               "crash, profiles, screenshot and eval. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
+                               "crash, profiles, screenshot, eval and test. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
 }
 
 - (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d {
@@ -35,14 +40,25 @@ static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
     return [self onlyForIOS:[unknown componentsJoinedByString:@", "] app:r.title][@"error"];
   }
   r.opening = SROpeningNone;
+  for (NSString *library in [SRString(d, @"insert") componentsSeparatedByString:@":"]) {
+    if (SRIsClosed(library)) {
+      return [NSString stringWithFormat:@"%@ is in a folder that macOS guards, such as Documents. Put it into another one", library];
+    }
+  }
   NSMutableArray *libraries = [NSMutableArray arrayWithObject:[SREnvironment.libraryDirectory stringByAppendingPathComponent:@"mac.dylib"]];
-  [libraries addObjectsFromArray:SRString(d, @"insert") ? @[ d[@"insert"] ] : @[]];
+  [libraries addObjectsFromArray:[SRString(d, @"insert") componentsSeparatedByString:@":"] ?: @[]];
   for (NSString *library in libraries) {
     if (![NSFileManager.defaultManager isReadableFileAtPath:library]) {
       return [NSString stringWithFormat:@"No such file: %@", library];
     }
   }
+  NSArray *forTests = SRHasTests(d) ? @[ @"SKYROOM_TEST=", @"DYLD_FRAMEWORK_PATH=", @"DYLD_LIBRARY_PATH=" ] : @[];
   NSArray *own = [d[@"env"] ?: @[] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *kv, id b) {
+    for (NSString *name in forTests) {
+      if ([kv hasPrefix:name]) {
+        return YES;
+      }
+    }
     for (NSString *prefix in @[ @"DYLD_", @"SIMBOX_", @"SIMNS_", @"SIMULATOR_", @"SKYROOM_", @"XPC_", @"__XPC_" ]) {
       if ([kv hasPrefix:prefix]) {
         return NO;
@@ -61,12 +77,12 @@ static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSString *problem = nil;
     NSArray<NSString *> *lacks = nil;
-    NSString *folder = SRMacCopy(r.appPath, r.launchID, &lacks, &problem);
+    NSString *folder = SRMacCopy(r.copiedApp, r.launchID, &lacks, &problem);
     dispatch_async(dispatch_get_main_queue(), ^{
       [self->_runs giveUp:r because:problem];
       r.macFolder = folder;
       r.lacks = lacks;
-      [self run:r inCopy:[folder stringByAppendingPathComponent:r.appPath.lastPathComponent]];
+      [self run:r inCopy:[folder stringByAppendingPathComponent:r.copiedApp.lastPathComponent]];
       done();
     });
   });

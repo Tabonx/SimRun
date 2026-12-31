@@ -1,10 +1,11 @@
 #!/bin/zsh
 # `skyroom test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around
+# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,mac,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around
 # check: covers=src/host/skyroom/test/,src/sim/shims/xctest/ covers=crashes:src/host/skyroomd/crash/
 # check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,tests/apps/keyboardtest/ covers=ui-apps:src/sim/shims/app/springboard/
 # check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m
 # check: covers=jump-around:src/sim/shims/determinism/jump.m
+# check: covers=mac:src/mac/xctest/,src/mac/mac,src/mac/hide.m,src/host/closed/,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/maccopy,src/host/skyroomd/isolation/,tests/mac/,tests/apps/mactest/
 # check: covers=ui-alerts:src/sim/shims/app/springboard/content.m
 cd $ROOT
 work=$TMP
@@ -115,6 +116,84 @@ while skyroom list | grep -q $PROFILE; do sleep 0.2; done
 kill -CONT $late
 wait $late
 grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
+fi
+
+# macOS apps: hidden, and in a folder that macOS guards from a copy. The data directory stands for one, as nobody is asked about it
+if part mac; then
+mac=build/xctest/mac
+trap 'kill $watchers 2> /dev/null; rm -rf $SKYROOM_DATA/guarded; for app in MacTest xctest; do for p in $PROFILE $PROFILE-2; do
+  skyroom crash $app -p $p 2> /dev/null; done; done | sed -n "s/^ *full report: //p" | while read -r report; do rm -f $report; done' EXIT
+watchers=()
+for app in com.example.skyroom.mactest com.apple.dt.xctest.tool; do
+  build/tests/macwatch $app $work/$app & watchers+=($!)
+  until grep -q watching $work/$app 2> /dev/null; do kill -0 $! || break; sleep 0.1; done
+done
+mac_own="$own
+skipped DeadlyTests/test2Hangs()
+passed MacTests/testShowsAWindow()
+passed MacTests/testHasItsOwnData()
+passed MacTests/testAttaches()"
+check "a macOS app's tests" 1 "$mac_own
+passed LegacyTests/testWindowOfTheHost()
+failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" $mac/MacTest.app
+check "a macOS test bundle on its own, in two processes" 1 "$mac_own
+skipped LegacyTests/testWindowOfTheHost()
+failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 $mac/UnitTests.xctest
+kill $watchers; wait $watchers
+for app in com.example.skyroom.mactest com.apple.dt.xctest.tool; do
+  [[ $(grep -c . $work/$app) == 2 && $(tail -1 $work/$app) == samples=*windows=<1-> ]] || fail "a user would have noticed $app, or the watcher nothing: $(<$work/$app)"
+done
+watchers=()
+
+guarded=$SKYROOM_DATA/guarded some=(--only LegacyTests/testPasses --only XCTestRunTests --only MacTests)
+ditto $mac $guarded/Products
+passed='passed LegacyTests/testPasses()
+passed MacTests/testShowsAWindow()
+passed MacTests/testHasItsOwnData()
+passed MacTests/testAttaches()'
+check "an .xctestrun file in a guarded folder" 0 "$passed
+passed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" $some --skip UITests --attachments $guarded/kept $guarded/Products/MacTest.xctestrun
+[[ $(cat $guarded/kept/*(N)) == attached ]] || fail "what a test attached"
+for tests in $guarded/Products/{UnitTests.xctest,MacTest.app,MacTest.app/Contents/PlugIns/UnitTests.xctest}; do
+  skyroom test -p $PROFILE $tests > $work/refused 2>&1 && fail "${tests#$guarded/} ran in a guarded folder"
+  grep -q "is in a folder that macOS guards" $work/refused || fail "why ${tests#$guarded/} doesn't run in a guarded folder: $(<$work/refused)"
+done
+skyroom run -p $PROFILE --insert $guarded/Products/any.dylib $mac/MacTest.app > $work/refused 2>&1 && fail "a library from a guarded folder ran"
+grep -q "any.dylib is in a folder that macOS guards" $work/refused || fail "why a library from a guarded folder isn't inserted: $(<$work/refused)"
+
+# The server notes the branch that a run is from, but not from a folder it would have to ask for
+project=$guarded/project
+mkdir -p $project/.git/worktrees/linked $work/{open/.git,linked,derived}
+print "ref: refs/heads/seen-open" > $work/open/.git/HEAD
+print "ref: refs/heads/seen-closed" | tee $project/.git/HEAD > $project/.git/worktrees/linked/HEAD
+print "gitdir: $project/.git/worktrees/linked" > $work/linked/.git
+plutil -create xml1 $work/derived/info.plist
+plutil -insert WorkspacePath -string $project/App.xcodeproj $work/derived/info.plist
+# noted <folder>: the branch in the record of the run from there, or "none"
+noted() {
+  local record run
+  for record in ${SKYROOMD_LOG:h}/runs/*.plist; do
+    run=$(plutil -p $record 2> /dev/null)
+    [[ $run == *"\"cwd\" => \"${1:A}\""* ]] || continue
+    [[ $run =~ 'seen-[a-z]+' ]] && print $MATCH || print none
+  done
+}
+for folder want in $work/open seen-open $work/linked none $work/derived none $project none; do
+  (cd $folder && skyroom test -p $PROFILE --only LegacyTests/testPasses $ROOT/$mac/UnitTests.xctest) > $work/from || fail "tests run from $folder: $(<$work/from)"
+  for (( i = 0; i < 50; i++ )); do
+    branch=$(noted $folder)
+    [[ -n $branch ]] && break
+    sleep 0.1
+  done
+  [[ $branch == $want ]] || fail "the branch noted of a run from $folder: ${branch:-no record}, expected $want"
+done
+SECRET=$guarded/Products/MacTest.xctestrun check "what lies there, for the tests" 0 "passed ConfinedTests/testCannotReadTheMac()" --only ConfinedTests $mac/UnitTests.xctest
+skyroom test -p $PROFILE -v --only MacTests/testHasItsOwnData $mac/MacTest.xctestrun > $work/verbose
+grep -q "^home: .*/Containers/Data/Mac/Profiles/com.example.skyroom.mactest/$PROFILE, bundle: .*\.mac/.*/MacTest.app/Contents/PlugIns/UnitTests.xctest$" $work/verbose || fail "whose data a test has"
+(( $(grep -c . $work/verbose) < 30 )) || fail "what macOS's libraries log is printed"
+check "UI tests of a macOS app" 1 "failed UITests" --only UITests $mac/MacTest.xctestrun
+grep -q -- "--skip UITests" $work/out || fail "how to leave out UI tests"
+check "a window for the tests of a macOS app" 1 "failed UnitTests" --window --only UnitTests $mac/UnitTests.xctest
 fi
 
 # ui <what> <exit status> <options> -- <expected "status test" lines>: these tests

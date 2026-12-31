@@ -1,5 +1,6 @@
 // installed.m — see installed.h.
 #import "installed.h"
+#import "closed/closed.h"
 #import "device/environment.h"
 #include "skyroomd_proto.h"
 
@@ -8,10 +9,6 @@ static NSString *Home(void) {
 }
 static NSString *Share(void) {
   return [Home() stringByAppendingPathComponent:@".local/share/skyroom"];
-}
-NSString *SRRealPath(NSString *path) {
-  char real[PATH_MAX];
-  return realpath(path.fileSystemRepresentation, real) ? @(real) : path;
 }
 NSString *SRPublishedApp(void) {
   NSString *app = [Share() stringByAppendingPathComponent:@"current/SkyRoom.app"];

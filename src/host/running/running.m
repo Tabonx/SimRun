@@ -1,5 +1,6 @@
 // running.m — see running.h.
 #import "running.h"
+#import "../closed/closed.h"
 #include <libgen.h>
 #include <libproc.h>
 #include <mach-o/dyld.h>
@@ -441,7 +442,10 @@ NSString *SRSimulatorContainer(NSString *simulator, NSString *ident, NSDictionar
   return [data stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
 }
 // ---------------------------------------------------------------- words
-NSDictionary *SRWorkTreeOf(NSString *path) {
+static NSDictionary *WorkTree(NSString *path, BOOL closedToo) {
+  if (!closedToo && SRIsClosed(path)) {
+    return nil;
+  }
   for (; path.length > 1; path = path.stringByDeletingLastPathComponent) {
     NSString *git = [path stringByAppendingPathComponent:@".git"], *repository = path;
     BOOL dir = NO;
@@ -449,7 +453,7 @@ NSDictionary *SRWorkTreeOf(NSString *path) {
       NSString *project = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"info.plist"]][@"WorkspacePath"];   // in DerivedData
       if ([project isKindOfClass:NSString.class] && ![project hasPrefix:path]) {
         NSString *folder = project.stringByDeletingLastPathComponent.lastPathComponent;
-        return SRWorkTreeOf(project) ?: @{ @"repository": folder, @"folder": folder, @"root": project.stringByDeletingLastPathComponent };
+        return WorkTree(project, closedToo) ?: @{ @"repository": folder, @"folder": folder, @"root": project.stringByDeletingLastPathComponent };
       }
       continue;
     }
@@ -459,7 +463,10 @@ NSDictionary *SRWorkTreeOf(NSString *path) {
       NSRange main = [git rangeOfString:@"/.git/worktrees/"];
       repository = main.length ? [git substringToIndex:main.location] : path;
     }
-    NSString *head = [NSString stringWithContentsOfFile:[git stringByAppendingPathComponent:@"HEAD"] encoding:NSUTF8StringEncoding error:nil];
+    NSString *head = nil;
+    if (closedToo || !SRIsClosed(git)) {
+      head = [NSString stringWithContentsOfFile:[git stringByAppendingPathComponent:@"HEAD"] encoding:NSUTF8StringEncoding error:nil];
+    }
     head = [head stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
     NSMutableDictionary *d = [@{ @"repository": repository.lastPathComponent, @"folder": path.lastPathComponent, @"root": path } mutableCopy];
     d[@"branch"] = [head hasPrefix:@"ref: refs/heads/"] ? [head substringFromIndex:16] : nil;
@@ -467,9 +474,16 @@ NSDictionary *SRWorkTreeOf(NSString *path) {
   }
   return nil;
 }
+NSDictionary *SRWorkTreeOf(NSString *path) {
+  return WorkTree(path, YES);
+}
+NSDictionary *SRWorkTreeOfRun(NSDictionary *run) {
+  BOOL closedToo = ![run[@"platform"] isEqual:@"macOS"];
+  return WorkTree(run[@"cwd"], closedToo) ?: WorkTree(run[@"app"] ?: run[@"executable"], closedToo);
+}
 static NSString *CheckoutOf(NSDictionary *run) {
   NSString *cwd = run[@"cwd"], *app = run[@"app"] ?: run[@"executable"];
-  NSDictionary *tree = run[@"repository"] ? run : SRWorkTreeOf(cwd) ?: SRWorkTreeOf(app);
+  NSDictionary *tree = run[@"repository"] ? run : SRWorkTreeOfRun(run);
   if (!tree) {
     return cwd.length > 1 ? cwd.lastPathComponent : app.stringByDeletingLastPathComponent.lastPathComponent;
   }

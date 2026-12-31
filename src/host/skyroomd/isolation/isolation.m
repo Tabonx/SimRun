@@ -1,5 +1,6 @@
 // isolation.m — see isolation.h.
 #import "isolation.h"
+#import "closed/closed.h"
 #import "device/environment.h"
 #include <stdlib.h>
 
@@ -7,19 +8,8 @@ extern char *sandbox_extension_issue_file(const char *extension, const char *pat
 extern char *sandbox_extension_issue_generic(const char *extension, uint32_t flags);
 static const char kExtension[] = "com.apple.app-sandbox.read-write", kPass[] = "com.tabonx.skyroom.hidden";
 
-// `path` as the kernel sees it (/private/tmp, not /tmp), also that of a file yet to be made.
-static NSString *Real(NSString *path) {
-  char real[PATH_MAX];
-  if (path.length < 2) {
-    return path;
-  }
-  if (realpath(path.fileSystemRepresentation, real)) {
-    return @(real);
-  }
-  return [Real(path.stringByDeletingLastPathComponent) stringByAppendingPathComponent:path.lastPathComponent];
-}
 static NSString *Quoted(NSString *path) {
-  NSString *s = Real(path);
+  NSString *s = SRRealPath(path);
   s = [[s stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"] stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
   return [NSString stringWithFormat:@"\"%@\"", s];
 }
@@ -95,15 +85,10 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
 }
 
 + (NSArray<NSString *> *)isolateMacApp:(NSArray<NSString *> *)argv home:(NSString *)home env:(NSMutableArray<NSString *> *)env {
-  NSMutableArray *closed = [NSMutableArray arrayWithObject:[SREnvironment dataDirectory]];
-  // what is another app's, and where macOS would ask the user whether the app may read, or SkyRoom for it
-  for (NSString *folder in @[ @"Library/Containers", @"Library/Group Containers", @"Library/Preferences", @"Library/Keychains", @"Library/Mobile Documents",
-                              @"Library/CloudStorage", @"Desktop", @"Documents", @"Downloads", @"Pictures", @"Movies", @"Music" ]) {
-    [closed addObject:[RealHome() stringByAppendingPathComponent:folder]];
-  }
-  [closed addObject:@"/Volumes"];
   NSMutableArray *readable = [@[ home ] mutableCopy];
-  [readable addObjectsFromArray:Named(argv)];
+  for (NSString *path in Named(argv)) {
+    [readable addObjectsFromArray:SRIsClosed(path) ? @[] : @[ path ]];
+  }
   for (NSString *kv in env) {
     if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {
       [readable addObjectsFromArray:[[kv substringFromIndex:22] componentsSeparatedByString:@":"]];
@@ -136,7 +121,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
        "(allow mach-lookup%@)\n"
        "(deny mach-lookup (require-all (require-any (global-name \"com.apple.windowserver.active\") (global-name \"com.apple.pasteboard.1\"))\n"
        "  (require-not (extension \"%s\"))))\n",
-      Quoted(RealHome()), Subpaths(closed), Subpaths(readable), Quoted(home), services, kPass];
+      Quoted(RealHome()), Subpaths(SRClosedFolders()), Subpaths(readable), Quoted(home), services, kPass];
   char *pass = sandbox_extension_issue_generic(kPass, 0);
   [env addObject:[@"SKYROOM_PASS=" stringByAppendingString:pass ? @(pass) : @""]];
   free(pass);

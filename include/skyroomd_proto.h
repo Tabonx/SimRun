@@ -41,6 +41,14 @@ static inline void skyroomd_socket_path(char *buf, size_t n) {
   }
   snprintf(buf, n, "%s/Library/Developer/%s/skyroomd.sock", skyroomd_home(), skyroomd_folder());
 }
+static inline void skyroomd_data_path(char *buf, size_t n) {
+  const char *o = getenv("SKYROOM_DATA");
+  if (o) {
+    snprintf(buf, n, "%s", o);
+    return;
+  }
+  snprintf(buf, n, "%s/Library/Developer/%s/data", skyroomd_home(), skyroomd_folder());
+}
 // The SkyRoom that serves a socket holds a lock on <socket>.serving for as long as it lives. A refused connection alone
 // doesn't tell that there is none: macOS refuses them too while more wait than listen() allowed.
 static inline int skyroomd_serving_lock(const char *socket_path, int command, struct flock *lock) {

@@ -56,7 +56,7 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
     [d removeObjectsForKeys:@[ @"ready", @"headless", @"attached", @"suspended", @"watched", @"lastUsed" ]];
     d[@"server"] = @(getpid());
     d[@"built"] = [NSFileManager.defaultManager attributesOfItemAtPath:r.argv.firstObject error:nil].fileModificationDate;
-    [d addEntriesFromDictionary:SRWorkTreeOf(d[@"cwd"]) ?: SRWorkTreeOf(r.appPath) ?: @{}];
+    [d addEntriesFromDictionary:SRWorkTreeOfRun(d) ?: @{}];
     r.record = d;
     started = [d copy];
   }
