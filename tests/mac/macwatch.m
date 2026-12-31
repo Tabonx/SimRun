@@ -1,5 +1,5 @@
 // macwatch <bundle ID> <file>: what a user could notice of an app and the services macOS runs for it, looked at all the time until SIGTERM (tests/checks/mac*.sh).
-// The file begins with "watching <key>", the key of a shortcut that no app has. Each line after it is something noticed; the last
+// The file begins with "watching <key>", the key of a shortcut that no app has for itself. Each line after it is something noticed; the last
 // one tells how often it looked: "samples=<n> gap=<ms>".
 #import <AppKit/AppKit.h>
 #include <Carbon/Carbon.h>
@@ -12,7 +12,7 @@ static volatile sig_atomic_t gStop;
 static void Stop(int signal) {
   gStop = 1;
 }
-// Whether another app has the shortcut of `key` with all modifiers: nobody can register it then.
+// Whether another app has the shortcut of `key` with all modifiers for itself: nobody can register it then.
 static BOOL IsTaken(UInt32 key) {
   EventHotKeyRef shortcut = NULL;
   OSStatus status = RegisterEventHotKey(key, controlKey | optionKey | shiftKey | cmdKey, (EventHotKeyID){ 1, 1 }, GetApplicationEventTarget(),
