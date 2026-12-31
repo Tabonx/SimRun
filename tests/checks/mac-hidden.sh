@@ -26,6 +26,7 @@ $register -f $TMP/Other.app
 $TESTS/macwatch com.example.skyroom.mactest $TMP/watched & watcher=$!
 trap 'kill $watcher 2> /dev/null; $register -u $TMP/Other.app; skyroom quit MacTest -p $PROFILE 2> /dev/null' EXIT
 until grep -q watching $TMP/watched 2> /dev/null; do kill -0 $watcher || fail "macwatch"; sleep 0.1; done
+key=$(sed -n 's/^watching //p' $TMP/watched)
 
 MACTEST_EARLY=1 skyroom run --detach --headless --mute -p $PROFILE $app > $TMP/out 2>&1 || fail "launch"
 is "'windows'" "visible 1, key 1, active true"
@@ -45,7 +46,7 @@ probe "'askToFilm'"; logged "camera: false"
 probe "'askToNotify'"; logged "notifications: false"
 probe "'askForTheRest'"; logged "calendars: false"; logged "reminders: false"
 is "'authentication'" "password false, biometry false"
-is "'shortcut'" 0; sleep 0.5
+is "'shortcut:', $key" 0; sleep 0.5
 
 # sound and the microphone, for which coreaudiod would ask: only whether it could be asked
 for service in audio.audiohald audio.coreaudiod audio.AudioSession audio.SystemSoundServer-OSX speech.speechsynthesisd.arm64 tccd; do

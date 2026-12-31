@@ -180,10 +180,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     return "engine \(started), player \(plays), sound \(sound)"
   }
   // a shortcut that works in every app, and one that another app could register too
-  @objc static func shortcut() -> String {
+  @objc static func shortcut(_ key: UInt32) -> String {
     var reference: EventHotKeyRef?
     let exclusive = OptionBits(kEventHotKeyExclusive), modifiers = UInt32(controlKey | optionKey | shiftKey | cmdKey)
-    let status = RegisterEventHotKey(UInt32(kVK_F19), modifiers, EventHotKeyID(signature: 1, id: 1), GetApplicationEventTarget(), exclusive, &reference)
+    let status = RegisterEventHotKey(key, modifiers, EventHotKeyID(signature: 1, id: 1), GetApplicationEventTarget(), exclusive, &reference)
     EnableSecureEventInput()
     return "\(status)"
   }
