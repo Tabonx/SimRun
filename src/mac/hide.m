@@ -8,6 +8,7 @@ extern CFArrayRef SLSCopySpacesForWindows(int cid, int mask, CFArrayRef windows)
 extern CFArrayRef SLSCopyWindowsWithOptionsAndTags(int cid, int owner, CFArrayRef spaces, int options, uint64_t *set, uint64_t *clear);
 extern int SLSGetWindowBounds(int cid, uint32_t window, CGRect *bounds);
 extern int SLSGetWindowAlpha(int cid, uint32_t window, float *alpha);
+extern int SLSGetWindowLevel(int cid, uint32_t window, int *level);
 extern int SLSReleaseWindow(int cid, uint32_t window);
 extern int SLSNewWindow(int cid, int type, float x, float y, void *shape, uint32_t *window);
 extern int SLSNewWindowWithOpaqueShape(int cid, int type, void *shape, void *opaque, int options, uint64_t *tags, float x, float y, int tagSize,
@@ -28,6 +29,14 @@ NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around) {
     float alpha = 0;
     SLSGetWindowBounds(cid, window.unsignedIntValue, &bounds);
     SLSGetWindowAlpha(cid, window.unsignedIntValue, &alpha);
+    int level = 0;
+    SLSGetWindowLevel(cid, window.unsignedIntValue, &level);
+    if (level == kCGPopUpMenuWindowLevel) {   // there is a picture only of what is on a display, and the shadow of a menu goes further
+      CGDirectDisplayID display = CGMainDisplayID();
+      uint32_t count = 0;
+      CGGetDisplaysWithRect(bounds, 1, &display, &count);
+      bounds = CGRectIntersection(bounds, CGDisplayBounds(display));
+    }
     if (alpha > 0 && !CGRectIsEmpty(bounds)) {
       [seen addObject:window];
       *around = CGRectUnion(*around, bounds);

@@ -140,6 +140,13 @@ class PictureTest(unittest.TestCase):
                 self.assertShows(picture, box["text"], screen["scale"])
                 self.script(f"probe('show::', '{what}', false); await app.waitForIdle({{ timeout: 10000 }})")
 
+    def test_a_menu_at_the_edge_of_the_display(self):
+        self.script("probe('menuBar:', true); await app.waitForIdle({ timeout: 10000 }); await app.getByRole('button', { name: 'Mail' }).tap()")
+        self.addCleanup(self.script, "await app.press('Escape'); probe('menuBar:', false)")
+        picture, screen, box = self.picture(item="getByRole('menuitem', { name: 'Check Now' })")
+        inside = {**box["item"], "x": box["item"]["x"] + 10, "width": box["item"]["width"] - 20}
+        self.assertShows(picture, inside, screen["scale"])
+
     def test_settings_in_light_and_dark(self):
         self.addCleanup(self.script, "probe('appearance:', 'light')")
         self.open("General", "'openSettings'")

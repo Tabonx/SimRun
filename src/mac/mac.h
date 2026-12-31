@@ -3,6 +3,7 @@
 //
 //   mac.m        the order in which that is set up, before any code of the app runs
 //   hide.m       its windows, the menu bar and the Dock
+//   status.m     its items in the menu bar
 //   leave.m      what it may not do to the displays, the keyboard, other apps, fonts and downloads
 //   web.m        the sound and the microphone of its web views
 //   home.m       its home, preferences and app groups
@@ -42,6 +43,10 @@ void SRMacHide(void);
 // The numbers of the windows that would be seen, front to back, and the rectangle around them on the screen, from its upper left corner. Any
 // thread.
 NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around);
+void SRMacTakeStatusItems(void);
+NSArray<NSWindow *> *SRMacStatusItems(void);   // the windows of those that would be seen, each where it is in the menu bar
+BOOL SRMacIsStatusItem(NSWindow *window);
+BOOL SRMacToggleStatusItem(NSWindow *window);  // opens or closes the window that Control Center would; NO: a click does it
 void SRMacMoveHome(void);
 void SRMacWritePreferences(void);   // returns once all changes so far are on disk
 void SRMacTakeEntitlements(void);
@@ -73,6 +78,7 @@ NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled);
 NSString *SRMacShortcut(NSString *character, NSEventModifierFlags flags);
 // What a click at a point of a script's gets to.
 NSWindow *SRMacWindowAt(CGPoint p);
+void SRMacAimAt(NSWindow *window, CGPoint p);   // the next one gets to this window, as if it were in front
 NSView *SRMacViewAt(NSWindow *window, CGPoint p);
 BOOL SRMacRaise(NSWindow *window);         // to the front and key, as a click on it does; NO if it is
 BOOL SRMacIsKey(NSWindow *window);         // or what belongs to it is

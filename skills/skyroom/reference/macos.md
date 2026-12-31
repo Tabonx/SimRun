@@ -29,12 +29,14 @@ skyroom build && skyroom relaunch MyApp -p my-task                        # afte
 - `app.snapshot({ menuBar: true })` lists the menu bar instead: `menuitem "Send" shortcut=Meta+Shift+S disabled`.
   `app.getByRole("menuitem")` finds the items of an open menu or, if none is open, of the menu bar. `tap()` on one of the menu bar,
   also in a submenu, needs no menu opened first.
+- `menubar:` at the end of a snapshot has the app's own items in the right of the menu bar (`MenuBarExtra`, `NSStatusItem`), each a `button`.
+  `tap()` opens its menu, window or popover. An icon has the name macOS gives its symbol: "Settings" for `gear`. The items are in no picture.
 - `click({ button: "right" })` opens a context menu. `click` also takes `modifiers: ["Shift"]` and `clickCount`, and there is `dblclick()`.
 - `press` takes the shortcuts of the menus: `app.press("Meta+N")`. A key that nothing in the app takes is an error, but for `Escape`.
 - `fill` sets a slider, a stepper and a date (`fill("2027-01-02 13:45")`) too. A pop-up button opens a menu: tap it, then its item.
 - `scrollTo(locator)` and `scrollToEnd()` scroll. There are no swipes, drags or hovering.
-- An action that asks for a file panel fails, as does one that would act on the rest of the Mac, such as "Hide Others". The icon of an app
-  in the menu bar (`MenuBarExtra`) can't be opened. A link is in `app.openedURLs()`.
+- An action that asks for a file panel fails, as does one that would act on the rest of the Mac, such as "Hide Others".
+  A link is in `app.openedURLs()`.
 
 ## Sizes, light and dark
 

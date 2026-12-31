@@ -106,10 +106,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
     window(["behavior": NSWindow.CollectionBehavior.fullScreenPrimary.rawValue])
     (kept.last as! NSWindow).toggleFullScreen(nil)
   }
-  @objc static func statusItem() {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    item.button?.title = "MACTEST"
-    kept.append(item)
+  static let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+  @objc static func menuBar(_ shown: Bool) {
+    Did.shared.inMenuBar = shown
+    item.isVisible = shown
+    item.button!.title = "MACTEST"
+    item.button!.target = Clock.self
+    item.button!.action = #selector(Clock.clicked)
+    item.button!.sendAction(on: [.leftMouseUp, .rightMouseUp])
   }
   @objc static func sheet() {
     let alert = NSAlert()
@@ -283,7 +287,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     return "registered \(done), as the app's \(CTFontManagerGetScopeForURL(font) == .process)"
   }
   @objc static func windows() -> String {
-    "visible \(NSApp.windows.filter { $0.isVisible }.count), key \(NSApp.windows.filter { $0.isKeyWindow }.count), active \(NSApp.isActive)"
+    "visible \(NSApp.windows.filter { $0.isVisible && $0.className != "NSStatusBarWindow" }.count), key \(NSApp.windows.filter { $0.isKeyWindow }.count), active \(NSApp.isActive)"
   }
 
   // ---- data
@@ -370,5 +374,7 @@ struct MacTest: App {
     Window("Glass", id: "glass") { GlassView() }.windowResizability(.contentSize)
     Window("Values", id: "values") { ValuesView() }.windowResizability(.contentSize)
     Settings { SettingsView() }
+    MenuBarExtra("Mail", isInserted: Binding { Did.shared.inMenuBar } set: { Did.shared.inMenuBar = $0 }) { MailMenu() }
+    MenuBarExtra("Disk", isInserted: Binding { Did.shared.inMenuBar } set: { Did.shared.inMenuBar = $0 }) { DiskPanel() }.menuBarExtraStyle(.window)
   }
 }

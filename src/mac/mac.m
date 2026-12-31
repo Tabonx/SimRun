@@ -58,6 +58,7 @@ __attribute__((constructor)) static void Start(void) {
     SRMacSignOutOfICloud();
     SRKeychainOpen([NSHomeDirectory() stringByAppendingPathComponent:@SRKC_FILE], SRMacEntitlements());
     SRMacHide();
+    SRMacTakeStatusItems();
     SRMacFocus();
     SRMacTakeInput();
     SRMacTakeShortcuts();

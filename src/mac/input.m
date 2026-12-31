@@ -120,6 +120,12 @@ static NSWindow *WindowUnder(NSPoint point) {
   }
   return nil;
 }
+static __weak NSWindow *gAimed;   // at this point, whatever is in front of it there
+static NSPoint gAt;
+void SRMacAimAt(NSWindow *window, CGPoint p) {
+  gAimed = window;
+  gAt = SRMacOnScreen(p);
+}
 NSWindow *SRMacWindowAt(CGPoint p) {
   return WindowUnder(SRMacOnScreen(p));
 }
@@ -376,16 +382,20 @@ void SRMacInstallInput(JSValue *ui) {
   // press(x, y, button, clicks): the mouse goes down there; in a window that isn't key only once that is, as a click just brings it to the front
   ui[@"press"] = ^JSValue *(double x, double y, NSString *button, NSUInteger clicks) {
     NSPoint point = clicks > 1 ? gPointer : SRMacOnScreen(CGPointMake(x, y));   // where x, y is on the screen changes with the windows
-    NSWindow *window = WindowUnder(point);
+    NSWindow *window = NSEqualPoints(point, gAt) && gAimed ? gAimed : WindowUnder(point);
     if (!window) {
       return SRThrow([NSString stringWithFormat:@"there is no window at (%g, %g)", x, y]);
     }
     if (clicks > 1 && window != gUnder) {
       return SRThrow([NSString stringWithFormat:@"after the first click another window is at (%g, %g)", x, y]);
     }
-    SRMacRaise(window);
     gPointer = point;
     gUnder = window;
+    if (SRMacIsStatusItem(window) && SRMacToggleStatusItem(window)) {
+      gNothing = nil;
+      return nil;
+    }
+    SRMacRaise(window);
     gPressed = [button isEqual:@"right"] ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown;
     gClicks = clicks;
     gNumber++;
