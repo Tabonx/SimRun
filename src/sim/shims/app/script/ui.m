@@ -7,6 +7,7 @@
 #include <objc/message.h>
 #include "bindings.h"
 #include "hid/hid.h"
+#include "render/pace.h"
 #include "keyboard/keyboard.h"
 #include "springboard/springboard.h"
 #include "statusbar/statusbar.h"
@@ -165,14 +166,16 @@ void SRInstallUIBindings(JSValue *native) {
     return SRTextReplaceAll(text);
   };
   // changeCount(): frames presented so far, but for those in which only the text cursor blinked; -1 if SkyRoom's
-  // SimFramebuffer isn't there to ask
+  // SimFramebuffer isn't there to ask. While a frame takes long to draw it goes up too, as the screen has yet to change.
   ui[@"changeCount"] = ^double(void) {
     static uint64_t (*count)(CGRect);
     static dispatch_once_t once;
     dispatch_once(&once, ^{
       count = SRFramebufferFunction("SkyRoomFBChangeCount");
     });
-    return count ? (double)count(SRTextBlink()) : -1;
+    static double late;
+    late += SRRenderIsLate();
+    return count ? (double)count(SRTextBlink()) + late : -1;
   };
   // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet
   ui[@"transitioning"] = ^BOOL(void) {

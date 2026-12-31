@@ -529,6 +529,21 @@ struct DragPage: View {
   }
 }
 
+/// Stops the thread that draws the screen, as a frame does that takes long to draw.
+private func holdDisplay(for seconds: Double) {
+  var threads: thread_act_array_t?, count: mach_msg_type_number_t = 0
+  task_threads(mach_task_self_, &threads, &count)
+  for i in 0..<Int(count) {
+    var name = [CChar](repeating: 0, count: 64)
+    if let thread = pthread_from_mach_thread_np(threads![i]), pthread_getname_np(thread, &name, name.count) == 0,
+       String(cString: name).hasPrefix("com.apple.coreanimation.display") {
+      let port = threads![i]
+      DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { thread_resume(port) }
+      thread_suspend(port)
+    }
+  }
+}
+
 // UIKit animations, in which it drops touches, and what an app shows a moment after a tap.
 struct MovingPage: UIViewControllerRepresentable {
   func makeUIViewController(context: Context) -> Controller { Controller() }
@@ -565,6 +580,10 @@ struct MovingPage: UIViewControllerRepresentable {
       }
       button("Count", at: 460) { [self] in count(20) }
       button("Connect", at: 510) { [self] in connect() }
+      button("Slow frame", at: 560) { [status] in
+        holdDisplay(for: 1)
+        status.text = "drawn late"
+      }
     }
 
     private func add(_ v: UIView, at y: CGFloat, to container: UIView) {
