@@ -117,6 +117,20 @@ class PictureTest(unittest.TestCase):
         self.assertEqual((small.width, small.height), (screen["width"], screen["height"]))
         self.assertFails("nothing of the screen is in the clip", "--clip", "9000,0,10,10")
 
+    def test_one_window_and_what_is_in_it(self):
+        self.open("Inbox", "'openWindow:', 'library'")
+        self.open("Controls", "'openWindow:', 'controls'")
+        inbox = "app.getByRole('window', { name: 'Inbox' })"
+        for of in (inbox, inbox + ".getByRole('row', { name: 'Letter' })", "app.getByRole('window').nth(1)"):
+            with self.subTest(of):
+                self.script("await app.getByRole('window', { name: 'Controls' }).tap()")   # in front of it
+                box, scale = self.script(f"const of = {of}, {{ ref }} = await of.info(); await of.screenshot({{ path: '{self.path}' }}); return [await app.ref(ref).boundingBox(), app.screen().scale]")
+                alone = Picture(self.path)
+                self.assertEqual((alone.width, alone.height), (box["width"] * scale, box["height"] * scale))
+                skyroom("screenshot", *APP, self.path, "--clip", ",".join(str(box[key]) for key in ("x", "y", "width", "height")))
+                whole = {**box, "x": 0, "y": 0}
+                self.assertLess(max(map(far, alone.colors(whole, scale), Picture(self.path).colors(whole, scale))), 10)   # glass isn't the same twice
+
     def test_over_a_window(self):
         self.open("Controls", "'openWindow:', 'controls'")
         for what, text in (("sheet", "Really?"), ("popover", "In the popover"), ("alert", "Delete the order?")):

@@ -25,7 +25,7 @@ skyroom eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [--json] [<
 
 `await app.snapshot({ all = false, diff = false })` returns the screen as text. It lists the accessibility elements on screen, in
 reading order, nested under their containers: `navigationBar`, `tabBar`, `toolbar`, `list` (but not SwiftUI's `List`), `table`,
-`landmark`, `webView`, `menu`, `popover` and labelled groups. With `all: true`, it also lists the elements that are off screen. What an alert, sheet or
+`landmark`, `webView`, `menu`, `popover`, `sheet`, `dialog` (an alert) and a labelled `group`. With `all: true`, it also lists the elements that are off screen. What an alert, sheet or
 menu makes unreachable is left out.
 
 Each line reads `eN role "name" value="…" #id states`. An id with spaces is in quotes: `#"Trending Shows"`.
@@ -38,7 +38,7 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
 - **Refs:** a ref names the same element in later snapshots for as long as the element exists. When the element is
   gone, one that looks the same (role, name and id, or role and id) takes the ref over.
 - **Parts:** the lines indented under an element are other things to tap within it, which the app merged into one
-  element: a card and the button on it. A part without a label is named after its accessibility action.
+  element: a card and the button on it. `app.ref("e41").getByRole("button")` finds them. A part without a label is named after its accessibility action.
 - **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen:
   `app.scrollTo(locator)` gets there, `app.scrollToEnd()` to the end.
 - **Back:** the back button is named after the previous screen or just "Back". Its id is always `BackButton`.
@@ -61,11 +61,15 @@ A locator is a query. It runs again each time it's used, so it keeps working whi
 | `app.getByTestId(id)` | The element with that accessibility identifier, matched exactly, or by a RegExp. |
 | `app.getByPlaceholder(text, { exact })` | An empty text field, by its placeholder. |
 | `app.ref("e12")` | The element a snapshot showed with that ref. |
+| `.getByRole(…)` and the others on a locator | What is inside its matches: indented under them in the snapshot. |
 | `.first()`, `.last()`, `.nth(i)` | One of the matches, in reading order. `nth(-1)` is the last. |
-| `.filter({ hasText, hasNotText, visible })` | The matches whose name or value matches `hasText` and not `hasNotText`, and optionally only those on or off screen. |
+| `.filter({ hasText, hasNotText, has, visible })` | The matches whose name or value, or a container's text, matches `hasText` and not `hasNotText`, with a match of the locator `has` inside them, and optionally only those on or off screen. |
 
 A name (or text) matches as a case-insensitive substring. With `exact: true`, it must match exactly, after whitespace
 is collapsed. A RegExp also works.
+
+A container's word is its role: `app.getByRole("sheet").getByText("Saved")`. A container can be searched, read, asserted on, scrolled and
+pictured, but not tapped. The rows of an iOS list are none: what belongs to a row follows it.
 
 ### Actions
 
@@ -100,6 +104,7 @@ Every action takes `{ timeout }` in ms. The default is 5000, changed with `app.s
 | `press(key)` | Presses a key, into the element if it's a text field. |
 | `scrollIntoView()` | Scrolls until the element is on screen. |
 | `scrollToEnd({ edge })` | Scrolls what the element is in, such as a carousel, to its end. |
+| `screenshot({ path, scale })` | Saves the part of the element or container that is on screen, after scrolling to it, like `app.screenshot`. |
 | `activate()` | Performs the element's accessibility action, as a VoiceOver double tap does. Use it when a tap can't reach the element. It needs no visibility. |
 
 The on-screen keyboard stays away, as with a hardware one. An app's own input view or accessory view is in the snapshot
@@ -110,7 +115,7 @@ and takes taps. A stepper is two buttons ("Count: 3, Increment") that carry the 
 These work too: `click`, `textContent`, `innerText`, `inputValue`, `pressSequentially`, `scrollIntoViewIfNeeded`, `clear`,
 `boundingBox`, `check`, `uncheck`, `setChecked`, `isChecked`, `isHidden`, `isDisabled`, `allTextContents`,
 `page.goBack()`, `page.locator("#identifier")`, `page.locator("text=Save")`, `page.waitForTimeout(ms)`, `page.keyboard.press(key)` and
-`page.keyboard.type(text)`. There is no CSS and no chaining of `getBy…` on a locator.
+`page.keyboard.type(text)`. There is no CSS.
 
 ### Reading
 
@@ -119,7 +124,7 @@ These work too: `click`, `textContent`, `innerText`, `inputValue`, `pressSequent
 | `count()`, `isVisible()`, `isEnabled()` | The current state, without waiting. |
 | `all()` | A locator for each current match: `nth(0)`, `nth(1)`, … |
 | `info()` | The element's record (see below). Waits for the element to exist. |
-| `text()`, `value()` | The element's name and value, as strings (`""` when there's none). Waits for the element to exist. |
+| `text()`, `value()` | The element's name and value, as strings (`""` when there's none). A container's text is the names in it. Waits for the element to exist. |
 | `waitFor({ state, timeout })` | Waits for `state`, which is `"visible"` (the default), `"hidden"`, `"attached"` or `"detached"`. |
 
 ### Element records
@@ -133,7 +138,7 @@ These work too: `click`, `textContent`, `innerText`, `inputValue`, `pressSequent
   frame, visibleFrame,            // { x, y, width, height } in screen points; visibleFrame is the part on screen
   visible,                        // on screen at all
   tapPoint,                       // { x, y }: the activation point; tap() may choose a better one
-  groups,                         // the containers it is in, outermost first: [{ kind, name }]
+  groups,                         // the containers it is in, outermost first: [{ kind, name, ref, frame, visibleFrame }]
   parts }                         // records of the other things to tap within it, if any
 ```
 
@@ -143,7 +148,7 @@ These work too: `click`, `textContent`, `innerText`, `inputValue`, `pressSequent
 error shows what was expected and what was found.
 
 - **Matchers:** `toBeVisible()`, `toBeHidden()`, `toBeEnabled()`, `toBeDisabled()`, `toBeSelected()`,
-  `toBeChecked()`, `toBeAttached()`, `toBeFocused()`, `toHaveText(t)` (name), `toContainText(t)`, `toHaveValue(v)`, `toHaveCount(n)`.
+  `toBeChecked()`, `toBeAttached()`, `toBeFocused()`, `toHaveText(t)` (name, or a container's text), `toContainText(t)`, `toHaveValue(v)`, `toHaveCount(n)`.
 - **Matching:** `t` and `v` match exactly after whitespace is collapsed, or as a RegExp.
 - **Negating:** `.not` negates any matcher: `await expect(loc).not.toBeVisible()`. It still needs the element, but for `toBeVisible`, `toBeAttached` and `toHaveCount`.
 - **Timeout:** the last argument can be `{ timeout }`, as in `toHaveText("Done", { timeout: 10000 })`.

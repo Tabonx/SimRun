@@ -62,7 +62,8 @@ e41 button "Mark as done, Buy milk" #todo.3
 These are the accessibility elements on screen, in reading order: ref, role, name (what VoiceOver reads), value,
 `#identifier` and states. `selected` is a state (`toBeSelected()`), not a value. An element keeps its ref in later snapshots.
 
-- **A line indented under an element** is something else to tap within it, which only `app.ref("e42")` finds.
+- **What is indented under a line** is inside it: `app.getByRole("dialog").getByRole("button", { name: "OK" })`. Under an element of an
+  iOS app only this finds it, or `app.ref("e42")`.
 - **An alert, sheet or menu** hides what is behind it. `app.press("Escape")` closes a menu or a popover.
 - **Off screen** is no obstacle: actions scroll to their element. A far row of a long list may not exist yet:
   `await app.scrollTo(app.getByText("Row 90"))`.
@@ -82,7 +83,7 @@ and a SwiftUI button's often includes its subtitle.
 - **Back:** `app.getByTestId("BackButton").tap()`, whatever its name is.
 - **Points:** `app.tap(x, y)`, `app.swipe(x0, y0, x1, y1)`; swipe up to scroll down. `app.scrollToEnd()` goes to the end.
 - **Check** with `await expect(locator).toBeVisible()`, `.toHaveText(…)`, `.toHaveValue("on")`, `.toHaveCount(2)`. They wait too.
-- **Playwright's names work** (`page`, `click`, `inputValue`), but there is no CSS and no `getBy…` on a locator.
+- **Playwright's names work** (`page`, `click`, `inputValue`), but there is no CSS.
 
 A script is the body of an async function: `await` each call, and `return` a value unless the script is one expression.
 Quote longer ones as a heredoc (`skyroom eval MyApp <<'EOF'`) or use `-f flow.js`.

@@ -187,6 +187,18 @@ await expect(did).toHaveText('click');
 await over.tap();
 expect((await app.snapshot()).startsWith('window "Cover" (key')).toBe(false);   // empty, so it is an element
 expect((await app.ax.elements())[0].name).toBe('Cover');
+objc.send('Probe', 'pop:', 'Cover');
+await expect(app.getByText('Popped')).toBeVisible();
+await expect(over).toHaveCount(1);
+await app.press('Escape');
+await expect(app.getByText('Popped')).toHaveCount(0);
+const windows = await app.getByRole('window').count(), front = objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow');
+const blank = objc.send(objc.send('NSWindow', 'alloc'), 'init');
+objc.send(front, 'beginSheet:completionHandler:', blank, null);
+await expect(app.getByRole('sheet')).toHaveCount(1);
+await expect(app.getByRole('window')).toHaveCount(windows);
+objc.send(front, 'endSheet:', blank);
+await expect(app.getByRole('sheet')).toHaveCount(0);
 await app.getByRole('textbox').nth(0).fill('first');
 await expect(text).toHaveValue('first');
 await fails(() => over.resize({ width: 300, height: 200 }), /has a fixed size/);

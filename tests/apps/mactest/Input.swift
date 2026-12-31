@@ -180,4 +180,12 @@ extension Probe {
     w.makeKeyAndOrderFront(nil)
     kept.append(w)
   }
+  // A popover from the window with the title
+  @objc static func pop(_ title: String) {
+    let popover = NSPopover()
+    popover.behavior = .transient
+    popover.contentViewController = NSHostingController(rootView: Text("Popped").padding())
+    let view = NSApp.windows.first { $0.title == title && $0.isVisible }!.contentView!
+    popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+  }
 }

@@ -3,6 +3,20 @@
 
 const { locators, waitForIdle, defaults } = internal;
 
+internal.screenshot = async ({ path, clip, scale, ...rest } = {}) => {
+  const part = clip && [clip.x, clip.y, clip.width, clip.height];
+  if (typeof path !== 'string' || Object.keys(rest).length || (clip !== undefined && !part?.every(Number.isFinite)) || (scale !== undefined && !(Number.isFinite(scale) && scale > 0))) {
+    throw new TypeError('screenshot takes { path: "screen.png" }, clip: { x, y, width, height } in points for a part of the screen, and scale: 1 for one pixel per point');
+  }
+  if (!await waitForIdle()) {
+    internal.run.warnings.push(`the screen hadn't come to rest when ${path} was taken`);
+  }
+  const options = { ...(part && { clip: `{{${part[0]}, ${part[1]}}, {${part[2]}, ${part[3]}}}` }), ...(scale && { scale }) };
+  return new Promise((resolve, reject) => {
+    native.screenshot(path, options, (saved, error) => error ? reject(new Error(`screenshot: ${error}`)) : resolve(saved));
+  });
+};
+
 const app = Object.freeze(internal.named(internal.trackAll({
   // finding elements (locator.js)
   getByRole: (role, options) => locators.getByRole(role, options),
@@ -77,19 +91,7 @@ const app = Object.freeze(internal.named(internal.trackAll({
   waitForIdle: options => waitForIdle(options),
   // screenshot({ path, clip, scale }): the screen once it has settled, or the part { x, y, width, height } of it, into a PNG
   // with `scale` pixels per point; a relative path is relative to skyroom's directory
-  screenshot: async ({ path, clip, scale, ...rest } = {}) => {
-    const part = clip && [clip.x, clip.y, clip.width, clip.height];
-    if (typeof path !== 'string' || Object.keys(rest).length || (clip !== undefined && !part?.every(Number.isFinite)) || (scale !== undefined && !(Number.isFinite(scale) && scale > 0))) {
-      throw new TypeError('screenshot takes { path: "screen.png" }, clip: { x, y, width, height } in points for a part of the screen, and scale: 1 for one pixel per point');
-    }
-    if (!await waitForIdle()) {
-      internal.run.warnings.push(`the screen hadn't come to rest when ${path} was taken`);
-    }
-    const options = { ...(part && { clip: `{{${part[0]}, ${part[1]}}, {${part[2]}, ${part[3]}}}` }), ...(scale && { scale }) };
-    return new Promise((resolve, reject) => {
-      native.screenshot(path, options, (saved, error) => error ? reject(new Error(`screenshot: ${error}`)) : resolve(saved));
-    });
-  },
+  screenshot: options => internal.screenshot(options),
   // the screen in points: { width, height, scale }
   screen: () => native.ui.screen(),
   // how long actions, waitFor and expect wait (ms; 5000 to start with)

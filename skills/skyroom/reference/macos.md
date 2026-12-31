@@ -19,13 +19,13 @@ skyroom build && skyroom relaunch MyApp -p my-task                        # afte
 ## In a script
 
 - The windows are the outermost containers, front to back: `window "Title" (key, 760x472 at 70,0):`, with the size and place only if there
-  are several. A `sheet`, `dialog` (an alert) or `popover` is nested in its window. None of the three is a role: find the button in it.
-- **With several windows,** a locator finds matches in all of them: `.first()` is in the front one, `.nth(1)` in the next.
-  An action on an element behind another window brings its window to the front first. `app.getByRole("window", { name })` has
-  `tap()`, which does only that, `close()` and `resize({ width, height })`. A size the app doesn't allow is an error with the one it took.
+  are several. A `sheet`, `dialog` (an alert) or `popover` is nested in its window.
+- **With several windows,** a locator finds matches in all of them, front to back. `app.getByRole("window", { name: "Inbox" })` is one, and
+  `.getByRole("button")` on it searches only there. It has `screenshot({ path })`, `tap()`, `close()` and `resize({ width, height })`.
+  All but `close` and `resize`, like an action on an element in it, bring the window to the front, which closes a popover of another one. A size the app doesn't allow is an error with the one it took.
 - Coordinates, also of `clip`, begin at the upper left corner of the rectangle around all windows. `app.screen()` is its size.
 - More roles: `checkbox`, `radio`, `combobox`, `spinbutton`, `progressbar`, `disclosure`, `row`, `columnheader`, `menuitem`.
-- A `row` is named after its texts, and its other controls are below it. Only visible rows are listed: `table (20 of 500 rows):`.
+- A `row` is named after its texts, and its other controls are inside it: `app.getByRole("row", { name: "Letter" }).getByRole("checkbox")`. Only visible rows are listed: `table (20 of 500 rows):`.
 - `app.snapshot({ menuBar: true })` lists the menu bar instead: `menuitem "Send" shortcut=Meta+Shift+S disabled`.
   `app.getByRole("menuitem")` finds the items of an open menu or, if none is open, of the menu bar. `tap()` on one of the menu bar,
   also in a submenu, needs no menu opened first.

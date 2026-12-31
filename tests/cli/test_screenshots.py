@@ -11,7 +11,7 @@ import tempfile
 import unittest
 import zlib
 
-from skyroom import SUI, skyroom, skyroom_json
+from skyroom import OVERLAYS, SUI, skyroom, skyroom_json
 
 
 def picture(path, *marks, width=1206, height=2622, noise=0):
@@ -134,6 +134,17 @@ class Sheet(Pictures):
 
 
 class Screenshot(Pictures):
+    def test_an_element_that_the_edge_of_the_screen_cuts(self):
+        self.addCleanup(skyroom, "quit", "Overlays")
+        skyroom("run", "--detach", "--headless", "--mute", OVERLAYS)
+        shot = self.path("shot.png")
+        _, taken = skyroom_json("eval", "Overlays", f"""const cut = app.getByRole("button", {{ name: "Taps" }}), {{ frame, visibleFrame }} = await cut.info();
+                                                     await cut.screenshot({{ path: "{shot}", scale: 1 }}); return [frame.height, visibleFrame.height]""")
+        whole, seen = taken["value"]
+        self.assertLess(seen, whole)
+        with open(shot, "rb") as file:
+            self.assertEqual(struct.unpack(">II", file.read(24)[16:])[1], whole)
+
     def test_any_reader_sees_the_same(self):
         self.addCleanup(skyroom, "quit", "SUI")
         skyroom("run", "--detach", "--headless", "--mute", SUI)

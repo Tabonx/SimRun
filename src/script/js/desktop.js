@@ -96,7 +96,7 @@ const windowOf = async (action, locator, opts) => {
   internal.stir();
   return e;
 };
-const again = async ({ ref }) => (await internal.collect({ windows: true })).find(e => e.ref === ref);
+const again = ({ ref }) => internal.nodes(native.ax.collect(true)).find(e => e.ref === ref);
 const { activate, scrollToEnd } = Locator.prototype;
 const methods = {
   async scrollToEnd(opts) {   // of its own window
@@ -116,7 +116,7 @@ const methods = {
       throw new Error(`close: ${internal.describe(e)} has no close button`);
     }
     await internal.waitForInput();
-    if (await again(e)) {
+    if (again(e)) {
       throw new Error(`close: the app keeps ${internal.describe(e)} open. app.snapshot() shows whether it asks something`);
     }
   },
@@ -130,7 +130,7 @@ const methods = {
       throw new Error(`resize: ${internal.describe(e)} has a fixed size`);
     }
     await internal.waitForIdle();
-    const { frame } = await again(e);
+    const { frame } = again(e);
     if (Math.abs(frame.width - width) > 1 || Math.abs(frame.height - height) > 1) {
       throw new Error(`resize: the app has ${internal.describe(e)} be ${frame.width}x${frame.height}, not ${width}x${height}`);
     }

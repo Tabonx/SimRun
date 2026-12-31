@@ -37,7 +37,7 @@ const levenshtein = (a, b) => {
 
 class Locator {
   // select(elements) -> the matching elements, in reading order. query: what was asked for ({ role, text, id }), to
-  // suggest near matches when nothing matches.
+  // suggest near matches when nothing matches, and the locator it looks inside, if any: { outer }.
   constructor(description, select, query = {}) {
     this._description = description;
     this._select = select;
@@ -48,14 +48,17 @@ class Locator {
   }
   async _find() {
     await internal.ready();
-    let elements = await internal.collect();
-    if (this._query.role === 'window') {
-      elements = await internal.collect({ windows: true });
-    }
-    if (this._query.role === 'menuitem' && !elements.some(e => e.role === 'menuitem')) {   // no menu is open
+    let elements = await internal.collect({ behind: this._query.role === 'window' });   // each window counts, whatever is in front of it
+    const ofMenu = ({ role, outer }) => role === 'menuitem' || role === 'menu' || (outer && ofMenu(outer._query));
+    if (native.ax.menuBar && ofMenu(this._query) && !elements.some(e => e.role === 'menuitem')) {   // no menu is open
       elements = await internal.collect({ menuBar: true });
     }
+    elements = internal.nodes(elements);
     return { elements, found: this._select(elements) };
+  }
+  _inside(inner) {
+    const select = els => inner._select([...new Set(this._select(els).flatMap(internal.inside))]);
+    return new Locator(`${this}.${inner}`, select, { ...inner._query, outer: this });
   }
   _narrow(suffix, f) {
     const select = this._select;
@@ -71,12 +74,15 @@ class Locator {
   nth(i) {
     return this._narrow(`.nth(${i})`, m => (i < 0 ? m.slice(m.length + i) : m.slice(i)).slice(0, 1));
   }
-  // filter({ hasText, hasNotText, visible }): hasText matches the name or the value
-  filter({ hasText, hasNotText, visible } = {}) {
-    const has = (e, t) => matches(e.name, t) || matches(e.value, t);
-    return this._narrow(`.filter(${showOptions({ hasText, hasNotText, visible }).slice(2)})`, m => m.filter(e =>
-      (hasText === undefined || has(e, hasText)) && (hasNotText === undefined || !has(e, hasNotText)) &&
-      (visible === undefined || e.visible === visible)));
+  // filter({ hasText, hasNotText, has, visible }): hasText matches the name or the value, or a text in a container
+  filter({ hasText, hasNotText, has, visible, ...rest } = {}) {
+    if (Object.keys(rest).length || (has !== undefined && !(has instanceof Locator))) {
+      throw new TypeError('filter takes hasText, hasNotText, has: a locator, and visible');
+    }
+    const says = (e, t) => matches(e.name, t) || matches(e.value, t) || (e.container && matches(internal.textOf(e), t));
+    return this._narrow(`.filter(${showOptions({ hasText, hasNotText, has, visible }).slice(2)})`, m => m.filter(e =>
+      (hasText === undefined || says(e, hasText)) && (hasNotText === undefined || !says(e, hasNotText)) &&
+      (!has || has._select(internal.inside(e)).length > 0) && (visible === undefined || e.visible === visible)));
   }
 
   // ---- reading (no waiting, except info/text/value, which wait for the element to exist)
@@ -99,7 +105,7 @@ class Locator {
     return this._one('info', { ...opts, visible: false, enabled: false, stable: false });
   }
   async text(opts) {
-    return (await this.info(opts)).name;
+    return internal.textOf(await this.info(opts));
   }
   async value(opts) {
     return (await this.info(opts)).value;
@@ -199,6 +205,18 @@ class Locator {
     const { visibleFrame: f, tapPoint } = await this._one('scrollToEnd', { ...opts, enabled: false }), p = opts.reach && tapPoint;
     return internal.scrollToEnd(p?.x ?? f.x + f.width / 2, p?.y ?? f.y + f.height / 2, { edge, timeout: opts.timeout });
   }
+  // screenshot({ path, scale }): the part of it that is in sight, which is all of it if it fits
+  async screenshot({ path, scale, timeout, ...rest } = {}) {
+    if (typeof path !== 'string' || Object.keys(rest).length) {
+      throw new TypeError('screenshot of a locator takes { path: "row.png" }, scale: 1 for one pixel per point, and timeout');
+    }
+    const look = ref => this._one('screenshot', { timeout, enabled: false, front: true, ref });
+    const { ref, frame: f, visibleFrame: seen } = await look();
+    if ((seen.width < f.width - 1 || seen.height < f.height - 1) && native.ax.scrollIntoView(ref, true)) {
+      await waitForIdle();
+    }
+    return internal.screenshot({ path, scale, clip: (await look(ref)).visibleFrame });
+  }
   // activate(): the element's accessibility action (what a VoiceOver double tap does), for when a tap can't reach it
   async activate(opts = {}) {
     const e = await this._one('activate', { ...opts, visible: false });
@@ -209,10 +227,10 @@ class Locator {
   }
 
   // ---- waiting for the one element this locator names, until it is ready for `action`; with reach, its tapPoint is then
-  // where a touch gets to it (axtap.m)
-  async _one(action, { timeout: given, visible = true, enabled = true, stable = true, reach = false } = {}) {
+  // where a touch gets to it (axtap.m); with front, its window is in front; ref: the one it named before
+  async _one(action, { timeout: given, visible = true, enabled = true, stable = true, reach = false, front = reach, ref } = {}) {
     const timeout = given ?? defaults.timeout;
-    let scrolls = 0, lastFrame, coveredSince, raised;
+    let scrolls = 0, lastFrame, coveredSince, raised = ref;
     const scroll = async e => {
       if (scrolls < 3 && native.ax.scrollIntoView(e.ref, scrolls > 0)) {
         scrolls++;
@@ -222,7 +240,7 @@ class Locator {
     };
     const r = await poll(async () => {
       let { elements, found } = await this._find();
-      if (raised) {   // now in another place among the others: .nth() would give another one
+      if (raised) {   // perhaps now in another place among the others: .nth() would give another one
         found = elements.filter(e => e.ref === raised);
       }
       const { over, error } = !found.length && this._behind(action, elements) || {};
@@ -232,12 +250,15 @@ class Locator {
       }
       coveredSince = undefined;
       if (!found.length) {
-        return { done: false, why: 'no element matches', elements };
+        return { done: false, elements };
       }
       if (found.length > 1) {
         return { done: true, error: this._strictError(action, found) };
       }
-      const e = found[0];
+      const e = found[0], aimed = reach && !(e.container && ['swipe', 'scrollToEnd'].includes(action));
+      if (aimed && e.container && e.role !== 'window') {
+        return { done: true, error: new Error(`${action}: ${internal.describe(e)} is what other elements are in: act on one of them, such as ${this}.getByRole('button')`) };
+      }
       if (visible && !e.visible) {
         return { done: false, why: `${internal.describe(e)} is off screen` + await scroll(e) };
       }
@@ -254,11 +275,11 @@ class Locator {
           return { done: false, why: 'the screen is in the middle of a transition' };
         }
       }
-      if (reach && native.ax.raise?.(e.ref)) {
+      if (front && native.ax.raise?.(e.ref)) {
         raised = e.ref;
         return { done: false, why: 'its window is coming to the front' };
       }
-      if (reach) {
+      if (aimed) {
         const p = native.ax.tapPoint(e.ref, e.visibleFrame);
         if (p?.animated) {
           return { done: false, why: `${internal.describe(e)} is in an animation without .allowUserInteraction, in which UIKit drops touches` };
@@ -276,7 +297,7 @@ class Locator {
     if (r.done) {
       return r.element;
     }
-    throw new Error(`${action}: timed out after ${timeout} ms waiting for ${this}: ${r.why}` + (r.elements ? this._suggestions(r.elements) : ''));
+    throw new Error(`${action}: timed out after ${timeout} ms waiting for ${this}: ${r.elements ? this._missing(r.elements) : r.why}`);
   }
 
   async _focus(action, opts, e) {
@@ -311,7 +332,7 @@ class Locator {
   // Why nothing matches, if the element is behind an open menu or popover: { over, error }.
   _behind(action, elements) {
     const over = elements.flatMap(e => e.groups).find(g => ['menu', 'popover', 'sheet', 'dialog'].includes(g.kind))?.kind;
-    const [e] = over ? this._select(native.ax.collect(true)) : [];
+    const [e] = over ? this._select(internal.nodes(native.ax.collect(true))) : [];
     return e && { over, error: new Error(`${action}: ${this} is ${internal.describe(e)}, behind an open ${over}` +
       (over === 'menu' || over === 'popover' ? `. app.press("Escape") closes the ${over}` : '')) };
   }
@@ -325,12 +346,26 @@ class Locator {
                      `or use app.ref():\n${list.join('\n')}`);
   }
 
+  // Which link of a chain matches nothing, and what is like it where it was looked for.
+  _missing(elements) {
+    const { outer } = this._query;
+    if (!outer) {
+      return `no element matches${this._suggestions(elements)}`;
+    }
+    const around = outer._select(elements), inside = around.flatMap(internal.inside);
+    if (!around.length) {
+      return `there is no ${outer}: ${outer._missing(elements)}`;
+    }
+    const it = internal.describe(around[0]) + (around.length > 1 ? ` and ${around.length - 1} more` : '');
+    return inside.length ? `no element matches in ${it}${this._suggestions(inside, 'in it')}`
+      : `nothing is inside ${it}. What follows it in app.snapshot() is beside it: name that by its #id or with app.ref("e12")`;
+  }
   // ". Similar: …" — elements whose name or identifier is close to what was asked for (any role), closest first.
-  _suggestions(elements) {
+  _suggestions(elements, where = 'on screen') {
     const { role, id } = this._query, text = id ?? this._query.text;
     const look = role === 'menuitem' ? 'app.snapshot({ menuBar: true })' : 'app.snapshot()';
     if (typeof text !== 'string' || !text) {
-      return `. ${look} shows what is on screen`;
+      return `. ${look} shows what is ${where}`;
     }
     const q = normalize(text).toLowerCase();
     const near = elements.map(e => {
@@ -340,7 +375,7 @@ class Locator {
     }).filter(c => c.d <= Math.max(2, q.length * 0.4)).sort((a, b) => a.d - b.d);
     const more = elements.some(e => e.groups.some(g => / of \d+ rows$/.test(g.note))) ? '. app.scrollTo(locator) finds a row further down in a list' : '';
     if (!near.length) {
-      return `. Nothing on screen has a similar ${id ? 'identifier' : 'name'}; ${look} shows what is there${more}`;
+      return `. Nothing ${where} has a similar ${id ? 'identifier' : 'name'}; ${look} shows what is there${more}`;
     }
     return `. Similar: ${near.slice(0, 5).map(c => internal.describe(c.e)).join(', ')}${more}`;
   }
@@ -350,11 +385,12 @@ internal.tap = e => internal.tapAt(...tapPoint(e));
 
 // The ways to make a locator (app.getByRole and so on).
 internal.locators = {
-  // getByRole(role, { name, exact, selected, disabled }): roles as app.snapshot() shows them
+  // getByRole(role, { name, exact, selected, disabled }): roles as app.snapshot() shows them, also of its headers
   getByRole(role, { name, exact, selected, disabled } = {}) {
     role = role === 'searchfield' ? 'searchbox' : role;
-    if (!native.ax.roles.includes(role)) {
-      throw new Error(`getByRole: there is no role ${show(role)}; the roles are ${native.ax.roles.join(', ')}`);
+    const { roles, containers } = native.ax;
+    if (!roles.includes(role) && !containers.includes(role)) {
+      throw new Error(`getByRole: there is no role ${show(role)}; the roles are ${roles.join(', ')}, and of what they are in ${containers.join(', ')}`);
     }
     return new Locator(`getByRole(${show(role)}${showOptions({ name, exact, selected, disabled })})`,
       els => els.filter(e => e.role === role && (name === undefined || matches(e.name, name, exact)) &&
@@ -363,12 +399,12 @@ internal.locators = {
   },
   // getByText(text, { exact }): elements whose name (accessibility label) matches
   getByText(text, { exact } = {}) {
-    return new Locator(`getByText(${show(text)}${showOptions({ exact })})`, els => els.filter(e => matches(e.name, text, exact)), { text });
+    return new Locator(`getByText(${show(text)}${showOptions({ exact })})`, els => els.filter(e => !e.container && matches(e.name, text, exact)), { text });
   },
   // getByLabel(text, { exact }): controls (anything but text and headings) whose name matches
   getByLabel(text, { exact } = {}) {
     return new Locator(`getByLabel(${show(text)}${showOptions({ exact })})`,
-      els => els.filter(e => e.role !== 'text' && e.role !== 'heading' && matches(e.name, text, exact)), { text });
+      els => els.filter(e => !e.container && e.role !== 'text' && e.role !== 'heading' && matches(e.name, text, exact)), { text });
   },
   // getByPlaceholder(text, { exact }): empty text fields, whose value is their placeholder
   getByPlaceholder(text, { exact } = {}) {
@@ -377,7 +413,7 @@ internal.locators = {
   },
   // getByTestId(id): the element with this accessibility identifier (a string, exactly, or a RegExp)
   getByTestId(id) {
-    return new Locator(`getByTestId(${show(id)})`, els => els.filter(e => id instanceof RegExp ? id.test(e.id) : e.id === id), { id });
+    return new Locator(`getByTestId(${show(id)})`, els => els.filter(e => !e.container && (id instanceof RegExp ? id.test(e.id) : e.id === id)), { id });
   },
   // ref("e4"): the element a snapshot showed with that ref; if it has been replaced, the one that looks the same
   ref(ref) {
@@ -395,6 +431,14 @@ internal.locators = {
     }, { role: internal.roleOf(ref) });
   },
 };
+
+for (const [name, make] of Object.entries(internal.locators)) {
+  if (name !== 'ref') {
+    Object.defineProperty(Locator.prototype, name, { value(...args) {
+      return this._inside(make(...args));
+    }, writable: true });
+  }
+}
 
 // The shortest locator that finds `e` and nothing else among `elements`; a part of one has only its ref.
 internal.locatorOf = (e, elements) => {
