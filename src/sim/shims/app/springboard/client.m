@@ -330,6 +330,17 @@ BOOL SRSpringBoardIsAt(CGPoint point) {
   return context != 0;
 }
 
+BOOL SRSpringBoardTransitioning(void) {
+  __block BOOL transitioning = NO;
+  dispatch_semaphore_t answered = dispatch_semaphore_create(0);
+  SRSpringBoardAsk(@"transitioning", @{}, ^(id value, NSString *error) {
+    transitioning = [value boolValue];
+    dispatch_semaphore_signal(answered);
+  });
+  BOOL busy = dispatch_semaphore_wait(answered, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC));
+  return busy || transitioning;
+}
+
 void SRSpringBoardTouch(int finger, int phase, float x, float y, BOOL own) {
   if (!gPID) {
     return;
