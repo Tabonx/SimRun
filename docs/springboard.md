@@ -41,8 +41,8 @@ shows the Home Screen, the Lock Screen or the app.
   them the app's environment.
 - WidgetRenderer draws straight into the display, inside a view of SpringBoard. `content.m` passes it the touches there and asks
   it for its accessibility elements.
-- linkd answers chronod and performs a widget's buttons once it has indexed the device's App Intents. Every launch is a new device,
-  so `linkd.dylib` shows it only the app and the system's frameworks.
+- linkd answers chronod and performs a widget's buttons once it has indexed the device's App Intents. Each SpringBoard's
+  linkd has a new index, so `linkd.dylib` shows it only the app and the system's frameworks.
 - chronod keeps its database among the shared resources. It gets one of its own, or the chronods of several apps would wait for
   each other's lock, and SpringBoard for them.
 - The menu of the app's icon doesn't change while it is open. So `skyroom background` returns once chronod has asked the extension

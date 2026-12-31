@@ -1,5 +1,5 @@
 // linkd.dylib — loaded into the linkd beside an app's SpringBoard (docs/springboard.md). It answers about the App Intents of
-// widgets once it has indexed every app, extension and daemon of the device, and each of ours is new.
+// widgets once it has indexed every app, extension and daemon of the device, and each has an index of its own.
 #import <Foundation/Foundation.h>
 #import "hook.h"
 #import <objc/runtime.h>
