@@ -268,7 +268,7 @@ static void AppPage(NSString *app) {
   NSArray *paths = @[ new, old ], *places = @[ @"atlas, main (two/atlas)", @"atlas, main (one/atlas)" ];
   RequireEqual([found.builds valueForKey:@"path"], paths, @"The app's builds");
   RequireEqual([found.builds valueForKey:@"place"], places, @"Their places");
-  Require([found.builds.firstObject.configuration isEqual:@"Debug"], @"Configuration");
+  RequireEqual(@[ found.builds.firstObject.configuration ?: @"none" ], @[ @"Debug" ], @"Configuration");
   Require([[hub valueForKeyPath:@"sidebar.rows"] containsObject:@"app:dev.other"], @"An app that runs without a build has a page too");
   [[hub valueForKey:@"sidebar"] select:[@"app:" stringByAppendingString:identifier]];
   SRAppPage *page = [hub valueForKey:@"appPage"];
@@ -279,7 +279,7 @@ static void AppPage(NSString *app) {
   RequireEqual([page.rows[@"Builds"] valueForKey:@"title"], places, @"The page's builds");
   RequireEqual([page.rows[@"Profiles"] valueForKey:@"title"], @[ @"Default", @"dark" ], @"The page's profiles");
   [[hub valueForKey:@"grid"] selectAll:nil];
-  Require([[hub.selection valueForKey:@"identifier"] isEqual:@[ @"mine" ]], @"The page has the app's own runs, and nothing else can be selected");
+  RequireEqual([hub.selection valueForKey:@"identifier"], @[ @"mine" ], @"The page has the app's own runs, and nothing else can be selected");
 
   Questions(identifier);
   [watch take:[SRLook now] apps:@[] of:watch.sample];
