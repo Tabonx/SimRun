@@ -91,6 +91,10 @@
   r.profile = [SREnvironment profile:SRString(d, @"profile") of:r.identifier];
   r.headless = [d[@"headless"] isEqual:@YES];
   r.opening = r.headless ? SROpeningNone : SRIsPerson(d[@"caller"] ?: r.owner) ? SROpeningFront : SROpeningBehind;
+  return [self prepareSimulatorRun:r request:d] ?: [self readDataOf:r from:d[@"data"]];
+}
+// The part of iOS: files, runtime and device.
+- (NSString *)prepareSimulatorRun:(SRRequest *)r request:(NSDictionary *)d {
   for (NSString *p in d[@"writable"]) {
     if (!p.absolutePath) {
       return [NSString stringWithFormat:@"%@ isn't an absolute path", p];
@@ -132,7 +136,7 @@
   NSMutableDictionary *vars = [NSMutableDictionary dictionaryWithDictionary:d[@"variables"] ?: @{}];
   [vars addEntriesFromDictionary:SRLaunchVariables(d) ?: @{}];
   r.env = [self environmentFrom:d[@"env"] ?: @[] for:r extraLibrary:SRString(d, @"insert") overrides:vars];
-  return [self readDataOf:r from:d[@"data"]];
+  return nil;
 }
 - (NSString *)readDataOf:(SRRequest *)r from:(NSDictionary *)data {
   if (!data) {

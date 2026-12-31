@@ -242,7 +242,7 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name);
 - (void)makeWayFor:(SRClaim *)c then:(dispatch_block_t)done;   // which has its profile
 - (void)appsChanged;                       // one started, got ready, got a window or ended
 - (void)launch:(SRRequest *)r from:(SRTemplate *)launchTemplate;   // nil: spawns it
-- (NSString *)runtimeProblemFor:(SRRequest *)r runtime:(SRRuntime *)rt;   // why it can't run on it, or nil
+- (NSString *)runtimeProblemFor:(SRRequest *)r;   // why it can't run on its runtime, or nil
 - (void)refuse:(SRRequest *)r because:(NSString *)why;   // one that is new or given up
 // Starts what the `run` request asks for. `before` is quit first, and gives it its window's place. `done` is told how that went;
 // without one a person is, on the Mac.
