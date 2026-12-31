@@ -25,7 +25,10 @@ static BOOL IsTaken(UInt32 key) {
 }
 // A key whose shortcut is free. Its lock, held until the process ends, keeps it from other macwatches, which would take it for moments.
 static UInt32 FreeKey(void) {
-  const UInt32 keys[] = { kVK_F19, kVK_F18, kVK_F17, kVK_F16, kVK_F15, kVK_F14, kVK_F13, kVK_F20 };
+  const UInt32 keys[] = { kVK_F19, kVK_F18, kVK_F17, kVK_F16, kVK_F15, kVK_F14, kVK_F13, kVK_F20,
+                          kVK_ANSI_Keypad0, kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3, kVK_ANSI_Keypad4, kVK_ANSI_Keypad5,
+                          kVK_ANSI_Keypad6, kVK_ANSI_Keypad7, kVK_ANSI_Keypad8, kVK_ANSI_Keypad9, kVK_ANSI_KeypadDecimal, kVK_ANSI_KeypadMultiply,
+                          kVK_ANSI_KeypadPlus, kVK_ANSI_KeypadDivide, kVK_ANSI_KeypadMinus, kVK_ANSI_KeypadEquals, kVK_ANSI_KeypadEnter };
   for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
     NSString *path = [NSString stringWithFormat:@"/tmp/skyroom-shortcut-%u.lock", keys[i]];
     int lock = open(path.fileSystemRepresentation, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
@@ -34,7 +37,7 @@ static UInt32 FreeKey(void) {
     }
     close(lock);
   }
-  fprintf(stderr, "macwatch: other apps have every shortcut it could watch\n");
+  fprintf(stderr, "macwatch: other apps, or macwatches, have every shortcut it could watch\n");
   exit(1);
 }
 int main(int argc, char **argv) {

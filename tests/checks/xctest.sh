@@ -131,7 +131,7 @@ trap 'kill $watchers 2> /dev/null; rm -rf $SKYROOM_DATA/guarded/$PROFILE; for ap
 watchers=()
 for app in com.example.skyroom.mactest com.apple.dt.xctest.tool; do
   build/tests/macwatch $app $work/$app & watchers+=($!)
-  until grep -q watching $work/$app 2> /dev/null; do kill -0 $! || break; sleep 0.1; done
+  until grep -q watching $work/$app 2> /dev/null; do kill -0 $! || { fail macwatch; exit 1; }; sleep 0.1; done
 done
 mac_own="$own
 skipped DeadlyTests/test2Hangs()
