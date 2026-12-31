@@ -64,6 +64,16 @@ Scripts have the elements from `ax.m`, the pictures come from `picture.m`. Both 
 
 - The app can't take a display, move the pointer, press keys in other apps, register a shortcut for all apps, read the screen, hide
   other apps or end them. `leave.m` has the calls that do nothing instead.
+- What the user types and clicks goes to their app alone. AppKit takes the keyboard of the whole Mac for as long as a menu is open
+  (`CPSStealKeyFocusReturningID`), also in an app that isn't in front, and has the window server send it the clicks into other apps
+  (`CGSSetBackgroundEventMask`), then and for `addGlobalMonitorForEvents`. Neither happens here, and a menu works without. No key or button
+  is down for the app when it asks.
+- The app can't bring another one to the front, nor change the cursor. A drag is cancelled as it begins, for it would follow the user's
+  pointer into the window of another app.
+- The sandbox keeps the app from the drivers of all input devices, also a gamepad or a security key, and from the services that
+  do the same for it: `iohideventsystem` changes Caps Lock and the key repeat, `hiservices-xpcservice` changes Caps Lock and shows a file
+  in Finder. So double clicks and the key repeat have the times of a new Mac, not the user's.
+- The trackpad doesn't click under the user's finger for `NSHapticFeedbackManager`.
 - The app has no sound and no microphone. `coreaudiod` would ask the user for the microphone in the name of SkyRoom as soon as an app
   opens an input, so the sandbox keeps the app from it. Playing fails as on a Mac without a sound device. In web views media stays
   paused and there is no `navigator.mediaDevices`: a page that plays becomes the one that the media keys control, also a muted one.
