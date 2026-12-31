@@ -11,28 +11,16 @@
 // App Store builds are encrypted (FairPlay) and can't be converted.
 #import "devicebuild.h"
 #import "device/environment.h"
+#import "appcopy.h"
 #include <CommonCrypto/CommonDigest.h>
-#include <copyfile.h>
 #include <mach-o/fat.h>
 #include <mach-o/loader.h>
 #include <sys/stat.h>
-#include <sys/xattr.h>
 
 // Part of the stamp: a change here converts every app again.
 static const int kConverterVersion = 1;
 
 // ---------------------------------------------------------------- Mach-O
-static BOOL IsMachO(NSString *path) {
-  uint32_t magic = 0;
-  FILE *f = fopen(path.fileSystemRepresentation, "rb");
-  if (!f) {
-    return NO;
-  }
-  size_t n = fread(&magic, sizeof magic, 1, f);
-  fclose(f);
-  return n == 1 && (magic == MH_MAGIC_64 || magic == MH_MAGIC || magic == FAT_CIGAM || magic == FAT_CIGAM_64);
-}
-
 // `d`'s arm64 slice if it is a fat file (nil if it has none), else `d`.
 static NSData *Arm64Slice(NSData *d) {
   const uint8_t *p = d.bytes;
@@ -182,28 +170,6 @@ static void ConvertInfoPlist(NSString *path) {
   }
 }
 
-// ---------------------------------------------------------------- signing
-// Signs `path` ad hoc; nil, or codesign's complaint.
-static NSString *Sign(NSString *path) {
-  NSTask *t = [NSTask new];
-  t.executableURL = [NSURL fileURLWithPath:@"/usr/bin/codesign"];
-  t.arguments = @[ @"--force", @"--sign", @"-", @"--timestamp=none", path ];
-  NSPipe *err = [NSPipe pipe];
-  t.standardOutput = NSFileHandle.fileHandleWithNullDevice;
-  t.standardError = err;
-  NSError *e;
-  if (![t launchAndReturnError:&e]) {
-    return e.localizedDescription;
-  }
-  NSData *msg = [err.fileHandleForReading readDataToEndOfFile];
-  [t waitUntilExit];
-  if (t.terminationStatus == 0) {
-    return nil;
-  }
-  NSString *s = [[NSString alloc] initWithData:msg encoding:NSUTF8StringEncoding];
-  return [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"codesign failed";
-}
-
 // ---------------------------------------------------------------- the copy
 // What the copy was made from: the bundle's Info.plist, executable and seal (Xcode signs the app again after every
 // change), and the converter.
@@ -278,87 +244,20 @@ static NSString *CacheDirectory(NSString *app) {
     return nil;
   }
   NSString *out = [work stringByAppendingPathComponent:app.lastPathComponent];
-  if (copyfile(app.fileSystemRepresentation, out.fileSystemRepresentation, NULL, COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_CLONE) != 0) {
-    *error = [NSString stringWithFormat:@"can't copy it to %@: %s", work, strerror(errno)];
-    return nil;
-  }
-  [fm removeItemAtPath:[out stringByAppendingPathComponent:@"Watch"] error:nil];
-
-  // one walk: drop the device signatures, convert Info.plists and Mach-Os, and note what to sign
-  NSMutableArray<NSString *> *machOs = [NSMutableArray array], *bundles = [NSMutableArray arrayWithObject:out];
-  NSDirectoryEnumerator *e = [fm enumeratorAtPath:out];
-  for (NSString *rel in e) {
-    NSString *path = [out stringByAppendingPathComponent:rel], *name = rel.lastPathComponent;
-    removexattr(path.fileSystemRepresentation, "com.apple.quarantine", XATTR_NOFOLLOW);
-    if ([e.fileAttributes.fileType isEqualToString:NSFileTypeDirectory]) {
-      if ([name isEqualToString:@"_CodeSignature"]) {
-        [e skipDescendants];
-        [fm removeItemAtPath:path error:nil];
-      }
-      else if ([@[ @"app", @"appex", @"framework", @"xpc" ] containsObject:name.pathExtension]) {
-        [bundles addObject:path];
-      }
-      continue;
-    }
-    if (![e.fileAttributes.fileType isEqualToString:NSFileTypeRegular]) {
-      continue;
-    }
-    if ([name isEqualToString:@"embedded.mobileprovision"]) {
-      [fm removeItemAtPath:path error:nil];
-      continue;
-    }
-    if ([name isEqualToString:@"Info.plist"]) {
+  NSString *problem = SRCopyApp(app, out, ^BOOL(NSString *folder) {
+    return [folder isEqual:@"Watch"];
+  }, ^NSString *(NSString *path, BOOL machO) {
+    NSString *why = nil;
+    if ([path.lastPathComponent isEqual:@"Info.plist"]) {
       ConvertInfoPlist(path);
-      continue;
+    } else if (machO) {
+      ConvertMachO(path, &why);
     }
-    if (!IsMachO(path)) {
-      continue;
-    }
-    if (!ConvertMachO(path, error)) {
-      return nil;
-    }
-    [machOs addObject:path];
-  }
-  removexattr(out.fileSystemRepresentation, "com.apple.quarantine", XATTR_NOFOLLOW);
-
-  // Sign the loose code first (bundles sign their own executable), then the bundles from the deepest up: a bundle's
-  // seal covers what it contains. Bundles at one depth don't contain each other, so those sign in parallel.
-  NSMutableSet<NSString *> *executables = [NSMutableSet set];
-  for (NSString *b in bundles) {
-    id exe = [NSDictionary dictionaryWithContentsOfFile:[b stringByAppendingPathComponent:@"Info.plist"]][@"CFBundleExecutable"];
-    if ([exe isKindOfClass:NSString.class]) {
-      [executables addObject:[b stringByAppendingPathComponent:exe]];
-    }
-  }
-  NSMutableArray<NSArray<NSString *> *> *levels = [NSMutableArray array];
-  [levels addObject:[machOs filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *p, id b) {
-    return ![executables containsObject:p];
-  }]]];
-  NSMutableDictionary<NSNumber *, NSMutableArray *> *byDepth = [NSMutableDictionary dictionary];
-  for (NSString *b in bundles) {
-    NSNumber *depth = @(b.pathComponents.count);
-    if (!byDepth[depth]) {
-      byDepth[depth] = [NSMutableArray array];
-    }
-    [byDepth[depth] addObject:b];
-  }
-  for (NSNumber *depth in [byDepth.allKeys sortedArrayUsingSelector:@selector(compare:)].reverseObjectEnumerator) {
-    [levels addObject:byDepth[depth]];
-  }
-  for (NSArray<NSString *> *level in levels) {
-    NSMutableArray *failures = [NSMutableArray array];
-    dispatch_apply(level.count, DISPATCH_APPLY_AUTO, ^(size_t i) {
-      NSString *why = Sign(level[i]);
-      if (why) {
-        @synchronized (failures) {
-          [failures addObject:[NSString stringWithFormat:@"%@: %@", [level[i] substringFromIndex:work.length + 1], why]];
-        }
-      }
-    });
-    if (failures.count) {
-      *error = [@"codesign failed for " stringByAppendingString:[failures componentsJoinedByString:@"; "]];
-      return nil;
-    }
+    return why;
+  });
+  if (problem) {
+    *error = problem;
+    return nil;
   }
 
   // swap it in. A running instance of the old copy keeps its files (they are only unlinked).
