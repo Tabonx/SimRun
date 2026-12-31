@@ -4,7 +4,8 @@
 #include <stdlib.h>
 
 extern char *sandbox_extension_issue_file(const char *extension, const char *path, uint32_t flags);
-static const char kExtension[] = "com.apple.app-sandbox.read-write";
+extern char *sandbox_extension_issue_generic(const char *extension, uint32_t flags);
+static const char kExtension[] = "com.apple.app-sandbox.read-write", kPass[] = "com.tabonx.skyroom.hidden";
 
 // `path` as the kernel sees it (/private/tmp, not /tmp), also that of a file yet to be made.
 static NSString *Real(NSString *path) {
@@ -30,6 +31,20 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
   return s;
 }
 
+static NSArray<NSString *> *Named(NSArray<NSString *> *argv) {   // files and folders among an app's arguments
+  return [[argv subarrayWithRange:NSMakeRange(1, argv.count - 1)] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *arg, id b) {
+    return arg.absolutePath && [NSFileManager.defaultManager fileExistsAtPath:arg];
+  }]];
+}
+static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profile, NSMutableArray<NSString *> *env) {
+  for (NSUInteger i = 0; i < env.count; i++) {
+    if ([env[i] hasPrefix:@"DYLD_"]) {
+      env[i] = [@"SIMBOX_" stringByAppendingString:env[i]];
+    }
+  }
+  return [@[ SREnvironment.simboxPath, profile ] arrayByAddingObjectsFromArray:argv];
+}
+
 @implementation SRIsolation
 
 + (BOOL)wantedBy:(NSArray<NSString *> *)env {
@@ -44,8 +59,7 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
   NSMutableArray *writable = [@[ home, [SREnvironment metricsDirectory] ] mutableCopy];
   [writable addObjectsFromArray:files ?: @[]];
   NSString *root = nil;
-  for (NSUInteger i = 0; i < env.count; i++) {
-    NSString *kv = env[i];
+  for (NSString *kv in env) {
     NSRange eq = [kv rangeOfString:@"="];
     NSString *value = eq.length ? [kv substringFromIndex:NSMaxRange(eq)] : @"";
     if ([kv hasPrefix:@"SIMULATOR_ROOT="]) {
@@ -59,15 +73,8 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
     } else if ([kv hasPrefix:@"NETWORK_RECORD="] && value.absolutePath) {
       [writable addObject:value];
     }
-    if ([kv hasPrefix:@"DYLD_"]) {
-      env[i] = [@"SIMBOX_" stringByAppendingString:kv];
-    }
   }
-  for (NSUInteger i = 1; i < argv.count; i++) {
-    if (argv[i].absolutePath && [NSFileManager.defaultManager fileExistsAtPath:argv[i]]) {
-      [readable addObject:argv[i]];
-    }
-  }
+  [readable addObjectsFromArray:Named(argv)];
   if (root) {
     [readable addObject:root];
   }
@@ -84,7 +91,54 @@ static NSString *Subpaths(NSArray<NSString *> *paths) {
        "(deny signal)\n(allow signal (target same-sandbox))\n",
       Quoted(shared), Quoted([[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Containers/Data"]),
       Quoted([[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Containers/Data"]), Subpaths(readable), Subpaths(writable), kExtension];
-  return [@[ SREnvironment.simboxPath, profile ] arrayByAddingObjectsFromArray:argv];
+  return Confined(argv, profile, env);
+}
+
++ (NSArray<NSString *> *)isolateMacApp:(NSArray<NSString *> *)argv home:(NSString *)home env:(NSMutableArray<NSString *> *)env {
+  NSMutableArray *closed = [NSMutableArray arrayWithObject:[SREnvironment dataDirectory]];
+  // what is another app's, and where macOS would ask the user whether the app may read, or SkyRoom for it
+  for (NSString *folder in @[ @"Library/Containers", @"Library/Group Containers", @"Library/Preferences", @"Library/Keychains", @"Library/Mobile Documents",
+                              @"Library/CloudStorage", @"Desktop", @"Documents", @"Downloads", @"Pictures", @"Movies", @"Music" ]) {
+    [closed addObject:[RealHome() stringByAppendingPathComponent:folder]];
+  }
+  [closed addObject:@"/Volumes"];
+  NSMutableArray *readable = [@[ home ] mutableCopy];
+  [readable addObjectsFromArray:Named(argv)];
+  for (NSString *kv in env) {
+    if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="]) {
+      [readable addObjectsFromArray:[[kv substringFromIndex:22] componentsSeparatedByString:@":"]];
+    }
+  }
+  // The sandbox doesn't cover what macOS's services do for an app. So it reaches only these, which show nothing, ask the user for nothing
+  // and keep nothing for them. coreaudiod isn't one: it asks for the microphone itself, in the name of SkyRoom.
+  // Each string stays under the 1023 characters that one of a profile takes.
+  NSMutableString *services = [NSMutableString string];
+  for (NSString *names in @[
+         @"windowserver\\.active|pasteboard\\.1|window_proxies|CARenderServer|CoreDisplay\\.(master|Notification)|colorsync.*|cvmsServ|gpumemd\\.source|iohideventsystem|backboard\\.hid-services\\.xpc",
+         @"CoreServices\\.coreservicesd|coreservices\\.(launchservicesd|appleevents)|lsd\\.mapdb|iconservices(\\.store)?|fonts|FontObjectsServer|pluginkit\\.pkd|pbs\\.fetch_services|quicklook\\.ThumbnailsAgent",
+         @"system\\.(notification_center|logger|libinfo\\.muser|(DirectoryService|opendirectoryd)\\..*)|logd(\\.events)?|diagnosticd|analyticsd(\\.messagetracer)?|bsd\\.dirhelper|distributed_notifications@.*",
+         @"FSEvents|FileCoordination|secinitd|xpc\\.activity\\.unmanaged|appsleep|SystemConfiguration\\.(configd|DNSConfiguration|NetworkInformation)|trustd(\\.agent)?|TrustEvaluationAgent",
+         @"cfnetwork\\.cfnetworkagent|nsurlsessiond|nehelper|geod|audio\\.AudioComponentRegistrar|accessibility\\.voices|naturallanguaged|appleneuralengine",
+         @"WebKit\\..*|hiservices-xpcservice|MTLCompilerService|MPSGraphCompilerService|ANECompilerService|mlcompiler\\.services\\.compiler|ImageIOXPCService|CoreGraphics\\.CGPDFService|CGXPCServicesAgent|ColorSyncXPCAgent",
+         @"audio\\.(AudioConverterService.*|InfoHelper|ComponentTagHelper|SandboxHelper)|coremedia\\.(videodecoder|videoencoder|pluginformatreader).*|SceneKit\\..*|scenekit\\.SCNSceneLoader|ModelIO\\.AssetLoader|USDLib\\.FormatLoader",
+       ]) {
+    [services appendFormat:@"\n  (global-name-regex #\"^com\\.apple\\.(%@)$\") (xpc-service-name-regex #\"^com\\.apple\\.(%@)$\")", names, names];
+  }
+  NSString *profile = [NSString stringWithFormat:
+      @"(version 1)\n(allow default)\n"
+       "(deny file-write* (subpath %@))\n(deny file-read* file-write*%@)\n(allow file-read-metadata)\n"
+       "(allow file-read*%@)\n(allow file-write* (subpath %@))\n"
+       "(deny lsopen appleevent-send device-microphone device-camera)\n"
+       "(deny signal)\n(allow signal (target same-sandbox))\n"
+       "(deny mach-lookup (global-name-regex #\"^com\\.apple\\.|^org\\.h5l\\.|_OpenStep$\") (xpc-service-name-regex #\"^com\\.apple\\.\"))\n"
+       "(allow mach-lookup%@)\n"
+       "(deny mach-lookup (require-all (require-any (global-name \"com.apple.windowserver.active\") (global-name \"com.apple.pasteboard.1\"))\n"
+       "  (require-not (extension \"%s\"))))\n",
+      Quoted(RealHome()), Subpaths(closed), Subpaths(readable), Quoted(home), services, kPass];
+  char *pass = sandbox_extension_issue_generic(kPass, 0);
+  [env addObject:[@"SKYROOM_PASS=" stringByAppendingString:pass ? @(pass) : @""]];
+  free(pass);
+  return Confined(argv, profile, env);
 }
 
 + (NSString *)tokenForPath:(NSString *)path {

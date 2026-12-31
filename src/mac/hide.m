@@ -1,0 +1,72 @@
+#import "mac.h"
+
+// SkyLight, the window server's client library
+extern int SLSMainConnectionID(void);
+extern uint64_t SLSSpaceCreate(int cid, int flags, CFDictionaryRef options);
+extern int SLSSpaceAddWindowsAndRemoveFromSpaces(int cid, uint64_t space, CFArrayRef windows, int mask);
+extern CFArrayRef SLSCopySpacesForWindows(int cid, int mask, CFArrayRef windows);   // only spaces of displays
+extern CFArrayRef SLSCopyWindowsWithOptionsAndTags(int cid, int owner, CFArrayRef spaces, int options, uint64_t *set, uint64_t *clear);
+extern int SLSReleaseWindow(int cid, uint32_t window);
+extern int SLSNewWindow(int cid, int type, float x, float y, void *shape, uint32_t *window);
+extern int SLSNewWindowWithOpaqueShape(int cid, int type, void *shape, void *opaque, int options, uint64_t *tags, float x, float y, int tagSize,
+                                       uint32_t *window);
+extern int SLSNewWindowWithOpaqueShapeAndContext(int cid, int type, void *shape, void *opaque, int options, uint64_t *tags, float x, float y, int tagSize,
+                                                 uint32_t *window, void *context);
+
+// A space that is on no display. A window goes into it before anybody can order it in, and stays.
+static int Hide(int cid, int error, uint32_t *window) {
+  if (error || !window) {
+    return error;
+  }
+  static uint64_t space;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    space = SLSSpaceCreate(SLSMainConnectionID(), 1, NULL);
+  });
+  NSArray *windows = @[ @(*window) ];
+  SLSSpaceAddWindowsAndRemoveFromSpaces(cid, space, (__bridge CFArrayRef)windows, 7);
+  uint64_t set = 0, clear = 0;
+  NSArray *hidden = CFBridgingRelease(SLSCopyWindowsWithOptionsAndTags(cid, 0, (__bridge CFArrayRef)@[ @(space) ], 7, &set, &clear));
+  NSArray *elsewhere = CFBridgingRelease(SLSCopySpacesForWindows(cid, 7, (__bridge CFArrayRef)windows));
+  if (!space || ![hidden containsObject:@(*window)] || elsewhere.count) {
+    SLSReleaseWindow(cid, *window);
+    SRMacEnd(@"a window of it can't be hidden, so it isn't run");
+  }
+  return 0;
+}
+static int NewWindow(int cid, int type, float x, float y, void *shape, uint32_t *window) {
+  return Hide(cid, SLSNewWindow(cid, type, x, y, shape, window), window);
+}
+static int NewWindowWithOpaqueShape(int cid, int type, void *shape, void *opaque, int options, uint64_t *tags, float x, float y, int tagSize,
+                                    uint32_t *window) {
+  return Hide(cid, SLSNewWindowWithOpaqueShape(cid, type, shape, opaque, options, tags, x, y, tagSize, window), window);
+}
+static int NewWindowWithOpaqueShapeAndContext(int cid, int type, void *shape, void *opaque, int options, uint64_t *tags, float x, float y, int tagSize,
+                                              uint32_t *window, void *context) {
+  return Hide(cid, SLSNewWindowWithOpaqueShapeAndContext(cid, type, shape, opaque, options, tags, x, y, tagSize, window, context), window);
+}
+SR_INTERPOSE(NewWindow, SLSNewWindow)
+SR_INTERPOSE(NewWindowWithOpaqueShape, SLSNewWindowWithOpaqueShape)
+SR_INTERPOSE(NewWindowWithOpaqueShapeAndContext, SLSNewWindowWithOpaqueShapeAndContext)
+
+// What would take a window out of its space, or show the app in the menu bar, the Dock or in front of the others
+SR_LEAVE_OUT(SLSAddWindowsToSpaces)
+SR_LEAVE_OUT(SLSRemoveWindowsFromSpaces)
+SR_INTERPOSE(SRNothing, SLSSpaceAddWindowsAndRemoveFromSpaces)
+SR_LEAVE_OUT(SLSMoveWindowsToManagedSpace)
+SR_LEAVE_OUT(SLSReassociateWindowsSpacesByGeometry)
+SR_LEAVE_OUT(SLSTransactionAddWindowsToSpacesAndRemoveFromSpaces)
+SR_LEAVE_OUT(SLSTransactionMoveWindowsToManagedSpace)
+SR_LEAVE_OUT(SLSPackagesAddWindowToDraggingSpace)
+SR_LEAVE_OUT(SLSTransactionSystemStatusBarRegisterSortedWindow)
+SR_LEAVE_OUT(SLSTransactionSystemStatusBarRegisterReplicantWindow)
+SR_LEAVE_OUT(SLSSystemStatusBarRegisterWindow)
+SR_LEAVE_OUT(SLPSSetFrontProcess)
+SR_LEAVE_OUT(SLPSSetFrontProcessWithOptions)
+SR_LEAVE_OUT(_SLPSSetFrontProcessWithOptions)
+SR_LEAVE_OUT(SLSSetFrontProcessWithInfo)
+SR_INTERPOSE(SRNothing, TransformProcessType)
+
+void SRMacHide(void) {
+  [(NSMutableDictionary *)NSBundle.mainBundle.infoDictionary setValue:@"1" forKey:@"LSUIElement"];
+}

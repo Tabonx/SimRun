@@ -313,7 +313,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
       return;
     }
     r.onMove = nil;
-    NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't drawn anything within %g s, so it was quit", r.title, timeout) mutableCopy];
+    NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't %@ within %g s, so it was quit", r.title, r.mac ? @"finished launching" : @"drawn anything", timeout) mutableCopy];
     reply[@"log"] = r.logPath;
     [self->_runs giveUp:r because:@"It took too long to start"];
     if (!r.running) {
@@ -449,6 +449,11 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
   if (!r) {
     return;
   }
+  NSString *ofIOS = d[@"video"] || d[@"sheet"] ? @"a video" : SRString(d, @"ofIOS");
+  if (r.mac && ofIOS) {
+    [client finish:[self onlyForIOS:ofIOS app:r.title]];
+    return;
+  }
   NSString *source = d[@"source"];
   double timeout = SRSeconds(d, @"timeout", 60);
   uint32_t flags = ([d[@"snapshot"] isEqual:@YES] ? SR_SCRIPT_FLAG_SNAPSHOT : 0) | ([d[@"json"] isEqual:@YES] ? SR_SCRIPT_FLAG_JSON : 0);
@@ -484,7 +489,7 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
         return;
       }
       over = YES;
-      [client finish:SRError(@"timeout", @"%@ is still launching after %g s (it hasn't drawn anything yet)", r.title, timeout)];
+      [client finish:SRError(@"timeout", @"%@ is still launching after %g s%@", r.title, timeout, r.mac ? @"" : @" (it hasn't drawn anything yet)")];
     });
   }
   if (!r.session.usable) {

@@ -25,6 +25,8 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 // Calls `launch` with a template for a helper process that the app wants, or nil; the app then starts it itself.
 @property (copy) void (^templateForHelper)(NSArray<NSString *> *argv, NSArray<NSString *> *env, void (^launch)(SRTemplate *t));
 @property (copy) NSString *appPath;           // the .app this session runs (nil for bare binaries)
+// A macOS app: it sends no frames and never gets a window here. It is ready once it takes scripts, which it does when it has launched.
+@property BOOL drawsItself;
 
 // ---- its window. The app doesn't need one: it renders, and screenshots, scripts and inspection work as usual.
 @property (readonly) NSWindow *window;

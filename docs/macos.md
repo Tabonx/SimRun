@@ -1,0 +1,73 @@
+# macOS apps
+
+`skyroom run --detach --headless MyApp.app` runs a macOS app that nobody sees and that has data of its own. `skyroom help run` says
+which commands work with it. It needs no iOS runtime. The server's side is `server/mac.m`, what is inserted into the app `src/mac`.
+
+SkyRoom would rather not run an app than show it. If its library isn't loaded, or can't hide a window or connect, the app ends
+or has no windows at all.
+
+## The copy
+
+Each run gets a copy of the app in the user's temporary folder, signed ad hoc without the hardened runtime, or dyld would insert
+nothing. The copy is deleted when the run has ended, so a relaunch always runs what was built last.
+
+- macOS kills an ad hoc signed app at its start if it has an entitlement that takes a provisioning profile
+  (`com.apple.developer.*`, `keychain-access-groups`). The copy has no entitlements. `run` and the log name those that it lacks.
+- Extensions and XPC services of the app are left out. launchd would start them outside of SkyRoom's sandbox, and those would see
+  the user's data.
+- Not run: Mac Catalyst, Intel only, arm64e, and an executable with a `__RESTRICT` segment.
+- macOS may empty the temporary folder of files unused for three days, also under an app that runs that long.
+
+## Windows
+
+A window goes into a space that is on no display before the app can order it in. There it is drawn, can be key, and never
+appears.
+
+- `SLSCopySpacesForWindows` names only spaces of displays. Whether a window is in the hidden one, only
+  `SLSCopyWindowsWithOptionsAndTags` tells.
+- The Dock makes a window full screen. It puts it into a new space on the display, whatever the app itself may do, so the sandbox
+  keeps the app from the Dock.
+- A sandbox can't take the window server away from a process and give it back. So the app needs a sandbox extension to look it up,
+  which the library uses once and releases. A program started by the app would inherit it otherwise, also one of Apple's, into
+  which dyld inserts nothing.
+- Services of macOS draw for an app: file panels, the dialogs of a password and of Touch ID, permissions, notifications. They run as
+  the user, and the open panel's also writes the app's preferences into the user's. So the app reaches only the services listed in
+  `isolateMacApp`, which do none of that. A file panel answers that it was cancelled, the others with an error.
+
+## The rest of the Mac
+
+- The app can't take a display, move the pointer, press keys in other apps, register a shortcut for all apps, read the screen, hide
+  other apps or end them. `leave.m` has the calls that do nothing instead.
+- The app has no sound and no microphone. `coreaudiod` would ask the user for the microphone in the name of SkyRoom as soon as an app
+  opens an input, so the sandbox keeps the app from it. Playing fails as on a Mac without a sound device. In web views media stays
+  paused and there is no `navigator.mediaDevices`: a page that plays becomes the one that the media keys control, also a muted one.
+- WebKit puts a page to sleep if it can't have the assertions of `runningboardd`. That one also launches apps, so the app is only told
+  that it has them.
+
+## Data
+
+- `NSHomeDirectory()` follows `CFFIXED_USER_HOME`, preferences and the temporary folder don't. They follow `getpwuid` and `confstr`.
+- `cfprefsd` would keep the preferences in the user's home. Without it CoreFoundation writes the files itself, but only seconds
+  after a change, and loses the change if the app has ended by then. The library writes at once.
+- The data is in `data/Containers/Data/Mac`, apart from that of an iOS app with the same bundle ID. In an error or a list
+  its identifier begins with `macos:`.
+- Each run has pasteboards of its own, which are gone after it.
+- `nsurlsessiond` and the font registry would keep files of the app in the user's home. A background download is an ordinary one,
+  that of an `AVAssetDownloadURLSession` fails, and a font is registered only for the app.
+
+## What is not isolated
+
+The sandbox is there for mistakes, not for apps you don't trust.
+
+- The app can't write to the home folder, nor read the data of other apps, Desktop, Documents, Downloads, Pictures, Movies, Music and
+  other disks. It can read the rest of the home folder, and read and write what is outside of it, such as `/tmp` and `/Users/Shared`.
+- Services of other apps on this Mac can be reached, also a helper of an installed copy of the app.
+- The network is the Mac's. Whether macOS asks for access to the local network is untested.
+- The keychain answers with an error, so nothing of the user's is read or changed.
+- Every permission is denied without a question: camera, microphone, location, calendars, notifications and so on.
+- A service of macOS that `isolateMacApp` doesn't list isn't there for the app. If one shows nothing, asks nothing and keeps nothing
+  for the user, add it. `log show --predicate 'sender == "Sandbox"'` names what an app was denied.
+- Links, documents and Apple events for other apps go nowhere.
+- Media of a web view plays, muted, once the app itself resumes it with `setAllMediaPlaybackSuspended(false)` more often than it has
+  suspended it. The page then gets the media keys.
+- WebKit's processes keep folders named after the app in the user's temporary folder.

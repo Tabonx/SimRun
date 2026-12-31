@@ -73,7 +73,7 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
     NSString *dir = Directory();
     [data writeToFile:[dir stringByAppendingPathComponent:name] options:NSDataWritingAtomic error:nil];
     Trim(dir, running);
-    if (started) {
+    if (started && !r.mac) {   // the interface runs only iOS apps
       SRNoteBuild(started);
     }
     notify_post(SKYROOMD_CHANGED);
@@ -82,6 +82,9 @@ static void Trim(NSString *dir, NSSet<NSString *> *running) {
 
 - (void)recordPictureOf:(SRRequest *)r {
   SRSession *s = r.session;
+  if (r.mac) {
+    return;
+  }
   NSString *name = [r.launchID stringByAppendingPathExtension:@"jpeg"];
   double scale = MIN(s.screenScale ?: 1, 640 / (s.screenSize.height ?: 640));
   [s takeScreenshot:@"public.jpeg" scale:scale clip:CGRectNull then:^(NSData *jpeg) {

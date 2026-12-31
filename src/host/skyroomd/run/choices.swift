@@ -90,7 +90,7 @@ extension RunChoices {
       return nil
     }
     return running.first {
-      $0.launchID != nil && $0.bundleID == build.app.bundleIdentifier && $0.launchID != run.replaces && SREnvironment.profile($0.profile, isProfile: name)
+      $0.launchID != nil && $0.platform != "macOS" && $0.bundleID == build.app.bundleIdentifier && $0.launchID != run.replaces && SREnvironment.profile($0.profile, isProfile: name)
     }
   }
   var opensOther: Bool { other != nil && data == .asItIs }

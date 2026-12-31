@@ -111,6 +111,7 @@
 - (void)refuse:(SRRequest *)r because:(NSString *)why {
   r.problem = why;
   [r closeOutput];
+  [self endMac:r];
   r.replaces = r.replaces ?: [self windowLeftFor:r];
   [self couldNotStart:r because:why];
   [r.client finish:SRError(@"launch_failed", @"%@", why)];
@@ -153,6 +154,10 @@
 }
 // A device build and an unsealed app run as a copy (devicebuild.h). Making one takes a moment, on another queue.
 - (void)copyAppOf:(SRRequest *)r then:(dispatch_block_t)done {
+  if (r.mac) {
+    [self copyMacAppOf:r then:done];
+    return;
+  }
   NSString *app = r.copiedApp, *current = app ? [SRDeviceBuild currentCopyOfApp:app] : nil;
   if (!app || current) {
     [self run:r inCopy:current];
@@ -289,6 +294,9 @@
 // Why `r`'s executable can't run on its runtime (its minimum OS is newer:
 // dyld would refuse to load it and the app would just exit), or nil.
 - (NSString *)runtimeProblemFor:(SRRequest *)r {
+  if (r.mac) {
+    return nil;
+  }
   SRRuntime *rt = [SRRuntime runtimeAtRoot:r.runtimeRoot];
   if (!rt) {
     return [NSString stringWithFormat:@"Not an iOS Simulator runtime: %@", r.runtimeRoot];
@@ -321,7 +329,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
     return;
   }
   SRSession *s = [self sessionFor:r];
-  NSString *problem = [self spawn:r from:launchTemplate];
+  NSString *problem = r.mac ? [self spawnMac:r] : [self spawn:r from:launchTemplate];
   [r closeOutput];
   if (problem) {
     s.onExit = nil;
@@ -358,6 +366,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   SRSession *s = [[SRSession alloc] initWithTitle:title screenSize:ScreenSize(vars)
                                      cornerRadius:SRDeviceCornerRadius(vars[@"SIMULATOR_CAPABILITIES"])];
   s.appPath = r.appPath;
+  s.drawsItself = r.mac;
   s.opening = r.opening;
   s.personal = r.byPerson;
   r.replaces = r.replaces.endedSession ? r.replaces : [self windowLeftFor:r];
@@ -468,6 +477,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
       LOG(@"%@", r.crash.text);
       [r.client send:@{ @"crash": r.crash.text }];
     }
+    [self endMac:r];
     [r.client finish:@{ @"exit": @(status) }];
     r.client = nil;
   };

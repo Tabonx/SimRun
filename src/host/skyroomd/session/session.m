@@ -257,7 +257,7 @@ static const NSTimeInterval kLate = 5;
   [_window close];
 }
 - (BOOL)canOpenWindow {
-  return _ready || _late;
+  return !_drawsItself && (_ready || _late);
 }
 - (void)openWindow:(SROpening)how {
   if (!self.canOpenWindow) {
@@ -364,7 +364,7 @@ static const NSTimeInterval kLate = 5;
   _terminated = YES;
   mach_msg_header_t h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0), .msgh_size = sizeof h, .msgh_remote_port = _scriptPort,
                           .msgh_id = SR_MSG_APP_TERMINATE };
-  BOOL told = _sawFrame && _scriptPort && mach_msg(&h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof h, 0, MACH_PORT_NULL, 100, MACH_PORT_NULL) == KERN_SUCCESS;
+  BOOL told = (_sawFrame || _drawsItself) && _scriptPort && mach_msg(&h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof h, 0, MACH_PORT_NULL, 100, MACH_PORT_NULL) == KERN_SUCCESS;
   if (!told) {
     kill(_pid, SIGTERM);
   }
@@ -707,7 +707,7 @@ static const NSTimeInterval kLate = 5;
   return run;
 }
 - (BOOL)isUsable {
-  return _sawFrame && !_exited && (_scriptPort || !_takesScripts);
+  return (_sawFrame || _drawsItself) && !_exited && (_scriptPort || !_takesScripts);
 }
 - (void)whenUsable:(dispatch_block_t)block {
   _whenUsable = _whenUsable ?: [NSMutableArray array];
@@ -800,7 +800,11 @@ static const NSTimeInterval kLate = 5;
           mach_port_deallocate(mach_task_self(), _scriptPort);
         }
         _scriptPort = m.p.port.name;
-        [self askForConditions];   // one that has started itself again has forgotten
+        if (_drawsItself) {
+          [self becomeReady];
+        } else {
+          [self askForConditions];   // one that has started itself again has forgotten
+        }
         [self noteUsable];
         break;
       case SR_MSG_SURFACE: {

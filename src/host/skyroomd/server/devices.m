@@ -21,7 +21,7 @@
   NSString *spec = SRString(d, @"runtime");
   SRRuntime *rt = spec ? [SREnvironment runtimeMatching:spec] : [SREnvironment defaultRuntime];
   if (!rt) {
-    [client finish:SRError(@"failed", @"No installed runtime matches \"%@\": skyroom runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", spec)];
+    [client finish:SRError(@"failed", @"%@", SRNoRuntime(spec))];
     return;
   }
   SRDeviceType *def = [SREnvironment defaultDeviceTypeForRuntime:rt];

@@ -11,6 +11,7 @@
 //   clients.m   the socket (skyroomd_proto.h)
 //   requests.m  every request a client can send; the file of its topic answers it, in -<action>Request:client:
 //   run.m       reading a `run` request
+//   mac.m       what is different for a macOS app
 //   runs.m      the runs there are: list, front, quit
 //   screen.m    what a client sees of an app: screenshot, inspect, pick
 //   devices.m   the runtimes and device types there are
@@ -101,7 +102,10 @@ typedef NS_ENUM(NSInteger, SRRunState) {
 @property NSArray<NSString *> *argv, *env;
 @property NSString *cwd, *appPath;
 @property NSString *bundleID;                      // the app's (nil for a bare binary)
-@property NSString *copiedApp;                     // the bundle (appPath) of an app that runs as a copy (devicebuild.h)
+@property NSString *copiedApp;                     // the bundle (appPath) of an app that runs as a copy (devicebuild.h, maccopy.h)
+@property BOOL mac;                                // a macOS app: it has no runtime, no device and no window of SkyRoom's
+@property NSString *macFolder;                     // what a macOS app has on disk for this run beside its data (maccopy.h)
+@property NSArray<NSString *> *lacks;              // what its copy doesn't have
 @property NSString *problem;                       // why it is given up or refused
 @property NSString *runtimeRoot;                   // the iOS runtime it runs on
 @property SRDeviceType *device;                    // the device type it runs as
@@ -240,6 +244,7 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name);
 - (SRClaim *)prepare:(SRRequest *)r;
 - (NSString *)whyNot:(SRClaim *)c besides:(SRClaim *)other;   // which is in its way
 - (void)makeWayFor:(SRClaim *)c then:(dispatch_block_t)done;   // which has its profile
+- (void)run:(SRRequest *)r inCopy:(NSString *)copy;   // from now on, if there is one
 - (void)appsChanged;                       // one started, got ready, got a window or ended
 - (void)launch:(SRRequest *)r from:(SRTemplate *)launchTemplate;   // nil: spawns it
 - (NSString *)runtimeProblemFor:(SRRequest *)r;   // why it can't run on its runtime, or nil
@@ -250,9 +255,18 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name);
 - (void)couldNotStart:(SRRequest *)r because:(NSString *)err;   // says so in the window that `r` was to have
 @end
 
+@interface SRServer (Mac)
+- (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d;   // why it can't run, or nil
+- (void)copyMacAppOf:(SRRequest *)r then:(dispatch_block_t)done;
+- (NSString *)spawnMac:(SRRequest *)r;       // which has its session; why it can't, or nil
+- (void)endMac:(SRRequest *)r;               // it has ended, or won't start: deletes what it had on disk beside its data
+- (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app;   // the error for an app that is a macOS one
+@end
+
 // An error reply (skyroomd_proto.h): `code` is one of its stable names.
 NSDictionary *SRError(NSString *code, NSString *fmt, ...) NS_FORMAT_FUNCTION(2, 3);
 NSString *SRString(NSDictionary *d, NSString *key);     // a non-empty string, or nil
+NSString *SRNoRuntime(NSString *spec);                  // why there is no iOS runtime for `spec` (nil: the default one)
 double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 
 // A client waiting for an answer that takes a while. Main thread, but for -send: and -finish:, which any may call.

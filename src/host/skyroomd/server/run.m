@@ -1,6 +1,11 @@
 // run.m — reading a `run` request (requests.m).
 #import "server.h"
 
+NSString *SRNoRuntime(NSString *spec) {
+  return spec ? [NSString stringWithFormat:@"No installed iOS runtime matches \"%@\": skyroom runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", spec]
+              : @"No iOS Simulator runtime is installed. If one is, mount it: xcrun simctl runtime scan-and-mount";
+}
+
 @implementation SRServer (Run)
 - (void)runRequest:(NSDictionary *)d client:(SRClient *)client {
   if ([d[@"detach"] isEqual:@YES]) {
@@ -57,22 +62,34 @@
     return [NSString stringWithFormat:@"No such file: %@", target];
   }
   NSString *exe = target;
+  NSString *named = nil;
+  if (!dir && [target.stringByDeletingLastPathComponent hasSuffix:@".app/Contents/MacOS"]) {   // as one names the executable to run it
+    named = target;
+    target = target.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+    dir = YES;
+  }
   if (dir) {
     if (![target.pathExtension isEqualToString:@"app"]) {
       return [NSString stringWithFormat:@"Not an app or an executable: %@", target];
     }
-    NSString *problem = [SRAppInfo problemWithAppAtPath:target];
+    SRAppInfo *info = [SRAppInfo infoWithPath:target];
+    NSString *problem = info.mac ? [SRAppInfo problemWithMacAppAtPath:target] : [SRAppInfo problemWithAppAtPath:target];
     if (problem) {
       return problem;
     }
     r.appPath = target;
-    SRAppInfo *info = [SRAppInfo infoWithPath:target];
+    r.mac = info.mac;
     exe = info.executablePath;
+    if (named && ![named isEqualToString:exe]) {
+      return [NSString stringWithFormat:@"%@ is a program inside a macOS app. Run the app %@, which starts %@", named, target, exe.lastPathComponent];
+    }
     if (info.runsAsCopy) {
       r.copiedApp = target;
     }
   } else if ([target.stringByDeletingLastPathComponent.pathExtension isEqualToString:@"app"]) {
     r.appPath = target.stringByDeletingLastPathComponent;
+  } else if ([SRAppInfo isMacExecutable:target]) {
+    return [NSString stringWithFormat:@"%@ is a macOS program and no app. Run it without SkyRoom, or give the .app it belongs to", target];
   }
   if (r.appPath) {
     SRAppInfo *info = [SRAppInfo infoWithPath:r.appPath];
@@ -91,6 +108,9 @@
   r.profile = [SREnvironment profile:SRString(d, @"profile") of:r.identifier];
   r.headless = [d[@"headless"] isEqual:@YES];
   r.opening = r.headless ? SROpeningNone : SRIsPerson(d[@"caller"] ?: r.owner) ? SROpeningFront : SROpeningBehind;
+  if (r.mac) {
+    return [self prepareMacRun:r request:d];
+  }
   return [self prepareSimulatorRun:r request:d] ?: [self readDataOf:r from:d[@"data"]];
 }
 // The part of iOS: files, runtime and device.
@@ -114,11 +134,8 @@
   }
   NSString *rtSpec = SRString(d, @"runtime"), *devSpec = SRString(d, @"device");
   SRRuntime *rt = rtSpec ? [SREnvironment runtimeMatching:rtSpec] : [SREnvironment defaultRuntime];
-  if (!rt && rtSpec) {
-    return [NSString stringWithFormat:@"No installed iOS runtime matches \"%@\": skyroom runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", rtSpec];
-  }
   if (!rt) {
-    return @"No iOS Simulator runtime is installed. If one is, mount it: xcrun simctl runtime scan-and-mount";
+    return SRNoRuntime(rtSpec);
   }
   r.device = devSpec ? [SREnvironment deviceTypeWithIdentifier:devSpec runtime:rt] : [SREnvironment defaultDeviceTypeForRuntime:rt];
   if (devSpec && !r.device && !rtSpec) {

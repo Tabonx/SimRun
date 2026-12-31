@@ -4,7 +4,8 @@
 @implementation SRServer (Runs)
 - (NSDictionary *)describeInstance:(SRRequest *)r {
   NSMutableDictionary *m = [@{ @"pid": @(r.pid), @"title": r.title ?: @"", @"executable": r.argv.firstObject ?: @"",
-                               @"runtime": [SRRuntime runtimeAtRoot:r.runtimeRoot].name ?: r.runtimeRoot ?: @"",
+                               @"runtime": r.mac ? [@"macOS " stringByAppendingString:SRMacVersion()] : [SRRuntime runtimeAtRoot:r.runtimeRoot].name ?: r.runtimeRoot ?: @"",
+                               @"platform": r.mac ? @"macOS" : @"iOS",
                                @"ready": @(r.session.isReady) } mutableCopy];
   if (r.appPath) {
     m[@"app"] = r.appPath;
@@ -23,9 +24,7 @@
   m[@"watched"] = @(r.session.watched);
   m[@"started"] = r.started;
   m[@"lastUsed"] = r.session.runsScript || r.inspectors ? [NSDate date] : r.lastUsed;
-  if (r.device.name) {
-    m[@"device"] = r.device.name;
-  }
+  m[@"device"] = r.mac ? @"Mac" : r.device.name;
   if (!r.session.windowOpen && (r.session.isReady || r.headless)) {
     m[@"headless"] = @YES;
   }
@@ -33,6 +32,7 @@
     m[@"suspended"] = @YES;
   }
   m[@"log"] = r.logPath;
+  m[@"lacks"] = r.lacks.count ? r.lacks : nil;
   return m;
 }
 

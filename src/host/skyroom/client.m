@@ -90,7 +90,9 @@ NSDictionary *AppJSON(NSDictionary *i) {
   a[@"suspended"] = i[@"suspended"];
   a[@"path"] = i[@"app"];
   a[@"bundleID"] = i[@"bundleID"];
+  a[@"platform"] = i[@"platform"];
   a[@"device"] = i[@"device"];
+  a[@"lacks"] = i[@"lacks"];
   a[@"log"] = i[@"log"];
   a[@"owner"] = i[@"owner"];
   a[@"folder"] = i[@"cwd"];

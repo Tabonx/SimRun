@@ -8,6 +8,9 @@
 // simulated device's data directory `shared`, and `files`, which it may also change.
 + (NSArray<NSString *> *)isolate:(NSArray<NSString *> *)argv home:(NSString *)home shared:(NSString *)shared
                            files:(NSArray<NSString *> *)files env:(NSMutableArray<NSString *> *)env;
+// The same for a macOS app: always confined, mostly by what is left out, to `home` (docs/macos.md). macOS lets it reach the window
+// server and the pasteboards only with a pass in SKYROOM_PASS, which mac.dylib takes once it hides the app.
++ (NSArray<NSString *> *)isolateMacApp:(NSArray<NSString *> *)argv home:(NSString *)home env:(NSMutableArray<NSString *> *)env;
 // Lets a confined app use `path`, which the user chose in a file picker: a token it exchanges for access.
 + (NSString *)tokenForPath:(NSString *)path;
 @end

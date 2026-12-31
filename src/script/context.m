@@ -149,10 +149,10 @@ static JSContext *SRContext(void) {
   JSValue *native = [V valueWithNewObjectInContext:ctx], *internal = [V valueWithNewObjectInContext:ctx];
   SRInstallObjCBindings(native);
   SRInstallClockBindings(native);
-  SRInstallPlatformBindings(native);
   native[@"screenshot"] = ^(NSString *path, NSDictionary *options, JSValue *done) {
     [gScript screenshotTo:path as:options then:done];
   };
+  SRInstallPlatformBindings(native);
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
     NSString *body = [[NSString alloc] initWithBytes:kModules[i].source length:*kModules[i].length encoding:NSUTF8StringEncoding];
     NSURL *url = [NSURL URLWithString:[@"skyroom/" stringByAppendingString:@(kModules[i].name)]];

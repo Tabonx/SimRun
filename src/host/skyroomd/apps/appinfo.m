@@ -1,5 +1,6 @@
 // appinfo.m — see appinfo.h.
 #import "appinfo.h"
+#import "appcopy.h"
 #import "device/runtime.h"
 #import "device/environment.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -27,18 +28,19 @@
 - (BOOL)placeholder;
 @end
 
-// Platform (LC_BUILD_VERSION) of the arm64 slice of a Mach-O, or 0; its minimum OS version (xxxx.yy.zz nibbles) in
-// *minos and whether it is encrypted (an App Store build) in *encrypted, if given.
-static uint32_t Arm64Platform(NSString *path, uint32_t *minos, BOOL *encrypted) {
-  if (minos) {
-    *minos = 0;
-  }
-  if (encrypted) {
-    *encrypted = NO;
-  }
+// What the arm64 slice of a Mach-O says of itself; platform is 0 if there is none.
+typedef struct {
+  uint32_t platform;   // LC_BUILD_VERSION's
+  uint32_t minos;      // xxxx.yy.zz nibbles
+  BOOL encrypted;      // an App Store build
+  BOOL restricted;     // has a __RESTRICT segment: dyld inserts no library
+  BOOL arm64e;
+} Code;
+static Code CodeAt(NSString *path) {
+  Code code = {0};
   NSData *d = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
   if (d.length < sizeof(struct mach_header_64)) {
-    return 0;
+    return code;
   }
   const uint8_t *p = d.bytes;
   size_t off = 0;
@@ -54,38 +56,41 @@ static uint32_t Arm64Platform(NSString *path, uint32_t *minos, BOOL *encrypted) 
       }
     }
     if (off == SIZE_MAX || off + sizeof(struct mach_header_64) > d.length) {
-      return 0;
+      return code;
     }
   }
   const struct mach_header_64 *mh = (const void *)(p + off);
   if (mh->magic != MH_MAGIC_64 || mh->cputype != CPU_TYPE_ARM64) {
-    return 0;
+    return code;
   }
+  code.arm64e = (mh->cpusubtype & ~CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E;
   const uint8_t *lc = (const uint8_t *)(mh + 1), *end = p + d.length;
-  uint32_t platform = 0;
   for (uint32_t i = 0; i < mh->ncmds && lc + sizeof(struct load_command) <= end; i++) {
     const struct load_command *c = (const void *)lc;
-    if (c->cmd == LC_BUILD_VERSION && !platform) {
-      if (minos) {
-        *minos = ((const struct build_version_command *)c)->minos;
-      }
-      platform = ((const struct build_version_command *)c)->platform;
+    if (c->cmd == LC_BUILD_VERSION && !code.platform) {
+      code.minos = ((const struct build_version_command *)c)->minos;
+      code.platform = ((const struct build_version_command *)c)->platform;
     }
-    if (c->cmd == LC_VERSION_MIN_IPHONEOS && !platform) {   // old binaries; sim vs device unknown
-      if (minos) {
-        *minos = ((const struct version_min_command *)c)->version;
-      }
-      platform = PLATFORM_IOSSIMULATOR;
+    if ((c->cmd == LC_VERSION_MIN_IPHONEOS || c->cmd == LC_VERSION_MIN_MACOSX) && !code.platform) {   // old binaries; sim vs device unknown
+      code.minos = ((const struct version_min_command *)c)->version;
+      code.platform = c->cmd == LC_VERSION_MIN_MACOSX ? PLATFORM_MACOS : PLATFORM_IOSSIMULATOR;
     }
-    if (c->cmd == LC_ENCRYPTION_INFO_64 && encrypted && lc + sizeof(struct encryption_info_command_64) <= end) {
-      *encrypted = ((const struct encryption_info_command_64 *)c)->cryptid != 0;
+    if (c->cmd == LC_ENCRYPTION_INFO_64 && lc + sizeof(struct encryption_info_command_64) <= end) {
+      code.encrypted = ((const struct encryption_info_command_64 *)c)->cryptid != 0;
+    }
+    if (c->cmd == LC_SEGMENT_64 && lc + sizeof(struct segment_command_64) <= end) {
+      code.restricted |= !strncmp(((const struct segment_command_64 *)c)->segname, "__RESTRICT", 16);
     }
     if (!c->cmdsize) {
       break;
     }
     lc += c->cmdsize;
   }
-  return platform;
+  return code;
+}
+static NSString *Version(uint32_t v) {
+  return (v & 0xff) ? [NSString stringWithFormat:@"%u.%u.%u", v >> 16, (v >> 8) & 0xff, v & 0xff]
+                    : [NSString stringWithFormat:@"%u.%u", v >> 16, (v >> 8) & 0xff];
 }
 
 // Signed with a certificate but without the seal of its resources, as Xcode leaves the runner of UI tests when it builds
@@ -104,27 +109,37 @@ static BOOL IsUnsealed(NSString *app) {
   return [signature[(__bridge id)kSecCodeInfoCertificates] count] > 0;
 }
 
+static BOOL IsMacBundle(NSString *app) {
+  return [SRInfoPlistOf(app) hasSuffix:@"/Contents/Info.plist"] && [NSFileManager.defaultManager fileExistsAtPath:SRInfoPlistOf(app)];
+}
+NSString *SRMacVersion(void) {
+  NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
+  return Version((uint32_t)(v.majorVersion << 16 | v.minorVersion << 8 | v.patchVersion));
+}
+
 @implementation SRAppInfo
 
 + (NSString *)problemWithAppAtPath:(NSString *)path {
   if (![path.pathExtension isEqualToString:@"app"]) {
     return @"Not an app bundle.";
   }
-  NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
-  if (!info) {
-    return @"This doesn't look like an iOS app: it has no top-level Info.plist (macOS apps keep it in Contents/).";
+  if (IsMacBundle(path)) {
+    return [self problemWithMacAppAtPath:path] ?: @"This is a macOS app. SkyRoom runs those only from the command line, without a window: skyroom run --detach --headless <App.app>";
   }
-  NSString *exe = info[@"CFBundleExecutable"];
-  if (!exe.length) {
+  if (![NSDictionary dictionaryWithContentsOfFile:SRInfoPlistOf(path)]) {
+    return @"This doesn't look like an app: it has no Info.plist.";
+  }
+  NSString *exe = SRExecutableOf(path);
+  if (!exe) {
     return @"Info.plist has no CFBundleExecutable.";
   }
-  BOOL encrypted;
-  switch (Arm64Platform([path stringByAppendingPathComponent:exe], NULL, &encrypted)) {
+  Code code = CodeAt(exe);
+  switch (code.platform) {
     case PLATFORM_IOSSIMULATOR:
       return nil;
     case PLATFORM_IOS:   // SkyRoom runs a converted copy (devicebuild.h)
-      return encrypted ? @"This is an encrypted App Store build. SkyRoom can run builds for iPhone/iPad devices from Xcode or for "
-                          "development, ad hoc or enterprise distribution, not App Store ones." : nil;
+      return code.encrypted ? @"This is an encrypted App Store build. SkyRoom can run builds for iPhone/iPad devices from Xcode or for "
+                               "development, ad hoc or enterprise distribution, not App Store ones." : nil;
     case PLATFORM_WATCHOS:
     case PLATFORM_WATCHOSSIMULATOR:
       return @"This is a watchOS app. SkyRoom runs iOS apps only.";
@@ -135,23 +150,52 @@ static BOOL IsUnsealed(NSString *app) {
   }
 }
 
-+ (NSString *)minimumOSVersionOfExecutable:(NSString *)path {
-  uint32_t v;
-  if (!Arm64Platform(path, &v, NULL) || !v) {
-    return nil;
++ (NSString *)problemWithMacAppAtPath:(NSString *)path {
+  NSString *exe = SRExecutableOf(path);
+  if (!exe) {
+    return @"Contents/Info.plist has no CFBundleExecutable.";
   }
-  return (v & 0xff) ? [NSString stringWithFormat:@"%u.%u.%u", v >> 16, (v >> 8) & 0xff, v & 0xff]
-                    : [NSString stringWithFormat:@"%u.%u", v >> 16, (v >> 8) & 0xff];
+  Code code = CodeAt(exe);
+  if (!code.platform) {
+    return @"The executable has no arm64 slice. SkyRoom needs a build for Apple silicon.";
+  }
+  if (code.platform == PLATFORM_MACCATALYST) {
+    return @"This is a Mac Catalyst app, which SkyRoom doesn't run. Build it for the iOS Simulator.";
+  }
+  if (code.platform != PLATFORM_MACOS) {
+    return @"The executable isn't built for macOS.";
+  }
+  if (code.restricted) {
+    return @"The executable has a __RESTRICT segment, so macOS loads no library of SkyRoom's into it and nothing would hide its windows. "
+            "Build it without -sectcreate __RESTRICT.";
+  }
+  if (code.arm64e) {
+    return @"The executable is built for arm64e, which macOS runs only with Apple's signature, and SkyRoom runs a copy it signs itself. Build it for arm64.";
+  }
+  NSOperatingSystemVersion v = { code.minos >> 16, (code.minos >> 8) & 0xff, code.minos & 0xff };
+  if (![NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:v]) {
+    return [NSString stringWithFormat:@"It requires macOS %@ or later, and this Mac has %@.", Version(code.minos), SRMacVersion()];
+  }
+  return nil;
+}
+
++ (NSString *)minimumOSVersionOfExecutable:(NSString *)path {
+  uint32_t v = CodeAt(path).minos;
+  return v ? Version(v) : nil;
+}
++ (BOOL)isMacExecutable:(NSString *)path {
+  return CodeAt(path).platform == PLATFORM_MACOS;
 }
 
 + (instancetype)infoWithPath:(NSString *)path {
   SRAppInfo *a = [SRAppInfo new];
-  NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
+  NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:SRInfoPlistOf(path)];
   a->_path = path;
+  a->_mac = IsMacBundle(path);
   a->_name = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: path.lastPathComponent.stringByDeletingPathExtension;
   a->_bundleIdentifier = info[@"CFBundleIdentifier"] ?: @"";
-  a->_executablePath = [path stringByAppendingPathComponent:info[@"CFBundleExecutable"] ?: @""];
-  a->_runsAsCopy = Arm64Platform(a->_executablePath, NULL, NULL) == PLATFORM_IOS || IsUnsealed(path);
+  a->_executablePath = SRExecutableOf(path) ?: path;
+  a->_runsAsCopy = a->_mac || CodeAt(a->_executablePath).platform == PLATFORM_IOS || IsUnsealed(path);
   a->_icon = [self iconForBundle:path];
   return a;
 }
