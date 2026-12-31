@@ -92,6 +92,8 @@ await app.press('ArrowDown');
 await app.press('Enter');
 await expect(did).toHaveText('renamed');
 await report.click({ button: 'right' });
+await fails(() => app.press('Enter'), /no item of the open menu is highlighted/);
+await report.click({ button: 'right' });
 await app.press('Escape');
 await expect(app.getByText('Archive')).toHaveCount(0);
 

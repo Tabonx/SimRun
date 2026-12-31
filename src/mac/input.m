@@ -269,7 +269,9 @@ static void Key(uint32_t usage, BOOL down) {
   }
   if (down) {
     NSString *shortcut = SRMacShortcut(plain, gHeld);   // without a window only a menu can take it
-    gNothing = NSApp.keyWindow || SRMacItemWith(shortcut, NSApp.mainMenu, YES) ? nil : WhyNot(shortcut);
+    NSMenu *menu = SRMacOpenMenu();
+    gNothing = menu ? (key->code == kVK_Return && !menu.highlightedItem ? @"no item of the open menu is highlighted" : nil)
+             : NSApp.keyWindow || SRMacItemWith(shortcut, NSApp.mainMenu, YES) ? nil : WhyNot(shortcut);
   }
   PostKey(down ? NSEventTypeKeyDown : NSEventTypeKeyUp, typed, plain, key->code, flags);
 }
