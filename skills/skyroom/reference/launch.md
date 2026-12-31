@@ -10,9 +10,9 @@
   another agent's. `skyroom list --all` adds other SkyRooms and booted simulators, with who started them and from where.
   `skyroom hub` opens the overview by checkout. Ended shows the latest 50 runs across servers, crashes first.
   A run that ended with its server has no recorded end time.
-- **`skyroom logs MyApp`** shows the app's stdout and stderr, also after it has exited, and then why it did. For `NSLog` and
-  `os_log`, launch it with `OS_ACTIVITY_DT_MODE=1` in the environment, and for the level debug also with
-  `OS_ACTIVITY_MODE=debug`.
+- **`skyroom logs MyApp`** shows what the app prints and what it writes with `NSLog`, `Logger` and `os_log`, at every level and with
+  private values, also after it has exited, and then why it did. The frameworks' own messages are left out: launch the app with
+  `OS_ACTIVITY_DT_MODE=1` in the environment for them, and with `OS_ACTIVITY_MODE=debug` too for the level debug.
 - **To profile an app,** record with `xcrun xctrace record --template 'Time Profiler' --all-processes --time-limit 10s` and look
   at its process. `--attach` finds no app in SkyRoom, neither by pid nor by name.
 - **`skyroom crash MyApp`** says again why it crashed last, with the backtrace.

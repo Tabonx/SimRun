@@ -25,6 +25,7 @@
 include mk/common.mk
 include src/script/script.mk
 include src/keychain/keychain.mk
+include src/log/log.mk
 include src/mac/mac.mk
 include src/sim/sim.mk
 include src/host/host.mk

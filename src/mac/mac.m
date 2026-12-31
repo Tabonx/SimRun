@@ -1,6 +1,7 @@
 #import "mac.h"
 #include "keychain.h"
 #import "keychain/secitem.h"
+#include "log/log.h"
 #include "protocol.h"
 #include <dlfcn.h>
 #import <objc/runtime.h>
@@ -51,6 +52,7 @@ static void Connect(void) {
 __attribute__((constructor)) static void Start(void) {
   @autoreleasepool {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    SRLogStart();
     SRMacMoveHome();
     SRMacTakeEntitlements();
     SRMacSignOutOfICloud();

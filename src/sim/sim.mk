@@ -49,11 +49,11 @@ $(eval $(call sim_product,lib/template.dylib,$(SHIMS)/template/template.c $(SHIM
 $(eval $(call shim,xpcservices,$(COMMON),-framework Foundation))
 
 # app.dylib, the modules SkyRoom puts in the app (app.h), one folder each, which include each other's headers by folder
-# ("hid/hid.h"), the script engine (src/script: "script/script.h") and the keychain (src/keychain). tccd's questions are answered by
+# ("hid/hid.h"), the script engine (src/script: "script/script.h"), the keychain (src/keychain) and the log (src/log). tccd's questions are answered by
 # shims/tccd/server.m. The private frameworks' symbols (FrontBoardServices, GraphicsServices,
 # BackBoardServices...) are looked up at load.
 $(OBJ)/sim/$(APP_DIR)/%.o: CPPFLAGS += -I$(APP_DIR) -Isrc -I$(SHIMS)/tccd
-$(eval $(call shim,app,$(wildcard $(APP_DIR)/*/*.m) $(SCRIPT_SRC) $(KEYCHAIN_SRC) $(SHIMS)/tccd/server.m $(COMMON) $(addprefix $(SIM)/common/,types.m store.m groups.c),\
+$(eval $(call shim,app,$(wildcard $(APP_DIR)/*/*.m) $(SCRIPT_SRC) $(KEYCHAIN_SRC) $(LOG_SRC) $(SHIMS)/tccd/server.m $(COMMON) $(addprefix $(SIM)/common/,types.m store.m groups.c),\
   -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework IOKit \
   -framework UniformTypeIdentifiers -framework Security -framework Metal -framework AudioToolbox -framework CoreAudio \
   -framework IOSurface -framework CoreMedia -framework CoreVideo -framework ImageIO -lMobileGestalt \

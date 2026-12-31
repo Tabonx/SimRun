@@ -105,8 +105,9 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 - macOS can stop at 25 reports for one executable name. Then run the app under another name, or under lldb.
 - An exception is shown where it was thrown. Its reason is on the app's stderr, as macOS's report leaves it out for Simulator
   processes.
-- `os_log` messages go nowhere, there is no logd. `OS_ACTIVITY_DT_MODE=1` prints them to stderr,
-  with `OS_ACTIVITY_MODE=debug` also those of the level debug.
+- What the app writes with `Logger` and `os_log` is in its log too (`src/log/log.m`), a message up to about 32 KB, where libtrace cuts it.
+  The frameworks' own goes nowhere in an iOS app, as there is no logd, and to the Mac's log in a macOS app. `OS_ACTIVITY_TOOLS_PRIVACY`,
+  which SkyRoom sets, has libtrace write out private values, in the Mac's log too, as when Xcode runs an app.
 - Any signal counts but SIGTERM, SIGINT, SIGHUP, SIGPIPE and SkyRoom's own SIGKILL. The newest 50 are in `crashes/` beside SkyRoom's
   log.
 - `tools/crash.py <process>` prints the latest report of any process, such as a daemon.
@@ -142,8 +143,8 @@ environment of its `skyroom run`, or of its Run sheet. Neither gets the variable
 | `SCRIPT_AX_FULL=1` | load all of UIKit's accessibility, as UIKit does ([scripting.md](scripting.md#loading-only-what-the-screen-needs)) |
 | `SCRIPT_PRELOAD=1` | load accessibility after the first frame, as `--headless` does |
 | `SIMFB_CHECK=1` | report stale pixels, and buffers overwritten while on screen |
-| `OS_ACTIVITY_DT_MODE=1` | `os_log` and `NSLog` on stderr |
-| `OS_ACTIVITY_MODE=debug` | with it, the level debug too |
+| `OS_ACTIVITY_DT_MODE=1` | the frameworks' `os_log` on stderr too, and what macOS says about services it doesn't get |
+| `OS_ACTIVITY_MODE=debug` | with it, the level debug too, also the app's |
 
 `<MODULE>_DISABLE=1` leaves a module of `app.dylib` out: `LOCALE`, `STATUSBAR`, `KEYBOARD`, `PBOARD`, `DRAG`, `DOCPICKER`,
 `KEYCHAIN`, `NETWORK`, `WEBKIT`, `SCRIPT`, `CAMERA`, `MOTION`, `RELOAD`, `CONFORMANCES`. The app then behaves as in Apple's

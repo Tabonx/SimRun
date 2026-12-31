@@ -66,6 +66,7 @@ BOOL SRHasTests(NSDictionary *run) {
   NSMutableDictionary *vars = [NSMutableDictionary dictionaryWithDictionary:d[@"variables"] ?: @{}];
   vars[@"SKYROOM_SETTINGS"] = Variable(d, @"SKYROOM_SETTINGS");
   vars[@"DYLD_INSERT_LIBRARIES"] = [libraries componentsJoinedByString:@":"];
+  vars[@"OS_ACTIVITY_TOOLS_PRIVACY"] = vars[@"OS_ACTIVITY_TOOLS_OVERSIZE"] = @"1";   // src/log/log.m
   r.env = [SREnvironment environment:own withOverrides:vars];
   return nil;
 }

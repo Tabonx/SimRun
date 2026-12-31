@@ -47,17 +47,6 @@ skyroom capture -o /tmp/my-task/after --against /tmp/my-task/before â€¦the sameâ
 `capture` takes a picture of each state, size and appearance, and says what a change to the UI has changed: [look.md](look.md). Its `-p` starts
 each run with a copy of that profile's data.
 
-## The log
-
-`skyroom logs` has what the app prints, among lines such as `Connection invalid` from services of macOS that it doesn't get. They are no bugs of
-the app. What it writes with `Logger` is in the Mac's log, by the pid that `skyroom list` shows:
-
-```bash
-/usr/bin/log show --last 5m --info --style compact --predicate 'processID == 1234 AND subsystem == "com.example.myapp"'
-```
-
-Values are `<private>` there and the level debug is missing. [launch.md](launch.md) says how to launch the app to get both.
-
 ## Tests
 
 `skyroom test` runs XCTest and Swift Testing tests hidden, in the app or without one, as [test.md](test.md) says:

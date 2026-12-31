@@ -257,6 +257,7 @@
     @"HOME": home, @"CFFIXED_USER_HOME": home, @"TMPDIR": [home stringByAppendingString:@"/tmp/"],
     @"SIMULATOR_SHARED_RESOURCES_DIRECTORY": data, @"IPHONE_SHARED_RESOURCES_DIRECTORY": data,
     @"SKYROOM_SHARED": [SREnvironment sharedDirectoryForIdentifier:ident profile:profile],
+    @"OS_ACTIVITY_TOOLS_PRIVACY": @"1", @"OS_ACTIVITY_TOOLS_OVERSIZE": @"1",   // src/log/log.m
   }];
   env = [SREnvironment environment:env withOverrides:[self displayVariablesForScene:env]];
   NSString *insert = nil;
