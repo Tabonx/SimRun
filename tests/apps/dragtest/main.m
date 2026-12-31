@@ -45,9 +45,11 @@
 }
 - (void)dragInteraction:(UIDragInteraction *)i sessionWillBegin:(id<UIDragSession>)s {
   L(@"source: began");
+  self.target.text = @"Drop here";
 }
 - (void)dragInteraction:(UIDragInteraction *)i session:(id<UIDragSession>)s didEndWithOperation:(UIDropOperation)op {
   L(@"source: ended, operation %ld", (long)op);
+  self.source.text = [self.target.text hasPrefix:@"Dropped"] ? @"Ended after the drop" : @"Ended before the drop";
 }
 
 // ---- destination

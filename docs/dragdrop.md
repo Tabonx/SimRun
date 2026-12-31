@@ -18,8 +18,9 @@ protocols. druid needs backboardd and SpringBoard, so it can't run here.
 3. **Moving.** backboardd takes the finger from the app and sends digitizer events whose path attributes have `userIdentifier`,
    the session, and `locus`: 2 entered, 1 within, 3 exited. No touching child means the drag ended. The first one has the
    destination call `sawFirstDragEventWithSessionID:…`.
-4. **Drop.** The destination calls `requestDropWithOperation:layerContext:`, druid `performDropWithItemCollection:…` there and
-   `dragEndedWithOperation:` on the source.
+4. **Drop.** The destination calls `requestDropWithOperation:layerContext:`, druid `performDropWithItemCollection:…` there. Once
+   it has replied, druid takes the previews off the screen, then calls `dragEnded` there and `dragEndedWithOperation:` on the
+   source. A destination whose drag ends before it has begun to load the items gets none.
 
 ## SkyRoom's version
 
