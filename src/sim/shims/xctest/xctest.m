@@ -13,6 +13,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 
 NSDictionary *SRTestPlan(void) {
   static NSDictionary *plan;
@@ -44,6 +45,12 @@ void SREmit(NSDictionary *event) {
   if (write(fd, line.bytes, line.length) < 0) {
     _exit(70);   // skyroom test is gone
   }
+}
+
+static int gOutput;
+NSNumber *SRPrinted(void) {
+  struct stat output;
+  return fstat(gOutput, &output) ? @0 : @(output.st_size);
 }
 
 void SRReplaceMethod(Class cls, SEL sel, id block) {
@@ -90,6 +97,7 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
   if (!SRTestPlan()) {
     return;
   }
+  gOutput = fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 0);
   unsetenv("SKYROOM_TEST");   // for this process, not for ones it starts
   void (*alwaysSkip)(void) = dlsym(RTLD_DEFAULT, "SRClockAlwaysSkip");
   if (alwaysSkip) {
