@@ -1,11 +1,13 @@
 ---
 name: skyroom
-description: Run iOS Simulator apps on the Mac with SkyRoom and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`skyroom eval`), take screenshots, capture many states, devices and appearances at once and compare them with an earlier run (`skyroom capture`), build in a fraction of xcodebuild's time (`skyroom build`), reload edited Swift code without a relaunch (`skyroom reload`), call into Objective-C inside the app, and run the project's XCTest, Swift Testing and UI tests (`skyroom test`). Use when building, testing, verifying or debugging the UI of an iOS app, reproducing a UI bug, or automating a flow in an app, on a Mac where SkyRoom is installed.
+description: Run iOS Simulator apps and native macOS apps on the Mac with SkyRoom, out of the user's sight, and drive them from the command line. Launch an app, read its screen as text, tap, type, scroll and assert with a Playwright-like JavaScript API (`skyroom eval`), take screenshots, capture many states, devices and appearances at once and compare them with an earlier run (`skyroom capture`), build in a fraction of xcodebuild's time (`skyroom build`), reload edited Swift code without a relaunch (`skyroom reload`), call into Objective-C inside the app, and run the project's XCTest, Swift Testing and UI tests (`skyroom test`). Use when building, testing, verifying or debugging the UI of an iOS or macOS app (SwiftUI, UIKit or AppKit), taking a screenshot of its windows, reproducing a UI bug, or automating a flow in an app, on a Mac where SkyRoom is installed.
 ---
 
-# Driving iOS apps with SkyRoom
+# Driving iOS and macOS apps with SkyRoom
 
 SkyRoom runs an app built for the iOS Simulator as a plain Mac process, with no Simulator.app and no device.
+It runs a macOS app too, without showing it. **For a macOS app, read [reference/macos.md](reference/macos.md) first:** it is built,
+launched and looked at in other ways.
 `skyroom eval` runs JavaScript inside it, with an API modeled on Playwright's.
 
 ```bash

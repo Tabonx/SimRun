@@ -571,13 +571,13 @@ class Exits(unittest.TestCase):
         self.assertEqual(skyroom_json("eval")[0], 2)
         self.assertEqual(skyroom_json("list", "--bogus")[1]["error"]["code"], "usage")
         self.assertEqual(skyroom("nonsense").returncode, 2)
-        for wrong in (["eval", "SUI", "--timeout", "abc", "1"], ["logs", "SUI", "-n", "-5"], ["test", "-j", "abc", "x"], ["run", "--bogus"],
+        for wrong in (["eval", "SUI", "--timeout", "abc", "1"], ["logs", "SUI", "-n", "-5"], ["test", "-j", "abc", "x"], ["run", "--bogus"], ["run", ""], ["quit", ""],
                       ["test", "--bogus"], ["skill", "install", "--bogus"], ["webinspector", "--bogus"], ["nonsense"], ["inspect", "SUI", "--set", "1", "hidden=no"]):
             with self.subTest(wrong):
                 status, reply = skyroom_json(*wrong)
                 self.assertEqual((status, reply["error"]["code"]), (2, "usage"))
         self.assertEqual(skyroom_json("webinspector", "NoSuchApp")[0], 4)
-        self.assertIn("# Driving iOS apps", skyroom_json("skill")[1]["text"])
+        self.assertIn("# Driving iOS and macOS apps", skyroom_json("skill")[1]["text"])
         self.assertIn("skyroom eval <app> --snapshot", skyroom("snapshot", "SUI").stderr)
         overview = skyroom("help").stdout
         self.assertLess(overview.count("\n"), 50)

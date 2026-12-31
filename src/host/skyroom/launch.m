@@ -22,7 +22,7 @@ NSDictionary *Opening(NSString *url) {
 // The request `run`'s options and arguments make, or what is wrong with them. `capture`: those of `capture`, whose own options
 // stay in the request under their keys; it chooses devices and settings itself.
 NSString *RunRequest(NSMutableDictionary *o, NSMutableArray<NSString *> *rest, BOOL capture, NSMutableDictionary **request) {
-  if (!rest.count) {
+  if (!rest.firstObject.length) {
     return @"which app? Give an .app";
   }
   const char *record = getenv("NETWORK_RECORD");
@@ -172,9 +172,9 @@ static int Run(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
 }
 const Command RunCommand = {
   .name = @"run",
-  .does = @"run an app; --detach leaves it running, --headless without a window",
+  .does = @"run an iOS or macOS app; --detach leaves it running, --headless without a window",
   .synopsis = @"[options] <App.app | sim-binary> [args...]",
-  .help = @"Run an app in SkyRoom (started in the background if it isn't open). Its output goes to this terminal, Ctrl-C quits it, and skyroom exits with its status. Arguments after the app are the app's. A macOS app runs too, always hidden and silent, with data and pasteboards of its own; so far relaunch, quit, list, logs, crash, profiles, screenshot and eval work with it. A script can look at it (app.snapshot, the locators, expect, app.waitForIdle, app.screenshot) and has objc, sleep and console, but no input yet.",
+  .help = @"Run an app in SkyRoom (started in the background if it isn't open). Its output goes to this terminal, Ctrl-C quits it, and skyroom exits with its status. Arguments after the app are the app's. A macOS app runs too, always hidden and silent, with data and pasteboards of its own; so far build, relaunch, quit, list, logs, crash, profiles, screenshot and eval work with it, and of the options here -p, --insert, --headless, --mute, --detach, --while and --timeout.",
   .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"run it with the data of this profile (files, app groups, keychain), created on first use (default: its default container), e.g. to run it twice with separate data" },
                      { @"-r, --runtime", @"<spec>", @"runtime", @"on this iOS runtime: a build, version or RuntimeRoot (default: SkyRoom's)" },
                      { @"-d, --device", @"<name>", @"device", @"as this device type: a name or identifier (default: the runtime's)", kRepeated },

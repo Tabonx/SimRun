@@ -5,7 +5,7 @@
 
 static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
   NSDictionary<NSString *, NSString *> *fields = @{
-    @"runtime": @"--runtime", @"device": @"--device", @"pick": @"--pick", @"writable": @"writable", @"launch": @"--open-url", @"waitFor": @"--wait-for",
+    @"runtime": @"--runtime", @"device": @"--device", @"pick": @"--pick", @"writable": @"skyroom test", @"launch": @"--open-url", @"waitFor": @"--wait-for",
     @"data": @"a saved state",
   }, *variables = @{
     @"SANDBOX": @"--sandbox", @"RELOAD": @"--reload", @"SKYROOM_SETTINGS": @"--set", @"AUDIO_INPUT": @"--mic", @"CAMERA_INPUT": @"--camera",
@@ -25,8 +25,8 @@ static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
 
 @implementation SRServer (Mac)
 - (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app {
-  return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: run, relaunch, quit, list, logs, crash, profiles, "
-                               "screenshot, and eval of JavaScript that looks at the app: app.snapshot, the locators, expect, app.waitForIdle, app.screenshot, and objc", app, what);
+  return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: build, run, relaunch, quit, list, logs, "
+                               "crash, profiles, screenshot and eval. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
 }
 
 - (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d {

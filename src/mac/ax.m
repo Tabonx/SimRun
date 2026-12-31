@@ -770,6 +770,10 @@ void SRMacInstallAX(JSValue *ax) {
   ax[@"adopt"] = ^BOOL(NSString *ref, NSString *old) {
     return SRAdoptRef(ref, old);
   };
+  // open(): the numbers of its windows, also of those behind a dialog that blocks them
+  ax[@"open"] = ^JSValue *(void) {
+    return SRToJS([SRMacWindows() valueForKey:@"windowNumber"]);
+  };
   // windows(): all of them, front to back
   ax[@"windows"] = ^JSValue *(void) {
     NSMutableArray *out = [NSMutableArray array];

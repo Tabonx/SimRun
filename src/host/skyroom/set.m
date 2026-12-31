@@ -28,6 +28,7 @@ static int Set(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
     NSData *json = [NSJSONSerialization dataWithJSONObject:changes options:0 error:nil];
     script = [NSString stringWithFormat:@"return await app.set(%@);", [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
   }
+  o[@"ofIOS"] = @"skyroom set";
   return Eval(o, [@[ rest[0], script ] mutableCopy]);
 }
 const Command SetCommand = {

@@ -44,11 +44,16 @@ runs() {
   says "already running in profile default" "run"
 
   # what works only with iOS apps so far
-  for command in "inspect MacTest" "pick MacTest $TMP" "reload MacTest $ROOT/tests/apps/mactest/MacTest.swift" \
+  for command in "set MacTest appearance=dark" "inspect MacTest" "pick MacTest $TMP" "reload MacTest $ROOT/tests/apps/mactest/MacTest.swift" \
       "eval MacTest --video $TMP/a.mov 1" "state save MacTest kept" "relaunch MacTest --wait-for x"; do
     skyroom ${=command} > $TMP/out 2>&1 && fail "skyroom $command works"
     says "macOS app" "skyroom $command"; says "iOS apps so far" "skyroom $command"
   done
+  mkdir $TMP/T.xctest
+  plutil -create xml1 $TMP/T.xctestrun
+  plutil -insert T -json "{\"TestHostPath\":\"$app\",\"TestBundlePath\":\"$TMP/T.xctest\",\"IsAppHostedTestBundle\":true}" $TMP/T.xctestrun
+  skyroom test $TMP/T.xctestrun > $TMP/out 2>&1 && fail "skyroom test works"
+  says "skyroom test works only with iOS apps so far" "skyroom test"
   for script in 'app.settings()' 'app.clock.now()'; do
     skyroom eval MacTest $script > $TMP/out 2>&1 && fail "$script works"
     says "iOS apps so far" $script

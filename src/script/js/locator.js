@@ -282,7 +282,7 @@ class Locator {
   async _focus(action, opts, e) {
     e ??= await this._one(action, { ...opts, reach: true });
     if (!isTextbox(e)) {
-      throw new Error(`${action}: ${this} is ${internal.describe(e)}, not a text field`);
+      throw new Error(`${action}: ${this} is ${internal.describe(e)}, not a text field` + (e.role === 'combobox' ? '. Tap it, then its menuitem' : ''));
     }
     if (e.focused) {
       return;
