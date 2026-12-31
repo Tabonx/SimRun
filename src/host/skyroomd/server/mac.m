@@ -25,8 +25,8 @@ static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
 
 @implementation SRServer (Mac)
 - (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app {
-  return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: run, relaunch, quit, list, logs, crash, profiles, and "
-                               "eval of JavaScript with objc, app.waitForIdle, sleep and console", app, what);
+  return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: run, relaunch, quit, list, logs, crash, profiles, "
+                               "screenshot, and eval of JavaScript that looks at the app: app.snapshot, the locators, expect, app.waitForIdle, app.screenshot, and objc", app, what);
 }
 
 - (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d {

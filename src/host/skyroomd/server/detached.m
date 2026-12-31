@@ -435,12 +435,11 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
     return;
   }
   NSString *clip = SRString(ask, @"clip");
-  double own = session.screenScale ?: 1;
-  [session takeScreenshot:@"public.png" scale:MIN(SRSeconds(ask, @"scale", own), own) clip:clip ? NSRectFromString(clip) : CGRectNull then:^(NSData *png) {
+  [session takeScreenshot:@"public.png" scale:SRSeconds(ask, @"scale", 0) clip:clip ? NSRectFromString(clip) : CGRectNull then:^(NSData *png, double scale, NSString *why) {
     NSError *e = nil;
     [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     BOOL saved = [png writeToFile:path options:NSDataWritingAtomic error:&e];
-    [run answerScreenshot:ask[@"id"] path:path error:saved ? nil : e.localizedDescription ?: clip ? @"nothing of the screen is in the clip" : @"the app hasn't shown anything yet"];
+    [run answerScreenshot:ask[@"id"] path:path error:saved ? nil : e.localizedDescription ?: why];
   }];
 }
 

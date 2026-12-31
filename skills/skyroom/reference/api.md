@@ -47,6 +47,16 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
   `no longer on screen: e4 e7-e9`, or `(no change)`. The whole screen, without marks, if that is shorter
   or if elements that stayed have changed their order or their group.
 
+### In a macOS app
+
+- The windows are the outermost containers, front to back: `window "Title" (key, 760x472 at 70,0):`, with the size and place only if there
+  are several. A `sheet`, `dialog` (an alert) or `popover` is nested in its window.
+- Coordinates, also of `clip`, begin at the upper left corner of the rectangle around all windows. `app.screen()` is its size.
+- More roles: `checkbox`, `radio`, `combobox`, `spinbutton`, `progressbar`, `disclosure`, `row`, `columnheader`, `menuitem`.
+- A `row` is named after its texts, and its other controls are below it. Only visible rows are listed: `table (20 of 500 rows):`.
+- `app.snapshot({ menuBar: true })` lists the menu bar instead: `menuitem "Send" shortcut=Meta+Shift+S disabled`.
+  `app.getByRole("menuitem")` finds the items of an open menu or, if none is open, of the menu bar.
+
 ## Locators
 
 A locator is a query. It runs again each time it's used, so it keeps working while the UI re-renders.

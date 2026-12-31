@@ -6,6 +6,8 @@ extern uint64_t SLSSpaceCreate(int cid, int flags, CFDictionaryRef options);
 extern int SLSSpaceAddWindowsAndRemoveFromSpaces(int cid, uint64_t space, CFArrayRef windows, int mask);
 extern CFArrayRef SLSCopySpacesForWindows(int cid, int mask, CFArrayRef windows);   // only spaces of displays
 extern CFArrayRef SLSCopyWindowsWithOptionsAndTags(int cid, int owner, CFArrayRef spaces, int options, uint64_t *set, uint64_t *clear);
+extern int SLSGetWindowBounds(int cid, uint32_t window, CGRect *bounds);
+extern int SLSGetWindowAlpha(int cid, uint32_t window, float *alpha);
 extern int SLSReleaseWindow(int cid, uint32_t window);
 extern int SLSNewWindow(int cid, int type, float x, float y, void *shape, uint32_t *window);
 extern int SLSNewWindowWithOpaqueShape(int cid, int type, void *shape, void *opaque, int options, uint64_t *tags, float x, float y, int tagSize,
@@ -13,22 +15,42 @@ extern int SLSNewWindowWithOpaqueShape(int cid, int type, void *shape, void *opa
 extern int SLSNewWindowWithOpaqueShapeAndContext(int cid, int type, void *shape, void *opaque, int options, uint64_t *tags, float x, float y, int tagSize,
                                                  uint32_t *window, void *context);
 
-// A space that is on no display. A window goes into it before anybody can order it in, and stays.
+static uint64_t gSpace;   // on no display
+NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around) {
+  uint64_t set = 0, clear = 0;
+  int cid = SLSMainConnectionID();
+  // the window server would hide those of an app that says it is hidden, if it weren't for the space
+  NSArray *ordered = gSpace && !NSApp.hidden ? CFBridgingRelease(SLSCopyWindowsWithOptionsAndTags(cid, 0, (__bridge CFArrayRef)@[ @(gSpace) ], 2, &set, &clear)) : @[];
+  NSMutableArray *seen = [NSMutableArray array];
+  *around = CGRectNull;
+  for (NSNumber *window in ordered) {
+    CGRect bounds = CGRectZero;
+    float alpha = 0;
+    SLSGetWindowBounds(cid, window.unsignedIntValue, &bounds);
+    SLSGetWindowAlpha(cid, window.unsignedIntValue, &alpha);
+    if (alpha > 0 && !CGRectIsEmpty(bounds)) {
+      [seen addObject:window];
+      *around = CGRectUnion(*around, bounds);
+    }
+  }
+  return seen;
+}
+
+// A window goes into the hidden space before anybody can order it in, and stays.
 static int Hide(int cid, int error, uint32_t *window) {
   if (error || !window) {
     return error;
   }
-  static uint64_t space;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    space = SLSSpaceCreate(SLSMainConnectionID(), 1, NULL);
+    gSpace = SLSSpaceCreate(SLSMainConnectionID(), 1, NULL);
   });
   NSArray *windows = @[ @(*window) ];
-  SLSSpaceAddWindowsAndRemoveFromSpaces(cid, space, (__bridge CFArrayRef)windows, 7);
+  SLSSpaceAddWindowsAndRemoveFromSpaces(cid, gSpace, (__bridge CFArrayRef)windows, 7);
   uint64_t set = 0, clear = 0;
-  NSArray *hidden = CFBridgingRelease(SLSCopyWindowsWithOptionsAndTags(cid, 0, (__bridge CFArrayRef)@[ @(space) ], 7, &set, &clear));
+  NSArray *hidden = CFBridgingRelease(SLSCopyWindowsWithOptionsAndTags(cid, 0, (__bridge CFArrayRef)@[ @(gSpace) ], 7, &set, &clear));
   NSArray *elsewhere = CFBridgingRelease(SLSCopySpacesForWindows(cid, 7, (__bridge CFArrayRef)windows));
-  if (!space || ![hidden containsObject:@(*window)] || elsewhere.count) {
+  if (!gSpace || ![hidden containsObject:@(*window)] || elsewhere.count) {
     SLSReleaseWindow(cid, *window);
     SRMacEnd(@"a window of it can't be hidden, so it isn't run");
   }

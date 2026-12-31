@@ -10,6 +10,10 @@
 //   entitlements.m the entitlements that it has where it came from
 //   icloud.m     iCloud, signed out
 //   focus.m      which of its windows is key
+//   ticks.m      its animations while the display sleeps
+//   ui.m         how large its screen is and whether it still draws, for a script
+//   ax.m         its accessibility elements, for a script
+//   picture.m    a picture of its windows
 //   platform.m   the platform of the script engine (script/platform.h), and quitting
 //
 // Env: SKYROOM_RUN (the folder of this run), SKYROOM_PASS (what the sandbox profile wants for the window server and the
@@ -33,12 +37,24 @@ long SRNothing(void);
 void SRMacEnd(NSString *why) __attribute__((noreturn));
 
 void SRMacHide(void);
+// The numbers of the windows that would be seen, front to back, and the rectangle around them on the screen, from its upper left corner. Any
+// thread.
+NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around);
 void SRMacMoveHome(void);
 void SRMacWritePreferences(void);   // returns once all changes so far are on disk
 void SRMacTakeEntitlements(void);
 NSDictionary *SRMacEntitlements(void);   // the app's, not those of the copy that runs
 void SRMacSignOutOfICloud(void);
 void SRMacFocus(void);
+void SRMacTick(void);
 void SRMacSilenceWebViews(void);
 void SRMacLoadItself(void);
 void SRMacServe(mach_port_t host);  // once the app has launched
+
+@class JSValue;
+NSArray<NSWindow *> *SRMacWindows(void);   // those in front, front to back
+CGRect SRMacBounds(void);                  // the rectangle around them: where it begins is 0, 0 for a script
+void SRMacPicture(mach_port_t reply);      // to a send-once right, which this uses up; any thread
+void SRMacInstallUI(JSValue *ui);
+void SRMacInstallAX(JSValue *ax);
+void SRMacWake(void);                      // before the app has a window

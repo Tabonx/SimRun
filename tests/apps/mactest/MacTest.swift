@@ -18,14 +18,7 @@ struct ContentView: View {
     VStack {
       Text("Note: \(note), \(nestedGreeting())")
       TextField("Note", text: $note)
-    }.padding().frame(width: 320, height: 160)
-  }
-}
-
-struct SettingsView: View {
-  @AppStorage("flag") var flag = false
-  var body: some View {
-    Toggle("Flag", isOn: $flag).padding().frame(width: 260, height: 90)
+    }.padding().frame(width: 320, height: 160).modifier(ScreensOpener())
   }
 }
 
@@ -284,7 +277,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
 struct MacTest: App {
   @NSApplicationDelegateAdaptor(Delegate.self) var delegate
   var body: some Scene {
-    WindowGroup("MacTest") { ContentView() }
+    WindowGroup("MacTest") { ContentView() }.commands { ScreenCommands() }
+    Window("Library", id: "library") { LibraryView() }.windowResizability(.contentSize)
+    Window("Controls", id: "controls") { ControlsView() }.windowResizability(.contentSize)
+    Window("Glass", id: "glass") { GlassView() }.windowResizability(.contentSize)
+    Window("Values", id: "values") { ValuesView() }.windowResizability(.contentSize)
     Settings { SettingsView() }
   }
 }

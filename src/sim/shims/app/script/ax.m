@@ -47,26 +47,6 @@ static BOOL SREnsureAX(void) {   // YES if UIKit has only begun to load it
   return YES;
 }
 
-// ---------------------------------------------------------------- refs
-static NSMapTable<id, NSString *> *gRefOf;        // element (weak) -> ref
-static NSMapTable<NSString *, id> *gElementOf;    // ref -> element (weak)
-static NSUInteger gLastRef;
-
-static NSString *SRRefFor(id e) {
-  if (!gRefOf) {
-    gRefOf = [[NSMapTable alloc] initWithKeyOptions:NSPointerFunctionsWeakMemory | NSPointerFunctionsObjectPointerPersonality
-                                       valueOptions:NSPointerFunctionsStrongMemory capacity:64];
-    gElementOf = [NSMapTable strongToWeakObjectsMapTable];
-  }
-  NSString *ref = [gRefOf objectForKey:e];
-  if (!ref) {
-    ref = [NSString stringWithFormat:@"e%lu", (unsigned long)++gLastRef];
-    [gRefOf setObject:ref forKey:e];
-    [gElementOf setObject:e forKey:ref];
-  }
-  return ref;
-}
-
 // ---------------------------------------------------------------- walking
 @interface UIView (SRAllSubviews)
 - (NSArray<UIView *> *)_allSubviews;
@@ -468,7 +448,7 @@ NSArray<NSDictionary *> *SRElementsOfWindow(UIWindow *window) {
   for (NSDictionary *r in SRCollectWindows(@[ window ], window.bounds)) {
     NSMutableDictionary *e = [[r dictionaryWithValuesForKeys:@[ @"ref", @"name", @"value", @"id" ]] mutableCopy];
     [e addEntriesFromDictionary:r[@"frame"]];
-    e[@"traits"] = @([[gElementOf objectForKey:r[@"ref"]] accessibilityTraits]);
+    e[@"traits"] = @([SRElementFor(r[@"ref"]) accessibilityTraits]);
     [elements addObject:e];
   }
   return elements;
@@ -549,13 +529,14 @@ static BOOL SRScrollIntoView(id e, BOOL again) {
 }
 
 static UISlider *SRSliderOf(NSString *ref) {
-  UISlider *slider = [gElementOf objectForKey:ref];
+  UISlider *slider = SRElementFor(ref);
   return [slider isKindOfClass:UISlider.class] && slider.maximumValue > slider.minimumValue ? slider : nil;
 }
 
 void SRInstallAXBindings(JSValue *native) {
   Class V = SRJSValueClass();
   JSValue *ax = [V valueWithNewObjectInContext:native.context];
+  ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"switch", @"slider", @"tab", @"key", @"element" ];
   // ensure(): turn on UIKit's accessibility support if it isn't yet; true if UIKit goes on loading it in the background
   ax[@"ensure"] = ^BOOL(void) {
     return SREnsureAX();
@@ -614,33 +595,26 @@ void SRInstallAXBindings(JSValue *native) {
   };
   // adopt(ref, old): the element with `ref` goes by `old` from now on, if old's element is gone
   ax[@"adopt"] = ^BOOL(NSString *ref, NSString *old) {
-    id e = [gElementOf objectForKey:ref];
-    if (!e || [gElementOf objectForKey:old]) {
-      return NO;
-    }
-    [gElementOf removeObjectForKey:ref];
-    [gElementOf setObject:e forKey:old];
-    [gRefOf setObject:old forKey:e];
-    return YES;
+    return SRAdoptRef(ref, old);
   };
   // tapPoint(ref): where a tap on it goes, { x, y, page: in a web page }, { covered: "what is in the way" } or { animated: true } (axtap.m)
   ax[@"tapPoint"] = ^JSValue *(NSString *ref) {
-    id e = [gElementOf objectForKey:ref];
+    id e = SRElementFor(ref);
     return SRToJS(e ? SRTapPoint(e) : nil);
   };
   // scrollIntoView(ref, again): false if the element is gone or nothing could scroll it
   ax[@"scrollIntoView"] = ^BOOL(NSString *ref, BOOL again) {
-    id e = [gElementOf objectForKey:ref];
+    id e = SRElementFor(ref);
     return e ? SRScrollIntoView(e, again) : NO;
   };
   // activate(ref): the element's accessibility action (what a VoiceOver double tap does)
   ax[@"activate"] = ^BOOL(NSString *ref) {
-    id e = [gElementOf objectForKey:ref];
+    id e = SRElementFor(ref);
     return e ? [e accessibilityActivate] : NO;
   };
   // adjust(ref, up): VoiceOver's swipe up or down on an adjustable element
   ax[@"adjust"] = ^(NSString *ref, BOOL up) {
-    id e = [gElementOf objectForKey:ref];
+    id e = SRElementFor(ref);
     if (up) {
       [e accessibilityIncrement];
     } else {

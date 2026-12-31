@@ -1,0 +1,339 @@
+// The windows of MacTest that tests/checks/mac-elements.js and mac-picture.sh look at: what SwiftUI and AppKit have on a Mac. Probe opens them.
+import AppKit
+import SwiftUI
+
+struct Item: Identifiable, Hashable {
+  let id: String
+  var size = 0
+  var children: [Item]?
+}
+
+@MainActor @Observable final class Screens {
+  static let shared = Screens()
+  @ObservationIgnored var open: OpenWindowAction?
+  @ObservationIgnored var openSettings: OpenSettingsAction?
+  var row: String? = "Inbox"
+  var file: Item.ID?
+  var starred: Set<String> = []
+  var sheet = false
+  var popover = false
+  var alert = false
+  var spins = false
+}
+
+struct ScreensOpener: ViewModifier {
+  @Environment(\.openWindow) var openWindow
+  @Environment(\.openSettings) var openSettings
+  func body(content: Content) -> some View {
+    content.onAppear {
+      Screens.shared.open = openWindow
+      Screens.shared.openSettings = openSettings
+    }
+  }
+}
+
+// ---- a sidebar, a table, a toolbar and a search field
+struct LibraryView: View {
+  @Bindable var screens = Screens.shared
+  @State var search = ""
+  @State var layout = "List"
+  let files = [Item(id: "Report", size: 12), Item(id: "Letter", size: 3), Item(id: "Photo", size: 512)]
+  let folders = [Item(id: "Work", children: [Item(id: "Plans"), Item(id: "Notes")]), Item(id: "Home", children: [Item(id: "Garden")])]
+  var body: some View {
+    NavigationSplitView {
+      List(selection: $screens.row) {
+        Section("Mail") {
+          Label("Inbox", systemImage: "tray").badge(3).tag("Inbox")
+          Label("Sent", systemImage: "paperplane").tag("Sent")
+        }
+        Section("Folders") {
+          OutlineGroup(folders, children: \.children) { Text($0.id) }
+        }
+      }.navigationSplitViewColumnWidth(180)
+    } detail: {
+      Table(files, selection: $screens.file) {
+        TableColumn("Name", value: \.id)
+        TableColumn("Size") { Text("\($0.size) KB").accessibilityIdentifier("size.\($0.id)") }
+        TableColumn("Star") { file in
+          Toggle("Star \(file.id)", isOn: Binding(get: { screens.starred.contains(file.id) }, set: { _ in screens.starred.formSymmetricDifference([file.id]) })).labelsHidden()
+        }
+      }
+      .navigationTitle(screens.row ?? "Library")
+      .searchable(text: $search, prompt: "Find a file")
+      .toolbar {
+        ToolbarItem { Button("Add", systemImage: "plus") {} }
+        ToolbarItem { Button("Remove", systemImage: "minus") {}.disabled(true) }
+        ToolbarItem {
+          Picker("Layout", selection: $layout) { ForEach(["List", "Grid"], id: \.self) { Text($0) } }.pickerStyle(.segmented)
+        }
+        ToolbarItem { Menu("More", systemImage: "ellipsis") { Button("Archive") {} } }
+      }
+    }.frame(width: 760, height: 420)
+  }
+}
+
+// ---- controls, and what opens over a window
+struct ControlsView: View {
+  @Bindable var screens = Screens.shared
+  @State var name = "Ada"
+  @State var secret = "abc"
+  @State var text = "Two\nlines"
+  @State var gift = true
+  @State var express = false
+  @State var flavor = "Plum"
+  @State var size = "M"
+  @State var volume = 40.0
+  @State var count = 2
+  @State var more = true
+  let flavors = ["Plum", "Fig"]
+  var body: some View {
+    VStack(alignment: .leading) {
+      Text("Order").font(.title).accessibilityAddTraits(.isHeader)
+      Form {
+        TextField("Name", text: $name, prompt: Text("Your name")).accessibilityIdentifier("name")
+        TextField("Note", text: .constant(""), prompt: Text("Optional"))
+        SecureField("Password", text: $secret)
+        Toggle("Gift", isOn: $gift)
+        Toggle("Express", isOn: $express).toggleStyle(.switch)
+        Picker("Flavor", selection: $flavor) { ForEach(flavors, id: \.self) { Text($0) } }
+        Picker("Size", selection: $size) { ForEach(["S", "M"], id: \.self) { Text($0) } }.pickerStyle(.radioGroup)
+        Slider(value: $volume, in: 0...100) { Text("Volume") }
+        Stepper("Count: \(count)", value: $count)
+        LabeledContent("Total", value: "12 €")
+      }
+      TextEditor(text: $text).frame(height: 40).accessibilityLabel("Message")
+      DisclosureGroup("Details", isExpanded: $more) { Text("Ships on Monday") }
+      Link("Terms", destination: URL(string: "https://example.com")!)
+      Image(systemName: "star.fill").accessibilityLabel("Favorite")
+      Image(systemName: "circle").accessibilityHidden(true)
+      ProgressView(value: 0.25) { Text("Upload") }
+      HStack {
+        Button("Sheet") { screens.sheet = true }
+        Button("Popover") { screens.popover = true }.popover(isPresented: $screens.popover) {
+          VStack {
+            Text("In the popover")
+            Button("Fine") { screens.popover = false }
+          }.padding()
+        }
+        Button("Alert") { screens.alert = true }
+        Button("Buy") {}.disabled(true).keyboardShortcut(.defaultAction)
+        if screens.spins { ProgressView().controlSize(.small) }
+      }
+      ScrollView {
+        VStack { ForEach(1..<6) { Button("Offer \($0)") {} } }
+      }.frame(height: 50)
+    }
+    .padding().frame(width: 420)
+    .sheet(isPresented: $screens.sheet) {
+      VStack {
+        Text("Really?")
+        Button("Done") { screens.sheet = false }.keyboardShortcut(.defaultAction)
+      }.padding(40)
+    }
+    .alert("Delete the order?", isPresented: $screens.alert) {
+      Button("Delete", role: .destructive) {}
+      Button("Cancel", role: .cancel) {}
+    } message: { Text("It can't be undone.") }
+  }
+}
+
+// ---- values that aren't text, and texts with a common title
+struct ValuesView: View {
+  @State var people = 1_234_567
+  @State var due = Calendar.current.date(from: DateComponents(year: 2026, month: 5, day: 4, hour: 9, minute: 30))!
+  @State var tint = Color.red
+  var body: some View {
+    Form {
+      Stepper("People", value: $people)
+      DatePicker("Due", selection: $due)
+      DatePicker("Far away", selection: .constant(Date(timeIntervalSince1970: 0))).environment(\.timeZone, TimeZone(secondsFromGMT: 14 * 3600)!)
+      DatePicker("Day", selection: $due, displayedComponents: .date)
+      ColorPicker("Tint", selection: $tint)
+      LabeledContent("Folder") {
+        Button("Show") {}
+        Button("Change") {}
+      }
+      LabeledContent("1", value: "102 points")
+      SecureField("Code", text: .constant(""), prompt: Text("Required"))
+      Menu("Merge") { Button("Squash") {} } primaryAction: {}
+      LabeledContent("Save as") { Menu("PDF") { Button("Text") {} } primaryAction: {} }
+      Button("OK") {}.accessibilityLabel("Accept")
+      LabeledContent("Rating") { Image(systemName: "star.fill").accessibilityLabel("Favorite") }
+      LabeledContent("Size") {
+        Text("4 KB")
+        Text("on disk")
+      }
+      LabeledContent("Comment") { TextField("Optional", text: .constant("")) }
+      GroupBox("Address") {
+        Text("Main Street")
+        Text("Springfield")
+      }
+    }.padding().frame(width: 400)
+  }
+}
+
+// ---- Liquid Glass over a pattern of which a picture shows whether it was really sampled
+struct GlassView: View {
+  var body: some View {
+    HStack(spacing: 0) { ForEach(0..<16) { Rectangle().fill($0 % 2 == 0 ? Color.red : Color.blue).frame(width: 25) } }
+      .frame(width: 400, height: 200)
+      .overlay {
+        if #available(macOS 26, *) {
+          Text("Glass").font(.title).frame(width: 240, height: 100).glassEffect(.regular, in: .rect(cornerRadius: 20))
+        }
+      }
+  }
+}
+
+struct SettingsView: View {
+  @AppStorage("flag") var flag = false
+  var body: some View {
+    TabView {
+      Toggle("Flag", isOn: $flag).padding().frame(width: 360, height: 90).tabItem { Label("General", systemImage: "gear") }
+      Text("Nothing here").padding().frame(width: 360, height: 90).tabItem { Label("Advanced", systemImage: "star") }
+    }
+  }
+}
+
+struct ScreenCommands: Commands {
+  var body: some Commands {
+    CommandMenu("Order") {
+      Button("Send") {}.keyboardShortcut("s", modifiers: [.command, .shift])
+      Button("Take Back") {}.disabled(true)
+      Toggle("Urgent", isOn: .constant(true))
+      Menu("Sort By") {
+        Button("Name") {}
+        Button("Price") {}.keyboardShortcut(.upArrow, modifiers: .option)
+      }
+    }
+  }
+}
+
+// ---- AppKit alone
+final class Drawn: NSView {   // tells accessibility only of two dots, which look the same
+  static weak var last: Drawn?
+  lazy var dots = [0, 10].map { x in
+    let dot = NSAccessibilityElement()
+    dot.setAccessibilityParent(self)
+    dot.setAccessibilityRole(.button)
+    dot.setAccessibilityLabel("Dot")
+    dot.setAccessibilityFrameInParentSpace(NSRect(x: x, y: 0, width: 10, height: 10))
+    return dot
+  }
+  override func draw(_ dirty: NSRect) {
+    NSColor.systemGreen.setFill()
+    bounds.fill()
+  }
+  override var intrinsicContentSize: NSSize { NSSize(width: 40, height: 20) }
+  override func accessibilityChildren() -> [Any]? { dots }
+}
+
+final class Outline: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
+  static let shared = Outline()
+  static weak var view: NSOutlineView?
+  let tree: [String: [String]] = ["": ["Fruit", "Bread"], "Fruit": ["Apple", "Pear"], "Bread": (1...50).map { "Roll \($0)" }]
+  func outlineView(_ view: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int { tree[item as? String ?? ""]?.count ?? 0 }
+  func outlineView(_ view: NSOutlineView, child index: Int, ofItem item: Any?) -> Any { tree[item as? String ?? ""]![index] }
+  func outlineView(_ view: NSOutlineView, isItemExpandable item: Any) -> Bool { tree[item as! String] != nil }
+  func outlineView(_ view: NSOutlineView, viewFor column: NSTableColumn?, item: Any) -> NSView? {
+    let cell = NSTableCellView(), text = NSTextField(labelWithString: item as! String)
+    text.translatesAutoresizingMaskIntoConstraints = false
+    cell.addSubview(text)
+    cell.textField = text
+    NSLayoutConstraint.activate([text.leadingAnchor.constraint(equalTo: cell.leadingAnchor), text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+    return cell
+  }
+}
+
+extension Probe {
+  @objc static func openWindow(_ id: String) {
+    Screens.shared.open!(id: id)
+  }
+  @objc static func openSettings() {
+    Screens.shared.openSettings!()
+  }
+  @objc static func show(_ what: String, _ shown: Bool) {
+    switch what {
+    case "sheet": Screens.shared.sheet = shown
+    case "popover": Screens.shared.popover = shown
+    case "alert": Screens.shared.alert = shown
+    default: Screens.shared.spins = shown
+    }
+  }
+  @objc static func appearance(_ name: String) {
+    NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+  }
+  @objc static func appKit() {
+    let w = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 420, height: 420), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+    w.isReleasedWhenClosed = false
+    w.title = "AppKit"
+    let name = NSTextField(string: "Ada"), search = NSSearchField(), combo = NSComboBox(), pop = NSPopUpButton(), segments = NSSegmentedControl(labels: ["Day", "Week"], trackingMode: .selectOne, target: nil, action: nil)
+    name.identifier = .init("appkit.name")
+    search.placeholderString = "Search"
+    combo.addItems(withObjectValues: ["One", "Two"])
+    combo.stringValue = "One"
+    pop.addItems(withTitles: ["Red", "Green"])
+    pop.identifier = .init("appkit.color")
+    segments.selectedSegment = 1
+    let check = NSButton(checkboxWithTitle: "Loud", target: nil, action: nil), radio = NSButton(radioButtonWithTitle: "Left", target: nil, action: nil)
+    check.allowsMixedState = true
+    check.state = .mixed
+    radio.state = .on
+    let slider = NSSlider(value: 0.3, minValue: 0, maxValue: 1, target: nil, action: nil), push = NSButton(title: "Go", image: NSImage(systemSymbolName: "trash", accessibilityDescription: nil)!, target: nil, action: nil)
+    push.isEnabled = false
+    let drawn = Drawn()
+    Drawn.last = drawn
+    let tabs = NSTabView()
+    for title in ["First", "Second"] {
+      let tab = NSTabViewItem(identifier: title)
+      tab.label = title
+      tab.view = NSTextField(labelWithString: "In \(title)")
+      tabs.addTabViewItem(tab)
+    }
+    let outline = NSOutlineView(), column = NSTableColumn(identifier: .init("name")), scroll = NSScrollView()
+    outline.addTableColumn(column)
+    outline.outlineTableColumn = column
+    outline.headerView = nil
+    outline.dataSource = Outline.shared
+    outline.delegate = Outline.shared
+    scroll.documentView = outline
+    outline.reloadData()
+    outline.expandItem("Fruit")
+    outline.selectRowIndexes([1], byExtendingSelection: false)
+    Outline.view = outline
+    let label = NSTextField(labelWithString: "Name:")
+    label.identifier = .init("_NS:1")   // as in a nib
+    label.setAccessibilityServesAsTitleForUIElements([name])
+    name.setAccessibilityTitleUIElement(label)
+    let grid = NSGridView(views: [[label, name], [NSTextField(labelWithString: "Color:"), pop], [search, combo], [segments, slider], [check, radio], [push, drawn], [tabs, scroll]])
+    for view in [tabs, scroll] as [NSView] {
+      view.heightAnchor.constraint(equalToConstant: 100).isActive = true
+      view.widthAnchor.constraint(equalToConstant: 190).isActive = true
+    }
+    w.contentView = grid
+    w.setContentSize(grid.fittingSize)
+    w.makeKeyAndOrderFront(nil)
+    kept.append(w)
+  }
+  @objc static func swapDots() {
+    Drawn.last!.dots.reverse()
+  }
+  @objc static func expandAll() {
+    Outline.view!.expandItem(nil, expandChildren: true)
+  }
+  // From the run loop, as a click does: a menu holds up what opened it.
+  @objc static func openMenu(_ open: Bool) {
+    let pop = NSApp.windows.first { $0.title == "AppKit" && $0.isVisible }!.contentView!.subviews.lazy.compactMap { $0 as? NSPopUpButton }.first!
+    RunLoop.main.perform(inModes: [.common]) { open ? pop.performClick(nil) : pop.menu!.cancelTracking() }
+  }
+  // "minimize", "close", "hide" (the app), "unhide"
+  @objc static func putAway(_ title: String, _ how: String) {
+    let window = NSApp.windows.first { $0.title == title && $0.isVisible }
+    switch how {
+    case "minimize": window!.miniaturize(nil)
+    case "close": window!.close()
+    case "hide": NSApp.hide(nil)
+    default: NSApp.unhide(nil)
+    }
+  }
+}
