@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the checks in tests/checks (docs/checks.md): `make check`, or tests/check.py [option...] [name...]."""
-import argparse, concurrent.futures, contextlib, copy, fcntl, functools, glob, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
+import argparse, concurrent.futures, contextlib, copy, ctypes, fcntl, functools, glob, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
@@ -128,18 +128,23 @@ class Server:
                         SKYROOMD_LOG=os.path.join(dir, 'skyroomd.log'))
 
     def processes(self):
-        out = subprocess.run(['ps', '-axEww', '-o', 'pid=,command='], capture_output=True, text=True, errors='replace', timeout=20).stdout
-        mark = f' SKYROOM_DATA={self.dir}/data '
-        return {int(l.split(None, 1)[0]): l.split(None, 1)[1].split(' SKYROOM')[0][:160] for l in out.splitlines() if mark in l + ' '}
+        """{pid: its command}, from the kernel, for ps can take half a minute on a loaded Mac"""
+        libc, pids, found = ctypes.CDLL(None), (ctypes.c_int * 10000)(), {}
+        libc.proc_listpids(4, os.getuid(), pids, ctypes.sizeof(pids))   # PROC_UID_ONLY
+        data = ctypes.create_string_buffer(1 << 20)
+        for pid in filter(None, pids):
+            size = ctypes.c_size_t(len(data))
+            if libc.sysctl((ctypes.c_int * 3)(1, 49, pid), 3, data, ctypes.byref(size), None, ctypes.c_size_t(0)) == 0:   # KERN_PROCARGS2
+                _, *strings = data[4:size.value].decode(errors='replace').split('\0')   # after the number of arguments
+                if f'SKYROOM_DATA={self.dir}/data' in strings:
+                    found[pid] = ' '.join(filter(None, strings)).split(' SKYROOM')[0][:160]
+        return found
 
     def stop(self):
         """Stops it; returns what outlived it (and is then killed)."""
         subprocess.run([SKYROOM, 'stop'], env=self.env, capture_output=True, timeout=60)
         for _ in range(100):
-            try:
-                left = self.processes()
-            except subprocess.TimeoutExpired:
-                return ["unknown, for macOS's ps doesn't answer"]
+            left = self.processes()
             if not left:
                 return []
             time.sleep(0.1)

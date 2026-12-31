@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 # check: covers=tests/check.py
 # tests/check.py itself, in a checkout with checks of its own and a skyroom that does nothing.
-import os, shutil, subprocess, sys, unittest
+import os, shutil, subprocess, sys, unittest, unittest.mock
+
+sys.path.insert(0, os.path.join(os.environ['ROOT'], 'tests'))
+import check
 
 ROOT = os.path.join(os.environ['TMP'], 'checkout')
 MEET = 'touch $ROOT/{0}; until [[ -e $ROOT/{1} ]]; do sleep 0.05; done\n'
@@ -82,6 +85,16 @@ class Runner(unittest.TestCase):
         self.assertRegex(output, r'(?m)^skip +skipped .*no such thing here')
         self.assertIn('FAILED: 3 ok, 2 failed, 1 failed, then passed, 1 skipped', output)
         self.assertRegex(self.flaky(), r'\A[-\d]+ [:\d]+  load [.\d]+  flaky: exit status 1: ERROR: test_it .*; subprocess\.TimeoutExpired: Command .* timed out after 1 seconds\n\Z')
+
+    def test_finds_what_outlives_skyroom_while_ps_is_slow(self):
+        os.chmod(write('build/slow/ps', '#!/bin/sh\nsleep 30\n'), 0o755)
+        with unittest.mock.patch.dict(os.environ, PATH=os.path.join(ROOT, 'build/slow') + ':' + os.environ['PATH']):
+            server = check.Server(os.path.join(ROOT, 'server'), os.environ)
+            with subprocess.Popen([sys.executable, '-c', 'print(flush=True); input()'], env=server.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as left:
+                left.stdout.readline()
+                self.assertRegex(server.processes()[left.pid], r'ython -c print')
+                left.communicate(b'\n')
+            self.assertEqual(server.processes(), {})
 
     def flaky(self):
         with open(os.path.join(ROOT, 'build/flaky-checks.log')) as f:
