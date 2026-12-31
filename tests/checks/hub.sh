@@ -1,7 +1,7 @@
 #!/bin/zsh -f
 # check: own-server timeout=240 slow
 # check: covers=src/host/skyroomd/hub/watch,src/host/skyroomd/hub/hub,src/host/skyroomd/hub/history,src/host/skyroomd/server/record.m,src/host/skyroomd/server/runs.m
-# check: covers=tests/hub/
+# check: covers=tests/hub/,src/host/running/
 # The overview follows launches even when the checkout, profile and app stay the same.
 fail() { echo "FAIL $1"; cat $TMP/log; exit 1; }
 mark() { from=$(( $(wc -l < $TMP/log) + 1 )); }

@@ -1,5 +1,5 @@
 # check: min=26.0
-# check: covers=src/host/skyroomd/device/,src/sim/shims/app/statusbar/
+# check: covers=src/host/skyroomd/device/,src/sim/simshell/,src/sim/shims/app/statusbar/
 # The device's safe areas are SpringBoard's own, on a device where UIKit's defaults differ from them.
 skyroom run --detach --headless --mute -p $PROFILE -d "iPad Pro 11-inch (M5)" $APPS/SUI.app || exit 1
 insets=$(skyroom eval SUI -p $PROFILE '

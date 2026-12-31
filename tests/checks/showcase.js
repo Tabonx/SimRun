@@ -1,5 +1,5 @@
 // check: app=Showcase min=26.0 timeout=180
-// check: covers=src/script/js/,src/sim/shims/camera/,src/sim/shims/app/camera/,src/sim/shims/app/audio/
+// check: covers=src/script/,src/sim/shims/app/script/,src/sim/shims/camera/,src/sim/shims/app/camera/,src/sim/shims/app/audio/
 // showcase.js — drives Showcase through `skyroom eval`, checking the scripting API on the way; exits 1 at the first
 // step that fails. Start from Showcase's home page, freshly launched:
 //

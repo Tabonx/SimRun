@@ -2,7 +2,7 @@
 # check: own-server slow
 # check: covers=src/host/skyroomd/device/containers,src/sim/shims/containermanagerd/,src/sim/shims/app/container/
 # check: covers=src/sim/common/groups,src/host/skyroomd/server/devices.m
-# check: covers=tests/containers/
+# check: covers=tests/containers/,src/sim/simns/daemons.c
 # Apps' data outlives containermanagerd, which deletes containers it has no record of whenever it starts unless
 # containermanagerd.dylib is loaded into it (docs/simns.md): the data of an app that never ran here, and that of the app
 # that starts containermanagerd, also after containermanagerd was killed.
