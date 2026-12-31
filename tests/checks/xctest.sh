@@ -183,6 +183,9 @@ if part ui-keyboard; then
 check "the keyboard" 0 'passed SUIUITests/testKeyboard()
 passed SUIUITests/testTextFieldTakesText()' --only SUIUITests/testKeyboard --only SUIUITests/testTextFieldTakesText build/xctest/SUI.xctestrun
 check "the keyboard on a clock that jumps" 0 "passed SUIUITests/testKeyboard()" --clock jump --only SUIUITests/testKeyboard build/xctest/SUI.xctestrun
+check "a keyboard that is slow, and one that never answers" 1 "passed SlowKeyboardTests/testTapWaitsForItsLetter()
+failed SlowKeyboardTests/testTapFailsWithoutItsLetter()" --clock jump --only SlowKeyboardTests build/xctest/SUI.xctestrun
+grep -q "Timed out while synthesizing event" $work/out || fail "why a tap failed whose letter never came"
 fi
 
 if part ui-other; then

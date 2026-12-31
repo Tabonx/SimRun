@@ -100,6 +100,7 @@
 			<string>__TESTROOT__/SystemTest.app</string>
 			<string>__TESTROOT__/WebTest.app</string>
 			<string>__TESTROOT__/Around.app</string>
+			<string>__TESTROOT__/KeyboardTest.app</string>
 		</array>
 		<key>CommandLineArguments</key>
 		<array/>
