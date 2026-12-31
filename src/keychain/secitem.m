@@ -1,29 +1,21 @@
-// keychain — app.dylib's fake keychain (SIM platform; see docs/keychain.md).
-// Security.framework's SecItem* calls go to securityd, which wants the client's entitlements (application-identifier,
-// keychain-access-groups) and answers -34018 (errSecMissingEntitlement) to every app SkyRoom runs. Instead, this dylib
+// secitem — the fake keychain (docs/keychain.md). securityd wants the client's entitlements and answers -34018
+// (errSecMissingEntitlement) to every app SkyRoom runs on iOS, and on macOS the keychain is the user's own. Instead, this
 // interposes the SecItem API and keeps the items itself, in plaintext, in SkyRoom's keychain file (include/keychain.h),
 // where SkyRoom's inspector shows them. No encryption, no code-signing checks, no securityd.
 //   * classes: generic and internet passwords; keys and certificates (stored as their external representation and
 //     handed back as fresh SecKey/SecCertificate refs); identities (a stored certificate + the private key whose
 //     application label is the certificate's public key hash).
 //   * access groups: an app sees the groups its entitlements name (keychain-access-groups, application-identifier,
-//     app groups; from the __entitlements section Xcode gives simulator builds, else the code signature), and its
-//     bundle id. Adds go to the first one. A query that names a group gets it, entitled or not.
+//     app groups), and its bundle id. Adds go to the first one. A query that names a group gets it, entitled or not.
 //   * permanent keys: SecKeyCreateRandomKey / SecKeyGeneratePair store the key from inside Security.framework (an
 //     intra-image call we can't interpose), so those are interposed too: the key is made non-permanent, then added.
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 #include <CommonCrypto/CommonDigest.h>
-#include <dlfcn.h>
-#include <mach-o/getsect.h>
-#include <arpa/inet.h>
-#include <errno.h>
 #include <pthread.h>
+#import "secitem.h"
 #include "keychain.h"
-#import "app.h"
 
-int csops(pid_t pid, unsigned int ops, void *addr, size_t size);
-#define CS_OPS_ENTITLEMENTS_BLOB 7
 SecIdentityRef SecIdentityCreate(CFAllocatorRef allocator, SecCertificateRef certificate, SecKeyRef privateKey);   // SPI
 
 static int gVerbose, gOn;   // gOn: the store is ready; until then SecItem calls go to securityd
@@ -40,28 +32,7 @@ static NSString *gCreator;               // recorded with new items (for SkyRoom
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;   // in-process; the store's flock covers other processes
 
 // ---------------------------------------------------------------- access groups
-static NSDictionary *read_entitlements(void) {
-  // simulator builds: Xcode embeds the entitlements as an XML plist in __TEXT,__entitlements (the ad-hoc signature
-  // carries none); device-style signing puts them in the code signature's entitlements blob
-  unsigned long size = 0;
-  const uint8_t *p = getsectiondata(dlsym(RTLD_MAIN_ONLY, "_mh_execute_header"), "__TEXT", "__entitlements", &size);
-  NSData *xml = p && size ? [NSData dataWithBytes:p length:size] : nil;
-  if (!xml) {
-    uint32_t hdr[2] = {0};
-    if (csops(getpid(), CS_OPS_ENTITLEMENTS_BLOB, hdr, sizeof hdr) == -1 && errno == ERANGE) {
-      uint32_t len = ntohl(hdr[1]);
-      NSMutableData *blob = len > 8 && len < (1 << 20) ? [NSMutableData dataWithLength:len] : nil;
-      if (blob && csops(getpid(), CS_OPS_ENTITLEMENTS_BLOB, blob.mutableBytes, len) == 0) {
-        xml = [blob subdataWithRange:NSMakeRange(8, len - 8)];
-      }
-    }
-  }
-  id e = xml ? [NSPropertyListSerialization propertyListWithData:xml options:0 format:NULL error:NULL] : nil;
-  return [e isKindOfClass:NSDictionary.class] ? e : nil;
-}
-
-static void setup_groups(void) {
-  NSDictionary *e = read_entitlements();
+static void setup_groups(NSDictionary *e) {
   NSMutableOrderedSet *g = [NSMutableOrderedSet orderedSet];
   void (^add)(id) = ^(id v) {
     if ([v isKindOfClass:NSString.class] && [v length]) {
@@ -75,7 +46,7 @@ static void setup_groups(void) {
     }
   };
   add(e[@"keychain-access-groups"]);
-  add(e[@"application-identifier"]);
+  add(e[@"application-identifier"] ?: e[@"com.apple.application-identifier"]);
   add(e[@"com.apple.security.application-groups"]);
   gCreator = NSBundle.mainBundle.bundleIdentifier ?: @(getprogname());
   add(gCreator);
@@ -308,6 +279,52 @@ static BOOL parse_persistent_ref(id v, NSString **cls, NSString **uuid) {
   return *cls != nil;
 }
 
+// ---------------------------------------------------------------- the two keychains of macOS
+// macOS also has the file-based keychain, older than access groups and synchronization: an item without a group is in that one.
+static BOOL is_file_based(NSDictionary *attrs) {
+  return !attrs[@"agrp"];
+}
+static void put_in(NSMutableDictionary *attrs, BOOL file) {
+  if (file) {
+    [attrs removeObjectsForKeys:@[ @"agrp", @"pdmn", @"sync" ]];
+    return;
+  }
+  attrs[@"agrp"] = attrs[@"agrp"] ?: gGroups[0];
+  attrs[@"pdmn"] = attrs[@"pdmn"] ?: (id)kSecAttrAccessibleWhenUnlocked;
+  attrs[@"sync"] = @(truthy(attrs[@"sync"]));
+}
+
+typedef struct {
+  BOOL protected, file;
+} keychains_t;
+// Those that a query is about. Without the flag it is both, unless something in it exists in only one.
+static keychains_t keychains_of(NSDictionary *q) {
+#if TARGET_OS_OSX
+  id flag = q[(id)kSecUseDataProtectionKeychain];
+  if (flag) {
+    return (keychains_t){ truthy(flag), !truthy(flag) };
+  }
+  if (truthy(q[(id)kSecAttrSynchronizable]) || q[(id)kSecAttrAccessControl] || q[(id)kSecAttrTokenID] ||
+      [ref_class((__bridge CFTypeRef)q[(id)kSecValueRef]) isEqual:kKeys]) {
+    return (keychains_t){ .protected = YES };
+  }
+  return (keychains_t){ !q[(id)kSecUseKeychain] && !q[(id)kSecMatchSearchList] && !q[(id)kSecAttrAccess], YES };
+#else
+  return (keychains_t){ .protected = YES };
+#endif
+}
+
+// Whether an update leaves the item in the file-based keychain. Without the flag it moves one that is to sync, or no longer.
+static BOOL stays_file_based(BOOL file, NSDictionary *q, NSDictionary *changes) {
+#if TARGET_OS_OSX
+  id sync = changes[(id)kSecAttrSynchronizable];
+  if (sync && !q[(id)kSecUseDataProtectionKeychain] && truthy(sync) != truthy(q[(id)kSecAttrSynchronizable])) {
+    return !truthy(sync);
+  }
+#endif
+  return file;
+}
+
 // ---------------------------------------------------------------- matching
 // A match: one stored item, or for identities a certificate and its private key.
 @interface SRMatch : NSObject
@@ -331,13 +348,17 @@ static NSString *query_class(NSDictionary *q) {
 
 static BOOL item_matches(NSDictionary *item, NSDictionary *q, NSDictionary *attrs) {
   NSDictionary *a = item[@"attributes"];
+  BOOL file = is_file_based(a);
   for (NSString *k in attrs) {
-    if ([k isEqual:@"agrp"] || [k isEqual:@"sync"]) {
+    if ([k isEqual:@"agrp"] || [k isEqual:@"sync"] || (file && [k isEqual:@"pdmn"])) {
       continue;
     }
     if (!attr_equal(a[k], attrs[k])) {
       return NO;
     }
+  }
+  if (file) {
+    return YES;
   }
   id g = q[(id)kSecAttrAccessGroup];
   if ([g isKindOfClass:NSString.class] ? ![a[@"agrp"] isEqual:g] : ![gGroups containsObject:a[@"agrp"] ?: @""]) {
@@ -402,9 +423,12 @@ static NSUInteger match_limit(NSDictionary *q) {
   return 1;
 }
 
-static NSArray<SRMatch *> *find(NSArray<NSMutableDictionary *> *items, NSString *cls, NSDictionary *q, NSUInteger limit) {
+static NSArray<SRMatch *> *find_in(NSArray<NSMutableDictionary *> *all, BOOL file, NSString *cls, NSDictionary *q, NSUInteger limit) {
   NSDictionary *attrs = attributes_of(q);
   NSMutableArray *out = [NSMutableArray array];
+  NSArray<NSMutableDictionary *> *items = [all filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *item, id bindings) {
+    return is_file_based(item[@"attributes"]) == file;
+  }]];
   if ([cls isEqual:kIdnt]) {   // certificates that have their private key here
     for (NSMutableDictionary *cert in items) {
       if (out.count >= limit) {
@@ -449,6 +473,12 @@ static NSArray<SRMatch *> *find(NSArray<NSMutableDictionary *> *items, NSString 
     [out addObject:m];
   }
   return out;
+}
+
+static NSArray<SRMatch *> *find(NSArray<NSMutableDictionary *> *items, NSString *cls, NSDictionary *q, NSUInteger limit) {
+  keychains_t in = keychains_of(q);
+  NSArray *found = in.protected ? find_in(items, NO, cls, q, limit) : @[];
+  return in.file && found.count < limit ? [found arrayByAddingObjectsFromArray:find_in(items, YES, cls, q, limit - found.count)] : found;
 }
 
 // ---------------------------------------------------------------- results
@@ -529,15 +559,9 @@ static OSStatus with_store(BOOL write, OSStatus (^body)(NSMutableArray<NSMutable
   return st;
 }
 
-static NSMutableDictionary *new_item(NSString *cls, NSDictionary *attrs, NSData *value) {
+static NSMutableDictionary *new_item(NSString *cls, NSDictionary *attrs, NSData *value, BOOL file) {
   NSMutableDictionary *a = [attrs mutableCopy];
-  if (!a[@"agrp"]) {
-    a[@"agrp"] = gGroups[0];
-  }
-  if (!a[@"pdmn"]) {
-    a[@"pdmn"] = (id)kSecAttrAccessibleWhenUnlocked;
-  }
-  a[@"sync"] = @(truthy(a[@"sync"]));
+  put_in(a, file);
   a[@"cdat"] = a[@"mdat"] = [NSDate date];
   return [@{ @"class": cls, @"uuid": NSUUID.UUID.UUIDString, @"creator": gCreator, @"attributes": a, @"value": stored_value(cls, value) } mutableCopy];
 }
@@ -548,6 +572,7 @@ static OSStatus items_to_add(NSDictionary *q, NSString *cls, NSMutableArray *out
   if ([attrs[@"sync"] isEqual:(id)kSecAttrSynchronizableAny]) {
     return errSecParam;
   }
+  BOOL file = keychains_of(q).file;
   CFTypeRef ref = (__bridge CFTypeRef)q[(id)kSecValueRef];
   if (ref && ![ref_class(ref) isEqual:cls]) {
     return errSecParam;
@@ -565,8 +590,8 @@ static OSStatus items_to_add(NSDictionary *q, NSString *cls, NSMutableArray *out
       NSMutableDictionary *ca = [cert_attributes(c) mutableCopy], *ka = [key_attributes(k) mutableCopy];
       [ca addEntriesFromDictionary:attrs];
       [ka addEntriesFromDictionary:attrs];
-      [out addObject:new_item(kCert, ca, ref_data(c))];
-      [out addObject:new_item(kKeys, ka, ref_data(k))];
+      [out addObject:new_item(kCert, ca, ref_data(c), file)];
+      [out addObject:new_item(kKeys, ka, ref_data(k), file)];
     }
     if (c) {
       CFRelease(c);
@@ -591,7 +616,7 @@ static OSStatus items_to_add(NSDictionary *q, NSString *cls, NSMutableArray *out
   } else if (!is_password_class(cls) && !value) {
     return errSecParam;
   }
-  [out addObject:new_item(cls, attrs, value)];
+  [out addObject:new_item(cls, attrs, value, file)];
   return errSecSuccess;
 }
 
@@ -654,6 +679,11 @@ static OSStatus kc_copy_matching(NSDictionary *q, CFTypeRef *result) {
   if (!wants_any(w)) {
     return st;
   }
+#if TARGET_OS_OSX
+  if (is_password_class(cls) && w.ref && !w.data && !w.attrs && !w.pref) {
+    return errSecUnimplemented;   // a SecKeychainItem, which apps cast to without looking
+  }
+#endif
   if (limit == 1) {
     id r = result_for(found[0], cls, w);
     *result = r ? CFBridgingRetain(r) : NULL;
@@ -696,9 +726,7 @@ static OSStatus kc_update(NSDictionary *q, NSDictionary *changes) {
     for (SRMatch *m in found) {   // all or nothing: no update may collide with another item, or with each other
       NSMutableDictionary *a = [m.item[@"attributes"] mutableCopy];
       [a addEntriesFromDictionary:set];
-      if (set[@"sync"]) {
-        a[@"sync"] = @(truthy(set[@"sync"]));
-      }
+      put_in(a, stays_file_based(is_file_based(m.item[@"attributes"]), q, changes));
       a[@"mdat"] = [NSDate date];
       if (find_duplicate(items, m.item[@"class"], a, ids) || find_duplicate(updated, m.item[@"class"], a, nil)) {
         return errSecDuplicateItem;
@@ -797,6 +825,9 @@ static OSStatus my_SecItemDelete(CFDictionaryRef query) {
 // generate an ephemeral key, then add the requested halves ourselves with the attributes meant for them.
 static NSDictionary *without_permanence(NSDictionary *d) {
   NSMutableDictionary *m = [d mutableCopy];
+#if TARGET_OS_OSX
+  m[(id)kSecUseDataProtectionKeychain] = @YES;   // else macOS has securityd make the key
+#endif
   [m removeObjectForKey:(id)kSecAttrIsPermanent];
   for (id sub in @[ (id)kSecPrivateKeyAttrs, (id)kSecPublicKeyAttrs ]) {
     if ([m[sub] isKindOfClass:NSDictionary.class]) {
@@ -827,12 +858,9 @@ static SecKeyRef my_SecKeyCreateRandomKey(CFDictionaryRef parameters, CFErrorRef
     id privPerm = [p[(id)kSecPrivateKeyAttrs] isKindOfClass:NSDictionary.class] ? p[(id)kSecPrivateKeyAttrs][(id)kSecAttrIsPermanent] : nil;
     id pubPerm = [p[(id)kSecPublicKeyAttrs] isKindOfClass:NSDictionary.class] ? p[(id)kSecPublicKeyAttrs][(id)kSecAttrIsPermanent] : nil;
     BOOL storePriv = truthy(privPerm ?: top), storePub = truthy(pubPerm ?: top);
-    if (!storePriv && !storePub) {
-      return SecKeyCreateRandomKey(parameters, error);
-    }
     SecKeyRef key = SecKeyCreateRandomKey((__bridge CFDictionaryRef)without_permanence(p), error);
-    if (!key) {
-      return NULL;
+    if (!key || (!storePriv && !storePub)) {
+      return key;
     }
     OSStatus st = storePriv ? add_generated_key(key, p, (id)kSecPrivateKeyAttrs) : errSecSuccess;
     if (!st && storePub) {
@@ -888,18 +916,10 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
   { (const void *)my_SecKeyGeneratePair, (const void *)SecKeyGeneratePair },
 };
 
-void SRKeychainStart(void) {
-  if (SRProcessRole() == SRRoleExtension && [NSBundle.mainBundle.bundleIdentifier hasPrefix:@"com.apple.WebKit."]) {
-    return;
-  }
+void SRKeychainOpen(NSString *file, NSDictionary *entitlements) {
   gVerbose = getenv("KEYCHAIN_VERBOSE") != NULL;
-  const char *data = getenv("SKYROOM_SHARED");   // not HOME: an extension has one of its own
-  if (!data) {
-    fprintf(stderr, "[keychain] no SKYROOM_SHARED: SecItem calls go to securityd\n");
-    return;
-  }
-  gPath = [@(data) stringByAppendingPathComponent:@SRKC_FILE];
-  setup_groups();
+  gPath = file;
+  setup_groups(entitlements);
   gOn = 1;
   LOG("store %s, access groups %s\n", gPath.UTF8String, [[gGroups componentsJoinedByString:@", "] UTF8String]);
 }

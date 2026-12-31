@@ -57,6 +57,8 @@ appears.
 - Each run has pasteboards of its own, which are gone after it.
 - `nsurlsessiond` and the font registry would keep files of the app in the user's home. A background download is an ordinary one,
   that of an `AVAssetDownloadURLSession` fails, and a font is registered only for the app.
+- The keychain is a file in the profile ([keychain.md](keychain.md)). The user's is never asked: the sandbox keeps the app from
+  `securityd`, so the older `SecKeychain` functions fail.
 
 ## iCloud
 
@@ -79,7 +81,6 @@ The sandbox is there for mistakes, not for apps you don't trust.
   other disks. It can read the rest of the home folder, and read and write what is outside of it, such as `/tmp` and `/Users/Shared`.
 - Services of other apps on this Mac can be reached, also a helper of an installed copy of the app.
 - The network is the Mac's. Whether macOS asks for access to the local network is untested.
-- The keychain answers with an error, so nothing of the user's is read or changed.
 - Every permission is denied without a question: camera, microphone, location, calendars, notifications and so on.
 - A service of macOS that `isolateMacApp` doesn't list isn't there for the app. If one shows nothing, asks nothing and keeps nothing
   for the user, add it. `log show --predicate 'sender == "Sandbox"'` names what an app was denied.

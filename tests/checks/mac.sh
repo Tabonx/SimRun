@@ -58,7 +58,7 @@ runs() {
 
   # how it ends
   skyroom logs MacTest > $TMP/out || fail "logs"
-  says "runs without entitlements" "logs"
+  says "runs without extensions" "logs"
   skyroom quit MacTest || fail "quit"
   skyroom logs MacTest > $TMP/out 2>&1
   says quitting "logs"; says "was quit" "logs"

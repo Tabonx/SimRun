@@ -174,7 +174,7 @@ $(APPS)/MacTest.app: $(wildcard $(MACTEST)/*) | $(APPS)
 	@plutil -insert CFBundleExecutable -string Nested $@/Contents/Frameworks/Nested.framework/Resources/Info.plist
 	$(MACTEST_SWIFT) -module-name Nested -emit-library -emit-module -emit-module-path $(BUILD)/mactest/Nested.swiftmodule $(MACTEST)/Nested.swift \
 	  -Xlinker -install_name -Xlinker @rpath/Nested.framework/Versions/A/Nested -o $@/Contents/Frameworks/Nested.framework/Versions/A/Nested
-	$(MACTEST_SWIFT) -module-name MacTest $(MACTEST)/MacTest.swift $(MACTEST)/Cloud.swift -I$(BUILD)/mactest $@/Contents/Frameworks/Nested.framework/Versions/A/Nested \
+	$(MACTEST_SWIFT) -module-name MacTest $(MACTEST)/MacTest.swift $(MACTEST)/Cloud.swift $(MACTEST)/Keychain.swift -I$(BUILD)/mactest $@/Contents/Frameworks/Nested.framework/Versions/A/Nested \
 	  -Xlinker -rpath -Xlinker @executable_path/../Frameworks -o $@/Contents/MacOS/MacTest || { rm -rf $@; exit 1; }
 	@$(SIGN) $@/Contents/Frameworks/Nested.framework
 	@mkdir -p $@/Contents/XPCServices/Service.xpc/Contents/MacOS && cp /usr/bin/true $@/Contents/XPCServices/Service.xpc/Contents/MacOS/Service
