@@ -233,7 +233,7 @@ void SRShellProcessStart(void) {
     WaitForAlert(5, reply);
   });
   SRSystemOn(@"transitioning", ^(NSDictionary *args, SRSystemReply reply) {
-    reply(@(SRTransitioning()), nil);
+    reply(@(SRTransitioning() || ([args[@"orDraws"] boolValue] && SRLookPending())), nil);
   });
   SRSystemOn(@"question", ^(NSDictionary *args, SRSystemReply reply) {
     SRShellQuestion(args, reply);
