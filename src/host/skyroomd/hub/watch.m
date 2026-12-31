@@ -37,7 +37,7 @@ static NSTimeInterval Since(NSDate *date) {
 static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
   NSString *cwd = app[@"cwd"], *path = app[@"app"] ?: app[@"executable"];
   NSString *root = cwd.length > 1 ? cwd : path.stringByDeletingLastPathComponent, *folder = root.lastPathComponent;
-  app[@"root"] = tree[@"root"] ?: (SRWorkTreeOf(cwd) ?: SRWorkTreeOf(path))[@"root"] ?: root;
+  app[@"root"] = tree[@"root"] ?: SRWorkTreeOfRun(app)[@"root"] ?: root;
   app[@"folder"] = tree[@"folder"] ?: folder;
   app[@"branch"] = tree[@"branch"];
   app[@"repository"] = tree[@"repository"] ?: folder ?: @"No checkout";
@@ -392,7 +392,7 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
       NSString *path = launch ? [reply[@"runs"] stringByAppendingPathComponent:[launch stringByAppendingPathExtension:@"plist"]] : nil;
       NSDictionary *tree = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;
       if (!tree) {
-        tree = SRWorkTreeOf(app[@"cwd"]) ?: SRWorkTreeOf(app[@"app"]);
+        tree = SRWorkTreeOfRun(app);
       }
       SetCheckout(app, tree);
       [apps addObject:app];

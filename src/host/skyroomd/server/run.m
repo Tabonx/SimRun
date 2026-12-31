@@ -89,6 +89,10 @@ NSString *SRNoRuntime(NSString *spec) {
   } else if ([target.stringByDeletingLastPathComponent.pathExtension isEqualToString:@"app"]) {
     r.appPath = target.stringByDeletingLastPathComponent;
   } else if ([SRAppInfo isMacExecutable:target]) {
+    r.mac = YES;
+    r.copiedApp = target;
+  }
+  if (r.mac && !r.appPath && !SRHasTests(d)) {
     return [NSString stringWithFormat:@"%@ is a macOS program and no app. Run it without SkyRoom, or give the .app it belongs to", target];
   }
   if (r.appPath) {

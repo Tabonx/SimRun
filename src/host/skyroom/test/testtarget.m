@@ -17,8 +17,17 @@
   });
   return dir;
 }
-+ (NSString *)platform {
-  return [self.developerDirectory stringByAppendingPathComponent:@"Platforms/iPhoneSimulator.platform/Developer"];
+static NSString *Platform(BOOL mac) {
+  return [TestTarget.developerDirectory stringByAppendingFormat:@"/Platforms/%@.platform/Developer", mac ? @"MacOSX" : @"iPhoneSimulator"];
+}
+static BOOL IsMac(NSString *bundle) {
+  return [NSFileManager.defaultManager fileExistsAtPath:[bundle stringByAppendingPathComponent:@"Contents"]];
+}
+- (BOOL)isMac {
+  return IsMac(self.bundle);
+}
+- (NSString *)platform {
+  return Platform(self.isMac);
 }
 
 - (BOOL)isUITest {
@@ -71,12 +80,14 @@ static BOOL IsRunner(NSString *app) {
   if ([path.pathExtension isEqualToString:@"xctest"]) {
     NSString *plugins = path.stringByDeletingLastPathComponent;
     bundles = @[ path ];
-    host = [plugins.lastPathComponent isEqualToString:@"PlugIns"] && [plugins.stringByDeletingLastPathComponent hasSuffix:@".app"]
-               ? plugins.stringByDeletingLastPathComponent
-               : [self.platform stringByAppendingPathComponent:@"Library/Xcode/Agents/xctest"];
+    NSString *app = plugins.stringByDeletingLastPathComponent;
+    app = [app.lastPathComponent isEqualToString:@"Contents"] ? app.stringByDeletingLastPathComponent : app;
+    host = [plugins.lastPathComponent isEqualToString:@"PlugIns"] && [app hasSuffix:@".app"]
+               ? app
+               : [Platform(IsMac(path)) stringByAppendingPathComponent:@"Library/Xcode/Agents/xctest"];
   } else if ([path.pathExtension isEqualToString:@"app"]) {
     host = path;
-    NSString *plugins = [path stringByAppendingPathComponent:@"PlugIns"];
+    NSString *plugins = [path stringByAppendingPathComponent:IsMac(path) ? @"Contents/PlugIns" : @"PlugIns"];
     NSMutableArray *found = [NSMutableArray array];
     for (NSString *f in [[fm contentsOfDirectoryAtPath:plugins error:nil] sortedArrayUsingSelector:@selector(compare:)]) {
       if ([f hasSuffix:@".xctest"]) {
@@ -159,7 +170,8 @@ static NSArray<NSString *> *SelectedNames(NSArray<NSString *> *list, NSDictionar
 
 + (TestTarget *)targetWithEntry:(NSDictionary *)entry name:(NSString *)name root:(NSString *)root {
   NSMutableDictionary *p = [@{ @"__TESTROOT__": root, @"__PLATFORMS__": [self.developerDirectory stringByAppendingPathComponent:@"Platforms"],
-                               @"__DEVELOPERUSRLIB__": [self.platform stringByAppendingPathComponent:@"usr/lib"] } mutableCopy];
+                               @"__DEVELOPERUSRLIB__": [self.developerDirectory stringByAppendingPathComponent:@"usr/lib"],
+                               @"__SHAREDFRAMEWORKS__": [self.developerDirectory.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"SharedFrameworks"] } mutableCopy];
   p[@"__TESTHOST__"] = Expand(entry[@"TestHostPath"], p);
   NSDictionary *e = Expand(entry, p);
   TestTarget *t = [TestTarget new];

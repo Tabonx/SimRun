@@ -4,7 +4,6 @@
 #import <Foundation/Foundation.h>
 
 NS_ASSUME_NONNULL_BEGIN
-NSString *SRRealPath(NSString *path);
 NSString *_Nullable SRPublishedApp(void); // through the `current` link, or nil
 NSString *SRLastingApp(void);        // this one, by a path that outlives the next version
 // Calls `block` when another version is published, if this one was. Keep what it returns.

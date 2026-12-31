@@ -1281,13 +1281,15 @@ class Server(unittest.TestCase):
         clients[1].communicate(timeout=30)
         self.assertEqual(skyroom_json("status")[1]["pid"], pid)
 
-    def test_starts_without_the_shells_variables(self):
+    def test_starts_without_the_shells_variables_and_folder(self):
         skyroom("stop")
         skyroom("runtimes", env={**os.environ, "SKYROOM_APP_IDLE": "1234", "API_TOKEN": "a-secret"})
         pid = skyroom_json("status")[1]["pid"]
         shown = subprocess.run(["ps", "-Eww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, check=True).stdout
         self.assertTrue("SKYROOM_APP_IDLE=1234" in shown)
         self.assertFalse("a-secret" in shown)
+        folder = subprocess.run(["lsof", "-a", "-d", "cwd", "-p", str(pid), "-Fn"], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(folder.splitlines()[-1], "n/")
 
     def test_opens_the_interface_without_the_shells_variables(self):
         directory = tempfile.mkdtemp(prefix="skyroom-cli-", dir="/tmp")

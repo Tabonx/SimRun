@@ -109,6 +109,10 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
   that of an `AVAssetDownloadURLSession` fails, and a font is registered only for the app.
 - The keychain is a file in the profile ([keychain.md](keychain.md)). The user's is never asked: the sandbox keeps the app from
   `securityd`, so the older `SecKeychain` functions fail.
+- **Folders that macOS guards** (`closed.h`), such as Documents, stay closed whatever the app is told to open. The first look into one,
+  also by the server, has macOS ask the user, in a dialog that takes their keyboard. So `skyroom test` copies the products of an
+  `.xctestrun` file that lies there, with the command's own access, and refuses an app or a bundle. The server doesn't look up the branch
+  of a run from there. `skyroom run` of an app that lies there still asks.
 
 ## iCloud
 

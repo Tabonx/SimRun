@@ -3,6 +3,7 @@
 #import "crashes.h"
 #import "installed.h"
 #import "menubar.h"
+#import "closed/closed.h"
 #import "device/environment.h"
 #import "hub/hub.h"
 #import "running/running.h"

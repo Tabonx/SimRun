@@ -109,6 +109,7 @@ The checks of a folder name it in `covers=`, by which `make check CHANGED=1` pic
 | `src/host/skyroom/build/`, `reload/` | `skyroom build`, `skyroom reload` | [build.md](build.md), [hot-reload.md](hot-reload.md) |
 | `src/host/skyroom/capture/` | `skyroom capture` | [capture.md](capture.md) |
 | `src/host/skyroom/test/`, `src/sim/shims/xctest/` | `skyroom test` | [xctest.md](xctest.md) |
+| `src/host/closed/` | folders that macOS guards | [macos.md](macos.md#data) |
 | `src/host/running/` | finding every SkyRoom and simulator | above |
 | `src/host/simbox/`, `skyroomd/isolation/` | `--sandbox`, the sandbox of macOS apps | [reference.md](reference.md#sandbox) |
 | `src/host/skyroomd/server/` | requests, launches, profiles, records | above |

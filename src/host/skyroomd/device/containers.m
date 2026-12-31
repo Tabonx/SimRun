@@ -1,4 +1,5 @@
 #import "containers.h"
+#import "apps/appinfo.h"
 
 static NSString *Containers(NSString *identifier) {
   NSString *all = [[SREnvironment dataDirectory] stringByAppendingPathComponent:@"Containers/Data"];
@@ -12,8 +13,8 @@ static NSString *FolderName(NSString *identifier) {
 
 + (NSString *)containerIdentifierForExecutable:(NSString *)executable {
   NSString *dir = executable.stringByDeletingLastPathComponent;
-  BOOL mac = [dir hasSuffix:@".app/Contents/MacOS"];
-  NSString *info = mac ? [dir.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Info.plist"]
+  BOOL inMacApp = [dir hasSuffix:@".app/Contents/MacOS"], mac = inMacApp || [SRAppInfo isMacExecutable:executable];
+  NSString *info = inMacApp ? [dir.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Info.plist"]
                    : [dir.pathExtension isEqualToString:@"app"] ? [dir stringByAppendingPathComponent:@"Info.plist"] : nil;
   NSString *ident = info ? [NSDictionary dictionaryWithContentsOfFile:info][@"CFBundleIdentifier"] : nil;
   if (![ident isKindOfClass:NSString.class] || !ident.length) {

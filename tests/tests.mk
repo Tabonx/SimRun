@@ -221,7 +221,24 @@ $(XCTESTS)/SystemTest.app $(XCTESTS)/WebTest.app $(XCTESTS)/Around.app $(XCTESTS
 	@touch $@
 $(XCTESTS)/SUI.xctestrun: tests/xctest/SUI.xctestrun $(addprefix $(XCTESTS)/,SUI.app SUIUITests-Runner.app SystemTest.app WebTest.app Around.app KeyboardTest.app)
 	@cp $< $@
-XCTEST_FIXTURES := $(XCTESTS)/SUI.xctestrun
+# The same unit tests for macOS, in MacTest and on their own
+XCTEST_MAC      = $(shell xcrun -sdk macosx --show-sdk-platform-path)/Developer
+$(XCTESTS)/mac/UnitTests.xctest: tests/xctest/UnitTests.swift tests/xctest/UnitTests.plist
+	@mkdir -p $@/Contents/MacOS
+	$(MACSWIFT) -emit-library -Xlinker -bundle -g -F $(XCTEST_MAC)/Library/Frameworks -I $(XCTEST_MAC)/usr/lib -L $(XCTEST_MAC)/usr/lib \
+	  -plugin-path $(XCTEST_MACROS) -module-name UnitTests $< -o $@/Contents/MacOS/UnitTests
+	@cp tests/xctest/UnitTests.plist $@/Contents/Info.plist
+	@plutil -replace CFBundleSupportedPlatforms -json '["MacOSX"]' $@/Contents/Info.plist
+	@$(SIGN) $@
+	@touch $@
+$(XCTESTS)/mac/MacTest.app: $(APPS)/MacTest.app $(XCTESTS)/mac/UnitTests.xctest
+	@ditto $< $@
+	@ditto $(XCTESTS)/mac/UnitTests.xctest $@/Contents/PlugIns/UnitTests.xctest
+	@$(SIGN) --options runtime --entitlements $(MACTEST)/Entitlements.plist $@
+	@touch $@
+$(XCTESTS)/mac/MacTest.xctestrun: tests/xctest/MacTest.xctestrun $(XCTESTS)/mac/MacTest.app
+	@cp $< $@
+XCTEST_FIXTURES := $(XCTESTS)/SUI.xctestrun $(XCTESTS)/mac/MacTest.xctestrun
 
 # ---------------------------------------------------------------- test programs
 # A test program <name>: build/tests/<name> from <name>_SRC, linked with <name>_FLAGS; signed.

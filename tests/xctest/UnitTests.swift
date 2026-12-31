@@ -1,5 +1,9 @@
 import Testing
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 import XCTest
 
 final class LegacyTests: XCTestCase {
@@ -31,11 +35,41 @@ final class LegacyTests: XCTestCase {
 
     @MainActor
     func testWindowOfTheHost() throws {
-        try XCTSkipIf(Bundle.main.bundleIdentifier != "dev.cyan.sui", "no host")
+        try XCTSkipIf(!["dev.cyan.sui", "com.example.skyroom.mactest"].contains(Bundle.main.bundleIdentifier), "no host")
+        #if os(macOS)
+        let windows = NSApplication.shared.windows
+        #else
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        #endif
         XCTAssertFalse(windows.isEmpty)
     }
 }
+
+#if os(macOS)
+final class MacTests: XCTestCase {
+    @MainActor
+    func testShowsAWindow() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(window.isVisible)
+        RunLoop.main.run(until: .now + 1)
+        window.close()
+    }
+
+    func testHasItsOwnData() {
+        XCTAssertEqual(NSHomeDirectory(), ProcessInfo.processInfo.environment["HOME"])
+        print("home: \(NSHomeDirectory()), bundle: \(Bundle(for: MacTests.self).bundlePath)")
+    }
+
+    func testAttaches() {
+        let attachment = XCTAttachment(string: "attached")
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+#endif
 
 final class XCTestRunTests: XCTestCase {
     func testTakesItsArgumentsAndEnvironment() throws {

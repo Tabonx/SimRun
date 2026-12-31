@@ -11,7 +11,7 @@ skyroom build && skyroom relaunch MyApp -p my-task                        # afte
 ```
 
 - **Leave out `--clock`, `--set`, `--device` and `--wait-for`.** They are for iOS apps, and so are `skyroom set`, `capture`,
-  `reload`, `inspect`, `test` and `eval --video`. The error says so.
+  `reload`, `inspect` and `eval --video`. The error says so.
 - **A relaunch** keeps the data, but not the screen: go back to it.
 - **What the app doesn't get:** an iCloud account, permissions, its extensions, sound. Everything it asks of these fails at once.
 - **Data:** a new profile starts empty, never with the user's data.
@@ -74,4 +74,14 @@ Values are `<private>` there and the level debug is missing. [launch.md](launch.
 
 ## Tests
 
-Run them with `xcodebuild test`. With a host app they open it on the user's screen, and UI tests take the mouse and the keyboard, so ask first.
+`skyroom test` runs XCTest and Swift Testing tests hidden, in the app or without one, as [test.md](test.md) says:
+
+```bash
+skyroom build build-for-testing -scheme MyApp -destination 'platform=macOS' -derivedDataPath build/DerivedData &&
+  skyroom test -j 4 --skip MyAppUITests build/DerivedData/Build/Products/*.xctestrun
+```
+
+- **UI tests** don't run. `xcodebuild test` runs them on the user's screen, with the user's mouse and keyboard, so ask first.
+- **Files:** the tests can't change the project, so a missing reference image isn't recorded. In Documents, Desktop, Downloads or iCloud
+  Drive they can't read it either, and tests built there run only from an `.xctestrun` file.
+- **`--clock`, `--replay`, `--window`** and exit tests (`#expect(processExitsWith:)`) don't work.

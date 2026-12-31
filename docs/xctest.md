@@ -20,6 +20,9 @@ tests' process, plays both:
 | without an app | the platform's `Library/Xcode/Agents/xctest` | itself |
 | UI tests | the target's `…-Runner.app` | itself |
 
+Tests of macOS apps run the same way in `xctest-mac.dylib`, built from the same files but for those of UI tests, which only iOS apps have.
+Their process is a hidden and confined copy, also of the `xctest` tool ([macos.md](macos.md)).
+
 - The frameworks are the installed Xcode's, found with `DYLD_FRAMEWORK_PATH`.
 - `ide.m` is Xcode: it hands XCTest the configuration, asks for the list of tests and says which to run. Results go to `skyroom
   test` as lines of JSON over a FIFO, each before the test goes on.
@@ -65,5 +68,6 @@ serves the runner over it.
 
 - Device buttons but Home, `performAccessibilityAudit()`, Siri, pressure and key code events, which fail with an error that says
   so.
+- Exit tests (`#expect(processExitsWith:)`) of macOS apps: XCTest refuses them in a sandbox.
 - Code coverage, performance baselines, screen recordings.
 - A failed `@MainActor` async test with `continueAfterFailure = false` hangs until its timeout, in the Simulator too.
