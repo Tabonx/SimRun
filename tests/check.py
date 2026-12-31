@@ -5,6 +5,7 @@ import argparse, concurrent.futures, contextlib, copy, ctypes, fcntl, functools,
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
 RESULTS = os.path.join(ROOT, 'build/check-results')
+FAILURES = os.path.join(ROOT, 'build/failed-checks')
 TIMES = os.path.join(ROOT, 'build/check-times.json')
 FLAKY = os.path.join(ROOT, 'build/flaky-checks.log')
 SKYROOM = os.path.join(ROOT, 'build/bin/skyroom')
@@ -13,6 +14,7 @@ KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 
 CHUNK = 8   # tests of one Python class that run in one go
 SLOTS = max(2, min(os.cpu_count() or 4, os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 31))   # checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/skyroom-check-slots'
+KEPT = 20   # failures of one check, or of one of its parts, whose files stay
 FEW = 5   # failures that may be flakes; more of them are a break, also those that then passed
 BASICS = {'exit-status', 'hello', 'runtime-names', 'swiftui'}   # after any change in src/
 READS_ALL = 'doc-links'   # after any change
@@ -51,7 +53,7 @@ class Check:
                     self.options[key] = value or True
         self.timeout = float(self.options.get('timeout', 120))
         self.label = self.unit = self.name   # its label also has its runtime and round, if there are more
-        self.runner, self.module, self.tests = None, None, []
+        self.runner, self.module, self.tests, self.dir = None, None, [], None   # dir: what it left
         self.slow = self.options.get('slow') is True
         self.slow_parts = self.options['slow'].split(',') if 'slow' in self.options and not self.slow else []
 
@@ -100,7 +102,7 @@ class Check:
 
     def again(self):
         """What to run again of it after it failed: of Python tests only those that did."""
-        output = read(os.path.join(RESULTS, self.label, 'output.log'))
+        output = read(os.path.join(self.dir, 'output.log'))
         failed = [f'{c}.{t}' for t, c in re.findall(r'^(?:FAIL|ERROR): (test\w+) \((\w+\.\w+)', output, re.M)]
         return self.variant(self.label + '.again', tests=failed or self.tests)
 
@@ -233,10 +235,7 @@ class Runner:
     def run(self, check):
         start = time.monotonic()
         result, why = 'ok', ''
-        dir = os.path.join(RESULTS, check.label)
-        if os.path.exists(os.path.join(dir, 'failed')):
-            shutil.rmtree(dir + '.failed', ignore_errors=True)
-            os.rename(dir, dir + '.failed')
+        check.dir = dir = os.path.join(RESULTS, check.label)
         shutil.rmtree(dir, ignore_errors=True)
         os.makedirs(dir)
         server = self.shared
@@ -268,8 +267,8 @@ class Runner:
             output = read(os.path.join(dir, 'output.log'))
             test = re.search(r'(?m)^((?:FAIL|ERROR): .*)\n(?:.*\n)*?Traceback.*\n(?:(?: .*)?\n)*(.+)', output)   # unittest's, and its exception
             said = '; '.join(test.groups()) if test else (re.findall(r'(?m)^(?:FAIL|ERROR|\w*Error)\b.*', output) or output.splitlines()[-1:] or [''])[0]
-            with open(os.path.join(dir, 'failed'), 'w', encoding='utf-8') as f:
-                f.write(f"{time.strftime('%F %T')}  load {os.getloadavg()[0]:.1f}  {check.label}: {why}: {said[:300]}\n")
+            check.failure = f"{time.strftime('%F %T')}  load {os.getloadavg()[0]:.1f}  {check.label}: {why}: {said[:300]}\n"
+            check.dir = keep(check)
         return check, result, why, time.monotonic() - start
 
     def run_shell(self, check, env, dir, out, deadline):
@@ -367,16 +366,31 @@ def changed_files():
     return sorted({f for f in git('diff', '-z', '--name-only', '--no-renames', base) + git('ls-files', '-z', '--others', '--exclude-standard') if f})
 
 
+def keep(check):
+    """Moves what a failed check left to where no later run writes; returns the folder."""
+    failures = os.path.join(FAILURES, check.unit)
+    os.makedirs(failures, exist_ok=True)
+    kept = os.path.join(failures, time.strftime('%Y%m%d-%H%M%S') + f'{time.time() % 1:.3f}-'[1:] + check.label)
+    os.rename(check.dir, kept)
+    return kept
+
+
+def forget_old_failures():
+    """Before a run and not in it, which names the folders of its own."""
+    for failures in glob.glob(os.path.join(FAILURES, '*')):
+        for old in sorted(os.listdir(failures))[:-KEPT]:
+            shutil.rmtree(os.path.join(failures, old), ignore_errors=True)
+
+
 def record_flaky(check):
     with open(FLAKY, 'a', encoding='utf-8') as f:
-        f.write(read(os.path.join(RESULTS, check.label, 'failed')))
+        f.write(check.failure)
 
 
 def explain(check, why):
-    dir = os.path.join(RESULTS, check.label)
-    print(f'======== {check.label}: {why}\n         tests/checks/{check.name}{check.kind}, everything in {os.path.relpath(dir, ROOT)}/')
+    print(f'======== {check.label}: {why}\n         tests/checks/{check.name}{check.kind}, everything in {os.path.relpath(check.dir, ROOT)}/')
     for name, n in ('output.log', 40), ('app.log', 25), ('skyroomd.log', 15):
-        lines = tail(os.path.join(dir, name), n)
+        lines = tail(os.path.join(check.dir, name), n)
         if lines:
             print(f'-------- {name}')
             print('\n'.join(l[:300] for l in lines))
@@ -420,6 +434,7 @@ def main():
     times = json.loads(read(TIMES) or '{}')
     checks.sort(key=lambda c: -times.get(c.label, c.timeout / 10))
     os.makedirs(RESULTS, exist_ok=True)
+    forget_old_failures()
     runners = [Runner(runtime) for runtime in dict.fromkeys(args.runtime.split(','))]
     checks = [c.variant(c.label + (f"-{r.runtime['version']}" if len(runners) > 1 else ''), runner=r) for c in checks for r in runners]
     for ended in signal.SIGTERM, signal.SIGHUP:
@@ -480,7 +495,7 @@ def main():
     failed = [(c, why) for c, result, why in results if result == 'FAIL']
     print()
     for what, c, why in [('FLAKY', c, f'failed, then passed: {why}') for c, _, why in flaky] + [('FAIL', *f) for f in failed]:
-        print(f'{what}  {c.label}: {why}, see {os.path.relpath(os.path.join(RESULTS, c.label), ROOT)}/')
+        print(f'{what}  {c.label}: {why}, see {os.path.relpath(c.dir, ROOT)}/')
     if left:
         print('FAIL  processes outlived SkyRoom:\n  ' + '\n  '.join(left))
     hooks = sorted({h for r in runners for h in r.hooks})
