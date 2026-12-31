@@ -177,9 +177,10 @@ void SRInstallUIBindings(JSValue *native) {
     late += SRRenderIsLate();
     return count ? (double)count(SRTextBlink()) + late : -1;
   };
-  // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet
+  // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet;
+  // or SpringBoard, while it is what is shown, has such an animation or an icon to draw
   ui[@"transitioning"] = ^BOOL(void) {
-    return SRTransitioning() || SRStatusBarSettling() || SRWebActs();
+    return SRTransitioning() || SRStatusBarSettling() || SRWebActs() || (SRSpringBoardIsShown() && SRSpringBoardTransitioning(YES));
   };
   ui[@"handlingInput"] = ^BOOL(void) {
     return SRHIDHoldsTouches() || SRKeyboardWorks();
@@ -189,7 +190,7 @@ void SRInstallUIBindings(JSValue *native) {
   // pulls down from the top 35 points. SpringBoard drops one itself while an alert or the like comes or goes.
   ui[@"dropsTouch"] = ^BOOL(double x, double y, BOOL pulls) {
     CGPoint p = CGPointMake(x, y);
-    if (SRSpringBoardIsAt(p) && SRSpringBoardTransitioning()) {
+    if (SRSpringBoardIsAt(p) && SRSpringBoardTransitioning(NO)) {
       return YES;
     }
     BOOL systems = SRSpringBoardIsAt(p) || (pulls && SRSpringBoardPID() && y < 35);

@@ -59,6 +59,7 @@ pictures are the Simulator's pixel for pixel on iOS 27.3. Only in Tinted Light, 
   Customise becomes settings of the app, until it ends.
 - Tinted icons are white without `home-tint`. iOS takes the color the wallpaper suggests, and for a photo that is the color of the
   Lock Screen's clock, not one of the picture. An Apple wallpaper can bring its own: that of iOS 26.5 is blue.
+- The icon is gray while iOS draws a new look, for seconds on a busy Mac. `waitForIdle` waits for it, at most its `timeout`.
 - `capture --icons` takes all pictures of one run, as each run would start its own SpringBoard.
 
 ## LaunchServices

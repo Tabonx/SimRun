@@ -22,7 +22,7 @@ SR_HIDDEN void SRSpringBoardAwaitForActivities(void);
 SR_HIDDEN void SRSpringBoardAsks(BOOL asks);   // the app asks the user something, or has the answer
 SR_HIDDEN pid_t SRSpringBoardPID(void);   // 0: not started
 SR_HIDDEN BOOL SRSpringBoardIsAt(CGPoint point);   // over the app there
-SR_HIDDEN BOOL SRSpringBoardTransitioning(void);   // an alert, a menu or the like comes or goes, or SpringBoard is too busy to say
+SR_HIDDEN BOOL SRSpringBoardTransitioning(BOOL orDraws);   // an alert, a menu or the like comes or goes, or with `orDraws` the app's icon isn't drawn yet, or SpringBoard is too busy to say
 SR_HIDDEN void SRSpringBoardTouch(int finger, int phase, float x, float y, BOOL own);   // !own: the app's, for its system gestures
 
 // banners.m: the app's permission to send notifications, by the alert (`ask`) or without one, and a notification shown.
@@ -47,6 +47,7 @@ SR_HIDDEN void SRHomeStart(void);   // home.m
 // look.m: the app's own icon, and how the Home Screen looks.
 SR_HIDDEN void SRLookServe(void);
 SR_HIDDEN void SRLookChanged(NSDictionary<NSString *, NSString *> *settings);
+SR_HIDDEN BOOL SRLookPending(void);   // the app's icon is gray, for iOS still draws it
 
 // content.m: the processes that draw in SpringBoard's windows.
 SR_HIDDEN extern NSString *const SRContentService;

@@ -14,6 +14,7 @@
 - (void)_postersStyleStateDidChange;
 - (void)wallpaperLegibilitySettingsDidChange:(id)provider forVariant:(NSInteger)variant;
 - (id)applicationIconForBundleIdentifier:(NSString *)app;
+- (UIView *)firstIconViewForIcon:(id)icon;
 - (void)reloadIconImage;
 - (NSString *)displayName;
 - (id)generateImage;
@@ -53,6 +54,8 @@ static void ChangeIcon(BOOL tell, SRSystemReply reply) {
                      @"DefaultButtonTitle": [texts localizedStringForKey:@"OK" value:nil table:nil] }, reply);
 }
 
+static _Atomic int gDrawing;   // pictures of icons under way, on several threads
+
 static void ServeIcon(void) {
   SRShellAround(@"LSApplicationRecord", @"alternateIconName", ^id(IMP original, SEL selector) {
     return ^id(id self) {
@@ -74,6 +77,7 @@ static void ServeIcon(void) {
   // iconservicesagent draws icons, of what lsd tells it.
   SRShellAround(@"ISConcreteIcon", @"generateImageWithDescriptor:", ^id(IMP original, SEL selector) {
     return ^id(id self, id descriptor) {
+      gDrawing++;
       id drawn = nil;
       if ([self isKindOfClass:NSClassFromString(@"ISBundleIdentifierIcon")] && [[self valueForKey:@"bundleIdentifier"] isEqual:SRShellAppID()] && (AlternateIcon() || PadIcons())) {
         id request = [[NSClassFromString(@"ISGenerationRequest") alloc] init];
@@ -81,7 +85,9 @@ static void ServeIcon(void) {
         [request setValue:descriptor forKey:@"imageDescriptor"];
         drawn = [request generateImage];
       }
-      return drawn ?: ((id (*)(id, SEL, id))original)(self, selector, descriptor);
+      drawn = drawn ?: ((id (*)(id, SEL, id))original)(self, selector, descriptor);
+      gDrawing--;
+      return drawn;
     };
   });
 }
@@ -154,6 +160,13 @@ void SRLookChanged(NSDictionary<NSString *, NSString *> *settings) {
   if (settings[@"home-icons"] || settings[@"home-tint"] || settings[@"home-icon-size"]) {
     [[UIApplication.sharedApplication valueForKeyPath:@"windowSceneManager.embeddedDisplayWindowScene.homeScreenController.iconStyleCoordinator"] _postersStyleStateDidChange];
   }
+}
+
+BOOL SRLookPending(void) {
+  id icons = [[NSClassFromString(@"SBIconController") sharedInstance] valueForKey:@"iconManager"];
+  id icon = [[icons valueForKey:@"iconModel"] applicationIconForBundleIdentifier:SRShellAppID()];
+  BOOL gray = [[[icons firstIconViewForIcon:icon] valueForKeyPath:@"iconImageView.iconLayerView.iconContentType"] integerValue] == 1;
+  return gray && gDrawing;   // iOS 26.5 leaves it gray for an app without an icon
 }
 
 // ---------- "Customise" in the menu of the Home Screen

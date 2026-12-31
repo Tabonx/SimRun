@@ -330,10 +330,10 @@ BOOL SRSpringBoardIsAt(CGPoint point) {
   return context != 0;
 }
 
-BOOL SRSpringBoardTransitioning(void) {
+BOOL SRSpringBoardTransitioning(BOOL orDraws) {
   __block BOOL transitioning = NO;
   dispatch_semaphore_t answered = dispatch_semaphore_create(0);
-  SRSpringBoardAsk(@"transitioning", @{}, ^(id value, NSString *error) {
+  SRSpringBoardAsk(@"transitioning", @{ @"orDraws": @(orDraws) }, ^(id value, NSString *error) {
     transitioning = [value boolValue];
     dispatch_semaphore_signal(answered);
   });
