@@ -90,6 +90,8 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   _variables = vars.count;
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &_port);
   mach_port_insert_right(mach_task_self(), _port, _port, MACH_MSG_TYPE_MAKE_SEND);
+  mach_port_limits_t limits = { .mpl_qlimit = MACH_PORT_QLIMIT_MAX };
+  mach_port_set_attributes(mach_task_self(), _port, MACH_PORT_LIMITS_INFO, (mach_port_info_t)&limits, MACH_PORT_LIMITS_INFO_COUNT);
   int null = open("/dev/null", O_RDWR | O_CLOEXEC), fds[3] = { null, null, null };
   int error = SRSpawn(argv, vars, @"/", _port, bootstrap, fds, YES, &_pid);
   close(null);
