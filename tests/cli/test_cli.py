@@ -371,7 +371,7 @@ class Scripts(unittest.TestCase):
 
     def test_screenshot_waits_until_nothing_moves_or_says_that_it_does(self):
         self.addCleanup(skyroom, "quit", "SUI")
-        for options, moves in (("--clock", "0.2"), False), (("--set", "animations=0.1"), True):
+        for options, moves in (("--clock", "0.2", "--set", "time=9:41"), False), (("--set", "animations=0.1"), True):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as folder:
                 skyroom("quit", "SUI")
                 self.assertEqual(launch(*options, SUI)[0], 0)

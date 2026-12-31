@@ -1,4 +1,4 @@
 #!/bin/zsh -f
 # check: covers=tools/runtime-names
-# check: own-server
-exec tools/runtime-names "$SKYROOM_RUNTIME_ROOT"
+# check: own-server timeout=300
+exec tools/runtime-names

@@ -9,7 +9,17 @@ CHECKS = {
     'left': '# check: timeout=20 covers=src/pair\n' + MEET.format('left', 'right'),
     'right': '# check: timeout=20 covers=src/pair\n' + MEET.format('right', 'left'),
     'broken': '# check: covers=src/broken\necho the reason; exit 3\n',
-    'flaky': '# check: covers=src/flaky\n[[ -e $ROOT/ran ]] || { touch $ROOT/ran; exit 1; }\n',
+    'flaky': """#!/usr/bin/env python3\n# check: covers=src/flaky
+import os, subprocess, unittest
+class A(unittest.TestCase):
+    def test_it(self):
+        '''what it tests'''
+        ran = os.environ['ROOT'] + '/ran'
+        if not os.path.exists(ran):
+            open(ran, 'w').close()
+            raise subprocess.TimeoutExpired('it', 1)
+unittest.main()
+""",
     'stuck': '# check: slow timeout=1 covers=src/stuck\nsleep 60\n',
     'skipped': '# check: slow covers=src/skipped\necho no such thing here; exit 77\n',
     'doc-links': '',
@@ -71,11 +81,19 @@ class Runner(unittest.TestCase):
         self.assertRegex(output, r'(?m)^FLAKY  flaky: failed, then passed')
         self.assertRegex(output, r'(?m)^skip +skipped .*no such thing here')
         self.assertIn('FAILED: 3 ok, 2 failed, 1 failed, then passed, 1 skipped', output)
+        self.assertRegex(self.flaky(), r'\A[-\d]+ [:\d]+  load [.\d]+  flaky: exit status 1: ERROR: test_it .*; subprocess\.TimeoutExpired: Command .* timed out after 1 seconds\n\Z')
+
+    def flaky(self):
+        with open(os.path.join(ROOT, 'build/flaky-checks.log')) as f:
+            return f.read()
 
     def test_repeat_counts_the_failures(self):
         status, output = self.check('--repeat', '3', '-j', '1', 'flaky')
         self.assertEqual(status, 1, output)
         self.assertRegex(output, r'(?m)^flaky +failed 1 of 3$')
+        self.assertRegex(self.flaky(), r'\A.*  flaky\.1: exit status 1: ERROR: test_it .*; subprocess\.TimeoutExpired: Command .* timed out after 1 seconds\n\Z')
+        self.check('--repeat', '2', 'broken')
+        self.assertNotIn('broken', self.flaky())
 
 
 unittest.main()

@@ -6,6 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
 RESULTS = os.path.join(ROOT, 'build/check-results')
 TIMES = os.path.join(ROOT, 'build/check-times.json')
+FLAKY = os.path.join(ROOT, 'build/flaky-checks.log')
 SKYROOM = os.path.join(ROOT, 'build/bin/skyroom')
 SKIP = 77
 KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 'slow', 'covers'}
@@ -259,8 +260,11 @@ class Runner:
             if os.path.exists(server.env['SKYROOMD_LOG']):
                 shutil.copy(server.env['SKYROOMD_LOG'], os.path.join(dir, 'skyroomd.log'))
         if result == 'FAIL' and not self.stopping:
+            output = read(os.path.join(dir, 'output.log'))
+            test = re.search(r'(?m)^((?:FAIL|ERROR): .*)\n(?:.*\n)*?Traceback.*\n(?:(?: .*)?\n)*(.+)', output)   # unittest's, and its exception
+            said = '; '.join(test.groups()) if test else (re.findall(r'(?m)^(?:FAIL|ERROR|\w*Error)\b.*', output) or output.splitlines()[-1:] or [''])[0]
             with open(os.path.join(dir, 'failed'), 'w', encoding='utf-8') as f:
-                f.write(why + '\n')
+                f.write(f"{time.strftime('%F %T')}  load {os.getloadavg()[0]:.1f}  {check.label}: {why}: {said[:300]}\n")
         return check, result, why, time.monotonic() - start
 
     def run_shell(self, check, env, dir, out, deadline):
@@ -358,6 +362,11 @@ def changed_files():
     return sorted({f for f in git('diff', '-z', '--name-only', '--no-renames', base) + git('ls-files', '-z', '--others', '--exclude-standard') if f})
 
 
+def record_flaky(check):
+    with open(FLAKY, 'a', encoding='utf-8') as f:
+        f.write(read(os.path.join(RESULTS, check.label, 'failed')))
+
+
 def explain(check, why):
     dir = os.path.join(RESULTS, check.label)
     print(f'======== {check.label}: {why}\n         tests/checks/{check.name}{check.kind}, everything in {os.path.relpath(dir, ROOT)}/')
@@ -442,6 +451,7 @@ def main():
             # at once, in the same place of the pool
             if args.repeat == 1 and len(failed) <= FEW and attempt(check.again())[1] != 'FAIL':
                 flaky.append(ran)
+                record_flaky(ran[0])
 
     try:
         for round_ in rounds:
@@ -475,6 +485,9 @@ def main():
         for c in checks:
             ran = [r for other, r, _ in results if other.label.rpartition('.')[0] == c.label and r != 'skip']
             print(f"{c.label:28} failed {ran.count('FAIL')} of {len(ran)}")
+            if 'ok' in ran:
+                for other in [other for other, r, _ in results if r == 'FAIL' and other.label.rpartition('.')[0] == c.label]:
+                    record_flaky(other)
     count = lambda what: sum(r == what for _, r, _ in results)
     print(f"{'FAILED' if failed or left or hooks else 'PASSED'}: {count('ok')} ok, {count('FAIL')} failed, {len(flaky)} failed, then passed, "
           f"{count('skip')} skipped in {time.monotonic() - start:.0f} s (load {os.getloadavg()[0]:.1f})")
