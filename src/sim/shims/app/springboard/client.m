@@ -182,7 +182,8 @@ static xpc_connection_t Connect(void) {
   NSArray<NSString *> *daemons = @[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ], *widgets = @[];
   if (SRWidgetExtension()) {
     daemons = [daemons arrayByAddingObject:@"com.apple.liveactivitiesd"];
-    widgets = @[ @"com.apple.chronod" ];
+    BOOL intents = [SRWidgetExtension() URLForResource:@"Metadata" withExtension:@"appintents"] != nil;
+    widgets = intents ? @[ @"com.apple.linkd", @"com.apple.chronod" ] : @[ @"com.apple.chronod" ];
   }
   for (NSString *label in [daemons arrayByAddingObjectsFromArray:widgets]) {
     Load(label);
@@ -241,20 +242,9 @@ static xpc_connection_t Connect(void) {
   return gConnection;
 }
 
-// Performs what the buttons of the app's widgets do.
-static void StartIntents(void) {
-  static pid_t with;
-  if (Connect() && with != gPID && [SRWidgetExtension() URLForResource:@"Metadata" withExtension:@"appintents"]) {
-    with = gPID;
-    [gDaemons addObject:@(SRSpringBoardDaemon(@"com.apple.linkd"))];
-  }
-}
-
 void SRSpringBoardShow(SRShown what, dispatch_block_t done) {
   dispatch_async(gQueue, ^{
-    if (what != SRShownApp) {
-      StartIntents();
-    } else if (!gConnection) {
+    if (what == SRShownApp && !gConnection) {
       done();
       return;
     }

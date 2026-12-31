@@ -23,6 +23,7 @@ skyroom run --detach -p $PROFILE-1 --set springboard=on $APPS/Around.app
 widget $PROFILE-1 0 $add
 widget $PROFILE-1 1 $bake
 skyroom run --detach -p $PROFILE-2 --set springboard=on $APPS/Around.app
+skyroom eval Around -p $PROFILE-2 "await springboard.snapshot(); await sleep(2000)"   # SpringBoard is there before the Home Screen
 widget $PROFILE-2 0 $add
 widget $PROFILE-2 1 $bake
 if [[ $RUNTIME_VERSION != 26.* ]]; then   # docs/springboard.md, Not supported

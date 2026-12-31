@@ -39,7 +39,7 @@ def index(runtime, platform):
     cache = Path.home() / 'Library/Caches/SkyRoom/runtime-names'
     cache.mkdir(parents=True, exist_ok=True)
     xctest = platform / 'Developer/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore'
-    target = cache / f"v2-{runtime['buildversion']}-{xctest.stat().st_mtime_ns}"
+    target = cache / f"v3-{runtime['buildversion']}-{xctest.stat().st_mtime_ns}"
     if not target.exists():
         names = set()
         for path in binaries(runtime, platform):
