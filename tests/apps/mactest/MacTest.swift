@@ -314,6 +314,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let folder = opendir(path)
     return folder == nil ? String(cString: strerror(errno)) : "read"
   }
+  @objc static func space() -> Int64 {
+    try! URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage!
+  }
   @objc static func start(_ program: String, with arguments: [String]) -> String {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: program)
