@@ -1,0 +1,183 @@
+// The window and the menu of MacTest that say what a click, a key or an item of a menu did (tests/checks/mac-input.js).
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor @Observable final class Did {
+  static let shared = Did()
+  var last = "nothing"
+}
+@MainActor private func did(_ what: String) {
+  Did.shared.last = what
+}
+
+struct KeyCommands: Commands {
+  let keys: [Character] = ["1", "2", "[", "/", "=", "`", "z"]
+  var body: some Commands {
+    CommandMenu("Keys") {
+      ForEach(keys, id: \.self) { key in Button("Key \(key)") { did("key \(key)") }.keyboardShortcut(KeyEquivalent(key)) }
+      Button("Shifted") { did("shifted") }.keyboardShortcut("2", modifiers: [.command, .shift])
+      Button("Help") { did("help") }.keyboardShortcut("?")
+      Button("Larger") { did("larger") }.keyboardShortcut("+")
+      Button("Never") { did("never") }.keyboardShortcut("9").disabled(true)
+      Menu("Sort") { Button("By Name") { did("sorted by name") } }
+      Button("Ask") {
+        Task { @MainActor in
+          let alert = NSAlert()
+          alert.messageText = "Really?"
+          alert.addButton(withTitle: "Yes")
+          alert.addButton(withTitle: "No")
+          did(alert.runModal() == .alertFirstButtonReturn ? "yes" : "no")
+        }
+      }
+      Button("Show in Finder") {
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: "/bin/ls")])
+        did("went on")
+      }
+      Button("Pause") { Thread.sleep(forTimeInterval: 1); did("paused") }
+    }
+  }
+}
+
+final class Mouse: NSView {
+  override var acceptsFirstResponder: Bool { true }
+  override var intrinsicContentSize: NSSize { NSSize(width: 200, height: 40) }
+  override func isAccessibilityElement() -> Bool { true }
+  override func accessibilityRole() -> NSAccessibility.Role? { .image }
+  override func accessibilityLabel() -> String? { "Canvas" }
+  override func draw(_ dirty: NSRect) {
+    NSColor.systemGreen.setFill()
+    bounds.fill()
+  }
+  private func note(_ what: String, _ event: NSEvent) {
+    let held = [(NSEvent.ModifierFlags.shift, "shift "), (.command, "command "), (.option, "option "), (.control, "control ")].filter { event.modifierFlags.contains($0.0) }.map(\.1)
+    did(held.joined() + what + (event.clickCount == 1 ? "" : " \(event.clickCount)"))
+  }
+  override func mouseUp(with event: NSEvent) { note("click", event) }
+  override func rightMouseUp(with event: NSEvent) { note("right click", event) }
+}
+struct Canvas: NSViewRepresentable {
+  func makeNSView(context: Context) -> Mouse { Mouse() }
+  func updateNSView(_ view: Mouse, context: Context) {}
+}
+
+struct InputView: View {
+  @State var text = ""
+  @State var date = Calendar.current.date(from: DateComponents(year: 2026, month: 5, day: 4, hour: 9, minute: 30))!
+  var body: some View {
+    VStack(alignment: .leading) {
+      Text(Did.shared.last).accessibilityIdentifier("did")
+      TextField("Text", text: $text)
+      DatePicker("When", selection: $date)
+      Button("Press") { did("pressed") }.keyboardShortcut("3", modifiers: [.command, .shift])
+      Text("Report")
+        .onTapGesture(count: 2) { did("opened") }
+        .contextMenu {
+          Section("This File") { Button("Rename") { did("renamed") } }
+          Button("Lock") { did("locked") }.disabled(true)
+          Menu("Move To") {
+            Button("Trash") { did("moved to the trash") }
+            Button("Archive") { did("archived") }
+          }
+        }
+      Menu("Export") { Menu("Image") { Button("PNG") { did("exported a PNG") } } }.fixedSize()
+      Button("Open") { NSOpenPanel().begin { did("opened \($0.rawValue)") } }
+      Button("Save") { did("saved \(NSSavePanel().runModal().rawValue)") }
+      Link("Terms", destination: URL(string: "https://example.com/terms")!)
+      Canvas().frame(width: 200, height: 40)
+      List(1..<80) { Text("Line \($0)") }.frame(height: 90)
+    }.padding().frame(width: 360)
+  }
+}
+
+struct ReadOnly: NSViewRepresentable {
+  func makeNSView(context: Context) -> NSTextView {
+    let view = NSTextView()
+    view.string = "Only to read"
+    view.isEditable = false
+    return view
+  }
+  func updateNSView(_ view: NSTextView, context: Context) {}
+}
+
+// A card that takes the clicks on its label
+final class Card: NSView {
+  override var intrinsicContentSize: NSSize { NSSize(width: 100, height: 20) }
+  override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+  override func mouseDown(with event: NSEvent) { did("card") }
+}
+struct CardView: NSViewRepresentable {
+  func makeNSView(context: Context) -> Card {
+    let card = Card(), label = NSTextField(labelWithString: "In a card")
+    label.frame = NSRect(x: 0, y: 0, width: 100, height: 20)
+    card.addSubview(label)
+    return card
+  }
+  func updateNSView(_ view: Card, context: Context) {}
+}
+@available(macOS 26, *)
+struct Recognizer: NSGestureRecognizerRepresentable {
+  func makeNSGestureRecognizer(context: Context) -> NSClickGestureRecognizer { NSClickGestureRecognizer() }
+  func handleNSGestureRecognizerAction(_ recognizer: NSClickGestureRecognizer, context: Context) { did("recognized") }
+}
+
+// What takes no click or key although it looks as if it did.
+struct CoveredView: View {
+  static let panel = NSOpenPanel()
+  @State var covered = false
+  @State var checked = false
+  @State var size = ""
+  @State var importing = false
+  @State var date = Calendar.current.date(from: DateComponents(year: 2026, month: 7, day: 1))!
+  let dates = Calendar.current.date(from: DateComponents(year: 2026, month: 6, day: 1))!...Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31))!
+  var body: some View {
+    VStack(alignment: .leading) {
+      Text(Did.shared.last).accessibilityIdentifier("covered.did")
+      Text("Selectable").textSelection(.enabled)
+      ReadOnly().frame(height: 20)
+      DatePicker("Due", selection: $date, in: dates, displayedComponents: .date)
+      Button("Kept") { did("kept \(Self.panel.runModal().rawValue)") }
+      Button("Import") { importing = true }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.text], allowsMultipleSelection: false, onCompletion: { _ in }, onCancellation: { did("imported nothing") })
+      Toggle("Cover", isOn: $covered)
+      ZStack {
+        VStack {
+          Button("Below") { did("below") }
+          HStack {
+            Text("Idle")
+            if #available(macOS 26, *) { Text("Watched").gesture(Recognizer()) }
+            CardView()
+          }
+          Form {
+            Button("In a form") { did("in the form") }
+            Button("Dimmed") { did("dimmed") }.overlay { Color.black.opacity(0.3) }
+          }.formStyle(.grouped).frame(height: 110)
+          Picker("Size", selection: $size) { ForEach(["On", "M", "All"], id: \.self) { Text($0) } }.pickerStyle(.radioGroup)
+          Toggle("Checked", isOn: $checked)
+          Toggle("cM", isOn: $checked)
+          List(1..<80) { Text("Low \($0)") }.frame(height: 90)
+        }
+        if covered { Color.black.opacity(0.3) }
+      }
+    }.padding().frame(width: 360)
+  }
+}
+
+extension Probe {
+  // One window over another, both where the lower one is
+  @objc static func put(_ title: String, over lower: String) {
+    let window = { title in NSApp.windows.first { $0.title == title && $0.isVisible }! }
+    window(title).setFrameOrigin(window(lower).frame.origin)
+    window(title).makeKeyAndOrderFront(nil)
+  }
+  // Another window of the app over the middle of the one with the title
+  @objc static func cover(_ title: String) {
+    let under = NSApp.windows.first { $0.title == title && $0.isVisible }!
+    let w = NSWindow(contentRect: under.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    w.isReleasedWhenClosed = false
+    w.title = "Cover"
+    w.setFrame(under.frame, display: true)
+    w.makeKeyAndOrderFront(nil)
+    kept.append(w)
+  }
+}

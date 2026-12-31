@@ -18,7 +18,7 @@ NSArray<NSWindow *> *SRMacWindows(void) {
     if (parent && ![numbers containsObject:@(parent.windowNumber)]) {   // an alert is drawn in a window of glass, which is all that is in front
       window = parent;
     }
-    if (window) {
+    if (window.visible) {   // one that has just closed is still there for the window server
       [windows addObject:window];
     }
   }
@@ -65,10 +65,7 @@ void SRMacInstallUI(JSValue *ui) {
     return commits + frames;
   };
   ui[@"transitioning"] = ^BOOL(void) {
-    return NO;
-  };
-  ui[@"handlingInput"] = ^BOOL(void) {
-    return NO;
+    return SRMacIsChoosing();
   };
   // screen(): the rectangle around all windows, in which frames and pictures are
   ui[@"screen"] = ^JSValue *(void) {

@@ -23,6 +23,7 @@ static const struct {
   { "locator.js", locator_js, &locator_js_len },
   { "expect.js", expect_js, &expect_js_len },
   { "playwright.js", playwright_js, &playwright_js_len },
+  { "desktop.js", desktop_js, &desktop_js_len },
   { "run.js", run_js, &run_js_len },
   { "clock.js", clock_js, &clock_js_len },
   { "network.js", network_js, &network_js_len },
@@ -212,7 +213,7 @@ static JSContext *SRContext(void) {
 }
 - (void)answer:(NSString *)json {
   NSDictionary *answer = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-  dispatch_async(dispatch_get_main_queue(), ^{
+  SRRunOnMain(0, ^{
     NSUInteger ident = [answer[@"id"] unsignedIntegerValue];
     if (ident < self->_asked.count) {
       [self perform:^{
@@ -230,7 +231,7 @@ static JSContext *SRContext(void) {
     _cancelRequested = YES;
     _cancelReason = [reason copy];
   }
-  dispatch_async(dispatch_get_main_queue(), ^{
+  SRRunOnMain(0, ^{
     [self endCancelled];
   });
 }
@@ -419,7 +420,7 @@ static JSContext *SRContext(void) {
   SRScript *look = [[SRScript alloc] initWithSource:@"" flags:0 emit:^(uint32_t k, NSString *t) {}];
   look->_state = [gInternal invokeMethod:@"newRun" withArguments:@[]];
   look->_ended = YES;
-  dispatch_async(dispatch_get_main_queue(), ^{
+  SRRunOnMain(0, ^{
     [look perform:^{
       [look when:[gInternal invokeMethod:@"afterScript" withArguments:printed ? @[ printed ] : @[]] then:^(JSValue *snapshot) {
         if (snapshot.isString) {

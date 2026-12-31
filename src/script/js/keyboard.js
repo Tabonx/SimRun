@@ -16,7 +16,7 @@ usages['0'] = 0x27;
 for (let i = 1; i <= 12; i++) {
   usages[`F${i}`] = 0x3a + i - 1;
 }
-const modifiers = { Shift: 0xe1, Control: 0xe0, Alt: 0xe2, Option: 0xe2, Meta: 0xe3, Command: 0xe3, ControlOrMeta: 0xe3 };
+const modifiers = internal.modifiers = { Shift: 0xe1, Control: 0xe0, Alt: 0xe2, Option: 0xe2, Meta: 0xe3, Command: 0xe3, ControlOrMeta: 0xe3 };
 
 // press("Meta+A"): the modifiers down, the key down and up, the modifiers up.
 internal.press = spec => {

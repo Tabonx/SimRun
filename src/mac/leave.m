@@ -209,11 +209,112 @@ static OSStatus Notify(int session, int notification, CFDictionaryRef data, CFTy
 SR_INTERPOSE(Notify, _LSSendNotification)
 SR_LEAVE_OUT(SLPSPostHideReq)
 
+// What an app opens outside itself, or does with the whole screen. A script is told.
+static void Tell(NSString *what) {
+  SRMacNothingCame([NSString stringWithFormat:@"the app asked for %@, which it doesn't get in SkyRoom", what]);
+}
+static void Refuse(Class class, SEL selector, NSString *what) {
+  Method method = class_getInstanceMethod(class, selector);
+  method_setImplementation(method, imp_implementationWithBlock(^id(id self, id argument) {
+    Tell(what);
+    return nil;
+  }));
+}
+// Where the sandbox has something fail, as the app learns. `then` gets the first argument.
+static void After(Class class, NSString *name, void (^then)(void *what)) {
+  SEL selector = NSSelectorFromString(name);
+  Method method = class_getInstanceMethod(class, selector);
+  void *(*perform)(id, SEL, void *, void *, void *, void *) = (void *)method_getImplementation(method);
+  method_setImplementation(method, imp_implementationWithBlock(^void *(id self, void *a, void *b, void *c, void *d) {
+    void *result = perform(self, selector, a, b, c, d);
+    then(a);
+    return result;
+  }));
+}
+static NSMutableArray<NSString *> *gOpened;
+NSArray<NSString *> *SRMacOpenedURLs(void) {
+  @synchronized(NSWorkspace.class) {
+    return [gOpened copy] ?: @[];
+  }
+}
+// A file panel is a window of a service that the sandbox denies, so AppKit gives the app none, and none answers nothing. This one is cancelled
+// as soon as it opens. Whatever else the app does with it comes to nothing.
+@interface SRNoPanel : NSObject
+@end
+@implementation SRNoPanel {
+  Class _class;
+}
+- (instancetype)initFor:(Class)class {
+  self = [super init];
+  _class = class;
+  return self;
+}
+- (NSModalResponse)runModal {
+  Tell(@"a panel that opens or saves files");
+  return NSModalResponseCancel;
+}
+- (void)beginWithCompletionHandler:(void (^)(NSModalResponse))done {
+  Tell(@"a panel that opens or saves files");
+  CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+    done(NSModalResponseCancel);
+  });
+}
+- (void)beginSheetModalForWindow:(NSWindow *)window completionHandler:(void (^)(NSModalResponse))done {
+  [self beginWithCompletionHandler:done];
+}
+- (BOOL)isKindOfClass:(Class)class {
+  return [_class isSubclassOfClass:class] || [super isKindOfClass:class];
+}
+- (BOOL)respondsToSelector:(SEL)selector {
+  return [_class instancesRespondToSelector:selector] || [super respondsToSelector:selector];
+}
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)selector {
+  return [_class instanceMethodSignatureForSelector:selector] ?: [super methodSignatureForSelector:selector];
+}
+- (void)forwardInvocation:(NSInvocation *)call {
+  NSMutableData *none = [NSMutableData dataWithLength:MAX(call.methodSignature.methodReturnLength, 1)];
+  if (call.methodSignature.methodReturnLength) {
+    [call setReturnValue:none.mutableBytes];
+  }
+}
+- (void)setValue:(id)value forUndefinedKey:(NSString *)key {}
+- (id)valueForUndefinedKey:(NSString *)key {
+  return nil;
+}
+@end
+
 // AppKit asks Finder through a service. The sandbox denies it, and AppKit would say so in an alert that holds up the app.
-static void AskedFinder(NSArray<NSString *> *files) {
-  fprintf(stderr, "skyroom: the app asked Finder to show %s\n", [files componentsJoinedByString:@", "].UTF8String);
+static void AskedFinder(NSArray<NSString *> *paths) {
+  NSString *files = [paths componentsJoinedByString:@", "];
+  fprintf(stderr, "skyroom: the app asked Finder to show %s\n", files.UTF8String);
+  Tell([@"Finder to show " stringByAppendingString:files ?: @"nothing"]);
 }
 void SRMacRefuseWhatLeaves(void) {
+  Refuse(NSApplication.class, @selector(hideOtherApplications:), @"hiding other apps");
+  Refuse(NSApplication.class, @selector(unhideAllApplications:), @"showing other apps");
+  Refuse(NSApplication.class, sel_registerName("startDictation:"), @"dictation");
+  Refuse(NSApplication.class, @selector(orderFrontCharacterPalette:), @"the Character Viewer");
+  Refuse(NSWindow.class, @selector(miniaturize:), @"minimizing a window");
+  Refuse(NSWindow.class, @selector(toggleFullScreen:), @"full screen");
+  Refuse(NSSharingServicePicker.class, @selector(showRelativeToRect:ofView:preferredEdge:), @"sharing");
+  Refuse(NSSharingService.class, @selector(performWithItems:), @"sharing");
+  for (Class class in @[ NSApplication.class, NSTextView.class, NSTextField.class ]) {
+    for (NSString *name in @[ @"_handleInsertFromContactsCommand:", @"_handleInsertFromPasswordsCommand:", @"_handleInsertFromCreditCardsCommand:" ]) {
+      Refuse(class, NSSelectorFromString(name), @"AutoFill");
+    }
+  }
+  for (NSString *name in @[ @"openURL:", @"openURL:configuration:completionHandler:", @"openURLs:withApplicationAtURL:configuration:completionHandler:" ]) {
+    After(NSWorkspace.class, name, ^(void *what) {
+      id urls = (__bridge id)what ?: @[];
+      @synchronized(NSWorkspace.class) {
+        gOpened = gOpened ?: [NSMutableArray array];
+        [gOpened addObjectsFromArray:[[urls isKindOfClass:NSArray.class] ? urls : @[ urls ] valueForKey:@"absoluteString"]];
+      }
+    });
+  }
+  After(NSWorkspace.class, @"openApplicationAtURL:configuration:completionHandler:", ^(void *app) {
+    Tell([NSString stringWithFormat:@"the app %@", [(__bridge NSURL *)app lastPathComponent]]);
+  });
   Method show = class_getInstanceMethod(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:));
   method_setImplementation(show, imp_implementationWithBlock(^(NSWorkspace *workspace, NSArray<NSURL *> *files) {
     AskedFinder([files valueForKey:@"path"]);
@@ -223,6 +324,21 @@ void SRMacRefuseWhatLeaves(void) {
     NSString *path = (file ?: folder).stringByExpandingTildeInPath;
     AskedFinder(@[ path ?: @"nothing" ]);
     return path && [NSFileManager.defaultManager fileExistsAtPath:path];
+  }));
+  for (Class class in @[ NSSavePanel.class, NSOpenPanel.class ]) {
+    Method make = class_getInstanceMethod(class, @selector(init));   // the same for both
+    method_setImplementation(make, imp_implementationWithBlock(^void *(NSSavePanel *panel) {
+      return (void *)CFBridgingRetain([[SRNoPanel alloc] initFor:[panel isKindOfClass:NSOpenPanel.class] ? NSOpenPanel.class : NSSavePanel.class]);
+    }));
+    Method shared = class_getClassMethod(class, class == NSOpenPanel.class ? @selector(openPanel) : @selector(savePanel));
+    method_setImplementation(shared, imp_implementationWithBlock(^id(Class c) {
+      return [[SRNoPanel alloc] initFor:class];
+    }));
+  }
+  Method sampler = class_getInstanceMethod(NSColorSampler.class, sel_registerName("_showSamplerFromScreenPoint:selectionHandler:"));   // the color panel's too
+  method_setImplementation(sampler, imp_implementationWithBlock(^(id self, NSPoint from, void (^chosen)(NSColor *)) {
+    Tell(@"the magnifier that takes a color from the screen");
+    chosen(nil);
   }));
 }
 

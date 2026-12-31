@@ -7,11 +7,11 @@ static mach_port_t gHost;
 
 static NSString *const kNative = @"((native, there) => {"
   "  const missing = () => {"
-  "    throw new Error('This works only in iOS apps so far. In a macOS app a script can look: app.snapshot, the locators, expect, app.waitForIdle, app.screenshot; '"
-  "                    + 'and it has objc, sleep and console');"
+  "    throw new Error('This works only in iOS apps so far. In a macOS app a script has no settings, clock, network and web pages');"
   "  };"
   "  there.network = { available: true, inFlight: () => false, router: ask => ask && missing() };"
-  "  for (const name of ['ax', 'network', 'openedURLs', 'settings', 'system', 'ui', 'web']) {"
+  "  native.openedURLs = there.openedURLs;"
+  "  for (const name of ['ax', 'network', 'settings', 'system', 'ui', 'web']) {"
   "    native[name] = new Proxy(missing, { get: (target, key) => there[name]?.[key] ?? missing });"
   "  }"
   "  native.clock.missing = missing;"
@@ -22,12 +22,30 @@ void SRInstallPlatformBindings(JSValue *native) {
   there[@"ui"] = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   SRMacInstallAX(there[@"ax"]);
   SRMacInstallUI(there[@"ui"]);
+  SRMacInstallInput(there[@"ui"]);
+  there[@"openedURLs"] = ^JSValue *(void) {
+    NSMutableArray *opened = [NSMutableArray array];
+    for (NSString *url in SRMacOpenedURLs()) {
+      [opened addObject:@{ @"url": url, @"opened": @NO }];
+    }
+    return SRToJS(opened);
+  };
   [[native.context evaluateScript:kNative] callWithArguments:@[ native, there ]];
 }
 void SRPreloadAccessibility(void) {}
 void SRLifecycleScriptStarted(void) {}
 void SRLifecycleScriptEnded(void) {}
-void SRCancelTouches(void) {}
+void SRCancelTouches(void) {
+  SRMacReleaseInput();
+}
+// Not the main queue: an app that opens an alert from a block or a task there holds it up until somebody answers.
+void SRRunOnMain(double ms, dispatch_block_t block) {
+  CFRunLoopTimerRef timer = CFRunLoopTimerCreateWithHandler(NULL, CFAbsoluteTimeGetCurrent() + MAX(ms, 0) / 1e3, 0, 0, 0, ^(CFRunLoopTimerRef t) {
+    block();
+  });
+  CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopCommonModes);
+  CFRelease(timer);
+}
 
 static void Quit(void) {
   // not the main queue: a modal panel in one of its blocks holds it up

@@ -49,7 +49,7 @@ runs() {
     skyroom ${=command} > $TMP/out 2>&1 && fail "skyroom $command works"
     says "macOS app" "skyroom $command"; says "iOS apps so far" "skyroom $command"
   done
-  for script in 'await app.getByRole("textbox").click()' 'app.settings()' 'await app.type("a")' 'app.clock.now()'; do
+  for script in 'app.settings()' 'app.clock.now()'; do
     skyroom eval MacTest $script > $TMP/out 2>&1 && fail "$script works"
     says "iOS apps so far" $script
   done

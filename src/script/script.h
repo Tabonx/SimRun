@@ -52,7 +52,7 @@ dispatch_block_t SRInScript(dispatch_block_t body);
 // The same for calls that aren't known yet.
 void (^SRScriptScope(void))(dispatch_block_t body);
 
-// clock.m: `block` on the main queue in `ms` of the app's time; and once the app is launched and at rest, on a manual
+// clock.m: `block` on the main thread in `ms` of the app's time; and once the app is launched and at rest, on a manual
 // clock (else at once).
 void SRScriptAfter(double ms, dispatch_block_t block);
 void SRScriptAfterReal(double ms, dispatch_block_t block);   // of the Mac's time: what comes from other processes takes that

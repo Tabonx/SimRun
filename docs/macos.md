@@ -57,8 +57,25 @@ Scripts have the elements from `ax.m`, the pictures come from `picture.m`. Both 
 - **Sleeping displays:** they stop every `CADisplayLink`, and AppKit's and SwiftUI's animations would never end. `ticks.m` runs such
   links by a timer.
 - **Hidden and minimized:** an app that hides itself has no windows for a script. The Dock would minimize a window, and the app can't
-  reach it, so `miniaturize:` does nothing.
+  reach it, so `miniaturize:` does nothing, and a script that asks for it gets an error.
 - **Not read:** web pages, which are an element that says so, status items, and what a view draws without telling accessibility.
+
+## Clicks and keys
+
+`input.m` posts events into the app's own queue. The window server learns nothing of them, so the pointer stays where it is, and
+what AppKit would ask it (the pressed buttons, the modifiers, the pointer's place) has the script's answer.
+
+- **Right click:** AppKit's own `mouseEventWithType:` gives it button number 0, and SwiftUI takes it for a left click. The library sets
+  the number.
+- **Keyboard:** AppKit matches the shortcuts of menus against the user's keyboard, on which "1" may need shift. So the app is told that
+  it is a US one, and a menu gets its shortcut from `ax.m`: AppKit itself doesn't match shift with a digit.
+- **Text** stays as the script has it: AppKit's automatic quotes, dashes, corrections and capitals are off by default.
+- **Menus:** an item is performed without opening the menu, after the update that AppKit does before it opens one. An open menu runs its
+  own event loop. Scripts go on in it, for they run in the common modes.
+- **Windows:** one behind another comes to the front before a click. If another window is still at the point, the click fails.
+- **What nothing took:** a key or a click that goes through all responders to `noResponderFor:`, a key that a text view drops, and a call
+  that `leave.m` refuses are an error of the action. A click on a text or an image that nothing took is only a warning. If something drawn
+  over a button takes the click itself, the script isn't told: SwiftUI draws both in one view.
 
 ## The rest of the Mac
 
@@ -117,7 +134,8 @@ The sandbox is there for mistakes, not for apps you don't trust.
 - Every permission is denied without a question: camera, microphone, location, calendars, notifications and so on.
 - A service of macOS that `isolateMacApp` doesn't list isn't there for the app. If one shows nothing, asks nothing and keeps nothing
   for the user, add it. `log show --predicate 'sender == "Sandbox"'` names what an app was denied.
-- Links, documents and Apple events for other apps go nowhere. The log has what the app asked Finder to show.
+- Links, documents and Apple events for other apps go nowhere. `app.openedURLs()` has the links, the log has what the app asked Finder to
+  show.
 - Media of a web view plays, muted, once the app itself resumes it with `setAllMediaPlaybackSuspended(false)` more often than it has
   suspended it. The page then gets the media keys.
 - WebKit's processes keep folders named after the app in the user's temporary folder.

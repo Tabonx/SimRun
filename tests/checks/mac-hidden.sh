@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: covers=src/mac/hide.m,src/mac/leave.m,src/mac/focus.m,src/mac/pasteboard.m,src/mac/mac,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/simbox/
+# check: covers=src/mac/hide.m,src/mac/leave.m,src/mac/input.m,src/mac/focus.m,src/mac/pasteboard.m,src/mac/mac,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/simbox/
 # check: covers=src/host/skyroomd/device/containers,tests/mac/,tests/apps/mactest/
 # Whatever a macOS app does, a user sees none of its windows, it isn't in front or in the Dock, and their keyboard, mouse and pasteboard stay theirs (docs/macos.md).
 fail() { echo "FAIL $1"; cat $TMP/watched $TMP/out; exit 1; }
@@ -98,6 +98,19 @@ skyroom run --detach --headless --mute -p $PROFILE-2 $app > /dev/null || fail "l
 [[ $(skyroom eval MacTest -p $PROFILE-2 "return String(objc.send('Probe', 'windows'))") == "visible 1, key 1, active true" ]] || fail "the SwiftUI window"
 other=$(skyroom list --json | python3 -c "import json, sys; print(next(a['pid'] for a in json.load(sys.stdin)['apps'] if a['profile'] == '$PROFILE-2'))")
 is "'kill:', $other" "terminated false, killed false"
+# what a script does with the mouse, the keyboard and menus, also what a user would see
+skyroom eval MacTest -p $PROFILE-2 "const get = (role, name) => app.getByRole(role, { name });
+  const fails = async locator => { if (await locator.tap().then(() => true, () => false)) throw new Error(locator + ' works'); };
+  objc.send('Probe', 'openWindow:', 'input'); await app.waitForIdle();
+  await get('image', 'Canvas').click({ button: 'right' });
+  await get('textbox', 'Text').fill('typed'); await app.press('Meta+a'); await app.press('Meta+c');
+  await get('link', 'Terms').tap();
+  for (const name of ['Hide Others', 'Start Dictation…', 'Emoji & Symbols', 'Minimize']) await fails(get('menuitem', name));
+  const nsapp = objc.send('NSApplication', 'sharedApplication');
+  objc.send(nsapp, 'orderFrontColorPanel:', null); await app.waitForIdle();
+  await fails(get('switch', 'pick color'));
+  objc.send(objc.send('NSFontManager', 'sharedFontManager'), 'orderFrontFontPanel:', null); await sleep(1000)" > $TMP/out 2>&1 || fail "what a script does"
+[[ $(skyroom eval MacTest -p $PROFILE-2 "return String(objc.send('Probe', 'pasted'))") == typed ]] || fail "copying"
 skyroom quit MacTest -p $PROFILE-2 || fail "quit another"
 
 # Without its library an app can't make a window, and has the user's data as little: here as a program that the app starts, which
