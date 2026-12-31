@@ -72,6 +72,11 @@ static void KeepAwayPerApp(void) {
   SRReplace(preferences, sel_registerName("setAutomaticMinimizationEnabled:"), ^(id self, BOOL enabled) {
     away = enabled;
   });
+  // In the Simulator a key of the hardware keyboard puts it away, and UIKit notes that. Without the note a tap into the focused
+  // field brings it back.
+  SRReplace(NSClassFromString(@"UIKeyboardImpl"), sel_registerName("hardwareKeyboardIsSeen"), ^BOOL(id self) {
+    return YES;
+  });
 }
 
 // In landscape the keyboard would stand a point or two off. The window's scene has no settings from SpringBoard, so it takes

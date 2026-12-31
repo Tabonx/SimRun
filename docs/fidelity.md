@@ -61,7 +61,7 @@ module shows above the scene.
 - UIKit drops the keys of the first 0.3 s of a new keyboard, as if after a tap with two fingers. The module has it take them
   (`lastTwoFingerTapTimestamp`).
 - Whether a hardware keyboard keeps it away is a preference that all apps share, and off until a keyboard is attached. Each app
-  has its own, on from the start.
+  has its own, on from the start. As after the first hardware key in the Simulator, a second tap into the field leaves it away.
 - In landscape UIKit's fallback puts the keys a point or two off. The module gives it the app's safe area and the padding UIKit
   looks up per device.
 
