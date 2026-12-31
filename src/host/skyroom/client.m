@@ -406,7 +406,7 @@ double NumberFrom(NSString *s) {
 
 NSString *AbsolutePath(NSString *p) {
   char real[PATH_MAX];
-  if (realpath(p.fileSystemRepresentation, real)) {
+  if (p.length && realpath(p.fileSystemRepresentation, real)) {
     return @(real);
   }
   return p.absolutePath ? p : [NSFileManager.defaultManager.currentDirectoryPath stringByAppendingPathComponent:p];

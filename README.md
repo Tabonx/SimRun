@@ -1,6 +1,6 @@
 # SkyRoom
 
-SkyRoom runs iPhone and iPad apps on a Mac, each in a window of its own or in the background, where a script or a coding agent drives them.
+SkyRoom runs iPhone and iPad apps on a Mac, each in a window of its own or in the background, where a script or a coding agent drives them. It runs [macOS apps](skills/skyroom/reference/macos.md) in the background too, hidden and with data of their own.
 
 It takes the `.app` that Xcode builds for the iOS Simulator and starts it as a Mac process, with UIKit and SwiftUI from the iOS runtime. No device boots and Simulator.app stays closed. On an Apple silicon MacBook Pro a mid-sized app is on screen 0.4 s after it is launched again, and 0.8 s after a new build.
 
@@ -69,6 +69,7 @@ This makes a release build from a clean checkout, puts it into `~/.local/share/s
 - Apps without scenes (`UIScene` or a SwiftUI `App`), if they are linked with the SDK of iOS 27 or later.
 - App extensions other than widgets.
 - Drag and drop between two apps, or between an app and the Mac.
+- A macOS app in a window, its file panels, drags and tests.
 
 The [reference](docs/reference.md#known-gaps) lists the smaller gaps.
 

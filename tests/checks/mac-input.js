@@ -216,7 +216,7 @@ await get('switch', 'Express').check();
 await flavor.tap();
 await get('menuitem', 'Fig').tap();
 await expect(flavor).toHaveValue('Fig');
-await fails(() => flavor.fill('Plum'), /not a text field/);
+await fails(() => flavor.fill('Plum'), /not a text field\. Tap it, then its menuitem/);
 await fails(() => flavor.dblclick(), /after the first click another window is at/);
 await app.press('Escape');
 await get('radio', 'S').tap();

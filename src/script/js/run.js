@@ -57,7 +57,7 @@ internal.named = (object, name, instead = {}) => {
     get: (target, key, receiver) => {
       if (typeof key === 'string' && !key.startsWith('_') && !(key in target) && key !== 'then' && key !== 'toJSON') {
         throw new TypeError(`${name} has no ${key}. ` + (Object.hasOwn(instead, key) ? `Use ${instead[key]}` : name === 'A locator' && /^getBy|^locator$/.test(key)
-          ? 'A row doesn\'t contain its buttons: take the button that follows it in app.snapshot(), with app.getByTestId("its #id") or app.ref("e12")'
+          ? 'It doesn\'t search within a row or a window: take the element that follows it in app.snapshot(), with app.getByTestId("its #id") or app.ref("e12")'
           : `It has: ${names.join(', ')}`));
       }
       return Reflect.get(target, key, receiver);

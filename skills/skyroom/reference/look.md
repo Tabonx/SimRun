@@ -6,7 +6,8 @@
 - `skyroom diff before.png after.png` says whether two screenshots show the same, and where not. It ignores the status bar, a
   caret and rendering noise.
 - `skyroom sheet -o /tmp/both.png before=a.png after=b.png` puts pictures side by side in one, to look at them together.
-  `--clip` takes the same part of each, in their pixels, and `--height` enlarges it.
+  `--clip` takes the same part of each, in their pixels, and `--height` enlarges it, or makes
+  many pictures small enough for one file of 2000x2000 pixels.
 - `skyroom eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
   of what moved, each with its time. `--video push.mp4` films it. Launch with `--clock manual` to get every frame.
 - `skyroom set MyApp animations=0.1` makes animations ten times slower while timers and the network keep their time, to film
