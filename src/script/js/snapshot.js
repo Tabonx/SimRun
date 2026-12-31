@@ -15,9 +15,10 @@
 //
 // In a macOS app the outermost containers are its windows, and what is in a row of a list or a table is below it.
 
-// What a ref was last seen as: ref -> { role, name, id }.
+// What a ref was last seen as: ref -> { role, name, id, window }.
 const seen = new Map();
 const signature = e => `${e.role}\0${e.name}\0${e.id}`;
+const windowOf = e => e.groups?.[0]?.window;
 const kin = e => e.id && `${e.role}\0${e.id}`;   // looks different but has the same identifier: "Mark as (not) done"
 internal.signatureOf = ref => seen.has(ref) ? signature(seen.get(ref)) : undefined;
 internal.roleOf = ref => seen.get(ref)?.role;
@@ -60,8 +61,10 @@ internal.ready = async () => {
 // The elements and, after each, the other tappable parts it was merged from.
 internal.withParts = elements => elements.flatMap(e => [e, ...(e.parts ?? [])]);
 
+// An element doesn't take over the ref of one in another window that is still open.
 const takeOverRefs = fresh => {
-  const old = new Map();
+  const old = new Map(), open = new Set(native.ax.open?.());
+  const free = (ref, e) => seen.get(ref).window === windowOf(e) || !open.has(seen.get(ref).window);
   for (const [ref, e] of seen) {
     for (const key of [signature(e), kin(e)]) {
       if (key) {
@@ -71,7 +74,7 @@ const takeOverRefs = fresh => {
   }
   for (const key of [signature, kin]) {
     for (const e of fresh) {
-      const ref = !seen.has(e.ref) && (e.name || e.id) && old.get(key(e))?.find(ref => native.ax.adopt(e.ref, ref));
+      const ref = !seen.has(e.ref) && (e.name || e.id) && old.get(key(e))?.find(ref => free(ref, e) && native.ax.adopt(e.ref, ref));
       if (ref) {
         e.ref = ref;
       }
@@ -90,8 +93,8 @@ internal.collect = async ({ menuBar = false, windows = false } = {}) => {
   if (fresh.length && seen.size) {
     takeOverRefs(fresh);
   }
-  for (const { ref, role, name, id } of all) {
-    seen.set(ref, { role, name, id });
+  for (const e of all) {
+    seen.set(e.ref, { role: e.role, name: e.name, id: e.id, window: windowOf(e) });
   }
   return elements;
 };

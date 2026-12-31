@@ -249,6 +249,16 @@ extension Probe {
   @objc static func openWindow(_ id: String) {
     Screens.shared.open!(id: id)
   }
+  // A button "Twin" in the window with the title, a new one each time, or none
+  @objc static func twin(_ shown: Bool, in title: String) {
+    let view = NSApp.windows.first { $0.title == title && $0.isVisible }!.contentView!
+    view.subviews.filter { ($0 as? NSButton)?.title == "Twin" }.forEach { $0.removeFromSuperview() }
+    if shown {
+      let button = NSButton(title: "Twin", target: nil, action: nil)
+      button.frame = NSRect(x: 0, y: 0, width: 80, height: 24)
+      view.addSubview(button)
+    }
+  }
   @objc static func openSettings() {
     Screens.shared.openSettings!()
   }

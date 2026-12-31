@@ -276,3 +276,26 @@ await open('openWindow:', 'glass');
 await shows('a window with one text', `
 window "Glass" (key):
   text "Glass"`);
+
+// ---- the ref of an element that is gone waits for its like in the same window
+await open('openWindow:', 'input');
+const twin = async (shown, title) => {
+  probe('twin:in:', shown, title);
+  await app.snapshot();
+};
+const twins = () => app.getByRole('button', { name: 'Twin' });
+await twin(true, 'Glass');
+const { ref: mine } = await twins().info();
+await twin(false, 'Glass');
+await twin(true, 'Input');
+expect((await twins().info()).ref).not.toBe(mine);
+await twin(true, 'Glass');
+expect((await twins().last().info()).ref).toBe(mine);
+await twin(false, 'Glass');
+await twin(false, 'Input');
+await app.getByRole('menuitem', { name: 'Ask' }).tap();
+await twin(true, '');   // the alert, which blocks the other windows
+expect((await twins().info()).ref).not.toBe(mine);
+await app.getByRole('button', { name: 'No' }).tap();
+await twin(true, 'Glass');
+expect((await twins().info()).ref).toBe(mine);
