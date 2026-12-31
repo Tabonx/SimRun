@@ -22,26 +22,29 @@
 }
 - (void)picture:(SRRequest *)r asked:(NSDictionary *)d preview:(BOOL)preview client:(SRClient *)client {
   uint64_t drawn = r.session.drawnAt;
+  if (preview && r.mac) {   // the interface runs only iOS apps
+    [client finish:@{}];
+    return;
+  }
   if (preview && drawn && [d[@"since"] isEqual:@(drawn)]) {
     [client finish:@{ @"unchanged": @YES }];
     return;
   }
-  double own = r.session.screenScale ?: 1, asked = preview ? SRSeconds(d, @"height", 600) / (r.session.screenSize.height ?: 600) : SRSeconds(d, @"scale", own);
-  double scale = asked > 0 ? MIN(asked, own) : own;
+  double asked = preview ? SRSeconds(d, @"height", 600) / (r.session.screenSize.height ?: 600) : SRSeconds(d, @"scale", 0);
   void (^take)(BOOL, NSNumber *) = ^(BOOL gone, NSNumber *moving) {
     if (gone || r.exitStatus) {
       [self tell:client goneApp:r when:@"before its picture was taken"];
       return;
     }
     NSString *clip = SRString(d, @"clip");
-    [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:scale clip:clip ? NSRectFromString(clip) : CGRectNull then:^(NSData *image) {
+    [r.session takeScreenshot:preview ? @"public.jpeg" : @"public.png" scale:asked clip:clip ? NSRectFromString(clip) : CGRectNull then:^(NSData *image, double scale, NSString *why) {
       if (preview) {
         [client finish:image ? @{ @"jpeg": image, @"drawn": @(drawn) } : @{}];
         return;
       }
       NSMutableDictionary *reply = image ? [@{ @"png": image, @"scale": @(scale) } mutableCopy] : nil;
       reply[@"moving"] = moving;
-      [client finish:reply ?: clip ? SRError(@"failed", @"nothing of the screen is in the clip") : SRError(@"failed", @"%@ hasn't shown anything yet", r.title)];
+      [client finish:reply ?: SRError(@"failed", @"No picture of %@: %@", r.title, why)];
     }];
   };
   // A manual clock stands still between scripts: what there is to see is what the last one left.

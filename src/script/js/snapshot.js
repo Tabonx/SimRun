@@ -12,12 +12,15 @@
 // table, landmark, labelled group, web view). Below an element merged from several are the others of them that can be
 // tapped (here e4 marks the task, e5 opens it). A ref names the same element in later snapshots; an element that
 // replaces one that is gone and looks the same (SwiftUI rebuilding a view, a page opened again) takes over its ref.
+//
+// In a macOS app the outermost containers are its windows, and what is in a row of a list or a table is below it.
 
 // What a ref was last seen as: ref -> { role, name, id }.
 const seen = new Map();
 const signature = e => `${e.role}\0${e.name}\0${e.id}`;
 const kin = e => e.id && `${e.role}\0${e.id}`;   // looks different but has the same identifier: "Mark as (not) done"
 internal.signatureOf = ref => seen.has(ref) ? signature(seen.get(ref)) : undefined;
+internal.roleOf = ref => seen.get(ref)?.role;
 internal.signature = signature;
 
 // Before the first look at the elements: turn on UIKit's accessibility support (axload.m). SwiftUI finishes its elements
@@ -76,10 +79,11 @@ const takeOverRefs = fresh => {
   }
 };
 
-// Every element, on screen or not (records as ax.m describes them). Call internal.ready() first.
-internal.collect = async () => {
-  let elements = native.ax.collect();
-  if (await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
+// Every element, on screen or not (records as ax.m describes them), or the items of a macOS app's menu bar. Call
+// internal.ready() first.
+internal.collect = async ({ menuBar = false } = {}) => {
+  let elements = menuBar ? native.ax.menuBar() : native.ax.collect();
+  if (!menuBar && await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
     elements = native.ax.collect();
   }
   const all = internal.withParts(elements), fresh = all.filter(e => !seen.has(e.ref));
@@ -95,7 +99,7 @@ internal.collect = async () => {
 const truncate = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 const quote = s => JSON.stringify(truncate(s.replace(/\s+/g, ' ').trim(), 160));
 
-// One element as a snapshot line (without indentation): ref role "name" value #id states.
+// One element as a snapshot line (without indentation): ref role "name" value shortcut #id states.
 internal.describe = e => {
   let s = `${e.ref} ${e.role}`;
   if (e.name) {
@@ -103,6 +107,9 @@ internal.describe = e => {
   }
   if (e.value) {
     s += ` value=${quote(e.value)}`;
+  }
+  if (e.shortcut) {
+    s += ` shortcut=${e.shortcut}`;
   }
   if (e.id) {
     s += ` #${/\s/.test(e.id) ? JSON.stringify(e.id) : e.id}`;
@@ -118,15 +125,15 @@ internal.describe = e => {
   return s;
 };
 
-const groupLine = g => g.name ? `${g.kind} ${quote(g.name)}:` : `${g.kind}:`;
-const sameGroup = (a, b) => a.kind === b.kind && a.name === b.name;
+const groupLine = g => `${g.kind}${g.name ? ` ${quote(g.name)}` : ''}${g.note ? ` (${g.note})` : ''}:`;
+const sameGroup = (a, b) => a.kind === b.kind && a.name === b.name && a.window === b.window;
 
 // Elements as lines, below the headers of the groups they are in. line(e) is an element's text, or null to leave it out.
 const layOut = (elements, line) => {
   const lines = [];
   let open = [];   // the groups whose header lines have been written, outermost first
   for (const e of elements) {
-    const own = [e, ...(e.parts ?? [])].map((x, i) => [line(x), i ? 1 : 0]).filter(([text]) => text !== null);
+    const own = [e, ...(e.parts ?? [])].map((x, i) => [line(x), (e.depth ?? 0) + (i ? 1 : 0)]).filter(([text]) => text !== null);
     if (!own.length) {
       continue;
     }
@@ -167,7 +174,14 @@ const structure = (elements, lines) => layOut(elements, e => lines.has(e.ref) ? 
 // diff: only what is new (+) or different (~) since the last snapshot and which refs are gone, unless the whole screen is
 // shorter or what stayed has another order or other groups. While a page is being pushed or presented its elements are
 // half there: that is waited for.
-internal.snapshot = async ({ all = false, diff = false } = {}) => {
+internal.snapshot = async ({ all = false, diff = false, menuBar = false } = {}) => {
+  if (menuBar) {
+    if (!native.ax.menuBar) {
+      throw new TypeError('snapshot: only a macOS app has a menuBar');
+    }
+    await internal.ready();
+    return layOut(await internal.collect({ menuBar }), internal.describe).join('\n') || '(no menu bar)';
+  }
   await internal.poll(async () => ({ done: !native.ui.transitioning() && !native.ui.handlingInput() }), 2000, 16);
   const elements = await internal.collect();
   const onScreen = e => e.visible && { ...e, parts: e.parts?.filter(part => part.visible) };
@@ -177,7 +191,7 @@ internal.snapshot = async ({ all = false, diff = false } = {}) => {
   before = { shown, lines: now };
   const lines = layOut(shown, internal.describe);
   if (!lines.length) {
-    lines.push(elements.length ? '(nothing accessible on screen)' : '(no accessibility elements)');
+    lines.push(native.ax.nothing?.() ?? (elements.length ? '(nothing accessible on screen)' : '(no accessibility elements)'));
   }
   const hidden = elements.length - shown.length;
   if (hidden) {

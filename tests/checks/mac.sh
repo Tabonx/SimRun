@@ -44,15 +44,16 @@ runs() {
   says "already running in profile default" "run"
 
   # what works only with iOS apps so far
-  for command in "screenshot MacTest $TMP/a.png" "inspect MacTest" "pick MacTest $TMP" "reload MacTest $ROOT/tests/apps/mactest/MacTest.swift" \
+  for command in "inspect MacTest" "pick MacTest $TMP" "reload MacTest $ROOT/tests/apps/mactest/MacTest.swift" \
       "eval MacTest --video $TMP/a.mov 1" "state save MacTest kept" "relaunch MacTest --wait-for x"; do
     skyroom ${=command} > $TMP/out 2>&1 && fail "skyroom $command works"
     says "macOS app" "skyroom $command"; says "iOS apps so far" "skyroom $command"
   done
-  for script in 'await app.screenshot({ path: "a.png" })' 'await app.getByText("Note").click()' 'app.settings()' 'await app.type("a")' 'app.clock.now()'; do
+  for script in 'await app.getByRole("textbox").click()' 'app.settings()' 'await app.type("a")' 'app.clock.now()'; do
     skyroom eval MacTest $script > $TMP/out 2>&1 && fail "$script works"
     says "iOS apps so far" $script
   done
+  skyroom screenshot MacTest $TMP/a.png > $TMP/out 2>&1 && [[ -s $TMP/a.png ]] || fail "screenshot"
   start -p other --device "iPhone 17" --clock 10 $app && fail "run with options of iOS"
   says "--clock" "run"; says "--device" "run"
 

@@ -62,10 +62,10 @@ void SRScriptWhenAtRest(dispatch_block_t block);
 void SRScriptSettle(void);
 
 // refs.m: the ref of an element, which stays the same as long as the element lives; the element of a ref, nil if it is gone; `to`
-// taking over the ref that `from` has; and `ref`'s element going by `old` from now on, if old's element is gone.
+// taking over the ref that `from` has, unless it has one; and `ref`'s element going by `old` from now on, if old's element is gone.
 NSString *SRRefFor(id element);
 id SRElementFor(NSString *ref);
-void SRMoveRef(id from, id to);
+BOOL SRMoveRef(id from, id to);
 BOOL SRAdoptRef(NSString *ref, NSString *old);
 
 // The native functions that are the same on each platform; its own are in platform.h.

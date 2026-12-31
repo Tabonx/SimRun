@@ -5,21 +5,24 @@
 
 static mach_port_t gHost;
 
-static NSString *const kNative = @"(native => {"
+static NSString *const kNative = @"((native, there) => {"
   "  const missing = () => {"
-  "    throw new Error('This works only in iOS apps so far. In a macOS app a script has objc, app.waitForIdle, sleep and console');"
+  "    throw new Error('This works only in iOS apps so far. In a macOS app a script can look: app.snapshot, the locators, expect, app.waitForIdle, app.screenshot; '"
+  "                    + 'and it has objc, sleep and console');"
   "  };"
-  "  const there = {"
-  "    ui: { changeCount: () => -1, transitioning: () => false, handlingInput: () => false },"
-  "    network: { available: true, inFlight: () => false, router: ask => ask && missing() },"
-  "  };"
+  "  there.network = { available: true, inFlight: () => false, router: ask => ask && missing() };"
   "  for (const name of ['ax', 'network', 'openedURLs', 'settings', 'system', 'ui', 'web']) {"
   "    native[name] = new Proxy(missing, { get: (target, key) => there[name]?.[key] ?? missing });"
   "  }"
-  "  native.screenshot = native.clock.missing = missing;"
+  "  native.clock.missing = missing;"
   "})";
 void SRInstallPlatformBindings(JSValue *native) {
-  [[native.context evaluateScript:kNative] callWithArguments:@[ native ]];
+  JSValue *there = [SRJSValueClass() valueWithNewObjectInContext:native.context];
+  there[@"ax"] = [SRJSValueClass() valueWithNewObjectInContext:native.context];
+  there[@"ui"] = [SRJSValueClass() valueWithNewObjectInContext:native.context];
+  SRMacInstallAX(there[@"ax"]);
+  SRMacInstallUI(there[@"ui"]);
+  [[native.context evaluateScript:kNative] callWithArguments:@[ native, there ]];
 }
 void SRPreloadAccessibility(void) {}
 void SRLifecycleScriptStarted(void) {}
@@ -41,6 +44,10 @@ BOOL SRHandleMessage(mach_msg_header_t *h) {
     Quit();
     return YES;
   }
+  if (h->msgh_id == SR_MSG_PICTURE && MACH_PORT_VALID(h->msgh_remote_port)) {
+    SRMacPicture(h->msgh_remote_port);
+    return YES;
+  }
   return NO;
 }
 
@@ -56,6 +63,9 @@ void SRMacServe(mach_port_t host) {
     });
   });
   dispatch_resume(gone);
+  [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+    SRMacWake();
+  }];
   [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
     dispatch_async(dispatch_get_main_queue(), ^{   // after what the app does then
       SRScriptServe(host);

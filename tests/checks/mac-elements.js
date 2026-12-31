@@ -1,0 +1,278 @@
+// check: app=MacTest timeout=180
+// check: covers=src/mac/ax.m,src/mac/ui.m,src/mac/ticks.m,src/mac/hide.m,src/mac/platform.m,src/script/refs.m,src/script/js/,tests/apps/mactest/
+// What a script sees of a macOS app: whole snapshots of its screens (tests/apps/mactest/Screens.swift), its menu bar, and what isn't there.
+
+const probe = (method, ...args) => objc.send('Probe', method, ...args);
+const settle = async () => expect(await app.waitForIdle({ timeout: 10000 })).toBe(true);
+const open = async (method, ...args) => {
+  probe(method, ...args);
+  await settle();
+};
+// Where a window opens depends on the display, and what a ref is on what was there before.
+const text = async options => (await app.snapshot(options)).replace(/^( *)e\d+ /gm, '$1').replace(/ at -?[\d.]+,-?[\d.]+\)/g, ' at X,Y)');
+const shows = async (what, expected, options) => {
+  const seen = await text(options);
+  if (seen !== expected.trim()) {
+    throw new Error(`${what} is\n${seen}\n\nand not\n${expected}`);
+  }
+};
+const throwsMatching = async (f, re) => {
+  let error = 'nothing';
+  try {
+    await f();
+  } catch (e) {
+    error = String(e);
+  }
+  expect(error).toMatch(re);
+};
+
+await settle();
+const first = `
+window "MacTest" (key):
+  text "Note: none, framework loaded"
+  textbox "Note" value="none"`;
+await shows('the first screen', first);
+
+// ---- several windows, a sidebar, a table and a toolbar
+await open('openWindow:', 'library');
+const library = `
+window "Inbox" (key, 760x472 at X,Y):
+  toolbar:
+    button "Hide Sidebar"
+    button "Add"
+    button "Remove" disabled
+    group "Layout":
+      radio "List" selected
+      radio "Grid"
+    button "More" #ellipsis
+    button "Search"
+  list "Sidebar":
+    heading "Mail"
+      row "Inbox, 3" selected
+      row "Sent"
+    heading "Folders"
+      row "Work"
+        disclosure "Work" value="collapsed"
+      row "Home"
+        disclosure "Home" value="collapsed"
+  table:
+    columnheader "Name"
+    columnheader "Size"
+    columnheader "Star"
+    row "Report"
+      text "12 KB" #size.Report
+      checkbox "Star Report" value="off"
+    row "Letter"
+      text "3 KB" #size.Letter
+      checkbox "Star Letter" value="off"
+    row "Photo"
+      text "512 KB" #size.Photo
+      checkbox "Star Photo" value="off"
+window "MacTest" (900x450 at X,Y):
+  text "Note: none, framework loaded"
+  textbox "Note" value="none"`;
+await shows('the library', library);
+await expect(app.getByTestId('size.Letter')).toHaveText('3 KB');
+expect(await app.getByRole('row').count()).toBe(7);
+const letter = app.getByRole('row', { name: 'Letter' }), { ref } = await letter.info();
+const { width, height } = app.screen(), box = await letter.boundingBox();
+expect(box.x > 0 && box.y > 0 && box.x + box.width <= width && box.y + box.height <= height).toBe(true);
+
+// ---- controls, and what opens over them
+await open('putAway::', 'MacTest', 'close');
+await open('openWindow:', 'controls');
+await expect(app.ref(ref)).toHaveText('Letter');   // AppKit makes a row anew for each look at it
+await open('putAway::', 'Inbox', 'close');
+const controls = opened => `
+window "Controls" (key):${opened}
+  heading "Order"
+  textbox "Name" value="Ada" #name focused
+  textbox "Note" value="Optional"
+  textbox "Password" value="•••"
+  checkbox "Gift" value="on"
+  switch "Express" value="off"
+  combobox "Flavor" value="Plum"
+  group "Size":
+    radio "S"
+    radio "M" selected
+  slider "Volume" value="40"
+  spinbutton "Count: 2" value="2"
+  text "Total, 12 €"
+  textbox "Message" value="Two lines"
+  disclosure "Details" value="expanded"
+  text "Ships on Monday"
+  link "Terms"
+  image "Favorite" #star.fill
+  progressbar "Upload" value="0.25"
+  button "Sheet"
+  button "Popover"
+  button "Alert"
+  button "Buy" disabled
+  button "Offer 1"
+  button "Offer 2"
+(3 more off screen: app.snapshot({ all: true }) lists them)`;
+await shows('the controls', controls(''));
+await expect(app.getByTestId('name')).toHaveValue('Ada');
+await expect(app.getByRole('checkbox', { name: 'Gift' })).toBeChecked();
+await expect(app.getByRole('button', { name: 'Buy' })).toBeDisabled();
+await expect(app.getByText('Ships on Monday')).toBeVisible();
+await throwsMatching(() => app.getByRole('button', { name: 'Buzz' }).tap({ timeout: 100 }), /Similar: e\d+ button "Buy"/);
+await throwsMatching(() => app.getByRole('listbox').count(), /no role 'listbox'.*combobox/);
+
+const buy = await app.getByRole('button', { name: 'Buy' }).info();
+await open('show::', 'sheet', true);
+await shows('the sheet', `
+window "Controls":
+  sheet (key):
+    text "Really?"
+    button "Done"`);
+await throwsMatching(() => app.getByTestId('name').click({ timeout: 100 }), /textbox "Name".* behind an open sheet$/);
+await open('show::', 'sheet', false);
+expect((await app.ref(buy.ref).info()).name).toBe('Buy');
+await open('show::', 'popover', true);
+await shows('the popover', controls(`
+  popover:
+    text "In the popover"
+    button "Fine"`));
+await open('show::', 'popover', false);
+await open('show::', 'alert', true);
+await shows('the alert', `
+window "Controls":
+  dialog (key):
+    text "Delete the order?"
+    text "It can't be undone."
+    button "Cancel" #action-button-2
+    button "Delete" #action-button-1`);
+await open('show::', 'alert', false);
+await shows('the controls after all that', controls(''));
+
+// ---- while something moves the app isn't idle
+probe('show::', 'spinner', true);
+await expect(app.getByRole('progressbar')).toHaveCount(2);
+expect(await app.waitForIdle({ timeout: 500 })).toBe(false);
+await open('show::', 'spinner', false);
+
+// ---- the menu bar is listed only when asked for
+const bar = await text({ menuBar: true });
+expect(bar).toContain(`
+menu "Order":
+  menuitem "Send" shortcut=Meta+Shift+S
+  menuitem "Take Back" disabled
+  menuitem "Urgent" selected
+  menu "Sort By":
+    menuitem "Name"
+    menuitem "Price" shortcut=Alt+ArrowUp
+`);
+await expect(app.getByRole('menuitem', { name: 'Take Back' })).toBeDisabled();
+const send = await app.getByRole('menuitem', { name: 'Send' }).info();
+expect((await app.ref(send.ref).info()).name).toBe('Send');
+expect(await app.getByText('Take Back').count()).toBe(0);
+await throwsMatching(() => app.getByRole('menuitem', { name: 'Sent' }).tap({ timeout: 100 }), /Similar: e\d+ menuitem "Send"/);
+await open('putAway::', 'Controls', 'close');
+
+// ---- values that aren't text, and texts with a common title
+await open('openWindow:', 'values');
+await shows('the values', `
+window "Values" (key):
+  spinbutton "People" value="1234567"
+  textbox "Due" value="2026-05-04 09:30" focused
+  textbox "Far away" value="1970-01-01 14:00"
+  textbox "Day" value="2026-05-04"
+  button "Tint"
+  button "Folder, Show"
+  button "Folder, Change"
+  text "1, 102 points"
+  textbox "Code" value="Required"
+  button "Merge"
+  button
+  group "Save as":
+    button "PDF"
+    button
+  button "Accept"
+  image "Rating, Favorite" #star.fill
+  text "Size, 4 KB"
+  text "Size, on disk"
+  text "Optional"
+  textbox "Comment"
+  heading "Address"
+  text "Main Street"
+  text "Springfield"`);
+await open('putAway::', 'Values', 'close');
+
+// ---- the settings
+await open('openSettings');
+await shows('the settings', `
+window "General" (key):
+  toolbar:
+    tab "General" selected
+    tab "Advanced"
+  checkbox "Flag" value="off"`);
+await open('putAway::', 'General', 'close');
+
+// ---- AppKit alone
+await open('appKit');
+await shows('AppKit', `
+window "AppKit" (key):
+  textbox "Name:" value="Ada" #appkit.name focused
+  text "Color:"
+  combobox value="Red" #appkit.color
+  searchbox "Search"
+  combobox value="One"
+  radio "Day"
+  radio "Week" selected
+  slider value="0.3"
+  checkbox "Loud" value="mixed"
+  radio "Left" selected
+  button "Go" disabled
+  button "Dot"
+  button "Dot"
+  tab "First" selected
+  tab "Second"
+  text "In First"
+  list:
+    row "Fruit"
+      disclosure "Fruit" value="expanded"
+      row "Apple" selected
+      row "Pear"
+    row "Bread"
+      disclosure "Bread" value="collapsed"`);
+const places = async () => {
+  const dots = await Promise.all((await app.getByRole('button', { name: 'Dot' }).all()).map(dot => dot.info()));
+  return JSON.stringify(dots.map(({ ref, frame }) => [ref, frame.x]).sort());
+};
+const before = await places();
+probe('swapDots');
+expect(await places()).toBe(before);
+await open('expandAll');
+expect(await text()).toMatch(/^  list \(\d+ of 54 rows\):\n    row "Fruit"/m);
+expect(await app.getByText('Roll 50').count()).toBe(0);
+probe('openMenu:', true);
+await expect(app.getByRole('menuitem')).toHaveCount(2);
+expect(await text()).toMatch(/^menu:\n  menuitem "Red" selected.*\n  menuitem "Green"$/);
+await throwsMatching(() => app.getByTestId('appkit.name').click({ timeout: 100 }), /behind an open menu/);
+probe('openMenu:', false);
+await expect(app.getByRole('searchbox')).toBeVisible();
+
+// ---- a web page isn't read, and says so
+objc.send(objc.send('NSBundle', 'bundleWithPath:', '/System/Library/Frameworks/WebKit.framework'), 'load');
+const web = objc.send(objc.send('WKWebView', 'alloc'), 'initWithFrame:', { x: 0, y: 0, width: 200, height: 50 });
+objc.send(objc.send(objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), 'contentView'), 'addSubview:', web);
+objc.send(web, 'loadHTMLString:baseURL:', '<title>A page</title><h1>Hello</h1>', null);
+await expect(app.getByText('A page')).toHaveValue("a web page, which isn't read in macOS apps so far");
+objc.send(web, 'removeFromSuperview');
+
+// ---- windows that are put away. The Dock would minimize one, and the app can't reach it (docs/macos.md)
+await open('putAway::', 'AppKit', 'minimize');
+expect(await text()).toContain('window "AppKit" (key):');
+await open('putAway::', '', 'hide');
+await shows('the hidden app', '(the app is hidden)');
+await open('putAway::', '', 'unhide');
+expect(await text()).toContain('window "AppKit" (key):');
+await open('putAway::', 'AppKit', 'close');
+await shows('the app without a window', '(no window is open)');
+expect(app.screen().width).toBe(0);
+await throwsMatching(() => expect(app.getByText('Note')).toBeVisible({ timeout: 100 }), /no element/);
+await open('openWindow:', 'glass');
+await shows('a window with one text', `
+window "Glass" (key):
+  text "Glass"`);

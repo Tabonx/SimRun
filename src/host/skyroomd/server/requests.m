@@ -194,7 +194,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
 // The actions on an app that work only with an iOS one, as an error calls them.
 static NSDictionary<NSString *, NSString *> *OfIOS(void) {
   return @{
-    @"front": @"a window in SkyRoom", @"system": @"what iOS does to an app", @"conditions": @"what an app runs under", @"screenshot": @"a screenshot",
+    @"front": @"a window in SkyRoom", @"system": @"what iOS does to an app", @"conditions": @"what an app runs under",
     @"inspect": @"the layer tree", @"pick": @"answering file pickers", @"webinspector": @"the web inspector",
   };
 }

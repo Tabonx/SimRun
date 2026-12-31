@@ -23,8 +23,6 @@ const showOptions = o => {
 const tapPoint = e => [e.tapPoint.x, e.tapPoint.y];
 const isTextbox = e => e.role === 'textbox' || e.role === 'searchbox';
 
-const roles = ['button', 'link', 'image', 'heading', 'text', 'textbox', 'searchbox', 'switch', 'slider', 'tab', 'key', 'element'];
-
 const levenshtein = (a, b) => {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
@@ -50,7 +48,10 @@ class Locator {
   }
   async _find() {
     await internal.ready();
-    const elements = await internal.collect();
+    let elements = await internal.collect();
+    if (this._query.role === 'menuitem' && !elements.some(e => e.role === 'menuitem')) {   // no menu is open
+      elements = await internal.collect({ menuBar: true });
+    }
     return { elements, found: this._select(elements) };
   }
   _narrow(suffix, f) {
@@ -298,9 +299,10 @@ class Locator {
 
   // Why nothing matches, if the element is behind an open menu or popover: { over, error }.
   _behind(action, elements) {
-    const over = elements.flatMap(e => e.groups).find(g => g.kind === 'menu' || g.kind === 'popover')?.kind;
+    const over = elements.flatMap(e => e.groups).find(g => ['menu', 'popover', 'sheet', 'dialog'].includes(g.kind))?.kind;
     const [e] = over ? this._select(native.ax.collect(true)) : [];
-    return e && { over, error: new Error(`${action}: ${this} is ${internal.describe(e)}, behind an open ${over}. app.press("Escape") closes the ${over}`) };
+    return e && { over, error: new Error(`${action}: ${this} is ${internal.describe(e)}, behind an open ${over}` +
+      (over === 'menu' || over === 'popover' ? `. app.press("Escape") closes the ${over}` : '')) };
   }
 
   _strictError(action, found) {
@@ -315,8 +317,9 @@ class Locator {
   // ". Similar: …" — elements whose name or identifier is close to what was asked for (any role), closest first.
   _suggestions(elements) {
     const { role, id } = this._query, text = id ?? this._query.text;
+    const look = role === 'menuitem' ? 'app.snapshot({ menuBar: true })' : 'app.snapshot()';
     if (typeof text !== 'string' || !text) {
-      return '. app.snapshot() shows what is on screen';
+      return `. ${look} shows what is on screen`;
     }
     const q = normalize(text).toLowerCase();
     const near = elements.map(e => {
@@ -325,7 +328,7 @@ class Locator {
       return { e, d: d + (role && e.role !== role ? 0.5 : 0) };
     }).filter(c => c.d <= Math.max(2, q.length * 0.4)).sort((a, b) => a.d - b.d);
     if (!near.length) {
-      return `. Nothing on screen has a similar ${id ? 'identifier' : 'name'}; app.snapshot() shows what is there`;
+      return `. Nothing on screen has a similar ${id ? 'identifier' : 'name'}; ${look} shows what is there`;
     }
     return `. Similar: ${near.slice(0, 5).map(c => internal.describe(c.e)).join(', ')}`;
   }
@@ -337,8 +340,8 @@ internal.locators = {
   // getByRole(role, { name, exact, selected, disabled }): roles as app.snapshot() shows them
   getByRole(role, { name, exact, selected, disabled } = {}) {
     role = role === 'searchfield' ? 'searchbox' : role;
-    if (!roles.includes(role)) {
-      throw new Error(`getByRole: there is no role ${show(role)}; the roles are ${roles.join(', ')}`);
+    if (!native.ax.roles.includes(role)) {
+      throw new Error(`getByRole: there is no role ${show(role)}; the roles are ${native.ax.roles.join(', ')}`);
     }
     return new Locator(`getByRole(${show(role)}${showOptions({ name, exact, selected, disabled })})`,
       els => els.filter(e => e.role === role && (name === undefined || matches(e.name, name, exact)) &&
@@ -376,7 +379,7 @@ internal.locators = {
       }
       const sig = internal.signatureOf(ref);
       return els.filter(e => internal.signature(e) === sig);
-    }, {});
+    }, { role: internal.roleOf(ref) });
   },
 };
 

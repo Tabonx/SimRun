@@ -24,11 +24,15 @@ id SRElementFor(NSString *ref) {
   return [gElementOf objectForKey:ref];
 }
 
-void SRMoveRef(id from, id to) {
+BOOL SRMoveRef(id from, id to) {
   NSString *ref = [gRefOf objectForKey:from];
+  if (!ref || [gRefOf objectForKey:to]) {
+    return NO;
+  }
   [gRefOf removeObjectForKey:from];
   [gRefOf setObject:ref forKey:to];
   [gElementOf setObject:to forKey:ref];
+  return YES;
 }
 
 BOOL SRAdoptRef(NSString *ref, NSString *old) {

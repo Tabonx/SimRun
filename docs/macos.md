@@ -37,6 +37,29 @@ appears.
   the user, and the open panel's also writes the app's preferences into the user's. So the app reaches only the services listed in
   `isolateMacApp`, which do none of that. A file panel answers that it was cancelled, the others with an error.
 
+## Looking at the app
+
+Scripts have the elements from `ax.m`, the pictures come from `picture.m`. Both work while the Mac is locked and its displays sleep.
+
+- **Coordinates:** frames, tap points, clips and pictures begin at the upper left corner of the rectangle around all visible windows,
+  which is also `app.screen()`. It moves when a window opens further left or up.
+- **Elements:** the library asks the app's objects as AppKit does when another process wants to know. An accessibility client can't be
+  used, for on a locked Mac it gets the application in place of each window.
+- **Waking SwiftUI:** SwiftUI makes its elements once an accessibility client has asked AppKit for anything, and leaves names out of
+  windows that were there before. The library asks for one attribute before the first window. Pictures, first responder and number of
+  layers of MacTest's screens are the same with and without it.
+- **Rows:** AppKit makes the element of a row, a segment or a column header anew for each look. So they are kept until the next look at
+  their window, and one with the same role, name and ID takes over the ref.
+- **Pictures:** `SLSHWCaptureWindowList` gives what the window server has composed, Liquid Glass included, without the shadows of windows but an alert's.
+  Gray is what no window covers. If there is no picture, an error says why. The app's main thread isn't needed.
+- **Idle:** the app is idle once `commitId` of its `CAContext`s stands still and no layer has a running animation. The blinking text
+  cursor doesn't count. What another process draws, such as a web page, isn't in it.
+- **Sleeping displays:** they stop every `CADisplayLink`, and AppKit's and SwiftUI's animations would never end. `ticks.m` runs such
+  links by a timer.
+- **Hidden and minimized:** an app that hides itself has no windows for a script. The Dock would minimize a window, and the app can't
+  reach it, so `miniaturize:` does nothing.
+- **Not read:** web pages, which are an element that says so, status items, and what a view draws without telling accessibility.
+
 ## The rest of the Mac
 
 - The app can't take a display, move the pointer, press keys in other apps, register a shortcut for all apps, read the screen, hide
