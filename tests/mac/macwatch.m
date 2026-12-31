@@ -63,6 +63,10 @@ int main(int argc, char **argv) {
       fprintf(out, "%s\n", what.UTF8String);
     }
   };
+  // each app on the Mac hears it, and none learns who said it: so one that only the watched app sends
+  [NSDistributedNotificationCenter.defaultCenter addObserverForName:[app stringByAppendingString:@".said"] object:nil queue:nil usingBlock:^(NSNotification *n) {
+    tell([NSString stringWithFormat:@"other apps hear from it: %@", n.object]);
+  }];
   int samples = 0, windows = 0;
   CFAbsoluteTime last = CFAbsoluteTimeGetCurrent(), gap = 0;
   UInt32 key = FreeKey();
@@ -138,7 +142,7 @@ int main(int argc, char **argv) {
       gap = MAX(gap, now - last);
       last = now;
       samples++;
-      usleep(2000);
+      CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.002, false);
     }
   }
   fprintf(out, "samples=%d gap=%.0fms windows=%d\n", samples, gap * 1000, windows);

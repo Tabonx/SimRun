@@ -14,6 +14,7 @@ skyroom build && skyroom relaunch MyApp -p my-task                        # afte
   settings but the appearance. The error says so.
 - **A relaunch** keeps the data, but not the screen: go back to it.
 - **What the app doesn't get:** an iCloud account, permissions, its extensions, sound. Everything it asks of these fails at once.
+  Distributed notifications (`DistributedNotificationCenter`) never arrive, not even its own, and nothing says so.
 - **Data:** a new profile starts empty, never with the user's data.
 
 ## In a script
@@ -41,7 +42,7 @@ skyroom build && skyroom relaunch MyApp -p my-task                        # afte
 ## Sizes, light and dark
 
 ```bash
-skyroom set MyApp -p my-task appearance=dark      # or run --set appearance=dark; without it the app looks as the user's Mac does
+skyroom set MyApp -p my-task appearance=dark      # or run --set appearance=dark; without it the app starts as the user's Mac looks
 skyroom capture -o /tmp/my-task/before --size 800x600 --size 1200x800 --set appearance=light,dark -f states.js -p my-task path/to/MyApp.app
 skyroom capture -o /tmp/my-task/after --against /tmp/my-task/before …the same…
 ```

@@ -36,6 +36,9 @@ appears.
 - Services of macOS draw for an app: file panels, the dialogs of a password and of Touch ID, permissions, notifications. They run as
   the user, and the open panel's also writes the app's preferences into the user's. So the app reaches only the services listed in
   `isolateMacApp`, which do none of that. A file panel answers that it was cancelled, the others with an error.
+- Every app on the Mac hears a distributed notification. AppKit posts some for each menu, beep and change of appearance, so the app
+  reaches no `distnoted`: it neither sends nor hears any, not even its own. The sandbox's `distributed-notification-post` would let
+  those without `userInfo` through.
 
 ## Looking at the app
 
@@ -55,7 +58,7 @@ Scripts have the elements from `ax.m`, the pictures come from `picture.m`. Both 
 - **Idle:** the app is idle once `commitId` of its `CAContext`s stands still and no layer has a running animation. The blinking text
   cursor doesn't count. What another process draws, such as a web page, isn't in it.
 - **Appearance:** `_HIMenuBarSetAppearanceOverride` is HIToolbox's own switch for one process. AppKit asks HIToolbox for the appearance of the
-  Mac, so nothing in the app is set. It would announce the change to all apps on the Mac: the library drops that and tells its own app.
+  Mac, so nothing in the app is set. The library tells the app of a change, as the notification for it doesn't come.
   The default `AppleInterfaceStyle` stays the user's.
 - **Sleeping displays:** they stop every `CADisplayLink`, and AppKit's and SwiftUI's animations would never end. `ticks.m` runs such
   links by a timer.
