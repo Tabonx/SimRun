@@ -50,6 +50,12 @@ start $PROFILE-3 $user_home/Library/Preferences $TMP
 is $PROFILE-3 "'read:', '$user_home/Library/Preferences'" "Operation not permitted"
 is $PROFILE-3 "'read:', '$TMP'" "read"
 
+# the space that macOS would make for a file, without which apps refuse to save. It changes meanwhile
+probe $PROFILE "'space'"
+space=$(osascript -l JavaScript -e 'ObjC.import("Foundation"); const v = Ref();
+  $.NSURL.fileURLWithPath("/Users").getResourceValueForKeyError(v, $.NSURLVolumeAvailableCapacityForImportantUsageKey, null); v[0].js')
+(( space > 0 && $(<$TMP/out) > space * 0.8 && $(<$TMP/out) < space * 1.2 )) || fail "the free space isn't about $space"
+
 # what services of macOS would keep in the user's home
 cp /System/Library/Fonts/Supplemental/Arial.ttf $TMP/font.ttf
 is $PROFILE "'registerFont:', '$TMP/font.ttf'" "registered true, as the app's true"
