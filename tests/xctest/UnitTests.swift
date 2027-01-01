@@ -281,6 +281,24 @@ private func crashOnAnotherThread() async throws {
     try await Task.sleep(for: .seconds(5))
 }
 
+@objc(RenamedTests) final class TestsWithAnotherNameInObjectiveC: XCTestCase {
+    func testPasses() {}
+
+    func testCrashes() throws {
+        try XCTSkipUnless(together == "renamed")
+        fatalError("crash on purpose")
+    }
+}
+
+@objc(NamesakeTests) final class NamesakeTests: XCTestCase {
+    static var runs = 0
+
+    func testRunsOnce() {
+        Self.runs += 1
+        XCTAssertEqual(Self.runs, 1)
+    }
+}
+
 @Suite("Another name") struct NamedTests {
     struct Nested {
         @Test("By its number", arguments: [1, 2]) func takes(number: Int) {}

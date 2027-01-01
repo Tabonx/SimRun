@@ -3,6 +3,8 @@
 #import "xctest.h"
 #import "spi.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <mach-o/dyld.h>
+#import <mach-o/getsect.h>
 #import <objc/runtime.h>
 
 @interface DTXRemoteInvocationReceipt : NSObject
@@ -25,7 +27,6 @@ static id MakeConfiguration(void) {
   NSDictionary *plan = SRTestPlan();
   id c = [NSClassFromString(@"XCTestConfiguration") new];
   [c setTestBundleURL:[NSURL fileURLWithPath:plan[@"bundle"]]];
-  [c setProductModuleName:plan[@"module"]];
   [c setReportResultsToIDE:YES];
   [c setTestsDrivenByIDE:YES];
   [c setReportActivities:YES];
@@ -49,10 +50,12 @@ static id MakeConfiguration(void) {
   return c;
 }
 
-// Whether `names` has the test or a suite it is in. Swift's tests are called Suite/test(), which people type without ().
+// Whether `names` has the test or a suite it is in. Swift's tests are called Suite/test(), which people type without (). XCTest's list leaves
+// it out too if Objective-C has another name for the class, but its reports don't.
 static BOOL Names(NSArray<NSString *> *names, NSString *test) {
+  NSString *called = [test stringByAppendingString:@"()"];
   for (NSString *name in names) {
-    if ([test isEqualToString:name] || [test isEqualToString:[name stringByAppendingString:@"()"]] || [test hasPrefix:[name stringByAppendingString:@"/"]]) {
+    if ([@[ test, called ] containsObject:name] || [test isEqualToString:[name stringByAppendingString:@"()"]] || [test hasPrefix:[name stringByAppendingString:@"/"]]) {
       return YES;
     }
   }
@@ -110,6 +113,79 @@ static NSArray *Selected(NSArray *all) {
   return mine;
 }
 
+static const void *Target(const int32_t *offset) {   // of a relative pointer, which may go through another
+  const char *to = (const char *)offset + (*offset & ~1);
+  return *offset & 1 ? *(const void *const *)to : to;
+}
+// The product's, and those of the types in the images that aren't the system's. After its flags each type has the offset of what it is in, and
+// a module, the outermost, that of its name next. __C is Swift's for the types of Objective-C.
+static NSSet<NSString *> *Modules(void) {
+  NSMutableSet *modules = [NSMutableSet setWithObjects:SRTestPlan()[@"module"], @"__C", nil];
+  for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+    const struct mach_header_64 *image = (const void *)_dyld_get_image_header(i);
+    unsigned long size = 0;
+    const int32_t *types = image->flags & MH_DYLIB_IN_CACHE ? NULL : (const void *)getsectiondata(image, "__TEXT", "__swift5_types", &size);
+    for (unsigned long n = 0; n < size / sizeof(*types); n++) {
+      const int32_t *context = Target(&types[n]);
+      while (context && (*context & 0x1f)) {
+        context = Target(&context[1]);
+      }
+      if (context) {
+        [modules addObject:@((const char *)&context[2] + context[2])];
+      }
+    }
+  }
+  return modules;
+}
+static NSArray *OfSwiftTesting(NSArray *tests) {
+  return [tests filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id test, id b) {
+    return ![test isContainer] && ![test usesClassAndMethodSemantics];
+  }]];
+}
+// What has XCTest run `tests` of `all`. It leaves the module out of their names. Asked for such a name alone it runs none of Swift Testing's,
+// and of two classes only one. So it is asked for the name in every module, and ignores those that have no such test. One identifier, which
+// Xcode uses too, stands for all of Swift Testing's.
+static id ToRun(NSArray *tests, NSArray *all) {
+  Class identifier = NSClassFromString(@"XCTTestIdentifier");
+  NSArray<NSString *> *modules = Modules().allObjects;
+  NSArray *swift = OfSwiftTesting(tests);
+  NSMutableArray *run = [NSMutableArray array];
+  if (swift.count && swift.count == OfSwiftTesting(all).count) {
+    [run addObject:[[identifier alloc] initWithSwiftTestingStringRepresentation:@"__SwiftTestingParallelizationPlaceholderIdentifier"]];
+    swift = @[];
+  }
+  for (id test in swift) {
+    for (NSString *module in modules) {
+      [run addObject:[[identifier alloc] initWithSwiftTestingStringRepresentation:[NSString stringWithFormat:@"%@.%@", module, Identifier(test)]]];
+    }
+  }
+  NSMutableDictionary<NSString *, NSArray *> *modulesOf = [NSMutableDictionary dictionary];   // one for each class that has the name
+  for (id test in tests) {
+    if (![test usesClassAndMethodSemantics]) {
+      continue;
+    }
+    NSString *name = ((NSArray *)[test components]).firstObject;
+    if (!modulesOf[name]) {
+      NSMutableDictionary *classes = [NSMutableDictionary dictionary];
+      for (NSString *module in modules) {
+        Class class = NSClassFromString([NSString stringWithFormat:@"%@.%@", module, name]);
+        if (class) {
+          classes[NSStringFromClass(class)] = module;
+        }
+      }
+      modulesOf[name] = classes.allValues;
+    }
+    NSArray *with = modulesOf[name];
+    for (NSString *module in with.count > 1 ? with : @[]) {
+      [run addObject:[[identifier alloc] initWithStringRepresentation:[NSString stringWithFormat:@"%@.%@", module, Identifier(test)] preserveModulePrefix:YES]];
+    }
+    if (with.count < 2) {
+      [run addObject:test];
+    }
+  }
+  return [[NSClassFromString(@"XCTTestIdentifierSet") alloc] initWithArray:run];
+}
+
 // ---------------------------------------------------------------- reports
 @interface SRIDE : NSObject
 @end
@@ -135,14 +211,14 @@ static NSArray *Selected(NSArray *all) {
 - (void)driveTests {
   id options = [[NSClassFromString(@"XCTTestEnumerationOptions") alloc] initWithIncludeAllTestIdentifiers:YES includeParallelizableTestIdentifierGroups:NO];
   [[_session _IDE_enumerateTests:options] handleCompletion:^(id result, NSError *error) {
-    NSArray *tests = Selected([[result allTestIdentifiers] sortedIdentifiers]);
+    NSArray *all = [[result allTestIdentifiers] sortedIdentifiers], *tests = Selected(all);
     if (error) {
       SREmit(@{ @"event": @"error", @"message": error.localizedDescription });
     } else if ([SRTestPlan()[@"list"] boolValue]) {
       SREmit(@{ @"event": @"list", @"tests": [[tests valueForKey:@"identifierString"] sortedArrayUsingSelector:@selector(compare:)] });
     } else if (tests.count) {
-      id set = [[NSClassFromString(@"XCTTestIdentifierSet") alloc] initWithArray:tests];
-      [[self->_session _IDE_executeTestsWithIdentifiersToRun:set identifiersToSkip:[NSClassFromString(@"XCTTestIdentifierSet") new]]
+      SREmit(@{ @"event": @"selected", @"tests": [tests valueForKey:@"identifierString"] });
+      [[self->_session _IDE_executeTestsWithIdentifiersToRun:ToRun(tests, all) identifiersToSkip:[NSClassFromString(@"XCTTestIdentifierSet") new]]
           handleCompletion:^(id value, NSError *e) {
             [self->_session _IDE_shutdown];
           }];

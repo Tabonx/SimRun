@@ -21,7 +21,6 @@ static inline NSError *SRRefusal(NSString *message) {
 - (void)setTestsMustRunOnMainThread:(BOOL)on;
 - (void)setInitializeForUITesting:(BOOL)on;
 - (void)setInProcessParallelizationEnabled:(BOOL)on;
-- (void)setProductModuleName:(NSString *)name;
 - (void)setSessionIdentifier:(NSUUID *)identifier;
 - (void)setTargetApplicationPath:(NSString *)path;
 - (void)setTargetApplicationBundleID:(NSString *)identifier;
@@ -40,7 +39,8 @@ static inline NSError *SRRefusal(NSString *message) {
 - (NSArray *)argumentIDs;
 - (BOOL)isContainer;
 - (BOOL)representsBundle;
-- (id)initWithStringRepresentation:(NSString *)string;
+- (BOOL)usesClassAndMethodSemantics;
+- (id)initWithStringRepresentation:(NSString *)string preserveModulePrefix:(BOOL)module;
 - (id)initWithSwiftTestingStringRepresentation:(NSString *)string;
 - (id)initWithArray:(NSArray *)identifiers;
 // XCTestCaseRunConfiguration, XCTTraits
