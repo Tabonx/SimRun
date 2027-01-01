@@ -105,9 +105,9 @@ static void TransactionOrderWindowGroup(void *transaction, uint32_t window, int 
   SLSTransactionOrderWindowGroup(transaction, window, order, other);
   SLSTransactionAddWindowToSpaceAndRemoveFromSpaces(transaction, window, gSpace, 7);
 }
+// Else the window server puts it below the last one that came to the front in the app the user is in, and so below others of its own app.
 static void TransactionOrderWindowGroupFrontConditionally(void *transaction, uint32_t window, uint64_t since) {
-  SLSTransactionOrderWindowGroupFrontConditionally(transaction, window, since);
-  SLSTransactionAddWindowToSpaceAndRemoveFromSpaces(transaction, window, gSpace, 7);
+  TransactionOrderWindowGroup(transaction, window, 1, 0);
 }
 SR_INTERPOSE(TransactionOrderWindow, SLSTransactionOrderWindow)
 SR_INTERPOSE(TransactionOrderWindowGroup, SLSTransactionOrderWindowGroup)

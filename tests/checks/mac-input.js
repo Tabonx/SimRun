@@ -1,5 +1,5 @@
 // check: app=MacTest timeout=240 any-runtime macos
-// check: covers=src/mac/input.m,src/mac/ax.m,src/mac/menus.m,src/mac/leave.m,src/mac/focus.m,src/mac/platform.m,src/script/js/,tests/apps/mactest/
+// check: covers=src/mac/input.m,src/mac/hide.m,src/mac/ax.m,src/mac/menus.m,src/mac/leave.m,src/mac/focus.m,src/mac/platform.m,src/script/js/,tests/apps/mactest/
 // What a script does in a macOS app, by what the app says came of it (tests/apps/mactest/Input.swift), and how an action fails that can't be done.
 
 const probe = (method, ...args) => objc.send('Probe', method, ...args);
@@ -263,6 +263,10 @@ const over = get('window', 'Cover');
 await open('cover:', 'Input');
 await canvas.tap();
 await expect(did).toHaveText('click');
+await over.tap();
+objc.send(objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), 'orderFrontRegardless');   // also over the window of the app the user is in
+await canvas.click({ clickCount: 2 });
+await expect(did).toHaveText('click 2');
 await over.tap();
 expect((await app.snapshot()).startsWith('window "Cover" (key')).toBe(false);   // empty, so it is an element
 expect((await app.ax.elements())[0].name).toBe('Cover');
