@@ -28,6 +28,8 @@ things that it says failed, each has to say so. The first five such checks run o
 or `skyroom stop` took over a minute, makes `tests/check.py` exit 3 if nothing failed. Run those checks again once the Mac has less to do.
 If they stay undecided, the server is broken.
 
+A run that is interrupted sums up the checks that had ended and says how many had not. It exits 130, or 143 after a SIGTERM.
+
 All runs on a Mac share its slots, one for each core and at most one for every 2 GB of memory, and a check takes one. So two
 suites at once take longer instead of failing. A check's time limit starts when it has its slot.
 

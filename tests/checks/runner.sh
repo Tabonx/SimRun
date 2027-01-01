@@ -286,6 +286,20 @@ esac
             write(f'tests/checks/{script}.sh', script_text.replace('check:', 'check: macos'))
             self.assertEqual(self.check(script)[0], 0)
 
+    def test_an_interrupted_run_tells_what_it_has(self):
+        for ends in signal.SIGINT, signal.SIGTERM:
+            write('build/check-times.json', '{"broken": 3, "right": 2, "doc-links": 1}')
+            write('tests/checks/right.sh', f'touch $ROOT/started-{ends}; exec sleep 60\n')
+            heard = 'check.signal.signal(check.signal.SIGINT, check.signal.default_int_handler)'   # a job of a shell ignores it
+            with subprocess.Popen(**self.command('-j', '1', 'broken', 'right', 'doc-links', setup=heard), stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as run:
+                self.wait_for(f'{ROOT}/started-{ends}', run)
+                run.send_signal(ends)
+                output = run.communicate(timeout=30)[0]
+            self.assertEqual(run.returncode, 128 + ends, output)
+            self.assertRegex(output, r'(?m)^FAIL  broken: exit status 3, see ')
+            self.assertRegex(output, r'(?m)^INTERRUPTED, 2 unfinished: 0 ok, 1 failed, ')
+            self.assertNotIn('Traceback', output)
+
     def flaky(self):
         with open(os.path.join(ROOT, 'build/flaky-checks.log')) as f:
             return f.read()
