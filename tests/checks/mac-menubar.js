@@ -24,6 +24,8 @@ menubar:
   button "MACTEST"`;
 expect((await text()).slice(-bar.length)).toBe(bar);
 
+expect(await button('Mail').hover().catch(String)).toContain('has no place for the pointer');
+
 // ---- a menu
 await button('Mail').tap();
 expect(await text()).toBe(`menu:

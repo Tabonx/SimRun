@@ -132,6 +132,7 @@ const app = Object.freeze(internal.named(internal.trackAll({
   clock: Object.freeze(internal.trackAll(internal.clock, 'app.clock')),
   // what Playwright calls differently (playwright.js)
   ...internal.page,
+  ...(internal.mouse && { mouse: Object.freeze(internal.trackAll(internal.mouse, 'app.mouse')) }),
 }, 'app'), 'app'));
 internal.page.app = app;
 

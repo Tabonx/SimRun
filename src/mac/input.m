@@ -19,7 +19,8 @@ static NSEventType gPressed;                    // the button that is, by the ev
 static NSUInteger gClicks;
 static NSInteger gNumber;
 static __weak NSWindow *gUnder;                 // the window in which it went down
-static int gUntaken;                            // of its going down and up, what no view took
+static NSPoint gStart;                          // where
+static int gSent = 2, gUntaken, gUndragged;     // of its going down, its drags and its going up, all and what no view took, and the drags among that
 static BOOL gRecognized;                        // the app has a gesture recognizer there, which takes nothing from the views
 
 static NSString *gNothing;
@@ -53,6 +54,7 @@ static void Asked(NSResponder *last, SEL action) {   // it goes from one respond
   }
 }
 
+static NSWindow *WindowBelow(NSInteger number, NSPoint point);
 // The user's pointer, buttons and modifier keys are none of the app's business: it runs beside what they do.
 void SRMacTakeInput(void) {
   Class event = object_getClass(NSEvent.class);
@@ -68,6 +70,9 @@ void SRMacTakeInput(void) {
     }
     return gPressed == NSEventTypeLeftMouseDown ? 1 : gPressed == NSEventTypeRightMouseDown ? 2 : 0;
   });
+  SRMacReplace(object_getClass(NSWindow.class), @selector(windowNumberAtPoint:belowWindowWithWindowNumber:), ^NSInteger(Class c, NSPoint point, NSInteger number) {
+    return WindowBelow(number, point).windowNumber;
+  });
   SRMacReplace(NSWindow.class, @selector(mouseLocationOutsideOfEventStream), ^NSPoint(NSWindow *w) {
     return [w convertPointFromScreen:gPointer];
   });
@@ -75,7 +80,11 @@ void SRMacTakeInput(void) {
     if (action == @selector(keyDown:)) {
       NothingTook(NSApp.currentEvent);
     }
-    gUntaken += action == @selector(mouseDown:) || action == @selector(mouseUp:) || action == @selector(rightMouseDown:) || action == @selector(rightMouseUp:);
+    gUntaken += action == @selector(mouseDown:) || action == @selector(mouseDragged:) || action == @selector(mouseUp:) || action == @selector(rightMouseDown:) || action == @selector(rightMouseUp:);
+    gUndragged += action == @selector(mouseDragged:);
+    if (action == @selector(scrollWheel:)) {
+      gNothing = @"nothing in the app scrolls there";
+    }
   });
   // What makes text of its keys keeps to itself that it has nothing for one: it asks for noop:, or for a command or text that nobody takes.
   SEL command = @selector(doCommandBySelector:), insert = @selector(insertText:);
@@ -126,13 +135,17 @@ NSPoint SRMacOnScreen(CGPoint p) {
   CGPoint origin = SRMacBounds().origin;
   return NSMakePoint(p.x + origin.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y - origin.y);
 }
-static NSWindow *WindowUnder(NSPoint point) {
+static NSWindow *WindowBelow(NSInteger number, NSPoint point) {   // 0: the front one there
   for (NSWindow *window in SRMacWindows()) {
-    if (!window.ignoresMouseEvents && NSPointInRect(point, window.frame)) {
+    if (!number && !window.ignoresMouseEvents && NSPointInRect(point, window.frame)) {
       return window;
     }
+    number = window.windowNumber == number ? 0 : number;
   }
   return nil;
+}
+static NSWindow *WindowUnder(NSPoint point) {
+  return WindowBelow(0, point);
 }
 static __weak NSWindow *gAimed;   // at this point, whatever is in front of it there
 static NSPoint gAt;
@@ -163,6 +176,97 @@ static void PostMouse(NSEventType type, BOOL down) {
   gMoved = CGSizeZero;
   [NSApp postEvent:[NSEvent eventWithCGEvent:more] atStart:NO];
 }
+// The window server tells an app when the pointer comes into a window or leaves it. AppKit knows the tracking areas in it.
+static id TrackingAreas(NSWindow *window) {   // nil: this macOS has them in another way
+  id areas = window ? object_getIvar(window, class_getInstanceVariable(NSWindow.class, "_trackingAreaManager")) : nil;
+  return [areas respondsToSelector:@selector(_structuralRegionID)] ? areas : nil;
+}
+static void Cross(NSWindow *window, NSEventType type) {
+  if (TrackingAreas(window)) {
+    [NSApp postEvent:[NSEvent enterExitEventWithType:type location:[window convertPointFromScreen:gPointer] modifierFlags:gHeld timestamp:NSProcessInfo.processInfo.systemUptime
+                                        windowNumber:window.windowNumber context:nil eventNumber:0 trackingNumber:[TrackingAreas(window) _structuralRegionID] userData:NULL]
+             atStart:NO];
+  }
+}
+// A window is moved by the window server, which knows where it can be taken by. It tells the app nothing of the drag.
+extern CFTypeRef SLSGetDragRegionLegacy(uint32_t window);
+extern bool CGRegionContainsPoint(CFTypeRef region, CGPoint p);
+extern int SLSPackagesDragWindowRelativeToMouse(int cid, uint32_t window, uint32_t options, double x, double y);
+static __weak NSWindow *gDragged;
+static NSPoint gGrip;   // where in it
+static void DragBy(NSWindow *window, NSPoint point) {
+  gDragged = window;
+  gGrip = NSMakePoint(point.x - window.frame.origin.x, point.y - window.frame.origin.y);
+}
+static int DragWindow(int cid, uint32_t window, uint32_t options, double x, double y) {
+  DragBy([NSApp windowWithWindowNumber:window], gPointer);
+  return 0;
+}
+SR_INTERPOSE(DragWindow, SLSPackagesDragWindowRelativeToMouse)
+static BOOL IsTakenBy(NSWindow *window, NSPoint point) {
+  CFTypeRef region = SLSGetDragRegionLegacy((uint32_t)window.windowNumber);   // the window's own
+  return region && CGRegionContainsPoint(region, CGPointMake(point.x - window.frame.origin.x, NSMaxY(window.frame) - point.y));
+}
+static BOOL gHovers;   // something has moved the pointer without a click
+static __weak NSWindow *gInside;
+static void Move(NSPoint point) {
+  gMoved = gPointer.x > -10000 ? CGSizeMake(round(point.x) - round(gPointer.x), round(gPointer.y) - round(point.y)) : CGSizeZero;
+  gPointer = point;
+  if (gPressed) {
+    PostMouse(gPressed == NSEventTypeLeftMouseDown ? NSEventTypeLeftMouseDragged : NSEventTypeRightMouseDragged, YES);
+    return;
+  }
+  NSWindow *window = WindowUnder(point);
+  if (window != gInside) {
+    Cross(gInside, NSEventTypeMouseExited);
+    Cross(window, NSEventTypeMouseEntered);
+    gInside = window;
+  }
+  if (window) {
+    gUnder = window;
+    PostMouse(NSEventTypeMouseMoved, NO);
+  }
+}
+static void Hover(NSPoint point) {
+  NSWindow *window = WindowUnder(point);
+  gNothing = nil;
+  gHovers = YES;
+  if (window && !TrackingAreas(window)) {
+    SRMacRefused(@"SkyRoom doesn't know how this version of macOS tells the window of the pointer");
+  } else {
+    if (gInside) {   // AppKit notices that the pointer leaves a tooltip's place only once it has moved there
+      Move(NSMakePoint(gPointer.x + 1, gPointer.y));
+    }
+    Move(point);
+  }
+}
+static void Drag(NSPoint point) {
+  gDrags = YES;
+  if (gPressed && gDragged) {
+    gPointer = point;
+    gRecognized = YES;
+    [gDragged setFrameOrigin:NSMakePoint(point.x - gGrip.x, point.y - gGrip.y)];
+  } else if (gPressed) {
+    gSent++;
+    Move(point);
+  }
+}
+static BOOL Wheel(NSPoint point, int dx, int dy, int phase) {
+  NSWindow *window = WindowUnder(point);
+  CGPoint p = CGPointMake(point.x, NSMaxY(NSScreen.screens.firstObject.frame) - point.y);
+  CGEventRef event = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, dy, dx);
+  CGEventSetLocation(event, p);
+  CGEventSetFlags(event, (CGEventFlags)gHeld);
+  CGEventSetIntegerValueField(event, 51, window.windowNumber);   // what AppKit takes it from
+  CGEventSetWindowLocation(event, CGPointMake(point.x - window.frame.origin.x, NSMaxY(window.frame) - point.y));
+  CGEventSetIntegerValueField(event, kCGScrollWheelEventScrollPhase, phase);
+  gNothing = nil;
+  if (window) {
+    [NSApp postEvent:[NSEvent eventWithCGEvent:event] atStart:NO];
+  }
+  CFRelease(event);
+  return window != nil;
+}
 // Split views, scroll views and lists have their own, whose action is the system's. SwiftUI has an object for each that an app gives it.
 static BOOL IsOfTheApp(NSGestureRecognizer *recognizer) {
   id target = recognizer.target;
@@ -181,12 +285,15 @@ static void PressMouse(NSWindow *window, NSPoint point, NSEventType down, NSUInt
     return;
   }
   SRMacRaise(window);
+  DragBy(down == NSEventTypeLeftMouseDown && IsTakenBy(window, point) ? window : nil, point);
+  gStart = point;
   gPressed = down;
   gClicks = clicks;
   gDrags = NO;
   gNumber++;
   gNothing = nil;
-  gUntaken = 0;
+  gUntaken = gUndragged = 0;
+  gSent = 2;   // it and the release
   gRecognized = NO;
   for (NSView *view = ViewUnder(window, point); view; view = view.superview) {
     for (NSGestureRecognizer *recognizer in view.gestureRecognizers) {
@@ -431,11 +538,26 @@ void SRMacInstallInput(JSValue *ui) {
     if (clicks > 1 && window != gUnder) {
       return SRThrow([NSString stringWithFormat:@"after the first click another window is at (%g, %g)", x, y]);
     }
+    if (gHovers && clicks == 1) {   // it comes along
+      Move(point);
+    }
     PressMouse(window, point, [button isEqual:@"right"] ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown, clicks);
     return nil;
   };
   ui[@"release"] = ^{
     ReleaseMouse();
+  };
+  // drag(dx, dy): the pointer goes that far from where the mouse went down; x, y would change with the windows
+  ui[@"drag"] = ^JSValue *(double dx, double dy) {
+    Drag(NSMakePoint(gStart.x + dx, gStart.y - dy));
+    return gPressed ? nil : SRThrow(@"the mouse isn't down: an item in the menu bar has only opened");
+  };
+  ui[@"move"] = ^(double x, double y) {
+    Hover(SRMacOnScreen(CGPointMake(x, y)));
+  };
+  // wheel(dx, dy): at the pointer, in points, to the right and down; false if it is over no window
+  ui[@"wheel"] = ^BOOL(double dx, double dy) {
+    return Wheel(gPointer, -round(dx), -round(dy), 0);
   };
   ui[@"key"] = ^(uint32_t usage, BOOL down) {
     Key(usage, down);
@@ -458,11 +580,18 @@ void SRMacInstallInput(JSValue *ui) {
   ui[@"nothing"] = ^JSValue *(void) {
     return SRToJS(gNothing);
   };
-  // missed(): whether a click went through the whole window and nothing took it, once for each
+  // missed(): whether a click or a drag went through the whole window and nothing took it, once for each
   ui[@"missed"] = ^BOOL(void) {
-    BOOL missed = gUntaken > 1 && !gRecognized;
+    BOOL missed = gUntaken >= gSent && !gRecognized;
     gUntaken = 0;
     return missed;
+  };
+  // undragged(): whether nothing took any of the moves of a drag
+  ui[@"undragged"] = ^BOOL(void) {
+    return gUndragged && gUndragged == gSent - 2 && !gRecognized;
+  };
+  ui[@"inMenu"] = ^BOOL(void) {
+    return SRMacOpenMenu() != nil;
   };
   ui[@"handlingInput"] = ^BOOL(void) {
     return IsWaiting();
@@ -508,94 +637,26 @@ id SRMacTestElementAt(CGPoint p) {
   }
   return found;
 }
-// The window server tells an app when the pointer comes into a window or leaves it. AppKit knows the tracking areas in it.
-static id TrackingAreas(NSWindow *window) {   // nil: this macOS has them in another way
-  id areas = window ? object_getIvar(window, class_getInstanceVariable(NSWindow.class, "_trackingAreaManager")) : nil;
-  return [areas respondsToSelector:@selector(_structuralRegionID)] ? areas : nil;
-}
-static void Cross(NSWindow *window, NSEventType type) {
-  if (TrackingAreas(window)) {
-    [NSApp postEvent:[NSEvent enterExitEventWithType:type location:[window convertPointFromScreen:gPointer] modifierFlags:gHeld timestamp:NSProcessInfo.processInfo.systemUptime
-                                        windowNumber:window.windowNumber context:nil eventNumber:0 trackingNumber:[TrackingAreas(window) _structuralRegionID] userData:NULL]
-             atStart:NO];
-  }
-}
-// A window is moved by the window server, which knows where it can be taken by. It tells the app nothing of the drag.
-extern CFTypeRef SLSGetDragRegionLegacy(uint32_t window);
-extern bool CGRegionContainsPoint(CFTypeRef region, CGPoint p);
-extern int SLSPackagesDragWindowRelativeToMouse(int cid, uint32_t window, uint32_t options, double x, double y);
-static __weak NSWindow *gDragged;
-static NSPoint gGrip;   // where in it
-static void DragBy(NSWindow *window, NSPoint point) {
-  gDragged = window;
-  gGrip = NSMakePoint(point.x - window.frame.origin.x, point.y - window.frame.origin.y);
-}
-static int DragWindow(int cid, uint32_t window, uint32_t options, double x, double y) {
-  DragBy([NSApp windowWithWindowNumber:window], gPointer);
-  return 0;
-}
-SR_INTERPOSE(DragWindow, SLSPackagesDragWindowRelativeToMouse)
-static BOOL IsTakenBy(NSWindow *window, NSPoint point) {
-  CFTypeRef region = SLSGetDragRegionLegacy((uint32_t)window.windowNumber);   // the window's own
-  return region && CGRegionContainsPoint(region, CGPointMake(point.x - window.frame.origin.x, NSMaxY(window.frame) - point.y));
-}
-static void Move(NSPoint point) {
-  gMoved = gPointer.x > -10000 ? CGSizeMake(round(point.x) - round(gPointer.x), round(gPointer.y) - round(point.y)) : CGSizeZero;
-  gPointer = point;
-  static __weak NSWindow *inside;
-  NSWindow *window = WindowUnder(point);
-  if (!gPressed && window != inside) {
-    Cross(inside, NSEventTypeMouseExited);
-    Cross(window, NSEventTypeMouseEntered);
-    inside = window;
-  }
-  PostMouse(!gPressed ? NSEventTypeMouseMoved : gPressed == NSEventTypeLeftMouseDown ? NSEventTypeLeftMouseDragged : NSEventTypeRightMouseDragged, gPressed != 0);
-}
 void SRMacTestMove(CGPoint p) {
-  gUnder = WindowUnder(FromTop(p)) ?: gUnder;
-  if (gUnder && !TrackingAreas(gUnder)) {
-    SRMacRefused(@"SkyRoom doesn't know how this version of macOS tells the window of the pointer");
-  } else if (gUnder) {
-    Move(FromTop(p));
-  }
+  Hover(FromTop(p));
 }
 BOOL SRMacTestPress(CGPoint p, BOOL right, NSUInteger clicks) {
   NSPoint point = FromTop(p);
   NSWindow *window = WindowUnder(point);
   if (window) {
-    gUnder = window;
     if (clicks == 1) {
       Move(point);
     }
-    DragBy(!right && IsTakenBy(window, point) ? window : nil, point);
     PressMouse(window, point, right ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown, clicks);
   }
   return window != nil;
 }
 BOOL SRMacTestDrag(CGPoint p) {
-  NSPoint point = FromTop(p);
-  gDrags = YES;
-  if (gPressed && gDragged) {
-    gPointer = point;
-    [gDragged setFrameOrigin:NSMakePoint(point.x - gGrip.x, point.y - gGrip.y)];
-  } else if (gPressed) {
-    Move(point);
-  }
+  Drag(FromTop(p));
   return gPressed != 0;
 }
 BOOL SRMacTestScroll(CGPoint p, int dx, int dy, int phase) {
-  NSWindow *window = WindowUnder(FromTop(p));
-  CGEventRef event = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, dy, dx);
-  CGEventSetLocation(event, p);
-  CGEventSetFlags(event, (CGEventFlags)gHeld);
-  CGEventSetIntegerValueField(event, 51, window.windowNumber);   // what AppKit takes it from
-  CGEventSetWindowLocation(event, CGPointMake(p.x - window.frame.origin.x, NSMaxY(window.frame) - FromTop(p).y));
-  CGEventSetIntegerValueField(event, kCGScrollWheelEventScrollPhase, phase);
-  if (window) {
-    [NSApp postEvent:[NSEvent eventWithCGEvent:event] atStart:NO];
-  }
-  CFRelease(event);
-  return window != nil;
+  return Wheel(FromTop(p), dx, dy, phase);
 }
 NSString *SRMacTestRefused(void) {
   NSString *refused = gRefused;

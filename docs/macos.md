@@ -87,9 +87,11 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 
 - **Right click:** AppKit's own `mouseEventWithType:` gives it button number 0, and SwiftUI takes it for a left click. The library sets
   the number.
-- **Moves, drags and scrolling** are for UI tests only. The window server reports only that the pointer comes into a window or leaves it, as
-  an event with the number of the window's region, and AppKit finds the tracking areas in it. A scroll event needs its window and the place in
-  it besides the one on the display.
+- **Moves and scrolling:** the window server reports only that the pointer comes into a window or leaves it, as an event with the number of
+  the window's region, and AppKit finds the tracking areas in it. A scroll event needs its window and the place in it besides the one on
+  the display.
+- **Tooltips:** AppKit asks the window server which window is under the pointer, and gets the answer from `input.m`. The place of a tooltip
+  becomes a tracking area only when it is shown, and counts from the next move. So the pointer moves by a point before it leaves.
 - **A window taken by its title bar** is moved by the window server, and the app gets no event of it. So `input.m` asks the window server
   for the region that it is taken by, and moves it itself. An app's own `performDrag(with:)` comes to the same.
 - **Keyboard:** AppKit matches the shortcuts of menus against the user's keyboard, on which "1" may need shift. So the app is told that
@@ -98,9 +100,10 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 - **Menus:** an item is performed without opening the menu, after the update that AppKit does before it opens one. An open menu runs its
   own event loop. Scripts go on in it, for they run in the common modes.
 - **Windows:** one behind another comes to the front before a click. If another window is still at the point, the click fails.
-- **What nothing took:** a key or a click that goes through all responders to `noResponderFor:`, a key that a text view drops, and a call
-  that `leave.m` refuses are an error of the action. A click on a text or an image that nothing took is only a warning. If something drawn
-  over a button takes the click itself, the script isn't told: SwiftUI draws both in one view.
+- **What nothing took:** a key, a click, a drag or the wheel that goes through all responders to `noResponderFor:`, a key that a
+  text view drops, and a call that `leave.m` refuses are an error of the action. A click on a text or an image that nothing took
+  is only a warning. If something drawn over a button takes the click itself, the script isn't told: SwiftUI draws both in one
+  view.
 
 ## The rest of the Mac
 

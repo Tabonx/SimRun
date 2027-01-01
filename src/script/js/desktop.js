@@ -28,8 +28,87 @@ internal.tapAt = async (x, y, hold = 50, { button = 'left', modifiers = [], clic
   }
 };
 
-internal.swipe = () => {
-  throw new Error("a macOS app takes no swipes or drags from a script so far. app.scrollTo(locator) and scrollToEnd() scroll");
+const taken = async what => {
+  await new Promise(resolve => native.ui.afterKeys(resolve));
+  const why = native.ui.nothing();
+  if (why) {
+    throw new Error(`${what}: ${why}`);
+  }
+};
+
+const begin = what => {
+  if (native.ui.inMenu()) {
+    throw new Error(`${what}: a menu is open. app.press("Escape") closes it`);
+  }
+  internal.stir();
+};
+
+internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 50) => {
+  if (![x0, y0, x1, y1].every(Number.isFinite)) {
+    throw new TypeError(`a drag takes points on the screen, not ${internal.formatJSON([x0, y0, x1, y1])}`);
+  }
+  begin('drag');
+  native.ui.press(x0, y0, 'left', 1);
+  try {
+    await new Promise(resolve => native.ui.afterKeys(resolve));
+    await internal.sleep(hold);
+    const steps = Math.max(2, Math.round(duration / 16));
+    for (let i = 1; i <= steps; i++) {
+      native.ui.drag((x1 - x0) * i / steps, (y1 - y0) * i / steps);
+      await internal.sleep(duration / steps);
+    }
+    await new Promise(resolve => native.ui.afterKeys(resolve));
+  } finally {
+    native.ui.release();
+  }
+  await taken('drag');
+  if (native.ui.missed()) {
+    throw new Error('drag: nothing in the app takes it');
+  }
+  if (native.ui.undragged()) {
+    internal.run.warnings.push('the app takes the press of the drag, but not the moves after it');
+  }
+};
+
+const mouse = {
+  // move(x, y): without a button down, for what hover() doesn't name
+  move: async (x, y) => {
+    if (![x, y].every(Number.isFinite)) {
+      throw new TypeError(`mouse.move takes a point on the screen, not ${internal.formatJSON([x, y])}. app.getByText("Save").hover() moves over an element`);
+    }
+    begin('mouse.move');
+    native.ui.move(x, y);
+    await taken('mouse.move');
+    await internal.waitForIdle();
+  },
+  // wheel(dx, dy): what is under the pointer goes on by so many points, to the right and down
+  wheel: async (dx, dy) => {
+    if (![dx, dy].every(Number.isFinite)) {
+      throw new TypeError(`mouse.wheel takes how far to scroll to the right and down, not ${internal.formatJSON([dx, dy])}`);
+    }
+    begin('mouse.wheel');
+    if (!native.ui.wheel(dx, dy)) {
+      throw new Error('mouse.wheel: the pointer is over no window. hover() or app.mouse.move(x, y) first');
+    }
+    await taken('mouse.wheel');
+    await internal.waitForIdle();
+  },
+};
+internal.mouse = mouse;
+
+internal.pressPoint = (action, e, at) => {
+  if (['window', 'menuitem', 'disclosure'].includes(e.role) || e.groups[0]?.kind === 'menubar') {
+    throw new Error(`${action}: ${internal.describe(e)} has no place for the pointer`);
+  }
+  const x = e.frame.x + at?.x, y = e.frame.y + at?.y, f = e.visibleFrame;
+  if (at && !(x >= f.x && x < f.x + f.width && y >= f.y && y < f.y + f.height)) {
+    throw new Error(`${action}: ${internal.formatJSON(at)} is outside of what is seen of ${internal.describe(e)}`);
+  }
+  const p = at ? native.ax.tapPoint(e.ref, { x, y, width: 0, height: 0 }) : e.tapPoint;
+  if (p.covered) {
+    throw new Error(`${action}: ${internal.describe(e)} is covered by ${p.covered} at ${internal.formatJSON(at)}`);
+  }
+  return [p.x, p.y];
 };
 
 internal.tap = async (e, opts) => {
@@ -97,8 +176,21 @@ const windowOf = async (action, locator, opts) => {
   return e;
 };
 const again = ({ ref }) => internal.nodes(native.ax.collect(true)).find(e => e.ref === ref);
-const { activate, scrollToEnd } = Locator.prototype;
+const { activate, scrollToEnd, dragTo } = Locator.prototype;
 const methods = {
+  async hover({ position, timeout, ...rest } = {}) {
+    if (Object.keys(rest).length) {
+      throw new TypeError(`hover takes { position: { x, y }, timeout }, not ${internal.formatJSON(rest)}`);
+    }
+    const e = await this._one('hover', { timeout, enabled: false, reach: true });
+    await mouse.move(...internal.pressPoint('hover', e, position));
+  },
+  async dragTo(target, opts) {
+    return dragTo.call(this, target, { hold: 50, ...opts });
+  },
+  async swipe() {
+    throw new Error('swipe: a mouse has none. app.scrollTo(locator) and app.mouse.wheel(dx, dy) scroll, dragTo(locator) and app.swipe(x0, y0, x1, y1) drag');
+  },
   async scrollToEnd(opts) {   // of its own window
     return scrollToEnd.call(this, { ...opts, reach: true });
   },

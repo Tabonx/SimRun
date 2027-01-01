@@ -26,7 +26,7 @@ skyroom reload MyApp -p my-task                                           # afte
   `.getByRole("button")` on it searches only there. It has `screenshot({ path })`, `tap()`, `close()` and `resize({ width, height })`.
   All but `close` and `resize`, like an action on an element in it, bring the window to the front, which closes a popover of another one. A size the app doesn't allow is an error with the one it took.
 - Coordinates, also of `clip`, begin at the upper left corner of the rectangle around all windows. `app.screen()` is its size.
-- More roles: `checkbox`, `radio`, `combobox`, `spinbutton`, `progressbar`, `disclosure`, `row`, `columnheader`, `menuitem`.
+- More roles: `checkbox`, `radio`, `combobox`, `spinbutton`, `progressbar`, `disclosure`, `row`, `columnheader`, `menuitem`, `tooltip`.
 - A `row` is named after its texts, and its other controls are inside it: `app.getByRole("row", { name: "Letter" }).getByRole("checkbox")`. Only visible rows are listed: `table (20 of 500 rows):`.
 - `app.snapshot({ menuBar: true })` lists the menu bar instead: `menuitem "Send" shortcut=Meta+Shift+S disabled`.
   `app.getByRole("menuitem")` finds the items of an open menu or, if none is open, of the menu bar. `tap()` on one of the menu bar,
@@ -36,7 +36,11 @@ skyroom reload MyApp -p my-task                                           # afte
 - `click({ button: "right" })` opens a context menu. `click` also takes `modifiers: ["Shift"]` and `clickCount`, and there is `dblclick()`.
 - `press` takes the shortcuts of the menus: `app.press("Meta+N")`. A key that nothing in the app takes is an error, but for `Escape`.
 - `fill` sets a slider, a stepper and a date (`fill("2027-01-02 13:45")`) too. A pop-up button opens a menu: tap it, then its item.
-- `scrollTo(locator)` and `scrollToEnd()` scroll. There are no swipes, drags or hovering.
+- `hover({ position })` moves the pointer over an element. What appears only then is there for the next action. A tooltip comes after 1 to 2 seconds: `getByRole("tooltip", { name: "Text" })`.
+- `dragTo(locator, { sourcePosition, targetPosition })` drags from element to element, `app.swipe(x0, y0, x1, y1)` from point to point: a
+  divider, the edge of a column, a drawing, a window by its title bar. A locator's `swipe()` and drag and drop, such as reordering rows, fail with an error.
+- `scrollTo(locator)` and `scrollToEnd()` scroll. Where they don't, as in a canvas, `app.mouse.wheel(dx, dy)` does after a `hover()`: down with
+  a positive `dy`. `app.mouse.move(x, y)` goes to a point.
 - A file panel is a small `dialog` or `sheet` without files. `skyroom pick MyApp -p my-task` says what it takes, with a path it chooses that
   (a save panel takes a folder or a path), and `--cancel` closes it. `run --pick <file or folder>` answers every one. The app may then also
   change the other files in the folder of the file, so give it a copy.
