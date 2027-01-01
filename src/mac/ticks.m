@@ -1,6 +1,5 @@
 #import "mac.h"
 #import <QuartzCore/QuartzCore.h>
-#import <objc/runtime.h>
 
 // A display that sleeps stops every CADisplayLink (CA::Display::DisplayTimingsControl::power_state()), and with them the animations of
 // AppKit and SwiftUI: a window stays at 98 % of its size, a transition half way. The app would be stuck with what nobody meant to show,

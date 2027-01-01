@@ -5,7 +5,6 @@
 #include "script/script.h"
 #include <Carbon/Carbon.h>
 #include <dlfcn.h>
-#import <objc/runtime.h>
 
 @interface NSWindow (SRFrameView)
 - (NSView *)_borderView;
@@ -25,12 +24,11 @@ void SRMacNothingCame(NSString *why) {
   gNothing = why;
 }
 
-static NSString *WhyNot(NSString *key);
-// The undo manager closes the group of a change after an event, and only then a document knows of it.
-static void EndEvent(void) {
+void SRMacEndEvent(void) {
   [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0]
            atStart:NO];
 }
+static NSString *WhyNot(NSString *key);
 static void NothingTook(NSEvent *key) {
   gNothing = WhyNot(SRMacShortcut(key.charactersIgnoringModifiers, key.modifierFlags));
 }
@@ -43,28 +41,24 @@ static void Asked(NSResponder *last, SEL action) {   // it goes from one respond
 }
 
 // The user's pointer, buttons and modifier keys are none of the app's business: it runs beside what they do.
-static void Answer(Class class, SEL selector, id block) {
-  Method method = class_getInstanceMethod(class, selector);
-  method_setImplementation(method, imp_implementationWithBlock(block));
-}
 void SRMacTakeInput(void) {
   Class event = object_getClass(NSEvent.class);
-  Answer(event, @selector(mouseLocation), ^NSPoint(Class c) {
+  SRMacReplace(event, @selector(mouseLocation), ^NSPoint(Class c) {
     return gPointer;
   });
-  Answer(event, @selector(modifierFlags), ^NSEventModifierFlags(Class c) {
+  SRMacReplace(event, @selector(modifierFlags), ^NSEventModifierFlags(Class c) {
     return gHeld;
   });
-  Answer(event, @selector(pressedMouseButtons), ^NSUInteger(Class c) {
+  SRMacReplace(event, @selector(pressedMouseButtons), ^NSUInteger(Class c) {
     if (SRMacOpenMenu()) {   // AppKit asks some time after the click whether to close it at the release, and an app can be that slow
       return 0;
     }
     return gPressed == NSEventTypeLeftMouseDown ? 1 : gPressed == NSEventTypeRightMouseDown ? 2 : 0;
   });
-  Answer(NSWindow.class, @selector(mouseLocationOutsideOfEventStream), ^NSPoint(NSWindow *w) {
+  SRMacReplace(NSWindow.class, @selector(mouseLocationOutsideOfEventStream), ^NSPoint(NSWindow *w) {
     return [w convertPointFromScreen:gPointer];
   });
-  Answer(NSResponder.class, @selector(noResponderFor:), ^(NSResponder *last, SEL action) {   // where the user would hear a beep
+  SRMacReplace(NSResponder.class, @selector(noResponderFor:), ^(NSResponder *last, SEL action) {   // where the user would hear a beep
     if (action == @selector(keyDown:)) {
       NothingTook(NSApp.currentEvent);
     }
@@ -72,35 +66,35 @@ void SRMacTakeInput(void) {
   });
   // What makes text of its keys keeps to itself that it has nothing for one: it asks for noop:, or for a command or text that nobody takes.
   SEL command = @selector(doCommandBySelector:), insert = @selector(insertText:);
-  void (*forward)(id, SEL, SEL) = (void *)[NSResponder instanceMethodForSelector:command];
-  Answer(NSResponder.class, command, ^(NSResponder *first, SEL action) {
+  void (*forward)(id, SEL, SEL) = (void *)SRMacMethod(NSResponder.class, command);
+  SRMacReplace(NSResponder.class, command, ^(NSResponder *first, SEL action) {
     Asked(first, action);
     forward(first, command, action);
   });
-  void (*pass)(id, SEL, id) = (void *)[NSResponder instanceMethodForSelector:insert];
-  Answer(NSResponder.class, insert, ^(NSResponder *first, id text) {
+  void (*pass)(id, SEL, id) = (void *)SRMacMethod(NSResponder.class, insert);
+  SRMacReplace(NSResponder.class, insert, ^(NSResponder *first, id text) {
     Asked(first, insert);
     pass(first, insert, text);
   });
   // A text view with Command held asks for nothing. One that can't be edited drops what it is asked.
   SEL keyDown = @selector(keyDown:), type = @selector(insertText:replacementRange:);
-  void (*take)(id, SEL, NSEvent *) = (void *)[NSTextView instanceMethodForSelector:keyDown];
-  Answer(NSTextView.class, keyDown, ^(NSTextView *view, NSEvent *key) {
+  void (*take)(id, SEL, NSEvent *) = (void *)SRMacMethod(NSTextView.class, keyDown);
+  SRMacReplace(NSTextView.class, keyDown, ^(NSTextView *view, NSEvent *key) {
     if (key.modifierFlags & NSEventModifierFlagCommand) {
       NothingTook(key);
     }
     take(view, keyDown, key);
   });
-  void (*perform)(id, SEL, SEL) = (void *)[NSTextView instanceMethodForSelector:command];
-  Answer(NSTextView.class, command, ^(NSTextView *view, SEL action) {
+  void (*perform)(id, SEL, SEL) = (void *)SRMacMethod(NSTextView.class, command);
+  SRMacReplace(NSTextView.class, command, ^(NSTextView *view, SEL action) {
     gNothing = nil;
     if (action == sel_registerName("noop:") || (!view.editable && (action == @selector(insertNewline:) || action == @selector(complete:)))) {
       NothingTook(NSApp.currentEvent);
     }
     perform(view, command, action);
   });
-  void (*put)(id, SEL, id, NSRange) = (void *)[NSTextView instanceMethodForSelector:type];
-  Answer(NSTextView.class, type, ^(NSTextView *view, id text, NSRange range) {
+  void (*put)(id, SEL, id, NSRange) = (void *)SRMacMethod(NSTextView.class, type);
+  SRMacReplace(NSTextView.class, type, ^(NSTextView *view, id text, NSRange range) {
     if (!view.editable && NSApp.currentEvent.type == NSEventTypeKeyDown) {
       NothingTook(NSApp.currentEvent);
     }
@@ -458,7 +452,7 @@ void SRMacInstallInput(JSValue *ui) {
       [input insertText:character replacementRange:NSMakeRange(NSNotFound, 0)];
       *stop = !(focused = input != nil);
     }];
-    EndEvent();
+    SRMacEndEvent();
     return focused;
   };
   // fill(string): the focused text input's text replaced with it; false if none has focus
@@ -467,7 +461,7 @@ void SRMacInstallInput(JSValue *ui) {
     id<NSTextInputClient> input = TextInput();
     [(id)input selectAll:nil];
     [input insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
-    EndEvent();
+    SRMacEndEvent();
     return input != nil;
   };
 }

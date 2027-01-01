@@ -1,7 +1,6 @@
 #import "mac.h"
 #include "protocol.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import <objc/runtime.h>
 
 extern int64_t sandbox_extension_consume(const char *token);
 extern void _CFURLAttachSecurityScopeToFileURL(CFURLRef url, CFDataRef token);
@@ -205,9 +204,7 @@ static NSString *Property(SEL selector) {
 - (void)endModal:(NSNumber *)response {
   if (NSApp.modalWindow == self) {
     [NSApp stopModalWithCode:response.integerValue];
-    // the modal loop looks after an event
-    [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0]
-             atStart:NO];
+    SRMacEndEvent();   // the modal loop looks after an event
   } else if (self.visible) {   // behind an alert
     [self performSelector:_cmd withObject:response afterDelay:0.1 inModes:@[ NSModalPanelRunLoopMode, NSDefaultRunLoopMode ]];
   }
@@ -243,13 +240,11 @@ static NSString *Property(SEL selector) {
 
 void SRMacTakePanels(void) {
   for (Class class in @[ NSSavePanel.class, NSOpenPanel.class ]) {
-    Method make = class_getInstanceMethod(class, @selector(init));   // the same for both
-    method_setImplementation(make, imp_implementationWithBlock(^void *(NSSavePanel *panel) {
+    SRMacReplace(class, @selector(init), ^void *(NSSavePanel *panel) {   // the same for both
       return (void *)CFBridgingRetain([[SRFilePanel alloc] initFor:[panel isKindOfClass:NSOpenPanel.class] ? NSOpenPanel.class : NSSavePanel.class]);
-    }));
-    Method shared = class_getClassMethod(class, class == NSOpenPanel.class ? @selector(openPanel) : @selector(savePanel));
-    method_setImplementation(shared, imp_implementationWithBlock(^id(Class c) {
+    });
+    SRMacReplace(object_getClass(class), class == NSOpenPanel.class ? @selector(openPanel) : @selector(savePanel), ^id(Class c) {
       return [[SRFilePanel alloc] initFor:class];
-    }));
+    });
   }
 }

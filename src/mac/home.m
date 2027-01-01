@@ -1,5 +1,4 @@
 #import "mac.h"
-#import <objc/runtime.h>
 #include <pwd.h>
 
 static const char *Home(void) {   // asked for before SRMacMoveHome() too, as libraries start
@@ -61,14 +60,14 @@ void SRMacWritePreferences(void) {
 }
 static void WriteAtOnce(void) {
   SEL selector = sel_registerName("setDirty:");
-  Method method = class_getInstanceMethod(NSClassFromString(@"CFPDSource"), selector);
-  if (!method) {
+  Class sources = NSClassFromString(@"CFPDSource");
+  void (*original)(id, SEL, BOOL) = (void *)SRMacMethod(sources, selector);
+  if (!original) {
     SRMacEnd(@"its preferences can't be written on this version of macOS (no -[CFPDSource setDirty:])");
   }
-  void (*original)(id, SEL, BOOL) = (void *)method_getImplementation(method);
   gWrites = dispatch_queue_create("com.tabonx.skyroom.preferences", DISPATCH_QUEUE_SERIAL);
   atexit(SRMacWritePreferences);
-  method_setImplementation(method, imp_implementationWithBlock(^(NSObject *source, BOOL dirty) {
+  SRMacReplace(sources, selector, ^(NSObject *source, BOOL dirty) {
     original(source, selector, dirty);
     if (dirty) {
       dispatch_async(gWrites, ^{
@@ -81,7 +80,7 @@ static void WriteAtOnce(void) {
         }
       });
     }
-  }));
+  });
 }
 
 void SRMacMoveHome(void) {
@@ -94,10 +93,9 @@ void SRMacMoveHome(void) {
   NSMutableDictionary *arguments = [[defaults volatileDomainForName:NSArgumentDomain] mutableCopy];
   arguments[@"ApplePersistenceIgnoreState"] = @YES;
   [defaults setVolatileDomain:arguments forName:NSArgumentDomain];
-  Method method = class_getInstanceMethod(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:));
-  method_setImplementation(method, imp_implementationWithBlock(^NSURL *(NSFileManager *files, NSString *group) {
+  SRMacReplace(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:), ^NSURL *(NSFileManager *files, NSString *group) {
     NSString *path = [@(Home()) stringByAppendingPathComponent:[@"Library/Group Containers" stringByAppendingPathComponent:group]];
     [files createDirectoryAtPath:[path stringByAppendingPathComponent:@"Library/Application Support"] withIntermediateDirectories:YES attributes:nil error:NULL];
     return [NSURL fileURLWithPath:path isDirectory:YES];
-  }));
+  });
 }

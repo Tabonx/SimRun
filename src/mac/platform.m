@@ -22,6 +22,7 @@ void SRInstallPlatformBindings(JSValue *native) {
   there[@"ui"] = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   there[@"settings"] = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   SRMacInstallAX(there[@"ax"]);
+  SRMacInstallMenus(there[@"ax"]);
   SRMacInstallUI(there[@"ui"]);
   SRMacInstallInput(there[@"ui"]);
   SRMacInstallSettings(there[@"settings"]);

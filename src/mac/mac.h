@@ -19,14 +19,16 @@
 //   ui.m         how large its screen is and whether it still draws, for a script
 //   input.m      the mouse and the keyboard of a script
 //   ax.m         its accessibility elements, for a script
+//   menus.m      its menus and their shortcuts, for a script
 //   picture.m    a picture of its windows
 //   platform.m   the platform of the script engine (script/platform.h), and quitting
 //
 // Env: SKYROOM_RUN (the folder of this run), SKYROOM_PASS (what the sandbox profile wants for the window server and the
-// pasteboards), CFFIXED_USER_HOME.
+// pasteboards), SKYROOM_SETTINGS (settings.m), CFFIXED_USER_HOME.
 #pragma once
 #import <AppKit/AppKit.h>
 #include <mach/mach.h>
+#import <objc/runtime.h>
 
 #define SR_INTERPOSE(new, old) \
   __attribute__((used, section("__DATA,__interpose"))) static struct { \
@@ -41,6 +43,11 @@ long SRNothing(void);
 
 // Ends the app: `why` is its last word, for who ran it (protocol.h, SR_LAST_WORDS).
 void SRMacEnd(NSString *why) __attribute__((noreturn));
+
+IMP SRMacMethod(Class class, SEL selector);   // what answers the message now; NULL: nothing does
+// Has a class answer a message with a block, which gets the object and the arguments; for a class method the class is its metaclass. Nothing
+// changes if it has no such method.
+void SRMacReplace(Class class, SEL selector, id block);
 
 void SRMacHide(void);
 // The numbers of the windows that would be seen, front to back, and the rectangle around them on the screen, from its upper left corner. Any
@@ -76,11 +83,9 @@ void SRMacInstallInput(JSValue *ui);
 void SRMacInstallSettings(JSValue *settings);
 void SRMacTakeInput(void);
 void SRMacNothingCame(NSString *why);      // of the last input
-void SRMacTakeShortcuts(void);
 void SRMacReleaseInput(void);
+void SRMacEndEvent(void);                  // an empty one: only after an event does an undo group close, and a stopped modal loop end
 void SRMacPressReturn(void);
-NSMenu *SRMacOpenMenu(void);
-NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled);
 NSString *SRMacShortcut(NSString *character, NSEventModifierFlags flags);
 // What a click at a point of a script's gets to.
 NSWindow *SRMacWindowAt(CGPoint p);
@@ -89,6 +94,14 @@ NSView *SRMacViewAt(NSWindow *window, CGPoint p);
 BOOL SRMacRaise(NSWindow *window);         // to the front and key, as a click on it does; NO if it is
 BOOL SRMacIsKey(NSWindow *window);         // or what belongs to it is
 NSPoint SRMacOnScreen(CGPoint p);
-BOOL SRMacIsChoosing(void);                // an item of a menu, which hasn't done yet what it does
 void SRMacInstallAX(JSValue *ax);
 void SRMacWake(void);                      // before the app has a window
+NSDictionary *SRMacBox(CGRect r);          // as a script has it
+CGRect SRMacFrame(id element);             // where a script has it; null: it is nowhere
+
+void SRMacTakeShortcuts(void);
+void SRMacInstallMenus(JSValue *ax);
+NSMenu *SRMacOpenMenu(void);               // while it holds up everything else
+NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled);
+NSArray<NSDictionary *> *SRMacOpenMenuItems(void);   // and those of its submenus, as a script has them; nil: none is open
+BOOL SRMacIsChoosing(void);                // an item, which hasn't done yet what it does

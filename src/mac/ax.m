@@ -7,21 +7,10 @@
 // indented below the elements before it, and `shortcut`, of a menu item. Its groups begin with the window that it is in.
 #import "mac.h"
 #include "script/script.h"
-#import <objc/runtime.h>
 
 @interface NSObject (SRAccessibility)
 - (id)_accessibilityValueForAttribute:(NSString *)attribute clientError:(NSInteger *)error;
 - (NSArray<NSString *> *)_accessibilityAttributeNamesClientError:(NSInteger *)error;
-@end
-
-@interface NSMenuItem (SRShortcut)
-- (NSString *)_unlocalizedKeyEquivalent;
-- (NSEventModifierFlags)_unlocalizedKeyEquivalentModifierMask;
-@end
-
-@interface NSMenu (SROpen)
-- (void)highlightItem:(NSMenuItem *)item;
-- (NSRect)_boundsIfOpen;
 @end
 
 static id Get(id e, NSString *attribute) {
@@ -69,10 +58,10 @@ void SRMacWake(void) {
 static CGPoint gOrigin;   // of all windows, on the screen
 static id gFocused;
 
-static NSDictionary *Box(CGRect r) {
+NSDictionary *SRMacBox(CGRect r) {
   return @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
 }
-static CGRect Frame(id e) {
+CGRect SRMacFrame(id e) {
   NSValue *at = Get(e, NSAccessibilityPositionAttribute), *size = Get(e, NSAccessibilitySizeAttribute);
   if (![at isKindOfClass:NSValue.class] || ![size isKindOfClass:NSValue.class]) {
     return CGRectNull;
@@ -121,9 +110,9 @@ static void GiveRefs(NSWindow *window) {
 
 // What a snapshot shows as the header of the elements in it.
 static NSMutableDictionary *Group(id e, NSString *kind, NSString *name, CGRect clip) {
-  CGRect frame = Frame(e), seen = CGRectIntersection(frame, clip);
-  NSMutableDictionary *group = [@{ @"kind": kind, @"name": name, @"frame": Box(CGRectIsNull(frame) ? CGRectZero : frame),
-                                   @"visibleFrame": Box(CGRectIsNull(seen) ? CGRectZero : seen) } mutableCopy];
+  CGRect frame = SRMacFrame(e), seen = CGRectIntersection(frame, clip);
+  NSMutableDictionary *group = [@{ @"kind": kind, @"name": name, @"frame": SRMacBox(CGRectIsNull(frame) ? CGRectZero : frame),
+                                   @"visibleFrame": SRMacBox(CGRectIsNull(seen) ? CGRectZero : seen) } mutableCopy];
   Found(group, e, gContainers);
   return group;
 }
@@ -275,11 +264,11 @@ static NSMutableDictionary *Record(id e, NSArray *groups, CGRect clip, NSUIntege
     NSInteger error = 0;
     disabled = [[e _accessibilityAttributeNamesClientError:&error] containsObject:NSAccessibilityEnabledAttribute];
   }
-  CGRect frame = Frame(e), seen = CGRectIntersection(frame, clip);
+  CGRect frame = SRMacFrame(e), seen = CGRectIntersection(frame, clip);
   BOOL visible = !CGRectIsNull(seen) && seen.size.width >= 1 && seen.size.height >= 1;
   return [@{ @"role": role, @"name": name, @"value": value, @"id": identifier,
              @"traits": subrole.length ? @[ axRole, subrole ] : @[ axRole ], @"selected": @(selected), @"disabled": @(disabled), @"focused": @((BOOL)(e == gFocused)),
-             @"frame": Box(CGRectIsNull(frame) ? CGRectZero : frame), @"visible": @(visible), @"visibleFrame": Box(visible ? seen : CGRectZero),
+             @"frame": SRMacBox(CGRectIsNull(frame) ? CGRectZero : frame), @"visible": @(visible), @"visibleFrame": SRMacBox(visible ? seen : CGRectZero),
              @"tapPoint": visible ? @{ @"x": @(CGRectGetMidX(seen)), @"y": @(CGRectGetMidY(seen)) } : NSNull.null, @"groups": groups, @"depth": @(depth) } mutableCopy];
 }
 
@@ -398,97 +387,11 @@ static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMuta
     return;
   }
   if ([role isEqual:NSAccessibilityScrollAreaRole]) {
-    clip = CGRectIntersection(clip, Frame(e));
+    clip = CGRectIntersection(clip, SRMacFrame(e));
   }
   NSString *name = First(@[ Text(e, NSAccessibilityDescriptionAttribute), Text(e, NSAccessibilityTitleAttribute), TitleOf(e) ]);
   NSString *kind = [role isEqual:NSAccessibilityToolbarRole] ? @"toolbar" : [role isEqual:NSAccessibilityListRole] ? @"list" : name.length ? @"group" : nil;
   CollectAll(children, kind ? [groups arrayByAddingObject:Group(e, kind, name, clip)] : groups, clip, depth, out);
-}
-
-// ---------------------------------------------------------------- menus
-// Not as the user's keyboard has it, on which a Mac's menus depend.
-static NSString *ShortcutOf(NSMenuItem *item) {
-  NSEventModifierFlags flags = item._unlocalizedKeyEquivalentModifierMask;
-  return flags & NSEventModifierFlagFunction ? @"" : SRMacShortcut(item._unlocalizedKeyEquivalent, flags);   // the globe key has no name
-}
-
-static NSDictionary *RecordOfItem(NSMenuItem *item, NSArray *groups, BOOL open) {
-  CGRect frame = open ? Frame(item) : CGRectNull;
-  // AppKit names it after what it does
-  BOOL shown = !CGRectIsNull(frame), named = item.identifier && ![item.identifier isEqual:NSStringFromSelector(item.action)] && ![item.identifier hasPrefix:@"_NS:"];
-  frame = shown ? frame : CGRectZero;
-  return @{ @"ref": SRRefFor(item), @"role": item.sectionHeader ? @"heading" : @"menuitem", @"name": item.title, @"value": @"", @"id": named ? item.identifier : @"", @"traits": @[ @"AXMenuItem" ],
-            @"selected": @((BOOL)(item.state != NSControlStateValueOff)), @"disabled": @((BOOL)!item.enabled), @"focused": @((BOOL)(open && item.highlighted)),
-            @"frame": Box(frame), @"visible": @YES, @"visibleFrame": Box(frame), @"shortcut": ShortcutOf(item), @"groups": groups,
-            @"tapPoint": shown ? @{ @"x": @(CGRectGetMidX(frame)), @"y": @(CGRectGetMidY(frame)) } : NSNull.null };
-}
-
-// What AppKit does before it opens one. Whether it is open.
-static BOOL Prepare(NSMenu *menu) {
-  if (!NSIsEmptyRect(menu._boundsIfOpen)) {
-    return YES;
-  }
-  if ([menu.delegate respondsToSelector:@selector(menuNeedsUpdate:)]) {
-    [menu.delegate menuNeedsUpdate:menu];
-  }
-  [menu update];
-  return NO;
-}
-
-NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled) {
-  Prepare(menu);
-  for (NSMenuItem *item in menu.itemArray) {
-    if (item.hidden && !item.allowsKeyEquivalentWhenHidden) {
-      continue;
-    }
-    NSMenuItem *found = item.submenu ? SRMacItemWith(shortcut, item.submenu, enabled) : item.enabled == enabled && [ShortcutOf(item) isEqual:shortcut] ? item : nil;
-    if (found) {
-      return found;
-    }
-  }
-  return nil;
-}
-// AppKit compares the characters: for it the "@" of Shift+2 isn't the "2" of an item that wants shift with it.
-void SRMacTakeShortcuts(void) {
-  Method method = class_getInstanceMethod(NSMenu.class, @selector(performKeyEquivalent:));
-  BOOL (*perform)(id, SEL, NSEvent *) = (void *)method_getImplementation(method);
-  method_setImplementation(method, imp_implementationWithBlock(^BOOL(NSMenu *menu, NSEvent *event) {
-    NSString *key = event.type == NSEventTypeKeyDown ? SRMacShortcut(event.charactersIgnoringModifiers, event.modifierFlags) : @"none";
-    NSMenuItem *item = SRMacItemWith(key, menu, YES);
-    if (item) {
-      [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
-      return YES;
-    }
-    return !SRMacItemWith(key, menu, NO) && perform(menu, @selector(performKeyEquivalent:), event);   // which takes the key for a disabled one
-  }));
-}
-
-static NSDictionary *GroupOfMenu(NSMenu *menu, NSString *title) {
-  CGRect frame = CGRectZero;
-  for (NSMenuItem *item in menu.itemArray) {
-    CGRect f = NSIsEmptyRect(menu._boundsIfOpen) || item.hidden ? CGRectNull : Frame(item);
-    frame = CGRectIsNull(f) ? frame : CGRectIsEmpty(frame) ? f : CGRectUnion(frame, f);
-  }
-  return @{ @"ref": SRRefFor(menu), @"kind": @"menu", @"name": title, @"frame": Box(frame), @"visibleFrame": Box(frame) };
-}
-// The items of a menu with those of its submenus, open or not.
-static void CollectMenu(NSMenu *menu, NSArray *groups, NSMutableArray *out) {
-  BOOL open = Prepare(menu);
-  for (NSMenuItem *item in menu.itemArray) {
-    if (item.hidden || item.separatorItem) {
-      continue;
-    }
-    if (item.submenu) {
-      CollectMenu(item.submenu, [groups arrayByAddingObject:GroupOfMenu(item.submenu, item.title)], out);
-    } else {
-      [out addObject:RecordOfItem(item, groups, open)];
-    }
-  }
-}
-
-static NSMenu *gOpenMenu;   // while it holds up everything else
-NSMenu *SRMacOpenMenu(void) {
-  return gOpenMenu;
 }
 
 // ---------------------------------------------------------------- windows
@@ -503,7 +406,7 @@ static NSString *KindOf(NSWindow *window) {
 static NSArray *GroupsOf(NSWindow *window, BOOL alone) {
   NSString *kind = KindOf(window);
   NSMutableDictionary *group = Group(window, kind, window.title ?: @"", CGRectInfinite);
-  CGRect f = Frame(window);
+  CGRect f = SRMacFrame(window);
   NSMutableArray *note = [NSMutableArray array];
   if (window == NSApp.keyWindow) {   // a popover says it is too
     [note addObject:@"key"];
@@ -550,8 +453,9 @@ static NSArray *CollectWindows(BOOL behind) {
   gOrigin = SRMacBounds().origin;
   gFocused = Get(NSApp, NSAccessibilityFocusedUIElementAttribute);
   NSMutableArray *out = [NSMutableArray array];
-  if (gOpenMenu) {
-    CollectMenu(gOpenMenu, @[ GroupOfMenu(gOpenMenu, @"") ], out);
+  NSArray<NSDictionary *> *menu = SRMacOpenMenuItems();
+  if (menu) {
+    [out addObjectsFromArray:menu];
     if (!behind) {
       return out;
     }
@@ -577,7 +481,7 @@ static NSArray *CollectWindows(BOOL behind) {
     for (id e in ToolbarFirst(children)) {
       BOOL title = [Text(e, NSAccessibilityRoleAttribute) isEqual:NSAccessibilityStaticTextRole] && [Text(e, NSAccessibilityValueAttribute) isEqual:window.title];
       if (!title) {
-        Collect(e, groups, Frame(window), 0, inside);
+        Collect(e, groups, SRMacFrame(window), 0, inside);
       }
     }
     if (!inside.count) {
@@ -592,13 +496,13 @@ static NSArray *CollectWindows(BOOL behind) {
   }
   CGRect around = CGRectNull;
   for (NSWindow *window in items) {
-    around = CGRectUnion(around, Frame(window));
+    around = CGRectUnion(around, SRMacFrame(window));
   }
-  NSDictionary *bar = @{ @"ref": SRRefFor(NSStatusBar.systemStatusBar), @"kind": @"menubar", @"name": @"", @"frame": Box(around), @"visibleFrame": Box(around) };
+  NSDictionary *bar = @{ @"ref": SRRefFor(NSStatusBar.systemStatusBar), @"kind": @"menubar", @"name": @"", @"frame": SRMacBox(around), @"visibleFrame": SRMacBox(around) };
   for (NSWindow *window in items) {
     gFound = [NSMutableArray array];
     gContainers = [NSMutableArray array];
-    Collect(NSAccessibilityUnignoredDescendant(window.contentView), @[ bar ], Frame(window), 0, out);
+    Collect(NSAccessibilityUnignoredDescendant(window.contentView), @[ bar ], SRMacFrame(window), 0, out);
     GiveRefs(window);
   }
   return out;
@@ -728,38 +632,11 @@ static BOOL Range(id slider, double *least, double *most) {
   return YES;
 }
 
-static BOOL gChoosing;
-BOOL SRMacIsChoosing(void) {
-  return gChoosing;
-}
-// Not at once: what an item does may hold up the script, as an alert does, and an open menu has to be gone.
-static void Choose(NSMenuItem *item) {
-  SRMacNothingCame(nil);
-  if (item.menu == gOpenMenu) {   // only the menu itself can tell a pop-up button what was chosen
-    gChoosing = YES;   // until it has closed
-    [gOpenMenu highlightItem:item];
-    SRMacPressReturn();
-    return;
-  }
-  gChoosing = YES;
-  id target = item.target;
-  SEL action = item.action;
-  [gOpenMenu cancelTrackingWithoutAnimation];
-  CFRunLoopPerformBlock(CFRunLoopGetMain(), (__bridge CFArrayRef)@[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode ], ^{
-    gChoosing = NO;
-    if (item.menu) {
-      [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
-    } else {   // SwiftUI takes the items out of a menu that closes
-      [NSApp sendAction:action to:target from:item];
-    }
-  });
-}
-
 static void Dump(id e, int depth, BOOL all, NSMutableString *out) {
   NSString *role = Text(e, NSAccessibilityRoleAttribute);
   NSArray *children = List(e, NSAccessibilityChildrenAttribute);
   if (all || !children.count) {
-    CGRect f = Frame(e);
+    CGRect f = SRMacFrame(e);
     [out appendFormat:@"%*s%@ %@", depth * 2, "", NSStringFromClass([e class]), role];
     for (NSString *attribute in @[ NSAccessibilitySubroleAttribute, NSAccessibilityTitleAttribute, NSAccessibilityDescriptionAttribute, NSAccessibilityValueAttribute, NSAccessibilityIdentifierAttribute ]) {
       NSString *text = Text(e, attribute);
@@ -775,14 +652,6 @@ static void Dump(id e, int depth, BOOL all, NSMutableString *out) {
 }
 
 void SRMacInstallAX(JSValue *ax) {
-  NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-  [center addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
-    gOpenMenu = n.object;
-  }];
-  [center addObserverForName:NSMenuDidEndTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
-    gChoosing = NO;
-    gOpenMenu = nil;
-  }];
   ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"checkbox", @"switch", @"radio", @"tab", @"combobox", @"slider", @"spinbutton",
                     @"progressbar", @"disclosure", @"row", @"columnheader", @"menuitem", @"element" ];
   ax[@"containers"] = @[ @"window", @"sheet", @"dialog", @"popover", @"toolbar", @"list", @"table", @"menu", @"menubar", @"group" ];
@@ -794,14 +663,6 @@ void SRMacInstallAX(JSValue *ax) {
   };
   ax[@"collect"] = ^JSValue *(BOOL behind) {
     return SRToJS(CollectWindows(behind));
-  };
-  // menuBar(): the items of the menu bar, in the menus they are in
-  ax[@"menuBar"] = ^JSValue *(void) {
-    NSMutableArray *out = [NSMutableArray array];
-    if (NSApp.mainMenu) {
-      CollectMenu(NSApp.mainMenu, @[], out);
-    }
-    return SRToJS(out);
   };
   // nothing(): why there are no elements, if it isn't up to them
   ax[@"nothing"] = ^NSString *(void) {
@@ -823,7 +684,7 @@ void SRMacInstallAX(JSValue *ax) {
     return SRMacRaise(WindowOf(SRElementFor(ref)));
   };
   ax[@"isFront"] = ^BOOL(NSString *ref) {
-    return !gOpenMenu && SRMacIsKey(SRElementFor(ref));
+    return !SRMacOpenMenu() && SRMacIsKey(SRElementFor(ref));
   };
   // close(ref): a click on the window's close button; false if it has none
   ax[@"close"] = ^BOOL(NSString *ref) {
@@ -895,10 +756,6 @@ void SRMacInstallAX(JSValue *ax) {
   ax[@"pickDate"] = ^JSValue *(NSString *ref, NSString *text) {
     SRMacNothingCame(nil);
     return SRToJS(PickDate(SRElementFor(ref), text));
-  };
-  // choose(ref): what a click on an item of a menu does
-  ax[@"choose"] = ^(NSString *ref) {
-    Choose(SRElementFor(ref));
   };
   ax[@"tree"] = ^NSString *(BOOL all) {
     gOrigin = SRMacBounds().origin;

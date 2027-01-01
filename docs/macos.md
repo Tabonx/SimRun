@@ -46,7 +46,7 @@ appears.
 
 ## Looking at the app
 
-Scripts have the elements from `ax.m`, the pictures come from `picture.m`. Both work while the Mac is locked and its displays sleep.
+Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `picture.m`. Both work while the Mac is locked and its displays sleep.
 
 - **Coordinates:** frames, tap points, clips and pictures begin at the upper left corner of the rectangle around all visible windows,
   which is also `app.screen()`. It moves when a window opens further left or up.
@@ -81,7 +81,7 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 - **Right click:** AppKit's own `mouseEventWithType:` gives it button number 0, and SwiftUI takes it for a left click. The library sets
   the number.
 - **Keyboard:** AppKit matches the shortcuts of menus against the user's keyboard, on which "1" may need shift. So the app is told that
-  it is a US one, and a menu gets its shortcut from `ax.m`: AppKit itself doesn't match shift with a digit.
+  it is a US one, and a menu gets its shortcut from `menus.m`: AppKit itself doesn't match shift with a digit.
 - **Text** stays as the script has it: AppKit's automatic quotes, dashes, corrections and capitals are off by default.
 - **Menus:** an item is performed without opening the menu, after the update that AppKit does before it opens one. An open menu runs its
   own event loop. Scripts go on in it, for they run in the common modes.

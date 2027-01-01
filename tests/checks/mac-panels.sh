@@ -2,6 +2,7 @@
 # check: covers=src/mac/panels.m,src/host/skyroomd/sim2host/docpickerhost,src/host/skyroomd/isolation/,src/host/skyroomd/server/screen.m,src/host/skyroomd/server/run.m,tests/apps/mactest/
 # The panels of a macOS app that open and save files choose what skyroom pick and run --pick name (docs/docpicker.md), also in the user's
 # home, where the app writes nothing else.
+# check: covers=src/mac/input.m
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
 home=${TESTS:h}/panels-$PROFILE guarded=$SKYROOM_DATA/guarded/$PROFILE
 mkdir -p $home/v1.0 $home/notes $guarded
