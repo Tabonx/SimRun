@@ -477,7 +477,7 @@ static id<NSTextInputClient> TextInput(void) {
 static BOOL IsWaiting(void) {
   NSEventMask input = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged |
                      NSEventMaskRightMouseDragged | NSEventMaskScrollWheel | NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged;
-  return SRMacDragIsWaiting() || [NSApp nextEventMatchingMask:input untilDate:nil inMode:NSDefaultRunLoopMode dequeue:NO];   // looking for one runs the run loop
+  return SRMacDragIsWaiting() || [NSApp nextEventMatchingMask:input untilDate:nil inMode:@"SkyRoomInput" dequeue:NO];   // in one of the app's modes its blocks would run in here: one that opens an alert keeps the script
 }
 
 static void WhenTaken(dispatch_block_t then) {

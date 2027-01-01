@@ -180,6 +180,12 @@ await get('button', 'No').tap();
 await expect(did).toHaveText('no');
 await get('menuitem', 'Pause').tap();
 await expect(did).toHaveText('paused');
+for (let blocks = 0; blocks < 10; blocks++) {   // one that opens while the script looks for input that the app has yet to take
+  objc.send('Probe', 'askAfter:', blocks);
+  await app.waitForIdle();
+  await get('button', 'OK').tap();
+  await expect(did).toHaveText(`answer ${blocks + 1}`);
+}
 
 // ---- what would leave the app
 await text.tap();   // or AutoFill is disabled

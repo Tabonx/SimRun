@@ -96,6 +96,19 @@ final class Delegate: NSObject, NSApplicationDelegate {
     for _ in 0..<times { log.error("it went wrong") }
   }
   static var refusesToQuit = false
+  @objc static func ask(after blocks: Int) {   // in an alert, once the main queue has worked on something for a while
+    Thread.sleep(forTimeInterval: 0.008)
+    DispatchQueue.main.async {
+      if blocks > 0 {
+        ask(after: blocks - 1)
+      } else {
+        NSAlert().runModal()
+        answers += 1
+        did("answer \(answers)")
+      }
+    }
+  }
+  static var answers = 0
   @objc static func news(_ there: Bool) { Did.shared.news = there }   // what is in the window "Input" moves
   static var kept: [Any] = []
 
