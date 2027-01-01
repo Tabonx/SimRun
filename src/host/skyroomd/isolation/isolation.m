@@ -116,6 +116,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
        "(deny file-write* (subpath %@))\n(deny file-read* file-write*%@)\n(allow file-read-metadata)\n"
        "(allow file-read*%@)\n(allow file-write*%@)\n"
        "(allow file-read* file-write* (extension \"%s\"))\n"
+       "(allow file-read* (require-all (subpath %@) (extension \"com.apple.app-sandbox.read\")))\n"   // single files, for the maps of some cities
        "(deny lsopen appleevent-send device-microphone device-camera)\n"
        "(deny network-outbound (literal \"/private/var/run/cupsd\") (remote tcp \"localhost:631\"))\n"
        "(deny iokit-open (iokit-user-client-class-regex #\"HID|Multitouch|Actuator\"))\n"   // the keyboard, the mouse, the trackpad and every other input device
@@ -123,7 +124,8 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
        "(deny mach-lookup (global-name-regex #\"^com\\.apple\\.|^org\\.h5l\\.|_OpenStep$\") (xpc-service-name-regex #\"^com\\.apple\\.\"))\n"
        "(allow mach-lookup%@)\n"
        "(deny mach-lookup (require-all (global-name \"com.apple.windowserver.active\") (require-not (extension \"%s\"))))\n",
-      Quoted(RealHome()), Subpaths(SRClosedFolders()), Subpaths(readable), Subpaths(writable), kExtension, services, kPass];
+      Quoted(RealHome()), Subpaths(SRClosedFolders()), Subpaths(readable), Subpaths(writable), kExtension,
+      Quoted([RealHome() stringByAppendingPathComponent:@"Library/Containers/com.apple.geod"]), services, kPass];
   char *pass = sandbox_extension_issue_generic(kPass, 0);
   [env addObject:[@"SKYROOM_PASS=" stringByAppendingString:pass ? @(pass) : @""]];
   free(pass);
