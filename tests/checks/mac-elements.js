@@ -92,6 +92,7 @@ await expect(app.getByRole('row').filter({ has: app.getByText('3 KB') })).toHave
 await expect(table.filter({ hasText: '3 KB' })).toHaveCount(1);
 await expect(app.getByRole('window').filter({ hasText: 'MacTest' })).toHaveCount(1);   // by its title
 await expect(app.getByRole('window').filter({ hasNotText: 'MacTest' })).toHaveCount(1);
+await throwsMatching(() => expect(app.getByRole('window', { name: 'Preferences' })).toBeVisible({ timeout: 100 }), /Of that role: e\d+ window "(MacTest|Inbox)".*, e\d+ window "(MacTest|Inbox)"/);
 await expect(app.getByRole('row').filter({ has: app.getByTestId('size.Photo') })).toHaveText('Photo');
 await expect(table).toContainText('Letter 3 KB Star Letter Photo');
 await expect(table).not.toBeDisabled();
@@ -305,6 +306,7 @@ await open('putAway::', '', 'unhide');
 expect(await text()).toContain('window "AppKit" (key):');
 await open('putAway::', 'AppKit', 'close');
 await shows('the app without a window', '(no window is open)');
+await throwsMatching(() => app.getByText('Nowhere').tap({ timeout: 100 }), /There is: \(no window is open\)$/);
 expect(app.screen().width).toBe(0);
 await throwsMatching(() => expect(app.getByText('Note')).toBeVisible({ timeout: 100 }), /no element/);
 await open('openWindow:', 'glass');

@@ -35,6 +35,9 @@ const levenshtein = (a, b) => {
   return prev[b.length];
 };
 
+const lines = (found, most = 8) => found.slice(0, most).map(e => `\n  - ${internal.describe(e)}`).join('') +
+  (found.length > most ? `\n  … and ${found.length - most} more` : '');
+
 class Locator {
   // select(elements) -> the matching elements, in reading order. query: what was asked for ({ role, text, id }), to
   // suggest near matches when nothing matches, and the locator it looks inside, if any: { outer }.
@@ -118,8 +121,9 @@ class Locator {
     if (!reached) {
       throw new Error(`waitFor: state is "visible", "hidden", "attached" or "detached", not ${show(state)}`);
     }
+    let elements, found;
     const r = await poll(async () => {
-      const { found } = await this._find();
+      ({ elements, found } = await this._find());
       if (state === 'visible' && found.length > 1) {
         return { done: true, error: this._strictError('waitFor', found) };
       }
@@ -129,7 +133,8 @@ class Locator {
       throw r.error;
     }
     if (!r.done) {
-      throw new Error(`waitFor: timed out after ${timeout} ms waiting for ${this} to be ${state}`);
+      const why = found.length ? `${internal.describe(found.find(e => e.visible) ?? found[0])} is there` : this._absent(elements);
+      throw new Error(`waitFor: timed out after ${timeout} ms waiting for ${this} to be ${state}: ${why}`);
     }
   }
 
@@ -243,10 +248,11 @@ class Locator {
       if (raised) {   // perhaps now in another place among the others: .nth() would give another one
         found = elements.filter(e => e.ref === raised);
       }
-      const { over, error } = !found.length && this._behind(action, elements) || {};
-      if (error) {   // a popover the app may close itself, a menu only while it is just closing: for less than a second
+      const { over, why } = !found.length && this._behind(elements) || {};
+      if (why) {   // a popover the app may close itself, a menu only while it is just closing: for less than a second
         coveredSince ??= native.clock.uptime();
-        return { done: over === 'menu' && given === undefined && native.clock.uptime() - coveredSince > 1000, error };
+        return { done: over === 'menu' && given === undefined && native.clock.uptime() - coveredSince > 1000,
+                 error: new Error(`${action}: ${this} is ${why}`) };
       }
       coveredSince = undefined;
       if (!found.length) {
@@ -329,21 +335,20 @@ class Locator {
     }
   }
 
-  // Why nothing matches, if the element is behind an open menu or popover: { over, error }.
-  _behind(action, elements) {
+  // What nothing matches for, if the element is behind an open menu or popover: { over, why }.
+  _behind(elements) {
     const over = elements.flatMap(e => e.groups).find(g => ['menu', 'popover', 'sheet', 'dialog'].includes(g.kind))?.kind;
     const [e] = over ? this._select(internal.nodes(native.ax.collect(true))) : [];
-    return e && { over, error: new Error(`${action}: ${this} is ${internal.describe(e)}, behind an open ${over}` +
-      (over === 'menu' || over === 'popover' ? `. app.press("Escape") closes the ${over}` : '')) };
+    return e && { over, why: `${internal.describe(e)}, behind an open ${over}` +
+      (over === 'menu' || over === 'popover' ? `. app.press("Escape") closes the ${over}` : '') };
+  }
+  _absent(elements) {
+    return this._behind(elements)?.why ?? this._missing(elements);
   }
 
   _strictError(action, found) {
-    const list = found.slice(0, 8).map(e => `  - ${internal.describe(e)}`);
-    if (found.length > 8) {
-      list.push(`  … and ${found.length - 8} more`);
-    }
     return new Error(`${action}: ${this} matches ${found.length} elements; narrow it down (exact: true, .filter(), .first(), .nth(i)) ` +
-                     `or use app.ref():\n${list.join('\n')}`);
+                     `or use app.ref():${lines(found)}`);
   }
 
   // Which link of a chain matches nothing, and what is like it where it was looked for.
@@ -363,9 +368,8 @@ class Locator {
   // ". Similar: …" — elements whose name or identifier is close to what was asked for (any role), closest first.
   _suggestions(elements, where = 'on screen') {
     const { role, id } = this._query, text = id ?? this._query.text;
-    const look = role === 'menuitem' ? 'app.snapshot({ menuBar: true })' : 'app.snapshot()';
     if (typeof text !== 'string' || !text) {
-      return `. ${look} shows what is ${where}`;
+      return `. ${this._instead(elements, where)}`;
     }
     const q = normalize(text).toLowerCase();
     const near = elements.map(e => {
@@ -375,12 +379,26 @@ class Locator {
     }).filter(c => c.d <= Math.max(2, q.length * 0.4)).sort((a, b) => a.d - b.d);
     const more = elements.some(e => e.groups.some(g => / of \d+ rows$/.test(g.note))) ? '. app.scrollTo(locator) finds a row further down in a list' : '';
     if (!near.length) {
-      return `. Nothing ${where} has a similar ${id ? 'identifier' : 'name'}; ${look} shows what is there${more}`;
+      return `. Nothing ${where} has a similar ${id ? 'identifier' : 'name'}. ${this._instead(elements, where)}${more}`;
     }
     return `. Similar: ${near.slice(0, 5).map(c => internal.describe(c.e)).join(', ')}${more}`;
   }
+  // The first elements there are, those of the same role or with an identifier if there are any: a snapshot for it would be
+  // the next call. Those on screen come first, but an action scrolls to the others too.
+  _instead(elements, where) {
+    const { role, id } = this._query, same = elements.filter(e => id ? e.id : e.role === role);
+    const all = same.length ? same : elements.filter(e => !e.container), hidden = all.filter(e => !e.visible);
+    const sorted = [...all.filter(e => e.visible), ...hidden];
+    let n = 0, list = '';
+    while (n < sorted.length && list.length < 400) {
+      list += `${n ? ', ' : ''}${internal.describe(sorted[n++], 40)}`;
+    }
+    const look = `app.snapshot(${role === 'menuitem' ? '{ menuBar: true }' : hidden.length ? '{ all: true }' : ''})`;
+    const what = same.length ? (id ? 'With an identifier' : 'Of that role') : where === 'on screen' ? 'There is' : 'In it';
+    return `${what}: ${list || (native.ax.nothing?.() ?? 'nothing')}${n < sorted.length ? ` and ${sorted.length - n} more, see ${look}` : ''}`;
+  }
 }
-internal.Locator = Locator;
+Object.assign(internal, { Locator, lines });
 internal.tap = e => internal.tapAt(...tapPoint(e));
 
 // The ways to make a locator (app.getByRole and so on).
