@@ -4,6 +4,9 @@
 import os, re, subprocess, sys
 
 os.chdir(os.environ['ROOT'])
+if not os.path.exists('.git'):
+    print('git lists the files, and this copy has none')
+    sys.exit(77)
 files = subprocess.run(['git', 'ls-files', '-z', '-co', '--exclude-standard'], capture_output=True, text=True, check=True).stdout.split('\0')
 texts = {}
 for file in filter(os.path.isfile, files):

@@ -9,9 +9,10 @@ split=${argv[(i)--]}
 if (( split <= $# )); then
   there=("${(@)argv[1,split-1]}") here=("${(@)argv[split+1,-1]}")
 fi
-if (( ${there[(I)CHANGED=*]} )); then
-  print -u2 'check-on: git is not copied, so instead of CHANGED=1 pass CHECK="$(tests/check.py --changed -l | xargs)"'
-  exit 2
+changed=
+if (( ${there[(I)CHANGED=1]} )); then   # git is not copied
+  changed=$(cd $root/tests && python3 -B -c 'import check; print(*check.changed_files(), sep="\n")') || exit
+  there=("${(@)there/#%CHANGED=1/CHANGED=build/changed}")
 fi
 folder=skyroom-checks/$(print -n $root | md5 -q | cut -c1-8)
 logs=$(mktemp -d) remote=
@@ -20,7 +21,8 @@ trap 'exit 130' INT TERM HUP
 check='make check'
 
 elsewhere() {
-  ssh $host "mkdir -p $folder" && rsync -a --delete --exclude /build --exclude /.git $root/ $host:$folder/ || return
+  ssh $host "mkdir -p $folder/build && cat > $folder/build/changed" <<< $changed || return
+  rsync -rlpc --delete --exclude /build --exclude /.git $root/ $host:$folder/ || return
   local command="cd ~/$folder && $check ${(j: :)${(@q)there}}"
   ssh -tt $host "zsh -lc ${(qq)command}" < /dev/null
 }
