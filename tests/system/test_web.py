@@ -113,11 +113,11 @@ class Page(AppTest):
               }}
             }}, {json.dumps(parts)});
             const names = [];
-            for (const role of ['button', 'link', 'textbox', 'heading']) {{
+            for (const role of ['button', 'combobox', 'link', 'textbox', 'heading']) {{
               for (const e of await app.getByRole('webView').getByRole(role).all()) {{ names.push(`${{role}} ${{(await e.info()).name}}`); }}
             }}
             return names.join()""")
-        self.assertEqual(found, "button Save all,button Default,button !Delete,button Close,button Nested,button Row in a shadow,button Size,link More,link Linked,textbox Email,textbox Search,heading Title")
+        self.assertEqual(found, "button Save all,button Default,button !Delete,button Close,button Nested,button Row in a shadow,combobox Size,link More,link Linked,textbox Email,textbox Search,heading Title")
 
     def test_fill_right_after_another_field(self):
         problems = self.show("<input aria-label=Name><textarea aria-label=Bio></textarea><div contenteditable aria-label=Note>old</div>", """

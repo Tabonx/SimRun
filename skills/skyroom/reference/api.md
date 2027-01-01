@@ -38,6 +38,7 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
 - **Roles:**
   - `button`, `link`, `image`, `heading`, `text`, `textbox`, `searchbox`, `slider`, `tab`, `key`.
   - `switch`, whose value is `on` or `off`.
+  - On a web page also `checkbox`, `radio`, `combobox` and `progressbar`.
   - `element`, for anything else.
 - **States:** `selected`, `disabled`, `focused`, and `offscreen` (only with `all`).
 - **Refs:** a ref names the same element in later snapshots for as long as the element exists. When it is gone, another one only

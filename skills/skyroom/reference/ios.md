@@ -47,7 +47,7 @@ skyroom set MyApp home-icons=tinted-dark home-tint=#FF9500 home-wallpaper=/tmp/b
 it. For pictures of all icons in all looks: `skyroom capture --icons` ([look.md](look.md)).
 
 A web page, in a `WKWebView`, Safari's screen or a web sign-in, is in the snapshot like the rest of the screen, and `getByRole`
-finds, taps and fills what is on it. A `<select>` is a button that opens a menu with its options. `web.evaluate(…)` runs
+finds, taps and fills what is on it. A `<select>` is a `combobox`, which opens a menu with its options as buttons. `web.evaluate(…)` runs
 JavaScript in the page.
 
 Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright's, work too. Give it
