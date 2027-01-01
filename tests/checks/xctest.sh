@@ -136,16 +136,22 @@ wait $late
 grep -q "Fatal error: crash on purpose" $work/late || fail "what a crashed test printed, read late"
 fi
 
+# watch <app>...: what a user could notice of each goes to $work/<app>, which is also the name of the folder with its profiles
+profiles=$SKYROOM_DATA/Containers/Data/Mac/Profiles
+watch() {
+  watchers=()
+  for app in $@; do
+    build/tests/macwatch $profiles/$app/$PROFILE $work/$app & watchers+=($!)
+    until grep -q watching $work/$app 2> /dev/null; do kill -0 $! || { fail macwatch; exit 1; }; sleep 0.1; done
+  done
+}
+
 # macOS apps: hidden, and in a folder that macOS guards from a copy. A folder of the data directory stands for one, as nobody is asked about it
 if part mac; then
 mac=build/xctest/mac
 trap 'kill $watchers 2> /dev/null; rm -rf $SKYROOM_DATA/guarded/$PROFILE; for app in MacTest xctest; do for p in $PROFILE $PROFILE-2; do
   skyroom crash $app -p $p 2> /dev/null; done; done | sed -n "s/^ *full report: //p" | while read -r report; do rm -f $report; done' EXIT
-watchers=()
-for app in com.example.skyroom.mactest com.apple.dt.xctest.tool; do
-  build/tests/macwatch $app $work/$app & watchers+=($!)
-  until grep -q watching $work/$app 2> /dev/null; do kill -0 $! || { fail macwatch; exit 1; }; sleep 0.1; done
-done
+watch com.example.skyroom.mactest xctest
 mac_own="$own
 skipped DeadlyTests/test2Hangs()
 passed MacTests/testShowsAWindow()
@@ -158,7 +164,7 @@ check "a macOS test bundle on its own, in two processes" 1 "$mac_own
 skipped LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 $mac/UnitTests.xctest
 kill $watchers; wait $watchers
-for app in com.example.skyroom.mactest com.apple.dt.xctest.tool; do
+for app in com.example.skyroom.mactest xctest; do
   [[ $(grep -c . $work/$app) == 2 && $(tail -1 $work/$app) == samples=*windows=<1-> ]] || fail "a user would have noticed $app, or the watcher nothing: $(<$work/$app)"
 done
 watchers=()
@@ -215,11 +221,7 @@ fi
 if part mac-ui; then
 mac=build/xctest/mac/MacTest.xctestrun
 trap 'kill $watchers 2> /dev/null' EXIT
-watchers=()
-for app in com.example.skyroom.mactest com.example.MacUITests.xctrunner com.apple.dt.xctest.tool; do
-  build/tests/macwatch $app $work/$app & watchers+=($!)
-  until grep -q watching $work/$app 2> /dev/null; do kill -0 $! || { fail macwatch; exit 1; }; sleep 0.1; done
-done
+watch com.example.skyroom.mactest com.example.MacUITests.xctrunner
 check "UI tests of a macOS app" 0 "passed MacUITests/testWindowsAndApps()
 passed MacUITests/testText()
 passed MacUITests/testClicks()
@@ -241,8 +243,8 @@ for test in ${(k)why}; do
   grep "\"NotSupportedTests/$test()\"" $work/out | grep -qF -- $why[$test] || fail "the failure of $test doesn't say: $why[$test]"
 done
 kill $watchers; wait $watchers
-for app in com.example.skyroom.mactest com.example.MacUITests.xctrunner com.apple.dt.xctest.tool; do
-  [[ $(grep -c . $work/$app) == 2 ]] || fail "a user would have noticed $app: $(<$work/$app)"
+for app in com.example.skyroom.mactest com.example.MacUITests.xctrunner; do
+  [[ -d $profiles/$app/$PROFILE && $(grep -c . $work/$app) == 2 ]] || fail "a user would have noticed $app: $(<$work/$app)"
 done
 [[ $(tail -1 $work/com.example.skyroom.mactest) == samples=*windows=<1-> ]] || fail "nothing was there to notice: $(<$work/com.example.skyroom.mactest)"
 fi

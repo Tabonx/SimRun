@@ -376,8 +376,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
   }
   @objc static func tellOtherApps() {
     let center = DistributedNotificationCenter.default(), name = Notification.Name("com.example.skyroom.mactest.said")
-    center.postNotificationName(name, object: "name", deliverImmediately: true)
-    center.postNotificationName(name, object: "name and more", userInfo: ["more": "text"], deliverImmediately: true)
+    center.postNotificationName(name, object: NSHomeDirectory(), deliverImmediately: true)
+    center.postNotificationName(name, object: NSHomeDirectory() + " and more", userInfo: ["more": "text"], deliverImmediately: true)
   }
   @objc static func kill(_ process: Int32) -> String {
     "terminated \(NSRunningApplication(processIdentifier: process)?.forceTerminate() ?? false), killed \(Darwin.kill(process, SIGKILL) == 0)"
@@ -396,7 +396,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
   @objc static func copy(_ text: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text, forType: .string)
-    NSPasteboard.general.setString(text, forType: .init(Bundle.main.bundleIdentifier!))
+    NSPasteboard.general.setString(text, forType: .init(NSHomeDirectory()))   // whose copy it is (tests/mac/macwatch.m)
   }
   @objc static func pasted() -> String {
     NSPasteboard.general.string(forType: .string) ?? "nothing"
