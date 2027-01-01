@@ -528,6 +528,14 @@ static void SRWorkspaceAsync(dispatch_block_t block) {
     dispatch_async(q, block);
   }
 }
+static void SRWorkspaceSync(dispatch_block_t block) {
+  id q = [gWorkspace valueForKey:@"_queue"];
+  if ([q respondsToSelector:@selector(performAsyncAndWait:)]) {
+    [q performAsyncAndWait:block];
+  } else {
+    dispatch_sync(q, block);
+  }
+}
 
 // ---------------------------------------------------------------- FBSWorkspaceInitialize hook
 extern id FBSWorkspaceInitialize(id options);
@@ -571,7 +579,7 @@ static id my_FBSWorkspaceInitialize(id options) {
   [ws _registerSource:c]; // -> -[FBSWorkspace _queue_registerSource:] on the workspace queue
   [gHost handshakeWithRemnants:nil];
   VLOG("local scenes source registered: %s", [[gScenesClient description] UTF8String]);
-  SRWorkspaceAsync(^{
+  SRWorkspaceSync(^{
     SRCreateScene();
   });
   return ws;
