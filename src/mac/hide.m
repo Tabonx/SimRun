@@ -10,6 +10,10 @@ extern int SLSGetWindowBounds(int cid, uint32_t window, CGRect *bounds);
 extern int SLSGetWindowAlpha(int cid, uint32_t window, float *alpha);
 extern int SLSGetWindowLevel(int cid, uint32_t window, int *level);
 extern int SLSReleaseWindow(int cid, uint32_t window);
+extern void SLSTransactionAddWindowToSpaceAndRemoveFromSpaces(void *transaction, uint32_t window, uint64_t space, int mask);
+extern void SLSTransactionOrderWindow(void *transaction, uint32_t window, int order, uint32_t other);
+extern void SLSTransactionOrderWindowGroup(void *transaction, uint32_t window, int order, uint32_t other);
+extern void SLSTransactionOrderWindowGroupFrontConditionally(void *transaction, uint32_t window, uint64_t since);
 extern int SLSNewWindow(int cid, int type, float x, float y, void *shape, uint32_t *window);
 extern int SLSNewWindowWithOpaqueShape(int cid, int type, void *shape, void *opaque, int options, uint64_t *tags, float x, float y, int tagSize,
                                        uint32_t *window);
@@ -80,6 +84,24 @@ SR_INTERPOSE(NewWindow, SLSNewWindow)
 SR_INTERPOSE(NewWindowWithOpaqueShape, SLSNewWindowWithOpaqueShape)
 SR_INTERPOSE(NewWindowWithOpaqueShapeAndContext, SLSNewWindowWithOpaqueShapeAndContext)
 
+// The window server puts some windows into the space in front as they are ordered in: one that AppKit's moveToActiveSpace is set for, and one that
+// moved along with another, as a sheet does, and so lost its own space. Here they go back in the same transaction, before anybody can see them.
+static void TransactionOrderWindow(void *transaction, uint32_t window, int order, uint32_t other) {
+  SLSTransactionOrderWindow(transaction, window, order, other);
+  SLSTransactionAddWindowToSpaceAndRemoveFromSpaces(transaction, window, gSpace, 7);
+}
+static void TransactionOrderWindowGroup(void *transaction, uint32_t window, int order, uint32_t other) {
+  SLSTransactionOrderWindowGroup(transaction, window, order, other);
+  SLSTransactionAddWindowToSpaceAndRemoveFromSpaces(transaction, window, gSpace, 7);
+}
+static void TransactionOrderWindowGroupFrontConditionally(void *transaction, uint32_t window, uint64_t since) {
+  SLSTransactionOrderWindowGroupFrontConditionally(transaction, window, since);
+  SLSTransactionAddWindowToSpaceAndRemoveFromSpaces(transaction, window, gSpace, 7);
+}
+SR_INTERPOSE(TransactionOrderWindow, SLSTransactionOrderWindow)
+SR_INTERPOSE(TransactionOrderWindowGroup, SLSTransactionOrderWindowGroup)
+SR_INTERPOSE(TransactionOrderWindowGroupFrontConditionally, SLSTransactionOrderWindowGroupFrontConditionally)
+
 // What would take a window out of its space, or show the app in the menu bar, the Dock or in front of the others
 SR_LEAVE_OUT(SLSAddWindowsToSpaces)
 SR_LEAVE_OUT(SLSRemoveWindowsFromSpaces)
@@ -89,6 +111,8 @@ SR_LEAVE_OUT(SLSReassociateWindowsSpacesByGeometry)
 SR_LEAVE_OUT(SLSTransactionAddWindowsToSpacesAndRemoveFromSpaces)
 SR_LEAVE_OUT(SLSTransactionMoveWindowsToManagedSpace)
 SR_LEAVE_OUT(SLSPackagesAddWindowToDraggingSpace)
+SR_LEAVE_OUT(SLSPackagesAssignDraggedWindowToDestinationSpace)
+SR_LEAVE_OUT(SLSPackagesDragWindowRelativeToMouse)   // the window server puts it on a display as the user's button goes up
 SR_LEAVE_OUT(SLSTransactionSystemStatusBarRegisterSortedWindow)
 SR_LEAVE_OUT(SLSTransactionSystemStatusBarRegisterReplicantWindow)
 SR_LEAVE_OUT(SLSSystemStatusBarRegisterWindow)

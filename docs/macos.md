@@ -26,6 +26,9 @@ nothing. The copy is deleted when the run has ended, so a relaunch always runs w
 A window goes into a space that is on no display before the app can order it in. There it is drawn, can be key, and never
 appears.
 
+- The window server itself moves some windows to the space in front, also a full screen one, as they are ordered in: those that AppKit's
+  `moveToActiveSpace` is set for, and those without a space, such as a sheet that was ordered out. So the transaction that orders a
+  window in also puts it back.
 - `SLSCopySpacesForWindows` names only spaces of displays. Whether a window is in the hidden one, only
   `SLSCopyWindowsWithOptionsAndTags` tells.
 - The Dock makes a window full screen. It puts it into a new space on the display, whatever the app itself may do, so the sandbox

@@ -108,12 +108,29 @@ final class Delegate: NSObject, NSApplicationDelegate {
     window(["behavior": NSWindow.CollectionBehavior.canJoinAllSpaces.rawValue])
     window(["behavior": NSWindow.CollectionBehavior.moveToActiveSpace.rawValue])
     window(["behavior": NSWindow.CollectionBehavior([.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]).rawValue, "level": NSWindow.Level.statusBar.rawValue])
+    let panel = NSPanel(contentRect: NSRect(x: 250, y: 250, width: 200, height: 100), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+    (kept.last as! NSWindow).addChildWindow(panel, ordered: .above)
+    let popover = NSPopover()
+    popover.contentViewController = NSViewController()
+    popover.contentViewController!.view = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+    popover.show(relativeTo: .zero, of: panel.contentView!, preferredEdge: .minY)
+    kept += [panel, popover]
     NSApp.setActivationPolicy(.regular)
     NSApp.activate(ignoringOtherApps: true)
     NSRunningApplication.current.activate(options: [.activateAllWindows])
     NSApp.requestUserAttention(.criticalRequest)
     NSApp.dockTile.badgeLabel = "9"
     NSSound.beep()
+  }
+  // as AppKit ends a drag that it follows itself, and one that the window server follows
+  @objc static func dragWindow() {
+    window([:])
+    let w = kept.last as! NSWindow
+    w.perform(NSSelectorFromString("_startClientSideMove"))
+    w.perform(NSSelectorFromString("_stopClientSideMove"))
+    w.performDrag(with: NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 9, y: 210), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
   }
   @objc static func fullScreen() {
     window(["behavior": NSWindow.CollectionBehavior.fullScreenPrimary.rawValue])
@@ -132,6 +149,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let alert = NSAlert()
     alert.messageText = "Sheet"
     alert.beginSheetModal(for: NSApp.windows.first { $0.isVisible && $0.canBecomeKey }!) { _ in }
+  }
+  @objc static func reopenSheet() {
+    let sheet = NSApp.windows.first { $0.isSheet }!
+    sheet.orderOut(nil)
+    Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in MainActor.assumeIsolated { sheet.makeKeyAndOrderFront(nil) } }
   }
   @objc static func menu() {
     let menu = NSMenu()
