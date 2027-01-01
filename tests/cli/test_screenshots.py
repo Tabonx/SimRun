@@ -1,7 +1,4 @@
-"""`skyroom screenshot` and `skyroom diff` (docs/reference.md).
-
-make -j4 core test-apps && python3 -m unittest discover -s tests/cli
-"""
+"""`skyroom screenshot` and `skyroom diff` (docs/reference.md)."""
 import os
 import random
 import shutil
@@ -30,10 +27,6 @@ def picture(path, *marks, width=1206, height=2622, noise=0):
         file.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"sRGB", b"\0") +
                    chunk(b"IDAT", zlib.compress(b"".join(b"\0" + row for row in rows), 1)) + chunk(b"IEND", b""))
     return path
-
-
-def tearDownModule():
-    skyroom("stop")
 
 
 def chunks(png):

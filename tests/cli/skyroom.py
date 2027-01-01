@@ -1,8 +1,13 @@
-"""What the tests here share: this checkout's skyroom (tools/sandbox)."""
+"""What the tests of skyroom's commands share: this checkout's skyroom (tools/sandbox) and what they do with it.
+
+make -j4 core test-apps && python3 -m unittest discover -s tests/cli
+"""
 import atexit
+import contextlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 
@@ -40,6 +45,9 @@ def skyroom(*args, **options):
     return subprocess.run([SANDBOX, *args], capture_output=True, text=True, timeout=120, **options)
 
 
+atexit.register(skyroom, "stop")
+
+
 def skyroom_json(*args):
     """(exit status, the object on stdout)"""
     done = skyroom(*args, "--json") if args[0] != "run" else skyroom("run", "--json", *args[1:])
@@ -48,3 +56,31 @@ def skyroom_json(*args):
 
 def running():
     return [app["name"] for app in skyroom_json("list")[1]["apps"]]
+
+
+def launch(*args):
+    return skyroom_json("run", "--detach", "--headless", "--mute", *args)
+
+
+def block(app, seconds, call=None):
+    """Keeps the app's main thread busy."""
+    call = call or f"objc.send('NSThread', 'sleepForTimeInterval:', {seconds})"
+    script = subprocess.Popen([SANDBOX, "eval", app, f"console.log('busy'); {call}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with script.stdout:
+        script.stdout.readline()
+    return script
+
+
+@contextlib.contextmanager
+def hanging(pid):
+    """The app doesn't answer in here; SkyRoom kills it 2 s after it asked it to quit."""
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGCONT)
+
+
+def alive(pid):
+    return subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0

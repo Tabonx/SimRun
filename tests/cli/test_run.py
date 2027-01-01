@@ -1,0 +1,180 @@
+"""`skyroom run`: launching, its limits, and what becomes of an app whose client goes away."""
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+from skyroom import FAIL_TEST, SANDBOX, alive, block, hanging, launch, running, skyroom, skyroom_json
+
+
+class Launching(unittest.TestCase):
+    def tearDown(self):
+        skyroom("quit", "FailTest")
+
+    def test_refused_script_preserves_previous_video(self):
+        with mock.patch.dict(os.environ, SCRIPT_DISABLE="1"):
+            self.assertEqual(launch(FAIL_TEST)[0], 0)
+        with tempfile.TemporaryDirectory() as folder:
+            video = os.path.join(folder, "previous.mp4")
+            with open(video, "wb") as file:
+                file.write(b"previous")
+            done = skyroom("eval", "FailTest", "--video", video, "1")
+            self.assertIn("SCRIPT_DISABLE", done.stderr)
+            self.assertNotEqual(done.returncode, 0)
+            skyroom("quit", "FailTest")
+            self.assertEqual(launch(FAIL_TEST)[0], 0)
+            with open(video, "rb") as file:
+                self.assertEqual(file.read(), b"previous")
+            self.assertEqual(skyroom("eval", "FailTest", "--video", video, "1").returncode, 0)
+            self.assertGreater(os.path.getsize(video), len(b"previous"))
+
+    def failure(self, code, status, *args):
+        got, reply = launch(*args)
+        self.assertEqual((reply["error"]["code"], got), (code, status), reply)
+        self.assertNotIn("FailTest", running())
+        return reply["error"]
+
+    def test_keeps_to_its_limits_when_the_app_hangs(self):
+        launch(FAIL_TEST)
+        script = block("FailTest", 30)
+        self.addCleanup(script.wait)
+        start = time.time()
+        status, reply = skyroom_json("eval", "FailTest", "--timeout", "1", "--snapshot", "1")
+        self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
+        self.assertIn("FailTest hangs", reply["error"]["message"])
+        self.assertLess(time.time() - start, 4)
+        start = time.time()
+        done = skyroom("quit", "FailTest")
+        self.assertLess(time.time() - start, 4)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("FailTest hangs", done.stderr)
+        self.assertNotIn("FailTest", running())
+
+    def test_quits_in_order_from_a_run_loop_inside_a_block_of_the_main_queue(self):
+        launch(FAIL_TEST)
+        later = "objc.send('NSDate', 'dateWithTimeIntervalSinceNow:', 30)"
+        script = block("FailTest", 30, f"objc.send(objc.send('NSRunLoop', 'mainRunLoop'), 'runUntilDate:', {later})")
+        self.addCleanup(script.wait)
+        done = skyroom("quit", "FailTest")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertNotIn("FailTest", running())
+
+    def test_usable_and_outlives_the_client(self):
+        status, app = launch(FAIL_TEST)
+        self.assertEqual(status, 0, app)
+        self.assertEqual(skyroom("eval", str(app["pid"]), "app.getByText('Still here').isVisible()").stdout, "true\n")
+        self.assertEqual(skyroom_json("list")[1]["apps"][0]["profile"], "default")
+
+    def test_runs_in_the_root_folder_as_on_ios(self):
+        _, app = launch(FAIL_TEST)
+        script = 'objc.send(objc.send("NSFileManager", "defaultManager"), "currentDirectoryPath")'
+        self.assertEqual(skyroom("eval", str(app["pid"]), script).stdout, "/\n")
+
+    def test_exits(self):
+        error = self.failure("app_exited", 6, FAIL_TEST, "exit", "3")
+        self.assertEqual(error["exit"]["status"], 3)
+        self.assertIn("FailTest: exit", error["logTail"])
+
+    def test_crashes(self):
+        error = self.failure("app_exited", 6, FAIL_TEST, "abort")
+        self.assertEqual(error["exit"]["signal"], "SIGABRT")
+        self.assertIn(" main + ", "\n".join(error["exit"]["backtrace"]))
+
+    def test_throws(self):
+        error = self.failure("app_exited", 6, FAIL_TEST, "exception")
+        self.assertIn("uncaught exception", "\n".join(error["logTail"]))
+
+    def test_crashes_while_waited_for(self):
+        self.failure("app_exited", 6, "--wait-for", "never", FAIL_TEST, "later")
+
+    def test_says_which_setting_is_wrong(self):
+        error = self.failure("launch_failed", 7, "--set", "content-size=large", FAIL_TEST)
+        self.assertRegex(error["message"], "no setting content-size; there are .*text-size")
+
+    def test_logs_nothing_but_what_the_app_writes(self):
+        launch(FAIL_TEST)
+        self.assertEqual(skyroom("logs", "FailTest").stdout, "FailTest: \n")
+
+    def test_says_that_options_go_before_the_app(self):
+        done = skyroom("run", "--headless", "--mute", FAIL_TEST, "exit", "--detach", "-p", "other", "-x")
+        for option, warned in (("--detach", True), ("-p", True), ("-x", False)):
+            self.assertEqual(f"{option} comes after the app" in done.stderr, warned, done.stderr)
+
+    def test_never_draws(self):
+        self.failure("timeout", 5, "--timeout", "2", FAIL_TEST, "blank")
+
+    def test_no_such_app(self):
+        self.failure("launch_failed", 7, "nowhere.app")
+
+    def test_waited_for_in_vain(self):
+        status, reply = launch("--wait-for", "never", "--timeout", "4", FAIL_TEST)
+        self.assertEqual((status, reply["error"]["code"]), (5, "timeout"), reply)
+        self.assertEqual(reply["error"]["app"]["name"], "FailTest")
+        self.assertIn("FailTest", running())
+
+    def test_already_running_and_relaunch(self):
+        pid = launch(FAIL_TEST)[1]["pid"]
+        status, reply = launch(FAIL_TEST)
+        self.assertEqual((status, reply["error"]["code"]), (7, "already_running"))
+        status, app = skyroom_json("relaunch", "FailTest", "--wait-for", "Still here")
+        self.assertEqual(status, 0, app)
+        self.assertNotEqual(app["pid"], pid)
+
+    def test_a_copy_of_the_app_shares_its_data(self):
+        launch(FAIL_TEST)
+        with tempfile.TemporaryDirectory() as folder:
+            copy = shutil.copytree(FAIL_TEST, os.path.join(folder, "Copy.app"))
+            status, reply = launch(copy)
+            self.addCleanup(skyroom, "quit", str(reply.get("pid")))
+            self.assertEqual(status, 7, reply)
+            self.assertIn(FAIL_TEST, reply["error"]["message"])
+
+    def test_ends_with_the_process_it_runs_for(self):
+        script = subprocess.Popen(["sleep", "600"])
+        self.addCleanup(script.kill)
+        launch("--while", str(script.pid), FAIL_TEST)
+        self.assertEqual(skyroom_json("relaunch", "FailTest")[0], 0)
+        self.assertIn("FailTest", running())
+        script.kill()
+        script.wait()
+        status, reply = skyroom_json("eval", "FailTest", "await new Promise(() => {})")
+        self.assertEqual(status, 6, reply)
+        self.assertIn(f"process {script.pid}, which it ran for, has ended", reply["error"]["message"])
+        self.assertEqual(launch("--while", str(script.pid), FAIL_TEST)[0], 2)
+
+    def test_client_goes_away(self):
+        client = subprocess.Popen([SANDBOX, "run", "--detach", "--headless", "--wait-for", "never", FAIL_TEST])
+        while "FailTest" not in running():
+            time.sleep(0.1)
+        self.assertEqual(skyroom("eval", "FailTest", "1 + 1").stdout, "2\n")   # now the client waits for its UI
+        client.kill()
+        client.wait()
+        for _ in range(100):
+            if "FailTest" not in running():
+                return
+            time.sleep(0.1)
+        self.fail("it is still running")
+
+    def test_client_goes_away_while_the_app_before_quits(self):
+        for command in (["relaunch", "FailTest"], ["run", "--detach", "--headless", "--mute", FAIL_TEST]):
+            with self.subTest(command[0]):
+                pid = launch(FAIL_TEST)[1]["pid"]
+                with hanging(pid):
+                    self.addCleanup(subprocess.Popen([SANDBOX, "quit", "FailTest"]).wait)
+                    time.sleep(0.3)
+                    client = subprocess.Popen([SANDBOX, *command])
+                    time.sleep(0.3)
+                    client.kill()
+                    client.wait()
+                    self.assertEqual(running(), ["FailTest"])
+                while alive(pid):
+                    time.sleep(0.05)
+                status, reply = launch(FAIL_TEST)
+                self.assertEqual(status, 0, reply)
+                skyroom("quit", "FailTest")
+
+    def test_in_the_foreground(self):
+        self.assertEqual(skyroom("run", "--headless", "--mute", FAIL_TEST, "exit", "3").returncode, 3)
