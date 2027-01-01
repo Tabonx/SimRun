@@ -375,8 +375,9 @@ class Locator {
     const kind = elements.flatMap(e => e.groups).find(g => ['menu', 'popover', 'sheet', 'dialog'].includes(g.kind))?.kind;
     const over = kind ?? (native.ax.windowHides() ? 'window' : undefined);
     const [e] = over ? this._select(internal.nodes(native.ax.collect(true))) : [];
+    const beside = over === 'popover' && !native.ax.raise;   // on iOS only SwiftUI's takes Escape
     return e && { over, why: `${internal.describe(e)}, behind an open ${over}` +
-      (over === 'menu' || over === 'popover' ? `. app.press("Escape") closes the ${over}` : '') };
+      (over === 'menu' || over === 'popover' ? `. ${beside ? 'app.tap(x, y) beside it' : 'app.press("Escape")'} closes the ${over}` : '') };
   }
   _absent(elements) {
     return this._behind(elements)?.why ?? this._missing(elements);
