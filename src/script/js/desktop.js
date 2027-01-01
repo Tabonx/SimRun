@@ -176,7 +176,7 @@ const windowOf = async (action, locator, opts) => {
   return e;
 };
 const again = ({ ref }) => internal.nodes(native.ax.collect(true)).find(e => e.ref === ref);
-const { activate, scrollToEnd, dragTo } = Locator.prototype;
+const { activate, scrollToEnd, dragTo, tap } = Locator.prototype;
 const methods = {
   async hover({ position, timeout, ...rest } = {}) {
     if (Object.keys(rest).length) {
@@ -197,6 +197,12 @@ const methods = {
   async activate(opts) {
     await activate.call(this, opts);
     await internal.waitForInput(opts);
+  },
+  async tap(opts) {
+    if (opts?.clickCount > 1) {   // before the element is looked for: it can move meanwhile
+      await internal.sleep(native.ui.clickCounts() * 1000);
+    }
+    await tap.call(this, opts);
   },
   async dblclick(opts) {
     return this.tap({ ...opts, clickCount: 2 });
@@ -228,6 +234,7 @@ const methods = {
     }
   },
 };
+methods.click = methods.tap;
 for (const [name, value] of Object.entries(methods)) {
   Object.defineProperty(Locator.prototype, name, { value, writable: true });
 }

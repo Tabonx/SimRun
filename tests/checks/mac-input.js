@@ -30,10 +30,22 @@ for (const [options, what] of [[undefined, 'click'], [{ button: 'right' }, 'righ
 }
 await report.dblclick();
 await expect(did).toHaveText('opened');
+await get('row', 'Line 1').click();
+await get('row', 'Line 3').dblclick();   // the click before is no part of it
+await expect(did).toHaveText('opened line 3');
+for (const there of [true, false]) {
+  await get('row', 'Line 1').click();
+  const moves = sleep(200).then(() => probe('news:', there));
+  await get('row', 'Line 4').click({ clickCount: 2 });
+  await moves;
+  await expect(did).toHaveText('opened line 4');
+  await get('row', 'Line 3').dblclick();
+  await expect(did).toHaveText('opened line 3');
+}
 await fails(() => canvas.click({ button: 'middle' }), /button is "left" or "right"/);
 await fails(() => canvas.click({ clickCount: 0 }), /clickCount/);
 await fails(() => canvas.click({ modifiers: ['Hyper'] }), /modifiers/);
-await expect(did).toHaveText('opened');
+await expect(did).toHaveText('opened line 3');
 await fails(() => app.tap(5000, 10), /no window at \(5000, 10\)/);
 
 // ---- the pointer: what is under it, a tooltip, the wheel, and drags
