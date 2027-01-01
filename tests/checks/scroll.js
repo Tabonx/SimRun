@@ -28,7 +28,12 @@ const error = await app.scrollToEnd({ edge: 'end' }).catch(e => e.message);
 if (!/edge is "top"/.test(error)) {
   throw new Error(`an edge there is no such thing as: ${error}`);
 }
+const below = '(it scrolls on below, past what is listed: app.scrollTo(locator) gets there)';
+const above = '(it scrolls on above, past what is listed: app.scrollTo(locator, { edge: "top" }) gets there)';
+const hints = async options => (await app.snapshot(options)).match(/\(it scrolls on .*/g);
+expect(await hints({ all: true })).toEqual([below]);
 await app.scrollTo(app.getByText('Item 60', { exact: true }));
+expect(await hints()).toEqual([below, above]);
 await expect(app.getByText('Item 60', { exact: true })).toBeVisible();
 const missing = await app.scrollTo(app.getByText('Item 5', { exact: true })).catch(e => e.message);
 expect(missing).toContain('isn\'t on the way to the end. { edge: "top" } looks above');

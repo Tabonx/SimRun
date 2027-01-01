@@ -318,6 +318,22 @@ await step('the end of a page that is still loading is where it ends then', asyn
 
 part = 'rows';
 
+await step('a snapshot and a missing element tell how many rows a list has off screen', async () => {
+  const hints = async () => (await app.snapshot()).match(/\(\d+ more rows? .*/g);
+  await app.scrollToEnd({ edge: 'top' });
+  const [below, ...others] = await hints();
+  expect(others).toEqual([]);
+  expect(below).toMatch(/^\(\d+ more rows below: app\.scrollTo\(locator\) gets there\)$/);
+  const error = await button('Surfaces').tap({ timeout: 100 }).catch(e => e.message);
+  expect(error).toContain(below);
+  await app.scrollToEnd();
+  expect((await hints()).join()).toMatch(/^\(\d+ more rows above: app\.scrollTo\(locator, \{ edge: "top" \}\) gets there\)$/);
+  await button('Pinned').tap();
+  expect(await app.snapshot()).toMatch(/more off screen: .* lists them\)$/);   // and nothing else
+  await app.getByTestId('BackButton').tap();
+  await app.scrollToEnd({ edge: 'top' });
+});
+
 await step('rows below a floating tab bar', async () => {
   await app.swipe(200, 700, 200, 200);
   await button('Bar').tap();

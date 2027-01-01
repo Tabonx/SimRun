@@ -410,6 +410,7 @@ await open('putAway::', 'Pair', 'close');
 // lists without rows: a collection view, which uses its items again, and a browser, whose elements are others at each look
 const tileRefs = async () => (await Promise.all(['Use', 'Plus', 'Listed'].map(name => allOf(app.getByRole('button', { name }))))).map(refs => refs.slice(0, 2));
 await open('tiles:', false);
+expect(await app.snapshot()).toMatch(/\n\(it scrolls on below, past what is listed: app\.scrollTo\(locator\) gets there\)$/);
 const tiles = await tileRefs();
 await app.ref(tiles[0][1]).tap();
 await app.ref(tiles[1][0]).tap();

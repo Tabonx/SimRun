@@ -7,6 +7,7 @@
 //   e4 button "Mark as done, Buy milk" #todo.3
 //     e5 button "Buy milk"
 //   (6 more off screen: app.snapshot({ all: true }) lists them)
+//   (15 more rows below: app.scrollTo(locator) gets there)
 //
 // Elements come in reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list,
 // table, landmark, labelled group, web view, alert, sheet). Below an element merged from several are the others of them that can be
@@ -214,6 +215,22 @@ const refRanges = refs => {
   return runs.map(([a, b]) => a === b ? `e${a}` : `e${a}-e${b}`).join(' ');
 };
 
+// Where the screen scrolls on past all elements there are: the far rows of a list don't exist yet.
+const MARGIN = 60;   // points without an element that are no sign of more
+internal.beyond = elements => {
+  const area = native.ui.beyond();
+  if (!area) {
+    return [];
+  }
+  const besides = ({ visible, visibleFrame: f }) => visible && (f.y >= area.seenBottom || f.y + f.height <= area.seenTop);   // like a button below the list
+  const frames = elements.filter(e => !besides(e)).map(e => e.frame).filter(f => f.x < area.right && f.x + f.width > area.left);
+  const below = Math.min(area.below, area.bottom - Math.max(...frames.map(f => f.y + f.height)));
+  const above = Math.min(area.above, Math.min(...frames.map(f => f.y)) - area.top);
+  const hint = (points, rows, where, options) => !rows && points <= MARGIN ? []
+    : [`(${rows ? `${rows} more row${rows > 1 ? 's' : ''} ${where}` : `it scrolls on ${where}, past what is listed`}: app.scrollTo(locator${options}) gets there)`];
+  return [...hint(below, area.rowsBelow, 'below', ''), ...hint(above, area.rowsAbove, 'above', ', { edge: "top" }')];
+};
+
 let before;   // the last snapshot: its elements, and ref -> line
 let whole;    // that one's text and `all`; undefined if it was only a diff
 
@@ -246,6 +263,7 @@ internal.snapshot = async ({ all = false, diff = false, menuBar = false } = {}) 
   if (hidden) {
     lines.push(`(${hidden} more off screen: app.snapshot({ all: true }) lists them)`);
   }
+  lines.push(...internal.beyond(elements));
   const full = lines.join('\n');
   whole = { text: full, all };
   if (!diff || !old || structure(last, now) !== structure(shown, old)) {

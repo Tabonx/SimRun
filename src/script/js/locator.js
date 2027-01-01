@@ -414,7 +414,8 @@ class Locator {
       const d = name.includes(q) || e.id.toLowerCase().includes(q) ? 0 : name ? Math.min(levenshtein(q, name), levenshtein(q, name.slice(0, q.length + 2))) : Infinity;
       return { e, d: d + (role && e.role !== role ? 0.5 : 0) };
     }).filter(c => c.d <= Math.max(2, q.length * 0.4)).sort((a, b) => a.d - b.d);
-    const more = elements.some(e => e.groups.some(g => / of \d+ rows$/.test(g.note))) ? '. app.scrollTo(locator) finds a row further down in a list' : '';
+    const more = elements.some(e => e.groups.some(g => / of \d+ rows$/.test(g.note))) ? '. app.scrollTo(locator) finds a row further down in a list'
+      : where === 'on screen' ? internal.beyond(elements).map(hint => ` ${hint}`).join('') : '';
     if (!near.length) {
       return `. Nothing ${where} has a similar ${id ? 'identifier' : 'name'}. ${this._instead(elements, where)}${more}`;
     }
