@@ -312,7 +312,6 @@ extension Probe {
     w.makeKeyAndOrderFront(nil)
     kept.append(w)
   }
-  // A popover from the window with the title
   @objc static func lateRows() {
     let w = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 200, height: 120), styleMask: [.titled, .closable], backing: .buffered, defer: false)
     w.isReleasedWhenClosed = false
@@ -324,6 +323,7 @@ extension Probe {
     w.contentView = scroll
     w.makeKeyAndOrderFront(nil)
   }
+  // A popover from the window with the title
   @objc static func pop(_ title: String) {
     let popover = NSPopover()
     popover.behavior = .transient
