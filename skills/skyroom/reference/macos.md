@@ -36,8 +36,10 @@ skyroom reload MyApp -p my-task                                           # afte
 - `menubar:` at the end of a snapshot has the app's own items in the right of the menu bar (`MenuBarExtra`, `NSStatusItem`), each a `button`.
   `tap()` opens its menu, window or popover. An icon has the name macOS gives its symbol: "Settings" for `gear`. The items are in no picture.
 - `click({ button: "right" })` opens a context menu. `click` also takes `modifiers: ["Shift"]` and `clickCount`, and there is `dblclick()`.
-- `press` takes the shortcuts of the menus: `app.press("Meta+N")`. A key that nothing in the app takes is an error, but for `Escape`.
+- `press` takes the shortcuts of the menus: `app.press("Meta+N")`. A key that nothing in the app takes is an error, but for `Escape` and on a web page.
 - `fill` sets a slider, a stepper and a date (`fill("2027-01-02 13:45")`) too. A pop-up button opens a menu: tap it, then its item.
+- A web page is in the snapshot below `webView "Title":`, and locators, `fill` and `tap` work on it. `web.evaluate(…)` runs JavaScript in the one in
+  front. A click returns before the page has loaded what comes next: use `expect(…)`. `scrollToEnd()` doesn't scroll a page, `app.mouse.wheel` does.
 - `hover({ position })` moves the pointer over an element. What appears only then is there for the next action. A tooltip comes after 1 to 2 seconds: `getByRole("tooltip", { name: "Text" })`.
 - `dragTo(locator, { sourcePosition, targetPosition })` drags from element to element, `app.swipe(x0, y0, x1, y1)` from point to point: a
   divider, the edge of a column, a drawing, a window by its title bar. They also drop: a row at another place in its list, or in another list.

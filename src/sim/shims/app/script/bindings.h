@@ -24,10 +24,8 @@ UIView *SRViewTouchedAt(CGPoint p);
 BOOL SRDropsTouches(UIView *v);
 BOOL SRTransitioning(void);
 
-// axweb.m: the elements found in a web view (nil if its page was never asked), and asking the pages of web views with
-// js/webpage.js.
-NSArray *SRWebElements(UIView *webView);
-BOOL SRWebActs(void);   // a page is still to show what was done with one
+// axweb.m: the elements of web views, which are in SRPageOf(webView) once their pages were asked with js/webpage.js.
+NSString *SRWebNode(id element);   // tells its DOM node from all others, also those of other pages; nil: it is on no page
 CGRect SRWebSeen(id element);   // the part of one on the screen that nothing it scrolls in cuts off
 void SRWebRefresh(NSArray<UIView *> *webViews, NSString *source, void (^done)(void));
 
@@ -44,7 +42,6 @@ void SRInstallUIBindings(JSValue *native);        // ui.m: touches, keys, text, 
 void SRInstallAXBindings(JSValue *native);        // ax.m: accessibility elements, refs, scrolling into view
 void SRInstallSettingsBindings(JSValue *native);   // settings.m: app.set()
 void SRInstallNetworkBindings(JSValue *native);   // network.m: the app's HTTP requests
-void SRInstallWebBindings(JSValue *native);       // web.m: JavaScript in the app's web views
 
 // axload.m: UIKit's accessibility support. SRPreloadAccessibility (script/platform.h) loads its libraries (and
 // JavaScriptCore) in the background after the first frame; SRAXStart turns it on (NO: it can't in this runtime, or

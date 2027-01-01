@@ -44,6 +44,9 @@ void SRMacEndEvent(void) {
 }
 static NSString *WhyNot(NSString *key);
 static void NothingTook(NSEvent *key) {
+  if ([NSApp.keyWindow.firstResponder isKindOfClass:NSClassFromString(@"WKWebView")]) {   // WebKit doesn't tell whether the page listens to it
+    return;
+  }
   gNothing = WhyNot(SRMacShortcut(key.charactersIgnoringModifiers, key.modifierFlags));
 }
 

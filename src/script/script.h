@@ -79,6 +79,23 @@ void SRWatchReuse(NSString *list, NSArray<NSString *> *methods);
 BOOL SRInspectHandle(mach_msg_header_t *message);
 NSString *SRInspectEdit(NSDictionary *edit);
 
+// web.m: what js/webpage.js found on the page of a web view.
+@interface SRPage : NSObject
+@property NSArray *elements;   // the platform's, in the order of the page; nil: it has never answered
+@property NSDictionary<NSNumber *, id> *byNumber;
+@property NSDictionary *answer;
+@property NSString *problem;   // why it gave no answer the last time
+@end
+SRPage *SRPageOf(id webView);
+// Asks the pages with `source`, webpage.js; done() once they have answered or had a second for it. `element` makes the platform's element of
+// one that was found, or brings `known` up to date, which it made for the same node before.
+void SRAskPages(NSArray *webViews, NSString *source, id (^element)(id webView, NSDictionary *found, id known), dispatch_block_t done);
+void SRActOnPage(id webView, NSNumber *number, NSString *what);   // "click" or "scroll", on what was found with that number
+BOOL SRPagesAct(void);   // a page is still to show what was done on it
+CGRect SRPageBox(NSDictionary *box);
+
 // The native functions that are the same on each platform; its own are in platform.h.
 void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objective-C messages, runtime lookups
 void SRInstallClockBindings(JSValue *native);  // clock.m: the app's clock
+// web.m, for a platform to call: JavaScript in the web view in front. `views` gives the windows' views, front to back.
+void SRInstallWebBindings(JSValue *native, NSArray *(^views)(void));

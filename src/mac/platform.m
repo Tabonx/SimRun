@@ -7,7 +7,7 @@ static mach_port_t gHost;
 
 static NSString *const kNative = @"((native, there) => {"
   "  const missing = () => {"
-  "    throw new Error('This works only in iOS apps so far. In a macOS app a script has no clock, network and web pages');"
+  "    throw new Error('This works only in iOS apps so far. In a macOS app a script has no clock and no network');"
   "  };"
   "  there.network = { available: true, inFlight: () => false, router: ask => ask && missing() };"
   "  native.openedURLs = there.openedURLs;"
@@ -30,6 +30,9 @@ void SRInstallPlatformBindings(JSValue *native) {
   there[@"editLayer"] = ^id(JSValue *change) {   // skyroom inspect --set
     return SRInspectEdit([change toDictionary]) ?: NSNull.null;
   };
+  SRInstallWebBindings(there, ^NSArray *{
+    return [SRMacWindows() valueForKey:@"contentView"];
+  });
   there[@"openedURLs"] = ^JSValue *(void) {
     NSMutableArray *opened = [NSMutableArray array];
     for (NSString *url in SRMacOpenedURLs()) {

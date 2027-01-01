@@ -295,14 +295,6 @@ await throwsMatching(() => app.getByTestId('appkit.name').click({ timeout: 100 }
 probe('openMenu:', false);
 await expect(app.getByRole('searchbox')).toBeVisible();
 
-// ---- a web page isn't read, and says so
-objc.send(objc.send('NSBundle', 'bundleWithPath:', '/System/Library/Frameworks/WebKit.framework'), 'load');
-const web = objc.send(objc.send('WKWebView', 'alloc'), 'initWithFrame:', { x: 0, y: 0, width: 200, height: 50 });
-objc.send(objc.send(objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), 'contentView'), 'addSubview:', web);
-objc.send(web, 'loadHTMLString:baseURL:', '<title>A page</title><h1>Hello</h1>', null);
-await expect(app.getByText('A page')).toHaveValue("a web page, which isn't read in macOS apps so far");
-objc.send(web, 'removeFromSuperview');
-
 // ---- windows that are put away. The Dock would minimize one, and the app can't reach it (docs/macos.md)
 await open('putAway::', 'AppKit', 'minimize');
 expect(await text()).toContain('window "AppKit" (key):');

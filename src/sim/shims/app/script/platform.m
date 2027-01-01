@@ -20,7 +20,9 @@ void SRInstallPlatformBindings(JSValue *native) {
   SRInstallSettingsBindings(native);
   SRInstallNetworkBindings(native);
   SRInstallSystemBindings(native);
-  SRInstallWebBindings(native);
+  SRInstallWebBindings(native, ^NSArray *{
+    return SRWindows().reverseObjectEnumerator.allObjects;
+  });
 }
 
 void SRRunOnMain(double ms, dispatch_block_t block) {

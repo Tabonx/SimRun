@@ -61,14 +61,15 @@ static id gFocused;
 NSDictionary *SRMacBox(CGRect r) {
   return @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
 }
+static CGRect FromScreen(NSRect r) {   // from the lower left corner of the first screen
+  return CGRectMake(r.origin.x - gOrigin.x, NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(r) - gOrigin.y, r.size.width, r.size.height);
+}
 CGRect SRMacFrame(id e) {
   NSValue *at = Get(e, NSAccessibilityPositionAttribute), *size = Get(e, NSAccessibilitySizeAttribute);
   if (![at isKindOfClass:NSValue.class] || ![size isKindOfClass:NSValue.class]) {
     return CGRectNull;
   }
-  NSPoint p = at.pointValue;   // of the lower left corner, from the lower left one of the first screen
-  NSSize s = size.sizeValue;
-  return CGRectMake(p.x - gOrigin.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y - s.height - gOrigin.y, s.width, s.height);
+  return FromScreen((NSRect){ at.pointValue, size.sizeValue });
 }
 
 // AppKit makes some elements anew each time it is asked, a row of a table for one, and lets go of them at once. They are kept until the next
@@ -394,6 +395,30 @@ static id ItemAround(id e, NSCollectionView *list) {
   return list;
 }
 
+static NSHashTable *gWebViews;   // that were come across
+static void CollectPage(NSView *web, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out) {
+  [gWebViews addObject:web];
+  SRPage *page = SRPageOf(web);
+  NSString *title = [web valueForKey:@"title"] ?: @"";
+  if (!page.elements.count) {
+    NSMutableDictionary *record = Record(web, groups, clip, depth);
+    [record addEntriesFromDictionary:@{ @"name": title, @"value": page.problem ?: @"there is nothing to read on the page" }];
+    Found(record, web, nil, gFound);
+    [out addObject:record];
+    return;
+  }
+  NSMutableDictionary *group = Group(web, @"webView", title, clip);
+  group[@"note"] = page.problem ?: @"";
+  clip = CGRectIntersection(clip, SRMacFrame(web));
+  for (SRWebElement *e in page.elements) {
+    gRow = @{ @"ref": SRMacWebNode(e) };
+    NSMutableDictionary *record = Record(e, [groups arrayByAddingObject:group], CGRectIntersection(clip, FromScreen(SRMacWebSeen(e))), depth);
+    [record addEntriesFromDictionary:SRMacWebSays(e)];
+    Found(record, e, nil, gFound);
+    [out addObject:record];
+  }
+}
+
 static void CollectIn(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out);
 static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out) {
   id outer = gRow;
@@ -425,11 +450,7 @@ static void CollectIn(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMu
   }
   Class webView = NSClassFromString(@"WKWebView");
   if (webView && [e isKindOfClass:webView]) {
-    NSMutableDictionary *record = Record(e, groups, clip, depth);
-    record[@"name"] = First(@[ record[@"name"], [e valueForKey:@"title"] ?: @"" ]);
-    record[@"value"] = @"a web page, which isn't read in macOS apps so far";
-    Found(record, e, nil, gFound);
-    [out addObject:record];
+    CollectPage(e, groups, clip, depth, out);
     return;
   }
   NSArray *children = List(e, NSAccessibilityChildrenAttribute);
@@ -527,6 +548,7 @@ static NSArray *CollectWindows(BOOL behind) {
   NSArray<NSWindow *> *windows = SRMacWindows();
   gOrigin = SRMacBounds().origin;
   gFocused = Get(NSApp, NSAccessibilityFocusedUIElementAttribute);
+  gWebViews = [NSHashTable weakObjectsHashTable];
   NSMutableArray *out = [NSMutableArray array];
   NSArray<NSDictionary *> *menu = SRMacOpenMenuItems();
   if (menu) {
@@ -628,6 +650,9 @@ static NSString *CoverAt(CGPoint p, id e) {
   if (hit != own && IsHosting(hit) && [own isDescendantOf:hit] && [own hitTest:[own.superview convertPoint:[window convertPointFromScreen:SRMacOnScreen(p)] fromView:nil]]) {
     return @"what is drawn over it";
   }
+  if (own != e && [own isKindOfClass:NSClassFromString(@"WKWebView")]) {   // the page isn't asked what lies over an element, nor is it in iOS apps
+    return SRMacWebScrollsAt(own, SRMacOnScreen(p)) ? @"the page's scroller" : nil;
+  }
   static NSSet *acting;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -665,7 +690,7 @@ static NSDictionary *TapPoint(id e, CGRect seen) {
 }
 
 static BOOL ScrollIntoView(id e) {
-  BOOL scrolled = NO;
+  BOOL scrolled = SRMacWebScroll(e);
   NSValue *at = Get(e, NSAccessibilityPositionAttribute), *size = Get(e, NSAccessibilitySizeAttribute);
   NSRect frame = NSMakeRect(at.pointValue.x, at.pointValue.y, size.sizeValue.width, size.sizeValue.height);
   NSView *view = ViewOf(e);   // of what SwiftUI draws, the scroll view itself
@@ -777,7 +802,7 @@ void SRMacInstallAX(JSValue *ax) {
   SRWatchReuse(@"NSCollectionView", @[ @"makeItemWithIdentifier:forIndexPath:" ]);
   ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"checkbox", @"switch", @"radio", @"tab", @"combobox", @"slider", @"spinbutton",
                     @"progressbar", @"disclosure", @"row", @"columnheader", @"menuitem", @"tooltip", @"element" ];
-  ax[@"containers"] = @[ @"window", @"sheet", @"dialog", @"popover", @"toolbar", @"list", @"table", @"menu", @"menubar", @"group" ];
+  ax[@"containers"] = @[ @"window", @"sheet", @"dialog", @"popover", @"toolbar", @"list", @"table", @"webView", @"menu", @"menubar", @"group" ];
   ax[@"ensure"] = ^BOOL(void) {
     return NO;
   };
@@ -791,8 +816,15 @@ void SRMacInstallAX(JSValue *ax) {
   ax[@"nothing"] = ^NSString *(void) {
     return NSApp.hidden ? @"(the app is hidden)" : SRMacWindows().count ? nil : @"(no window is open)";
   };
-  ax[@"refresh"] = ^BOOL(void) {
-    return NO;
+  // refresh(source, done): asks the web pages that the last collect() came across what is on them, for the next one; false if there are none
+  ax[@"refresh"] = ^BOOL(NSString *source, JSValue *done) {
+    if (!gWebViews.count) {
+      return NO;
+    }
+    SRMacWebRefresh(gWebViews.allObjects, source, SRInScript(^{
+      [done callWithArguments:@[]];
+    }));
+    return YES;
   };
   ax[@"adopt"] = ^BOOL(NSString *ref, NSString *old) {
     return SRAdoptRef(ref, old);

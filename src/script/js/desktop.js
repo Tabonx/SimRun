@@ -148,7 +148,7 @@ internal.tap = async (e, opts) => {
 
 const { adjust } = internal;
 internal.adjust = async (locator, e, text, timeout) => {
-  if (e.role !== 'textbox') {
+  if (e.role !== 'textbox' || internal.isOnPage(e)) {
     return adjust(locator, e, text, timeout);
   }
   const wrong = native.ax.pickDate(e.ref, text);

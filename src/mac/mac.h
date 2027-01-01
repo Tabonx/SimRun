@@ -20,6 +20,7 @@
 //   input.m      the mouse and the keyboard of a script
 //   drag.m       drag and drop inside the app
 //   ax.m         its accessibility elements, for a script
+//   axweb.m      what is on its web pages, for a script
 //   menus.m      its menus and their shortcuts, for a script
 //   picture.m    pictures of its windows
 //   inspect.m    its layers
@@ -112,6 +113,13 @@ void SRMacInstallAX(JSValue *ax);
 void SRMacWake(void);                      // before the app has a window
 NSDictionary *SRMacBox(CGRect r);          // as a script has it
 CGRect SRMacFrame(id element);             // where a script has it; null: it is nowhere
+@class SRWebElement;                       // what SRPageOf(webView) has the elements as
+void SRMacWebRefresh(NSArray *webViews, NSString *source, dispatch_block_t done);
+NSString *SRMacWebNode(SRWebElement *element);        // tells its DOM node from all others, also those of other pages
+NSRect SRMacWebSeen(SRWebElement *element);           // the part of it on the screen that nothing it scrolls in cuts off
+NSDictionary *SRMacWebSays(SRWebElement *element);    // what of its record the page knows
+BOOL SRMacWebScrollsAt(NSView *webView, NSPoint onScreen);   // a click there gets to the page's scroller
+BOOL SRMacWebScroll(id element);                      // into view; NO: it is on no page
 
 void SRMacTakeMenus(void);
 void SRMacInstallMenus(JSValue *ax);
