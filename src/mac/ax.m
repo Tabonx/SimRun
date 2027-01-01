@@ -652,7 +652,7 @@ static NSString *CoverAt(CGPoint p, id e) {
   if (hit != own && IsHosting(hit) && [own isDescendantOf:hit] && [own hitTest:[own.superview convertPoint:[window convertPointFromScreen:SRMacOnScreen(p)] fromView:nil]]) {
     return @"what is drawn over it";
   }
-  if (own != e && [own isKindOfClass:NSClassFromString(@"WKWebView")]) {   // the page isn't asked what lies over an element, nor is it in iOS apps
+  if (own != e && [own isKindOfClass:NSClassFromString(@"WKWebView")]) {   // what lies over it on the page the page tells (webpage.js)
     return SRMacWebScrollsAt(own, SRMacOnScreen(p)) ? @"the page's scroller" : nil;
   }
   static NSSet *acting;
@@ -677,18 +677,26 @@ static NSDictionary *TapPoint(id e, CGRect seen) {
     SRMacAimAt(WindowOf(e), p);
     return @{ @"x": @(p.x), @"y": @(p.y) };
   }
+  NSMutableArray *points = [NSMutableArray array];
   NSString *covered = nil, *role = RoleOf(Text(e, NSAccessibilityRoleAttribute), @"");
   CGFloat box = MIN(8 / MAX(seen.size.width, 1), 0.5);   // of a radio button or a checkbox: between it and its title SwiftUI takes no click
   box = ![@[ @"radio", @"checkbox" ] containsObject:role] ? 0.5 : NSApp.userInterfaceLayoutDirection == NSUserInterfaceLayoutDirectionRightToLeft ? 1 - box : box;
-  for (NSValue *at in @[ @(CGPointMake(box, 0.5)), @(CGPointMake(0.5, 0.5)), @(CGPointMake(0.25, 0.5)), @(CGPointMake(0.75, 0.5)), @(CGPointMake(0.5, 0.25)), @(CGPointMake(0.5, 0.75)) ]) {
+  BOOL onPage = [e isKindOfClass:NSClassFromString(@"SRWebElement")];
+  NSArray *places = @[ @(CGPointMake(box, 0.5)), @(CGPointMake(0.5, 0.5)), @(CGPointMake(0.25, 0.5)), @(CGPointMake(0.75, 0.5)), @(CGPointMake(0.5, 0.25)), @(CGPointMake(0.5, 0.75)) ];
+  CGFloat end = MIN(4 / MAX(seen.size.width, 1), 0.05);
+  NSArray *ends = @[ @(CGPointMake(1 - end, 0.25)), @(CGPointMake(end, 0.75)), @(CGPointMake(end, 0.25)), @(CGPointMake(1 - end, 0.75)) ];   // of a link that goes on in the next line
+  for (NSValue *at in onPage ? [places arrayByAddingObjectsFromArray:ends] : places) {
     CGPoint p = CGPointMake(seen.origin.x + at.pointValue.x * seen.size.width, seen.origin.y + at.pointValue.y * seen.size.height);
     NSString *cover = CoverAt(p, e);
     if (!cover) {
-      return @{ @"x": @(p.x), @"y": @(p.y) };
+      [points addObject:@{ @"x": @(p.x), @"y": @(p.y) }];
+    }
+    if (!cover && !onPage) {
+      break;
     }
     covered = covered ?: cover;
   }
-  return @{ @"covered": covered };
+  return points.count ? @{ @"x": points[0][@"x"], @"y": points[0][@"y"], @"points": points } : @{ @"covered": covered };
 }
 
 static BOOL ScrollIntoView(id e) {

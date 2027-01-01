@@ -33,6 +33,21 @@ static void LeaveOutPasswords(void) {
   });
 }
 
+// As does the one that checks the spelling and offers words. AppKit asks it at each key and logs that it is denied.
+static void LeaveOutSpelling(void) {
+  Class server = NSClassFromString(@"NSXPCSpellServerClient");
+  SRReplace(server, sel_registerName("_dataFromGeneratingCandidatesForSelectedRange:inString:offset:types:optionsData:orthography:learnedDictionaries:"), ^id(id own) {
+    return nil;
+  });
+  SRReplace(server, sel_registerName("_dataFromCheckingString:offset:types:optionsData:orthography:learnedDictionaries:wordCount:"),
+               ^id(id own, id string, NSUInteger offset, NSUInteger types, id options, id orthography, id learned, NSInteger *words) {
+    if (words) {
+      *words = 0;
+    }
+    return nil;
+  });
+}
+
 // The sandbox lets nobody look up the window server without the pass. It is given back once that is connected, or
 // each program that the app starts would have it too, also those of Apple's that load no library of ours.
 static void Connect(void) {
@@ -66,6 +81,7 @@ __attribute__((constructor)) static void Start(void) {
     SRMacSilenceWebViews();
     HoldAssertions();
     LeaveOutPasswords();
+    LeaveOutSpelling();
     SRMacStartSettings();
     SRMacKnowItself();
     SRMacLoadItself();

@@ -167,7 +167,7 @@ class Locator {
     if (!to?.visible) {
       throw new Error(`dragTo: ${this} and ${target} don't fit on the screen at the same time`);
     }
-    await internal.swipe(...internal.pressPoint('dragTo', from, sourcePosition), ...pointIn(to, targetPosition), duration, hold);
+    await internal.swipe(...await internal.pressPoint('dragTo', from, sourcePosition), ...pointIn(to, targetPosition), duration, hold);
     await waitForIdle();
   }
   // swipe("left"): a finger over the middle half of the element
@@ -187,14 +187,14 @@ class Locator {
     if (e.role === 'slider' || e.role === 'spinbutton' || e.traits.includes('AXDateTimeArea')) {
       await internal.adjust(this, e, String(text), opts.timeout ?? defaults.timeout);
     } else {
-      await this._focus('fill', opts, e);
+      await this._edit('fill', opts, e);
       await internal.fill('fill', text);
     }
     await internal.waitForInput(opts);
   }
   // type(text): focus the text field, type text where the cursor is
   async type(text, opts = {}) {
-    await this._focus('type', opts);
+    await this._edit('type', opts);
     await internal.type('type', text);
     await internal.waitForInput(opts);
   }
@@ -300,7 +300,7 @@ class Locator {
         return { done: false, why: 'its window is coming to the front' };
       }
       if (aimed) {
-        const p = native.ax.tapPoint(e.ref, e.visibleFrame);
+        const p = await internal.tapPoint(e);
         if (p?.animated) {
           return { done: false, why: `${internal.describe(e)} is in an animation without .allowUserInteraction, in which UIKit drops touches` };
         }
@@ -320,6 +320,13 @@ class Locator {
     throw new Error(`${action}: timed out after ${timeout} ms waiting for ${this}: ${r.elements ? this._missing(r.elements) : r.why}`);
   }
 
+  async _edit(action, opts, e) {
+    e ??= await this._one(action, { ...opts, reach: true });
+    await this._focus(action, opts, e);
+    if (await internal.isReadOnly(e)) {   // some are so until they get the focus
+      throw new Error(`${action}: ${internal.describe(e)} is read-only`);
+    }
+  }
   async _focus(action, opts, e) {
     e ??= await this._one(action, { ...opts, reach: true });
     if (!isTextbox(e)) {
@@ -337,7 +344,7 @@ class Locator {
       const found = same.length ? same : now;   // its window may have moved it among the others
       const done = found.length === 1 && found[0].focused;
       if (!done && ++looks === 10 && found.length === 1) {   // a page may drop a tap that comes right after another
-        const p = native.ax.tapPoint(found[0].ref);
+        const p = await internal.tapPoint(found[0]);
         if (p?.page) {
           await internal.tapAt(p.x, p.y);
         }

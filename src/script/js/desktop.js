@@ -96,7 +96,7 @@ const mouse = {
 };
 internal.mouse = mouse;
 
-internal.pressPoint = (action, e, at) => {
+internal.pressPoint = async (action, e, at) => {
   if (['window', 'menuitem', 'disclosure'].includes(e.role) || e.groups[0]?.kind === 'menubar') {
     throw new Error(`${action}: ${internal.describe(e)} has no place for the pointer`);
   }
@@ -104,7 +104,7 @@ internal.pressPoint = (action, e, at) => {
   if (at && !(x >= f.x && x < f.x + f.width && y >= f.y && y < f.y + f.height)) {
     throw new Error(`${action}: ${internal.formatJSON(at)} is outside of what is seen of ${internal.describe(e)}`);
   }
-  const p = at ? native.ax.tapPoint(e.ref, { x, y, width: 0, height: 0 }) : e.tapPoint;
+  const p = at ? await internal.tapPoint(e, { x, y }) : e.tapPoint;
   if (p.covered) {
     throw new Error(`${action}: ${internal.describe(e)} is covered by ${p.covered} at ${internal.formatJSON(at)}`);
   }
@@ -183,7 +183,7 @@ const methods = {
       throw new TypeError(`hover takes { position: { x, y }, timeout }, not ${internal.formatJSON(rest)}`);
     }
     const e = await this._one('hover', { timeout, enabled: false, reach: true });
-    await mouse.move(...internal.pressPoint('hover', e, position));
+    await mouse.move(...await internal.pressPoint('hover', e, position));
   },
   async dragTo(target, opts) {
     return dragTo.call(this, target, { hold: 50, ...opts });

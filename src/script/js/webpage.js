@@ -4,15 +4,59 @@
 // Returns as JSON where on the page the view begins, on which sides the page has a scroller, and the elements a screen
 // reader would stop at: { x, y, right, bottom, elements: [{ n, role, name, value, id, picks, states, box, seen }] }, in the
 // page's points. `seen` is the part of the box that what it scrolls in doesn't cut off, and `picks` is true of a field for a
-// date or a time. n names the DOM node for as long as it exists. With `act`, clicks the element with that n or scrolls it
-// into view.
-const read = (n, act) => {
+// date or a time. n names the DOM node for as long as it exists. With `act`, clicks the element with that n, scrolls it
+// into view, tells whether it is a field that is only read, or at which of the points, in parts of its box, it takes a click ("reach").
+const read = (n, act, ...more) => {
   const nodes = globalThis.skyroomNodes ??= { number: new WeakMap(), byNumber: new Map(), last: Math.floor(Math.random() * 2 ** 50) };
+  // { free: the index of the first point where the element takes a click itself }, or { over: what is in the way as CSS has it, n: its number
+  // if it has one, inside: the numbers in it }. A text, a heading or an image doesn't `act`: a click on what it is in is as good.
+  const reach = (node, e, points, acts) => {
+    const around = e => e.assignedSlot ?? e.parentNode ?? e.host;
+    const other = e => e.localName === 'label' ? e.control : e.localName === 'map' ? [...e.ownerDocument.images].find(i => i.useMap === `#${e.name}`) : null;
+    const chain = e => e ? [e, other(e), ...chain(around(e))].filter(Boolean) : [];
+    const takesClicks = e => e.nodeType === Node.ELEMENT_NODE && getComputedStyle(e).pointerEvents !== 'none';
+    const hitAt = (root, x, y) => {
+      const hit = root.elementFromPoint(x, y);   // in a shadow also its host
+      return hit?.shadowRoot && hit.shadowRoot !== root ? hitAt(hit.shadowRoot, x, y) ?? hit : hit;
+    };
+    const coverAt = ([x, y]) => {
+      x = box.x + x * box.width;
+      y = box.y + y * box.height;
+      for (let own = e; ;) {
+        const hit = hitAt(own.ownerDocument, x, y), mine = chain(own), frame = own.ownerDocument.defaultView.frameElement;
+        if (hit && !chain(hit).includes(mine.find(takesClicks)) && (own !== e || acts || !mine.includes(hit))) {
+          return { hit, mine };
+        }
+        if (!frame) {
+          return null;
+        }
+        const r = frame.getBoundingClientRect();
+        x += r.x + frame.clientLeft;
+        y += r.y + frame.clientTop;
+        own = frame;
+      }
+    };
+    const range = e.ownerDocument.createRange();
+    range.selectNodeContents(node);
+    const box = (node === e ? e : range).getBoundingClientRect(), covers = points.map(coverAt), free = covers.indexOf(null);
+    if (free >= 0) {
+      return { free };
+    }
+    const { hit, mine } = covers.find(({ hit, mine }) => !mine.includes(hit)) ?? covers[0], over = chain(hit);
+    const top = over.slice(0, over.findIndex(e => mine.includes(e))).findLast(e => e.nodeType === Node.ELEMENT_NODE);
+    const name = ({ localName, id, classList }) => [localName, id && `#${id}`, ...[...classList].map(name => `.${name}`)].join('').slice(0, 80);
+    return top ? { over: name(top), n: over.map(e => nodes.number.get(e)).find(n => nodes.byNumber.has(n)),
+                   inside: [...nodes.byNumber].filter(([, known]) => chain(known.deref()).includes(top)).map(([n]) => n) } : { over: name(hit), inside: [] };
+  };
   if (act) {
-    const node = nodes.byNumber.get(n)?.deref(), e = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    const node = nodes.byNumber.get(n)?.deref(), e = node?.nodeType === Node.TEXT_NODE ? node.parentElement ?? node.getRootNode().host : node;
     if (act === 'click') {
       e?.focus?.();
       e?.click?.();
+    } else if (act === 'isReadOnly') {
+      return JSON.stringify({ readOnly: e?.readOnly === true });
+    } else if (act === 'reach') {
+      return JSON.stringify(e?.isConnected ? reach(node, e, ...more) : {});
     } else {
       e?.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
     }
@@ -137,3 +181,28 @@ const read = (n, act) => {
                           right: scrolls('Y', root?.scrollHeight, view.height), bottom: scrolls('X', root?.scrollWidth, view.width) });
 };
 internal.webpageSource = `(${read})`;
+
+const numberOf = e => Number(e.row?.split(' ').at(-1));   // in an iOS app after the row that the page is in
+const ask = (e, ...call) => new Promise(resolve =>
+  native.web.ask(e.groups.find(g => g.kind === 'webView').ref, `(${numberOf(e)}, ${JSON.stringify(call).slice(1, -1)})`, resolve));
+
+internal.isReadOnly = async e => internal.isOnPage(e) && !!(await ask(e, 'isReadOnly'))?.readOnly;
+
+// Where a click on the element e gets to it, as native.ax.tapPoint has it, or whether it does at the point `at`. Of one on a web page it asks
+// the page too what lies over it.
+internal.tapPoint = async (e, at) => {
+  const p = native.ax.tapPoint(e.ref, at ? { ...at, width: 0, height: 0 } : e.visibleFrame), { frame: f } = e;
+  if (!p?.points || !internal.isOnPage(e)) {
+    return p;
+  }
+  const points = p.points.map(({ x, y }) => [(x - f.x) / f.width, (y - f.y) / f.height]);
+  const acts = !['text', 'heading', 'image'].includes(e.role);
+  const { free = 0, over, n, inside } = await ask(e, 'reach', points, acts) ?? {};
+  if (!over) {
+    return { ...p, ...p.points[free] };
+  }
+  const elements = internal.nodes(native.ax.collect(true)), known = n => elements.find(e => internal.isOnPage(e) && numberOf(e) === n);
+  const there = inside.map(known).filter(Boolean), other = known(n) ?? there.find(e => ['button', 'link'].includes(e.role)) ?? there[0];
+  const named = other && `${internal.describe(other)}, app.${internal.locatorOf(other, elements)}`;
+  return { covered: !other ? `<${over}>` : numberOf(other) === n ? named : `<${over}> with ${named}` };
+};

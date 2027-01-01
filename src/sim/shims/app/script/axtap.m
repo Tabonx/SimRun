@@ -212,20 +212,27 @@ NSDictionary *SRTapPoint(id e) {
   if (!remote && SRDropsTouches(own)) {
     return @{ @"animated": @YES };
   }
+  NSMutableArray *points = [NSMutableArray array];
   NSString *cover = nil;
-  const CGPoint at[] = { { .5, .5 }, { .5, .15 }, { .5, .85 }, { .15, .5 }, { .85, .5 } };
-  int others = onlyThere ? 0 : sizeof at / sizeof *at;
+  CGFloat end = MIN(4 / f.size.width, .05);
+  const CGPoint at[] = { { .5, .5 }, { .5, .15 }, { .5, .85 }, { .15, .5 }, { .85, .5 },
+                         { 1 - end, .25 }, { end, .75 }, { end, .25 }, { 1 - end, .75 } };   // the last for a link on a page that goes on in the next line
+  int others = onlyThere ? 0 : SRIsPage(own) ? 9 : 5;
   for (int i = -1; i < others; i++) {
     CGPoint q = i < 0 ? p : CGPointMake(f.origin.x + f.size.width * at[i].x, f.origin.y + f.size.height * at[i].y);
     UIView *v = SRViewTouchedAt(q);
     BOOL reaches = v && (!own || SRTouchReaches(v, own));
     id button = reaches ? SRButtonOver(e, q) : nil;
     if (reaches && !button) {
-      return @{ @"x": @(q.x), @"y": @(q.y), @"page": @(SRIsPage(own)) };
+      [points addObject:@{ @"x": @(q.x), @"y": @(q.y) }];
+      if (!SRIsPage(own)) {
+        break;
+      }
+      continue;
     }
     cover = cover ?: button ? [NSString stringWithFormat:@"\"%@\"", [button accessibilityLabel]] : SRCoverName(v, q, e);
   }
-  return @{ @"covered": cover };
+  return points.count ? @{ @"x": points[0][@"x"], @"y": points[0][@"y"], @"page": @(SRIsPage(own)), @"points": points } : @{ @"covered": cover };
 }
 
 // How wide and high a UIKit control reacts to touches through the point where it takes them, as far as `most` on each side. Its frame

@@ -164,6 +164,84 @@ await expect(button('Box')).not.toBeVisible();
 await app.scrollTo(page.getByText('End'));
 await expect(page.getByText('End')).toBeVisible();
 
+// ---- what lies over an element, and what isn't in its way
+const shown = async html => {
+  await web.evaluate(html => {
+    onkeydown = null;
+    onclick = e => did.textContent = e.composedPath()[0].id;
+    document.body.innerHTML = `<p id=did>-</p>${html}`;
+    scrollTo(0, 0);
+  }, html);
+};
+const went = id => expect.poll(() => web.text('#did')).toBe(id);
+const cover = (id, style = '', inside = '') => `<div id=${id} style="position: fixed; inset: 0; ${style}">${inside}</div>`;
+const go = '<div style="height: 900px"></div><button id=go>Go</button><div style="height: 900px"></div>';
+await shown(go + cover('wall', '', '<p>We use cookies</p><button>Accept</button>'));
+await fails(() => button('Go').tap(soon), /"Go" #go is covered by <div#wall> with e\d+ button "Accept", app.getByRole\('button', { name: 'Accept' }\)/);
+await fails(() => button('Go').hover(soon), /is covered by <div#wall>/);
+await web.evaluate(() => wall.innerHTML = '<button style="width: 100%; height: 100%">Close</button>');
+await fails(() => button('Go').tap(soon), /is covered by e\d+ button "Close", app.getByRole/);
+await shown(`<style>.busy { position: relative } .busy::after { content: ""; position: absolute; inset: 0 }</style><div id=all class=busy><button>Go</button><p>Words</p></div>`);
+await fails(() => button('Go').tap(soon), /is covered by <div#all.busy>/);
+await page.getByText('Words', { exact: true }).tap();
+await went('all');
+await shown('<p style="width: 300px; margin: 0; font: 12px monospace">aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaa <a href="javascript:void 0" id=link>go on</a> dd</p>');
+expect(await web.evaluate(() => link.getClientRects().length)).toBe(2);
+await get('link', 'go on').tap();
+await went('link');
+await shown('<img id=map alt=Map usemap="#m" width=100 height=80 src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><map name=m><area id=area shape=rect coords="0,0,100,80" href="javascript:void 0"></map>');
+await get('image', 'Map').tap();
+await went('area');
+await shown(go + cover('see-through', 'pointer-events: none'));
+await button('Go').tap();
+await went('go');
+await shown(go + cover('bar', 'bottom: auto; height: 60px'));
+await web.evaluate(() => scrollTo(0, go.offsetTop - 20));
+await button('Go').tap();
+await went('go');
+expect(await web.evaluate(() => scrollY < go.offsetTop - 60)).toBe(true);
+await shown('<button id=wide style="position: absolute; left: 0; top: 60px; width: 200px; height: 40px">Wide</button><div style="position: absolute; left: 80px; top: 60px; width: 40px; height: 40px"></div>');
+await button('Wide').tap();
+await went('wide');
+await fails(() => button('Wide').hover({ position: { x: 100, y: 20 } }), /is covered by <div> at/);
+await shown(`<button id=wide style="position: absolute; left: 0; top: 60px; width: 200px; height: 40px">Wide</button><div id=end style="position: absolute; left: 0; top: 60px; width: 40px; height: 40px"></div>`);
+for (const act of [() => button('Wide').hover({ position: { x: 10, y: 20 } }), () => button('Wide').dragTo(page, { sourcePosition: { x: 10, y: 20 } })]) {
+  await fails(act, /is covered by <div#end> at/);
+}
+await shown(`<div style="position: relative"><input id=mail aria-label=Mail><label id=label for=mail style="position: absolute; inset: 0">Your mail</label></div>
+  <label style="position: relative"><input type=checkbox aria-label=Gift style="position: absolute; inset: 0; opacity: 0" id=gift>Wrap it</label><button><b id=bold>Bold</b></button><p id=host></p>`);
+await field('Mail').fill('ann');
+await expect(field('Mail')).toHaveValue('ann');
+await page.getByText('Wrap it', { exact: true }).tap();
+await expect(get('checkbox', 'Gift')).toBeChecked();
+await button('Bold').tap();
+await went('bold');
+await web.evaluate(() => { host.attachShadow({ mode: 'open' }).innerHTML = '<button><i id=deep>Deep</i></button>'; });
+await button('Deep').tap();
+await went('deep');
+await web.evaluate(cover => {
+  document.body.insertAdjacentHTML('beforeend', cover);
+  shade.attachShadow({ mode: 'open' });
+}, cover('shade'));
+await fails(() => button('Deep').tap(soon), /is covered by <div#shade>/);
+await shown(`<iframe style="border: 20px solid; height: 80px" srcdoc="<button onclick='this.textContent = 1'>Framed</button>"></iframe>`);
+await button('Framed').tap();
+await expect(button('1')).toBeVisible();
+await web.evaluate(() => document.querySelector('iframe').contentDocument.body.insertAdjacentHTML('beforeend', '<div id=inner style="position: fixed; inset: 0"></div>'));
+await fails(() => button('1').tap(soon), /is covered by <div#inner>/);
+await web.evaluate(() => document.querySelector('iframe').contentDocument.getElementById('inner').remove());
+await web.evaluate(cover => document.body.insertAdjacentHTML('beforeend', cover), cover('outer'));
+await fails(() => button('1').tap(soon), /is covered by <div#outer>/);
+
+// ---- a field that is only read
+await shown('<input aria-label=Code value=42 readonly>');
+await fails(() => field('Code').fill('1', soon), /fill: .* textbox "Code" value="42" is read-only/);
+await fails(() => field('Code').type('1', soon), /type: .* is read-only/);
+await shown('<input aria-label=Code readonly onfocus="this.removeAttribute(`readonly`)">');
+await field('Code').fill('7');
+await expect(field('Code')).toHaveValue('7');
+await shown(`<div id=box role=button aria-label=Box style="width: 40px; height: 40px"></div><p style="margin-top: 3000px">End</p>`);
+
 // ---- a page that hangs: each look waits a second for it, and the rest of the app goes on
 await button('Box').tap();
 await expect(button('Box')).toBeVisible();

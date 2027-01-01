@@ -111,7 +111,8 @@ a name among the element's `automationElements`, as with a `Menu` in a list row.
 
 The point is hit-tested with UIKit's touches event, as a window that lets touches through may claim them when there is none. If
 another view takes the touch, four other points are tried, then scrolling. What SwiftUI draws over an element in the same hosting
-view can't be told, nor could XCUITest.
+view can't be told, nor could XCUITest. In a web page UIKit and AppKit see only the web view, so the page is asked too, at the same points
+and four near the ends, and only before an action: `elementFromPoint`, in each frame and shadow on the way to the element.
 
 UIKit drops a touch on a view that is animated without `.allowUserInteraction` (`hitTest:` asks the delegate of each animation).
 `tap()` waits for the end of such an animation.

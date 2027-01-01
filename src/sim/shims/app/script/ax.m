@@ -671,7 +671,7 @@ void SRInstallAXBindings(JSValue *native) {
   ax[@"adopt"] = ^BOOL(NSString *ref, NSString *old) {
     return SRAdoptRef(ref, old);
   };
-  // tapPoint(ref): where a tap on it goes, { x, y, page: in a web page }, { covered: "what is in the way" } or { animated: true } (axtap.m)
+  // tapPoint(ref): where a tap on it goes, { x, y, page: in a web page, points: also where else there }, { covered: "what is in the way" } or { animated: true } (axtap.m)
   ax[@"tapPoint"] = ^JSValue *(NSString *ref) {
     id e = SRElementFor(ref);
     return SRToJS(e ? SRTapPoint(e) : nil);
