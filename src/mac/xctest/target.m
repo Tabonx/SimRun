@@ -253,7 +253,7 @@ static void Play(NSArray<NSDictionary *> *events, SRReply reply) {
   NSDictionary *e = events.firstObject;
   if (!e) {
     NSString *refused = TestRefused();
-    reply(refused ? Answer(nil, Error(refused)) : @{});
+    reply(refused ? Answer(nil, SRRefusal(refused)) : @{});
     return;
   }
   NSMutableArray *rest = [[events subarrayWithRange:NSMakeRange(1, events.count - 1)] mutableCopy];

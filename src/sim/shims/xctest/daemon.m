@@ -414,7 +414,7 @@ static NSArray *EventsOf(id record, NSError **error) {
           [events addObject:@{ @"offset": @([e offset]), @"text": [e string] }];
           break;
         default:
-          *error = Error([NSString stringWithFormat:@"skyroom test can't play the event %@", e]);
+          *error = SRRefusal([NSString stringWithFormat:@"skyroom test can't play the event %@", e]);
           return nil;
       }
       offset = [e offset];
@@ -446,7 +446,7 @@ static NSArray *MacEventsOf(id record, NSError **error) {
     BOOL known = type == SRNone || type == SRText || scroll || (type == SRMove && !held) || (type == SRDrag && held) ||
                  (button && ([e buttonType] == SRLeftButton || [e buttonType] == SRRightButton)) || (keys && !([e keyModifierFlags] & ~SRKnownFlags));
     if (!known || [record eventPaths].count != 1) {
-      *error = Error([NSString stringWithFormat:@"skyroom test can't play \"%@\" in a macOS app: %@", [record name], e]);
+      *error = SRRefusal([NSString stringWithFormat:@"skyroom test can't play \"%@\" in a macOS app: %@", [record name], e]);
       return nil;
     }
     if (type == SRNone) {

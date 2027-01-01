@@ -7,6 +7,11 @@
 @class UIEvent;
 #include <xpc/xpc.h>
 
+// After any other error XCUIElement makes its event twice more, a second apart.
+static inline NSError *SRRefusal(NSString *message) {
+  return [NSError errorWithDomain:@"SkyRoom" code:10213 userInfo:@{ NSLocalizedDescriptionKey: message }];
+}
+
 @interface NSObject (SRXCTestCore)
 // XCTestConfiguration
 - (void)setTestBundleURL:(NSURL *)url;

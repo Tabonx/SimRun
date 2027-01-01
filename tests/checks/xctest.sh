@@ -290,13 +290,16 @@ passed MacUITests/testPopUpButton()
 passed MacUITests/testSheetAndAlert()
 passed MacUITests/testWindowWithAWebPage()
 passed MacUITests/testWaitsNoLongerThanItMust()
-passed MacUITests/testWhatIsCovered()" --only MacUITests $mac
+passed MacUITests/testWhatIsCovered()" --jobs 4 --only MacUITests $mac
 typeset -A why=(testDropOutsideOfTheApp "dragged something out of its windows, where" testMinimize "the app asked for minimizing a window, which"
   testScrollWithAMenuOpen "a menu is open, and" testHoverWithAMenuOpen "a menu is open, and" testSecondDisplay "takes pictures only of the first display"
   testStatusItem "No matches found for Descendants matching type StatusItem"
   testKeyThatIsMissing 'has no key \"U+F710\"' testShortcutWithoutAKey 'has no key \"é\"' testAlternateItem "Not hittable: MenuItem"
   testItemOfADisabledMenu "Not hittable: MenuItem" testSecondApp "runs one macOS app at a time: terminate com.example.skyroom.mactest")
-check "what UI tests can't do in a macOS app" 1 "$(printf 'failed NotSupportedTests/%s()\n' ${(k)why})" --jobs 3 --only NotSupportedTests $mac
+check "what UI tests can't do in a macOS app" 1 "$(printf 'failed NotSupportedTests/%s()\n' ${(k)why})" --jobs 4 -v --only NotSupportedTests $mac 2> $work/log
+again=$(grep "Retrying" $work/log)
+[[ -n $again && $again != *(MinimizeWindow|Parcel)* ]] || fail "what SkyRoom refuses is made again, or nothing is: $again
+$(tail -40 $work/log)"
 for test in ${(k)why}; do
   said=$(grep "\"NotSupportedTests/$test()\"" $work/out)
   [[ $said == *"$why[$test]"* ]] || fail "the failure of $test doesn't say: $why[$test], but $said"
