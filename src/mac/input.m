@@ -26,6 +26,11 @@ void SRMacNothingCame(NSString *why) {
 }
 
 static NSString *WhyNot(NSString *key);
+// The undo manager closes the group of a change after an event, and only then a document knows of it.
+static void EndEvent(void) {
+  [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0]
+           atStart:NO];
+}
 static void NothingTook(NSEvent *key) {
   gNothing = WhyNot(SRMacShortcut(key.charactersIgnoringModifiers, key.modifierFlags));
 }
@@ -453,6 +458,7 @@ void SRMacInstallInput(JSValue *ui) {
       [input insertText:character replacementRange:NSMakeRange(NSNotFound, 0)];
       *stop = !(focused = input != nil);
     }];
+    EndEvent();
     return focused;
   };
   // fill(string): the focused text input's text replaced with it; false if none has focus
@@ -461,6 +467,7 @@ void SRMacInstallInput(JSValue *ui) {
     id<NSTextInputClient> input = TextInput();
     [(id)input selectAll:nil];
     [input insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
+    EndEvent();
     return input != nil;
   };
 }

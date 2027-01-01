@@ -245,6 +245,9 @@ await get('textbox', 'Password').fill('longer');
 await expect(get('textbox', 'Password')).toHaveValue('••••••');
 await get('textbox', 'Message').fill('One\nTwo\nThree');
 await expect(get('textbox', 'Message')).toHaveValue('One\nTwo\nThree');
+await app.waitForIdle();
+const undo = objc.send(objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), 'undoManager');
+expect([objc.send(undo, 'canUndo'), objc.send(undo, 'groupingLevel')]).toEqual([true, 0]);   // else a document isn't edited yet, and saving it hangs
 await get('disclosure', 'Details').tap();
 await expect(app.getByText('Ships on Monday')).toHaveCount(0);
 await get('button', 'Offer 5').tap();   // scrolled to first
