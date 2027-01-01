@@ -314,6 +314,7 @@ These convert in both directions:
 - NSString, NSNumber, NSArray and NSDictionary become JS strings, numbers, arrays and objects.
 - BOOL becomes a boolean.
 - CGPoint, CGSize and CGRect become `{ x, y }`, `{ width, height }` and `{ x, y, width, height }`.
+- Any other struct of doubles is an array of its fields in order, nested as it is: a CLLocationCoordinate2D `[latitude, longitude]`, an MKCoordinateRegion `[[latitude, longitude], [latitudeDelta, longitudeDelta]]`.
 - A selector is passed as a string.
 
 Other objects come back as opaque wrappers that you can pass to later calls. Swift code is reachable only through

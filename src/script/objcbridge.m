@@ -2,8 +2,9 @@
 //
 // Objects travel as JavaScriptCore's wrappers: an object returned by one call can be the target or an argument of the
 // next. Arguments and return values are converted by the method's type encoding: objects (NSString/NSNumber/
-// NSArray/NSDictionary become JS values), classes, selectors (as strings), booleans, numbers, and CGPoint, CGSize and
-// CGRect ({x, y}, {width, height}, {x, y, width, height}).
+// NSArray/NSDictionary become JS values), classes, selectors (as strings), booleans, numbers, CGPoint, CGSize and
+// CGRect ({x, y}, {width, height}, {x, y, width, height}), and other structs of doubles: an encoding doesn't name their
+// fields, so they are an array of them in their order.
 #import <objc/runtime.h>
 #include "script.h"
 
@@ -14,42 +15,123 @@ static const char *SRSkipQualifiers(const char *t) {
   return t;
 }
 
-static BOOL SRSetArg(NSInvocation *inv, NSUInteger i, JSValue *v) {
+// Where the encoding of a struct of doubles ends, NULL if it has anything else in it. Adds the number of them to `count`.
+static const char *SRCountDoubles(const char *t, NSUInteger *count) {
+  if (*t == 'd') {
+    *count += 1;
+    return t + 1;
+  }
+  t += strcspn(t, "=}");
+  if (*t != '=') {
+    return NULL;
+  }
+  for (t++; *t != '}';) {
+    if ((*t != 'd' && *t != '{') || !(t = SRCountDoubles(t, count))) {
+      return NULL;
+    }
+  }
+  return t + 1;
+}
+static BOOL SRIs(const char *t, const char *name) {
+  return !strncmp(t + 1, name, strlen(name)) && t[1 + strlen(name)] == '=';
+}
+static const char *SRFields(const char *t) {
+  return strchr(t, '=') + 1;
+}
+
+// Puts a value of a script's into the doubles of a struct. Returns what is wrong with it, or nil.
+static NSString *SRPutDoubles(const char *t, JSValue *v, double *to) {
+  if (*t == 'd') {
+    *to = [v toDouble];
+    return v.isNumber ? nil : [NSString stringWithFormat:@"%@ isn't a number", [v toString]];
+  }
+  if (SRIs(t, "CGPoint")) {
+    *(CGPoint *)to = [v toPoint];
+    return nil;
+  }
+  if (SRIs(t, "CGSize")) {
+    *(CGSize *)to = [v toSize];
+    return nil;
+  }
+  if (SRIs(t, "CGRect")) {
+    *(CGRect *)to = [v toRect];
+    return nil;
+  }
+  NSUInteger given = v.isArray ? [v[@"length"] toUInt32] : 0, fields = 0;
+  NSString *wrong = nil;
+  const char *f = SRFields(t);
+  for (; *f != '}'; fields++) {
+    NSUInteger count = 0;
+    const char *next = SRCountDoubles(f, &count);
+    wrong = wrong ?: fields < given ? SRPutDoubles(f, v[fields], to) : nil;
+    to += count;
+    f = next;
+  }
+  return given == fields ? wrong : [NSString stringWithFormat:@"%.*s is an array of its %lu fields", (int)(f + 1 - t), t, (unsigned long)fields];
+}
+static JSValue *SRTakeDoubles(const char *t, double *from, JSContext *c) {
+  Class V = SRJSValueClass();
+  if (*t == 'd') {
+    return [V valueWithDouble:*from inContext:c];
+  }
+  if (SRIs(t, "CGPoint")) {
+    return [V valueWithPoint:*(CGPoint *)from inContext:c];
+  }
+  if (SRIs(t, "CGSize")) {
+    return [V valueWithSize:*(CGSize *)from inContext:c];
+  }
+  if (SRIs(t, "CGRect")) {
+    return [V valueWithRect:*(CGRect *)from inContext:c];
+  }
+  JSValue *fields = [V valueWithNewArrayInContext:c];
+  NSUInteger i = 0;
+  for (const char *f = SRFields(t); *f != '}'; i++) {
+    NSUInteger count = 0;
+    const char *next = SRCountDoubles(f, &count);
+    fields[i] = SRTakeDoubles(f, from, c);
+    from += count;
+    f = next;
+  }
+  return fields;
+}
+
+// What is wrong with the argument, or nil.
+static NSString *SRSetArg(NSInvocation *inv, NSUInteger i, JSValue *v) {
   const char *t = SRSkipQualifiers([inv.methodSignature getArgumentTypeAtIndex:i]);
   switch (*t) {
     case '@':
       case '#': {
         __unsafe_unretained id o = v.isNull || v.isUndefined ? nil : [v toObject];
         [inv setArgument:&o atIndex:i];
-        return YES;
+        return nil;
       }
     case ':': {
       SEL s = NSSelectorFromString([v toString]);
       [inv setArgument:&s atIndex:i];
-      return YES;
+      return nil;
     }
     case 'B': {
       bool b = [v toBool];
       [inv setArgument:&b atIndex:i];
-      return YES;
+      return nil;
     }
     case 'c':
       case 'C': {
         char c = (char)[v toInt32];
         [inv setArgument:&c atIndex:i];
-        return YES;
+        return nil;
       }
     case 's':
       case 'S': {
         short s = (short)[v toInt32];
         [inv setArgument:&s atIndex:i];
-        return YES;
+        return nil;
       }
     case 'i':
       case 'I': {
         int n = [v toInt32];
         [inv setArgument:&n atIndex:i];
-        return YES;
+        return nil;
       }
     case 'l':
       case 'L':
@@ -57,36 +139,29 @@ static BOOL SRSetArg(NSInvocation *inv, NSUInteger i, JSValue *v) {
           case 'Q': {
             long long n = (long long)[v toDouble];
             [inv setArgument:&n atIndex:i];
-            return YES;
+            return nil;
           }
     case 'f': {
       float f = (float)[v toDouble];
       [inv setArgument:&f atIndex:i];
-      return YES;
+      return nil;
     }
     case 'd': {
       double d = [v toDouble];
       [inv setArgument:&d atIndex:i];
-      return YES;
+      return nil;
     }
-    case '{':
-      if (!strncmp(t, "{CGPoint=", 9)) {
-        CGPoint p = [v toPoint];
-        [inv setArgument:&p atIndex:i];
-        return YES;
+    case '{': {
+      NSUInteger count = 0;
+      if (SRCountDoubles(t, &count) && count) {
+        double doubles[count];
+        NSString *wrong = SRPutDoubles(t, v, doubles);
+        [inv setArgument:doubles atIndex:i];
+        return wrong;
       }
-      if (!strncmp(t, "{CGSize=", 8)) {
-        CGSize s = [v toSize];
-        [inv setArgument:&s atIndex:i];
-        return YES;
-      }
-      if (!strncmp(t, "{CGRect=", 8)) {
-        CGRect r = [v toRect];
-        [inv setArgument:&r atIndex:i];
-        return YES;
-      }
+    }
   }
-  return NO;
+  return [NSString stringWithFormat:@"unsupported argument type %s", t];
 }
 
 static JSValue *SRReturnValue(NSInvocation *inv, JSContext *c) {
@@ -128,16 +203,14 @@ static JSValue *SRReturnValue(NSInvocation *inv, JSContext *c) {
       return [V valueWithDouble:RET(float) inContext:c];
     case 'd':
       return [V valueWithDouble:RET(double) inContext:c];
-    case '{':
-      if (!strncmp(t, "{CGPoint=", 9)) {
-        return [V valueWithPoint:RET(CGPoint) inContext:c];
+    case '{': {
+      NSUInteger count = 0;
+      if (SRCountDoubles(t, &count) && count) {
+        double doubles[count];
+        [inv getReturnValue:doubles];
+        return SRTakeDoubles(t, doubles, c);
       }
-      if (!strncmp(t, "{CGSize=", 8)) {
-        return [V valueWithSize:RET(CGSize) inContext:c];
-      }
-      if (!strncmp(t, "{CGRect=", 8)) {
-        return [V valueWithRect:RET(CGRect) inContext:c];
-      }
+    }
   }
   #undef RET
   return SRThrow([NSString stringWithFormat:@"objc.send: unsupported return type %s", t]);
@@ -165,8 +238,9 @@ static JSValue *SRSend(void) {
   inv.target = target;
   inv.selector = sel;
   for (NSUInteger i = 2; i < sig.numberOfArguments; i++) {
-    if (!SRSetArg(inv, i, a[i])) {
-      return SRThrow([NSString stringWithFormat:@"objc.send: unsupported argument type %s", [sig getArgumentTypeAtIndex:i]]);
+    NSString *wrong = SRSetArg(inv, i, a[i]);
+    if (wrong) {
+      return SRThrow([@"objc.send: " stringByAppendingString:wrong]);
     }
   }
   @try {
