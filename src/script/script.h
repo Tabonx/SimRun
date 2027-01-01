@@ -22,6 +22,7 @@ JSContext *SRCurrentContext(void);
 NSArray<JSValue *> *SRCurrentArguments(void);
 // Makes the running native function throw `msg` (an Error) in JS; returns undefined to return from it.
 JSValue *SRThrow(NSString *msg);
+id SRTakeSettings(JSValue *changes, NSString *(*change)(NSDictionary<NSString *, NSString *> *));   // app.set's; `change` says what is wrong, or nil
 // context.m: what a native function returns to JS. An array, a dictionary or an unknown object has to go through this.
 JSValue *SRToJS(id object);
 

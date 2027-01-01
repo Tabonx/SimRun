@@ -58,18 +58,9 @@ static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
 
 - (BOOL)send:(mach_msg_id_t)what text:(NSString *)text {
   NSData *d = [text dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
-  sr_script_msg_t m = {0};
-  m.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, MACH_MSG_TYPE_MAKE_SEND) | MACH_MSGH_BITS_COMPLEX;
-  m.h.msgh_size = sizeof m;
-  m.h.msgh_remote_port = _app;
+  sr_script_msg_t m = sr_script_msg(what, _app, MACH_MSG_TYPE_COPY_SEND, d.bytes, d.length);
+  m.h.msgh_bits |= MACH_MSGH_BITS(0, MACH_MSG_TYPE_MAKE_SEND);
   m.h.msgh_local_port = _reply;
-  m.h.msgh_id = what;
-  m.b.msgh_descriptor_count = 1;
-  m.data.address = (void *)d.bytes;
-  m.data.size = (mach_msg_size_t)d.length;
-  m.data.deallocate = FALSE;
-  m.data.copy = MACH_MSG_VIRTUAL_COPY;
-  m.data.type = MACH_MSG_OOL_DESCRIPTOR;
   m.kind = SR_SCRIPT_SOURCE;
   m.flags = _flags;
   return mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL) == KERN_SUCCESS;

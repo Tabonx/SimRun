@@ -57,15 +57,6 @@ void SRMacInstallSettings(JSValue *settings) {
     return SRToJS(gAppearance ? @{ @"appearance": gAppearance } : @{});
   };
   settings[@"set"] = ^id(JSValue *changes) {
-    NSDictionary *pairs = changes.isObject ? [changes toDictionary] : nil;
-    if (!pairs.count) {
-      return SRThrow(@"app.set takes the settings and their values, such as { appearance: \"dark\" }");
-    }
-    NSMutableDictionary *strings = [NSMutableDictionary dictionary];
-    [pairs enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
-      strings[key] = [value description];
-    }];
-    NSString *problem = Change(strings);
-    return problem ? SRThrow(problem) : nil;
+    return SRTakeSettings(changes, Change);
   };
 }

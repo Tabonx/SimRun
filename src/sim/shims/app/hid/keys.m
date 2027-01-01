@@ -170,11 +170,6 @@ static void SRHIDSyncModifiersMain(uint32_t flags) {
     }
   }
 }
-void SRHIDReleaseModifiers(void) {
-  SRHIDOnMain(^{
-    SRHIDSyncModifiersMain(0);
-  });
-}
 void SRHIDKeyMac(uint16_t keyCode, bool down, uint32_t flags) {
   SRHIDOnMain(^{
     uint32_t usage = keyCode < 128 ? kMacToHID[keyCode] : 0;

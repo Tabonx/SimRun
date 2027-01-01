@@ -80,6 +80,15 @@ BOOL SRIsOfTheApp(id object) {
   return NO;
 }
 
+BOOL SRHostsSwiftUI(id view) {
+  for (Class c = [view class]; c; c = class_getSuperclass(c)) {
+    if (strstr(class_getName(c), TARGET_OS_OSX ? "13NSHostingView" : "14_UIHostingView")) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 NSUInteger SRRedraw(NSSet<Class> *changed) {
   // the convention of InjectionIII and Inject: an object of a changed class can rebuild itself
   void (^injected)(id) = ^(id object) {

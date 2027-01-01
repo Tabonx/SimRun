@@ -61,9 +61,6 @@ static id<UIKeyInput> SRTextFocused(void) {
   return nil;
 }
 
-bool SRTextHasFocus(void) {
-  return SRTextFocused() != nil;
-}
 CGRect SRTextBlink(void) {
   UIView *input = (UIView *)SRTextFocused();
   for (id i in [input isKindOfClass:UIView.class] ? input.interactions : @[]) {

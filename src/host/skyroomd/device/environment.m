@@ -94,9 +94,6 @@ static NSString *Shared(NSString *variable, NSString *name) {
   return InAppBundle() ? [SRAppBundle().resourcePath stringByAppendingPathComponent:@"lib"]
                         : [[ExecutableDir() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"lib"];
 }
-+ (NSString *)injectedLibraries {
-  return [self injectedLibrariesWithExtra:NSProcessInfo.processInfo.environment[@"SIMAPP_EXTRA_INSERT"]];
-}
 + (NSString *)injectedLibrariesWithExtra:(NSString *)extra {
   NSString *d = [self libraryDirectory];
   NSMutableArray *libs = [NSMutableArray array];

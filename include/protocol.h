@@ -160,6 +160,13 @@ typedef struct {
   mach_msg_ool_descriptor_t data;
   uint32_t kind, flags;
 } sr_script_msg_t;
+static inline sr_script_msg_t sr_script_msg(mach_msg_id_t id, mach_port_t to, mach_msg_bits_t right, const void *data, size_t size) {
+  return (sr_script_msg_t){
+    .h = { .msgh_bits = MACH_MSGH_BITS(right, 0) | MACH_MSGH_BITS_COMPLEX, .msgh_size = sizeof(sr_script_msg_t), .msgh_remote_port = to, .msgh_id = id },
+    .b.msgh_descriptor_count = 1,
+    .data = { .address = (void *)data, .size = (mach_msg_size_t)size, .copy = MACH_MSG_VIRTUAL_COPY, .type = MACH_MSG_OOL_DESCRIPTOR },
+  };
+}
 
 // A picture of a macOS app's windows (mac/picture.m), which sends no frames. The host asks with SR_MSG_PICTURE to the script port: a bare
 // header, msgh_local_port a send-once right. The app answers it with an sr_script_msg_t without a kind: `data` is a binary property list

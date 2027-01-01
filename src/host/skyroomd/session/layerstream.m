@@ -61,17 +61,7 @@
   if (!d) {
     return NO;
   }
-  sr_script_msg_t m = {0};
-  m.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0) | MACH_MSGH_BITS_COMPLEX;
-  m.h.msgh_size = sizeof m;
-  m.h.msgh_remote_port = _scriptPort;
-  m.h.msgh_id = SR_MSG_INSPECT_EDIT;
-  m.b.msgh_descriptor_count = 1;
-  m.data.address = (void *)d.bytes;
-  m.data.size = (mach_msg_size_t)d.length;
-  m.data.deallocate = FALSE;
-  m.data.copy = MACH_MSG_VIRTUAL_COPY;
-  m.data.type = MACH_MSG_OOL_DESCRIPTOR;
+  sr_script_msg_t m = sr_script_msg(SR_MSG_INSPECT_EDIT, _scriptPort, MACH_MSG_TYPE_COPY_SEND, d.bytes, d.length);
   m.kind = SR_INSPECT_EDIT;
   return mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 100, MACH_PORT_NULL) == KERN_SUCCESS;
 }

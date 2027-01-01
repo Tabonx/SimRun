@@ -1,5 +1,4 @@
-// skyroomd_proto.h — client (the skyroom CLI) <-> server (SkyRoom.app) protocol over a Unix-domain socket. Host (macOS)
-// code only.
+// skyroomd_proto.h — client (the skyroom CLI) <-> server (SkyRoom.app) protocol over a Unix-domain socket.
 //
 // Every message is a uint32 length (host byte order) followed by a binary property list (a dictionary). A client sends
 // one request per connection; `action` says which. src/host/skyroomd/server/requests.m has them all, with their fields and replies.
