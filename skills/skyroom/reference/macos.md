@@ -37,7 +37,7 @@ skyroom reload MyApp -p my-task                                           # afte
 - `menubar:` at the end of a snapshot has the app's own items in the right of the menu bar (`MenuBarExtra`, `NSStatusItem`), each a `button`.
   `tap()` opens its menu, window or popover. An icon has the name macOS gives its symbol: "Settings" for `gear`. The items are in no picture.
 - `click({ button: "right" })` opens a context menu. `click` also takes `modifiers: ["Shift"]` and `clickCount`, and there is `dblclick()`.
-- `press` takes the shortcuts of the menus: `app.press("Meta+N")`. A key that nothing in the app takes is an error, but for `Escape` and on a web page.
+- `press` takes the shortcuts of the menus, and those the app registers for the whole Mac (`RegisterEventHotKey`): `app.press("Meta+N")`. A key that nothing in the app takes is an error, but for `Escape` and on a web page.
 - `fill` sets a slider, a stepper and a date (`fill("2027-01-02 13:45")`) too. A pop-up button opens a menu: tap it, then its item.
 - A web page is in the snapshot below `webView "Title":`, and locators, `fill` and `tap` work on it. `web.evaluate(…)` runs JavaScript in the one in
   front. A click returns before the page has loaded what comes next: use `expect(…)`. `scrollToEnd()` doesn't scroll a page, `app.mouse.wheel` does.

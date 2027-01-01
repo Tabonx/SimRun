@@ -22,6 +22,7 @@
 //   ax.m         its accessibility elements, for a script
 //   axweb.m      what is on its web pages, for a script
 //   menus.m      its menus and their shortcuts, for a script
+//   shortcuts.m  the shortcuts it has for the whole Mac
 //   picture.m    pictures of its windows
 //   inspect.m    its layers
 //   platform.m   the platform of the script engine (script/platform.h), and quitting
@@ -122,6 +123,7 @@ BOOL SRMacWebScrollsAt(NSView *webView, NSPoint onScreen);   // a click there ge
 BOOL SRMacWebScroll(id element);                      // into view; NO: it is on no page
 
 void SRMacTakeMenus(void);
+void SRMacTakeShortcuts(void);
 void SRMacInstallMenus(JSValue *ax);
 NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu);   // a disabled one only if there is no other
 NSArray<NSDictionary *> *SRMacOpenMenuItems(void);   // and those of its submenus, as a script has them; nil: none is open

@@ -360,6 +360,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
     EnableSecureEventInput()
     return "\(status)"
   }
+  @objc static func register(_ key: UInt32, _ modifiers: Int) -> OSStatus { Shortcuts.register(key, modifiers) }
+  @objc static func record() { Shortcuts.record() }
+  @objc static func unregister(_ key: UInt32) -> OSStatus { Shortcuts.unregister(key) }
   // whether the app can ask a service of macOS, which isn't asked for anything here
   @objc static func reaches(_ service: String) -> Bool {
     typealias LookUp = @convention(c) (mach_port_t, UnsafePointer<CChar>, UnsafeMutablePointer<mach_port_t>) -> kern_return_t

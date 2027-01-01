@@ -124,6 +124,9 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
   the app's windows, or begun with the old `dragImage:at:` that waits for the end, a drag fails.
 - **Keyboard:** AppKit matches the shortcuts of menus against the user's keyboard, on which "1" may need shift. So the app is told that
   it is a US one, and a menu gets its shortcut from `menus.m`: AppKit itself doesn't match shift with a digit.
+- **Shortcuts for wherever the user is** (`RegisterEventHotKey`) stay in the app, and macOS doesn't hear of them. `shortcuts.m` keeps what the
+  app has registered, and a script that presses one sends the app the Carbon events of macOS, before a menu could take the key. An open
+  menu gets all keys, and no shortcut. `addGlobalMonitorForEvents` gets nothing, as no other app's keys reach the app.
 - **Text** stays as the script has it: AppKit's automatic quotes, dashes, corrections and capitals are off by default.
 - **Menus:** an item is performed without opening the menu. Whoever looks into a closed one has its delegate fill it, open it and close it, as
   AppKit would, but for the Services menu, which lists what other apps on the Mac offer. For a key a menu is filled too but

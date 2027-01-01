@@ -443,7 +443,7 @@ static void Key(uint32_t usage, BOOL down) {
   if (down) {
     NSMenu *menu = SRMacOpenMenu();
     gNothing = menu ? (key->code == kVK_Return && !menu.highlightedItem ? @"no item of the open menu is highlighted" : nil)
-             : NSApp.keyWindow ? nil : (gKey = SRMacShortcut(plain, gHeld));   // only a menu can take it
+             : NSApp.keyWindow ? nil : (gKey = SRMacShortcut(plain, gHeld));   // only a menu or a shortcut can take it
   }
   PostKey(down ? NSEventTypeKeyDown : NSEventTypeKeyUp, typed, plain, key->code, flags);
 }
