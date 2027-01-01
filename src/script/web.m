@@ -66,8 +66,13 @@ static void Ask(id web, NSString *call, void (^answer)(NSDictionary *found)) {
   }];
 }
 
+static NSHashTable *gAsked;   // web views, the last time
 void SRAskPages(NSArray *webs, NSString *source, id (^element)(id web, NSDictionary *found, id known), dispatch_block_t done) {
   gSource = source;
+  gAsked = [NSHashTable weakObjectsHashTable];
+  for (id web in webs) {
+    [gAsked addObject:web];
+  }
   __block BOOL finished = NO;
   NSMutableArray *left = [webs mutableCopy];
   dispatch_block_t finish = ^{
@@ -123,6 +128,14 @@ void SRActOnPage(id web, NSNumber *number, NSString *what) {
   SRScriptAfterReal(1000, end);
 }
 
+static BOOL IsSeen(id<SRView> view) {
+  CALayer *root = view.layer;
+  while (root.superlayer) {
+    root = root.superlayer;
+  }
+  return CGRectIntersectsRect([view.layer convertRect:view.layer.bounds toLayer:root], root.bounds) && !CGRectIsEmpty(view.layer.bounds);
+}
+
 static id WebViewIn(id<SRView> view) {
   if (view.hidden || (view.layer && view.layer.opacity < 0.01)) {
     return nil;
@@ -155,6 +168,21 @@ void SRInstallWebBindings(JSValue *native, NSArray *(^views)(void)) {
     SRScriptAfterReal(1000, ^{
       answer(nil);
     });
+  };
+  // filling(later): whether a page that was asked last and that can be seen may still be filled; then it calls later() in a moment, to ask again
+  web[@"filling"] = ^BOOL(JSValue *later) {
+    NSArray *asked = gAsked.allObjects;
+    gAsked = nil;   // one that is gone is asked no more
+    for (id view in asked) {
+      SRPage *page = SRPageOf(view);
+      if (IsSeen(view) && !page.problem && [page.answer[@"filling"] boolValue]) {
+        SRScriptAfterReal(50, SRInScript(^{
+          [later callWithArguments:@[]];
+        }));
+        return YES;
+      }
+    }
+    return NO;
   };
   // run(source, args, reply): reply(value, error); error "no web view" when there is none
   web[@"run"] = ^(NSString *source, JSValue *args, JSValue *reply) {
