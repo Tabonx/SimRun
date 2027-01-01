@@ -8,11 +8,10 @@ import shutil
 import signal
 import socket
 import subprocess
-import tempfile
 import time
 import unittest
 
-from skyroom import ROOT, SANDBOX, SUI, answer, skyroom, skyroom_json
+from skyroom import ROOT, SANDBOX, SUI, answer, new_folder, skyroom, skyroom_json
 
 
 class Server(unittest.TestCase):
@@ -76,7 +75,7 @@ class Server(unittest.TestCase):
 
     def kinds(self):
         """SkyRooms called One, Two and, another version, Two: their skyroom with SKYROOMD_SOCKET, and the default sockets of One and Two"""
-        directory = tempfile.mkdtemp(prefix="skyroom-cli-", dir="/tmp")
+        directory = new_folder("kinds")
         self.addCleanup(shutil.rmtree, directory)
         folders = {kind: f"SkyRoomCheck{kind}{os.getpid()}" for kind in ("One", "Two")}
         for folder in folders.values():
@@ -211,7 +210,7 @@ class Server(unittest.TestCase):
         subprocess.run(["codesign", "-f", "-s", "-", app], check=True, capture_output=True)
 
     def test_an_older_one_that_is_in_use_carries_on(self):
-        directory = tempfile.mkdtemp(prefix="skyroom-cli-", dir="/tmp")
+        directory = new_folder("older")
         self.addCleanup(shutil.rmtree, directory)
         contents = os.path.join(directory, "SkyRoom.app", "Contents")
         server, tool = os.path.join(contents, "MacOS", "SkyRoom"), os.path.join(contents, "Helpers", "skyroom")
@@ -238,7 +237,8 @@ class Server(unittest.TestCase):
     def copy(self, change=lambda app: None):
         """another SkyRoom.app for the sandbox, and its environment"""
         skyroom("stop")
-        directory = tempfile.mkdtemp(prefix="skyroom-cli-", dir="/tmp")
+        self.copies = getattr(self, "copies", 0) + 1
+        directory = new_folder(f"copy-{self.copies}")
         self.addCleanup(shutil.rmtree, directory)
         app = os.path.join(os.path.realpath(directory), "SkyRoom.app")
         subprocess.run(["ditto", os.path.join(ROOT, "build", "SkyRoom.app"), app], check=True)
@@ -316,7 +316,7 @@ class Server(unittest.TestCase):
         self.assertEqual(folder.splitlines()[-1], "n/")
 
     def test_opens_the_interface_without_the_shells_variables(self):
-        directory = tempfile.mkdtemp(prefix="skyroom-cli-", dir="/tmp")
+        directory = new_folder("stub")
         self.addCleanup(shutil.rmtree, directory)
         contents, got = os.path.join(directory, "Stub.app", "Contents"), os.path.join(directory, "got")
         program = os.path.join(contents, "MacOS", "SkyRoom")

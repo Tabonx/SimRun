@@ -93,7 +93,7 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   mach_port_limits_t limits = { .mpl_qlimit = MACH_PORT_QLIMIT_MAX };
   mach_port_set_attributes(mach_task_self(), _port, MACH_PORT_LIMITS_INFO, (mach_port_info_t)&limits, MACH_PORT_LIMITS_INFO_COUNT);
   int null = open("/dev/null", O_RDWR | O_CLOEXEC), fds[3] = { null, null, null };
-  int error = SRSpawn(argv, vars, @"/", _port, bootstrap, fds, YES, &_pid);
+  int error = SRSpawn(argv, vars, @"/", _port, bootstrap, fds, -1, YES, &_pid);
   close(null);
   if (error) {
     mach_port_destruct(mach_task_self(), _port, -1, 0);

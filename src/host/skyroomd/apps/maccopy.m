@@ -3,9 +3,9 @@
 #import "appcopy.h"
 #import "device/environment.h"
 #include <Security/Security.h>
-#include <signal.h>
+#include <sys/file.h>
+#include <sys/stat.h>
 
-// <temporary folder>/<SkyRoom>.mac/<pid of the server>-<name>
 static NSString *Runs(void) {
   char temporary[PATH_MAX], real[PATH_MAX];
   confstr(_CS_DARWIN_USER_TEMP_DIR, temporary, sizeof temporary);
@@ -36,11 +36,64 @@ static NSArray<NSString *> *KeepSignature(NSString *app, NSString *file) {
   return [[entitlements.allKeys filteredArrayUsingPredicate:missing] sortedArrayUsingSelector:@selector(compare:)];
 }
 
-NSString *SRMacCopy(NSString *app, NSString *name, NSArray<NSString *> **lacks, NSString **error) {
-  NSString *folder = [Runs() stringByAppendingPathComponent:[NSString stringWithFormat:@"%d-%@", getpid(), name]];
-  NSError *e = nil;
-  if (![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:@{ NSFilePosixPermissions: @0700 } error:&e]) {
-    *error = e.localizedDescription;
+@implementation SRMacRun
+// <temporary folder>/<SkyRoom>.mac/run-<number>, or nil and errno: EWOULDBLOCK if it is taken, EEXIST if what is there can't be deleted
++ (SRMacRun *)runNumber:(int)number {
+  NSString *folder = [Runs() stringByAppendingFormat:@"/run-%d", number];
+  int lock = open([folder stringByAppendingPathExtension:@"lock"].fileSystemRepresentation, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+  if (lock < 0) {
+    return nil;
+  }
+  BOOL taken = !flock(lock, LOCK_EX | LOCK_NB);
+  if (taken) {
+    [NSFileManager.defaultManager removeItemAtPath:folder error:nil];
+  }
+  if (!taken || mkdir(folder.fileSystemRepresentation, 0700)) {
+    int error = errno;
+    close(lock);
+    errno = error;
+    return nil;
+  }
+  SRMacRun *run = [SRMacRun new];
+  run->_folder = folder;
+  run->_lock = lock;
+  return run;
+}
+
++ (SRMacRun *)firstFree {
+  SRMacRun *run = nil;
+  for (int number = 1; !(run = [self runNumber:number]) && (errno == EWOULDBLOCK || errno == EEXIST); number++) {
+  }
+  return run;
+}
+
+- (void)end {
+  if (_folder) {
+    [NSFileManager.defaultManager removeItemAtPath:_folder error:nil];
+    close(_lock);
+  }
+  _folder = nil;
+}
+
+- (void)dealloc {
+  [self end];
+}
+
++ (void)endThoseLeftBehind {
+  for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:Runs() error:nil]) {
+    if ([name hasPrefix:@"run-"] && [name.pathExtension isEqual:@"lock"]) {
+      [[self runNumber:[name substringFromIndex:4].intValue] end];
+    }
+  }
+}
+@end
+
+SRMacRun *SRMacCopy(NSString *app, NSArray<NSString *> **lacks, NSString **error) {
+  mkdir(Runs().fileSystemRepresentation, 0700);
+  SRMacRun *run = SRMacRun.firstFree;
+  NSString *folder = run.folder;
+  if (!run) {
+    *error = [NSString stringWithFormat:@"Couldn't make a folder for a copy of this app in %@: %s", Runs(), strerror(errno)];
     return nil;
   }
   NSMutableArray<NSString *> *left = [NSMutableArray array];
@@ -54,7 +107,6 @@ NSString *SRMacCopy(NSString *app, NSString *name, NSArray<NSString *> **lacks, 
     return nil;
   });
   if (problem) {
-    SRDeleteMacRun(folder);
     *error = [NSString stringWithFormat:@"Couldn't make a copy of this app that runs here: %@", problem];
     return nil;
   }
@@ -67,22 +119,5 @@ NSString *SRMacCopy(NSString *app, NSString *name, NSArray<NSString *> **lacks, 
     [all addObject:[@"entitlements that need Apple's signature: " stringByAppendingString:[entitlements componentsJoinedByString:@", "]]];
   }
   *lacks = all;
-  return folder;
-}
-
-void SRDeleteMacRun(NSString *folder) {
-  if (!folder) {
-    return;
-  }
-  [NSFileManager.defaultManager removeItemAtPath:folder error:nil];
-}
-
-void SRDeleteMacRunsLeftBehind(void) {
-  NSString *runs = Runs();
-  for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:runs error:nil]) {
-    pid_t server = name.intValue;
-    if (server > 0 && server != getpid() && kill(server, 0) && errno == ESRCH) {
-      SRDeleteMacRun([runs stringByAppendingPathComponent:name]);
-    }
-  }
+  return run;
 }

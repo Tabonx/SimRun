@@ -98,6 +98,7 @@ static NSString *WhyLeft(pid_t pid) {
     return nil;
   }
   _title = [title copy];
+  _keptOpen = -1;
   _surfaces = [NSMutableDictionary dictionary];
   _usedSurfaces = [NSMutableSet set];
   _scripts = [NSHashTable weakObjectsHashTable];
@@ -211,7 +212,7 @@ static NSString *WhyLeft(pid_t pid) {
   }];
   if (!pid) {
     // The app's components find this session's port in mach_ports_lookup()[0].
-    int r = SRSpawn(argv, env, cwd, _port, bootstrap, fds, NO, &pid);
+    int r = SRSpawn(argv, env, cwd, _port, bootstrap, fds, _keptOpen, NO, &pid);
     if (r) {
       if (error) {
         *error = [NSString stringWithFormat:@"spawn %@: %s", argv.firstObject, strerror(r)];

@@ -2,18 +2,17 @@
 import os
 import shutil
 import subprocess
-import tempfile
 import time
 import unittest
 
-from skyroom import FAIL_TEST, launch, skyroom, skyroom_json
+from skyroom import FAIL_TEST, launch, new_folder, skyroom, skyroom_json
 
 
 class Names(unittest.TestCase):
     """an app is known by the same names to every command, also once it has ended"""
 
     def setUp(self):
-        self.directory = tempfile.mkdtemp(prefix="skyroom-names-", dir="/tmp")
+        self.directory = new_folder("names")
         self.addCleanup(shutil.rmtree, self.directory)
         self.first = self.copy("one")
 

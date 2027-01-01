@@ -19,6 +19,8 @@ nothing. The copy is deleted when the run has ended, so a relaunch always runs w
 - Extensions and XPC services of the app are left out. launchd would start them outside of SkyRoom's sandbox, and those would see
   the user's data.
 - Not run: Mac Catalyst, Intel only, arm64e, and an executable with a `__RESTRICT` segment.
+- The copies lie in folders with numbers that are used again. macOS keeps a record of each path an app has ever started from, also once
+  nothing is there. `tccd`, which the WindowServer asks several times about an app that starts, reads all records with the app's name.
 - macOS may empty the temporary folder of files unused for three days, also under an app that runs that long.
 
 ## Windows

@@ -22,10 +22,25 @@ def check_built(app):
         raise FileNotFoundError(f"{app} isn't built: make test-apps")
 
 
+if "CHECKS" in os.environ:
+    FILES = os.environ["TMP"]
+else:
+    FILES = tempfile.mkdtemp(prefix="skyroom-cli-", dir="/tmp")
+    atexit.register(shutil.rmtree, FILES, ignore_errors=True)
+
+
+def new_folder(name):
+    """A new one, where the last of that name was: macOS never forgets a path an app has started from
+    (take_folder in tests/check.py)."""
+    path = os.path.join(FILES, name)
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path)
+    return path
+
+
 def fail_test():
     """FailTest with an executable name of its own: macOS stops writing crash reports at 25 for one name."""
-    directory = tempfile.mkdtemp(prefix="skyroom-cli-", dir="/tmp")
-    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+    directory = new_folder("fail")
     built = os.path.join(ROOT, "build", "apps", "FailTest.app")
     check_built(built)
     app, name = os.path.join(directory, "FailTest.app"), f"FailTest{os.getpid()}"

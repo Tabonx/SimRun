@@ -17,7 +17,7 @@ static char **CStrings(NSArray<NSString *> *strings) {
 }
 
 int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, mach_port_t port, mach_port_t bootstrap,
-            const int fds[3], BOOL loadingFast, pid_t *pid) {
+            const int fds[3], int keptOpen, BOOL loadingFast, pid_t *pid) {
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
   posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF);
@@ -36,6 +36,9 @@ int SRSpawn(NSArray<NSString *> *argv, NSArray<NSString *> *env, NSString *cwd, 
     } else {
       posix_spawn_file_actions_addinherit_np(&fa, i);
     }
+  }
+  if (keptOpen >= 0) {
+    posix_spawn_file_actions_addinherit_np(&fa, keptOpen);
   }
   if (cwd.length) {
     posix_spawn_file_actions_addchdir_np(&fa, cwd.UTF8String);

@@ -29,6 +29,7 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 @property (copy) NSString *appPath;           // the .app this session runs (nil for bare binaries)
 // A macOS app: it sends no frames and never gets a window here. It is ready once it takes scripts, which it does when it has launched.
 @property BOOL drawsItself;
+@property int keptOpen;   // a file of ours that the app has open too, -1: none. Set before -spawnArgv:…
 
 // ---- its window. The app doesn't need one: it renders, and screenshots, scripts and inspection work as usual.
 @property (readonly) NSWindow *window;

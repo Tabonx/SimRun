@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the checks in tests/checks (docs/checks.md): `make check`, or tests/check.py [option...] [name...]."""
-import argparse, concurrent.futures, contextlib, copy, ctypes, fcntl, functools, glob, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
+import argparse, concurrent.futures, contextlib, copy, ctypes, fcntl, functools, glob, itertools, json, os, re, shlex, shutil, signal, socket, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
@@ -17,6 +17,7 @@ KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 
 CHUNK = 8   # tests of one Python class that run in one go
 SLOTS = max(2, min(os.cpu_count() or 4, os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 31))   # checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/skyroom-check-slots'
+FOLDERS = '/tmp/skyroom-check-'
 MAC_APPS = '/tmp/skyroom-check-mac-apps'   # locked by the run whose checks may start macOS apps, and names its checkout
 TIMED_OUT = 'timed out'
 NOT_STOPPED = '`skyroom stop` took too long'
@@ -215,9 +216,33 @@ class MacApps:
             fcntl.flock(self.file, fcntl.LOCK_UN)
 
 
+def answers(path):
+    with socket.socket(socket.AF_UNIX) as s:
+        return s.connect_ex(path) == 0
+
+
+def take_folder():
+    """FOLDERS + the lowest number that no run has, and what keeps it. The number is used again, as macOS never forgets a path an app
+    has started from, and looks through all of those with the app's name whenever it starts."""
+    for number in itertools.count(1):
+        folder = f'{FOLDERS}{number}'
+        lock = open(folder + '.lock', 'w', encoding='utf-8')
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            lock.close()
+            continue
+        if not any(answers(path) for path in glob.glob(folder + '/*/s.sock')):   # a SkyRoom outlives a run that was killed
+            shutil.rmtree(folder, ignore_errors=True)
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(folder, 0o700)
+                return folder, lock
+        lock.close()
+
+
 class Runner:
     def __init__(self, runtime):
-        self.tmp = tempfile.mkdtemp(prefix='skyroom-check-', dir='/tmp')
+        self.tmp, self.keeps_tmp = take_folder()
         self.children, self.lock, self.stopping = set(), threading.Lock(), False
         env = {k: v for k, v in os.environ.items() if not re.match(r'(SKYROOM|SKYROOMD|SIMNS|DYLD|MAKE|MFLAGS|SCENES)', k)}
         env.update(SKYROOM_SERVER=os.path.join(ROOT, 'build/SkyRoom.app/Contents/MacOS/SkyRoom'), SKYROOMD_IDLE='120', SKYROOM_HEADLESS='1',
@@ -399,6 +424,7 @@ class Runner:
         if os.path.exists(self.shared.env['SKYROOMD_LOG']):
             shutil.copy(self.shared.env['SKYROOMD_LOG'], os.path.join(RESULTS, f"skyroomd-{self.runtime['version']}.log"))
         shutil.rmtree(self.tmp, ignore_errors=True)
+        self.keeps_tmp.close()
         return stopped
 
 
