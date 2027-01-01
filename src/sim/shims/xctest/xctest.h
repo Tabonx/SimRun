@@ -12,6 +12,9 @@ SR_HIDDEN NSDictionary *SRTestPlan(void);
 // One line of JSON to `skyroom test`, written before this returns: what was reported survives a crash right after it.
 SR_HIDDEN void SREmit(NSDictionary *event);
 
+// How long the file is that holds what the process has printed, also after a test sent stderr elsewhere.
+SR_HIDDEN NSNumber *SRPrinted(void);
+
 // Replaces -[cls sel] with `block` (which takes the receiver first). Ends the run when there is no such method: this
 // Xcode's XCTest isn't one xctest.dylib knows. For a class method, pass the class's class.
 SR_HIDDEN void SRReplaceMethod(Class cls, SEL sel, id block);

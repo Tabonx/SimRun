@@ -30,6 +30,9 @@ final class LegacyTests: XCTestCase {
     }
 
     func testAwaits() async throws {
+        if ProcessInfo.processInfo.environment["STDERR_ELSEWHERE"] != nil {
+            dup2(open("/dev/null", O_WRONLY), STDERR_FILENO)
+        }
         try await Task.sleep(for: .seconds(ProcessInfo.processInfo.environment["NAP"].flatMap(Double.init) ?? 0.01))
     }
 

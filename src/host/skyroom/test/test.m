@@ -64,12 +64,12 @@ extern char **environ;
   }
   return [lines componentsJoinedByString:@"\n"];
 }
-// The whole lines not shown yet, or all there is, without the marks by which Xcode tells the tests' output apart.
-- (NSData *)outputToShow:(BOOL)all {
-  NSRange rest = NSMakeRange(self.shown, self.output.length - self.shown);
-  if (!all) {
-    NSRange end = [self.output rangeOfData:[NSData dataWithBytes:"\n" length:1] options:NSDataSearchBackwards range:rest];
-    rest.length = end.length ? NSMaxRange(end) - rest.location : 0;
+// What was printed before `end` and not shown yet, without the marks by which Xcode tells the tests' output apart.
+- (NSData *)outputToShow:(NSUInteger)end wholeLines:(BOOL)wholeLines {
+  NSRange rest = NSMakeRange(self.shown, MAX(MIN(end, self.output.length), self.shown) - self.shown);
+  if (wholeLines) {
+    NSRange newline = [self.output rangeOfData:[NSData dataWithBytes:"\n" length:1] options:NSDataSearchBackwards range:rest];
+    rest.length = newline.length ? NSMaxRange(newline) - rest.location : 0;
   }
   self.shown += rest.length;
   NSMutableData *text = [[self.output subdataWithRange:rest] mutableCopy];
@@ -365,14 +365,13 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
       }
     }
     Drain(printed, launch.output);
-    if (self.verbose) {
-      NSData *text = [launch outputToShow:!alive];
-      write(gJSON ? 2 : 1, text.bytes, text.length);
-    }
+    NSUInteger before = launch.output.length;   // whatever ended before this was printed has said so in the FIFO
     Drain(fifo, pending);
+    Drain(printed, launch.output);
     if ([self handle:pending launch:launch target:target profile:profile]) {
       progress = NSDate.date;
     }
+    [self showOutputOf:launch upTo:alive ? before : launch.output.length wholeLines:alive];
     // an app may keep running after its tests, and its start is no test that takes too long
     NSTimeInterval limit = launch.ended ? 10 : launch.began || !self.timeout ? self.timeout : MAX(self.timeout, 120);
     if (alive && limit > 0 && !launch.timedOut && -progress.timeIntervalSinceNow > limit) {
@@ -398,6 +397,13 @@ static void Drain(int fd, NSMutableData *data) {
   ssize_t n;
   while ((n = read(fd, buf, sizeof buf)) > 0) {
     [data appendBytes:buf length:n];
+  }
+}
+
+- (void)showOutputOf:(TestLaunch *)launch upTo:(NSUInteger)end wholeLines:(BOOL)wholeLines {
+  if (self.verbose) {
+    NSData *text = [launch outputToShow:end wholeLines:wholeLines];
+    write(gJSON ? 2 : 1, text.bytes, text.length);
   }
 }
 
@@ -459,6 +465,7 @@ static void Drain(int fd, NSMutableData *data) {
   } else if ([event isEqual:@"skip"] && r) {
     [r[@"issues"] addObject:@{ @"message": e[@"message"] }];
   } else if ([event isEqual:@"finish"] && r) {
+    [self showOutputOf:launch upTo:[e[@"printed"] unsignedIntegerValue] wholeLines:YES];
     AddCase(r, e[@"status"], e[@"duration"]);
     if ([r[@"cases"] intValue] > 0) {
       r[@"cases"] = @([r[@"cases"] intValue] - 1);

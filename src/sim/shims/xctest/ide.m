@@ -4,7 +4,6 @@
 #import "spi.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
-#include <sys/stat.h>
 
 @interface DTXRemoteInvocationReceipt : NSObject
 - (void)handleCompletion:(void (^)(id value, NSError *error))handler;
@@ -214,9 +213,7 @@ static NSArray *Selected(NSArray *all) {
 }
 
 - (id)_XCT_testCaseDidStartWithIdentifier:(id)identifier testCaseRunConfiguration:(id)configuration traits:(id)traits {
-  struct stat output;
-  fstat(STDERR_FILENO, &output);
-  NSMutableDictionary *e = [@{ @"event": @"start", @"test": Identifier(identifier), @"printed": @(output.st_size) } mutableCopy];
+  NSMutableDictionary *e = [@{ @"event": @"start", @"test": Identifier(identifier), @"printed": SRPrinted() } mutableCopy];
   e[@"name"] = [traits displayName];
   SREmit(e);
   return Receipt(nil);
@@ -225,7 +222,7 @@ static NSArray *Selected(NSArray *all) {
   return [self _XCT_testCaseDidStartWithIdentifier:identifier testCaseRunConfiguration:configuration traits:nil];
 }
 - (id)_XCT_testCaseWithIdentifier:(id)identifier didFinishWithStatus:(NSString *)status duration:(NSNumber *)duration {
-  SREmit(@{ @"event": @"finish", @"test": Identifier(identifier), @"status": status ?: @"", @"duration": duration ?: @0 });
+  SREmit(@{ @"event": @"finish", @"test": Identifier(identifier), @"status": status ?: @"", @"duration": duration ?: @0, @"printed": SRPrinted() });
   return Receipt(nil);
 }
 - (id)_XCT_testCaseWithIdentifier:(id)identifier didRecordIssue:(id)issue {

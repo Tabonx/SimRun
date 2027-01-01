@@ -87,6 +87,18 @@ skyroom test -p $PROFILE $passing $bundle | grep -q "printed by" && fail "what a
 skyroom test -p $PROFILE -v $passing $bundle > $work/verbose
 [[ $(grep -c "^printed by " $work/verbose) == 2 ]] || fail "what passed tests printed"
 [[ $(< $work/verbose) == *"testPasses]' started."$'\n'"printed by a test that passes"$'\n'"Test Case "* ]] || fail "between which lines it is"
+NAP=3 STDERR_ELSEWHERE=1 skyroom test -p $PROFILE -v --only LegacyTests/testAwaits $passing $bundle > $work/verbose & late=$!
+until skyroom list | grep -q $PROFILE; do sleep 0.05; done
+kill -STOP $late
+while skyroom list | grep -q $PROFILE; do sleep 0.2; done
+kill -CONT $late
+wait $late
+got=$(grep -oE "^printed by .*|^✓ [^ ]*" $work/verbose)
+[[ $got == "✓ LegacyTests/testAwaits()
+printed by a test that passes
+✓ LegacyTests/testPasses()
+printed by one of Swift Testing
+✓ ModernTests/passes()" ]] || fail "results among what tests printed, read late: $got"
 skyroom test -p $PROFILE -v --json $passing $bundle 2> $work/verbose | python3 -c 'import json, sys; [json.loads(l) for l in sys.stdin]' \
   && [[ $(grep -c "^printed by " $work/verbose) == 2 ]] || fail "what passed tests printed, with --json"
 print secret > $work/secret
