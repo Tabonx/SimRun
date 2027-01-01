@@ -38,6 +38,12 @@ fails(/^objc.send: {CLLocationCoordinate2D=dd} is an array of its 2 fields/, Val
 fails(/^objc.send: {[^=]*=dd} is an array of its 2 fields/, request, 'setRegion:', [[50.5, 14.25], 1]);
 fails(/north isn't a number/, Value, 'valueWithMKCoordinate:', ['north', 14.25]);
 expect(objc.send(request, 'region')).toEqual(region);
+for (const wrong of [[1, 2, 3, 4], { x: 1, y: 2, width: 3 }, { x: 1, y: 2, width: 3, height: '4' }, 4, null, undefined]) {
+  fails(/^objc.send: CGRect is { x, y, width, height }, all of them numbers/, layer, 'setBounds:', wrong);
+}
+fails(/^objc.send: CGPoint is { x, y }, all of them numbers/, layer, 'setPosition:', [1, 2]);
+fails(/^objc.send: CGSize is { width, height }, all of them numbers/, layer, 'setShadowOffset:', { x: 1, y: 2 });
+expect(objc.send(layer, 'bounds')).toEqual({ x: 1, y: 2, width: 3, height: 4 });
 fails(/unsupported argument type {_NSRange=QQ}/, Value, 'valueWithRange:', [0, 1]);
 fails(/unsupported return type {_NSRange=QQ}/, objc.send(objc.send('NSTextStorage', 'alloc'), 'init'), 'editedRange');
 JS
