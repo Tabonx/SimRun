@@ -36,16 +36,16 @@ BOOL SRMoveRef(id from, id to) {
   return YES;
 }
 
+static NSMutableDictionary<NSString *, NSString *> *gRowOf;   // ref -> row
 NSString *SRRefInRow(id e, NSString *row) {
-  static NSMutableDictionary<NSString *, NSString *> *rowOf;   // ref -> row
-  rowOf = rowOf ?: [NSMutableDictionary dictionary];
-  NSString *ref = SRRefFor(e), *before = rowOf[ref];
+  gRowOf = gRowOf ?: [NSMutableDictionary dictionary];
+  NSString *ref = SRRefFor(e), *before = gRowOf[ref];
   if (before && ![before isEqual:row ?: @""]) {
     [gElementOf removeObjectForKey:ref];
     [gRefOf removeObjectForKey:e];
     ref = SRRefFor(e);
   }
-  rowOf[ref] = row ?: @"";
+  gRowOf[ref] = row ?: @"";
   return ref;
 }
 
@@ -103,5 +103,6 @@ BOOL SRAdoptRef(NSString *ref, NSString *old) {
   [gElementOf removeObjectForKey:ref];
   [gElementOf setObject:e forKey:old];
   [gRefOf setObject:old forKey:e];
+  gRowOf[old] = gRowOf[ref];
   return YES;
 }

@@ -206,6 +206,40 @@ struct Collection: UIViewRepresentable {
   }
 }
 
+// Views that are used again for other rows, under another tag, as React Native does
+struct Recycled: UIViewRepresentable {
+  let rows: [Int], count: Int
+  final class Source {
+    var shown: [Int: UIView] = [:], spare: [UIView] = [], tag = 0
+    func next() -> Int {
+      tag += 1
+      return tag
+    }
+  }
+  func makeCoordinator() -> Source { Source() }
+  func makeUIView(context: Context) -> UIScrollView { UIScrollView() }
+  func updateUIView(_ view: UIScrollView, context: Context) {
+    let source = context.coordinator
+    for (n, row) in source.shown where !rows.contains(n) {
+      row.removeFromSuperview()
+      source.shown[n] = nil
+      source.spare.append(row)
+    }
+    for (i, n) in rows.enumerated() {
+      let row = source.shown[n] ?? source.spare.popLast() ?? UIView()
+      row.frame = CGRect(x: 0, y: 44 * i, width: 300, height: 44)
+      Content.fill(row, n)
+      if source.shown[n] == nil, let content = row.subviews.first as? Content {
+        content.label.tag = source.next()
+        content.tag = source.next()   // the button has none of its own
+        source.shown[n] = row
+        view.addSubview(row)
+      }
+    }
+    view.contentSize = CGSize(width: 300, height: 44 * rows.count)
+  }
+}
+
 struct Screen: View {
   let rows = Rows.shared
   var body: some View {
@@ -218,6 +252,7 @@ struct Screen: View {
     case "pages": Collection(diffable: false, rows: rows.shown, count: rows.count, pages: true)
     case "collection": Collection(diffable: false, rows: rows.shown, count: rows.count)
     case "diffable collection": Collection(diffable: true, rows: rows.shown, count: rows.count)
+    case "recycled": Recycled(rows: rows.shown, count: rows.count)
     case "list": List(rows.shown, id: \.self) { Row(n: $0) }
     case "lazy stack": ScrollView { LazyVStack { ForEach(rows.shown, id: \.self) { Row(n: $0) } } }
     case "stack": ScrollView { VStack { ForEach(rows.shown, id: \.self) { Row(n: $0) } } }
