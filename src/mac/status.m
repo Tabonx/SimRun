@@ -1,7 +1,6 @@
 // status.m — the app's items for the right of the menu bar: NSStatusItem, and MenuBarExtra of SwiftUI. Each has a window of its own that is
 // in no picture. What it opens is placed below that window, as in the menu bar.
 #import "mac.h"
-#import <objc/runtime.h>
 
 @interface NSStatusBar (SRItems)
 - (NSArray<NSStatusItem *> *)_statusItems;

@@ -3,7 +3,7 @@
 // The JS modules (js/*.js, embedded by script.mk as script_js.h) are loaded in order, each as the body of
 // `function (native, internal)`: `native` has the native functions (objcbridge.m, clock.m, the platform's), `internal` is what the
 // modules share with each other and with this file (formatValue, formatError, afterScript, run). Neither is a global:
-// scripts see only what js/app.js installs (app, expect, objc) and the timers and console set up here.
+// scripts see only what app.js, system.js, web.js and springboard.js install, and the timers and console set up here.
 #include <dlfcn.h>
 #include "../log/log.h"
 #include "platform.h"

@@ -25,12 +25,10 @@ void SRMacSilenceWebViews(void) {
     SRMacEnd(@"its web views can't be silenced on this version of macOS (no -[WKWebView _setPageMuted:] or -[WKPreferences _setMediaDevicesEnabled:])");
   }
   SEL framed = sel_registerName("initWithFrame:configuration:");
-  id (*withFrame)(id, SEL, NSRect, id) = (void *)SRMacMethod(view, framed);
-  SRReplace(view, framed, ^id(id made, NSRect frame, id configuration) {
+  SRForward(view, framed, withFrame, id (*)(id, SEL, NSRect, id), ^id(id made, NSRect frame, id configuration) {
     return Silent(withFrame(made, framed, frame, configuration));
   });
-  id (*withCoder)(id, SEL, NSCoder *) = (void *)SRMacMethod(view, @selector(initWithCoder:));
-  SRReplace(view, @selector(initWithCoder:), ^id(id made, NSCoder *coder) {
+  SRForward(view, @selector(initWithCoder:), withCoder, id (*)(id, SEL, NSCoder *), ^id(id made, NSCoder *coder) {
     return Silent(withCoder(made, @selector(initWithCoder:), coder));
   });
 }

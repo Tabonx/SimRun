@@ -38,10 +38,10 @@ void SRInspectDescribe(CALayer *l, NSMutableDictionary *record) {
   record[@"viewController"] = its ? NSStringFromClass(controller.class) : nil;
   NSWindow *window = view.superview ? nil : view.window;
   if (window) {   // its layer knows no place on the screen, and its y goes up
-    CGRect frame = window.frame, around = SRMacBounds();
+    CGRect frame = SRMacFromScreen(window.frame, SRMacBounds().origin);
     record[@"name"] = window.title.length ? window.title : nil;
     record[@"anchorPoint"] = nil;
-    record[@"position"] = @[ @(NSMidX(frame) - around.origin.x), @(NSMaxY(NSScreen.screens.firstObject.frame) - NSMidY(frame) - around.origin.y) ];
+    record[@"position"] = @[ @(CGRectGetMidX(frame)), @(CGRectGetMidY(frame)) ];
     record[@"geometryFlipped"] = l.geometryFlipped ? nil : @YES;
   }
 }

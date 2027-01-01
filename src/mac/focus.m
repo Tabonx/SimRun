@@ -17,8 +17,7 @@ void SRMacFocus(void) {
     return w.isVisible;
   });
   // the window server would hide each panel of an app that it calls inactive
-  void (*hide)(id, SEL, BOOL) = (void *)SRMacMethod(NSWindow.class, @selector(setHidesOnDeactivate:));
-  SRReplace(NSWindow.class, @selector(setHidesOnDeactivate:), ^(NSWindow *w, BOOL on) {
+  SRForward(NSWindow.class, @selector(setHidesOnDeactivate:), hide, void (*)(id, SEL, BOOL), ^(NSWindow *w, BOOL on) {
     hide(w, @selector(setHidesOnDeactivate:), NO);
   });
   // AppKit looks for the next key window among those on the screen
