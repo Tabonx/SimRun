@@ -5,7 +5,6 @@
 // -enable-experimental-feature OpaqueTypeErasure, which Xcode leaves off.
 #include "reload.h"
 #include <dlfcn.h>
-#include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
 
 #define SWIFTCALL __attribute__((swiftcall))

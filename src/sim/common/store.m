@@ -14,7 +14,6 @@
 - (id)initWithContentsOfURL:(NSURL *)url error:(NSError **)error;
 - (id)_synchronousRemoteObjectProxy;
 - (void)configurationDataForBundleID:(NSString *)identifier completion:(void (^)(NSData *data, NSError *error))completion;
-- (void)removeConfigurationForBundleID:(NSString *)identifier completion:(void (^)(NSError *error))completion;
 - (void)setStoreKitError:(NSInteger)error forCategory:(NSInteger)api bundleID:(NSString *)identifier withReply:(void (^)(void))reply;
 - (void)resetToDefaultState;
 - (void)setDisableDialogs:(BOOL)disable;

@@ -2,10 +2,11 @@
 // web.m runs this function in the page instead (in a JavaScript world of its own: the page can't see it).
 //
 // Returns as JSON where on the page the view begins, on which sides the page has a scroller, whether it is empty but may still be filled, and
-// the elements a screen reader would stop at: { x, y, right, bottom, filling, elements: [{ n, role, name, value, id, picks, states, box, seen }] }, in the
-// page's points. `seen` is the part of the box that what it scrolls in doesn't cut off, and `picks` is true of a field for a
-// date or a time. n names the DOM node for as long as it exists. With `act`, clicks the element with that n, scrolls it
-// into view, tells whether it is a field that is only read, or at which of the points, in parts of its box, it takes a click ("reach").
+// the elements a screen reader would stop at: { x, y, right, bottom, filling, elements: [{ n, role, name, value, id, domId, picks, states, box, seen }] }, in the
+// page's points. `seen` is the part of the box that what it scrolls in doesn't cut off, `id` the test ID or else the `id` attribute,
+// which `domId` always is, and `picks` is true of a field for a date or a time. n names the DOM node for as long as it exists. With `act`,
+// clicks the element with that n, scrolls it into view, tells whether it is a field that is only read, or at which of the points, in parts
+// of its box, it takes a click ("reach").
 const read = (n, act, ...more) => {
   const nodes = globalThis.skyroomNodes ??= { number: new WeakMap(), byNumber: new Map(), last: Math.floor(Math.random() * 2 ** 50) };
   // A framework puts "Count: " and "3" next to each other as two texts, with a comment between them: they are one.

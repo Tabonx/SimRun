@@ -2,7 +2,6 @@
 #import "reload.h"
 #import "../build/build.h"
 #include <CoreServices/CoreServices.h>
-#include <signal.h>
 
 enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
 

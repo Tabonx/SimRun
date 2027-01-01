@@ -1,7 +1,6 @@
 // clock.m — the app's clock (determinism.h): what every function that tells the time answers. Interposed at the bottom,
 // where libSystem reads the kernel's clocks, so whatever sits on top (Date, CACurrentMediaTime, ContinuousClock) follows.
 #import "internal.h"
-#include <mach-o/dyld.h>
 #include <stdatomic.h>
 #include <sys/time.h>
 

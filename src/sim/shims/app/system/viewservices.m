@@ -5,7 +5,6 @@
 #import <UIKit/UIKit.h>
 #import "hook.h"
 #import <objc/runtime.h>
-#import <objc/message.h>
 #import "app.h"
 #import "system/system.h"
 

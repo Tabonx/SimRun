@@ -4,8 +4,8 @@
 // user chose says so by a notification's state (app/system/privacy.m), and contactsd gives it no others.
 // assetsd also checks the type of each photo.
 //
-// calaccessd and remindd are the app's own (simns/daemons.h). EventKit has them ask for the app, so they are told what the
-// app was told (app/tcc/tcc.m).
+// calaccessd, remindd and others are the app's own (simns/daemons.h). They ask for the app, so they are told what the app was
+// told (app/tcc/tcc.m).
 #include <notify.h>
 #include <unistd.h>
 #import "common.h"

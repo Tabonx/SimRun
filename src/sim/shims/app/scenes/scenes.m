@@ -23,8 +23,6 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
-#include <mach/mach.h>
-#include <dlfcn.h>
 #import "app.h"
 #include "backboard/backboard.h"
 #include "scenes.h"

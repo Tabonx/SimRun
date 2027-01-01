@@ -129,7 +129,6 @@ static NSDictionary *SRDeclaration(NSString *identifier) {
 }
 // The identifiers of all it conforms to, but itself.
 static NSOrderedSet<NSString *> *SRAncestors(NSString *identifier) {
-  SRLoadTypes();
   NSMutableOrderedSet *all = [NSMutableOrderedSet orderedSetWithObject:identifier.lowercaseString];
   for (NSUInteger i = 0; i < all.count; i++) {
     for (NSString *parent in SRList(SRDeclaration(all[i])[kConforms])) {

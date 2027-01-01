@@ -15,8 +15,6 @@
 // SKYROOM_APP (the bundle that was built, when a copy of it runs).
 #include "reload.h"
 #include <dlfcn.h>
-#include <mach/mach_time.h>
-#import <objc/runtime.h>
 
 @interface SRReload : NSObject
 @end

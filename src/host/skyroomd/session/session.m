@@ -13,7 +13,6 @@
 #import <CoreMedia/CoreMedia.h>
 #include <sys/wait.h>
 #include <sys/proc.h>
-#include <fcntl.h>
 #include <libproc.h>
 #include <mach/mach_time.h>
 #include <mach/notify.h>

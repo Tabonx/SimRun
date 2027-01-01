@@ -33,7 +33,6 @@ static const uint64_t kDigitizerSenderID = 0x000000010000AB1DULL;
 @interface NSObject (SRHIDTouches)
 - (UIEvent *)_init;
 - (void)_setTimestamp:(NSTimeInterval)timestamp;
-- (UIEvent *)_touchesEvent;
 - (UIEvent *)_touchesEventForWindow:(UIWindow *)window;
 - (long)_pathIndex;
 - (NSArray<UITouch *> *)touches;

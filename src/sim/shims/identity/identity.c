@@ -7,7 +7,6 @@
 #include <stdbool.h>
 #include <string.h>
 #include <sys/param.h>
-#include <unistd.h>
 #include <uuid/uuid.h>
 
 // unavailable in the SDK, not in the Simulator

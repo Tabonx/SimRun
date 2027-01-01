@@ -21,7 +21,6 @@ static inline NSError *SRRefusal(NSString *message) {
 - (void)setTestsMustRunOnMainThread:(BOOL)on;
 - (void)setInitializeForUITesting:(BOOL)on;
 - (void)setInProcessParallelizationEnabled:(BOOL)on;
-- (void)setSessionIdentifier:(NSUUID *)identifier;
 - (void)setTargetApplicationPath:(NSString *)path;
 - (void)setTargetApplicationBundleID:(NSString *)identifier;
 - (void)setTargetApplicationArguments:(NSArray *)arguments;
@@ -30,22 +29,15 @@ static inline NSError *SRRefusal(NSString *message) {
 - (void)setAutomationFrameworkPath:(NSString *)path;
 - (void)setSystemAttachmentLifetime:(NSInteger)lifetime;
 - (void)setIDECapabilities:(id)capabilities;
-- (void)setTestExecutionOrdering:(NSInteger)ordering;
-- (void)setRepetitionPolicy:(id)policy;
-- (id)initWithRepetitionMode:(NSInteger)mode maximumIterations:(NSInteger)n repeatInNewRunnerProcess:(BOOL)newProcess;
 // XCTTestIdentifier
 - (NSString *)identifierString;
 - (NSArray<NSString *> *)components;
-- (NSArray *)argumentIDs;
 - (BOOL)isContainer;
-- (BOOL)representsBundle;
 - (BOOL)usesClassAndMethodSemantics;
 - (id)initWithStringRepresentation:(NSString *)string preserveModulePrefix:(BOOL)module;
 - (id)initWithSwiftTestingStringRepresentation:(NSString *)string;
 - (id)initWithArray:(NSArray *)identifiers;
 // XCTestCaseRunConfiguration, XCTTraits
-- (NSInteger)iteration;
-- (NSDictionary *)configurationDictionary;
 - (NSString *)displayName;
 // XCTIssue, XCTExpectedFailure, XCTSourceCodeContext, XCTSourceCodeLocation
 - (NSString *)compactDescription;
@@ -60,7 +52,6 @@ static inline NSError *SRRefusal(NSString *message) {
 - (NSURL *)fileURL;
 - (NSInteger)lineNumber;
 - (id)issue;
-- (NSString *)failureReason;
 // XCActivityRecord, XCTAttachment
 - (NSString *)title;
 - (NSString *)activityType;
@@ -69,7 +60,6 @@ static inline NSError *SRRefusal(NSString *message) {
 - (NSArray *)attachments;
 - (NSData *)payload;
 - (NSString *)uniformTypeIdentifier;
-- (NSString *)fileNameOverride;
 - (void)prepareForEncoding;
 // XCTRunnerIDESession, DTXSocketTransport
 - (id)initWithTransport:(id)transport delegate:(id)delegate;
