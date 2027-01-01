@@ -16,6 +16,7 @@ ANSWER_TIME = 60   # of a skyroom command
 KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 'slow', 'any-runtime', 'macos', 'covers'}
 CHUNK = 8   # tests of one Python class that run in one go
 SLOTS = max(2, min(os.cpu_count() or 4, os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 31))   # checks at a time on this Mac, of every checkout together
+JOBS = max(2, SLOTS * 2 // 3)   # of one run, so that others find a slot
 SLOTS_DIR = '/tmp/skyroom-check-slots'
 FOLDERS = '/tmp/skyroom-check-'
 TIMED_OUT = 'timed out'
@@ -480,7 +481,7 @@ def main():
     ap = argparse.ArgumentParser(description='Runs the checks in tests/checks (docs/checks.md).')
     ap.add_argument('names', nargs='*', help='only these checks; a name that is none picks those that contain it')
     ap.add_argument('-r', '--runtime', default='', help='the iOS runtime: its version or build, or several with commas (default: the newest)')
-    ap.add_argument('-j', '--jobs', type=int, default=SLOTS, help=f'checks at a time (at most {SLOTS} on this Mac, whoever runs them)')
+    ap.add_argument('-j', '--jobs', type=int, default=JOBS, help=f'checks at a time (default: {JOBS}; at most {SLOTS} on this Mac, whoever runs them)')
     ap.add_argument('-n', '--repeat', type=int, default=1, metavar='N', help='run them N times, one round after another')
     ap.add_argument('-k', '--test', help='only the tests with this in their name, of the checks made of Python tests')
     ap.add_argument('-c', '--changed', action='store_true', help='only those that the changes since origin/main can break')

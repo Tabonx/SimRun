@@ -31,8 +31,9 @@ If they stay undecided, the server is broken.
 
 A run that is interrupted sums up the checks that had ended and says how many had not. It exits 130, or 143 after a SIGTERM.
 
-All runs on a Mac share its slots, one for each core and at most one for every 2 GB of memory, and a check takes one. So two
-suites at once take longer instead of failing. A check's time limit starts when it has its slot.
+All runs on a Mac share its slots, one for each core and at most one for every 2 GB of memory, and a check takes one. A run takes two
+thirds of them, unless `JOBS` says otherwise, so a short run needn't wait for a long one. Two suites at once take longer instead of
+failing. A check's time limit starts when it has its slot.
 
 The same check can run at the same time for another checkout, with the same `PROFILE`. So what a check looks for on the whole Mac,
 such as a process, a notification or a file, has to have `$SKYROOM_DATA`, `$TMP` or `$$` in its name. What there is only
