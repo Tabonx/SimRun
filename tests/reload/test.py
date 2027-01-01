@@ -222,10 +222,10 @@ def views():
 
     skyroom("eval", app.name, "await app.getByTestId('BackButton').tap()")   # "Solo" until iOS 27.2, "Back" since 27.3
     app.tap("UIKit")
-    app.shows("UIKit screen", "legacy caption", "row 1")
-    app.edit(legacy, ('"legacy caption"', '"new caption"'), ('"row \\(', '"ROW \\('), ("        2\n", "        3\n"))
+    app.shows("UIKit screen", "legacy caption", "row 1", "drawer caption, 0 times")
+    app.edit(legacy, ('"legacy caption"', '"new caption"'), ('"row \\(', '"ROW \\('), ("        2\n", "        3\n"), ('"drawer caption"', '"opened"'), ('"twin ', '"double '))
     app.reload("view controller and table", says="LegacyController.caption")
-    app.shows("view controller and table: drawn again", "new caption", "ROW 2")
+    app.shows("view controller and table: drawn again", "new caption", "ROW 2", "opened, 1 times injected", "double 0", "double 1")
     app.edit(legacy, ("    func caption()", '    @objc func added() -> String {\n        "added \\(layouts > 0)"\n    }\n\n    func caption()'), ('"new caption"', "added()"))
     app.reload("method added to a view controller", says="LegacyController.added")
     app.shows("method added to a view controller: called, reads a stored property", "added true")

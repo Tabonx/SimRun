@@ -20,7 +20,7 @@ static void LayOutAgain(NSView *view) {
   view.needsUpdateConstraints = YES;
 }
 
-static void Touch(NSViewController *controller, NSMutableSet *seen, void (^injected)(id)) {
+static void Touch(NSViewController *controller, NSHashTable *seen, void (^injected)(id)) {
   if ([seen containsObject:controller]) {
     return;
   }
@@ -31,7 +31,7 @@ static void Touch(NSViewController *controller, NSMutableSet *seen, void (^injec
   injected(controller);
 }
 
-static void Visit(NSView *view, NSSet<Class> *changed, NSMutableSet *seen, void (^injected)(id)) {
+static void Visit(NSView *view, NSSet<Class> *changed, NSHashTable *seen, void (^injected)(id)) {
   if (!view || [seen containsObject:view]) {
     return;
   }
@@ -56,7 +56,7 @@ static void Visit(NSView *view, NSSet<Class> *changed, NSMutableSet *seen, void 
   }
 }
 
-static void VisitController(NSViewController *controller, NSSet<Class> *changed, NSMutableSet *seen, void (^injected)(id)) {
+static void VisitController(NSViewController *controller, NSSet<Class> *changed, NSHashTable *seen, void (^injected)(id)) {
   if (controller.viewLoaded) {
     Touch(controller, seen, injected);
     Visit(controller.view, changed, seen, injected);
@@ -67,7 +67,7 @@ static void VisitController(NSViewController *controller, NSSet<Class> *changed,
 }
 
 void SRRedrawWindows(NSSet<Class> *changed, void (^injected)(id)) {
-  NSMutableSet *seen = [NSMutableSet set];
+  NSHashTable *seen = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];   // equal views are two
   for (NSWindow *window in NSApp.windows) {
     if (window.windowController) {
       injected(window.windowController);
