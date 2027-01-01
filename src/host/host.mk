@@ -94,6 +94,7 @@ $(ICON)/Assets.car: $(ICON_DOC)/icon.json $(FLAGS_STAMP)
 # skill (mk/bundle.sh assembles and signs it). Made again only when one of those
 # changed: the bundle's time is when it was last made.
 APP := $(KIND)/SkyRoom.app
+MENU_BAR_ICONS := resources/MenuBarTemplate.svg resources/MenuBarTroubleTemplate.svg
 SKILL_FILES := $(shell find skills -type f ! -name .DS_Store)
 # The server is an app of its own inside SkyRoom.app, so that opening SkyRoom never reaches it, and it has the Dock icon of the
 # app it runs. The Dock calls it by its folder's name.
@@ -103,7 +104,7 @@ $(SERVER_INFO): $(APP_INFO)
 	@plutil -replace CFBundleIdentifier -string $$(plutil -extract CFBundleIdentifier raw $<).server $@ && plutil -remove CFBundleDocumentTypes $@
 	@plutil -insert LSUIElement -bool true $@   # else it flashes in the Dock at each start, before main.m says so
 $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/skyroomd $(INTERFACE) $(BIN)/skyroom $(BIN)/simbox $(BIN)/simns $(SIMLIBS) \
-        $(LIB)/mac.dylib $(LIB)/xctest-mac.dylib $(SKILL_FILES) mk/bundle.sh
+        $(LIB)/mac.dylib $(LIB)/xctest-mac.dylib $(SKILL_FILES) $(MENU_BAR_ICONS) mk/bundle.sh
 	@SIGN="$(SIGN)" mk/bundle.sh $@ \
 	  Contents/Info.plist=$(APP_INFO) \
 	  Contents/MacOS/SkyRoom=$(INTERFACE) \
@@ -113,7 +114,7 @@ $(APP): $(APP_INFO) $(APP_NAMES) $(SERVER_INFO) $(ICON)/Assets.car $(BIN)/skyroo
 	  Contents/Helpers/SkyRoom.app/Contents/Resources/=$(ICON)/AppIcon.icns \
 	  $(if $(APP_NAMES),$(foreach d,Contents Contents/Helpers/SkyRoom.app/Contents,$(d)/Resources/en.lproj/=$(APP_NAMES))) \
 	  Contents/Helpers/=$(BIN)/simbox \
-	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns skills,Contents/Resources/=$(f)) \
+	  $(foreach f,$(ICON)/Assets.car $(ICON)/AppIcon.icns $(MENU_BAR_ICONS) skills,Contents/Resources/=$(f)) \
 	  $(foreach f,$(BIN)/simns $(SIMLIBS) $(LIB)/mac.dylib $(LIB)/xctest-mac.dylib,Contents/Resources/lib/=$(f))
 	@touch $@
 

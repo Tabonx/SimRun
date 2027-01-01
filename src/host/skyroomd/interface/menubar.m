@@ -107,7 +107,7 @@ static NSImage *PictureOf(SRThing *t) {
 }
 - (void)update {
   BOOL trouble = _crashes.unseen.count || self.silent.count;
-  _item.button.image = [NSImage imageWithSystemSymbolName:trouble ? @"iphone.badge.exclamationmark" : @"iphone" accessibilityDescription:nil];
+  _item.button.image = [NSImage imageNamed:trouble ? @"MenuBarTroubleTemplate" : @"MenuBarTemplate"];
   NSString *count = self.runs.count ? @(self.runs.count).stringValue : @"", *kind = SRAppKind();
   _item.button.title = kind ? [NSString stringWithFormat:@"%@ %@", kind, count] : count;
   _item.button.accessibilityLabel = self.summary;
