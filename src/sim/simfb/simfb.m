@@ -11,6 +11,7 @@
 #import <IOSurface/IOSurfaceRef.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <Metal/Metal.h>
+#include <dlfcn.h>
 #include <mach/mach_time.h>
 #include <os/lock.h>
 #include <stdatomic.h>
@@ -208,12 +209,6 @@ static mach_timebase_info_data_t timebase(void) {
 static uint64_t now_ms(void) {
   return mach_absolute_time() * timebase().numer / timebase().denom / 1000000;
 }
-EXPORT uint64_t SkyRoomFBNextFrame(CFRunLoopRef display) {
-  if (display != atomic_load(&gDisplayLoop) || !atomic_load(&gUnwatched) || getenv("CLOCK_RATE")) {
-    return 0;
-  }
-  return atomic_load(&gPresentedAt) + SR_UNWATCHED_INTERVAL * NSEC_PER_MSEC * timebase().denom / timebase().numer;
-}
 static BOOL manual_clock(void) {   // docs/determinism.md
   static int manual = -1;
   if (manual < 0) {
@@ -221,6 +216,23 @@ static BOOL manual_clock(void) {   // docs/determinism.md
     manual = rate && !strcmp(rate, "manual");
   }
   return manual;
+}
+static double clock_rate(void) {
+  static double (*rate)(void);
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    rate = dlsym(RTLD_DEFAULT, "SRClockRate");
+  });
+  return rate ? rate() : 1;
+}
+EXPORT uint64_t SkyRoomFBNextFrame(CFRunLoopRef display) {
+  if (display != atomic_load(&gDisplayLoop) || !atomic_load(&gUnwatched) || manual_clock() || clock_rate() != 1) {
+    return 0;
+  }
+  return atomic_load(&gPresentedAt) + SR_UNWATCHED_INTERVAL * NSEC_PER_MSEC * timebase().denom / timebase().numer;
+}
+EXPORT void SkyRoomFBWatched(void) {
+  atomic_store(&gUnwatched, false);
 }
 EXPORT bool SkyRoomFBDrawsOn(CFRunLoopRef loop) {
   return loop == atomic_load(&gDisplayLoop) && !manual_clock();

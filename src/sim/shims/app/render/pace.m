@@ -15,6 +15,7 @@ typedef struct {
 
 static os_unfair_lock gLock = OS_UNFAIR_LOCK_INIT;
 static void *gHeld;   // the code of the block that waits
+static dispatch_block_t gDraw;   // puts it on the run loop after all
 
 static int gDue;      // frames that aren't drawn yet
 static uint64_t gSince;   // when the first of them was asked for, or the last one drawn
@@ -44,20 +45,23 @@ static BOOL is_due(CFRunLoopRef loop) {
   return !next || next(loop) <= mach_absolute_time();
 }
 
-static void draw_when_due(CFRunLoopRef loop, CFTypeRef mode, dispatch_block_t draw) {
-  if (!is_due(loop)) {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_MSEC), dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-      draw_when_due(loop, mode, draw);   // looks again: someone may watch now
-    });
+void SRRenderDrawHeld(void) {
+  os_unfair_lock_lock(&gLock);
+  dispatch_block_t draw = gDraw;
+  gDraw = nil;
+  os_unfair_lock_unlock(&gLock);
+  if (draw) {
+    draw();
+  }
+}
+static void draw_when_due(CFRunLoopRef loop) {
+  if (is_due(loop)) {
+    SRRenderDrawHeld();
     return;
   }
-  CFRunLoopPerformBlock(loop, mode, ^{
-    os_unfair_lock_lock(&gLock);
-    gHeld = NULL;
-    os_unfair_lock_unlock(&gLock);
-    draw();
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_MSEC), dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+    draw_when_due(loop);   // looks again: someone may watch now
   });
-  CFRunLoopWakeUp(loop);
 }
 
 static void perform_block(CFRunLoopRef loop, CFTypeRef mode, dispatch_block_t block) {
@@ -78,7 +82,18 @@ static void perform_block(CFRunLoopRef loop, CFTypeRef mode, dispatch_block_t bl
     count_due(1);
   }
   if (hold) {
-    draw_when_due(loop, mode, [block copy]);
+    os_unfair_lock_lock(&gLock);
+    gDraw = ^{
+      CFRunLoopPerformBlock(loop, mode, ^{
+        os_unfair_lock_lock(&gLock);
+        gHeld = NULL;
+        os_unfair_lock_unlock(&gLock);
+        block();
+      });
+      CFRunLoopWakeUp(loop);
+    };
+    os_unfair_lock_unlock(&gLock);
+    draw_when_due(loop);
   } else if (!covered) {
     CFRunLoopPerformBlock(loop, mode, block);
   }

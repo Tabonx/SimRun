@@ -12,5 +12,7 @@ void SkyRoomFBSetOrientation(long orientation);
 // When CoreAnimation, which draws on `display`, should draw its next frame (mach_absolute_time): 0 at once, or later while
 // nobody watches. Another run loop is no display: 0.
 uint64_t SkyRoomFBNextFrame(CFRunLoopRef display);
+// Someone watches from now on, until the host's answer to a frame says otherwise.
+void SkyRoomFBWatched(void);
 // Whether CoreAnimation draws on this run loop, and in its own time: not on a manual clock.
 bool SkyRoomFBDrawsOn(CFRunLoopRef loop);

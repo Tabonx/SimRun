@@ -570,6 +570,11 @@ static const NSTimeInterval kLate = 5;
 - (id)addFrameObserver:(void (^)(IOSurfaceRef, CGSize, dispatch_block_t))observer {
   id token = [observer copy];
   [_frameObservers addObject:token];
+  if (_scriptPort && !_exited) {
+    mach_msg_header_t h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0), .msgh_size = sizeof h, .msgh_remote_port = _scriptPort,
+                            .msgh_id = SR_MSG_WATCHED };
+    mach_msg(&h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof h, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL);
+  }
   if (_sawFrame && _surface && !_exited) {   // the newest frame: its buffer stays as it is until a newer one is acknowledged
     dispatch_async(dispatch_get_main_queue(), ^{
       if ([self->_frameObservers indexOfObjectIdenticalTo:token] != NSNotFound && self->_surface) {

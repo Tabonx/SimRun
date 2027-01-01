@@ -177,6 +177,9 @@ void SRInstallUIBindings(JSValue *native) {
     late += SRRenderIsLate();
     return count ? (double)count(SRTextBlink()) + late : -1;
   };
+  ui[@"drawHeld"] = ^{
+    SRRenderDrawHeld();
+  };
   // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet;
   // or SpringBoard, while it is what is shown, has such an animation or an icon to draw
   ui[@"transitioning"] = ^BOOL(void) {
