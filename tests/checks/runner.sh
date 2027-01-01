@@ -182,7 +182,7 @@ esac
         write('tests/two/test_two.py', 'import unittest\n' + ''.join(f'class {name}(unittest.TestCase):\n    def test(self): pass\n' for name in 'AB'))
         script = '# check: parts=classes any-runtime={}\nexec python3 -m unittest discover -s $ROOT/tests/two "$@"\n'
         write('tests/checks/two.sh', script.format('A'))
-        status, output = self.check('-r', '1.0,2.0', 'left', 'right', 'doc-links', 'two', setup=runtimes)
+        status, output = self.check('-j', '4', '-r', '1.0,2.0', 'left', 'right', 'doc-links', 'two', setup=runtimes)
         self.assertEqual(status, 0, output)
         self.assertEqual(sorted(re.findall(r'(?m)^ok +(\S+)', output)),
                          ['doc-links', 'left-1.0', 'left-2.0', 'right-1.0', 'right-2.0', 'two-A', 'two-B-1.0', 'two-B-2.0'])
