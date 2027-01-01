@@ -14,6 +14,10 @@ import UIKit
   @objc static func show(_ kind: String, rows: Int) {
     (shared.kind, shared.rows) = (kind, rows)
   }
+  @objc static func showLateRows() {
+    let window = (UIApplication.shared.connectedScenes.first as! UIWindowScene).keyWindow!
+    window.addSubview(LateRows(frame: window.bounds))
+  }
 }
 
 struct Root: View {
@@ -43,6 +47,32 @@ struct Root: View {
     case "wheel": Picker("Wheel", selection: .constant(3)) { rows }.pickerStyle(.wheel)
     case "table", "table with a footer", "grid", "shelves": Controller(kind: page.kind, rows: page.rows).ignoresSafeArea()
     default: Text("Empty")
+    }
+  }
+}
+
+// Only the rows in sight exist, and they come 70 ms after each page.
+final class LateRows: UIScrollView, UIScrollViewDelegate {
+  private var pages = 0
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    (backgroundColor, showsVerticalScrollIndicator, delegate) = (.white, false, self)
+    for i in 0..<100 {
+      let row = UILabel(frame: CGRect(x: 20, y: i * 50, width: 200, height: 44))
+      row.text = "Late \(i + 1)"
+      addSubview(row)
+    }
+    contentSize = CGSize(width: 300, height: 100 * 50)
+    scrollViewDidScroll(self)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+
+  func scrollViewDidScroll(_ view: UIScrollView) {
+    subviews.forEach { $0.isHidden = true }
+    pages += 1
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { [self, page = pages] in
+      subviews.forEach { $0.isHidden = page != pages || !$0.frame.intersects(bounds) }
     }
   }
 }

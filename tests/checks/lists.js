@@ -37,3 +37,7 @@ for (const [kind, rows, scrolls] of [['grid', 60, true], ['shelves', 9, true], [
     throw new Error(`${kind}: ${text}`);
   }
 }
+
+objc.send('Page', 'showLateRows');   // none is passed, on the way down or up
+await app.scrollTo(app.getByText('Late 61'));
+await app.scrollTo(app.getByText('Late 21'), { edge: 'top' });

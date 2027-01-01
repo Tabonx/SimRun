@@ -62,8 +62,8 @@ const app = Object.freeze(internal.named(internal.trackAll({
       within = locator._within(elements) ?? within;
       return found.length;
     };
-    for (const [x, y, to] of await until() ? [] : internal.scrollable()) {
-      reached = await internal.scrollToEnd(x, y, { edge: edge ?? to, timeout, until });
+    for (const [x, y, to, quiet] of await until() ? [] : internal.scrollable()) {
+      reached = await internal.scrollToEnd(x, y, { edge: edge ?? to, timeout, until, quiet: edge ? undefined : quiet });
       if (!reached || await locator.count()) {
         break;
       }

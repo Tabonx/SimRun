@@ -241,7 +241,7 @@ internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 0) => {
   native.ui.touch(0, 3, x1, y1);
 };
 
-// Where app.scrollTo looks for its element: points, each with the edge to go to.
+// Where app.scrollTo looks for its element: points, each with the edge to go to and how long a page has to stand still.
 internal.scrollable = () => {
   const { width, height } = native.ui.screen();
   return [[width / 2, height / 2]];
@@ -251,7 +251,7 @@ internal.scrollable = () => {
 // it does under a finger, and more is loaded where the app loads it on the way. The last stretch is a real swipe, which
 // leaves the bars as a finger does, unless it would turn the wheel of a picker. Stops before the end once `until`, asked
 // after each page, says so. Resolves to false if the end still moves away, or requests still run there, after `timeout` ms.
-internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until } = {}) => {
+internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until, quiet } = {}) => {
   const direction = { top: [0, 1], left: [1, 0], bottom: [0, -1], right: [-1, 0] }[edge];
   if (!direction) {
     throw new Error(`scrollToEnd: edge is "top", "left", "bottom" or "right", not ${internal.formatJSON(edge)}`);
@@ -277,7 +277,7 @@ internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until } 
     }
     ended = false;
     if (at.left > at.reserve) {
-      await (until ? internal.waitForIdle() : sleep(32));
+      await (until ? internal.waitForIdle({ quiet }) : sleep(32));
       continue;
     }
     await internal.waitForIdle();
