@@ -7,7 +7,7 @@ SystemTest_FLAGS   := -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlemen
   -Xlinker -no_exported_symbols
 SystemTest_PLUGINS := $(BUILD)/plugins/SystemWidgets.appex
 $(SystemTest_PLUGINS): $(wildcard $(SystemTest_DIR)/Widgets/*) $(SystemTest_DIR)/Shared.swift $(SystemTest_DEPS) $(SystemTest_DIR)/app.mk
-	@mkdir -p $@ && cp $(SystemTest_DIR)/Widgets/Info.plist $@/
+	@mkdir -p $@ && cp $(SystemTest_DIR)/Widgets/Info.plist $(SystemTest_DIR)/Widgets/Intents.intentdefinition $@/
 	$(SystemTest_CC) $(SystemTest_FLAGS) -application-extension -Xlinker -e -Xlinker _NSExtensionMain $(filter %.swift,$^) -o $@/SystemWidgets
 	@$(SIGN) $@
 SystemTest_RESOURCES := $(BUILD)/intents/SystemTest/Metadata.appintents

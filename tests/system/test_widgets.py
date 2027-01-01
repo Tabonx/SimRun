@@ -19,7 +19,7 @@ class Widgets(AppTest):
 
     def test_list(self):
         _, value = skyroom_json("widgets", self.app)
-        colors, broken, _ = value["widgets"]
+        colors, broken, *_ = value["widgets"]
         self.assertEqual((colors["kind"], colors["name"], colors["description"]), ("colors", "Colors", "Red, then blue"))
         self.assertEqual((colors["families"], broken["families"]), (["small", "medium", "extraLarge", "circular"], ["large"]))
 
@@ -35,6 +35,11 @@ class Widgets(AppTest):
         self.assertEqual([(t["family"], t["count"], len(t["entries"])) for t in timelines], [("small", 2, 1), ("medium", 2, 1), ("circular", 2, 1)])
         _, (red, green, blue) = pixel(timelines[1]["entries"][0]["path"], 0.2, 0.2)
         self.assertTrue(green > 150 and red < 100, (red, green, blue))
+
+    def test_defaults_of_a_siri_intent(self):
+        timeline, = self.draw("--kind", "painted")["widgets"][0]["timelines"]
+        _, (red, _, blue) = pixel(timeline["entries"][0]["path"], 0.2, 0.2)
+        self.assertTrue(blue > 200 > 100 > red, (red, blue))
 
     def test_extra_large_on_an_ipad(self):
         self.launch("-d", "iPad Air 11-inch (M3)")

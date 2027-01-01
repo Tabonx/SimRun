@@ -1,5 +1,6 @@
 // SystemWidgets: SystemTest's widget extension, for `skyroom widgets` (tests/system/test_widgets.py).
 import HealthKit
+import Intents
 import SwiftUI
 import WidgetKit
 
@@ -67,10 +68,34 @@ struct Now: Widget {
   }
 }
 
+// What Xcode makes of Intents.intentdefinition, in which Blue is the default and only Red has a shade.
+@objc enum Paint: Int { case unknown, red, blue }
+@objc(PaintIntent) final class PaintIntent: INIntent {
+  @NSManaged var paint: Paint
+  @NSManaged var shade: String?
+}
+
+struct PaintProvider: IntentTimelineProvider {
+  func placeholder(in context: Context) -> Entry { Entry(date: .now, color: .gray) }
+  func getSnapshot(for intent: PaintIntent, in context: Context, completion: @escaping (Entry) -> Void) { completion(placeholder(in: context)) }
+  func getTimeline(for intent: PaintIntent, in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+    let color: Color = intent.shade != nil ? .red : intent.paint == .blue ? .blue : .gray
+    completion(Timeline(entries: [Entry(date: .now, color: color)], policy: .never))
+  }
+}
+
+struct Painted: Widget {
+  var body: some WidgetConfiguration {
+    IntentConfiguration(kind: "painted", intent: PaintIntent.self, provider: PaintProvider()) { ColorView(entry: $0) }
+      .supportedFamilies([.systemSmall])
+  }
+}
+
 @main struct SystemWidgets: WidgetBundle {
   var body: some Widget {
     Colors()
     Broken()
     Now()
+    Painted()
   }
 }
