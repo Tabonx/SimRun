@@ -124,4 +124,6 @@ SR_INTERPOSE(SRNothing, TransformProcessType)
 
 void SRMacHide(void) {
   [(NSMutableDictionary *)NSBundle.mainBundle.infoDictionary setValue:@"1" forKey:@"LSUIElement"];
+  // nobody sees windows open and close, and each time the app would be idle later
+  [NSUserDefaults.standardUserDefaults registerDefaults:@{ @"NSAutomaticWindowAnimationsEnabled": @NO }];
 }
