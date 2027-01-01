@@ -31,7 +31,7 @@ extern char *os_log_copy_message_string(SRLogMessage *message);
 extern const char *dyld_image_path_containing_address(const void *address);
 extern void CFLog(int level, CFStringRef format, ...);
 
-static int gLog = -1;   // stderr as the app got it: it may send its own elsewhere, or read it to log it
+static int gLog = STDERR_FILENO;   // stderr as the app got it: it may send its own elsewhere, or read it to log it
 static _Thread_local const char *gPrinted;   // the format of what NSLog is printing itself
 
 static BOOL IsSystems(const void *constant) {
@@ -98,34 +98,42 @@ NSArray<NSString *> *SRLogTakeTroubles(void) {
   return lines;
 }
 
-static void Print(os_log_type_t type, SRLogMessage *m) {
-  BOOL xcodes = m->subsystem && !strcmp(m->subsystem, "com.apple.Previews.StubExecutor");   // the main function of a debug build
-  if (m->format == gPrinted || xcodes || IsSystems(m->format)) {
-    return;
-  }
+static void Write(os_log_type_t type, const char *from, const char *text) {
   // not localtime and strftime: in the Simulator each would ask simns for the time zone, for every message
   CFTimeZoneRef zone = CFTimeZoneCopyDefault();
   CFGregorianDate d = CFAbsoluteTimeGetGregorianDate(CFAbsoluteTimeGetCurrent(), zone);
   CFRelease(zone);
-  char from[256] = "";
-  if (m->subsystem) {
-    snprintf(from, sizeof from, "[%s:%s] ", m->subsystem, m->category ?: "");
-  }
   uint64_t thread = 0;
   pthread_threadid_np(NULL, &thread);
-  char *text = os_log_copy_message_string(m), *line = NULL;
+  char *line = NULL;
   int length = asprintf(&line, "%d-%02d-%02d %02d:%02d:%06.3f %s[%d:%llu] %s%s%s\n", d.year, d.month, d.day, d.hour, d.minute, floor(d.second * 1e3) / 1e3,
-                        getprogname(), getpid(), thread, from, LevelName(type), text ?: m->format);
+                        getprogname(), getpid(), thread, from, LevelName(type), text);
   if (length > 0) {
     write(gLog, line, length);   // at once, so that no other thread's comes between
   }
   if (type == OS_LOG_TYPE_ERROR || type == OS_LOG_TYPE_FAULT) {
     @autoreleasepool {
-      SRLogTrouble([NSString stringWithFormat:@"the app logged an error: %@%@", @(from) ?: @"", @(text ?: m->format) ?: @""], @"`skyroom logs`");
+      SRLogTrouble([NSString stringWithFormat:@"the app logged an error: %@%@", @(from) ?: @"", @(text) ?: @""], @"`skyroom logs`");
     }
   }
   free(line);
+}
+
+static void Print(os_log_type_t type, SRLogMessage *m) {
+  BOOL xcodes = m->subsystem && !strcmp(m->subsystem, "com.apple.Previews.StubExecutor");   // the main function of a debug build
+  if (m->format == gPrinted || xcodes || IsSystems(m->format)) {
+    return;
+  }
+  char from[256] = "", *text = os_log_copy_message_string(m);
+  if (m->subsystem) {
+    snprintf(from, sizeof from, "[%s:%s] ", m->subsystem, m->category ?: "");
+  }
+  Write(type, from, text ?: m->format);
   free(text);
+}
+
+void SRLogError(NSString *from, NSString *what) {
+  Write(OS_LOG_TYPE_ERROR, from.UTF8String, what.UTF8String);
 }
 
 void SRLogStart(void) {
