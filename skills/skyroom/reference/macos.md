@@ -28,7 +28,7 @@ skyroom reload MyApp -p my-task                                           # afte
 - Coordinates, also of `clip`, begin at the upper left corner of the rectangle around all windows. `app.screen()` is its size.
 - More roles: `checkbox`, `radio`, `combobox`, `spinbutton`, `progressbar`, `disclosure`, `row`, `columnheader`, `menuitem`, `tooltip`.
 - `help="New file"` is the text of an element's tooltip, also in `info()`. The snapshot leaves out one that is the name.
-- A `row` is named after its texts, and its other controls are inside it: `app.getByRole("row", { name: "Letter" }).getByRole("checkbox")`. Only visible rows are listed: `table (20 of 500 rows):`.
+- A `row` is named after its texts. They aren't elements in it, unless they have different identifiers: a single one is the row's. Its other controls are: `app.getByRole("row", { name: "Letter" }).getByRole("checkbox")`. Only visible rows are listed: `table (20 of 500 rows):`.
 - `eval --video` and `--sheet` film what a screenshot shows: all windows, menus, popovers and tooltips, and the script's pointer. Windows open and close at once,
   without macOS's animation.
 - `app.snapshot({ menuBar: true })` lists the menu bar instead: `menuitem "Send" shortcut=Meta+Shift+S disabled`.

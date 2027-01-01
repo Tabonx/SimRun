@@ -302,7 +302,10 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
   if (![_state[@"service"] isEqual:SRServicePath()] || ![_state[@"serviceModified"] isEqual:SRModified(SRServicePath())]) {
     return @"another Xcode is selected";
   }
-  for (NSString *file in [_state[@"testRuns"] arrayByAddingObject:self.database]) {
+  if (access(self.database.fileSystemRepresentation, F_OK)) {
+    return @"the build folder is new";
+  }
+  for (NSString *file in _state[@"testRuns"]) {
     if (access(file.fileSystemRepresentation, F_OK)) {
       return [file.lastPathComponent stringByAppendingString:@" is gone from the build folder"];
     }
