@@ -99,8 +99,13 @@ internal.milliseconds = timeout => {
 };
 
 // Calls probe() every `interval` ms until it returns { done: true, … } or `timeout` ms have passed; returns its last
-// answer either way (callers say what was being waited for when it isn't done).
-internal.poll = async (probe, timeout, interval = 60) => {
+// answer either way (callers say what was being waited for when it isn't done). Of several intervals the last one repeats.
+internal.poll = async (probe, timeout, interval = 60, leastLooks = 5) => {
+  const intervals = [interval].flat();
+  const pause = left => {
+    const ms = intervals.length > 1 ? intervals.shift() : intervals[0];
+    return left > 0 ? Math.min(ms, left) : ms;
+  };
   internal.milliseconds(timeout);
   // the first look at the elements in an app loads its accessibility support (seconds, once): not part of the wait
   if (internal.ready) {
@@ -109,14 +114,14 @@ internal.poll = async (probe, timeout, interval = 60) => {
   const deadline = native.clock.uptime() + timeout;
   const patience = native.clock.real?.() + timeout;
   // the app may block the main thread for all of that time, as the first keyboard does: what it did then shows only later
-  let r, looks = Math.min(5, timeout / interval);
+  let r, looks = Math.min(leastLooks, timeout / intervals[0]);
   while (!(r = await probe()).done && (--looks > 0 || native.clock.uptime() < deadline)) {
-    await sleep(interval);
+    await sleep(pause(deadline - native.clock.uptime()));
   }
   // A clock that jumps can be there long before what comes from outside the app, a web page for one: it gets as much time
   // of the Mac's.
   while (!r.done && native.clock.own && native.clock.rate() === 1 && native.clock.real() < patience) {
-    await new Promise(resolve => native.clock.waitReal(interval, resolve));
+    await new Promise(resolve => native.clock.waitReal(pause(patience - native.clock.real()), resolve));
     r = await probe();
   }
   return r;
@@ -146,14 +151,15 @@ internal.stir = () => {
 // unless a transition or a request asks for a still picture. A look at the screen is more patient than the next action, to
 // have in it what the app does a moment later.
 // But it never ends before the app has handled the input: a key's letter comes only once the keyboard's daemon has answered.
-internal.waitForInput = async () => {
+// Only a longer `timeout` counts here: a short one asks whether the element is there, and the input is made by now.
+internal.waitForInput = async ({ timeout = 0 } = {}) => {
   const settle = () => native.clock.own ? internal.waitForIdle() : quietened({}, 100);
   if (await settle() || !native.ui.handlingInput()) {
     return;
   }
-  const { timeout } = internal.defaults;
-  if (!(await internal.poll(() => ({ done: !native.ui.handlingInput() }), timeout, 16)).done) {
-    throw new Error(`the app is still handling the input after ${timeout} ms`);
+  const limit = Math.max(timeout, internal.defaults.timeout);
+  if (!(await internal.poll(() => ({ done: !native.ui.handlingInput() }), limit, 16)).done) {
+    throw new Error(`the app is still handling the input after ${limit} ms`);
   }
   await settle();
 };

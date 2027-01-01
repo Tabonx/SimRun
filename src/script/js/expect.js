@@ -2,7 +2,9 @@
 //   await expect(app.getByText("Saved")).toBeVisible()
 //   await expect(app.getByRole("textbox")).toHaveValue("hello", { timeout: 10000 })
 //   await expect(app.getByRole("button", { name: "Delete" })).not.toBeVisible()
-// On any other value they check once: expect(n).toBe(3). A failed assertion throws, so `skyroom eval` exits 1.
+// On any other value they check once: expect(n).toBe(3), or until they hold with a function that gives it:
+//   await expect.poll(() => app.getByRole("row").count()).toBeGreaterThan(3)
+// A failed assertion throws, so `skyroom eval` exits 1.
 
 const { poll, defaults, textOf, Locator } = internal;
 
@@ -72,7 +74,7 @@ const valueMatchers = {
   toBe: (v, x) => [Object.is(v, x), show(x)],
   toEqual: (v, x) => [sameValue(v, x), show(x)],
   toContain: (v, x) => [v != null && v.includes(x), `something containing ${show(x)}`],
-  toMatch: (v, re) => [typeof v === 'string' && (re instanceof RegExp ? re : new RegExp(re)).test(v), `a string matching ${String(re)}`],
+  toMatch: (v, re) => [typeof v === 'string' && new RegExp(re).test(v), `a string matching ${String(re)}`],
   toBeTruthy: v => [!!v, 'truthy'],
   toBeFalsy: v => [!v, 'falsy'],
   toBeGreaterThan: (v, x) => [v > x, `more than ${x}`],
@@ -85,16 +87,41 @@ const valueMatchers = {
   toBeUndefined: v => [v === undefined, 'undefined'],
   toBeDefined: v => [v !== undefined, 'defined'],
 };
-const expectValue = (value, negated) => {
-  const m = {};
-  for (const [name, check] of Object.entries(valueMatchers)) {
-    m[name] = (...args) => {
-      const [pass, expected] = check(value, ...args);
-      if (pass === negated) {
-        throw new Error(`expect(…)${negated ? '.not' : ''}.${name}() failed\n  expected: ${negated ? 'not ' : ''}${expected}\n  received: ${internal.formatValue(value)}`);
-      }
-    };
+// Throws if the matcher doesn't hold for the value. `after`: how long that was tried for, if more than once
+const checkValue = (what, value, negated, name, args, after = '') => {
+  const [pass, expected] = valueMatchers[name](value, ...args);
+  if (pass === negated) {
+    throw new Error(`${what}${negated ? '.not' : ''}.${name}() failed${after}\n  expected: ${negated ? 'not ' : ''}${expected}\n  received: ${internal.formatValue(value)}`);
   }
+};
+const forValue = make => Object.fromEntries(Object.keys(valueMatchers).map(name => [name, make(name)]));
+const expectValue = (value, negated) => forValue(name => (...args) => checkValue('expect(…)', value, negated, name, args));
+
+// An error of f itself ends it, as in Playwright
+const expectPolled = (f, negated, { timeout = defaults.timeout, intervals = [60], message }) => forValue(name => async (...args) => {
+  let failure;
+  await poll(async () => {
+    const value = await f();
+    try {
+      checkValue('expect.poll(…)', value, negated, name, args, ` after ${timeout} ms`);
+      failure = undefined;
+    } catch (e) {
+      failure = e;
+    }
+    return { done: !failure };
+  }, timeout, intervals, 1);
+  if (failure) {
+    failure.message = message ? `${message}\n${failure.message}` : failure.message;
+    throw failure;
+  }
+});
+internal.expectPoll = (f, options = {}) => {
+  const { timeout, intervals, message, ...rest } = typeof options === 'string' ? { message: options } : options;
+  if (typeof f !== 'function' || Object.keys(rest).length || (intervals && !(intervals.length && intervals.every(ms => ms > 0)))) {
+    throw new TypeError('expect.poll takes a function, and { timeout: 5000, intervals: [100, 250], message: "…" }');
+  }
+  const m = expectPolled(f, false, { timeout, intervals, message });
+  m.not = expectPolled(f, true, { timeout, intervals, message });
   return m;
 };
 

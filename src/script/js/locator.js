@@ -137,7 +137,7 @@ class Locator {
   async tap(opts = {}) {
     const e = await this._one('tap', { ...opts, reach: true });
     await internal.tap(e, opts);
-    await internal.waitForInput();
+    await internal.waitForInput(opts);
   }
   async longPress({ duration = 800, ...opts } = {}) {
     const e = await this._one('longPress', { ...opts, reach: true });
@@ -180,13 +180,13 @@ class Locator {
       await this._focus('fill', opts, e);
       await internal.fill('fill', text);
     }
-    await internal.waitForInput();
+    await internal.waitForInput(opts);
   }
   // type(text): focus the text field, type text where the cursor is
   async type(text, opts = {}) {
     await this._focus('type', opts);
     await internal.type('type', text);
-    await internal.waitForInput();
+    await internal.waitForInput(opts);
   }
   // press(key): a key (Playwright's names: "Enter", "Meta+A"…), into the element if it is a text field
   async press(key, opts = {}) {
@@ -195,7 +195,7 @@ class Locator {
       await this._focus('press', opts);
     }
     internal.press(key);
-    await internal.waitForInput();
+    await internal.waitForInput(opts);
   }
   async scrollIntoView(opts = {}) {
     await this._one('scrollIntoView', { ...opts, enabled: false, stable: false });

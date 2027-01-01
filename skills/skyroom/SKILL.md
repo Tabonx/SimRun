@@ -83,6 +83,7 @@ and a SwiftUI button's often includes its subtitle.
 - **Back:** `app.getByTestId("BackButton").tap()`, whatever its name is.
 - **Points:** `app.tap(x, y)`, `app.swipe(x0, y0, x1, y1)`; swipe up to scroll down. `app.scrollToEnd()` goes to the end.
 - **Check** with `await expect(locator).toBeVisible()`, `.toHaveText(…)`, `.toHaveValue("on")`, `.toHaveCount(2)`. They wait too.
+  Other values: `await expect.poll(() => app.getByRole("row").count()).toBeGreaterThan(3)`, not a loop with `sleep`.
 - **Playwright's names work** (`page`, `click`, `inputValue`), but there is no CSS.
 
 A script is the body of an async function: `await` each call, and `return` a value unless the script is one expression.

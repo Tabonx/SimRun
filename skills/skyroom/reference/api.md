@@ -91,7 +91,9 @@ after an action waits until the picture has stood still for 100 ms, at most 300 
 `expect(…)` for a result that comes later than the app's first reaction.
 A touch into a view that keeps blocking touches, such as one that pulses without `.allowUserInteraction`, fails at the
 timeout and says so.
-Every action takes `{ timeout }` in ms. The default is 5000, changed with `app.setDefaultTimeout(ms)`.
+Every action takes `{ timeout }` in ms, for how long it waits for its element. For `tap`, `fill`, `type` and `press` one longer
+than the default also counts for how long the app may take to handle the input. The default is 5000, changed with
+`app.setDefaultTimeout(ms)`.
 
 | Action | Effect |
 |---|---|
@@ -157,6 +159,9 @@ error shows what was expected and what was found.
 `expect(value)` on anything that isn't a locator checks once, without awaiting. Its matchers are `toBe`, `toEqual`
 (JSON-equal), `toContain`, `toMatch(re)`, `toHaveLength(n)`, `toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeDefined`,
 `toBeUndefined`, `toBeCloseTo(n)`, `toBeGreaterThan(n)`, `toBeLessThan(n)` and the two `…OrEqual(n)`.
+
+`expect.poll(f, { timeout, intervals, message })` has the same matchers and calls `f` until they hold, instead of a loop
+with `sleep`: `await expect.poll(() => app.getByRole("row").count()).toBeGreaterThan(3)`. If `f` throws, it ends at once.
 
 ## The rest of `app`
 

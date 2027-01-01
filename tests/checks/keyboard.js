@@ -90,4 +90,12 @@ app.setDefaultTimeout(20000);
 expect(late).toContain('still handling the input after 500 ms');
 await expect(field('plain')).toHaveValue(typed + 'pp');
 await expect(key('Dictate')).toHaveCount(1);
+
+// an action's own longer timeout counts for the app's handling too
+await field('plain').fill('');
+const defaults = objc.send('NSUserDefaults', 'standardUserDefaults');
+objc.send(defaults, 'setDouble:forKey:', 4, 'hold');
+app.setDefaultTimeout(500);
+await key('a').tap({ timeout: 20000 });
+await expect(field('plain')).toHaveValue('a');
 return 'no keyboard, the app\'s own input views work, and so does the on-screen keyboard';
