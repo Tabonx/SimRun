@@ -56,6 +56,19 @@ failed ModernTests/takesInOrder(number:)
 expected failure ModernTests/knownIssue()
 skipped TogetherTests/runsMeanwhile()
 skipped TogetherTests/crashes()
+skipped TogetherTests/crashesElsewhere()
+skipped TogetherTests/crashesOnce()
+skipped AllCrashTests/a()
+skipped AllCrashTests/b()
+skipped AllCrashTests/c()
+skipped AllCrashTests/d()
+skipped AllCrashTests/e()
+skipped AllCrashTests/f()
+skipped CutTests/cases(n:)
+skipped CutTests/crashesFirst()
+skipped CutTests/crashesLater(n:)
+skipped RunLoopTests/startsATimerThatCrashes()
+skipped RunLoopTests/runsTheRunLoop()
 passed outsideOfASuite()'
 bundle=build/xctest/UnitTests.xctest
 
@@ -79,7 +92,7 @@ grep -q "UnitTests.xctest is in a folder that macOS guards" $work/refused || fai
 python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
-sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("23", "8", "7", 23))' $work/junit.xml || fail "the JUnit report"
+sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("36", "8", "20", 36))' $work/junit.xml || fail "the JUnit report"
 fi
 
 if part cases; then
@@ -120,12 +133,36 @@ if part crashes; then
 HANG=1 check "a test that hangs" 1 "timed out DeadlyTests/test2Hangs()
 passed DeadlyTests/test3RunsAfterACrash()" --timeout 5 --only DeadlyTests --skip DeadlyTests/test1Crashes $bundle
 # TogetherTests are the share of the last process
-CRASH_TOGETHER=1 check "which of the tests that ran at once crashed" 1 "passed LegacyTests/testPasses()
+CRASH_TOGETHER=elsewhere check "which of the tests that ran at once crashed" 1 "passed LegacyTests/testPasses()
 skipped LegacyTests/testSkips()
 passed ModernTests/passes()
 skipped ModernTests/skips()
 passed TogetherTests/runsMeanwhile()
-crashed TogetherTests/crashes()" --jobs 3 -o LegacyTests/testPasses -o LegacyTests/testSkips -o ModernTests/passes -o ModernTests/skips -o TogetherTests $bundle
+skipped TogetherTests/crashes()
+crashed TogetherTests/crashesElsewhere()
+skipped TogetherTests/crashesOnce()" --jobs 3 -o LegacyTests/testPasses -o LegacyTests/testSkips -o ModernTests/passes -o ModernTests/skips -o TogetherTests $bundle
+together=(-v --only TogetherTests/runsMeanwhile)
+# macOS keeps the reports of 25 crashes for one name
+host=$work/Host$$.app
+trap 'rm -f ~/Library/Logs/DiagnosticReports/Host'$$'-*.ips' EXIT
+ditto build/xctest/SUI.app $host && mv $host/SUI $host/Host$$ && plutil -replace CFBundleExecutable -string Host$$ $host/Info.plist && codesign -s - -f $host 2> /dev/null
+CRASH_TOGETHER=once skyroom test -p $PROFILE $together --only TogetherTests/crashesOnce $host > $work/once 2> $work/told
+[[ $(grep -c "Test run started" $work/once) == 3 ]] || fail "how often tests run again that don't crash again"
+grep -q "✗ UnitTests failed" $work/once && grep -q "while these ran at once, but not when they ran again: .*crashesOnce()" $work/once || fail "a crash that doesn't come again"
+for shown in "while 2 tests ran at once" "^  TogetherTests/crashesOnce()" " in crashOnAnotherThread() "; do
+  grep -q -- "$shown" $work/told || fail "before they run again: $shown"
+done
+CRASH_TOGETHER=here skyroom test -p $PROFILE $together --only TogetherTests/crashes $host > $work/named 2> $work/told
+[[ $(grep -c "Test run started" $work/named) == 2 ]] && grep -q "✗ TogetherTests/crashes() crashed" $work/named && ! grep -q "ran at once" $work/told \
+  || fail "a crash whose backtrace names the test"
+grep -q "^ .* TogetherTests.crashes() " $work/named || fail "where a test crashed"
+CRASH_TOGETHER=all skyroom test -p $PROFILE -v --only AllCrashTests $host > $work/all 2> $work/told
+[[ $(grep -c "✗ AllCrashTests/.() crashed" $work/all) == 6 && $(grep -c "ran at once" $work/told) == 1 ]] || fail "tests that all crash"
+(( $(grep -c "Test run started" $work/all) <= 11 )) || fail "how many processes it takes to find 6 tests that crash"
+CRASH_TOGETHER=cut skyroom test -p $PROFILE --only CutTests $host > $work/cut 2> /dev/null
+grep -q "✗ CutTests/cases(n:) failed" $work/cut && grep -q "^3 tests: 0 passed, 3 failed" $work/cut || fail "a test that others' crashes stopped between its cases"
+CRASH_TOGETHER=timer check "a crash in what another test's run loop called" 1 "crashed RunLoopTests/startsATimerThatCrashes()
+passed RunLoopTests/runsTheRunLoop()" --only RunLoopTests $host
 skyroom test -p $PROFILE --only DeadlyTests/test1Crashes $bundle | grep -q "UnitTests.swift:[0-9]*: Fatal error: crash on purpose" || fail "what a crashed test printed"
 CRASH_LATE=1 skyroom test -p $PROFILE --only DeadlyTests/test1Crashes $bundle > $work/late & late=$!
 until skyroom list | grep -q $PROFILE; do sleep 0.05; done
