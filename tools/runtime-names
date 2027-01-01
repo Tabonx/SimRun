@@ -20,7 +20,7 @@ def binaries(runtime, platform):
         dyld = Path('/Library/Developer/CoreSimulator/Caches/dyld') / host / (runtime['identifier'] + '.' + runtime['buildversion'])
     yield dyld / base
     yield from dyld.glob(base + '.[0-9]*')
-    for daemon in 'backboardd containermanagerd locationd lsd runningboardd sharingd'.split():
+    for daemon in 'backboardd containermanagerd linkd locationd lsd runningboardd sharingd'.split():
         yield root / 'usr/libexec' / daemon
     yield library / 'Frameworks/StoreKit.framework/Support/storekitd'
     yield library / 'PrivateFrameworks/TCC.framework/Support/tccd'
@@ -39,7 +39,7 @@ def index(runtime, platform):
     cache = Path.home() / 'Library/Caches/SkyRoom/runtime-names'
     cache.mkdir(parents=True, exist_ok=True)
     xctest = platform / 'Developer/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore'
-    target = cache / f"v2-{runtime['buildversion']}-{xctest.stat().st_mtime_ns}"
+    target = cache / f"v3-{runtime['buildversion']}-{xctest.stat().st_mtime_ns}"
     if not target.exists():
         names = set()
         for path in binaries(runtime, platform):

@@ -129,10 +129,11 @@ pid_t SRSpringBoardDaemon(NSString *label) {
   [NSFileManager.defaultManager removeItemAtPath:home error:NULL];
   mach_port_t unused = MACH_PORT_NULL;
   NSMutableArray *environment = [NSMutableArray arrayWithObject:[@"XPC_SERVICE_NAME=" stringByAppendingString:label]];
+  NSString *insert = @{ @"com.apple.runningboardd": @"xpcservices.dylib:runningboardd.dylib", @"com.apple.linkd": @"xpcservices.dylib:linkd.dylib" }[label];
   if ([label isEqual:@"com.apple.chronod"]) {
     [environment addObject:[@"SIMULATOR_SHARED_RESOURCES_DIRECTORY=" stringByAppendingString:home]];
   }
-  pid_t pid = Start(Load(label), SRRoleDaemon, [label isEqual:@"com.apple.runningboardd"] ? "xpcservices.dylib:runningboardd.dylib" : "xpcservices.dylib", home, environment, &unused);
+  pid_t pid = Start(Load(label), SRRoleDaemon, (insert ?: @"xpcservices.dylib").UTF8String, home, environment, &unused);
   if (pid > 0) {
     SRWatchHelper(pid, YES);
   }
@@ -181,7 +182,8 @@ static xpc_connection_t Connect(void) {
   NSArray<NSString *> *daemons = @[ @"com.apple.runningboardd", @"com.apple.usernotificationsd" ], *widgets = @[];
   if (SRWidgetExtension()) {
     daemons = [daemons arrayByAddingObject:@"com.apple.liveactivitiesd"];
-    widgets = @[ @"com.apple.chronod" ];
+    BOOL intents = [SRWidgetExtension() URLForResource:@"Metadata" withExtension:@"appintents"] != nil;
+    widgets = intents ? @[ @"com.apple.linkd", @"com.apple.chronod" ] : @[ @"com.apple.chronod" ];
   }
   for (NSString *label in [daemons arrayByAddingObjectsFromArray:widgets]) {
     Load(label);
@@ -240,20 +242,9 @@ static xpc_connection_t Connect(void) {
   return gConnection;
 }
 
-// Performs what the buttons of the app's widgets do.
-static void StartIntents(void) {
-  static pid_t with;
-  if (Connect() && with != gPID && [SRWidgetExtension() URLForResource:@"Metadata" withExtension:@"appintents"]) {
-    with = gPID;
-    [gDaemons addObject:@(SRSpringBoardDaemon(@"com.apple.linkd"))];
-  }
-}
-
 void SRSpringBoardShow(SRShown what, dispatch_block_t done) {
   dispatch_async(gQueue, ^{
-    if (what != SRShownApp) {
-      StartIntents();
-    } else if (!gConnection) {
+    if (what == SRShownApp && !gConnection) {
       done();
       return;
     }

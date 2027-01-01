@@ -164,9 +164,9 @@ static void my_xpc_main(void (*handler)(xpc_connection_t)) {
 }
 
 // A service's system container is containermanagerd_system's to give, which doesn't run: a folder does. Without one, iOS
-// 26.5's ASOctaneSupportXPCService quits.
+// 26.5's ASOctaneSupportXPCService quits. linkd keeps its index there, and that of another app lacks this one.
 static char *my_container_system_path(const char *identifier, uint64_t *error) {
-  if (SRProcessRole() != SRRoleXPCService) {
+  if (SRProcessRole() != SRRoleXPCService && strcmp(getprogname(), "linkd")) {
     return container_system_path_for_identifier(identifier, error);
   }
   NSString *path = [@(getenv("HOME")) stringByAppendingPathComponent:[@"Library/SkyRoom/Services" stringByAppendingPathComponent:@(getprogname())]];
