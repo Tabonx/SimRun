@@ -101,6 +101,11 @@ class PictureTest(WindowTest):
     def test_several_windows(self):
         self.open("Inbox", "'openWindow:', 'library'")
         self.open("AppKit", "'appKit'")
+        self.script("""const windows = [...objc.send(objc.send('NSApplication', 'sharedApplication'), 'windows')];
+            for (const [title, x, y] of [['Inbox', 100, 100], ['AppKit', 60, 320]]) {   // macOS opens one where it was last, maybe behind the other
+              objc.send(windows.find(w => objc.send(w, 'isVisible') && objc.send(w, 'title') === title), 'setFrameOrigin:', { x, y });
+            }
+            await app.waitForIdle({ timeout: 10000 })""")
         picture, screen, box = self.picture(letter="getByTestId('size.Letter')", photo="getByTestId('size.Photo')", left="getByRole('radio', { name: 'Left' })")
         scale = screen["scale"]
         self.assertEqual((picture.width, picture.height), (screen["width"] * scale, screen["height"] * scale))
