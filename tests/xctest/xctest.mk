@@ -1,0 +1,53 @@
+# tests/xctest/xctest.mk — the test bundles for `skyroom test` in build/xctest (tests/checks/xctest.sh).
+# UnitTests.xctest on its own and in SUI's PlugIns, SUIUITests in a copy of Xcode's runner, as Xcode embeds them, and an
+# .xctestrun file of both, which xcodebuild test-without-building takes too.
+XCTESTS        := $(BUILD)/xctest
+XCTEST_PLATFORM = $(shell xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer
+XCTEST_MACROS   = $(shell dirname $$(xcrun -f swiftc))/../lib/swift/host/plugins/testing
+XCTEST_SWIFT    = $(call IOS_SWIFT,17.0) -emit-library -Xlinker -bundle -Onone -g -F $(XCTEST_PLATFORM)/Library/Frameworks \
+  -I $(XCTEST_PLATFORM)/usr/lib -L $(XCTEST_PLATFORM)/usr/lib -plugin-path $(XCTEST_MACROS)
+define test_bundle
+	@mkdir -p $@
+	$(XCTEST_SWIFT) -module-name $(basename $(@F)) $< -o $@/$(basename $(@F))
+	@cp tests/xctest/$(basename $(@F)).plist $@/Info.plist
+	@$(SIGN) $@
+	@touch $@
+endef
+$(XCTESTS)/UnitTests.xctest: tests/xctest/UnitTests.swift tests/xctest/UnitTests.plist
+	$(test_bundle)
+$(XCTESTS)/SUIUITests.xctest: tests/xctest/SUIUITests.swift tests/xctest/SUIUITests.plist
+	$(test_bundle)
+$(XCTESTS)/SUI.app: $(APPS)/SUI.app $(XCTESTS)/UnitTests.xctest
+	@ditto $< $@
+	@ditto $(XCTESTS)/UnitTests.xctest $@/PlugIns/UnitTests.xctest
+	@$(SIGN) $@
+	@touch $@
+$(XCTESTS)/SUIUITests-Runner.app: $(XCTESTS)/SUIUITests.xctest tests/xctest/Runner.plist
+	@ditto $< $@/PlugIns/SUIUITests.xctest
+	@cp $(XCTEST_PLATFORM)/Library/Xcode/Agents/XCTRunner.app/XCTRunner $@/SUIUITests-Runner
+	@cp tests/xctest/Runner.plist $@/Info.plist
+	@$(SIGN) $@
+	@touch $@
+$(XCTESTS)/SystemTest.app $(XCTESTS)/WebTest.app $(XCTESTS)/Around.app $(XCTESTS)/KeyboardTest.app: $(XCTESTS)/%: $(APPS)/%
+	@ditto $< $@
+	@touch $@
+$(XCTESTS)/SUI.xctestrun: tests/xctest/SUI.xctestrun $(addprefix $(XCTESTS)/,SUI.app SUIUITests-Runner.app SystemTest.app WebTest.app Around.app KeyboardTest.app)
+	@cp $< $@
+# The same unit tests for macOS, in MacTest and on their own
+XCTEST_MAC      = $(shell xcrun -sdk macosx --show-sdk-platform-path)/Developer
+$(XCTESTS)/mac/UnitTests.xctest: tests/xctest/UnitTests.swift tests/xctest/UnitTests.plist
+	@mkdir -p $@/Contents/MacOS
+	$(MACSWIFT) -emit-library -Xlinker -bundle -g -F $(XCTEST_MAC)/Library/Frameworks -I $(XCTEST_MAC)/usr/lib -L $(XCTEST_MAC)/usr/lib \
+	  -plugin-path $(XCTEST_MACROS) -module-name UnitTests $< -o $@/Contents/MacOS/UnitTests
+	@cp tests/xctest/UnitTests.plist $@/Contents/Info.plist
+	@plutil -replace CFBundleSupportedPlatforms -json '["MacOSX"]' $@/Contents/Info.plist
+	@$(SIGN) $@
+	@touch $@
+$(XCTESTS)/mac/MacTest.app: $(APPS)/MacTest.app $(XCTESTS)/mac/UnitTests.xctest
+	@ditto $< $@
+	@ditto $(XCTESTS)/mac/UnitTests.xctest $@/Contents/PlugIns/UnitTests.xctest
+	@$(SIGN) --options runtime --entitlements $(MACTEST)/Entitlements.plist $@
+	@touch $@
+$(XCTESTS)/mac/MacTest.xctestrun: tests/xctest/MacTest.xctestrun $(XCTESTS)/mac/MacTest.app
+	@cp $< $@
+XCTEST_FIXTURES := $(XCTESTS)/SUI.xctestrun $(XCTESTS)/mac/MacTest.xctestrun

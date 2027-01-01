@@ -122,9 +122,8 @@ class Check:
         """Whether it uses this file in tests/: an app by its name, anything else by its folder or the program made of it."""
         folder, rest = file.split('/', 2)[1:]
         if folder == 'apps':
-            app = rest.split('/')[0]
-            names = {folder: name for name, folder in re.findall(r'^(\w+)_DIR\s*:=\s*tests/apps/(\S+)$', read(os.path.join(ROOT, 'tests/tests.mk')), re.M)}
-            return re.search(rf'\b{names.get(app, app.capitalize())}\b', self.text)
+            app = re.search(r'^(\w+)_DIR', read(os.path.join(ROOT, 'tests/apps', rest.split('/')[0], 'app.mk')), re.M)
+            return app and re.search(rf'\b{app[1]}\b', self.text)
         return f'tests/{folder}' in self.text or f'$TESTS/{os.path.splitext(rest)[0]}' in self.text
 
 
