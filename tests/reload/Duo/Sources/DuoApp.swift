@@ -14,6 +14,11 @@ struct DuoApp: App {
                 Tab("About", systemImage: "info") {
                     Text(about())
                 }
+                #if os(macOS)
+                Tab("Desk", systemImage: "desktopcomputer") {
+                    Desk()
+                }
+                #endif
             }
             .environment(library)
         }

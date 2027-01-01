@@ -190,14 +190,14 @@ static BOOL HasIdentity(const char *name) {
     const struct nlist_64 *symbol = &object->_symbols[i];
     if (!(symbol->n_type & N_STAB) && (symbol->n_type & N_TYPE) == N_SECT && [object isText:symbol]) {
       for (const SRSymbol *old = SRSymbolFind([object nameOf:symbol]); old && !start; old = SRSymbolNext(old)) {
-        SRImageTextRange(old->addr, &start, &end);
+        SRImageTextRange(old->addr, &start, &end, NULL);
       }
     }
   }
   size_t count;
   const SRLinkedObject *linked = SRLinkedObjects(&count);
   if (!start && count) {
-    SRImageTextRange(linked[0].textStart, &start, &end);
+    SRImageTextRange(linked[0].textStart, &start, &end, NULL);
   }
   return start;
 }

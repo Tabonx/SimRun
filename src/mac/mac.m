@@ -3,6 +3,7 @@
 #import "keychain/secitem.h"
 #include "log/log.h"
 #include "protocol.h"
+#include "reload/reload.h"
 #include <dlfcn.h>
 
 extern int64_t sandbox_extension_consume(const char *token);
@@ -75,6 +76,7 @@ __attribute__((constructor)) static void Start(void) {
     SRMacLoadItself();
     SRMacRefuseWhatLeaves();
     SRMacTakePanels();
+    SRReloadStart();
     // else macOS slows down an app that nobody sees, and quits it, also with a SIGKILL
     static id activity;
     activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"SkyRoom runs it"];

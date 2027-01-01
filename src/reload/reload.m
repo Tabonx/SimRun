@@ -1,5 +1,4 @@
-// reload — app.dylib module: replaces code in the running app with newly compiled object files, for `skyroom reload`
-// (docs/hot-reload.md).
+// reload — replaces code in the running app with newly compiled object files, for `skyroom reload` (docs/hot-reload.md).
 //
 //   symbols.m   every symbol of the app's images, the private ones included, and the object files they came from
 //   object.m    reading an object file, and comparing what two of them define
@@ -8,12 +7,12 @@
 //   patch.m     sending the old functions to the new ones
 //   renew.m     new types for views whose stored properties changed (RELOAD=1 only)
 //   erase.m     letting `body` become any view (RELOAD=1 only)
-//   redraw.m    drawing the app again
+//   redraw.m    drawing the app again, with uikit.m or appkit.m
 //
 // `skyroom reload` calls SRReload through a script (objc.send), so there is no protocol of its own.
 //
-// Env: RELOAD (started for reloading: `skyroom run --reload`), RELOAD_VERBOSE (log timings to stderr).
-#import "app.h"
+// Env: RELOAD (started for reloading: `skyroom run --reload`), RELOAD_VERBOSE (log timings to stderr),
+// SKYROOM_APP (the bundle that was built, when a copy of it runs).
 #include "reload.h"
 #include <dlfcn.h>
 #include <mach/mach_time.h>
@@ -654,6 +653,10 @@ static NSDictionary *Load(NSDictionary *request) {
   for (size_t i = 0; i < count; i++) {
     NSString *source = SourceOf(&linked[i]);
     if (source && !strstr(linked[i].path, ".a(")) {
+      if (access(linked[i].path, R_OK) && errno == EPERM) {
+        NSString *instead = TARGET_OS_OSX ? @"build it with a -derivedDataPath that isn't in Documents, Desktop, Downloads or on another disk" : @"run it without --sandbox";
+        return [self json:@{ @"error" : [NSString stringWithFormat:@"its sandbox keeps the app from the object files of its build, such as %s: %@", linked[i].path, instead] }];
+      }
       NSMutableDictionary *file = [@{ @"source" : source, @"object" : @(linked[i].path) } mutableCopy];
       file[@"loaded"] = gLoaded[source];
       [files addObject:file];
@@ -668,7 +671,7 @@ static NSDictionary *Load(NSDictionary *request) {
     @"files" : files,
     @"erasing" : @(gErasing),
     @"pid" : @(getpid()),
-    @"executable" : NSBundle.mainBundle.executablePath,
+    @"app" : SRBuiltApp(),
     @"started" : @(gStarted),
   }];
 }

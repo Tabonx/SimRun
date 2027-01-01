@@ -5,13 +5,13 @@ So you need no `open`, `screencapture`, AppleScript or `CGEvent`, which all act 
 
 ```bash
 skyroom build build -scheme MyApp -destination 'platform=macOS' -derivedDataPath build/DerivedData
-skyroom run --detach --headless --mute -p my-task build/DerivedData/Build/Products/Debug/MyApp.app
+skyroom run --detach --headless --mute --reload -p my-task build/DerivedData/Build/Products/Debug/MyApp.app
 skyroom eval MyApp -p my-task --snapshot 'await app.press("Meta+,")'      # opens Settings
-skyroom build && skyroom relaunch MyApp -p my-task                        # after an edit
+skyroom reload MyApp -p my-task                                           # after an edit: build.md
 ```
 
-- **Leave out `--clock` and `--device`.** They are for iOS apps, and so are `skyroom reload`, `inspect`, `eval --video`, and all
-  settings but the appearance. The error says so.
+- **Leave out `--clock` and `--device`.** They are for iOS apps, and so are `skyroom inspect`, `eval --video`, and all settings
+  but the appearance. The error says so.
 - **A relaunch** keeps the data, but not the screen: go back to it.
 - **What the app doesn't get:** an iCloud account, permissions, its extensions, sound. Everything it asks of these fails at once.
   Distributed notifications (`DistributedNotificationCenter`) never arrive, not even its own, and nothing says so.

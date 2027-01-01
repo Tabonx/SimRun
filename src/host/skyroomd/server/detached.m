@@ -450,9 +450,8 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
   if (!r) {
     return;
   }
-  NSString *ofIOS = d[@"video"] || d[@"sheet"] ? @"a video" : SRString(d, @"ofIOS");
-  if (r.mac && ofIOS) {
-    [client finish:[self onlyForIOS:ofIOS app:r.title]];
+  if (r.mac && (d[@"video"] || d[@"sheet"])) {
+    [client finish:[self onlyForIOS:@"a video" app:r.title]];
     return;
   }
   NSString *closed = SRProblemWithPaths(@[ SRString(d, @"video") ?: @"", SRString(d, @"sheet") ?: @"" ]);

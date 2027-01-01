@@ -31,7 +31,7 @@ enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
     return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed error:nil] encoding:NSUTF8StringEncoding];
   };
   NSString *source = [NSString stringWithFormat:@"objc.send('SRReload', '%@'%@)", method, argument ? [@", " stringByAppendingString:quoted(quoted(argument))] : @""];
-  NSMutableDictionary *request = [@{ @"action" : @"eval", @"instance" : _app, @"source" : source, @"timeout" : @60, @"ofIOS" : @"skyroom reload" } mutableCopy];
+  NSMutableDictionary *request = [@{ @"action" : @"eval", @"instance" : _app, @"source" : source, @"timeout" : @60 } mutableCopy];
   request[@"profile"] = _profile;
   NSDictionary *answer = Request(request, NO);
   NSDictionary *result = nil;
@@ -372,9 +372,9 @@ static NSDate *CompiledAt(NSString *object) {
   _pid = [info[@"pid"] intValue];
   _erasing = [info[@"erasing"] boolValue];
   NSDate *started = [NSDate dateWithTimeIntervalSince1970:[info[@"started"] doubleValue]];
-  NSString *executable = AbsolutePath(info[@"executable"] ?: @"/");
+  NSString *app = AbsolutePath(info[@"app"] ?: @"/");
   _recording = _command ? nil : [SRRecording recordingFor:^BOOL(SRRecording *recording) {
-    return recording.products && [executable hasPrefix:[AbsolutePath(recording.products) stringByAppendingString:@"/"]];
+    return recording.products && [app hasPrefix:[AbsolutePath(recording.products) stringByAppendingString:@"/"]];
   }];
   NSString *other = [_recording changedBesidesSwiftSince:started];
   if (other) {
@@ -401,7 +401,7 @@ static NSDate *CompiledAt(NSString *object) {
     if (!module) {
       return Fail(@"%@", error);
     }
-    [sources setArray:[self changedIn:module since:SRModified(info[@"executable"])]];
+    [sources setArray:[self changedIn:module since:SRModified([NSBundle bundleWithPath:info[@"app"]].executablePath)]];
   } else if (!_files) {
     [sources setArray:[self changedSince:started rebuilt:entries]];
   }

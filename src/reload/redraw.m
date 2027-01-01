@@ -1,7 +1,6 @@
 #include "reload.h"
 #include <mach-o/dyld.h>
 #include <objc/runtime.h>
-#import <UIKit/UIKit.h>
 #include <os/lock.h>
 
 // A symbol of a system framework that it doesn't export.
@@ -63,7 +62,7 @@ static NSUInteger InvalidateGraphs(void) {
 
 // Whether the object is of a class of the app's, or of a subclass. UIKit's own views aren't told to lay out again: the
 // iPhone Duo's vertical bar comes out of that as big as the screen, and takes the touches meant for the app.
-static BOOL IsOfTheApp(id object) {
+BOOL SRIsOfTheApp(id object) {
   static NSMutableSet<NSString *> *images;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -81,59 +80,6 @@ static BOOL IsOfTheApp(id object) {
   return NO;
 }
 
-// It draws its graph again only when it lays out.
-static BOOL HostsSwiftUI(UIView *view) {
-  for (Class c = view.class; c; c = class_getSuperclass(c)) {
-    if (strstr(class_getName(c), "14_UIHostingView")) {
-      return YES;
-    }
-  }
-  return NO;
-}
-
-static void LayOutAgain(UIView *view) {
-  [view setNeedsLayout];
-  [view setNeedsDisplay];
-  [view setNeedsUpdateConstraints];
-}
-
-static void Visit(UIView *view, NSSet<Class> *changed, void (^injected)(id)) {
-  if (IsOfTheApp(view)) {
-    LayOutAgain(view);
-  } else if (HostsSwiftUI(view)) {
-    [view setNeedsLayout];
-  }
-  if ([view isKindOfClass:UITableView.class] && [changed containsObject:[(UITableView *)view dataSource].class]) {
-    [(UITableView *)view reloadData];
-  } else if ([view isKindOfClass:UICollectionView.class] && [changed containsObject:[(UICollectionView *)view dataSource].class]) {
-    [(UICollectionView *)view reloadData];
-  }
-  injected(view);
-  for (UIView *child in view.subviews) {
-    Visit(child, changed, injected);
-  }
-}
-
-static void VisitController(UIViewController *controller, NSSet<Class> *changed, NSMutableSet *seen, void (^injected)(id)) {
-  if (!controller || [seen containsObject:controller]) {
-    return;
-  }
-  [seen addObject:controller];
-  if (controller.viewIfLoaded) {
-    if (IsOfTheApp(controller)) {
-      LayOutAgain(controller.view);
-    }
-    injected(controller);
-    if (!controller.view.window) {
-      Visit(controller.view, changed, injected);
-    }
-  }
-  for (UIViewController *child in controller.childViewControllers) {
-    VisitController(child, changed, seen, injected);
-  }
-  VisitController(controller.presentedViewController, changed, seen, injected);
-}
-
 NSUInteger SRRedraw(NSSet<Class> *changed) {
   // the convention of InjectionIII and Inject: an object of a changed class can rebuild itself
   void (^injected)(id) = ^(id object) {
@@ -143,16 +89,7 @@ NSUInteger SRRedraw(NSSet<Class> *changed) {
     }
   };
   NSUInteger graphs = InvalidateGraphs();
-  NSMutableSet *seen = [NSMutableSet set];
-  for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-    if (![scene isKindOfClass:UIWindowScene.class]) {
-      continue;
-    }
-    for (UIWindow *window in [(UIWindowScene *)scene windows]) {
-      VisitController(window.rootViewController, changed, seen, injected);
-      Visit(window, changed, injected);
-    }
-  }
+  SRRedrawWindows(changed, injected);
   [NSNotificationCenter.defaultCenter postNotificationName:@"INJECTION_BUNDLE_NOTIFICATION" object:changed.allObjects];
   return graphs;
 }
