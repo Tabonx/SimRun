@@ -142,6 +142,7 @@ alone() {
     skyroom stop > /dev/null
     [[ $other == *.mac/run-* && $other != $copy ]] || fail "two SkyRooms in one folder: $copy, $other"
   ) || exit 1
+  touch $copy/ours   # another SkyRoom may take the folder as soon as it is free
   kill -STOP $pid   # so that it outlives SkyRoom
   kill -9 $server
   start $APPS/MacTest.app || fail "launch after SkyRoom was killed"
@@ -151,8 +152,8 @@ alone() {
   kill -0 $pid 2> /dev/null && fail "the app outlived SkyRoom"
   skyroom stop > /dev/null
   start $APPS/MacTest.app || fail "launch once more"
-  for i in {1..50}; do [[ ! -d $copy || $copy == $(folders $(app_pid)) ]] && break; sleep 0.1; done
-  [[ ! -d $copy || $copy == $(folders $(app_pid)) ]] || fail "its copy is still there"
+  for i in {1..50}; do [[ ! -e $copy/ours ]] && break; sleep 0.1; done
+  [[ ! -e $copy/ours ]] || fail "its copy is still there"
 
   # an app with a folder that can't be written to leaves its copy
   copy=$(folders $(app_pid))
