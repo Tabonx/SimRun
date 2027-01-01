@@ -231,13 +231,7 @@ static NSString *SRRoleOf(id e, UIAccessibilityTraits t, NSArray *groups) {
   if (t & UIAccessibilityTraitKeyboardKey) {
     return @"key";
   }
-  BOOL inTabBar = NO;
-  for (NSDictionary *g in groups) {
-    if ([g[@"kind"] isEqual:@"tabBar"]) {
-      inTabBar = YES;
-    }
-  }
-  if (inTabBar && (t & UIAccessibilityTraitButton)) {
+  if ((t & UIAccessibilityTraitButton) && [[groups valueForKey:@"kind"] containsObject:@"tabBar"]) {
     return @"tab";
   }
   if (t & UIAccessibilityTraitHeader) {
@@ -491,8 +485,7 @@ static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
   }
   gScrollViews += [e isKindOfClass:UIScrollView.class];
   screen = SRSeenIn(e, screen);
-  Class webView = NSClassFromString(@"WKWebView");
-  if (webView && [e isKindOfClass:webView]) {
+  if ([e isKindOfClass:NSClassFromString(@"WKWebView")]) {
     [gWebViews addObject:e];
     NSArray *elements = SRPageOf(e).elements, *page = elements ? [groups arrayByAddingObject:SRGroup(e, @"webView", nil, screen)] : nil;
     NSString *row = gRow;
@@ -594,10 +587,6 @@ static NSArray *SRCollectWindows(NSArray<UIWindow *> *windows, CGRect screen) {
   return out;
 }
 
-static NSArray *SRCollectAll(void) {
-  return SRCollectWindows(SRWindows(), SRActiveScene().coordinateSpace.bounds);
-}
-
 NSArray<NSDictionary *> *SRElementsOfWindow(UIWindow *window) {
   SREnsureAX();
   NSMutableArray *elements = [NSMutableArray array];
@@ -690,8 +679,7 @@ static UISlider *SRSliderOf(NSString *ref) {
 }
 
 void SRInstallAXBindings(JSValue *native) {
-  Class V = SRJSValueClass();
-  JSValue *ax = [V valueWithNewObjectInContext:native.context];
+  JSValue *ax = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"switch", @"checkbox", @"radio", @"combobox", @"slider", @"progressbar",
                     @"tab", @"key", @"element" ];
   ax[@"containers"] = @[ @"dialog", @"sheet", @"popover", @"menu", @"navigationBar", @"tabBar", @"toolbar", @"list", @"table", @"landmark", @"webView", @"group" ];
@@ -713,7 +701,7 @@ void SRInstallAXBindings(JSValue *native) {
   ax[@"collect"] = ^JSValue *(BOOL behind) {
     SREnsureAX();
     gBehind = behind;
-    NSArray *elements = SRCollectAll();
+    NSArray *elements = SRCollectWindows(SRWindows(), SRActiveScene().coordinateSpace.bounds);
     gBehind = NO;
     return SRToJS(elements);
   };
