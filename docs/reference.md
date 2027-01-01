@@ -171,6 +171,7 @@ Each document ends with what its part doesn't support. The rest:
 - Background URLSession transfers go on while the app isn't running, but it isn't relaunched when they finish. Two profiles of an
   app share them, as nsurlsessiond knows apps by bundle ID.
 - watchOS apps don't run. An iPhone app runs without its Watch app, and its `WCSession` never activates.
+- An app without a screen of its own is refused, such as a sticker pack or the container of an iMessage app.
 - MPSGraph aborts the app, and Core ML on the GPU can return zeros, as in the Simulator.
 - Of app extensions only widgets run. Embedded frameworks are untested.
 - Apps without scenes run only if they are linked with an SDK before iOS 27.

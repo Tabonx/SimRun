@@ -112,6 +112,11 @@ static BOOL IsUnsealed(NSString *app) {
 static BOOL IsMacBundle(NSString *app) {
   return [SRInfoPlistOf(app) hasSuffix:@"/Contents/Info.plist"] && [NSFileManager.defaultManager fileExistsAtPath:SRInfoPlistOf(app)];
 }
+static BOOL HasNoScreen(NSDictionary *info) {
+  NSArray *tags = info[@"SBAppTags"];
+  return ([tags isKindOfClass:NSArray.class] && [tags containsObject:@"hidden"]) || info[@"SBRepresentedBundleIdentifier"] ||
+         [info[@"LSApplicationLaunchProhibited"] isEqual:@YES];
+}
 NSString *SRMacVersion(void) {
   NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
   return Version((uint32_t)(v.majorVersion << 16 | v.minorVersion << 8 | v.patchVersion));
@@ -126,8 +131,12 @@ NSString *SRMacVersion(void) {
   if (IsMacBundle(path)) {
     return [self problemWithMacAppAtPath:path] ?: @"This is a macOS app. SkyRoom runs those only from the command line, without a window: skyroom run --detach --headless <App.app>";
   }
-  if (![NSDictionary dictionaryWithContentsOfFile:SRInfoPlistOf(path)]) {
+  NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:SRInfoPlistOf(path)];
+  if (!info) {
     return @"This doesn't look like an app: it has no Info.plist.";
+  }
+  if (HasNoScreen(info)) {
+    return @"This app has no screen of its own. It's there only for its extensions or for other apps.";
   }
   NSString *exe = SRExecutableOf(path);
   if (!exe) {
