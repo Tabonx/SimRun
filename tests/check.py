@@ -528,6 +528,7 @@ def main():
         signal.signal(ended, lambda number, _: sys.exit(128 + number))
     start, results = time.monotonic(), []
     rounds = [[c.variant(f'{c.label}.{n + 1}') for c in checks] for n in range(args.repeat)] if args.repeat > 1 else [checks]
+    interrupted, unfinished = None, sum(map(len, rounds))
     runtimes = ' and '.join('{name} ({buildversion})'.format(**r.runtime) for r in runners)
     print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {runtimes}, "
           f"{args.jobs} at a time, load {os.getloadavg()[0]:.1f}", flush=True)
@@ -592,14 +593,18 @@ def main():
                     for r in runners:
                         r.end_all()
                     raise
-        if len(failed) > FEW:
-            flaky = []
-        results = [r for r in results if r not in flaky]
+    except (KeyboardInterrupt, SystemExit) as e:
+        interrupted = e
+        print('interrupted, SkyRoom is stopping', flush=True)
     finally:
         stops = [r.close() for r in runners]
         with open(TIMES, 'w', encoding='utf-8') as f:
             json.dump(times, f, indent=1, sort_keys=True)
 
+    unfinished -= len(results)
+    if len(failed) > FEW:
+        flaky = []
+    results = [r for r in results if r not in flaky]
     failed = [(c, why) for c, result, why in results if result == 'FAIL']
     undecided = [(c, why) for c, result, why in results if result == UNDECIDED]
     left = [l for stopped, outlived in stops if stopped for l in outlived]
@@ -623,6 +628,8 @@ def main():
                     record_flaky(other)
     count = lambda what: sum(r == what for _, r, _ in results)
     status, said = (1, 'FAILED') if failed or left or misfits else (3, UNDECIDED) if undecided or unstopped else (0, 'PASSED')
+    if interrupted:
+        status, said = interrupted.code if isinstance(interrupted, SystemExit) else 128 + signal.SIGINT, f'INTERRUPTED, {unfinished} unfinished'
     print(f"{said}: {count('ok')} ok, {count('FAIL')} failed, {len(flaky)} failed, then passed, "
           f"{count('skip')} skipped, {count(UNDECIDED)} undecided in {time.monotonic() - start:.0f} s (load {os.getloadavg()[0]:.1f})")
     return status
