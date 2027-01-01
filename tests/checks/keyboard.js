@@ -1,4 +1,4 @@
-// check: app=KeyboardTest timeout=180
+// check: app=KeyboardTest timeout=180 env=TEXTINPUT_BLINK=1
 // check: covers=src/sim/shims/app/backboard/keyboard.m,src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,src/host/skyroomd/sim2host/pasteboardhost
 // check: covers=src/script/js/keyboard.js
 // An iPhone with a hardware keyboard: focusing a text field brings up no keyboard, no inset and nothing that takes the

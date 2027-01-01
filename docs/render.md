@@ -106,6 +106,8 @@ into.
   draws only the changes there.
 - The GPU driver holds a surface's memory for up to a second after its last use, so that framebuffer is emptied 1.5 s later.
 
+A blinking caret would keep the screen from ever being still, so it doesn't blink in a headless app (`textinput.m`).
+
 The `still` check compares the pictures before, during and after.
 
 ## Not supported

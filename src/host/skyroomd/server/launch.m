@@ -13,6 +13,7 @@
   vars[@"SIMULATOR_FRAMEBUFFER_FRAMEWORK"] = [SREnvironment framebufferFramework];
   if (r.headless) {
     vars[@"SCRIPT_PRELOAD"] = @"1";   // it is there to be scripted: accessibility loads after its first frame (docs/scripting.md)
+    base = [base arrayByAddingObject:@"TEXTINPUT_BLINK=0"];   // the first one counts, which may be the client's
   }
   if (overrides) {
     [vars addEntriesFromDictionary:overrides];

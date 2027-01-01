@@ -9,7 +9,7 @@
 // The window's Mac input methods come here too (SR_MSG_TEXT, through hid's receiver): their commits, and their marked
 // text while composing (setMarkedText:selectedRange:, unmarkText). For them, the window is told whether a text input
 // has focus and where its caret is (SR_MSG_TEXT_STATE), checked each time the main run loop is about to sleep.
-// Env: TEXTINPUT_VERBOSE=1.
+// Env: TEXTINPUT_VERBOSE=1, TEXTINPUT_BLINK=0.
 #import <UIKit/UIKit.h>
 #import "hook.h"
 #import <objc/runtime.h>
@@ -256,11 +256,11 @@ static void SRTextReportState(void) {
   VLOG("state: %s (%.0f,%.0f %.0fx%.0f) kr=0x%x", focused ? "focused" : "no focus", r.origin.x, r.origin.y, r.size.width, r.size.height, kr);
 }
 
-// On a manual clock (docs/determinism.md) the caret doesn't blink: whether a screenshot shows it would hang on when it was
-// taken.
+// The caret doesn't blink on a manual clock (docs/determinism.md) and in a headless app: whether a screenshot shows it would
+// hang on when it was taken, and a screen that is never still keeps all its memory (docs/render.md).
 static void StopBlinking(void) {
-  const char *rate = getenv("CLOCK_RATE");
-  if (!rate || strcmp(rate, "manual")) {
+  const char *rate = getenv("CLOCK_RATE"), *blink = getenv("TEXTINPUT_BLINK");
+  if ((!rate || strcmp(rate, "manual")) && (!blink || strcmp(blink, "0"))) {
     return;
   }
   SRForward(NSClassFromString(@"_UITextCursorBlinkAnimation"), @selector(setEnabled:), setEnabled, void (*)(id, SEL, BOOL), ^(id animation, BOOL enabled) {
