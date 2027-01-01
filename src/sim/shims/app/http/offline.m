@@ -37,10 +37,14 @@ enum { kRouteVersion = 5, kRouteGetSilently = 0x11, kListFiles = 1, kSocketFile 
 static atomic_bool gOffline;
 
 static BOOL IsOutside(const struct sockaddr *to) {
+  const struct in6_addr *six = &((const struct sockaddr_in6 *)to)->sin6_addr;
+  if (to->sa_family == AF_INET6 && IN6_IS_ADDR_V4MAPPED(six)) {
+    return six->s6_addr[12] != IN_LOOPBACKNET;
+  }
   if (to->sa_family == AF_INET) {
     return ntohl(((const struct sockaddr_in *)to)->sin_addr.s_addr) >> 24 != IN_LOOPBACKNET;
   }
-  return to->sa_family == AF_INET6 && !IN6_IS_ADDR_LOOPBACK(&((const struct sockaddr_in6 *)to)->sin6_addr);
+  return to->sa_family == AF_INET6 && !IN6_IS_ADDR_LOOPBACK(six);
 }
 
 // What was connected when the network went away.
