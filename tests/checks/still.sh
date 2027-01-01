@@ -1,7 +1,7 @@
 #!/bin/zsh -f
 # check: own-server timeout=300 slow
 # check: covers=src/host/skyroomd/session/framecopy,src/sim/simfb/,src/sim/shims/app/render/
-# check: covers=include/protocol.h
+# check: covers=include/protocol.h,src/sim/shims/app/textinput/
 # A screen that is still keeps one surface in memory, and shows the right picture when it changes again.
 fail() { echo "FAIL $1"; exit 1; }
 resident() {
@@ -38,3 +38,9 @@ for round in 1 2; do
 done
 grep "stale samples" $log && fail "CA drew into a framebuffer that had lost the rest of the picture"
 echo "$(resident) surfaces after a change"
+
+skyroom quit SUI -p $PROFILE > /dev/null
+skyroom run -p $PROFILE --detach $APPS/KeyboardTest.app -focus plain > /dev/null || fail "launch"
+skyroom eval KeyboardTest -p $PROFILE 'await expect(app.getByTestId("plain")).toBeFocused(); await app.waitForIdle()' || fail "focus"
+wait_until_still
+echo "$(resident) surfaces with a caret"

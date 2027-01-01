@@ -142,6 +142,7 @@ environment of its `skyroom run`, or of its Run sheet. Neither gets the variable
 | `SYSTEM_BACKGROUND_SECONDS` | how long background tasks may run (30) |
 | `SCRIPT_AX_FULL=1` | load all of UIKit's accessibility, as UIKit does ([scripting.md](scripting.md#loading-only-what-the-screen-needs)) |
 | `SCRIPT_PRELOAD=1` | load accessibility after the first frame, as `--headless` does |
+| `TEXTINPUT_BLINK=1` | the caret blinks in a `--headless` app too |
 | `SIMFB_CHECK=1` | report stale pixels, and buffers overwritten while on screen |
 | `OS_ACTIVITY_DT_MODE=1` | the frameworks' `os_log` on stderr too, and what macOS says about services it doesn't get |
 | `OS_ACTIVITY_MODE=debug` | with it, the level debug too, also the app's |
