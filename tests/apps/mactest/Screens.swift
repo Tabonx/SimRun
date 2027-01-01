@@ -43,8 +43,8 @@ struct LibraryView: View {
     NavigationSplitView {
       List(selection: $screens.row) {
         Section("Mail") {
-          Label("Inbox", systemImage: "tray").badge(3).tag("Inbox")
-          Label("Sent", systemImage: "paperplane").tag("Sent")
+          Label("Inbox", systemImage: "tray").badge(3).tag("Inbox").help("Inbox")
+          Label("Sent", systemImage: "paperplane").tag("Sent").help("What you wrote")
         }
         Section("Folders") {
           OutlineGroup(folders, children: \.children) { Text($0.id) }
@@ -61,10 +61,10 @@ struct LibraryView: View {
       .navigationTitle(screens.row ?? "Library")
       .searchable(text: $search, prompt: "Find a file")
       .toolbar {
-        ToolbarItem { Button("Add", systemImage: "plus") {} }
+        ToolbarItem { Button("Add", systemImage: "plus") {}.help("New file") }
         ToolbarItem { Button("Remove", systemImage: "minus") {}.disabled(true) }
         ToolbarItem {
-          Picker("Layout", selection: $layout) { ForEach(["List", "Grid"], id: \.self) { Text($0) } }.pickerStyle(.segmented)
+          Picker("Layout", selection: $layout) { ForEach(["List", "Grid"], id: \.self) { Text($0) } }.pickerStyle(.segmented).help("How it looks")
         }
         ToolbarItem { Menu("More", systemImage: "ellipsis") { Button("Archive") {} } }
       }
@@ -108,7 +108,7 @@ struct ControlsView: View {
       Image(systemName: "circle").accessibilityHidden(true)
       ProgressView(value: 0.25) { Text("Upload") }
       HStack {
-        Button("Sheet") { screens.sheet = true }
+        Button("Sheet") { screens.sheet = true }.help("Sheet")
         Button("Popover") { screens.popover = true }.popover(isPresented: $screens.popover) {
           VStack {
             Text("In the popover")
@@ -464,10 +464,12 @@ extension Probe {
     segments.selectedSegment = 1
     let check = NSButton(checkboxWithTitle: "Loud", target: nil, action: nil), radio = NSButton(radioButtonWithTitle: "Left", target: nil, action: nil)
     check.allowsMixedState = true
+    check.toolTip = "Hard to miss"
     check.state = .mixed
     radio.state = .on
     let slider = NSSlider(value: 0.3, minValue: 0, maxValue: 1, target: nil, action: nil), push = NSButton(title: "Go", image: NSImage(systemSymbolName: "trash", accessibilityDescription: nil)!, target: nil, action: nil)
     push.isEnabled = false
+    slider.toolTip = "Warmth"
     let drawn = Drawn()
     Drawn.last = drawn
     let tabs = NSTabView()
