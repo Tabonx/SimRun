@@ -5,6 +5,21 @@
 // AppKit and SwiftUI: a window stays at 98 % of its size, a transition half way. The app would be stuck with what nobody meant to show,
 // in a picture too. So a link that hears nothing from its display is run by a timer.
 
+// Metal, SceneKit, SpriteKit and maps draw by a CVDisplayLink. That one runs while its display sleeps, but is made for the active displays,
+// and then there are none.
+static CGError ActiveDisplays(uint32_t most, CGDirectDisplayID *displays, uint32_t *count) {
+  uint32_t found = 0;
+  CGError error = CGGetActiveDisplayList(most, displays, &found);
+  if (!error && !found) {
+    error = CGGetOnlineDisplayList(most, displays, &found);
+  }
+  if (count) {
+    *count = found;
+  }
+  return error;
+}
+SR_INTERPOSE(ActiveDisplays, CGGetActiveDisplayList)
+
 static CFTimeInterval FrameOf(CADisplayLink *link) {
   CAFrameRateRange rate = link.preferredFrameRateRange;
   return 1 / MIN(rate.preferred ?: rate.maximum ?: 60, 60);

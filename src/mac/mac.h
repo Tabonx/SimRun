@@ -13,7 +13,7 @@
 //   entitlements.m the entitlements that it has where it came from
 //   icloud.m     iCloud, signed out
 //   focus.m      which of its windows is key
-//   ticks.m      its animations while the display sleeps
+//   ticks.m      what moves in it while the displays sleep
 //   settings.m   its appearance
 //   bundle.m     what LaunchServices says about it
 //   ui.m         how large its screen is and whether it still draws, for a script

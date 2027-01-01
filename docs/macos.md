@@ -87,7 +87,9 @@ Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `pic
   Mac, so nothing in the app is set. The library tells the app of a change, as the notification for it doesn't come.
   The default `AppleInterfaceStyle` stays the user's.
 - **Sleeping displays:** they stop every `CADisplayLink`, and AppKit's and SwiftUI's animations would never end. `ticks.m` runs such
-  links by a timer.
+  links by a timer. Metal, SceneKit, RealityKit, SpriteKit and maps draw by a `CVDisplayLink`, which runs on, but is made for the active
+  displays. While there are none, the app gets those that are connected. A `CAMetalDisplayLink` stands still: only the display gives its
+  layer something to draw into.
 - **Windows on screen:** AppKit asks the window server which windows are on a display, for "Close All" too, and gets those of the hidden
   space.
 - **Hidden and minimized:** an app that hides itself has no windows for a script. The Dock would minimize a window, and the app can't
