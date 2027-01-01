@@ -27,7 +27,10 @@ build in a SkyRoom checkout, it may be old: `skyroom status` shows which SkyRoom
 - Arguments after the app's path are the app's. It gets your shell's environment.
 - `-p <profile>` gives it data of its own: files, preferences, app groups and keychain. A new name starts with no data.
   All agents on this Mac share one SkyRoom, so always pick a name of your own, and pass `-p` to the other commands too,
-  anywhere in them. It is deleted after a week without use, or by `skyroom profiles delete MyApp 'my-*'`.
+  anywhere after the command. It is deleted after a week without use, or by `skyroom profiles delete MyApp 'my-*'`.
+  `skyroom eval MyApp "objc.describe(objc.send(objc.send('NSFileManager', 'defaultManager'), 'homeDirectoryForCurrentUser'))"`
+  tells the folder of its files.
+- `skyroom relaunch MyApp` quits it and runs it again with the same options, also after a rebuild.
 - `--while $$` in a script of yours quits the app when the script ends, also when it is killed.
 - `-d "iPhone SE (3rd generation)"` picks the device. `skyroom devices` lists them.
 - A copy of a Debug app still loads its Swift packages from the build it was copied from. To run an older copy, start it

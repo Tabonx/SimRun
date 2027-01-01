@@ -31,5 +31,5 @@ if (!/edge is "top"/.test(error)) {
 await app.scrollTo(app.getByText('Item 60', { exact: true }));
 await expect(app.getByText('Item 60', { exact: true })).toBeVisible();
 const missing = await app.scrollTo(app.getByText('Item 5', { exact: true })).catch(e => e.message);
-expect(missing).toContain("isn't on the way to the end");
+expect(missing).toContain('isn\'t on the way to the end. { edge: "top" } looks above');
 return 'every row was seen';

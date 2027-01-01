@@ -427,8 +427,12 @@ struct TapsPage: View {
       card("merged") { Button { log = "card" } label: { Color.blue.frame(width: 240, height: 70) } }
       card("named") { Button { log = "card" } label: { Text("Open").frame(width: 240, height: 70).background(.blue) } }
       card("tappable") { Text("Title").frame(width: 240, height: 70).background(.blue).onTapGesture { log = "card" } }
-      card("poster") { Text("Title").frame(width: 240, height: 70).background(.blue).onTapGesture { log = "card" } }
-        .accessibilityLabel("Poster")
+      HStack {
+        card("poster") { Text("Title").frame(width: 240, height: 70).background(.blue).onTapGesture { log = "card" } }
+          .accessibilityLabel("Poster")
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Wall")
       Button("Plain") { log = "plain" }.accessibilityIdentifier("plain")
       Text("Gesture").onTapGesture { log = "gesture" }.accessibilityIdentifier("gesture")
       Button("Half covered") { log = "half" }

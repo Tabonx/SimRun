@@ -54,15 +54,22 @@ const app = Object.freeze(internal.named(internal.trackAll({
       throw new TypeError('scrollTo takes a locator; app.scrollToEnd goes to the end');
     }
     const locator = target.first();
-    let reached;
-    for (const [x, y, to] of await locator.count() ? [] : internal.scrollable()) {
-      reached = await internal.scrollToEnd(x, y, { edge: edge ?? to, timeout, until: () => locator.count() });
+    let reached, within;
+    const until = async () => {
+      const { elements, found } = await locator._find();
+      within = locator._within(elements) ?? within;
+      return found.length;
+    };
+    for (const [x, y, to] of await until() ? [] : internal.scrollable()) {
+      reached = await internal.scrollToEnd(x, y, { edge: edge ?? to, timeout, until });
       if (!reached || await locator.count()) {
         break;
       }
     }
     if (!await locator.count()) {
-      throw new Error(`scrollTo: ${locator} ${reached ? `isn't on the way to the end${internal.ofWhat ?? ''}` : `didn't appear within ${timeout} ms`}`);
+      const why = reached ? `isn't on the way to the ${edge ?? 'end'}` : `didn't appear within ${timeout} ms`;
+      const where = reached ? internal.ofWhat ?? (edge ? '' : '. { edge: "top" } looks above') : '';
+      throw new Error(`scrollTo: ${locator} ${why}${where}${within ? `. ${within}` : ''}`);
     }
     await locator.scrollIntoView();
   },

@@ -19,6 +19,8 @@ const step = async (name, f) => {
 };
 const button = name => app.getByRole('button', { name, exact: true });
 const status = text => expect(app.getByTestId('status')).toHaveText(text);
+const within = (name, around, id) => new RegExp(`button "${name}" #circle is within e\\d+ button "${around}" #${id}\\. ` +
+  `Name both: app\\.getByTestId\\('${id}'\\)\\.getByTestId\\('circle'\\)$`);
 // The screen has to be these elements and nothing else.
 const screen = async (...expected) => {
   const seen = (await app.ax.elements()).map(e => `${e.role} ${e.name}`);
@@ -178,6 +180,9 @@ await step('a tap goes to the middle of a card, and to a button on it by its ref
   const card = await app.getByTestId('merged').info();
   await app.ref(card.parts.find(p => p.name === 'Mark as done').ref).tap();
   await last('mark');
+  for (const missed of [button('Mark as done').nth(3), app.getByRole('group', { name: 'Wall' }).getByRole('button', { name: 'Mark as done' })]) {
+    expect(await missed.tap({ timeout: 100 }).catch(e => e.message)).toMatch(within('Mark as done', 'Poster', 'poster'));
+  }
   for (const id of ['tappable', 'poster']) {
     await app.getByTestId(id).tap();
     await last('card');
@@ -254,8 +259,13 @@ await step('search', async () => {
 await step('a tap on a row opens its page, not the button at its end', async () => {
   await app.scrollToEnd();
   await button('Links').tap();
-  const { parts } = await app.getByTestId('link').info();
-  await app.ref(parts.find(p => p.name === 'Done').ref).tap();
+  for (const missed of [button('Done'), button('Done').last()]) {
+    expect(await missed.tap({ timeout: 100 }).catch(e => e.message)).toMatch(within('Done', 'Short', 'link'));
+  }
+  expect(await app.scrollTo(button('Done')).catch(e => e.message)).toMatch(within('Done', 'Short', 'link'));
+  const elsewhere = app.getByTestId('elsewhere').getByRole('button', { name: 'Done' });
+  expect(await app.scrollTo(elsewhere).catch(e => e.message)).toMatch(/isn't on the way to the end\. { edge: "top" } looks above$/);
+  await app.getByTestId('link').getByRole('button', { name: 'Done' }).tap();
   await expect(app.getByRole('heading', { name: 'mark', exact: true })).toBeVisible();
   await app.getByTestId('link').tap();
   await expect(app.getByText('Opened')).toBeVisible();
