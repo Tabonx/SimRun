@@ -86,7 +86,8 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
 }
 
 + (NSArray<NSString *> *)isolateMacApp:(NSArray<NSString *> *)argv home:(NSString *)home env:(NSMutableArray<NSString *> *)env {
-  NSMutableArray *readable = [@[ home ] mutableCopy];
+  NSArray *writable = @[ home, [SREnvironment misfitsDirectory] ];
+  NSMutableArray *readable = [writable mutableCopy];
   for (NSString *path in Named(argv)) {
     [readable addObjectsFromArray:SRIsClosed(path) ? @[] : @[ path ]];
   }
@@ -113,7 +114,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
   NSString *profile = [NSString stringWithFormat:
       @"(version 1)\n(allow default)\n"
        "(deny file-write* (subpath %@))\n(deny file-read* file-write*%@)\n(allow file-read-metadata)\n"
-       "(allow file-read*%@)\n(allow file-write* (subpath %@))\n"
+       "(allow file-read*%@)\n(allow file-write*%@)\n"
        "(allow file-read* file-write* (extension \"%s\"))\n"
        "(deny lsopen appleevent-send device-microphone device-camera)\n"
        "(deny network-outbound (literal \"/private/var/run/cupsd\") (remote tcp \"localhost:631\"))\n"
@@ -122,7 +123,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
        "(deny mach-lookup (global-name-regex #\"^com\\.apple\\.|^org\\.h5l\\.|_OpenStep$\") (xpc-service-name-regex #\"^com\\.apple\\.\"))\n"
        "(allow mach-lookup%@)\n"
        "(deny mach-lookup (require-all (global-name \"com.apple.windowserver.active\") (require-not (extension \"%s\"))))\n",
-      Quoted(RealHome()), Subpaths(SRClosedFolders()), Subpaths(readable), Quoted(home), kExtension, services, kPass];
+      Quoted(RealHome()), Subpaths(SRClosedFolders()), Subpaths(readable), Subpaths(writable), kExtension, services, kPass];
   char *pass = sandbox_extension_issue_generic(kPass, 0);
   [env addObject:[@"SKYROOM_PASS=" stringByAppendingString:pass ? @(pass) : @""]];
   free(pass);

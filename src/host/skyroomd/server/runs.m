@@ -2,9 +2,22 @@
 #import "server.h"
 
 @implementation SRServer (Runs)
+- (NSString *)systemOf:(SRRequest *)r {
+  return r.mac ? [@"macOS " stringByAppendingString:SRMacVersion()] : [SRRuntime runtimeAtRoot:r.runtimeRoot].name ?: r.runtimeRoot ?: @"";
+}
+
+- (NSString *)misfitsOf:(SRRequest *)r {
+  NSString *system = [self systemOf:r];
+  NSMutableOrderedSet *parts = [NSMutableOrderedSet orderedSet];
+  for (NSString *line in [SREnvironment misfitsIn:system]) {
+    [parts addObject:[line componentsSeparatedByString:@":"][0]];
+  }
+  return parts.count ? [NSString stringWithFormat:@"some of %@, which SkyRoom can't fit into %@ (skyroom status)", [parts.array componentsJoinedByString:@", "], system] : nil;
+}
+
 - (NSDictionary *)describeInstance:(SRRequest *)r {
   NSMutableDictionary *m = [@{ @"pid": @(r.pid), @"title": r.title ?: @"", @"executable": r.argv.firstObject ?: @"",
-                               @"runtime": r.mac ? [@"macOS " stringByAppendingString:SRMacVersion()] : [SRRuntime runtimeAtRoot:r.runtimeRoot].name ?: r.runtimeRoot ?: @"",
+                               @"runtime": [self systemOf:r],
                                @"platform": r.mac ? @"macOS" : @"iOS",
                                @"ready": @(r.session.isReady) } mutableCopy];
   if (r.appPath) {
@@ -32,7 +45,9 @@
     m[@"suspended"] = @YES;
   }
   m[@"log"] = r.logPath;
-  m[@"lacks"] = r.lacks.count ? r.lacks : nil;
+  NSString *misfits = [self misfitsOf:r];
+  NSArray *lacks = [r.lacks ?: @[] arrayByAddingObjectsFromArray:misfits ? @[ misfits ] : @[]];
+  m[@"lacks"] = lacks.count ? lacks : nil;
   return m;
 }
 

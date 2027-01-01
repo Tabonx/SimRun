@@ -1,6 +1,5 @@
-// hook.h — finds a method of the runtime that SkyRoom replaces. One that is gone, or that passes its arguments another way
-// than the replacement takes them, is left alone and told, on stderr
-// and in hooks.log of the data directory, which fails a run of the checks.
+// hook.h — finds a method of the system that SkyRoom replaces. One that is gone, or that passes its arguments another way
+// than the replacement takes them, is left alone and told in the file SKYROOM_MISFITS, for `skyroom run` and `skyroom status`.
 #pragma once
 #import <Foundation/Foundation.h>
 #include <objc/runtime.h>
@@ -18,15 +17,18 @@ static inline NSString *SRPassedAs(const char *type) {
 }
 
 static inline void SRNoHook(Class class, SEL selector, const char *types) {
-  const char *data = getenv("SKYROOM_DATA");
-  FILE *record = data ? fopen([@(data) stringByAppendingPathComponent:@"hooks.log"].fileSystemRepresentation, "a") : NULL;
-  for (FILE *f = stderr; f; f = f == stderr ? record : NULL) {
-    fprintf(f, "[hooks] %s %s (%s) has no %c[%s %s] that SkyRoom knows, in %s: %s\n", getenv("SIMULATOR_RUNTIME_VERSION") ? "iOS" : "macOS", getenv("SIMULATOR_RUNTIME_VERSION") ?: "?",
-            getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "?", class_isMetaClass(class) ? '+' : '-', class ? class_getName(class) : "?",
-            sel_getName(selector), getprogname(), types ?: "missing");
+  NSArray<NSString *> *source = [@__BASE_FILE__ stringByDeletingPathExtension].pathComponents;
+  NSString *part = [[source subarrayWithRange:NSMakeRange(source.count - 2, 2)] componentsJoinedByString:@"/"];
+  NSString *line = [NSString stringWithFormat:@"%@: %c[%s %s] %s%s\n", part, class_isMetaClass(class) ? '+' : '-', class ? class_getName(class) : "?",
+                                              sel_getName(selector), types ? "is now " : "is missing", types ?: ""];
+  const char *path = getenv("SKYROOM_MISFITS");
+  if (path && [[NSString stringWithContentsOfFile:@(path) encoding:NSUTF8StringEncoding error:NULL] containsString:line]) {
+    return;
   }
-  if (record) {
-    fclose(record);
+  FILE *file = path ? fopen(path, "a") : NULL;
+  fputs(line.UTF8String, file ?: stderr);
+  if (file) {
+    fclose(file);
   }
 }
 

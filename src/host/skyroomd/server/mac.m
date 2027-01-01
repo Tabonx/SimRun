@@ -107,6 +107,7 @@ BOOL SRHasTests(NSDictionary *run) {
   NSMutableArray *env = [[SREnvironment environment:r.env withOverrides:@{
     @"HOME": home, @"CFFIXED_USER_HOME": home, @"TMPDIR": [home stringByAppendingString:@"/tmp/"],
     @"SKYROOM_RUN": r.macFolder, @"SKYROOM_APP": r.copiedApp,
+    @"SKYROOM_MISFITS": [SREnvironment.misfitsDirectory stringByAppendingPathComponent:[self systemOf:r]],
   }] mutableCopy];
   NSArray *argv = [SRIsolation isolateMacApp:r.argv home:home env:env];
   int fds[3] = { r.fd0, r.fd1, r.fd2 };

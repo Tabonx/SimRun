@@ -382,6 +382,8 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name);   // 
 
 @interface SRServer (Runs)
 - (NSDictionary *)describeInstance:(SRRequest *)r;
+- (NSString *)systemOf:(SRRequest *)r;   // "iOS 27.3 (24C64)", "macOS 27.3.1"
+- (NSString *)misfitsOf:(SRRequest *)r;   // what it may have to do without as its system isn't one that SkyRoom knows, or nil
 @end
 
 @interface SRServer (Run)

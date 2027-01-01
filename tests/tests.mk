@@ -110,6 +110,14 @@ $(TBIN)/probe.dylib: tests/launch/probe.m | $(TBIN)
 	$(SIMCC) -dynamiclib $< -framework UIKit -framework QuartzCore -o $@
 	@$(SIGN) $@
 
+# the methods that a system lacks, as SkyRoom's own libraries find them (tests/launch/misfit.m)
+$(TBIN)/misfit.dylib: tests/launch/misfit.m src/sim/common/hook.h | $(TBIN)
+	$(SIMCC) -Isrc/sim/common -dynamiclib $< -framework Foundation -o $@
+	@$(SIGN) $@
+$(TBIN)/misfit-mac.dylib: tests/launch/misfit.m src/sim/common/hook.h | $(TBIN)
+	$(MACCC) -Isrc/sim/common -dynamiclib $< -framework Foundation -o $@
+	@$(SIGN) $@
+
 # conformances: what the Swift runtime says about types, those of a library too (tests/swift)
 $(TBIN)/libShapes.dylib: tests/swift/Shapes.swift | $(TBIN)
 	$(call IOS_SWIFT,17.0) -module-name Shapes -emit-library -emit-module -emit-module-path $(TBIN)/Shapes.swiftmodule $< \
@@ -122,4 +130,4 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/userdrag $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/userdrag $(TBIN)/conformances $(TBIN)/misfit.dylib $(TBIN)/misfit-mac.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))

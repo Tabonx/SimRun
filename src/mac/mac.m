@@ -19,7 +19,7 @@ void SRMacEnd(NSString *why) {
 // WebKit takes an assertion for each of its processes, and puts them to sleep, with the page, when it gets none. runningboardd isn't
 // there for the app, as it also launches apps, so the app is told that it has them.
 static void HoldAssertions(void) {
-  SRMacReplace(NSClassFromString(@"RBSAssertion"), sel_registerName("acquireWithError:"), ^BOOL(id assertion, NSError **error) {
+  SRReplace(NSClassFromString(@"RBSAssertion"), sel_registerName("acquireWithError:"), ^BOOL(id assertion, NSError **error) {
     return YES;
   });
 }
@@ -28,7 +28,7 @@ static void HoldAssertions(void) {
 // that one again at once, over and over.
 static void LeaveOutPasswords(void) {
   dlopen("/System/Library/PrivateFrameworks/SafariPlatformSupport.framework/SafariPlatformSupport", RTLD_NOW);
-  SRMacReplace(object_getClass(NSClassFromString(@"SPSafariPlatformSupport")), sel_registerName("sharedPlatformSupport"), ^id(id support) {
+  SRReplace(object_getClass(NSClassFromString(@"SPSafariPlatformSupport")), sel_registerName("sharedPlatformSupport"), ^id(id support) {
     return nil;
   });
 }
@@ -45,12 +45,6 @@ static void Connect(void) {
 
 IMP SRMacMethod(Class class, SEL selector) {
   return method_getImplementation(class_getInstanceMethod(class, selector));
-}
-void SRMacReplace(Class class, SEL selector, id block) {
-  Method method = class_getInstanceMethod(class, selector);
-  if (method) {
-    method_setImplementation(method, imp_implementationWithBlock(block));
-  }
 }
 
 __attribute__((constructor)) static void Start(void) {

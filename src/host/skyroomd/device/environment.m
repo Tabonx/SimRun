@@ -52,6 +52,13 @@ NSString *RealHome(void) {
   skyroomd_data_path(path, sizeof path);
   return @(path);
 }
++ (NSString *)misfitsDirectory {
+  return [[self dataDirectory] stringByAppendingPathComponent:@"misfits"];
+}
++ (NSArray<NSString *> *)misfitsIn:(NSString *)system {
+  NSString *all = [NSString stringWithContentsOfFile:[self.misfitsDirectory stringByAppendingPathComponent:system] encoding:NSUTF8StringEncoding error:nil];
+  return [[all stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"] ?: @[];
+}
 
 // What is worked out once for every SkyRoom on the Mac: the folder that `variable` names, else one of the user's caches.
 static NSString *Shared(NSString *variable, NSString *name) {

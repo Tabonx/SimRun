@@ -25,7 +25,7 @@ static void SignOutOfCloudKit(void) {
     fprintf(stderr, "skyroom: CloudKit of this version of macOS isn't known, so the app hears that iCloud is unavailable, not that nobody is signed in\n");
     return;
   }
-  SRMacReplace(container, account, ^(id own, void (^done)(id info, NSError *error)) {
+  SRReplace(container, account, ^(id own, void (^done)(id info, NSError *error)) {
     id info = [builder new];
     [info setAccountStatus:kNoAccount];
     info = [info build];
@@ -33,11 +33,11 @@ static void SignOutOfCloudKit(void) {
       done(info, nil);
     });
   });
-  SRMacReplace(connection, connect, ^(id own, id setup, id proxy, BOOL waits, void (^done)(id daemon, NSError *error)) {
+  SRReplace(connection, connect, ^(id own, id setup, id proxy, BOOL waits, void (^done)(id daemon, NSError *error)) {
     done(nil, [error errorForAccountStatus:kNoAccount]);
   });
   // the public database needs no account, only cloudd
-  SRMacReplace(operation, failed, ^(NSObject *own, NSError *why) {
+  SRReplace(operation, failed, ^(NSObject *own, NSError *why) {
     BOOL public = [own respondsToSelector:@selector(database)] && [[own database] databaseScope] == kPublicDatabase;
     original(own, failed, public ? [NSError errorWithDomain:@"CKErrorDomain" code:kServiceUnavailable userInfo:nil] : why);
   });
@@ -48,19 +48,19 @@ static void KeepKeyValues(void) {
   Class store = NSUbiquitousKeyValueStore.class;
   NSString *name = @"com.tabonx.skyroom.icloud";
   NSUserDefaults *values = [[NSUserDefaults alloc] initWithSuiteName:name];
-  SRMacReplace(store, @selector(objectForKey:), ^id(id cloud, NSString *key) {
+  SRReplace(store, @selector(objectForKey:), ^id(id cloud, NSString *key) {
     return [values persistentDomainForName:name][key];
   });
-  SRMacReplace(store, @selector(dictionaryRepresentation), ^NSDictionary *(id cloud) {
+  SRReplace(store, @selector(dictionaryRepresentation), ^NSDictionary *(id cloud) {
     return [values persistentDomainForName:name] ?: @{};
   });
-  SRMacReplace(store, @selector(setObject:forKey:), ^(id cloud, id value, NSString *key) {
+  SRReplace(store, @selector(setObject:forKey:), ^(id cloud, id value, NSString *key) {
     [values setObject:value forKey:key];
   });
-  SRMacReplace(store, @selector(removeObjectForKey:), ^(id cloud, NSString *key) {
+  SRReplace(store, @selector(removeObjectForKey:), ^(id cloud, NSString *key) {
     [values removeObjectForKey:key];
   });
-  SRMacReplace(store, @selector(synchronize), ^BOOL(id cloud) {
+  SRReplace(store, @selector(synchronize), ^BOOL(id cloud) {
     return YES;
   });
 }

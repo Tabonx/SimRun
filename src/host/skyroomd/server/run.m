@@ -53,6 +53,12 @@ static NSArray<NSString *> *FilesOf(NSDictionary *d) {
   client.onGone = ^{   // Ctrl-C
     [self->_runs giveUp:request because:@"Its skyroom went away"];
   };
+  r.onMove = ^(SRRequest *moved) {
+    NSString *misfits = moved.state == SRRunUsable ? [self misfitsOf:moved] : nil;
+    if (misfits) {
+      [moved.client send:@{ @"lacks": misfits }];
+    }
+  };
   SRClaim *other = [self prepare:r];
   if (other) {
     [self refuse:r because:[self whyNot:r besides:other]];

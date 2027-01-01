@@ -133,6 +133,8 @@ static int RunHere(NSDictionary *req) {
   NSDictionary *last = Converse(req, YES, 0, fds, ^BOOL(NSDictionary *message) {
     if (message[@"crash"]) {
       fprintf(stderr, "\nskyroom: %s", [message[@"crash"] UTF8String]);
+    } else if (message[@"lacks"]) {
+      fprintf(stderr, "skyroom: the app runs without %s\n", [message[@"lacks"] UTF8String]);
     }
     return !message[@"exit"];
   });

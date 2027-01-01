@@ -20,6 +20,9 @@ NSString *RealHome(void);
 // SKYROOM_DATA, else ~/Library/Developer/<SkyRoom or SkyRoomDev>/data. Holds what is managed centrally: the keychain, device-wide
 // preferences, app group containers, daemon state.
 + (NSString *)dataDirectory;
+// What of SkyRoom a system has no place for, as its processes tell it (sim/common/hook.h): a file for each system, named as it is.
++ (NSString *)misfitsDirectory;
++ (NSArray<NSString *> *)misfitsIn:(NSString *)system;
 // What the runtimes' SpringBoards say about the devices' displays, for every SkyRoom on the Mac (docs/fidelity.md):
 // SKYROOM_METRICS, else ~/Library/Caches/com.tabonx.skyroom/DeviceMetrics.
 + (NSString *)metricsDirectory;

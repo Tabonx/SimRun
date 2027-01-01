@@ -26,11 +26,11 @@ void SRMacSilenceWebViews(void) {
   }
   SEL framed = sel_registerName("initWithFrame:configuration:");
   id (*withFrame)(id, SEL, NSRect, id) = (void *)SRMacMethod(view, framed);
-  SRMacReplace(view, framed, ^id(id made, NSRect frame, id configuration) {
+  SRReplace(view, framed, ^id(id made, NSRect frame, id configuration) {
     return Silent(withFrame(made, framed, frame, configuration));
   });
   id (*withCoder)(id, SEL, NSCoder *) = (void *)SRMacMethod(view, @selector(initWithCoder:));
-  SRMacReplace(view, @selector(initWithCoder:), ^id(id made, NSCoder *coder) {
+  SRReplace(view, @selector(initWithCoder:), ^id(id made, NSCoder *coder) {
     return Silent(withCoder(made, @selector(initWithCoder:), coder));
   });
 }
