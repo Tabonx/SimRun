@@ -331,6 +331,8 @@ class Runner:
             test = re.search(r'(?m)^((?:FAIL|ERROR): .*)\n(?:.*\n)*?Traceback.*\n(?:(?: .*)?\n)*(.+)', output)   # unittest's, and its exception
             said = '; '.join(test.groups()) if test else (re.findall(r'(?m)^(?:FAIL|ERROR|\w*Error)\b.*', output) or output.splitlines()[-1:] or [''])[0]
             check.failure = f"{time.strftime('%F %T')}  load {os.getloadavg()[0]:.1f}  {check.label}: {why}: {said[:300]}\n"
+            for log in glob.glob(os.path.join(server.dir, 'apps', f'*-check-{check.label}*.log' if server is self.shared else '*.log')):
+                shutil.copy(log, dir)
             check.dir = keep(check)
         return check, result, why, time.monotonic() - start
 

@@ -69,7 +69,7 @@ void SRTCCAskUser(const SRTCCService *service, xpc_object_t message, SRTCCDone a
       xpc_connection_t daemon = error ? NULL : Daemon(name);
       if (!daemon) {
         fprintf(stderr, "[tcc] can't ask for %s: %s\n", service->service, error.UTF8String ?: "tccd didn't start");
-        done(SRTCCDenied, NULL);
+        done(SRTCCUndetermined, NULL);
         return;
       }
       xpc_connection_send_message_with_reply(daemon, message ? xpc_copy(message) : Question(service), Queue(), ^(xpc_object_t reply) {

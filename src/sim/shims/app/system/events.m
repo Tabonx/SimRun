@@ -1,7 +1,6 @@
 // events — EventKit asks calaccessd whether the app may use the calendars or the reminders, and calaccessd asks tccd: so it
 // gets what the app has been told (tccd/tccd.m). The question itself is asked here first, in the app, by the tcc module.
 #import <EventKit/EventKit.h>
-#import <mach-o/dyld.h>
 #import "app.h"
 #import "hook.h"
 #import "system/system.h"
@@ -59,22 +58,6 @@ static void HookScreens(Class factory) {
   });
 }
 
-// EventKit and EventKitUI are often loaded by the app's first use. Their classes may be registered only after the callback.
-static void ImageLoaded(const struct mach_header *header, intptr_t slide) {
-  static dispatch_once_t once[2];
-  Class store = objc_getClass("EKEventStore"), screens = objc_getClass("SwappableViewControllerImplementationFactory");
-  if (store) {
-    dispatch_once(&once[0], ^{
-      Hook(store);
-    });
-  }
-  if (screens) {
-    dispatch_once(&once[1], ^{
-      HookScreens(object_getClass(screens));
-    });
-  }
-}
-
 void SREventsStart(void) {
   const SRTCCService *services[] = { &kCalendar, &kReminders };
   for (int i = 0; i < 2; i++) {
@@ -83,5 +66,10 @@ void SREventsStart(void) {
       SRTCCDecide(services[i]->service, SRTCCAllowed);
     }
   }
-  _dyld_register_func_for_add_image(ImageLoaded);
+  SRWhenUsed("EKEventStore", ^(Class store) {
+    Hook(store);
+  });
+  SRWhenUsed("SwappableViewControllerImplementationFactory", ^(Class screens) {
+    HookScreens(object_getClass(screens));
+  });
 }
