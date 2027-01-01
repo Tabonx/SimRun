@@ -6,7 +6,6 @@
 #include <libgen.h>
 #include <libproc.h>
 #include <limits.h>
-#include <mach-o/dyld.h>
 #include <spawn.h>
 #include <sys/file.h>
 #include <sys/wait.h>

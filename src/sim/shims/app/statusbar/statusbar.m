@@ -6,7 +6,6 @@
 #include "scenes/scenes.h"
 #include "settings/settings.h"
 #import <UIKit/UIKit.h>
-#import <objc/message.h>
 #include <dlfcn.h>
 
 #define LOG(fmt, ...) fprintf(stderr, "[statusbar] " fmt "\n", ##__VA_ARGS__)
@@ -26,7 +25,6 @@ typedef enum { SRBatteryDraining, SRBatteryCharging, SRBatteryCharged } SRBatter
 - (void)setOrientation:(long long)orientation;
 - (void)setStyle:(long long)style;
 - (void)setStyle:(long long)style forPartWithIdentifier:(NSString *)part;
-- (void)setAvoidanceFrame:(CGRect)frame;
 - (void)updateWithData:(id)data;
 - (id)initWithDate:(NSDate *)date;
 - (void)setDateEntry:(id)entry;

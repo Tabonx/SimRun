@@ -7,7 +7,6 @@
 #import <Foundation/Foundation.h>
 #import <copyfile.h>
 #import "hook.h"
-#import <objc/runtime.h>
 
 static NSString *const kSystem = @"SystemDataOnly-";
 

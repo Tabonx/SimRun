@@ -17,7 +17,6 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreAudio/AudioHardwareBase.h>
 #include <dlfcn.h>
-#include <mach/mach.h>
 #include <objc/runtime.h>
 #include <math.h>
 #include <os/lock.h>

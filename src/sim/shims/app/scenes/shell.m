@@ -5,7 +5,6 @@
 #import "../statusbar/statusbar.h"
 #import "../../../simshell/shell.h"
 #import <UIKit/UIKit.h>
-#import <objc/message.h>
 #import <objc/runtime.h>
 #include <dlfcn.h>
 #include <spawn.h>
@@ -48,7 +47,6 @@ extern CFTypeRef MGCopyAnswer(CFStringRef question);
 - (void)setStatusBarHeight:(double)height;
 - (void)setDefaultStatusBarHeight:(double)height forOrientation:(long long)orientation;
 - (void)setStatusBarAvoidanceFrame:(CGRect)frame;
-- (void)setStatusBarParts:(long long)parts;
 - (void)setSafeAreaInsetsPortrait:(UIEdgeInsets)insets;
 - (void)setSafeAreaInsetsPortraitUpsideDown:(UIEdgeInsets)insets;
 - (void)setSafeAreaInsetsLandscapeLeft:(UIEdgeInsets)insets;

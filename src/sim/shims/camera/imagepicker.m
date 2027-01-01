@@ -16,7 +16,6 @@
 @property(nonatomic) UIImagePickerControllerCameraCaptureMode cameraCaptureMode;
 @property(nonatomic) UIImagePickerControllerCameraFlashMode cameraFlashMode;
 @property(nonatomic) NSTimeInterval videoMaximumDuration;
-@property(nonatomic) UIImagePickerControllerQualityType videoQuality;
 @property(nonatomic, strong) SRCameraPickerViewController *cameraVC;
 @end
 
@@ -30,7 +29,6 @@
     _cameraCaptureMode = UIImagePickerControllerCameraCaptureModePhoto;
     _cameraFlashMode = UIImagePickerControllerCameraFlashModeAuto;
     _videoMaximumDuration = 600.0;
-    _videoQuality = UIImagePickerControllerQualityTypeMedium;
   }
   return self;
 }

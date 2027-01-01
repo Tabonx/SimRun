@@ -15,7 +15,6 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <dlfcn.h>
-#include <mach/mach.h>
 #include <xpc/xpc.h>
 #include "pboard.h"
 #import "app.h"

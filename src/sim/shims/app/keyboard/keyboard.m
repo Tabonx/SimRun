@@ -5,7 +5,6 @@
 #import "hook.h"
 #import "app.h"
 #include "scenes/scenes.h"
-#import <objc/message.h>
 #import <objc/runtime.h>
 #include <mach/mach.h>
 

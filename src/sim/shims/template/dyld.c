@@ -5,7 +5,6 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 const struct mach_header_64 *SimDyld(const void *caller) {
   const struct mach_header_64 *h = (const void *)((uintptr_t)caller & ~(uintptr_t)0xfff);

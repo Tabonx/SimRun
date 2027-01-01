@@ -2,7 +2,6 @@
 // run the system's apps and the app's extensions: they get the app's environment, xpcservices.dylib and app.dylib, and an
 // extension its data container.
 #import "common.h"
-#include <crt_externs.h>
 #include <dlfcn.h>
 
 extern int _launch_job_routine(uint64_t routine, xpc_object_t request, xpc_object_t *reply);

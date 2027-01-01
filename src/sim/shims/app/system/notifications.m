@@ -78,13 +78,12 @@ static void SRLoad(void) {
 // ---------------------------------------------------------------- permission
 static UNAuthorizationStatus SRStatus(void) {
   switch (SRTCCCurrentRight(kNotifications.service)) {
-    case SRTCCAllowed:
-    case SRTCCLimited:
-      return UNAuthorizationStatusAuthorized;
     case SRTCCDenied:
       return UNAuthorizationStatusDenied;
     case SRTCCUndetermined:
       return gOptions & UNAuthorizationOptionProvisional ? UNAuthorizationStatusProvisional : UNAuthorizationStatusNotDetermined;
+    default:
+      return UNAuthorizationStatusAuthorized;
   }
 }
 // Settings can allow or deny an app only once it has asked. `skyroom privacy` can before: as if it had asked for the usual.

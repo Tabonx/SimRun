@@ -26,9 +26,7 @@ void SRLocationTellState(BOOL foreground) {
 - (void)clearSimulatedLocations;
 - (void)setLocationSpeed:(double)metresPerSecond;
 - (void)setLocationInterval:(double)seconds;
-- (void)setLocationDistance:(double)metres;
 - (void)setLocationDeliveryBehavior:(uint8_t)behavior;
-- (void)setLocationRepeatBehavior:(uint8_t)behavior;
 - (void)appendSimulatedLocation:(id)location;
 - (void)startLocationSimulation;
 - (void)isSimulationRunningWithReply:(void (^)(BOOL running))reply;

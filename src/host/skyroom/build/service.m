@@ -1,8 +1,6 @@
 // Xcode's build service and what it is told. The two sides send each other a channel (64 bits), a length (32 bits) and
 // that many bytes of msgpack: a name and the message (SWBProtocol in github.com/swiftlang/swift-build).
 #import "build.h"
-#include <libproc.h>
-#include <signal.h>
 #include <spawn.h>
 #include <sys/socket.h>
 #include <sys/stat.h>

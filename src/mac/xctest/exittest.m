@@ -1,7 +1,6 @@
 // exittest.m: exit tests (docs/xctest.md), which XCTest refuses in any sandbox but the App Sandbox.
 #import "../mac.h"
 #include <dlfcn.h>
-#include <sandbox.h>
 
 extern int sandbox_check(pid_t process, const char *operation, int filter, ...);
 

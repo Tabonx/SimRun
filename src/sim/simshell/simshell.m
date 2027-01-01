@@ -2,7 +2,6 @@
 // answers to <file> (docs/scenes.md). SpringBoard keeps them in its code, per screen type, so this process loads
 // SpringBoard.framework and calls it. That takes a while: the scenes module runs it once per runtime and device.
 #import <Foundation/Foundation.h>
-#import <objc/message.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <dlfcn.h>
 #include <fcntl.h>

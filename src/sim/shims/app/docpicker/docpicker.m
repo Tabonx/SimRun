@@ -13,8 +13,6 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "hook.h"
 #import <objc/runtime.h>
-#import <objc/message.h>
-#include <mach/mach.h>
 #include <xpc/xpc.h>
 #include "docpicker.h"
 #import "app.h"
