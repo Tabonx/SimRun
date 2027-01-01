@@ -71,7 +71,6 @@ private let containerID = "iCloud.com.example.skyroom.mactest"
     ask("longLived") { "\(try await container.allLongLivedOperationIDs().count)" }
     ask("share") { "\(try await container.shareMetadata(for: URL(string: "https://www.icloud.com/share/0a1BcDeFgHiJkLmNoPqRsTuVw#Library")!))" }
     let modify = CKModifyRecordsOperation(recordsToSave: [CKRecord(recordType: "Movie", recordID: id)])
-    modify.qualityOfService = .background
     modify.modifyRecordsResultBlock = { result in
       Task { @MainActor in
         if case .failure(let error) = result {

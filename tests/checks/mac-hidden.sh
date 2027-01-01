@@ -33,7 +33,7 @@ xcrun --sdk macosx clang $TMP/front.m -framework AppKit -o $TMP/Front.app/Conten
 sed 's/Other/Front/; s/skyroom.other/skyroom.front/' $TMP/Other.app/Contents/Info.plist > $TMP/Front.app/Contents/Info.plist
 $TMP/Front.app/Contents/MacOS/Front & front=$!
 
-$TESTS/macwatch com.example.skyroom.mactest $TMP/watched $front & watcher=$!
+$TESTS/macwatch $SKYROOM_DATA/Containers/Data/Mac/Profiles/com.example.skyroom.mactest/$PROFILE $TMP/watched $front & watcher=$!
 trap 'kill $watcher $front 2> /dev/null; $register -u $TMP/Other.app; skyroom quit MacTest -p $PROFILE 2> /dev/null' EXIT
 until grep -q watching $TMP/watched 2> /dev/null; do kill -0 $watcher || fail "macwatch"; sleep 0.1; done
 key=$(sed -n 's/^watching //p' $TMP/watched)

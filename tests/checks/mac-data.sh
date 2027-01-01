@@ -52,13 +52,16 @@ is $PROFILE-3 "'read:', '$user_home/Library/Preferences'" "Operation not permitt
 is $PROFILE-3 "'read:', '$TMP'" "read"
 
 # nor does an installed copy of the app, or another profile, hear what it tells its widgets, or it them. What is macOS's, everybody does
-told=$id.told everybody=com.apple.skyroom.$PROFILE.told
-notifyutil -w $told -w $everybody > $TMP/heard & listener=$!
+told=$id.$$.told everybody=com.apple.skyroom.$$.told listens=$id.$$.listens   # every process on the Mac hears them, also this check in another checkout
+notifyutil -w $told -w $everybody -w $listens > $TMP/heard & listener=$!
 trap 'kill $listener 2> /dev/null; for p in $PROFILE $PROFILE-2 $PROFILE-3; do skyroom quit MacTest -p $p 2> /dev/null; done' EXIT
+until grep -q $listens $TMP/heard; do kill -0 $listener || fail "notifyutil"; notifyutil -p $listens > /dev/null; sleep 0.1; done
 for p in $PROFILE $PROFILE-2; do probe $p "'listen:', '$told'"; probe $p "'listen:', '$everybody'"; done
 notifyutil -p $told > /dev/null; probe $PROFILE "'tell:', '$told'"; probe $PROFILE "'tell:', '$everybody'"
-heard() { skyroom eval MacTest -p $1 "await sleep(300); return objc.send('Probe', 'heard').join()" 2>&1; }
-[[ $(heard $PROFILE) == $told,$everybody && $(heard $PROFILE-2) == $everybody && $(<$TMP/heard) == $told$'\n'$everybody ]] ||
+# the last one that is told comes after whatever else would
+heard() { skyroom eval MacTest -p $1 "const heard = () => objc.send('Probe', 'heard').join(); for (let i = 0; i < 200 && !heard().includes('$everybody'); i++) await sleep(50); return heard()" 2>&1; }
+for i in {1..100}; do grep -q $everybody $TMP/heard && break; sleep 0.1; done
+[[ $(heard $PROFILE) == $told,$everybody && $(heard $PROFILE-2) == $everybody && $(grep -v $listens $TMP/heard) == $told$'\n'$everybody ]] ||
   fail "heard $(heard $PROFILE), in another profile $(heard $PROFILE-2), outside $(<$TMP/heard)"
 
 # nor that the user has locked the Mac: AppKit would then give XCTest the application in place of each window
