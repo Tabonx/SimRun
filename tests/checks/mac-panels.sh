@@ -5,7 +5,7 @@
 # home, where the app writes nothing else.
 # check: covers=src/mac/input.m
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
-home=${TESTS:h}/panels-$PROFILE guarded=$SKYROOM_DATA/guarded/$PROFILE
+home=~/Library/Caches/skyroom-panels-$$ guarded=$SKYROOM_DATA/guarded/$PROFILE
 mkdir -p $home/v1.0 $home/notes $guarded
 trap 'skyroom quit MacTest -p $PROFILE 2> /dev/null; rm -rf $home $guarded' EXIT
 start() { skyroom run --detach --headless --mute -p $PROFILE $@ $APPS/MacTest.app > $TMP/out 2>&1 || fail "launch"; }
