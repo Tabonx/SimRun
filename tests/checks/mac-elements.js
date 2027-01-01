@@ -1,4 +1,4 @@
-// check: app=MacTest timeout=180
+// check: app=MacTest timeout=180 any-runtime
 // check: covers=src/mac/ax.m,src/mac/ui.m,src/mac/ticks.m,src/mac/hide.m,src/mac/platform.m,src/script/refs.m,src/script/js/,tests/apps/mactest/
 // What a script sees of a macOS app: whole snapshots of its screens (tests/apps/mactest/Screens.swift), its menu bar, and what isn't there.
 

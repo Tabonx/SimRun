@@ -1,4 +1,4 @@
-// check: app=MacTest timeout=240
+// check: app=MacTest timeout=240 any-runtime
 // check: covers=src/mac/input.m,src/mac/ax.m,src/mac/leave.m,src/mac/focus.m,src/mac/platform.m,src/script/js/,tests/apps/mactest/
 // What a script does in a macOS app, by what the app says came of it (tests/apps/mactest/Input.swift), and how an action fails that can't be done.
 

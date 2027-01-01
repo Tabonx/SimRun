@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check: any-runtime
 # Links between the Markdown files lead to a file and a heading that are there, and a file named in the code is there too.
 import os, re, subprocess, sys
 

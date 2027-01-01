@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: any-runtime
 # check: covers=src/host/skyroomd/interface/,src/host/skyroomd/crash/,src/host/skyroomd/hub/
 # The menu of the menu bar item: what needs the person comes first, which crashes do, and that looking at one
 # in the overview counts (docs/architecture.md).

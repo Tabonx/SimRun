@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: any-runtime
 # check: covers=src/host/skyroomd/run/,src/host/skyroomd/inspector/,src/host/skyroomd/server/runwindow.m,src/host/skyroomd/server/menus.m
 # check: covers=src/host/skyroomd/window.h,src/host/skyroomd/session/session,src/host/skyroomd/session/private.h,src/host/skyroomd/server/data.m,src/host/skyroomd/server/inspector.m
 # check: covers=src/host/skyroomd/session/mirrorwindow,src/host/skyroomd/session/inputview,src/host/skyroomd/session/stateview,src/host/skyroomd/session/recorder
