@@ -5,7 +5,7 @@
 #import <IOSurface/IOSurface.h>
 
 extern int SLSMainConnectionID(void);
-// One image of them all, without shadows, also of what is on no display, if one of them reaches onto a display.
+// One image of them all, without shadows, also of what is on no display. Some Macs give none if nothing of them is on one.
 extern CFArrayRef SLSHWCaptureWindowListInRect(int cid, const uint32_t *windows, int count, uint32_t options, CGRect rect);
 extern CFTypeRef CGImageGetProperty(CGImageRef image, CFStringRef key);
 extern const CFStringRef kCGImagePropertyIOSurface;

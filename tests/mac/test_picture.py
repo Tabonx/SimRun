@@ -233,7 +233,12 @@ class PictureTest(WindowTest):
             reply, _, _ = self.film(move + "objc.send(window, 'setStyleMask:', 0); await to(-3000); await sleep(1000); return app.snapshot()")
             self.assertIn('window "AppKit"', reply["value"])
             self.assertIn("on a display", reply["warnings"][0])
-            self.assertFails("none is on a display")
+            if skyroom("screenshot", *APP, self.path).returncode:   # not every Mac draws it
+                self.assertFails("none is on a display")
+            else:
+                picture, screen, box = self.picture(left="getByRole('radio', { name: 'Left' })")
+                self.assertEqual((picture.width, picture.height), (screen["width"] * screen["scale"], screen["height"] * screen["scale"]))
+                self.assertShows(picture, box["left"], screen["scale"])
 
     def test_a_film_that_needs_more_room_than_the_encoder_has(self):
         self.open("AppKit", "'appKit'")
