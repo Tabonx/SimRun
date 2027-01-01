@@ -4,6 +4,7 @@
 #include <signal.h>
 #include <libproc.h>
 #include <sys/wait.h>
+#include <sys/xattr.h>
 #include <uuid/uuid.h>
 #include "skyroomd_proto.h"
 
@@ -13,6 +14,14 @@ static const NSTimeInterval kReportWait = 20, kReportWaitKilled = 3, kReportWait
 
 static NSString *ReportsDirectory(void) {
   return [@(skyroomd_home()) stringByAppendingPathComponent:@"Library/Logs/DiagnosticReports"];
+}
+
+// An .ips file: a line of JSON, then the report as JSON. nil while it is still being written.
+static NSDictionary *Report(NSString *file) {
+  NSString *all = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
+  NSRange eol = [all rangeOfString:@"\n"];
+  NSData *body = eol.length ? [[all substringFromIndex:NSMaxRange(eol)] dataUsingEncoding:NSUTF8StringEncoding] : nil;
+  return body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
 }
 
 static NSString *LastLines(NSString *s, NSUInteger n) {
@@ -65,27 +74,34 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
 - (NSString *)explanationWithDetails:(NSMutableDictionary *)details {
   NSString *output = self.logPath ? [NSString stringWithContentsOfFile:self.logPath encoding:NSUTF8StringEncoding error:nil] : nil;
   NSString *path = nil, *why;
-  NSDictionary *report = [self findReport:&path];
+  NSArray *trace = nil;
+  NSDate *now = [NSDate date];
+  NSDictionary *report = [self findReport:&path], *earlier;
+  int status = self.status;
+  BOOL refused = !report && _handled;
+  earlier = refused ? [self reportMarkedSince:now path:&path] : nil;
   if (report) {
-    NSArray *trace = nil;
     why = [NSString stringWithFormat:@"%@\nfull report: %@", [self describe:report backtrace:&trace], path];
     details[@"backtrace"] = trace;
     details[@"why"] = Gist(report);
     details[@"where"] = Place(report);
     details[@"report"] = path;
+  } else if (earlier) {   // only said here: nothing proves that it is the same crash
+    why = [NSString stringWithFormat:@"macOS wrote no report of this crash, as it has %lu for this executable name. Most likely it is the same as this earlier one:\n%@\n"
+                                     @"full report of the earlier one: %@", (unsigned long)kMacKeeps, [self describe:earlier backtrace:&trace], path];
   } else {
-    why = [@"macOS wrote no crash report for it" stringByAppendingString:_handled
-        ? [NSString stringWithFormat:@", maybe because it stops at %lu for one executable name (they are in ~/Library/Logs/DiagnosticReports). "
-                                     @"It writes them again for a copy of the app whose executable has another name", (unsigned long)kMacKeeps] : @""];
+    why = [@"macOS wrote no crash report for it" stringByAppendingString:refused
+        ? [NSString stringWithFormat:@". It %@drops some when several processes crash at once, and it stops at %lu for one executable name, deleted ones included. "
+                                     @"Then it writes them again for a copy of the app whose executable has another name",
+                                     WTERMSIG(status) == SIGKILL ? @"makes none of a process that another one killed, " : @"", (unsigned long)kMacKeeps] : @""];
   }
   details[@"explanation"] = why;
-  int status = self.status;
   return [NSString stringWithFormat:@"%@%@ (pid %d) crashed: %s\n%@\n%@", self.title,
           self.bundleID ? [NSString stringWithFormat:@" [%@]", self.bundleID] : @"", self.pid, strsignal(WTERMSIG(status)), why,
           output.length ? [NSString stringWithFormat:@"\nlast output:\n%@\n", LastLines(output, kLines)] : @""];
 }
 
-// ---------------------------------------------------------------- the crash report (.ips: a line of JSON, then JSON)
+// ---------------------------------------------------------------- the crash report
 // The processes that write reports, one per crash: half a second on an idle Mac, 40 s on a busy one.
 static NSSet<NSNumber *> *ReportWriters(void) {
   NSMutableSet *writers = [NSMutableSet set];
@@ -153,11 +169,8 @@ static NSSet<NSNumber *> *ReportWriters(void) {
         [others addObject:name];
         continue;
       }
-      NSString *all = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
-      NSRange eol = [all rangeOfString:@"\n"];
-      NSData *body = eol.length ? [[all substringFromIndex:NSMaxRange(eol)] dataUsingEncoding:NSUTF8StringEncoding] : nil;
-      NSDictionary *d = body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
-      if (!d) {   // still being written, and ours may be the last one that macOS writes
+      NSDictionary *d = Report(file);
+      if (!d) {   // ours may be the last one that macOS writes
         unfinished = YES;
         if ([name hasPrefix:[self.executable.lastPathComponent stringByAppendingString:@"-"]]) {
           until = [until laterDate:[[NSDate dateWithTimeIntervalSinceNow:kReportWaitKilled] earlierDate:[now dateByAddingTimeInterval:kReportWait]]];
@@ -173,6 +186,34 @@ static NSSet<NSNumber *> *ReportWriters(void) {
     }
   }
   return nil;
+}
+
+// At its limit macOS saves a crash with a backtrace that it doesn't have yet in place of one that it has twice. Of any other it only marks
+// the report that it has. nil if it has marked two, for one is then of another process, or if that one died of another signal.
+- (NSDictionary *)reportMarkedSince:(NSDate *)crash path:(NSString **)path {
+  int status = self.status;
+  NSString *dir = ReportsDirectory(), *program = self.executable.lastPathComponent;
+  NSString *signal = [NSString stringWithFormat:@"SIG%s", sys_signame[WTERMSIG(status)]].uppercaseString;
+  NSDictionary *found = nil;
+  for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
+    NSString *file = [dir stringByAppendingPathComponent:name];
+    struct stat s;
+    if (![name hasPrefix:[program stringByAppendingString:@"-"]] || stat(file.fileSystemRepresentation, &s) ||
+        s.st_ctimespec.tv_sec + s.st_ctimespec.tv_nsec / 1e9 < crash.timeIntervalSince1970 || getxattr(file.fileSystemRepresentation, "Multiple", NULL, 0, 0, 0) < 0) {
+      continue;
+    }
+    NSDictionary *d = Report(file);
+    NSString *its = d[@"exception"][@"signal"] ?: @"SIGKILL";   // EXC_GUARD has none, and a wrong signature "SIGKILL (Code Signature Invalid)"
+    if (![d[@"procName"] isEqual:program] || ![its hasPrefix:signal]) {
+      continue;
+    }
+    if (found) {
+      return nil;
+    }
+    found = d;
+    *path = file;
+  }
+  return found;
 }
 
 // The longest of what dyld, Swift or the frameworks said when they ended it, else the kind of bad access. Often nothing.

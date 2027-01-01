@@ -175,6 +175,15 @@ class Server:
                 os.kill(pid, signal.SIGKILL)
         return stopped, [f'{pid} {command}' for pid, command in left.items()]
 
+    def forget_crashes(self):
+        """Deletes macOS's reports of the crashes that it had, and no other: one it only cites is of another process."""
+        log = read(self.env['SKYROOMD_LOG'])
+        crashed = re.findall(r'\(pid (\d+)\) crashed: ', log)
+        for report in re.findall(r'(?m)^full report: (\S+\.ips)$', log):
+            pid = re.search(r'"pid" : (\d+)', read(report))
+            if pid and pid[1] in crashed:
+                os.remove(report)
+
 
 class Runner:
     def __init__(self, runtime):
@@ -283,6 +292,7 @@ class Runner:
             result = UNDECIDED
         if server is not self.shared:
             stopped, left = server.stop()
+            server.forget_crashes()
             if not stopped and result == 'ok':
                 result, why = UNDECIDED, NOT_STOPPED
             elif left and result == 'ok':
@@ -350,6 +360,7 @@ class Runner:
     def close(self):
         self.end_all()
         stopped = self.shared.stop()
+        self.shared.forget_crashes()
         for log in glob.glob(os.path.join(self.tmp, '*', '*', 'hooks.log')):
             self.hooks.update(tail(log, 1000000))
         if os.path.exists(self.shared.env['SKYROOMD_LOG']):

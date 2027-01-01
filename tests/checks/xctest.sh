@@ -144,7 +144,6 @@ skipped TogetherTests/crashesOnce()" --jobs 3 -o LegacyTests/testPasses -o Legac
 together=(-v --only TogetherTests/runsMeanwhile)
 # macOS keeps the reports of 25 crashes for one name
 host=$work/Host$$.app
-trap 'rm -f ~/Library/Logs/DiagnosticReports/Host'$$'-*.ips' EXIT
 ditto build/xctest/SUI.app $host && mv $host/SUI $host/Host$$ && plutil -replace CFBundleExecutable -string Host$$ $host/Info.plist && codesign -s - -f $host 2> /dev/null
 CRASH_TOGETHER=once skyroom test -p $PROFILE $together --only TogetherTests/crashesOnce $host > $work/once 2> $work/told
 [[ $(grep -c "Test run started" $work/once) == 3 ]] || fail "how often tests run again that don't crash again"
@@ -163,6 +162,14 @@ CRASH_TOGETHER=cut skyroom test -p $PROFILE --only CutTests $host > $work/cut 2>
 grep -q "✗ CutTests/cases(n:) failed" $work/cut && grep -q "^3 tests: 0 passed, 3 failed" $work/cut || fail "a test that others' crashes stopped between its cases"
 CRASH_TOGETHER=timer check "a crash in what another test's run loop called" 1 "crashed RunLoopTests/startsATimerThatCrashes()
 passed RunLoopTests/runsTheRunLoop()" --only RunLoopTests $host
+cp $TESTS/crashtest $work/Host$$
+for (( try = 1; try <= 40; try++ )); do skyroom run $work/Host$$ segv 2>&1 | grep -q "macOS wrote no report of this crash" && break; done
+for (( try = 1; try <= 5; try++ )); do   # now and then macOS takes an equal crash for a new one and does save it
+  CRASH_TOGETHER=here skyroom test -p $PROFILE $together --only TogetherTests/crashes $host > $work/beyond 2> $work/told
+  grep -q "macOS wrote no report of this crash, as it has 25" $work/beyond && break
+done
+(( try <= 5 )) && grep -q "✗ TogetherTests/crashes() crashed" $work/beyond || fail "why a crash has no report"
+[[ $(grep -c "Test run started" $work/beyond) == 3 ]] || fail "a test named by the report of an earlier crash"
 skyroom test -p $PROFILE --only DeadlyTests/test1Crashes $bundle | grep -q "UnitTests.swift:[0-9]*: Fatal error: crash on purpose" || fail "what a crashed test printed"
 CRASH_LATE=1 skyroom test -p $PROFILE --only DeadlyTests/test1Crashes $bundle > $work/late & late=$!
 until skyroom list | grep -q $PROFILE; do sleep 0.05; done
@@ -186,8 +193,7 @@ watch() {
 # macOS apps: hidden, and in a folder that macOS guards from a copy. A folder of the data directory stands for one, as nobody is asked about it
 if part mac; then
 mac=build/xctest/mac
-trap 'kill $watchers 2> /dev/null; rm -rf $SKYROOM_DATA/guarded/$PROFILE; for app in MacTest xctest; do for p in $PROFILE $PROFILE-2; do
-  skyroom crash $app -p $p 2> /dev/null; done; done | sed -n "s/^ *full report: //p" | while read -r report; do rm -f $report; done' EXIT
+trap 'kill $watchers 2> /dev/null; rm -rf $SKYROOM_DATA/guarded/$PROFILE' EXIT
 watch com.example.skyroom.mactest xctest
 mac_own="$own
 skipped DeadlyTests/test2Hangs()

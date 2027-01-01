@@ -18,6 +18,7 @@ extern char **environ;
 @property BOOL began, ended;   // the test plan did
 @property(copy) NSString *error;
 @property(copy) NSString *crash;   // what macOS says about it, with the backtrace
+@property BOOL hasReport;          // else the backtrace may be of another crash
 @property BOOL timedOut;
 @property(readonly) NSMutableDictionary<NSString *, NSMutableDictionary *> *running;   // started, not finished
 @property(readonly) NSMutableArray<NSString *> *order;                                 // running's keys, oldest first
@@ -50,7 +51,7 @@ extern char **environ;
 // The one that was running when the process died, or whose code crashed: nil if that can't be told. What a run loop calls may be another
 // test's than the one that runs the loop.
 - (NSString *)culprit {
-  NSString *crashed = [self.crash componentsSeparatedByString:@"CFRunLoopRun"].firstObject;
+  NSString *crashed = self.hasReport ? [self.crash componentsSeparatedByString:@"CFRunLoopRun"].firstObject : nil;
   NSArray *named = self.order.count == 1 ? self.order : [self.order filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *test, id b) {
     NSString *symbol = [NSRegularExpression escapedPatternForString:[test stringByReplacingOccurrencesOfString:@"/" withString:@"."]];
     return crashed && [crashed rangeOfString:[@"(?<![\\w.])" stringByAppendingString:symbol] options:NSRegularExpressionSearch].length;
@@ -388,6 +389,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
       NSDictionary *msg = Receive(server);
       pid = [msg[@"pid"] intValue] ?: pid;
       launch.crash = msg[@"crash"] ?: launch.crash;
+      launch.hasReport |= [msg[@"hasReport"] boolValue];
       if (msg[@"exit"]) {
         launch.status = [msg[@"exit"] intValue];
         alive = NO;

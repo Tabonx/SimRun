@@ -2,16 +2,25 @@
 #import <Foundation/Foundation.h>
 #include <crt_externs.h>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <spawn.h>
 #include <xpc/xpc.h>
 
 void xpc_connection_enable_sim2host_4sim(xpc_connection_t);
+int guarded_open_np(const char *, const uint64_t *, unsigned, int, ...);
 
 __attribute__((noinline)) static void ReadNull(volatile int *p) {
   printf("%d\n", *p);
 }
 __attribute__((noinline)) static void Throw(void) {
   [NSException raise:@"CrashTestException" format:@"thrown on purpose"];
+}
+
+// The kernel kills a process that closes a file that it has guarded against that.
+__attribute__((noinline)) static void CloseGuarded(void) {
+  uint64_t guard = 1;
+  close(guarded_open_np("/dev/null", &guard, 3, O_RDONLY | O_CLOEXEC));
+  puts("closed");
 }
 
 // What the Mac's Metal gets of an app that is killed while it connects: a second connection of a process whose first one
@@ -47,6 +56,9 @@ int main(int argc, char **argv) {
     }
     if ([how isEqualToString:@"throw"]) {
       Throw();
+    }
+    if ([how isEqualToString:@"guard"]) {
+      CloseGuarded();
     }
     if ([how isEqualToString:@"kill"]) {
       kill(getpid(), SIGKILL);
