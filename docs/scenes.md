@@ -52,7 +52,7 @@ The first three are in `shims/app/backboard/`.
 | `BKSDisplayServicesStart` | the app exits: "unable to communicate with backboardd" | interposed: `GSSetMainScreenInfo`, returns true |
 | the notify state `com.apple.backboardd.backlight.changed` | reads 0, backlight off: on iOS 26.5 almost no animation is drawn | set to 100 |
 | `com.apple.backboard.hid-services.xpc` | `BKSHIDEventDeliveryManager` asserts without an endpoint. `BKSHIDEventObserver` exits when the endpoint is invalid | an anonymous listener in the app that swallows everything |
-| LaunchServices for `UTType` | a drag crashes in `-[UTType conformsToType:nil]`, a JPEG is no image | types from the runtime's and the app's declarations (`common/types.m`) |
+| LaunchServices for `UTType` | a drag crashes in `-[UTType conformsToType:nil]`, a JPEG is no image and `UIImage` can't be read from an item provider | types from the runtime's and the app's declarations (`common/types.m`) |
 | `com.apple.runningboard` | `acquireAssertion:` sleeps and tries again for 100 ms on the main thread | fails at once |
 
 Missing without harm: logd, diagnosticd, iohideventsystem, fontservicesd, uiintelligencesupport, the shell endpoint (UIKit's

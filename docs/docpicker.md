@@ -9,8 +9,8 @@ pick`. On iOS the picker is a shell: its UI is an extension that PlugInKit finds
 - The docpicker module gives the picker a plain empty sheet and asks the server to choose (`com.tabonx.skyroom.docpicker`). Then it does
   the extension's work: imports are copied into `tmp/<bundle id>-Inbox`, exports copied or moved. The URLs go to the picker's own
   method, so UIKit tells the delegate.
-- Types that conform to `public.directory` but not to `com.apple.package` choose folders. For the app's own types the panel allows
-  their filename extensions.
+- Types that conform to `public.directory` but not to `com.apple.package` choose folders. For the app's own types and for
+  dynamic ones the panel allows their filename extensions.
 - Several files are exported into a folder, under numbered names if one is taken. Only the save panel for one file asks before it
   replaces.
 - A confined app gets sandbox extensions with the paths.

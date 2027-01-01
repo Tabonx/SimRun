@@ -110,7 +110,7 @@ $(eval $(call shim,linkd,,-framework Foundation))
 # sharingd, which would look for extensions without an end
 $(eval $(call shim,sharingd,,-framework Foundation))
 # contactsd and assetsd: what they would ask tccd
-$(eval $(call shim,tccd,$(COMMON) $(SIM)/common/types.m,-framework Foundation -framework UniformTypeIdentifiers))
+$(eval $(call shim,tccd,$(COMMON) $(SIM)/common/types.m,-framework Foundation -framework UniformTypeIdentifiers -framework MobileCoreServices))
 # webinspectord: the socket launchd_sim would give it
 $(eval $(call shim,webinspectord,,-framework Foundation))
 

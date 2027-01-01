@@ -47,3 +47,11 @@ ln -s $from $TMP/other
 skyroom pick PickerTest -p $PROFILE "$TMP/other/PickerTest export.txt" || fail "the export can't be answered"
 [[ -s "$from/PickerTest export.txt" ]] || fail "a file saved in place of itself is gone"
 skyroom quit PickerTest -p $PROFILE
+
+# types that only the extension tells
+touch $TMP/a.foozz $TMP/a.other $TMP/a.mp4
+PICKERTEST=open skyroom run --detach -p $PROFILE $APPS/PickerTest.app || fail "PickerTest doesn't launch again"
+skyroom pick PickerTest -p $PROFILE $TMP/a.other 2> /dev/null && fail "a picker takes a file of another type"
+skyroom pick PickerTest -p $PROFILE $TMP/a.mp4 2> /dev/null && fail "a picker for audio takes a video"
+skyroom pick PickerTest -p $PROFILE $TMP/a.foozz || fail "a picker refuses a file of a type that nobody declares"
+skyroom quit PickerTest -p $PROFILE
