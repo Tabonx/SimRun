@@ -31,10 +31,9 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
 
 // The exception that ended the app, as the app printed it: macOS's report has neither its reason nor the managed frames of .NET.
 static NSString *Uncaught(NSString *output) {
-  NSString *pattern = @"^(?:.*?(?=\\*\\*\\* Terminating app due to uncaught exception )|Unhandled exception[.:]\\s+)"
+  NSString *pattern = @"^(?:.*?(?=\\*\\*\\* Terminating app due to uncaught exception )|Unhandled Exception:\\n|Unhandled exception\\. )"
                       @"(.+(?:\\n(?!\\*\\*\\* |\\d{4}-\\d\\d-\\d\\d |\\n).*){0,60})";
-  NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern
-      options:NSRegularExpressionAnchorsMatchLines | NSRegularExpressionCaseInsensitive error:nil];
+  NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionAnchorsMatchLines error:nil];
   NSTextCheckingResult *last = output ? [re matchesInString:output options:0 range:NSMakeRange(0, output.length)].lastObject : nil;
   return last ? [output substringWithRange:[last rangeAtIndex:1]] : nil;
 }

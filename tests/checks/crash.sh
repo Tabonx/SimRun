@@ -50,10 +50,12 @@ uncaught() {   # <how it crashes> <why>: what the app printed about its exceptio
   has "\"why\":\"$2" "skyroom run --json after $1"
 }
 uncaught throw "*** Terminating app due to uncaught exception 'CrashTestException', reason: 'thrown on purpose'"
-uncaught managed "System.InvalidOperationException: thrown on purpose"
-has "\"where\":\"$name:42\"" "skyroom run --json after managed"
+for runtime in mono coreclr; do
+  uncaught $runtime "System.InvalidOperationException: thrown on purpose"
+  has "\"where\":\"$name:42\"" "skyroom run --json after $runtime"
+done
 skyroom crash $name -p $PROFILE > $TMP/err
-has "   at Library.Call()" "skyroom crash after managed"
+has "   at Library.Call()" "skyroom crash after coreclr"
 
 skyroom run $TMP/$name kill 2> $TMP/err
 (( $? == 137 )) || fail "exit status after SIGKILL"
