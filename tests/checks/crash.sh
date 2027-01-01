@@ -43,6 +43,18 @@ for text in "'CrashTestException', reason: 'thrown on purpose'" "the exception w
   has $text "skyroom run"
 done
 
+uncaught() {   # <how it crashes> <why>: what the app printed about its exception, as macOS's report doesn't have it
+  skyroom run --json --detach -p $PROFILE $TMP/$name $1 > $TMP/err 2>&1
+  (( ++runs ))
+  reports+=($(sed -n 's/.*"report":"\([^"]*\)".*/\1/p' $TMP/err))
+  has "\"why\":\"$2" "skyroom run --json after $1"
+}
+uncaught throw "*** Terminating app due to uncaught exception 'CrashTestException', reason: 'thrown on purpose'"
+uncaught managed "System.InvalidOperationException: thrown on purpose"
+has "\"where\":\"$name:42\"" "skyroom run --json after managed"
+skyroom crash $name -p $PROFILE > $TMP/err
+has "   at Library.Call()" "skyroom crash after managed"
+
 skyroom run $TMP/$name kill 2> $TMP/err
 (( $? == 137 )) || fail "exit status after SIGKILL"
 has "crashed: Killed" "skyroom run"

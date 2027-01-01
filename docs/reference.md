@@ -106,8 +106,8 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
   `osanalyticshelper`, a process of its own. Beyond that it saves a crash with a new backtrace in place of one that it has
   twice, and only marks the report that it has of any other. SkyRoom shows that one and says so. If there is none, run the app under
   another name, or under lldb.
-- An exception is shown where it was thrown. Its reason is on the app's stderr, as macOS's report leaves it out for Simulator
-  processes.
+- An exception is shown where it was thrown. Its reason, and the managed frames of .NET, are taken from the app's log, as macOS's report
+  leaves them out for Simulator processes. So `run` without `--detach`, whose app writes to the terminal, has them only there.
 - What the app writes with `Logger` and `os_log` is in its log too (`src/log/log.m`), a message up to about 32 KB, where libtrace cuts it.
   The frameworks' own goes nowhere in an iOS app, as there is no logd, and to the Mac's log in a macOS app. `OS_ACTIVITY_TOOLS_PRIVACY`,
   which SkyRoom sets, has libtrace write out private values, in the Mac's log too, as when Xcode runs an app.
