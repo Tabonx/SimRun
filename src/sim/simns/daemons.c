@@ -64,13 +64,14 @@ static int allowed(const char *label, const daemon_spec_t *spec) {
   }
   return 0;
 }
-// SIMNS_DAEMON_INSERT ("label=lib[:lib],label=lib"): the libraries a daemon gets as its DYLD_INSERT_LIBRARIES, or NULL
+// SIMNS_DAEMON_INSERT ("label=lib[:lib],*=lib"): the libraries a daemon gets as its DYLD_INSERT_LIBRARIES, or NULL
 static char *daemon_insert(const char *label) {
   const char *list = getenv("SIMNS_DAEMON_INSERT");
   size_t n = strlen(label);
   for (const char *p = list; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL) {
-    if (!strncmp(p, label, n) && p[n] == '=') {
-      const char *v = p + n + 1, *end = strchr(v, ',');
+    size_t name = strcspn(p, "=");
+    if ((name == n && !strncmp(p, label, n)) || !strncmp(p, "*=", 2)) {
+      const char *v = p + name + 1, *end = strchr(v, ',');
       char *out;
       asprintf(&out, "DYLD_INSERT_LIBRARIES=%.*s", (int)(end ? end - v : strlen(v)), v);
       return out;
