@@ -63,7 +63,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `devices` | `devices`: `name`, `identifier`, `width`, `height` (pixels), `scale`, `default` |
 | `openurl`, `push`, `notifications tap` | an app, if it was launched for it |
 | `notifications` | `permission`, `badge`, `pending` and `delivered`: `id`, `title`, `body`, `next` or `date` |
-| `privacy` | each service: `allowed`, `denied`, `limited`, `not asked` or `only while in use` |
+| `privacy` | each service: `allowed`, `denied`, `limited`, `write-only`, `not asked` or `only while in use` |
 | `status` | `running`, `app` (the SkyRoom.app this `skyroom` belongs to), `pid`, `runtime`, `appCount`, `misfits`: by system, the methods SkyRoom couldn't replace there since it started, each after the part of `src` that wanted to |
 
 - **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `platform`, `device`, `runtime`, `headless`, `ready`,

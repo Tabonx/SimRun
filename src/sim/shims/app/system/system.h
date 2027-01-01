@@ -39,6 +39,9 @@ SR_HIDDEN BOOL SRIsAssociated(NSString *service, NSString *host);   // links.m: 
 #define SR_NOTIFICATIONS_SERVICE "SkyRoomNotifications"
 SR_HIDDEN void SRNotificationsStart(void);
 SR_HIDDEN void SRPrivacyStart(void);
+#define SR_CALENDAR_SERVICE "kTCCServiceCalendar"
+#define SR_REMINDERS_SERVICE "kTCCServiceReminders"
+SR_HIDDEN void SREventsStart(void);
 SR_HIDDEN void SRInstalledStart(void);
 SR_HIDDEN void SRIconsStart(void);
 SR_HIDDEN void SRLocationStart(void);

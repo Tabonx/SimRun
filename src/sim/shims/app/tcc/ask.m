@@ -42,11 +42,14 @@ static xpc_connection_t Daemon(NSString *service) {
   return gConnection;
 }
 
-static xpc_object_t Question(NSString *service) {
+static xpc_object_t Question(const SRTCCService *service) {
   xpc_object_t message = xpc_dictionary_create(NULL, NULL, 0), subject = xpc_dictionary_create(NULL, NULL, 0);
   xpc_dictionary_set_uint64(subject, "TCCD_MSG_CREDENTIAL_AUTHENTICATOR_TYPE_KEY", 0);
   xpc_dictionary_set_string(message, "function", "TCCAccessRequest");
-  xpc_dictionary_set_string(message, "service", service.UTF8String);
+  xpc_dictionary_set_string(message, "service", service->service);
+  if (service->wanted) {
+    xpc_dictionary_set_uint64(message, "desired_auth_value", service->wanted);
+  }
   xpc_dictionary_set_string(message, "TCCD_MSG_ID", "skyroom");
   xpc_dictionary_set_uint64(message, "TCCD_MSG_SPI_VERSION", 2);
   xpc_dictionary_set_uint64(message, "TCCD_MSG_REQUEST_TYPE_KEY", 0);
@@ -54,7 +57,8 @@ static xpc_object_t Question(NSString *service) {
   return message;
 }
 
-void SRTCCAskUser(NSString *service, xpc_object_t message, SRTCCDone answer) {
+void SRTCCAskUser(const SRTCCService *service, xpc_object_t message, SRTCCDone answer) {
+  NSString *name = @(service->service);
   SRSpringBoardAsks(YES);
   SRTCCDone done = ^(SRTCCRight right, xpc_object_t reply) {
     SRSpringBoardAsks(NO);
@@ -62,9 +66,9 @@ void SRTCCAskUser(NSString *service, xpc_object_t message, SRTCCDone answer) {
   };
   SRSpringBoardAsk(@"ready", @{}, ^(id value, NSString *error) {
     dispatch_async(Queue(), ^{
-      xpc_connection_t daemon = error ? NULL : Daemon(service);
+      xpc_connection_t daemon = error ? NULL : Daemon(name);
       if (!daemon) {
-        fprintf(stderr, "[tcc] can't ask for %s: %s\n", service.UTF8String, error.UTF8String ?: "tccd didn't start");
+        fprintf(stderr, "[tcc] can't ask for %s: %s\n", service->service, error.UTF8String ?: "tccd didn't start");
         done(SRTCCDenied, NULL);
         return;
       }
@@ -72,7 +76,7 @@ void SRTCCAskUser(NSString *service, xpc_object_t message, SRTCCDone answer) {
         BOOL answered = xpc_get_type(reply) == XPC_TYPE_DICTIONARY;
         SRTCCRight right = answered ? (SRTCCRight)xpc_dictionary_get_uint64(reply, "auth_value") : SRTCCDenied;
         if (right != SRTCCUndetermined) {
-          [gAnswered addObject:service];
+          [gAnswered addObject:name];
         }
         done(right, answered ? reply : NULL);
       });

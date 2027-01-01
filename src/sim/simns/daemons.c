@@ -218,7 +218,8 @@ void daemon_checkin(ns_t *n, const char *name, mach_port_t r) {
   }
 }
 // Daemons that keep something for each app where apps have a container for each profile. One of its own starts for a
-// container that has a file `on` in its directory (common/store.m), which is its home; the others share one.
+// container that has a file `on` in its directory (common/store.m), which is its home; the others share one, or have none
+// if it is ContainerOnly, which needs no such file.
 // A directory is of one runtime: another's daemon can't read its databases.
 static char *container_home(const daemon_t *d, const ns_t *n) {
   if (!n->home || !d->spec->home || (d->spec->flags & RuntimeHome)) {
@@ -227,7 +228,7 @@ static char *container_home(const daemon_t *d, const ns_t *n) {
   char *home, *on;
   asprintf(&home, "%s/%s/%s", n->home, d->spec->home, getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "");
   asprintf(&on, "%s/on", home);
-  int missing = access(on, F_OK);
+  int missing = d->spec->flags & ContainerOnly ? mkpath_np(home, 0700) && access(home, F_OK) : access(on, F_OK);
   free(on);
   if (missing) {
     free(home);
@@ -240,7 +241,7 @@ static daemon_t *daemon_for(ns_t *n, const char *name) {
   ns_t *c = n->home ? n : n->outer;
   char *home = shared && c ? container_home(shared, c) : NULL;
   if (!home) {
-    return shared;
+    return shared && shared->spec->flags & ContainerOnly ? NULL : shared;
   }
   free(home);
   daemon_t *own = daemon_in(c, name);
@@ -339,19 +340,20 @@ static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDa
   while (d->env[ne]) {
     ne++;
   }
-  char **env = calloc(nb + ne + 6, sizeof(char *));
-  char *own[3] = {0};
+  char **env = calloc(nb + ne + 7, sizeof(char *));
+  char *own[4] = {0};
   char *home = container_home(d, d->ns);
   if (home) {
     own[0] = variable("CFFIXED_USER_HOME", home);
     own[1] = variable("HOME", home);
     own[2] = variable("SKYROOM_CONTAINER", d->ns->home);
+    own[3] = d->spec->flags & ContainerOnly ? variable("SIMULATOR_SHARED_RESOURCES_DIRECTORY", home) : NULL;   // calaccessd's
     free(home);
   } else if (d->spec->flags & RuntimeHome) {
     own[0] = securityd_home(d->spec->home);
   }
   int k = 0;
-  while (k < 3 && own[k]) {
+  while (k < 4 && own[k]) {
     env[k] = own[k];
     k++;
   }
@@ -389,7 +391,7 @@ static void launch_daemon(daemon_t *d, const char *name) {   // caller holds gDa
   posix_spawnattr_destroy(&attr);
   free(env);
   free(insert);
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     free(own[i]);
   }
   if (r) {

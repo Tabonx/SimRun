@@ -3,7 +3,7 @@
 #import <Foundation/Foundation.h>
 #include <xpc/xpc.h>
 
-typedef enum { SRTCCDenied = 0, SRTCCUndetermined = 1, SRTCCAllowed = 2, SRTCCLimited = 3 } SRTCCRight;   // as tccd's auth_value has them
+typedef enum { SRTCCDenied = 0, SRTCCUndetermined = 1, SRTCCAllowed = 2, SRTCCLimited = 3, SRTCCWriteOnly = 4 } SRTCCRight;   // as tccd's auth_value has them
 
 // Answers whether an app may use `service` (kTCCServicePhotos...), by calling `done` once, on any thread. `ask`: the
 // user would be asked if they haven't been yet. `message` is the question as tccd gets it, and `reply`, or NULL, what a

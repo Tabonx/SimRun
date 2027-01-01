@@ -14,6 +14,7 @@ speaks the daemon's XPC protocol (`SRStandInFor` in `services.m`), so the framew
 | locationd | the runtime's | needs few answers of others, which `locationd.dylib` gives |
 | storekitd | the runtime's, one per profile that tests purchases | needs an app's record (`storekitd.dylib`) and its XPC service |
 | contactsd, assetsd | the runtime's | need only tccd's consent and the types of files |
+| calaccessd, remindd | the runtime's, one of each per app container that uses EventKit | need tccd's answers, and would share their data between all apps and profiles |
 | sharingd | the runtime's | `sharingd.dylib` ends its endless search for other apps' extensions |
 | SharingUIService, SafariViewService | their views, in the app | are apps that SpringBoard would host in the app's window |
 | usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard |
@@ -72,6 +73,8 @@ A Simulator process can read the identifiers of the Mac: in the Simulator Mobile
 ## Permissions
 
 - They are in the app's container, but for the location's, which is locationd's and the same in all profiles.
+- EventKit's questions come to tccd from calaccessd, so the app itself asks first (`events.m`) and calaccessd is told the answer
+  (`tccd.dylib`).
 - The camera and the microphone also need SkyRoom's own permission on the Mac.
 - An app of the system has those of them that its entitlements say (`com.apple.private.tcc.allow`), without asking.
 
@@ -179,5 +182,7 @@ iOS 27.2, measured with the same app.
 - The App Store's own sheets and a promoted purchase are untested. No dialog confirms a purchase.
 - iCloud but the key-value store. `ubiquityIdentityToken` is nil.
 - The system's pickers for photos and contacts, limited access to photos without SpringBoard, removing photos.
+- Calendars and reminders of other apps: each app has only its own. Accounts, subscribed calendars, birthdays and alarms.
+- EventKitUI's screens run in the app, so unlike on iOS they need the app to have the permission.
 - Other apps in the share sheet, AirDrop and share extensions.
 - An https callback of `ASWebAuthenticationSession` is untested.
