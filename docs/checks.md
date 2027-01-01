@@ -5,6 +5,7 @@ make check                                  # build everything, then run every c
 make check SLOW=1                           # the slow ones too
 make check CHECK="keychain apps"            # only these; a name that is no check picks those that contain it, as "mac-" does
 make check CHANGED=1                        # only those that the changes since origin/main can break, uncommitted ones too
+make check MAC=0                            # none of those that start macOS apps
 make check RUNTIME=27.2,26.5                # on other installed iOS runtimes (a version or build), side by side
 make check JOBS=2                           # at most this many at a time
 make check CHECK=home REPEAT=10             # ten times in a row, to tell a flaky check from a broken one
@@ -29,6 +30,10 @@ If they stay undecided, the server is broken.
 
 All runs on a Mac share its slots, one for each core and at most one for every 2 GB of memory, and a check takes one. So two
 suites at once take longer instead of failing. A check's time limit starts when it has its slot.
+
+Only one run on a Mac starts macOS apps at a time, because these share the Mac's shortcuts, menus and windows. Checks with the
+option `macos` wait for those of another run, and the output names its checkout. The other checks go on meanwhile, and the
+checks of one run don't wait for each other.
 
 `tools/check-on <host>` runs this checkout's checks on another Mac that you reach with ssh, uncommitted changes too. What
 follows `--` runs here at the same time, and the results of both come at the end:
@@ -106,6 +111,7 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 | `parts=a,b` | `.sh`, `.js`: it runs once for each part at the same time, with the part's name in `PART`. |
 | `slow`, `slow=a,b` | It, or these parts, run only with `SLOW=1`, by name, or when a file changes that they cover |
 | `any-runtime`, `any-runtime=a,b` | It, or these parts, launch no iOS app, and run once however many runtimes `RUNTIME` names |
+| `macos`, `macos=a,b` | It, or these parts, start a macOS app. A check that starts one in its `PROFILE` without this option fails |
 | `covers=src/a/,src/b/c` | What `CHANGED=1` runs it for: paths that start with one of these. `covers=part:src/a/` for one part, and a slow part has only its own |
 
 A shell script has `skyroom` on its `PATH`, talking to the checks' SkyRoom, and these variables: `APPS` and `TESTS` (`build/apps`,

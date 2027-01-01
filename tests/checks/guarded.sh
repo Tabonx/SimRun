@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: covers=src/host/closed/,src/host/running/,src/host/skyroomd/server/run.m,src/host/skyroomd/server/system.m,src/host/skyroomd/server/state.m,src/host/skyroomd/apps/appdata.m,tests/apps/mactest/
+# check: macos covers=src/host/closed/,src/host/running/,src/host/skyroomd/server/run.m,src/host/skyroomd/server/system.m,src/host/skyroomd/server/state.m,src/host/skyroomd/apps/appdata.m,tests/apps/mactest/
 # SkyRoom leaves alone what a client names in a folder that macOS guards, before the first look at it (docs/macos.md). A folder
 # of the data directory stands for one, as macOS asks nobody about it. What isn't there would be "No such file" after a look.
 guarded=$SKYROOM_DATA/guarded/$PROFILE failures=0

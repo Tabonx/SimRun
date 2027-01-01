@@ -1,6 +1,6 @@
 #!/bin/zsh
 # `skyroom test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,mac,mac-ui,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around any-runtime=mac,mac-ui
+# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,mac,mac-ui,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around any-runtime=mac,mac-ui macos=mac,mac-ui
 # check: covers=src/host/skyroom/test/,src/sim/shims/xctest/ covers=crashes:src/host/skyroomd/crash/
 # check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,tests/apps/keyboardtest/ covers=ui-apps:src/sim/shims/app/springboard/
 # check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m

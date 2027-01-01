@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: any-runtime slow timeout=180
+# check: any-runtime macos slow timeout=180
 # check: covers=src/mac/leave.m,src/mac/input.m,src/mac/hide.m,tests/mac/userdrag
 # While a script uses a macOS app, a window that the user drags stays with their pointer (docs/macos.md). It takes the real pointer.
 [[ -n $MOUSE ]] || { echo "it takes the mouse: MOUSE=1, on a Mac that nobody uses"; exit 77; }

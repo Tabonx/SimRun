@@ -1,4 +1,4 @@
-// check: app=MacTest any-runtime
+// check: app=MacTest any-runtime macos
 // check: covers=src/mac/drag.m,src/mac/input.m,src/script/js/,tests/apps/mactest/
 // Drag and drop inside a macOS app: what the app and the script learn of one that is taken, refused, let go outside of the windows or cancelled.
 

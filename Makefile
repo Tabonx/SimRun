@@ -14,7 +14,7 @@
 #   make tests          test apps, test programs and test bundles
 #   make core tests tools  compile everything, without running the checks
 #   make check          build all of that and run the checks (tests/checks, docs/checks.md); RUNTIME=27.2,26.5, JOBS=2,
-#                       CHECK="name ...", TEST=name, CHANGED=1, SLOW=1 and REPEAT=5 choose the runtimes, how many at a time,
+#                       CHECK="name ...", TEST=name, CHANGED=1, SLOW=1, MAC=0 and REPEAT=5 choose the runtimes, how many at a time,
 #                       which and how often
 #   make install        install SkyRoom Dev into /Applications
 #   make RELEASE=1 …    SkyRoom itself, in build/release, instead of SkyRoom Dev in build (tools/publish)
@@ -46,7 +46,7 @@ test-programs: $(TEST_PROGS)
 test-bundles: $(XCTEST_FIXTURES)
 tests: test-apps test-programs test-bundles
 check: core tests
-	@tests/check.py $(if $(RUNTIME),--runtime "$(RUNTIME)") $(if $(JOBS),--jobs $(JOBS)) $(if $(TEST),--test "$(TEST)") $(if $(REPEAT),--repeat $(REPEAT)) $(if $(CHANGED),$(if $(filter 1,$(CHANGED)),--changed,--files "$(CHANGED)")) $(if $(SLOW),--slow) $(CHECK)
+	@tests/check.py $(if $(RUNTIME),--runtime "$(RUNTIME)") $(if $(JOBS),--jobs $(JOBS)) $(if $(TEST),--test "$(TEST)") $(if $(REPEAT),--repeat $(REPEAT)) $(if $(CHANGED),$(if $(filter 1,$(CHANGED)),--changed,--files "$(CHANGED)")) $(if $(SLOW),--slow) $(if $(filter 0,$(MAC)),--no-mac) $(CHECK)
 
 # the headers each object read (mk/common.mk)
 -include $(OBJS:.o=.d)

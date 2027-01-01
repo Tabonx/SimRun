@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server timeout=240 any-runtime
+# check: own-server timeout=240 any-runtime macos
 # check: covers=src/mac/settings.m,src/host/skyroom/capture/,src/host/skyroom/set.m,src/host/skyroomd/server/state.m,src/host/skyroomd/server/mac.m,src/script/js/playwright.js,tests/apps/mactest/
 # The appearance of a macOS app, from its launch on and while it runs, and skyroom capture in sizes of its window, with the data of a profile.
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
