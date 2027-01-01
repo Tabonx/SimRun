@@ -47,7 +47,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `list` | `apps`; with `--all` `servers`: `pid`, `socket`, `folder`, `memory`, `apps`, `error`, and `simulators`: `udid`, `name`, `runtime`, `deviceSet`, `apps`, `runningSeconds`, `memory`, `owner`, `folder` |
 | `build` | `status`, `ms`, `diagnostics`: `kind`, `message`, `path`, `line`, `column`, `output`, `products`, and if it took `xcodebuild`: `xcodebuild` (why), `log` |
 | `reload` | `files`, `ms`, `compilerMs`, `changed`, `needRelaunch`, `startOver`; if it built: `relaunched`, `because`, `buildMs`, `diagnostics` |
-| `eval` | `value`, `console`, `warnings`, `snapshot`, `recording`: `video`, `sheet`, `frames`, `seconds` or `error` |
+| `eval` | `value`, `console`, `warnings`, `snapshot`, `recording`: `video`, `sheet`, `frames`, `seconds`, `warning` or `error` |
 | `crash` | `crash`: `time`, `summary`, `text`, `path`; with `--list` `crashes` |
 | `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |
 | `quit`, `screenshot`, `skill` | `quit`, `warning` if the app hung; `path`, `moving`; `path`, `text` |

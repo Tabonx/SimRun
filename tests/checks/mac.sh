@@ -42,10 +42,8 @@ runs() {
   says "already running in profile default" "run"
 
   # what works only with iOS apps so far
-  for command in "eval MacTest --video $TMP/a.mov 1" "state save MacTest kept"; do
-    skyroom ${=command} > $TMP/out 2>&1 && fail "skyroom $command works"
-    says "macOS app" "skyroom $command"; says "iOS apps so far" "skyroom $command"
-  done
+  skyroom state save MacTest kept > $TMP/out 2>&1 && fail "skyroom state works"
+  says "macOS app" "skyroom state"; says "iOS apps so far" "skyroom state"
   for script in 'web.url()' 'app.clock.now()'; do
     skyroom eval MacTest $script > $TMP/out 2>&1 && fail "$script works"
     says "iOS apps so far" $script
@@ -77,7 +75,7 @@ runs() {
   for (( try = 1; try <= 4; try++ )); do
     start $TMP/MacTest.app || fail "launch once more"
     pid=$(skyroom list --json | answer '["apps"][0]["pid"]')
-    skyroom eval MacTest "objc.send('Probe', 'crash')" > /dev/null 2>&1
+    skyroom eval MacTest --video $TMP/crash.mp4 "objc.send('Probe', 'openWindow:', 'controls'); await sleep(1000); objc.send('Probe', 'crash'); await sleep(20000)" > /dev/null 2>&1
     for i in {1..150}; do skyroom crash $pid > $TMP/out 2>&1 && break; sleep 0.2; done
     grep -q "macOS wrote no crash report" $TMP/out || break
     made=(~/Library/Logs/DiagnosticReports/MacTest$$-*.ips(N))
@@ -85,6 +83,7 @@ runs() {
     echo "again: macOS made no crash report"
   done
   says "crashed: " "skyroom crash"; says "MacTest.swift" "skyroom crash"
+  grep -q moov $TMP/crash.mp4 || fail "a film of a crash"
   skyroom eval MacTest 1 > $TMP/out 2>&1; (( $? == 6 )) || fail "status of eval after a crash"
   MACTEST_CRASH=1 start $app; (( $? == 6 )) || fail "status of a crash at launch"
   says "asked to crash at launch" "run"

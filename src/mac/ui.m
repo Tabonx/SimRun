@@ -10,9 +10,9 @@
 @end
 
 NSArray<NSWindow *> *SRMacWindows(void) {
-  CGRect around;
+  CGRect around, shown;
   NSMutableArray *windows = [NSMutableArray array];
-  NSArray<NSNumber *> *numbers = SRMacWindowsInFront(&around);
+  NSArray<NSNumber *> *numbers = SRMacWindowsInFront(&around, &shown);
   for (NSNumber *number in numbers) {
     NSWindow *window = [NSApp windowWithWindowNumber:number.integerValue], *parent = window.parentWindow;
     if (parent && !SRMacIsStatusItem(parent) && ![numbers containsObject:@(parent.windowNumber)]) {   // an alert is drawn in a window of glass, which is all that is in front
@@ -25,8 +25,8 @@ NSArray<NSWindow *> *SRMacWindows(void) {
   return windows;
 }
 CGRect SRMacBounds(void) {
-  CGRect around;
-  SRMacWindowsInFront(&around);
+  CGRect around, shown;
+  SRMacWindowsInFront(&around, &shown);
   return CGRectIsNull(around) ? CGRectZero : around;
 }
 

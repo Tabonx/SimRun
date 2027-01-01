@@ -21,7 +21,7 @@
 //   drag.m       drag and drop inside the app
 //   ax.m         its accessibility elements, for a script
 //   menus.m      its menus and their shortcuts, for a script
-//   picture.m    a picture of its windows
+//   picture.m    pictures of its windows
 //   inspect.m    its layers
 //   platform.m   the platform of the script engine (script/platform.h), and quitting
 //
@@ -52,9 +52,9 @@ IMP SRMacMethod(Class class, SEL selector);   // what answers the message now; N
 void SRMacReplace(Class class, SEL selector, id block);
 
 void SRMacHide(void);
-// The numbers of the windows that would be seen, front to back, and the rectangle around them on the screen, from its upper left corner. Any
-// thread.
-NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around);
+// The numbers of the windows that would be seen, front to back, the rectangle around them on the screen, from its upper left corner, and that
+// around what a display shows of them. Any thread.
+NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around, CGRect *shown);
 void SRMacTakeStatusItems(void);
 NSArray<NSWindow *> *SRMacStatusItems(void);   // the windows of those that would be seen, each where it is in the menu bar
 BOOL SRMacIsStatusItem(NSWindow *window);
@@ -81,6 +81,7 @@ void SRMacSend(int message, mach_port_t reply, NSDictionary *what);   // to SkyR
 NSArray<NSWindow *> *SRMacWindows(void);   // those in front, front to back
 CGRect SRMacBounds(void);                  // the rectangle around them: where it begins is 0, 0 for a script
 void SRMacPicture(mach_port_t reply);      // to a send-once right, which this uses up; any thread
+void SRMacSendWindows(mach_port_t reply);  // the same, for a film
 void SRMacInstallUI(JSValue *ui);
 void SRMacInstallInput(JSValue *ui);
 void SRMacInstallSettings(JSValue *settings);

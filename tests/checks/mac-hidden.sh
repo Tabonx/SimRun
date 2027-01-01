@@ -105,7 +105,7 @@ skyroom run --detach --headless --mute -p $PROFILE-2 $app > /dev/null || fail "l
 other=$(skyroom list --json | python3 -c "import json, sys; print(next(a['pid'] for a in json.load(sys.stdin)['apps'] if a['profile'] == '$PROFILE-2'))")
 is "'kill:', $other" "terminated false, killed false"
 # what a script does with the mouse, the keyboard and menus, also what a user would see
-skyroom eval MacTest -p $PROFILE-2 "const get = (role, name) => app.getByRole(role, { name });
+skyroom eval MacTest -p $PROFILE-2 --video $TMP/film.mp4 "const get = (role, name) => app.getByRole(role, { name });
   const fails = async locator => { if (await locator.tap().then(() => true, () => false)) throw new Error(locator + ' works'); };
   objc.send('Probe', 'openWindow:', 'input'); await app.waitForIdle();
   await get('image', 'Canvas').click({ button: 'right' });
@@ -120,6 +120,7 @@ skyroom eval MacTest -p $PROFILE-2 "const get = (role, name) => app.getByRole(ro
   objc.send(nsapp, 'orderFrontColorPanel:', null); await app.waitForIdle();
   await fails(get('switch', 'pick color'));
   objc.send(objc.send('NSFontManager', 'sharedFontManager'), 'orderFrontFontPanel:', null); await sleep(1000)" > $TMP/out 2>&1 || fail "what a script does"
+[[ -s $TMP/film.mp4 ]] || fail "a film of it"
 [[ $(skyroom eval MacTest -p $PROFILE-2 "return String(objc.send('Probe', 'pasted'))") == typed ]] || fail "copying"
 skyroom quit MacTest -p $PROFILE-2 || fail "quit another"
 
