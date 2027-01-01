@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
   var last = "nothing"
   var shelf = "empty"
   var inMenuBar = false
+  var news = false
 }
 @MainActor func did(_ what: String) {
   Did.shared.last = what
@@ -123,9 +124,11 @@ struct Canvas: NSViewRepresentable {
 
 struct InputView: View {
   @State var text = ""
+  @State var line: Int?
   @State var date = Calendar.current.date(from: DateComponents(year: 2026, month: 5, day: 4, hour: 9, minute: 30))!
   var body: some View {
     VStack(alignment: .leading) {
+      if Did.shared.news { Color.orange.frame(height: 24) }
       Text(Did.shared.last).accessibilityIdentifier("did")
       TextField("Text", text: $text)
       DatePicker("When", selection: $date)
@@ -157,7 +160,8 @@ struct InputView: View {
       }
       Link("Terms", destination: URL(string: "https://example.com/terms")!).help("What you agree to")
       Canvas().frame(width: 200, height: 40)
-      List(1..<80) { Text("Line \($0)").draggable("Line \($0)") }.frame(height: 90)
+      List(1..<80, id: \.self, selection: $line) { Text("Line \($0)").draggable("Line \($0)") }
+        .contextMenu(forSelectionType: Int.self) { _ in } primaryAction: { did("opened line \($0.first!)") }.frame(height: 90)
     }.padding().frame(width: 360)
   }
 }

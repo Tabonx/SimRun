@@ -25,7 +25,7 @@ skyroom run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --
 - **Offline:** `app.network.setOffline(true)` is Airplane Mode, also for `NWPathMonitor` and web views, and `false` ends
   it. `--network offline` launches the app so.
 - **`skyroom state restore MyApp start --relaunch`** goes back to a saved point, such as signed in, in seconds. It
-  replaces the profile's data.
+  replaces the profile's data. Without `--relaunch` the app is quit.
   All but `state import` works for macOS apps too.
 - **`skyroom state list MyApp`** lists the saved ones, `skyroom state delete MyApp start` deletes one. Deleting the profile doesn't.
 - **`skyroom state import com.example.MyApp start booted`** takes over the data the app has in a simulator (or its UDID).

@@ -142,6 +142,7 @@ BOOL SRMacTestScroll(CGPoint p, int dx, int dy, int phase);   // in pixels; the 
 NSString *SRMacTestRefused(void);          // what the app asked for since the last time and doesn't get
 NSDictionary *SRMacTestPicture(CGRect r);   // { png, scale } or { error }; empty: all of the first display; off the main thread
 void SRMacTestRelease(void);
+NSTimeInterval SRMacClickCounts(void);   // for how long the last click still counts as the first one of a double click
 NSEventModifierFlags SRMacTestHold(NSEventModifierFlags flags);   // these and no others; which were held before
 BOOL SRMacTestKey(NSString *character);    // presses and releases it; NO: there is none
 BOOL SRMacTestInsert(NSString *character); // as an input method does; NO: no text has the focus

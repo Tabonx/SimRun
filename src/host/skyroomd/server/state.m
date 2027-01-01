@@ -380,6 +380,10 @@ static NSArray<NSString *> *Called(NSString *name) {
     return;
   }
   if ([what isEqual:@"delete"]) {
+    if (d[@"profile"] && ![SREnvironment profile:state[@"profile"] isProfile:profile]) {
+      [client finish:SRError(@"no_such_state", @"The state \"%@\" of %@ is from profile %@", name, ident, state[@"profile"])];
+      return;
+    }
     NSString *why = [self deleteState:name of:ident];
     [client finish:why ? SRError(@"failed", @"%@", why) : state];
     return;

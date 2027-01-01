@@ -26,7 +26,7 @@ void SRSystem(NSString *name, NSDictionary *args, SRReply reply) {
 // mac.dylib's (mac.h)
 #define SR_MACS(each) \
   each(TestElementAt) each(TestMove) each(TestPress) each(TestDrag) each(TestScroll) each(TestRefused) each(TestPicture) each(TestRelease) \
-  each(TestHold) each(TestKey) each(TestInsert) each(TestWhenTaken) each(OpenMenu) each(LookInto) each(LookAway) each(Choose) each(NoWindow)
+  each(TestHold) each(ClickCounts) each(TestKey) each(TestInsert) each(TestWhenTaken) each(OpenMenu) each(LookInto) each(LookAway) each(Choose) each(NoWindow)
 #define SR_MAC(function) static __typeof__(SRMac##function) *function;
 #define SR_FIND(function) function = dlsym(RTLD_DEFAULT, "SRMac" #function);
 SR_MACS(SR_MAC)
@@ -340,7 +340,11 @@ static void Serve(NSDictionary *q, SRReply reply) {
   } else if ([op isEqual:@"play"]) {
     gPlaying = reply;
     TestRefused();
-    Play(q[@"events"], ^(NSDictionary *answer) {
+    NSArray *events = q[@"events"];
+    if ([[events valueForKeyPath:@"@max.clicks"] intValue] > 1) {
+      events = [@[ @{ @"kind": @"release", @"for": @(ClickCounts()) } ] arrayByAddingObjectsFromArray:events];
+    }
+    Play(events, ^(NSDictionary *answer) {
       gPlaying = nil;
       reply(answer);
     });

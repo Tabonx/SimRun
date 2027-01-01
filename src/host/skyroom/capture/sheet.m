@@ -55,6 +55,9 @@ static int Sheet(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (!sheets) {
     return Fail(@"cannot write %@", out);
   }
+  if (sheets.count > 1) {
+    unlink(AbsolutePath(out).fileSystemRepresentation);   // of an earlier run, and not what the sheets are in now
+  }
   if (gJSON) {
     PrintJSON(@{ @"sheets": sheets });
   } else {

@@ -120,8 +120,9 @@ static int DeleteState(NSMutableDictionary *o, NSMutableArray<NSString *> *rest)
 }
 const Command StateDeleteCommand = {
   .name = @"state delete",
-  .synopsis = @"<app> <name>",
+  .synopsis = @"[options] <app> <name>",
   .help = @"Delete a saved state.",
+  .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"only if it has the data of this profile" }),
   .least = 2,
   .most = 2,
   .run = DeleteState,

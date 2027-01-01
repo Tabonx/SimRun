@@ -116,7 +116,9 @@ class Sheet(Pictures):
 
     def test_starts_another_when_one_is_full(self):
         a = picture(self.path("a.png"), width=900, height=620)
+        picture(self.path("sheet.png"), width=10, height=10)
         self.assertEqual(len(list(self.sheet(*[a] * 7))), 2)
+        self.assertFalse(os.path.exists(self.path("sheet.png")))
 
     def test_what_it_cannot_do(self):
         a = picture(self.path("a.png"), width=60, height=60)

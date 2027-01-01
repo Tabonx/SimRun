@@ -520,6 +520,11 @@ let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
     skyroom_build(app, "test plan of a package", says="with xcodebuild, for Flat.xctestplan changed", folder="Flat")
     runs = [file.read_text() for file in (WORK / "flat-build/Build/Products").glob("*.xctestrun")]
     check("test plan of a package: what the tests run with", len(runs) == 1 and "<string>two</string>" in runs[0], "\n".join(runs))
+    for run in (WORK / "flat-build/Build/Products").glob("*.xctestrun"):
+        run.unlink()
+    skyroom_build(app, "without its .xctestrun", says=r"with xcodebuild, for \S+\.xctestrun is gone from the build folder", folder="Flat")
+    shutil.rmtree(WORK / "flat-build")
+    skyroom_build(app, "without its build folder", says="with xcodebuild, for the build folder is new", folder="Flat")
     forget(flat)
 
     empty = app.project / "Empty"

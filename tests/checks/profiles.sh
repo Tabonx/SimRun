@@ -34,6 +34,9 @@ skyroom state save SUI kept -p again > /dev/null || fail "save"
 [[ $(skyroom state list SUI -p AGAIN) == *" kept "* && -z $(skyroom state list SUI -p other) ]] || fail "the states of a profile: $(skyroom state list SUI)"
 skyroom state delete SUI kept 2> $TMP/err && fail "said it deleted a state it couldn't"
 chmod 755 $trash
+skyroom state delete SUI kept -p other 2> $TMP/err && fail "deleted the state of another profile"
+[[ $(< $TMP/err) == *"is from profile again"* ]] || fail "the state of another profile: $(< $TMP/err)"
+skyroom state delete SUI kept -p again > /dev/null || fail "delete the state of a profile"
 data=$SKYROOM_DATA/Containers/Data
 for p in many-1 many-2 many-3; do start $p; skyroom quit SUI -p $p; done
 chflags uchg $data/Profiles/dev.cyan.sui/many-2

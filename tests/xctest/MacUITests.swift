@@ -74,6 +74,9 @@ final class MacUITests: XCTestCase {
     XCTAssertEqual(did, "click 2")
     report.doubleClick()
     XCTAssertEqual(did, "opened")
+    input.staticTexts["Line 1"].click()
+    input.staticTexts["Line 3"].doubleClick()   // the click before is no part of it
+    XCTAssertEqual(did, "opened line 3")
     canvas.rightClick()
     XCTAssertEqual(did, "right click")
     report.rightClick()

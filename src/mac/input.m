@@ -17,6 +17,7 @@ static NSPoint gPointer = { -10000, -10000 };   // on the screen; on none before
 static NSEventModifierFlags gHeld;              // the keys that are
 static NSEventType gPressed;                    // the button that is, by the event that did it
 static NSUInteger gClicks;
+static NSTimeInterval gReleased;
 static NSInteger gNumber;
 static __weak NSWindow *gUnder;                 // the window in which it went down
 static NSPoint gStart;                          // where
@@ -322,7 +323,13 @@ static void ReleaseMouse(void) {
     } else {
       PostMouse(up, NO);
     }
+    gReleased = NSProcessInfo.processInfo.systemUptime;
   }
+}
+// AppKit's NSClickGestureRecognizer doesn't look at the click count of an event: for a while it takes the next click anywhere for one more, and if that
+// was elsewhere, it has lost the first one of a double click.
+NSTimeInterval SRMacClickCounts(void) {
+  return MAX(0, gReleased + NSEvent.doubleClickInterval + 0.05 - NSProcessInfo.processInfo.systemUptime);
 }
 
 // ---------------------------------------------------------------- the keyboard: one with the US layout
@@ -590,6 +597,10 @@ void SRMacInstallInput(JSValue *ui) {
   };
   ui[@"release"] = ^{
     ReleaseMouse();
+  };
+  // clickCounts(): for how many seconds the last click still counts as the first one of a double click
+  ui[@"clickCounts"] = ^double {
+    return SRMacClickCounts();
   };
   // drag(dx, dy): the pointer goes that far from where the mouse went down; x, y would change with the windows
   ui[@"drag"] = ^JSValue *(double dx, double dy) {

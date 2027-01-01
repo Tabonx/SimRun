@@ -96,6 +96,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     for _ in 0..<times { log.error("it went wrong") }
   }
   static var refusesToQuit = false
+  @objc static func news(_ there: Bool) { Did.shared.news = there }   // what is in the window "Input" moves
   static var kept: [Any] = []
 
   // ---- what a user would see
