@@ -21,6 +21,7 @@ const showOptions = o => {
   return parts.length ? `, { ${parts.join(', ')} }` : '';
 };
 const tapPoint = e => [e.tapPoint.x, e.tapPoint.y];
+const pointIn = ({ frame, visibleFrame: f }, at) => at ? [frame.x + at.x, frame.y + at.y] : [f.x + f.width / 2, f.y + f.height / 2];
 const isTextbox = e => e.role === 'textbox' || e.role === 'searchbox' || e.traits.includes('AXComboBox');   // one of AppKit's to type into
 
 const levenshtein = (a, b) => {
@@ -155,14 +156,16 @@ class Locator {
     if (!(target instanceof Locator)) {
       throw new TypeError('dragTo takes a locator; app.swipe goes from point to point');
     }
-    const point = ({ frame, visibleFrame: f }, at) => at ? [frame.x + at.x, frame.y + at.y] : [f.x + f.width / 2, f.y + f.height / 2];
-    await target._one('dragTo', { timeout, enabled: false });
+    const over = await target._one('dragTo', { timeout, enabled: false });
+    if (!over.visibleFrame.width) {
+      throw new Error(`dragTo: ${internal.describe(over)} has no place on the screen`);
+    }
     const from = await this._one('dragTo', { timeout, reach: true });
     const [to] = (await target._find()).found;   // before the press: an open context menu hides it
     if (!to?.visible) {
       throw new Error(`dragTo: ${this} and ${target} don't fit on the screen at the same time`);
     }
-    await internal.swipe(...point(from, sourcePosition), ...point(to, targetPosition), duration, hold);
+    await internal.swipe(...internal.pressPoint('dragTo', from, sourcePosition), ...pointIn(to, targetPosition), duration, hold);
     await waitForIdle();
   }
   // swipe("left"): a finger over the middle half of the element
@@ -400,6 +403,7 @@ class Locator {
 }
 Object.assign(internal, { Locator, lines });
 internal.tap = e => internal.tapAt(...tapPoint(e));
+internal.pressPoint = (action, e, at) => pointIn(e, at);
 
 // The ways to make a locator (app.getByRole and so on).
 internal.locators = {
@@ -417,12 +421,12 @@ internal.locators = {
   },
   // getByText(text, { exact }): elements whose name (accessibility label) matches
   getByText(text, { exact } = {}) {
-    return new Locator(`getByText(${show(text)}${showOptions({ exact })})`, els => els.filter(e => !e.container && matches(e.name, text, exact)), { text });
+    return new Locator(`getByText(${show(text)}${showOptions({ exact })})`, els => els.filter(e => !e.container && e.role !== 'tooltip' && matches(e.name, text, exact)), { text });
   },
   // getByLabel(text, { exact }): controls (anything but text and headings) whose name matches
   getByLabel(text, { exact } = {}) {
     return new Locator(`getByLabel(${show(text)}${showOptions({ exact })})`,
-      els => els.filter(e => !e.container && e.role !== 'text' && e.role !== 'heading' && matches(e.name, text, exact)), { text });
+      els => els.filter(e => !e.container && !['text', 'heading', 'tooltip'].includes(e.role) && matches(e.name, text, exact)), { text });
   },
   // getByPlaceholder(text, { exact }): empty text fields, whose value is their placeholder
   getByPlaceholder(text, { exact } = {}) {

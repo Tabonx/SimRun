@@ -395,8 +395,9 @@ static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMuta
 
 // ---------------------------------------------------------------- windows
 static NSString *KindOf(NSWindow *window) {
-  if ([Text(window, NSAccessibilityRoleAttribute) isEqual:NSAccessibilityPopoverRole]) {
-    return @"popover";
+  NSString *role = Text(window, NSAccessibilityRoleAttribute);
+  if ([@[ NSAccessibilityPopoverRole, NSAccessibilityHelpTagRole ] containsObject:role]) {
+    return [role isEqual:NSAccessibilityPopoverRole] ? @"popover" : @"tooltip";
   }
   BOOL asks = [Text(window, NSAccessibilitySubroleAttribute) isEqual:NSAccessibilityDialogSubrole] || [window isKindOfClass:NSClassFromString(@"_NSAlertPanel")];
   return asks ? @"dialog" : window.sheetParent ? @"sheet" : @"window";
@@ -439,10 +440,19 @@ static NSArray *ToolbarFirst(NSArray *children) {
   }];
 }
 
+static NSString *NameOf(NSWindow *window) {
+  for (id view in window.contentView.subviews) {   // accessibility has no name of a tooltip
+    if ([KindOf(window) isEqual:@"tooltip"] && [view respondsToSelector:@selector(attributedString)]) {
+      return [view attributedString].string;
+    }
+  }
+  return window.title;
+}
+
 // One in which there is nothing else
 static NSDictionary *WindowItself(NSWindow *window, NSArray *groups) {
   NSMutableDictionary *record = Record(window, [groups subarrayWithRange:NSMakeRange(0, groups.count - 1)], CGRectInfinite, 0);
-  [record addEntriesFromDictionary:@{ @"role": KindOf(window), @"name": window.title, @"value": @"", @"id": @"" }];
+  [record addEntriesFromDictionary:@{ @"role": KindOf(window), @"name": NameOf(window), @"value": @"", @"id": @"" }];
   Found(record, window, gFound);
   return record;
 }
@@ -652,7 +662,7 @@ static void Dump(id e, int depth, BOOL all, NSMutableString *out) {
 
 void SRMacInstallAX(JSValue *ax) {
   ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"checkbox", @"switch", @"radio", @"tab", @"combobox", @"slider", @"spinbutton",
-                    @"progressbar", @"disclosure", @"row", @"columnheader", @"menuitem", @"element" ];
+                    @"progressbar", @"disclosure", @"row", @"columnheader", @"menuitem", @"tooltip", @"element" ];
   ax[@"containers"] = @[ @"window", @"sheet", @"dialog", @"popover", @"toolbar", @"list", @"table", @"menu", @"menubar", @"group" ];
   ax[@"ensure"] = ^BOOL(void) {
     return NO;

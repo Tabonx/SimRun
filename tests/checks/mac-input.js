@@ -35,7 +35,70 @@ await fails(() => canvas.click({ clickCount: 0 }), /clickCount/);
 await fails(() => canvas.click({ modifiers: ['Hyper'] }), /modifiers/);
 await expect(did).toHaveText('opened');
 await fails(() => app.tap(5000, 10), /no window at \(5000, 10\)/);
-await fails(() => canvas.dragTo(report), /no swipes or drags.*scrollTo/);
+
+// ---- the pointer: what is under it, a tooltip, the wheel, and drags
+await canvas.hover();
+await expect(did).toHaveText('entered');
+await get('button', 'Press').hover();
+await expect(did).toHaveText('left');
+await report.hover();
+await expect(did).toHaveText('over the report');
+await get('link', 'Terms').hover();
+await expect(did).toHaveText('off the report');
+await expect(get('tooltip', 'What you agree to')).toBeVisible();
+await expect(app.getByText('What you agree to')).toHaveCount(0);
+await canvas.hover();
+await expect(app.getByRole('tooltip')).toHaveCount(0);
+await app.mouse.wheel(5, 30);
+await expect(did).toHaveText('scrolled by -5, -30');
+await canvas.click();
+await expect(did).toHaveText('click');
+await app.mouse.move(-500, -500);
+await expect(did).toHaveText('left');
+await canvas.click({ button: 'right' });
+await report.click();   // takes the pointer along
+await expect(did).toHaveText('left');
+await canvas.hover({ position: { x: 5, y: 5 } });
+await expect(did).toHaveText('entered');
+await app.mouse.move(-500, -500);
+await fails(() => app.mouse.wheel(0, 30), /the pointer is over no window/);
+await get('button', 'Press').hover();
+await fails(() => app.mouse.wheel(0, 30), /nothing in the app scrolls there/);
+await get('menuitem', 'By Name').tap();   // the error was of the wheel alone
+await get('row', 'Line 2').hover();
+await app.mouse.wheel(0, 300);
+await expect(app.getByText('Line 2', { exact: true })).toHaveCount(0);
+await app.mouse.wheel(0, -300);
+await expect(app.getByText('Line 2', { exact: true })).toBeVisible();
+for (const f of [() => app.mouse.wheel(30), () => app.mouse.move(), () => app.swipe(1, 2, 3)]) {
+  await fails(f, /TypeError: .* takes/);
+}
+await fails(() => get('window', 'Input').hover(), /has no place for the pointer/);
+await fails(() => get('menuitem', 'By Name').hover(), /has no place for the pointer/);
+await fails(() => get('menuitem', 'By Name').dragTo(canvas), /has no place for the pointer/);
+await fails(() => canvas.dragTo(get('menuitem', 'By Name')), /has no place on the screen/);
+await fails(() => canvas.hover({ position: { x: 5 } }), /is outside of/);
+await fails(() => canvas.hover({ modifiers: ['Shift'] }), /TypeError: hover takes/);
+await fails(() => canvas.hover({ position: { x: 5, y: -10 } }), /is outside of what is seen of .*Canvas/);
+await report.click({ button: 'right' });
+for (const f of [() => app.mouse.wheel(0, 30), () => app.mouse.move(20, 20), () => app.swipe(20, 20, 30, 30)]) {
+  await fails(f, /a menu is open/);
+}
+await app.press('Escape');
+
+const at = await canvas.boundingBox();
+await app.swipe(at.x + 20, at.y + 20, at.x + 120, at.y + 30);
+await expect(did).toHaveText('drag by 100, 10');
+await canvas.dragTo(canvas, { sourcePosition: { x: 10, y: 10 }, targetPosition: { x: 40, y: 5 } });
+await expect(did).toHaveText('drag by 30, -5');
+await fails(() => canvas.dragTo(report, { sourcePosition: { x: 5, y: -10 } }), /is outside of what is seen of .*Canvas/);
+await fails(() => app.getByText('Line 1').dragTo(app.getByText('Line 3')), /the app asked for drag and drop/);
+await fails(() => did.dragTo(report), /nothing in the app takes it/);
+await fails(() => canvas.swipe('left'), /a mouse has none.*wheel/);
+const placed = () => objc.send(objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), 'frame');
+const before = placed(), { frame: { x, y } } = await get('window', 'Input').info();
+await app.swipe(x + 300, y + 10, x + 340, y + 50);   // by its title bar
+expect(placed()).toEqual({ ...before, x: before.x + 40, y: before.y - 40 });
 
 // ---- keys, whatever the layout of the user's keyboard
 for (const [key, what] of [['Meta+1', 'key 1'], ['Meta+2', 'key 2'], ['Meta+Shift+2', 'shifted'], ['Meta+[', 'key ['], ['Meta+/', 'key /'], ['Meta+Shift+/', 'help'], ['Meta+=', 'key ='],
@@ -141,6 +204,10 @@ await app.scrollTo(app.getByText('Line 2', { exact: true }));
 // ---- what takes no click, key, date or file although it looks as if it did
 await open('openWindow:', 'covered');
 const covered = get('window', 'Covered'), below = get('button', 'Below'), cover = get('checkbox', 'Cover'), what = app.getByTestId('covered.did');
+await get('window', 'Input').getByRole('link').hover();
+await expect(app.getByRole('tooltip')).toHaveCount(1);
+await below.hover();
+await expect(app.getByRole('tooltip')).toHaveCount(0);
 await cover.check();
 await fails(() => below.tap(), /nothing in the app takes the click on e\d+ button "Below"/);
 await fails(() => below.click({ button: 'right' }), /nothing in the app takes the click/);
@@ -245,7 +312,11 @@ await fails(() => flavor.dblclick(), /after the first click another window is at
 await app.press('Escape');
 await get('radio', 'S').tap();
 await expect(get('radio', 'S')).toBeChecked();
-await get('slider', 'Volume').fill('75');
+const volume = get('slider', 'Volume'), track = await volume.boundingBox();
+await volume.fill('0');
+await volume.dragTo(volume, { sourcePosition: { x: 8, y: track.height / 2 }, targetPosition: { x: track.width / 2, y: track.height / 2 } });
+expect(Number(await volume.value())).toBeGreaterThan(40);
+await volume.fill('75');
 await expect(get('slider', 'Volume')).toHaveValue('75');
 await get('spinbutton', /Count/).fill('5');
 await expect(get('spinbutton', /Count/)).toHaveValue('5');
@@ -281,6 +352,13 @@ await get('window', 'Advanced').close();
 
 // ---- a sidebar, a table, a toolbar
 await open('openWindow:', 'library');
+const sidebar = async () => (await get('row', 'Sent').info()).frame, column = async () => (await get('columnheader', 'Name').info()).frame;
+const mailbox = await sidebar();
+await app.swipe(mailbox.x + mailbox.width - 2, mailbox.y + 100, mailbox.x + mailbox.width + 38, mailbox.y + 100);
+expect((await sidebar()).width).toBeGreaterThan(mailbox.width + 30);
+const header = await column(), edge = header.x + header.width;
+await app.swipe(edge, header.y + 10, edge + 40, header.y + 10);
+expect((await column()).width).toBeGreaterThan(header.width + 30);
 await get('row', 'Sent').tap();
 await expect(get('row', 'Sent')).toBeSelected();
 await get('disclosure', 'Work').tap();

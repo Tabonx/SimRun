@@ -115,7 +115,7 @@ struct InputView: View {
         panel.accessoryView = NSButton(checkboxWithTitle: "Draft", target: nil, action: nil)
         did("saved \(panel.runModal().rawValue)" + (panel.url.map { " " + Picked.save(to: $0) } ?? ""))
       }
-      Link("Terms", destination: URL(string: "https://example.com/terms")!)
+      Link("Terms", destination: URL(string: "https://example.com/terms")!).help("What you agree to")
       Canvas().frame(width: 200, height: 40)
       List(1..<80) { Text("Line \($0)").draggable("Line \($0)") }.frame(height: 90)
     }.padding().frame(width: 360)

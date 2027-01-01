@@ -49,7 +49,7 @@ struct LibraryView: View {
         Section("Folders") {
           OutlineGroup(folders, children: \.children) { Text($0.id) }
         }
-      }.navigationSplitViewColumnWidth(180)
+      }.navigationSplitViewColumnWidth(min: 180, ideal: 180, max: 260)
     } detail: {
       Table(files, selection: $screens.file) {
         TableColumn("Name", value: \.id)

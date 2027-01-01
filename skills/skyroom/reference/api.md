@@ -47,7 +47,7 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
   `no longer on screen: e4 e7-e9`, or `(no change)`. The whole screen, without marks, if that is shorter
   or if elements that stayed have changed their order or their group.
 
-A macOS app has more roles, windows and a menu bar: [macos.md](macos.md).
+A macOS app has more roles, windows, a menu bar and a mouse that hovers, drags and scrolls: [macos.md](macos.md).
 
 ## Locators
 
