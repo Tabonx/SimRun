@@ -18,11 +18,13 @@ skyroom eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [--json] [<
 - **What went wrong in the app** since the last script follows as warnings on stderr: errors and faults that it or a library in it logged
   with `Logger` or `os_log`, and in an iOS app requests that failed or got a status from 400 on. Not what it only printed or wrote
   with `NSLog`, nor what a script or a recording answered.
-- **With `--json`:** one object with `value`, `console`, `warnings`, `snapshot` and, if it failed, `error`.
+- **With `--json`:** one object with `value`, `console`, `warnings`, `snapshot` and, if it failed, `error` and `sent`.
 - **Time limit:** `--timeout` seconds, 60 by default, 0 for none. A script that runs 10 s without an `await` is stopped
   sooner, as the app stands still meanwhile. The app goes on after either.
 - **Exit status:** 0 when the script finishes, 1 when it throws, 5 when it ran out of time, 6 when the app exited. The
   error and its `script.js:line:col` go to stderr, below the snapshot, and so do warnings about calls you didn't `await`.
+- **`Already sent to the app`** below an error names the last actions that got to the app, also the one that failed if it did. The
+  whole script would repeat them. Not what scrolls or hovers, nor what `objc`, `web.evaluate`, `app.clock` and `app.set` did.
 
 ## Snapshots
 

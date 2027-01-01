@@ -34,15 +34,15 @@ const app = Object.freeze(internal.named(internal.trackAll({
 
   // input at scene points, and keys; each resolves once the UI has settled, touches with `settle: false` when the finger is up
   tap: async (x, y, { settle = true } = {}) => {
-    const springBoards = await internal.tapAt(x, y);
+    const springBoards = await internal.tapAt(x, y, undefined, { what: `app.tap(${x}, ${y})` });
     await (settle && (springBoards ? waitForIdle() : internal.waitForInput()));
   },
   longPress: async (x, y, { duration = 800, settle = true } = {}) => {
-    await internal.tapAt(x, y, duration);
+    await internal.tapAt(x, y, duration, { what: `app.longPress(${x}, ${y})` });
     await (settle && waitForIdle());
   },
   swipe: async (x0, y0, x1, y1, { duration = 300, settle = true } = {}) => {
-    await internal.swipe(x0, y0, x1, y1, duration);
+    await internal.swipe(x0, y0, x1, y1, duration, undefined, `app.swipe(${x0}, ${y0}, ${x1}, ${y1})`);
     await (settle && waitForIdle());
   },
   // scrollToEnd({ edge, timeout }): what is in the middle of the screen, to its end (true), however much loads on the way
@@ -76,11 +76,11 @@ const app = Object.freeze(internal.named(internal.trackAll({
     await locator.scrollIntoView();
   },
   type: async text => {
-    await internal.type('type', text);
+    await internal.type('type', text, 'app.type(…)');
     await internal.waitForInput();
   },
   press: async key => {
-    internal.press(key);
+    internal.press(key, 'app');
     await internal.waitForInput();
   },
 

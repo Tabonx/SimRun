@@ -16,7 +16,7 @@ const touched = async (locator, action, options, hold) => {
   await find();
   await waitForIdle();   // a banner that still comes or goes takes no touch
   const p = await find();
-  await internal.tapAt(p.x, p.y, hold);
+  await internal.tapAt(p.x, p.y, hold, { what: `${locator}.${action}()` });
   await waitForIdle();
 };
 
@@ -44,12 +44,14 @@ class RemoteLocator {
   }
 }
 for (const name of ['count', 'isVisible', 'isEnabled', 'info', 'text', 'value', 'waitFor', 'activate', 'action', 'scrollIntoView', 'fill', 'type', 'press']) {
-  const typing = name === 'fill' || name === 'type';
+  const typing = name === 'fill' || name === 'type', acts = typing || ['activate', 'action', 'press'].includes(name);
   RemoteLocator.prototype[name] = async function (...args) {
     if (typing && !(await this.info(args[1])).focused) {
       await this.tap(args[1]);
     }
-    return inSpringBoard(`${this._source}.${name}(${args.map(json).join(', ')})`);
+    const value = await inSpringBoard(`${this._source}.${name}(${args.map(json).join(', ')})`);
+    internal.sent(acts && `${this}.${name}(${typing || name === 'press' ? '…' : ''})`);
+    return value;
   };
 }
 for (const [name, make] of Object.entries(internal.locators)) {

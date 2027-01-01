@@ -16,8 +16,9 @@ const matches = (actual, expected, exact) => {
   return exact ? actual === normalize(expected) : actual.toLowerCase().includes(normalize(expected).toLowerCase());
 };
 const show = v => v instanceof RegExp ? String(v) : typeof v === 'string' ? `'${JSON.stringify(v).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'` : String(v);
+const showAll = v => Array.isArray(v) ? `[${v.map(show).join(', ')}]` : show(v);
 const showOptions = o => {
-  const parts = Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${show(v)}`);
+  const parts = Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${showAll(v)}`);
   return parts.length ? `, { ${parts.join(', ')} }` : '';
 };
 const tapPoint = e => [e.tapPoint.x, e.tapPoint.y];
@@ -143,13 +144,14 @@ class Locator {
 
   // ---- acting
   async tap(opts = {}) {
+    const { button, clickCount, modifiers } = opts;
     const e = await this._one('tap', { ...opts, reach: true });
-    await internal.tap(e, opts);
+    await internal.tap(e, { ...opts, what: `${this}.tap(${showOptions({ button, clickCount, modifiers }).slice(2)})` });
     await internal.waitForInput(opts);
   }
   async longPress({ duration = 800, ...opts } = {}) {
     const e = await this._one('longPress', { ...opts, reach: true });
-    await internal.tapAt(...tapPoint(e), duration);
+    await internal.tapAt(...tapPoint(e), duration, { what: `${this}.longPress()` });
     await waitForIdle();
   }
   // dragTo(target): press until iOS lifts what is there (under 450 ms, a LongPressGesture 500) but opens no context menu
@@ -167,7 +169,7 @@ class Locator {
     if (!to?.visible) {
       throw new Error(`dragTo: ${this} and ${target} don't fit on the screen at the same time`);
     }
-    await internal.swipe(...await internal.pressPoint('dragTo', from, sourcePosition), ...pointIn(to, targetPosition), duration, hold);
+    await internal.swipe(...await internal.pressPoint('dragTo', from, sourcePosition), ...pointIn(to, targetPosition), duration, hold, `${this}.dragTo(${target})`);
     await waitForIdle();
   }
   // swipe("left"): a finger over the middle half of the element
@@ -178,7 +180,7 @@ class Locator {
     }
     const e = await this._one('swipe', { timeout, enabled: false, reach: true });
     const [x, y] = pointIn(e), dx = way[0] * e.visibleFrame.width / 4, dy = way[1] * e.visibleFrame.height / 4;
-    await internal.swipe(x - dx, y - dy, x + dx, y + dy, duration);
+    await internal.swipe(x - dx, y - dy, x + dx, y + dy, duration, undefined, `${this}.swipe(${show(direction)})`);
     await waitForIdle();
   }
   // fill(text): focus the text field, replace what is in it with text; a slider is set to it (slider.js)
@@ -188,14 +190,14 @@ class Locator {
       await internal.adjust(this, e, String(text), opts.timeout ?? defaults.timeout);
     } else {
       await this._edit('fill', opts, e);
-      await internal.fill('fill', text);
+      await internal.fill('fill', text, `${this}.fill(…)`);
     }
     await internal.waitForInput(opts);
   }
   // type(text): focus the text field, type text where the cursor is
   async type(text, opts = {}) {
     await this._edit('type', opts);
-    await internal.type('type', text);
+    await internal.type('type', text, `${this}.type(…)`);
     await internal.waitForInput(opts);
   }
   // press(key): a key (Playwright's names: "Enter", "Meta+A"…), into the element if it is a text field
@@ -204,7 +206,7 @@ class Locator {
     if (isTextbox(e) && !e.focused) {
       await this._focus('press', opts);
     }
-    internal.press(key);
+    internal.press(key, this);
     await internal.waitForInput(opts);
   }
   async scrollIntoView(opts = {}) {
@@ -230,7 +232,7 @@ class Locator {
   // activate(): the element's accessibility action (what a VoiceOver double tap does), for when a tap can't reach it
   async activate(opts = {}) {
     const e = await this._one('activate', { ...opts, visible: false });
-    if (!native.ax.activate(e.ref)) {
+    if (!internal.sending(`${this}.activate()`, () => native.ax.activate(e.ref))) {
       throw new Error(`activate: ${internal.describe(e)} has no accessibility action, so VoiceOver taps it: use tap()`);
     }
     await waitForIdle();
@@ -242,6 +244,7 @@ class Locator {
     if (found.length !== 1) {
       throw new Error(`action: ${internal.describe(e)} has ${found.length ? `${found.length} actions` : 'no action'} ${JSON.stringify(name)}`);
     }
+    internal.sent(`${this}.action(${show(name)})`);
     native.ax.act(e.ref, found[0]);
     await internal.waitForInput(opts);
   }
@@ -448,7 +451,7 @@ class Locator {
   }
 }
 Object.assign(internal, { Locator, lines, normalize });
-internal.tap = e => internal.tapAt(...tapPoint(e));
+internal.tap = (e, { what }) => internal.tapAt(...tapPoint(e), undefined, { what });
 internal.pressPoint = (action, e, at) => pointIn(e, at);
 
 // The ways to make a locator (app.getByRole and so on).

@@ -76,6 +76,51 @@ class Scripts(unittest.TestCase):
                                      stderr=subprocess.STDOUT, text=True, timeout=60)
                 self.assertRegex(run.stdout, rf'Snapshot after the script failed:\ne\d+ text "Still here"\n{re.escape(error)}\n$')
 
+    def test_a_failure_tells_what_had_reached_the_app(self):
+        tap, missing = "await app.getByText('Still here').tap();", "await app.getByText('Nope').tap({ timeout: 100 })"
+        tapped = "getByText('Still here').tap()"
+        for script, last, told in (("throw 1", None, None),
+                                   (missing, None, None),
+                                   ("await app.type('abc')", None, None),
+                                   ("await app.getByText('Still here').activate()", None, None),
+                                   ("await system.addMedia('/nowhere.png')", ["system.perform('addmedia')"], ": system.perform('addmedia')"),
+                                   (f"{tap} {missing}", [tapped], f": {tapped}"),
+                                   (f"{tap} await sleep(1e6)", [tapped], f": {tapped}"),
+                                   (f"{tap} while (true) {{}}", [tapped], f": {tapped}"),
+                                   ("await app.longPress(200, 300, { duration: 1e6 })", ["app.longPress(200, 300)"], ": app.longPress(200, 300)"),
+                                   (f"await Promise.all([app.waitForOpenedURL('x', {{ timeout: 1000 }}), app.getByText('Still here').tap()])", [tapped], f": {tapped}"),
+                                   ("for (let x = 1; x < 6; x++) { await app.tap(x, 300) } throw 1", [f"app.tap({x}, 300)" for x in (3, 4, 5)],
+                                    ", the last 3 of 5: app.tap(3, 300); app.tap(4, 300); app.tap(5, 300)")):
+            with self.subTest(script):
+                failed = skyroom("eval", "FailTest", "--timeout", "3", script)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertRegex(failed.stderr, rf"\nAlready sent to the app{re.escape(told)}\n$" if told else r"^(?![\s\S]*Already sent)")
+                reply = skyroom_json("eval", "FailTest", "--timeout", "3", script)[1]
+                self.assertEqual(reply.get("sent", {}).get("last"), last, reply)
+        self.assertEqual(skyroom("eval", "FailTest", tap).stderr, "")
+        self.assertNotIn("sent", skyroom_json("eval", "FailTest", tap)[1])
+
+    def test_a_failure_never_tells_the_text_typed(self):
+        field = ("const f = objc.send(objc.send('UITextField', 'alloc'), 'init'); objc.send(f, 'setFrame:', { x: 20, y: 300, width: 200, height: 40 });"
+                 "objc.send(f, 'setSecureTextEntry:', true); objc.send(f, 'setAccessibilityIdentifier:', 'secret');"
+                 "objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'addSubview:', f);")
+        for action, told in (("fill('hunter2')", "fill(…)"), ("type('hunter2\\n')", "type(…)"), ("press('h')", "press(…)"), ("press('Shift+H')", "press(…)"),
+                             ("press('Enter')", 'press("Enter")'), ("press(c)", "press(…)"), ("type(c)", "type(…)")):
+            with self.subTest(action):
+                characters = "hunter2" if "(c)" in action else "h"
+                script = f"{field} for (const c of '{characters}') {{ await app.getByTestId('secret').{action} }} objc.send(f, 'removeFromSuperview'); throw 'no'"
+                reply = skyroom_json("eval", "FailTest", script)[1]
+                self.assertEqual(reply.get("sent"), {"count": 1, "last": [f"getByTestId('secret').{told}"]}, reply)
+
+    def test_a_failure_tells_of_text_that_got_there_in_part(self):
+        script = ("const f = objc.send(objc.send('UITextField', 'alloc'), 'init'); objc.send(f, 'setFrame:', { x: 20, y: 300, width: 200, height: 40 });"
+                  "objc.send(f, 'setAccessibilityIdentifier:', 'code'); objc.send(f, 'addTarget:action:forControlEvents:', f, 'resignFirstResponder', 1 << 17);"
+                  "objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'addSubview:', f);"
+                  "const why = await app.getByTestId('code').type('12').catch(String); console.log(objc.send(f, 'text'), why); objc.send(f, 'removeFromSuperview'); throw 1")
+        reply = skyroom_json("eval", "FailTest", script)[1]
+        self.assertEqual(reply["console"], ["1 Error: type: no text input has keyboard focus"])
+        self.assertEqual(reply["sent"]["last"], ["getByTestId('code').type(…)"])
+
     def test_stops_with_its_client(self):
         client = subprocess.Popen([SANDBOX, "eval", "FailTest", "globalThis.n = 0; while (true) { n++; await sleep(10) }"])
         time.sleep(1)
@@ -273,6 +318,12 @@ class TwoScripts(unittest.TestCase):
             return state""")
         self.assertEqual(skyroom("eval", "Overlays", "--timeout", "1", "await sleep(1e6)").returncode, 5)
         self.assertEqual(other.communicate(), ("1\n", ""))   # began
+
+    def test_a_failure_tells_only_what_its_own_script_did(self):
+        other = self.begin("for (let i = 0; i < 5; i++) { await app.tap(1, 1) } throw 'mine'")
+        done = skyroom("eval", "Overlays", "--timeout", "1", "await app.tap(2, 2); await sleep(1e6)")
+        self.assertRegex(done.stderr, r"Already sent to the app: app\.tap\(2, 2\)\n$")
+        self.assertRegex(other.communicate()[1], r"the last 3 of 5: app\.tap\(1, 1\); app\.tap\(1, 1\); app\.tap\(1, 1\)\n$")
 
     def test_the_script_that_restarts_the_app_gets_the_answer(self):
         other = self.begin("while (!globalThis.another) { await sleep(50) } await app.set({ locale: 'cs_CZ' })")
