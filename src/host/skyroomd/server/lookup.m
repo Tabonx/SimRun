@@ -23,7 +23,7 @@ static NSArray<SRRequest *> *Matching(NSString *spec, NSString *profile, NSArray
     }
     NSString *exe = r.argv.firstObject;
     BOOL match = byPid ? r.pid == spec.intValue
-                       : [r.launchID isEqualToString:spec] || [r.title caseInsensitiveCompare:spec] == NSOrderedSame ||
+                       : [r.launchID isEqualToString:spec] || [r.identifier isEqualToString:spec] || [r.title caseInsensitiveCompare:spec] == NSOrderedSame ||
                          (r.bundleID && [r.bundleID caseInsensitiveCompare:spec] == NSOrderedSame) ||
                          [exe.lastPathComponent isEqualToString:spec] || [exe isEqualToString:spec] || [r.appPath isEqualToString:spec.stringByStandardizingPath];
     if (match) {
@@ -35,6 +35,9 @@ static NSArray<SRRequest *> *Matching(NSString *spec, NSString *profile, NSArray
 
 - (NSArray<SRRequest *> *)runsNamed:(NSString *)spec {
   return Matching(spec, nil, [_runs.running arrayByAddingObjectsFromArray:_runs.ended]);
+}
+- (NSSet<NSString *> *)identifiersRunningAs:(NSString *)spec profile:(NSString *)profile {
+  return [NSSet setWithArray:[Matching(spec, profile, _runs.running) valueForKey:@"identifier"]];
 }
 - (SRRequest *)runWithID:(NSString *)launchID {
   for (SRRequest *r in [_runs.running arrayByAddingObjectsFromArray:_runs.ended]) {

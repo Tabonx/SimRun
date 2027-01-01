@@ -95,7 +95,8 @@ data directory. Saving and restoring take 13 ms.
 - cfprefsd keeps preferences in memory and would write them back over the restored files. So it is stopped, and starts again when
   an app needs it.
 - An imported state has no keychain items, as the Simulator's keychain is encrypted. Restoring it removes those the app has.
-- The default profile shares its app groups with other apps. Restoring replaces those the app or its extensions made, for the
+- A macOS app has all its data in its container, so its state is a clone of that alone. No `cfprefsd` has its preferences.
+- The default profile of iOS apps shares its app groups with other apps. Restoring replaces those the app or its extensions made, for the
   others too.
 
 **Why not a checkpoint of the process:** `fork` is the only copy macOS offers without root. It keeps 1 of 16 threads and 3 of 101

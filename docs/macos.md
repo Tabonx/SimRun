@@ -167,7 +167,7 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 - `cfprefsd` would keep the preferences in the user's home. Without it CoreFoundation writes the files itself, but only seconds
   after a change, and loses the change if the app has ended by then. The library writes at once.
 - The data is in `data/Containers/Data/Mac`, apart from that of an iOS app with the same bundle ID. In an error or a list
-  its identifier begins with `macos:`.
+  its identifier begins with `macos:`. All of it is in that one folder, also app groups and the keychain, and `skyroom state` clones that.
 - Each process of an app has pasteboards of its own, also a general one. They are in its memory and gone with it
   ([pasteboard.md](pasteboard.md#the-macs-pboard)).
 - `nsurlsessiond` and the font registry would keep files of the app in the user's home. A background download is an ordinary one,
