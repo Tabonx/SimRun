@@ -24,13 +24,14 @@ skyroom quit MyApp                                                              
   `expect(…)`, a still picture `app.waitForIdle()`.
 - **`--clock jump` skips the time in which the app only waits,** animations above all. Leave it out to judge an animation,
   and when the app waits for a web page's script, a WebSocket or Network.framework: its own timeouts may be up early.
-  If the app reports a timeout, launch it again without the option before you call that a bug.
-- **Do several steps in one script** when you know them: fill two fields, tap, and look once. Don't act on elements of a
+  If the app reports a timeout, try without it before you call that a bug.
+- **Do several steps in one script** when you know them: fill two fields, tap, look once. Don't act on elements of a
   screen you haven't seen, and don't hide a failure with `.catch()`.
 - **All agents on this Mac share one SkyRoom.** `skyroom list` shows what runs. Leave apps alone that you neither started nor
-  were given. `-p my-task`, with a name of your own and in every command, gives the app data of its own.
+  were given. `-p my-task`, with a name of your own and in every command, gives the app its own data.
+  `skyroom profiles delete MyApp my-task` deletes it.
 - **`--headless`** keeps the app off the user's screen. Leave it and `--mute` out only when they want to watch.
-- **If `skyroom` isn't on `PATH`,** it is `~/.local/bin/skyroom`. Never use a build in a SkyRoom checkout, it may be old.
+- **If `skyroom` isn't on `PATH`,** it is `~/.local/bin/skyroom`. Never use one built in a checkout, it may be old.
 
 ## Read the next file when you
 
@@ -71,7 +72,7 @@ These are the accessibility elements on screen, in reading order: ref, role, nam
 
 ## Acting
 
-Find an element by, in this order, `app.getByTestId("id")`, `app.getByRole("button", { name: "Save" })`,
+Find an element by, in order, `app.getByTestId("id")`, `app.getByRole("button", { name: "Save" })`,
 `app.getByText("Saved")`, or `app.ref("e12")` while exploring. Names match as a case-insensitive substring,
 and a SwiftUI button's often includes its subtitle.
 
@@ -102,4 +103,4 @@ Quote longer ones as a heredoc (`skyroom eval MyApp <<'EOF'`) or use `-f flow.js
 | `was not awaited` | Add `await`. |
 | exit status 4, or 6 | The app isn't running, or it crashed: `skyroom crash MyApp`, `skyroom logs MyApp`. |
 
-If an element is hard to find and the app is yours to change, give it an `.accessibilityIdentifier("…")`.
+If an element is hard to find and you may change the app, give it an `.accessibilityIdentifier("…")`.

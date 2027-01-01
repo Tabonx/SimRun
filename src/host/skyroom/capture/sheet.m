@@ -66,7 +66,7 @@ const Command SheetCommand = {
   .name = @"sheet",
   .does = @"pictures side by side in one, to look at them together",
   .synopsis = @"-o <file.png> [options] [<label>=]<picture>...",
-  .help = @"Puts pictures side by side in one, with a label above each: its path, or what stands before the =. Those that don't fit into 2000x2000 pixels go to <file>-1.png, <file>-2.png and so on.",
+  .help = @"Puts pictures side by side in one, in a new row when the next doesn't fit, with a label above each: its path, or what stands before the =. Those that don't fit into 2000x2000 pixels go to <file>-1.png, <file>-2.png and so on.",
   .options = OPTIONS({ @"-o, --output", @"<file.png>", @"output", @"where to" },
                      { @"--clip", @"<x,y,width,height>", @"clip", @"only this part of each, in its pixels" },
                      { @"--height", @"<pixels>", @"height", @"how high each is drawn, also enlarged (default: 620 at most)", kNumber }),
