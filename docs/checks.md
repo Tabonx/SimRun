@@ -66,6 +66,8 @@ The longest checks start first, by the times of the last run in `build/check-tim
 It says when only a whole folder in `covers=` matches a file, though others in that folder are named: name it in the check that
 tests it.
 
+With `MAC=0` too, the end of the run names the macOS checks that it picked and left out, with the command that runs them.
+
 A check that can't run here (no network) is reported as skipped, with the reason.
 
 The checks run in a SkyRoom of their own, with its own socket, data directory and log in a temporary directory, headless and

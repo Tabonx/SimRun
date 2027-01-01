@@ -53,6 +53,9 @@ class Runner(unittest.TestCase):
         os.chmod(write('build/bin/skyroom', '#!/bin/sh\n'), 0o755)
         shutil.copy(os.path.join(os.environ['ROOT'], 'tests/check.py'), os.path.join(ROOT, 'tests'))
         git('init', '-q')
+        self.commit()
+
+    def commit(self):
         git('add', '.')
         base = git('commit-tree', git('write-tree'), '-m', 'base')
         git('update-ref', 'HEAD', base)
@@ -258,6 +261,19 @@ esac
             self.assertRegex(output, rf'(?m)^FAIL  {script}: it starts a macOS app and has no option macos')
             write(f'tests/checks/{script}.sh', script_text.replace('check:', 'check: macos'))
             self.assertEqual(self.check(script)[0], 0)
+
+    def test_a_run_for_a_change_names_the_macos_checks_it_left_out(self):
+        write('tests/checks/mac.sh', '# check: macos covers=src/skipped,src/broken\n')
+        write('tests/checks/parted.sh', '# check: parts=a,b macos=b covers=src/skipped\n')
+        write('tests/checks/mac-other.sh', '# check: macos covers=src/left\n')
+        self.commit()
+        write('src/skipped', 'changed')
+        said = '\nleft out, as they start macOS apps: make check CHECK="mac parted-b"\nPASSED: '
+        self.assertIn(said, self.check('--changed', '--no-mac')[1])
+        self.assertIn(said, self.check('--files', '-', '--no-mac', stdin='src/skipped\n')[1])
+        for args in ('--changed',), ('--no-mac', 'mac', 'left', 'right'), ('--changed', '--no-mac', 'parted-a'):
+            self.assertNotIn('left out', self.check(*args)[1])
+        self.assertIn('CHECK="mac"\nFAILED: ', self.check('--files', '-', '--no-mac', stdin='src/broken\n')[1])
 
     def test_an_interrupted_run_tells_what_it_has(self):
         for ends in signal.SIGINT, signal.SIGTERM:

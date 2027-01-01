@@ -38,6 +38,6 @@ wait $remote
 status_there=$?
 print
 for log in $logs/*(N); do
-  grep -E '^(FLAKY|FAIL|UNDECIDED|PASSED|FAILED|INTERRUPTED)[ :,]' $log | sed "s|^|${log:t}: |"
+  grep -E '^(FLAKY|FAIL|UNDECIDED|PASSED|FAILED|INTERRUPTED|left out)[ :,]' $log | sed "s|^|${log:t}: |"
 done
 exit $(( status_here || status_there ))
