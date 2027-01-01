@@ -94,6 +94,7 @@ skyroom eval MacTest -p $PROFILE "const configuration = objc.send(objc.send('WKW
 is "'play:', '/System/Library/Sounds/Ping.aiff'" "engine false, *"
 
 # a pasteboard of its own, and one of each run
+is "'reaches:', 'com.apple.pasteboard.1'" false
 is "'pasted'" nothing
 probe "'copy:', 'text of the app'"
 is "'pasted'" "text of the app"
@@ -128,7 +129,7 @@ logged "alone: connection 0, window error 1000, pasted nothing"
 library=$ROOT/build/SkyRoom.app/Contents/Resources/lib/mac.dylib
 skyroom eval MacTest -p $PROFILE "const more = ['SKYROOM_PASS=forged', 'DYLD_INSERT_LIBRARIES=$library']; $alone" > $TMP/out 2>&1
 grep -qx "exit 1" $TMP/out || fail "started without a pass"
-logged "can't connect to the window server and the pasteboards from its sandbox"
+logged "can't connect to the window server from its sandbox"
 
 skyroom quit MacTest -p $PROFILE || fail "quit"
 kill $watcher; wait $watcher

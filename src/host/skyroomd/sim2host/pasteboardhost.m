@@ -8,6 +8,31 @@ pid_t xpc_connection_get_pid(xpc_connection_t);
 mach_port_t xpc_endpoint_copy_listener_port_4sim(xpc_endpoint_t);
 void xpc_connection_enable_sim2host_4sim(xpc_connection_t);   // sim clients speak the sim2host wire format (gpuhost.m)
 
+@protocol SRPasteboard <NSObject>
+@property(readonly) NSInteger changeCount;
+@property(readonly, copy) NSArray<NSPasteboardItem *> *pasteboardItems;
+- (NSInteger)clearContents;
+- (BOOL)writeObjects:(NSArray<NSPasteboardItem *> *)items;
+@end
+@interface NSPasteboard (SkyRoom) <SRPasteboard>
+@end
+
+// One that only SkyRoom knows. macOS's pboard can crash when it drops a pasteboard while any app quits, and then the user's copy is gone
+// (docs/pasteboard.md): so what has to go away again is never there.
+@interface SROwnPasteboard : NSObject <SRPasteboard>
+@end
+@implementation SROwnPasteboard
+@synthesize changeCount = _changeCount, pasteboardItems = _pasteboardItems;
+- (NSInteger)clearContents {
+  _pasteboardItems = @[];
+  return ++_changeCount;
+}
+- (BOOL)writeObjects:(NSArray<NSPasteboardItem *> *)items {
+  _pasteboardItems = [items copy];
+  return YES;
+}
+@end
+
 // iOS pasteboard names -> Mac pasteboards. Other named pasteboards (UIPasteboard(name:)) get private Mac ones, so
 // they are shared by all apps but stay out of the way of Mac apps.
 static NSPasteboard *SRHostPasteboard(const char *name) {
@@ -54,7 +79,7 @@ static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
   NSInteger _seen;              // general pasteboard changeCount the apps know about
   dispatch_source_t _poll;
   BOOL _polling;                // main thread only
-  NSMutableDictionary<NSNumber *, NSMutableDictionary<NSString *, NSPasteboard *> *> *_isolated;   // by pid: its own pasteboards, by name
+  NSMutableDictionary<NSNumber *, NSMutableDictionary<NSString *, SROwnPasteboard *> *> *_isolated;   // by pid: its own pasteboards, by name
   NSMutableSet<NSNumber *> *_onMac;   // those of them that have the Mac's general one for now
 }
 
@@ -117,9 +142,6 @@ static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
 }
 - (void)endIsolationOfPid:(pid_t)pid {
   dispatch_async(_q, ^{
-    for (NSPasteboard *pb in self->_isolated[@(pid)].allValues) {
-      [pb releaseGlobally];
-    }
     [self->_isolated removeObjectForKey:@(pid)];
     [self->_onMac removeObject:@(pid)];
   });
@@ -146,17 +168,16 @@ static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
   return _isolated[@(pid)] && !([_onMac containsObject:@(pid)] && name && !strcmp(name, SRPB_GENERAL));
 }
 
-// The pasteboard `name` means to the app with `pid`: the Mac's, or with isolation, one of its own (a private Mac
-// pasteboard named after the pid).
-- (NSPasteboard *)pasteboardNamed:(const char *)name forPid:(pid_t)pid {
+// The pasteboard `name` means to the app with `pid`: the Mac's, or with isolation, one of its own.
+- (id<SRPasteboard>)pasteboardNamed:(const char *)name forPid:(pid_t)pid {
   if (!name || ![self isolates:pid name:name]) {
     return SRHostPasteboard(name);
   }
-  NSMutableDictionary<NSString *, NSPasteboard *> *own = _isolated[@(pid)];
+  NSMutableDictionary<NSString *, SROwnPasteboard *> *own = _isolated[@(pid)];
   NSString *key = @(name);
   if (!own[key]) {
-    own[key] = [NSPasteboard pasteboardWithName:[NSString stringWithFormat:@"com.tabonx.skyroom.pboard.%d.%@", pid, key]];
-    [own[key] clearContents];   // a pid can be reused
+    own[key] = [SROwnPasteboard new];
+    [own[key] clearContents];
   }
   return own[key];
 }
@@ -214,7 +235,7 @@ static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
 
 - (void)handle:(xpc_object_t)m reply:(xpc_object_t)r from:(xpc_connection_t)peer {
   const char *op = xpc_dictionary_get_string(m, "op"), *name = xpc_dictionary_get_string(m, "name");
-  NSPasteboard *pb = [self pasteboardNamed:name forPid:xpc_connection_get_pid(peer)];
+  id<SRPasteboard> pb = [self pasteboardNamed:name forPid:xpc_connection_get_pid(peer)];
   if (!op || !pb) {
     xpc_dictionary_set_string(r, "error", "bad request");
     return;

@@ -2,7 +2,6 @@
 #import "maccopy.h"
 #import "appcopy.h"
 #import "device/environment.h"
-#import <AppKit/AppKit.h>
 #include <Security/Security.h>
 #include <signal.h>
 
@@ -74,12 +73,6 @@ NSString *SRMacCopy(NSString *app, NSString *name, NSArray<NSString *> **lacks, 
 void SRDeleteMacRun(NSString *folder) {
   if (!folder) {
     return;
-  }
-  NSString *list = [NSString stringWithContentsOfFile:[folder stringByAppendingPathComponent:@"pasteboards"] encoding:NSUTF8StringEncoding error:nil];
-  for (NSString *name in [list componentsSeparatedByString:@"\n"]) {
-    if ([name hasPrefix:[folder.lastPathComponent stringByAppendingString:@" "]]) {   // the app can write there, too
-      [[NSPasteboard pasteboardWithName:name] releaseGlobally];
-    }
   }
   [NSFileManager.defaultManager removeItemAtPath:folder error:nil];
 }
