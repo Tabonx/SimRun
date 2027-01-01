@@ -5,6 +5,7 @@ make check                                  # build everything, then run every c
 make check SLOW=1                           # the slow ones too
 make check CHECK="keychain apps"            # only these; a name that is no check picks those that contain it, as "mac-" does
 make check CHANGED=1                        # only those that the changes since origin/main can break, uncommitted ones too
+make check SLOW=1 RUNTIME=27.3,27.2,26.5    # everything on the first, and what isn't slow on the others
 make check MAC=0                            # none of those that start macOS apps
 make check RUNTIME=27.2,26.5                # on other installed iOS runtimes (a version or build), side by side
 make check JOBS=2                           # at most this many at a time
@@ -111,7 +112,7 @@ Options go on `check:` lines in a comment near the top (`// check: app=SUI timeo
 | `own-server=a,b` | A SkyRoom of its own for these parts only: for those that change what a whole SkyRoom shares, such as the location, or that start SpringBoard, of which iOS 26.5 bears one at a time |
 | `parts=classes` | A check made of Python tests: each class runs on its own, a long one in chunks, as `<check>-<class>-<chunk>` |
 | `parts=a,b` | `.sh`, `.js`: it runs once for each part at the same time, with the part's name in `PART`. |
-| `slow`, `slow=a,b` | It, or these parts, run only with `SLOW=1`, by name, or when a file changes that they cover |
+| `slow`, `slow=a,b` | It, or these parts, run only with `SLOW=1`, by name, or when a file changes that they cover. With `SLOW=1` they run only on the first of several runtimes, also those that you name |
 | `any-runtime`, `any-runtime=a,b` | It, or these parts, launch no iOS app, and run once however many runtimes `RUNTIME` names |
 | `macos`, `macos=a,b` | It, or these parts, start a macOS app. A check that starts one in its `PROFILE` without this option fails |
 | `covers=src/a/,src/b/c` | What `CHANGED=1` runs it for: paths that start with one of these. `covers=part:src/a/` for one part, and a slow part has only its own |

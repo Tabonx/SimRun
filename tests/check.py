@@ -483,7 +483,7 @@ def main():
     ap.add_argument('-k', '--test', help='only the tests with this in their name, of the checks made of Python tests')
     ap.add_argument('-c', '--changed', action='store_true', help='only those that the changes since origin/main can break')
     ap.add_argument('-f', '--files', type=argparse.FileType(), metavar='LIST', help='only those that a change of the files in this list can break, one on each line (- for standard input)')
-    ap.add_argument('-s', '--slow', action='store_true', help='the slow ones too')
+    ap.add_argument('-s', '--slow', action='store_true', help='the slow ones too, on the first of several runtimes')
     ap.add_argument('--no-mac', action='store_true', help='none of those that start macOS apps')
     ap.add_argument('-l', '--list', action='store_true', help='list the checks')
     args = ap.parse_args()
@@ -518,7 +518,7 @@ def main():
     os.makedirs(RESULTS, exist_ok=True)
     forget_old_failures()
     runners = [Runner(runtime) for runtime in dict.fromkeys(args.runtime.split(','))]
-    runners_of = lambda check: runners[:1] if check.has('any-runtime') else runners
+    runners_of = lambda check: runners[:1] if check.has('any-runtime') or args.slow and check.slow else runners
     checks = [c.variant(c.label + (f"-{r.runtime['version']}" if len(runners_of(c)) > 1 else ''), runner=r) for c in checks for r in runners_of(c)]
     for ended in signal.SIGTERM, signal.SIGHUP:
         signal.signal(ended, lambda number, _: sys.exit(128 + number))
@@ -528,6 +528,9 @@ def main():
     runtimes = ' and '.join('{name} ({buildversion})'.format(**r.runtime) for r in runners)
     print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {runtimes}, "
           f"{args.jobs} at a time, load {os.getloadavg()[0]:.1f}", flush=True)
+    once = sum(args.slow and c.slow and not c.has('any-runtime') for c in checks)
+    if once and len(runners) > 1:
+        print(f"{once} of them are slow and run only on iOS {runners[0].runtime['version']}", flush=True)
 
     failed, flaky, undecided, lock = [], [], [], threading.Lock()
 
