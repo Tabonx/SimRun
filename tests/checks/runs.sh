@@ -74,7 +74,6 @@ skyroom quit Hello -p attached || fail "quit"
 # macOS stops writing reports at 25 for one name
 name=crashtest$$; cp $TESTS/crashtest $TMP/$name
 skyroom run $TMP/$name segv > $TMP/crash 2>&1
-rm -f "$(sed -n 's/^full report: //p' $TMP/crash)"
 waits 'crash=$(grep -l $name $runs/*.plist) && [[ $(record $crash:t:r exit.why) == KERN_INVALID_ADDRESS* && $(record $crash:t:r crashed) == true && $(record $crash:t:r exit.signal) == SIGSEGV ]]' "record of a crash"
 
 server=$(skyroom status --json | of 'd["pid"]')

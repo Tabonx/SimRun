@@ -102,7 +102,10 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 
 - The backtrace is macOS's: ReportCrash symbolicates Simulator processes too. Its report takes 0.5 s on an idle Mac and 40 s on a
   very busy one. SkyRoom gives up after 20 s. macOS writes five at a time and drops what crashes meanwhile.
-- macOS can stop at 25 reports for one executable name. Then run the app under another name, or under lldb.
+- macOS keeps 25 reports for one executable name, and deleting them doesn't make it write more: it counts in the memory of
+  `osanalyticshelper`, a process of its own. Beyond that it saves a crash with a new backtrace in place of one that it has
+  twice, and only marks the report that it has of any other. SkyRoom shows that one and says so. If there is none, run the app under
+  another name, or under lldb.
 - An exception is shown where it was thrown. Its reason is on the app's stderr, as macOS's report leaves it out for Simulator
   processes.
 - What the app writes with `Logger` and `os_log` is in its log too (`src/log/log.m`), a message up to about 32 KB, where libtrace cuts it.

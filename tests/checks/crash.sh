@@ -86,4 +86,36 @@ reports+=(${written}40.ips)
 print -n '{}\n{"pid":' > ${written}40.ips
 touch -t 203801010000 ${written}40.ips   # still new, however long a busy Mac takes until the crash
 beside "30 old reports and one that is still being written"
+
+# Beyond 25 of one name macOS only marks the report that it has of the same crash
+limit=limit$$
+cp $TESTS/crashtest $TMP/$limit
+for (( try = 1; try <= 40; try++ )); do
+  skyroom run $TMP/$limit segv 2> $TMP/err
+  report
+  grep -q "Most likely it is the same as this earlier one:" $TMP/err && break
+done
+for text in "macOS wrote no report of this crash, as it has 25" "ReadNull + " "full report of the earlier one: "; do has $text "skyroom run beyond the limit"; done
+for (( try = 1; try <= 4; try++ )); do   # now and then macOS takes an equal crash for a new one and does save it
+  skyroom run --json --detach $TMP/$limit segv > $TMP/err 2>&1
+  grep -qE '"(why|where|backtrace|report)"' $TMP/err || break
+done
+(( try <= 4 )) || fail "the reason of an earlier crash as that of this one"
+has SIGSEGV "skyroom run --json"
+skyroom run $TMP/$limit segv 2> $TMP/segv & segv=$!
+skyroom run $TMP/$limit kill 2> $TMP/err
+wait $segv
+has "crashed: Killed" "skyroom run beside a crash beyond the limit"
+grep -qE "ReadNull|earlier one" $TMP/err && fail "another's crash as that of a killed process"
+for (( try = 1; try <= 4; try++ )); do
+  skyroom run $TMP/$limit guard 2> $TMP/err
+  grep -q "Most likely it is the same as this earlier one:" $TMP/err && break
+done
+for text in "crashed: Killed" "as it has 25" EXC_GUARD "CloseGuarded + "; do has $text "skyroom run of what macOS kills, beyond the limit"; done
+rm -f ~/Library/Logs/DiagnosticReports/$limit-*.ips
+for (( try = 1; try <= 4; try++ )); do
+  skyroom run $TMP/$limit segv 2> $TMP/err
+  grep -q "it stops at 25 for one executable name" $TMP/err && break
+done
+has "macOS wrote no crash report for it. It drops some when several processes crash at once, and it stops at 25" "skyroom run without the marked report"
 echo ok

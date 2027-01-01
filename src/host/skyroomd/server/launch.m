@@ -488,7 +488,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
         [self showEndOf:r];
       }
       LOG(@"%@", r.crash.text);
-      [r.client send:@{ @"crash": r.crash.text }];
+      [r.client send:@{ @"crash": r.crash.text, @"hasReport": @(r.crash.details[@"report"] != nil) }];
     }
     [self endMac:r];
     [r.client finish:@{ @"exit": @(status) }];

@@ -7,10 +7,6 @@ fail() { echo "FAIL $1"; cat $TMP/out; tail -20 $SKYROOMD_LOG; exit 1; }
 says() { grep -qF -- "$1" $TMP/out || fail "$2 doesn't say \"$1\""; }
 start() { skyroom run --detach --headless --mute "$@" > $TMP/out 2>&1; }
 copies() { print -l $(getconf DARWIN_USER_TEMP_DIR)/*skyroom*.mac/$1-*(N); }
-# macOS stops writing reports at 25 for one name
-reports=()
-trap '(( $#reports )) && rm -f $reports' EXIT
-report() { reports+=($(sed -n 's/^ *full report: //p' $TMP/out)); }
 answer() { python3 -c "import json, sys; print(json.load(sys.stdin)$1)"; }
 
 runs() {
@@ -76,14 +72,13 @@ runs() {
   start $app || fail "launch once more"
   skyroom eval MacTest "objc.send('Probe', 'crash')" > /dev/null 2>&1
   for i in {1..150}; do skyroom crash MacTest > $TMP/out 2>&1 && break; sleep 0.2; done
-  says "crashed: " "skyroom crash"; report
+  says "crashed: " "skyroom crash"
   # macOS makes only a few reports at a time (tests/checks/crash.sh)
   grep -q "macOS wrote no crash report" $TMP/out || says "MacTest.swift" "skyroom crash"
   skyroom eval MacTest 1 > $TMP/out 2>&1; (( $? == 6 )) || fail "status of eval after a crash"
   MACTEST_CRASH=1 start $app; (( $? == 6 )) || fail "status of a crash at launch"
-  says "asked to crash at launch" "run"; report
+  says "asked to crash at launch" "run"
   MACTEST_CRASH=1 skyroom run --headless --mute $app > $TMP/out 2>&1; (( $? > 128 )) || fail "status of an attached crash"
-  report
   for i in {1..50}; do [[ -z $(copies $server) ]] && break; sleep 0.1; done
   [[ -z $(copies $server) ]] || fail "left copies: $(copies $server)"
 }
