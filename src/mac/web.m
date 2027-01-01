@@ -1,4 +1,5 @@
 #import "mac.h"
+#import "log/log.h"
 #include <dlfcn.h>
 
 // The app itself has no sound and no microphone, as its sandbox keeps it from coreaudiod. What a web view plays and records is up to
@@ -14,6 +15,7 @@ static id Silent(NSObject *view) {
   [view _setPageMuted:1];   // _WKMediaAudioMuted
   [view setAllMediaPlaybackSuspended:YES completionHandler:nil];
   [[view.configuration preferences] _setMediaDevicesEnabled:NO];
+  SRLogPages(view);
   return view;
 }
 

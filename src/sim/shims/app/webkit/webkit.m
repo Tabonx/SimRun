@@ -26,6 +26,7 @@
 #import "app.h"
 #import "clock.h"
 #import "system/system.h"
+#import "log/log.h"
 #include "spi.h"
 
 static int gVerbose;
@@ -336,4 +337,17 @@ void SRWebKitStart(void) {
   gVerbose = getenv("WEBKIT_VERBOSE") != NULL;
   gExtensionsDir = [@(getenv("DYLD_ROOT_PATH") ?: "") stringByAppendingPathComponent:@"System/Library/ExtensionKit/Extensions"];
   _dyld_register_func_for_add_image(image_loaded);
+  SRWhenUsed("WKWebView", ^(Class view) {
+    SEL framed = sel_registerName("initWithFrame:configuration:");
+    SRForward(view, framed, withFrame, id (*)(id, SEL, CGRect, id), ^id(id made, CGRect frame, id configuration) {
+      made = withFrame(made, framed, frame, configuration);
+      SRLogPages(made);
+      return made;
+    });
+    SRForward(view, @selector(initWithCoder:), withCoder, id (*)(id, SEL, NSCoder *), ^id(id made, NSCoder *coder) {
+      made = withCoder(made, @selector(initWithCoder:), coder);
+      SRLogPages(made);
+      return made;
+    });
+  });
 }
