@@ -134,6 +134,13 @@ void SRRenderSetOrientation(long orientation) {
   [CATransaction flush];
 }
 
+void SRRenderWatched(void) {
+  void (*watched)(void) = framebuffer_function("SkyRoomFBWatched");
+  if (watched) {
+    watched();
+  }
+}
+
 void SRRenderStart(void) {
   gServer = [NSClassFromString(@"CAWindowServer") serverWithOptions:@{}];
   SRRenderPace(framebuffer_function("SkyRoomFBNextFrame"), framebuffer_function("SkyRoomFBDrawsOn"));

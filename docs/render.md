@@ -89,9 +89,10 @@ therefore drawn at most 20 times a second.
 - CoreAnimation draws in a block that its timer puts on the display thread's run loop. `pace.m` interposes `CFRunLoopPerformBlock`
   and holds the block until 50 ms after the last frame. The first frame after a still screen isn't held. Animations and display
   links keep their time.
-- The host's answer to a frame says whether someone watches: a window or a film. A screenshot within 60 ms of the last frame waits
-  that time out.
-- On a manual clock every frame is drawn.
+- The host's answer to a frame says whether someone watches: a window or a film. Before a film the host also says it
+  at once (`SR_MSG_WATCHED`), as a clock that jumps would be far into it by then. A screenshot within 60 ms of the last frame waits that
+  time out.
+- On a clock that jumps the 50 ms are the app's. While the clock is manual or has a speed, every frame is drawn.
 
 ## Memory of a still screen
 

@@ -20,7 +20,7 @@ enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_
        SR_MSG_SCRIPT_HELLO, SR_MSG_SCRIPT_EVAL, SR_MSG_SCRIPT_OUTPUT, SR_MSG_INSPECT_START, SR_MSG_INSPECT_BATCH,
        SR_MSG_INSPECT_EDIT, SR_MSG_TEXT, SR_MSG_TEXT_STATE, SR_MSG_SCRIPT_CANCEL,
        SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE, SR_MSG_SCRIPT_ANSWER, SR_MSG_HELPER, SR_MSG_CONDITIONS, SR_MSG_PICTURE,
-       SR_MSG_PICK };
+       SR_MSG_PICK, SR_MSG_WATCHED };
 typedef struct {
   mach_msg_header_t h;
   mach_msg_body_t b;
@@ -39,7 +39,8 @@ typedef struct {
   uint64_t present_time;
 } sr_frame_msg_t;
 // host -> sim reply to an SR_MSG_FRAME: frames older than on_screen_seq are no longer on screen. watched: someone sees
-// each frame (a window, a film), not just the one a screenshot finds.
+// each frame (a window, a film), not just the one a screenshot finds. SR_MSG_WATCHED (host -> app, to the script port; a bare
+// header) says so ahead of the script that is filmed: on a clock that jumps most of it is over before the first answer.
 typedef struct {
   mach_msg_header_t h;
   uint64_t on_screen_seq;

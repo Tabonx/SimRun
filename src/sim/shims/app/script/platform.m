@@ -10,6 +10,7 @@
 #include <mach/notify.h>
 #include "bindings.h"
 #include "protocol.h"
+#include "render/pace.h"
 #include "scenes/scenes.h"
 #include "script/platform.h"
 #import "system/system.h"
@@ -55,6 +56,10 @@ BOOL SRHandleMessage(mach_msg_header_t *h) {
     });
     CFRunLoopWakeUp(CFRunLoopGetMain());
     SRScenesTerminate();
+    return YES;
+  }
+  if (h->msgh_id == SR_MSG_WATCHED) {
+    SRRenderWatched();
     return YES;
   }
   if (h->msgh_id == SR_MSG_CONDITIONS) {   // system/
