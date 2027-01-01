@@ -149,7 +149,27 @@ const quote = (s, most = 160) => JSON.stringify(truncate(s.replace(/\s+/g, ' ').
 
 const helpOf = ({ help, name }, most) => help && help !== name ? ` help=${quote(help, most)}` : '';
 
-// One element as a snapshot line (without indentation): ref role "name" value help shortcut #id states.
+const actionsOf = ({ actions }) => actions?.length ? ` actions=${quote(actions.join(', '), Infinity)}` : '';
+
+// SwiftUI makes them anew each time, which takes long in a list: only for what is shown or asked for, not for each look of a locator.
+internal.withActions = e => Object.assign(e, { actions: native.ax.actions(e.ref) });
+
+// Without those that have a line of their own, as a part, and those of the row's swipe, which all in it repeat.
+const withOwnActions = elements => {
+  const containers = new Map();
+  let row;
+  return elements.map(e => {
+    const groups = e.groups.map(g => containers.get(g.ref) ?? containers.set(g.ref, internal.withActions({ ...g })).get(g.ref));
+    const { actions } = internal.withActions(e), said = (e.parts ?? []).map(part => part.name);
+    row = e.role === 'row' ? e : row && e.depth > row.depth ? row : undefined;
+    if (row && row !== e && actions.length) {
+      said.push(...native.ax.actions(row.ref, true));
+    }
+    return { ...e, groups, actions: actions.filter(name => !said.includes(name)) };
+  });
+};
+
+// One element as a snapshot line (without indentation): ref role "name" value help actions shortcut #id states.
 internal.describe = (e, most) => {
   let s = `${e.ref} ${e.role}`;
   if (e.name) {
@@ -159,6 +179,7 @@ internal.describe = (e, most) => {
     s += ` value=${quote(e.value, most)}`;
   }
   s += helpOf(e, most);
+  s += actionsOf(e);
   if (e.shortcut) {
     s += ` shortcut=${e.shortcut}`;
   }
@@ -176,7 +197,7 @@ internal.describe = (e, most) => {
   return s;
 };
 
-const groupLine = g => `${g.kind}${g.name ? ` ${quote(g.name)}` : ''}${helpOf(g)}${g.note ? ` (${g.note})` : ''}:`;
+const groupLine = g => `${g.kind}${g.name ? ` ${quote(g.name)}` : ''}${helpOf(g)}${actionsOf(g)}${g.note ? ` (${g.note})` : ''}:`;
 
 // Elements as lines, below the headers of the groups they are in. line(e) is an element's text, or null to leave it out.
 const layOut = (elements, line) => {
@@ -251,11 +272,11 @@ internal.snapshot = async ({ all = false, diff = false, menuBar = false } = {}) 
   await internal.poll(async () => ({ done: !native.ui.transitioning() && !native.ui.handlingInput() }), 2000, 16);
   const elements = await internal.collect();
   const onScreen = e => e.visible && { ...e, parts: e.parts?.filter(part => part.visible) };
-  const shown = all ? elements : elements.map(onScreen).filter(Boolean);
+  const shown = withOwnActions(all ? elements : elements.map(onScreen).filter(Boolean));
   const now = new Map(internal.withParts(shown).map(e => [e.ref, internal.describe(e)]));
   const { shown: last, lines: old } = before ?? {};
   before = { shown, lines: now };
-  const lines = layOut(shown, internal.describe);
+  const lines = layOut(shown, e => now.get(e.ref));
   if (!lines.length) {
     lines.push(native.ax.nothing?.() ?? (elements.length ? '(nothing accessible on screen)' : '(no accessibility elements)'));
   }

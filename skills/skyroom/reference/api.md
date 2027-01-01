@@ -117,6 +117,7 @@ than the default also counts for how long the app may take to handle the input. 
 | `scrollToEnd({ edge })` | Scrolls what the element is in, such as a carousel, to its end. |
 | `screenshot({ path, scale })` | Saves the part of the element or container that is on screen, after scrolling to it, like `app.screenshot`. |
 | `activate()` | Performs the element's accessibility action, as a VoiceOver double tap does. Use it when a tap can't reach the element. It needs no visibility. |
+| `action(name)` | Runs one of the element's `actions`, which the app names for VoiceOver: of a row also those of its swipe, as in `actions="Pin, Delete"`. It needs no visibility. What a context menu has isn't among them. |
 
 The on-screen keyboard stays away, as with a hardware one. An app's own input view or accessory view is in the snapshot
 and takes taps. A stepper is two buttons ("Count: 3, Increment") that carry the value.
@@ -150,6 +151,7 @@ These work too: `click`, `textContent`, `innerText`, `inputValue`, `pressSequent
   visible,                        // on screen at all
   tapPoint,                       // { x, y }: the activation point; tap() may choose a better one
   groups,                         // the containers it is in, outermost first: [{ kind, name, ref, frame, visibleFrame }]
+  actions,                        // names for action(name); only in info()
   parts }                         // records of the other things to tap within it, if any
 ```
 

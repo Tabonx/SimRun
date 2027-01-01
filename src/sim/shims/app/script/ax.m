@@ -285,6 +285,20 @@ static NSString *SRSpokenName(id e) {
   return [label isKindOfClass:NSString.class] ? label : [label isKindOfClass:NSAttributedString.class] ? [label string] : nil;
 }
 
+// Also those of what it is in, as for VoiceOver: the swipe of a cell. SwiftUI has some of these twice.
+static NSArray<UIAccessibilityCustomAction *> *SRActionsOf(id e) {
+  SEL sel = NSSelectorFromString(@"_accessibilityCustomActions");
+  NSArray *all = ([e respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(e, sel) : [e accessibilityCustomActions]) ?: @[];
+  if (![e isKindOfClass:NSClassFromString(@"SwiftUI.AccessibilityNode")]) {
+    return all;
+  }
+  NSMutableDictionary *byName = [NSMutableDictionary dictionary];
+  return [all filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(UIAccessibilityCustomAction *action, NSDictionary *bindings) {
+    byName[action.name] = byName[action.name] ?: action;
+    return byName[action.name] == action;
+  }]];
+}
+
 static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   UIAccessibilityTraits t = [e accessibilityTraits];
   NSString *name = [e accessibilityLabel];
@@ -688,6 +702,19 @@ void SRInstallAXBindings(JSValue *native) {
   ax[@"activate"] = ^BOOL(NSString *ref) {
     id e = SRElementFor(ref);
     return e ? [e accessibilityActivate] : NO;
+  };
+  // actions(ref): the names of its custom actions
+  ax[@"actions"] = ^(NSString *ref) {
+    return [SRActionsOf(SRElementFor(ref)) valueForKey:@"name"];
+  };
+  // act(ref, name): the one of that name
+  ax[@"act"] = ^(NSString *ref, NSString *name) {
+    UIAccessibilityCustomAction *action = [SRActionsOf(SRElementFor(ref)) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"name == %@", name]].firstObject;
+    if (action.actionHandler) {
+      action.actionHandler(action);
+    } else {
+      [UIApplication.sharedApplication sendAction:action.selector to:action.target from:action forEvent:nil];
+    }
   };
   // adjust(ref, up): VoiceOver's swipe up or down on an adjustable element
   ax[@"adjust"] = ^(NSString *ref, BOOL up) {

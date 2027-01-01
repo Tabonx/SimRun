@@ -108,7 +108,7 @@ class Locator {
   }
   // info(): the element's record: { ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, … }
   async info(opts = {}) {
-    return this._one('info', { ...opts, visible: false, enabled: false, stable: false });
+    return internal.withActions(await this._one('info', { ...opts, visible: false, enabled: false, stable: false }));
   }
   async text(opts) {
     return internal.textOf(await this.info(opts));
@@ -234,6 +234,16 @@ class Locator {
       throw new Error(`activate: ${internal.describe(e)} has no accessibility action, so VoiceOver taps it: use tap()`);
     }
     await waitForIdle();
+  }
+
+  // action(name): one of the actions it has for VoiceOver, such as those of a row's swipe
+  async action(name, opts) {
+    const e = internal.withActions(await this._one('action', { ...opts, visible: false })), found = e.actions.filter(other => normalize(other) === normalize(name));
+    if (found.length !== 1) {
+      throw new Error(`action: ${internal.describe(e)} has ${found.length ? `${found.length} actions` : 'no action'} ${JSON.stringify(name)}`);
+    }
+    native.ax.act(e.ref, found[0]);
+    await internal.waitForInput(opts);
   }
 
   // ---- waiting for the one element this locator names, until it is ready for `action`; with reach, its tapPoint is then
