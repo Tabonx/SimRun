@@ -1,8 +1,8 @@
 // macwatch <home> <file> [<pid>]: what a user could notice of an app and the services macOS runs for it, looked at all the time until SIGTERM (tests/checks/mac*.sh).
 // The app is every process whose home begins with that path, as the same app can run meanwhile for another check.
-// The process with the pid is an app that only the watched one could bring to the front.
-// The file begins with "watching <key>", the key of a shortcut that no app has for itself. Each line after it is something noticed; the last
-// one tells how often it looked: "samples=<n> gap=<ms>".
+// The process with the pid is an app that only the watched one could bring to the front. With it the file begins with "watching <key>", the
+// key of a shortcut that no app has for itself and that the watched one is to try to take, and without it with "watching 0". Each line after
+// it is something noticed; the last one tells how often it looked: "samples=<n> gap=<ms>".
 #import <AppKit/AppKit.h>
 #include <Carbon/Carbon.h>
 #import <dlfcn.h>
@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
   dispatch_activate(pasteboards);
   int samples = 0, windows = 0;
   CFAbsoluteTime last = CFAbsoluteTimeGetCurrent(), gap = 0;
-  UInt32 key = FreeKey();
+  UInt32 key = bystander > 0 ? FreeKey() : 0;
   fprintf(out, "watching %u\n", key);
   while (!gStop) {
     @autoreleasepool {
@@ -165,7 +165,7 @@ int main(int argc, char **argv) {
       if ([[NSPasteboard pasteboardWithName:NSPasteboardNameDrag].types containsObject:@"com.example.skyroom.parcel"]) {
         tell(@"macOS has what the app dragged");
       }
-      if (samples % 50 == 0 && IsTaken(key)) {
+      if (bystander > 0 && samples % 50 == 0 && IsTaken(key)) {
         tell(@"a shortcut is taken");
       }
       CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();

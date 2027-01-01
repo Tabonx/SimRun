@@ -33,9 +33,9 @@ A run that is interrupted sums up the checks that had ended and says how many ha
 All runs on a Mac share its slots, one for each core and at most one for every 2 GB of memory, and a check takes one. So two
 suites at once take longer instead of failing. A check's time limit starts when it has its slot.
 
-Only one run on a Mac starts macOS apps at a time, because these share the Mac's shortcuts, menus and windows. Checks with the
-option `macos` wait for those of another run, and the output names its checkout. The other checks go on meanwhile, and the
-checks of one run don't wait for each other.
+The same check can run at the same time for another checkout, with the same `PROFILE`. So what a check looks for on the whole Mac,
+such as a process, a notification or a file, has to have `$SKYROOM_DATA`, `$TMP` or `$$` in its name. What there is only
+one of, such as the pointer, it takes with `lockf -k /tmp/skyroom-<what>.lock`, for only as long as it uses it.
 
 `tools/check-on <host>` runs this checkout's checks on another Mac that you reach with ssh, uncommitted changes too. What
 follows `--` runs here at the same time, and the results of both come at the end:

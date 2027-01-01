@@ -6,7 +6,7 @@
 fail() { echo "FAIL $1"; cat $TMP/script $TMP/drags 2> /dev/null; exit 1; }
 trap 'skyroom quit MacTest -p $PROFILE 2> /dev/null' EXIT
 skyroom run --detach --headless --mute -p $PROFILE $APPS/MacTest.app > /dev/null || fail "launch"
-$TESTS/userdrag 2 > $TMP/drags
+lockf -k /tmp/skyroom-user-drag.lock $TESTS/userdrag 2 > $TMP/drags
 case $? in
   0) ;;
   77) echo "macOS doesn't let $TESTS/userdrag press the mouse"; exit 77 ;;
@@ -23,7 +23,7 @@ while [[ -e $TMP/go ]]; do
   print 1 >> $TMP/rounds
 done &
 script=$!
-$TESTS/userdrag 15 > $TMP/drags || fail "a script stops the user's drag"
+lockf -k /tmp/skyroom-user-drag.lock $TESTS/userdrag 15 > $TMP/drags || fail "a script stops the user's drag"
 kill -0 $script 2> /dev/null || fail "the script"
 mv $TMP/go $TMP/done
 wait $script
