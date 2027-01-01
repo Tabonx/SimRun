@@ -55,10 +55,11 @@ def most(colors):
 
 class WindowTest(unittest.TestCase):
     maxDiff = None
+    options = ()
 
     @classmethod
     def setUpClass(cls):
-        done = skyroom("run", "--detach", "--headless", "--mute", "-p", APP[2], os.path.join(ROOT, "build/apps/MacTest.app"))
+        done = skyroom("run", "--detach", "--headless", "--mute", "-p", APP[2], *cls.options, os.path.join(ROOT, "build/apps/MacTest.app"))
         if done.returncode:
             raise RuntimeError(done.stdout + done.stderr)
         cls.pid = re.search(r"pid (\d+)", done.stdout)[1]

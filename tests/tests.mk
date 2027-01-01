@@ -108,6 +108,10 @@ $(TBIN)/macwatch: tests/mac/macwatch.m | $(TBIN)
 $(TBIN)/userdrag: tests/mac/userdrag.m | $(TBIN)
 	$(MACCC) $< -framework AppKit -o $@
 
+$(TBIN)/asleep.dylib: tests/mac/asleep.m | $(TBIN)
+	$(MACCC) -dynamiclib $< -framework CoreGraphics -o $@
+	@$(SIGN) $@
+
 # tests/launch/bench.py's timeline, inserted into the app it measures
 $(TBIN)/probe.dylib: tests/launch/probe.m | $(TBIN)
 	$(SIMCC) -dynamiclib $< -framework UIKit -framework QuartzCore -o $@
@@ -133,4 +137,4 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/debugger $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/userdrag $(TBIN)/conformances $(TBIN)/misfit.dylib $(TBIN)/misfit-mac.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/debugger $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/userdrag $(TBIN)/conformances $(TBIN)/misfit.dylib $(TBIN)/misfit-mac.dylib $(TBIN)/asleep.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
