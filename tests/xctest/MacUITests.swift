@@ -91,6 +91,24 @@ final class MacUITests: XCTestCase {
     slider.adjust(toNormalizedSliderPosition: 0.8)
     XCTAssertEqual(slider.normalizedSliderPosition, 0.8, accuracy: 0.02)
   }
+  func testDragAndDrop() {
+    open("Lists")
+    let lists = app.windows["Lists"]
+    func text(_ name: String) -> String { lists.staticTexts[name].value as? String ?? "" }
+    at(lists.staticTexts["One"], 5, 5).click(forDuration: 0.1, thenDragTo: at(lists.staticTexts["Three"], 5, 14))
+    XCTAssertEqual(text("order"), "Two Three One Four")
+    lists.staticTexts["Parcel"].click(forDuration: 0.1, thenDragTo: lists.staticTexts["Shelf"])
+    XCTAssertEqual(text("lists.did"), "parcel 16 inside")
+    XCUIElement.perform(withKeyModifiers: .option) {
+      lists.staticTexts["Parcel"].click(forDuration: 0.1, thenDragTo: lists.staticTexts["Shelf"])
+    }
+    XCTAssertEqual(text("lists.did"), "parcel 1 inside")
+    lists.staticTexts["Parcel"].click(forDuration: 0.1, thenDragTo: lists.staticTexts["Files only"])
+    XCTAssertEqual(text("lists.did"), "parcel 0 inside")
+    lists.staticTexts["Parcel"].click(forDuration: 0.1, thenDragTo: lists.staticTexts["Asks"])
+    app.buttons["Replace"].click()
+    XCTAssertEqual(text("lists.did"), "parcel 16 inside")
+  }
   func testMovesAndResizesAWindow() {
     open("Input")
     let before = input.frame, corner = CGPoint(x: before.width - 1, y: before.height - 1)
@@ -243,10 +261,11 @@ final class NotSupportedTests: XCTestCase {
     app.launch()
   }
   var field: XCUIElement { app.windows["MacTest"].textFields.firstMatch }
-  func testDragAndDrop() {
+  func testDropOutsideOfTheApp() {
     app.menuBars.menuBarItems["Window"].click()
-    app.menuBars.menuItems["Input"].click()
-    app.windows["Input"].staticTexts["Line 1"].click(forDuration: 0.5, thenDragTo: app.windows["Input"].staticTexts["Line 3"])
+    app.menuBars.menuItems["Lists"].click()
+    let parcel = app.windows["Lists"].staticTexts["Parcel"].coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 5, dy: 5))
+    parcel.click(forDuration: 0.1, thenDragTo: parcel.withOffset(CGVector(dx: -2000, dy: 0)))
   }
   func testScrollWithAMenuOpen() {
     app.menuBars.menuBarItems["File"].click()

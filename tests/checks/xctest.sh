@@ -235,6 +235,7 @@ passed MacUITests/testText()
 passed MacUITests/testClicks()
 passed MacUITests/testMouseButtons()
 passed MacUITests/testDrag()
+passed MacUITests/testDragAndDrop()
 passed MacUITests/testMovesAndResizesAWindow()
 passed MacUITests/testHover()
 passed MacUITests/testScroll()
@@ -247,7 +248,7 @@ passed MacUITests/testPopUpButton()
 passed MacUITests/testSheetAndAlert()
 passed MacUITests/testWindowWithAWebPage()
 passed MacUITests/testWhatIsCovered()" --only MacUITests $mac
-typeset -A why=(testDragAndDrop "the app asked for drag and drop, which" testMinimize "the app asked for minimizing a window, which"
+typeset -A why=(testDropOutsideOfTheApp "dragged something out of its windows, where" testMinimize "the app asked for minimizing a window, which"
   testScrollWithAMenuOpen "a menu is open, and" testHoverWithAMenuOpen "a menu is open, and" testSecondDisplay "takes pictures only of the first display"
   testStatusItem "No matches found for Descendants matching type StatusItem"
   testKeyThatIsMissing 'has no key \"U+F710\"' testShortcutWithoutAKey 'has no key \"é\"' testAlternateItem "Not hittable: MenuItem"

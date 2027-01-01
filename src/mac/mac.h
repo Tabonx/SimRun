@@ -18,6 +18,7 @@
 //   bundle.m     what LaunchServices says about it
 //   ui.m         how large its screen is and whether it still draws, for a script
 //   input.m      the mouse and the keyboard of a script
+//   drag.m       drag and drop inside the app
 //   ax.m         its accessibility elements, for a script
 //   menus.m      its menus and their shortcuts, for a script
 //   picture.m    a picture of its windows
@@ -86,6 +87,14 @@ void SRMacTakeInput(void);
 void SRMacNothingCame(NSString *why);      // of the last input
 void SRMacRefused(NSString *why);          // as well, for what an app doesn't get here
 void SRMacRefuseDrag(NSString *why);       // the same, unless the input is only a click, which drops nothing anywhere
+BOOL SRMacIsPressed(void);                 // a script's mouse button
+NSWindow *SRMacWindowUnderPointer(void);   // a script's
+// Drag and drop: as long as it has the button, moves and the release go to it and not to the app.
+BOOL SRMacDragHasButton(void);
+void SRMacDragOver(void);                  // the pointer has moved
+void SRMacDrop(BOOL moved);                // NO: after a click, where nobody expects a drop
+void SRMacCancelDrag(void);
+BOOL SRMacDragIsWaiting(void);             // to tell the app of one of these
 void SRMacReleaseInput(void);
 void SRMacEndEvent(void);                  // an empty one: only after an event does an undo group close, and a stopped modal loop end
 void SRMacPressReturn(void);

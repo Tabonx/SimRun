@@ -472,6 +472,7 @@ struct MacTest: App {
     Window("Library", id: "library") { LibraryView() }.windowResizability(.contentSize)
     Window("Input", id: "input") { InputView() }
     Window("Covered", id: "covered") { CoveredView() }
+    Window("Lists", id: "lists") { ListsView() }
     Window("Controls", id: "controls") { ControlsView() }.windowResizability(.contentSize)
     Window("Glass", id: "glass") { GlassView() }.windowResizability(.contentSize)
     Window("Values", id: "values") { ValuesView() }.windowResizability(.contentSize)

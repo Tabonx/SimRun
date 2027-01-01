@@ -78,8 +78,8 @@ user's pointer, keyboard and menu bar are left alone.
   covers it. In a `ScrollView` AppKit finds only the scroll view, so `input.m` looks for the element in SwiftUI's own.
 - **Swipes** end where the fingers leave the trackpad: nothing scrolls on by itself.
 - **Pictures** have the app's windows on gray, without the menu bar and its menus. They are as large as their pixels, as on any Mac.
-- **What the app doesn't get** (`Tell` in `leave.m`), such as drag and drop, a minimized window or a file shown in Finder, fails the click or
-  the drag that asked for it.
+- **What the app doesn't get** (`Tell` in `leave.m`), such as a minimized window or a file shown in Finder, or a drop outside of its
+  windows, fails the click or the drag that asked for it. A drop that nothing takes is no failure, as with XCTest on any Mac.
 - **Web pages** belong to a process that answers only those whom macOS allows to control the Mac. One element without an answer leaves XCTest
   with none, so a web view says that it isn't read and has no elements in it.
 - **Another Xcode.** Before the first test `SRCheckXCTest` looks for the methods that the runner and the app call, and whether the messages
@@ -92,7 +92,7 @@ user's pointer, keyboard and menu bar are left alone.
 
 - Device buttons but Home, `performAccessibilityAudit()`, Siri, pressure and key code events, which fail with an error that says
   so.
-- In UI tests of macOS apps: what `leave.m` refuses, such as drag and drop or minimizing a window, scrolling and dragging while a menu is
+- In UI tests of macOS apps: what `leave.m` refuses, such as minimizing a window, a drop into another app, scrolling and dragging while a menu is
   open, pictures of a second display, the keys from F13 up and a second app at the same time. They fail with an error that says so. Items in the right of the menu bar and what is in a web page aren't found.
 - Code coverage, performance baselines, screen recordings.
 - A failed `@MainActor` async test with `continueAfterFailure = false` hangs until its timeout, in the Simulator too.

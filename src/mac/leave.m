@@ -100,31 +100,12 @@ SR_INTERPOSE(HalfASecond, NXClickTime)
 SR_INTERPOSE(HalfASecond, NXKeyRepeatThreshold)
 SR_INTERPOSE(Repeat, NXKeyRepeatInterval)
 
-// A drag follows the user's pointer and ends in the window under it, whosever that is. Here it is cancelled at once.
-typedef void (*DragEnd)(void *drag, OSStatus status, void *context);
-extern OSStatus CoreDragStartDragging(void);
-extern OSStatus CoreDragStartDraggingAsync(void *drag, uint64_t modifiers, uint64_t options, DragEnd end, void *context);
-static NSString *const kNoDrag = @"the app asked for drag and drop, which it doesn't get in SkyRoom";
-static OSStatus Drag(void) {
-  SRMacRefuseDrag(kNoDrag);
-  return userCanceledErr;
-}
-static OSStatus DragAsync(void *drag, uint64_t modifiers, uint64_t options, DragEnd end, void *context) {
-  SRMacRefuseDrag(kNoDrag);
-  CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
-    end(drag, userCanceledErr, context);
-  });
-  return noErr;
-}
-SR_INTERPOSE(Drag, CoreDragStartDragging)
-SR_INTERPOSE(DragAsync, CoreDragStartDraggingAsync)
 // what is held down, which anybody can ask
 SR_LEAVE_OUT(SLEventSourceKeyState)
 SR_LEAVE_OUT(SLEventSourceButtonState)
 SR_LEAVE_OUT(SLEventSourceFlagsState)
 SR_LEAVE_OUT(SLSInputKeyState)
 SR_LEAVE_OUT(SLSInputButtonState)
-SR_LEAVE_OUT(SLSInputModifierKeyState)
 extern void SLSGetKeys(uint8_t keys[16]);
 static void NoKeys(uint8_t keys[16]) {
   if (keys) {

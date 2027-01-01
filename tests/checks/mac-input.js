@@ -92,7 +92,7 @@ await expect(did).toHaveText('drag by 100, 10');
 await canvas.dragTo(canvas, { sourcePosition: { x: 10, y: 10 }, targetPosition: { x: 40, y: 5 } });
 await expect(did).toHaveText('drag by 30, -5');
 await fails(() => canvas.dragTo(report, { sourcePosition: { x: 5, y: -10 } }), /is outside of what is seen of .*Canvas/);
-await fails(() => app.getByText('Line 1').dragTo(app.getByText('Line 3')), /the app asked for drag and drop/);
+await fails(() => app.getByText('Line 1').dragTo(app.getByText('Line 3')), /drag: nothing there takes what is dropped/);
 await fails(() => did.dragTo(report), /nothing in the app takes it/);
 await fails(() => canvas.swipe('left'), /a mouse has none.*wheel/);
 const placed = () => objc.send(objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), 'frame');

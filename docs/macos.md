@@ -94,16 +94,20 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
   becomes a tracking area only when it is shown, and counts from the next move. So the pointer moves by a point before it leaves.
 - **A window taken by its title bar** is moved by the window server, and the app gets no event of it. So `input.m` asks the window server
   for the region that it is taken by, and moves it itself. An app's own `performDrag(with:)` comes to the same.
+- **Drag and drop** works inside the app. CoreDrag would follow the user's pointer, draw what is dragged and ask whatever app is under it, so
+  it never starts. `drag.m` gives AppKit's handlers for the app's windows the messages that CoreDrag has for them, and answers where the
+  pointer is and that the drag is the app's own. Its pasteboard is one of the app's. Nothing is drawn of what is dragged. Let go outside of
+  the app's windows, or begun with the old `dragImage:at:` that waits for the end, a drag fails.
 - **Keyboard:** AppKit matches the shortcuts of menus against the user's keyboard, on which "1" may need shift. So the app is told that
   it is a US one, and a menu gets its shortcut from `menus.m`: AppKit itself doesn't match shift with a digit.
 - **Text** stays as the script has it: AppKit's automatic quotes, dashes, corrections and capitals are off by default.
 - **Menus:** an item is performed without opening the menu, after the update that AppKit does before it opens one. An open menu runs its
   own event loop. Scripts go on in it, for they run in the common modes.
 - **Windows:** one behind another comes to the front before a click. If another window is still at the point, the click fails.
-- **What nothing took:** a key, a click, a drag or the wheel that goes through all responders to `noResponderFor:`, a key that a
-  text view drops, and a call that `leave.m` refuses are an error of the action. A click on a text or an image that nothing took
-  is only a warning. If something drawn over a button takes the click itself, the script isn't told: SwiftUI draws both in one
-  view.
+- **What nothing took:** a key, a click, a drag or the wheel that goes through all responders to `noResponderFor:`, a key that a text view
+  drops, a drop that nothing takes, and a call that `leave.m` refuses are an error of the action. A click on a text or an image that
+  nothing took is only a warning. If something drawn over a button takes the click itself, the script isn't told: SwiftUI draws both in
+  one view.
 
 ## The rest of the Mac
 
@@ -111,10 +115,9 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
   other apps or end them. `leave.m` has the calls that do nothing instead.
 - What the user types and clicks goes to their app alone. AppKit takes the keyboard of the whole Mac for as long as a menu is open
   (`CPSStealKeyFocusReturningID`), also in an app that isn't in front, and has the window server send it the clicks into other apps
-  (`CGSSetBackgroundEventMask`), then and for `addGlobalMonitorForEvents`. Neither happens here, and a menu works without. No key or button
-  is down for the app when it asks.
-- The app can't bring another one to the front, nor change the cursor. A drag is cancelled as it begins, for it would follow the user's
-  pointer into the window of another app.
+  (`CGSSetBackgroundEventMask`), then and for `addGlobalMonitorForEvents`. Neither happens here, and a menu works without. None of the
+  user's keys and buttons is down for the app when it asks.
+- The app can't bring another one to the front, nor change the cursor.
 - The sandbox keeps the app from the drivers of all input devices, also a gamepad or a security key, and from the services that
   do the same for it: `iohideventsystem` changes Caps Lock and the key repeat, `hiservices-xpcservice` changes Caps Lock and shows a file
   in Finder. So double clicks and the key repeat have the times of a new Mac, not the user's.

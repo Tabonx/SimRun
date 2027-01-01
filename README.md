@@ -69,7 +69,7 @@ This makes a release build from a clean checkout, puts it into `~/.local/share/s
 - Apps without scenes (`UIScene` or a SwiftUI `App`), if they are linked with the SDK of iOS 27 or later.
 - App extensions other than widgets.
 - Drag and drop between two apps, or between an app and the Mac.
-- A macOS app in a window, and drag and drop in it.
+- A macOS app in a window.
 
 The [reference](docs/reference.md#known-gaps) lists the smaller gaps.
 
