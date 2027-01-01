@@ -54,6 +54,7 @@ skyroom eval MacTest -p $PROFILE "await sleep(1500)" > /dev/null
 [[ $(clicks) == $clicked ]] || fail "the trackpad clicked under the user's finger"
 is "'windows'" "visible <6->, key 1, active true"
 
+is "'pressForTheUser'" false
 probe "'drag'"; logged "dragged: 0"
 probe "'bringForward:', $front"
 

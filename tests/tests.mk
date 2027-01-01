@@ -102,6 +102,9 @@ $(TBIN)/hosttest: tests/pboard/hosttest.m src/host/skyroomd/sim2host/pasteboardh
 $(TBIN)/macwatch: tests/mac/macwatch.m | $(TBIN)
 	$(MACCC) $< -framework AppKit -framework Carbon -o $@
 
+$(TBIN)/userdrag: tests/mac/userdrag.m | $(TBIN)
+	$(MACCC) $< -framework AppKit -o $@
+
 # tests/launch/bench.py's timeline, inserted into the app it measures
 $(TBIN)/probe.dylib: tests/launch/probe.m | $(TBIN)
 	$(SIMCC) -dynamiclib $< -framework UIKit -framework QuartzCore -o $@
@@ -119,4 +122,4 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/userdrag $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))

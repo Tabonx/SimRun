@@ -249,6 +249,27 @@ final class Delegate: NSObject, NSApplicationDelegate {
                                 callback: { _, _, event, _ in Unmanaged.passUnretained(event) }, userInfo: nil)
     return "captured \(captured != 0), warped \(CGEvent(source: nil)!.location == elsewhere), listens \(tap != nil)"
   }
+  // whether the window server takes a press in this app for one of the user's: it would bring the window forward, and end their drag of another
+  @objc static func pressForTheUser() -> Bool {
+    typealias Press = @convention(c) (Int32, UInt32, Int32, Int32, UInt64, Int32, Int32) -> Int32
+    let library = dlopen(skyLight, RTLD_NOW)
+    let connection = unsafeBitCast(dlsym(library, "SLSMainConnectionID"), to: (@convention(c) () -> Int32).self)()
+    let windows = (0..<2).map { _ in
+      let window = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 200, height: 100), styleMask: .titled, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.orderFrontRegardless()
+      return window
+    }
+    defer { windows.forEach { $0.close() } }
+    RunLoop.main.run(until: .now + 0.3)
+    let order = { NSWindow.windowNumbers()?.map(\.intValue).filter { number in windows.contains { $0.windowNumber == number } } }
+    guard order()?.first == windows[1].windowNumber else {
+      return true
+    }
+    _ = unsafeBitCast(dlsym(library, "SLSDoDeferredOrdering"), to: Press.self)(connection, UInt32(windows[0].windowNumber), 0, 1, 0, -1, 0)
+    RunLoop.main.run(until: .now + 0.3)
+    return order()?.first != windows[1].windowNumber
+  }
   // every way to the user's keys and clicks in other apps; the mask is that of the events the window server sends for them
   @objc static func eavesdrop() -> String {
     typealias Steal = @convention(c) (UnsafeMutableRawPointer?) -> Int32

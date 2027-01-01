@@ -71,11 +71,12 @@ SkyRoom replaces methods of the runtime (`src/sim/common/hook.h`). One that is g
 alone and written to `hooks.log` in the data directory, and that fails the run too. So run all checks on a new iOS runtime
 first.
 
-Two variables make a longer or a stricter run:
+Three variables make a longer or a stricter run:
 
 ```bash
 LAUNCHES=200 make check CHECK=stress        # 200 launches in a row instead of 20
 SANDBOX=1 make check                        # every app confined (reference.md#sandbox, which says what fails then)
+MOUSE=1 make check CHECK=mac-user-drag      # drags a real window with the real pointer: only on a Mac that nobody uses
 ```
 
 ## Adding a check
