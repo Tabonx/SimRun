@@ -1,7 +1,7 @@
 # Pasteboard
 
 `UIPasteboard` reads and writes the Mac's pasteboard: text, rich text, images and URLs. Named pasteboards are shared by the apps
-and kept off the Mac's. A headless app has private ones, which only SkyRoom knows.
+with a window. A headless app shares none, not even the general one. What isn't on the Mac's is in SkyRoom's memory and gone with it.
 
 ## How UIKit talks to it
 
@@ -19,6 +19,8 @@ and kept off the Mac's. A headless app has private ones, which only SkyRoom know
 The pboard module checks in the service in the app's namespace. It passes contents to the server over `com.tabonx.skyroom.pasteboard`,
 which has the `NSPasteboard`.
 
+- A connection has pasteboards of its own until the server says that the app has a window, and then keeps what it has until it closes. So a
+  copy that arrives after the app's end goes where the app's others went. A process that the app starts itself has its own.
 - On a save it connects to the data provider before it replies, or the client may drop the provider and lose the copy. It pulls
   the data after the reply, because the client's main thread may be waiting while its provider needs that thread.
 - `public.url` is a binary property list `[string, base]` on iOS and plain UTF-8 on the Mac.
@@ -41,7 +43,7 @@ be released, not even in a hidden app.
   release comes between them, the second block has the last reference, and `-[_CFPasteboardStore dealloc]` traps because it runs on the
   store's own queue.
 - So a macOS app gets CoreFoundation's own server in its process (`__CFPasteboardStartInProcessServer`), and its sandbox keeps it from pboard.
-  The pasteboards of a headless iOS app are in SkyRoom's memory.
+  Of an iOS app's pasteboards, only the general one and the one for Find are ever in pboard.
 
 ## Not supported
 

@@ -435,8 +435,8 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   if (ns) {
     mach_port_deallocate(mach_task_self(), ns);   // the app holds its own send right; simns frees the namespace after it
   }
-  if (ok && r.headless) {
-    [_pasteboard isolatePid:r.session.pid];
+  if (ok && !r.headless) {
+    [_pasteboard setPid:r.session.pid has:SRPasteboardsShared];
   }
   return ok ? nil : err ?: @"The SkyRoom helper (simns) did not respond.";
 }
@@ -451,9 +451,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
 
 - (void)finish:(SRRequest *)r status:(int)status {
   LOG(@"%@ (pid %d) exited, status %d", r.title, r.pid, status);
-  if (r.headless) {
-    [_pasteboard endIsolationOfPid:r.pid];
-  }
+  [_pasteboard forgetPid:r.pid];
   [self didUseContainerOf:r];
   r.wasQuit = r.session.terminated;
   if (r.session.expired) {

@@ -183,7 +183,7 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
 - (void)toggleMacClipboard:(id)s {
   SRRequest *r = [self requestFor:s];
   r.macClipboard = !r.macClipboard;
-  [_pasteboard setPid:r.pid usesMac:r.macClipboard];
+  [_pasteboard setPid:r.pid has:r.macClipboard ? SRPasteboardsMacGeneral : SRPasteboardsOwn];
 }
 - (void)toggleFrame:(id)s {
   NSUserDefaults *defaults = SRDefaults();
@@ -200,7 +200,7 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
     if (r.session == n.object) {
       if (r.macClipboard && !r.session.inControl) {
         r.macClipboard = NO;
-        [_pasteboard setPid:r.pid usesMac:NO];
+        [_pasteboard setPid:r.pid has:SRPasteboardsOwn];
       }
       [_docPicker peopleChangedForPid:r.pid];
     }
