@@ -173,7 +173,8 @@ await step('context menu', async () => {
 await step('a tap goes to the middle of a card, and to a button on it by its ref', async () => {
   const last = text => expect(app.getByTestId('last')).toHaveText(`Last: ${text}`);
   await button('Taps').tap();
-  for (const [id, what] of [['merged', 'card'], ['named', 'card'], ['tappable', 'card'], ['poster', 'card'], ['plain', 'plain'], ['gesture', 'gesture']]) {
+  for (const [id, what] of [['merged', 'card'], ['named', 'card'], ['tappable', 'card'], ['poster', 'card'], ['plain', 'plain'], ['gesture', 'gesture'], ['tile', 'tile'],
+    ['unnamed', 'unnamed']]) {
     await app.getByTestId(id).tap();
     await last(what);
   }

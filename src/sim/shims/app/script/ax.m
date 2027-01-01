@@ -479,7 +479,7 @@ static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
   }
   if ([e isAccessibilityElement]) {   // AX clients stop here
     NSDictionary *record = SRNamedByRemote(SRRecordWithParts(e, groups, screen), e);
-    BOOL saysNothing = [record[@"role"] isEqual:@"element"] && ![record[@"name"] length] && ![record[@"value"] length];
+    BOOL saysNothing = [record[@"role"] isEqual:@"element"] && ![record[@"name"] length] && ![record[@"value"] length] && ![record[@"id"] length];
     [out addObjectsFromArray:saysNothing && record[@"parts"] ? record[@"parts"] : @[ record ]];   // the keyboard's dock and its keys
     return;
   }

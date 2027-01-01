@@ -450,7 +450,10 @@ struct TapsPage: View {
       }
       .accessibilityElement(children: .contain)
       .accessibilityLabel("Wall")
-      Button("Plain") { log = "plain" }.accessibilityIdentifier("plain")
+      HStack(spacing: 20) {
+        Button("Plain") { log = "plain" }.accessibilityIdentifier("plain")
+        TileView { log = $0 }.frame(width: 190, height: 60)
+      }
       Text("Gesture").onTapGesture { log = "gesture" }.accessibilityIdentifier("gesture")
       Button("Half covered") { log = "half" }
         .frame(width: 240, height: 60)
@@ -474,6 +477,41 @@ struct TapsPage: View {
     }
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier(id)
+  }
+
+  // cells that are one element each, one without a name, with a button in the corner that has no name either
+  struct TileView: UIViewRepresentable {
+    let tapped: (String) -> Void
+    func makeUIView(context: Context) -> UICollectionView {
+      let layout = UICollectionViewFlowLayout()
+      layout.itemSize = CGSize(width: 90, height: 60)
+      let tiles = UICollectionView(frame: .zero, collectionViewLayout: layout)
+      tiles.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "tile")
+      tiles.dataSource = context.coordinator
+      tiles.delegate = context.coordinator
+      return tiles
+    }
+    func updateUIView(_ v: UICollectionView, context: Context) {}
+    func makeCoordinator() -> Tiles { Tiles(tapped: tapped) }
+  }
+
+  final class Tiles: NSObject, UICollectionViewDataSource, UICollectionViewDelegate {
+    static let ids = ["tile", "unnamed"]
+    let tapped: (String) -> Void
+    init(tapped: @escaping (String) -> Void) { self.tapped = tapped }
+    func collectionView(_ tiles: UICollectionView, numberOfItemsInSection section: Int) -> Int { Self.ids.count }
+    func collectionView(_ tiles: UICollectionView, cellForItemAt path: IndexPath) -> UICollectionViewCell {
+      let cell = tiles.dequeueReusableCell(withReuseIdentifier: "tile", for: path)
+      let close = UIButton(frame: CGRect(x: 60, y: 0, width: 30, height: 30))
+      close.addAction(UIAction { [tapped] _ in tapped("close") }, for: .touchUpInside)
+      cell.contentView.addSubview(close)
+      cell.contentView.backgroundColor = .systemTeal
+      cell.isAccessibilityElement = true
+      cell.accessibilityLabel = path.item == 0 ? "Tile" : nil
+      cell.accessibilityIdentifier = Self.ids[path.item]
+      return cell
+    }
+    func collectionView(_ tiles: UICollectionView, didSelectItemAt path: IndexPath) { tapped(Self.ids[path.item]) }
   }
 
   // an opaque UIView without accessibility, over the button below it

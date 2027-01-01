@@ -32,8 +32,11 @@ static BOOL SRTakesTapAt(id part, CGPoint p) {
 }
 
 // The part without a name that acts, as a Menu's, when e's middle takes no taps. nil: e's middle, as for a row that opens
-// a page and has a button at its end.
+// a page and has a button at its end, and for a UIKit cell, which takes taps without saying so.
 static id SRActingPart(id e) {
+  if ([e isKindOfClass:UIView.class]) {
+    return nil;
+  }
   id unnamed = nil;
   for (id part in SRParts(e)) {
     if (SRTakesTapAt(part, [e accessibilityActivationPoint])) {
