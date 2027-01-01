@@ -229,6 +229,7 @@ window "Values" (key):
     button "PDF"
     button
   button "Accept"
+  button "Bread" value="Rye"
   image "Rating, Favorite" #star.fill
   text "Size, 4 KB"
   text "Size, on disk"
@@ -237,6 +238,7 @@ window "Values" (key):
   heading "Address"
   text "Main Street"
   text "Springfield"`);
+await expect(app.getByRole('button', { name: 'Bread' })).toHaveValue('Rye');
 await open('putAway::', 'Values', 'close');
 
 // ---- the settings
