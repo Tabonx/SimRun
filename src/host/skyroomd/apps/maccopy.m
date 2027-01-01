@@ -81,7 +81,7 @@ static NSArray<NSString *> *KeepSignature(NSString *app, NSString *file) {
 
 + (void)endThoseLeftBehind {
   for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:Runs() error:nil]) {
-    if ([name hasPrefix:@"run-"] && [name.pathExtension isEqual:@"lock"]) {
+    if ([name hasPrefix:@"run-"] && !name.pathExtension.length) {
       [[self runNumber:[name substringFromIndex:4].intValue] end];
     }
   }
