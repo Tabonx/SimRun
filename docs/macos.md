@@ -124,7 +124,8 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
   after a change, and loses the change if the app has ended by then. The library writes at once.
 - The data is in `data/Containers/Data/Mac`, apart from that of an iOS app with the same bundle ID. In an error or a list
   its identifier begins with `macos:`.
-- Each run has pasteboards of its own, which are gone after it.
+- Each process of an app has pasteboards of its own, also a general one. They are in its memory and gone with it
+  ([pasteboard.md](pasteboard.md#the-macs-pboard)).
 - `nsurlsessiond` and the font registry would keep files of the app in the user's home. A background download is an ordinary one,
   that of an `AVAssetDownloadURLSession` fails, and a font is registered only for the app.
 - The keychain is a file in the profile ([keychain.md](keychain.md)). The user's is never asked: the sandbox keeps the app from

@@ -100,7 +100,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
   // Each string stays under the 1023 characters that one of a profile takes.
   NSMutableString *services = [NSMutableString string];
   for (NSString *names in @[
-         @"windowserver\\.active|pasteboard\\.1|window_proxies|CARenderServer|CoreDisplay\\.(master|Notification)|colorsync.*|cvmsServ|gpumemd\\.source",
+         @"windowserver\\.active|window_proxies|CARenderServer|CoreDisplay\\.(master|Notification)|colorsync.*|cvmsServ|gpumemd\\.source",
          @"CoreServices\\.coreservicesd|coreservices\\.(launchservicesd|appleevents)|lsd\\.mapdb|iconservices(\\.store)?|fonts|FontObjectsServer|pluginkit\\.pkd|pbs\\.fetch_services|quicklook\\.ThumbnailsAgent",
          @"system\\.(notification_center|logger|libinfo\\.muser|(DirectoryService|opendirectoryd)\\..*)|logd(\\.events)?|diagnosticd|analyticsd(\\.messagetracer)?|bsd\\.dirhelper",
          @"FSEvents|FileCoordination|secinitd|xpc\\.activity\\.unmanaged|appsleep|cache_delete\\.public|SystemConfiguration\\.(configd|DNSConfiguration|NetworkInformation)|trustd(\\.agent)?|TrustEvaluationAgent",
@@ -121,8 +121,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
        "(deny signal)\n(allow signal (target same-sandbox))\n"
        "(deny mach-lookup (global-name-regex #\"^com\\.apple\\.|^org\\.h5l\\.|_OpenStep$\") (xpc-service-name-regex #\"^com\\.apple\\.\"))\n"
        "(allow mach-lookup%@)\n"
-       "(deny mach-lookup (require-all (require-any (global-name \"com.apple.windowserver.active\") (global-name \"com.apple.pasteboard.1\"))\n"
-       "  (require-not (extension \"%s\"))))\n",
+       "(deny mach-lookup (require-all (global-name \"com.apple.windowserver.active\") (require-not (extension \"%s\"))))\n",
       Quoted(RealHome()), Subpaths(SRClosedFolders()), Subpaths(readable), Quoted(home), kExtension, services, kPass];
   char *pass = sandbox_extension_issue_generic(kPass, 0);
   [env addObject:[@"SKYROOM_PASS=" stringByAppendingString:pass ? @(pass) : @""]];

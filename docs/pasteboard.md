@@ -1,7 +1,7 @@
 # Pasteboard
 
 `UIPasteboard` reads and writes the Mac's pasteboard: text, rich text, images and URLs. Named pasteboards are shared by the apps
-and kept off the Mac's. A headless app has private ones.
+and kept off the Mac's. A headless app has private ones, which only SkyRoom knows.
 
 ## How UIKit talks to it
 
@@ -26,6 +26,22 @@ which has the `NSPasteboard`.
 - The Mac has no notification for a changed pasteboard. SkyRoom looks when it becomes active, and every 0.5 s while it is.
 - **Paste in the edit menu** counts a tap only if backboardd signed the touch, so it did nothing here.
   `-[_UIEditMenuContentPresentation wantsPasteTouchAuthenticationInEditMenuListView:]` → NO.
+
+## The Mac's pboard
+
+`/usr/libexec/pboard` holds the pasteboards of all apps, with what the user copied. It can crash when it drops one, and then launchd
+starts an empty one. So nothing may make it drop a pasteboard: no `NSPasteboard` or `CFPasteboard` with a name that only SkyRoom uses may
+be released, not even in a hidden app.
+
+- CoreFoundation sends `com.apple.pboard.release` when a process frees its `CFPasteboard`: after `releaseGlobally`, or when a framework
+  frees one of its own. pboard then drops the pasteboard (`_CFPasteboardStore`) if no other process has it, except for the general one and
+  the one for Find. A process that ends, or is killed, drops none.
+- When any app that has used a pasteboard quits, `-[NSApplication terminate:]` asks pboard for all promised data
+  (`CFPasteboardResolveAllPromisedData`). pboard then queues two blocks, one after the other, for each pasteboard of every app. If the
+  release comes between them, the second block has the last reference, and `-[_CFPasteboardStore dealloc]` traps because it runs on the
+  store's own queue.
+- So a macOS app gets CoreFoundation's own server in its process (`__CFPasteboardStartInProcessServer`), and its sandbox keeps it from pboard.
+  The pasteboards of a headless iOS app are in SkyRoom's memory.
 
 ## Not supported
 

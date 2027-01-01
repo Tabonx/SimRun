@@ -33,13 +33,13 @@ static void LeaveOutPasswords(void) {
   });
 }
 
-// The sandbox lets nobody look up the window server and the pasteboards without the pass. It is given back once both are connected, or
+// The sandbox lets nobody look up the window server without the pass. It is given back once that is connected, or
 // each program that the app starts would have it too, also those of Apple's that load no library of ours.
 static void Connect(void) {
   const char *pass = getenv("SKYROOM_PASS");
   int64_t handle = pass ? sandbox_extension_consume(pass) : -1;
-  if (handle < 0 || !SLSMainConnectionID() || !NSPasteboard.generalPasteboard.clearContents || sandbox_extension_release(handle)) {
-    SRMacEnd(@"it can't connect to the window server and the pasteboards from its sandbox");
+  if (handle < 0 || !SLSMainConnectionID() || sandbox_extension_release(handle)) {
+    SRMacEnd(@"it can't connect to the window server from its sandbox");
   }
 }
 
@@ -68,6 +68,7 @@ __attribute__((constructor)) static void Start(void) {
     SRMacTakeMenus();
     SRMacTick();
     Connect();
+    SRMacOwnPasteboards();
     SRMacSilenceWebViews();
     HoldAssertions();
     LeaveOutPasswords();

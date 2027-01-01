@@ -6,6 +6,7 @@
 #import <AppKit/AppKit.h>
 #include <Carbon/Carbon.h>
 #import <dlfcn.h>
+#include <libproc.h>
 #include <sys/file.h>
 #include <sys/sysctl.h>
 
@@ -14,6 +15,21 @@ extern pid_t responsibility_get_pid_responsible_for_pid(pid_t pid);
 static volatile sig_atomic_t gStop;
 static void Stop(int signal) {
   gStop = 1;
+}
+// The service that has what the user copied, and loses it when it crashes.
+static pid_t Pboard(void) {
+  static pid_t all[1 << 16];
+  (void)NSPasteboard.generalPasteboard.changeCount;   // it runs from now on
+  for (int i = proc_listallpids(all, sizeof all) - 1; i >= 0; i--) {
+    char path[PROC_PIDPATHINFO_MAXSIZE] = "";
+    struct proc_bsdshortinfo process;
+    if (proc_pidpath(all[i], path, sizeof path) > 0 && !strcmp(path, "/usr/libexec/pboard")
+        && proc_pidinfo(all[i], PROC_PIDT_SHORTBSDINFO, 0, &process, sizeof process) > 0 && process.pbsi_uid == getuid()) {
+      return all[i];
+    }
+  }
+  fprintf(stderr, "macwatch: pboard doesn't run\n");
+  exit(1);
 }
 static BOOL HasHome(pid_t pid, NSString *home) {
   static char arguments[ARG_MAX];
@@ -86,6 +102,11 @@ int main(int argc, char **argv) {
       tell([NSString stringWithFormat:@"other apps hear from it: %@", n.object]);
     }
   }];
+  dispatch_source_t pasteboards = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, Pboard(), DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(pasteboards, ^{
+    tell(@"pboard has ended, and what the user had copied is gone (docs/pasteboard.md)");
+  });
+  dispatch_activate(pasteboards);
   int samples = 0, windows = 0;
   CFAbsoluteTime last = CFAbsoluteTimeGetCurrent(), gap = 0;
   UInt32 key = FreeKey();

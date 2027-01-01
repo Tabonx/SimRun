@@ -1,40 +1,23 @@
 #import "mac.h"
 
+extern void __CFPasteboardStartInProcessServer(void);
 extern CFTypeRef CFPasteboardCreate(CFAllocatorRef allocator, CFStringRef name);
-extern CFTypeRef CFPasteboardCreateUnique(CFAllocatorRef allocator);
 
-// Every pasteboard, the general one too, under a name of this run's. SkyRoom releases those in the list once the app has ended: macOS
-// keeps them until the user logs out.
-static CFTypeRef Own(CFAllocatorRef allocator, CFStringRef name) {
-  @autoreleasepool {
-    static NSString *prefix, *list;
-    static NSMutableSet<NSString *> *known;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-      NSString *run = NSProcessInfo.processInfo.environment[@"SKYROOM_RUN"];
-      prefix = [run.lastPathComponent stringByAppendingString:@" "];
-      list = [run stringByAppendingPathComponent:@"pasteboards"];
-      known = [NSMutableSet set];
-    });
-    if (!prefix) {
-      return NULL;
-    }
-    NSString *own = [(__bridge NSString *)name hasPrefix:prefix] ? (__bridge NSString *)name : [prefix stringByAppendingString:(__bridge NSString *)name];
-    @synchronized (known) {
-      if (![known containsObject:own]) {
-        [known addObject:own];
-        FILE *file = fopen(list.fileSystemRepresentation, "a");
-        if (file) {
-          fprintf(file, "%s\n", own.UTF8String);
-          fclose(file);
-        }
-      }
-    }
-    return CFPasteboardCreate(allocator, (__bridge CFStringRef)own);
+// What macOS's pboard does for all apps, CoreFoundation does in this process, for this app alone. In pboard the app's pasteboards would do
+// harm (docs/pasteboard.md).
+void SRMacOwnPasteboards(void) {
+  __CFPasteboardStartInProcessServer();
+  if (!NSPasteboard.generalPasteboard.clearContents) {
+    SRMacEnd(@"it can't have pasteboards of its own");
   }
 }
-static CFTypeRef OwnUnique(CFAllocatorRef allocator) {
-  return Own(allocator, (__bridge CFStringRef)NSUUID.UUID.UUIDString);
+
+// The server treats some of macOS's names in a special way: it tells other services of what is copied to the general one, and lets them ask
+// the user about a paste.
+static CFTypeRef Plain(CFAllocatorRef allocator, CFStringRef name) {
+  @autoreleasepool {
+    NSString *given = (__bridge NSString *)name;
+    return CFPasteboardCreate(allocator, (__bridge CFStringRef)([given hasPrefix:@"Apple "] ? [@"SkyRoom " stringByAppendingString:given] : given));
+  }
 }
-SR_INTERPOSE(Own, CFPasteboardCreate)
-SR_INTERPOSE(OwnUnique, CFPasteboardCreateUnique)
+SR_INTERPOSE(Plain, CFPasteboardCreate)

@@ -24,7 +24,7 @@
 //   platform.m   the platform of the script engine (script/platform.h), and quitting
 //
 // Env: SKYROOM_RUN (the folder of this run), SKYROOM_APP (the app that runs there as a copy), SKYROOM_PASS (what the sandbox profile
-// wants for the window server and the pasteboards), SKYROOM_SETTINGS (settings.m), CFFIXED_USER_HOME.
+// wants for the window server), SKYROOM_SETTINGS (settings.m), CFFIXED_USER_HOME.
 #pragma once
 #import <AppKit/AppKit.h>
 #include <mach/mach.h>
@@ -62,6 +62,7 @@ void SRMacWritePreferences(void);   // returns once all changes so far are on di
 void SRMacTakeEntitlements(void);
 NSDictionary *SRMacEntitlements(void);   // the app's, not those of the copy that runs
 void SRMacSignOutOfICloud(void);
+void SRMacOwnPasteboards(void);
 void SRMacFocus(void);
 void SRMacTick(void);
 void SRMacStartSettings(void);
