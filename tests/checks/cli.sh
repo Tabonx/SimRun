@@ -3,7 +3,7 @@
 # check: covers=Diff:src/host/png/,src/host/skyroom/diff
 # check: covers=Screenshot:src/script/js/locator.js,src/host/png/,src/host/skyroomd/session/screenshot,src/host/skyroomd/server/screen.m
 # check: covers=Skill:src/host/skyroom/skill.m,skills/
-# check: covers=Launching:src/host/skyroom/client,src/host/skyroom/launch.m,src/host/skyroomd/session/,src/host/skyroomd/device/,include/protocol.h,include/skyroomd_proto.h,include/approle.h
+# check: covers=Launching:src/host/skyroom/client,src/host/skyroomd/apps/appinfo,src/host/skyroom/launch.m,src/host/skyroomd/session/,src/host/skyroomd/device/,include/protocol.h,include/skyroomd_proto.h,include/approle.h
 # check: covers=Launching:src/host/skyroomd/server/server.h,src/host/skyroomd/server/clients.m,src/host/skyroomd/server/detached.m,src/host/skyroomd/server/launch.m,src/host/skyroomd/server/launches.m,src/host/skyroomd/server/requests.m,src/host/skyroomd/server/run.m,src/host/skyroomd/server/runs.m
 # check: covers=Exits:src/host/skyroom/client,src/host/skyroom/command,src/host/skyroom/crash.m,src/host/skyroomd/crash/,include/skyroomd_proto.h
 # check: covers=Exits:src/host/skyroomd/server/clients.m,src/host/skyroomd/server/detached.m,src/host/skyroomd/server/record.m,src/host/skyroomd/server/run.m

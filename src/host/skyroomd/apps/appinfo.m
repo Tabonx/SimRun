@@ -112,6 +112,9 @@ static BOOL IsUnsealed(NSString *app) {
 static BOOL IsMacBundle(NSString *app) {
   return [SRInfoPlistOf(app) hasSuffix:@"/Contents/Info.plist"] && [NSFileManager.defaultManager fileExistsAtPath:SRInfoPlistOf(app)];
 }
+static BOOL Lists(NSDictionary *info, NSString *key, NSString *value) {
+  return [info[key] isKindOfClass:NSArray.class] && [info[key] containsObject:value];
+}
 NSString *SRMacVersion(void) {
   NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
   return Version((uint32_t)(v.majorVersion << 16 | v.minorVersion << 8 | v.patchVersion));
@@ -126,8 +129,15 @@ NSString *SRMacVersion(void) {
   if (IsMacBundle(path)) {
     return [self problemWithMacAppAtPath:path] ?: @"This is a macOS app. SkyRoom runs those only from the command line, without a window: skyroom run --detach --headless <App.app>";
   }
-  if (![NSDictionary dictionaryWithContentsOfFile:SRInfoPlistOf(path)]) {
+  NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:SRInfoPlistOf(path)];
+  if (!info) {
     return @"This doesn't look like an app: it has no Info.plist.";
+  }
+  if (Lists(info, @"SBAppTags", @"hidden") || [info[@"LSApplicationLaunchProhibited"] isEqual:@YES]) {
+    return @"iOS doesn't show this app on the Home Screen, because it has no screen of its own. It's there only for its extensions or for other apps.";
+  }
+  if (Lists(info, @"UIRequiredDeviceCapabilities", @"DeviceSupportsGenerativeModelSystems")) {
+    return @"This app needs Apple Intelligence, which SkyRoom doesn't have.";
   }
   NSString *exe = SRExecutableOf(path);
   if (!exe) {
