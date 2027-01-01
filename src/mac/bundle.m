@@ -1,5 +1,4 @@
 #import "mac.h"
-#import <objc/runtime.h>
 
 // LaunchServices doesn't know the copy of an app that runs here. AppKit and IOSurface ask it how to treat the app, and each time it reads
 // through its whole database in the app's process, only to answer what it does for an app that it doesn't know: no.
@@ -26,13 +25,12 @@ SR_INTERPOSE(CopyProperty, CFURLCopyResourcePropertyForKey)
 
 void SRMacKnowItself(void) {
   SEL selector = @selector(getResourceValue:forKey:error:);
-  Method method = class_getInstanceMethod(NSURL.class, selector);
-  BOOL (*original)(NSURL *, SEL, id *, NSString *, NSError **) = (void *)method_getImplementation(method);
-  method_setImplementation(method, imp_implementationWithBlock(^BOOL(NSURL *url, id *value, NSString *key, NSError **error) {
+  BOOL (*original)(NSURL *, SEL, id *, NSString *, NSError **) = (void *)SRMacMethod(NSURL.class, selector);
+  SRMacReplace(NSURL.class, selector, ^BOOL(NSURL *url, id *value, NSString *key, NSError **error) {
     if (AsksAboutItself((__bridge CFURLRef)url, (__bridge CFStringRef)key)) {
       *value = @NO;
       return YES;
     }
     return original(url, selector, value, key, error);
-  }));
+  });
 }

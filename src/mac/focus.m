@@ -1,5 +1,4 @@
 #import "mac.h"
-#import <objc/runtime.h>
 
 // AppKit itself makes one window key and main, as in an app that is active. The window server and the app in front hear nothing of it.
 void SRMacFocus(void) {
@@ -9,20 +8,19 @@ void SRMacFocus(void) {
     [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeAppKitDefined location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                                     windowNumber:0 context:nil subtype:NSEventSubtypeApplicationActivated data1:0 data2:0] atStart:NO];
     // asked when a panel that needs no active app closes: AppKit would then have the app inactive
-    method_setImplementation(class_getInstanceMethod(NSApplication.class, sel_registerName("_isActiveApp")), imp_implementationWithBlock(^BOOL(NSApplication *app) {
+    SRMacReplace(NSApplication.class, sel_registerName("_isActiveApp"), ^BOOL(NSApplication *app) {
       return YES;
-    }));
+    });
   }];
   // else a window that is no longer key goes on looking as if it were, like one on another space
-  method_setImplementation(class_getInstanceMethod(NSWindow.class, sel_registerName("_isInSomeVisibleSpace")), imp_implementationWithBlock(^BOOL(NSWindow *w) {
+  SRMacReplace(NSWindow.class, sel_registerName("_isInSomeVisibleSpace"), ^BOOL(NSWindow *w) {
     return w.isVisible;
-  }));
+  });
   // the window server would hide each panel of an app that it calls inactive
-  Method hides = class_getInstanceMethod(NSWindow.class, @selector(setHidesOnDeactivate:));
-  void (*hide)(id, SEL, BOOL) = (void *)method_getImplementation(hides);
-  method_setImplementation(hides, imp_implementationWithBlock(^(NSWindow *w, BOOL on) {
+  void (*hide)(id, SEL, BOOL) = (void *)SRMacMethod(NSWindow.class, @selector(setHidesOnDeactivate:));
+  SRMacReplace(NSWindow.class, @selector(setHidesOnDeactivate:), ^(NSWindow *w, BOOL on) {
     hide(w, @selector(setHidesOnDeactivate:), NO);
-  }));
+  });
   // AppKit looks for the next key window among those on the screen
   NSPointerArray *recent = [NSPointerArray weakObjectsPointerArray];
   [center addObserverForName:NSWindowDidBecomeKeyNotification object:nil queue:nil usingBlock:^(NSNotification *n) {

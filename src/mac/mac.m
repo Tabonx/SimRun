@@ -4,7 +4,6 @@
 #include "log/log.h"
 #include "protocol.h"
 #include <dlfcn.h>
-#import <objc/runtime.h>
 
 extern int64_t sandbox_extension_consume(const char *token);
 extern int sandbox_extension_release(int64_t handle);
@@ -19,24 +18,18 @@ void SRMacEnd(NSString *why) {
 // WebKit takes an assertion for each of its processes, and puts them to sleep, with the page, when it gets none. runningboardd isn't
 // there for the app, as it also launches apps, so the app is told that it has them.
 static void HoldAssertions(void) {
-  Method method = class_getInstanceMethod(NSClassFromString(@"RBSAssertion"), sel_registerName("acquireWithError:"));
-  if (method) {
-    method_setImplementation(method, imp_implementationWithBlock(^BOOL(id assertion, NSError **error) {
-      return YES;
-    }));
-  }
+  SRMacReplace(NSClassFromString(@"RBSAssertion"), sel_registerName("acquireWithError:"), ^BOOL(id assertion, NSError **error) {
+    return YES;
+  });
 }
 
 // AppKit offers the user's passwords in a list below a focused text field, drawn by a service that the sandbox denies. It would ask for
 // that one again at once, over and over.
 static void LeaveOutPasswords(void) {
   dlopen("/System/Library/PrivateFrameworks/SafariPlatformSupport.framework/SafariPlatformSupport", RTLD_NOW);
-  Method method = class_getClassMethod(NSClassFromString(@"SPSafariPlatformSupport"), sel_registerName("sharedPlatformSupport"));
-  if (method) {
-    method_setImplementation(method, imp_implementationWithBlock(^id(id support) {
-      return nil;
-    }));
-  }
+  SRMacReplace(object_getClass(NSClassFromString(@"SPSafariPlatformSupport")), sel_registerName("sharedPlatformSupport"), ^id(id support) {
+    return nil;
+  });
 }
 
 // The sandbox lets nobody look up the window server and the pasteboards without the pass. It is given back once both are connected, or
@@ -46,6 +39,16 @@ static void Connect(void) {
   int64_t handle = pass ? sandbox_extension_consume(pass) : -1;
   if (handle < 0 || !SLSMainConnectionID() || !NSPasteboard.generalPasteboard.clearContents || sandbox_extension_release(handle)) {
     SRMacEnd(@"it can't connect to the window server and the pasteboards from its sandbox");
+  }
+}
+
+IMP SRMacMethod(Class class, SEL selector) {
+  return method_getImplementation(class_getInstanceMethod(class, selector));
+}
+void SRMacReplace(Class class, SEL selector, id block) {
+  Method method = class_getInstanceMethod(class, selector);
+  if (method) {
+    method_setImplementation(method, imp_implementationWithBlock(block));
   }
 }
 

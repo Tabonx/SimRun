@@ -1,7 +1,6 @@
 #import "mac.h"
 #include <Carbon/Carbon.h>
 #include <IOKit/hidsystem/event_status_driver.h>
-#import <objc/runtime.h>
 
 // What an app would do to the rest of the Mac, where somebody works.
 
@@ -214,22 +213,20 @@ static void Tell(NSString *what) {
   SRMacNothingCame([NSString stringWithFormat:@"the app asked for %@, which it doesn't get in SkyRoom", what]);
 }
 static void Refuse(Class class, SEL selector, NSString *what) {
-  Method method = class_getInstanceMethod(class, selector);
-  method_setImplementation(method, imp_implementationWithBlock(^id(id self, id argument) {
+  SRMacReplace(class, selector, ^id(id self, id argument) {
     Tell(what);
     return nil;
-  }));
+  });
 }
 // Where the sandbox has something fail, as the app learns. `then` gets the first argument.
 static void After(Class class, NSString *name, void (^then)(void *what)) {
   SEL selector = NSSelectorFromString(name);
-  Method method = class_getInstanceMethod(class, selector);
-  void *(*perform)(id, SEL, void *, void *, void *, void *) = (void *)method_getImplementation(method);
-  method_setImplementation(method, imp_implementationWithBlock(^void *(id self, void *a, void *b, void *c, void *d) {
+  void *(*perform)(id, SEL, void *, void *, void *, void *) = (void *)SRMacMethod(class, selector);
+  SRMacReplace(class, selector, ^void *(id self, void *a, void *b, void *c, void *d) {
     void *result = perform(self, selector, a, b, c, d);
     then(a);
     return result;
-  }));
+  });
 }
 static NSMutableArray<NSString *> *gOpened;
 NSArray<NSString *> *SRMacOpenedURLs(void) {
@@ -269,30 +266,26 @@ void SRMacRefuseWhatLeaves(void) {
   After(NSWorkspace.class, @"openApplicationAtURL:configuration:completionHandler:", ^(void *app) {
     Tell([NSString stringWithFormat:@"the app %@", [(__bridge NSURL *)app lastPathComponent]]);
   });
-  Method show = class_getInstanceMethod(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:));
-  method_setImplementation(show, imp_implementationWithBlock(^(NSWorkspace *workspace, NSArray<NSURL *> *files) {
+  SRMacReplace(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:), ^(NSWorkspace *workspace, NSArray<NSURL *> *files) {
     AskedFinder([files valueForKey:@"path"]);
-  }));
-  Method select = class_getInstanceMethod(NSWorkspace.class, @selector(selectFile:inFileViewerRootedAtPath:));
-  method_setImplementation(select, imp_implementationWithBlock(^BOOL(NSWorkspace *workspace, NSString *file, NSString *folder) {
+  });
+  SRMacReplace(NSWorkspace.class, @selector(selectFile:inFileViewerRootedAtPath:), ^BOOL(NSWorkspace *workspace, NSString *file, NSString *folder) {
     NSString *path = (file ?: folder).stringByExpandingTildeInPath;
     AskedFinder(@[ path ?: @"nothing" ]);
     return path && [NSFileManager.defaultManager fileExistsAtPath:path];
-  }));
-  Method sampler = class_getInstanceMethod(NSColorSampler.class, sel_registerName("_showSamplerFromScreenPoint:selectionHandler:"));   // the color panel's too
-  method_setImplementation(sampler, imp_implementationWithBlock(^(id self, NSPoint from, void (^chosen)(NSColor *)) {
+  });
+  SRMacReplace(NSColorSampler.class, sel_registerName("_showSamplerFromScreenPoint:selectionHandler:"), ^(id self, NSPoint from, void (^chosen)(NSColor *)) {   // the color panel's too
     Tell(@"the magnifier that takes a color from the screen");
     chosen(nil);
-  }));
+  });
 }
 
 // Downloads that go on without the app: nsurlsessiond would put their files into the user's home. The app loads them itself. WebKit's
 // processes start only for an app that may reach nsurlsessiond, so the sandbox can't keep it away.
 void SRMacLoadItself(void) {
-  Method method = class_getClassMethod(NSURLSessionConfiguration.class, @selector(backgroundSessionConfigurationWithIdentifier:));
-  method_setImplementation(method, imp_implementationWithBlock(^NSURLSessionConfiguration *(id configuration, NSString *identifier) {
+  SRMacReplace(object_getClass(NSURLSessionConfiguration.class), @selector(backgroundSessionConfigurationWithIdentifier:), ^NSURLSessionConfiguration *(id configuration, NSString *identifier) {
     return NSURLSessionConfiguration.defaultSessionConfiguration;
-  }));
+  });
 }
 
 // Fonts: an app registers some for itself, never for the others, or after its end.

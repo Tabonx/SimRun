@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: any-runtime
-# check: covers=src/mac/hide.m,src/mac/status.m,src/mac/leave.m,src/mac/input.m,src/mac/focus.m,src/mac/pasteboard.m,src/mac/mac,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/simbox/
+# check: covers=src/mac/hide.m,src/mac/status.m,src/mac/leave.m,src/mac/input.m,src/mac/focus.m,src/mac/pasteboard.m,src/mac/web.m,src/mac/mac,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/simbox/
 # check: covers=src/host/skyroomd/device/containers,tests/mac/,tests/apps/mactest/
 # Whatever a macOS app does, a user sees none of its windows, it isn't in front or in the Dock, and their keyboard, mouse and pasteboard stay theirs (docs/macos.md).
 fail() { echo "FAIL $1"; cat $TMP/watched $TMP/out; exit 1; }
