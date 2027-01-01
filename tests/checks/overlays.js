@@ -192,6 +192,19 @@ await step('a tap goes to the middle of a card, and to a button on it by its ref
   await app.getByTestId('BackButton').tap();
 });
 
+await step('a button of an alert takes a tap right after one in a field of it', async () => {
+  await button('Taps').tap();
+  for (let i = 0; i < 3; i++) {
+    await button('Plain').tap();
+    await button('Sign in').tap();
+    const alert = app.getByRole('dialog', { name: 'Sign in' });
+    await alert.getByRole('textbox').nth(1).fill('pass');
+    await alert.getByRole('button', { name: 'Log in' }).tap();
+    await expect(app.getByTestId('last')).toHaveText('Last: signed in');
+  }
+  await app.getByTestId('BackButton').tap();
+});
+
 await step('diff: only what changed, and refs that last', async () => {
   await app.snapshot();
   const none = await app.snapshot({ diff: true });
@@ -241,6 +254,11 @@ await step('web view', async () => {
   await expect(app.getByRole('link', { name: 'web link' })).toBeVisible();
   await button('Press me').tap();
   await expect(button('Pressed')).toBeVisible();
+  const { x, y, width, height } = await app.getByText('Tap twice').boundingBox();
+  await app.tap(x + width / 2, y + height / 2, { settle: false });
+  await sleep(50);
+  await app.tap(x + width / 2, y + height / 2);
+  await expect(app.getByText('Tapped twice')).toBeVisible();
   await app.getByRole('textbox', { name: 'Web field' }).fill('typed');
   await expect(app.getByRole('textbox')).toHaveValue('typed');
   await app.getByTestId('BackButton').tap();
