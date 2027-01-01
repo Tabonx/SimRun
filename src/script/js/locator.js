@@ -485,10 +485,10 @@ internal.locators = {
   },
   // getByTestId(id): the element with this accessibility identifier (a string, exactly, or a RegExp), on a web page with this `id` or else this test ID
   getByTestId(id) {
-    const withId = (els, idOf) => els.filter(e => !e.container && (id instanceof RegExp ? new RegExp(id).test(idOf(e)) : idOf(e) === id));
+    const ownId = e => e.domId ?? e.id, isIt = other => id instanceof RegExp ? new RegExp(id).test(other) : other === id;
     return new Locator(`getByTestId(${show(id)})`, els => {
-      const own = withId(els, e => e.domId ?? e.id);
-      return own.length ? own : withId(els, e => e.id);
+      const own = new Set(els.filter(e => !e.container && isIt(ownId(e))).map(ownId));
+      return els.filter(e => !e.container && (own.has(ownId(e)) || isIt(e.id) && !own.has(e.id)));
     }, { id });
   },
   // ref("e4"): the element a snapshot showed with that ref, or the one that took it over

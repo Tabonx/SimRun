@@ -444,6 +444,20 @@ static NSDictionary *SRNamedByRemote(NSDictionary *record, UIView *view) {
   return named;
 }
 
+// The only element in a view without one of its own goes by the view's identifier, as React Native gives it to what is around a text.
+// What scrolls and what groups elements keep theirs, as there can be more in them a moment later.
+static void SRNameAfter(UIView *view, NSArray *groups, NSMutableArray<NSDictionary *> *out, NSUInteger before) {
+  NSString *ident = [view isKindOfClass:UIView.class] ? view.accessibilityIdentifier : nil;
+  NSDictionary *only = out.count == before + 1 ? out.lastObject : nil;
+  if (!ident.length || [only[@"id"] length] || ![only[@"groups"] isEqual:groups]) {
+    return;
+  }
+  NSMutableDictionary *named = [only mutableCopy];
+  named[@"id"] = ident;
+  out[before] = named;
+}
+
+static NSUInteger gScrollViews;   // that the walk has gone into
 static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *out);
 // `screen`: the part of it in which `e` can be seen
 static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
@@ -456,7 +470,11 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
     gRow = SRRowAround(e);
     gRowAt = e;
   }
+  NSUInteger before = out.count, scrollViews = gScrollViews;
   SRCollectIn(e, groups, screen, out);
+  if (gScrollViews == scrollViews) {
+    SRNameAfter(e, groups, out, before);
+  }
   gRow = row;
   gRowAt = at;
 }
@@ -471,6 +489,7 @@ static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
     [out addObjectsFromArray:saysNothing && record[@"parts"] ? record[@"parts"] : @[ record ]];   // the keyboard's dock and its keys
     return;
   }
+  gScrollViews += [e isKindOfClass:UIScrollView.class];
   screen = SRSeenIn(e, screen);
   Class webView = NSClassFromString(@"WKWebView");
   if (webView && [e isKindOfClass:webView]) {
