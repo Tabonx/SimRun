@@ -4,7 +4,7 @@ SystemTest_SRC     := $(wildcard $(SystemTest_DIR)/*.swift)
 SystemTest_CC      := $(call IOS_SWIFT,17.0)
 SystemTest_DEPS    := $(SystemTest_DIR)/Entitlements.plist
 SystemTest_FLAGS   := -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker $(SystemTest_DEPS) \
-  -Xlinker -no_exported_symbols   # as apps are linked for a faster launch
+  -Xlinker -no_exported_symbols
 SystemTest_PLUGINS := $(BUILD)/plugins/SystemWidgets.appex
 $(SystemTest_PLUGINS): $(wildcard $(SystemTest_DIR)/Widgets/*) $(SystemTest_DIR)/Shared.swift $(SystemTest_DEPS) $(SystemTest_DIR)/app.mk
 	@mkdir -p $@ && cp $(SystemTest_DIR)/Widgets/Info.plist $@/

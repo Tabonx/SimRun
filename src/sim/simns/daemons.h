@@ -6,6 +6,7 @@ enum {
   ShellClient = 2,   // a process launched beside SpringBoard, adopted by RunningBoard
   StopWhenIdle = 4,
   RuntimeHome = 8,   // shared by all profiles of one runtime
+  ContainerOnly = 16,   // never shared: each container whose apps need it has its own
 };
 
 typedef struct {
@@ -34,6 +35,10 @@ static const daemon_spec_t kDaemons[] = {
   { "com.apple.storekitd", "xpcservices:storekitd", .home = "Library/SkyRoom/StoreKit" },
   { "com.apple.contactsd", "tccd" },
   { "com.apple.assetsd", "tccd" },
+  { "com.apple.calaccessd", "tccd", .flags = ContainerOnly, .home = "Library/SkyRoom/Calendar" },
+  { "com.apple.remindd", "tccd", .flags = ContainerOnly, .home = "Library/SkyRoom/Reminders" },
+  { "com.apple.financed", "tccd", .flags = ContainerOnly, .home = "Library/SkyRoom/Finance" },
+  { "com.apple.StatusKitAgent", "tccd", .flags = ContainerOnly, .home = "Library/SkyRoom/StatusKit" },
   { "com.apple.webinspectord", "webinspectord" },
   { "com.apple.sharingd", "sharingd", .service = "com.apple.sharing.sharesheet" },   // every text field asks for another service
   { "com.apple.TextInput.kbd" },

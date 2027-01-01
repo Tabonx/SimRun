@@ -28,7 +28,7 @@ static SRPrivacyService SRTCCPrivacy(const char *id) {
     if (action) {
       SRTCCDecide(id, action == kGrant ? SRTCCAllowed : action == kRevoke ? SRTCCDenied : SRTCCUndetermined);
     }
-    return @[ @"denied", @"not asked", @"allowed", @"limited" ][SRTCCCurrentRight(id)];
+    return @[ @"denied", @"not asked", @"allowed", @"limited", @"write-only" ][SRTCCCurrentRight(id)];
   };
 }
 // `granted`: 4 while the app is in use, 3 always
@@ -46,6 +46,7 @@ void SRPrivacyStart(void) {
   SRTCCRegister(&kContacts);
   SRTCCRegister(&kPhotos);
   SRTCCRegister(&kPhotosAdd);
+  SREventsStart();
   NSDictionary<NSString *, SRPrivacyService> *services = @{   // named as simctl names them, where it knows them
     @"notifications": SRTCCPrivacy(SR_NOTIFICATIONS_SERVICE),
     @"microphone": SRTCCPrivacy("kTCCServiceMicrophone"),
@@ -53,6 +54,8 @@ void SRPrivacyStart(void) {
     @"contacts": SRTCCPrivacy(kContacts.service),
     @"photos": SRTCCPrivacy(kPhotos.service),
     @"photos-add": SRTCCPrivacy(kPhotosAdd.service),
+    @"calendar": SRTCCPrivacy(SR_CALENDAR_SERVICE),
+    @"reminders": SRTCCPrivacy(SR_REMINDERS_SERVICE),
     @"location": SRLocationPrivacy(4),
     @"location-always": SRLocationPrivacy(3),
   };

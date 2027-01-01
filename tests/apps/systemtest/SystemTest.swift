@@ -184,6 +184,7 @@ struct ContentView: View {
         case "location": LocationButtons()
         case "store": PurchaseButtons()
         case "library": LibraryButtons()
+        case "calendars": CalendarButtons()
         case "icons": IconButtons()
         default: Buttons()
         }

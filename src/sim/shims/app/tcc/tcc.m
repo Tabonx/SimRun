@@ -89,9 +89,9 @@ static xpc_object_t host_message(const char *op, const char *permission) {
 
 // ---------- the app's own answers
 // Remembered as iOS remembers them: in its data container, so they go with the container (a reset container is a
-// reinstalled app). { service: "allowed", "limited" or "denied" }
+// reinstalled app). { service: "allowed", "limited", "write-only" or "denied" }
 static NSDictionary<NSString *, NSNumber *> *answers(void) {
-  return @{ @"allowed": @(SRTCCAllowed), @"limited": @(SRTCCLimited), @"denied": @(SRTCCDenied) };
+  return @{ @"allowed": @(SRTCCAllowed), @"limited": @(SRTCCLimited), @"write-only": @(SRTCCWriteOnly), @"denied": @(SRTCCDenied) };
 }
 static NSString *decisions_path(void) {
   const char *home = getenv("HOME");
@@ -102,8 +102,7 @@ static NSDictionary *decisions(void) {
   NSDictionary *d = p ? [NSDictionary dictionaryWithContentsOfFile:p] : nil;
   return [d isKindOfClass:NSDictionary.class] ? d : @{};
 }
-// An app of the system has what its entitlements say, without asking.
-static BOOL entitled(const SRTCCService *s) {
+BOOL SRTCCEntitled(const SRTCCService *s) {
   for (NSString *key in @[ @"allow", @"allow.overridable", @"allow-or-regional-prompt", @"allow-or-regional-prompt.overridable" ]) {
     NSArray *services = SRAppEntitlements()[[@"com.apple.private.tcc." stringByAppendingString:key]];
     if ([services isKindOfClass:NSArray.class] && [services containsObject:@(s->service)]) {
@@ -115,15 +114,20 @@ static BOOL entitled(const SRTCCService *s) {
 static SRTCCRight app_right(const SRTCCService *s) {
   NSString *decision = decisions()[@(s->service)];
   NSNumber *right = decision ? answers()[decision] : nil;
-  return right ? (SRTCCRight)right.intValue : entitled(s) ? SRTCCAllowed : SRTCCUndetermined;
+  return right ? (SRTCCRight)right.intValue : SRTCCEntitled(s) ? SRTCCAllowed : SRTCCUndetermined;
+}
+static BOOL may_ask(const SRTCCService *s) {
+  SRTCCRight own = app_right(s);
+  return own == SRTCCUndetermined || (own == SRTCCWriteOnly && s->wanted == SRTCCAllowed);
 }
 static void remember(const SRTCCService *s, SRTCCRight right) {
   NSString *p = decisions_path();
-  if (!p || app_right(s) == right) {
+  NSMutableDictionary *d = [decisions() mutableCopy];
+  NSString *decision = [answers() allKeysForObject:@(right)].firstObject;
+  if (!p || d[@(s->service)] == decision || [d[@(s->service)] isEqual:decision]) {
     return;
   }
-  NSMutableDictionary *d = [decisions() mutableCopy];
-  d[@(s->service)] = [answers() allKeysForObject:@(right)].firstObject;
+  d[@(s->service)] = decision;
   [NSFileManager.defaultManager createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
   [d writeToFile:p atomically:YES];
   SRConditionsTellPrivacy();
@@ -143,7 +147,7 @@ static BOOL usage_missing(const SRTCCService *s) {
   [warned ?: (warned = [NSMutableSet set]) addObject:@(s->service)];
   os_unfair_lock_unlock(&lock);
   if (first) {
-    fprintf(stderr, "[tcc] %s asked for %s without %s in its Info.plist: iOS would end the app here; SkyRoom denies it\n",
+    fprintf(stderr, "[tcc] %s asked for %s without %s in its Info.plist: SkyRoom denies it, iOS may also end the app\n",
                      getprogname(), s->service, s->usageKey);
   }
   return YES;
@@ -195,44 +199,23 @@ void SRTCCForgetAll(void) {
   forget_answers();
 }
 
-static void request_right(const SRTCCService *s, BOOL sync, xpc_object_t message, SRTCCDone done) {
-  if (SRSpringBoardOn() && app_right(s) == SRTCCUndetermined && !usage_missing(s)) {
-    dispatch_semaphore_t answered = sync ? dispatch_semaphore_create(0) : NULL;
-    SRTCCAskUser(@(s->service), message, ^(SRTCCRight right, xpc_object_t reply) {
-      remember(s, right);
-      if (right >= SRTCCAllowed) {
-        request_right(s, YES, NULL, ^(SRTCCRight all, xpc_object_t unused) {
-          done(all, all == right ? reply : NULL);
-        });
-      } else {
-        settled(s, right);
-        done(right, reply);
-      }
-      if (sync) {
-        dispatch_semaphore_signal(answered);
-      }
-    });
-    if (sync) {
-      dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
-    }
-    return;
-  }
+// The app gets `right`, if SkyRoom has or gets its own permission on the Mac.
+static void give_right(const SRTCCService *s, SRTCCRight right, BOOL sync, void (^done)(SRTCCRight given)) {
   void (^finish)(const char *) = ^(const char *mac) {
-    SRTCCRight own = app_right(s), right = SRTCCDenied;
-    if (!strcmp(mac, SRPV_AUTHORIZED) && own != SRTCCDenied && (own != SRTCCUndetermined || !usage_missing(s))) {
-      right = own == SRTCCUndetermined ? SRTCCAllowed : own;
-      remember(s, right);
+    SRTCCRight given = !strcmp(mac, SRPV_AUTHORIZED) && app_right(s) != SRTCCDenied ? right : SRTCCDenied;
+    if (given != SRTCCDenied) {
+      remember(s, given);
     }
-    LOG("%s: SkyRoom's permission %s; the app is %s\n", s->service, mac, right == SRTCCDenied ? "denied" : "allowed");
-    settled(s, right);
+    LOG("%s: SkyRoom's permission %s; the app is %s\n", s->service, mac, given == SRTCCDenied ? "denied" : "allowed");
+    settled(s, given);
     if (s->macPermission) {   // macOS may have answered, though the app's own right is what it was
       SRConditionsTellPrivacy();
     }
-    done(right, NULL);
+    done(given);
   };
   const char *permission = s->macPermission ? s->macPermission() : NULL;
   xpc_connection_t c = permission ? privacy_host() : NULL;
-  if (!permission || app_right(s) == SRTCCDenied) {
+  if (!permission || right == SRTCCDenied) {
     finish(SRPV_AUTHORIZED);   // nothing of the Mac's, or nothing to ask it for
   } else if (!c) {
     finish(SRPV_DENIED);
@@ -243,6 +226,37 @@ static void request_right(const SRTCCService *s, BOOL sync, xpc_object_t message
                                               ^(xpc_object_t r) {
       finish(host_status(r));
     });
+  }
+}
+
+static void request_right(const SRTCCService *s, BOOL sync, xpc_object_t message, SRTCCDone done) {
+  SRTCCRight right = !may_ask(s) ? app_right(s) : usage_missing(s) ? SRTCCDenied : s->wanted ?: SRTCCAllowed;
+  if (!SRSpringBoardOn() || !may_ask(s) || right == SRTCCDenied) {
+    give_right(s, right, sync, ^(SRTCCRight given) {
+      done(given, NULL);
+    });
+    return;
+  }
+  dispatch_semaphore_t answered = sync ? dispatch_semaphore_create(0) : NULL;
+  SRTCCAskUser(s, message, ^(SRTCCRight answer, xpc_object_t reply) {
+    if (answer >= SRTCCAllowed) {
+      remember(s, answer);
+      give_right(s, answer, YES, ^(SRTCCRight given) {
+        done(given, given == answer ? reply : NULL);
+      });
+    } else {
+      if (app_right(s) != SRTCCWriteOnly) {   // it keeps what it had before it asked for more
+        remember(s, answer);
+      }
+      settled(s, answer);
+      done(answer, reply);
+    }
+    if (sync) {
+      dispatch_semaphore_signal(answered);
+    }
+  });
+  if (sync) {
+    dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
   }
 }
 void SRTCCRequest(const char *service, BOOL sync, void (^done)(SRTCCRight right)) {
