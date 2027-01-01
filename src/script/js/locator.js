@@ -41,11 +41,13 @@ const lines = (found, most = 8) => found.slice(0, most).map(e => `\n  - ${intern
 
 class Locator {
   // select(elements) -> the matching elements, in reading order. query: what was asked for ({ role, text, id }), to
-  // suggest near matches when nothing matches, and the locator it looks inside, if any: { outer }.
-  constructor(description, select, query = {}) {
+  // suggest near matches when nothing matches, and the locator it looks inside, if any: { outer }. own(elements): what
+  // it selects among these themselves, without looking inside that one.
+  constructor(description, select, query = {}, own = select) {
     this._description = description;
     this._select = select;
     this._query = query;
+    this._own = own;
   }
   toString() {
     return this._description;
@@ -62,11 +64,11 @@ class Locator {
   }
   _inside(inner) {
     const select = els => inner._select([...new Set(this._select(els).flatMap(internal.inside))]);
-    return new Locator(`${this}.${inner}`, select, { ...inner._query, outer: this });
+    return new Locator(`${this}.${inner}`, select, { ...inner._query, outer: this }, inner._own);
   }
   _narrow(suffix, f) {
-    const select = this._select;
-    return new Locator(this._description + suffix, els => f(select(els)), this._query);
+    const { _select: select, _own: own } = this;
+    return new Locator(this._description + suffix, els => f(select(els)), this._query, els => f(own(els)));
   }
 
   first() {
@@ -364,15 +366,22 @@ class Locator {
   _missing(elements) {
     const { outer } = this._query;
     if (!outer) {
-      return `no element matches${this._suggestions(elements)}`;
+      return this._within(elements) ?? `no element matches${this._suggestions(elements)}`;
     }
     const around = outer._select(elements), inside = around.flatMap(internal.inside);
     if (!around.length) {
       return `there is no ${outer}: ${outer._missing(elements)}`;
     }
     const it = internal.describe(around[0]) + (around.length > 1 ? ` and ${around.length - 1} more` : '');
-    return inside.length ? `no element matches in ${it}${this._suggestions(inside, 'in it')}`
+    return inside.length ? this._within(elements) ?? `no element matches in ${it}${this._suggestions(inside, 'in it')}`
       : `nothing is inside ${it}. What follows it in app.snapshot() is beside it: name that by its #id or with app.ref("e12")`;
+  }
+  // That it is one of the other things to tap within an element, if it is.
+  _within(elements) {
+    const { outer } = this._query, among = outer ? outer._select(elements).flatMap(internal.inside) : elements;
+    const [part] = this._own(internal.withParts(among)), e = among.find(({ parts }) => parts?.includes(part));
+    return e && `${internal.describe(part)} is within ${internal.describe(e)}. ` +
+      `Name both: app.${internal.locatorOf(e, elements)}.${internal.locatorOf(part, e.parts)}`;
   }
   // ". Similar: …" — elements whose name or identifier is close to what was asked for (any role), closest first.
   _suggestions(elements, where = 'on screen') {
