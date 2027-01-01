@@ -42,9 +42,10 @@ MACTEST_EARLY=1 skyroom run --detach --headless --mute -p $PROFILE $app > $TMP/o
 is "'windows'" "visible 1, key 1, active true"
 is "'bareWindow'" "on 0 spaces of displays"
 is "'takeDisplay'" "captured false, warped false, listens false"
-probe "'everything'"; probe "'fullScreen'"; probe "'menuBar:', true"; probe "'sheet'"; probe "'openPanel'"
+probe "'everything'"; probe "'dragWindow'"; probe "'fullScreen'"; probe "'menuBar:', true"; probe "'sheet'"; probe "'openPanel'"
 logged "modal open panel: 0"
 skyroom eval MacTest -p $PROFILE "await app.waitForIdle(); await sleep(2000)" > /dev/null
+probe "'reopenSheet'"
 probe "'menu'"
 skyroom eval MacTest -p $PROFILE "await sleep(500)" > /dev/null
 clicked=$(clicks)

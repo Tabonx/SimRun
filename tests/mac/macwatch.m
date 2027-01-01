@@ -55,6 +55,8 @@ int main(int argc, char **argv) {
   CFTypeRef (*front)(int) = dlsym(RTLD_DEFAULT, "_LSCopyFrontApplication");
   void *skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW);
   int (*keyboard)(ProcessSerialNumber *, bool *) = dlsym(skyLight, "SLPSGetKeyFocusProcess");
+  int connection = ((int (*)(void))dlsym(skyLight, "SLSMainConnectionID"))();
+  CFArrayRef (*spacesOf)(int, int, CFArrayRef) = dlsym(skyLight, "SLSCopySpacesForWindows");   // only spaces of displays
   OSStatus (*pidOf)(const ProcessSerialNumber *, pid_t *) = dlsym(RTLD_DEFAULT, "GetProcessPID");
   NSInteger pasteboard = NSPasteboard.generalPasteboard.changeCount;
   NSMutableSet<NSNumber *> *before = nil;   // questions of macOS that were there already
@@ -100,8 +102,13 @@ int main(int argc, char **argv) {
         }
         if (ours[pid].boolValue) {
           count++;
+          NSString *window = [NSString stringWithFormat:@"window %@ of %@ (%@) layer %@ %@", w[(id)kCGWindowNumber], w[(id)kCGWindowOwnerName], pid, w[(id)kCGWindowLayer], w[(id)kCGWindowBounds]];
           if (onScreen) {
-            tell([NSString stringWithFormat:@"visible window %@ of %@ layer %@ %@", w[(id)kCGWindowNumber], w[(id)kCGWindowOwnerName], w[(id)kCGWindowLayer], w[(id)kCGWindowBounds]]);
+            tell([@"visible " stringByAppendingString:window]);
+          }
+          // one on another space than the user's, or behind their full screen app, would show up later
+          if ([CFBridgingRelease(spacesOf(connection, 7, (__bridge CFArrayRef)@[ w[(id)kCGWindowNumber] ])) count]) {
+            tell([@"on a space of a display: " stringByAppendingString:window]);
           }
           asn = asn ?: asnOf(NULL, pid.intValue);
           id type = asn ? CFBridgingRelease(about(-2, asn, CFSTR("ApplicationType"))) : nil;
