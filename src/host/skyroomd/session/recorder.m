@@ -6,6 +6,7 @@
 #import <CoreImage/CoreImage.h>
 
 static const double kRefresh = 1.0 / 60;
+static const CMTimeScale kTicks = 6000;   // of a second, in the film too: a still is taken at the exact time of its frame
 static const NSUInteger kColumns = 8, kStills = 24;
 static const CGFloat kStillWidth = 240, kGap = 8, kLabel = 18;
 static const CGFloat kRoom = 400;   // for a macOS app
@@ -179,7 +180,7 @@ static NSString *Unwritable(NSString *path) {
   return _writer.status == AVAssetWriterStatusCompleted ? nil : _writer.error.localizedDescription ?: @"unknown";
 }
 - (CMTime)duration {
-  return CMTimeAdd(_times.lastObject.CMTimeValue, CMTimeMakeWithSeconds(kRefresh, 6000));
+  return CMTimeAdd(_times.lastObject.CMTimeValue, CMTimeMakeWithSeconds(kRefresh, kTicks));
 }
 
 // ---------------------------------------------------------------- the pointer
@@ -268,7 +269,7 @@ static NSString *Unwritable(NSString *path) {
   if (_times.count && isnan(_start)) {
     _start = time - kRefresh;
   }
-  [self write:frame at:isnan(_start) ? kCMTimeZero : CMTimeMakeWithSeconds(time - _start, 6000)];
+  [self write:frame at:isnan(_start) ? kCMTimeZero : CMTimeMakeWithSeconds(time - _start, kTicks)];
 }
 - (void)write:(CVPixelBufferRef)frame at:(CMTime)at {
   if (_times.count && CMTimeCompare(at, _times.lastObject.CMTimeValue) <= 0) {
@@ -280,6 +281,7 @@ static NSString *Unwritable(NSString *path) {
       AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,   // frames of another size once the app has turned
     }];
     _input.expectsMediaDataInRealTime = YES;
+    _input.mediaTimeScale = kTicks;
     _adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:_input sourcePixelBufferAttributes:nil];
     [_writer addInput:_input];
     [_writer startWriting];
