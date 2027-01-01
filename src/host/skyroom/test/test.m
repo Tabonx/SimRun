@@ -706,6 +706,23 @@ static NSSet<NSString *> *ProfilesOf(NSString *app) {   // nil: SkyRoom didn't s
   }
 }
 
+// YES too if a target failed before it told its tests: one of them may have the name.
+- (BOOL)hasSelected:(NSString *)only {
+  NSString * (^bare)(NSString *) = ^(NSString *name) {
+    return [name hasSuffix:@"()"] ? [name substringToIndex:name.length - 2] : name;
+  };
+  for (NSString *target in _selected) {
+    for (NSString *test in _selected[target]) {
+      for (NSString *name in @[ test, [NSString stringWithFormat:@"%@/%@", target, test] ]) {
+        if ([name hasPrefix:[only stringByAppendingString:@"/"]] || [bare(name) isEqualToString:bare(only)]) {
+          return YES;
+        }
+      }
+    }
+  }
+  return [_results filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"test == target"]].count > 0;
+}
+
 - (int)summarize:(NSTimeInterval)seconds {
   [self failMissing];
   NSArray *failed = [_results filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, id b) {
@@ -733,6 +750,11 @@ static NSSet<NSString *> *ProfilesOf(NSString *app) {   // nil: SkyRoom didn't s
   }
   if (!_results.count) {
     return Fail(@"no tests ran");
+  }
+  for (NSString *only in self.options[@"only"]) {
+    if (![self hasSelected:only]) {
+      return Fail(@"no test ran for --only %@", only);
+    }
   }
   return failed.count ? 1 : 0;
 }

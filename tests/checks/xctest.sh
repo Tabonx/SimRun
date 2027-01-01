@@ -152,8 +152,11 @@ passed LegacyTests/testPasses()" --sandbox --only ConfinedTests --only LegacyTes
 NAP=60 check "a minute that only passes, skipped" 0 "passed LegacyTests/testAwaits()" --timeout 30 --clock jump --only LegacyTests/testAwaits $bundle
 check "tests by name" 0 "passed LegacyTests/testPasses()
 passed ModernTests/passes()
-passed outsideOfASuite()" -o LegacyTests/testPasses -o "UnitTests/ModernTests/passes()" -o outsideOfASuite $bundle
+passed RenamedTests/testPasses()
+passed outsideOfASuite()" -o LegacyTests/testPasses -o "UnitTests/ModernTests/passes()" -o "RenamedTests/testPasses()" -o outsideOfASuite $bundle
 check "no test by that name" 1 "" --only Nothing $bundle
+check "no test by one of the names" 1 "passed LegacyTests/testPasses()" --only LegacyTests/testPasses --only LegacyTests/testPass $bundle
+grep -q "no test ran for --only LegacyTests/testPass\"" $work/out || fail "which name has no test"
 check "--list" 0 "listed DeadlyTests/test1Crashes()
 listed DeadlyTests/test3RunsAfterACrash()" --list --only DeadlyTests --skip DeadlyTests/test2Hangs $bundle
 skyroom test -p $PROFILE --only LegacyTests/testFails $bundle | grep -q 'tests/xctest/UnitTests.swift:[0-9]*: XCTAssertEqual failed: ("2") is not equal to ("3") - sum' || fail "a failure's place"
