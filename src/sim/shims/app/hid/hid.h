@@ -22,6 +22,7 @@ NSArray<UIWindow *> *SRHIDWindows(UIWindowScene *scene);
 // The window a touch beginning at p goes to, and the view of a window that takes one at p, in its coordinates (main thread).
 UIWindow *SRHIDWindowAt(CGPoint p);
 UIView *SRHIDHitTest(UIWindow *window, CGPoint p);
+#define SRHID_TOUCH_RADIUS 20   // what UIKit makes of the radius of our fingers, UITouch.majorRadius
 #endif
 
 // Single-finger touch (finger 0). began -> moved* -> ended/cancelled.

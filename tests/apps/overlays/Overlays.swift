@@ -78,6 +78,7 @@ struct HomePage: View {
         NavigationLink("Moving") { MovingPage().navigationTitle("Moving").navigationBarTitleDisplayMode(.inline) }
         NavigationLink("Speed") { SpeedPage().navigationTitle("Speed").navigationBarTitleDisplayMode(.inline) }
         NavigationLink("Surfaces") { SurfacesPage().ignoresSafeArea().navigationTitle("Surfaces").navigationBarTitleDisplayMode(.inline) }
+        NavigationLink("Search bar") { SearchBarPage() }
       }
       .navigationTitle("Overlays")
       .toolbar { Button("Bare window") { showBareWindow() } }
@@ -397,6 +398,20 @@ struct SearchPage: View {
     List(fruit.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }, id: \.self) { Text($0) }
       .navigationTitle("Search")
       .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Fruit")
+  }
+}
+
+// The field floats at the bottom, and takes touches beside it too.
+struct SearchBarPage: View {
+  @State private var query = ""
+  @State private var last = "none"
+  var body: some View {
+    List(1..<41) { n in
+      Button { last = "row \(n)" } label: { Text("Row \(n)").frame(maxWidth: .infinity, minHeight: 60) }
+    }
+    .searchable(text: $query)
+    .navigationTitle(last)
+    .navigationBarTitleDisplayMode(.inline)
   }
 }
 

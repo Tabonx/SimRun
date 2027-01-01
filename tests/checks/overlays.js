@@ -220,7 +220,7 @@ await step('a window without a root view controller', async () => {
 part = 'pages';
 
 await step('nested pages', async () => {
-  await app.swipe(200, 700, 200, 200);
+  await app.scrollTo(button('Nested'));
   await button('Nested').tap();
   await button('Deeper').tap();
   await button('Deeper').tap();
@@ -354,6 +354,23 @@ await step('rows below a floating tab bar', async () => {
     await app.getByRole('switch', { name, exact: true }).tap();
     await expect(app.getByRole('heading', { name: name.toLowerCase(), exact: true })).toBeVisible();
   }
+  await app.getByTestId('BackButton').tap();
+});
+
+await step('rows at the edge of a floating search field, which takes touches beside it', async () => {
+  await app.scrollToEnd();
+  await button('Search bar').tap();
+  const { y } = await app.getByRole('searchbox').boundingBox();
+  let beside;
+  for (let i = 0; i < 20 && !beside; i++) {
+    await app.swipe(200, 400, 200, 385);
+    beside = (await app.ax.elements()).find(e => /^Row/.test(e.name) && e.tapPoint?.y > y - 25 && e.tapPoint.y < y - 12);
+  }
+  if (!beside) {
+    throw new Error('no row has its middle beside the search field');
+  }
+  await button(beside.name).tap();
+  await expect(app.getByRole('heading', { name: beside.name.toLowerCase(), exact: true })).toBeVisible();
   await app.getByTestId('BackButton').tap();
 });
 
