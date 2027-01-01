@@ -503,6 +503,7 @@ struct MacTest: App {
     Window("Rows", id: "rows") { RowsView() }.windowResizability(.contentSize)
     Window("Pair", id: "pair") { PairView() }.windowResizability(.contentSize)
     Window("Controls", id: "controls") { ControlsView() }.windowResizability(.contentSize)
+    Window("Actions", id: "actions") { ActionsView() }.windowResizability(.contentSize)
     Window("Glass", id: "glass") { GlassView() }.windowResizability(.contentSize)
     Window("Colors", id: "colors") { ColorsView() }.windowResizability(.contentSize)
     Window("Values", id: "values") { ValuesView() }.windowResizability(.contentSize)

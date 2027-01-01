@@ -74,6 +74,7 @@ struct HomePage: View {
         NavigationLink("Drag") { DragPage() }
         NavigationLink("Cards") { CardsPage() }
         NavigationLink("Audit") { AuditPage().navigationTitle("Audit").navigationBarTitleDisplayMode(.inline) }
+        NavigationLink("Actions") { ActionsPage() }
         NavigationLink("Moving") { MovingPage().navigationTitle("Moving").navigationBarTitleDisplayMode(.inline) }
         NavigationLink("Speed") { SpeedPage().navigationTitle("Speed").navigationBarTitleDisplayMode(.inline) }
         NavigationLink("Surfaces") { SurfacesPage().ignoresSafeArea().navigationTitle("Surfaces").navigationBarTitleDisplayMode(.inline) }
@@ -470,6 +471,67 @@ struct TapsPage: View {
       return c
     }
     func updateUIView(_ v: UIControl, context: Context) {}
+  }
+}
+
+// Actions that only VoiceOver names: of a row's swipe, of a card and of cells of UIKit, two with the same name.
+struct ActionsPage: View {
+  @State private var log = "nothing"
+  var body: some View {
+    VStack(spacing: 0) {
+      Text(log).accessibilityIdentifier("log")
+      List {
+        Text("Letter")
+          .swipeActions { Button("Delete", role: .destructive) { log = "deleted" } }
+          .swipeActions(edge: .leading) { Button("Pin") { log = "pinned" } }
+          .accessibilityAction(named: "Share") { log = "shared" }
+      }
+      ZStack(alignment: .bottomTrailing) {
+        Button("Open") { log = "opened" }.padding(20)
+        Button { log = "marked" } label: { Image(systemName: "circle") }.accessibilityLabel("Mark as done")
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityAction(named: "Archive") { log = "archived" }
+      TableView { log = $0 }.frame(height: 210)
+    }
+    .navigationTitle("Actions")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+
+  struct TableView: UIViewControllerRepresentable {
+    let done: (String) -> Void
+    func makeUIViewController(context: Context) -> Controller {
+      let c = Controller()
+      c.done = done
+      return c
+    }
+    func updateUIViewController(_ c: Controller, context: Context) {}
+
+    final class Controller: UITableViewController {
+      var done: (String) -> Void = { _ in }
+      override func tableView(_ t: UITableView, numberOfRowsInSection section: Int) -> Int { 2 }
+      override func tableView(_ t: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell()
+        cell.textLabel?.text = ["Swiped cell", "Own cell"][path.row]
+        if path.row == 1 {
+          cell.isAccessibilityElement = true
+          cell.accessibilityLabel = "Own cell"
+          cell.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Rename", target: self, selector: #selector(renameCell))] +
+            [1, 2].map { _ in UIAccessibilityCustomAction(name: "Copy") { _ in true } }
+        }
+        return cell
+      }
+      @objc func renameCell(_ action: UIAccessibilityCustomAction) -> Bool {
+        done("renamed by \(action.name)")
+        return true
+      }
+      override func tableView(_ t: UITableView, trailingSwipeActionsConfigurationForRowAt path: IndexPath) -> UISwipeActionsConfiguration? {
+        UISwipeActionsConfiguration(actions: [UIContextualAction(style: .normal, title: "Move") { [done] _, _, finished in
+          done("moved")
+          finished(true)
+        }])
+      }
+    }
   }
 }
 

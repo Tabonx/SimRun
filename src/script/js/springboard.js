@@ -43,7 +43,7 @@ class RemoteLocator {
     await touched(this, 'longPress', options, duration);
   }
 }
-for (const name of ['count', 'isVisible', 'isEnabled', 'info', 'text', 'value', 'waitFor', 'activate', 'scrollIntoView', 'fill', 'type', 'press']) {
+for (const name of ['count', 'isVisible', 'isEnabled', 'info', 'text', 'value', 'waitFor', 'activate', 'action', 'scrollIntoView', 'fill', 'type', 'press']) {
   const typing = name === 'fill' || name === 'type';
   RemoteLocator.prototype[name] = async function (...args) {
     if (typing && !(await this.info(args[1])).focused) {

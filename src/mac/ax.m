@@ -215,6 +215,35 @@ static BOOL IsLabel(id text) {
   return NO;
 }
 
+static const void *kMerged = &kMerged;   // of a row: what has no line of its own in it, containers and the texts that it is named after
+
+// Those that the app names. SwiftUI's elements have none in accessibilityCustomActions.
+static NSArray<NSAccessibilityCustomAction *> *OwnActions(id e) {
+  if ([e isKindOfClass:NSClassFromString(@"NSToolbarItemViewer")]) {   // AppKit's own "Move next" and "Remove from toolbar"
+    return @[];
+  }
+  Class pressing = NSClassFromString(@"SwiftUI.AppKitAccessibilitySystemAction");   // "press" of a switch, "increment" of a stepper
+  return [List(e, @"AXCustomActions") filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id action, NSDictionary *bindings) {
+    return ![action isKindOfClass:pressing];
+  }]];
+}
+static NSArray *Without(NSArray *actions, NSArray *others) {
+  return [actions filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT name IN %@", [others valueForKey:@"name"]]];
+}
+static NSArray<NSAccessibilityCustomAction *> *ActionsOf(id e) {
+  NSArray *own = OwnActions(e), *all = own;
+  for (id merged in objc_getAssociatedObject(e, kMerged)) {
+    NSArray *more = Without(OwnActions(merged), own);   // all in a row repeats the row's
+    for (id inside in more.count ? List(merged, NSAccessibilityChildrenAttribute) : @[]) {   // and a cell those of its view
+      more = Without(more, OwnActions(inside));
+    }
+    // SwiftUI gives an action of a stack to each text in it
+    BOOL repeats = [merged isKindOfClass:NSClassFromString(@"SwiftUI.AccessibilityNode")] && [Text(merged, NSAccessibilityRoleAttribute) isEqual:NSAccessibilityStaticTextRole];
+    all = [all arrayByAddingObjectsFromArray:repeats ? Without(more, all) : more];
+  }
+  return all;
+}
+
 static BOOL IsOn(id e) {
   return [Text(e, NSAccessibilityValueAttribute) isEqual:@"1"];
 }
@@ -295,15 +324,18 @@ static void CollectAll(NSArray *elements, NSArray *groups, CGRect clip, NSUInteg
   }
 }
 
+static NSMutableArray *gPassed;   // the containers in the row that is looked at
 // A row is one element, named after its texts. What else is in it, and a text with an identifier of its own, is below it.
 static void CollectRow(id row, id item, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out) {
-  NSMutableArray *inside = [NSMutableArray array], *texts = [NSMutableArray array], *names = [NSMutableArray array];
+  NSMutableArray *inside = [NSMutableArray array], *texts = [NSMutableArray array], *names = [NSMutableArray array], *outerPassed = gPassed, *merged;
   NSMutableDictionary *record = Record(row, groups, clip, depth);
   id outer = gRow;
   gRow = item ? record : gRow ?: row;
+  gPassed = merged = [NSMutableArray array];
   Found(record, row, item, gFound);
   CollectAll(List(row, NSAccessibilityChildrenAttribute), groups, clip, depth + 1, inside);
   gRow = outer;
+  gPassed = outerPassed;
   for (NSDictionary *r in inside) {
     if ([r[@"role"] isEqual:@"text"] || [r[@"role"] isEqual:@"heading"]) {
       [texts addObject:r];
@@ -326,8 +358,12 @@ static void CollectRow(id row, id item, NSArray *groups, CGRect clip, NSUInteger
       }
       record[@"help"] = First(@[ record[@"help"], [r[@"help"] isEqual:r[@"name"]] ? @"" : r[@"help"] ]);
       [inside removeObjectIdenticalTo:r];
+      [merged addObject:[gFound objectAtIndex:[gFound indexOfObjectPassingTest:^BOOL(NSArray *found, NSUInteger i, BOOL *stop) {
+        return found[2] == r;
+      }]][1]];
     }
   }
+  objc_setAssociatedObject(row, kMerged, merged, OBJC_ASSOCIATION_RETAIN);
   record[@"name"] = First(@[ [names componentsJoinedByString:@", "], record[@"name"] ]);
   for (NSMutableDictionary *r in inside) {
     r[@"groups"] = groups;
@@ -474,11 +510,12 @@ static void CollectIn(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMu
     clip = CGRectIntersection(clip, SRMacFrame(e));
   }
   NSString *name = First(@[ Text(e, NSAccessibilityDescriptionAttribute), Text(e, NSAccessibilityTitleAttribute), TitleOf(e) ]);
-  NSString *kind = [role isEqual:NSAccessibilityToolbarRole] ? @"toolbar" : [role isEqual:NSAccessibilityListRole] ? @"list" : name.length ? @"group" : nil;
+  NSString *kind = [role isEqual:NSAccessibilityToolbarRole] ? @"toolbar" : [role isEqual:NSAccessibilityListRole] ? @"list" : name.length || (!gPassed && OwnActions(e).count) ? @"group" : nil;
   groups = kind ? [groups arrayByAddingObject:Group(e, kind, name, clip)] : groups;
   if ([kind isEqual:@"list"] && (!gRow || [e isKindOfClass:NSCollectionView.class])) {
     gRow = e;
   }
+  [gPassed addObject:e];
   CollectAll(children, groups, clip, depth, out);
 }
 
@@ -900,6 +937,23 @@ void SRMacInstallAX(JSValue *ax) {
   };
   ax[@"scrollIntoView"] = ^BOOL(NSString *ref) {
     return ScrollIntoView(SRElementFor(ref));
+  };
+  // actions(ref, own): the names of its custom actions, of a row without those of what is merged into it if `own`
+  ax[@"actions"] = ^(NSString *ref, BOOL own) {
+    id e = SRElementFor(ref);
+    return [(own ? OwnActions(e) : ActionsOf(e)) valueForKey:@"name"];
+  };
+  // act(ref, name): the one of that name
+  ax[@"act"] = ^(NSString *ref, NSString *name) {
+    NSAccessibilityCustomAction *action = [ActionsOf(SRElementFor(ref)) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"name == %@", name]].firstObject;
+    SRMacNothingCame(nil);
+    CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{   // it may hold up the script
+      if (action.handler) {
+        action.handler();
+      } else {
+        [NSApp sendAction:action.selector to:action.target from:action];
+      }
+    });
   };
   ax[@"activate"] = ^BOOL(NSString *ref) {
     return Do(SRElementFor(ref), NSAccessibilityPressAction, @selector(accessibilityPerformPress));
