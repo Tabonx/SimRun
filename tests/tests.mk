@@ -61,6 +61,8 @@ cameratest_FLAGS := -framework UIKit -framework CoreGraphics -framework AVFounda
 
 containertest_SRC := tests/containers/containertest.m
 containertest_FLAGS := -framework Foundation -Wl,-sectcreate,__TEXT,__entitlements,tests/containers/Entitlements.plist
+entitled_SRC   := tests/permissions/entitled.m
+entitled_FLAGS := -framework Foundation -framework Contacts -framework Photos -Wl,-sectcreate,__TEXT,__entitlements,tests/permissions/Entitlements.plist
 
 crashtest_SRC  := tests/crash/crashtest.m
 crashtest_FLAGS := -framework Foundation
@@ -72,7 +74,7 @@ relaunch_SRC   := tests/daemons/relaunch.c
 identity_SRC   := tests/identity/identity.m
 identity_FLAGS := -framework Foundation -framework IOKit
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest motiontest cameratest containertest crashtest filetest oslogtest relaunch identity
+TEST_PROGRAM_NAMES := entitled nettest nwtest pbtest kctest loctest motiontest cameratest containertest crashtest filetest oslogtest relaunch identity
 $(foreach p,$(TEST_PROGRAM_NAMES) audiotest turn,$(eval $(call test_program,$(p))))
 
 # hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m); windowtest: a run's window without showing it

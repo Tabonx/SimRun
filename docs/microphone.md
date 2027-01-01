@@ -38,6 +38,8 @@ macOS each build is a new app, which has to be allowed again.
 | not determined | not determined | SkyRoom asks macOS, and the answer is the user's |
 | allowed, or a file, which needs none | not determined until it has asked | allowed |
 
+An app of the system may have the permission by its entitlements, without asking (`docs/system.md`).
+
 - The answer is in the container (`Library/SkyRoom/Permissions.plist`). Denials aren't kept, they follow SkyRoom's.
 - An app that records without having asked is asked then, as on iOS, and records silence until then.
 - An app without `NSMicrophoneUsageDescription` is denied with a message, where iOS would end it.

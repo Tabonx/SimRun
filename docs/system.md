@@ -73,6 +73,7 @@ A Simulator process can read the identifiers of the Mac: in the Simulator Mobile
 
 - They are in the app's container, but for the location's, which is locationd's and the same in all profiles.
 - The camera and the microphone also need SkyRoom's own permission on the Mac.
+- An app of the system has those of them that its entitlements say (`com.apple.private.tcc.allow`), without asking.
 
 ## Location
 
