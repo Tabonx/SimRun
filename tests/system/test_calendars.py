@@ -1,4 +1,6 @@
 """EventKit: the app's own calendars and reminders, which the runtime's calaccessd and remindd keep (docs/system.md)."""
+import glob
+import os
 import unittest
 
 from system import AppTest, skyroom
@@ -6,7 +8,7 @@ from system import AppTest, skyroom
 
 class Calendars(AppTest):
     def setUp(self):
-        self.addCleanup(skyroom, "profiles", "delete", self.app, "calendars")
+        self.addCleanup(skyroom, "profiles", "delete", self.app, self._testMethodName)
         self.addCleanup(skyroom, "state", "delete", self.app, "one of each")
         self.addCleanup(self.quit)
         self.again()
@@ -19,8 +21,8 @@ class Calendars(AppTest):
         self.wait_until(lambda: said.extend(self.events()) or said, 30)
         return said[0]
 
-    def again(self, *options):
-        self.start("-p", "calendars", *options, arguments=("-show", "calendars"))
+    def again(self, *options, **env):
+        self.start("-p", self._testMethodName, *options, arguments=("-show", "calendars"), **env)
 
     def test_saved(self):
         self.assertEqual(self.tell("List"), "list: [] []")
@@ -60,6 +62,9 @@ class Calendars(AppTest):
         self.assertEqual(self.tell("Ask for the calendar"), "asked: true, calendar 3, reminders 0")
         self.assertEqual(self.tell("List"), 'list: ["Lunch"] []')
 
+    def again_with_ios(self):
+        self.again("--set", "springboard=on", OS_ACTIVITY_DT_MODE="1")   # its log tells how far a question got
+
     def ask(self, *names):
         """without waiting for an answer"""
         self.eval(f"for (const name of {list(names)}) await app.getByRole('button', {{ name, exact: true }}).activate()")
@@ -68,13 +73,13 @@ class Calendars(AppTest):
         self.eval(f"springboard.getByRole('button', {{ name: {name!r}, exact: true }}).tap()")
 
     def test_asked_by_ios(self):
-        self.again("--set", "springboard=on")
+        self.again_with_ios()
         self.ask("Ask to add events")
         self.answer("Allow")
         self.wait("asked: true, calendar 4, reminders 0")
         self.ask("Ask for the calendar")
         self.eval("springboard.getByRole('button', { name: 'Allow Full Access' }).waitFor()")
-        self.again("--set", "springboard=on")   # before there is an answer
+        self.again_with_ios()   # before there is an answer
         self.assertEqual(self.tell("Ask to add events"), "asked: true, calendar 4, reminders 0")
         self.ask("Ask for the calendar")
         self.answer("Don\u2019t Allow")
@@ -85,14 +90,14 @@ class Calendars(AppTest):
         self.wait("asked: true, calendar 3, reminders 0")
 
     def test_asked_at_once(self):
-        self.again("--set", "springboard=on")
+        self.again_with_ios()
         self.ask("Ask to add events", "Ask for the calendar")
         self.answer("Allow")
         self.answer("Keep Add Only")
         self.assertIn("asked: true, calendar 4, reminders 0", self.wait("asked: false, calendar 4, reminders 0"))
 
     def test_asked_for_more_beside_another(self):
-        self.again("--set", "springboard=on")
+        self.again_with_ios()
         self.ask("Ask to add events")
         self.answer("Allow")
         self.wait("asked: true, calendar 4, reminders 0")
@@ -100,6 +105,18 @@ class Calendars(AppTest):
         self.answer("Allow")
         self.answer("Allow Full Access")
         self.wait("asked: true, calendar 3, reminders 3")
+
+    def test_ios_cannot_ask(self):
+        [app] = glob.glob(f"{os.environ['SKYROOM_DATA']}/Containers/Data/Profiles/*/{self._testMethodName}/Library/SkyRoom")
+        in_the_way = f"{app}/SpringBoard"
+        open(in_the_way, "w").close()
+        self.again_with_ios()
+        self.ask("Ask for the calendar")
+        self.wait("asked: false, calendar 0, reminders 0", 30)
+        os.remove(in_the_way)
+        self.ask("Ask for the calendar")
+        self.answer("Allow Full Access")
+        self.wait("asked: true, calendar 3, reminders 0")
 
 
 if __name__ == "__main__":
