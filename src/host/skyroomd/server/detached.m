@@ -560,10 +560,8 @@ static void AnswerScript(NSString *json, NSString *cwd, SRSession *session, SRSc
         } else if ([key isEqual:@"stuck"]) {
           fail(SRError(@"timeout", @"%@, and can't be stopped: %@ hangs, its main thread is busy with something else. If it stays "
                                             "so, quit the app", text, r.title));
-        } else if (timedOut && [key isEqual:@"exception"]) {
-          fail(@{ key: text, @"code": @"timeout" });
         } else if ([key isEqual:@"exception"]) {
-          fail(@{ key: text, @"code": @"script_failed" });
+          fail(@{ key: text, @"code": timedOut ? @"timeout" : @"script_failed" });
         } else {
           finish(@{ key: text });
         }

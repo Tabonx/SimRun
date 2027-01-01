@@ -79,7 +79,9 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
       [runs removeObject:r.replaces];
     }
   }
-  [runs filterUsingPredicate:[NSPredicate predicateWithFormat:@"record != nil"]];
+  [runs filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, id b) {
+    return r.record != nil;
+  }]];
   NSMutableArray<SRThing *> *things = [NSMutableArray array];
   for (SRRequest *r in runs) {
     [things addObject:[SRThing ended:r.record]];

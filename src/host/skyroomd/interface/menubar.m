@@ -86,7 +86,9 @@ static const CGFloat kPictureSide = 30;
   return runs;
 }
 - (NSArray<SRThings *> *)silent {
-  return [_watch.groups filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"answers == NO AND stopping == NO"]];
+  return [_watch.groups filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRThings *g, id b) {
+    return !g.answers && !g.stopping;
+  }]];
 }
 - (NSString *)summary {
   NSMutableArray *parts = [@[ SRAppName(), SRCount(self.runs.count, @"run") ] mutableCopy];
