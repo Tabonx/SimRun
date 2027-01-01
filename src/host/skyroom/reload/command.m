@@ -360,6 +360,10 @@ static NSDate *CompiledAt(NSString *object) {
   return path;
 }
 
+- (BOOL)lacksSwift {
+  return _built.count && !_command && !_recording && ![[_built valueForKeyPath:@"source.pathExtension"] containsObject:@"swift"];
+}
+
 - (int)reload {
   NSDate *began = NSDate.date;
   NSString *error = nil;
@@ -379,6 +383,9 @@ static NSDate *CompiledAt(NSString *object) {
   NSString *other = [_recording changedBesidesSwiftSince:started];
   if (other) {
     return [self rebuildBecause:@[ other ]];
+  }
+  if (self.lacksSwift) {
+    return FailWith(Error(@"needs_relaunch", @"there are no Swift files to reload in this app: build it again as it was built, then run `skyroom relaunch %d`", _pid), nil);
   }
   _directory = SRLaunchDirectory(_pid, started);
   NSString *names = [_directory stringByAppendingPathComponent:@"final.plist"];
@@ -525,7 +532,7 @@ static NSDate *CompiledAt(NSString *object) {
     [roots addObject:source.stringByDeletingLastPathComponent];
   }
   [roots addObjectsFromArray:[_recording.projectFiles valueForKey:@"stringByDeletingLastPathComponent"] ?: @[]];
-  if (!roots.count) {
+  if (!roots.count || self.lacksSwift) {
     return status;
   }
   _queue = dispatch_queue_create("skyroom.reload", NULL);

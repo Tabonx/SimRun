@@ -142,7 +142,7 @@ static BOOL IsRunner(NSString *app) {
       return nil;
     }
   } else {
-    *error = @"skyroom test takes an .app, an .xctest bundle or an .xctestrun file";
+    *error = @"skyroom test takes an .app, an .xctest bundle or an .xctestrun file. Run tests that aren't XCTest or Swift Testing with their own tool, such as `dotnet test`";
     return nil;
   }
   if (IsRunner(host) && !app) {

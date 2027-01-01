@@ -218,6 +218,10 @@ static NSString *Unsupported(NSArray<NSString *> *arguments) {
     if ((!value && [actions containsObject:arguments[i]]) || [arguments[i] isEqualToString:@"-resultBundlePath"]) {
       return [NSString stringWithFormat:@"skyroom build only builds (build, build-for-testing), use xcodebuild for %@", arguments[i]];
     }
+    if (!value && arguments[i].pathExtension.length && !access(arguments[i].fileSystemRepresentation, F_OK)) {
+      return [NSString stringWithFormat:@"skyroom build takes xcodebuild's arguments, such as -project and -scheme, not %@. Build what isn't an Xcode project with its own tool, "
+                                        @"such as `dotnet build`, then `skyroom run` the .app", arguments[i].lastPathComponent];
+    }
   }
   return nil;
 }
