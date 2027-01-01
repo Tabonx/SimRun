@@ -67,4 +67,4 @@ skyroom build build-for-testing -scheme MyApp -destination 'platform=macOS' -der
   yet: swipe to it before the click. `xcodebuild test` runs the rest on the user's screen, with the user's mouse and keyboard, so ask first.
 - **Files:** the tests can't change the project, so a missing reference image isn't recorded. In Documents, Desktop, Downloads or iCloud
   Drive they can't read it either, and tests built there run only from an `.xctestrun` file.
-- **`--clock`, `--replay`, `--window`** and exit tests (`#expect(processExitsWith:)`) don't work.
+- **`--clock`, `--replay` and `--window`** don't work.

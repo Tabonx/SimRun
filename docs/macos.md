@@ -14,8 +14,8 @@ nothing. The copy is deleted when the run has ended, so a relaunch always runs w
 - macOS kills an ad hoc signed app at its start if it has an entitlement that takes a provisioning profile
   (`com.apple.developer.*`, `keychain-access-groups`). So the copy has no entitlements. Whoever asks in the app's process gets those
   of the original: `entitlements.m` answers for the kernel (`csops`), which `SecTask` and XPC ask, and in `SecCode`. A program that
-  the app starts gets none. Services of macOS see the copy, so an entitlement opens none of them. The signature itself doesn't pass
-  as Apple's or the developer's.
+  the app starts gets none, except for an exit test. Services of macOS see the copy, so an entitlement opens none of them. The
+  signature itself doesn't pass as Apple's or the developer's.
 - Extensions and XPC services of the app are left out. launchd would start them outside of SkyRoom's sandbox, and those would see
   the user's data.
 - Not run: Mac Catalyst, Intel only, arm64e, and an executable with a `__RESTRICT` segment.

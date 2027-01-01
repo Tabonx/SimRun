@@ -5,7 +5,7 @@
 # check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,tests/apps/keyboardtest/ covers=ui-apps:src/sim/shims/app/springboard/
 # check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m
 # check: covers=jump-around:src/sim/shims/determinism/jump.m
-# check: covers=mac:src/mac/xctest/,src/mac/mac,src/mac/hide.m,src/host/closed/,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/maccopy,src/host/skyroomd/isolation/,tests/mac/,tests/apps/mactest/
+# check: covers=mac:src/mac/xctest/,src/mac/mac,src/mac/hide.m,src/mac/entitlements.m,src/host/closed/,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/maccopy,src/host/skyroomd/isolation/,tests/mac/,tests/apps/mactest/
 # check: covers=mac-ui:src/mac/,src/host/skyroomd/server/mac.m,tests/mac/,tests/apps/mactest/
 # check: covers=ui-alerts:src/sim/shims/app/springboard/content.m
 cd $ROOT
@@ -156,13 +156,21 @@ mac_own="$own
 skipped DeadlyTests/test2Hangs()
 passed MacTests/testShowsAWindow()
 passed MacTests/testHasItsOwnData()
-passed MacTests/testAttaches()"
+passed MacTests/testAttaches()
+passed ExitTests/exits()
+passed ExitTests/crashes()
+failed ExitTests/exitsOtherwise()
+skipped ExitTests/hangs()
+passed ExitTests/hasTheEntitlementsAndTheKeychain()
+passed ExitTests/staysHiddenWithTheDataOfItsProfile()"
 check "a macOS app's tests" 1 "$mac_own
 passed LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" $mac/MacTest.app
 check "a macOS test bundle on its own, in two processes" 1 "$mac_own
 skipped LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 $mac/UnitTests.xctest
+HANG=1 check "an exit test that hangs" 1 "timed out ExitTests/hangs()" --timeout 5 --only ExitTests/hangs $mac/MacTest.app
+ps -axEwwo command | grep -q "[H]OME=[^ ]*/com.example.skyroom.mactest/$PROFILE " && fail "the process of an exit test that hangs goes on"
 kill $watchers; wait $watchers
 for app in com.example.skyroom.mactest xctest; do
   [[ $(grep -c . $work/$app) == 2 && $(tail -1 $work/$app) == samples=*windows=<1-> ]] || fail "a user would have noticed $app, or the watcher nothing: $(<$work/$app)"
