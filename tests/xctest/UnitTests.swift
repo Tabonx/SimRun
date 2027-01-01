@@ -203,16 +203,82 @@ final class StoppedTests: XCTestCase {
     }
 }
 
-private let together = ProcessInfo.processInfo.environment["CRASH_TOGETHER"] != nil
+private let together = ProcessInfo.processInfo.environment["CRASH_TOGETHER"]
 @Suite struct TogetherTests {
-    @Test(.enabled(if: together)) func runsMeanwhile() async throws {
+    @Test(.enabled(if: together != nil)) func runsMeanwhile() async throws {
         try await Task.sleep(for: .seconds(1))
     }
 
-    @Test(.enabled(if: together)) func crashes() async throws {
+    @Test(.enabled(if: together == "here")) func crashes() async throws {
         try await Task.sleep(for: .milliseconds(200))
         fatalError("crash on purpose")
     }
+
+    @Test(.enabled(if: together == "elsewhere")) func crashesElsewhere() async throws {
+        try await crashOnAnotherThread()
+    }
+
+    @Test(.enabled(if: together == "once")) func crashesOnce() async throws {
+        if mkdir(NSTemporaryDirectory() + "crashed", 0o700) == 0 {
+            try await crashOnAnotherThread()
+        }
+    }
+
+}
+
+@Suite(.enabled(if: together == "all")) struct AllCrashTests {
+    @Test func a() async throws { try await crashOnAnotherThread() }
+    @Test func b() async throws { try await crashOnAnotherThread() }
+    @Test func c() async throws { try await crashOnAnotherThread() }
+    @Test func d() async throws { try await crashOnAnotherThread() }
+    @Test func e() async throws { try await crashOnAnotherThread() }
+    @Test func f() async throws { try await crashOnAnotherThread() }
+}
+
+@Suite(.enabled(if: together == "cut")) struct CutTests {
+    @Test(.serialized, arguments: 1...5) func cases(n: Int) async throws {
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(n != 5)
+    }
+
+    @Test func crashesFirst() async throws {
+        try await Task.sleep(for: .milliseconds(100))
+        fatalError("crash on purpose")
+    }
+
+    @Test(.serialized, arguments: 1...3) func crashesLater(n: Int) async throws {
+        try await Task.sleep(for: .milliseconds(300))
+        if n == 3 {
+            fatalError("crash on purpose")
+        }
+    }
+}
+
+@Suite(.enabled(if: together == "timer")) @MainActor struct RunLoopTests {
+    @Test func startsATimerThatCrashes() async throws {
+        startTimerThatCrashes()
+        try await Task.sleep(for: .seconds(2))
+    }
+
+    @Test func runsTheRunLoop() async throws {
+        try await Task.sleep(for: .milliseconds(100))
+        runMainRunLoop()
+    }
+}
+
+private func startTimerThatCrashes() {
+    Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in fatalError("crash on purpose") }
+}
+
+private func runMainRunLoop() {
+    RunLoop.main.run(until: .now + 1)
+}
+
+private func crashOnAnotherThread() async throws {
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
+        fatalError("crash on purpose")
+    }
+    try await Task.sleep(for: .seconds(5))
 }
 
 @Test func outsideOfASuite() async {

@@ -5,8 +5,9 @@ skill's [test.md](../skills/skyroom/reference/test.md) shows how to use them. `m
 `tests/xctest`.
 
 - A selection by tags in an `.xctestrun` isn't followed.
-- After a crash a new process goes on with the tests after it. When several Swift Testing tests ran at once, they run again one by
-  one to find which did it.
+- After a crash a new process goes on with the tests after it. When several Swift Testing tests ran at once and the backtrace names
+  none of them, they run again, one half and then the other, and so on with each half that crashes. If they hung, they run one by
+  one. What ran and the backtrace go to stderr before that. A test with arguments that was between two cases runs again with all of them.
 - With `-j` a suite stays in one process unless it is larger than a process's share.
 
 ## How the tests run

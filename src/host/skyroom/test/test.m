@@ -17,6 +17,7 @@ extern char **environ;
 @property int status;          // wait(2)'s
 @property BOOL began, ended;   // the test plan did
 @property(copy) NSString *error;
+@property(copy) NSString *crash;   // what macOS says about it, with the backtrace
 @property BOOL timedOut;
 @property(readonly) NSMutableDictionary<NSString *, NSMutableDictionary *> *running;   // started, not finished
 @property(readonly) NSMutableArray<NSString *> *order;                                 // running's keys, oldest first
@@ -45,6 +46,34 @@ extern char **environ;
 - (BOOL)interrupted {
   int st = self.status;
   return WIFEXITED(st) && WEXITSTATUS(st) == 75;
+}
+// The one that was running when the process died, or whose code crashed: nil if that can't be told. What a run loop calls may be another
+// test's than the one that runs the loop.
+- (NSString *)culprit {
+  NSString *crashed = [self.crash componentsSeparatedByString:@"CFRunLoopRun"].firstObject;
+  NSArray *named = self.order.count == 1 ? self.order : [self.order filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *test, id b) {
+    NSString *symbol = [NSRegularExpression escapedPatternForString:[test stringByReplacingOccurrencesOfString:@"/" withString:@"."]];
+    return crashed && [crashed rangeOfString:[@"(?<![\\w.])" stringByAppendingString:symbol] options:NSRegularExpressionSearch].length;
+  }]];
+  return named.count == 1 ? named[0] : nil;
+}
+// The tests that needn't run again. The cases of one with arguments end one by one, and XCTest doesn't say which is the last: if the process
+// died, those that ended last may not have been all. Unless it ran nothing else, or that test could run again forever.
+- (NSArray<NSString *> *)done {
+  NSMutableOrderedSet *done = [NSMutableOrderedSet orderedSetWithArray:self.finished];
+  NSString *last = self.finished.lastObject;
+  if (!self.ended) {
+    [done removeObjectsInArray:self.order];
+    if ([last hasSuffix:@":)"] && done.count + self.order.count > 1) {
+      [done removeObject:last];
+    }
+  }
+  return done.array;
+}
+- (NSString *)whatIsKnown {
+  NSArray *lines = [[self outputFrom:0] componentsSeparatedByString:@"\n"];
+  NSString *last = [[lines subarrayWithRange:NSMakeRange(lines.count - MIN(lines.count, 10), MIN(lines.count, 10))] componentsJoinedByString:@"\n"];
+  return self.crash && !self.timedOut ? [NSString stringWithFormat:@"%@\nlast output:\n%@", self.crash, last] : last;
 }
 // What the process printed from `offset` on, without XCTest's and Swift Testing's own progress and libobjc's warnings.
 - (NSString *)outputFrom:(NSUInteger)offset {
@@ -207,8 +236,9 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
     fflush(stdout);
     NSString *key = [NSString stringWithFormat:@"%@/%@", result[@"target"], result[@"test"]];
     NSMutableDictionary *before = _resultOf[key];
-    if (before && result[@"duration"]) {   // Swift Testing: a test's cases, run one after another
+    if (before && (result[@"duration"] || ![result[@"status"] isEqual:@"failed"])) {   // Swift Testing: a test's cases, run one after another
       AddCase(before, result[@"status"], result[@"duration"]);
+      before[@"output"] = result[@"output"] ?: before[@"output"];
       before[@"issues"] = [before[@"issues"] arrayByAddingObjectsFromArray:result[@"issues"]];
     } else {
       _resultOf[key] = [result mutableCopy];
@@ -357,6 +387,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
     if (p[0].revents) {
       NSDictionary *msg = Receive(server);
       pid = [msg[@"pid"] intValue] ?: pid;
+      launch.crash = msg[@"crash"] ?: launch.crash;
       if (msg[@"exit"]) {
         launch.status = [msg[@"exit"] intValue];
         alive = NO;
@@ -483,66 +514,102 @@ static void Drain(int fd, NSMutableData *data) {
 }
 
 // ---------------------------------------------------------------- a target's tests, past crashes
-// Runs the target's tests, or its shard of them. A process that crashes or hangs is followed by another for the tests
-// that hadn't run. When several were running, which one did it takes running those again, one at a time.
+// Says which tests were running when the process died and where it did, before the search for the one that did it.
+static void TellOfSearch(TestTarget *target, TestLaunch *l) {
+  NSUInteger shown = MIN(l.order.count, 20), before = l.order.count - shown;
+  NSString *tests = [[l.order subarrayWithRange:NSMakeRange(before, shown)] componentsJoinedByString:@"\n"];
+  tests = before ? [tests stringByAppendingFormat:@"\nand %lu that started before these", before] : tests;
+  fprintf(stderr, "%s %s while %lu tests ran at once:\n%s\n%s\nRunning them again to find which one did it\n", target.host.lastPathComponent.UTF8String, l.death.UTF8String,
+          l.order.count, Indented(tests, @"  ").UTF8String, l.whatIsKnown.UTF8String);
+}
+
+static NSArray<NSArray *> *Halves(NSArray *tests) {
+  NSUInteger half = tests.count / 2;
+  return @[ [tests subarrayWithRange:NSMakeRange(half, tests.count - half)], [tests subarrayWithRange:NSMakeRange(0, half)] ];
+}
+
+// How a process died, in the way that explains another that did, or that no more can run.
+typedef NS_OPTIONS(NSUInteger, Deaths) { kCrashed = 1, kHung = 2, kStop = 4 };
+
+// Runs the target's tests, or its shard of them. A process that crashes or hangs is followed by another for the tests that hadn't run.
+// If several were running and the backtrace names none of them, one half of them runs again and then the other, and each half that crashes
+// does the same. Of tests that hang, each half would take until the timeout, so those run one by one.
 - (void)runWork:(NSDictionary *)work profile:(NSString *)profile {
   TestTarget *target = work[@"target"];
   if (target.isMac && self.options[@"window"]) {
     [self failTarget:target message:@"tests of macOS apps run only hidden: leave out --window" output:nil];
     return;
   }
-  NSMutableArray *done = [NSMutableArray arrayWithArray:target.skip ?: @[]];
-  NSArray *suspects = nil;
-  NSString *unexplained = nil;   // how the process with the suspects died, until one of them does it again
-  for (;;) {
-    NSMutableDictionary *plan = [@{ @"skip": done, @"serial": @(suspects || self.options[@"serial"]) } mutableCopy];
-    plan[@"only"] = suspects ?: target.only;
-    plan[@"shard"] = suspects ? nil : work[@"shard"];   // they are of this process's share
-    plan[@"shards"] = suspects ? nil : work[@"shards"];
-    plan[@"list"] = @(self.list);
+  [self runGroup:nil ofWork:work serial:self.options[@"serial"] != nil done:[NSMutableArray arrayWithArray:target.skip ?: @[]] profile:profile];
+}
+
+// The tests in `group`, or all of the work, without those that are `done`. Returns the deaths for which it has reported a test or the target.
+- (Deaths)runGroup:(NSArray *)group ofWork:(NSDictionary *)work serial:(BOOL)serial done:(NSMutableArray *)done profile:(NSString *)profile {
+  TestTarget *target = work[@"target"];
+  Deaths reported = 0;
+  while (!group || ![[NSSet setWithArray:group] isSubsetOfSet:[NSSet setWithArray:done]]) {
+    NSMutableDictionary *plan = [@{ @"skip": done, @"serial": @(serial), @"list": @(self.list) } mutableCopy];
+    plan[@"only"] = group ?: target.only;
+    plan[@"shard"] = group ? nil : work[@"shard"];   // they are of this process's share
+    plan[@"shards"] = group ? nil : work[@"shards"];
     TestLaunch *l = [self launch:target plan:plan profile:profile];
-    [done addObjectsFromArray:l.finished];
+    [done addObjectsFromArray:l.done];
     if (l.error || (!l.began && !l.ended)) {
       NSString *why = l.error ?: [NSString stringWithFormat:@"the tests didn't start: %@ %@", target.host.lastPathComponent, l.death];
       [self failTarget:target message:why output:[l outputFrom:0]];
-      return;
+      return reported | kStop;
     }
     if (l.ended) {
-      if (!suspects) {
-        return;
-      }
-      if (unexplained) {
-        [self failTarget:target message:[NSString stringWithFormat:@"%@ %@ while these ran at once, but not when they ran one by one: %@",
-                                                                   target.host.lastPathComponent, unexplained, [suspects componentsJoinedByString:@", "]] output:nil];
-      }
-      suspects = nil;
-      continue;
-    }
-    if (l.order.count > 1) {
-      suspects = l.order.copy;
-      unexplained = l.death;
-      continue;
+      break;
     }
     if (!l.order.count && l.finished.count && l.interrupted) {
       continue;
     }
+    Deaths death = l.timedOut ? kHung : kCrashed;
     if (!l.order.count) {   // between two tests
-      [self failTarget:target message:[NSString stringWithFormat:@"%@ %@ after %@", target.host.lastPathComponent, l.death, l.finished.lastObject ?: @"it started"]
+      NSString *last = l.finished.lastObject;
+      [self failTarget:target message:[NSString stringWithFormat:@"%@ %@ %@", target.host.lastPathComponent, l.death,
+                                                                 last ? [@"after " stringByAppendingString:last] : @"before a test started. The tests that were left didn't run"]
                 output:[l outputFrom:0]];
-      if (!l.finished.count) {
-        return;
+      reported |= death;
+      if (!last) {
+        return reported | kStop;
       }
       continue;
     }
-    NSMutableDictionary *r = l.running[l.order[0]];
-    r[@"status"] = l.timedOut ? @"timed out" : @"crashed";
-    [r[@"issues"] addObject:@{ @"message": l.timedOut ? [NSString stringWithFormat:@"still running after %g s", self.timeout] : [NSString stringWithFormat:@"%@ %@", target.host.lastPathComponent, l.death] }];
-    r[@"output"] = [l outputFrom:[r[@"offset"] unsignedIntegerValue]];
-    [r removeObjectsForKeys:@[ @"offset", @"cases" ]];
-    [done addObject:l.order[0]];
-    unexplained = nil;
-    [self add:r];
+    NSString *culprit = l.culprit;
+    if (culprit) {
+      NSMutableDictionary *r = l.running[culprit];
+      r[@"status"] = l.timedOut ? @"timed out" : @"crashed";
+      NSString *message = l.timedOut ? [NSString stringWithFormat:@"still running after %g s", self.timeout] : [NSString stringWithFormat:@"%@ %@", target.host.lastPathComponent, l.death];
+      NSMutableDictionary *issue = [@{ @"message": message } mutableCopy];
+      issue[@"detail"] = l.timedOut ? nil : l.crash;
+      [r[@"issues"] addObject:issue];
+      r[@"output"] = [l outputFrom:[r[@"offset"] unsignedIntegerValue]];
+      [r removeObjectsForKeys:@[ @"offset", @"cases" ]];
+      [done addObject:culprit];
+      [self add:r];
+      reported |= death;
+      continue;
+    }
+    if (!group) {
+      TellOfSearch(target, l);
+    }
+    Deaths again = 0;
+    for (NSArray *suspects in l.timedOut && !serial ? @[ l.order.copy ] : Halves(l.order)) {
+      again |= [self runGroup:suspects ofWork:work serial:serial || l.timedOut done:done profile:profile];
+      if (again & kStop) {
+        return reported | again;
+      }
+    }
+    if (!(again & death)) {
+      NSString *message = [NSString stringWithFormat:@"%@ %@ while these ran at once, but not when they ran again: %@",
+                                                     target.host.lastPathComponent, l.death, [l.order componentsJoinedByString:@", "]];
+      [self add:@{ @"target": target.name, @"test": target.name, @"status": @"failed", @"issues": @[ @{ @"message": message, @"detail": l.whatIsKnown } ] }];
+    }
+    reported |= again | death;
   }
+  return reported;
 }
 
 - (int)run:(NSArray<TestTarget *> *)targets profiles:(NSArray<NSString *> *)profiles {
