@@ -298,7 +298,8 @@ typeset -A why=(testDropOutsideOfTheApp "dragged something out of its windows, w
   testItemOfADisabledMenu "Not hittable: MenuItem" testSecondApp "runs one macOS app at a time: terminate com.example.skyroom.mactest")
 check "what UI tests can't do in a macOS app" 1 "$(printf 'failed NotSupportedTests/%s()\n' ${(k)why})" --jobs 3 --only NotSupportedTests $mac
 for test in ${(k)why}; do
-  grep "\"NotSupportedTests/$test()\"" $work/out | grep -qF -- $why[$test] || fail "the failure of $test doesn't say: $why[$test]"
+  said=$(grep "\"NotSupportedTests/$test()\"" $work/out)
+  [[ $said == *"$why[$test]"* ]] || fail "the failure of $test doesn't say: $why[$test], but $said"
 done
 kill $watchers; wait $watchers
 for app in com.example.skyroom.mactest com.example.MacUITests.xctrunner; do
