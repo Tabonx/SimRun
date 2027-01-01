@@ -12,7 +12,7 @@ static NSArray<NSString *> *IOSOnly(NSDictionary *run) {
     @"runtime": @"--runtime", @"device": @"--device", @"launch": @"--open-url",
     @"data": @"a saved state",
   }, *variables = @{
-    @"SANDBOX": @"--sandbox", @"RELOAD": @"--reload", @"AUDIO_INPUT": @"--mic", @"CAMERA_INPUT": @"--camera",
+    @"SANDBOX": @"--sandbox", @"AUDIO_INPUT": @"--mic", @"CAMERA_INPUT": @"--camera",
     @"CLOCK_RATE": @"--clock", @"CLOCK_DATE": @"--date", @"RANDOM_SEED": @"--seed", @"NETWORK_RECORD": @"--record", @"NETWORK_REPLAY": @"--replay",
     @"NETWORK_CONDITIONS": @"--network",
   };
@@ -32,7 +32,7 @@ BOOL SRHasTests(NSDictionary *run) {
 
 @implementation SRServer (Mac)
 - (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app {
-  return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: build, run, relaunch, quit, list, logs, "
+  return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: build, run, reload, relaunch, quit, list, logs, "
                                "crash, profiles, set, pick, screenshot, capture, eval and test. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
 }
 
@@ -103,7 +103,8 @@ BOOL SRHasTests(NSDictionary *run) {
   [self willUseContainerOf:r];
   NSString *home = [SREnvironment createContainerForIdentifier:r.identifier profile:r.profile];
   NSMutableArray *env = [[SREnvironment environment:r.env withOverrides:@{
-    @"HOME": home, @"CFFIXED_USER_HOME": home, @"TMPDIR": [home stringByAppendingString:@"/tmp/"], @"SKYROOM_RUN": r.macFolder,
+    @"HOME": home, @"CFFIXED_USER_HOME": home, @"TMPDIR": [home stringByAppendingString:@"/tmp/"],
+    @"SKYROOM_RUN": r.macFolder, @"SKYROOM_APP": r.copiedApp,
   }] mutableCopy];
   NSArray *argv = [SRIsolation isolateMacApp:r.argv home:home env:env];
   int fds[3] = { r.fd0, r.fd1, r.fd2 };

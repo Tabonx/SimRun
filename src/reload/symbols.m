@@ -23,20 +23,31 @@ static uint32_t Hash(const char *s) {
   return (uint32_t)(h ^ (h >> 32));
 }
 
+NSString *SRBuiltApp(void) {
+  const char *built = getenv("SKYROOM_APP");
+  return built ? @(built) : NSBundle.mainBundle.bundlePath;
+}
+
+static NSString *FolderOf(NSString *app) {
+  char real[PATH_MAX];
+  NSString *folder = app.stringByDeletingLastPathComponent;
+  return [realpath(folder.fileSystemRepresentation, real) ? @(real) : folder stringByAppendingString:@"/"];
+}
+
 void SRAppImages(void (^visit)(const struct mach_header_64 *, intptr_t, const char *)) {
   static NSMutableIndexSet *indexes;
   static uint32_t seen;
-  static char products[PATH_MAX];
-  if (!indexes && !realpath(NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent.fileSystemRepresentation, products)) {
-    return;
-  }
+  static NSArray<NSString *> *folders;   // of the app that runs, and of the build: a copy takes packages' frameworks from there
   indexes = indexes ?: [NSMutableIndexSet indexSet];
-  size_t n = strlen(products);
+  folders = folders ?: @[ FolderOf(NSBundle.mainBundle.bundlePath), FolderOf(SRBuiltApp()) ];
   for (; seen < _dyld_image_count(); seen++) {
     char real[PATH_MAX];
     const char *path = _dyld_get_image_name(seen), *name = strrchr(path, '/');
-    if (name && strcmp(name, "/__preview.dylib") && realpath(path, real) && !strncmp(real, products, n) && real[n] == '/') {
-      [indexes addIndex:seen];
+    if (name && strcmp(name, "/__preview.dylib") && realpath(path, real)) {
+      NSString *image = @(real);
+      if ([image hasPrefix:folders[0]] || [image hasPrefix:folders[1]]) {
+        [indexes addIndex:seen];
+      }
     }
   }
   [indexes enumerateIndexesUsingBlock:^(NSUInteger i, BOOL *stop) {
@@ -225,7 +236,7 @@ const SRLinkedObject *SRLinkedObjects(size_t *count) {
   return gObjects;
 }
 
-BOOL SRImageTextRange(uintptr_t addr, uintptr_t *start, uintptr_t *end) {
+BOOL SRImageTextRange(uintptr_t addr, uintptr_t *start, uintptr_t *end, uintptr_t *used) {
   __block BOOL found = NO;
   SRAppImages(^(const struct mach_header_64 *header, intptr_t slide, const char *path) {
     EachCommand(header, ^(const struct load_command *command) {
@@ -234,6 +245,10 @@ BOOL SRImageTextRange(uintptr_t addr, uintptr_t *start, uintptr_t *end) {
           addr < segment->vmaddr + slide + segment->vmsize) {
         *start = segment->vmaddr + slide;
         *end = *start + segment->vmsize;
+        const struct section_64 *last = (const struct section_64 *)(segment + 1) + segment->nsects - 1;
+        if (used) {
+          *used = last->addr + last->size + slide;
+        }
         found = YES;
       }
     });

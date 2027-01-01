@@ -7,6 +7,8 @@
 
 #pragma GCC visibility push(hidden)
 
+void SRReloadStart(void);
+
 // ---- symbols.m: every symbol of the app's own images, private ones included, and of what was loaded since
 typedef struct SRSymbol {
   const char *name;
@@ -23,6 +25,7 @@ typedef struct {
   uintptr_t textStart, textEnd;
 } SRLinkedObject;
 
+NSString *SRBuiltApp(void);   // the bundle whose copy may run here
 BOOL SRSymbolsLoad(void);   // NO: the app has no symbol table
 const SRSymbol *SRSymbolFind(const char *name);
 const SRSymbol *SRSymbolNext(const SRSymbol *symbol);
@@ -32,7 +35,7 @@ void SRSymbolRetire(const char *name);   // what has the name so far isn't found
 void SRSymbolsEach(const char *suffix, void (^visit)(const SRSymbol *symbol));   // the newest of each name
 const SRLinkedObject *SRLinkedObjects(size_t *count);
 void SRAppImages(void (^visit)(const struct mach_header_64 *header, intptr_t slide, const char *path));
-BOOL SRImageTextRange(uintptr_t addr, uintptr_t *start, uintptr_t *end);
+BOOL SRImageTextRange(uintptr_t addr, uintptr_t *start, uintptr_t *end, uintptr_t *used);   // used: where the rest of the last page is empty
 
 // ---- object.m: a relocatable Mach-O file
 typedef struct {
@@ -110,5 +113,8 @@ BOOL SRInvolvesOpaque(const char *symbol, NSArray<NSString *> *descriptors);   /
 
 // ---- redraw.m
 NSUInteger SRRedraw(NSSet<Class> *changed);
+BOOL SRIsOfTheApp(id object);   // of a class of the app's, or of a subclass
+// uikit.m, appkit.m: has the app's own views draw again; `injected` gets each view and controller
+void SRRedrawWindows(NSSet<Class> *changed, void (^injected)(id));
 
 #pragma GCC visibility pop

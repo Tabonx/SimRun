@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Checks skyroom reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
-into itself and once as a framework), and on SUI, which swiftc builds.
+into itself and once as a framework) for iOS and macOS, and on SUI, which swiftc builds.
 
-Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [build] [rebuild]     builds them in build/reload, runs them in tools/sandbox, headless
+Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [mac] [build] [rebuild]     builds them in build/reload, runs them in tools/sandbox, headless
 """
 import hashlib
 import os
@@ -39,14 +39,15 @@ def check(what, ok, detail=""):
 class App:
     command = []
 
-    def __init__(self, name, folder=WORK, settings=(), touched=None):
+    def __init__(self, name, folder=WORK, settings=(), touched=None, mac=False):
         """Built with xcodebuild, and once more after an edit of `touched` that changes nothing. The build is kept for the next
         run, at the same path, until its sources, its settings or Xcode change."""
         self.name = name
         self.settings = settings
+        self.destination = "platform=macOS,arch=arm64" if mac else "generic/platform=iOS Simulator"
         self.project = folder / name
         shutil.rmtree(self.project, ignore_errors=True)
-        self.path = self.project / f"dd/Build/Products/Debug-iphonesimulator/{name}.app"
+        self.path = self.project / f"dd/Build/Products/{'Debug' if mac else 'Debug-iphonesimulator'}/{name}.app"
         kept = WORK / f"{name}.{self.digest(touched)}.kept"
         if not kept.exists():
             for old in WORK.glob(f"{name}.*.kept"):
@@ -69,7 +70,7 @@ class App:
 
     def arguments(self):
         return ["build", "-project", self.project / f"{self.name}.xcodeproj", "-scheme", self.name, "-configuration", "Debug",
-                "-derivedDataPath", self.project / "dd", "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64", *self.settings]
+                "-derivedDataPath", self.project / "dd", "-destination", self.destination, "ARCHS=arm64", *self.settings]
 
     def build(self):
         name = self.name
@@ -167,6 +168,9 @@ def solo():
     app.edit(counter, ('Text("Title two" + 1)', 'Text("Title two").bold().padding()'))
     app.reload("body of another type, not started with --reload", NEEDS_RELAUNCH, "skyroom run --reload")
     app.shows("body of another type, not started with --reload: the app goes on", "Title two", "total is 11")
+    app.quit()
+    app.start("--sandbox")
+    app.reload("an app that can't read its build", FAILED, "run it without --sandbox")
     app.quit()
 
 
@@ -318,6 +322,59 @@ def watch():
     except subprocess.TimeoutExpired:
         watcher.kill()
         check("--watch: ends with the app", False)
+
+
+def mac():
+    app = App("Duo", mac=True)
+    books, library, desk, words = "Sources/BooksView.swift", "Kit/Sources/Kit/Library.swift", "Sources/Desk.swift", "Kit/Sources/Words/Words.swift"
+    app.start()
+    app.tap("Add")
+    app.shows("macOS: state to keep", "3 books", "card book 2")
+    app.reload("macOS: nothing to do", says="Nothing changed")
+    app.edit(books, ("Text(motto())", 'Text("edited")'))
+    before = app.picture()
+    app.reload("macOS: a view's body", says="BooksView.body")
+    time.sleep(0.5)
+    check("macOS: a view's body: drawn before anybody asks for the elements on the screen", app.picture() != before)
+    app.shows("macOS: a view's body: the screen, with its state", "edited", "3 books", gone=["read more"])
+    app.edit(words, ("good morning", "good evening"))
+    app.reload("macOS: package in a framework of its own", says="Reloaded Words.swift")
+    app.shows("macOS: package in a framework of its own", "good evening", "3 books")
+    app.edit(library, ("books.append(title(books.count))", 'books.append("new " + title(books.count))'))
+    app.reload("macOS: method of an @Observable class of a package", says="Library.add")
+    app.tap("Add")
+    app.shows("macOS: method of an @Observable class of a package", "4 books", "card new book 3")
+    app.edit(books, ('Text("edited")', 'Text("edited" + 1)'))
+    app.reload("macOS: compile error", FAILED, r"(?s)goes on as it was.*BooksView.swift:\d+:\d+: error: ")
+    app.edit(books, ('Text("edited" + 1)', 'Text("edited").bold().padding()'))
+    app.reload("macOS: body of another type, not started with --reload", NEEDS_RELAUNCH, "skyroom run --reload")
+    app.edit(books, ('Text("edited").bold().padding()', 'Text("edited")'))
+    app.edit(library, ("    public init() {}", "    public init() {}\n    public var place = 1"))
+    app.reload("macOS: stored property added to a class", NEEDS_RELAUNCH, "Library changed.*place")
+    app.shows("macOS: stored property added to a class: the app goes on", "edited", "4 books")
+    app.quit()
+
+    forget(app.project)
+    skyroom_build(app, "macOS: first build", says=FIRST_BUILD, arguments=app.arguments())
+    app.start("--reload")
+    app.tap("Desk", role="tab")
+    app.shows("macOS: AppKit", "desk caption", "row 1", "drawer caption, 0 times")
+    app.edit(desk, ('"desk caption"', '"new caption \\(layouts > 0)"'), ('"row \\(', '"ROW \\('), ("        2\n", "        3\n"), ('"drawer caption"', '"opened"'))
+    app.reload("macOS: view controller and table", says="DeskController.caption")
+    app.shows("macOS: view controller and table: drawn again", "new caption true", "ROW 2", "opened, 1 times injected")
+    app.tap("Books", role="tab")
+    app.edit(books, ('Text("edited")', 'Text("bold").bold().padding()'))
+    app.reload("macOS: body of another type", says="BooksView.body")
+    app.shows("macOS: body of another type", "bold")
+    app.edit(library, ("public var place = 1", 'public var place = "shelf"'))
+    app.reload("macOS: another stored property in a class", says="(?s)Library changed.*Duo runs again")
+    app.shows("macOS: another stored property in a class: the build runs", "bold", "2 books")
+    app.write(MOTTO, "read less\n")
+    app.edit(books, ('Text("bold").bold().padding()', "Text(motto())"))
+    app.reload("macOS: resource", says=r"(?s)Motto.txt changed.*Duo runs again")
+    app.shows("macOS: resource", "read less")
+    app.quit()
+    forget(app.project)
 
 
 def forget(project):
@@ -473,7 +530,7 @@ def rebuild():
 
 
 def main():
-    tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "build": build, "rebuild": rebuild}
+    tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "mac": mac, "build": build, "rebuild": rebuild}
     WORK.mkdir(parents=True, exist_ok=True)
     try:
         for name in sys.argv[1:] or tests:

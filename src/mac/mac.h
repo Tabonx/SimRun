@@ -23,8 +23,8 @@
 //   picture.m    a picture of its windows
 //   platform.m   the platform of the script engine (script/platform.h), and quitting
 //
-// Env: SKYROOM_RUN (the folder of this run), SKYROOM_PASS (what the sandbox profile wants for the window server and the
-// pasteboards), SKYROOM_SETTINGS (settings.m), CFFIXED_USER_HOME.
+// Env: SKYROOM_RUN (the folder of this run), SKYROOM_APP (the app that runs there as a copy), SKYROOM_PASS (what the sandbox profile
+// wants for the window server and the pasteboards), SKYROOM_SETTINGS (settings.m), CFFIXED_USER_HOME.
 #pragma once
 #import <AppKit/AppKit.h>
 #include <mach/mach.h>

@@ -36,7 +36,7 @@ void *SRAllocate(size_t size) {
     __block uintptr_t start = UINTPTR_MAX, end = 0;
     SRAppImages(^(const struct mach_header_64 *header, intptr_t slide, const char *path) {
       uintptr_t from, to;
-      if (SRImageTextRange((uintptr_t)header, &from, &to)) {
+      if (SRImageTextRange((uintptr_t)header, &from, &to, NULL)) {
         start = MIN(start, from);
         end = MAX(end, to);
       }
@@ -89,18 +89,25 @@ static BOOL IsShort(uintptr_t function) {
   return NO;
 }
 
-// Room near the image for this function's branch to a far target.
+// Room in the image or near it for this function's branch to a far target.
 static uintptr_t IslandOf(uintptr_t from) {
   enum { SIZE = 16 };
-  static NSMutableDictionary<NSNumber *, NSNumber *> *next, *islands;
+  static NSMutableDictionary<NSNumber *, NSNumber *> *nextInside, *next, *islands;
+  nextInside = nextInside ?: [NSMutableDictionary dictionary];
   next = next ?: [NSMutableDictionary dictionary];
   islands = islands ?: [NSMutableDictionary dictionary];
   if (islands[@(from)]) {
     return islands[@(from)].unsignedLongValue;
   }
-  uintptr_t start, end;
-  if (!SRImageTextRange(from, &start, &end)) {
+  uintptr_t start, end, used;
+  if (!SRImageTextRange(from, &start, &end, &used)) {
     return 0;
+  }
+  uintptr_t inside = nextInside[@(start)] ? nextInside[@(start)].unsignedLongValue : (used + SIZE - 1) / SIZE * SIZE;
+  if (inside + SIZE <= end && Reaches(from, inside)) {
+    nextInside[@(start)] = @(inside + SIZE);
+    islands[@(from)] = @(inside);
+    return inside;
   }
   uintptr_t island = next[@(start)].unsignedLongValue;
   if (!(island % vm_page_size)) {   // none yet, or the page is full

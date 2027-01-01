@@ -135,11 +135,12 @@ The checks of a folder name it in `covers=`, by which `make check CHANGED=1` pic
 | `src/mac/` | what is inserted into a macOS app: hides it, moves its data, runs scripts | [macos.md](macos.md) |
 | `src/script/` | `skyroom eval`: the engine and its JavaScript, for any platform | [scripting.md](scripting.md) |
 | `src/sim/shims/app/script/` | what it does in an iOS app | [scripting.md](scripting.md) |
-| `src/sim/shims/app/reload/`, `swift/` | code into a running app, conformances | [hot-reload.md](hot-reload.md) |
+| `src/sim/shims/app/swift/` | conformances, looked up faster | [launch.md](launch.md) |
 | `src/sim/shims/app/webkit/`, `webinspectord/` | web views | [webkit.md](webkit.md) |
 | `src/sim/shims/app/pboard/`, `drag/`, `docpicker/` | pasteboard, drags, file pickers | [pasteboard.md](pasteboard.md), [dragdrop.md](dragdrop.md), [docpicker.md](docpicker.md) |
 | `src/sim/shims/app/audio/`, `tcc/`, `camera/`, `motion/` | sound, permissions, sensors | [microphone.md](microphone.md), [camera.md](camera.md), [motion.md](motion.md) |
 | `src/keychain/` | the fake keychain, for iOS and macOS apps | [keychain.md](keychain.md) |
+| `src/reload/` | code into a running app, for iOS and macOS apps | [hot-reload.md](hot-reload.md) |
 | `src/log/` | what an app writes with `Logger`, in its log, for iOS and macOS apps | [reference.md](reference.md#crashes) |
 | `tests/`, `tools/` | checks and test apps; `sandbox`, `publish`, `crash.py` | [checks.md](checks.md) |
 

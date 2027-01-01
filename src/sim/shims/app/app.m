@@ -4,6 +4,7 @@
 // turns it off (docs/reference.md).
 #import "app.h"
 #include "log/log.h"
+#include "reload/reload.h"
 
 enum { APP = 1u << SRRoleApp, EXTENSION = 1u << SRRoleExtension, SHELL = 1u << SRRoleSpringBoard, SYSTEM = 1u << SRRoleSystemApp, APPEX = 1u << SRRoleAppExtension };
 

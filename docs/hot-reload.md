@@ -1,13 +1,13 @@
 # Hot reload
 
-`skyroom reload` puts changed Swift code into a running app, which keeps its process, its navigation and its state. It needs only
+`skyroom reload` puts changed Swift code into a running app, for iOS or macOS, which keeps its process, its navigation and its state. It needs only
 the products of the last Debug build. How to use it is in the skill's [build.md](../skills/skyroom/reference/build.md).
 
 ## What can change
 
 | Change | Result |
 |---|---|
-| the code of functions, methods, accessors and closures, also of Swift subclasses of UIKit classes and `@Observable` models | reloaded |
+| the code of functions, methods, accessors and closures, also of Swift subclasses of UIKit and AppKit classes and `@Observable` models | reloaded |
 | new functions, methods, types and files | reloaded. A new method of a class that isn't final is `final` until the relaunch |
 | a `body` whose value has another type | needs `run --reload` |
 | another stored property in a view, view modifier or style | needs `run --reload`, that view's own `@State` starts over |
@@ -22,7 +22,8 @@ the products of the last Debug build. How to use it is in the skill's [build.md]
 ## Which files, which commands
 
 - The app lists the object files its images were linked from (`OSO` symbols). A Debug build loads packages' frameworks from
-  `PackageFrameworks` beside the app, not from the copies inside it.
+  `PackageFrameworks` beside the app, not from the copies inside it. Of a macOS app a copy runs, so `SKYROOM_APP` names the one that
+  was built.
 - Xcode's build description (`XCBuildData/*.xcbuilddata/task-store.msgpack`) has the `swiftc` command of each module. Only the
   changed files are primary files in it.
 - With `COMPILATION_CACHE_ENABLE_CACHING` debug info can call folders `/^src`. `compilation-prefix-map.json` says what they are.
@@ -32,7 +33,7 @@ the products of the last Debug build. How to use it is in the skill's [build.md]
 
 ## Linking in the process
 
-`dlopen` can't do it: a dylib can't see private symbols, and brings a second copy of each type and static. `shims/app/reload/`
+`dlopen` can't do it: a dylib can't see private symbols, and brings a second copy of each type and static. `src/reload/`
 links the object file itself:
 
 - **`link.m`** places the sections within 2 GB of the app. Whatever has an identity (type metadata, statics, classes, descriptors)
@@ -40,10 +41,11 @@ links the object file itself:
   crash.
 - **`compat.m`** compares types and signatures and refuses before anything is touched.
 - **`patch.m`** writes a jump at the start of each old function. The page is copied, changed and mapped over the original with
-  `vm_remap`, which SIP allows in the process itself.
+  `vm_remap`, which SIP allows in the process itself. A function of one or two instructions gets a short jump to a long one, in the
+  empty end of the image's code or in free memory near it, of which a macOS app may have none.
 - **`redraw.m`** invalidates every AttributeGraph (`AG::Graph::value_mark_all`) and lays out the app's own views. UIKit's are left
   alone: told to lay out, the iPhone Duo's vertical bar grows over the screen. Tables and collections whose data source class
-  changed are reloaded.
+  changed are reloaded. `uikit.m` and `appkit.m` know the views.
 - A function is left alone when old callers couldn't deal with the new one, such as one whose `some View` has another type.
 
 Views with an `injected` method get it called, and `INJECTION_BUNDLE_NOTIFICATION` is posted, as InjectionIII does.
@@ -63,4 +65,6 @@ Nearly all of a reload is the compiler: 0.4 s in an app of 6 files, 1.4 s in one
 - Optimized builds and app extensions are untested.
 - Objective-C, C and resources. Macros and build phases that generate sources run only in a build.
 - A file with thread-local variables.
+- An app that its sandbox keeps from the object files: an iOS app with `--sandbox`, a macOS app built in a folder that is closed to it
+  ([macos.md](macos.md#what-is-not-isolated)). `skyroom reload` says so.
 - After a build with `xcodebuild` or Xcode, changes in other files than Swift aren't seen.
