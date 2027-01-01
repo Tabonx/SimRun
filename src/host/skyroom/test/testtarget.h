@@ -15,6 +15,9 @@
 @property(readonly) BOOL isUITest, isMac;
 @property(readonly) NSString *platform;   // in the developer directory
 
+- (BOOL)namesType:(NSString *)name;         // whether its binary has a type by that name, or one that ends with it
+- (BOOL)surelyLacksSuite:(NSString *)name;  // NO too if its binary can't tell
+
 // The targets in the file at `path`, or nil and why not. `app`: the app UI tests are about, when given a runner app.
 + (NSArray<TestTarget *> *)targetsAtPath:(NSString *)path app:(NSString *)app error:(NSString **)error;
 + (NSString *)developerDirectory;   // of the Xcode that is selected

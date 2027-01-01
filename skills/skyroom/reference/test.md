@@ -25,6 +25,18 @@ skyroom test --clock jump --only MyAppTests/LoginTests --only OtherTests/testOne
 - UI tests can answer permission alerts, tap banners and use the Home Screen through `com.apple.springboard`, but not
   the apps of iOS. Key names on the on-screen keyboard are lowercase.
 
+## Tests of a Swift package
+
+```bash
+cd Packages/MyKit   # xcodebuild -list names the schemes; the one for all targets usually ends in -Package
+skyroom build build-for-testing -scheme MyKit-Package -destination 'platform=macOS' -derivedDataPath .build/xcode &&
+  skyroom test --only ParserTests .build/xcode/Build/Products/*.xctestrun
+```
+
+- **While you edit tests** or a module that few others import, this takes about half the time of `swift test --filter`.
+- **`swift test` is as good or better** after an edit of a module that most others import, and for a single run: the first
+  build here compiles the whole package again into a folder of its own.
+
 ## Saving a flow as a test
 
 Save it as a `.js` file in the repository and run it with `skyroom eval MyApp -f flows/sign-in.js`; it fails at the first

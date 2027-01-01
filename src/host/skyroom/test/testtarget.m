@@ -1,6 +1,9 @@
 #import "testtarget.h"
+#import <mach-o/loader.h>
 
-@implementation TestTarget
+@implementation TestTarget {
+  NSData *_binary;
+}
 
 + (NSString *)developerDirectory {
   static NSString *dir;
@@ -32,6 +35,45 @@ static BOOL IsMac(NSString *bundle) {
 
 - (BOOL)isUITest {
   return self.app != nil;
+}
+
+- (NSData *)binary {
+  NSString *path = [NSBundle bundleWithPath:self.bundle].executablePath;
+  return _binary = _binary ?: (path ? [NSData dataWithContentsOfFile:path options:NSDataReadingMappedAlways error:nil] : nil) ?: NSData.data;
+}
+static BOOL Contains(NSData *binary, NSString *name, BOOL whole) {
+  return binary.length && memmem(binary.bytes, binary.length, name.UTF8String, strlen(name.UTF8String) + whole);
+}
+- (BOOL)namesType:(NSString *)name {
+  return Contains(self.binary, name, YES);
+}
+// Whether it loads only libraries of Apple's: tests in others run with its own. NO for a binary of several architectures or a broken one too.
+static BOOL StandsAlone(NSData *binary) {
+  const struct mach_header_64 *header = binary.bytes;
+  if (binary.length < sizeof(*header) || header->magic != MH_MAGIC_64 || binary.length - sizeof(*header) < header->sizeofcmds) {
+    return NO;
+  }
+  const char *at = (const char *)(header + 1), *end = at + header->sizeofcmds;
+  for (uint32_t i = 0; i < header->ncmds; i++) {
+    const struct dylib_command *command = (const void *)at;
+    if (end - at < (long)sizeof(struct load_command) || command->cmdsize < sizeof(struct load_command) || end - at < command->cmdsize) {
+      return NO;
+    }
+    if (command->cmd == LC_LOAD_DYLIB || command->cmd == LC_LOAD_WEAK_DYLIB || command->cmd == LC_REEXPORT_DYLIB || command->cmd == LC_LOAD_UPWARD_DYLIB) {
+      NSString *library = @(at + command->dylib.name.offset);
+      if ([library rangeOfString:@"^(/System/|/usr/lib/|@rpath/((XCTest|XCUIAutomation|Testing)\\.framework/|libXCTestSwiftSupport\\.dylib$))" options:NSRegularExpressionSearch].location) {
+        return NO;
+      }
+    }
+    at += command->cmdsize;
+  }
+  return at == end;
+}
+// A type's name is in the binary as it is written, also without symbols. That of a test outside of a suite may not be: it starts with a
+// small letter. An app brings tests of its own libraries.
+- (BOOL)surelyLacksSuite:(NSString *)name {
+  return [name rangeOfString:@"^[A-Z][A-Za-z0-9_]*$" options:NSRegularExpressionSearch].location == 0 && (self.isUITest || ![self.host hasSuffix:@".app"]) &&
+         StandsAlone(self.binary) && !Contains(self.binary, name, NO);
 }
 
 static NSString *ModuleName(NSString *bundle) {

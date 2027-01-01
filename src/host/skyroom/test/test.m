@@ -804,6 +804,31 @@ static BOOL Select(TestTarget *target, NSArray<NSString *> *only, NSArray<NSStri
   return wanted.count > 0;
 }
 
+// Without those whose binary shows that they have none of the tests in --only. A name that is no type in any of them may be
+// something else, such as a test outside of a suite: then all stay.
+static NSArray<TestTarget *> *Narrowed(NSArray<TestTarget *> *targets, NSArray<NSString *> *only, NSArray<NSString *> *names) {
+  NSMutableIndexSet *left = [NSMutableIndexSet indexSet];
+  for (NSString *o in only) {
+    NSString *first = o.pathComponents.firstObject;
+    BOOL named = [names containsObject:first];
+    __block BOOL known = named;
+    dispatch_apply(targets.count, DISPATCH_APPLY_AUTO, ^(size_t i) {
+      BOOL lacks = named ? ![targets[i].name isEqualToString:first] : [targets[i] surelyLacksSuite:first];
+      BOOL type = !named && !lacks && [targets[i] namesType:first];
+      @synchronized(left) {
+        known = known || type;
+        if (!lacks) {
+          [left addIndex:i];
+        }
+      }
+    });
+    if (!known) {
+      return targets;
+    }
+  }
+  return [targets objectsAtIndexes:left];
+}
+
 static int Test(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSString *err = nil;
   NSMutableDictionary *variables = [NSMutableDictionary dictionary];
@@ -867,7 +892,7 @@ static int Test(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   for (NSInteger i = profiles.count; i < jobs; i++) {
     [named addObject:[NSString stringWithFormat:@"%@-%ld", profiles[0], (long)i + 1]];
   }
-  int status = [run run:targets profiles:[profiles arrayByAddingObjectsFromArray:named] named:named];
+  int status = [run run:o[@"only"] && targets.count > 1 ? Narrowed(targets, o[@"only"], names) : targets profiles:[profiles arrayByAddingObjectsFromArray:named] named:named];
   [run cleanUp];
   return status;
 }

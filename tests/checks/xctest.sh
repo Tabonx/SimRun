@@ -69,6 +69,8 @@ skipped CutTests/crashesFirst()
 skipped CutTests/crashesLater(n:)
 skipped RunLoopTests/startsATimerThatCrashes()
 skipped RunLoopTests/runsTheRunLoop()
+passed NamedTests/Nested/takes(number:)
+passed Příběhy/čte()
 passed outsideOfASuite()'
 bundle=build/xctest/UnitTests.xctest
 
@@ -92,7 +94,7 @@ grep -q "UnitTests.xctest is in a folder that macOS guards" $work/refused || fai
 python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
-sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("36", "8", "20", 36))' $work/junit.xml || fail "the JUnit report"
+sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("38", "8", "20", 38))' $work/junit.xml || fail "the JUnit report"
 fi
 
 if part cases; then
@@ -212,6 +214,22 @@ failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" $mac/MacTest.app
 check "a macOS test bundle on its own, in two processes" 1 "$mac_own
 skipped LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 $mac/UnitTests.xctest
+# The other bundle can't be loaded, so a run that starts it fails. It is left out only when its binary shows that the suite isn't there
+mkdir $work/two && ditto $mac/UnitTests.xctest $work/two/UnitTests.xctest && ditto $mac/UnitTests.xctest $work/two/Other.xctest
+cp build/bin/skyroom $work/two/Other.xctest/Contents/MacOS/UnitTests
+python3 -c '
+import plistlib, sys
+agent = "__PLATFORMS__/MacOSX.platform/Developer/Library/Xcode/Agents/xctest"
+plistlib.dump({n: {"BlueprintName": n, "TestHostPath": agent, "TestBundlePath": f"__TESTROOT__/{n}.xctest"} for n in ("Other", "UnitTests")}, open(sys.argv[1], "wb"))' $work/two/two.xctestrun
+check "a suite of one bundle of two" 0 "passed NamedTests/Nested/takes(number:)
+passed LegacyTests/testPasses()" --only NamedTests --only LegacyTests/testPasses $work/two/two.xctestrun
+for name test in Příběhy "Příběhy/čte()" outsideOfASuite "outsideOfASuite()"; do
+  check "every bundle for $name" 1 "failed Other
+passed $test" --only $name $work/two/two.xctestrun
+done
+install_name_tool -change /usr/lib/libobjc.A.dylib @rpath/TestingMore.framework/TestingMore $work/two/Other.xctest/Contents/MacOS/UnitTests 2> /dev/null
+check "a bundle whose library may have the suite" 1 "failed Other
+passed LegacyTests/testPasses()" --only LegacyTests/testPasses $work/two/two.xctestrun
 HANG=1 check "an exit test that hangs" 1 "timed out ExitTests/hangs()" --timeout 5 --only ExitTests/hangs $mac/MacTest.app
 ps -axEwwo command | grep -q "[H]OME=$profiles/com.example.skyroom.mactest/$PROFILE " && fail "the process of an exit test that hangs goes on"
 kill $watchers; wait $watchers
