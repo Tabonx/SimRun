@@ -43,8 +43,8 @@ static SRScript *gOwner;          // the script that the promises go on as, once
 static double gEntered;           // when the outermost call into JS began
 static NSMutableArray<NSArray *> *gLater;   // [a script, what it does once it may run]
 
-// How long a call of a script that is over may take to return before another script takes its place. What looks for waiting
-// input returns at once, and what the script then still does must not go on as the other.
+// How long a call of a script that is over may take to return before another script takes its place. Some only turn the run
+// loop for a moment, and what the script then still does must not go on as the other.
 static const double kStuckMS = 500;
 
 // How much CPU time a script may take between two awaits, while the app stands still.
