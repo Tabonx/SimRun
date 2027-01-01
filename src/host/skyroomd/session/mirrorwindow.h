@@ -13,6 +13,7 @@ typedef NS_ENUM(NSInteger, SRControl) { SRControlPlain, SRControlLooking, SRCont
 - (void)conditions:(id)sender;   // both show or hide the inspector, this one with that tab
 - (void)inspector:(id)sender;
 - (void)screenshot:(id)sender;   // copies it; with Option it saves a file
+- (void)mark:(id)sender;         // a place on the screen, for an agent
 - (NSMenu *)frameMenu;           // the More button's
 @end
 

@@ -51,6 +51,8 @@
   NSMenu *view = [[NSMenu alloc] initWithTitle:@"View"];
   [self addTabsTo:view];
   [view addItem:NSMenuItem.separatorItem];
+  [self addItem:@"Mark for Agent" action:@selector(markForAgent:) key:@"a" to:view];
+  [view addItem:NSMenuItem.separatorItem];
   [self addItem:@"Hide Frame" action:@selector(toggleFrame:) key:@"" to:view];
 
   NSMenu *win = [[NSMenu alloc] initWithTitle:@"Window"];
@@ -163,6 +165,10 @@ static NSImage *DockIcon(NSString *appPath) {
   if (a == @selector(toggleMacClipboard:)) {
     item.state = r.session && (!r.headless || r.macClipboard) ? NSControlStateValueOn : NSControlStateValueOff;
     return r.headless && r.session.inControl;
+  }
+  if (a == @selector(markForAgent:)) {
+    item.state = r.session.marking ? NSControlStateValueOn : NSControlStateValueOff;
+    return r.session.ready && !asks;
   }
   if (a == @selector(copyForAgent:)) {
     return r.session || r.crash;

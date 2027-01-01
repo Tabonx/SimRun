@@ -17,6 +17,7 @@
 //   devices.m   the runtimes and device types there are
 //   lookup.m    which run a request means
 //   system.m    what iOS does to an app: openurl, background, push… (docs/system.md)
+//   mark.m      a place that a person marks on an app's screen, for an agent
 //   inspector.m the inspector at a run's window, with a tab for each of these:
 //   conditions.m what an app runs under, and how a person changes it
 //   data.m      what a person does with an app's data
@@ -230,6 +231,11 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name);
 - (void)controlChanged:(NSNotification *)n;
 - (NSString *)describeForAgent:(SRRequest *)r;
 - (void)copyForAgentOf:(SRRequest *)r;
+- (void)copy:(NSString *)mark forAgentOf:(SRRequest *)r;   // `mark`, and then the run; nil: what is selected in the tab Layers
+@end
+
+@interface SRServer (Mark)
+- (void)markOn:(SRRequest *)r;   // ends it if a person is marking already
 @end
 
 @interface SRServer (Screen)

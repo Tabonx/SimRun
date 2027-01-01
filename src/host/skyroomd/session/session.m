@@ -222,6 +222,7 @@ static const NSTimeInterval kLate = 5;
     mach_port_deallocate(mach_task_self(), _view.inputPort);
   }
   _view.inputPort = MACH_PORT_NULL;
+  self.marking = nil;
   [self noteControl];
   if (_scriptPort) {
     mach_port_deallocate(mach_task_self(), _scriptPort);
@@ -417,6 +418,7 @@ static const NSTimeInterval kLate = 5;
   }
   _lastWatched = self.lastWatched;
   self.inspector = nil;
+  self.marking = nil;
   [self rememberPlace];
   _windowOpen = _brought = _tookOver = NO;
   [self noteControl];
@@ -455,7 +457,7 @@ static const NSTimeInterval kLate = 5;
     SRAnnounce(_window, _tookOver ? @"You’re in control" : @"Looking");
   }
   _window.control = control;
-  _view.takesInput = self.attended;
+  _view.takesInput = self.attended && !_marking;
 }
 - (void)noteControl {   // once its window is there: a file panel comes up in it
   [self showControl];
@@ -467,7 +469,26 @@ static const NSTimeInterval kLate = 5;
 - (void)showOver:(NSView *)view {
   view.frame = _view.bounds;
   view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  [_view addSubview:view positioned:NSWindowBelow relativeTo:_stateView];
+  NSView *over = view == _marking ? _stateView : _marking ?: _stateView;
+  [_view addSubview:view positioned:over ? NSWindowBelow : NSWindowAbove relativeTo:over];
+}
+- (void)setMarking:(NSView *)view {
+  BOOL had = _marking != nil;
+  [_marking removeFromSuperview];
+  _marking = view;
+  [self showControl];
+  if (view) {
+    [self showOver:view];
+    [_window makeKeyWindow];   // the inspector may be, and Esc goes to the key one
+  }
+  if (view || had) {
+    [_window makeFirstResponder:view ?: _view];
+  }
+}
+- (void)mark:(id)sender {
+  if (self.onMark) {
+    self.onMark();
+  }
 }
 - (void)setInspector:(SRInspector *)inspector {
   if (!inspector) {
