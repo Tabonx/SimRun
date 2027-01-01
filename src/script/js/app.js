@@ -47,8 +47,8 @@ const app = Object.freeze(internal.named(internal.trackAll({
   },
   // scrollToEnd({ edge, timeout }): what is in the middle of the screen, to its end (true), however much loads on the way
   scrollToEnd: options => {
-    const [[x, y]] = internal.scrollable();
-    return internal.scrollToEnd(x, y, options);
+    const [[x, y, , spot]] = internal.scrollable();
+    return internal.scrollToEnd(x, y, { ...options, spot });
   },
   // scrollTo(locator, { edge, timeout }): the same, but only until the element is there: far rows of a list don't exist yet
   scrollTo: async (target, { edge, timeout = 30000 } = {}) => {
@@ -62,8 +62,8 @@ const app = Object.freeze(internal.named(internal.trackAll({
       within = locator._within(elements) ?? within;
       return found.length;
     };
-    for (const [x, y, to] of await until() ? [] : internal.scrollable()) {
-      reached = await internal.scrollToEnd(x, y, { edge: edge ?? to, timeout, until });
+    for (const [x, y, to, spot] of await until() ? [] : internal.scrollable()) {
+      reached = await internal.scrollToEnd(x, y, { edge: edge ?? to, timeout, until, spot });
       if (!reached || await locator.count()) {
         break;
       }

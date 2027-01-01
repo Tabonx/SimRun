@@ -491,10 +491,16 @@ static CGFloat Left(NSClipView *clip, NSString *edge, NSRect *end) {
   *end = [clip constrainBoundsRect:NSOffsetRect(clip.bounds, vertical ? 0 : far, vertical ? far : 0)];
   return vertical ? fabs(end->origin.y - clip.bounds.origin.y) : fabs(end->origin.x - clip.bounds.origin.x);
 }
-static NSDictionary *Scroll(NSPoint point, NSString *edge) {
+// A point in a window, which stays when others open and close
+static NSArray<NSNumber *> *Spot(NSWindow *window, NSPoint p) {
+  return window ? @[ @(window.windowNumber), @(p.x), @(p.y) ] : nil;
+}
+static NSDictionary *Scroll(NSArray<NSNumber *> *spot, NSString *edge) {
   NSRect end;
   NSScrollView *scroll = nil;
-  for (NSView *view = SRMacViewAt(SRMacWindowAt(point), point); view; view = view.superview) {
+  NSWindow *window = [NSApp windowWithWindowNumber:spot.firstObject.integerValue];
+  NSPoint point = [window convertPointToScreen:NSMakePoint(spot[1].doubleValue, spot[2].doubleValue)];
+  for (NSView *view = window.visible ? SRMacViewAt(window, point) : nil; view; view = view.superview) {
     if ([view isKindOfClass:NSScrollView.class]) {
       scroll = scroll ?: (NSScrollView *)view;
       if (Left([(NSScrollView *)view contentView], edge, &end) >= 1) {
@@ -544,9 +550,11 @@ static CGRect OnScreen(NSView *view, NSRect rect) {
 static NSArray *Scrollable(void) {
   NSMutableArray *points = [NSMutableArray array];
   for (NSScrollView *scroll in ScrollableParts()) {
-    CGRect seen = OnScreen(scroll, NSIntersectionRect(scroll.visibleRect, scroll.bounds));
-    if (!CGRectIsEmpty(seen)) {
-      [points addObject:@[ @(CGRectGetMidX(seen)), @(CGRectGetMidY(seen)) ]];
+    NSRect rect = NSIntersectionRect(scroll.visibleRect, scroll.bounds);
+    if (!NSIsEmptyRect(rect)) {
+      CGRect seen = OnScreen(scroll, rect);
+      NSRect there = [scroll convertRect:rect toView:nil];
+      [points addObject:@[ @(CGRectGetMidX(seen)), @(CGRectGetMidY(seen)), Spot(scroll.window, NSMakePoint(NSMidX(there), NSMidY(there))) ]];
     }
   }
   return points;
@@ -604,11 +612,17 @@ void SRMacInstallInput(JSValue *ui) {
       [fn callWithArguments:@[]];
     }));
   };
-  // scroll(x, y, edge): what is there goes on by a page towards the edge; how much is left after that, or nothing if it doesn't scroll
-  ui[@"scroll"] = ^JSValue *(double x, double y, NSString *edge) {
-    return SRToJS(Scroll(SRMacOnScreen(CGPointMake(x, y)), edge));
+  // spot(x, y): what is there for scroll(), however long that takes: where x, y is on the screen changes with the windows
+  ui[@"spot"] = ^JSValue *(double x, double y) {
+    NSPoint point = SRMacOnScreen(CGPointMake(x, y));
+    NSWindow *window = SRMacWindowAt(point);
+    return SRToJS(Spot(window, [window convertPointFromScreen:point]));
   };
-  // scrollable(): the middle of each part of the key window that scrolls up or down, the largest first
+  // scroll(x, y, edge, spot): what is at the spot, wherever x, y is by now, goes on by a page towards the edge; how much is left after that, or nothing if it doesn't scroll
+  ui[@"scroll"] = ^JSValue *(double x, double y, NSString *edge, JSValue *spot) {
+    return SRToJS(Scroll(spot.isObject ? [spot toArray] : nil, edge));
+  };
+  // scrollable(): the middle of each part of the key window that scrolls up or down, and its spot, the largest first
   ui[@"scrollable"] = ^JSValue *(void) {
     return SRToJS(Scrollable());
   };
