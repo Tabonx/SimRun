@@ -11,7 +11,7 @@ const { poll, defaults, textOf, Locator } = internal;
 const normalize = s => String(s).replace(/\s+/g, ' ').trim();
 const textMatches = (actual, expected, substring) => {
   if (expected instanceof RegExp) {
-    return expected.test(normalize(actual));
+    return new RegExp(expected).test(normalize(actual));
   }
   return substring ? normalize(actual).includes(normalize(expected)) : normalize(actual) === normalize(expected);
 };
