@@ -3,6 +3,7 @@
 // without them libtrace has `<private>` for values and cuts a message after 1 KB, not always with a mark.
 #import <Foundation/Foundation.h>
 #include <fcntl.h>
+#include <os/lock.h>
 #include <os/log.h>
 #include <pthread.h>
 #include <sys/time.h>
@@ -55,6 +56,48 @@ static const char *LevelName(os_log_type_t type) {
   }
 }
 
+// ---------------------------------------------------------------- what went wrong
+static NSMutableOrderedSet<NSString *> *gTroubles, *gListedBy;
+static NSCountedSet<NSString *> *gTimes;
+static NSUInteger gMore;
+static os_unfair_lock gLock = OS_UNFAIR_LOCK_INIT;
+void SRLogTrouble(NSString *what, NSString *listedBy) {
+  if (what.length > 300) {
+    what = [[what substringWithRange:[what rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 300)]] stringByAppendingString:@"…"];
+  }
+  os_unfair_lock_lock(&gLock);
+  if (!gTroubles) {
+    gTroubles = [NSMutableOrderedSet orderedSet];
+    gListedBy = [NSMutableOrderedSet orderedSet];
+    gTimes = [NSCountedSet set];
+  }
+  if (gTroubles.count < 3 || [gTroubles containsObject:what]) {
+    [gTroubles addObject:what];
+    [gTimes addObject:what];
+  } else {
+    gMore++;
+    [gListedBy addObject:listedBy];
+  }
+  os_unfair_lock_unlock(&gLock);
+}
+NSArray<NSString *> *SRLogTakeTroubles(void) {
+  NSMutableArray<NSString *> *lines = [NSMutableArray array];
+  os_unfair_lock_lock(&gLock);
+  for (NSString *what in gTroubles) {
+    NSUInteger n = [gTimes countForObject:what];
+    [lines addObject:n > 1 ? [what stringByAppendingFormat:@" (%lu times)", (unsigned long)n] : what];
+  }
+  if (gMore) {
+    [lines addObject:[NSString stringWithFormat:@"and %lu more error%s, see %@", (unsigned long)gMore, gMore > 1 ? "s" : "",
+                                                [gListedBy.array componentsJoinedByString:@" and "]]];
+  }
+  gTroubles = gListedBy = nil;
+  gTimes = nil;
+  gMore = 0;
+  os_unfair_lock_unlock(&gLock);
+  return lines;
+}
+
 static void Print(os_log_type_t type, SRLogMessage *m) {
   BOOL xcodes = m->subsystem && !strcmp(m->subsystem, "com.apple.Previews.StubExecutor");   // the main function of a debug build
   if (m->format == gPrinted || xcodes || IsSystems(m->format)) {
@@ -75,6 +118,11 @@ static void Print(os_log_type_t type, SRLogMessage *m) {
                         getprogname(), getpid(), thread, from, LevelName(type), text ?: m->format);
   if (length > 0) {
     write(gLog, line, length);   // at once, so that no other thread's comes between
+  }
+  if (type == OS_LOG_TYPE_ERROR || type == OS_LOG_TYPE_FAULT) {
+    @autoreleasepool {
+      SRLogTrouble([NSString stringWithFormat:@"the app logged an error: %@%@", @(from) ?: @"", @(text ?: m->format) ?: @""], @"`skyroom logs`");
+    }
   }
   free(line);
   free(text);

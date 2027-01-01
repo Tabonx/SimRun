@@ -4,6 +4,7 @@ import Network
 import SwiftUI
 import SystemConfiguration
 import WebKit
+import os
 
 func describe(_ path: NWPath) -> String {
   let reason = path.status == .unsatisfied ? " \(path.unsatisfiedReason)" : ""
@@ -66,6 +67,12 @@ final class Staying: NSObject, URLSessionTaskDelegate {
   @objc static func loadPatiently(_ url: String) { load(url, with: patient) }
   @objc static func loadUnredirected(_ url: String) { load(url, with: staying) }
   @objc static func show(_ url: String) { web.load(URLRequest(url: URL(string: url)!, cachePolicy: .reloadIgnoringLocalCacheData)) }
+  @objc static func complain(_ times: Int) {
+    for i in 0..<times {
+      Logger(subsystem: "com.example.net", category: "test").notice("not an error")
+      Logger(subsystem: "com.example.net", category: "test").fault("number \(i) \(String(repeating: "🧨", count: 200))")
+    }
+  }
   @objc static func path() -> String { describe(monitor.currentPath) }
   @objc static func write(_ lines: Int) {
     let start = Date()

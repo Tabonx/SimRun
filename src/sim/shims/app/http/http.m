@@ -8,6 +8,7 @@
 // sockets aren't seen.
 #import "http.h"
 #import "hook.h"
+#include "log/log.h"
 #include <dlfcn.h>
 #include <objc/runtime.h>
 #include <os/lock.h>
@@ -65,6 +66,22 @@ static NSMutableDictionary *Note(NSURLRequest *request) {
   os_unfair_lock_unlock(&gLock);
   return d;
 }
+// What SDKs report about the app. No screen shows the answer, and it can take seconds.
+static BOOL IsTelemetry(NSURL *url) {
+  static NSArray *hosts;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    hosts = @[ @"firebaselogging-pa.googleapis.com", @"firebaselogging.googleapis.com", @"crashlyticsreports-pa.googleapis.com",
+               @"app-measurement.com", @"app-analytics-services.com", @"sentry.io", @"api.mixpanel.com", @"amplitude.com", @"api.segment.io" ];
+  });
+  NSString *host = [@"." stringByAppendingString:url.host.lowercaseString ?: @""];
+  for (NSString *h in hosts) {
+    if ([host hasSuffix:[@"." stringByAppendingString:h]]) {
+      return YES;
+    }
+  }
+  return NO;
+}
 static void Complete(NSMutableDictionary *note, NSDictionary *outcome, NSString *from, double seconds) {
   os_unfair_lock_lock(&gLock);
   [note addEntriesFromDictionary:outcome];
@@ -72,6 +89,19 @@ static void Complete(NSMutableDictionary *note, NSDictionary *outcome, NSString 
   note[@"ms"] = @(round(seconds * 1000));
   os_unfair_lock_unlock(&gLock);
   VLOG("%s %s: %s from %s", [note[@"method"] UTF8String], [note[@"url"] UTF8String], [outcome.allValues.firstObject description].UTF8String, from.UTF8String);
+}
+// For skyroom eval, how a request ended for the app. Not one that the app cancelled, nor what a script or a recording made of it.
+static void TellFailure(NSMutableDictionary *note) {
+  os_unfair_lock_lock(&gLock);
+  NSDictionary *d = [note copy];
+  BOOL offline = gConditions.offline;
+  os_unfair_lock_unlock(&gLock);
+  int status = [d[@"status"] intValue], error = [d[@"error"] intValue];
+  BOOL real = [d[@"from"] isEqual:@"network"] || ([d[@"from"] isEqual:@"none"] && !offline);
+  if (real && (error ? error != NSURLErrorCancelled : status >= 400) && !IsTelemetry([NSURL URLWithString:d[@"url"]])) {
+    SRLogTrouble([NSString stringWithFormat:@"a request of the app failed with %s %d: %@ %@", error ? "error" : "status", error ?: status, d[@"method"], d[@"url"]],
+                 @"app.network.requests()");
+  }
 }
 NSArray<NSDictionary *> *SRNetworkRequests(void) {
   os_unfair_lock_lock(&gLock);
@@ -120,22 +150,6 @@ static atomic_int gWaiting;
 static int HoldingTheClock(void) {
   return MAX(SRNetworkInFlight() - atomic_load(&gWaiting), 0);
 }
-// What SDKs report about the app. No screen shows the answer, and it can take seconds.
-static BOOL IsTelemetry(NSURLSessionTask *task) {
-  static NSArray *hosts;
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    hosts = @[ @"firebaselogging-pa.googleapis.com", @"firebaselogging.googleapis.com", @"crashlyticsreports-pa.googleapis.com",
-               @"app-measurement.com", @"app-analytics-services.com", @"sentry.io", @"api.mixpanel.com", @"amplitude.com", @"api.segment.io" ];
-  });
-  NSString *host = [@"." stringByAppendingString:task.originalRequest.URL.host.lowercaseString ?: @""];
-  for (NSString *h in hosts) {
-    if ([host hasSuffix:[@"." stringByAppendingString:h]]) {
-      return YES;
-    }
-  }
-  return NO;
-}
 // A clock that jumps doesn't while a request is out, until it is done. Those SRURLProtocol takes go out as another one, or
 // wait for the app's time.
 static void HoldClockFor(NSURLSessionTask *task) {
@@ -166,6 +180,7 @@ static void NoteOutcome(NSURLSessionTask *task) {
     Complete(note, @{ @"error": @(task.error.code) }, task.error.code == NSURLErrorNotConnectedToInternet ? @"none" : @"network",
              Now() - [objc_getAssociatedObject(task, &kStarted) doubleValue]);
   }
+  TellFailure(note);
 }
 static void WatchTasks(void) {
   Class class = NSClassFromString(@"__NSCFLocalSessionTask") ?: NSURLSessionTask.class;
@@ -186,7 +201,7 @@ static void WatchTasks(void) {
       if (![SRURLProtocol canInitWithTask:task] && ![NSURLProtocol propertyForKey:kOurs inRequest:task.currentRequest]) {
         objc_setAssociatedObject(task, &kNote, Note(task.currentRequest), OBJC_ASSOCIATION_RETAIN);
       }
-      if (!IsTelemetry(task)) {
+      if (!IsTelemetry(task.originalRequest.URL)) {
         HoldClockFor(task);
         os_unfair_lock_lock(&gLock);
         [gTasks addObject:task];
@@ -370,6 +385,7 @@ static NSData *BodyOf(NSURLRequest *request) {
 // ---- answers
 - (void)note:(NSDictionary *)outcome from:(NSString *)from {
   Complete(_note, outcome, from, Now() - _start);
+  TellFailure(_note);
 }
 - (void)record:(SRNetworkAnswer *)a {
   BOOL failed = a.error || a.response.statusCode == 429 || a.response.statusCode >= 500;

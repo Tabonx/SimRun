@@ -145,7 +145,8 @@ typedef struct {
 // console output lines; with SR_SCRIPT_FLAG_SNAPSHOT, a snapshot of the screen once the script has ended and the UI
 // has settled; then one result or exception, after which it releases the right. The host learns that the app went
 // away mid-script from a no-senders notification on the port. SR_SCRIPT_WARNING, before the outcome, is something
-// that is probably a mistake in the script. With SR_SCRIPT_FLAG_JSON the result is always JSON.
+// that is probably a mistake in the script or, with SR_SCRIPT_FLAG_TROUBLES, that went wrong in the app (log/log.h) since
+// the last script with that flag. With SR_SCRIPT_FLAG_JSON the result is always JSON.
 // SR_MSG_SCRIPT_CANCEL to the script port, with a send right to the same port, stops that eval, even in a loop that
 // never awaits: `data` is why, which comes back as its exception, after SR_SCRIPT_CANCELLING as soon as the main thread
 // takes the request. Nothing in the app can stop a script that is inside a native call that doesn't return; the host then
@@ -156,7 +157,7 @@ typedef struct {
 // SR_SCRIPT_POINTER, with SR_SCRIPT_FLAG_FILMED, is where the script has just put its finger or the mouse, for the film: "time x y down", by
 // the app's clock, in scene points or, in a macOS app, points from the upper left corner of the main display.
 enum { SR_SCRIPT_SOURCE = 0, SR_SCRIPT_LOG, SR_SCRIPT_RESULT, SR_SCRIPT_EXCEPTION, SR_SCRIPT_SNAPSHOT, SR_SCRIPT_WARNING, SR_SCRIPT_ASK, SR_SCRIPT_CANCELLING, SR_SCRIPT_POINTER };
-enum { SR_SCRIPT_FLAG_SNAPSHOT = 1, SR_SCRIPT_FLAG_JSON = 2, SR_SCRIPT_FLAG_FILMED = 4 };
+enum { SR_SCRIPT_FLAG_SNAPSHOT = 1, SR_SCRIPT_FLAG_JSON = 2, SR_SCRIPT_FLAG_FILMED = 4, SR_SCRIPT_FLAG_TROUBLES = 8 };
 typedef struct {
   mach_msg_header_t h;
   mach_msg_body_t b;

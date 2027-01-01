@@ -32,10 +32,13 @@ mac() {
   skyroom run --detach --headless --mute -p $PROFILE $APPS/MacTest.app > $TMP/out 2>&1 || fail "launch MacTest"
   skyroom eval MacTest -p $PROFILE "await app.waitForIdle(); objc.send('Probe', 'log:', 'a value')" > $TMP/out 2>&1 || fail "eval"
   skyroom logs MacTest -p $PROFILE > $TMP/out
+  told=$(skyroom eval MacTest -p $PROFILE --json "objc.send('Probe', 'complain:', 500)" | jq -c .warnings)
   skyroom quit MacTest -p $PROFILE
   once "by Logger with a value$" "$1"
 }
 mac "MacTest"
+logged='the app logged an error: [com.example.skyroom.mactest:chyby v síti]'
+[[ $told == "[\"$logged the cause\",\"$logged it went wrong (500 times)\"]" ]] || fail "what eval tells: $told"
 grep -qi "connection invalid" $TMP/out && fail "macOS's complaints"
 OS_ACTIVITY_DT_MODE=1 OS_ACTIVITY_MODE=debug mac "MacTest with all there is"
 grep -qi "connection invalid" $TMP/out || fail "macOS doesn't complain, so this checked nothing"

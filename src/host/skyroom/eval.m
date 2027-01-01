@@ -57,6 +57,7 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
                                  @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   req[@"profile"] = o[@"profile"];
   req[@"snapshot"] = o[@"snapshot"];
+  req[@"troubles"] = @YES;
   req[@"video"] = o[@"video"] ? AbsolutePath(o[@"video"]) : nil;
   req[@"sheet"] = o[@"sheet"] ? AbsolutePath(o[@"sheet"]) : nil;
 

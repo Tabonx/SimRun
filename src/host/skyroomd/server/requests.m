@@ -129,11 +129,12 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       @"logs": Action(@selector(logsRequest:client:), @{ @"instance": String, @"profile?": String }),
 
       // Runs JavaScript in the app, once that is usable: { log } and { warning } as they come, { snapshot } the screen as text at the end,
-      // then { result: string }, as JSON with json, or { exception, code }. timeout 0: none. Hanging up ends the script. video, sheet: where to
-      // put a film of it and a sheet of its frames; the last reply then has recording: { video?, sheet?, frames, seconds, warning? } or { error }.
+      // then { result: string }, as JSON with json, or { exception, code }. troubles: what went wrong in the app too, as warnings. timeout 0: none.
+      // Hanging up ends the script. video, sheet: where to put a film of it and a sheet of its frames; the last reply then has
+      // recording: { video?, sheet?, frames, seconds, warning? } or { error }.
       @"eval": Action(@selector(evalRequest:client:), @{
         @"instance": String, @"profile?": String, @"source": String, @"cwd?": String, @"timeout?": Number,
-        @"json?": Bool, @"snapshot?": Bool, @"video?": String, @"sheet?": String,
+        @"json?": Bool, @"snapshot?": Bool, @"troubles?": Bool, @"video?": String, @"sheet?": String,
       }),
       // What iOS does to an app (docs/system.md): as eval, the result as JSON. As relaunch, if it is one that launches an app that has exited.
       @"system": Action(@selector(systemRequest:client:), @{

@@ -13,6 +13,7 @@
 - **`skyroom logs MyApp`** shows what the app prints and what it writes with `NSLog`, `Logger` and `os_log`, at every level and with
   private values, also after it has exited, and then why it did. The frameworks' own messages are left out: launch the app with
   `OS_ACTIVITY_DT_MODE=1` in the environment for them, and with `OS_ACTIVITY_MODE=debug` too for the level debug.
+  `skyroom eval` then doesn't warn of errors that the app logs.
 - **`skyroom crash MyApp`** says again why it crashed last, with the backtrace.
 - **`--json`** works with every command. Exit statuses: 0 done, 1 script failed, 2 wrong arguments, 3 SkyRoom isn't running,
   4 no such app, 5 timed out, 6 the app exited or crashed, 7 it couldn't be started, 8 the change needs a relaunch.
