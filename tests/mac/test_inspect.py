@@ -41,7 +41,8 @@ class InspectTest(test_picture.WindowTest):
                 seen = {key: rgb(layer["seen"][key]) for key in ("color", "background")}
                 pixels = picture.colors(layer["screen"], scale)
                 self.assertEqual(seen["background"], most(pixels))
-                self.assertEqual(seen["color"], most([p for p in pixels if far(p, seen["background"]) > max(far(q, seen["background"]) for q in pixels) - 3]))
+                farthest = max(far(p, seen["background"]) for p in pixels)
+                self.assertEqual(seen["color"], most([p for p in pixels if far(p, seen["background"]) > farthest - 3]))
                 self.assertLessEqual(max(far(seen["color"], color or seen["color"]), far(seen["background"], background)), 12, seen)   # the profile of the display changes them a little
                 a, b = sorted(luminance(c) for c in seen.values())
                 self.assertAlmostEqual(layer["seen"]["contrast"], (b + 0.05) / (a + 0.05), delta=0.11)
