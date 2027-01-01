@@ -120,23 +120,46 @@ static void AfterSend(uint64_t options, const void *caller) {
     SRClockSettle();
   }
 }
+// CoreAnimation's render server may wait for a lock before it asks for a frame (app/render/pace.m), which shows nowhere. So
+// from a message on, the next refresh of the display among them, it is at work until it receives again.
+static _Thread_local uint64_t gServing;
+static bool Receives(uint64_t options) {
+  return gClockOn && (options & (MACH_SEND_MSG | MACH_RCV_MSG)) == MACH_RCV_MSG;
+}
+static void BeforeReceive(uint64_t options) {
+  if (gServing && Receives(options)) {
+    End(gServing);
+    gServing = 0;
+  }
+}
+static void AfterReceive(uint64_t options, mach_msg_return_t r) {
+  char name[64] = "";
+  if (Receives(options) && r == KERN_SUCCESS && SRClockSkipsWaits() && !pthread_getname_np(pthread_self(), name, sizeof name) &&
+      !strcmp(name, "com.apple.coreanimation.render-server")) {
+    gServing = Begin("the render server", 10);
+  }
+}
 static mach_msg_return_t MachMsg(mach_msg_header_t *m, mach_msg_option_t options, mach_msg_size_t size, mach_msg_size_t limit,
                                  mach_port_name_t port, mach_msg_timeout_t timeout, mach_port_name_t notify) {
   uint64_t ident = IsCall(options) ? Begin("a Mach call", kReplyPatience) : 0;
+  BeforeReceive(options);
   mach_msg_return_t r = mach_msg(m, options, size, limit, port, timeout, notify);
   if (ident) {
     End(ident);
   }
+  AfterReceive(options, r);
   AfterSend(options, SR_CALLER);
   return r;
 }
 static mach_msg_return_t MachMsg2(void *data, uint64_t options, uint64_t bitsAndSize, uint64_t ports, uint64_t voucherAndID,
                                   uint64_t countAndReceiveName, uint64_t sizeAndPriority, uint64_t timeout) {
   uint64_t ident = IsCall(options) ? Begin("a Mach call", kReplyPatience) : 0;
+  BeforeReceive(options);
   mach_msg_return_t r = mach_msg2_internal(data, options, bitsAndSize, ports, voucherAndID, countAndReceiveName, sizeAndPriority, timeout);
   if (ident) {
     End(ident);
   }
+  AfterReceive(options, r);
   AfterSend(options, SR_CALLER);
   return r;
 }

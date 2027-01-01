@@ -1,5 +1,5 @@
 // RepeatTest: what differs from run to run in an app: the time, timers, random numbers, the network and saved data.
-// Its launch argument is the URL that Fetch asks for; "held-up" after it: holdUpDrawing. See tests/determinism.
+// Its launch argument is the URL that Fetch asks for; "held-up" after it: holdUpDrawing and holdUpRenderServer. See tests/determinism.
 import Metal
 import Security
 import Network
@@ -189,12 +189,37 @@ func holdUpDrawing() {
     method_setImplementation(method, imp_implementationWithBlock(slow))
 }
 
+// CoreAnimation's render server waits at every seventh allocation, among them those on its way to asking for a frame.
+let allocations = UnsafeMutablePointer<Int>.allocate(capacity: 1)   // counting in a variable would allocate
+let renderServer: pthread_t? = {
+    var threads: thread_act_array_t?, count: mach_msg_type_number_t = 0
+    task_threads(mach_task_self_, &threads, &count)
+    return (0 ..< Int(count)).lazy.compactMap { pthread_from_mach_thread_np(threads![$0]) }.first { thread in
+        var name = [CChar](repeating: 0, count: 64)
+        pthread_getname_np(thread, &name, name.count)
+        return String(cString: name) == "com.apple.coreanimation.render-server"
+    }
+}()
+func holdUpRenderServer() {
+    typealias Logger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
+    precondition(renderServer != nil)
+    allocations.initialize(to: 0)
+    dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger").assumingMemoryBound(to: Logger?.self).pointee = { _, _, _, _, _, _ in
+        guard pthread_self() == renderServer else { return }
+        allocations.pointee += 1
+        if allocations.pointee % 7 == 0 {
+            poll(nil, 0, 5)
+        }
+    }
+}
+
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         if CommandLine.arguments.contains("held-up") {
             holdUpDrawing()
+            holdUpRenderServer()
         }
         window = UIWindow(windowScene: scene as! UIWindowScene)
         window?.rootViewController = Controller()

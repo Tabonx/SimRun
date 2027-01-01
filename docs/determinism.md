@@ -19,8 +19,9 @@ launch at 5, 10, 15 or 20 s. The caret doesn't blink, and SwiftUI draws on the m
 
 - `-[MTLCommandBuffer commit]` returns when the GPU is done, and the GPU's timestamps are the app's time. CoreAnimation plans its
   frames by them.
-- The clock stands still from when CoreAnimation asks to draw a frame until it has (`pace.m`). On a busy Mac its thread waits for
-  locks and shaders, and a clock that takes that for rest is hundreds of milliseconds further within ten.
+- The clock stands still while CoreAnimation's render server answers a message (`rest.m`), and from when it asks to draw a frame
+  until it has (`pace.m`). On a busy Mac its thread waits for locks and shaders, and a clock that takes that for rest is
+  hundreds of milliseconds further within ten.
 - Work handed to a dispatch queue shows in no thread until the kernel provides one. An empty block sent through the queues shows
   when it has started.
 - UIKit's animation thread waits for the main thread with a timeout of a few milliseconds. Timeouts are up by the app's time.
