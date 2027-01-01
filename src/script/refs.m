@@ -59,6 +59,26 @@ NSString *SRRowOf(id view) {
   return row;
 }
 
+static __weak id gSame;
+void SRWatchRefills(NSString *list, NSString *method) {
+  SEL sel = NSSelectorFromString(method);
+  Method m = class_getInstanceMethod(NSClassFromString(list), sel);
+  if (!m) {
+    return;   // then the row has new refs
+  }
+  void *(*refill)(id, SEL, id, id) = (void *)method_getImplementation(m);
+  method_setImplementation(m, imp_implementationWithBlock(^void *(id self, id view, id path) {
+    BOOL knows = NO;   // that it is the same item, and not only the same place
+    for (Class c = [[self valueForKey:@"dataSource"] class]; c && !knows; c = class_getSuperclass(c)) {
+      knows = [NSStringFromClass(c) containsString:@"ViewDiffableDataSource"];
+    }
+    gSame = knows ? view : nil;
+    void *answer = refill(self, sel, view, path);
+    gSame = nil;
+    return answer;
+  }));
+}
+
 void SRWatchReuse(NSString *list, NSArray<NSString *> *methods) {
   for (NSString *name in methods) {
     SEL sel = NSSelectorFromString(name);
@@ -66,8 +86,8 @@ void SRWatchReuse(NSString *list, NSArray<NSString *> *methods) {
     id (*answer)(id, SEL, void *, void *, void *) = (void *)method_getImplementation(m);   // more arguments than it has do no harm
     method_setImplementation(m, imp_implementationWithBlock(^id(id self, void *a, void *b, void *c) {
       id made = answer(self, sel, a, b, c);
-      id view = [made respondsToSelector:@selector(view)] ? [made valueForKey:@"view"] : made;
-      if (view) {
+      id view = [made isKindOfClass:NSClassFromString(@"UIView")] ? made : [made valueForKey:@"view"];   // of an NSCollectionViewItem
+      if (view && view != gSame) {
         objc_setAssociatedObject(view, &kRow, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       }
       return made;

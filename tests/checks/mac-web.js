@@ -80,21 +80,21 @@ await expect(app.ref(ref)).toHaveText('Send');
 await web.evaluate(() => document.querySelectorAll('button')[1].textContent = 'Go');
 await expect(app.ref(ref)).toHaveText('Go');
 await web.evaluate(() => document.querySelectorAll('button')[1].remove());
-await fails(() => app.ref(ref).tap(soon), /no element matches/);
+await fails(() => app.ref(ref).tap(soon), /is gone/);
 const later = await button('Later').info();
 await web.evaluate(() => document.querySelector('button:disabled').hidden = true);
 await expect(button('Later')).toHaveCount(0);
 await web.evaluate(() => document.querySelector('button:disabled').hidden = false);
 expect((await button('Later').info()).ref).toBe(later.ref);
 await web.evaluate(() => document.querySelector('button:disabled').outerHTML = '<button id=go>Later</button>');
-await fails(() => app.ref(later.ref).tap(soon), /no element matches/);
+await fails(() => app.ref(later.ref).tap(soon), /is gone/);
 await web.evaluate(() => {
   document.body.innerHTML = ['Ann', 'Bob'].map(name => `<p>${name} <button onclick="document.title = '${name} deleted'">Delete</button></p>`).join('');
   onfocus = () => document.querySelector('p')?.remove();
 });
 const ann = await button('Delete').first().info();
 await app.getByRole('textbox', { name: 'Note' }).click();
-await fails(() => app.ref(ann.ref).tap({ timeout: 2000 }), /no element matches/);   // brings the window to the front, which removes it
+await fails(() => app.ref(ann.ref).tap({ timeout: 2000 }), /is gone/);   // brings the window to the front, which removes it
 await expect(button('Delete')).toHaveCount(1);
 expect(await web.title()).toBe('Order');
 const old = await Promise.all((await page.getByRole('button').all()).map(async b => (await b.info()).ref));

@@ -6,13 +6,14 @@
 // collect() walks the windows the way an AX client does: an element (isAccessibilityElement) is a leaf; containers
 // give their children through accessibilityElements / accessibilityElementAtIndex:, else their subviews; a modal view
 // (accessibilityViewIsModal) hides its siblings. Each element becomes a record:
-//   { ref, role, name, value, id, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }
+//   { ref, role, name, value, id, row, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }
 // ref ("e12") names the element object for as long as it lives, so refs stay the same across snapshots; groups are
-// the semantic containers it is in, outermost first: { ref, kind, name, frame, visibleFrame }. Frames are in screen
+// the semantic containers it is in, outermost first: { ref, kind, name, row, frame, visibleFrame }. Frames are in screen
 // points, which are the scene points touches take.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <objc/message.h>
+#include <objc/runtime.h>
 #include "bindings.h"
 #include "keyboard/keyboard.h"
 
@@ -27,6 +28,13 @@ static BOOL SREnsureAX(void) {   // YES if UIKit has only begun to load it
     return NO;
   }
   done = YES;
+  SRWatchReuse(@"UITableView", @[ @"dequeueReusableCellWithIdentifier:", @"dequeueReusableCellWithIdentifier:forIndexPath:",
+                                  @"dequeueReusableHeaderFooterViewWithIdentifier:" ]);
+  SRWatchReuse(@"UICollectionView", @[ @"dequeueReusableCellWithReuseIdentifier:forIndexPath:", @"dequeueReusableSupplementaryViewOfKind:withReuseIdentifier:forIndexPath:",
+                                       @"dequeueConfiguredReusableCellWithRegistration:forIndexPath:item:",
+                                       @"dequeueConfiguredReusableSupplementaryViewWithRegistration:forIndexPath:" ]);
+  SRWatchRefills(@"UITableView", @"_reconfigureCell:forRowAtIndexPath:");
+  SRWatchRefills(@"UICollectionView", @"_reconfigureCell:forItemAtIndexPath:");
   if (SRAXStart()) {
     return NO;
   }
@@ -45,6 +53,32 @@ static BOOL SREnsureAX(void) {   // YES if UIKit has only begun to load it
   #pragma clang diagnostic pop
   VLOG("accessibility loaded in %.1f ms", SRNowMS() - t);
   return YES;
+}
+
+// ---------------------------------------------------------------- rows
+// A list shows another row with the same cell, by asking for one that can be used again. So a cell is another row after that, and a ref
+// belongs to the row it was given in (refs.m). That is so after `reloadData` too: nothing tells that the cell shows what it did.
+static NSString *gRow;   // the one that is looked at, "" in a list but in none of its cells, nil outside of a list
+static __weak UIView *gRowAt;   // the view it was found for
+
+// Also of a view that the walk came to without its cell or list: a table's cell gives what is in a list inside of it itself.
+static NSString *SRRowAround(UIView *e) {
+  UIView *v = e;
+  while (v && v != gRowAt) {
+    if ([v isKindOfClass:UITableViewCell.class] || [v isKindOfClass:UICollectionReusableView.class] || [v isKindOfClass:UITableViewHeaderFooterView.class]) {
+      return SRRowOf(v);
+    }
+    if ([v isKindOfClass:UITableView.class] || [v isKindOfClass:UICollectionView.class]) {
+      return @"";
+    }
+    v = v.superview;
+  }
+  return gRow;
+}
+
+// What a record says of it. What is in no cell is like nothing else in the list.
+static NSString *SRRowIn(NSString *row, NSString *ref) {
+  return row.length ? row : row ? ref : @"";
 }
 
 // ---------------------------------------------------------------- walking
@@ -105,11 +139,11 @@ static NSDictionary *SRRect(CGRect r) {
   return @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
 }
 
-static NSMutableArray<NSArray *> *gContainers;   // [group, container], of the elements that are being collected
+static NSMutableArray<NSArray *> *gContainers;   // [group, container, row], of the elements that are being collected
 static NSDictionary *SRGroup(id e, NSString *kind, NSString *name, CGRect screen) {
   CGRect f = [e accessibilityFrame], seen = CGRectIntersection(f, screen);
   NSMutableDictionary *group = [@{ @"kind": kind, @"name": name ?: @"", @"frame": SRRect(f), @"visibleFrame": SRRect(CGRectIsNull(seen) ? CGRectZero : seen) } mutableCopy];
-  [gContainers addObject:@[ group, e ]];
+  [gContainers addObject:@[ group, e, gRow ?: NSNull.null ]];
   return group;
 }
 
@@ -277,13 +311,12 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   if (!visible || !CGRectContainsPoint(vis, p)) {
     p = CGPointMake(CGRectGetMidX(vis), CGRectGetMidY(vis));
   }
-  NSMutableDictionary *record = [@{ @"ref": SRRefFor(e), @"role": role, @"name": name, @"value": value, @"id": ident ?: @"",
-                                   @"traits": SRTraitNames(t), @"selected": @((BOOL)((t & UIAccessibilityTraitSelected) != 0)),
-                                   @"disabled": @((BOOL)((t & UIAccessibilityTraitNotEnabled) != 0)), @"focused": @(focused),
-                                   @"frame": SRRect(f), @"visible": @(visible), @"visibleFrame": SRRect(visible ? vis : CGRectZero),
-                                   @"tapPoint": visible ? @{ @"x": @(p.x), @"y": @(p.y) } : NSNull.null, @"groups": groups } mutableCopy];
-  [record setValue:SRWebNode(e) forKey:@"row"];
-  return record;
+  NSString *ref = SRRefInRow(e, gRow);
+  return @{ @"ref": ref, @"row": SRRowIn(gRow, ref), @"role": role, @"name": name, @"value": value, @"id": ident ?: @"",
+            @"traits": SRTraitNames(t), @"selected": @((BOOL)((t & UIAccessibilityTraitSelected) != 0)),
+            @"disabled": @((BOOL)((t & UIAccessibilityTraitNotEnabled) != 0)), @"focused": @(focused),
+            @"frame": SRRect(f), @"visible": @(visible), @"visibleFrame": SRRect(visible ? vis : CGRectZero),
+            @"tapPoint": visible ? @{ @"x": @(p.x), @"y": @(p.y) } : NSNull.null, @"groups": groups };
 }
 
 // e's record, with those of the other parts that can be tapped (a card and the button on it, merged).
@@ -352,11 +385,24 @@ static NSDictionary *SRNamedByRemote(NSDictionary *record, UIView *view) {
   return named;
 }
 
+static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *out);
 // `screen`: the part of it in which `e` can be seen
 static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
   if (SRHidden(e)) {
     return;
   }
+  NSString *row = gRow;
+  UIView *at = gRowAt;
+  if ([e isKindOfClass:UIView.class]) {
+    gRow = SRRowAround(e);
+    gRowAt = e;
+  }
+  SRCollectIn(e, groups, screen, out);
+  gRow = row;
+  gRowAt = at;
+}
+
+static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
   if (SRAXNeed(e) || ([e isKindOfClass:UIView.class] && SRAXNeed([e nextResponder]))) {
     gNewBundles = YES;
   }
@@ -371,9 +417,12 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
   if (webView && [e isKindOfClass:webView]) {
     [gWebViews addObject:e];
     NSArray *elements = SRPageOf(e).elements, *page = elements ? [groups arrayByAddingObject:SRGroup(e, @"webView", nil, screen)] : nil;
+    NSString *row = gRow;
     for (id k in elements) {
+      gRow = [NSString stringWithFormat:@"%@ %@", row ?: @"", SRWebNode(k)];
       SRCollect(k, page, CGRectIntersection(screen, SRWebSeen(k)), out);
     }
+    gRow = row;
     if (elements) {
       return;
     }
@@ -454,7 +503,9 @@ static NSArray *SRCollectWindows(NSArray<UIWindow *> *windows, CGRect screen) {
     }
   } while (gNewBundles);
   for (NSArray *container in gContainers) {   // last, as a snapshot shows no refs of them
-    container[0][@"ref"] = SRRefFor(container[1]);
+    NSString *row = container[2] == NSNull.null ? nil : container[2];
+    container[0][@"ref"] = SRRefInRow(container[1], row);
+    container[0][@"row"] = SRRowIn(row, container[0][@"ref"]);
   }
   gContainers = nil;
   return out;
