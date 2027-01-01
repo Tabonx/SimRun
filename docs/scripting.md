@@ -44,7 +44,7 @@ fail after it.
 - A web page can drop a tap that comes right after another. So `fill`, `type` and `press` tap a field there again if it has no
   focus after 0.6 s.
 - `scrollToEnd` moves 0.7 of a page at a time and lays out and commits each, so that every row of a lazy list appears. The last
-  120 points are a real swipe, which hides bars.
+  120 points are a real swipe, which hides bars, unless it would start on the wheel of a picker and turn it.
 
 ## The accessibility tree
 

@@ -74,11 +74,20 @@ uint64_t (*SRFrameCountFunction(void))(void) {
   return f;
 }
 
-// The scroll view a finger at `p` moves toward `edge`: the innermost one that isn't there yet, else the outermost one.
+// `touched`, or what is around the view of that class it is in.
+static UIView *SRAround(UIView *touched, Class class) {
+  for (UIView *v = touched; v; v = v.superview) {
+    if ([v isKindOfClass:class]) {
+      touched = v.superview;
+    }
+  }
+  return touched;
+}
+// The scroll view that a finger on `touched` moves toward `edge`: the innermost one that isn't there yet, else the outermost one.
 // *left: how far it can still go.
-static UIScrollView *SRScrollViewAt(CGPoint p, UIRectEdge edge, CGFloat *left) {
+static UIScrollView *SRScrollViewAround(UIView *touched, UIRectEdge edge, CGFloat *left) {
   UIScrollView *last = nil;
-  for (UIView *v = SRViewTouchedAt(p); v; v = v.superview) {
+  for (UIView *v = touched; v; v = v.superview) {
     UIScrollView *s = [v isKindOfClass:UIScrollView.class] && ((UIScrollView *)v).scrollEnabled ? (UIScrollView *)v : nil;
     UIEdgeInsets inset = s.adjustedContentInset;
     CGPoint at = s.contentOffset;
@@ -116,17 +125,23 @@ void SRInstallUIBindings(JSValue *native) {
     SRScriptSettle();
     return [V valueWithUndefinedInContext:SRCurrentContext()];
   };
-  // scroll(x, y, edge): what a finger there would scroll goes on toward "top", "left", "bottom" or "right" by most of a
-  // page, which is laid out at once, but no closer to the end than `reserve`. { left, reserve }: how far it still is; undefined: nothing scrolls there
-  ui[@"scroll"] = ^JSValue *(double x, double y, NSString *name) {
+  // onWheel(x, y): whether a finger there would turn the wheel of a picker
+  ui[@"onWheel"] = ^BOOL(double x, double y) {
+    UIView *touched = SRViewTouchedAt(CGPointMake(x, y));
+    return SRAround(touched, UIPickerView.class) != touched;
+  };
+  // scroll(x, y, edge, whole): what a finger there would scroll, but never a wheel, goes on toward "top", "left", "bottom" or "right" by
+  // most of a page, which is laid out at once, but no closer to the end than `reserve`, unless `whole`. { left, reserve }: how far it
+  // still is; undefined: nothing scrolls there
+  ui[@"scroll"] = ^JSValue *(double x, double y, NSString *name, BOOL whole) {
     UIRectEdge edge = 1u << [@[ @"top", @"left", @"bottom", @"right" ] indexOfObject:name];
     BOOL vertical = edge & (UIRectEdgeTop | UIRectEdgeBottom);
     CGFloat left, sign = edge & (UIRectEdgeTop | UIRectEdgeLeft) ? -1 : 1;
-    UIScrollView *s = SRScrollViewAt(CGPointMake(x, y), edge, &left);
+    UIScrollView *s = SRScrollViewAround(SRAround(SRViewTouchedAt(CGPointMake(x, y)), UIPickerView.class), edge, &left);
     if (!s) {
       return SRToJS(nil);
     }
-    CGFloat length = vertical ? s.bounds.size.height : s.bounds.size.width, reserve = MIN(120, length / 4);
+    CGFloat length = vertical ? s.bounds.size.height : s.bounds.size.width, reserve = whole ? 0 : MIN(120, length / 4);
     CGFloat by = MIN(left - reserve, length * 0.7);
     if (by > 0) {
       CGPoint at = s.contentOffset;
