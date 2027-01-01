@@ -104,8 +104,9 @@ static int ListStates(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) 
 }
 const Command StateListCommand = {
   .name = @"state list",
-  .synopsis = @"[<app>]",
+  .synopsis = @"[options] [<app>]",
   .help = @"The saved states.",
+  .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"only those with the data of this profile" }),
   .most = 1,
   .run = ListStates,
 };

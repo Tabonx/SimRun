@@ -146,7 +146,7 @@ def solo():
     renamed = (app.project / theme).rename(app.project / "Sources/Look.swift")
     app.edit(counter, ("Title one", "Title two"))
     before = app.picture()
-    app.reload("text in a body, and a file with another name", says="(?s)Look.swift.*CounterView.body")
+    app.reload("text in a body, and a file with another name", says="(?s)Look.swift.*CounterView.body.*only this run has it")
     time.sleep(0.5)
     check("text in a body: drawn before anybody asks for the elements on the screen", app.picture() != before)
     app.shows("text in a body: the screen, with its state", "Title two", *kept)
@@ -559,6 +559,10 @@ def rebuild():
     app.tap("Add")
     app.shows("the app that was built", "good night", "read more", "3 books")
     app.reload("nothing to do", says="Nothing changed")
+    app.edit(WORDS, ("good night", "good evening"))
+    skyroom_build(app, "an edit while the app runs")
+    app.reload("what a build made", says=r"Reloaded .* s\)\s*\Z")
+    app.shows("what a build made", "good evening")
     app.write(MOTTO, "read less\n")
     app.reload("resource", says=r"(?s)Motto.txt changed.*Built in [\d.]+ s\. Duo runs again")
     app.shows("resource", "read less", "2 books")
@@ -585,7 +589,7 @@ def rebuild():
     while "runs again" not in (line := watcher.stdout.readline()):
         if not line:
             sys.exit("--watch ended with the app it started again")
-    app.edit(WORDS, ("good night", "good day"))
+    app.edit(WORDS, ("good evening", "good day"))
     app.shows("--watch: goes on with the new process", "good day")
     app.quit()
     check("--watch: ends with the app", watcher.wait(timeout=10) == FAILED)

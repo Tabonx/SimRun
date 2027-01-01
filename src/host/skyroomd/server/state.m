@@ -226,13 +226,17 @@ static NSArray<NSString *> *Called(NSString *name) {
   return ident;
 }
 
-- (NSDictionary *)listStatesOf:(NSString *)only {
+- (NSDictionary *)listStatesOf:(NSString *)only profile:(NSString *)profile {
   NSMutableArray *states = [NSMutableArray array];
   for (NSString *ident in only ? @[ only ] : [[NSFileManager.defaultManager contentsOfDirectoryAtPath:SRStatesOf(@"") error:nil] sortedArrayUsingSelector:@selector(compare:)]) {
     if ([ident hasPrefix:@"."]) {   // .new, .trash
       continue;
     }
-    [states addObjectsFromArray:SRSavedStates(ident)];
+    for (NSDictionary *state in SRSavedStates(ident)) {
+      if (!profile || [SREnvironment profile:state[@"profile"] isProfile:profile]) {
+        [states addObject:state];
+      }
+    }
   }
   return @{ @"states": states };
 }
@@ -284,7 +288,9 @@ static NSArray<NSString *> *Called(NSString *name) {
 // New profiles with the data of another, for `skyroom capture -p`.
 - (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names {
   if (access([SREnvironment containerPathForIdentifier:ident profile:profile].fileSystemRepresentation, F_OK)) {
-    return [self noProfile:profile of:ident];
+    NSMutableDictionary *none = [[self noProfile:profile of:ident] mutableCopy];
+    none[@"error"] = [none[@"error"] stringByAppendingString:@". Without -p each run starts with no data, in a profile of its own"];
+    return none;
   }
   if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {   // all its data is in there, also the keychain, and the app itself writes its preferences
     return [self copyMacProfile:profile of:ident to:names];
@@ -306,13 +312,13 @@ static NSArray<NSString *> *Called(NSString *name) {
 - (void)stateRequest:(NSDictionary *)d client:(SRClient *)client {
   NSString *what = SRString(d, @"do"), *name = SRString(d, @"name"), *profile = nil;
   NSDictionary *err = nil;
-  if ([what isEqual:@"list"] && !d[@"app"]) {
-    [client finish:[self listStatesOf:nil]];
-    return;
-  }
   NSString *problem = [SREnvironment problemWithProfileName:SRString(d, @"profile")];
   if (problem) {
     [client finish:SRError(@"usage", @"%@", problem)];
+    return;
+  }
+  if ([what isEqual:@"list"] && !d[@"app"]) {
+    [client finish:[self listStatesOf:nil profile:SRString(d, @"profile")]];
     return;
   }
   NSString *simulator = [what isEqual:@"import"] ? SRString(d, @"simulator") : nil;
@@ -325,7 +331,7 @@ static NSArray<NSString *> *Called(NSString *name) {
     return;
   }
   if ([what isEqual:@"list"]) {
-    [client finish:[self listStatesOf:ident]];
+    [client finish:[self listStatesOf:ident profile:SRString(d, @"profile")]];
     return;
   }
   if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {

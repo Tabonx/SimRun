@@ -412,7 +412,7 @@ static NSDate *CompiledAt(NSString *object) {
     if (gJSON) {
       PrintJSON(@{ @"files" : @[] });
     } else {
-      Print(_recording ? @"Nothing changed since the app was built." : @"Nothing changed in the app's Swift files since it was built.");
+      Print(_recording ? @"Nothing changed since the last build or reload." : @"Nothing changed in the app's Swift files since the last build or reload.");
     }
     return kOK;
   }
@@ -466,6 +466,9 @@ static NSDate *CompiledAt(NSString *object) {
   }
   [saved writeToFile:names atomically:YES];
   [self report:answer files:[[rebuilt valueForKey:@"source"] arrayByAddingObjectsFromArray:compiled.array] took:-began.timeIntervalSinceNow compiling:spent];
+  if (compiled.count && !gJSON) {
+    Print(@"  only this run has it: build before you relaunch or test the app");
+  }
   return kOK;
 }
 
@@ -487,7 +490,7 @@ static NSDate *CompiledAt(NSString *object) {
                         : @"  no function changed");
   }
   if ([answer[@"missed"] count]) {
-    Print([NSString stringWithFormat:@"  could not be replaced, relaunch to see them: %@", [SRDeclarations(answer[@"missed"], self.moduleNames) componentsJoinedByString:@", "]]);
+    Print([NSString stringWithFormat:@"  could not be replaced, build and relaunch to see them: %@", [SRDeclarations(answer[@"missed"], self.moduleNames) componentsJoinedByString:@", "]]);
   }
   NSMutableArray<NSString *> *renewed = [NSMutableArray array];
   for (NSString *symbol in answer[@"renewed"]) {
