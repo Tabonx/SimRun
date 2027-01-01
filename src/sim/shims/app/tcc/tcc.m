@@ -202,7 +202,7 @@ void SRTCCForgetAll(void) {
 // The app gets `right`, if SkyRoom has or gets its own permission on the Mac.
 static void give_right(const SRTCCService *s, SRTCCRight right, BOOL sync, void (^done)(SRTCCRight given)) {
   void (^finish)(const char *) = ^(const char *mac) {
-    SRTCCRight given = !strcmp(mac, SRPV_AUTHORIZED) ? right : SRTCCDenied;
+    SRTCCRight given = !strcmp(mac, SRPV_AUTHORIZED) && app_right(s) != SRTCCDenied ? right : SRTCCDenied;
     if (given != SRTCCDenied) {
       remember(s, given);
     }

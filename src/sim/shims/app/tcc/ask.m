@@ -23,7 +23,7 @@ static dispatch_queue_t Queue(void) {
 }
 
 static xpc_connection_t Daemon(NSString *service) {
-  if (gConnection && [gAnswered containsObject:service]) {
+  if (gConnection && [gAnswered containsObject:service] && SRTCCCurrentRight(service.UTF8String) == SRTCCUndetermined) {   // its answer was reset
     xpc_connection_cancel(gConnection);
     kill(gDaemon, SIGKILL);
     waitpid(gDaemon, NULL, 0);
@@ -74,7 +74,7 @@ void SRTCCAskUser(const SRTCCService *service, xpc_object_t message, SRTCCDone a
       }
       xpc_connection_send_message_with_reply(daemon, message ? xpc_copy(message) : Question(service), Queue(), ^(xpc_object_t reply) {
         BOOL answered = xpc_get_type(reply) == XPC_TYPE_DICTIONARY;
-        SRTCCRight right = answered ? (SRTCCRight)xpc_dictionary_get_uint64(reply, "auth_value") : SRTCCDenied;
+        SRTCCRight right = answered ? (SRTCCRight)xpc_dictionary_get_uint64(reply, "auth_value") : SRTCCUndetermined;
         if (right != SRTCCUndetermined) {
           [gAnswered addObject:name];
         }

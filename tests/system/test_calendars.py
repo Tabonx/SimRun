@@ -60,32 +60,46 @@ class Calendars(AppTest):
         self.assertEqual(self.tell("Ask for the calendar"), "asked: true, calendar 3, reminders 0")
         self.assertEqual(self.tell("List"), 'list: ["Lunch"] []')
 
+    def ask(self, *names):
+        """without waiting for an answer"""
+        self.eval(f"for (const name of {list(names)}) await app.getByRole('button', {{ name, exact: true }}).activate()")
+
+    def answer(self, name):
+        self.eval(f"springboard.getByRole('button', {{ name: {name!r}, exact: true }}).tap()")
+
     def test_asked_by_ios(self):
         self.again("--set", "springboard=on")
-        self.tap("Ask to add events")
-        self.eval("springboard.getByRole('button', { name: 'Allow', exact: true }).tap()")
+        self.ask("Ask to add events")
+        self.answer("Allow")
         self.wait("asked: true, calendar 4, reminders 0")
-        self.tap("Ask for the calendar")
+        self.ask("Ask for the calendar")
         self.eval("springboard.getByRole('button', { name: 'Allow Full Access' }).waitFor()")
         self.again("--set", "springboard=on")   # before there is an answer
         self.assertEqual(self.tell("Ask to add events"), "asked: true, calendar 4, reminders 0")
-        self.tap("Ask for the calendar")
-        self.eval("springboard.getByRole('button', { name: /Don.t Allow/ }).tap()")
+        self.ask("Ask for the calendar")
+        self.answer("Don\u2019t Allow")
         self.wait("asked: false, calendar 4, reminders 0")
-        self.tap("Ask for the calendar")
-        self.eval("springboard.getByRole('button', { name: 'Allow Full Access' }).tap()")
+        self.do("privacy", "reset", "calendar")
+        self.ask("Ask for the calendar")
+        self.answer("Allow Full Access")
         self.wait("asked: true, calendar 3, reminders 0")
 
-    def test_asked_twice_at_once(self):
+    def test_asked_at_once(self):
         self.again("--set", "springboard=on")
-        self.eval("""for (const name of ['Ask to add events', 'Ask for the calendar'])
-          await app.getByRole('button', { name, exact: true }).activate()""")
-        for button in "Allow", "Keep Add Only":
-            self.eval(f"springboard.getByRole('button', {{ name: {button!r}, exact: true }}).tap()")
+        self.ask("Ask to add events", "Ask for the calendar")
+        self.answer("Allow")
+        self.answer("Keep Add Only")
         self.assertIn("asked: true, calendar 4, reminders 0", self.wait("asked: false, calendar 4, reminders 0"))
-        self.tap("Ask for reminders")
-        self.eval("springboard.getByRole('button', { name: 'Allow', exact: true }).tap()")
-        self.wait("asked: true, calendar 4, reminders 3")
+
+    def test_asked_for_more_beside_another(self):
+        self.again("--set", "springboard=on")
+        self.ask("Ask to add events")
+        self.answer("Allow")
+        self.wait("asked: true, calendar 4, reminders 0")
+        self.ask("Ask for reminders", "Ask for the calendar")
+        self.answer("Allow")
+        self.answer("Allow Full Access")
+        self.wait("asked: true, calendar 3, reminders 3")
 
 
 if __name__ == "__main__":
