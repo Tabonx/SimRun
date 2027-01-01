@@ -2,6 +2,7 @@
 
 make -j4 core build/apps/RepeatTest.app && python3 -m unittest discover -s tests/determinism
 """
+import concurrent.futures
 import gzip
 import hashlib
 import http.server
@@ -76,8 +77,8 @@ class RepeatTest(unittest.TestCase):
     def path(self, name):
         return os.path.join(self.files.name, name)
 
-    def launch(self, *options, path="/count"):
-        status, app = skyroom_json("run", "--detach", "--headless", "--mute", *options, APP, self.url + path)
+    def launch(self, *options, path="/count", arguments=()):
+        status, app = skyroom_json("run", "--detach", "--headless", "--mute", *options, APP, self.url + path, *arguments)
         self.assertEqual(status, 0, app)
 
     def eval(self, script):
@@ -124,15 +125,38 @@ class Clock(RepeatTest):
 
     def test_films_every_frame(self):
         self.launch(*MANUAL)
-        video, sheet = self.path("race.mp4"), self.path("race.png")
-        status, reply = skyroom_json("eval", "RepeatTest", "--video", video, "--sheet", sheet,
-                                    "await app.getByRole('button', { name: 'Race' }).tap(); await app.clock.runFor('00:02')")
+        self.film_race()
+
+    def test_films_frames_that_are_held_up(self):
+        self.launch(*MANUAL, arguments=["held-up"])
+        self.film_race()
+
+    def test_films_every_frame_once_paused(self):
+        def film(profile):
+            self.addCleanup(skyroom, "quit", "RepeatTest", *profile)
+            self.launch("--clock", "jump", *profile)
+            self.film_race(*profile, first="app.clock.pause(); ")
+        with concurrent.futures.ThreadPoolExecutor() as pool:   # so many that SkyRoom takes their frames late
+            list(pool.map(film, [("-p", f"film{i}") for i in range(6)]))
+
+    def film_race(self, *profile, first=""):
+        video, sheet = [self.path("".join(profile) + name) for name in ("race.mp4", "race.png")]
+        status, reply = skyroom_json("eval", "RepeatTest", *profile, "--video", video, "--sheet", sheet,
+                                    first + "await app.getByRole('button', { name: 'Race' }).tap(); await app.clock.runFor('00:02')")
         self.assertEqual(status, 0, reply)
         film = reply["recording"]
         self.assertGreaterEqual(film["seconds"], 1.4)
         self.assertGreaterEqual(film["frames"], 1.4 * 60)
         self.assertLessEqual(film["frames"], film["seconds"] * 60 + 2)
         self.assertGreater(min(os.path.getsize(video), os.path.getsize(sheet)), 0)
+
+    def test_sleeps_end(self):
+        self.launch(*MANUAL)
+        # each is over 500 ns after a timer: the clock goes that much further than a timer is due, so it stands right at the end
+        slept = self.eval("const before = app.clock.now(); for (let i = 0; i < 50; i++) { const s = 0.01 + i * 1e-8; setTimeout(() => {}, s * 1000 - 0.0005); "
+                          "objc.send('NSThread', 'sleepForTimeInterval:', s) } return app.clock.now() - before")
+        self.assertEqual(slept, "500")
+        self.eval("objc.send(objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'rootViewController'), 'waitForNap')")
 
     def test_films_a_touch_the_same_each_time(self):
         sheets = []

@@ -2,6 +2,7 @@
 // loop (CA::WindowServer::Server::timer_callback), showing whatever has changed by then. So the block can wait, and one
 // waiting stands for those that would follow it. The app doesn't notice: its animations and display links have their own time.
 #include "pace.h"
+#import "clock.h"
 #include "protocol.h"
 #include <mach/mach_time.h>
 #include <os/lock.h>
@@ -74,10 +75,12 @@ static void perform_block(CFRunLoopRef loop, CFTypeRef mode, dispatch_block_t bl
   os_unfair_lock_unlock(&gLock);
   DrawsOn drawsOn = atomic_load(&gDrawsOn);
   if (!covered && drawsOn && drawsOn(loop)) {
-    dispatch_block_t draw = block;
+    // What the thread waits for while it draws, a lock or the compiler of shaders, shows nowhere: the clock would go on.
+    dispatch_block_t draw = block, drawn = hold ? ^{} : SRHoldClock("a frame", 10);
     block = ^{
       draw();
       count_due(-1);
+      drawn();
     };
     count_due(1);
   }

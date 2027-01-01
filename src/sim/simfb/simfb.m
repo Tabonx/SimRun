@@ -235,7 +235,7 @@ EXPORT void SkyRoomFBWatched(void) {
   atomic_store(&gUnwatched, false);
 }
 EXPORT bool SkyRoomFBDrawsOn(CFRunLoopRef loop) {
-  return loop == atomic_load(&gDisplayLoop) && !manual_clock();
+  return loop == atomic_load(&gDisplayLoop);
 }
 static IOSurfaceRef create_surface(size_t w, size_t h, OSType format) {
   return IOSurfaceCreate((__bridge CFDictionaryRef)@{
@@ -565,7 +565,7 @@ static void show(IOSurfaceRef surf, MTLRegion region, uint64_t seq, float scale)
   long orientation = atomic_load(&gOrientation);
   int i = take_display_buffer(gScreen, orientation);
   // on a manual clock frames come faster than they are shown, and each counts
-  for (int tries = 0; manual_clock() && i < 0 && tries < 2000; tries++) {
+  for (int tries = 0; clock_rate() == 0 && i < 0 && tries < 2000; tries++) {
     usleep(500);
     i = take_display_buffer(gScreen, orientation);
   }
@@ -1007,7 +1007,7 @@ EXPORT bool SFBSwapchainSwapSubmit(CFTypeRef s, CFErrorRef *err) {
       dispatch_semaphore_signal(called);
     });
     // CA plans its next frame by whether this one has been shown: on a manual clock it always has
-    if (manual_clock() && dispatch_semaphore_wait(called, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC))) {
+    if (clock_rate() == 0 && dispatch_semaphore_wait(called, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC))) {
       LOG("swap %llu: its callback takes long\n", seq);
     }
   }

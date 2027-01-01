@@ -1,5 +1,6 @@
 // RepeatTest: what differs from run to run in an app: the time, timers, random numbers, the network and saved data.
-// Its launch argument is the URL that Fetch asks for. See tests/determinism.
+// Its launch argument is the URL that Fetch asks for; "held-up" after it: holdUpDrawing. See tests/determinism.
+import Metal
 import Security
 import Network
 import UIKit
@@ -88,6 +89,16 @@ final class Controller: UIViewController {
         }
     }
 
+    // The main thread waits for another one, which sleeps for no time at all.
+    @objc func waitForNap() {
+        let awake = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            usleep(0)
+            awake.signal()
+        }
+        awake.wait()
+    }
+
     @objc func frame() {
         frames += 1
     }
@@ -161,10 +172,30 @@ final class Controller: UIViewController {
     }
 }
 
+// Every tenth frame waits while it is drawn, as for a lock that another thread holds on a busy Mac.
+func holdUpDrawing() {
+    let queue = MTLCreateSystemDefaultDevice()!.makeCommandQueue()! as AnyObject
+    let selector = NSSelectorFromString("commandBuffer"), method = class_getInstanceMethod(type(of: queue), selector)!
+    typealias Make = @convention(c) (AnyObject, Selector) -> AnyObject?
+    let make = unsafeBitCast(method_getImplementation(method), to: Make.self)
+    var made = 0
+    let slow: @convention(block) (AnyObject) -> AnyObject? = { queue in
+        made += 1
+        if !Thread.isMainThread && made % 10 == 0 {
+            poll(nil, 0, 20)
+        }
+        return make(queue, selector)
+    }
+    method_setImplementation(method, imp_implementationWithBlock(slow))
+}
+
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        if CommandLine.arguments.contains("held-up") {
+            holdUpDrawing()
+        }
         window = UIWindow(windowScene: scene as! UIWindowScene)
         window?.rootViewController = Controller()
         window?.makeKeyAndVisible()
