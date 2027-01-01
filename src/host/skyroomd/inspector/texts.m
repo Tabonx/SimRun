@@ -83,6 +83,7 @@ static BOOL IsInFront(SRLayerMirror *mirror, NSNumber *nid, CGRect r, CGSize siz
 static NSArray<NSDictionary *> *TextsOf(SRLayerMirror *mirror, CGImageRef picture) {
   NSMutableArray<NSDictionary *> *texts = [NSMutableArray array];
   NSData *pixels = SRPixelsOf(picture);
+  [CATransaction begin];
   for (NSNumber *nid in mirror.nodes) {
     @autoreleasepool {
       CGImageRef drawn = [mirror imageNamed:mirror.nodes[nid].props[@"contentsImage"]];
@@ -101,6 +102,7 @@ static NSArray<NSDictionary *> *TextsOf(SRLayerMirror *mirror, CGImageRef pictur
       }
     }
   }
+  [CATransaction commit];
   return texts;
 }
 
@@ -108,7 +110,7 @@ void SRTextsOn(SRSession *session, void (^done)(NSArray<NSDictionary *> *, NSStr
   __weak SRSession *s = session;   // it holds the observer
   __block id token = nil;
   token = [session addLayerObserver:^(SRLayerMirror *mirror, NSDictionary *changes) {
-    SRLayerMirror *held = changes ? [s detachLayerMirror] : nil;
+    __block SRLayerMirror *held = changes ? [mirror clone] : nil;
     [s removeLayerObserver:token];
     token = nil;
     if (!held) {
@@ -116,9 +118,16 @@ void SRTextsOn(SRSession *session, void (^done)(NSArray<NSDictionary *> *, NSStr
       return;
     }
     [s takeScreenshot:@"public.png" scale:0 clip:CGRectNull then:^(NSData *data, double scale, NSString *why) {
-      dispatch_async(dispatch_get_main_queue(), ^{
-        CGImageRef picture = [NSBitmapImageRep imageRepWithData:data].CGImage;
-        done(picture ? TextsOf(held, picture) : nil, why ?: @"there is no picture of the screen");
+      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSArray<NSDictionary *> *texts;
+        @autoreleasepool {
+          CGImageRef picture = [NSBitmapImageRep imageRepWithData:data].CGImage;
+          texts = picture ? TextsOf(held, picture) : nil;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+          held = nil;   // layers that go on a thread without a run loop leak
+          done(texts, why ?: @"there is no picture of the screen");
+        });
       });
     }];
   }];

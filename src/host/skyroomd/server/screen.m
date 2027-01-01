@@ -235,23 +235,31 @@
       if (at) {
         stage = 3;
         reply[@"moving"] = moving;
-        SRLayerMirror *held = [s detachLayerMirror];
+        __block SRLayerMirror *held = [m clone];
         [s takeScreenshot:@"public.png" scale:0 clip:CGRectNull then:^(NSData *data, double scale, NSString *why) {
-          dispatch_async(dispatch_get_main_queue(), ^{
-            CGImageRef picture = [NSBitmapImageRep imageRepWithData:data].CGImage;
-            NSData *pixels = picture ? SRPixelsOf(picture) : nil;
-            NSMutableString *lines = [NSMutableString string];
-            [there enumerateObjectsUsingBlock:^(NSNumber *nid, NSUInteger i, BOOL *stop) {
-              NSDictionary *contrast = SRContrastOf(held, nid, pixels, CGImageGetWidth(picture), why);
-              if (i < listed.count) {
-                listed[i][@"seen"] = contrast;
+          dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSMutableDictionary<NSNumber *, NSDictionary *> *contrasts = [NSMutableDictionary dictionary];
+            @autoreleasepool {
+              CGImageRef picture = [NSBitmapImageRep imageRepWithData:data].CGImage;
+              NSData *pixels = picture ? SRPixelsOf(picture) : nil;
+              for (NSNumber *nid in there) {
+                contrasts[nid] = SRContrastOf(held, nid, pixels, CGImageGetWidth(picture), why);
               }
-              [lines appendFormat:@"%@%@\n", [held describeNode:nid], SRSaidOfContrast(contrast)];
-            }];
-            SRElementsAt(s, point, ^(NSArray *elements, NSString *text) {
-              reply[@"elements"] = elements;
-              reply[@"tree"] = [lines stringByAppendingFormat:@"%@\n", text];
-              finish(reply);
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+              NSMutableString *lines = [NSMutableString string];
+              [there enumerateObjectsUsingBlock:^(NSNumber *nid, NSUInteger i, BOOL *stop) {
+                if (i < listed.count) {
+                  listed[i][@"seen"] = contrasts[nid];
+                }
+                [lines appendFormat:@"%@%@\n", [held describeNode:nid], SRSaidOfContrast(contrasts[nid])];
+              }];
+              held = nil;   // layers that go on a thread without a run loop leak
+              SRElementsAt(s, point, ^(NSArray *elements, NSString *text) {
+                reply[@"elements"] = elements;
+                reply[@"tree"] = [lines stringByAppendingFormat:@"%@\n", text];
+                finish(reply);
+              });
             });
           });
         }];
