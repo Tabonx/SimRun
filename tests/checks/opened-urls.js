@@ -1,5 +1,5 @@
 // check: app=NetTest
-// check: covers=src/sim/shims/app/system/links.m,src/script/js/system.js
+// check: covers=src/sim/shims/app/system/links.m,src/script/js/system.js,src/script/js/network.js
 // What the app opens in other apps, to be read and waited for.
 const open = (url, seconds) => objc.send('Net', 'open:after:', url, seconds);
 expect(app.openedURLs()).toEqual([]);
@@ -13,3 +13,4 @@ let error;
 await app.waitForOpenedURL(/privacy/, { timeout: 200 }).catch(e => error = e);
 expect(error.message).toContain('Opened so far, each given once: tel:123, https://example.com/privacy');
 expect(app.openedURLs('https:**').length).toBe(1);
+expect(app.openedURLs(/^\w+:/g).length).toBe(2);

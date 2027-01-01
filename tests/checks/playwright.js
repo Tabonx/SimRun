@@ -57,6 +57,11 @@ expect(looks).toBe(1);
 await throwsMatching(() => expect.poll(toggle), /expect\.poll takes a function/);
 await throwsMatching(() => expect.poll(() => toggle).toBeVisible(), /expect\.poll\(…\) has no toBeVisible\. It has: toBe,/);
 
+// a regular expression with /g goes on from its last match: each look has to start anew
+await throwsMatching(() => expect(toggle).not.toHaveText(/toggle/g, { timeout: 200 }), /not text \/toggle\/g/);
+await expect(page.getByText(/^Row \d/g)).toHaveCount(await page.getByText(/^Row \d/).count());
+await expect(page.getByTestId(/crement/g)).toHaveCount(2);
+
 await throwsMatching(() => web.click('#save'), /web has no click\. Use app\.getByRole/);
 await throwsMatching(() => expect(toggle).toBeGone(), /has no toBeGone\. It has: toBeVisible/);
 await throwsMatching(() => page.screenshot({ path: 'screen.txt' }), /has to end in \.png/);

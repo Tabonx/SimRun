@@ -11,7 +11,7 @@ const normalize = s => String(s).replace(/\s+/g, ' ').trim();
 const matches = (actual, expected, exact) => {
   actual = normalize(actual);
   if (expected instanceof RegExp) {
-    return expected.test(actual);
+    return new RegExp(expected).test(actual);   // a copy, as one with /g or /y goes on where it last matched
   }
   return exact ? actual === normalize(expected) : actual.toLowerCase().includes(normalize(expected).toLowerCase());
 };
@@ -413,7 +413,7 @@ internal.locators = {
   },
   // getByTestId(id): the element with this accessibility identifier (a string, exactly, or a RegExp)
   getByTestId(id) {
-    return new Locator(`getByTestId(${show(id)})`, els => els.filter(e => !e.container && (id instanceof RegExp ? id.test(e.id) : e.id === id)), { id });
+    return new Locator(`getByTestId(${show(id)})`, els => els.filter(e => !e.container && (id instanceof RegExp ? new RegExp(id).test(e.id) : e.id === id)), { id });
   },
   // ref("e4"): the element a snapshot showed with that ref; if it has been replaced, the one that looks the same
   ref(ref) {

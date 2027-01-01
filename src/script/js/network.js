@@ -10,7 +10,7 @@ const errors = {
 // or a function of the URL.
 const matcher = pattern => {
   if (pattern instanceof RegExp) {
-    return url => pattern.test(url);
+    return url => new RegExp(pattern).test(url);
   }
   if (typeof pattern === 'function') {
     return url => !!pattern(new String(url).toString());
