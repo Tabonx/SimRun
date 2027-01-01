@@ -228,8 +228,7 @@ static int Build(NSMutableDictionary *options, NSMutableArray<NSString *> *argum
     return FailWith(Error(@"usage", @"%@", problem), nil);
   }
   SRRecording *recording = arguments.count ? [SRRecording recordingOf:arguments in:here] : [SRRecording recordingFor:^BOOL(SRRecording *other) {
-    NSString *project = [other.request[@"containerPath"] stringByDeletingLastPathComponent];
-    return [other.directory isEqualToString:here] || (project && [[AbsolutePath(here) stringByAppendingString:@"/"] hasPrefix:[AbsolutePath(project) stringByAppendingString:@"/"]]);
+    return [other.directory isEqualToString:here] || (other.root && [[AbsolutePath(here) stringByAppendingString:@"/"] hasPrefix:[AbsolutePath(other.root) stringByAppendingString:@"/"]]);
   }];
   if (!recording) {
     return FailWith(Error(@"usage", @"nothing was built here with skyroom yet: pass xcodebuild's arguments the first time, as in\n"

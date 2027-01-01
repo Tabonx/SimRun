@@ -31,6 +31,10 @@ static NSString *Real(NSString *path) {
   return realpath(path.fileSystemRepresentation, real) ? @(real) : path.stringByStandardizingPath;
 }
 
+static NSArray<NSString *> *Manifests(NSString *root) {
+  return [Names(root) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'Package' AND pathExtension IN {'swift', 'resolved'}"]] ?: @[];
+}
+
 static id Object(NSString *cache, NSString *kind, NSString *signature) {
   NSData *data = [NSData dataWithContentsOfFile:[cache stringByAppendingFormat:@"/%@/%@-json", kind, signature]];
   return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
@@ -136,6 +140,11 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
   return [_state[@"project"][@"contents"] allKeys];
 }
 
+- (NSString *)root {
+  NSString *container = _request[@"containerPath"];   // a package's is its folder
+  return [@[ @"xcodeproj", @"xcworkspace" ] containsObject:container.pathExtension] ? container.stringByDeletingLastPathComponent : container;
+}
+
 - (NSString *)products {
   return _state[@"products"];
 }
@@ -175,8 +184,11 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
   NSDictionary *workspace = Object(cache, @"workspace", _messages[@"workspace"]);
   NSMutableDictionary<NSString *, NSString *> *contents = [NSMutableDictionary dictionary];
   NSMutableDictionary<NSString *, NSArray *> *listings = [NSMutableDictionary dictionary];
+  NSMutableDictionary<NSString *, NSArray *> *manifests = [NSMutableDictionary dictionary];
   NSMutableSet<NSString *> *headers = [NSMutableSet set], *mine = [NSMutableSet set];
-  NSMutableArray<NSString *> *containers = [NSMutableArray arrayWithObject:Real(_request[@"containerPath"] ?: @"/")];
+  NSString *opened = _request[@"containerPath"] ?: @"/";
+  // A package's manifest and sources are in `projects` too, Xcode's own files in .swiftpm.
+  NSMutableArray<NSString *> *containers = [NSMutableArray arrayWithObject:Real([opened isEqualToString:self.root] ? [opened stringByAppendingPathComponent:@".swiftpm"] : opened)];
   if (!workspace) {
     return nil;
   }
@@ -203,27 +215,27 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
         }
         folder = folder.stringByDeletingLastPathComponent;
       }
-      if ([file.pathExtension isEqualToString:@"xctestplan"]) {
-        contents[file] = Digest(file);
-      } else if ([file.pathExtension isEqualToString:@"h"]) {
+      if ([file.pathExtension isEqualToString:@"h"]) {
         [headers addObject:file];
       }
     }
     NSSet<NSString *> *known = [files setByAddingObjectsFromSet:folders];
+    BOOL wholeRoot = NO;   // a package's target with `path: "."`
+    for (NSDictionary *target in project[@"groupTree"][@"children"]) {
+      wholeRoot = wholeRoot || ([target[@"path"] isAbsolutePath] && [Real(target[@"path"]) isEqualToString:root]);
+    }
     for (NSString *folder in folders) {
-      List(folder, known, ![folder isEqualToString:root], derived, listings);
+      List(folder, known, wholeRoot || ![folder isEqualToString:root], derived, listings);
     }
     [mine unionSet:known];
     // Notes and logs come and go in the root, so it counts only if there are sources in it.
     NSPredicate *source = [NSPredicate predicateWithFormat:@"stringByDeletingLastPathComponent == %@ AND pathExtension == 'swift' AND NOT lastPathComponent BEGINSWITH 'Package'", root];
-    if (![files filteredSetUsingPredicate:source].count) {
+    if (!wholeRoot && ![files filteredSetUsingPredicate:source].count) {
       listings[root] = nil;
     }
-    for (NSString *name in Names(root)) {
-      if ([name hasPrefix:@"Package"] && ([name.pathExtension isEqualToString:@"swift"] || [name.pathExtension isEqualToString:@"resolved"])) {
-        NSString *file = [root stringByAppendingPathComponent:name];
-        contents[file] = Digest(file);
-      }
+    manifests[root] = Manifests(root);
+    for (NSString *file in [root stringsByAppendingPaths:manifests[root]]) {
+      contents[file] = Digest(file);
     }
     if ([[project[@"path"] pathExtension] isEqualToString:@"xcodeproj"]) {
       [containers addObject:Real(project[@"path"])];
@@ -242,9 +254,16 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
       } else {
         contents[file] = Digest(file);
       }
+      if ([name hasSuffix:@".xcscheme"]) {
+        NSXMLDocument *document = [[NSXMLDocument alloc] initWithContentsOfURL:[NSURL fileURLWithPath:file] options:0 error:nil];
+        for (NSXMLNode *reference in [document nodesForXPath:@"//TestPlanReference/@reference" error:nil]) {   // container:Some.xctestplan
+          NSString *plan = [container.stringByDeletingLastPathComponent stringByAppendingPathComponent:[reference.stringValue componentsSeparatedByString:@":"].lastObject];
+          contents[plan] = Digest(plan);
+        }
+      }
     }
   }
-  return @{ @"contents" : contents, @"listings" : listings, @"headers" : headers, @"known" : mine };
+  return @{ @"contents" : contents, @"listings" : listings, @"manifests" : manifests, @"headers" : headers, @"known" : mine };
 }
 
 - (NSString *)changedInProject:(BOOL)allowingNewSwift {
@@ -253,6 +272,12 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
   for (NSString *file in contents) {
     if (![contents[file] isEqual:Digest(file)]) {
       return [file.lastPathComponent stringByAppendingString:@" changed"];
+    }
+  }
+  NSDictionary<NSString *, NSArray *> *manifests = _state[@"project"][@"manifests"];
+  for (NSString *root in manifests) {
+    if (![Manifests(root) isEqual:manifests[root]]) {
+      return [root.lastPathComponent stringByAppendingString:@" has other manifests"];
     }
   }
   for (NSString *directory in listings) {
@@ -335,6 +360,12 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
       return @"a package has a plugin that runs in xcodebuild";
     }
   }
+  for (NSString *file in project[@"contents"]) {
+    if ([file.lastPathComponent hasPrefix:@"Package"] && [file.pathExtension isEqualToString:@"swift"] &&
+        [[NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil] containsString:@"gitInformation"]) {
+      return [file.lastPathComponent stringByAppendingString:@" asks for the state of git"];
+    }
+  }
   for (NSString *file in self.settingsFiles) {
     if ([[NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil] containsString:@"#include"]) {
       return [file.lastPathComponent stringByAppendingString:@" includes other files"];
@@ -362,16 +393,17 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
   }
   NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/");
   for (NSString *path in [[project[@"contents"] allKeys] arrayByAddingObjectsFromArray:[project[@"listings"] allKeys]]) {
-    // The build itself makes folders in the project file, and maybe its own in the project's.
-    BOOL itself = [derived hasPrefix:[path stringByAppendingString:@"/"]] || (project[@"listings"][path] && [path containsString:@".xcodeproj"]);
-    if (!itself && [Changed(path) compare:started] != NSOrderedAscending) {
+    // The build itself makes folders in the project file or .swiftpm, and maybe its own in the project's.
+    BOOL itself = [derived hasPrefix:[path stringByAppendingString:@"/"]] || (project[@"listings"][path] && ([path containsString:@".xcodeproj"] || [path containsString:@"/.swiftpm"]));
+    NSDate *changed = Changed(path);   // nil for a test plan that a scheme names in vain
+    if (!itself && changed && [changed compare:started] != NSOrderedAscending) {
       [self forget];
       return;
     }
   }
   NSString *products = _request[@"parameters"][@"arenaInfo"][@"buildProductsPath"] ?: @"";
   NSArray<NSString *> *testRuns = [Names(products) pathsMatchingExtensions:@[ @"xctestrun" ]];   // written by xcodebuild itself
-  NSDictionary *seen = @{ @"contents" : project[@"contents"], @"listings" : project[@"listings"] };
+  NSDictionary *seen = @{ @"contents" : project[@"contents"], @"listings" : project[@"listings"], @"manifests" : project[@"manifests"] };
   _state = @{ @"project" : seen, @"inputs" : [self inputsIn:project derived:derived], @"service" : SRServicePath(), @"serviceModified" : SRModified(SRServicePath()),
               @"products" : products, @"testRuns" : [products stringsByAppendingPaths:testRuns],
               @"unrepeatable" : [self unrepeatableIn:project] ?: @"" };
