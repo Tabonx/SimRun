@@ -37,7 +37,7 @@ skyroom quit MyApp                                                              
 
 | | |
 |---|---|
-| launch with other options, on another device, or it fails, crashes or you need its log | [reference/launch.md](reference/launch.md) |
+| other launch options or devices, it fails or crashes, its log, `lldb`, `leaks` | [reference/launch.md](reference/launch.md) |
 | build the app, or edited its code: `skyroom build`, `skyroom reload` | [reference/build.md](reference/build.md) |
 | run the project's unit or UI tests, or save a flow as a test: `skyroom test` | [reference/test.md](reference/test.md) |
 | need a screenshot, an animation (also slowed down or instant), a layer's color, the view hierarchy, or many states, devices and appearances before and after a change: `skyroom capture` | [reference/look.md](reference/look.md) |

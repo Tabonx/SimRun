@@ -13,8 +13,6 @@
 - **`skyroom logs MyApp`** shows what the app prints and what it writes with `NSLog`, `Logger` and `os_log`, at every level and with
   private values, also after it has exited, and then why it did. The frameworks' own messages are left out: launch the app with
   `OS_ACTIVITY_DT_MODE=1` in the environment for them, and with `OS_ACTIVITY_MODE=debug` too for the level debug.
-- **To profile an app,** record with `xcrun xctrace record --template 'Time Profiler' --all-processes --time-limit 10s` and look
-  at its process. `--attach` finds no app in SkyRoom, neither by pid nor by name.
 - **`skyroom crash MyApp`** says again why it crashed last, with the backtrace.
 - **`--json`** works with every command. Exit statuses: 0 done, 1 script failed, 2 wrong arguments, 3 SkyRoom isn't running,
   4 no such app, 5 timed out, 6 the app exited or crashed, 7 it couldn't be started, 8 the change needs a relaunch.
@@ -36,6 +34,22 @@ build in a SkyRoom checkout, it may be old: `skyroom status` shows which SkyRoom
 - A copy of a Debug app still loads its Swift packages from the build it was copied from. To run an older copy, start it
   with `DYLD_FRAMEWORK_PATH=/full/path/to/copy/MyApp.app/Frameworks skyroom run …`.
 - `--sandbox` keeps the app out of the Mac's files, `/tmp` too. Use it for code you don't trust.
+
+## Debuggers and profilers
+
+An app is an ordinary process of the Mac: `lldb`, `sample` and `leaks` take the pid that `run --detach` prints. By name they also
+find SkyRoom's helpers and other agents' apps.
+
+- **While lldb holds the app,** scripts time out as if it hung, and a screenshot is the last picture. Look and let go:
+  `lldb -p <pid> --batch -o "bt all" -o detach`.
+- **A crash stays with lldb.** SkyRoom lists the app as running, and `skyroom crash` has nothing. Detach before you
+  quit it, or it can't be launched again.
+- **To stop an app before its code runs,** start `lldb -n MyApp -w` in the background, then `SKYROOM_TEMPLATES=0 skyroom run …`
+  with a `--timeout` that covers the time you hold it. lldb can't launch the app itself.
+- **`leaks <pid>`** exits with 1 for nearly any app, as the system leaks too: search for your classes. "Not debuggable" does no
+  harm. `SKYROOM_TEMPLATES=0 MallocStackLogging=1 skyroom run …` adds where each leak was allocated.
+- **Instruments:** `xcrun xctrace record --template 'Time Profiler' --all-processes --time-limit 10s`, then look at the app's
+  process. `--attach` finds no app in SkyRoom.
 
 ## Limits
 
