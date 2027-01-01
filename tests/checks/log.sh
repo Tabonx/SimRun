@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: covers=src/host/skyroomd/server/detached.m,src/sim/shims/app/system/oslog.m,src/log/,tests/oslog/,tests/apps/mactest/
+# check: macos covers=src/host/skyroomd/server/detached.m,src/sim/shims/app/system/oslog.m,src/log/,tests/oslog/,tests/apps/mactest/
 # What an app prints is in its log at once, though the log is a file and the app never flushes. What it writes with Logger, os_log
 # and NSLog is there too, all of it once.
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }

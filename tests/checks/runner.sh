@@ -2,7 +2,7 @@
 # check: any-runtime
 # check: covers=tests/check.py
 # tests/check.py itself, in a checkout with checks of its own and a skyroom that does nothing.
-import os, re, shutil, subprocess, sys, unittest, unittest.mock
+import json, os, re, shutil, signal, subprocess, sys, time, unittest, unittest.mock
 
 sys.path.insert(0, os.path.join(os.environ['ROOT'], 'tests'))
 import check
@@ -10,8 +10,8 @@ import check
 ROOT = os.path.join(os.environ['TMP'], 'checkout')
 MEET = 'touch $ROOT/{0}; until [[ -e $ROOT/{1} ]]; do sleep 0.05; done\n'
 CHECKS = {
-    'left': '# check: timeout=20 covers=src/pair\n' + MEET.format('left', 'right'),
-    'right': '# check: timeout=20 covers=src/pair\n' + MEET.format('right', 'left'),
+    'left': '# check: macos timeout=20 covers=src/pair\n' + MEET.format('left', 'right'),
+    'right': '# check: macos timeout=20 covers=src/pair\n' + MEET.format('right', 'left'),
     'broken': '# check: covers=src/broken\necho the reason; exit 3\n',
     'flaky': """#!/usr/bin/env python3\n# check: covers=src/flaky
 import os, subprocess, unittest
@@ -58,11 +58,13 @@ class Runner(unittest.TestCase):
         git('update-ref', 'HEAD', base)
         git('update-ref', 'refs/remotes/origin/main', base)
 
+    def command(self, *args, setup='', root=ROOT):
+        # slots and a turn of its own, for this check already has one of the Mac's
+        run = f'import check, sys; check.SLOTS_DIR = {ROOT + "/build/slots"!r}; check.MAC_APPS = {ROOT + "/build/mac-apps"!r}; {setup}\nsys.exit(check.main())'
+        return dict(args=[sys.executable, '-B', '-c', run, *args], env=dict(os.environ, PYTHONPATH=os.path.join(root, 'tests')), cwd=root, text=True)
+
     def check(self, *args, setup='', stdin=None):
-        # slots of its own, for this check already has one of the Mac's
-        run = f'import check, sys; check.SLOTS_DIR = {ROOT + "/build/slots"!r}; {setup}\nsys.exit(check.main())'
-        done = subprocess.run([sys.executable, '-B', '-c', run, *args], env=dict(os.environ, PYTHONPATH=os.path.join(ROOT, 'tests')),
-                              cwd=ROOT, capture_output=True, text=True, timeout=60, input=stdin)
+        done = subprocess.run(**self.command(*args, setup=setup), capture_output=True, timeout=60, input=stdin)
         return done.returncode, (done.stdout + done.stderr).replace('reach SkyRoom', 'reach it')   # or a failure here would be undecided
 
     def test_changed_paths_choose_the_checks(self):
@@ -212,6 +214,77 @@ esac
         named = re.findall(r'everything in (build/failed-checks/broken/.*)/', self.check('--repeat', '25', 'broken')[1])
         self.assertEqual(len(named), 25)
         self.assertEqual([d for d in named if not os.path.exists(os.path.join(ROOT, d, 'output.log'))], [])
+
+    def other_checkout(self, **scripts):
+        """Another checkout with these checks, and a run of them that leaves nothing in /tmp when it is killed."""
+        other = ROOT + '-other'
+        shutil.copytree(ROOT, other, symlinks=True)
+        self.addCleanup(shutil.rmtree, other)
+        for name, script in scripts.items():
+            write(f'{other}/tests/checks/{name}.sh', script)
+        setup = f"make = check.tempfile.mkdtemp; check.tempfile.mkdtemp = lambda **k: make(dir={other + '/build'!r})"
+        return other, subprocess.Popen(**self.command('-j', '1', *scripts, setup=setup, root=other), stdout=subprocess.DEVNULL)
+
+    def wait_for(self, path, run):
+        while not os.path.exists(path):
+            self.assertIsNone(run.poll())
+            time.sleep(0.05)
+
+    def test_macos_apps_of_two_runs_wait_for_each_other(self):
+        other, first = self.other_checkout(mac='# check: macos\necho $$ > $ROOT/pid.new; mv $ROOT/pid.new $ROOT/pid; exec sleep 60\n')
+        write('tests/checks/mac.sh', '# check: macos\ntouch $ROOT/started\n')
+        write('build/check-times.json', '{"mac": 2, "doc-links": 1}')
+        with first:
+            self.wait_for(f'{other}/pid', first)
+            with open(f'{other}/pid') as f:
+                self.addCleanup(os.kill, int(f.read()), signal.SIGKILL)
+            start = time.monotonic()
+            with subprocess.Popen(**self.command('mac', 'doc-links', '-j', '1'), stdout=subprocess.PIPE) as second:
+                output = ''
+                for line in second.stdout:
+                    output += line
+                    if 'ok    doc-links' in output and 'wait for' in output:
+                        break
+                time.sleep(2)
+                waited = time.monotonic() - start
+                started = os.path.exists(os.path.join(ROOT, 'started'))
+                first.kill()
+                output += second.stdout.read()
+        self.assertFalse(started, output)
+        self.assertEqual(second.returncode, 0, output)
+        self.assertEqual(re.findall('.* wait for .*', output), [f'the checks that start macOS apps wait for those of {other}'])
+        self.assertLess(float(re.search(r'(?m)^ok +mac +([.\d]+) s', output)[1]), waited)
+
+    def test_a_run_gives_up_its_turn_before_it_ends(self):
+        write('build/check-times.json', '{"mac": 2, "right": 1}')
+        other, first = self.other_checkout(mac='# check: macos\n', right='touch $ROOT/started; until [[ -e $ROOT/go ]]; do sleep 0.05; done\n')
+        write('tests/checks/mac.sh', '# check: macos\n')
+        with first:
+            try:
+                self.wait_for(f'{other}/started', first)
+                self.assertEqual(self.check('mac')[0], 0)
+            finally:
+                write(f'{other}/go', '')
+
+    def test_the_longest_checks_start_first(self):
+        names = ['left', 'doc-links', 'mac', 'other', 'right', 'last']
+        for name in names:
+            write(f'tests/checks/{name}.sh', f"# check: {'' if name == 'doc-links' else 'macos'}\n")
+        write('build/check-times.json', json.dumps({name: 9 - n for n, name in enumerate(names)}))
+        status, output = self.check('-j', '1', *names)
+        self.assertEqual(status, 0, output)
+        self.assertEqual(re.findall(r'(?m)^ok +(\S+)', output), names)
+        self.assertEqual(self.check('-l', '--no-mac', *names), (0, 'doc-links\n'))
+
+    def test_a_check_says_that_it_starts_a_macos_app(self):
+        for option, script in ('', 'left'), ('own-server', 'right'):
+            script_text = f'# check: {option}\nmkdir -p $SKYROOM_DATA/Containers/Data/Mac/Profiles/com.example.app/$PROFILE\n'
+            write(f'tests/checks/{script}.sh', script_text)
+            status, output = self.check(script)
+            self.assertEqual(status, 1, output)
+            self.assertRegex(output, rf'(?m)^FAIL  {script}: it starts a macOS app and has no option macos')
+            write(f'tests/checks/{script}.sh', script_text.replace('check:', 'check: macos'))
+            self.assertEqual(self.check(script)[0], 0)
 
     def flaky(self):
         with open(os.path.join(ROOT, 'build/flaky-checks.log')) as f:

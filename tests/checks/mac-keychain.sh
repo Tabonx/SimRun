@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: any-runtime
+# check: any-runtime macos
 # check: covers=src/keychain/,include/keychain.h,src/mac/mac.m,tests/apps/mactest/
 # A macOS app has both keychains of macOS in its profile, and never the user's (docs/keychain.md).
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }

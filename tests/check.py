@@ -13,10 +13,11 @@ SKIP = 77
 UNDECIDED = 'UNDECIDED'   # neither passed nor failed: SkyRoom didn't answer
 UNREACHABLE = re.compile(r"(cannot|can't) reach SkyRoom")   # src/host/skyroom/client.m, src/sim/shims/xctest/daemon.m
 ANSWER_TIME = 60   # of a skyroom command
-KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 'slow', 'any-runtime', 'covers'}
+KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 'slow', 'any-runtime', 'macos', 'covers'}
 CHUNK = 8   # tests of one Python class that run in one go
 SLOTS = max(2, min(os.cpu_count() or 4, os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 31))   # checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/skyroom-check-slots'
+MAC_APPS = '/tmp/skyroom-check-mac-apps'   # locked by the run whose checks may start macOS apps, and names its checkout
 TIMED_OUT = 'timed out'
 NOT_STOPPED = '`skyroom stop` took too long'
 KEPT = 20   # failures of one check, or of one of its parts, whose files stay
@@ -87,7 +88,7 @@ class Check:
             return [self]
         classes = self.classes() if parts == 'classes' else {}
         names = list(classes) or parts.split(',')
-        unknown = {p for option in ('slow', 'any-runtime', 'own-server') for p in self.parts_with(option)} | {p for p, _ in self.covers if p}
+        unknown = {p for option in ('slow', 'any-runtime', 'own-server', 'macos') for p in self.parts_with(option)} | {p for p, _ in self.covers if p}
         unknown -= set(names)
         if unknown:
             raise SystemExit(f'{self.path}: there is no part {", ".join(sorted(unknown))}')
@@ -183,6 +184,35 @@ class Server:
             pid = re.search(r'"pid" : (\d+)', read(report))
             if pid and pid[1] in crashed:
                 os.remove(report)
+
+
+class MacApps:
+    """The turn to start macOS apps, which one run on this Mac has at a time, for as long as one of its checks does."""
+
+    def __init__(self):
+        self.file, self.users, self.told = open(MAC_APPS, 'a+', encoding='utf-8'), 0, ''
+
+    def take(self):
+        if not self.users:
+            try:
+                fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                self.file.seek(0)
+                holder = self.file.read()
+                if holder not in ('', self.told):
+                    print(f'the checks that start macOS apps wait for those of {holder}', flush=True)
+                    self.told = holder
+                return False
+            self.file.truncate(0)
+            self.file.write(ROOT)
+            self.file.flush()
+        self.users += 1
+        return True
+
+    def leave(self):
+        self.users -= 1
+        if not self.users:
+            fcntl.flock(self.file, fcntl.LOCK_UN)
 
 
 class Runner:
@@ -290,6 +320,9 @@ class Runner:
         output = read(os.path.join(dir, 'output.log'))
         if result == 'FAIL' and why != TIMED_OUT and self.is_silent(output, read(os.path.join(dir, 'app.log'))):
             result = UNDECIDED
+        mac_apps = os.path.join(server.dir, 'data/Containers/Data/Mac', f'Profiles/*/check-{check.label}' if server is self.shared else '*')
+        if result == 'ok' and glob.glob(mac_apps) and not check.has('macos'):
+            result, why = 'FAIL', 'it starts a macOS app and has no option macos'
         if server is not self.shared:
             stopped, left = server.stop()
             server.forget_crashes()
@@ -455,6 +488,7 @@ def main():
     ap.add_argument('-c', '--changed', action='store_true', help='only those that the changes since origin/main can break')
     ap.add_argument('-f', '--files', type=argparse.FileType(), metavar='LIST', help='only those that a change of the files in this list can break, one on each line (- for standard input)')
     ap.add_argument('-s', '--slow', action='store_true', help='the slow ones too')
+    ap.add_argument('--no-mac', action='store_true', help='none of those that start macOS apps')
     ap.add_argument('-l', '--list', action='store_true', help='list the checks')
     args = ap.parse_args()
     checks = [Check(os.path.join(CHECKS, f)) for f in sorted(os.listdir(CHECKS)) if os.path.splitext(f)[1] in ('.js', '.sh')]
@@ -468,6 +502,8 @@ def main():
     elif not (args.slow or args.names or args.test):
         checks = [c for c in checks if not c.slow]
     checks = [c for c in checks if not args.names or any(n in (c.name, c.label) if n in known else n in c.label for n in args.names)]
+    if args.no_mac:
+        checks = [c for c in checks if not c.has('macos')]
     if args.test:
         python = [c for c in checks if c.tests]
         if checks and not python:
@@ -523,16 +559,33 @@ def main():
         results.append(ran)
         if ran[1] == 'FAIL':
             failed.append(ran[0])
-            # at once, in the same place of the pool
+            # at once, by the same worker
             if args.repeat == 1 and len(failed) <= FEW and attempt(ran[0].again())[1] in ('ok', 'skip'):
                 flaky.append(ran)
                 record_flaky(ran[0])
+
+    mac_apps, picking = MacApps(), threading.Lock()
+
+    def work(todo):
+        """Runs the first check that may run, until none is left."""
+        while todo and not runners[0].stopping:
+            with picking:
+                check = next((c for c in todo if not c.has('macos') or mac_apps.take()), None)
+                if check:
+                    todo.remove(check)
+            if not check:
+                time.sleep(0.3)
+                continue
+            run(check)   # raises if the run ends, which keeps the turn until SkyRoom has stopped too
+            if check.has('macos'):
+                with picking:
+                    mac_apps.leave()
 
     try:
         for round_ in rounds:
             with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
                 try:
-                    for f in concurrent.futures.as_completed([pool.submit(run, c) for c in round_]):
+                    for f in concurrent.futures.as_completed([pool.submit(work, round_) for _ in range(args.jobs)]):
                         f.result()
                 except BaseException:
                     pool.shutdown(wait=False, cancel_futures=True)

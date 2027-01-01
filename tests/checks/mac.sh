@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server=runs,alone parts=runs,refused,alone any-runtime
+# check: own-server=runs,alone parts=runs,refused,alone any-runtime macos
 # check: covers=src/mac/platform.m,src/mac/bundle.m,src/mac/mac,src/script/context.m,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/appinfo,src/host/skyroomd/apps/maccopy
 # check: covers=tests/apps/mactest/
 # A macOS app from `skyroom run` to its end, as an agent has it: what the commands answer, a crash, and what is refused (docs/macos.md).
