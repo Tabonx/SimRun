@@ -133,9 +133,6 @@ NSString *SRContainerOf(SRClaim *c) {
 
 // `skyroom profiles delete`: { id, deleted }, with the reasons as its error if it couldn't delete all of them.
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
-  if (!SRString(d, @"app")) {   // it would be the one app here whose .app is gone
-    return SRError(@"usage", @"whose profiles?");
-  }
   NSDictionary *err = nil;
   NSString *ident = [self identifierOf:SRString(d, @"app") error:&err];
   if (!ident) {

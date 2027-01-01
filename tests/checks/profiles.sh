@@ -12,7 +12,7 @@ start kept-running
 start again
 [[ $(skyroom profiles $APPS/SUI.app) == *": again (used "*" ago), kept-running (used "*" ago)" ]] || fail "when they were used: $(skyroom profiles $APPS/SUI.app)"
 defaults again "objc.send(d, 'setObject:forKey:', 'old', 'probe')"
-skyroom profiles delete "" again 2> $TMP/err; [[ $? == 2 && $(<$TMP/err) == *"whose profiles?"* ]] || fail "delete of no app: $(<$TMP/err)"
+skyroom profiles delete "" again 2> $TMP/err; [[ $? == 2 && $(<$TMP/err) == *"which app?"* ]] || fail "delete of no app: $(<$TMP/err)"
 [[ $(skyroom profiles list SUI) == *": again (used "* ]] || fail "profiles list: $(skyroom profiles list SUI 2>&1)"
 skyroom profiles delete SUI again && fail "deleted the data of a running app"
 skyroom quit SUI -p again

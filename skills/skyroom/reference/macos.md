@@ -12,7 +12,7 @@ skyroom reload MyApp -p my-task                                           # afte
 
 - **Leave out `--clock` and `--device`.** They are for iOS apps, and so are all settings
   but the appearance. The error says so.
-- **A relaunch** keeps the data, but not the screen: go back to it.
+- **A relaunch** keeps the data, but not the screen: go back to it. `skyroom state` goes back to saved data: [repeat.md](repeat.md).
 - **What the app doesn't get:** an iCloud account, permissions, its extensions, sound. Everything it asks of these fails at once.
   Distributed notifications (`DistributedNotificationCenter`) never arrive, not even its own, and nothing says so.
   Darwin notifications with the app's own names stay in its profile: `notifyutil -p` from outside doesn't reach it.

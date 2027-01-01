@@ -5,9 +5,11 @@
 //   Container/                     the app's data container: files, preferences, cookies, web data
 //   iOS/Groups/<UUID>/             the app group containers it made
 //   iOS/Keychain.plist             the keychain items it added
-// The last two are apart from the container for every profile, so that a state fits all of them.
+// The last two are apart from the container for every profile, so that a state fits all of them. A macOS app has all its data in
+// the container.
 #import "server.h"
 #import "closed/closed.h"
+#include <libproc.h>
 #include <sys/clonefile.h>
 #include "keychain.h"
 #import "running/running.h"
@@ -15,6 +17,16 @@
 static BOOL Clone(NSString *from, NSString *to) {
   [NSFileManager.defaultManager createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
   return clonefile(from.fileSystemRepresentation, to.fileSystemRepresentation, CLONE_NOFOLLOW) == 0;
+}
+
+// To the app and the programs it has started.
+static void Signal(pid_t pid, int signal) {
+  kill(pid, signal);
+  pid_t started[256];
+  int count = proc_listchildpids(pid, started, sizeof started);
+  for (int i = 0; i < count && i < (int)(sizeof started / sizeof *started); i++) {
+    Signal(started[i], signal);
+  }
 }
 
 // An empty directory for a state to be put together in.
@@ -31,6 +43,9 @@ static NSString *Save(NSString *ident, NSString *profile, NSString *to) {
   }
   if (!Clone([SREnvironment containerPathForIdentifier:ident profile:profile], [to stringByAppendingPathComponent:@"Container"])) {
     return [NSString stringWithFormat:@"Can't clone the app's container: %s", strerror(errno)];
+  }
+  if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {
+    return nil;
   }
   if (!SRDiscard([to stringByAppendingPathComponent:@"Container/Library/SkyRoom/Shared"])) {
     return [NSString stringWithFormat:@"Can't leave the app groups out of its container: %s", strerror(errno)];
@@ -106,6 +121,9 @@ static NSString *RestoreIn(NSString *work, NSString *ident, NSString *profile, N
     return [NSString stringWithFormat:@"Can't %@: %s", from ? @"clone the saved container" : @"make an empty container", strerror(errno)];
   }
   NSMutableDictionary<NSString *, NSString *> *replacements = [@{ container: newContainer } mutableCopy];
+  if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {
+    return SRReplace(replacements, nil);
+  }
   NSString *part = [from stringByAppendingPathComponent:SRStatePart], *savedGroups = [part stringByAppendingPathComponent:@"Groups"];
   NSString *shared = [SREnvironment sharedDirectoryForIdentifier:ident profile:profile];
   NSString *newShared = profile ? [newContainer stringByAppendingString:[shared substringFromIndex:container.length]] : [work stringByAppendingPathComponent:SRStatePart];
@@ -171,7 +189,11 @@ static NSArray<NSString *> *Called(NSString *name) {
 
 // The app that is at a path, that a running one or one that ran is called, or that has data under this bundle ID.
 - (NSString *)identifierOf:(NSString *)app error:(NSDictionary **)err {
-  NSString *closed = app ? SRProblemWithPaths(@[ app ]) : nil;
+  if (!app) {   // it would be the one app here whose .app is gone
+    *err = SRError(@"usage", @"which app?");
+    return nil;
+  }
+  NSString *closed = SRProblemWithPaths(@[ app ]);
   if (closed) {
     *err = SRError(@"failed", @"%@", closed);
     return nil;
@@ -187,13 +209,13 @@ static NSArray<NSString *> *Called(NSString *name) {
   BOOL (^known)(NSString *) = ^(NSString *ident) {
     return (BOOL)([SREnvironment.containerIdentifiers containsObject:ident] || SRSavedStates(ident).count);
   };
-  NSString *mac = [SR_MAC_IDENTIFIER stringByAppendingString:app ?: @""];
-  if (!ran.count && app && known(app) != known(mac)) {
+  NSString *mac = [SR_MAC_IDENTIFIER stringByAppendingString:app];
+  if (!ran.count && known(app) != known(mac)) {
     return known(app) ? app : mac;
   }
   NSMutableOrderedSet<NSString *> *called = [ran mutableCopy];
-  [called addObjectsFromArray:Called(app ?: @"")];
-  [called addObjectsFromArray:ran.count ? @[] : @[ app ?: @"", mac ]];
+  [called addObjectsFromArray:Called(app)];
+  [called addObjectsFromArray:ran.count ? @[] : @[ app, mac ]];
   [called filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *ident, id bindings) {
     return known(ident);
   }]];
@@ -201,7 +223,7 @@ static NSArray<NSString *> *Called(NSString *name) {
   if (called.count == 1) {
     return called[0];
   }
-  *err = called.count ? SRError(@"ambiguous_app", @"\"%@\" is several apps: %@. Give a bundle ID", app, [called.array componentsJoinedByString:@", "])
+  *err = called.count ? SRError(@"ambiguous_app", @"\"%@\" is several apps: %@. Give its .app, or another of these", app, [called.array componentsJoinedByString:@", "])
                       : SRError(@"no_such_app", @"No app \"%@\" has any data here: give its bundle ID (skyroom profiles lists them), its .app or its name", app);
   return nil;
 }
@@ -209,7 +231,12 @@ static NSArray<NSString *> *Called(NSString *name) {
 // The app a request names, and the profile it means: that of the one instance there is, unless the request says.
 - (NSString *)identifierFor:(NSDictionary *)d profile:(NSString **)profile error:(NSDictionary **)err {
   NSString *app = SRString(d, @"app") ?: SRString(d, @"instance"), *given = SRString(d, @"profile");
-  if (!given && (!app.absolutePath || [d[@"do"] isEqual:@"save"] || [d[@"do"] isEqual:@"restore"])) {
+  if (!app && d[@"app"]) {   // an empty name isn't the app that runs
+    return [self identifierOf:nil error:err];
+  }
+  BOOL ofAll = [@[ @"list", @"delete" ] containsObject:SRString(d, @"do") ?: @""];   // the states of all its profiles
+  NSSet<NSString *> *running = given || ofAll ? [self identifiersRunningAs:app profile:given] : nil;
+  if (!given && !ofAll && (!app.absolutePath || [d[@"do"] isEqual:@"save"] || [d[@"do"] isEqual:@"restore"])) {
     NSDictionary *none = nil;
     SRRequest *ended = nil, *r = [self instanceToLookAt:app profile:nil ended:&ended error:&none];
     if ([none[@"code"] isEqual:@"ambiguous_app"]) {
@@ -221,7 +248,7 @@ static NSArray<NSString *> *Called(NSString *name) {
       return r.identifier;
     }
   }
-  NSString *ident = [self identifierOf:app error:err];
+  NSString *ident = running.count == 1 ? running.anyObject : [self identifierOf:app error:err];
   *profile = given && ident ? [SREnvironment profile:given of:ident] : *profile;
   return ident;
 }
@@ -241,22 +268,28 @@ static NSArray<NSString *> *Called(NSString *name) {
   return @{ @"states": states };
 }
 
+// Those of an iOS app are with cfprefsd, which writes them when it ends; simns starts it again when it is needed (docs/simns.md).
+- (void)letGoOfPreferencesOf:(NSString *)ident {
+  if (![ident hasPrefix:SR_MAC_IDENTIFIER]) {
+    [self stopSimDaemonsNamed:@"cfprefsd"];
+  }
+}
+
 - (NSDictionary *)saveState:(NSString *)name of:(NSString *)ident profile:(NSString *)profile {
   if (![NSFileManager.defaultManager fileExistsAtPath:[SREnvironment containerPathForIdentifier:ident profile:profile]]) {
     return SRError(@"failed", @"%@ has no data in profile %@", ident, profile ?: @"default");
   }
-  // An app that runs stands still meanwhile, so its files fit together as they would after a crash. Its preferences are
-  // with cfprefsd, which writes them when it ends; simns starts it again when it is needed (docs/simns.md).
+  // An app that runs stands still meanwhile, so its files fit together as they would after a crash.
   NSArray<SRRequest *> *running = [_runs.running filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, id bindings) {
     return [r isIn:profile of:ident] && !r.session.suspended;
   }]];
   for (SRRequest *r in running) {
-    kill(r.pid, SIGSTOP);
+    Signal(r.pid, SIGSTOP);
   }
-  [self stopSimDaemonsNamed:@"cfprefsd"];
+  [self letGoOfPreferencesOf:ident];
   NSString *new = NewState(), *problem = Save(ident, profile, new);
   for (SRRequest *r in running) {
-    kill(r.pid, SIGCONT);
+    Signal(r.pid, SIGCONT);
   }
   return [self keep:new problem:problem as:name of:ident profile:profile];
 }
@@ -274,17 +307,6 @@ static NSArray<NSString *> *Called(NSString *name) {
   return problem ? SRError(@"failed", @"%@", problem) : SRStateNamed(name, ident);
 }
 
-- (NSDictionary *)copyMacProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names {
-  for (NSString *name in names) {
-    NSString *to = [SREnvironment containerPathForIdentifier:ident profile:name];
-    if (!Clone([SREnvironment containerPathForIdentifier:ident profile:profile], to)) {
-      return SRError(@"failed", @"Can't copy profile %@: %s", profile, strerror(errno));
-    }
-    SRSetDisposable(to, YES);
-  }
-  return @{ @"id": ident };
-}
-
 // New profiles with the data of another, for `skyroom capture -p`.
 - (NSDictionary *)copyProfile:(NSString *)profile of:(NSString *)ident to:(NSArray<NSString *> *)names {
   if (access([SREnvironment containerPathForIdentifier:ident profile:profile].fileSystemRepresentation, F_OK)) {
@@ -292,10 +314,7 @@ static NSArray<NSString *> *Called(NSString *name) {
     none[@"error"] = [none[@"error"] stringByAppendingString:@". Without -p each run starts with no data, in a profile of its own"];
     return none;
   }
-  if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {   // all its data is in there, also the keychain, and the app itself writes its preferences
-    return [self copyMacProfile:profile of:ident to:names];
-  }
-  [self stopSimDaemonsNamed:@"cfprefsd"];   // it writes what it holds
+  [self letGoOfPreferencesOf:ident];
   NSString *state = NewState(), *problem = Save(ident, profile, state);
   for (NSString *name in names) {
     NSString *to = [SREnvironment containerPathForIdentifier:ident profile:name];
@@ -334,8 +353,8 @@ static NSArray<NSString *> *Called(NSString *name) {
     [client finish:[self listStatesOf:ident profile:SRString(d, @"profile")]];
     return;
   }
-  if ([ident hasPrefix:SR_MAC_IDENTIFIER]) {
-    [client finish:[self onlyForIOS:@"saving and restoring its data" app:ident]];
+  if (simulator && [ident hasPrefix:SR_MAC_IDENTIFIER]) {
+    [client finish:SRError(@"ios_only", @"%@ is a macOS app: what it has on this Mac can't be taken over. Run it, bring it where it should begin, and skyroom state save keeps that", ident)];
     return;
   }
   if (!name || [SREnvironment problemWithProfileName:name]) {   // as with a profile, it names a directory
@@ -380,6 +399,9 @@ static NSArray<NSString *> *Called(NSString *name) {
     [self scheduleIdleCheck];
     NSMutableDictionary *reply = [state mutableCopy];
     reply[@"profile"] = profile ?: @"default";
+    reply[@"launchID"] = [self->_runs.ended filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, id bindings) {
+      return [r isIn:profile of:ident];
+    }]].lastObject.launchID;
     [client finish:why ? SRError(@"failed", @"%@", why) : reply];
   }];
 }
@@ -389,7 +411,7 @@ static NSArray<NSString *> *Called(NSString *name) {
     return nil;
   }
   NSString *name = c.data[@"name"], *container = SRContainerOf(c);
-  [self stopSimDaemonsNamed:@"cfprefsd"];   // it has the app's preferences in memory
+  [self letGoOfPreferencesOf:c.identifier];
   BOOL disposable = access(container.fileSystemRepresentation, F_OK) || SRIsDisposable(container);
   NSString *why = Restore(c.identifier, c.profile, name ? [SRStatesOf(c.identifier) stringByAppendingPathComponent:name] : nil);
   SRSetDisposable(container, disposable);

@@ -45,7 +45,8 @@ const Command StateSaveCommand = {
   .name = @"state save",
   .does = @"save, restore and delete an app's data",
   .synopsis = @"[options] <app> <name>",
-  .help = @"Keep the app's data as it is now under this name: files, preferences, keychain, app groups. It takes no time and no space.",
+  .help = @"Keep the app's data as it is now under this name: files, preferences, keychain, app groups. It takes no time and no space. "
+           "What the app wrote elsewhere, such as in /tmp or through a file panel, isn't in it.",
   .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"the data of this profile" }),
   .least = 2,
   .most = 2,
@@ -55,7 +56,7 @@ const Command StateSaveCommand = {
 static int Restore(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSDictionary *s = Asked(@"restore", o, rest);
   if (o[@"relaunch"] && !s[@"error"]) {
-    return RelaunchApp(s[@"id"], s[@"profile"]);
+    return RelaunchApp(s[@"launchID"] ?: s[@"id"], s[@"profile"]);
   }
   return Report(s, [NSString stringWithFormat:@"%@'s data (profile %@) is as in %@ again", s[@"id"], s[@"profile"], s[@"name"]]);
 }

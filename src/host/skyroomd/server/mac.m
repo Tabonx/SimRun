@@ -33,7 +33,7 @@ BOOL SRHasTests(NSDictionary *run) {
 @implementation SRServer (Mac)
 - (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app {
   return SRError(@"ios_only", @"%@ is a macOS app, and %@ works only with iOS apps so far. What works: build, run, reload, relaunch, quit, list, logs, "
-                               "crash, profiles, set, pick, screenshot, inspect, capture, eval and test. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
+                               "crash, profiles, state, set, pick, screenshot, inspect, capture, eval and test. reference/macos.md of the skill (skyroom skill path) has the ways around the rest", app, what);
 }
 
 - (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d {

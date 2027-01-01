@@ -50,10 +50,8 @@ runs() {
   says "already running in profile default" "run"
 
   # what works only with iOS apps so far
-  skyroom state save MacTest kept > $TMP/out 2>&1 && fail "skyroom state works"
-  says "macOS app" "skyroom state"; says "iOS apps so far" "skyroom state"
   skyroom eval MacTest 'app.clock.now()' > $TMP/out 2>&1 && fail "app.clock.now() works"
-  says "iOS apps so far" "app.clock.now()"
+  says "macOS app" "app.clock.now()"; says "iOS apps so far" "app.clock.now()"
   skyroom screenshot MacTest $TMP/a.png > $TMP/out 2>&1 && [[ -s $TMP/a.png ]] || fail "screenshot"
   start -p other --device "iPhone 17" --clock 10 $app && fail "run with options of iOS"
   says "--clock" "run"; says "--device" "run"

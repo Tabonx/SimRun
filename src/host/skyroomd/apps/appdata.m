@@ -67,6 +67,9 @@ NSDictionary<NSString *, NSString *> *SRAppGroupsIn(NSString *directory, NSSet<N
   }
   NSString *container = [SREnvironment containerPathForIdentifier:identifier profile:profile];
   _container = [NSFileManager.defaultManager fileExistsAtPath:container] ? container : nil;
+  if ([identifier hasPrefix:SR_MAC_IDENTIFIER]) {   // it shares nothing
+    return self;
+  }
   _problem = SRProblemWithMakers(identifier, profile);
   NSSet *makers = SRMakersFor(identifier, profile);
   NSString *shared = [SREnvironment sharedDirectoryForIdentifier:identifier profile:profile];

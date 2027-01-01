@@ -372,6 +372,7 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name);   // 
 
 @interface SRServer (Lookup)
 - (NSArray<SRRequest *> *)runsNamed:(NSString *)spec;   // running and ended
+- (NSSet<NSString *> *)identifiersRunningAs:(NSString *)spec profile:(NSString *)profile;
 - (SRRequest *)runWithID:(NSString *)launchID;           // running or ended
 // The running one a request means, for the client to use it.
 - (SRRequest *)instanceFor:(NSDictionary *)d client:(SRClient *)client;   // nil: the client has been told why
