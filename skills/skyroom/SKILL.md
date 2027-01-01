@@ -58,6 +58,7 @@ e40 switch "Wi-Fi" value="on"
 e41 button "Mark as done, Buy milk" #todo.3
   e42 element "Show Details"
 (2 more off screen: app.snapshot({ all: true }) lists them)
+(15 more rows below: app.scrollTo(locator) gets there)
 ```
 
 These are the accessibility elements on screen, in reading order: ref, role, name (what VoiceOver reads), value,
@@ -67,8 +68,7 @@ list's row has new ones once it scrolls away or the list is reloaded.
 - **What is indented under a line** is inside it: `app.getByRole("dialog").getByRole("button", { name: "OK" })`. Under an element of an
   iOS app only this finds it, or `app.ref("e42")`.
 - **An alert, sheet or menu** hides what is behind it. `app.press("Escape")` closes a menu or a popover.
-- **Off screen** is no obstacle: actions scroll to their element. A far row of a long list may not exist yet:
-  `await app.scrollTo(app.getByText("Row 90"))`.
+- **Off screen** is no obstacle: actions scroll there. Rows that the last line counts don't exist yet.
 - **`app.snapshot({ diff: true })`** prints only what changed since the last one, for a long screen.
 
 ## Acting

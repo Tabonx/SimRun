@@ -105,6 +105,24 @@ static UIScrollView *SRScrollViewAround(UIView *touched, UIRectEdge edge, CGFloa
   return last;
 }
 
+// How many rows come before the first one on screen and after the last one. Not of other collection views: their cells can be beside each
+// other, or in a section that scrolls sideways.
+static NSDictionary *SRRowsBeyond(UIScrollView *s) {
+  UITableView *table = [s isKindOfClass:UITableView.class] ? (UITableView *)s : nil;
+  UICollectionView *list = [NSStringFromClass(s.class) hasSuffix:@"UpdateCoalescingCollectionView"] ? (UICollectionView *)s : nil;   // SwiftUI's List
+  NSArray<NSIndexPath *> *seen = [table ? table.indexPathsForVisibleRows : list.indexPathsForVisibleItems sortedArrayUsingSelector:@selector(compare:)];
+  if (!seen.count) {
+    return nil;
+  }
+  NSInteger before = seen.firstObject.item, after = -seen.lastObject.item - 1;
+  for (NSInteger i = 0, n = table ? table.numberOfSections : list.numberOfSections; i < n; i++) {
+    NSInteger rows = table ? [table numberOfRowsInSection:i] : [list numberOfItemsInSection:i];
+    before += i < seen.firstObject.section ? rows : 0;
+    after += i >= seen.lastObject.section ? rows : 0;
+  }
+  return @{ @"rowsAbove": @(before), @"rowsBelow": @(after) };
+}
+
 static NSMutableDictionary<NSNumber *, NSValue *> *gFingersDown;
 void SRCancelTouches(void) {
   [gFingersDown enumerateKeysAndObjectsUsingBlock:^(NSNumber *finger, NSValue *at, BOOL *stop) {
@@ -154,6 +172,26 @@ void SRInstallUIBindings(JSValue *native) {
       ((void (*)(id, SEL))objc_msgSend)(s, hide);
     }
     return SRToJS(@{ @"left": @(left), @"reserve": @(reserve) });
+  };
+  // beyond(): of what scrolls in the middle of the screen, where all its content is { left, right, top, bottom }, where it shows
+  // { seenTop, seenBottom }, how far it can go { above, below }, and how many rows a list has there { rowsAbove, rowsBelow }; undefined
+  // if nothing does. A text and a wheel are one element each, so it is what scrolls around them.
+  ui[@"beyond"] = ^JSValue *(void) {
+    CGRect screen = UIScreen.mainScreen.bounds;
+    UIView *touched = SRViewTouchedAt(CGPointMake(CGRectGetMidX(screen), CGRectGetMidY(screen)));
+    touched = SRAround(SRAround(touched, UIPickerView.class), UITextView.class);
+    CGFloat above, below;
+    UIScrollView *up = SRScrollViewAround(touched, UIRectEdgeTop, &above), *down = SRScrollViewAround(touched, UIRectEdgeBottom, &below);
+    UIScrollView *s = below ? down : up;
+    if (!s) {
+      return SRToJS(nil);
+    }
+    CGRect r = [s convertRect:(CGRect){ .size = s.contentSize } toView:nil], seen = [s convertRect:s.bounds toView:nil];
+    NSMutableDictionary *d = [@{ @"left": @(CGRectGetMinX(r)), @"right": @(CGRectGetMaxX(r)), @"top": @(CGRectGetMinY(r)), @"bottom": @(CGRectGetMaxY(r)),
+                                 @"seenTop": @(CGRectGetMinY(seen)), @"seenBottom": @(CGRectGetMaxY(seen)),
+                                 @"above": s == up ? @(above) : @0, @"below": @(below) } mutableCopy];
+    [d addEntriesFromDictionary:SRRowsBeyond(s)];
+    return SRToJS(d);
   };
   // key(usage, down): a key by its HID usage (page 7), e.g. 0x28 Return, 0xE3 left Command
   ui[@"key"] = ^JSValue *(uint32_t usage, BOOL down) {

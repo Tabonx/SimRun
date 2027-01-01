@@ -536,22 +536,41 @@ static void FindScrollable(NSView *view, NSMutableArray<NSScrollView *> *out) {
     FindScrollable(child, out);
   }
 }
-static NSArray *Scrollable(void) {
+// The parts of the key window that scroll up or down, the largest first.
+static NSArray<NSScrollView *> *ScrollableParts(void) {
   NSMutableArray<NSScrollView *> *found = [NSMutableArray array];
-  NSWindow *window = NSApp.keyWindow;
-  FindScrollable(window._borderView, found);
+  FindScrollable(NSApp.keyWindow._borderView, found);
   [found sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSScrollView *a, NSScrollView *b) {
     return [@(b.frame.size.width * b.frame.size.height) compare:@(a.frame.size.width * a.frame.size.height)];
   }];
+  return found;
+}
+// A rectangle in a view, in the coordinates that scripts use.
+static CGRect OnScreen(NSView *view, NSRect rect) {
+  NSRect r = [view.window convertRectToScreen:[view convertRect:rect toView:nil]];
   CGPoint origin = SRMacBounds().origin;
+  return CGRectMake(NSMinX(r) - origin.x, NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(r) - origin.y, r.size.width, r.size.height);
+}
+static NSArray *Scrollable(void) {
   NSMutableArray *points = [NSMutableArray array];
-  for (NSScrollView *scroll in found) {
-    NSRect seen = [window convertRectToScreen:[scroll convertRect:NSIntersectionRect(scroll.visibleRect, scroll.bounds) toView:nil]];
-    if (!NSIsEmptyRect(seen)) {
-      [points addObject:@[ @(NSMidX(seen) - origin.x), @(NSMaxY(NSScreen.screens.firstObject.frame) - NSMidY(seen) - origin.y) ]];
+  for (NSScrollView *scroll in ScrollableParts()) {
+    CGRect seen = OnScreen(scroll, NSIntersectionRect(scroll.visibleRect, scroll.bounds));
+    if (!CGRectIsEmpty(seen)) {
+      [points addObject:@[ @(CGRectGetMidX(seen)), @(CGRectGetMidY(seen)) ]];
     }
   }
   return points;
+}
+static NSDictionary *Beyond(void) {
+  NSScrollView *scroll = ScrollableParts().firstObject;
+  if (!scroll || [scroll.documentView isKindOfClass:NSTableView.class] || [scroll.documentView isKindOfClass:NSText.class]) {
+    return nil;
+  }
+  CGRect r = OnScreen(scroll.documentView, scroll.documentView.bounds), seen = OnScreen(scroll, scroll.bounds);
+  NSRect end;
+  return @{ @"left": @(CGRectGetMinX(r)), @"right": @(CGRectGetMaxX(r)), @"top": @(CGRectGetMinY(r)), @"bottom": @(CGRectGetMaxY(r)),
+            @"seenTop": @(CGRectGetMinY(seen)), @"seenBottom": @(CGRectGetMaxY(seen)),
+            @"above": @(Left(scroll.contentView, @"top", &end)), @"below": @(Left(scroll.contentView, @"bottom", &end)) };
 }
 
 void SRMacInstallInput(JSValue *ui) {
@@ -602,6 +621,12 @@ void SRMacInstallInput(JSValue *ui) {
   // scrollable(): the middle of each part of the key window that scrolls up or down, the largest first
   ui[@"scrollable"] = ^JSValue *(void) {
     return SRToJS(Scrollable());
+  };
+  // beyond(): of the largest part of the key window that scrolls up or down, where all its content is { left, right, top,
+  // bottom }, where it shows { seenTop, seenBottom } and how far it can go { above, below }; undefined if nothing does. Not of a table,
+  // whose header has the rows, nor of a text, which is one element.
+  ui[@"beyond"] = ^JSValue *(void) {
+    return SRToJS(Beyond());
   };
   // nothing(): why nothing came of the last input, or undefined
   ui[@"nothing"] = ^JSValue *(void) {

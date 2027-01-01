@@ -46,8 +46,10 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
   What is in the columns of an `NSBrowser` has other refs in each snapshot: find it with a locator.
 - **Parts:** the lines indented under an element are other things to tap within it, which the app merged into one
   element: a card and the button on it. `app.ref("e41").getByRole("button")` finds them. A part without a label is named after its accessibility action.
-- **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen:
-  `app.scrollTo(locator)` gets there, `app.scrollToEnd()` to the end.
+- **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen. The last lines say so for
+  what scrolls in the middle of the screen, in a macOS app for the largest part of the key window that scrolls: `(15 more rows below: …)`,
+  or `(it scrolls on below, past what is listed: …)` where rows can't be counted. `app.scrollTo(locator)` gets there,
+  `app.scrollToEnd()` to the end.
 - **Back:** the back button is named after the previous screen or just "Back". Its id is always `BackButton`.
 - **Between two pages:** during a transition both can be in the tree, so assert on the destination after navigating.
 - **Diff:** with `diff: true`, only the elements that are new (`+`) or different (`~`) since the last snapshot, then
