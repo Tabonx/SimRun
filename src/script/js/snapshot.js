@@ -270,7 +270,11 @@ internal.snapshot = async ({ all = false, diff = false, menuBar = false } = {}) 
     return layOut(await internal.collect({ menuBar }), internal.describe).join('\n') || '(no menu bar)';
   }
   await internal.poll(async () => ({ done: !native.ui.transitioning() && !native.ui.handlingInput() }), 2000, 16);
-  const elements = await internal.collect();
+  let elements = await internal.collect();
+  // at most 50 times: one that loads itself again and again is empty for a moment each time
+  for (let i = 0; i < 50 && await new Promise(resolve => native.web.filling(() => resolve(true)) || resolve(false)); i++) {
+    elements = await internal.collect();
+  }
   const onScreen = e => e.visible && { ...e, parts: e.parts?.filter(part => part.visible) };
   const shown = withOwnActions(all ? elements : elements.map(onScreen).filter(Boolean));
   const now = new Map(internal.withParts(shown).map(e => [e.ref, internal.describe(e)]));

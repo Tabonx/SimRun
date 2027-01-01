@@ -1,8 +1,8 @@
 // webpage.js — what is on a web page. Its accessibility tree is in WebKit's own process, out of an app's reach, so
 // web.m runs this function in the page instead (in a JavaScript world of its own: the page can't see it).
 //
-// Returns as JSON where on the page the view begins, on which sides the page has a scroller, and the elements a screen
-// reader would stop at: { x, y, right, bottom, elements: [{ n, role, name, value, id, picks, states, box, seen }] }, in the
+// Returns as JSON where on the page the view begins, on which sides the page has a scroller, whether it is empty but may still be filled, and
+// the elements a screen reader would stop at: { x, y, right, bottom, filling, elements: [{ n, role, name, value, id, picks, states, box, seen }] }, in the
 // page's points. `seen` is the part of the box that what it scrolls in doesn't cut off, and `picks` is true of a field for a
 // date or a time. n names the DOM node for as long as it exists. With `act`, clicks the element with that n, scrolls it
 // into view, tells whether it is a field that is only read, or at which of the points, in parts of its box, it takes a click ("reach").
@@ -232,7 +232,10 @@ const read = (n, act, ...more) => {
   }
   const view = globalThis.visualViewport, root = document.documentElement;
   const scrolls = (axis, length, seen) => length > Math.ceil(seen) && ![root, document.body].some(e => e && getComputedStyle(e)[`overflow${axis}`] === 'hidden');
-  return JSON.stringify({ x: view.pageLeft, y: view.pageTop, elements: out,
+  // whether it is empty only for a moment yet, and a framework may still fill it
+  const isEmpty = !out.length && ![...document.querySelectorAll('img, svg, canvas, video, iframe, object, embed')].some(e => e.getBoundingClientRect().width);
+  nodes.emptySince = isEmpty ? nodes.emptySince ?? Date.now() : null;
+  return JSON.stringify({ x: view.pageLeft, y: view.pageTop, elements: out, filling: isEmpty && Date.now() - nodes.emptySince < 2000,
                           right: scrolls('Y', root?.scrollHeight, view.height), bottom: scrolls('X', root?.scrollWidth, view.width) });
 };
 internal.webpageSource = `(${read})`;
