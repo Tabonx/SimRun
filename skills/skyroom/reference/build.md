@@ -18,5 +18,6 @@ views that were added or removed.
 - **A change that can't be reloaded** (a stored property in a model, an asset, a string catalog) is then built, and the app
   starts again. The output says why. Go back to your screen in the app.
 - **Status 1:** the code doesn't compile. **Status 8:** the change needs a build, and the app isn't from `skyroom build`.
-- **Reloading doesn't replace the build.** Run `skyroom build` and the tests before you call the change done.
+- **Reloading doesn't replace the build.** `skyroom relaunch` starts the build, without what you have reloaded since. So run
+  `skyroom build` before it, and with the tests before you call the change done.
 - **A new file in a new folder** has to be named once: `skyroom reload MyApp Sources/New/View.swift Sources/Edited.swift`.

@@ -56,8 +56,9 @@ It opens offline beside the PNGs. Arrows step through changes and holding Space 
 
 Look at `/tmp/after/sheet.png` (many pictures: `sheet-1.png` and so on). The output lists the texts and the places that
 changed, with a picture of each. With `--against` it exits 1 if anything changed,
-also what you meant to change. Without `-f` it takes the first screen. Each state starts with no data, or with a copy of what a
-profile has (`-p signed-in`). `--only 'menu*'` takes some. `--replay` keeps online content the same.
+also what you meant to change. Without `-f` it takes the first screen. Each picture has a run of its own, which starts with
+no data. `-p signed-in` starts it with a copy of what that profile has, so leave out a name that is new. `--only 'menu*'`
+takes some. `--replay` keeps online content the same.
 
 After a change to the app's icon, `--icons` takes the primary and the alternate icons as the Home Screen shows them, each in the
 default, dark, clear and tinted look:

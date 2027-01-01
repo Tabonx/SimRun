@@ -78,6 +78,9 @@ skyroom build build-for-testing -scheme MyApp -destination 'platform=macOS' -der
 - **UI tests** can use the mouse, the trackpad, the keyboard, all menus and take screenshots. A drop outside of the app's windows, minimizing a window, showing a
   file in Finder and a second app at the same time fail with an error. `MenuBarExtra` and what is in a web page aren't found. A row far down in a `List` has no place
   yet: swipe to it before the click. `xcodebuild test` runs the rest on the user's screen, with the user's mouse and keyboard, so ask first.
+- **UI tests see other names than a snapshot,** those of macOS. A SwiftUI `Table` or `List` is one of `app.outlines`, with `outlineRows`:
+  click a text in a row, `app.outlines.staticTexts["Lunch"]`. A text field in a `Form` has no name, so give it an
+  `.accessibilityIdentifier("…")`. `print(app.windows.firstMatch.debugDescription)` in a test shows the rest, with `skyroom test -v --only`.
 - **Files:** the tests can't change the project, so a missing reference image isn't recorded. In Documents, Desktop, Downloads or iCloud
   Drive they can't read it either, and tests built there run only from an `.xctestrun` file.
 - **`--clock`, `--replay` and `--window`** don't work.

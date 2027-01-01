@@ -29,6 +29,7 @@ chmod 555 $trash
 skyroom profiles delete SUI again 2> $TMP/err && fail "said it deleted what it couldn't"
 [[ $(profiles) == *again* ]] || fail "not deleted, but gone: $(profiles)"
 skyroom state save SUI kept -p again > /dev/null || fail "save"
+[[ $(skyroom state list SUI -p AGAIN) == *" kept "* && -z $(skyroom state list SUI -p other) ]] || fail "the states of a profile: $(skyroom state list SUI)"
 skyroom state delete SUI kept 2> $TMP/err && fail "said it deleted a state it couldn't"
 chmod 755 $trash
 data=$SKYROOM_DATA/Containers/Data

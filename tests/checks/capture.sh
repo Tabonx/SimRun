@@ -109,7 +109,7 @@ skyroom quit SUI
 echo "export default { a: async () => console.log(String(objc.send(objc.send('NSUserDefaults', 'standardUserDefaults'), 'stringForKey:', 'user'))) }" > user.js
 capture -o four -f user.js -p signed-in $APPS/SUI.app && grep -q me $TMP/out || fail "the data of a profile"
 capture -o none -f user.js -p signed-out $APPS/SUI.app
-grep -q 'no profile "signed-out". It has:.* signed-in' $TMP/out || fail "a profile there is not: $(cat $TMP/out)"
+grep -q 'no profile "signed-out". It has:.* signed-in\. Without -p' $TMP/out || fail "a profile there is not: $(cat $TMP/out)"
 [[ $(skyroom profiles $APPS/SUI.app) == *": signed-in (used "*" ago)" ]] || fail "left: $(skyroom profiles $APPS/SUI.app)"
 
 echo "({ a: async () => { await sleep(60000) } })" > slow.js
