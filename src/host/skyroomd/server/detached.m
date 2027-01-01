@@ -467,7 +467,8 @@ static void AnswerScript(NSString *json, NSString *cwd, SRSession *session, SRSc
   }
   NSString *source = d[@"source"];
   double timeout = SRSeconds(d, @"timeout", 60);
-  uint32_t flags = ([d[@"snapshot"] isEqual:@YES] ? SR_SCRIPT_FLAG_SNAPSHOT : 0) | ([d[@"json"] isEqual:@YES] ? SR_SCRIPT_FLAG_JSON : 0);
+  uint32_t flags = ([d[@"snapshot"] isEqual:@YES] ? SR_SCRIPT_FLAG_SNAPSHOT : 0) | ([d[@"json"] isEqual:@YES] ? SR_SCRIPT_FLAG_JSON : 0) |
+                   ([d[@"troubles"] isEqual:@YES] ? SR_SCRIPT_FLAG_TROUBLES : 0);
   __block SRScriptRun *run = nil;
   __block BOOL over = NO, timedOut = NO;
   __block SRRecorder *recorder = nil;

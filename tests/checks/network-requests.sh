@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: covers=src/sim/shims/app/http/,src/sim/shims/app/script/network.m,src/script/js/network.js
+# check: covers=src/log/,src/sim/shims/app/http/,src/sim/shims/app/script/network.m,src/script/js/network.js
 # app.network.requests() lists the requests of an app that was launched as usual, before any script ran.
 python3 $ROOT/tests/net/server.py > $TMP/server &
 trap "kill $!; skyroom quit NetTest -p $PROFILE" EXIT
@@ -98,3 +98,16 @@ try {
 }
 expect(refused).toMatch(/^route needs/);
 JS
+
+# skyroom eval tells what failed since the last script, once
+told() {   # <script>
+  skyroom eval NetTest -p $PROFILE "const load = (url, how = 'load:') => objc.send('Net', how, '$url' + url); $1" 2>&1 > /dev/null
+}
+told 1 > /dev/null
+load="load('/broken'); load('/broken'); await app.waitForIdle()"
+[[ $(told $load) == "warning: a request of the app failed with status 500: GET $url/broken (2 times)" ]] || fail "a request that failed: $(told $load)"
+quiet=$(told "load('/fine'); objc.send('Net', 'load:', 'http://me:secret@${url#http://}/auth'); await app.waitForIdle(); app.route('**/broken', { status: 500 }); $load; app.unroute(); app.network.setOffline(true); load('/off'); await sleep(300); app.network.setOffline(false)")
+[[ -z $quiet ]] || fail "what the script did itself: $quiet"
+complaints=$(told "objc.send('Net', 'complain:', 5)")
+[[ $(grep -c '^warning: the app logged an error: \[com.example.net:test\] number [0-2] 🧨*…$' <<< $complaints) == 3 && $complaints == *"and 2 more errors, see \`skyroom logs\`" ]] ||
+  fail "what the app logged: $complaints"

@@ -5,6 +5,7 @@
 // modules share with each other and with this file (formatValue, formatError, afterScript, run). Neither is a global:
 // scripts see only what js/app.js installs (app, expect, objc) and the timers and console set up here.
 #include <dlfcn.h>
+#include "../log/log.h"
 #include "platform.h"
 #include "script.h"
 #include "protocol.h"
@@ -406,6 +407,14 @@ static JSContext *SRContext(void) {
   }
 }
 
+- (void)tellTroubles {
+  if ((_flags & SR_SCRIPT_FLAG_TROUBLES) && !(_cancelled && !_cancelReason)) {
+    for (NSString *line in SRLogTakeTroubles()) {
+      _emit(SR_SCRIPT_WARNING, line);
+    }
+  }
+}
+
 // The script's outcome, after what the screen looks like once the UI has settled if that was asked for. The snapshot is
 // a script of its own: this one may have been cancelled.
 - (void)end:(uint32_t)kind text:(NSString *)text {
@@ -414,6 +423,7 @@ static JSContext *SRContext(void) {
   void (^emit)(uint32_t, NSString *) = _emit;
   JSValue *printed = _printed;
   if (!(_flags & SR_SCRIPT_FLAG_SNAPSHOT) || (_cancelled && !_cancelReason)) {
+    [self tellTroubles];
     emit(kind, text);
     return;
   }
@@ -426,9 +436,11 @@ static JSContext *SRContext(void) {
         if (snapshot.isString) {
           emit(SR_SCRIPT_SNAPSHOT, [snapshot toString]);
         }
+        [self tellTroubles];
         emit(kind, text);
       } else:^(JSValue *e) {
         emit(SR_SCRIPT_SNAPSHOT, [NSString stringWithFormat:@"(no snapshot: %@)", [e toString]]);
+        [self tellTroubles];
         emit(kind, text);
       }];
     }];

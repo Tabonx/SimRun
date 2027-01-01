@@ -90,6 +90,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
   @objc static func log(_ value: String) {
     Logger(subsystem: "com.example.skyroom.mactest", category: "probe").debug("by Logger with \(value)")
   }
+  @objc static func complain(_ times: Int) {
+    let log = Logger(subsystem: "com.example.skyroom.mactest", category: "chyby v síti")
+    log.error("the cause")
+    for _ in 0..<times { log.error("it went wrong") }
+  }
   static var refusesToQuit = false
   static var kept: [Any] = []
 

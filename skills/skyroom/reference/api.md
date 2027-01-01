@@ -15,6 +15,9 @@ skyroom eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [--json] [<
   value it returns; a last `app.snapshot()` needs no `return`. With `--snapshot`, the screen follows as
   text once the UI has settled, under the heading "Snapshot after the script:", or "Snapshot after the script failed:". If the
   script has printed its last snapshot itself, only what has changed since follows, or nothing.
+- **What went wrong in the app** since the last script follows as warnings on stderr: errors and faults that it or a library in it logged
+  with `Logger` or `os_log`, and in an iOS app requests that failed or got a status from 400 on. Not what it only printed or wrote
+  with `NSLog`, nor what a script or a recording answered.
 - **With `--json`:** one object with `value`, `console`, `warnings`, `snapshot` and, if it failed, `error`.
 - **Time limit:** `--timeout` seconds, 60 by default, 0 for none. A script that runs 10 s without an `await` is stopped
   sooner, as the app stands still meanwhile. The app goes on after either.
