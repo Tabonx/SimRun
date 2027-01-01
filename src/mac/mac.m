@@ -68,6 +68,7 @@ __attribute__((constructor)) static void Start(void) {
     HoldAssertions();
     LeaveOutPasswords();
     SRMacStartSettings();
+    SRMacKnowItself();
     SRMacLoadItself();
     SRMacRefuseWhatLeaves();
     SRMacTakePanels();

@@ -15,6 +15,7 @@
 //   focus.m      which of its windows is key
 //   ticks.m      its animations while the display sleeps
 //   settings.m   its appearance
+//   bundle.m     what LaunchServices says about it
 //   ui.m         how large its screen is and whether it still draws, for a script
 //   input.m      the mouse and the keyboard of a script
 //   ax.m         its accessibility elements, for a script
@@ -57,6 +58,7 @@ void SRMacSignOutOfICloud(void);
 void SRMacFocus(void);
 void SRMacTick(void);
 void SRMacStartSettings(void);
+void SRMacKnowItself(void);
 void SRMacSilenceWebViews(void);
 void SRMacLoadItself(void);
 void SRMacRefuseWhatLeaves(void);
