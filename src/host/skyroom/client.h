@@ -51,7 +51,7 @@ NSString *RunRequest(NSMutableDictionary *options, NSMutableArray<NSString *> *a
 NSDictionary *Opening(NSString *url);      // launch.m: a `run` request's `launch`
 void SetVariables(NSMutableArray<NSString *> *env, NSDictionary<NSString *, NSString *> *vars);
 int RelaunchApp(NSString *app, NSString *profile);
-NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines);
+NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines, NSUInteger *before);   // `before`: how many lines there are before these
 extern const Command RunCommand;
 NSString *DeterminismVariables(NSMutableDictionary *options, NSMutableDictionary<NSString *, NSString *> *vars);   // determinism.m: takes its options out and gives their variables. The error
 NSDictionary *StateRequest(NSString *what, NSString *app, NSString *name, NSString *profile);   // state.m
