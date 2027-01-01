@@ -142,6 +142,8 @@ def solo():
     kept = ["count is 1", "launches 2", "badge 1 own 101"]
     app.shows("state to keep", *kept)
     app.reload("nothing to do", says="Nothing changed")
+    app.write("App.tsx", "export const title = 1;\n")
+    app.reload("a file in another language", FAILED, r"^skyroom: App.tsx can't be reloaded, only Swift files can\n$", files=[app.project / "App.tsx"])
 
     renamed = (app.project / theme).rename(app.project / "Sources/Look.swift")
     app.edit(counter, ("Title one", "Title two"))
