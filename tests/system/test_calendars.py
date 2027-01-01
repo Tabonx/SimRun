@@ -76,6 +76,17 @@ class Calendars(AppTest):
         self.eval("springboard.getByRole('button', { name: 'Allow Full Access' }).tap()")
         self.wait("asked: true, calendar 3, reminders 0")
 
+    def test_asked_twice_at_once(self):
+        self.again("--set", "springboard=on")
+        self.eval("""for (const name of ['Ask to add events', 'Ask for the calendar'])
+          await app.getByRole('button', { name, exact: true }).activate()""")
+        for button in "Allow", "Keep Add Only":
+            self.eval(f"springboard.getByRole('button', {{ name: {button!r}, exact: true }}).tap()")
+        self.assertIn("asked: true, calendar 4, reminders 0", self.wait("asked: false, calendar 4, reminders 0"))
+        self.tap("Ask for reminders")
+        self.eval("springboard.getByRole('button', { name: 'Allow', exact: true }).tap()")
+        self.wait("asked: true, calendar 4, reminders 3")
+
 
 if __name__ == "__main__":
     unittest.main()

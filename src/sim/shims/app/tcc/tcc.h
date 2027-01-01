@@ -29,6 +29,6 @@ SR_HIDDEN void SRTCCAllowAll(BOOL allow);
 // The app's own answer, as if the user changed it in Settings (`skyroom privacy`): undetermined forgets it.
 SR_HIDDEN void SRTCCDecide(const char *service, SRTCCRight right);
 SR_HIDDEN void SRTCCForgetAll(void);   // also what the app has asked for without a module registering it
-// ask.m: the user is asked by the alert of iOS, or by more than one: until the last, the right is undetermined.
+// ask.m: the user is asked by the alert of iOS, or by more than one: until the last, the right is what it was.
 // `message` is the app's question to tccd, NULL if it asked another way.
 SR_HIDDEN void SRTCCAskUser(const SRTCCService *service, xpc_object_t message, SRTCCDone done);

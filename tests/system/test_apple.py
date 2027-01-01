@@ -1,4 +1,5 @@
 """Apple's own apps that need a daemon of the app's own (src/sim/simns/daemons.h)."""
+import glob
 import os
 import unittest
 
@@ -16,8 +17,8 @@ class Apple(AppTest):
     @unittest.skipIf(os.environ.get("RUNTIME_VERSION", "") < "27", "Wallet does without the daemon")
     def test_wallet(self):
         self.open("Passbook")
-        data = f"{os.environ['SKYROOM_DATA']}/Containers/Data/Profiles/com.apple.Passbook/apple"
-        self.wait_until(lambda: os.path.exists(f"{data}/Library/SkyRoom/Finance"), 30)
+        data = f"{os.environ['SKYROOM_DATA']}/Containers/Data/Profiles/com.apple.Passbook/apple/Library/SkyRoom/Finance/*/Library/Finance"
+        self.wait_until(lambda: glob.glob(f"{data}/finance_local.db"), 30)
 
     def test_messages(self):
         self.open("MobileSMS")
