@@ -78,6 +78,8 @@ SR_LEAVE_OUT(SLSSetEventCaptureWindowAndMask)
 SR_LEAVE_OUT(SLSTransactionSetEventCapture)
 SR_LEAVE_OUT(SLSSetBackgroundEventMask)
 SR_LEAVE_OUT(SLSSetBackgroundEventMaskAndShape)
+// AppKit's at each left click. The window server takes it for the user's: it ends their drag of a window, and can bring the app to the front.
+SR_LEAVE_OUT(SLSDoDeferredOrdering)
 // the trackpad under the user's finger: its clicks and its pressure
 SR_LEAVE_OUT(SLSActuateDeviceWithPattern)
 SR_LEAVE_OUT(SLSSetPressureConfigurationOverride)

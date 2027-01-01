@@ -117,6 +117,9 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
   (`CPSStealKeyFocusReturningID`), also in an app that isn't in front, and has the window server send it the clicks into other apps
   (`CGSSetBackgroundEventMask`), then and for `addGlobalMonitorForEvents`. Neither happens here, and a menu works without. None of the
   user's keys and buttons is down for the app when it asks.
+- A script's click isn't the user's. AppKit tells the window server of each left one with `SLSDoDeferredOrdering`, which would end the user's
+  drag of a window and could bring the app to the front. So it does nothing, and `input.m` itself orders the clicked window to the front, if it
+  can become key.
 - The app can't bring another one to the front, nor change the cursor.
 - The sandbox keeps the app from the drivers of all input devices, also a gamepad or a security key, and from the services that
   do the same for it: `iohideventsystem` changes Caps Lock and the key repeat, `hiservices-xpcservice` changes Caps Lock and shows a file
