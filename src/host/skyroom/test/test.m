@@ -245,6 +245,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   NSMutableArray *libraries = [NSMutableArray arrayWithObject:[SROwnApp() stringByAppendingFormat:@"/Contents/Resources/lib/%@.dylib", target.isMac ? @"xctest-mac" : @"xctest"]];
   if ([target.host hasSuffix:@".app"] && !target.isUITest) {
     [libraries addObject:[platform stringByAppendingPathComponent:@"usr/lib/libXCTestBundleInject.dylib"]];
+    env[@"XCTestBundleInjectPath"] = libraries.lastObject;   // from where Swift Testing inserts it into the process of an exit test
   }
   for (NSString *l in [env[@"DYLD_INSERT_LIBRARIES"] componentsSeparatedByString:@":"]) {
     if (l.length && ![l.lastPathComponent isEqualToString:@"libXCTestBundleInject.dylib"]) {

@@ -13,9 +13,11 @@ static NSDictionary *gSignature;   // of the app, what SRMacCopy() has kept of i
 static NSString *gExecutable;
 
 void SRMacTakeEntitlements(void) {
-  NSString *kept = [@(getenv("SKYROOM_RUN")) stringByAppendingPathComponent:@"signature"];
-  gSignature = [NSDictionary dictionaryWithContentsOfFile:kept];
-  [NSFileManager.defaultManager removeItemAtPath:kept error:nil];   // or a program that the app starts would take it for its own
+  NSString *kept = [@(getenv("SKYROOM_RUN")) stringByAppendingPathComponent:@"signature"], *taken = [kept stringByAppendingString:@"-taken"];
+  // for the app and its exit tests, not for a program that it starts
+  if (!rename(kept.fileSystemRepresentation, taken.fileSystemRepresentation) || getenv("SWT_EXIT_TEST_ID")) {
+    gSignature = [NSDictionary dictionaryWithContentsOfFile:taken];
+  }
   gExecutable = NSBundle.mainBundle.executablePath.stringByResolvingSymlinksInPath;
 }
 NSDictionary *SRMacEntitlements(void) {

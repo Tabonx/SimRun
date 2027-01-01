@@ -29,6 +29,8 @@ Their process is a hidden and confined copy, also of the `xctest` tool ([macos.m
   test` as lines of JSON over a FIFO, each before the test goes on.
 - `daemon.m` is testmanagerd, as an object with NSXPCConnection's methods. Nothing leaves the process.
 - The process of a test that fails with `continueAfterFailure = false` ends with status 75, and another goes on.
+- An exit test (`#expect(processExitsWith:)`) starts the process again, which inherits the sandbox and the environment, and with it
+  `mac.dylib`. XCTest refuses that in any sandbox but the App Sandbox, so `src/mac/xctest/exittest.m` tells it that there is none.
 - The protocols are those of Xcode 27.3 (`XCTMessagingChannel_*`). A selector that XCTest no longer has ends the run with an error
   that names it.
 
@@ -92,6 +94,5 @@ user's pointer, keyboard and menu bar are left alone.
   so.
 - In UI tests of macOS apps: what `leave.m` refuses, such as drag and drop or minimizing a window, scrolling and dragging while a menu is
   open, pictures of a second display, the keys from F13 up and a second app at the same time. They fail with an error that says so. Items in the right of the menu bar and what is in a web page aren't found.
-- Exit tests (`#expect(processExitsWith:)`) of macOS apps: XCTest refuses them in a sandbox.
 - Code coverage, performance baselines, screen recordings.
 - A failed `@MainActor` async test with `continueAfterFailure = false` hangs until its timeout, in the Simulator too.

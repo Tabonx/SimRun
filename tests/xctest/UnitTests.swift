@@ -72,6 +72,59 @@ final class MacTests: XCTestCase {
         add(attachment)
     }
 }
+
+@Suite struct ExitTests {
+    @Test func exits() async {
+        await #expect(processExitsWith: .exitCode(3)) {
+            exit(3)
+        }
+    }
+
+    @Test func crashes() async {
+        await #expect(processExitsWith: .failure) {
+            fatalError("crash on purpose")
+        }
+    }
+
+    @Test func exitsOtherwise() async {
+        await #expect(processExitsWith: .exitCode(3)) {
+            exit(4)
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HANG"] != nil)) func hangs() async {
+        await #expect(processExitsWith: .success) {
+            try await Task.sleep(for: .seconds(1000))
+        }
+    }
+
+    @Test func hasTheEntitlementsAndTheKeychain() async throws {
+        @Sendable func state() -> String {
+            let groups = SecTaskCopyValueForEntitlement(SecTaskCreateFromSelf(nil)!, "keychain-access-groups" as CFString, nil)
+            let item = [kSecClass: kSecClassGenericPassword, kSecAttrAccount: "exit test", kSecUseDataProtectionKeychain: true] as [CFString: Any]
+            return "groups: \(groups as? [String] ?? []), item: \(SecItemCopyMatching(item as CFDictionary, nil))"
+        }
+        SecItemAdd([kSecClass: kSecClassGenericPassword, kSecAttrAccount: "exit test", kSecUseDataProtectionKeychain: true] as [CFString: Any] as CFDictionary, nil)
+        let result = try await #require(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            print(state())
+        }
+        #expect(String(decoding: result.standardOutputContent, as: UTF8.self).contains(state()))
+        #expect(state().hasSuffix("item: 0"))
+    }
+
+    @Test func staysHiddenWithTheDataOfItsProfile() async throws {
+        let home = NSHomeDirectory()
+        let result = try await #require(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {
+                let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: .titled, backing: .buffered, defer: false)
+                window.orderFrontRegardless()
+                RunLoop.main.run(until: .now + 1)
+                print("home: \(NSHomeDirectory()), window: \(window.isVisible)")
+            }
+        }
+        #expect(String(decoding: result.standardOutputContent, as: UTF8.self).contains("home: \(home), window: true"))
+    }
+}
 #endif
 
 final class XCTestRunTests: XCTestCase {

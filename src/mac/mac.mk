@@ -9,7 +9,7 @@ $(LIB)/mac.dylib: $(MAC_OBJ) | $(LIB)
 OBJS += $(MAC_OBJ)
 
 # xctest-mac.dylib, in the processes `skyroom test` runs the tests of macOS apps in (docs/xctest.md)
-XCTEST_MAC_OBJ := $(call mac_objs,$(addprefix src/sim/shims/xctest/,xctest.m ide.m daemon.m peer.m) src/mac/xctest/target.m)
+XCTEST_MAC_OBJ := $(call mac_objs,$(addprefix src/sim/shims/xctest/,xctest.m ide.m daemon.m peer.m) src/mac/xctest/target.m src/mac/xctest/exittest.m)
 $(XCTEST_MAC_OBJ): CPPFLAGS += -Isrc/sim/common -Isrc/sim/shims/xctest
 $(LIB)/xctest-mac.dylib: $(XCTEST_MAC_OBJ) | $(LIB)
 	$(MAC_LINK) -dynamiclib -install_name @rpath/xctest-mac.dylib $(XCTEST_MAC_OBJ) -framework Foundation -framework AppKit -framework UniformTypeIdentifiers \
