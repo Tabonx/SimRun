@@ -6,6 +6,7 @@ import collections
 import json
 import os
 import plistlib
+import re
 import socket
 import struct
 import subprocess
@@ -60,6 +61,7 @@ class WindowTest(unittest.TestCase):
         done = skyroom("run", "--detach", "--headless", "--mute", "-p", APP[2], os.path.join(ROOT, "build/apps/MacTest.app"))
         if done.returncode:
             raise RuntimeError(done.stdout + done.stderr)
+        cls.pid = re.search(r"pid (\d+)", done.stdout)[1]
         cls.addClassCleanup(skyroom, "quit", *APP)
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
@@ -272,7 +274,7 @@ class PictureTest(WindowTest):
         sandbox = subprocess.run([os.path.join(ROOT, "tools/sandbox"), "env"], capture_output=True, text=True).stdout
         with socket.socket(socket.AF_UNIX) as server:
             server.connect(sandbox.split("SKYROOMD_SOCKET=")[1].split()[0])
-            request = plistlib.dumps({"action": "preview", "instance": APP[0], "height": height, **fields}, fmt=plistlib.FMT_BINARY)
+            request = plistlib.dumps({"action": "preview", "instance": self.pid, "height": height, **fields}, fmt=plistlib.FMT_BINARY)
             server.sendall(struct.pack("=I", len(request)) + request)
             return plistlib.loads(server.recv(struct.unpack("=I", server.recv(4, socket.MSG_WAITALL))[0], socket.MSG_WAITALL))
 
