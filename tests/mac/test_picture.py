@@ -187,13 +187,16 @@ class PictureTest(WindowTest):
         self.open("AppKit", "'appKit'")
         reply, size, stills = self.film(f"""
             const {{ width, height }} = app.screen(); await app.mouse.move(width - 30, height / 2); await app.waitForIdle();
-            await app.mouse.move(width / 2, height - 12); await app.waitForIdle(); await app.screenshot({{ path: '{self.path}' }}); return app.screen().scale""")
-        x, y, scale = size[0] / 2, size[1] - 12 * reply["value"], reply["value"]
+            for (let i = 7; i >= 0; i--) {{ await app.mouse.move(width / 2 - 20 * i, height - 12); await sleep(50) }}
+            await app.waitForIdle(); await app.screenshot({{ path: '{self.path}' }}); return app.screen().scale""")
+        y, scale = size[1] - 12 * reply["value"], reply["value"]
         picture = Picture(self.path)
 
-        def differs(still):
+        def differs(still, moves_left=0):
+            x = size[0] / 2 - 20 * moves_left * scale
             return max(far(still(x + dx * scale, y + dy * scale), picture.at(x + dx * scale, y + dy * scale)) for dx in range(0, 9, 2) for dy in range(2, 11, 2))
         self.assertLess(differs(stills[0]), 40)
+        self.assertEqual([i for i in range(8) if not any(differs(still, i) > 80 for still in stills)], [], "where no still has the arrow")
         self.assertGreater(differs(stills[-1]), 80, "the arrow")
 
     def test_windows_outside_of_the_display(self):
