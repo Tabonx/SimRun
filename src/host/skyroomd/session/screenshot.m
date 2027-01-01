@@ -2,6 +2,7 @@
 #import "private.h"
 #import "mirrorwindow.h"
 #import "png/png.h"
+#import <CoreImage/CoreImage.h>
 #import <ImageIO/ImageIO.h>
 
 @implementation SRSession (Screenshot)
@@ -195,6 +196,44 @@ static NSDictionary *ask_for_picture(mach_port_t app) {
     NSString *why = picture[@"error"];
     NSData *image = why ? nil : part_of(pixels.mutableBytes, CGSizeMake(width, height), (size_t)width * 4, [picture[@"scale"] doubleValue], type, &scale, clip, YES, &why);
     done(image, scale, why);
+  });
+}
+
+static NSData *preview_of(IOSurface *windows, double height) {
+  static CIContext *context;
+  static dispatch_once_t once;
+  CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  dispatch_once(&once, ^{
+    context = [CIContext contextWithOptions:@{ kCIContextWorkingColorSpace: (__bridge id)srgb, kCIContextCacheIntermediates: @NO }];
+  });
+  double scale = MIN(height / windows.height, 1);
+  CGRect all = CGRectMake(0, 0, MAX(round(windows.width * scale), 1), MAX(round(windows.height * scale), 1));
+  CIImage *behind = [CIImage imageWithColor:[CIColor colorWithRed:SRBehind green:SRBehind blue:SRBehind]];
+  CIImage *image = [[CIImage imageWithIOSurface:(__bridge IOSurfaceRef)windows] imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale) highQualityDownsample:YES];
+  NSData *jpeg = [context JPEGRepresentationOfImage:[[image imageByCompositingOverImage:behind] imageByCroppingToRect:all] colorSpace:srgb options:@{}];
+  CGColorSpaceRelease(srgb);
+  return jpeg;
+}
+- (void)takePreview:(double)height then:(void (^)(NSData *, NSString *))done {
+  mach_port_t app = self.copyAppPort;
+  if (!app) {
+    done(nil, nil);
+    return;
+  }
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    IOSurface *windows = nil;
+    CGRect where;
+    double scale = 0;
+    BOOL answers = SRCopyWindows(app, &windows, &where, &scale);
+    mach_port_deallocate(mach_task_self(), app);
+    NSData *jpeg = windows ? preview_of(windows, height) : nil;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (jpeg && ![jpeg isEqual:self->_preview]) {
+        self->_preview = jpeg;
+        self->_drawnAt = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+      }
+      done(jpeg, !answers ? @"the app doesn't answer" : !scale ? @"the window server gives no picture of its windows" : nil);
+    });
   });
 }
 @end

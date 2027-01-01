@@ -9,7 +9,7 @@
 #import <UserNotifications/UserNotifications.h>
 
 static const NSUInteger kMost = 8;
-static const CGFloat kPictureHeight = 30;
+static const CGFloat kPictureSide = 30;
 
 @interface SRMenuBar () <NSMenuDelegate, UNUserNotificationCenterDelegate>
 @end
@@ -103,7 +103,8 @@ static NSImage *PictureOf(SRThing *t) {
   if (!picture) {
     return [NSImage imageWithSystemSymbolName:@"iphone" accessibilityDescription:nil];
   }
-  return [[NSImage alloc] initWithCGImage:picture size:NSMakeSize(kPictureHeight * CGImageGetWidth(picture) / CGImageGetHeight(picture), kPictureHeight)];
+  CGFloat width = CGImageGetWidth(picture), height = CGImageGetHeight(picture), scale = kPictureSide / MAX(width, height);
+  return [[NSImage alloc] initWithCGImage:picture size:NSMakeSize(width * scale, height * scale)];
 }
 - (void)update {
   BOOL trouble = _crashes.unseen.count || self.silent.count;

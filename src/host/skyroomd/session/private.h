@@ -14,6 +14,7 @@
   BOOL _exited, _sawFrame;
   NSDate *_lastWatched;
   uint64_t _drawnAt;   // CLOCK_UPTIME_RAW ns
+  NSData *_preview;    // of a macOS app
   mach_port_t _inspectPort;
   dispatch_source_t _inspectSource;        // the layer tree stream, while watched
   SRLayerMirror *_mirror;

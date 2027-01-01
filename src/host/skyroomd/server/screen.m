@@ -23,11 +23,14 @@
   }
 }
 - (void)picture:(SRRequest *)r asked:(NSDictionary *)d preview:(BOOL)preview client:(SRClient *)client {
-  uint64_t drawn = r.session.drawnAt;
-  if (preview && r.mac) {   // the interface runs only iOS apps
-    [client finish:@{}];
+  if (preview && r.mac) {
+    [r.session takePreview:SRSeconds(d, @"height", 600) then:^(NSData *jpeg, NSString *why) {
+      NSNumber *drawn = @(r.session.drawnAt);
+      [client finish:why ? SRError(@"failed", @"No picture of %@: %@", r.title, why) : !jpeg ? @{} : [d[@"since"] isEqual:drawn] ? @{ @"unchanged": @YES } : @{ @"jpeg": jpeg, @"drawn": drawn }];
+    }];
     return;
   }
+  uint64_t drawn = r.session.drawnAt;
   if (preview && drawn && [d[@"since"] isEqual:@(drawn)]) {
     [client finish:@{ @"unchanged": @YES }];
     return;
