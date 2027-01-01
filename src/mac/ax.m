@@ -859,6 +859,9 @@ void SRMacInstallAX(JSValue *ax) {
   ax[@"bundleCount"] = ^double(void) {
     return 0;
   };
+  ax[@"windowHides"] = ^BOOL(void) {
+    return NO;
+  };
   ax[@"collect"] = ^JSValue *(BOOL behind) {
     return SRToJS(CollectWindows(behind));
   };

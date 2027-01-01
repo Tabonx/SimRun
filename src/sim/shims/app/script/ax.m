@@ -380,6 +380,32 @@ static BOOL SRHidesSiblings(UIView *v) {
   return hides;
 }
 
+// Whether v, or a view in it, is a plain color all over the screen.
+static BOOL SRFills(UIView *v, CGRect screen) {
+  if (SRHidden(v) || v.alpha < 1 || !CGRectContainsRect(UIAccessibilityConvertFrameToScreenCoordinates(v.bounds, v), screen)) {
+    return NO;
+  }
+  CGColorRef color = v.layer.backgroundColor;
+  BOOL fills = color && CGColorGetAlpha(color) == 1;
+  for (UIView *k in SRSubviews(v)) {
+    fills = fills || SRFills(k, screen);
+  }
+  return fills;
+}
+
+static BOOL gWindowHides;   // something is behind a window in front, which the last look left out
+// A window in front hides the others as a view hides its siblings: with an alert in it, or by covering them.
+static BOOL SRHidesWindowsBehind(UIWindow *w, CGRect screen) {
+  if (gBehind || SRHidden(w)) {
+    return NO;
+  }
+  BOOL hides = SRFills(w, screen);
+  for (UIView *k in SRSubviews(w)) {
+    hides = hides || SRHidesSiblings(k);
+  }
+  return hides;
+}
+
 // An element around what another process draws, the Dynamic Island, is named after what is in there, from left to right: it
 // draws the two sides of the island as they get ready and lists them in that order.
 static NSDictionary *SRNamedByRemote(NSDictionary *record, UIView *view) {
@@ -510,6 +536,7 @@ static NSArray *SRCollectWindows(NSArray<UIWindow *> *windows, CGRect screen) {
   NSMutableArray *out = [NSMutableArray array];
   do {   // again with the accessibility of what was found, until all of it is loaded
     gNewBundles = NO;
+    gWindowHides = NO;
     [out removeAllObjects];
     gWebViews = [NSHashTable weakObjectsHashTable];
     gRemoteViews = [NSHashTable weakObjectsHashTable];
@@ -517,6 +544,10 @@ static NSArray *SRCollectWindows(NSArray<UIWindow *> *windows, CGRect screen) {
     SRAXUpdateInformation();
     for (UIWindow *w in windows) {
       NSMutableArray *records = [NSMutableArray array];
+      if (SRHidesWindowsBehind(w, screen)) {
+        gWindowHides = gWindowHides || out.count;
+        [out removeAllObjects];
+      }
       SRCollect(w, @[], screen, records);
       if (w == SRKeyboardWindow()) {   // it keeps the keys of the keyboard it put away below the screen
         [records filterUsingPredicate:[NSPredicate predicateWithFormat:@"visible == YES"]];
@@ -655,6 +686,10 @@ void SRInstallAXBindings(JSValue *native) {
     NSArray *elements = SRCollectAll();
     gBehind = NO;
     return SRToJS(elements);
+  };
+  // windowHides(): whether the last collect() left something out that is behind another window
+  ax[@"windowHides"] = ^BOOL(void) {
+    return gWindowHides;
   };
   // refresh(source, done): ask for the elements that other processes have, for the next collect(): the pages of the web
   // views the last one came across (js/webpage.js), and who draws in its views; done() once they have answered. false if

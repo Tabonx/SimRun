@@ -370,9 +370,10 @@ class Locator {
     }
   }
 
-  // What nothing matches for, if the element is behind an open menu or popover: { over, why }.
+  // What nothing matches for, if the element is behind an open menu, popover or window: { over, why }.
   _behind(elements) {
-    const over = elements.flatMap(e => e.groups).find(g => ['menu', 'popover', 'sheet', 'dialog'].includes(g.kind))?.kind;
+    const kind = elements.flatMap(e => e.groups).find(g => ['menu', 'popover', 'sheet', 'dialog'].includes(g.kind))?.kind;
+    const over = kind ?? (native.ax.windowHides() ? 'window' : undefined);
     const [e] = over ? this._select(internal.nodes(native.ax.collect(true))) : [];
     return e && { over, why: `${internal.describe(e)}, behind an open ${over}` +
       (over === 'menu' || over === 'popover' ? `. app.press("Escape") closes the ${over}` : '') };
