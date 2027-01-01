@@ -144,6 +144,7 @@ await step('a tap on what is behind a menu or a popover says so, and Escape clos
     const e = await button('Alert').tap(kind === 'menu' ? {} : { timeout: 300 }).catch(e => e);
     expect(String(e?.message)).toMatch(new RegExp(`is e\\d+ button "Alert", behind an open ${kind}\\. app\\.press\\("Escape"\\) closes the ${kind}$`));
     expect(Date.now() - start).toBeLessThan(10000);
+    expect(String(await expect(button('Alert')).toBeVisible({ timeout: 300 }).catch(e => e))).toMatch(new RegExp(`received: e\\d+ button "Alert", behind an open ${kind}`));
     if (kind === 'menu') {
       const start = Date.now();
       expect(String(await button('Alert').tap({ timeout: 2000 }).catch(e => e))).toContain('behind an open menu');

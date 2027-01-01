@@ -21,7 +21,7 @@ const show = v => v instanceof RegExp ? String(v) : JSON.stringify(v);
 // { pass, received } (received: what was there instead, for the message). `unsure`: neither it nor its opposite holds.
 const one = (found, f) => found.length === 1 ? f(found[0]) : { unsure: true, received: found.length ? `${found.length} elements` : 'no element' };
 const locatorMatchers = {
-  toBeVisible: () => ({ expected: 'visible', check: found => found.length ? one(found, e => ({ pass: e.visible, received: 'off screen' })) : { pass: false, received: 'no element' } }),
+  toBeVisible: () => ({ expected: 'visible', check: found => found.length ? one(found, e => ({ pass: e.visible, received: internal.describe(e) })) : { pass: false, received: 'no element' } }),
   toBeHidden: () => ({ expected: 'hidden', check: found => ({ pass: !found.some(e => e.visible), received: 'visible' }) }),
   toBeEnabled: () => ({ expected: 'enabled', check: found => one(found, e => ({ pass: !e.disabled, received: 'disabled' })) }),
   toBeDisabled: () => ({ expected: 'disabled', check: found => one(found, e => ({ pass: e.disabled, received: 'enabled' })) }),
@@ -43,16 +43,19 @@ const expectLocator = (locator, negated) => {
       const opts = args.length > make.length && typeof args[args.length - 1] === 'object' ? args.pop() : {};
       const timeout = opts.timeout ?? defaults.timeout;
       const { expected, check } = make(...args);
-      let last;
+      let last, elements, found;
       const r = await poll(async () => {
-        last = check((await locator._find()).found);
+        ({ elements, found } = await locator._find());
+        last = check(found);
         return { done: !last.unsure && last.pass !== negated };
       }, timeout);
       if (r.done) {
         return;
       }
+      const received = found.length ? (negated && !last.unsure ? expected : last.received) + (found.length > 1 ? `:${internal.lines(found, 4)}` : '')
+        : locator._absent(elements);
       throw new Error(`expect(${locator})${negated ? '.not' : ''}.${name}(${args.map(show).join(', ')}) failed after ${timeout} ms\n` +
-                      `  expected: ${negated ? 'not ' : ''}${expected}\n  received: ${negated && !last.unsure ? expected : last.received}`);
+                      `  expected: ${negated ? 'not ' : ''}${expected}\n  received: ${received}`);
     };
   }
   return m;

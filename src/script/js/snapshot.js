@@ -140,16 +140,16 @@ internal.nodes = elements => {
 internal.textOf = e => e.container ? internal.inside(e).filter(e => !e.container).map(e => e.name).filter(Boolean).join(' ') : e.name;
 
 const truncate = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
-const quote = s => JSON.stringify(truncate(s.replace(/\s+/g, ' ').trim(), 160));
+const quote = (s, most = 160) => JSON.stringify(truncate(s.replace(/\s+/g, ' ').trim(), most));
 
 // One element as a snapshot line (without indentation): ref role "name" value shortcut #id states.
-internal.describe = e => {
+internal.describe = (e, most) => {
   let s = `${e.ref} ${e.role}`;
   if (e.name) {
-    s += ` ${quote(e.name)}`;
+    s += ` ${quote(e.name, most)}`;
   }
   if (e.value) {
-    s += ` value=${quote(e.value)}`;
+    s += ` value=${quote(e.value, most)}`;
   }
   if (e.shortcut) {
     s += ` shortcut=${e.shortcut}`;

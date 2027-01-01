@@ -94,7 +94,7 @@ Quote longer ones as a heredoc (`skyroom eval MyApp <<'EOF'`) or use `-f flow.js
 | Error | What to do |
 |---|---|
 | `matches 3 elements` | `{ exact: true }`, `.filter({ hasText: "…" })`, `.first()`, `.nth(1)`, or a ref from the list. |
-| `no element matches` | Look at the snapshot: another page, another name, or it is still loading (`{ timeout: 20000 }`). |
+| `no element matches` | The error lists what is there: another page, another name, or it is still loading (`{ timeout: 20000 }`). |
 | `behind an open menu` | `app.press("Escape")` first. |
 | `is covered by` | Close or scroll away what covers it, or `activate()`. |
 | `is disabled` | The app wants something else first. |

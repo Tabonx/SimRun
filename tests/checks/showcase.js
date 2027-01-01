@@ -67,6 +67,9 @@ await step('go back', async () => {
 });
 
 await step('tap a button that is off screen (scrolls it into view)', async () => {
+  await throwsMatching(() => app.getByRole('button', { name: 'Zzyzx' }).tap({ timeout: 300 }), /Of that role: e\d+ button .* and \d+ more, see app\.snapshot\({ all: true }\)$/);
+  await throwsMatching(() => app.getByTestId('zzyzx').tap({ timeout: 300 }), /There is: e\d+ heading "Showcase"/);
+  await throwsMatching(() => expect(app.getByRole('button').last()).toBeVisible({ timeout: 300 }), /received: e\d+ button ".*" offscreen$/);
   await app.getByRole('button', { name: 'Network' }).tap();
   await expect(app.getByRole('button', { name: 'Run All Requests' })).toBeVisible();
   await back();
