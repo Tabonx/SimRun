@@ -4,7 +4,7 @@
 # A macOS app goes back to data it had: files, a database, preferences, app groups and the keychain, whether it runs or not (docs/macos.md).
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
 says() { grep -qF -- "$1" $TMP/out || fail "$2 doesn't say \"$1\""; }
-trap 'for app p in Kept $PROFILE $TMP/ios/Kept.app $PROFILE Kept $PROFILE-2 MacTest $PROFILE; do skyroom quit $app -p $p 2> /dev/null; done; skyroom state delete Kept $PROFILE 2> /dev/null; skyroom state delete $TMP/ios/Kept.app ios 2> /dev/null' EXIT
+trap 'for app p in Kept $PROFILE $TMP/ios/Kept.app $PROFILE Kept $PROFILE-2 Kept $PROFILE-3 MacTest $PROFILE; do skyroom quit $app -p $p 2> /dev/null; done; skyroom state delete Kept $PROFILE 2> /dev/null; skyroom state delete $TMP/ios/Kept.app ios 2> /dev/null' EXIT
 id=com.example.skyroom.kept
 start() { skyroom run --detach --headless --mute "$@" > $TMP/out 2>&1 || fail "launch $*"; }
 state() { skyroom state "$@" > $TMP/out 2>&1; }
@@ -66,6 +66,10 @@ skyroom quit $TMP/ios/Kept.app -p $PROFILE || fail "quit the app for iOS"
 [[ $(has $PROFILE) == $(all old) ]] || fail "restored and relaunched: $(has $PROFILE)"
 state restore Kept $PROFILE -p $PROFILE-2 --relaunch || fail "restore into another profile"
 [[ $(has $PROFILE-2) == $(all old) ]] || fail "in another profile: $(has $PROFILE-2)"
+state restore $TMP/mac/Kept.app $PROFILE -p $PROFILE-3 --relaunch; (( $? == 4 )) || fail "relaunched what never ran"
+says "(profile $PROFILE-3) is as in $PROFILE again, but there is no run" "restore where it never ran"
+start -p $PROFILE-3 $TMP/mac/Kept.app
+[[ $(has $PROFILE-3) == $(all old) ]] || fail "where it never ran: $(has $PROFILE-3)"
 
 # what can't be
 give $PROFILE new

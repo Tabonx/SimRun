@@ -55,10 +55,12 @@ const Command StateSaveCommand = {
 
 static int Restore(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSDictionary *s = Asked(@"restore", o, rest);
-  if (o[@"relaunch"] && !s[@"error"]) {
-    return RelaunchApp(s[@"launchID"] ?: s[@"id"], s[@"profile"]);
+  NSString *done = [NSString stringWithFormat:@"%@'s data (profile %@) is as in %@ again", s[@"id"], s[@"profile"], s[@"name"]];
+  if (!o[@"relaunch"] || s[@"error"]) {
+    return Report(s, done);
   }
-  return Report(s, [NSString stringWithFormat:@"%@'s data (profile %@) is as in %@ again", s[@"id"], s[@"profile"], s[@"name"]]);
+  return s[@"launchID"] ? RelaunchApp(s[@"launchID"], s[@"profile"])
+                        : FailWith(Error(@"no_such_app", @"%@, but there is no run in that profile to start again. Start the app with skyroom run --detach -p %@ <its .app>", done, s[@"profile"]), nil);
 }
 const Command StateRestoreCommand = {
   .name = @"state restore",
