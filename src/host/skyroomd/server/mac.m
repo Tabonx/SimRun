@@ -39,7 +39,9 @@ BOOL SRHasTests(NSDictionary *run) {
 - (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d {
   NSArray<NSString *> *unknown = IOSOnly(d);
   if (unknown.count) {
-    return [self onlyForIOS:[unknown componentsJoinedByString:@", "] app:r.title][@"error"];
+    NSDictionary *error = [self onlyForIOS:[unknown componentsJoinedByString:@", "] app:r.title];
+    r.refusedWith = error[@"code"];
+    return error[@"error"];
   }
   r.opening = SROpeningNone;
   NSMutableArray *libraries = [NSMutableArray arrayWithObject:[SREnvironment.libraryDirectory stringByAppendingPathComponent:@"mac.dylib"]];

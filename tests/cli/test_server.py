@@ -19,6 +19,27 @@ class Server(unittest.TestCase):
     def test_gives_way_to_another_version_once_nothing_runs_in_it(self):
         self.gives_way()
 
+    def test_gives_way_to_what_replaced_it(self):
+        app, environment = self.copy()
+        tool = os.path.join(app, "Contents", "Helpers", "skyroom")
+        def call(*args):
+            return subprocess.run([tool, *args], env=environment, capture_output=True, text=True)
+        def server():
+            return json.loads(call("status", "--json").stdout)["pid"]
+        self.addCleanup(call, "stop")
+        self.assertEqual(call("run", "--detach", "--headless", "--mute", SUI).returncode, 0)
+        before = server()
+        subprocess.run(["ditto", app, app + ".new"], check=True)
+        shutil.rmtree(app)
+        os.rename(app + ".new", app)
+        done = call("eval", "SUI", "1 + 1")
+        self.assertEqual(done.stdout, "2\n")
+        self.assertRegex(done.stderr, r"^skyroom: SkyRoom was replaced while it ran.* until these have quit: SUI \(pid \d+, profile default\)\n$")
+        self.assertEqual(server(), before)
+        call("quit", "SUI")
+        self.assertEqual(call("runtimes").stderr, "")
+        self.assertNotEqual(server(), before)
+
     def test_gives_way_to_one_whose_server_was_the_app_itself(self):
         def put_outside(app):
             nested = os.path.join(app, "Contents", "Helpers", "SkyRoom.app")
@@ -233,7 +254,17 @@ class Server(unittest.TestCase):
                        env=environment, check=True, capture_output=True)
         before = skyroom_json("status")[1]
         self.assertEqual((os.path.realpath(before["app"]), before["appCount"]), (older, 1))
-        self.assertEqual(skyroom("eval", "SUI", "1 + 1").stdout, "2\n")
+        done = skyroom("eval", "SUI", "1 + 1")
+        self.assertEqual((done.stdout, done.stderr), ("2\n", ""))
+        of_ios = ["run", "--detach", "--headless", "--mute", "--device", "iPhone", os.path.join(ROOT, "build", "xctest", "mac", "MacTest.app")]
+        for command, says in (of_ios, "only with iOS apps"), (["eval", "--nonsense", "SUI"], "unknown option --nonsense"), (["eval"], "wrong arguments"), (["--version"], older.removeprefix("/private")):
+            done = skyroom(*command)
+            for text in says, "the installed one", os.path.join(ROOT, "build", "SkyRoom.app"), f"until these have quit: SUI (pid {skyroom_json('list')[1]['apps'][0]['pid']}, profile default)":
+                self.assertIn(text, done.stdout + done.stderr)
+        self.assertIn("the installed one", skyroom_json("eval", "--nonsense")[1]["error"]["message"])
+        self.assertEqual(skyroom_json(*of_ios)[1]["error"]["code"], "ios_only")
+        done = subprocess.run([os.path.join(older, "Contents", "Helpers", "skyroom"), "newer"], env={**environment, "SKYROOM_CALLED": "/the/newer.app"}, capture_output=True, text=True)
+        self.assertRegex(done.stderr, r"^skyroom: unknown command newer.*\n.* until these have quit: SUI .*the installed one takes over, /the/newer.app")
         self.assertEqual(skyroom_json("quit", "SUI")[0], 0)
         skyroom("runtimes")
         after = skyroom_json("status")[1]

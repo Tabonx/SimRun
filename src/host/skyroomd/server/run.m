@@ -45,7 +45,7 @@ static NSArray<NSString *> *FilesOf(NSDictionary *d) {
   NSString *err = [self prepareClientRun:r request:d];
   if (err) {
     LOG(@"launch failed: %@", err);
-    [client finish:SRError(@"launch_failed", @"%@", err)];
+    [client finish:SRError(r.refusedWith ?: @"launch_failed", @"%@", err)];
     [r closeOutput];
     return;
   }

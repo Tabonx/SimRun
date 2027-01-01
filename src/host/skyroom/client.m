@@ -61,8 +61,38 @@ NSString *ErrorText(NSDictionary *error) {
   return s;
 }
 
+// The SkyRoom whose skyroom handed this command over to ours (FollowServer), or nil. What we start doesn't get it.
+static const char kCalled[] = "SKYROOM_CALLED";
+static NSString *Called(void) {
+  static NSString *app;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    const char *called = getenv(kCalled);
+    app = called ? @(called) : nil;
+    unsetenv(kCalled);
+  });
+  return app;
+}
+
+// What keeps a server that is to be replaced: "until …".
+static NSString *UntilItEnds(void) {
+  NSMutableArray<NSString *> *apps = [NSMutableArray array];
+  for (NSDictionary *i in Request(@{ @"action": @"list" }, NO)[@"instances"]) {
+    [apps addObject:[NSString stringWithFormat:@"%@ (pid %@, profile %@)", i[@"title"], i[@"pid"], i[@"profile"] ?: @"default"]];
+  }
+  return apps.count ? [NSString stringWithFormat:@"until these have quit: %@", [apps componentsJoinedByString:@", "]] : @"until its windows are closed and nothing starts in it";
+}
+NSString *HandedOver(void) {
+  return Called() ? [NSString stringWithFormat:@"\nThis is the version that runs, %@, %@. Then the installed one takes over, %@, which the skill and skyroom help describe.", SROwnApp(), UntilItEnds(), Called()] : @"";
+}
+
 int FailWith(NSDictionary *error, NSDictionary *more) {
   NSString *code = error[@"code"] ?: @"failed";
+  if ([@[ @"usage", @"ios_only" ] containsObject:code]) {
+    NSMutableDictionary *told = [error mutableCopy];
+    told[@"error"] = [error[@"error"] stringByAppendingString:HandedOver()];
+    error = told;
+  }
   if (gJSON) {
     NSMutableDictionary *e = [@{ @"code": code, @"message": error[@"error"] } mutableCopy];
     e[@"exit"] = error[@"exit"] ? ExitJSON(error[@"exit"]) : nil;
@@ -296,6 +326,17 @@ NSDictionary *Receive(int s) {
   return CFBridgingRelease(skyroomd_recv(s, NULL, NULL));
 }
 
+// Whether another file is at `path` than the one the process was started from there, as after a build.
+static BOOL IsReplaced(pid_t pid, const char *path) {
+  struct proc_regionwithpathinfo first;   // the program itself
+  struct stat there;
+  if (stat(path, &there) || proc_pidinfo(pid, PROC_PIDREGIONPATHINFO, 0, &first, sizeof first) != sizeof first) {
+    return NO;
+  }
+  uint64_t started = first.prp_vip.vip_vi.vi_stat.vst_ino;
+  return started && started != there.st_ino;
+}
+
 static NSString *OtherSkyroom(void) {
   char path[1024], own[PATH_MAX], wanted[PATH_MAX], running[PATH_MAX];
   skyroomd_socket_path(path, sizeof path);
@@ -305,15 +346,17 @@ static NSString *OtherSkyroom(void) {
   int s = TryConnect(path);
   pid_t pid = 0;
   socklen_t size = sizeof pid;
-  BOOL known = s >= 0 && !getsockopt(s, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) && proc_pidpath(pid, running, sizeof running) > 0;
+  BOOL reached = s >= 0 && !getsockopt(s, SOL_LOCAL, LOCAL_PEERPID, &pid, &size), known = reached && proc_pidpath(pid, running, sizeof running) > 0;
+  BOOL gone = reached && !known && errno == ENOENT, same = known && [SRAppOf(running) isEqualToString:SRAppOf(wanted)];
+  BOOL replaced = !NotOurs(path) && (gone || (same && IsReplaced(pid, running)));
   NSString *theirs = known ? [SRAppOf(running) stringByAppendingPathComponent:@"Contents/Helpers/skyroom"] : nil;
-  if (!known || [SRAppOf(running) isEqualToString:SRAppOf(wanted)] || proc_pidpath(getpid(), own, sizeof own) <= 0 || [theirs isEqualToString:@(own)]) {
+  if (!replaced && (!known || same || proc_pidpath(getpid(), own, sizeof own) <= 0 || [theirs isEqualToString:@(own)])) {
     if (s >= 0) {
       close(s);
     }
     return nil;
   }
-  NSString *name = SRNameOf(SRAppOf(running));
+  NSString *name = known ? SRNameOf(SRAppOf(running)) : nil;
   BOOL otherKind = name && ![name isEqualToString:SRNameOf(SRAppOf(wanted))];
   if (otherKind) {
     setenv("SKYROOMD_SOCKET", path, 1);   // theirs has another default
@@ -333,9 +376,15 @@ static NSString *OtherSkyroom(void) {
     }
     return nil;
   }
+  if (replaced) {
+    fprintf(stderr, "skyroom: SkyRoom was replaced while it ran. What ran before goes on, also for this command, %s\n", UntilItEnds().UTF8String);
+    return nil;
+  }
+  setenv(kCalled, SRAppOf(wanted).fileSystemRepresentation, 1);
   return theirs;
 }
 void FollowServer(char **argv) {
+  Called();   // before it is set for the next
   NSString *theirs = OtherSkyroom();
   if (theirs) {
     execv(theirs.fileSystemRepresentation, argv);

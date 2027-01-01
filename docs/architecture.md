@@ -33,9 +33,10 @@ own settings, macOS permissions, socket and data (`~/Library/Developer/SkyRoom` 
 share device metrics, LaunchServices' databases and shaders in `~/Library/Caches/com.tabonx.skyroom`, which are expensive and made
 by the runtime.
 
-A `skyroom` replaces an idle server of another version on its own kind's socket. Otherwise it hands over to the `skyroom` of the
-server that is there (`KindOfSocket` in `src/host/skyroom/client.m`). The login item is a LaunchAgent, because `SMAppService` keeps
-the path of the version that registered it.
+A `skyroom` replaces an idle server of another version, or of a build that is gone, on its own kind's socket. Otherwise it hands
+over to the `skyroom` of the server that is there (`KindOfSocket` in `src/host/skyroom/client.m`), whose wrong usage, `ios_only`
+and `--version` then say which apps keep it. The login item is a LaunchAgent, because `SMAppService` keeps the path of the version
+that registered it.
 
 ## A launch
 
