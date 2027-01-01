@@ -88,6 +88,7 @@ void SRMacInstallInput(JSValue *ui);
 void SRMacInstallSettings(JSValue *settings);
 void SRMacTakeInput(void);
 void SRMacNothingCame(NSString *why);      // of the last input
+void SRMacNothingTook(NSEvent *key);
 void SRMacRefused(NSString *why);          // as well, for what an app doesn't get here
 void SRMacRefuseDrag(NSString *why);       // the same, unless the input is only a click, which drops nothing anywhere
 BOOL SRMacIsPressed(void);                 // a script's mouse button
@@ -123,7 +124,7 @@ BOOL SRMacWebScroll(id element);                      // into view; NO: it is on
 
 void SRMacTakeMenus(void);
 void SRMacInstallMenus(JSValue *ax);
-NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled);
+NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu);   // a disabled one only if there is no other
 NSArray<NSDictionary *> *SRMacOpenMenuItems(void);   // and those of its submenus, as a script has them; nil: none is open
 BOOL SRMacIsChoosing(void);                // an item, which hasn't done yet what it does
 
@@ -143,6 +144,7 @@ BOOL SRMacTestKey(NSString *character);    // presses and releases it; NO: there
 BOOL SRMacTestInsert(NSString *character); // as an input method does; NO: no text has the focus
 void SRMacTestWhenTaken(dispatch_block_t then);   // once the app has taken all of that
 NSMenu *SRMacOpenMenu(void);               // while it holds up everything else
-BOOL SRMacPrepare(NSMenu *menu);           // what AppKit does before it opens one; whether it is open
+BOOL SRMacLookInto(NSMenu *menu);          // has a closed one filled; NO: it is open
+void SRMacLookAway(NSMenu *menu);          // after that
 void SRMacChoose(NSMenuItem *item);        // what a click on it does
 #pragma GCC visibility pop

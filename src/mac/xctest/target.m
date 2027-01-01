@@ -39,7 +39,8 @@ SR_MAC(TestKey);
 SR_MAC(TestInsert);
 SR_MAC(TestWhenTaken);
 SR_MAC(OpenMenu);
-SR_MAC(Prepare);
+SR_MAC(LookInto);
+SR_MAC(LookAway);
 SR_MAC(Choose);
 #define SR_FIND(function) function = dlsym(RTLD_DEFAULT, "SRMac" #function)
 
@@ -123,9 +124,16 @@ static NSMenuItem *ItemUnder(CGPoint p) {
   }
   return nil;
 }
-static void Open(NSMenu *menu) {
+static void Open(NSMenu *menu) {   // nil: only closes those that are
+  NSMenu *before = gOpen;
+  BOOL opens = menu && !IsOpen(menu);
   gOpen = menu;
-  Prepare(menu);
+  for (; before && !IsOpen(before); before = before.supermenu) {
+    LookAway(before);
+  }
+  if (opens) {
+    LookInto(menu);
+  }
 }
 static void PlaceMenus(void) {
   Method frame = class_getInstanceMethod(NSMenuItem.class, @selector(accessibilityFrame)), selected = class_getInstanceMethod(NSMenuItem.class, @selector(isAccessibilitySelected));
@@ -175,12 +183,12 @@ static NSString *Press(CGPoint p, BOOL right, NSUInteger clicks) {
     return nil;   // the menu stays open, as on any Mac
   }
   if (item && !item.submenu) {
-    gOpen = nil;
+    Open(nil);
     Choose(item);
   } else if (item && !(item.menu == NSApp.mainMenu && IsOpen(item.submenu))) {
     Open(item.submenu);
   } else if (Deepest() != NSApp.mainMenu) {   // the click only closes the menu
-    gOpen = nil;
+    Open(nil);
     [OpenMenu() cancelTracking];
   } else if (!TestPress(p, right, clicks)) {
     return [NSString stringWithFormat:@"no window of the app is at (%g, %g)", p.x, p.y];
@@ -214,7 +222,7 @@ static NSString *Type(NSString *character, BOOL isText) {
   if (![character isEqual:@"\e"]) {
     return @"skyroom test can't use the keyboard in an open menu of a macOS app, except for Escape";
   }
-  gOpen = nil;
+  Open(nil);
   return nil;
 }
 static NSArray<NSString *> *Characters(NSString *text) {
@@ -376,7 +384,8 @@ static void Start(int fd, NSString *support) {
   SR_FIND(TestInsert);
   SR_FIND(TestWhenTaken);
   SR_FIND(OpenMenu);
-  SR_FIND(Prepare);
+  SR_FIND(LookInto);
+  SR_FIND(LookAway);
   SR_FIND(Choose);
   PlaceMenus();
   LeaveOutWebPages();

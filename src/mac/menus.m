@@ -10,10 +10,12 @@
 @interface NSMenu (SROpen)
 - (void)highlightItem:(NSMenuItem *)item;
 - (NSRect)_boundsIfOpen;
+- (BOOL)_performKeyEquivalentWithDelegate:(NSEvent *)event;
 @end
 
 static NSMenu *gOpenMenu;   // while it holds up everything else
 static BOOL gChoosing;
+static NSMutableArray<NSMenuItem *> *gListed;   // the last ones a script has seen: a delegate may take them out of a menu that closes
 
 // Not as the user's keyboard has it, on which a Mac's menus depend.
 static NSString *ShortcutOf(NSMenuItem *item) {
@@ -32,42 +34,88 @@ static NSDictionary *RecordOfItem(NSMenuItem *item, NSArray *groups, BOOL open) 
             @"tapPoint": shown ? @{ @"x": @(CGRectGetMidX(frame)), @"y": @(CGRectGetMidY(frame)) } : NSNull.null };
 }
 
-// What AppKit does before it opens one. Whether it is open.
-BOOL SRMacPrepare(NSMenu *menu) {
-  if (!NSIsEmptyRect(menu._boundsIfOpen)) {
-    return YES;
+// What the delegate of a menu hears before it opens, and after it has closed. AppKit's own way to pretend that one opens also puts in items of
+// macOS, such as those for tiling windows, so it isn't used.
+static id<NSMenuDelegate> DelegateOf(NSMenu *menu) {
+  return menu == NSApp.servicesMenu ? nil : menu.delegate;   // it would list what other apps on this Mac offer
+}
+static void Fill(NSMenu *menu) {
+  id<NSMenuDelegate> delegate = DelegateOf(menu);
+  if ([delegate respondsToSelector:@selector(menuNeedsUpdate:)]) {
+    [delegate menuNeedsUpdate:menu];
+  } else if ([delegate respondsToSelector:@selector(numberOfItemsInMenu:)] && [delegate respondsToSelector:@selector(menu:updateItem:atIndex:shouldCancel:)]) {
+    NSInteger count = [delegate numberOfItemsInMenu:menu];   // less than 0: as many as there are
+    while (count >= 0 && menu.numberOfItems > count) {
+      [menu removeItemAtIndex:menu.numberOfItems - 1];
+    }
+    while (menu.numberOfItems < count) {
+      [menu addItemWithTitle:@"" action:nil keyEquivalent:@""];
+    }
+    for (NSInteger i = 0; i < count && [delegate menu:menu updateItem:menu.itemArray[i] atIndex:i shouldCancel:NO]; i++) {
+    }
   }
-  if ([menu.delegate respondsToSelector:@selector(menuNeedsUpdate:)]) {
-    [menu.delegate menuNeedsUpdate:menu];
+}
+BOOL SRMacLookInto(NSMenu *menu) {
+  if (!NSIsEmptyRect(menu._boundsIfOpen)) {
+    return NO;
+  }
+  Fill(menu);
+  if ([DelegateOf(menu) respondsToSelector:@selector(menuWillOpen:)]) {
+    [DelegateOf(menu) menuWillOpen:menu];
   }
   [menu update];
-  return NO;
+  return YES;
+}
+void SRMacLookAway(NSMenu *menu) {
+  if ([DelegateOf(menu) respondsToSelector:@selector(menuDidClose:)]) {
+    [DelegateOf(menu) menuDidClose:menu];
+  }
 }
 
-NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled) {
-  SRMacPrepare(menu);
+// The item that a shortcut is of, a disabled one if there is no other. As in AppKit a delegate fills its menu for that, unless it knows the
+// shortcuts without the items, and doesn't hear that the menu opens.
+NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu) {
+  NSMenuItem *disabled = nil;
+  if (NSIsEmptyRect(menu._boundsIfOpen) && ![menu.delegate respondsToSelector:@selector(menuHasKeyEquivalent:forEvent:target:action:)]) {
+    Fill(menu);
+  }
+  [menu update];
   for (NSMenuItem *item in menu.itemArray) {
     if (item.hidden && !item.allowsKeyEquivalentWhenHidden) {
       continue;
     }
-    NSMenuItem *found = item.submenu ? SRMacItemWith(shortcut, item.submenu, enabled) : item.enabled == enabled && [ShortcutOf(item) isEqual:shortcut] ? item : nil;
-    if (found) {
+    NSMenuItem *found = item.submenu ? SRMacItemWith(shortcut, item.submenu) : [ShortcutOf(item) isEqual:shortcut] ? item : nil;
+    if (found.enabled) {
       return found;
     }
+    disabled = disabled ?: found;
   }
-  return nil;
+  return disabled;
 }
 // AppKit compares the characters: for it the "@" of Shift+2 isn't the "2" of an item that wants shift with it.
 void SRMacTakeMenus(void) {
   BOOL (*perform)(id, SEL, NSEvent *) = (void *)SRMacMethod(NSMenu.class, @selector(performKeyEquivalent:));
   SRMacReplace(NSMenu.class, @selector(performKeyEquivalent:), ^BOOL(NSMenu *menu, NSEvent *event) {
-    NSString *key = event.type == NSEventTypeKeyDown ? SRMacShortcut(event.charactersIgnoringModifiers, event.modifierFlags) : @"none";
-    NSMenuItem *item = SRMacItemWith(key, menu, YES);
-    if (item) {
-      [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
-      return YES;
+    NSString *key = event.type == NSEventTypeKeyDown && !menu.supermenu ? SRMacShortcut(event.charactersIgnoringModifiers, event.modifierFlags) : @"";
+    if (!key.length) {   // AppKit goes on to each submenu with the same message
+      return perform(menu, @selector(performKeyEquivalent:), event);
     }
-    return !SRMacItemWith(key, menu, NO) && perform(menu, @selector(performKeyEquivalent:), event);   // which takes the key for a disabled one
+    BOOL alone = !NSApp.keyWindow;
+    if (alone) {   // input.m expects that nothing takes it
+      SRMacNothingCame(nil);
+    }
+    BOOL taken = [menu _performKeyEquivalentWithDelegate:event];
+    NSMenuItem *item = taken ? nil : SRMacItemWith(key, menu);
+    if (item.enabled) {
+      taken = YES;
+      [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
+    } else if (!taken && !item) {
+      taken = perform(menu, @selector(performKeyEquivalent:), event);   // which takes the key for a disabled one
+    }
+    if (alone && !taken) {
+      SRMacNothingTook(event);
+    }
+    return taken;
   });
   NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
   [center addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
@@ -89,7 +137,7 @@ static NSDictionary *GroupOfMenu(NSMenu *menu, NSString *title) {
 }
 // The items of a menu with those of its submenus, open or not.
 static void CollectMenu(NSMenu *menu, NSArray *groups, NSMutableArray *out) {
-  BOOL open = SRMacPrepare(menu);
+  BOOL closed = SRMacLookInto(menu);
   for (NSMenuItem *item in menu.itemArray) {
     if (item.hidden || item.separatorItem) {
       continue;
@@ -97,20 +145,28 @@ static void CollectMenu(NSMenu *menu, NSArray *groups, NSMutableArray *out) {
     if (item.submenu) {
       CollectMenu(item.submenu, [groups arrayByAddingObject:GroupOfMenu(item.submenu, item.title)], out);
     } else {
-      [out addObject:RecordOfItem(item, groups, open)];
+      [gListed addObject:item];
+      [out addObject:RecordOfItem(item, groups, !closed)];
     }
   }
+  if (closed) {
+    SRMacLookAway(menu);
+  }
+}
+static NSArray<NSDictionary *> *ListMenu(NSMenu *menu, NSArray *groups) {
+  NSMutableArray *items = [NSMutableArray array];
+  gListed = [NSMutableArray array];
+  if (menu) {
+    CollectMenu(menu, groups, items);
+  }
+  return items;
 }
 
 NSMenu *SRMacOpenMenu(void) {
   return gOpenMenu;
 }
 NSArray<NSDictionary *> *SRMacOpenMenuItems(void) {
-  NSMutableArray *items = [NSMutableArray array];
-  if (gOpenMenu) {
-    CollectMenu(gOpenMenu, @[ GroupOfMenu(gOpenMenu, @"") ], items);
-  }
-  return gOpenMenu ? items : nil;
+  return gOpenMenu ? ListMenu(gOpenMenu, @[ GroupOfMenu(gOpenMenu, @"") ]) : nil;
 }
 
 BOOL SRMacIsChoosing(void) {
@@ -119,7 +175,7 @@ BOOL SRMacIsChoosing(void) {
 // Not at once: what an item does may hold up the script, as an alert does, and an open menu has to be gone.
 void SRMacChoose(NSMenuItem *item) {
   SRMacNothingCame(nil);
-  if (item.menu == gOpenMenu) {   // only the menu itself can tell a pop-up button what was chosen
+  if (gOpenMenu && item.menu == gOpenMenu) {   // only the menu itself can tell a pop-up button what was chosen
     gChoosing = YES;   // until it has closed
     [gOpenMenu highlightItem:item];
     SRMacPressReturn();
@@ -133,7 +189,7 @@ void SRMacChoose(NSMenuItem *item) {
     gChoosing = NO;
     if (item.menu) {
       [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
-    } else {   // SwiftUI takes the items out of a menu that closes
+    } else {   // SwiftUI and some delegates take the items out of a menu that closes
       [NSApp sendAction:action to:target from:item];
     }
   });
@@ -142,11 +198,7 @@ void SRMacChoose(NSMenuItem *item) {
 void SRMacInstallMenus(JSValue *ax) {
   // menuBar(): the items of the menu bar, in the menus they are in
   ax[@"menuBar"] = ^JSValue *(void) {
-    NSMutableArray *out = [NSMutableArray array];
-    if (NSApp.mainMenu) {
-      CollectMenu(NSApp.mainMenu, @[], out);
-    }
-    return SRToJS(out);
+    return SRToJS(ListMenu(NSApp.mainMenu, @[]));
   };
   // choose(ref): what a click on an item of a menu does
   ax[@"choose"] = ^(NSString *ref) {

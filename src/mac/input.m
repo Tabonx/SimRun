@@ -24,6 +24,7 @@ static int gSent = 2, gUntaken, gUndragged;     // of its going down, its drags 
 static BOOL gRecognized;                        // the app has a gesture recognizer there, which takes nothing from the views
 
 static NSString *gNothing;
+static NSString *gKey;   // what nothing took, if gNothing is this
 static NSString *gRefused;
 void SRMacNothingCame(NSString *why) {
   gNothing = why;
@@ -42,18 +43,17 @@ void SRMacEndEvent(void) {
   [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0]
            atStart:NO];
 }
-static NSString *WhyNot(NSString *key);
-static void NothingTook(NSEvent *key) {
+void SRMacNothingTook(NSEvent *key) {
   if ([NSApp.keyWindow.firstResponder isKindOfClass:NSClassFromString(@"WKWebView")]) {   // WebKit doesn't tell whether the page listens to it
     return;
   }
-  gNothing = WhyNot(SRMacShortcut(key.charactersIgnoringModifiers, key.modifierFlags));
+  gNothing = gKey = SRMacShortcut(key.charactersIgnoringModifiers, key.modifierFlags);
 }
 
 static void Asked(NSResponder *last, SEL action) {   // it goes from one responder to the next
   BOOL performs = action != @selector(insertText:) && [last respondsToSelector:action];
   if (NSApp.currentEvent.type == NSEventTypeKeyDown && (action == sel_registerName("noop:") || (!last.nextResponder && !performs))) {
-    NothingTook(NSApp.currentEvent);
+    SRMacNothingTook(NSApp.currentEvent);
   }
 }
 
@@ -81,7 +81,7 @@ void SRMacTakeInput(void) {
   });
   SRMacReplace(NSResponder.class, @selector(noResponderFor:), ^(NSResponder *last, SEL action) {   // where the user would hear a beep
     if (action == @selector(keyDown:)) {
-      NothingTook(NSApp.currentEvent);
+      SRMacNothingTook(NSApp.currentEvent);
     }
     gUntaken += action == @selector(mouseDown:) || action == @selector(mouseDragged:) || action == @selector(mouseUp:) || action == @selector(rightMouseDown:) || action == @selector(rightMouseUp:);
     gUndragged += action == @selector(mouseDragged:);
@@ -106,7 +106,7 @@ void SRMacTakeInput(void) {
   void (*take)(id, SEL, NSEvent *) = (void *)SRMacMethod(NSTextView.class, keyDown);
   SRMacReplace(NSTextView.class, keyDown, ^(NSTextView *view, NSEvent *key) {
     if (key.modifierFlags & NSEventModifierFlagCommand) {
-      NothingTook(key);
+      SRMacNothingTook(key);
     }
     take(view, keyDown, key);
   });
@@ -114,14 +114,14 @@ void SRMacTakeInput(void) {
   SRMacReplace(NSTextView.class, command, ^(NSTextView *view, SEL action) {
     gNothing = nil;
     if (action == sel_registerName("noop:") || (!view.editable && (action == @selector(insertNewline:) || action == @selector(complete:)))) {
-      NothingTook(NSApp.currentEvent);
+      SRMacNothingTook(NSApp.currentEvent);
     }
     perform(view, command, action);
   });
   void (*put)(id, SEL, id, NSRange) = (void *)SRMacMethod(NSTextView.class, type);
   SRMacReplace(NSTextView.class, type, ^(NSTextView *view, id text, NSRange range) {
     if (!view.editable && NSApp.currentEvent.type == NSEventTypeKeyDown) {
-      NothingTook(NSApp.currentEvent);
+      SRMacNothingTook(NSApp.currentEvent);
     }
     put(view, type, text, range);
   });
@@ -408,8 +408,8 @@ static void PostKey(NSEventType type, NSString *characters, NSString *plain, uns
            atStart:NO];
 }
 static NSString *WhyNot(NSString *key) {
-  NSMenuItem *item = SRMacItemWith(key, NSApp.mainMenu, NO);
-  return item ? [NSString stringWithFormat:@"%@ is of the menu item \"%@\", which is disabled", key, item.title] : [NSString stringWithFormat:@"nothing in the app takes %@", key];
+  NSMenuItem *item = SRMacItemWith(key, NSApp.mainMenu);
+  return item && !item.enabled ? [NSString stringWithFormat:@"%@ is of the menu item \"%@\", which is disabled", key, item.title] : [NSString stringWithFormat:@"nothing in the app takes %@", key];
 }
 static void Key(uint32_t usage, BOOL down) {
   static const struct {
@@ -443,10 +443,9 @@ static void Key(uint32_t usage, BOOL down) {
     typed = @(key->plain);
   }
   if (down) {
-    NSString *shortcut = SRMacShortcut(plain, gHeld);   // without a window only a menu can take it
     NSMenu *menu = SRMacOpenMenu();
     gNothing = menu ? (key->code == kVK_Return && !menu.highlightedItem ? @"no item of the open menu is highlighted" : nil)
-             : NSApp.keyWindow || SRMacItemWith(shortcut, NSApp.mainMenu, YES) ? nil : WhyNot(shortcut);
+             : NSApp.keyWindow ? nil : (gKey = SRMacShortcut(plain, gHeld));   // only a menu can take it
   }
   PostKey(down ? NSEventTypeKeyDown : NSEventTypeKeyUp, typed, plain, key->code, flags);
 }
@@ -600,7 +599,7 @@ void SRMacInstallInput(JSValue *ui) {
   };
   // nothing(): why nothing came of the last input, or undefined
   ui[@"nothing"] = ^JSValue *(void) {
-    return SRToJS(gNothing);
+    return SRToJS(gNothing && gNothing == gKey ? WhyNot(gKey) : gNothing);
   };
   // missed(): whether a click or a drag went through the whole window and nothing took it, once for each
   ui[@"missed"] = ^BOOL(void) {

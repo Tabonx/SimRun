@@ -57,6 +57,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
       menu.items[2].isAlternate = true
       menu.items[2].keyEquivalentModifierMask = [.command, .option]
       NSApp.mainMenu!.addItem(withTitle: "AppKit", action: nil, keyEquivalent: "").submenu = menu
+      Probe.fillMenus()
     }
     if ProcessInfo.processInfo.environment["MACTEST_WEB"] != nil {
       dlopen("/System/Library/Frameworks/WebKit.framework/WebKit", RTLD_NOW)
