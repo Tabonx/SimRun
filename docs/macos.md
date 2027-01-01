@@ -40,6 +40,9 @@ appears.
 - Every app on the Mac hears a distributed notification. AppKit posts some for each menu, beep and change of appearance, so the app
   reaches no `distnoted`: it neither sends nor hears any, not even its own. The sandbox's `distributed-notification-post` would let
   those without `userInfo` through.
+- A Darwin notification (`notify.h`) is heard by every process that listens for its name, such as the widgets of an installed copy of the
+  app. The sandbox's `darwin-notification-post` stops none in practice. `notify.m` adds the profile's folder to the app's names, so the app
+  and the helpers in its bundle hear each other and nobody else. macOS's own names, such as those of preferences and Core Data, stay.
 
 ## Looking at the app
 

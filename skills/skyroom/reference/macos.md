@@ -15,6 +15,7 @@ skyroom build && skyroom relaunch MyApp -p my-task                        # afte
 - **A relaunch** keeps the data, but not the screen: go back to it.
 - **What the app doesn't get:** an iCloud account, permissions, its extensions, sound. Everything it asks of these fails at once.
   Distributed notifications (`DistributedNotificationCenter`) never arrive, not even its own, and nothing says so.
+  Darwin notifications with the app's own names stay in its profile: `notifyutil -p` from outside doesn't reach it.
 - **Data:** a new profile starts empty, never with the user's data.
 
 ## In a script
