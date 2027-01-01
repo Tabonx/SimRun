@@ -45,7 +45,7 @@ struct Root: View {
     }.listStyle(.plain)
     case "text": text
     case "wheel": Picker("Wheel", selection: .constant(3)) { rows }.pickerStyle(.wheel)
-    case "table", "table with a footer", "grid", "shelves": Controller(kind: page.kind, rows: page.rows).ignoresSafeArea()
+    case "table", "table with a footer", "chat", "grid", "shelves": Controller(kind: page.kind, rows: page.rows).ignoresSafeArea()
     default: Text("Empty")
     }
   }
@@ -83,6 +83,10 @@ struct Controller: UIViewControllerRepresentable {
   func makeUIViewController(context: Context) -> UIViewController {
     switch kind {
     case "table", "table with a footer": return TableController(rows: rows, footer: kind != "table")
+    case "chat":   // upside down, and so is each row
+      let controller = TableController(rows: rows, footer: false)
+      controller.tableView.transform = CGAffineTransform(scaleX: 1, y: -1)
+      return controller
     case "grid":
       let layout = UICollectionViewFlowLayout()
       layout.itemSize = CGSize(width: 120, height: 120)
@@ -115,6 +119,7 @@ final class TableController: UITableViewController {
   override func tableView(_ table: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
     let cell = table.dequeueReusableCell(withIdentifier: "row", for: path)
     cell.textLabel?.text = "Row \(path.row + 1)"
+    cell.transform = table.transform
     return cell
   }
 }

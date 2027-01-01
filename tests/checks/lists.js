@@ -31,6 +31,10 @@ await app.scrollToEnd();
 const above = (await app.snapshot({ all: true })).match(/"Row \d+"/g);
 expect(await app.snapshot()).toMatch(new RegExp(`\\n\\(${24 - above.length} more rows above: app\\.scrollTo\\(locator, \\{ edge: "top" \\}\\) gets there\\)$`));
 
+const chat = await show('chat', 24);
+expect(chat.text).toContain(`(${24 - chat.listed} more rows above: app.scrollTo(locator, { edge: "top" }) gets there)`);
+await app.scrollTo(app.getByText('Row 23', { exact: true }), { edge: 'top' });
+
 for (const [kind, rows, scrolls] of [['grid', 60, true], ['shelves', 9, true], ['text', 1, false], ['wheel', 30, false]]) {
   const { text, more, on } = await show(kind, rows);
   if (more || on !== scrolls) {

@@ -102,14 +102,23 @@ static NSArray<UIScrollView *> *SRScrollViewsAt(CGPoint p, UIView *touched) {
   return [found filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"scrollEnabled == YES"]];
 }
 
+// The edge of the scroll view's content toward `edge` of the screen: the other one if it is upside down, as chats turn their lists.
+static UIRectEdge SREdgeOf(UIScrollView *s, UIRectEdge edge) {
+  BOOL vertical = edge & (UIRectEdgeTop | UIRectEdgeBottom);
+  CGPoint from = [s convertPoint:CGPointZero toView:nil], to = [s convertPoint:vertical ? CGPointMake(0, 1) : CGPointMake(1, 0) toView:nil];
+  BOOL turned = vertical ? to.y < from.y : to.x < from.x;
+  return !turned ? edge : edge ^ (vertical ? UIRectEdgeTop | UIRectEdgeBottom : UIRectEdgeLeft | UIRectEdgeRight);
+}
+
 // The one of them that goes on toward `edge`: the innermost one that isn't there yet, else the outermost one. *left: how far it can still go.
 static UIScrollView *SRScrollViewToward(UIRectEdge edge, NSArray<UIScrollView *> *views, CGFloat *left) {
   for (UIScrollView *s in views) {
     UIEdgeInsets inset = s.adjustedContentInset;
     CGPoint at = s.contentOffset;
-    CGFloat rest = edge == UIRectEdgeTop ? at.y + inset.top
-                 : edge == UIRectEdgeLeft ? at.x + inset.left
-                 : edge == UIRectEdgeBottom ? s.contentSize.height + inset.bottom - s.bounds.size.height - at.y
+    UIRectEdge own = SREdgeOf(s, edge);
+    CGFloat rest = own == UIRectEdgeTop ? at.y + inset.top
+                 : own == UIRectEdgeLeft ? at.x + inset.left
+                 : own == UIRectEdgeBottom ? s.contentSize.height + inset.bottom - s.bounds.size.height - at.y
                  : s.contentSize.width + inset.right - s.bounds.size.width - at.x;
     if (rest > 1) {
       *left = rest;
@@ -148,7 +157,8 @@ static NSDictionary *SRRowsBeyond(UIScrollView *s) {
     before += i < seen.firstObject.section ? rows : 0;
     after += i >= seen.lastObject.section ? rows : 0;
   }
-  return @{ @"rowsAbove": @(before), @"rowsBelow": @(after) };
+  BOOL turned = SREdgeOf(s, UIRectEdgeTop) != UIRectEdgeTop;
+  return @{ @"rowsAbove": @(turned ? after : before), @"rowsBelow": @(turned ? before : after) };
 }
 
 static NSMutableDictionary<NSNumber *, NSValue *> *gFingersDown;
@@ -183,7 +193,7 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"scroll"] = ^JSValue *(double x, double y, NSString *name, BOOL whole) {
     UIRectEdge edge = 1u << [@[ @"top", @"left", @"bottom", @"right" ] indexOfObject:name];
     BOOL vertical = edge & (UIRectEdgeTop | UIRectEdgeBottom);
-    CGFloat left, sign = edge & (UIRectEdgeTop | UIRectEdgeLeft) ? -1 : 1;
+    CGFloat left;
     CGPoint p = CGPointMake(x, y);
     UIScrollView *s = SRScrollViewToward(edge, SRScrollViewsAt(p, SRAround(SRViewTouchedAt(p), UIPickerView.class)), &left);
     if (!s) {
@@ -192,6 +202,7 @@ void SRInstallUIBindings(JSValue *native) {
     CGFloat length = vertical ? s.bounds.size.height : s.bounds.size.width, reserve = whole ? 0 : MIN(120, length / 4);
     CGFloat by = MIN(left - reserve, length * 0.7);
     if (by > 0) {
+      CGFloat sign = SREdgeOf(s, edge) & (UIRectEdgeTop | UIRectEdgeLeft) ? -1 : 1;
       SRScrollBy(s, vertical ? 0 : sign * by, vertical ? sign * by : 0, SRLetsTouchThrough(s, p));
       [CATransaction flush];
       left -= by;
