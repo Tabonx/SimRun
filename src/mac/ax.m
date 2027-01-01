@@ -900,8 +900,8 @@ void SRMacInstallAX(JSValue *ax) {
     });
     return YES;
   };
-  // resize(ref, width, height): as if the lower right corner were dragged, but the window stays on its display, as there is no picture of the
-  // rest; false if the window can't be resized
+  // resize(ref, width, height): as if the lower right corner were dragged, but the window stays on its display; false if the
+  // window can't be resized
   ax[@"resize"] = ^BOOL(NSString *ref, double width, double height) {
     NSWindow *window = SRElementFor(ref);
     if (!(window.styleMask & NSWindowStyleMaskResizable)) {

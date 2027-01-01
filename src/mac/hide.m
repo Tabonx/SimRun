@@ -40,7 +40,7 @@ NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around, CGRect *shown) {
     SLSGetWindowAlpha(cid, window.unsignedIntValue, &alpha);
     int level = 0;
     SLSGetWindowLevel(cid, window.unsignedIntValue, &level);
-    if (level == kCGPopUpMenuWindowLevel) {   // there is a picture only of what is on a display, and the shadow of a menu goes further
+    if (level == kCGPopUpMenuWindowLevel) {   // the shadow of a menu goes over the edge of the display
       CGDirectDisplayID display = CGMainDisplayID();
       uint32_t count = 0;
       CGGetDisplaysWithRect(bounds, 1, &display, &count);
@@ -49,12 +49,9 @@ NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around, CGRect *shown) {
     if (alpha > 0 && !CGRectIsEmpty(bounds)) {
       [seen addObject:window];
       *around = CGRectUnion(*around, bounds);
-      CGDirectDisplayID displays[16];
-      uint32_t count = 0;
-      CGGetDisplaysWithRect(bounds, 16, displays, &count);
-      for (uint32_t i = 0; i < count; i++) {
-        *shown = CGRectUnion(*shown, CGRectIntersection(bounds, CGDisplayBounds(displays[i])));
-      }
+      uint32_t displays = 0;
+      CGGetDisplaysWithRect(bounds, 0, NULL, &displays);
+      *shown = displays ? CGRectUnion(*shown, bounds) : *shown;
     }
   }
   return seen;
