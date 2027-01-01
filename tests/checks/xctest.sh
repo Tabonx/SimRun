@@ -213,7 +213,7 @@ check "a macOS test bundle on its own, in two processes" 1 "$mac_own
 skipped LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 $mac/UnitTests.xctest
 HANG=1 check "an exit test that hangs" 1 "timed out ExitTests/hangs()" --timeout 5 --only ExitTests/hangs $mac/MacTest.app
-ps -axEwwo command | grep -q "[H]OME=[^ ]*/com.example.skyroom.mactest/$PROFILE " && fail "the process of an exit test that hangs goes on"
+ps -axEwwo command | grep -q "[H]OME=$profiles/com.example.skyroom.mactest/$PROFILE " && fail "the process of an exit test that hangs goes on"
 kill $watchers; wait $watchers
 for app in com.example.skyroom.mactest xctest; do
   [[ $(grep -c . $work/$app) == 2 && $(tail -1 $work/$app) == samples=*windows=<1-> ]] || fail "a user would have noticed $app, or the watcher nothing: $(<$work/$app)"

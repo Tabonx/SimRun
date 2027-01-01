@@ -18,7 +18,6 @@ CHUNK = 8   # tests of one Python class that run in one go
 SLOTS = max(2, min(os.cpu_count() or 4, os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 31))   # checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/skyroom-check-slots'
 FOLDERS = '/tmp/skyroom-check-'
-MAC_APPS = '/tmp/skyroom-check-mac-apps'   # locked by the run whose checks may start macOS apps, and names its checkout
 TIMED_OUT = 'timed out'
 NOT_STOPPED = '`skyroom stop` took too long'
 KEPT = 20   # failures of one check, or of one of its parts, whose files stay
@@ -185,35 +184,6 @@ class Server:
             pid = re.search(r'"pid" : (\d+)', read(report))
             if pid and pid[1] in crashed:
                 os.remove(report)
-
-
-class MacApps:
-    """The turn to start macOS apps, which one run on this Mac has at a time, for as long as one of its checks does."""
-
-    def __init__(self):
-        self.file, self.users, self.told = open(MAC_APPS, 'a+', encoding='utf-8'), 0, ''
-
-    def take(self):
-        if not self.users:
-            try:
-                fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                self.file.seek(0)
-                holder = self.file.read()
-                if holder not in ('', self.told):
-                    print(f'the checks that start macOS apps wait for those of {holder}', flush=True)
-                    self.told = holder
-                return False
-            self.file.truncate(0)
-            self.file.write(ROOT)
-            self.file.flush()
-        self.users += 1
-        return True
-
-    def leave(self):
-        self.users -= 1
-        if not self.users:
-            fcntl.flock(self.file, fcntl.LOCK_UN)
 
 
 def answers(path):
@@ -591,28 +561,11 @@ def main():
                 flaky.append(ran)
                 record_flaky(ran[0])
 
-    mac_apps, picking = MacApps(), threading.Lock()
-
-    def work(todo):
-        """Runs the first check that may run, until none is left."""
-        while todo and not runners[0].stopping:
-            with picking:
-                check = next((c for c in todo if not c.has('macos') or mac_apps.take()), None)
-                if check:
-                    todo.remove(check)
-            if not check:
-                time.sleep(0.3)
-                continue
-            run(check)   # raises if the run ends, which keeps the turn until SkyRoom has stopped too
-            if check.has('macos'):
-                with picking:
-                    mac_apps.leave()
-
     try:
         for round_ in rounds:
             with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
                 try:
-                    for f in concurrent.futures.as_completed([pool.submit(work, round_) for _ in range(args.jobs)]):
+                    for f in concurrent.futures.as_completed([pool.submit(run, c) for c in round_]):
                         f.result()
                 except BaseException:
                     pool.shutdown(wait=False, cancel_futures=True)
