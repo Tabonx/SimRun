@@ -374,6 +374,20 @@ final class Delegate: NSObject, NSApplicationDelegate {
     EnableSecureEventInput()
     return "\(status)"
   }
+  // as macOS tells each app that the user has gone to another one; whether the app itself hears of it
+  static var heardOfTheSwitch = false
+  @objc static func userSwitchesApps() -> Bool {
+    var event: EventRef?, own: EventHandlerRef?
+    var type = EventTypeSpec(eventClass: OSType(kEventClassApplication), eventKind: UInt32(kEventAppFrontSwitched))
+    InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+      MainActor.assumeIsolated { Probe.heardOfTheSwitch = true }
+      return OSStatus(eventNotHandledErr)
+    }, 1, &type, nil, &own)
+    CreateEvent(nil, type.eventClass, type.eventKind, 0, EventAttributes(kEventAttributeNone), &event)
+    SendEventToEventTarget(event, GetApplicationEventTarget())
+    RemoveEventHandler(own)
+    return heardOfTheSwitch
+  }
   @objc static func register(_ key: UInt32, _ modifiers: Int) -> OSStatus { Shortcuts.register(key, modifiers) }
   @objc static func record() { Shortcuts.record() }
   @objc static func unregister(_ key: UInt32) -> OSStatus { Shortcuts.unregister(key) }

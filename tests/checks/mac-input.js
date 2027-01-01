@@ -160,6 +160,8 @@ await report.click({ button: 'right' });
 await expect(get('heading', 'This File')).toBeVisible();
 await fails(() => get('menuitem', 'Lock').tap(soon), /menuitem "Lock".* is disabled$/m);
 await fails(() => get('menuitem', 'Archive').click({ button: 'right' }), /takes no button/);
+expect(objc.send('Probe', 'userSwitchesApps')).toBe(true);   // the app hears of it, but its menu stays open
+await app.waitForIdle();
 await get('menuitem', 'Archive').tap();
 await expect(did).toHaveText('archived');
 await report.click({ button: 'right' });

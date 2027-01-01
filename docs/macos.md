@@ -132,7 +132,8 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 - **Menus:** an item is performed without opening the menu. Whoever looks into a closed one has its delegate fill it, open it and close it, as
   AppKit would, but for the Services menu, which lists what other apps on the Mac offer. For a key a menu is filled too but
   doesn't open, as in AppKit, unless its delegate has `menuHasKeyEquivalent:forEvent:target:action:`.
-  An open menu runs its own event loop. Scripts go on in it, for they run in the common modes.
+  An open menu runs its own event loop. Scripts go on in it, for they run in the common modes. AppKit would close it when the user goes to
+  another app, and isn't told of that.
 - **Windows:** one behind another comes to the front before a click. If another window is still at the point, the click fails.
 - **What nothing took:** a key, a click, a drag or the wheel that goes through all responders to `noResponderFor:`, a key that a text view
   drops, a drop that nothing takes, and a call that `leave.m` refuses are an error of the action. A click on a text or an image that
