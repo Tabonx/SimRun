@@ -46,9 +46,9 @@
 		<key>IsUITestBundle</key>
 		<true/>
 		<key>TestHostPath</key>
-		<string>__TESTROOT__/MacTest.app</string>
+		<string>__TESTROOT__/MacUITests-Runner.app</string>
 		<key>TestBundlePath</key>
-		<string>__TESTHOST__/Contents/PlugIns/UnitTests.xctest</string>
+		<string>__TESTHOST__/Contents/PlugIns/MacUITests.xctest</string>
 		<key>UITargetAppPath</key>
 		<string>__TESTROOT__/MacTest.app</string>
 	</dict>

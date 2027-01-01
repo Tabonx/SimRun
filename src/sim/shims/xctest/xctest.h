@@ -2,6 +2,7 @@
 #pragma once
 #import <Foundation/Foundation.h>
 #import "peer.h"
+#include <objc/runtime.h>
 
 #define SR_HIDDEN __attribute__((visibility("hidden")))
 #define LOG(fmt, ...) fprintf(stderr, "[xctest] " fmt "\n", ##__VA_ARGS__)
@@ -18,6 +19,7 @@ SR_HIDDEN NSNumber *SRPrinted(void);
 // Replaces -[cls sel] with `block` (which takes the receiver first). Ends the run when there is no such method: this
 // Xcode's XCTest isn't one xctest.dylib knows. For a class method, pass the class's class.
 SR_HIDDEN void SRReplaceMethod(Class cls, SEL sel, id block);
+SR_HIDDEN Method SRNeedMethod(Class cls, SEL sel, const char *types);   // ends the run when it isn't there, or takes other arguments
 
 // What Xcode and testmanagerd say they can do (XCTCapabilities): everything, so XCTest talks to both as to its own
 // Xcode's.
@@ -29,6 +31,7 @@ SR_HIDDEN void SRIDESessionStarted(id session);
 
 // daemon.m: testmanagerd's place (XCTMessagingChannel_RunnerToDaemon), as the connection XCTRunnerDaemonSession uses.
 SR_HIDDEN id SRDaemonConnection(void);
+SR_HIDDEN void SRCheckXCTest(void);   // that a UI test of a macOS app gets from XCTest what this knows of; ends the run if not
 // UI tests: launches the app afresh, `done` once it is on screen or couldn't be launched.
 SR_HIDDEN void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *));
 SR_HIDDEN void SRTerminateApp(NSString *bundleID, void (^done)(NSError *));

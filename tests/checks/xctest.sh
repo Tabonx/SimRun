@@ -1,11 +1,12 @@
 #!/bin/zsh
 # `skyroom test` (docs/xctest.md) on the bundles in build/xctest: each test must end as it is meant to.
-# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,mac,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around any-runtime=mac
+# check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,mac,mac-ui,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around any-runtime=mac,mac-ui
 # check: covers=src/host/skyroom/test/,src/sim/shims/xctest/ covers=crashes:src/host/skyroomd/crash/
 # check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,tests/apps/keyboardtest/ covers=ui-apps:src/sim/shims/app/springboard/
 # check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m
 # check: covers=jump-around:src/sim/shims/determinism/jump.m
 # check: covers=mac:src/mac/xctest/,src/mac/mac,src/mac/hide.m,src/host/closed/,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/maccopy,src/host/skyroomd/isolation/,tests/mac/,tests/apps/mactest/
+# check: covers=mac-ui:src/mac/,src/host/skyroomd/server/mac.m,tests/mac/,tests/apps/mactest/
 # check: covers=ui-alerts:src/sim/shims/app/springboard/content.m
 cd $ROOT
 work=$TMP
@@ -208,9 +209,42 @@ SECRET=$guarded/Products/MacTest.xctestrun check "what lies there, for the tests
 skyroom test -p $PROFILE -v --only MacTests/testHasItsOwnData $mac/MacTest.xctestrun > $work/verbose
 grep -q "^home: .*/Containers/Data/Mac/Profiles/com.example.skyroom.mactest/$PROFILE, bundle: .*\.mac/.*/MacTest.app/Contents/PlugIns/UnitTests.xctest$" $work/verbose || fail "whose data a test has"
 (( $(grep -c . $work/verbose) < 30 )) || fail "what macOS's libraries log is printed"
-check "UI tests of a macOS app" 1 "failed UITests" --only UITests $mac/MacTest.xctestrun
-grep -q -- "--skip UITests" $work/out || fail "how to leave out UI tests"
 check "a window for the tests of a macOS app" 1 "failed UnitTests" --window --only UnitTests $mac/UnitTests.xctest
+fi
+
+if part mac-ui; then
+mac=build/xctest/mac/MacTest.xctestrun
+trap 'kill $watchers 2> /dev/null' EXIT
+watchers=()
+for app in com.example.skyroom.mactest com.example.MacUITests.xctrunner com.apple.dt.xctest.tool; do
+  build/tests/macwatch $app $work/$app & watchers+=($!)
+  until grep -q watching $work/$app 2> /dev/null; do kill -0 $! || { fail macwatch; exit 1; }; sleep 0.1; done
+done
+check "UI tests of a macOS app" 0 "passed MacUITests/testWindowsAndApps()
+passed MacUITests/testText()
+passed MacUITests/testClicks()
+passed MacUITests/testMenus()
+passed MacUITests/testAlternateItems()
+passed MacUITests/testMenuButtonAndDialog()
+passed MacUITests/testQuits()
+passed MacUITests/testPopUpButton()
+passed MacUITests/testSheetAndAlert()
+passed MacUITests/testWindowWithAWebPage()
+passed MacUITests/testWhatIsCovered()" --only MacUITests $mac
+typeset -A why=(testRightClick 'can'\''t play \"right click\" in a macOS app: Right mouse down' testDoubleClick 'can'\''t play \"double click\"'
+  testDrag 'can'\''t play \"click, hold, drag, and hold\"' testScroll 'can'\''t play \"scroll at point\"' testHover "can't move the pointer over what isn't a menu"
+  testScreenshot "doesn't support _XCT_requestScreenshot:withReply:" testStatusItem "No matches found for Descendants matching type StatusItem"
+  testKeyThatIsMissing 'has no key \"U+F710\"' testShortcutWithoutAKey 'has no key \"é\"' testAlternateItem "Not hittable: MenuItem"
+  testItemOfADisabledMenu "Not hittable: MenuItem" testSecondApp "runs one macOS app at a time: terminate com.example.skyroom.mactest")
+check "what UI tests can't do in a macOS app" 1 "$(printf 'failed NotSupportedTests/%s()\n' ${(k)why})" --jobs 3 --only NotSupportedTests $mac
+for test in ${(k)why}; do
+  grep "\"NotSupportedTests/$test()\"" $work/out | grep -qF -- $why[$test] || fail "the failure of $test doesn't say: $why[$test]"
+done
+kill $watchers; wait $watchers
+for app in com.example.skyroom.mactest com.example.MacUITests.xctrunner com.apple.dt.xctest.tool; do
+  [[ $(grep -c . $work/$app) == 2 ]] || fail "a user would have noticed $app: $(<$work/$app)"
+done
+[[ $(tail -1 $work/com.example.skyroom.mactest) == samples=*windows=<1-> ]] || fail "nothing was there to notice: $(<$work/com.example.skyroom.mactest)"
 fi
 
 # ui <what> <exit status> <options> -- <expected "status test" lines>: these tests

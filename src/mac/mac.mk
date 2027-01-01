@@ -12,7 +12,7 @@ OBJS += $(MAC_OBJ)
 XCTEST_MAC_OBJ := $(call mac_objs,$(addprefix src/sim/shims/xctest/,xctest.m ide.m daemon.m peer.m) src/mac/xctest/target.m)
 $(XCTEST_MAC_OBJ): CPPFLAGS += -Isrc/sim/common -Isrc/sim/shims/xctest
 $(LIB)/xctest-mac.dylib: $(XCTEST_MAC_OBJ) | $(LIB)
-	$(MAC_LINK) -dynamiclib -install_name @rpath/xctest-mac.dylib $(XCTEST_MAC_OBJ) -framework Foundation -framework UniformTypeIdentifiers \
+	$(MAC_LINK) -dynamiclib -install_name @rpath/xctest-mac.dylib $(XCTEST_MAC_OBJ) -framework Foundation -framework AppKit -framework UniformTypeIdentifiers \
 	  -framework CoreGraphics -framework CoreLocation -o $@
 	@$(SIGN) $@
 OBJS += $(XCTEST_MAC_OBJ)

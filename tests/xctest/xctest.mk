@@ -35,11 +35,11 @@ $(XCTESTS)/SUI.xctestrun: tests/xctest/SUI.xctestrun $(addprefix $(XCTESTS)/,SUI
 	@cp $< $@
 # The same unit tests for macOS, in MacTest and on their own
 XCTEST_MAC      = $(shell xcrun -sdk macosx --show-sdk-platform-path)/Developer
-$(XCTESTS)/mac/UnitTests.xctest: tests/xctest/UnitTests.swift tests/xctest/UnitTests.plist
+$(XCTESTS)/mac/UnitTests.xctest $(XCTESTS)/mac/MacUITests.xctest: $(XCTESTS)/mac/%.xctest: tests/xctest/%.swift tests/xctest/UnitTests.plist
 	@mkdir -p $@/Contents/MacOS
 	$(MACSWIFT) -emit-library -Xlinker -bundle -g -F $(XCTEST_MAC)/Library/Frameworks -I $(XCTEST_MAC)/usr/lib -L $(XCTEST_MAC)/usr/lib \
-	  -plugin-path $(XCTEST_MACROS) -module-name UnitTests $< -o $@/Contents/MacOS/UnitTests
-	@cp tests/xctest/UnitTests.plist $@/Contents/Info.plist
+	  -plugin-path $(XCTEST_MACROS) -module-name $* $< -o $@/Contents/MacOS/$*
+	@sed 's/UnitTests/$*/' tests/xctest/UnitTests.plist > $@/Contents/Info.plist
 	@plutil -replace CFBundleSupportedPlatforms -json '["MacOSX"]' $@/Contents/Info.plist
 	@$(SIGN) $@
 	@touch $@
@@ -48,6 +48,15 @@ $(XCTESTS)/mac/MacTest.app: $(APPS)/MacTest.app $(XCTESTS)/mac/UnitTests.xctest
 	@ditto $(XCTESTS)/mac/UnitTests.xctest $@/Contents/PlugIns/UnitTests.xctest
 	@$(SIGN) --options runtime --entitlements $(MACTEST)/Entitlements.plist $@
 	@touch $@
-$(XCTESTS)/mac/MacTest.xctestrun: tests/xctest/MacTest.xctestrun $(XCTESTS)/mac/MacTest.app
+# Xcode's runner, of which a build keeps the one architecture that it builds for
+$(XCTESTS)/mac/MacUITests-Runner.app: $(XCTESTS)/mac/MacUITests.xctest
+	@rm -rf $@ && ditto --arch arm64 $(XCTEST_MAC)/Library/Xcode/Agents/XCTRunner.app $@
+	@mv $@/Contents/MacOS/XCTRunner $@/Contents/MacOS/MacUITests-Runner
+	@for key in CFBundleExecutable CFBundleName; do plutil -replace $$key -string MacUITests-Runner $@/Contents/Info.plist; done
+	@plutil -replace CFBundleIdentifier -string com.example.MacUITests.xctrunner $@/Contents/Info.plist
+	@ditto $< $@/Contents/PlugIns/MacUITests.xctest
+	@$(SIGN) $@
+	@touch $@
+$(XCTESTS)/mac/MacTest.xctestrun: tests/xctest/MacTest.xctestrun $(XCTESTS)/mac/MacTest.app $(XCTESTS)/mac/MacUITests-Runner.app
 	@cp $< $@
 XCTEST_FIXTURES := $(XCTESTS)/SUI.xctestrun $(XCTESTS)/mac/MacTest.xctestrun

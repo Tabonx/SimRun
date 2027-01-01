@@ -486,9 +486,8 @@ static void Drain(int fd, NSMutableData *data) {
 // that hadn't run. When several were running, which one did it takes running those again, one at a time.
 - (void)runWork:(NSDictionary *)work profile:(NSString *)profile {
   TestTarget *target = work[@"target"];
-  if (target.isMac && (target.isUITest || self.options[@"window"])) {
-    [self failTarget:target message:target.isUITest ? [NSString stringWithFormat:@"UI tests of macOS apps don't run in SkyRoom. Leave them out with --skip %@", target.name]
-                                                    : @"tests of macOS apps run only hidden: leave out --window" output:nil];
+  if (target.isMac && self.options[@"window"]) {
+    [self failTarget:target message:@"tests of macOS apps run only hidden: leave out --window" output:nil];
     return;
   }
   NSMutableArray *done = [NSMutableArray arrayWithArray:target.skip ?: @[]];

@@ -13,6 +13,7 @@
 @end
 
 static NSMenu *gOpenMenu;   // while it holds up everything else
+static BOOL gChoosing;
 
 // Not as the user's keyboard has it, on which a Mac's menus depend.
 static NSString *ShortcutOf(NSMenuItem *item) {
@@ -32,7 +33,7 @@ static NSDictionary *RecordOfItem(NSMenuItem *item, NSArray *groups, BOOL open) 
 }
 
 // What AppKit does before it opens one. Whether it is open.
-static BOOL Prepare(NSMenu *menu) {
+BOOL SRMacPrepare(NSMenu *menu) {
   if (!NSIsEmptyRect(menu._boundsIfOpen)) {
     return YES;
   }
@@ -44,7 +45,7 @@ static BOOL Prepare(NSMenu *menu) {
 }
 
 NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled) {
-  Prepare(menu);
+  SRMacPrepare(menu);
   for (NSMenuItem *item in menu.itemArray) {
     if (item.hidden && !item.allowsKeyEquivalentWhenHidden) {
       continue;
@@ -57,7 +58,7 @@ NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled) {
   return nil;
 }
 // AppKit compares the characters: for it the "@" of Shift+2 isn't the "2" of an item that wants shift with it.
-void SRMacTakeShortcuts(void) {
+void SRMacTakeMenus(void) {
   BOOL (*perform)(id, SEL, NSEvent *) = (void *)SRMacMethod(NSMenu.class, @selector(performKeyEquivalent:));
   SRMacReplace(NSMenu.class, @selector(performKeyEquivalent:), ^BOOL(NSMenu *menu, NSEvent *event) {
     NSString *key = event.type == NSEventTypeKeyDown ? SRMacShortcut(event.charactersIgnoringModifiers, event.modifierFlags) : @"none";
@@ -68,6 +69,14 @@ void SRMacTakeShortcuts(void) {
     }
     return !SRMacItemWith(key, menu, NO) && perform(menu, @selector(performKeyEquivalent:), event);   // which takes the key for a disabled one
   });
+  NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+  [center addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+    gOpenMenu = n.object;
+  }];
+  [center addObserverForName:NSMenuDidEndTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+    gChoosing = NO;
+    gOpenMenu = nil;
+  }];
 }
 
 static NSDictionary *GroupOfMenu(NSMenu *menu, NSString *title) {
@@ -80,7 +89,7 @@ static NSDictionary *GroupOfMenu(NSMenu *menu, NSString *title) {
 }
 // The items of a menu with those of its submenus, open or not.
 static void CollectMenu(NSMenu *menu, NSArray *groups, NSMutableArray *out) {
-  BOOL open = Prepare(menu);
+  BOOL open = SRMacPrepare(menu);
   for (NSMenuItem *item in menu.itemArray) {
     if (item.hidden || item.separatorItem) {
       continue;
@@ -104,12 +113,11 @@ NSArray<NSDictionary *> *SRMacOpenMenuItems(void) {
   return gOpenMenu ? items : nil;
 }
 
-static BOOL gChoosing;
 BOOL SRMacIsChoosing(void) {
   return gChoosing;
 }
 // Not at once: what an item does may hold up the script, as an alert does, and an open menu has to be gone.
-static void Choose(NSMenuItem *item) {
+void SRMacChoose(NSMenuItem *item) {
   SRMacNothingCame(nil);
   if (item.menu == gOpenMenu) {   // only the menu itself can tell a pop-up button what was chosen
     gChoosing = YES;   // until it has closed
@@ -132,14 +140,6 @@ static void Choose(NSMenuItem *item) {
 }
 
 void SRMacInstallMenus(JSValue *ax) {
-  NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-  [center addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
-    gOpenMenu = n.object;
-  }];
-  [center addObserverForName:NSMenuDidEndTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
-    gChoosing = NO;
-    gOpenMenu = nil;
-  }];
   // menuBar(): the items of the menu bar, in the menus they are in
   ax[@"menuBar"] = ^JSValue *(void) {
     NSMutableArray *out = [NSMutableArray array];
@@ -150,6 +150,6 @@ void SRMacInstallMenus(JSValue *ax) {
   };
   // choose(ref): what a click on an item of a menu does
   ax[@"choose"] = ^(NSString *ref) {
-    Choose(SRElementFor(ref));
+    SRMacChoose(SRElementFor(ref));
   };
 }

@@ -53,13 +53,16 @@ NSNumber *SRPrinted(void) {
   return fstat(gOutput, &output) ? @0 : @(output.st_size);
 }
 
-void SRReplaceMethod(Class cls, SEL sel, id block) {
-  Method m = SRMethod(cls, sel, SRBlockTypes(block));
+Method SRNeedMethod(Class cls, SEL sel, const char *types) {
+  Method m = SRMethod(cls, sel, types);
   if (!m) {
     SREmit(@{ @"event": @"error", @"message": [NSString stringWithFormat:@"this Xcode's XCTest has no [%s %s]", class_getName(cls), sel_getName(sel)] });
     _exit(70);
   }
-  method_setImplementation(m, imp_implementationWithBlock(block));
+  return m;
+}
+void SRReplaceMethod(Class cls, SEL sel, id block) {
+  method_setImplementation(SRNeedMethod(cls, sel, SRBlockTypes(block)), imp_implementationWithBlock(block));
 }
 
 id SRCapabilities(void) {
@@ -121,5 +124,8 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
                     ^(id self, int pid, NSString *path, void (^reply)(id, NSError *)) {
       reply(SRAutomationSessionForPID(pid), nil);
     });
+#if TARGET_OS_OSX
+    SRCheckXCTest();
+#endif
   }
 }

@@ -35,6 +35,7 @@ struct KeyCommands: Commands {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: "/bin/ls")])
         did("went on")
       }
+      Button("Held") { did("held \(NSEvent.modifierFlags.contains(.control))") }.keyboardShortcut("5", modifiers: .control)
       Button("Pause") { Thread.sleep(forTimeInterval: 1); did("paused") }
     }
   }

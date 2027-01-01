@@ -45,7 +45,9 @@ appears.
   those without `userInfo` through.
 - A Darwin notification (`notify.h`) is heard by every process that listens for its name, such as the widgets of an installed copy of the
   app. The sandbox's `darwin-notification-post` stops none in practice. `notify.m` adds the profile's folder to the app's names, so the app
-  and the helpers in its bundle hear each other and nobody else. macOS's own names, such as those of preferences and Core Data, stay.
+  and the helpers in its bundle hear each other and nobody else. macOS's own names, such as those of preferences and Core Data, stay,
+  but for loginwindow's (`com.apple.sessionagent.`): an app that hears that the Mac is locked gives accessibility clients, such as XCTest,
+  the application in place of each window.
 
 ## Looking at the app
 
@@ -53,8 +55,7 @@ Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `pic
 
 - **Coordinates:** frames, tap points, clips and pictures begin at the upper left corner of the rectangle around all visible windows,
   which is also `app.screen()`. It moves when a window opens further left or up.
-- **Elements:** the library asks the app's objects as AppKit does when another process wants to know. An accessibility client can't be
-  used, for on a locked Mac it gets the application in place of each window.
+- **Elements:** the library asks the app's objects as AppKit does when another process wants to know.
 - **Waking SwiftUI:** SwiftUI makes its elements once an accessibility client has asked AppKit for anything, and leaves names out of
   windows that were there before. The library asks for one attribute before the first window. Pictures, first responder and number of
   layers of MacTest's screens are the same with and without it.

@@ -100,15 +100,21 @@
 
 // XCAccessibilityElement, XCSynthesizedEventRecord, XCPointerEventPath, XCPointerEvent
 + (instancetype)elementWithProcessIdentifier:(int)pid;
++ (instancetype)elementWithAXUIElement:(id)element;
 - (int)processIdentifier;
 - (const void *)AXUIElement;
 - (NSArray *)eventPaths;
+- (NSString *)name;
 - (NSArray *)pointerEvents;
 - (NSUInteger)eventType;
+- (NSUInteger)buttonType;
+- (NSUInteger)clickCount;
 - (CGPoint)coordinate;
+- (CGPoint)destination;
 - (NSString *)string;
 - (NSString *)key;
 - (NSUInteger)keyModifierFlags;
+- (BOOL)mergeModifierFlagsWithCurrentFlags;
 - (NSInteger)interfaceOrientation;
 - (double)offset;
 - (double)duration;

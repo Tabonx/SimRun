@@ -49,7 +49,8 @@ BOOL SRHasTests(NSDictionary *run) {
       return [NSString stringWithFormat:@"No such file: %@", library];
     }
   }
-  NSArray *forTests = SRHasTests(d) ? @[ @"SKYROOM_TEST=", @"DYLD_FRAMEWORK_PATH=", @"DYLD_LIBRARY_PATH=" ] : @[];
+  BOOL tested = SRValuesOf(d[@"env"], @"SKYROOM_AUTOMATION_SUPPORT").count > 0;
+  NSArray *forTests = SRHasTests(d) || tested ? @[ @"SKYROOM_TEST=", @"SKYROOM_AUTOMATION_SUPPORT=", @"XCTEST_VERBOSE=", @"DYLD_FRAMEWORK_PATH=", @"DYLD_LIBRARY_PATH=" ] : @[];
   NSArray *own = [d[@"env"] ?: @[] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *kv, id b) {
     for (NSString *name in forTests) {
       if ([kv hasPrefix:name]) {

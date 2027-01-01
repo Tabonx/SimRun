@@ -104,7 +104,7 @@ static void Report(SRTarget *t) {
                                                                            activationPolicy:0 eventID:++event
                                                                                 processName:t.path.lastPathComponent.stringByDeletingPathExtension];
   [[(id)Connection() exportedObject] _XCT_applicationDidUpdateState:snapshot];
-  if (t.state != SRNotRunning) {   // kAXPidStatusChangedNotification: accessibility answers
+  if (t.state != SRNotRunning && !TARGET_OS_OSX) {   // kAXPidStatusChangedNotification: accessibility answers
     NSDictionary *status = @{ @"pid": @(t.pid), @"suspended": @(t.state != SRForeground) };
     [[(id)Connection() exportedObject] _XCT_receivedAccessibilityNotification:1021 fromElement:nil
                                                                       payload:[NSKeyedArchiver archivedDataWithRootObject:status requiringSecureCoding:YES error:nil]];
@@ -130,6 +130,9 @@ static SRTarget *OnScreen(void) {
   return Foreground() ?: gLast.springBoard ? gLast : nil;
 }
 static void ReportSpringBoard(int pid) {
+  if (TARGET_OS_OSX) {
+    return;
+  }
   SpringBoard().pid = pid > 0 ? pid : 1;
   SpringBoard().state = SRForeground;
   SpringBoard().peer = gLast.peer;
@@ -204,7 +207,7 @@ static NSMutableDictionary<NSString *, NSString *> *DeviceSettings(void) {
   static NSMutableDictionary *settings;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    settings = [@{ @"keyboard": @"software", @"springboard": @"on" } mutableCopy];
+    settings = TARGET_OS_OSX ? [NSMutableDictionary dictionary] : [@{ @"keyboard": @"software", @"springboard": @"on" } mutableCopy];
   });
   return settings;
 }
@@ -219,6 +222,8 @@ static void Set(NSString *key, NSString *value, void (^done)(NSError *)) {
     done(answer[@"error"]);
   }];
 }
+
+static NSUInteger gHeld;   // the modifier keys in a macOS app, as XCUIKeyModifierFlags
 
 // Launches the app through SkyRoom; `done` when it is on screen and answers, or couldn't be launched.
 static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
@@ -273,7 +278,11 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   };
   t.peer = [[SRPeer alloc] initWithSocket:pair[0] handler:^(NSDictionary *message, SRReply reply) {
     Heard(t, message);
-    if ([message[@"op"] isEqual:@"ready"]) {
+    if ([message[@"op"] isEqual:@"ready"] && gHeld) {
+      [t.peer send:@{ @"op": @"play", @"events": @[ @{ @"kind": @"hold", @"modifiers": @(gHeld) } ] } reply:^(NSDictionary *answer) {
+        once(answer[@"error"]);
+      }];
+    } else if ([message[@"op"] isEqual:@"ready"]) {
       once(nil);
     }
     reply(nil);
@@ -328,6 +337,10 @@ static void Terminate(SRTarget *t, void (^done)(NSError *)) {
 }
 
 static void BringForward(SRTarget *t, void (^done)(NSError *)) {
+  if (TARGET_OS_OSX) {   // a hidden app is always in front
+    done(nil);
+    return;
+  }
   [t.peer send:@{ @"op": @"set", @"settings": DeviceSettings() } reply:^(NSDictionary *answer) {}];
   [t.peer send:@{ @"op": @"system", @"name": @"foreground" } reply:^(NSDictionary *answer) {
     CameForward(t);
@@ -342,6 +355,8 @@ void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDicti
     WithSpringBoard(YES, done);
   } else if (!t.path) {
     done(Error([NSString stringWithFormat:@"skyroom test doesn't know where the app %@ is", bundleID]));
+  } else if (TARGET_OS_OSX && Foreground() && Foreground() != t) {
+    done(Error([NSString stringWithFormat:@"skyroom test runs one macOS app at a time: terminate %@ before %@ is launched", Foreground().bundleID, bundleID]));
   } else if (t.state == SRNotRunning) {
     Launch(t, arguments, environment, done);
   } else {
@@ -410,6 +425,52 @@ static NSArray *EventsOf(id record, NSError **error) {
   return events;
 }
 
+// What the event record says, as src/mac/xctest/target.m plays it: clicks with the left button, and keys.
+static NSArray *MacEventsOf(id record, NSError **error) {
+  enum { SRNone = 0, SRLeftButton = 1, SRKnownFlags = 0x1E };   // shift, control, option, command
+  NSMutableArray *events = [NSMutableArray array];
+  NSArray *all = [[record eventPaths].firstObject pointerEvents];
+  NSMutableDictionary *pressed = nil;
+  double from = 0;
+  CGPoint to = CGPointMake(NAN, NAN);
+  for (id e in all) {
+    NSUInteger type = [e eventType];
+    BOOL button = type == SRPressDown || type == SRLiftUp, keys = type == SRKey || type == SRModifiers;
+    BOOL known = type == SRNone || type == SRText || (type == SRMove && !pressed) || (button && [e buttonType] == SRLeftButton && [e clickCount] == 1) ||
+                 (keys && !([e keyModifierFlags] & ~SRKnownFlags));
+    if (!known || [record eventPaths].count != 1) {
+      *error = Error([NSString stringWithFormat:@"skyroom test can't play \"%@\" in a macOS app: %@", [record name], e]);
+      return nil;
+    }
+    CGPoint p = [e coordinate];
+    NSUInteger flags = [e keyModifierFlags] | (keys && [e mergeModifierFlagsWithCurrentFlags] ? gHeld : 0);
+    if (type == SRMove) {
+      to = [e destination];
+    } else if (type == SRPressDown) {
+      to = CGPointMake(NAN, NAN);
+      from = [e offset];
+      pressed = [@{ @"kind": @"press", @"x": @(p.x), @"y": @(p.y) } mutableCopy];
+      [events addObject:pressed];
+    } else if (type == SRLiftUp) {
+      pressed[@"for"] = @([e offset] - from);
+      pressed = nil;
+      [events addObject:@{ @"kind": @"release" }];
+    } else if (type == SRModifiers) {
+      gHeld = flags;
+      [events addObject:@{ @"kind": @"hold", @"modifiers": @(flags) }];
+    } else if (type == SRKey) {
+      [events addObject:@{ @"kind": @"key", @"key": [e key], @"modifiers": @(flags) }];
+    } else if (type == SRText) {
+      [events addObject:@{ @"kind": @"text", @"text": [e string] }];
+    }
+  }
+  if (!isnan(to.x)) {
+    [events addObject:@{ @"kind": @"hover", @"x": @(to.x), @"y": @(to.y) }];
+  }
+  LOG("%s: %lu events", [record description].UTF8String, (unsigned long)events.count);
+  return events;
+}
+
 // ---------------------------------------------------------------- accessibility
 // The app and its web content processes answer accessibility requests over Mach (simns gives each its port). Off the
 // main thread: an app can take a while.
@@ -448,7 +509,12 @@ static void WithElement(id element, void (^use)(id session, id element, NSError 
     });
   });
 }
+static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *));
 static void Attributes(id element, NSArray *attributes, void (^reply)(id, NSError *)) {
+  if (TARGET_OS_OSX) {
+    Ask([element processIdentifier], @{ @"op": @"attributes", @"element": element, @"attributes": attributes }, reply);
+    return;
+  }
   WithElement(element, ^(id session, id target, NSError *error) {
     NSError *problem = error;
     reply(error ? nil : [session attributesForElement:target attributes:attributes error:&problem], problem);
@@ -462,6 +528,7 @@ static NSError *AXError(int e) {
 @interface SRDaemon : NSObject
 @end
 
+#if !TARGET_OS_OSX
 static NSInteger gDeviceOrientation = 1;   // UIDeviceOrientationPortrait
 static NSInteger gAppearance = 1;          // XCUIDeviceAppearanceLight
 static CLLocation *gLocation;
@@ -495,6 +562,7 @@ static void ForgetLocation(void) {
     }
   }
 }
+#endif
 
 @implementation SRDaemon
 - (void)_XCT_exchangeCapabilities:(id)capabilities reply:(void (^)(id))reply {
@@ -558,6 +626,13 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 
 - (void)_XCT_requestSnapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters
                                  reply:(void (^)(id, NSError *))reply {
+  if (TARGET_OS_OSX) {
+    NSMutableDictionary *request = [@{ @"op": @"snapshot", @"element": element } mutableCopy];
+    [request setValue:attributes forKey:@"attributes"];   // nil: those an element always has
+    [request setValue:parameters forKey:@"parameters"];
+    Ask([element processIdentifier], request, reply);
+    return;
+  }
   WithElement(element, ^(id session, id target, NSError *error) {
     NSError *problem = error;
     id snapshot = error ? nil : [session snapshotForElement:target attributes:attributes parameters:parameters timeoutControls:nil error:&problem];
@@ -594,6 +669,12 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     Ask(OnScreen().pid, @{ @"op": @"upright", @"place": [parameter firstObject] }, reply);
     return;
   }
+  if (TARGET_OS_OSX) {
+    NSMutableDictionary *request = [@{ @"op": @"parameterized", @"element": element, @"attribute": attribute } mutableCopy];
+    [request setValue:parameter forKey:@"parameter"];
+    Ask([element processIdentifier], request, reply);
+    return;
+  }
   WithAccessibility(^(id session) {
     NSError *error = nil;
     id value = [session parameterizedAttribute:attribute forElement:element parameter:parameter error:&error];
@@ -619,21 +700,22 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 }
 - (void)_XCT_synthesizeEvent:(id)record implicitConfirmationInterval:(double)interval completion:(void (^)(NSError *))completion {
   NSError *error = nil;
-  NSArray *events = EventsOf(record, &error);
+  NSArray *events = TARGET_OS_OSX ? MacEventsOf(record, &error) : EventsOf(record, &error);
   if (!events) {
     completion(error);
     return;
   }
+  BOOL held = [[events valueForKey:@"kind"] isEqual:@[ @"hold" ]];   // without an app too: the next one launched gets to know
   WithSpringBoard(NO, ^(NSError *problem) {
     SRTarget *t = OnScreen();
     if (problem || !t) {
-      completion(problem ?: Error(@"no app under test is in the foreground"));
+      completion(held ? nil : problem ?: Error(@"no app under test is in the foreground"));
       return;
     }
     BOOL beside = t.springBoard != 0;   // not one that this touch has the app start
     [t.peer send:@{ @"op": @"play", @"events": events } reply:^(NSDictionary *answer) {
       if (answer[@"error"] || !beside) {
-        completion(answer[@"error"]);
+        completion(held ? nil : answer[@"error"]);
         return;
       }
       Ask(SpringBoard().pid, @{ @"op": @"handled" }, ^(id value, NSError *failed) {   // the touch may have been on it
@@ -642,6 +724,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     }];
   });
 }
+#if !TARGET_OS_OSX   // of a device
 - (void)_XCT_performDeviceEvent:(id)event completion:(void (^)(NSError *))completion {
   if ([event eventPage] != 0x0C || [event usage] != 0x40) {
     completion(Error([NSString stringWithFormat:@"skyroom test has no such button: %@", event]));
@@ -707,6 +790,35 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     take(nil, nil);
   }
 }
+#endif
+
+#if TARGET_OS_OSX
+- (void)_XCT_bundleIdentifierForApplicationAtURL:(NSURL *)url completion:(void (^)(NSString *, NSError *))completion {
+  NSString *identifier = [NSBundle bundleWithURL:url].bundleIdentifier;
+  completion(identifier, identifier ? nil : Error([NSString stringWithFormat:@"there is no app at %@", url.path]));
+}
+- (void)_XCT_requestCurrentKeyboardModifierFlagsWithReply:(void (^)(NSUInteger, NSError *))reply {
+  reply(gHeld, nil);
+}
+- (void)_XCT_requestElementAtPoint:(CGPoint)point reply:(void (^)(id, NSError *))reply {
+  Ask(Foreground().pid, @{ @"op": @"at", @"x": @(point.x), @"y": @(point.y) }, reply);
+}
+- (void)_XCT_performWhenMenuOpens:(id)element block:(void (^)(void))block {
+  Ask([element processIdentifier], @{ @"op": @"menuOpens" }, ^(id value, NSError *error) {
+    block();
+  });
+}
+// No window of another app is ever over a hidden one.
+- (void)_XCT_requestElementsPotentiallyInterruptingElement:(id)element targetFrame:(CGRect)frame applicationIsForeground:(BOOL)front
+                                                     reply:(void (^)(NSArray *, NSError *))reply {
+  reply(@[], nil);
+}
+- (void)_XCT_registerForAXNotificationsForApplicationWithPID:(int)pid timeout:(double)timeout completion:(void (^)(BOOL, NSError *))completion {
+  completion(YES, nil);
+}
+- (void)_XCT_unregisterForAXNotificationsForApplicationWithPID:(int)pid {
+}
+#endif
 // What the app posts for user interface testing: the runner waits for none of it.
 - (void)_XCT_registerForAccessibilityNotification:(int)notification reply:(void (^)(NSNumber *, NSError *))reply {
   reply(@(notification), nil);
@@ -723,6 +835,8 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 - (void)_XCT_postTelemetryData:(NSData *)data reply:(void (^)(NSError *))reply {
   reply(nil);
 }
+
+#if !TARGET_OS_OSX
 - (void)_XCT_getInterfaceOrientationWithCompletion:(void (^)(NSNumber *, NSError *))completion {
   Ask(Foreground().pid, @{ @"op": @"orientation" }, ^(NSNumber *orientation, NSError *error) {
     completion(orientation ?: @1, nil);
@@ -776,6 +890,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 - (void)_XCT_clearSimulatedLocationWithReply:(void (^)(NSError *))reply {
   Locate(nil, reply);
 }
+#endif
 - (void)_XCT_requestPressureEventsSupported:(void (^)(BOOL, NSError *))reply {
   reply(NO, nil);
 }
@@ -878,6 +993,53 @@ extern const char *_Block_signature(void *block);
 - (void)detectRuntimeIssuesForOSLogFaultIssues:(BOOL)faults mainThreadCheckerIssues:(BOOL)checker {
 }
 @end
+
+// ---------------------------------------------------------------- an Xcode that SkyRoom doesn't know
+#if TARGET_OS_OSX
+void SRCheckXCTest(void) {
+  static const struct { const char *class, *types, *selectors[7]; } used[] = {
+    { "XCTAutomationSession", "@@:@", { "initWithAccessibilityFramework:" } },
+    { "XCTAutomationSession", "@@:@@@@^@", { "snapshotForElement:attributes:parameters:timeoutControls:error:" } },
+    { "XCTAutomationSession", "@@:@@^@", { "attributesForElement:attributes:error:" } },
+    { "XCTAutomationSession", "@@:@@@^@", { "parameterizedAttribute:forElement:parameter:error:" } },
+    { "XCTAutomationSession", "v@:@@?", { "fetchMatchesForQuery:reply:" } },
+    { "XCTAutomationSession", "v@:@?", { "notifyWhenMainRunLoopIsIdle:", "notifyWhenAnimationsAreIdle:" } },
+    { "XCTAccessibilityFramework", "@@:", { "initForLocalAccess" } },
+    { "+XCTAutomationSession", "@@:", { "capabilitiesBuilder" } },
+    { "XCTRunnerAutomationSession", "@@:@i@", { "initWithConnection:pid:remoteInterfaceCapabilities:" } },
+    { "XCTRunnerDaemonSession", "v@:@", { "_XCT_applicationDidUpdateState:" } },
+    { "XCTApplicationStateSnapshot", "@@:@@QiQQ@", { "initWithBundleID:path:runState:processID:activationPolicy:eventID:processName:" } },
+    { "XCUIElementSnapshotRequestResult", "@@:@@", { "initWithRootElementSnapshot:runtimeIssues:" } },
+    { "+XCAccessibilityElement", "@@:i", { "elementWithProcessIdentifier:" } },
+    { "+XCAccessibilityElement", "@@:@", { "elementWithAXUIElement:" } },
+    { "XCAccessibilityElement", "i@:", { "processIdentifier" } },
+    { "XCSynthesizedEventRecord", "@@:", { "name", "eventPaths" } },
+    { "XCPointerEventPath", "@@:", { "pointerEvents" } },
+    { "XCPointerEvent", "Q@:", { "eventType", "buttonType", "clickCount", "keyModifierFlags" } },
+    { "XCPointerEvent", "{CGPoint=dd}@:", { "coordinate", "destination" } },
+    { "XCPointerEvent", "B@:", { "mergeModifierFlagsWithCurrentFlags" } },
+    { "XCPointerEvent", "d@:", { "offset" } },
+    { "XCPointerEvent", "@@:", { "key", "string" } },
+  };
+  for (size_t i = 0; i < sizeof used / sizeof *used; i++) {
+    BOOL ofClass = *used[i].class == '+';
+    Class class = objc_getClass(used[i].class + ofClass);
+    for (const char *const *name = used[i].selectors; *name; name++) {
+      SRNeedMethod(ofClass ? object_getClass(class) : class, sel_registerName(*name), used[i].types);
+    }
+  }
+  unsigned count;
+  Method *answered = class_copyMethodList(SRDaemon.class, &count);
+  for (unsigned i = 0; i < count; i++) {
+    SEL message = method_getName(answered[i]);
+    const char *types = protocol_getMethodDescription(objc_getProtocol("XCTMessagingChannel_RunnerToDaemon"), message, YES, YES).types;
+    if (types) {   // one that SkyRoom doesn't know fails when XCTest sends it (forwardInvocation:)
+      SRNeedMethod(SRDaemon.class, message, types);
+    }
+  }
+  free(answered);
+}
+#endif
 
 // ---------------------------------------------------------------- connections
 // XCTEST_VERBOSE=1: every request to testmanagerd and the app's automation session in the runner's output.

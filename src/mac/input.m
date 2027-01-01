@@ -128,9 +128,12 @@ void SRMacAimAt(NSWindow *window, CGPoint p) {
 NSWindow *SRMacWindowAt(CGPoint p) {
   return WindowUnder(SRMacOnScreen(p));
 }
-NSView *SRMacViewAt(NSWindow *window, CGPoint p) {
+static NSView *ViewUnder(NSWindow *window, NSPoint point) {
   NSView *frame = window._borderView;
-  return [frame hitTest:[frame.superview ?: frame convertPoint:[window convertPointFromScreen:SRMacOnScreen(p)] fromView:nil]];
+  return [frame hitTest:[frame.superview ?: frame convertPoint:[window convertPointFromScreen:point] fromView:nil]];
+}
+NSView *SRMacViewAt(NSWindow *window, CGPoint p) {
+  return ViewUnder(window, SRMacOnScreen(p));
 }
 
 static void PostMouse(NSEventType type, BOOL down) {
@@ -152,6 +155,27 @@ static BOOL IsOfTheApp(NSGestureRecognizer *recognizer) {
   }
   BOOL system = !strncmp(action.dli_fname, "/System/", 8);
   return !system || (target != recognizer.view && strstr(action.dli_fname, "SwiftUI"));
+}
+static void PressMouse(NSWindow *window, NSPoint point, NSEventType down, NSUInteger clicks) {
+  gPointer = point;
+  gUnder = window;
+  if (SRMacIsStatusItem(window) && SRMacToggleStatusItem(window)) {
+    gNothing = nil;
+    return;
+  }
+  SRMacRaise(window);
+  gPressed = down;
+  gClicks = clicks;
+  gNumber++;
+  gNothing = nil;
+  gUntaken = 0;
+  gRecognized = NO;
+  for (NSView *view = ViewUnder(window, point); view; view = view.superview) {
+    for (NSGestureRecognizer *recognizer in view.gestureRecognizers) {
+      gRecognized = gRecognized || IsOfTheApp(recognizer);
+    }
+  }
+  PostMouse(gPressed, YES);
 }
 static void ReleaseMouse(void) {
   if (gPressed) {
@@ -388,25 +412,7 @@ void SRMacInstallInput(JSValue *ui) {
     if (clicks > 1 && window != gUnder) {
       return SRThrow([NSString stringWithFormat:@"after the first click another window is at (%g, %g)", x, y]);
     }
-    gPointer = point;
-    gUnder = window;
-    if (SRMacIsStatusItem(window) && SRMacToggleStatusItem(window)) {
-      gNothing = nil;
-      return nil;
-    }
-    SRMacRaise(window);
-    gPressed = [button isEqual:@"right"] ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown;
-    gClicks = clicks;
-    gNumber++;
-    gNothing = nil;
-    gUntaken = 0;
-    gRecognized = NO;
-    for (NSView *view = SRMacViewAt(window, CGPointMake(x, y)); view; view = view.superview) {
-      for (NSGestureRecognizer *recognizer in view.gestureRecognizers) {
-        gRecognized = gRecognized || IsOfTheApp(recognizer);
-      }
-    }
-    PostMouse(gPressed, YES);
+    PressMouse(window, point, [button isEqual:@"right"] ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown, clicks);
     return nil;
   };
   ui[@"release"] = ^{
@@ -464,4 +470,67 @@ void SRMacInstallInput(JSValue *ui) {
     SRMacEndEvent();
     return input != nil;
   };
+}
+
+// ---------------------------------------------------------------- of a UI test (xctest/target.m)
+static NSPoint FromTop(CGPoint p) {
+  return NSMakePoint(p.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y);
+}
+id SRMacTestElementAt(CGPoint p) {
+  NSPoint point = FromTop(p);
+  NSWindow *window = WindowUnder(point);
+  return NSAccessibilityUnignoredAncestor([window accessibilityHitTest:point]) ?: window;
+}
+BOOL SRMacTestPress(CGPoint p) {
+  NSPoint point = FromTop(p);
+  NSWindow *window = WindowUnder(point);
+  if (window) {
+    PressMouse(window, point, NSEventTypeLeftMouseDown, 1);
+  }
+  return window != nil;
+}
+void SRMacTestRelease(void) {
+  ReleaseMouse();
+}
+NSEventModifierFlags SRMacTestHold(NSEventModifierFlags flags) {
+  static const NSEventModifierFlags all[] = { NSEventModifierFlagControl, NSEventModifierFlagShift, NSEventModifierFlagOption, NSEventModifierFlagCommand };
+  NSEventModifierFlags before = gHeld;
+  for (uint32_t i = 0; i < sizeof all / sizeof *all; i++) {
+    if ((flags ^ before) & all[i]) {
+      Key(0xe0 + i, (flags & all[i]) != 0);
+    }
+  }
+  return before;
+}
+BOOL SRMacTestKey(NSString *character) {
+  NSString *typed = @{ @"\n": @"\r", @"\x03": @"\r", @"\b": @"\x7f" }[character] ?: character;
+  for (uint32_t usage = 0; usage < sizeof keys / sizeof *keys; usage++) {
+    const SRKey *key = KeyOf(usage);
+    BOOL plain = key && (key->function ? [typed isEqual:[NSString stringWithCharacters:&key->function length:1]] : [typed isEqual:@(key->plain)]);
+    if (plain || (key && key->shifted && [typed isEqual:@(key->shifted)])) {
+      NSEventModifierFlags before = SRMacTestHold(gHeld | (plain ? 0 : NSEventModifierFlagShift));
+      Key(usage, YES);
+      Key(usage, NO);
+      SRMacTestHold(before);
+      return YES;
+    }
+  }
+  return NO;
+}
+BOOL SRMacTestInsert(NSString *character) {
+  id<NSTextInputClient> input = TextInput();
+  [input insertText:character replacementRange:NSMakeRange(NSNotFound, 0)];
+  SRMacEndEvent();
+  return input != nil;
+}
+void SRMacTestWhenTaken(dispatch_block_t then) {
+  WhenTaken(^{
+    if (SRMacIsChoosing()) {
+      SRRunOnMain(5, ^{
+        SRMacTestWhenTaken(then);
+      });
+    } else {
+      then();
+    }
+  });
 }
