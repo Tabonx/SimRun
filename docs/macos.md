@@ -116,8 +116,10 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 - **Keyboard:** AppKit matches the shortcuts of menus against the user's keyboard, on which "1" may need shift. So the app is told that
   it is a US one, and a menu gets its shortcut from `menus.m`: AppKit itself doesn't match shift with a digit.
 - **Text** stays as the script has it: AppKit's automatic quotes, dashes, corrections and capitals are off by default.
-- **Menus:** an item is performed without opening the menu, after the update that AppKit does before it opens one. An open menu runs its
-  own event loop. Scripts go on in it, for they run in the common modes.
+- **Menus:** an item is performed without opening the menu. Whoever looks into a closed one has its delegate fill it, open it and close it, as
+  AppKit would, but for the Services menu, which lists what other apps on the Mac offer. For a key a menu is filled too but
+  doesn't open, as in AppKit, unless its delegate has `menuHasKeyEquivalent:forEvent:target:action:`.
+  An open menu runs its own event loop. Scripts go on in it, for they run in the common modes.
 - **Windows:** one behind another comes to the front before a click. If another window is still at the point, the click fails.
 - **What nothing took:** a key, a click, a drag or the wheel that goes through all responders to `noResponderFor:`, a key that a text view
   drops, a drop that nothing takes, and a call that `leave.m` refuses are an error of the action. A click on a text or an image that

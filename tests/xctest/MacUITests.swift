@@ -188,6 +188,15 @@ final class MacUITests: XCTestCase {
     }
     XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
   }
+  func testMenuFilledAsItOpens() {
+    app.launchEnvironment = ["MACTEST_MENU": "1"]
+    app.launch()
+    open("Input")
+    app.menuBars.menuBarItems["Filled"].click()
+    app.menuBars.menuItems["Counting"].click()
+    app.menuBars.menuItems["Counted 1"].click()
+    XCTAssertEqual(did, "chose Counted 1")
+  }
   func testMenuButtonAndDialog() {
     open("Input")
     input.menuButtons["Export"].click()

@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
   var shelf = "empty"
   var inMenuBar = false
 }
-@MainActor private func did(_ what: String) {
+@MainActor func did(_ what: String) {
   Did.shared.last = what
 }
 
