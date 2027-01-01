@@ -21,6 +21,8 @@ NSDictionary *SRTouchSize(id element, CGFloat most);
 CGRect SRSeenIn(id e, CGRect r);
 // The view a finger at p, a scene point, touches.
 UIView *SRViewTouchedAt(CGPoint p);
+// Whether a scroll view that could take a touch at p refuses it: one only for VoiceOver, as Flutter lays over what it draws.
+BOOL SRLetsTouchThrough(UIScrollView *scroll, CGPoint p);
 // Whether UIKit drops a touch on v, for an animation of v or of a view it is in.
 BOOL SRDropsTouches(UIView *v);
 BOOL SRTransitioning(void);

@@ -83,26 +83,54 @@ static UIView *SRAround(UIView *touched, Class class) {
   }
   return touched;
 }
-// The scroll view that a finger on `touched` moves toward `edge`: the innermost one that isn't there yet, else the outermost one.
-// *left: how far it can still go.
-static UIScrollView *SRScrollViewAround(UIView *touched, UIRectEdge edge, CGFloat *left) {
-  UIScrollView *last = nil;
+// What a finger at p on `touched` can move, the innermost first. Those only for VoiceOver are beside each other in `touched`.
+static NSArray<UIScrollView *> *SRScrollViewsAt(CGPoint p, UIView *touched) {
+  NSMutableArray<UIScrollView *> *found = [NSMutableArray array];
+  for (UIScrollView *s in touched.subviews) {
+    if ([s isKindOfClass:UIScrollView.class] && SRLetsTouchThrough(s, p)) {
+      [found addObject:s];
+    }
+  }
+  [found sortUsingComparator:^NSComparisonResult(UIScrollView *a, UIScrollView *b) {
+    return [@(a.bounds.size.width * a.bounds.size.height) compare:@(b.bounds.size.width * b.bounds.size.height)];
+  }];
   for (UIView *v = touched; v; v = v.superview) {
-    UIScrollView *s = [v isKindOfClass:UIScrollView.class] && ((UIScrollView *)v).scrollEnabled ? (UIScrollView *)v : nil;
+    if ([v isKindOfClass:UIScrollView.class]) {
+      [found addObject:(UIScrollView *)v];
+    }
+  }
+  return [found filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"scrollEnabled == YES"]];
+}
+
+// The one of them that goes on toward `edge`: the innermost one that isn't there yet, else the outermost one. *left: how far it can still go.
+static UIScrollView *SRScrollViewToward(UIRectEdge edge, NSArray<UIScrollView *> *views, CGFloat *left) {
+  for (UIScrollView *s in views) {
     UIEdgeInsets inset = s.adjustedContentInset;
     CGPoint at = s.contentOffset;
     CGFloat rest = edge == UIRectEdgeTop ? at.y + inset.top
                  : edge == UIRectEdgeLeft ? at.x + inset.left
                  : edge == UIRectEdgeBottom ? s.contentSize.height + inset.bottom - s.bounds.size.height - at.y
                  : s.contentSize.width + inset.right - s.bounds.size.width - at.x;
-    if (s && rest > 1) {
+    if (rest > 1) {
       *left = rest;
       return s;
     }
-    last = s ?: last;
   }
   *left = 0;
-  return last;
+  return views.lastObject;
+}
+
+// One only for VoiceOver passes on where it is when iOS scrolls it, which begins and ends with what its delegate hears after a finger.
+static void SRScrollBy(UIScrollView *s, CGFloat dx, CGFloat dy, BOOL onlyForVoiceOver) {
+  CGPoint to = CGPointMake(s.contentOffset.x + dx, s.contentOffset.y + dy), target = to;
+  id<UIScrollViewDelegate> delegate = onlyForVoiceOver ? s.delegate : nil;
+  if ([delegate respondsToSelector:@selector(scrollViewWillEndDragging:withVelocity:targetContentOffset:)]) {
+    [delegate scrollViewWillEndDragging:s withVelocity:CGPointZero targetContentOffset:&target];
+  }
+  [s setContentOffset:to animated:NO];
+  if ([delegate respondsToSelector:@selector(scrollViewDidEndDecelerating:)]) {
+    [delegate scrollViewDidEndDecelerating:s];
+  }
 }
 
 // How many rows come before the first one on screen and after the last one. Not of other collection views: their cells can be beside each
@@ -156,15 +184,15 @@ void SRInstallUIBindings(JSValue *native) {
     UIRectEdge edge = 1u << [@[ @"top", @"left", @"bottom", @"right" ] indexOfObject:name];
     BOOL vertical = edge & (UIRectEdgeTop | UIRectEdgeBottom);
     CGFloat left, sign = edge & (UIRectEdgeTop | UIRectEdgeLeft) ? -1 : 1;
-    UIScrollView *s = SRScrollViewAround(SRAround(SRViewTouchedAt(CGPointMake(x, y)), UIPickerView.class), edge, &left);
+    CGPoint p = CGPointMake(x, y);
+    UIScrollView *s = SRScrollViewToward(edge, SRScrollViewsAt(p, SRAround(SRViewTouchedAt(p), UIPickerView.class)), &left);
     if (!s) {
       return SRToJS(nil);
     }
     CGFloat length = vertical ? s.bounds.size.height : s.bounds.size.width, reserve = whole ? 0 : MIN(120, length / 4);
     CGFloat by = MIN(left - reserve, length * 0.7);
     if (by > 0) {
-      CGPoint at = s.contentOffset;
-      [s setContentOffset:vertical ? CGPointMake(at.x, at.y + sign * by) : CGPointMake(at.x + sign * by, at.y) animated:NO];
+      SRScrollBy(s, vertical ? 0 : sign * by, vertical ? sign * by : 0, SRLetsTouchThrough(s, p));
       [CATransaction flush];
       left -= by;
     }
@@ -179,10 +207,10 @@ void SRInstallUIBindings(JSValue *native) {
   // if nothing does. A text and a wheel are one element each, so it is what scrolls around them.
   ui[@"beyond"] = ^JSValue *(void) {
     CGRect screen = UIScreen.mainScreen.bounds;
-    UIView *touched = SRViewTouchedAt(CGPointMake(CGRectGetMidX(screen), CGRectGetMidY(screen)));
-    touched = SRAround(SRAround(touched, UIPickerView.class), UITextView.class);
+    CGPoint middle = CGPointMake(CGRectGetMidX(screen), CGRectGetMidY(screen));
+    NSArray *views = SRScrollViewsAt(middle, SRAround(SRAround(SRViewTouchedAt(middle), UIPickerView.class), UITextView.class));
     CGFloat above, below;
-    UIScrollView *up = SRScrollViewAround(touched, UIRectEdgeTop, &above), *down = SRScrollViewAround(touched, UIRectEdgeBottom, &below);
+    UIScrollView *up = SRScrollViewToward(UIRectEdgeTop, views, &above), *down = SRScrollViewToward(UIRectEdgeBottom, views, &below);
     UIScrollView *s = below ? down : up;
     if (!s) {
       return SRToJS(nil);
