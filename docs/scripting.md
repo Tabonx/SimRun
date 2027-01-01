@@ -102,6 +102,8 @@ A list shows another row with the same cell, so a ref also belongs to its row (`
 - **After `reloadData`, or back from off screen,** the refs of a row are new, also if it is the same one. Two rows can say the same, so
   what a cell shows doesn't tell. A new ref costs a snapshot, a wrong one taps another row.
 - **A table's cell** hands out the elements in it without the views around them, so a list in a row is found from the element.
+- **A view under another `tag`** is another element, in a list or not (`SRRefOf`): React Native keeps views and uses them again. If nothing
+  else looks like that element, it takes the ref over all the same.
 - **One that SwiftUI made anew,** in the same row or outside of a list, takes a ref over if no other element is or was like it. In a
   plain stack nothing tells that the one in place of the other is another row.
 

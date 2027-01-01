@@ -81,6 +81,17 @@ static NSString *SRRowIn(NSString *row, NSString *ref) {
   return row.length ? row : row ? ref : @"";
 }
 
+// A view under another tag is another element too: React Native uses it again for one. The tag can be that of a view around it, as of
+// what a text field or a switch is in.
+static NSString *SRRefOf(id e, NSString *row) {
+  UIView *v = [e isKindOfClass:UIView.class] ? e : nil;
+  while (v && !v.tag) {
+    v = v.superview;
+  }
+  NSInteger tag = v.tag;
+  return SRRefInRow(e, tag ? [NSString stringWithFormat:@"%@ %ld", row ?: @"", (long)tag] : row);
+}
+
 // ---------------------------------------------------------------- walking
 @interface UIView (SRAllSubviews)
 - (NSArray<UIView *> *)_allSubviews;
@@ -333,7 +344,7 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   if (!visible || !CGRectContainsPoint(vis, p)) {
     p = CGPointMake(CGRectGetMidX(vis), CGRectGetMidY(vis));
   }
-  NSString *ref = SRRefInRow(e, gRow);
+  NSString *ref = SRRefOf(e, gRow);
   return @{ @"ref": ref, @"row": SRRowIn(gRow, ref), @"role": role, @"name": name, @"value": value, @"id": ident ?: @"", @"domId": SRWebDOMID(e) ?: ident ?: @"",
             @"traits": SRTraitNames(t), @"selected": @(selected),
             @"disabled": @((BOOL)((t & UIAccessibilityTraitNotEnabled) != 0)), @"focused": @(focused),
@@ -557,7 +568,7 @@ static NSArray *SRCollectWindows(NSArray<UIWindow *> *windows, CGRect screen) {
   } while (gNewBundles);
   for (NSArray *container in gContainers) {   // last, as a snapshot shows no refs of them
     NSString *row = container[2] == NSNull.null ? nil : container[2];
-    container[0][@"ref"] = SRRefInRow(container[1], row);
+    container[0][@"ref"] = SRRefOf(container[1], row);
     container[0][@"row"] = SRRowIn(row, container[0][@"ref"]);
   }
   gContainers = nil;

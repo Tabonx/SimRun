@@ -29,7 +29,7 @@ const steps = {   // [rows before, what happens], with a name that the rows had 
     await app.scrollToEnd({ edge: 'top' });
   }],
 };
-const stacks = ['lazy stack', 'stack'], reloaded = ['table', 'collection'];   // the cells of `reloaded` are all asked for again
+const stacks = ['lazy stack', 'stack', 'recycled'], reloaded = ['table', 'collection'];   // the cells of `reloaded` are all asked for again
 const kinds = { reloaded, diffable: ['diffable table', 'diffable collection'], swiftui: ['list', ...stacks] }, all = Object.values(kinds).flat();
 const buttons = async () => Promise.all((await both[0].all()).map(one => one.info()));
 let name = 0;
