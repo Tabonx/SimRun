@@ -37,6 +37,26 @@ await throwsMatching(() => toggle.screenshot({ path: 'a.png', clip: {} }), /scre
 await throwsMatching(() => page.locator('div > a'), /no CSS.*getByRole/);
 await throwsMatching(() => page.snapshot().includes('x'), /gives a promise.*\(await app\.snapshot\(…\)\)\.includes/);
 await throwsMatching(() => expect(page.snapshot()).toContain('x'), /got a promise from app\.snapshot\(\)/);
+let looks = 0;
+await expect.poll(() => ++looks, { intervals: [10, 20], timeout: 1000 }).toBeGreaterThan(3);
+await expect.poll(async () => ({ on: await toggle.isChecked() })).toEqual({ on: true });
+await expect.poll(() => ++looks).not.toBeLessThan(8);
+await throwsMatching(() => expect.poll(() => 'busy', { timeout: 100, message: 'the upload' }).toBe('done'),
+                     /the upload\nexpect\.poll\(…\)\.toBe\(\) failed after 100 ms\n  expected: "done"\n  received: busy/);
+const start = Date.now();
+await throwsMatching(() => expect.poll(() => 1, { timeout: 300, intervals: [100, 5000] }).toBe(2), /after 300 ms/);
+await throwsMatching(() => expect.poll(() => page.waitForTimeout(600), { timeout: 300 }).toBe(2), /after 300 ms/);
+expect(Date.now() - start).toBeLessThan(2000);
+await throwsMatching(() => expect.poll(() => 'busy', { timeout: 200 }).not.toMatch(/busy/g), /not a string matching/);
+looks = 0;
+await throwsMatching(() => expect.poll(() => {
+  looks++;
+  throw new Error('broken');
+}).toBe(1), /broken/);
+expect(looks).toBe(1);
+await throwsMatching(() => expect.poll(toggle), /expect\.poll takes a function/);
+await throwsMatching(() => expect.poll(() => toggle).toBeVisible(), /expect\.poll\(…\) has no toBeVisible\. It has: toBe,/);
+
 await throwsMatching(() => web.click('#save'), /web has no click\. Use app\.getByRole/);
 await throwsMatching(() => expect(toggle).toBeGone(), /has no toBeGone\. It has: toBeVisible/);
 await throwsMatching(() => page.screenshot({ path: 'screen.txt' }), /has to end in \.png/);

@@ -88,6 +88,11 @@ internal.expect = target => {
   internal.named(m.not, locator ? 'expect(locator)' : 'expect(value)');
   return internal.named(m, locator ? 'expect(locator)' : 'expect(value)');
 };
+internal.expect.poll = (...args) => {
+  const m = internal.expectPoll(...args), name = 'expect.poll(…)';
+  internal.named(internal.trackAll(m.not, `${name}.not`), name);
+  return internal.named(internal.trackAll(m, name), name);
+};
 internal.trackedSleep = tracked('sleep', internal.sleep);
 
 const describe = call => call.what + (call.at ? ` at ${call.at}` : '');

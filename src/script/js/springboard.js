@@ -64,7 +64,7 @@ for (const [name, make] of Object.entries(internal.locators)) {
 internal.named(internal.trackAll(RemoteLocator.prototype, String), 'A locator of springboard');
 
 const expectHere = internal.expect;
-internal.expect = target => {
+internal.expect = Object.assign(target => {
   if (!(target instanceof RemoteLocator)) {
     return expectHere(target);
   }
@@ -76,7 +76,7 @@ internal.expect = target => {
     }, `expect(${target})${negated}`)[name],
   });
   return matchers('');
-};
+}, expectHere);
 
 const springboard = Object.freeze(internal.named(internal.trackAll({
   ...locators,

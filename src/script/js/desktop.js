@@ -104,7 +104,7 @@ const methods = {
   },
   async activate(opts) {
     await activate.call(this, opts);
-    await internal.waitForInput();
+    await internal.waitForInput(opts);
   },
   async dblclick(opts) {
     return this.tap({ ...opts, clickCount: 2 });
@@ -115,7 +115,7 @@ const methods = {
     if (!native.ax.close(e.ref)) {
       throw new Error(`close: ${internal.describe(e)} has no close button`);
     }
-    await internal.waitForInput();
+    await internal.waitForInput(opts);
     if (again(e)) {
       throw new Error(`close: the app keeps ${internal.describe(e)} open. app.snapshot() shows whether it asks something`);
     }
@@ -142,8 +142,8 @@ for (const [name, value] of Object.entries(methods)) {
 
 let told = 0;   // of the opened URLs
 const waitForInput = internal.waitForInput;
-internal.waitForInput = async () => {
-  await waitForInput();
+internal.waitForInput = async opts => {
+  await waitForInput(opts);
   const why = native.ui.nothing(), opened = native.openedURLs().map(({ url }) => url);
   if (opened.length > told) {
     internal.run.warnings.push(`the app opened ${opened.slice(told).join(', ')}, which stays in app.openedURLs(): SkyRoom gives it to no other app`);
