@@ -88,11 +88,11 @@ const takeOverRefs = fresh => {
 };
 
 // Every element, on screen or not (records as ax.m describes them), or of a macOS app the items of its menu bar;
-// with `behind` also those that something modal hides. Call internal.ready() first.
-internal.collect = async ({ menuBar = false, behind = false } = {}) => {
-  let elements = menuBar ? native.ax.menuBar() : native.ax.collect(behind);
+// with `behind` also those that something modal hides, with `views` each with the views around it. Call internal.ready() first.
+internal.collect = async ({ menuBar = false, behind = false, views = false } = {}) => {
+  let elements = menuBar ? native.ax.menuBar() : native.ax.collect(behind, views);
   if (!menuBar && await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
-    elements = native.ax.collect(behind);
+    elements = native.ax.collect(behind, views);
   }
   const all = internal.withParts(elements), fresh = all.filter(e => !seen.has(e.ref));
   if (fresh.length && seen.size) {
@@ -117,11 +117,12 @@ internal.nodes = elements => {
     nodes.push(e);
   };
   for (const e of elements) {
-    const around = [];
-    for (const { ref, kind, name, help, row, frame, visibleFrame } of e.groups) {
+    const around = [], views = e.views?.filter(({ id }) => id !== e.id);   // but one whose only element goes by its identifier
+    const outer = views ? [...views, ...e.groups.map((g, depth) => ({ ...g, depth }))].sort((a, b) => a.depth - b.depth) : e.groups;
+    for (const { ref, kind, name, id = '', help, row, frame, visibleFrame, depth = around.length } of outer) {
       if (!containers.has(ref)) {
-        containers.set(ref, { ref, role: kind, name, help, value: '', id: '', row, traits: [], selected: false, disabled: false, focused: false, frame, visibleFrame,
-                              visible: kind === 'menu' || (visibleFrame.width >= 1 && visibleFrame.height >= 1), groups: e.groups.slice(0, around.length), container: true });
+        containers.set(ref, { ref, role: kind, name, help, value: '', id, row, traits: [], selected: false, disabled: false, focused: false, frame, visibleFrame,
+                              visible: kind === 'menu' || (visibleFrame.width >= 1 && visibleFrame.height >= 1), groups: e.groups.slice(0, depth), container: true });
         add(containers.get(ref), around);
       }
       around.push(containers.get(ref));

@@ -40,6 +40,8 @@ const levenshtein = (a, b) => {
 const lines = (found, most = 8) => found.slice(0, most).map(e => `\n  - ${internal.describe(e)}`).join('') +
   (found.length > most ? `\n  … and ${found.length - most} more` : '');
 
+let wantsViews = false;   // a locator may find a view that is around elements: getByTestId() without an element, ref() of a view
+
 class Locator {
   // select(elements) -> the matching elements, in reading order. query: what was asked for ({ role, text, id, ref }), to
   // suggest near matches when nothing matches, and the locator it looks inside, if any: { outer }. own(elements): what
@@ -55,12 +57,19 @@ class Locator {
   }
   async _find() {
     await internal.ready();
-    let elements = await internal.collect({ behind: this._query.role === 'window' });   // each window counts, whatever is in front of it
+    const behind = this._query.role === 'window';
+    let elements = await internal.collect({ behind });   // each window counts, whatever is in front of it
     const ofMenu = ({ role, outer }) => role === 'menuitem' || role === 'menu' || (outer && ofMenu(outer._query));
     if (native.ax.menuBar && ofMenu(this._query) && !elements.some(e => e.role === 'menuitem')) {   // no menu is open
       elements = await internal.collect({ menuBar: true });
     }
     elements = internal.nodes(elements);
+    wantsViews = false;
+    const found = this._select(elements);
+    if (!wantsViews || native.ax.menuBar) {
+      return { elements, found };
+    }
+    elements = internal.nodes(await internal.collect({ behind, views: true }));
     return { elements, found: this._select(elements) };
   }
   _inside(inner) {
@@ -288,7 +297,8 @@ class Locator {
       }
       const e = found[0], aimed = reach && !(e.container && ['swipe', 'scrollToEnd'].includes(action));
       if (aimed && e.container && e.role !== 'window') {
-        return { done: true, error: new Error(`${action}: ${internal.describe(e)} is what other elements are in: act on one of them, such as ${this}.getByRole('button')`) };
+        const inside = internal.inside(e), one = inside.find(e => e.role === 'button') ?? inside.find(e => !e.container);
+        return { done: true, error: new Error(`${action}: ${internal.describe(e)} is what other elements are in: act on one of them, such as ${this}.${internal.locatorOf(one, inside)}`) };
       }
       if (visible && !e.visible) {
         return { done: false, why: `${internal.describe(e)} is off screen` + await scroll(e) };
@@ -374,7 +384,7 @@ class Locator {
   _behind(elements) {
     const kind = elements.flatMap(e => e.groups).find(g => ['menu', 'popover', 'sheet', 'dialog'].includes(g.kind))?.kind;
     const over = kind ?? (native.ax.windowHides() ? 'window' : undefined);
-    const [e] = over ? this._select(internal.nodes(native.ax.collect(true))) : [];
+    const [e] = over ? this._select(internal.nodes(native.ax.collect(true, true))) : [];
     const beside = over === 'popover' && !native.ax.raise;   // on iOS only SwiftUI's takes Escape
     return e && { over, why: `${internal.describe(e)}, behind an open ${over}` +
       (over === 'menu' || over === 'popover' ? `. ${beside ? 'app.tap(x, y) beside it' : 'app.press("Escape")'} closes the ${over}` : '') };
@@ -440,7 +450,7 @@ class Locator {
   // The first elements there are, those of the same role or with an identifier if there are any: a snapshot for it would be
   // the next call. Those on screen come first, but an action scrolls to the others too.
   _instead(elements, where) {
-    const { role, id } = this._query, same = elements.filter(e => id ? e.id : e.role === role);
+    const { role, id } = this._query, same = elements.filter(e => id ? e.id && !e.container : e.role === role);
     const all = same.length ? same : elements.filter(e => !e.container), hidden = all.filter(e => !e.visible);
     const sorted = [...all.filter(e => e.visible), ...hidden];
     let n = 0, list = '';
@@ -484,12 +494,15 @@ internal.locators = {
     return new Locator(`getByPlaceholder(${show(text)}${showOptions({ exact })})`,
       els => els.filter(e => isTextbox(e) && (matches(e.value, text, exact) || matches(e.name, text, exact))), { text });
   },
-  // getByTestId(id): the element with this accessibility identifier (a string, exactly, or a RegExp), on a web page with this `id` or else this test ID
+  // getByTestId(id): the element with this accessibility identifier (a string, exactly, or a RegExp), on a web page with this `id` or else this test ID;
+  // if there is none, what has it and elements in it
   getByTestId(id) {
     const ownId = e => e.domId ?? e.id, isIt = other => id instanceof RegExp ? new RegExp(id).test(other) : other === id;
     return new Locator(`getByTestId(${show(id)})`, els => {
       const own = new Set(els.filter(e => !e.container && isIt(ownId(e))).map(ownId));
-      return els.filter(e => !e.container && (own.has(ownId(e)) || isIt(e.id) && !own.has(e.id)));
+      const found = els.filter(e => !e.container && (own.has(ownId(e)) || isIt(e.id) && !own.has(e.id)));
+      wantsViews ||= !found.length;
+      return found.length ? found : els.filter(e => e.container && e.id && isIt(e.id));
     }, { id });
   },
   // ref("e4"): the element a snapshot showed with that ref, or the one that took it over
@@ -498,8 +511,10 @@ internal.locators = {
     if (!was) {
       throw new Error(`ref: no element has had ref ${show(ref)}; refs come from app.snapshot()`);
     }
-    return new Locator(`ref(${show(ref)})`, elements => internal.withParts(elements).filter(e => e.ref === ref),
-      { role: was.role, ref, was: internal.describe({ ...was, ref, visible: true }) });
+    return new Locator(`ref(${show(ref)})`, elements => {
+      wantsViews ||= was.role === 'view';
+      return internal.withParts(elements).filter(e => e.ref === ref);
+    }, { role: was.role, ref, was: internal.describe({ ...was, ref, visible: true }) });
   },
 };
 
