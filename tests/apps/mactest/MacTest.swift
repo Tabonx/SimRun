@@ -8,6 +8,7 @@ import EventKit
 import LocalAuthentication
 import Nested
 import SwiftUI
+import notify
 import UserNotifications
 import os
 
@@ -40,6 +41,33 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
     if ProcessInfo.processInfo.environment["MACTEST_HANG"] != nil {
       sleep(1000)
+    }
+  }
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    if ProcessInfo.processInfo.environment["MACTEST_MENU"] != nil {   // SwiftUI never disables one with a submenu
+      let menu = NSMenu(title: "AppKit"), group = NSMenu(title: "Group")
+      menu.autoenablesItems = false
+      group.addItem(withTitle: "By Kind", action: #selector(NSApplication.terminate), keyEquivalent: "")
+      menu.addItem(withTitle: "Group", action: nil, keyEquivalent: "").submenu = group
+      menu.items[0].isEnabled = false
+      for title in ["Hidden", "Alternate"] {
+        menu.addItem(withTitle: title, action: #selector(NSApplication.terminate), keyEquivalent: "k")
+      }
+      menu.items[1].isHidden = true
+      menu.items[2].isAlternate = true
+      menu.items[2].keyEquivalentModifierMask = [.command, .option]
+      NSApp.mainMenu!.addItem(withTitle: "AppKit", action: nil, keyEquivalent: "").submenu = menu
+    }
+    if ProcessInfo.processInfo.environment["MACTEST_WEB"] != nil {
+      dlopen("/System/Library/Frameworks/WebKit.framework/WebKit", RTLD_NOW)
+      let web = (NSClassFromString("WKWebView") as! NSView.Type).init(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+      web.perform(Selector(("loadHTMLString:baseURL:")), with: "<button>In the page</button>", with: nil)
+      let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.title = "Web"
+      window.contentView = web
+      window.orderFront(nil)
+      Probe.kept.append(window)
     }
   }
   func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
@@ -321,6 +349,30 @@ final class Delegate: NSObject, NSApplicationDelegate {
   }
   @objc static func tell(_ name: String) {
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name as CFString), nil, nil, true)
+  }
+  // What loginwindow says when the user locks the Mac: for the app alone, or all apps would believe it
+  @objc static func state(_ name: String) -> UInt64 {
+    var token: Int32 = 0, state: UInt64 = 0
+    notify_register_check("com.apple.sessionagent." + name, &token)
+    notify_get_state(token, &state)
+    return state
+  }
+  @objc static func lock(_ locked: Bool) {
+    for (state, change) in [("shieldWindowIsShowing", locked ? "shieldWindowRaised" : "shieldWindowLowered"), ("screenLockUIIsShowing", locked ? "screenLockUIIsShown" : "screenLockUIIsHidden")] {
+      var token: Int32 = 0
+      notify_register_check("com.apple.sessionagent." + state, &token)
+      notify_set_state(token, locked ? 1 : 0)
+      notify_post("com.apple.sessionagent." + change)
+    }
+  }
+  @objc static func windowsForAccessibility() -> String {
+    var windows: CFTypeRef?
+    AXUIElementCopyAttributeValue(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute as CFString, &windows)
+    return (windows as? [AXUIElement] ?? []).map { window in
+      var role: CFTypeRef?
+      AXUIElementCopyAttributeValue(window, kAXRoleAttribute as CFString, &role)
+      return role as? String ?? "?"
+    }.joined(separator: " ")
   }
   @objc static func tellOtherApps() {
     let center = DistributedNotificationCenter.default(), name = Notification.Name("com.example.skyroom.mactest.said")

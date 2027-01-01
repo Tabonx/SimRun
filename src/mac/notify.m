@@ -6,8 +6,8 @@
 static char *InProfile(const char *name) {
   static const char *const kOfMacOS[] = { "com.apple.", "/com.apple.", "Apple", "_", "self.", "user.uid." };   // C, as libraries start with it
   const char *home = getenv("CFFIXED_USER_HOME");
-  BOOL kept = !name || !home;
-  for (size_t i = 0; !kept && i < sizeof kOfMacOS / sizeof *kOfMacOS; i++) {
+  BOOL kept = !name || !home, lock = name && !strncmp(name, "com.apple.sessionagent.", 23);   // AppKit keeps windows from accessibility while the Mac is locked
+  for (size_t i = 0; !kept && !lock && i < sizeof kOfMacOS / sizeof *kOfMacOS; i++) {
     kept = !strncmp(name, kOfMacOS[i], strlen(kOfMacOS[i]));
   }
   char *own = NULL;

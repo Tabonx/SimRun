@@ -1,7 +1,6 @@
 // ax.m — the app's accessibility elements as scripts see them (native.ax, used by js/snapshot.js and js/locator.js).
 //
-// They are asked for in the app, by the method through which AppKit answers other apps. The functions of an accessibility client can't be
-// used: while the Mac is locked they give the application in place of each of its windows.
+// They are asked for in the app, by the method through which AppKit answers other apps.
 //
 // Each element becomes a record like that of an iOS app (src/sim/shims/app/script/ax.m), with two more fields: `depth`, how far it is
 // indented below the elements before it, and `shortcut`, of a menu item. Its groups begin with the window that it is in.

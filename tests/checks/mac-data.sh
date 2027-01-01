@@ -61,6 +61,14 @@ heard() { skyroom eval MacTest -p $1 "await sleep(300); return objc.send('Probe'
 [[ $(heard $PROFILE) == $told,$everybody && $(heard $PROFILE-2) == $everybody && $(<$TMP/heard) == $told$'\n'$everybody ]] ||
   fail "heard $(heard $PROFILE), in another profile $(heard $PROFILE-2), outside $(<$TMP/heard)"
 
+# nor that the user has locked the Mac: AppKit would then give XCTest the application in place of each window
+lock=com.apple.sessionagent.skyroom-check
+notifyutil -w $lock -s $lock 1 > /dev/null & listener=$!
+until [[ $(notifyutil -g $lock) == "$lock 1" ]]; do sleep 0.05; done
+is $PROFILE "'state:', 'skyroom-check'" 0
+locked() { probe $PROFILE "'lock:', $1"; skyroom eval MacTest -p $PROFILE "await sleep(300); return objc.send('Probe', 'windowsForAccessibility')" 2>&1; }
+[[ $(locked true) == AXApplication && $(locked false) == AXWindow ]] || fail "windows for XCTest on a Mac that the app believes is locked: $(locked true), unlocked: $(locked false)"
+
 # the space that macOS would make for a file, without which apps refuse to save. It changes meanwhile
 probe $PROFILE "'space'"
 space=$(osascript -l JavaScript -e 'ObjC.import("Foundation"); const v = Ref();

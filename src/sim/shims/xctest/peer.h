@@ -11,4 +11,5 @@ __attribute__((visibility("hidden")))
 - (instancetype)initWithSocket:(int)fd handler:(void (^)(NSDictionary *request, SRReply reply))handler closed:(dispatch_block_t)closed;
 // `reply` gets the answer, or { error: NSError } when the other end is gone.
 - (void)send:(NSDictionary *)request reply:(SRReply)reply;
+- (void)flush;   // returns once all so far is written
 @end

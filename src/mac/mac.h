@@ -99,9 +99,23 @@ void SRMacWake(void);                      // before the app has a window
 NSDictionary *SRMacBox(CGRect r);          // as a script has it
 CGRect SRMacFrame(id element);             // where a script has it; null: it is nowhere
 
-void SRMacTakeShortcuts(void);
+void SRMacTakeMenus(void);
 void SRMacInstallMenus(JSValue *ax);
-NSMenu *SRMacOpenMenu(void);               // while it holds up everything else
 NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu, BOOL enabled);
 NSArray<NSDictionary *> *SRMacOpenMenuItems(void);   // and those of its submenus, as a script has them; nil: none is open
 BOOL SRMacIsChoosing(void);                // an item, which hasn't done yet what it does
+
+// What a UI test does to the app, for xctest-mac.dylib, which looks them up (xctest/target.m). A point is on the first display, from its
+// upper left corner.
+#pragma GCC visibility push(default)
+id SRMacTestElementAt(CGPoint p);          // the accessibility element that is seen there, or nil
+BOOL SRMacTestPress(CGPoint p);            // the mouse goes down; NO: there is no window
+void SRMacTestRelease(void);
+NSEventModifierFlags SRMacTestHold(NSEventModifierFlags flags);   // these and no others; which were held before
+BOOL SRMacTestKey(NSString *character);    // presses and releases it; NO: there is none
+BOOL SRMacTestInsert(NSString *character); // as an input method does; NO: no text has the focus
+void SRMacTestWhenTaken(dispatch_block_t then);   // once the app has taken all of that
+NSMenu *SRMacOpenMenu(void);               // while it holds up everything else
+BOOL SRMacPrepare(NSMenu *menu);           // what AppKit does before it opens one; whether it is open
+void SRMacChoose(NSMenuItem *item);        // what a click on it does
+#pragma GCC visibility pop

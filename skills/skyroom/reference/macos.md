@@ -55,14 +55,17 @@ each run with a copy of that profile's data.
 
 ## Tests
 
-`skyroom test` runs XCTest and Swift Testing tests hidden, in the app or without one, as [test.md](test.md) says:
+`skyroom test` runs XCTest, Swift Testing and UI tests hidden, as [test.md](test.md) says:
 
 ```bash
 skyroom build build-for-testing -scheme MyApp -destination 'platform=macOS' -derivedDataPath build/DerivedData &&
-  skyroom test -j 4 --skip MyAppUITests build/DerivedData/Build/Products/*.xctestrun
+  skyroom test -j 4 build/DerivedData/Build/Products/*.xctestrun
 ```
 
-- **UI tests** don't run. `xcodebuild test` runs them on the user's screen, with the user's mouse and keyboard, so ask first.
+- **UI tests** can click, type, press keys and use the menu bar and other menus. Double and right clicks, drags, scrolling, hovering,
+  screenshots and a second app at the same time fail with an error, and so does a click on what has to be scrolled to first. `MenuBarExtra`
+  and what is in a web page aren't found. `xcodebuild test` runs those on the user's screen, with
+  the user's mouse and keyboard, so ask first.
 - **Files:** the tests can't change the project, so a missing reference image isn't recorded. In Documents, Desktop, Downloads or iCloud
   Drive they can't read it either, and tests built there run only from an `.xctestrun` file.
 - **`--clock`, `--replay`, `--window`** and exit tests (`#expect(processExitsWith:)`) don't work.

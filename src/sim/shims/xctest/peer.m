@@ -65,6 +65,10 @@ static void WriteAll(int fd, const void *p, size_t n) {
   });
 }
 
+- (void)flush {
+  dispatch_sync(_writing, ^{});
+}
+
 - (void)read {
   uint32_t length;
   while (ReadAll(_fd, &length, sizeof length)) {
@@ -83,9 +87,11 @@ static void WriteAll(int fd, const void *p, size_t n) {
           reply = _waiting[answers];
           [_waiting removeObjectForKey:answers];
         }
-        dispatch_async(_handling, ^{
-          reply(message[@"body"]);
-        });
+        if (reply) {
+          dispatch_async(_handling, ^{
+            reply(message[@"body"]);
+          });
+        }
       } else {
         dispatch_async(_handling, ^{
           self->_handler(message[@"body"], ^(NSDictionary *answer) {

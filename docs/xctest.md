@@ -20,7 +20,8 @@ tests' process, plays both:
 | without an app | the platform's `Library/Xcode/Agents/xctest` | itself |
 | UI tests | the target's `…-Runner.app` | itself |
 
-Tests of macOS apps run the same way in `xctest-mac.dylib`, built from the same files but for those of UI tests, which only iOS apps have.
+Tests of macOS apps run the same way in `xctest-mac.dylib`, built from the same files but for the target's, which is
+`src/mac/xctest/target.m`.
 Their process is a hidden and confined copy, also of the `xctest` tool ([macos.md](macos.md)).
 
 - The frameworks are the installed Xcode's, found with `DYLD_FRAMEWORK_PATH`.
@@ -62,12 +63,31 @@ serves the runner over it.
   reference is a message on its way, as soon as any process closes another Unix socket.
 - The location is the same in all processes of a run with `-j`, and is cleared when the runner exits.
 
+### macOS apps
+
+The app answers for itself: XCTAutomationSupport, loaded into it, reads its elements and evaluates the queries through the functions of an
+accessibility client, and `mac.dylib` clicks and types as it does for scripts ([macos.md](macos.md)). Nothing asks for a permission, and the
+user's pointer, keyboard and menu bar are left alone.
+
+- **Menus.** The hidden app has no menu bar on a display. `target.m` gives its items places where the bar would be, and those of an open menu
+  below them: XCTest clicks the bar's item, moves over the others, and asks at each step where they are and which menu is open. A submenu of
+  a pop-up button's menu opens in the same way.
+- **What isn't hittable** is clicked in its middle, as XCTest does it on a Mac. The click goes to what covers it.
+- **Web pages** belong to a process that answers only those whom macOS allows to control the Mac. One element without an answer leaves XCTest
+  with none, so a web view says that it isn't read and has no elements in it.
+- **Another Xcode.** Before the first test `SRCheckXCTest` looks for the methods that the runner and the app call, and whether the messages
+  that they answer still take the same arguments. The run ends with an error that names the first that doesn't fit. A message that is new
+  fails when XCTest sends it.
+
 `XCTEST_VERBOSE=1 skyroom test -v …` prints every request and XCTest's own debug log.
 
 ## Not supported
 
 - Device buttons but Home, `performAccessibilityAudit()`, Siri, pressure and key code events, which fail with an error that says
   so.
+- In UI tests of macOS apps: everything but clicks with the left button, keys, text and menus. Double and right clicks, drags, scrolling,
+  hovering, screenshots and a second app at the same time fail with an error that says so. Items in the right of the menu bar and what is in a web page
+  aren't found, and an element isn't scrolled to first.
 - Exit tests (`#expect(processExitsWith:)`) of macOS apps: XCTest refuses them in a sandbox.
 - Code coverage, performance baselines, screen recordings.
 - A failed `@MainActor` async test with `continueAfterFailure = false` hangs until its timeout, in the Simulator too.
