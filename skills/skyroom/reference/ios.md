@@ -36,7 +36,7 @@ To see and tap them, turn them on:
 ```bash
 skyroom set MyApp springboard=on                  # or run --set springboard=on; the first alert takes about 6 s
 skyroom privacy MyApp reset all                   # the app asks again
-skyroom eval MyApp "await springboard.getByRole('button', { name: 'Allow' }).tap()"   # springboard.snapshot() reads them
+skyroom eval MyApp "await springboard.getByRole('button', { name: 'Allow', exact: true }).tap()"   # springboard.snapshot() reads them
 skyroom background MyApp                          # the Home Screen, with a Live Activity in the island; lock: the Lock Screen
 skyroom eval MyApp "await springboard.getByRole('element', { name: 'MyApp' }).longPress();
   await springboard.getByRole('button', { name: 'Small widget' }).tap()"   # turns the icon into the widget
