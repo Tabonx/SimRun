@@ -186,6 +186,10 @@ esac
         self.assertEqual(status, 0, output)
         self.assertEqual(sorted(re.findall(r'(?m)^ok +(\S+)', output)),
                          ['doc-links', 'left-1.0', 'left-2.0', 'right-1.0', 'right-2.0', 'two-A', 'two-B-1.0', 'two-B-2.0'])
+        for slow, ran, told in ((), ['skipped-1.0', 'skipped-2.0'], []), (['--slow'], ['skipped'], ['1 of them are slow and run only on iOS 1.0']):
+            output = self.check('-r', '1.0,2.0', 'skipped', *slow, setup=runtimes)[1]
+            self.assertEqual(sorted(re.findall(r'(?m)^skip +(\S+)', output)), ran)
+            self.assertEqual(re.findall('.*are slow.*', output), told)
         write('tests/checks/two.sh', script.format('C'))
         self.assertIn('there is no part C', self.check('-l')[1])
 
