@@ -91,6 +91,19 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let spaces = unsafeBitCast(dlsym(library, "SLSCopySpacesForWindows"), to: Spaces.self)(connection, 7, [window] as CFArray)?.takeRetainedValue() as? [Any]
     return error == 0 ? "on \(spaces?.count ?? -1) spaces of displays" : "error \(error)"
   }
+  // what AppKit and IOSurface ask LaunchServices as the app launches, 100 times, each for a new URL, as one keeps its answers
+  @objc static func asksAboutItself() -> String {
+    let start = Date()
+    var answers: Set<Bool?> = []
+    for _ in 0..<100 {
+      let url = NSURL(fileURLWithPath: Bundle.main.bundlePath, isDirectory: true)
+      var asked: AnyObject?, copied: Unmanaged<CFTypeRef>?
+      try? url.getResourceValue(&asked, forKey: URLResourceKey("_NSURLApplicationPrefersSafeApertureWindowedCompatKey"))
+      CFURLCopyResourcePropertyForKey(url, "_NSURLApplicationPrefersExternalGPUKey" as CFString, &copied, nil)
+      answers.formUnion([asked as? Bool, copied?.takeRetainedValue() as? Bool])
+    }
+    return answers == [false] && Date().timeIntervalSince(start) < 0.25 ? "no, at once" : "\(answers) in \(Date().timeIntervalSince(start)) s"
+  }
   @objc static func everything() {
     window(["behavior": NSWindow.CollectionBehavior.canJoinAllSpaces.rawValue])
     window(["behavior": NSWindow.CollectionBehavior.moveToActiveSpace.rawValue])

@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server=runs,alone parts=runs,refused,alone any-runtime
-# check: covers=src/mac/platform.m,src/mac/mac,src/script/context.m,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/appinfo,src/host/skyroomd/apps/maccopy
+# check: covers=src/mac/platform.m,src/mac/bundle.m,src/mac/mac,src/script/context.m,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/appinfo,src/host/skyroomd/apps/maccopy
 # check: covers=tests/apps/mactest/
 # A macOS app from `skyroom run` to its end, as an agent has it: what the commands answer, a crash, and what is refused (docs/macos.md).
 fail() { echo "FAIL $1"; cat $TMP/out; tail -20 $SKYROOMD_LOG; exit 1; }
@@ -25,6 +25,8 @@ runs() {
   says "no such thing" "eval"
   skyroom eval MacTest --timeout 1 'await sleep(20000)' > $TMP/out 2>&1; (( $? == 5 )) || fail "status of a script that timed out"
   skyroom eval MacTest --timeout 1 'for (;;) {}' > $TMP/out 2>&1; (( $? == 5 )) || fail "status of a script that never awaits"
+  # LaunchServices would read through its whole database each time, for most of the launch
+  skyroom eval MacTest "return objc.send('Probe', 'asksAboutItself')" > $TMP/out 2>&1; says "no, at once" "what LaunchServices knows of the app"
   # web content runs in processes of WebKit's, which the sandbox has to leave to it
   skyroom eval MacTest "objc.send(objc.send('NSBundle', 'bundleWithPath:', '/System/Library/Frameworks/WebKit.framework'), 'load');
     const web = objc.send(objc.send('WKWebView', 'alloc'), 'init');
