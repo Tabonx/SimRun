@@ -32,6 +32,9 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
       [weakSelf toggleInspectorOf:run];
     }
   };
+  s.onMark = ^{
+    [weakSelf markOn:weakRequest];
+  };
   s.menuForFrame = ^NSMenu * {
     return [weakSelf frameMenuFor:window];
   };
@@ -54,6 +57,7 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
   }
   [menu addItem:NSMenuItem.separatorItem];
   [self addTabsTo:menu];
+  [self addItem:@"Mark for Agent" action:@selector(markForAgent:) key:@"a" to:menu];
   [self addItem:@"Hide Frame" action:@selector(toggleFrame:) key:@"" to:menu];
   [menu addItem:NSMenuItem.separatorItem];
   [self addItem:@"Relaunch" action:@selector(relaunchFrontApp:) key:@"r" to:menu];
@@ -127,16 +131,19 @@ static NSImage *Symbol(NSString *name, NSColor *color) {
   return SRRunForAgent(r.record, r.request, [self conditionsOf:r], SRSkyroomCommand());
 }
 - (void)copyForAgentOf:(SRRequest *)r {
+  [self copy:nil forAgentOf:r];
+}
+- (void)copy:(NSString *)mark forAgentOf:(SRRequest *)r {
   dispatch_block_t copy = ^{
     [self record:r];
-    NSString *text = [self describeForAgent:r];
+    NSString *text = [mark ? [mark stringByAppendingString:@"\n"] : @"" stringByAppendingString:[self describeForAgent:r]];
     SRInspector *inspector = (r.session ?: r.endedSession).inspector;
     void (^put)(NSString *) = ^(NSString *layers) {
       [NSPasteboard.generalPasteboard clearContents];
       [NSPasteboard.generalPasteboard setString:layers ? [text stringByAppendingFormat:@"\n%@\n", layers] : text forType:NSPasteboardTypeString];
       [r.session ?: r.endedSession say:@"Copied for an agent"];
     };
-    if (inspector && inspector.shows == SRTabLayers) {
+    if (!mark && inspector && inspector.shows == SRTabLayers) {
       [(SRLayersView *)inspector.tabs[SRTabLayers] describeForAgent:put];
     } else {
       put(nil);

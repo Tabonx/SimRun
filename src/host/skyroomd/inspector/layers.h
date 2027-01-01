@@ -9,6 +9,9 @@
 // is told of them.
 void SRElementsAt(SRSession *session, CGPoint p, void (^done)(NSArray<NSDictionary *> *elements, NSString *text));
 
+NSArray<NSString *> *SRLinesForAgent(NSArray<NSDictionary *> *elements);   // a line for each, or for the first ten
+NSString *SRPlaceForAgent(CGRect r);
+
 @interface SRLayersView : SRInspectorTabView
 @property (copy) dispatch_block_t onCopy;
 // The run's, nil: it has ended, and its last layers stay.

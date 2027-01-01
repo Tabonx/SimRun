@@ -17,7 +17,9 @@
 #import "run/question.h"
 #import "running/running.h"
 #import "server/server.h"
+#import "session/markview.h"
 #import "session/mirrorwindow.h"
+#import "session/screenshot.h"
 #import "session/session.h"
 #import "session/stateview.h"
 #import <objc/message.h>
@@ -791,7 +793,7 @@ static void TestLayers(void) {
   for (NSNumber *more in @[ @8, @9 ]) {
     app.more = more.intValue;
     text = Described(view);
-    Expect([text componentsSeparatedByString:@"\n- button"].count == 11 && [text containsString:@"\n- and 1 larger, which `app.ax.at` lists too"] == (app.more == 9), text);
+    Expect([text componentsSeparatedByString:@"\n- button"].count == 11 && [text containsString:@"\n- and 1 more, which `app.ax.at` lists too"] == (app.more == 9), text);
   }
   app.more = 0;
   for (NSArray *says in @[ @[], @[ @"exception", @"no" ], @[ @"result", @"null" ], @[ @"result", @"[]" ] ]) {
@@ -991,6 +993,201 @@ static void TestPicking(void) {
     Expect([[scene nodesAtPoint:q].firstObject isEqual:is], [NSString stringWithFormat:@"at %@ one sees #%@ in 3D, not #%@", [at componentsJoinedByString:@", "], is, [scene nodesAtPoint:q].firstObject]);
   }
   Expect(![mirror nodesAtPoint:CGPointMake(-5, 40)].count && ![scene nodesAtPoint:CGPointMake(-500, 40)].count, @"one picks what is beside the screen");
+}
+
+// An app that gives a picture, 2 pixels a point, and its elements when asked to.
+static void (^gPicture)(void), (^gElements)(NSArray *);
+static NSPasteboard *gPasteboard;   // not the Mac's
+static NSDictionary *There(NSString *name, NSString *ident, CGRect f) {
+  NSDictionary *frame = @{ @"x": @(f.origin.x), @"y": @(f.origin.y), @"width": @(f.size.width), @"height": @(f.size.height) };
+  return @{ @"role": @"button", @"name": name, @"id": ident, @"value": @"", @"frame": frame, @"visibleFrame": frame, @"locator": [NSString stringWithFormat:@"app.getByText('%@')", name] };
+}
+static NSArray *Screen(void) {
+  return @[ There(@"", @"", CGRectMake(350, 400, 30, 30)), There(@"Card", @"card", CGRectMake(20, 100, 360, 200)), There(@"Play", @"", CGRectMake(40, 120, 80, 40)),
+            There(@"", @"like", CGRectMake(140, 120, 80, 40)), There(@"Settings", @"Settings", CGRectMake(20, 700, 100, 40)) ];
+}
+static NSData *Blank(void) {
+  NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:804 pixelsHigh:1748 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+                                                              colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+  memset(rep.bitmapData, 0xff, (size_t)(rep.bytesPerRow * rep.pixelsHigh));
+  return [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+}
+static void Answering(void) {
+  gPasteboard = [NSPasteboard pasteboardWithUniqueName];
+  method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(generalPasteboard)), imp_implementationWithBlock(^(id c) {
+    return gPasteboard;
+  }));
+  method_setImplementation(class_getInstanceMethod(SRSession.class, @selector(takeScreenshot:scale:clip:then:)),
+                           imp_implementationWithBlock(^(SRSession *s, NSString *type, double scale, CGRect clip, void (^done)(NSData *, double, NSString *)) {
+    gPicture = ^{
+      done(Blank(), 2, nil);
+    };
+  }));
+  method_setImplementation(class_getInstanceMethod(SRSession.class, @selector(runScript:flags:output:)),
+                           imp_implementationWithBlock(^id(SRSession *s, NSString *source, uint32_t flags, void (^output)(NSString *, NSString *)) {
+    Expect([source containsString:@"app.ax.at()"], source);
+    gElements = ^(NSArray *elements) {
+      output(elements ? @"result" : @"exception", elements ? [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:elements options:0 error:nil] encoding:NSUTF8StringEncoding] : @"no");
+    };
+    return s;
+  }));
+}
+static NSEvent *On(NSEventType type, CGFloat x, CGFloat y, SRSession *s) {   // at a point of the app's screen
+  NSPoint p = [s.marking convertPoint:NSMakePoint(x, y) toView:nil];
+  return [NSEvent mouseEventWithType:type location:p modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+}
+static void DragOver(SRSession *s, CGRect box) {
+  [s.marking mouseDown:On(NSEventTypeLeftMouseDown, CGRectGetMaxX(box), CGRectGetMinY(box), s)];
+  [s.marking mouseDragged:On(NSEventTypeLeftMouseDragged, CGRectGetMidX(box), CGRectGetMidY(box), s)];
+  [s.marking mouseDragged:On(NSEventTypeLeftMouseDragged, CGRectGetMinX(box), CGRectGetMaxY(box), s)];
+  [s.marking mouseUp:On(NSEventTypeLeftMouseUp, CGRectGetMinX(box), CGRectGetMaxY(box), s)];
+}
+@interface SRSession (Ends)
+- (void)exited:(int)status;
+@end
+static void TestMarking(void) {
+  Answering();
+  SRServer *server = [SRServer new];
+  SRRequest *(^run)(void) = ^{
+    SRRequest *r = [SRRequest new];
+    r.title = @"Showcase";
+    r.argv = @[ @"/nowhere/Showcase" ];
+    r.request = @{ @"argv": r.argv, @"env": @[], @"cwd": @"/" };
+    r.session = Session(YES);
+    [r.session setValue:@YES forKey:@"ready"];
+    [r.session setValue:[NSValue valueWithSize:NSMakeSize(402, 874)] forKey:@"contentSize"];
+    Start(server, r);
+    return r;
+  };
+  NSString *(^copied)(void) = ^{
+    return [gPasteboard stringForType:NSPasteboardTypeString];
+  };
+  void (^settle)(void) = ^{
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+  };
+  // Marks with `mark`, writes `note` and copies, all before the app has answered. What an agent gets.
+  NSString *(^marked)(SRRequest *, dispatch_block_t, NSString *, NSArray *) = ^(SRRequest *r, dispatch_block_t mark, NSString *note, NSArray *elements) {
+    [gPasteboard clearContents];
+    [server markOn:r];
+    mark();
+    [[r.session.marking valueForKey:@"_note"] setStringValue:note];
+    [(id<NSTextFieldDelegate>)r.session.marking control:[NSControl new] textView:[NSTextView new] doCommandBySelector:@selector(insertNewline:)];
+    gPicture();
+    settle();
+    Expect(!copied() && r.session.marking, @"it is copied without the elements");
+    gElements(elements);
+    WaitFor(^BOOL {
+      return copied() != nil;
+    });
+    Expect(!r.session.marking, @"marking goes on after the copy");
+    return copied() ?: @"";
+  };
+
+  SRRequest *r = run();
+  SRSession *s = r.session;
+  NSView<NSTextInputClient> *view = [s valueForKey:@"_view"];
+  Hold(s);
+  Got();
+  [gPasteboard setString:@"mine" forType:NSPasteboardTypeString];
+  [server markOn:r];
+  Expect([Got() isEqual:@"lift, release 0"], @"what was held stays held while a person marks");
+  Expect([view hitTest:[view.superview convertPoint:NSMakePoint(50, 50) fromView:view]] == s.marking, @"a click doesn't get to the marking");
+  Hold(s);
+  DragOver(s, CGRectMake(30, 110, 200, 60));
+  [s.marking keyDown:Key(NSEventTypeKeyDown, @"a", 0, 0)];
+  Expect(!Got().length, @"the app gets what a person does while they mark");
+  [s.marking keyDown:Key(NSEventTypeKeyDown, @"\e", 53, 0)];
+  Expect(!s.marking, @"Esc doesn't end it");
+  gPicture();
+  gElements(Screen());
+  settle();
+  Expect([copied() isEqual:@"mine"], @"Esc copies something");
+  Hold(s);
+  Expect([Got() isEqual:@"touch, press 0"], @"the app gets no input after the marking");
+  [server markOn:r];
+  DragOver(s, CGRectMake(30, 110, 200, 60));
+  [(id<NSTextFieldDelegate>)s.marking control:[NSControl new] textView:[NSTextView new] doCommandBySelector:@selector(cancelOperation:)];
+  Expect(!s.marking, @"Esc in the note doesn't end it");
+  [server markOn:r];
+  [server markOn:r];
+  Expect(!s.marking, @"the command doesn't end it");
+
+  NSString *text = marked(r, ^{
+    DragOver(s, CGRectMake(30, 110, 200, 60));
+  }, @" too close ", Screen());
+  for (NSString *has in @[ @"They say: “too close”\n", @", identifier “like”, app.getByText('')", @"The place, in points: x 30, y 110, 200 × 60\n", @" in reading order. Some may be covered:\n- button “Play”, app.getByText('Play'), x 40, y 120, 80 × 40\n- button, ",
+                           [NSString stringWithFormat:@" eval %@ \"app.snapshot()\"\n", r.launchID], @"/nowhere/Showcase" ]) {
+    Expect([text containsString:has], [NSString stringWithFormat:@"the mark leaves out %@:\n%@", has, text]);
+  }
+  Expect(![text containsString:@"Card"] && ![text containsString:@"Settings"], [@"the mark tells of what is hardly in the box:\n" stringByAppendingString:text]);
+  NSRange from = [text rangeOfString:@"red box: "], rest = NSMakeRange(NSMaxRange(from), text.length - NSMaxRange(from));
+  NSString *path = [[text substringWithRange:rest] componentsSeparatedByString:@"\n"].firstObject;
+  NSBitmapImageRep *rep = (NSBitmapImageRep *)[NSBitmapImageRep imageRepWithContentsOfFile:path];
+  BOOL (^red)(NSInteger, NSInteger) = ^BOOL(NSInteger x, NSInteger y) {
+    NSColor *c = [[rep colorAtX:x y:y] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    return c.redComponent - c.blueComponent > 0.3;
+  };
+  Expect(rep.pixelsWide == 804 && rep.pixelsHigh == 1748 && red(58, 280) && red(262, 218) && !red(262, 280) && !red(262, 1748 - 218), [@"the box isn't in the picture of:\n" stringByAppendingString:text]);
+  [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+
+  text = marked(r, ^{
+    DragOver(s, CGRectMake(300, 200, 40, 40));
+  }, @"", Screen());
+  Expect([text containsString:@"This one is around it:\n- button “Card”"] && ![text containsString:@"They say"], [@"a box within the card:\n" stringByAppendingString:text]);
+  text = marked(r, ^{
+    DragOver(s, CGRectMake(200, 500, 100, 100));
+  }, @"", Screen());
+  Expect([text containsString:@"\nNo accessibility element is there.\n"], [@"a box with no element:\n" stringByAppendingString:text]);
+  text = marked(r, ^{
+    [s.marking mouseDown:On(NSEventTypeLeftMouseDown, 50, 710, s)];
+    [s.marking mouseUp:On(NSEventTypeLeftMouseUp, 50, 710, s)];
+  }, @"", Screen());
+  Expect([text containsString:@"The place, in points: x 20, y 700, 100 × 40\n"] && [text containsString:@"covered:\n- button “Settings”, identifier “Settings”"], [@"a click on an element:\n" stringByAppendingString:text]);
+  text = marked(r, ^{
+    [s.marking mouseDown:On(NSEventTypeLeftMouseDown, 360, 410, s)];
+    [s.marking mouseUp:On(NSEventTypeLeftMouseUp, 360, 410, s)];
+  }, @"", Screen());
+  Expect([text containsString:@"covered:\n- button, app.getByText(''), x 350, y 400, 30 × 30\n"], [@"a click on an element without a name:\n" stringByAppendingString:text]);
+  text = marked(r, ^{
+    [s.marking mouseDown:On(NSEventTypeLeftMouseDown, 400, 500, s)];
+    [s.marking mouseUp:On(NSEventTypeLeftMouseUp, 400, 500, s)];
+  }, @"", nil);
+  Expect([text containsString:@"x 378, y 478, 24 × 44\n"] && [text containsString:@"couldn’t be read."], [@"a click when the app doesn't answer:\n" stringByAppendingString:text]);
+
+  [gPasteboard clearContents];
+  [gPasteboard setString:@"mine" forType:NSPasteboardTypeString];
+  NSView *canvas = [NSView new], *other = [NSView new];   // the tab Layers has one there
+  [s showOver:canvas];
+  [server markOn:r];
+  [s showOver:other];
+  Expect([view hitTest:[view.superview convertPoint:NSMakePoint(50, 50) fromView:view]] == s.marking, @"what the inspector shows over the screen is over the marking");
+  [canvas removeFromSuperview];
+  [other removeFromSuperview];
+  DragOver(s, CGRectMake(30, 110, 200, 60));
+  NSRect box = [[s.marking valueForKey:@"_box"] rectValue], bar = [[s.marking valueForKey:@"_bar"] frame];
+  [s.marking mouseDown:On(NSEventTypeLeftMouseDown, NSMinX(bar) + 2, NSMidY(bar), s)];
+  [s.marking mouseDragged:On(NSEventTypeLeftMouseDragged, 300, 500, s)];
+  [s.marking mouseUp:On(NSEventTypeLeftMouseUp, 300, 500, s)];
+  Expect(NSEqualRects(box, [[s.marking valueForKey:@"_box"] rectValue]), @"a click beside the note's field moves the box");
+  [s.marking performSelector:@selector(finish:) withObject:nil];
+  [s.marking mouseDown:On(NSEventTypeLeftMouseDown, 300, 300, s)];
+  gPicture();
+  gElements(Screen());
+  settle();
+  Expect(s.marking && [copied() isEqual:@"mine"], @"a box that is being drawn is copied");
+  [server markOn:r];
+  [server markOn:r];
+  DragOver(s, CGRectMake(30, 110, 200, 60));
+  [(SRMarkView *)s.marking performSelector:@selector(finish:) withObject:nil];
+  dispatch_block_t picture = gPicture;
+  [s exited:SIGABRT];
+  Expect(!s.marking, @"the marking stays when the app has quit");
+  [server finish:r status:SIGABRT];
+  Expect([s.stateView.summary hasPrefix:@"Showcase crashed"], [@"after a crash while marking: " stringByAppendingString:s.stateView.summary ?: @"nothing"]);
+  picture();
+  settle();
+  Expect([copied() isEqual:@"mine"], @"an app that quits while a person marks changes the clipboard");
+  [server flushRecords];
 }
 
 // What tells two states apart is the second they were saved in.
@@ -1300,6 +1497,7 @@ static void TestInterface(NSString *dir) {
 
 // ---------------------------------------------------------------- pictures
 static void Draw(NSString *dir) {
+  Answering();
   NSView * (^crash)(void) = ^{
     return [[SRStateView alloc] initWithImage:[NSImage imageWithSystemSymbolName:@"xmark.octagon.fill" accessibilityDescription:nil] title:@"Showcase crashed" text:@"Fatal error: Index out of range"
                                          code:@"FeedStore.swift:88" buttons:@[ SRBlockButton(@"Relaunch", ^{}), SRBlockButton(@"Copy for Agent", ^{}), SRBlockButton(@"Report", ^{}) ] card:YES];
@@ -1330,6 +1528,24 @@ static void Draw(NSString *dir) {
       [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
       [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingFormat:@"/%@-%d-%@.png", look, i++, c[0]] atomically:YES];
     }
+    SRServer *marks = [SRServer new];
+    SRRequest *marked = [SRRequest new];
+    marked.session = Session(YES);
+    [marked.session setValue:@YES forKey:@"ready"];
+    [marked.session setValue:[NSValue valueWithSize:NSMakeSize(402, 874)] forKey:@"contentSize"];
+    [marked.session setFrameName:@"Showcase" place:@"skyroom, main"];
+    [marks markOn:marked];
+    gPicture();
+    gElements(Screen());
+    WaitFor(^BOOL {
+      return [(SRMarkView *)marked.session.marking picture] && [(SRMarkView *)marked.session.marking elements];
+    });
+    DragOver(marked.session, CGRectMake(30, 110, 200, 60));
+    NSView *frame = marked.session.window.contentView;
+    [marked.session.window layoutIfNeeded];
+    NSBitmapImageRep *shown = [frame bitmapImageRepForCachingDisplayInRect:frame.bounds];
+    [frame cacheDisplayInRect:frame.bounds toBitmapImageRep:shown];
+    [[shown representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingFormat:@"/%@-marking.png", look] atomically:YES];
     void (^draw)(SRInspector *, NSString *) = ^(SRInspector *panel, NSString *name) {
       SRInspectorTabView *tab = panel.tabs[(NSUInteger)panel.shows];
       [panel setContentSize:NSMakeSize(320, tab.scrolls ? 760 : tab.fittingSize.height + 90)];
@@ -1416,6 +1632,7 @@ int main(int argc, char **argv) {
       TestPicking();
       TestData();
       TestKeychain();
+      TestMarking();
       [gApps terminate];
     }
     [NSFileManager.defaultManager removeItemAtPath:dir error:nil];

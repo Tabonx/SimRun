@@ -23,7 +23,9 @@ for app in Hello SUI Showcase Overlays; do
       found += first.ref === ref;
     }
     expect(found).toBeGreaterThan(1);
-    expect(await app.ax.at(-1, -1)).toEqual([]);" || fail "the elements of $app"
+    expect(await app.ax.at(-1, -1)).toEqual([]);
+    const own = (await app.ax.elements()).map(e => e.ref), all = (await app.ax.at()).map(e => e.ref);
+    expect(all.filter(ref => own.includes(ref))).toEqual(own);" || fail "the elements of $app"
 done
 
 first Hello "app.getByRole('button').first()" UILabel

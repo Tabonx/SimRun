@@ -395,7 +395,7 @@ static NSString *Shown(id value) {
   }
   return [value isKindOfClass:NSNumber.class] ? [NSString stringWithFormat:@"%g", round([value doubleValue] * 100) / 100] : @"default";
 }
-static NSString *Place(CGRect r) {
+NSString *SRPlaceForAgent(CGRect r) {
   return [NSString stringWithFormat:@"x %@, y %@, %@ × %@", Shown(@(r.origin.x)), Shown(@(r.origin.y)), Shown(@(r.size.width)), Shown(@(r.size.height))];
 }
 static NSString *Spot(CGPoint p) {
@@ -403,6 +403,20 @@ static NSString *Spot(CGPoint p) {
 }
 static NSString *Said(NSString *before, NSString *text) {
   return text.length ? [NSString stringWithFormat:@"%@ “%@”", before, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "]] : @"";
+}
+NSArray<NSString *> *SRLinesForAgent(NSArray<NSDictionary *> *elements) {
+  NSMutableArray<NSString *> *lines = [NSMutableArray array];
+  for (NSDictionary *e in [elements subarrayWithRange:NSMakeRange(0, MIN(elements.count, kElements))]) {
+    NSDictionary *f = e[@"frame"];
+    CGRect frame = CGRectMake([f[@"x"] doubleValue], [f[@"y"] doubleValue], [f[@"width"] doubleValue], [f[@"height"] doubleValue]);
+    NSString *font = e[@"font"] ? [@", font " stringByAppendingString:e[@"font"]] : @"";
+    NSString *identifier = [e[@"locator"] hasPrefix:@"app.getByTestId("] ? @"" : Said(@", identifier", e[@"id"]);
+    [lines addObject:[NSString stringWithFormat:@"- %@%@%@%@, %@, %@%@", e[@"role"], Said(@"", e[@"name"]), Said(@", value", e[@"value"]), identifier, e[@"locator"], SRPlaceForAgent(frame), font]];
+  }
+  if (elements.count > kElements) {
+    [lines addObject:[NSString stringWithFormat:@"- and %lu more, which `app.ax.at` lists too", (unsigned long)(elements.count - kElements)]];
+  }
+  return lines;
 }
 void SRElementsAt(SRSession *session, CGPoint p, void (^done)(NSArray<NSDictionary *> *, NSString *)) {
   SRAskApp(session.suspended ? nil : session, [NSString stringWithFormat:@"return await app.ax.at(%f, %f)", p.x, p.y], ^(NSArray<NSDictionary *> *elements) {
@@ -415,15 +429,7 @@ void SRElementsAt(SRSession *session, CGPoint p, void (^done)(NSArray<NSDictiona
       return;
     }
     NSMutableArray *lines = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"Accessibility elements at %@, the smallest first. Some may be covered:", Spot(p)]];
-    for (NSDictionary *e in [elements subarrayWithRange:NSMakeRange(0, MIN(elements.count, kElements))]) {
-      NSDictionary *f = e[@"frame"];
-      CGRect frame = CGRectMake([f[@"x"] doubleValue], [f[@"y"] doubleValue], [f[@"width"] doubleValue], [f[@"height"] doubleValue]);
-      NSString *font = e[@"font"] ? [@", font " stringByAppendingString:e[@"font"]] : @"";
-      [lines addObject:[NSString stringWithFormat:@"- %@%@%@, %@, %@%@", e[@"role"], Said(@"", e[@"name"]), Said(@", value", e[@"value"]), e[@"locator"], Place(frame), font]];
-    }
-    if (elements.count > kElements) {
-      [lines addObject:[NSString stringWithFormat:@"- and %lu larger, which `app.ax.at` lists too", (unsigned long)(elements.count - kElements)]];
-    }
+    [lines addObjectsFromArray:SRLinesForAgent(elements)];
     done(elements, [lines componentsJoinedByString:@"\n"]);
   });
 }
@@ -447,7 +453,7 @@ void SRElementsAt(SRSession *session, CGPoint p, void (^done)(NSArray<NSDictiona
       }
       [path addObject:[self nameOf:nid]];
     }
-    [lines addObject:[NSString stringWithFormat:@"The layer: %@, #%@ in `skyroom inspect`, %@", [self nameOf:_selected], _selected, Place(r)]];
+    [lines addObject:[NSString stringWithFormat:@"The layer: %@, #%@ in `skyroom inspect`, %@", [self nameOf:_selected], _selected, SRPlaceForAgent(r)]];
     if (controller) {
       [lines addObject:[@"Its view controller: " stringByAppendingString:controller]];
     }

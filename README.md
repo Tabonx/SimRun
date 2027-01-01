@@ -31,7 +31,7 @@ open build/SkyRoom.app
 
 Drag `build/apps/Showcase.app` onto the window, or press ⌘N to pick from the apps that you have built for the Simulator in Xcode. **Run With…** asks for the device, the iOS version, the data to start with and more.
 
-The mouse is a finger, and the trackpad scrolls, pinches and rotates. In the app's window, View ▸ Show Inspector has the conditions it runs under, such as text size and location, its [layers](docs/inspect.md), its data and its log.
+The mouse is a finger, and the trackpad scrolls, pinches and rotates. In the app's window, View ▸ Show Inspector has the conditions it runs under, such as text size and location, its [layers](docs/inspect.md), its data and its log. To show a place to a coding agent, choose View ▸ Mark for Agent (⌥⌘A) and drag a box over it or click an element: the clipboard then has your note, a picture, the elements there and the run, for you to paste.
 
 ## Drive an app from the command line
 

@@ -189,7 +189,7 @@ with `sleep`: `await expect.poll(() => app.getByRole("row").count()).toBeGreater
 | `app.screen()` | `{ width, height, scale }`, in points. |
 | `app.setDefaultTimeout(ms)` | Sets the timeout for actions, `waitFor` and `expect`. |
 | `await app.ax.elements({ all })` | The elements as records, on screen only unless `all` is set. |
-| `await app.ax.at(x, y)` | The elements at a point, covered ones too, the smallest first, each with `locator`: the code that finds it, and in a macOS app `font`. To tell which one is seen, compare them with the front layer of `skyroom inspect <app> --at x,y`. |
+| `await app.ax.at(x, y)` | The elements at a point, covered ones too, the smallest first, each with `locator`: the code that finds it, and in a macOS app `font`. To tell which one is seen, compare them with the front layer of `skyroom inspect <app> --at x,y`. Without a point: all on the screen, in reading order. |
 | `await app.ax.tree({ all })` | The raw accessibility tree with class names. `all` includes containers. |
 | `app.views()` | The view hierarchy as indented text, with class names and frames. |
 

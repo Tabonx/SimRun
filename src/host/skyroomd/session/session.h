@@ -47,10 +47,12 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 - (void)showState:(SRStateView *)view;                // over the dimmed last picture; nil: none
 @property (readonly) SRStateView *stateView;
 - (void)showOver:(NSView *)view;                      // over the app's screen, under that. It takes itself out again
+@property (nonatomic) NSView *marking;                 // over it, while a person marks a place: the app gets no input then. nil: none, as once the app ends
 - (void)setFrameName:(NSString *)name place:(NSString *)place;
 @property (copy) NSMenu *(^menuForFrame)(void);
 @property (copy) void (^onInspector)(BOOL conditions);   // the frame's buttons for it, and for that tab of it
 @property (nonatomic) SRInspector *inspector;         // attached to the window, and to that of the run that takes its place
+@property (copy) dispatch_block_t onMark;             // the frame's button for it
 - (void)say:(NSString *)text;                         // in the frame, for a moment
 
 // ---- a person at it. Watching is no use, and none of it is the app's own business.

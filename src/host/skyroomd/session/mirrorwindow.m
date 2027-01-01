@@ -370,6 +370,7 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
   _lights = [[SRTrafficLights alloc] initWithStyleMask:style];
   _buttons = @[ [self button:@"slider.horizontal.3" label:@"Conditions" action:@selector(conditions:)],
                 [self button:@"camera" label:@"Screenshot" action:@selector(screenshot:)], [self button:@"sidebar.right" label:@"Inspector" action:@selector(inspector:)],
+                [self button:@"viewfinder" label:@"Mark for Agent" action:@selector(mark:)],
                 [self button:@"ellipsis" label:@"More" action:@selector(showMenu:)] ];
   _buttons[1].toolTip = @"Copy a screenshot. With Option, save it as a file";
   for (NSView *v in [@[ _lights, _name, _place ] arrayByAddingObjectsFromArray:_buttons]) {
@@ -448,6 +449,9 @@ typedef NS_ENUM(NSInteger, SRResizeAxis) { SRResizeAxisNone, SRResizeAxisWidth, 
 }
 - (void)screenshot:(id)sender {
   [self.frameDelegate screenshot:sender];
+}
+- (void)mark:(id)sender {
+  [self.frameDelegate mark:sender];
 }
 - (void)showMenu:(NSButton *)sender {
   [[self.frameDelegate frameMenu] popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(sender.bounds) + 4) inView:sender];
