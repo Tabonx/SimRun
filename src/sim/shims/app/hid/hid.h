@@ -58,8 +58,6 @@ void SRHIDKeyUsage(uint32_t hidUsage, bool down);
 // Hardware keyboard key by macOS virtual key code (NSEvent.keyCode / kVK_*) + NSEventModifierFlags. Modifier keys are
 // synthesized (pressed/released) so that UIKit's modifier state matches `macModifierFlags` before the key event.
 void SRHIDKeyMac(uint16_t macKeyCode, bool down, uint32_t macModifierFlags);
-// Release all synthesized modifier keys (e.g. when the host window loses focus).
-void SRHIDReleaseModifiers(void);
 // Whether a lift still waits for UIKit to have the touch.
 bool SRHIDHoldsTouches(void);
 // Run `block` on the main thread once UIKit has the touches and has handled the keys sent before it; keys sent after it

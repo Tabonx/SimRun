@@ -46,6 +46,18 @@ JSValue *SRThrow(NSString *msg) {
   c.exception = [SRJSValueClass() valueWithNewErrorFromMessage:msg inContext:c];
   return [SRJSValueClass() valueWithUndefinedInContext:c];
 }
+id SRTakeSettings(JSValue *changes, NSString *(*change)(NSDictionary<NSString *, NSString *> *)) {
+  NSDictionary *pairs = changes.isObject ? [changes toDictionary] : nil;
+  if (!pairs.count) {
+    return SRThrow(@"app.set takes the settings and their values, such as { appearance: \"dark\" }");
+  }
+  NSMutableDictionary *strings = [NSMutableDictionary dictionary];
+  [pairs enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
+    strings[key] = [value description];
+  }];
+  NSString *problem = change(strings);
+  return problem ? SRThrow(problem) : nil;
+}
 
 // ---------------------------------------------------------------- the channel to SkyRoom (protocol.h, SR_MSG_SCRIPT_*)
 static mach_port_t gScriptPort;
@@ -54,17 +66,7 @@ static NSMutableDictionary<NSNumber *, SRScript *> *gScripts;   // the running o
 
 static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
   NSData *d = [text dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
-  sr_script_msg_t m = {0};
-  m.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0) | MACH_MSGH_BITS_COMPLEX;
-  m.h.msgh_size = sizeof m;
-  m.h.msgh_remote_port = reply;
-  m.h.msgh_id = SR_MSG_SCRIPT_OUTPUT;
-  m.b.msgh_descriptor_count = 1;
-  m.data.address = (void *)d.bytes;
-  m.data.size = (mach_msg_size_t)d.length;
-  m.data.deallocate = FALSE;
-  m.data.copy = MACH_MSG_VIRTUAL_COPY;
-  m.data.type = MACH_MSG_OOL_DESCRIPTOR;
+  sr_script_msg_t m = sr_script_msg(SR_MSG_SCRIPT_OUTPUT, reply, MACH_MSG_TYPE_COPY_SEND, d.bytes, d.length);
   m.kind = kind;
   // SkyRoom drains replies off its main thread; the timeout only guards against a SkyRoom that stopped reading
   kern_return_t kr = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 5000, MACH_PORT_NULL);

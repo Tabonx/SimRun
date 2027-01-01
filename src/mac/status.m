@@ -49,10 +49,9 @@ BOOL SRMacToggleStatusItem(NSWindow *window) {
 void SRMacTakeStatusItems(void) {
   // else Control Center draws them, and they have no window
   [NSUserDefaults.standardUserDefaults registerDefaults:@{ @"NSStatusItemUseControlCenter": @NO }];
-  Method outside = class_getInstanceMethod(NSClassFromString(@"NSStatusBarWindow"), sel_registerName("_cgsPositionManagedByExternalAgent"));
-  method_setImplementation(outside, imp_implementationWithBlock(^BOOL(NSWindow *w) {
+  SRMacReplace(NSClassFromString(@"NSStatusBarWindow"), sel_registerName("_cgsPositionManagedByExternalAgent"), ^BOOL(NSWindow *w) {
     return NO;
-  }));
+  });
   [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResizeNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
     if (SRMacIsStatusItem(n.object)) {
       SRMacStatusItems();

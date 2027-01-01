@@ -778,9 +778,7 @@ static NSDictionary *Told(sr_script_msg_t *m) {
   }
   self.choose(asked, ^(NSDictionary *chosen) {
     NSData *d = [NSPropertyListSerialization dataWithPropertyList:chosen format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
-    sr_script_msg_t m = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0) | MACH_MSGH_BITS_COMPLEX, .msgh_size = sizeof m, .msgh_remote_port = reply, .msgh_id = SR_MSG_PICK },
-                          .b.msgh_descriptor_count = 1,
-                          .data = { .address = (void *)d.bytes, .size = (mach_msg_size_t)d.length, .copy = MACH_MSG_VIRTUAL_COPY, .type = MACH_MSG_OOL_DESCRIPTOR } };
+    sr_script_msg_t m = sr_script_msg(SR_MSG_PICK, reply, MACH_MSG_TYPE_MOVE_SEND_ONCE, d.bytes, d.length);
     if (mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL) != KERN_SUCCESS) {
       mach_msg_destroy(&m.h);
     }

@@ -2,17 +2,6 @@
 #if TARGET_OS_IPHONE
 #include "reload.h"
 #import <UIKit/UIKit.h>
-#import <objc/runtime.h>
-
-// It draws its graph again only when it lays out.
-static BOOL HostsSwiftUI(UIView *view) {
-  for (Class c = view.class; c; c = class_getSuperclass(c)) {
-    if (strstr(class_getName(c), "14_UIHostingView")) {
-      return YES;
-    }
-  }
-  return NO;
-}
 
 static void LayOutAgain(UIView *view) {
   [view setNeedsLayout];
@@ -29,7 +18,7 @@ static void Visit(UIView *view, NSSet<Class> *changed, NSHashTable *seen, void (
   [seen addObject:view];
   if (SRIsOfTheApp(view)) {
     LayOutAgain(view);
-  } else if (HostsSwiftUI(view)) {
+  } else if (SRHostsSwiftUI(view)) {
     [view setNeedsLayout];
   }
   if ([view isKindOfClass:UITableView.class] && [changed containsObject:[(UITableView *)view dataSource].class]) {

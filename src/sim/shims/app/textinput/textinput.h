@@ -3,8 +3,6 @@
 #pragma once
 #import <UIKit/UIKit.h>
 
-// Whether a text input has keyboard focus: something the keyboard would type into.
-bool SRTextHasFocus(void);
 // Where the cursor blinks in the focused text input, in pixels of the screen; CGRectNull if none does.
 CGRect SRTextBlink(void);
 // Whether the keyboard has yet to put in what was typed: it does so from a queue, with an idle main thread meanwhile.

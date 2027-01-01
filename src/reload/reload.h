@@ -114,6 +114,7 @@ BOOL SRInvolvesOpaque(const char *symbol, NSArray<NSString *> *descriptors);   /
 // ---- redraw.m
 NSUInteger SRRedraw(NSSet<Class> *changed);
 BOOL SRIsOfTheApp(id object);   // of a class of the app's, or of a subclass
+BOOL SRHostsSwiftUI(id view);   // it draws its graph again only when it lays out
 // uikit.m, appkit.m: has the app's own views draw again; `injected` gets each view and controller
 void SRRedrawWindows(NSSet<Class> *changed, void (^injected)(id));
 

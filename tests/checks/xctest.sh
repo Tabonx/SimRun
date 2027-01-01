@@ -233,8 +233,6 @@ for tests in $guarded/Products/{UnitTests.xctest,MacTest.app,MacTest.app/Content
   skyroom test -p $PROFILE $tests > $work/refused 2>&1 && fail "${tests#$guarded/} ran in a guarded folder"
   grep -q "is in a folder that macOS guards" $work/refused || fail "why ${tests#$guarded/} doesn't run in a guarded folder: $(<$work/refused)"
 done
-skyroom run -p $PROFILE --insert $guarded/Products/any.dylib $mac/MacTest.app > $work/refused 2>&1 && fail "a library from a guarded folder ran"
-grep -q "any.dylib is in a folder that macOS guards" $work/refused || fail "why a library from a guarded folder isn't inserted: $(<$work/refused)"
 
 # The server notes the branch that a run is from, but not from a folder it would have to ask for
 project=$guarded/project

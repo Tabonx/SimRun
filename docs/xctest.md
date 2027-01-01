@@ -93,7 +93,7 @@ user's pointer, keyboard and menu bar are left alone.
 
 - Device buttons but Home, `performAccessibilityAudit()`, Siri, pressure and key code events, which fail with an error that says
   so.
-- In UI tests of macOS apps: what `leave.m` refuses, such as minimizing a window, a drop into another app, scrolling and dragging while a menu is
-  open, pictures of a second display, the keys from F13 up and a second app at the same time. They fail with an error that says so. Items in the right of the menu bar and what is in a web page aren't found.
+- In UI tests of macOS apps also scrolling and dragging while a menu is open, pictures of a second display, the keys from F13 up and a second
+  app at the same time, which fail in the same way. Items in the right of the menu bar aren't found.
 - Code coverage, performance baselines, screen recordings.
 - A failed `@MainActor` async test with `continueAfterFailure = false` hangs until its timeout, in the Simulator too.

@@ -34,8 +34,7 @@ NSString *RealHome(void);
 + (NSString *)simboxPath;
 + (NSString *)simnsPath;                 // the simns helper
 + (NSString *)libraryDirectory;          // xpcservices.dylib, app.dylib + SimFramebuffer
-+ (NSString *)injectedLibraries;         // SIMNS_INSERT value for apps (+ SIMAPP_EXTRA_INSERT)
-+ (NSString *)injectedLibrariesWithExtra:(nullable NSString *)extra; // ... + this dylib instead
++ (NSString *)injectedLibrariesWithExtra:(nullable NSString *)extra;   // SIMNS_INSERT value for apps, with this dylib
 + (NSString *)framebufferFramework;      // SIMULATOR_FRAMEBUFFER_FRAMEWORK value
 // determinism.dylib, if `env` asks for a clock or a random seed of the app's own (docs/determinism.md); else nil
 + (nullable NSString *)determinismLibraryForEnvironment:(nullable NSArray<NSString *> *)env;

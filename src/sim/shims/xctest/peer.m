@@ -1,5 +1,6 @@
 #import "peer.h"
 #import "xctest.h"
+#import "skyroomd_proto.h"
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -9,28 +10,6 @@
   NSMutableDictionary<NSNumber *, SRReply> *_waiting;   // by message number; nil once the other end is gone
   unsigned long long _last;
   void (^_handler)(NSDictionary *, SRReply);
-}
-
-static BOOL ReadAll(int fd, void *p, size_t n) {
-  while (n) {
-    ssize_t r = read(fd, p, n);
-    if (r <= 0) {
-      return NO;
-    }
-    p = (char *)p + r;
-    n -= r;
-  }
-  return YES;
-}
-static void WriteAll(int fd, const void *p, size_t n) {
-  while (n) {
-    ssize_t w = write(fd, p, n);
-    if (w <= 0) {
-      return;   // the reading thread finds out
-    }
-    p = (const char *)p + w;
-    n -= w;
-  }
 }
 
 - (instancetype)initWithSocket:(int)fd handler:(void (^)(NSDictionary *, SRReply))handler closed:(dispatch_block_t)closed {
@@ -60,8 +39,8 @@ static void WriteAll(int fd, const void *p, size_t n) {
   }
   dispatch_async(_writing, ^{
     uint32_t length = (uint32_t)data.length;
-    WriteAll(self->_fd, &length, sizeof length);
-    WriteAll(self->_fd, data.bytes, length);
+    skyroomd_write_all(self->_fd, &length, sizeof length);
+    skyroomd_write_all(self->_fd, data.bytes, length);
   });
 }
 
@@ -71,10 +50,10 @@ static void WriteAll(int fd, const void *p, size_t n) {
 
 - (void)read {
   uint32_t length;
-  while (ReadAll(_fd, &length, sizeof length)) {
+  while (!skyroomd_read_all(_fd, &length, sizeof length)) {
     @autoreleasepool {
       NSMutableData *data = [NSMutableData dataWithLength:length];
-      if (!ReadAll(_fd, data.mutableBytes, length)) {
+      if (skyroomd_read_all(_fd, data.mutableBytes, length)) {
         return;
       }
       NSKeyedUnarchiver *u = [[NSKeyedUnarchiver alloc] initForReadingFromData:data error:nil];

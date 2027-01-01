@@ -52,10 +52,9 @@ void SRRunOnMain(double ms, dispatch_block_t block) {
 
 void SRMacSend(int message, mach_port_t reply, NSDictionary *what) {
   NSData *d = [NSPropertyListSerialization dataWithPropertyList:what format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
-  sr_script_msg_t m = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, reply ? MACH_MSG_TYPE_MAKE_SEND_ONCE : 0) | MACH_MSGH_BITS_COMPLEX,
-                               .msgh_size = sizeof m, .msgh_remote_port = gHost, .msgh_local_port = reply, .msgh_id = message },
-                        .b.msgh_descriptor_count = 1,
-                        .data = { .address = (void *)d.bytes, .size = (mach_msg_size_t)d.length, .copy = MACH_MSG_VIRTUAL_COPY, .type = MACH_MSG_OOL_DESCRIPTOR } };
+  sr_script_msg_t m = sr_script_msg(message, gHost, MACH_MSG_TYPE_COPY_SEND, d.bytes, d.length);
+  m.h.msgh_bits |= MACH_MSGH_BITS(0, reply ? MACH_MSG_TYPE_MAKE_SEND_ONCE : 0);
+  m.h.msgh_local_port = reply;
   mach_msg(&m.h, MACH_SEND_MSG, sizeof m, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL);
 }
 
