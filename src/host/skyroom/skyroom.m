@@ -8,7 +8,7 @@
 
 #define COMMANDS(X) \
   X(Run) X(Eval) X(Screenshot) X(Diff) X(Sheet) X(Capture) X(Set) X(Logs) X(Crash) X(List) X(Relaunch) X(Build) X(Reload) \
-  X(Quit) X(Test) X(StateSave) X(StateRestore) X(StateImport) X(StateList) X(StateDelete) X(Profiles) \
+  X(Quit) X(Test) X(StateSave) X(StateRestore) X(StateImport) X(StateList) X(StateDelete) X(Profiles) X(ProfilesList) \
   X(ProfilesDelete) X(Devices) X(Runtimes) X(OpenURL) X(Push) X(Notifications) X(Privacy) X(Location) \
   X(Background) X(Foreground) X(Lock) X(Unlock) X(MemoryWarning) X(BackgroundTasks) X(Widgets) X(Intents) \
   X(Intent) X(Store) X(ICloud) X(AddMedia) X(Pick) X(Inspect) X(WebInspector) X(Show) X(Hub) X(Skill) X(Status) \

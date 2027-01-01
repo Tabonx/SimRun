@@ -295,6 +295,7 @@ typeset -A why=(testDropOutsideOfTheApp "dragged something out of its windows, w
   testScrollWithAMenuOpen "a menu is open, and" testHoverWithAMenuOpen "a menu is open, and" testSecondDisplay "takes pictures only of the first display"
   testStatusItem "No matches found for Descendants matching type StatusItem"
   testKeyThatIsMissing 'has no key \"U+F710\"' testShortcutWithoutAKey 'has no key \"é\"' testAlternateItem "Not hittable: MenuItem"
+  testArgumentTakenForAFile 'macOS opens what is left as a file: \"CZK\"'
   testItemOfADisabledMenu "Not hittable: MenuItem" testSecondApp "runs one macOS app at a time: terminate com.example.skyroom.mactest")
 check "what UI tests can't do in a macOS app" 1 "$(printf 'failed NotSupportedTests/%s()\n' ${(k)why})" --jobs 4 -v --only NotSupportedTests $mac 2> $work/log
 again=$(grep "Retrying" $work/log)
@@ -306,8 +307,10 @@ for test in ${(k)why}; do
 done
 kill $watchers; wait $watchers
 for app in com.example.skyroom.mactest com.example.MacUITests.xctrunner; do
-  [[ -d $profiles/$app/$PROFILE && $(grep -c . $work/$app) == 2 ]] || fail "a user would have noticed $app: $(<$work/$app)"
+  [[ $(grep -c . $work/$app) == 2 ]] || fail "a user would have noticed $app: $(<$work/$app)"
 done
+left=(${(f)"$(cd $profiles && print -l com.example.(skyroom.mactest|MacUITests.xctrunner)/$PROFILE*(N))"})
+[[ $left == com.example.skyroom.mactest/$PROFILE ]] || fail "the data that UI tests leave behind: $left"
 [[ $(tail -1 $work/com.example.skyroom.mactest) == samples=*windows=<1-> ]] || fail "nothing was there to notice: $(<$work/com.example.skyroom.mactest)"
 fi
 
@@ -329,6 +332,13 @@ if part ui-taps; then
 ui "taps and gestures" 1 --jobs 2 -- 'passed SUIUITests/testControlsAreThereOnceTheAppIs()' 'passed SUIUITests/testStepperCounts()' \
   'passed SUIUITests/testToggleSwitches()' 'passed SUIUITests/testRowOpensAndGoesBack()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
   'passed SUIUITests/testWaitsNoLongerThanItMust()' 'failed SUIUITests/testFails()'
+# what -j names is gone unless it was there before, as is what the app that runs the tests has
+of() { skyroom profiles $1 2>&1 | grep -oE "$PROFILE(-[0-9]+)?( |$)" | sort | xargs; }
+stepper=(--only SUIUITests/testStepperCounts build/xctest/SUI.xctestrun)
+[[ $(of dev.cyan.sui) == $PROFILE ]] || fail "the profiles that --jobs leaves: $(of dev.cyan.sui)"
+skyroom test -p $PROFILE-2 $stepper > /dev/null && skyroom test -p $PROFILE --jobs 2 $stepper > /dev/null || fail "tests in a profile of the user's"
+[[ $(of dev.cyan.sui) == "$PROFILE $PROFILE-2" ]] || fail "a profile of the user's is gone: $(of dev.cyan.sui)"
+[[ -z $(of dev.cyan.SUIUITests.xctrunner) ]] || fail "the data of the app that runs the tests: $(of dev.cyan.SUIUITests.xctrunner)"
 fi
 
 if part ui-apps; then

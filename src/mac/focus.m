@@ -1,5 +1,23 @@
 #import "mac.h"
 
+static NSMutableArray<NSString *> *gTakenForFiles;   // launch arguments
+
+NSString *SRMacNoWindow(void) {
+  NSString *files = [gTakenForFiles componentsJoinedByString:@"\", \""];
+  return SRMacWindows().count ? nil
+         : files              ? [NSString stringWithFormat:@"no window is open: each -key takes the next argument as its value, and macOS opens what is left as a file: \"%@\"", files]
+                              : @"no window is open";
+}
+// An app that is launched to open a file doesn't open its usual window.
+void SRMacTakeArguments(void) {
+  SEL openFile = sel_registerName("_doOpenFile:ok:tryTemp:");
+  SRForward(NSApplication.class, openFile, open, void (*)(id, SEL, NSString *, int64_t *, BOOL), ^(NSApplication *app, NSString *file, int64_t *ok, BOOL temporary) {
+    gTakenForFiles = gTakenForFiles ?: [NSMutableArray array];
+    [gTakenForFiles addObject:file];
+    open(app, openFile, file, ok, temporary);
+  });
+}
+
 // AppKit itself makes one window key and main, as in an app that is active. The window server and the app in front hear nothing of it.
 void SRMacFocus(void) {
   NSNotificationCenter *center = NSNotificationCenter.defaultCenter;

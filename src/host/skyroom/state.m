@@ -160,6 +160,14 @@ const Command ProfilesCommand = {
   .run = Profiles,
 };
 
+const Command ProfilesListCommand = {
+  .name = @"profiles list",
+  .synopsis = @"[<app>]",
+  .help = @"The same as skyroom profiles.",
+  .most = 1,
+  .run = Profiles,
+};
+
 static int DeleteProfiles(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSArray *profiles = [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)];
   NSDictionary *reply = Request(@{ @"action": @"profiles", @"app": rest[0], @"delete": profiles }, YES);

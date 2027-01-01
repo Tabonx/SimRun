@@ -177,7 +177,8 @@ static NSArray *Selected(NSArray *all) {
   id context = [issue sourceCodeContext];
   id location = [context location] ?: [context fallbackLocation];
   NSMutableDictionary *e = [@{ @"event": event, @"test": Identifier(identifier), @"message": [issue compactDescription] ?: @"" } mutableCopy];
-  e[@"detail"] = [[issue detailedDescription] isEqual:e[@"message"]] ? nil : [issue detailedDescription];
+  NSString *detail = [issue detailedDescription];
+  e[@"detail"] = detail && ![detail isEqual:e[@"message"]] ? detail : SRNoWindow();
   e[@"file"] = [location fileURL].path;
   e[@"line"] = [location fileURL] ? @([location lineNumber]) : nil;
   NSMutableArray *callers = [NSMutableArray array];

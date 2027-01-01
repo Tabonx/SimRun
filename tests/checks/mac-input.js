@@ -139,14 +139,14 @@ await fails(() => when.fill('tomorrow'), /can't be "tomorrow"\. It takes a date 
 // ---- menus: of the menu bar, without opening it, of a button and of a right click
 await get('menuitem', 'By Name').tap();
 await expect(did).toHaveText('sorted by name');
-await fails(() => get('menuitem', 'Never').tap(soon), /menuitem "Never".* is disabled/);
+await fails(() => get('menuitem', 'Never').tap(soon), /menuitem "Never".* is disabled, and of the menu bar: no other menu is open/);
 await get('button', 'Export').tap();
 await fails(() => get('button', 'Press').tap(), /behind an open menu\. app\.press\("Escape"\)/);
 await get('menuitem', 'PNG').tap();
 await expect(did).toHaveText('exported a PNG');
 await report.click({ button: 'right' });
 await expect(get('heading', 'This File')).toBeVisible();
-await fails(() => get('menuitem', 'Lock').tap(soon), /menuitem "Lock".* is disabled/);
+await fails(() => get('menuitem', 'Lock').tap(soon), /menuitem "Lock".* is disabled$/m);
 await fails(() => get('menuitem', 'Archive').click({ button: 'right' }), /takes no button/);
 await get('menuitem', 'Archive').tap();
 await expect(did).toHaveText('archived');

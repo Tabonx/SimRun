@@ -614,6 +614,40 @@ typedef NS_OPTIONS(NSUInteger, Deaths) { kCrashed = 1, kHung = 2, kStop = 4 };
   return reported;
 }
 
+static NSSet<NSString *> *ProfilesOf(NSString *app) {   // nil: SkyRoom didn't say
+  NSArray *profiles = [Request(@{ @"action": @"profiles", @"app": app }, YES)[@"apps"] firstObject][@"profiles"];
+  return profiles ? [NSSet setWithArray:profiles] : nil;
+}
+// Runs them, and deletes the data that nobody asked for: of the profiles named here for --jobs, and of the apps that only run UI tests. What
+// was there before stays.
+- (int)run:(NSArray<TestTarget *> *)targets profiles:(NSArray<NSString *> *)profiles named:(NSArray<NSString *> *)named {
+  NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *ours = [NSMutableDictionary dictionary];
+  for (TestTarget *t in targets) {
+    for (NSString *app in [@[ t.host, t.app ?: t.host ] arrayByAddingObjectsFromArray:t.products ?: @[]]) {
+      if (!app.length) {   // the build names no app that these UI tests test
+        continue;
+      }
+      ours[app] = ours[app] ?: [NSMutableSet set];
+      [ours[app] addObjectsFromArray:t.isUITest && app == t.host ? profiles : named];
+    }
+  }
+  for (NSString *app in ours) {
+    NSSet *before = ProfilesOf(app);
+    before ? [ours[app] minusSet:before] : [ours[app] removeAllObjects];
+  }
+  int status = [self run:targets profiles:profiles];
+  for (NSString *app in ours) {
+    for (int tries = 0; tries < 50; tries++) {   // SkyRoom ends the tested app only after the one that ran the tests
+      [ours[app] intersectSet:ProfilesOf(app) ?: [NSSet set]];
+      if (!ours[app].count || !Request(@{ @"action": @"profiles", @"app": app, @"delete": ours[app].allObjects }, YES)[@"error"]) {
+        break;
+      }
+      usleep(100000);
+    }
+  }
+  return status;
+}
+
 - (int)run:(NSArray<TestTarget *> *)targets profiles:(NSArray<NSString *> *)profiles {
   NSDate *start = NSDate.date;
   for (TestTarget *t in targets) {
@@ -829,10 +863,11 @@ static int Test(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
     jobs = 1;
     profiles = [NSMutableArray arrayWithObject:profiles[0]];
   }
+  NSMutableArray *named = [NSMutableArray array];
   for (NSInteger i = profiles.count; i < jobs; i++) {
-    [profiles addObject:[NSString stringWithFormat:@"%@-%ld", profiles[0], (long)i + 1]];
+    [named addObject:[NSString stringWithFormat:@"%@-%ld", profiles[0], (long)i + 1]];
   }
-  int status = [run run:targets profiles:profiles];
+  int status = [run run:targets profiles:[profiles arrayByAddingObjectsFromArray:named] named:named];
   [run cleanUp];
   return status;
 }
@@ -844,7 +879,7 @@ const Command TestCommand = {
   .options = OPTIONS({ @"-o, --only", @"<test>", @"only", @"only these: Target, Suite, Suite/test or Target/Suite/test (repeatable)", kRepeated },
                      { @"--skip", @"<test>", @"skip", @"all but these (repeatable)", kRepeated },
                      { @"--list", nil, @"list", @"print the tests instead of running them" },
-                     { @"-j, --jobs", @"<n>", @"jobs", @"divide each target's tests among n processes, each with a profile of its own", kNumber },
+                     { @"-j, --jobs", @"<n>", @"jobs", @"divide each target's tests among n processes, each with a profile of its own, deleted afterwards", kNumber },
                      { @"-p, --profile", @"<name>", @"profile", @"run in this data container (default: test). Repeated: one process for each", kRepeated },
                      { @"--timeout", @"<s>", @"timeout", @"stop a test that takes longer (default: 120, 0: never)", kNumber },
                      { @"--serial", nil, @"serial", @"Swift Testing: one test at a time" },

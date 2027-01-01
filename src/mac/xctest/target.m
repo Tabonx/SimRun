@@ -26,7 +26,7 @@ void SRSystem(NSString *name, NSDictionary *args, SRReply reply) {
 // mac.dylib's (mac.h)
 #define SR_MACS(each) \
   each(TestElementAt) each(TestMove) each(TestPress) each(TestDrag) each(TestScroll) each(TestRefused) each(TestPicture) each(TestRelease) \
-  each(TestHold) each(TestKey) each(TestInsert) each(TestWhenTaken) each(OpenMenu) each(LookInto) each(LookAway) each(Choose)
+  each(TestHold) each(TestKey) each(TestInsert) each(TestWhenTaken) each(OpenMenu) each(LookInto) each(LookAway) each(Choose) each(NoWindow)
 #define SR_MAC(function) static __typeof__(SRMac##function) *function;
 #define SR_FIND(function) function = dlsym(RTLD_DEFAULT, "SRMac" #function);
 SR_MACS(SR_MAC)
@@ -304,7 +304,9 @@ static void Serve(NSDictionary *q, SRReply reply) {
   NSError *error = nil;
   if ([op isEqual:@"matches"]) {
     [gSession fetchMatchesForQuery:q[@"query"] reply:^(id results, NSError *e) {
-      reply(Answer(results, e));
+      NSMutableDictionary *answer = [Answer(results, e) mutableCopy];
+      answer[@"noWindow"] = NoWindow();
+      reply(answer);
     }];
   } else if ([op isEqual:@"snapshot"]) {
     id snapshot = [gSession snapshotForElement:q[@"element"] attributes:q[@"attributes"] parameters:q[@"parameters"] timeoutControls:nil error:&error];

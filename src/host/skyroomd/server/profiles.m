@@ -73,7 +73,7 @@ NSString *SRContainerOf(SRClaim *c) {
 }
 
 // The cfprefsd that all apps share keeps the preferences of a container by its path, also of one that is gone, and would
-// give them to a new one there: willUseContainerOf: stops it then, not now, as few names are used again.
+// give them to a new one there: willUseContainerOf: stops it then, not now, as not every name is used again. macOS apps run without it.
 - (NSString *)deleteContainerOf:(NSString *)ident profile:(NSString *)profile {
   NSString *container = [SREnvironment containerPathForIdentifier:ident profile:profile];
   if (!SRDiscard(container)) {
@@ -82,8 +82,10 @@ NSString *SRContainerOf(SRClaim *c) {
     return problem;
   }
   [_copiedFor removeObjectForKey:container];
-  _discarded = _discarded ?: [NSMutableSet set];
-  [_discarded addObject:container];
+  if (![ident hasPrefix:SR_MAC_IDENTIFIER]) {
+    _discarded = _discarded ?: [NSMutableSet set];
+    [_discarded addObject:container];
+  }
   if (profile) {
     rmdir(container.stringByDeletingLastPathComponent.fileSystemRepresentation);   // fails while there are others
   } else {
@@ -131,6 +133,9 @@ NSString *SRContainerOf(SRClaim *c) {
 
 // `skyroom profiles delete`: { id, deleted }, with the reasons as its error if it couldn't delete all of them.
 - (NSDictionary *)changeProfilesRequest:(NSDictionary *)d {
+  if (!SRString(d, @"app")) {   // it would be the one app here whose .app is gone
+    return SRError(@"usage", @"whose profiles?");
+  }
   NSDictionary *err = nil;
   NSString *ident = [self identifierOf:SRString(d, @"app") error:&err];
   if (!ident) {
