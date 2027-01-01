@@ -5,6 +5,10 @@
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 
+@interface CALayer (SRPrivate)
+@property CGAffineTransform contentsTransform;
+@end
+
 @interface SRLayerMirror : NSObject
 // The screen. Its sublayers are the windows' layers, back to front; its geometry is flipped (y down, as on iOS) and its
 // bounds are the screen in points.

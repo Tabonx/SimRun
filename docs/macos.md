@@ -78,6 +78,7 @@ Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `pic
 - **Items of the menu bar** (`NSStatusItem`, `MenuBarExtra`) are drawn by Control Center and have no window. The library turns off the
   default `NSStatusItemUseControlCenter`, so each has one, in the hidden space and transparent. `status.m` lays them out where the menu
   bar is, so that menus and popovers open below them. Control Center would also open the window of a `MenuBarExtra`: the library does.
+- **Layers and fonts:** [inspect.md](inspect.md).
 - **Not read:** web pages, which are an element that says so, and what a view draws without telling accessibility.
 
 ## Clicks and keys

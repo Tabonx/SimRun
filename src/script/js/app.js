@@ -113,7 +113,7 @@ const app = Object.freeze(internal.named(internal.trackAll({
       return internal.withParts(elements)
         .filter(({ visible, visibleFrame: f }) => visible && x >= f.x && x < f.x + f.width && y >= f.y && y < f.y + f.height)
         .sort((a, b) => area(a) - area(b))
-        .map(e => ({ ...e, locator: `app.${internal.locatorOf(e, elements)}` }));
+        .map(e => ({ ...e, font: native.ax.font?.(e.ref, e.name), locator: `app.${internal.locatorOf(e, elements)}` }));
     },
     tree: async ({ all = false } = {}) => {
       await internal.ready();

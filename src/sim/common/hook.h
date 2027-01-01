@@ -21,7 +21,7 @@ static inline void SRNoHook(Class class, SEL selector, const char *types) {
   const char *data = getenv("SKYROOM_DATA");
   FILE *record = data ? fopen([@(data) stringByAppendingPathComponent:@"hooks.log"].fileSystemRepresentation, "a") : NULL;
   for (FILE *f = stderr; f; f = f == stderr ? record : NULL) {
-    fprintf(f, "[hooks] iOS %s (%s) has no %c[%s %s] that SkyRoom knows, in %s: %s\n", getenv("SIMULATOR_RUNTIME_VERSION") ?: "?",
+    fprintf(f, "[hooks] %s %s (%s) has no %c[%s %s] that SkyRoom knows, in %s: %s\n", getenv("SIMULATOR_RUNTIME_VERSION") ? "iOS" : "macOS", getenv("SIMULATOR_RUNTIME_VERSION") ?: "?",
             getenv("SIMULATOR_RUNTIME_BUILD_VERSION") ?: "?", class_isMetaClass(class) ? '+' : '-', class ? class_getName(class) : "?",
             sel_getName(selector), getprogname(), types ?: "missing");
   }

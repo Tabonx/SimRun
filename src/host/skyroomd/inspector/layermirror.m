@@ -255,6 +255,7 @@ void SRApplyAppearance(CALayer *l, NSDictionary *p, BOOL opacity) {
   l.contentsGravity = Str(p[@"contentsGravity"], kCAGravityResize);
   l.contentsRect = RectOf(p[@"contentsRect"], CGRectMake(0, 0, 1, 1));
   l.contentsCenter = RectOf(p[@"contentsCenter"], CGRectMake(0, 0, 1, 1));
+  l.contentsTransform = CATransform3DGetAffineTransform(Matrix(p[@"contentsTransform"]));
   l.contentsScale = Num(p[@"contentsScale"], 1);
   if ([l isKindOfClass:CAGradientLayer.class]) {
     CAGradientLayer *g = (CAGradientLayer *)l;
@@ -321,6 +322,7 @@ CALayer *SRUpdateStandIn(CALayer *l, CALayer *standIn, NSDictionary *p) {
 @implementation SRLayerMirror {
   NSMutableDictionary<NSNumber *, SRMirrorNode *> *_nodes;
   NSMutableDictionary<NSString *, id> *_images;   // pictures by name (inspect.m): CGImages
+  NSMutableSet<NSNumber *> *_moved;   // while it is picked: the layers that only a portal shows, above the glass that is over them in the tree
 }
 
 - (instancetype)init {
@@ -435,10 +437,16 @@ static const CGFloat kNear = 4;   // points: between the letters of a text is th
   SRMirrorNode *n = _nodes[nid];
   NSDictionary *props = n.props;
   BOOL inside = CGRectContainsPoint(n.layer.bounds, p);
+  if ([_moved containsObject:nid]) {   // at its own place nobody sees it
+    [_moved removeObject:nid];
+    [self find:nid at:p opacity:0 drawn:clear clear:clear];
+    [_moved addObject:nid];
+    return;
+  }
   if (!n || Bool(props[@"hidden"], NO) || (n.layer.masksToBounds && !inside)) {
     return;
   }
-  opacity *= Num(props[@"opacity"], 1);
+  opacity *= [props[@"compositingFilter"] isEqual:@"destOut"] ? 0 : Num(props[@"opacity"], 1);
   NSNumber *mask = props[@"mask"];
   if (_nodes[mask ?: @0]) {
     CALayer *m = _nodes[mask].layer;
@@ -449,6 +457,12 @@ static const CGFloat kNear = 4;   // points: between the letters of a text is th
       return;
     }
   }
+  NSNumber *source = props[@"portalSource"];
+  if (source && [_moved containsObject:source]) {
+    [_moved removeObject:source];
+    [self find:source at:[_nodes[source].layer convertPoint:p fromLayer:n.layer] opacity:opacity drawn:drawn clear:clear];
+    [_moved addObject:source];
+  }
   for (NSNumber *c in [self backToFront:nid].reverseObjectEnumerator) {
     [self find:c at:[_nodes[c].layer convertPoint:p fromLayer:n.layer] opacity:opacity drawn:drawn clear:clear];
   }
@@ -458,8 +472,15 @@ static const CGFloat kNear = 4;   // points: between the letters of a text is th
 }
 - (NSArray<NSNumber *> *)nodesAtPoint:(CGPoint)p {
   NSMutableArray *drawn = [NSMutableArray array], *clear = [NSMutableArray array];
+  _moved = [NSMutableSet set];
+  for (SRMirrorNode *n in _nodes.allValues) {
+    NSDictionary *extras = n.props[@"portalSource"] ? Extras(n.props[@"extras"]) : nil;
+    if ([extras[@"hidesSourceLayer"] boolValue] && [extras[@"matchesPosition"] boolValue]) {
+      [_moved addObject:n.props[@"portalSource"]];
+    }
+  }
   [self find:@1 at:p opacity:1 drawn:drawn clear:clear];
-  return [drawn arrayByAddingObjectsFromArray:clear];
+  return [NSOrderedSet orderedSetWithArray:[drawn arrayByAddingObjectsFromArray:clear]].array;
 }
 - (CGRect)screenRectOfNode:(NSNumber *)nid {
   SRMirrorNode *n = _nodes[nid];
@@ -748,7 +769,7 @@ static NSString *Hex(id v) {
   if (b.origin.x || b.origin.y) {
     [s appendFormat:@" origin=(%@,%@)", Fmt(b.origin.x), Fmt(b.origin.y)];
   }
-  if (p[@"name"]) {
+  if (p[@"name"] && ![SRReadableText(p[@"name"]) hasSuffix:SRReadableClassName(p[@"view"] ?: Str(p[@"class"], @""))]) {   // AppKit names a layer after its view
     [s appendFormat:@" name=\"%@\"", SRReadableText(p[@"name"])];
   }
   if (Bool(p[@"hidden"], NO)) {

@@ -69,6 +69,11 @@ id SRElementFor(NSString *ref);
 BOOL SRMoveRef(id from, id to);
 BOOL SRAdoptRef(NSString *ref, NSString *old);
 
+// inspect.m: a message about the layer tree (protocol.h SR_MSG_INSPECT_*), or NO; and a change to one of its layers, on the main thread:
+// why it can't be made, or nil.
+BOOL SRInspectHandle(mach_msg_header_t *message);
+NSString *SRInspectEdit(NSDictionary *edit);
+
 // The native functions that are the same on each platform; its own are in platform.h.
 void SRInstallObjCBindings(JSValue *native);   // objcbridge.m: sending Objective-C messages, runtime lookups
 void SRInstallClockBindings(JSValue *native);  // clock.m: the app's clock

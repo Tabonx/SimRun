@@ -10,7 +10,7 @@ skyroom eval MyApp -p my-task --snapshot 'await app.press("Meta+,")'      # open
 skyroom reload MyApp -p my-task                                           # after an edit: build.md
 ```
 
-- **Leave out `--clock` and `--device`.** They are for iOS apps, and so are `skyroom inspect`, `eval --video`, and all settings
+- **Leave out `--clock` and `--device`.** They are for iOS apps, and so are `eval --video` and all settings
   but the appearance. The error says so.
 - **A relaunch** keeps the data, but not the screen: go back to it.
 - **What the app doesn't get:** an iCloud account, permissions, its extensions, sound. Everything it asks of these fails at once.
@@ -54,6 +54,9 @@ skyroom set MyApp -p my-task appearance=dark      # or run --set appearance=dark
 skyroom capture -o /tmp/my-task/before --size 800x600 --size 1200x800 --set appearance=light,dark -f states.js -p my-task path/to/MyApp.app
 skyroom capture -o /tmp/my-task/after --against /tmp/my-task/before …the same…
 ```
+
+`skyroom inspect MyApp -p my-task --at 200,300` says how large the views there are, in which colors and with what contrast, and which font a
+text has: [look.md](look.md). Of some texts the font is `unknown`, as of a SwiftUI button or heading, and `app.views()` works only in iOS apps.
 
 `capture` takes a picture of each state, size and appearance, and says what a change to the UI has changed: [look.md](look.md). Its `-p` starts
 each run with a copy of that profile's data.

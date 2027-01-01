@@ -7,13 +7,6 @@
 // Accessibility traits UIKit doesn't name publicly.
 enum { kSRTraitTextEntry = 1ull << 18, kSRTraitIsEditing = 1ull << 21, kSRTraitBackButton = 1ull << 27 };
 
-// inspect.m (main thread): stream the layer tree to `host` (a send right, now ours), replacing any earlier watcher;
-// its dead-name notification goes to `notify`, and is handed to SRInspectDeadName.
-void SRInspectStart(mach_port_t host, mach_port_t notify);
-void SRInspectDeadName(mach_port_t name);
-// inspect.m (main thread): a change to a layer from SkyRoom's inspector (protocol.h SR_MSG_INSPECT_EDIT); why it can't be made, or nil.
-NSString *SRInspectEdit(NSDictionary *edit);
-
 // ui.m: the app's foreground window scene, and its windows back to front.
 UIWindowScene *SRActiveScene(void);
 NSArray<UIWindow *> *SRWindows(void);

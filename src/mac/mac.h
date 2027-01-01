@@ -22,6 +22,7 @@
 //   ax.m         its accessibility elements, for a script
 //   menus.m      its menus and their shortcuts, for a script
 //   picture.m    a picture of its windows
+//   inspect.m    its layers
 //   platform.m   the platform of the script engine (script/platform.h), and quitting
 //
 // Env: SKYROOM_RUN (the folder of this run), SKYROOM_APP (the app that runs there as a copy), SKYROOM_PASS (what the sandbox profile

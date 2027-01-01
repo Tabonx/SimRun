@@ -418,7 +418,8 @@ void SRElementsAt(SRSession *session, CGPoint p, void (^done)(NSArray<NSDictiona
     for (NSDictionary *e in [elements subarrayWithRange:NSMakeRange(0, MIN(elements.count, kElements))]) {
       NSDictionary *f = e[@"frame"];
       CGRect frame = CGRectMake([f[@"x"] doubleValue], [f[@"y"] doubleValue], [f[@"width"] doubleValue], [f[@"height"] doubleValue]);
-      [lines addObject:[NSString stringWithFormat:@"- %@%@%@, %@, %@", e[@"role"], Said(@"", e[@"name"]), Said(@", value", e[@"value"]), e[@"locator"], Place(frame)]];
+      NSString *font = e[@"font"] ? [@", font " stringByAppendingString:e[@"font"]] : @"";
+      [lines addObject:[NSString stringWithFormat:@"- %@%@%@, %@, %@%@", e[@"role"], Said(@"", e[@"name"]), Said(@", value", e[@"value"]), e[@"locator"], Place(frame), font]];
     }
     if (elements.count > kElements) {
       [lines addObject:[NSString stringWithFormat:@"- and %lu larger, which `app.ax.at` lists too", (unsigned long)(elements.count - kElements)]];

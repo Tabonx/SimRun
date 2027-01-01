@@ -2,7 +2,7 @@
 
 SkyRoom keeps a live copy of an app's layer tree on the Mac, for the inspector's tab Layers and `skyroom inspect`. The copy is made
 of the Mac's own `CALayer`s, so the Mac's CoreAnimation draws it as the app's does. Layers of other processes, Metal and video get
-an orange stand-in, contents that didn't come across a blue one.
+an orange stand-in, contents that didn't come across a blue one. `src/script/inspect.m` reads the layers in iOS and macOS apps alike.
 
 ## In the app
 
@@ -57,9 +57,31 @@ full-screen clear overlay so never hides what is below.
 - Order is `zPosition`, then the tree. SwiftUI puts a glass above what is on it, so among equals the layer with a Liquid Glass
   backdrop is the hindmost.
 - A backdrop counts if it has filters, a Liquid Glass one only inside its shapes, one with `captureOnly` not at all.
-- What a portal shows doesn't count.
+- What a portal shows counts at its own place. If the portal hides it there and matches its position, as AppKit does with the content
+  of its glass, it counts where the portal is, and if that is hidden too, it is listed with the clear layers. A portal that hides it and
+  shows it at another place is not taken into account.
 - SwiftUI doesn't tell which layer is whose. So `--at` lists the accessibility elements beside the layers, and the seen one
   usually has about the front layer's frame.
+
+## Colors and contrast
+
+`--at` adds to a layer with letters or a symbol how it is seen (`contrast.m`). What the layer drew is a mask: where it is opaque the
+screenshot has the color of the letters, where it is clear that of what is behind. So vibrancy, glass and opacity are included, and it
+doesn't matter who drew the text. The tint and the `textColor` of an app aren't used: what one sees differs from them.
+
+It is `unknown`, with the reason, if the letters or what is behind them have several colors or opacities, if both have the same one, which
+is how a covered text looks, if no stroke is as wide as a pixel, and if the image is cropped. A badge that is one image with its number
+has several colors, and so has a text marked with a clear color. The profile of the display can change a color by a few steps from that
+in the code. The app has come to rest before, as for a screenshot, or a warning says so.
+
+## macOS
+
+- The layers have the same structure as on iOS. The windows' are placed in the rectangle around all windows, where a script has its
+  elements too. Their y goes up, so they are `geometryFlipped`.
+- `NSViewBackingLayerContents` is no picture: a sublayer has what the view drew.
+- The font in `app.ax.at` is what accessibility tells other apps, and of a button, a checkbox or a pop-up of AppKit, that of its cell.
+  SwiftUI tells it of texts, but not of headings and the titles of buttons, where it says `unknown`. For a row it may tell that of a badge
+  alone, so it is only given if the told texts are the row's name.
 
 ## Editing and moments
 

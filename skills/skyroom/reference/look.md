@@ -23,6 +23,8 @@
   'backgroundColor=[1,0,0,1]'` changes one live, to try a fix before editing code. `--at 200,300` lists the layers
   at a point, the front one first, then the elements there with their locators, the smallest first. Some may be covered: the one
   that is seen usually has about the front layer's frame (`screen=`), or holds it.
+- `inspect --at` on a text or a symbol adds its contrast: `seen=#DDDDDD on #1E1E1E contrast=12.2`, measured in the
+  screenshot, so with all effects, or says why it is unknown. The spacing between two things is the difference of their `screen=`.
 - `app.views()` prints the view hierarchy.
 - `objc.send(target, "selector:", …args)` calls into the app, for example
   `objc.send(objc.send("NSUserDefaults", "standardUserDefaults"), "setBool:forKey:", true, "hasSeenOnboarding")`.

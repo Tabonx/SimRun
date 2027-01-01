@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: timeout=180
-# check: covers=src/host/skyroomd/inspector/layer,src/host/skyroomd/session/layerstream,src/host/skyroom/inspect.m,src/host/skyroomd/server/screen.m,src/sim/shims/app/script/inspect.m,src/sim/shims/app/script/platform.m,src/host/skyroomd/server/inspector.m
+# check: covers=src/host/skyroomd/inspector/layer,src/host/skyroomd/session/layerstream,src/host/skyroom/inspect.m,src/host/skyroomd/server/screen.m,src/script/inspect.m,src/script/platform.h,src/sim/shims/app/script/platform.m,src/host/skyroomd/server/inspector.m
 # What one picks on an app's screen in the inspector's Layers tab (inspect.md): the layer that draws something there, also under
 # a clear window over everything and on a blur or a glass; and the accessibility elements there, covered ones too.
 fail() { print -r -- "FAIL $1"; exit 1 }
@@ -68,6 +68,42 @@ first Overlays "$(button 'Popover button')" CGDrawingLayer
 open Menu
 skyroom eval Overlays -p $PROFILE "await app.waitForTimeout(3000)"   # UIKit hides its glass while it opens
 first Overlays "$(button Copy)" Backdrop
+
+portal() {   # <a change to it>: the lines at a label that only the portal shows
+  skyroom eval Overlays -p $PROFILE "
+    const made = (name, init, ...args) => objc.send(objc.send(name, 'alloc'), init, ...args), frame = { x: 0, y: 0, width: 100, height: 40 };
+    const label = made('UILabel', 'initWithFrame:', frame), portal = made('_UIPortalView', 'initWithFrame:', frame);
+    objc.send(label, 'setText:', 'Shown elsewhere');
+    objc.send(portal, 'setSourceView:', label); objc.send(portal, 'setHidesSourceView:', true); objc.send(portal, 'setMatchesPosition:', true); $1
+    const window = objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow');
+    objc.send(window, 'addSubview:', label); objc.send(window, 'addSubview:', portal); await app.waitForIdle()" > /dev/null || exit 1
+  skyroom inspect Overlays -p $PROFILE --at 20,20
+}
+there=$(portal)
+[[ ${there%%$'\n'*} == *UILabel* ]] || fail "what a portal shows isn't in front"
+open Surfaces
+there=$(portal "objc.send(portal, 'setHidden:', true)")
+[[ $there == *UILabel* && ${there%%$'\n'*} != *UILabel* ]] || fail "what a hidden portal shows is in front"$'\n'$there
+
+open Surfaces
+skyroom eval Overlays -p $PROFILE "
+  const send = objc.send, color = name => send('UIColor', name), window = send(send('UIApplication', 'sharedApplication'), 'keyWindow');
+  const add = (name, y, width) => { const v = send(send(name, 'alloc'), 'initWithFrame:', { x: 0, y, width, height: 40 }); send(window, 'addSubview:', v); return v };
+  send(add('UIView', 0, 400), 'setFrame:', { x: 0, y: 0, width: 400, height: 400 });
+  send([...send(window, 'subviews')].at(-1), 'setBackgroundColor:', color('whiteColor'));
+  ['heart.fill', 'trash', 'chevron.right'].forEach((name, i) => {
+    const symbol = add('UIImageView', 40 * i, 40);
+    send(symbol, 'setTintColor:', color('blackColor')); send(symbol, 'setImage:', send('UIImage', 'systemImageNamed:', name));
+  });
+  const text = (string, attributes, y) => send(add('UILabel', y, 200), 'setAttributedText:', send(send('NSAttributedString', 'alloc'), 'initWithString:attributes:', string, attributes));
+  text('Marked', { NSColor: color('blackColor'), NSBackgroundColor: send(color('blueColor'), 'colorWithAlphaComponent:', 0.3) }, 120);
+  await app.waitForIdle()" > /dev/null || exit 1
+for y in 20 60 100; do
+  there=$(skyroom inspect Overlays -p $PROFILE --at 20,$y)
+  [[ $there == *"(UIImageView)"*"seen=#000000 on #FFFFFF contrast=21"* ]] || fail "a symbol at $y"$'\n'$there
+done
+there=$(skyroom inspect Overlays -p $PROFILE --at 20,140)
+[[ ${there%%$'\n'*} == *"it has several colors or opacities"* ]] || fail "a marked text"$'\n'$there
 
 skyroom inspect Overlays -p $PROFILE --at 200 2>/dev/null && fail "a point without a y"
 print ok

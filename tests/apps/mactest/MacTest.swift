@@ -496,6 +496,7 @@ struct MacTest: App {
     Window("Lists", id: "lists") { ListsView() }
     Window("Controls", id: "controls") { ControlsView() }.windowResizability(.contentSize)
     Window("Glass", id: "glass") { GlassView() }.windowResizability(.contentSize)
+    Window("Colors", id: "colors") { ColorsView() }.windowResizability(.contentSize)
     Window("Values", id: "values") { ValuesView() }.windowResizability(.contentSize)
     Settings { SettingsView() }
     MenuBarExtra("Mail", isInserted: Binding { Did.shared.inMenuBar } set: { Did.shared.inMenuBar = $0 }) { MailMenu() }
