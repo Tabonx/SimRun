@@ -33,20 +33,16 @@ void xpc_connection_enable_sim2host_4sim(xpc_connection_t);   // sim clients spe
 }
 @end
 
-// iOS pasteboard names -> Mac pasteboards. Other named pasteboards (UIPasteboard(name:)) get private Mac ones, so
-// they are shared by all apps but stay out of the way of Mac apps.
-static NSPasteboard *SRHostPasteboard(const char *name) {
-  if (!name) {
-    return nil;
-  }
-  if (!strcmp(name, SRPB_GENERAL)) {
-    return NSPasteboard.generalPasteboard;
-  }
-  if (!strcmp(name, SRPB_FIND)) {
-    return [NSPasteboard pasteboardWithName:NSPasteboardNameFind];
-  }
-  return [NSPasteboard pasteboardWithName:[@"com.tabonx.skyroom.pboard." stringByAppendingString:@(name)]];
+// A connected app. Its pasteboards are decided here and not by its pid: what it sent can arrive after its end.
+@interface SRPeer : NSObject {
+  @public
+  xpc_connection_t connection;
+  SRPasteboards has;
+  NSMutableDictionary<NSString *, SROwnPasteboard *> *own;   // by name
 }
+@end
+@implementation SRPeer
+@end
 
 // Mac types an iOS app can use: UTIs, minus dynamic ones and file promises (which only the Mac side can fulfill).
 // Legacy names ("NSStringPboardType", "Apple PDF pasteboard type") have UTI twins on the same item.
@@ -75,19 +71,19 @@ static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
 @implementation SRPasteboardHost {
   dispatch_queue_t _q;          // all NSPasteboard access and peer bookkeeping
   xpc_connection_t _listener;
-  NSMutableArray *_peers;       // connected apps (xpc_connection_t)
+  NSMutableArray<SRPeer *> *_peers;
   NSInteger _seen;              // general pasteboard changeCount the apps know about
   dispatch_source_t _poll;
   BOOL _polling;                // main thread only
-  NSMutableDictionary<NSNumber *, NSMutableDictionary<NSString *, SROwnPasteboard *> *> *_isolated;   // by pid: its own pasteboards, by name
-  NSMutableSet<NSNumber *> *_onMac;   // those of them that have the Mac's general one for now
+  NSMutableDictionary<NSNumber *, NSNumber *> *_has;   // by pid: SRPasteboards, of the running apps that have any of the Mac's
+  NSMutableDictionary<NSString *, SROwnPasteboard *> *_shared;   // by name
 }
 
 - (mach_port_t)start {
   _q = dispatch_queue_create("com.tabonx.skyroom.pasteboard", DISPATCH_QUEUE_SERIAL);
   _peers = [NSMutableArray array];
-  _isolated = [NSMutableDictionary dictionary];
-  _onMac = [NSMutableSet set];
+  _has = [NSMutableDictionary dictionary];
+  _shared = [NSMutableDictionary dictionary];
   _seen = NSPasteboard.generalPasteboard.changeCount;
   _listener = xpc_connection_create(NULL, _q);
   xpc_connection_enable_sim2host_4sim(_listener);
@@ -134,52 +130,40 @@ static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
   }
 }
 
-- (void)isolatePid:(pid_t)pid {
-  // synchronously: the app must not get to the Mac's pasteboard first
-  dispatch_sync(_q, ^{
-    self->_isolated[@(pid)] = [NSMutableDictionary dictionary];
-  });
-}
-- (void)endIsolationOfPid:(pid_t)pid {
+- (void)setPid:(pid_t)pid has:(SRPasteboards)has {
   dispatch_async(_q, ^{
-    [self->_isolated removeObjectForKey:@(pid)];
-    [self->_onMac removeObject:@(pid)];
-  });
-}
-- (void)setPid:(pid_t)pid usesMac:(BOOL)on {
-  dispatch_async(_q, ^{
-    if (!self->_isolated[@(pid)] || on == [self->_onMac containsObject:@(pid)]) {
-      return;
-    }
-    if (on) {
-      [self->_onMac addObject:@(pid)];
-    } else {
-      [self->_onMac removeObject:@(pid)];
-    }
-    for (xpc_connection_t p in self->_peers) {
-      if (xpc_connection_get_pid(p) == pid) {
-        Tell(p, SRPB_GENERAL, [self pasteboardNamed:SRPB_GENERAL forPid:pid].changeCount);
+    self->_has[@(pid)] = has == SRPasteboardsOwn ? nil : @(has);
+    for (SRPeer *p in self->_peers) {
+      if (xpc_connection_get_pid(p->connection) == pid && p->has != has) {
+        p->has = has;
+        Tell(p->connection, SRPB_GENERAL, [self pasteboardNamed:SRPB_GENERAL for:p].changeCount);
       }
     }
   });
 }
-// Whether `name` is a pasteboard of its own to the app with `pid`.
-- (BOOL)isolates:(pid_t)pid name:(const char *)name {
-  return _isolated[@(pid)] && !([_onMac containsObject:@(pid)] && name && !strcmp(name, SRPB_GENERAL));
+- (void)forgetPid:(pid_t)pid {
+  dispatch_async(_q, ^{
+    self->_has[@(pid)] = nil;
+  });
 }
 
-// The pasteboard `name` means to the app with `pid`: the Mac's, or with isolation, one of its own.
-- (id<SRPasteboard>)pasteboardNamed:(const char *)name forPid:(pid_t)pid {
-  if (!name || ![self isolates:pid name:name]) {
-    return SRHostPasteboard(name);
+- (id<SRPasteboard>)pasteboardNamed:(const char *)name for:(SRPeer *)peer {
+  if (!name) {
+    return nil;
   }
-  NSMutableDictionary<NSString *, SROwnPasteboard *> *own = _isolated[@(pid)];
+  if (peer->has != SRPasteboardsOwn && !strcmp(name, SRPB_GENERAL)) {
+    return NSPasteboard.generalPasteboard;
+  }
+  if (peer->has == SRPasteboardsShared && !strcmp(name, SRPB_FIND)) {
+    return [NSPasteboard pasteboardWithName:NSPasteboardNameFind];
+  }
+  NSMutableDictionary<NSString *, SROwnPasteboard *> *all = peer->has == SRPasteboardsShared ? _shared : peer->own;
   NSString *key = @(name);
-  if (!own[key]) {
-    own[key] = [SROwnPasteboard new];
-    [own[key] clearContents];
+  if (!all[key]) {
+    all[key] = [SROwnPasteboard new];
+    [all[key] clearContents];
   }
-  return own[key];
+  return all[key];
 }
 
 - (void)checkGeneral {
@@ -191,33 +175,30 @@ static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
     return;
   }
   _seen = c;
-  [self announce:SRPB_GENERAL count:c except:nil];
+  [self announce:SRPB_GENERAL of:NSPasteboard.generalPasteboard except:nil];
 }
 
-// Tells the apps that share `origin`'s pasteboards (all but the isolated ones when origin is nil: the Mac's changed).
-- (void)announce:(const char *)name count:(NSInteger)count except:(xpc_connection_t)origin {
-  pid_t from = origin ? xpc_connection_get_pid(origin) : 0;
-  BOOL own = [self isolates:from name:name];
-  for (xpc_connection_t p in _peers) {
-    if (p == origin) {
-      continue;
+// Tells the apps to which `name` is `pb`.
+- (void)announce:(const char *)name of:(id<SRPasteboard>)pb except:(SRPeer *)writer {
+  for (SRPeer *p in _peers) {
+    if (p != writer && [self pasteboardNamed:name for:p] == pb) {
+      Tell(p->connection, name, pb.changeCount);
     }
-    pid_t pid = xpc_connection_get_pid(p);
-    if (own ? pid != from : [self isolates:pid name:name]) {
-      continue;
-    }
-    Tell(p, name, count);
   }
 }
 
-- (void)accept:(xpc_connection_t)peer {
+- (void)accept:(xpc_connection_t)connection {
+  SRPeer *peer = [SRPeer new];
+  peer->connection = connection;
+  peer->has = _has[@(xpc_connection_get_pid(connection))].integerValue;
+  peer->own = [NSMutableDictionary dictionary];
   [_peers addObject:peer];
-  xpc_connection_set_target_queue(peer, _q);
-  xpc_connection_set_event_handler(peer, ^(xpc_object_t m) {
+  xpc_connection_set_target_queue(connection, _q);
+  xpc_connection_set_event_handler(connection, ^(xpc_object_t m) {
     if (xpc_get_type(m) == XPC_TYPE_ERROR) {
       if (m == XPC_ERROR_CONNECTION_INVALID) {
         [self->_peers removeObject:peer];
-        xpc_connection_cancel(peer);
+        xpc_connection_cancel(connection);
       }
       return;
     }
@@ -228,14 +209,14 @@ static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
     @autoreleasepool {
       [self handle:m reply:reply from:peer];
     }
-    xpc_connection_send_message(peer, reply);
+    xpc_connection_send_message(connection, reply);
   });
-  xpc_connection_activate(peer);
+  xpc_connection_activate(connection);
 }
 
-- (void)handle:(xpc_object_t)m reply:(xpc_object_t)r from:(xpc_connection_t)peer {
+- (void)handle:(xpc_object_t)m reply:(xpc_object_t)r from:(SRPeer *)peer {
   const char *op = xpc_dictionary_get_string(m, "op"), *name = xpc_dictionary_get_string(m, "name");
-  id<SRPasteboard> pb = [self pasteboardNamed:name forPid:xpc_connection_get_pid(peer)];
+  id<SRPasteboard> pb = [self pasteboardNamed:name for:peer];
   if (!op || !pb) {
     xpc_dictionary_set_string(r, "error", "bad request");
     return;
@@ -289,7 +270,7 @@ static void Tell(xpc_connection_t app, const char *name, NSInteger count) {
     if (pb == NSPasteboard.generalPasteboard) {
       _seen = pb.changeCount;
     }
-    [self announce:name count:pb.changeCount except:peer];   // the writer already knows
+    [self announce:name of:pb except:peer];   // the writer already knows
   } else {
     xpc_dictionary_set_string(r, "error", "unknown op");
     return;

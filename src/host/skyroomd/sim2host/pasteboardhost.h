@@ -4,15 +4,17 @@
 #import <Cocoa/Cocoa.h>
 #include <mach/mach.h>
 
+typedef NS_ENUM(NSInteger, SRPasteboards) {
+  SRPasteboardsOwn,          // all its own, empty to begin with: parallel runs and the user's clipboard stay out of each other's way
+  SRPasteboardsMacGeneral,   // the Mac's general one, the others its own
+  SRPasteboardsShared,       // the Mac's general one and the one for Find, the others shared by all apps that have this
+};
+
 @interface SRPasteboardHost : NSObject
 // Starts the sim2host listener. Returns a send right to its port (register it in simns as SRPB_SERVICE), or 0.
 - (mach_port_t)start;
-// The app with this pid gets pasteboards of its own instead of the Mac's (headless apps: parallel runs, and the user's
-// clipboard, stay out of each other's way): the general pasteboard and every named one, empty to begin with. Call it
-// before the app can reach the pasteboard (right after spawning it); -endIsolationOfPid: when the app has exited
-// drops them.
-- (void)isolatePid:(pid_t)pid;
-- (void)endIsolationOfPid:(pid_t)pid;
-// Whether such an app has the Mac's general pasteboard for now. Its own keeps what is on it.
-- (void)setPid:(pid_t)pid usesMac:(BOOL)on;
+// What the app with this pid has for now. An app has pasteboards of its own until this says otherwise. An open connection keeps what it
+// has after -forgetPid:, for the copies that are still on their way when the app ends.
+- (void)setPid:(pid_t)pid has:(SRPasteboards)has;
+- (void)forgetPid:(pid_t)pid;
 @end

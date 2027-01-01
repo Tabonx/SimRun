@@ -96,6 +96,9 @@ $(TBIN)/spawntest: tests/launch/spawntest.c $(call mac_objs,src/sim/shims/templa
 $(TBIN)/oldserver: tests/cli/oldserver.m | $(TBIN)
 	$(MACCC) $< -framework Foundation -o $@
 
+$(TBIN)/hosttest: tests/pboard/hosttest.m src/host/skyroomd/sim2host/pasteboardhost.m src/host/skyroomd/sim2host/pasteboardhost.h include/pboard.h | $(TBIN)
+	$(MACCC) -Isrc/host/skyroomd $(filter %.m,$^) -framework AppKit -o $@
+
 $(TBIN)/macwatch: tests/mac/macwatch.m | $(TBIN)
 	$(MACCC) $< -framework AppKit -framework Carbon -o $@
 
@@ -116,4 +119,4 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/conformances $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
