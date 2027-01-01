@@ -52,7 +52,7 @@ IMP SRMacMethod(Class class, SEL selector);   // what answers the message now; N
 
 void SRMacHide(void);
 // The numbers of the windows that would be seen, front to back, the rectangle around them on the screen, from its upper left corner, and that
-// around what a display shows of them. Any thread.
+// around those that reach onto a display. Any thread.
 NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around, CGRect *shown);
 void SRMacTakeStatusItems(void);
 NSArray<NSWindow *> *SRMacStatusItems(void);   // the windows of those that would be seen, each where it is in the menu bar

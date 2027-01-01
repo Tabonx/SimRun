@@ -5,7 +5,8 @@
 #import <IOSurface/IOSurface.h>
 
 extern int SLSMainConnectionID(void);
-extern CFArrayRef SLSHWCaptureWindowList(int cid, const uint32_t *windows, int count, uint32_t options);   // one image of them all, without shadows
+// One image of them all, without shadows, also of what is on no display, if one of them reaches onto a display.
+extern CFArrayRef SLSHWCaptureWindowListInRect(int cid, const uint32_t *windows, int count, uint32_t options, CGRect rect);
 extern CFTypeRef CGImageGetProperty(CGImageRef image, CFStringRef key);
 extern const CFStringRef kCGImagePropertyIOSurface;
 
@@ -29,21 +30,21 @@ static NSDictionary *Opaque(CGImageRef image, double scale, CGRect part) {
   return @{ @"pixels": pixels, @"width": @(width), @"height": @(height), @"scale": @(scale) };
 }
 
-// Nil if a window has moved meanwhile or, with the rectangle around all of them, reaches over the edge of the display.
 static CGImageRef CopyImage(NSArray<NSNumber *> *windows, CGRect around, double *scale) CF_RETURNS_RETAINED {
   uint32_t numbers[windows.count];
   for (NSUInteger i = 0; i < windows.count; i++) {
     numbers[i] = windows[i].unsignedIntValue;
   }
-  NSArray *images = CFBridgingRelease(SLSHWCaptureWindowList(SLSMainConnectionID(), numbers, (int)windows.count, 0));
+  NSArray *images = CFBridgingRelease(SLSHWCaptureWindowListInRect(SLSMainConnectionID(), numbers, (int)windows.count, 0, around));
   CGImageRef image = (__bridge CGImageRef)images.firstObject;
   *scale = image ? CGImageGetWidth(image) / around.size.width : 0;
-  return *scale > 0 && fabs(CGImageGetHeight(image) - around.size.height * *scale) < 1 ? CGImageRetain(image) : NULL;
+  return CGImageRetain(image);
 }
 
 static NSDictionary *Capture(CGRect part) {
+  NSString *why = nil;
   for (int i = 0; i < 5; i++) {
-    CGRect around, shown;
+    CGRect around, after, shown;
     NSArray<NSNumber *> *windows = SRMacWindowsInFront(&around, &shown);
     if (!windows.count && !CGRectIsNull(part)) {
       return Opaque(NULL, NSScreen.screens.firstObject.backingScaleFactor, part);
@@ -53,14 +54,17 @@ static NSDictionary *Capture(CGRect part) {
     }
     double scale;
     CGImageRef image = CopyImage(windows, around, &scale);
-    if (image) {
+    SRMacWindowsInFront(&after, &shown);
+    if (image && CGRectEqualToRect(around, after)) {
       NSDictionary *picture = Opaque(image, scale, CGRectIsNull(part) ? (CGRect){ .size = around.size } : CGRectOffset(part, -around.origin.x, -around.origin.y));
       CGImageRelease(image);
       return picture;
     }
+    why = image ? @"its windows don't stop moving" : @"the window server has no picture of its windows: none is on a display, or they are too far apart";
+    CGImageRelease(image);
     usleep(50000);
   }
-  return @{ @"error": @"the window server gives no picture of its windows: one reaches over the edge of the display or doesn't stop moving" };
+  return @{ @"error": why };
 }
 
 NSDictionary *SRMacTestPicture(CGRect r) {

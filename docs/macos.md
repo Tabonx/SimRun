@@ -68,13 +68,14 @@ Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `pic
   number and the view that shows it, and has new refs after `reloadData`. In an old table of cells it is its number and its texts.
   An `NSCollectionView` uses its views again, and each time it asks for one that is another row. In a list of which none of that is known, such
   as an `NSBrowser`, what AppKit makes anew has other refs at each look.
-- **Pictures:** `SLSHWCaptureWindowList` gives what the window server has composed, Liquid Glass included, without the shadows of windows but an alert's.
+- **Pictures:** `SLSHWCaptureWindowListInRect` gives what the window server has composed, Liquid Glass included, without the shadows of windows but an alert's.
   Gray is what no window covers. If there is no picture, an error says why. The app's main thread isn't needed.
-  The window server has a picture only of what is on a display. So a screenshot fails while a window reaches over the edge, for its points
-  wouldn't be the script's, and a film has the part that is shown.
+  The picture has all of a window that reaches over the edge of the display, but there is none while no window reaches onto one.
 - **Films:** macOS's recording APIs need a permission and show that they record. So the server asks the app up to 60 times a second for what the
   window server has composed (`SR_MSG_WINDOWS`), and gets the `IOSurface` itself. The app draws nothing for it, which costs it about 2 % of a core.
   A film has one size, its windows don't: when they no longer fit, `recorder.m` begins a new part with more room, and joins the parts in the end.
+  The encoder takes no more than some 35 million pixels, the room for the next part included. So a film leaves out the windows that are on
+  no display. When the others need more, it has only what the displays show, and warns if that leaves something out.
 - **Idle:** the app is idle once `commitId` of its `CAContext`s stands still and no layer has a running animation. The blinking text
   cursor doesn't count. What another process draws, such as a web page, isn't in it.
   Windows open and close without their animation, for the library turns off the default `NSAutomaticWindowAnimationsEnabled`.

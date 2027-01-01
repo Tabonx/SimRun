@@ -10,7 +10,7 @@ static const CMTimeScale kTicks = 6000;   // of a second, in the film too: a sti
 static const NSUInteger kColumns = 8, kStills = 24;
 static const CGFloat kStillWidth = 240, kGap = 8, kLabel = 18;
 static const CGFloat kRoom = 400;   // for a macOS app
-static NSString *const kNoPicture = @"No window of the app was on the display, or one didn't stop moving";
+static NSString *const kNoPicture = @"No window of the app was on a display";
 
 static const double kFade = 0.3;                   // how long the mark of a press stays after it
 static const CGFloat kFinger = 22, kMouse = 14;    // its radius in points
@@ -42,10 +42,12 @@ typedef struct {
   CIContext *_painter;
   IOSurface *_windows;            // in the last frame, nil: none was open
   CGRect _where, _canvas, _seen;  // on the display, in pixels: theirs, the part's and that of all so far
+  CGRect _limit;                  // what the displays show, once the windows need more room than the encoder takes; null before
   NSMutableArray<NSString *> *_parts;
   NSMutableArray<NSValue *> *_canvases;
   NSString *_problem;             // with a part
   double _missed;                 // for how long there was no picture, though a window was open
+  BOOL _cut;                      // a window went further than the limit
   // The app's picture has no pointer. So the last one stays as it came, to be written again with the pointer where it has gone since.
   CVPixelBufferRef _bare;
   double _came, _written;         // its time; that of the last frame in the film
@@ -119,7 +121,7 @@ static NSString *Unwritable(NSString *path) {
     _tip = CGPointMake(NSCursor.arrowCursor.hotSpot.x / NSCursor.arrowCursor.image.size.width, NSCursor.arrowCursor.hotSpot.y / NSCursor.arrowCursor.image.size.height);
     _painter = [CIContext contextWithOptions:@{ kCIContextWorkingColorSpace: CFBridgingRelease(CGColorSpaceCreateWithName(kCGColorSpaceSRGB)),
                                                 kCIContextCacheIntermediates: @NO }];
-    _where = _canvas = _seen = CGRectNull;
+    _where = _canvas = _seen = _limit = CGRectNull;
     _parts = [NSMutableArray array];
     _canvases = [NSMutableArray array];
     _asking = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _queue);
@@ -314,6 +316,27 @@ static BOOL Same(IOSurface *a, IOSurface *b) {
   return y == a.height;
 }
 
+// H.264 level 6.2 in blocks of 16 pixels: 139264 in all, and the root of 8 times as many on a side.
+static BOOL Encodes(CGRect r) {
+  double across = ceil(r.size.width / 16), down = ceil(r.size.height / 16);
+  return across <= 1055 && down <= 1055 && across * down <= 139264;
+}
+
+// Around all displays, or if that is too much around one of those that show the windows.
+static CGRect Displays(CGRect windows, double scale) {
+  CGAffineTransform pixels = CGAffineTransformMakeScale(scale, scale);
+  CGDirectDisplayID displays[16], one = CGMainDisplayID();
+  uint32_t count = 0;
+  CGGetOnlineDisplayList(16, displays, &count);
+  CGRect all = CGRectNull;
+  for (uint32_t i = 0; i < count; i++) {
+    all = CGRectUnion(all, CGDisplayBounds(displays[i]));
+  }
+  all = CGRectApplyAffineTransform(all, pixels);
+  CGGetDisplaysWithRect(CGRectApplyAffineTransform(windows, CGAffineTransformInvert(pixels)), 1, &one, &count);
+  return Encodes(all) ? all : CGRectApplyAffineTransform(CGDisplayBounds(one), pixels);
+}
+
 - (void)filmWindows {
   IOSurface *windows;
   CGRect where = CGRectNull;
@@ -323,7 +346,7 @@ static BOOL Same(IOSurface *a, IOSurface *b) {
   if (answers && !scale) {
     _missed += MAX(kRefresh, time - asked);
   }
-  _scale = scale ?: _scale;
+  _scale = windows ? scale : _scale;
   [self followPointerUntil:time];
   if (!scale || (CGRectEqualToRect(where, _where) && Same(windows, _windows))) {
     return;
@@ -331,9 +354,18 @@ static BOOL Same(IOSurface *a, IOSurface *b) {
   _windows = windows;
   _where = where;
   _seen = CGRectUnion(_seen, where);
+  BOOL first = CGRectIsNull(_canvas);
+  CGRect canvas = first ? _seen : CGRectInset(_seen, -kRoom, -kRoom);
+  if (CGRectIsNull(_limit) && !CGRectContainsRect(_canvas, _seen) && !Encodes(canvas)) {
+    _limit = Displays(where, _scale);
+  }
+  if (!CGRectIsNull(_limit)) {
+    _cut = _cut || !CGRectContainsRect(_limit, _seen);
+    canvas = _limit;
+    _seen = CGRectIntersection(_seen, _limit);
+  }
   if (!CGRectContainsRect(_canvas, _seen)) {
-    BOOL first = CGRectIsNull(_canvas);
-    _canvas = first ? _seen : CGRectInset(_seen, -kRoom, -kRoom);
+    _canvas = canvas;
     if (!first) {
       _problem = _problem ?: [self end] ?: [self begin];
     }
@@ -424,7 +456,9 @@ static BOOL Same(IOSurface *a, IOSurface *b) {
     NSMutableDictionary *recording = [@{ @"frames": @(self->_times.count), @"seconds": @(CMTimeGetSeconds(self.duration)) } mutableCopy];
     recording[@"video"] = self->_video;
     recording[@"sheet"] = self->_sheet;
-    recording[@"warning"] = self->_missed > 0.5 ? [NSString stringWithFormat:@"%@, for about %.1f s of the film", kNoPicture, self->_missed] : nil;
+    NSString *missed = self->_missed > 0.5 ? [NSString stringWithFormat:@"%@, for about %.1f s of the film", kNoPicture, self->_missed] : nil;
+    NSString *cut = self->_cut ? @"The windows of the app took more room than a film can have, so it has only what was on a display" : nil;
+    recording[@"warning"] = missed && cut ? [NSString stringWithFormat:@"%@. %@", missed, cut] : missed ?: cut;
     done(problem ? @{ @"error": problem } : recording);
   });
 }

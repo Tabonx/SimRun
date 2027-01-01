@@ -212,22 +212,41 @@ class PictureTest(WindowTest):
         move = """const window = objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), { x, y } = objc.send(window, 'frame');
             const to = async end => { for (let i = 1; i <= 30; i++) { objc.send(window, 'setFrameOrigin:', { x: x + i * (end - x) / 30, y }); await sleep(20) } };"""
         with self.subTest("over the edge"):
-            reply, size, _ = self.film(move + "await to(-100); await sleep(700); return app.screen()")
+            reply, size, _ = self.film(move + "await to(-300); await sleep(700); return app.screen()")
             self.assertEqual(reply["value"], before)
             self.assertEqual(reply["warnings"], [])
             self.assertGreater(reply["recording"]["frames"], 10)
             self.assertGreaterEqual(size[0], before["width"] * before["scale"])
-            self.assertFails("reaches over the edge of the display")
+            picture, screen, box = self.picture(left="getByRole('radio', { name: 'Left' })")
+            self.assertEqual((picture.width, picture.height), (screen["width"] * screen["scale"], screen["height"] * screen["scale"]))
+            self.assertLess(box["left"]["x"] + box["left"]["width"], 300, "it is over the edge")
+            self.assertShows(picture, box["left"], screen["scale"])
         with self.subTest("one of two nowhere on it"):
             self.script("probe('openWindow:', 'library'); await app.waitForIdle({ timeout: 10000 })")
             reply, size, _ = self.film(move + "objc.send(window, 'setStyleMask:', 0); await to(-3000); await sleep(1000); return (await app.getByRole('window').all()).length")
             self.assertEqual((reply["value"], reply["warnings"]), (2, []))
+            self.assertLess(size[0], 3000 * before["scale"])
             self.script("probe('putAway::', 'Inbox', 'close'); await app.waitForIdle({ timeout: 10000 })")
         with self.subTest("nowhere on it"):
             reply, _, _ = self.film(move + "objc.send(window, 'setStyleMask:', 0); await to(-3000); await sleep(1000); return app.snapshot()")
             self.assertIn('window "AppKit"', reply["value"])
-            self.assertIn("on the display", reply["warnings"][0])
-            self.assertFails("reaches over the edge of the display")
+            self.assertIn("on a display", reply["warnings"][0])
+            self.assertFails("none is on a display")
+
+    def test_a_film_that_needs_more_room_than_the_encoder_has(self):
+        self.open("AppKit", "'appKit'")
+        reply, size, stills = self.film("""
+            const window = objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), screen = objc.send(objc.send(window, 'screen'), 'frame'), { scale } = app.screen();
+            const to = async (x, y, width, height) => {
+                objc.send(window, 'setFrame:display:', { x: x / scale, y: y / scale, width: width / scale, height: height / scale }, true); await app.waitForIdle(); await sleep(300) };
+            objc.send(window, 'setStyleMask:', 0); await to(0, 0, 5120, 2880); await to(-4600, -2600, 5120, 2880); await to(100, 300, 1200, 800);
+            objc.send(window, 'setFrameOrigin:', { x: -5000, y: 0 }); await sleep(1000);
+            await to(screen.width * scale - 700, screen.height * scale - 800, 600, 400); objc.send(window, 'setAlphaValue:', 0); await sleep(300)""")
+        self.assertNotIn("error", reply["recording"])
+        self.assertRegex(reply["warnings"][0], r"^No window of the app was on a display, for about .* s of the film\. The windows of the app took more room than a film can have")
+        self.assertLess(size[0] * size[1], 36e6)
+        self.assertTrue(any(far(still(x, y), BEHIND) > 20 for still in stills[-2:] for x in range(0, size[0], 100) for y in range(0, size[1], 100)),
+                        "the window that was back on the display before the last one went")
 
     def test_a_film_while_no_window_is_open(self):
         with self.subTest("the last one closes"):
