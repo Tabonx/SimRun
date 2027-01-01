@@ -58,12 +58,12 @@ class Runner(unittest.TestCase):
         git('update-ref', 'HEAD', base)
         git('update-ref', 'refs/remotes/origin/main', base)
 
-    def check(self, *args, runtimes='', stdin=None):
+    def check(self, *args, setup='', stdin=None):
         # slots of its own, for this check already has one of the Mac's
-        run = f'import check, sys; check.SLOTS_DIR = {ROOT + "/build/slots"!r}; {runtimes}\nsys.exit(check.main())'
+        run = f'import check, sys; check.SLOTS_DIR = {ROOT + "/build/slots"!r}; {setup}\nsys.exit(check.main())'
         done = subprocess.run([sys.executable, '-B', '-c', run, *args], env=dict(os.environ, PYTHONPATH=os.path.join(ROOT, 'tests')),
                               cwd=ROOT, capture_output=True, text=True, timeout=60, input=stdin)
-        return done.returncode, done.stdout + done.stderr
+        return done.returncode, (done.stdout + done.stderr).replace('reach SkyRoom', 'reach it')   # or a failure here would be undecided
 
     def test_changed_paths_choose_the_checks(self):
         self.assertEqual(self.check('--changed', '-l'), (0, 'no check for what has changed\n'))
@@ -97,15 +97,90 @@ class Runner(unittest.TestCase):
         self.assertRegex(output, r'(?m)^FAIL  stuck: timed out')
         self.assertRegex(output, r'(?m)^FLAKY  flaky: failed, then passed')
         self.assertRegex(output, r'(?m)^skip +skipped .*no such thing here')
-        self.assertIn('FAILED: 3 ok, 2 failed, 1 failed, then passed, 1 skipped', output)
+        self.assertIn('FAILED: 3 ok, 2 failed, 1 failed, then passed, 1 skipped, 0 undecided', output)
         self.assertRegex(self.flaky(), r'\A[-\d]+ [:\d]+  load [.\d]+  flaky: exit status 1: ERROR: test_it .*; subprocess\.TimeoutExpired: Command .* timed out after 1 seconds\n\Z')
+
+    def test_a_check_without_an_answer_is_undecided(self):
+        silent = 'echo "cannot reach SkyRoom at /tmp/s.sock"; exit 1\n'
+        write('tests/checks/left.sh', silent)
+        write('tests/checks/right.sh', '[[ -e $ROOT/asked ]] && exit 0; touch $ROOT/asked\n' + silent)
+        status, output = self.check('left', 'right', 'doc-links')
+        self.assertEqual(status, 3, output)
+        self.assertRegex(output, r'(?m)^UNDECIDED  left.again: exit status 1, see build/failed-checks/')
+        self.assertRegex(output, r'(?m)^UNDECIDED: 2 ok, 0 failed, 0 failed, then passed, 0 skipped, 1 undecided')
+        status, output = self.check('left', 'broken')
+        self.assertEqual(status, 1, output)
+        self.assertRegex(output, r'(?m)^FAILED: 0 ok, 1 failed, .* 1 undecided')
+        # one that had failed before the server was silent
+        write('tests/checks/right.sh', '[[ -e $ROOT/failed ]] || { touch $ROOT/failed; exit 1; }\n' + silent)
+        self.assertEqual(self.check('right')[0], 1)
+
+    def test_a_failure_beside_one_without_an_answer_counts(self):
+        write('tests/checks/left.sh', """#!/usr/bin/env python3
+import os, unittest
+class A(unittest.TestCase):
+    def test_broken(self):
+        self.assertTrue(os.path.exists('asked'))
+    def test_silent(self):
+        if not os.path.exists('asked'):
+            open('asked', 'w').close()
+            self.fail('cannot reach SkyRoom at /tmp/s.sock')
+unittest.main()
+""")
+        status, output = self.check('left')
+        self.assertEqual(status, 0, output)
+        self.assertRegex(output, r'(?m)^FLAKY  left: ')
+
+    def test_the_same_in_a_script_that_goes_on(self):
+        silent = 'echo "FAIL this"; echo "cannot reach SkyRoom at /tmp/s.sock"\n'
+        for more, status in ('exit 1', 3), (silent + 'exit 1', 3), ('echo "FAIL that"; exit 1', 1), ('echo "cannot reach SkyRoom"; echo "FAIL that"; exit 1', 1), ('# check: timeout=1\nsleep 5', 1):
+            write('tests/checks/left.sh', silent + more + '\n')
+            ran, output = self.check('left')
+            self.assertEqual(ran, status, output)
+
+    def test_what_outlives_a_server_counts_whatever_the_check_said(self):
+        write('tests/checks/left.sh', '# check: own-server\necho "cannot reach SkyRoom at /tmp/s.sock"\n')
+        status, output = self.check('left', setup="stop = check.Server.stop; check.Server.stop = lambda self: (True, ['1 it'] if 'left' in self.env['SKYROOMD_LOG'] else [])")
+        self.assertEqual(status, 1, output)
+        self.assertRegex(output, r'(?m)^FAIL  left: processes outlived SkyRoom: 1 it')
+
+    def test_a_check_without_an_answer_may_still_fail_and_then_pass(self):
+        write('tests/checks/left.sh', """echo >> $ROOT/runs
+case $(wc -l < $ROOT/runs) in
+  *1) echo "cannot reach SkyRoom at /tmp/s.sock"; exit 1;;
+  *2) exit 1;;
+esac
+""")
+        status, output = self.check('left')
+        self.assertEqual(status, 0, output)
+        self.assertRegex(output, r'(?m)^FLAKY  left.again: ')
+
+    def test_a_script_without_an_answer_is_undecided(self):
+        write('tests/checks/script.js', '// check: app=App timeout=5\n')
+        for hangs, status, why in ('quit', 3, 'UNDECIDED  script.again: `skyroom quit` took too long'), ('eval', 1, 'FAIL  script: App never took a script'):
+            write('build/bin/skyroom', f'#!/bin/sh\n[ "$1" = {hangs} ] && exec sleep 60\n[ "$1" = run ] && exec sleep 20\nexit 0\n')
+            ran, output = self.check('script', setup='check.ANSWER_TIME = 1')
+            self.assertEqual(ran, status, output)
+            self.assertIn(why, output)
+
+    def test_a_server_that_does_not_stop_leaves_the_results(self):
+        write('build/bin/skyroom', '#!/bin/sh\nexec sleep 60\n')
+        write('tests/checks/left.sh', '# check: own-server\n')
+        write('tests/checks/right.sh', '# check: own-server\nexit 1\n')
+        status, output = self.check('left', 'doc-links', setup='check.ANSWER_TIME = 0.5')
+        self.assertEqual(status, 3, output)
+        self.assertRegex(output, r'(?m)^ok +doc-links')
+        self.assertRegex(output, r'(?m)^UNDECIDED  left.again: `skyroom stop` took too long')
+        self.assertRegex(output, r'(?m)^UNDECIDED  `skyroom stop` took too long$')
+        self.assertRegex(output, r'(?m)^UNDECIDED: 1 ok, 0 failed, .* 1 undecided')
+        self.assertEqual(self.check('right', setup='check.ANSWER_TIME = 0.5')[0], 1)
 
     def test_runs_once_what_needs_no_runtime(self):
         runtimes = "check.Runner.pick_runtime = lambda self, version: dict(version=version, name=version, buildversion='', runtimeRoot='')"
         write('tests/two/test_two.py', 'import unittest\n' + ''.join(f'class {name}(unittest.TestCase):\n    def test(self): pass\n' for name in 'AB'))
         script = '# check: parts=classes any-runtime={}\nexec python3 -m unittest discover -s $ROOT/tests/two "$@"\n'
         write('tests/checks/two.sh', script.format('A'))
-        status, output = self.check('-r', '1.0,2.0', 'left', 'right', 'doc-links', 'two', runtimes=runtimes)
+        status, output = self.check('-r', '1.0,2.0', 'left', 'right', 'doc-links', 'two', setup=runtimes)
         self.assertEqual(status, 0, output)
         self.assertEqual(sorted(re.findall(r'(?m)^ok +(\S+)', output)),
                          ['doc-links', 'left-1.0', 'left-2.0', 'right-1.0', 'right-2.0', 'two-A', 'two-B-1.0', 'two-B-2.0'])

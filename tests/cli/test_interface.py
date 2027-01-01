@@ -13,7 +13,7 @@ import tempfile
 import time
 import unittest
 
-from skyroom import SANDBOX, SUI, hanging, launch, running, skyroom, skyroom_json
+from skyroom import SANDBOX, SUI, answer, hanging, launch, running, skyroom, skyroom_json
 
 
 class Interface(unittest.TestCase):
@@ -50,7 +50,7 @@ class Interface(unittest.TestCase):
         launching = [SANDBOX, "run", "--detach", "--headless", "--mute", "-p", "clicked", SUI]
         owners = []
         for wrapper in [], ["/usr/bin/lockf", "-k", self.environment["SKYROOMD_SOCKET"] + ".wrapper"]:
-            subprocess.run(wrapper + launching, check=True, capture_output=True)
+            self.assertEqual(answer(wrapper + launching).returncode, 0)
             owners.append(self.ask(action="list")["instances"][0]["owner"])
             skyroom("quit", "SUI")
         self.assertEqual(owners[0], owners[1])
