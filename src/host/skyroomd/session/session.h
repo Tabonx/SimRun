@@ -107,6 +107,6 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 // ownership). One added after the first frame is called at once with the frame on screen.
 - (id)addFrameObserver:(void (^)(IOSurfaceRef surface, CGSize pixelSize, dispatch_block_t done))observer;
 - (void)removeFrameObserver:(id)token;
-@property (readonly) uint64_t drawnAt;   // when its newest frame came: CLOCK_UPTIME_RAW ns, 0 before the first
+@property (readonly) uint64_t drawnAt;   // when its newest frame came, or of a macOS app the first preview like the newest one: CLOCK_UPTIME_RAW ns, 0 before the first
 @property (readonly) double frameTime;   // when the app presented the newest frame: seconds on its own clock (docs/determinism.md)
 @end

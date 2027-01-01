@@ -8,7 +8,7 @@
 static const double kRefresh = 1.0 / 60;
 static const NSUInteger kColumns = 8, kStills = 24;
 static const CGFloat kStillWidth = 240, kGap = 8, kLabel = 18;
-static const CGFloat kRoom = 400, kBehind = 0.5;   // for a macOS app
+static const CGFloat kRoom = 400;   // for a macOS app
 static NSString *const kNoPicture = @"No window of the app was on the display, or one didn't stop moving";
 
 static const double kFade = 0.3;                   // how long the mark of a press stays after it
@@ -347,7 +347,7 @@ static BOOL Same(IOSurface *a, IOSurface *b) {
   size_t width = ((size_t)_canvas.size.width + 1) & ~(size_t)1, height = ((size_t)_canvas.size.height + 1) & ~(size_t)1;   // even, for the encoder's 4:2:0
   CVPixelBufferRef frame = NULL;
   CVPixelBufferCreate(NULL, width, height, kCVPixelFormatType_32BGRA, (__bridge CFDictionaryRef)@{ (id)kCVPixelBufferIOSurfacePropertiesKey: @{} }, &frame);
-  CIImage *all = [CIImage imageWithColor:[CIColor colorWithRed:kBehind green:kBehind blue:kBehind]];
+  CIImage *all = [CIImage imageWithColor:[CIColor colorWithRed:SRBehind green:SRBehind blue:SRBehind]];
   if (image) {
     CGAffineTransform move = CGAffineTransformMakeTranslation(where.origin.x - _canvas.origin.x, height - (where.origin.y - _canvas.origin.y) - where.size.height);
     all = [[image imageByApplyingTransform:move] imageByCompositingOverImage:all];

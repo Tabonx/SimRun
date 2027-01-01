@@ -5,6 +5,8 @@ make core build/apps/MacTest.app && PROFILE=x python3 -m unittest discover -s te
 import collections
 import json
 import os
+import plistlib
+import socket
 import struct
 import subprocess
 import tempfile
@@ -256,6 +258,29 @@ class PictureTest(WindowTest):
         self.assertGreater(outside, 300)
         self.assertGreater(inside, 5, "the glass doesn't show what is behind it")
         self.assertLess(inside, outside * 0.8, "there is no glass")
+
+    def preview(self, height=640, **fields):
+        """as SkyRoom's own window asks for it"""
+        sandbox = subprocess.run([os.path.join(ROOT, "tools/sandbox"), "env"], capture_output=True, text=True).stdout
+        with socket.socket(socket.AF_UNIX) as server:
+            server.connect(sandbox.split("SKYROOMD_SOCKET=")[1].split()[0])
+            request = plistlib.dumps({"action": "preview", "instance": APP[0], "height": height, **fields}, fmt=plistlib.FMT_BINARY)
+            server.sendall(struct.pack("=I", len(request)) + request)
+            return plistlib.loads(server.recv(struct.unpack("=I", server.recv(4, socket.MSG_WAITALL))[0], socket.MSG_WAITALL))
+
+    def test_a_preview(self):
+        self.assertEqual(self.preview(), {})
+        self.open("AppKit", "'appKit'")
+        whole, _, _ = self.picture()
+        reply = self.preview(200)
+        with open(self.path + ".jpeg", "wb") as f:
+            f.write(reply["jpeg"])
+        small = Picture(self.path + ".jpeg")
+        self.assertEqual((small.width, small.height), (round(whole.width * 200 / whole.height), 200))
+        self.assertLess(far(small.at(small.width / 2, 100), whole.at(whole.width / 2, whole.height / 2)), 20)
+        self.assertEqual(self.preview(200, since=reply["drawn"]), {"unchanged": True})
+        self.open("Inbox", "'openWindow:', 'library'")
+        self.assertIn("jpeg", self.preview(200, since=reply["drawn"]))
 
     def test_nothing_to_see(self):
         with self.subTest("hidden"):

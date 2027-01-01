@@ -149,7 +149,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       @"screenshot": Action(@selector(screenshotRequest:client:), @{
         @"instance": String, @"profile?": String, @"scale?": Number, @"now?": Bool, @"clip?": String,
       }),
-      // { jpeg?, drawn }: a picture `height` pixels high that doesn't count as using the app. { unchanged } if it is still the one drawn at `since`.
+      // { jpeg?, drawn }: a picture `height` pixels high that doesn't count as using the app. { unchanged } if it is still the one drawn at `since`. {}: there is nothing to see yet.
       @"preview": Action(@selector(previewRequest:client:), @{ @"instance": String, @"height?": Number, @"since?": Number }),
       // The layer tree: { tree, png?, layers?, elements?, moving? }, at: only what is at that point, once nothing moves; with watch then { changes } until the client
       // hangs up; with check { tree, before }, before being SkyRoom's copy, tree a fresh one.

@@ -537,8 +537,9 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
     }
     dispatch_async(dispatch_get_main_queue(), ^{
       t.drawn = reply[@"drawn"] ?: t.drawn;
+      NSString *nothing = [t.info[@"platform"] isEqual:@"macOS"] ? @"It shows no window" : @"It hasn't drawn anything yet";
       NSString *why = reply[@"error"] ? @"It doesn't show its screen" : reply[@"unchanged"] ? nil
-                                                                                            : @"It hasn't drawn anything yet";
+                                                                                            : nothing;
       [self thing:t hasPicture:picture problem:picture ? nil : why];
     });
   });
