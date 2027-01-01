@@ -400,6 +400,9 @@ static NSDate *CompiledAt(NSString *object) {
   NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
   NSMutableArray<NSString *> *sources = [NSMutableArray array];
   for (NSString *file in _files) {
+    if (![file.pathExtension isEqualToString:@"swift"]) {
+      return Fail(@"%@ can't be reloaded, only Swift files can", file.lastPathComponent);
+    }
     [sources addObject:[self sourceFor:file]];
   }
   if (!_files && _command) {
