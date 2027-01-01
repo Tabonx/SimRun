@@ -1,4 +1,6 @@
 #import "mac.h"
+#include <Carbon/Carbon.h>
+#include <dlfcn.h>
 
 static NSMutableArray<NSString *> *gTakenForFiles;   // launch arguments
 
@@ -17,6 +19,15 @@ void SRMacTakeArguments(void) {
     open(app, openFile, file, ok, temporary);
   });
 }
+
+// The app is never in front, so AppKit would close an open menu with each app that the user switches to.
+static OSStatus Install(EventTargetRef target, EventHandlerUPP handler, ItemCount count, const EventTypeSpec *types, void *data, EventHandlerRef *reference) {
+  Dl_info by;
+  BOOL closesMenus = count == 1 && types->eventClass == kEventClassApplication && types->eventKind == kEventAppFrontSwitched &&
+                     dladdr(handler, &by) && strstr(by.dli_fname, "/AppKit.framework/");
+  return InstallEventHandler(target, handler, closesMenus ? 0 : count, types, data, reference);
+}
+SR_INTERPOSE(Install, InstallEventHandler)
 
 // AppKit itself makes one window key and main, as in an app that is active. The window server and the app in front hear nothing of it.
 void SRMacFocus(void) {
