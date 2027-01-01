@@ -86,7 +86,7 @@ skyroom eval MacTest -p $PROFILE "const configuration = objc.send(objc.send('WKW
   for (const n of [1, 2]) {   // also after another page
     objc.send(web, 'loadHTMLString:baseURL:', page(n), null);
     while (objc.send(web, 'title') != n) await sleep(50);
-    objc.send(web, 'evaluateJavaScript:completionHandler:', 'a.play(); 1', null);   // as if the user had clicked
+    objc.send(web, 'evaluateJavaScript:completionHandler:', 'a.play().catch(() => {}); 1', null);   // as if the user had clicked
     await sleep(1000);
   }
   objc.send(web, 'removeFromSuperview');
