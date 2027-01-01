@@ -61,6 +61,11 @@ Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `pic
   layers of MacTest's screens are the same with and without it.
 - **Rows:** AppKit makes the element of a row, a segment or a column header anew for each look. So they are kept until the next look at
   their window, and one with the same role, name and ID takes over the ref.
+  A list that is filtered or scrolled can show another row with the same elements, so in a list a ref also belongs to its row.
+  In an `NSOutlineView`, which the lists and tables of SwiftUI are, a row is its item. An `NSTableView` only knows numbers, so a row is its
+  number and the view that shows it, and has new refs after `reloadData`. In an old table of cells it is its number and its texts.
+  An `NSCollectionView` uses its views again, and each time it asks for one that is another row. In a list of which none of that is known, such
+  as an `NSBrowser`, what AppKit makes anew has other refs at each look.
 - **Pictures:** `SLSHWCaptureWindowList` gives what the window server has composed, Liquid Glass included, without the shadows of windows but an alert's.
   Gray is what no window covers. If there is no picture, an error says why. The app's main thread isn't needed.
 - **Idle:** the app is idle once `commitId` of its `CAContext`s stands still and no layer has a running animation. The blinking text

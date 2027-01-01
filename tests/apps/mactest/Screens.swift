@@ -172,6 +172,49 @@ struct ValuesView: View {
   }
 }
 
+// The same buttons in each row of a list that is longer than its window. Some rows say the same, and two say nothing
+struct RowsView: View {
+  @State var filter = ""
+  @State var left = Dictionary(uniqueKeysWithValues: (10..<60).map { ($0, 2) })
+  var body: some View {
+    TextField("Filter", text: $filter)
+    List(left.keys.sorted().filter { filter.isEmpty || "\($0)" == filter }, id: \.self) { n in
+      if n == 18 || n == 19 {
+        Text("Part").accessibilityAddTraits(.isHeader).accessibilityIdentifier("part")
+      } else {
+        HStack {
+          switch n {
+          case 13, 14: Text("Twin")
+          case 17, 57: Text("Far")
+          case 15, 16: TextField("Label", text: .constant(""))
+          default: Text("Jar \(n): \(left[n]!)")
+          }
+          Button("Use") { left[n]! -= 1 }.accessibilityIdentifier("use")
+          ControlGroup { Button("Add") { left[n]! += 1 } }.fixedSize()
+        }
+      }
+    }.frame(width: 300, height: 300)
+  }
+}
+
+// Two lists with the same rows, until the first one of the left list goes
+struct PairView: View {
+  @State var left = [1, 2, 3]
+  @State var used = ""
+  var body: some View {
+    Text(used).accessibilityIdentifier("used")
+    Button("Shorten") { left.removeFirst() }
+    HStack {
+      ForEach(["left", "right"], id: \.self) { side in
+        List(side == "left" ? left : [1, 2, 3], id: \.self) { n in
+          Text("Row")
+          ControlGroup { Button("Add") { used += " \(side) \(n)" } }.fixedSize()
+        }
+      }
+    }.frame(width: 400, height: 200)
+  }
+}
+
 // ---- Liquid Glass over a pattern of which a picture shows whether it was really sampled
 struct GlassView: View {
   var body: some View {
@@ -245,7 +288,115 @@ final class Outline: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
   }
 }
 
+// A table and an outline of AppKit's with the same rows, each with a button that counts down in its text, and an old table of cells
+final class Boxes: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSOutlineViewDataSource, NSOutlineViewDelegate {
+  static let shared = Boxes()
+  let table = NSTableView(), outline = NSOutlineView(), cells = NSTableView()
+  var shown: [NSDictionary] = []
+  func show(_ names: [String]) {
+    shown = names.map { ["name": $0, "id": UUID()] }
+    table.reloadData()
+    outline.reloadData()
+    cells.reloadData()
+  }
+  func row(_ item: Any) -> NSView {
+    let name = (item as! NSDictionary)["name"] as! String
+    let row = NSStackView(views: [NSTextField(labelWithString: "\(name): 2"), NSButton(title: "Use", target: self, action: #selector(use))])
+    return row
+  }
+  @objc func use(_ button: NSButton) {
+    let label = button.superview!.subviews[0] as! NSTextField, parts = label.stringValue.split(separator: " ")
+    label.stringValue = "\(parts[0]) \(Int(parts[1])! - 1)"
+  }
+  func numberOfRows(in tableView: NSTableView) -> Int { shown.count }
+  func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? { self.row(shown[row]) }
+  func tableView(_ tableView: NSTableView, objectValueFor column: NSTableColumn?, row: Int) -> Any? { shown[row]["name"] }
+  func outlineView(_ outline: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int { item == nil ? shown.count : 0 }
+  func outlineView(_ outline: NSOutlineView, child index: Int, ofItem item: Any?) -> Any { shown[index] }
+  func outlineView(_ outline: NSOutlineView, isItemExpandable item: Any) -> Bool { false }
+  func outlineView(_ outline: NSOutlineView, viewFor column: NSTableColumn?, item: Any) -> NSView? { row(item) }
+}
+
+// Lists of AppKit's without rows: one that uses its items again, and one whose elements are made anew for each look
+final class Tiles: NSObject, NSCollectionViewDataSource, NSBrowserDelegate {
+  final class Tile: NSCollectionViewItem {
+    override func loadView() {
+      let inner = NSStackView(views: [NSButton(title: "Listed", target: self, action: #selector(use))])
+      inner.setAccessibilityElement(true)
+      inner.setAccessibilityRole(.list)
+      view = NSStackView(views: [NSButton(title: "Use", target: self, action: #selector(use)),
+                                 NSSegmentedControl(labels: ["Plus"], trackingMode: .momentary, target: self, action: #selector(use)), inner])
+    }
+    @objc func use() { Tiles.used.append(" \(title!)") }
+  }
+  static let shared = Tiles()
+  static var used = ""
+  func collectionView(_ view: NSCollectionView, numberOfItemsInSection section: Int) -> Int { 60 }
+  func collectionView(_ view: NSCollectionView, itemForRepresentedObjectAt path: IndexPath) -> NSCollectionViewItem {
+    let tile = view.makeItem(withIdentifier: .init("tile"), for: path)
+    tile.title = "\(path.item)"
+    return tile
+  }
+  func browser(_ browser: NSBrowser, numberOfChildrenOfItem item: Any?) -> Int { item == nil ? 3 : 0 }
+  func browser(_ browser: NSBrowser, child index: Int, ofItem item: Any?) -> Any { "File \(index)" }
+  func browser(_ browser: NSBrowser, isLeafItem item: Any?) -> Bool { item != nil }
+  func browser(_ browser: NSBrowser, objectValueForItem item: Any?) -> Any? { item }
+  @objc func pick(_ browser: NSBrowser) { Tiles.used.append(" file \(browser.selectedRow(inColumn: 0))") }
+}
+
 extension Probe {
+  @objc static func tilesUsed() -> String { Tiles.used }
+  @objc static func scrollTiles(_ x: Double) {
+    let all = NSApp.windows.first { $0.title == "Tiles" }!.contentView!
+    func scrolls(_ view: NSView) -> [NSScrollView] { view.subviews.flatMap { [$0 as? NSScrollView].compactMap { $0 } + scrolls($0) } }
+    let inner = scrolls(all).last { $0.enclosingScrollView?.documentView is NSCollectionView }!
+    inner.contentView.scroll(to: NSPoint(x: x, y: 0))
+    inner.reflectScrolledClipView(inner.contentView)
+  }
+  // in a grid, or in a section that scrolls to the side
+  @objc static func tiles(_ aside: Bool) {
+    let w = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 300, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    w.isReleasedWhenClosed = false
+    w.title = "Tiles"
+    let tiles = NSCollectionView(), grid = NSCollectionViewFlowLayout(), scroll = NSScrollView(frame: NSRect(x: 0, y: 150, width: 300, height: 150))
+    grid.itemSize = NSSize(width: 280, height: 30)
+    let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .fractionalHeight(1)))
+    let size = NSCollectionLayoutSize(widthDimension: .absolute(200), heightDimension: .absolute(30))
+    let section = NSCollectionLayoutSection(group: .horizontal(layoutSize: size, subitems: [item]))
+    section.orthogonalScrollingBehavior = .continuous
+    tiles.collectionViewLayout = aside ? NSCollectionViewCompositionalLayout(section: section) : grid
+    tiles.register(Tiles.Tile.self, forItemWithIdentifier: .init("tile"))
+    tiles.dataSource = Tiles.shared
+    scroll.documentView = tiles
+    let browser = NSBrowser(frame: NSRect(x: 0, y: 0, width: 300, height: 150))
+    browser.delegate = Tiles.shared
+    browser.target = Tiles.shared
+    browser.action = #selector(Tiles.pick)
+    w.contentView!.addSubview(scroll)
+    w.contentView!.addSubview(browser)
+    browser.loadColumnZero()
+    w.makeKeyAndOrderFront(nil)
+  }
+  @objc static func boxes(_ names: [String]) {
+    let boxes = Boxes.shared
+    if boxes.table.window == nil {
+      let w = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 300, height: 450), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+      w.isReleasedWhenClosed = false
+      w.title = "Boxes"
+      let views = [boxes.table, boxes.outline, boxes.cells].enumerated().map { i, table in
+        table.addTableColumn(NSTableColumn(identifier: .init("name")))
+        table.rowHeight = 28
+        table.dataSource = boxes
+        table.delegate = table == boxes.cells ? nil : boxes
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: i * 150, width: 300, height: 150))
+        scroll.documentView = table
+        return scroll
+      }
+      views.forEach(w.contentView!.addSubview)
+      w.makeKeyAndOrderFront(nil)
+    }
+    boxes.show(names)
+  }
   @objc static func openWindow(_ id: String) {
     Screens.shared.open!(id: id)
   }

@@ -238,7 +238,7 @@ class Locator {
   // where a touch gets to it (axtap.m); with front, its window is in front; ref: the one it named before
   async _one(action, { timeout: given, visible = true, enabled = true, stable = true, reach = false, front = reach, ref } = {}) {
     const timeout = given ?? defaults.timeout;
-    let scrolls = 0, lastFrame, coveredSince, raised = ref;
+    let scrolls = 0, lastFrame, coveredSince, raised = ref, place;
     const scroll = async e => {
       if (scrolls < 3 && native.ax.scrollIntoView(e.ref, scrolls > 0)) {
         scrolls++;
@@ -250,6 +250,10 @@ class Locator {
       let { elements, found } = await this._find();
       if (raised) {   // perhaps now in another place among the others: .nth() would give another one
         found = elements.filter(e => e.ref === raised);
+        if (!found.length && place) {   // in a list whose elements have other refs at each look
+          const e = elements.filter(e => internal.windowOf(e) === place.window)[place.at];
+          found = e && internal.looks(e) === place.looks ? [e] : [];
+        }
       }
       const { over, why } = !found.length && this._behind(elements) || {};
       if (why) {   // a popover the app may close itself, a menu only while it is just closing: for less than a second
@@ -285,7 +289,9 @@ class Locator {
         }
       }
       if (front && native.ax.raise?.(e.ref)) {
+        const window = internal.windowOf(e);
         raised = e.ref;
+        place = { window, at: elements.filter(e => internal.windowOf(e) === window).indexOf(e), looks: internal.looks(e) };
         return { done: false, why: 'its window is coming to the front' };
       }
       if (aimed) {
