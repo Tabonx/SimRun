@@ -20,7 +20,7 @@ import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "cli"))
-from skyroom import FAIL_TEST, SANDBOX, skyroom, skyroom_json  # noqa: E402
+from skyroom import FAIL_TEST, SANDBOX, running, skyroom, skyroom_json  # noqa: E402
 
 
 def processes():
@@ -210,6 +210,20 @@ class Templates(unittest.TestCase):
         self.assertEqual([r["last"] for r in reports], [f"n{n}" for n in range(6)])
         self.assertEqual(len({r["home"] for r in reports}), 6)
         self.assertEqual(len(self.templates()), 1)
+
+    def test_many_end_while_skyroom_is_busy(self):
+        apps = [self.launch(profile=f"p{n}")[0]["pid"] for n in range(7)]
+        template, = self.templates()
+        server = processes()[template][0]
+        os.kill(server, signal.SIGSTOP)
+        try:
+            for pid in apps:
+                self.assertForked(pid)
+                os.kill(pid, signal.SIGKILL)
+            self.assertTrue(until(lambda: not processes().keys() & set(apps)))
+        finally:
+            os.kill(server, signal.SIGCONT)
+        self.assertTrue(until(lambda: not running()), running())
 
     def test_few_are_kept(self):
         for n in range(7):
