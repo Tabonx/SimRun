@@ -102,10 +102,20 @@ static NSDictionary *decisions(void) {
   NSDictionary *d = p ? [NSDictionary dictionaryWithContentsOfFile:p] : nil;
   return [d isKindOfClass:NSDictionary.class] ? d : @{};
 }
+// An app of the system has what its entitlements say, without asking.
+static BOOL entitled(const SRTCCService *s) {
+  for (NSString *key in @[ @"allow", @"allow.overridable", @"allow-or-regional-prompt", @"allow-or-regional-prompt.overridable" ]) {
+    NSArray *services = SRAppEntitlements()[[@"com.apple.private.tcc." stringByAppendingString:key]];
+    if ([services isKindOfClass:NSArray.class] && [services containsObject:@(s->service)]) {
+      return YES;
+    }
+  }
+  return NO;
+}
 static SRTCCRight app_right(const SRTCCService *s) {
   NSString *decision = decisions()[@(s->service)];
   NSNumber *right = decision ? answers()[decision] : nil;
-  return right ? (SRTCCRight)right.intValue : SRTCCUndetermined;
+  return right ? (SRTCCRight)right.intValue : entitled(s) ? SRTCCAllowed : SRTCCUndetermined;
 }
 static void remember(const SRTCCService *s, SRTCCRight right) {
   NSString *p = decisions_path();
@@ -209,7 +219,7 @@ static void request_right(const SRTCCService *s, BOOL sync, xpc_object_t message
   }
   void (^finish)(const char *) = ^(const char *mac) {
     SRTCCRight own = app_right(s), right = SRTCCDenied;
-    if (!strcmp(mac, SRPV_AUTHORIZED) && own != SRTCCDenied && !usage_missing(s)) {
+    if (!strcmp(mac, SRPV_AUTHORIZED) && own != SRTCCDenied && (own != SRTCCUndetermined || !usage_missing(s))) {
       right = own == SRTCCUndetermined ? SRTCCAllowed : own;
       remember(s, right);
     }
