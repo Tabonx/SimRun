@@ -29,6 +29,8 @@ appears.
 - The window server itself moves some windows to the space in front, also a full screen one, as they are ordered in: those that AppKit's
   `moveToActiveSpace` is set for, and those without a space, such as a sheet that was ordered out. So the transaction that orders a
   window in also puts it back.
+- The window server puts a window that comes to the front below the last one that did in the app the user is in, for as long as that one
+  is there. A window of the hidden app that is above both would stay in front. So `hide.m` orders it without that condition.
 - `SLSCopySpacesForWindows` names only spaces of displays. Whether a window is in the hidden one, only
   `SLSCopyWindowsWithOptionsAndTags` tells.
 - The Dock makes a window full screen. It puts it into a new space on the display, whatever the app itself may do, so the sandbox
