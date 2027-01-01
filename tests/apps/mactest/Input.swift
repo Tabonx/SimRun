@@ -1,5 +1,6 @@
 // The window and the menu of MacTest that say what a click, a key or an item of a menu did (tests/checks/mac-input.js).
 import AppKit
+import Carbon
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -40,6 +41,44 @@ struct KeyCommands: Commands {
       Button("Pause") { Thread.sleep(forTimeInterval: 1); did("paused") }
     }
   }
+}
+
+// Shortcuts for wherever the user is, by the codes of their keys.
+@MainActor enum Shortcuts {
+  private static var registered: [UInt32: EventHotKeyRef] = [:]
+  private static let handler: Void = {
+    let kinds = [kEventHotKeyPressed, kEventHotKeyReleased].map { EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0)) }
+    InstallEventHandler(GetEventDispatcherTarget(), { _, event, _ in
+      var name = EventHotKeyID()
+      GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &name)
+      let pressed = GetEventKind(event) == UInt32(kEventHotKeyPressed), key = name.id
+      MainActor.assumeIsolated {
+        did(pressed ? "pressed \(key)" : "\(Did.shared.last), released")
+        if pressed && key == kVK_ANSI_A {
+          NSAlert().runModal()
+          did("answered")
+        }
+      }
+      return noErr
+    }, kinds.count, kinds, nil, nil)
+  }()
+  static func register(_ key: UInt32, _ modifiers: Int) -> OSStatus {
+    _ = handler
+    var reference: EventHotKeyRef?
+    let status = RegisterEventHotKey(key, UInt32(modifiers), EventHotKeyID(signature: 1, id: key), GetApplicationEventTarget(), 0, &reference)
+    registered[key] = reference ?? registered[key]
+    return status
+  }
+  // as a field does in which a user records one: the next key, while it is down, with Command and Option
+  static func record() {
+    var monitor: Any?
+    monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+      NSEvent.removeMonitor(monitor!)
+      _ = register(UInt32(event.keyCode), cmdKey | optionKey)
+      return nil
+    }
+  }
+  static func unregister(_ key: UInt32) -> OSStatus { UnregisterEventHotKey(registered.removeValue(forKey: key)) }
 }
 
 final class Mouse: NSView {
