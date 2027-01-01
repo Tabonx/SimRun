@@ -660,6 +660,53 @@ static void Dump(id e, int depth, BOOL all, NSMutableString *out) {
   }
 }
 
+// ---------------------------------------------------------------- fonts
+static void AddFonts(id e, NSMutableArray<NSString *> *texts, NSMutableOrderedSet<NSString *> *fonts) {
+  NSString *value = Text(e, NSAccessibilityValueAttribute);
+  NSAttributedString *text = nil;
+  @try {
+    text = value.length && [e respondsToSelector:@selector(accessibilityAttributedStringForRange:)] ? [e accessibilityAttributedStringForRange:NSMakeRange(0, value.length)] : nil;
+  } @catch (NSException *exception) {}   // of the app's own view
+  [text enumerateAttribute:NSAccessibilityFontTextAttribute inRange:NSMakeRange(0, text.length) options:0 usingBlock:^(NSDictionary *font, NSRange range, BOOL *stop) {
+    if (font) {
+      [texts addObject:[text.string substringWithRange:range]];
+      [fonts addObject:[NSString stringWithFormat:@"%@ %g", font[NSAccessibilityVisibleNameKey] ?: font[NSAccessibilityFontNameKey], [font[NSAccessibilityFontSizeKey] doubleValue]]];
+    }
+  }];
+}
+static void AddFontsIn(id e, NSMutableArray *texts, NSMutableOrderedSet *fonts) {
+  for (id child in List(e, NSAccessibilityChildrenAttribute)) {
+    AddFonts(child, texts, fonts);
+    AddFontsIn(child, texts, fonts);
+  }
+}
+static void AddFontsOfCell(NSCell *cell, NSMutableOrderedSet<NSString *> *fonts) {
+  NSAttributedString *title = [cell isKindOfClass:NSButtonCell.class] ? ((NSButtonCell *)cell).attributedTitle : nil;
+  [title enumerateAttribute:NSFontAttributeName inRange:NSMakeRange(0, title.length) options:0 usingBlock:^(NSFont *font, NSRange range, BOOL *stop) {
+    if (font) {
+      [fonts addObject:[NSString stringWithFormat:@"%@ %g", font.displayName, font.pointSize]];
+    }
+  }];
+  if (!fonts.count && cell.font) {
+    [fonts addObject:[NSString stringWithFormat:@"%@ %g", cell.font.displayName, cell.font.pointSize]];
+  }
+}
+// SwiftUI tells the font only of some texts, not of a heading or the title of a button. A row is known by what is in it, if that is its name.
+static NSString *FontOf(id e, NSString *name) {
+  NSMutableArray *texts = [NSMutableArray array];
+  NSMutableOrderedSet *fonts = [NSMutableOrderedSet orderedSet];
+  if ([Text(e, NSAccessibilityRoleAttribute) isEqual:NSAccessibilityRowRole]) {
+    AddFontsIn(e, texts, fonts);
+    fonts = [[texts componentsJoinedByString:@", "] isEqual:name] ? fonts : nil;
+  } else {
+    AddFonts(e, texts, fonts);
+    if (!fonts.count && [e isKindOfClass:NSCell.class]) {
+      AddFontsOfCell(e, fonts);
+    }
+  }
+  return fonts.count ? [fonts.array componentsJoinedByString:@", "] : @"unknown";
+}
+
 void SRMacInstallAX(JSValue *ax) {
   ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"checkbox", @"switch", @"radio", @"tab", @"combobox", @"slider", @"spinbutton",
                     @"progressbar", @"disclosure", @"row", @"columnheader", @"menuitem", @"tooltip", @"element" ];
@@ -731,6 +778,13 @@ void SRMacInstallAX(JSValue *ax) {
   ax[@"tapPoint"] = ^JSValue *(NSString *ref, CGRect seen) {
     id e = SRElementFor(ref);
     return SRToJS(e ? TapPoint(e, seen) : nil);
+  };
+  // font(ref, name): "unknown" if the app doesn't tell it, undefined if the element has no text
+  ax[@"font"] = ^NSString *(NSString *ref, NSString *name) {
+    id e = SRElementFor(ref);
+    NSString *role = RoleOf(Text(e, NSAccessibilityRoleAttribute), Text(e, NSAccessibilitySubroleAttribute));
+    BOOL textless = [@[ @"image", @"slider", @"progressbar", @"disclosure", @"element" ] containsObject:role];
+    return textless ? nil : FontOf(e, name);
   };
   ax[@"scrollIntoView"] = ^BOOL(NSString *ref) {
     return ScrollIntoView(SRElementFor(ref));

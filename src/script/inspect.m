@@ -18,7 +18,6 @@
 // rows top down). A picture is named after the image object it was made from (and its tint): Core Animation keeps
 // returning the same CGImage for a backing store until the layer draws again, so a new name means new pixels, and
 // layers showing the same image share one picture. Both sides drop pictures no node names any more.
-#import <UIKit/UIKit.h>
 #import "hook.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -26,8 +25,14 @@
 #include <os/lock.h>
 #include <dlfcn.h>
 #include <mach/mach.h>
-#include "bindings.h"
+#include <mach/notify.h>
+#include "platform.h"
 #include "protocol.h"
+#include "script.h"
+
+@interface CALayer (SRPrivate)
+@property CGAffineTransform contentsTransform;
+@end
 
 static mach_port_t gHost;   // where batches go; MACH_PORT_NULL while nobody watches (main thread)
 static NSMapTable<CALayer *, NSNumber *> *gIds;            // layer -> its node id (weak keys)
@@ -50,7 +55,7 @@ static void SRNote(CALayer *layer) {
   os_unfair_lock_unlock(&gLock);
   // runs after the commit that is going on now (a commit on the main thread is itself a run loop callout)
   if (schedule) {
-    dispatch_async(dispatch_get_main_queue(), ^{
+    SRRunOnMain(0, ^{
       SRFlush();
     });
   }
@@ -100,13 +105,6 @@ static BOOL SRReachable(CALayer *l, NSSet<CALayer *> *windowLayers) {
     l = l.superlayer ?: [gMaskOwners objectForKey:l];
   }
   return NO;
-}
-static NSSet<CALayer *> *SRWindowLayers(void) {
-  NSMutableSet *s = [NSMutableSet set];
-  for (UIWindow *w in SRWindows()) {
-    [s addObject:w.layer];
-  }
-  return s;
 }
 // Forgets the nodes the Mac side has just dropped: those the screen can't reach in the tree as sent (its copy), which
 // can differ from the app's tree now (a layer removed together with its superlayer was never compared, so the copy
@@ -316,6 +314,9 @@ static void SRContents(CALayer *l, NSMutableDictionary *p) {
   if (!CGRectEqualToRect(l.contentsCenter, CGRectMake(0, 0, 1, 1))) {
     p[@"contentsCenter"] = SRRectValue(l.contentsCenter);
   }
+  if (!CGAffineTransformIsIdentity(l.contentsTransform)) {   // of a symbol in a UIImageView
+    p[@"contentsTransform"] = SRMatrix(CATransform3DMakeAffineTransform(l.contentsTransform));
+  }
   p[@"contentsScale"] = @(l.contentsScale);
 }
 
@@ -400,21 +401,6 @@ static NSDictionary *SRRecord(CALayer *l) {
   NSMutableDictionary *p = [NSMutableDictionary dictionary];
   p[@"class"] = NSStringFromClass(l.class);
   p[@"kind"] = SRKind(l);
-  id d = l.delegate;
-  if ([d isKindOfClass:UIView.class]) {
-    p[@"view"] = NSStringFromClass([d class]);
-    // the view controller whose view this is (UIKit's -_viewDelegate)
-    static SEL viewDelegate;
-    if (!viewDelegate) {
-      viewDelegate = NSSelectorFromString(@"_viewDelegate");
-    }
-    if ([d respondsToSelector:viewDelegate]) {
-      id vc = ((id (*)(id, SEL))objc_msgSend)(d, viewDelegate);
-      if ([vc isKindOfClass:UIViewController.class]) {
-        p[@"viewController"] = NSStringFromClass([vc class]);
-      }
-    }
-  }
   if (l.name.length) {
     p[@"name"] = l.name;
   }
@@ -600,6 +586,7 @@ static NSDictionary *SRRecord(CALayer *l) {
       p[@"string"] = [str string];
     }
   }
+  SRInspectDescribe(l, p);
   return p;
 }
 
@@ -662,14 +649,16 @@ static void SRDiff(CALayer *l, NSMutableArray *nodes, NSMutableSet *done) {
 
 // The screen node: its size, and the windows' layers back to front.
 static void SRDiffScreen(NSMutableArray *nodes, NSMutableSet *done) {
-  UIWindowScene *scene = SRActiveScene();
+  NSArray<CALayer *> *layers = SRInspectWindows();
   NSMutableArray *windows = [NSMutableArray array];
-  for (UIWindow *w in SRWindows()) {
-    [windows addObject:SRId(w.layer)];
+  for (CALayer *l in layers) {
+    [windows addObject:SRId(l)];
   }
-  CGRect b = scene.coordinateSpace.bounds;
+  double scale = 1;
+  CGSize size = SRInspectScreen(&scale);
+  CGRect b = { .size = size };
   NSDictionary *now = @{ @"class": @"Screen", @"kind": @"screen", @"bounds": SRRectValue(b), @"position": SRPointValue(CGPointMake(CGRectGetMidX(b), CGRectGetMidY(b))),
-                         @"scale": @(scene.screen.scale), @"sublayers": windows };
+                         @"scale": @(scale), @"sublayers": windows };
   [done addObject:@1];
   if (![gSent[@1] isEqual:now]) {
     NSMutableDictionary *change = [now mutableCopy];
@@ -680,10 +669,8 @@ static void SRDiffScreen(NSMutableArray *nodes, NSMutableSet *done) {
     }
     gSent[@1] = now;
   }
-  for (UIWindow *w in SRWindows()) {
-    if (!gSent[SRId(w.layer)]) {
-      SRDiff(w.layer, nodes, done);
-    }
+  for (CALayer *l in layers) {   // also those sent: where one is can change without a commit of its own
+    SRDiff(l, nodes, done);
   }
 }
 
@@ -808,7 +795,7 @@ static void SRSendBatch(NSDictionary *batch) {
     [gSent removeAllObjects];
     [gImages removeAllObjects];
     gResyncScheduled = YES;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    SRRunOnMain(100, ^{
       gResyncScheduled = NO;
       SRFlush();
     });
@@ -830,13 +817,13 @@ static void SRFlush(void) {
   NSMutableSet *done = [NSMutableSet set];
   SRDiffScreen(nodes, done);
   if (full || !gCopyRenderLayer) {
-    for (UIWindow *w in SRWindows()) {
-      SRDiffAll(w.layer, nodes, done);
+    for (CALayer *l in SRInspectWindows()) {
+      SRDiffAll(l, nodes, done);
     }
   }
   else {
     // a layer that isn't in the tree (not attached yet, or in a window we don't show) is sent once it is attached
-    NSSet *windowLayers = SRWindowLayers();
+    NSSet *windowLayers = [NSSet setWithArray:SRInspectWindows()];
     for (CALayer *l in dirty) {
       if (SRReachable(l, windowLayers)) {
         SRDiff(l, nodes, done);
@@ -877,7 +864,7 @@ static void SRInspectStop(void) {
   VLOG("inspect: stopped");
 }
 
-void SRInspectStart(mach_port_t host, mach_port_t notify) {
+static void SRInspectStart(mach_port_t host, mach_port_t notify) {
   static BOOL hooked;
   if (!gIds) {
     gIds = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory | NSPointerFunctionsObjectPointerPersonality valueOptions:NSPointerFunctionsStrongMemory];
@@ -906,6 +893,13 @@ void SRInspectStart(mach_port_t host, mach_port_t notify) {
   }
   if (!hooked) {
     hooked = YES;
+    // AppKit commits no layer when a window only moves
+    [NSNotificationCenter.defaultCenter addObserverForName:@"NSWindowDidMoveNotification" object:nil queue:nil usingBlock:^(NSNotification *note) {
+      CALayer *front = gHost ? SRInspectWindows().lastObject : nil;
+      if (front) {
+        SRNote(front);
+      }
+    }];
     if (!SRHookCommits()) {   // no hook: compare everything 4 times a second while someone watches
       dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
       dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC, 50 * NSEC_PER_MSEC);
@@ -922,7 +916,7 @@ void SRInspectStart(mach_port_t host, mach_port_t notify) {
   SRFlush();   // gSent is empty: the whole tree
 }
 
-void SRInspectDeadName(mach_port_t name) {
+static void SRInspectDeadName(mach_port_t name) {
   mach_port_deallocate(mach_task_self(), name);   // the notification's reference
   if (name == gHost) {
     SRInspectStop();
@@ -930,7 +924,7 @@ void SRInspectDeadName(mach_port_t name) {
 }
 
 // ---------------------------------------------------------------- edits from the inspector
-// A view's layer is changed through the view (hidden, alpha, backgroundColor, center, bounds), so UIKit's idea of it
+// A view's layer is changed through the view (hidden, alpha, backgroundColor, center, bounds), so the platform's idea of it
 // stays the same; other layers directly. The change commits like any other and comes back to SkyRoom as a batch.
 NSString *SRInspectEdit(NSDictionary *edit) {
   NSNumber *nid = edit[@"id"];
@@ -940,7 +934,6 @@ NSString *SRInspectEdit(NSDictionary *edit) {
   if (!l || ![key isKindOfClass:NSString.class]) {
     return [NSString stringWithFormat:@"There is no layer %@: skyroom inspect lists those there are now", nid];
   }
-  UIView *view = [l.delegate isKindOfClass:UIView.class] ? (UIView *)l.delegate : nil;
   NSArray *a = [v isKindOfClass:NSArray.class] ? v : nil;
   CGColorRef color = NULL;
   NSString *problem = nil;
@@ -956,59 +949,67 @@ NSString *SRInspectEdit(NSDictionary *edit) {
     color = CGColorCreate(ext, c);
   }
   @try {
-    if ([key isEqual:@"hidden"]) {
-      if (view) {
-        view.hidden = [v boolValue];
-      } else {
-        l.hidden = [v boolValue];
-      }
-    }
-    else if ([key isEqual:@"opacity"]) {
-      if (view) {
-        view.alpha = [v doubleValue];
-      } else {
-        l.opacity = [v floatValue];
-      }
-    }
-    else if ([key isEqual:@"masksToBounds"]) {
+    if (SRInspectEditView(l, key, v, color)) {
+    } else if ([key isEqual:@"hidden"]) {
+      l.hidden = [v boolValue];
+    } else if ([key isEqual:@"opacity"]) {
+      l.opacity = [v floatValue];
+    } else if ([key isEqual:@"masksToBounds"]) {
       l.masksToBounds = [v boolValue];
     } else if ([key isEqual:@"backgroundColor"]) {
-      if (view) {
-        view.backgroundColor = color ? [UIColor colorWithCGColor:color] : nil;
-      } else {
-        l.backgroundColor = color;
-      }
-    }
-    else if ([key isEqual:@"borderWidth"]) {
+      l.backgroundColor = color;
+    } else if ([key isEqual:@"borderWidth"]) {
       l.borderWidth = [v doubleValue];
     } else if ([key isEqual:@"borderColor"]) {
       l.borderColor = color;
     } else if ([key isEqual:@"cornerRadius"]) {
       l.cornerRadius = [v doubleValue];
     } else if ([key isEqual:@"position"] && a.count == 2) {
-      CGPoint p = CGPointMake([a[0] doubleValue], [a[1] doubleValue]);
-      if (view) {
-        view.center = p;
-      } else {
-        l.position = p;
-      }
+      l.position = CGPointMake([a[0] doubleValue], [a[1] doubleValue]);
     } else if ([key isEqual:@"size"] && a.count == 2) {
       CGRect b = l.bounds;
       b.size = CGSizeMake(MAX(0, [a[0] doubleValue]), MAX(0, [a[1] doubleValue]));
-      if (view) {
-        view.bounds = b;
-      } else {
-        l.bounds = b;
-      }
+      l.bounds = b;
     } else {
       problem = [NSString stringWithFormat:@"%@ can't be set to %@. There are hidden, opacity, masksToBounds, backgroundColor, borderWidth, borderColor, cornerRadius, "
                                             "position [x, y] and size [width, height]", key, v];
     }
   } @catch (NSException *e) {
-    problem = [NSString stringWithFormat:@"%@ can't be set to %@: %@", key, v, e.reason];
+    problem = [NSString stringWithFormat:@"%@ can't be set to %@: %@", key, a ? [NSString stringWithFormat:@"[%@]", [a componentsJoinedByString:@", "]] : v, e.reason];
   }
   if (color) {
     CGColorRelease(color);
   }
   return problem;
+}
+
+BOOL SRInspectHandle(mach_msg_header_t *h) {
+  if (h->msgh_id == SR_MSG_INSPECT_START && MACH_PORT_VALID(h->msgh_remote_port)) {
+    mach_port_t host = h->msgh_remote_port, notify = h->msgh_local_port;
+    SRRunOnMain(0, ^{
+      SRInspectStart(host, notify);
+    });
+    return YES;
+  }
+  if (h->msgh_id == SR_MSG_INSPECT_EDIT) {
+    NSData *d = SRMessageData(h);
+    NSDictionary *edit = d ? [NSPropertyListSerialization propertyListWithData:d options:0 format:NULL error:NULL] : nil;
+    if ([edit isKindOfClass:NSDictionary.class]) {
+      SRRunOnMain(0, ^{
+        NSString *problem = SRInspectEdit(edit);
+        if (problem) {
+          LOG("inspect: %s", problem.UTF8String);
+        }
+      });
+    }
+    return d != nil;
+  }
+  if (h->msgh_id == MACH_NOTIFY_DEAD_NAME) {   // the port of a watcher that has gone
+    mach_port_t name = ((mach_dead_name_notification_t *)h)->not_port;
+    SRRunOnMain(0, ^{
+      SRInspectDeadName(name);
+    });
+    return YES;
+  }
+  return NO;
 }

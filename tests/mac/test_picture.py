@@ -50,7 +50,7 @@ def most(colors):
     return collections.Counter(colors).most_common(1)[0][0]
 
 
-class PictureTest(unittest.TestCase):
+class WindowTest(unittest.TestCase):
     maxDiff = None
 
     @classmethod
@@ -80,6 +80,8 @@ class PictureTest(unittest.TestCase):
         found = self.script("return [app.screen(), " + ", ".join(f"await app.{place}.first().boundingBox()" for place in places.values()) + "]")
         return Picture(self.path), found[0], dict(zip(places, found[1:]))
 
+
+class PictureTest(WindowTest):
     def assertFails(self, why, *options):
         done = skyroom("screenshot", *APP, self.path, *options)
         self.assertEqual(done.returncode, 1, done.stdout)

@@ -1,6 +1,7 @@
 // screen.m — what a client sees of an app: its screen, its layers, and the file picker it has open (requests.m).
 #import "server.h"
 #import "closed/closed.h"
+#import "inspector/contrast.h"
 #import "inspector/layers.h"
 #import "session/scriptrun.h"
 
@@ -155,6 +156,19 @@
     [client finish:SRError(@"failed", @"%@ is suspended. Run skyroom foreground %d first", r.title, r.pid)];
     return;
   }
+  if (!d[@"at"] || [r.env containsObject:@"CLOCK_RATE=manual"]) {
+    [self inspect:r asked:d moving:nil client:client];
+    return;
+  }
+  [self whenSettled:r do:^(BOOL gone, NSNumber *moving) {   // the colors are of a picture
+    if (gone || r.exitStatus) {
+      [self tell:client goneApp:r when:@"before it was inspected"];
+    } else {
+      [self inspect:r asked:d moving:moving client:client];
+    }
+  }];
+}
+- (void)inspect:(SRRequest *)r asked:(NSDictionary *)d moving:(NSNumber *)moving client:(SRClient *)client {
   __weak SRSession *s = r.session;   // it holds the observer, which holds finish
   __weak SRRequest *used = r;
   BOOL watch = [d[@"watch"] isEqual:@YES], png = [d[@"png"] isEqual:@YES], check = [d[@"check"] isEqual:@YES], explode = [d[@"3d"] isEqual:@YES];
@@ -197,16 +211,12 @@
       NSArray<NSNumber *> *at = d[@"at"];
       CGPoint point = CGPointMake(at.firstObject.doubleValue, at.lastObject.doubleValue);
       NSArray<NSNumber *> *there = at ? [m nodesAtPoint:point] : nil;
-      NSMutableString *lines = [NSMutableString string];
-      for (NSNumber *nid in there) {
-        [lines appendFormat:@"%@\n", [m describeNode:nid]];
-      }
-      NSMutableDictionary *reply = [NSMutableDictionary dictionaryWithObject:at ? lines : m.treeDescription forKey:@"tree"];
+      NSMutableDictionary *reply = [NSMutableDictionary dictionaryWithObject:at ? @"" : m.treeDescription forKey:@"tree"];
+      NSMutableArray<NSMutableDictionary *> *listed = [NSMutableArray array];
       if ([d[@"layers"] isEqual:@YES]) {
         NSArray<NSDictionary *> *layers = m.layerList;
-        NSMutableArray *listed = [NSMutableArray array];
         for (NSNumber *nid in there) {
-          NSMutableDictionary *layer = [[layers filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"id == %@", nid]].firstObject mutableCopy];
+          NSMutableDictionary *layer = [[layers filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"id == %@", nid]].firstObject mutableCopy] ?: [@{ @"id": nid } mutableCopy];   // none in a mask
           CGRect r = [m screenRectOfNode:nid];
           layer[@"screen"] = @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
           [listed addObject:layer];
@@ -221,11 +231,26 @@
       }
       if (at) {
         stage = 3;
-        SRElementsAt(s, point, ^(NSArray *elements, NSString *text) {
-          reply[@"elements"] = elements;
-          reply[@"tree"] = [lines stringByAppendingFormat:@"%@\n", text];
-          finish(reply);
-        });
+        reply[@"moving"] = moving;
+        SRLayerMirror *held = [s detachLayerMirror];
+        [s takeScreenshot:@"public.png" scale:0 clip:CGRectNull then:^(NSData *data, double scale, NSString *why) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            CGImageRef picture = [NSBitmapImageRep imageRepWithData:data].CGImage;
+            NSMutableString *lines = [NSMutableString string];
+            [there enumerateObjectsUsingBlock:^(NSNumber *nid, NSUInteger i, BOOL *stop) {
+              NSDictionary *contrast = SRContrastOf(held, nid, picture, why);
+              if (i < listed.count) {
+                listed[i][@"seen"] = contrast;
+              }
+              [lines appendFormat:@"%@%@\n", [held describeNode:nid], SRSaidOfContrast(contrast)];
+            }];
+            SRElementsAt(s, point, ^(NSArray *elements, NSString *text) {
+              reply[@"elements"] = elements;
+              reply[@"tree"] = [lines stringByAppendingFormat:@"%@\n", text];
+              finish(reply);
+            });
+          });
+        }];
         return;
       }
       if (!watch) {

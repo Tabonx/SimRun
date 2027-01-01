@@ -11,10 +11,11 @@ static NSString *const kNative = @"((native, there) => {"
   "  };"
   "  there.network = { available: true, inFlight: () => false, router: ask => ask && missing() };"
   "  native.openedURLs = there.openedURLs;"
-  "  for (const name of ['ax', 'network', 'settings', 'system', 'ui', 'web']) {"
+  "  for (const name of ['ax', 'network', 'settings', 'ui', 'web']) {"
   "    native[name] = new Proxy(missing, { get: (target, key) => there[name]?.[key] ?? missing });"
   "  }"
   "  native.clock.missing = missing;"
+  "  native.system = (name, change, done) => name === 'layer' ? done(null, there.editLayer(change)) : missing();"
   "})";
 void SRInstallPlatformBindings(JSValue *native) {
   JSValue *there = [SRJSValueClass() valueWithNewObjectInContext:native.context];
@@ -26,6 +27,9 @@ void SRInstallPlatformBindings(JSValue *native) {
   SRMacInstallUI(there[@"ui"]);
   SRMacInstallInput(there[@"ui"]);
   SRMacInstallSettings(there[@"settings"]);
+  there[@"editLayer"] = ^id(JSValue *change) {   // skyroom inspect --set
+    return SRInspectEdit([change toDictionary]) ?: NSNull.null;
+  };
   there[@"openedURLs"] = ^JSValue *(void) {
     NSMutableArray *opened = [NSMutableArray array];
     for (NSString *url in SRMacOpenedURLs()) {
@@ -71,6 +75,9 @@ static void Quit(void) {
 BOOL SRHandleMessage(mach_msg_header_t *h) {
   if (h->msgh_id == SR_MSG_APP_TERMINATE) {
     Quit();
+    return YES;
+  }
+  if (SRInspectHandle(h)) {
     return YES;
   }
   if (h->msgh_id == SR_MSG_PICTURE && MACH_PORT_VALID(h->msgh_remote_port)) {

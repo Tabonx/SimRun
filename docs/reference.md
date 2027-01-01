@@ -54,7 +54,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `sheet` | `sheets`: the pictures it wrote |
 | `diff` | `changed`, `regions`: `x`, `y`, `width`, `height` (points), `pixels`, `most` (of 255), `carets`: the same |
 | `pick` | `chosen`, `cancelled`; without paths `picker`: what the open one takes, or null |
-| `inspect` | `layers`; with `--at` those at the point, each with its `screen` frame, and `elements` |
+| `inspect` | `layers`; with `--at` those at the point, each with its `screen` frame and `seen`, if it is a text or a symbol: `color`, `background` and `contrast`, or why it is `unknown`; `elements` and `moving` |
 | `state save`, `restore`, `import`, `delete` | `id`, `name`, `profile`, `savedAt`; with `restore --relaunch` an app |
 | `state list` | `states`: the same |
 | `capture` | `folder`, `page`, `sheets`, `pictures`: `name`, `state`, `device`, `size`, `settings`, `picture`, `moving`, `error`, `changes`, `new`, `notes`; `failed`, `changed`, `seconds` |

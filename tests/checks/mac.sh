@@ -42,7 +42,7 @@ runs() {
   says "already running in profile default" "run"
 
   # what works only with iOS apps so far
-  for command in "inspect MacTest" "eval MacTest --video $TMP/a.mov 1" "state save MacTest kept"; do
+  for command in "eval MacTest --video $TMP/a.mov 1" "state save MacTest kept"; do
     skyroom ${=command} > $TMP/out 2>&1 && fail "skyroom $command works"
     says "macOS app" "skyroom $command"; says "iOS apps so far" "skyroom $command"
   done

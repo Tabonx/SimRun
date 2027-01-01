@@ -2,6 +2,12 @@
 #import "client.h"
 #import "diff.h"
 
+static void WarnOfMotion(NSDictionary *reply, NSString *what) {
+  if ([reply[@"moving"] boolValue]) {
+    fprintf(stderr, "warning: the screen hadn't come to rest when %s\n", what.UTF8String);
+  }
+}
+
 static int Screenshot(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *req = About(@"screenshot", rest[0], o);
   if (o[@"scale"] && [o[@"scale"] doubleValue] <= 0) {
@@ -37,9 +43,7 @@ static int Screenshot(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) 
     PrintJSON(said);
   } else {
     Print(out);
-    if ([reply[@"moving"] boolValue]) {
-      fputs("warning: the screen hadn't come to rest when the picture was taken\n", stderr);
-    }
+    WarnOfMotion(reply, @"the picture was taken");
   }
   return kOK;
 }
@@ -85,9 +89,11 @@ static int PrintTree(NSDictionary *message, NSString *png) {
   if (gJSON) {
     NSMutableDictionary *found = [@{ @"layers": message[@"layers"] ?: @[] } mutableCopy];
     found[@"elements"] = message[@"elements"];
+    found[@"moving"] = message[@"moving"];
     PrintJSON(found);
   } else {
     fputs([message[@"tree"] UTF8String], stdout);
+    WarnOfMotion(message, @"its colors were measured");
   }
   fflush(stdout);
   if (png) {
@@ -166,7 +172,7 @@ const Command InspectCommand = {
   .help = @"Print the app's layer tree as SkyRoom copies it (View > Show Layers shows it).",
   .options = OPTIONS(PROFILE_OPTION,
                      { @"--watch", nil, @"watch", @"then a line per update until Ctrl-C" },
-                     { @"--at", @"<x>,<y>", @"at", @"the layers at this point, front to back, clear ones last, and the elements there, covered ones too" },
+                     { @"--at", @"<x>,<y>", @"at", @"the layers at this point, front to back, clear ones last, with the colors and contrast of a text as seen, and the elements there, covered ones too, once nothing moves" },
                      { @"--png", @"<file>", @"png", @"save the copy as drawn on the Mac" },
                      { @"--3d", nil, @"3d", @"with --png: spread out in depth, as its 3D view" },
                      { @"--check", nil, @"check", @"compare the live copy with a fresh one (exits 1 if they differ)" },

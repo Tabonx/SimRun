@@ -10,6 +10,7 @@ $(GEN)/script_js.h: $(wildcard $(SCRIPT_DIR)/js/*.js) $(FILES_STAMP)
 SCRIPT_CONTEXT := $(call sim_objs,$(SCRIPT_DIR)/context.m) $(call mac_objs,$(SCRIPT_DIR)/context.m)
 $(SCRIPT_CONTEXT): $(GEN)/script_js.h
 $(SCRIPT_CONTEXT): CPPFLAGS += -I$(GEN)
+$(call sim_objs,$(SCRIPT_DIR)/inspect.m) $(call mac_objs,$(SCRIPT_DIR)/inspect.m): CPPFLAGS += -Isrc/sim/common
 
 # For src/mac/mac.mk.
 SCRIPT_MAC := $(call mac_objs,$(SCRIPT_SRC))

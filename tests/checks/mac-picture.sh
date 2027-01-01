@@ -2,5 +2,7 @@
 # check: timeout=180 any-runtime
 # check: covers=src/mac/picture.m,src/mac/ui.m,src/mac/ticks.m,src/mac/hide.m,src/mac/platform.m,include/protocol.h
 # check: covers=src/host/skyroomd/session/screenshot,src/host/skyroomd/server/screen.m,src/host/skyroomd/server/detached.m,tests/mac/,tests/apps/mactest/
+# check: covers=src/mac/inspect.m,src/script/inspect.m,src/host/skyroom/inspect.m,src/host/skyroomd/inspector/layer,src/host/skyroomd/inspector/contrast,src/host/skyroomd/session/layerstream
 # A picture of a macOS app is what the window server draws, where a script says the elements are, or an error says why there is none.
+# `skyroom inspect` says of its layers what the picture shows.
 exec python3 -m unittest discover -s $ROOT/tests/mac "$@"

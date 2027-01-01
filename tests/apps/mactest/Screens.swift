@@ -185,6 +185,32 @@ struct GlassView: View {
   }
 }
 
+// ---- texts of colors and fonts that a check knows
+struct ColorsView: View {
+  var body: some View {
+    VStack(spacing: 0) {
+      Group {
+        Text("Plain").font(.system(size: 19, weight: .bold))
+        Text("Faded").opacity(0.5)
+        Text("Rounded").fontDesign(.rounded)
+        Text("\(Text("Two").foregroundStyle(.black)) colors")
+        Text("Less \(Text("opaque").foregroundStyle(.secondary))")
+      }
+      .foregroundStyle(Color(.sRGB, red: 0.8, green: 0, blue: 0)).frame(width: 200, height: 40).background(.white)
+      Text("Striped").foregroundStyle(.black).frame(width: 200, height: 40)
+        .background { HStack(spacing: 0) { ForEach(0..<50) { ($0 % 2 == 0 ? Color.red : Color.blue).frame(width: 4) } } }
+      Text("Covered").foregroundStyle(.black).frame(width: 200, height: 40).background(.white).overlay { Color.green }
+      Image(nsImage: NSImage(size: NSSize(width: 24, height: 24), flipped: false) { rect in   // a badge with its text in one picture
+        NSColor.blue.setFill()
+        NSBezierPath(ovalIn: rect).fill()
+        "1".draw(at: NSPoint(x: 8, y: 4), withAttributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 14)])
+        return true
+      }).accessibilityLabel("Badge").frame(width: 200, height: 40)
+      Button("Pay") {}.buttonStyle(.plain).foregroundStyle(.white).frame(width: 200, height: 40).background(Color(.sRGB, red: 0, green: 0, blue: 0.6))
+    }.font(.system(size: 15))
+  }
+}
+
 struct SettingsView: View {
   @AppStorage("flag") var flag = false
   var body: some View {

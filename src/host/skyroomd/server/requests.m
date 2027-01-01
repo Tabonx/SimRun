@@ -149,7 +149,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       }),
       // { jpeg?, drawn }: a picture `height` pixels high that doesn't count as using the app. { unchanged } if it is still the one drawn at `since`.
       @"preview": Action(@selector(previewRequest:client:), @{ @"instance": String, @"height?": Number, @"since?": Number }),
-      // The layer tree: { tree, png?, layers?, elements? }, at: only what is at that point; with watch then { changes } until the client
+      // The layer tree: { tree, png?, layers?, elements?, moving? }, at: only what is at that point, once nothing moves; with watch then { changes } until the client
       // hangs up; with check { tree, before }, before being SkyRoom's copy, tree a fresh one.
       @"inspect": Action(@selector(inspectRequest:client:), @{
         @"instance": String, @"profile?": String, @"at?": TwoNumbers, @"layers?": Bool, @"png?": Bool, @"3d?": Bool, @"watch?": Bool, @"check?": Bool,
@@ -194,7 +194,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
 static NSDictionary<NSString *, NSString *> *OfIOS(void) {
   return @{
     @"front": @"a window in SkyRoom", @"system": @"what iOS does to an app", @"conditions": @"what an app runs under",
-    @"inspect": @"the layer tree", @"webinspector": @"the web inspector",
+    @"webinspector": @"the web inspector",
   };
 }
 
@@ -213,7 +213,7 @@ static NSDictionary<NSString *, NSString *> *OfIOS(void) {
     return;
   }
   NSString *ofIOS = OfIOS()[name];
-  if (ofIOS) {
+  if (ofIOS && !([name isEqual:@"system"] && [fields[@"name"] isEqual:@"layer"])) {
     SRRequest *ended = nil, *r = [self instanceToLookAt:SRString(fields, @"instance") profile:SRString(fields, @"profile") ended:&ended error:nil] ?: ended;
     if (r.mac) {
       [client finish:[self onlyForIOS:ofIOS app:r.title]];
