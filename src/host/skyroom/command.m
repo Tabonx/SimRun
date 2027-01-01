@@ -190,7 +190,7 @@ int WrongUsage(NSString *name) {
   if (gJSON) {
     return FailWith(Error(@"usage", @"wrong arguments (skyroom help %@)", name ?: @"lists them"), nil);
   }
-  fprintf(stderr, "%s\n", (name ? [@"wrong arguments, usage:\n" stringByAppendingString:HelpFor(name)] : Overview()).UTF8String);
+  fprintf(stderr, "%s%s\n", (name ? [@"wrong arguments, usage:\n" stringByAppendingString:HelpFor(name)] : Overview()).UTF8String, HandedOver().UTF8String);
   return kUsage;
 }
 

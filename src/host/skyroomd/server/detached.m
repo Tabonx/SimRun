@@ -256,7 +256,7 @@ static NSString *LastWords(NSString *log) {
 }
 
 static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
-  NSMutableDictionary *reply = [SRError(@"launch_failed", @"%@", why) mutableCopy];
+  NSMutableDictionary *reply = [SRError(r.refusedWith ?: @"launch_failed", @"%@", why) mutableCopy];
   reply[@"shown"] = r.showsProblem ? @YES : nil;
   return reply;
 }

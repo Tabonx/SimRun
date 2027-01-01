@@ -114,6 +114,7 @@ typedef NS_ENUM(NSInteger, SRRunState) {
 @property SRRequest *replaces;                     // the one it starts again, until it has a window itself
 @property NSArray<NSString *> *pickPresets;        // what its file pickers choose, with no panel (skyroom run --pick)
 @property NSArray<NSString *> *writable;           // files and folders it may write if confined (skyroom test)
+@property NSString *refusedWith;                   // the error's code when its request can't be met, nil: launch_failed
 @property BOOL showsProblem;                       // why it couldn't start is in the window it was to take over
 @property SRClient *client;                        // the `skyroom run` that waits for it to end
 @property int fd0, fd1, fd2;                       // the app's stdio (-1 = inherit)

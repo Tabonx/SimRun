@@ -26,6 +26,7 @@ NSMutableDictionary *About(NSString *action, NSString *app, NSDictionary *option
 // it, else its own skyroom carries on with argv in our place, on the same socket. One of another kind (SkyRoom Dev) quits only on our
 // kind's default socket.
 void FollowServer(char **argv);
+NSString *HandedOver(void);   // after that, for where a command isn't as the called version's skill and help say: a line on it, else ""
 
 // ---- printing
 extern BOOL gJSON;   // --json: one JSON object on stdout, errors included

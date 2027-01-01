@@ -111,9 +111,6 @@ unlock
 
 eval "$($skyroom env)"
 lock server
-# one that nobody uses may be of an earlier build
-[[ $(apps) == 0 ]] && $skyroom stop > /dev/null
-[[ -f $out/build.log && -n $(apps) ]] && print -u2 'try: apps run in the sandbox, so its SkyRoom may be of an earlier build'
 log_start=$(stat -f %z $SKYROOMD_LOG 2> /dev/null || print 0)
 exec {launch}< <(exec $skyroom run --detach --headless --mute --json --while $$ "${run_options[@]}" $app "${arguments[@]}" < /dev/null)
 launcher=$!

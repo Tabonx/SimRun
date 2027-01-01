@@ -67,7 +67,7 @@ int main(int argc, char **argv) {
     if ([first isEqual:@"--version"]) {
       FollowServer(argv);
       NSString *app = SROwnApp();
-      Print([NSString stringWithFormat:@"SkyRoom %@, %@", [NSBundle bundleWithPath:app].infoDictionary[@"CFBundleShortVersionString"] ?: @"?", app ?: @"without its SkyRoom.app"]);
+      Print([NSString stringWithFormat:@"SkyRoom %@, %@%@", [NSBundle bundleWithPath:app].infoDictionary[@"CFBundleShortVersionString"] ?: @"?", app ?: @"without its SkyRoom.app", HandedOver()]);
       return kOK;
     }
     if ([@[ @"help", @"-h", @"--help" ] containsObject:first]) {
