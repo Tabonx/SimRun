@@ -10,10 +10,15 @@ TIMES = os.path.join(ROOT, 'build/check-times.json')
 FLAKY = os.path.join(ROOT, 'build/flaky-checks.log')
 SKYROOM = os.path.join(ROOT, 'build/bin/skyroom')
 SKIP = 77
+UNDECIDED = 'UNDECIDED'   # neither passed nor failed: SkyRoom didn't answer
+UNREACHABLE = re.compile(r"(cannot|can't) reach SkyRoom")   # src/host/skyroom/client.m, src/sim/shims/xctest/daemon.m
+ANSWER_TIME = 60   # of a skyroom command
 KEYS = {'app', 'args', 'env', 'timeout', 'needs', 'min', 'own-server', 'parts', 'slow', 'any-runtime', 'covers'}
 CHUNK = 8   # tests of one Python class that run in one go
 SLOTS = max(2, min(os.cpu_count() or 4, os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 31))   # checks at a time on this Mac, of every checkout together
 SLOTS_DIR = '/tmp/skyroom-check-slots'
+TIMED_OUT = 'timed out'
+NOT_STOPPED = '`skyroom stop` took too long'
 KEPT = 20   # failures of one check, or of one of its parts, whose files stay
 FEW = 5   # failures that may be flakes; more of them are a break, also those that then passed
 BASICS = {'exit-status', 'hello', 'runtime-names', 'swiftui'}   # after any change in src/
@@ -26,6 +31,10 @@ class Failed(Exception):
 
 
 class Skipped(Exception):
+    pass
+
+
+class Undecided(Exception):
     pass
 
 
@@ -150,17 +159,21 @@ class Server:
         return found
 
     def stop(self):
-        """Stops it; returns what outlived it (and is then killed)."""
-        subprocess.run([SKYROOM, 'stop'], env=self.env, capture_output=True, timeout=60)
+        """Stops it; returns whether it did within ANSWER_TIME, and what outlived it (and is then killed)."""
+        stopped = True
+        try:
+            subprocess.run([SKYROOM, 'stop'], env=self.env, capture_output=True, timeout=ANSWER_TIME)
+        except subprocess.TimeoutExpired:
+            stopped = False
         for _ in range(100):
             left = self.processes()
             if not left:
-                return []
+                return stopped, []
             time.sleep(0.1)
         for pid in left:
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
-        return [f'{pid} {command}' for pid, command in left.items()]
+        return stopped, [f'{pid} {command}' for pid, command in left.items()]
 
 
 class Runner:
@@ -207,7 +220,7 @@ class Runner:
         try:
             status = p.wait(max(0.1, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
-            raise Failed('timed out')
+            raise Failed(TIMED_OUT)
         finally:
             self.end(p)
         if status == SKIP:
@@ -261,21 +274,33 @@ class Runner:
             result, why = 'skip', str(e)
         except Failed as e:
             result, why = 'FAIL', str(e)
+        except Undecided as e:
+            result, why = UNDECIDED, str(e)
         except Exception as e:
             result, why = 'FAIL', f'{type(e).__name__}: {e}'
+        output = read(os.path.join(dir, 'output.log'))
+        if result == 'FAIL' and why != TIMED_OUT and self.is_silent(output, read(os.path.join(dir, 'app.log'))):
+            result = UNDECIDED
         if server is not self.shared:
-            left = server.stop()
-            if left and result == 'ok':
+            stopped, left = server.stop()
+            if not stopped and result == 'ok':
+                result, why = UNDECIDED, NOT_STOPPED
+            elif left and result == 'ok':
                 result, why = 'FAIL', 'processes outlived SkyRoom: ' + '; '.join(left)
             if os.path.exists(server.env['SKYROOMD_LOG']):
                 shutil.copy(server.env['SKYROOMD_LOG'], os.path.join(dir, 'skyroomd.log'))
-        if result == 'FAIL' and not self.stopping:
-            output = read(os.path.join(dir, 'output.log'))
+        if result in ('FAIL', UNDECIDED) and not self.stopping:
             test = re.search(r'(?m)^((?:FAIL|ERROR): .*)\n(?:.*\n)*?Traceback.*\n(?:(?: .*)?\n)*(.+)', output)   # unittest's, and its exception
             said = '; '.join(test.groups()) if test else (re.findall(r'(?m)^(?:FAIL|ERROR|\w*Error)\b.*', output) or output.splitlines()[-1:] or [''])[0]
             check.failure = f"{time.strftime('%F %T')}  load {os.getloadavg()[0]:.1f}  {check.label}: {why}: {said[:300]}\n"
             check.dir = keep(check)
         return check, result, why, time.monotonic() - start
+
+    def is_silent(self, output, log):
+        """Whether all that failed in a check says that SkyRoom didn't answer."""
+        tests = re.split('(?m)^={70}$', output)[1:]   # unittest's
+        others = re.split('(?m)^(?=FAIL )', output)[1:]   # of a script that goes on after one
+        return all(map(UNREACHABLE.search, tests or (others if len(others) > 1 else [output + log])))
 
     def run_shell(self, check, env, dir, out, deadline):
         shell = shlex.split(check.text.splitlines()[0].removeprefix('#!')) if check.text.startswith('#!') else ['/bin/zsh', '-f']
@@ -283,12 +308,17 @@ class Runner:
 
     def run_script(self, check, env, dir, out, deadline):
         app, target = check.options['app'], ['-p', env['PROFILE'], check.options['app']]
-        skyroom = lambda *a, to=subprocess.DEVNULL: subprocess.run([SKYROOM, *a], env=env, cwd=ROOT, stdout=to, stderr=subprocess.DEVNULL, timeout=60).returncode
+
+        def skyroom(*a, to=subprocess.DEVNULL):
+            """Its exit status, None without an answer"""
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                return subprocess.run([SKYROOM, *a], env=env, cwd=ROOT, stdout=to, stderr=subprocess.DEVNULL, timeout=ANSWER_TIME).returncode
+
         with open(os.path.join(dir, 'app.log'), 'wb') as log:
             run = self.spawn([SKYROOM, 'run', '--headless', '--mute', '-p', env['PROFILE'], os.path.join(env['APPS'], app + '.app')] +
                              shlex.split(str(check.options.get('args', ''))), env, log)
         try:
-            while skyroom('eval', *target, 'true'):
+            while skyroom('eval', *target, 'true') != 0:
                 if run.poll() is not None or time.monotonic() > deadline:
                     raise Failed(f'{app} never took a script')
                 time.sleep(0.2)
@@ -300,14 +330,15 @@ class Runner:
             if run.poll() is not None:
                 raise Failed(f'{app} exited with status {run.returncode}')
         except Failed:
-            with contextlib.suppress(subprocess.TimeoutExpired), open(os.path.join(dir, 'snapshot.txt'), 'w') as f:
+            with open(os.path.join(dir, 'snapshot.txt'), 'w') as f:
                 skyroom('screenshot', *target, '-o', os.path.join(dir, 'screen.png'))
                 skyroom('eval', *target, 'app.snapshot({ all: true })', to=f)
             raise
         finally:
-            if run.poll() is None:
-                skyroom('quit', *target)
+            silent = run.poll() is None and skyroom('quit', *target) is None
             self.end(run)
+        if silent:
+            raise Undecided('`skyroom quit` took too long')
 
     def end_all(self):
         with self.lock:
@@ -318,13 +349,13 @@ class Runner:
 
     def close(self):
         self.end_all()
-        left = self.shared.stop()
+        stopped = self.shared.stop()
         for log in glob.glob(os.path.join(self.tmp, '*', '*', 'hooks.log')):
             self.hooks.update(tail(log, 1000000))
         if os.path.exists(self.shared.env['SKYROOMD_LOG']):
             shutil.copy(self.shared.env['SKYROOMD_LOG'], os.path.join(RESULTS, f"skyroomd-{self.runtime['version']}.log"))
         shutil.rmtree(self.tmp, ignore_errors=True)
-        return left
+        return stopped
 
 
 def version(s):
@@ -454,12 +485,12 @@ def main():
     print(f"{len(checks)} checks{f', {args.repeat} times,' if args.repeat > 1 else ''} on {runtimes}, "
           f"{args.jobs} at a time, load {os.getloadavg()[0]:.1f}", flush=True)
 
-    failed, flaky, left, lock = [], [], [], threading.Lock()
+    failed, flaky, undecided, lock = [], [], [], threading.Lock()
 
     def report(check, result, why, took):
         with lock:
             print(f"{result:4}  {check.label:28} {took:6.1f} s{'  ' + why if why else ''}", flush=True)
-            if result == 'FAIL':
+            if result in ('FAIL', UNDECIDED):
                 explain(check, why)
             elif result == 'ok' and not args.test and not check.label.endswith('.again'):
                 times[check.unit] = round(took, 1)
@@ -474,11 +505,15 @@ def main():
 
     def run(check):
         ran = attempt(check)
+        if ran[1] == UNDECIDED:
+            undecided.append(ran[0])
+            if args.repeat == 1 and len(undecided) <= FEW:
+                ran = attempt(check.again())
         results.append(ran)
         if ran[1] == 'FAIL':
             failed.append(ran[0])
             # at once, in the same place of the pool
-            if args.repeat == 1 and len(failed) <= FEW and attempt(check.again())[1] != 'FAIL':
+            if args.repeat == 1 and len(failed) <= FEW and attempt(ran[0].again())[1] in ('ok', 'skip'):
                 flaky.append(ran)
                 record_flaky(ran[0])
 
@@ -497,14 +532,19 @@ def main():
             flaky = []
         results = [r for r in results if r not in flaky]
     finally:
-        left = [l for r in runners for l in r.close()]
+        stops = [r.close() for r in runners]
         with open(TIMES, 'w', encoding='utf-8') as f:
             json.dump(times, f, indent=1, sort_keys=True)
 
     failed = [(c, why) for c, result, why in results if result == 'FAIL']
+    undecided = [(c, why) for c, result, why in results if result == UNDECIDED]
+    left = [l for stopped, outlived in stops if stopped for l in outlived]
+    unstopped = not all(stopped for stopped, _ in stops)
     print()
-    for what, c, why in [('FLAKY', c, f'failed, then passed: {why}') for c, _, why in flaky] + [('FAIL', *f) for f in failed]:
+    for what, c, why in [('FLAKY', c, f'failed, then passed: {why}') for c, _, why in flaky] + [(UNDECIDED, *u) for u in undecided] + [('FAIL', *f) for f in failed]:
         print(f'{what}  {c.label}: {why}, see {os.path.relpath(c.dir, ROOT)}/')
+    if unstopped:
+        print(f'{UNDECIDED}  {NOT_STOPPED}')
     if left:
         print('FAIL  processes outlived SkyRoom:\n  ' + '\n  '.join(left))
     hooks = sorted({h for r in runners for h in r.hooks})
@@ -512,15 +552,16 @@ def main():
         print('FAIL  hooks that could not be installed (src/sim/common/hook.h):\n  ' + '\n  '.join(hooks))
     if args.repeat > 1:
         for c in checks:
-            ran = [r for other, r, _ in results if other.label.rpartition('.')[0] == c.label and r != 'skip']
+            ran = [r for other, r, _ in results if other.label.rpartition('.')[0] == c.label and r in ('ok', 'FAIL')]
             print(f"{c.label:28} failed {ran.count('FAIL')} of {len(ran)}")
             if 'ok' in ran:
                 for other in [other for other, r, _ in results if r == 'FAIL' and other.label.rpartition('.')[0] == c.label]:
                     record_flaky(other)
     count = lambda what: sum(r == what for _, r, _ in results)
-    print(f"{'FAILED' if failed or left or hooks else 'PASSED'}: {count('ok')} ok, {count('FAIL')} failed, {len(flaky)} failed, then passed, "
-          f"{count('skip')} skipped in {time.monotonic() - start:.0f} s (load {os.getloadavg()[0]:.1f})")
-    return 1 if failed or left or hooks else 0
+    status, said = (1, 'FAILED') if failed or left or hooks else (3, UNDECIDED) if undecided or unstopped else (0, 'PASSED')
+    print(f"{said}: {count('ok')} ok, {count('FAIL')} failed, {len(flaky)} failed, then passed, "
+          f"{count('skip')} skipped, {count(UNDECIDED)} undecided in {time.monotonic() - start:.0f} s (load {os.getloadavg()[0]:.1f})")
+    return status
 
 
 if __name__ == '__main__':

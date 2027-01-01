@@ -12,7 +12,7 @@ import tempfile
 import time
 import unittest
 
-from skyroom import ROOT, SANDBOX, SUI, skyroom, skyroom_json
+from skyroom import ROOT, SANDBOX, SUI, answer, skyroom, skyroom_json
 
 
 class Server(unittest.TestCase):
@@ -23,7 +23,7 @@ class Server(unittest.TestCase):
         app, environment = self.copy()
         tool = os.path.join(app, "Contents", "Helpers", "skyroom")
         def call(*args):
-            return subprocess.run([tool, *args], env=environment, capture_output=True, text=True)
+            return answer([tool, *args], env=environment)
         def server():
             return json.loads(call("status", "--json").stdout)["pid"]
         self.addCleanup(call, "stop")
@@ -89,9 +89,8 @@ class Server(unittest.TestCase):
             app, environment = self.copy(lambda app: self.rename(app, f"SkyRoom Check {kind} {os.getpid()}"))
             environment = {k: v for k, v in environment.items() if k not in ("SKYROOMD_SOCKET", "SKYROOMD_LOG", "SKYROOM_SERVER")}
             environment["SKYROOM_DATA"] = os.path.join(directory, "data")
-            tools.append(lambda *args, socket=None, app=app, environment=environment: subprocess.run(
-                [os.path.join(app, "Contents", "Helpers", "skyroom"), *args], capture_output=True, text=True,
-                env={**environment, **({"SKYROOMD_SOCKET": socket} if socket else {})}))
+            tools.append(lambda *args, socket=None, app=app, environment=environment: answer(
+                [os.path.join(app, "Contents", "Helpers", "skyroom"), *args], env={**environment, **({"SKYROOMD_SOCKET": socket} if socket else {})}))
             tools[-1].app, tools[-1].environment = app, environment
         for path in sockets.values():
             self.addCleanup(self.end, path)
@@ -250,8 +249,8 @@ class Server(unittest.TestCase):
 
     def gives_way(self, change=lambda app: None):
         older, environment = self.copy(change)
-        subprocess.run([os.path.join(older, "Contents", "Helpers", "skyroom"), "run", "--detach", "--headless", "--mute", SUI],
-                       env=environment, check=True, capture_output=True)
+        done = answer([os.path.join(older, "Contents", "Helpers", "skyroom"), "run", "--detach", "--headless", "--mute", SUI], env=environment)
+        self.assertEqual(done.returncode, 0, done.stderr)
         before = skyroom_json("status")[1]
         self.assertEqual((os.path.realpath(before["app"]), before["appCount"]), (older, 1))
         done = skyroom("eval", "SUI", "1 + 1")

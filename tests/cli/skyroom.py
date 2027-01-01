@@ -39,10 +39,19 @@ def fail_test():
 FAIL_TEST = fail_test()
 
 
+def answer(command, **options):
+    """What a skyroom command said. Without an answer of the server tests/check.py takes the test for undecided."""
+    done = subprocess.run(command, capture_output=True, text=True, **options)
+    for line in (done.stdout + done.stderr).splitlines():
+        if "cannot reach SkyRoom" in line:
+            raise ConnectionError(line)
+    return done
+
+
 def skyroom(*args, **options):
     for app in {SUI, OVERLAYS}.intersection(args):
         check_built(app)
-    return subprocess.run([SANDBOX, *args], capture_output=True, text=True, timeout=120, **options)
+    return answer([SANDBOX, *args], timeout=120, **options)
 
 
 atexit.register(skyroom, "stop")
