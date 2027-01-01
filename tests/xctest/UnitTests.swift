@@ -281,6 +281,16 @@ private func crashOnAnotherThread() async throws {
     try await Task.sleep(for: .seconds(5))
 }
 
+@Suite("Another name") struct NamedTests {
+    struct Nested {
+        @Test("By its number", arguments: [1, 2]) func takes(number: Int) {}
+    }
+}
+
+struct Příběhy {
+    @Test func čte() {}
+}
+
 @Test func outsideOfASuite() async {
     await Task.yield()
 }

@@ -2,7 +2,7 @@
 
 ```bash
 skyroom build build -scheme MyApp -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build/DerivedData
-skyroom run --detach --headless --mute --reload build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app
+skyroom run --detach --headless --mute --clock jump --reload build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app
 skyroom reload MyApp         # after an edit
 ```
 
