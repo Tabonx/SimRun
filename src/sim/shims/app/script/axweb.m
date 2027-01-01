@@ -10,6 +10,7 @@
 @property (nonatomic, weak) WKWebView *web;
 @property (nonatomic) NSNumber *number;
 @property (nonatomic) NSString *domID;
+@property (nonatomic) NSString *role;
 @property (nonatomic) CGRect box, seen;   // on the page
 @end
 
@@ -50,6 +51,9 @@ NSString *SRWebNode(id element) {
 NSString *SRWebDOMID(id element) {
   return [element isKindOfClass:SRWebElement.class] ? [(SRWebElement *)element domID] : nil;
 }
+NSString *SRWebRole(id element) {
+  return [element isKindOfClass:SRWebElement.class] ? [(SRWebElement *)element role] : nil;
+}
 CGRect SRWebSeen(id element) {
   return [element onScreen:[element seen]];
 }
@@ -77,6 +81,7 @@ void SRWebRefresh(NSArray<UIView *> *webs, NSString *source, void (^done)(void))
       e.number = found[@"n"];
     }
     e.accessibilityLabel = found[@"name"];
+    e.role = found[@"role"];
     e.accessibilityValue = found[@"value"];
     e.accessibilityIdentifier = found[@"id"];
     e.domID = found[@"domId"];

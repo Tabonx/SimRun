@@ -28,6 +28,7 @@ BOOL SRTransitioning(void);
 // axweb.m: the elements of web views, which are in SRPageOf(webView) once their pages were asked with js/webpage.js.
 NSString *SRWebNode(id element);   // tells its DOM node from all others, also those of other pages; nil: it is on no page
 NSString *SRWebDOMID(id element);   // its `id` on the page, which its test ID can hide; nil: it is on no page
+NSString *SRWebRole(id element);   // as webpage.js has it; nil: it is on no page
 CGRect SRWebSeen(id element);   // the part of one on the screen that nothing it scrolls in cuts off
 void SRWebRefresh(NSArray<UIView *> *webViews, NSString *source, void (^done)(void));
 

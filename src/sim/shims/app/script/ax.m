@@ -201,6 +201,10 @@ static NSDictionary *SRGroupOf(id e, NSArray *groups, CGRect screen) {
 }
 
 static NSString *SRRoleOf(id e, UIAccessibilityTraits t, NSArray *groups) {
+  NSString *onPage = SRWebRole(e);
+  if (onPage) {
+    return onPage;
+  }
   if (t & kSRTraitTextEntry) {
     return t & UIAccessibilityTraitSearchField ? @"searchbox" : @"textbox";
   }
@@ -312,7 +316,11 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   }
   NSString *role = SRRoleOf(e, t, groups);
   NSString *value = [e accessibilityValue] ?: @"";
-  if ([role isEqual:@"switch"]) {
+  BOOL selected = (t & UIAccessibilityTraitSelected) != 0;
+  if ([role isEqual:@"radio"]) {
+    selected = [value isEqual:@"1"];
+    value = @"";
+  } else if ([role isEqual:@"switch"] || [role isEqual:@"checkbox"]) {
     value = [value isEqual:@"1"] ? @"on" : [value isEqual:@"0"] ? @"off" : value;
   }
   NSString *ident = [e respondsToSelector:@selector(accessibilityIdentifier)] ? [e accessibilityIdentifier] : nil;
@@ -327,7 +335,7 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   }
   NSString *ref = SRRefInRow(e, gRow);
   return @{ @"ref": ref, @"row": SRRowIn(gRow, ref), @"role": role, @"name": name, @"value": value, @"id": ident ?: @"", @"domId": SRWebDOMID(e) ?: ident ?: @"",
-            @"traits": SRTraitNames(t), @"selected": @((BOOL)((t & UIAccessibilityTraitSelected) != 0)),
+            @"traits": SRTraitNames(t), @"selected": @(selected),
             @"disabled": @((BOOL)((t & UIAccessibilityTraitNotEnabled) != 0)), @"focused": @(focused),
             @"frame": SRRect(f), @"visible": @(visible), @"visibleFrame": SRRect(visible ? vis : CGRectZero),
             @"tapPoint": visible ? @{ @"x": @(p.x), @"y": @(p.y) } : NSNull.null, @"groups": groups };
@@ -623,7 +631,8 @@ static UISlider *SRSliderOf(NSString *ref) {
 void SRInstallAXBindings(JSValue *native) {
   Class V = SRJSValueClass();
   JSValue *ax = [V valueWithNewObjectInContext:native.context];
-  ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"switch", @"slider", @"tab", @"key", @"element" ];
+  ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"switch", @"checkbox", @"radio", @"combobox", @"slider", @"progressbar",
+                    @"tab", @"key", @"element" ];
   ax[@"containers"] = @[ @"dialog", @"sheet", @"popover", @"menu", @"navigationBar", @"tabBar", @"toolbar", @"list", @"table", @"landmark", @"webView", @"group" ];
   // ensure(): turn on UIKit's accessibility support if it isn't yet; true if UIKit goes on loading it in the background
   ax[@"ensure"] = ^BOOL(void) {

@@ -86,13 +86,14 @@ const read = (n, act, ...more) => {
   const tidy = s => (s ?? '').replace(/\s+/g, ' ').trim();
   const roles = { A: e => e.hasAttribute('href') && 'link', BUTTON: 'button', SUMMARY: 'button', SELECT: 'combobox', TEXTAREA: 'textbox',
                   H1: 'heading', H2: 'heading', H3: 'heading', H4: 'heading', H5: 'heading', H6: 'heading',
-                  IMG: e => e.alt !== '' && 'image', VIDEO: 'element', AUDIO: 'element',
+                  IMG: e => e.alt !== '' && 'image', VIDEO: 'element', AUDIO: 'element', PROGRESS: 'progressbar', METER: 'progressbar',
                   INPUT: e => ({ button: 'button', submit: 'button', reset: 'button', image: 'button', file: 'button', color: 'button',
                                  checkbox: 'checkbox', radio: 'radio', range: 'slider', search: 'searchbox', hidden: null })[e.type] ??
                                 (e.type === 'hidden' ? null : 'textbox') };
   const aria = { button: 'button', link: 'link', heading: 'heading', img: 'image', image: 'image', textbox: 'textbox', searchbox: 'searchbox',
                  switch: 'switch', checkbox: 'checkbox', radio: 'radio', menuitemcheckbox: 'checkbox', slider: 'slider', spinbutton: 'textbox',
-                 combobox: 'combobox', tab: 'tab', menuitem: 'button', option: 'button' };
+                 combobox: 'combobox', tab: 'tab', menuitem: 'button', option: 'button', menuitemradio: 'radio',
+                 progressbar: 'progressbar', meter: 'progressbar' };
   const roleOf = e => {
     const explicit = aria[e.getAttribute('role')];
     if (explicit) {
@@ -139,6 +140,9 @@ const read = (n, act, ...more) => {
     }
     if (role === 'textbox' || role === 'searchbox') {
       return e.type === 'password' ? '•'.repeat(e.value.length) : e.value ?? e.innerText;
+    }
+    if (role === 'progressbar') {
+      return e.getAttribute('aria-valuetext') ?? e.getAttribute('value') ?? e.getAttribute('aria-valuenow') ?? '';
     }
     return role === 'slider' ? String(e.value ?? e.getAttribute('aria-valuenow') ?? '') : '';
   };
