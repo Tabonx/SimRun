@@ -182,6 +182,7 @@ with `sleep`: `await expect.poll(() => app.getByRole("row").count()).toBeGreater
 | `app.settings()` | What is set, as an object. |
 | `app.waitForIdle({ quiet = 100, timeout = 2000 })` | Waits until no frame has been drawn, and no request it can see been under way, for `quiet` ms. Returns false if that didn't happen within `timeout`, as on a screen that never stands still. |
 | `await app.screenshot({ path, clip, scale })` | Saves the screen, or the part `clip: { x, y, width, height }` of it in points, as a PNG once it has settled. `scale: 1` makes a pixel a point. A relative path starts at the folder where `skyroom` runs. |
+| `await app.audit()` | What is surely wrong on the screen, an array of lines with locators: [look.md](look.md). |
 | `app.screen()` | `{ width, height, scale }`, in points. |
 | `app.setDefaultTimeout(ms)` | Sets the timeout for actions, `waitFor` and `expect`. |
 | `await app.ax.elements({ all })` | The elements as records, on screen only unless `all` is set. |

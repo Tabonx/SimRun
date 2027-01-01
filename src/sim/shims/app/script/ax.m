@@ -676,6 +676,9 @@ void SRInstallAXBindings(JSValue *native) {
     id e = SRElementFor(ref);
     return SRToJS(e ? SRTapPoint(e) : nil);
   };
+  ax[@"touchSize"] = ^JSValue *(NSString *ref, double most) {
+    return SRToJS(SRTouchSize(SRElementFor(ref), most));
+  };
   // scrollIntoView(ref, again): false if the element is gone or nothing could scroll it
   ax[@"scrollIntoView"] = ^BOOL(NSString *ref, BOOL again) {
     id e = SRElementFor(ref);

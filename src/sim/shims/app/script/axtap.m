@@ -228,6 +228,26 @@ NSDictionary *SRTapPoint(id e) {
   return @{ @"covered": cover };
 }
 
+// How wide and high a UIKit control reacts to touches through the point where it takes them, as far as `most` on each side. Its frame
+// doesn't tell: a bar button reacts all around it. nil if it isn't one: SwiftUI takes touches 15 points around a button.
+NSDictionary *SRTouchSize(id e, CGFloat most) {
+  NSDictionary *tap = [e isKindOfClass:UIControl.class] ? SRTapPoint(e) : nil;
+  BOOL (^takes)(CGFloat, CGFloat) = ^(CGFloat dx, CGFloat dy) {
+    return [SRViewTouchedAt(CGPointMake([tap[@"x"] doubleValue] + dx, [tap[@"y"] doubleValue] + dy)) isDescendantOfView:e];
+  };
+  if (!tap[@"x"] || !takes(0, 0)) {   // what it is on takes them for one that is only for show
+    return nil;
+  }
+  CGFloat (^reach)(CGFloat, CGFloat) = ^(CGFloat dx, CGFloat dy) {
+    CGFloat i = 0;
+    while (i < most && takes(dx * (i + 1), dy * (i + 1))) {
+      i++;
+    }
+    return i;
+  };
+  return @{ @"width": @(reach(-1, 0) + reach(1, 0) + 1), @"height": @(reach(0, -1) + reach(0, 1) + 1) };
+}
+
 static BOOL SRInTransition(UIViewController *vc, NSHashTable *seen) {
   if (!vc || [seen containsObject:vc]) {   // in SpringBoard one can be presented by its own child
     return NO;

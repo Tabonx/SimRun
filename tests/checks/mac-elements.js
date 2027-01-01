@@ -1,5 +1,5 @@
 // check: app=MacTest timeout=180 any-runtime macos
-// check: covers=src/mac/ax.m,src/mac/menus.m,src/mac/ui.m,src/mac/ticks.m,src/mac/hide.m,src/mac/platform.m,src/script/refs.m,src/script/js/,tests/apps/mactest/
+// check: covers=src/mac/ax.m,src/mac/menus.m,src/mac/ui.m,src/mac/ticks.m,src/mac/hide.m,src/mac/platform.m,src/script/refs.m,src/script/js/,src/host/skyroomd/inspector/texts.,tests/apps/mactest/
 // What a script sees of a macOS app: whole snapshots of its screens (tests/apps/mactest/Screens.swift), its menu bar, and what isn't there.
 
 const probe = (method, ...args) => objc.send('Probe', method, ...args);
@@ -248,6 +248,20 @@ window "General" (key):
     tab "Advanced"
   checkbox "Flag" value="off"`);
 await open('putAway::', 'General', 'close');
+
+// ---- what is wrong in SwiftUI and AppKit, and nothing in what only looks so
+await open('audit');
+const faint = name => `app.getByRole('text', { name: '${name}' }) has a text with the contrast 1.5, `;
+const mistakes = await app.audit();
+expect(mistakes.map(line => line.replace(/#\w+ on .*/, ''))).toEqual([
+  faint('Faint label'),
+  'app.getByRole(\'button\', { name: \'Send a reminder\' }) has a title that doesn\'t fit, it is cut with "…"',
+  "app.getByRole('button').nth(1) has no name for VoiceOver",
+  "app.getByRole('button').nth(2) has no name for VoiceOver",
+  faint('Paid yesterday'),
+  'app.getByRole(\'button\', { name: \'Archive all of them\' }) has a title that doesn\'t fit, it is cut with "…"',
+]);
+await open('putAway::', 'Audit', 'close');
 
 // ---- AppKit alone
 await open('appKit');

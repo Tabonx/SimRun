@@ -34,7 +34,7 @@ JSValue *SRToJS(id object);
 - (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags emit:(void (^)(uint32_t kind, NSString *text))emit;
 - (void)start;
 - (void)cancel:(NSString *)reason;
-- (void)answer:(NSString *)json;   // SkyRoom's, to SR_SCRIPT_SCREENSHOT; any thread
+- (void)answer:(NSString *)json;   // SkyRoom's, to SR_SCRIPT_ASK; any thread
 @end
 
 // script.m: tells SkyRoom, whose port is `host`, where to send scripts, and runs them. NO without a host.

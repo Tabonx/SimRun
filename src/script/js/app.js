@@ -3,6 +3,10 @@
 
 const { locators, waitForIdle, defaults } = internal;
 
+internal.ask = (action, what) => new Promise((resolve, reject) => {
+  native.ask(what, answer => answer.error ? reject(new Error(`${action}: ${answer.error}`)) : resolve(answer));
+});
+
 internal.screenshot = async ({ path, clip, scale, ...rest } = {}) => {
   const part = clip && [clip.x, clip.y, clip.width, clip.height];
   if (typeof path !== 'string' || Object.keys(rest).length || (clip !== undefined && !part?.every(Number.isFinite)) || (scale !== undefined && !(Number.isFinite(scale) && scale > 0))) {
@@ -12,9 +16,7 @@ internal.screenshot = async ({ path, clip, scale, ...rest } = {}) => {
     internal.run.warnings.push(`the screen hadn't come to rest when ${path} was taken`);
   }
   const options = { ...(part && { clip: `{{${part[0]}, ${part[1]}}, {${part[2]}, ${part[3]}}}` }), ...(scale && { scale }) };
-  return new Promise((resolve, reject) => {
-    native.screenshot(path, options, (saved, error) => error ? reject(new Error(`screenshot: ${error}`)) : resolve(saved));
-  });
+  return (await internal.ask('screenshot', { path, ...options })).path;
 };
 
 const app = Object.freeze(internal.named(internal.trackAll({
@@ -99,6 +101,8 @@ const app = Object.freeze(internal.named(internal.trackAll({
   // screenshot({ path, clip, scale }): the screen once it has settled, or the part { x, y, width, height } of it, into a PNG
   // with `scale` pixels per point; a relative path is relative to skyroom's directory
   screenshot: options => internal.screenshot(options),
+  // audit(): what is surely wrong with what is on the screen, a line for each, [] if nothing is (audit.js)
+  audit: () => internal.audit(),
   // the screen in points: { width, height, scale }
   screen: () => native.ui.screen(),
   // how long actions, waitFor and expect wait (ms; 5000 to start with)

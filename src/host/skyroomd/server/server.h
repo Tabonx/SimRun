@@ -56,6 +56,7 @@
 #include "interface/shared.h"
 #include "inspector/layermirror.h"
 #include "inspector/layerscene.h"
+#include "inspector/texts.h"
 #include "simns_proto.h"
 #include "skyroomd_proto.h"
 #include "sim2host/gpuhost.h"

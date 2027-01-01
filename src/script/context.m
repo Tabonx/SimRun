@@ -28,6 +28,7 @@ static const struct {
   { "clock.js", clock_js, &clock_js_len },
   { "network.js", network_js, &network_js_len },
   { "springboard.js", springboard_js, &springboard_js_len },
+  { "audit.js", audit_js, &audit_js_len },
   { "app.js", app_js, &app_js_len },
   { "system.js", system_js, &system_js_len },
   { "web.js", web_js, &web_js_len },
@@ -46,7 +47,7 @@ static const double kMaxSliceMS = 10000;
 // awaits what `body` settles runs in here too. Nothing happens once the script has been cancelled.
 - (void)perform:(void (^)(void))body;
 - (BOOL)shouldStop;
-- (void)screenshotTo:(NSString *)path as:(NSDictionary *)options then:(JSValue *)done;
+- (void)ask:(NSDictionary *)what then:(JSValue *)done;
 @end
 
 void (^SRScriptScope(void))(dispatch_block_t body) {
@@ -150,8 +151,8 @@ static JSContext *SRContext(void) {
   JSValue *native = [V valueWithNewObjectInContext:ctx], *internal = [V valueWithNewObjectInContext:ctx];
   SRInstallObjCBindings(native);
   SRInstallClockBindings(native);
-  native[@"screenshot"] = ^(NSString *path, NSDictionary *options, JSValue *done) {
-    [gScript screenshotTo:path as:options then:done];
+  native[@"ask"] = ^(NSDictionary *what, JSValue *done) {
+    [gScript ask:what then:done];
   };
   SRInstallPlatformBindings(native);
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
@@ -196,20 +197,19 @@ static JSContext *SRContext(void) {
   return self;
 }
 
-// done(path, error)
-- (void)screenshotTo:(NSString *)path as:(NSDictionary *)options then:(JSValue *)done {
+// done(answer), as protocol.h describes it for SR_SCRIPT_ASK
+- (void)ask:(NSDictionary *)what then:(JSValue *)done {
   if (_ended) {   // so has the channel that carries the request
-    [done callWithArguments:@[ @"", @"the script has finished" ]];
+    [done callWithArguments:@[ @{ @"error": @"the script has finished" } ]];
     return;
   }
   _asked = _asked ?: [NSMutableArray array];
   [_asked addObject:^(NSDictionary *answer) {
-    [done callWithArguments:@[ answer[@"path"] ?: @"", answer[@"error"] ?: @"" ]];
+    [done callWithArguments:@[ answer ]];
   }];
-  NSMutableDictionary *picture = [options mutableCopy];
-  [picture addEntriesFromDictionary:@{ @"id": @(_asked.count - 1), @"path": path }];
-  NSData *ask = [NSJSONSerialization dataWithJSONObject:picture options:0 error:nil];
-  _emit(SR_SCRIPT_SCREENSHOT, [[NSString alloc] initWithData:ask encoding:NSUTF8StringEncoding]);
+  NSMutableDictionary *ask = [what mutableCopy];
+  ask[@"id"] = @(_asked.count - 1);
+  _emit(SR_SCRIPT_ASK, [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:ask options:0 error:nil] encoding:NSUTF8StringEncoding]);
 }
 - (void)answer:(NSString *)json {
   NSDictionary *answer = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
