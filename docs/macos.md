@@ -74,7 +74,8 @@ Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `pic
   as an `NSBrowser`, what AppKit makes anew has other refs at each look.
 - **Pictures:** `SLSHWCaptureWindowListInRect` gives what the window server has composed, Liquid Glass included, without the shadows of windows but an alert's.
   Gray is what no window covers. If there is no picture, an error says why. The app's main thread isn't needed.
-  The picture has all of a window that reaches over the edge of the display, but there is none while no window reaches onto one.
+  The picture has all of a window that reaches over the edge of the display. While no window reaches onto one, some Macs still
+  give a picture and others an error, and a film has no new picture from that time.
 - **Films:** macOS's recording APIs need a permission and show that they record. So the server asks the app up to 60 times a second for what the
   window server has composed (`SR_MSG_WINDOWS`), and gets the `IOSurface` itself. The app draws nothing for it, which costs it about 2 % of a core.
   A film has one size, its windows don't: when they no longer fit, `recorder.m` begins a new part with more room, and joins the parts in the end.
