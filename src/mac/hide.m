@@ -129,7 +129,46 @@ SR_LEAVE_OUT(_SLPSSetFrontProcessWithOptions)
 SR_LEAVE_OUT(SLSSetFrontProcessWithInfo)
 SR_INTERPOSE(SRNothing, TransformProcessType)
 
+// The window server tells AppKit which windows can be seen, but of none that is in a space of no display. In a window that can't be seen a web page
+// stands still, and it and a map lose what they have drawn. So here every open window can be.
+@interface NSWindow (SROcclusion)
+- (void)_setOcclusionStateIsVisible:(BOOL)visible;
+@end
+static BOOL gSeen;
+static void TellWhatIsSeen(void) {
+  BOOL seen = NO;
+  for (NSWindow *window in NSApp.windows) {
+    seen = seen || window.visible;
+    if (window.visible != !!(window.occlusionState & NSWindowOcclusionStateVisible)) {
+      [window _setOcclusionStateIsVisible:window.visible];
+    }
+  }
+  if (gSeen != seen) {
+    gSeen = seen;
+    [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeOcclusionStateNotification object:NSApp];
+  }
+}
+static void ShowToApp(void) {
+  if (!SRMethod(NSWindow.class, @selector(_setOcclusionStateIsVisible:), "v@?@B")) {
+    return;
+  }
+  SEL show = sel_registerName("_setVisible:");
+  SRForward(NSWindow.class, show, set, void (*)(id, SEL, BOOL), ^(NSWindow *window, BOOL visible) {
+    BOOL changes = window.visible != visible;
+    set(window, show, visible);
+    if (changes) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        TellWhatIsSeen();
+      });
+    }
+  });
+  SRForward(NSApplication.class, @selector(occlusionState), state, NSApplicationOcclusionState (*)(id, SEL), ^NSApplicationOcclusionState(NSApplication *app) {
+    return state(app, @selector(occlusionState)) | (gSeen ? NSApplicationOcclusionStateVisible : 0);
+  });
+}
+
 void SRMacHide(void) {
+  ShowToApp();
   [(NSMutableDictionary *)NSBundle.mainBundle.infoDictionary setValue:@"1" forKey:@"LSUIElement"];
   // nobody sees windows open and close, and each time the app would be idle later
   [NSUserDefaults.standardUserDefaults registerDefaults:@{ @"NSAutomaticWindowAnimationsEnabled": @NO }];

@@ -35,11 +35,24 @@ CGRect SRPageBox(NSDictionary *box) {
   return CGRectMake([box[@"x"] doubleValue], [box[@"y"] doubleValue], [box[@"width"] doubleValue], [box[@"height"] doubleValue]);
 }
 
+// A page can be read before it is drawn: on iOS before the web view zooms to it, on a Mac long before, but only the first time.
 static void WhenDrawn(id web, dispatch_block_t then) {
-#if TARGET_OS_IPHONE   // a page that has just loaded is laid out before the web view zooms to it
+#if TARGET_OS_IPHONE
   [web _doAfterNextPresentationUpdate:then];
-#else                  // a Mac whose displays sleep may draw nothing
-  then();
+#else
+  if (SRPageOf(web).answer) {
+    then();
+    return;
+  }
+  __block BOOL over = NO;
+  dispatch_block_t once = ^{
+    if (!over) {
+      over = YES;
+      then();
+    }
+  };
+  [web _doAfterNextPresentationUpdate:once];
+  SRScriptAfterReal(500, once);   // one that waits for its style sheet isn't drawn, but has elements
 #endif
 }
 

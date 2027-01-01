@@ -51,8 +51,8 @@ static BOOL Animates(CALayer *layer) {
 }
 
 void SRMacInstallUI(JSValue *ui) {
-  // changeCount(): grows with each change that the app has sent to the window server, and while an animation runs there. What other
-  // processes draw, as those of WebKit do, isn't in it.
+  // changeCount(): grows with each change that the app has sent to the window server, and while an animation runs there. Those of
+  // a web page are in it.
   ui[@"changeCount"] = ^double(void) {
     static double frames;
     double commits = 0;

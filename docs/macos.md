@@ -31,6 +31,8 @@ appears.
   window in also puts it back.
 - The window server puts a window that comes to the front below the last one that did in the app the user is in, for as long as that one
   is there. A window of the hidden app that is above both would stay in front. So `hide.m` orders it without that condition.
+- The window server tells AppKit which windows can be seen (`occlusionState`), but of none in the hidden space. WebKit and MapKit would stop
+  there, and a few seconds later the window server would have nothing left of a page or a map. So `hide.m` tells AppKit that each open window can be seen.
 - `SLSCopySpacesForWindows` names only spaces of displays. Whether a window is in the hidden one, only
   `SLSCopyWindowsWithOptionsAndTags` tells.
 - The Dock makes a window full screen. It puts it into a new space on the display, whatever the app itself may do, so the sandbox
@@ -77,7 +79,7 @@ Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `pic
   The encoder takes no more than some 35 million pixels, the room for the next part included. So a film leaves out the windows that are on
   no display. When the others need more, it has only what the displays show, and warns if that leaves something out.
 - **Idle:** the app is idle once `commitId` of its `CAContext`s stands still and no layer has a running animation. The blinking text
-  cursor doesn't count. What another process draws, such as a web page, isn't in it.
+  cursor doesn't count. A web page that keeps moving keeps the app busy, as an animation of its own does.
   Windows open and close without their animation, for the library turns off the default `NSAutomaticWindowAnimationsEnabled`.
 - **Appearance:** `_HIMenuBarSetAppearanceOverride` is HIToolbox's own switch for one process. AppKit asks HIToolbox for the appearance of the
   Mac, so nothing in the app is set. The library tells the app of a change, as the notification for it doesn't come.

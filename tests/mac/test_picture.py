@@ -311,6 +311,33 @@ class PictureTest(WindowTest):
         self.open("Inbox", "'openWindow:', 'library'")
         self.assertIn("jpeg", self.preview(200, since=reply["drawn"]))
 
+    def test_a_web_page_that_stays_open(self):
+        opened, page, closed = self.script("""
+            const make = (name, ...init) => objc.send(objc.send(name, 'alloc'), ...init), nsapp = objc.send('NSApplication', 'sharedApplication');
+            const window = make('NSWindow', 'initWithContentRect:styleMask:backing:defer:', { x: 100, y: 100, width: 300, height: 200 }, 1, 2, false);
+            objc.send(window, 'setReleasedWhenClosed:', false);
+            const view = make('WKWebView', 'initWithFrame:configuration:', { x: 0, y: 0, width: 300, height: 200 }, make('WKWebViewConfiguration', 'init'));
+            objc.send(window, 'setTitle:', 'Page');
+            objc.send(window, 'setContentView:', view);
+            const seen = () => [window, nsapp].map(o => Boolean(objc.send(o, 'occlusionState') & 2));
+            const open = async () => { objc.send(window, 'makeKeyAndOrderFront:', null); await app.waitForIdle(); return seen(); };
+            await open(); objc.send(window, 'orderOut:', null); await app.waitForIdle(); const closed = seen()[0], opened = await open();
+            objc.send(view, 'loadHTMLString:baseURL:', `<body style="background: rgb(0, 160, 0)"><script>
+              frames = 0; (function next() { frames++; requestAnimationFrame(next); })()</script>`, null);
+            await sleep(5000);
+            return [opened, await web.evaluate('[document.visibilityState, frames > 60]'), closed]""")
+        self.addCleanup(self.script, "probe('putAway::', 'Page', 'close'); await app.waitForIdle({ timeout: 10000 })")
+        self.assertEqual((opened, page, closed), ([True, True], ["visible", True], False))
+        picture, _, _ = self.picture()
+        with open(self.path + ".jpeg", "wb") as f:
+            f.write(self.preview(200)["jpeg"])
+        preview = Picture(self.path + ".jpeg")
+        _, (width, height), stills = self.film("await sleep(500)")
+        green = (0, 160, 0)
+        for name, color in (("picture", picture.at(picture.width / 2, picture.height / 2)), ("preview", preview.at(preview.width / 2, 100)),
+                            ("film", stills[-1](width / 2, height / 2))):
+            self.assertLess(far(color, green), 60, name)
+
     def test_nothing_to_see(self):
         with self.subTest("hidden"):
             self.script("probe('appKit'); probe('putAway::', '', 'hide')")
