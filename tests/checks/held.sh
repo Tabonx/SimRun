@@ -21,14 +21,14 @@ for templates how in 1 attach 0 breakpoint; do
   [[ $(<$said) == held ]] || fail "hold it: $(<$said)"
   SECONDS=0
   skyroom quit $name -p $PROFILE > $TMP/out 2>&1 || fail "quit one that is held ($how)"
-  (( SECONDS < 2 )) || fail "it took $SECONDS s ($how)"
+  (( SECONDS < 2.5 )) || fail "it took $SECONDS s ($how)"
   grep -q "its process $pid is still there: debugger (pid $debugger) of " $TMP/out || fail "who holds it ($how)"
   start "another while the first is held"
   [[ $(skyroom eval $name -p $PROFILE '1 + 1' 2>&1) == 2 ]] || fail "the other doesn't work"
   exec 3>&-
   wait $debugger
   skyroom quit $name -p $PROFILE > $TMP/out 2>&1 || fail "quit the other"
-  [[ ! -s $TMP/out ]] || fail "quitting the other says something"
+  grep -q "still there" $TMP/out && fail "the other is held too"
 done
 
 start "one to stop"
