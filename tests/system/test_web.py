@@ -1,4 +1,5 @@
 """Signing in on the web (ASWebAuthenticationSession) against a server here, SFSafariViewController, and scripts' `web`."""
+import json
 import plistlib
 import socket
 import struct
@@ -94,6 +95,29 @@ class Page(AppTest):
             await app.getByRole('textbox', { name: 'Bio' }).fill('');
             return web.evaluate(() => [...document.body.children].map(e => e.value ?? e.textContent).join())""")
         self.assertEqual(values, "new,,new")
+
+    def test_names_through_slots_and_shadows(self):
+        parts = {"button": "<button><span hidden>Busy</span><i style='visibility: hidden'><slot name=tip></slot></i><slot name=icon></slot><slot>Default</slot></button>", "nested": "<my-button><slot></slot></my-button>",
+                 "link": "<a href='#a'><slot></slot></a>", "field": "<label style='display: block'><slot></slot><input></label>", "heading": "<h2><slot></slot></h2>",
+                 "word": "<b>in a shadow</b>", "drawing": "<svg width=9 height=9><slot></slot></svg>"}
+        body = """<my-button>Save<br>all<b slot=tip>Tip</b></my-button> <my-button></my-button> <my-button><i slot=icon>!</i>Del<em>ete</em></my-button>
+            <my-button><img alt=Close width=9 height=9></my-button> <my-nested>Nested</my-nested> <my-link>More</my-link> <my-field>Email</my-field>
+            <my-heading>Title</my-heading> <my-heading><a href="#b">Linked</a></my-heading> <button><div>Row</div><my-word></my-word></button>
+            <label style="display: block"><select style="display: block"><option>Small<option>Large</select>Size</label>
+            <label for=hidden hidden>Search</label><input id=hidden> <my-drawing></my-drawing>"""
+        found = self.show(body, f"""await web.evaluate(parts => {{
+              for (const [name, html] of Object.entries(parts)) {{
+                customElements.define(`my-${{name}}`, class extends HTMLElement {{
+                  constructor() {{ super(); this.attachShadow({{ mode: 'open' }}).innerHTML = html; }}
+                }});
+              }}
+            }}, {json.dumps(parts)});
+            const names = [];
+            for (const role of ['button', 'link', 'textbox', 'heading']) {{
+              for (const e of await app.getByRole('webView').getByRole(role).all()) {{ names.push(`${{role}} ${{(await e.info()).name}}`); }}
+            }}
+            return names.join()""")
+        self.assertEqual(found, "button Save all,button Default,button !Delete,button Close,button Nested,button Row in a shadow,button Size,link More,link Linked,textbox Email,textbox Search,heading Title")
 
     def test_fill_right_after_another_field(self):
         problems = self.show("<input aria-label=Name><textarea aria-label=Bio></textarea><div contenteditable aria-label=Note>old</div>", """

@@ -85,12 +85,31 @@ const read = (n, act, ...more) => {
     const r = roles[e.tagName];
     return typeof r === 'function' ? r(e) : r;
   };
+  // what is drawn in it: a slot has what was put into it, a host its shadow
+  const inside = e => {
+    const put = e.assignedNodes?.() ?? [];
+    return [...(put.length ? put : (e.shadowRoot ?? e).childNodes)];
+  };
+  const findIn = (e, selector) => inside(e).flatMap(k => k.nodeType !== Node.ELEMENT_NODE ? [] : k.matches(selector) ? [k] : findIn(k, selector) ?? [])[0];
+  const textOf = e => {
+    if (![e, ...e.querySelectorAll('*')].some(k => k.assignedNodes || k.shadowRoot)) {   // which innerText leaves out
+      return e.innerText ?? '';
+    }
+    const shown = getComputedStyle(e).visibility === 'visible';
+    return inside(e).map(k => {
+      if (k.nodeType !== Node.ELEMENT_NODE) {
+        return shown && k.nodeType === Node.TEXT_NODE ? k.data : '';
+      }
+      const { display } = getComputedStyle(k), apart = /^(inline|contents)/.test(display) && k.localName !== 'br' ? '' : ' ';
+      return display === 'none' ? '' : apart + textOf(k) + apart;
+    }).join('');
+  };
   const nameOf = (e, role) => {
     const by = (e.getAttribute('aria-labelledby') ?? '').split(/\s+/).map(id => id && e.getRootNode().getElementById?.(id)?.textContent);
     const field = role === 'textbox' || role === 'searchbox';
-    return tidy(by.join(' ')) || tidy(e.getAttribute('aria-label')) || tidy(e.alt) || tidy([...(e.labels ?? [])].map(l => l.innerText.replace(e.innerText, '')).join(' ')) ||
+    return tidy(by.join(' ')) || tidy(e.getAttribute('aria-label')) || tidy(e.alt) || tidy([...(e.labels ?? [])].map(l => tidy(textOf(l)).replace(tidy(textOf(e)), '')).join(' ')) ||
            (e.tagName === 'INPUT' && role === 'button' ? tidy(e.value) || tidy(e.type) : '') ||
-           (field || e.tagName === 'SELECT' ? tidy(e.placeholder) : tidy(e.innerText) || tidy(e.querySelector?.('[alt]')?.alt)) || tidy(e.title);
+           (field || e.tagName === 'SELECT' ? tidy(e.placeholder) : tidy(textOf(e)) || tidy(findIn(e, '[alt]')?.alt)) || tidy(e.title);
   };
   const valueOf = (e, role) => {
     if (['switch', 'checkbox', 'radio'].includes(role)) {
@@ -143,7 +162,7 @@ const read = (n, act, ...more) => {
     at = style.position === 'fixed' ? { ...at, clip: at.frame } : style.position === 'absolute' ? { ...at, clip: at.placed } : at;
     if (style.visibility === 'visible') {
       const role = roleOf(e);
-      if (role && !(role === 'heading' && e.querySelector('a[href], button, input'))) {
+      if (role && !(role === 'heading' && findIn(e, 'a[href], button, input'))) {
         const pressed = e.getAttribute('aria-selected') ?? e.getAttribute('aria-pressed') ?? e.getAttribute('aria-current');
         add(e, role, e.getBoundingClientRect(), at, { name: nameOf(e, role), value: valueOf(e, role), id: e.id, picks: /^(date|datetime-local|month|time|week)$/.test(e.type),
           selected: !!pressed && pressed !== 'false', disabled: e.disabled === true || e.getAttribute('aria-disabled') === 'true',
@@ -165,11 +184,7 @@ const read = (n, act, ...more) => {
     if (style.position !== 'static' || style.transform !== 'none') {
       at = { ...at, placed: at.clip };
     }
-    if (e.tagName === 'SLOT' && e.assignedNodes().length) {
-      e.assignedNodes().forEach(k => visit(k, at));
-    } else {
-      (e.shadowRoot ?? e).childNodes.forEach(k => visit(k, at));
-    }
+    inside(e).forEach(k => visit(k, at));
   };
   if (document.body) {
     const all = { x: -1e7, y: -1e7, width: 2e7, height: 2e7 };
