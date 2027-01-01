@@ -32,6 +32,9 @@ launch at 5, 10, 15 or 20 s. The caret doesn't blink, and SwiftUI draws on the m
 
 `DETERMINISM_VERBOSE=1` logs why the app isn't at rest, `2` each step. Two such logs show where two runs part.
 
+A wait that shows nowhere, as for a lock, can be forced with `poll`. Not with `usleep`: the clock knows of a sleep under a second
+and waits for it.
+
 ### On a clock that jumps
 
 All is as on the Mac's clock, but while a script waits, no thread runs and no answer is awaited, the clock goes to the next timer

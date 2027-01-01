@@ -155,7 +155,7 @@ static NSDictionary *RunXcodebuild(SRRecording *recording) {
   NSArray<NSDictionary *> *diagnostics = DiagnosticsIn(said);
   BOOL explained = [[diagnostics valueForKey:@"kind"] containsObject:@"error"];
   return @{ @"status" : @(status != 0), @"diagnostics" : diagnostics, @"log" : log,
-            @"failed" : status && !explained ? @[ [LogTail(log, 30) componentsJoinedByString:@"\n"] ] : @[] };
+            @"failed" : status && !explained ? @[ [LogTail(log, 30, NULL) componentsJoinedByString:@"\n"] ] : @[] };
 }
 
 // ---------------------------------------------------------------- the command

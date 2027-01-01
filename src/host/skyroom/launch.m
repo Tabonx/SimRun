@@ -239,17 +239,28 @@ const Command RelaunchCommand = {
 };
 
 // ---------------------------------------------------------------- logs
-NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines) {
-  NSFileHandle *f = [NSFileHandle fileHandleForReadingAtPath:path];
-  unsigned long long size = [f seekToEndOfFile], most = 1 << 20;
-  [f seekToFileOffset:size > most ? size - most : 0];
-  NSData *d = [f readDataToEndOfFile] ?: [NSData data];
+NSArray<NSString *> *LogTail(NSString *path, NSUInteger lines, NSUInteger *before) {
+  NSData *log = [NSData dataWithContentsOfFile:path] ?: NSData.data;
+  const char *start = log.bytes, *from = start + log.length;
+  for (NSUInteger i = 0; i < lines && from > start; i++) {
+    from--;
+    while (from > start && from[-1] != '\n') {
+      from--;
+    }
+  }
+  if (before) {
+    *before = 0;
+    for (const char *p = start; p < from; p++) {
+      *before += *p == '\n';
+    }
+  }
+  NSData *d = [log subdataWithRange:NSMakeRange((NSUInteger)(from - start), log.length - (NSUInteger)(from - start))];
   NSString *text = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] ?: [[NSString alloc] initWithData:d encoding:NSISOLatin1StringEncoding];
   NSMutableArray *all = [[text componentsSeparatedByString:@"\n"] mutableCopy];
   if (![all.lastObject length]) {
     [all removeLastObject];
   }
-  return all.count > lines ? [all subarrayWithRange:NSMakeRange(all.count - lines, lines)] : all;
+  return all;
 }
 
 static int Logs(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
@@ -276,13 +287,18 @@ static int Logs(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
     execl("/usr/bin/tail", "tail", "-n", lines.UTF8String, "-F", path.fileSystemRepresentation, (char *)NULL);
     return Fail(@"cannot run tail: %s", strerror(errno));
   }
-  NSArray *tail = LogTail(path, (NSUInteger)MAX(lines.integerValue, 0));
+  NSUInteger before;
+  NSArray *tail = LogTail(path, (NSUInteger)MAX(lines.integerValue, 0), &before);
   if (gJSON) {
     NSMutableDictionary *out = [@{ @"log": path, @"lines": tail } mutableCopy];
+    out[@"before"] = before ? @(before) : nil;
     out[@"app"] = app ? AppJSON(app) : nil;
     out[@"exit"] = app[@"exit"] ? ExitJSON(app[@"exit"]) : nil;
     PrintJSON(out);
     return kOK;
+  }
+  if (before) {
+    fprintf(stderr, "skyroom: earlier lines left out: %lu, -n %lu shows all\n", before, before + tail.count);
   }
   for (NSString *line in tail) {
     Print(line);

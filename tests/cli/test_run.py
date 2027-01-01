@@ -98,6 +98,20 @@ class Launching(unittest.TestCase):
         launch(FAIL_TEST)
         self.assertEqual(skyroom("logs", "FailTest").stdout, "FailTest: \n")
 
+    def test_logs_tell_what_they_leave_out(self):
+        launch(FAIL_TEST)
+        reply = skyroom_json("logs", "FailTest")[1]
+        self.assertNotIn("before", reply)
+        lines = reply["lines"] + [f"{i} žluťoučký kůň " + "x" * 80 for i in range(20000)]
+        with open(reply["log"], "a") as log:
+            log.writelines(line + "\n" for line in lines[1:])
+        done = skyroom("logs", "FailTest")
+        self.assertEqual(done.stdout.splitlines(), lines[-100:])
+        self.assertEqual(done.stderr, "skyroom: earlier lines left out: 19901, -n 20001 shows all\n")
+        self.assertEqual(skyroom_json("logs", "FailTest", "-n", "0")[1]["before"], 20001)
+        done = skyroom("logs", "FailTest", "-n", "20001")
+        self.assertEqual((done.stdout.splitlines(), done.stderr), (lines, ""))
+
     def test_says_that_options_go_before_the_app(self):
         done = skyroom("run", "--headless", "--mute", FAIL_TEST, "exit", "--detach", "-p", "other", "-x")
         for option, warned in (("--detach", True), ("-p", True), ("-x", False)):

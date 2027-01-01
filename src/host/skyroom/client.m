@@ -44,7 +44,7 @@ int Fail(NSString *fmt, ...) {
 // The log of an app that is gone; one that is still running has a pid, and its log can be read any time.
 static NSArray<NSString *> *LastWords(NSDictionary *error) {
   BOOL quit = [error[@"exit"][@"reason"] hasPrefix:@"was quit"];
-  return error[@"log"] && !error[@"pid"] && !quit ? LogTail(error[@"log"], 40) : nil;
+  return error[@"log"] && !error[@"pid"] && !quit ? LogTail(error[@"log"], 40, NULL) : nil;
 }
 NSString *ErrorText(NSDictionary *error) {
   NSMutableString *s = [error[@"error"] mutableCopy];
