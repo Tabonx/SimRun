@@ -96,6 +96,29 @@ static id MakeIDESession(id delegate) {
   return session;
 }
 
+// waitForExistence and every other expectation of a predicate look once a second, first after a second. That is most of their time if what
+// they wait for is there by then. So they look ten times as often, but leave the app three times as long to itself as a look has taken, up
+// to XCTest's second: it answers on its main thread, and would get nothing else done.
+static void LookSooner(void) {
+  SEL look = @selector(_considerFulfilling);
+  Method method = SRMethod(NSClassFromString(@"XCTNSPredicateExpectation"), look, "v@:");
+  if (!method) {
+    return;
+  }
+  void (*original)(id, SEL) = (void *)method_getImplementation(method);
+  static const void *kNext = &kNext;
+  method_setImplementation(method, imp_implementationWithBlock(^(id self) {
+    double start = NSProcessInfo.processInfo.systemUptime;
+    if (start < [objc_getAssociatedObject(self, kNext) doubleValue]) {
+      return;
+    }
+    original(self, look);
+    double end = NSProcessInfo.processInfo.systemUptime;
+    objc_setAssociatedObject(self, kNext, @(end + MIN(3 * (end - start), 1)), OBJC_ASSOCIATION_RETAIN);
+  }));
+  [NSUserDefaults.standardUserDefaults registerDefaults:@{ @"XCTNSPredicateExpectationPollingIntervalDefault": @0.1 }];
+}
+
 __attribute__((constructor)) static void SRXCTestStart(void) {
   if (!SRTestPlan()) {
     return;
@@ -105,6 +128,8 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
   void (*alwaysSkip)(void) = dlsym(RTLD_DEFAULT, "SRClockAlwaysSkip");
   if (alwaysSkip) {
     alwaysSkip();
+  } else {
+    LookSooner();   // not where the second is skipped: a look costs more there
   }
   SREmit(@{ @"event": @"process", @"pid": @(getpid()) });
   setenv("XCTestSessionIdentifier", NSUUID.UUID.UUIDString.UTF8String, 1);

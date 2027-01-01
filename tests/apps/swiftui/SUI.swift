@@ -10,6 +10,8 @@ import SwiftUI
                 Wheels()
             } else if CommandLine.arguments.contains("-sliders") {
                 Sliders()
+            } else if CommandLine.arguments.contains("-busy") {
+                Busy()
             } else {
                 ContentView()
             }
@@ -97,6 +99,19 @@ struct Wheels: View {
             ForEach(1..<(page.rows + 1), id: \.self) { Text("After \($0)") }
         }
         .id("\(page.dates) \(page.rows)")
+    }
+}
+// A tap keeps it busy for a while, then it shows when it was done; -busy shows it.
+struct Busy: View {
+    @State var done: Date?
+    var body: some View {
+        Button("Work") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                Thread.sleep(forTimeInterval: 2.5)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { done = .now }
+            }
+        }
+        if let done { Text(verbatim: "\(done.timeIntervalSince1970)").accessibilityIdentifier("done") }
     }
 }
 // Each kind of slider, and the value it has set; -sliders shows them.

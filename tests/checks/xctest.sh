@@ -289,6 +289,7 @@ passed MacUITests/testQuits()
 passed MacUITests/testPopUpButton()
 passed MacUITests/testSheetAndAlert()
 passed MacUITests/testWindowWithAWebPage()
+passed MacUITests/testWaitsNoLongerThanItMust()
 passed MacUITests/testWhatIsCovered()" --only MacUITests $mac
 typeset -A why=(testDropOutsideOfTheApp "dragged something out of its windows, where" testMinimize "the app asked for minimizing a window, which"
   testScrollWithAMenuOpen "a menu is open, and" testHoverWithAMenuOpen "a menu is open, and" testSecondDisplay "takes pictures only of the first display"
@@ -324,7 +325,7 @@ ui() {
 if part ui-taps; then
 ui "taps and gestures" 1 --jobs 2 -- 'passed SUIUITests/testControlsAreThereOnceTheAppIs()' 'passed SUIUITests/testStepperCounts()' \
   'passed SUIUITests/testToggleSwitches()' 'passed SUIUITests/testRowOpensAndGoesBack()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
-  'failed SUIUITests/testFails()'
+  'passed SUIUITests/testWaitsNoLongerThanItMust()' 'failed SUIUITests/testFails()'
 fi
 
 if part ui-apps; then

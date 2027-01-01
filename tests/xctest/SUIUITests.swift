@@ -92,6 +92,22 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
+    func testWaitsNoLongerThanItMust() throws {
+        app.launchArguments = ["-busy"]
+        app.launch()
+        var start = Date()
+        XCTAssertTrue(app.buttons["Work"].waitForExistence(timeout: 5))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.9)
+        app.buttons["Work"].tap()
+        XCTAssertTrue(app.staticTexts["done"].waitForExistence(timeout: 20))
+        let found = Date().timeIntervalSince1970
+        XCTAssertLessThan(found - (try XCTUnwrap(Double(app.staticTexts["done"].label))), 1.6)
+        start = Date()
+        XCTAssertFalse(app.buttons["Nobody"].waitForExistence(timeout: 2))
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 2)
+    }
+
+    @MainActor
     func testRowOpensAndGoesBack() {
         XCTAssertTrue(app.staticTexts["Row 3"].isHittable)
         XCTAssertFalse(app.debugDescription.contains("{inf"))   // the frame of an element without one is zero

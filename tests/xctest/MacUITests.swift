@@ -245,6 +245,15 @@ final class MacUITests: XCTestCase {
     XCTAssertTrue(app.windows["Web"].debugDescription.contains("a web page, which"))
     open("Input")
   }
+  func testWaitsNoLongerThanItMust() {
+    let window = app.windows["MacTest"]
+    var start = Date()
+    XCTAssertTrue(window.waitForExistence(timeout: 5))
+    XCTAssertLessThan(Date().timeIntervalSince(start), 0.9)
+    start = Date()
+    XCTAssertFalse(window.buttons["Nobody"].waitForExistence(timeout: 2))
+    XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 2)
+  }
   func testWhatIsCovered() {
     open("Covered")
     let window = app.windows["Covered"], below = window.buttons["Below"]

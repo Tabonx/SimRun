@@ -65,6 +65,9 @@ serves the runner over it.
 - **The app's end of the socket pair** stays open in the runner until the app answers. macOS shuts down a Unix socket whose only
   reference is a message on its way, as soon as any process closes another Unix socket.
 - The location is the same in all processes of a run with `-j`, and is cleared when the runner exits.
+- **Expectations.** XCTest evaluates a predicate once a second, first after a second. `xctest.m` has it look every 0.1 s, but leaves the
+  app three times as long to itself as the last look took, up to a second, because the app answers on its main thread. On a clock that jumps XCTest's
+  second stays, as it is skipped and a look isn't.
 
 ### macOS apps
 
