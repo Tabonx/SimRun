@@ -90,8 +90,9 @@ static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
   });
 }
 
-- (void)answerScreenshot:(id)ident path:(NSString *)path error:(NSString *)error {
-  NSDictionary *answer = error ? @{ @"id": ident, @"error": error } : @{ @"id": ident, @"path": path };
+- (void)answer:(id)ident with:(NSDictionary *)what {
+  NSMutableDictionary *answer = [what mutableCopy];
+  answer[@"id"] = ident;
   NSData *json = [NSJSONSerialization dataWithJSONObject:answer options:0 error:nil];
   dispatch_async(_queue, ^{
     if (self->_output) {
@@ -147,8 +148,8 @@ static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
       case SR_SCRIPT_SNAPSHOT:
         _output(@"snapshot", text);
         break;
-      case SR_SCRIPT_SCREENSHOT:
-        _output(@"screenshot", text);
+      case SR_SCRIPT_ASK:
+        _output(@"ask", text);
         break;
       case SR_SCRIPT_POINTER:
         _output(@"pointer", text);

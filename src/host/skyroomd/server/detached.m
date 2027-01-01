@@ -418,22 +418,28 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
 }
 
 // ---------------------------------------------------------------- eval
-// app.screenshot() in a script. The path comes from the app, so it can name nothing but a picture.
-static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SRScriptRun *run) {
+// What a script asks for. The path of app.screenshot() comes from the app, so it can name nothing but a picture.
+static void AnswerScript(NSString *json, NSString *cwd, SRSession *session, SRScriptRun *run) {
   NSDictionary *ask = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
   if (![ask isKindOfClass:NSDictionary.class] || ![ask[@"id"] isKindOfClass:NSNumber.class]) {
+    return;
+  }
+  if (ask[@"texts"]) {
+    SRTextsOn(session, ^(NSArray<NSDictionary *> *texts, NSString *why) {
+      [run answer:ask[@"id"] with:texts ? @{ @"texts": texts } : @{ @"error": why }];
+    });
     return;
   }
   NSString *path = SRString(ask, @"path");
   path = path.absolutePath || !cwd ? path : [cwd stringByAppendingPathComponent:path];
   path = path.stringByStandardizingPath;
   if (![path.pathExtension.lowercaseString isEqual:@"png"]) {
-    [run answerScreenshot:ask[@"id"] path:nil error:@"the path has to end in .png"];
+    [run answer:ask[@"id"] with:@{ @"error": @"the path has to end in .png" }];
     return;
   }
   NSString *closed = SRProblemWithPaths(@[ path ]);
   if (closed) {
-    [run answerScreenshot:ask[@"id"] path:nil error:closed];
+    [run answer:ask[@"id"] with:@{ @"error": closed }];
     return;
   }
   NSString *clip = SRString(ask, @"clip");
@@ -441,7 +447,7 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
     NSError *e = nil;
     [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     BOOL saved = [png writeToFile:path options:NSDataWritingAtomic error:&e];
-    [run answerScreenshot:ask[@"id"] path:path error:saved ? nil : e.localizedDescription ?: why];
+    [run answer:ask[@"id"] with:saved ? @{ @"path": path } : @{ @"error": e.localizedDescription ?: why }];
   }];
 }
 
@@ -524,9 +530,9 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
         [client send:@{ key: text }];
         return;
       }
-      if ([key isEqual:@"screenshot"]) {
+      if ([key isEqual:@"ask"]) {
         dispatch_async(dispatch_get_main_queue(), ^{
-          SaveScreenshot(text, SRString(d, @"cwd"), r.session, run);
+          AnswerScript(text, SRString(d, @"cwd"), r.session, run);
         });
         return;
       }

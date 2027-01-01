@@ -236,9 +236,10 @@
         [s takeScreenshot:@"public.png" scale:0 clip:CGRectNull then:^(NSData *data, double scale, NSString *why) {
           dispatch_async(dispatch_get_main_queue(), ^{
             CGImageRef picture = [NSBitmapImageRep imageRepWithData:data].CGImage;
+            NSData *pixels = picture ? SRPixelsOf(picture) : nil;
             NSMutableString *lines = [NSMutableString string];
             [there enumerateObjectsUsingBlock:^(NSNumber *nid, NSUInteger i, BOOL *stop) {
-              NSDictionary *contrast = SRContrastOf(held, nid, picture, why);
+              NSDictionary *contrast = SRContrastOf(held, nid, pixels, CGImageGetWidth(picture), why);
               if (i < listed.count) {
                 listed[i][@"seen"] = contrast;
               }

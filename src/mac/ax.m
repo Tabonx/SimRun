@@ -876,6 +876,9 @@ void SRMacInstallAX(JSValue *ax) {
     [window setFrame:NSMakeRect(x, MAX(NSMaxY(window.frame) - size.height, display.origin.y), size.width, size.height) display:YES];
     return YES;
   };
+  ax[@"touchSize"] = ^id(void) {   // a pointer hits what a finger doesn't
+    return nil;
+  };
   ax[@"tapPoint"] = ^JSValue *(NSString *ref, CGRect seen) {
     id e = SRElementFor(ref);
     return SRToJS(e ? TapPoint(e, seen) : nil);

@@ -526,3 +526,51 @@ extension Probe {
     }
   }
 }
+
+// Mistakes that app.audit() finds in SwiftUI and AppKit, and beside each what only looks like one.
+extension Probe {
+  @objc static func audit() {
+    let w = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 400, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    w.isReleasedWhenClosed = false
+    w.title = "Audit"
+    w.appearance = NSAppearance(named: .aqua)
+    let swiftUI = NSHostingView(rootView: AuditView())
+    swiftUI.frame = NSRect(x: 0, y: 80, width: 400, height: 220)
+    let faint = NSTextField(labelWithString: "Faint label"), cut = NSButton(title: "Send a reminder", target: nil, action: nil)
+    let nameless = NSButton(title: "", target: nil, action: nil), gray = NSTextField(labelWithString: "Gray label")
+    faint.textColor = .systemYellow
+    gray.textColor = .secondaryLabelColor
+    cut.cell!.lineBreakMode = .byTruncatingTail
+    for (i, view) in [faint, gray, cut, nameless].enumerated() {
+      view.frame = NSRect(x: 16 + i * 90, y: 30, width: 80, height: 24)
+      w.contentView!.addSubview(view)
+    }
+    w.contentView!.addSubview(swiftUI)
+    w.makeKeyAndOrderFront(nil)
+  }
+}
+
+struct AuditView: View {
+  @State private var text = ""
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack {
+        Button {} label: { Circle().fill(.blue).frame(width: 30, height: 30) }.buttonStyle(.plain)
+        Button {} label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("Close")
+        TextField("Placeholder", text: $text)
+      }
+      HStack {
+        Text("Paid yesterday").foregroundStyle(.yellow)
+        Text("Due in a week").foregroundStyle(.secondary)
+        Button("Disabled") {}.disabled(true)
+      }
+      HStack {
+        Button("Archive all of them") {}.lineLimit(1).frame(width: 90)
+        Button("Loading…") {}
+        Text("The title of a film").lineLimit(1).frame(width: 70)
+        Menu("Merge") { Button("Squash") {} } primaryAction: {}
+      }
+    }
+    .padding()
+  }
+}

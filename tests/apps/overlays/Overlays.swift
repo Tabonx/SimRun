@@ -73,6 +73,7 @@ struct HomePage: View {
         NavigationLink("Links") { LinksPage() }
         NavigationLink("Drag") { DragPage() }
         NavigationLink("Cards") { CardsPage() }
+        NavigationLink("Audit") { AuditPage().navigationTitle("Audit").navigationBarTitleDisplayMode(.inline) }
         NavigationLink("Moving") { MovingPage().navigationTitle("Moving").navigationBarTitleDisplayMode(.inline) }
         NavigationLink("Speed") { SpeedPage().navigationTitle("Speed").navigationBarTitleDisplayMode(.inline) }
         NavigationLink("Surfaces") { SurfacesPage().ignoresSafeArea().navigationTitle("Surfaces").navigationBarTitleDisplayMode(.inline) }
@@ -774,4 +775,82 @@ struct SurfacesPage: UIViewControllerRepresentable {
       }
     }
   }
+}
+
+// Mistakes that app.audit() finds, and beside each what only looks like one.
+struct AuditPage: View {
+  @State private var text = ""
+  @State private var asks = false
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      HStack(spacing: 50) {
+        Button {} label: { Circle().fill(.blue).frame(width: 44, height: 44) }
+        Button {} label: { Image(systemName: "xmark").frame(width: 16, height: 16) }.accessibilityLabel("Close")
+        TextField("Placeholder", text: $text, axis: .vertical)
+      }
+      HStack(spacing: 50) {
+        Text("Paid yesterday").foregroundStyle(.yellow)
+        Text("Due in a week").foregroundStyle(.secondary)
+        Button("Disabled") {}.disabled(true)
+      }
+      HStack(spacing: 50) {
+        Button("Send a reminder") {}.lineLimit(1).frame(width: 90)
+        Button("Loading…") {}
+        Button("•••• 4242") {}
+      }
+      Button {} label: { VStack(alignment: .leading) { Text("The title of a film"); Text("And its year") }.lineLimit(1).frame(width: 110) }
+      HStack(spacing: 50) {
+        Image(systemName: "person.3.fill")
+        Image(systemName: "ellipsis")
+        Button("On a picture") {}.padding().background(LinearGradient(colors: [.red, .yellow], startPoint: .leading, endPoint: .trailing))
+      }
+      .foregroundStyle(.yellow)
+      HStack(spacing: 50) {
+        Text("Under a veil").padding().overlay(.white.opacity(0.8))
+        Text("★★★★★").foregroundStyle(.yellow)
+        Canvas { context, size in
+          let line = Path { $0.addLines([CGPoint(x: 0, y: 5), CGPoint(x: size.width, y: 5)]) }
+          context.stroke(line, with: .color(.yellow), style: StrokeStyle(lineWidth: 3, dash: [8]))
+        }
+        .frame(width: 60, height: 10).accessibilityElement().accessibilityLabel("Dashed line")
+      }
+      TouchButtons().frame(height: 40)
+      Spacer()
+    }
+    .padding()
+    .toolbar { Button("Ask") { asks = true } }
+    .alert("Sure?", isPresented: $asks) {}
+  }
+}
+
+// Two small buttons of UIKit's, the second of which takes touches around it, one that is only for show, and one of UIKit's without a name.
+struct TouchButtons: UIViewRepresentable {
+  final class Wide: UIButton {
+    override func point(inside p: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -14, dy: -14).contains(p) }
+  }
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    for (i, button) in [UIButton(type: .system), Wide(type: .system)].enumerated() {
+      button.setImage(UIImage(systemName: ["minus", "plus"][i]), for: .normal)
+      button.accessibilityLabel = ["Fewer", "More"][i]
+      button.frame = CGRect(x: 14 + i * 80, y: 12, width: 16, height: 16)
+      view.addSubview(button)
+    }
+    let star = UIButton(type: .system), shown = UIView(frame: CGRect(x: 160, y: 12, width: 16, height: 16)), pages = UIPageControl()
+    star.setImage(UIImage(systemName: "star"), for: .normal)
+    star.accessibilityLabel = "Star"
+    star.frame = shown.bounds
+    shown.isUserInteractionEnabled = false
+    shown.addSubview(star)
+    pages.numberOfPages = 3
+    pages.pageIndicatorTintColor = .lightGray
+    pages.currentPageIndicatorTintColor = .black
+    pages.sizeToFit()
+    pages.center = CGPoint(x: 270, y: 20)
+    pages.autoresizingMask = []
+    view.addSubview(shown)
+    view.addSubview(pages)
+    return view
+  }
+  func updateUIView(_ view: UIView, context: Context) {}
 }

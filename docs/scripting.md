@@ -102,3 +102,28 @@ view can't be told, nor could XCUITest.
 
 UIKit drops a touch on a view that is animated without `.allowUserInteraction` (`hitTest:` asks the delegate of each animation).
 `tap()` waits for the end of such an animation.
+
+## The audit
+
+`app.audit()` (`audit.js`) tells only what is surely wrong, since an agent changes good code for a false finding. The limits come from
+measuring Apple's own apps.
+
+| Finding | Why so |
+|---|---|
+| no name | A field that shows a placeholder is left out, and what no app names: the dots of a page control and the arrow of a button with a menu. |
+| contrast under 2.5 | WCAG wants 4.5, but the system's gray has 3.4 on white and 2.9 on glass. Its `tertiaryLabel` has 1.7 and is found. |
+| a title cut with "…" | Only the one line of a control. A text by itself, or one of several in a card, is often cut on purpose. Wrong for a title that ends with "…" itself if the control has another name, as "Edit…" named "Edit profile". |
+| touches in less than 28x28 points | The least in Apple's guidelines. 44 would find `UIStepper`. Only in UIKit: SwiftUI takes touches 15 points around a button, so its frame says nothing. |
+
+- **Texts are measured on the Mac** (`inspector/texts.m`), in the copy of the [layer tree](inspect.md#colors-and-contrast) and one screenshot. The script
+  asks for them with `SR_SCRIPT_ASK`, as for a screenshot.
+- **A layer doesn't say that it is a text,** so it has to look like one: wide, with three shapes on one line that aren't all as wide.
+  Charts, dashed lines and most symbols aren't, and an element with the role `image` is left out. An ellipsis is its
+  last three shapes, which works the same in UIKit, SwiftUI and AppKit.
+- **What has something in front of it is left out.** A text below glass or a blur is still seen a little.
+- On a screen that never stands still it looks twice and keeps what it finds both times, as a text that fades in is faint for a moment.
+- **Covered elements and equal names** are left out: in Apple's apps nearly all of those were rows below a bar and the like.
+  So are controls that overlap: the tabs of iOS do, and a row does with a button at its end.
+- Not found: a text cut without "…" or in its second line, and a contrast that `inspect --at` calls unknown.
+- Apple's `performAccessibilityAudit()` needs a service outside the app and Vision's models. What of it is in the app (`UIAccessibility`) finds cut
+  texts on iOS, but macOS doesn't have it.

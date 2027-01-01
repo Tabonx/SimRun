@@ -15,9 +15,8 @@
                         output:(void (^)(NSString *key, NSString *text))output;
 // Ends the script wherever it is; `reason` becomes its exception. nil: nobody is interested in it any more.
 - (void)cancel:(NSString *)reason;
-// Tells the script what became of the screenshot it asked for: the "id" of the "screenshot" output (JSON { id, path }),
-// and the file or why there is none.
-- (void)answerScreenshot:(id)ident path:(NSString *)path error:(NSString *)error;
+// What the script asked for, by the "id" of the "ask" output (protocol.h SR_SCRIPT_ASK): { path }, { texts } or { error }.
+- (void)answer:(id)ident with:(NSDictionary *)what;
 @property (atomic, readonly) BOOL running;   // its outcome isn't known yet
 @end
 
