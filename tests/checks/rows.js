@@ -1,4 +1,4 @@
-// check: app=RowsTest timeout=240
+// check: app=RowsTest timeout=180 parts=reloaded,diffable,swiftui,alike,others
 // check: covers=src/script/js/,src/script/refs.m,src/sim/shims/app/script/
 // A ref never names another row than the one it was given for, whatever a list does with its cells. It is that row or gone.
 const range = (from, to) => Array.from({ length: to - from }, (_, i) => from + i);
@@ -29,10 +29,11 @@ const steps = {   // [rows before, what happens], with a name that the rows had 
     await app.scrollToEnd({ edge: 'top' });
   }],
 };
-const stacks = ['lazy stack', 'stack'], lists = ['table', 'collection', 'diffable table', 'diffable collection', 'list'];
-const reloaded = ['table', 'collection'];   // all of their cells are asked for again
+const stacks = ['lazy stack', 'stack'], reloaded = ['table', 'collection'];   // the cells of `reloaded` are all asked for again
+const kinds = { reloaded, diffable: ['diffable table', 'diffable collection'], swiftui: ['list', ...stacks] }, all = Object.values(kinds).flat();
+const buttons = async () => Promise.all((await both[0].all()).map(one => one.info()));
 let name = 0;
-for (const kind of [...lists, ...stacks]) {
+for (const kind of kinds[PART] ?? []) {
   for (const [step, [rows, happen]] of Object.entries(steps)) {
     if (stacks.includes(kind) && step === 'one for one') {   // nothing tells that it is another row
       continue;
@@ -58,36 +59,41 @@ for (const kind of [...lists, ...stacks]) {
   }
 }
 
-// rows that say the same: only what a button does tells them apart
-for (const kind of [...lists, ...stacks]) {
-  await show('', []);
-  await show(kind, range(10, 40), name += 2, true);
-  const refs = await Promise.all((await both[0].all()).slice(0, 5).map(async one => (await one.info()).ref));
-  await show(kind, range(10, 40).reverse(), name, true);
-  for (const [i, ref] of refs.entries()) {
-    if (await app.ref(ref).tap({ timeout: 100 }).then(() => true, () => false)) {
-      expect(objc.send('Probe', 'used'), `${kind}, alike: what ${ref} pressed`).toBe(10 + i);
+if (PART === 'alike') {
+  // rows that say the same: only what a button does tells them apart
+  for (const kind of all) {
+    await show('', []);
+    await show(kind, range(10, 40), name += 2, true);
+    const refs = await Promise.all((await both[0].all()).slice(0, 5).map(async one => (await one.info()).ref));
+    await show(kind, range(10, 40).reverse(), name, true);
+    for (const [i, ref] of refs.entries()) {
+      if (await app.ref(ref).tap({ timeout: 100 }).then(() => true, () => false)) {
+        expect(objc.send('Probe', 'used'), `${kind}, alike: what ${ref} pressed`).toBe(10 + i);
+      }
     }
   }
-}
 
-// two rows that say the same, 11 and 111: the ref of one never presses the other, in none of its cells
-const buttons = async () => Promise.all((await both[0].all()).map(one => one.info()));
-const far = [...range(10, 13), ...range(14, 50)];
-for (const kind of [...lists, 'shelf']) {
-  for (const [rows, then] of [[[10, 11, 12, 13], [11, 111, 10, 12]], [[10, 11, 12, 13], [111, 11, 10, 12]], [[...far, 111], [111, ...far].reverse()],
-                              [range(10, 40), [...range(20, 40), ...range(10, 20)]], [[10, 11, 12], [110, 111, 13]], [[10, 11, 12], [110, 11, 12]], [[10, 11, 12, 111], [10, 111, 13, 14]]]) {
-    await show('', []);
-    await show(kind, rows, name += 2);
-    const before = await buttons();
-    await show(kind, then, name);
-    for (const [i, { ref }] of before.slice(0, 5).entries()) {
-      if (await app.ref(ref).tap({ timeout: 100 }).then(() => true, () => false)) {
-        expect(objc.send('Probe', 'used'), `${kind}, ${rows} then ${then}: what ${ref} pressed`).toBe(rows[i]);
+  // two rows that say the same, 11 and 111: the ref of one never presses the other, in none of its cells
+  const far = [...range(10, 13), ...range(14, 50)];
+  for (const kind of [...all.filter(kind => !stacks.includes(kind)), 'shelf']) {
+    for (const [rows, then] of [[[10, 11, 12, 13], [11, 111, 10, 12]], [[10, 11, 12, 13], [111, 11, 10, 12]], [[...far, 111], [111, ...far].reverse()],
+                                [range(10, 40), [...range(20, 40), ...range(10, 20)]], [[10, 11, 12], [110, 111, 13]], [[10, 11, 12], [110, 11, 12]], [[10, 11, 12, 111], [10, 111, 13, 14]]]) {
+      await show('', []);
+      await show(kind, rows, name += 2);
+      const before = await buttons();
+      await show(kind, then, name);
+      for (const [i, { ref }] of before.slice(0, 5).entries()) {
+        if (await app.ref(ref).tap({ timeout: 100 }).then(() => true, () => false)) {
+          expect(objc.send('Probe', 'used'), `${kind}, ${rows} then ${then}: what ${ref} pressed`).toBe(rows[i]);
+        }
       }
     }
   }
 }
+if (PART === 'alike' || kinds[PART]) {
+  return;
+}
+expect(PART).toBe('others');
 
 // cells that are filled anew by their place, with other rows
 for (const kind of ['table by place', 'collection by place']) {
