@@ -501,8 +501,8 @@ def main():
     elif not (args.slow or args.names or args.test):
         checks = [c for c in checks if not c.slow]
     checks = [c for c in checks if not args.names or any(n in (c.name, c.label) if n in known else n in c.label for n in args.names)]
-    if args.no_mac:
-        checks = [c for c in checks if not c.has('macos')]
+    left_out = [c.label for c in checks if c.has('macos')] if args.no_mac else []
+    checks = [c for c in checks if c.label not in left_out]
     if args.test:
         python = [c for c in checks if c.tests]
         if checks and not python:
@@ -611,6 +611,8 @@ def main():
             if 'ok' in ran:
                 for other in [other for other, r, _ in results if r == 'FAIL' and other.label.rpartition('.')[0] == c.label]:
                     record_flaky(other)
+    if left_out and (args.changed or args.files):
+        print(f'left out, as they start macOS apps: make check CHECK="{" ".join(left_out)}"')
     count = lambda what: sum(r == what for _, r, _ in results)
     status, said = (1, 'FAILED') if failed or left or misfits else (3, UNDECIDED) if undecided or unstopped else (0, 'PASSED')
     if interrupted:
