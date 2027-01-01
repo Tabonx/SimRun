@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: own-server timeout=600 slow=State parts=classes
+# check: own-server timeout=600 slow=State parts=classes any-runtime=Options
 # check: covers=src/sim/shims/determinism/,src/host/skyroom/determinism.m
 # check: covers=src/sim/common/clock.h
 # check: covers=Network:src/sim/shims/app/http/,src/sim/shims/app/script/network.m,src/script/js/network.js

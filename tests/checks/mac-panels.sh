@@ -1,4 +1,5 @@
 #!/bin/zsh -f
+# check: any-runtime
 # check: covers=src/mac/panels.m,src/host/skyroomd/sim2host/docpickerhost,src/host/skyroomd/isolation/,src/host/skyroomd/server/screen.m,src/host/skyroomd/server/run.m,tests/apps/mactest/
 # The panels of a macOS app that open and save files choose what skyroom pick and run --pick name (docs/docpicker.md), also in the user's
 # home, where the app writes nothing else.
