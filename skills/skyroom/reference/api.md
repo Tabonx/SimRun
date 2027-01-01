@@ -70,7 +70,7 @@ A locator is a query. It runs again each time it's used, so it keeps working whi
 | `app.getByRole(role, { name, exact, selected, disabled })` | Elements with that role and, if given, name and states. |
 | `app.getByText(text, { exact })` | Elements whose name matches. |
 | `app.getByLabel(text, { exact })` | Controls (anything but `text` and `heading`) whose name matches. |
-| `app.getByTestId(id)` | The element with that accessibility identifier, matched exactly, or by a RegExp. |
+| `app.getByTestId(id)` | The element with that accessibility identifier, matched exactly, or by a RegExp, or else the only element in a view with it, if nothing in there scrolls. |
 | `app.getByPlaceholder(text, { exact })` | An empty text field, by its placeholder. |
 | `app.ref("e12")` | The element a snapshot showed with that ref. |
 | `.getByRole(…)` and the others on a locator | What is inside its matches: indented under them in the snapshot. |
