@@ -64,7 +64,7 @@ The mouse is a finger, and the trackpad scrolls, pinches and rotates. In the app
 - Apps without scenes (`UIScene` or a SwiftUI `App`), if they are linked with the SDK of iOS 27 or later.
 - App extensions other than widgets.
 - Drag and drop between two apps, or between an app and the Mac.
-- A macOS app in a window.
+- Showing a macOS app on your screen. It always runs hidden, and you see it only in pictures and films.
 
 The [reference](docs/reference.md#known-gaps) lists the smaller gaps.
 
