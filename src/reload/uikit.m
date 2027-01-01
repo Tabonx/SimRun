@@ -20,7 +20,13 @@ static void LayOutAgain(UIView *view) {
   [view setNeedsUpdateConstraints];
 }
 
-static void Visit(UIView *view, NSSet<Class> *changed, void (^injected)(id)) {
+static void VisitController(UIViewController *controller, NSSet<Class> *changed, NSHashTable *seen, void (^injected)(id));
+
+static void Visit(UIView *view, NSSet<Class> *changed, NSHashTable *seen, void (^injected)(id)) {
+  if ([seen containsObject:view]) {
+    return;
+  }
+  [seen addObject:view];
   if (SRIsOfTheApp(view)) {
     LayOutAgain(view);
   } else if (HostsSwiftUI(view)) {
@@ -32,12 +38,16 @@ static void Visit(UIView *view, NSSet<Class> *changed, void (^injected)(id)) {
     [(UICollectionView *)view reloadData];
   }
   injected(view);
+  UIViewController *owner = (UIViewController *)view.nextResponder;   // no other controller needs to know it as its child
+  if ([owner isKindOfClass:UIViewController.class] && owner.viewIfLoaded == view) {
+    VisitController(owner, changed, seen, injected);
+  }
   for (UIView *child in view.subviews) {
-    Visit(child, changed, injected);
+    Visit(child, changed, seen, injected);
   }
 }
 
-static void VisitController(UIViewController *controller, NSSet<Class> *changed, NSMutableSet *seen, void (^injected)(id)) {
+static void VisitController(UIViewController *controller, NSSet<Class> *changed, NSHashTable *seen, void (^injected)(id)) {
   if (!controller || [seen containsObject:controller]) {
     return;
   }
@@ -47,9 +57,7 @@ static void VisitController(UIViewController *controller, NSSet<Class> *changed,
       LayOutAgain(controller.view);
     }
     injected(controller);
-    if (!controller.view.window) {
-      Visit(controller.view, changed, injected);
-    }
+    Visit(controller.view, changed, seen, injected);
   }
   for (UIViewController *child in controller.childViewControllers) {
     VisitController(child, changed, seen, injected);
@@ -58,14 +66,14 @@ static void VisitController(UIViewController *controller, NSSet<Class> *changed,
 }
 
 void SRRedrawWindows(NSSet<Class> *changed, void (^injected)(id)) {
-  NSMutableSet *seen = [NSMutableSet set];
+  NSHashTable *seen = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];   // equal views are two
   for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
     if (![scene isKindOfClass:UIWindowScene.class]) {
       continue;
     }
     for (UIWindow *window in [(UIWindowScene *)scene windows]) {
       VisitController(window.rootViewController, changed, seen, injected);
-      Visit(window, changed, injected);
+      Visit(window, changed, seen, injected);
     }
   }
 }
