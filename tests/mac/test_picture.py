@@ -154,11 +154,12 @@ class PictureTest(unittest.TestCase):
             with self.subTest(look):
                 self.script(f"probe('appearance:', '{look}'); await app.waitForIdle({{ timeout: 10000 }})")
                 picture, screen, box = self.picture(flag="getByRole('checkbox', { name: 'Flag' })", tab="getByRole('tab', { name: 'Advanced' })")
-                flag = picture.colors(box["flag"], screen["scale"])
-                self.assertTrue(all(low <= c <= high for c in most(flag)), most(flag))
-                self.assertGreater(max(far(c, most(flag)) for c in flag), 80, "the checkbox")
-                tab = picture.colors(box["tab"], screen["scale"])
-                self.assertGreater(max(far(c, most(tab)) for c in tab), 80, "the tab")
+                flag, tab = (picture.colors(box[name], screen["scale"]) for name in ("flag", "tab"))
+                around = most(flag)
+                self.assertTrue(all(low <= c <= high for c in around), around)
+                self.assertGreater(max(far(c, around) for c in flag), 80, "the checkbox")
+                around = most(tab)
+                self.assertGreater(max(far(c, around) for c in tab), 80, "the tab")
 
     def test_glass(self):
         """Liquid Glass shows the stripes that are behind it, blurred: a picture that isn't the window server's has them sharp or none."""
