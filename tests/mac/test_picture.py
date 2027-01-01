@@ -181,6 +181,19 @@ class PictureTest(WindowTest):
         shown = [far(still(*beside), BEHIND) > 20 for still in stills]
         self.assertEqual((shown[0], any(shown), shown[-1]), (False, True, False), "the menu opens and closes")
 
+    def test_only_a_film_has_the_pointer(self):
+        self.open("AppKit", "'appKit'")
+        reply, size, stills = self.film(f"""
+            const {{ width, height }} = app.screen(); await app.mouse.move(width - 30, height / 2); await app.waitForIdle();
+            await app.mouse.move(width / 2, height - 12); await app.waitForIdle(); await app.screenshot({{ path: '{self.path}' }}); return app.screen().scale""")
+        x, y, scale = size[0] / 2, size[1] - 12 * reply["value"], reply["value"]
+        picture = Picture(self.path)
+
+        def differs(still):
+            return max(far(still(x + dx * scale, y + dy * scale), picture.at(x + dx * scale, y + dy * scale)) for dx in range(0, 9, 2) for dy in range(2, 11, 2))
+        self.assertLess(differs(stills[0]), 40)
+        self.assertGreater(differs(stills[-1]), 80, "the arrow")
+
     def test_windows_outside_of_the_display(self):
         self.open("AppKit", "'appKit'")
         before = self.script("return app.screen()")

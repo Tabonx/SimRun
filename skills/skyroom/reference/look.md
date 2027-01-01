@@ -11,7 +11,7 @@
   `--clip` takes the same part of each, in their pixels, and `--height` enlarges it, or makes
   many pictures small enough for one file of 2000x2000 pixels.
 - `skyroom eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
-  of what moved, each with its time. `--video push.mp4` films it. Launch an iOS app with `--clock manual` to get every frame.
+  of what moved, each with its time. `--video push.mp4` films it. Both show where the script touches or clicks. Launch an iOS app with `--clock manual` to get every frame.
 - `skyroom set MyApp animations=0.1` makes animations ten times slower while timers and the network keep their time, to film
   a short motion in detail, or to touch what moves with `app.tap(x, y, { settle: false })`. Waiting keeps its limits:
   after a tap that opens a page, wait with `await locator.waitFor({ timeout: 20000 })`.

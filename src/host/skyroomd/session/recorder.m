@@ -11,6 +11,15 @@ static const CGFloat kStillWidth = 240, kGap = 8, kLabel = 18;
 static const CGFloat kRoom = 400, kBehind = 0.5;   // for a macOS app
 static NSString *const kNoPicture = @"No window of the app was on the display, or one didn't stop moving";
 
+static const double kFade = 0.3;                   // how long the mark of a press stays after it
+static const CGFloat kFinger = 22, kMouse = 14;    // its radius in points
+
+typedef struct {
+  double time;   // by the app's clock
+  CGPoint at;    // in points
+  BOOL down;
+} SRPointer;
+
 @implementation SRRecorder {
   SRSession *_session;
   id _observer;
@@ -36,6 +45,15 @@ static NSString *const kNoPicture = @"No window of the app was on the display, o
   NSMutableArray<NSValue *> *_canvases;
   NSString *_problem;             // with a part
   double _missed;                 // for how long there was no picture, though a window was open
+  // The app's picture has no pointer. So the last one stays as it came, to be written again with the pointer where it has gone since.
+  CVPixelBufferRef _bare;
+  double _came, _written;         // its time; that of the last frame in the film
+  double _scale;
+  NSMutableArray<NSValue *> *_moves;   // of the pointer, which no frame shows yet
+  SRPointer _pointer;             // time: of its press or release, 0 before the first
+  double _mark;                   // how much there was of the press in the last frame, 0 to 1
+  CGImageRef _arrow;              // of a macOS app
+  CGPoint _tip;
 }
 
 // A few of its pixels.
@@ -90,10 +108,14 @@ static NSString *Unwritable(NSString *path) {
   _times = [NSMutableArray array];
   _changed = [NSMutableArray array];
   _start = NAN;
-  _lastTime = -INFINITY;
+  _lastTime = _written = -INFINITY;
+  _moves = [NSMutableArray array];
+  _scale = session.screenScale;
   __weak SRRecorder *weakSelf = self;
   if (session.drawsItself) {
     _app = session.copyAppPort;
+    _arrow = CGImageRetain([NSCursor.arrowCursor.image CGImageForProposedRect:&(NSRect){ .size = { 256, 256 } } context:nil hints:nil]);
+    _tip = CGPointMake(NSCursor.arrowCursor.hotSpot.x / NSCursor.arrowCursor.image.size.width, NSCursor.arrowCursor.hotSpot.y / NSCursor.arrowCursor.image.size.height);
     _painter = [CIContext contextWithOptions:@{ kCIContextWorkingColorSpace: CFBridgingRelease(CGColorSpaceCreateWithName(kCGColorSpaceSRGB)),
                                                 kCIContextCacheIntermediates: @NO }];
     _where = _canvas = _seen = CGRectNull;
@@ -119,7 +141,7 @@ static NSString *Unwritable(NSString *path) {
       CVPixelBufferRef copy = [me->_copier copySurface:surface size:size];
       done();
       if (copy) {
-        [me append:copy at:time];
+        [me film:copy at:time];
         CVPixelBufferRelease(copy);
       }
     });
@@ -128,6 +150,8 @@ static NSString *Unwritable(NSString *path) {
 }
 
 - (void)dealloc {
+  CVPixelBufferRelease(_bare);
+  CGImageRelease(_arrow);
   if (_app) {
     mach_port_deallocate(mach_task_self(), _app);
   }
@@ -156,6 +180,88 @@ static NSString *Unwritable(NSString *path) {
 }
 - (CMTime)duration {
   return CMTimeAdd(_times.lastObject.CMTimeValue, CMTimeMakeWithSeconds(kRefresh, 6000));
+}
+
+// ---------------------------------------------------------------- the pointer
+- (void)pointer:(NSString *)where {
+  SRPointer p = { 0 };
+  int down = 0;
+  sscanf(where.UTF8String, "%lf %lf %lf %d", &p.time, &p.at.x, &p.at.y, &down);
+  p.down = down != 0;
+  dispatch_async(_queue, ^{
+    [self followPointerUntil:p.time];
+    [self->_moves addObject:[NSValue valueWithBytes:&p objCType:@encode(SRPointer)]];
+  });
+}
+// An app that shows nothing new sends no frame, while the pointer moves and its mark fades.
+- (void)followPointerUntil:(double)time {
+  if (_bare && _written < _came && _came < time) {
+    [self write:_bare withPointerAt:_came];
+  }
+  while (_bare && (_moves.count || (_mark > 0 && !_pointer.down))) {
+    SRPointer next;
+    [_moves.firstObject getValue:&next size:sizeof next];
+    double at = _mark > 0 && !_pointer.down ? _written + kRefresh : MAX(_written + kRefresh, next.time);
+    if (at > time - kRefresh / 2) {
+      return;
+    }
+    [self write:_bare withPointerAt:at];
+  }
+}
+- (void)film:(CVPixelBufferRef)frame at:(double)time {
+  [self followPointerUntil:time];
+  CVPixelBufferRelease(_bare);
+  _bare = CVPixelBufferRetain(frame);   // not written yet: word of the pointer comes by another port and can be a moment later
+  _came = time;
+}
+- (void)write:(CVPixelBufferRef)frame withPointerAt:(double)time {
+  for (SRPointer next; _moves.count; [_moves removeObjectAtIndex:0]) {
+    [_moves.firstObject getValue:&next size:sizeof next];
+    if (next.time > time) {
+      break;
+    }
+    next.time = next.down == _pointer.down && _pointer.time ? _pointer.time : next.time;
+    _mark = next.down || _pointer.down ? 1 : _mark;
+    _pointer = next;
+  }
+  _mark = _pointer.down ? 1 : MIN(_mark, MAX(0, 1 - (time - _pointer.time) / kFade));
+  _written = time;
+  if (!_mark && !(_arrow && _pointer.time)) {
+    [self append:frame at:time];
+    return;
+  }
+  CVPixelBufferRef drawn = NULL;
+  size_t width = CVPixelBufferGetWidth(frame), height = CVPixelBufferGetHeight(frame);
+  CVPixelBufferCreate(NULL, width, height, kCVPixelFormatType_32BGRA, (__bridge CFDictionaryRef)@{ (id)kCVPixelBufferIOSurfacePropertiesKey: @{} }, &drawn);
+  CVPixelBufferLockBaseAddress(frame, kCVPixelBufferLock_ReadOnly);
+  CVPixelBufferLockBaseAddress(drawn, 0);
+  size_t from = CVPixelBufferGetBytesPerRow(frame), to = CVPixelBufferGetBytesPerRow(drawn);
+  for (size_t y = 0; y < height; y++) {
+    memcpy((uint8_t *)CVPixelBufferGetBaseAddress(drawn) + y * to, (uint8_t *)CVPixelBufferGetBaseAddress(frame) + y * from, width * 4);
+  }
+  CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef c = CGBitmapContextCreate(CVPixelBufferGetBaseAddress(drawn), width, height, 8, to, srgb, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaNoneSkipFirst);
+  CGPoint origin = _app ? _canvas.origin : CGPointZero;
+  CGContextTranslateCTM(c, _pointer.at.x * _scale - origin.x, height - (_pointer.at.y * _scale - origin.y));
+  CGContextScaleCTM(c, _scale, _scale);
+  CGFloat r = _arrow ? kMouse : kFinger;
+  CGRect ring = CGRectMake(-r, -r, 2 * r, 2 * r);
+  CGContextSetRGBFillColor(c, 0.5, 0.5, 0.5, 0.45 * _mark);
+  CGContextFillEllipseInRect(c, ring);
+  CGContextSetRGBStrokeColor(c, 0, 0, 0, 0.5 * _mark);   // both seen on any color
+  CGContextSetLineWidth(c, 4);
+  CGContextStrokeEllipseInRect(c, ring);
+  CGContextSetRGBStrokeColor(c, 1, 1, 1, _mark);
+  CGContextSetLineWidth(c, 2);
+  CGContextStrokeEllipseInRect(c, ring);
+  CGSize size = _arrow ? NSCursor.arrowCursor.image.size : CGSizeZero;
+  CGContextDrawImage(c, CGRectMake(-_tip.x * size.width, (_tip.y - 1) * size.height, size.width, size.height), _arrow);
+  CGContextRelease(c);
+  CGColorSpaceRelease(srgb);
+  CVPixelBufferUnlockBaseAddress(drawn, 0);
+  CVPixelBufferUnlockBaseAddress(frame, kCVPixelBufferLock_ReadOnly);
+  [self append:drawn at:time];
+  CVPixelBufferRelease(drawn);
 }
 
 - (void)append:(CVPixelBufferRef)frame at:(double)time {
@@ -209,12 +315,15 @@ static BOOL Same(IOSurface *a, IOSurface *b) {
 - (void)filmWindows {
   IOSurface *windows;
   CGRect where = CGRectNull;
-  BOOL seen = NO;
+  double asked = CACurrentMediaTime(), scale = 0;
+  BOOL answers = SRCopyWindows(_app, &windows, &where, &scale);
   double time = CACurrentMediaTime();
-  if (SRCopyWindows(_app, &windows, &where, &seen) && !seen) {
-    _missed += MAX(kRefresh, CACurrentMediaTime() - time);
+  if (answers && !scale) {
+    _missed += MAX(kRefresh, time - asked);
   }
-  if (!seen || (CGRectEqualToRect(where, _where) && Same(windows, _windows))) {
+  _scale = scale ?: _scale;
+  [self followPointerUntil:time];
+  if (!scale || (CGRectEqualToRect(where, _where) && Same(windows, _windows))) {
     return;
   }
   _windows = windows;
@@ -230,7 +339,7 @@ static BOOL Same(IOSurface *a, IOSurface *b) {
     [_canvases addObject:[NSValue valueWithRect:_canvas]];
   }
   CVPixelBufferRef frame = [self paint:windows ? [CIImage imageWithIOSurface:(__bridge IOSurfaceRef)windows] : nil at:where];
-  [self append:frame at:time];
+  [self film:frame at:time];
   CVPixelBufferRelease(frame);
 }
 
@@ -291,6 +400,7 @@ static BOOL Same(IOSurface *a, IOSurface *b) {
     if (self->_asking) {
       [self filmWindows];   // what the script did last
     }
+    [self followPointerUntil:INFINITY];
     if (!self->_times.count) {
       [self->_writer cancelWriting];
       [NSFileManager.defaultManager removeItemAtPath:self->_file error:nil];

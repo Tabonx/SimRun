@@ -514,7 +514,12 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
         return;
       }
     }
-    run = [r.session runScript:source flags:flags output:^(NSString *key, NSString *text) {
+    SRRecorder *film = recorder;
+    run = [r.session runScript:source flags:flags | (film ? SR_SCRIPT_FLAG_FILMED : 0) output:^(NSString *key, NSString *text) {
+      if ([key isEqual:@"pointer"]) {
+        [film pointer:text];
+        return;
+      }
       if ([@[ @"log", @"warning", @"snapshot" ] containsObject:key]) {
         [client send:@{ key: text }];
         return;

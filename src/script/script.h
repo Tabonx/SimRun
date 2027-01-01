@@ -62,6 +62,9 @@ void SRScriptWhenAtRest(dispatch_block_t block);
 // of all, before the main thread goes on. Which of them is faster differs from run to run.
 void SRScriptSettle(void);
 
+// script.m: a finger or the mouse is there now, for a film (protocol.h SR_SCRIPT_POINTER). Main thread.
+void SRScriptPointer(CGPoint p, BOOL down);
+
 // refs.m: the ref of an element, which stays the same as long as the element lives; the element of a ref, nil if it is gone; `to`
 // taking over the ref that `from` has, unless it has one; the ref of an element in a row of a list, another one once it is in another row,
 // as lists use their elements again; and `ref`'s element going by `old` from now on, if old's element is gone.

@@ -150,6 +150,9 @@ static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
       case SR_SCRIPT_SCREENSHOT:
         _output(@"screenshot", text);
         break;
+      case SR_SCRIPT_POINTER:
+        _output(@"pointer", text);
+        break;
       case SR_SCRIPT_CANCELLING:
         _cancelling = YES;
         break;

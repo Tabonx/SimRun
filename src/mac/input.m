@@ -167,6 +167,10 @@ NSView *SRMacViewAt(NSWindow *window, CGPoint p) {
   return ViewUnder(window, SRMacOnScreen(p));
 }
 
+static void PointerIsAt(NSPoint point, BOOL down) {
+  gPointer = point;
+  SRScriptPointer(CGPointMake(point.x, NSMaxY(NSScreen.screens.firstObject.frame) - point.y), down);
+}
 static CGSize gMoved;   // to where the pointer is now
 static void PostMouse(NSEventType type, BOOL down) {
   NSEvent *event = [NSEvent mouseEventWithType:type location:[gUnder convertPointFromScreen:gPointer] modifierFlags:gHeld timestamp:NSProcessInfo.processInfo.systemUptime
@@ -214,7 +218,7 @@ static BOOL gHovers;   // something has moved the pointer without a click
 static __weak NSWindow *gInside;
 static void Move(NSPoint point) {
   gMoved = gPointer.x > -10000 ? CGSizeMake(round(point.x) - round(gPointer.x), round(gPointer.y) - round(point.y)) : CGSizeZero;
-  gPointer = point;
+  PointerIsAt(point, gPressed != 0);
   if (gPressed) {
     PostMouse(gPressed == NSEventTypeLeftMouseDown ? NSEventTypeLeftMouseDragged : NSEventTypeRightMouseDragged, YES);
     return;
@@ -246,11 +250,11 @@ static void Hover(NSPoint point) {
 static void Drag(NSPoint point) {
   gDrags = YES;
   if (gPressed && gDragged) {
-    gPointer = point;
+    PointerIsAt(point, YES);
     gRecognized = YES;
     [gDragged setFrameOrigin:NSMakePoint(point.x - gGrip.x, point.y - gGrip.y)];
   } else if (gPressed && SRMacDragHasButton()) {
-    gPointer = point;
+    PointerIsAt(point, YES);
     gRecognized = YES;
     SRMacDragOver();
   } else if (gPressed) {
@@ -291,9 +295,10 @@ static BOOL IsOfTheApp(NSGestureRecognizer *recognizer) {
   return !system || (target != recognizer.view && strstr(action.dli_fname, "SwiftUI"));
 }
 static void PressMouse(NSWindow *window, NSPoint point, NSEventType down, NSUInteger clicks) {
-  gPointer = point;
+  PointerIsAt(point, YES);
   gUnder = window;
   if (SRMacIsStatusItem(window) && SRMacToggleStatusItem(window)) {
+    PointerIsAt(point, NO);
     gNothing = nil;
     return;
   }
@@ -319,6 +324,7 @@ static void ReleaseMouse(void) {
   if (gPressed) {
     NSEventType up = gPressed == NSEventTypeLeftMouseDown ? NSEventTypeLeftMouseUp : NSEventTypeRightMouseUp;
     gPressed = 0;
+    PointerIsAt(gPointer, NO);
     if (SRMacDragHasButton()) {
       SRMacDrop(gDrags);
     } else {
