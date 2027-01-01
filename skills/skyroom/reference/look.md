@@ -6,7 +6,8 @@
   or of one part `await app.getByRole("dialog").screenshot({ path: "/tmp/alert.png" })`.
 - `skyroom diff before.png after.png` says whether two screenshots show the same, and where not. It ignores the status bar, a
   caret and rendering noise.
-- `skyroom sheet -o /tmp/both.png before=a.png after=b.png` puts pictures side by side in one, to look at them together.
+- `skyroom sheet -o /tmp/both.png before=a.png after=b.png` puts pictures into one, to look at them together: side by side, in a
+  new row when the next doesn't fit, as with wide ones.
   `--clip` takes the same part of each, in their pixels, and `--height` enlarges it, or makes
   many pictures small enough for one file of 2000x2000 pixels.
 - `skyroom eval MyApp --sheet /tmp/push.png 'await app.getByText("Details").tap()'`, to judge an animation: up to 24 frames
@@ -48,8 +49,9 @@ Link the person to `skyroom-capture.html` in the output folder (`page` in `--jso
 It opens offline beside the PNGs. Arrows step through changes and holding Space shows the earlier picture.
 
 Look at `/tmp/after/sheet.png` (many pictures: `sheet-1.png` and so on). The output lists the texts and the places that
-changed, with a picture of each. Without `-f` it takes the first screen. Each state starts with no data, or with a copy of what
-a profile has (`-p signed-in`). `--only 'menu*'` takes some. `--replay` keeps online content the same.
+changed, with a picture of each. With `--against` it exits 1 if anything changed,
+also what you meant to change. Without `-f` it takes the first screen. Each state starts with no data, or with a copy of what a
+profile has (`-p signed-in`). `--only 'menu*'` takes some. `--replay` keeps online content the same.
 
 After a change to the app's icon, `--icons` takes the primary and the alternate icons as the Home Screen shows them, each in the
 default, dark, clear and tinted look:
