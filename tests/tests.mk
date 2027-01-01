@@ -69,8 +69,10 @@ filetest_FLAGS := -framework Foundation
 oslogtest_SRC  := tests/oslog/oslogtest.m
 oslogtest_FLAGS := -framework Foundation
 relaunch_SRC   := tests/daemons/relaunch.c
+identity_SRC   := tests/identity/identity.m
+identity_FLAGS := -framework Foundation -framework IOKit
 
-TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest motiontest cameratest containertest crashtest filetest oslogtest relaunch
+TEST_PROGRAM_NAMES := nettest nwtest pbtest kctest loctest motiontest cameratest containertest crashtest filetest oslogtest relaunch identity
 $(foreach p,$(TEST_PROGRAM_NAMES) audiotest turn,$(eval $(call test_program,$(p))))
 
 # hubtest: the overview and the menu bar item offscreen (tests/hub/hubtest.m); windowtest: a run's window without showing it
@@ -98,6 +100,9 @@ $(TBIN)/debugger: tests/launch/debugger.c tests/launch/debugger.entitlements | $
 	@$(SIGN) --entitlements tests/launch/debugger.entitlements $@
 $(TBIN)/oldserver: tests/cli/oldserver.m | $(TBIN)
 	$(MACCC) $< -framework Foundation -o $@
+
+$(TBIN)/identity-mac: tests/identity/identity.m | $(TBIN)
+	$(MACCC) $< -framework Foundation -framework IOKit -o $@
 
 $(TBIN)/hosttest: tests/pboard/hosttest.m src/host/skyroomd/sim2host/pasteboardhost.m src/host/skyroomd/sim2host/pasteboardhost.h include/pboard.h | $(TBIN)
 	$(MACCC) -Isrc/host/skyroomd $(filter %.m,$^) -framework AppKit -o $@
@@ -137,4 +142,4 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/debugger $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/userdrag $(TBIN)/conformances $(TBIN)/misfit.dylib $(TBIN)/misfit-mac.dylib $(TBIN)/asleep.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/debugger $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/identity-mac $(TBIN)/userdrag $(TBIN)/conformances $(TBIN)/misfit.dylib $(TBIN)/misfit-mac.dylib $(TBIN)/asleep.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))

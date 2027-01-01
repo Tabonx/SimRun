@@ -68,16 +68,18 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
   vars[@"SKYROOM_WEBINSPECTOR"] = @(webInspector);
   NSString *lib = [SREnvironment libraryDirectory];
   NSMutableArray<NSString *> *inserts = [NSMutableArray array];
+  NSString *identity = [lib stringByAppendingPathComponent:@"identity.dylib"];
   for (const daemon_spec_t *d = kDaemons; d->label; d++) {
     if (!d->insert) {
       continue;
     }
-    NSMutableArray<NSString *> *paths = [NSMutableArray array];
+    NSMutableArray<NSString *> *paths = [NSMutableArray arrayWithObject:identity];
     for (NSString *name in [@(d->insert) componentsSeparatedByString:@":"]) {
       [paths addObject:[lib stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"dylib"]]];
     }
     [inserts addObject:[NSString stringWithFormat:@"%s=%@", d->label, [paths componentsJoinedByString:@":"]]];
   }
+  [inserts addObject:[@"*=" stringByAppendingString:identity]];
   vars[@"SIMNS_DAEMON_INSERT"] = [inserts componentsJoinedByString:@","];
   NSMutableArray *env = [NSMutableArray array];
   for (NSString *kv in [SREnvironment environment:[SREnvironment processEnvironment] withOverrides:vars]) {

@@ -27,6 +27,24 @@ speaks the daemon's XPC protocol (`SRStandInFor` in `services.m`), so the framew
 With `springboard=on` the runtime's own usernotificationsd, runningboardd, chronod and tccd run beside SpringBoard
 ([springboard.md](springboard.md)).
 
+## The Mac's identifiers
+
+A Simulator process can read the identifiers of the Mac: in the Simulator MobileGestalt's `SerialNumber` is the Mac's. SkyRoom gives the app, its helpers and the daemons made-up ones, the same on every Mac (`shims/identity/`):
+
+| | |
+|---|---|
+| serial numbers, also the main board's and the built-in display's | `SKYROOM000` |
+| `IOPlatformUUID`, `gethostuuid`, the Thunderbolt domains | `00000000-0000-0000-0000-000000000002` |
+| MAC and Bluetooth addresses, as iOS gives them | `02:00:00:00:00:00` |
+| ECIDs and the other identifiers of chips, of the built-in display, of Thunderbolt ports and of connected Apple devices | `02` and zeros |
+
+- All of them come from the Mac's IORegistry, whose functions are replaced there. MobileGestalt asks these too.
+- A property is known by its name. The `identity` check looks for the Mac's values in all properties, so it finds them under
+  another name.
+- `getifaddrs` is left as it is: macOS 27 hides the addresses itself.
+- An app that makes the system calls itself, or sends its own Mach messages to IOKit, still gets the Mac's. So does one that asks for
+  the UUID of a volume, or for the UUID or EDID of a connected display, and one that reads them in the Mac's files.
+
 ## URLs
 
 - A URL comes as SpringBoard sends it, in a scene action. In the background the URL comes first, then the foreground, as on iOS

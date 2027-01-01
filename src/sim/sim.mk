@@ -45,8 +45,8 @@ $(OBJ)/sim/$(SHIMS)/template/%.o: CFLAGS += -Wall
 $(OBJ)/%/$(SHIMS)/template/dyld.o: CFLAGS += -O2   # what it puts into dyld runs millions of times in a launch
 $(eval $(call sim_product,lib/template.dylib,$(SHIMS)/template/template.c $(SHIMS)/template/dyld.c,-dynamiclib))
 
-# xpcservices.dylib, in the app and every helper it spawns, so Foundation only
-$(eval $(call shim,xpcservices,$(COMMON),-framework Foundation))
+# xpcservices.dylib, in the app and every helper it spawns, so Foundation and IOKit only
+$(eval $(call shim,xpcservices,$(COMMON) $(SHIMS)/identity/identity.c,-framework Foundation -framework IOKit))
 
 # app.dylib, the modules SkyRoom puts in the app (app.h), one folder each, which include each other's headers by folder
 # ("hid/hid.h"), the script engine (src/script: "script/script.h"), the keychain (src/keychain), the log (src/log) and hot reload (src/reload). tccd's questions are answered by
@@ -91,6 +91,8 @@ OBJS += $(WIDGETS_OBJ)
 $(eval $(call shim,xctest,,-framework Foundation -framework UniformTypeIdentifiers -framework CoreGraphics -framework ImageIO -framework UIKit))
 
 # In daemons (SIMNS_DAEMON_INSERT):
+# all of them, which would read the Mac's identifiers
+$(eval $(call shim,identity,,-framework CoreFoundation -framework IOKit))
 # containermanagerd, which would delete apps' data containers as orphans when it starts
 $(eval $(call shim,containermanagerd,,-framework Foundation))
 # cfprefsd, where a profile has the preferences of its app groups
