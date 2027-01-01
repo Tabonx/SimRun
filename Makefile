@@ -45,7 +45,7 @@ test-programs: $(TEST_PROGS)
 test-bundles: $(XCTEST_FIXTURES)
 tests: test-apps test-programs test-bundles
 check: core tests
-	@tests/check.py $(if $(RUNTIME),--runtime "$(RUNTIME)") $(if $(JOBS),--jobs $(JOBS)) $(if $(TEST),--test "$(TEST)") $(if $(REPEAT),--repeat $(REPEAT)) $(if $(CHANGED),--changed) $(if $(SLOW),--slow) $(CHECK)
+	@tests/check.py $(if $(RUNTIME),--runtime "$(RUNTIME)") $(if $(JOBS),--jobs $(JOBS)) $(if $(TEST),--test "$(TEST)") $(if $(REPEAT),--repeat $(REPEAT)) $(if $(CHANGED),$(if $(filter 1,$(CHANGED)),--changed,--files "$(CHANGED)")) $(if $(SLOW),--slow) $(CHECK)
 
 # the headers each object read (mk/common.mk)
 -include $(OBJS:.o=.d)

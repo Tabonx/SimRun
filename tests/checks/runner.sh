@@ -58,11 +58,11 @@ class Runner(unittest.TestCase):
         git('update-ref', 'HEAD', base)
         git('update-ref', 'refs/remotes/origin/main', base)
 
-    def check(self, *args, runtimes=''):
+    def check(self, *args, runtimes='', stdin=None):
         # slots of its own, for this check already has one of the Mac's
         run = f'import check, sys; check.SLOTS_DIR = {ROOT + "/build/slots"!r}; {runtimes}\nsys.exit(check.main())'
         done = subprocess.run([sys.executable, '-B', '-c', run, *args], env=dict(os.environ, PYTHONPATH=os.path.join(ROOT, 'tests')),
-                              cwd=ROOT, capture_output=True, text=True, timeout=60)
+                              cwd=ROOT, capture_output=True, text=True, timeout=60, input=stdin)
         return done.returncode, done.stdout + done.stderr
 
     def test_changed_paths_choose_the_checks(self):
@@ -75,6 +75,12 @@ class Runner(unittest.TestCase):
         status, output = self.check('--changed', '-l')
         self.assertIn('no check covers unknown', output)
         self.assertEqual(output.splitlines()[:-1], ['doc-links', 'stuck', 'broken', 'flaky', 'left', 'right'])
+
+    def test_a_list_of_files_chooses_the_checks_without_git(self):
+        shutil.rmtree(os.path.join(ROOT, '.git'))
+        self.assertEqual(self.check('--files', '-', '-l', stdin='src/stuck\ntests/checks/broken.sh\n'), (0, 'stuck\ndoc-links\nbroken\n'))
+        self.assertEqual(self.check('--files', write('changed', '\n'), '-l'), (0, 'no check for what has changed\n'))
+        self.assertIn('No such file', self.check('--files', 'missing', '-l')[1])
 
     def test_results(self):
         status, output = self.check('--slow', '-j', '2')

@@ -412,13 +412,14 @@ def main():
     ap.add_argument('-n', '--repeat', type=int, default=1, metavar='N', help='run them N times, one round after another')
     ap.add_argument('-k', '--test', help='only the tests with this in their name, of the checks made of Python tests')
     ap.add_argument('-c', '--changed', action='store_true', help='only those that the changes since origin/main can break')
+    ap.add_argument('-f', '--files', type=argparse.FileType(), metavar='LIST', help='only those that a change of the files in this list can break, one on each line (- for standard input)')
     ap.add_argument('-s', '--slow', action='store_true', help='the slow ones too')
     ap.add_argument('-l', '--list', action='store_true', help='list the checks')
     args = ap.parse_args()
     checks = [Check(os.path.join(CHECKS, f)) for f in sorted(os.listdir(CHECKS)) if os.path.splitext(f)[1] in ('.js', '.sh')]
     checks = [part for c in checks for part in c.split()]
-    if args.changed:
-        checks = affected(changed_files(), checks)
+    if args.changed or args.files:
+        checks = affected(filter(None, args.files.read().splitlines()) if args.files else changed_files(), checks)
         if not checks:
             print('no check for what has changed', file=sys.stderr)
             return 0

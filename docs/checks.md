@@ -32,6 +32,14 @@ follows `--` runs here at the same time, and the results of both come at the end
 tools/check-on my-other-mac RUNTIME=26.5 -- RUNTIME=27.2
 ```
 
+The copy there has no git, so `CHANGED=1` becomes a list of the files that differ here. For a copy that you make yourself:
+
+```bash
+rsync -rlpc --delete --exclude /build --exclude /.git ./ my-other-mac:copy/     # -a keeps old times, and make old binaries
+(cd tests && python3 -c 'import check; print(*check.changed_files(), sep="\n")') | ssh my-other-mac 'mkdir -p copy/build; cat > copy/build/changed'
+make check CHANGED=build/changed       # there
+```
+
 The longest checks start first, by the times of the last run in `build/check-times.json`.
 
 `make check CHANGED=1` picks for each file that you changed:
